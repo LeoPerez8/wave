@@ -341,7 +341,8 @@ jobs:
         run: ../../../scripts/ci/step.sh "Native unit tests" ./gradlew :wave-native:testDebugUnitTest --no-daemon --console=plain
 
       - name: Save Metro's cache
-        if: github.ref == 'refs/heads/main'
+        # Temporary #193 warm-cache probe; restored to main-only after evidence is collected.
+        if: github.ref == 'refs/heads/main' || github.head_ref == 'feat/193-js-only-repack'
         uses: actions/cache/save@v4
         with:
           path: /tmp/metro-cache
@@ -396,6 +397,30 @@ jobs:
           cp "$built" "$RUNNER_TEMP/$name"
           echo "path=$RUNNER_TEMP/$name" >> "$GITHUB_OUTPUT"
           echo "name=$name" >> "$GITHUB_OUTPUT"
+
+      - name: Probe the upgrade from the previous main APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/previous-main"
+          gh release download latest --pattern wave-latest.apk --dir "$RUNNER_TEMP/previous-main"
+          old="$RUNNER_TEMP/previous-main/wave-latest.apk"
+          built="${{ steps.apk.outputs.path }}"
+          tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
+          signer() { "$tools/apksigner" verify --print-certs "$1" | grep 'certificate SHA-256 digest'; }
+          package() { "$tools/aapt2" dump badging "$1" | grep '^package:'; }
+          echo "Previous main: $(package "$old")"
+          echo "New APK: $(package "$built")"
+          signer "$old"
+          signer "$built"
+          test "$(signer "$old")" = "$(signer "$built")"
+          old_package="$(package "$old" | grep -o "name='[^']*'" | head -n 1)"
+          new_package="$(package "$built" | grep -o "name='[^']*'" | head -n 1)"
+          test "$old_package" = "$new_package"
+          old_code="$(package "$old" | grep -o "versionCode='[0-9]*'" | cut -d "'" -f 2)"
+          new_code="$(package "$built" | grep -o "versionCode='[0-9]*'" | cut -d "'" -f 2)"
+          test "$new_code" -ge "$old_code"
+          echo "Upgrade compatibility verified: $old_code to $new_code, same package and signer."
 
       - uses: actions/upload-artifact@v4
         with:
