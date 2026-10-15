@@ -467,3 +467,30 @@ jobs:
             extra="$extra"$'\n\n'"📱 **[Download APK](${{ steps.publish.outputs.url }})** (built from \`${HEAD_SHA:0:7}\`)"
           fi
           scripts/ci/report.sh "${{ job.status }}" "Android APK" "$extra"
+
+  # Temporary #193 acceptance probe; removed before merge.
+  install-proof:
+    name: APK install proof
+    needs: [checks, android]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      actions: read
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      HEAD_SHA: ${{ needs.checks.outputs.sha }}
+      FULL_RUN_ID: "38771945444"
+      FULL_SHA: "883191c1d39b0ef09938f5d89ff1d47738126ccc"
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.checks.outputs.sha }}
+      - name: Install old main, full build and repack, then inspect the running app
+        run: bash scripts/ci/probe-install.sh
+      - name: Keep the install evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: apk-install-proof
+          path: ${{ runner.temp }}/install-proof

@@ -92,7 +92,7 @@ export default function SettingsScreen() {
   const scanning = useScanState().status === "scanning";
   return (
     <View className="flex-1 bg-background">
-      <ScreenHeader title="Settings" />
+      <ScreenHeader title="Settings (repack proof)" />
       <ScrollView contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: 48 }}>
         <CatalogLine className="mb-2">Library</CatalogLine>
         <Hairline />
