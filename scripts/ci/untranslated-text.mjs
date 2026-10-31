@@ -43,6 +43,8 @@ const TEXT_ALLOWLIST = [
   // Seeds fixture tracks for the store tests; never part of the app.
   "apps/mobile/src/library/db/testDatabase.ts",
   // Pure log/diagnostic builders and SVG path geometry; none returns UI copy.
+  // #863's proof: a made-up Library and its fixture names.
+  "packages/core/src/playlistRankingHandover.ts",
   "packages/core/src/appLog.ts",
   "packages/core/src/failureCause.ts",
   "packages/core/src/importLog.ts",

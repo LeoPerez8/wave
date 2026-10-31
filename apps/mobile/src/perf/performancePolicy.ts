@@ -97,6 +97,12 @@ const FOLLOWED_FINDER =
   "Once per shared Library query version while this visible page or menu follows it; unchanged renders reuse the finder.";
 
 export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
+  "dev/rankingProof.ts#realInput": {
+    howOften: "Once per developer run of #863's proof, reached only by its link in a Bundle Mode build.",
+    reason:
+      "#863: the proof ranks the real Library on both runtimes, so it reads what a visit reads. Stays on the proof's branch.",
+    capabilities: ["library/playlistRecommendationSource.ts#playlistRecommendationInput"],
+  },
   "library/playlistSuggestionsVisit.ts#openPlaylistSuggestionsVisit": {
     howOften:
       "Once per settled visible playlist visit, whether or not the section ever mounts; source edits coalesce into one refresh, never while hidden.",
