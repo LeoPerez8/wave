@@ -12,6 +12,20 @@ config.transformer.getTransformOptions = async (...args) => {
   return { ...options, transform: { ...options.transform, inlineRequires: true } };
 };
 
+// #863's proof only: Worklets' Bundle Mode, with the imports its generated worklet files forward
+// (written inside the worklets package, where pnpm doesn't link @wave/core) pointed at Core.
+if (process.env.EXPO_PUBLIC_WAVE_WORKLET_BUNDLE === "1") {
+  const path = require("node:path");
+  const { getBundleModeMetroConfig } = require("react-native-worklets/bundleMode");
+  getBundleModeMetroConfig(config);
+  const resolveRequest = config.resolver.resolveRequest;
+  const core = path.resolve(__dirname, "../../packages/core/src/index.ts");
+  config.resolver.resolveRequest = (context, moduleName, platform) =>
+    moduleName === "@wave/core"
+      ? { type: "sourceFile", filePath: core }
+      : resolveRequest(context, moduleName, platform);
+}
+
 module.exports = withUniwindConfig(config, {
   cssEntryFile: "./global.css",
   dtsFile: "./uniwind-types.d.ts",

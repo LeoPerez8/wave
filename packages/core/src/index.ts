@@ -2415,3 +2415,17 @@ export { genrePlayShares } from "./recap.ts";
 export { statsGenrePodium, countedGenreSongIds } from "./statsGenres.ts";
 export { isVoiceNoteOrRecording } from "./voiceNotes.ts";
 export type { AudioFileFacts } from "./voiceNotes.ts";
+export {
+  openPlaylistRankingKept,
+  playlistRankingAsk,
+  playlistRankingFixture,
+  playlistRankingKept,
+  playlistRankingOrder,
+  rankPlaylistAsk,
+} from "./playlistRankingHandover.ts";
+export type {
+  PlaylistRankingAsk,
+  PlaylistRankingFixture,
+  PlaylistRankingKept,
+  PlaylistRankingOpened,
+} from "./playlistRankingHandover.ts";

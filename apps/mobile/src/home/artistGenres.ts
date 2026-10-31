@@ -23,6 +23,9 @@ const profiles = persistedSetting<ArtistProfiles>({
 export const lookedUpProfileOf: GenreProfileOf = (artist) =>
   artistProfilesKnown(profiles.get())(artist);
 
+/** Every profile looked up so far, for #863's proof to hand over in place of the lookup. */
+export const lookedUpArtistProfiles = (): ArtistProfiles => profiles.get();
+
 /** Known Library profiles, falling back to profiles already stored on the phone. */
 export const magicProfileOf = (library: GenreProfileLibrary): GenreProfileOf => {
   const ofLibrary = libraryGenreProfiles(library);
