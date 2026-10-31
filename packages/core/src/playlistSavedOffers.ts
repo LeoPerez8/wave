@@ -13,8 +13,8 @@ import {
 } from "./playlistRecommendations.ts";
 import type { YtAlbumSong } from "./ytDiscover.ts";
 
-/** How many offers a playlist saves: the five it shows, and spares for those that leave. */
-export const PLAYLIST_SAVED_OFFERS = 10;
+/** How many offers a playlist saves: the five it shows, and 15 spares for those that leave. */
+export const PLAYLIST_SAVED_OFFERS = 20;
 
 /** How many playlists keep their offers: the latest ones saved. */
 export const PLAYLIST_SAVED_PLAYLISTS = 200;
@@ -48,6 +48,23 @@ export const playlistOffersToSave = (
   });
 };
 
+/**
+ * [saved] with what a refill or a later radio ranked after it: those kept stay first and in
+ * their order, no recording is saved twice, and no more than a playlist saves. With no room,
+ * or nothing new, [saved] itself comes back.
+ */
+export const playlistOffersWithSpares = (
+  saved: readonly PlaylistRecommendationTrack[],
+  ranked: readonly PlaylistRecommendationTrack[],
+): readonly PlaylistRecommendationTrack[] => {
+  const next = [...saved];
+  for (const offer of ranked) {
+    if (next.length === PLAYLIST_SAVED_OFFERS) break;
+    if (playlistRecordingMatch(next)(offer) === null) next.push(offer);
+  }
+  return next.length === saved.length ? saved : next;
+};
+
 /** Whether a visit may show saved [offer]: a song with a file and, offline, not a streamed one. */
 const showable = (offer: PlaylistRecommendationTrack, online: boolean) =>
   offer.available !== false && (online || offer.source !== "stream");
@@ -70,6 +87,16 @@ export const playlistSpareOffer = (
   const fits = playlistOfferFits(shown);
   return saved.find((offer) => showable(offer, online) && fits(offer));
 };
+
+/** Fewer spares left than this, and the reserve refills behind the screen. */
+export const PLAYLIST_SPARES_LOW = 5;
+
+/** How many of [saved] could still step in beside the [shown] ones, the artist cap aside. */
+export const playlistSpareCount = (
+  saved: readonly PlaylistRecommendationTrack[],
+  shown: readonly PlaylistRecommendationTrack[],
+  { online }: { readonly online: boolean },
+): number => playlistOffersWithout(saved, shown).filter((offer) => showable(offer, online)).length;
 
 /** [saved] without [songs], any recording of them: they were added, dismissed or left. */
 export const playlistOffersWithout = (
