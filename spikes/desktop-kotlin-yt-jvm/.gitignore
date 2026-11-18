@@ -1,0 +1,8 @@
+build/
+.gradle/
+.kotlin/
+runtime/
+secrets/
+*.log
+node_modules/
+package-lock.json

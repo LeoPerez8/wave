@@ -1,0 +1,9 @@
+{
+  "name": "yt-jvm-spike-host",
+  "private": true,
+  "description": "Throwaway spike (ticket 17): an Electron main process driving the JVM YT client.",
+  "main": "main.js",
+  "devDependencies": {
+    "electron": "44.5.1"
+  }
+}
