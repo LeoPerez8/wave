@@ -63,6 +63,12 @@ export function DownloadsPage({
   const [acted, setActed] = useState(0);
   const [busy, setBusy] = useState(false);
   const [dragged, setDragged] = useState<Dragged>();
+  // What dragover and drop read: they can come before the render that drag start asked for.
+  const lifting = useRef<Dragged>(undefined);
+  const lift = (next: Dragged | undefined) => {
+    lifting.current = next;
+    setDragged(next);
+  };
   const [over, setOver] = useState<string>();
 
   const stamp = view === undefined ? "" : `${view.revision}:${failedShown}:${acted}`;
@@ -119,6 +125,7 @@ export function DownloadsPage({
 
   /** Whether the dragged song or group may drop on [row]: a song of its group, or another group. */
   const takes = (row: DownloadRow): row is WaitingRow | DownloadGroupRow => {
+    const dragged = lifting.current;
     if (dragged === undefined) return false;
     if (dragged.kind === "song")
       return row.kind === "waiting" && row.groupKey === dragged.groupKey && row.id !== dragged.from;
@@ -128,14 +135,14 @@ export function DownloadsPage({
     draggable: true,
     onDragStart: (event: DragEvent) => {
       event.dataTransfer.effectAllowed = "move";
-      setDragged(
+      lift(
         row.kind === "waiting"
           ? { kind: "song", from: row.id, groupKey: row.groupKey }
           : { kind: "group", from: row.groupKey, groupKey: row.groupKey },
       );
     },
     onDragEnd: () => {
-      setDragged(undefined);
+      lift(undefined);
       setOver(undefined);
     },
   });
@@ -146,6 +153,7 @@ export function DownloadsPage({
       setOver(row.key);
     },
     onDrop: (event: DragEvent) => {
+      const dragged = lifting.current;
       if (dragged === undefined || !takes(row)) return;
       event.preventDefault();
       move({
@@ -153,7 +161,7 @@ export function DownloadsPage({
         from: dragged.from,
         to: dragged.kind === "song" && row.kind === "waiting" ? row.id : row.groupKey,
       });
-      setDragged(undefined);
+      lift(undefined);
       setOver(undefined);
     },
   });
