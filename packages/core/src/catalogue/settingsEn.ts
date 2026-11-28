@@ -179,9 +179,9 @@ export const settingsEn = {
   fullGlass: {
     label: "Full glass",
     simplified: (date: string) =>
-      `Wave simplified the glass on ${date}: this phone dropped frames in most animations, so the glass is the plain surface for now.`,
+      `Wave simplified the glass on ${date}: this phone dropped frames in most animations, so the glass is the plain surface and tabs show without sliding for now.`,
     simplifiedFullOn: (date: string) =>
-      `Wave simplified the glass on ${date} because this phone dropped frames in most animations. Full glass brings it back.`,
+      `Wave simplified the glass and the tab slide on ${date} because this phone dropped frames in most animations. Full glass brings them back.`,
     confirmTitle: "Turn on full glass?",
     confirmMessage:
       "On this phone the full glass makes animations less smooth and screen changes slower, and it uses more battery.",

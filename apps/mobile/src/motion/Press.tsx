@@ -40,6 +40,7 @@ import { listenForAnchoredMenu } from "./menuRequest";
 import { runPressedAt } from "./pressedRect";
 import { HandOverPress } from "./pressHandle";
 import { traceLongPress } from "./longPressTrace";
+import { beginLongPressTiming, cancelLongPressTiming } from "./longPressTiming";
 import { TAP_ANIMATION_MS } from "./timing";
 
 const AnimatedPressable = withUniwind(createAnimatedComponent(Pressable));
@@ -207,6 +208,8 @@ export function Press({
   const holding = useRef(false);
   const [intent] = useState(createLongPressIntent);
   const touchAt = useRef(0);
+  // The touch's native timestamp: a menu's timing counts from the finger down (#1555).
+  const touchStamp = useRef(0);
   const [key] = useState(() => ++lastKey);
   // Opened the card on screen: screen readers call it selected until the card closes.
   const origin = useIsOverlayOrigin(key);
@@ -217,6 +220,7 @@ export function Press({
   useEffect(
     () => () => {
       intent.cancel();
+      cancelLongPressTiming(key);
       traceLongPress(key, "unmount");
       if (holding.current) cancelHeldTouch();
     },
@@ -286,6 +290,8 @@ export function Press({
       () => onLongPress(event),
       () => {
         const admitted = intent.open(request);
+        if (admitted)
+          beginLongPressTiming(key, touchStamp.current, delayLongPress ?? longPressDelay);
         traceLongPress(
           key,
           admitted ? "measurement-admitted" : "measurement-discarded",
@@ -295,6 +301,7 @@ export function Press({
       },
       () => {
         const allowed = intent.allows(request);
+        if (!allowed) cancelLongPressTiming(key);
         traceLongPress(
           key,
           allowed ? "async-menu-admitted" : "async-menu-discarded",
@@ -304,6 +311,7 @@ export function Press({
       },
     ).then((opened) => {
       traceLongPress(key, "handler-ended", `request=${request} cardRequested=${opened}`);
+      if (!opened) cancelLongPressTiming(key);
       if (!opened && intent.cancel(request) && holding.current) {
         holding.current = false;
         cancelHeldTouch();
@@ -334,6 +342,7 @@ export function Press({
         armMotion.current?.();
         intent.begin();
         touchAt.current = performance.now();
+        touchStamp.current = event.nativeEvent.timestamp;
         traceLongPress(key, "touch-start", `delay=${delayLongPress ?? longPressDelay}`);
         onTouchStart?.(event);
       }}
@@ -355,6 +364,7 @@ export function Press({
       }}
       onTouchCancel={(event) => {
         intent.cancel();
+        cancelLongPressTiming(key);
         traceLongPress(key, "touch-cancel", `held=${holding.current}`);
         if (holding.current) {
           holding.current = false;
@@ -376,6 +386,7 @@ export function Press({
         // An ordinary slide out of the row after opening must keep the menu.
         const terminated = event.dispatchConfig?.registrationName === "onResponderTerminate";
         const cancelled = terminated ? intent.cancel() : intent.leave();
+        if (cancelled) cancelLongPressTiming(key);
         traceLongPress(
           key,
           "press-out",

@@ -12,6 +12,8 @@ export const TIMING_BUDGETS = {
   albumLink: { firstFrameMs: 200 },
   goToArtist: { firstFrameMs: 200 },
   choiceCard: { responseMs: 100 },
+  /** Counted from the hold delay elapsing, not from the finger: the delay is the user's setting. */
+  longPressMenu: { firstFrameMs: 100 },
   screen: { firstFrameMs: 50, contentMs: 400 },
   readMs: 16,
   lateFrameFactor: 1.5,
@@ -32,7 +34,8 @@ export type TimingKind =
   | "artistLink"
   | "albumLink"
   | "goToArtist"
-  | "choiceCard";
+  | "choiceCard"
+  | "longPressMenu";
 
 /** Known milestones of a gesture; a superseded gesture can have only its response. */
 export interface TimingMeasurements {
@@ -94,6 +97,8 @@ const KIND_NAMES: Readonly<Record<TimingKind, string>> = {
   albumLink: "album link",
   goToArtist: "Go to Artist",
   choiceCard: "choice card",
+  // The summary's first frame for a menu is counted after the delay, like its own line.
+  longPressMenu: "long-press menu after its delay",
 };
 
 /** At the budget is on time; settling itself has no budget. */
@@ -189,6 +194,35 @@ export const slowScreenLine = (screen: TimingScreen): string | null => {
     ? screen.reads.map((read) => `${read.operation} ${timingDuration(read.durationMs)}`).join(", ")
     : "none";
   return `Slow screen ${screen.route}: first frame ${timingDuration(screen.firstFrameMs)}, content ${timingDuration(screen.contentMs)} (budget ${budget.firstFrameMs} ms / ${budget.contentMs} ms); reads: ${reads}`;
+};
+
+/** A long-press menu opened: its own line, written for every menu, not only slow ones (#1555). */
+export interface TimingLongPressMenu {
+  /** The route or surface (Now Playing) the menu opened on. */
+  readonly from: string;
+  /** The hold delay the press waited for (Settings › Appearance › Touch). */
+  readonly delayMs: number;
+  /** From the delay elapsing to the menu's first frame. */
+  readonly firstFrameMs: number;
+  readonly background?: readonly string[];
+  readonly offline?: boolean;
+  readonly longestJsBlockMs?: number;
+  /** The UI frames the menu's entrance missed; null when the native side never answered. */
+  readonly frames: Omit<TimingFrames, "motion"> | null;
+}
+
+export const longPressMenuLine = (menu: TimingLongPressMenu): string => {
+  const budget = TIMING_BUDGETS.longPressMenu.firstFrameMs;
+  const slow = menu.firstFrameMs > budget;
+  const context = [
+    `meanwhile: ${menu.background?.length ? menu.background.join(", ") : "none"}`,
+    ...(menu.offline ? ["offline"] : []),
+    `longest JS block ${timingDuration(menu.longestJsBlockMs ?? 0)}`,
+    menu.frames === null
+      ? "UI frames not measured"
+      : `UI frames missed ${menu.frames.count} (longest gap ${timingDuration(menu.frames.longestGapMs)})`,
+  ].join("; ");
+  return `${slow ? "Slow long-press menu" : "Long-press menu"} on ${menu.from}: delay ${timingDuration(menu.delayMs)}, then first frame ${timingDuration(menu.firstFrameMs)} after it (budget ${budget} ms); ${context}`;
 };
 
 /** Median averages the two middle values; p90 uses nearest rank (including one sample). */

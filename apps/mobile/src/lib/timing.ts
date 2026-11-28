@@ -8,6 +8,7 @@ import {
 import { AppState, type GestureResponderEvent } from "react-native";
 
 import { appLog, timingBuild } from "@/log/appLog";
+import { setLongPressTiming } from "@/motion/longPressTiming";
 import { onSlowLibraryRead } from "@/log/slowLibraryReads";
 import { WaveAppLog } from "@/native/waveAppLog";
 import { online } from "@/native/waveNative";
@@ -85,6 +86,55 @@ export const beginTiming = (kind: TimingKind, to: string): number => {
     linkTaps.begin(id, { kind, from: surface, to });
   return id;
 };
+/**
+ * The long press whose menu is being timed (#1555): its `Press` and its step. Only the newest:
+ * a later step supersedes it in the session, and its stale callbacks then match nothing.
+ */
+let menuPress: { readonly key: number; readonly id: number } | null = null;
+/** An admitted long press whose menu never shows (an async menu that failed) stops holding the screen. */
+const MENU_SHOWN_WITHIN_MS = 3000;
+
+/**
+ * The long press of the `Press` known as [key] passed its [delayMs] hold and its handler is about
+ * to run: a menu it opens is timed from the finger down at [touchAt] (the touch's native
+ * timestamp, see `timingTouch`), its first frame counted from the delay elapsing. Its UI frames
+ * count apart from then (`timingMotionStarted`): those are the menu's entrance's.
+ */
+const beginLongPressTiming = (key: number, touchAt: number, delayMs: number): void => {
+  const now = performance.now();
+  const at = Number.isFinite(touchAt) && touchAt <= now ? touchAt : now - delayMs;
+  const id = session.beginLongPressMenu(at, delayMs, surface);
+  menuPress = { key, id };
+  timingMotionStarted(id, at + delayMs);
+  setTimeout(() => {
+    if (menuPress?.id === id) cancelLongPressTiming(key);
+  }, MENU_SHOWN_WITHIN_MS);
+};
+/** The long press opened no menu, or was called off: its step ends unmeasured and logs nothing. */
+const cancelLongPressTiming = (key: number): void => {
+  if (menuPress?.key !== key) return;
+  session.dismiss(menuPress.id);
+  menuPress = null;
+};
+setLongPressTiming({ begin: beginLongPressTiming, cancel: cancelLongPressTiming });
+/** The menu a long press on [key] opened is laid out where it settles: its next frame is its first. */
+export const timingMenuShown = (key: number | undefined): void => {
+  if (menuPress === null || menuPress.key !== key) return;
+  const { id } = menuPress;
+  session.response(id);
+  requestAnimationFrame(() => {
+    session.frame(id);
+    session.content(id);
+  });
+};
+/** The menu's entrance animation finished: the step ends. */
+export const timingMenuEntered = (key: number | undefined): void => {
+  if (menuPress === null || menuPress.key !== key) return;
+  const { id } = menuPress;
+  menuPress = null;
+  session.end(id);
+};
+
 /** A resolved link/choice continues its original touch window. */
 export const continueTiming = (
   kind: "artistLink" | "albumLink" | "goToArtist" | "choiceCard",
@@ -261,6 +311,11 @@ export const startTimingFrameCollection = (): (() => void) => {
     },
     report: (event, lane, totals) => {
       session.frames(event.id, totals.count);
+      // A menu's frames go in its own line; its JS lane spans the hold, so it has no line.
+      if (event.kind === "longPressMenu") {
+        if (lane === "UI") session.uiFrames(event.id, totals);
+        return;
+      }
       const line = missedFramesLine(event, lane, totals);
       if (line !== null) appLog("info", "WaveTiming", line);
     },

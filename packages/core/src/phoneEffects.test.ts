@@ -195,11 +195,11 @@ describe("Full glass, the owner's choice over a weak verdict (#1538)", () => {
     const notice = fullGlassNotice(sessionEffects(weak, NOW), "en");
     assert.deepEqual(notice, {
       on: false,
-      text: "Wave simplified the glass on Nov 18: this phone dropped frames in most animations, so the glass is the plain surface for now.",
+      text: "Wave simplified the glass on Nov 18: this phone dropped frames in most animations, so the glass is the plain surface and tabs show without sliding for now.",
     });
     assert.deepEqual(fullGlassNotice(sessionEffects(weak, NOW), "pt-BR"), {
       on: false,
-      text: "O Wave simplificou o vidro em 18 de nov.: este celular perdeu quadros na maioria das animações, então o vidro fica com a superfície simples por enquanto.",
+      text: "O Wave simplificou o vidro em 18 de nov.: este celular perdeu quadros na maioria das animações, então o vidro fica com a superfície simples e as abas aparecem sem deslizar por enquanto.",
     });
   });
 
@@ -208,11 +208,11 @@ describe("Full glass, the owner's choice over a weak verdict (#1538)", () => {
     assert.equal(notice?.on, true);
     assert.equal(
       notice?.text,
-      "Wave simplified the glass on Nov 18 because this phone dropped frames in most animations. Full glass brings it back.",
+      "Wave simplified the glass and the tab slide on Nov 18 because this phone dropped frames in most animations. Full glass brings them back.",
     );
     assert.equal(
       fullGlassNotice(sessionEffects(weak, NOW, true), "pt-BR")?.text,
-      "O Wave simplificou o vidro em 18 de nov. porque este celular perdeu quadros na maioria das animações. O Vidro completo traz o efeito de volta.",
+      "O Wave simplificou o vidro e o deslize das abas em 18 de nov. porque este celular perdeu quadros na maioria das animações. O Vidro completo traz os efeitos de volta.",
     );
   });
 

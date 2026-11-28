@@ -33,7 +33,7 @@ import { CELL, grid } from "@/catalog/grid";
 import { OnOverlayCard } from "@/catalog/Hairline";
 import { BACKDROP, useFloatingChromeHeight } from "@/chrome/chrome";
 import { Glass } from "@/glass/Glass";
-import { timingBackPressed } from "@/lib/timing";
+import { timingBackPressed, timingMenuEntered, timingMenuShown } from "@/lib/timing";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import {
@@ -214,12 +214,20 @@ function OverlayCard({ entry, frontmost }: { entry: OverlayEntry; frontmost: boo
     if (height > 0) setCardHeight(height);
   }, [settledHeading]);
 
+  // A long press's menu is timed to its first frame and its entrance's end (#1555).
+  const [originKey] = useState(() => entry.origin?.key);
+  const [entered] = useState(() => () => timingMenuEntered(originKey));
+  useLayoutEffect(() => {
+    if (measured) timingMenuShown(originKey);
+  }, [measured, originKey]);
+
   // Fade in once the card knows its size (so it appears where it settles), out when closing.
   const progress = useEnterAndLeave({
     id: entry.id,
     ready: measured,
     leaving: entry.closing,
     remove: removeOverlay,
+    entered,
   });
 
   // A card closed before it measured never showed; drop it straight away.

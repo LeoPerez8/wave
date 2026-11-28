@@ -10,6 +10,7 @@ import {
   TAP_BLOCKS_WAIT_MS,
   createSlowTapLines,
   lostTouchEndLine,
+  longPressMenuLine,
 } from "./index.ts";
 
 const tap: TimingTap = {
@@ -266,4 +267,50 @@ test("a Back press after a touch whose end went unheard says how old that touch 
     lostTouchEndLine(420),
     "Back pressed 420 ms after a touch whose end Wave never heard: Back counts from itself",
   );
+});
+
+describe("a long-press menu's line (#1555)", () => {
+  const menu = {
+    from: "/library/songs",
+    delayMs: 500,
+    firstFrameMs: 64,
+    background: [],
+    offline: false,
+    longestJsBlockMs: 0,
+    frames: { count: 0, longestGapMs: 16 },
+  };
+
+  test("names the delay, the time after it to the menu's first frame, JS blocks and UI frames", () => {
+    assert.equal(
+      longPressMenuLine(menu),
+      "Long-press menu on /library/songs: delay 500 ms, then first frame 64 ms after it (budget 100 ms); meanwhile: none; longest JS block 0 ms; UI frames missed 0 (longest gap 16 ms)",
+    );
+  });
+
+  test("over budget it starts with Slow and says what held JS", () => {
+    assert.equal(
+      longPressMenuLine({
+        ...menu,
+        from: "Now Playing",
+        delayMs: 300,
+        firstFrameMs: 412,
+        background: ["Home mix inputs"],
+        offline: true,
+        longestJsBlockMs: 180,
+        frames: { count: 9, longestGapMs: 120 },
+      }),
+      "Slow long-press menu on Now Playing: delay 300 ms, then first frame 412 ms after it (budget 100 ms); meanwhile: Home mix inputs; offline; longest JS block 180 ms; UI frames missed 9 (longest gap 120 ms)",
+    );
+  });
+
+  test("UI frames the native side never answered for are unmeasured, not zero", () => {
+    assert.match(longPressMenuLine({ ...menu, frames: null }), /; UI frames not measured$/);
+  });
+
+  test("at the budget is on time", () => {
+    assert.match(
+      longPressMenuLine({ ...menu, firstFrameMs: TIMING_BUDGETS.longPressMenu.firstFrameMs }),
+      /^Long-press menu/,
+    );
+  });
 });
