@@ -142,6 +142,7 @@ function HomeContent({
           {/* Sections with nothing to show draw nothing, so whichever shows first is pulled up. */}
           <View style={newRecap === null ? FIRST_SECTION : undefined}>
             <StagedSections
+              name="HomeSections"
               estimate={(index) => homeItemEstimate(shown[index]!, fontScale, width, ytMusic)}
               topDown
               waitFor={drawn}

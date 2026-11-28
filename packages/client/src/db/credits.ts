@@ -11,6 +11,7 @@
 import {
   creditSplitter,
   creditSplitterSteps,
+  followArtistKey,
   identityKey,
   respreadDeletedSongs,
   sortKey,
@@ -226,13 +227,20 @@ const artistIds = (
   db: LibraryDatabase,
   names: ReadonlyMap<string, string>,
 ): Map<string, number> => {
-  const rows = [...names].map(([key, name]) => ({ key, name, sort: sortKey(name) }));
+  const rows = [...names].map(([key, name]) => ({
+    key,
+    name,
+    sort: sortKey(name),
+    followKey: followArtistKey(name),
+  }));
+  // A row from before follow keys (#1552) takes its key the first time a save meets it.
   for (const chunk of chunks(rows, ROWS_PER_STATEMENT)) {
-    db.run(sql`INSERT INTO artists (key, name, sort) VALUES ${sql.join(
-      chunk.map((row) => sql`(${row.key}, ${row.name}, ${row.sort})`),
+    db.run(sql`INSERT INTO artists (key, name, sort, follow_key) VALUES ${sql.join(
+      chunk.map((row) => sql`(${row.key}, ${row.name}, ${row.sort}, ${row.followKey})`),
       sql`, `,
-    )} ON CONFLICT (key) DO UPDATE SET name = excluded.name, sort = excluded.sort
-      WHERE artists.name <> excluded.name`);
+    )} ON CONFLICT (key) DO UPDATE SET name = excluded.name, sort = excluded.sort,
+      follow_key = excluded.follow_key
+      WHERE artists.name <> excluded.name OR artists.follow_key IS NULL`);
   }
   const ids = new Map<string, number>();
   for (const chunk of chunks(rows)) {
