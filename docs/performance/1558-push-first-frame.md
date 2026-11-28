@@ -63,14 +63,21 @@ frames. Only what is named and how often Settings renders changed.
 
 All three fail on the base branch's code and pass here.
 
-## Emulator results
+## Emulator results: not run
 
-See the section below, filled in when an emulator run happened.
+No emulator number is in this doc. The perf build (`EXPO_PUBLIC_WAVE_PERF=1`, x86_64) of this
+branch failed on the PC (Windows), 28 November: first `build.ninja still dirty after 100 tries` with
+the SDK's ninja, then, with `cmake.dir` pointing at CMake 3.22.1 (ninja 1.12.1), Skia's CMake
+configure (`CXX1429`, the C++ compiler "broken") under this worktree's long path. A short-path
+worktree builds (#1483's notes), but it needs its own install and build, longer than the shared
+Gradle lock could be held. The emulator would also not have answered the Xiaomi criteria: #1531's
+emulator run logged three `rendering untimed components` blocks in 190, and #1537's pushes drew
+in 100–190 ms there against 400–850 ms on the Xiaomi.
 
 ## Criteria
 
-| Criterion                                                                                 | State                                                                                                                                                                                                                    |
-| ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| A push to Settings and to Appearance logs no `rendering untimed components` block         | Done in code and tests; **unverified on the Xiaomi** (its next exported log on the `ti` release says it). A component inside these pages that renders from its own state (none found on the push's path) would still be untimed. |
-| Xiaomi median first frame of a push to Settings, Appearance, an album, an artist, a playlist drops against 0.98.1's log | **Unverified**: no Xiaomi connected, and #1550's traces don't exist. The album, artist and playlist pages are unchanged by this ticket. |
-| The screens look and behave as before once settled                                        | Tests above; see the emulator section.                                                                                                                                                                                   |
+| Criterion                                                                                                               | State                                                                                                                                                                                                                            |
+| ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A push to Settings and to Appearance logs no `rendering untimed components` block                                       | Done in code and tests; **unverified on the Xiaomi** (its next exported log on the `ti` release says it). A component inside these pages that renders from its own state (none found on the push's path) would still be untimed. |
+| Xiaomi median first frame of a push to Settings, Appearance, an album, an artist, a playlist drops against 0.98.1's log | **Unverified**: no Xiaomi connected, and #1550's traces don't exist. The album, artist and playlist pages are unchanged by this ticket.                                                                                          |
+| The screens look and behave as before once settled                                                                      | Tests above (same sections, rows and lines); **unverified on a device**: no emulator or phone run.                                                                                                                               |
