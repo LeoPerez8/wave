@@ -4,7 +4,7 @@ import { RefreshControl, type RefreshControlProps } from "react-native";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { pullToCheckForUpdates, useUpdateButtonLook } from "./appUpdates";
-import { useVersionHistory, versionHistory } from "./versionHistory";
+import { useVersionHistoryStatus, versionHistory } from "./versionHistory";
 
 type Props = Omit<RefreshControlProps, "refreshing" | "onRefresh">;
 
@@ -17,7 +17,7 @@ export function UpdateCheckRefreshControl(props: Props) {
   const accent = useThemeColor("accent");
   const surface = useThemeColor("surface");
   const look = useUpdateButtonLook();
-  const { status } = useVersionHistory();
+  const status = useVersionHistoryStatus();
   const busy = look === "checking" || status === "loading";
   const [pulled, setPulled] = useState(false);
   // The pull is over once neither runs, so a later read (the Version History page's) spins nothing.

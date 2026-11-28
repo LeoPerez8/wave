@@ -148,3 +148,36 @@ describe("Version History's store", () => {
     assert.deepEqual(logged, ["The version history fetch failed: Error: offline"]);
   });
 });
+
+describe("Version History's status (#1558)", () => {
+  it("is read and followed without reading the list the phone kept", async () => {
+    let keptReads = 0;
+    const service = later<readonly DatedRelease[]>();
+    const history = createVersionHistoryStore({
+      fetchHistory: () => service.answer,
+      kept: {
+        read: () => {
+          keptReads++;
+          return [older];
+        },
+        write: () => {},
+      },
+      log: () => {},
+    });
+    const told: string[] = [];
+    history.status.subscribe(() => told.push(history.status.get()));
+    // Settings' pull control follows the status from its first frame: the kept list stays unread.
+    assert.equal(history.status.get(), "idle");
+    assert.equal(keptReads, 0);
+
+    // A pull reads the service; the status follows it, and the page's list still starts kept.
+    history.load();
+    assert.equal(history.status.get(), "loading");
+    assert.deepEqual(history.get(), { status: "loading", releases: [older] });
+    service.arrive([release]);
+    await settle();
+    assert.equal(history.status.get(), "loaded");
+    assert.deepEqual(told, ["loading", "loaded"]);
+    assert.equal(keptReads, 1);
+  });
+});
