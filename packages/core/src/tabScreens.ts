@@ -4,14 +4,14 @@
  * them and without being built again; keeping costs memory, so only so many
  * of the latest tabs are kept.
  */
-import type { PhoneEffects } from "./phoneEffects.ts";
+import type { EffectsVerdict, PhoneEffects } from "./phoneEffects.ts";
 import { MAX_TABS } from "./tabBar.ts";
 
 /**
  * How hidden tab screens are kept. Which is best is measured (docs/performance/304-warmed-tabs.md,
  * 1535-tabs-mode.md, 1557-weak-hidden-tabs.md), so a bundle can pick any of them
- * (`EXPO_PUBLIC_WAVE_TABS`, read by `parseTabScreens`). Without one, the phone's effects pick
- * (`defaultTabScreens`).
+ * (`EXPO_PUBLIC_WAVE_TABS`, read by `parseTabScreens`). Without one, the phone's measured verdict
+ * picks (`tabScreensEffects`, `defaultTabScreens`).
  */
 export interface TabScreens {
   /** Take a hidden tab's views out of the window (react-native-screens detaches it). */
@@ -65,6 +65,15 @@ const DEFAULT_TAB_SCREENS: TabScreens = {
  */
 const WEAK_PHONE_TAB_SCREENS: TabScreens = { ...DEFAULT_TAB_SCREENS, freeze: true };
 
+/**
+ * The effects whose default keeps a phone's hidden tabs: its measured frame-time [verdict]
+ * (#1357), never the owner's Full glass (#1538), which brings the glass and the tab slide back
+ * but not the cost of an unfrozen tab's return. A phone not measured yet keeps the full effects'
+ * default, as it draws them.
+ */
+export const tabScreensEffects = (verdict: EffectsVerdict | null): PhoneEffects =>
+  verdict?.effects ?? "full";
+
 /** How a phone drawing [effects] keeps its hidden tabs when no bundle picks another way. */
 export const defaultTabScreens = (effects: PhoneEffects): TabScreens =>
   effects === "simple" ? WEAK_PHONE_TAB_SCREENS : DEFAULT_TAB_SCREENS;
@@ -110,15 +119,20 @@ export const describeTabScreens = (screens: TabScreens): string =>
   ].join(",");
 
 /**
- * The app log's startup line for [screens], kept on a phone drawing [effects] from a bundle built
- * with [picked] (`EXPO_PUBLIC_WAVE_TABS`; empty or undefined when it names nothing).
+ * The app log's startup line for [screens], kept on a phone with the measured [verdict] (null
+ * before one) from a bundle built with [picked] (`EXPO_PUBLIC_WAVE_TABS`; empty or undefined when
+ * it names nothing).
  */
 export const tabScreensLine = (
   screens: TabScreens,
-  effects: PhoneEffects,
+  verdict: EffectsVerdict | null,
   picked: string | undefined,
 ): string => {
-  const why = `the ${effects} effects' default`;
+  // not UI text: the app log's line
+  const why =
+    verdict === null
+      ? "the full effects' default: no verdict measured yet"
+      : `the default for the measured verdict: ${verdict.effects}`;
   // not UI text: the app log's line
   return `Hidden tabs: ${describeTabScreens(screens)} (${(picked ?? "").trim() === "" ? why : `this bundle's EXPO_PUBLIC_WAVE_TABS over ${why}`})`;
 };

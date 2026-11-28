@@ -978,6 +978,7 @@ export {
   keepTabs,
   parseTabScreens,
   sameKeptTabs,
+  tabScreensEffects,
   tabScreensLine,
   warmTab,
 } from "./tabScreens.ts";

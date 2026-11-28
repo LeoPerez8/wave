@@ -6,8 +6,11 @@ import {
   keepTabs,
   parseTabScreens,
   sameKeptTabs,
+  sessionEffects,
+  tabScreensEffects,
   tabScreensLine,
   warmTab,
+  type EffectsVerdict,
 } from "./index.ts";
 
 type Tab = "index" | "library" | "songs" | "albums" | "search";
@@ -204,18 +207,39 @@ describe("a weak phone keeps its hidden tabs its own way (#1557)", () => {
     assert.equal(parseTabScreens("freeze", "full").freeze, true);
   });
 
+  const weak: EffectsVerdict = { effects: "simple", counted: 40, slow: 31, judgedAt: 0 };
+  const strong: EffectsVerdict = { effects: "full", counted: 40, slow: 2, judgedAt: 0 };
+
+  test("the measured verdict picks, not the owner's Full glass", () => {
+    assert.equal(tabScreensEffects(weak), "simple");
+    assert.equal(tabScreensEffects(strong), "full");
+    // A weak phone whose owner turned Full glass on draws the full effects, yet stays weak here.
+    const ownerFull = sessionEffects(weak, 0, true);
+    assert.equal(ownerFull.effects, "full");
+    assert.equal(parseTabScreens(undefined, tabScreensEffects(ownerFull.verdict)).freeze, true);
+  });
+
+  test("a phone not measured yet keeps the full effects' default", () => {
+    assert.equal(tabScreensEffects(null), "full");
+    assert.equal(parseTabScreens(undefined, tabScreensEffects(null)).freeze, false);
+  });
+
   test("the startup line names the choice and what picked it", () => {
     assert.equal(
-      tabScreensLine(parseTabScreens(undefined, "simple"), "simple", undefined),
-      "Hidden tabs: detach,display-none,freeze,retain=5 (the simple effects' default)",
+      tabScreensLine(parseTabScreens(undefined, "simple"), weak, undefined),
+      "Hidden tabs: detach,display-none,freeze,retain=5 (the default for the measured verdict: simple)",
     );
     assert.equal(
-      tabScreensLine(parseTabScreens(undefined, "full"), "full", ""),
-      "Hidden tabs: detach,display-none,thaw,retain=5 (the full effects' default)",
+      tabScreensLine(parseTabScreens(undefined, "full"), strong, ""),
+      "Hidden tabs: detach,display-none,thaw,retain=5 (the default for the measured verdict: full)",
     );
     assert.equal(
-      tabScreensLine(parseTabScreens("keep-layout", "simple"), "simple", "keep-layout"),
-      "Hidden tabs: detach,keep-layout,freeze,retain=5 (this bundle's EXPO_PUBLIC_WAVE_TABS over the simple effects' default)",
+      tabScreensLine(parseTabScreens(undefined, "full"), null, undefined),
+      "Hidden tabs: detach,display-none,thaw,retain=5 (the full effects' default: no verdict measured yet)",
+    );
+    assert.equal(
+      tabScreensLine(parseTabScreens("keep-layout", "simple"), weak, "keep-layout"),
+      "Hidden tabs: detach,keep-layout,freeze,retain=5 (this bundle's EXPO_PUBLIC_WAVE_TABS over the default for the measured verdict: simple)",
     );
   });
 });
