@@ -9,24 +9,29 @@ Each number below says where it comes from: **Xiaomi** (the weak reference phone
 
 ## Result
 
-The choice now follows the phone-effects verdict (#1357), fixed for the session by the effects
-it started with:
+The choice now follows the measured phone-effects verdict (#1357), the one the session started
+from, and never the owner's Full glass (#1538):
 
-| Phone                                  | Hidden tabs                                    | Since |
-| -------------------------------------- | ---------------------------------------------- | ----- |
-| Full effects (strong, or never judged) | `detach,display-none,thaw,retain=5`, as before | #1535 |
-| Simple effects (judged weak)           | `detach,display-none,freeze,retain=5`          | #1557 |
+| Measured verdict           | Hidden tabs                                    | Since |
+| -------------------------- | ---------------------------------------------- | ----- |
+| Full (strong), or none yet | `detach,display-none,thaw,retain=5`, as before | #1535 |
+| Simple (judged weak)       | `detach,display-none,freeze,retain=5`          | #1557 |
+
+A weak phone whose owner turned Full glass on (the Xiaomi, per #1560's session) still freezes its
+hidden tabs: Full glass brings back the glass and the tab slide (#1551), not the cost of an
+unfrozen Home's return. A weak phone's re-check session, which draws the full effects to measure
+them again, also keeps `freeze` until the new verdict, from the next start. A phone not measured
+yet keeps `thaw`, the full effects' default, as it draws them.
 
 The app log writes the choice once at start, under `WaveTabs`, next to the `Phone effects:` line:
 
 ```
-Hidden tabs: detach,display-none,freeze,retain=5 (the simple effects' default)
+Hidden tabs: detach,display-none,freeze,retain=5 (the default for the measured verdict: simple)
 ```
 
-A bundle built with `EXPO_PUBLIC_WAVE_TABS` still wins over either default, and its line says
-so (`this bundle's EXPO_PUBLIC_WAVE_TABS over the simple effects' default`). The owner's Full
-glass, turned on mid-session, changes the choice from the next start: a session that starts with
-it on draws the full effects and keeps `thaw`.
+Before a verdict it ends `(the full effects' default: no verdict measured yet)`. A bundle built
+with `EXPO_PUBLIC_WAVE_TABS` still wins over either default, and its line says so (`this
+bundle's EXPO_PUBLIC_WAVE_TABS over the default for the measured verdict: simple`).
 
 ## Why `freeze`: the evidence
 
@@ -118,21 +123,26 @@ device for this ticket.
 ## What changed
 
 - Core (`packages/core/src/tabScreens.ts`): `defaultTabScreens(effects)`, and
-  `parseTabScreens(value, effects)` starts from it. `tabScreensLine` is the startup line.
-- App (`apps/mobile/src/chrome/tabScreens.tsx`): `TAB_SCREENS` comes from the session's
-  `phoneEffects()`. `renderTabScreens(kept, screens)` takes the choice, `TAB_SCREENS` by default.
+  `parseTabScreens(value, effects)` starts from it. `tabScreensEffects(verdict)` gives the
+  measured verdict's effects (`full` before one). `tabScreensLine` is the startup line.
+- App (`apps/mobile/src/chrome/tabScreens.tsx`): `TAB_SCREENS` comes from
+  `tabScreensEffects(measuredVerdict())`, the verdict the session started from
+  (`glass/phoneEffects.ts`), not `phoneEffects()`, which counts the owner's Full glass. `renderTabScreens(kept, screens)` takes the choice, `TAB_SCREENS` by default.
   `logTabScreens` writes the startup line, called from the root layout after the phone effects
   start.
 - Guards: `perf/memoryGuards.test.ts` keeps the strong phone's `thaw`, the weak phone's `freeze`
   (still detached, `display-none`, pausing, stacks frozen), `TAB_SCREENS` following
-  `phoneEffects()`, and the startup line's call.
+  `measuredVerdict()` and not `phoneEffects()`, the tab slide still on `usePhoneEffects()`, and
+  the startup line's call. Core's `tabScreens.test.ts` checks a weak verdict with Full glass on
+  still freezes.
 - `docs/spec.md` › Performance rules, 2.
 
 ## What the next logs should show
 
 - **Xiaomi, on the `ti` release that carries this:** `Hidden tabs: detach,display-none,freeze,retain=5
-(the simple effects' default)` after `Phone effects: simple (…)`, and the longest UI gap on a
+(the default for the measured verdict: simple)` after `Phone effects: simple (…)` or
+  `Phone effects: full (turned on by the owner)`, and the longest UI gap on a
   return to Home back near 150 to 180 ms (or lower, with #1556's lighter Home), against 0.98.1's
   416 to 516 ms. The switch's first frame may rise by a few tens of ms (the emulator's 38 ms).
-- **S24+:** `Hidden tabs: detach,display-none,thaw,retain=5 (the full effects' default)`, and its
+- **S24+:** `Hidden tabs: detach,display-none,thaw,retain=5 (the default for the measured verdict: full)`, and its
   numbers as on 0.98.0-ti.

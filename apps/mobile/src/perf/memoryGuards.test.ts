@@ -31,7 +31,7 @@ test("a hidden tab is detached and follows no store, and a strong phone doesn't 
 // On the Xiaomi a return to Home cost one UI frame of about 430 ms unfrozen, 150 to 180 ms
 // frozen (#1550, #1557): a phone the effects verdict calls weak freezes its hidden tabs, and
 // still detaches them and pauses their stores. A strong phone keeps #1535's thaw.
-test("a weak phone freezes its hidden tabs, a strong one doesn't, as the effects verdict says (#1557)", () => {
+test("a weak phone freezes its hidden tabs, a strong one doesn't, as the measured verdict says (#1557)", () => {
   const weak = parseTabScreens(undefined, "simple");
   assert.equal(weak.freeze, true);
   assert.equal(weak.detach, true);
@@ -40,11 +40,18 @@ test("a weak phone freezes its hidden tabs, a strong one doesn't, as the effects
   assert.equal(weak.freezeStacks, true);
   assert.equal(parseTabScreens(undefined, "full").freeze, false);
   const tabs = sources["chrome/tabScreens.tsx"]!;
-  // The session's effects, fixed at start from the verdict (#1357), pick; never a model list.
+  // The measured frame-time verdict (#1357) picks, never the owner's Full glass or a model list.
   assert.match(
     tabs,
-    /export const TAB_SCREENS = parseTabScreens\(process\.env\.EXPO_PUBLIC_WAVE_TABS, phoneEffects\(\)\);/,
+    /export const TAB_SCREENS = parseTabScreens\(\s*process\.env\.EXPO_PUBLIC_WAVE_TABS,\s*tabScreensEffects\(measuredVerdict\(\)\),?\s*\);/,
   );
+  assert.doesNotMatch(tabs, /phoneEffects\(\)/);
+  assert.match(
+    sources["glass/phoneEffects.ts"]!,
+    /export const measuredVerdict = \(\): EffectsVerdict \| null =>\s*currentSession\(\)\.verdict;/,
+  );
+  // The tab slide (#1551) still follows the effects in use, so Full glass brings it back.
+  assert.match(sources["chrome/tabEntry.ts"]!, /usePhoneEffects\(\)/);
   assert.match(
     tabs,
     /renderTabScreens =\s*\(kept: readonly string\[\], screens: TabScreens = TAB_SCREENS\)/,

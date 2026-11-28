@@ -9,6 +9,7 @@ import {
   tallyFrames,
   writeEffectsVerdict,
   writeFullGlassChoice,
+  type EffectsVerdict,
   type FrameTally,
   type PhoneEffects,
   type SessionEffects,
@@ -67,6 +68,12 @@ const subscribe = (listener: () => void): (() => void) => {
 
 /** What this session draws now: `full` as designed, `simple` on a phone measured weak. */
 export const phoneEffects = (): PhoneEffects => currentSession().effects;
+
+/**
+ * The frame-time verdict this session started from (#1357), null before the phone was measured.
+ * The owner's Full glass doesn't change it: how hidden tabs are kept follows it (#1557).
+ */
+export const measuredVerdict = (): EffectsVerdict | null => currentSession().verdict;
 
 /** This session's effects; re-renders when the owner turns Full glass on or off. */
 export const usePhoneEffectsSession = (): SessionEffects =>

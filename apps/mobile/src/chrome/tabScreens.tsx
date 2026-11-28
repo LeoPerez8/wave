@@ -4,6 +4,7 @@ import {
   parseTabScreens,
   sameKeptTabs,
   TAB_PATH,
+  tabScreensEffects,
   tabScreensLine,
   warmTab,
   type TabBar,
@@ -25,7 +26,7 @@ import {
 import { StyleSheet } from "react-native";
 import { Screen } from "react-native-screens";
 
-import { phoneEffects } from "@/glass/phoneEffects";
+import { measuredVerdict } from "@/glass/phoneEffects";
 import { RenderCost } from "@/lib/renderCost";
 import { appLog } from "@/log/appLog";
 import { router } from "@/lib/timingRouter";
@@ -34,22 +35,26 @@ import { PERF_ENABLED, perfMark, registerPerfMeta } from "@/perf/perf";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 /**
- * How hidden tabs are kept (#304), fixed for the session by the effects it started with
- * (`phoneEffects`, the frame-time verdict of #1357). Either way a hidden tab is taken out of the
- * window and hidden with `display: none`; its stores pause (`useSightedStore`) and catch up once
- * when it shows, and `TabContent` keeps the navigator's renders out of it (#1534).
+ * How hidden tabs are kept (#304), fixed for the session by the phone's measured frame-time verdict
+ * (`measuredVerdict`, #1357), never by the owner's Full glass (#1538): a weak phone with Full glass
+ * on still freezes them, while the tab slide (#1551) follows the effects in use. Either way a
+ * hidden tab is taken out of the window and hidden with `display: none`; its stores pause
+ * (`useSightedStore`) and catch up once when it shows, and `TabContent` keeps the navigator's
+ * renders out of it (#1534).
  *
- * - Full effects: not frozen (#1535: on the emulator, showing a frozen tab again cost each
- *   switch's first frame).
- * - Simple effects: frozen (#1557: on the Xiaomi, an unfrozen Home's return took one UI frame of
- *   about 430 to 530 ms, frozen 150 to 180 ms). The owner's Full glass, turned on mid-session,
- *   changes this from the next start.
+ * - Verdict full, or none measured yet: not frozen (#1535: on the emulator, showing a frozen tab
+ *   again cost each switch's first frame).
+ * - Verdict simple: frozen (#1557: on the Xiaomi, an unfrozen Home's return took one UI frame of
+ *   about 430 to 530 ms, frozen 150 to 180 ms). A new verdict changes this from the next start.
  *
  * A bundle built with `EXPO_PUBLIC_WAVE_TABS` (e.g. `keep-layout`, `attach`, `freeze`,
  * `retain=3`) picks another over either, for the comparisons in docs/performance/1535-tabs-mode.md
  * and 1557-weak-hidden-tabs.md. `perf/memoryGuards.test.ts` keeps both defaults.
  */
-export const TAB_SCREENS = parseTabScreens(process.env.EXPO_PUBLIC_WAVE_TABS, phoneEffects());
+export const TAB_SCREENS = parseTabScreens(
+  process.env.EXPO_PUBLIC_WAVE_TABS,
+  tabScreensEffects(measuredVerdict()),
+);
 
 let logged = false;
 
@@ -60,7 +65,7 @@ export const logTabScreens = (): void => {
   appLog(
     "info",
     "WaveTabs",
-    tabScreensLine(TAB_SCREENS, phoneEffects(), process.env.EXPO_PUBLIC_WAVE_TABS),
+    tabScreensLine(TAB_SCREENS, measuredVerdict(), process.env.EXPO_PUBLIC_WAVE_TABS),
   );
 };
 
