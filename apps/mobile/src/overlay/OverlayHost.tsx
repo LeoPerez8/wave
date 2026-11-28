@@ -3,7 +3,7 @@ import {
   cardContentHeight,
   cardKeyboard,
   cardShowsHeading,
-  veilPath,
+  veilRing,
   visibleHighlight,
   withOpacity,
   type OverlayRect,
@@ -27,7 +27,6 @@ import {
 } from "react-native";
 import Animated, { useAnimatedStyle, useReducedMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Svg, { Path } from "react-native-svg";
 
 import { CELL, grid } from "@/catalog/grid";
 import { OnOverlayCard } from "@/catalog/Hairline";
@@ -160,6 +159,9 @@ function OverlayCard({ entry, frontmost }: { entry: OverlayEntry; frontmost: boo
   // What shows of the origin: never drawn over the floating chrome.
   const highlight = visibleHighlight({ window: veil ?? window, ...origin });
   const highlightRadius = entry.origin?.radius ?? ORIGIN_RADIUS;
+  // The veil's hole is the inside of one view's border (Core's `veilRing`).
+  const ring = veilRing(veil ?? window, highlight, highlightRadius);
+  const veilColour = withOpacity(scrim, SCRIM_OPACITY);
   // Settled as the card opens, from the veil's frame like the highlight: its heading never
   // comes or goes under a sliding finger. Null until the veil is measured.
   const [settledHeading, setSettledHeading] = useState<boolean | null>(null);
@@ -196,7 +198,10 @@ function OverlayCard({ entry, frontmost }: { entry: OverlayEntry; frontmost: boo
   // Fabric lays the card out before this runs and answers measurements synchronously, so
   // the hidden, unbounded first layout is read here and the card re-renders in place
   // before anything is drawn: no wait for `onLayout` to come back through JS.
-  // The veil is read first: the heading it settles changes the card's height, read next.
+  // The veil is read first: the heading it settles may change the card's height. When it
+  // settles the heading the hidden layout drew, the card's height is read at once, so one
+  // render places the card (#1560); otherwise it's read after the heading changes.
+  const [drawnHeading] = useState(showsHeading);
   useLayoutEffect(() => {
     const size = layer.current;
     const measuredVeil =
@@ -204,15 +209,17 @@ function OverlayCard({ entry, frontmost }: { entry: OverlayEntry; frontmost: boo
         ? { width: size.offsetWidth, height: size.offsetHeight }
         : null;
     if (measuredVeil !== null) setVeil(measuredVeil);
-    setSettledHeading(
-      cardShowsHeading({ window: measuredVeil ?? opening.window, ...opening.origin }),
-    );
-  }, [opening]);
-  useLayoutEffect(() => {
-    if (settledHeading === null) return;
+    const settled = cardShowsHeading({ window: measuredVeil ?? opening.window, ...opening.origin });
+    setSettledHeading(settled);
+    if (settled !== drawnHeading) return;
     const height = card.current?.offsetHeight ?? 0;
     if (height > 0) setCardHeight(height);
-  }, [settledHeading]);
+  }, [opening, drawnHeading]);
+  useLayoutEffect(() => {
+    if (settledHeading === null || settledHeading === drawnHeading) return;
+    const height = card.current?.offsetHeight ?? 0;
+    if (height > 0) setCardHeight(height);
+  }, [settledHeading, drawnHeading]);
 
   // A long press's menu is timed to its first frame and its entrance's end (#1555).
   const [originKey] = useState(() => entry.origin?.key);
@@ -268,18 +275,19 @@ function OverlayCard({ entry, frontmost }: { entry: OverlayEntry; frontmost: boo
           accessibilityLabel={strings.settings.close}
           onPress={() => dismissOverlay(entry)}
         >
-          <Svg
-            pointerEvents="none"
-            width={(veil ?? window).width}
-            height={(veil ?? window).height}
-            style={StyleSheet.absoluteFill}
-          >
-            <Path
-              d={veilPath(veil ?? window, highlight, highlightRadius)}
-              fill={withOpacity(scrim, SCRIM_OPACITY)}
-              fillRule="evenodd"
+          {/* Plain views, drawn on the RenderThread: an SVG rasterised a window-sized bitmap on
+              the UI thread in the menu's first frame (#1560). */}
+          {ring === undefined ? (
+            <View
+              pointerEvents="none"
+              style={[StyleSheet.absoluteFill, { backgroundColor: veilColour }]}
             />
-          </Svg>
+          ) : (
+            <View
+              pointerEvents="none"
+              style={{ position: "absolute", ...ring, borderColor: veilColour }}
+            />
+          )}
           {/* Only the frontmost card's veil tints it, so stacked cards don't deepen it. */}
           {highlight !== undefined && frontmost && (
             <View
