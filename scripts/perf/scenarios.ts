@@ -50,7 +50,12 @@ export type Action =
    * Types [text] into the focused field (`input text`): key events, so no touch
    * to measure from; the step names the mark it measures from instead.
    */
-  | { readonly kind: "type"; readonly text: string };
+  | { readonly kind: "type"; readonly text: string }
+  /**
+   * A finger held still on [target] for [durationMs] (`input swipe` to the same point): a
+   * long press, past Wave's hold delay (500 ms by default), so the row's menu opens.
+   */
+  | { readonly kind: "hold"; readonly target: Target; readonly durationMs: number };
 
 /** A position in dp; x grows right, y down. */
 export interface Point {
@@ -92,6 +97,8 @@ export interface ScenarioConfig {
    * reference-taps opens; unset skips it.
    */
   readonly ytArtist?: string | null;
+  /** A song on Library › Songs' first screen, by the start of its row's label, that hold-song holds. */
+  readonly song?: string | null;
 }
 
 export interface Scenario {
@@ -113,10 +120,17 @@ export interface Scenario {
   readonly needsArtist?: boolean;
   /** Needs the fixture's playlist name. */
   readonly needsPlaylist?: boolean;
+  /** Needs the fixture's song (`--song`). */
+  readonly needsSong?: boolean;
   /** Part of the glass comparison (#316), run with `--scenario glass`, not with `all`. */
   readonly glass?: boolean;
   /** Not part of `all` (it takes minutes): run it by name. */
   readonly byName?: boolean;
+  /**
+   * Changes nothing Wave holds (no play, skip, queue, import, search history or setting) and
+   * needs no cold launch, so a read-only run on a phone with a real user's data may play it (#1550).
+   */
+  readonly readOnly?: boolean;
   /**
    * Retained memory read this many times, spread over the iterations: once
    * before the first measured one, the last after the final one (#318's
@@ -129,6 +143,30 @@ export interface Scenario {
 const PAST_RESCAN_INTERVAL_MS = 65_000;
 
 const tab = (label: string): Target => ({ desc: label });
+
+/** The language Wave's UI is in on the phone, which the targets' labels follow. */
+export type Locale = "en" | "pt-BR";
+
+/** The scenarios' English labels as Core's pt-BR catalogue words them (packages/core/src/catalogue). */
+const PT_BR: Readonly<Record<string, string>> = {
+  Home: "Início",
+  Library: "Biblioteca",
+  Settings: "Ajustes",
+  Back: "Voltar",
+  Albums: "Álbuns",
+  Songs: "Músicas",
+  Artists: "Artistas",
+  Appearance: "Aparência",
+};
+
+/** [target] with its label in [locale]; a name that isn't UI text (a song, a playlist) stays. */
+export const localTarget = (target: Target, locale: Locale): Target => {
+  if (locale === "en") return target;
+  const local = (label: string): string => PT_BR[label] ?? label;
+  if ("desc" in target) return { desc: local(target.desc) };
+  if ("text" in target) return { text: local(target.text) };
+  return target;
+};
 
 /** What search-typing types: four keystrokes, each narrowing the last one's results. */
 const SEARCH_TYPED = "love";
@@ -287,6 +325,7 @@ export const SCENARIOS: readonly Scenario[] = [
   },
   {
     name: "tab-switch",
+    readOnly: true,
     summary: "Ten tab changes across the fixture's tabs, one tap at a time: warm visits.",
     steps: ({ tabs }) => tabCycle(tabs, 10).map((target) => tabStep("tab", target)),
     iterations: 3,
@@ -315,6 +354,7 @@ export const SCENARIOS: readonly Scenario[] = [
   },
   {
     name: "push-settings",
+    readOnly: true,
     summary: "Home › Settings and back.",
     steps: () => pushPop({ desc: "Settings" }),
     iterations: 10,
@@ -322,6 +362,7 @@ export const SCENARIOS: readonly Scenario[] = [
   },
   {
     name: "push-library",
+    readOnly: true,
     summary: "Library › Albums and back.",
     setup: [{ kind: "tap", target: tab("Library") }],
     steps: () => pushPop({ text: "Albums" }),
@@ -330,6 +371,7 @@ export const SCENARIOS: readonly Scenario[] = [
   },
   {
     name: "push-tracklist",
+    readOnly: true,
     summary:
       "Library › Songs (the whole Library as a Track list), until its first rows are on screen, and back.",
     setup: [{ kind: "tap", target: tab("Library") }],
@@ -366,6 +408,7 @@ export const SCENARIOS: readonly Scenario[] = [
   },
   {
     name: "push-playlist",
+    readOnly: true,
     summary: "Library › Playlists › the named playlist and back, including while an import fills.",
     setup: [
       { kind: "tap", target: tab("Library") },
@@ -377,7 +420,39 @@ export const SCENARIOS: readonly Scenario[] = [
     needsPlaylist: true,
   },
   {
+    name: "push-appearance",
+    readOnly: true,
+    byName: true,
+    summary: "Settings › Appearance and back (#1550's push on the weak phone).",
+    setup: [{ kind: "tap", target: { desc: "Settings" } }],
+    steps: () => pushPop({ text: "Appearance" }),
+    iterations: 10,
+    warmup: 1,
+  },
+  {
+    name: "hold-song",
+    readOnly: true,
+    byName: true,
+    summary:
+      "Library › Songs: the fixture's song held until its menu opens, then the back key closes it (#1550).",
+    setup: [
+      { kind: "tap", target: tab("Library") },
+      { kind: "tap", target: { text: "Songs" } },
+    ],
+    steps: ({ song }) => [
+      {
+        measure: "menu",
+        action: { kind: "hold", target: { descPrefix: song ?? "" }, durationMs: 800 },
+      },
+    ],
+    teardown: [{ kind: "back" }],
+    iterations: 10,
+    warmup: 1,
+    needsSong: true,
+  },
+  {
     name: "push-empty",
+    readOnly: true,
     summary:
       "Control: Settings › Developer (one row) and back, navigation with next to no content.",
     setup: [{ kind: "tap", target: { desc: "Settings" } }],

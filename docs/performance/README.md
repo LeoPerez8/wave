@@ -68,6 +68,18 @@ node scripts/perf/perf.ts run --dry-run             # the whole pipeline on a si
   measuring when the app reports a different probe than asked.
 - `--perfetto`: records a Perfetto trace per scenario under `perf-results/traces/`.
 - `--serial <serial>`: picks the phone when more than one is attached.
+- `--read-only`: for a phone that holds a real user's data, such as the weak reference phone
+  (`docs/agents/weak-phone.md`, #1550). The run never kills, restarts, installs or compiles Wave
+  and never clears the phone's log. It plays only scenarios marked `readOnly`: `tab-switch`, the
+  `push-*` routes except `push-artist`, `push-appearance` and `hold-song`. Each scenario starts by
+  bringing Wave forward and tapping Home. Before each step it brings Wave back with
+  `monkey -p dev.leoperez.wave 1` if another app is in front. A step that another app came in
+  front of is thrown away and played again, up to three times. The run refuses `--apk`,
+  `--compile` and `--glass`, and it reads no perf-build marks, because it never clears the log.
+- `--locale pt-BR`: finds the targets by Core's Brazilian Portuguese labels (`Início`, `Ajustes`,
+  `Voltar`…) on a phone set to Portuguese.
+- `--song <name>`: the song `hold-song` holds, by the start of its row's label, on Library ›
+  Songs' first screen.
 - `--dry-run`: uses the simulated phone in `scripts/perf/fakeDevice.ts`.
 
 `perf-results/` is ignored by git. To keep a run, copy its `.jsonl` to `docs/performance/results/`

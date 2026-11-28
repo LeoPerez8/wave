@@ -55,6 +55,11 @@ export interface FakeDeviceOptions {
   readonly launcherByPackageFails?: boolean;
   /** A cold launch outlasts `am start -W`'s wait ("Status: timeout"), though the app comes up. */
   readonly coldLaunchTimesOut?: boolean;
+  /**
+   * Someone using the phone opens another app right after the nth tap reaches Wave; it stays
+   * in front, taking the taps, until `monkey -p` brings Wave back (#1550).
+   */
+  readonly otherAppAfterTaps?: number;
 }
 
 // The simulated app's code, as ART profile rules: what a launch runs, what its screens run.
@@ -93,6 +98,10 @@ export class FakeDevice implements Device {
   private readonly ignoresGlassProbe: boolean;
   private readonly launcherByPackageFails: boolean;
   private readonly coldLaunchTimesOut: boolean;
+  private readonly otherAppAfterTaps: number | null;
+  private tapsSeen = 0;
+  /** Another app is in front of Wave. */
+  private otherApp = false;
   private glassProbe = "live";
   private running = false;
   private recorder: PerfRecorder | null = null;
@@ -142,6 +151,7 @@ export class FakeDevice implements Device {
     this.ignoresGlassProbe = options.ignoresGlassProbe ?? false;
     this.launcherByPackageFails = options.launcherByPackageFails ?? false;
     this.coldLaunchTimesOut = options.coldLaunchTimesOut ?? false;
+    this.otherAppAfterTaps = options.otherAppAfterTaps ?? null;
   }
 
   async sleep(ms: number): Promise<void> {
@@ -321,6 +331,13 @@ export class FakeDevice implements Device {
   }
 
   private tap(x: number, y: number): void {
+    if (this.otherApp) return;
+    this.tapsSeen++;
+    this.tapAt(x, y);
+    if (this.tapsSeen === this.otherAppAfterTaps) this.otherApp = true;
+  }
+
+  private tapAt(x: number, y: number): void {
     const node = this.nodes().find(
       ({ bounds: [left, top, right, bottom] }) =>
         x >= left && x <= right && y >= top && y <= bottom,
@@ -508,6 +525,7 @@ export class FakeDevice implements Device {
         ...(route === "/library/songs"
           ? [
               { desc: "Play", bounds: [80, 500, 400, 600] } as Node,
+              { desc: "Airbag, Radiohead, OK Computer", bounds: [80, 700, 1400, 820] } as Node,
               { desc: "Next track", bounds: [1260, 2720, 1380, 2840] } as Node,
             ]
           : []),
@@ -734,9 +752,19 @@ export class FakeDevice implements Device {
     [
       /^dumpsys activity activities \| grep/,
       () =>
-        this.running
-          ? "  topResumedActivity=ActivityRecord{1 u0 dev.leoperez.wave/.MainActivity t9}\n"
-          : "",
+        this.otherApp
+          ? "  topResumedActivity=ActivityRecord{2 u0 com.android.settings/.SubSettings t10}\n"
+          : this.running
+            ? "  topResumedActivity=ActivityRecord{1 u0 dev.leoperez.wave/.MainActivity t9}\n"
+            : "",
+    ],
+    [
+      /^monkey -p \S+ 1$/,
+      () => {
+        this.otherApp = false;
+        if (!this.running) this.launch("monkey");
+        return "Events injected: 1\n";
+      },
     ],
     [/^logcat -c$/, () => ((this.logcat = []), "")],
     [/^logcat -d -v raw -s ReactNativeJS:V$/, () => this.logcat.join("\n")],

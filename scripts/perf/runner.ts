@@ -33,6 +33,8 @@ import { compileWithBaseline, readProfileState } from "./profileDevice.ts";
 import { stepMetrics, threadWakeups, type StepRecord, type Wakeups } from "./metrics.ts";
 import {
   findScenario,
+  localTarget,
+  type Locale,
   type Action,
   type Scenario,
   type ScenarioConfig,
@@ -88,6 +90,15 @@ export interface RunOptions {
   readonly glass: GlassProbe | null;
   /** Records a Perfetto trace of each scenario into this folder. */
   readonly perfetto: { readonly dir: string; readonly config: string } | null;
+  /**
+   * The phone holds a real user's data (the weak reference phone, #1550): Wave is never
+   * killed or restarted, the phone's log is never cleared, nothing is installed or
+   * compiled, and only scenarios marked `readOnly` run. A launch brings the running
+   * Wave forward; perf-build marks aren't read, since logcat isn't cleared between steps.
+   */
+  readonly readOnly?: boolean;
+  /** The language of Wave's UI on the phone, which the targets' labels follow (English when unset). */
+  readonly locale?: Locale;
   readonly out: string;
   readonly dryRun: boolean;
   readonly log: (line: string) => void;
@@ -116,6 +127,8 @@ const quote = (value: string): string => `'${value.replace(/'/g, `'\\''`)}'`;
 const LOGCAT = "logcat -d -v raw -s ReactNativeJS:V";
 const UI_DUMP = "/sdcard/wave-perf-ui.xml";
 const POLL_MS = 500;
+/** How many times a read-only run plays a step another app keeps getting into. */
+const STEP_ATTEMPTS = 3;
 
 const tapCommand = ({ x, y }: { x: number; y: number }): string => `input tap ${x} ${y}`;
 
@@ -125,6 +138,7 @@ const touches = (action: Action): boolean =>
   action.kind === "tap" ||
   action.kind === "taps" ||
   action.kind === "drag" ||
+  action.kind === "hold" ||
   action.kind === "fling";
 
 /** A swipe this quick lets the list fling on after the finger lifts. */
@@ -153,12 +167,30 @@ export const runPerf = async (
   options: RunOptions,
 ): Promise<{ run: string; out: string }> => {
   const { package: pkg, log } = options;
+  if (options.readOnly === true) {
+    if (options.compile !== null)
+      throw new Error("A read-only run doesn't compile the APK: drop --compile.");
+    if (options.glass !== null)
+      throw new Error(
+        "A read-only run takes no glass probe (it needs a perf build): drop --glass.",
+      );
+    const writing = options.scenarios.filter((name) => findScenario(name)?.readOnly !== true);
+    if (writing.length > 0)
+      throw new Error(
+        `A read-only run plays only scenarios that change nothing Wave holds; not ${writing.join(", ")}.`,
+      );
+  }
   const startedAt = options.now();
   const run = `${options.label}-${startedAt.toISOString().replace(/[:.]/g, "-")}`;
   mkdirSync(dirname(options.out), { recursive: true });
   const write = (record: object): void =>
     appendFileSync(options.out, `${JSON.stringify(record)}\n`);
   const shell = (command: string, input?: string): Promise<string> => device.shell(command, input);
+  const readOnly = options.readOnly === true;
+  /** Empties the phone's log so the next read holds only what follows; never on a read-only run. */
+  const clearLog = async (): Promise<void> => {
+    if (!readOnly) await shell("logcat -c");
+  };
   const targets = new Map<string, { x: number; y: number }>();
   let screen: { width: number; height: number } | null = null;
   // Until the first launch shows whether the app writes a perf log.
@@ -213,12 +245,12 @@ export const runPerf = async (
 
   const launch = async (): Promise<AmStart> => {
     const target = await launcherTarget();
-    await shell(`am force-stop ${pkg}`);
+    if (!readOnly) await shell(`am force-stop ${pkg}`);
     await device.sleep(options.settleMs);
-    await shell("logcat -c");
+    await clearLog();
     const result = parseAmStart(
       await shell(
-        `am start -W -S -a android.intent.action.MAIN -c android.intent.category.LAUNCHER ${target}${launchExtras}`,
+        `am start -W${readOnly ? "" : " -S"} -a android.intent.action.MAIN -c android.intent.category.LAUNCHER ${target}${launchExtras}`,
       ),
     );
     // A slow cold start (an emulator under load) outlasts am start's wait, yet Wave comes up:
@@ -240,17 +272,34 @@ export const runPerf = async (
     return result;
   };
 
+  /** The resumed activity's line, Wave's when it is in front. */
+  const resumed = (): Promise<string> =>
+    shell("dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity'");
+
+  const inFront = async (): Promise<boolean> => (await resumed()).includes(`${pkg}/`);
+
+  /**
+   * On a read-only run someone may be using the phone: brings Wave back in front, as its
+   * launcher icon would, when another app is (#1550).
+   */
+  const bringForward = async (): Promise<void> => {
+    if (await inFront()) return;
+    await shell(`monkey -p ${pkg} 1`);
+    await device.sleep(options.settleMs);
+    if (!(await inFront())) throw new ScenarioError("Couldn't bring Wave back in front.");
+  };
+
   const ensureForeground = async (): Promise<void> => {
-    const activities = await shell(
-      "dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity'",
-    );
+    if (readOnly) return bringForward();
+    const activities = await resumed();
     if (!activities.includes(`${pkg}/`))
       throw new ScenarioError(
         `Wave isn't in front (${activities.trim().split("\n")[0] ?? "nothing resumed"}).`,
       );
   };
 
-  const resolve = async (target: Target): Promise<{ x: number; y: number }> => {
+  const resolve = async (asked: Target): Promise<{ x: number; y: number }> => {
+    const target = localTarget(asked, options.locale ?? "en");
     const key = JSON.stringify(target);
     const known = targets.get(key);
     if (known !== undefined) return known;
@@ -264,6 +313,28 @@ export const runPerf = async (
       await device.sleep(1_000);
     }
     throw new ScenarioError(`Couldn't find ${key} on screen.`);
+  };
+
+  /**
+   * Home's tab tapped, where a fresh launch would start: a read-only run brings back the Wave
+   * the last scenario (or its user) left, on any tab or pushed screen. A pushed screen that
+   * covers the tab bar goes with the back key first.
+   */
+  const backToHome = async (): Promise<void> => {
+    const home = localTarget({ desc: options.config.tabs[0] ?? "Home" }, options.locale ?? "en");
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const xml = await shell(`uiautomator dump ${UI_DUMP} >/dev/null 2>&1; cat ${UI_DUMP}`);
+      const found = findNode(xml, home);
+      if (found !== null) {
+        await shell(tapCommand(found));
+        await device.sleep(options.settleMs);
+        return;
+      }
+      await shell("input keyevent 4");
+      await device.sleep(options.settleMs);
+      await bringForward();
+    }
+    throw new ScenarioError(`Couldn't get back to Home (${JSON.stringify(home)}).`);
   };
 
   let pxPerDp: number | null = null;
@@ -282,6 +353,10 @@ export const runPerf = async (
     switch (action.kind) {
       case "tap":
         return tapCommand(await resolve(action.target));
+      case "hold": {
+        const { x, y } = await resolve(action.target);
+        return `input swipe ${x} ${y} ${x} ${y} ${action.durationMs}`;
+      }
       case "drag": {
         const centre = await resolve(action.target);
         const scale = await density();
@@ -322,7 +397,7 @@ export const runPerf = async (
   /** An action outside any window; waits until the app has flushed what it marked. */
   const unmeasured = async (action: Action): Promise<void> => {
     const command = await prepare(action);
-    await shell("logcat -c");
+    await clearLog();
     if (command !== null) await shell(command);
     await device.sleep(options.settleMs);
     if (perfBuild && touches(action)) await collect(true, flushWait);
@@ -343,7 +418,7 @@ export const runPerf = async (
     // A perf build's first flush, once its startup is quiet, holds the Library's size.
     await launch();
     const app = (await collect(false, options.launchSettleMs + flushWait))?.meta ?? null;
-    perfBuild = app !== null;
+    perfBuild = app !== null && !readOnly;
     if (options.glass !== null) {
       if (!perfBuild)
         throw new Error(
@@ -430,7 +505,7 @@ export const runPerf = async (
    */
   const screenOff = async (windowMs: number): Promise<Wakeups> => {
     await device.sleep(options.settleMs);
-    await shell("logcat -c");
+    await clearLog();
     await shell(`dumpsys gfxinfo ${pkg} reset`);
     const before = await threads();
     await shell("input keyevent KEYCODE_SLEEP");
@@ -448,8 +523,9 @@ export const runPerf = async (
     step: Step,
     position: { iteration: number; index: number },
     recorded: boolean,
-  ): Promise<void> => {
+  ): Promise<boolean> => {
     const tag = `${scenario.name}/${variant}#${position.iteration}.${position.index}`;
+    if (readOnly) await bringForward();
     const command = await prepare(step.action);
     let launched: AmStart | null = null;
     let wakeups: Wakeups | null = null;
@@ -458,7 +534,7 @@ export const runPerf = async (
     } else if (step.action.kind === "resume") {
       await shell("input keyevent 3");
       await device.sleep(step.action.awayMs ?? options.settleMs);
-      await shell("logcat -c");
+      await clearLog();
       launched = parseAmStart(
         await shell(
           `am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER ${await launcherTarget()}${launchExtras}`,
@@ -470,7 +546,7 @@ export const runPerf = async (
       wakeups = await screenOff(step.windowMs ?? options.windowMs);
     } else {
       await device.sleep(options.settleMs);
-      await shell("logcat -c");
+      await clearLog();
       await shell(`dumpsys gfxinfo ${pkg} reset`);
       if (command !== null) await shell(command);
     }
@@ -481,7 +557,11 @@ export const runPerf = async (
     const gfx = parseGfxinfo(await shell(`dumpsys gfxinfo ${pkg} framestats`));
     // Wait for the flush even when not recording, so this step's marks don't reach the next.
     const perf = perfBuild ? await collect(touches(step.action), flushWait) : null;
-    if (!recorded) return;
+    if (readOnly && !(await inFront())) {
+      log(`  ${tag} ${step.measure}: another app came in front during the step; playing it again`);
+      return false;
+    }
+    if (!recorded) return true;
     const metrics = stepMetrics({
       frames: gfx.frames,
       summary: gfx.summary,
@@ -556,6 +636,7 @@ export const runPerf = async (
           ? ""
           : `, JS ${wakeups.jsPerMinute ?? "?"} and process ${wakeups.processPerMinute} wake-ups/min`),
     );
+    return true;
   };
 
   type Trace = { pid: string; remote: string };
@@ -594,6 +675,7 @@ export const runPerf = async (
       await launch();
       await device.sleep(options.launchSettleMs);
       await ensureForeground();
+      if (readOnly) await backToHome();
       const setup =
         typeof scenario.setup === "function" ? scenario.setup(options.config) : scenario.setup;
       for (const action of setup ?? []) await unmeasured(action);
@@ -613,6 +695,8 @@ export const runPerf = async (
         throw new ScenarioError(
           "The fixture has no playlist (scripts/perf/fixture.json or --playlist).",
         );
+      if (scenario.needsSong === true && !options.config.song?.trim())
+        throw new ScenarioError("The fixture has no song (--song).");
       if (scenario.coldEachIteration !== true) await start();
       const iterations = options.iterations ?? scenario.iterations;
       const sampled = memorySampleIterations(scenario.memorySamples, iterations);
@@ -635,13 +719,15 @@ export const runPerf = async (
         if (scenario.coldEachIteration === true) await start();
         if (i === scenario.warmup + 1) trace = await startTrace(traceName);
         for (const [index, step] of steps.entries()) {
-          await measure(
-            scenario,
-            variant,
-            step,
-            { iteration: i - scenario.warmup, index },
-            recorded,
-          );
+          const position = { iteration: i - scenario.warmup, index };
+          let played = await measure(scenario, variant, step, position, recorded);
+          // A step someone else's app got into is thrown away and played again (#1550).
+          for (let again = 0; !played && again < STEP_ATTEMPTS - 1; again++)
+            played = await measure(scenario, variant, step, position, recorded);
+          if (!played)
+            throw new ScenarioError(
+              `Another app kept coming in front: ${step.measure} wasn't measured.`,
+            );
         }
         for (const action of scenario.teardown ?? []) await unmeasured(action);
         if (scenario.coldEachIteration !== true) await ensureForeground();
