@@ -34,15 +34,16 @@ do it:
 3. `adb connect <ip:connect-port>`, the port on the Wireless debugging screen (not the pairing
    one). `adb devices -l` lists it as `model:25118PC98G`.
 
-The connect port changes every time Wireless debugging is turned off and on. Android turns it
-off when the phone leaves the Wi-Fi network. During #1550's session it also went off a few minutes
-after the first trace started, with no command from the PC that could turn it off. Pairing
-survives that. To reconnect, read the new
-port off the phone's Wireless debugging screen, or run `adb mdns services` (it lists
-`_adb-tls-connect._tcp` with the port while Wireless debugging is on, when the PC's network
-passes mDNS), then
-`adb connect <ip:port>`. If the phone answers ping but no ADB port is open, Wireless debugging is
-off, and only someone holding the phone can turn it on again.
+The Xiaomi's Wireless debugging turns itself off after a while. During #1550's session it went
+off a few minutes after the first trace started, with no command from the PC that could turn it
+off, and it stayed off until the owner turned it on again. Each time it comes back, the connect
+port is different, and sometimes it needs a fresh pairing (a new code from the owner). To
+reconnect, read the new port off the phone's Wireless debugging screen, or run
+`adb mdns services` (it lists `_adb-tls-connect._tcp` with the port while Wireless debugging is
+on, when the PC's network passes mDNS), then `adb connect <ip:port>`. If the phone answers ping
+but no ADB port is open, Wireless debugging is off, and only someone holding the phone can turn
+it on again. A trace that was recording when the connection dropped stays in
+`/data/misc/perfetto-traces/`, and it can be hundreds of MB: delete it once the phone is back.
 
 Always pass `-s <ip:port>`: other agents' emulators are attached too.
 
@@ -52,8 +53,9 @@ MIUI refuses injected input by default. `adb shell input tap` fails with `Securi
 INJECT_EVENTS permission`, and the runner stops with that message (`scripts/perf/adb.ts`). The
 owner turns on Developer options › **USB debugging (Security settings)**. MIUI usually asks for
 a SIM and a signed-in Mi account for it. It's a developer option and changes nothing in Wave, but it's
-the owner's choice. Until it's on, no agent can drive the phone. The owner drives the steps by
-hand while a trace records (below).
+the owner's choice. Until it's on, no agent can tap. Steps that are navigations can still be
+driven by `wave://` links ("Steps without touches", below). The rest the owner taps by hand while
+a trace records.
 
 ## Running the perf runner on it
 
@@ -74,6 +76,29 @@ The owner may be using the phone during a run. Before each step the runner bring
 another app is in front. It throws away a step that another app came in front of and plays it
 again. A touch of the owner's inside Wave can't be told apart from the runner's, so check each
 trace for an extra `deliverInputEvent`, and drop the trace if there is one.
+
+## Steps without touches: `wave://` links
+
+A VIEW intent with one of Wave's own routes navigates as a tap on its tab or row would, and needs
+no injected input, and Wave's router handles it like any other `wave://` link
+(`library/systemPath.ts`):
+
+```sh
+adb -s <ip:port> shell "am start -a android.intent.action.VIEW -d 'wave:///library' dev.leoperez.wave"
+```
+
+The routes are `/` (Home), `/library`, `/playlists`, `/settings` and `/settings/appearance`, and
+the rest of the app's file routes. `docs/performance/results/1550-tools/drive.sh` records a trace
+while it sends a list of them, and marks each step in the trace.
+
+A link isn't a tap. Delivering it pauses and resumes the activity, and on Home that alone kept
+JS busy for about 620 ms (#1550's control steps). The UI-thread and RenderThread work after the
+mount is the step's own. JS times and time-to-mount aren't, so compare link steps only with link
+steps, and take touch latencies from WaveTiming lines or a runner with touches. A long press
+can't be sent this way.
+
+Under Git Bash, set `MSYS_NO_PATHCONV=1`, or it rewrites `/settings` and `/data/...` into Windows
+paths. During #1550 an `adb shell rm -f /data/misc/...` silently did nothing because of this.
 
 ## A trace without the runner
 
