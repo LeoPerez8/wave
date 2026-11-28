@@ -16,7 +16,6 @@ import { EmptyState } from "@/components/EmptyState";
 import { ScanProgressBanner } from "@/components/ScanProgressBanner";
 import { TextButton } from "@/components/TextButton";
 import { useLocalisation } from "@/localisation/localisation";
-import { useListScrollable } from "@/motion/heldTouch";
 import { perfMark, useRenderCount } from "@/perf/perf";
 import { playTrackIds } from "@/playback/actions";
 import type { ActionItems } from "@/playback/actionTargets";
@@ -117,7 +116,6 @@ function PagedSongList({
 }) {
   const { strings } = useLocalisation();
   useRenderCount("PagedSongList");
-  const scrollable = useListScrollable();
   const list = useRef<LegendListRef>(null);
   useScrollToTop(list);
   const bottomInset = useChromeInset();
@@ -223,7 +221,6 @@ function PagedSongList({
       <SongList
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
-        scrollEnabled={scrollable}
         ref={list}
         className="flex-1"
         data={shownIds}

@@ -1,5 +1,6 @@
 import { useScreenContent } from "@/lib/screenTiming";
 import { useLocalisation } from "@/localisation/localisation";
+import { heldListScroll } from "@/motion/HeldScrollLock";
 import { libraryQueryHasContent } from "./sharedQueries";
 import { LibraryReadFeedback } from "./LibraryReadFeedback";
 import { LegendList, type LegendListRef } from "@legendapp/list/react-native";
@@ -40,7 +41,6 @@ import { useAlbums, useArtists, useGenres, useScanStatus } from "./hooks";
 import type { AlbumRow, ArtistRow, GenreRow } from "@wave/client";
 import { openArtist, openGenre } from "./routes";
 import { useSpine } from "./useSpine";
-import { useListScrollable } from "@/motion/heldTouch";
 
 function ListHead({ line }: { line: string }) {
   return (
@@ -102,7 +102,6 @@ function NameList<A>({
   renderRow,
   findIn,
 }: NameListProps<A>) {
-  const scrollable = useListScrollable();
   const { strings } = useLocalisation();
   const list = useRef<LegendListRef>(null);
   useScrollToTop(list);
@@ -124,7 +123,7 @@ function NameList<A>({
       <LegendList
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
-        scrollEnabled={scrollable}
+        renderScrollComponent={heldListScroll}
         ref={list}
         className="flex-1"
         data={find.shown}
@@ -252,7 +251,6 @@ const pairRow = (index: number): number => Math.floor(index / 2);
  * narrows it by title and album artist as you type.
  */
 export function AlbumsList({ empty }: { empty: string }) {
-  const scrollable = useListScrollable();
   const { strings } = useLocalisation();
   const albums = useAlbums();
   useScreenContent(libraryQueryHasContent("albums"));
@@ -284,7 +282,7 @@ export function AlbumsList({ empty }: { empty: string }) {
       <LegendList
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
-        scrollEnabled={scrollable}
+        renderScrollComponent={heldListScroll}
         ref={list}
         className="flex-1"
         data={rows}

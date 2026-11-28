@@ -36,8 +36,8 @@ import Animated, {
 import { scheduleOnRN } from "react-native-worklets";
 
 import { useBounceSpring } from "@/motion/bounce";
+import { heldTouchFree } from "@/motion/heldTouchFree";
 import { handleSwipeSlop } from "@/motion/handleHold";
-import { useListScrollable } from "@/motion/heldTouch";
 import { ACTION_ICONS } from "@/playback/actionIcons";
 import { useThemeColor } from "@/theme/useThemeColor";
 
@@ -281,7 +281,6 @@ export function SwipeableRow({
   handleWidth?: number | undefined;
   children: ReactNode;
 }) {
-  const scrollable = useListScrollable();
   const clear = useContext(ClearRowsContext);
   const reduceMotion = useReducedMotion();
   const spring = useBounceSpring(RETURN_SPRINGS.swipeRow);
@@ -289,7 +288,7 @@ export function SwipeableRow({
   const canLeft = swipe.left !== null;
   const movesRight = sample || canRight;
   const movesLeft = sample || canLeft;
-  const active = enabled && scrollable && (movesRight || movesLeft);
+  const active = enabled && (movesRight || movesLeft);
 
   const offsetX = useSharedValue(0);
   const width = useSharedValue(1);
@@ -367,7 +366,7 @@ export function SwipeableRow({
   };
 
   const pan = usePanGesture({
-    enabled: active,
+    enabled: active ? heldTouchFree : false,
     hitSlop: handleSwipeSlop(handleWidth),
     // Only towards the sides with an action; a vertical move belongs to the list.
     activeOffsetX:

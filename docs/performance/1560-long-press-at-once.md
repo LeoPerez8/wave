@@ -1,7 +1,8 @@
 # #1560 A long-press menu shows at once after its delay
 
 Ticket #1560, part of spec #1549. Branch `feat/1560-long-press-at-once`, based on
-`feat/1549-weak-phone`.
+`feat/1549-weak-phone`. Its follow-up, `feat/1560-hold-no-list-render`, takes the list re-render
+out of the long press ([below](#the-follow-up-a-long-press-re-renders-no-list)).
 
 **No number in this doc measures the change.** The Xiaomi numbers below are "before" results on
 Wave 0.98.1-ti, which doesn't hold this branch. The change reaches the phone with the next `ti`.
@@ -92,20 +93,59 @@ the frames after, Vulkan image allocations (`allocateImageMemory`, 12–19 ms) a
   unmeasured until the next `ti`. It's tens of milliseconds out of 750 to 1050.
 - **One placement render: partly.** It takes one re-render of the card out of the roughly 155 ms
   of JS that is the menu's own render on a song row.
-- **Not addressed.** The JS before the menu's commit (about 330 ms on a song row, most of the 400
-  ms on Home), which the list scroll lock appears to cause. Also Full glass's per-frame backdrop
-  recording, which is the owner's choice. With only this ticket's cuts, the Xiaomi stays far over
-  100 ms.
+- **Not addressed by the first cuts.** The JS before the menu's commit (about 330 ms on a song
+  row, most of the 400 ms on Home), which the list scroll lock appears to cause. The follow-up
+  below cuts it. Also Full glass's per-frame backdrop recording, which is the owner's choice.
 
-### The next cut: lock the lists' scroll without re-rendering them
+### The follow-up: a long press re-renders no list
 
-The trace points at the lists re-rendering when a finger is held. One way to stop it:
-`LegendList`'s `renderScrollComponent` takes a small scroll view that reads the held touch and sets
-its own `scrollEnabled`, so only that view re-renders, not the list and its cells. A plain
-`ScrollView` gets a wrapper that does the same. That touches about 17 lists, and slide to choose
-needs the lock in place before the finger moves. It isn't a cheap cut, so it isn't in this ticket.
-Measure it first with a perf build's JS profile on the emulator, to confirm the list re-render is
-the 330 ms.
+Branch `feat/1560-hold-no-list-render`.
+
+**The cause, in the code.** `Press` calls `holdTouch` as the long press fires, which sets the
+held-touch store. `useListScrollable()` read that store with `useSyncExternalStore`, and 24 files
+called it: every screen's list or scroll view (Library › Songs and every other `SongList` page,
+`BrowseLists`, `LargeTitleScreen`, Home's `CoverRow`s and `MagicQueueCarousel`, Settings, Stats,
+Search, the artist and album pages), the Now Playing pans (`DismissArea`, `RelatedPanel`,
+`ScreenPages`), and **every `SwipeableRow`**, for its swipe's `enabled`. So one press re-rendered
+each list and page on screen whole, a recycled `LegendList` re-laid its cells, and each visible
+song row re-rendered on top. That fits the trace's list-only commit (64 views removed, 48
+inserted, 80 texts redrawn) and Home's 835–845 re-laid nodes. The overlay context and slide to
+choose don't add to it: `useIsOverlayOrigin` re-renders only the pressed `Press`, and slide to
+choose reads the held touch in an effect, not in a render.
+
+**What changed.**
+
+- Scrolling: the lock is in the scroll view (`motion/HeldScrollLock.tsx`). `HeldScrollView` and
+  `HeldAnimatedScrollView` are React Native's and Reanimated's scroll views that read the held
+  touch themselves and turn their own `scrollEnabled` off. A `LegendList` gets one through
+  `renderScrollComponent` (`heldListScroll`, `heldAnimatedListScroll`), and `SongList` sets it for
+  every song list. When the press fires only those views re-render. Their children are the
+  elements their parent drew last, so React skips them, and no list, row or page re-renders. A
+  list's own `scrollEnabled={false}` (a playlist row being dragged, a one-page Related carousel)
+  still wins.
+- Pans: `heldTouchFree` (`motion/heldTouchFree.ts`) is one shared value, set as the press fires
+  (as the mini player's own already was). A swipeable row, the sheet's drag, the page turn and
+  Related's rise take it as their pan's `enabled`, so the UI thread stops them with no re-render.
+- `useListScrollable` is gone. A test keeps it from coming back (below).
+
+What stays: the menu's entries, its highlight, slide to choose, the scroll lock while the finger
+is held (now set by the scroll view itself, in the same commit as before, and before the finger
+can move onto the menu), and TalkBack (no view, label or focus changed).
+
+**The menu's own render (about 155 ms on a song row).** Looked at, not cut here. After the first
+run's single placement render, what's left is the card, its 11 entries and their icons, which is
+what the menu draws. Cutting it needs a perf build's JS profile to say which part costs the most.
+
+**Tests.** `apps/mobile/src/perf/holdTouchRenders.test.ts` (render counting, as the other perf
+tests). Before the change: holding a finger re-rendered `LargeTitleScreen` (1 render became 2) and
+all of 40 swipeable rows (40 pan hooks became 80), and the guard listed the 24 files above. After:
+no re-render, the scroll view's `scrollEnabled` turns false while held and back on lift, and each
+row's pan is off while held. The guard fails if any file but the lock reads the held touch as React
+state, or if `SongList` stops passing the locked scroll view.
+
+**Numbers.** None measured. On the Xiaomi: pending the next `ti`. Its installed release can't take
+a local build, so nothing was installed on it. What to compare: the song row's list-only commit
+should be gone, and so should most of the 330–400 ms of JS before the menu's commit.
 
 The first attempt at this trace (18:10 the same day) stopped at its first touch with
 `INJECT_EVENTS`. The owner then turned on USB debugging (Security settings), and taps went through.
@@ -164,19 +204,20 @@ every frame on the Xiaomi under 0.98.1-ti. Under simple effects, `glassLayers` r
 
 ## Numbers
 
-| Where             | Result                                                                                                                                                                                                                                                                                                                                                                            |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Unit tests (Node) | Core `overlayOrigin.test.ts`: `veilRing` for a row, a tile cut by the screen edge, a small hole's clamped corners, and no hole. App `overlay/overlayHost.test.ts`: the host draws no `Svg`; its ring view has the expected frame; a card with no origin dims the whole window; opening a menu takes 2 commits (was 3); a heading changed by the veil still places the card, in 3. |
-| Emulator          | Unverified: not built. No local Android build has worked on this PC during spec #1549 (#1555, #1556, #1558: Windows path limits under the worktree path).                                                                                                                                                                                                                         |
-| Xiaomi 25118PC98G | Before (0.98.1-ti, delay 110 ms, Full glass on): from the delay to the menu's first pixels, 764 ms median on a Library › Songs row (5 holds), 1054 ms on a Home tile (4), 1001 ms on the mini player (4). After: pending the next `ti` release, which also brings #1555's first `Long-press menu` WaveTiming lines.                                                               |
-| Galaxy S24+       | Unverified: not connected. The change removes work on every phone, so it shouldn't make the S24+ slower, but that isn't measured.                                                                                                                                                                                                                                                 |
+| Where             | Result                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Unit tests (Node) | Core `overlayOrigin.test.ts`: `veilRing` for a row, a tile cut by the screen edge, a small hole's clamped corners, and no hole. App `overlay/overlayHost.test.ts`: the host draws no `Svg`; its ring view has the expected frame; a card with no origin dims the whole window; opening a menu takes 2 commits (was 3); a heading changed by the veil still places the card, in 3. App `perf/holdTouchRenders.test.ts` (follow-up): a held finger re-renders no screen list and no swipeable row, still turns their scrolling and swipes off, and only the lock reads the held touch as React state. |
+| Emulator          | Unverified: not built. No local Android build has worked on this PC during spec #1549 (#1555, #1556, #1558: Windows path limits under the worktree path).                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| Xiaomi 25118PC98G | Before (0.98.1-ti, delay 110 ms, Full glass on): from the delay to the menu's first pixels, 764 ms median on a Library › Songs row (5 holds), 1054 ms on a Home tile (4), 1001 ms on the mini player (4). After: pending the next `ti` release, which also brings #1555's first `Long-press menu` WaveTiming lines.                                                                                                                                                                                                                                                                                 |
+| Galaxy S24+       | Unverified: not connected. The change removes work on every phone, so it shouldn't make the S24+ slower, but that isn't measured.                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 
 ## Criteria
 
 - [ ] On the Xiaomi, the time from the delay to the menu's first frame meets the budget (100 ms,
       #1555). Not met before: medians of 764 to 1054 ms on 0.98.1-ti. This ticket's cuts take off
-      tens of milliseconds. The next cut is the JS before the menu's commit, most of which the
-      list scroll lock appears to cause. After: pending the next `ti`.
+      tens of milliseconds. The follow-up takes the list re-render out of the long press, which
+      the trace puts at most of the 330–400 ms of JS before the menu's commit. After: pending the
+      next `ti`.
 - [ ] The menu's entries, its highlight, slide to choose and TalkBack work as before. Checked in
       code and tests: only the veil's drawing and the number of placing renders changed. The
       highlight's tint, the veil's close button and the card's focus are untouched. Not checked on

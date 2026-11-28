@@ -32,9 +32,9 @@ import Animated, {
 import { scheduleOnRN } from "react-native-worklets";
 
 import { CELL, grid } from "@/catalog/grid";
+import { heldTouchFree } from "@/motion/heldTouchFree";
 import { beginTiming } from "@/lib/timing";
 import { handleSwipeSlop } from "@/motion/handleHold";
-import { useListScrollable } from "@/motion/heldTouch";
 import { Press } from "@/motion/Press";
 import { useThemeColor } from "@/theme/useThemeColor";
 
@@ -324,12 +324,11 @@ export function ScreenPage({
   const { width } = useWindowDimensions();
   const still = useReducedMotion();
   // A long-pressed finger slides onto its menu's entries; it doesn't turn the page.
-  const draggable = useListScrollable();
   const { position, swipeBegan, swipeEnded } = pages;
   const start = useSharedValue(0);
   const player = screen === "player";
   const pan = usePanGesture({
-    enabled: swipes && draggable,
+    enabled: swipes ? heldTouchFree : false,
     // A handle's pan fails on an early move, so a swipe from one would turn the page.
     hitSlop: handleSwipeSlop(player ? 0 : HANDLES),
     // Only a drag toward the other page claims the touch.
@@ -426,10 +425,9 @@ function RelatedRisePan({
   const { height } = useWindowDimensions();
   const still = useReducedMotion();
   // A long-pressed finger slides onto its menu's entries; it doesn't raise Related.
-  const draggable = useListScrollable();
   const { enabled, related, relatedRiseBegan, relatedRiseEnded } = rise;
   const pan = usePanGesture({
-    enabled: enabled && draggable,
+    enabled: enabled ? heldTouchFree : false,
     // Only a drag up claims the touch; down or sideways belongs to the sheet and the pages.
     activeOffsetY: [-SWIPE_SLOP, 1_000_000],
     failOffsetY: [-1_000_000, SWIPE_SLOP],

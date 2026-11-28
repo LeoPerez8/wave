@@ -16,10 +16,10 @@ import { GestureDetector } from "react-native-gesture-handler";
 import Animated from "react-native-reanimated";
 
 import { CAPTION_TOP, titleLineHeight } from "@/catalog/cards/CardParts";
+import { HeldAnimatedScrollView } from "@/motion/HeldScrollLock";
 import { CELL, grid } from "@/catalog/grid";
 import { useChromeInset } from "@/chrome/chrome";
 import { useRenderCost } from "@/lib/renderCost";
-import { useListScrollable } from "@/motion/heldTouch";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { FindFrame, FindHead, useFindInList } from "./FindInPlaylist";
@@ -203,7 +203,6 @@ export function ArrangeablePlaylists({
 }: Props) {
   // A scroll or a drag renders the list here, without PlaylistsList (#1490).
   useRenderCost("ArrangeablePlaylists");
-  const scrollable = useListScrollable();
   const bottomInset = useChromeInset();
   const columns = layout === "grid" ? 2 : 1;
   const cells: Cells = useMemo(
@@ -266,10 +265,9 @@ export function ArrangeablePlaylists({
 
   return (
     <FindFrame find={find} of="playlists">
-      <Animated.ScrollView
+      <HeldAnimatedScrollView
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
-        scrollEnabled={scrollable}
         ref={scrollRef}
         className="flex-1"
         onLayout={listDrag.onLayout}
@@ -288,7 +286,7 @@ export function ArrangeablePlaylists({
         <View style={{ height: Math.ceil(shown.length / columns) * rowHeight }}>
           {listDrag.indices.map(renderCell)}
         </View>
-      </Animated.ScrollView>
+      </HeldAnimatedScrollView>
     </FindFrame>
   );
 }

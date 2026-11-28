@@ -4,6 +4,7 @@ import { memo, type ReactElement, useState } from "react";
 import { Text, useWindowDimensions, View } from "react-native";
 
 import { grid } from "@/catalog/grid";
+import { heldListScroll } from "@/motion/HeldScrollLock";
 import { Hairline } from "@/catalog/Hairline";
 import { SettingsSwitch } from "@/components/SettingsSwitch";
 import { useFollowArtistSearch } from "@/library/followArtistSearch";
@@ -13,7 +14,6 @@ import { useRenderCost } from "@/lib/renderCost";
 import { useScreenContent } from "@/lib/screenTiming";
 import { useStagedCount } from "@/lib/stagedCount";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
-import { useListScrollable } from "@/motion/heldTouch";
 import { showError } from "@/overlay/alert";
 import { SearchField } from "@/search/SearchField";
 import { FollowCountryRow } from "@/settings/FollowCountryRow";
@@ -63,7 +63,6 @@ function FollowList({
   follows: readonly FollowedArtist[];
   header: ReactElement;
 }) {
-  const scrollable = useListScrollable();
   const { height } = useWindowDimensions();
   const mounted = useStagedCount(
     listMounts({
@@ -80,7 +79,7 @@ function FollowList({
       renderItem={renderItem}
       estimatedItemSize={grid.row}
       recycleItems
-      scrollEnabled={scrollable}
+      renderScrollComponent={heldListScroll}
       contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: SECTION_GAP }}
       ListHeaderComponent={header}
     />

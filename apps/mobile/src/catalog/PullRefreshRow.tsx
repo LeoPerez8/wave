@@ -15,7 +15,7 @@ import Animated, {
 import { scheduleOnRN } from "react-native-worklets";
 
 import { useBounceScale, useBounceSpring } from "@/motion/bounce";
-import { useListScrollable } from "@/motion/heldTouch";
+import { HeldAnimatedScrollView } from "@/motion/HeldScrollLock";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { COVER_ROW_TILE } from "./CoverRow";
@@ -56,7 +56,6 @@ export function PullRefreshRow({
   onRefresh: () => void;
   enabled: boolean;
 }) {
-  const scrollable = useListScrollable();
   const reduceMotion = useReducedMotion();
   const accent = useThemeColor("accent");
   const secondary = useThemeColor("secondary");
@@ -140,8 +139,7 @@ export function PullRefreshRow({
       </Animated.View>
       <GestureDetector gesture={pull}>
         <Animated.View style={rowStyle}>
-          <Animated.ScrollView
-            scrollEnabled={scrollable}
+          <HeldAnimatedScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
             overScrollMode="never"
@@ -150,7 +148,7 @@ export function PullRefreshRow({
             contentContainerStyle={{ paddingHorizontal: grid.margin, gap: grid.gutter }}
           >
             {children}
-          </Animated.ScrollView>
+          </HeldAnimatedScrollView>
         </Animated.View>
       </GestureDetector>
     </View>

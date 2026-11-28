@@ -1,8 +1,9 @@
 import { useLocalisation } from "@/localisation/localisation";
 import { useScreenContent } from "@/lib/screenTiming";
+import { HeldScrollView } from "@/motion/HeldScrollLock";
 import type { StatsPeriod } from "@wave/core";
 import { useState } from "react";
-import { ScrollView, View } from "react-native";
+import { View } from "react-native";
 
 import { grid } from "@/catalog/grid";
 import { TitledSection } from "@/catalog/TitledSection";
@@ -10,7 +11,6 @@ import { useChromeInset } from "@/chrome/chrome";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { StagedSections } from "@/components/StagedSections";
 import { openStatsSeeAll } from "@/library/routes";
-import { useListScrollable } from "@/motion/heldTouch";
 import {
   STATS_OPENING_PERIOD,
   useRecaps,
@@ -48,14 +48,12 @@ export default function StatsScreen() {
   const topGenres = useTopGenres(period);
   const recaps = useRecaps();
   const bottomInset = useChromeInset();
-  const scrollable = useListScrollable();
 
   return (
     <View className="flex-1 bg-background">
       <PageTopGradient />
       <ScreenHeader title={strings.home.sections.stats} />
-      <ScrollView
-        scrollEnabled={scrollable}
+      <HeldScrollView
         contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottomInset }}
       >
         <StagedSections name="StatsSections" estimate={STATS_SECTION_ESTIMATE}>
@@ -105,7 +103,7 @@ export default function StatsScreen() {
             </TitledSection>
           )}
         </StagedSections>
-      </ScrollView>
+      </HeldScrollView>
     </View>
   );
 }
