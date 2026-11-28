@@ -25,7 +25,7 @@ import { readRecommendationFavorites } from "@/library/playlistRecommendationInp
 
 import { onArtistGraphSourcesChanged } from "./graphSources";
 import type { MixIndexes } from "./mixKnown";
-import { readMixInputs } from "./mixInputs";
+import { createKeptMixInputs } from "./mixInputs";
 import { readMixCatalog } from "./readMixCatalog";
 import { shareRecommendationSnapshot } from "./sharedRecommendationSnapshot";
 import { homeTurnOf, homeWork } from "./homeWork";
@@ -37,7 +37,12 @@ let versions: SnapshotVersions = {};
 const written = (source: SnapshotSource): void => {
   versions = snapshotVersionsAfter(versions, source);
 };
-onLibraryChange((change) => written(change.kind));
+/** Home's mix inputs, read again only where a write touched them (#1553). */
+const mixInputs = createKeptMixInputs();
+onLibraryChange((change) => {
+  mixInputs.change(change);
+  written(change.kind);
+});
 onArtistGraphSourcesChanged(written);
 
 /**
@@ -49,7 +54,7 @@ onArtistGraphSourcesChanged(written);
  */
 export const homeRecommendationSnapshot = shareRecommendationSnapshot({
   library: Effect.gen(function* () {
-    const indexes: MixIndexes = yield* readMixInputs(yield* LibraryStore, homeTurn, Date.now());
+    const indexes: MixIndexes = yield* mixInputs.read(yield* LibraryStore, homeTurn, Date.now());
     return indexes;
   }).pipe(namedWork("Home mix inputs")),
   catalog: Effect.gen(function* () {
