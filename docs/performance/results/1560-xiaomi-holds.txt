@@ -1,0 +1,70 @@
+# #1560 Xiaomi 25118PC98G, Wave 0.98.1-ti, 28 Nov 2026 (before). Hold delay 110 ms (the owner's setting), Full glass on.
+# Times in ms from the hold delay elapsing (ACTION_DOWN + 110 ms).
+
+## hold-song (Library > Songs, row 'Adeus'): perf.ts run --read-only --perfetto, 5 holds
+hold | delay→menu commit frame starts | delay→first menu pixels | JS CPU before commit | main CPU before commit | commit frame (main) | premount | mount | draw record self | text draw | sync wait | RT frame | glass layers in RT | big main frames before
+0 | 585 | 739 | 538 | 368 | 139 | 0 | 21 | 94 | 6 | 10 | 25 | 4 | +90:37 +141:21 +372:152 +526:58
+1 | 543 | 764 | 509 | 333 | 198 | 42 | 21 | 93 | 7 | 24 | 46 | 4 | +360:157
+2 | 563 | 744 | 524 | 360 | 163 | 0 | 34 | 91 | 7 | 23 | 40 | 4 | +350:157 +507:55
+3 | 776 | 957 | 638 | 449 | 153 | 0 | 25 | 97 | 8 | 15 | 41 | 5 | +543:150 +694:51
+4 | 591 | 799 | 541 | 355 | 185 | 42 | 22 | 95 | 6 | 10 | 32 | 4 | +394:161
+median commit: 585 (min 543, max 776)
+median px: 764 (min 739, max 957)
+median js: 538 (min 509, max 638)
+median fr: 163 (min 139, max 198)
+median pre: 0 (min 0, max 42)
+median mount: 22 (min 21, max 34)
+median rec: 94 (min 91, max 97)
+median sync: 15 (min 10, max 24)
+median rt: 40 (min 25, max 46)
+hold 0: views at +535 after delay; first big mount before menu: +381 tInstructions::REMOVE numInstructions=64 7ms
+   delay->it: {'v.leoperez.wave/10504': 174, 'mqt_v_js/15542': 351, 'Jit thread pool/30896': 9, 'RenderThread/30933': 117, 'mqt_v_native/15543': 16, 'mqt_v_js/15575': 13, 'binder:10504_D/29054': 9}
+   it->menu : {'v.leoperez.wave/10504': 145, 'mqt_v_js/15542': 152, 'RenderThread/30933': 19, 'DefaultDispatch/15511': 3, 'mqt_v_native/15543': 5}
+hold 1: views at +528 after delay; first big mount before menu: +368 tInstructions::REMOVE numInstructions=64 7ms
+   delay->it: {'v.leoperez.wave/10504': 174, 'mqt_v_js/15542': 335, 'RenderThread/30933': 120, 'mqt_v_native/15543': 11, 'mqt_v_js/15575': 4, 'binder:10504_D/29054': 9}
+   it->menu : {'v.leoperez.wave/10504': 152, 'mqt_v_js/15542': 159, 'RenderThread/30933': 20, 'mqt_v_native/15543': 10}
+hold 2: views at +516 after delay; first big mount before menu: +358 tInstructions::REMOVE numInstructions=64 7ms
+   delay->it: {'v.leoperez.wave/10504': 168, 'mqt_v_js/15542': 323, 'RenderThread/30933': 116, 'mqt_v_native/15543': 16, 'mqt_v_js/15575': 5, 'binder:10504_D/29054': 9}
+   it->menu : {'v.leoperez.wave/10504': 147, 'mqt_v_js/15542': 156, 'RenderThread/30933': 21, 'DefaultDispatch/15511': 3, 'mqt_v_native/15543': 5}
+hold 3: views at +706 after delay; first big mount before menu: +551 tInstructions::REMOVE numInstructions=64 7ms
+   delay->it: {'v.leoperez.wave/10504': 243, 'mqt_v_js/15542': 415, 'Jit thread pool/30896': 5, 'RenderThread/30933': 139, 'mqt_v_native/15543': 16, 'hades/15544': 144, 'mqt_v_js/15575': 276, 'binder:10504_E/29597': 11}
+   it->menu : {'v.leoperez.wave/10504': 143, 'mqt_v_js/15542': 153, 'RenderThread/30933': 21, 'mqt_v_native/15543': 5}
+hold 4: views at +596 after delay; first big mount before menu: +405 tInstructions::REMOVE numInstructions=64 7ms
+   delay->it: {'v.leoperez.wave/10504': 194, 'mqt_v_js/15542': 356, 'Jit thread pool/30896': 6, 'RenderThread/30933': 122, 'mqt_v_native/15543': 11, 'mqt_v_js/15575': 6, 'v.leoperez.wave/15935': 10, 'binder:10504_D/29054': 9}
+   it->menu : {'v.leoperez.wave/10504': 166, 'mqt_v_js/15542': 190, 'RenderThread/30933': 26, 'mqt_v_native/15543': 9}
+
+## By hand: holds 0-3 a Home Magic Queue tile (Beetlebum), holds 4-7 the mini player (the playing song's menu)
+hold | delay→menu commit frame starts | delay→first menu pixels | JS CPU before commit | main CPU before commit | commit frame (main) | premount | mount | draw record self | text draw | sync wait | RT frame | glass layers in RT | big main frames before
+0 | 652 | 1100 | 622 | 226 | 386 | 0 | 91 | 184 | 44 | 56 | 118 | 23 | +38:29 +67:52 +120:49 +169:47 +217:46 +599:51
+1 | 649 | 1057 | 561 | 217 | 364 | 0 | 83 | 163 | 41 | 66 | 110 | 24 | +9:25 +35:45 +81:53 +135:48 +184:51 +608:39
+2 | 605 | 1043 | 517 | 173 | 388 | 34 | 91 | 157 | 41 | 55 | 104 | 24 | +6:25 +31:50 +82:55 +138:45
+3 | 614 | 1050 | 535 | 188 | 391 | 32 | 92 | 162 | 42 | 53 | 96 | 23 | +23:48 +73:50 +123:48 +172:49
+4 | 589 | 997 | 550 | 240 | 359 | 0 | 81 | 156 | 40 | 70 | 119 | 24 | +49:25 +75:30 +105:35 +141:27 +169:26 +548:39
+5 | 576 | 1005 | 507 | 213 | 378 | 33 | 86 | 152 | 41 | 54 | 105 | 23 | +10:24 +34:27 +62:29 +91:28 +120:24 +144:25
+6 | 575 | 987 | 531 | 212 | 364 | 36 | 87 | 149 | 40 | 40 | 87 | 23 | +25:25 +51:30 +81:31 +113:26 +140:26 +166:25
+7 | 606 | 1057 | 535 | 230 | 406 | 42 | 69 | 177 | 45 | 56 | 99 | 20 | +7:24 +31:28 +60:29 +90:27 +118:26 +145:25
+median commit: 606 (min 575, max 652)
+median px: 1047 (min 987, max 1100)
+median js: 535 (min 507, max 622)
+median fr: 382 (min 359, max 406)
+median pre: 32 (min 0, max 42)
+median mount: 87 (min 69, max 92)
+median rec: 159 (min 149, max 184)
+median sync: 56 (min 40, max 70)
+median rt: 105 (min 87, max 119)
+hold 0: views at +489 after delay; first big mount before menu: none
+   delay->menu: {'v.leoperez.wave/10504': 127, 'mqt_v_js/15542': 458, 'RenderThread/30933': 247, 'mqt_v_native/15543': 21, 'binder:10504_C/23840': 6}
+hold 1: views at +480 after delay; first big mount before menu: none
+   delay->menu: {'v.leoperez.wave/10504': 119, 'mqt_v_js/15542': 393, 'RenderThread/30933': 250, 'mqt_v_native/15543': 9, 'mqt_v_js/15575': 4, 'binder:10504_C/23840': 6}
+hold 2: views at +493 after delay; first big mount before menu: none
+   delay->menu: {'v.leoperez.wave/10504': 122, 'mqt_v_js/15542': 406, 'RenderThread/30933': 197, 'mqt_v_native/15543': 10, 'mqt_v_js/15575': 11, 'binder:10504_E/29597': 5}
+hold 3: views at +469 after delay; first big mount before menu: none
+   delay->menu: {'v.leoperez.wave/10504': 122, 'mqt_v_js/15542': 390, 'Jit thread pool/30896': 6, 'RenderThread/30933': 245, 'mqt_v_native/15543': 9, 'binder:10504_C/23840': 5}
+hold 4: views at +438 after delay; first big mount before menu: none
+   delay->menu: {'v.leoperez.wave/10504': 151, 'mqt_v_js/15542': 404, 'RenderThread/30933': 147, 'mqt_v_native/15543': 11, 'mqt_v_js/15575': 3, 'binder:10504_E/29597': 6}
+hold 5: views at +466 after delay; first big mount before menu: none
+   delay->menu: {'v.leoperez.wave/10504': 162, 'mqt_v_js/15542': 397, 'RenderThread/30933': 165, 'mqt_v_native/15543': 10, 'mqt_v_js/15575': 3, 'binder:10504_C/23840': 8}
+hold 6: views at +448 after delay; first big mount before menu: none
+   delay->menu: {'v.leoperez.wave/10504': 154, 'mqt_v_js/15542': 405, 'Jit thread pool/30896': 7, 'RenderThread/30933': 171, 'mqt_v_native/15543': 9, 'binder:10504_D/29054': 7}
+hold 7: views at +479 after delay; first big mount before menu: none
+   delay->menu: {'v.leoperez.wave/10504': 165, 'mqt_v_js/15542': 408, 'RenderThread/30933': 169, 'mqt_v_native/15543': 13, 'binder:10504_D/29054': 7}
