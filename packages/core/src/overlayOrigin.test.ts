@@ -6,7 +6,7 @@ import {
   highlightedOrigin,
   originOfNewCard,
   restingRect,
-  veilPath,
+  veilRing,
   visibleHighlight,
 } from "./index.ts";
 
@@ -98,34 +98,43 @@ describe("highlightedOrigin", () => {
   });
 });
 
-describe("veilPath", () => {
+describe("veilRing", () => {
   const window = { width: 412, height: 915 };
-  const full = "M0 0H412V915H0Z";
+  // Wide enough to reach every corner of the window from any hole in it: ceil(hypot(412, 915)).
+  const band = 1004;
 
-  test("a row's hole has corners rounded by the radius", () => {
-    assert.equal(
-      veilPath(window, { left: 0, top: 200, right: 412, bottom: 256 }, 8),
-      `${full}M8 200H404A8 8 0 0 1 412 208V248A8 8 0 0 1 404 256H8A8 8 0 0 1 0 248V208A8 8 0 0 1 8 200Z`,
-    );
+  test("a row's hole is the inside of a border that reaches past every edge of the window", () => {
+    assert.deepEqual(veilRing(window, { left: 0, top: 200, right: 412, bottom: 256 }, 8), {
+      left: -band,
+      top: 200 - band,
+      width: 412 + 2 * band,
+      height: 56 + 2 * band,
+      borderWidth: band,
+      borderRadius: 8 + band,
+    });
   });
 
   test("a tile partly off screen is cut where the screen ends", () => {
+    assert.deepEqual(veilRing(window, { left: 300, top: 860, right: 480, bottom: 1000 }, 8), {
+      left: 300 - band,
+      top: 860 - band,
+      width: 112 + 2 * band,
+      height: 55 + 2 * band,
+      borderWidth: band,
+      borderRadius: 8 + band,
+    });
+  });
+
+  test("the hole's corners round by at most half its shorter side", () => {
     assert.equal(
-      veilPath(window, { left: 300, top: 860, right: 480, bottom: 1000 }, 8),
-      `${full}M308 860H404A8 8 0 0 1 412 868V907A8 8 0 0 1 404 915H308A8 8 0 0 1 300 907V868A8 8 0 0 1 308 860Z`,
+      veilRing(window, { left: 340, top: 60, right: 388, bottom: 72 }, 8)?.borderRadius,
+      6 + band,
     );
   });
 
-  test("the corners round by at most half the hole's shorter side", () => {
-    assert.equal(
-      veilPath(window, { left: 340, top: 60, right: 388, bottom: 72 }, 8),
-      `${full}M346 60H382A6 6 0 0 1 388 66V66A6 6 0 0 1 382 72H346A6 6 0 0 1 340 66V66A6 6 0 0 1 346 60Z`,
-    );
-  });
-
-  test("with nothing to highlight, or it is off screen, the veil covers everything", () => {
-    assert.equal(veilPath(window, undefined, 8), full);
-    assert.equal(veilPath(window, { left: 0, top: 1000, right: 412, bottom: 1056 }, 8), full);
+  test("with nothing to highlight, or it is off screen, the veil is the whole window", () => {
+    assert.equal(veilRing(window, undefined, 8), undefined);
+    assert.equal(veilRing(window, { left: 0, top: 1000, right: 412, bottom: 1056 }, 8), undefined);
   });
 });
 
