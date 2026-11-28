@@ -178,6 +178,10 @@ import {
   mixCreditNames,
   mixStreamed,
   mixPlaylisted,
+  mixPlayTotalsOf,
+  mixPlayedRecordingKeysOf,
+  mixCreditsOf,
+  mixPlaylistedRowsOf,
 } from "@wave/client/db/mixInputs";
 import {
   mixCatalog,
@@ -1609,6 +1613,23 @@ export class LibraryStore extends Context.Service<
     readonly mixCreditNames: Effect.Effect<readonly string[], LibraryStoreError>;
     readonly mixStreamed: Effect.Effect<ReturnType<typeof mixStreamed>, LibraryStoreError>;
     readonly mixPlaylisted: Effect.Effect<ReturnType<typeof mixPlaylisted>, LibraryStoreError>;
+    /**
+     * What a kept mix build reads again after a write (#1553): the plays of
+     * the songs played, the entries of the playlists edited (null: every one).
+     */
+    readonly mixPlayTotalsOf: (
+      now: number,
+      trackIds: readonly number[],
+    ) => Effect.Effect<ReturnType<typeof mixPlayTotalsOf>, LibraryStoreError>;
+    readonly mixPlayedRecordingKeysOf: (
+      trackIds: readonly number[],
+    ) => Effect.Effect<readonly string[], LibraryStoreError>;
+    readonly mixCreditsOf: (
+      trackIds: readonly number[],
+    ) => Effect.Effect<ReturnType<typeof mixCreditsOf>, LibraryStoreError>;
+    readonly mixPlaylistedRowsOf: (
+      playlistIds: readonly number[] | null,
+    ) => Effect.Effect<ReturnType<typeof mixPlaylistedRowsOf>, LibraryStoreError>;
     /** The whole candidate catalog, and its radios, each as one page. */
     readonly mixCatalog: Effect.Effect<ReturnType<typeof mixCatalog>, LibraryStoreError>;
     readonly streamedSongGenres: (
@@ -2660,6 +2681,18 @@ const make = Effect.gen(function* () {
     mixCreditNames: attempt("read Home's mix credit names", (db) => mixCreditNames(db)),
     mixStreamed: attempt("read Home's mix streamed songs", (db) => mixStreamed(db)),
     mixPlaylisted: attempt("read Home's mix playlist entries", (db) => mixPlaylisted(db)),
+    mixPlayTotalsOf: (now, trackIds) =>
+      attempt("read Home's mix play totals of songs", (db) => mixPlayTotalsOf(db, now, trackIds)),
+    mixPlayedRecordingKeysOf: (trackIds) =>
+      attempt("read Home's mix played recordings of songs", (db) =>
+        mixPlayedRecordingKeysOf(db, trackIds),
+      ),
+    mixCreditsOf: (trackIds) =>
+      attempt("read Home's mix credits of songs", (db) => mixCreditsOf(db, trackIds)),
+    mixPlaylistedRowsOf: (playlistIds) =>
+      attempt("read Home's mix playlist entries of playlists", (db) =>
+        mixPlaylistedRowsOf(db, playlistIds),
+      ),
     mixCatalog: attempt("read Home's mix catalog", (db) => mixCatalog(db)),
     streamedSongGenres: (videoIds) =>
       attempt("read streamed song genres", (db) => streamedSongGenres(db, videoIds)),

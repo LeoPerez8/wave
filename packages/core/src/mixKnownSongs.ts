@@ -115,14 +115,60 @@ export function* mixKnownSongsSteps<L extends LibrarySongKey>(
   sources: MixKnownSources<L>,
 ): Generator<void, MixKnownSongs<L>> {
   const inLibrary = yield* libraryFinderSteps(sources.library);
+  const played = yield* mixKnownPlayedSteps(sources);
+  const videos = yield* mixKnownVideosSteps(sources);
+  const nonD = yield* mixKnownNonDSteps(inLibrary, videos);
+  return mixKnownSongsOf({ inLibrary, played, videos, nonD });
+}
+
+/** The Library finder of a known-songs build (`libraryFinder`): rebuilt only when the Library changes. */
+export type MixKnownLibrary<L extends LibrarySongKey> = MixKnownSongs<L>["inLibrary"];
+
+/** Whether a song was ever played, by recording key: rebuilt only when plays change. */
+export type MixKnownPlayed = (song: Pick<YtSong, "title" | "artists" | "album">) => boolean;
+
+/**
+ * The videos the owner streamed or put in a playlist, and the finder of the
+ * unsearched entries and those videos (`mixKnownVideosSteps`): rebuilt only
+ * when the streamed songs, streamed plays or playlists change.
+ */
+export interface MixKnownVideos {
+  readonly byVideo: ReadonlyMap<
+    string,
+    { readonly song: YtAlbumSong; readonly plays: number; readonly addedAt: number }
+  >;
+  /** The videos whose plays are a Library song's: known, never non-D. */
+  readonly libraryVideos: ReadonlySet<string>;
+  readonly finder: (
+    song: Pick<YtSong, "title" | "artists" | "durationMs">,
+  ) => LibrarySongKey | null;
+}
+
+/** The parts a known-songs build is made of, each kept until its own sources change. */
+export interface MixKnownParts<L extends LibrarySongKey> {
+  readonly inLibrary: MixKnownLibrary<L>;
+  readonly played: MixKnownPlayed;
+  readonly videos: MixKnownVideos;
+  readonly nonD: readonly KnownNonDSong[];
+}
+
+/** The songs ever played: the history's recording keys and the streamed plays'. */
+export function* mixKnownPlayedSteps(
+  sources: Pick<MixKnownSources<LibrarySongKey>, "playedRecordingKeys" | "streamedPlays">,
+): Generator<void, MixKnownPlayed> {
   const playedKeys = [...sources.playedRecordingKeys];
   for (const streamed of sources.streamedPlays ?? []) {
     if (streamed.recordingKey !== null) playedKeys.push(streamed.recordingKey);
     yield;
   }
-  const played = yield* playedFinderSteps(playedKeys);
+  return yield* playedFinderSteps(playedKeys);
+}
+
+/** The videos streamed and playlisted, by video, and the finder of them and of the unsearched entries. */
+export function* mixKnownVideosSteps(
+  sources: Pick<MixKnownSources<LibrarySongKey>, "streamed" | "streamedPlays" | "playlisted">,
+): Generator<void, MixKnownVideos> {
   const byVideo = new Map<string, { song: YtAlbumSong; plays: number; addedAt: number }>();
-  // The videos whose plays are a Library song's: known, never non-D.
   const libraryVideos = new Set<string>();
   const keys: LibrarySongKey[] = [];
   const note = (song: YtAlbumSong, plays: number, addedAt: number): void => {
@@ -151,21 +197,36 @@ export function* mixKnownSongsSteps<L extends LibrarySongKey>(
     keys.push(asLibraryKey(song));
     yield;
   }
-  const nonDFinder = yield* libraryFinderSteps(keys);
+  const finder = yield* libraryFinderSteps(keys);
+  return { byVideo, libraryVideos, finder };
+}
+
+/** The known videos the Library doesn't have: the most streamed first, then the newest. */
+export function* mixKnownNonDSteps<L extends LibrarySongKey>(
+  inLibrary: MixKnownLibrary<L>,
+  videos: MixKnownVideos,
+): Generator<void, readonly KnownNonDSong[]> {
   const candidates: KnownNonDSong[] = [];
-  for (const entry of byVideo.values()) {
+  for (const entry of videos.byVideo.values()) {
     if (inLibrary(entry.song) === null) candidates.push(entry);
     yield;
   }
-  const nonD = yield* sortSteps(candidates, (a, b) => b.plays - a.plays || b.addedAt - a.addedAt);
-  return {
-    inLibrary,
-    known: (song) =>
-      byVideo.has(song.videoId) ||
-      libraryVideos.has(song.videoId) ||
-      inLibrary(song) !== null ||
-      played(song) ||
-      nonDFinder(song) !== null,
-    nonD,
-  };
+  return yield* sortSteps(candidates, (a, b) => b.plays - a.plays || b.addedAt - a.addedAt);
 }
+
+/** The songs the owner knows, from [parts] built apart (`mixKnownSongsSteps` builds them all). */
+export const mixKnownSongsOf = <L extends LibrarySongKey>({
+  inLibrary,
+  played,
+  videos,
+  nonD,
+}: MixKnownParts<L>): MixKnownSongs<L> => ({
+  inLibrary,
+  known: (song) =>
+    videos.byVideo.has(song.videoId) ||
+    videos.libraryVideos.has(song.videoId) ||
+    inLibrary(song) !== null ||
+    played(song) ||
+    videos.finder(song) !== null,
+  nonD,
+});
