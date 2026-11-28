@@ -104,6 +104,11 @@ const beginLongPressTiming = (key: number, touchAt: number, delayMs: number): vo
   const now = performance.now();
   const at = Number.isFinite(touchAt) && touchAt <= now ? touchAt : now - delayMs;
   const id = session.beginLongPressMenu(at, delayMs, surface);
+  // A tap's step still settling goes on: this menu isn't timed, and an older one's is stale.
+  if (id === null) {
+    menuPress = null;
+    return;
+  }
   menuPress = { key, id };
   timingMotionStarted(id, at + delayMs);
   setTimeout(() => {
