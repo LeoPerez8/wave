@@ -35,6 +35,7 @@ import {
   type YtAlbumSong,
 } from "@wave/core";
 import * as Effect from "effect/Effect";
+import * as Semaphore from "effect/Semaphore";
 import type { LibraryStore } from "../library/LibraryStore.ts";
 import type { SongRow, ArtistRow } from "@wave/client";
 import { binary, byTitleArtistPath } from "../library/binaryOrder.ts";
@@ -78,6 +79,8 @@ export interface KeptMixInputRead {
   // Made of them, only again when their rows are read again.
   readonly byId: ReadonlyMap<number, MixSong>;
   readonly artistById: ReadonlyMap<number, ArtistRow>;
+  /** [playlisted]'s entries, in its order. */
+  readonly playlistedEntries: readonly MixPlaylistedRow["entry"][];
   /** The Library's credits as written, read when a streamed play needs them; null before. */
   readonly creditNames: readonly string[] | null;
   readonly inLibrary: MixKnownLibrary<SongRow>;
@@ -86,16 +89,56 @@ export interface KeptMixInputRead {
   readonly nonD: readonly KnownNonDSong[];
 }
 
-/** [rows] (ascending by [key]) with those of [ids] replaced by [fresh]. */
-const replaced = <T>(
+/**
+ * [kept] without the rows [gone] names, merged with [fresh] (both ascending
+ * by [key], [fresh] holding none of [kept]'s keys left): a step per row.
+ */
+function* mergedSteps<T>(
+  kept: readonly T[],
+  fresh: readonly T[],
+  gone: (row: T) => boolean,
+  key: (row: T) => number,
+): Generator<void, T[]> {
+  const out: T[] = [];
+  let k = 0;
+  let f = 0;
+  while (k < kept.length || f < fresh.length) {
+    const next = kept[k];
+    if (next !== undefined && gone(next)) k++;
+    else if (next !== undefined && (f >= fresh.length || key(next) < key(fresh[f]!))) {
+      out.push(next);
+      k++;
+    } else out.push(fresh[f++]!);
+    yield;
+  }
+  return out;
+}
+
+/** [rows] (ascending by [key]) with those of [ids] replaced by [fresh] (ascending too). */
+const replacedSteps = <T>(
   rows: readonly T[],
   ids: readonly number[],
   fresh: readonly T[],
   key: (row: T) => number,
-): T[] => {
+): Generator<void, T[]> => {
   const gone = new Set(ids);
-  return [...rows.filter((row) => !gone.has(key(row))), ...fresh].sort((a, b) => key(a) - key(b));
+  return mergedSteps(rows, fresh, (row) => gone.has(key(row)), key);
 };
+
+/** [keys] and [more], a step per key, or [keys] itself when [more] adds none. */
+function* withKeysSteps(
+  keys: ReadonlySet<string>,
+  more: readonly string[],
+): Generator<void, ReadonlySet<string>> {
+  if (more.every((key) => keys.has(key))) return keys;
+  const out = new Set<string>();
+  for (const key of keys) {
+    out.add(key);
+    yield;
+  }
+  for (const key of more) out.add(key);
+  return out;
+}
 
 /** The rows of a read: those [stale] names read again, [kept]'s for the rest (all read without it). */
 const readRows = (
@@ -145,13 +188,19 @@ const readRows = (
       // A Library song's plays only add to its own rows; a streamed play names no song.
       yield* between;
       const keys = yield* store.mixPlayedRecordingKeysOf(plays);
-      if (keys.some((key) => !playedKeys.has(key))) playedKeys = new Set([...playedKeys, ...keys]);
+      playedKeys = yield* runSteps(withKeysSteps(playedKeys, keys), between);
       yield* between;
       const totals = yield* store.mixPlayTotalsOf(now, plays);
-      songTotals = replaced(songTotals, plays, totals, (row) => row.trackId);
+      songTotals = yield* runSteps(
+        replacedSteps(songTotals, plays, totals, (row) => row.trackId),
+        between,
+      );
       yield* between;
       const fresh = yield* store.mixCreditsOf(plays);
-      credits = replaced(credits, plays, fresh, (row) => row.id);
+      credits = yield* runSteps(
+        replacedSteps(credits, plays, fresh, (row) => row.id),
+        between,
+      );
     }
     let streamed: readonly StreamedSong[] = kept?.streamed ?? [];
     if (streamedStale) {
@@ -159,18 +208,39 @@ const readRows = (
       streamed = yield* store.mixStreamed;
     }
     let playlisted: readonly MixPlaylistedRow[] = kept?.playlisted ?? [];
-    if (playlists === true) {
+    let playlistedEntries = kept?.playlistedEntries ?? [];
+    if (playlists === true || (playlists !== false && playlists.length > 0)) {
       yield* between;
-      playlisted = yield* store.mixPlaylistedRowsOf(null);
-    } else if (playlists !== false && playlists.length > 0) {
-      yield* between;
-      const fresh = yield* store.mixPlaylistedRowsOf(playlists);
-      const edited = new Set(playlists);
-      playlisted = [...playlisted.filter((row) => !edited.has(row.playlistId)), ...fresh].sort(
-        (a, b) => a.id - b.id,
+      if (playlists === true) playlisted = yield* store.mixPlaylistedRowsOf(null);
+      else {
+        const fresh = yield* store.mixPlaylistedRowsOf(playlists);
+        const edited = new Set(playlists);
+        playlisted = yield* runSteps(
+          mergedSteps(
+            playlisted,
+            fresh,
+            (row) => edited.has(row.playlistId),
+            (row) => row.id,
+          ),
+          between,
+        );
+      }
+      playlistedEntries = yield* runSteps(
+        mapSteps(playlisted, (row) => row.entry),
+        between,
       );
     }
-    return { songs, artists, playedKeys, songTotals, credits, streamedPlays, streamed, playlisted };
+    return {
+      songs,
+      artists,
+      playedKeys,
+      songTotals,
+      credits,
+      streamedPlays,
+      streamed,
+      playlisted,
+      playlistedEntries,
+    };
   });
 
 /**
@@ -363,7 +433,7 @@ export const readMixInputsAfter = (
             mixKnownVideosSteps({
               streamed: rows.streamed,
               streamedPlays,
-              playlisted: rows.playlisted.map((row) => row.entry),
+              playlisted: rows.playlistedEntries,
             }),
             between,
           );
@@ -397,11 +467,13 @@ export const readMixInputs = (store: MixInputReads, between: Turn, now: number) 
  * A mix build's inputs kept between reads (#1553): [change] counts each
  * Library write, and [read] reads again only the sources written since the
  * last read, keeping the rest; with none written, it reads nothing. A read
- * that fails or is cancelled gives its writes back to the next one.
+ * that fails or is cancelled gives its writes back to the next one, which
+ * waits for it to end: a cancelled read can end after a new one is asked for.
  */
 export const createKeptMixInputs = () => {
   let kept: KeptMixInputRead | null = null;
   let stale: MixInputsStale = MIX_INPUTS_KEPT;
+  const reading = Semaphore.makeUnsafe(1);
   return {
     change: (change: LibraryChange): void => {
       stale = mixInputsAfter(stale, change);
@@ -411,20 +483,23 @@ export const createKeptMixInputs = () => {
       between: Turn,
       now: number,
     ): Effect.Effect<MixIndexes, unknown, BackgroundWorkName> =>
-      Effect.suspend(() => {
-        const from = kept;
-        const taken = stale;
-        if (from !== null && mixInputsKept(taken)) return Effect.succeed(from.indexes);
-        stale = MIX_INPUTS_KEPT;
-        return readMixInputsAfter(store, between, now, from, taken).pipe(
-          Effect.onExit((exit) =>
-            Effect.sync(() => {
-              if (exit._tag === "Success") kept = exit.value;
-              else stale = mixInputsJoined(stale, taken);
-            }),
-          ),
-          Effect.map((read) => read.indexes),
-        );
-      }),
+      Semaphore.withPermit(
+        reading,
+        Effect.suspend(() => {
+          const from = kept;
+          const taken = stale;
+          if (from !== null && mixInputsKept(taken)) return Effect.succeed(from.indexes);
+          stale = MIX_INPUTS_KEPT;
+          return readMixInputsAfter(store, between, now, from, taken).pipe(
+            Effect.onExit((exit) =>
+              Effect.sync(() => {
+                if (exit._tag === "Success") kept = exit.value;
+                else stale = mixInputsJoined(stale, taken);
+              }),
+            ),
+            Effect.map((read) => read.indexes),
+          );
+        }),
+      ),
   };
 };
