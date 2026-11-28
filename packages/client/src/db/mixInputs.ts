@@ -11,6 +11,7 @@ import {
   type YtAlbumSong,
 } from "@wave/core";
 import { gt, sql, type SQL } from "drizzle-orm";
+import { chunks } from "./chunks.ts";
 import { readCredits } from "./credits.ts";
 import type { LibraryDatabase } from "./database.ts";
 import { decodedRows } from "./offThreadReads.ts";
@@ -299,11 +300,18 @@ export const mixCredits = (db: LibraryDatabase) => mixCreditPage(db, 0, null);
  * a play touched, or the playlists an edit touched, never the whole source.
  */
 
-/** [ids] as an SQL list. */
-const idList = (ids: readonly number[]): SQL =>
-  sql.join(
-    ids.map((id) => sql`${id}`),
-    sql`, `,
+/**
+ * The rows [read] gives for [ids], in runs of ids a statement can bind, the
+ * ids ascending and each once: a read ordered by its id gives them in order.
+ */
+const inRuns = <R>(ids: readonly number[], read: (list: SQL) => R[]): R[] =>
+  chunks([...new Set(ids)].sort((a, b) => a - b)).flatMap((run) =>
+    read(
+      sql.join(
+        run.map((id) => sql`${id}`),
+        sql`, `,
+      ),
+    ),
   );
 
 /** `mixPlayTotals`' rows for the songs [trackIds] alone. */
@@ -312,40 +320,41 @@ export const mixPlayTotalsOf = (
   now: number,
   trackIds: readonly number[],
 ): MixPlayTotal[] =>
-  trackIds.length === 0
-    ? []
-    : db.all<MixPlayTotal>(sql`
+  inRuns(trackIds, (list) =>
+    db.all<MixPlayTotal>(sql`
   SELECT track_id AS trackId, count(*) AS countedPlays, sum(listened_ms) AS listenedMs,
     max(started_at) AS latestPlayAt
-  FROM play_events WHERE track_id IN (${idList(trackIds)}) AND counted AND started_at <= ${now}
-  GROUP BY track_id ORDER BY track_id`);
+  FROM play_events WHERE track_id IN (${list}) AND counted AND started_at <= ${now}
+  GROUP BY track_id ORDER BY track_id`),
+  );
 
 /** The recording keys of the plays of the songs [trackIds], each once. */
 export const mixPlayedRecordingKeysOf = (
   db: LibraryDatabase,
   trackIds: readonly number[],
-): string[] =>
-  trackIds.length === 0
-    ? []
-    : db
-        .all<{ key: string }>(
-          sql`SELECT DISTINCT recording_key AS key FROM play_events
-        WHERE track_id IN (${idList(trackIds)}) AND recording_key IS NOT NULL`,
-        )
-        .map((row) => row.key);
+): string[] => [
+  ...new Set(
+    inRuns(trackIds, (list) =>
+      db.all<{ key: string }>(
+        sql`SELECT DISTINCT recording_key AS key FROM play_events
+        WHERE track_id IN (${list}) AND recording_key IS NOT NULL`,
+      ),
+    ).map((row) => row.key),
+  ),
+];
 
 /** `mixCredits`' rows for the played songs [trackIds] alone. */
 export const mixCreditsOf = (db: LibraryDatabase, trackIds: readonly number[]) =>
-  trackIds.length === 0
-    ? []
-    : db.all<{ id: number; credits: string }>(sql`
+  inRuns(trackIds, (list) =>
+    db.all<{ id: number; credits: string }>(sql`
   SELECT pt.track_id AS id, coalesce((SELECT json_group_array(json_array(ar.id, ar.sort)) FROM (
     SELECT artist_id FROM track_artists WHERE track_id = pt.track_id
     UNION ALL SELECT artist_id FROM deleted_track_artists WHERE track_id = pt.track_id
   ) c JOIN artists ar ON ar.id = c.artist_id), '[]') AS credits
   FROM play_totals pt LEFT JOIN tracks t ON t.id = pt.track_id
   JOIN albums al ON al.id = coalesce(t.album_id, pt.album_id)
-  WHERE pt.track_id IN (${idList(trackIds)}) ORDER BY pt.track_id`);
+  WHERE pt.track_id IN (${list}) ORDER BY pt.track_id`),
+  );
 
 /** A `mixPlaylisted` entry with its row id (its place in that read) and its playlist. */
 export interface MixPlaylistedRow {
@@ -373,16 +382,19 @@ const playlistedRows = (row: {
 export const mixPlaylistedRowsOf = (
   db: LibraryDatabase,
   playlistIds: readonly number[] | null,
-): MixPlaylistedRow[] =>
-  playlistIds !== null && playlistIds.length === 0
-    ? []
-    : decodedRows(
-        db,
-        sql`SELECT pi.id AS cursor, pi.playlist_id AS "playlistId", pi.yt_song AS song,
+): MixPlaylistedRow[] => {
+  const rowsWhere = (playlists: SQL) =>
+    decodedRows(
+      db,
+      sql`SELECT pi.id AS cursor, pi.playlist_id AS "playlistId", pi.yt_song AS song,
       pi.added_at AS "addedAt"
     FROM playlist_items pi JOIN playlists p ON p.id = pi.playlist_id
-    WHERE pi.yt_song IS NOT NULL AND NOT pi.deleted AND NOT p.deleted
-      ${playlistIds === null ? sql`` : sql`AND pi.playlist_id IN (${idList(playlistIds)})`}
+    WHERE pi.yt_song IS NOT NULL AND NOT pi.deleted AND NOT p.deleted ${playlists}
     ORDER BY pi.id`,
-        playlistedRows,
-      ).flat();
+      playlistedRows,
+    ).flat();
+  if (playlistIds === null) return rowsWhere(sql``);
+  // Each run is in row order; the runs of several playlists interleave.
+  const rows = inRuns(playlistIds, (list) => rowsWhere(sql`AND pi.playlist_id IN (${list})`));
+  return playlistIds.length > 1 ? rows.sort((a, b) => a.id - b.id) : rows;
+};

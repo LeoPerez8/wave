@@ -282,9 +282,12 @@ export const createTimingSession = (ports: Ports) => {
     /**
      * A long press's delay elapsed and its handler is opening a menu: the step counts from the
      * finger down at [at] (the touch's timestamp), its first frame from [at] + [delayMs] (#1555).
-     * Its touch stays: the finger is still down, sliding onto an entry.
+     * Its touch stays: the finger is still down, sliding onto an entry. A menu opens over the
+     * screen, not instead of it: a tap's step still settling (a push whose content is loading)
+     * goes on, and this long press isn't timed (null). An older menu's step is superseded.
      */
-    beginLongPressMenu: (at: number, delayMs: number, from?: string): number => {
+    beginLongPressMenu: (at: number, delayMs: number, from?: string): number | null => {
+      if (pending?.tap && pending.kind !== "longPressMenu") return null;
       const id = begin("longPressMenu", "menu", at, true, from ?? route);
       pending!.delayMs = delayMs;
       return id;
