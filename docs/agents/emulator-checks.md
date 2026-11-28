@@ -126,16 +126,16 @@ seed again after one. Its numbers beside the Xiaomi's on 0.98.1, music paused (2
 `docs/performance/1559-weak-emulator-profile.md`; emulator results from its `wave.log` and the
 runner, Xiaomi results from its 0.98.1 log and a read-only runner pass that evening):
 
-| Step (median)                             | Xiaomi, 0.98.1-ti     | Weak profile, 0.98.1 (emulator) |
-| ----------------------------------------- | --------------------- | ------------------------------- |
-| Tab switch: response / first frame (log)  | 251 / 300 ms          | 61 / 132 ms (slow tabs only)    |
-| Push: response / first frame (log)        | 546 / 608 ms          | 102 / 198 ms (slow pushes only) |
-| Longest UI gap, return to Home (log)      | 416–516 ms            | 233 ms (150–567)                |
-| Longest UI gap, switch to Library (log)   | 117–132 ms            | 142 ms (83–517)                 |
-| `read release listening` on a Home return | 160–180 ms            | 677 ms (351–1,700)              |
-| Tab switch burst, late frames (runner)    | 834 ms, 30%           | 834 ms, 98%                     |
-| Push to Settings burst, late (runner)     | 995 ms, 49%           | 1,298 ms, 96%                   |
-| Long-press menu burst, late (runner)      | 159 ms, 20%           | 1,815 ms, 100%                  |
+| Step (median)                             | Xiaomi, 0.98.1-ti | Weak profile, 0.98.1 (emulator) |
+| ----------------------------------------- | ----------------- | ------------------------------- |
+| Tab switch: response / first frame (log)  | 251 / 300 ms      | 61 / 132 ms (slow tabs only)    |
+| Push: response / first frame (log)        | 546 / 608 ms      | 102 / 198 ms (slow pushes only) |
+| Longest UI gap, return to Home (log)      | 416–516 ms        | 233 ms (150–567)                |
+| Longest UI gap, switch to Library (log)   | 117–132 ms        | 142 ms (83–517)                 |
+| `read release listening` on a Home return | 160–180 ms        | 677 ms (351–1,700)              |
+| Tab switch burst, late frames (runner)    | 834 ms, 30%       | 834 ms, 98%                     |
+| Push to Settings burst, late (runner)     | 995 ms, 49%       | 1,298 ms, 96%                   |
+| Long-press menu burst, late (runner)      | 159 ms, 20%       | 1,815 ms, 100%                  |
 
 **It's the best fit tried, not a close one.** Of 2 and 3 host CPUs with SwiftShader, 2 with the
 `host` GPU, and 1, only this one was measured on every step and shows both of 0.98.1's
