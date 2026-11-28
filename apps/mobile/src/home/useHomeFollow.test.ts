@@ -8,11 +8,24 @@ import type { HomeFollowSnapshot } from "@wave/core";
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const boundary = `data:text/javascript,${encodeURIComponent(`
   import * as Effect from ${JSON.stringify(import.meta.resolve("effect/Effect"))};
+  import { sightAfterFrame } from ${JSON.stringify(import.meta.resolve("../lib/sight.ts"))};
   let visible = true;
   const listeners = new Set();
   export const sight = { visible: () => visible, subscribe: (f) => { listeners.add(f); return () => listeners.delete(f); } };
   export const show = (value) => { visible = value; for (const f of listeners) f(value); };
   export const useScreenSight = () => sight;
+  // Frames run at once unless a test draws them by hand.
+  let manual = false;
+  let frame = 0;
+  const due = new Map();
+  export const drawFramesByHand = (value) => { manual = value; };
+  export const drawFrame = () => { const running = [...due.values()]; due.clear(); for (const run of running) run(); };
+  const drawn = sightAfterFrame(sight, {
+    request: (run) => { if (!manual) { run(); return 0; } due.set(++frame, run); return frame; },
+    cancel: (id) => { due.delete(id); },
+  });
+  export const useDrawnScreenSight = () => drawn;
+  export const work = { reads: 0, checks: 0 };
   export const everyWhileInSight = () => () => {};
   export const useFollowedArtistsEnabled = () => true;
   export const useDontPlayExplicit = () => false;
@@ -22,8 +35,8 @@ const boundary = `data:text/javascript,${encodeURIComponent(`
   export let saved = { follows: [], releases: [], shows: [], country: "BR" };
   export const save = (value) => { saved = value; };
   export const knownHomeFollow = { get: () => ({ follows: [], releases: [], shows: [], country: "BR" }) };
-  export const readHomeFollowForVisit = async (admitted) => structuredClone(admitted ? { ...saved, follows: admitted.follows } : saved);
-  export const checkFollowReleases = () => Effect.succeed(false);
+  export const readHomeFollowForVisit = async (admitted) => (work.reads++, structuredClone(admitted ? { ...saved, follows: admitted.follows } : saved));
+  export const checkFollowReleases = () => Effect.sync(() => (work.checks++, false));
   export const followsSaved = { subscribe: () => () => {} };
   export const LibraryStore = Effect.succeed({ listeningHistoryVersion: { subscribe: () => () => {} } });
   export const appRuntime = { runPromise: Effect.runPromise };
@@ -158,6 +171,58 @@ test("returning Home with nothing new doesn't draw the follow cards again", asyn
     });
     assert.equal(renders, drawn);
   } finally {
+    act(() => renderer?.unmount());
+  }
+});
+
+// A return to Home draws its first frame before the follow cards' reads and release check start
+// (#1554): they wait for it, and leaving before it starts none.
+test("a return to Home reads the follows and checks releases only after its first frame", async () => {
+  let renderer: ReturnType<typeof create> | undefined;
+  function Cards() {
+    useHomeFollow();
+    return null;
+  }
+  try {
+    await act(async () => {
+      renderer = create(createElement(HomeFollowProvider, null, createElement(Cards)));
+    });
+    io.drawFramesByHand(true);
+    await act(async () => {
+      io.show(false);
+    });
+    const before = { ...io.work };
+    await act(async () => {
+      io.show(true);
+    });
+    assert.deepEqual(io.work, before, "nothing inside the switch");
+    await act(async () => {
+      io.drawFrame();
+    });
+    assert.deepEqual(io.work, before, "the first frame callback comes before its paint");
+    await act(async () => {
+      io.drawFrame();
+    });
+    assert.equal(io.work.reads, before.reads + 1, "read once its first frame is drawn");
+    assert.equal(io.work.checks, before.checks + 1);
+
+    const drawn = { ...io.work };
+    await act(async () => {
+      io.show(false);
+    });
+    await act(async () => {
+      io.show(true);
+    });
+    await act(async () => {
+      io.show(false);
+    });
+    await act(async () => {
+      io.drawFrame();
+      io.drawFrame();
+    });
+    assert.deepEqual(io.work, drawn, "Home left before its first frame starts nothing");
+  } finally {
+    io.drawFramesByHand(false);
     act(() => renderer?.unmount());
   }
 });
