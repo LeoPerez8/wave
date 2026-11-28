@@ -465,6 +465,29 @@ describe("runPerf on the simulated phone", () => {
     assert.equal(device.playing, true);
   });
 
+  it("plays the saved queue before each scenario's steps with --playing, Now Playing closed again (#1559)", async () => {
+    const device = new FakeDevice();
+    const { out } = await runPerf(
+      device,
+      options("playing", { scenarios: ["tab-switch", "screen-off"], playing: true }),
+    );
+    const { steps, errors } = readResults(readFileSync(out, "utf8"));
+    assert.deepEqual(errors, []);
+    assert.ok(steps.some((step) => step.scenario === "tab-switch"));
+    assert.equal(device.playing, true);
+    // The tab switches ran with music playing, the sheet closed before them.
+    const taps = device.commands.filter((command) => command.startsWith("input tap"));
+    assert.ok(taps.length > 0);
+    const run = readResults(readFileSync(out, "utf8")).run;
+    assert.equal(run?.runner.playing, true);
+  });
+
+  it("leaves the player paused without --playing", async () => {
+    const device = new FakeDevice();
+    await runPerf(device, options("paused", { scenarios: ["tab-switch"] }));
+    assert.equal(device.playing, false);
+  });
+
   it("counts JS wake-ups per minute with the screen off and music playing, apart from the return (#712)", async () => {
     const device = new FakeDevice();
     const { out } = await runPerf(

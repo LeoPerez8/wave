@@ -8,11 +8,16 @@
  * holds instead of adding them again.
  */
 import {
+  EMPTY_QUEUE,
   explicitFromAdvisory,
+  followArtistKey,
   gainTags,
   isrcFromTag,
   normalizeTrack,
+  queueWrite,
+  reduceQueue,
   ytTrackId,
+  type FollowRelease,
   type PlayEvent,
   type PlaylistSong,
   type YtAlbumSong,
@@ -22,10 +27,12 @@ import { migrateDatabase } from "../database.ts";
 import type { IndexedTrack } from "../types.ts";
 import { creditSplits } from "./credits.ts";
 import type { LibraryDatabase } from "./database.ts";
+import { saveFollowReleases } from "./followReleases.ts";
 import { saveFollow } from "./follows.ts";
 import { ensureDefaultRoot, linkEntries, markScanned } from "./libraryQueries.ts";
 import migrations from "./migrations.ts";
 import { noteStreamedSong } from "./mixKnown.ts";
+import { savePlayback } from "./playback.ts";
 import { endPlay, recordPlay, setFavorites } from "./playHistory.ts";
 import { createPlaylist } from "./playlists.ts";
 import { saveBatch } from "./save.ts";
@@ -46,6 +53,13 @@ export interface ReferenceSize {
   readonly plays: number;
   readonly follows: number;
   readonly favorites: number;
+  /**
+   * Releases each followed artist has out, cached as a Follows check leaves them: one of the
+   * artist's Library albums, the others matched on YT Music.
+   */
+  readonly releasesPerFollow: number;
+  /** Songs in the saved queue, whose files hold their whole length of (silent) audio. */
+  readonly queue: number;
 }
 
 /** The reference phone's Library (#1432). */
@@ -59,6 +73,8 @@ export const REFERENCE_SIZE: ReferenceSize = {
   plays: 12_000,
   follows: 5,
   favorites: 150,
+  releasesPerFollow: 3,
+  queue: 20,
 };
 
 /** MPEG-1 Layer III at 44.1 kHz: samples in a frame, and the rate. */
@@ -79,6 +95,11 @@ export interface SeedSong {
   /** MPEG frames its audio claims (the Xing header's count): what its length is read from. */
   readonly frames: number;
   readonly durationMs: number;
+  /**
+   * Its file holds every frame its length claims, so it plays through (the saved queue's songs);
+   * the others hold a few and end at once.
+   */
+  readonly audible: boolean;
 }
 
 export interface SeedPlaylist {
@@ -90,6 +111,16 @@ export interface SeedPlaylist {
 export type SeedEntry =
   | { readonly source: "library"; readonly song: number }
   | { readonly source: "stream"; readonly video: number };
+
+/** A release a followed artist has out, [daysAgo] days before the seed's time. */
+export interface SeedRelease {
+  readonly follow: string;
+  readonly title: string;
+  readonly type: "single" | "ep" | "album";
+  readonly daysAgo: number;
+  /** The Library album it is, or null for one matched on YT Music only. */
+  readonly libraryAlbum: string | null;
+}
 
 export interface SeedPlay {
   readonly startedAt: number;
@@ -110,6 +141,9 @@ export interface ReferenceCatalogue {
   readonly notedVideos: readonly number[];
   readonly favorites: readonly number[];
   readonly follows: readonly string[];
+  readonly releases: readonly SeedRelease[];
+  /** The saved queue's songs (catalogue indexes), in order: the first is current. */
+  readonly queue: readonly number[];
 }
 
 /** A small deterministic generator (mulberry32), so every seed is the same. */
@@ -450,6 +484,7 @@ export const referenceCatalogue = (size: ReferenceSize = REFERENCE_SIZE): Refere
     year: 1965 + Math.floor(next() * 60),
     genre: GENRES[Math.floor(next() * GENRES.length)]!,
   }));
+  const queueSize = Math.min(size.queue, size.songs);
   const songs = Array.from({ length: size.songs }, (_, i): SeedSong => {
     const album = albums[i % size.albums]!;
     const trackNumber = Math.floor(i / size.albums) + 1;
@@ -465,6 +500,7 @@ export const referenceCatalogue = (size: ReferenceSize = REFERENCE_SIZE): Refere
       trackNumber,
       frames,
       durationMs: Math.round(((frames * FRAME_SAMPLES) / SAMPLE_RATE) * 1000),
+      audible: i < queueSize,
     };
   });
 
@@ -540,6 +576,22 @@ export const referenceCatalogue = (size: ReferenceSize = REFERENCE_SIZE): Refere
     };
   }).sort((a, b) => b.startedAt - a.startedAt);
 
+  const follows = artists.slice(0, Math.min(size.follows, artists.length));
+  const releases = follows.flatMap((follow, f) =>
+    Array.from({ length: size.releasesPerFollow }, (_, r): SeedRelease => {
+      // Artist [f]'s albums are [f], [f + artists]…: its first is its Library release.
+      const libraryAlbum = r === 0 ? albums[f]!.title : null;
+      return {
+        follow,
+        title: libraryAlbum ?? `${combination(f * 7 + r, NOUNS, ADJECTIVES)} (Single)`,
+        type: r === 0 ? "album" : "single",
+        // Inside the follow's window (from 30 days before its day), newest from the last follow.
+        daysAgo: 2 + f + r * 3,
+        libraryAlbum,
+      };
+    }),
+  );
+
   return {
     size,
     songs,
@@ -551,7 +603,9 @@ export const referenceCatalogue = (size: ReferenceSize = REFERENCE_SIZE): Refere
       { length: Math.min(size.favorites, size.songs) },
       (_, i) => favourite[i]!,
     ),
-    follows: artists.slice(0, Math.min(size.follows, artists.length)),
+    follows,
+    releases,
+    queue: Array.from({ length: queueSize }, (_, i) => i),
   };
 };
 
@@ -670,6 +724,36 @@ export const seedReferenceLibrary = (
 
   setFavorites(db, catalogue.favorites.map(trackId), true, now - DAY_MS);
   catalogue.follows.forEach((name, i) => saveFollow(db, { name }, "releases", now - i * DAY_MS));
+  catalogue.follows.forEach((follow, f) => {
+    const artistKey = followArtistKey(follow);
+    const releases = catalogue.releases
+      .filter((release) => release.follow === follow)
+      .map((release, r): FollowRelease => ({
+        key: `seed:${artistKey}:${r}`,
+        artistKey,
+        title: release.title,
+        type: release.type,
+        releaseDate: new Date(now - release.daysAgo * DAY_MS).toISOString().slice(0, 10),
+        artworkUrl: null,
+        explicit: false,
+        browseId: release.libraryAlbum === null ? `MPREb_seed${f}x${r}` : null,
+        videoIds: [],
+        recordingKeys: [],
+      }));
+    // Checked now: Home's Follows check isn't due for 12 hours, so it asks Deezer nothing.
+    saveFollowReleases(db, artistKey, releases, now);
+  });
+
+  // The queue a run plays, saved paused as Wave leaves it when its process ends.
+  if (catalogue.queue.length > 0) {
+    const { state } = reduceQueue(EMPTY_QUEUE, {
+      type: "play",
+      trackIds: catalogue.queue.map((song) => String(trackId(song))),
+      context: { kind: "songs", id: null },
+      shuffle: false,
+    });
+    savePlayback(db, queueWrite(null, { state, positionMs: 0 }), now - DAY_MS);
+  }
 };
 
 /** A database file holding [catalogue], migrated as the app migrates its own. */
