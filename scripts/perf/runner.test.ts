@@ -40,6 +40,116 @@ const options = (name: string, overrides: Partial<RunOptions> = {}): RunOptions 
   ...overrides,
 });
 
+/** Commands that change the phone's state or Wave's data: never sent by a read-only run (#1550). */
+const WRITES =
+  /am force-stop|am start.*\s-S|^pm |cmd package compile|settings put|install|KEYCODE_SLEEP|logcat -c|run-as|svc /;
+
+describe("runPerf read-only, on a phone that holds a real user's data (#1550)", () => {
+  it("drives a release build without killing Wave, clearing a log or changing a setting", async () => {
+    const device = new FakeDevice({ perfBuild: false });
+    const { out } = await runPerf(
+      device,
+      options("read-only", { scenarios: ["push-settings"], readOnly: true }),
+    );
+    const { steps, errors } = readResults(readFileSync(out, "utf8"));
+    assert.deepEqual(errors, []);
+    assert.ok(steps.some((step) => step.measure === "push"));
+    assert.deepEqual(
+      device.commands.filter((command) => WRITES.test(command)),
+      [],
+    );
+  });
+
+  it("throws away a step another app got into, brings Wave back and plays the step again", async () => {
+    const lines: string[] = [];
+    const device = new FakeDevice({ perfBuild: false, otherAppAfterTaps: 2 });
+    const { out } = await runPerf(
+      device,
+      options("read-only-away", {
+        scenarios: ["push-settings"],
+        readOnly: true,
+        log: (line) => lines.push(line),
+      }),
+    );
+    const { steps, errors } = readResults(readFileSync(out, "utf8"));
+    assert.deepEqual(errors, []);
+    // Two measured iterations of a push and a pop, as without the interruption.
+    assert.deepEqual(
+      steps.map((step) => `${step.iteration}.${step.measure}`),
+      ["1.push", "1.pop", "2.push", "2.pop"],
+    );
+    assert.ok(device.commands.includes("monkey -p dev.leoperez.wave 1"));
+    assert.ok(lines.some((line) => /another app.*again/.test(line)));
+  });
+
+  it("holds a song's row still until its menu opens, and records the hold", async () => {
+    const device = new FakeDevice({ perfBuild: false });
+    const { out } = await runPerf(
+      device,
+      options("read-only-hold", {
+        scenarios: ["hold-song"],
+        readOnly: true,
+        config: {
+          tabs: ["Home", "Library", "Playlists"],
+          artist: null,
+          playlist: null,
+          song: "Airbag",
+        },
+      }),
+    );
+    const { steps, errors } = readResults(readFileSync(out, "utf8"));
+    assert.deepEqual(errors, []);
+    assert.deepEqual(
+      steps.map((step) => step.measure),
+      ["menu", "menu"],
+    );
+    assert.ok(device.commands.includes("input swipe 740 760 740 760 800"));
+  });
+
+  it("starts each scenario from Home, where the one before left Wave, without a relaunch", async () => {
+    const { out } = await runPerf(
+      new FakeDevice({ perfBuild: false }),
+      options("read-only-sequence", {
+        scenarios: ["push-library", "tab-switch", "push-settings"],
+        readOnly: true,
+      }),
+    );
+    const { steps, errors } = readResults(readFileSync(out, "utf8"));
+    assert.deepEqual(errors, []);
+    assert.deepEqual(
+      [...new Set(steps.map((step) => step.scenario))],
+      ["push-library", "tab-switch", "push-settings"],
+    );
+  });
+
+  it("refuses, before touching the phone, a scenario that changes what Wave holds", async () => {
+    const device = new FakeDevice({ perfBuild: false });
+    await assert.rejects(
+      runPerf(device, options("read-only-skip", { scenarios: ["skip"], readOnly: true })),
+      /read-only.*skip/,
+    );
+    assert.deepEqual(device.commands, []);
+  });
+
+  it("refuses an ART compile, a glass probe or playing music, before touching the phone", async () => {
+    for (const overrides of [{ compile: "speed" }, { glass: "off" as const }, { playing: true }]) {
+      const device = new FakeDevice({ perfBuild: false });
+      await assert.rejects(
+        runPerf(
+          device,
+          options("read-only-compile", {
+            scenarios: ["push-settings"],
+            readOnly: true,
+            ...overrides,
+          }),
+        ),
+        /read-only/,
+      );
+      assert.deepEqual(device.commands, []);
+    }
+  });
+});
+
 describe("runPerf on the simulated phone", () => {
   it("records the run's metadata first", async () => {
     const { out } = await runPerf(

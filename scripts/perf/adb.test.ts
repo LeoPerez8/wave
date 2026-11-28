@@ -29,6 +29,27 @@ describe("adb", () => {
       assert.deepEqual(await listDevices(), [{ serial: "emulator-5554", state: "device" }]);
   });
 
+  it("stops on a phone that refuses injected touches, naming the setting (MIUI, #1550)", async () => {
+    // What Xiaomi's MIUI answers `input tap` with until "USB debugging (Security settings)" is on.
+    const refusing = mkdtempSync(join(tmpdir(), "wave-adb-miui-"));
+    writeFileSync(
+      join(refusing, "adb"),
+      "#!/bin/sh\necho \"Exception occurred while executing 'tap':\" >&2\n" +
+        'echo "java.lang.SecurityException: Injecting input events requires the caller (or the source of the instrumentation, if any) to have the INJECT_EVENTS permission." >&2\nexit 255\n',
+    );
+    chmodSync(join(refusing, "adb"), 0o755);
+    process.env.PATH = `${refusing}${delimiter}${path ?? ""}`;
+    try {
+      await assert.rejects(
+        adbDevice("192.168.15.65:39749").shell("input tap 1 2"),
+        /USB debugging \(Security settings\)/,
+      );
+    } finally {
+      process.env.PATH = `${dir}${delimiter}${path ?? ""}`;
+      rmSync(refusing, { recursive: true, force: true });
+    }
+  });
+
   it("reads it when the input is too big to write before adb exits", async () => {
     const output = await adbDevice("emulator-5554").shell("true", "x".repeat(4 * 1024 * 1024));
     assert.match(output, /emulator-5554/);

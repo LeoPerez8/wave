@@ -6,6 +6,9 @@
 //        [--artist <name>] [--playlist <name>] [--album <name>] [--yt-artist <name>] [--compile <filter>] [--glass <probe>] [--perfetto] [--meta key=value]...
 //        [--launch-settle <ms>] [--playing] [--out <file>] [--serial <s>] [--dry-run]
 //        (--playing: each scenario starts by playing the saved queue, e.g. the seed's, #1559)
+//        [--read-only] [--locale en|pt-BR] [--song <name>]
+//        (--read-only: a phone with a real user's data, e.g. the weak reference phone; no install,
+//        kill, log clear or compile, only scenarios that change nothing; docs/agents/weak-phone.md)
 //        (--launch-settle: how long a launch settles before the steps, the fixture's launchSettleMs
 //        by default; a longer one lets the launch's background work start, e.g. a --stale scan)
 //        (--scenario glass runs the glass comparison's scenarios; --glass needs a perf build)
@@ -56,7 +59,14 @@ import { compileWithBaseline, generateProfiles, readProfileState } from "./profi
 import { DEFAULT_NOISE_MS, formatVerdict, runEmulatorCheck } from "./emulatorCheck.ts";
 import { comparability, reactCompilerOf, readResults, type Results } from "./results.ts";
 import { runPerf, type Device } from "./runner.ts";
-import { ALL_SCENARIOS, GLASS_SCENARIOS, SCENARIOS, VARIANTS, type Variant } from "./scenarios.ts";
+import {
+  ALL_SCENARIOS,
+  GLASS_SCENARIOS,
+  SCENARIOS,
+  VARIANTS,
+  type Locale,
+  type Variant,
+} from "./scenarios.ts";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const root = join(here, "..", "..");
@@ -108,6 +118,9 @@ const { values, positionals } = parseArgs({
     "dry-run": { type: "boolean", default: false },
     "noise-ms": { type: "string" },
     "launch-settle": { type: "string" },
+    "read-only": { type: "boolean", default: false },
+    locale: { type: "string", default: "en" },
+    song: { type: "string" },
     playing: { type: "boolean", default: false },
   },
 });
@@ -472,6 +485,14 @@ const commands: Record<string, () => Promise<void>> = {
       if (at < 1) fail(`--meta takes key=value, not ${pair}`);
       manual[pair.slice(0, at)] = pair.slice(at + 1);
     }
+    const readOnly = values["read-only"];
+    if (readOnly && values.apk !== undefined)
+      fail(
+        "--read-only installs nothing: drop --apk (a debug build replacing a release one deletes Wave's data).",
+      );
+    if (values.locale !== "en" && values.locale !== "pt-BR")
+      fail(`--locale takes en or pt-BR, not ${values.locale}`);
+    const locale: Locale = values.locale === "pt-BR" ? "pt-BR" : "en";
     const device = await pickDevice();
     let apkFile: { path: string; sha256: string } | null = null;
     if (values.apk !== undefined) {
@@ -501,6 +522,7 @@ const commands: Record<string, () => Promise<void>> = {
         playlist: playlist(),
         album: values.album ?? fixture.album ?? null,
         ytArtist: values["yt-artist"] ?? fixture.ytArtist ?? null,
+        song: values.song ?? (values["dry-run"] ? "Airbag" : null),
       },
       importLink: values["import-link"] ?? fixture.importLink,
       settleMs: fixture.settleMs,
@@ -524,6 +546,8 @@ const commands: Record<string, () => Promise<void>> = {
             config: readFileSync(join(here, "perfetto.pbtx"), "utf8"),
           }
         : null,
+      readOnly,
+      locale,
       out,
       dryRun: values["dry-run"],
       log: (line) => console.log(line),

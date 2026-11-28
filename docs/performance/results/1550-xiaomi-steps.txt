@@ -1,0 +1,76 @@
+# #1550 Xiaomi 25118PC98G, Wave 0.98.1-ti, 28 Nov 2026 17:50-17:58. Steps driven by wave:// links (am start VIEW), no touch.
+# Traces x1-x3: the ticket's steps; c1: control links to the route already shown. Windows start at Wave's activityNewIntent.
+
+## Per step: CPU in the first 1.5 s and the step's longest UI-thread frame
+### traces/x1.pftrace: 0 input events in Wave
+                    ? -> /                     | main   82 RT    0 JS  191 ms (1.5 s) | longest frame    1 at +1386: props    0 layout   0 create   0 record    0 (0 texts) sync-wait   0 | late 0 (0 ms) | image ready 0
+                    / -> /library              | main  174 RT   77 JS  445 ms (1.5 s) | longest frame   88 at + 195: props   48 layout   1 create   0 record   24 (40 texts) sync-wait  11 | late 2 (119 ms) | image ready 0
+             /library -> /                     | main  543 RT  118 JS  756 ms (1.5 s) | longest frame  528 at + 191: props  190 layout   4 create   0 record  291 (343 texts) sync-wait  38 | late 2 (578 ms) | image ready 0
+                    / -> /playlists            | main  890 RT  401 JS 1172 ms (1.5 s) | longest frame  185 at + 398: props   96 layout  19 create   8 record   39 (10 texts) sync-wait   9 | late 12 (677 ms) | image ready 26
+           /playlists -> /                     | main  633 RT  121 JS  871 ms (1.5 s) | longest frame  656 at + 205: props  265 layout   4 create   0 record  341 (343 texts) sync-wait  40 | late 2 (715 ms) | image ready 0
+                    / -> /settings             | main  380 RT  413 JS 1235 ms (1.5 s) | longest frame  108 at + 700: props    0 layout  13 create   2 record   67 (19 texts) sync-wait  20 | late 12 (553 ms) | image ready 0
+            /settings -> /settings/appearance  | main  666 RT   22 JS  806 ms (1.5 s) | longest frame  399 at +1075: props    0 layout   1 create   0 record  378 (54 texts) sync-wait   6 | late 3 (490 ms) | image ready 0
+ /settings/appearance -> /                     | main  960 RT  193 JS 1191 ms (1.5 s) | longest frame  247 at + 825: props    0 layout   1 create  17 record  212 (54 texts) sync-wait   8 | late 8 (728 ms) | image ready 11
+### traces/x2.pftrace: 0 input events in Wave
+                    ? -> /library              | main  341 RT  101 JS  733 ms (1.5 s) | longest frame  104 at + 279: props   40 layout  17 create   2 record   16 (22 texts) sync-wait  17 | late 4 (197 ms) | image ready 7
+             /library -> /                     | main  588 RT  115 JS  961 ms (1.5 s) | longest frame  562 at + 272: props  218 layout   0 create   0 record  305 (343 texts) sync-wait  29 | late 2 (612 ms) | image ready 0
+                    / -> /playlists            | main  780 RT  347 JS 1248 ms (1.5 s) | longest frame  117 at + 319: props   49 layout  15 create   6 record   26 (10 texts) sync-wait  10 | late 11 (525 ms) | image ready 40
+           /playlists -> /                     | main  589 RT  119 JS  989 ms (1.5 s) | longest frame  571 at + 271: props  242 layout   4 create   0 record  283 (343 texts) sync-wait  35 | late 2 (623 ms) | image ready 0
+                    / -> /library              | main  193 RT   35 JS  497 ms (1.5 s) | longest frame   92 at + 276: props   54 layout   0 create   0 record   23 (40 texts) sync-wait  10 | late 1 (92 ms) | image ready 0
+             /library -> /                     | main  534 RT  117 JS  988 ms (1.5 s) | longest frame  500 at + 287: props  204 layout   0 create   0 record  252 (343 texts) sync-wait  35 | late 2 (550 ms) | image ready 0
+                    / -> /settings             | main  391 RT  429 JS  725 ms (1.5 s) | longest frame  128 at + 428: props    0 layout   4 create   2 record   95 (20 texts) sync-wait  20 | late 14 (589 ms) | image ready 0
+            /settings -> /settings/appearance  | main  567 RT  243 JS  588 ms (1.5 s) | longest frame  120 at + 617: props    0 layout   1 create   0 record  102 (54 texts) sync-wait   8 | late 4 (272 ms) | image ready 0
+ /settings/appearance -> /                     | main 1009 RT  173 JS 1400 ms (1.5 s) | longest frame  207 at +1128: props    1 layout  53 create   8 record  101 (42 texts) sync-wait   7 | late 7 (724 ms) | image ready 24
+### traces/x3.pftrace: 0 input events in Wave
+                    ? -> /library              | main  343 RT  116 JS  711 ms (1.5 s) | longest frame  110 at + 345: props   40 layout  15 create  10 record   16 (22 texts) sync-wait  17 | late 5 (210 ms) | image ready 7
+             /library -> /                     | main  525 RT   98 JS  994 ms (1.5 s) | longest frame  477 at + 287: props  198 layout   0 create   0 record  245 (343 texts) sync-wait  24 | late 2 (519 ms) | image ready 0
+                    / -> /playlists            | main  930 RT  441 JS 1218 ms (1.5 s) | longest frame  119 at + 384: props   50 layout  15 create   4 record   29 (10 texts) sync-wait   9 | late 13 (669 ms) | image ready 32
+           /playlists -> /                     | main  574 RT  112 JS  998 ms (1.5 s) | longest frame  538 at + 296: props  241 layout   4 create   0 record  255 (343 texts) sync-wait  33 | late 2 (582 ms) | image ready 0
+                    / -> /library              | main  177 RT   39 JS  498 ms (1.5 s) | longest frame   84 at + 262: props   47 layout   0 create   0 record   22 (40 texts) sync-wait  11 | late 2 (107 ms) | image ready 0
+             /library -> /                     | main  525 RT  115 JS  598 ms (1.5 s) | longest frame  492 at + 312: props  197 layout   0 create   0 record  248 (343 texts) sync-wait  38 | late 2 (538 ms) | image ready 0
+                    / -> /settings             | main  375 RT  425 JS  784 ms (1.5 s) | longest frame   83 at + 441: props    0 layout   2 create   2 record   52 (20 texts) sync-wait  18 | late 14 (549 ms) | image ready 0
+            /settings -> /settings/appearance  | main  537 RT  228 JS  635 ms (1.5 s) | longest frame  120 at + 632: props    0 layout   2 create   0 record  100 (54 texts) sync-wait   6 | late 3 (227 ms) | image ready 0
+ /settings/appearance -> /                     | main  760 RT  382 JS 1159 ms (1.5 s) | longest frame  143 at + 834: props    0 layout   0 create   0 record  126 (54 texts) sync-wait   6 | late 11 (427 ms) | image ready 10
+### traces/c1.pftrace: 0 input events in Wave
+                    ? -> /                     | main  103 RT    0 JS  600 ms (1.5 s) | longest frame    2 at + 293: props    0 layout   0 create   0 record    0 (0 texts) sync-wait   0 | late 0 (0 ms) | image ready 0
+                    / -> /                     | main  105 RT    0 JS  629 ms (1.5 s) | longest frame    2 at + 327: props    0 layout   0 create   0 record    0 (0 texts) sync-wait   0 | late 0 (0 ms) | image ready 0
+                    / -> /                     | main  103 RT    0 JS  604 ms (1.5 s) | longest frame    2 at + 287: props    0 layout   0 create   0 record    0 (0 texts) sync-wait   0 | late 0 (0 ms) | image ready 0
+                    / -> /library              | main  344 RT  103 JS  729 ms (1.5 s) | longest frame  109 at + 399: props   42 layout  15 create   6 record   16 (22 texts) sync-wait  16 | late 4 (196 ms) | image ready 7
+             /library -> /library              | main  106 RT    0 JS  325 ms (1.5 s) | longest frame    2 at + 311: props    0 layout   0 create   0 record    0 (0 texts) sync-wait   0 | late 0 (0 ms) | image ready 0
+             /library -> /library              | main  116 RT    0 JS  311 ms (1.5 s) | longest frame    2 at + 299: props    0 layout   0 create   0 record    0 (0 texts) sync-wait   0 | late 0 (0 ms) | image ready 0
+             /library -> /                     | main  553 RT  118 JS  685 ms (1.5 s) | longest frame  516 at + 343: props  209 layout   0 create   0 record  260 (343 texts) sync-wait  38 | late 2 (563 ms) | image ready 0
+
+## Mount and first drawn frame, from activityNewIntent
+x1                     ? -> /                     mount at +1685, first frame drawn +2294 ms
+x1                     / -> /library              mount at + 195, first frame drawn + 295 ms
+x1              /library -> /                     mount at + 192, first frame drawn + 754 ms
+x1                     / -> /playlists            mount at + 407, first frame drawn + 612 ms
+x1            /playlists -> /                     mount at + 206, first frame drawn + 906 ms
+x1                     / -> /settings             mount at + 650, first frame drawn + 825 ms
+x1             /settings -> /settings/appearance  mount at + 981, first frame drawn +1485 ms
+x1  /settings/appearance -> /                     mount at + 686, first frame drawn +1082 ms
+x2                     ? -> /library              mount at + 281, first frame drawn + 395 ms
+x2              /library -> /                     mount at + 272, first frame drawn + 868 ms
+x2                     / -> /playlists            mount at + 326, first frame drawn + 449 ms
+x2            /playlists -> /                     mount at + 271, first frame drawn + 877 ms
+x2                     / -> /library              mount at + 276, first frame drawn + 379 ms
+x2              /library -> /                     mount at + 288, first frame drawn + 823 ms
+x2                     / -> /settings             mount at + 385, first frame drawn + 569 ms
+x2             /settings -> /settings/appearance  mount at + 520, first frame drawn + 742 ms
+x2  /settings/appearance -> /                     mount at + 677, first frame drawn + 980 ms
+x3                     ? -> /library              mount at + 355, first frame drawn + 467 ms
+x3              /library -> /                     mount at + 287, first frame drawn + 793 ms
+x3                     / -> /playlists            mount at + 388, first frame drawn + 515 ms
+x3            /playlists -> /                     mount at + 296, first frame drawn + 866 ms
+x3                     / -> /library              mount at + 262, first frame drawn + 360 ms
+x3              /library -> /                     mount at + 312, first frame drawn + 834 ms
+x3                     / -> /settings             mount at + 397, first frame drawn + 535 ms
+x3             /settings -> /settings/appearance  mount at + 543, first frame drawn + 758 ms
+x3  /settings/appearance -> /                     mount at + 697, first frame drawn + 988 ms
+c1                     ? -> /                     no mount
+c1                     / -> /                     no mount
+c1                     / -> /                     no mount
+c1                     / -> /library              mount at + 405, first frame drawn + 520 ms
+c1              /library -> /library              no mount
+c1              /library -> /library              no mount
+c1              /library -> /                     mount at + 343, first frame drawn + 890 ms

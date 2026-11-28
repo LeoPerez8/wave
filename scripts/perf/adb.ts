@@ -17,8 +17,17 @@ const adb = (args: readonly string[], input?: string): Promise<string> =>
     child.stderr.setEncoding("utf8").on("data", (chunk: string) => (stderr += chunk));
     child.on("error", (error) => reject(new Error(`Couldn't run adb: ${error.message}`)));
     child.on("close", (code) => {
+      // Xiaomi's MIUI refuses `input` from adb until a developer setting allows it: every tap
+      // would miss without a word (#1550).
+      if (stderr.includes("INJECT_EVENTS"))
+        reject(
+          new Error(
+            "The phone refused an injected touch (INJECT_EVENTS). On a Xiaomi, its owner turns on " +
+              "Developer options › USB debugging (Security settings); see docs/agents/weak-phone.md.",
+          ),
+        );
       // adb's own failures (no device, device offline) print to stderr with no output.
-      if (code !== 0 && stdout === "" && /error|not found|offline|unauthorized/i.test(stderr))
+      else if (code !== 0 && stdout === "" && /error|not found|offline|unauthorized/i.test(stderr))
         reject(new Error(`adb ${args.join(" ")}: ${stderr.trim()}`));
       else resolve(stdout);
     });

@@ -4,6 +4,9 @@ When no phone is connected, run a ticket's phone checks on the local emulator, a
 result as an emulator result, naming the AVD and the build's commit. A criterion that names the
 owner's S24+ or a car still needs that hardware, so its numbers stay unverified.
 
+The weak reference phone, the Xiaomi 25118PC98G, is reached over wireless ADB and measured
+read-only: `docs/agents/weak-phone.md`.
+
 ## Build and install
 
 Install this worktree's phone dependencies with `scripts/install-for.sh mobile`.
