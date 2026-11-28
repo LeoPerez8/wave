@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { describeTabScreens, keepTabs, parseTabScreens, sameKeptTabs, warmTab } from "./index.ts";
+import {
+  describeTabScreens,
+  keepTabs,
+  parseTabScreens,
+  sameKeptTabs,
+  tabScreensLine,
+  warmTab,
+} from "./index.ts";
 
 type Tab = "index" | "library" | "songs" | "albums" | "search";
 const bar: Tab[] = ["index", "library", "songs", "search"];
@@ -165,5 +172,50 @@ describe("how hidden tabs are kept (chosen at bundle time, for the comparison)",
     const following = parseTabScreens("follow");
     assert.equal(describeTabScreens(following), "detach,display-none,thaw,follow,retain=5");
     assert.deepEqual(parseTabScreens(describeTabScreens(following)), following);
+  });
+});
+
+describe("a weak phone keeps its hidden tabs its own way (#1557)", () => {
+  test("a phone drawing the simple effects freezes its hidden tabs, still detached and display none", () => {
+    assert.deepEqual(parseTabScreens(undefined, "simple"), {
+      detach: true,
+      keepLayout: false,
+      freeze: true,
+      freezeStacks: true,
+      followHidden: false,
+      retain: 5,
+    });
+    assert.equal(
+      describeTabScreens(parseTabScreens(undefined, "simple")),
+      "detach,display-none,freeze,retain=5",
+    );
+  });
+
+  test("a phone drawing the full effects keeps #1535's thaw", () => {
+    assert.deepEqual(parseTabScreens(undefined, "full"), parseTabScreens(undefined));
+    assert.equal(parseTabScreens(undefined, "full").freeze, false);
+  });
+
+  test("a comparison bundle's choices still win over either phone's default", () => {
+    assert.equal(parseTabScreens("thaw", "simple").freeze, false);
+    assert.equal(parseTabScreens("keep-layout", "simple").keepLayout, true);
+    assert.equal(parseTabScreens("keep-layout", "simple").freeze, true);
+    assert.equal(parseTabScreens("attach", "simple").freeze, false);
+    assert.equal(parseTabScreens("freeze", "full").freeze, true);
+  });
+
+  test("the startup line names the choice and what picked it", () => {
+    assert.equal(
+      tabScreensLine(parseTabScreens(undefined, "simple"), "simple", undefined),
+      "Hidden tabs: detach,display-none,freeze,retain=5 (the simple effects' default)",
+    );
+    assert.equal(
+      tabScreensLine(parseTabScreens(undefined, "full"), "full", ""),
+      "Hidden tabs: detach,display-none,thaw,retain=5 (the full effects' default)",
+    );
+    assert.equal(
+      tabScreensLine(parseTabScreens("keep-layout", "simple"), "simple", "keep-layout"),
+      "Hidden tabs: detach,keep-layout,freeze,retain=5 (this bundle's EXPO_PUBLIC_WAVE_TABS over the simple effects' default)",
+    );
   });
 });
