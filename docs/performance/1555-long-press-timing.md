@@ -62,18 +62,18 @@ Every long-press menu on a song row, a tile and Now Playing opens through `Press
 
 ## Numbers
 
-| Where             | Result                                                                                                                                                                                                  |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Unit tests (Node) | `timing.test.ts` and `timingSession.test.ts` cover the line, the step's start at the finger, its end at the entrance, a dismissed or called-off press logging nothing, and the line written on leaving. |
-| Emulator          | EMULATOR_RESULT                                                                                                                                                                                         |
-| Xiaomi 25118PC98G | Unverified: no phone connected. The next exported log from it gives the delay and the time after it.                                                                                                    |
-| Galaxy S24+       | Unverified: no phone connected.                                                                                                                                                                         |
+| Where             | Result                                                                                                                                                                                                                                                                                               |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Unit tests (Node) | `timing.test.ts` and `timingSession.test.ts` cover the line, the step's start at the finger, its end at the entrance, a dismissed or called-off press logging nothing, and the line written on leaving.                                                                                              |
+| Emulator          | Unverified: not run. `scripts/emulator-apk.sh` on the PC (28 Nov, `wave-marquee` read-only on `emulator-5560`) failed in the native build: the NDK 27.1 clang was reported broken configuring Skia, and CMake re-ran in a loop for react-native-screens and expo-updates. No APK, so no device line. |
+| Xiaomi 25118PC98G | Unverified: no phone connected. The next exported log from it gives the delay and the time after it.                                                                                                                                                                                                 |
+| Galaxy S24+       | Unverified: no phone connected.                                                                                                                                                                                                                                                                      |
 
 ## Criteria
 
-- [EMULATOR_CRITERION] Opening a long-press menu on a song row, a tile and Now Playing logs one
-  line with the delay, the time from the delay to the menu's first frame, and the blocks
-  meanwhile. Covered by the session's tests; EMULATOR_CRITERION_NOTE
+- [ ] Opening a long-press menu on a song row, a tile and Now Playing logs one
+      line with the delay, the time from the delay to the menu's first frame, and the blocks
+      meanwhile. Covered by the session's tests; unverified on a device: the emulator build failed (above) and no phone was connected.
 - [x] A long press that opens no menu, or is called off, logs nothing (session test; on a device
       through the same `dismiss` path).
 - [x] Log text follows the untranslated-text check rules: the line is built in Core's
