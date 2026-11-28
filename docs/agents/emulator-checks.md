@@ -143,8 +143,9 @@ regressions: a return to Home's UI gap above a switch to Library's (1.6 times; t
 about 3.5) and the `read release listening` block. Its JS is faster than the Xiaomi's and its
 drawing much slower, so treat its first-frame numbers as a direction, not a size. 3 host CPUs
 hid Home's gap. The `host` GPU kept the gap (209 against 100 ms) but Wave stopped responding
-after a relaunch. The emulator's Wave also draws full effects, where the Xiaomi draws simple
-ones. `--playing` on this profile is unverified: its one round found no mini player.
+after a relaunch. The long-press rows don't compare: the runner's burst on the Xiaomi is shorter
+than the menu's first pixels in #1560's traces (739 to 957 ms after the hold delay). `--playing`
+on this profile is unverified: its one round found no mini player.
 
 The profile is a stand-in. Its results are emulator results: label them as such, and keep a
 criterion that names the Xiaomi unverified until the phone measures it (#1550).

@@ -119,8 +119,11 @@ first-frame medians are of the slow ones (35 to 38 of 50 tabs):
   142 ms, 1.6 times, where the Xiaomi's is about 3.5 times), and the `read release listening`
   block on every Home return (28 of 28, longer than the Xiaomi's). The tab burst matches the
   Xiaomi's, and the push's is 1.3 times it. But it draws much slower than the phone: nearly every
-  frame is late, and the long-press menu's burst is 11 times the Xiaomi's. Its JS is faster than
-  the Xiaomi's (tab response 61 against 251 ms).
+  frame is late. Its JS is faster than the Xiaomi's (tab response 61 against 251 ms).
+- **The long-press rows don't compare.** The runner's menu burst on the Xiaomi (159 ms) is too
+  short to be the menu's time: #1560's traces of the same holds put its first pixels 739 to
+  957 ms after the hold delay (`results/1560-xiaomi-holds.txt`). Read the menu's time from a
+  trace or from #1555's `Long-press menu` lines, which 0.98.1 doesn't log yet.
 - **3 host CPUs** draws faster (push burst 972 against the Xiaomi's 995), but Home's gap drops to
   Library's level (100 against 83 ms): the regression no longer shows.
 - **`host` GPU** takes the drawing off the CPU, and Home's gap stays about twice Library's. But
@@ -131,8 +134,9 @@ first-frame medians are of the slow ones (35 to 38 of 50 tabs):
 
 Whatever the setting, the emulator's JS thread is faster than the Xiaomi's and its drawing slower.
 A ticket about first-frame drawing (#1558, #1560) should take the emulator's numbers as a
-direction, not a size. The emulator's Wave also ran with "Phone effects: full" (its log says "not
-measured yet; measuring this session"), where the Xiaomi draws simple effects.
+direction, not a size. The emulator's Wave ran with "Phone effects: full" (its log says "not
+measured yet; measuring this session"). #1560 found the Xiaomi with Full glass on the same day, so
+both drew the glass.
 
 **`--playing` wasn't verified.** The round with `--playing` (`host` GPU, after a guest restart)
 found no `Now playing:` mini player on screen and measured nothing, and the emulator had started
