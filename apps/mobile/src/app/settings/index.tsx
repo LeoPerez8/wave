@@ -73,7 +73,7 @@ function SettingsPageRows({
 }) {
   const { strings } = useLocalisation();
   return (
-    <StagedSections estimate={grid.row}>
+    <StagedSections name="SettingsRows" estimate={grid.row}>
       {visibleSettingsPages(developerVisible, strings).map(({ page, title, route, icon }) => (
         <SettingsIndexRow
           key={page}

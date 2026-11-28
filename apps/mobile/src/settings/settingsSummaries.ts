@@ -1,77 +1,20 @@
 import { useFollowCount } from "@/library/follows";
 import { useLocalisation } from "@/localisation/localisation";
 import {
-  accountsSummary,
   dislikedSongsSummary,
   downloadsSummary,
   libraryLookupProgress,
   type SettingsPage,
-  type SpotifySession,
-  type WaveSession,
-  type YtSession,
 } from "@wave/core";
-import * as Result from "effect/Result";
-import { useFocusEffect } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
 
 import { useDislikeCount } from "@/library/dislikes";
 import { useFixSongsRun } from "@/library/findLyricsAndGenre";
 import { useScanRoots, useScanStatus } from "@/library/hooks";
-import { WaveAccount } from "@/native/waveAccount";
-import { WaveSpotify } from "@/native/waveSpotify";
-import { WaveYtMusic } from "@/native/waveYtMusic";
-import { askSpotify } from "@/spotify/askSpotify";
-import { askYtMusic } from "@/ytmusic/askYtMusic";
 import { useVersionHistorySummary } from "@/updates/versionHistory";
 import { useDownloadCounts } from "@/ytmusic/YtDownloads";
 
+import { useAccountsSummary } from "./accountsSummary";
 import { useSwipeSettings } from "./swipeActions";
-
-/**
- * The accounts this phone is signed into (Core's `accountsSummary`), from the
- * sessions the native modules hold, without asking YouTube or Wave's server.
- * Read again each time Settings shows, so a sign-in on Accounts is there on
- * the way back.
- */
-const useAccountsSummary = (): string | null => {
-  const [yt, setYt] = useState<YtSession>({ status: "signedOut" });
-  const [wave, setWave] = useState<WaveSession>({ status: "signedOut" });
-  const [spotify, setSpotify] = useState<SpotifySession>({ status: "signedOut" });
-
-  useEffect(() => {
-    const ytChanged = WaveYtMusic.addListener("onSessionChanged", setYt);
-    const waveChanged = WaveAccount.addListener("onSessionChanged", setWave);
-    const spotifyChanged = WaveSpotify.addListener("onSessionChanged", setSpotify);
-    return () => {
-      ytChanged.remove();
-      waveChanged.remove();
-      spotifyChanged.remove();
-    };
-  }, []);
-
-  useFocusEffect(
-    useCallback(() => {
-      let current = true;
-      void askYtMusic((ytMusic) => ytMusic.session).then((result) => {
-        if (current && Result.isSuccess(result)) setYt(result.success);
-      });
-      void WaveAccount.session().then(
-        (session) => {
-          if (current) setWave(session);
-        },
-        () => {},
-      );
-      void askSpotify((account) => account.session).then((result) => {
-        if (current && Result.isSuccess(result)) setSpotify(result.success);
-      });
-      return () => {
-        current = false;
-      };
-    }, []),
-  );
-
-  return accountsSummary(yt, wave, spotify);
-};
 
 /**
  * Each Settings row's line on its page, live: a rescan or the whole-Library

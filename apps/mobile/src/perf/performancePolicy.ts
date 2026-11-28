@@ -209,12 +209,19 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
       "library/LibraryStore.ts#matchingSongs",
     ],
   },
-  "home/mixInputs.ts#readMixInputs": {
+  "home/mixInputs.ts#readRows": {
     howOften:
-      "Once per recommendation snapshot version: after a Library change reaches Home's mixes, a playlist's suggestions or a Magic Queue.",
+      "On the first read of Home's mix inputs, and after a Library change (a scan, a deleted or edited song): plays and playlist edits keep the songs and artists read (#1553).",
     reason:
-      "Home's mix inputs read each source whole, one read off the JS thread (#1348, #1351), so a build's read count doesn't grow with the Library; sorting and summing run in 8 ms steps. Covered by library/databaseTests/homeMixReads.test.ts and db/mixInputs.test.ts.",
+      "Home's mix inputs read each source whole, one read off the JS thread (#1348, #1351), so a build's read count doesn't grow with the Library; sorting and summing run in 8 ms steps. Covered by library/databaseTests/homeMixReads.test.ts, keptMixInputs.test.ts and db/mixInputs.test.ts.",
     capabilities: ["library/LibraryStore.ts#mixSongs", "library/LibraryStore.ts#mixArtists"],
+  },
+  "home/mixInputs.ts#readMixInputsAfter": {
+    howOften:
+      "With the songs and artists (`readRows`): the Library finder is kept until the Library changes (#1553).",
+    reason:
+      "The finder of the owner's known songs indexes the Library once, a song per step on Home's turns, and a play or a playlist edit keeps it. Covered by library/databaseTests/keptMixInputs.test.ts.",
+    capabilities: ["../../../packages/core/src/ytMusic.ts#libraryFinderSteps"],
   },
   "playback/hooks.ts#playingIds": {
     howOften:

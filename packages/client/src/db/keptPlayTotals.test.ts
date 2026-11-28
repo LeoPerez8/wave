@@ -43,13 +43,12 @@ import { summedCreditedPlayTotals, summedSongPlayTotals } from "./stats.ts";
 import { identifyImportedPlays } from "./sync.ts";
 import { applyPulledPage, selectAccountTrackIds, selectUnpushed } from "./syncRows.ts";
 import { deleteTracksById } from "./tracks.ts";
-import { migrateDatabase } from "../database.ts";
-import migrations from "./migrations.ts";
 import type { LibraryDatabase } from "./database.ts";
 import { finishReplaySteps, readConnections, replayRead } from "./offThreadReads.ts";
 import {
   addTrack,
   asyncReadClient,
+  migrateTestDatabase,
   openTestDatabase,
   traceQueries,
   type TestDatabase,
@@ -311,7 +310,7 @@ test("an upgrade sums its history after startup in bounded steps, reading today'
   const { db } = await library({ through: "0068_collaborative_playlists" });
   const before = summedPlayedTotals(db, statsWindow("year", NOW), true);
   // The migration only notes the last play: the history is summed by the steps below.
-  migrateDatabase(db, migrations);
+  await migrateTestDatabase(db);
   assert.equal(keptTotalsSettled(db), false);
   assert.deepEqual(playedEntityTotals(db, statsWindow("year", NOW)), before);
   let steps = 0;
@@ -431,7 +430,7 @@ test("release listening finds counted recordings in the kept totals, not by scan
     recordingKeys: [...keys, "never-played"],
   };
   const before = followReleaseListening(db, [release]);
-  migrateDatabase(db, migrations);
+  await migrateTestDatabase(db);
   // A play from before the upgrade leaves before its plays are seeded.
   db.run(sql`DELETE FROM play_events WHERE track_id = ${solo} AND counted`);
   settle(db);
@@ -468,7 +467,7 @@ test("the playlists' plays come from kept counts, also over an upgrade's history
         index % 5 !== 0,
       ),
     );
-  migrateDatabase(db, migrations);
+  await migrateTestDatabase(db);
   recordPlay(db, fromPlaylist(solo, "07", NOW - 1_000));
   db.run(sql`DELETE FROM play_events WHERE context_id = '12' AND started_at > ${NOW - 2 * DAY}`);
   const expected = selectPlaylistPlays(db, NOW);

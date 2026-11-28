@@ -82,7 +82,7 @@ export function CoverRow({
       contentContainerStyle={contentContainerStyle}
     >
       {staged ? (
-        <StagedSections estimate={tile} gap={grid.gutter} viewport={width}>
+        <StagedSections name="CoverRow" estimate={tile} gap={grid.gutter} viewport={width}>
           {children}
         </StagedSections>
       ) : (

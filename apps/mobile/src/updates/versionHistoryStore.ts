@@ -29,30 +29,42 @@ export interface VersionHistoryStoreOptions {
  * phone kept, read when first asked for. `load` reads the service, and an answer replaces the list
  * and what's kept. A failure goes to the log and leaves the state `failed`, with the list it had,
  * until the next `load` (Try Again).
+ *
+ * `status` is the state's status alone (#1558): Settings' pull control follows it from the push's
+ * first frame, and reading it never reads the kept list, a synchronous read and a parse of the
+ * channel's whole history that only the Version History page needs.
  */
 export const createVersionHistoryStore = ({
   fetchHistory,
   kept,
   log,
 }: VersionHistoryStoreOptions) => {
+  const status = makeExternalStore<VersionHistoryState["status"]>("idle");
   let made: ExternalStore<VersionHistoryState> | null = null;
   const theStore = (): ExternalStore<VersionHistoryState> =>
-    (made ??= makeExternalStore<VersionHistoryState>({ status: "idle", releases: kept.read() }));
+    (made ??= makeExternalStore<VersionHistoryState>({
+      status: status.get(),
+      releases: kept.read(),
+    }));
+  const set = (next: (state: VersionHistoryState) => VersionHistoryState): void => {
+    const store = theStore();
+    store.update(next);
+    status.set(store.get().status);
+  };
 
   const load = (): void => {
-    const store = theStore();
-    if (store.get().status === "loading") return;
-    store.update((state) => ({ ...state, status: "loading" }));
+    if (status.get() === "loading") return;
+    set((state) => ({ ...state, status: "loading" }));
     void Effect.runPromise(
       fetchHistory().pipe(
         Effect.map((releases) => {
-          store.set({ status: "loaded", releases });
+          set(() => ({ status: "loaded", releases }));
           kept.write(releases);
         }),
         Effect.catch((error) =>
           Effect.sync(() => {
             log("warn", `The version history fetch failed: ${describeCause(error)}`);
-            store.update((state) => ({ ...state, status: "failed" }));
+            set((state) => ({ ...state, status: "failed" }));
           }),
         ),
       ),
@@ -62,6 +74,7 @@ export const createVersionHistoryStore = ({
   return {
     get: () => theStore().get(),
     subscribe: (listener: () => void) => theStore().subscribe(listener),
+    status: { get: status.get, subscribe: status.subscribe },
     load,
   };
 };

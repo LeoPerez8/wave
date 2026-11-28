@@ -2,6 +2,7 @@ import { stagedMounts, topDownMounts } from "@wave/core";
 import { Children, type ReactNode } from "react";
 import { View, useWindowDimensions } from "react-native";
 
+import { useRenderCost } from "@/lib/renderCost";
 import { useStagedCount } from "@/lib/stagedCount";
 
 /**
@@ -19,8 +20,13 @@ import { useStagedCount } from "@/lib/stagedCount";
  * `topDownMounts`), none of them before `waitFor` is true, and each one not
  * yet mounted keeps its estimated height empty, so a section arriving fills
  * room already there and moves nothing on screen.
+ *
+ * Each frame that mounts more renders only this component and what it adds, so
+ * it times its own renders under `name` (#1558): a staged frame's render is
+ * never "rendering untimed components" in the app log.
  */
 export function StagedSections({
+  name,
   children,
   estimate,
   gap = 0,
@@ -28,6 +34,7 @@ export function StagedSections({
   topDown = false,
   waitFor = true,
 }: {
+  name: string;
   children: ReactNode;
   estimate: number | ((index: number) => number);
   gap?: number;
@@ -35,6 +42,8 @@ export function StagedSections({
   topDown?: boolean;
   waitFor?: boolean;
 }) {
+  "use no memo";
+  useRenderCost(name);
   const { height } = useWindowDimensions();
   const sections = Children.toArray(children);
   const estimates = sections.map((_, index) =>
