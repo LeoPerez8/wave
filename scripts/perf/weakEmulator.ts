@@ -2,7 +2,7 @@
 // instance of an AVD whose CPU and GPU are held down, meant to make tab switches, pushes and
 // long-presses cost about what they cost on the weak reference phone (the Xiaomi 25118PC98G).
 //   node scripts/perf/weakEmulator.ts [--avd wave-marquee] [--port 5560] [--cores <n>]
-//        [--host-cpus <n>] [--gpu swiftshader_indirect|host|...] [--memory <MB>]
+//        [--host-cpus <n, at least 2>] [--gpu swiftshader_indirect|host|...] [--memory <MB>]
 //
 // The guest gets --cores virtual CPUs, and the whole emulator (its virtual CPUs and the
 // SwiftShader threads that draw for the guest) runs on --host-cpus of the PC's logical CPUs,
@@ -25,8 +25,11 @@ export interface EmulatorProfile {
 }
 
 /**
- * The weak profile. Not calibrated yet: the first run on it fits these values to the Xiaomi's
- * 0.98.1 log (docs/performance/1559-weak-emulator-profile.md).
+ * The weak profile, calibrated on 0.98.1 against the Xiaomi (28 November 2026,
+ * docs/performance/1559-weak-emulator-profile.md). Of the settings tried, this one alone was
+ * measured on every step and shows both of the Xiaomi's 0.98.1 regressions; it draws slower
+ * than the phone and its Home-return gap is narrower. 3 host CPUs hid the gap, `host` GPU froze
+ * mid-run, and 1 host CPU stopped the emulator's System UI.
  */
 export const WEAK_PROFILE: EmulatorProfile = {
   cores: 2,
@@ -34,6 +37,8 @@ export const WEAK_PROFILE: EmulatorProfile = {
   gpu: "swiftshader_indirect",
   memoryMb: 4096,
 };
+
+const MIN_HOST_CPUS = 2;
 
 const GPU_MODES = ["swiftshader_indirect", "host", "angle_indirect", "guest", "auto"] as const;
 
@@ -86,9 +91,13 @@ export const parseProfile = (options: {
   const gpu = options.gpu ?? WEAK_PROFILE.gpu;
   if (!(GPU_MODES as readonly string[]).includes(gpu))
     throw new Error(`Not an emulator GPU mode: ${gpu} (${GPU_MODES.join(", ")})`);
+  const hostCpus = positive(options["host-cpus"], WEAK_PROFILE.hostCpus, "CPU count");
+  // On one host CPU the emulator's System UI stops responding (#1559's calibration).
+  if (hostCpus < MIN_HOST_CPUS)
+    throw new Error(`The emulator needs at least ${MIN_HOST_CPUS} host CPUs, not ${hostCpus}`);
   return {
     cores: positive(options.cores, WEAK_PROFILE.cores, "core count"),
-    hostCpus: positive(options["host-cpus"], WEAK_PROFILE.hostCpus, "CPU count"),
+    hostCpus,
     gpu,
     memoryMb: positive(options.memory, WEAK_PROFILE.memoryMb, "memory size"),
   };

@@ -46,6 +46,11 @@ describe("parseProfile", () => {
     });
   });
 
+  it("refuses one host CPU, on which the emulator's own System UI stops responding", () => {
+    assert.throws(() => parseProfile({ "host-cpus": "1" }), /at least 2 host CPUs/);
+    assert.equal(parseProfile({ "host-cpus": "2" }).hostCpus, 2);
+  });
+
   it("rejects a GPU mode the emulator doesn't have", () => {
     assert.throws(() => parseProfile({ gpu: "fast" }), /GPU/);
   });
