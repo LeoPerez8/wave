@@ -90,6 +90,7 @@ import {
   saveFollowReleases,
   hideFollowRelease,
   followReleaseListening,
+  keyFollowArtists,
   type FollowReleaseCache,
 } from "@wave/client/db/followReleases";
 import type { ArtworkPalette, FollowRelease, LeavingSong } from "@wave/core";
@@ -1118,6 +1119,13 @@ export class LibraryStore extends Context.Service<
      * sources' write stamp: once, after the first screen settles, not while the layer builds.
      */
     readonly startupUpkeep: Effect.Effect<void, LibraryStoreError>;
+    /**
+     * Keys the artists from before follow keys (#1552) in slices, taking [turn] between them;
+     * until then the follow cards' read checks the rows not keyed yet by name.
+     */
+    readonly keyFollowArtists: (
+      turn: () => Promise<void>,
+    ) => Effect.Effect<void, LibraryStoreError>;
     /** The ids of every starred track. */
     readonly favoriteTrackIds: Effect.Effect<readonly number[], LibraryStoreError>;
     /**
@@ -2302,6 +2310,11 @@ const make = Effect.gen(function* () {
       attempt("read the taste source revision", (db) => tasteRevision(db)),
     ),
     startupUpkeep,
+    keyFollowArtists: (turn) =>
+      Effect.tryPromise({
+        try: () => keyFollowArtists(db, turn),
+        catch: (cause) => new LibraryStoreError({ operation: "key followed artists", cause }),
+      }),
 
     favoriteTrackIds: attempt("read favorites", (db) => selectFavoriteTrackIds(db)),
 

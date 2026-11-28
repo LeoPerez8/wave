@@ -5,7 +5,7 @@ import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import { AppState } from "react-native";
 
-import { namedAsyncWork, whenFree } from "@/lib/backgroundWork";
+import { freeTurn, namedAsyncWork, whenFree } from "@/lib/backgroundWork";
 import { appLog } from "@/log/appLog";
 import * as MagicQueue from "@/playback/MagicQueue";
 import * as PlaybackPersistence from "@/playback/PlaybackPersistence";
@@ -65,7 +65,12 @@ export const appRuntime = ManagedRuntime.make(appLayer);
 export const runLibraryUpkeep = (): void =>
   void namedAsyncWork("Library upkeep", () =>
     appRuntime.runPromiseExit(
-      Effect.flatMap(LibraryStore.LibraryStore, (store) => store.startupUpkeep),
+      Effect.flatMap(LibraryStore.LibraryStore, (store) =>
+        Effect.andThen(
+          store.startupUpkeep,
+          store.keyFollowArtists(() => freeTurn("follow keys")),
+        ),
+      ),
     ),
   ).then((exit) => {
     if (Exit.isFailure(exit))

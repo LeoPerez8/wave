@@ -1,5 +1,5 @@
 import { followArtistKey, releaseTitle, type FollowRelease } from "@wave/core";
-import { and, eq, gt, inArray } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, or } from "drizzle-orm";
 import type { LibraryDatabase } from "./database.ts";
 import { countedRecordings } from "./keptPlayTotals.ts";
 import { stamped } from "./sync.ts";
@@ -45,14 +45,43 @@ export const hideFollowRelease = (db: LibraryDatabase, key: string, now: number)
     })
     .run();
 };
+/**
+ * Keys the artists saved before follow keys (#1552), 256 at a time with [turn] (the caller's
+ * scheduler) between, so the follow cards' read finds them by index. Run after launch; a save
+ * keys a row too.
+ */
+export const keyFollowArtists = async (
+  db: LibraryDatabase,
+  turn: () => Promise<void>,
+): Promise<void> => {
+  while (true) {
+    const rows = db
+      .select({ id: artists.id, name: artists.name })
+      .from(artists)
+      .where(isNull(artists.followKey))
+      .limit(256)
+      .all();
+    if (rows.length === 0) return;
+    db.transaction((tx) => {
+      for (const row of rows)
+        tx.update(artists)
+          .set({ followKey: followArtistKey(row.name) })
+          .where(eq(artists.id, row.id))
+          .run();
+    });
+    await turn();
+  }
+};
 /** Read only candidate albums and their songs; play checks use the existing totals indexes. */
 export const followReleaseListening = (db: LibraryDatabase, releases: readonly FollowRelease[]) => {
   if (releases.length === 0) return { releases: [], countedPlays: [] };
   const played = new Set<string>();
   const wantedArtists = new Set(releases.map((r) => r.artistKey));
+  // By the follow keys' index (#1552); a row not keyed yet is checked by its name.
   const idsByArtist = db
     .select({ id: artists.id, name: artists.name })
     .from(artists)
+    .where(or(inArray(artists.followKey, [...wantedArtists]), isNull(artists.followKey)))
     .all()
     .filter((a) => wantedArtists.has(followArtistKey(a.name)));
   const candidates =
