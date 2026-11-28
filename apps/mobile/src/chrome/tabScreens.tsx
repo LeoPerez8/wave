@@ -4,9 +4,11 @@ import {
   parseTabScreens,
   sameKeptTabs,
   TAB_PATH,
+  tabScreensLine,
   warmTab,
   type TabBar,
   type TabBarTab,
+  type TabScreens,
 } from "@wave/core";
 import { CHILD_STATE } from "expo-router/build/react-navigation/core/useRouteCache";
 import type { TabSlot } from "expo-router/ui";
@@ -23,22 +25,44 @@ import {
 import { StyleSheet } from "react-native";
 import { Screen } from "react-native-screens";
 
+import { phoneEffects } from "@/glass/phoneEffects";
 import { RenderCost } from "@/lib/renderCost";
+import { appLog } from "@/log/appLog";
 import { router } from "@/lib/timingRouter";
 import { PageGradientScope } from "@/pageGradient/PageGradient";
 import { PERF_ENABLED, perfMark, registerPerfMeta } from "@/perf/perf";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 /**
- * How hidden tabs are kept (#304). By default: taken out of the window and hidden with
- * `display: none`, not frozen (#1535: showing a frozen tab again cost each switch's first
- * frame). A hidden tab still renders little: its stores pause (`useSightedStore`) and catch up
- * once when it shows, and `TabContent` keeps the navigator's renders out of it (#1534). A bundle
- * built with `EXPO_PUBLIC_WAVE_TABS` (e.g. `keep-layout`, `attach`, `freeze`, `retain=3`) picks
- * another, for the comparison in docs/performance/1535-tabs-mode.md.
- * `perf/memoryGuards.test.ts` keeps the default.
+ * How hidden tabs are kept (#304), fixed for the session by the effects it started with
+ * (`phoneEffects`, the frame-time verdict of #1357). Either way a hidden tab is taken out of the
+ * window and hidden with `display: none`; its stores pause (`useSightedStore`) and catch up once
+ * when it shows, and `TabContent` keeps the navigator's renders out of it (#1534).
+ *
+ * - Full effects: not frozen (#1535: on the emulator, showing a frozen tab again cost each
+ *   switch's first frame).
+ * - Simple effects: frozen (#1557: on the Xiaomi, an unfrozen Home's return took one UI frame of
+ *   about 430 to 530 ms, frozen 150 to 180 ms). The owner's Full glass, turned on mid-session,
+ *   changes this from the next start.
+ *
+ * A bundle built with `EXPO_PUBLIC_WAVE_TABS` (e.g. `keep-layout`, `attach`, `freeze`,
+ * `retain=3`) picks another over either, for the comparisons in docs/performance/1535-tabs-mode.md
+ * and 1557-weak-hidden-tabs.md. `perf/memoryGuards.test.ts` keeps both defaults.
  */
-export const TAB_SCREENS = parseTabScreens(process.env.EXPO_PUBLIC_WAVE_TABS);
+export const TAB_SCREENS = parseTabScreens(process.env.EXPO_PUBLIC_WAVE_TABS, phoneEffects());
+
+let logged = false;
+
+/** Logs how this session keeps hidden tabs, and what picked it, once per start. */
+export const logTabScreens = (): void => {
+  if (logged) return;
+  logged = true;
+  appLog(
+    "info",
+    "WaveTabs",
+    tabScreensLine(TAB_SCREENS, phoneEffects(), process.env.EXPO_PUBLIC_WAVE_TABS),
+  );
+};
 
 registerPerfMeta("tabs", () => ({ screens: describeTabScreens(TAB_SCREENS) }), true);
 
@@ -184,22 +208,21 @@ const TabContent = memo(
 );
 
 /**
- * Renders the tab screens for `TabSlot` as expo-router's default does, with
- * `TAB_SCREENS`' choices: a tab not [kept] isn't rendered while hidden (a kept
- * one is, even before its first visit), and a comparison bundle's hidden tab can freeze or keep
- * its layout. Each tab has its page-top gradient's scope
+ * Renders the tab screens for `TabSlot` as expo-router's default does, with [screens]' choices
+ * (`TAB_SCREENS`): a tab not [kept] isn't rendered while hidden (a kept one is, even before its
+ * first visit), a weak phone's hidden tab freezes, and a comparison bundle's can keep its layout. Each tab has its page-top gradient's scope
  * (`PageGradientScope`), and its content renders only when its route or options change
  * (`TabContent`), so a switch renders neither the tab left nor the tab shown. Perf builds
  * mark each tab's commit and layout (`tab.commit`, `tab.layout`).
  */
 export const renderTabScreens =
-  (kept: readonly string[]): RenderTab =>
+  (kept: readonly string[], screens: TabScreens = TAB_SCREENS): RenderTab =>
   (descriptor, { isFocused, loaded }) => {
     const name = descriptor.route.name;
     const { lazy = true } = descriptor.options;
     // A kept tab renders hidden even before its first visit: a warmed one (`warmTabScreen`).
     if (!isFocused && (isTab(name) ? !kept.includes(name) : lazy && !loaded)) return null;
-    const look = TAB_SCREENS.keepLayout
+    const look = screens.keepLayout
       ? [styles.laidOut, isFocused ? styles.front : styles.back]
       : [styles.screen, isFocused ? styles.focused : styles.unfocused];
     const content = (
@@ -208,9 +231,9 @@ export const renderTabScreens =
     return (
       <Screen
         key={descriptor.route.key}
-        enabled={TAB_SCREENS.detach}
+        enabled={screens.detach}
         activityState={isFocused ? 2 : 0}
-        freezeOnBlur={TAB_SCREENS.freeze}
+        freezeOnBlur={screens.freeze}
         style={look}
         onLayout={
           PERF_ENABLED
