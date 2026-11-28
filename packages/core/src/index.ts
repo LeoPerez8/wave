@@ -905,10 +905,10 @@ export {
   highlightedOrigin,
   originOfNewCard,
   restingRect,
-  veilPath,
+  veilRing,
   visibleHighlight,
 } from "./overlayOrigin.ts";
-export type { HighlightInput, NewCardInput, OriginCard } from "./overlayOrigin.ts";
+export type { HighlightInput, NewCardInput, OriginCard, VeilRing } from "./overlayOrigin.ts";
 export { confirmSongDeletion, confirmSongRemoval, songDeletionFailure } from "./songDeletion.ts";
 export type { SongDeleteFailure, SongDeleteFailureReason } from "./songDeletion.ts";
 export { leavingSongEntry, songsLeaving } from "./songsLeaving.ts";
@@ -973,10 +973,13 @@ export type { FocusedVersion, FocusedVersionEvent } from "./focusedVersion.ts";
 export { startTabSwitch, stepTabSwitch } from "./tabSwitch.ts";
 export type { TabSwitch, TabSwitchEvent, TabSwitchStep } from "./tabSwitch.ts";
 export {
+  defaultTabScreens,
   describeTabScreens,
   keepTabs,
   parseTabScreens,
   sameKeptTabs,
+  tabScreensEffects,
+  tabScreensLine,
   warmTab,
 } from "./tabScreens.ts";
 export type { TabScreens } from "./tabScreens.ts";

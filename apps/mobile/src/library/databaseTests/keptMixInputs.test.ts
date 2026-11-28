@@ -8,7 +8,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import * as Effect from "effect/Effect";
-import { runTestSync } from "../../lib/steppedTesting.ts";
+import { runTestPromise, runTestSync } from "../../lib/steppedTesting.ts";
+import { BackgroundWorkName } from "../../lib/stepped.ts";
+import * as Fiber from "effect/Fiber";
 import type { LibraryChange, PlayEvent, YtAlbumSong, YtSong } from "@wave/core";
 import { sql } from "drizzle-orm";
 import { recordPlay, setFavorites } from "@wave/client/db/playHistory";
@@ -284,4 +286,120 @@ test("a play reads rows for the song played, a star none, whatever the Library's
   ])
     assert.ok(!large.played.reads.includes(name), `a play reads ${name}`);
   assert.deepEqual(large.starred, { reads: [], rows: 0 });
+});
+
+test("a read under way that is cancelled still gives its writes to the read after it", async () => {
+  const fixture = await createFastAgainFixture(1000);
+  try {
+    seed(fixture);
+    const store = await loadLibraryStore(root, fixture.db);
+    const kept = createKeptMixInputs();
+    const now = fixture.now;
+    runTestSync(kept.read(store, Effect.void, now));
+    const [first] = fixture.songIds;
+    recordPlay(fixture.db, play(String(first), now - 10));
+    kept.change({ kind: "plays", ids: [first!], burst: true });
+    // A store read the cancel can't stop: the read exits only once it ends.
+    let open = (): void => undefined;
+    const gate = new Promise<void>((resolve) => (open = resolve));
+    let waiting = (): void => undefined;
+    const reached = new Promise<void>((resolve) => (waiting = resolve));
+    const gated = {
+      ...store,
+      mixPlayTotalsOf: (at: number, ids: readonly number[]) =>
+        Effect.uninterruptible(
+          Effect.andThen(
+            Effect.promise(() => {
+              waiting();
+              return gate;
+            }),
+            store.mixPlayTotalsOf(at, ids),
+          ),
+        ),
+    };
+    const cancelled = Effect.runFork(
+      kept.read(gated, Effect.void, now).pipe(Effect.provideService(BackgroundWorkName, "test")),
+    );
+    await reached;
+    Effect.runFork(Fiber.interrupt(cancelled));
+    const next = runTestPromise(kept.read(store, Effect.void, now));
+    open();
+    const scratch = runTestSync(readMixInputs(store, Effect.void, now));
+    assert.deepEqual((await next).plays, scratch.plays);
+  } finally {
+    fixture.close();
+  }
+});
+
+/** [row], counting each field read of it in [touches]. */
+const touched = <T extends object>(row: T, touches: { count: number }): T =>
+  new Proxy(row, {
+    get(target, key) {
+      touches.count++;
+      return Reflect.get(target, key);
+    },
+  });
+
+test("a kept read does its work on many rows in steps, a turn between them", async () => {
+  const fixture = await createFastAgainFixture(1000);
+  try {
+    const { playlistId } = seed(fixture);
+    const store = await loadLibraryStore(root, fixture.db);
+    const now = fixture.now;
+    const touches = { count: 0 };
+    let most = 0;
+    const between = Effect.sync(() => {
+      most = Math.max(most, touches.count);
+      touches.count = 0;
+    });
+    // Many more rows than a step of work touches, after the real ones.
+    const MANY = 20_000;
+    const padded = <T extends object>(rows: readonly T[], extra: (i: number) => T): T[] => [
+      ...rows,
+      ...Array.from({ length: MANY }, (_, i) => touched(extra(i), touches)),
+    ];
+    const large = {
+      ...store,
+      mixPlaylistedRowsOf: (ids: readonly number[] | null) =>
+        ids === null
+          ? Effect.map(store.mixPlaylistedRowsOf(null), (rows) =>
+              padded(rows, (i) => ({
+                id: 50_000_000 + i,
+                playlistId: 50_000_000,
+                entry: { song: stream(online(3_000_000 + i)), addedAt: now - i },
+              })),
+            )
+          : store.mixPlaylistedRowsOf(ids),
+      mixPlayTotals: (at: number) =>
+        Effect.map(store.mixPlayTotals(at), (rows) =>
+          padded(rows, (i) => ({
+            trackId: 50_000_000 + i,
+            countedPlays: 1,
+            listenedMs: 1,
+            latestPlayAt: now - i,
+          })),
+        ),
+      mixCredits: Effect.map(store.mixCredits, (rows) =>
+        padded(rows, (i) => ({ id: 50_000_000 + i, credits: "[]" })),
+      ),
+    };
+    const kept = createKeptMixInputs();
+    runTestSync(kept.read(large, between, now));
+    const [first] = fixture.songIds;
+    most = 0;
+    recordPlay(fixture.db, play(String(first), now - 10));
+    kept.change({ kind: "plays", ids: [first!], burst: true });
+    runTestSync(kept.read(large, between, now));
+    const afterPlay = most;
+    most = 0;
+    addToPlaylist(fixture.db, playlistId, [stream(online(7_000))], now);
+    kept.change({ kind: "playlists", ids: [playlistId] });
+    runTestSync(kept.read(large, between, now));
+    const afterEdit = most;
+    // A step touches a row a few times; a turn comes every 512 steps at most.
+    assert.ok(afterPlay < 5_000, `${afterPlay} row reads between two turns after a play`);
+    assert.ok(afterEdit < 5_000, `${afterEdit} row reads between two turns after an edit`);
+  } finally {
+    fixture.close();
+  }
 });

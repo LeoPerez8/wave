@@ -540,7 +540,7 @@ test("a long-press menu counts from the finger, logs the time after its delay wi
   at(1_000);
   // The hold delay elapsed at 1 500; JS heard it late, at 1 540.
   at(1_540);
-  const id = session.beginLongPressMenu(1_000, 500);
+  const id = session.beginLongPressMenu(1_000, 500)!;
   assert.deepEqual(events.at(-1), `${id}:start`);
   assert.equal(session.isSettled(), false);
   session.jsBlock(1_420, 100);
@@ -567,11 +567,11 @@ test("a long-press menu counts from the finger, logs the time after its delay wi
 
 test("a long press that opens no menu, or is called off, logs nothing (#1555)", () => {
   const { session, at, lines, waited } = setup(undefined, { deferred: true });
-  const none = session.beginLongPressMenu(0, 500);
+  const none = session.beginLongPressMenu(0, 500)!;
   at(520);
   session.dismiss(none);
   assert.equal(session.isSettled(), true);
-  const calledOff = session.beginLongPressMenu(1_000, 500);
+  const calledOff = session.beginLongPressMenu(1_000, 500)!;
   at(1_510);
   session.response(calledOff);
   session.dismiss(calledOff);
@@ -584,10 +584,51 @@ test("a long press that opens no menu, or is called off, logs nothing (#1555)", 
   assert.deepEqual(lines, []);
 });
 
+test("a long press during a still-settling tap isn't timed, and that tap keeps its lines (#1555)", () => {
+  const { session, at, lines, events } = setup();
+  session.routeCommitted("/albums");
+  const push = session.begin("push", "/artist/12");
+  at(120);
+  session.response(push);
+  at(180);
+  session.frame(push);
+  // The artist's rows are on screen, its content still loading: a long press on one of them.
+  at(700);
+  assert.equal(session.beginLongPressMenu(200, 500), null);
+  assert.deepEqual(events, [`${push}:start`]);
+  at(1400);
+  session.content(push);
+  at(1500);
+  session.end(push);
+  assert.equal(session.isSettled(), true);
+  session.leave();
+  assert.match(
+    lines[0]!,
+    /^Slow push to \/artist\/12 from \/albums: response 120 ms, first frame 180 ms/,
+  );
+  assert.match(lines[1]!, /content 1.4 s/);
+  assert.match(lines[2]!, /1 taps; push 1 first frame median 180 ms/);
+  assert.doesNotMatch(lines[2]!, /long-press menu/);
+});
+
+test("a long press supersedes an untapped step, or an older menu still opening (#1555)", () => {
+  const { session, at, events } = setup();
+  session.routeCommitted("/");
+  const cold = session.active()!.id;
+  at(500);
+  const first = session.beginLongPressMenu(0, 400);
+  assert.notEqual(first, null);
+  at(2_000);
+  const second = session.beginLongPressMenu(1_500, 400);
+  assert.notEqual(second, null);
+  assert.deepEqual(events, [`${first}:start`, `${first}:cancelled`, `${second}:start`]);
+  assert.notEqual(cold, first);
+});
+
 test("a menu's line still waiting is written when Wave leaves the screen, its UI frames unmeasured", () => {
   const { session, at, lines } = setup(undefined, { deferred: true });
   session.routeCommitted("/");
-  const id = session.beginLongPressMenu(0, 400);
+  const id = session.beginLongPressMenu(0, 400)!;
   at(430);
   session.response(id);
   session.frame(id);
