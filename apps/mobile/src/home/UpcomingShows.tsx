@@ -169,7 +169,7 @@ export function UpcomingShows({ title }: { title: string }) {
   if (cards.length === 0) return null;
   return (
     <TitledSection title={title}>
-      <CoverRow staged tile={showCardWidth(width, fontScale)}>
+      <CoverRow recycled tile={showCardWidth(width, fontScale)}>
         {cards.flatMap((show) => {
           const artist = follows.find((f) => f.key === show.artistKey);
           return artist === undefined
