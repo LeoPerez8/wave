@@ -1,11 +1,5 @@
 import { LegendList } from "@legendapp/list/react-native";
-import {
-  Children,
-  createElement,
-  isValidElement,
-  type ReactElement,
-  type ReactNode,
-} from "react";
+import { Children, createElement, isValidElement, type ReactElement, type ReactNode } from "react";
 import { ScrollView, useWindowDimensions } from "react-native";
 
 import { StagedSections } from "@/components/StagedSections";
