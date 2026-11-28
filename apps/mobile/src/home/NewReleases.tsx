@@ -92,13 +92,15 @@ function ReleaseTile({
 }) {
   const { strings } = useLocalisation();
   const copy = strings.newReleases;
-  const [busy, setBusy] = useState(false);
+  // The release an action runs for: a recycled cell drawing another release isn't busy (#1556).
+  const [busyKey, setBusyKey] = useState<string | null>(null);
   const run = (action: () => Promise<void>) => {
-    if (busy) return;
-    setBusy(true);
+    if (busyKey === release.key) return;
+    const key = release.key;
+    setBusyKey(key);
     void action()
       .catch(() => showMessage(release.title, copy.noAnswer))
-      .finally(() => setBusy(false));
+      .finally(() => setBusyKey((busy) => (busy === key ? null : busy)));
   };
   const head = { title: release.title, line: follow.name, artworkUrl: release.artworkUrl };
   const hide = () => {
@@ -111,7 +113,6 @@ function ReleaseTile({
     { action: "removeFromLibrary", label: copy.hide, onPress: hide },
   ];
   const item = followReleaseItem(release, follow.name);
-  useHomeTiles(selection, [item]);
   const select = () => selection.start(item);
   const open = () =>
     run(async () => {
@@ -239,6 +240,13 @@ function PlayReleases({ title, cards }: { title: string; cards: readonly FollowR
 
 export function NewReleases({ title, selection }: { title: string; selection: HomeSelection }) {
   const { releaseCards: cards, follows, refresh } = useHomeFollow();
+  // The row reports every release, mounted or not: its cells hold only those on screen.
+  useHomeTiles(
+    selection,
+    cards.map((release) =>
+      followReleaseItem(release, follows.find((f) => f.key === release.artistKey)!.name),
+    ),
+  );
   if (cards.length === 0) return null;
   return (
     <TitledSection
@@ -246,7 +254,7 @@ export function NewReleases({ title, selection }: { title: string; selection: Ho
       control={<PlayReleases title={title} cards={cards} />}
       selecting={selection.selecting}
     >
-      <CoverRow staged>
+      <CoverRow recycled>
         {cards.map((r) => (
           <ReleaseTile
             key={r.key}

@@ -804,7 +804,7 @@ function FromYourLibrary({ title, selection }: SectionProps) {
   if (playlists.length === 0) return null;
   return (
     <TitledSection title={title} selecting={selection.selecting}>
-      <CoverRow staged>
+      <CoverRow recycled>
         {playlists.map((playlist, place) =>
           (() => {
             const item = items[place]!;
@@ -887,7 +887,7 @@ function CommunityPlaylists({ title, selection }: SectionProps) {
   if (playlists.length === 0) return null;
   return (
     <TitledSection title={title} selecting={selection.selecting}>
-      <CoverRow staged>
+      <CoverRow recycled>
         {playlists.map((playlist, place) => {
           const author = playlist.author ?? "";
           const item = items[place]!;

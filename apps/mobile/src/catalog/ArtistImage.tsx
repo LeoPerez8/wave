@@ -61,7 +61,9 @@ export function ArtistImage({ artist, size, large = false }: Props) {
       <Image
         source={{ uri }}
         // Medium URIs fall back to originals while the one-time migration is pending.
-        cachePolicy={uri.startsWith("content://") ? "memory" : undefined}
+        // Kept decoded in memory too: a recycled cell or a tab shown again draws it without
+        // decoding it again (#1556). expo-image's default skips Glide's memory cache.
+        cachePolicy={uri.startsWith("content://") ? "memory" : "memory-disk"}
         // List rows are recycled; the key stops the previous artist's image flashing.
         recyclingKey={uri}
         style={[circle, { backgroundColor: fill }]}
