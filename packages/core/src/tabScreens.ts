@@ -4,12 +4,14 @@
  * them and without being built again; keeping costs memory, so only so many
  * of the latest tabs are kept.
  */
+import type { PhoneEffects } from "./phoneEffects.ts";
 import { MAX_TABS } from "./tabBar.ts";
 
 /**
  * How hidden tab screens are kept. Which is best is measured (docs/performance/304-warmed-tabs.md,
- * 1535-tabs-mode.md), so a bundle can pick any of them (`EXPO_PUBLIC_WAVE_TABS`, read by
- * `parseTabScreens`).
+ * 1535-tabs-mode.md, 1557-weak-hidden-tabs.md), so a bundle can pick any of them
+ * (`EXPO_PUBLIC_WAVE_TABS`, read by `parseTabScreens`). Without one, the phone's effects pick
+ * (`defaultTabScreens`).
  */
 export interface TabScreens {
   /** Take a hidden tab's views out of the window (react-native-screens detaches it). */
@@ -53,12 +55,31 @@ const DEFAULT_TAB_SCREENS: TabScreens = {
 };
 
 /**
+ * A phone drawing the simple effects (judged weak by its own frame times, #1357) freezes its
+ * hidden tabs again, as before #1535 (#1557). On the Xiaomi, the owner's logs put a return to
+ * Home's longest UI gap at 150 to 180 ms frozen and 416 to 516 ms with `thaw`, and #1550's traces
+ * found that gap to be Home re-attached and its whole tree redrawn in the one frame that shows
+ * it. `keep-layout` is still detached, so it keeps that attach and redraw, and `attach` lays out
+ * and redraws the hidden tab on every show; neither has a Xiaomi number that beats the freeze
+ * (docs/performance/1557-weak-hidden-tabs.md).
+ */
+const WEAK_PHONE_TAB_SCREENS: TabScreens = { ...DEFAULT_TAB_SCREENS, freeze: true };
+
+/** How a phone drawing [effects] keeps its hidden tabs when no bundle picks another way. */
+export const defaultTabScreens = (effects: PhoneEffects): TabScreens =>
+  effects === "simple" ? WEAK_PHONE_TAB_SCREENS : DEFAULT_TAB_SCREENS;
+
+/**
  * The choices [value] names, separated by commas or spaces: `detach` or
  * `attach`, `keep-layout` or `display-none`, `freeze` or `thaw`, `freeze-stacks` or
- * `thaw-stacks`, `follow` or `pause`, `retain=<n>`. Anything not named, unknown or out of range stays at its default.
+ * `thaw-stacks`, `follow` or `pause`, `retain=<n>`. Anything not named, unknown or out of range
+ * stays at the default of a phone drawing [effects].
  */
-export const parseTabScreens = (value: string | undefined): TabScreens => {
-  let screens = DEFAULT_TAB_SCREENS;
+export const parseTabScreens = (
+  value: string | undefined,
+  effects: PhoneEffects = "full",
+): TabScreens => {
+  let screens = defaultTabScreens(effects);
   for (const token of (value ?? "").split(/[\s,]+/)) {
     const retain = /^retain=(\d+)$/.exec(token)?.[1];
     if (token === "detach" || token === "attach")
@@ -87,6 +108,20 @@ export const describeTabScreens = (screens: TabScreens): string =>
     ...(screens.followHidden ? ["follow"] : []),
     `retain=${screens.retain}`,
   ].join(",");
+
+/**
+ * The app log's startup line for [screens], kept on a phone drawing [effects] from a bundle built
+ * with [picked] (`EXPO_PUBLIC_WAVE_TABS`; empty or undefined when it names nothing).
+ */
+export const tabScreensLine = (
+  screens: TabScreens,
+  effects: PhoneEffects,
+  picked: string | undefined,
+): string => {
+  const why = `the ${effects} effects' default`;
+  // not UI text: the app log's line
+  return `Hidden tabs: ${describeTabScreens(screens)} (${(picked ?? "").trim() === "" ? why : `this bundle's EXPO_PUBLIC_WAVE_TABS over ${why}`})`;
+};
 
 /**
  * The tabs to keep mounted after [shown] showed: the latest first, at most

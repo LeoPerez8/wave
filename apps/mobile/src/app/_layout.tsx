@@ -57,7 +57,7 @@ import { settleFirstRun, startFirstRun } from "@/sync/signInInvitation";
 import { startSync } from "@/sync/startSync";
 import { startWhatsNew } from "@/updates/whatsNew";
 import { useThemeColor } from "@/theme/useThemeColor";
-import { useStackScreenOptions, warmTabScreen } from "@/chrome/tabScreens";
+import { logTabScreens, useStackScreenOptions, warmTabScreen } from "@/chrome/tabScreens";
 
 /** Every touch holds background work; a perf build also notes its native timestamp. */
 const onRootTouchStart = (event: GestureResponderEvent): void => {
@@ -235,6 +235,8 @@ export default function RootLayout() {
   // This session's heavy effects, logged once; a session drawing the full ones measures its
   // frame times after startup settles, for the next start (src/glass/phoneEffects.ts, #1357).
   useEffect(() => startPhoneEffects(), []);
+  // How this session keeps hidden tabs, which those effects picked (src/chrome/tabScreens.tsx).
+  useEffect(() => logTabScreens(), []);
 
   // SQLite gathers the planner statistics the Library database lacks (src/library/db/connection.ts).
   useEffect(() => afterFirstSettled("optimize", optimizeLibraryDatabase), []);
