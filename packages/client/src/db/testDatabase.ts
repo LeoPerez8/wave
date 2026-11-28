@@ -47,6 +47,7 @@ const LATER_COLUMNS = [
   "playlist_items.restored_at",
   "playlist_items.added_by",
   "playlist_items.library_entry",
+  "artists.follow_key",
 ] as const;
 
 /** The databases lent `LATER_COLUMNS`, with those each was lent. */

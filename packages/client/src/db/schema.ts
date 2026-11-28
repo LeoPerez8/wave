@@ -32,8 +32,14 @@ export const artists = sqliteTable(
      * null for none (the initial placeholder). Re-picked after every scan.
      */
     artworkHash: text("artwork_hash").references((): AnySQLiteColumn => artwork.hash),
+    /**
+     * The name as a follow keys it (Core's `followArtistKey`), so the followed artists' albums
+     * are found by index (#1552). Written with the name; null on a row from before migration
+     * `0072_artist_follow_keys` until the launch's `keyFollowArtists` or the next save keys it.
+     */
+    followKey: text("follow_key"),
   },
-  (t) => [index("artists_sort_idx").on(t.sort)],
+  (t) => [index("artists_sort_idx").on(t.sort), index("artists_follow_key_idx").on(t.followKey)],
 );
 
 export const genres = sqliteTable(

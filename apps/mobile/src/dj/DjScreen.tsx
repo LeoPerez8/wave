@@ -827,7 +827,7 @@ export function DjScreen() {
                     rowGap: CELL * 2,
                   }}
                 >
-                  <StagedSections estimate={cellEstimate}>
+                  <StagedSections name="DjCells" estimate={cellEstimate}>
                     {cells.map((cell) => {
                       if (cell.kind === "placeholder" || state === undefined)
                         return <PlaceholderTile key={cell.key} size={size} fontScale={fontScale} />;

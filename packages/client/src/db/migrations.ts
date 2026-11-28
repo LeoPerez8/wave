@@ -1529,6 +1529,13 @@ const m0067 = `ALTER TABLE playlist_items ADD COLUMN restored_at integer;`;
 // A DJ mood lookup that keeps failing is left after \`DJ_MOOD_MAX_FAILURES\` tries in a row (#1449).
 const m0070 = `ALTER TABLE dj_mood_features ADD COLUMN failures integer DEFAULT 0 NOT NULL;`;
 
+// #1552: each artist's follow key, so Home's follow cards find the followed artists' albums by
+// index instead of reading every artist. Core's `followArtistKey` folds accents, which SQL
+// can't, so rows from before stay null until `keyFollowArtists` (after launch) or a save keys them.
+const m0072 = `ALTER TABLE artists ADD COLUMN follow_key text;
+--> statement-breakpoint
+CREATE INDEX artists_follow_key_idx ON artists(follow_key);`;
+
 const m0068 = `ALTER TABLE playlist_items ADD COLUMN added_by text;
 --> statement-breakpoint
 ALTER TABLE playlist_items ADD COLUMN library_entry text;
@@ -1658,6 +1665,7 @@ export default {
       { idx: 69, when: 1_797_768_000_000, tag: "0069_kept_play_totals", breakpoints: true },
       { idx: 70, when: 1_797_854_400_000, tag: "0070_dj_mood_failures", breakpoints: true },
       { idx: 71, when: 1_797_940_800_000, tag: "0071_quiet_kept_triggers", breakpoints: true },
+      { idx: 72, when: 1_798_027_200_000, tag: "0072_artist_follow_keys", breakpoints: true },
     ],
   },
   migrations: {
@@ -1733,5 +1741,6 @@ export default {
     m0069: mKeptPlayTotals,
     m0070,
     m0071: mQuietKeptTriggers,
+    m0072,
   },
 };
