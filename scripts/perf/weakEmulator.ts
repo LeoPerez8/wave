@@ -1,6 +1,6 @@
 // Boots the weak-phone emulator profile (#1559, docs/agents/emulator-checks.md): a read-only
-// instance of an AVD whose CPU and GPU are held down so tab switches, pushes and long-presses
-// cost about what they cost on the weak reference phone (the Xiaomi 25118PC98G).
+// instance of an AVD whose CPU and GPU are held down, meant to make tab switches, pushes and
+// long-presses cost about what they cost on the weak reference phone (the Xiaomi 25118PC98G).
 //   node scripts/perf/weakEmulator.ts [--avd wave-marquee] [--port 5560] [--cores <n>]
 //        [--host-cpus <n>] [--gpu swiftshader_indirect|host|...] [--memory <MB>]
 //
@@ -24,7 +24,10 @@ export interface EmulatorProfile {
   readonly memoryMb: number;
 }
 
-/** The profile calibrated against the Xiaomi's 0.98.1 log (docs/performance/1559-weak-emulator-profile.md). */
+/**
+ * The weak profile. Not calibrated yet: the first run on it fits these values to the Xiaomi's
+ * 0.98.1 log (docs/performance/1559-weak-emulator-profile.md).
+ */
 export const WEAK_PROFILE: EmulatorProfile = {
   cores: 2,
   hostCpus: 2,
