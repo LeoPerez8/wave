@@ -47,7 +47,6 @@ import { SEE_MORE_ROW, SeeMoreRow } from "@/library/SeeMoreRow";
 import { SimilarArtistsRow, similarArtistsRowHeight } from "@/library/SimilarArtistsRow";
 import type { AlbumRow, ArtistRow, SongRow } from "@wave/client";
 import { openAlbum } from "@/library/routes";
-import { useListScrollable } from "@/motion/heldTouch";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import { openAlbumActions } from "@/playback/ActionsMenu";
 import { playPage } from "@/playback/actions";
@@ -374,7 +373,6 @@ function YtArtistList({
 }) {
   const songsView = shows === "songs";
   const { strings } = useLocalisation();
-  const scrollable = useListScrollable();
   const bottomInset = useChromeInset();
   const { list, listProps } = useCompactTitleTopList();
   const { fontScale } = useWindowDimensions();
@@ -520,7 +518,6 @@ function YtArtistList({
     <SongList
       {...listProps}
       ref={list}
-      scrollEnabled={scrollable}
       className="flex-1"
       data={items}
       keyExtractor={itemKey}

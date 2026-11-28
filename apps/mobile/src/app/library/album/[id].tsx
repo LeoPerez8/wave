@@ -52,7 +52,6 @@ import {
   songSelection,
   type ListedSong,
 } from "@/songs/mixedSongs";
-import { useListScrollable } from "@/motion/heldTouch";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import {
   listedTrackItem,
@@ -267,7 +266,6 @@ function AlbumTracks({ shown, openedIntegrated }: { shown: Shown; openedIntegrat
     if (joined) keep(true);
   }, [joined, keep]);
   const mixed = useMemo(() => (entries === null ? null : mixedSongs(entries)), [entries]);
-  const scrollable = useListScrollable();
   const bottomInset = useChromeInset();
   const { list, listProps } = useCompactTitleTopList();
   // Selection keys the tracks themselves (every disc), not the disc heads.
@@ -324,7 +322,6 @@ function AlbumTracks({ shown, openedIntegrated }: { shown: Shown; openedIntegrat
     <SongList
       {...listProps}
       ref={list}
-      scrollEnabled={scrollable}
       className="flex-1"
       stagedRows
       data={items}

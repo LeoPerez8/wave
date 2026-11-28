@@ -1,5 +1,6 @@
 import { useLocalisation } from "@/localisation/localisation";
 import { usePositions } from "@/lib/usePositions";
+import { heldListScroll } from "@/motion/HeldScrollLock";
 import type { PlayedAlbum, PlayedArtist } from "@wave/client/db/playedEntities";
 import { PlayedAlbumRow, PlayedArtistRow } from "./PlayedEntityViews";
 import { IconChartBar } from "@tabler/icons-react-native";
@@ -30,7 +31,6 @@ import { SongList, SongPreview } from "@/songs/SongList";
 
 import type { Ranked, StatsSong } from "./Stats";
 import { recapCardHeight } from "./recapAnnouncement";
-import { useListScrollable } from "@/motion/heldTouch";
 
 /** What tapping a song in a period's song ranking plays: that ranking. */
 export const statsSongsContext = (period: StatsPeriod): QueueContext => ({
@@ -194,7 +194,6 @@ function RankedEntityList<A extends { readonly id: number | string }>({
   renderRow: (entry: Ranked<A>, index: number) => ReactElement;
   header?: ReactElement | undefined;
 }) {
-  const scrollable = useListScrollable();
   const bottomInset = useChromeInset();
   const renderItem = useCallback(
     ({ item, index }: { item: Ranked<A>; index: number }) => renderRow(item, index),
@@ -202,7 +201,7 @@ function RankedEntityList<A extends { readonly id: number | string }>({
   );
   return (
     <LegendList
-      scrollEnabled={scrollable}
+      renderScrollComponent={heldListScroll}
       className="flex-1"
       data={ranking}
       keyExtractor={rankedKey}
@@ -255,14 +254,12 @@ export function RankedSongList({
   period: StatsPeriod;
   header?: ReactElement;
 }) {
-  const scrollable = useListScrollable();
   const bottomInset = useChromeInset();
   const context = useMemo(() => statsSongsContext(period), [period]);
   return (
     <View className="flex-1">
       <SongList
         {...useRankedSongRows(ranking, context)}
-        scrollEnabled={scrollable}
         className="flex-1"
         contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottomInset }}
         ListHeaderComponent={header}

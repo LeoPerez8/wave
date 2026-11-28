@@ -29,7 +29,6 @@ import { librarySongEntry } from "@/songs/songListSources";
 import { FindFrame, FindHead, librarySongText, useFindInLegendList } from "./FindInPlaylist";
 import type { SongRow } from "@wave/client";
 import { useSpine } from "./useSpine";
-import { useListScrollable } from "@/motion/heldTouch";
 
 /** A list's song count on its opening line ("12 songs"), in [strings]' language. */
 export const songCount = (count: number, strings: Catalogue): string =>
@@ -166,7 +165,6 @@ export function TrackList({
   songCards = false,
 }: Props) {
   useRenderCount("TrackList");
-  const scrollable = useListScrollable();
   const list = useRef<LegendListRef>(null);
   useScrollToTop(list);
   const bottomInset = useChromeInset();
@@ -198,7 +196,6 @@ export function TrackList({
       <SongList
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
-        scrollEnabled={scrollable}
         ref={list}
         className="flex-1"
         data={shown}

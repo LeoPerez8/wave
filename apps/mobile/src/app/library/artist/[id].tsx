@@ -71,7 +71,6 @@ import { useLocalisation } from "@/localisation/localisation";
 import { SongList } from "@/songs/SongList";
 import type { SongListEntry } from "@/songs/songListSources";
 import { mixedSongEntry, mixedPageSongHandlers, songSelection } from "@/songs/mixedSongs";
-import { useListScrollable } from "@/motion/heldTouch";
 import { selectableRow } from "@/selection/selectableRow";
 import { useListSelection, type ListSelection } from "@/selection/useListSelection";
 import { ArtistStatsBlock } from "@/stats/ArtistStatsBlock";
@@ -380,7 +379,6 @@ function ArtistContent({
   const songsView = view === "songs";
   const loaded = shown.detail !== undefined;
   const detail = useMemo(() => shown.detail ?? unread(shown.artist), [shown.detail, shown.artist]);
-  const scrollable = useListScrollable();
   const list = useRef<LegendListRef>(null);
   const { fontScale } = useWindowDimensions();
   const shelfHeight = shelfRowHeight(fontScale);
@@ -621,7 +619,6 @@ function ArtistContent({
         {...listProps}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
-        scrollEnabled={scrollable}
         ref={list}
         className="flex-1"
         stagedRows

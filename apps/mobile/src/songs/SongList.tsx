@@ -14,6 +14,7 @@ import { AlphabetSpine } from "@/catalog/AlphabetSpine";
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL, grid } from "@/catalog/grid";
 import type { Spine } from "@/library/useSpine";
+import { heldAnimatedListScroll, heldListScroll } from "@/motion/HeldScrollLock";
 import { useRenderCount } from "@/perf/perf";
 import { useStagedCount } from "@/lib/stagedCount";
 import { listMounts } from "@wave/core";
@@ -127,6 +128,8 @@ export function SongList<T>({
   return (
     <>
       <List
+        // It stops scrolling while a long-pressed finger is held, in its scroll view (#1560).
+        renderScrollComponent={animated ? heldAnimatedListScroll : heldListScroll}
         {...list}
         data={given}
         ListFooterComponent={given === data ? ListFooterComponent : null}

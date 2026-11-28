@@ -1,10 +1,10 @@
 import { LegendList } from "@legendapp/list/react-native";
 import { Children, createElement, isValidElement, type ReactElement, type ReactNode } from "react";
-import { ScrollView, useWindowDimensions } from "react-native";
+import { useWindowDimensions } from "react-native";
 
 import { StagedSections } from "@/components/StagedSections";
 
-import { useListScrollable } from "@/motion/heldTouch";
+import { HeldScrollView, heldListScroll } from "@/motion/HeldScrollLock";
 
 import { CELL, grid } from "./grid";
 
@@ -45,7 +45,6 @@ export function CoverRow({
   recycled?: boolean;
   tile?: number;
 }) {
-  const scrollable = useListScrollable();
   const { width } = useWindowDimensions();
   const style = { marginHorizontal: -grid.margin };
   const contentContainerStyle = { paddingHorizontal: grid.margin, gap: grid.gutter };
@@ -60,7 +59,7 @@ export function CoverRow({
         recycleItems
         estimatedItemSize={tile}
         estimatedListSize={{ width, height: tile }}
-        scrollEnabled={scrollable}
+        renderScrollComponent={heldListScroll}
         showsHorizontalScrollIndicator={false}
         style={style}
         contentContainerStyle={contentContainerStyle}
@@ -68,8 +67,7 @@ export function CoverRow({
     );
   }
   return (
-    <ScrollView
-      scrollEnabled={scrollable}
+    <HeldScrollView
       horizontal
       showsHorizontalScrollIndicator={false}
       style={style}
@@ -82,6 +80,6 @@ export function CoverRow({
       ) : (
         children
       )}
-    </ScrollView>
+    </HeldScrollView>
   );
 }

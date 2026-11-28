@@ -13,7 +13,6 @@ import { grid } from "@/catalog/grid";
 import { useChromeInset } from "@/chrome/chrome";
 import { freeTurnEffect, settledTurnEffect } from "@/lib/backgroundWork";
 import { namedWork } from "@/lib/stepped";
-import { useListScrollable } from "@/motion/heldTouch";
 import { useRenderCount } from "@/perf/perf";
 import { playTrackIds } from "@/playback/actions";
 import type { ActionItems } from "@/playback/actionTargets";
@@ -141,7 +140,6 @@ export function GenreSongList({
 }) {
   const { strings } = useLocalisation();
   useRenderCount("GenreSongList");
-  const scrollable = useListScrollable();
   const list = useRef<LegendListRef>(null);
   useScrollToTop(list);
   const bottomInset = useChromeInset();
@@ -282,7 +280,6 @@ export function GenreSongList({
   return (
     <View className="flex-1">
       <SongList
-        scrollEnabled={scrollable}
         ref={list}
         className="flex-1"
         data={ids}

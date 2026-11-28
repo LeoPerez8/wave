@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 
 import { CELL, grid } from "@/catalog/grid";
-import { useListScrollable } from "@/motion/heldTouch";
+import { heldTouchFree } from "@/motion/heldTouchFree";
 
 import { Background, type GroundColors } from "./Background";
 import type { ScreenPages } from "./ScreenPages";
@@ -77,10 +77,9 @@ export function RelatedDragArea({
   const { height } = useWindowDimensions();
   const still = useReducedMotion();
   // A long-pressed finger slides onto its menu's entries; it doesn't drag the panel.
-  const draggable = useListScrollable();
   const { related, relatedHere, relatedDragBegan, relatedDragEnded } = pages;
   const pan = usePanGesture({
-    enabled: draggable,
+    enabled: heldTouchFree,
     // Only a drag down claims the touch; up never does.
     activeOffsetY: [-1_000_000, DRAG_SLOP],
     failOffsetX: [-DRAG_SLOP * 2, DRAG_SLOP * 2],

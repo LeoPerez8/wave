@@ -58,7 +58,6 @@ import { TextButton } from "@/components/TextButton";
 import { entryText, FindFrame, FindHead, useFindInLegendList } from "@/library/FindInPlaylist";
 import type { SongRow } from "@wave/client";
 import { songCount } from "@/library/TrackList";
-import { useListScrollable } from "@/motion/heldTouch";
 import { useScreenSettled } from "@/lib/screenTiming";
 import { online } from "@/native/waveNative";
 import type { NativeYtPlaylist, NativeYtSong } from "@/native/waveYtMusic";
@@ -520,7 +519,6 @@ function YtSongListPage({
   onRetry,
 }: YtSongListProps) {
   const { language, strings } = useLocalisation();
-  const scrollable = useListScrollable();
   const bottomInset = useChromeInset();
   const settled = useScreenSettled();
   const find = useLibraryFinder(settled && load.status === "loaded");
@@ -627,7 +625,6 @@ function YtSongListPage({
           {...listProps}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
-          scrollEnabled={scrollable}
           ref={list}
           className="flex-1"
           data={shown}

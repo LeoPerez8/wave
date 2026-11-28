@@ -53,7 +53,6 @@ import { CELL, grid } from "@/catalog/grid";
 import { useLocalisation } from "@/localisation/localisation";
 import { ROW, useDraggedRow, useRowDrag, type DragRows } from "@/catalog/rowDrag";
 import { useChromeInset } from "@/chrome/chrome";
-import { useListScrollable } from "@/motion/heldTouch";
 import { useCurrentPath } from "@/library/routes";
 import { playPlaylist } from "@/playback/actions";
 import { openTrackActions, openUnsearchedActions, type MenuOptions } from "@/playback/ActionsMenu";
@@ -302,7 +301,6 @@ export function PlaylistItems({
 }: Props) {
   const { strings } = useLocalisation();
   const path = useCurrentPath();
-  const scrollable = useListScrollable();
   const read = items ?? NO_ITEMS;
   const bottomInset = useChromeInset();
   const fill = useThemeColor("fill");
@@ -617,7 +615,7 @@ export function PlaylistItems({
           refScrollView={scrollRef}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
-          scrollEnabled={scrollable && drag === null}
+          scrollEnabled={drag === null}
           scrollEventThrottle={16}
           className="flex-1"
           stagedRows
