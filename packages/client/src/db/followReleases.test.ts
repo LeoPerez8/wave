@@ -105,3 +105,95 @@ test("streamed counted video ids clear releases without any Library files", asyn
   assert.deepEqual(followReleaseListening(db, [release]).countedPlays, ["abc"]);
   closeTestDatabase(db);
 });
+
+import { addLibrary, traceQueries } from "./testDatabase.ts";
+import { keyFollowArtists } from "./followReleases.ts";
+const newAlbum = (artistKey: string, title: string): FollowRelease => ({
+  key: `deezer:${artistKey}`,
+  artistKey,
+  title,
+  type: "album",
+  releaseDate: "2026-10-29",
+  artworkUrl: null,
+  explicit: false,
+  browseId: null,
+  videoIds: [],
+  recordingKeys: [],
+});
+const readsEveryArtist = (db: Awaited<ReturnType<typeof openTestDatabase>>) => {
+  const traced = traceQueries(db, () => followReleaseListening(db, [newAlbum("abba", "New")]));
+  const artistReads = traced.queries.filter((q) => /\bartists\b/u.test(q.sql));
+  return {
+    result: traced.result,
+    rows: artistReads.reduce((sum, q) => sum + q.rows, 0),
+    scans: artistReads.some((q) => q.plan.some((step) => /^SCAN artists\b/u.test(step))),
+  };
+};
+test("a followed artist's albums are found without reading the Library's thousands of artists (#1552)", async () => {
+  const db = await openTestDatabase();
+  addLibrary(db, { tracks: 6_000, artists: 5_000, albums: 3_000 });
+  addTrack(db, { title: "One", album: "New (Deluxe Edition)", artist: "ÁBBA" });
+  await keyFollowArtists(db, async () => {});
+  const read = readsEveryArtist(db);
+  assert.equal(typeof read.result.releases[0]?.libraryAlbumId, "number");
+  assert.equal(read.scans, false, "the read scans the artists table");
+  assert.ok(read.rows <= 2, `the read stepped through ${read.rows} artists`);
+  closeTestDatabase(db);
+});
+import { migrateTestDatabase } from "./testDatabase.ts";
+test("after the update, the follow cards are the same before and after the artists are keyed (#1552)", async () => {
+  const db = await openTestDatabase({ through: "0071_quiet_kept_triggers" });
+  addTrack(db, { title: "One", album: "Arrival (Remastered)", artist: "The Beatlés" });
+  addTrack(db, { title: "Two", album: "Voyage", artist: "ABBA & Friends" });
+  addTrack(db, { title: "Three", album: "Other", artist: "Someone else" });
+  await migrateTestDatabase(db);
+  const releases = [
+    newAlbum("beatles", "Arrival"),
+    newAlbum("abba and friends", "Voyage"),
+    newAlbum("abba and friends", "Not owned"),
+  ];
+  const owned = (read: ReturnType<typeof followReleaseListening>) =>
+    read.releases.map((r) => r.libraryAlbumId !== null);
+  const before = followReleaseListening(db, releases);
+  assert.deepEqual(owned(before), [true, true, false]);
+  await keyFollowArtists(db, async () => {});
+  const after = traceQueries(db, () => followReleaseListening(db, releases));
+  assert.deepEqual(after.result, before);
+  const artistRows = after.queries
+    .filter((q) => /\bartists\b/u.test(q.sql))
+    .reduce((sum, q) => sum + q.rows, 0);
+  assert.equal(artistRows, 2, "only the followed artists are read once keyed");
+  closeTestDatabase(db);
+});
+import { followArtistKey } from "@wave/core";
+import { REFERENCE_SIZE, referenceCatalogue, seedReferenceLibrary } from "./referenceSeed.ts";
+test("a scanned Library's artists are found by their follow keys with no upkeep (#1552)", async () => {
+  const catalogue = referenceCatalogue({
+    ...REFERENCE_SIZE,
+    songs: 600,
+    artists: 200,
+    albums: 300,
+    plays: 200,
+    playlists: 2,
+  });
+  const db = await openTestDatabase();
+  seedReferenceLibrary(db, catalogue, {
+    root: "/storage/emulated/0/Music",
+    facts: () => ({ sizeBytes: 4_000, modifiedAt: 1_700_000_000_000 }),
+    now: Date.UTC(2026, 10, 28),
+  });
+  const releases = catalogue.follows.map((artist) => ({
+    ...newAlbum(followArtistKey(artist), catalogue.songs.find((s) => s.artist === artist)!.album),
+    key: `deezer:${artist}`,
+  }));
+  const read = traceQueries(db, () => followReleaseListening(db, releases));
+  assert.deepEqual(
+    read.result.releases.map((r) => r.libraryAlbumId !== null),
+    releases.map(() => true),
+  );
+  const artistRows = read.queries
+    .filter((q) => /\bartists\b/u.test(q.sql))
+    .reduce((sum, q) => sum + q.rows, 0);
+  assert.equal(artistRows, catalogue.follows.length);
+  closeTestDatabase(db);
+});

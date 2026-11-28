@@ -293,3 +293,96 @@ export const mixCreditPage = (db: LibraryDatabase, after: number, limit: Rows = 
   WHERE pt.track_id > ${after} ORDER BY pt.track_id ${limited(limit)}`);
 /** Every played song's credits, as `mixCreditPage` pages them. */
 export const mixCredits = (db: LibraryDatabase) => mixCreditPage(db, 0, null);
+
+/*
+ * The reads a kept Home mix build takes after a write (#1553): only the songs
+ * a play touched, or the playlists an edit touched, never the whole source.
+ */
+
+/** [ids] as an SQL list. */
+const idList = (ids: readonly number[]): SQL =>
+  sql.join(
+    ids.map((id) => sql`${id}`),
+    sql`, `,
+  );
+
+/** `mixPlayTotals`' rows for the songs [trackIds] alone. */
+export const mixPlayTotalsOf = (
+  db: LibraryDatabase,
+  now: number,
+  trackIds: readonly number[],
+): MixPlayTotal[] =>
+  trackIds.length === 0
+    ? []
+    : db.all<MixPlayTotal>(sql`
+  SELECT track_id AS trackId, count(*) AS countedPlays, sum(listened_ms) AS listenedMs,
+    max(started_at) AS latestPlayAt
+  FROM play_events WHERE track_id IN (${idList(trackIds)}) AND counted AND started_at <= ${now}
+  GROUP BY track_id ORDER BY track_id`);
+
+/** The recording keys of the plays of the songs [trackIds], each once. */
+export const mixPlayedRecordingKeysOf = (
+  db: LibraryDatabase,
+  trackIds: readonly number[],
+): string[] =>
+  trackIds.length === 0
+    ? []
+    : db
+        .all<{ key: string }>(
+          sql`SELECT DISTINCT recording_key AS key FROM play_events
+        WHERE track_id IN (${idList(trackIds)}) AND recording_key IS NOT NULL`,
+        )
+        .map((row) => row.key);
+
+/** `mixCredits`' rows for the played songs [trackIds] alone. */
+export const mixCreditsOf = (db: LibraryDatabase, trackIds: readonly number[]) =>
+  trackIds.length === 0
+    ? []
+    : db.all<{ id: number; credits: string }>(sql`
+  SELECT pt.track_id AS id, coalesce((SELECT json_group_array(json_array(ar.id, ar.sort)) FROM (
+    SELECT artist_id FROM track_artists WHERE track_id = pt.track_id
+    UNION ALL SELECT artist_id FROM deleted_track_artists WHERE track_id = pt.track_id
+  ) c JOIN artists ar ON ar.id = c.artist_id), '[]') AS credits
+  FROM play_totals pt LEFT JOIN tracks t ON t.id = pt.track_id
+  JOIN albums al ON al.id = coalesce(t.album_id, pt.album_id)
+  WHERE pt.track_id IN (${idList(trackIds)}) ORDER BY pt.track_id`);
+
+/** A `mixPlaylisted` entry with its row id (its place in that read) and its playlist. */
+export interface MixPlaylistedRow {
+  readonly id: number;
+  readonly playlistId: number;
+  readonly entry: ReturnType<typeof mixPlaylisted>[number];
+}
+
+const playlistedRows = (row: {
+  cursor: number;
+  playlistId: number;
+  song: string;
+  addedAt: number;
+}): MixPlaylistedRow[] => {
+  const song = readPlaylistEntrySong(row.song);
+  return song === null
+    ? []
+    : [{ id: row.cursor, playlistId: row.playlistId, entry: { song, addedAt: row.addedAt } }];
+};
+
+/**
+ * `mixPlaylisted`'s entries with their row ids, in its order: of every
+ * playlist, or of the playlists [playlistIds] alone.
+ */
+export const mixPlaylistedRowsOf = (
+  db: LibraryDatabase,
+  playlistIds: readonly number[] | null,
+): MixPlaylistedRow[] =>
+  playlistIds !== null && playlistIds.length === 0
+    ? []
+    : decodedRows(
+        db,
+        sql`SELECT pi.id AS cursor, pi.playlist_id AS "playlistId", pi.yt_song AS song,
+      pi.added_at AS "addedAt"
+    FROM playlist_items pi JOIN playlists p ON p.id = pi.playlist_id
+    WHERE pi.yt_song IS NOT NULL AND NOT pi.deleted AND NOT p.deleted
+      ${playlistIds === null ? sql`` : sql`AND pi.playlist_id IN (${idList(playlistIds)})`}
+    ORDER BY pi.id`,
+        playlistedRows,
+      ).flat();
