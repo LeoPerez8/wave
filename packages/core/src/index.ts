@@ -2985,6 +2985,8 @@ export {
   type SlowTapLines,
   slowScreenLine,
   speedSummaryLine,
+  longPressMenuLine,
+  type TimingLongPressMenu,
   type TimingKind,
   type TimingMeasurements,
   type TimingTap,

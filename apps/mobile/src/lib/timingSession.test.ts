@@ -533,3 +533,69 @@ test("a Back gesture still counts from its touch, which the system took over (#8
   finishPop(h, id, 300);
   assert.match(h.lines[0]!, /^Slow pop to \/playlists from \/: response 210 ms/);
 });
+
+test("a long-press menu counts from the finger, logs the time after its delay with the blocks and UI frames meanwhile (#1555)", () => {
+  const { session, at, lines, events, waited } = setup(undefined, { deferred: true });
+  session.routeCommitted("/library/songs");
+  at(1_000);
+  // The hold delay elapsed at 1 500; JS heard it late, at 1 540.
+  at(1_540);
+  const id = session.beginLongPressMenu(1_000, 500);
+  assert.deepEqual(events.at(-1), `${id}:start`);
+  assert.equal(session.isSettled(), false);
+  session.jsBlock(1_420, 100);
+  at(1_590);
+  session.response(id);
+  at(1_610);
+  session.frame(id);
+  session.content(id);
+  at(1_750);
+  session.end(id);
+  assert.equal(session.isSettled(), true);
+  assert.deepEqual(events.at(-1), `${id}:settled`);
+  // The line waits for the window's late blocks and the entrance's UI frames.
+  assert.deepEqual(lines, []);
+  session.jsBlock(1_700, 60);
+  session.uiFrames(id, { count: 3, longestGapMs: 50 });
+  waited();
+  assert.deepEqual(lines, [
+    "Slow long-press menu on /library/songs: delay 500 ms, then first frame 110 ms after it (budget 100 ms); meanwhile: none; longest JS block 100 ms; UI frames missed 3 (longest gap 50 ms)",
+  ]);
+  session.leave();
+  assert.match(lines.at(-1)!, /long-press menu after its delay 1 first frame median 110 ms/);
+});
+
+test("a long press that opens no menu, or is called off, logs nothing (#1555)", () => {
+  const { session, at, lines, waited } = setup(undefined, { deferred: true });
+  const none = session.beginLongPressMenu(0, 500);
+  at(520);
+  session.dismiss(none);
+  assert.equal(session.isSettled(), true);
+  const calledOff = session.beginLongPressMenu(1_000, 500);
+  at(1_510);
+  session.response(calledOff);
+  session.dismiss(calledOff);
+  session.frame(calledOff);
+  session.content(calledOff);
+  session.end(calledOff);
+  session.uiFrames(calledOff, { count: 1, longestGapMs: 40 });
+  waited();
+  session.leave();
+  assert.deepEqual(lines, []);
+});
+
+test("a menu's line still waiting is written when Wave leaves the screen, its UI frames unmeasured", () => {
+  const { session, at, lines } = setup(undefined, { deferred: true });
+  session.routeCommitted("/");
+  const id = session.beginLongPressMenu(0, 400);
+  at(430);
+  session.response(id);
+  session.frame(id);
+  session.content(id);
+  session.end(id);
+  session.leave();
+  assert.equal(
+    lines[0],
+    "Long-press menu on /: delay 400 ms, then first frame 30 ms after it (budget 100 ms); meanwhile: none; longest JS block 0 ms; UI frames not measured",
+  );
+});
