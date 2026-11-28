@@ -59,7 +59,7 @@ export function SettingsPageScreen({ children, ...id }: PageId & { children: Rea
           gap: SECTION_GAP,
         }}
       >
-        <StagedSections estimate={SECTION_ESTIMATE} gap={SECTION_GAP}>
+        <StagedSections name="SettingsSections" estimate={SECTION_ESTIMATE} gap={SECTION_GAP}>
           {children}
         </StagedSections>
       </Animated.ScrollView>

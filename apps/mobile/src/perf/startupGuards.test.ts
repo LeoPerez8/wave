@@ -65,6 +65,7 @@ test("the Library's layer build leaves its upkeep for after the first screen set
     "keyRecordings",
     "backfillRecordingTitles",
     "watchTasteSources",
+    "keyFollowArtists",
   ])
     assert.doesNotMatch(onBuild, new RegExp(`\b${step}\b`), `${step} runs while the layer builds`);
   assert.match(read("app/_layout.tsx"), /afterFirstSettled\("libraryUpkeep", runLibraryUpkeep\)/);

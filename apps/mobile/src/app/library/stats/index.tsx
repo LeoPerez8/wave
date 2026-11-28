@@ -58,7 +58,7 @@ export default function StatsScreen() {
         scrollEnabled={scrollable}
         contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottomInset }}
       >
-        <StagedSections estimate={STATS_SECTION_ESTIMATE}>
+        <StagedSections name="StatsSections" estimate={STATS_SECTION_ESTIMATE}>
           {recaps !== undefined && recaps.length > 0 && (
             <TitledSection title={strings.stats.recaps} first>
               <RecapsRow recaps={recaps} />
