@@ -8,6 +8,7 @@ import { makeExternalStore } from "@wave/client/externalStore";
 import {
   attachInSight,
   everyWhileInSight,
+  sightAfterFrame,
   sightOf,
   useStoreInSight,
   type ScreenSight,
@@ -234,5 +235,69 @@ test("a timed re-read set up out of sight waits for the screen", (t) => {
   focused.set(true);
   t.mock.timers.tick(60_000);
   assert.equal(reads, 2);
+  stop();
+});
+
+/** Frames the test draws by hand: each `draw` runs the callbacks asked before it. */
+const manualFrames = () => {
+  let next = 0;
+  const due = new Map<number, () => void>();
+  return {
+    frames: {
+      request: (run: () => void) => {
+        due.set(++next, run);
+        return next;
+      },
+      cancel: (id: number) => {
+        due.delete(id);
+      },
+    },
+    draw: () => {
+      const running = [...due.values()];
+      due.clear();
+      for (const run of running) run();
+    },
+    pending: () => due.size,
+  };
+};
+
+test("a screen's drawn sight comes back after the frame that draws it, and leaves at once", () => {
+  const focused = condition(true);
+  const screen = manualFrames();
+  const drawn = sightAfterFrame(sightOf(focused.condition), screen.frames);
+  const seen: boolean[] = [];
+  const stop = drawn.subscribe((visible) => seen.push(visible));
+  assert.equal(drawn.visible(), true, "a screen already shown when followed counts as drawn");
+
+  focused.set(false);
+  assert.equal(drawn.visible(), false);
+  assert.deepEqual(seen, [false], "leaving is told at once");
+
+  focused.set(true);
+  assert.equal(drawn.visible(), false, "not before the screen's first frame");
+  screen.draw();
+  assert.equal(drawn.visible(), false, "the first frame's callback comes before it paints");
+  assert.deepEqual(seen, [false]);
+  screen.draw();
+  assert.equal(drawn.visible(), true);
+  assert.deepEqual(seen, [false, true]);
+
+  stop();
+  assert.equal(focused.listeners(), 0);
+});
+
+test("a screen left before its first frame never comes into its drawn sight", () => {
+  const focused = condition(false);
+  const screen = manualFrames();
+  const drawn = sightAfterFrame(sightOf(focused.condition), screen.frames);
+  const seen: boolean[] = [];
+  const stop = drawn.subscribe((visible) => seen.push(visible));
+  focused.set(true);
+  focused.set(false);
+  assert.equal(screen.pending(), 0, "the frame it waited for is given up");
+  screen.draw();
+  screen.draw();
+  assert.equal(drawn.visible(), false);
+  assert.deepEqual(seen, []);
   stop();
 });
