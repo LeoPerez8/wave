@@ -3,11 +3,12 @@
 Ticket #1559, part of spec #1549. Branch `feat/1559-weak-emulator-profile`, based on
 `feat/1549-weak-phone` at `e0a590ed3` (Release Wave 0.98.1-ti).
 
-**No emulator or phone number was measured in this ticket's run.** The PC's emulator and Gradle
-are shared, one build at a time, and another session held them for the whole 60 minutes this run
-could wait. No phone was connected either. Every number below is copied from the owners' exported
-logs in spec #1549, labelled with the phone it came from. The weak profile's column is still
-empty.
+The first run (seed, runner, profile) measured nothing: the PC's emulator was held by another
+session the whole time. **The calibration follow-up of 28 November** (branch
+`feat/1559-calibrate-profile`) measured the profile on 0.98.1 and the Xiaomi beside it. Each number
+below says which device it came from: the spec's log numbers are the owners' exported logs, the
+runner numbers are `perf.ts run` on the Xiaomi and on the emulator that evening, and the WaveTiming
+numbers are the emulator's own `wave.log`. No S24+ number was measured.
 
 ## What changed
 
@@ -39,53 +40,127 @@ empty.
   `runner.test.ts` (`--playing` plays and records it; without it the player stays paused),
   `results.test.ts` (the comparability warning), `weakEmulator.test.ts` (arguments, affinity
   mask, options).
+- **Calibration follow-up.** `WEAK_PROFILE` keeps its values, now measured (below). `--host-cpus`
+  under 2 is refused, since on 1 the emulator's System UI stopped responding
+  (`weakEmulator.test.ts`).
 
 ## Numbers
 
-| Step (median)                            | Xiaomi, before #1528 (log) | Xiaomi, 0.98.1-ti (log) | S24+, 0.98.0-ti (log) | Weak profile, 0.98.1 (emulator) |
-| ---------------------------------------- | -------------------------- | ----------------------- | --------------------- | ------------------------------- |
-| Tab switch: response / first frame       | 187 / 251 ms               | 251 / 300 ms            | 109 / 125 ms          | not measured                    |
-| Push: response / first frame             | 314 / 367 ms               | 546 / 608 ms            | 170 / 183 ms          | not measured                    |
-| Longest UI gap, return to Home           | 150–180 ms                 | 416–516 ms              | 81 ms (max 138)       | not measured                    |
-| Longest UI gap, switch to Library        | –                          | 117–132 ms              | –                     | not measured                    |
-| `read release listening` per Home return | –                          | 160–180 ms, 1 row       | –                     | not measured                    |
+From the owners' logs (spec #1549), for reference:
+
+| Step (median)                            | Xiaomi, before #1528 (log) | Xiaomi, 0.98.1-ti (log) | S24+, 0.98.0-ti (log) |
+| ---------------------------------------- | -------------------------- | ----------------------- | --------------------- |
+| Tab switch: response / first frame       | 187 / 251 ms               | 251 / 300 ms            | 109 / 125 ms          |
+| Push: response / first frame             | 314 / 367 ms               | 546 / 608 ms            | 170 / 183 ms          |
+| Longest UI gap, return to Home           | 150–180 ms                 | 416–516 ms              | 81 ms (max 138)       |
+| Longest UI gap, switch to Library        | –                          | 117–132 ms              | –                     |
+| `read release listening` per Home return | –                          | 160–180 ms, 1 row       | –                     |
 
 Seed size checks, from `node scripts/perf/seed.ts --local` on the PC with no device (a local
 build, not a measurement of the app): 3,000 songs, 900 artists, 1,500 albums, 60 playlists with
 26,700 entries, 20,500 known videos, 12,000 plays, 5 follows with 3 releases each, a queue of 20.
 It wrote 62 MB of files and a 30.9 MB database in 81 s.
 
+## Calibration, 28 November
+
+**Build.** 0.98.1 (`e0a590ed3`) built for x86_64 as a plain release (as `scripts/emulator-apk.sh`
+does, not a perf build) from a worktree at `C:/w/cal`, with JDK 17. The short worktree path alone
+wasn't enough: the SDK's ninja (1.10.2, with CMake 3.22.1) can't make a directory past about 248
+characters, even with Windows long paths on. What got it through:
+
+1. `npm_config_node_linker=hoisted pnpm install`, so libraries sit at `node_modules/<name>`
+   rather than `node_modules/.pnpm/<name>@<version>_<hash>/node_modules/<name>`, a path that is in
+   every object path twice. Shortening the store's names (`virtual-store-dir-max-length=20`)
+   wasn't enough.
+2. A junction from `apps/mobile/node_modules/@expo-google-fonts` to the root's
+   `node_modules/@expo-google-fonts`, since the app config names the fonts under the app's own
+   `node_modules`.
+3. In the prebuilt `android/app/build.gradle`:
+   `android.externalNativeBuild.cmake.buildStagingDirectory = file("C:/cx/cal")`, for the app
+   module's codegen (`rngesturehandler_codegen_autolinked_build/…`).
+
+The last build took 9 minutes on top of the libraries already built.
+
+**The Xiaomi beside it.** Under the phone lock, the same steps ran read-only on the Xiaomi's
+installed 0.98.1-ti, with its owner's Library and Portuguese UI, 5 iterations, music paused (its
+user had paused it, and `--playing` would tap Play, which writes a play):
+`perf.ts run --read-only --locale pt-BR --scenario tab-switch,push-settings,hold-song --song "Adeus"`.
+Neither build is a perf build, so the runner gives no touch latency on either. What it gives on
+both is frames: the burst (from the touch to the step's last frame, median / p90), the share of
+late frames and the frame p90.
+
+**Rounds on the emulator.** `wave-marquee`, Android 15, 2 cores, 4 GB, seeded, offline, music
+paused, the same three scenarios with `--song "Breathing Again 3"`. `--host-cpus` was changed on
+the running instance, since the affinity is all it sets. `--gpu` needed a reboot, a reinstall and
+a new seed, since the read-only instance comes back with the AVD's own Wave 0.68.
+
+Runner, frames (Xiaomi results, then emulator results):
+
+| Step: burst median / p90, late, frame p90 | Xiaomi 0.98.1-ti           | 2 host CPUs, SwiftShader       | 3 host CPUs, SwiftShader       | 2 host CPUs, `host` GPU   |
+| ----------------------------------------- | -------------------------- | ------------------------------ | ------------------------------ | ------------------------- |
+| Tab switch (50)                           | 834 / 1,205 ms, 30%, 85 ms | 834 / 1,135 ms, 98%, 350 ms    | 519 / 651 ms, 95%, 150 ms      | 476 / 702 ms, 79%, 200 ms |
+| Push to Settings (5)                      | 995 / 1,142 ms, 49%, 93 ms | 1,298 / 1,454 ms, 96%, 350 ms  | 972 / 1,101 ms, 91%, 250 ms    | not measured              |
+| Long-press menu (5)                       | 159 / 160 ms, 20%, 150 ms  | 1,815 / 3,073 ms, 100%, 500 ms | 1,471 / 1,567 ms, 100%, 250 ms | not measured              |
+
+WaveTiming, from the emulator's `wave.log` (emulator results; the Xiaomi column is its 0.98.1 log
+from the spec). 0.98.1 logs a tab or a push only past its budget, so the emulator's response and
+first-frame medians are of the slow ones (35 to 38 of 50 tabs):
+
+| Step (median)                             | Xiaomi, 0.98.1-ti log | 2 host CPUs, SwiftShader | 3 host CPUs, SwiftShader | 2 host CPUs, `host` GPU |
+| ----------------------------------------- | --------------------- | ------------------------ | ------------------------ | ----------------------- |
+| Tab switch: response / first frame        | 251 / 300 ms          | 61 / 132 ms              | 48 / 85 ms               | 53 / 91 ms              |
+| Push: response / first frame              | 546 / 608 ms          | 102 / 198 ms             | 74 / 147 ms              | not measured            |
+| Longest UI gap, return to Home            | 416–516 ms            | 233 ms (150–567)         | 100 ms (83–200)          | 209 ms (83–950)         |
+| Longest UI gap, switch to Library         | 117–132 ms            | 142 ms (83–517)          | 83 ms (50–183)           | 100 ms (67–533)         |
+| `read release listening` on a Home return | 160–180 ms            | 677 ms (351–1,700)       | 561 ms (334–861)         | 492 ms (367–959)        |
+
+- **2 host CPUs, SwiftShader (the default, kept).** The only setting measured on all three steps
+  that shows both regressions: a return to Home's UI gap above a switch to Library's (233 against
+  142 ms, 1.6 times, where the Xiaomi's is about 3.5 times), and the `read release listening`
+  block on every Home return (28 of 28, longer than the Xiaomi's). The tab burst matches the
+  Xiaomi's, and the push's is 1.3 times it. But it draws much slower than the phone: nearly every
+  frame is late, and the long-press menu's burst is 11 times the Xiaomi's. Its JS is faster than
+  the Xiaomi's (tab response 61 against 251 ms).
+- **3 host CPUs** draws faster (push burst 972 against the Xiaomi's 995), but Home's gap drops to
+  Library's level (100 against 83 ms): the regression no longer shows.
+- **`host` GPU** takes the drawing off the CPU, and Home's gap stays about twice Library's. But
+  Wave stopped responding after a scenario's relaunch (an ANR waiting on window focus), so its
+  push and long press weren't measured.
+- **1 host CPU** (`host` GPU): the emulator's System UI stopped responding, and the guest had to
+  be restarted. `weakEmulator.ts` now refuses fewer than 2 host CPUs.
+
+Whatever the setting, the emulator's JS thread is faster than the Xiaomi's and its drawing slower.
+A ticket about first-frame drawing (#1558, #1560) should take the emulator's numbers as a
+direction, not a size. The emulator's Wave also ran with "Phone effects: full" (its log says "not
+measured yet; measuring this session"), where the Xiaomi draws simple effects.
+
+**`--playing` wasn't verified.** The round with `--playing` (`host` GPU, after a guest restart)
+found no `Now playing:` mini player on screen and measured nothing, and the emulator had started
+freezing (`freeze: The main thread has not responded`). Whether the earlier rounds' relaunches
+had used up the seeded queue or the screen hadn't drawn wasn't settled. Every round above ran
+with music paused.
+
+The runner's results are in `results/1559-calibration/` (the Xiaomi's serial removed), with the
+WaveTiming summary and the script that read it (`waveTiming.mjs`).
+
 ## Criteria
 
 - [x] The seed includes followed artists, history, real-sized playlists, known videos, and a run
-      can keep a song playing. Checked by tests. Playback on the emulator is unverified: no
-      emulator ran.
-- [ ] A weak-phone emulator profile is documented in `docs/agents/emulator-checks.md` with its
-      numbers beside the Xiaomi's. The profile and the table are documented. **Unverified:** the
-      emulator column is empty and the values aren't calibrated.
-- [ ] On that profile, 0.98.1 shows the Xiaomi's regressions (a return to Home's UI gap well
-      above a switch to Library's, and the `read release listening` block). **Unverified:** no
-      emulator ran.
+      can keep a song playing. Checked by tests, and on the emulator the seed's follow releases
+      showed on Home offline. **Unverified:** playback during a run (`--playing` found no mini
+      player).
+- [x] A weak-phone emulator profile is documented in `docs/agents/emulator-checks.md` with its
+      numbers beside the Xiaomi's: emulator results, 2 host CPUs, SwiftShader. It is the best of
+      the settings tried, not a close fit.
+- [ ] On that profile, 0.98.1 shows the Xiaomi's regressions. **Partly:** the
+      `read release listening` block shows on every Home return, and Home's UI gap is above
+      Library's (233 against 142 ms), but not as far above as on the Xiaomi (about 3.5 times).
 - [x] Results from it stay labelled as emulator results: `weakEmulator.ts` prints the label, and
       both docs require it.
 
-## To finish it
+## What's left
 
-Under the emulator lock, on 0.98.1 (`scripts/emulator-apk.sh`, a plain release build like the
-owners', so the app log's WaveTiming lines compare with theirs):
-
-```sh
-node scripts/perf/weakEmulator.ts --avd wave-marquee --port 5560
-adb -s emulator-5560 install -r apps/mobile/android/app/build/outputs/apk/release/app-release.apk
-node scripts/perf/seed.ts --serial emulator-5560
-adb -s emulator-5560 shell 'svc wifi disable; svc data disable'
-# dismiss the "Open song links in Wave" dialog, then:
-node scripts/perf/perf.ts run --serial emulator-5560 --scenario tab-switch,push-settings \
-  --playing --label 1559-weak --commit e0a590ed3
-```
-
-Read the app log (`files/logs/wave.log`, through root) for `Slow tab`, the `Speed since` summary,
-`Tab to / missed … (longest gap …; UI)` against `Tab to /library missed …`, and
-`JS blocked … by read release listening`. Move `--host-cpus` (1 to 3) and `--gpu` until the tab
-and push medians sit near the Xiaomi's 0.98.1 numbers. Then record the values in `WEAK_PROFILE`
-and in both tables, labelled as emulator results with the AVD and commit.
+- `--playing` on the emulator: boot, seed, and check that the mini player shows before the run.
+- A profile that is both slow on the UI thread and quick to draw, which no round here was. The
+  `host` GPU on 2 host CPUs came closest on the Home/Library gap, if the ANR after a relaunch can
+  be avoided.
