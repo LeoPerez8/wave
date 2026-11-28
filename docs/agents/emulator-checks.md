@@ -4,6 +4,9 @@ When no phone is connected, run a ticket's phone checks on the local emulator, a
 result as an emulator result, naming the AVD and the build's commit. A criterion that names the
 owner's S24+ or a car still needs that hardware, so its numbers stay unverified.
 
+The weak reference phone, the Xiaomi 25118PC98G, is reached over wireless ADB and measured
+read-only: `docs/agents/weak-phone.md`.
+
 ## Build and install
 
 Install this worktree's phone dependencies with `scripts/install-for.sh mobile`.
@@ -17,6 +20,14 @@ scripts/emulator-apk.sh <adb-serial>
 
 The package is `dev.leoperez.wave`. Only one Gradle build at a time: this machine stalls under
 several, and a parallel `testDebugUnitTest` once hung for 50 minutes.
+
+On Windows, a build under a worktree's usual path fails on path length (`ninja: error: mkdir`,
+`Filename longer than 260 characters`), even with long paths enabled, since the SDK's ninja
+doesn't take them. What built 0.98.1 on 28 November: a worktree at a short path (`C:/w/<t>`),
+installed with `npm_config_node_linker=hoisted`, a junction from
+`apps/mobile/node_modules/@expo-google-fonts` to the root's, and the app module's CMake staging
+directory moved out (`docs/performance/1559-weak-emulator-profile.md` › Calibration). Remove the
+worktree after.
 
 ## Device
 
@@ -56,6 +67,16 @@ Default sizes, the reference phone's:
 | Plays over the last year, a fifth of them streamed                    | 12,000                        | `--plays`     |
 | Favorites                                                             | 150                           | `--favorites` |
 | Followed artists                                                      | 5                             | `--follows`   |
+| Releases cached for each followed artist                              | 3                             | `--releases`  |
+| Songs in the saved queue, whose files play through                    | 20                            | `--queue`     |
+
+Each followed artist (the first five artists) has three releases cached as a Follows check leaves
+them, checked at the seed's time: its first Library album and two singles matched on YT Music. So
+Home shows the "New from artists you follow" row offline, and each return to Home runs its
+`read release listening` read, as on the reference phone. The check isn't due for 12 hours, so
+it asks Deezer nothing. The saved queue is the first 20 songs. Their files hold every frame of
+silent audio (about 1 MB each, the others about 1 KB), so a song can keep playing through a
+run, and Wave opens on it paused, its mini player showing.
 
 `--scale 0.1` shrinks every default for a quick seed. Every name is generated, the same every run:
 the first artist on Artists is `Amber Ainsley` and the first playlist on Playlists is `Archive`
@@ -71,8 +92,63 @@ before measuring. Playlists' YT Music entries carry generated video ids, but Wav
 pre-download still went to the network on the seeded Library, so turn the emulator's network off
 when a measurement must not include it.
 
+`perf.ts run --playing` (and `emulator-check --playing`) opens Now Playing from the mini player,
+taps Play and closes the sheet before each scenario's steps, so they run with a song playing. The
+soaks, which play themselves, and the scenarios that launch in their steps are left as they are.
+The run's `runner.playing` records it, and `compare` warns when two runs differ in it. The
+instance needs audio for that: boot it without `-no-audio` (the weak profile below does).
+
 A read-only instance writes nothing back, so seed it again after each boot. The seed doesn't cover
 artwork (no file has a cover) or lyrics.
+
+## The weak-phone profile (#1559)
+
+The AVDs' defaults draw like a strong phone. The weak reference phone (Xiaomi 25118PC98G, Android
+15, "Phone effects: simple") is slower. Boot this profile, meant to stand in for it, when a
+ticket measures for the weak phone, as a read-only instance beside any other session's:
+
+```sh
+node scripts/perf/weakEmulator.ts --avd wave-marquee --port 5560
+```
+
+It boots the AVD read-only with no window but with audio, gives the guest `-cores 2`, 4 GB and
+`-gpu swiftshader_indirect` (drawn on the CPU), and pins the emulator's process to 2 of the PC's
+logical CPUs, one per physical core, leaving the first core free (Windows process affinity on its
+`qemu-system` process). `--cores`, `--host-cpus`, `--gpu` and `--memory` change one value for a
+calibration. It prints the line to label results with, such as
+`wave-marquee, weak profile: 2 cores on 2 host CPUs, GPU swiftshader_indirect, 4096 MB`.
+
+`--host-cpus` takes 2 or more: on 1 the emulator's own System UI stops responding.
+
+Then install, seed and measure on `emulator-5560` as above. Wave is read-only on this instance
+too: a reboot of the emulator (not of the guest) brings back the AVD's own Wave, so install and
+seed again after one. Its numbers beside the Xiaomi's on 0.98.1, music paused (28 November,
+`docs/performance/1559-weak-emulator-profile.md`; emulator results from its `wave.log` and the
+runner, Xiaomi results from its 0.98.1 log and a read-only runner pass that evening):
+
+| Step (median)                             | Xiaomi, 0.98.1-ti     | Weak profile, 0.98.1 (emulator) |
+| ----------------------------------------- | --------------------- | ------------------------------- |
+| Tab switch: response / first frame (log)  | 251 / 300 ms          | 61 / 132 ms (slow tabs only)    |
+| Push: response / first frame (log)        | 546 / 608 ms          | 102 / 198 ms (slow pushes only) |
+| Longest UI gap, return to Home (log)      | 416–516 ms            | 233 ms (150–567)                |
+| Longest UI gap, switch to Library (log)   | 117–132 ms            | 142 ms (83–517)                 |
+| `read release listening` on a Home return | 160–180 ms            | 677 ms (351–1,700)              |
+| Tab switch burst, late frames (runner)    | 834 ms, 30%           | 834 ms, 98%                     |
+| Push to Settings burst, late (runner)     | 995 ms, 49%           | 1,298 ms, 96%                   |
+| Long-press menu burst, late (runner)      | 159 ms, 20%           | 1,815 ms, 100%                  |
+
+**It's the best fit tried, not a close one.** Of 2 and 3 host CPUs with SwiftShader, 2 with the
+`host` GPU, and 1, only this one was measured on every step and shows both of 0.98.1's
+regressions: a return to Home's UI gap above a switch to Library's (1.6 times; the Xiaomi's is
+about 3.5) and the `read release listening` block. Its JS is faster than the Xiaomi's and its
+drawing much slower, so treat its first-frame numbers as a direction, not a size. 3 host CPUs
+hid Home's gap. The `host` GPU kept the gap (209 against 100 ms) but Wave stopped responding
+after a relaunch. The long-press rows don't compare: the runner's burst on the Xiaomi is shorter
+than the menu's first pixels in #1560's traces (739 to 957 ms after the hold delay). `--playing`
+on this profile is unverified: its one round found no mini player.
+
+The profile is a stand-in. Its results are emulator results: label them as such, and keep a
+criterion that names the Xiaomi unverified until the phone measures it (#1550).
 
 ## The emulator check (#1359)
 
@@ -127,5 +203,5 @@ AVD on its own port (`emulator -avd <name> -read-only -no-window -no-audio -port
   `scripts/clean-worktrees.sh` frees space.
 - The `alarm-api*` and `autosync-*` AVDs belong to other projects, so leave them alone.
 - T3 starts emulators with `-no-audio`, so a real song match is unlikely. Mark that criterion
-  unverified.
+  unverified. The seed's songs are silent, so they can't be matched either.
 - Local builds have updates off, so a real update check needs an arm64 device and a CI APK.

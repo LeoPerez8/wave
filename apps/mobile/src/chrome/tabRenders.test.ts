@@ -4,6 +4,8 @@ import { CHILD_STATE, useRouteCache } from "expo-router/build/react-navigation/c
 import { createElement, useState, type ReactNode } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
+import { parseTabScreens } from "@wave/core";
+
 import { loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts";
 
 // A tab switch hands every kept tab to the tab renderer again: expo-router's `TabSlot` renders
@@ -11,11 +13,17 @@ import { loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts
 // and in a bundle that freezes hidden tabs, react-native-screens lets the tab being left render
 // once more before it freezes (`DelayedFreeze`). A kept tab whose route, nested state and options
 // are as they were isn't rendered for it, shown or hidden; one whose nested route or options
-// changed is (#1534).
+// changed is (#1534). A weak phone's hidden tabs freeze (#1557), and its nested routes and
+// re-taps work as a strong phone's do.
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-const harness = { screens: [] as string[], freezes: [] as string[] };
+const harness = {
+  screens: [] as string[],
+  /** The tabs whose screen is frozen now. */
+  frozen: new Set<string>(),
+  frozenNow: (): string[] => KEPT.filter((name) => harness.frozen.has(name)),
+};
 Object.assign(globalThis, { __tabRendersTest: harness });
 
 const [{ renderTabScreens }] = await loadWithStubs<[typeof import("./tabScreens.tsx")]>(
@@ -39,6 +47,11 @@ const [{ renderTabScreens }] = await loadWithStubs<[typeof import("./tabScreens.
            const id = setTimeout(() => setFrozen(freeze), 0);
            return () => clearTimeout(id);
          }, [freeze]);
+         const name = children.props.name;
+         useEffect(() => {
+           if (freeze && frozen) globalThis.__tabRendersTest.frozen.add(name);
+           else globalThis.__tabRendersTest.frozen.delete(name);
+         }, [freeze, frozen, name]);
          return createElement(Suspense, { fallback: null },
            createElement(Suspender, { freeze: freeze && frozen }, children));
        };`,
@@ -54,8 +67,12 @@ const [{ renderTabScreens }] = await loadWithStubs<[typeof import("./tabScreens.
     ),
     "@/theme/useThemeColor": stubModule(`export const useThemeColor = () => "#000000";`),
     "@/lib/timingRouter": stubModule(`export const router = { prefetch: () => {} };`),
+    "@/glass/phoneEffects": stubModule(`export const measuredVerdict = () => null;`),
   },
 );
+
+/** How a phone drawing the simple effects keeps its hidden tabs. */
+const WEAK = parseTabScreens(undefined, "simple");
 
 type NestedState = { readonly index: number; readonly routes: readonly { name: string }[] };
 type TabRoute = {
@@ -127,8 +144,8 @@ const route = (name: string, extra: Partial<TabRoute> = {}): TabRoute => ({
 });
 const ROUTES: readonly TabRoute[] = KEPT.map((name) => route(name));
 
-const mount = async () => {
-  const renderFn = renderTabScreens(KEPT);
+const mount = async (screens?: typeof WEAK) => {
+  const renderFn = renderTabScreens(KEPT, screens);
   let renderer: ReactTestRenderer | undefined;
   let options: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {};
   let state: NavigatorState = { index: 0, routes: ROUTES };
@@ -160,6 +177,11 @@ const mount = async () => {
       options = { ...options, [name]: next };
       await draw();
     },
+    /** How many screens deep [name]'s tab is, as its screen last rendered it. */
+    depth: (name: string): unknown =>
+      renderer!.root.findAll(
+        (node) => node.type === ("screen" as never) && node.props.name === name,
+      )[0]?.props.depth,
     close: () => act(() => renderer!.unmount()),
   };
 };
@@ -240,6 +262,87 @@ test("a re-tap that pops a tab back to its root renders that tab, and only it", 
     assert.deepEqual(await rendersDuring(() => tabs.change("library", { state: root })), [
       "library",
     ]);
+  } finally {
+    await tabs.close();
+  }
+});
+
+test("on a weak phone a switch between kept tabs renders neither the tab left nor the tab shown", async () => {
+  assert.equal(WEAK.freeze, true);
+  const tabs = await mount(WEAK);
+  try {
+    await tabs.show("library");
+    assert.deepEqual(await rendersDuring(() => tabs.show("index")), []);
+    assert.deepEqual(await rendersDuring(() => tabs.show("library")), []);
+    assert.deepEqual(await rendersDuring(() => tabs.show("albums")), []);
+    assert.deepEqual(await rendersDuring(() => tabs.show("index")), []);
+  } finally {
+    await tabs.close();
+  }
+});
+
+test("on a weak phone a hidden tab is frozen, and the tab on screen isn't", async () => {
+  const tabs = await mount(WEAK);
+  try {
+    await tabs.show("library");
+    assert.deepEqual(harness.frozenNow(), ["index", "albums"]);
+    await tabs.show("index");
+    assert.deepEqual(harness.frozenNow(), ["library", "albums"]);
+  } finally {
+    await tabs.close();
+  }
+  const strong = await mount();
+  try {
+    await strong.show("library");
+    assert.deepEqual(harness.frozenNow(), []);
+  } finally {
+    await strong.close();
+  }
+});
+
+test("on a weak phone a tab comes back on its pushed screen, rendering nothing for the switch", async () => {
+  const tabs = await mount(WEAK);
+  try {
+    await tabs.show("library");
+    const pushed: NestedState = { index: 1, routes: [{ name: "index" }, { name: "album/[id]" }] };
+    assert.deepEqual(await rendersDuring(() => tabs.change("library", { state: pushed })), [
+      "library",
+    ]);
+    await tabs.show("index");
+    await tabs.show("albums");
+    assert.deepEqual(await rendersDuring(() => tabs.show("library")), []);
+    assert.equal(tabs.depth("library"), 2);
+  } finally {
+    await tabs.close();
+  }
+});
+
+test("on a weak phone a tab whose params changed while hidden renders once, as it shows", async () => {
+  const tabs = await mount(WEAK);
+  try {
+    // Frozen: nothing renders while it's hidden, and the change renders once when it shows.
+    assert.deepEqual(
+      await rendersDuring(() => tabs.change("albums", { params: { sort: "year" } })),
+      [],
+    );
+    assert.deepEqual(await rendersDuring(() => tabs.show("albums")), ["albums"]);
+    assert.deepEqual(await rendersDuring(() => tabs.show("index")), []);
+  } finally {
+    await tabs.close();
+  }
+});
+
+test("on a weak phone a re-tap that pops a tab back to its root renders that tab, and only it", async () => {
+  const tabs = await mount(WEAK);
+  try {
+    await tabs.show("library");
+    const pushed: NestedState = { index: 1, routes: [{ name: "index" }, { name: "album/[id]" }] };
+    await tabs.change("library", { state: pushed });
+    const root: NestedState = { index: 0, routes: [{ name: "index" }] };
+    assert.deepEqual(await rendersDuring(() => tabs.change("library", { state: root })), [
+      "library",
+    ]);
+    assert.equal(tabs.depth("library"), 1);
   } finally {
     await tabs.close();
   }

@@ -152,7 +152,7 @@ export function RecentlyPlayedShelf({
   const select = (item: MixedItem | undefined): (() => void) | undefined =>
     active === undefined || item === undefined ? undefined : () => active.start(item);
   return (
-    <CoverRow staged>
+    <CoverRow recycled>
       {entries.map((entry, place) => {
         const item = items[place];
         const key = entryKey(entry);

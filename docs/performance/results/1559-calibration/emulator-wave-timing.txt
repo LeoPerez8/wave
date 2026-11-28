@@ -1,0 +1,20 @@
+# WaveTiming lines from wave.log, one calibration round each (emulator results, wave-marquee, Wave 0.98.1-ti built from e0a590ed3)
+# made with: node waveTiming.mjs <round>.wave.log
+weak-h2-paused.wave.log
+  slow tabs 37: response 61 / first frame 132 ms
+  push /settings 6: response 102 / first frame 198 ms; UI gap median 267
+  UI gap, return to Home (18): median 233, 150–567 ms
+  UI gap, to Library (20): median 142, 83–517 ms
+  read release listening (28): median 677, 351–1700 ms
+weak-h3-paused.wave.log
+  slow tabs 38: response 48 / first frame 85 ms
+  push /settings 6: response 74 / first frame 147 ms; UI gap median 183
+  UI gap, return to Home (18): median 100, 83–200 ms
+  UI gap, to Library (20): median 83, 50–183 ms
+  read release listening (28): median 561, 334–861 ms
+weak-h2-gpuhost-paused.wave.log
+  slow tabs 35: response 53 / first frame 91 ms
+  push /settings 0: response - / first frame - ms; UI gap median -
+  UI gap, return to Home (18): median 209, 83–950 ms
+  UI gap, to Library (19): median 100, 67–533 ms
+  read release listening (20): median 492, 367–959 ms

@@ -90,31 +90,48 @@ export const visibleHighlight = ({
 };
 
 /**
- * The dimmed veil behind a card as an SVG path, filled by the even-odd rule:
- * the window, with a hole where the highlighted element sits so it stays clear
- * of the dimming. The hole is cut to the window and its corners round by
- * [radius], at most half its shorter side, as the highlight's tint does.
+ * The dimmed veil behind a card with a hole where the highlighted element
+ * sits, as one view's border: the view's inside is the hole, and its border is
+ * wide enough to reach every corner of the window. The hole is cut to the
+ * window and its corners round by [radius], at most half its shorter side, as
+ * the highlight's tint does (a border's inner corners round by its radius less
+ * its width). Undefined when there's no hole: the veil is the whole window.
+ * A view draws on the RenderThread; an SVG would rasterise a window-sized
+ * bitmap on the UI thread in the menu's first frame (#1560).
  */
-export const veilPath = (
+export const veilRing = (
   window: { readonly width: number; readonly height: number },
   hole: OverlayRect | undefined,
   radius: number,
-): string => {
-  const full = `M0 0H${window.width}V${window.height}H0Z`;
-  if (hole === undefined) return full;
+): VeilRing | undefined => {
+  if (hole === undefined) return undefined;
   const left = Math.max(hole.left, 0);
   const right = Math.min(hole.right, window.width);
   const top = Math.max(hole.top, 0);
   const bottom = Math.min(hole.bottom, window.height);
-  if (left >= right || top >= bottom) return full;
+  if (left >= right || top >= bottom) return undefined;
   const r = Math.max(0, Math.min(radius, (right - left) / 2, (bottom - top) / 2));
-  const corner = (x: number, y: number) => `A${r} ${r} 0 0 1 ${x} ${y}`;
-  return (
-    `${full}M${left + r} ${top}H${right - r}${corner(right, top + r)}` +
-    `V${bottom - r}${corner(right - r, bottom)}H${left + r}${corner(left, bottom - r)}` +
-    `V${top + r}${corner(left + r, top)}Z`
-  );
+  // Every point of the window lies within this of the hole's edge.
+  const band = Math.ceil(Math.hypot(window.width, window.height));
+  return {
+    left: left - band,
+    top: top - band,
+    width: right - left + band * 2,
+    height: bottom - top + band * 2,
+    borderWidth: band,
+    borderRadius: r + band,
+  };
 };
+
+/** A veil's hole as a view's border (`veilRing`): the view's frame, in dp. */
+export interface VeilRing {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+  readonly borderWidth: number;
+  readonly borderRadius: number;
+}
 
 /**
  * Whether a card names the item it acts on in a heading (artwork, title,

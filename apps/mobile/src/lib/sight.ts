@@ -84,6 +84,68 @@ export const attachInSight = (
   };
 };
 
+/** Frame callbacks, as `requestAnimationFrame` and `cancelAnimationFrame` give them. */
+export interface SightFrames {
+  readonly request: (run: () => void) => number;
+  readonly cancel: (id: number) => void;
+}
+
+/**
+ * [sight] as a screen's own work follows it (#1554): out of sight at once, back
+ * in sight only once the screen has drawn its first frame on its return, so
+ * the work its return starts (reads, checks, state that renders) never holds
+ * up that frame. The first frame callback after it comes back runs before the
+ * frame paints, so it waits for the next one. A screen already in sight when
+ * first followed counts as drawn. Make one per screen.
+ */
+export const sightAfterFrame = (sight: ScreenSight, frames: SightFrames): ScreenSight => {
+  let drawn = sight.visible();
+  let frame: number | null = null;
+  let stopSight: (() => void) | null = null;
+  const listeners = new Set<(visible: boolean) => void>();
+  const tell = (visible: boolean): void => {
+    for (const listener of listeners) listener(visible);
+  };
+  const giveUpFrame = (): void => {
+    if (frame !== null) frames.cancel(frame);
+    frame = null;
+  };
+  const onSight = (visible: boolean): void => {
+    giveUpFrame();
+    if (!visible) {
+      if (!drawn) return;
+      drawn = false;
+      tell(false);
+      return;
+    }
+    frame = frames.request(() => {
+      frame = frames.request(() => {
+        frame = null;
+        if (drawn || !sight.visible()) return;
+        drawn = true;
+        tell(true);
+      });
+    });
+  };
+  return {
+    visible: () => drawn && sight.visible(),
+    subscribe: (listener) => {
+      listeners.add(listener);
+      if (stopSight === null) {
+        drawn = sight.visible();
+        stopSight = sight.subscribe(onSight);
+      }
+      return () => {
+        listeners.delete(listener);
+        if (listeners.size > 0) return;
+        stopSight?.();
+        stopSight = null;
+        giveUpFrame();
+      };
+    },
+  };
+};
+
 /**
  * Runs [run] every [ms] while [sight] holds, and once each time the screen
  * comes back into sight; out of sight no timer runs. Returns how to stop.

@@ -101,6 +101,12 @@ describe("comparability", () => {
       "Playlist fixture: Alternative pop, then Long import.",
     ]);
   });
+
+  it("warns when one run played music and the other didn't (#1559)", () => {
+    const before = { ...RUN, runner: { playing: true } };
+    const after = { ...RUN, runner: {} };
+    assert.deepEqual(comparability(before, after), ["Music playing: yes, then no."]);
+  });
 });
 
 /** A perf build's run that drew its glass with [probe] and a blur of [blur]. */

@@ -2,7 +2,8 @@
 //
 // Each is an ID3v2.3 tag and a few silent MPEG-1 Layer III frames. The first
 // frame holds a Xing header claiming the song's frame count, which is where
-// the tag reader takes the length from, so a 4-minute song is about 1 KB.
+// the tag reader takes the length from, so a 4-minute song is about 1 KB. An audible song
+// (the saved queue's) holds every frame instead, about 1 MB for 4 minutes, so it plays through.
 
 /** The tags a seed file holds and the frames its audio claims. */
 export interface SeedFileTags {
@@ -13,6 +14,8 @@ export interface SeedFileTags {
   readonly year: number;
   readonly trackNumber: number;
   readonly frames: number;
+  /** Every frame is in the file, not only a few. */
+  readonly audible?: boolean;
 }
 
 const FRAME_SAMPLES = 1_152;
@@ -68,7 +71,7 @@ const id3 = (tags: SeedFileTags): number[] => {
 /** The bytes of an MP3 holding [tags], [tags.frames] frames long. */
 export const mp3File = (tags: SeedFileTags): Uint8Array => {
   const tag = id3(tags);
-  const audioFrames = 1 + SILENT_FRAMES;
+  const audioFrames = tags.audible === true ? Math.max(1, tags.frames) : 1 + SILENT_FRAMES;
   const bytes = new Uint8Array(tag.length + audioFrames * FRAME_BYTES);
   bytes.set(tag, 0);
   for (let frame = 0; frame < audioFrames; frame += 1)

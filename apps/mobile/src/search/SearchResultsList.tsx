@@ -35,7 +35,6 @@ import { GeniusLyricResultRow, LYRIC_ROW_HEIGHT, LyricResultRow } from "./LyricR
 import { playSearchSong } from "./playSearchSong";
 import type { ResultRow, ResultSong } from "./rows";
 import type { SearchHit } from "./searchIndex";
-import { useListScrollable } from "@/motion/heldTouch";
 import type { ListSelection } from "@/selection/useListSelection";
 import { openYtAlbum, openYtArtist, openYtPlaylist } from "@/ytmusic/routes";
 import { openYtAlbumActions } from "@/ytmusic/YtAlbumActions";
@@ -213,7 +212,6 @@ export function SearchResultsList({
 }: Props) {
   const { strings } = useLocalisation();
   const { language } = useLocalisation();
-  const scrollable = useListScrollable();
   const bottomInset = useChromeInset();
   const rowSelection = useMemo(() => songSelection(selection, songItem), [selection]);
   const rowState = useMemo(
@@ -420,7 +418,6 @@ export function SearchResultsList({
   return (
     <View className="flex-1">
       <SongList
-        scrollEnabled={scrollable}
         className="flex-1"
         data={rows}
         keyExtractor={keyExtractor}

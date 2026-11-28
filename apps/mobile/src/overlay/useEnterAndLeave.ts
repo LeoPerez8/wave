@@ -18,12 +18,15 @@ export const useEnterAndLeave = ({
   ready,
   leaving,
   remove,
+  entered,
 }: {
   readonly id: number;
   readonly ready: boolean;
   readonly leaving: boolean;
   /** Module-level, so it never changes. */
   readonly remove: (id: number) => void;
+  /** Stable, like [remove]: called once the entrance finished (a long-press menu's timing, #1555). */
+  readonly entered?: (() => void) | undefined;
 }): SharedValue<number> => {
   const progress = useSharedValue(0);
   useLayoutEffect(() => {
@@ -33,8 +36,9 @@ export const useEnterAndLeave = ({
     progress.set(
       withTiming(target, { duration: TAP_ANIMATION_MS, easing: EASE }, (finished) => {
         if (finished && target === 0) scheduleOnRN(gone);
+        if (finished && target === 1 && entered !== undefined) scheduleOnRN(entered);
       }),
     );
-  }, [id, ready, leaving, remove, progress]);
+  }, [id, ready, leaving, remove, entered, progress]);
   return progress;
 };

@@ -18,15 +18,46 @@ const sources = mobileSources(join(app, "src"));
 
 // #1535 measured the frozen tab's return costing each switch's first frame, so a hidden tab is no
 // longer frozen; its stores still pause, and #1534 keeps the navigator's renders out of it.
-test("a hidden tab is detached and follows no store, and isn't frozen by default (#1358, #1535)", () => {
-  const screens = parseTabScreens(undefined);
+test("a hidden tab is detached and follows no store, and a strong phone doesn't freeze it (#1358, #1535)", () => {
+  const screens = parseTabScreens(undefined, "full");
   assert.equal(screens.freeze, false);
   assert.equal(screens.detach, true);
   assert.equal(screens.followHidden, false);
   const tabs = sources["chrome/tabScreens.tsx"]!;
-  assert.match(tabs, /parseTabScreens\(process\.env\.EXPO_PUBLIC_WAVE_TABS\)/);
-  assert.match(tabs, /freezeOnBlur=\{TAB_SCREENS\.freeze\}/);
+  assert.match(tabs, /freezeOnBlur=\{screens\.freeze\}/);
   assert.match(tabs, /activityState=\{isFocused \? 2 : 0\}/);
+});
+
+// On the Xiaomi a return to Home cost one UI frame of about 430 ms unfrozen, 150 to 180 ms
+// frozen (#1550, #1557): a phone the effects verdict calls weak freezes its hidden tabs, and
+// still detaches them and pauses their stores. A strong phone keeps #1535's thaw.
+test("a weak phone freezes its hidden tabs, a strong one doesn't, as the measured verdict says (#1557)", () => {
+  const weak = parseTabScreens(undefined, "simple");
+  assert.equal(weak.freeze, true);
+  assert.equal(weak.detach, true);
+  assert.equal(weak.keepLayout, false);
+  assert.equal(weak.followHidden, false);
+  assert.equal(weak.freezeStacks, true);
+  assert.equal(parseTabScreens(undefined, "full").freeze, false);
+  const tabs = sources["chrome/tabScreens.tsx"]!;
+  // The measured frame-time verdict (#1357) picks, never the owner's Full glass or a model list.
+  assert.match(
+    tabs,
+    /export const TAB_SCREENS = parseTabScreens\(\s*process\.env\.EXPO_PUBLIC_WAVE_TABS,\s*tabScreensEffects\(measuredVerdict\(\)\),?\s*\);/,
+  );
+  assert.doesNotMatch(tabs, /phoneEffects\(\)/);
+  assert.match(
+    sources["glass/phoneEffects.ts"]!,
+    /export const measuredVerdict = \(\): EffectsVerdict \| null =>\s*currentSession\(\)\.verdict;/,
+  );
+  // The tab slide (#1551) still follows the effects in use, so Full glass brings it back.
+  assert.match(sources["chrome/tabEntry.ts"]!, /usePhoneEffects\(\)/);
+  assert.match(
+    tabs,
+    /renderTabScreens =\s*\(kept: readonly string\[\], screens: TabScreens = TAB_SCREENS\)/,
+  );
+  // The startup line names the choice.
+  assert.match(sources["app/_layout.tsx"]!, /useEffect\(\(\) => logTabScreens\(\), \[\]\);/);
 });
 
 test("no release build picks how hidden tabs are kept: only a perf comparison bundle does", () => {

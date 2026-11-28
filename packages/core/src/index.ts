@@ -905,10 +905,10 @@ export {
   highlightedOrigin,
   originOfNewCard,
   restingRect,
-  veilPath,
+  veilRing,
   visibleHighlight,
 } from "./overlayOrigin.ts";
-export type { HighlightInput, NewCardInput, OriginCard } from "./overlayOrigin.ts";
+export type { HighlightInput, NewCardInput, OriginCard, VeilRing } from "./overlayOrigin.ts";
 export { confirmSongDeletion, confirmSongRemoval, songDeletionFailure } from "./songDeletion.ts";
 export type { SongDeleteFailure, SongDeleteFailureReason } from "./songDeletion.ts";
 export { leavingSongEntry, songsLeaving } from "./songsLeaving.ts";
@@ -973,10 +973,13 @@ export type { FocusedVersion, FocusedVersionEvent } from "./focusedVersion.ts";
 export { startTabSwitch, stepTabSwitch } from "./tabSwitch.ts";
 export type { TabSwitch, TabSwitchEvent, TabSwitchStep } from "./tabSwitch.ts";
 export {
+  defaultTabScreens,
   describeTabScreens,
   keepTabs,
   parseTabScreens,
   sameKeptTabs,
+  tabScreensEffects,
+  tabScreensLine,
   warmTab,
 } from "./tabScreens.ts";
 export type { TabScreens } from "./tabScreens.ts";
@@ -2985,6 +2988,8 @@ export {
   type SlowTapLines,
   slowScreenLine,
   speedSummaryLine,
+  longPressMenuLine,
+  type TimingLongPressMenu,
   type TimingKind,
   type TimingMeasurements,
   type TimingTap,
@@ -2996,7 +3001,17 @@ export { SLOW_READ_BUDGET_MS, slowReadLine, slowReadsLine, type SlowRead } from 
 export { lostTapLine } from "./lostTap.ts";
 export type { LostLinkTap, LostTapReason } from "./lostTap.ts";
 export { createArtistGraphBuild, type ArtistGraphCatalogEntry } from "./artistGraphBuild.ts";
-export { mixKnownSongsSteps } from "./mixKnownSongs.ts";
+export {
+  mixKnownNonDSteps,
+  mixKnownPlayedSteps,
+  mixKnownSongsOf,
+  mixKnownSongsSteps,
+  mixKnownVideosSteps,
+  type MixKnownLibrary,
+  type MixKnownParts,
+  type MixKnownPlayed,
+  type MixKnownVideos,
+} from "./mixKnownSongs.ts";
 export { genreMixDjCandidatesSteps, genreMixSeedsSteps } from "./genreMixes.ts";
 export { faithfulGenreMixesSteps } from "./faithfulGenreMixes.ts";
 export { lookUpDeezerArtistGenre } from "./deezerArtistGenre.ts";
@@ -3668,3 +3683,13 @@ export {
   writeDownloadWifiOnly,
 } from "./downloadWifi.ts";
 export type { DownloadNetwork } from "./downloadWifi.ts";
+
+export {
+  MIX_INPUTS_KEPT,
+  MIX_INPUTS_STALE,
+  mixInputsAfter,
+  mixInputsJoined,
+  mixInputsKept,
+  type MixInputsItems,
+  type MixInputsStale,
+} from "./mixInputsChanges.ts";

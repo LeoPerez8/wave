@@ -8,8 +8,8 @@ import Animated, {
 import { scheduleOnRN } from "react-native-worklets";
 
 import { CELL, grid } from "@/catalog/grid";
+import { HeldAnimatedScrollView } from "@/motion/HeldScrollLock";
 import { useStagedCount } from "@/lib/stagedCount";
-import { useListScrollable } from "@/motion/heldTouch";
 import { magicQueueCarouselRestarts, pagerMounts, type MagicQueueCarouselRow } from "@wave/core";
 
 /** A page of the carousel: what it draws, under a [key] that stays its own. */
@@ -84,7 +84,6 @@ function CarouselScrollView({
   onIndex: (index: number) => void;
   pageWidth: number;
 }) {
-  const scrollable = useListScrollable();
   const row = useAnimatedRef<Animated.ScrollView>();
   // Where the row starts, fixed at mount: Android scrolls to a changed `contentOffset`, which
   // would pull a swipe to the page it is only halfway to.
@@ -111,11 +110,10 @@ function CarouselScrollView({
     row.current?.scrollTo({ x: index * pageWidth, animated: false });
   }, [at, row, index, pageWidth]);
   return (
-    <Animated.ScrollView
+    <HeldAnimatedScrollView
       ref={row}
       horizontal
       pagingEnabled
-      scrollEnabled={scrollable}
       showsHorizontalScrollIndicator={false}
       overScrollMode="never"
       scrollEventThrottle={16}
@@ -136,7 +134,7 @@ function CarouselScrollView({
           {mounted.has(place) || place === index ? page.content : null}
         </View>
       ))}
-    </Animated.ScrollView>
+    </HeldAnimatedScrollView>
   );
 }
 

@@ -1,6 +1,5 @@
 import { Fragment, useCallback, useMemo, useRef, useState } from "react";
 import {
-  ScrollView,
   View,
   type AccessibilityActionEvent,
   type NativeScrollEvent,
@@ -10,9 +9,9 @@ import {
 import { useReducedMotion } from "react-native-reanimated";
 
 import { CELL, grid } from "@/catalog/grid";
+import { HeldScrollView } from "@/motion/HeldScrollLock";
 import { ClearRowsContext } from "@/catalog/SwipeableRow";
 import { useLocalisation } from "@/localisation/localisation";
-import { useListScrollable } from "@/motion/heldTouch";
 import { useSongRows, type SongRowsOptions } from "@/songs/useSongRows";
 
 /** How much of the next page shows at the right edge, past the gap between pages. */
@@ -45,7 +44,6 @@ export function RelatedCarousel<T>({
   width: number;
 }) {
   const { strings } = useLocalisation();
-  const scrollable = useListScrollable();
   const still = useReducedMotion();
   const { render } = useSongRows(options);
   const { data, keyExtractor } = options;
@@ -79,10 +77,10 @@ export function RelatedCarousel<T>({
   );
   return (
     <ClearRowsContext value>
-      <ScrollView
+      <HeldScrollView
         ref={scroll}
         horizontal
-        scrollEnabled={scrollable && many}
+        scrollEnabled={many}
         showsHorizontalScrollIndicator={false}
         snapToInterval={interval}
         snapToAlignment="start"
@@ -106,7 +104,7 @@ export function RelatedCarousel<T>({
             })}
           </View>
         ))}
-      </ScrollView>
+      </HeldScrollView>
       {many && (
         <View
           accessible

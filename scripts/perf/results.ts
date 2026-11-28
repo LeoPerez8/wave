@@ -184,6 +184,11 @@ export const comparability = (before: RunRecord, after: RunRecord): string[] => 
   ...grew("Playlist entries", before.library.playlistItems, after.library.playlistItems),
   ...grew("Play history", before.library.playEvents, after.library.playEvents),
   ...differs("Playlist fixture", before.runner.playlist ?? null, after.runner.playlist ?? null),
+  ...differs(
+    "Music playing",
+    before.runner.playing === true ? "yes" : "no",
+    after.runner.playing === true ? "yes" : "no",
+  ),
   ...differs("Perf build", before.perfBuild ? "yes" : "no", after.perfBuild ? "yes" : "no"),
   ...(reactCompilerOf(before) === "on" || reactCompilerOf(after) === "on"
     ? differs("React Compiler", reactCompilerOf(before), reactCompilerOf(after))

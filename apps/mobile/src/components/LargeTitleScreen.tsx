@@ -8,7 +8,6 @@ import {
 import { useScrollToTop } from "expo-router";
 import { useRef, useState, type ReactElement, type ReactNode } from "react";
 import {
-  ScrollView,
   type ScrollViewInstance,
   Text,
   type TextLayoutEvent,
@@ -19,9 +18,9 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { grid } from "@/catalog/grid";
+import { HeldScrollView } from "@/motion/HeldScrollLock";
 import { useChromeInset } from "@/chrome/chrome";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
-import { useListScrollable } from "@/motion/heldTouch";
 import { useRenderCount } from "@/perf/perf";
 import { useThemeColor } from "@/theme/useThemeColor";
 
@@ -170,15 +169,13 @@ export function LargeTitleScreen({
   refreshControl,
 }: Props) {
   useRenderCount("LargeTitleScreen");
-  const scrollable = useListScrollable();
   const top = useLargeTitleTop();
   const bottom = useChromeInset();
   const scroll = useRef<ScrollViewInstance>(null);
   useScrollToTop(scroll);
   return (
-    <ScrollView
+    <HeldScrollView
       ref={scroll}
-      scrollEnabled={scrollable}
       className="flex-1 bg-background"
       contentContainerStyle={{ paddingTop: top, paddingBottom: bottom }}
       contentInsetAdjustmentBehavior="never"
@@ -187,6 +184,6 @@ export function LargeTitleScreen({
       <PageTopGradient inScroll />
       <LargeTitle title={title} waves={waves} action={action} titleLongPress={titleLongPress} />
       <View style={{ paddingHorizontal: grid.margin }}>{children}</View>
-    </ScrollView>
+    </HeldScrollView>
   );
 }

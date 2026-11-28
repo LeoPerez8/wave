@@ -21,6 +21,7 @@ export const TAP_KIND_NAMES: Readonly<Record<TimingKind, string>> = {
   albumLink: "album link",
   goToArtist: "Go to Artist",
   choiceCard: "choice card",
+  longPressMenu: "long-press menu after its delay",
 };
 
 /**

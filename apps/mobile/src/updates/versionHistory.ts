@@ -80,6 +80,10 @@ export const versionHistory = createVersionHistoryStore({
 export const useVersionHistory = (): VersionHistoryState =>
   useSyncExternalStore(versionHistory.subscribe, versionHistory.get);
 
+/** Whether the history is being read, without reading the list the phone kept (#1558). */
+export const useVersionHistoryStatus = (): VersionHistoryState["status"] =>
+  useSyncExternalStore(versionHistory.status.subscribe, versionHistory.status.get);
+
 /** The Settings row's line: the running version, or how far an APK's download is. */
 export const useVersionHistorySummary = (): string | null => {
   const { language } = useLocalisation();

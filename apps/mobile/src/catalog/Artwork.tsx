@@ -32,6 +32,7 @@ function SharpCover({ addresses, radius }: { addresses: readonly string[]; radiu
     <Image
       source={{ uri }}
       recyclingKey={uri}
+      cachePolicy="memory-disk"
       onError={() => setFailed((count) => count + 1)}
       style={[StyleSheet.absoluteFill, { borderRadius: radius }]}
       contentFit="cover"
@@ -65,7 +66,9 @@ export function Artwork({ uri: input, tint, size, radius = 0, sharp = false }: P
       <Image
         source={{ uri }}
         // A medium URI may serve its original before migration. Never keep that fallback on disk.
-        cachePolicy={uri.startsWith("content://") ? "memory" : undefined}
+        // Kept decoded in memory too: a recycled cell or a tab shown again draws it without
+        // decoding it again (#1556). expo-image's default skips Glide's memory cache.
+        cachePolicy={uri.startsWith("content://") ? "memory" : "memory-disk"}
         // List rows are recycled; the key stops the previous track's artwork flashing.
         recyclingKey={uri}
         style={{ width: size, height: size, borderRadius: radius, backgroundColor: fill }}

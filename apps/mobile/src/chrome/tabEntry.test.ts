@@ -8,6 +8,7 @@ import { loadWithStubs, stubModule } from "../perf/renderHarness.ts";
 // A tapped tab's slide starts once the tab's first frame is drawn, so its motion doesn't share
 // its first UI frames with the tab's attach, layout and draw (#1536). Until then the tab shows
 // where the slide starts: half opaque, offset towards the tapped tab's side, never transparent.
+// A phone drawing the simple effects shows a tapped tab at once, with no slide or fade (#1551).
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -19,6 +20,7 @@ type Timing = {
 
 const harness = {
   reduceMotion: false,
+  effects: "full" as "full" | "simple",
   active: { id: 7 } as { id: number } | null,
   /** The UI thread's frame callbacks still waiting for a frame. */
   frames: [] as ((at: number) => void)[],
@@ -76,6 +78,10 @@ const [{ useTabEntry }] = await loadWithStubs<[typeof import("./tabEntry.ts")]>(
     "@/motion/entry": stubModule(`
       export const ENTRY = { ease: v => v, slide: 32, slideMs: 280, tabOpacity: 0.5, fadeMs: 150 };
     `),
+    "@/glass/phoneEffects": stubModule(`
+      const scope = ${h};
+      export const usePhoneEffects = () => scope.effects;
+    `),
     "@/settings/tabBar": stubModule(`
       const bar = ["index", "library", "playlists"];
       export const useTabBar = () => bar;
@@ -103,6 +109,7 @@ const look = (entry: Entry) => {
 
 beforeEach(() => {
   harness.reduceMotion = false;
+  harness.effects = "full";
   harness.active = { id: 7 };
   harness.frames.length = 0;
   harness.timings.length = 0;
@@ -189,4 +196,31 @@ test("with no tap being timed the tab still slides, and nothing is marked", () =
   assert.deepEqual(harness.motions, []);
   harness.timings[0]!.done!(true);
   assert.deepEqual(harness.ended, []);
+});
+
+test("with simple effects a tapped tab shows at once, its first frame the final one", () => {
+  harness.effects = "simple";
+  const entry = mount();
+  entry.enter("index", "library");
+
+  assert.deepEqual(look(entry), { opacity: 1, translateX: 0 });
+  frame(1000);
+  frame(1016);
+  frame(1033);
+  assert.deepEqual(look(entry), { opacity: 1, translateX: 0 });
+  assert.equal(harness.timings.length, 0, "nothing moves");
+  assert.deepEqual(harness.motions, [], "no motion is marked, so the log reports none");
+  // The switch's timing still ends; it settles once the tab is drawn.
+  assert.deepEqual(harness.ended, [7]);
+});
+
+test("with simple effects and reduce motion the tab doesn't fade either", () => {
+  harness.effects = "simple";
+  harness.reduceMotion = true;
+  const entry = mount();
+  entry.enter("index", "playlists");
+  frame(1000);
+  frame(1016);
+  assert.deepEqual(look(entry), { opacity: 1, translateX: 0 });
+  assert.equal(harness.timings.length, 0);
 });
