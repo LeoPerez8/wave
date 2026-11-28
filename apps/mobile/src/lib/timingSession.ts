@@ -5,9 +5,13 @@ import {
   tabOfPath,
   createSlowTapLines,
   lostTouchEndLine,
+  longPressMenuLine,
+  TAP_BLOCKS_WAIT_MS,
   slowScreenLine,
   speedSummaryLine,
+  type TimingFrames,
   type TimingKind,
+  type TimingLongPressMenu,
   type TimingTap,
   type TimingScreen,
 } from "@wave/core";
@@ -49,6 +53,16 @@ interface Pending {
   block: number;
   reads: { operation: string; durationMs: number }[];
   missedFrames: number;
+  /** A long-press menu's hold delay: its first frame is counted from the delay elapsing. */
+  delayMs: number;
+}
+
+/** A menu's line, waiting for its window's late JS blocks and its entrance's UI frames. */
+interface WaitingMenu {
+  readonly id: number;
+  menu: TimingLongPressMenu;
+  readonly from: number;
+  readonly to: number;
 }
 
 /** A touch JS heard this long ago, still held, made nothing that's beginning now. */
@@ -87,6 +101,13 @@ export const createTimingSession = (ports: Ports) => {
     if (line !== null) ports.write(line);
   };
   const slowTaps = createSlowTapLines({ write: ports.write, later: ports.later });
+  const menus: WaitingMenu[] = [];
+  const writeMenu = (entry: WaitingMenu) => {
+    const index = menus.indexOf(entry);
+    if (index === -1) return;
+    menus.splice(index, 1);
+    ports.write(longPressMenuLine(entry.menu));
+  };
   const context = (p: Pending) => {
     const current = ports.context();
     for (const name of current.background) p.background.add(name);
@@ -103,7 +124,26 @@ export const createTimingSession = (ports: Ports) => {
     )
       return;
     context(p);
-    if (p.tap) {
+    if (p.kind === "longPressMenu") {
+      const settledAt = Math.max(p.content, p.end, p.frame);
+      const entry: WaitingMenu = {
+        id: p.id,
+        menu: {
+          from: p.from,
+          delayMs: p.delayMs,
+          firstFrameMs: p.frame - p.at - p.delayMs,
+          background: [...p.background],
+          offline: p.offline,
+          longestJsBlockMs: p.block,
+          frames: null,
+        },
+        from: p.at,
+        to: settledAt,
+      };
+      measurements.push(p.measurement);
+      menus.push(entry);
+      ports.later(TAP_BLOCKS_WAIT_MS, () => writeMenu(entry));
+    } else if (p.tap) {
       const settledAt = Math.max(p.content, p.end, p.frame);
       const sample: TimingTap = {
         kind: p.kind,
@@ -153,7 +193,8 @@ export const createTimingSession = (ports: Ports) => {
     cancel();
     const current = ports.context();
     const measurement = { kind };
-    if (tap) measurements.push(measurement);
+    // A long press counts once its menu settles: one that opens none was no menu (#1555).
+    if (tap && kind !== "longPressMenu") measurements.push(measurement);
     pending = {
       id: ++nextId,
       kind,
@@ -173,6 +214,7 @@ export const createTimingSession = (ports: Ports) => {
       block: 0,
       reads: [],
       missedFrames: 0,
+      delayMs: 0,
     };
     emit(pending, "start");
     return pending.id;
@@ -237,6 +279,16 @@ export const createTimingSession = (ports: Ports) => {
     /** A gesture counted from the touch that made it (or from now, with none), using that touch up. */
     beginTouched: (kind: TimingKind, to: string, from?: string): number =>
       begin(kind, to, takeTouch(), true, from ?? route),
+    /**
+     * A long press's delay elapsed and its handler is opening a menu: the step counts from the
+     * finger down at [at] (the touch's timestamp), its first frame from [at] + [delayMs] (#1555).
+     * Its touch stays: the finger is still down, sliding onto an entry.
+     */
+    beginLongPressMenu: (at: number, delayMs: number, from?: string): number => {
+      const id = begin("longPressMenu", "menu", at, true, from ?? route);
+      pending!.delayMs = delayMs;
+      return id;
+    },
     /** [id]'s tap opened nothing: it ends unmeasured, and the screen it was made on is settled. */
     dismiss: (id: number): void => {
       if (pending === null || pending.id !== id) return;
@@ -286,12 +338,13 @@ export const createTimingSession = (ports: Ports) => {
     response: (id?: number) =>
       update(id, (p) => {
         p.response ??= ports.now();
-        p.measurement.responseMs = p.response - p.at;
+        // A menu's response would hold its delay, which has no budget: only its first frame counts.
+        if (p.kind !== "longPressMenu") p.measurement.responseMs = p.response - p.at;
       }),
     frame: (id?: number) =>
       update(id, (p) => {
         p.frame ??= ports.now();
-        p.measurement.firstFrameMs = p.frame - p.at;
+        p.measurement.firstFrameMs = p.frame - p.at - p.delayMs;
       }),
     content: (id?: number) =>
       update(id, (p) => {
@@ -322,6 +375,12 @@ export const createTimingSession = (ports: Ports) => {
       if (pending !== null && startTime + durationMs >= pending.at)
         pending.block = Math.max(pending.block, durationMs);
       slowTaps.block(startTime, durationMs);
+      for (const entry of menus)
+        if (startTime <= entry.to && startTime + durationMs >= entry.from)
+          entry.menu = {
+            ...entry.menu,
+            longestJsBlockMs: Math.max(entry.menu.longestJsBlockMs ?? 0, durationMs),
+          };
     },
     backgroundChanged: () => {
       if (pending !== null) context(pending);
@@ -333,6 +392,14 @@ export const createTimingSession = (ports: Ports) => {
         if (screen !== undefined) screen.missedFrames += missed;
       }
     },
+    /** A settled menu's UI-thread frames: its entrance's, after the delay, when they were marked. */
+    uiFrames: (id: number, frames: TimingFrames) => {
+      const entry = menus.find((menu) => menu.id === id);
+      if (entry !== undefined) {
+        const { count, longestGapMs } = frames.motion ?? frames;
+        entry.menu = { ...entry.menu, frames: { count, longestGapMs } };
+      }
+    },
     hitch: (durationMs: number) => {
       hitches.push(durationMs);
     },
@@ -342,6 +409,7 @@ export const createTimingSession = (ports: Ports) => {
     /** A short return doesn't discard samples. Only an actual summary advances the window. */
     leave: () => {
       slowTaps.flush();
+      for (const entry of menus.splice(0)) ports.write(longPressMenuLine(entry.menu));
       const now = ports.wallNow();
       if (
         measurements.length === 0 ||

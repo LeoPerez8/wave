@@ -10,7 +10,7 @@ import {
   useRef,
   type ReactNode,
 } from "react";
-import { useScreenSight } from "@/lib/screenSight";
+import { useDrawnScreenSight } from "@/lib/screenSight";
 import { everyWhileInSight } from "@/lib/sight";
 import { useFollowedArtistsEnabled } from "@/settings/followedArtists";
 import { useDontPlayExplicit } from "@/settings/dontPlayExplicit";
@@ -24,9 +24,13 @@ import { knownHomeFollow, readHomeFollowForVisit } from "./knownHomeFollow";
 import { checkFollowReleases } from "./followReleases";
 
 const empty: HomeFollowSnapshot = { follows: [], releases: [], shows: [], country: "" };
-/** Each visible visit admits only cards already known when it began. */
+/**
+ * Each visible visit admits only cards already known when it began. A return
+ * to Home reads the follows and checks for releases once Home's first frame is
+ * drawn, not inside the switch (#1554).
+ */
 const useHomeFollowState = (reading: boolean) => {
-  const sight = useScreenSight();
+  const sight = useDrawnScreenSight();
   const enabled = useFollowedArtistsEnabled();
   const explicit = useDontPlayExplicit();
   const yt = useYtMusicEnabled();

@@ -5,7 +5,14 @@ import { AppState } from "react-native";
 
 import { isNowPlayingShown, onNowPlayingShownChange } from "@/nowPlaying/sheet";
 
-import { sightOf, useStoreInSight, type ScreenSight, type SightCondition } from "./sight";
+import {
+  sightAfterFrame,
+  sightOf,
+  useStoreInSight,
+  type ScreenSight,
+  type SightCondition,
+  type SightFrames,
+} from "./sight";
 import { selectFrom, type Selectable } from "./storeSelector";
 
 export type { ScreenSight } from "./sight";
@@ -57,6 +64,21 @@ export const useScreenSight = (): ScreenSight => {
     };
     return coverable ? sightOf(focused, notCovered, appInFront) : sightOf(focused, appInFront);
   }, [navigation, coverable]);
+};
+
+const ANIMATION_FRAMES: SightFrames = {
+  request: (run) => requestAnimationFrame(run),
+  cancel: (id) => cancelAnimationFrame(id),
+};
+
+/**
+ * The calling screen's sight as its own work on a return follows it
+ * (`sightAfterFrame`, #1554): out of sight at once, back once the screen's first
+ * frame on its return is drawn. Stable while `useScreenSight`'s is.
+ */
+export const useDrawnScreenSight = (): ScreenSight => {
+  const sight = useScreenSight();
+  return useMemo(() => sightAfterFrame(sight, ANIMATION_FRAMES), [sight]);
 };
 
 /** A bundle built with `EXPO_PUBLIC_WAVE_TABS=follow` keeps hidden screens following stores. */

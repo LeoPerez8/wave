@@ -4,13 +4,14 @@
 //   node scripts/perf/perf.ts run [--scenario all|<a,b>] [--variant idle|import|idle,import]
 //        [--label <l>] [--iterations <n>] [--commit <sha>] [--apk <file>] [--import-link <url>]
 //        [--artist <name>] [--playlist <name>] [--album <name>] [--yt-artist <name>] [--compile <filter>] [--glass <probe>] [--perfetto] [--meta key=value]...
-//        [--launch-settle <ms>] [--out <file>] [--serial <s>] [--dry-run]
+//        [--launch-settle <ms>] [--playing] [--out <file>] [--serial <s>] [--dry-run]
+//        (--playing: each scenario starts by playing the saved queue, e.g. the seed's, #1559)
 //        (--launch-settle: how long a launch settles before the steps, the fixture's launchSettleMs
 //        by default; a longer one lets the launch's background work start, e.g. a --stale scan)
 //        (--scenario glass runs the glass comparison's scenarios; --glass needs a perf build)
 //   node scripts/perf/perf.ts emulator-check [--noise-ms <ms>] [--iterations <n>] [--apk <file>]
-//        [--artist <name>] [--playlist <name>] [--album <name>] [--yt-artist <name>] [--serial <s>]
-//        (reference-taps, then fails on a JS block over 50 ms or a tap kind's p90 past its budget)
+//        [--artist <name>] [--playlist <name>] [--album <name>] [--yt-artist <name>] [--playing]
+//        [--serial <s>] (reference-taps, then fails on a JS block over 50 ms or a tap kind's p90 past its budget)
 //   node scripts/perf/perf.ts summary <results.jsonl>
 //   node scripts/perf/perf.ts compare <before.jsonl> <after.jsonl>
 //   node scripts/perf/perf.ts profile generate --apk <unminified release APK> [--commit <sha>]
@@ -107,6 +108,7 @@ const { values, positionals } = parseArgs({
     "dry-run": { type: "boolean", default: false },
     "noise-ms": { type: "string" },
     "launch-settle": { type: "string" },
+    playing: { type: "boolean", default: false },
   },
 });
 
@@ -509,6 +511,7 @@ const commands: Record<string, () => Promise<void>> = {
           : Number(values["launch-settle"]),
       memoryIdleMs: fixture.memoryIdleMs,
       flushTimeoutMs: fixture.flushTimeoutMs,
+      playing: values.playing,
       commit: values.commit ?? null,
       runnerCommit: gitCommit(),
       apkFile,
@@ -568,6 +571,7 @@ const commands: Record<string, () => Promise<void>> = {
           launchSettleMs: fixture.launchSettleMs,
           memoryIdleMs: fixture.memoryIdleMs,
           flushTimeoutMs: fixture.flushTimeoutMs,
+          playing: values.playing,
           commit: values.commit ?? null,
           runnerCommit: gitCommit(),
           apkFile: null,

@@ -159,9 +159,9 @@ export const settingsPtBr: typeof settingsEn = {
   fullGlass: {
     label: "Vidro completo",
     simplified: (date: string) =>
-      `O Wave simplificou o vidro em ${date}: este celular perdeu quadros na maioria das animações, então o vidro fica com a superfície simples por enquanto.`,
+      `O Wave simplificou o vidro em ${date}: este celular perdeu quadros na maioria das animações, então o vidro fica com a superfície simples e as abas aparecem sem deslizar por enquanto.`,
     simplifiedFullOn: (date: string) =>
-      `O Wave simplificou o vidro em ${date} porque este celular perdeu quadros na maioria das animações. O Vidro completo traz o efeito de volta.`,
+      `O Wave simplificou o vidro e o deslize das abas em ${date} porque este celular perdeu quadros na maioria das animações. O Vidro completo traz os efeitos de volta.`,
     confirmTitle: "Ativar o vidro completo?",
     confirmMessage:
       "Neste celular, o vidro completo deixa as animações menos suaves e as trocas de tela mais lentas, e gasta mais bateria.",

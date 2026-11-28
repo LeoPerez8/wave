@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import { runTestPromise } from "../lib/steppedTesting.ts";
 import type { ScreenSight } from "@wave/client/sight";
 
+import { sightAfterFrame } from "../lib/sight.ts";
 import { pacedSteps } from "../lib/stepped.ts";
 import { createHomeWork } from "./homeWork.ts";
 
@@ -141,3 +142,32 @@ const runStepsOneAtATime = <A>(steps: Generator<void, A>, between: Effect.Effect
     () => ({ between, sliceMs: 1_000, maxSteps: 1 }),
     () => 0,
   );
+
+// Home's screen follows its sight after the frame (`useHomeWorkSight`, #1554): on a return its
+// mix work waits for Home's first frame, so none of it runs between the tap and that frame.
+test("on a return to Home, its work waits for Home's first frame", async () => {
+  const work = createHomeWork();
+  const home = sightOf(true);
+  const due: (() => void)[] = [];
+  const draw = () => {
+    for (const run of due.splice(0)) run();
+  };
+  work.follow(
+    sightAfterFrame(home.sight, {
+      request: (run) => due.push(run),
+      cancel: () => {},
+    }),
+  );
+  home.set(false);
+  let ran = false;
+  void runTestPromise(work.turn).then(() => (ran = true));
+  home.set(true);
+  await setImmediate();
+  assert.equal(ran, false, "not inside the switch");
+  draw();
+  await setImmediate();
+  assert.equal(ran, false, "the first frame's callback comes before it paints");
+  draw();
+  await setImmediate();
+  assert.equal(ran, true, "once Home's first frame is drawn");
+});

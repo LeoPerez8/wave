@@ -9,6 +9,7 @@ import {
   withTiming,
 } from "react-native-reanimated";
 
+import { usePhoneEffects } from "@/glass/phoneEffects";
 import { ENTRY } from "@/motion/entry";
 import { useTabBar } from "@/settings/tabBar";
 
@@ -25,9 +26,16 @@ import { useTabBar } from "@/settings/tabBar";
  * frame after it. Started in the same commit, the slide shared its first frames with that work
  * and lost some of them. Its UI frames are counted apart from then (`timingMotionStarted`), and
  * the tab switch's timing still ends as it ends.
+ *
+ * A phone drawing the simple effects shows a tapped tab at once (#1551): no slide and no fade,
+ * so its first drawn frame is the final one. Nothing is marked as its motion, and its timing
+ * ends in the commit showing it, settling once the tab is drawn, as a switch with no entry
+ * does. Full effects, measured or the owner's Full glass, slide as above; reduce motion only
+ * changes what a sliding phone plays.
  */
 export function useTabEntry() {
   const reduceMotion = useReducedMotion();
+  const still = usePhoneEffects() === "simple";
   const bar = useTabBar();
   const progress = useSharedValue(1);
   const side = useSharedValue(0);
@@ -37,6 +45,17 @@ export function useTabEntry() {
   const enter = useCallback(
     (from: TabBarTab, to: TabBarTab) => {
       const timingId = activeTiming()?.id;
+      if (still) {
+        scheduleOnUI(() => {
+          "worklet";
+          // Takes over an entry still waiting for its first frame, or one sliding.
+          entries.set(entries.get() + 1);
+          side.set(0);
+          progress.set(1);
+        });
+        if (timingId !== undefined) timingTransitionEnd(timingId);
+        return;
+      }
       const direction = reduceMotion ? 0 : Math.sign(bar.indexOf(to) - bar.indexOf(from));
       const duration = reduceMotion ? ENTRY.fadeMs : ENTRY.slideMs;
       // From the layout effect of the commit showing the tab, so the UI thread mounts that commit
@@ -61,7 +80,7 @@ export function useTabEntry() {
         });
       });
     },
-    [bar, reduceMotion, progress, side, entries],
+    [bar, reduceMotion, still, progress, side, entries],
   );
 
   const style = useAnimatedStyle(() => ({

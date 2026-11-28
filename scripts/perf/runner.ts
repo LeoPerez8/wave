@@ -86,6 +86,12 @@ export interface RunOptions {
    * probe names. Needs a perf build, which reports the probe it applied.
    */
   readonly glass: GlassProbe | null;
+  /**
+   * Plays the saved queue before each scenario's steps (Now Playing's Play, then the sheet
+   * closed), so they run with a song playing, as on the owner's phones (#1559). Scenarios that
+   * play themselves (the soaks) or launch in their steps are left as they are.
+   */
+  readonly playing?: boolean;
   /** Records a Perfetto trace of each scenario into this folder. */
   readonly perfetto: { readonly dir: string; readonly config: string } | null;
   readonly out: string;
@@ -106,6 +112,17 @@ const memorySampleIterations = (samples: number | undefined, iterations: number)
     : new Set(
         Array.from({ length: samples }, (_, k) => Math.round((k * iterations) / (samples - 1))),
       );
+
+/** Now Playing opened on the saved queue, Play, and the sheet closed: `--playing`. */
+const PLAY_SAVED_QUEUE: readonly Action[] = [
+  { kind: "tap", target: { descPrefix: "Now playing:" } },
+  { kind: "tap", target: { desc: "Play" } },
+  { kind: "tap", target: { desc: "Close Now Playing" } },
+];
+
+/** Whether [action] starts the music itself. */
+const playsMusic = (action: Action): boolean =>
+  action.kind === "tap" && "desc" in action.target && action.target.desc === "Play";
 
 /** Thrown when a scenario can't go on; the runner records it and moves to the next. */
 class ScenarioError extends Error {}
@@ -596,6 +613,8 @@ export const runPerf = async (
       await ensureForeground();
       const setup =
         typeof scenario.setup === "function" ? scenario.setup(options.config) : scenario.setup;
+      if (options.playing === true && !(setup ?? []).some(playsMusic))
+        for (const action of PLAY_SAVED_QUEUE) await unmeasured(action);
       for (const action of setup ?? []) await unmeasured(action);
     };
     const traceName = `${run}-${scenario.name}-${variant}`;
@@ -699,6 +718,7 @@ export const runPerf = async (
       tabs: options.config.tabs,
       artist: options.config.artist,
       playlist: options.config.playlist,
+      playing: options.playing === true,
     },
     ...meta,
     ...(options.compile === "baseline" ? { artProfile } : {}),
