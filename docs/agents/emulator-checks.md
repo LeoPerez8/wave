@@ -59,6 +59,16 @@ Default sizes, the reference phone's:
 | Plays over the last year, a fifth of them streamed                    | 12,000                        | `--plays`     |
 | Favorites                                                             | 150                           | `--favorites` |
 | Followed artists                                                      | 5                             | `--follows`   |
+| Releases cached for each followed artist                              | 3                             | `--releases`  |
+| Songs in the saved queue, whose files play through                    | 20                            | `--queue`     |
+
+Each followed artist (the first five artists) has three releases cached as a Follows check leaves
+them, checked at the seed's time: its first Library album and two singles matched on YT Music. So
+Home shows the "New from artists you follow" row offline, and each return to Home runs its
+`read release listening` read, as on the reference phone. The check isn't due for 12 hours, so
+it asks Deezer nothing. The saved queue is the first 20 songs. Their files hold every frame of
+silent audio (about 1 MB each, the others about 1 KB), so a song can keep playing through a
+run, and Wave opens on it paused, its mini player showing.
 
 `--scale 0.1` shrinks every default for a quick seed. Every name is generated, the same every run:
 the first artist on Artists is `Amber Ainsley` and the first playlist on Playlists is `Archive`
@@ -74,8 +84,53 @@ before measuring. Playlists' YT Music entries carry generated video ids, but Wav
 pre-download still went to the network on the seeded Library, so turn the emulator's network off
 when a measurement must not include it.
 
+`perf.ts run --playing` (and `emulator-check --playing`) opens Now Playing from the mini player,
+taps Play and closes the sheet before each scenario's steps, so they run with a song playing. The
+soaks, which play themselves, and the scenarios that launch in their steps are left as they are.
+The run's `runner.playing` records it, and `compare` warns when two runs differ in it. The
+instance needs audio for that: boot it without `-no-audio` (the weak profile below does).
+
 A read-only instance writes nothing back, so seed it again after each boot. The seed doesn't cover
 artwork (no file has a cover) or lyrics.
+
+## The weak-phone profile (#1559)
+
+The AVDs' defaults draw like a strong phone. The weak reference phone (Xiaomi 25118PC98G, Android
+15, "Phone effects: simple") is slower. Boot this profile, meant to stand in for it, when a
+ticket measures for the weak phone, as a read-only instance beside any other session's:
+
+```sh
+node scripts/perf/weakEmulator.ts --avd wave-marquee --port 5560
+```
+
+It boots the AVD read-only with no window but with audio, gives the guest `-cores 2`, 4 GB and
+`-gpu swiftshader_indirect` (drawn on the CPU), and pins the emulator's process to 2 of the PC's
+logical CPUs, one per physical core, leaving the first core free (Windows process affinity on its
+`qemu-system` process). `--cores`, `--host-cpus`, `--gpu` and `--memory` change one value for a
+calibration. It prints the line to label results with, such as
+`wave-marquee, weak profile: 2 cores on 2 host CPUs, GPU swiftshader_indirect, 4096 MB`.
+
+Then install, seed and measure on `emulator-5560` as above, with `--playing`. Its numbers beside
+the Xiaomi's, on the same steps:
+
+| Step (median)                             | Xiaomi, 0.98.1-ti log | Weak profile, 0.98.1 (emulator) |
+| ----------------------------------------- | --------------------- | ------------------------------- |
+| Tab switch: response / first frame        | 251 / 300 ms          | not measured yet                |
+| Push: response / first frame              | 546 / 608 ms          | not measured yet                |
+| Longest UI gap, return to Home            | 416–516 ms            | not measured yet                |
+| Longest UI gap, switch to Library         | 117–132 ms            | not measured yet                |
+| `read release listening` on a Home return | 160–180 ms            | not measured yet                |
+
+**The profile's values aren't calibrated yet.** #1559 couldn't take the PC's emulator in its
+run, so 2 cores on 2 host CPUs is a starting point, not a fit. The first ticket that boots it
+runs `tab-switch` and `push-settings` with `--playing` on 0.98.1, fills the column from the app
+log (`Slow tab`, `Tab to … missed N frames (longest gap …; UI)`,
+`JS blocked … by read release listening`), and moves `--host-cpus` (1 to 3) and `--gpu` until
+the column sits near the Xiaomi's. It then records the values in `WEAK_PROFILE`
+(`scripts/perf/weakEmulator.ts`), here and in `docs/performance/1559-weak-emulator-profile.md`.
+
+The profile is a stand-in. Its results are emulator results: label them as such, and keep a
+criterion that names the Xiaomi unverified until the phone measures it (#1550).
 
 ## The emulator check (#1359)
 
@@ -130,5 +185,5 @@ AVD on its own port (`emulator -avd <name> -read-only -no-window -no-audio -port
   `scripts/clean-worktrees.sh` frees space.
 - The `alarm-api*` and `autosync-*` AVDs belong to other projects, so leave them alone.
 - T3 starts emulators with `-no-audio`, so a real song match is unlikely. Mark that criterion
-  unverified.
+  unverified. The seed's songs are silent, so they can't be matched either.
 - Local builds have updates off, so a real update check needs an arm64 device and a CI APK.

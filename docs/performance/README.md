@@ -74,7 +74,7 @@ node scripts/perf/perf.ts run --dry-run             # the whole pipeline on a si
   `push-*` routes except `push-artist`, `push-appearance` and `hold-song`. Each scenario starts by
   bringing Wave forward and tapping Home. Before each step it brings Wave back with
   `monkey -p dev.leoperez.wave 1` if another app is in front. A step that another app came in
-  front of is thrown away and played again, up to three times. The run refuses `--apk`,
+  front of is thrown away and played again, up to three times. The run refuses `--apk`, `--playing`,
   `--compile` and `--glass`, and it reads no perf-build marks, because it never clears the log.
 - `--locale pt-BR`: finds the targets by Core's Brazilian Portuguese labels (`Início`, `Ajustes`,
   `Voltar`…) on a phone set to Portuguese.

@@ -1,12 +1,14 @@
 // Seeds an emulator with a Library the reference phone's size (docs/agents/emulator-checks.md).
 //   node scripts/perf/seed.ts [--serial <s>] [--scale <f>] [--songs <n>] [--artists <n>]
 //        [--albums <n>] [--playlists <n>] [--entries <n>] [--videos <n>] [--plays <n>]
-//        [--follows <n>] [--favorites <n>] [--stale] [--keep-music] [--no-launch]
+//        [--follows <n>] [--releases <n>] [--queue <n>] [--favorites <n>] [--stale]
+//        [--keep-music] [--no-launch]
 //        [--local <dir>]
 //
 // Writes tagged MP3s under Music/Wave Seed and a database holding them (through the
 // client's migrations and store), pushes both with `adb root`, and launches Wave on it.
-// Every name in it is generated. --stale gives the database other modified times than
+// Every name in it is generated. The followed artists have releases cached as a check left
+// them, and a saved queue of songs that play through waits paused (perf.ts --playing plays it). --stale gives the database other modified times than
 // the files', so the scan at launch reads every file again (the no-duplicates check).
 // --local writes the files and the database to <dir> and touches no device.
 import { execFileSync } from "node:child_process";
@@ -44,6 +46,8 @@ const { values } = parseArgs({
     videos: { type: "string" },
     plays: { type: "string" },
     follows: { type: "string" },
+    releases: { type: "string" },
+    queue: { type: "string" },
     favorites: { type: "string" },
     stale: { type: "boolean", default: false },
     "keep-music": { type: "boolean", default: false },
@@ -68,6 +72,9 @@ const size: ReferenceSize = {
   plays: sized(values.plays, REFERENCE_SIZE.plays),
   follows: values.follows === undefined ? REFERENCE_SIZE.follows : sized(values.follows, 0),
   favorites: sized(values.favorites, REFERENCE_SIZE.favorites),
+  releasesPerFollow:
+    values.releases === undefined ? REFERENCE_SIZE.releasesPerFollow : sized(values.releases, 0),
+  queue: values.queue === undefined ? REFERENCE_SIZE.queue : sized(values.queue, 0),
 };
 
 const started = Date.now();
@@ -93,7 +100,8 @@ const staged = join(local, SEED_FOLDER);
 step(
   `Seeding ${size.songs} songs, ${size.artists} artists, ${size.albums} albums, ` +
     `${size.playlistEntries} playlist entries in ${size.playlists} playlists, ` +
-    `${size.knownVideos} known videos, ${size.plays} plays`,
+    `${size.knownVideos} known videos, ${size.plays} plays, ${size.follows} followed artists ` +
+    `with ${size.releasesPerFollow} releases each, a queue of ${size.queue}`,
 );
 rmSync(local, { recursive: true, force: true });
 for (const song of catalogue.songs) {

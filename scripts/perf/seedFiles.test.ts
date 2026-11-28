@@ -62,6 +62,22 @@ describe("mp3File", () => {
   it("stays small whatever the song's length", () => {
     assert.ok(mp3File(song).length < 2_000);
   });
+
+  // The saved queue's songs play through during a run (#1559), so they hold every frame.
+  it("holds every frame of an audible song, so it plays for its whole length", () => {
+    const bytes = mp3File({ ...song, audible: true });
+    const { end } = readId3(bytes);
+    assert.equal(bytes.length - end, song.frames * 104);
+    for (const frame of [1, 2, song.frames - 1])
+      assert.deepEqual(
+        [...bytes.subarray(end + frame * 104, end + frame * 104 + 4)],
+        [0xff, 0xfb, 0x10, 0xc0],
+        `frame ${frame}`,
+      );
+    const view = new DataView(bytes.buffer, bytes.byteOffset + end + 25);
+    assert.equal(view.getUint32(4), song.frames);
+    assert.equal(view.getUint32(8), song.frames * 104);
+  });
 });
 
 describe("mp3DurationMs", () => {

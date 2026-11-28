@@ -131,8 +131,8 @@ describe("runPerf read-only, on a phone that holds a real user's data (#1550)", 
     assert.deepEqual(device.commands, []);
   });
 
-  it("refuses an ART compile or a glass probe, before touching the phone", async () => {
-    for (const overrides of [{ compile: "speed" }, { glass: "off" as const }]) {
+  it("refuses an ART compile, a glass probe or playing music, before touching the phone", async () => {
+    for (const overrides of [{ compile: "speed" }, { glass: "off" as const }, { playing: true }]) {
       const device = new FakeDevice({ perfBuild: false });
       await assert.rejects(
         runPerf(
@@ -573,6 +573,29 @@ describe("runPerf on the simulated phone", () => {
     assert.ok(taps.includes("input tap 240 550"));
     assert.ok(taps.includes("input tap 720 2570"));
     assert.equal(device.playing, true);
+  });
+
+  it("plays the saved queue before each scenario's steps with --playing, Now Playing closed again (#1559)", async () => {
+    const device = new FakeDevice();
+    const { out } = await runPerf(
+      device,
+      options("playing", { scenarios: ["tab-switch", "screen-off"], playing: true }),
+    );
+    const { steps, errors } = readResults(readFileSync(out, "utf8"));
+    assert.deepEqual(errors, []);
+    assert.ok(steps.some((step) => step.scenario === "tab-switch"));
+    assert.equal(device.playing, true);
+    // The tab switches ran with music playing, the sheet closed before them.
+    const taps = device.commands.filter((command) => command.startsWith("input tap"));
+    assert.ok(taps.length > 0);
+    const run = readResults(readFileSync(out, "utf8")).run;
+    assert.equal(run?.runner.playing, true);
+  });
+
+  it("leaves the player paused without --playing", async () => {
+    const device = new FakeDevice();
+    await runPerf(device, options("paused", { scenarios: ["tab-switch"] }));
+    assert.equal(device.playing, false);
   });
 
   it("counts JS wake-ups per minute with the screen off and music playing, apart from the return (#712)", async () => {

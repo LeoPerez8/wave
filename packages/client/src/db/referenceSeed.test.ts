@@ -2,8 +2,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { sql } from "drizzle-orm";
 import initSqlJs from "sql.js";
+import * as Effect from "effect/Effect";
+import { savedQueueState } from "@wave/core";
+
+import { databaseFollowStore } from "../follows/followStore.ts";
+import { readHomeFollowSnapshot } from "../follows/homeFollowSnapshot.ts";
 
 import { creditSplits } from "./credits.ts";
+import { readFollowReleases } from "./followReleases.ts";
+import { loadPlayback } from "./playback.ts";
 import { selectKnownVideos } from "./mixKnown.ts";
 import {
   REFERENCE_SIZE,
@@ -27,6 +34,8 @@ const SMALL: ReferenceSize = {
   plays: 400,
   follows: 3,
   favorites: 10,
+  releasesPerFollow: 2,
+  queue: 5,
 };
 
 const ROOT = "/storage/emulated/0/Music";
@@ -122,7 +131,60 @@ test("the default size is the reference phone's", () => {
       albums: REFERENCE_SIZE.albums,
       playlistEntries: REFERENCE_SIZE.playlistEntries,
       knownVideos: REFERENCE_SIZE.knownVideos,
+      plays: REFERENCE_SIZE.plays,
+      follows: REFERENCE_SIZE.follows,
     },
-    { songs: 3_000, artists: 900, albums: 1_500, playlistEntries: 26_700, knownVideos: 20_500 },
+    {
+      songs: 3_000,
+      artists: 900,
+      albums: 1_500,
+      playlistEntries: 26_700,
+      knownVideos: 20_500,
+      plays: 12_000,
+      follows: 5,
+    },
+  );
+});
+
+test("each followed artist has releases checked at the seed's time, so Home shows them offline", async () => {
+  const { db } = await seeded();
+  const cache = readFollowReleases(db);
+  assert.equal(cache.artists.length, SMALL.follows);
+  for (const artist of cache.artists) {
+    assert.equal(artist.releases.length, SMALL.releasesPerFollow);
+    // Not due for 12 hours: Home's check asks Deezer nothing.
+    assert.equal(artist.checkedAt, NOW);
+  }
+  const snapshot = await Effect.runPromise(
+    readHomeFollowSnapshot(databaseFollowStore(db), "", NOW),
+  );
+  // At least one card per follow: its YT Music release, with the Library's when unplayed.
+  assert.ok(
+    snapshot.known.releases.length >= SMALL.follows,
+    `${snapshot.known.releases.length} release cards`,
+  );
+  // Some release is a Library album, so the listening read has an album to look into.
+  const listening = await Effect.runPromise(
+    databaseFollowStore(db).followReleaseListening(cache.artists.flatMap((a) => a.releases)),
+  );
+  assert.ok(listening.releases.some((r) => typeof r.libraryAlbumId === "number"));
+});
+
+test("a saved queue of the seed's audible songs waits paused, for a run to play", async () => {
+  const { db, catalogue } = await seeded();
+  assert.equal(catalogue.queue.length, SMALL.queue);
+  for (const index of catalogue.queue) assert.equal(catalogue.songs[index]!.audible, true);
+  assert.equal(catalogue.songs.filter((song) => song.audible).length, SMALL.queue);
+  const saved = loadPlayback(db);
+  assert.ok(saved !== null);
+  assert.equal(saved.positionMs, 0);
+  const state = savedQueueState(saved.parts);
+  assert.ok(state !== null);
+  assert.equal(state.index, 0);
+  const paths = db.all<{ id: number; path: string }>(sql`SELECT id, path FROM tracks`);
+  const pathOf = new Map(paths.map((row) => [String(row.id), row.path]));
+  assert.deepEqual(
+    state.entries.map((entry) => pathOf.get(entry.trackId)),
+    catalogue.queue.map((index) => `${ROOT}/${catalogue.songs[index]!.file}`),
   );
 });
