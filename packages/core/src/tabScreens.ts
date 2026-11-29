@@ -5,7 +5,7 @@
  * of the latest tabs are kept.
  */
 import type { EffectsVerdict, PhoneEffects } from "./phoneEffects.ts";
-import { MAX_TABS } from "./tabBar.ts";
+import { MAX_TABS, type TabBarTab } from "./tabBar.ts";
 
 /**
  * How hidden tab screens are kept. Which is best is measured (docs/performance/304-warmed-tabs.md,
@@ -23,6 +23,13 @@ export interface TabScreens {
    * so showing it again neither attaches nor redraws its views.
    */
   readonly keepLayout: boolean;
+  /**
+   * Home alone stays attached and laid out while another tab shows (#1572), unseen at opacity 0,
+   * out of touches and screen readers, so a return to it neither re-attaches nor redraws its
+   * tree (on the Xiaomi, 155 to 179 ms and 215 to 265 ms of one UI frame). The other tabs keep
+   * [detach], [keepLayout] and [freeze]. Under `overlay` every tab is kept that way already.
+   */
+  readonly overlayHome: boolean;
   /**
    * Freeze a hidden tab's React tree: no renders until it shows again, when
    * the updates it missed render once (#1358). Off by default since #1535: showing a frozen
@@ -50,6 +57,7 @@ export interface TabScreens {
 const DEFAULT_TAB_SCREENS: TabScreens = {
   detach: true,
   keepLayout: false,
+  overlayHome: false,
   freeze: false,
   freezeStacks: true,
   followHidden: false,
@@ -83,7 +91,8 @@ export const defaultTabScreens = (effects: PhoneEffects): TabScreens =>
 /**
  * The choices [value] names, separated by commas or spaces: `detach` or
  * `attach`, `keep-layout` or `display-none`, `freeze` or `thaw`, `freeze-stacks` or
- * `thaw-stacks`, `follow` or `pause`, `retain=<n>`, and `overlay` for `attach,keep-layout`.
+ * `thaw-stacks`, `follow` or `pause`, `home-overlay` or `home-detach`, `retain=<n>`, and `overlay`
+ * for `attach,keep-layout`.
  * Anything not named, unknown or out of range stays at the default of a phone drawing [effects].
  */
 export const parseTabScreens = (
@@ -102,13 +111,23 @@ export const parseTabScreens = (
       screens = { ...screens, freeze: token === "freeze" };
     else if (token === "freeze-stacks" || token === "thaw-stacks")
       screens = { ...screens, freezeStacks: token === "freeze-stacks" };
+    else if (token === "home-overlay" || token === "home-detach")
+      screens = { ...screens, overlayHome: token === "home-overlay" };
     else if (token === "follow" || token === "pause")
       screens = { ...screens, followHidden: token === "follow" };
     else if (retain !== undefined && Number(retain) >= 1)
       screens = { ...screens, retain: Number(retain) };
   }
-  return screens.detach ? screens : { ...screens, freeze: false };
+  // Attached, every tab stays in the window: Home needs no way of its own.
+  return screens.detach ? screens : { ...screens, freeze: false, overlayHome: false };
 };
+
+/**
+ * Whether [tab] stays in the window, laid out and unseen, while another tab shows: every tab
+ * under `overlay`, Home alone under `home-overlay` (#1572), none otherwise.
+ */
+export const overlaidTab = (screens: TabScreens, tab: TabBarTab): boolean =>
+  (screens.keepLayout && !screens.detach) || (screens.overlayHome && tab === "index");
 
 /**
  * How Settings › Developer can keep hidden tabs from the next start, over the phone's default
@@ -122,6 +141,7 @@ export const TAB_SCREENS_CHOICES = [
   "keep-layout",
   "attach",
   "overlay",
+  "home-overlay",
 ] as const;
 export type TabScreensChoice = (typeof TAB_SCREENS_CHOICES)[number];
 
@@ -133,6 +153,8 @@ const CHOICE_TOKENS: Record<TabScreensChoice, string> = {
   "keep-layout": "detach,keep-layout,thaw",
   attach: "attach,display-none",
   overlay: "attach,keep-layout",
+  // Home alone; the other tabs as the phone keeps them (#1572).
+  "home-overlay": "home-overlay",
 };
 
 const isChoice = (value: string | null): value is TabScreensChoice =>
@@ -164,6 +186,7 @@ export const describeTabScreens = (screens: TabScreens): string =>
     screens.detach ? "detach" : "attach",
     screens.keepLayout ? "keep-layout" : "display-none",
     ...(screens.detach ? [screens.freeze ? "freeze" : "thaw"] : []),
+    ...(screens.overlayHome ? ["home-overlay"] : []),
     ...(screens.freezeStacks ? [] : ["thaw-stacks"]),
     ...(screens.followHidden ? ["follow"] : []),
     `retain=${screens.retain}`,

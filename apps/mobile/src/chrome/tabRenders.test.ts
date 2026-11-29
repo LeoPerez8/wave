@@ -48,7 +48,8 @@ const [{ renderTabScreens }] = await loadWithStubs<[typeof import("./tabScreens.
            const id = setTimeout(() => setFrozen(freeze), 0);
            return () => clearTimeout(id);
          }, [freeze]);
-         const name = children.props.name;
+         // The tab's content, or under the view that hides an overlaid Home (#1572).
+         const name = children.props.name ?? children.props.children.props.name;
          useEffect(() => {
            if (freeze && frozen) globalThis.__tabRendersTest.frozen.add(name);
            else globalThis.__tabRendersTest.frozen.delete(name);
@@ -420,4 +421,92 @@ test("an overlaid hidden tab stays in the window, laid out, unseen and out of to
   );
   assert.equal(detached.props.activityState, 0);
   assert.equal(flat(detached.props.style).opacity, undefined);
+});
+
+/** A weak phone keeping Home alone in the window while another tab shows (#1572). */
+const HOME_OVERLAY = parseTabScreens("home-overlay", "simple");
+
+test("under home-overlay Home stays in the window, laid out, unseen and out of touches; the others freeze as before (#1572)", () => {
+  const renderFn = renderTabScreens(["index", "library"], HOME_OVERLAY);
+  const descriptor = (name: string) =>
+    ({
+      route: { key: `${name}-key`, name },
+      options: {},
+      navigation: {},
+      render: () => createElement("screen", { name }),
+    }) as unknown as Parameters<typeof renderFn>[0];
+  const slot = (isFocused: boolean) =>
+    ({ isFocused, loaded: true, index: 0, detachInactiveScreens: true }) as Parameters<
+      typeof renderFn
+    >[1];
+  const flat = (style: unknown): Record<string, unknown> =>
+    Object.assign({}, ...[style].flat(Infinity).filter(Boolean));
+  type Element = { props: Record<string, unknown> & { children?: unknown } };
+  const screenOf = (rendered: unknown): Element => (rendered as Element).props.children as Element;
+  // Home's hiding sits on a view inside its native screen, which can't take touches' choice.
+  const coverOf = (screen: Element): Element => screen.props.children as Element;
+
+  const hiddenHome = screenOf(renderFn(descriptor("index"), slot(false)));
+  const shownHome = screenOf(renderFn(descriptor("index"), slot(true)));
+  // A native screen in the native container, attached below the tab on top.
+  assert.equal(hiddenHome.props.enabled, true);
+  assert.equal(hiddenHome.props.activityState, 1);
+  assert.equal(hiddenHome.props.freezeOnBlur, false);
+  assert.equal(flat(hiddenHome.props.style).position, "absolute");
+  assert.equal(flat(hiddenHome.props.style).display, undefined);
+  assert.equal(coverOf(hiddenHome).props.pointerEvents, "none");
+  assert.equal(coverOf(hiddenHome).props.importantForAccessibility, "no-hide-descendants");
+  assert.equal(coverOf(hiddenHome).props.accessibilityElementsHidden, true);
+  assert.equal(flat(coverOf(hiddenHome).props.style).opacity, 0);
+  assert.equal(shownHome.props.activityState, 2);
+  assert.equal(coverOf(shownHome).props.pointerEvents, "auto");
+  assert.equal(flat(coverOf(shownHome).props.style).opacity, undefined);
+  // The same tree either way, so showing Home again mounts nothing.
+  assert.equal(coverOf(shownHome).type, coverOf(hiddenHome).type);
+
+  const hiddenLibrary = screenOf(renderFn(descriptor("library"), slot(false)));
+  const weakLibrary = screenOf(
+    renderTabScreens(["index", "library"], WEAK)(descriptor("library"), slot(false)),
+  );
+  assert.equal(hiddenLibrary.props.enabled, true);
+  assert.equal(hiddenLibrary.props.activityState, 0);
+  assert.equal(hiddenLibrary.props.freezeOnBlur, true);
+  assert.deepEqual(flat(hiddenLibrary.props.style), flat(weakLibrary.props.style));
+});
+
+test("under home-overlay Home isn't frozen while hidden, the other tabs are, and switches render nothing (#1572)", async () => {
+  const tabs = await mount(HOME_OVERLAY);
+  try {
+    await tabs.show("library");
+    assert.deepEqual(harness.frozenNow(), ["albums"]);
+    assert.deepEqual(await rendersDuring(() => tabs.show("index")), []);
+    assert.deepEqual(harness.frozenNow(), ["library", "albums"]);
+    assert.deepEqual(await rendersDuring(() => tabs.show("library")), []);
+    assert.deepEqual(await rendersDuring(() => tabs.show("albums")), []);
+    assert.deepEqual(await rendersDuring(() => tabs.show("index")), []);
+  } finally {
+    await tabs.close();
+  }
+});
+
+test("under home-overlay nested routes and a re-tap's pop work as before (#1572)", async () => {
+  const tabs = await mount(HOME_OVERLAY);
+  try {
+    await tabs.show("library");
+    const pushed: NestedState = { index: 1, routes: [{ name: "index" }, { name: "album/[id]" }] };
+    assert.deepEqual(await rendersDuring(() => tabs.change("library", { state: pushed })), [
+      "library",
+    ]);
+    await tabs.show("index");
+    await tabs.show("albums");
+    assert.deepEqual(await rendersDuring(() => tabs.show("library")), []);
+    assert.equal(tabs.depth("library"), 2);
+    const root: NestedState = { index: 0, routes: [{ name: "index" }] };
+    assert.deepEqual(await rendersDuring(() => tabs.change("library", { state: root })), [
+      "library",
+    ]);
+    assert.equal(tabs.depth("library"), 1);
+  } finally {
+    await tabs.close();
+  }
 });

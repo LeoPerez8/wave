@@ -1,6 +1,7 @@
 import {
   describeTabScreens,
   keepTabs,
+  overlaidTab,
   sameKeptTabs,
   TAB_PATH,
   tabScreensEffects,
@@ -26,7 +27,7 @@ import {
   type ComponentProps,
   type ReactNode,
 } from "react";
-import { StyleSheet } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { Screen } from "react-native-screens";
 
 import { measuredVerdict } from "@/glass/phoneEffects";
@@ -55,7 +56,7 @@ import { useThemeColor } from "@/theme/useThemeColor";
  * Settings › Developer's choice (`storedTabScreensChoice`, #1566) picks another from the next
  * start, so an installed release can compare them on the phone itself; `overlay` keeps a hidden
  * tab attached and laid out under the shown one at opacity 0, so its return neither attaches nor
- * redraws its views. A bundle built with `EXPO_PUBLIC_WAVE_TABS` (e.g. `keep-layout`, `attach`,
+ * redraws its views, and `home-overlay` keeps only Home that way (#1572). A bundle built with `EXPO_PUBLIC_WAVE_TABS` (e.g. `keep-layout`, `attach`,
  * `freeze`, `retain=3`) picks another over both, for the comparisons in docs/performance/1535-tabs-mode.md
  * and 1557-weak-hidden-tabs.md. `perf/memoryGuards.test.ts` keeps both defaults.
  */
@@ -275,27 +276,46 @@ export const renderTabScreens =
     const { lazy = true } = descriptor.options;
     // A kept tab renders hidden even before its first visit: a warmed one (`warmTabScreen`).
     if (!isFocused && (isTab(name) ? !kept.includes(name) : lazy && !loaded)) return null;
-    // Attached and laid out (`overlay`, #1566), a hidden tab stays in the window under the shown
-    // one, at opacity 0 (which the RenderThread skips), out of touches and screen readers.
-    const overlaid = screens.keepLayout && !screens.detach && !isFocused;
-    const look = screens.keepLayout
-      ? [styles.laidOut, isFocused ? styles.front : styles.back, overlaid && styles.unseen]
-      : [styles.screen, isFocused ? styles.focused : styles.unfocused];
-    const content = (
+    // Attached and laid out (`overlay`, #1566; Home alone under `home-overlay`, #1572), a hidden
+    // tab stays in the window under the shown one, at opacity 0 (which the RenderThread skips),
+    // out of touches and screen readers.
+    const inWindow = isTab(name)
+      ? overlaidTab(screens, name)
+      : screens.keepLayout && !screens.detach;
+    const overlaid = inWindow && !isFocused;
+    const look =
+      screens.keepLayout || inWindow
+        ? [styles.laidOut, isFocused ? styles.front : styles.back]
+        : [styles.screen, isFocused ? styles.focused : styles.unfocused];
+    const hiding = {
+      pointerEvents: overlaid ? "none" : "auto",
+      importantForAccessibility: overlaid ? "no-hide-descendants" : "auto",
+      accessibilityElementsHidden: overlaid,
+    } as const;
+    const tabContent = (
       <TabContent name={name} descriptor={descriptor} childState={childStateOf(descriptor.route)} />
+    );
+    // In the native container (the other tabs detach), a screen can't take touches' choice: an
+    // overlaid Home is hidden by a view inside it, there whether it shows or not.
+    const covered = inWindow && screens.detach;
+    const content = covered ? (
+      <View style={[styles.cover, overlaid && styles.unseen]} collapsable={false} {...hiding}>
+        {tabContent}
+      </View>
+    ) : (
+      tabContent
     );
     return (
       <TabShown key={descriptor.route.key} focused={isFocused}>
         <Screen
           enabled={screens.detach}
           // Without `detach`, react-native-screens hides an inactive screen with `display: none`;
-          // an overlaid one stays active, hidden only by its opacity.
-          activityState={isFocused || overlaid ? 2 : 0}
-          freezeOnBlur={screens.freeze}
-          style={look}
-          pointerEvents={overlaid ? "none" : "auto"}
-          importantForAccessibility={overlaid ? "no-hide-descendants" : "auto"}
-          accessibilityElementsHidden={overlaid}
+          // an overlaid one stays active, hidden only by its opacity. In the native container an
+          // overlaid Home stays attached below the tab on top (1), so that tab stays the top one.
+          activityState={isFocused ? 2 : overlaid ? (screens.detach ? 1 : 2) : 0}
+          freezeOnBlur={screens.freeze && !inWindow}
+          style={covered ? look : [look, overlaid && styles.unseen]}
+          {...(covered ? {} : hiding)}
           onLayout={
             PERF_ENABLED
               ? () => {
@@ -326,4 +346,5 @@ const styles = StyleSheet.create({
   front: { zIndex: 1 },
   back: { zIndex: -1 },
   unseen: { opacity: 0 },
+  cover: { flex: 1 },
 });
