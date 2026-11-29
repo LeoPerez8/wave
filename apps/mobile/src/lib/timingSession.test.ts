@@ -777,7 +777,10 @@ test("a JS block reported while a tap waits for its frame on screen still counts
   session.drawn(id, 1_627);
   waited();
   waited();
-  assert.match(lines.find((line) => line.startsWith("Slow tab"))!, /longest JS block 300 ms/);
+  assert.match(
+    lines.find((line) => line.startsWith("Slow tab"))!,
+    /longest JS block 300 ms/,
+  );
 });
 
 test("a step's first frame counts from its own first commit, not one before it began (#1569)", () => {
