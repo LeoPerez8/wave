@@ -25,6 +25,7 @@ import {
   mixSectionOfId,
   parseDiscoverMixes,
   parseMixesShown,
+  readMixSliders,
   rerankedDiscoverMixes,
   savedDiscoverMix,
   storedDiscoverMixes,
@@ -90,6 +91,7 @@ import { runGenreMixBuild } from "./genreMixBuild";
 import { forgetRenamedGenreMixes } from "./renamedGenreMixes";
 import { queueMixArtistGenres, type ArtistLookupMeter } from "./mixArtistGenreLookup";
 import { knownLibraryFinder } from "@/ytmusic/libraryFinder";
+import { createMixReranker, sameSliders } from "./mixRerank";
 
 export type { MixSectionId } from "./discoverMixLevel";
 
@@ -147,9 +149,8 @@ const rankedAt = new WeakMap<DiscoverMixes, MixSliders>();
 
 /** Saves [built] as [id]'s mixes, with the sliders they were ranked at. */
 const saveBuilt = (id: MixSectionId, built: DiscoverMixes): void => {
-  const mixSection = SECTIONS[id];
-  mixSection.saved.set(built);
-  mixSection.rankedWith = rankedAt.get(built) ?? null;
+  SECTIONS[id].saved.set(built);
+  reranker.saved(id, rankedAt.get(built) ?? null);
 };
 
 /** Builds use the last completed indexes; derivations warm separately on focus. */
@@ -209,63 +210,50 @@ const rerankedOf = (id: MixSectionId, saved: DiscoverMixes) =>
     return { mixes: rerankedDiscoverMixes(saved, mixes), sliders };
   });
 
-/** Whether two settings of the sliders are the same. */
-const sameSliders = (a: MixSliders | null, b: MixSliders): boolean =>
-  a !== null && a.faithfulness === b.faithfulness && a.popularity === b.popularity;
-
 /**
- * Re-ranks [id]'s saved mixes at its sliders now (`rerankedOf`), at once
+ * Re-ranks a row's saved mixes at the sliders now (`rerankedOf`), at once
  * and offline, and saves them as the same build, so Home's tiles and the
- * mix pages crossfade to them. One at a time: sliders moved while it or a
- * build goes on re-rank once more after it, when they differ from those it
- * ranked at. The re-ranked set replaces itself in what a refresh avoids.
+ * mix pages crossfade to them; only when the sliders differ from those the
+ * saved mixes were ranked at, which are kept with them (`mixRerank`). The
+ * re-ranked set replaces itself in what a refresh avoids.
  */
-const rerank = (id: MixSectionId): void => {
-  if (!buildableRows().includes(id)) return;
-  const mixSection = SECTIONS[id];
-  const saved = mixSection.saved.get();
-  if (mixSection.building.get() || mixSection.reranking) {
-    mixSection.rerankAfter = true;
-    return;
-  }
-  if (saved === null || sameSliders(mixSection.rankedWith, discoverSlidersNow())) return;
-  mixSection.reranking = true;
-  void appRuntime
-    .runPromise(
-      settledTurnEffect.pipe(
-        Effect.andThen(Effect.result(rerankedOf(id, saved))),
-        namedWork("Home mixes rerank"),
-      ),
-    )
-    .then((result) => {
-      if (!Result.isSuccess(result)) return;
-      // A build, a refresh or an Undo saved others meanwhile: they say what they're ranked at.
-      if (mixSection.saved.get() !== saved) {
-        mixSection.rerankAfter = true;
-        return;
-      }
-      const { mixes, sliders } = result.success;
-      // Unchanged or not, the saved mixes are what the sliders now rank.
-      mixSection.rankedWith = sliders;
-      if (mixes === saved) return;
-      mixSection.saved.set(mixes);
-      mixSection.shown.set(mixesShown(mixSection.shown.get(), mixes, Date.now()));
-    })
-    .finally(() => {
-      mixSection.reranking = false;
-      rerankAfterward(id);
-    });
-};
+const reranker = createMixReranker<MixSectionId, DiscoverMixes>({
+  buildable: (id) => buildableRows().includes(id),
+  slidersNow: discoverSlidersNow,
+  saved: (id) => SECTIONS[id].saved.get(),
+  building: (id) => SECTIONS[id].building.get(),
+  rankedWith: {
+    get: (id) => SECTIONS[id].rankedWith.get(),
+    set: (id, sliders) => SECTIONS[id].rankedWith.set(sliders),
+  },
+  rank: (id, saved) => {
+    const startedAt = Date.now();
+    return appRuntime
+      .runPromise(
+        settledTurnEffect.pipe(
+          Effect.andThen(Effect.result(rerankedOf(id, saved))),
+          namedWork("Home mixes rerank"),
+        ),
+      )
+      .then((result) => {
+        appLog(
+          "info",
+          "WaveTiming",
+          `${discoverRowTitle(id)} rerank ${Result.isSuccess(result) ? "done" : "failed"} after=${Date.now() - startedAt}ms`,
+        );
+        return Result.isSuccess(result)
+          ? { ranked: true as const, ...result.success }
+          : { ranked: false as const };
+      });
+  },
+  save: (id, mixes) => {
+    const mixSection = SECTIONS[id];
+    mixSection.saved.set(mixes);
+    mixSection.shown.set(mixesShown(mixSection.shown.get(), mixes, Date.now()));
+  },
+});
 
-/** After a build or a re-rank: the re-rank sliders moved meanwhile asked for. */
-const rerankAfterward = (id: MixSectionId): void => {
-  const mixSection = SECTIONS[id];
-  if (!mixSection.rerankAfter) return;
-  mixSection.rerankAfter = false;
-  rerank(id);
-};
-
-setMixSlidersListener(rerank);
+setMixSlidersListener(reranker.rerank);
 
 /**
  * Builds Artist mixes from the owner's all-time most played artists, picked
@@ -560,12 +548,12 @@ interface MixSection {
   readonly failed: ExternalStore<boolean>;
   /** After a build that made no mixes: no build before then (ms since the epoch). */
   retryAt: number | null;
-  /** The sliders the saved mixes were last ranked at; null: not known (saved before this launch). */
-  rankedWith: MixSliders | null;
-  /** A re-rank going on (`rerank`). */
-  reranking: boolean;
-  /** Sliders moved while a build or a re-rank went on: re-rank after it. */
-  rerankAfter: boolean;
+  /**
+   * The sliders the saved mixes were last ranked at, kept with them so
+   * mixes loaded at startup don't re-rank (#1564); null: not known (saved
+   * by a Wave from before it, or put back by an Undo).
+   */
+  readonly rankedWith: PersistedSetting<MixSliders | null>;
 }
 
 const flag = (key: string) =>
@@ -591,9 +579,16 @@ const section = (key: string, nothingRetryMs: number, keepEmpty = false): MixSec
   building: makeExternalStore(false),
   failed: makeExternalStore(false),
   retryAt: null,
-  rankedWith: null,
-  reranking: false,
-  rerankAfter: false,
+  rankedWith: persistedSetting<MixSliders | null>({
+    key: `${key}.rankedWith`,
+    read: (stored) => (stored === null ? null : readMixSliders(stored)),
+    // Kept at the defaults too: nothing kept means not known.
+    write: (sliders) =>
+      sliders === null
+        ? null
+        : JSON.stringify({ faithfulness: sliders.faithfulness, popularity: sliders.popularity }),
+    equals: (a, b) => (a === null || b === null ? a === b : sameSliders(a, b)),
+  }),
 });
 
 const SECTIONS: Record<MixSectionId, MixSection> = {
@@ -677,7 +672,7 @@ const refresh = (played: boolean, onlyEmpty = false): void => {
       })
       .finally(() => {
         mixSection.building.set(false);
-        rerankAfterward(id);
+        reranker.afterward(id);
       });
   }
 };
@@ -729,8 +724,8 @@ export const refreshMixes = (id: MixSectionId): void => {
           if (saved.get() !== built || building.get()) return;
           const undone = undoneMixRefresh(previous, built, Date.now());
           saved.set(undone);
-          // It was ranked at the sliders of its time: the next slider move ranks it again.
-          mixSection.rankedWith = null;
+          // It was ranked at the sliders of its time, not known now: the next focus ranks it again.
+          reranker.saved(id, null);
           shown.set(mixesShown(shown.get(), undone, Date.now()));
         },
       });
@@ -738,7 +733,7 @@ export const refreshMixes = (id: MixSectionId): void => {
     .catch(() => mixSection.failed.set(true))
     .finally(() => {
       building.set(false);
-      rerankAfterward(id);
+      reranker.afterward(id);
     });
 };
 
@@ -869,7 +864,7 @@ export const useDiscoverMix = (
 /** Only buildable rows warm inputs on focus or when the owner adds one back. */
 const focusMixes = (played: boolean): void => {
   if (buildableRows().length === 0) return;
-  for (const id of buildableRows()) rerank(id);
+  for (const id of buildableRows()) reranker.rerank(id);
   refreshKnownVideos();
   const previousLibrary = recommendationSnapshot.peek().library;
   void appRuntime
