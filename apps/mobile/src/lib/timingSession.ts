@@ -43,6 +43,8 @@ interface Pending {
   /** Where the tap asked to go: `to` follows the commits, this stays. */
   requested: string;
   at: number;
+  /** When `begin` ran: [at] can be earlier, the touch's time. */
+  begunAt: number;
   tap: boolean;
   measurement: {
     kind: TimingKind;
@@ -53,6 +55,8 @@ interface Pending {
   screen: boolean;
   response: number | null;
   frame: number | null;
+  /** When its first commit that shows a tab, a screen or a route ran its insertion effects. */
+  committing: number | null;
   /** Android's frame timing is watching for its first frame on screen (#1569). */
   drawing: boolean;
   /** When that frame finished drawing; null until it's seen. */
@@ -143,7 +147,8 @@ export const createTimingSession = (ports: Ports) => {
   const record = (p: Pending) => {
     held.delete(p.id);
     const frame = p.frame!;
-    const settledAt = Math.max(p.content!, p.end!, frame);
+    // A step isn't settled before its first frame is on screen: its line and window run to then.
+    const settledAt = Math.max(p.content!, p.end!, frame, p.drawn ?? frame);
     const firstFrameMs = (p.drawn ?? frame) - p.at - p.delayMs;
     const jsFirstFrameMs = frame - p.at - p.delayMs;
     const jsFrame = p.drawn === null ? {} : { jsFirstFrameMs };
@@ -249,11 +254,13 @@ export const createTimingSession = (ports: Ports) => {
       to,
       requested: to,
       at,
+      begunAt: ports.now(),
       tap,
       measurement,
       screen: ["tab", "push", "pop", "artistLink", "albumLink", "goToArtist"].includes(kind),
       response: null,
       frame: null,
+      committing: null,
       drawing: false,
       drawn: null,
       renders: [],
@@ -402,6 +409,24 @@ export const createTimingSession = (ports: Ports) => {
         p.frame ??= ports.now();
         p.measurement.firstFrameMs = p.frame - p.at - p.delayMs;
       }),
+    /**
+     * A commit that shows a tab, a screen or a route is under way (an insertion effect). The step
+     * under way keeps its first: one before the step began is another navigation's.
+     */
+    committing: () => {
+      if (pending !== null) pending.committing ??= ports.now();
+    },
+    /**
+     * What Android's frame timing counts [id]'s first frame from (#1569): its first commit's
+     * stamp, else now with when its step began ([sinceMs]): an unstamped surface, menu or
+     * re-focus asks after its commit, so native takes the last mount scheduled since then. A
+     * stale step's question counts from now.
+     */
+    firstFrameFrom: (id: number): { atMs: number; sinceMs?: number } => {
+      if (pending?.id !== id) return { atMs: ports.now() };
+      if (pending.committing !== null) return { atMs: pending.committing };
+      return { atMs: ports.now(), sinceMs: pending.begunAt };
+    },
     /** Android's frame timing is watching for [id]'s first frame on screen (#1569). */
     drawing: (id: number) => {
       if (pending?.id === id) pending.drawing = true;
@@ -452,8 +477,9 @@ export const createTimingSession = (ports: Ports) => {
         pending.reads.push({ operation, durationMs });
     },
     jsBlock: (startTime: number, durationMs: number) => {
-      if (pending !== null && startTime + durationMs >= pending.at)
-        pending.block = Math.max(pending.block, durationMs);
+      // A held step's window runs on until its frame on screen comes: any block since it began counts.
+      for (const p of pending === null ? held.values() : [pending, ...held.values()])
+        if (startTime + durationMs >= p.at) p.block = Math.max(p.block, durationMs);
       slowTaps.block(startTime, durationMs);
       for (const entry of menus)
         if (startTime <= entry.to && startTime + durationMs >= entry.from)

@@ -69,4 +69,24 @@ class FirstFramesTest {
     frames.frame(106.0, 328.0)
     assertEquals(listOf(7 to 328.0), reports)
   }
+
+  @Test fun unstampedItCountsFromTheLastMountScheduledSinceTheStepBegan() {
+    // The step began at 50; its commit's mount was scheduled at 140, before the layout effect
+    // asked at 150. The surface's own effect commits again at 270.
+    frames.scheduled(40.0)
+    frames.scheduled(140.0)
+    frames.await(8, 150.0, 50.0)
+    frames.scheduled(270.0)
+    frames.frame(145.0, 300.0)
+    frames.frame(280.0, 420.0)
+    assertEquals(listOf(8 to 300.0), reports)
+  }
+
+  @Test fun unstampedWithNoMountSinceTheStepBeganItCountsFromTheQuestion() {
+    frames.scheduled(40.0)
+    frames.await(9, 150.0, 50.0)
+    frames.frame(100.0, 140.0)
+    frames.frame(160.0, 200.0)
+    assertEquals(listOf(9 to 200.0), reports)
+  }
 }

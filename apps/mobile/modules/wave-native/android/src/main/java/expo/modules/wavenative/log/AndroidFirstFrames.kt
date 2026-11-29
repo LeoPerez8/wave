@@ -32,9 +32,12 @@ class AndroidFirstFrames(
     main.post(::attach)
   }
 
-  /** [id]'s commit was stamped at [stampMs] (performance.now()'s clock): report its first frame. */
-  fun await(id: Int, stampMs: Double) {
-    synchronized(lock) { frames.await(id, stampMs) }
+  /**
+   * [id]'s commit was stamped at [stampMs] (performance.now()'s clock), or, with [sinceMs], asked
+   * about then for a step begun at [sinceMs]: report its first frame ([FirstFrames.await]).
+   */
+  fun await(id: Int, stampMs: Double, sinceMs: Double? = null) {
+    synchronized(lock) { frames.await(id, stampMs, sinceMs) }
     armedUntil = maxOf(armedUntil, SystemClock.uptimeMillis() + FirstFrames.WAIT_MS)
     main.post(::attach)
     main.postDelayed({

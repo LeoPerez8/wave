@@ -178,32 +178,22 @@ onSlowLibraryRead((read) => noteTimingRead(read.operation, read.durationMs));
  * without the native observer, or before frame collection started, keeps JS's frame alone.
  */
 let firstFramesHeard = false;
-/** When the step's first stamped commit ran its insertion effects, before React handed it over. */
-let committingAt: number | null = null;
 /**
  * A commit that shows a tab, a screen or a route is under way (an insertion effect: React's
  * mutation phase, before it hands the tree to the UI thread). The step's first frame is counted
- * from the first such commit: native counts from the mount Fabric schedules next, and takes the
+ * from its first such commit: native counts from the mount Fabric schedules next, and takes the
  * first frame the UI thread begins after it (#1569). A layout effect's time would miss a frame
  * that began meanwhile, and a later commit (the route's, after the tab already showed) would
  * skip the frame that drew the tab.
  */
-export const timingCommitting = (): void => {
-  const step = session.active();
-  if (step !== null && committingAt !== null && committingAt >= step.at) return;
-  committingAt = performance.now();
-};
+export const timingCommitting = session.committing;
 const awaitFirstFrame = (id: number): void => {
   const native = WaveAppLog;
   if (!firstFramesHeard || native?.awaitTimingFirstFrame === undefined) return;
-  const step = session.active();
-  // A stamp from before this step began is another commit's: count from now instead.
-  const at =
-    step?.id === id && committingAt !== null && committingAt >= step.at
-      ? committingAt
-      : performance.now();
+  const { atMs, sinceMs } = session.firstFrameFrom(id);
   try {
-    native.awaitTimingFirstFrame(id, at);
+    if (sinceMs === undefined) native.awaitTimingFirstFrame(id, atMs);
+    else native.awaitTimingFirstFrame(id, atMs, sinceMs);
     session.drawing(id);
   } catch {
     /* Runtime teardown: the frame on screen goes unmeasured. */

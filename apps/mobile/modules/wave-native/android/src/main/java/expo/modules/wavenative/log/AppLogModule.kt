@@ -97,8 +97,13 @@ class AppLogModule : Module() {
       firstFrames.prepare()
       timingFrames.start(id, ageMs)
     }
-    /** [id] committed at [atMs] (performance.now()'s clock): `timingFirstFrame` says when it drew. */
-    Function("awaitTimingFirstFrame") { id: Int, atMs: Double -> firstFrames.await(id, atMs) }
+    /**
+     * [id] committed at [atMs] (performance.now()'s clock): `timingFirstFrame` says when it drew.
+     * With [sinceMs] (the step's start), nothing stamped the commit: it was before [atMs].
+     */
+    Function("awaitTimingFirstFrame") { id: Int, atMs: Double, sinceMs: Double? ->
+      firstFrames.await(id, atMs, sinceMs)
+    }
     Function("markTimingFrames") { id: Int, atMs: Double -> timingFrames.mark(id, atMs) }
     Function("stopTimingFrames") { id: Int ->
       timingFrames.stop(id) { result ->

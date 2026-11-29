@@ -37,10 +37,17 @@ class FirstFrames(private val report: (id: Int, drawnAtMs: Double?) -> Unit) {
   /**
    * [id]'s commit was stamped at [stampMs]: report its first frame, counted from the first mount
    * scheduled since (else from the stamp). A second commit of [id] is ignored.
+   *
+   * With [sinceMs], nothing was stamped: [stampMs] is when JS asked, after the commit (a surface's
+   * or a menu's effect, a screen's re-focus), and [sinceMs] when the step began. Its commit is the
+   * last mount scheduled between the two; one scheduled later is another commit's (the surface's
+   * own effect committing again). With none, it counts from [stampMs].
    */
-  fun await(id: Int, stampMs: Double) {
+  fun await(id: Int, stampMs: Double, sinceMs: Double? = null) {
     if (id in waiting) return
-    val commitAtMs = commits.firstOrNull { it >= stampMs } ?: stampMs
+    val commitAtMs =
+      if (sinceMs != null) commits.lastOrNull { it in sinceMs..stampMs } ?: stampMs
+      else commits.firstOrNull { it >= stampMs } ?: stampMs
     val seen = recent.firstOrNull { it.startMs >= commitAtMs }
     if (seen != null) report(id, seen.endMs) else waiting[id] = commitAtMs
   }
