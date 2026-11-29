@@ -218,7 +218,9 @@ const sameOptions = (a: object, b: object): boolean => {
  * and a context reaches past `TabContent`'s memo: without this every kept tab's stack rendered
  * on every switch, its screens' layouts with it, so a tab neither shown nor left logged
  * `rendering index`. A change inside the tab changes its nested state, which renders
- * `TabContent` and brings the held state up to date with the same render.
+ * `TabContent` and brings the held state up to date with the same render. The whole subtree sees
+ * the held state, so a shown tab that didn't render for its switch still sees the one before it:
+ * app code never reads it (`perf/memoryGuards.test.ts`).
  */
 function HeldRootState({ children }: { children: ReactNode }) {
   const root = use(RootNavigationStateContext);

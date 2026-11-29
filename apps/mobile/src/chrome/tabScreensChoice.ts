@@ -33,15 +33,15 @@ const listeners = new Set<() => void>();
 /** The choice this session's hidden tabs follow. */
 export const storedTabScreensChoice = (): TabScreensChoice => atStart;
 
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+};
+const chosenNow = () => chosen;
+
 /** The choice the next start will follow; re-renders when it changes. */
 export const useTabScreensChoice = (): TabScreensChoice =>
-  useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    () => chosen,
-  );
+  useSyncExternalStore(subscribe, chosenNow);
 
 /** Keeps [choice] for the next start. */
 export const setTabScreensChoice = (choice: TabScreensChoice): void => {
