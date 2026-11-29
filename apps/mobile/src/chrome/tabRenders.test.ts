@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CHILD_STATE, useRouteCache } from "expo-router/build/react-navigation/core/useRouteCache";
-import { createElement, useState, type ReactNode } from "react";
+import { RootNavigationStateContext } from "expo-router/build/react-navigation/core/RootNavigationStateContext";
+import { createElement, use, useState, type ReactNode } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
 import { parseTabScreens } from "@wave/core";
@@ -89,6 +90,20 @@ function TabScreen({ name, nested }: { name: string; nested: NestedState | undef
   return createElement("screen", { name, depth: nested?.routes.length ?? 1 });
 }
 
+/** The tabs that hold a stack of their own, as Library and each section tab do. */
+const STACKED: ReadonlySet<string> = new Set(["library", "albums"]);
+
+/**
+ * A tab's own stack, as expo-router's navigators read their state (`useNavigationBuilder`): from
+ * the whole root state (`RootNavigationStateContext`), a new object on every navigation, which
+ * reaches it past any memo above. Each render of it renders its screens' layouts again.
+ */
+function NestedStack({ name }: { name: string }) {
+  const root = use(RootNavigationStateContext) as unknown as NavigatorState;
+  const nested = root.routes.find((each) => each.name === name)?.state;
+  return createElement(TabScreen, { name, nested });
+}
+
 /**
  * expo-router's headless tabs as they render: on every navigation the descriptors are built
  * anew, each with fresh options and a `render()` returning fresh elements, while each route
@@ -115,7 +130,9 @@ function TabsNavigator({
     const nested = route.state;
     const proxy = routes[index]!;
     if (!navigation.has(route.key)) navigation.set(route.key, {});
-    const element = createElement(TabScreen, { name: route.name, nested });
+    const element = STACKED.has(route.name)
+      ? createElement(NestedStack, { name: route.name })
+      : createElement(TabScreen, { name: route.name, nested });
     const descriptor = {
       route: proxy,
       navigation: navigation.get(route.key)!,
@@ -133,7 +150,12 @@ function TabsNavigator({
       }),
     );
   });
-  return createElement("tabs", null, children);
+  // The container hands the root state down by context; a navigation makes a new one.
+  return createElement(
+    RootNavigationStateContext.Provider,
+    { value: state as never },
+    createElement("tabs", null, children),
+  );
 }
 
 const KEPT = ["index", "library", "albums"] as const;
@@ -207,6 +229,21 @@ test("a switch between kept tabs renders neither the tab left nor the tab shown"
     assert.deepEqual(await rendersDuring(() => tabs.show("index")), []);
   } finally {
     await tabs.close();
+  }
+});
+
+test("a switch between two tabs doesn't render a third tab's stack", async () => {
+  for (const screens of [undefined, WEAK]) {
+    const tabs = await mount(screens);
+    try {
+      // Albums holds a stack and is neither shown nor left by these switches.
+      await tabs.show("library");
+      assert.deepEqual(await rendersDuring(() => tabs.show("index")), []);
+      assert.deepEqual(await rendersDuring(() => tabs.show("library")), []);
+      assert.deepEqual(await rendersDuring(() => tabs.show("index")), []);
+    } finally {
+      await tabs.close();
+    }
   }
 });
 
