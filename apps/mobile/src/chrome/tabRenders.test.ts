@@ -69,7 +69,9 @@ const [{ renderTabScreens }] = await loadWithStubs<[typeof import("./tabScreens.
     "@/theme/useThemeColor": stubModule(`export const useThemeColor = () => "#000000";`),
     "@/lib/timingRouter": stubModule(`export const router = { prefetch: () => {} };`),
     "@/lib/timing": stubModule(`export const timingCommitting = () => {};`),
-    "@/glass/phoneEffects": stubModule(`export const measuredVerdict = () => null;`),
+    "@/glass/phoneEffects": stubModule(
+      `export const measuredVerdict = () => null; export const usePhoneEffects = () => "full";`,
+    ),
   },
 );
 
