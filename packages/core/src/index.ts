@@ -1763,6 +1763,7 @@ export {
   unavailableEntryView,
   unavailableSearchQuery,
   readPlaylistYtSong,
+  readPlaylistYtSongValue,
   isUnsearchedTrackId,
   queueSongTrackId,
   readUnsearchedTrackId,
@@ -3092,7 +3093,15 @@ export {
 export type { RadioCount } from "./radioPopularity.ts";
 export { rankedDiscoverMixRead, rankedDiscoverMixReadSteps } from "./radioMixes.ts";
 export { rankedDiscoverMixes, rankedDiscoverMixesSteps } from "./rankedDiscoverMixes.ts";
-export { RADIO_CACHE_FRESH_MS, radioCacheFresh } from "./radioCache.ts";
+export {
+  RADIO_CACHE_FRESH_MS,
+  radioCacheFresh,
+  radioPagesTrim,
+  readRadioPage,
+  writeRadioPage,
+  type RadioCachePage,
+  type RadioPageRow,
+} from "./radioCache.ts";
 export {
   listeningHistoryDays,
   findListeningHistory,

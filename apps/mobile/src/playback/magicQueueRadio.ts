@@ -234,7 +234,7 @@ export const magicQueueYtCandidates = (
     ) =>
       Effect.gen(function* () {
         const current = sessionNow?.() ?? session;
-        const read = readers.current(session.id, group);
+        const read = yield* readers.current(session.id, group);
         // Old artist radios still provide an offline fallback until an ordered page is saved.
         const familyAllowed = (id: string, songArtists: readonly string[]): boolean =>
           djRadioSongAllowed(current, id, songArtists, profileOf, graph);
@@ -514,8 +514,7 @@ export const magicQueueFirstRadioSong = (
       });
     // A radio with a cached page is told of it before its read answers.
     const cachedFirst = new Set(
-      readers
-        .current(session.id, seeds)
+      (yield* readers.current(session.id, seeds))
         .filter(({ page }) => page !== null)
         .map(({ seed }) => seed.id),
     );

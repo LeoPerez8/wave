@@ -82,7 +82,7 @@ import { similarOffline, withSimilar } from "./similarArtists";
 import { chartArtists } from "./ytChart";
 import { artistRadioCacheId } from "./cachedArtistRadio";
 import { mixRadioPages, readMixArtistRadio } from "./mixArtistRadio";
-import { readMixRadios } from "./mixRadioReads";
+import { mixRadioCacheIds, readMixRadios } from "./mixRadioReads";
 import { readMixBuildLibrary } from "./mixBuildLibrary";
 import { sharedRead } from "@/lib/sharedRead";
 import { appLog } from "@/log/appLog";
@@ -113,10 +113,12 @@ const radioMixes = (
   live: boolean,
 ) =>
   Effect.gen(function* () {
+    // A rerank reads every seed's cached radio in one read (#1580).
+    const cached = live ? null : yield* mixRadioPages.getMany(mixRadioCacheIds(seeds));
     const pages = yield* readMixRadios(seeds, (artist) =>
-      live
+      cached === null
         ? readMixArtistRadio(artist)
-        : Effect.succeed(mixRadioPages.get(artistRadioCacheId(artist.name))),
+        : Effect.succeed(cached.get(artistRadioCacheId(artist.name)) ?? null),
     );
     const songs = pages.flat().flatMap((page) => page.songs);
     yield* inputs.matchRadios(songs);
@@ -356,7 +358,7 @@ const genreMixInputs = Effect.gen(function* () {
         const live = timing !== undefined && online();
         const page = live
           ? yield* readMixArtistRadio(artist, timing.page).pipe(Effect.orElseSucceed(() => null))
-          : mixRadioPages.getFresh(id);
+          : yield* mixRadioPages.getFresh(id);
         if (page === null) return undefined;
         if (timing !== undefined) {
           if (!live) timing.page("cache");
