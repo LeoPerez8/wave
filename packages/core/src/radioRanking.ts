@@ -10,6 +10,7 @@ import {
 } from "./genreAffinity.ts";
 import { magicArtistKey, magicYtSong, type MagicSong, type MagicSignal } from "./magicQueue.ts";
 import type { MixSliderStep } from "./mixSliders.ts";
+import { popularityLean } from "./radioPopularity.ts";
 import { tasteWeight, type TasteProfile } from "./tasteProfile.ts";
 import type { YtAlbumSong } from "./ytDiscover.ts";
 import { recordingMatches, recordingMatchTitle, ytTrackId } from "./ytMusic.ts";
@@ -75,6 +76,7 @@ export function* rankRadioSongsSteps(
 ): Generator<void, RankedRadioSong[]> {
   const ranked = new Map<string, RankedRadioSong>();
   const profileOf = sources.profileOf ?? (() => null);
+  const lean = popularityLean(options.popularity);
   const excluded = new Set(options.exclude);
   for (const signal of sources.signals ?? [])
     if (signal.kind === "removed") excluded.add(signal.song.trackId);
@@ -115,8 +117,11 @@ export function* rankRadioSongsSteps(
       ];
     }
     const taste = sources.taste == null ? 0 : Math.log2(tasteWeight(sources.taste, candidate)) / 2;
+    // The default Popularity weighs it zero: it isn't asked for (#1582).
     const popularity =
-      candidate.song === null ? 0 : (sources.popularityOf?.(candidate.song.videoId) ?? 0);
+      lean === 0 || candidate.song === null
+        ? 0
+        : (sources.popularityOf?.(candidate.song.videoId) ?? 0);
     candidate = {
       ...candidate,
       score:
@@ -124,7 +129,7 @@ export function* rankRadioSongsSteps(
         penalty +
         Math.max(-4, Math.min(4, session)) +
         taste +
-        ((3 - (options.popularity ?? 3)) * popularity) / 2,
+        (lean * popularity) / 2,
     };
     const previous = ranked.get(candidate.trackId);
     if (previous === undefined || candidate.score > previous.score)

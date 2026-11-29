@@ -66,4 +66,30 @@ export const discoverMixesRerun = (
 export const rerankedDiscoverMixes = (
   saved: DiscoverMixes,
   mixes: readonly DiscoverMix[],
-): DiscoverMixes => (mixes.length === 0 ? saved : { ...saved, mixes });
+): DiscoverMixes =>
+  mixes.length === 0 || samePlainData(saved.mixes, mixes) ? saved : { ...saved, mixes };
+
+/**
+ * Whether [a] and [b] hold the same JSON-like data (a saved mix's), in the
+ * same order: a re-rank that changed nothing is neither saved nor shown
+ * again (#1582). Walks them without the stringify a save would cost.
+ */
+const samePlainData = (a: unknown, b: unknown): boolean => {
+  if (Object.is(a, b)) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  if (Array.isArray(a)) {
+    if (!Array.isArray(b) || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (!samePlainData(a[i], b[i])) return false;
+    return true;
+  }
+  if (Array.isArray(b)) return false;
+  const left = a as Record<string, unknown>;
+  const right = b as Record<string, unknown>;
+  // An absent field and one set to undefined save the same.
+  const keys = (record: Record<string, unknown>) =>
+    Object.keys(record).filter((key) => record[key] !== undefined);
+  const leftKeys = keys(left);
+  if (leftKeys.length !== keys(right).length) return false;
+  for (const key of leftKeys) if (!samePlainData(left[key], right[key])) return false;
+  return true;
+};

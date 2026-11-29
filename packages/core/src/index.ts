@@ -3084,7 +3084,14 @@ export {
   type RankedRadioSong,
 } from "./radioRanking.ts";
 
-export { rankedDiscoverMixRead } from "./radioMixes.ts";
+export {
+  popularityLean,
+  popularityWanted,
+  radioCountPopularity,
+  radioPopularity,
+} from "./radioPopularity.ts";
+export type { RadioCount } from "./radioPopularity.ts";
+export { rankedDiscoverMixRead, rankedDiscoverMixReadSteps } from "./radioMixes.ts";
 export { rankedDiscoverMixes, rankedDiscoverMixesSteps } from "./rankedDiscoverMixes.ts";
 export {
   RADIO_CACHE_FRESH_MS,

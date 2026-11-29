@@ -114,7 +114,7 @@ import {
   selectListDownloadMembers,
   type DownloadListMembers,
 } from "@wave/client/db/listDownloadMembers";
-import type { ListDownloadsScope, PlayContext } from "@wave/core";
+import type { ListDownloadsScope, PlayContext, RadioCount } from "@wave/core";
 import {
   playedTotalsRead,
   playedTotalsSteps,
@@ -470,7 +470,11 @@ import {
   selectStreamedSongs,
 } from "@wave/client/db/mixKnown";
 import { uniqueVideosSteps, type VideoPage } from "@wave/client/db/videoPages";
-import { addCandidates, selectCandidateCatalog } from "@wave/client/db/candidateCatalog";
+import {
+  addCandidates,
+  candidateRadioCounts,
+  selectCandidateCatalog,
+} from "@wave/client/db/candidateCatalog";
 import { hasUnscannedRoot, saveBatch, type SavedBatch } from "@wave/client/db/save";
 
 import {
@@ -1653,6 +1657,10 @@ export class LibraryStore extends Context.Service<
     /** Every play as the artist graph reads it, in one read (Home's mix build, #1351). */
     readonly graphPlays: Effect.Effect<readonly GraphPlay[], LibraryStoreError>;
     readonly candidateCatalog: Effect.Effect<readonly CatalogSong[], LibraryStoreError>;
+    /** How many radios brought each of [videoIds], grouped in one read (`radioPopularity`, #1582). */
+    readonly candidateRadioCounts: (
+      videoIds: readonly string[],
+    ) => Effect.Effect<readonly RadioCount[], LibraryStoreError>;
     /**
      * Every saved YT Music artist page's artist with who "Fans might also
      * like", in the page's order (the artist graph's similar artists).
@@ -2719,6 +2727,8 @@ const make = Effect.gen(function* () {
     graphPlayPage: (after) => attempt("read a graph play page", (db) => graphPlayPage(db, after)),
     graphPlays: attempt("read Home's graph plays", (db) => graphPlays(db)),
     candidateCatalog: attempt("read the candidate catalog", (db) => selectCandidateCatalog(db)),
+    candidateRadioCounts: (videoIds) =>
+      attempt("read candidate radio counts", (db) => candidateRadioCounts(db, videoIds)),
 
     ytArtistSimilar: attempt("read the saved artist pages' similar artists", (db) =>
       selectYtArtistSimilar(db),
