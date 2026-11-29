@@ -17,6 +17,7 @@ import type { TabSlot } from "expo-router/ui";
 import {
   memo,
   use,
+  useInsertionEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -31,6 +32,7 @@ import { Screen } from "react-native-screens";
 import { measuredVerdict } from "@/glass/phoneEffects";
 import { RenderCost } from "@/lib/renderCost";
 import { appLog } from "@/log/appLog";
+import { timingCommitting } from "@/lib/timing";
 import { router } from "@/lib/timingRouter";
 import { PageGradientScope } from "@/pageGradient/PageGradient";
 import { PERF_ENABLED, perfMark, registerPerfMeta } from "@/perf/perf";
@@ -164,6 +166,17 @@ function TabCommitMark({
   return children;
 }
 
+/**
+ * Stamps the commit that shows the tab: a tap's first frame on screen is the first the UI thread
+ * begins after it (#1569), which can come before the route's commit.
+ */
+function TabShown({ focused, children }: { focused: boolean; children: ReactNode }) {
+  useInsertionEffect(() => {
+    if (focused) timingCommitting();
+  }, [focused]);
+  return children;
+}
+
 type TabDescriptor = Parameters<RenderTab>[0];
 
 // expo-router's copy of react-navigation keeps a route's nested state under this private symbol.
@@ -257,28 +270,29 @@ export const renderTabScreens =
       <TabContent name={name} descriptor={descriptor} childState={childStateOf(descriptor.route)} />
     );
     return (
-      <Screen
-        key={descriptor.route.key}
-        enabled={screens.detach}
-        activityState={isFocused ? 2 : 0}
-        freezeOnBlur={screens.freeze}
-        style={look}
-        onLayout={
-          PERF_ENABLED
-            ? () => {
-                if (isFocused) perfMark("tab.layout", name);
-              }
-            : undefined
-        }
-      >
-        {PERF_ENABLED ? (
-          <TabCommitMark name={name} focused={isFocused}>
-            {content}
-          </TabCommitMark>
-        ) : (
-          content
-        )}
-      </Screen>
+      <TabShown key={descriptor.route.key} focused={isFocused}>
+        <Screen
+          enabled={screens.detach}
+          activityState={isFocused ? 2 : 0}
+          freezeOnBlur={screens.freeze}
+          style={look}
+          onLayout={
+            PERF_ENABLED
+              ? () => {
+                  if (isFocused) perfMark("tab.layout", name);
+                }
+              : undefined
+          }
+        >
+          {PERF_ENABLED ? (
+            <TabCommitMark name={name} focused={isFocused}>
+              {content}
+            </TabCommitMark>
+          ) : (
+            content
+          )}
+        </Screen>
+      </TabShown>
     );
   };
 

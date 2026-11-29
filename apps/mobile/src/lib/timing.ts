@@ -127,6 +127,7 @@ export const timingMenuShown = (key: number | undefined): void => {
   if (menuPress === null || menuPress.key !== key) return;
   const { id } = menuPress;
   session.response(id);
+  awaitFirstFrame(id);
   requestAnimationFrame(() => {
     session.frame(id);
     session.content(id);
@@ -171,11 +172,53 @@ const noteTimingRead = session.read;
 // Only slow reads call the subscriber; #581's two-timestamp fast path stays unchanged.
 onSlowLibraryRead((read) => noteTimingRead(read.operation, read.durationMs));
 
+/**
+ * Step [id] committed now: Android's frame timing reports the frame that drew it, the first frame
+ * on screen (#1569). JS's `requestAnimationFrame` after the commit stays its second number. A build
+ * without the native observer, or before frame collection started, keeps JS's frame alone.
+ */
+let firstFramesHeard = false;
+/** When the step's first stamped commit ran its insertion effects, before React handed it over. */
+let committingAt: number | null = null;
+/**
+ * A commit that shows a tab, a screen or a route is under way (an insertion effect: React's
+ * mutation phase, before it hands the tree to the UI thread). The step's first frame is counted
+ * from the first such commit: native counts from the mount Fabric schedules next, and takes the
+ * first frame the UI thread begins after it (#1569). A layout effect's time would miss a frame
+ * that began meanwhile, and a later commit (the route's, after the tab already showed) would
+ * skip the frame that drew the tab.
+ */
+export const timingCommitting = (): void => {
+  const step = session.active();
+  if (step !== null && committingAt !== null && committingAt >= step.at) return;
+  committingAt = performance.now();
+};
+const awaitFirstFrame = (id: number): void => {
+  const native = WaveAppLog;
+  if (!firstFramesHeard || native?.awaitTimingFirstFrame === undefined) return;
+  const step = session.active();
+  // A stamp from before this step began is another commit's: count from now instead.
+  const at =
+    step?.id === id && committingAt !== null && committingAt >= step.at
+      ? committingAt
+      : performance.now();
+  try {
+    native.awaitTimingFirstFrame(id, at);
+    session.drawing(id);
+  } catch {
+    /* Runtime teardown: the frame on screen goes unmeasured. */
+  }
+};
+
+/** A screen or section rendered (`useRenderCost`): a navigation's line names a slow one (#1569). */
+export const timingRender = session.render;
+
 /** The commit is timestamped in a layout effect; its first frame is a single rAF. */
 export const timingRouteCommitted = (path: string): void => {
   const cold = session.active() === null;
   const id = session.routeCommitted(path);
   if (id === null) return;
+  awaitFirstFrame(id);
   requestAnimationFrame(() => {
     session.frame(id);
     if (cold) session.end(id);
@@ -192,12 +235,14 @@ export const timingScreenCommitted = (): void => {
   )
     return;
   session.response(active.id);
+  awaitFirstFrame(active.id);
   requestAnimationFrame(() => session.frame(active.id));
 };
 
 /** A non-router surface (Queue, card, sheet): its commit, next frame and content. */
 export const timingSurfaceCommitted = (id: number, ends = true): void => {
   session.response(id);
+  awaitFirstFrame(id);
   requestAnimationFrame(() => {
     session.frame(id);
     session.content(id);
@@ -327,8 +372,19 @@ export const startTimingFrameCollection = (): (() => void) => {
   });
   frameCollection = frames;
   const unsubscribe = session.onTransition(frames.transition);
+  let firstFrame: { remove: () => void } | undefined;
+  try {
+    firstFrame = WaveAppLog?.addListener("timingFirstFrame", (event) =>
+      session.drawn(event.id, event.atMs ?? null),
+    );
+    firstFramesHeard = firstFrame !== undefined;
+  } catch {
+    /* A build without the event: first frames stay JS's. */
+  }
   return () => {
     unsubscribe();
+    firstFrame?.remove();
+    firstFramesHeard = false;
     frames.dispose();
     if (frameCollection === frames) frameCollection = null;
   };

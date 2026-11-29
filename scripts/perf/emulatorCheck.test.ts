@@ -83,6 +83,32 @@ describe("checkLog", () => {
     assert.equal(verdict.ok, true);
   });
 
+  it("judges the first frame on screen, and reports the JS frame beside it (#1569)", () => {
+    const summary = speedSummaryLine({
+      since: Date.parse(SINCE),
+      version: "0.81.0-ti",
+      commit: "abc1234",
+      taps: [],
+      measurements: [
+        // On screen p90 120 ms, past its 50 ms budget; JS's frames are all within it.
+        { kind: "tab", firstFrameMs: 120, jsFirstFrameMs: 30, responseMs: 20 },
+        { kind: "tab", firstFrameMs: 100, jsFirstFrameMs: 40, responseMs: 20 },
+        // A push Android never saw: its first frame is JS's.
+        { kind: "push", firstFrameMs: 40, responseMs: 20 },
+        { kind: "push", firstFrameMs: 300, jsFirstFrameMs: 45, responseMs: 20 },
+      ],
+      screens: [],
+    })!;
+    const verdict = checkLog(line("2026-11-21T10:05:00.000Z", summary, "I"), {
+      since: SINCE,
+      noiseMs: 25,
+    });
+    assert.deepEqual(verdict.kinds, [
+      { kind: "tab", taps: 2, p90Ms: 120, jsP90Ms: 40, budgetMs: 50, over: true },
+      { kind: "push", taps: 2, p90Ms: 300, jsP90Ms: 45, budgetMs: 50, over: true },
+    ]);
+  });
+
   it("fails when the run left no Speed since summary", () => {
     const verdict = checkLog("", { since: SINCE, noiseMs: 25 });
     assert.equal(verdict.ok, false);
