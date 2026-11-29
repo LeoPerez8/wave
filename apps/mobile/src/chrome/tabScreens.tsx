@@ -1,11 +1,11 @@
 import {
   describeTabScreens,
   keepTabs,
-  parseTabScreens,
   sameKeptTabs,
   TAB_PATH,
   tabScreensEffects,
   tabScreensLine,
+  tabScreensOf,
   warmTab,
   type TabBar,
   type TabBarTab,
@@ -30,6 +30,7 @@ import { StyleSheet } from "react-native";
 import { Screen } from "react-native-screens";
 
 import { measuredVerdict } from "@/glass/phoneEffects";
+import { storedTabScreensChoice } from "@/chrome/tabScreensChoice";
 import { RenderCost } from "@/lib/renderCost";
 import { appLog } from "@/log/appLog";
 import { timingCommitting } from "@/lib/timing";
@@ -51,12 +52,16 @@ import { useThemeColor } from "@/theme/useThemeColor";
  * - Verdict simple: frozen (#1557: on the Xiaomi, an unfrozen Home's return took one UI frame of
  *   about 430 to 530 ms, frozen 150 to 180 ms). A new verdict changes this from the next start.
  *
- * A bundle built with `EXPO_PUBLIC_WAVE_TABS` (e.g. `keep-layout`, `attach`, `freeze`,
- * `retain=3`) picks another over either, for the comparisons in docs/performance/1535-tabs-mode.md
+ * Settings › Developer's choice (`storedTabScreensChoice`, #1566) picks another from the next
+ * start, so an installed release can compare them on the phone itself; `overlay` keeps a hidden
+ * tab attached and laid out under the shown one at opacity 0, so its return neither attaches nor
+ * redraws its views. A bundle built with `EXPO_PUBLIC_WAVE_TABS` (e.g. `keep-layout`, `attach`,
+ * `freeze`, `retain=3`) picks another over both, for the comparisons in docs/performance/1535-tabs-mode.md
  * and 1557-weak-hidden-tabs.md. `perf/memoryGuards.test.ts` keeps both defaults.
  */
-export const TAB_SCREENS = parseTabScreens(
+export const TAB_SCREENS = tabScreensOf(
   process.env.EXPO_PUBLIC_WAVE_TABS,
+  storedTabScreensChoice(),
   tabScreensEffects(measuredVerdict()),
 );
 
@@ -69,7 +74,12 @@ export const logTabScreens = (): void => {
   appLog(
     "info",
     "WaveTabs",
-    tabScreensLine(TAB_SCREENS, measuredVerdict(), process.env.EXPO_PUBLIC_WAVE_TABS),
+    tabScreensLine(
+      TAB_SCREENS,
+      measuredVerdict(),
+      process.env.EXPO_PUBLIC_WAVE_TABS,
+      storedTabScreensChoice(),
+    ),
   );
 };
 
@@ -263,8 +273,11 @@ export const renderTabScreens =
     const { lazy = true } = descriptor.options;
     // A kept tab renders hidden even before its first visit: a warmed one (`warmTabScreen`).
     if (!isFocused && (isTab(name) ? !kept.includes(name) : lazy && !loaded)) return null;
+    // Attached and laid out (`overlay`, #1566), a hidden tab stays in the window under the shown
+    // one, at opacity 0 (which the RenderThread skips), out of touches and screen readers.
+    const overlaid = screens.keepLayout && !screens.detach && !isFocused;
     const look = screens.keepLayout
-      ? [styles.laidOut, isFocused ? styles.front : styles.back]
+      ? [styles.laidOut, isFocused ? styles.front : styles.back, overlaid && styles.unseen]
       : [styles.screen, isFocused ? styles.focused : styles.unfocused];
     const content = (
       <TabContent name={name} descriptor={descriptor} childState={childStateOf(descriptor.route)} />
@@ -273,9 +286,14 @@ export const renderTabScreens =
       <TabShown key={descriptor.route.key} focused={isFocused}>
         <Screen
           enabled={screens.detach}
-          activityState={isFocused ? 2 : 0}
+          // Without `detach`, react-native-screens hides an inactive screen with `display: none`;
+          // an overlaid one stays active, hidden only by its opacity.
+          activityState={isFocused || overlaid ? 2 : 0}
           freezeOnBlur={screens.freeze}
           style={look}
+          pointerEvents={overlaid ? "none" : "auto"}
+          importantForAccessibility={overlaid ? "no-hide-descendants" : "auto"}
+          accessibilityElementsHidden={overlaid}
           onLayout={
             PERF_ENABLED
               ? () => {
@@ -305,4 +323,5 @@ const styles = StyleSheet.create({
   laidOut: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 },
   front: { zIndex: 1 },
   back: { zIndex: -1 },
+  unseen: { opacity: 0 },
 });
