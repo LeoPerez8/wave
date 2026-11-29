@@ -151,3 +151,14 @@ test("a screen under a push is frozen, whatever hidden tabs do (#1423, #1535)", 
   const tabs = sources["chrome/tabScreens.tsx"]!;
   assert.match(tabs, /freezeOnBlur: TAB_SCREENS\.freezeStacks/);
 });
+
+// #1570's `HeldRootState` hands a kept tab the root navigation state from its own last render, so
+// a tab shown by a switch it didn't render for sees the state before the switch. Only expo-router's
+// navigators may read it; app code asks for its own route instead.
+test("no app code reads the root navigation state a kept tab holds (#1570)", () => {
+  const readers = Object.entries(sources)
+    .filter(([path]) => path !== "chrome/tabScreens.tsx" && !path.endsWith(".test.ts"))
+    .filter(([, text]) => /useRootNavigationState|RootNavigationStateContext/.test(text))
+    .map(([path]) => path);
+  assert.deepEqual(readers, []);
+});

@@ -280,6 +280,9 @@ describe("the hidden tabs' developer setting (#1566)", () => {
     assert.equal(tabScreensOf(undefined, "thaw", "simple").freeze, false);
     assert.equal(tabScreensOf(undefined, "freeze", "full").freeze, true);
     assert.equal(tabScreensOf(undefined, "keep-layout", "full").keepLayout, true);
+    // Its row says "not frozen", which a weak phone's freezing default mustn't override.
+    assert.equal(tabScreensOf(undefined, "keep-layout", "simple").keepLayout, true);
+    assert.equal(tabScreensOf(undefined, "keep-layout", "simple").freeze, false);
     assert.equal(tabScreensOf(undefined, "attach", "simple").detach, false);
     assert.equal(tabScreensOf(undefined, "attach", "simple").keepLayout, false);
     assert.deepEqual(
