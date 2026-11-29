@@ -29,6 +29,19 @@ installed with `npm_config_node_linker=hoisted`, a junction from
 directory moved out (`docs/performance/1559-weak-emulator-profile.md` › Calibration). Remove the
 worktree after.
 
+### A JS-only repack needs a base of the same native version
+
+When only JS changed, a repack (the PC's `~/.wave/repack-js.sh`) puts a fresh bundle into a kept
+x86_64 release APK in about 2 minutes. The kept APK must have the same native code as the
+checkout: the same runtime version, or at least every native module and method the JS calls. On
+29 November `~/.wave/base-apk` was still a 0.85.2 build (21 November), whose native module lacks
+`WaveSoulseek.setDownloadWifiOnly` (0.93.0). Current JS repacked onto it threw
+`TypeError: undefined is not a function` at startup and React Native tore the screen down: a
+blank screen, about 10 s after start with the tabs frozen and about 70 s without (#1566). Before
+a repack, check that the base was built from a commit with the checkout's native code, and build
+a new base with `scripts/emulator-apk.sh` when it wasn't. A blank screen after a repack points to
+the base first.
+
 ## Device
 
 Use `wave-run-903` on host `local`, through the T3 device tools: `device_list`, `device_open`, then
@@ -105,7 +118,8 @@ artwork (no file has a cover) or lyrics.
 
 The AVDs' defaults draw like a strong phone. The weak reference phone (Xiaomi 25118PC98G, Android
 15, "Phone effects: simple") is slower. Boot this profile, meant to stand in for it, when a
-ticket measures for the weak phone, as a read-only instance beside any other session's:
+ticket measures for the weak phone, as your own read-only instance beside any other session's,
+on a port none of them uses (5560 below):
 
 ```sh
 node scripts/perf/weakEmulator.ts --avd wave-marquee --port 5560
@@ -120,7 +134,7 @@ calibration. It prints the line to label results with, such as
 
 `--host-cpus` takes 2 or more: on 1 the emulator's own System UI stops responding.
 
-Then install, seed and measure on `emulator-5560` as above. Wave is read-only on this instance
+Then install, seed and measure on your instance (`emulator-5560` here) as above. Wave is read-only on this instance
 too: a reboot of the emulator (not of the guest) brings back the AVD's own Wave, so install and
 seed again after one. Its numbers beside the Xiaomi's on 0.98.1, music paused (28 November,
 `docs/performance/1559-weak-emulator-profile.md`; emulator results from its `wave.log` and the
@@ -193,9 +207,12 @@ than the noise allowance, or when the log has no summary (nothing was timed). Th
 run stays the evidence for the 50 ms goal. A `Not measured:` line means a step's target wasn't on
 screen, so the taps after it in that iteration weren't played; check the fixture names.
 
-Leave an emulator another session is using alone: boot a second, read-only instance of the same
-AVD on its own port (`emulator -avd <name> -read-only -no-window -no-audio -port 5560`, serial
-`emulator-5560`), which shares its installed Wave and Library and writes nothing back.
+Each agent boots its own emulator instance and measures only on it; never share one with another
+session. A second session's install on the same instance replaced the build being measured and
+lost a run's results (#1570). Boot a read-only instance of the AVD on a port no other session
+uses (`emulator -avd <name> -read-only -no-window -no-audio -port <port>`, serial
+`emulator-<port>`; for the weak profile, `weakEmulator.ts --port <port>`). It shares the AVD's
+installed Wave and Library and writes nothing back. Shut it down when done.
 
 ## Limits
 
