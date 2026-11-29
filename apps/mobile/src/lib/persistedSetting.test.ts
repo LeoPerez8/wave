@@ -10,8 +10,9 @@ import { loadWithStubs, stubModule } from "../perf/renderHarness.ts";
 type Phone = {
   stored: Map<string, string>;
   appState: ((state: string) => void)[];
+  syncWrites: number;
 };
-const phone: Phone = { stored: new Map(), appState: [] };
+const phone: Phone = { stored: new Map(), appState: [], syncWrites: 0 };
 Object.assign(globalThis, { __persistedSettingTest: phone });
 
 const [{ persistedSetting }] = await loadWithStubs<[typeof import("./persistedSetting.ts")]>(
@@ -21,8 +22,10 @@ const [{ persistedSetting }] = await loadWithStubs<[typeof import("./persistedSe
       `const phone = globalThis.__persistedSettingTest;
        export const Storage = {
          getItemSync: key => phone.stored.get(key) ?? null,
-         setItemSync: (key, value) => { phone.stored.set(key, value); },
+         setItemSync: (key, value) => { phone.syncWrites++; phone.stored.set(key, value); },
          removeItemSync: key => { phone.stored.delete(key); },
+         setItem: async (key, value) => { phone.stored.set(key, value); },
+         removeItem: async key => { phone.stored.delete(key); },
        };`,
     ),
     "react-native": stubModule(
@@ -71,4 +74,32 @@ test("a write already made isn't made again when Wave leaves", (t) => {
   phone.stored.set("test.written", "changed elsewhere");
   leaveWave();
   assert.equal(phone.stored.get("test.written"), "changed elsewhere");
+});
+
+test("a setting written off the thread is shown at once and stored after, never with a synchronous write", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  const syncWrites = phone.syncWrites;
+  let stringified = 0;
+  const mixes = persistedSetting<string>({
+    key: "test.mixes",
+    read: (stored) => stored ?? "",
+    write: (value) => {
+      stringified++;
+      return value;
+    },
+    asyncWrite: true,
+  });
+  let told = 0;
+  mixes.subscribe(() => told++);
+  mixes.set("first");
+  mixes.set("second");
+  assert.equal(mixes.get(), "second");
+  assert.equal(told, 2);
+  assert.equal(stringified, 0, "set doesn't stringify on the caller's turn");
+  assert.equal(phone.stored.get("test.mixes"), undefined);
+  t.mock.timers.tick(0);
+  await Promise.resolve();
+  assert.equal(stringified, 1, "changes in one turn are written once");
+  assert.equal(phone.stored.get("test.mixes"), "second");
+  assert.equal(phone.syncWrites, syncWrites);
 });

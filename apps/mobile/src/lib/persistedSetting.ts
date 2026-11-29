@@ -34,6 +34,13 @@ export interface PersistedSettingOptions<A> {
    * so often (Core's `pendingWriteDelay`). Absent: each change puts it off.
    */
   readonly persistMaxDelayMs?: number;
+  /**
+   * Writes on a later turn, through the store's asynchronous write: a large
+   * value (Home's saved mixes) is neither stringified nor written on the
+   * turn that changed it, and changes in one turn are written once (#1582).
+   * Readers see the value at once, as always.
+   */
+  readonly asyncWrite?: boolean;
   /** Runs with the first value read and with every change (e.g. to apply it). */
   readonly onValue?: (value: A) => void;
   /**
@@ -122,6 +129,7 @@ export function persistedSetting<A>({
   equals = Object.is,
   persistDelayMs,
   persistMaxDelayMs,
+  asyncWrite = false,
   onValue,
   synced = false,
   onApplied,
@@ -134,6 +142,8 @@ export function persistedSetting<A>({
   let pending: ReturnType<typeof setTimeout> | undefined;
   /** When the first change not yet written was made. */
   let firstChangeAt = 0;
+  /** The asynchronous writes under way (`asyncWrite`), in order. */
+  let writing: Promise<unknown> = Promise.resolve();
   const listeners = new Set<() => void>();
 
   const get = (): A => {
@@ -150,8 +160,15 @@ export function persistedSetting<A>({
     pending = undefined;
     pendingWrites.delete(persist);
     const stored = write(current);
-    if (stored === null) Storage.removeItemSync(key);
-    else Storage.setItemSync(key, stored);
+    if (!asyncWrite) {
+      if (stored === null) Storage.removeItemSync(key);
+      else Storage.setItemSync(key, stored);
+      return;
+    }
+    // One after another, so a later value is never overwritten by an earlier one.
+    writing = writing
+      .then(() => (stored === null ? Storage.removeItem(key) : Storage.setItem(key, stored)))
+      .catch(() => {});
   };
 
   const change = (value: A, here: boolean): void => {
@@ -161,15 +178,16 @@ export function persistedSetting<A>({
     if (pending === undefined) firstChangeAt = now;
     else clearTimeout(pending);
     // A value from the Wave account is written at once: no drag to wait out.
-    if (persistDelayMs === undefined || !here) persist();
+    const delayMs = persistDelayMs ?? (asyncWrite ? 0 : undefined);
+    if (delayMs === undefined || !here) persist();
     else {
       pending = setTimeout(
         persist,
         pendingWriteDelay(
           { firstChangeAt, now },
           persistMaxDelayMs === undefined
-            ? { delayMs: persistDelayMs }
-            : { delayMs: persistDelayMs, maxDelayMs: persistMaxDelayMs },
+            ? { delayMs }
+            : { delayMs, maxDelayMs: persistMaxDelayMs },
         ),
       );
       pendingWrites.add(persist);

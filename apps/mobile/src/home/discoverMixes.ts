@@ -92,6 +92,7 @@ import { forgetRenamedGenreMixes } from "./renamedGenreMixes";
 import { queueMixArtistGenres, type ArtistLookupMeter } from "./mixArtistGenreLookup";
 import { knownLibraryFinder } from "@/ytmusic/libraryFinder";
 import { createMixReranker, sameSliders } from "./mixRerank";
+import { rankingPopularity } from "@/library/radioPopularity";
 
 export type { MixSectionId } from "./discoverMixLevel";
 
@@ -117,11 +118,10 @@ const radioMixes = (
         ? readMixArtistRadio(artist)
         : Effect.succeed(mixRadioPages.get(artistRadioCacheId(artist.name))),
     );
-    yield* inputs.matchRadios(pages.flat().flatMap((page) => page.songs));
+    const songs = pages.flat().flatMap((page) => page.songs);
+    yield* inputs.matchRadios(songs);
     const sliders = discoverSlidersNow();
-    const popularity = new Map(
-      inputs.catalog.map((entry) => [entry.song.videoId, 1 - 0.5 ** entry.radios.length]),
-    );
+    const popularityOf = yield* rankingPopularity(sliders.popularity, songs);
     const profileOf = (name: string) => inputs.profiles.profileOf(name) ?? lookedUpProfileOf(name);
     // A mix never brings a disliked song; one disliked after the build leaves as it's blended (`useBlend`).
     const disliked = yield* Effect.promise(currentDislikedSongs);
@@ -133,7 +133,7 @@ const radioMixes = (
           library: { ...inputs.library, graph: inputs.graph },
           taste: inputs.taste,
           profileOf,
-          popularityOf: (videoId) => popularity.get(videoId) ?? 0,
+          ...(popularityOf === undefined ? {} : { popularityOf }),
           disliked,
         },
         sliders,
@@ -170,7 +170,6 @@ const readMixBuildInputs = Effect.gen(function* () {
   return {
     library,
     matchRadios,
-    catalog: snapshot.catalog ?? [],
     graph: snapshot.graph,
     taste: latestTasteProfile(),
     profiles,
@@ -568,6 +567,8 @@ const section = (key: string, nothingRetryMs: number, keepEmpty = false): MixSec
     key,
     read: (stored) => parseDiscoverMixes(stored, { keepEmpty }),
     write: (mixes) => (mixes === null ? null : storedDiscoverMixes(mixes)),
+    // Stringified and written on a later turn, not on the one that re-ranked or built them (#1582).
+    asyncWrite: true,
   }),
   nothingToBuildFrom: flag(`${key}.nothingToBuildFrom`),
   shown: persistedSetting<ShownMixes[]>({
