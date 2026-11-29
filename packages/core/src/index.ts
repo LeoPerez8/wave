@@ -853,6 +853,7 @@ export {
   withSelectedKept,
 } from "./selection.ts";
 export type { Selection } from "./selection.ts";
+export { shownTiles, type ShownTiles } from "./shownTiles.ts";
 export { groupSongs } from "./groupSongs.ts";
 export { selectionEntries, type MatchedTrack } from "./selectionEntries.ts";
 export {
