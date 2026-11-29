@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CHILD_STATE, useRouteCache } from "expo-router/build/react-navigation/core/useRouteCache";
-import { createElement, useState, type ReactNode } from "react";
+import { RootNavigationStateContext } from "expo-router/build/react-navigation/core/RootNavigationStateContext";
+import { createElement, use, useState, type ReactNode } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
 import { parseTabScreens } from "@wave/core";
@@ -67,6 +68,7 @@ const [{ renderTabScreens }] = await loadWithStubs<[typeof import("./tabScreens.
     ),
     "@/theme/useThemeColor": stubModule(`export const useThemeColor = () => "#000000";`),
     "@/lib/timingRouter": stubModule(`export const router = { prefetch: () => {} };`),
+    "@/lib/timing": stubModule(`export const timingCommitting = () => {};`),
     "@/glass/phoneEffects": stubModule(`export const measuredVerdict = () => null;`),
   },
 );
@@ -87,6 +89,20 @@ type NavigatorState = { readonly index: number; readonly routes: readonly TabRou
 function TabScreen({ name, nested }: { name: string; nested: NestedState | undefined }) {
   harness.screens.push(name);
   return createElement("screen", { name, depth: nested?.routes.length ?? 1 });
+}
+
+/** The tabs that hold a stack of their own, as Library and each section tab do. */
+const STACKED: ReadonlySet<string> = new Set(["library", "albums"]);
+
+/**
+ * A tab's own stack, as expo-router's navigators read their state (`useNavigationBuilder`): from
+ * the whole root state (`RootNavigationStateContext`), a new object on every navigation, which
+ * reaches it past any memo above. Each render of it renders its screens' layouts again.
+ */
+function NestedStack({ name }: { name: string }) {
+  const root = use(RootNavigationStateContext) as unknown as NavigatorState;
+  const nested = root.routes.find((each) => each.name === name)?.state;
+  return createElement(TabScreen, { name, nested });
 }
 
 /**
@@ -115,7 +131,9 @@ function TabsNavigator({
     const nested = route.state;
     const proxy = routes[index]!;
     if (!navigation.has(route.key)) navigation.set(route.key, {});
-    const element = createElement(TabScreen, { name: route.name, nested });
+    const element = STACKED.has(route.name)
+      ? createElement(NestedStack, { name: route.name })
+      : createElement(TabScreen, { name: route.name, nested });
     const descriptor = {
       route: proxy,
       navigation: navigation.get(route.key)!,
@@ -133,7 +151,12 @@ function TabsNavigator({
       }),
     );
   });
-  return createElement("tabs", null, children);
+  // The container hands the root state down by context; a navigation makes a new one.
+  return createElement(
+    RootNavigationStateContext.Provider,
+    { value: state as never },
+    createElement("tabs", null, children),
+  );
 }
 
 const KEPT = ["index", "library", "albums"] as const;
@@ -207,6 +230,21 @@ test("a switch between kept tabs renders neither the tab left nor the tab shown"
     assert.deepEqual(await rendersDuring(() => tabs.show("index")), []);
   } finally {
     await tabs.close();
+  }
+});
+
+test("a switch between two tabs doesn't render a third tab's stack", async () => {
+  for (const screens of [undefined, WEAK]) {
+    const tabs = await mount(screens);
+    try {
+      // Albums holds a stack and is neither shown nor left by these switches.
+      await tabs.show("library");
+      assert.deepEqual(await rendersDuring(() => tabs.show("index")), []);
+      assert.deepEqual(await rendersDuring(() => tabs.show("library")), []);
+      assert.deepEqual(await rendersDuring(() => tabs.show("index")), []);
+    } finally {
+      await tabs.close();
+    }
   }
 });
 
@@ -346,4 +384,40 @@ test("on a weak phone a re-tap that pops a tab back to its root renders that tab
   } finally {
     await tabs.close();
   }
+});
+
+test("an overlaid hidden tab stays in the window, laid out, unseen and out of touches (#1566)", () => {
+  const renderFn = renderTabScreens(["index", "library"], parseTabScreens("overlay"));
+  const descriptor = (name: string) =>
+    ({
+      route: { key: `${name}-key`, name },
+      options: {},
+      navigation: {},
+      render: () => createElement("screen", { name }),
+    }) as unknown as Parameters<typeof renderFn>[0];
+  const slot = (isFocused: boolean) =>
+    ({ isFocused, loaded: true, index: 0, detachInactiveScreens: false }) as Parameters<
+      typeof renderFn
+    >[1];
+  const flat = (style: unknown): Record<string, unknown> =>
+    Object.assign({}, ...[style].flat(Infinity).filter(Boolean));
+  // The tab's `Screen`, under the `TabShown` that stamps its commit (#1569).
+  type Element = { props: Record<string, unknown> & { children?: unknown } };
+  const screenOf = (rendered: unknown): Element => (rendered as Element).props.children as Element;
+  const hidden = screenOf(renderFn(descriptor("library"), slot(false)));
+  const shown = screenOf(renderFn(descriptor("index"), slot(true)));
+  assert.equal(hidden.props.enabled, false);
+  assert.equal(hidden.props.activityState, 2);
+  assert.equal(hidden.props.pointerEvents, "none");
+  assert.equal(hidden.props.importantForAccessibility, "no-hide-descendants");
+  assert.equal(flat(hidden.props.style).opacity, 0);
+  assert.equal(flat(hidden.props.style).position, "absolute");
+  assert.equal(shown.props.pointerEvents, "auto");
+  assert.equal(flat(shown.props.style).opacity, undefined);
+  // The default keeps a hidden tab out of the window, as before.
+  const detached = screenOf(
+    renderTabScreens(["index", "library"], WEAK)(descriptor("library"), slot(false)),
+  );
+  assert.equal(detached.props.activityState, 0);
+  assert.equal(flat(detached.props.style).opacity, undefined);
 });

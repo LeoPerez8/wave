@@ -141,6 +141,11 @@ export interface FullGlassNotice {
   readonly text: string;
   /** The Full glass switch. */
   readonly on: boolean;
+  /**
+   * The line under the switch while it's on: on the weak phone Full glass adds
+   * 65–150 ms to each tab switch (#1568). It explains, never blocks.
+   */
+  readonly tabSwitchNote: string | null;
 }
 
 /**
@@ -157,8 +162,8 @@ export const fullGlassNotice = (
   const strings = catalogueOf(language).settings.fullGlass;
   const date = formatDate(language, verdict.judgedAt);
   return session.ownerFull
-    ? { text: strings.simplifiedFullOn(date), on: true }
-    : { text: strings.simplified(date), on: false };
+    ? { text: strings.simplifiedFullOn(date), on: true, tabSwitchNote: strings.slowsTabSwitches }
+    : { text: strings.simplified(date), on: false, tabSwitchNote: null };
 };
 
 const isCount = (value: unknown): value is number =>

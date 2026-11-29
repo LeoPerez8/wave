@@ -25,7 +25,7 @@ test("a hidden tab is detached and follows no store, and a strong phone doesn't 
   assert.equal(screens.followHidden, false);
   const tabs = sources["chrome/tabScreens.tsx"]!;
   assert.match(tabs, /freezeOnBlur=\{screens\.freeze\}/);
-  assert.match(tabs, /activityState=\{isFocused \? 2 : 0\}/);
+  assert.match(tabs, /activityState=\{isFocused \|\| overlaid \? 2 : 0\}/);
 });
 
 // On the Xiaomi a return to Home cost one UI frame of about 430 ms unfrozen, 150 to 180 ms
@@ -40,10 +40,11 @@ test("a weak phone freezes its hidden tabs, a strong one doesn't, as the measure
   assert.equal(weak.freezeStacks, true);
   assert.equal(parseTabScreens(undefined, "full").freeze, false);
   const tabs = sources["chrome/tabScreens.tsx"]!;
-  // The measured frame-time verdict (#1357) picks, never the owner's Full glass or a model list.
+  // The measured frame-time verdict (#1357) picks, never the owner's Full glass or a model list;
+  // Settings › Developer's choice can override it from the next start (#1566).
   assert.match(
     tabs,
-    /export const TAB_SCREENS = parseTabScreens\(\s*process\.env\.EXPO_PUBLIC_WAVE_TABS,\s*tabScreensEffects\(measuredVerdict\(\)\),?\s*\);/,
+    /export const TAB_SCREENS = tabScreensOf\(\s*process\.env\.EXPO_PUBLIC_WAVE_TABS,\s*storedTabScreensChoice\(\),\s*tabScreensEffects\(measuredVerdict\(\)\),?\s*\);/,
   );
   assert.doesNotMatch(tabs, /phoneEffects\(\)/);
   assert.match(
@@ -149,4 +150,15 @@ test("a screen under a push is frozen, whatever hidden tabs do (#1423, #1535)", 
   assert.equal(parseTabScreens(undefined).freezeStacks, true);
   const tabs = sources["chrome/tabScreens.tsx"]!;
   assert.match(tabs, /freezeOnBlur: TAB_SCREENS\.freezeStacks/);
+});
+
+// #1570's `HeldRootState` hands a kept tab the root navigation state from its own last render, so
+// a tab shown by a switch it didn't render for sees the state before the switch. Only expo-router's
+// navigators may read it; app code asks for its own route instead.
+test("no app code reads the root navigation state a kept tab holds (#1570)", () => {
+  const readers = Object.entries(sources)
+    .filter(([path]) => path !== "chrome/tabScreens.tsx" && !path.endsWith(".test.ts"))
+    .filter(([, text]) => /useRootNavigationState|RootNavigationStateContext/.test(text))
+    .map(([path]) => path);
+  assert.deepEqual(readers, []);
 });

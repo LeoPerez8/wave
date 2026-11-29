@@ -37,6 +37,14 @@ Pick tickets whose blockers are closed.
   To try a change before merging, build it locally (`pnpm android`, or `scripts/emulator-apk.sh`
   for the emulator); a local debug build is signed with the debug key and needs an uninstall to
   replace a release build, which deletes Wave's data on that phone.
+- A change made for speed, or one that touches how screens mount, freeze or render (tabs, stacks,
+  Home, lists), is measured on the weak reference phone, the Xiaomi, with the perf runner before
+  its PR merges (`docs/agents/weak-phone.md`). A strong phone can get faster while the Xiaomi gets
+  slower: #1535 did. When the phone can't be reached, measure on the weak emulator profile
+  (`docs/agents/emulator-checks.md`) and mark the Xiaomi criterion unverified. The PR body gives
+  the Xiaomi's numbers next to the S24+'s or the emulator's. It merges only if no step is slower
+  on the weak phone than in 0.93.0, the last release that was fast there. Before building something
+  new for speed, find what made the weak phone slower since 0.93.0 and undo it (#1574).
 - Releases also reach phones over the air (`docs/spec.md`, Build and CI). Channels are `ti` and
   `main`, fixed in the APK by the run that built it (a push to `main` follows `ti`, a promotion follows `main`); local builds have updates off. A JS
   change arrives as a bundle, and a change to the runtime version (the kept APK's key) as an APK

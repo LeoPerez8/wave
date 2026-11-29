@@ -1,20 +1,23 @@
 import {
   describeTabScreens,
   keepTabs,
-  parseTabScreens,
   sameKeptTabs,
   TAB_PATH,
   tabScreensEffects,
   tabScreensLine,
+  tabScreensOf,
   warmTab,
   type TabBar,
   type TabBarTab,
   type TabScreens,
 } from "@wave/core";
+import { RootNavigationStateContext } from "expo-router/build/react-navigation/core/RootNavigationStateContext";
 import { CHILD_STATE } from "expo-router/build/react-navigation/core/useRouteCache";
 import type { TabSlot } from "expo-router/ui";
 import {
   memo,
+  use,
+  useInsertionEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -27,8 +30,10 @@ import { StyleSheet } from "react-native";
 import { Screen } from "react-native-screens";
 
 import { measuredVerdict } from "@/glass/phoneEffects";
+import { storedTabScreensChoice } from "@/chrome/tabScreensChoice";
 import { RenderCost } from "@/lib/renderCost";
 import { appLog } from "@/log/appLog";
+import { timingCommitting } from "@/lib/timing";
 import { router } from "@/lib/timingRouter";
 import { PageGradientScope } from "@/pageGradient/PageGradient";
 import { PERF_ENABLED, perfMark, registerPerfMeta } from "@/perf/perf";
@@ -47,12 +52,16 @@ import { useThemeColor } from "@/theme/useThemeColor";
  * - Verdict simple: frozen (#1557: on the Xiaomi, an unfrozen Home's return took one UI frame of
  *   about 430 to 530 ms, frozen 150 to 180 ms). A new verdict changes this from the next start.
  *
- * A bundle built with `EXPO_PUBLIC_WAVE_TABS` (e.g. `keep-layout`, `attach`, `freeze`,
- * `retain=3`) picks another over either, for the comparisons in docs/performance/1535-tabs-mode.md
+ * Settings › Developer's choice (`storedTabScreensChoice`, #1566) picks another from the next
+ * start, so an installed release can compare them on the phone itself; `overlay` keeps a hidden
+ * tab attached and laid out under the shown one at opacity 0, so its return neither attaches nor
+ * redraws its views. A bundle built with `EXPO_PUBLIC_WAVE_TABS` (e.g. `keep-layout`, `attach`,
+ * `freeze`, `retain=3`) picks another over both, for the comparisons in docs/performance/1535-tabs-mode.md
  * and 1557-weak-hidden-tabs.md. `perf/memoryGuards.test.ts` keeps both defaults.
  */
-export const TAB_SCREENS = parseTabScreens(
+export const TAB_SCREENS = tabScreensOf(
   process.env.EXPO_PUBLIC_WAVE_TABS,
+  storedTabScreensChoice(),
   tabScreensEffects(measuredVerdict()),
 );
 
@@ -65,7 +74,12 @@ export const logTabScreens = (): void => {
   appLog(
     "info",
     "WaveTabs",
-    tabScreensLine(TAB_SCREENS, measuredVerdict(), process.env.EXPO_PUBLIC_WAVE_TABS),
+    tabScreensLine(
+      TAB_SCREENS,
+      measuredVerdict(),
+      process.env.EXPO_PUBLIC_WAVE_TABS,
+      storedTabScreensChoice(),
+    ),
   );
 };
 
@@ -162,6 +176,17 @@ function TabCommitMark({
   return children;
 }
 
+/**
+ * Stamps the commit that shows the tab: a tap's first frame on screen is the first the UI thread
+ * begins after it (#1569), which can come before the route's commit.
+ */
+function TabShown({ focused, children }: { focused: boolean; children: ReactNode }) {
+  useInsertionEffect(() => {
+    if (focused) timingCommitting();
+  }, [focused]);
+  return children;
+}
+
 type TabDescriptor = Parameters<RenderTab>[0];
 
 // expo-router's copy of react-navigation keeps a route's nested state under this private symbol.
@@ -186,6 +211,26 @@ const sameOptions = (a: object, b: object): boolean => {
   return keys.every((key) => Object.hasOwn(b, key) && Object.is(a[key as never], b[key as never]));
 };
 
+/**
+ * Hands the tab's navigators the root navigation state as it was when the tab's content last
+ * rendered (#1570). expo-router's navigators read their state from the whole root state
+ * (`useNavigationBuilder` reads `RootNavigationStateContext`), a new object on every navigation,
+ * and a context reaches past `TabContent`'s memo: without this every kept tab's stack rendered
+ * on every switch, its screens' layouts with it, so a tab neither shown nor left logged
+ * `rendering index`. A change inside the tab changes its nested state, which renders
+ * `TabContent` and brings the held state up to date with the same render. The whole subtree sees
+ * the held state, so a shown tab that didn't render for its switch still sees the one before it:
+ * app code never reads it (`perf/memoryGuards.test.ts`).
+ */
+function HeldRootState({ children }: { children: ReactNode }) {
+  const root = use(RootNavigationStateContext);
+  const [held, setHeld] = useState({ children, root });
+  // Adjusting state while rendering: new children mean `TabContent` rendered.
+  if (held.children !== children) setHeld({ children, root });
+  const value = held.children === children ? held.root : root;
+  return <RootNavigationStateContext value={value}>{children}</RootNavigationStateContext>;
+}
+
 type TabContentProps = { name: string; descriptor: TabDescriptor; childState: unknown };
 
 /**
@@ -194,14 +239,17 @@ type TabContentProps = { name: string; descriptor: TabDescriptor; childState: un
  * tab's `descriptor.render()` returns new elements, so without this a switch rendered every
  * kept tab whole: the tab left once more before its freeze lands (react-native-screens'
  * `DelayedFreeze`) and the tab shown as it unfroze. The tab's own state and stores still
- * render what changed in it.
+ * render what changed in it, and its navigators see a switch's root state only when it renders
+ * (`HeldRootState`).
  */
 const TabContent = memo(
   function TabContent({ name, descriptor }: TabContentProps) {
     return (
-      <PageGradientScope>
-        <RenderCost name={`tab:${name}`}>{descriptor.render()}</RenderCost>
-      </PageGradientScope>
+      <HeldRootState>
+        <PageGradientScope>
+          <RenderCost name={`tab:${name}`}>{descriptor.render()}</RenderCost>
+        </PageGradientScope>
+      </HeldRootState>
     );
   },
   (previous, next) =>
@@ -227,35 +275,44 @@ export const renderTabScreens =
     const { lazy = true } = descriptor.options;
     // A kept tab renders hidden even before its first visit: a warmed one (`warmTabScreen`).
     if (!isFocused && (isTab(name) ? !kept.includes(name) : lazy && !loaded)) return null;
+    // Attached and laid out (`overlay`, #1566), a hidden tab stays in the window under the shown
+    // one, at opacity 0 (which the RenderThread skips), out of touches and screen readers.
+    const overlaid = screens.keepLayout && !screens.detach && !isFocused;
     const look = screens.keepLayout
-      ? [styles.laidOut, isFocused ? styles.front : styles.back]
+      ? [styles.laidOut, isFocused ? styles.front : styles.back, overlaid && styles.unseen]
       : [styles.screen, isFocused ? styles.focused : styles.unfocused];
     const content = (
       <TabContent name={name} descriptor={descriptor} childState={childStateOf(descriptor.route)} />
     );
     return (
-      <Screen
-        key={descriptor.route.key}
-        enabled={screens.detach}
-        activityState={isFocused ? 2 : 0}
-        freezeOnBlur={screens.freeze}
-        style={look}
-        onLayout={
-          PERF_ENABLED
-            ? () => {
-                if (isFocused) perfMark("tab.layout", name);
-              }
-            : undefined
-        }
-      >
-        {PERF_ENABLED ? (
-          <TabCommitMark name={name} focused={isFocused}>
-            {content}
-          </TabCommitMark>
-        ) : (
-          content
-        )}
-      </Screen>
+      <TabShown key={descriptor.route.key} focused={isFocused}>
+        <Screen
+          enabled={screens.detach}
+          // Without `detach`, react-native-screens hides an inactive screen with `display: none`;
+          // an overlaid one stays active, hidden only by its opacity.
+          activityState={isFocused || overlaid ? 2 : 0}
+          freezeOnBlur={screens.freeze}
+          style={look}
+          pointerEvents={overlaid ? "none" : "auto"}
+          importantForAccessibility={overlaid ? "no-hide-descendants" : "auto"}
+          accessibilityElementsHidden={overlaid}
+          onLayout={
+            PERF_ENABLED
+              ? () => {
+                  if (isFocused) perfMark("tab.layout", name);
+                }
+              : undefined
+          }
+        >
+          {PERF_ENABLED ? (
+            <TabCommitMark name={name} focused={isFocused}>
+              {content}
+            </TabCommitMark>
+          ) : (
+            content
+          )}
+        </Screen>
+      </TabShown>
     );
   };
 
@@ -268,4 +325,5 @@ const styles = StyleSheet.create({
   laidOut: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 },
   front: { zIndex: 1 },
   back: { zIndex: -1 },
+  unseen: { opacity: 0 },
 });

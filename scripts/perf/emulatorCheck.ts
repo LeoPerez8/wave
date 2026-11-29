@@ -34,8 +34,13 @@ export const DEFAULT_NOISE_MS = 25;
 export interface TapKindP90 {
   readonly kind: TimingKind;
   readonly taps: number;
-  /** Null when no tap of the kind had its first frame measured. */
+  /**
+   * The first frame on screen where Android's frame timing saw it, else JS's (#1569). Null when no
+   * tap of the kind had its first frame measured.
+   */
   readonly p90Ms: number | null;
+  /** JS's frame after the commit, when the summary gives it beside the frame on screen. */
+  readonly jsP90Ms?: number;
   /** Null for a kind with no first-frame budget. */
   readonly budgetMs: number | null;
   /** Past its budget by more than the noise. */
@@ -78,9 +83,13 @@ const BLOCK = new RegExp(`^JS blocked ${DURATION} on (.+?) by (.+)$`);
 
 const SUMMARY = "Speed since ";
 
-/** One kind's part of a summary: `push 12 first frame (3 measured) median 41 ms p90 70 ms, …`. */
+/**
+ * One kind's part of a summary: `push 12 first frame (3 measured) median 41 ms p90 70 ms, JS first
+ * frame median 30 ms p90 45 ms, …`, the JS frame there once Android saw a first frame (#1569).
+ */
 const KIND_PART = new RegExp(
-  String.raw`^(.+?) (\d+) (?:first frame(?: \(\d+ measured\))? median ${DURATION} p90 ${DURATION})?`,
+  String.raw`^(.+?) (\d+) (?:first frame(?: \([^)]*\))? median ${DURATION} p90 ${DURATION})?` +
+    String.raw`(?:, JS first frame(?: \([^)]*\))? median ${DURATION} p90 ${DURATION})?`,
 );
 
 const KIND_BY_NAME = new Map(
@@ -105,6 +114,7 @@ const summaryKinds = (message: string, noiseMs: number): TapKindP90[] =>
         kind,
         taps: Number(match[2]),
         p90Ms,
+        ...(match[9] === undefined ? {} : { jsP90Ms: durationMs(match[9], match[10]!) }),
         budgetMs,
         over: p90Ms !== null && budgetMs !== null && p90Ms > budgetMs + noiseMs,
       },

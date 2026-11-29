@@ -195,10 +195,12 @@ describe("Full glass, the owner's choice over a weak verdict (#1538)", () => {
     const notice = fullGlassNotice(sessionEffects(weak, NOW), "en");
     assert.deepEqual(notice, {
       on: false,
+      tabSwitchNote: null,
       text: "Wave simplified the glass on Nov 18: this phone dropped frames in most animations, so the glass is the plain surface and tabs show without sliding for now.",
     });
     assert.deepEqual(fullGlassNotice(sessionEffects(weak, NOW), "pt-BR"), {
       on: false,
+      tabSwitchNote: null,
       text: "O Wave simplificou o vidro em 18 de nov.: este celular perdeu quadros na maioria das animações, então o vidro fica com a superfície simples e as abas aparecem sem deslizar por enquanto.",
     });
   });
@@ -214,6 +216,21 @@ describe("Full glass, the owner's choice over a weak verdict (#1538)", () => {
       fullGlassNotice(sessionEffects(weak, NOW, true), "pt-BR")?.text,
       "O Wave simplificou o vidro e o deslize das abas em 18 de nov. porque este celular perdeu quadros na maioria das animações. O Vidro completo traz os efeitos de volta.",
     );
+  });
+
+  test("with Full glass on, a note under the choice says it slows tab switches on this phone (#1571)", () => {
+    assert.equal(
+      fullGlassNotice(sessionEffects(weak, NOW, true), "en")?.tabSwitchNote,
+      "On this phone, Full glass slows tab switches.",
+    );
+    assert.equal(
+      fullGlassNotice(sessionEffects(weak, NOW, true), "pt-BR")?.tabSwitchNote,
+      "Neste celular, o Vidro completo deixa a troca de abas mais lenta.",
+    );
+    // Turned on mid-session, the note shows at once; turned off, it goes.
+    const on = ownerFullEffects(sessionEffects(weak, NOW), true);
+    assert.notEqual(fullGlassNotice(on, "en")?.tabSwitchNote ?? null, null);
+    assert.equal(fullGlassNotice(ownerFullEffects(on, false), "en")?.tabSwitchNote, null);
   });
 
   test("a phone drawing the full effects by its own verdict, or never measured, shows nothing new", () => {

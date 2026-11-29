@@ -5,11 +5,15 @@ import {
   describeTabScreens,
   keepTabs,
   parseTabScreens,
+  readTabScreensChoice,
   sameKeptTabs,
   sessionEffects,
+  TAB_SCREENS_CHOICES,
+  tabScreensOf,
   tabScreensEffects,
   tabScreensLine,
   warmTab,
+  writeTabScreensChoice,
   type EffectsVerdict,
 } from "./index.ts";
 
@@ -130,8 +134,14 @@ describe("how hidden tabs are kept (chosen at bundle time, for the comparison)",
     assert.equal(parseTabScreens("attach follow").followHidden, true);
   });
 
-  test("a hidden tab left attached doesn't keep its layout: it would draw under the shown one", () => {
-    assert.equal(parseTabScreens("attach,keep-layout").keepLayout, false);
+  test("a hidden tab left attached that keeps its layout stays in the window, hidden by opacity (#1566)", () => {
+    const overlay = parseTabScreens("attach,keep-layout");
+    assert.equal(overlay.detach, false);
+    assert.equal(overlay.keepLayout, true);
+    assert.equal(overlay.freeze, false);
+    assert.deepEqual(parseTabScreens("overlay"), overlay);
+    assert.equal(describeTabScreens(overlay), "attach,keep-layout,retain=5");
+    assert.deepEqual(parseTabScreens(describeTabScreens(overlay)), overlay);
   });
 
   test("only a detached tab can freeze (react-native-screens freezes only the screens it manages)", () => {
@@ -240,6 +250,60 @@ describe("a weak phone keeps its hidden tabs its own way (#1557)", () => {
     assert.equal(
       tabScreensLine(parseTabScreens("keep-layout", "simple"), weak, "keep-layout"),
       "Hidden tabs: detach,keep-layout,freeze,retain=5 (this bundle's EXPO_PUBLIC_WAVE_TABS over the default for the measured verdict: simple)",
+    );
+  });
+});
+
+describe("the hidden tabs' developer setting (#1566)", () => {
+  const weak: EffectsVerdict = { effects: "simple", counted: 40, slow: 40, judgedAt: 0 };
+
+  test("each choice is kept as its name and read back; the default is kept as nothing", () => {
+    for (const choice of TAB_SCREENS_CHOICES)
+      assert.equal(readTabScreensChoice(writeTabScreensChoice(choice)), choice);
+    assert.equal(writeTabScreensChoice("default"), null);
+    assert.equal(readTabScreensChoice(null), "default");
+    assert.equal(readTabScreensChoice("something else"), "default");
+  });
+
+  test("the default follows the phone's effects, as without the setting", () => {
+    assert.deepEqual(
+      tabScreensOf(undefined, "default", "simple"),
+      parseTabScreens(undefined, "simple"),
+    );
+    assert.deepEqual(
+      tabScreensOf(undefined, "default", "full"),
+      parseTabScreens(undefined, "full"),
+    );
+  });
+
+  test("a choice overrides the phone's default", () => {
+    assert.equal(tabScreensOf(undefined, "thaw", "simple").freeze, false);
+    assert.equal(tabScreensOf(undefined, "freeze", "full").freeze, true);
+    assert.equal(tabScreensOf(undefined, "keep-layout", "full").keepLayout, true);
+    // Its row says "not frozen", which a weak phone's freezing default mustn't override.
+    assert.equal(tabScreensOf(undefined, "keep-layout", "simple").keepLayout, true);
+    assert.equal(tabScreensOf(undefined, "keep-layout", "simple").freeze, false);
+    assert.equal(tabScreensOf(undefined, "attach", "simple").detach, false);
+    assert.equal(tabScreensOf(undefined, "attach", "simple").keepLayout, false);
+    assert.deepEqual(
+      tabScreensOf(undefined, "overlay", "simple"),
+      parseTabScreens("attach,keep-layout"),
+    );
+  });
+
+  test("a bundle's EXPO_PUBLIC_WAVE_TABS still wins over the setting", () => {
+    assert.equal(tabScreensOf("freeze", "thaw", "full").freeze, true);
+    assert.equal(tabScreensOf(" ", "thaw", "simple").freeze, false);
+  });
+
+  test("the startup line says when the setting picked", () => {
+    assert.equal(
+      tabScreensLine(tabScreensOf(undefined, "overlay", "simple"), weak, undefined, "overlay"),
+      `Hidden tabs: attach,keep-layout,retain=5 (Settings › Developer's "overlay" over the default for the measured verdict: simple)`,
+    );
+    assert.equal(
+      tabScreensLine(tabScreensOf("freeze", "overlay", "simple"), weak, "freeze", "overlay"),
+      "Hidden tabs: detach,display-none,freeze,retain=5 (this bundle's EXPO_PUBLIC_WAVE_TABS over the default for the measured verdict: simple)",
     );
   });
 });

@@ -1,0 +1,58 @@
+# #1569 on the weak emulator profile (emulator results, not the Xiaomi)
+# wave-marquee, weak profile: 2 cores on 2 host CPUs, GPU swiftshader_indirect, 4096 MB (emulator-5560)
+# Phone effects: full (not measured yet), hidden tabs detach,display-none,thaw; seeded Library, offline.
+# Taps alternate Library (445,2232) and Home (190,2232), 5 s apart (4 s for e2). compare.py's columns, ms after the touch.
+
+## e2: first build, frame matched by its end after the layout effect (5568ee701)
+(its taps carry no clock mark: paired in order, the first tap with no line left out)
+line | to | log on screen | log JS | trace | log - trace
+05:01:11.953 | /library | 359 | 182 | 352 | +7
+05:01:15.618 | / | 312 | 359 | - |
+05:01:20.529 | /library | 110 | 117 | 204 | -94
+05:01:24.859 | / | 138 | 353 | 475 | -337
+05:01:29.300 | /library | 233 | 360 | 678 | -445
+05:01:32.959 | / | 97 | 98 | 346 | -249
+05:01:36.940 | /library | 201 | 79 | 198 | +3
+05:01:41.119 | / | 217 | 218 | 491 | -274
+05:01:45.617 | /library | 274 | 95 | 256 | +18
+05:01:50.435 | / | 290 | 328 | 1081 | -791
+05:01:53.945 | /library | 94 | 105 | 285 | -191
+05:01:59.319 | / | 192 | 277 | 1109 | -917
+
+## e5: matched by its start after an insertion-effect stamp (4e22b0fa9)
+line | to | log on screen | log JS | trace | log - trace
+05:21:19.296 | /library | 746 | 638 | 739 | +7
+05:21:25.851 | / | 972 | 226 | 969 | +3
+05:21:40.854 | /library | 264 | 98 | 263 | +1
+05:21:46.575 | / | 621 | 198 | 615 | +6
+05:21:51.693 | /library | 1100 | 760 | 978 | +122
+05:21:57.011 | / | 963 | 344 | 961 | +2
+05:22:02.666 | /library | 331 | 197 | 520 | -189
+05:22:07.593 | / | 1300 | 622 | 1055 | +245
+05:22:12.402 | /library | 437 | 234 | 434 | +3
+05:22:19.021 | / | 1200 | 869 | 1236 | -36
+05:22:24.017 | /library | 724 | 694 | 819 | -95
+05:22:28.738 | / | 849 | 184 | 591 | +258
+05:22:34.986 | /library | 1500 | 2300 | 1414 | +86
+05:22:39.871 | / | 1100 | 716 | 1141 | -41
+
+## e6: counted from the mount Fabric scheduled after the step's first stamp (320cb5309)
+line | to | log on screen | log JS | trace | log - trace
+05:45:18.178 | /library | 440 | 252 | 439 | +1
+05:45:23.881 | / | 550 | 302 | 546 | +4
+05:45:28.519 | /library | 359 | 101 | 354 | +5
+05:45:34.544 | / | 1100 | 259 | 1051 | +49
+05:45:39.194 | /library | 521 | 400 | 517 | +4
+05:45:44.580 | / | 659 | 356 | 658 | +1
+05:45:49.324 | /library | 293 | 172 | 291 | +2
+05:45:55.257 | / | 1000 | 470 | 987 | +13
+05:45:59.845 | /library | 436 | 312 | 427 | +9
+05:46:05.313 | / | 821 | 527 | 819 | +2
+05:46:10.746 | /library | 403 | 109 | 289 | +114
+05:46:17.261 | / | 1300 | 117 | 1274 | +26
+05:46:21.747 | /library | 819 | 552 | 765 | +54
+05:46:26.367 | / | 580 | 197 | 578 | +2
+05:46:31.761 | /library | 656 | 384 | 582 | +74
+05:46:37.040 | / | 822 | 358 | 820 | +2
+05:46:42.249 | /library | 484 | 247 | 439 | +45
+05:46:48.178 | / | 939 | 658 | 937 | +2
