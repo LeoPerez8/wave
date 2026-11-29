@@ -365,7 +365,12 @@ describe("Home alone kept in the window while another tab shows (#1572)", () => 
     );
     const weak: EffectsVerdict = { effects: "simple", counted: 40, slow: 40, judgedAt: 0 };
     assert.equal(
-      tabScreensLine(tabScreensOf(undefined, "home-overlay", "simple"), weak, undefined, "home-overlay"),
+      tabScreensLine(
+        tabScreensOf(undefined, "home-overlay", "simple"),
+        weak,
+        undefined,
+        "home-overlay",
+      ),
       `Hidden tabs: detach,display-none,freeze,home-overlay,retain=5 (Settings › Developer's "home-overlay" over the default for the measured verdict: simple)`,
     );
   });
