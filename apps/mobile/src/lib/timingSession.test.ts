@@ -686,7 +686,10 @@ test("a frame Android never reported leaves the JS frame, after a wait (#1569)",
   session.end(id);
   waited();
   waited();
-  assert.match(lines.find((line) => line.startsWith("Slow tab"))!, /first frame 377 ms, settled/);
+  assert.match(
+    lines.find((line) => line.startsWith("Slow tab"))!,
+    /first frame 377 ms, settled/,
+  );
   // A late answer changes nothing.
   session.drawn(id, 600);
   waited();
@@ -705,7 +708,10 @@ test("Wave leaving the screen writes a tap still waiting for its frame on screen
   session.content(id);
   session.end(id);
   session.leave();
-  assert.match(lines.find((line) => line.startsWith("Slow tab"))!, /first frame 377 ms, settled/);
+  assert.match(
+    lines.find((line) => line.startsWith("Slow tab"))!,
+    /first frame 377 ms, settled/,
+  );
   assert.match(lines.at(-1)!, /tab 1 first frame median 377 ms/);
 });
 
@@ -746,5 +752,8 @@ test("a long-press menu's first frame on screen counts after its delay (#1569)",
   session.uiFrames(id, { count: 0, longestGapMs: 10 });
   waited();
   waited();
-  assert.match(lines[0]!, /then first frame 140 ms after it on screen \(JS 110 ms\) \(budget 100 ms\)/);
+  assert.match(
+    lines[0]!,
+    /then first frame 140 ms after it on screen \(JS 110 ms\) \(budget 100 ms\)/,
+  );
 });

@@ -95,7 +95,10 @@ describe("the first frame on screen (#1569)", () => {
   });
   test("the budget judges the frame on screen, not the JS frame", () => {
     assert.equal(timingBudgetExceeded({ kind: "tab", firstFrameMs: 80, jsFirstFrameMs: 30 }), true);
-    assert.equal(timingBudgetExceeded({ kind: "tab", firstFrameMs: 40, jsFirstFrameMs: 70 }), false);
+    assert.equal(
+      timingBudgetExceeded({ kind: "tab", firstFrameMs: 40, jsFirstFrameMs: 70 }),
+      false,
+    );
   });
   test("a slow tap lists each render over 30 ms with its offset from the touch, in start order", () => {
     assert.equal(SLOW_RENDER_MS, 30);
@@ -114,7 +117,9 @@ describe("the first frame on screen (#1569)", () => {
       ),
       line,
     );
-    assert.ok(slowTapLine({ ...tap, firstFrameMs: 627, renders: [] })!.endsWith("longest JS block 0 ms"));
+    assert.ok(
+      slowTapLine({ ...tap, firstFrameMs: 627, renders: [] })!.endsWith("longest JS block 0 ms"),
+    );
   });
   test("a long-press menu and a screen say their frame is on screen too", () => {
     assert.match(
@@ -134,7 +139,12 @@ describe("the first frame on screen (#1569)", () => {
     );
   });
   test("the summary leads with the frame on screen and keeps the JS frame second", () => {
-    const window = { since: new Date(2026, 9, 22, 14, 2).getTime(), version: "1", commit: "c", screens: [] };
+    const window = {
+      since: new Date(2026, 9, 22, 14, 2).getTime(),
+      version: "1",
+      commit: "c",
+      screens: [],
+    };
     const all = speedSummaryLine({
       ...window,
       taps: [],
@@ -157,7 +167,12 @@ describe("the first frame on screen (#1569)", () => {
         { kind: "tab", firstFrameMs: 100 },
       ],
     })!;
-    assert.ok(some.includes("tab 2 first frame (1 on screen) median 350 ms p90 600 ms, JS first frame median 200 ms p90 300 ms"), some);
+    assert.ok(
+      some.includes(
+        "tab 2 first frame (1 on screen) median 350 ms p90 600 ms, JS first frame median 200 ms p90 300 ms",
+      ),
+      some,
+    );
   });
 });
 
