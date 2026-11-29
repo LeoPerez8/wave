@@ -11,10 +11,13 @@ import {
   type TabBarTab,
   type TabScreens,
 } from "@wave/core";
+import { RootNavigationStateContext } from "expo-router/build/react-navigation/core/RootNavigationStateContext";
 import { CHILD_STATE } from "expo-router/build/react-navigation/core/useRouteCache";
 import type { TabSlot } from "expo-router/ui";
 import {
   memo,
+  use,
+  useInsertionEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -30,6 +33,7 @@ import { measuredVerdict } from "@/glass/phoneEffects";
 import { storedTabScreensChoice } from "@/chrome/tabScreensChoice";
 import { RenderCost } from "@/lib/renderCost";
 import { appLog } from "@/log/appLog";
+import { timingCommitting } from "@/lib/timing";
 import { router } from "@/lib/timingRouter";
 import { PageGradientScope } from "@/pageGradient/PageGradient";
 import { PERF_ENABLED, perfMark, registerPerfMeta } from "@/perf/perf";
@@ -172,6 +176,17 @@ function TabCommitMark({
   return children;
 }
 
+/**
+ * Stamps the commit that shows the tab: a tap's first frame on screen is the first the UI thread
+ * begins after it (#1569), which can come before the route's commit.
+ */
+function TabShown({ focused, children }: { focused: boolean; children: ReactNode }) {
+  useInsertionEffect(() => {
+    if (focused) timingCommitting();
+  }, [focused]);
+  return children;
+}
+
 type TabDescriptor = Parameters<RenderTab>[0];
 
 // expo-router's copy of react-navigation keeps a route's nested state under this private symbol.
@@ -196,6 +211,24 @@ const sameOptions = (a: object, b: object): boolean => {
   return keys.every((key) => Object.hasOwn(b, key) && Object.is(a[key as never], b[key as never]));
 };
 
+/**
+ * Hands the tab's navigators the root navigation state as it was when the tab's content last
+ * rendered (#1570). expo-router's navigators read their state from the whole root state
+ * (`useNavigationBuilder` reads `RootNavigationStateContext`), a new object on every navigation,
+ * and a context reaches past `TabContent`'s memo: without this every kept tab's stack rendered
+ * on every switch, its screens' layouts with it, so a tab neither shown nor left logged
+ * `rendering index`. A change inside the tab changes its nested state, which renders
+ * `TabContent` and brings the held state up to date with the same render.
+ */
+function HeldRootState({ children }: { children: ReactNode }) {
+  const root = use(RootNavigationStateContext);
+  const [held, setHeld] = useState({ children, root });
+  // Adjusting state while rendering: new children mean `TabContent` rendered.
+  if (held.children !== children) setHeld({ children, root });
+  const value = held.children === children ? held.root : root;
+  return <RootNavigationStateContext value={value}>{children}</RootNavigationStateContext>;
+}
+
 type TabContentProps = { name: string; descriptor: TabDescriptor; childState: unknown };
 
 /**
@@ -204,14 +237,17 @@ type TabContentProps = { name: string; descriptor: TabDescriptor; childState: un
  * tab's `descriptor.render()` returns new elements, so without this a switch rendered every
  * kept tab whole: the tab left once more before its freeze lands (react-native-screens'
  * `DelayedFreeze`) and the tab shown as it unfroze. The tab's own state and stores still
- * render what changed in it.
+ * render what changed in it, and its navigators see a switch's root state only when it renders
+ * (`HeldRootState`).
  */
 const TabContent = memo(
   function TabContent({ name, descriptor }: TabContentProps) {
     return (
-      <PageGradientScope>
-        <RenderCost name={`tab:${name}`}>{descriptor.render()}</RenderCost>
-      </PageGradientScope>
+      <HeldRootState>
+        <PageGradientScope>
+          <RenderCost name={`tab:${name}`}>{descriptor.render()}</RenderCost>
+        </PageGradientScope>
+      </HeldRootState>
     );
   },
   (previous, next) =>
@@ -247,33 +283,34 @@ export const renderTabScreens =
       <TabContent name={name} descriptor={descriptor} childState={childStateOf(descriptor.route)} />
     );
     return (
-      <Screen
-        key={descriptor.route.key}
-        enabled={screens.detach}
-        // Without `detach`, react-native-screens hides an inactive screen with `display: none`;
-        // an overlaid one stays active, hidden only by its opacity.
-        activityState={isFocused || overlaid ? 2 : 0}
-        freezeOnBlur={screens.freeze}
-        style={look}
-        pointerEvents={overlaid ? "none" : "auto"}
-        importantForAccessibility={overlaid ? "no-hide-descendants" : "auto"}
-        accessibilityElementsHidden={overlaid}
-        onLayout={
-          PERF_ENABLED
-            ? () => {
-                if (isFocused) perfMark("tab.layout", name);
-              }
-            : undefined
-        }
-      >
-        {PERF_ENABLED ? (
-          <TabCommitMark name={name} focused={isFocused}>
-            {content}
-          </TabCommitMark>
-        ) : (
-          content
-        )}
-      </Screen>
+      <TabShown key={descriptor.route.key} focused={isFocused}>
+        <Screen
+          enabled={screens.detach}
+          // Without `detach`, react-native-screens hides an inactive screen with `display: none`;
+          // an overlaid one stays active, hidden only by its opacity.
+          activityState={isFocused || overlaid ? 2 : 0}
+          freezeOnBlur={screens.freeze}
+          style={look}
+          pointerEvents={overlaid ? "none" : "auto"}
+          importantForAccessibility={overlaid ? "no-hide-descendants" : "auto"}
+          accessibilityElementsHidden={overlaid}
+          onLayout={
+            PERF_ENABLED
+              ? () => {
+                  if (isFocused) perfMark("tab.layout", name);
+                }
+              : undefined
+          }
+        >
+          {PERF_ENABLED ? (
+            <TabCommitMark name={name} focused={isFocused}>
+              {content}
+            </TabCommitMark>
+          ) : (
+            content
+          )}
+        </Screen>
+      </TabShown>
     );
   };
 

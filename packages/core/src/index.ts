@@ -2999,6 +2999,8 @@ export {
   type TimingTap,
   type TimingScreen,
   type TimingWindow,
+  SLOW_RENDER_MS,
+  type TimingRender,
 } from "./timing.ts";
 
 export { SLOW_READ_BUDGET_MS, slowReadLine, slowReadsLine, type SlowRead } from "./slowRead.ts";
