@@ -779,3 +779,23 @@ test("a JS block reported while a tap waits for its frame on screen still counts
   waited();
   assert.match(lines.find((line) => line.startsWith("Slow tab"))!, /longest JS block 300 ms/);
 });
+
+test("a step's first frame counts from its own first commit, not one before it began (#1569)", () => {
+  const { session, at } = setup();
+  at(905);
+  session.touch(900);
+  // The last navigation's tail commit, after the touch but before the tap's step began.
+  at(950);
+  session.committing();
+  at(1_000);
+  const id = session.beginTouched("tab", "/");
+  assert.equal(session.commitStamp(id), null);
+  at(1_100);
+  session.committing();
+  at(1_150);
+  session.committing();
+  assert.equal(session.commitStamp(id), 1_100);
+  const next = session.begin("tab", "/library");
+  assert.equal(session.commitStamp(next), null);
+  assert.equal(session.commitStamp(id), null);
+});

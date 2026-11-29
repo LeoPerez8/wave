@@ -53,6 +53,8 @@ interface Pending {
   screen: boolean;
   response: number | null;
   frame: number | null;
+  /** When its first commit that shows a tab, a screen or a route ran its insertion effects. */
+  committing: number | null;
   /** Android's frame timing is watching for its first frame on screen (#1569). */
   drawing: boolean;
   /** When that frame finished drawing; null until it's seen. */
@@ -255,6 +257,7 @@ export const createTimingSession = (ports: Ports) => {
       screen: ["tab", "push", "pop", "artistLink", "albumLink", "goToArtist"].includes(kind),
       response: null,
       frame: null,
+      committing: null,
       drawing: false,
       drawn: null,
       renders: [],
@@ -403,6 +406,16 @@ export const createTimingSession = (ports: Ports) => {
         p.frame ??= ports.now();
         p.measurement.firstFrameMs = p.frame - p.at - p.delayMs;
       }),
+    /**
+     * A commit that shows a tab, a screen or a route is under way (an insertion effect). The step
+     * under way keeps its first: one before the step began is another navigation's.
+     */
+    committing: () => {
+      if (pending !== null) pending.committing ??= ports.now();
+    },
+    /** When [id]'s first commit was under way, if it's the step under way and one was. */
+    commitStamp: (id: number): number | null =>
+      pending?.id === id ? pending.committing : null,
     /** Android's frame timing is watching for [id]'s first frame on screen (#1569). */
     drawing: (id: number) => {
       if (pending?.id === id) pending.drawing = true;
