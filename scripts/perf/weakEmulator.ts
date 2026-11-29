@@ -8,7 +8,7 @@
 // SwiftShader threads that draw for the guest) runs on --host-cpus of the PC's logical CPUs,
 // one per physical core, through Windows' process affinity. Every result from it is an
 // emulator result: label it so, with the profile's line this prints.
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { cpus } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
@@ -59,6 +59,20 @@ export const emulatorArgs = (avd: string, port: number, profile: EmulatorProfile
   "-gpu",
   profile.gpu,
 ];
+
+/**
+ * The PowerShell command that starts [file] with [args] in a hidden console. The emulator starts
+ * qemu as a console program; started detached from Node, emulator.exe has no console, so qemu got
+ * a new one and Windows Terminal showed it. Started hidden, emulator.exe owns a hidden console
+ * that qemu shares, and Start-Process leaves it running after this script exits.
+ */
+export const hiddenStartCommand = (file: string, args: readonly string[]): string => {
+  const quote = (value: string) => `'${value.replaceAll("'", "''")}'`;
+  return (
+    `Start-Process -WindowStyle Hidden -FilePath ${quote(file)} ` +
+    `-ArgumentList ${args.map(quote).join(",")}`
+  );
+};
 
 /**
  * The affinity mask for [count] of [logical] CPUs: one logical CPU per physical core (the
@@ -128,19 +142,13 @@ const main = async (): Promise<void> => {
     join(process.env.LOCALAPPDATA ?? "", "Android", "Sdk");
   const emulator = join(sdk, "emulator", "emulator");
   const serial = `emulator-${port}`;
-  const child = spawn(emulator, emulatorArgs(values.avd, port, profile), {
-    detached: true,
-    stdio: "ignore",
-    windowsHide: true,
-  });
-  child.unref();
-  console.log(`Booting ${describeProfile(values.avd, profile)} as ${serial}`);
-
   const powershell = (command: string): string =>
     execFileSync("powershell", ["-NoProfile", "-NonInteractive", "-Command", command], {
       encoding: "utf8",
       windowsHide: true,
     }).trim();
+  powershell(hiddenStartCommand(emulator, emulatorArgs(values.avd, port, profile)));
+  console.log(`Booting ${describeProfile(values.avd, profile)} as ${serial}`);
   const adb = (...args: string[]): string => {
     try {
       return execFileSync("adb", ["-s", serial, ...args], {
