@@ -18,7 +18,6 @@ import type { SettingsIcon } from "@wave/core";
 import { View } from "react-native";
 
 import { CELL } from "@/catalog/grid";
-import { useThemeColor } from "@/theme/useThemeColor";
 
 /** Keep the former tile's column so row titles and separators stay in place. */
 const GLYPH_COLUMN = CELL * 4;
@@ -42,16 +41,18 @@ const GLYPHS: Readonly<Record<SettingsIcon, Icon>> = {
   versions: IconVersions,
 };
 
-/** A Settings page's row leads with a plain glyph in the secondary text tone. */
-export function SettingsGlyph({ icon }: { icon: SettingsIcon }) {
+/**
+ * A Settings page's row leads with a plain glyph in [color], the secondary text
+ * tone, which the list reads once for all its rows (#1591).
+ */
+export function SettingsGlyph({ icon, color }: { icon: SettingsIcon; color: string }) {
   const Glyph = GLYPHS[icon];
-  const glyph = useThemeColor("secondary");
   return (
     <View
       className="items-center justify-center"
       style={{ width: GLYPH_COLUMN, height: GLYPH_COLUMN }}
     >
-      <Glyph size={GLYPH} color={glyph} strokeWidth={1.75} />
+      <Glyph size={GLYPH} color={color} strokeWidth={1.75} />
     </View>
   );
 }
