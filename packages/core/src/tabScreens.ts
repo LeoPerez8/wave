@@ -18,7 +18,9 @@ export interface TabScreens {
   readonly detach: boolean;
   /**
    * A hidden tab keeps its layout instead of `display: none`, so showing it
-   * again lays nothing out. Only with `detach`: attached, it would draw.
+   * again lays nothing out. Detached, it leaves the window as before; attached
+   * (`overlay`, #1566), it stays in the window under the shown tab at opacity 0,
+   * so showing it again neither attaches nor redraws its views.
    */
   readonly keepLayout: boolean;
   /**
@@ -81,8 +83,8 @@ export const defaultTabScreens = (effects: PhoneEffects): TabScreens =>
 /**
  * The choices [value] names, separated by commas or spaces: `detach` or
  * `attach`, `keep-layout` or `display-none`, `freeze` or `thaw`, `freeze-stacks` or
- * `thaw-stacks`, `follow` or `pause`, `retain=<n>`. Anything not named, unknown or out of range
- * stays at the default of a phone drawing [effects].
+ * `thaw-stacks`, `follow` or `pause`, `retain=<n>`, and `overlay` for `attach,keep-layout`.
+ * Anything not named, unknown or out of range stays at the default of a phone drawing [effects].
  */
 export const parseTabScreens = (
   value: string | undefined,
@@ -95,7 +97,8 @@ export const parseTabScreens = (
       screens = { ...screens, detach: token === "detach" };
     else if (token === "keep-layout" || token === "display-none") {
       screens = { ...screens, keepLayout: token === "keep-layout" };
-    } else if (token === "freeze" || token === "thaw")
+    } else if (token === "overlay") screens = { ...screens, detach: false, keepLayout: true };
+    else if (token === "freeze" || token === "thaw")
       screens = { ...screens, freeze: token === "freeze" };
     else if (token === "freeze-stacks" || token === "thaw-stacks")
       screens = { ...screens, freezeStacks: token === "freeze-stacks" };
@@ -104,8 +107,56 @@ export const parseTabScreens = (
     else if (retain !== undefined && Number(retain) >= 1)
       screens = { ...screens, retain: Number(retain) };
   }
-  return screens.detach ? screens : { ...screens, keepLayout: false, freeze: false };
+  return screens.detach ? screens : { ...screens, freeze: false };
 };
+
+/**
+ * How Settings › Developer can keep hidden tabs from the next start, over the phone's default
+ * (#1566), so the ways `docs/performance/1535-tabs-mode.md` compares can be measured on an
+ * installed release, which can't be swapped for another build without losing its data.
+ */
+export const TAB_SCREENS_CHOICES = [
+  "default",
+  "freeze",
+  "thaw",
+  "keep-layout",
+  "attach",
+  "overlay",
+] as const;
+export type TabScreensChoice = (typeof TAB_SCREENS_CHOICES)[number];
+
+/** The choices each developer setting names, read by `parseTabScreens`. */
+const CHOICE_TOKENS: Record<TabScreensChoice, string> = {
+  default: "",
+  freeze: "detach,display-none,freeze",
+  thaw: "detach,display-none,thaw",
+  "keep-layout": "detach,keep-layout",
+  attach: "attach,display-none",
+  overlay: "attach,keep-layout",
+};
+
+const isChoice = (value: string | null): value is TabScreensChoice =>
+  TAB_SCREENS_CHOICES.some((choice) => choice === value);
+
+/** The developer setting kept as [stored]; anything else is the default. */
+export const readTabScreensChoice = (stored: string | null): TabScreensChoice =>
+  isChoice(stored) ? stored : "default";
+
+/** What to keep for [choice]: its name, or null (nothing kept) for the default. */
+export const writeTabScreensChoice = (choice: TabScreensChoice): string | null =>
+  choice === "default" ? null : choice;
+
+const names = (value: string | undefined): boolean => (value ?? "").trim() !== "";
+
+/**
+ * How this session keeps hidden tabs: a bundle's [bundle] (`EXPO_PUBLIC_WAVE_TABS`) when it names
+ * something, else the developer [choice], else the default of a phone drawing [effects].
+ */
+export const tabScreensOf = (
+  bundle: string | undefined,
+  choice: TabScreensChoice,
+  effects: PhoneEffects,
+): TabScreens => parseTabScreens(names(bundle) ? bundle : CHOICE_TOKENS[choice], effects);
 
 /** [screens] as `parseTabScreens` reads it, every choice named: for the perf build's metadata. */
 export const describeTabScreens = (screens: TabScreens): string =>
@@ -121,12 +172,13 @@ export const describeTabScreens = (screens: TabScreens): string =>
 /**
  * The app log's startup line for [screens], kept on a phone with the measured [verdict] (null
  * before one) from a bundle built with [picked] (`EXPO_PUBLIC_WAVE_TABS`; empty or undefined when
- * it names nothing).
+ * it names nothing) and the developer [choice].
  */
 export const tabScreensLine = (
   screens: TabScreens,
   verdict: EffectsVerdict | null,
   picked: string | undefined,
+  choice: TabScreensChoice = "default",
 ): string => {
   // not UI text: the app log's line
   const why =
@@ -134,7 +186,13 @@ export const tabScreensLine = (
       ? "the full effects' default: no verdict measured yet"
       : `the default for the measured verdict: ${verdict.effects}`;
   // not UI text: the app log's line
-  return `Hidden tabs: ${describeTabScreens(screens)} (${(picked ?? "").trim() === "" ? why : `this bundle's EXPO_PUBLIC_WAVE_TABS over ${why}`})`;
+  const source = names(picked)
+    ? `this bundle's EXPO_PUBLIC_WAVE_TABS over ${why}`
+    : choice === "default"
+      ? why
+      : `Settings › Developer's "${choice}" over ${why}`;
+  // not UI text: the app log's line
+  return `Hidden tabs: ${describeTabScreens(screens)} (${source})`;
 };
 
 /**

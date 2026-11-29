@@ -977,12 +977,16 @@ export {
   describeTabScreens,
   keepTabs,
   parseTabScreens,
+  readTabScreensChoice,
   sameKeptTabs,
+  TAB_SCREENS_CHOICES,
   tabScreensEffects,
   tabScreensLine,
+  tabScreensOf,
   warmTab,
+  writeTabScreensChoice,
 } from "./tabScreens.ts";
-export type { TabScreens } from "./tabScreens.ts";
+export type { TabScreens, TabScreensChoice } from "./tabScreens.ts";
 export { rememberPathStates } from "./pathStates.ts";
 export {
   LIBRARY_QUERY_LIMITS,

@@ -347,3 +347,37 @@ test("on a weak phone a re-tap that pops a tab back to its root renders that tab
     await tabs.close();
   }
 });
+
+test("an overlaid hidden tab stays in the window, laid out, unseen and out of touches (#1566)", () => {
+  const renderFn = renderTabScreens(["index", "library"], parseTabScreens("overlay"));
+  const descriptor = (name: string) =>
+    ({
+      route: { key: `${name}-key`, name },
+      options: {},
+      navigation: {},
+      render: () => createElement("screen", { name }),
+    }) as unknown as Parameters<typeof renderFn>[0];
+  const slot = (isFocused: boolean) =>
+    ({ isFocused, loaded: true, index: 0, detachInactiveScreens: false }) as Parameters<
+      typeof renderFn
+    >[1];
+  const flat = (style: unknown): Record<string, unknown> =>
+    Object.assign({}, ...[style].flat(Infinity).filter(Boolean));
+  const hidden = renderFn(descriptor("library"), slot(false))!;
+  const shown = renderFn(descriptor("index"), slot(true))!;
+  assert.equal(hidden.props.enabled, false);
+  assert.equal(hidden.props.activityState, 2);
+  assert.equal(hidden.props.pointerEvents, "none");
+  assert.equal(hidden.props.importantForAccessibility, "no-hide-descendants");
+  assert.equal(flat(hidden.props.style).opacity, 0);
+  assert.equal(flat(hidden.props.style).position, "absolute");
+  assert.equal(shown.props.pointerEvents, "auto");
+  assert.equal(flat(shown.props.style).opacity, undefined);
+  // The default keeps a hidden tab out of the window, as before.
+  const detached = renderTabScreens(["index", "library"], WEAK)(
+    descriptor("library"),
+    slot(false),
+  )!;
+  assert.equal(detached.props.activityState, 0);
+  assert.equal(flat(detached.props.style).opacity, undefined);
+});
