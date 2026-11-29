@@ -441,7 +441,7 @@ test("under home-overlay Home stays in the window, laid out, unseen and out of t
     >[1];
   const flat = (style: unknown): Record<string, unknown> =>
     Object.assign({}, ...[style].flat(Infinity).filter(Boolean));
-  type Element = { props: Record<string, unknown> & { children?: unknown } };
+  type Element = { type?: unknown; props: Record<string, unknown> & { children?: unknown } };
   const screenOf = (rendered: unknown): Element => (rendered as Element).props.children as Element;
   // Home's hiding sits on a view inside its native screen, which can't take touches' choice.
   const coverOf = (screen: Element): Element => screen.props.children as Element;

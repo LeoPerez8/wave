@@ -1,7 +1,7 @@
 # #1572 Home kept in the window, unseen, while another tab shows
 
 Ticket #1572, part of spec #1568. Branch `feat/1572-home-overlay-weak`, based on
-`feat/1577-cheaper-computations`.
+`feat/1599-navigation-from-lift`.
 
 **No measurement in this doc.** The emulator comparison the ticket asks for didn't run: see
 [Why nothing was measured](#why-nothing-was-measured). The weak phone's default stays `freeze`,
@@ -45,7 +45,9 @@ and `home-overlay` ships as a Settings › Developer choice so the Xiaomi can co
 ## Why nothing was measured
 
 The plan was to build a perf bundle of this branch and repack it onto `wave-1569c.apk`, a build
-with #1569's native first frame and the same native code as this branch. The repack was built.
+with #1569's native first frame and the same native code as this branch. The repack was built, from this branch while it still sat on
+`feat/1577-cheaper-computations` (with #1580 and #1582); the branch now sits on
+`feat/1599-navigation-from-lift` and no measured build carries that base.
 It would then run on a weak-profile emulator (`emulator-5572`): `tab-switch` three times each
 under `freeze`, `thaw` and `home-overlay`, plus 0.93.0's perf APK from #1574. For each run it
 would read four things:
