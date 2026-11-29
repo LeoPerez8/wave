@@ -908,6 +908,8 @@ export {
   veilRing,
   visibleHighlight,
 } from "./overlayOrigin.ts";
+export { splitPressStyle } from "./pressBox.ts";
+export type { PressStyles } from "./pressBox.ts";
 export type { HighlightInput, NewCardInput, OriginCard, VeilRing } from "./overlayOrigin.ts";
 export { confirmSongDeletion, confirmSongRemoval, songDeletionFailure } from "./songDeletion.ts";
 export type { SongDeleteFailure, SongDeleteFailureReason } from "./songDeletion.ts";

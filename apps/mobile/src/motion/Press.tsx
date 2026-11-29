@@ -1,36 +1,30 @@
-import { createLongPressIntent } from "@wave/core";
+import { createLongPressIntent, splitPressStyle } from "@wave/core";
 import * as Haptics from "expo-haptics";
 import {
-  memo,
   useContext,
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
   type ComponentRef,
   type ReactNode,
+  type Ref,
   type RefObject,
 } from "react";
 import {
   Pressable,
+  StyleSheet,
   type GestureResponderEvent,
+  type LayoutChangeEvent,
   type PressableProps,
   type StyleProp,
   type View,
   type ViewStyle,
 } from "react-native";
-import {
-  createAnimatedComponent,
-  Easing,
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withTiming,
-  type SharedValue,
-} from "react-native-reanimated";
+import { useReducedMotion } from "react-native-reanimated";
 import { withUniwind } from "uniwind";
 
 import { OnFloatingChrome } from "@/chrome/onFloatingChrome";
+import { NativePress, type NativePressHandle } from "@/glass/pressView";
 import { dismissOverlaysFrom, useIsOverlayOrigin } from "@/overlay/overlay";
 import { useLongPressDelayMs } from "@/settings/longPressDelay";
 
@@ -41,15 +35,9 @@ import { runPressedAt } from "./pressedRect";
 import { HandOverPress } from "./pressHandle";
 import { traceLongPress } from "./longPressTrace";
 import { beginLongPressTiming, cancelLongPressTiming } from "./longPressTiming";
-import { TAP_ANIMATION_MS } from "./timing";
-
-const AnimatedPressable = withUniwind(createAnimatedComponent(Pressable));
 
 /** Hands each `Press` its own key (`PressedElement.key`). */
 let lastKey = 0;
-
-/** Ease-out exponential: fast to respond, quiet to settle. */
-const EASE = Easing.out(Easing.exp);
 
 type Props = Omit<PressableProps, "children" | "style"> & {
   className?: string;
@@ -78,82 +66,57 @@ type Props = Omit<PressableProps, "children" | "style"> & {
   highlightAs?: { readonly view: RefObject<Measurable | null>; readonly radius: number };
 };
 
-/** A press's animation once it has one: what it sinks by, and the style that shows it. */
-interface Motion {
-  readonly pressed: SharedValue<number>;
-  readonly lit: SharedValue<number>;
-  readonly style: ReturnType<typeof useAnimatedStyle>;
-}
-
-/**
- * A press's sink-and-dim animation, mounted the first time it is touched or
- * highlighted (#1423): a screen of tiles makes no shared values or animated
- * styles until one is. It starts towards where the press already is
- * ([pressedTarget]) and hands its values to [onReady].
- */
-const PressMotion = memo(function PressMotion({
-  pressedTarget,
-  litAtMount,
-  highlighted,
-  depth,
-  reduceMotion,
-  onReady,
-}: {
-  pressedTarget: RefObject<number>;
-  litAtMount: boolean;
-  highlighted: boolean;
+type BoxProps = Omit<PressableProps, "style"> & {
+  style?: StyleProp<ViewStyle>;
+  className?: string;
   depth: number;
+  highlighted: boolean;
   reduceMotion: boolean;
-  onReady: (motion: Motion) => void;
-}) {
-  const pressed = useSharedValue(0);
-  const lit = useSharedValue(litAtMount ? 1 : 0);
-  const style = useAnimatedStyle(() => {
-    const amount = Math.max(pressed.get(), lit.get());
-    return {
-      opacity: 1 - amount * 0.35,
-      transform: [{ scale: reduceMotion ? 1 : 1 - amount * depth }],
-    };
-  });
-  useLayoutEffect(() => {
-    onReady({ pressed, lit, style });
-  }, [onReady, pressed, lit, style]);
-  // A finger already down when this mounted sinks it now.
-  useLayoutEffect(() => {
-    if (pressedTarget.current !== 0)
-      pressed.set(withTiming(pressedTarget.current, { duration: TAP_ANIMATION_MS, easing: EASE }));
-  }, [pressed, pressedTarget]);
-  // Highlighted sinks and dims just like a press, with the same timing.
-  useEffect(() => {
-    const value = highlighted ? 1 : 0;
-    lit.set(withTiming(value, { duration: TAP_ANIMATION_MS, easing: EASE }));
-  }, [highlighted, lit]);
-  return null;
-});
+  pressEnabled: boolean;
+  boxRef: Ref<NativePressHandle>;
+  pressableRef: Ref<ComponentRef<typeof View>>;
+  onLayout?: ((event: LayoutChangeEvent) => void) | undefined;
+};
 
 /**
- * Where [PressMotion] mounts: this leaf keeps whether it has, so a first touch
- * ([arm]) re-renders only it, and `Press` renders once, when the motion hands
- * over the style to attach (#1423). Highlighted mounts it at once.
+ * A press's two views (#1610): the native box that sinks and dims on the UI thread
+ * (`WavePressView`) and the plain `Pressable` inside it. The style (its classes resolved by
+ * uniwind) is split between them: the box takes where the press sits, the `Pressable` how it
+ * looks and lays out its children, filling the box.
  */
-const PressMotionSlot = memo(function PressMotionSlot({
-  onArm,
+const PressBox = withUniwind(function PressBox({
+  style,
+  className: _resolved,
+  depth,
   highlighted,
-  ...motion
-}: Omit<Parameters<typeof PressMotion>[0], "litAtMount"> & {
-  /** Hands `Press` what mounts the motion, or null once it has. */
-  onArm: (arm: (() => void) | null) => void;
-}) {
-  const [mounted, setMounted] = useState(highlighted);
-  if (highlighted && !mounted) setMounted(true);
-  const [litAtMount] = useState(highlighted);
-  useLayoutEffect(() => {
-    onArm(mounted ? null : () => setMounted(true));
-  }, [onArm, mounted]);
-  return mounted ? (
-    <PressMotion {...motion} highlighted={highlighted} litAtMount={litAtMount} />
-  ) : null;
+  reduceMotion,
+  pressEnabled,
+  boxRef,
+  pressableRef,
+  onLayout,
+  ...pressable
+}: BoxProps) {
+  const { box, content } = splitPressStyle(
+    StyleSheet.flatten(style) as Readonly<Record<string, unknown>> | undefined,
+  );
+  return (
+    <NativePress
+      ref={boxRef}
+      style={box as ViewStyle}
+      onLayout={onLayout}
+      depth={depth}
+      highlighted={highlighted}
+      reduceMotion={reduceMotion}
+      pressEnabled={pressEnabled}
+    >
+      <Pressable {...pressable} ref={pressableRef} style={content as ViewStyle} />
+    </NativePress>
+  );
 });
+
+/** Tells the native box what JS heard, for a touch it may not have seen (the hit slop). */
+const stampOf = ({ nativeEvent }: GestureResponderEvent): number | undefined =>
+  typeof nativeEvent?.timestamp === "number" ? nativeEvent.timestamp : undefined;
 
 /** Where a touch event's finger is in the window, if it carries one. */
 const pointOf = ({ nativeEvent }: GestureResponderEvent) =>
@@ -162,8 +125,9 @@ const pointOf = ({ nativeEvent }: GestureResponderEvent) =>
     : undefined;
 
 /**
- * Every tappable thing in Wave. The press animation takes 140 ms; the system's
- * reduce-motion setting makes it an instant dim instead. A long-press fires
+ * Every tappable thing in Wave. The press sinks and dims over 140 ms, drawn by a
+ * native box from the finger down (#1610); the system's reduce-motion setting
+ * makes it a dim with no sink. A long-press fires
  * after the delay set in Settings (long-press delay) unless the caller passes
  * its own `delayLongPress`.
  */
@@ -191,18 +155,8 @@ export function Press({
 }: Props) {
   const longPressDelay = useLongPressDelayMs();
   const reduceMotion = useReducedMotion();
-  // The animation mounts on the first touch or highlight and stays (`PressMotionSlot`).
-  const armMotion = useRef<(() => void) | null>(null);
-  const [onArm] = useState(() => (arm: (() => void) | null) => {
-    armMotion.current = arm;
-  });
-  const [motion, setMotion] = useState<Motion | null>(null);
-  const motionRef = useRef<Motion | null>(null);
-  const pressedTarget = useRef(0);
-  const [onMotionReady] = useState(() => (ready: Motion) => {
-    motionRef.current = ready;
-    setMotion(ready);
-  });
+  // The native box draws the press feedback; JS only tells it what it may have missed.
+  const box = useRef<NativePressHandle>(null);
   const view = useRef<ComponentRef<typeof View>>(null);
   // This press's finger long-pressed and is still down: it reports where it goes (`heldTouch`).
   const holding = useRef(false);
@@ -228,8 +182,8 @@ export function Press({
   );
 
   // Runs a handler that may open a menu, measuring where this sits first (or the
-  // view it highlights as) so the menu can float next to it. It measures sunk by its
-  // press feedback, so the rect is grown back to its resting size. Resolves with
+  // view it highlights as) so the menu can float next to it. The sink is the native
+  // box's own, which the measure never sees: it reads the resting rect. Resolves with
   // whether it opened one.
   const runAnchored = (
     handler: () => void,
@@ -237,10 +191,6 @@ export function Press({
     menuAllowed?: () => boolean,
   ): Promise<boolean> =>
     measurePressed(view.current, {
-      scale:
-        reduceMotion || motionRef.current === null
-          ? 1
-          : 1 - Math.max(motionRef.current.pressed.get(), motionRef.current.lit.get()) * depth,
       highlight:
         highlightAs === undefined
           ? undefined
@@ -319,27 +269,22 @@ export function Press({
     });
   };
 
-  const animateTo = (value: number) => {
-    pressedTarget.current = value;
-    if (motionRef.current === null) armMotion.current?.();
-    else
-      motionRef.current.pressed.set(
-        withTiming(value, { duration: TAP_ANIMATION_MS, easing: EASE }),
-      );
-  };
-
   return (
-    <AnimatedPressable
+    <PressBox
       {...rest}
+      depth={depth}
+      highlighted={highlighted}
+      reduceMotion={reduceMotion}
+      pressEnabled={!(rest.disabled ?? accessibilityState?.disabled ?? false)}
+      boxRef={box}
+      pressableRef={view}
       accessibilityState={origin ? { ...accessibilityState, selected: true } : accessibilityState}
-      ref={view}
       onPress={
         opensMenu && onPress != null ? (event) => void runAnchored(() => onPress(event)) : onPress
       }
       onLongPress={onLongPress == null ? undefined : longPress}
       delayLongPress={delayLongPress ?? longPressDelay}
       onTouchStart={(event) => {
-        armMotion.current?.();
         intent.begin();
         touchAt.current = performance.now();
         touchStamp.current = event.nativeEvent.timestamp;
@@ -373,9 +318,10 @@ export function Press({
         }
         onTouchCancel?.(event);
       }}
-      style={[staticStyle, motion?.style]}
+      style={staticStyle}
       onPressIn={(event) => {
-        animateTo(1);
+        const stamp = stampOf(event);
+        if (stamp !== undefined) void box.current?.pressIn(stamp);
         if (haptic === "selection") void Haptics.selectionAsync();
         if (haptic === "impact") void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
         onPressIn?.(event);
@@ -397,7 +343,8 @@ export function Press({
           cancelHeldTouch();
           if (terminated) dismissOverlaysFrom(key);
         }
-        animateTo(0);
+        const stamp = stampOf(event);
+        if (stamp !== undefined) void box.current?.release(stamp);
         onPressOut?.(event);
       }}
     >
@@ -407,14 +354,6 @@ export function Press({
         // Only the outermost Press is handed over.
         <HandOverPress value={undefined}>{children}</HandOverPress>
       )}
-      <PressMotionSlot
-        onArm={onArm}
-        pressedTarget={pressedTarget}
-        highlighted={highlighted}
-        depth={depth}
-        reduceMotion={reduceMotion}
-        onReady={onMotionReady}
-      />
-    </AnimatedPressable>
+    </PressBox>
   );
 }

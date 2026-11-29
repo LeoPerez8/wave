@@ -1,4 +1,4 @@
-import { restingRect, type OverlayRect } from "@wave/core";
+import type { OverlayRect } from "@wave/core";
 
 /** A laid-out native view (a `View`'s ref). */
 export interface Measurable {
@@ -40,16 +40,16 @@ interface PressedPlace {
 /**
  * Where a press's card anchors and its highlight sits: [highlight]'s view
  * with its radius when given (the Library | Online toggle's whole pill for
- * either segment), else [press] itself at rest, grown back from the [scale]
- * its press feedback shrank it to, with the row's corners.
+ * either segment), else [press] itself with the row's corners. A press's sink
+ * is its native box's own (#1610), which the layout a measure reads never
+ * holds: the rect is the resting one.
  */
 export const measurePressed = async (
   press: Measurable | null | undefined,
-  { scale, highlight }: { scale: number; highlight?: PressHighlight | undefined },
+  { highlight }: { highlight?: PressHighlight | undefined } = {},
 ): Promise<PressedPlace> => {
   if (highlight !== undefined) {
     return { rect: await measureRect(highlight.view), radius: highlight.radius };
   }
-  const rect = await measureRect(press);
-  return { rect: rect && restingRect(rect, scale), radius: undefined };
+  return { rect: await measureRect(press), radius: undefined };
 };

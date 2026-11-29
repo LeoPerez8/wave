@@ -987,8 +987,8 @@ export const PRESS_SEEDS = [
  * the cover, the tab bar) and say so.
  */
 export const OWN_PRESS: Record<string, Exception> = {
-  "motion/Press.tsx#AnimatedPressable": {
-    reason: "Press itself: the animated Pressable every press target, shared or not, builds on.",
+  "motion/Press.tsx#PressBox": {
+    reason: "Press itself: the Pressable inside the native box every press target, shared or not, builds on.",
   },
   "components/IconButton.tsx#IconButton": {
     reason: "The shared icon button itself, which every icon target uses.",

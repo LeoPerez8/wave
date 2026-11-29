@@ -80,12 +80,29 @@ export const countingReanimated = stubModule(`
 export const nativeStubs = (): Record<string, string> => ({
   "react-native": stubModule(`
     export const Text = "text", View = "view", Pressable = "pressable";
-    export const StyleSheet = { hairlineWidth: 1, absoluteFill: {}, create: styles => styles };
+    export const StyleSheet = {
+      hairlineWidth: 1,
+      absoluteFill: {},
+      create: styles => styles,
+      flatten: style =>
+        Array.isArray(style) ? Object.assign({}, ...style.flat(Infinity).filter(Boolean)) : style,
+    };
     export const AppState = { currentState: "active", addEventListener: () => ({ remove() {} }) };
     export const PixelRatio = { getPixelSizeForLayoutSize: size => size * 3 };
     export const Image = "softwareImage";
   `),
   "react-native-reanimated": countingReanimated,
+  // Press's native box (#1610): a host component that records what JS tells it.
+  "@/glass/pressView": stubModule(`
+    import { createElement, useImperativeHandle } from ${react};
+    export const NativePress = ({ ref, children, ...props }) => {
+      useImperativeHandle(ref, () => ({
+        pressIn: async stamp => void (globalThis.__wavePressSignals ??= []).push(["in", stamp]),
+        release: async stamp => void (globalThis.__wavePressSignals ??= []).push(["out", stamp]),
+      }));
+      return createElement("pressBox", props, children);
+    };
+  `),
   "@/native/waveAppLog": stubModule(`export const WaveAppLog = {};`),
   "@/log/appLog": stubModule(`export const appLog = () => {};`),
   "expo-haptics": stubModule(`

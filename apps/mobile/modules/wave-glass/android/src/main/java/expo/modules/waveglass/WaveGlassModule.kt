@@ -81,6 +81,16 @@ class WaveGlassModule : Module() {
       Prop("animating") { view: WaveGhostView, animating: Boolean -> view.animating = animating }
     }
 
+    View(WavePressView::class) {
+      Name("WavePress")
+      Prop("depth") { view: WavePressView, depth: Float? -> view.depth = depth ?: 0.04f }
+      Prop("highlighted") { view: WavePressView, lit: Boolean? -> view.highlighted = lit ?: false }
+      Prop("reduceMotion") { view: WavePressView, reduce: Boolean? -> view.reduceMotion = reduce ?: false }
+      Prop("pressEnabled") { view: WavePressView, enabled: Boolean? -> view.pressEnabled = enabled ?: true }
+      AsyncFunction("pressIn") { view: WavePressView, stamp: Double -> view.jsPressIn(stamp) }
+      AsyncFunction("release") { view: WavePressView, stamp: Double -> view.jsRelease(stamp) }
+    }
+
     View(WaveFadeEdgesView::class) {
       Name("WaveFadeEdges")
       Prop("fixedEdge") { view: WaveFadeEdgesView, edge: String? -> view.fixedEdge = edge ?: "none" }

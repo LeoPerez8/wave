@@ -14,7 +14,10 @@ import {
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const RENDERS_KEY = "__wavePressableRenders";
-const pressableRenders = () => (globalThis as unknown as Record<string, number>)[RENDERS_KEY] ?? 0;
+const SIGNALS_KEY = "__wavePressSignals";
+const globals = globalThis as unknown as Record<string, unknown>;
+const pressableRenders = () => (globals[RENDERS_KEY] as number | undefined) ?? 0;
+const signals = () => (globals[SIGNALS_KEY] as [string, number][] | undefined) ?? [];
 
 const stubs = nativeStubs();
 const [{ CardTile, CardRow }, { Press }] = await loadWithStubs<
@@ -62,10 +65,10 @@ const shelf = () =>
     ),
   );
 
-const pressables = (renderer: ReactTestRenderer) =>
-  renderer.root.findAll((node) => (node.type as unknown) === "pressable");
+const find = (renderer: ReactTestRenderer, type: string) =>
+  renderer.root.findAll((node) => (node.type as unknown) === type);
 
-test(`mounting ${TILES} tiles and rows makes no press animation until one is touched`, async () => {
+test(`mounting ${TILES} tiles and rows makes no animation, and a touch none either`, async () => {
   resetAnimationCounts();
   let renderer: ReactTestRenderer | undefined;
   const started = performance.now();
@@ -73,64 +76,108 @@ test(`mounting ${TILES} tiles and rows makes no press animation until one is tou
     renderer = create(shelf());
   });
   const mountMs = performance.now() - started;
-  const atMount = { ...animationCounts() };
   console.log(
-    `[1423] ${TILES} press targets: ${atMount.sharedValues} shared values, ${atMount.animatedStyles} animated styles, mount ${mountMs.toFixed(1)} ms`,
+    `[1610] ${TILES} press targets: mount ${mountMs.toFixed(1)} ms (${((mountMs * 1000) / TILES).toFixed(0)} µs per press), ${pressableRenders()} Pressable renders`,
   );
   try {
-    assert.deepEqual(atMount, { sharedValues: 0, animatedStyles: 0 });
-    // The responder can grant (press in) before the touch-start handler runs.
-    await act(() => pressables(renderer!)[3]!.props.onPressIn?.({ nativeEvent: {} }));
-    await act(() => pressables(renderer!)[3]!.props.onTouchStart?.({ nativeEvent: {} }));
-    assert.deepEqual(
-      { ...animationCounts() },
-      { sharedValues: 2, animatedStyles: 1 },
-      "only the touched target animates",
-    );
-    const style = [pressables(renderer!)[3]!.props.style].flat(3).at(-1) as {
-      opacity: number;
-    };
-    assert.ok(style.opacity < 1, "the touched target dims as it is pressed");
+    assert.deepEqual({ ...animationCounts() }, { sharedValues: 0, animatedStyles: 0 });
+    assert.equal(find(renderer!, "pressBox").length, TILES, "each press is one native box");
+    const pressable = find(renderer!, "pressable")[3]!;
+    await act(() => pressable.props.onTouchStart?.({ nativeEvent: {} }));
+    await act(() => pressable.props.onPressIn?.({ nativeEvent: { timestamp: 1 } }));
+    assert.deepEqual({ ...animationCounts() }, { sharedValues: 0, animatedStyles: 0 });
   } finally {
     await act(() => renderer?.unmount());
   }
 });
 
-test("a first touch renders the press once, to attach its animation", async () => {
-  resetAnimationCounts();
+test("a touch renders no press: the box draws it", async () => {
   let renderer: ReactTestRenderer | undefined;
   await act(() => {
     renderer = create(shelf());
   });
   try {
     const before = pressableRenders();
-    await act(() => pressables(renderer!)[3]!.props.onTouchStart?.({ nativeEvent: {} }));
-    assert.equal(pressableRenders() - before, 1, "one render of the touched press, none other");
-    assert.deepEqual({ ...animationCounts() }, { sharedValues: 2, animatedStyles: 1 });
-    await act(() => pressables(renderer!)[3]!.props.onPressIn?.({ nativeEvent: {} }));
-    const style = [pressables(renderer!)[3]!.props.style].flat(3).at(-1) as { opacity: number };
-    assert.ok(style.opacity < 1, "the touched target dims as it is pressed");
+    const pressable = find(renderer!, "pressable")[3]!;
+    await act(() => pressable.props.onTouchStart?.({ nativeEvent: {} }));
+    await act(() => pressable.props.onPressIn?.({ nativeEvent: { timestamp: 1 } }));
+    await act(() => pressable.props.onPressOut?.({ nativeEvent: { timestamp: 2 } }));
+    assert.equal(pressableRenders() - before, 0);
   } finally {
     await act(() => renderer?.unmount());
   }
 });
 
-test("a press shown highlighted animates from its first frame", async () => {
-  resetAnimationCounts();
+test("the press tells its box when JS presses in and out, with the touch's time", async () => {
+  globals[SIGNALS_KEY] = [];
+  let renderer: ReactTestRenderer | undefined;
+  await act(() => {
+    renderer = create(createElement(Press, { onPress: noop }, createElement("text", null, "x")));
+  });
+  try {
+    const pressable = find(renderer!, "pressable")[0]!;
+    await act(() => pressable.props.onPressIn?.({ nativeEvent: { timestamp: 120.5 } }));
+    await act(() => pressable.props.onPressOut?.({ nativeEvent: { timestamp: 260 } }));
+    assert.deepEqual(signals(), [
+      ["in", 120.5],
+      ["out", 260],
+    ]);
+  } finally {
+    await act(() => renderer?.unmount());
+  }
+});
+
+test("a highlighted press hands the highlight to its box", async () => {
   let renderer: ReactTestRenderer | undefined;
   await act(() => {
     renderer = create(
       createElement(
         Press,
-        { highlighted: true, onPress: noop } as unknown as Parameters<typeof Press>[0],
+        { highlighted: true, depth: 0.02, onPress: noop } as unknown as Parameters<typeof Press>[0],
         createElement("text", null, "x"),
       ),
     );
   });
   try {
-    assert.deepEqual({ ...animationCounts() }, { sharedValues: 2, animatedStyles: 1 });
-    const style = [pressables(renderer!)[0]!.props.style].flat(3).at(-1) as { opacity: number };
-    assert.ok(style.opacity < 1, "highlighted looks pressed");
+    const box = find(renderer!, "pressBox")[0]!;
+    assert.equal(box.props.highlighted, true);
+    assert.equal(box.props.depth, 0.02);
+    assert.equal(box.props.pressEnabled, true);
+    assert.deepEqual({ ...animationCounts() }, { sharedValues: 0, animatedStyles: 0 });
+  } finally {
+    await act(() => renderer?.unmount());
+  }
+});
+
+test("a disabled press's box doesn't move", async () => {
+  let renderer: ReactTestRenderer | undefined;
+  await act(() => {
+    renderer = create(
+      createElement(Press, { disabled: true, onPress: noop }, createElement("text", null, "x")),
+    );
+  });
+  try {
+    assert.equal(find(renderer!, "pressBox")[0]!.props.pressEnabled, false);
+  } finally {
+    await act(() => renderer?.unmount());
+  }
+});
+
+test("the press's place goes on the box and its look inside", async () => {
+  let renderer: ReactTestRenderer | undefined;
+  await act(() => {
+    renderer = create(
+      createElement(
+        Press,
+        { onPress: noop, style: { marginTop: 8, flex: 1, padding: 12, borderRadius: 16 } },
+        createElement("text", null, "x"),
+      ),
+    );
+  });
+  try {
+    assert.deepEqual(find(renderer!, "pressBox")[0]!.props.style, { marginTop: 8, flex: 1 });
+    const inner = find(renderer!, "pressable")[0]!.props.style as Record<string, unknown>;
+    assert.deepEqual(inner, { flexGrow: 1, padding: 12, borderRadius: 16 });
   } finally {
     await act(() => renderer?.unmount());
   }
