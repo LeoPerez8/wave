@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { WEAK_PROFILE, affinityMask, emulatorArgs, parseProfile } from "./weakEmulator.ts";
+import {
+  WEAK_PROFILE,
+  affinityMask,
+  emulatorArgs,
+  hiddenStartCommand,
+  parseProfile,
+} from "./weakEmulator.ts";
 
 describe("emulatorArgs", () => {
   it("boots a read-only instance on its own port with the profile's cores, memory and GPU", () => {
@@ -19,6 +25,16 @@ describe("emulatorArgs", () => {
   // A run keeps a song playing (#1559): the instance needs an audio output to play to.
   it("keeps audio, unlike T3's -no-audio boots", () => {
     assert.ok(!emulatorArgs("wave-marquee", 5560, WEAK_PROFILE).includes("-no-audio"));
+  });
+});
+
+describe("hiddenStartCommand", () => {
+  it("starts the emulator in a hidden window, each argument quoted", () => {
+    assert.equal(
+      hiddenStartCommand("C:\Sdk\emulator\emulator", ["-avd", "wave's", "-port", "5560"]),
+      "Start-Process -WindowStyle Hidden -FilePath 'C:\Sdk\emulator\emulator' " +
+        "-ArgumentList '-avd','wave''s','-port','5560'",
+    );
   });
 });
 
