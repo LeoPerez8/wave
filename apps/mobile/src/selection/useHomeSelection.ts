@@ -2,6 +2,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { ActionItems } from "@/playback/actionTargets";
 import { mixedItemKey, type MixedItem } from "@/playback/mixedItems";
+import { perfCount } from "@/perf/perf";
 
 import { currentSelection } from "./selection";
 import { useListSelection } from "./useListSelection";
@@ -67,6 +68,12 @@ export function useHomeTiles(
   const [part] = useState(() => ({}));
   const show = selection?.show;
   const hide = selection?.hide;
-  useLayoutEffect(() => show?.(part, items));
-  useLayoutEffect(() => () => hide?.(part), [part, hide]);
+  useLayoutEffect(() => {
+    perfCount("homeTiles.layoutEffect");
+    show?.(part, items);
+  });
+  useLayoutEffect(() => {
+    perfCount("homeTiles.layoutEffect");
+    return () => hide?.(part);
+  }, [part, hide]);
 }
