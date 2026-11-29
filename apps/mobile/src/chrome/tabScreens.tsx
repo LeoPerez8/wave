@@ -2,6 +2,7 @@ import {
   describeTabScreens,
   keepTabs,
   sameKeptTabs,
+  stackTransition,
   TAB_PATH,
   tabScreensEffects,
   tabScreensLine,
@@ -29,7 +30,7 @@ import {
 import { StyleSheet } from "react-native";
 import { Screen } from "react-native-screens";
 
-import { measuredVerdict } from "@/glass/phoneEffects";
+import { measuredVerdict, usePhoneEffects } from "@/glass/phoneEffects";
 import { storedTabScreensChoice } from "@/chrome/tabScreensChoice";
 import { RenderCost } from "@/lib/renderCost";
 import { appLog } from "@/log/appLog";
@@ -90,17 +91,22 @@ registerPerfMeta("tabs", () => ({ screens: describeTabScreens(TAB_SCREENS) }), t
  * screen under a push frozen (#1423), so a list or Home under a pushed album renders nothing
  * until it shows again. Hidden tabs aren't frozen since #1535; screens under a push still are,
  * since pops weren't measured there. `thaw-stacks` bundles leave them live.
+ * A push and a pop follow the effects in use (`stackTransition`, #1608): full effects keep the
+ * platform's slide; simple effects show the screen at once, as a tab does (#1551), and the
+ * owner's Full glass brings the slide back.
  * `perf/memoryGuards.test.ts` keeps every stack on these.
  */
 export const useStackScreenOptions = () => {
   const background = useThemeColor("background");
+  const transition = stackTransition(usePhoneEffects());
   return useMemo(
     () => ({
       headerShown: false,
       contentStyle: { backgroundColor: background },
       freezeOnBlur: TAB_SCREENS.freezeStacks,
+      ...transition,
     }),
-    [background],
+    [background, transition],
   );
 };
 
