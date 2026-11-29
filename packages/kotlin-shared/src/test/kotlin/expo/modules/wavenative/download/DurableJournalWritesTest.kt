@@ -193,6 +193,44 @@ class DurableJournalWritesTest {
     assertEquals(emptyList<String>(), folder.listFiles()!!.map { it.name }.filter { it.contains(".part.") })
   }
 
+  /**
+   * #1597: Android's shared storage ignores case, so `Music/Eden` and `Music/EDEN` are one folder.
+   * Listed through one spelling, the other job's part file mustn't look like nobody's. On a
+   * case-sensitive disk a symlink stands in for the second spelling.
+   */
+  @Test fun aPartFileHeldThroughAnotherSpellingOfItsFolderIsKeptAsItOpens() = inFolder { folder ->
+    var now = 1_000L
+    val journal = File(folder, "jobs")
+    val eden = File(folder, "Eden").apply { mkdirs() }
+    val shouted = File(folder, "EDEN")
+    if (!shouted.exists()) try { Files.createSymbolicLink(shouted.toPath(), eden.toPath()) } catch (e: Exception) { org.junit.Assume.assumeNoException(e) }
+    val targets = mapOf("a" to File(eden, "Wake Up.mp3"), "b" to File(shouted, "Interlude.mp3"))
+    val owner = DurableDownloads(journal, clock = { now })
+    val revision = owner.refreshPolicy(listOf(folder.path), emptyList())
+    for (id in targets.keys) owner.enqueue(song(id), null)
+    val imported = mutableListOf<Any?>()
+    // Downloaded and tagged, waiting to be saved (the log's 139 "saving"), as when JS stops answering.
+    repeat(10) {
+      owner.advance(GoodTransfer, GoodPublication)
+      for ((id, target) in targets) if (owner.snapshot().first { it["id"] == id }["phase"] != "awaitingPublication") decide(owner, id, target, revision, imported)
+    }
+    assertEquals(listOf("awaitingPublication", "awaitingPublication"), owner.snapshot().map { it["phase"] })
+    val held = eden.listFiles()!!.filter { DownloadFiles.isWavePartFile(it) }.map { it.name }.toSet()
+    assertEquals(2, held.size)
+    File(eden, ".wave-nobodys.part.mp3").writeText("left by a crash")
+    owner.flush()
+
+    val reopened = DurableDownloads(journal, clock = { now })
+    assertEquals(held, eden.listFiles()!!.filter { DownloadFiles.isWavePartFile(it) }.map { it.name }.toSet())
+    repeat(20) {
+      now += 5_000
+      reopened.advance(GoodTransfer, GoodPublication)
+      for ((id, target) in targets) decide(reopened, id, target, revision, imported)
+    }
+    assertEquals(listOf("completed", "completed"), reopened.snapshot().map { it["phase"] })
+    assertEquals(setOf("Wake Up.mp3", "Interlude.mp3"), eden.listFiles()!!.map { it.name }.toSet())
+  }
+
   @Test fun aJournalWrittenByThePreviousVersionIsReadWithEveryJob() = inFolder { folder ->
     val journal = File(folder, "jobs")
     // As 0.11 wrote it: one serialized map, rewritten whole on every change.

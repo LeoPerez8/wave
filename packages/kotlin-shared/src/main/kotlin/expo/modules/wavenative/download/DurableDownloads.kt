@@ -175,12 +175,14 @@ class DurableDownloads(
    * runs while the journal opens, so none is in use.
    */
   private fun sweepParts() {
-    val held = jobs.values.flatMap { job -> listOf("sourcePath", "outputPath", "publishSource", "finalPath").mapNotNull { job[it] as? String } }.toSet()
+    // By name: each job's part file name is its own, while a folder can be reached by several
+    // spellings (shared storage ignores case: `Music/Eden` is `Music/EDEN`), so its path can't tell (#1597).
+    val held = jobs.values.flatMap { job -> listOf("sourcePath", "outputPath", "publishSource", "finalPath").mapNotNull { (job[it] as? String)?.let(::File)?.name } }.toSet()
     val folders = jobs.values.filter { it["phase"] != "queued" && pending(it) }
       .flatMap { job -> listOfNotNull(job["targetPath"] as? String, job.map("fallback")["targetPath"] as? String) }
       .mapNotNull { File(it).parentFile }.toSet()
     for (folder in folders) {
-      folder.listFiles { file -> DownloadFiles.isWavePartFile(file) && file.path !in held }?.forEach { it.delete() }
+      folder.listFiles { file -> DownloadFiles.isWavePartFile(file) && file.name !in held }?.forEach { it.delete() }
     }
   }
 

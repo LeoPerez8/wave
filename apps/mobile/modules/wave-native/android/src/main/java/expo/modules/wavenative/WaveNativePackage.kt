@@ -15,6 +15,7 @@ import expo.modules.wavenative.log.NativeLog
 import expo.modules.wavenative.recognize.RecognizeInbox
 import expo.modules.wavenative.share.ShareShortcut
 import expo.modules.wavenative.share.SharedTextInbox
+import expo.modules.wavenative.timing.FrameOrTimerChoreographer
 
 /** Hooks Wave's own handling into the application's and the main activity's lifecycle. */
 class WaveNativePackage : Package {
@@ -26,6 +27,8 @@ class WaveNativePackage : Package {
       // native warnings, crashes and freezes go in the app log from here on.
       override fun onCreate(application: Application) {
         NativeLog.start(application)
+        // Before React Native starts: its JS timers keep firing with the screen off (#1596).
+        FrameOrTimerChoreographer.install()
         application.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
           // Before MainActivity drops its saved state: non-null when Android restores it.
           override fun onActivityPreCreated(activity: Activity, savedInstanceState: Bundle?) {
