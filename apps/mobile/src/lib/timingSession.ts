@@ -7,11 +7,13 @@ import {
   lostTouchEndLine,
   longPressMenuLine,
   TAP_BLOCKS_WAIT_MS,
+  SLOW_RENDER_MS,
   slowScreenLine,
   speedSummaryLine,
   type TimingFrames,
   type TimingKind,
   type TimingLongPressMenu,
+  type TimingRender,
   type TimingTap,
   type TimingScreen,
 } from "@wave/core";
@@ -42,10 +44,23 @@ interface Pending {
   requested: string;
   at: number;
   tap: boolean;
-  measurement: { kind: TimingKind; responseMs?: number; firstFrameMs?: number };
+  measurement: {
+    kind: TimingKind;
+    responseMs?: number;
+    firstFrameMs?: number;
+    jsFirstFrameMs?: number;
+  };
   screen: boolean;
   response: number | null;
   frame: number | null;
+  /** Android's frame timing is watching for its first frame on screen (#1569). */
+  drawing: boolean;
+  /** When that frame finished drawing; null until it's seen. */
+  drawn: number | null;
+  /** The render spans over `SLOW_RENDER_MS` in its window (#1569). */
+  renders: TimingRender[];
+  /** A menu's entrance's UI frames, when they come before its record is written. */
+  uiFrames: Omit<TimingFrames, "motion"> | null;
   content: number | null;
   end: number | null;
   background: Set<string>;
@@ -64,6 +79,12 @@ interface WaitingMenu {
   readonly from: number;
   readonly to: number;
 }
+
+/**
+ * How long a settled step's record waits for Android to report its first frame on screen (#1569):
+ * the native observer gives up 2 s after the commit, so a step settled after that never waits long.
+ */
+export const DRAWN_WAIT_MS = 2000;
 
 /** A touch JS heard this long ago, still held, made nothing that's beginning now. */
 const TOUCH_LIFE_MS = 60_000;
@@ -113,6 +134,72 @@ export const createTimingSession = (ports: Ports) => {
     for (const name of current.background) p.background.add(name);
     p.offline ||= current.offline;
   };
+  /** Settled steps whose record waits for their first frame on screen (#1569). */
+  const held = new Map<number, Pending>();
+  /**
+   * The settled [p]'s record and lines: its first frame is the one on screen when Android
+   * reported it, with JS's frame second, else JS's.
+   */
+  const record = (p: Pending) => {
+    held.delete(p.id);
+    const frame = p.frame!;
+    const settledAt = Math.max(p.content!, p.end!, frame);
+    const firstFrameMs = (p.drawn ?? frame) - p.at - p.delayMs;
+    const jsFirstFrameMs = frame - p.at - p.delayMs;
+    const jsFrame = p.drawn === null ? {} : { jsFirstFrameMs };
+    p.measurement.firstFrameMs = firstFrameMs;
+    if (p.drawn !== null) p.measurement.jsFirstFrameMs = jsFirstFrameMs;
+    if (p.kind === "longPressMenu") {
+      const entry: WaitingMenu = {
+        id: p.id,
+        menu: {
+          from: p.from,
+          delayMs: p.delayMs,
+          firstFrameMs,
+          ...jsFrame,
+          background: [...p.background],
+          offline: p.offline,
+          longestJsBlockMs: p.block,
+          frames: p.uiFrames,
+          renders: p.renders,
+        },
+        from: p.at,
+        to: settledAt,
+      };
+      measurements.push(p.measurement);
+      menus.push(entry);
+      ports.later(TAP_BLOCKS_WAIT_MS, () => writeMenu(entry));
+    } else if (p.tap) {
+      const sample: TimingTap = {
+        kind: p.kind,
+        from: p.from,
+        to: p.to,
+        responseMs: p.response! - p.at,
+        firstFrameMs,
+        ...jsFrame,
+        settledMs: settledAt - p.at,
+        background: [...p.background],
+        offline: p.offline,
+        longestJsBlockMs: p.block,
+        renders: p.renders,
+      };
+      taps.push(sample);
+      slowTaps.settled(sample, p.at, settledAt);
+    }
+    if (p.screen) {
+      const screen = {
+        route: p.to,
+        firstFrameMs,
+        ...jsFrame,
+        contentMs: p.content! - p.at,
+        reads: p.reads,
+        missedFrames: p.missedFrames,
+      };
+      screens.push(screen);
+      completedScreens.set(p.id, screen);
+      write(slowScreenLine(screen));
+    }
+  };
   const finish = () => {
     const p = pending;
     if (
@@ -124,53 +211,13 @@ export const createTimingSession = (ports: Ports) => {
     )
       return;
     context(p);
-    if (p.kind === "longPressMenu") {
-      const settledAt = Math.max(p.content, p.end, p.frame);
-      const entry: WaitingMenu = {
-        id: p.id,
-        menu: {
-          from: p.from,
-          delayMs: p.delayMs,
-          firstFrameMs: p.frame - p.at - p.delayMs,
-          background: [...p.background],
-          offline: p.offline,
-          longestJsBlockMs: p.block,
-          frames: null,
-        },
-        from: p.at,
-        to: settledAt,
-      };
-      measurements.push(p.measurement);
-      menus.push(entry);
-      ports.later(TAP_BLOCKS_WAIT_MS, () => writeMenu(entry));
-    } else if (p.tap) {
-      const settledAt = Math.max(p.content, p.end, p.frame);
-      const sample: TimingTap = {
-        kind: p.kind,
-        from: p.from,
-        to: p.to,
-        responseMs: p.response - p.at,
-        firstFrameMs: p.frame - p.at,
-        settledMs: settledAt - p.at,
-        background: [...p.background],
-        offline: p.offline,
-        longestJsBlockMs: p.block,
-      };
-      taps.push(sample);
-      slowTaps.settled(sample, p.at, settledAt);
-    }
-    if (p.screen) {
-      const screen = {
-        route: p.to,
-        firstFrameMs: p.frame - p.at,
-        contentMs: p.content - p.at,
-        reads: p.reads,
-        missedFrames: p.missedFrames,
-      };
-      screens.push(screen);
-      completedScreens.set(p.id, screen);
-      write(slowScreenLine(screen));
-    }
+    // Settling doesn't wait for the frame on screen: only the record does, for a while.
+    if (p.drawing && p.drawn === null) {
+      held.set(p.id, p);
+      ports.later(DRAWN_WAIT_MS, () => {
+        if (held.get(p.id) === p) record(p);
+      });
+    } else record(p);
     pending = null;
     settled = true;
     // Finalize before callbacks: a listener may navigate, or return late UI-thread frame totals.
@@ -207,6 +254,10 @@ export const createTimingSession = (ports: Ports) => {
       screen: ["tab", "push", "pop", "artistLink", "albumLink", "goToArtist"].includes(kind),
       response: null,
       frame: null,
+      drawing: false,
+      drawn: null,
+      renders: [],
+      uiFrames: null,
       content: null,
       end: null,
       background: new Set(current.background),
@@ -312,7 +363,9 @@ export const createTimingSession = (ports: Ports) => {
       return pending.id;
     },
     active: () =>
-      pending === null ? null : { id: pending.id, kind: pending.kind, to: pending.to },
+      pending === null
+        ? null
+        : { id: pending.id, kind: pending.kind, to: pending.to, at: pending.at },
     route: () => route,
     routeCommitted: (path: string): number | null => {
       route = path;
@@ -349,6 +402,30 @@ export const createTimingSession = (ports: Ports) => {
         p.frame ??= ports.now();
         p.measurement.firstFrameMs = p.frame - p.at - p.delayMs;
       }),
+    /** Android's frame timing is watching for [id]'s first frame on screen (#1569). */
+    drawing: (id: number) => {
+      if (pending?.id === id) pending.drawing = true;
+    },
+    /**
+     * Android drew [id]'s first frame on screen, finishing at [at] (performance.now()'s clock), or
+     * never saw it (null). A step settled meanwhile is recorded now.
+     */
+    drawn: (id: number, at: number | null) => {
+      const p = pending?.id === id ? pending : held.get(id);
+      if (p === undefined || p.drawn !== null) return;
+      if (at === null) p.drawing = false;
+      else p.drawn = at;
+      if (held.get(id) === p) record(p);
+    },
+    /** A screen or section rendered from [startedAt] for [durationMs] (`useRenderCost`). */
+    render: (name: string, startedAt: number, durationMs: number) => {
+      if (durationMs <= SLOW_RENDER_MS) return;
+      for (const p of pending === null ? held.values() : [pending, ...held.values()]) {
+        if (startedAt < p.at || p.renders.length >= 50) continue;
+        if (p !== pending && startedAt > Math.max(p.content!, p.end!, p.frame!)) continue;
+        p.renders.push({ name, durationMs, offsetMs: startedAt - p.at });
+      }
+    },
     content: (id?: number) =>
       update(id, (p) => {
         p.content ??= ports.now();
@@ -389,7 +466,8 @@ export const createTimingSession = (ports: Ports) => {
       if (pending !== null) context(pending);
     },
     frames: (id: number, missed: number) => {
-      if (pending?.id === id) pending.missedFrames += missed;
+      const p = pending?.id === id ? pending : held.get(id);
+      if (p !== undefined) p.missedFrames += missed;
       else {
         const screen = completedScreens.get(id);
         if (screen !== undefined) screen.missedFrames += missed;
@@ -397,6 +475,12 @@ export const createTimingSession = (ports: Ports) => {
     },
     /** A settled menu's UI-thread frames: its entrance's, after the delay, when they were marked. */
     uiFrames: (id: number, frames: TimingFrames) => {
+      const waiting = held.get(id);
+      if (waiting !== undefined) {
+        const { count, longestGapMs } = frames.motion ?? frames;
+        waiting.uiFrames = { count, longestGapMs };
+        return;
+      }
       const entry = menus.find((menu) => menu.id === id);
       if (entry !== undefined) {
         const { count, longestGapMs } = frames.motion ?? frames;
@@ -411,6 +495,8 @@ export const createTimingSession = (ports: Ports) => {
     },
     /** A short return doesn't discard samples. Only an actual summary advances the window. */
     leave: () => {
+      // `record` deletes each from `held`: a Map iteration allows that.
+      for (const p of held.values()) record(p);
       slowTaps.flush();
       for (const entry of menus.splice(0)) ports.write(longPressMenuLine(entry.menu));
       const now = ports.wallNow();

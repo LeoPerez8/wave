@@ -640,3 +640,120 @@ test("a menu's line still waiting is written when Wave leaves the screen, its UI
     "Long-press menu on /: delay 400 ms, then first frame 30 ms after it (budget 100 ms); meanwhile: none; longest JS block 0 ms; UI frames not measured",
   );
 });
+
+test("a tap's first frame is the one Android drew on screen, JS's frame second (#1569)", () => {
+  const { session, at, lines, events, waited } = setup(undefined, { deferred: true });
+  session.routeCommitted("/library");
+  at(1_000);
+  const id = session.begin("tab", "/");
+  at(1_150);
+  session.routeCommitted("/");
+  session.drawing(id);
+  at(1_377);
+  session.frame(id);
+  session.content(id);
+  session.end(id);
+  // Settling doesn't wait for the frame on screen: the next tap can begin meanwhile.
+  assert.equal(session.isSettled(), true);
+  assert.deepEqual(events.at(-1), `${id}:settled`);
+  at(1_700);
+  session.drawn(id, 1_627);
+  waited();
+  waited();
+  assert.match(lines[0]!, /^Slow screen \/: first frame 627 ms on screen \(JS 377 ms\)/);
+  assert.equal(lines.length, 2);
+  assert.match(
+    lines[1]!,
+    /^Slow tab to \/ from \/library: response 150 ms, first frame 627 ms on screen \(JS 377 ms\), settled 377 ms/,
+  );
+  session.leave();
+  assert.match(
+    lines.at(-1)!,
+    /tab 1 first frame median 627 ms p90 627 ms, JS first frame median 377 ms p90 377 ms/,
+  );
+});
+
+test("a frame Android never reported leaves the JS frame, after a wait (#1569)", () => {
+  const { session, at, lines, waited } = setup(undefined, { deferred: true });
+  session.routeCommitted("/library");
+  const id = session.begin("tab", "/");
+  at(150);
+  session.routeCommitted("/");
+  session.drawing(id);
+  at(377);
+  session.frame(id);
+  session.content(id);
+  session.end(id);
+  waited();
+  waited();
+  assert.match(
+    lines.find((line) => line.startsWith("Slow tab"))!,
+    /first frame 377 ms, settled/,
+  );
+  // A late answer changes nothing.
+  session.drawn(id, 600);
+  waited();
+  assert.equal(lines.length, 2);
+});
+
+test("Wave leaving the screen writes a tap still waiting for its frame on screen (#1569)", () => {
+  const { session, at, lines } = setup(undefined, { deferred: true });
+  session.routeCommitted("/library");
+  const id = session.begin("tab", "/");
+  at(150);
+  session.routeCommitted("/");
+  session.drawing(id);
+  at(377);
+  session.frame(id);
+  session.content(id);
+  session.end(id);
+  session.leave();
+  assert.match(
+    lines.find((line) => line.startsWith("Slow tab"))!,
+    /first frame 377 ms, settled/,
+  );
+  assert.match(lines.at(-1)!, /tab 1 first frame median 377 ms/);
+});
+
+test("a slow tap names every render over 30 ms in its window, with its offset (#1569)", () => {
+  const { session, at, lines } = setup();
+  session.routeCommitted("/library");
+  session.render("Before", 0, 200);
+  at(1_000);
+  const id = session.begin("tab", "/");
+  session.render("index", 1_007, 210);
+  session.render("HomeSections", 1_020, 180);
+  session.render("Tiny", 1_030, 30);
+  at(1_250);
+  session.routeCommitted("/");
+  session.frame(id);
+  session.content(id);
+  session.end(id);
+  assert.match(
+    lines.find((line) => line.startsWith("Slow tab"))!,
+    /; renders over 30 ms: index 210 ms at \+7 ms, HomeSections 180 ms at \+20 ms$/,
+  );
+});
+
+test("a long-press menu's first frame on screen counts after its delay (#1569)", () => {
+  const { session, at, lines, waited } = setup(undefined, { deferred: true });
+  session.routeCommitted("/library/songs");
+  at(1_540);
+  const id = session.beginLongPressMenu(1_000, 500)!;
+  at(1_590);
+  session.response(id);
+  session.drawing(id);
+  at(1_610);
+  session.frame(id);
+  session.content(id);
+  at(1_750);
+  session.end(id);
+  session.drawn(id, 1_640);
+  session.uiFrames(id, { count: 0, longestGapMs: 10 });
+  waited();
+  waited();
+  assert.match(
+    lines[0]!,
+    /then first frame 140 ms after it on screen \(JS 110 ms\) \(budget 100 ms\)/,
+  );
+});

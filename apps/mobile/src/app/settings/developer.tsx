@@ -2,11 +2,21 @@ import { useScreenContent } from "@/lib/screenTiming";
 import { router } from "@/lib/timingRouter";
 import { Text, View } from "react-native";
 
+import type { TabScreensChoice } from "@wave/core";
+
+import { CatalogLine } from "@/catalog/CatalogLine";
 import { EntryRow } from "@/catalog/EntryRow";
+import {
+  setTabScreensChoice,
+  TAB_SCREENS_CHOICES,
+  tabScreensChoiceWaits,
+  useTabScreensChoice,
+} from "@/chrome/tabScreensChoice";
 import { Hairline } from "@/catalog/Hairline";
 import { exportAppLog, saveAppLog } from "@/log/appLog";
 import { WaveAppLog } from "@/native/waveAppLog";
 import { showToast } from "@/overlay/toast";
+import { ChoiceRow } from "@/settings/ChoiceRow";
 import { SettingsPageScreen } from "@/settings/SettingsPage";
 
 const exportLogs = (): void => {
@@ -36,8 +46,48 @@ const stallJsThread = (): void => {
   }, 0);
 };
 
+/** What each way of keeping hidden tabs is called here, and what it does (#1566). */
+const TAB_SCREENS_ROWS: Record<TabScreensChoice, { label: string; line: string }> = {
+  default: { label: "Default", line: "As this phone's measured effects pick" },
+  freeze: { label: "Freeze", line: "Detached, display none, frozen" },
+  thaw: { label: "Thaw", line: "Detached, display none, not frozen" },
+  "keep-layout": { label: "Keep layout", line: "Detached, laid out, not frozen" },
+  attach: { label: "Attach", line: "In the window, display none" },
+  overlay: { label: "Overlay", line: "In the window, laid out, opacity 0" },
+};
+
+const HIDDEN_TABS = "Hidden tabs";
+
+/** How hidden tabs are kept from the next start, for comparing them on this phone (#1566). */
+function HiddenTabsSection() {
+  const choice = useTabScreensChoice();
+  return (
+    <View>
+      <CatalogLine className="mb-2">{HIDDEN_TABS}</CatalogLine>
+      <Hairline />
+      <View accessibilityRole="radiogroup" accessibilityLabel={HIDDEN_TABS}>
+        {TAB_SCREENS_CHOICES.map((each) => (
+          <ChoiceRow
+            key={each}
+            label={TAB_SCREENS_ROWS[each].label}
+            line={TAB_SCREENS_ROWS[each].line}
+            chosen={each === choice}
+            onPress={() => setTabScreensChoice(each)}
+          />
+        ))}
+      </View>
+      <Text className="mt-2 font-sans text-footnote text-secondary">
+        {tabScreensChoiceWaits(choice)
+          ? "Applies when Wave starts again."
+          : "How Wave keeps the tabs you left, to compare them on this phone. Applies from the next start."}
+      </Text>
+    </View>
+  );
+}
+
 /**
- * Settings › Developer: logs, the Design preview and, in a debug build, the log's triggers.
+ * Settings › Developer: logs, the Design preview, how hidden tabs are kept and, in a debug build,
+ * the log's triggers.
  */
 export default function DeveloperSettingsScreen() {
   useScreenContent(true);
@@ -59,6 +109,7 @@ export default function DeveloperSettingsScreen() {
           The Library's components on synthetic data, until Wave can scan your music.
         </Text>
       </View>
+      <HiddenTabsSection />
       {__DEV__ && WaveAppLog !== null && (
         <View>
           <Hairline />

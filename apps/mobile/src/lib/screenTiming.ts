@@ -1,6 +1,12 @@
 import { AppState } from "react-native";
 import { useNavigation } from "expo-router";
-import { useCallback, useEffect, useLayoutEffect, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useInsertionEffect,
+  useLayoutEffect,
+  useSyncExternalStore,
+} from "react";
 
 import { useLatchedFor } from "./latched";
 import { useScreenSight } from "./screenSight";
@@ -8,6 +14,7 @@ import {
   activeTiming,
   isScreenSettled,
   onScreenSettled,
+  timingCommitting,
   timingContent,
   timingScreenCommitted,
 } from "./timing";
@@ -15,6 +22,8 @@ import {
 /** Main content only: empty, missing and offline states count; a header or skeleton does not. */
 export const useScreenContent = (ready: boolean): void => {
   const navigation = useNavigation();
+  // A pushed screen's first frame is the first the UI thread begins after its mount (#1569).
+  useInsertionEffect(timingCommitting, [navigation]);
   useLayoutEffect(() => {
     const commit = () => {
       if (navigation.isFocused()) timingScreenCommitted();

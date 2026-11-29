@@ -11,6 +11,7 @@ import {
   createSlowTapLines,
   lostTouchEndLine,
   longPressMenuLine,
+  SLOW_RENDER_MS,
 } from "./index.ts";
 
 const tap: TimingTap = {
@@ -81,6 +82,96 @@ describe("all tap kinds", () => {
         longestJsBlockMs: 380,
       }),
       "Slow push to /library/artist/12 from /library/albums: response 412 ms, first frame 655 ms, settled 1.3 s (budget 100 ms response / 50 ms first frame); meanwhile: scan, import, 3 downloads, Magic Queue batch; offline; longest JS block 380 ms",
+    );
+  });
+});
+
+describe("the first frame on screen (#1569)", () => {
+  test("a tap seen on screen says so, with its JS frame as a second number", () => {
+    assert.equal(
+      slowTapLine({ ...tap, kind: "tab", to: "/", firstFrameMs: 627, jsFirstFrameMs: 377 }),
+      "Slow tab to / from /library/albums: response 100 ms, first frame 627 ms on screen (JS 377 ms), settled 1.3 s (budget 100 ms response / 50 ms first frame); meanwhile: none; longest JS block 0 ms",
+    );
+  });
+  test("the budget judges the frame on screen, not the JS frame", () => {
+    assert.equal(timingBudgetExceeded({ kind: "tab", firstFrameMs: 80, jsFirstFrameMs: 30 }), true);
+    assert.equal(
+      timingBudgetExceeded({ kind: "tab", firstFrameMs: 40, jsFirstFrameMs: 70 }),
+      false,
+    );
+  });
+  test("a slow tap lists each render over 30 ms with its offset from the touch, in start order", () => {
+    assert.equal(SLOW_RENDER_MS, 30);
+    const line = slowTapLine({
+      ...tap,
+      firstFrameMs: 627,
+      jsFirstFrameMs: 377,
+      renders: [
+        { name: "HomeSections", durationMs: 180.4, offsetMs: 21 },
+        { name: "index", durationMs: 210, offsetMs: 7.6 },
+      ],
+    })!;
+    assert.ok(
+      line.endsWith(
+        "longest JS block 0 ms; renders over 30 ms: index 210 ms at +8 ms, HomeSections 180 ms at +21 ms",
+      ),
+      line,
+    );
+    assert.ok(
+      slowTapLine({ ...tap, firstFrameMs: 627, renders: [] })!.endsWith("longest JS block 0 ms"),
+    );
+  });
+  test("a long-press menu and a screen say their frame is on screen too", () => {
+    assert.match(
+      longPressMenuLine({
+        from: "/library/songs",
+        delayMs: 500,
+        firstFrameMs: 140,
+        jsFirstFrameMs: 110,
+        frames: null,
+        renders: [{ name: "Menu", durationMs: 45, offsetMs: 520 }],
+      }),
+      /then first frame 140 ms after it on screen \(JS 110 ms\) \(budget 100 ms\);.*; renders over 30 ms: Menu 45 ms at \+520 ms$/,
+    );
+    assert.equal(
+      slowScreenLine({ route: "/", firstFrameMs: 627, jsFirstFrameMs: 377, contentMs: 300 }),
+      "Slow screen /: first frame 627 ms on screen (JS 377 ms), content 300 ms (budget 50 ms / 400 ms); reads: none",
+    );
+  });
+  test("the summary leads with the frame on screen and keeps the JS frame second", () => {
+    const window = {
+      since: new Date(2026, 9, 22, 14, 2).getTime(),
+      version: "1",
+      commit: "c",
+      screens: [],
+    };
+    const all = speedSummaryLine({
+      ...window,
+      taps: [],
+      measurements: [
+        { kind: "tab", responseMs: 20, firstFrameMs: 600, jsFirstFrameMs: 300 },
+        { kind: "tab", responseMs: 20, firstFrameMs: 400, jsFirstFrameMs: 200 },
+      ],
+    })!;
+    assert.ok(
+      all.includes(
+        "tab 2 first frame median 500 ms p90 600 ms, JS first frame median 250 ms p90 300 ms, response median 20 ms p90 20 ms",
+      ),
+      all,
+    );
+    const some = speedSummaryLine({
+      ...window,
+      taps: [],
+      measurements: [
+        { kind: "tab", firstFrameMs: 600, jsFirstFrameMs: 300 },
+        { kind: "tab", firstFrameMs: 100 },
+      ],
+    })!;
+    assert.ok(
+      some.includes(
+        "tab 2 first frame (1 on screen) median 350 ms p90 600 ms, JS first frame median 200 ms p90 300 ms",
+      ),
+      some,
     );
   });
 });
