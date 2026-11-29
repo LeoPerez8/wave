@@ -11,12 +11,32 @@ export interface StepPace<R = never> {
   readonly maxSteps: number;
 }
 
+/** A cap on every gentle slice's steps, which only tests that count steps set (`capGentleSteps`). */
+let gentleCap = Number.POSITIVE_INFINITY;
+
 /**
  * Six ms of work, stopped before a step would overrun it, and two ms of
  * headroom for what no step foresees (a GC pause): within the scheduler's
- * 8 ms slice. 512 operations at most.
+ * 8 ms slice. Time alone bounds it (#1579): a cap of 512 steps ended slices
+ * of cheap steps long before their time, so a job took a turn per 512 steps
+ * whatever the phone.
  */
-export const GENTLE_STEPS = { sliceMs: 6, maxSteps: 512 };
+export const gentleSteps = (): { readonly sliceMs: number; readonly maxSteps: number } => ({
+  sliceMs: 6,
+  maxSteps: gentleCap,
+});
+
+/**
+ * Caps every gentle slice at [maxSteps] steps until the returned restore runs: for a test that
+ * counts the turns some work takes, on a clock too fast to bound its slices.
+ */
+export const capGentleSteps = (maxSteps: number): (() => void) => {
+  const before = gentleCap;
+  gentleCap = maxSteps;
+  return () => {
+    gentleCap = before;
+  };
+};
 
 /**
  * The background work a fiber runs, for its slices' perf stats and for the
@@ -83,7 +103,7 @@ export const runSteps = <A, R = never>(
   between: Effect.Effect<void, never, R>,
   now?: () => number,
 ): Effect.Effect<A, never, BackgroundWorkName | R> =>
-  pacedSteps(steps, () => ({ ...GENTLE_STEPS, between }), now);
+  pacedSteps(steps, () => ({ ...gentleSteps(), between }), now);
 
 /**
  * One gentle slice of [steps] for the background work [name], for work driven outside an
@@ -94,5 +114,5 @@ export const sliceOf =
   (name: string) =>
   <A>(steps: Iterator<void, A>): SliceResult<A> =>
     shared === null
-      ? runStepSlice(steps, { now: () => performance.now(), ...GENTLE_STEPS })
-      : shared(name, steps, GENTLE_STEPS);
+      ? runStepSlice(steps, { now: () => performance.now(), ...gentleSteps() })
+      : shared(name, steps, gentleSteps());

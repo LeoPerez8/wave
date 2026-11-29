@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as Effect from "effect/Effect";
-import { namedWork, runSteps, shareSlicesWith } from "./stepped.ts";
+import { capGentleSteps, namedWork, runSteps, shareSlicesWith } from "./stepped.ts";
 test("CPU work stays within its 6 ms of the 8 ms slice and operation cap with an explicit scheduler", () => {
   let clock = 0,
     work = 0,
@@ -27,24 +27,41 @@ test("CPU work stays within its 6 ms of the 8 ms slice and operation cap with an
   );
   assert.equal(result, "done");
   assert.ok(turns > 60);
-  // A clock that never runs out leaves only the operation cap: 512 operations per task.
-  const cappedTurns: number[] = [];
-  let capped = 0;
+});
+
+/** The turns 1,200 free steps take on a clock that never runs out: where each turn began. */
+const turnsOfFreeSteps = (): number[] => {
+  const turns: number[] = [];
+  let taken = 0;
   Effect.runSync(
     runSteps(
       (function* () {
         for (let i = 0; i < 1200; i++) {
-          capped++;
+          taken++;
           yield;
         }
       })(),
       Effect.sync(() => {
-        cappedTurns.push(capped);
+        turns.push(taken);
       }),
       () => 0,
     ).pipe(namedWork("test")),
   );
-  assert.deepEqual(cappedTurns, [0, 512, 1024]);
+  return turns;
+};
+
+test("time alone bounds a gentle slice: cheap steps take one turn, not one per 512 (#1579)", () => {
+  assert.deepEqual(turnsOfFreeSteps(), [0]);
+});
+
+test("a test that counts steps caps them explicitly", () => {
+  const restore = capGentleSteps(512);
+  try {
+    assert.deepEqual(turnsOfFreeSteps(), [0, 512, 1024]);
+  } finally {
+    restore();
+  }
+  assert.deepEqual(turnsOfFreeSteps(), [0]);
 });
 
 test("cancelling stepped work closes its iterator and releases the scheduled turn", async () => {
@@ -68,13 +85,19 @@ test("cancelling stepped work closes its iterator and releases the scheduled tur
           }),
         );
   });
+  // Endless steps on a clock that never moves: only a step cap ends a slice.
+  const restore = capGentleSteps(512);
   const abort = new AbortController();
-  const pending = Effect.runPromise(runSteps(steps, between, () => 0).pipe(namedWork("test")), {
-    signal: abort.signal,
-  });
-  const rejected = assert.rejects(pending);
-  abort.abort();
-  await rejected;
+  try {
+    const pending = Effect.runPromise(runSteps(steps, between, () => 0).pipe(namedWork("test")), {
+      signal: abort.signal,
+    });
+    const rejected = assert.rejects(pending);
+    abort.abort();
+    await rejected;
+  } finally {
+    restore();
+  }
   assert.equal(closed, true);
   assert.equal(cancelled, 1);
 });

@@ -25,13 +25,20 @@ export function* filterSteps<A>(
   }
   return result;
 }
+/**
+ * How many values a step of `sortSteps` merges: a comparison is a fraction of a microsecond, so
+ * a step per comparison cost the slice more than the sort (#1579). Some comparisons call back
+ * into their caller (a mix's shown-at time), so a step stays at a few dozen.
+ */
+const SORT_MOVES_PER_STEP = 32;
 /** Stable merge sort: equal values keep their source order, as Array.sort does. */
 export function* sortSteps<A>(
   values: readonly A[],
   compare: (a: A, b: A) => number,
 ): Generator<void, A[]> {
-  let from = yield* mapSteps(values, (v) => v);
+  let from = values.slice();
   let to: A[] = [];
+  let moves = 0;
   for (let width = 1; width < from.length; width *= 2) {
     for (let start = 0; start < from.length; start += width * 2) {
       let left = start,
@@ -43,7 +50,10 @@ export function* sortSteps<A>(
           right >= end || (left < leftEnd && compare(from[left]!, from[right]!) <= 0)
             ? from[left++]!
             : from[right++]!;
-        yield;
+        if (++moves === SORT_MOVES_PER_STEP) {
+          moves = 0;
+          yield;
+        }
       }
     }
     [from, to] = [to, from];
