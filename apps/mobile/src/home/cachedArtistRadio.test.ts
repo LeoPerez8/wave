@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as Effect from "effect/Effect";
-import { createRadioPageCatalog } from "../ytmusic/radioPageCatalog.ts";
+import { createRadioPageCatalog, memoryRadioPageRows } from "../ytmusic/radioPageCatalog.ts";
 import { createCachedArtistRadioReader, artistRadioCacheId } from "./cachedArtistRadio.ts";
 
 const page = {
@@ -21,16 +21,7 @@ const page = {
 };
 const setup = () => {
   let now = 1;
-  let saved: string | null = null;
-  const cache = createRadioPageCatalog(
-    {
-      read: () => saved,
-      write: (value) => {
-        saved = value;
-      },
-    },
-    () => now,
-  );
+  const cache = createRadioPageCatalog(memoryRadioPageRows(), () => now);
   let reads = 0;
   const noted: string[] = [];
   const read = createCachedArtistRadioReader({
@@ -67,13 +58,13 @@ test("fresh ordered radio makes no request; a missing or seven-day-old radio is 
   f.advance(7 * 86400000);
   assert.deepEqual(await Effect.runPromise(f.read({ name: "Artist" })), page);
   assert.equal(f.reads(), 2);
-  assert.deepEqual(f.cache.getFresh(artistRadioCacheId("Artist")), page);
+  assert.deepEqual(await Effect.runPromise(f.cache.getFresh(artistRadioCacheId("Artist"))), page);
 });
 
 test("the eight-second deadline covers artist lookup and radio IO, preserves cache on failure and allows retry", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 });
   const f = setup();
-  f.cache.put(artistRadioCacheId("Artist"), page);
+  await Effect.runPromise(f.cache.put(artistRadioCacheId("Artist"), page));
   f.advance(7 * 86400000);
   let finish!: () => void;
   const read = createCachedArtistRadioReader({
@@ -86,15 +77,17 @@ test("the eight-second deadline covers artist lookup and radio IO, preserves cac
   });
   const result = Effect.runPromise(read({ name: "Artist" }));
   const rejected = assert.rejects(result, /Radio deadline elapsed/);
+  // The cache answers off the JS thread before the live read and its deadline start.
+  await new Promise((resolve) => setImmediate(resolve));
   t.mock.timers.tick(8000);
   await rejected;
   finish();
   assert.equal(
-    f.cache.getFresh(artistRadioCacheId("Artist")),
+    await Effect.runPromise(f.cache.getFresh(artistRadioCacheId("Artist"))),
     null,
     "a late result doesn't renew the cache",
   );
-  assert.deepEqual(f.cache.get(artistRadioCacheId("Artist")), page);
+  assert.deepEqual(await Effect.runPromise(f.cache.get(artistRadioCacheId("Artist"))), page);
   assert.deepEqual(await Effect.runPromise(f.read({ name: "Artist" })), page);
 });
 

@@ -68,7 +68,9 @@ test("a batch reads each of its radios, keeping one reader per session and radio
   await Effect.runPromise(readers.read("s2", [seed("song:1")], { online: true, low: false }));
   assert.deepEqual(created, ["song:1", "song:2", "song:3", "song:1"]);
   assert.deepEqual(
-    readers.current("s1", [seed("song:3"), seed("song:9")]).map(({ page }) => page !== null),
+    (await Effect.runPromise(readers.current("s1", [seed("song:3"), seed("song:9")]))).map(
+      ({ page }) => page !== null,
+    ),
     [true, false],
   );
 });
@@ -111,15 +113,41 @@ test("only the latest sessions keep their readers", async () => {
   assert.equal(created.length, 22);
 });
 
-test("a radio not read yet already shows the page its new reader starts from", () => {
+test("a radio not read yet already shows the page its new reader starts from", async () => {
   const readers = createSongRadioReaders((radio: SongRadioSeed) => ({
     current: () => (radio.id === "song:cached" ? pageOf("kept") : null),
     read: () => Effect.succeed(null),
   }));
   assert.deepEqual(
-    readers.current("s", [seed("song:cached"), seed("song:new")]).map(({ page }) => page !== null),
+    (await Effect.runPromise(readers.current("s", [seed("song:cached"), seed("song:new")]))).map(
+      ({ page }) => page !== null,
+    ),
     [true, false],
   );
+});
+
+test("new readers start from the radio cache's pages, read together and once", async () => {
+  const asked: string[][] = [];
+  const readers = createSongRadioReaders(
+    (radio: SongRadioSeed, cached) => ({
+      current: () => cached,
+      read: () => Effect.succeed(cached),
+    }),
+    (ids) =>
+      Effect.sync(() => {
+        asked.push([...ids]);
+        return new Map([["song:cached", pageOf("kept")]]);
+      }),
+  );
+  const seeds = [seed("song:cached"), seed("song:new")];
+  assert.deepEqual(
+    (await Effect.runPromise(readers.current("s", seeds))).map(({ page }) => page !== null),
+    [true, false],
+  );
+  await Effect.runPromise(
+    readers.read("s", [...seeds, seed("song:more")], { online: false, low: false }),
+  );
+  assert.deepEqual(asked, [["song:cached", "song:new"], ["song:more"]]);
 });
 
 test("radio reads report the first answer before the others finish", async () => {
@@ -188,7 +216,8 @@ test("one cached radio supplies the first batch while uncached radios finish in 
     immediate?.map(({ page }) => page?.songs[0]?.videoId ?? null),
     ["cached song", null],
   );
-  for (let i = 0; i < 20 && readers.current("s", seeds)[1]?.page === null; i++)
+  const current = () => Effect.runPromise(readers.current("s", seeds));
+  for (let i = 0; i < 20 && (await current())[1]?.page === null; i++)
     await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.equal(readers.current("s", seeds)[1]?.page?.songs[0]?.videoId, "live song");
+  assert.equal((await current())[1]?.page?.songs[0]?.videoId, "live song");
 });
