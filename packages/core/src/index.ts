@@ -976,6 +976,7 @@ export {
   defaultTabScreens,
   describeTabScreens,
   keepTabs,
+  overlaidTab,
   parseTabScreens,
   readTabScreensChoice,
   sameKeptTabs,
