@@ -130,7 +130,7 @@ const CHOICE_TOKENS: Record<TabScreensChoice, string> = {
   default: "",
   freeze: "detach,display-none,freeze",
   thaw: "detach,display-none,thaw",
-  "keep-layout": "detach,keep-layout",
+  "keep-layout": "detach,keep-layout,thaw",
   attach: "attach,display-none",
   overlay: "attach,keep-layout",
 };
