@@ -190,9 +190,10 @@ export const timingCommitting = session.committing;
 const awaitFirstFrame = (id: number): void => {
   const native = WaveAppLog;
   if (!firstFramesHeard || native?.awaitTimingFirstFrame === undefined) return;
-  const at = session.commitStamp(id) ?? performance.now();
+  const { atMs, sinceMs } = session.firstFrameFrom(id);
   try {
-    native.awaitTimingFirstFrame(id, at);
+    if (sinceMs === undefined) native.awaitTimingFirstFrame(id, atMs);
+    else native.awaitTimingFirstFrame(id, atMs, sinceMs);
     session.drawing(id);
   } catch {
     /* Runtime teardown: the frame on screen goes unmeasured. */

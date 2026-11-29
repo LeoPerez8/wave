@@ -38,9 +38,11 @@ declare class WaveAppLogModule extends NativeModule<WaveAppLogEvents> {
   stopTimingFrames?(id: number): void;
   /**
    * Step [id] committed at [atMs] (performance.now()'s clock): Android's frame timing reports its
-   * first frame on screen as `timingFirstFrame` (#1569). Missing in older builds.
+   * first frame on screen as `timingFirstFrame` (#1569). With [sinceMs] (when the step began),
+   * nothing stamped the commit: it was before [atMs], and native counts from the last mount
+   * scheduled since [sinceMs]. Missing in older builds.
    */
-  awaitTimingFirstFrame?(id: number, atMs: number): void;
+  awaitTimingFirstFrame?(id: number, atMs: number, sinceMs?: number): void;
   takeTimingHitches?(): number[];
   append(text: string): Promise<number>;
   /** Appends at once, on the JS thread, for a fatal error; returns the log's size in bytes. */

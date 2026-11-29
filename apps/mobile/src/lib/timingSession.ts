@@ -43,6 +43,8 @@ interface Pending {
   /** Where the tap asked to go: `to` follows the commits, this stays. */
   requested: string;
   at: number;
+  /** When `begin` ran: [at] can be earlier, the touch's time. */
+  begunAt: number;
   tap: boolean;
   measurement: {
     kind: TimingKind;
@@ -252,6 +254,7 @@ export const createTimingSession = (ports: Ports) => {
       to,
       requested: to,
       at,
+      begunAt: ports.now(),
       tap,
       measurement,
       screen: ["tab", "push", "pop", "artistLink", "albumLink", "goToArtist"].includes(kind),
@@ -413,9 +416,17 @@ export const createTimingSession = (ports: Ports) => {
     committing: () => {
       if (pending !== null) pending.committing ??= ports.now();
     },
-    /** When [id]'s first commit was under way, if it's the step under way and one was. */
-    commitStamp: (id: number): number | null =>
-      pending?.id === id ? pending.committing : null,
+    /**
+     * What Android's frame timing counts [id]'s first frame from (#1569): its first commit's
+     * stamp, else now with when its step began ([sinceMs]): an unstamped surface, menu or
+     * re-focus asks after its commit, so native takes the last mount scheduled since then. A
+     * stale step's question counts from now.
+     */
+    firstFrameFrom: (id: number): { atMs: number; sinceMs?: number } => {
+      if (pending?.id !== id) return { atMs: ports.now() };
+      if (pending.committing !== null) return { atMs: pending.committing };
+      return { atMs: ports.now(), sinceMs: pending.begunAt };
+    },
     /** Android's frame timing is watching for [id]'s first frame on screen (#1569). */
     drawing: (id: number) => {
       if (pending?.id === id) pending.drawing = true;

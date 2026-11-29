@@ -789,13 +789,26 @@ test("a step's first frame counts from its own first commit, not one before it b
   session.committing();
   at(1_000);
   const id = session.beginTouched("tab", "/");
-  assert.equal(session.commitStamp(id), null);
   at(1_100);
   session.committing();
   at(1_150);
   session.committing();
-  assert.equal(session.commitStamp(id), 1_100);
+  assert.deepEqual(session.firstFrameFrom(id), { atMs: 1_100 });
+});
+
+test("an unstamped step's first frame counts from a mount since its step began (#1569)", () => {
+  const { session, at } = setup();
+  at(905);
+  session.touch(900);
+  at(1_000);
+  const id = session.beginTouched("queue", "Queue");
+  // A surface's layout effect asks after its commit: native looks back to when the step began,
+  // not to the touch, whose press feedback committed too.
+  at(1_140);
+  assert.deepEqual(session.firstFrameFrom(id), { atMs: 1_140, sinceMs: 1_000 });
   const next = session.begin("tab", "/library");
-  assert.equal(session.commitStamp(next), null);
-  assert.equal(session.commitStamp(id), null);
+  at(1_200);
+  // A stale step's question counts from now.
+  assert.deepEqual(session.firstFrameFrom(id), { atMs: 1_200 });
+  assert.deepEqual(session.firstFrameFrom(next), { atMs: 1_200, sinceMs: 1_140 });
 });
