@@ -4,7 +4,7 @@ import { beforeEach, describe, test } from "node:test";
 
 import type { CatalogPageSong } from "@wave/core";
 
-import { addCandidates, selectCandidateCatalog } from "./candidateCatalog.ts";
+import { addCandidates, candidateRadioCounts, selectCandidateCatalog } from "./candidateCatalog.ts";
 import { openTestDatabase, type TestDatabase } from "./testDatabase.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -89,5 +89,30 @@ describe("The candidate catalog", () => {
     assert.equal(catalog.has("v5001"), true);
     assert.equal(catalog.has("v3000"), true);
     assert.equal([...catalog.keys()].filter((id) => Number(id.slice(1)) < 3_000).length, 2_998);
+  });
+});
+
+describe("Candidate radio counts", () => {
+  test("count the distinct radios that brought each asked song, as the catalog's radios do", () => {
+    addCandidates(db, { songs: [song("a"), song("b")], seed: "Massive Attack" }, 10 * DAY);
+    addCandidates(db, { songs: [song("a")], seed: "Massive Attack" }, 11 * DAY);
+    addCandidates(db, { songs: [song("a"), song("c")], seed: "Tricky" }, 12 * DAY);
+    addCandidates(db, { songs: [song("d")], seed: null }, 12 * DAY);
+    const counts = new Map(
+      candidateRadioCounts(db, ["a", "b", "d", "unknown"]).map((row) => [row.videoId, row.radios]),
+    );
+    assert.deepEqual(
+      counts,
+      new Map([
+        ["a", 2],
+        ["b", 1],
+      ]),
+    );
+    const catalog = byId();
+    assert.equal(counts.get("a"), catalog.get("a")?.radios.length);
+  });
+
+  test("asking for no song reads nothing", () => {
+    assert.deepEqual(candidateRadioCounts(db, []), []);
   });
 });

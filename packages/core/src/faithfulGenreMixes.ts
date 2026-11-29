@@ -1,5 +1,6 @@
 import { filterSteps } from "./buildSteps.ts";
 import { catalogSeedKey, type CatalogSong } from "./candidateCatalog.ts";
+import { popularityWanted, radioPopularity } from "./radioPopularity.ts";
 import {
   discoverMix,
   discoverMixSongsSteps,
@@ -70,11 +71,13 @@ export function* faithfulGenreMixesSteps<L extends DiscoverLibrarySong>(
     ...(disliked === undefined ? {} : { disliked }),
     ...(library.profileOf === undefined ? {} : { profileOf: library.profileOf }),
   };
+  // At the default Popularity the ranking never asks for it: no walk of the catalog (#1582).
   const popularity = new Map<string, number>();
-  for (const entry of catalog) {
-    popularity.set(entry.song.videoId, 1 - 0.5 ** entry.radios.length);
-    yield;
-  }
+  if (popularityWanted(sliders.popularity))
+    for (const entry of catalog) {
+      popularity.set(entry.song.videoId, radioPopularity(entry.radios.length));
+      yield;
+    }
   const popularityOf = (id: string) => popularity.get(id) ?? 0;
   const familiesOf = (song: YtAlbumSong): readonly string[] => {
     const tagged = songFamilies(
