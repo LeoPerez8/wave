@@ -8,7 +8,7 @@ export interface SongRadioReader<R> {
   readonly current: () => SongRadioPage | null;
   readonly read: (when: {
     readonly online: boolean;
-    readonly low: boolean;
+    readonly low: boolean | Effect.Effect<boolean>;
     readonly deadlineAt?: number;
   }) => Effect.Effect<SongRadioPage | null, never, R>;
 }
@@ -67,7 +67,7 @@ export const createSongRadioReaders = <R>(
       seeds: readonly SongRadioSeed[],
       when: {
         readonly online: boolean;
-        readonly low: boolean | ((seed: SongRadioSeed) => boolean);
+        readonly low: boolean | ((seed: SongRadioSeed) => boolean | Effect.Effect<boolean>);
         /** When the reads waited for stop (epoch ms), a deadline shared with what came before them. */
         readonly deadlineAt?: number;
         /** Notifies as each radio answers, without waiting for the other radios. */
