@@ -26,6 +26,9 @@ class AppLogModule : Module() {
   private val context: Context get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
   private val log: AppLogFile get() = AppLogFile.of(context)
   private val timingFrames = AndroidTransitionFrames { context }
+  private val firstFrames = AndroidFirstFrames({ appContext.currentActivity }) { id, atMs ->
+    sendEvent("timingFirstFrame", mapOf("id" to id, "atMs" to atMs))
+  }
   private var unwatchJs: (() -> Unit)? = null
   private var stopListening: List<() -> Unit> = emptyList()
 
@@ -33,7 +36,7 @@ class AppLogModule : Module() {
     Name("WaveAppLog")
 
     // Asking this runtime for the Hermes heap (JsHeap), and to write what it holds at a memory warning.
-    Events("hermesHeapWanted", "memoryWarning", "timingFrames")
+    Events("hermesHeapWanted", "memoryWarning", "timingFrames", "timingFirstFrame")
 
     // The JS thread is watched for freezes while this runtime lives (NativeLog).
     OnCreate {
@@ -48,10 +51,14 @@ class AppLogModule : Module() {
     }
 
     OnActivityEntersForeground { timingFrames.foreground() }
-    OnActivityEntersBackground { timingFrames.background() }
+    OnActivityEntersBackground {
+      timingFrames.background()
+      firstFrames.background()
+    }
 
     OnDestroy {
       Handler(Looper.getMainLooper()).post { timingFrames.background() }
+      firstFrames.dispose()
       unwatchJs?.invoke()
       unwatchJs = null
       stopListening.forEach { it() }
@@ -59,7 +66,12 @@ class AppLogModule : Module() {
     }
 
     Function("timingFrameIntervalMs") { timingFrames.intervalMs() }
-    Function("startTimingFrames") { id: Int, ageMs: Double -> timingFrames.start(id, ageMs) }
+    Function("startTimingFrames") { id: Int, ageMs: Double ->
+      firstFrames.prepare()
+      timingFrames.start(id, ageMs)
+    }
+    /** [id] committed at [atMs] (performance.now()'s clock): `timingFirstFrame` says when it drew. */
+    Function("awaitTimingFirstFrame") { id: Int, atMs: Double -> firstFrames.await(id, atMs) }
     Function("markTimingFrames") { id: Int, atMs: Double -> timingFrames.mark(id, atMs) }
     Function("stopTimingFrames") { id: Int ->
       timingFrames.stop(id) { result ->

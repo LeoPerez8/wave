@@ -37,11 +37,31 @@ export type TimingKind =
   | "choiceCard"
   | "longPressMenu";
 
-/** Known milestones of a gesture; a superseded gesture can have only its response. */
+/**
+ * A render span over this, in a navigation's window, is named in its line (#1569): every one, not
+ * only the one a JS block puts down to it.
+ */
+export const SLOW_RENDER_MS = 30;
+
+/** A screen or section's render span in a navigation's window (`useRenderCost` in the app). */
+export interface TimingRender {
+  readonly name: string;
+  readonly durationMs: number;
+  /** When it began, after the touch. */
+  readonly offsetMs: number;
+}
+
+/**
+ * Known milestones of a gesture; a superseded gesture can have only its response. The first frame
+ * is the one Android drew on screen when its frame timing saw it, and then [jsFirstFrameMs] holds
+ * JS's `requestAnimationFrame` after the commit as a second number (#1569). Without it the first
+ * frame is JS's. Budgets judge `firstFrameMs`.
+ */
 export interface TimingMeasurements {
   readonly kind: TimingKind;
   readonly responseMs?: number;
   readonly firstFrameMs?: number;
+  readonly jsFirstFrameMs?: number;
 }
 
 export interface TimingTap {
@@ -50,15 +70,21 @@ export interface TimingTap {
   readonly to: string;
   readonly responseMs: number;
   readonly firstFrameMs: number;
+  /** Set when [firstFrameMs] is the frame on screen (#1569): JS's frame after the commit. */
+  readonly jsFirstFrameMs?: number;
   readonly settledMs: number;
   readonly background?: readonly string[];
   readonly offline?: boolean;
   readonly longestJsBlockMs?: number;
+  /** The render spans over `SLOW_RENDER_MS` in its window. */
+  readonly renders?: readonly TimingRender[];
 }
 
 export interface TimingScreen {
   readonly route: string;
   readonly firstFrameMs: number;
+  /** Set when [firstFrameMs] is the frame on screen (#1569). */
+  readonly jsFirstFrameMs?: number;
   readonly contentMs: number;
   readonly reads?: readonly { readonly operation: string; readonly durationMs: number }[];
   readonly missedFrames?: number;
@@ -114,6 +140,26 @@ export const timingBudgetExceeded = (tap: TimingMeasurements): boolean => {
   );
 };
 
+/** "627 ms on screen (JS 377 ms)" for a frame Android drew, else JS's "377 ms". */
+const firstFrameText = (ms: number, jsMs: number | undefined): string =>
+  jsMs === undefined
+    ? timingDuration(ms)
+    : `${timingDuration(ms)} on screen (JS ${timingDuration(jsMs)})`;
+
+/** "; renders over 30 ms: index 210 ms at +8 ms, …" in start order; nothing when there were none. */
+const rendersText = (renders: readonly TimingRender[] | undefined): string => {
+  if (renders === undefined || renders.length === 0) return "";
+  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh copy; Hermes lacks toSorted
+  const sorted = [...renders].sort((a, b) => a.offsetMs - b.offsetMs);
+  const names = sorted
+    .map(
+      (render) =>
+        `${render.name} ${timingDuration(render.durationMs)} at +${timingDuration(render.offsetMs)}`,
+    )
+    .join(", ");
+  return `; renders over ${SLOW_RENDER_MS} ms: ${names}`;
+};
+
 export const slowTapLine = (tap: TimingTap): string | null => {
   if (!timingBudgetExceeded(tap)) return null;
   const budget = TIMING_BUDGETS[tap.kind];
@@ -128,7 +174,7 @@ export const slowTapLine = (tap: TimingTap): string | null => {
     ...(tap.offline ? ["offline"] : []),
     `longest JS block ${timingDuration(tap.longestJsBlockMs ?? 0)}`,
   ].join("; ");
-  return `Slow ${KIND_NAMES[tap.kind]} to ${tap.to} from ${tap.from}: response ${timingDuration(tap.responseMs)}, first frame ${timingDuration(tap.firstFrameMs)}, settled ${timingDuration(tap.settledMs)} (budget ${limits}); ${context}`;
+  return `Slow ${KIND_NAMES[tap.kind]} to ${tap.to} from ${tap.from}: response ${timingDuration(tap.responseMs)}, first frame ${firstFrameText(tap.firstFrameMs, tap.jsFirstFrameMs)}, settled ${timingDuration(tap.settledMs)} (budget ${limits}); ${context}${rendersText(tap.renders)}`;
 };
 
 /**
@@ -193,7 +239,7 @@ export const slowScreenLine = (screen: TimingScreen): string | null => {
   const reads = screen.reads?.length
     ? screen.reads.map((read) => `${read.operation} ${timingDuration(read.durationMs)}`).join(", ")
     : "none";
-  return `Slow screen ${screen.route}: first frame ${timingDuration(screen.firstFrameMs)}, content ${timingDuration(screen.contentMs)} (budget ${budget.firstFrameMs} ms / ${budget.contentMs} ms); reads: ${reads}`;
+  return `Slow screen ${screen.route}: first frame ${firstFrameText(screen.firstFrameMs, screen.jsFirstFrameMs)}, content ${timingDuration(screen.contentMs)} (budget ${budget.firstFrameMs} ms / ${budget.contentMs} ms); reads: ${reads}`;
 };
 
 /** A long-press menu opened: its own line, written for every menu, not only slow ones (#1555). */
@@ -202,13 +248,15 @@ export interface TimingLongPressMenu {
   readonly from: string;
   /** The hold delay the press waited for (Settings › Appearance › Touch). */
   readonly delayMs: number;
-  /** From the delay elapsing to the menu's first frame. */
+  /** From the delay elapsing to the menu's first frame: on screen when [jsFirstFrameMs] is set. */
   readonly firstFrameMs: number;
+  readonly jsFirstFrameMs?: number;
   readonly background?: readonly string[];
   readonly offline?: boolean;
   readonly longestJsBlockMs?: number;
   /** The UI frames the menu's entrance missed; null when the native side never answered. */
   readonly frames: Omit<TimingFrames, "motion"> | null;
+  readonly renders?: readonly TimingRender[];
 }
 
 export const longPressMenuLine = (menu: TimingLongPressMenu): string => {
@@ -222,7 +270,7 @@ export const longPressMenuLine = (menu: TimingLongPressMenu): string => {
       ? "UI frames not measured"
       : `UI frames missed ${menu.frames.count} (longest gap ${timingDuration(menu.frames.longestGapMs)})`,
   ].join("; ");
-  return `${slow ? "Slow long-press menu" : "Long-press menu"} on ${menu.from}: delay ${timingDuration(menu.delayMs)}, then first frame ${timingDuration(menu.firstFrameMs)} after it (budget ${budget} ms); ${context}`;
+  return `${slow ? "Slow long-press menu" : "Long-press menu"} on ${menu.from}: delay ${timingDuration(menu.delayMs)}, then first frame ${timingDuration(menu.firstFrameMs)} after it${menu.jsFirstFrameMs === undefined ? "" : ` on screen (JS ${timingDuration(menu.jsFirstFrameMs)})`} (budget ${budget} ms); ${context}${rendersText(menu.renders)}`;
 };
 
 /** Median averages the two middle values; p90 uses nearest rank (including one sample). */
@@ -246,16 +294,29 @@ export const speedSummaryLine = (window: TimingWindow): string | null => {
   for (const kind of Object.keys(KIND_NAMES) as TimingKind[]) {
     const taps = measurements.filter((tap) => tap.kind === kind);
     if (taps.length === 0) continue;
-    // First frame leads: it's the budget every tap kind is judged by (#1347).
+    // First frame leads: it's the budget every tap kind is judged by (#1347), on screen where
+    // Android's frame timing saw it, with JS's frame second (#1569).
+    const frames = taps.flatMap((tap) => tap.firstFrameMs ?? []);
+    const onScreen = taps.filter(
+      (tap) => tap.firstFrameMs !== undefined && tap.jsFirstFrameMs !== undefined,
+    ).length;
     const milestones = [
-      ["first frame", taps.flatMap((tap) => tap.firstFrameMs ?? [])],
-      ["response", taps.flatMap((tap) => tap.responseMs ?? [])],
+      ["first frame", frames, onScreen > 0 && onScreen < frames.length ? onScreen : null],
+      [
+        "JS first frame",
+        onScreen > 0 ? taps.flatMap((tap) => tap.jsFirstFrameMs ?? tap.firstFrameMs ?? []) : [],
+        null,
+      ],
+      ["response", taps.flatMap((tap) => tap.responseMs ?? []), null],
     ] as const;
     const summary = milestones
       .filter(([, values]) => values.length > 0)
-      .map(([name, values]) => {
-        const measured = values.length === taps.length ? "" : ` (${values.length} measured)`;
-        return `${name}${measured} ${distribution(values)}`;
+      .map(([name, values, seen]) => {
+        const notes = [
+          ...(values.length === taps.length ? [] : [`${values.length} measured`]),
+          ...(seen === null ? [] : [`${seen} on screen`]),
+        ];
+        return `${name}${notes.length ? ` (${notes.join(", ")})` : ""} ${distribution(values)}`;
       })
       .join(", ");
     parts.push(`${KIND_NAMES[kind]} ${taps.length} ${summary || "response not observed"}`);
