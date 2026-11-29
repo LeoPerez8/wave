@@ -186,6 +186,8 @@ export const settingsEn = {
     confirmMessage:
       "On this phone the full glass makes animations less smooth and screen changes slower, and it uses more battery.",
     turnOn: "Turn On",
+    /** Under the switch while it's on (#1571). */
+    slowsTabSwitches: "On this phone, Full glass slows tab switches.",
   },
   howTheTabBarMiniPlayerMenus:
     "How the tab bar, mini player, menus and dialogs show what's behind them. Blur softens it, refraction bends it at the edges (off leaves blur, tint and rim), tint lays the surface colour over it so text stays legible, and the rim is the bright edge (off removes it). The sample shows each change; the app's glass takes it once you leave Appearance.",
