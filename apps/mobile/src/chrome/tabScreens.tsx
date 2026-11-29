@@ -11,10 +11,12 @@ import {
   type TabBarTab,
   type TabScreens,
 } from "@wave/core";
+import { RootNavigationStateContext } from "expo-router/build/react-navigation/core/RootNavigationStateContext";
 import { CHILD_STATE } from "expo-router/build/react-navigation/core/useRouteCache";
 import type { TabSlot } from "expo-router/ui";
 import {
   memo,
+  use,
   useInsertionEffect,
   useLayoutEffect,
   useMemo,
@@ -199,6 +201,24 @@ const sameOptions = (a: object, b: object): boolean => {
   return keys.every((key) => Object.hasOwn(b, key) && Object.is(a[key as never], b[key as never]));
 };
 
+/**
+ * Hands the tab's navigators the root navigation state as it was when the tab's content last
+ * rendered (#1570). expo-router's navigators read their state from the whole root state
+ * (`useNavigationBuilder` reads `RootNavigationStateContext`), a new object on every navigation,
+ * and a context reaches past `TabContent`'s memo: without this every kept tab's stack rendered
+ * on every switch, its screens' layouts with it, so a tab neither shown nor left logged
+ * `rendering index`. A change inside the tab changes its nested state, which renders
+ * `TabContent` and brings the held state up to date with the same render.
+ */
+function HeldRootState({ children }: { children: ReactNode }) {
+  const root = use(RootNavigationStateContext);
+  const [held, setHeld] = useState({ children, root });
+  // Adjusting state while rendering: new children mean `TabContent` rendered.
+  if (held.children !== children) setHeld({ children, root });
+  const value = held.children === children ? held.root : root;
+  return <RootNavigationStateContext value={value}>{children}</RootNavigationStateContext>;
+}
+
 type TabContentProps = { name: string; descriptor: TabDescriptor; childState: unknown };
 
 /**
@@ -207,14 +227,17 @@ type TabContentProps = { name: string; descriptor: TabDescriptor; childState: un
  * tab's `descriptor.render()` returns new elements, so without this a switch rendered every
  * kept tab whole: the tab left once more before its freeze lands (react-native-screens'
  * `DelayedFreeze`) and the tab shown as it unfroze. The tab's own state and stores still
- * render what changed in it.
+ * render what changed in it, and its navigators see a switch's root state only when it renders
+ * (`HeldRootState`).
  */
 const TabContent = memo(
   function TabContent({ name, descriptor }: TabContentProps) {
     return (
-      <PageGradientScope>
-        <RenderCost name={`tab:${name}`}>{descriptor.render()}</RenderCost>
-      </PageGradientScope>
+      <HeldRootState>
+        <PageGradientScope>
+          <RenderCost name={`tab:${name}`}>{descriptor.render()}</RenderCost>
+        </PageGradientScope>
+      </HeldRootState>
     );
   },
   (previous, next) =>
