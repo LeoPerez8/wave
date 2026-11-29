@@ -178,14 +178,19 @@ onSlowLibraryRead((read) => noteTimingRead(read.operation, read.durationMs));
  * without the native observer, or before frame collection started, keeps JS's frame alone.
  */
 let firstFramesHeard = false;
-/** When the latest route or screen commit began, before React handed its tree to the UI thread. */
+/** When the step's first stamped commit ran its insertion effects, before React handed it over. */
 let committingAt: number | null = null;
 /**
- * A route or screen commit is under way (an insertion effect: React's mutation phase, before it
- * hands the tree to the UI thread). Its first frame is the first the UI thread begins after this,
- * which a layout effect's time would miss when that frame began meanwhile (#1569).
+ * A commit that shows a tab, a screen or a route is under way (an insertion effect: React's
+ * mutation phase, before it hands the tree to the UI thread). The step's first frame is counted
+ * from the first such commit: native counts from the mount Fabric schedules next, and takes the
+ * first frame the UI thread begins after it (#1569). A layout effect's time would miss a frame
+ * that began meanwhile, and a later commit (the route's, after the tab already showed) would
+ * skip the frame that drew the tab.
  */
 export const timingCommitting = (): void => {
+  const step = session.active();
+  if (step !== null && committingAt !== null && committingAt >= step.at) return;
   committingAt = performance.now();
 };
 const awaitFirstFrame = (id: number): void => {

@@ -6,10 +6,13 @@ package expo.modules.wavenative.log
  * `requestAnimationFrame` after the commit fires before the UI thread has mounted and drawn the
  * commit, so on a weak phone it can be hundreds of milliseconds early.
  *
- * JS stamps a route's commit in an insertion effect, before React hands the tree to the UI thread,
- * so a frame begun after it is the first that can mount it. A frame already drawing then (an
- * animation's, or a press's) can't, and is skipped however long it runs: on the emulator, matching
- * by a frame's end instead picked such a frame, 220 ms before the commit's.
+ * JS stamps a navigation's commit in an insertion effect, in React's mutation phase. The commit's
+ * mount is scheduled when that phase ends ([scheduled], Fabric's `didScheduleMountItems`), and the
+ * first frame the UI thread begins after that is the first that can draw it. A frame already
+ * drawing then (an animation's, or a press's) can't, and is skipped however long it runs: on the
+ * emulator, matching by a frame's end instead picked such a frame, 220 ms before the commit's. A
+ * frame begun between the stamp and the mount's scheduling can't either: the mutation phase of a
+ * tab switch ran past a 30 ms frame there.
  *
  * Times are milliseconds on CLOCK_MONOTONIC (System.nanoTime, which JS's performance.now() also
  * uses on Android). Not thread-safe: [AndroidFirstFrames] serialises calls.
@@ -20,12 +23,24 @@ class FirstFrames(private val report: (id: Int, drawnAtMs: Double?) -> Unit) {
   // A commit's frame can finish before its question arrives: the JS thread is the slow one.
   private val recent = ArrayDeque<Frame>()
   private val waiting = LinkedHashMap<Int, Double>()
+  // When Fabric scheduled recent commits' mounts.
+  private val commits = ArrayDeque<Double>()
 
   val idle: Boolean get() = waiting.isEmpty()
 
-  /** [id] committed at [commitAtMs]: report its first frame. A second commit of [id] is ignored. */
-  fun await(id: Int, commitAtMs: Double) {
+  /** A commit's mount was scheduled at [atMs] (on the JS thread, as React's commit ended). */
+  fun scheduled(atMs: Double) {
+    commits.addLast(atMs)
+    while (commits.size > KEPT) commits.removeFirst()
+  }
+
+  /**
+   * [id]'s commit was stamped at [stampMs]: report its first frame, counted from the first mount
+   * scheduled since (else from the stamp). A second commit of [id] is ignored.
+   */
+  fun await(id: Int, stampMs: Double) {
     if (id in waiting) return
+    val commitAtMs = commits.firstOrNull { it >= stampMs } ?: stampMs
     val seen = recent.firstOrNull { it.startMs >= commitAtMs }
     if (seen != null) report(id, seen.endMs) else waiting[id] = commitAtMs
   }
@@ -50,6 +65,7 @@ class FirstFrames(private val report: (id: Int, drawnAtMs: Double?) -> Unit) {
   fun clear() {
     for (id in waiting.keys.toList()) expire(id)
     recent.clear()
+    commits.clear()
   }
 
   companion object {

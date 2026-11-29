@@ -32,15 +32,26 @@ class AndroidFirstFrames(
     main.post(::attach)
   }
 
-  /** [id] committed at [commitAtMs] (performance.now()'s clock): report its first frame. */
-  fun await(id: Int, commitAtMs: Double) {
-    synchronized(lock) { frames.await(id, commitAtMs) }
+  /** [id]'s commit was stamped at [stampMs] (performance.now()'s clock): report its first frame. */
+  fun await(id: Int, stampMs: Double) {
+    synchronized(lock) { frames.await(id, stampMs) }
     armedUntil = maxOf(armedUntil, SystemClock.uptimeMillis() + FirstFrames.WAIT_MS)
     main.post(::attach)
     main.postDelayed({
       synchronized(lock) { frames.expire(id) }
       detachIfIdle()
     }, FirstFrames.WAIT_MS)
+  }
+
+  /**
+   * Fabric scheduled a commit's mount (`didScheduleMountItems`, on the JS thread in Fabric's push
+   * model). Kept only while a navigation is timed; one on the UI thread (a synchronous render)
+   * mounts inside a frame already begun, so it isn't a commit to count from.
+   */
+  fun scheduled() {
+    if (SystemClock.uptimeMillis() > armedUntil || Looper.myLooper() == Looper.getMainLooper()) return
+    val at = System.nanoTime() / 1_000_000.0
+    synchronized(lock) { frames.scheduled(at) }
   }
 
   /** Wave left the screen. */

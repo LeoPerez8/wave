@@ -12,6 +12,11 @@ import android.os.Looper
 import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import com.facebook.react.bridge.ReactContext
+import com.facebook.react.bridge.UIManager
+import com.facebook.react.bridge.UIManagerListener
+import com.facebook.react.common.annotations.UnstableReactNativeAPI
+import com.facebook.react.uimanager.UIManagerHelper
+import com.facebook.react.uimanager.common.UIManagerType
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -22,6 +27,7 @@ import java.io.File
  * trimming it, the phone's details for the exported file's header, and saving
  * or sharing it from Settings › Developer. Core decides what goes in it.
  */
+@OptIn(UnstableReactNativeAPI::class)
 class AppLogModule : Module() {
   private val context: Context get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
   private val log: AppLogFile get() = AppLogFile.of(context)
@@ -30,6 +36,24 @@ class AppLogModule : Module() {
     sendEvent("timingFirstFrame", mapOf("id" to id, "atMs" to atMs))
   }
   private var unwatchJs: (() -> Unit)? = null
+  /** Fabric's commits, for a navigation's first frame (#1569); added once Fabric is up. */
+  private val commits = object : UIManagerListener {
+    override fun didScheduleMountItems(uiManager: UIManager) = firstFrames.scheduled()
+    override fun willDispatchViewUpdates(uiManager: UIManager) = Unit
+    override fun willMountItems(uiManager: UIManager) = Unit
+    override fun didMountItems(uiManager: UIManager) = Unit
+    override fun didDispatchMountItems(uiManager: UIManager) = Unit
+  }
+  private var fabric: UIManager? = null
+
+  /** Listens to Fabric's commits from the first timed navigation on. */
+  private fun listenToCommits() {
+    if (fabric != null) return
+    val react = appContext.reactContext as? ReactContext ?: return
+    if (!react.hasActiveReactInstance()) return
+    fabric = runCatching { UIManagerHelper.getUIManager(react, UIManagerType.FABRIC) }.getOrNull()
+      ?.also { it.addUIManagerEventListener(commits) }
+  }
   private var stopListening: List<() -> Unit> = emptyList()
 
   override fun definition() = ModuleDefinition {
@@ -58,6 +82,8 @@ class AppLogModule : Module() {
 
     OnDestroy {
       Handler(Looper.getMainLooper()).post { timingFrames.background() }
+      fabric?.removeUIManagerEventListener(commits)
+      fabric = null
       firstFrames.dispose()
       unwatchJs?.invoke()
       unwatchJs = null
@@ -67,6 +93,7 @@ class AppLogModule : Module() {
 
     Function("timingFrameIntervalMs") { timingFrames.intervalMs() }
     Function("startTimingFrames") { id: Int, ageMs: Double ->
+      listenToCommits()
       firstFrames.prepare()
       timingFrames.start(id, ageMs)
     }

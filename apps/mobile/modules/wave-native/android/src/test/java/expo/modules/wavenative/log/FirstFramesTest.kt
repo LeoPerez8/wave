@@ -49,4 +49,24 @@ class FirstFramesTest {
     frames.frame(200.0, 250.0)
     assertEquals(listOf<Pair<Int, Double?>>(4 to null, 5 to null), reports)
   }
+
+  @Test fun theCommitCountsFromWhenItsMountWasScheduledAfterJsStampedIt() {
+    // Stamped at 100 in the mutation phase; React's commit scheduled its mount at 140.
+    frames.scheduled(90.0)
+    frames.scheduled(140.0)
+    frames.scheduled(180.0)
+    frames.await(6, 100.0)
+    // Begun after the stamp but before the mount was scheduled: it can't draw the commit.
+    frames.frame(106.0, 328.0)
+    assertTrue(reports.isEmpty())
+    frames.frame(141.0, 520.0)
+    assertEquals(listOf(6 to 520.0), reports)
+  }
+
+  @Test fun withNoMountScheduledAfterTheStampTheStampCounts() {
+    frames.scheduled(90.0)
+    frames.await(7, 100.0)
+    frames.frame(106.0, 328.0)
+    assertEquals(listOf(7 to 328.0), reports)
+  }
 }
