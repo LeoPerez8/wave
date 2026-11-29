@@ -33,6 +33,24 @@ class FirstFramesTest {
     assertEquals(listOf(2 to 627.0), reports)
   }
 
+  @Test fun aSwitchTheUiThreadMadeCountsFromItsOwnStampNotACommit() {
+    // A mount scheduled later (JS catching up) doesn't move it: the frame begun at the stamp draws it.
+    frames.frame(90.0, 100.0)
+    frames.scheduled(300.0)
+    frames.awaitBegun(4, 116.0)
+    assertTrue(reports.isEmpty())
+    frames.frame(116.0, 131.0)
+    frames.frame(320.0, 700.0)
+    assertEquals(listOf(4 to 131.0), reports)
+  }
+
+  @Test fun aUiSwitchsFrameDrawnBeforeTheQuestionStillAnswersIt() {
+    frames.frame(116.0, 131.0)
+    frames.awaitBegun(5, 116.0)
+    frames.awaitBegun(5, 200.0)
+    assertEquals(listOf(5 to 131.0), reports)
+  }
+
   @Test fun aSecondCommitOfTheSameNavigationKeepsTheFirst() {
     frames.await(3, 150.0)
     frames.await(3, 300.0)

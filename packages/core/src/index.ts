@@ -3001,6 +3001,10 @@ export {
   type TimingWindow,
   SLOW_RENDER_MS,
   type TimingRender,
+  timingSplit,
+  type TimingPress,
+  type TimingSplit,
+  type TimingZero,
 } from "./timing.ts";
 
 export { SLOW_READ_BUDGET_MS, slowReadLine, slowReadsLine, type SlowRead } from "./slowRead.ts";
