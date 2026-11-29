@@ -452,8 +452,9 @@ export const createTimingSession = (ports: Ports) => {
         pending.reads.push({ operation, durationMs });
     },
     jsBlock: (startTime: number, durationMs: number) => {
-      if (pending !== null && startTime + durationMs >= pending.at)
-        pending.block = Math.max(pending.block, durationMs);
+      // A held step's window runs on until its frame on screen comes: any block since it began counts.
+      for (const p of pending === null ? held.values() : [pending, ...held.values()])
+        if (startTime + durationMs >= p.at) p.block = Math.max(p.block, durationMs);
       slowTaps.block(startTime, durationMs);
       for (const entry of menus)
         if (startTime <= entry.to && startTime + durationMs >= entry.from)

@@ -757,3 +757,25 @@ test("a long-press menu's first frame on screen counts after its delay (#1569)",
     /then first frame 140 ms after it on screen \(JS 110 ms\) \(budget 100 ms\)/,
   );
 });
+
+test("a JS block reported while a tap waits for its frame on screen still counts (#1569)", () => {
+  const { session, at, lines, waited } = setup(undefined, { deferred: true });
+  session.routeCommitted("/library");
+  at(1_000);
+  const id = session.begin("tab", "/");
+  at(1_150);
+  session.routeCommitted("/");
+  session.drawing(id);
+  at(1_377);
+  session.frame(id);
+  session.content(id);
+  session.end(id);
+  // A long task from 1,077 to 1,377, reported as JS frees up, before Android's frame arrives.
+  at(1_500);
+  session.jsBlock(1_077, 300);
+  at(1_700);
+  session.drawn(id, 1_627);
+  waited();
+  waited();
+  assert.match(lines.find((line) => line.startsWith("Slow tab"))!, /longest JS block 300 ms/);
+});
