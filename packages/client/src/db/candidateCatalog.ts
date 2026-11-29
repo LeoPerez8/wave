@@ -13,6 +13,7 @@ import {
   type CatalogPage,
   type CatalogRadio,
   type CatalogSong,
+  type RadioCount,
 } from "@wave/core";
 import { inArray, lte, sql, type SQL } from "drizzle-orm";
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
@@ -149,3 +150,21 @@ export const addCandidates = (db: LibraryDatabase, page: CatalogPage, now: numbe
 /** The whole catalog: every song with its radios; one that can't be read is left out. */
 export const selectCandidateCatalog = (db: LibraryDatabase): CatalogSong[] =>
   catalogSongs(db, null);
+
+/**
+ * How many radios brought each of [videoIds] (Core's `RadioCount`), grouped
+ * in one statement on the radios' primary key: a ranking's popularity for
+ * the songs it ranks, without reading the catalog (#1582). Songs no radio
+ * brought have no row.
+ */
+export const candidateRadioCounts = (
+  db: LibraryDatabase,
+  videoIds: readonly string[],
+): RadioCount[] =>
+  videoIds.length === 0
+    ? []
+    : db.all<RadioCount>(
+        sql`SELECT video_id AS videoId, count(*) AS radios FROM candidate_radios
+          WHERE video_id IN (SELECT value FROM json_each(${JSON.stringify(videoIds)}))
+          GROUP BY video_id`,
+      );

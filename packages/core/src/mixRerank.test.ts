@@ -127,4 +127,14 @@ describe("Re-ranking a section's saved mixes", () => {
     assert.deepEqual(discoverMixesRerun(saved(again), []).seeds, [tricky, portishead]);
     assert.equal(rerankedDiscoverMixes(built, []), built);
   });
+
+  test("a re-rank that made the same mixes in the same order keeps the saved, so nothing is saved again", () => {
+    const built = saved(discoverMixesBuilt([mixOf(tricky, "t")], 1000, [tricky]));
+    assert.equal(rerankedDiscoverMixes(built, [mixOf(tricky, "t")]), built);
+    const [mix] = [mixOf(tricky, "t")];
+    const reordered = { ...mix!, songs: [...mix!.songs].reverse() };
+    const again = rerankedDiscoverMixes(built, [reordered]);
+    assert.notEqual(again, built);
+    assert.deepEqual(again.mixes, [reordered]);
+  });
 });
