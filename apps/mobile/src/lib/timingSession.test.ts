@@ -664,7 +664,7 @@ test("a tap's first frame is the one Android drew on screen, JS's frame second (
   assert.equal(lines.length, 2);
   assert.match(
     lines[1]!,
-    /^Slow tab to \/ from \/library: response 150 ms, first frame 627 ms on screen \(JS 377 ms\), settled 377 ms/,
+    /^Slow tab to \/ from \/library: response 150 ms, first frame 627 ms on screen \(JS 377 ms\), settled 627 ms/,
   );
   session.leave();
   assert.match(

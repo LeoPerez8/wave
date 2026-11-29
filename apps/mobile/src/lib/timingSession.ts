@@ -143,7 +143,8 @@ export const createTimingSession = (ports: Ports) => {
   const record = (p: Pending) => {
     held.delete(p.id);
     const frame = p.frame!;
-    const settledAt = Math.max(p.content!, p.end!, frame);
+    // A step isn't settled before its first frame is on screen: its line and window run to then.
+    const settledAt = Math.max(p.content!, p.end!, frame, p.drawn ?? frame);
     const firstFrameMs = (p.drawn ?? frame) - p.at - p.delayMs;
     const jsFirstFrameMs = frame - p.at - p.delayMs;
     const jsFrame = p.drawn === null ? {} : { jsFirstFrameMs };
