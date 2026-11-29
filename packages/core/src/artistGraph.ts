@@ -10,7 +10,7 @@
  */
 import { finishSteps, mapSteps, sortSteps } from "./buildSteps.ts";
 
-import { catalogSeedKey, type CatalogSong } from "./candidateCatalog.ts";
+import { catalogSeedKey, catalogSeedKeys, type CatalogSong } from "./candidateCatalog.ts";
 import type { PlayEvent } from "./playEvents.ts";
 import { tastePlaySignal } from "./tasteProfile.ts";
 import type { YtArtistPage } from "./ytArtist.ts";
@@ -73,18 +73,22 @@ const saturated = (n: number): number => 1 - 0.5 ** n;
  * Radio co-occurrence: an artist whose songs a seed's radio brought is
  * close to the seed, the more songs the closer.
  */
-const radioEvidence = (catalog: readonly CatalogSong[], names: Map<string, string>): Evidence => {
+const radioEvidence = (
+  catalog: readonly CatalogSong[],
+  names: Map<string, string>,
+  seedKey: (name: string) => string | null,
+): Evidence => {
   const counts = new Map<string, Map<string, number>>();
   for (const { song, radios } of catalog) {
     const artists = new Set<string>();
     for (const name of song.artists) {
-      const key = catalogSeedKey(name);
+      const key = seedKey(name);
       if (key === null) continue;
       artists.add(key);
       names.set(key, name);
     }
     for (const radio of radios) {
-      if (catalogSeedKey(radio.seedName) === null) continue;
+      if (seedKey(radio.seedName) === null) continue;
       names.set(radio.seed, radio.seedName);
       const of = counts.get(radio.seed) ?? new Map<string, number>();
       for (const artist of artists)
@@ -106,15 +110,16 @@ const radioEvidence = (catalog: readonly CatalogSong[], names: Map<string, strin
 const similarEvidence = (
   pages: ArtistGraphSources["pages"],
   names: Map<string, string>,
+  seedKey: (name: string) => string | null,
 ): Evidence => {
   const evidence: Evidence = new Map();
   for (const page of pages) {
-    const key = catalogSeedKey(page.name);
+    const key = seedKey(page.name);
     const similar = page.similar ?? [];
     if (key === null) continue;
     names.set(key, page.name);
     similar.forEach((artist, rank) => {
-      const other = catalogSeedKey(artist.name);
+      const other = seedKey(artist.name);
       if (other === null || other === key) return;
       names.set(other, artist.name);
       note(evidence, key, other, 1 - (0.5 * rank) / similar.length);
@@ -135,6 +140,7 @@ export const ARTIST_SESSION_GAP_MS = 30 * 60_000;
 const sessionEvidence = (
   plays: readonly ArtistGraphPlay[],
   names: Map<string, string>,
+  seedKey: (name: string) => string | null,
 ): Evidence => {
   const counts = new Map<string, Map<string, number>>();
   const count = (a: string, b: string): void => {
@@ -151,7 +157,7 @@ const sessionEvidence = (
   for (const play of heard) {
     const artists = new Set<string>();
     for (const name of play.artists) {
-      const key = catalogSeedKey(name);
+      const key = seedKey(name);
       if (key === null) continue;
       artists.add(key);
       names.set(key, name);
@@ -194,10 +200,11 @@ export const artistGraph = (
   weights: ArtistGraphWeights = ARTIST_GRAPH_WEIGHTS,
 ): ArtistGraph => {
   const names = new Map<string, string>();
+  const seedKey = catalogSeedKeys();
   const evidence: [Evidence, number][] = [
-    [radioEvidence(sources.catalog, names), weights.radio],
-    [similarEvidence(sources.pages, names), weights.similar],
-    [sessionEvidence(sources.plays, names), weights.session],
+    [radioEvidence(sources.catalog, names, seedKey), weights.radio],
+    [similarEvidence(sources.pages, names, seedKey), weights.similar],
+    [sessionEvidence(sources.plays, names, seedKey), weights.session],
   ];
   const total = evidence.reduce((sum, [, weight]) => sum + weight, 0);
   const edges = new Map<string, Map<string, number>>();

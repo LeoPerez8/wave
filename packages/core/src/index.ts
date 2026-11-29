@@ -17,6 +17,7 @@ export type { LibraryTrack, RawTrack } from "./library.ts";
 export {
   creditSplitter,
   creditSplitterSteps,
+  internedCreditSplit,
   respreadDeletedSongs,
   splitCredit,
 } from "./credits.ts";

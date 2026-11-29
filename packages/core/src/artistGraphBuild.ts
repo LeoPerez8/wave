@@ -1,5 +1,5 @@
 /** Incremental graph derivation. Feed sources in historical source/row order; plays in time/id order. */
-import { catalogSeedKey, type CatalogSong } from "./candidateCatalog.ts";
+import { catalogSeedKeys, type CatalogSong } from "./candidateCatalog.ts";
 import {
   ARTIST_GRAPH_WEIGHTS,
   ARTIST_SESSION_GAP_MS,
@@ -33,6 +33,8 @@ const count = (map: Evidence, a: string, b: string) => {
 };
 /** Each next() performs at most one name, pair or edge operation, including final combination. */
 export const createArtistGraphBuild = (weights: ArtistGraphWeights = ARTIST_GRAPH_WEIGHTS) => {
+  // Each distinct name is worked out once for the build's life.
+  const seedKey = catalogSeedKeys();
   const names = new Map<string, string>();
   const radios: Evidence = new Map();
   const similar: Evidence = new Map();
@@ -43,7 +45,7 @@ export const createArtistGraphBuild = (weights: ArtistGraphWeights = ARTIST_GRAP
       for (const { song, radios: seeds } of entries) {
         const artists = new Set<string>();
         for (const name of song.artists) {
-          const key = catalogSeedKey(name);
+          const key = seedKey(name);
           if (key !== null) {
             artists.add(key);
             names.set(key, name);
@@ -51,7 +53,7 @@ export const createArtistGraphBuild = (weights: ArtistGraphWeights = ARTIST_GRAP
           yield;
         }
         for (const radio of seeds) {
-          if (catalogSeedKey(radio.seedName) === null) {
+          if (seedKey(radio.seedName) === null) {
             yield;
             continue;
           }
@@ -69,7 +71,7 @@ export const createArtistGraphBuild = (weights: ArtistGraphWeights = ARTIST_GRAP
     },
     *pages(pages: Iterable<ArtistGraphSources["pages"][number]>): Generator<void> {
       for (const page of pages) {
-        const key = catalogSeedKey(page.name);
+        const key = seedKey(page.name);
         if (key === null) {
           yield;
           continue;
@@ -78,7 +80,7 @@ export const createArtistGraphBuild = (weights: ArtistGraphWeights = ARTIST_GRAP
         const artists = page.similar ?? [];
         for (let rank = 0; rank < artists.length; rank++) {
           const artist = artists[rank]!;
-          const other = catalogSeedKey(artist.name);
+          const other = seedKey(artist.name);
           if (other !== null && other !== key) {
             names.set(other, artist.name);
             note(similar, key, other, 1 - (0.5 * rank) / artists.length);
@@ -96,7 +98,7 @@ export const createArtistGraphBuild = (weights: ArtistGraphWeights = ARTIST_GRAP
         }
         const artists = new Set<string>();
         for (const name of play.artists) {
-          const key = catalogSeedKey(name);
+          const key = seedKey(name);
           if (key !== null) {
             artists.add(key);
             names.set(key, name);
