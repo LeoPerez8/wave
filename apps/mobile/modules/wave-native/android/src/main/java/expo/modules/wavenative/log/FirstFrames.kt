@@ -1,21 +1,24 @@
 package expo.modules.wavenative.log
 
 /**
- * A navigation's first frame on screen, from Android's frame timing (#1569): the first frame that
- * finished drawing after the commit JS timed, by when it finished. JS's `requestAnimationFrame`
- * after the commit fires before the UI thread has mounted and drawn the commit, so on a weak phone
- * it can be hundreds of milliseconds early.
+ * A navigation's first frame on screen, from Android's frame timing (#1569): the first frame the
+ * UI thread began at or after the commit, reported by when it finished drawing. JS's
+ * `requestAnimationFrame` after the commit fires before the UI thread has mounted and drawn the
+ * commit, so on a weak phone it can be hundreds of milliseconds early.
  *
- * JS times the commit in a layout effect, after React handed the tree to the UI thread, so the
- * commit's frame may begin before that time: it is matched by its end, not its start. A short
- * frame already drawing then (a press's ripple) can answer instead, at most one frame early.
+ * JS stamps a route's commit in an insertion effect, before React hands the tree to the UI thread,
+ * so a frame begun after it is the first that can mount it. A frame already drawing then (an
+ * animation's, or a press's) can't, and is skipped however long it runs: on the emulator, matching
+ * by a frame's end instead picked such a frame, 220 ms before the commit's.
  *
  * Times are milliseconds on CLOCK_MONOTONIC (System.nanoTime, which JS's performance.now() also
  * uses on Android). Not thread-safe: [AndroidFirstFrames] serialises calls.
  */
 class FirstFrames(private val report: (id: Int, drawnAtMs: Double?) -> Unit) {
+  private data class Frame(val startMs: Double, val endMs: Double)
+
   // A commit's frame can finish before its question arrives: the JS thread is the slow one.
-  private val recent = ArrayDeque<Double>()
+  private val recent = ArrayDeque<Frame>()
   private val waiting = LinkedHashMap<Int, Double>()
 
   val idle: Boolean get() = waiting.isEmpty()
@@ -23,15 +26,15 @@ class FirstFrames(private val report: (id: Int, drawnAtMs: Double?) -> Unit) {
   /** [id] committed at [commitAtMs]: report its first frame. A second commit of [id] is ignored. */
   fun await(id: Int, commitAtMs: Double) {
     if (id in waiting) return
-    val seen = recent.firstOrNull { it > commitAtMs }
-    if (seen != null) report(id, seen) else waiting[id] = commitAtMs
+    val seen = recent.firstOrNull { it.startMs >= commitAtMs }
+    if (seen != null) report(id, seen.endMs) else waiting[id] = commitAtMs
   }
 
-  /** A frame finished drawing at [endMs]. */
-  fun frame(endMs: Double) {
-    recent.addLast(endMs)
+  /** The UI thread began a frame at [startMs]; it finished drawing at [endMs]. */
+  fun frame(startMs: Double, endMs: Double) {
+    recent.addLast(Frame(startMs, endMs))
     while (recent.size > KEPT) recent.removeFirst()
-    val answered = waiting.filterValues { endMs > it }.keys.toList()
+    val answered = waiting.filterValues { startMs >= it }.keys.toList()
     for (id in answered) {
       waiting.remove(id)
       report(id, endMs)

@@ -178,11 +178,27 @@ onSlowLibraryRead((read) => noteTimingRead(read.operation, read.durationMs));
  * without the native observer, or before frame collection started, keeps JS's frame alone.
  */
 let firstFramesHeard = false;
+/** When the latest route or screen commit began, before React handed its tree to the UI thread. */
+let committingAt: number | null = null;
+/**
+ * A route or screen commit is under way (an insertion effect: React's mutation phase, before it
+ * hands the tree to the UI thread). Its first frame is the first the UI thread begins after this,
+ * which a layout effect's time would miss when that frame began meanwhile (#1569).
+ */
+export const timingCommitting = (): void => {
+  committingAt = performance.now();
+};
 const awaitFirstFrame = (id: number): void => {
   const native = WaveAppLog;
   if (!firstFramesHeard || native?.awaitTimingFirstFrame === undefined) return;
+  const step = session.active();
+  // A stamp from before this step began is another commit's: count from now instead.
+  const at =
+    step?.id === id && committingAt !== null && committingAt >= step.at
+      ? committingAt
+      : performance.now();
   try {
-    native.awaitTimingFirstFrame(id, performance.now());
+    native.awaitTimingFirstFrame(id, at);
     session.drawing(id);
   } catch {
     /* Runtime teardown: the frame on screen goes unmeasured. */

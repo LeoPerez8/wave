@@ -363,7 +363,9 @@ export const createTimingSession = (ports: Ports) => {
       return pending.id;
     },
     active: () =>
-      pending === null ? null : { id: pending.id, kind: pending.kind, to: pending.to },
+      pending === null
+        ? null
+        : { id: pending.id, kind: pending.kind, to: pending.to, at: pending.at },
     route: () => route,
     routeCommitted: (path: string): number | null => {
       route = path;

@@ -69,10 +69,12 @@ class AndroidFirstFrames(
     }.looper
     val handler = metrics ?: Handler(looper).also { metrics = it }
     val listener = Window.OnFrameMetricsAvailableListener { _, frame, _ ->
-      // Both on System.nanoTime's clock, as JS's performance.now().
+      // On System.nanoTime's clock, as JS's performance.now(). The UI thread began the frame once
+      // it answered the vsync (the unknown delay); the frame finished at the total duration.
       val vsync = frame.getMetric(FrameMetrics.INTENDED_VSYNC_TIMESTAMP)
+      val began = vsync + frame.getMetric(FrameMetrics.UNKNOWN_DELAY_DURATION)
       val total = frame.getMetric(FrameMetrics.TOTAL_DURATION)
-      synchronized(lock) { frames.frame((vsync + total) / 1_000_000.0) }
+      synchronized(lock) { frames.frame(began / 1_000_000.0, (vsync + total) / 1_000_000.0) }
       detachIfIdle()
     }
     runCatching { window.addOnFrameMetricsAvailableListener(listener, handler) }
