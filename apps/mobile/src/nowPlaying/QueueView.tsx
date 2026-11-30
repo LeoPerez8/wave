@@ -3,14 +3,12 @@ import { useStagedCount } from "@/lib/stagedCount";
 import { useLocalisation } from "@/localisation/localisation";
 import type { LegendListRef } from "@legendapp/list/react-native";
 import { AnimatedLegendList } from "@legendapp/list/reanimated";
-import {
-  IconArrowDown,
-  IconArrowUp,
-  IconMenu2,
-  IconRepeat,
-  IconRepeatOnce,
-  IconX,
-} from "@tabler/icons-react-native";
+import IconArrowDown from "@tabler/icons-react-native/IconArrowDown";
+import IconArrowUp from "@tabler/icons-react-native/IconArrowUp";
+import IconMenu2 from "@tabler/icons-react-native/IconMenu2";
+import IconRepeat from "@tabler/icons-react-native/IconRepeat";
+import IconRepeatOnce from "@tabler/icons-react-native/IconRepeatOnce";
+import IconX from "@tabler/icons-react-native/IconX";
 import {
   currentEntry,
   followQueueLabel,

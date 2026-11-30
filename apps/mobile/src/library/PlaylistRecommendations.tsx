@@ -1,4 +1,6 @@
-import { IconArrowDown, IconPlus, IconX } from "@tabler/icons-react-native";
+import IconArrowDown from "@tabler/icons-react-native/IconArrowDown";
+import IconPlus from "@tabler/icons-react-native/IconPlus";
+import IconX from "@tabler/icons-react-native/IconX";
 import {
   goToSuggestionsOffered,
   PLAYLIST_SHOWN_OFFERS,

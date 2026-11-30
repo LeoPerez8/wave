@@ -1,5 +1,6 @@
 import { useLocalisation } from "@/localisation/localisation";
-import { IconShare3, IconX } from "@tabler/icons-react-native";
+import IconShare3 from "@tabler/icons-react-native/IconShare3";
+import IconX from "@tabler/icons-react-native/IconX";
 import {
   formatNumber,
   genreFamilyName,

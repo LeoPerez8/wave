@@ -25,7 +25,7 @@ import { router } from "@/lib/timingRouter";
 import { useStagedCount } from "@/lib/stagedCount";
 import { memo, useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { AccessibilityInfo, Text, View, useWindowDimensions } from "react-native";
-import { IconRefresh } from "@tabler/icons-react-native";
+import IconRefresh from "@tabler/icons-react-native/IconRefresh";
 
 import { artworkUri } from "@wave/client/artworkUri";
 import { COVER_ROW_TILE, CoverRow } from "@/catalog/CoverRow";

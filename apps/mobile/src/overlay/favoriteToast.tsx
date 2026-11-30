@@ -1,4 +1,4 @@
-import { IconStarFilled } from "@tabler/icons-react-native";
+import IconStarFilled from "@tabler/icons-react-native/IconStarFilled";
 import { favoriteToast, type FavoriteSource } from "@wave/core";
 
 import { currentLocalisation } from "@/localisation/localisation";

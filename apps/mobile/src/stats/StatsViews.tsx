@@ -3,7 +3,7 @@ import { usePositions } from "@/lib/usePositions";
 import { heldListScroll } from "@/motion/HeldScrollLock";
 import type { PlayedAlbum, PlayedArtist } from "@wave/client/db/playedEntities";
 import { PlayedAlbumRow, PlayedArtistRow } from "./PlayedEntityViews";
-import { IconChartBar } from "@tabler/icons-react-native";
+import IconChartBar from "@tabler/icons-react-native/IconChartBar";
 import { LegendList } from "@legendapp/list/react-native";
 import {
   statsPeriods,

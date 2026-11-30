@@ -1,5 +1,5 @@
 import { useLocalisation } from "@/localisation/localisation";
-import { IconStarFilled } from "@tabler/icons-react-native";
+import IconStarFilled from "@tabler/icons-react-native/IconStarFilled";
 import { coverDoubleTap, createCoverTaps, type CoverDoubleTap, type CoverTaps } from "@wave/core";
 import * as Haptics from "expo-haptics";
 import { useEffect, useRef, type ReactNode } from "react";

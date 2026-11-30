@@ -1,5 +1,5 @@
 import { useLocalisation } from "@/localisation/localisation";
-import { IconX } from "@tabler/icons-react-native";
+import IconX from "@tabler/icons-react-native/IconX";
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { AccessibilityInfo, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";

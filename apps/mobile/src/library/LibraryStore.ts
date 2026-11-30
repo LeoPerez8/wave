@@ -197,6 +197,8 @@ import {
   graphSimilarPage,
   graphPlayPage,
   graphPlays,
+  graphPlaysAfter,
+  mixCatalogOf,
   type GraphPage,
   type GraphPlay,
   type GraphPlayCursor,
@@ -1692,6 +1694,14 @@ export class LibraryStore extends Context.Service<
     ) => Effect.Effect<GraphPage<GraphPlay, GraphPlayCursor>, LibraryStoreError>;
     /** Every play as the artist graph reads it, in one read (Home's mix build, #1351). */
     readonly graphPlays: Effect.Effect<readonly GraphPlay[], LibraryStoreError>;
+    /** The plays after [after] as the kept artist graph takes them in, in one read (#1587). */
+    readonly graphPlaysAfter: (
+      after: GraphPlayCursor,
+    ) => Effect.Effect<ReturnType<typeof graphPlaysAfter>, LibraryStoreError>;
+    /** The catalog songs [videoIds] with their radios, as a kept catalog reads them again (#1587). */
+    readonly mixCatalogOf: (
+      videoIds: readonly string[],
+    ) => Effect.Effect<ReturnType<typeof mixCatalogOf>, LibraryStoreError>;
     readonly candidateCatalog: Effect.Effect<readonly CatalogSong[], LibraryStoreError>;
     /** How many radios brought each of [videoIds], grouped in one read (`radioPopularity`, #1582). */
     readonly candidateRadioCounts: (
@@ -2772,9 +2782,9 @@ const make = Effect.gen(function* () {
       writeAttempt("add to the candidate catalog", () => {
         // What leaves is days old: pruned on the session's first add, then once an hour (#1581).
         const prune = catalogPruneDue(catalogPrunedAt, at);
-        addCandidates(db, page, at, { prune });
+        const added = addCandidates(db, page, at, { prune });
         if (prune) catalogPrunedAt = at;
-        artistGraphSourcesChanged("catalog");
+        artistGraphSourcesChanged("catalog", added);
       }),
 
     mixStreamedPage: (after) =>
@@ -2844,6 +2854,10 @@ const make = Effect.gen(function* () {
       attempt("read a graph similar page", (db) => graphSimilarPage(db, after)),
     graphPlayPage: (after) => attempt("read a graph play page", (db) => graphPlayPage(db, after)),
     graphPlays: attempt("read Home's graph plays", (db) => graphPlays(db)),
+    graphPlaysAfter: (after) =>
+      attempt("read Home's graph plays since", (db) => graphPlaysAfter(db, after)),
+    mixCatalogOf: (videoIds) =>
+      attempt("read Home's mix catalog songs", (db) => mixCatalogOf(db, videoIds)),
     candidateCatalog: attempt("read the candidate catalog", (db) => selectCandidateCatalog(db)),
     candidateRadioCounts: (videoIds) =>
       attempt("read candidate radio counts", (db) => candidateRadioCounts(db, videoIds)),

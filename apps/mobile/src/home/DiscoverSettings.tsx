@@ -1,5 +1,5 @@
 import { useLocalisation } from "@/localisation/localisation";
-import { IconAdjustmentsHorizontal } from "@tabler/icons-react-native";
+import IconAdjustmentsHorizontal from "@tabler/icons-react-native/IconAdjustmentsHorizontal";
 import { discoverLevelLabel, sliderStep, type SliderRange } from "@wave/core";
 import { ScrollView, Text, View } from "react-native";
 

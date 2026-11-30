@@ -1,6 +1,6 @@
 import { formatNumber } from "@wave/core";
 import { useLocalisation } from "@/localisation/localisation";
-import { IconDots } from "@tabler/icons-react-native";
+import IconDots from "@tabler/icons-react-native/IconDots";
 import { actionBarLabel, entryDivider, splitActionBar } from "@wave/core";
 import { memo } from "react";
 import { Text, View } from "react-native";

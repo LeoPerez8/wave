@@ -1,11 +1,9 @@
 import { useLocalisation } from "@/localisation/localisation";
 import { networkSignalLine } from "@wave/core";
-import {
-  IconPlayerPauseFilled,
-  IconPlayerPlayFilled,
-  IconPlayerTrackNextFilled,
-  IconPlayerTrackPrevFilled,
-} from "@tabler/icons-react-native";
+import IconPlayerPauseFilled from "@tabler/icons-react-native/IconPlayerPauseFilled";
+import IconPlayerPlayFilled from "@tabler/icons-react-native/IconPlayerPlayFilled";
+import IconPlayerTrackNextFilled from "@tabler/icons-react-native/IconPlayerTrackNextFilled";
+import IconPlayerTrackPrevFilled from "@tabler/icons-react-native/IconPlayerTrackPrevFilled";
 import { useSyncExternalStore, type ReactNode } from "react";
 import { View } from "react-native";
 

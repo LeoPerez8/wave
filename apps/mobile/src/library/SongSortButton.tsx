@@ -1,4 +1,4 @@
-import { IconArrowsSort } from "@tabler/icons-react-native";
+import IconArrowsSort from "@tabler/icons-react-native/IconArrowsSort";
 import {
   entryDivider,
   sameSongSort,

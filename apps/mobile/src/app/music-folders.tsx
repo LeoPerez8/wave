@@ -2,7 +2,7 @@ import { currentLocalisation } from "@/localisation/localisation";
 import { useLocalisation } from "@/localisation/localisation";
 import { useScreenContent } from "@/lib/screenTiming";
 import { describeFolder } from "@wave/core";
-import { IconMinus } from "@tabler/icons-react-native";
+import IconMinus from "@tabler/icons-react-native/IconMinus";
 import { ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 

@@ -1,4 +1,4 @@
-import { IconGripVertical } from "@tabler/icons-react-native";
+import IconGripVertical from "@tabler/icons-react-native/IconGripVertical";
 import { playlistFindText, type PlaylistFindText, type PlaylistLayout } from "@wave/core";
 import { useScrollToTop } from "expo-router";
 import {

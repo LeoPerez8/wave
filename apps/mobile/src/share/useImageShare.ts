@@ -1,10 +1,8 @@
 import { useLocalisation } from "@/localisation/localisation";
-import {
-  IconBrandInstagram,
-  IconBrandWhatsapp,
-  IconDots,
-  IconPhotoDown,
-} from "@tabler/icons-react-native";
+import IconBrandInstagram from "@tabler/icons-react-native/IconBrandInstagram";
+import IconBrandWhatsapp from "@tabler/icons-react-native/IconBrandWhatsapp";
+import IconDots from "@tabler/icons-react-native/IconDots";
+import IconPhotoDown from "@tabler/icons-react-native/IconPhotoDown";
 import {
   lyricShareDestinations,
   type LyricShareApps,

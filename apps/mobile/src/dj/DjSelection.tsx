@@ -1,5 +1,6 @@
 import { genreFamilyName, type DjTile, type DjTileKey } from "@wave/core";
-import { IconCircleCheckFilled, IconX } from "@tabler/icons-react-native";
+import IconCircleCheckFilled from "@tabler/icons-react-native/IconCircleCheckFilled";
+import IconX from "@tabler/icons-react-native/IconX";
 import type { ReactNode } from "react";
 import { ScrollView, Text, View } from "react-native";
 

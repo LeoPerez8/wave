@@ -5,7 +5,7 @@ import { releaseStatus } from "@/library/releaseDates";
 import { typedReleaseDates } from "@/library/typedReleaseDates";
 import { useScreenContent } from "@/lib/screenTiming";
 import { useLocalisation } from "@/localisation/localisation";
-import { IconDots } from "@tabler/icons-react-native";
+import IconDots from "@tabler/icons-react-native/IconDots";
 import { listDuration, playlistDownloadOrigin, playlistSongsLine } from "@wave/core";
 import { useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo } from "react";
