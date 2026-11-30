@@ -1,7 +1,7 @@
 import { ArtistShows } from "@/library/ArtistShows";
 import { useFollowAction } from "@/library/FollowButton";
 import { useScreenContent } from "@/lib/screenTiming";
-import { IconUser } from "@tabler/icons-react-native";
+import IconUser from "@tabler/icons-react-native/IconUser";
 import {
   ARTIST_PAGE_SONGS,
   artistInitial,

@@ -1,5 +1,5 @@
 import { useLocalisation } from "@/localisation/localisation";
-import { IconArrowLeft } from "@tabler/icons-react-native";
+import IconArrowLeft from "@tabler/icons-react-native/IconArrowLeft";
 import { router } from "@/lib/timingRouter";
 import { Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";

@@ -1,4 +1,4 @@
-import { IconCheck } from "@tabler/icons-react-native";
+import IconCheck from "@tabler/icons-react-native/IconCheck";
 import { Text, View } from "react-native";
 
 import { CatalogLine } from "@/catalog/CatalogLine";

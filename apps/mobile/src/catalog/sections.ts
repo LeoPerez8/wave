@@ -1,12 +1,10 @@
-import {
-  IconCategory,
-  IconDisc,
-  IconMicrophone2,
-  IconMusic,
-  IconPlaylist,
-  IconStar,
-  type Icon,
-} from "@tabler/icons-react-native";
+import type { Icon } from "@tabler/icons-react-native";
+import IconCategory from "@tabler/icons-react-native/IconCategory";
+import IconDisc from "@tabler/icons-react-native/IconDisc";
+import IconMicrophone2 from "@tabler/icons-react-native/IconMicrophone2";
+import IconMusic from "@tabler/icons-react-native/IconMusic";
+import IconPlaylist from "@tabler/icons-react-native/IconPlaylist";
+import IconStar from "@tabler/icons-react-native/IconStar";
 import { LIBRARY_SECTION_SLUGS, type LibrarySectionSlug } from "@wave/core";
 
 import { currentLocalisation } from "@/localisation/localisation";

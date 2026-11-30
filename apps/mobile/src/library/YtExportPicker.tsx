@@ -16,7 +16,7 @@ import {
   type YtExportPicker as Picker,
   type YtExportRow,
 } from "@wave/core";
-import { IconStar } from "@tabler/icons-react-native";
+import IconStar from "@tabler/icons-react-native/IconStar";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, FlatList, Text, View } from "react-native";
 

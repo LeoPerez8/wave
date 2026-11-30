@@ -7,7 +7,10 @@ import {
 } from "@wave/core";
 import { useLocalisation } from "@/localisation/localisation";
 import { beginTiming, activeTiming, noteTimingLinkFailure } from "@/lib/timing";
-import { IconChevronRight, IconMusic, IconStar, IconStarFilled } from "@tabler/icons-react-native";
+import IconChevronRight from "@tabler/icons-react-native/IconChevronRight";
+import IconMusic from "@tabler/icons-react-native/IconMusic";
+import IconStar from "@tabler/icons-react-native/IconStar";
+import IconStarFilled from "@tabler/icons-react-native/IconStarFilled";
 import { artistLink, createStarPop, parseTrackId, playingStarSubject } from "@wave/core";
 import { Image } from "expo-image";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";

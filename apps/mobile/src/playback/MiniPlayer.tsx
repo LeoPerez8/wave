@@ -1,11 +1,9 @@
 import { useOwnRenderCost } from "@/lib/renderCost";
 import { networkSignalHoldsUp, playerNotice } from "@wave/core";
 import { useLocalisation } from "@/localisation/localisation";
-import {
-  IconPlayerPauseFilled,
-  IconPlayerPlayFilled,
-  IconPlayerTrackNextFilled,
-} from "@tabler/icons-react-native";
+import IconPlayerPauseFilled from "@tabler/icons-react-native/IconPlayerPauseFilled";
+import IconPlayerPlayFilled from "@tabler/icons-react-native/IconPlayerPlayFilled";
+import IconPlayerTrackNextFilled from "@tabler/icons-react-native/IconPlayerTrackNextFilled";
 import {
   concentricRadius,
   playerTouchAllowed,

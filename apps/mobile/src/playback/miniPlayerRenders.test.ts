@@ -4,7 +4,7 @@ import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
 import type { PlaybackState } from "./playbackStores.ts";
-import { loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts";
+import { iconStubs, loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts";
 
 // What a song change renders in the mini player (#1533): only the playing song's part (its
 // cover, title, artist and play button); the pill's glass, its gestures and its frame stay.
@@ -57,10 +57,11 @@ const [{ MiniPlayer }] = await loadWithStubs<[typeof import("./MiniPlayer.tsx")]
     "react-native-worklets": stubModule(
       `export const scheduleOnRN = (work, ...args) => work(...args);`,
     ),
-    "@tabler/icons-react-native": stubModule(`
-      export const IconPlayerPauseFilled = "pause", IconPlayerPlayFilled = "play";
-      export const IconPlayerTrackNextFilled = "next";
-    `),
+    ...iconStubs({
+      IconPlayerPauseFilled: "pause",
+      IconPlayerPlayFilled: "play",
+      IconPlayerTrackNextFilled: "next",
+    }),
     "@/lib/renderCost": stubModule(`
       export const useRenderCost = () => {};
       export const useOwnRenderCost = () => null;

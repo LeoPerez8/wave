@@ -1,7 +1,7 @@
 import { useRenderCost } from "@/lib/renderCost";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import { useScreenContent } from "@/lib/screenTiming";
-import { IconSearch } from "@tabler/icons-react-native";
+import IconSearch from "@tabler/icons-react-native/IconSearch";
 import {
   heldTracks,
   inLibraryUnlessHeld,

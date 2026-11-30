@@ -1,4 +1,4 @@
-import { IconRefresh } from "@tabler/icons-react-native";
+import IconRefresh from "@tabler/icons-react-native/IconRefresh";
 import { MIX_PULL_SLOP, mixPull, mixPullCanStart, RETURN_SPRINGS } from "@wave/core";
 import * as Haptics from "expo-haptics";
 import { useState, type ReactNode } from "react";

@@ -1,4 +1,4 @@
-import { IconStack2 } from "@tabler/icons-react-native";
+import IconStack2 from "@tabler/icons-react-native/IconStack2";
 import { View } from "react-native";
 
 import { grid } from "@/catalog/grid";

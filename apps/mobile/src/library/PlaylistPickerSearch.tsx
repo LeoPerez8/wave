@@ -1,4 +1,5 @@
-import { IconSearch, IconX } from "@tabler/icons-react-native";
+import IconSearch from "@tabler/icons-react-native/IconSearch";
+import IconX from "@tabler/icons-react-native/IconX";
 import { TextInput, View } from "react-native";
 
 import { CatalogLine } from "@/catalog/CatalogLine";

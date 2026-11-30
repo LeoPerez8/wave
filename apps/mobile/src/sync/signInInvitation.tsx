@@ -11,7 +11,10 @@ import {
   type FirstRunAnswer,
   type FirstRunTourCard,
 } from "@wave/core";
-import { IconDevices, IconMessageCircle, IconTicket, type Icon } from "@tabler/icons-react-native";
+import type { Icon } from "@tabler/icons-react-native";
+import IconDevices from "@tabler/icons-react-native/IconDevices";
+import IconMessageCircle from "@tabler/icons-react-native/IconMessageCircle";
+import IconTicket from "@tabler/icons-react-native/IconTicket";
 import { Storage } from "expo-sqlite/kv-store";
 import { useEffect } from "react";
 import { AppState, Text, View } from "react-native";

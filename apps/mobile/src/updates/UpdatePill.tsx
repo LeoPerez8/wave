@@ -1,4 +1,4 @@
-import { IconDownload } from "@tabler/icons-react-native";
+import IconDownload from "@tabler/icons-react-native/IconDownload";
 import { RETURN_SPRINGS, updatePillShown, updatePillSwipeDismisses } from "@wave/core";
 import { useRef, useSyncExternalStore } from "react";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";

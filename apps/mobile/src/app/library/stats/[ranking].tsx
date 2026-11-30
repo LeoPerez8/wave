@@ -1,5 +1,5 @@
 import { useScreenContent } from "@/lib/screenTiming";
-import { IconChartBar } from "@tabler/icons-react-native";
+import IconChartBar from "@tabler/icons-react-native/IconChartBar";
 import { STATS_SEE_ALL, statsSeeAll, type StatsPeriod, type StatsSeeAll } from "@wave/core";
 import { useLocalSearchParams } from "expo-router";
 import { View } from "react-native";

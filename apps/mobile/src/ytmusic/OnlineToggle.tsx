@@ -1,4 +1,5 @@
-import { IconStack2, IconWorld } from "@tabler/icons-react-native";
+import IconStack2 from "@tabler/icons-react-native/IconStack2";
+import IconWorld from "@tabler/icons-react-native/IconWorld";
 import type { Catalogue, OnlineToggleForm, YtPick } from "@wave/core";
 import { useMemo, useRef, type ComponentRef, type ComponentType, type RefObject } from "react";
 import { Text, View, type LayoutChangeEvent } from "react-native";

@@ -4,7 +4,7 @@
  * Music off, as DJ's queue needs it.
  */
 import { djCardArtists, type DjArtistTile } from "@wave/core";
-import { IconPlus } from "@tabler/icons-react-native";
+import IconPlus from "@tabler/icons-react-native/IconPlus";
 import { useEffect, useMemo, useState } from "react";
 import { Text, View } from "react-native";
 

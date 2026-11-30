@@ -1,4 +1,7 @@
-import { IconHome, IconSearch, IconStack2, type Icon } from "@tabler/icons-react-native";
+import type { Icon } from "@tabler/icons-react-native";
+import IconHome from "@tabler/icons-react-native/IconHome";
+import IconSearch from "@tabler/icons-react-native/IconSearch";
+import IconStack2 from "@tabler/icons-react-native/IconStack2";
 import type { Catalogue, TabBarTab } from "@wave/core";
 
 import { findSection } from "@/catalog/sections";

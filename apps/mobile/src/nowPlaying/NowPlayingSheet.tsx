@@ -1,7 +1,8 @@
 import { useRenderCost } from "@/lib/renderCost";
 import { useLocalisation } from "@/localisation/localisation";
 import { activeTiming, beginTiming, timingSurfaceCommitted } from "@/lib/timing";
-import { IconChevronDown, IconDotsVertical } from "@tabler/icons-react-native";
+import IconChevronDown from "@tabler/icons-react-native/IconChevronDown";
+import IconDotsVertical from "@tabler/icons-react-native/IconDotsVertical";
 import {
   NOW_PLAYING_FOOTER_SLOTS,
   NOW_PLAYING_TRANSPORT_SLOTS,
