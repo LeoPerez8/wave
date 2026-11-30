@@ -105,3 +105,22 @@ launch that outlasts `am start -W`.
 
 - The Xiaomi: not reachable (the address on file answers as a TV).
 - #1600's timing line: not on the integration branch when measured.
+
+## For the family measurement
+
+This branch changes no app code, so the family session has nothing of #1612's to measure; it ran
+its one emulator session (session D) for the experiment itself. To repeat a flag or profile try
+there, the session scripts are kept outside the repo in `C:\w\1577-1612-out`: `session-d.sh` (boot
+the weak emulator, install, seed, wait for Wave's key-value store, measure two builds and a flag
+state, dump the UI, shut down), `measure.sh` (one build and flag state: restore the seed, set the
+weak verdict and `files/rn-flags`, run `tab-first`, `tab-switch` and `push-settings` with
+`--compile baseline`) and `dest.py` (the per-destination first frame, as in #1574). Run a session
+inside `bash ~/.wave/weak-slot-fifo.sh <port> <command>`.
+
+Two things that cost sessions here:
+
+- Don't run `sqlite3` as root on `files/SQLite/ExpoSQLiteStorage` before Wave has created it. It
+  leaves an empty root-owned file, Wave can't open its store, and it crashes at start
+  (`Could not open database …ExpoSQLiteStorage`, then `Cannot read property 'ErrorBoundary'`).
+- Set `settings put global hide_error_dialogs 1` after boot. On a loaded host, ANR dialogs from
+  the launcher and System UI cover Wave and the runner can't find the tabs.
