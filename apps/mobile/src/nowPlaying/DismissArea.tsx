@@ -3,12 +3,11 @@ import type { StyleProp, ViewStyle } from "react-native";
 import { View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import { useSharedValue } from "react-native-reanimated";
-import { scheduleOnRN } from "react-native-worklets";
 
 import { CELL } from "@/catalog/grid";
 import { heldTouchFree } from "@/motion/heldTouchFree";
 
-import { releaseNowPlaying, sheetOffset } from "./sheet";
+import { releaseNowPlayingOnUi, sheetOffset } from "./sheet";
 
 /** Downward travel before the drag takes over from a tap, in dp. */
 const DRAG_SLOP = CELL * 1.5;
@@ -42,11 +41,8 @@ export function DismissArea({
     },
     onDeactivate: (event) => {
       "worklet";
-      scheduleOnRN(
-        releaseNowPlaying,
-        Math.max(0, start.get() + event.translationY),
-        event.velocityY,
-      );
+      // It settles from here, on the UI thread; JS follows (#1604).
+      releaseNowPlayingOnUi(Math.max(0, start.get() + event.translationY), event.velocityY);
     },
   });
   return (

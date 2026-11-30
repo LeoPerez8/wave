@@ -115,3 +115,69 @@ test("opening ends only on its own spring completion; a stale opening end cannot
     hidden: false,
   });
 });
+
+describe("a spring the UI thread already started (#1604)", () => {
+  test("a tap the UI thread turned into the rise opens the sheet without starting it again", () => {
+    assert.deepEqual(stepNowPlayingSheet("hidden", { type: "tap", running: "rise" }), {
+      phase: "opening",
+      spring: "rise",
+      hidden: false,
+      running: true,
+    });
+  });
+
+  test("a running spring wins over a phase JS hadn't caught up with", () => {
+    // JS still thinks the sheet is hidden, but the UI thread already lets a drag go open.
+    assert.deepEqual(
+      stepNowPlayingSheet("hidden", { type: "release", to: "open", running: "open" }),
+      {
+        phase: "opening",
+        spring: "open",
+        hidden: false,
+        running: true,
+      },
+    );
+    // The close handle's tap turned an opening sheet around mid-spring.
+    assert.deepEqual(stepNowPlayingSheet("opening", { type: "close", running: "closed" }), {
+      phase: "closing",
+      spring: "closed",
+      hidden: false,
+      running: true,
+    });
+  });
+
+  test("a spring the UI thread started ends the same way as one JS started", () => {
+    const opening = stepNowPlayingSheet("closing", { type: "tap", running: "open" });
+    assert.equal(opening.phase, "opening");
+    assert.deepEqual(stepNowPlayingSheet(opening.phase, { type: "opened" }), {
+      phase: "open",
+      spring: null,
+      hidden: false,
+    });
+    const closing = stepNowPlayingSheet("open", {
+      type: "release",
+      to: "closed",
+      running: "closed",
+    });
+    assert.deepEqual(stepNowPlayingSheet(closing.phase, { type: "closed" }), {
+      phase: "hidden",
+      spring: null,
+      hidden: true,
+    });
+  });
+
+  test("without a running spring, the same events start one as before", () => {
+    for (const phase of ["hidden", "opening", "open", "drag", "closing"] as const)
+      for (const event of [
+        { type: "tap" },
+        { type: "release", to: "open" },
+        { type: "release", to: "closed" },
+        { type: "close" },
+      ] as const)
+        assert.equal(
+          stepNowPlayingSheet(phase, event).running,
+          undefined,
+          `${phase} ${event.type}`,
+        );
+  });
+});
