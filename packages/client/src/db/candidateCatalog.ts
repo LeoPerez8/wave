@@ -9,6 +9,7 @@ import {
   catalogLeaving,
   catalogSeen,
   readPlaylistYtSong,
+  type CatalogLeaving,
   writePlaylistYtSong,
   type CatalogPage,
   type CatalogRadio,
@@ -118,8 +119,8 @@ const writeCandidates = (db: LibraryDatabase, seen: readonly CatalogSong[]): voi
   }
 };
 
-/** Deletes what Core says leaves the catalog at [now] (`catalogLeaving`). */
-const pruneCandidates = (db: LibraryDatabase, now: number): void => {
+/** Deletes what Core says leaves the catalog at [now] (`catalogLeaving`), and says what that was. */
+const pruneCandidates = (db: LibraryDatabase, now: number): CatalogLeaving => {
   const songs = schema.candidateSongs;
   const radios = schema.candidateRadios;
   const leaving = catalogLeaving(
@@ -131,21 +132,32 @@ const pruneCandidates = (db: LibraryDatabase, now: number): void => {
     db.delete(songs).where(inArray(songs.videoId, ids)).run();
   }
   db.delete(radios).where(lte(radios.lastSeenAt, leaving.radiosSeenBefore)).run();
+  return leaving;
 };
+
+/** What an add wrote: the songs it wrote, then what left the catalog (`catalogLeaving`). */
+export interface CandidatesAdded {
+  readonly written: readonly string[];
+  readonly leaving: CatalogLeaving;
+}
 
 /**
  * Adds what [page] brought at [now] to the catalog, in one transaction: its
  * songs as Core merges them with what the catalog had of them
  * (`catalogSeen`), then takes out what leaves (`catalogLeaving`).
  */
-export const addCandidates = (db: LibraryDatabase, page: CatalogPage, now: number): void => {
+export const addCandidates = (
+  db: LibraryDatabase,
+  page: CatalogPage,
+  now: number,
+): CandidatesAdded =>
   db.transaction((tx) => {
     const ids = [...new Set(page.songs.map((song) => song.videoId))];
     const known = new Map(catalogSongs(tx, ids).map((entry) => [entry.song.videoId, entry]));
-    writeCandidates(tx, catalogSeen(known, page, now));
-    pruneCandidates(tx, now);
+    const seen = catalogSeen(known, page, now);
+    writeCandidates(tx, seen);
+    return { written: seen.map((entry) => entry.song.videoId), leaving: pruneCandidates(tx, now) };
   });
-};
 
 /** The whole catalog: every song with its radios; one that can't be read is left out. */
 export const selectCandidateCatalog = (db: LibraryDatabase): CatalogSong[] =>
