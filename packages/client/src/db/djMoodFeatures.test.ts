@@ -32,7 +32,7 @@ const song = (videoId: string): CatalogPageSong => ({
 
 test("candidate mood misses expire after 30 days while matches stay cached by video id", async () => {
   const db = await openTestDatabase();
-  addCandidates(db, { songs: [song("a"), song("b")], seed: "Artist" }, 10);
+  addCandidates(db, { songs: [song("a"), song("b")], seeds: ["Artist"] }, 10);
   assert.deepEqual(
     pendingDjMoodSongs(db, "", 20).songs.map((entry) => entry.videoId),
     ["a", "b"],
@@ -60,7 +60,7 @@ test("candidate mood misses expire after 30 days while matches stay cached by vi
 
 test("a lookup that failed waits to be retried instead of coming due on the next pass (#1437)", async () => {
   const db = await openTestDatabase();
-  addCandidates(db, { songs: [song("a"), song("b")], seed: "Artist" }, 10);
+  addCandidates(db, { songs: [song("a"), song("b")], seeds: ["Artist"] }, 10);
   keepDjMoodFeatures(db, [
     { videoId: "a", isrc: null, features: null, checkedAt: 20, failed: true },
   ]);
@@ -86,7 +86,7 @@ test("a lookup that failed waits to be retried instead of coming due on the next
 
 test("a song whose lookup keeps failing is tried a bounded number of times, then left as a miss (#1449)", async () => {
   const db = await openTestDatabase();
-  addCandidates(db, { songs: [song("a")], seed: "Artist" }, 0);
+  addCandidates(db, { songs: [song("a")], seeds: ["Artist"] }, 0);
   const HOUR = 60 * 60 * 1000;
   // The worker asks about every due song, and every lookup of "a" fails, for 29 days.
   let tries = 0;
@@ -107,7 +107,7 @@ test("a song whose lookup keeps failing is tried a bounded number of times, then
 
 test("a lookup that answers starts a failed song's count again", async () => {
   const db = await openTestDatabase();
-  addCandidates(db, { songs: [song("a")], seed: "Artist" }, 0);
+  addCandidates(db, { songs: [song("a")], seeds: ["Artist"] }, 0);
   const fail = (at: number) =>
     keepDjMoodFeatures(db, [
       { videoId: "a", isrc: null, features: null, checkedAt: at, failed: true },
@@ -124,7 +124,7 @@ test("a lookup that answers starts a failed song's count again", async () => {
 
 test("a later miss cannot replace a feature match", async () => {
   const db = await openTestDatabase();
-  addCandidates(db, { songs: [song("a")], seed: null }, 10);
+  addCandidates(db, { songs: [song("a")], seeds: [] }, 10);
   keepDjMoodFeatures(db, [
     {
       videoId: "a",
@@ -139,7 +139,7 @@ test("a later miss cannot replace a feature match", async () => {
 
 test("feature rows leave with candidate songs when the catalog prunes them", async () => {
   const db = await openTestDatabase();
-  addCandidates(db, { songs: [song("old")], seed: "Artist" }, 0);
+  addCandidates(db, { songs: [song("old")], seeds: ["Artist"] }, 0);
   keepDjMoodFeatures(db, [
     {
       videoId: "old",
@@ -148,13 +148,13 @@ test("feature rows leave with candidate songs when the catalog prunes them", asy
       checkedAt: 1,
     },
   ]);
-  addCandidates(db, { songs: [song("new")], seed: "Artist" }, 61 * 24 * 60 * 60 * 1000);
+  addCandidates(db, { songs: [song("new")], seeds: ["Artist"] }, 61 * 24 * 60 * 60 * 1000);
   assert.deepEqual(selectDjMoodFeatures(db, ["old"]), new Map());
 });
 
 test("a song the catalog pruned before the write is skipped and the rest are kept", async () => {
   const db = await openTestDatabase();
-  addCandidates(db, { songs: [song("kept")], seed: "Artist" }, 10);
+  addCandidates(db, { songs: [song("kept")], seeds: ["Artist"] }, 10);
   keepDjMoodFeatures(db, [
     { videoId: "pruned", isrc: null, features: null, checkedAt: 20 },
     {
@@ -170,7 +170,7 @@ test("a song the catalog pruned before the write is skipped and the rest are kep
 
 test("a stored song that cannot be read is reported with the page cursor so it can be saved as a miss", async () => {
   const db = await openTestDatabase();
-  addCandidates(db, { songs: [song("a"), song("b"), song("c")], seed: "Artist" }, 10);
+  addCandidates(db, { songs: [song("a"), song("b"), song("c")], seeds: ["Artist"] }, 10);
   db.update(candidateSongs).set({ song: "{" }).where(eq(candidateSongs.videoId, "b")).run();
   const page = pendingDjMoodSongs(db, "a", 20, 1);
   assert.deepEqual(page, { songs: [], unreadable: ["b"], last: "b" });
@@ -185,7 +185,7 @@ test("a stored song that cannot be read is reported with the page cursor so it c
 test("3,700 videos' features read in one statement, off the thread as on it (#1532)", async () => {
   const db = await openTestDatabase();
   const ids = Array.from({ length: 3_700 }, (_, at) => `v${String(at).padStart(5, "0")}`);
-  addCandidates(db, { songs: ids.map(song), seed: "Artist" }, 10);
+  addCandidates(db, { songs: ids.map(song), seeds: ["Artist"] }, 10);
   keepDjMoodFeatures(
     db,
     ids.map((videoId, at) => ({
@@ -220,7 +220,7 @@ test("3,700 videos' features read in one statement, off the thread as on it (#15
 
 test("the catalog's feature rows read by a join, as the catalog's video ids read them (#1584)", async () => {
   const db = await openTestDatabase();
-  addCandidates(db, { songs: [song("a"), song("b"), song("c")], seed: "Artist" }, 10);
+  addCandidates(db, { songs: [song("a"), song("b"), song("c")], seeds: ["Artist"] }, 10);
   keepDjMoodFeatures(db, [
     { videoId: "a", isrc: "USABC0000001", features: null, checkedAt: 20 },
     {

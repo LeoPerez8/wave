@@ -65,7 +65,7 @@ const seed = (fixture: FastAgainFixture): void => {
   for (let at = 0; at < extra; at += 100)
     addCandidates(
       fixture.db,
-      { seed: `Online Artist ${at % 30}`, songs: songs.slice(at, at + 100) },
+      { seeds: [`Online Artist ${at % 30}`], songs: songs.slice(at, at + 100) },
       fixture.now,
     );
   const artists = fixture.db

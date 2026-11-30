@@ -11,6 +11,7 @@ import { finishSteps, indexSteps, sortSteps } from "./buildSteps.ts";
 import type {
   DiscoverLibrarySong,
   DiscoverMix,
+  DiscoverMixes,
   DiscoverMixFamiliarSong,
   DiscoverMixLibrarySong,
   DiscoverMixSeed,
@@ -92,6 +93,21 @@ export interface DiscoverMixKeep {
    */
   readonly disliked?: DislikedSongs;
 }
+
+/**
+ * The videos `discoverMixKeep` asks [knownVideos] about for [saved]'s mixes:
+ * their new songs, each once, in the mixes' order. Asked of the phone's
+ * database for just these, the known ones among them keep the same songs as
+ * every video the owner knows would (#1583).
+ */
+export const discoverMixesNewVideos = (
+  saved: readonly (Pick<DiscoverMixes, "mixes"> | null | undefined)[],
+): string[] => {
+  const videos = new Set<string>();
+  for (const section of saved)
+    for (const mix of section?.mixes ?? []) for (const song of mix.songs) videos.add(song.videoId);
+  return [...videos];
+};
 
 /**
  * The songs a mix keeps (`DiscoverMixBlend.keep`): none the owner disliked
