@@ -12,7 +12,10 @@ import { onTimingTransition } from "./timing";
 export const leavingScreen = createLeavingScreen({
   frontScreen: () => {
     try {
-      return navigationRef.isReady() ? (navigationRef.getCurrentRoute()?.key ?? null) : null;
+      if (!navigationRef.isReady()) return null;
+      // Typed against an empty param list (`never`); every route has a key.
+      const route = navigationRef.getCurrentRoute() as { readonly key: string } | undefined;
+      return route?.key ?? null;
     } catch {
       return null;
     }
