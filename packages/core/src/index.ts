@@ -221,8 +221,8 @@ export type {
   SchemeAmount,
 } from "./palette.ts";
 export { pixelPalette } from "./pixelPalette.ts";
-export { settleSheet, sheetTap } from "./sheet.ts";
-export type { SheetDrag, SheetState, SheetTouch } from "./sheet.ts";
+export { pressAfterUiTap, settleSheet, sheetTap } from "./sheet.ts";
+export type { PressAfterUiTap, SheetDrag, SheetState, SheetTouch } from "./sheet.ts";
 export {
   reorderGridShift,
   reorderGridTarget,

@@ -96,10 +96,6 @@ const HELD_UP_THUMB = { filter: [{ saturate: 0.25 }] };
 const skip = (direction: SkipDirection): Promise<void> =>
   direction === "next" ? skipToNext() : skipToPrevious();
 
-const beginOpen = (revision: number) => {
-  if (menuTouchOwnership.allows(revision)) beginNowPlayingDrag();
-};
-
 // Separate selectors, so position ticks don't re-render the mini player.
 const usePlaybackField = <K extends "item" | "playWhenReady">(key: K) =>
   useSyncExternalStore(playbackState.subscribe, () => playbackState.get()[key]);
@@ -228,7 +224,8 @@ export const MiniPlayer = memo(function MiniPlayer({ backdropId, onOpen }: Props
       const revision = openRevision.get();
       if (!playerTouchAllowed(ownership.get(), revision)) return;
       beginNowPlayingDragOnUi();
-      scheduleOnRN(beginOpen, revision);
+      // JS checks the menus' claim again: this copy of it can lag (#1604).
+      scheduleOnRN(beginNowPlayingDrag, revision);
     },
     onUpdate: (event) => {
       "worklet";
@@ -244,6 +241,7 @@ export const MiniPlayer = memo(function MiniPlayer({ backdropId, onOpen }: Props
       endNowPlayingDragOnUi(
         event.canceled ? 0 : event.translationY,
         event.canceled ? 0 : event.velocityY,
+        revision,
       );
     },
   });
@@ -368,8 +366,8 @@ const MiniPlayerSong = memo(function MiniPlayerSong({
           onAccessibilityAction={(event) =>
             skip(event.nativeEvent.actionName === "next" ? "next" : "previous")
           }
-          onPress={() => {
-            if (!pressFollowsUiTap()) onOpen();
+          onPress={(event) => {
+            if (!pressFollowsUiTap("miniPlayer", event.nativeEvent.timestamp)) onOpen();
           }}
           onLongPress={openPlayingActions}
           highlightAs={{ view: pill, radius: RADIUS }}

@@ -59,6 +59,7 @@ const stubs: Record<string, string> = {
       return { getDirty: () => v, getBlocking: () => v, setBlocking: (n) => { v = n; } };
     };
   `),
+  "@/motion/heldTouch": stub(`export const menuTouchOwnership = { allows: () => true };`),
   "@/overlay/overlay": stub(`export const dismissAllOverlays = () => {};`),
   "@/perf/perf": stub(`export const perfMark = () => {};`),
 };

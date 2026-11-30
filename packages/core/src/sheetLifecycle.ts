@@ -34,7 +34,12 @@ export type SheetEvent =
   /** The opening spring reached the top. */
   | { readonly type: "opened" }
   /** The closing spring reached the bottom. */
-  | { readonly type: "closed" };
+  | { readonly type: "closed" }
+  /**
+   * A long-press menu owned the touch the UI thread started moving the sheet for (a swipe up on
+   * the mini player it heard before JS knew of the menu): the sheet falls back out of sight.
+   */
+  | { readonly type: "refused" };
 
 export interface SheetStep {
   readonly phase: SheetPhase;
@@ -99,5 +104,10 @@ export const stepNowPlayingSheet = (phase: SheetPhase, event: SheetEvent): Sheet
     case "closed":
       if (phase !== "closing") return stay;
       return { phase: "hidden", spring: null, hidden: true };
+    case "refused":
+      // An open sheet covers the mini player: the refused swipe never moved it.
+      return phase === "open" || phase === "opening"
+        ? stay
+        : { phase: "closing", spring: "closed", hidden: false };
   }
 };
