@@ -5,8 +5,8 @@
  * finger to stay still for [PREFETCH_ON_REST.restMs] first.
  *
  * - `restMs`: the Xiaomi's taps hold 60–130 ms (#1599's frame budget), so a 40 ms rest still
- *   leaves 20–90 ms of head start. A scroll's finger leaves the slop well before 40 ms
- *   (docs/performance/1603-prefetch-on-rest.md).
+ *   leaves 20–90 ms of head start; how soon a scroll's finger leaves the slop is still to be
+ *   measured on the phone (docs/performance/1603-prefetch-on-rest.md).
  * - `slopDp`: Android's touch slop, 8 dp; a finger within it is still.
  * - `keepMs`: how long a screen nobody opened stays built, holding its memory.
  */
