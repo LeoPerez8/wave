@@ -118,3 +118,22 @@ test("only the latest paths are kept, so a long session doesn't grow it", () => 
   read("/b", config);
   assert.equal(router.calls.length, 4, "/b was the oldest, so it went");
 });
+
+// The root's reads (a push, a deep link) and the tabs' reads go through the same function once
+// the root's are remembered (#1606): remembering it again must not add a second memory and copy.
+test("a read that is already remembered, remembered again, is the same read", () => {
+  const router = counting();
+  const read = rememberPathStates(router.read);
+  assert.equal(rememberPathStates(read), read);
+  assert.equal(rememberPathStates(read, 2), read);
+});
+
+test("a read remembered twice still reads the router once per path", () => {
+  const router = counting();
+  const config = {};
+  const root = rememberPathStates(router.read);
+  const tabs = rememberPathStates(root);
+  root("/settings", config, ["(tabs)", "index"]);
+  tabs("/settings", config, ["(tabs)", "index"]);
+  assert.equal(router.calls.length, 1);
+});
