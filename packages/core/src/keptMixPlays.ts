@@ -79,7 +79,10 @@ export interface MixArtistTotals {
   readonly artists: ReadonlyMap<number, PlayTotals>;
   /** The plays and credits summed, by song id (owned by the totals: updated with them). */
   readonly songs: ReadonlyMap<number, MixSongPlays>;
-  readonly credits: ReadonlyMap<number, { readonly raw: string; readonly parsed: readonly Credit[] }>;
+  readonly credits: ReadonlyMap<
+    number,
+    { readonly raw: string; readonly parsed: readonly Credit[] }
+  >;
 }
 
 const addPlays = (
@@ -327,7 +330,10 @@ export function* mixStreamedTotalsSteps(
 ): Generator<void, MixStreamedTotals> {
   const streamedPlays: StreamedPlays[] = [];
   const keys = new Set<string>();
-  const songs = new Map<number, { countedPlays: number; listenedMs: number; latestPlayAt: number }>();
+  const songs = new Map<
+    number,
+    { countedPlays: number; listenedMs: number; latestPlayAt: number }
+  >();
   const artists = new Map<number | string, MixCreditedArtist>();
   const credit = (id: number | string, key: string, row: MixStreamedRow, name?: string): void => {
     const previous = artists.get(id);
@@ -388,8 +394,7 @@ export function* mixCreditedArtistsSteps(
             latestPlayAt: Math.max(totals.latestPlayAt, more.latestPlayAt),
           };
     }
-    for (const [id, more] of streamed)
-      if (typeof id === "string" || !library.has(id)) yield more;
+    for (const [id, more] of streamed) if (typeof id === "string" || !library.has(id)) yield more;
   }
   return yield* topEntityPlaysSteps(all(), limit);
 }

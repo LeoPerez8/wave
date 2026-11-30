@@ -47,11 +47,7 @@ const probes = [
   yt("e", "Sour Times", ["Portishead"]),
   yt("f", "Angel", ["Massive Attack"]),
 ];
-const sameFinder = (
-  finder: (song: YtAlbumSong) => boolean,
-  keys: readonly string[],
-  at: string,
-) =>
+const sameFinder = (finder: (song: YtAlbumSong) => boolean, keys: readonly string[], at: string) =>
   assert.deepEqual(probes.map(finder), probes.map(playedFinder([...keys])), `${at}: played songs`);
 
 describe("A kept played finder", () => {
@@ -84,9 +80,7 @@ describe("A kept played finder", () => {
   });
 });
 
-const songs = (
-  rows: [number, number, number, number][],
-): MixSongPlays[] =>
+const songs = (rows: [number, number, number, number][]): MixSongPlays[] =>
   rows.map(([trackId, countedPlays, listenedMs, latestPlayAt]) => ({
     trackId,
     countedPlays,
@@ -168,12 +162,27 @@ describe("A kept read's artist totals", () => {
       [3, 1, 90, 30],
       [4, 3, 300, 5],
     ]);
-    const next = finishSteps(mixArtistTotalsSteps(after, beforeCredits, kept, of([2, 3], after, beforeCredits)));
+    const next = finishSteps(
+      mixArtistTotalsSteps(after, beforeCredits, kept, of([2, 3], after, beforeCredits)),
+    );
     assert.deepEqual(byId(next.artists), byId(summed(after, beforeCredits)));
     // A song's first play adds its credits row too, and a new artist.
     const later = [...after, ...songs([[5, 1, 10, 50]])];
-    const laterCredits = [...beforeCredits, ...credits([[5, [[13, "d"], [10, "a"]]]])];
-    const last = finishSteps(mixArtistTotalsSteps(later, laterCredits, next, of([5], later, laterCredits)));
+    const laterCredits = [
+      ...beforeCredits,
+      ...credits([
+        [
+          5,
+          [
+            [13, "d"],
+            [10, "a"],
+          ],
+        ],
+      ]),
+    ];
+    const last = finishSteps(
+      mixArtistTotalsSteps(later, laterCredits, next, of([5], later, laterCredits)),
+    );
     assert.deepEqual(byId(last.artists), byId(summed(later, laterCredits)));
   });
 
@@ -207,7 +216,9 @@ describe("A kept read's artist totals", () => {
       ],
       [4, [[11, "b"]]],
     ]);
-    const again = finishSteps(mixArtistTotalsSteps(before, recredited, next, of([1, 4], before, recredited)));
+    const again = finishSteps(
+      mixArtistTotalsSteps(before, recredited, next, of([1, 4], before, recredited)),
+    );
     assert.deepEqual(byId(again.artists), byId(summed(before, recredited)));
   });
 });

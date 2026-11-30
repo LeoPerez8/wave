@@ -32,6 +32,7 @@ import {
   type KnownNonDSong,
   type LibraryChange,
   type MixArtistTotals,
+  type MixCreditedArtist,
   type MixInputsStale,
   type MixKnownLibrary,
   type MixKnownVideos,
@@ -155,6 +156,7 @@ const readRows = (
       plays,
       playlists,
       streamed: streamedStale,
+      streamedPlays: streamedPlaysStale,
     } = kept === null ? MIX_INPUTS_STALE : stale;
     let songs: readonly MixSong[] = kept?.songs ?? [];
     let artists: readonly ArtistRow[] = kept?.artists ?? [];
@@ -207,6 +209,11 @@ const readRows = (
       );
       played = { ids: plays, songs: totals, credits: fresh };
     }
+    // A streamed song's play: only the streamed plays' totals changed (#1588).
+    if (plays !== true && streamedPlaysStale) {
+      yield* between;
+      streamedPlays = yield* store.mixStreamedPlays;
+    }
     let streamed: readonly StreamedSong[] = kept?.streamed ?? [];
     if (streamedStale) {
       yield* between;
@@ -254,12 +261,12 @@ const readRows = (
 
 /** The top artists of a read, as mixes seed by them. */
 const seedArtists = (
-  ranked: readonly (PlayTotals | (Omit<PlayTotals, "id"> & { id: number | string; name?: string }))[],
+  ranked: readonly MixCreditedArtist[],
   artistById: ReadonlyMap<number, ArtistRow>,
 ): PlayedSeedArtist[] =>
   ranked.flatMap((total): PlayedSeedArtist[] => {
     if (typeof total.id === "string")
-      return !("name" in total) || total.name === undefined
+      return total.name === undefined
         ? []
         : [{ id: total.id, name: total.name, countedPlays: total.countedPlays }];
     const artist = artistById.get(total.id);
@@ -310,9 +317,11 @@ export const readMixInputsAfter = (
       artistById = artistsById;
       inLibrary = yield* runSteps(libraryFinderSteps(songs), between);
     }
+    // Whether the plays were read again: whole, or the songs played.
+    const playsRead = historyKeys !== null || playedRows !== null;
     // The Library artists' plays: a play adds to those of the songs it played (#1588).
     const artistTotals =
-      kept !== null && from.plays === false
+      kept !== null && !playsRead
         ? kept.artistTotals
         : yield* runSteps(
             mixArtistTotalsSteps(
@@ -325,7 +334,7 @@ export const readMixInputsAfter = (
           );
     // Streamed plays, from their kept per-video totals: known by video and recording key, and
     // credited as Stats credits them (`playedEntityTotals`). Made again when read again.
-    const streamedRead = kept === null || from.plays === true || from.tracks;
+    const streamedRead = kept === null || from.plays === true || from.tracks || from.streamedPlays;
     // Credits as the Library writes them, read only for songs it doesn't have.
     let creditNames = from.tracks ? null : (kept?.creditNames ?? null);
     let streamedArtists = from.tracks ? null : (kept?.streamedArtists ?? null);
@@ -363,7 +372,7 @@ export const readMixInputsAfter = (
     };
     let plays: readonly PlayTotals[];
     let topArtists: readonly PlayedSeedArtist[];
-    if (kept !== null && from.plays === false && !from.tracks) {
+    if (kept !== null && !playsRead && !streamedRead) {
       plays = kept.indexes.plays;
       topArtists = kept.indexes.topArtists;
     } else {
@@ -410,9 +419,17 @@ export const readMixInputsAfter = (
     // What the owner knows: each part made again only when its rows were read again.
     let played: KeptPlayedFinder;
     if (kept !== null && historyKeys === null) {
-      // The keys of the songs played since, added to the finder kept.
+      // The keys of the songs played since, and of the streamed plays when read again (a play
+      // only adds a row or adds to one), added to the finder kept.
       played = kept.played;
       for (const key of addedKeys) played.add(key);
+      if (from.streamedPlays) {
+        const grown = played;
+        yield* runSteps(
+          mapSteps(streamedTotals.keys, (key) => grown.add(key)),
+          between,
+        );
+      }
     } else {
       const keys = new Set<string>();
       const streamedKeys = streamedTotals.keys;
@@ -431,7 +448,8 @@ export const readMixInputsAfter = (
       );
       played = yield* runSteps(keptPlayedFinderSteps(kept?.played ?? null, keys), between);
     }
-    const videosRead = from.plays === true || from.playlists !== false || from.streamed;
+    const videosRead =
+      from.plays === true || from.playlists !== false || from.streamed || from.streamedPlays;
     const videos =
       kept !== null && !videosRead
         ? kept.videos

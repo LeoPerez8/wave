@@ -113,9 +113,9 @@ test("a star reaches the next suggestions without paging the Library again", asy
     let songPasses = 0;
     const counted: Store = {
       ...store,
-      mixSongs: Effect.suspend(() => {
+      mixSongsInOrder: Effect.suspend(() => {
         songPasses++;
-        return store.mixSongs;
+        return store.mixSongsInOrder;
       }),
     };
     const source = snapshotOf(counted, Effect.void);
@@ -145,9 +145,9 @@ test("a write that leaves the Library's tracks as they were keeps its array, and
     let songPasses = 0;
     const counted: Store = {
       ...store,
-      mixSongs: Effect.suspend(() => {
+      mixSongsInOrder: Effect.suspend(() => {
         songPasses++;
-        return store.mixSongs;
+        return store.mixSongsInOrder;
       }),
     };
     const source = snapshotOf(counted, Effect.void);

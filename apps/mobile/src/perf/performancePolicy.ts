@@ -22,6 +22,8 @@ export const LIBRARY_SEEDS = [
   "library/LibraryStore.ts#matchingSongs",
   "library/LibraryStore.ts#mixSongs",
   "library/LibraryStore.ts#mixArtists",
+  "library/LibraryStore.ts#mixSongsInOrder",
+  "library/LibraryStore.ts#mixArtistsInOrder",
   "library/LibraryStore.ts#listSortedSongs",
   "library/LibraryStore.ts#listArtists",
   "library/LibraryStore.ts#tasteHistory",
@@ -213,8 +215,11 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
     howOften:
       "On the first read of Home's mix inputs, and after a Library change (a scan, a deleted or edited song): plays and playlist edits keep the songs and artists read (#1553).",
     reason:
-      "Home's mix inputs read each source whole, one read off the JS thread (#1348, #1351), so a build's read count doesn't grow with the Library; sorting and summing run in 8 ms steps. Covered by library/databaseTests/homeMixReads.test.ts, keptMixInputs.test.ts and db/mixInputs.test.ts.",
-    capabilities: ["library/LibraryStore.ts#mixSongs", "library/LibraryStore.ts#mixArtists"],
+      "Home's mix inputs read each source whole, one read off the JS thread (#1348, #1351), so a build's read count doesn't grow with the Library; SQLite orders the songs and artists, and the song list read since the last write is taken with only its genre tags read (#1588); summing runs in 8 ms steps. Covered by library/databaseTests/homeMixReads.test.ts, keptMixInputs.test.ts and db/mixInputs.test.ts.",
+    capabilities: [
+      "library/LibraryStore.ts#mixSongsInOrder",
+      "library/LibraryStore.ts#mixArtistsInOrder",
+    ],
   },
   "home/mixInputs.ts#readMixInputsAfter": {
     howOften:

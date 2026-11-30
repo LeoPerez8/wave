@@ -45,11 +45,15 @@ export const leavingStalledEntry = makeExternalStore<string | null>(null);
  * sight re-read at most every 1.5 s, hidden ones (Home under Now Playing)
  * when they come back. [trackIds]: the tracks played, when known.
  */
-export const playHistoryChanged = (trackIds?: readonly number[]): void => {
+export const playHistoryChanged = (
+  trackIds?: readonly number[],
+  { streamedOnly = false }: { readonly streamedOnly?: boolean } = {},
+): void => {
   playHistoryVersion.update((version) => version + 1);
   publishLibraryChange({
     kind: "plays",
     ...(trackIds === undefined ? {} : { ids: trackIds }),
+    ...(streamedOnly ? { streamedOnly } : {}),
     burst: true,
   });
 };
@@ -181,7 +185,10 @@ export const layer = Layer.effectDiscard(
         if (rowId === null || rowId === undefined) continue;
         // Only a Library song has an id to name; a streamed play (`yt:<videoId>`) has none.
         const played = parseTrackId(step.play.trackId);
-        playHistoryChanged(played?.kind === "library" ? [played.id] : undefined);
+        // A streamed play adds to no Library song's plays (#1588).
+        playHistoryChanged(played?.kind === "library" ? [played.id] : undefined, {
+          streamedOnly: played?.kind === "yt",
+        });
         for (const listener of recordedListeners) listener(step.type);
       }
       playTracker.set(tracker);

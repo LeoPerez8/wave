@@ -17,7 +17,11 @@ import { recordPlay } from "@wave/client/db/playHistory";
 import { createPlaylist } from "@wave/client/db/playlists";
 import { createFastAgainFixture } from "@wave/client/testing/fastAgainFixture";
 
-import { createKeptMixInputs, readMixInputs } from "../src/home/mixInputs.ts";
+// `--before` times a copy of the reader as it was (a file of its own, for comparing runs).
+const before = process.argv.includes("--before");
+const { createKeptMixInputs, readMixInputs } = (await import(
+  before ? "../src/home/mixInputsBefore.ts" : "../src/home/mixInputs.ts"
+)) as typeof import("../src/home/mixInputs.ts");
 import { runTestSync } from "../src/lib/steppedTesting.ts";
 import { loadLibraryStore } from "./fastAgain/store.ts";
 import { median, printMeta } from "./measure.ts";
@@ -85,7 +89,10 @@ try {
     library.push(timed(() => runTestSync(kept.read(store, Effect.void, now))));
     const song = online(i % 3 === 0 ? 50_000 + i : i);
     recordPlay(fixture.db, play(`yt:${song.videoId}`, now - 5 - i), false, song);
-    kept.change({ kind: "plays", burst: true });
+    // As the player says it: from #1588 on a streamed play says it is one, before it named none.
+    kept.change(
+      before ? { kind: "plays", burst: true } : { kind: "plays", streamedOnly: true, burst: true },
+    );
     stream.push(timed(() => runTestSync(kept.read(store, Effect.void, now))));
   }
   printMeta({ runs: RUNS, songs: SIZE, streamed: streamed.length, playlistEntries: PLAYLIST });

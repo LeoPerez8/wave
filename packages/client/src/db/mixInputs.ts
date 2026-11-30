@@ -107,6 +107,32 @@ export const mixSongsInOrder = (db: LibraryDatabase) =>
     ),
     sql`SELECT id, genres FROM tracks WHERE genres IS NOT NULL`,
   );
+
+/**
+ * The song list as `listSongs` read it ([songs]) with `mixSongs`' genre tags, in
+ * `mixSongsInOrder`'s order: songs tied on title, artist and path go by id. Home's mix inputs
+ * take the shared song list this way when no write came after it (#1588).
+ */
+export const mixSongsOfList = (db: LibraryDatabase, songs: ReturnType<typeof songRows>) =>
+  withGenres(db, tiedById(songs), sql`SELECT id, genres FROM tracks WHERE genres IS NOT NULL`);
+
+/** [songs] (in the song list's order) with each run tied on title, artist and path by id. */
+const tiedById = (songs: ReturnType<typeof songRows>) => {
+  const tied = (a: (typeof songs)[number], b: (typeof songs)[number]) =>
+    a.titleSort === b.titleSort && a.artistSort === b.artistSort && a.path === b.path;
+  let out: typeof songs | null = null;
+  for (let start = 0; start < songs.length;) {
+    let end = start + 1;
+    while (end < songs.length && tied(songs[start]!, songs[end]!)) end++;
+    if (end - start > 1) {
+      out ??= [...songs];
+      const run = out.slice(start, end).sort((a, b) => a.id - b.id);
+      out.splice(start, run.length, ...run);
+    }
+    start = end;
+  }
+  return out ?? songs;
+};
 /** Every Library song, as `mixSongsPage` gives them page by page. */
 export const mixSongs = (db: LibraryDatabase, options: { readonly genres?: boolean } = {}) =>
   mixSongsPage(db, 0, options, null);
