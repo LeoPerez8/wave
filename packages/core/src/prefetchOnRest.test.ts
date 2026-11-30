@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { createPrefetchKeeper, PREFETCH_ON_REST, prefetchedDrop, restingStill } from "./index.ts";
+import {
+  createPrefetchKeeper,
+  PREFETCH_ON_REST,
+  prefetchedDrop,
+  preloadIsFor,
+  restingStill,
+} from "./index.ts";
 
 const ALBUM = "/library/album/5";
 const PLAYLIST = "/library/playlist/9";
@@ -104,4 +110,82 @@ test("an adopted screen, one gone, or a drop that would take an open screen alon
   assert.equal(prefetchedDrop(library, "album-2"), null);
   const tabs = { key: "tabs", type: "tab", index: 0, routes: [{ key: "t-1", name: "index" }] };
   assert.equal(prefetchedDrop(tabs, "t-1"), null);
+});
+
+// expo-router's `routePreloaded` names the route a PRELOAD added, not the href it was for.
+const preloadedRoot = (route: object) => ({
+  key: "root",
+  type: "stack",
+  index: 0,
+  routes: [{ key: "tabs", name: "(tabs)" }, route],
+});
+
+test("a preload report is for the href its route names and params spell", () => {
+  const root = preloadedRoot({
+    key: "library-1",
+    name: "library",
+    state: {
+      key: "lib",
+      index: 0,
+      routes: [{ key: "a", name: "album/[id]", params: { id: "5" } }],
+    },
+  });
+  assert.equal(preloadIsFor(root, "library-1", ALBUM), true);
+  assert.equal(
+    preloadIsFor(root, "library-1", `${ALBUM}?from=home`),
+    true,
+    "a query isn't a route",
+  );
+  assert.equal(
+    preloadIsFor(root, "library-1", "/library/album/6"),
+    false,
+    "another album's report",
+  );
+  assert.equal(preloadIsFor(root, "library-1", PLAYLIST), false);
+  assert.equal(preloadIsFor(root, "gone", ALBUM), false);
+});
+
+test("a preload deeper in the tree spells its path from the root, groups and index left out", () => {
+  const root = {
+    key: "root",
+    index: 0,
+    routes: [
+      {
+        key: "tabs",
+        name: "(tabs)",
+        state: {
+          key: "t",
+          type: "tab",
+          index: 0,
+          routes: [
+            {
+              key: "albums",
+              name: "albums",
+              state: {
+                key: "s",
+                type: "stack",
+                index: 0,
+                routes: [
+                  { key: "home", name: "index" },
+                  { key: "album-1", name: "album/[id]", params: { id: "7" } },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    ],
+  };
+  assert.equal(preloadIsFor(root, "album-1", "/albums/album/7"), true);
+  assert.equal(preloadIsFor(root, "album-1", "/library/album/7"), false);
+});
+
+test("a leaf that carries its path is matched by it", () => {
+  const root = preloadedRoot({
+    key: "settings-1",
+    name: "settings",
+    state: { key: "st", index: 0, routes: [{ key: "x", name: "index", path: "/settings" }] },
+  });
+  assert.equal(preloadIsFor(root, "settings-1", "/settings"), true);
+  assert.equal(preloadIsFor(root, "settings-1", ALBUM), false);
 });
