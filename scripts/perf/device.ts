@@ -226,6 +226,23 @@ export const parseAmStart = (text: string): AmStart => ({
   waitTimeMs: number(text, /^WaitTime: (\d+)/m),
 });
 
+/** Resolves the launcher activity, for `am start`. */
+export const RESOLVE_LAUNCHER = (pkg: string): string =>
+  `cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER ${pkg}`;
+
+/**
+ * The `am start` target from `RESOLVE_LAUNCHER`'s output: the launcher activity by component,
+ * since on an emulator whose data has several launcher-icon aliases enabled `am start -p`
+ * resolves none. The package when nothing resolves.
+ */
+export const launcherTarget = (resolved: string, pkg: string): string => {
+  const component = resolved
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .find((line) => line.startsWith(`${pkg}/`));
+  return component === undefined ? `-p ${pkg}` : `-n ${component}`;
+};
+
 /** The installed APK, from `dumpsys package <package>`; null when it isn't installed. */
 export const parsePackage = (
   text: string,

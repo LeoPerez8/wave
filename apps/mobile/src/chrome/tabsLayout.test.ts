@@ -110,6 +110,9 @@ const [{ default: TabsLayout }, { useRememberedPathReads }] = await loadWithStub
     `import { useState } from ${react};
        export const TAB_SCREENS = { detach: false, retain: 3 };
        export const renderTabScreens = () => () => null;
+       const none = [];
+       export const useAttachedTabs = () => none;
+       export const useAttachedOnUi = () => {};
        export const useKeptTabs = (tab) => {
          const [kept, setKept] = useState([]);
          const same = tab === null || kept.includes(tab);

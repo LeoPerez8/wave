@@ -141,3 +141,71 @@ describe("tab switches", () => {
     assert.equal(step.retapped, true);
   });
 });
+
+describe("what the UI thread shows (#1601)", () => {
+  /** Runs [events] from Home; returns each step's `seen`. */
+  const seenOf = (events: readonly TabSwitchEvent<Tab>[], from: Tab = "index") => {
+    let state: TabSwitch<Tab> = startTabSwitch(from);
+    return events.map((event) => {
+      const step = stepTabSwitch(state, event);
+      state = step.state;
+      return step.seen;
+    });
+  };
+  const uiTap = (tab: Tab, at = 0): TabSwitchEvent<Tab> => ({ type: "tap", tab, at, seen: true });
+
+  test("a tap JS heard first moves what the UI thread shows to where the taps are heading", () => {
+    assert.deepEqual(seenOf([tap("library"), tap("songs"), shown("library"), shown("songs")]), [
+      "library",
+      "songs",
+      "songs",
+      "songs",
+    ]);
+  });
+
+  test("a tap the UI thread already showed leaves it alone, and so do the commits after it", () => {
+    assert.deepEqual(seenOf([uiTap("library")]), [null]);
+    // Rapid taps: the UI thread showed each at once; the commits in between don't pull it back.
+    assert.deepEqual(
+      seenOf([
+        uiTap("library"),
+        uiTap("songs"),
+        uiTap("albums"),
+        shown("library"),
+        shown("albums"),
+      ]),
+      [null, null, null, "albums", "albums"],
+    );
+  });
+
+  test("a commit while the UI thread shows a tap JS hasn't heard leaves it alone", () => {
+    const ahead: TabSwitchEvent<Tab> = { type: "shown", tab: "library", at: 0, seenAhead: true };
+    assert.deepEqual(seenOf([uiTap("library"), ahead, uiTap("songs")]), [null, null, null]);
+  });
+
+  test("taps settle on the last tab, whichever thread heard them", () => {
+    const { sent, state } = run([
+      uiTap("library"),
+      uiTap("songs"),
+      uiTap("albums"),
+      shown("library"),
+      shown("albums"),
+    ]);
+    assert.deepEqual(sent, ["library", "albums"]);
+    assert.equal(state.shown, "albums");
+  });
+
+  test("Back or a link moves it to the tab on screen; under a pushed screen it stays", () => {
+    assert.deepEqual(seenOf([shown("songs"), shown(null), shown("library")]), [
+      "songs",
+      null,
+      "library",
+    ]);
+  });
+
+  test("a re-tap the UI thread showed still re-taps", () => {
+    const step = stepTabSwitch(startTabSwitch<Tab>("library"), uiTap("library"));
+    assert.equal(step.retapped, true);
+    assert.equal(step.seen, null);
+  });
+});

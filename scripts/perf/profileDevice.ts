@@ -7,7 +7,15 @@
 // have the app save its profile (SIGUSR1, through profileinstaller's receiver), then
 // `pm dump-profiles --dump-classes-and-methods` (Android 13+) writes it out as text.
 import { mergeProfiles, parseProfileText, type ProfileRules } from "./artProfile.ts";
-import { findNode, parseAmStart, parseCompilation, parseGetprop, type Target } from "./device.ts";
+import {
+  findNode,
+  launcherTarget,
+  parseAmStart,
+  parseCompilation,
+  parseGetprop,
+  RESOLVE_LAUNCHER,
+  type Target,
+} from "./device.ts";
 import type { Device } from "./runner.ts";
 
 const RECEIVER = "androidx.profileinstaller.ProfileInstallReceiver";
@@ -32,6 +40,7 @@ const RESULTS: Readonly<Record<number, string>> = {
 
 /** Time the app gets to write its profile after being told to. */
 const SAVE_MS = 2_000;
+const POLL_MS = 500;
 const UI_DUMP = "/sdcard/wave-profile-ui.xml";
 
 type ProfileAction = "INSTALL_PROFILE" | "SAVE_PROFILE" | "SKIP_FILE";
@@ -175,14 +184,27 @@ export const generateProfiles = async (
   const height = Number(size?.[2] ?? 2340);
   const missed = new Set<string>();
 
+  const target = launcherTarget(await shell(RESOLVE_LAUNCHER(pkg)), pkg);
+  /** Is the app in front? A slow cold start (an emulator under load) outlasts am start's wait. */
+  const inFront = async (): Promise<boolean> =>
+    (
+      await shell("dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity'")
+    ).includes(`${pkg}/`);
   const launch = async (): Promise<void> => {
     await shell(`am force-stop ${pkg}`);
     const started = parseAmStart(
       await shell(
-        `am start -W -S -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p ${pkg}`,
+        `am start -W -S -a android.intent.action.MAIN -c android.intent.category.LAUNCHER ${target}`,
       ),
     );
-    if (started.status !== "ok") throw new Error(`Couldn't launch ${pkg} (${started.status}).`);
+    if (started.status === "timeout") {
+      for (let waited = 0; waited <= options.launchSettleMs; waited += POLL_MS) {
+        if (await inFront()) break;
+        await device.sleep(POLL_MS);
+      }
+      if (!(await inFront())) throw new Error(`Couldn't launch ${pkg} (timeout).`);
+    } else if (started.status !== "ok")
+      throw new Error(`Couldn't launch ${pkg} (${started.status ?? "no status"}).`);
     await device.sleep(options.launchSettleMs);
   };
 

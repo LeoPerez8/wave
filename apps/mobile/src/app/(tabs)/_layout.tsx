@@ -10,7 +10,13 @@ import Animated from "react-native-reanimated";
 import { BACKDROP, ChromeProvider } from "@/chrome/chrome";
 import { TabBar } from "@/chrome/TabBar";
 import { useTabEntry } from "@/chrome/tabEntry";
-import { renderTabScreens, TAB_SCREENS, useKeptTabs } from "@/chrome/tabScreens";
+import {
+  renderTabScreens,
+  TAB_SCREENS,
+  useAttachedOnUi,
+  useAttachedTabs,
+  useKeptTabs,
+} from "@/chrome/tabScreens";
 import { useTabSwitches } from "@/chrome/tabSwitches";
 import { openNowPlaying } from "@/nowPlaying/sheet";
 import { useRenderCount } from "@/perf/perf";
@@ -44,12 +50,13 @@ export default memo(function TabsLayout() {
   useRenderCost("TabsLayout");
   const bar = useTabBar();
   const entry = useTabEntry();
-  const switches = useTabSwitches(entry.enter);
+  const switches = useTabSwitches(entry.enter, TAB_SCREENS.uiSwitch);
   const [kept, setKept] = useState<readonly TabBarTab[]>(NONE_KEPT);
+  const [attached, setAttached] = useState<readonly TabBarTab[]>(NONE_KEPT);
   return (
     <>
-      <FollowTab bar={bar} shown={switches.shown} onKept={setKept} />
-      <TabsShown kept={kept} entryStyle={entry.style} onTabTap={switches.tap} />
+      <FollowTab bar={bar} shown={switches.shown} onKept={setKept} onAttached={setAttached} />
+      <TabsShown kept={kept} attached={attached} entryStyle={entry.style} onTabTap={switches.tap} />
     </>
   );
 });
@@ -58,20 +65,23 @@ const NONE_KEPT: readonly TabBarTab[] = [];
 
 /**
  * Follows the route for the tabs layout and renders nothing, so a tab switch renders only it:
- * tells the tab switches which tab shows, hands the layout the kept tabs when they change, and
- * sends a tab taken off the bar to Home.
+ * tells the tab switches which tab shows, hands the layout the kept tabs and those the UI thread
+ * switches (`ui-switch`, #1601) when they change, and sends a tab taken off the bar to Home.
  */
 function FollowTab({
   bar,
   shown,
   onKept,
+  onAttached,
 }: {
   bar: TabBarTabs;
   shown: (tab: TabBarTab | null) => void;
   onKept: (kept: readonly TabBarTab[]) => void;
+  onAttached: (attached: readonly TabBarTab[]) => void;
 }): null {
   const tab = tabOfPath(usePathname());
   const kept = useKeptTabs(tab, bar);
+  const attached = useAttachedTabs(tab, kept);
   useLayoutEffect(() => {
     shown(tab);
   }, [tab, shown]);
@@ -79,6 +89,9 @@ function FollowTab({
   useLayoutEffect(() => {
     onKept(kept);
   }, [kept, onKept]);
+  useLayoutEffect(() => {
+    onAttached(attached);
+  }, [attached, onAttached]);
   // The tab showing was taken off the bar: Home, which can't go, takes over.
   const gone = tab !== null && !bar.includes(tab);
   useEffect(() => {
@@ -90,6 +103,8 @@ function FollowTab({
 type TabsShownProps = {
   /** The tabs kept mounted (`useKeptTabs`). */
   kept: readonly TabBarTab[];
+  /** The kept tabs the UI thread switches (`useAttachedTabs`). */
+  attached: readonly TabBarTab[];
   /** The tab screens' entry motion (`useTabEntry`). */
   entryStyle: ReturnType<typeof useTabEntry>["style"];
   onTabTap: ComponentProps<typeof TabBar>["onTabTap"];
@@ -101,10 +116,16 @@ type TabsShownProps = {
  * did (#1439). The navigator's route reads are remembered at the root
  * (`useRememberedPathReads`, #1486, #1606).
  */
-const TabsShown = memo(function TabsShown({ kept, entryStyle, onTabTap }: TabsShownProps) {
+const TabsShown = memo(function TabsShown({
+  kept,
+  attached,
+  entryStyle,
+  onTabTap,
+}: TabsShownProps) {
   useRenderCount("TabsShown");
   const background = useThemeColor("background");
-  const renderTabs = useMemo(() => renderTabScreens(kept), [kept]);
+  const renderTabs = useMemo(() => renderTabScreens(kept, TAB_SCREENS, attached), [kept, attached]);
+  useAttachedOnUi(attached);
   const selecting = useIsSelecting();
   return (
     <ChromeProvider tabBar>
