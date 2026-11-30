@@ -62,3 +62,35 @@ export const sheetTap = ({ heldMs, dx, dy, longPressMs, slop }: SheetTouch): boo
   "worklet";
   return heldMs < longPressMs && Math.abs(dx) < slop && Math.abs(dy) < slop;
 };
+
+/** Within this much of a press's lift, a UI tap's stamp is that touch's (clock rounding), in ms. */
+const UI_TAP_STAMP_SLACK_MS = 10;
+
+export interface PressAfterUiTap {
+  /** Taps the UI thread took on the surface so far. */
+  readonly taps: number;
+  /** How many of them the surface's presses have answered. */
+  readonly taken: number;
+  /** When the UI thread took the latest (`performance.now()`, the touch's clock), in ms. */
+  readonly tappedAt: number;
+  /** The press's lift (its event's native timestamp); not finite for an activation with no touch. */
+  readonly liftedAt: number;
+}
+
+/**
+ * Whether the press under a UI-thread tap (the mini player's, the close handle's) is one the UI
+ * thread already acted on, so it does nothing more (#1604), and how many taps are answered after
+ * it. Each press answers one tap of its own surface. A screen reader's activation has no touch and
+ * always runs. A tap the UI thread took before this press's lift belongs to an earlier touch whose
+ * press never came: it and any others pending are dropped, and the press runs.
+ */
+export const pressAfterUiTap = ({
+  taps,
+  taken,
+  tappedAt,
+  liftedAt,
+}: PressAfterUiTap): { readonly follows: boolean; readonly taken: number } => {
+  if (!Number.isFinite(liftedAt) || taps <= taken) return { follows: false, taken };
+  if (tappedAt < liftedAt - UI_TAP_STAMP_SLACK_MS) return { follows: false, taken: taps };
+  return { follows: true, taken: taken + 1 };
+};

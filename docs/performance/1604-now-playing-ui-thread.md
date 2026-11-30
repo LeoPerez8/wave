@@ -19,8 +19,14 @@ the family session measures #1599's branch against 0.93.0 and `main`. The Xiaomi
   delay, within the drag slop), runs the worklet, then fails itself. A Tap gesture can't be used:
   its activation at the lift makes RNGH's root intercept the UP, so `Press` gets no `onPress` and
   the root never hears the lift the timing line counts from.
-- The press under the tap still fires; `pressFollowsUiTap()` (a counter the worklet bumps) makes it
-  do nothing when the UI thread took the tap. A screen reader's activation goes on as before.
+- The press under the tap still fires; `pressFollowsUiTap(surface, lift)` makes it do nothing when
+  the UI thread took that touch's tap. Each surface (mini player, close handle) keeps its own count
+  of UI taps and the latest one's time; Core's `pressAfterUiTap` answers one tap per press, and
+  drops a tap taken before the press's lift (its press never came). A screen reader's activation
+  has no touch and goes on as before.
+- JS still has the last word on a long-press menu's claim: a swipe up whose drag or release JS
+  follows after a menu took the touch falls back (Core's `refused` step), and JS leaves the UI
+  thread's phase alone while a spring the UI started is still unfollowed.
 - The open's first frame counts from the UI thread's start (`timingUiStarted`, #1600). The close
   handle's close does the same.
 - `scripts/perf/metrics.ts`: the `nowPlaying.motion` phase now counts from when the UI thread moved

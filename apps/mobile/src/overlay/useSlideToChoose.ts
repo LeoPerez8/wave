@@ -4,7 +4,7 @@ import { useContext, useEffect, useEffectEvent, useState } from "react";
 import { CELL } from "@/catalog/grid";
 import { heldTouchStart, onHeldTouch } from "@/motion/heldTouch";
 import { measureRect, type Measurable } from "@/motion/measureRect";
-import { captureOverlayTouch, OverlayId } from "./overlay";
+import { captureOverlayTouch, OverlayId, whenOverlayOpens } from "./overlay";
 import { createSlideToChoose } from "./slideToChoose";
 
 /** How far the held finger must slide before it chooses anything (Android's touch slop). */
@@ -60,33 +60,45 @@ export function useSlideToChoose(choose: (index: number) => void): SlideToChoose
   });
 
   useEffect(() => {
-    const start = heldTouchStart();
-    if (start === null) return undefined;
-    const measure = async () => {
-      const count = Math.max(-1, ...nodes.entries.keys()) + 1;
-      const [viewport, ...rects] = await Promise.all([
-        measureRect(nodes.list),
-        ...Array.from({ length: count }, (_, index) => measureRect(nodes.entries.get(index))),
-      ]);
-      return { entries: rects, viewport };
+    let stopSlide = (): void => {};
+    // A card prepared during the hold (#1611) mounts its content before the row holds the
+    // finger and opens it: the slide starts then, with the finger and the card as they are.
+    const arm = (): void => {
+      const start = heldTouchStart();
+      if (start === null) return;
+      const measure = async () => {
+        const count = Math.max(-1, ...nodes.entries.keys()) + 1;
+        const [viewport, ...rects] = await Promise.all([
+          measureRect(nodes.list),
+          ...Array.from({ length: count }, (_, index) => measureRect(nodes.entries.get(index))),
+        ]);
+        return { entries: rects, viewport };
+      };
+      const slide = createSlideToChoose({
+        start,
+        slop: SLOP,
+        measure,
+        active: overlayId === undefined ? () => true : captureOverlayTouch(overlayId),
+        highlight: setUnderFinger,
+        tick: () => void Haptics.selectionAsync(),
+        choose: onChoose,
+      });
+      const unsubscribe = onHeldTouch((event) => {
+        slide.handle(event);
+        if (event.type !== "move") unsubscribe();
+      });
+      stopSlide = () => {
+        unsubscribe();
+        slide.cancel();
+      };
     };
-    const slide = createSlideToChoose({
-      start,
-      slop: SLOP,
-      measure,
-      active: overlayId === undefined ? () => true : captureOverlayTouch(overlayId),
-      highlight: setUnderFinger,
-      tick: () => void Haptics.selectionAsync(),
-      choose: onChoose,
-    });
-    const unsubscribe = onHeldTouch((event) => {
-      slide.handle(event);
-      if (event.type !== "move") unsubscribe();
-    });
+    let stopWaiting = (): void => {};
+    if (overlayId === undefined) arm();
+    else stopWaiting = whenOverlayOpens(overlayId, arm);
 
     return () => {
-      unsubscribe();
-      slide.cancel();
+      stopWaiting();
+      stopSlide();
     };
   }, [nodes, overlayId]);
 

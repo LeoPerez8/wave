@@ -112,8 +112,11 @@ const [{ MiniPlayer }] = await loadWithStubs<[typeof import("./MiniPlayer.tsx")]
       export const menuTouchOwnership = { get: () => owner, allows: () => true };
       export const observeMenuTouchOwnership = () => () => {};
     `),
+    "@/nowPlaying/uiTap": stubModule(`export const useUiTap = () => ({});`),
     "@/nowPlaying/sheet": stubModule(`
       export const beginNowPlayingDrag = () => {}, endNowPlayingDrag = () => {};
+      export const beginNowPlayingDragOnUi = () => {}, endNowPlayingDragOnUi = () => {};
+      export const pressFollowsUiTap = () => false, tapOpenNowPlayingOnUi = () => {};
       export const sheetHeight = { get: () => 800 }, sheetOffset = { set: () => {} };
     `),
     "./actions": stubModule(`

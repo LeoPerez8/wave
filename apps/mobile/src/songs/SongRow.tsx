@@ -4,6 +4,7 @@ import IconCircleCheckFilled from "@tabler/icons-react-native/IconCircleCheckFil
 import IconFileOff from "@tabler/icons-react-native/IconFileOff";
 import IconStarFilled from "@tabler/icons-react-native/IconStarFilled";
 import { swipeActionLabels, type RowMenuAction, type RowSwipeSide } from "@wave/core";
+import * as Haptics from "expo-haptics";
 import { memo, useCallback, useMemo, type ReactNode } from "react";
 import Animated from "react-native-reanimated";
 import {
@@ -53,6 +54,11 @@ export interface SongRowActions {
   readonly addedByInitial?: string | undefined;
   /** Their photo, shown in place of [addedByInitial]; null or absent shows the initial. */
   readonly addedByPhotoUrl?: string | null | undefined;
+  /**
+   * The long press only opens a menu, prepared during the hold (`Press`'s `preparesMenu`, #1611).
+   * Settings' Touch sample turns it off: its handler also ends the fill, at the delay.
+   */
+  readonly preparesMenu?: boolean | undefined;
 }
 
 const NO_ACTIONS: readonly AccessibilityActionInfo[] = [];
@@ -65,8 +71,12 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
   const { extraActions = NO_ACTIONS, onExtraAction } = props;
   const { language } = useLocalisation();
   const press = useCallback(() => onPress(rowKey), [onPress, rowKey]);
-  // Its menu, prepared during the hold (`Press`'s `preparesMenu`, #1611), which gives the haptic.
-  const longPress = useCallback(() => onLongPress?.(rowKey), [onLongPress, rowKey]);
+  const preparesMenu = props.preparesMenu ?? true;
+  // A menu prepared during the hold (#1611) gets its haptic from `Press`; any other at the delay.
+  const longPress = useCallback(() => {
+    if (!preparesMenu) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    onLongPress?.(rowKey);
+  }, [onLongPress, rowKey, preparesMenu]);
   const extra = useCallback(
     (event: AccessibilityActionEvent) => onExtraAction?.(rowKey, event.nativeEvent.actionName),
     [onExtraAction, rowKey],
@@ -120,7 +130,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
       disabled={props.disabled}
       onPress={press}
       onLongPress={onLongPress === undefined || props.selecting ? undefined : longPress}
-      preparesMenu
+      preparesMenu={preparesMenu}
       {...actions}
       depth={0.015}
     >

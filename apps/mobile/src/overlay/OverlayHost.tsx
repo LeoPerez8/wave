@@ -303,6 +303,8 @@ function OverlayCard({
   // A prepared card (#1611): at the delay, counted from the finger down on the frame clock, the
   // UI thread fades the veil in, and the card too once it is laid out where it settles.
   const veilShown = useSharedValue(0);
+  // Set as the veil's fade starts: `veilShown` reads 0 until its animation's first step.
+  const veilStarted = useSharedValue(0);
   const placed = useSharedValue(0);
   const armed = useSharedValue(1);
   const [hold] = useState(() => (hidden ? entry.hold : undefined));
@@ -315,8 +317,11 @@ function OverlayCard({
       const tick = (at: number): void => {
         if (armed.get() === 0) return;
         if (at >= due) {
-          const veil = veilShown.get() === 0;
-          if (veil) veilShown.set(withTiming(1, { duration: TAP_ANIMATION_MS, easing: EASE }));
+          const veil = veilStarted.get() === 0;
+          if (veil) {
+            veilStarted.set(1);
+            veilShown.set(withTiming(1, { duration: TAP_ANIMATION_MS, easing: EASE }));
+          }
           const card = placed.get() === 1;
           if (card) progress.set(withTiming(1, { duration: TAP_ANIMATION_MS, easing: EASE }));
           if (veil || card) scheduleOnRN(shown, at, card);
@@ -327,7 +332,7 @@ function OverlayCard({
       requestAnimationFrame(tick);
     });
     return () => armed.set(0);
-  }, [hold, armed, veilShown, placed, progress]);
+  }, [hold, armed, veilShown, veilStarted, placed, progress]);
   useLayoutEffect(() => {
     if (!measured) return undefined;
     placed.set(1);
@@ -358,11 +363,14 @@ function OverlayCard({
     }
   }, [measured, frontmost, hidden, entry.closing]);
 
-  // Rendered once: opening a prepared card re-renders the card around it, not its content.
-  const content = useMemo(
-    () => entry.request.render(() => closeOverlay(entry.id)),
-    [entry.request, entry.id],
+  // A prepared card's content is rendered once: opening it re-renders the card around it, not
+  // its content. Any other card renders it with the card, as `render` may read other state.
+  const [keepsContent] = useState(hidden);
+  const kept = useMemo(
+    () => (keepsContent ? entry.request.render(() => closeOverlay(entry.id)) : null),
+    [keepsContent, entry.request, entry.id],
   );
+  const content = keepsContent ? kept : entry.request.render(() => closeOverlay(entry.id));
 
   const veilStyle = useAnimatedStyle(() => ({
     opacity: Math.max(progress.get(), veilShown.get()),

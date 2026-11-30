@@ -228,13 +228,48 @@ export const dismissTopOverlay = (): boolean => {
   return list.length > 0;
 };
 
-/** The card's search field reports whether it is open. */
-export const setOverlaySearch = (id: number, search: OverlayEntry["search"]): void =>
+/**
+ * The card's search field reports whether it is open. A prepared card's content reports while
+ * it is still hidden (#1611): the card carries it as it opens.
+ */
+export const setOverlaySearch = (id: number, search: OverlayEntry["search"]): void => {
+  const card = prepared.get();
+  if (card?.id === id) {
+    if (card.search !== search) prepared.set({ ...card, search });
+    return;
+  }
   entries.update((list) =>
     list.some((entry) => entry.id === id && entry.search !== search)
       ? list.map((entry) => (entry.id === id ? { ...entry, search } : entry))
       : list,
   );
+};
+
+/**
+ * Runs [run] once the card [id] is open: now, unless it is a card prepared during a hold (#1611),
+ * which content mounts before it opens; then when `revealPreparedFrom` opens it, after the
+ * finger is held and the card is frontmost. Never, if it is dropped first. Gives the function
+ * that stops waiting.
+ */
+export const whenOverlayOpens = (id: number, run: () => void): (() => void) => {
+  if (prepared.get()?.id !== id) {
+    run();
+    return () => {};
+  }
+  const stop = (): void => {
+    stopEntries();
+    stopPrepared();
+  };
+  const stopEntries = entries.subscribe(() => {
+    if (!entries.get().some((entry) => entry.id === id)) return;
+    stop();
+    run();
+  });
+  const stopPrepared = prepared.subscribe(() => {
+    if (prepared.get()?.id !== id && !entries.get().some((entry) => entry.id === id)) stop();
+  });
+  return stop;
+};
 
 /** Whether a card is open now (one fading out doesn't count). */
 export const isOverlayOpen = (): boolean => entries.get().some((entry) => !entry.closing);
