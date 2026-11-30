@@ -38,6 +38,7 @@ const stubs: Record<string, string> = {
     export const timingTransitionEnd = (id) => mark("end", id);
     export const timingResponse = (id) => mark("response", id);
     export const timingDispatched = () => mark("dispatch", 0);
+    export const timingUiStarted = (id) => mark("ui", id);
     export const timingSurfaceCommitted = (id, ends = true) => {
       mark("response", id);
       requestAnimationFrame(() => {
@@ -51,7 +52,13 @@ const stubs: Record<string, string> = {
     export const makeMutable = (value) => { let v = value; return { get: () => v, set: (n) => { v = n; } }; };
     export const withSpring = (to) => to;
   `),
-  "react-native-worklets": stub(`export const scheduleOnRN = (run, ...args) => run(...args);`),
+  "react-native-worklets": stub(`
+    export const scheduleOnRN = (run, ...args) => run(...args);
+    export const createSynchronizable = (value) => {
+      let v = value;
+      return { getDirty: () => v, getBlocking: () => v, setBlocking: (n) => { v = n; } };
+    };
+  `),
   "@/overlay/overlay": stub(`export const dismissAllOverlays = () => {};`),
   "@/perf/perf": stub(`export const perfMark = () => {};`),
 };

@@ -26,6 +26,7 @@ import { Text, View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, {
   Easing,
+  type SharedValue,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
@@ -48,10 +49,16 @@ import { Press } from "@/motion/Press";
 import { menuTouchOwnership, observeMenuTouchOwnership } from "@/motion/heldTouch";
 import {
   beginNowPlayingDrag,
+  beginNowPlayingDragOnUi,
   endNowPlayingDrag,
+  endNowPlayingDragOnUi,
+  pressFollowsUiTap,
   sheetHeight,
   sheetOffset,
+  tapOpenNowPlayingOnUi,
 } from "@/nowPlaying/sheet";
+import { useUiTap } from "@/nowPlaying/uiTap";
+import { useLongPressDelayMs } from "@/settings/longPressDelay";
 
 import { skipToNext, skipToPrevious, togglePlayPause } from "./actions";
 import { playbackState } from "./Player";
@@ -93,16 +100,6 @@ const beginOpen = (revision: number) => {
   if (menuTouchOwnership.allows(revision)) beginNowPlayingDrag();
 };
 
-const finishOpen = (
-  revision: number,
-  translationY: number,
-  velocityY: number,
-  canceled: boolean,
-) => {
-  if (!menuTouchOwnership.allows(revision)) return;
-  endNowPlayingDrag(canceled ? 0 : translationY, canceled ? 0 : velocityY);
-};
-
 // Separate selectors, so position ticks don't re-render the mini player.
 const usePlaybackField = <K extends "item" | "playWhenReady">(key: K) =>
   useSyncExternalStore(playbackState.subscribe, () => playbackState.get()[key]);
@@ -112,7 +109,10 @@ const songLoaded = () => playbackState.get().item !== null;
 type Props = {
   /** `nativeID` of the view behind the mini player, for the glass. */
   backdropId: string;
-  /** Opens Now Playing. */
+  /**
+   * Opens Now Playing, for a press the UI thread didn't take first (a screen reader's): a tap
+   * opens it from the UI thread (#1604).
+   */
   onOpen: () => void;
 };
 
@@ -227,6 +227,7 @@ export const MiniPlayer = memo(function MiniPlayer({ backdropId, onOpen }: Props
       "worklet";
       const revision = openRevision.get();
       if (!playerTouchAllowed(ownership.get(), revision)) return;
+      beginNowPlayingDragOnUi();
       scheduleOnRN(beginOpen, revision);
     },
     onUpdate: (event) => {
@@ -239,7 +240,11 @@ export const MiniPlayer = memo(function MiniPlayer({ backdropId, onOpen }: Props
       "worklet";
       const revision = openRevision.get();
       if (!playerTouchAllowed(ownership.get(), revision)) return;
-      scheduleOnRN(finishOpen, revision, event.translationY, event.velocityY, event.canceled);
+      // The settle spring starts here, on the UI thread; JS follows (#1604).
+      endNowPlayingDragOnUi(
+        event.canceled ? 0 : event.translationY,
+        event.canceled ? 0 : event.velocityY,
+      );
     },
   });
 
@@ -269,7 +274,12 @@ export const MiniPlayer = memo(function MiniPlayer({ backdropId, onOpen }: Props
             <View className="flex-1 overflow-hidden" style={{ borderRadius: RADIUS }}>
               <GestureDetector gesture={pan}>
                 <Animated.View className="flex-1 flex-row items-center" style={contentStyle}>
-                  <MiniPlayerSong onOpen={onOpen} pill={pill} heldUp={heldUp} />
+                  <MiniPlayerSong
+                    onOpen={onOpen}
+                    pill={pill}
+                    heldUp={heldUp}
+                    tapEnabled={pansEnabled}
+                  />
                 </Animated.View>
               </GestureDetector>
               {heldUp && (
@@ -306,6 +316,14 @@ type SongProps = {
   pill: RefObject<ComponentRef<typeof View> | null>;
   /** Whether the network holds the song up: its thumbnail loses its colour. */
   heldUp: boolean;
+  /** Off while a long-press menu owns the touch. */
+  tapEnabled: SharedValue<boolean>;
+};
+
+/** A tap on the song opens Now Playing from the UI thread, before JS hears the press (#1604). */
+const tapOpen = (): void => {
+  "worklet";
+  tapOpenNowPlayingOnUi();
 };
 
 /**
@@ -313,8 +331,15 @@ type SongProps = {
  * which open Now Playing, and the play/pause and next buttons. The only part a song change,
  * play or pause renders (#1533).
  */
-const MiniPlayerSong = memo(function MiniPlayerSong({ onOpen, pill, heldUp }: SongProps) {
+const MiniPlayerSong = memo(function MiniPlayerSong({
+  onOpen,
+  pill,
+  heldUp,
+  tapEnabled,
+}: SongProps) {
   const { strings } = useLocalisation();
+  const longPressMs = useLongPressDelayMs();
+  const tap = useUiTap({ enabled: tapEnabled, longPressMs, slop: DRAG_SLOP, onTap: tapOpen });
   useRenderCount("MiniPlayerSong");
   // Its own name, so a song change's span isn't read as the whole pill's.
   const renderEnd = useOwnRenderCost("MiniPlayerSong");
@@ -331,38 +356,42 @@ const MiniPlayerSong = memo(function MiniPlayerSong({ onOpen, pill, heldUp }: So
 
   return (
     <>
-      <Press
-        accessibilityRole="button"
-        accessibilityLabel={strings.playbackText.nowPlayingValueValue(title, subtitle)}
-        accessibilityHint={strings.playbackText.opensNowPlaying}
-        accessibilityActions={[
-          { name: "next", label: strings.playbackText.nextTrack },
-          { name: "previous", label: strings.playbackText.previousTrack },
-        ]}
-        onAccessibilityAction={(event) =>
-          skip(event.nativeEvent.actionName === "next" ? "next" : "previous")
-        }
-        onPress={onOpen}
-        onLongPress={openPlayingActions}
-        highlightAs={{ view: pill, radius: RADIUS }}
-        haptic="selection"
-        depth={0.015}
-        className="flex-1 flex-row items-center self-stretch"
-        style={{ gap: CELL * 1.5, paddingLeft: ART_INSET }}
-      >
-        {/* Held up by the network, the thumbnail loses its colour, at its full size. */}
-        <View style={heldUp ? HELD_UP_THUMB : undefined}>
-          <Artwork uri={item.artworkUri ?? undefined} size={ART} radius={ART_RADIUS} />
-        </View>
-        <View className="flex-1">
-          <Text numberOfLines={1} className="font-sans text-body font-medium text-foreground">
-            {title}
-          </Text>
-          <Text numberOfLines={1} className="font-sans text-body text-secondary">
-            {subtitle}
-          </Text>
-        </View>
-      </Press>
+      <GestureDetector gesture={tap}>
+        <Press
+          accessibilityRole="button"
+          accessibilityLabel={strings.playbackText.nowPlayingValueValue(title, subtitle)}
+          accessibilityHint={strings.playbackText.opensNowPlaying}
+          accessibilityActions={[
+            { name: "next", label: strings.playbackText.nextTrack },
+            { name: "previous", label: strings.playbackText.previousTrack },
+          ]}
+          onAccessibilityAction={(event) =>
+            skip(event.nativeEvent.actionName === "next" ? "next" : "previous")
+          }
+          onPress={() => {
+            if (!pressFollowsUiTap()) onOpen();
+          }}
+          onLongPress={openPlayingActions}
+          highlightAs={{ view: pill, radius: RADIUS }}
+          haptic="selection"
+          depth={0.015}
+          className="flex-1 flex-row items-center self-stretch"
+          style={{ gap: CELL * 1.5, paddingLeft: ART_INSET }}
+        >
+          {/* Held up by the network, the thumbnail loses its colour, at its full size. */}
+          <View style={heldUp ? HELD_UP_THUMB : undefined}>
+            <Artwork uri={item.artworkUri ?? undefined} size={ART} radius={ART_RADIUS} />
+          </View>
+          <View className="flex-1">
+            <Text numberOfLines={1} className="font-sans text-body font-medium text-foreground">
+              {title}
+            </Text>
+            <Text numberOfLines={1} className="font-sans text-body text-secondary">
+              {subtitle}
+            </Text>
+          </View>
+        </Press>
+      </GestureDetector>
       <View className="flex-row" style={{ paddingRight: CELL / 2 }}>
         <IconButton
           icon={playing ? IconPlayerPauseFilled : IconPlayerPlayFilled}

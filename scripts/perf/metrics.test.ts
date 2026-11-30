@@ -199,6 +199,22 @@ describe("stepMetrics", () => {
     });
   });
 
+  it("times Now Playing's motion from when the UI thread moved, not when JS heard of it (#1604)", () => {
+    const metrics = stepMetrics({
+      frames,
+      summary: SUMMARY,
+      flush: flush([
+        { kind: "touch", eventAt: 1_000, at: 1_010 },
+        { kind: "mark", name: "nowPlaying.step", detail: "tap", at: 1_150 },
+        // The sheet moved at 1_020; JS was busy for 130 ms more.
+        { kind: "mark", name: "nowPlaying.motion", detail: "130", at: 1_150 },
+      ]),
+      expect: undefined,
+      phases: ["nowPlaying.step", "nowPlaying.motion"],
+    });
+    assert.deepEqual(metrics.phasesMs, { "nowPlaying.step": 150, "nowPlaying.motion": 20 });
+  });
+
   it("keeps each component's longest render span after the touch (#1533)", () => {
     const metrics = stepMetrics({
       frames,

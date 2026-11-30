@@ -30,6 +30,7 @@ const FLICK_MIN_DISTANCE = 16;
  * cancels it, even past the distance.
  */
 export const settleSheet = ({ from, offset, velocity, height }: SheetDrag): SheetState => {
+  "worklet";
   const other: SheetState = from === "open" ? "closed" : "open";
   // Distance and speed toward the other state.
   const travel = from === "open" ? offset : height - offset;
@@ -38,4 +39,26 @@ export const settleSheet = ({ from, offset, velocity, height }: SheetDrag): Shee
   const far = travel >= height * DISTANCE_FRACTION;
   const flick = speed >= FLICK_VELOCITY && travel >= FLICK_MIN_DISTANCE;
   return far || flick ? other : from;
+};
+
+export interface SheetTouch {
+  /** How long the finger was down, in ms. */
+  readonly heldMs: number;
+  /** How far the lift is from where the finger went down, in dp. */
+  readonly dx: number;
+  readonly dy: number;
+  /** The press's long-press delay: held this long, the touch is the long press's. */
+  readonly longPressMs: number;
+  /** The travel at which the surface's drags take the touch over, in dp. */
+  readonly slop: number;
+}
+
+/**
+ * Whether a finger that just lifted off the mini player or the sheet's close handle tapped it:
+ * the UI thread starts the sheet's spring on it, before JS hears the press (#1604). It agrees with
+ * the press under it: lifted before its long press, and not moved as far as a drag.
+ */
+export const sheetTap = ({ heldMs, dx, dy, longPressMs, slop }: SheetTouch): boolean => {
+  "worklet";
+  return heldMs < longPressMs && Math.abs(dx) < slop && Math.abs(dy) < slop;
 };

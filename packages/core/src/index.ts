@@ -221,8 +221,8 @@ export type {
   SchemeAmount,
 } from "./palette.ts";
 export { pixelPalette } from "./pixelPalette.ts";
-export { settleSheet } from "./sheet.ts";
-export type { SheetDrag, SheetState } from "./sheet.ts";
+export { settleSheet, sheetTap } from "./sheet.ts";
+export type { SheetDrag, SheetState, SheetTouch } from "./sheet.ts";
 export {
   reorderGridShift,
   reorderGridTarget,
@@ -1170,7 +1170,7 @@ export type {
 } from "./artistPageLookup.ts";
 export { similarArtistLinks } from "./similarArtistLinks.ts";
 export type { SimilarArtistLink } from "./similarArtistLinks.ts";
-export type { SheetEvent, SheetPhase, SheetStep } from "./sheetLifecycle.ts";
+export type { SheetEvent, SheetPhase, SheetSpring, SheetStep } from "./sheetLifecycle.ts";
 export {
   artistSeparator,
   joinArtists,

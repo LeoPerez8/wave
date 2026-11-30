@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { settleSheet } from "./index.ts";
+import { settleSheet, sheetTap } from "./index.ts";
 
 // Now Playing as tall as the S24+ window, in dp.
 const height = 900;
@@ -41,5 +41,29 @@ describe("settleSheet", () => {
 
   test("pulling back down while opening closes it again", () => {
     assert.equal(settleSheet({ from: "closed", offset: 300, velocity: 1200, height }), "closed");
+  });
+});
+
+describe("sheetTap", () => {
+  // The mini player's long-press delay and its drag slop, as the app passes them.
+  const rule = { longPressMs: 250, slop: 12 };
+
+  test("a finger lifted quickly where it went down is a tap", () => {
+    assert.equal(sheetTap({ ...rule, heldMs: 60, dx: 2, dy: -3 }), true);
+  });
+
+  test("a finger held to the long press is the long press's, not a tap", () => {
+    assert.equal(sheetTap({ ...rule, heldMs: 250, dx: 0, dy: 0 }), false);
+    assert.equal(sheetTap({ ...rule, heldMs: 249, dx: 0, dy: 0 }), true);
+  });
+
+  test("a finger that travelled past the slop is a drag, not a tap", () => {
+    assert.equal(sheetTap({ ...rule, heldMs: 60, dx: 12, dy: 0 }), false);
+    assert.equal(sheetTap({ ...rule, heldMs: 60, dx: 0, dy: -12 }), false);
+    assert.equal(sheetTap({ ...rule, heldMs: 60, dx: 8, dy: 8 }), true);
+  });
+
+  test("a lift stamped before its touch (a clock step) still counts as quick", () => {
+    assert.equal(sheetTap({ ...rule, heldMs: -5, dx: 0, dy: 0 }), true);
   });
 });

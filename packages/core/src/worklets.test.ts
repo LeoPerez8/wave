@@ -24,8 +24,11 @@ import {
   reorderTarget,
   rowSwipeArmed,
   scrubPosition,
+  settleSheet,
+  sheetTap,
   sleepTimerLabelSeconds,
   sleepTimerRemaining,
+  stepNowPlayingSheet,
 } from "./index.ts";
 
 // The app calls these on the UI thread, inside Reanimated worklets: the
@@ -33,7 +36,8 @@ import {
 // photo, the Lyrics view's karaoke while a line is sung, the mini player's
 // pans while a long-press menu may own the touch, a playlist's Go to Suggestions pill
 // while the list scrolls, and Up Next or the
-// Playlists list while a row or tile is dragged. The worklets Babel plugin copies a function to the
+// Playlists list while a row or tile is dragged, and Now Playing's sheet as a tap or a drag's
+// release starts its spring (#1604). The worklets Babel plugin copies a function to the
 // UI thread only when its body starts with the "worklet" directive; calling
 // any other function there throws. Node ignores the directive, so these tests
 // are the only check short of running the app.
@@ -60,8 +64,11 @@ const onUiThread = {
   reorderTarget,
   rowSwipeArmed,
   scrubPosition,
+  settleSheet,
+  sheetTap,
   sleepTimerLabelSeconds,
   sleepTimerRemaining,
+  stepNowPlayingSheet,
 };
 
 const startsWithWorkletDirective = (fn: (...args: never[]) => unknown): boolean =>

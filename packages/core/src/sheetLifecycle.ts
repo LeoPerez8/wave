@@ -17,17 +17,20 @@ import type { SheetState } from "./sheet.ts";
  */
 export type SheetPhase = "hidden" | "opening" | "open" | "drag" | "closing";
 
+/** A spring that moves the sheet (see `SheetStep.spring`). */
+export type SheetSpring = "rise" | "open" | "closed";
+
 export type SheetEvent =
   /** The mini player was tapped. */
-  | { readonly type: "tap" }
+  | { readonly type: "tap"; readonly running?: SheetSpring }
   /** A swipe up on the mini player started moving the sheet. */
   | { readonly type: "dragBegin" }
   /** A finger let go of the sheet (from the mini player or a drag down); it settles here. */
-  | { readonly type: "release"; readonly to: SheetState }
+  | { readonly type: "release"; readonly to: SheetState; readonly running?: SheetSpring }
   /** A link opens its destination immediately, while the sheet closes. */
   | { readonly type: "linkClose" }
   /** The chevron, Back, or a card asked the sheet to go away. */
-  | { readonly type: "close" }
+  | { readonly type: "close"; readonly running?: SheetSpring }
   /** The opening spring reached the top. */
   | { readonly type: "opened" }
   /** The closing spring reached the bottom. */
@@ -39,26 +42,45 @@ export interface SheetStep {
    * Where to spring the sheet: `rise` jumps it just below the screen first,
    * `open` and `closed` carry on from wherever it is. `null` leaves it be.
    */
-  readonly spring: "rise" | "open" | "closed" | null;
+  readonly spring: SheetSpring | null;
+  /**
+   * The UI thread already started `spring` (a tap or a drag's release it heard before JS did,
+   * #1604): the app follows it and starts nothing. The sheet is moving, so its phase is where
+   * that spring heads, whatever the phase JS had.
+   */
+  readonly running?: true;
   /** The sheet has just gone out of sight. */
   readonly hidden: boolean;
   /** Only this event owns navigation; spring completion never replays it. */
   readonly navigateNow?: true;
 }
 
-const stay = (phase: SheetPhase): SheetStep => ({ phase, spring: null, hidden: false });
-
+/**
+ * Where [event] takes a sheet in [phase]. The UI thread runs it too (a tap or a release it starts
+ * the spring for), on its own copy of the phase, so it is a worklet and calls nothing else.
+ */
 export const stepNowPlayingSheet = (phase: SheetPhase, event: SheetEvent): SheetStep => {
+  "worklet";
+  const stay = { phase, spring: null, hidden: false } as const;
+  if ("running" in event && event.running !== undefined)
+    return {
+      phase: event.running === "closed" ? "closing" : "opening",
+      spring: event.running,
+      hidden: false,
+      running: true,
+    };
   switch (event.type) {
     case "tap":
       if (phase === "hidden") return { phase: "opening", spring: "rise", hidden: false };
       if (phase === "closing") return { phase: "opening", spring: "open", hidden: false };
-      return stay(phase);
+      return stay;
     case "dragBegin":
       // The sheet covers the mini player while it is open.
-      return phase === "open" || phase === "opening" ? stay(phase) : stay("drag");
+      return phase === "open" || phase === "opening"
+        ? stay
+        : { phase: "drag", spring: null, hidden: false };
     case "release":
-      if (phase === "hidden") return stay(phase);
+      if (phase === "hidden") return stay;
       return event.to === "open"
         ? { phase: "opening", spring: "open", hidden: false }
         : { phase: "closing", spring: "closed", hidden: false };
@@ -70,12 +92,12 @@ export const stepNowPlayingSheet = (phase: SheetPhase, event: SheetEvent): Sheet
         navigateNow: true,
       };
     case "close":
-      if (phase === "hidden") return stay(phase);
+      if (phase === "hidden") return stay;
       return { phase: "closing", spring: "closed", hidden: false };
     case "opened":
-      return phase === "opening" ? stay("open") : stay(phase);
+      return phase === "opening" ? { phase: "open", spring: null, hidden: false } : stay;
     case "closed":
-      if (phase !== "closing") return stay(phase);
+      if (phase !== "closing") return stay;
       return { phase: "hidden", spring: null, hidden: true };
   }
 };
