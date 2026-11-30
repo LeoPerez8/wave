@@ -2937,6 +2937,12 @@ export {
 } from "./swipeActions.ts";
 export type { RowMenuAction, RowSwipeActions, SwipeChoice, SwipeSettings } from "./swipeActions.ts";
 export { BACK_EXIT_WINDOW_MS, createBackExitConfirmation } from "./backExit.ts";
+export {
+  LEAVING_SCREEN_MAX_MS,
+  createLeavingScreen,
+  type LeavingScreen,
+  type LeavingScreenPorts,
+} from "./leavingScreen.ts";
 export { favoriteToast } from "./favoriteToast.ts";
 export {
   NO_DISLIKES,
