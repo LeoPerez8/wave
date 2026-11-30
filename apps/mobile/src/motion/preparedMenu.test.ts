@@ -23,6 +23,15 @@ const createNodeMock = () => ({
 });
 
 let renderer: ReactTestRenderer | undefined;
+/** A song row's press: its long press opens a menu, prepared during the hold. */
+const row = (onPress: () => void) =>
+  createElement(
+    Press,
+    { onPress, onLongPress: () => openMenu(), preparesMenu: true } as unknown as Parameters<
+      typeof Press
+    >[0],
+    null,
+  );
 let menus = 0;
 const openMenu = () => {
   menus++;
@@ -34,7 +43,7 @@ beforeEach(async () => {
   menus = 0;
   await act(() => {
     renderer = create(
-      createElement(Press, { onPress: () => {}, onLongPress: openMenu, preparesMenu: true }, null),
+      row(() => {}),
       { createNodeMock },
     );
   });
@@ -102,13 +111,7 @@ test("a scroll taking a prepared touch drops its card", async () => {
 test("a lift before the delay drops the prepared card, and the tap runs", async () => {
   let taps = 0;
   await act(() => {
-    renderer!.update(
-      createElement(
-        Press,
-        { onPress: () => void taps++, onLongPress: openMenu, preparesMenu: true },
-        null,
-      ),
-    );
+    renderer!.update(row(() => void taps++));
   });
   const down = performance.now();
   press().props.onTouchStart(touch(100, 220, down));
@@ -123,13 +126,7 @@ test("a lift before the delay drops the prepared card, and the tap runs", async 
 test("the UI thread showing the veil opens the menu before Pressability's timer, and the lift is no tap", async () => {
   let taps = 0;
   await act(() => {
-    renderer!.update(
-      createElement(
-        Press,
-        { onPress: () => void taps++, onLongPress: openMenu, preparesMenu: true },
-        null,
-      ),
-    );
+    renderer!.update(row(() => void taps++));
   });
   const down = performance.now();
   press().props.onTouchStart(touch(100, 220, down));

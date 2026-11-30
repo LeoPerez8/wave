@@ -3,12 +3,27 @@
  * (src/lib/screenSight.ts) puts together, and how a screen follows an
  * external store only while it's in sight (#722).
  */
-import type { LibraryQueries, LibraryQueryTraits, LibraryReads } from "@wave/core";
+import type { LeavingScreen, LibraryQueries, LibraryQueryTraits, LibraryReads } from "@wave/core";
 import { useMemo, useSyncExternalStore } from "react";
 
 import { sightOf, type ScreenSight, type SightCondition } from "@wave/client/sight";
 
 export { sightOf, type ScreenSight, type SightCondition };
+
+/**
+ * The screen known as [key] isn't the one a navigation under way is leaving (Core's
+ * `createLeavingScreen`, #1605): while it is, its stores hold their updates as a hidden screen's
+ * do, so they render nothing in the commit that shows the next screen. A component outside any
+ * screen (no [key]) is never left.
+ */
+export const notLeaving = (
+  leaving: Pick<LeavingScreen, "leaving" | "subscribe">,
+  key: string | undefined,
+): SightCondition => ({
+  holds: () => key === undefined || !leaving.leaving(key),
+  subscribe: (listener) =>
+    key === undefined ? () => {} : leaving.subscribe((left) => listener(left !== key)),
+});
 
 /** A store as `useSyncExternalStore` reads it. */
 interface FollowedStore<A> {

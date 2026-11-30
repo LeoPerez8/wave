@@ -1,9 +1,24 @@
 import { useRenderCost } from "@/lib/renderCost";
 import type { TabBarTab } from "@wave/core";
 import { useTabTrigger } from "expo-router/ui";
-import { memo, useLayoutEffect, useRef, type RefObject } from "react";
-import { Text, View, type GestureResponderEvent } from "react-native";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  type ReactNode,
+  type RefObject,
+} from "react";
+import { StyleSheet, Text, View, type GestureResponderEvent } from "react-native";
+import {
+  GestureDetector,
+  GestureStateManager,
+  useManualGesture,
+} from "react-native-gesture-handler";
+import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { scheduleOnRN } from "react-native-worklets";
 
 import { grid } from "@/catalog/grid";
 import { Glass } from "@/glass/Glass";
@@ -11,17 +26,31 @@ import { useLocalisation } from "@/localisation/localisation";
 import { Press } from "@/motion/Press";
 import { useRenderCount } from "@/perf/perf";
 import { requestSearchFocus } from "@/search/focusRequest";
+import { useLongPressDelayMs } from "@/settings/longPressDelay";
 import { useTabBar } from "@/settings/tabBar";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { BACKDROP, chrome } from "./chrome";
 import { OnFloatingChrome } from "./onFloatingChrome";
 import { openTabBarEditor } from "./TabBarEditor";
+import { TAB_SCREENS } from "./tabScreens";
 import { tabLook } from "./tabs";
-import type { TappedTrigger } from "./tabSwitches";
+import type { TabTap, TappedTrigger } from "./tabSwitches";
+import {
+  committedTab,
+  firstReportOfTap,
+  followUiTabSwitch,
+  heardUiTap,
+  seenTab,
+  seeTabOnUi,
+  uiSwitching,
+  uiSwitchingNow,
+  uiTabDrawn,
+  uiTapsAhead,
+} from "./uiTabSwitch";
 
-/** A tab tapped, with its trigger. */
-type TabTap = (to: TabBarTab, trigger: TappedTrigger) => void;
+/** The bar's worklet switches kept tabs on the UI thread this session (`ui-switch`, #1601). */
+const UI_SWITCH = TAB_SCREENS.uiSwitch;
 
 type TabProps = {
   name: TabBarTab;
@@ -74,6 +103,11 @@ type TabFaceProps = Required<Pick<TabProps, "showLabel">> &
 /**
  * A tab as drawn: teal when it's the current tab, graphite otherwise. A long
  * press opens the tab bar's editor.
+ *
+ * Under `ui-switch` (#1601) both faces are drawn, stacked, and their opacity follows the tab the
+ * UI thread shows (`seenTab`), so the highlight moves in the frame after the lift; a tap the
+ * bar's worklet hears (`UiTap`) shows a kept tab from there too and is handed to JS, which
+ * switches as before. Screen readers hear `selected` from JS's commit.
  */
 const TabFace = memo(function TabFace({
   name,
@@ -88,7 +122,21 @@ const TabFace = memo(function TabFace({
   const { strings } = useLocalisation();
   const { label, icon: Icon } = tabLook(name, strings);
   const color = focused ? accent : secondary;
-  return (
+  const face = (tint: string) => (
+    <>
+      <Icon size={24} color={tint} strokeWidth={1.5} />
+      {showLabel && (
+        <Text
+          numberOfLines={1}
+          className="font-sans text-caption font-semibold"
+          style={{ color: tint }}
+        >
+          {label}
+        </Text>
+      )}
+    </>
+  );
+  const press = (
     <Press
       accessibilityRole="tab"
       accessibilityLabel={label}
@@ -102,8 +150,14 @@ const TabFace = memo(function TabFace({
       }}
       onPress={(event) => {
         onTap?.();
+        // The bar's worklet may have handed this tap to JS already.
+        if (UI_SWITCH && !firstReportOfTap(name, "press")) return;
         const now = trigger.current;
-        onSwitch(name, { switchTab: now.switchTab, press: () => now.onPress?.(event) });
+        onSwitch(
+          name,
+          { switchTab: now.switchTab, press: () => now.onPress?.(event) },
+          UI_SWITCH && uiSwitchingNow() && uiTapsAhead(),
+        );
       }}
       onLongPress={openTabBarEditor}
       haptic="selection"
@@ -111,15 +165,91 @@ const TabFace = memo(function TabFace({
       className="flex-1 items-center justify-center"
       style={{ gap: 2 }}
     >
-      <Icon size={24} color={color} strokeWidth={1.5} />
-      {showLabel && (
-        <Text numberOfLines={1} className="font-sans text-caption font-semibold" style={{ color }}>
-          {label}
-        </Text>
-      )}
+      {UI_SWITCH ? <BothFaces name={name} lit={face(accent)} dim={face(secondary)} /> : face(color)}
     </Press>
   );
+  return UI_SWITCH ? (
+    <UiTap name={name} onSwitch={onSwitch} trigger={trigger}>
+      {press}
+    </UiTap>
+  ) : (
+    press
+  );
 });
+
+/** A tab's accent and graphite faces, stacked; the one drawn follows the tab the UI thread shows. */
+function BothFaces({ name, lit, dim }: { name: string; lit: ReactNode; dim: ReactNode }) {
+  const litStyle = useAnimatedStyle(() => ({ opacity: seenTab.get() === name ? 1 : 0 }));
+  const dimStyle = useAnimatedStyle(() => ({ opacity: seenTab.get() === name ? 0 : 1 }));
+  return (
+    <>
+      <Animated.View style={[faces.face, litStyle]}>{lit}</Animated.View>
+      <Animated.View style={[StyleSheet.absoluteFill, faces.face, dimStyle]}>{dim}</Animated.View>
+    </>
+  );
+}
+
+const faces = StyleSheet.create({
+  face: { alignItems: "center", justifyContent: "center", gap: 2 },
+});
+
+/**
+ * The bar's worklet for a tab (#1601): a tap (a lift inside the tab, before the long-press delay)
+ * shows the tab on the UI thread (`seeTabOnUi`) and hands the tap to JS. It never activates, so
+ * the tab's Pressable still presses (haptics, the long press, a screen reader's tap), and the two
+ * reports are taken as one (`firstReportOfTap`). With a screen reader on it does nothing.
+ */
+function UiTap({
+  name,
+  onSwitch,
+  trigger,
+  children,
+}: {
+  name: TabBarTab;
+  onSwitch: TabTap;
+  trigger: RefObject<TriggerNow>;
+  children: ReactNode;
+}) {
+  const delay = useLongPressDelayMs();
+  const downAt = useSharedValue(-1);
+  const handOver = useCallback(() => {
+    heardUiTap();
+    if (!firstReportOfTap(name, "ui")) return;
+    const now = trigger.current;
+    // expo-router's trigger takes no event on a native platform.
+    onSwitch(
+      name,
+      { switchTab: now.switchTab, press: () => now.onPress?.(undefined as never) },
+      true,
+    );
+  }, [name, onSwitch, trigger]);
+  const gesture = useManualGesture({
+    shouldCancelWhenOutside: true,
+    onTouchesDown: (event) => {
+      "worklet";
+      downAt.set(event.numberOfTouches === 1 ? Date.now() : -1);
+    },
+    onTouchesUp: (event) => {
+      "worklet";
+      GestureStateManager.fail(event.handlerTag);
+      const at = downAt.get();
+      downAt.set(-1);
+      if (at < 0 || event.numberOfTouches > 0 || !uiSwitching.get()) return;
+      if (Date.now() - at >= delay) return;
+      const attached = seeTabOnUi(name);
+      scheduleOnRN(handOver);
+      // The frame that draws the switch: the step's first frame counts from it (#1600).
+      if (attached && committedTab.get() !== name)
+        requestAnimationFrame((frameAt: number) => scheduleOnRN(uiTabDrawn, name, frameAt));
+    },
+    onTouchesCancel: (event) => {
+      "worklet";
+      downAt.set(-1);
+      GestureStateManager.fail(event.handlerTag);
+    },
+  });
+  return <GestureDetector gesture={gesture}>{children}</GestureDetector>;
+}
 
 const RADIUS = chrome.tabBar / 2;
 
@@ -134,6 +264,7 @@ const RADIUS = chrome.tabBar / 2;
 export const TabBar = memo(function TabBar({ onTabTap }: { onTabTap: TabTap }) {
   useRenderCount("TabBar");
   useRenderCost("TabBar");
+  useEffect(() => followUiTabSwitch(UI_SWITCH), []);
   const insets = useSafeAreaInsets();
   const bar = useTabBar();
   return (

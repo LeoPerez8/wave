@@ -11,6 +11,8 @@ import { TAB_PATH } from "@wave/core";
 import { activeTiming, beginTiming, timingResponse, timingTransitionEnd } from "@/lib/timing";
 import { perfMark } from "@/perf/perf";
 
+import { committedTab, seenTab, uiTapsAhead } from "./uiTabSwitch";
+
 /** expo-router's switch to a tab by name (`useTabTrigger().switchTab`). */
 export type SwitchTab = (name: string, options: { resetOnFocus?: boolean }) => void;
 
@@ -25,8 +27,11 @@ export interface TappedTrigger {
   readonly press: () => void;
 }
 
-/** The tab bar's tap handler: the tapped tab, and its trigger. */
-export type TabTap = (to: TabBarTab, trigger: TappedTrigger) => void;
+/**
+ * The tab bar's tap handler: the tapped tab, its trigger, and whether the UI thread already shows
+ * it (the bar's worklet switched before JS heard the tap, #1601).
+ */
+export type TabTap = (to: TabBarTab, trigger: TappedTrigger, seen?: boolean) => void;
 
 export interface TabSwitches {
   /** The stable tap handler for the tab bar. */
@@ -50,8 +55,15 @@ export interface TabSwitches {
  *
  * Perf builds mark `tab.settled` (detail: the tab's label) when a tab shows
  * with no switch left on its way.
+ *
+ * With [ui] (`ui-switch`, #1601) the UI thread shows a tapped kept tab before JS hears the tap:
+ * each step tells it what to show when Core says so (`seen`), each commit tells it which tab JS
+ * shows, and a tab arrives without the entry motion, which the UI thread's switch already made.
  */
-export function useTabSwitches(enter: (from: TabBarTab, to: TabBarTab) => void): TabSwitches {
+export function useTabSwitches(
+  enter: (from: TabBarTab, to: TabBarTab) => void,
+  ui = false,
+): TabSwitches {
   // Null until the first tab shows: Wave opening on it is no switch.
   const switches = useRef<TabSwitch<TabBarTab> | null>(null);
   // The navigator's switch, from the last tap: it reads the navigation state when it runs.
@@ -60,14 +72,22 @@ export function useTabSwitches(enter: (from: TabBarTab, to: TabBarTab) => void):
   const shown = useCallback(
     (tab: TabBarTab | null) => {
       const current = switches.current;
+      if (ui && tab !== null) committedTab.set(tab);
       if (current === null) {
         switches.current = startTabSwitch<TabBarTab>(tab);
+        if (ui && tab !== null) seenTab.set(tab);
         return;
       }
       if (tab === current.shown) return;
-      const step = stepTabSwitch<TabBarTab>(current, { type: "shown", tab, at: performance.now() });
+      const step = stepTabSwitch<TabBarTab>(current, {
+        type: "shown",
+        tab,
+        at: performance.now(),
+        seenAhead: ui && uiTapsAhead(),
+      });
       switches.current = step.state;
-      if (step.enter !== null) enter(step.enter.from, step.enter.to);
+      if (ui && step.seen !== null) seenTab.set(step.seen);
+      if (step.enter !== null && !ui) enter(step.enter.from, step.enter.to);
       if (step.send !== null) switchTab.current?.(step.send, {});
       if (tab !== null && step.state.sent === null) {
         // The log stays in English.
@@ -75,26 +95,31 @@ export function useTabSwitches(enter: (from: TabBarTab, to: TabBarTab) => void):
         const active = activeTiming();
         if (active?.kind === "tab") {
           timingResponse(active.id);
-          if (step.enter === null) timingTransitionEnd(active.id);
+          if (step.enter === null || ui) timingTransitionEnd(active.id);
         }
       }
     },
-    [enter],
+    [enter, ui],
   );
 
-  const tap = useCallback((to: TabBarTab, trigger: TappedTrigger) => {
-    const current = (switches.current ??= startTabSwitch<TabBarTab>(null));
-    if (to !== current.shown) beginTiming("tab", TAB_PATH[to]);
-    switchTab.current = trigger.switchTab;
-    const step = stepTabSwitch<TabBarTab>(current, {
-      type: "tap",
-      tab: to,
-      at: performance.now(),
-    });
-    switches.current = step.state;
-    if (step.send !== null) trigger.switchTab(step.send, {});
-    if (step.retapped) trigger.press();
-  }, []);
+  const tap = useCallback(
+    (to: TabBarTab, trigger: TappedTrigger, seen = false) => {
+      const current = (switches.current ??= startTabSwitch<TabBarTab>(null));
+      if (to !== current.shown) beginTiming("tab", TAB_PATH[to]);
+      switchTab.current = trigger.switchTab;
+      const step = stepTabSwitch<TabBarTab>(current, {
+        type: "tap",
+        tab: to,
+        at: performance.now(),
+        seen,
+      });
+      switches.current = step.state;
+      if (ui && step.seen !== null) seenTab.set(step.seen);
+      if (step.send !== null) trigger.switchTab(step.send, {});
+      if (step.retapped) trigger.press();
+    },
+    [ui],
+  );
 
   return useMemo(() => ({ tap, shown }), [tap, shown]);
 }
