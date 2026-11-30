@@ -35,6 +35,8 @@ const [{ CardTile, CardRow }, { Press }] = await loadWithStubs<
   `),
 });
 
+type PressProps = Parameters<typeof Press>[0];
+
 const TILES = 150;
 const noop = () => {};
 
@@ -112,7 +114,13 @@ test("the press tells its box when JS presses in and out, with the touch's time"
   globals[SIGNALS_KEY] = [];
   let renderer: ReactTestRenderer | undefined;
   await act(() => {
-    renderer = create(createElement(Press, { onPress: noop }, createElement("text", null, "x")));
+    renderer = create(
+      createElement(
+        Press,
+        { onPress: noop } as unknown as PressProps,
+        createElement("text", null, "x"),
+      ),
+    );
   });
   try {
     const pressable = find(renderer!, "pressable")[0]!;
@@ -153,7 +161,11 @@ test("a disabled press's box doesn't move", async () => {
   let renderer: ReactTestRenderer | undefined;
   await act(() => {
     renderer = create(
-      createElement(Press, { disabled: true, onPress: noop }, createElement("text", null, "x")),
+      createElement(
+        Press,
+        { disabled: true, onPress: noop } as unknown as PressProps,
+        createElement("text", null, "x"),
+      ),
     );
   });
   try {
@@ -169,7 +181,10 @@ test("the press's place goes on the box and its look inside", async () => {
     renderer = create(
       createElement(
         Press,
-        { onPress: noop, style: { marginTop: 8, flex: 1, padding: 12, borderRadius: 16 } },
+        {
+          onPress: noop,
+          style: { marginTop: 8, flex: 1, padding: 12, borderRadius: 16 },
+        } as unknown as PressProps,
         createElement("text", null, "x"),
       ),
     );

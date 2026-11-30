@@ -97,7 +97,8 @@ const PressBox = withUniwind(function PressBox({
   ...pressable
 }: BoxProps) {
   const { box, content } = splitPressStyle(
-    StyleSheet.flatten(style) as Readonly<Record<string, unknown>> | undefined,
+    StyleSheet.flatten(style as Parameters<typeof StyleSheet.flatten>[0]) as
+      Readonly<Record<string, unknown>> | undefined,
   );
   return (
     <NativePress
