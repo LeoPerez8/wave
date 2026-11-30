@@ -20,7 +20,7 @@ import { useThemeColor } from "@/theme/useThemeColor";
 import type { ArtistRow } from "@wave/client";
 
 import type { MixIndexes } from "./mixKnown";
-import { recommendationSnapshot } from "./recommendationSnapshot";
+import { homeRecommendationSnapshot } from "./recommendationSnapshot";
 
 /** The panel's inset, on every side. */
 const PADDING = CELL * 2.5;
@@ -55,17 +55,20 @@ const fanSpan = (faces: number): number =>
 /**
  * The Library part of the recommendation snapshot, for the most played
  * artists: the last one read, else one read for the card; null until then,
- * or when it can't be read.
+ * or when it can't be read. The card is on Home, so its read is Home's work
+ * and takes Home's turns: read as from off Home, it would open Home's gate as
+ * the card mounts, and every Home job waiting there would run before Home's
+ * first frame and first content (#1618).
  */
 const useSnapshotLibrary = (): MixIndexes | null => {
   const [read, setRead] = useState<MixIndexes | null>(null);
-  const peeked = recommendationSnapshot.peek().library;
+  const peeked = homeRecommendationSnapshot.peek().library;
   const waiting = peeked === null && read === null;
   useEffect(() => {
     if (!waiting) return;
     let current = true;
     void appRuntime
-      .runPromise(recommendationSnapshot.library)
+      .runPromise(homeRecommendationSnapshot.library)
       .then((library) => {
         if (current) setRead(library);
       })
