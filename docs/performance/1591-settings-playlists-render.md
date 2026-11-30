@@ -101,9 +101,38 @@ Render spans in before (probes on, empty Library, one session): `SettingsScreen`
 max 268.1 (n = 12); `SettingsRows` mean 121.6 ms, max 262.7 (n = 6); `SettingsRow` mean 9.1 ms,
 max 143.1 (n = 72).
 
-## Still to do
+## For the family measurement
 
-Run the three builds on the 3,000-song seed (seed without `--local`, or push the `--local` output),
-find out first why the tab bar wasn't found after a restored launch, and count the Playlists renders
-on the first visit. Then check on the Xiaomi, with the `ti`
-release, that SettingsRows and ArrangeablePlaylists stay under 30 ms.
+The owner moved emulator measurement from each ticket to each family (2026-11-30), so this ticket
+stops here. The family session on `feat/1599-navigation-from-lift`, against 0.93.0 and `main`,
+should look at:
+
+- **Playlists, first visit.** Count the renders of the playlists list from the tap to the list
+  settling: one, plus one per real data change, is the criterion (before: about 17 for the
+  60-playlist seed). Steps: `perf.ts run --scenario tab-first`, Playlists target. With the probe
+  patch the lines are `RenderProbe ArrangeablePlaylists props=[…] cells=… shown=…` (one per render)
+  and `RenderProbe PlaylistsList playlists=…`. Without it, read the `WaveTiming: JS blocked … by
+rendering ArrangeablePlaylists` lines and the runner's burst and frame columns.
+- **Settings.** `perf.ts run --scenario push-settings`. With the probe patch, the
+  `RenderSpan SettingsRows <ms>`, `RenderSpan SettingsScreen <ms>` and
+  `RenderProbe SettingsScreen summaries` lines give the times. The criterion is SettingsRows under
+  30 ms on the Xiaomi (108–149 ms in the ticket).
+- **Seeding.** `seed.ts --local` doesn't push to the device. Seed without it, and give the run its
+  own temporary folder (`TMP` and `TEMP`), because sessions running side by side share
+  `%TEMP%\wave-seed`.
+- **The tab bar after a restored launch.** On the 3,000-song seed the runner found no Library or
+  Settings tab after any launch, while Wave rendered Home and the player. Check that first: the
+  seed's saved queue and the Now Playing sheet are the suspects.
+
+Ready scripts, outside the repo, in `C:\w\1577-1591-out`:
+
+- `session3.sh`: boot, seed, wait until Wave's log is quiet, snapshot, then each build.
+- `measure.sh <name> <apk>`: restore the snapshot, set the weak verdict, run both scenarios, keep
+  Wave's log; `ITER` sets the iterations.
+- `probe.sh <name> <apk> <runs>`: open Playlists and then Settings once each from a clean log.
+- `slot3.sh`: the 58-minute wrapper for `weak-slot-fifo.sh`.
+- `probe.patch`: the render probes (`git apply -3`, never committed).
+- `repack.sh`: builds the repacked APK of a worktree.
+
+The Xiaomi check, SettingsRows and ArrangeablePlaylists under 30 ms each, stays to do on the `ti`
+release.
