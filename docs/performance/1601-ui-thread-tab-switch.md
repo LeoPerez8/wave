@@ -125,3 +125,28 @@ out of sight, and no phone on `ui-switch` by default.
   readers. It also checks that a kept tab past the limit stays out of sight, that with a screen
   reader on the tabs follow JS's commit, and that nested routes and a re-tap's pop work as before.
   Core's `tabSwitch.test.ts` checks that rapid taps settle on the last tab.
+
+## For the family measurement
+
+This ticket's one emulator session (above) showed the UI-thread switch working on the device. The
+family session on `feat/1599-navigation-from-lift` should look at:
+
+- **Which build.** `ui-switch` isn't the default, so measure it in a bundle built with
+  `EXPO_PUBLIC_WAVE_TABS=ui-switch`, or pick Settings › Developer › Hidden tabs › UI switch and
+  start Wave again. The startup line confirms it: `WaveTabs: Hidden tabs:
+attach,keep-layout,ui-switch,retain=5 (…)`. The default (`freeze`) is the comparison.
+- **Native base.** The first frame of a UI-thread switch needs #1600's `awaitTimingUiFrame`, so
+  repack onto a full build that has it, for example `C:\w\1577-1601-out\full.apk` (`99881cf8e`), not
+  the `b66` base.
+- **Steps.** `perf.ts run --scenario tab-switch --iterations 2` (Home, Library and Playlists, all
+  three attached under `ui-switch`). Compare the runner's `first frame` per switch with the
+  `Slow tab to …` lines (`python -I routes.py wave.log`). A UI-thread switch can have a first frame
+  earlier than its `response`.
+- **Memory.** `dumpsys meminfo dev.leoperez.wave` after the tab switches: `ui-switch` should stay
+  within about 15 MB of PSS of `freeze`, and `overlay` costs about 55 MB.
+- **Ready scripts.** `C:\w\1577-1601-out\run-session.sh` runs `session.sh` (boot `emulator-5660`,
+  install, seed, then measure `before`, `ui-switch` and `overlay`, then shut down) inside
+  `weak-slot-fifo.sh`. `repack-all.sh` makes the three APKs, and `measure.sh`, `seed.sh`,
+  `install.sh` and `routes.py` are the steps. Point `before` at the family's comparison build.
+- **The Xiaomi.** The gain this targets (no re-attach, Home drawn by the GPU) shows only on the
+  phone: compare `default`, `overlay` and `UI switch` in one session through Settings › Developer.
