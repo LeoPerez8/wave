@@ -24,7 +24,6 @@ import { loadLibraryStore } from "../../../bench/fastAgain/store.ts";
 import { readMixInputs } from "../../home/mixInputs.ts";
 import { readMixCatalog } from "../../home/readMixCatalog.ts";
 import { readMixBuildLibrary } from "../../home/mixBuildLibrary.ts";
-import { readKnownVideos } from "../../home/knownVideosRead.ts";
 import { readPlaylistSeedIds } from "../../home/playlistSeedIds.ts";
 import { createHomeWork } from "../../home/homeWork.ts";
 
@@ -110,7 +109,8 @@ const measure = async (size: FastAgainSize) => {
           yield* readMixCatalog(store, Effect.void);
           const cold = yield* readMixBuildLibrary(null, store, Effect.void);
           yield* cold.matchRadios(radio);
-          yield* readKnownVideos(store);
+          // A re-blend asks which of the mixes' new songs the owner knows (#1583).
+          yield* store.knownAmong(radio.map((song) => song.videoId));
           // The Magic Queue carousel's playlist side.
           yield* readPlaylistSeedIds(store);
         }),
