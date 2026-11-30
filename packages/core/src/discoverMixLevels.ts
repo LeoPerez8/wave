@@ -9,6 +9,7 @@ import { indexSteps, finishSteps, sortSteps } from "./buildSteps.ts";
  */
 
 import { splitCredit } from "./credits.ts";
+import { interned } from "./interned.ts";
 import type {
   DiscoverLibrarySong,
   DiscoverMix,
@@ -290,15 +291,15 @@ export function* discoverMixFamiliarPoolSteps<L extends DiscoverLibrarySong>(
     }
   }
   const seedArtists = new Set(mixSeedArtists(seed).map((artist) => identityKey(artist.name)));
+  const artistKeys = interned((credit) => splitCredit(credit).map(identityKey));
   for (const { song } of known.nonD) {
     yield;
     if (pool.length >= most) break;
     const matches =
       streamMatches === undefined
-        ? song.artists
-            .flatMap((artist) => splitCredit(artist))
-            .map(identityKey)
-            .some((artist) => seedArtists.has(artist))
+        ? song.artists.some((credit) =>
+            artistKeys(credit).some((artist) => seedArtists.has(artist)),
+          )
         : streamMatches(song);
     if (matches) addStream(song);
   }

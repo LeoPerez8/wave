@@ -10,7 +10,8 @@
  * it and reads YouTube Music.
  */
 
-import { artistPhotoName, artistPhotoQuery } from "./artistPhoto.ts";
+import { artistPhotoName, namesAnArtist } from "./artistPhoto.ts";
+import { interned } from "./interned.ts";
 import type { YtAlbumSong } from "./ytDiscover.ts";
 import type { YtSong } from "./ytMusic.ts";
 
@@ -55,8 +56,13 @@ export interface CatalogPage {
  * compare names, `artistPhotoName`), or null when the name isn't an
  * artist's ("Various Artists"): such a radio brings songs but no evidence.
  */
-export const catalogSeedKey = (name: string): string | null =>
-  artistPhotoQuery(name) === null ? null : artistPhotoName(name);
+export const catalogSeedKey = (name: string): string | null => {
+  const compared = artistPhotoName(name);
+  return namesAnArtist(compared) ? compared : null;
+};
+
+/** `catalogSeedKey` for one pass over many songs: each distinct name worked out once. */
+export const catalogSeedKeys = (): ((name: string) => string | null) => interned(catalogSeedKey);
 
 /** [song]'s metadata as the catalog keeps it. */
 const catalogMetadata = (song: CatalogPageSong): YtAlbumSong => ({
