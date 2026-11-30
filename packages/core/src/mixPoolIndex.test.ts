@@ -176,7 +176,7 @@ describe("A mix's familiar share through the index by artist", () => {
         video: false,
       })),
     }));
-    assert.equal(keep.index, null, "reading the inputs makes no index");
+    assert.equal(keep.index === null, true, "reading the inputs makes no index");
     const first = discoverMixesOfRadios(reads, { known: rows.known, library: kept });
     const index = keep.index;
     assert.notEqual(index, null);
