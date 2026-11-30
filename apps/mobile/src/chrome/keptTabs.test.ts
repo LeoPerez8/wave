@@ -34,7 +34,9 @@ const [{ useKeptTabs, warmTabScreen }] = await loadWithStubs<[typeof import("./t
       `export const router = { prefetch: (href) => globalThis.__keptTabsTest.preloaded.push(href) };`,
     ),
     "@/lib/timing": stubModule(`export const timingCommitting = () => {};`),
-    "@/glass/phoneEffects": stubModule(`export const measuredVerdict = () => null;`),
+    "@/glass/phoneEffects": stubModule(
+      `export const measuredVerdict = () => null; export const usePhoneEffects = () => "full";`,
+    ),
   },
 );
 

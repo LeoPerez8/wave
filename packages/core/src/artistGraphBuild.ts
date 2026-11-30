@@ -31,7 +31,10 @@ const count = (map: Evidence, a: string, b: string) => {
   of.set(b, (of.get(b) ?? 0) + 1);
   map.set(a, of);
 };
-/** Each next() performs at most one name, pair or edge operation, including final combination. */
+/**
+ * Each next() takes one catalog entry, page or play, or one artist's row of the final combination:
+ * a step per Map operation cost the slice more than the operation (#1579).
+ */
 export const createArtistGraphBuild = (weights: ArtistGraphWeights = ARTIST_GRAPH_WEIGHTS) => {
   const names = new Map<string, string>();
   const radios: Evidence = new Map();
@@ -48,21 +51,15 @@ export const createArtistGraphBuild = (weights: ArtistGraphWeights = ARTIST_GRAP
             artists.add(key);
             names.set(key, name);
           }
-          yield;
         }
         for (const radio of seeds) {
-          if (catalogSeedKey(radio.seedName) === null) {
-            yield;
-            continue;
-          }
+          if (catalogSeedKey(radio.seedName) === null) continue;
           names.set(radio.seed, radio.seedName);
           // Keep empty seed maps too, matching the historical insertion order.
           if (!radios.has(radio.seed)) radios.set(radio.seed, new Map());
           for (const artist of artists) {
             if (artist !== radio.seed) count(radios, radio.seed, artist);
-            yield;
           }
-          yield;
         }
         yield;
       }
@@ -83,7 +80,6 @@ export const createArtistGraphBuild = (weights: ArtistGraphWeights = ARTIST_GRAP
             names.set(other, artist.name);
             note(similar, key, other, 1 - (0.5 * rank) / artists.length);
           }
-          yield;
         }
         yield;
       }
@@ -101,13 +97,11 @@ export const createArtistGraphBuild = (weights: ArtistGraphWeights = ARTIST_GRAP
             artists.add(key);
             names.set(key, name);
           }
-          yield;
         }
         if (before !== null && play.startedAt - before.endedAt < ARTIST_SESSION_GAP_MS)
           for (const a of before.artists)
             for (const b of artists) {
               if (a !== b) count(sessions, a < b ? a : b, a < b ? b : a);
-              yield;
             }
         before = { endedAt: play.startedAt + play.listenedMs, artists };
         yield;
@@ -120,11 +114,10 @@ export const createArtistGraphBuild = (weights: ArtistGraphWeights = ARTIST_GRAP
         [radios, radio],
         [sessions, session],
       ] as const)
-        for (const [a, of] of counts)
-          for (const [b, n] of of) {
-            note(evidence, a, b, 1 - 0.5 ** n);
-            yield;
-          }
+        for (const [a, of] of counts) {
+          for (const [b, n] of of) note(evidence, a, b, 1 - 0.5 ** n);
+          yield;
+        }
       const edges: Evidence = new Map();
       const total = weights.radio + weights.similar + weights.session;
       for (const [source, weight] of [
@@ -135,10 +128,8 @@ export const createArtistGraphBuild = (weights: ArtistGraphWeights = ARTIST_GRAP
         if (weight <= 0) continue;
         for (const [artist, of] of source) {
           const combined = edges.get(artist) ?? new Map<string, number>();
-          for (const [other, closeness] of of) {
+          for (const [other, closeness] of of)
             combined.set(other, (combined.get(other) ?? 0) + (closeness * weight) / total);
-            yield;
-          }
           edges.set(artist, combined);
           yield;
         }

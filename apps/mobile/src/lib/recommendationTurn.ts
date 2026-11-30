@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import { checkRadioDeadlines } from "./radioDeadline.ts";
 import {
   BackgroundWorkName,
-  GENTLE_STEPS,
+  gentleSteps,
   pacedSteps,
   type StepPace,
   type Turn,
@@ -121,7 +121,7 @@ export const createRecommendationWork = (host: {
             hold(waiting);
             return waiting
               ? { ...AWAITED_STEPS, between: awaitedTurn }
-              : { ...GENTLE_STEPS, between: turn };
+              : { ...gentleSteps(), between: turn };
           },
           host.now,
         ).pipe(Effect.ensuring(Effect.sync(() => hold(false))));

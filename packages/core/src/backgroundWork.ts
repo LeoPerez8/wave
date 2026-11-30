@@ -61,29 +61,72 @@ export interface SliceLimits {
 }
 
 /**
- * Runs [steps] for one slice: at least one step, then more while the
- * longest step so far still fits in [sliceMs], and at most [maxSteps].
- * A single step longer than the slice can't be split; it runs alone.
+ * How long one run of steps between two clock reads may take, by the rate measured so far: a
+ * step that turns costlier than the ones before overruns its slice by about this much at most.
  */
-export const runStepSlice = <A>(
+const CHECK_INTERVAL_MS = 1;
+
+/** One slice of [steps] (`runStepSlice`), and how many steps it took. */
+const sliceSteps = <A>(
   steps: Iterator<void, A>,
   {
     now,
     sliceMs,
     maxSteps,
   }: { readonly now: () => number; readonly sliceMs: number; readonly maxSteps: number },
-): SliceResult<A> => {
+): { readonly result: SliceResult<A>; readonly steps: number } => {
   const startedAt = now();
+  let readAt = startedAt;
+  let taken = 0;
+  /** Steps until the next clock read: one at first, then as many as the rate says fit. */
+  let run = 1;
+  /** The costliest a step has averaged over one run between reads. */
   let longestStep = 0;
-  for (let taken = 0; taken < maxSteps; taken++) {
-    const before = now();
-    if (taken > 0 && before - startedAt + longestStep > sliceMs) break;
-    const next = steps.next();
-    longestStep = Math.max(longestStep, now() - before);
-    if (next.done === true) return { done: true, value: next.value };
+  while (taken < maxSteps) {
+    const count = Math.min(run, maxSteps - taken);
+    for (let index = 0; index < count; index++) {
+      const next = steps.next();
+      taken += 1;
+      if (next.done === true) return { result: { done: true, value: next.value }, steps: taken };
+    }
+    const at = now();
+    longestStep = Math.max(longestStep, (at - readAt) / count);
+    readAt = at;
+    const left = sliceMs - (at - startedAt);
+    if (left < longestStep) break;
+    // Twice the last run at most, so a rate measured on few steps can't send a long one.
+    run = Math.max(
+      1,
+      Math.min(
+        run * 2,
+        Math.floor(left / longestStep),
+        Math.floor(CHECK_INTERVAL_MS / longestStep),
+      ),
+    );
   }
-  return { done: false };
+  return { result: { done: false }, steps: taken };
 };
+
+/**
+ * Runs [steps] for one slice: at least one step, then more while the
+ * costliest step so far still fits in [sliceMs], and at most [maxSteps].
+ * The clock is read after each run of steps, not around each step: a run is
+ * one step at first, then as many as the measured rate fits in what is left
+ * of the slice and in about a millisecond, at most twice the run before.
+ * A single step longer than the slice can't be split; it runs alone.
+ */
+export const runStepSlice = <A>(
+  steps: Iterator<void, A>,
+  limits: { readonly now: () => number; readonly sliceMs: number; readonly maxSteps: number },
+): SliceResult<A> => sliceSteps(steps, limits).result;
+
+/** What a work's stepped slices came to, for a perf build. */
+export interface SteppedStats {
+  readonly slices: number;
+  readonly steps: number;
+  /** How long its slices held the JavaScript thread, in all. */
+  readonly ms: number;
+}
 
 /** What a perf build reports of background work since launch. */
 export interface BackgroundWorkStats {
@@ -103,6 +146,8 @@ export interface BackgroundWorkStats {
   readonly longestSliceMs: number;
   /** How many slices went past `sliceMs`, by the work's name (a step too long to split). */
   readonly overBudget: Readonly<Record<string, number>>;
+  /** Each work's stepped slices, steps and time, by the work's name. */
+  readonly stepped: Readonly<Record<string, SteppedStats>>;
 }
 
 export interface BackgroundWork {
@@ -250,6 +295,7 @@ export const createBackgroundWork = ({
 
   let longestSliceMs = 0;
   const overBudget: Record<string, number> = {};
+  const stepped: Record<string, SteppedStats> = {};
 
   const runSlice = <A>(
     name: string,
@@ -257,14 +303,23 @@ export const createBackgroundWork = ({
     asked: SliceLimits = {},
   ): SliceResult<A> => {
     const startedAt = now();
+    let taken = 0;
     try {
-      return runStepSlice(steps, {
+      const slice = sliceSteps(steps, {
         now,
         sliceMs: Math.min(limits.sliceMs, asked.sliceMs ?? Infinity),
         maxSteps: asked.maxSteps ?? Infinity,
       });
+      taken = slice.steps;
+      return slice.result;
     } finally {
       const durationMs = now() - startedAt;
+      const before = stepped[name];
+      stepped[name] = {
+        slices: (before?.slices ?? 0) + 1,
+        steps: (before?.steps ?? 0) + taken,
+        ms: (before?.ms ?? 0) + durationMs,
+      };
       longestSliceMs = Math.max(longestSliceMs, durationMs);
       if (durationMs > limits.sliceMs) overBudget[name] = (overBudget[name] ?? 0) + 1;
       sliceRan?.(name, startedAt, durationMs);
@@ -362,6 +417,7 @@ export const createBackgroundWork = ({
       forcedSlices,
       longestSliceMs,
       overBudget: { ...overBudget },
+      stepped: { ...stepped },
     }),
   };
 };

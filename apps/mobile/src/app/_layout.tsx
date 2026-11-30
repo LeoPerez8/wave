@@ -17,6 +17,7 @@ import {
 } from "@/lib/timing";
 import { StatusBar } from "expo-status-bar";
 import { startTransition, useEffect } from "react";
+import { TimingDispatchProbe } from "@/lib/TimingDispatchProbe";
 import type { GestureResponderEvent } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -279,6 +280,8 @@ export default function RootLayout() {
       onTouchCancel={onRootTouchCancel}
     >
       {PERF_ENABLED ? <PerfProbe /> : null}
+      {/* When the routing queue hands a step's navigation over: the line's dispatch (#1600). */}
+      <TimingDispatchProbe />
       {/* Lets library screens open inside the tab they were opened from. The root itself
           doesn't follow the route: that would render it and Now Playing on every navigation. */}
       <FollowCurrentRoute />

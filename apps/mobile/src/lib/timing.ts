@@ -62,12 +62,19 @@ export const timingBackgroundChanged = (): void => session.backgroundChanged();
  */
 export const timingTouch = (event: GestureResponderEvent): void =>
   session.touch(event.nativeEvent.timestamp);
+/** The lift's native timestamp, on the same clock: what the press's step counts from (#1600). */
 export const timingTouchEnded = (event: GestureResponderEvent): void => {
   // Another finger still down keeps the touch going.
-  if (event.nativeEvent.touches.length === 0) session.touchEnded();
+  if (event.nativeEvent.touches.length === 0) session.touchEnded(event.nativeEvent.timestamp);
 };
 /** A native scroll or gesture took the touch over: its lift goes unheard, so this is its end. */
-export const timingTouchTakenOver = session.touchEnded;
+export const timingTouchTakenOver = (): void => session.touchEnded();
+/**
+ * The step under way dispatched its navigation action (expo-router's routing queue handed it to the
+ * navigation reducer, `TimingDispatchProbe`),
+ * or Now Playing's spring started: the line's `dispatch +… ms` (#1600).
+ */
+export const timingDispatched = session.dispatched;
 export const hasTimingTouch = session.hasTouch;
 /**
  * Android's Back came. Every Back listener calls this first, since the first to consume Back
@@ -190,10 +197,29 @@ export const timingCommitting = session.committing;
 const awaitFirstFrame = (id: number): void => {
   const native = WaveAppLog;
   if (!firstFramesHeard || native?.awaitTimingFirstFrame === undefined) return;
-  const { atMs, sinceMs } = session.firstFrameFrom(id);
+  const { atMs, sinceMs, ui } = session.firstFrameFrom(id);
+  // A switch the UI thread made asked already, counting from its own stamp.
+  if (ui) return;
   try {
     if (sinceMs === undefined) native.awaitTimingFirstFrame(id, atMs);
     else native.awaitTimingFirstFrame(id, atMs, sinceMs);
+    session.drawing(id);
+  } catch {
+    /* Runtime teardown: the frame on screen goes unmeasured. */
+  }
+};
+
+/**
+ * The UI thread made [id]'s switch at [atMs], a worklet's frame timestamp (Choreographer's clock,
+ * as `timingMotionStarted`'s), with no commit to count from (#1600): Android's frame timing answers
+ * with the first frame begun at or after it. Call it from the worklet through `scheduleOnRN`.
+ */
+export const timingUiStarted = (id: number, atMs: number): void => {
+  session.uiStarted(id, atMs);
+  const native = WaveAppLog;
+  if (!firstFramesHeard || native?.awaitTimingUiFrame === undefined) return;
+  try {
+    native.awaitTimingUiFrame(id, atMs);
     session.drawing(id);
   } catch {
     /* Runtime teardown: the frame on screen goes unmeasured. */

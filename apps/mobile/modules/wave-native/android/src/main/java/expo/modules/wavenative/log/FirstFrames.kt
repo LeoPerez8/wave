@@ -52,6 +52,17 @@ class FirstFrames(private val report: (id: Int, drawnAtMs: Double?) -> Unit) {
     if (seen != null) report(id, seen.endMs) else waiting[id] = commitAtMs
   }
 
+  /**
+   * The UI thread made [id]'s switch at [startedMs], a worklet's frame time (#1600): no commit to
+   * count from, so report the first frame begun at or after it. A second question of [id] is
+   * ignored.
+   */
+  fun awaitBegun(id: Int, startedMs: Double) {
+    if (id in waiting) return
+    val seen = recent.firstOrNull { it.startMs >= startedMs }
+    if (seen != null) report(id, seen.endMs) else waiting[id] = startedMs
+  }
+
   /** The UI thread began a frame at [startMs]; it finished drawing at [endMs]. */
   fun frame(startMs: Double, endMs: Double) {
     recent.addLast(Frame(startMs, endMs))
