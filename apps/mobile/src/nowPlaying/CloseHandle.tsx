@@ -1,4 +1,5 @@
 import { IconChevronDown } from "@tabler/icons-react-native";
+import type { GestureResponderEvent } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 
 import { CELL } from "@/catalog/grid";
@@ -17,8 +18,9 @@ const tapClose = (): void => {
 };
 
 /** A press the UI thread didn't take first (a screen reader's, or one at the edge of its slop). */
-const close = (): void => {
-  if (!pressFollowsUiTap()) closeNowPlaying(undefined, "chevron");
+const close = (event: GestureResponderEvent): void => {
+  if (!pressFollowsUiTap("closeHandle", event.nativeEvent.timestamp))
+    closeNowPlaying(undefined, "chevron");
 };
 
 /**

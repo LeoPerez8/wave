@@ -12,6 +12,7 @@ import {
   timingUiStarted,
 } from "@/lib/timing";
 import {
+  pressAfterUiTap,
   settleSheet,
   stepNowPlayingSheet,
   type SheetEvent,
@@ -25,6 +26,7 @@ import { makeMutable, withSpring } from "react-native-reanimated";
 import { createSynchronizable, scheduleOnRN } from "react-native-worklets";
 
 import { makeExternalStore } from "@wave/client/externalStore";
+import { menuTouchOwnership } from "@/motion/heldTouch";
 import { dismissAllOverlays } from "@/overlay/overlay";
 import { perfMark } from "@/perf/perf";
 
@@ -62,9 +64,30 @@ const PHASES: readonly SheetPhase[] = ["hidden", "opening", "open", "drag", "clo
 const phaseOnUi = createSynchronizable(0, { fixedType: true });
 /** Springs the UI thread started, numbered: JS follows each by its number. */
 const uiStarts = createSynchronizable(0, { fixedType: true });
-/** Taps the UI thread took; the presses under them have seen `uiTapsSeen` of them. */
-const uiTaps = createSynchronizable(0, { fixedType: true });
-let uiTapsSeen = 0;
+/**
+ * The last of them JS followed. While the UI thread is ahead, JS's phase is older than the UI's
+ * copy (a late end of an earlier spring), and JS leaves that copy alone until it catches up.
+ */
+let uiFollowed = 0;
+
+/** A surface whose tap the UI thread takes before the press under it hears the lift. */
+export type UiTapSurface = "miniPlayer" | "closeHandle";
+/**
+ * Each surface's UI taps: how many, and when the latest was taken (`performance.now()` there),
+ * written in that order by the worklet.
+ */
+const uiTaps = {
+  miniPlayer: {
+    taps: createSynchronizable(0, { fixedType: true }),
+    at: createSynchronizable(0, { fixedType: true }),
+  },
+  closeHandle: {
+    taps: createSynchronizable(0, { fixedType: true }),
+    at: createSynchronizable(0, { fixedType: true }),
+  },
+};
+/** How many of each surface's UI taps its presses have answered (JS only: worklets copy `uiTaps`). */
+const uiTapsTaken: Record<UiTapSurface, number> = { miniPlayer: 0, closeHandle: 0 };
 /** The running spring the UI thread started, as JS followed it: its end ends the step. */
 let uiSpring: {
   readonly serial: number;
@@ -193,7 +216,8 @@ const step = (event: SheetEvent, velocity = 0, uiSerial = 0): SheetStep => {
     uiSpring = null;
   }
   const generation = motionGeneration;
-  phaseOnUi.setBlocking(PHASES.indexOf(next.phase));
+  // A spring the UI thread started that JS hasn't followed yet set the UI's copy past this step.
+  if (uiStarts.getDirty() === uiFollowed) phaseOnUi.setBlocking(PHASES.indexOf(next.phase));
   // The UI thread started this spring already: its end comes through `uiSpringEnded`.
   if (next.running === true)
     uiSpring = { serial: uiSerial, closes: next.spring === "closed", timingId, generation };
@@ -264,22 +288,51 @@ export const openNowPlaying = (): void => {
 };
 
 /**
- * The press under a UI-thread tap (the mini player's, the close handle's) heard its lift: true
- * when the UI thread already took that tap, and the press does nothing. A screen reader's
- * activation has no tap on the UI thread, so it goes on.
+ * The press under a UI-thread tap on [surface] heard its lift, stamped [liftedAt] (its event's
+ * native timestamp, the clock of `performance.now()`): true when the UI thread already took that
+ * touch's tap, and the press does nothing. Core's `pressAfterUiTap` matches them; a screen
+ * reader's activation has no touch, so it goes on.
  */
-export const pressFollowsUiTap = (): boolean => {
-  const taps = uiTaps.getDirty();
-  const taken = taps !== uiTapsSeen;
-  uiTapsSeen = taps;
-  return taken;
+export const pressFollowsUiTap = (surface: UiTapSurface, liftedAt: number): boolean => {
+  const record = uiTaps[surface];
+  // Read in the reverse of the worklet's writes: a count seen new has its stamp written.
+  const taps = record.taps.getDirty();
+  const answer = pressAfterUiTap({
+    taps,
+    taken: uiTapsTaken[surface],
+    tappedAt: record.at.getDirty(),
+    liftedAt,
+  });
+  uiTapsTaken[surface] = answer.taken;
+  return answer.follows;
+};
+
+/** On the UI thread: a tap on [surface] was taken there; its press then does nothing. */
+const noteUiTap = (surface: UiTapSurface): void => {
+  "worklet";
+  const record = uiTaps[surface];
+  record.at.setBlocking(performance.now());
+  record.taps.setBlocking(record.taps.getDirty() + 1);
 };
 
 /**
  * JS hears what the UI thread did at [atMs] (`performance.now()` there): it started [event]'s
- * spring (`running`), number [serial]. The same step as from JS, which starts nothing.
+ * spring (`running`), number [serial]. The same step as from JS, which starts nothing. A swipe up
+ * from the mini player carries its touch's [revision]: when a long-press menu took that touch
+ * meanwhile, which the UI thread's copy of the claim can miss, the sheet falls back instead.
  */
-const followUiStart = (event: SheetEvent, serial: number, atMs: number, velocity: number): void => {
+const followUiStart = (
+  event: SheetEvent,
+  serial: number,
+  atMs: number,
+  velocity: number,
+  revision: number | undefined,
+): void => {
+  uiFollowed = Math.max(uiFollowed, serial);
+  if (revision !== undefined && !menuTouchOwnership.allows(revision)) {
+    step({ type: "refused" });
+    return;
+  }
   if (event.type === "tap") {
     const id = beginOpenTiming();
     // Its first frame is the first the UI thread began after the spring started (#1600).
@@ -315,10 +368,11 @@ const startOnUi = (
   return { spring: next.spring, serial };
 };
 
-/** On the UI thread: [event] starts its spring there, then JS follows. */
+/** On the UI thread: [event] starts its spring there, then JS follows (see `followUiStart`). */
 const startThenFollow = (
   event: Extract<SheetEvent, { type: "tap" | "close" | "release" }>,
   velocity: number,
+  revision?: number,
 ): void => {
   "worklet";
   const at = performance.now();
@@ -330,20 +384,21 @@ const startThenFollow = (
       started.serial,
       at,
       velocity,
+      revision,
     );
 };
 
 /** On the UI thread: the mini player was tapped (Core's `sheetTap`). Opens Now Playing. */
 export const tapOpenNowPlayingOnUi = (): void => {
   "worklet";
-  uiTaps.setBlocking(uiTaps.getDirty() + 1);
+  noteUiTap("miniPlayer");
   startThenFollow({ type: "tap" }, 0);
 };
 
 /** On the UI thread: the sheet's close handle was tapped. Closes Now Playing. */
 export const tapCloseNowPlayingOnUi = (): void => {
   "worklet";
-  uiTaps.setBlocking(uiTaps.getDirty() + 1);
+  noteUiTap("closeHandle");
   startThenFollow({ type: "close" }, 0);
 };
 
@@ -355,15 +410,20 @@ export const beginNowPlayingDragOnUi = (): void => {
 
 /**
  * On the UI thread: the swipe up let go `translationY` dp from where it started (negative is
- * up), and the sheet springs open or falls back at once.
+ * up), and the sheet springs open or falls back at once. [revision] is the long-press menus'
+ * claim on the touch as the swipe began: JS checks it again, as it follows.
  */
-export const endNowPlayingDragOnUi = (translationY: number, velocityY: number): void => {
+export const endNowPlayingDragOnUi = (
+  translationY: number,
+  velocityY: number,
+  revision: number,
+): void => {
   "worklet";
   if (PHASES[phaseOnUi.getDirty()] !== "drag") return;
   const height = sheetHeight.get();
   const offset = Math.min(height, Math.max(0, height + translationY));
   const to = settleSheet({ from: "closed", offset, velocity: velocityY, height });
-  startThenFollow({ type: "release", to }, velocityY);
+  startThenFollow({ type: "release", to }, velocityY, revision);
 };
 
 /** On the UI thread: a drag down on the open sheet let go `offset` dp below open. */
@@ -386,9 +446,14 @@ export const takeNowPlayingLayoutEditRequest = (): boolean => {
   return requested;
 };
 
-/** A swipe up on the mini player has started: the sheet follows the finger. */
-export const beginNowPlayingDrag = (): void => {
-  step({ type: "dragBegin" });
+/**
+ * A swipe up on the mini player has started: the sheet follows the finger. Given the touch's
+ * [revision] of the long-press menus' claim, and a menu took that touch before JS heard of the
+ * swipe, the sheet the UI thread already moved falls back instead.
+ */
+export const beginNowPlayingDrag = (revision?: number): void => {
+  if (revision !== undefined && !menuTouchOwnership.allows(revision)) step({ type: "refused" });
+  else step({ type: "dragBegin" });
 };
 
 /**

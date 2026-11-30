@@ -181,3 +181,23 @@ describe("a spring the UI thread already started (#1604)", () => {
         );
   });
 });
+
+describe("a touch a long-press menu owned (#1604)", () => {
+  test("a sheet the UI thread moved for a menu's touch falls back out of sight", () => {
+    for (const phase of ["hidden", "drag", "closing"] as const)
+      assert.deepEqual(
+        stepNowPlayingSheet(phase, { type: "refused" }),
+        { phase: "closing", spring: "closed", hidden: false },
+        phase,
+      );
+  });
+
+  test("an open sheet stays open: the refused drag never moved it", () => {
+    for (const phase of ["open", "opening"] as const)
+      assert.deepEqual(
+        stepNowPlayingSheet(phase, { type: "refused" }),
+        { phase, spring: null, hidden: false },
+        phase,
+      );
+  });
+});

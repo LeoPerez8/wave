@@ -8,7 +8,13 @@ import { beforeEach, test } from "node:test";
 
 type Spring = { readonly to: number; readonly done: ((finished?: boolean) => void) | undefined };
 type Mark = { readonly mark: string; readonly id: number; readonly at?: number };
-const state = { springs: [] as Spring[], marks: [] as Mark[], offset: 0 };
+const state = {
+  springs: [] as Spring[],
+  marks: [] as Mark[],
+  offset: 0,
+  // While set, what the UI thread schedules on JS waits here, as when JS is busy.
+  queue: null as (() => void)[] | null,
+};
 Object.assign(globalThis, {
   requestAnimationFrame: () => 0,
   __sheetUi: state,
@@ -45,11 +51,25 @@ const stubs: Record<string, string> = {
     };
   `),
   "react-native-worklets": stub(`
-    export const scheduleOnRN = (run, ...args) => run(...args);
+    export const scheduleOnRN = (run, ...args) => {
+      if (${t}.queue === null) run(...args);
+      else ${t}.queue.push(() => run(...args));
+    };
     export const createSynchronizable = (value) => {
       let v = value;
       return { getDirty: () => v, getBlocking: () => v, setBlocking: (n) => { v = n; } };
     };
+  `),
+  // The long-press menus' claim on the touch, kept as Core's createMenuTouchOwnership keeps it.
+  "@/motion/heldTouch": stub(`
+    let owner = { revision: 0, held: false };
+    export const menuTouchOwnership = {
+      get: () => owner,
+      claim: () => { owner = { revision: owner.revision + 1, held: true }; },
+      release: () => { owner = { ...owner, held: false }; },
+      allows: (revision) => !owner.held && owner.revision === revision,
+    };
+    ${t}.ownership = menuTouchOwnership;
   `),
   "@/overlay/overlay": stub(`export const dismissAllOverlays = () => {};`),
   "@/perf/perf": stub(`export const perfMark = () => {};`),
@@ -68,6 +88,15 @@ const hooks = registerHooks({
   },
 });
 const sheet = await import("./sheet.ts");
+const menuTouchOwnership = (
+  state as unknown as {
+    ownership: {
+      get: () => { revision: number; held: boolean };
+      claim: () => void;
+      release: () => void;
+    };
+  }
+).ownership;
 hooks.deregister();
 
 const lastSpring = (): Spring => {
@@ -87,12 +116,22 @@ beforeEach(() => {
   assert.equal(sheet.isNowPlayingShown(), false);
   state.springs.length = 0;
   state.marks.length = 0;
-  // The press under the last tap has had its turn.
-  sheet.pressFollowsUiTap();
+  state.queue = null;
+  menuTouchOwnership.release();
+  // Taps whose presses never came are an earlier touch's: a later press drops them.
+  sheet.pressFollowsUiTap("miniPlayer", performance.now() + 1000);
+  sheet.pressFollowsUiTap("closeHandle", performance.now() + 1000);
 });
+
+/** Runs what the UI thread scheduled on JS meanwhile, the first [count] of it or all. */
+const flush = (count = Number.POSITIVE_INFINITY): void => {
+  const queued = state.queue ?? [];
+  for (let ran = 0; ran < count && queued.length > 0; ran++) queued.shift()?.();
+};
 
 test("a tap on the mini player starts the rise on the UI thread, and JS starts no second one", () => {
   const before = performance.now();
+  const lift = before;
   sheet.tapOpenNowPlayingOnUi();
   assert.equal(state.springs.length, 1, "one spring, the UI thread's");
   assert.equal(lastSpring().to, 0, "it rises to open");
@@ -105,7 +144,7 @@ test("a tap on the mini player starts the rise on the UI thread, and JS starts n
   assert.ok(ui.at !== undefined && ui.at >= before);
   assert.equal(marks("dispatch").length, 1, "the spring's start is the open's dispatch");
   // The press under the tap hears its lift after: it does nothing.
-  assert.equal(sheet.pressFollowsUiTap(), true);
+  assert.equal(sheet.pressFollowsUiTap("miniPlayer", lift), true);
   assert.equal(state.springs.length, 1);
   // The UI thread's spring ending ends the open.
   settle(lastSpring());
@@ -117,7 +156,7 @@ test("a tap on the mini player starts the rise on the UI thread, and JS starts n
 
 test("JS hearing the press before the UI thread's start doesn't open the sheet twice", () => {
   // A screen reader's activation: no tap on the UI thread, so the press opens the sheet itself.
-  assert.equal(sheet.pressFollowsUiTap(), false);
+  assert.equal(sheet.pressFollowsUiTap("miniPlayer", Number.NaN), false);
   sheet.openNowPlaying();
   assert.equal(state.springs.length, 1);
   // A tap now finds the sheet opening on the UI thread's copy too: nothing more starts.
@@ -131,11 +170,16 @@ test("the close handle's tap closes from the UI thread, and the sheet hides when
   settle(lastSpring());
   let hidden = 0;
   const stop = sheet.onNowPlayingHidden(() => hidden++);
+  const lift = performance.now();
   sheet.tapCloseNowPlayingOnUi();
   assert.equal(lastSpring().to, 800, "it springs below the screen");
   assert.equal(marks("nowPlayingClose").length, 1, "the close is timed");
   assert.equal(marks("ui").at(-1)?.id, marks("nowPlayingClose")[0]?.id);
-  assert.equal(sheet.pressFollowsUiTap(), true, "the chevron's press does nothing more");
+  assert.equal(
+    sheet.pressFollowsUiTap("closeHandle", lift),
+    true,
+    "the chevron's press does nothing more",
+  );
   assert.equal(hidden, 0);
   settle(lastSpring());
   assert.equal(hidden, 1);
@@ -166,7 +210,7 @@ test("a tap on the mini player while the sheet leaves turns it around, and the o
 test("a swipe up let go high springs open from the UI thread; one let go low falls back", () => {
   sheet.beginNowPlayingDragOnUi();
   sheet.beginNowPlayingDrag();
-  sheet.endNowPlayingDragOnUi(-500, -100);
+  sheet.endNowPlayingDragOnUi(-500, -100, menuTouchOwnership.get().revision);
   assert.equal(state.springs.length, 1);
   assert.equal(lastSpring().to, 0, "it opens");
   settle(lastSpring());
@@ -176,7 +220,7 @@ test("a swipe up let go high springs open from the UI thread; one let go low fal
 
   sheet.beginNowPlayingDragOnUi();
   sheet.beginNowPlayingDrag();
-  sheet.endNowPlayingDragOnUi(-50, 0);
+  sheet.endNowPlayingDragOnUi(-50, 0, menuTouchOwnership.get().revision);
   assert.equal(lastSpring().to, 800, "it falls back");
   settle(lastSpring());
   assert.equal(sheet.isNowPlayingShown(), false);
@@ -185,7 +229,7 @@ test("a swipe up let go high springs open from the UI thread; one let go low fal
 test("a release the UI thread hears before JS heard the drag begin still settles the sheet", () => {
   // JS is busy: the drag's begin reaches it only after the release.
   sheet.beginNowPlayingDragOnUi();
-  sheet.endNowPlayingDragOnUi(-500, -1200);
+  sheet.endNowPlayingDragOnUi(-500, -1200, menuTouchOwnership.get().revision);
   assert.equal(sheet.isNowPlayingShown(), true, "the running spring wins over JS's hidden phase");
   sheet.beginNowPlayingDrag();
   assert.equal(state.springs.length, 1, "the late begin starts nothing");
@@ -207,4 +251,88 @@ test("a drag down on the open sheet let go far enough dismisses it from the UI t
   assert.equal(lastSpring().to, 0);
   settle(lastSpring());
   assert.equal(sheet.isNowPlayingShown(), true);
+});
+
+test("a late end of an earlier spring doesn't overwrite the phase the UI thread set for a newer one", () => {
+  sheet.openNowPlaying();
+  settle(lastSpring());
+  sheet.closeNowPlaying(undefined, "Back");
+  const closing = lastSpring();
+  // JS is busy: the close's end waits, and a tap turns the sheet around on the UI thread.
+  state.queue = [];
+  settle(closing);
+  sheet.tapOpenNowPlayingOnUi();
+  assert.equal(state.springs.length, 3, "the UI thread springs it back open");
+  // JS hears the close's end first: the sheet left its sight, as far as JS knew.
+  flush(1);
+  // A second tap before JS follows the first: the sheet is opening on the UI thread, nothing starts.
+  sheet.tapOpenNowPlayingOnUi();
+  assert.equal(state.springs.length, 3, "no second rise from below the screen");
+  flush();
+  state.queue = null;
+  assert.equal(sheet.isNowPlayingShown(), true);
+  settle(lastSpring());
+  assert.equal(sheet.isNowPlayingShown(), true);
+});
+
+test("a swipe up a long-press menu owned on JS falls back, however far the UI thread moved it", () => {
+  const revision = menuTouchOwnership.get().revision;
+  sheet.beginNowPlayingDragOnUi();
+  // The menu claimed the touch before JS heard the drag begin.
+  menuTouchOwnership.claim();
+  sheet.sheetOffset.set(300);
+  sheet.beginNowPlayingDrag(revision);
+  assert.equal(lastSpring().to, 800, "the sheet springs back below the screen");
+  // The release the UI thread hears after starts nothing: the drag is over there too.
+  sheet.endNowPlayingDragOnUi(-500, -1200, revision);
+  assert.equal(state.springs.length, 1);
+  settle(lastSpring());
+  assert.equal(sheet.isNowPlayingShown(), false);
+});
+
+test("a swipe up whose release JS hears after a menu claimed the touch falls back, not open", () => {
+  const revision = menuTouchOwnership.get().revision;
+  sheet.beginNowPlayingDragOnUi();
+  sheet.beginNowPlayingDrag(revision);
+  // The UI thread's copy of the claim lags: it starts the open spring at the release.
+  state.queue = [];
+  menuTouchOwnership.claim();
+  sheet.endNowPlayingDragOnUi(-500, -1200, revision);
+  const opening = lastSpring();
+  assert.equal(opening.to, 0);
+  flush();
+  state.queue = null;
+  assert.equal(lastSpring().to, 800, "JS refuses the release and springs the sheet back");
+  settle(opening, false);
+  settle(lastSpring());
+  assert.equal(sheet.isNowPlayingShown(), false);
+});
+
+test("a tap on the close handle isn't the mini player's: each surface answers its own presses", () => {
+  sheet.openNowPlaying();
+  settle(lastSpring());
+  const lift = performance.now();
+  sheet.tapCloseNowPlayingOnUi();
+  assert.equal(sheet.pressFollowsUiTap("miniPlayer", lift), false);
+  assert.equal(sheet.pressFollowsUiTap("closeHandle", lift), true);
+  settle(lastSpring());
+});
+
+test("two quick UI taps JS hears late: both presses do nothing", () => {
+  const first = performance.now();
+  sheet.tapOpenNowPlayingOnUi();
+  const second = performance.now();
+  sheet.tapOpenNowPlayingOnUi();
+  assert.equal(sheet.pressFollowsUiTap("miniPlayer", first), true);
+  assert.equal(sheet.pressFollowsUiTap("miniPlayer", second), true);
+  settle(lastSpring());
+});
+
+test("a UI tap whose press never ran swallows neither a screen reader's activation nor a later press", () => {
+  sheet.tapOpenNowPlayingOnUi();
+  settle(lastSpring());
+  // The activation has no touch: it runs.
+  assert.equal(sheet.pressFollowsUiTap("miniPlayer", Number.NaN), false);
+  // A later touch's press, with no UI tap of its own, runs too.
+  assert.equal(sheet.pressFollowsUiTap("miniPlayer", performance.now() + 500), false);
 });
