@@ -17,47 +17,92 @@ import type { NativeYtArtistPage } from "@/native/waveYtMusic";
 import { YtMusic } from "./YtMusic";
 
 /**
- * Adds [page] to the catalog, seen now, on the next free turn. Never fails:
- * a write that can't be made is left out (the catalog is a cache).
+ * What adds [page], seen at [at], to the catalog on the next free turn, once
+ * called. Never fails: a write that can't be made is left out (the catalog
+ * is a cache).
  */
-const noteCandidates = (page: CatalogPage): Effect.Effect<void, never, LibraryStore> =>
+const noteCandidates = (
+  page: CatalogPage,
+  at: number,
+): Effect.Effect<() => void, never, LibraryStore> =>
   Effect.gen(function* () {
-    if (page.songs.length === 0) return;
     const store = yield* LibraryStore;
-    const at = Date.now();
-    whenFree(
-      () =>
-        Effect.runFork(
-          store
-            .addCandidates(page, at)
-            .pipe(
-              Effect.andThen(
-                Effect.promise(() =>
-                  import("@/dj/djMoodLookup").then((module) => module.requestDjMoodFill()),
+    return () => {
+      whenFree(
+        () =>
+          Effect.runFork(
+            store
+              .addCandidates(page, at)
+              .pipe(
+                Effect.andThen(
+                  Effect.promise(() =>
+                    import("@/dj/djMoodLookup").then((module) => module.requestDjMoodFill()),
+                  ),
                 ),
+                Effect.ignore,
               ),
-              Effect.ignore,
-            ),
-        ),
-      "candidate catalog",
-    );
+          ),
+        "candidate catalog",
+      );
+    };
   });
 
 /**
- * Adds the songs a page of [seed]'s radio played to the catalog now, done
+ * Adds the songs a page of [seeds]' radio played to the catalog now, done
  * when it's written: for a read the catalog is read again right after (the
- * mix build, a Magic Queue's refill). Never fails: a write that can't be made
- * is left out.
+ * mix build). Never fails: a write that can't be made is left out.
  */
 export const noteRadioNow = (
-  seed: string,
+  seeds: readonly string[],
   songs: readonly CatalogPageSong[],
 ): Effect.Effect<void, never, LibraryStore> =>
   Effect.gen(function* () {
     if (songs.length === 0) return;
     const store = yield* LibraryStore;
-    yield* store.addCandidates({ songs, seed }, Date.now()).pipe(Effect.ignore);
+    yield* store.addCandidates({ songs, seeds }, Date.now()).pipe(Effect.ignore);
     yield* Effect.promise(() => import("@/dj/djMoodLookup").then((m) => m.requestDjMoodFill()));
+  });
+
+/** Batches being picked now (`whileBatchQueues`): catalog writes wait for them. */
+let batchesQueueing = 0;
+/** Writes that came while a batch was picked, made once none is. */
+const heldWrites: (() => void)[] = [];
+
+/**
+ * Runs [effect], a Magic Queue batch up to its songs being queued, with the
+ * catalog writes of its radios' answers held until it ends (#1581): no
+ * reader of the batch needs them (the offline fallback reads the catalog
+ * only when no radio answered), so they leave its path.
+ */
+export const whileBatchQueues = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  Effect.suspend(() => {
+    batchesQueueing += 1;
+    return effect.pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          batchesQueueing -= 1;
+          if (batchesQueueing > 0) return;
+          for (const write of heldWrites.splice(0)) write();
+        }),
+      ),
+    );
+  });
+
+/**
+ * Adds the songs a page of a radio of [seeds] (a song radio's: every artist
+ * its seed credits) played to the catalog, seen now, in one write, on a free
+ * turn after any Magic Queue batch being picked is queued (`whileBatchQueues`).
+ * Never fails: a write that can't be made is left out.
+ */
+export const noteRadio = (
+  seeds: readonly string[],
+  songs: readonly CatalogPageSong[],
+): Effect.Effect<void, never, LibraryStore> =>
+  Effect.gen(function* () {
+    if (songs.length === 0) return;
+    const note = yield* noteCandidates({ songs, seeds }, Date.now());
+    if (batchesQueueing > 0) heldWrites.push(note);
+    else note();
   });
 
 /**
@@ -66,7 +111,11 @@ export const noteRadioNow = (
  * playlist cap) would push the radios' songs out.
  */
 const noteArtistPage = (page: NativeYtArtistPage) =>
-  noteCandidates({ songs: page.songs, seed: null });
+  page.songs.length === 0
+    ? Effect.void
+    : noteCandidates({ songs: page.songs, seeds: [] }, Date.now()).pipe(
+        Effect.map((note) => note()),
+      );
 
 /**
  * The artist page [browseId] alone, its top songs fed to the catalog

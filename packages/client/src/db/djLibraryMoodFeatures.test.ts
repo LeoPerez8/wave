@@ -129,7 +129,7 @@ test("a song downloaded from a video goes by that video's stream features before
           explicit: false,
         },
       ],
-      seed: "Artist",
+      seeds: ["Artist"],
     },
     10,
   );
@@ -163,7 +163,7 @@ test("the Library's features read in one statement, off the thread as on it (#15
           explicit: false,
         },
       ],
-      seed: "Artist",
+      seeds: ["Artist"],
     },
     10,
   );

@@ -136,7 +136,7 @@ import {
   recommendationEntriesPage,
   recommendationFeedbackPage,
 } from "@wave/client/db/recommendationPages";
-import { djMoodFeaturesSteps } from "@wave/core";
+import { catalogPruneDue, djMoodFeaturesSteps } from "@wave/core";
 import type {
   AppLanguage,
   KeptSongs,
@@ -1839,6 +1839,8 @@ const make = Effect.gen(function* () {
   // layer, on the JS thread before the first screen (#1359): a startup job makes it once the
   // first screen settles (`app/_layout.tsx`, "libraryUpkeep"), or the first taste read does.
   let upkept = false;
+  /** When this session last pruned the candidate catalog (`catalogPruneDue`). */
+  let catalogPrunedAt: number | null = null;
   const startupUpkeep = Effect.gen(function* () {
     if (upkept) return;
     upkept = true;
@@ -2678,7 +2680,10 @@ const make = Effect.gen(function* () {
 
     addCandidates: (page, at) =>
       writeAttempt("add to the candidate catalog", () => {
-        addCandidates(db, page, at);
+        // What leaves is days old: pruned on the session's first add, then once an hour (#1581).
+        const prune = catalogPruneDue(catalogPrunedAt, at);
+        addCandidates(db, page, at, { prune });
+        if (prune) catalogPrunedAt = at;
         artistGraphSourcesChanged("catalog");
       }),
 

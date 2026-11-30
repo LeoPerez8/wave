@@ -220,7 +220,7 @@ test("dismiss then accept refills from updated contents, persists scoped learnin
   addCandidates(
     db,
     {
-      seed: "Radiohead",
+      seeds: ["Radiohead"],
       songs: ["online-a", "online-b"].map((videoId) => ({
         videoId,
         title: videoId,
