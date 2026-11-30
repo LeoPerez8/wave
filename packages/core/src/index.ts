@@ -855,6 +855,7 @@ export {
   withSelectedKept,
 } from "./selection.ts";
 export type { Selection } from "./selection.ts";
+export { shownTiles, type ShownTiles } from "./shownTiles.ts";
 export { groupSongs } from "./groupSongs.ts";
 export { selectionEntries, type MatchedTrack } from "./selectionEntries.ts";
 export {
@@ -3007,6 +3008,10 @@ export {
   type TimingWindow,
   SLOW_RENDER_MS,
   type TimingRender,
+  timingSplit,
+  type TimingPress,
+  type TimingSplit,
+  type TimingZero,
 } from "./timing.ts";
 
 export { SLOW_READ_BUDGET_MS, slowReadLine, slowReadsLine, type SlowRead } from "./slowRead.ts";

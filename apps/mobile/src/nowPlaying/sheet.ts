@@ -8,6 +8,7 @@ import {
   timingSurfaceCommitted,
   timingLinkNavigated,
   setTimingSurface,
+  timingDispatched,
 } from "@/lib/timing";
 import {
   settleSheet,
@@ -184,7 +185,11 @@ const step = (event: SheetEvent, velocity = 0): SheetStep => {
   }
   if (next.spring !== null) {
     perfMark("nowPlaying.spring", next.spring);
-    if (timingId !== undefined) timingResponse(timingId);
+    if (timingId !== undefined) {
+      // The sheet's own dispatch: its spring started (#1600).
+      timingDispatched();
+      timingResponse(timingId);
+    }
   }
   // A card opened in Now Playing leaves with it rather than float over the app.
   if ((phase.get() === "open" || phase.get() === "opening") && next.phase === "closing")

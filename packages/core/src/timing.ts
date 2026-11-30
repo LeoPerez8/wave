@@ -1,4 +1,9 @@
 /** Every build's navigation timing rules and app-log text. No platform work lives here. */
+/**
+ * Budgets count from the finger's lift (the owner's decision, #1599): a tap held 120 ms is shown as
+ * held, not charged. A step with no lift heard counts from its touch, one with no touch from its
+ * press (`timingSplit`). A long-press menu counts from its delay elapsing.
+ */
 export const TIMING_BUDGETS = {
   tab: { responseMs: 100, firstFrameMs: 50 },
   push: { responseMs: 100, firstFrameMs: 50 },
@@ -47,7 +52,7 @@ export const SLOW_RENDER_MS = 30;
 export interface TimingRender {
   readonly name: string;
   readonly durationMs: number;
-  /** When it began, after the touch. */
+  /** When it began, after the step's zero (the lift, #1600). */
   readonly offsetMs: number;
 }
 
@@ -64,10 +69,73 @@ export interface TimingMeasurements {
   readonly jsFirstFrameMs?: number;
 }
 
+/** What a step's milestones count from: the lift, else its touch, else its press (`timingSplit`). */
+export type TimingZero = "lift" | "touch" | "press";
+
+/** A press's moments, on one clock (performance.now() in the app). */
+export interface TimingPress {
+  /** The finger down (the touch's native timestamp); the press itself when no touch made it. */
+  readonly downAt: number;
+  /** The finger's lift (the touch end's native timestamp), when JS heard it. */
+  readonly liftAt?: number;
+  /** When the handler began the step (`onPress` ran). */
+  readonly pressAt: number;
+  /** When the step's navigation action was dispatched (or Now Playing's spring started). */
+  readonly dispatchAt?: number;
+}
+
+/** A press split into its parts (#1600). Each part is left out when it wasn't heard. */
+export interface TimingSplit {
+  /** What the step's milestones and budgets count from. */
+  readonly zeroAt: number;
+  readonly zero: TimingZero;
+  /** From the finger down to its lift. */
+  readonly heldMs?: number;
+  /** From the lift to the handler running: JS busy with something else. */
+  readonly waitedMs?: number;
+  /** From the zero to the dispatch. */
+  readonly dispatchMs?: number;
+}
+
+/**
+ * Where a step's clock starts (#1600). The lift when it was heard and the step began after it; a
+ * step begun with the finger still down counts from its press, and keeps its hold. A lift before
+ * the down, or not a finite time, wasn't this touch's. A dispatch before the press was another
+ * step's.
+ */
+export const timingSplit = (press: TimingPress): TimingSplit => {
+  const { downAt, pressAt, dispatchAt } = press;
+  const liftAt =
+    press.liftAt !== undefined && Number.isFinite(press.liftAt) && press.liftAt >= downAt
+      ? press.liftAt
+      : undefined;
+  const zeroAt =
+    liftAt !== undefined && liftAt <= pressAt ? liftAt : liftAt === undefined ? downAt : pressAt;
+  const zero: TimingZero =
+    liftAt !== undefined && zeroAt === liftAt ? "lift" : zeroAt < pressAt ? "touch" : "press";
+  return {
+    zeroAt,
+    zero,
+    ...(liftAt === undefined ? {} : { heldMs: liftAt - downAt }),
+    ...(zero === "lift" ? { waitedMs: pressAt - zeroAt } : {}),
+    ...(dispatchAt !== undefined && Number.isFinite(dispatchAt) && dispatchAt >= pressAt
+      ? { dispatchMs: dispatchAt - zeroAt }
+      : {}),
+  };
+};
+
 export interface TimingTap {
   readonly kind: TimingKind;
   readonly from: string;
   readonly to: string;
+  /** What its milestones count from (#1600); a sample without it counts from the finger down. */
+  readonly zero?: TimingZero;
+  /** From the finger down to its lift. */
+  readonly heldMs?: number;
+  /** From the lift to the handler running. */
+  readonly waitedMs?: number;
+  /** From the zero to its navigation's dispatch. */
+  readonly dispatchMs?: number;
   readonly responseMs: number;
   readonly firstFrameMs: number;
   /** Set when [firstFrameMs] is the frame on screen (#1569): JS's frame after the commit. */
@@ -169,12 +237,21 @@ export const slowTapLine = (tap: TimingTap): string | null => {
   ]
     .filter((value) => value !== null)
     .join(" / ");
+  const zero = tap.zero === undefined ? "" : `, from the ${tap.zero}`;
+  const split = [
+    tap.heldMs === undefined ? null : `held ${timingDuration(tap.heldMs)}`,
+    tap.waitedMs === undefined ? null : `JS waited ${timingDuration(tap.waitedMs)}`,
+    tap.dispatchMs === undefined ? null : `dispatch +${timingDuration(tap.dispatchMs)}`,
+  ]
+    .filter((value) => value !== null)
+    .map((value) => `${value}, `)
+    .join("");
   const context = [
     `meanwhile: ${tap.background?.length ? tap.background.join(", ") : "none"}`,
     ...(tap.offline ? ["offline"] : []),
     `longest JS block ${timingDuration(tap.longestJsBlockMs ?? 0)}`,
   ].join("; ");
-  return `Slow ${KIND_NAMES[tap.kind]} to ${tap.to} from ${tap.from}: response ${timingDuration(tap.responseMs)}, first frame ${firstFrameText(tap.firstFrameMs, tap.jsFirstFrameMs)}, settled ${timingDuration(tap.settledMs)} (budget ${limits}); ${context}${rendersText(tap.renders)}`;
+  return `Slow ${KIND_NAMES[tap.kind]} to ${tap.to} from ${tap.from}: ${split}response ${timingDuration(tap.responseMs)}, first frame ${firstFrameText(tap.firstFrameMs, tap.jsFirstFrameMs)}, settled ${timingDuration(tap.settledMs)} (budget ${limits}${zero}); ${context}${rendersText(tap.renders)}`;
 };
 
 /**

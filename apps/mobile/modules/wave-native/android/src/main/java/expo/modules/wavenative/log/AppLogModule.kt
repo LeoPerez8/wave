@@ -104,6 +104,8 @@ class AppLogModule : Module() {
     Function("awaitTimingFirstFrame") { id: Int, atMs: Double, sinceMs: Double? ->
       firstFrames.await(id, atMs, sinceMs)
     }
+    /** The UI thread made [id]'s switch at [atMs] (a worklet's frame time), with no commit (#1600). */
+    Function("awaitTimingUiFrame") { id: Int, atMs: Double -> firstFrames.awaitBegun(id, atMs) }
     Function("markTimingFrames") { id: Int, atMs: Double -> timingFrames.mark(id, atMs) }
     Function("stopTimingFrames") { id: Int ->
       timingFrames.stop(id) { result ->
