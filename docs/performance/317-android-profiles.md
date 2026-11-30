@@ -137,6 +137,11 @@ adb install -r wave-ti.apk
 kept). Check the journey ran: `profiles.json` lists any target it didn't find, and a missed
 `Now playing:` means the queue was empty.
 
+It launches Wave by its launcher component, since `am start -p` resolves nothing while several
+launcher icons are enabled. On a slow phone or the weak emulator a cold launch can outlast
+`am start -W`; pass `--launch-settle 20000` (ms) and it waits that long for Wave to come up. The
+weak-emulator capture and why no profile ships yet are in `1612-text-layout-art-experiment.md`.
+
 ## Verifying the sideload (pending: needs the phone)
 
 The ti distribution is an APK downloaded from GitHub and opened with the package installer.

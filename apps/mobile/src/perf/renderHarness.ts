@@ -90,6 +90,10 @@ export const nativeStubs = (): Record<string, string> => ({
     export const AppState = { currentState: "active", addEventListener: () => ({ remove() {} }) };
     export const PixelRatio = { getPixelSizeForLayoutSize: size => size * 3 };
     export const Image = "softwareImage";
+    export const AccessibilityInfo = {
+      addEventListener: () => ({ remove() {} }),
+      isScreenReaderEnabled: async () => false,
+    };
   `),
   "react-native-reanimated": countingReanimated,
   // Press's native box (#1610): a host component that records what JS tells it.

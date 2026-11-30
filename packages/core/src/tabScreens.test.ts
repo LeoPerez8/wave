@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
+  ATTACHED_TABS_LIMIT,
+  attachedTabs,
   describeTabScreens,
   keepTabs,
   overlaidTab,
@@ -9,6 +11,7 @@ import {
   readTabScreensChoice,
   sameKeptTabs,
   sessionEffects,
+  switchedTabs,
   TAB_SCREENS_CHOICES,
   tabScreensOf,
   tabScreensEffects,
@@ -102,6 +105,7 @@ describe("how hidden tabs are kept (chosen at bundle time, for the comparison)",
       detach: true,
       keepLayout: false,
       overlayHome: false,
+      uiSwitch: false,
       freeze: false,
       freezeStacks: true,
       followHidden: false,
@@ -115,6 +119,7 @@ describe("how hidden tabs are kept (chosen at bundle time, for the comparison)",
       detach: true,
       keepLayout: true,
       overlayHome: false,
+      uiSwitch: false,
       freeze: true,
       freezeStacks: true,
       followHidden: false,
@@ -125,6 +130,7 @@ describe("how hidden tabs are kept (chosen at bundle time, for the comparison)",
       detach: false,
       keepLayout: false,
       overlayHome: false,
+      uiSwitch: false,
       freeze: false,
       freezeStacks: true,
       followHidden: false,
@@ -198,6 +204,7 @@ describe("a weak phone keeps its hidden tabs its own way (#1557)", () => {
       detach: true,
       keepLayout: false,
       overlayHome: false,
+      uiSwitch: false,
       freeze: true,
       freezeStacks: true,
       followHidden: false,
@@ -373,5 +380,67 @@ describe("Home alone kept in the window while another tab shows (#1572)", () => 
       ),
       `Hidden tabs: detach,display-none,freeze,home-overlay,retain=5 (Settings › Developer's "home-overlay" over the default for the measured verdict: simple)`,
     );
+  });
+});
+
+describe("kept tabs the UI thread switches (#1601)", () => {
+  test("ui-switch keeps every tab in the window and laid out, as overlay does, and names itself", () => {
+    const screens = parseTabScreens("ui-switch", "simple");
+    assert.deepEqual(screens, { ...parseTabScreens("overlay", "simple"), uiSwitch: true });
+    assert.equal(describeTabScreens(screens), "attach,keep-layout,ui-switch,retain=5");
+    assert.deepEqual(parseTabScreens(describeTabScreens(screens), "full"), screens);
+  });
+
+  test("no other way has the UI thread switch, and a detached tab can't take it", () => {
+    for (const effects of ["simple", "full"] as const)
+      assert.equal(parseTabScreens(undefined, effects).uiSwitch, false);
+    assert.equal(parseTabScreens("overlay").uiSwitch, false);
+    assert.equal(parseTabScreens("ui-switch js-switch").uiSwitch, false);
+    assert.equal(parseTabScreens("ui-switch detach").uiSwitch, false);
+    assert.equal(parseTabScreens("ui-switch display-none").uiSwitch, false);
+  });
+
+  test("Settings › Developer offers it", () => {
+    assert.ok(TAB_SCREENS_CHOICES.includes("ui-switch"));
+    assert.equal(readTabScreensChoice(writeTabScreensChoice("ui-switch")), "ui-switch");
+    assert.deepEqual(
+      tabScreensOf(undefined, "ui-switch", "simple"),
+      parseTabScreens("ui-switch", "simple"),
+    );
+  });
+
+  test("Home and the two latest other kept tabs stay attached; the rest are kept out of sight", () => {
+    assert.deepEqual(attachedTabs(["library", "songs", "albums", "index", "search"]), [
+      "library",
+      "songs",
+      "index",
+    ]);
+    assert.deepEqual(attachedTabs(["index", "library", "songs", "albums"]), [
+      "index",
+      "library",
+      "songs",
+    ]);
+    assert.deepEqual(attachedTabs(["library"]), ["library"]);
+    assert.deepEqual(attachedTabs([]), []);
+    // A Home that isn't kept isn't attached.
+    assert.deepEqual(attachedTabs(["library", "songs", "albums"]), ["library", "songs"]);
+  });
+
+  test("never more tabs attached than the limit, the shown one always among them", () => {
+    const tabs = ["index", "library", "songs", "albums", "search"] as const;
+    for (let i = 0; i < tabs.length; i++) {
+      const kept = [...tabs.slice(i), ...tabs.slice(0, i)];
+      const attached = attachedTabs(kept);
+      assert.ok(attached.length <= ATTACHED_TABS_LIMIT);
+      assert.ok(attached.includes(kept[0]!));
+    }
+    assert.equal(ATTACHED_TABS_LIMIT, 3);
+  });
+
+  test("only ui-switch attaches by the limit: overlay keeps every kept tab in the window", () => {
+    const kept = ["library", "songs", "albums", "index"] as const;
+    assert.deepEqual(switchedTabs(parseTabScreens("ui-switch"), kept), attachedTabs(kept));
+    assert.deepEqual(switchedTabs(parseTabScreens("overlay"), kept), []);
+    assert.deepEqual(switchedTabs(parseTabScreens(undefined, "simple"), kept), []);
   });
 });

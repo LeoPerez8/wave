@@ -14,6 +14,7 @@ import { useInsertionEffect, useLayoutEffect, useState, useSyncExternalStore } f
 import { continueTiming, timingCommitting, timingRouteCommitted } from "@/lib/timing";
 import { makeExternalStore } from "@wave/client/externalStore";
 import { noteScreen } from "@/log/appLog";
+import { prefetchOnRest } from "@/lib/prefetchOnRest";
 
 import type { AlbumRow, ArtistRow, GenreRow, PlaylistRow } from "@wave/client";
 
@@ -67,6 +68,10 @@ const pathOf = (route: CurrentRoute): string => route.pathname;
 /** The path showing now, unfollowed: for what runs outside a render (a swipe). */
 export const currentPath = (): string => currentRoute.get().pathname;
 
+/** Hears the route showing change, outside React; returns how to stop. */
+export const subscribeCurrentRoute = (listener: () => void): (() => void) =>
+  currentRoute.subscribe(listener);
+
 /** The route showing now, unfollowed: for what a row reads as it renders and a swipe reads as it runs. */
 export const currentRouteNow = (): CurrentRoute => currentRoute.get();
 
@@ -84,6 +89,18 @@ interface DetailRows {
 /** The row of the item last opened from a list that had it, for its screen's first frame. */
 let opening: { readonly screen: DetailScreen; readonly row: { readonly id: number } } | undefined;
 
+/** Detail screen [id]'s href, from the route showing (Core's `detailPath`). */
+const detailHref = (screen: DetailScreen, id: number, query: string): string =>
+  `${detailPath(currentRoute.get().pathname, screen, id)}${query}`;
+
+/** What a detail screen reads as it mounts: the row the list showed, if any ([known]). */
+const noteOpening = <S extends DetailScreen>(
+  screen: S,
+  known: DetailRows[S] | null | undefined,
+): void => {
+  opening = known === undefined || known === null ? undefined : { screen, row: known };
+};
+
 /**
  * Opens a detail screen (ids are DB integer ids): inside the section tab it's
  * opened from, on the Library stack otherwise (Core's `detailPath`). Given
@@ -99,9 +116,21 @@ const open = <S extends DetailScreen>(
   if (screen === "album" && /\/artist\//.test(currentRoute.get().pathname)) {
     continueTiming("albumLink", detailPath(currentRoute.get().pathname, screen, id));
   }
-  opening = known === undefined || known === null ? undefined : { screen, row: known };
-  router.push(`${detailPath(currentRoute.get().pathname, screen, id)}${query}` as Href);
+  noteOpening(screen, known);
+  router.push(detailHref(screen, id, query) as Href);
 };
+
+/**
+ * Builds the detail screen [open] would push, while the finger rests on its tile or row
+ * (`prefetchOnRest`, #1603): the tap's push then adopts it. Returns its undo, for a scroll that
+ * takes the touch.
+ */
+const prefetchDetail = <S extends DetailScreen>(
+  screen: S,
+  id: number,
+  known?: DetailRows[S] | null,
+  query = "",
+): (() => void) => prefetchOnRest(detailHref(screen, id, query), () => noteOpening(screen, known));
 
 /**
  * How an album or artist was opened: integrated, for an album from an
@@ -143,6 +172,13 @@ export const openArtistSongs = (id: number, from?: DetailOpening): void =>
 export const openGenre = (id: number, known?: GenreRow | null): void => open("genre", id, known);
 export const openPlaylist = (id: number, known?: PlaylistRow | null): void =>
   open("playlist", id, known);
+
+/** `openAlbum`'s screen, built while the finger rests on its tile (`prefetchDetail`). */
+export const prefetchAlbum = (id: number, known?: AlbumRow | null, from?: DetailOpening) =>
+  prefetchDetail("album", id, known, integratedQuery(from));
+/** `openPlaylist`'s screen, built while the finger rests on its tile (`prefetchDetail`). */
+export const prefetchPlaylist = (id: number, known?: PlaylistRow | null) =>
+  prefetchDetail("playlist", id, known);
 
 /** Whether the album or artist screen was opened integrated (`openAlbum`'s, `openArtist`'s [from]). */
 export const useOpenedIntegrated = (): boolean =>

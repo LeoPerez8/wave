@@ -89,6 +89,20 @@ const [{ TabBar }] = await loadWithStubs<[typeof import("./TabBar.tsx")]>(
     "./onFloatingChrome": stubModule(`export const OnFloatingChrome = ({ children }) => children;`),
     "./TabBarEditor": stubModule(`export const openTabBarEditor = () => {};`),
     "./tabs": stubModule(`export const tabLook = (name) => ({ label: name, icon: "Icon" });`),
+    "./tabScreens": stubModule(`export const TAB_SCREENS = { uiSwitch: false };`),
+    "@/settings/longPressDelay": stubModule(`export const useLongPressDelayMs = () => 400;`),
+    "react-native-gesture-handler": stubModule(
+      `export const GestureDetector = ({ children }) => children;
+       export const GestureStateManager = { fail: () => {} };
+       export const useManualGesture = () => ({});`,
+    ),
+    "react-native-worklets": stubModule(
+      `export const scheduleOnRN = (fn, ...args) => fn(...args);`,
+    ),
+    "@/lib/timing": stubModule(
+      `export const activeTiming = () => null;
+       export const timingUiStarted = () => {};`,
+    ),
   },
 );
 

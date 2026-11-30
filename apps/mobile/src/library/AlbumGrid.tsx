@@ -11,7 +11,7 @@ import { useListSelection, type ListSelection } from "@/selection/useListSelecti
 
 import { LibraryAlbumCard } from "./LibraryAlbumCard";
 import type { AlbumRow } from "@wave/client";
-import { openAlbum } from "./routes";
+import { openAlbum, prefetchAlbum } from "./routes";
 
 /** Fixed height of a tile's caption block (catalog line, two title lines, furniture line). */
 const CAPTION = CELL * 12;
@@ -96,6 +96,7 @@ export function AlbumPair({
               selection,
               () => openAlbum(album.id, album),
               (options) => openAlbumActions(album, options),
+              () => prefetchAlbum(album.id, album),
             )}
           />
         );

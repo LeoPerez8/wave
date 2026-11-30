@@ -38,22 +38,29 @@ import { moveShownPlaylist } from "./playlistOrder";
 const GRIP_TARGET = grid.stateCell + CELL * 2;
 /** Room a tile's name leaves at its end for the handle drawn over it. */
 export const TILE_GRIP_INSET = CELL * 4;
-/**
- * Playlists the list's first mount draws in a frame (#1440), whole rows: the
- * first frame shows the head and the first of them, and the rest of the first
- * window follows a few a frame.
- */
-const PLAYLISTS_PER_FRAME = 2;
-
 /** Where the playlists sit: a cell per playlist, [columns] to a row. */
 interface Cells extends DragCells {
   /** A cell's own width, or undefined for the full width (one column). */
   readonly tile: number | undefined;
 }
 
+/**
+ * What every cell draws alike, read once for the list rather than by each cell
+ * (#1591): a cell then reads no theme and no window size of its own.
+ */
+interface CellLook {
+  /** Under the dragged playlist in the list layout; none on a tile. */
+  readonly lifted: string | undefined;
+  /** The handle's tone. */
+  readonly grip: string;
+  /** The name's line height at the font size in use. */
+  readonly titleHeight: number;
+}
+
 type CellProps = {
   index: number;
   cells: Cells;
+  look: CellLook;
   layout: PlaylistLayout;
   drag: DragState;
   /** Whether the playlist can be dragged: not while selecting, nor while Find narrows the list. */
@@ -68,11 +75,12 @@ type CellProps = {
  * end in the list, over the end of the name's line on a tile. Other
  * playlists step aside, back or on one place, as it passes them. Memoised on
  * props that keep their identity, so a re-render of the list (its window
- * moving, a stage of its first mount) draws only the cells it adds (#1440).
+ * moving) draws only the cells it adds.
  */
 const ArrangeableCell = memo(function ArrangeableCell({
   index,
   cells,
+  look,
   layout,
   drag,
   arrangeable,
@@ -81,19 +89,16 @@ const ArrangeableCell = memo(function ArrangeableCell({
   handlers,
 }: CellProps) {
   const children = renderPlaylist(playlist, index, arrangeable);
-  const fill = useThemeColor("fill");
-  const secondary = useThemeColor("secondary");
-  const { fontScale } = useWindowDimensions();
   const { columns, width, height } = cells;
   const list = layout === "list";
-  const titleHeight = titleLineHeight(fontScale);
+  const { titleHeight } = look;
   const gripHeight = Math.max(GRIP_TARGET, titleHeight + CELL * 2);
   const { style: cellStyle, grip } = useDragCell({
     drag,
     index,
     cells,
     enabled: arrangeable,
-    liftedColor: list ? fill : undefined,
+    liftedColor: look.lifted,
     handlers,
   });
 
@@ -117,7 +122,7 @@ const ArrangeableCell = memo(function ArrangeableCell({
         }
       >
         {/* Hidden, not removed, while selecting or finding: the cells keep their size. */}
-        {arrangeable && <IconGripVertical size={20} color={secondary} strokeWidth={1.5} />}
+        {arrangeable && <IconGripVertical size={20} color={look.grip} strokeWidth={1.5} />}
       </View>
     </GestureDetector>
   );
@@ -214,6 +219,17 @@ export function ArrangeablePlaylists({
     }),
     [columns, tile, rowHeight, layout],
   );
+  const fill = useThemeColor("fill");
+  const secondary = useThemeColor("secondary");
+  const { fontScale } = useWindowDimensions();
+  const look: CellLook = useMemo(
+    () => ({
+      lifted: layout === "list" ? fill : undefined,
+      grip: secondary,
+      titleHeight: titleLineHeight(fontScale),
+    }),
+    [layout, fill, secondary, fontScale],
+  );
   // The scroll handles Find keeps the list's place with, once the drag machinery has them.
   const scrolling = useRef<ListDrag | null>(null);
   const find = useFindInList(
@@ -236,7 +252,6 @@ export function ArrangeablePlaylists({
     cells,
     bottomInset,
     move: (from, to) => moveShownPlaylist(idsRef.current, from, to),
-    perFrame: PLAYLISTS_PER_FRAME,
   });
   useLayoutEffect(() => {
     scrolling.current = listDrag;
@@ -253,6 +268,7 @@ export function ArrangeablePlaylists({
         key={playlist.id}
         index={index}
         cells={cells}
+        look={look}
         layout={layout}
         drag={listDrag.drag}
         arrangeable={arrangeable}
