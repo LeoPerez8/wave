@@ -9,18 +9,20 @@ import {
   timingLinkNavigated,
   setTimingSurface,
   timingDispatched,
+  timingUiStarted,
 } from "@/lib/timing";
 import {
   settleSheet,
   stepNowPlayingSheet,
   type SheetEvent,
   type SheetPhase,
+  type SheetSpring,
   type SheetStep,
 } from "@wave/core";
 import { useSyncExternalStore } from "react";
 import { Dimensions } from "react-native";
 import { makeMutable, withSpring } from "react-native-reanimated";
-import { scheduleOnRN } from "react-native-worklets";
+import { createSynchronizable, scheduleOnRN } from "react-native-worklets";
 
 import { makeExternalStore } from "@wave/client/externalStore";
 import { dismissAllOverlays } from "@/overlay/overlay";
@@ -34,6 +36,11 @@ import { createLinkRevealCompletion, followNowPlayingLink } from "./linkClose";
  * tap on the mini player only starts its spring, so it moves on the next
  * frame; a swipe up drags it under the finger. Core's `stepNowPlayingSheet`
  * decides where each event takes it.
+ *
+ * A tap on the mini player or on the close handle, and a drag's release, start their spring on
+ * the UI thread, from its own copy of the phase, before JS hears of them (#1604): JS is often
+ * busy when the finger lifts, and the sheet moves regardless. JS then takes the same step, told
+ * the spring is already running, as it does for a drag's start.
  */
 
 /** How far the sheet sits below its open position, in dp: 0 is open, `sheetHeight` is gone. */
@@ -46,6 +53,25 @@ export const sheetHeight = makeMutable(Dimensions.get("window").height);
 const SPRING = { damping: 30, stiffness: 300, mass: 1 } as const;
 
 const phase = makeExternalStore<SheetPhase>("hidden");
+/** The phases by number, for the UI thread's copy. */
+const PHASES: readonly SheetPhase[] = ["hidden", "opening", "open", "drag", "closing"];
+/**
+ * The phase as the UI thread reads it. JS writes it at each step and a worklet as it starts a
+ * spring, both at once: a synchronizable, not a shared value whose writes from JS arrive later.
+ */
+const phaseOnUi = createSynchronizable(0, { fixedType: true });
+/** Springs the UI thread started, numbered: JS follows each by its number. */
+const uiStarts = createSynchronizable(0, { fixedType: true });
+/** Taps the UI thread took; the presses under them have seen `uiTapsSeen` of them. */
+const uiTaps = createSynchronizable(0, { fixedType: true });
+let uiTapsSeen = 0;
+/** The running spring the UI thread started, as JS followed it: its end ends the step. */
+let uiSpring: {
+  readonly serial: number;
+  readonly closes: boolean;
+  readonly timingId: number | undefined;
+  readonly generation: number;
+} | null = null;
 const sheetSettled = makeExternalStore(false);
 let motionDone = false;
 let motionGeneration = 0;
@@ -141,13 +167,22 @@ const springDone = (id: number | undefined, generation: number): void => {
   step({ type: "closed" });
 };
 
+/** A spring the UI thread started came to rest, or was taken over (not `finished`). */
+const uiSpringEnded = (serial: number, finished: boolean): void => {
+  const spring = uiSpring;
+  if (!finished || spring?.serial !== serial) return;
+  uiSpring = null;
+  if (spring.closes) springDone(spring.timingId, spring.generation);
+  else springOpened(spring.timingId, spring.generation);
+};
+
 /**
  * Takes the sheet through [event]. The spring is handed to the UI thread
  * first, then the phase's listeners hear of it (they re-render the sheet and
  * the chrome, pause the screens under it): however long they take, the sheet
  * is already moving.
  */
-const step = (event: SheetEvent, velocity = 0): SheetStep => {
+const step = (event: SheetEvent, velocity = 0, uiSerial = 0): SheetStep => {
   const next = stepNowPlayingSheet(phase.get(), event);
   perfMark("nowPlaying.step", event.type);
   const timingId = sheetTimingId;
@@ -155,34 +190,40 @@ const step = (event: SheetEvent, velocity = 0): SheetStep => {
     motionGeneration++;
     motionDone = false;
     sheetSettled.set(false);
+    uiSpring = null;
   }
   const generation = motionGeneration;
-  switch (next.spring) {
-    case "rise":
-      sheetOffset.set(sheetHeight.get());
-      sheetOffset.set(
-        withSpring(0, SPRING, (finished) => {
-          if (finished) scheduleOnRN(springOpened, timingId, generation);
-        }),
-      );
-      break;
-    case "open":
-      sheetOffset.set(
-        withSpring(0, { ...SPRING, velocity }, (finished) => {
-          if (finished) scheduleOnRN(springOpened, timingId, generation);
-        }),
-      );
-      break;
-    case "closed":
-      sheetOffset.set(
-        withSpring(sheetHeight.get(), { ...SPRING, velocity }, (finished) => {
-          if (finished === true) scheduleOnRN(springDone, timingId, generation);
-        }),
-      );
-      break;
-    case null:
-      break;
-  }
+  phaseOnUi.setBlocking(PHASES.indexOf(next.phase));
+  // The UI thread started this spring already: its end comes through `uiSpringEnded`.
+  if (next.running === true)
+    uiSpring = { serial: uiSerial, closes: next.spring === "closed", timingId, generation };
+  else
+    switch (next.spring) {
+      case "rise":
+        sheetOffset.set(sheetHeight.get());
+        sheetOffset.set(
+          withSpring(0, SPRING, (finished) => {
+            if (finished) scheduleOnRN(springOpened, timingId, generation);
+          }),
+        );
+        break;
+      case "open":
+        sheetOffset.set(
+          withSpring(0, { ...SPRING, velocity }, (finished) => {
+            if (finished) scheduleOnRN(springOpened, timingId, generation);
+          }),
+        );
+        break;
+      case "closed":
+        sheetOffset.set(
+          withSpring(sheetHeight.get(), { ...SPRING, velocity }, (finished) => {
+            if (finished === true) scheduleOnRN(springDone, timingId, generation);
+          }),
+        );
+        break;
+      case null:
+        break;
+    }
   if (next.spring !== null) {
     perfMark("nowPlaying.spring", next.spring);
     if (timingId !== undefined) {
@@ -207,14 +248,129 @@ const step = (event: SheetEvent, velocity = 0): SheetStep => {
   return next;
 };
 
+/** A tap that opens the sheet is timed from its touch (the lift). */
+const beginOpenTiming = (): number | undefined => {
+  if (phase.get() !== "hidden" && phase.get() !== "closing") return undefined;
+  sheetTimingId = beginTiming("nowPlayingOpen", "Now Playing");
+  contentDrawn = false;
+  sheetSettled.set(false);
+  return sheetTimingId;
+};
+
 /** Opens Now Playing from a tap: the sheet starts rising on the next frame. */
 export const openNowPlaying = (): void => {
-  if (phase.get() === "hidden" || phase.get() === "closing") {
-    sheetTimingId = beginTiming("nowPlayingOpen", "Now Playing");
-    contentDrawn = false;
-    sheetSettled.set(false);
-  }
+  beginOpenTiming();
   step({ type: "tap" });
+};
+
+/**
+ * The press under a UI-thread tap (the mini player's, the close handle's) heard its lift: true
+ * when the UI thread already took that tap, and the press does nothing. A screen reader's
+ * activation has no tap on the UI thread, so it goes on.
+ */
+export const pressFollowsUiTap = (): boolean => {
+  const taps = uiTaps.getDirty();
+  const taken = taps !== uiTapsSeen;
+  uiTapsSeen = taps;
+  return taken;
+};
+
+/**
+ * JS hears what the UI thread did at [atMs] (`performance.now()` there): it started [event]'s
+ * spring (`running`), number [serial]. The same step as from JS, which starts nothing.
+ */
+const followUiStart = (event: SheetEvent, serial: number, atMs: number, velocity: number): void => {
+  if (event.type === "tap") {
+    const id = beginOpenTiming();
+    // Its first frame is the first the UI thread began after the spring started (#1600).
+    if (id !== undefined) timingUiStarted(id, atMs);
+  }
+  if (event.type === "close") beginClose(undefined, "chevron", atMs);
+  step(event, velocity, serial);
+};
+
+/**
+ * On the UI thread: takes its copy of the phase through [event] and starts the spring Core
+ * names, as `step` does from JS. Returns that spring and its number, or null for none.
+ */
+const startOnUi = (
+  event: SheetEvent,
+  velocity: number,
+): { readonly spring: SheetSpring; readonly serial: number } | null => {
+  "worklet";
+  const next = stepNowPlayingSheet(PHASES[phaseOnUi.getDirty()] ?? "hidden", event);
+  phaseOnUi.setBlocking(PHASES.indexOf(next.phase));
+  if (next.spring === null) return null;
+  const serial = uiStarts.getDirty() + 1;
+  uiStarts.setBlocking(serial);
+  const ended = (finished?: boolean): void => {
+    "worklet";
+    scheduleOnRN(uiSpringEnded, serial, finished === true);
+  };
+  if (next.spring === "rise") {
+    sheetOffset.set(sheetHeight.get());
+    sheetOffset.set(withSpring(0, SPRING, ended));
+  } else if (next.spring === "open") sheetOffset.set(withSpring(0, { ...SPRING, velocity }, ended));
+  else sheetOffset.set(withSpring(sheetHeight.get(), { ...SPRING, velocity }, ended));
+  return { spring: next.spring, serial };
+};
+
+/** On the UI thread: [event] starts its spring there, then JS follows. */
+const startThenFollow = (
+  event: Extract<SheetEvent, { type: "tap" | "close" | "release" }>,
+  velocity: number,
+): void => {
+  "worklet";
+  const at = performance.now();
+  const started = startOnUi(event, velocity);
+  if (started !== null)
+    scheduleOnRN(
+      followUiStart,
+      { ...event, running: started.spring },
+      started.serial,
+      at,
+      velocity,
+    );
+};
+
+/** On the UI thread: the mini player was tapped (Core's `sheetTap`). Opens Now Playing. */
+export const tapOpenNowPlayingOnUi = (): void => {
+  "worklet";
+  uiTaps.setBlocking(uiTaps.getDirty() + 1);
+  startThenFollow({ type: "tap" }, 0);
+};
+
+/** On the UI thread: the sheet's close handle was tapped. Closes Now Playing. */
+export const tapCloseNowPlayingOnUi = (): void => {
+  "worklet";
+  uiTaps.setBlocking(uiTaps.getDirty() + 1);
+  startThenFollow({ type: "close" }, 0);
+};
+
+/** On the UI thread: a swipe up on the mini player took the touch; the sheet follows the finger. */
+export const beginNowPlayingDragOnUi = (): void => {
+  "worklet";
+  startOnUi({ type: "dragBegin" }, 0);
+};
+
+/**
+ * On the UI thread: the swipe up let go `translationY` dp from where it started (negative is
+ * up), and the sheet springs open or falls back at once.
+ */
+export const endNowPlayingDragOnUi = (translationY: number, velocityY: number): void => {
+  "worklet";
+  if (PHASES[phaseOnUi.getDirty()] !== "drag") return;
+  const height = sheetHeight.get();
+  const offset = Math.min(height, Math.max(0, height + translationY));
+  const to = settleSheet({ from: "closed", offset, velocity: velocityY, height });
+  startThenFollow({ type: "release", to }, velocityY);
+};
+
+/** On the UI thread: a drag down on the open sheet let go `offset` dp below open. */
+export const releaseNowPlayingOnUi = (offset: number, velocity: number): void => {
+  "worklet";
+  const to = settleSheet({ from: "open", offset, velocity, height: sheetHeight.get() });
+  startThenFollow({ type: "release", to }, velocity);
 };
 
 /** Opens the full player and asks its screen state machine to enter edit mode. */
@@ -247,17 +403,22 @@ export const endNowPlayingDrag = (translationY: number, velocityY: number): void
   step({ type: "release", to }, velocityY);
 };
 
-/** A drag down on the open sheet let go `offset` dp below open: dismiss it or spring back. */
-export const releaseNowPlaying = (offset: number, velocity: number): void => {
-  const to = settleSheet({ from: "open", offset, velocity, height: sheetHeight.get() });
-  step({ type: "release", to }, velocity);
-};
-
 /**
  * Dismisses Now Playing with its spring, then runs any completion work;
  * straight away when it is already out of sight. Links use link-close instead.
  */
 export const closeNowPlaying = (then?: () => void, source?: "Back" | "chevron" | "card"): void => {
+  beginClose(then, source);
+  step({ type: "close" });
+  if (phase.get() === "hidden") runAfterClose();
+};
+
+/** A close's timing, from JS, or from the UI thread's spring started at [uiAtMs]. */
+function beginClose(
+  then: (() => void) | undefined,
+  source: "Back" | "chevron" | "card" | undefined,
+  uiAtMs?: number,
+): void {
   if (source !== undefined) noteTimingLinkClose(source);
   afterClose = then ?? null;
   if (
@@ -266,12 +427,11 @@ export const closeNowPlaying = (then?: () => void, source?: "Back" | "chevron" |
     !["artistLink", "albumLink", "goToArtist"].includes(activeTiming()?.kind ?? "")
   ) {
     sheetTimingId = beginTiming("nowPlayingClose", "Now Playing closed");
+    if (uiAtMs !== undefined) timingUiStarted(sheetTimingId, uiAtMs);
     timingSurfaceCommitted(sheetTimingId, false);
   }
   sheetSettled.set(false);
-  step({ type: "close" });
-  if (phase.get() === "hidden") runAfterClose();
-};
+}
 
 /** A link owns its navigation now, independently of the closing spring or later closes. */
 export const closeNowPlayingForLink = (navigate: () => void): void => {

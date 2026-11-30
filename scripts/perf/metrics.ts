@@ -164,6 +164,16 @@ const touches = (entries: readonly PerfEntry[]) =>
 const marks = (entries: readonly PerfEntry[]) =>
   entries.filter((entry): entry is Extract<PerfEntry, { kind: "mark" }> => entry.kind === "mark");
 
+/**
+ * When a phase happened. `nowPlaying.motion` is marked once JS hears that the UI thread moved the
+ * sheet, its detail saying how much later that was (ms): the phase is the move itself, which a
+ * spring started on the UI thread makes before JS hears anything (#1604).
+ */
+const phaseAt = (mark: Extract<PerfEntry, { kind: "mark" }>): number => {
+  const late = mark.name === "nowPlaying.motion" ? Number(mark.detail) : 0;
+  return Number.isFinite(late) && late > 0 ? mark.at - late : mark.at;
+};
+
 export const stepMetrics = (step: {
   readonly frames: readonly GfxFrame[];
   readonly summary: GfxSummary;
@@ -247,7 +257,7 @@ export const stepMetrics = (step: {
                 anchorAt === null
                   ? undefined
                   : marks(entries).find((entry) => entry.at >= anchorAt && entry.name === phase);
-              return [phase, sinceTouch(mark?.at ?? null, anchorAt)];
+              return [phase, sinceTouch(mark === undefined ? null : phaseAt(mark), anchorAt)];
             }),
           ),
         }),
