@@ -15,6 +15,7 @@ import { startTransition } from "react";
 import "@/home/homeWorkQuiet";
 import { homeWork } from "@/home/homeWork";
 import { whenFree } from "@/lib/backgroundWork";
+import { restPrefetchReporting } from "@/lib/prefetchOnRest";
 import { currentPath, subscribeCurrentRoute } from "@/library/routes";
 import { getTabBar } from "@/settings/tabBar";
 
@@ -66,6 +67,8 @@ const build = (step: Prebuild): void => {
     startTransition(() => warmTabScreen(step.tab));
     return;
   }
+  // A rest's build that hasn't reported its route would take this one's report for its own.
+  if (restPrefetchReporting()) return;
   const key = rootStack()?.key;
   // The stack's own removal (expo-router 58 has no "remove this preloaded route"): by name, never
   // an open screen, which Core already left out of the drop.

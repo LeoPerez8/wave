@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Text, View, type PressableProps } from "react-native";
 
 import { Press } from "@/motion/Press";
+import type { RestIntent } from "@/motion/restIntent";
 
 import { CheckCell } from "../CheckCell";
 import { CELL, grid } from "../grid";
@@ -93,6 +94,7 @@ export function CardRow({
   detail,
   onPress,
   onLongPress,
+  onIntent,
   checked,
   accessibilityActions,
   onAccessibilityAction,
@@ -111,6 +113,8 @@ export function CardRow({
   extraLabel?: string | undefined;
   onPress: () => void;
   onLongPress?: (() => void) | undefined;
+  /** What the finger resting on it starts (`Press`'s `onIntent`). */
+  onIntent?: RestIntent | undefined;
   checked?: boolean | undefined;
   /** Actions for screen readers beyond a tap and a long press (Move up, Move down). */
   accessibilityActions?: PressableProps["accessibilityActions"];
@@ -119,6 +123,7 @@ export function CardRow({
   const selecting = checked !== undefined;
   return (
     <Press
+      onIntent={selecting ? undefined : onIntent}
       accessibilityRole={selecting ? "checkbox" : "button"}
       accessibilityLabel={`${title}, ${detail}${extraLabel === undefined ? "" : `, ${extraLabel}`}`}
       accessibilityState={selecting ? { checked } : undefined}
@@ -154,6 +159,7 @@ export function CardTile({
   label,
   onPress,
   onLongPress,
+  onIntent,
   checked,
   unavailable = false,
   accessibilityActions,
@@ -164,6 +170,8 @@ export function CardTile({
   label: string;
   onPress: () => void;
   onLongPress?: (() => void) | undefined;
+  /** What the finger resting on it starts (`Press`'s `onIntent`). */
+  onIntent?: RestIntent | undefined;
   checked?: boolean | undefined;
   /** Dimmed and read as disabled, as an unavailable row is: its song can't play now. */
   unavailable?: boolean | undefined;
@@ -175,6 +183,7 @@ export function CardTile({
   const selecting = checked !== undefined;
   return (
     <Press
+      onIntent={selecting || unavailable ? undefined : onIntent}
       accessibilityRole={selecting ? "checkbox" : "button"}
       accessibilityLabel={label}
       accessibilityState={selecting ? { checked } : unavailable ? { disabled: true } : undefined}

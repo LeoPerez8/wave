@@ -60,6 +60,7 @@ import { startWhatsNew } from "@/updates/whatsNew";
 import { useThemeColor } from "@/theme/useThemeColor";
 import { logTabScreens, useStackScreenOptions } from "@/chrome/tabScreens";
 import { startPrebuiltDestinations } from "@/chrome/prebuiltDestinations";
+import { useRememberedPathReads } from "@/chrome/pathReads";
 
 /** Every touch holds background work; a perf build also notes its native timestamp. */
 const onRootTouchStart = (event: GestureResponderEvent): void => {
@@ -81,6 +82,8 @@ export { ErrorScreen as ErrorBoundary };
 
 export default function RootLayout() {
   useRenderCount("RootLayout");
+  // Before any screen below reads a path: pushes and the tabs read through one memory.
+  useRememberedPathReads();
   useEffect(startTimingFrameCollection, []);
   const background = useThemeColor("background");
   const screenOptions = useStackScreenOptions();

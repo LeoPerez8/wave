@@ -12,7 +12,7 @@ import { AlbumCard } from "@/catalog/cards/AlbumCard";
 import { ArtistCard } from "@/catalog/cards/ArtistCard";
 import { NameRow } from "@/catalog/NameRow";
 import type { PlayedAlbum, PlayedArtist, OnlineAlbum } from "@wave/client/db/playedEntities";
-import { openAlbum, openArtist } from "@/library/routes";
+import { openAlbum, openArtist, prefetchAlbum } from "@/library/routes";
 import { appRuntime } from "@/library/runtime";
 import { currentLocalisation } from "@/localisation/localisation";
 import { showMessage } from "@/overlay/alert";
@@ -130,6 +130,8 @@ const usePlayedAlbum = (album: PlayedAlbum) => {
       else openAlbum(album.id, album);
     },
     menu: isOnlineAlbum ? undefined : () => openAlbumActions(album),
+    /** Builds its screen while the finger rests on it (#1603): a Library album only. */
+    intent: "online" in album ? undefined : () => prefetchAlbum(album.id, album),
   };
 };
 
@@ -210,6 +212,7 @@ export function PlayedAlbumCard({
         size={size}
         onPress={selecting ? (onPress ?? (() => undefined)) : (onPress ?? row.open)}
         onLongPress={selecting ? undefined : (onLongPress ?? row.menu)}
+        onIntent={selecting || onPress !== undefined ? undefined : row.intent}
         checked={checked}
       />
     </View>

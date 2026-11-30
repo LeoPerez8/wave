@@ -27,6 +27,9 @@ says what that session should look at. No number here is a result.
   again, so a push to Settings lets its pages build and the way back lets Settings build again.
 - A push to a preloaded route of the same name adopts it (expo-router 58's StackRouter), so the
   first tap on Settings is a dispatch plus an attach.
+- With #1603: its keeper drops only the hrefs it prefetched, so it leaves these preloads alone. A
+  push to a fixed destination isn't built while a rest's build hasn't reported its route
+  (`restPrefetchReporting`), because `routePreloaded` names no href.
 - Per-show reads still run on show: Settings' account reads are in `useFocusEffect`, and a
   preloaded screen isn't focused (guard in `perf/startupGuards.test.ts`).
 
