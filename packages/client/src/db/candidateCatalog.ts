@@ -75,7 +75,12 @@ const knownCandidates = (
     const song = readPlaylistYtSong(row.song);
     if (song === null) continue;
     const { firstSeenAt, lastSeenAt } = row;
-    known.set(row.videoId, { song, firstSeenAt, lastSeenAt, radios: radios.get(row.videoId) ?? [] });
+    known.set(row.videoId, {
+      song,
+      firstSeenAt,
+      lastSeenAt,
+      radios: radios.get(row.videoId) ?? [],
+    });
   }
   return known;
 };
