@@ -4,6 +4,7 @@ import { Artwork } from "../Artwork";
 import { TileCheck } from "../CheckCell";
 import { CELL } from "../grid";
 import { useLocalisation } from "@/localisation/localisation";
+import type { RestIntent } from "@/motion/restIntent";
 
 import { CAPTION_TOP, CardDetail, CardRow, CardTile, CardTitle } from "./CardParts";
 
@@ -21,6 +22,8 @@ type Props = {
   tint?: string | undefined;
   onPress: () => void;
   onLongPress?: (() => void) | undefined;
+  /** What the finger resting on it starts: the album's screen builds (#1603). */
+  onIntent?: RestIntent | undefined;
   /** In selection mode, whether it is checked: a check on the cover (tile), a leading check cell (row). */
   checked?: boolean | undefined;
 };
@@ -35,6 +38,7 @@ export function AlbumCard({
   size,
   onPress,
   onLongPress,
+  onIntent,
   checked,
 }: Props & { size: number }) {
   const { strings } = useLocalisation();
@@ -44,6 +48,7 @@ export function AlbumCard({
       label={[strings.library.albumLabel(title, artist), line].filter(Boolean).join(", ")}
       onPress={onPress}
       onLongPress={onLongPress}
+      onIntent={onIntent}
       checked={checked}
     >
       <View>
@@ -70,6 +75,7 @@ export function AlbumCardRow({
   tint,
   onPress,
   onLongPress,
+  onIntent,
   checked,
 }: Props) {
   const { strings } = useLocalisation();
@@ -80,6 +86,7 @@ export function AlbumCardRow({
       detail={line ?? strings.library.albumRow(artist)}
       onPress={onPress}
       onLongPress={onLongPress}
+      onIntent={onIntent}
       checked={checked}
     />
   );
