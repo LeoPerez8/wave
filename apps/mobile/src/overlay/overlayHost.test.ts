@@ -26,21 +26,26 @@ const WINDOW = { width: 412, height: 915, fontScale: 1 };
 const SCRIM = "#000000";
 
 const stubs = nativeStubs();
-const [{ OverlayHost }, overlay, { runPressedAt }] = await loadWithStubs<
-  [
-    typeof import("./OverlayHost.tsx"),
-    typeof import("./overlay.ts"),
-    typeof import("../motion/pressedRect.ts"),
-  ]
->(
-  [
-    import.meta.resolve("./OverlayHost.tsx"),
-    import.meta.resolve("./overlay.ts"),
-    import.meta.resolve("../motion/pressedRect.ts"),
-  ],
-  {
-    ...stubs,
-    "react-native": stubModule(`
+const [{ OverlayHost }, overlay, { runPressedAt }, { useSlideToChoose }, heldTouch] =
+  await loadWithStubs<
+    [
+      typeof import("./OverlayHost.tsx"),
+      typeof import("./overlay.ts"),
+      typeof import("../motion/pressedRect.ts"),
+      typeof import("./useSlideToChoose.ts"),
+      typeof import("../motion/heldTouch.ts"),
+    ]
+  >(
+    [
+      import.meta.resolve("./OverlayHost.tsx"),
+      import.meta.resolve("./overlay.ts"),
+      import.meta.resolve("../motion/pressedRect.ts"),
+      import.meta.resolve("./useSlideToChoose.ts"),
+      import.meta.resolve("../motion/heldTouch.ts"),
+    ],
+    {
+      ...stubs,
+      "react-native": stubModule(`
       export const View = "view", Pressable = "pressable", Text = "text";
       export const StyleSheet = { hairlineWidth: 1, absoluteFill: { position: "absolute", left: 0, top: 0, right: 0, bottom: 0 }, create: styles => styles };
       export const AccessibilityInfo = { sendAccessibilityEvent() {} };
@@ -48,48 +53,53 @@ const [{ OverlayHost }, overlay, { runPressedAt }] = await loadWithStubs<
       export const Keyboard = { dismiss() {}, metrics: () => undefined, addListener: () => ({ remove() {} }) };
       export const useWindowDimensions = () => (${JSON.stringify(WINDOW)});
     `),
-    "react-native-reanimated": countingReanimated,
-    "react-native-worklets": stubModule(`
+      "react-native-reanimated": countingReanimated,
+      "react-native-worklets": stubModule(`
       export const scheduleOnRN = (run, ...args) => run(...args);
       export const scheduleOnUI = run => run();
     `),
-    "react-native-safe-area-context": stubModule(
-      `export const useSafeAreaInsets = () => ({ top: 24, bottom: 24, left: 0, right: 0 });`,
-    ),
-    "react-native-svg": stubModule(`
+      "react-native-safe-area-context": stubModule(
+        `export const useSafeAreaInsets = () => ({ top: 24, bottom: 24, left: 0, right: 0 });`,
+      ),
+      "react-native-svg": stubModule(`
       export default "svg";
       export const Path = "path";
     `),
-    "@/localisation/localisation": stubModule(
-      `export const useLocalisation = () => ({ strings: { settings: { close: "Close" } } });`,
-    ),
-    "@/glass/Glass": stubModule(`export const Glass = () => null;`),
-    "@/lib/timing": stubModule(`
+      "@/localisation/localisation": stubModule(
+        `export const useLocalisation = () => ({ strings: { settings: { close: "Close" } } });`,
+      ),
+      "@/glass/Glass": stubModule(`export const Glass = () => null;`),
+      "@/lib/timing": stubModule(`
       export const timingBackPressed = () => {};
       export const timingMenuEntered = () => {};
       export const timingMenuShown = () => { globalThis.__overlayHostTest.shown++; };
     `),
-    "@/theme/useThemeColor": stubModule(
-      `export const useThemeColor = () => ${JSON.stringify(SCRIM)};`,
-    ),
-    "@/chrome/chrome": stubModule(`
+      "@/theme/useThemeColor": stubModule(
+        `export const useThemeColor = () => ${JSON.stringify(SCRIM)};`,
+      ),
+      "@/chrome/chrome": stubModule(`
       export const BACKDROP = { root: "backdrop" };
       export const useFloatingChromeHeight = () => 0;
     `),
-    "./ToastHost": stubModule(`export const ToastHost = () => null;`),
-  },
-);
+      "./ToastHost": stubModule(`export const ToastHost = () => null;`),
+    },
+  );
 
 /** How tall the veil lays out: the window, or taller when drawing edge to edge. */
 let veilHeight = WINDOW.height;
 
-/** Fabric answers a laid-out view's size: the veil's, and a card 300 dp tall. */
+/** A menu entry's place in the window: below the row, under a finger sliding down to it. */
+const ENTRY = { x: 0, y: 300, width: 412, height: 56 };
+
+/** Fabric answers a laid-out view's size: the veil's, and a card 300 dp tall; and an entry's place. */
 const createNodeMock = (element: { props: unknown }) => ({
   offsetWidth: WINDOW.width,
   offsetHeight:
     (element.props as { accessibilityLabel?: string }).accessibilityLabel === undefined
       ? veilHeight
       : 300,
+  measureInWindow: (done: (x: number, y: number, width: number, height: number) => void) =>
+    done(ENTRY.x, ENTRY.y, ENTRY.width, ENTRY.height),
 });
 
 let renderer: ReactTestRenderer | undefined;
@@ -325,4 +335,35 @@ test("a hold called off drops its prepared card at once, and its frames stop", a
   frameAt(1200);
   assert.deepEqual(state.shown, []);
   assert.equal(overlay.revealPreparedFrom(7), false);
+});
+
+test("a prepared menu takes the held finger once it opens: sliding onto an entry and lifting chooses it", async () => {
+  frames = [];
+  await mount();
+  const { state, hold } = holding();
+  const chosen: number[] = [];
+  const Entries = () => {
+    const slide = useSlideToChoose((index) => void chosen.push(index));
+    return createElement("view", { ref: slide.trackEntry(0) }, "Add to queue");
+  };
+  await act(() => {
+    runPressedAt(
+      ROW,
+      () =>
+        overlay.openOverlay({ label: "Song", anchor: ROW, render: () => createElement(Entries) }),
+      { key: 7, hold },
+    );
+  });
+  // The delay: the row holds the finger, then opens the card it prepared.
+  state.hidden = false;
+  await act(() => {
+    heldTouch.holdTouch({ x: 200, y: 228 });
+    overlay.revealPreparedFrom(7);
+  });
+  const settle = () => act(async () => void (await new Promise((done) => setImmediate(done))));
+  await act(() => heldTouch.moveHeldTouch({ x: 200, y: 320 }));
+  await settle();
+  await act(() => heldTouch.releaseHeldTouch({ x: 200, y: 320 }));
+  await settle();
+  assert.deepEqual(chosen, [0]);
 });

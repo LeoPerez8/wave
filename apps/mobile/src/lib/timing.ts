@@ -119,7 +119,8 @@ const beginLongPressTiming = (key: number, touchAt: number, delayMs: number): vo
     return;
   }
   menuPress = { key, id };
-  if (veiledEarly?.key === key) session.veil(id, veiledEarly.atMs);
+  // Only this touch's veil: one shown before the finger went down belongs to an older hold.
+  if (veiledEarly?.key === key && veiledEarly.atMs >= at) session.veil(id, veiledEarly.atMs);
   veiledEarly = null;
   timingMotionStarted(id, at + delayMs);
   setTimeout(() => {
@@ -128,6 +129,7 @@ const beginLongPressTiming = (key: number, touchAt: number, delayMs: number): vo
 };
 /** The long press opened no menu, or was called off: its step ends unmeasured and logs nothing. */
 const cancelLongPressTiming = (key: number): void => {
+  if (veiledEarly?.key === key) veiledEarly = null;
   if (menuPress?.key !== key) return;
   session.dismiss(menuPress.id);
   menuPress = null;
