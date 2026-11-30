@@ -68,9 +68,15 @@ seed was written with `seed.ts --local`, which builds the files and the database
 to the device. Its numbers don't say anything about Playlists, which had no rows to render, and
 they can't be compared with the 3,000-song runs of other tickets.
 
-A second session with the real seed (all three builds) waited in the weak-slot queue, behind 7
-other sessions on 3 slots, and got no slot before the session's time limit. So the comparison on
-the 3,000-song Library is **unverified** on the emulator. The Xiaomi criterion (SettingsRows and
+A third session (session 3) seeded the 3,000-song Library (60 playlists) and pushed it to the
+device. After the first launch it waited the full 10 minutes without Wave's log going quiet, then
+took the snapshot. On every restored launch of before and after, the runner couldn't find the
+Library or Settings tab on screen ("Couldn't find {"desc":"Library"} on screen"), so neither build
+gave a step. Wave's log shows only Home, the player and the Now Playing sheet rendering, with JS
+blocks of 120–480 ms in `PlayerView`. The likeliest cause is the seed's saved queue putting the
+player over the tab bar on the weak profile, but that isn't confirmed. The 0.93.0 run was cut by the
+session's 58-minute limit. So the comparison on the 3,000-song Library is **unverified** on the
+emulator. The Xiaomi criterion (SettingsRows and
 ArrangeablePlaylists under 30 ms each) is **unverified**: no phone was reachable.
 
 ### Session 2 on an empty Library (mean / p90)
@@ -97,6 +103,7 @@ max 143.1 (n = 72).
 
 ## Still to do
 
-Run the three builds on the 3,000-song seed (seed without `--local`, or push the `--local` output)
-and count the Playlists renders on the first visit. Then check on the Xiaomi, with the `ti`
+Run the three builds on the 3,000-song seed (seed without `--local`, or push the `--local` output),
+find out first why the tab bar wasn't found after a restored launch, and count the Playlists renders
+on the first visit. Then check on the Xiaomi, with the `ti`
 release, that SettingsRows and ArrangeablePlaylists stay under 30 ms.
