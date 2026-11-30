@@ -49,6 +49,10 @@ const song = (videoId: string): CatalogPageSong => ({
   explicit: false,
 });
 
+/** Runs [effect]: the stubbed `LibraryStore` gives the harness's store, so it needs none. */
+const run = <A, E>(effect: Effect.Effect<A, E, unknown>) =>
+  Effect.runPromiseExit(effect as Effect.Effect<A, E>);
+
 /** Takes every free turn asked for so far, and those they ask for. */
 const takeTurns = async () => {
   for (let round = 0; round < 10; round += 1) {
@@ -63,8 +67,8 @@ beforeEach(() => {
 });
 
 test("a song radio's page is written once for all its credited artists, on a free turn", async () => {
-  await Effect.runPromise(noteRadio(["Massive Attack", "Tricky"], [song("a"), song("b")]));
-  assert.deepEqual(harness.written, []);
+  await run(noteRadio(["Massive Attack", "Tricky"], [song("a"), song("b")]));
+  assert.equal(harness.written.length, 0);
   await takeTurns();
   assert.equal(harness.written.length, 1);
   assert.deepEqual(harness.written[0]?.seeds, ["Massive Attack", "Tricky"]);
@@ -76,7 +80,7 @@ test("a song radio's page is written once for all its credited artists, on a fre
 
 test("a radio answering while a Magic Queue batch is picked is written after it's queued", async () => {
   const order: string[] = [];
-  await Effect.runPromise(
+  await run(
     whileBatchQueues(
       Effect.gen(function* () {
         yield* noteRadio(["Massive Attack"], [song("a")]);
@@ -91,7 +95,7 @@ test("a radio answering while a Magic Queue batch is picked is written after it'
 });
 
 test("a batch that fails still lets its radios' pages in", async () => {
-  await Effect.runPromiseExit(
+  await run(
     whileBatchQueues(
       Effect.gen(function* () {
         yield* noteRadio(["Massive Attack"], [song("a")]);
@@ -104,7 +108,7 @@ test("a batch that fails still lets its radios' pages in", async () => {
 });
 
 test("an empty page writes nothing", async () => {
-  await Effect.runPromise(noteRadio(["Massive Attack"], []));
+  await run(noteRadio(["Massive Attack"], []));
   await takeTurns();
-  assert.deepEqual(harness.written, []);
+  assert.equal(harness.written.length, 0);
 });
