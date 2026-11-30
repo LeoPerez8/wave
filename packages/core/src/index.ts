@@ -2988,6 +2988,19 @@ export * from "./playlistSeeds.ts";
 export { playingTrackIds } from "./playingIdentity.ts";
 export { createLongPressIntent } from "./longPressIntent.ts";
 export {
+  PREFETCH_ON_REST,
+  createPrefetchKeeper,
+  prefetchedDrop,
+  restingStill,
+} from "./prefetchOnRest.ts";
+export type {
+  PrefetchKeeper,
+  PrefetchNavigation,
+  PrefetchNavigatorState,
+  PrefetchRest,
+  TouchPoint,
+} from "./prefetchOnRest.ts";
+export {
   TIMING_BUDGETS,
   lateFrame,
   hitchLine,
