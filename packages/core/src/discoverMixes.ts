@@ -12,6 +12,7 @@ import { finishSteps } from "./buildSteps.ts";
  */
 
 import { splitCredit } from "./credits.ts";
+import { interned } from "./interned.ts";
 import type { BlendedDiscoverMix, DiscoverMixSong } from "./discoverMixLevels.ts";
 import type { ExplicitFlag } from "./explicit.ts";
 import type { MixRowId } from "./homeSections.ts";
@@ -169,19 +170,22 @@ export function* playedFinderSteps(
   recordingKeys: readonly string[],
 ): Generator<void, (song: Pick<YtSong, "title" | "artists" | "album">) => boolean> {
   const byTitle = new Map<string, PlayedRecording[]>();
+  // Each distinct credit is worked out once for the finder's life.
+  const libraryNames = interned((credit) => new Set(creditNames(credit)));
+  const songNames = interned(creditNames);
   for (const recording of recordingKeys) {
     yield;
     const [album = "", albumArtist = "", title = ""] = recording.split(FIELD);
     if (title === "") continue;
     const key = playedTitle(title);
     const recordings = byTitle.get(key) ?? [];
-    recordings.push({ album, artists: new Set(creditNames(albumArtist)) });
+    recordings.push({ album, artists: libraryNames(albumArtist) });
     byTitle.set(key, recordings);
   }
   return (song) => {
     const recordings = byTitle.get(playedTitle(normalizeSearchText(song.title)));
     if (recordings === undefined) return false;
-    const artists = song.artists.flatMap(creditNames);
+    const artists = song.artists.flatMap((credit) => songNames(credit));
     const album = song.album === null ? "" : identityKey(song.album);
     return recordings.some(
       (recording) =>
