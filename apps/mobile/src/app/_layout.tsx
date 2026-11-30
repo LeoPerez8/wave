@@ -57,7 +57,7 @@ import { useNavigationBarScheme } from "@/settings/appearance";
 import { settleFirstRun, startFirstRun } from "@/sync/signInInvitation";
 import { startSync } from "@/sync/startSync";
 import { startWhatsNew } from "@/updates/whatsNew";
-import { useThemeColor } from "@/theme/useThemeColor";
+import { useThemeColor, useThemeColorSource } from "@/theme/useThemeColor";
 import { logTabScreens, useStackScreenOptions } from "@/chrome/tabScreens";
 import { startPrebuiltDestinations } from "@/chrome/prebuiltDestinations";
 import { useRememberedPathReads } from "@/chrome/pathReads";
@@ -85,6 +85,8 @@ export default function RootLayout() {
   // Before any screen below reads a path: pushes and the tabs read through one memory.
   useRememberedPathReads();
   useEffect(startTimingFrameCollection, []);
+  // First: every colour read below and in the screens comes from this one follow of the theme.
+  useThemeColorSource();
   const background = useThemeColor("background");
   const screenOptions = useStackScreenOptions();
   // The status bar follows `useColorScheme` (style "auto"); the navigation bar follows here.
