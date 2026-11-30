@@ -18,7 +18,7 @@
 //   node scripts/perf/perf.ts summary <results.jsonl>
 //   node scripts/perf/perf.ts compare <before.jsonl> <after.jsonl>
 //   node scripts/perf/perf.ts profile generate --apk <unminified release APK> [--commit <sha>]
-//        [--iterations <n>] [--serial <s>] [--dry-run]
+//        [--iterations <n>] [--launch-settle <ms>] [--serial <s>] [--dry-run]
 //   node scripts/perf/perf.ts profile check-apk <apk> [--mapping <mapping.txt>] [--min-coverage <0-1>]
 //   node scripts/perf/perf.ts profile device [--install] [--serial <s>] [--dry-run]
 //   node scripts/perf/perf.ts profile status
@@ -259,7 +259,10 @@ const profileCommands: Record<string, () => Promise<void>> = {
     const generated = await generateProfiles(device, {
       package: fixture.package,
       tabs: fixture.tabs,
-      launchSettleMs: fixture.launchSettleMs,
+      launchSettleMs:
+        values["launch-settle"] === undefined
+          ? fixture.launchSettleMs
+          : Number(values["launch-settle"]),
       settleMs: fixture.settleMs,
       startupLaunches: 3,
       journeyIterations: iterations,
