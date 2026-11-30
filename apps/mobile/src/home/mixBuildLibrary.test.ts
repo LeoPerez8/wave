@@ -62,6 +62,7 @@ for (const cachedFinder of [false, true])
       artworkUrl: null,
       explicit: false,
     }));
+    const asked: string[] = [];
     const { library, matchRadios } = await runTestPromise(
       readMixBuildLibrary(
         null,
@@ -84,7 +85,11 @@ for (const cachedFinder of [false, true])
                 },
               ],
             }),
-          knownVideos: Effect.succeed(["v1"]),
+          // Asked only of the radio's videos, each once (#1583).
+          knownAmong: (videoIds) => {
+            asked.push(...videoIds);
+            return Effect.succeed(videoIds.filter((video) => video === "v1"));
+          },
           matchingSongs: (asked) =>
             cachedFinder
               ? Effect.die("the completed finder already resolves Library recordings")
@@ -105,7 +110,13 @@ for (const cachedFinder of [false, true])
     const genreSeeds = genreMixSeeds(library);
     assert.equal(artistSeeds.length, 1);
     assert.equal(genreSeeds[0]?.name, "Metal");
+    assert.deepEqual(asked, [], "nothing is asked before the radios are");
     await runTestPromise(matchRadios(radio));
+    await runTestPromise(matchRadios(radio));
+    assert.deepEqual(
+      asked,
+      radio.map((song) => song.videoId),
+    );
     for (const seed of [artistSeeds[0]!, genreSeeds[0]!]) {
       const mixes = discoverMixesOfRadios(
         [
@@ -185,7 +196,7 @@ test("a cold build seeds from streamed plays as Stats ranks them", async () => {
               { id: 1, item: artist, sortKey: "sleep token", ...totals(5) },
             ],
           }),
-        knownVideos: Effect.succeed([]),
+        knownAmong: () => Effect.succeed([]),
         matchingSongs: (asked) => Effect.succeed(asked.map(() => null)),
       },
       Effect.void,

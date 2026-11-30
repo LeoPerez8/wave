@@ -26,8 +26,10 @@ export const readMixBuildLibrary = (
     | "playedEntityTotals"
     | "matchingSongs"
   > & {
-    /** The videos the owner knows: the app shares one read of them (`sharedKnownVideos`). */
-    readonly knownVideos: Effect.Effect<readonly string[], unknown, BackgroundWorkName>;
+    /** Which of these videos the owner knows: the hits only (`LibraryStore.knownAmong`, #1583). */
+    readonly knownAmong: (
+      videoIds: readonly string[],
+    ) => Effect.Effect<readonly string[], unknown, BackgroundWorkName>;
   },
   between: Turn,
   find: ((song: YtSong) => SongRow | null) | null = null,
@@ -49,8 +51,9 @@ export const readMixBuildLibrary = (
     const played = yield* store.playedEntityTotals({ from: null, to: Date.now() });
     const ranked = yield* runSteps(rankEntityPlaysSteps(played.artists, 20), between);
     const byId = new Map(artists.map((artist) => [artist.id, artist]));
-    yield* between;
-    const videos = new Set(yield* store.knownVideos);
+    // The radios' videos the owner knows, asked of SQL as each radio is matched (#1583).
+    const videos = new Set<string>();
+    const askedVideos = new Set<string>();
     const matches = new Map<string, SongRow | null>();
     const inLibrary: MixIndexes["known"]["inLibrary"] = (song) =>
       matches.get(radioSongKey(song)) ?? null;
@@ -82,8 +85,19 @@ export const readMixBuildLibrary = (
       library,
       // Reuse the completed finder, or match only radio songs through one
       // indexed SQL read for all of them. No full-Library recording index is needed.
+      // Their known videos come in one indexed read too: `known` answers for radio songs only.
       matchRadios: (radio: readonly YtAlbumSong[]) =>
         Effect.gen(function* () {
+          const unasked: string[] = [];
+          for (const { videoId } of radio)
+            if (!askedVideos.has(videoId)) {
+              askedVideos.add(videoId);
+              unasked.push(videoId);
+            }
+          if (unasked.length > 0) {
+            yield* between;
+            for (const video of yield* store.knownAmong(unasked)) videos.add(video);
+          }
           const wanted = new Map<string, YtAlbumSong>();
           for (const song of radio)
             if (!matches.has(radioSongKey(song))) wanted.set(radioSongKey(song), song);

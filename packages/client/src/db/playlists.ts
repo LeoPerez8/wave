@@ -1150,17 +1150,77 @@ const playlistEntryVideoRows = (db: LibraryDatabase, after: number, whole: boole
     ORDER BY ${playlistItems.id} ${whole ? sql`` : sql`LIMIT ${VIDEO_PAGE_ROWS}`}`);
 };
 
-/** Every page of `selectPlaylistEntryVideoIdsPage` in one statement, each video once (#1351). */
+/**
+ * Home's playlist seed pool as SQLite reads it from `playlist_items_video_idx`
+ * (#1583): the video of each entry `selectPlaylistEntryVideoIdsPage` gives
+ * one for. Its column is `videoId`; [where] narrows it further. The `+` keeps
+ * the planner off the playlist index, so the video index gives the videos in
+ * order, each once, with no sort.
+ */
+const seedPoolRows = (where: SQL = sql`1`) => {
+  const { playlists, playlistItems, tracks } = schema;
+  return sql`SELECT DISTINCT ${storedVideoId} AS videoId FROM ${playlistItems}
+    WHERE ${playlistItems.ytSong} IS NOT NULL AND NOT ${playlistItems.deleted}
+      AND ${storedVideoId} IS NOT NULL AND ${storedVideoId} <> ''
+      AND +${playlistItems.playlistId} IN (SELECT ${playlists.id} FROM ${playlists} WHERE ${livePlaylist})
+      AND NOT EXISTS (SELECT 1 FROM ${tracks} WHERE ${tracks.videoId} = ${storedVideoId} AND ${hasFile})
+      AND ${where}`;
+};
+
+/** Every page of `selectPlaylistEntryVideoIdsPage` in one statement, each video once (#1351, #1583). */
 export const selectPlaylistEntryVideoIds = (db: LibraryDatabase): string[] =>
   finishSteps(uniqueVideosSteps(playlistEntryVideoIdRows(db)));
 
 /**
- * What `selectPlaylistEntryVideoIds` reads, one statement, its rows left to
- * `uniqueVideosSteps` (#1452).
+ * What `selectPlaylistEntryVideoIds` reads: one statement, each video once
+ * (SQLite deduplicates them), its rows left to `uniqueVideosSteps` (#1452).
  */
 export const playlistEntryVideoIdRows = (db: LibraryDatabase) => [
-  playlistEntryVideoRows(db, 0, true),
+  db.all<{ videoId: unknown }>(seedPoolRows()),
 ];
+
+/**
+ * Which of [videoIds] Home's playlist seed pool holds (`selectPlaylistEntryVideoIds`),
+ * each once, in no particular order: one statement whose rows are the hits (#1583).
+ */
+export const selectPlaylistSeedsAmong = (
+  db: LibraryDatabase,
+  videoIds: readonly string[],
+): string[] => {
+  if (videoIds.length === 0) return [];
+  return videoIdsOf(
+    db.all<{ videoId: unknown }>(seedPoolRows(sql`${storedVideoId} IN ${jsonList(videoIds)}`)),
+  );
+};
+
+/** A draw from Home's playlist seed pool: how many it holds less those left out, and those drawn. */
+export interface PlaylistSeedDraw {
+  readonly size: number;
+  readonly videoIds: readonly string[];
+}
+
+/**
+ * Up to [count] videos of Home's playlist seed pool (`selectPlaylistEntryVideoIds`)
+ * other than [leftOut], each once, drawn at random by SQLite, each as likely,
+ * with how many the pool holds less [leftOut]: one statement whose rows are
+ * the drawn ones, so the pool never comes into JavaScript (#1583).
+ */
+export const selectPlaylistSeedDraw = (
+  db: LibraryDatabase,
+  count: number,
+  leftOut: readonly string[],
+): PlaylistSeedDraw => {
+  const where = leftOut.length === 0 ? sql`1` : sql`${storedVideoId} NOT IN ${jsonList(leftOut)}`;
+  const pool = seedPoolRows(where);
+  if (count <= 0) {
+    const row = db.get<{ size: number }>(sql`SELECT count(*) AS size FROM (${pool})`);
+    return { size: row?.size ?? 0, videoIds: [] };
+  }
+  const rows = db.all<{ videoId: unknown; size: number }>(
+    sql`SELECT videoId, count(*) OVER () AS size FROM (${pool}) ORDER BY random() LIMIT ${count}`,
+  );
+  return { size: rows[0]?.size ?? 0, videoIds: videoIdsOf(rows) };
+};
 
 /**
  * The YT Music songs the owner's playlists hold as [videoIds], one per video
