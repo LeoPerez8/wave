@@ -3729,3 +3729,17 @@ export {
   type MixInputsItems,
   type MixInputsStale,
 } from "./mixInputsChanges.ts";
+export {
+  familyNonD,
+  mixPoolIndexFits,
+  mixPoolIndexOfSteps,
+  mixPoolIndexSteps,
+  mixPoolKeep,
+} from "./mixPoolIndex.ts";
+export type {
+  FamilyNonD,
+  FamilyNonDWalk,
+  MixPoolIndex,
+  MixPoolKeep,
+  MixPoolRows,
+} from "./mixPoolIndex.ts";
