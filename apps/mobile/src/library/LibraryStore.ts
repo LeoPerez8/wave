@@ -173,6 +173,9 @@ import {
   mixHistoryPage,
   mixSongs,
   mixArtists,
+  mixSongsInOrder,
+  mixSongsOfList,
+  mixArtistsInOrder,
   mixPlayTotals,
   mixPlayedRecordingKeys,
   mixCredits,
@@ -1637,6 +1640,15 @@ export class LibraryStore extends Context.Service<
      */
     readonly mixSongs: Effect.Effect<ReturnType<typeof mixSongs>, LibraryStoreError>;
     readonly mixArtists: Effect.Effect<ReturnType<typeof mixArtists>, LibraryStoreError>;
+    /**
+     * `mixSongs` and `mixArtists` in the song list's and the artist list's orders, ordered by
+     * SQLite (#1588): Home's mix inputs take them as they come.
+     */
+    readonly mixSongsInOrder: Effect.Effect<ReturnType<typeof mixSongsInOrder>, LibraryStoreError>;
+    readonly mixArtistsInOrder: Effect.Effect<
+      ReturnType<typeof mixArtistsInOrder>,
+      LibraryStoreError
+    >;
     /** Each Library song's counted plays started by [now], summed (`mixHistoryPage`'s rows). */
     readonly mixPlayTotals: (
       now: number,
@@ -1867,6 +1879,16 @@ const make = Effect.gen(function* () {
   // Every write on this connection and others, as SQLite counts them: a scan's cleanup
   // (`filesGone`) with nothing written since the last one has nothing left to do.
   const writes = () => databaseWrites(db);
+  // The song list as last read, with the writes it was read after (#1588): Home's mix inputs
+  // take it while nothing was written since, rather than read every song again.
+  let songList: { readonly at: string; readonly songs: readonly SongRow[] } | null = null;
+  const writesNow = (): string | null => {
+    try {
+      return writes();
+    } catch {
+      return null;
+    }
+  };
   // Null until this process cleans up: a save before it started may have left something.
   let prunedAt: string | null = null;
   // The taste sources' write stamp, made on its first read or by the upkeep, whichever is first.
@@ -2068,7 +2090,16 @@ const make = Effect.gen(function* () {
       attempt("read matching songs", (db) => selectMatchingSongs(db, songs)),
     downloadsToForget: (jobs) =>
       attempt("read downloaded files", (db) => selectDownloadsToForget(db, jobs)),
-    listSongs: attempt("list songs", (db) => listSongs(db)),
+    listSongs: Effect.suspend(() => {
+      const at = writesNow();
+      return Effect.tap(
+        attempt("list songs", (db) => listSongs(db)),
+        (songs) =>
+          Effect.sync(() => {
+            songList = at === null ? null : { at, songs };
+          }),
+      );
+    }),
 
     listSortedSongs: (sort) => attempt("list sorted songs", (db) => selectSortedSongs(db, sort)),
     listSongOrder: (sort) =>
@@ -2781,6 +2812,15 @@ const make = Effect.gen(function* () {
       attempt("read a mix catalog page", (db) => mixCatalogPage(db, after)),
     mixSongs: attempt("read Home's mix songs", (db) => mixSongs(db)),
     mixArtists: attempt("read Home's mix artists", (db) => mixArtists(db)),
+    mixSongsInOrder: Effect.suspend(() => {
+      const list = songList;
+      return list !== null && list.at === writesNow()
+        ? attempt("read Home's mix song genres", (db) =>
+            mixSongsOfList(db, list.songs as Parameters<typeof mixSongsOfList>[1]),
+          )
+        : attempt("read Home's mix songs by title", (db) => mixSongsInOrder(db));
+    }),
+    mixArtistsInOrder: attempt("read Home's mix artists by name", (db) => mixArtistsInOrder(db)),
     mixPlayTotals: (now) => attempt("read Home's mix play totals", (db) => mixPlayTotals(db, now)),
     mixPlayedRecordingKeys: attempt("read Home's mix played recordings", (db) =>
       mixPlayedRecordingKeys(db),
