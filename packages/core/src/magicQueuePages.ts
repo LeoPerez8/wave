@@ -10,13 +10,15 @@
 
 import type { CatalogSong } from "./candidateCatalog.ts";
 import type { DiscoverMixLevel } from "./discoverMixLevels.ts";
-import { NO_DISLIKES, withoutDisliked } from "./dislikes.ts";
+import { NO_DISLIKES, withoutDisliked, type DislikedSongs } from "./dislikes.ts";
 import { CAROUSEL_PAGE_MIN_SONGS } from "./magicQueueCarousel.ts";
 import { MAGIC_QUEUE_PICKS } from "./magicQueueSection.ts";
 import type { MixSliderStep } from "./mixSliders.ts";
+import { popularityWanted } from "./radioPopularity.ts";
 import type { MagicQueuePool, MagicQueueSeedId } from "./randomMagicQueuePicks.ts";
 import { pickWeighted, type RandomSource } from "./weightedPick.ts";
 import type { YtAlbumSong } from "./ytDiscover.ts";
+import { parseTrackId } from "./ytMusic.ts";
 
 /** How many pages the row draws. */
 export const MAGIC_QUEUE_PAGES = 3;
@@ -30,6 +32,21 @@ export interface MagicQueuePagesPool extends MagicQueuePool {
    * radio carries it); absent: 0 for every song.
    */
   readonly popularityOf?: (id: MagicQueueSeedId) => number;
+  /**
+   * The playlists' other videos, when they aren't all listed in `videoIds`:
+   * how many there are, and some of them drawn at random, each as likely, in
+   * the order drawn (at least `MAGIC_QUEUE_SAMPLE`, or all when fewer). None
+   * of them played, disliked, on a kept page or in `videoIds`
+   * (`magicQueueSampleAsks`). Only for a draw `magicQueueDrawsEvenly` holds,
+   * which weighs every song the same.
+   */
+  readonly videoSample?: MagicQueueVideoSample;
+}
+
+/** Some of the pool's videos standing for all of them (`MagicQueuePagesPool`'s `videoSample`). */
+export interface MagicQueueVideoSample {
+  readonly size: number;
+  readonly videoIds: readonly string[];
 }
 
 /** What a draw follows: Discover's levels as they are when it runs, and its randomness. */
@@ -47,11 +64,88 @@ const LEVELS = 5;
 /** How much more a hit weighs than a deep cut at each step away from the middle. */
 const POPULARITY_LEAN = 4;
 
+/** How many songs a draw takes at most: every page full. */
+export const MAGIC_QUEUE_SAMPLE = MAGIC_QUEUE_PAGES * MAGIC_QUEUE_PICKS;
+
+/**
+ * Whether a draw at Popularity [step] weighs every song the same: it then
+ * reads no popularity, and can take its videos from a `videoSample`.
+ */
+export const magicQueueDrawsEvenly = (step: MixSliderStep): boolean => !popularityWanted(step);
+
+/**
+ * What to ask the playlists before drawing from a `videoSample`: which of the
+ * [played] videos and those on [pages] they hold ([among], to list them in
+ * `videoIds`), and the videos the sample leaves out ([leftOut]: those, the
+ * disliked and the [unreadable]).
+ */
+export const magicQueueSampleAsks = (input: {
+  readonly played: ReadonlySet<MagicQueueSeedId>;
+  readonly disliked: DislikedSongs;
+  readonly pages: readonly (readonly MagicQueueSeedId[])[];
+  readonly unreadable: ReadonlySet<string>;
+}): { readonly among: string[]; readonly leftOut: string[] } => {
+  const among = new Set<string>();
+  for (const id of input.played) if (typeof id === "string") among.add(id);
+  for (const page of input.pages) for (const id of page) if (typeof id === "string") among.add(id);
+  for (const id of input.unreadable) among.delete(id);
+  const leftOut = new Set([...among, ...input.unreadable]);
+  for (const key of input.disliked) {
+    const ref = parseTrackId(key);
+    if (ref?.kind === "yt") leftOut.add(ref.videoId);
+  }
+  return { among: [...among], leftOut: [...leftOut] };
+};
+
+/**
+ * Songs a page can take: the [ids] listed, then [unlisted] more, of which
+ * [sample] holds the next ones from [next] on, in a random order.
+ */
+interface Bucket {
+  readonly ids: MagicQueueSeedId[];
+  unlisted: number;
+  readonly sample: readonly string[];
+  next: number;
+}
+
 /** What a page is filled from: the songs no page holds yet, never played and played. */
 interface Left {
-  readonly fresh: MagicQueueSeedId[];
-  readonly familiar: MagicQueueSeedId[];
+  readonly fresh: Bucket;
+  readonly familiar: Bucket;
 }
+
+const bucket = (ids: MagicQueueSeedId[], sample?: MagicQueueVideoSample): Bucket => ({
+  ids,
+  unlisted: sample === undefined ? 0 : Math.max(0, sample.size),
+  sample: sample?.videoIds ?? [],
+  next: 0,
+});
+
+const sizeOf = (from: Bucket): number => from.ids.length + from.unlisted;
+
+/**
+ * Up to [count] songs of [from], each as likely, taken out of it: by index,
+ * one random number a pick, a listed one swapped with the last (a partial
+ * Fisher-Yates), an unlisted one the sample's next.
+ */
+const takeEvenly = (from: Bucket, count: number, random: RandomSource): MagicQueueSeedId[] => {
+  const picked: MagicQueueSeedId[] = [];
+  while (picked.length < count && sizeOf(from) > 0) {
+    const at = Math.floor(random() * sizeOf(from));
+    if (at < from.ids.length) {
+      picked.push(from.ids[at]!);
+      from.ids[at] = from.ids[from.ids.length - 1]!;
+      from.ids.pop();
+      continue;
+    }
+    from.unlisted--;
+    const video = from.sample[from.next++];
+    // A sample shorter than it should be: what it lacks can't be drawn.
+    if (video === undefined) from.unlisted = 0;
+    else picked.push(video);
+  }
+  return picked;
+};
 
 const poolIds = (pool: MagicQueuePagesPool): MagicQueueSeedId[] => [
   ...new Set(
@@ -66,10 +160,16 @@ const poolIds = (pool: MagicQueuePagesPool): MagicQueueSeedId[] => [
 const isNew = (pool: MagicQueuePagesPool, id: MagicQueueSeedId): boolean =>
   !(pool.played?.has(id) ?? false);
 
-const leftOf = (pool: MagicQueuePagesPool, ids: readonly MagicQueueSeedId[]): Left => ({
-  fresh: ids.filter((id) => isNew(pool, id)),
-  familiar: ids.filter((id) => !isNew(pool, id)),
-});
+const leftOf = (
+  pool: MagicQueuePagesPool,
+  ids: readonly MagicQueueSeedId[],
+  sample?: MagicQueueVideoSample,
+): Left => {
+  const fresh: MagicQueueSeedId[] = [];
+  const familiar: MagicQueueSeedId[] = [];
+  for (const id of ids) (isNew(pool, id) ? fresh : familiar).push(id);
+  return { fresh: bucket(fresh, sample), familiar: bucket(familiar) };
+};
 
 /** [fresh] and [familiar] taking turns as evenly as their counts allow, from a new song. */
 const interleave = <A>(fresh: readonly A[], familiar: readonly A[]): A[] => {
@@ -98,16 +198,19 @@ const fillPage = (
   room: number = MAGIC_QUEUE_PICKS,
 ): MagicQueueSeedId[] => {
   const kept = before.filter((id) => available.has(id)).slice(0, room);
-  const size = Math.min(room, kept.length + left.fresh.length + left.familiar.length);
+  const size = Math.min(room, kept.length + sizeOf(left.fresh) + sizeOf(left.familiar));
   const share = Math.round((size * draw.level) / LEVELS);
   const want = Math.max(0, share - kept.filter((id) => isNew(pool, id)).length);
   const lean = 3 - draw.popularity;
   const weight = (id: MagicQueueSeedId): number =>
     POPULARITY_LEAN ** (lean * (Math.min(1, Math.max(0, pool.popularityOf?.(id) ?? 0)) - 0.5));
-  const take = (from: MagicQueueSeedId[], count: number): MagicQueueSeedId[] => {
-    const picked = pickWeighted(from, Math.max(0, count), weight, draw.random);
+  const take = (from: Bucket, count: number): MagicQueueSeedId[] => {
+    if (magicQueueDrawsEvenly(draw.popularity)) return takeEvenly(from, count, draw.random);
+    const picked = pickWeighted(from.ids, Math.max(0, count), weight, draw.random);
     const taken = new Set(picked);
-    from.splice(0, from.length, ...from.filter((id) => !taken.has(id)));
+    let stays = 0;
+    for (const id of from.ids) if (!taken.has(id)) from.ids[stays++] = id;
+    from.ids.length = stays;
     return picked;
   };
   const open = size - kept.length;
@@ -170,6 +273,7 @@ export const magicQueuePages = (
   const left = leftOf(
     pool,
     ids.filter((id) => !reserved.has(id)),
+    pool.videoSample,
   );
   const pages = Array.from({ length: MAGIC_QUEUE_PAGES }, (_, place) =>
     fillPage(pool, draw, left, before[place] ?? [], available),
@@ -199,6 +303,7 @@ export const redrawMagicQueuePage = (
     leftOf(
       pool,
       ids.filter((id) => !own.has(id)),
+      pool.videoSample,
     ),
     [],
     none,

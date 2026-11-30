@@ -4,7 +4,10 @@ import { describe, test } from "node:test";
 import {
   finishSteps,
   MAGIC_QUEUE_PAGES,
+  MAGIC_QUEUE_SAMPLE,
+  magicQueueDrawsEvenly,
   magicQueuePages,
+  magicQueueSampleAsks,
   magicQueuePopularitySteps,
   redrawMagicQueuePage,
   type CatalogSong,
@@ -180,6 +183,104 @@ describe("magicQueuePages", () => {
       [9, 9],
     );
     assert.deepEqual(new Set(after[0]), new Set(before[2]));
+  });
+
+  test("at the middle Popularity every song is as likely, and popularity isn't asked", () => {
+    const pool: MagicQueuePagesPool = {
+      trackIds: range(1, 20),
+      videoIds: range(21, 20).map(String),
+      popularityOf: () => assert.fail("no popularity at the middle step"),
+    };
+    const firstPage = new Map<MagicQueueSeedId, number>();
+    for (let seed = 1; seed <= 2000; seed++)
+      for (const id of magicQueuePages(pool, draw(3, 3, seed))[0]!)
+        firstPage.set(id, (firstPage.get(id) ?? 0) + 1);
+    assert.equal(firstPage.size, 40);
+    // Nine of forty on the first page: each song about 450 times in 2,000 draws.
+    for (const [id, times] of firstPage) assert.ok(Math.abs(times - 450) < 90, `${id}: ${times}`);
+    assert.equal(magicQueueDrawsEvenly(3), true);
+    assert.equal(magicQueueDrawsEvenly(1), false);
+    assert.equal(magicQueueDrawsEvenly(5), false);
+  });
+
+  test("a sample of the playlists' videos stands for all of them, each as likely", () => {
+    // 10 never-played files and 990 never-played videos, of which the sample holds 27.
+    const sample = (seed: number): MagicQueuePagesPool => {
+      const random = seeded(seed + 10_000);
+      const videos = range(1, 990).map((n) => `v${n}`);
+      for (let at = 0; at < MAGIC_QUEUE_SAMPLE; at++) {
+        const swap = at + Math.floor(random() * (videos.length - at));
+        [videos[at], videos[swap]] = [videos[swap]!, videos[at]!];
+      }
+      return {
+        trackIds: range(1, 10),
+        videoIds: [],
+        videoSample: { size: 990, videoIds: videos.slice(0, MAGIC_QUEUE_SAMPLE) },
+      };
+    };
+    let files = 0;
+    for (let seed = 1; seed <= 400; seed++) {
+      const pool = sample(seed);
+      const pages = magicQueuePages(pool, draw(3, 3, seed));
+      assert.deepEqual(
+        pages.map((page) => page.length),
+        [9, 9, 9],
+      );
+      assert.equal(new Set(pages.flat()).size, 27);
+      const drawn = pages.flat().filter((id) => typeof id === "string");
+      assert.ok(drawn.every((id) => pool.videoSample!.videoIds.includes(id)));
+      files += pages.flat().length - drawn.length;
+    }
+    // 27 of 1,000 songs each draw, 1% of them files: about 108 files in 400 draws.
+    assert.ok(files > 70 && files < 150, `${files} files`);
+  });
+
+  test("the sample's videos join the listed ones: played, kept and the files", () => {
+    const pool: MagicQueuePagesPool = {
+      trackIds: [1, 2, 3],
+      videoIds: ["played", "kept"],
+      played: new Set<MagicQueueSeedId>(["played", 1]),
+      videoSample: { size: 2, videoIds: ["x", "y"] },
+    };
+    const kept = [["kept"]];
+    const pages = magicQueuePages(pool, draw(3), kept);
+    assert.equal(pages[0]![0], "kept");
+    assert.deepEqual(pages.flat().map(String).toSorted(), [
+      "1",
+      "2",
+      "3",
+      "kept",
+      "played",
+      "x",
+      "y",
+    ]);
+  });
+
+  test("a redraw with a sample brings sampled videos and keeps the other pages", () => {
+    const pages = [range(1, 9), range(10, 9), range(19, 9)];
+    const pool: MagicQueuePagesPool = {
+      trackIds: range(1, 27),
+      videoIds: [],
+      videoSample: { size: 500, videoIds: range(1, MAGIC_QUEUE_SAMPLE).map((n) => `v${n}`) },
+    };
+    const redrawn = redrawMagicQueuePage(pool, draw(3), pages, 1);
+    assert.deepEqual(redrawn[0], pages[0]);
+    assert.deepEqual(redrawn[2], pages[2]);
+    assert.equal(redrawn[1]!.length, 9);
+    assert.ok(redrawn[1]!.every((id) => typeof id === "string"));
+  });
+});
+
+describe("magicQueueSampleAsks", () => {
+  test("asks the pool about the played and shown videos, and leaves them out of the sample", () => {
+    const asks = magicQueueSampleAsks({
+      played: new Set<MagicQueueSeedId>([4, "p", "q"]),
+      disliked: new Set(["yt:d", "7"]),
+      pages: [[1, "shown", "p"], ["lost"]],
+      unreadable: new Set(["lost"]),
+    });
+    assert.deepEqual(asks.among.toSorted(), ["p", "q", "shown"]);
+    assert.deepEqual(asks.leftOut.toSorted(), ["d", "lost", "p", "q", "shown"]);
   });
 });
 

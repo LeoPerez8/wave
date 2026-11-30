@@ -5,7 +5,13 @@
  * (`discoverMixKeep`'s `knownVideos`), asked again only when they or a
  * relevant source change.
  */
-import type { LibraryDataKind, MixKnownSongs, PlayedSeedArtist, PlayTotals } from "@wave/core";
+import type {
+  LibraryDataKind,
+  MixKnownSongs,
+  MixPoolKeep,
+  PlayedSeedArtist,
+  PlayTotals,
+} from "@wave/core";
 import * as Effect from "effect/Effect";
 import { useSyncExternalStore } from "react";
 
@@ -29,6 +35,8 @@ export interface MixIndexes {
   /** Every Library song's all-time counted plays. */
   readonly plays: readonly PlayTotals[];
   readonly known: MixKnownSongs<SongRow>;
+  /** Where builds keep the familiar shares' index of these rows and [known]'s non-D songs. */
+  readonly pool?: MixPoolKeep;
 }
 
 /**

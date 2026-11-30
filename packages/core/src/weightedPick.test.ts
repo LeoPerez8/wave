@@ -1,7 +1,27 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { pickWeighted, playsWeight } from "./index.ts";
+import { pickWeighted, playsWeight, seededRandom, type RandomSource } from "./index.ts";
+
+/** The pick as it was before #1585 (an object per item, a sum and a splice per pick). */
+const pickedBefore = <T>(
+  items: readonly T[],
+  count: number,
+  weight: (item: T) => number,
+  random: RandomSource,
+): T[] => {
+  const left = items.map((item) => ({ item, weight: weight(item) }));
+  const picked: T[] = [];
+  while (picked.length < count && left.length > 0) {
+    const total = left.reduce((sum, entry) => sum + entry.weight, 0);
+    let at = random() * total;
+    let index = left.findIndex((entry) => (at -= entry.weight) < 0);
+    if (index === -1) index = left.length - 1;
+    const [entry] = left.splice(index, 1);
+    if (entry !== undefined) picked.push(entry.item);
+  }
+  return picked;
+};
 
 /** A random source answering [values] in turn. */
 const scripted = (...values: number[]) => {
@@ -41,6 +61,31 @@ describe("A weighted pick", () => {
       pickWeighted(["a", "b", "c"], 1, weightOf, () => 1),
       ["c"],
     );
+  });
+
+  test("draws exactly what it drew before #1585, for any weights and random source", () => {
+    const random = seededRandom("weights");
+    for (let run = 0; run < 200; run++) {
+      const items = Array.from({ length: 1 + Math.floor(random() * 40) }, (_, place) => place);
+      const weights = items.map(() => 0.01 + random() * 10);
+      const count = Math.floor(random() * 12);
+      const weight = (item: number) => weights[item]!;
+      assert.deepEqual(
+        pickWeighted(items, count, weight, seededRandom(`run ${run}`)),
+        pickedBefore(items, count, weight, seededRandom(`run ${run}`)),
+      );
+    }
+  });
+
+  test("picks in proportion to weight", () => {
+    const random = seededRandom("proportion");
+    const counts = { a: 0, b: 0, c: 0 };
+    for (let run = 0; run < 4000; run++)
+      counts[pickWeighted(["a", "b", "c"], 1, weightOf, random)[0] as "a" | "b" | "c"]++;
+    // a 1, b 2, c 1 of 4: about 1000, 2000, 1000.
+    assert.ok(Math.abs(counts.a - 1000) < 120, `a ${counts.a}`);
+    assert.ok(Math.abs(counts.b - 2000) < 150, `b ${counts.b}`);
+    assert.ok(Math.abs(counts.c - 1000) < 120, `c ${counts.c}`);
   });
 });
 

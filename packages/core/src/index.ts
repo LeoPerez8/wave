@@ -2790,11 +2790,18 @@ export { randomMagicQueuePicks } from "./randomMagicQueuePicks.ts";
 export type { MagicQueuePool, MagicQueueSeedId } from "./randomMagicQueuePicks.ts";
 export {
   MAGIC_QUEUE_PAGES,
+  MAGIC_QUEUE_SAMPLE,
+  magicQueueDrawsEvenly,
   magicQueuePages,
+  magicQueueSampleAsks,
   magicQueuePopularitySteps,
   redrawMagicQueuePage,
 } from "./magicQueuePages.ts";
-export type { MagicQueuePagesDraw, MagicQueuePagesPool } from "./magicQueuePages.ts";
+export type {
+  MagicQueuePagesDraw,
+  MagicQueuePagesPool,
+  MagicQueueVideoSample,
+} from "./magicQueuePages.ts";
 export {
   magicQueueMixPicks,
   magicQueueRow,
@@ -3722,3 +3729,17 @@ export {
   type MixInputsItems,
   type MixInputsStale,
 } from "./mixInputsChanges.ts";
+export {
+  familyNonD,
+  mixPoolIndexFits,
+  mixPoolIndexOfSteps,
+  mixPoolIndexSteps,
+  mixPoolKeep,
+} from "./mixPoolIndex.ts";
+export type {
+  FamilyNonD,
+  FamilyNonDWalk,
+  MixPoolIndex,
+  MixPoolKeep,
+  MixPoolRows,
+} from "./mixPoolIndex.ts";

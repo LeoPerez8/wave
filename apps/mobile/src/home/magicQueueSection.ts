@@ -54,7 +54,7 @@ export interface MagicQueueSection {
   readonly refresh: (index: number) => void;
 }
 
-/** The row's playlist entries, in one read on a free turn: it's waiting to be shown. */
+/** The row's playlist entries, in one read on a free turn, for a draw Popularity weighs. */
 const seedIds = createPlaylistSeedIdsRead(
   Effect.andThen(
     homeTurnOf(freeTurnEffect),
