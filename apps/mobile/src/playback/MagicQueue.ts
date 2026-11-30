@@ -89,6 +89,8 @@ import {
   magicQueueDjLibraryRanking,
   magicQueueFirstRadioSong,
   magicQueueYtCandidates,
+  releaseMagicRadioRead,
+  startMagicRadioRead,
 } from "./magicQueueRadio";
 import { MAGIC_RADIO_DEADLINE_MS } from "./songRadioSession";
 import { magicSignalsOf } from "./magicSongs";
@@ -968,23 +970,34 @@ export const layer = Layer.effectDiscard(
         const taste = latestTasteProfile();
         // A DJ session ranks with its own choices, whatever Discover's sliders say.
         const sliders = magicSessionSliders(wanted, discoverSliders.get());
-        // Built over the whole Library, so in slices too (#1448).
-        const profileOf = yield* runSteps(magicProfileOfSteps(library), freeTurnEffect);
         // This batch's radios, drawn once for it and saved before they're read.
         const live = activeMagicSession();
         const drawn = magicBatchRadios(live?.id === wanted.id ? live : wanted, Math.random);
         if (live?.id === wanted.id && drawn.session !== live) save(drawn.session);
-        const yt = yield* magicQueueYtCandidates(drawn.session, drawn.seeds, library, {
-          catalog,
-          graph,
-          taste,
-          sliders,
-          profileOf,
-          sessionNow: () => {
-            const current = activeMagicSession();
-            return current?.id === wanted.id ? current : drawn.session;
-          },
+        const sessionNow = () => {
+          const current = activeMagicSession();
+          return current?.id === wanted.id ? current : drawn.session;
+        };
+        // Read from the tap, so the network answers while the Library is weighed (#1584).
+        const radio = yield* startMagicRadioRead(drawn.session, drawn.seeds, { sessionNow }).pipe(
+          Effect.provideService(LibraryStore, store),
+          Effect.provideService(YtMusic, ytMusic),
+        );
+        const yt = yield* Effect.gen(function* () {
+          // Built over the whole Library, so in slices too (#1448).
+          const profileOf = yield* runSteps(magicProfileOfSteps(library), freeTurnEffect);
+          return yield* magicQueueYtCandidates(drawn.session, drawn.seeds, library, {
+            catalog,
+            graph,
+            taste,
+            sliders,
+            profileOf,
+            sessionNow,
+            radio,
+          });
         }).pipe(
+          // A batch stopped before its plan leaves no continuation read waiting for one.
+          Effect.ensuring(releaseMagicRadioRead(radio)),
           Effect.provideService(LibraryStore, store),
           Effect.provideService(YtMusic, ytMusic),
         );

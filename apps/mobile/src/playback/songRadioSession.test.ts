@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import { createSongRadioSession, type SongRadioPage } from "./songRadioSession.ts";
 const song = {
@@ -282,4 +283,66 @@ test("a read given a shared deadline gets only the time left of it", async () =>
   );
   assert.equal(read, null);
   assert.ok(Date.now() - started < 1000);
+});
+test("a read that decides later reads the continuation once its plan says low (#1584)", async () => {
+  const reads: string[] = [];
+  const session = createSongRadioSession(seed, {
+    cached: null,
+    radio: (id) =>
+      Effect.sync(() => {
+        reads.push(id);
+        return page;
+      }),
+    search: () => Effect.succeed([]),
+    artist: () => Effect.succeed(null),
+    more: (token) =>
+      Effect.sync(() => {
+        reads.push(token);
+        return { songs: [{ ...song, videoId: "v2" }], continuation: null };
+      }),
+    save: () => Effect.void,
+    fallback: () => {},
+  });
+  const plan = Effect.runSync(Deferred.make<boolean>());
+  // The first page doesn't wait for the plan.
+  const first = await Effect.runPromise(session.read({ online: true, low: Deferred.await(plan) }));
+  assert.deepEqual(reads, ["seed"]);
+  assert.equal(first?.songs.length, 1);
+  const later = Effect.runPromise(session.read({ online: true, low: Deferred.await(plan) }));
+  // A read while the plan is pending answers with the page it holds.
+  const meanwhile = await Effect.runPromise(session.read({ online: true, low: true }));
+  assert.equal(meanwhile?.songs.length, 1);
+  assert.deepEqual(reads, ["seed"]);
+  Effect.runSync(Deferred.succeed(plan, true));
+  const grown = await later;
+  assert.deepEqual(reads, ["seed", "next"]);
+  assert.deepEqual(
+    grown?.songs.map((s) => s.videoId),
+    ["v", "v2"],
+  );
+});
+test("a read whose plan isn't low reads no continuation (#1584)", async () => {
+  const reads: string[] = [];
+  const session = createSongRadioSession(seed, {
+    cached: page,
+    radio: (id) =>
+      Effect.sync(() => {
+        reads.push(id);
+        return page;
+      }),
+    search: () => Effect.succeed([]),
+    artist: () => Effect.succeed(null),
+    more: (token) =>
+      Effect.sync(() => {
+        reads.push(token);
+        return page;
+      }),
+    save: () => Effect.void,
+    fallback: () => {},
+  });
+  await Effect.runPromise(session.read({ online: true, low: Effect.succeed(true) }));
+  await Effect.runPromise(Effect.yieldNow);
+  const again = await Effect.runPromise(session.read({ online: true, low: Effect.succeed(false) }));
+  assert.deepEqual(reads, ["seed"]);
+  assert.equal(again?.songs.length, 1);
 });

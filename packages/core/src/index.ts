@@ -3076,11 +3076,15 @@ export {
 export {
   rankRadioSongs,
   rankRadioSongsSteps,
+  radioRankingLibrary,
+  radioRankingLibrarySteps,
   radioRankingBatch,
   type RadioRankingPage,
   type RadioRankingSeed,
   type RadioRankingSources,
   type RadioRankingOptions,
+  type RadioRankingLibrary,
+  type RadioRankingLibrarySources,
   type RankedRadioSong,
 } from "./radioRanking.ts";
 

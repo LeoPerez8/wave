@@ -25,6 +25,7 @@ import {
   availableMagicSongsSteps,
   filterSteps,
   mapSteps,
+  radioRankingLibrarySteps,
   rankRadioSongsSteps,
   type ArtistGraph,
   type CatalogSong,
@@ -39,15 +40,18 @@ import {
   type YtArtistSaved,
   type YtAlbumSong,
   type RankedRadioSong,
+  type RadioRankingLibrary,
 } from "@wave/core";
 import * as Effect from "effect/Effect";
 import * as Deferred from "effect/Deferred";
+import * as Fiber from "effect/Fiber";
 
 import { lookedUpProfileOf } from "@/home/artistGenres";
 import { freeTurnEffect } from "@/lib/backgroundWork";
 import { runSteps } from "@/lib/stepped";
 import { djReleasePagesReader } from "@/dj/djReleases";
 import { dislikedSongsNow, loadDislikes } from "@/library/dislikes";
+import { rankingPopularity } from "@/library/radioPopularity";
 import { LibraryStore } from "@/library/LibraryStore";
 import { songHasFile, type SongRow, type ArtistRow } from "@wave/client";
 import { online } from "@/native/waveNative";
@@ -110,10 +114,92 @@ const legacySeed = (session: MagicSession): SongRadioSeed => ({
   ...(session.seed.kind === "artist" ? { kind: "artist" as const } : {}),
 });
 
+/** Whether a batch's radios read their continuations (`magicRadioReadPlan`). */
+interface MagicRadioLow {
+  readonly seedLow: boolean;
+  readonly likedLow: boolean;
+}
+
+const NOT_LOW: MagicRadioLow = { seedLow: false, likedLow: false };
+
 /**
- * Reads only when online, every radio of the batch ([drawn], `magicBatchRadios`)
- * at once. A cached first page answers at once while its live refresh runs
- * in the background.
+ * A batch's radio reads, started at the tap so the network answers while the
+ * batch weighs its Library (#1584). A first page never waits; a continuation
+ * waits for the plan the batch ranks from what the radios held at the start.
+ */
+export interface MagicRadioRead {
+  readonly seeds: readonly SongRadioSeed[];
+  readonly liked: readonly SongRadioSeed[];
+  /** YT Music on and online when the reads started. */
+  readonly connected: boolean;
+  /** What the radios held when the reads started: the plan ranks it. */
+  readonly before: readonly SongRadioRead[];
+  readonly plan: Deferred.Deferred<MagicRadioLow>;
+  readonly read: Fiber.Fiber<SongRadioRead[]>;
+}
+
+/**
+ * Settles [handle]'s plan as no continuation unless one was decided, so a
+ * batch that stops before its plan leaves no read waiting.
+ */
+export const releaseMagicRadioRead = (handle: MagicRadioRead | null): Effect.Effect<void> =>
+  handle === null ? Effect.void : Effect.asVoid(Deferred.succeed(handle.plan, NOT_LOW));
+
+/**
+ * Starts reading, only when online, every radio of the batch ([drawn],
+ * `magicBatchRadios`) and the session's liked radios at once; null when
+ * YT Music is off and the session isn't a continuation. A cached first page
+ * answers at once while its live refresh runs in the background.
+ */
+export const startMagicRadioRead = (
+  session: MagicSession,
+  drawn: readonly SongRadioSeed[],
+  {
+    sessionNow,
+    deadlineAt,
+  }: {
+    readonly sessionNow?: () => MagicSession;
+    /** When the radio reads stop (epoch ms), if they share a deadline with what came before them. */
+    readonly deadlineAt?: number;
+  } = {},
+) =>
+  Effect.gen(function* () {
+    if (!ytMusicEnabled() && !session.continuation) return null;
+    const yt = yield* YtMusic;
+    const context = yield* Effect.context<LibraryStore>();
+    const seeds = drawn.length > 0 ? drawn : [legacySeed(session)];
+    const liked = ((sessionNow?.() ?? session).likedRadios ?? []).filter(
+      (radio) =>
+        !seeds.some(
+          (seed) =>
+            seed.id === radio.id ||
+            (seed.kind !== "artist" &&
+              seed.videoId !== undefined &&
+              seed.videoId === radio.videoId),
+        ),
+    );
+    const readers = radioReaders(yt, context);
+    const connected = ytMusicEnabled() && online();
+    const before = yield* readers.current(session.id, [...seeds, ...liked]);
+    const plan = yield* Deferred.make<MagicRadioLow>();
+    const originalIds = new Set(seeds.map((seed) => seed.id));
+    const read = yield* Effect.forkChild(
+      readers.read(session.id, [...seeds, ...liked], {
+        online: connected,
+        ...(deadlineAt === undefined ? {} : { deadlineAt }),
+        low: (seed) =>
+          Effect.map(Deferred.await(plan), (low) =>
+            originalIds.has(seed.id) ? low.seedLow : low.likedLow,
+          ),
+      }),
+    );
+    return { seeds, liked, connected, before, plan, read } satisfies MagicRadioRead;
+  });
+
+/**
+ * Ranks a batch's radios ([drawn], `magicBatchRadios`) with the Library and
+ * the session's signals. [radio] is the read the batch started at its tap
+ * (`startMagicRadioRead`); without one, the reads start here.
  */
 export const magicQueueYtCandidates = (
   session: MagicSession,
@@ -131,6 +217,7 @@ export const magicQueueYtCandidates = (
     sliders,
     sessionNow,
     deadlineAt,
+    radio,
   }: {
     readonly catalog: readonly CatalogSong[];
     readonly graph: ArtistGraph | null;
@@ -140,11 +227,19 @@ export const magicQueueYtCandidates = (
     readonly sessionNow?: () => MagicSession;
     /** When the radio reads stop (epoch ms), if they share a deadline with what came before them. */
     readonly deadlineAt?: number;
+    /** The reads the batch started at its tap. */
+    readonly radio?: MagicRadioRead | null;
   },
 ) =>
   Effect.gen(function* () {
-    const yt = yield* YtMusic;
-    if (!ytMusicEnabled() && !session.continuation)
+    const handle =
+      radio !== undefined
+        ? radio
+        : yield* startMagicRadioRead(session, drawn, {
+            ...(sessionNow === undefined ? {} : { sessionNow }),
+            ...(deadlineAt === undefined ? {} : { deadlineAt }),
+          });
+    if (handle === null)
       return {
         candidates: [],
         likedCandidates: [],
@@ -153,16 +248,52 @@ export const magicQueueYtCandidates = (
         eligible: 0,
         refilled: null,
       };
+    return yield* rankMagicRadios(session, handle, library, {
+      catalog,
+      graph,
+      taste,
+      profileOf,
+      sliders,
+      ...(sessionNow === undefined ? {} : { sessionNow }),
+    }).pipe(Effect.ensuring(releaseMagicRadioRead(handle)));
+  });
+
+const rankMagicRadios = (
+  session: MagicSession,
+  { seeds, liked, connected, before: held, plan: decided, read: reading }: MagicRadioRead,
+  library: {
+    readonly songs: readonly SongRow[];
+    readonly artists: readonly ArtistRow[];
+    readonly known?: Pick<MixKnownSongs<SongRow>, "inLibrary">;
+  },
+  {
+    catalog,
+    graph,
+    taste,
+    profileOf,
+    sliders,
+    sessionNow,
+  }: {
+    readonly catalog: readonly CatalogSong[];
+    readonly graph: ArtistGraph | null;
+    readonly taste: TasteProfile | null;
+    readonly profileOf: GenreProfileOf;
+    readonly sliders: MixSliders;
+    readonly sessionNow?: () => MagicSession;
+  },
+) =>
+  Effect.gen(function* () {
+    const yt = yield* YtMusic;
     const context = yield* Effect.context<LibraryStore>();
     // A DJ session's New releases ranks with its artists' saved pages; none is asked for.
     const store = yield* LibraryStore;
     savedPage = (name) => Effect.runPromise(store.ytArtist(identityKey(name)));
     const mood = (sessionNow?.() ?? session).dj?.mood ?? [];
-    const catalogVideos = catalog.map(({ song }) => song.videoId);
+    // The catalog's features by a join, not its thousands of video ids (#1584).
     const moodFeatures =
       mood.length === 0
         ? new Map()
-        : yield* store.djMoodFeatures(catalogVideos).pipe(Effect.orElseSucceed(() => new Map()));
+        : yield* store.djCatalogMoodFeatures().pipe(Effect.orElseSucceed(() => new Map()));
     const libraryMoodFeatures =
       mood.length === 0
         ? new Map()
@@ -170,20 +301,11 @@ export const magicQueueYtCandidates = (
     const genreRows =
       mood.length === 0
         ? []
-        : yield* store.songGenres(catalogVideos).pipe(Effect.orElseSucceed(() => []));
+        : yield* store
+            .songGenres(catalog.map(({ song }) => song.videoId))
+            .pipe(Effect.orElseSucceed(() => []));
     const moodGenres = new Map(genreRows.map(({ id, genre }) => [String(id), genre] as const));
     const releases = yield* Effect.promise(() => releasePages(sessionNow?.() ?? session, graph));
-    const seeds = drawn.length > 0 ? drawn : [legacySeed(session)];
-    const liked = ((sessionNow?.() ?? session).likedRadios ?? []).filter(
-      (radio) =>
-        !seeds.some(
-          (seed) =>
-            seed.id === radio.id ||
-            (seed.kind !== "artist" &&
-              seed.videoId !== undefined &&
-              seed.videoId === radio.videoId),
-        ),
-    );
     const artists = [...new Set(seeds.flatMap((seed) => seed.artists))];
     const readers = radioReaders(yt, context);
     // Every Library song and artist, so in slices (#1448).
@@ -195,13 +317,6 @@ export const magicQueueYtCandidates = (
     // so a radio song's step looks up its title instead of matching the whole Library (#1448).
     const find: MixKnownSongs<SongRow>["inLibrary"] =
       library.known?.inLibrary ?? (yield* runSteps(libraryFinderSteps(playable), freeTurnEffect));
-    const popularity = new Map(
-      yield* runSteps(
-        mapSteps(catalog, (entry) => [entry.song.videoId, 1 - 0.5 ** entry.radios.length] as const),
-        freeTurnEffect,
-      ),
-    );
-    const connected = ytMusicEnabled() && online();
     const cachedVideos =
       connected || session.continuation
         ? null
@@ -215,9 +330,14 @@ export const magicQueueYtCandidates = (
     // Its mood then splits the ranking into the songs it matches and those it can't tell, and
     // drops the off ones (`djMoodFiltered`). Both go over the whole ranking, the playable Library
     // included, so they run in slices (#1448).
-    const rank = (group: readonly SongRadioSeed[], original: boolean, faithfulFallback = false) =>
+    const rank = (
+      group: readonly SongRadioSeed[],
+      original: boolean,
+      faithfulFallback = false,
+      start = false,
+    ) =>
       Effect.gen(function* () {
-        const ranked = yield* radioRanked(group, original, faithfulFallback);
+        const ranked = yield* radioRanked(group, original, faithfulFallback, start);
         const released = yield* runSteps(
           djNewReleasesRankedSteps(sessionNow?.() ?? session, ranked, releases, Date.now()),
           freeTurnEffect,
@@ -227,14 +347,49 @@ export const magicQueueYtCandidates = (
           freeTurnEffect,
         );
       });
+    // Every ranking of the batch shares its seed, so its genre profile is taken once.
+    const seedRanking = {
+      artists,
+      profile: session.faithful
+        ? magicFaithfulGenreProfile(session, profileOf)
+        : magicSeedProfile(session, profileOf),
+    };
+    // The Library half of the original rankings, weighed once for the signals it was weighed
+    // with: a batch ranks its radios several times (#1584).
+    let prepared: {
+      readonly signals: MagicSession["radioSignals"];
+      readonly library: RadioRankingLibrary;
+    } | null = null;
+    const libraryHalf = (signals: MagicSession["radioSignals"]) =>
+      Effect.gen(function* () {
+        const last = prepared;
+        if (last !== null && last.signals === signals) return last.library;
+        const library = yield* runSteps(
+          radioRankingLibrarySteps(seedRanking, {
+            graph,
+            taste,
+            profileOf,
+            signals: signals ?? [],
+            library: playableMagic,
+          }),
+          freeTurnEffect,
+        );
+        prepared = { signals, library };
+        return library;
+      });
     const radioRanked = (
       group: readonly SongRadioSeed[],
       original: boolean,
       faithfulFallback: boolean,
+      start: boolean,
     ) =>
       Effect.gen(function* () {
         const current = sessionNow?.() ?? session;
-        const read = yield* readers.current(session.id, group);
+        // The plan ranks what the radios held when their reads started.
+        const ids = new Set(group.map((seed) => seed.id));
+        const read = start
+          ? held.filter(({ seed }) => ids.has(seed.id))
+          : yield* readers.current(session.id, group);
         // Old artist radios still provide an offline fallback until an ordered page is saved.
         const familyAllowed = (id: string, songArtists: readonly string[]): boolean =>
           djRadioSongAllowed(current, id, songArtists, profileOf, graph);
@@ -263,34 +418,36 @@ export const magicQueueYtCandidates = (
           ),
           freeTurnEffect,
         );
+        const popularity = current.faithful ? 3 : sliders.popularity;
+        // Read only when the Popularity slider weighs it, for just the radios' songs (#1582).
+        const popularityOf = yield* rankingPopularity(
+          popularity,
+          radios.flatMap((radio) => radio.audio),
+        ).pipe(Effect.orElseSucceed(() => undefined));
+        const signals = current.radioSignals;
         // Ranked in background slices (#1350): a batch never holds the JS thread past 8 ms at a time.
         const ranked = rankRadioSongsSteps(
-          {
-            artists,
-            profile: session.faithful
-              ? magicFaithfulGenreProfile(session, profileOf)
-              : magicSeedProfile(session, profileOf),
-          },
+          seedRanking,
           {
             // Several radios interleave by position before ranking; their videos were left out.
             pages: radios.map(({ id, artists, audio }) => ({ id, artists, songs: audio })),
             graph,
             taste,
             profileOf,
-            library: original ? playableMagic : [],
+            library: original ? yield* libraryHalf(signals) : [],
             inLibrary: (song) => {
               const local = find(song);
               return local === null || !songHasFile(local) ? null : mapLibrary(local);
             },
-            signals: current.radioSignals ?? [],
-            popularityOf: (id) => popularity.get(id) ?? 0,
+            signals: signals ?? [],
+            ...(popularityOf === undefined ? {} : { popularityOf }),
             // A disliked song never enters a batch, from the radios or the Library.
             disliked: dislikedSongsNow(),
           },
           {
             ...sliders,
             faithfulness: current.faithful ? (faithfulFallback ? 2 : 1) : sliders.faithfulness,
-            popularity: current.faithful ? 3 : sliders.popularity,
+            popularity,
             excludeIncompatible: current.faithful && !faithfulFallback,
             exclude,
             libraryFallback: session.continuation === true && !connected,
@@ -311,10 +468,10 @@ export const magicQueueYtCandidates = (
     // A DJ session's Artist variety limits who a batch may hold; any other keeps every song.
     // A mood's unknown songs are kept apart, as the batch's fill once its matched ones run out,
     // and varied in the same pass: High credits no matched song's artist again among them.
-    const allowed = (size: number) =>
+    const allowed = (size: number, start = false) =>
       Effect.gen(function* () {
-        const seed = yield* rank(seeds, true);
-        const likedRanked = yield* rank(liked, false);
+        const seed = yield* rank(seeds, true, false, start);
+        const likedRanked = yield* rank(liked, false, false, start);
         const { matched, unknown } = yield* runSteps(
           djVarietyMoodPoolsSteps(
             sessionNow?.() ?? session,
@@ -328,20 +485,17 @@ export const magicQueueYtCandidates = (
         );
         return { ...matched, unknown };
       });
-    // Unfilled, so a radio short of allowed songs reads its continuations.
-    const before = yield* allowed(0);
+    // Unfilled, so a radio short of allowed songs reads its continuations. The reads began at
+    // the tap: a first page didn't wait for this plan, only a continuation does (#1584).
+    const before = yield* allowed(0, true);
     const plan = magicRadioReadPlan(
       sessionNow?.() ?? session,
       before.seed,
       before.liked,
       liked.length > 0,
     );
-    const originalIds = new Set(seeds.map((seed) => seed.id));
-    const read = yield* readers.read(session.id, [...seeds, ...liked], {
-      online: connected,
-      ...(deadlineAt === undefined ? {} : { deadlineAt }),
-      low: (seed) => (originalIds.has(seed.id) ? plan.seedLow : plan.likedLow),
-    });
+    yield* Deferred.succeed(decided, { seedLow: plan.seedLow, likedLow: plan.likedLow });
+    const read = yield* Fiber.join(reading);
     // The radios' answers are handled in slices too: the network wait itself isn't one.
     const { seed: candidates, liked: likedCandidates, unknown } = yield* allowed(plan.size);
     // Ranked again at Close only when the faithful batch comes up short (`completeMagicRadioBatch`).
@@ -394,11 +548,11 @@ export const magicQueueDjLibraryRanking = (
   Effect.gen(function* () {
     const store = yield* LibraryStore;
     const mood = session.dj?.mood ?? [];
-    const catalogVideos = catalog.map(({ song }) => song.videoId);
+    // The catalog's features by a join, not its thousands of video ids (#1584).
     const moodFeatures =
       mood.length === 0
         ? new Map()
-        : yield* store.djMoodFeatures(catalogVideos).pipe(Effect.orElseSucceed(() => new Map()));
+        : yield* store.djCatalogMoodFeatures().pipe(Effect.orElseSucceed(() => new Map()));
     const libraryMoodFeatures =
       mood.length === 0
         ? new Map()
@@ -406,7 +560,9 @@ export const magicQueueDjLibraryRanking = (
     const genreRows =
       mood.length === 0
         ? []
-        : yield* store.songGenres(catalogVideos).pipe(Effect.orElseSucceed(() => []));
+        : yield* store
+            .songGenres(catalog.map(({ song }) => song.videoId))
+            .pipe(Effect.orElseSucceed(() => []));
     const moodGenres = new Map(genreRows.map(({ id, genre }) => [String(id), genre] as const));
     savedPage = (name) => Effect.runPromise(store.ytArtist(identityKey(name)));
     const releases = yield* Effect.promise(() => releasePages(session, graph));
