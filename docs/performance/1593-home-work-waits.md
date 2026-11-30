@@ -121,8 +121,10 @@ describe this branch.
 ## Not verified
 
 - The Xiaomi (`docs/agents/weak-phone.md`).
-- The `quietTurn` fix for `Home known videos` has no emulator run yet: its tests pass, and the
-  slot was released before it could be measured.
+- The `quietTurn` fix for `Home known videos` has no emulator run. Its tests pass. A build of it
+  (`C:/w/1577-1593-out/after2`, this branch after merging `c1a429b3d`) is ready, with its scripted
+  session (`session2.sh`: boot, seed, two cold starts with taps 1.2 s apart), but it waited 2 hours
+  for a weak slot and never got one.
 - A strong phone keeps today's behaviour by construction (`weak: false` gives `-Infinity`; tests
   "a strong phone's …"). It wasn't measured on a phone.
 
