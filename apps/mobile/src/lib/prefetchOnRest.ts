@@ -1,4 +1,9 @@
-import { createPrefetchKeeper, prefetchedDrop, type PrefetchNavigatorState } from "@wave/core";
+import {
+  createPrefetchKeeper,
+  prefetchedDrop,
+  preloadIsFor,
+  type PrefetchNavigatorState,
+} from "@wave/core";
 import { router as expoRouter, unstable_navigationEvents } from "expo-router";
 import { navigationRef } from "expo-router/build/global-state/navigationRef";
 
@@ -18,29 +23,29 @@ const ADOPT_WAIT_MS = 400;
 
 const keeper = createPrefetchKeeper();
 
-/** The preloaded route of each prefetched href, once its build committed (`routePreloaded`). */
-const routeKeys = new Map<string, string>();
-/** Pushes waiting for their href's build to commit. */
-const waiting = new Map<
-  string,
-  { readonly push: () => void; readonly timer: ReturnType<typeof setTimeout> }
->();
-/** Prefetched hrefs dropped before their build reported its route: dropped as it does. */
-const dropOnArrival = new Set<string>();
-/** The href whose `PRELOAD` was dispatched last and hasn't reported its route yet. */
-let reporting: string | null = null;
-const builtAt = new Map<string, number>();
-let expiry: ReturnType<typeof setTimeout> | undefined;
+// One slot each: the keeper keeps at most one screen, and a rest dispatches no `PRELOAD` while
+// another hasn't reported, so none of these holds more than one href.
+
+/** The kept href's preloaded route, once its build committed (`routePreloaded`). */
+let built: { readonly href: string; readonly routeKey: string } | null = null;
+/** The push waiting for its href's build to commit. */
+let waiting: { readonly href: string; readonly push: () => void; readonly timer: Timer } | null =
+  null;
+/**
+ * The href whose `PRELOAD` was dispatched last and hasn't reported its route, for at most
+ * [ADOPT_WAIT_MS] (expo-router reports only a `PRELOAD` it applies: a refused or overtaken one
+ * never does). Then it is [late]: its report, if one still comes, is dropped unless kept.
+ */
+let reporting: { readonly href: string; readonly timer: Timer } | null = null;
+let late: string | null = null;
+let builtAt: { readonly href: string; readonly at: number } | null = null;
+let expiry: Timer | undefined;
 let listening = false;
 
-const drop = (href: string): void => {
-  builtAt.delete(href);
-  const routeKey = routeKeys.get(href);
-  if (routeKey === undefined) {
-    if (reporting === href) dropOnArrival.add(href);
-    return;
-  }
-  routeKeys.delete(href);
+type Timer = ReturnType<typeof setTimeout>;
+
+/** Drops the preloaded route [routeKey] from the stack that preloaded it. */
+const dropRoute = (routeKey: string): void => {
   const root = navigationRef.current?.getRootState() as PrefetchNavigatorState | undefined;
   if (root === undefined) return;
   const removal = prefetchedDrop(root, routeKey);
@@ -50,6 +55,23 @@ const drop = (href: string): void => {
     payload: { routeNames: [removal.routeName] },
     target: removal.target,
   });
+};
+
+/** Drops [href]'s screen; one that hasn't reported yet is dropped as it reports (`listen`). */
+const drop = (href: string): void => {
+  if (builtAt?.href === href) builtAt = null;
+  if (built?.href !== href) return;
+  const { routeKey } = built;
+  built = null;
+  dropRoute(routeKey);
+};
+
+/** Stops waiting for [href]'s report: one still to come is then [late]. */
+const stopReporting = (href: string, stillWanted: boolean): void => {
+  if (reporting?.href !== href) return;
+  clearTimeout(reporting.timer);
+  reporting = null;
+  late = stillWanted ? href : null;
 };
 
 const scheduleExpiry = (): void => {
@@ -72,28 +94,34 @@ const scheduleExpiry = (): void => {
 const listen = (): void => {
   if (listening) return;
   listening = true;
-  unstable_navigationEvents.addListener("routePreloaded", ({ routeKey }) => {
-    const href = reporting;
-    if (href === null) return;
-    reporting = null;
-    routeKeys.set(href, routeKey);
-    if (dropOnArrival.delete(href)) {
-      drop(href);
+  unstable_navigationEvents.addListener("routePreloaded", ({ routeKey, state }) => {
+    // The report names a route, not the href: it is this rest's only if that route spells it.
+    const href = [reporting?.href, late].find(
+      (candidate): candidate is string =>
+        candidate != null && preloadIsFor(state, routeKey, candidate),
+    );
+    if (href === undefined) return;
+    if (reporting?.href === href) stopReporting(href, false);
+    else late = null;
+    if (waiting?.href === href) {
+      const { push, timer } = waiting;
+      waiting = null;
+      clearTimeout(timer);
+      push();
       return;
     }
-    const push = waiting.get(href);
-    if (push !== undefined) {
-      waiting.delete(href);
-      routeKeys.delete(href);
-      clearTimeout(push.timer);
-      push.push();
+    // Dropped (a scroll, an expiry, another rest or push) before it reported.
+    if (keeper.kept() !== href) {
+      dropRoute(routeKey);
+      return;
     }
+    built = { href, routeKey };
   });
 };
 
 /**
- * Whether a rest's build hasn't reported its route yet. Another `PRELOAD` meanwhile would be
- * taken for it (`routePreloaded` names no href), so other prefetches wait (#1607).
+ * Whether a rest's build hasn't reported its route yet. Another `PRELOAD` meanwhile could build
+ * over it, so other prefetches wait (#1607), for at most [ADOPT_WAIT_MS].
  */
 export const restPrefetchReporting = (): boolean => reporting !== null;
 
@@ -104,12 +132,23 @@ export const restPrefetchReporting = (): boolean => reporting !== null;
  */
 export const prefetchOnRest = (href: string, prepare?: () => void): (() => void) => {
   listen();
+  if (reporting !== null && keeper.kept() !== href) {
+    // Another build hasn't reported: this rest builds nothing, and the one kept is let go.
+    const left = keeper.kept();
+    if (left !== null && keeper.scrolled(left) !== null) drop(left);
+    scheduleExpiry();
+    return () => {};
+  }
   const { prefetch, drop: previous } = keeper.rest(href, performance.now());
   if (previous !== null) drop(previous);
   if (prefetch !== null) {
     prepare?.();
-    reporting = prefetch;
-    builtAt.set(prefetch, performance.now());
+    if (late === prefetch) late = null;
+    const timer = setTimeout(() => {
+      if (waiting?.href !== prefetch) stopReporting(prefetch, true);
+    }, ADOPT_WAIT_MS);
+    reporting = { href: prefetch, timer };
+    builtAt = { href: prefetch, at: performance.now() };
     expoRouter.prefetch(prefetch as Parameters<typeof expoRouter.prefetch>[0]);
   }
   scheduleExpiry();
@@ -133,23 +172,27 @@ export const navigateAdopting = (href: string, push: () => void): void => {
     push();
     return;
   }
-  const started = builtAt.get(href);
-  builtAt.delete(href);
+  const started = builtAt?.href === href ? builtAt.at : undefined;
+  builtAt = null;
   const ahead =
     started === undefined
       ? ""
       : ` ${Math.round(performance.now() - started)} ms after its build began`;
-  if (routeKeys.has(href) || reporting !== href) {
-    routeKeys.delete(href);
+  if (late === href) late = null;
+  if (built?.href === href || reporting?.href !== href) {
+    built = null;
     appLog("info", "WavePrefetch", `Push to ${href} adopted its built screen${ahead}`);
     push();
     return;
   }
   appLog("info", "WavePrefetch", `Push to ${href} waits for its build${ahead}`);
   const timer = setTimeout(() => {
-    if (!waiting.delete(href)) return;
+    if (waiting?.href !== href) return;
+    waiting = null;
+    // The push adopts whatever it finds; a report after it is no longer this rest's.
+    stopReporting(href, false);
     appLog("info", "WavePrefetch", `Push to ${href} stopped waiting for its build`);
     push();
   }, ADOPT_WAIT_MS);
-  waiting.set(href, { push, timer });
+  waiting = { href, push, timer };
 };

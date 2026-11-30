@@ -2997,6 +2997,7 @@ export {
   PREFETCH_ON_REST,
   createPrefetchKeeper,
   prefetchedDrop,
+  preloadIsFor,
   restingStill,
 } from "./prefetchOnRest.ts";
 export type {

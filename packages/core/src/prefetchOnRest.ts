@@ -135,3 +135,92 @@ export const prefetchedDrop = (
   if (underTop.some((open) => open.name === route.name)) return null;
   return { target: stack.key, routeName: route.name };
 };
+
+interface ReportedRoute {
+  readonly key?: unknown;
+  readonly name?: unknown;
+  readonly path?: unknown;
+  readonly params?: unknown;
+  readonly state?: unknown;
+}
+
+const routesOf = (state: unknown): readonly ReportedRoute[] =>
+  typeof state === "object" && state !== null && "routes" in state && Array.isArray(state.routes)
+    ? (state.routes as readonly ReportedRoute[])
+    : [];
+
+/** The routes from [state]'s root down to the route [routeKey], or null without it. */
+const chainTo = (state: unknown, routeKey: string): ReportedRoute[] | null => {
+  for (const route of routesOf(state)) {
+    if (route.key === routeKey) return [route];
+    const below = chainTo(route.state, routeKey);
+    if (below !== null) return [route, ...below];
+  }
+  return null;
+};
+
+const recordOf = (value: unknown): Readonly<Record<string, unknown>> =>
+  typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
+
+/** The focused route of [state]: its `index`, else its last. */
+const focusedOf = (state: unknown): ReportedRoute | undefined => {
+  const routes = routesOf(state);
+  const index = recordOf(state).index;
+  return typeof index === "number" ? routes[index] : routes[routes.length - 1];
+};
+
+/** A route name's path segments: groups, `index` and `__`-prefixed (expo-router's) left out. */
+const nameSegments = (name: unknown, params: Readonly<Record<string, unknown>>): string[] =>
+  typeof name !== "string"
+    ? []
+    : name
+        .split("/")
+        .filter(
+          (part) =>
+            part !== "" &&
+            part !== "index" &&
+            part !== "_layout" &&
+            !part.startsWith("__") &&
+            !(part.startsWith("(") && part.endsWith(")")),
+        )
+        .flatMap((part) => {
+          const dynamic = /^\[(\.\.\.)?(.+)\]$/.exec(part);
+          if (dynamic === null) return [part];
+          const value = params[dynamic[2]!];
+          return Array.isArray(value) ? value.map(String) : [String(value)];
+        });
+
+/** [href]'s path, without its query or hash, as decoded segments. */
+const hrefSegments = (href: string): string[] =>
+  href
+    .split(/[?#]/)[0]!
+    .split("/")
+    .filter((part) => part !== "")
+    .map((part) => {
+      try {
+        return decodeURIComponent(part);
+      } catch {
+        return part;
+      }
+    });
+
+/**
+ * Whether the route [routeKey] that a `PRELOAD` added to [root] (expo-router's `routePreloaded`
+ * report, which names no href) is the screen of [href]: the path its route names spell from the
+ * root, with their params in place of `[param]` segments, down its own focused routes (or a
+ * leaf's `path`, when it carries one). Lets a caller give each report to its own `PRELOAD`.
+ */
+export const preloadIsFor = (root: unknown, routeKey: string, href: string): boolean => {
+  const chain = chainTo(root, routeKey);
+  if (chain === null) return false;
+  for (let route = focusedOf(chain[chain.length - 1]!.state); route !== undefined;) {
+    chain.push(route);
+    route = focusedOf(route.state);
+  }
+  const wanted = hrefSegments(href);
+  const leafPath = chain[chain.length - 1]!.path;
+  if (typeof leafPath === "string") return hrefSegments(leafPath).join("/") === wanted.join("/");
+  const params: Record<string, unknown> = {};
+  for (const route of chain) Object.assign(params, recordOf(route.params));
+  return chain.flatMap((route) => nameSegments(route.name, params)).join("/") === wanted.join("/");
+};

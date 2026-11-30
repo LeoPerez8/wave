@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { mock, test } from "node:test";
 
 import { loadWithStubs, stubModule } from "../perf/renderHarness.ts";
 
@@ -10,12 +10,14 @@ type Navigation = {
   calls: string[];
   dispatched: unknown[];
   root: unknown;
-  preloaded: ((event: { routeKey: string }) => void)[];
+  preloaded: ((event: { routeKey: string; state: unknown }) => void)[];
 };
 const navigation: Navigation = { calls: [], dispatched: [], root: undefined, preloaded: [] };
 Object.assign(globalThis, { __prefetchTest: navigation });
 
-const [{ prefetchOnRest, navigateAdopting }] = await loadWithStubs<
+mock.timers.enable({ apis: ["setTimeout"] });
+
+const [{ prefetchOnRest, navigateAdopting, restPrefetchReporting }] = await loadWithStubs<
   [typeof import("./prefetchOnRest.ts")]
 >([import.meta.resolve("./prefetchOnRest.ts")], {
   "expo-router": stubModule(`
@@ -43,17 +45,26 @@ const reset = () => {
   navigation.dispatched = [];
 };
 /** The root stack once [href]'s build committed as route [routeKey], preloaded over Home. */
-const preloadedOverHome = (routeKey: string) => {
+const preloadedOverHome = (routeKey: string, href = ALBUM) => {
+  const [, stack, screen, id] = href.split("/");
   navigation.root = {
     key: "root",
     type: "stack",
     index: 0,
     routes: [
       { key: "tabs", name: "(tabs)" },
-      { key: routeKey, name: "library" },
+      {
+        key: routeKey,
+        name: stack,
+        state: {
+          key: `${routeKey}-stack`,
+          index: 0,
+          routes: [{ key: `${routeKey}-screen`, name: `${screen}/[id]`, params: { id } }],
+        },
+      },
     ],
   };
-  for (const listener of navigation.preloaded) listener({ routeKey });
+  for (const listener of navigation.preloaded) listener({ routeKey, state: navigation.root });
 };
 const push = (href: string) => () => navigation.calls.push(`push ${href}`);
 
@@ -103,4 +114,57 @@ test("a screen dropped before its build reported is dropped as it reports", () =
   assert.deepEqual(navigation.dispatched, []);
   preloadedOverHome("library-5");
   assert.equal(navigation.dispatched.length, 1);
+});
+
+const OTHER_ALBUM = "/library/album/6";
+/** Lets a build's report wait run out ([ADOPT_WAIT_MS]). */
+const waitOut = () => mock.timers.tick(400);
+
+test("a report for another screen's build isn't taken for the rest's (#1603 review)", () => {
+  reset();
+  prefetchOnRest(ALBUM);
+  preloadedOverHome("library-6", "/library/playlist/3");
+  navigateAdopting(ALBUM, push(ALBUM));
+  assert.deepEqual(navigation.calls, [`prefetch ${ALBUM}`], "its own build still renders");
+  preloadedOverHome("library-7");
+  assert.deepEqual(navigation.calls, [`prefetch ${ALBUM}`, `push ${ALBUM}`]);
+});
+
+test("a rest while another build hasn't reported builds nothing, and that build drops as it reports", () => {
+  reset();
+  prefetchOnRest(ALBUM);
+  prefetchOnRest(OTHER_ALBUM);
+  assert.deepEqual(navigation.calls, [`prefetch ${ALBUM}`]);
+  navigateAdopting(OTHER_ALBUM, push(OTHER_ALBUM));
+  assert.deepEqual(navigation.calls, [`prefetch ${ALBUM}`, `push ${OTHER_ALBUM}`]);
+  preloadedOverHome("library-8");
+  assert.deepEqual(navigation.dispatched, [
+    { type: "REMOVE_ROUTES", payload: { routeNames: ["library"] }, target: "root" },
+  ]);
+  assert.equal(restPrefetchReporting(), false);
+});
+
+test("a build that never reports stops holding the others back", () => {
+  reset();
+  prefetchOnRest(ALBUM);
+  assert.equal(restPrefetchReporting(), true);
+  waitOut();
+  assert.equal(restPrefetchReporting(), false);
+  prefetchOnRest(OTHER_ALBUM);
+  assert.deepEqual(navigation.calls, [`prefetch ${ALBUM}`, `prefetch ${OTHER_ALBUM}`]);
+  preloadedOverHome("library-9", OTHER_ALBUM);
+  navigateAdopting(OTHER_ALBUM, push(OTHER_ALBUM));
+  assert.deepEqual(navigation.calls.at(-1), `push ${OTHER_ALBUM}`);
+});
+
+test("a late report of a build that stopped waiting is dropped once nobody keeps it", () => {
+  reset();
+  prefetchOnRest(ALBUM);
+  navigateAdopting(ALBUM, push(ALBUM));
+  waitOut();
+  assert.deepEqual(navigation.calls, [`prefetch ${ALBUM}`, `push ${ALBUM}`], "the push ran anyway");
+  assert.equal(restPrefetchReporting(), false);
+  preloadedOverHome("library-10");
+  assert.deepEqual(navigation.dispatched, [], "the push may still adopt it");
+  assert.deepEqual(navigation.calls.length, 2);
 });
