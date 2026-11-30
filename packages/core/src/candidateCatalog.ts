@@ -44,8 +44,11 @@ export type CatalogPageSong = YtSong & {
 /** What one radio or artist page brought. */
 export interface CatalogPage {
   readonly songs: readonly CatalogPageSong[];
-  /** The radio's seed artist's name; null for an artist page (no radio evidence). */
-  readonly seed: string | null;
+  /**
+   * The names of the seed artists whose radio this is (a song radio's: every
+   * credited artist of its seed); none for an artist page (no radio evidence).
+   */
+  readonly seeds: readonly string[];
 }
 
 /**
@@ -83,41 +86,63 @@ const withRadio = (radios: readonly CatalogRadio[], radio: CatalogRadio): Catalo
       )
     : [...radios, radio];
 
+/** [page]'s radios at [now]: one per seed artist (`catalogSeedKey`), the first name kept. */
+const pageRadios = (page: CatalogPage, now: number): CatalogRadio[] => {
+  const radios: CatalogRadio[] = [];
+  for (const name of page.seeds) {
+    const seed = catalogSeedKey(name);
+    if (seed === null || radios.some((radio) => radio.seed === seed)) continue;
+    radios.push({ seed, seedName: name, lastSeenAt: now });
+  }
+  return radios;
+};
+
 /**
  * The catalog entries [page] writes at [now], given the songs [known] by
  * video id: each of its songs once, in the page's order, music videos left
  * out (mixes never keep them). A song new to the catalog comes in seen now;
  * one seen before keeps when it was first seen, is seen now and takes the
- * page's metadata. A radio's songs count it among their radios once, by its
- * seed artist (`catalogSeedKey`); an artist page's, or a radio whose seed
- * isn't an artist's, count no radio.
+ * page's metadata. A radio's songs count it among their radios once per
+ * seed artist (`catalogSeedKey`), all its seeds in one pass, as one page per
+ * seed would; an artist page's, or a seed that isn't an artist's, count no
+ * radio.
  */
 export const catalogSeen = (
   known: ReadonlyMap<string, CatalogSong>,
   page: CatalogPage,
   now: number,
 ): CatalogSong[] => {
-  const seedKey = page.seed === null ? null : catalogSeedKey(page.seed);
-  const radio: CatalogRadio | null =
-    seedKey === null || page.seed === null
-      ? null
-      : { seed: seedKey, seedName: page.seed, lastSeenAt: now };
+  const brought = pageRadios(page, now);
   const seen = new Set<string>();
   const entries: CatalogSong[] = [];
   for (const song of page.songs) {
     if (song.video === true || song.videoId === "" || seen.has(song.videoId)) continue;
     seen.add(song.videoId);
     const before = known.get(song.videoId);
-    const radios = before?.radios ?? [];
+    let radios: readonly CatalogRadio[] = before?.radios ?? [];
+    for (const radio of brought) radios = withRadio(radios, radio);
     entries.push({
       song: catalogMetadata(song),
       firstSeenAt: Math.min(before?.firstSeenAt ?? now, now),
       lastSeenAt: Math.max(before?.lastSeenAt ?? now, now),
-      radios: radio === null ? radios : withRadio(radios, radio),
+      radios,
     });
   }
   return entries;
 };
+
+/** How often the catalog is pruned at most (`catalogPruneDue`): once an hour. */
+export const CATALOG_PRUNE_EVERY_MS = 60 * 60 * 1000;
+
+/**
+ * Whether an add at [now] also takes out what leaves (`catalogLeaving`),
+ * given when the catalog was last pruned this session ([lastPrunedAt], null
+ * before the first): the first add of a session does, then one an hour
+ * later. What leaves is days old, so the catalog may run past its cap by an
+ * hour's songs, never by more.
+ */
+export const catalogPruneDue = (lastPrunedAt: number | null, now: number): boolean =>
+  lastPrunedAt === null || now < lastPrunedAt || now - lastPrunedAt >= CATALOG_PRUNE_EVERY_MS;
 
 /** The most songs the catalog keeps. */
 export const CATALOG_MOST = 5_000;

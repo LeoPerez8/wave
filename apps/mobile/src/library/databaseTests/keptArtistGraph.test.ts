@@ -65,7 +65,7 @@ const seed = (fixture: FastAgainFixture) => {
   for (let at = 0; at < extra; at += 25)
     addCandidates(
       fixture.db,
-      { seed: `Online Artist ${at % 30}`, songs: songs.slice(at, at + 25) },
+      { seeds: [`Online Artist ${at % 30}`], songs: songs.slice(at, at + 25) },
       fixture.now - 30 * DAY + at,
     );
   return songs;
@@ -147,7 +147,7 @@ test("after each write, the kept artist graph and catalog equal a read from scra
     check("a streamed play, and a skip");
 
     const radio = [songs[1]!, songs[40]!, online(9_001), online(9_002)];
-    const added = addCandidates(fixture.db, { seed: "Online Artist 7", songs: radio }, now);
+    const added = addCandidates(fixture.db, { seeds: ["Online Artist 7"], songs: radio }, now);
     catalog.added(added);
     wrote("catalog");
     const fromAdd = check("a catalog add");
@@ -156,10 +156,14 @@ test("after each write, the kept artist graph and catalog equal a read from scra
     // Past 60 days the old songs and radios leave; a song that left comes back.
     const later = now + CATALOG_UNSEEN_MS - 10 * DAY;
     catalog.added(
-      addCandidates(fixture.db, { seed: "Online Artist 9", songs: [online(9_003)] }, later),
+      addCandidates(fixture.db, { seeds: ["Online Artist 9"], songs: [online(9_003)] }, later),
     );
     catalog.added(
-      addCandidates(fixture.db, { seed: "Online Artist 8", songs: [songs[0]!, songs[60]!] }, later),
+      addCandidates(
+        fixture.db,
+        { seeds: ["Online Artist 8"], songs: [songs[0]!, songs[60]!] },
+        later,
+      ),
     );
     wrote("catalog");
     check("the prune, and a song coming back");
