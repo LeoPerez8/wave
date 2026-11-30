@@ -156,6 +156,12 @@ test("a screen under a push is frozen, whatever hidden tabs do (#1423, #1535)", 
   assert.match(tabs, /freezeOnBlur: TAB_SCREENS\.freezeStacks/);
 });
 
+test("every stack's push and pop follow the effects in use (#1608)", () => {
+  const tabs = sources["chrome/tabScreens.tsx"]!;
+  assert.match(tabs, /const transition = stackTransition\(usePhoneEffects\(\)\);/);
+  assert.match(tabs, /\.\.\.transition,/);
+});
+
 // #1570's `HeldRootState` hands a kept tab the root navigation state from its own last render, so
 // a tab shown by a switch it didn't render for sees the state before the switch. Only expo-router's
 // navigators may read it; app code asks for its own route instead.

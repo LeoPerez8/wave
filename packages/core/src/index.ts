@@ -785,6 +785,8 @@ export {
   writeEffectsVerdict,
   writeFullGlassChoice,
 } from "./phoneEffects.ts";
+export { stackTransition } from "./stackTransition.ts";
+export type { StackTransition } from "./stackTransition.ts";
 export type {
   EffectsVerdict,
   FullGlassNotice,
