@@ -2837,7 +2837,9 @@ export { MIX_MOST } from "./discoverMixes.ts";
 export {
   CATALOG_MOST,
   CATALOG_UNSEEN_MS,
+  CATALOG_PRUNE_EVERY_MS,
   catalogLeaving,
+  catalogPruneDue,
   catalogSeedKey,
   catalogSeen,
 } from "./candidateCatalog.ts";

@@ -78,6 +78,7 @@ import { songHasFile, type SongRow, type ArtistRow } from "@wave/client";
 import { readDjAlbumSongs } from "@/dj/djAlbums";
 import { djBatchReadMayResume, djStartWhileOpen } from "@/dj/djDone";
 import { readYtAlbum } from "@/ytmusic/albumPages";
+import { whileBatchQueues } from "@/ytmusic/candidateCatalog";
 import { YtMusic } from "@/ytmusic/YtMusic";
 import { appLog } from "@/log/appLog";
 import { currentStreamBufferMs, subscribeStreamBuffer } from "@/settings/streamBuffer";
@@ -1048,6 +1049,8 @@ export const layer = Layer.effectDiscard(
             if (completing === wanted.id) completing = null;
           }),
         ),
+        // Its radios' songs go into the catalog after it's queued, not before (#1581).
+        whileBatchQueues,
         namedWork("Magic Queue batch"),
       );
 

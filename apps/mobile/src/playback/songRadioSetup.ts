@@ -6,7 +6,7 @@ import { withNetworkLog } from "@/lib/networkMeter";
 import { appLog } from "@/log/appLog";
 import type { LibraryStore } from "@/library/LibraryStore";
 
-import { noteRadioNow } from "@/ytmusic/candidateCatalog";
+import { noteRadio } from "@/ytmusic/candidateCatalog";
 import { radioPages as pages } from "@/ytmusic/radioPageRows";
 import { withSearchTurn } from "@/ytmusic/searchAllowance";
 import { YtMusic } from "@/ytmusic/YtMusic";
@@ -43,8 +43,8 @@ export const createAppSongRadioReaders = (label: string) => {
             seed.artists.length > 0
               ? seed.artists
               : (page.songs.find((song) => song.videoId === seed.videoId)?.artists ?? []);
-          for (const artist of artists)
-            yield* noteRadioNow(artist, page.songs).pipe(Effect.provide(context));
+          // Every credited artist's radio in one write, after a batch being picked is queued.
+          yield* noteRadio(artists, page.songs).pipe(Effect.provide(context));
         }),
       fallback: (name) =>
         appLog(
