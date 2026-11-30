@@ -106,6 +106,7 @@ describe("how hidden tabs are kept (chosen at bundle time, for the comparison)",
       freezeStacks: true,
       followHidden: false,
       retain: 5,
+      keptUnderPush: 1,
     });
     assert.deepEqual(parseTabScreens(""), parseTabScreens(undefined));
   });
@@ -119,6 +120,7 @@ describe("how hidden tabs are kept (chosen at bundle time, for the comparison)",
       freezeStacks: true,
       followHidden: false,
       retain: 3,
+      keptUnderPush: 1,
     });
     assert.deepEqual(parseTabScreens("freeze"), { ...parseTabScreens(undefined), freeze: true });
     assert.deepEqual(parseTabScreens("attach"), {
@@ -129,6 +131,7 @@ describe("how hidden tabs are kept (chosen at bundle time, for the comparison)",
       freezeStacks: true,
       followHidden: false,
       retain: 5,
+      keptUnderPush: 1,
     });
   });
 
@@ -161,6 +164,16 @@ describe("how hidden tabs are kept (chosen at bundle time, for the comparison)",
     assert.equal(parseTabScreens("thaw-stacks freeze-stacks").freezeStacks, true);
   });
 
+  test("the screen directly under a stack's top stays in the window, and a bundle can say how many (#1609)", () => {
+    assert.equal(parseTabScreens(undefined).keptUnderPush, 1);
+    assert.equal(parseTabScreens(undefined, "simple").keptUnderPush, 1);
+    assert.equal(parseTabScreens("under=0").keptUnderPush, 0);
+    assert.equal(parseTabScreens("under=2").keptUnderPush, 2);
+    assert.equal(parseTabScreens("under=2 under=0").keptUnderPush, 0);
+    assert.equal(parseTabScreens("under=x under=-1").keptUnderPush, 1);
+    assert.equal(parseTabScreens("attach under=0").keptUnderPush, 0);
+  });
+
   test("a later choice wins: thaw then freeze freezes", () => {
     assert.equal(parseTabScreens("thaw freeze").freeze, true);
     assert.equal(parseTabScreens("freeze,thaw").freeze, false);
@@ -186,6 +199,9 @@ describe("how hidden tabs are kept (chosen at bundle time, for the comparison)",
     const liveStacks = parseTabScreens("thaw-stacks");
     assert.equal(describeTabScreens(liveStacks), "detach,display-none,thaw,thaw-stacks,retain=5");
     assert.deepEqual(parseTabScreens(describeTabScreens(liveStacks)), liveStacks);
+    const detachedUnder = parseTabScreens("under=0");
+    assert.equal(describeTabScreens(detachedUnder), "detach,display-none,thaw,retain=5,under=0");
+    assert.deepEqual(parseTabScreens(describeTabScreens(detachedUnder)), detachedUnder);
     const following = parseTabScreens("follow");
     assert.equal(describeTabScreens(following), "detach,display-none,thaw,follow,retain=5");
     assert.deepEqual(parseTabScreens(describeTabScreens(following)), following);
@@ -202,6 +218,7 @@ describe("a weak phone keeps its hidden tabs its own way (#1557)", () => {
       freezeStacks: true,
       followHidden: false,
       retain: 5,
+      keptUnderPush: 1,
     });
     assert.equal(
       describeTabScreens(parseTabScreens(undefined, "simple")),

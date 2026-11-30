@@ -94,7 +94,9 @@ registerPerfMeta("tabs", () => ({ screens: describeTabScreens(TAB_SCREENS) }), t
  * since pops weren't measured there. `thaw-stacks` bundles leave them live.
  * A push and a pop follow the effects in use (`stackTransition`, #1608): full effects keep the
  * platform's slide; simple effects show the screen at once, as a tab does (#1551), and the
- * owner's Full glass brings the slide back.
+ * owner's Full glass brings the slide back. The screen directly under the top stays in the
+ * window, made invisible by react-native-screens (our patch's `keptBelowTop`), so a pop shows it
+ * without attaching and redrawing it (#1609; Core's `keptUnderPush` says how many).
  * `perf/memoryGuards.test.ts` keeps every stack on these.
  */
 export const useStackScreenOptions = () => {
@@ -105,6 +107,8 @@ export const useStackScreenOptions = () => {
       headerShown: false,
       contentStyle: { backgroundColor: background },
       freezeOnBlur: TAB_SCREENS.freezeStacks,
+      // The screen a pop shows stays in the window, invisible, instead of being detached (#1609).
+      unstable_nativeProps: { keptBelowTop: TAB_SCREENS.keptUnderPush },
       ...transition,
     }),
     [background, transition],

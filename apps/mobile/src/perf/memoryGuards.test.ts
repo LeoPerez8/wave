@@ -162,6 +162,18 @@ test("every stack's push and pop follow the effects in use (#1608)", () => {
   assert.match(tabs, /\.\.\.transition,/);
 });
 
+// Each screen kept in the window under a push keeps its display lists (#1609): only the one a pop
+// shows, the deeper ones leave the window as before, and the native side reads the count from
+// the patched react-native-screens prop every stack's screens carry.
+test("a stack keeps only the screen directly under its top in the window (#1609)", () => {
+  assert.equal(parseTabScreens(undefined, "full").keptUnderPush, 1);
+  assert.equal(parseTabScreens(undefined, "simple").keptUnderPush, 1);
+  const tabs = sources["chrome/tabScreens.tsx"]!;
+  assert.match(tabs, /unstable_nativeProps: \{ keptBelowTop: TAB_SCREENS\.keptUnderPush \}/);
+  const patch = readFileSync(join(repo, "patches", "react-native-screens.patch"), "utf8");
+  assert.match(patch, /keptBelowTop/);
+});
+
 // #1570's `HeldRootState` hands a kept tab the root navigation state from its own last render, so
 // a tab shown by a switch it didn't render for sees the state before the switch. Only expo-router's
 // navigators may read it; app code asks for its own route instead.

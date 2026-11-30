@@ -1,5 +1,6 @@
 import { useRenderCost } from "@/lib/renderCost";
 import type { TabBarTab } from "@wave/core";
+import { useNavigation } from "expo-router";
 import { useTabTrigger } from "expo-router/ui";
 import { memo, useLayoutEffect, useRef, type RefObject } from "react";
 import { Text, View, type GestureResponderEvent } from "react-native";
@@ -40,6 +41,17 @@ type TabProps = {
 type TriggerNow = {
   readonly switchTab: TappedTrigger["switchTab"];
   readonly onPress: ((event: GestureResponderEvent) => void) | undefined;
+  /** The tab's own stack (key, and how many screens it shows over its root), if it has one. */
+  readonly stack: { readonly key: string; readonly pushed: number } | null;
+};
+
+/** The stack a tab's route holds, from the tab navigator's state as this render sees it. */
+const stackOf = (state: unknown): TriggerNow["stack"] => {
+  if (typeof state !== "object" || state === null) return null;
+  const { type, key, index } = state as { type?: unknown; key?: unknown; index?: unknown };
+  return type === "stack" && typeof key === "string" && typeof index === "number"
+    ? { key, pushed: index }
+    : null;
 };
 
 /**
@@ -48,10 +60,11 @@ type TriggerNow = {
  * it gains or loses focus, and taps with its trigger as it is now (#1439).
  */
 function Tab({ name, showLabel = true, onSwitch, onTap }: TabProps) {
-  const { triggerProps, switchTab } = useTabTrigger({ name });
-  const trigger = useRef<TriggerNow>({ switchTab, onPress: triggerProps.onPress });
+  const { triggerProps, switchTab, trigger: tab } = useTabTrigger({ name });
+  const stack = stackOf(tab?.route?.state);
+  const trigger = useRef<TriggerNow>({ switchTab, onPress: triggerProps.onPress, stack });
   useLayoutEffect(() => {
-    trigger.current = { switchTab, onPress: triggerProps.onPress };
+    trigger.current = { switchTab, onPress: triggerProps.onPress, stack };
   });
   return (
     <TabFace
@@ -83,6 +96,7 @@ const TabFace = memo(function TabFace({
   onTap,
   trigger,
 }: TabFaceProps) {
+  const navigation = useNavigation();
   const accent = useThemeColor("accent");
   const secondary = useThemeColor("secondary");
   const { strings } = useLocalisation();
@@ -103,7 +117,16 @@ const TabFace = memo(function TabFace({
       onPress={(event) => {
         onTap?.();
         const now = trigger.current;
-        onSwitch(name, { switchTab: now.switchTab, press: () => now.onPress?.(event) });
+        const stack = now.stack;
+        onSwitch(name, {
+          switchTab: now.switchTab,
+          press: () => now.onPress?.(event),
+          pushed: stack?.pushed ?? null,
+          // Aimed at the tab's stack by its key, as React Navigation's own re-tap does (#1609).
+          popToTop: () => {
+            if (stack !== null) navigation.dispatch({ type: "POP_TO_TOP", target: stack.key });
+          },
+        });
       }}
       onLongPress={openTabBarEditor}
       haptic="selection"

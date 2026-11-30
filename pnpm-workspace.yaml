@@ -7,3 +7,8 @@ packages:
 catalog:
   "@types/node": 24.12.4
   typescript: 7.0.2
+
+# Wave's patches to dependencies (pnpm applies them at install).
+# react-native-screens: a stack keeps the screen under its top in the window (#1609).
+patchedDependencies:
+  react-native-screens: patches/react-native-screens.patch

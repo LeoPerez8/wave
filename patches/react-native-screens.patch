@@ -1,0 +1,447 @@
+diff --git a/android/src/main/java/com/swmansion/rnscreens/Screen.kt b/android/src/main/java/com/swmansion/rnscreens/Screen.kt
+index 96631b0..2adf1d6 100644
+--- a/android/src/main/java/com/swmansion/rnscreens/Screen.kt
++++ b/android/src/main/java/com/swmansion/rnscreens/Screen.kt
+@@ -446,6 +446,12 @@ class Screen(
+ 
+     var nativeBackButtonDismissalEnabled: Boolean = true
+ 
++    /**
++     * Wave (#1609): while at most this many screens are above it in a [ScreenStack], this screen
++     * stays in the window, made invisible, instead of having its fragment removed. 0: upstream.
++     */
++    var keptBelowTop: Int = 0
++
+     /**
+      * Marks this screen as being removed from the native stack. Safe to call off the UI thread;
+      * must run before the mount transaction removing this screen executes.
+diff --git a/android/src/main/java/com/swmansion/rnscreens/ScreenFragment.kt b/android/src/main/java/com/swmansion/rnscreens/ScreenFragment.kt
+index 6fcabc3..8be87bb 100644
+--- a/android/src/main/java/com/swmansion/rnscreens/ScreenFragment.kt
++++ b/android/src/main/java/com/swmansion/rnscreens/ScreenFragment.kt
+@@ -62,6 +62,12 @@ open class ScreenFragment :
+     // in nested fragments. See more explanation in dispatchViewAnimationEvent
+     private var isTransitioning = false
+ 
++    /**
++     * Wave (#1609): this screen stays in the window (resumed) under the stack's top and is being
++     * hidden by its exit tween, or is hidden: its animation events are disappear events.
++     */
++    internal var isKeptHidden = false
++
+     constructor() {
+         throw IllegalStateException(
+             "Screen fragments should never be restored. Follow instructions from https://github.com/software-mansion/react-native-screens/issues/17#issuecomment-424704067 to properly configure your main activity.",
+@@ -299,7 +305,7 @@ open class ScreenFragment :
+             // onViewAnimationStart/End is triggered from View#onAnimationStart/End method of the fragment's root
+             // view. We override an appropriate method of the StackFragment's
+             // root view in order to achieve this.
+-            if (isResumed) {
++            if (isResumed && !isKeptHidden) {
+                 // Android dispatches the animation start event for the fragment that is being added first
+                 // however we want the one being dismissed first to match iOS. It also makes more sense from
+                 // a navigation point of view to have the disappear event first.
+diff --git a/android/src/main/java/com/swmansion/rnscreens/ScreenStack.kt b/android/src/main/java/com/swmansion/rnscreens/ScreenStack.kt
+index 2372cac..024f5fb 100644
+--- a/android/src/main/java/com/swmansion/rnscreens/ScreenStack.kt
++++ b/android/src/main/java/com/swmansion/rnscreens/ScreenStack.kt
+@@ -4,6 +4,7 @@ import android.content.Context
+ import android.graphics.Canvas
+ import android.os.Build
+ import android.view.View
++import android.view.animation.AnimationUtils
+ import com.facebook.react.bridge.ReactContext
+ import com.facebook.react.uimanager.UIManagerHelper
+ import com.swmansion.rnscreens.Screen.StackAnimation
+@@ -16,6 +17,7 @@ import com.swmansion.rnscreens.stack.views.ReverseFromIndex
+ import com.swmansion.rnscreens.stack.views.ReverseOrder
+ import com.swmansion.rnscreens.stack.views.ScreensCoordinatorLayout
+ import com.swmansion.rnscreens.utils.setTweenAnimations
++import com.swmansion.rnscreens.utils.tweenAnimations
+ import kotlin.collections.ArrayList
+ import kotlin.math.max
+ 
+@@ -180,6 +182,22 @@ class ScreenStack(
+                 ?.takeUnless { it === newTop }
+         currentVisibleBottom = visibleBottom
+ 
++        // Wave (#1609): the screens under an opaque top that stay in the window, invisible
++        // (Screen.keptBelowTop), and the screens to be seen once this update lands.
++        val keptInWindow = if (newTop != null && visibleBottom == null) keptBelow(newTop) else emptySet()
++        val seen =
++            when {
++                newTop == null -> emptySet()
++                visibleBottom == null -> setOf(newTop)
++                else ->
++                    screenWrappers
++                        .asSequence()
++                        .dropWhile { it !== visibleBottom }
++                        .filter { !dismissedWrappers.contains(it) && it.screen.activityState !== Screen.ActivityState.INACTIVE }
++                        .toSet()
++            }
++        removeHiddenLeaving(keptInWindow, seen)
++
+         var shouldUseOpenAnimation = true
+         var stackAnimation: StackAnimation? = null
+ 
+@@ -275,6 +293,7 @@ class ScreenStack(
+                 .asSequence()
+                 .takeWhile { it !== visibleBottom }
+                 .filter { (it !== newTop && !dismissedWrappers.contains(it)) || it.screen.activityState === Screen.ActivityState.INACTIVE }
++                .filter { it !in keptInWindow }
+                 .forEach { wrapper -> transaction.remove(wrapper.fragment) }
+ 
+             // attach screens that just became visible
+@@ -318,6 +337,90 @@ class ScreenStack(
+ 
+             transaction.commitNowAllowingStateLoss()
+         }
++
++        // Wave (#1609): a screen a push covers plays its exit tween and is then made invisible; one
++        // a pop uncovers is made visible and plays its enter tween, in the frame the transaction's
++        // tweens start. Neither leaves the window, so its views keep their display lists.
++        keptInWindow.forEach { wrapper ->
++            val fragment = wrapper.fragment as? ScreenStackFragment ?: return@forEach
++            if (!fragment.isKeptHidden) {
++                fragment.isKeptHidden = true
++                playKeptTween(fragment, stackAnimation?.let { tweenAnimations(it, shouldUseOpenAnimation).second })
++            }
++        }
++        seen.forEach { wrapper ->
++            val fragment = wrapper.fragment as? ScreenStackFragment ?: return@forEach
++            if (fragment.isKeptHidden) {
++                fragment.isKeptHidden = false
++                fragment.view?.visibility = View.VISIBLE
++                val tween = if (wrapper === newTop) stackAnimation?.let { tweenAnimations(it, shouldUseOpenAnimation).first } else null
++                playKeptTween(fragment, tween)
++            }
++        }
++    }
++
++    /**
++     * Wave (#1609): the screens under [top], nearest first, whose fragment is in the window and
++     * whose `keptBelowTop` covers their depth (1 for the screen directly under the top).
++     */
++    private fun keptBelow(top: ScreenFragmentWrapper): Set<ScreenFragmentWrapper> =
++        screenWrappers
++            .asSequence()
++            .takeWhile { it !== top }
++            .filter { !dismissedWrappers.contains(it) && it.screen.activityState !== Screen.ActivityState.INACTIVE }
++            .toList()
++            .asReversed()
++            .filterIndexed { depth, wrapper ->
++                wrapper.screen.keptBelowTop > depth && wrapper.fragment.isAdded && wrapper is ScreenStackFragment
++            }.toSet()
++
++    /**
++     * Wave (#1609): a kept screen that leaves the window now (popped, or deeper than its
++     * `keptBelowTop`) is already invisible, so it goes in a transaction of its own, without the
++     * tween the stack's transaction would play on it.
++     */
++    private fun removeHiddenLeaving(
++        keptInWindow: Set<ScreenFragmentWrapper>,
++        seen: Set<ScreenFragmentWrapper>,
++    ) {
++        val leaving =
++            stack.filter { wrapper ->
++                val fragment = wrapper.fragment
++                fragment is ScreenStackFragment &&
++                    fragment.isKeptHidden &&
++                    fragment.isAdded &&
++                    wrapper !in keptInWindow &&
++                    wrapper !in seen
++            }
++        if (leaving.isEmpty()) return
++        createTransaction()
++            .also { transaction ->
++                leaving.forEach { wrapper ->
++                    val fragment = wrapper.fragment as ScreenStackFragment
++                    fragment.keptTweenRunning = false
++                    fragment.view?.clearAnimation()
++                    transaction.remove(fragment)
++                }
++            }.commitNowAllowingStateLoss()
++    }
++
++    /**
++     * Wave (#1609): plays [tween] on a kept screen's view, through its fragment's animation
++     * listener, so its appear and disappear events reach JS as a transaction's would. With no
++     * tween, the events go at once.
++     */
++    private fun playKeptTween(
++        fragment: ScreenStackFragment,
++        tween: Int?,
++    ) {
++        val view = fragment.view
++        fragment.keptTweenRunning = true
++        if (tween == null || tween == 0 || view == null) {
++            fragment.onViewAnimationStart()
++            fragment.onViewAnimationEnd()
++            return
++        }
++        view.startAnimation(AnimationUtils.loadAnimation(context, tween))
+     }
+ 
+     // only top visible screen should be accessible
+diff --git a/android/src/main/java/com/swmansion/rnscreens/ScreenStackFragment.kt b/android/src/main/java/com/swmansion/rnscreens/ScreenStackFragment.kt
+index 10b64cf..e7494a7 100644
+--- a/android/src/main/java/com/swmansion/rnscreens/ScreenStackFragment.kt
++++ b/android/src/main/java/com/swmansion/rnscreens/ScreenStackFragment.kt
+@@ -154,9 +154,19 @@ class ScreenStackFragment :
+ 
+     override fun onViewAnimationEnd() {
+         super.onViewAnimationEnd()
++        // Wave (#1609): a screen kept in the window played its tween by hand, outside any fragment
++        // transition; the stack hides it once its exit tween ends.
++        if (keptTweenRunning) {
++            keptTweenRunning = false
++            if (isKeptHidden && view != null) requireView().visibility = View.INVISIBLE
++            return
++        }
+         notifyViewTransitionEnd()
+     }
+ 
++    /** Wave (#1609): a tween the stack started by hand on this kept screen is running. */
++    internal var keptTweenRunning = false
++
+     private fun notifyViewTransitionEnd() {
+         val screenStack = view?.parent
+         if (screenStack is ScreenStack) {
+@@ -195,6 +205,9 @@ class ScreenStackFragment :
+         savedInstanceState: Bundle?,
+     ): View {
+         coordinatorLayout = ScreensCoordinatorLayout(requireContext(), this)
++        // Wave (#1609): a new view starts seen.
++        isKeptHidden = false
++        keptTweenRunning = false
+ 
+         screen.layoutParams =
+             CoordinatorLayout
+diff --git a/android/src/main/java/com/swmansion/rnscreens/ScreenViewManager.kt b/android/src/main/java/com/swmansion/rnscreens/ScreenViewManager.kt
+index df9e242..f2452f9 100644
+--- a/android/src/main/java/com/swmansion/rnscreens/ScreenViewManager.kt
++++ b/android/src/main/java/com/swmansion/rnscreens/ScreenViewManager.kt
+@@ -210,6 +210,14 @@ open class ScreenViewManager :
+         view.nativeBackButtonDismissalEnabled = nativeBackButtonDismissalEnabled
+     }
+ 
++    // Wave (#1609): see Screen.keptBelowTop.
++    override fun setKeptBelowTop(
++        view: Screen,
++        value: Int,
++    ) {
++        view.keptBelowTop = value
++    }
++
+     override fun setSheetElevation(
+         view: Screen?,
+         value: Int,
+diff --git a/android/src/main/java/com/swmansion/rnscreens/stack/anim/ScreensAnimation.kt b/android/src/main/java/com/swmansion/rnscreens/stack/anim/ScreensAnimation.kt
+index 7194ae8..8689fac 100644
+--- a/android/src/main/java/com/swmansion/rnscreens/stack/anim/ScreensAnimation.kt
++++ b/android/src/main/java/com/swmansion/rnscreens/stack/anim/ScreensAnimation.kt
+@@ -13,6 +13,6 @@ internal class ScreensAnimation(
+     ) {
+         super.applyTransformation(interpolatedTime, t)
+         // interpolated time should be the progress of the current transition
+-        mFragment.dispatchTransitionProgressEvent(interpolatedTime, !mFragment.isResumed)
++        mFragment.dispatchTransitionProgressEvent(interpolatedTime, !mFragment.isResumed || mFragment.isKeptHidden)
+     }
+ }
+diff --git a/android/src/main/java/com/swmansion/rnscreens/utils/FragmentTransactionKt.kt b/android/src/main/java/com/swmansion/rnscreens/utils/FragmentTransactionKt.kt
+index c80aff1..4452290 100644
+--- a/android/src/main/java/com/swmansion/rnscreens/utils/FragmentTransactionKt.kt
++++ b/android/src/main/java/com/swmansion/rnscreens/utils/FragmentTransactionKt.kt
+@@ -8,99 +8,63 @@ internal fun FragmentTransaction.setTweenAnimations(
+     stackAnimation: StackAnimation,
+     shouldUseOpenAnimation: Boolean,
+ ) {
+-    if (shouldUseOpenAnimation) {
++    val (enter, exit) = tweenAnimations(stackAnimation, shouldUseOpenAnimation)
++    this.setCustomAnimations(enter, exit)
++}
++
++/**
++ * The (enter, exit) tween resources a transaction plays for [stackAnimation]. Wave (#1609): also
++ * played by hand on a screen kept in the window under the top, which no transaction animates.
++ */
++internal fun tweenAnimations(
++    stackAnimation: StackAnimation,
++    shouldUseOpenAnimation: Boolean,
++): Pair<Int, Int> {
++    return if (shouldUseOpenAnimation) {
+         when (stackAnimation) {
+             StackAnimation.DEFAULT ->
+-                this.setCustomAnimations(
+-                    R.anim.rns_default_enter_in,
+-                    R.anim.rns_default_enter_out,
+-                )
++                R.anim.rns_default_enter_in to R.anim.rns_default_enter_out
+ 
+             StackAnimation.NONE ->
+-                this.setCustomAnimations(
+-                    R.anim.rns_no_animation_20,
+-                    R.anim.rns_no_animation_20,
+-                )
++                R.anim.rns_no_animation_20 to R.anim.rns_no_animation_20
+ 
+             StackAnimation.FADE ->
+-                this.setCustomAnimations(
+-                    R.anim.rns_fade_in,
+-                    R.anim.rns_fade_out,
+-                )
++                R.anim.rns_fade_in to R.anim.rns_fade_out
+ 
+             StackAnimation.SLIDE_FROM_RIGHT ->
+-                this.setCustomAnimations(
+-                    R.anim.rns_slide_in_from_right,
+-                    R.anim.rns_slide_out_to_left,
+-                )
++                R.anim.rns_slide_in_from_right to R.anim.rns_slide_out_to_left
+             StackAnimation.SLIDE_FROM_LEFT ->
+-                this.setCustomAnimations(
+-                    R.anim.rns_slide_in_from_left,
+-                    R.anim.rns_slide_out_to_right,
+-                )
++                R.anim.rns_slide_in_from_left to R.anim.rns_slide_out_to_right
+             StackAnimation.SLIDE_FROM_BOTTOM ->
+-                this.setCustomAnimations(
+-                    R.anim.rns_slide_in_from_bottom,
+-                    R.anim.rns_no_animation_medium,
+-                )
+-            StackAnimation.FADE_FROM_BOTTOM -> this.setCustomAnimations(R.anim.rns_fade_from_bottom, R.anim.rns_no_animation_350)
++                R.anim.rns_slide_in_from_bottom to R.anim.rns_no_animation_medium
++            StackAnimation.FADE_FROM_BOTTOM -> R.anim.rns_fade_from_bottom to R.anim.rns_no_animation_350
+             StackAnimation.IOS_FROM_RIGHT ->
+-                this.setCustomAnimations(
+-                    R.anim.rns_ios_from_right_foreground_open,
+-                    R.anim.rns_ios_from_right_background_open,
+-                )
++                R.anim.rns_ios_from_right_foreground_open to R.anim.rns_ios_from_right_background_open
+             StackAnimation.IOS_FROM_LEFT ->
+-                this.setCustomAnimations(
+-                    R.anim.rns_ios_from_left_foreground_open,
+-                    R.anim.rns_ios_from_left_background_open,
+-                )
++                R.anim.rns_ios_from_left_foreground_open to R.anim.rns_ios_from_left_background_open
+         }
+     } else {
+         when (stackAnimation) {
+             StackAnimation.DEFAULT ->
+-                this.setCustomAnimations(
+-                    R.anim.rns_default_exit_in,
+-                    R.anim.rns_default_exit_out,
+-                )
++                R.anim.rns_default_exit_in to R.anim.rns_default_exit_out
+ 
+             StackAnimation.NONE ->
+-                this.setCustomAnimations(
+-                    R.anim.rns_no_animation_20,
+-                    R.anim.rns_no_animation_20,
+-                )
++                R.anim.rns_no_animation_20 to R.anim.rns_no_animation_20
+ 
+             StackAnimation.FADE ->
+-                this.setCustomAnimations(
+-                    R.anim.rns_fade_in,
+-                    R.anim.rns_fade_out,
+-                )
++                R.anim.rns_fade_in to R.anim.rns_fade_out
+ 
+             StackAnimation.SLIDE_FROM_RIGHT ->
+-                this.setCustomAnimations(
+-                    R.anim.rns_slide_in_from_left,
+-                    R.anim.rns_slide_out_to_right,
+-                )
++                R.anim.rns_slide_in_from_left to R.anim.rns_slide_out_to_right
+             StackAnimation.SLIDE_FROM_LEFT ->
+-                this.setCustomAnimations(
+-                    R.anim.rns_slide_in_from_right,
+-                    R.anim.rns_slide_out_to_left,
+-                )
++                R.anim.rns_slide_in_from_right to R.anim.rns_slide_out_to_left
+             StackAnimation.SLIDE_FROM_BOTTOM ->
+-                this.setCustomAnimations(
+-                    R.anim.rns_no_animation_medium,
+-                    R.anim.rns_slide_out_to_bottom,
+-                )
+-            StackAnimation.FADE_FROM_BOTTOM -> this.setCustomAnimations(R.anim.rns_no_animation_250, R.anim.rns_fade_to_bottom)
++                R.anim.rns_no_animation_medium to R.anim.rns_slide_out_to_bottom
++            StackAnimation.FADE_FROM_BOTTOM -> R.anim.rns_no_animation_250 to R.anim.rns_fade_to_bottom
+             StackAnimation.IOS_FROM_RIGHT ->
+-                this.setCustomAnimations(
+-                    R.anim.rns_ios_from_right_background_close,
+-                    R.anim.rns_ios_from_right_foreground_close,
+-                )
++                R.anim.rns_ios_from_right_background_close to R.anim.rns_ios_from_right_foreground_close
+             StackAnimation.IOS_FROM_LEFT ->
+-                this.setCustomAnimations(
+-                    R.anim.rns_ios_from_left_background_close,
+-                    R.anim.rns_ios_from_left_foreground_close,
+-                )
++                R.anim.rns_ios_from_left_background_close to R.anim.rns_ios_from_left_foreground_close
+         }
+     }
+ }
+diff --git a/lib/typescript/fabric/ScreenNativeComponent.d.ts b/lib/typescript/fabric/ScreenNativeComponent.d.ts
+index 4b08c51..0a49b5d 100644
+--- a/lib/typescript/fabric/ScreenNativeComponent.d.ts
++++ b/lib/typescript/fabric/ScreenNativeComponent.d.ts
+@@ -73,6 +73,7 @@ export interface NativeProps extends ViewProps {
+     navigationBarTranslucent?: boolean | undefined;
+     navigationBarHidden?: boolean | undefined;
+     nativeBackButtonDismissalEnabled?: boolean | undefined;
++    keptBelowTop?: CT.WithDefault<CT.Int32, 0>;
+     bottomScrollEdgeEffect?: CT.WithDefault<ScrollEdgeEffect, 'automatic'>;
+     leftScrollEdgeEffect?: CT.WithDefault<ScrollEdgeEffect, 'automatic'>;
+     rightScrollEdgeEffect?: CT.WithDefault<ScrollEdgeEffect, 'automatic'>;
+diff --git a/lib/typescript/types.d.ts b/lib/typescript/types.d.ts
+index ff37881..6f64cf3 100644
+--- a/lib/typescript/types.d.ts
++++ b/lib/typescript/types.d.ts
+@@ -157,6 +157,14 @@ export interface ScreenProps extends ViewProps {
+      * @platform ios
+      */
+     hideKeyboardOnSwipe?: boolean | undefined;
++    /**
++     * Wave (#1609): while no more than this many screens are above it in a native stack, the screen
++     * stays in the window, made invisible, instead of having its fragment removed, so showing it
++     * again neither attaches nor redraws its views. Defaults to `0`: removed, as upstream.
++     *
++     * @platform android
++     */
++    keptBelowTop?: number | undefined;
+     /**
+      * Boolean indicating whether, when the Android default back button is clicked, the `pop` action should be performed on the native side or on the JS side to be able to prevent it.
+      * Unfortunately the same behavior is not available on iOS since the behavior of native back button cannot be changed there.
+diff --git a/src/fabric/ScreenNativeComponent.ts b/src/fabric/ScreenNativeComponent.ts
+index 0d0085c..8bba672 100644
+--- a/src/fabric/ScreenNativeComponent.ts
++++ b/src/fabric/ScreenNativeComponent.ts
+@@ -122,6 +122,7 @@ export interface NativeProps extends ViewProps {
+   navigationBarTranslucent?: boolean | undefined;
+   navigationBarHidden?: boolean | undefined;
+   nativeBackButtonDismissalEnabled?: boolean | undefined;
++  keptBelowTop?: CT.WithDefault<CT.Int32, 0>;
+   bottomScrollEdgeEffect?: CT.WithDefault<ScrollEdgeEffect, 'automatic'>;
+   leftScrollEdgeEffect?: CT.WithDefault<ScrollEdgeEffect, 'automatic'>;
+   rightScrollEdgeEffect?: CT.WithDefault<ScrollEdgeEffect, 'automatic'>;
+diff --git a/src/types.tsx b/src/types.tsx
+index 8594b73..c4769ba 100644
+--- a/src/types.tsx
++++ b/src/types.tsx
+@@ -233,6 +233,14 @@ export interface ScreenProps extends ViewProps {
+    * @platform ios
+    */
+   hideKeyboardOnSwipe?: boolean | undefined;
++  /**
++   * Wave (#1609): while no more than this many screens are above it in a native stack, the screen
++   * stays in the window, made invisible, instead of having its fragment removed, so showing it
++   * again neither attaches nor redraws its views. Defaults to `0`: removed, as upstream.
++   *
++   * @platform android
++   */
++  keptBelowTop?: number | undefined;
+   /**
+    * Boolean indicating whether, when the Android default back button is clicked, the `pop` action should be performed on the native side or on the JS side to be able to prevent it.
+    * Unfortunately the same behavior is not available on iOS since the behavior of native back button cannot be changed there.

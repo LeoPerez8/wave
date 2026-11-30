@@ -48,6 +48,15 @@ export interface TabScreens {
   readonly followHidden: boolean;
   /** The most tabs kept mounted, the shown one included. */
   readonly retain: number;
+  /**
+   * How many screens directly under a stack's top stay in the window (#1609): made invisible
+   * when a push covers them instead of having their fragment removed, so a pop shows one again
+   * without attaching and redrawing it (on the Xiaomi, "Pop to /" showed a 200 to 233 ms UI gap
+   * for 34 to 72 ms of JS). 1 keeps the screen a pop shows; screens deeper down leave the window
+   * as before, which bounds the display lists kept. 0 removes every screen but the top, as
+   * before #1609. A stack's screen passes it to react-native-screens' patched `keptBelowTop`.
+   */
+  readonly keptUnderPush: number;
 }
 
 /**
@@ -62,6 +71,7 @@ const DEFAULT_TAB_SCREENS: TabScreens = {
   freezeStacks: true,
   followHidden: false,
   retain: MAX_TABS,
+  keptUnderPush: 1,
 };
 
 /**
@@ -91,8 +101,8 @@ export const defaultTabScreens = (effects: PhoneEffects): TabScreens =>
 /**
  * The choices [value] names, separated by commas or spaces: `detach` or
  * `attach`, `keep-layout` or `display-none`, `freeze` or `thaw`, `freeze-stacks` or
- * `thaw-stacks`, `follow` or `pause`, `home-overlay` or `home-detach`, `retain=<n>`, and `overlay`
- * for `attach,keep-layout`.
+ * `thaw-stacks`, `follow` or `pause`, `home-overlay` or `home-detach`, `retain=<n>`, `under=<n>`
+ * (screens kept in the window under a stack's top), and `overlay` for `attach,keep-layout`.
  * Anything not named, unknown or out of range stays at the default of a phone drawing [effects].
  */
 export const parseTabScreens = (
@@ -102,6 +112,7 @@ export const parseTabScreens = (
   let screens = defaultTabScreens(effects);
   for (const token of (value ?? "").split(/[\s,]+/)) {
     const retain = /^retain=(\d+)$/.exec(token)?.[1];
+    const under = /^under=(\d+)$/.exec(token)?.[1];
     if (token === "detach" || token === "attach")
       screens = { ...screens, detach: token === "detach" };
     else if (token === "keep-layout" || token === "display-none") {
@@ -117,6 +128,7 @@ export const parseTabScreens = (
       screens = { ...screens, followHidden: token === "follow" };
     else if (retain !== undefined && Number(retain) >= 1)
       screens = { ...screens, retain: Number(retain) };
+    else if (under !== undefined) screens = { ...screens, keptUnderPush: Number(under) };
   }
   // Attached, every tab stays in the window: Home needs no way of its own.
   return screens.detach ? screens : { ...screens, freeze: false, overlayHome: false };
@@ -190,6 +202,9 @@ export const describeTabScreens = (screens: TabScreens): string =>
     ...(screens.freezeStacks ? [] : ["thaw-stacks"]),
     ...(screens.followHidden ? ["follow"] : []),
     `retain=${screens.retain}`,
+    ...(screens.keptUnderPush === DEFAULT_TAB_SCREENS.keptUnderPush
+      ? []
+      : [`under=${screens.keptUnderPush}`]),
   ].join(",");
 
 /**

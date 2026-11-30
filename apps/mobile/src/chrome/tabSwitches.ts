@@ -1,5 +1,6 @@
 import {
   catalogueOf,
+  retapOf,
   startTabSwitch,
   stepTabSwitch,
   type TabBarTab,
@@ -8,7 +9,13 @@ import {
 import { useCallback, useMemo, useRef } from "react";
 
 import { TAB_PATH } from "@wave/core";
-import { activeTiming, beginTiming, timingResponse, timingTransitionEnd } from "@/lib/timing";
+import {
+  activeTiming,
+  beginTiming,
+  timingDispatched,
+  timingResponse,
+  timingTransitionEnd,
+} from "@/lib/timing";
 import { perfMark } from "@/perf/perf";
 
 /** expo-router's switch to a tab by name (`useTabTrigger().switchTab`). */
@@ -23,6 +30,10 @@ export interface TappedTrigger {
    * to its root.
    */
   readonly press: () => void;
+  /** How many screens the tab's stack shows over its root (null: the tab has no stack). */
+  readonly pushed: number | null;
+  /** Pops the tab's stack to its root at once (React Navigation's `popToTop`, aimed at it). */
+  readonly popToTop: () => void;
 }
 
 /** The tab bar's tap handler: the tapped tab, and its trigger. */
@@ -42,8 +53,10 @@ export interface TabSwitches {
  * Tab bar taps, through Core's `stepTabSwitch`: a tap switches at once, taps
  * while that switch is on its way only say where to end up, and the tabs
  * settle on the last tab tapped. [enter] plays a tapped tab's arrival
- * (`useTabEntry`). A re-tap of the tab on screen runs the trigger's own press
- * instead (back to its top and root). Returns two stable calls: the tab bar's
+ * (`useTabEntry`). A re-tap of the tab on screen pops its stack to its root in
+ * the tap, timed as a pop, when a screen is pushed on it (#1609: the trigger's
+ * own press would pop a frame later, untimed), and otherwise runs the
+ * trigger's own press (its list back to the top). Returns two stable calls: the tab bar's
  * tap, and `shown`, which the component following the route calls with the
  * tab showing, so the layout holding the tabs needn't render on a switch
  * (#1486).
@@ -93,7 +106,14 @@ export function useTabSwitches(enter: (from: TabBarTab, to: TabBarTab) => void):
     });
     switches.current = step.state;
     if (step.send !== null) trigger.switchTab(step.send, {});
-    if (step.retapped) trigger.press();
+    if (!step.retapped) return;
+    if (retapOf(trigger.pushed) === "press") {
+      trigger.press();
+      return;
+    }
+    beginTiming("pop", TAB_PATH[to]);
+    timingDispatched();
+    trigger.popToTop();
   }, []);
 
   return useMemo(() => ({ tap, shown }), [tap, shown]);

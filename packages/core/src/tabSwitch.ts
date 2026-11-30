@@ -99,3 +99,12 @@ export const stepTabSwitch = <T extends string>(
   event: TabSwitchEvent<T>,
 ): TabSwitchStep<T> =>
   event.type === "tap" ? tapped(state, event.tab, event.at) : shownNow(state, event.tab, event.at);
+
+/**
+ * What a re-tap of the tab on screen does (`retapped`), its stack showing [pushed] screens over
+ * its root (null: the tab has no stack). With a screen pushed, the tab pops to its root in the
+ * tap itself, timed as a pop (#1609); React Navigation's own `tabPress` listener would wait a
+ * frame first. Otherwise the tab's own press runs: its list back to the top.
+ */
+export const retapOf = (pushed: number | null): "pop" | "press" =>
+  pushed !== null && pushed > 0 ? "pop" : "press";

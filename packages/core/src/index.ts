@@ -973,7 +973,7 @@ export type {
 } from "./artistPhoto.ts";
 export { focusedVersion, startFocusedVersion } from "./focusedVersion.ts";
 export type { FocusedVersion, FocusedVersionEvent } from "./focusedVersion.ts";
-export { startTabSwitch, stepTabSwitch } from "./tabSwitch.ts";
+export { retapOf, startTabSwitch, stepTabSwitch } from "./tabSwitch.ts";
 export type { TabSwitch, TabSwitchEvent, TabSwitchStep } from "./tabSwitch.ts";
 export {
   defaultTabScreens,

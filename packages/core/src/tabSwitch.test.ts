@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
+  retapOf,
   startTabSwitch,
   stepTabSwitch,
   type TabSwitch,
@@ -139,5 +140,17 @@ describe("tab switches", () => {
     const step = stepTabSwitch(state, tap("index", 1_000));
     assert.equal(step.send, null);
     assert.equal(step.retapped, true);
+  });
+});
+
+describe("a re-tap of the tab on screen (#1609)", () => {
+  test("pops the tab's stack to its root when a screen is pushed on it, in the tap", () => {
+    assert.equal(retapOf(1), "pop");
+    assert.equal(retapOf(3), "pop");
+  });
+
+  test("otherwise runs the tab's own press: its list back to the top", () => {
+    assert.equal(retapOf(0), "press");
+    assert.equal(retapOf(null), "press");
   });
 });
