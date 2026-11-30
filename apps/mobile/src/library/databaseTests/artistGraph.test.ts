@@ -10,6 +10,7 @@ import {
   artistNeighbours,
   snapshotVersionsAfter,
   writePlaylistYtSong,
+  type ArtistGraph,
   type SnapshotVersions,
 } from "@wave/core";
 import { loadLibraryStore } from "../../../bench/fastAgain/store.ts";
@@ -21,6 +22,20 @@ import type { PlayEvent, YtAlbumSong } from "@wave/core";
 import { readArtistGraph } from "../../home/artistGraph.ts";
 
 const root = fileURLToPath(new URL("../../../../../", import.meta.url));
+
+/**
+ * A graph's artists by key, each with its name and its neighbours by key: what a
+ * lookup reads (the kept build combines an artist's edges when asked, #1587, so
+ * its maps iterate in their own order).
+ */
+const flat = (graph: ArtistGraph) =>
+  [...graph.names.keys()]
+    .sort()
+    .map((key) => [
+      key,
+      graph.names.get(key),
+      [...(graph.edges.get(key) ?? [])].sort(([a], [b]) => (a < b ? -1 : 1)),
+    ]);
 test("graph pages bound returned work, seek an index, and preserve the complete historical graph", async () => {
   const fixture = await createFastAgainFixture();
   try {
@@ -143,16 +158,12 @@ test("graph pages bound returned work, seek an index, and preserve the complete 
         ),
       ),
     );
-    assert.deepEqual(traced.result, expected);
-    assert.deepEqual([...traced.result.names], [...expected.names]);
-    assert.deepEqual(
-      [...traced.result.edges].map(([k, v]) => [k, [...v]]),
-      [...expected.edges].map(([k, v]) => [k, [...v]]),
-    );
+    assert.deepEqual(flat(traced.result), flat(expected));
+    assert.deepEqual([...traced.result.edges.keys()].sort(), [...expected.edges.keys()].sort());
     // The plays' CPU work yields at least once every 512 steps, though each source is one read.
     assert.ok(yields > fixture.playEvents / 512, `only ${yields} yields`);
     // Each graph source is one read, whatever its size (#1351); the CPU work still yields.
-    const history = traced.queries.filter((q) => q.sql.includes("FROM play_events"));
+    const history = traced.queries.filter((q) => q.sql.includes("FROM play_events pe"));
     assert.equal(history.length, 1);
     assert.equal(history[0]!.rows, fixture.playEvents);
     assert.ok(history.every((q) => q.plan.some((p) => /play_events_started_at_idx/.test(p))));
@@ -186,10 +197,11 @@ test("cold playlist and Magic Queue share real graph work; warm reads are free a
     const shared = shareArtistGraph(
       Effect.succeed({
         ...store,
-        graphPlays: Effect.suspend(() => {
-          pages++;
-          return store.graphPlays;
-        }),
+        graphPlaysAfter: (after: Parameters<typeof store.graphPlaysAfter>[0]) =>
+          Effect.suspend(() => {
+            pages++;
+            return store.graphPlaysAfter(after);
+          }),
       }),
       gate,
       Effect.void,
@@ -231,10 +243,11 @@ test("a song ending mid-build doesn't rebuild the graph for its waiters; the ask
         builds++;
         return {
           ...store,
-          graphPlays: Effect.suspend(() => {
-            if (++plays === 1) changed.resolve();
-            return store.graphPlays;
-          }),
+          graphPlaysAfter: (after: Parameters<typeof store.graphPlaysAfter>[0]) =>
+            Effect.suspend(() => {
+              if (++plays === 1) changed.resolve();
+              return store.graphPlaysAfter(after);
+            }),
         };
       }),
       Effect.void,
@@ -254,7 +267,7 @@ test("a song ending mid-build doesn't rebuild the graph for its waiters; the ask
     const next = await runTestPromise(graphNow);
     assert.notEqual(next, a);
     assert.equal(builds, 2, "the ask after the song reads it");
-    assert.deepEqual(next, runTestSync(readArtistGraph(store, Effect.void)));
+    assert.deepEqual(flat(next!), flat(runTestSync(readArtistGraph(store, Effect.void))));
     assert.equal(await runTestPromise(graphNow), next);
     shared.dispose();
   } finally {
@@ -333,11 +346,7 @@ test("empty decoded pages advance every source cursor and attach radios by their
       ),
     });
     const traced = traceQueries(fixture.db, () => runTestSync(readArtistGraph(store)));
-    assert.deepEqual([...traced.result.names], [...expected.names]);
-    assert.deepEqual(
-      [...traced.result.edges].map(([key, edges]) => [key, [...edges]]),
-      [...expected.edges].map(([key, edges]) => [key, [...edges]]),
-    );
+    assert.deepEqual(flat(traced.result), flat(expected));
     // The catalog still pages when none is given; similar artists and plays are one read each (#1351).
     assert.ok(
       traced.queries
@@ -390,11 +399,7 @@ test("pages of deleted plays advance without skipping the surviving graph and ta
       })),
     });
     const graph = runTestSync(readArtistGraph(store));
-    assert.deepEqual([...graph.names], [...expected.names]);
-    assert.deepEqual(
-      [...graph.edges].map(([key, edges]) => [key, [...edges]]),
-      [...expected.edges].map(([key, edges]) => [key, [...edges]]),
-    );
+    assert.deepEqual(flat(graph), flat(expected));
   } finally {
     fixture.close();
   }
@@ -460,17 +465,19 @@ test("streamed plays join the owner's sessions with their credited artists", asy
   const graph = runTestSync(readArtistGraph(store));
 
   assert.deepEqual(
-    graph,
-    artistGraph({
-      catalog: [],
-      pages: [],
-      plays: [
-        heard(0, ["Portishead"]),
-        heard(200_000, ["Massive Attack", "Tricky"]),
-        heard(400_000, ["Simon & Garfunkel"]),
-        heard(600_000, ["Burial"]),
-      ],
-    }),
+    flat(graph),
+    flat(
+      artistGraph({
+        catalog: [],
+        pages: [],
+        plays: [
+          heard(0, ["Portishead"]),
+          heard(200_000, ["Massive Attack", "Tricky"]),
+          heard(400_000, ["Simon & Garfunkel"]),
+          heard(600_000, ["Burial"]),
+        ],
+      }),
+    ),
   );
   assert.ok(artistNeighbours(graph, "Portishead").some((n) => n.name === "Massive Attack"));
   assert.ok(artistNeighbours(graph, "Simon & Garfunkel").some((n) => n.name === "Burial"));

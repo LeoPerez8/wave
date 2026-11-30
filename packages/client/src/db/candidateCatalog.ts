@@ -10,6 +10,7 @@ import {
   CATALOG_UNSEEN_MS,
   catalogSeen,
   readPlaylistYtSong,
+  type CatalogLeaving,
   writePlaylistYtSong,
   type CatalogPage,
   type CatalogRadio,
@@ -127,18 +128,31 @@ const writeCandidates = (db: LibraryDatabase, seen: readonly CatalogSong[]): voi
  * then, past `CATALOG_MOST` songs, the least recently seen (ties by video
  * id). A song's radios go with it (ON DELETE CASCADE).
  */
-export const pruneCandidates = (db: LibraryDatabase, now: number): void => {
+export const pruneCandidates = (db: LibraryDatabase, now: number): CatalogLeaving => {
   const seenBefore = now - CATALOG_UNSEEN_MS;
-  db.run(sql`DELETE FROM candidate_songs WHERE last_seen_at <= ${seenBefore}`);
+  // The songs that leave are returned, so a kept catalog can take them out too (#1587).
+  const gone = db.all<{ videoId: string }>(
+    sql`DELETE FROM candidate_songs WHERE last_seen_at <= ${seenBefore} RETURNING video_id AS videoId`,
+  );
   db.run(sql`DELETE FROM candidate_radios WHERE last_seen_at <= ${seenBefore}`);
   const [held] = db.all<{ songs: number }>(sql`SELECT count(*) AS songs FROM candidate_songs`);
   const over = (held?.songs ?? 0) - CATALOG_MOST;
-  if (over <= 0) return;
-  db.run(
-    sql`DELETE FROM candidate_songs WHERE video_id IN (
-      SELECT video_id FROM candidate_songs ORDER BY last_seen_at, video_id LIMIT ${over})`,
-  );
+  if (over > 0)
+    gone.push(
+      ...db.all<{ videoId: string }>(
+        sql`DELETE FROM candidate_songs WHERE video_id IN (
+          SELECT video_id FROM candidate_songs ORDER BY last_seen_at, video_id LIMIT ${over})
+          RETURNING video_id AS videoId`,
+      ),
+    );
+  return { songs: gone.map((row) => row.videoId), radiosSeenBefore: seenBefore };
 };
+
+/** What an add wrote: the songs it wrote, then what left the catalog (none when it didn't prune). */
+export interface CandidatesAdded {
+  readonly written: readonly string[];
+  readonly leaving: CatalogLeaving;
+}
 
 /**
  * Adds what [page] brought at [now] to the catalog, in one transaction: its
@@ -152,13 +166,16 @@ export const addCandidates = (
   page: CatalogPage,
   now: number,
   { prune = true }: { readonly prune?: boolean } = {},
-): void => {
+): CandidatesAdded =>
   db.transaction((tx) => {
     const ids = [...new Set(page.songs.map((song) => song.videoId))];
-    writeCandidates(tx, catalogSeen(knownCandidates(tx, ids), page, now));
-    if (prune) pruneCandidates(tx, now);
+    const seen = catalogSeen(knownCandidates(tx, ids), page, now);
+    writeCandidates(tx, seen);
+    return {
+      written: seen.map((entry) => entry.song.videoId),
+      leaving: prune ? pruneCandidates(tx, now) : { songs: [], radiosSeenBefore: -Infinity },
+    };
   });
-};
 
 /** The whole catalog: every song with its radios; one that can't be read is left out. */
 export const selectCandidateCatalog = (db: LibraryDatabase): CatalogSong[] => {
