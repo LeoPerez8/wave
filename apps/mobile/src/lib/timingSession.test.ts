@@ -565,6 +565,28 @@ test("a long-press menu counts from the finger, logs the time after its delay wi
   assert.match(lines.at(-1)!, /long-press menu after its delay 1 first frame median 110 ms/);
 });
 
+test("a menu prepared during the hold logs when the UI thread showed its veil (#1611)", () => {
+  const { session, at, lines, waited } = setup(undefined, { deferred: true });
+  session.routeCommitted("/library/songs");
+  at(1_130);
+  // The veil showed at 1 118, 8 ms after the 110 ms delay; JS heard the delay at 1 130.
+  const id = session.beginLongPressMenu(1_000, 110)!;
+  session.veil(id, 1_118);
+  session.veil(id, 1_140);
+  session.response(id);
+  at(1_150);
+  session.frame(id);
+  session.content(id);
+  at(1_300);
+  session.end(id);
+  session.uiFrames(id, { count: 0, longestGapMs: 16 });
+  waited();
+  assert.match(
+    lines[0]!,
+    /first frame 40 ms after it \(budget 100 ms\); veil 8 ms after the delay;/,
+  );
+});
+
 test("a long press that opens no menu, or is called off, logs nothing (#1555)", () => {
   const { session, at, lines, waited } = setup(undefined, { deferred: true });
   const none = session.beginLongPressMenu(0, 500)!;

@@ -328,6 +328,11 @@ export interface TimingLongPressMenu {
   /** From the delay elapsing to the menu's first frame: on screen when [jsFirstFrameMs] is set. */
   readonly firstFrameMs: number;
   readonly jsFirstFrameMs?: number;
+  /**
+   * From the delay elapsing to the frame the UI thread showed the veil in, for a menu prepared
+   * during the hold (#1611); unset when JS showed it with the card.
+   */
+  readonly veilMs?: number;
   readonly background?: readonly string[];
   readonly offline?: boolean;
   readonly longestJsBlockMs?: number;
@@ -340,6 +345,7 @@ export const longPressMenuLine = (menu: TimingLongPressMenu): string => {
   const budget = TIMING_BUDGETS.longPressMenu.firstFrameMs;
   const slow = menu.firstFrameMs > budget;
   const context = [
+    ...(menu.veilMs === undefined ? [] : [`veil ${timingDuration(menu.veilMs)} after the delay`]),
     `meanwhile: ${menu.background?.length ? menu.background.join(", ") : "none"}`,
     ...(menu.offline ? ["offline"] : []),
     `longest JS block ${timingDuration(menu.longestJsBlockMs ?? 0)}`,
