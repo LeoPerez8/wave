@@ -280,3 +280,29 @@ test("a strong phone's Home work doesn't wait for quiet", async () => {
   assert.equal(await runTestPromise(Effect.as(work.turn, "ran")), "ran");
   assert.equal(work.quietStats().holds, 0);
 });
+
+test("on a weak phone, the quiet-only turn waits for quiet but not for Home's sight", async () => {
+  const host = quietHost(true);
+  const work = createHomeWork();
+  work.quietWith(host.source);
+  const home = sightOf(true);
+  work.follow(home.sight);
+  await host.advance(30_000);
+  // A mix's page is pushed over Home: Home is out of sight, the tap just lifted.
+  host.down();
+  home.set(false);
+  host.lift();
+  const turn = started(work.quietTurn);
+  await host.advance(30_000 + HOME_WORK_QUIET.quietMs - 1);
+  assert.equal(turn.ran, false, "inside the quiet");
+  await host.advance(30_000 + HOME_WORK_QUIET.quietMs);
+  assert.equal(turn.ran, true, "once quiet, Home out of sight or not");
+});
+
+test("a strong phone's quiet-only turn runs at once", async () => {
+  const host = quietHost(false);
+  const work = createHomeWork();
+  work.quietWith(host.source);
+  host.down();
+  assert.equal(await runTestPromise(Effect.as(work.quietTurn, "ran")), "ran");
+});

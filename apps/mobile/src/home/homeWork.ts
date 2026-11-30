@@ -64,7 +64,11 @@ export const createHomeWork = () => {
   };
   const open = (): boolean =>
     wanted > 0 || (shown() && (quiet === null || quietAt() <= quiet.now()));
+  /** Quiet-only turns waiting: each looks again at any change. */
+  const quietWaiting = new Set<() => void>();
   const wake = (): void => {
+    // A copy: a turn that resumes may wait again, adding itself back.
+    for (const recheck of Array.from(quietWaiting)) recheck();
     cancelQuiet?.();
     cancelQuiet = null;
     if (!open()) {
@@ -96,6 +100,33 @@ export const createHomeWork = () => {
           });
         }),
   );
+  /** Waits for the weak phone's quiet alone, Home in sight or not; now with no source. */
+  const quietTurn: Effect.Effect<void> = Effect.suspend(() => {
+    const source = quiet;
+    if (source === null) return Effect.void;
+    const at = quietAt();
+    if (at <= source.now()) return Effect.void;
+    const once = Effect.callback<void>((resume) => {
+      let done = false;
+      const recheck = (): void => {
+        if (done) return;
+        done = true;
+        quietWaiting.delete(recheck);
+        cancel?.();
+        resume(Effect.void);
+      };
+      const cancel = Number.isFinite(at)
+        ? source.schedule(Math.max(0, at - source.now()), recheck)
+        : null;
+      quietWaiting.add(recheck);
+      return Effect.sync(() => {
+        done = true;
+        quietWaiting.delete(recheck);
+        cancel?.();
+      });
+    });
+    return Effect.andThen(once, quietTurn);
+  });
   return {
     /** Whether Home's work may take a turn now. */
     open,
@@ -121,6 +152,11 @@ export const createHomeWork = () => {
         wake();
       };
     },
+    /**
+     * The weak phone's quiet alone, for Home's work that may run while Home is out of sight
+     * (a mix page's re-blend reading the known videos): now on a strong phone.
+     */
+    quietTurn,
     /** How often the weak phone's quiet held Home's work, and for how long in all, for a perf run. */
     quietStats: () => ({ holds, heldMs }),
     /** Home's screen reports its sight while mounted; returns how to stop. */
