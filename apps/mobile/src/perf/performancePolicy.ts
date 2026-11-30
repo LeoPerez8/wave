@@ -408,7 +408,7 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
     capabilities: ["ytmusic/libraryFinder.ts#useLoadedLibraryFinder"],
   },
 
-  "playback/magicQueueRadio.ts#magicQueueYtCandidates": {
+  "playback/magicQueueRadio.ts#rankMagicRadios": {
     howOften:
       "Once per Magic Queue batch, and only when the recommendation snapshot hasn't indexed the Library's recordings yet (a cold session).",
     reason:
