@@ -7,6 +7,11 @@
  * There is no debounce: the first tap is never held back. A tap on the tab
  * on screen, with no switch on its way, is a re-tap: the tab goes back to its
  * top and root, as tab bars do.
+ *
+ * A tab bar whose worklet shows a kept tab on the UI thread (#1601) shows it before JS hears the
+ * tap. Each step then says what the UI thread should show (`seen`): where the taps are heading,
+ * or nothing when it already shows a tap JS heard after it, so a commit on its way never pulls it
+ * back to a tab the owner tapped past.
  */
 
 export interface TabSwitch<T extends string> {
@@ -21,10 +26,21 @@ export interface TabSwitch<T extends string> {
 }
 
 export type TabSwitchEvent<T extends string> =
-  /** The owner tapped [tab] on the bar, at [at] (ms, any monotonic clock). */
-  | { readonly type: "tap"; readonly tab: T; readonly at: number }
-  /** A commit put [tab] on screen (null: a screen pushed over the tabs). */
-  | { readonly type: "shown"; readonly tab: T | null; readonly at: number };
+  /**
+   * The owner tapped [tab] on the bar, at [at] (ms, any monotonic clock). [seen]: the UI thread
+   * showed it already, before JS heard the tap (#1601).
+   */
+  | { readonly type: "tap"; readonly tab: T; readonly at: number; readonly seen?: boolean }
+  /**
+   * A commit put [tab] on screen (null: a screen pushed over the tabs). [seenAhead]: the UI
+   * thread shows a tap JS hasn't heard yet.
+   */
+  | {
+      readonly type: "shown";
+      readonly tab: T | null;
+      readonly at: number;
+      readonly seenAhead?: boolean;
+    };
 
 export interface TabSwitchStep<T extends string> {
   readonly state: TabSwitch<T>;
@@ -40,6 +56,12 @@ export interface TabSwitchStep<T extends string> {
    * re-tap runs (its list back to the top, its stack back to its root).
    */
   readonly retapped: boolean;
+  /**
+   * The tab the bar's highlight and a UI-thread switch should show now (#1601): the last tab
+   * tapped, else the one on its way, else the one on screen. Null leaves the UI thread as it is:
+   * it already shows a tap JS heard after it, or a screen is pushed over the tabs.
+   */
+  readonly seen: T | null;
 }
 
 /**
@@ -62,6 +84,7 @@ const sending = <T extends string>(state: TabSwitch<T>, tab: T, at: number): Tab
   send: tab,
   enter: null,
   retapped: false,
+  seen: null,
 });
 
 const quiet = <T extends string>(state: TabSwitch<T>): TabSwitchStep<T> => ({
@@ -69,6 +92,7 @@ const quiet = <T extends string>(state: TabSwitch<T>): TabSwitchStep<T> => ({
   send: null,
   enter: null,
   retapped: false,
+  seen: null,
 });
 
 const tapped = <T extends string>(state: TabSwitch<T>, tab: T, at: number): TabSwitchStep<T> => {
@@ -90,12 +114,28 @@ const shownNow = <T extends string>(
   if (sent === null) return quiet(next);
   // Whatever showed, the switch on its way is done: it showed, or something else overtook it.
   if (wanted !== null && wanted !== tab) return { ...sending(next, wanted, at), enter };
-  return { state: { ...next, sent: null, wanted: null }, send: null, enter, retapped: false };
+  return {
+    state: { ...next, sent: null, wanted: null },
+    send: null,
+    enter,
+    retapped: false,
+    seen: null,
+  };
 };
 
-/** What [event] does to [state], and the switch to send for it, if any. */
+/** Where the taps are heading: the last tab tapped, the one on its way, or the one on screen. */
+const headingOf = <T extends string>(state: TabSwitch<T>): T | null =>
+  state.wanted ?? state.sent ?? state.shown;
+
+/** What [event] does to [state], the switch to send for it, if any, and what the UI shows. */
 export const stepTabSwitch = <T extends string>(
   state: TabSwitch<T>,
   event: TabSwitchEvent<T>,
-): TabSwitchStep<T> =>
-  event.type === "tap" ? tapped(state, event.tab, event.at) : shownNow(state, event.tab, event.at);
+): TabSwitchStep<T> => {
+  const step =
+    event.type === "tap"
+      ? tapped(state, event.tab, event.at)
+      : shownNow(state, event.tab, event.at);
+  const ahead = event.type === "tap" ? event.seen === true : event.seenAhead === true;
+  return ahead ? step : { ...step, seen: headingOf(step.state) };
+};

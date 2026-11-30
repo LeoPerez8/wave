@@ -976,6 +976,8 @@ export type { FocusedVersion, FocusedVersionEvent } from "./focusedVersion.ts";
 export { startTabSwitch, stepTabSwitch } from "./tabSwitch.ts";
 export type { TabSwitch, TabSwitchEvent, TabSwitchStep } from "./tabSwitch.ts";
 export {
+  ATTACHED_TABS_LIMIT,
+  attachedTabs,
   defaultTabScreens,
   describeTabScreens,
   keepTabs,
@@ -983,6 +985,7 @@ export {
   parseTabScreens,
   readTabScreensChoice,
   sameKeptTabs,
+  switchedTabs,
   TAB_SCREENS_CHOICES,
   tabScreensEffects,
   tabScreensLine,
@@ -2991,6 +2994,19 @@ export * from "./playlistSeeds.ts";
 export { playingTrackIds } from "./playingIdentity.ts";
 export { createLongPressIntent } from "./longPressIntent.ts";
 export {
+  PREFETCH_ON_REST,
+  createPrefetchKeeper,
+  prefetchedDrop,
+  restingStill,
+} from "./prefetchOnRest.ts";
+export type {
+  PrefetchKeeper,
+  PrefetchNavigation,
+  PrefetchNavigatorState,
+  PrefetchRest,
+  TouchPoint,
+} from "./prefetchOnRest.ts";
+export {
   TIMING_BUDGETS,
   lateFrame,
   hitchLine,
@@ -3716,3 +3732,10 @@ export {
   type MixInputsItems,
   type MixInputsStale,
 } from "./mixInputsChanges.ts";
+export { PREBUILT_LIMITS, fixedDestinationsFrom, nextPrebuild } from "./prebuiltDestinations.ts";
+export type {
+  FixedDestination,
+  Prebuild,
+  PrebuildState,
+  PrebuiltLimits,
+} from "./prebuiltDestinations.ts";

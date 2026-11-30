@@ -91,17 +91,40 @@ test("the downloads' resume and the background fill leave no Library-sized step 
 
 test("Search's screen is built hidden in idle time, so its first tap shows a kept tab (#1438)", () => {
   // A first tap that builds Search held the thread 100–500 ms with a scan running; warmed, it
-  // shows a kept tab. The build is a transition, so a touch in the meantime goes first.
+  // shows a kept tab. Since #1607 the prebuilder warms it first, in its own startup slot, and the
+  // bar's other tabs and Settings after it, each on a quiet turn. Every build is a transition,
+  // so a touch in the meantime goes first.
   const layout = read("app/_layout.tsx");
-  const start = layout.indexOf('afterFirstSettled("searchScreen"');
-  assert.ok(start >= 0, "Search's screen isn't warmed after startup");
-  const body = layout.slice(start, layout.indexOf("\n", layout.indexOf(");", start)));
-  assert.match(body, /startTransition\(\(\) => warmTabScreen\("search"\)\)/);
-  // Before the scan, so the build doesn't share the thread with it.
+  const start = layout.indexOf('afterFirstSettled("prebuiltDestinations"');
+  assert.ok(start >= 0, "nothing is built ahead after startup");
+  assert.match(layout.slice(start, start + 200), /startPrebuiltDestinations\(\)/);
+  // Before the scan, so the first build doesn't share the thread with it.
   assert.ok(
     start < layout.indexOf('afterFirstSettled(\n        "scan"'),
     "warm Search before the scan",
   );
+  const wiring = read("chrome/prebuiltDestinations.ts");
+  assert.match(wiring, /startTransition\(\(\) => warmTabScreen\(step\.tab\)\)/);
+  assert.match(wiring, /startTransition\(\(\) => router\.prefetch\(/);
+  // Later steps wait for Home's quiet on a weak phone (#1593), never between taps.
+  assert.match(wiring, /homeWork\.quietTurn/);
+});
+
+test("Settings' account reads run when it shows, not when it's built ahead (#1607)", () => {
+  // A preloaded screen isn't focused: reads in a focus effect wait for the push that shows it.
+  const summary = read("settings/accountsSummary.ts");
+  const focus = summary.indexOf("useFocusEffect(");
+  assert.ok(focus >= 0, "the account reads run on focus");
+  const reads = [
+    "askYtMusic((ytMusic) => ytMusic.session)",
+    "WaveAccount.session()",
+    "askSpotify((account) => account.session)",
+  ];
+  for (const call of reads) {
+    const at = summary.indexOf(call);
+    assert.ok(at > focus, `${call} runs in the focus effect`);
+    assert.equal(summary.indexOf(call, at + 1), -1, `${call} runs nowhere else`);
+  }
 });
 
 test("mood features are read only for a session with a mood, never on Home's start (#1532)", () => {

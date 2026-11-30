@@ -14,24 +14,27 @@ export const OnOverlayCard = createContext(false);
 const OVERLAY_DIVIDER_WIDTH = StyleSheet.hairlineWidth * 2;
 
 /**
+ * The overlay card's divider: a see-through wash of the text colour. Its own
+ * component, so only a hairline on a card reads the theme (a screen's rows
+ * each draw one, #1591).
+ */
+function OverlayDivider({ className }: { className: string }) {
+  const foreground = useThemeColor("foreground");
+  return (
+    <View
+      className={className}
+      style={{ height: OVERLAY_DIVIDER_WIDTH, backgroundColor: overlayDivider(foreground) }}
+    />
+  );
+}
+
+/**
  * A one-pixel rule in the separator tone. On an overlay card it becomes the
  * card's divider (a see-through wash of the text colour), so every card's
  * rules match and show on glass in any theme.
  */
 export function Hairline({ className = "" }: { className?: string }) {
-  const onCard = useContext(OnOverlayCard);
-  const foreground = useThemeColor("foreground");
-  if (onCard) {
-    return (
-      <View
-        className={className}
-        style={{
-          height: OVERLAY_DIVIDER_WIDTH,
-          backgroundColor: overlayDivider(foreground),
-        }}
-      />
-    );
-  }
+  if (useContext(OnOverlayCard)) return <OverlayDivider className={className} />;
   return (
     <View className={`bg-separator ${className}`} style={{ height: StyleSheet.hairlineWidth }} />
   );

@@ -82,8 +82,9 @@ export function SettingsEditorScreen({ children, ...id }: PageId & { children: R
 
 /**
  * A row in Settings opening one of its pages, with a line on what's there when
- * it has one. Settings' own rows lead with their page's glyph; the rows inside
- * a page (Layout's) have none. `trailing` sits on its right edge, outside the
+ * it has one. Settings' own rows lead with their page's glyph, in the
+ * secondary tone their list reads once (`glyphColor`); the rows inside a page
+ * (Layout's) have none. `trailing` sits on its right edge, outside the
  * row's own press (Version History's Install Now). Memoized: a summary that
  * changes redraws its own row, not the list (#1355).
  */
@@ -91,12 +92,15 @@ export const SettingsPageRow = memo(function SettingsPageRow({
   title,
   summary,
   icon,
+  glyphColor = "transparent",
   trailing,
   onPress,
 }: {
   title: string;
   summary: string | null;
   icon?: SettingsIcon;
+  /** The glyph's colour; a row with an icon passes it. */
+  glyphColor?: string;
   trailing?: ReactNode;
   onPress: () => void;
 }) {
@@ -114,7 +118,7 @@ export const SettingsPageRow = memo(function SettingsPageRow({
             className="flex-row items-center py-2"
             style={{ minHeight: grid.row, gap: SETTINGS_GLYPH_GAP }}
           >
-            {icon !== undefined && <SettingsGlyph icon={icon} />}
+            {icon !== undefined && <SettingsGlyph icon={icon} color={glyphColor} />}
             <View className="flex-1 justify-center">
               <Text className="font-sans text-title3 font-normal text-foreground">{title}</Text>
               {summary !== null && (

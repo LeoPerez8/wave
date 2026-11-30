@@ -30,6 +30,7 @@ import { InstallNowButton } from "@/updates/InstallNowButton";
 import { UpdateCheckRefreshControl } from "@/updates/UpdateCheckRefreshControl";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
 import { useListScroll } from "@/lib/useListScroll";
+import { useThemeColor } from "@/theme/useThemeColor";
 
 /**
  * One page's row, from primitives so a summary that changes redraws only its
@@ -41,12 +42,14 @@ const SettingsIndexRow = memo(function SettingsIndexRow({
   title,
   summary,
   icon,
+  glyphColor,
   route,
 }: {
   page: SettingsPage;
   title: string;
   summary: string | null;
   icon: SettingsIcon;
+  glyphColor: string;
   route: `/settings/${string}`;
 }) {
   return (
@@ -54,6 +57,7 @@ const SettingsIndexRow = memo(function SettingsIndexRow({
       title={title}
       summary={summary}
       icon={icon}
+      glyphColor={glyphColor}
       trailing={page === "versionHistory" ? <InstallNowButton /> : undefined}
       onPress={() => router.push(route)}
     />
@@ -63,6 +67,7 @@ const SettingsIndexRow = memo(function SettingsIndexRow({
 /**
  * A row for each page, in Core's order; a handful, so a plain list, mounted
  * across frames from the top so the first frame holds only the rows on screen.
+ * The glyphs' tone is read here once, not by each row (#1591).
  */
 function SettingsPageRows({
   summaries,
@@ -72,6 +77,7 @@ function SettingsPageRows({
   developerVisible: boolean;
 }) {
   const { strings } = useLocalisation();
+  const glyphColor = useThemeColor("secondary");
   return (
     <StagedSections name="SettingsRows" estimate={grid.row}>
       {visibleSettingsPages(developerVisible, strings).map(({ page, title, route, icon }) => (
@@ -81,6 +87,7 @@ function SettingsPageRows({
           title={title}
           summary={summaries[page]}
           icon={icon}
+          glyphColor={glyphColor}
           route={route}
         />
       ))}

@@ -39,6 +39,7 @@ import { measurePressed, type Measurable } from "./measureRect";
 import { listenForAnchoredMenu } from "./menuRequest";
 import { runPressedAt } from "./pressedRect";
 import { HandOverPress } from "./pressHandle";
+import { useRestIntent, type RestIntent } from "./restIntent";
 import { traceLongPress } from "./longPressTrace";
 import { beginLongPressTiming, cancelLongPressTiming } from "./longPressTiming";
 import { TAP_ANIMATION_MS } from "./timing";
@@ -76,6 +77,11 @@ type Props = Omit<PressableProps, "children" | "style"> & {
    * segment). The view mustn't sink with the press feedback.
    */
   highlightAs?: { readonly view: RefObject<Measurable | null>; readonly radius: number };
+  /**
+   * Called once the finger rests still on it, before the lift (`restIntent`): a tile that
+   * navigates builds its screen there (#1603). What it returns runs if a scroll takes the touch.
+   */
+  onIntent?: RestIntent | undefined;
 };
 
 /** A press's animation once it has one: what it sinks by, and the style that shows it. */
@@ -187,6 +193,7 @@ export function Press({
   onTouchCancel,
   children,
   accessibilityState,
+  onIntent,
   ...rest
 }: Props) {
   const longPressDelay = useLongPressDelayMs();
@@ -215,6 +222,7 @@ export function Press({
   const origin = useIsOverlayOrigin(key);
   const onChrome = useContext(OnFloatingChrome);
   const handOver = useContext(HandOverPress);
+  const restIntent = useRestIntent(onIntent);
 
   // A row that unmounts mid-hold can't report the finger lifting.
   useEffect(
@@ -344,15 +352,18 @@ export function Press({
         touchAt.current = performance.now();
         touchStamp.current = event.nativeEvent.timestamp;
         traceLongPress(key, "touch-start", `delay=${delayLongPress ?? longPressDelay}`);
+        restIntent.touchStart(event);
         onTouchStart?.(event);
       }}
       onTouchMove={(event) => {
         const point = pointOf(event);
         if (holding.current && point !== undefined) moveHeldTouch(point);
+        restIntent.touchMove(event);
         onTouchMove?.(event);
       }}
       onTouchEnd={(event) => {
         intent.release();
+        restIntent.lifted();
         traceLongPress(key, "touch-end", `held=${holding.current}`);
         if (holding.current) {
           holding.current = false;
@@ -364,6 +375,7 @@ export function Press({
       }}
       onTouchCancel={(event) => {
         intent.cancel();
+        restIntent.taken();
         cancelLongPressTiming(key);
         traceLongPress(key, "touch-cancel", `held=${holding.current}`);
         if (holding.current) {
@@ -386,6 +398,7 @@ export function Press({
         // An ordinary slide out of the row after opening must keep the menu.
         const terminated = event.dispatchConfig?.registrationName === "onResponderTerminate";
         const cancelled = terminated ? intent.cancel() : intent.leave();
+        if (terminated) restIntent.taken();
         if (cancelled) cancelLongPressTiming(key);
         traceLongPress(
           key,
