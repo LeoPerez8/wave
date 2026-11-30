@@ -243,8 +243,8 @@ export type {
   SchemeAmount,
 } from "./palette.ts";
 export { pixelPalette } from "./pixelPalette.ts";
-export { settleSheet } from "./sheet.ts";
-export type { SheetDrag, SheetState } from "./sheet.ts";
+export { settleSheet, sheetTap } from "./sheet.ts";
+export type { SheetDrag, SheetState, SheetTouch } from "./sheet.ts";
 export {
   reorderGridShift,
   reorderGridTarget,
@@ -681,6 +681,8 @@ export {
   RECAP_COLOURS,
   RECAP_INK,
 } from "./theme.ts";
+export { createThemeColourBook, THEME_COLOUR_NAMES } from "./themeColourBook.ts";
+export type { ThemeColourBook } from "./themeColourBook.ts";
 export { hexToHsv, hsvToHex, parseHexColour, withOpacity } from "./colour.ts";
 export type { Hsv } from "./colour.ts";
 export { sha256Hex } from "./sha256.ts";
@@ -1190,7 +1192,7 @@ export type {
 } from "./artistPageLookup.ts";
 export { similarArtistLinks } from "./similarArtistLinks.ts";
 export type { SimilarArtistLink } from "./similarArtistLinks.ts";
-export type { SheetEvent, SheetPhase, SheetStep } from "./sheetLifecycle.ts";
+export type { SheetEvent, SheetPhase, SheetSpring, SheetStep } from "./sheetLifecycle.ts";
 export {
   artistSeparator,
   joinArtists,
@@ -3024,11 +3026,16 @@ export * from "./playlistSuggestionsSight.ts";
 export * from "./playlistSavedOffers.ts";
 export * from "./playlistSeeds.ts";
 export { playingTrackIds } from "./playingIdentity.ts";
-export { createLongPressIntent } from "./longPressIntent.ts";
+export {
+  createLongPressIntent,
+  LONG_PRESS_PREPARE_MS,
+  LONG_PRESS_SLOP_DP,
+} from "./longPressIntent.ts";
 export {
   PREFETCH_ON_REST,
   createPrefetchKeeper,
   prefetchedDrop,
+  preloadIsFor,
   restingStill,
 } from "./prefetchOnRest.ts";
 export type {

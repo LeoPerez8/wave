@@ -1,7 +1,6 @@
 import { useRenderCost } from "@/lib/renderCost";
 import { useLocalisation } from "@/localisation/localisation";
 import { activeTiming, beginTiming, timingSurfaceCommitted } from "@/lib/timing";
-import IconChevronDown from "@tabler/icons-react-native/IconChevronDown";
 import IconDotsVertical from "@tabler/icons-react-native/IconDotsVertical";
 import {
   NOW_PLAYING_FOOTER_SLOTS,
@@ -50,6 +49,7 @@ import { showNowPlayingEditHint } from "@/settings/nowPlayingEditHint";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 
 import { Background, useBackgroundColors, type GroundColors } from "./Background";
+import { CloseHandle } from "./CloseHandle";
 import { DismissArea } from "./DismissArea";
 import {
   useDownloadedFile,
@@ -98,8 +98,6 @@ import {
 
 /** What fills the player's space above the controls. The Queue and Related are screens of their own. */
 export type NowPlayingView = "player" | "lyrics";
-
-const close = (): void => closeNowPlaying(undefined, "chevron");
 
 type Item = NonNullable<PlaybackState["item"]>;
 
@@ -468,15 +466,7 @@ export function NowPlayingSheet() {
         >
           <View className="flex-row items-center justify-between" style={{ height: CELL * 7 }}>
             {/* In edit mode the header holds only Done, at the right; a drag down still closes. */}
-            {editing ? (
-              <View />
-            ) : (
-              <IconButton
-                icon={IconChevronDown}
-                label={strings.playbackText.closeNowPlaying}
-                onPress={close}
-              />
-            )}
+            {editing ? <View /> : <CloseHandle label={strings.playbackText.closeNowPlaying} />}
             {editing && (
               <TextButton
                 label={strings.playbackText.doneEditing}

@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { createContext, useSyncExternalStore } from "react";
 
 import { makeExternalStore } from "@wave/client/externalStore";
-import { pressedElement, type PressedElement } from "@/motion/pressedRect";
+import { pressedElement, type PressedElement, type PreparedHold } from "@/motion/pressedRect";
 import { traceLongPress } from "@/motion/longPressTrace";
 import { cancelHeldTouch } from "@/motion/heldTouchState";
 
@@ -52,10 +52,21 @@ export interface OverlayEntry {
    * on), highlighted while it is open; undefined when no press opened it.
    */
   readonly origin: PressedElement | undefined;
+  /** It was prepared during a long press's hold (#1611): the UI thread shows it at the delay. */
+  readonly hold?: PreparedHold | undefined;
 }
 
 /** Open cards, bottom to top. */
 const entries = makeExternalStore<readonly OverlayEntry[]>([]);
+/**
+ * The card a long press prepared during its hold (#1611), hidden from everything but the host:
+ * no Back, origin or open-card logic sees it until `revealPreparedFrom` opens it.
+ */
+const prepared = makeExternalStore<OverlayEntry | null>(null);
+/** The host has committed the prepared card with this id (hidden, laid out). */
+let preparedCommitted: number | null = null;
+/** The change being made opens a prepared card not yet laid out: the host may render it in a transition. */
+let lazyChange = false;
 let nextId = 1;
 /** Origins kept by `followUp` across async work, innermost last. */
 let held: readonly { readonly origin: PressedElement | undefined }[] = [];
@@ -81,8 +92,54 @@ export const captureOverlayTouch = (id: number): (() => boolean) => {
 const originNow = (): PressedElement | undefined =>
   originOfNewCard({ pressed: pressedElement(), held: held.at(-1)?.origin, cards: entries.get() });
 
+/**
+ * A long press is preparing its menu during the hold (#1611): the card mounts hidden (the host
+ * defers its content), replacing any older prepared card. Closing it before it opens drops it.
+ */
+const prepareOverlay = (request: OverlayRequest, hold: PreparedHold): OverlayHandle => {
+  const id = nextId++;
+  const origin = originNow();
+  if (origin !== undefined) traceLongPress(origin.key, "overlay-prepared", `id=${id}`);
+  // Its veil and frame commit at once; the host defers its content.
+  prepared.set({ id, request, closing: false, origin, hold });
+  return { close: () => closeOverlay(id) };
+};
+
+/**
+ * The long press of the `Press` known as [key] reached its delay: the card it prepared opens,
+ * as `openOverlay` would have opened it, in place (no new render of its content). Whether it had
+ * one.
+ */
+export const revealPreparedFrom = (key: number): boolean => {
+  const card = prepared.get();
+  if (card === null || card.origin?.key !== key) return false;
+  interactionRevision += 1;
+  if (entries.get().some((entry) => !entry.closing)) cancelHeldTouch();
+  traceLongPress(key, "overlay-opened", `id=${card.id} prepared`);
+  // A card the host hasn't committed yet opens with that commit, not in a render of its own.
+  const lazy = preparedCommitted !== card.id;
+  lazyChange = lazy;
+  entries.update((list) => [...list, card]);
+  lazyChange = lazy;
+  prepared.set(null);
+  lazyChange = false;
+  return true;
+};
+
+/** The long press of the `Press` known as [key] was called off: the card it prepared goes. */
+export const dropPreparedFrom = (key: number): void => {
+  const card = prepared.get();
+  if (card === null || card.origin?.key !== key) return;
+  traceLongPress(key, "overlay-dropped", `id=${card.id}`);
+  prepared.set(null);
+};
+
 /** Fades a card out (the host passes this to `render`). */
 export const closeOverlay = (id: number): void => {
+  if (prepared.get()?.id === id) {
+    prepared.set(null);
+    return;
+  }
   const closingEntry = entries.get().find((entry) => entry.id === id);
   if (isOverlayInteractive(id)) {
     interactionRevision += 1;
@@ -98,6 +155,8 @@ export const closeOverlay = (id: number): void => {
 
 /** Shows a card over everything; it stays until closed or dismissed. */
 export const openOverlay = (request: OverlayRequest): OverlayHandle => {
+  const hold = originNow()?.hold;
+  if (hold?.hidden() === true) return prepareOverlay(request, hold);
   interactionRevision += 1;
   // A follow-up card starts with no inherited finger. The original native
   // player callbacks remain invalid even though the held touch is cleared.
@@ -187,6 +246,27 @@ export const onOverlaysChange = (listener: () => void): (() => void) => entries.
 
 export const useOverlayEntries = (): readonly OverlayEntry[] =>
   useSyncExternalStore(entries.subscribe, entries.get);
+
+/** What the host draws: the open cards, bottom to top, then the prepared one (hidden). */
+export interface HostCards {
+  readonly entries: readonly OverlayEntry[];
+  readonly prepared: OverlayEntry | null;
+}
+export const hostCards = (): HostCards => ({ entries: entries.get(), prepared: prepared.get() });
+/** Calls [listener] when the host's cards change, saying whether it may render in a transition. */
+export const onHostCardsChange = (listener: (lazy: boolean) => void): (() => void) => {
+  const changed = (): void => listener(lazyChange);
+  const stopEntries = entries.subscribe(changed);
+  const stopPrepared = prepared.subscribe(changed);
+  return () => {
+    stopEntries();
+    stopPrepared();
+  };
+};
+/** The host committed the prepared card [id], hidden and laid out. */
+export const preparedCardCommitted = (id: number | null): void => {
+  preparedCommitted = id;
+};
 
 /** Back or a tap outside: closes the card and tells its opener. */
 export const dismissOverlay = (entry: OverlayEntry): void => {

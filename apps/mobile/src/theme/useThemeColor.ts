@@ -1,4 +1,10 @@
-import type { RecapColour, ThemeColors } from "@wave/core";
+import {
+  createThemeColourBook,
+  THEME_COLOUR_NAMES,
+  type RecapColour,
+  type ThemeColors,
+} from "@wave/core";
+import { useLayoutEffect, useSyncExternalStore } from "react";
 import { useCSSVariable } from "uniwind";
 
 /**
@@ -6,6 +12,41 @@ import { useCSSVariable } from "uniwind";
  * fixed colours.
  */
 export type ThemeColor = keyof ThemeColors | `recap-${RecapColour}` | "on-recap";
+
+/**
+ * Every token's colour as the root last read it from Uniwind (Core's `createThemeColourBook`,
+ * #1617). A component reading one follows this book through `useSyncExternalStore`, whose
+ * subscription is a passive effect: React keeps it while a frozen screen is hidden and doesn't
+ * make it again when the screen shows. Each component followed Uniwind itself before, in a layout
+ * effect that a return to Home re-ran in every song row, cover and swipe backdrop.
+ */
+const book = createThemeColourBook(THEME_COLOUR_NAMES);
+const listeners = new Set<() => void>();
+const subscribe = (listener: () => void): (() => void) => {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+};
+const revision = (): number => book.revision;
+/** The revision the readers last heard of. */
+let told = 0;
+
+/**
+ * The root's: follows Uniwind's theme and variables once for every `useThemeColor`. Call it at
+ * the top of the root layout, before anything reads a colour. It publishes as it renders, so
+ * everything it renders after reads the same theme, and tells the readers in its commit.
+ */
+export function useThemeColorSource(): void {
+  "use no memo";
+  const values = useCSSVariable(book.variables as string[]);
+  book.publish(values);
+  useLayoutEffect(() => {
+    if (book.revision === told) return;
+    told = book.revision;
+    for (const listener of listeners) listener();
+  }, [values]);
+}
 
 /**
  * Reads a colour token from global.css for native props that can't take a
@@ -17,8 +58,7 @@ export function useThemeColor<const T extends readonly ThemeColor[]>(
   names: T,
 ): { -readonly [K in keyof T]: string };
 export function useThemeColor(name: ThemeColor | readonly ThemeColor[]): string | string[] {
-  const names = typeof name === "string" ? [name] : name;
-  const values = useCSSVariable(names.map((token) => `--color-${token}`));
-  const colors = values.map((value) => (typeof value === "string" ? value : "transparent"));
-  return typeof name === "string" ? colors[0]! : colors;
+  useSyncExternalStore(subscribe, revision);
+  const colours = book.colours(typeof name === "string" ? [name] : name);
+  return typeof name === "string" ? colours[0]! : (colours as string[]);
 }
