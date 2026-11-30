@@ -1,5 +1,6 @@
 import { useLocalisation } from "@/localisation/localisation";
-import { IconMinus, IconPlus } from "@tabler/icons-react-native";
+import IconMinus from "@tabler/icons-react-native/IconMinus";
+import IconPlus from "@tabler/icons-react-native/IconPlus";
 import { useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { ScrollView, Text, View, type AccessibilityActionEvent } from "react-native";
 import Animated from "react-native-reanimated";

@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
-import { stubModule } from "../perf/reactCompilerBuilds.ts";
+import { iconStubs, stubModule } from "../perf/reactCompilerBuilds.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -19,7 +19,7 @@ const native = stubModule(`
 const stubs: Record<string, string> = {
   "react-native": native,
   "@/native/waveAppLog": stubModule(`export const WaveAppLog = {};`),
-  "@tabler/icons-react-native": stubModule('export const IconCheck = "IconCheck";'),
+  ...iconStubs({ IconCheck: "IconCheck" }),
   "expo-haptics": stubModule("export const selectionAsync = async () => {};"),
   "expo-sqlite/kv-store": stubModule(`
     const values = new Map();

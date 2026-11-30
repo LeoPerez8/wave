@@ -4,7 +4,7 @@
  * The token goes to the service only in a request body, and is never logged.
  */
 import { inviteToken, type InviteJoinView } from "@wave/core";
-import { IconUsers } from "@tabler/icons-react-native";
+import IconUsers from "@tabler/icons-react-native/IconUsers";
 import { Text, View } from "react-native";
 
 import { CELL } from "@/catalog/grid";

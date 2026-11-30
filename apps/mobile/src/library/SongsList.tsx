@@ -1,6 +1,6 @@
 import { useScreenContent } from "@/lib/screenTiming";
 import { type LegendListRef } from "@legendapp/list/react-native";
-import { IconMusic } from "@tabler/icons-react-native";
+import IconMusic from "@tabler/icons-react-native/IconMusic";
 import { hasFindQuery, librarySongSort } from "@wave/core";
 import { useScrollToTop } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";

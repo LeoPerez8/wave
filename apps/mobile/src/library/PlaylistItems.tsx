@@ -8,8 +8,8 @@ import {
   usePlaylistSuggestionsVisit,
 } from "./PlaylistRecommendations";
 import { useGoToSuggestionsPill } from "./useGoToSuggestionsPill";
-import { IconGripVertical } from "@tabler/icons-react-native";
-import { IconPlus } from "@tabler/icons-react-native";
+import IconGripVertical from "@tabler/icons-react-native/IconGripVertical";
+import IconPlus from "@tabler/icons-react-native/IconPlus";
 import type { LegendListRef } from "@legendapp/list/react-native";
 import {
   entryAdder,

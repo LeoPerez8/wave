@@ -1,11 +1,9 @@
 import { useLocalisation } from "@/localisation/localisation";
-import {
-  IconCircleDashed,
-  IconCircleMinus,
-  IconDownload,
-  IconPlaylistAdd,
-  IconRefreshAlert,
-} from "@tabler/icons-react-native";
+import IconCircleDashed from "@tabler/icons-react-native/IconCircleDashed";
+import IconCircleMinus from "@tabler/icons-react-native/IconCircleMinus";
+import IconDownload from "@tabler/icons-react-native/IconDownload";
+import IconPlaylistAdd from "@tabler/icons-react-native/IconPlaylistAdd";
+import IconRefreshAlert from "@tabler/icons-react-native/IconRefreshAlert";
 import { isDisliked, nowPlayingDownload } from "@wave/core";
 import { useState } from "react";
 import { View } from "react-native";

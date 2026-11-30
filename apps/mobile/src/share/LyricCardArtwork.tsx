@@ -1,4 +1,4 @@
-import { IconMusic } from "@tabler/icons-react-native";
+import IconMusic from "@tabler/icons-react-native/IconMusic";
 import { LYRIC_CARD_LAYOUT, lyricCardInk, lyricCardLayout, withOpacity } from "@wave/core";
 import type { ComponentRef, Ref } from "react";
 import { Image, Text, View } from "react-native";

@@ -1,6 +1,8 @@
 import { useLocalisation, currentLocalisation } from "@/localisation/localisation";
 import { Canvas, LinearGradient, Rect, vec } from "@shopify/react-native-skia";
-import { IconBrandSpotify, IconBrandYoutube, IconLink } from "@tabler/icons-react-native";
+import IconBrandSpotify from "@tabler/icons-react-native/IconBrandSpotify";
+import IconBrandYoutube from "@tabler/icons-react-native/IconBrandYoutube";
+import IconLink from "@tabler/icons-react-native/IconLink";
 import {
   songCardColours,
   songCardFileName,

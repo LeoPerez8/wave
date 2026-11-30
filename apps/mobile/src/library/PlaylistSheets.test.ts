@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { createElement, type Context, type ReactElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
-import { stubModule } from "../perf/reactCompilerBuilds.ts";
+import { iconStubs, stubModule } from "../perf/reactCompilerBuilds.ts";
 import type { PlaylistRow } from "@wave/client";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -32,9 +32,7 @@ const stubs: Record<string, string> = {
     export const StyleSheet = { hairlineWidth: 1 };
     export const useWindowDimensions = () => ({ width: 412, height: 915, fontScale: 1 });
   `),
-  "@tabler/icons-react-native": stubModule(`
-    export const IconPlus = "plus", IconSearch = "search", IconX = "clear";
-  `),
+  ...iconStubs({ IconPlus: "plus", IconSearch: "search", IconX: "clear" }),
   "@/catalog/CatalogLine": stubModule('export const CatalogLine = "heading";'),
   "@/catalog/Hairline": stubModule('export const Hairline = "hairline";'),
   "@/catalog/PlaylistEntry": stubModule('export const PlaylistEntry = "article";'),

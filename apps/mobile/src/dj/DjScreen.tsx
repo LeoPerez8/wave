@@ -27,13 +27,11 @@ import {
   genreFamilyName,
   identityKey,
 } from "@wave/core";
-import {
-  IconAdjustmentsHorizontal,
-  IconArrowLeft,
-  IconPlayerPlayFilled,
-  IconSearch,
-  IconX,
-} from "@tabler/icons-react-native";
+import IconAdjustmentsHorizontal from "@tabler/icons-react-native/IconAdjustmentsHorizontal";
+import IconArrowLeft from "@tabler/icons-react-native/IconArrowLeft";
+import IconPlayerPlayFilled from "@tabler/icons-react-native/IconPlayerPlayFilled";
+import IconSearch from "@tabler/icons-react-native/IconSearch";
+import IconX from "@tabler/icons-react-native/IconX";
 import {
   type ComponentRef,
   type ReactNode,

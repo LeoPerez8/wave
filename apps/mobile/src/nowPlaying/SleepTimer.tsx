@@ -1,5 +1,7 @@
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
-import { IconMinus, IconPlus, IconZzz } from "@tabler/icons-react-native";
+import IconMinus from "@tabler/icons-react-native/IconMinus";
+import IconPlus from "@tabler/icons-react-native/IconPlus";
+import IconZzz from "@tabler/icons-react-native/IconZzz";
 import {
   CUSTOM_SLEEP_MINUTES,
   SLEEP_TIMER_PRESETS,

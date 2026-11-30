@@ -1,6 +1,8 @@
 import { useScreenContent } from "@/lib/screenTiming";
 import { makeImageFromView, type SkImage } from "@shopify/react-native-skia";
-import { IconHome, IconSearch, IconStack2 } from "@tabler/icons-react-native";
+import IconHome from "@tabler/icons-react-native/IconHome";
+import IconSearch from "@tabler/icons-react-native/IconSearch";
+import IconStack2 from "@tabler/icons-react-native/IconStack2";
 import { router } from "@/lib/timingRouter";
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from "react";
 import {

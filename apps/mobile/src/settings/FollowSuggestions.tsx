@@ -1,4 +1,4 @@
-import { IconX } from "@tabler/icons-react-native";
+import IconX from "@tabler/icons-react-native/IconX";
 import {
   FOLLOW_SUGGESTIONS_PAGE,
   followSuggestions,

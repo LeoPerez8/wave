@@ -7,6 +7,7 @@ import type { QueueState } from "@wave/core";
 
 import {
   countingReanimated,
+  iconStubs,
   loadWithStubs,
   nativeStubs,
   stubModule,
@@ -69,10 +70,14 @@ const [{ UpNextList }] = await loadWithStubs<[typeof import("./QueueView.tsx")]>
       export const GestureDetector = ({ children }) => children;
       export const usePanGesture = () => ({});
     `),
-    "@tabler/icons-react-native": stubModule(`
-      export const IconArrowDown = "i", IconArrowUp = "i", IconMenu2 = "i", IconRepeat = "i";
-      export const IconRepeatOnce = "i", IconX = "i";
-    `),
+    ...iconStubs({
+      IconArrowDown: "i",
+      IconArrowUp: "i",
+      IconMenu2: "i",
+      IconRepeat: "i",
+      IconRepeatOnce: "i",
+      IconX: "i",
+    }),
     "@legendapp/list/reanimated": stubModule(`
       import { createElement, Fragment } from ${react};
       // Every row drawn, as Legend List draws the ones on screen: each item through renderItem.

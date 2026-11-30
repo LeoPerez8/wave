@@ -1,6 +1,6 @@
 import { useLocalisation } from "@/localisation/localisation";
 import { useScreenContent } from "@/lib/screenTiming";
-import { IconCompass } from "@tabler/icons-react-native";
+import IconCompass from "@tabler/icons-react-native/IconCompass";
 import { discoverMixCaption, placeDiscoverMixSongs } from "@wave/core";
 import { useLocalSearchParams } from "expo-router";
 import { useMemo } from "react";

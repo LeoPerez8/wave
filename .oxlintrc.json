@@ -22,6 +22,11 @@
             "name": "react-native",
             "importNames": ["BackHandler"],
             "message": "Use addScreenBackHandler (src/overlay/back.ts) so open cards take Back first."
+          },
+          {
+            "name": "@tabler/icons-react-native",
+            "allowTypeImports": true,
+            "message": "Import each icon from its own module (import IconX from \"@tabler/icons-react-native/IconX\"): the package's entry loads all 6,000 icons (#1592)."
           }
         ]
       }
@@ -52,7 +57,18 @@
     {
       "files": ["apps/mobile/src/overlay/**"],
       "rules": {
-        "no-restricted-imports": "off"
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@tabler/icons-react-native",
+                "allowTypeImports": true,
+                "message": "Import each icon from its own module (import IconX from \"@tabler/icons-react-native/IconX\"): the package's entry loads all 6,000 icons (#1592)."
+              }
+            ]
+          }
+        ]
       }
     }
   ]
