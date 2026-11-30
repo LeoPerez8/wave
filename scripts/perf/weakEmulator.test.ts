@@ -31,8 +31,8 @@ describe("emulatorArgs", () => {
 describe("hiddenStartCommand", () => {
   it("starts the emulator in a hidden window, each argument quoted", () => {
     assert.equal(
-      hiddenStartCommand("C:\Sdk\emulator\emulator", ["-avd", "wave's", "-port", "5560"]),
-      "Start-Process -WindowStyle Hidden -FilePath 'C:\Sdk\emulator\emulator' " +
+      hiddenStartCommand("C:\\Sdk\\emulator\\emulator", ["-avd", "wave's", "-port", "5560"]),
+      "Start-Process -WindowStyle Hidden -FilePath 'C:\\Sdk\\emulator\\emulator' " +
         "-ArgumentList '-avd','wave''s','-port','5560'",
     );
   });

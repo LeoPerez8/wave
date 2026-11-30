@@ -339,7 +339,19 @@ registerPerfMeta("startup", () => {
   };
 });
 registerPerfMeta("backgroundWork", () => {
-  const { slices, longestWaitMs, forcedSlices, longestSliceMs, overBudget } = work.stats();
+  const { slices, longestWaitMs, forcedSlices, longestSliceMs, overBudget, stepped } = work.stats();
+  const all = Object.values(stepped).reduce(
+    (sum, work) => ({
+      slices: sum.slices + work.slices,
+      steps: sum.steps + work.steps,
+      ms: sum.ms + work.ms,
+    }),
+    { slices: 0, steps: 0, ms: 0 },
+  );
+  const perSlice = (work: { slices: number; steps: number; ms: number }) =>
+    work.slices === 0
+      ? { steps: 0, ms: 0 }
+      : { steps: Math.round(work.steps / work.slices), ms: +(work.ms / work.slices).toFixed(2) };
   return {
     slices,
     longestWaitMs: Math.round(longestWaitMs),
@@ -349,6 +361,16 @@ registerPerfMeta("backgroundWork", () => {
     overBudget: Object.entries(overBudget)
       .map(([name, count]) => `${name} ${count}`)
       .join(", "),
+    // What a stepped slice comes to (#1579): its steps and the time it held the thread.
+    stepsPerSlice: perSlice(all).steps,
+    msPerSlice: perSlice(all).ms,
+    // "Home artist graph: 14 slices of 2210 steps and 5.9 ms, 83 ms": each work's stepped slices.
+    stepped: Object.entries(stepped)
+      .map(([name, work]) => {
+        const each = perSlice(work);
+        return `${name}: ${work.slices} slices of ${each.steps} steps and ${each.ms} ms, ${Math.round(work.ms)} ms`;
+      })
+      .join("; "),
   };
 });
 

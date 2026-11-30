@@ -785,6 +785,8 @@ export {
   writeEffectsVerdict,
   writeFullGlassChoice,
 } from "./phoneEffects.ts";
+export { stackTransition } from "./stackTransition.ts";
+export type { StackTransition } from "./stackTransition.ts";
 export type {
   EffectsVerdict,
   FullGlassNotice,
@@ -853,6 +855,7 @@ export {
   withSelectedKept,
 } from "./selection.ts";
 export type { Selection } from "./selection.ts";
+export { shownTiles, type ShownTiles } from "./shownTiles.ts";
 export { groupSongs } from "./groupSongs.ts";
 export { selectionEntries, type MatchedTrack } from "./selectionEntries.ts";
 export {
@@ -976,6 +979,7 @@ export {
   defaultTabScreens,
   describeTabScreens,
   keepTabs,
+  overlaidTab,
   parseTabScreens,
   readTabScreensChoice,
   sameKeptTabs,
@@ -1009,6 +1013,8 @@ export type {
   LibraryReads,
 } from "./libraryQueries.ts";
 export { BACKGROUND_WORK_LIMITS, createBackgroundWork, runStepSlice } from "./backgroundWork.ts";
+export { HOME_WORK_QUIET, homeWorkOpensAt } from "./homeWorkQuiet.ts";
+export type { HomeWorkQuiet, HomeWorkQuietLimits } from "./homeWorkQuiet.ts";
 export {
   JS_BLOCK_MS,
   PAUSE_HEARD_MS,
@@ -1029,6 +1035,7 @@ export type {
   BackgroundWorkOptions,
   BackgroundWorkStats,
   SliceLimits,
+  SteppedStats,
   SliceResult,
 } from "./backgroundWork.ts";
 export { pendingWriteDelay } from "./writePacing.ts";
@@ -3001,6 +3008,10 @@ export {
   type TimingWindow,
   SLOW_RENDER_MS,
   type TimingRender,
+  timingSplit,
+  type TimingPress,
+  type TimingSplit,
+  type TimingZero,
 } from "./timing.ts";
 
 export { SLOW_READ_BUDGET_MS, slowReadLine, slowReadsLine, type SlowRead } from "./slowRead.ts";

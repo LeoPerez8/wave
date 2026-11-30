@@ -815,3 +815,116 @@ test("an unstamped step's first frame counts from a mount since its step began (
   assert.deepEqual(session.firstFrameFrom(id), { atMs: 1_200 });
   assert.deepEqual(session.firstFrameFrom(next), { atMs: 1_200, sinceMs: 1_140 });
 });
+
+/** A push from a tap: touch at 1000, lift at 1096 (heard at 1100), press at 1137. */
+const liftedPush = (h: ReturnType<typeof setup>, liftHeardFirst = true) => {
+  h.at(1_000);
+  h.session.touch(1_000);
+  if (liftHeardFirst) {
+    h.at(1_100);
+    h.session.touchEnded(1_096);
+  }
+  h.at(1_137);
+  const id = h.session.beginTouched("push", "/settings");
+  if (!liftHeardFirst) h.session.touchEnded(1_096);
+  h.at(1_149);
+  h.session.dispatched();
+  h.at(1_300);
+  h.session.routeCommitted("/settings");
+  h.session.render("settings", 1_293, 146);
+  h.at(1_400);
+  h.session.frame(id);
+  h.session.content(id);
+  h.at(1_500);
+  h.session.end(id);
+  return id;
+};
+
+test("a push's line splits the hold, JS's wait and the dispatch, and counts from the lift (#1600)", () => {
+  for (const liftHeardFirst of [true, false]) {
+    const h = setup();
+    liftedPush(h, liftHeardFirst);
+    assert.equal(
+      h.lines[0],
+      "Slow push to /settings from /: held 96 ms, JS waited 41 ms, dispatch +53 ms, response 204 ms, first frame 304 ms, settled 404 ms (budget 100 ms response / 50 ms first frame, from the lift); meanwhile: none; longest JS block 0 ms; renders over 30 ms: settings 146 ms at +197 ms",
+      `lift heard ${liftHeardFirst ? "before" : "after"} the press`,
+    );
+  }
+});
+
+test("budgets count from the lift: a long hold with a quick response is on time (#1600)", () => {
+  const h = setup();
+  h.at(0);
+  h.session.touch(0);
+  h.at(400);
+  h.session.touchEnded(400);
+  const id = h.session.beginTouched("pop", "/playlists");
+  h.at(440);
+  h.session.routeCommitted("/playlists");
+  h.session.frame(id);
+  h.session.content(id);
+  h.session.end(id);
+  assert.deepEqual(h.lines, []);
+  h.session.leave();
+  assert.match(h.lines[0]!, /pop 1 first frame median 40 ms p90 40 ms, response median 40 ms/);
+});
+
+test("only the step's first dispatch counts, and none without a step under way (#1600)", () => {
+  const h = setup();
+  h.at(10);
+  h.session.dispatched();
+  h.at(20);
+  const id = h.session.begin("pop", "Back");
+  h.at(25);
+  h.session.dispatched();
+  h.at(90);
+  h.session.dispatched();
+  h.at(200);
+  h.session.routeCommitted("/");
+  h.session.frame(id);
+  h.session.content(id);
+  h.session.end(id);
+  assert.match(
+    h.lines[0]!,
+    /^Slow pop to \/ from \/: dispatch \+5 ms, response 180 ms, .*from the press\)/,
+  );
+});
+
+test("a touch a scroll took over has no lift: its step counts from the touch (#1600)", () => {
+  const h = setup();
+  h.at(100);
+  h.session.touch(100);
+  h.at(150);
+  h.session.touchEnded();
+  h.at(160);
+  const id = h.session.beginTouched("pop", "/playlists");
+  h.session.touchEnded(155);
+  finishPop(h, id, 160);
+  assert.match(h.lines[0]!, /from \/: response 70 ms, .*from the touch\)/);
+});
+
+test("a later touch's lift isn't the step's (#1600)", () => {
+  const h = setup();
+  h.at(100);
+  h.session.touch(100);
+  h.at(110);
+  const id = h.session.beginTouched("pop", "/playlists");
+  h.at(120);
+  h.session.touch(120);
+  h.session.touchEnded(130);
+  finishPop(h, id, 400);
+  assert.doesNotMatch(h.lines[0]!, /held/);
+});
+
+test("a switch the UI thread makes counts its first frame from its own stamp (#1600)", () => {
+  const h = setup();
+  h.at(1_000);
+  const id = h.session.begin("tab", "/library");
+  h.at(1_010);
+  h.session.uiStarted(id, 1_004);
+  h.session.committing();
+  assert.deepEqual(h.session.firstFrameFrom(id), { atMs: 1_004, ui: true });
+  h.session.uiStarted(id, 1_030);
+  assert.deepEqual(h.session.firstFrameFrom(id), { atMs: 1_004, ui: true });
+  h.session.uiStarted(id + 1, 1_040);
+});

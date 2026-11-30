@@ -2,6 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { runTestPromise } from "./steppedTesting.ts";
 import { createRecommendationWork } from "./recommendationTurn.ts";
+import { capGentleSteps } from "./stepped.ts";
+
+// These tests count the turns work takes, on a clock too fast to end a slice: 512 steps a slice.
+capGentleSteps(512);
 
 /** A clock each step moves on, 120 Hz frames run by hand. */
 const paced = (stepMs: number) => {
@@ -113,9 +117,13 @@ test("a ranking no one waits for leaves background turns running, until someone 
   const ranking = runTestPromise(work.steps(steps(60_000), () => awaited));
   await settled();
   await frame();
-  /** With the budget out of the way, whether a background turn goes on or is paused. */
+  /**
+   * With the budget out of the way, whether a background turn goes on or is paused. The frame
+   * interval is asked once a second (#1579), so the clock moves a second on at each change.
+   */
   const backgroundGoesOn = async () => {
     host.intervalMs = 1e9;
+    host.now += 1000;
     let went = false;
     const abort = new AbortController();
     const asked = runTestPromise(work.turn, { signal: abort.signal }).then(
@@ -126,6 +134,7 @@ test("a ranking no one waits for leaves background turns running, until someone 
     );
     await settled();
     host.intervalMs = 1000 / 120;
+    host.now += 1000;
     abort.abort();
     await asked;
     return went;
