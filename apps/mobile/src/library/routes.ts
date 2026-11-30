@@ -67,6 +67,10 @@ const pathOf = (route: CurrentRoute): string => route.pathname;
 /** The path showing now, unfollowed: for what runs outside a render (a swipe). */
 export const currentPath = (): string => currentRoute.get().pathname;
 
+/** Hears the route showing change, outside React; returns how to stop. */
+export const subscribeCurrentRoute = (listener: () => void): (() => void) =>
+  currentRoute.subscribe(listener);
+
 /** The route showing now, unfollowed: for what a row reads as it renders and a swipe reads as it runs. */
 export const currentRouteNow = (): CurrentRoute => currentRoute.get();
 

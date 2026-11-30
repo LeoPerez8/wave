@@ -3710,3 +3710,10 @@ export {
   type MixInputsItems,
   type MixInputsStale,
 } from "./mixInputsChanges.ts";
+export { PREBUILT_LIMITS, fixedDestinationsFrom, nextPrebuild } from "./prebuiltDestinations.ts";
+export type {
+  FixedDestination,
+  Prebuild,
+  PrebuildState,
+  PrebuiltLimits,
+} from "./prebuiltDestinations.ts";

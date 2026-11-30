@@ -124,6 +124,9 @@ const subscribeWarmed = (listener: () => void) => {
 };
 const readWarmed = () => warmed;
 
+/** The tabs built ahead of their first visit so far (`warmTabScreen`). */
+export const warmedTabs = (): readonly TabBarTab[] => warmed;
+
 /**
  * Builds [tab] hidden before its first visit, when it's on the bar and the kept tabs have room,
  * so its first tap shows a kept tab (#1438). Started in idle time (`afterFirstSettled`).
