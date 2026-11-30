@@ -122,6 +122,23 @@ describe("the first frame on screen (#1569)", () => {
       slowTapLine({ ...tap, firstFrameMs: 627, renders: [] })!.endsWith("longest JS block 0 ms"),
     );
   });
+  test("a long-press menu whose veil the UI thread showed says how soon after the delay (#1611)", () => {
+    const line = longPressMenuLine({
+      from: "/library/songs",
+      delayMs: 110,
+      firstFrameMs: 90,
+      veilMs: 12,
+      frames: null,
+    });
+    assert.match(
+      line,
+      /then first frame 90 ms after it \(budget 100 ms\); veil 12 ms after the delay; meanwhile: none/,
+    );
+    assert.doesNotMatch(
+      longPressMenuLine({ from: "/", delayMs: 110, firstFrameMs: 90, frames: null }),
+      /veil/,
+    );
+  });
   test("a long-press menu and a screen say their frame is on screen too", () => {
     assert.match(
       longPressMenuLine({

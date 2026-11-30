@@ -98,6 +98,8 @@ export const beginTiming = (kind: TimingKind, to: string): number => {
  * a later step supersedes it in the session, and its stale callbacks then match nothing.
  */
 let menuPress: { readonly key: number; readonly id: number } | null = null;
+/** A prepared menu's veil the UI thread showed before JS heard its delay (#1611). */
+let veiledEarly: { readonly key: number; readonly atMs: number } | null = null;
 /** An admitted long press whose menu never shows (an async menu that failed) stops holding the screen. */
 const MENU_SHOWN_WITHIN_MS = 3000;
 
@@ -117,6 +119,8 @@ const beginLongPressTiming = (key: number, touchAt: number, delayMs: number): vo
     return;
   }
   menuPress = { key, id };
+  if (veiledEarly?.key === key) session.veil(id, veiledEarly.atMs);
+  veiledEarly = null;
   timingMotionStarted(id, at + delayMs);
   setTimeout(() => {
     if (menuPress?.id === id) cancelLongPressTiming(key);
@@ -128,7 +132,24 @@ const cancelLongPressTiming = (key: number): void => {
   session.dismiss(menuPress.id);
   menuPress = null;
 };
-setLongPressTiming({ begin: beginLongPressTiming, cancel: cancelLongPressTiming });
+/** The UI thread showed the veil of the menu the `Press` known as [key] prepared, at [atMs] (#1611). */
+const veilLongPressTiming = (key: number, atMs: number): void => {
+  if (menuPress?.key === key) session.veil(menuPress.id, atMs);
+  else veiledEarly = { key, atMs };
+};
+/**
+ * The UI thread showed that menu's card at [atMs], before JS opened it: its first frame is the
+ * one begun at or after then (`timingUiStarted`), not one after JS's commit.
+ */
+const cardLongPressTiming = (key: number, atMs: number): void => {
+  if (menuPress?.key === key) timingUiStarted(menuPress.id, atMs);
+};
+setLongPressTiming({
+  begin: beginLongPressTiming,
+  cancel: cancelLongPressTiming,
+  veil: veilLongPressTiming,
+  card: cardLongPressTiming,
+});
 /** The menu a long press on [key] opened is laid out where it settles: its next frame is its first. */
 export const timingMenuShown = (key: number | undefined): void => {
   if (menuPress === null || menuPress.key !== key) return;

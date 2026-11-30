@@ -81,6 +81,8 @@ interface Pending {
   missedFrames: number;
   /** A long-press menu's hold delay: its first frame is counted from the delay elapsing. */
   delayMs: number;
+  /** When the UI thread showed a prepared menu's veil (#1611), on the frame clock. */
+  veilAt: number | null;
 }
 
 /** A menu's line, waiting for its window's late JS blocks and its entrance's UI frames. */
@@ -193,6 +195,7 @@ export const createTimingSession = (ports: Ports) => {
           delayMs: p.delayMs,
           firstFrameMs,
           ...jsFrame,
+          ...(p.veilAt === null ? {} : { veilMs: Math.max(0, p.veilAt - zero - p.delayMs) }),
           background: [...p.background],
           offline: p.offline,
           longestJsBlockMs: p.block,
@@ -308,6 +311,7 @@ export const createTimingSession = (ports: Ports) => {
       reads: [],
       missedFrames: 0,
       delayMs: 0,
+      veilAt: null,
     };
     emit(pending, "start");
     return pending.id;
@@ -424,6 +428,10 @@ export const createTimingSession = (ports: Ports) => {
       const id = begin("longPressMenu", "menu", at, true, from ?? route);
       pending!.delayMs = delayMs;
       return id;
+    },
+    /** The UI thread showed long-press menu [id]'s veil at [atMs], before JS heard the delay (#1611). */
+    veil: (id: number, atMs: number): void => {
+      if (pending?.id === id && pending.kind === "longPressMenu") pending.veilAt ??= atMs;
     },
     /** [id]'s tap opened nothing: it ends unmeasured, and the screen it was made on is settled. */
     dismiss: (id: number): void => {

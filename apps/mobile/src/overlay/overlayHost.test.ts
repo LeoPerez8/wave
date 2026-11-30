@@ -49,9 +49,10 @@ const [{ OverlayHost }, overlay, { runPressedAt }] = await loadWithStubs<
       export const useWindowDimensions = () => (${JSON.stringify(WINDOW)});
     `),
     "react-native-reanimated": countingReanimated,
-    "react-native-worklets": stubModule(
-      `export const scheduleOnRN = (run, ...args) => run(...args);`,
-    ),
+    "react-native-worklets": stubModule(`
+      export const scheduleOnRN = (run, ...args) => run(...args);
+      export const scheduleOnUI = run => run();
+    `),
     "react-native-safe-area-context": stubModule(
       `export const useSafeAreaInsets = () => ({ top: 24, bottom: 24, left: 0, right: 0 });`,
     ),
@@ -202,4 +203,126 @@ test("a veil taller than the window that shows the row drops the heading before 
   // The heading changes once, then the card is measured without it.
   assert.equal(commits - before, 3);
   assert.equal(host.root.findAll((node) => flatStyle(node).borderWidth !== undefined).length, 1);
+});
+
+// A menu prepared during a long press's hold (#1611).
+
+/** The UI thread's frames: a worklet's `requestAnimationFrame` waits here for `frameAt`. */
+let frames: ((at: number) => void)[] = [];
+Object.assign(globalThis, {
+  requestAnimationFrame: (run: (at: number) => void) => {
+    frames.push(run);
+    return frames.length;
+  },
+});
+const frameAt = (at: number) => {
+  const due = frames;
+  frames = [];
+  for (const run of due) run(at);
+};
+
+/** A hold on the row known as 7, from 1 000 ms with a 110 ms delay, still before it. */
+const holding = () => {
+  const state = { hidden: true, shown: [] as [number, boolean][] };
+  const hold = {
+    touchAt: 1000,
+    delayMs: 110,
+    hidden: () => state.hidden,
+    shown: (at: number, card: boolean) => void state.shown.push([at, card]),
+  };
+  return { state, hold };
+};
+
+let contentRenders = 0;
+const Content = () => {
+  contentRenders++;
+  return createElement("text", null, "Entry");
+};
+
+const prepareFromRow = async (hold: ReturnType<typeof holding>["hold"]) =>
+  act(() => {
+    runPressedAt(
+      ROW,
+      () =>
+        overlay.openOverlay({ label: "Song", anchor: ROW, render: () => createElement(Content) }),
+      { key: 7, hold },
+    );
+  });
+
+const layerOf = (host: ReactTestRenderer) =>
+  host.root.find(
+    (node) => (node.type as unknown) === "view" && node.props.pointerEvents !== undefined,
+  );
+const cardsIn = (host: ReactTestRenderer) =>
+  host.root.findAll(
+    (node) => (node.type as unknown) === "view" && node.props.accessibilityLabel === "Song",
+  ).length;
+const veilOpacity = (host: ReactTestRenderer) =>
+  flatStyle(
+    host.root.find(
+      (node) =>
+        (node.type as unknown) === "view" &&
+        node.props.onLayout !== undefined &&
+        node.props.accessibilityLabel === undefined,
+    ),
+  ).opacity;
+
+test("a menu prepared during the hold lays out unseen and untouchable, and nothing else sees it", async () => {
+  frames = [];
+  const host = await mount();
+  const shown = probe().shown;
+  const { hold } = holding();
+  await prepareFromRow(hold);
+  assert.equal(layerOf(host).props.pointerEvents, "none");
+  assert.equal(layerOf(host).props.importantForAccessibility, "no-hide-descendants");
+  assert.equal(veilOpacity(host), 0);
+  assert.equal(probe().shown, shown);
+  assert.equal(overlay.isOverlayOpen(), false);
+  assert.equal(overlay.dismissTopOverlay(), false);
+});
+
+test("at the delay the UI thread shows the veil and the laid-out card, then tells JS", async () => {
+  frames = [];
+  const host = await mount();
+  const { state, hold } = holding();
+  await prepareFromRow(hold);
+  frameAt(1050);
+  assert.equal(veilOpacity(host), 0);
+  assert.deepEqual(state.shown, []);
+  frameAt(1116);
+  assert.equal(veilOpacity(host), 1);
+  assert.deepEqual(state.shown, [[1116, true]]);
+  // Its frames stop once it has shown the card.
+  assert.equal(frames.length, 0);
+});
+
+test("opening a prepared menu takes it as it is: one commit, its content not rendered again", async () => {
+  frames = [];
+  const host = await mount();
+  const { state, hold } = holding();
+  await prepareFromRow(hold);
+  const renders = contentRenders;
+  const shown = probe().shown;
+  state.hidden = false;
+  await act(() => void overlay.revealPreparedFrom(7));
+  assert.equal(contentRenders, renders);
+  assert.equal(layerOf(host).props.pointerEvents, "box-none");
+  assert.equal(probe().shown, shown + 1);
+  assert.equal(overlay.isOverlayOpen(), true);
+  // Another row's long press opens nothing of it.
+  assert.equal(overlay.revealPreparedFrom(8), false);
+});
+
+test("a hold called off drops its prepared card at once, and its frames stop", async () => {
+  frames = [];
+  const host = await mount();
+  const { state, hold } = holding();
+  await prepareFromRow(hold);
+  await act(() => overlay.dropPreparedFrom(8));
+  assert.equal(cardsIn(host), 1);
+  await act(() => overlay.dropPreparedFrom(7));
+  assert.equal(cardsIn(host), 0);
+  frameAt(1200);
+  assert.deepEqual(state.shown, []);
+  assert.equal(overlay.revealPreparedFrom(7), false);
 });

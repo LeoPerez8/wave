@@ -2994,7 +2994,11 @@ export * from "./playlistSuggestionsSight.ts";
 export * from "./playlistSavedOffers.ts";
 export * from "./playlistSeeds.ts";
 export { playingTrackIds } from "./playingIdentity.ts";
-export { createLongPressIntent } from "./longPressIntent.ts";
+export {
+  createLongPressIntent,
+  LONG_PRESS_PREPARE_MS,
+  LONG_PRESS_SLOP_DP,
+} from "./longPressIntent.ts";
 export {
   PREFETCH_ON_REST,
   createPrefetchKeeper,

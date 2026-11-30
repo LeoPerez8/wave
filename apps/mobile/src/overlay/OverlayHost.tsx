@@ -9,8 +9,11 @@ import {
   type OverlayRect,
 } from "@wave/core";
 import {
+  startTransition,
+  useDeferredValue,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ComponentRef,
@@ -25,7 +28,14 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
-import Animated, { useAnimatedStyle, useReducedMotion } from "react-native-reanimated";
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
+import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CELL, grid } from "@/catalog/grid";
@@ -33,6 +43,7 @@ import { OnOverlayCard } from "@/catalog/Hairline";
 import { BACKDROP, useFloatingChromeHeight } from "@/chrome/chrome";
 import { Glass } from "@/glass/Glass";
 import { timingBackPressed, timingMenuEntered, timingMenuShown } from "@/lib/timing";
+import { TAP_ANIMATION_MS } from "@/motion/timing";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import {
@@ -41,8 +52,11 @@ import {
   OverlayContentHeight,
   dismissOverlay,
   dismissTopOverlay,
+  hostCards,
+  onHostCardsChange,
+  preparedCardCommitted,
   removeOverlay,
-  useOverlayEntries,
+  type HostCards,
   type OverlayEntry,
 } from "./overlay";
 import { CardHeadingContext } from "./CardHeading";
@@ -93,7 +107,7 @@ const ORIGIN_RADIUS = CELL;
  * and toast float above it in the same window. Android Back dismisses the top card.
  */
 export function OverlayHost({ children }: { children: ReactNode }) {
-  const entries = useOverlayEntries();
+  const { entries, prepared } = useHostCards();
   const open = entries.some((entry) => !entry.closing);
 
   useEffect(() => {
@@ -118,16 +132,60 @@ export function OverlayHost({ children }: { children: ReactNode }) {
       >
         {children}
       </View>
-      {entries.map((entry) => (
-        <OverlayCard key={entry.id} entry={entry} frontmost={entry === frontmost} />
+      {/* One list, so a prepared card keeps its mount (and its rendered content) as it opens. */}
+      {[...entries, ...(prepared === null ? [] : [prepared])].map((entry) => (
+        <OverlayCard
+          key={entry.id}
+          entry={entry}
+          hidden={entry === prepared}
+          frontmost={entry === frontmost || entry === prepared}
+        />
       ))}
       <ToastHost />
     </>
   );
 }
 
-/** One dimmed backdrop and its glass card, fading and growing in and out. */
-function OverlayCard({ entry, frontmost }: { entry: OverlayEntry; frontmost: boolean }) {
+/**
+ * The host's cards. Opening a card prepared during a long press's hold before its content is
+ * laid out renders in a transition (#1611), with that content's own background render.
+ * Everything else renders at once.
+ */
+const useHostCards = (): HostCards => {
+  const [cards, setCards] = useState(hostCards);
+  useLayoutEffect(() => {
+    const sync = (lazy: boolean): void => {
+      const next = hostCards();
+      if (lazy) startTransition(() => setCards(next));
+      else setCards(next);
+    };
+    // A card opened between the first render and this subscription (a child's layout effect).
+    // oxlint-disable-next-line react/set-state-in-effect -- catches up with the store once, as useSyncExternalStore would
+    setCards((shown) => {
+      const now = hostCards();
+      return now.entries === shown.entries && now.prepared === shown.prepared ? shown : now;
+    });
+    return onHostCardsChange(sync);
+  }, []);
+  return cards;
+};
+
+const EASE = Easing.out(Easing.exp);
+
+/**
+ * One dimmed backdrop and its glass card, fading and growing in and out. A [hidden] card was
+ * prepared during a long press's hold (#1611): it lays out unseen and untouchable, and the UI
+ * thread shows its veil at the delay, and the card with it once laid out, before JS hears of it.
+ */
+function OverlayCard({
+  entry,
+  frontmost,
+  hidden,
+}: {
+  entry: OverlayEntry;
+  frontmost: boolean;
+  hidden: boolean;
+}) {
   const { strings } = useLocalisation();
   const window = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -192,8 +250,8 @@ function OverlayCard({ entry, frontmost }: { entry: OverlayEntry; frontmost: boo
   // Only as the card opens: a card someone types into above it may bring the keyboard back.
   const [closeKeyboard] = useState(keyboard.closeKeyboard);
   useEffect(() => {
-    if (closeKeyboard) Keyboard.dismiss();
-  }, [closeKeyboard]);
+    if (closeKeyboard && !hidden) Keyboard.dismiss();
+  }, [closeKeyboard, hidden]);
 
   // Fabric lays the card out before this runs and answers measurements synchronously, so
   // the hidden, unbounded first layout is read here and the card re-renders in place
@@ -202,6 +260,11 @@ function OverlayCard({ entry, frontmost }: { entry: OverlayEntry; frontmost: boo
   // settles the heading the hidden layout drew, the card's height is read at once, so one
   // render places the card (#1560); otherwise it's read after the heading changes.
   const [drawnHeading] = useState(showsHeading);
+  // A card prepared during a hold commits its veil and frame at once, and its content in a
+  // background render after (#1611): the UI thread's timer runs from the first, whatever the
+  // content costs. Its height is read once the content is in.
+  const [deferContent] = useState(hidden);
+  const contentIn = useDeferredValue(true, !deferContent);
   useLayoutEffect(() => {
     const size = layer.current;
     const measuredVeil =
@@ -211,31 +274,77 @@ function OverlayCard({ entry, frontmost }: { entry: OverlayEntry; frontmost: boo
     if (measuredVeil !== null) setVeil(measuredVeil);
     const settled = cardShowsHeading({ window: measuredVeil ?? opening.window, ...opening.origin });
     setSettledHeading(settled);
-    if (settled !== drawnHeading) return;
+    if (settled !== drawnHeading || !contentIn) return;
     const height = card.current?.offsetHeight ?? 0;
     if (height > 0) setCardHeight(height);
-  }, [opening, drawnHeading]);
+  }, [opening, drawnHeading, contentIn]);
   useLayoutEffect(() => {
-    if (settledHeading === null || settledHeading === drawnHeading) return;
+    if (settledHeading === null || settledHeading === drawnHeading || !contentIn) return;
     const height = card.current?.offsetHeight ?? 0;
     if (height > 0) setCardHeight(height);
-  }, [settledHeading, drawnHeading]);
+  }, [settledHeading, drawnHeading, contentIn]);
 
   // A long press's menu is timed to its first frame and its entrance's end (#1555).
   const [originKey] = useState(() => entry.origin?.key);
   const [entered] = useState(() => () => timingMenuEntered(originKey));
   useLayoutEffect(() => {
-    if (measured) timingMenuShown(originKey);
-  }, [measured, originKey]);
+    if (measured && !hidden) timingMenuShown(originKey);
+  }, [measured, hidden, originKey]);
 
   // Fade in once the card knows its size (so it appears where it settles), out when closing.
   const progress = useEnterAndLeave({
     id: entry.id,
-    ready: measured,
+    ready: measured && !hidden,
     leaving: entry.closing,
     remove: removeOverlay,
     entered,
   });
+
+  // A prepared card (#1611): at the delay, counted from the finger down on the frame clock, the
+  // UI thread fades the veil in, and the card too once it is laid out where it settles.
+  const veilShown = useSharedValue(0);
+  const placed = useSharedValue(0);
+  const armed = useSharedValue(1);
+  const [hold] = useState(() => (hidden ? entry.hold : undefined));
+  useLayoutEffect(() => {
+    if (hold === undefined) return undefined;
+    const due = hold.touchAt + hold.delayMs;
+    const { shown } = hold;
+    scheduleOnUI(() => {
+      "worklet";
+      const tick = (at: number): void => {
+        if (armed.get() === 0) return;
+        if (at >= due) {
+          const veil = veilShown.get() === 0;
+          if (veil) veilShown.set(withTiming(1, { duration: TAP_ANIMATION_MS, easing: EASE }));
+          const card = placed.get() === 1;
+          if (card) progress.set(withTiming(1, { duration: TAP_ANIMATION_MS, easing: EASE }));
+          if (veil || card) scheduleOnRN(shown, at, card);
+          if (card) return;
+        }
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    return () => armed.set(0);
+  }, [hold, armed, veilShown, placed, progress]);
+  useLayoutEffect(() => {
+    if (!measured) return undefined;
+    placed.set(1);
+    if (!hidden) return undefined;
+    preparedCardCommitted(entry.id);
+    return () => preparedCardCommitted(null);
+  }, [measured, hidden, placed, entry.id]);
+  // Opened by JS: its own entrance takes over from the UI thread's.
+  useLayoutEffect(() => {
+    if (!hidden) armed.set(0);
+  }, [hidden, armed]);
+  // Closing, the veil goes with the card's progress again.
+  useLayoutEffect(() => {
+    if (!entry.closing) return;
+    armed.set(0);
+    veilShown.set(0);
+  }, [entry.closing, armed, veilShown]);
 
   // A card closed before it measured never showed; drop it straight away.
   useEffect(() => {
@@ -244,12 +353,20 @@ function OverlayCard({ entry, frontmost }: { entry: OverlayEntry; frontmost: boo
 
   // Screen readers move into the card as it opens.
   useEffect(() => {
-    if (measured && frontmost && !entry.closing && card.current !== null) {
+    if (measured && frontmost && !hidden && !entry.closing && card.current !== null) {
       AccessibilityInfo.sendAccessibilityEvent(card.current, "focus");
     }
-  }, [measured, frontmost, entry.closing]);
+  }, [measured, frontmost, hidden, entry.closing]);
 
-  const veilStyle = useAnimatedStyle(() => ({ opacity: progress.get() }));
+  // Rendered once: opening a prepared card re-renders the card around it, not its content.
+  const content = useMemo(
+    () => entry.request.render(() => closeOverlay(entry.id)),
+    [entry.request, entry.id],
+  );
+
+  const veilStyle = useAnimatedStyle(() => ({
+    opacity: Math.max(progress.get(), veilShown.get()),
+  }));
   const cardStyle = useAnimatedStyle(() => ({
     opacity: progress.get(),
     transform: [{ scale: reduceMotion ? 1 : ENTER_SCALE + (1 - ENTER_SCALE) * progress.get() }],
@@ -259,8 +376,8 @@ function OverlayCard({ entry, frontmost }: { entry: OverlayEntry; frontmost: boo
     <View
       ref={layer}
       style={StyleSheet.absoluteFill}
-      pointerEvents={entry.closing ? "none" : "box-none"}
-      importantForAccessibility={frontmost ? "auto" : "no-hide-descendants"}
+      pointerEvents={entry.closing || hidden ? "none" : "box-none"}
+      importantForAccessibility={frontmost && !hidden ? "auto" : "no-hide-descendants"}
     >
       <Animated.View
         style={[StyleSheet.absoluteFill, veilStyle]}
@@ -306,6 +423,7 @@ function OverlayCard({ entry, frontmost }: { entry: OverlayEntry; frontmost: boo
         accessibilityLabel={entry.request.label}
         onLayout={(event) => {
           // Content that changes height later (a list that grows) re-places the card.
+          if (!contentIn) return;
           const laidOut = event.nativeEvent.layout.height;
           setCardHeight((known) =>
             known === null
@@ -342,7 +460,7 @@ function OverlayCard({ entry, frontmost }: { entry: OverlayEntry; frontmost: boo
                 <OverlayContentHeight
                   value={Math.max(0, frame.maxHeight - OVERLAY_PADDING.vertical * 2)}
                 >
-                  {entry.request.render(() => closeOverlay(entry.id))}
+                  {contentIn ? content : null}
                 </OverlayContentHeight>
               </OverlayId>
             </CardHeadingContext>
