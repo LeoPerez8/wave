@@ -12,6 +12,7 @@ import {
   lostTouchEndLine,
   longPressMenuLine,
   SLOW_RENDER_MS,
+  timingSplit,
 } from "./index.ts";
 
 const tap: TimingTap = {
@@ -402,6 +403,95 @@ describe("a long-press menu's line (#1555)", () => {
     assert.match(
       longPressMenuLine({ ...menu, firstFrameMs: TIMING_BUDGETS.longPressMenu.firstFrameMs }),
       /^Long-press menu/,
+    );
+  });
+});
+
+describe("a navigation counted from the lift (#1600)", () => {
+  test("a tap's split: held from down to lift, JS waited from lift to press, dispatch from the lift", () => {
+    assert.deepEqual(timingSplit({ downAt: 1000, liftAt: 1096, pressAt: 1137, dispatchAt: 1149 }), {
+      zeroAt: 1096,
+      zero: "lift",
+      heldMs: 96,
+      waitedMs: 41,
+      dispatchMs: 53,
+    });
+  });
+  test("no dispatch heard leaves it out; a dispatch before the press is another step's", () => {
+    assert.deepEqual(timingSplit({ downAt: 1000, liftAt: 1096, pressAt: 1137 }), {
+      zeroAt: 1096,
+      zero: "lift",
+      heldMs: 96,
+      waitedMs: 41,
+    });
+    assert.equal(
+      timingSplit({ downAt: 1000, liftAt: 1096, pressAt: 1137, dispatchAt: 1100 }).dispatchMs,
+      undefined,
+    );
+  });
+  test("without a lift heard, the step counts from its touch; without a touch, from its press", () => {
+    assert.deepEqual(timingSplit({ downAt: 1000, pressAt: 1137, dispatchAt: 1140 }), {
+      zeroAt: 1000,
+      zero: "touch",
+      dispatchMs: 140,
+    });
+    assert.deepEqual(timingSplit({ downAt: 1137, pressAt: 1137 }), { zeroAt: 1137, zero: "press" });
+  });
+  test("a lift outside the touch (before its down, or not a finite time) is not heard", () => {
+    for (const liftAt of [990, Number.NaN, Number.POSITIVE_INFINITY])
+      assert.equal(timingSplit({ downAt: 1000, liftAt, pressAt: 1137 }).zero, "touch");
+  });
+  test("a step begun before the lift, with the finger down, counts from its press and keeps the hold", () => {
+    assert.deepEqual(timingSplit({ downAt: 1000, liftAt: 1200, pressAt: 1040, dispatchAt: 1050 }), {
+      zeroAt: 1040,
+      zero: "press",
+      heldMs: 200,
+      dispatchMs: 10,
+    });
+  });
+  test("budgets judge milestones from the lift: the hold is shown, not charged", () => {
+    const fromDown = timingSplit({ downAt: 0, pressAt: 150 });
+    const fromLift = timingSplit({ downAt: 0, liftAt: 120, pressAt: 150 });
+    const responseAt = 210;
+    assert.equal(
+      timingBudgetExceeded({ kind: "push", responseMs: responseAt - fromDown.zeroAt }),
+      true,
+    );
+    assert.equal(
+      timingBudgetExceeded({ kind: "push", responseMs: responseAt - fromLift.zeroAt }),
+      false,
+    );
+  });
+  test("the line opens with the hold, JS's wait and the dispatch, and says its zero", () => {
+    assert.equal(
+      slowTapLine({
+        ...tap,
+        kind: "push",
+        to: "/settings",
+        from: "/",
+        heldMs: 96,
+        waitedMs: 41,
+        dispatchMs: 53,
+        zero: "lift",
+        responseMs: 412,
+        firstFrameMs: 655,
+        jsFirstFrameMs: 430,
+        renders: [{ name: "settings", durationMs: 146, offsetMs: 197 }],
+      }),
+      "Slow push to /settings from /: held 96 ms, JS waited 41 ms, dispatch +53 ms, response 412 ms, first frame 655 ms on screen (JS 430 ms), settled 1.3 s (budget 100 ms response / 50 ms first frame, from the lift); meanwhile: none; longest JS block 0 ms; renders over 30 ms: settings 146 ms at +197 ms",
+    );
+  });
+  test("a line without a lift names its zero and leaves out what it didn't hear", () => {
+    const line = slowTapLine({ ...tap, kind: "pop", to: "Back", responseMs: 120, zero: "press" })!;
+    assert.ok(
+      line.startsWith(
+        "Slow pop to Back from /library/albums: response 120 ms, first frame 50 ms, settled 1.3 s (budget 100 ms response / 50 ms first frame, from the press);",
+      ),
+      line,
+    );
+    assert.match(
+      slowTapLine({ ...tap, responseMs: 120, zero: "touch", dispatchMs: 3 })!,
+      /from \/library\/albums: dispatch \+3 ms, response 120 ms, .*, from the touch\);/,
     );
   });
 });
