@@ -169,20 +169,36 @@ export const playedFinder = (
 export function* playedFinderSteps(
   recordingKeys: readonly string[],
 ): Generator<void, (song: Pick<YtSong, "title" | "artists" | "album">) => boolean> {
+  const finder = growingPlayedFinder();
+  for (const recording of recordingKeys) {
+    yield;
+    finder.add(recording);
+  }
+  return finder.played;
+}
+
+/**
+ * [playedFinder] over keys still arriving (#1588): [add] files a recording key, each once, and
+ * [played] finds it from then on, as a finder built over every key added finds it.
+ */
+export const growingPlayedFinder = () => {
   const byTitle = new Map<string, PlayedRecording[]>();
+  const keys = new Set<string>();
   // Each distinct credit is worked out once for the finder's life.
   const libraryNames = interned((credit) => new Set(creditNames(credit)));
   const songNames = interned(creditNames);
-  for (const recording of recordingKeys) {
-    yield;
+  const add = (recording: string): void => {
+    if (keys.has(recording)) return;
+    keys.add(recording);
     const [album = "", albumArtist = "", title = ""] = recording.split(FIELD);
-    if (title === "") continue;
+    if (title === "") return;
     const key = playedTitle(title);
-    const recordings = byTitle.get(key) ?? [];
-    recordings.push({ album, artists: libraryNames(albumArtist) });
-    byTitle.set(key, recordings);
-  }
-  return (song) => {
+    const recordings = byTitle.get(key);
+    const played = { album, artists: libraryNames(albumArtist) };
+    if (recordings === undefined) byTitle.set(key, [played]);
+    else recordings.push(played);
+  };
+  const played = (song: Pick<YtSong, "title" | "artists" | "album">): boolean => {
     const recordings = byTitle.get(playedTitle(normalizeSearchText(song.title)));
     if (recordings === undefined) return false;
     const artists = song.artists.flatMap((credit) => songNames(credit));
@@ -193,7 +209,8 @@ export function* playedFinderSteps(
         (album !== "" && recording.album === album),
     );
   };
-}
+  return { add, played, keys: keys as ReadonlySet<string> };
+};
 
 /** A song of YouTube Music's radio, which plays music videos too. */
 export interface DiscoverRadioSong extends YtSong {

@@ -94,6 +94,34 @@ export function* rankEntityPlaysSteps<A extends EntityPlayTotals>(
   return (yield* sortSteps(eligible, compareEntities)).slice(0, limit);
 }
 
+/**
+ * `rankEntityPlays`' first [limit] entries without sorting them all (#1588): each entry is
+ * compared with the last of the top kept so far and, when it ranks above, put in its place.
+ * A step per entry; the order is total, so the result never depends on the arrival order.
+ */
+export function* topEntityPlaysSteps<A extends EntityPlayTotals>(
+  totals: Iterable<A>,
+  limit: number,
+): Generator<void, A[]> {
+  const top: A[] = [];
+  if (limit <= 0) return top;
+  for (const entry of totals) {
+    yield;
+    if (entry.countedPlays <= 0) continue;
+    if (top.length === limit && compareEntities(entry, top[limit - 1]!) >= 0) continue;
+    let low = 0;
+    let high = top.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (compareEntities(top[middle]!, entry) <= 0) low = middle + 1;
+      else high = middle;
+    }
+    top.splice(low, 0, entry);
+    if (top.length > limit) top.pop();
+  }
+  return top;
+}
+
 type Totals = Omit<PlayTotals, "id">;
 
 const compareTotals = (a: Totals, b: Totals): number =>

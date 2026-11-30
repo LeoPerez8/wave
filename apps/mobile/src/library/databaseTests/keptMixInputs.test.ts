@@ -165,9 +165,14 @@ test("after each write, the kept mix inputs equal a read from scratch", async ()
     );
     const fresh = online(9_000);
     write(
-      { kind: "plays", burst: true },
+      { kind: "plays", streamedOnly: true, burst: true },
       () => recordPlay(fixture.db, play(`yt:${fresh.videoId}`, now - 3), false, fresh),
       "a streamed song's play",
+    );
+    write(
+      { kind: "plays", streamedOnly: true, burst: true },
+      () => recordPlay(fixture.db, play(`yt:${songs[5]!.videoId}`, now - 2), false, songs[5]),
+      "a streamed song played again",
     );
     write(
       { kind: "favorites", ids: [third!] },
@@ -215,7 +220,52 @@ test("after each write, the kept mix inputs equal a read from scratch", async ()
       () => deleteTracksById(fixture.db, [first!]),
       "a deleted song",
     );
+    write(
+      { kind: "plays", ids: [second!], burst: true },
+      () => recordPlay(fixture.db, play(String(second), now - 1)),
+      "a play after a Library change",
+    );
+    write(
+      { kind: "plays", streamedOnly: true, burst: true },
+      () => recordPlay(fixture.db, play(`yt:${songs[6]!.videoId}`, now - 1), false, songs[6]),
+      "a streamed play after a Library change",
+    );
     write({ kind: "plays" }, () => void 0, "plays synced");
+  } finally {
+    fixture.close();
+  }
+});
+
+test("after a Library change, the kept read takes the song list read since, as from scratch", async () => {
+  const fixture = await createFastAgainFixture(1000);
+  try {
+    seed(fixture);
+    const store = await loadLibraryStore(root, fixture.db);
+    const kept = createKeptMixInputs();
+    const now = fixture.now;
+    runTestSync(kept.read(store, Effect.void, now));
+    const [first, second] = fixture.songIds;
+    deleteTracksById(fixture.db, [first!]);
+    kept.change({ kind: "tracks", ids: [first!] });
+    const scratch = runTestSync(readMixInputs(store, Effect.void, now));
+    // The Library's song list, read after the change and with nothing written since.
+    const list = runTestSync(store.listSongs);
+    const read = runTestSync(kept.read(store, Effect.void, now));
+    assert.deepEqual(read.songs, scratch.songs);
+    assert.deepEqual(read.plays, scratch.plays);
+    assert.deepEqual(read.topArtists, scratch.topArtists);
+    const listed = new Set(list);
+    assert.ok(
+      read.songs.filter((song) => listed.has(song)).length > read.songs.length / 2,
+      "the list's songs taken as they are",
+    );
+    // A write after the list: the songs are read again.
+    recordPlay(fixture.db, play(String(second), now - 10));
+    deleteTracksById(fixture.db, [second!]);
+    kept.change({ kind: "tracks", ids: [second!] });
+    const after = runTestSync(kept.read(store, Effect.void, now));
+    assert.ok(!after.songs.some((song) => listed.has(song)), "a stale list isn't taken");
+    assert.deepEqual(after.songs, runTestSync(readMixInputs(store, Effect.void, now)).songs);
   } finally {
     fixture.close();
   }
@@ -278,8 +328,8 @@ test("a play reads rows for the song played, a star none, whatever the Library's
   assert.deepEqual(large.played, small.played);
   assert.ok(small.played.rows <= 4, `${small.played.rows} rows after a play`);
   for (const name of [
-    "mixSongs",
-    "mixArtists",
+    "mixSongsInOrder",
+    "mixArtistsInOrder",
     "mixPlaylisted",
     "mixPlaylistedRowsOf",
     "mixPlayTotals",

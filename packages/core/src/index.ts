@@ -34,7 +34,22 @@ export type {
   StreamedRelease,
   StreamedSongCredits,
 } from "./streamedCredits.ts";
-export { rankEntityPlays, rankEntityPlaysSteps } from "./stats.ts";
+export { rankEntityPlays, rankEntityPlaysSteps, topEntityPlaysSteps } from "./stats.ts";
+export {
+  keptPlayedFinderSteps,
+  mixArtistTotalsSteps,
+  mixCreditedArtistsSteps,
+  mixStreamedTotalsSteps,
+  streamedArtistsMemo,
+  streamedRowsNeedArtists,
+  type KeptPlayedFinder,
+  type MixArtistTotals,
+  type MixCreditedArtist,
+  type MixSongCredits,
+  type MixSongPlays,
+  type MixStreamedRow,
+  type MixStreamedTotals,
+} from "./keptMixPlays.ts";
 export type { EntityPlayTotals } from "./stats.ts";
 export {
   EVERY_PLAY,
