@@ -27,16 +27,17 @@ const harness = {
    * The router's linking, which reads a path's route as expo-router's does: anew each time.
    * Made here, so the tabs read it whether or not the layout provides its own.
    */
-  LinkingContext: createContext({
-    options: {
-      config: { screens: {} },
-      getStateFromPath: (path: string) => {
-        harness.routerReads.push(path);
-        return { routes: [{ name: path, state: { routes: [{ name: "index" }] } }] };
-      },
+  linking: {
+    config: { screens: {} },
+    getStateFromPath: (path: string) => {
+      harness.routerReads.push(path);
+      return { routes: [{ name: path, state: { routes: [{ name: "index" }] } }] };
     },
-  }),
+  },
+  LinkingContext: createContext<{ options: unknown }>({ options: undefined }),
 };
+// The one linking object expo-router keeps, as its router config and its linking context hold it.
+harness.LinkingContext = createContext<{ options: unknown }>({ options: harness.linking });
 Object.assign(globalThis, { __tabsLayoutTest: harness });
 
 const go = (pathname: string): void => {
@@ -49,25 +50,27 @@ const t = "globalThis.__tabsLayoutTest";
 const nothing = (...names: string[]) =>
   stubModule(names.map((name) => `export const ${name} = () => null;`).join("\n"));
 
-const [{ default: TabsLayout }] = await loadWithStubs<[typeof import("../app/(tabs)/_layout.tsx")]>(
-  [import.meta.resolve("../app/(tabs)/_layout.tsx")],
-  {
-    ...nativeStubs(),
-    "expo-router": stubModule(
-      `import { useSyncExternalStore } from ${react};
+const [{ default: TabsLayout }, { useRememberedPathReads }] = await loadWithStubs<
+  [typeof import("../app/(tabs)/_layout.tsx"), typeof import("./pathReads.ts")]
+>([import.meta.resolve("../app/(tabs)/_layout.tsx"), import.meta.resolve("./pathReads.ts")], {
+  ...nativeStubs(),
+  "expo-router": stubModule(
+    `import { useSyncExternalStore } from ${react};
        const subscribe = (listener) => {
          ${t}.listeners.add(listener);
          return () => ${t}.listeners.delete(listener);
        };
        export const usePathname = () => useSyncExternalStore(subscribe, () => ${t}.pathname);`,
-    ),
-    "expo-router/react-navigation": stubModule(
-      `export const LinkingContext = ${t}.LinkingContext;`,
-    ),
-    // As expo-router's headless tabs do, the navigator follows the route and, on every
-    // navigation, reads each tab's route from its path with the route's segments.
-    "expo-router/ui": stubModule(
-      `import { createElement, Fragment, use, useSyncExternalStore } from ${react};
+  ),
+  "expo-router/react-navigation": stubModule(`export const LinkingContext = ${t}.LinkingContext;`),
+  "expo-router/build/global-state/routerConfigContext": stubModule(
+    `import { createContext } from ${react};
+       export const RouterConfigContext = createContext({ linking: ${t}.linking });`,
+  ),
+  // As expo-router's headless tabs do, the navigator follows the route and, on every
+  // navigation, reads each tab's route from its path with the route's segments.
+  "expo-router/ui": stubModule(
+    `import { createElement, Fragment, use, useSyncExternalStore } from ${react};
        const subscribe = (listener) => {
          ${t}.listeners.add(listener);
          return () => ${t}.listeners.delete(listener);
@@ -85,54 +88,56 @@ const [{ default: TabsLayout }] = await loadWithStubs<[typeof import("../app/(ta
          return createElement(Fragment, null, createElement(TabRoutes), children);
        };
        export const TabSlot = () => null, TabList = () => null, TabTrigger = () => null;`,
-    ),
-    "@/lib/renderCost": stubModule(
-      `export const useRenderCost = () => {};
+  ),
+  "@/lib/renderCost": stubModule(
+    `export const useRenderCost = () => {};
        export const PerfProfiler = ({ children }) => children;`,
-    ),
-    "@/lib/timingRouter": stubModule(`export const router = { navigate: () => {} };`),
-    "@/chrome/chrome": stubModule(
-      `export const BACKDROP = { tabs: "tabs" };
+  ),
+  "@/lib/timingRouter": stubModule(`export const router = { navigate: () => {} };`),
+  "@/chrome/chrome": stubModule(
+    `export const BACKDROP = { tabs: "tabs" };
        export const ChromeProvider = ({ children }) => children;`,
-    ),
-    "@/chrome/TabBar": stubModule(
-      `export const TabBar = () => { ${t}.chromeRenders++; return null; };`,
-    ),
-    "@/chrome/tabEntry": stubModule(
-      `const entry = { style: {}, enter: () => {} };
+  ),
+  "@/chrome/TabBar": stubModule(
+    `export const TabBar = () => { ${t}.chromeRenders++; return null; };`,
+  ),
+  "@/chrome/tabEntry": stubModule(
+    `const entry = { style: {}, enter: () => {} };
        export const useTabEntry = () => entry;`,
-    ),
-    // As the app keeps them: every tab visited, the same list while it holds the same tabs.
-    "@/chrome/tabScreens": stubModule(
-      `import { useState } from ${react};
+  ),
+  // As the app keeps them: every tab visited, the same list while it holds the same tabs.
+  "@/chrome/tabScreens": stubModule(
+    `import { useState } from ${react};
        export const TAB_SCREENS = { detach: false, retain: 3 };
        export const renderTabScreens = () => () => null;
+       const none = [];
+       export const useAttachedTabs = () => none;
+       export const useAttachedOnUi = () => {};
        export const useKeptTabs = (tab) => {
          const [kept, setKept] = useState([]);
          const same = tab === null || kept.includes(tab);
          if (!same) setKept([tab, ...kept]);
          return same ? kept : [tab, ...kept];
        };`,
-    ),
-    "@/chrome/tabSwitches": stubModule(
-      `const switches = { tap: () => {}, shown: (tab) => ${t}.shown.push(tab) };
+  ),
+  "@/chrome/tabSwitches": stubModule(
+    `const switches = { tap: () => {}, shown: (tab) => ${t}.shown.push(tab) };
        export const useTabSwitches = () => switches;`,
-    ),
-    "@/nowPlaying/sheet": stubModule(`export const openNowPlaying = () => {};`),
-    "@/perf/perf": stubModule(
-      `export const useRenderCount = (name) => { if (name === "TabsLayout") ${t}.layoutRenders++; };`,
-    ),
-    "@/playback/MiniPlayer": nothing("MiniPlayer"),
-    "@/selection/selection": stubModule(`export const useIsSelecting = () => false;`),
-    "@/selection/SelectionChrome": nothing("SelectionChrome"),
-    "@/settings/tabBar": stubModule(
-      `const bar = ["index", "library", "albums", "search"];
+  ),
+  "@/nowPlaying/sheet": stubModule(`export const openNowPlaying = () => {};`),
+  "@/perf/perf": stubModule(
+    `export const useRenderCount = (name) => { if (name === "TabsLayout") ${t}.layoutRenders++; };`,
+  ),
+  "@/playback/MiniPlayer": nothing("MiniPlayer"),
+  "@/selection/selection": stubModule(`export const useIsSelecting = () => false;`),
+  "@/selection/SelectionChrome": nothing("SelectionChrome"),
+  "@/settings/tabBar": stubModule(
+    `const bar = ["index", "library", "albums", "search"];
        export const useTabBar = () => bar;`,
-    ),
-    "@/theme/useThemeColor": stubModule(`export const useThemeColor = () => "#000000";`),
-    "@/updates/UpdatePill": nothing("UpdatePill"),
-  },
-);
+  ),
+  "@/theme/useThemeColor": stubModule(`export const useThemeColor = () => "#000000";`),
+  "@/updates/UpdatePill": nothing("UpdatePill"),
+});
 
 const subscribe = (listener: () => void) => {
   harness.listeners.add(listener);
@@ -141,10 +146,12 @@ const subscribe = (listener: () => void) => {
 
 /**
  * The layout as expo-router renders it: its route renders on every navigation and hands the
- * layout a new element each time (`useScreens`' BaseRoute), with the route's segment.
+ * layout a new element each time (`useScreens`' BaseRoute), with the route's segment. The root
+ * layout above it remembers the router's path reads (#1606).
  */
 const Layout = TabsLayout as ComponentType<{ segment: string }>;
 function Route() {
+  useRememberedPathReads();
   useSyncExternalStore(subscribe, () => harness.pathname);
   return createElement(Layout, { segment: "(tabs)" });
 }
@@ -237,7 +244,7 @@ test("a tab kept for the first time draws the layout to keep it", async () => {
 
 test("switching through kept tabs again reads no tab's route from the router (#1486)", async () => {
   // expo-router's tabs read every tab's route from its path on each navigation, and the
-  // router builds its route config anew for each read.
+  // router builds its route config anew for each read. The root's remembered reads serve them.
   const layout = await drawn();
   try {
     await act(() => go("/library"));

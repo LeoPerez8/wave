@@ -15,6 +15,8 @@ import {
 import {
   findNode,
   parseAmStart,
+  RESOLVE_LAUNCHER,
+  launcherTarget as resolveLauncherTarget,
   parseCompilation,
   parseDensity,
   parseGetprop,
@@ -243,22 +245,8 @@ export const runPerf = async (
   const launchExtras = options.glass === null ? "" : ` --es ${GLASS_PROBE_EXTRA} ${options.glass}`;
 
   let launcher: string | null = null;
-  /**
-   * The launcher activity, by component: on an emulator whose data has several
-   * launcher-icon aliases enabled, `am start -p` resolves none. The package when
-   * nothing resolves.
-   */
   const launcherTarget = async (): Promise<string> => {
-    if (launcher === null) {
-      const resolved = await shell(
-        `cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER ${pkg}`,
-      );
-      const component = resolved
-        .split(/\r?\n/)
-        .map((line) => line.trim())
-        .find((line) => line.startsWith(`${pkg}/`));
-      launcher = component === undefined ? `-p ${pkg}` : `-n ${component}`;
-    }
+    launcher ??= resolveLauncherTarget(await shell(RESOLVE_LAUNCHER(pkg)), pkg);
     return launcher;
   };
 

@@ -93,14 +93,26 @@ export const useCollaborativePage = (
   const sight = useScreenSight();
   const collaborative = collaboration !== undefined;
   const unseen = collaboration?.unseen === true;
+  // Seen once it shows: a page built ahead of a tap (#1603) and never opened leaves the dot.
   useEffect(() => {
-    if (unseen)
+    if (!unseen) return;
+    const mark = () =>
       run(
         playlistId,
         // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
         LibraryStore.use((store) => store.markCollaborationSeen(playlistId)),
       );
-  }, [unseen, playlistId]);
+    if (sight.visible()) {
+      mark();
+      return;
+    }
+    let marked = false;
+    return sight.subscribe((visible) => {
+      if (!visible || marked) return;
+      marked = true;
+      mark();
+    });
+  }, [unseen, playlistId, sight]);
   useEffect(() => {
     if (!collaborative) return;
     const pull = collaborativePagePull({

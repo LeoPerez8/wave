@@ -7,6 +7,7 @@ import { CELL } from "../grid";
 import { Mosaic } from "../Mosaic";
 import { TileCheck } from "../CheckCell";
 import { useLocalisation } from "@/localisation/localisation";
+import type { RestIntent } from "@/motion/restIntent";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { CAPTION_TOP, CardDetail, CardRow, CardTile, CardTitle, ChangedDot } from "./CardParts";
@@ -88,6 +89,8 @@ type Props = {
   tints?: readonly (string | undefined)[];
   onPress: () => void;
   onLongPress?: (() => void) | undefined;
+  /** What the finger resting on it starts: the playlist's screen builds (#1603). */
+  onIntent?: RestIntent | undefined;
   /** In selection mode, whether it is checked: a check on the cover (tile), a leading check cell (row). */
   checked?: boolean | undefined;
   /** While the playlist imports, the ring over its cover (Core's `importRing`). */
@@ -123,6 +126,7 @@ export function PlaylistCard({
   size,
   onPress,
   onLongPress,
+  onIntent,
   checked,
   ring,
   accessibilityActions,
@@ -140,6 +144,7 @@ export function PlaylistCard({
       label={changed ? `${said}, ${strings.collaborativePage.changed}` : said}
       onPress={onPress}
       onLongPress={onLongPress}
+      onIntent={onIntent}
       checked={checked}
       accessibilityActions={accessibilityActions}
       onAccessibilityAction={onAccessibilityAction}
@@ -180,6 +185,7 @@ export function PlaylistCardRow({
   tints,
   onPress,
   onLongPress,
+  onIntent,
   checked,
   ring,
   accessibilityActions,
@@ -209,6 +215,7 @@ export function PlaylistCardRow({
       extraLabel={changed ? strings.collaborativePage.changed : undefined}
       onPress={onPress}
       onLongPress={onLongPress}
+      onIntent={onIntent}
       checked={checked}
       accessibilityActions={accessibilityActions}
       onAccessibilityAction={onAccessibilityAction}

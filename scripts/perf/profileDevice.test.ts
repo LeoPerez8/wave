@@ -57,6 +57,24 @@ describe("generateProfiles on the simulated phone", () => {
     assert.match(formatProfile(baseline), /androidx\/media3/);
   });
 
+  it("launches the launcher component by name, where the package alone resolves nothing", async () => {
+    const phone = new FakeDevice({ launcherByPackageFails: true });
+    const { baseline } = await generateProfiles(phone, options());
+    assert.match(formatProfile(baseline), /androidx\/media3/);
+    const launches = phone.commands.filter((command) => command.startsWith("am start -W"));
+    assert.ok(launches.length > 0);
+    for (const launch of launches)
+      assert.match(launch, / -n dev\.leoperez\.wave\/\.LauncherIcon_teal_ember$/);
+  });
+
+  it("goes on when a cold launch outlasts am start's wait but the app comes up", async () => {
+    const { baseline } = await generateProfiles(
+      new FakeDevice({ coldLaunchTimesOut: true }),
+      options(),
+    );
+    assert.match(formatProfile(baseline), /androidx\/media3/);
+  });
+
   it("refuses a phone older than Android 13, where a profile can't be read without root", async () => {
     await assert.rejects(generateProfiles(new FakeDevice({ sdk: 32 }), options()), /Android 13/);
   });
