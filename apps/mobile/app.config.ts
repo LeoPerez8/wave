@@ -14,7 +14,6 @@ import { withHermesFlags } from "./plugins/withHermesFlags.ts";
 import { withKotlinShared } from "./plugins/withKotlinShared.ts";
 import { withLauncherIcons } from "./plugins/withLauncherIcons.ts";
 import { withLaunchSplash } from "./plugins/withLaunchSplash.ts";
-import { withReactNativeFlags } from "./plugins/withReactNativeFlags.ts";
 import { withShareShortcut } from "./plugins/withShareShortcut.ts";
 
 // Font files ship inside the @expo-google-fonts/inter package and are embedded
@@ -227,17 +226,14 @@ const config: ExpoConfig = {
 // share target comes first so it runs last, once the launcher icons' aliases exist.
 // Gradle reuses cached outputs (#185), and Hermes skips the unused source map (#187).
 // The APK ships Wave's own ART profiles from profiles/ (#317), and builds the Kotlin it shares with
-// Wave desktop from packages/kotlin-shared (#1144). React Native's flags Wave sets over the
-// stable ones go into MainApplication (#1612).
+// Wave desktop from packages/kotlin-shared (#1144).
 const configured = withAppLanguages(
-  withReactNativeFlags(
   withArtProfiles(
     withHermesFlags(
       withKotlinShared(
         withGradleBuildCache(withLaunchSplash(withLauncherIcons(withShareShortcut(config)))),
       ),
     ),
-  ),
   ),
 );
 
