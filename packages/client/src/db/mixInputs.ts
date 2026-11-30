@@ -10,15 +10,14 @@ import {
   readPlaylistYtSong,
   type YtAlbumSong,
 } from "@wave/core";
-import { gt, sql, type SQL } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 import { chunks } from "./chunks.ts";
 import { readCredits } from "./credits.ts";
 import type { LibraryDatabase } from "./database.ts";
 import { decodedRows } from "./offThreadReads.ts";
-import { tracks } from "./schema.ts";
 import { streamedTrack } from "./stats.ts";
 import { streamedSongsOf } from "./streamedSongs.ts";
-import { trackQuery } from "./tracks.ts";
+import { songRows } from "./tracks.ts";
 import type { ArtistRow } from "../types.ts";
 
 /** Rows of a page reader's page; null reads past the cursor to the end. */
@@ -64,8 +63,11 @@ export const mixSongsPage = (
   { genres = true }: { readonly genres?: boolean } = {},
   rows: Rows = 128,
 ) => {
-  const query = trackQuery(db).where(gt(tracks.id, after)).orderBy(tracks.id);
-  const songs = (rows === null ? query : query.limit(rows)).all();
+  const songs = songRows(
+    db,
+    "library",
+    sql`WHERE "tracks"."id" > ${after} ORDER BY "tracks"."id" ${limited(rows)}`,
+  );
   if (!genres) return songs;
   const end = songs.at(-1)?.id;
   if (end === undefined) return songs;

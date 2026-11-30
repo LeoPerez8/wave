@@ -36,7 +36,13 @@ export type {
 } from "./streamedCredits.ts";
 export { rankEntityPlays, rankEntityPlaysSteps } from "./stats.ts";
 export type { EntityPlayTotals } from "./stats.ts";
-export { KEPT_BLOCK_DAYS, KEPT_DAY_MS, keptTotalsPlan, playBuckets } from "./keptPlayTotals.ts";
+export {
+  EVERY_PLAY,
+  KEPT_BLOCK_DAYS,
+  KEPT_DAY_MS,
+  keptTotalsPlan,
+  playBuckets,
+} from "./keptPlayTotals.ts";
 export type { KeptRange, KeptTotalsPlan } from "./keptPlayTotals.ts";
 export { mergeCountedPlays, mergeCountedPlaysSteps } from "./countedPlays.ts";
 export type {

@@ -170,6 +170,9 @@ let current: Pass | null = null;
 /** The decoder `decodedRows` hands the raw statement it runs next, in a pass. */
 let decoding: ((row: never) => unknown) | null = null;
 
+/** The decoder `decodedValues` hands the raw statement it runs next, in a pass. */
+let decodingValues: ((row: never) => unknown) | null = null;
+
 const answer = (sql: string, params: readonly ReadParam[], mode: ReadMode) => {
   if (current === null) throw new NotReplayable("a replayed statement ran outside its pass");
   if (!READ.test(sql) || CONNECTION_STATE.test(sql))
@@ -330,9 +333,14 @@ class ReplayPreparedQuery extends SQLitePreparedQuery<{
   }
 
   override values(placeholderValues?: Record<string, unknown>): unknown[][] {
-    return [
-      ...answer(this.query.sql, this.params(placeholderValues), "values").rows,
-    ] as unknown[][];
+    const decode = decodingValues;
+    decodingValues = null;
+    const { key, rows } = answer(this.query.sql, this.params(placeholderValues), "values");
+    if (decode === null) return [...rows] as unknown[][];
+    return mappedRows(key, rows, {
+      map: decode as (row: unknown) => unknown,
+      print: [decode],
+    }) as unknown[][];
   }
 
   /** @internal */
@@ -452,6 +460,26 @@ export const decodedRows = <Row, A>(
     return db.all<A>(query);
   } finally {
     decoding = null;
+  }
+};
+
+/**
+ * [query]'s rows as value arrays, in its select list's order, each as [decode] makes it: as
+ * `decodedRows`, without the driver first making an object of every row. For a large read
+ * whose rows [decode] builds anyway (the song list's, `songRows`). The same rules hold:
+ * [decode] made once, and neither it nor its caller changes what it's given.
+ */
+export const decodedValues = <A>(
+  db: LibraryDatabase,
+  query: SQL,
+  decode: (row: readonly unknown[]) => A,
+): A[] => {
+  if (current === null) return db.values<unknown[]>(query).map((row) => decode(row));
+  decodingValues = decode;
+  try {
+    return db.values<A & unknown[]>(query);
+  } finally {
+    decodingValues = null;
   }
 };
 
