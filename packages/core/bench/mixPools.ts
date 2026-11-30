@@ -133,7 +133,7 @@ if (kept !== undefined)
   time("Artist mixes: 10 seeds, kept index (rerank)", () =>
     core.rankedDiscoverMixes(
       reads,
-      { known, library: { ...library, pool: kept } as never },
+      { known, library: { ...library, pool: { index: kept } } as never },
       sliders,
     ),
   );
@@ -165,4 +165,6 @@ const genreBuild = (lib: object) =>
   );
 time("Genre mixes: 5 seeds, build", () => genreBuild(library));
 if (kept !== undefined)
-  time("Genre mixes: 5 seeds, kept index (rerank)", () => genreBuild({ ...library, pool: kept }));
+  time("Genre mixes: 5 seeds, kept index (rerank)", () =>
+    genreBuild({ ...library, pool: { index: kept } }),
+  );

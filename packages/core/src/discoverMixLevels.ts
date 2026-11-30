@@ -228,7 +228,8 @@ export interface DiscoverMixPoolSources<L extends DiscoverLibrarySong> {
   readonly familyNonD?: FamilyNonDWalk;
   /**
    * The build's index of [library] and [known]'s non-D songs
-   * (`mixPoolIndexSteps`); absent, or made of other rows, one is made.
+   * (`mixPoolIndexSteps`); absent, the one [library] keeps; made of other
+   * rows, one is made.
    */
   readonly index?: MixPoolIndex;
 }
@@ -262,7 +263,7 @@ export function* discoverMixFamiliarPoolSteps<L extends DiscoverLibrarySong>(
   }: DiscoverMixPoolSources<L>,
 ): Generator<void, DiscoverMixFamiliarSong[]> {
   const most = length - Math.round(length / LEVELS);
-  const kept = given ?? library.pool;
+  const kept = given ?? library.pool?.index ?? undefined;
   // A Genre mix reads only the plays: it makes no index of the songs by artist.
   const index =
     streamMatches === undefined

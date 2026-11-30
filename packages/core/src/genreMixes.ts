@@ -1,5 +1,5 @@
 import { finishSteps, indexSteps, mapSteps, sortSteps } from "./buildSteps.ts";
-import type { MixPoolIndex } from "./mixPoolIndex.ts";
+import type { MixPoolKeep } from "./mixPoolIndex.ts";
 import type { Catalogue } from "./catalogueEn.ts";
 import { discoverEn } from "./catalogue/discoverEn.ts";
 import { catalogSeedKey } from "./candidateCatalog.ts";
@@ -498,10 +498,10 @@ export interface GenreMixLibrary {
   /** Already-known profiles only; never derives or requests data. */
   readonly profileOf?: GenreProfileOf;
   /**
-   * The familiar shares' index of these rows and the known non-D songs, kept
-   * with the mix inputs (`mixPoolIndexSteps`); one made of other rows is ignored.
+   * Where the mix inputs keep the familiar shares' index of these rows and
+   * the known non-D songs (`mixPoolKeep`); one made of other rows is ignored.
    */
-  readonly pool?: MixPoolIndex;
+  readonly pool?: MixPoolKeep;
 }
 
 type SongGenres = Pick<DiscoverLibrarySong, "genre" | "genres">;

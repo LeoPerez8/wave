@@ -3,11 +3,13 @@ import { describe, test } from "node:test";
 
 import {
   discoverMixFamiliarPool,
+  discoverMixesOfRadios,
   familyNonD,
   finishSteps,
   identityKey,
   mixKnownSongs,
   mixPoolIndexSteps,
+  mixPoolKeep,
   splitCredit,
   type DiscoverMixSeed,
   type DiscoverMixSong,
@@ -154,7 +156,7 @@ describe("A mix's familiar share through the index by artist", () => {
           discoverMixFamiliarPool(seed, {
             radio: [],
             known: rows.known,
-            library: pool === undefined ? library : { ...library, pool },
+            library: pool === undefined ? library : { ...library, pool: { index: pool } },
             taken: none,
             length: 25,
           }),
@@ -162,6 +164,29 @@ describe("A mix's familiar share through the index by artist", () => {
       assert.deepEqual(of(index), reference(seed, rows, 25));
       assert.deepEqual(of(other), reference(seed, rows, 25));
     }
+  });
+
+  test("a build fills the inputs' keep, and the next build with the same rows reuses its index", () => {
+    const keep = mixPoolKeep();
+    const kept = { ...library, pool: keep };
+    const reads = seeds.slice(0, 3).map((seed, n) => ({
+      seed,
+      radio: Array.from({ length: 12 }, (_, at) => ({
+        ...yt(`new${n}-${at}`, ["Someone New"]),
+        video: false,
+      })),
+    }));
+    assert.equal(keep.index, null, "reading the inputs makes no index");
+    const first = discoverMixesOfRadios(reads, { known: rows.known, library: kept });
+    const index = keep.index;
+    assert.notEqual(index, null);
+    assert.deepEqual(discoverMixesOfRadios(reads, { known: rows.known, library }), first);
+    discoverMixesOfRadios(reads, { known: rows.known, library: kept });
+    assert.equal(keep.index, index);
+    const replayed = { ...kept, plays: [...rows.plays] };
+    discoverMixesOfRadios(reads, { known: rows.known, library: replayed });
+    assert.notEqual(keep.index, index);
+    assert.equal(keep.index!.nonDByArtist, index!.nonDByArtist);
   });
 
   test("read again, keeps each part whose rows are the same and makes the others again", () => {

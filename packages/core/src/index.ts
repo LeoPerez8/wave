@@ -3725,5 +3725,12 @@ export {
   mixPoolIndexFits,
   mixPoolIndexOfSteps,
   mixPoolIndexSteps,
+  mixPoolKeep,
 } from "./mixPoolIndex.ts";
-export type { FamilyNonD, FamilyNonDWalk, MixPoolIndex, MixPoolRows } from "./mixPoolIndex.ts";
+export type {
+  FamilyNonD,
+  FamilyNonDWalk,
+  MixPoolIndex,
+  MixPoolKeep,
+  MixPoolRows,
+} from "./mixPoolIndex.ts";

@@ -45,6 +45,19 @@ export interface MixPoolIndex {
 }
 
 /**
+ * Where the mix inputs keep their index between builds (`mixPoolKeep`): empty
+ * until the first build that needs it makes one, which later builds reuse
+ * while it fits their rows. Reading the inputs makes none, so a launch that
+ * builds no mix pays nothing for it.
+ */
+export interface MixPoolKeep {
+  index: MixPoolIndex | null;
+}
+
+/** An empty keep, for one set of mix inputs. */
+export const mixPoolKeep = (): MixPoolKeep => ({ index: null });
+
+/**
  * The index of [rows] and [nonD], reusing each part of [kept] whose rows are
  * the same arrays: the Library's songs and artists, its plays, the non-D songs.
  * A step per row it walks.
