@@ -1013,6 +1013,8 @@ export type {
   LibraryReads,
 } from "./libraryQueries.ts";
 export { BACKGROUND_WORK_LIMITS, createBackgroundWork, runStepSlice } from "./backgroundWork.ts";
+export { HOME_WORK_QUIET, homeWorkOpensAt } from "./homeWorkQuiet.ts";
+export type { HomeWorkQuiet, HomeWorkQuietLimits } from "./homeWorkQuiet.ts";
 export {
   JS_BLOCK_MS,
   PAUSE_HEARD_MS,
