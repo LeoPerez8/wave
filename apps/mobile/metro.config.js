@@ -13,13 +13,51 @@ config.transformer.getTransformOptions = async (...args) => {
   return { ...options, transform: { ...options.transform, inlineRequires: true } };
 };
 
+const MODULE_TIMING =
+  process.env.EXPO_PUBLIC_WAVE_PERF === "1" && process.env.EXPO_PUBLIC_WAVE_PERF_MODULES === "1";
+
 // React's commits reach the JS block log through a hook its renderer finds as it loads, so the
 // hook goes in before every module (#1531, reactCommitHook.js).
 const getPolyfills = config.serializer.getPolyfills;
 config.serializer.getPolyfills = (options) => {
   const polyfills = getPolyfills(options);
-  return options.platform ? [...polyfills, path.join(__dirname, "reactCommitHook.js")] : polyfills;
+  if (!options.platform) return polyfills;
+  const hooks = [...polyfills, path.join(__dirname, "reactCommitHook.js")];
+  return MODULE_TIMING ? [...hooks, path.join(__dirname, "moduleInitTiming.js")] : hooks;
 };
+
+// Module initialisation timing (#1592), for measuring only: `moduleInitTiming.js` times every
+// module's factory, and the module ids' paths go to `WAVE_MODULE_IDS` (a JSON file) to read them.
+if (MODULE_TIMING && process.env.WAVE_MODULE_IDS) {
+  const out = process.env.WAVE_MODULE_IDS;
+  const write = (ids) => require("node:fs").writeFileSync(out, JSON.stringify(ids));
+  // Metro's own default when none is set: ids in the order paths are first asked.
+  const incremental = () => {
+    const known = new Map();
+    return (modulePath) => {
+      if (!known.has(modulePath)) known.set(modulePath, known.size);
+      return known.get(modulePath);
+    };
+  };
+  const createModuleIdFactory = config.serializer.createModuleIdFactory ?? incremental;
+  config.serializer.createModuleIdFactory = () => {
+    const idOf = createModuleIdFactory();
+    const ids = {};
+    let timer = null;
+    process.on("exit", () => write(ids));
+    return (modulePath) => {
+      const id = idOf(modulePath);
+      if (ids[id] === undefined) {
+        ids[id] = path.relative(__dirname, modulePath).replaceAll("\\", "/");
+        // Metro can crash on exit after writing the bundle: write as the ids settle too.
+        clearTimeout(timer);
+        timer = setTimeout(() => write(ids), 2000);
+        timer.unref();
+      }
+      return id;
+    };
+  };
+}
 
 // Perf profiler builds (#1423): React's profiling renderer, so `<Profiler>`'s `onRender` runs in a
 // release bundle (`src/lib/renderCost.tsx`). Never in a build that ships.
