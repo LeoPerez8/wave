@@ -58,6 +58,12 @@ asks for 4096 MB. The #1578 note records that a 4096 MB boot timed out with five
 that every emulator on the machine died at once under memory pressure. Booting one would have put
 the other sessions' instances at risk, so I didn't.
 
+I checked again at 21:00 under the weak-slot rule (`~/.wave/weak-slot.sh`, one of 3 CPU slots per
+measurement). Nothing had changed: 1.2 GB was free and the emulators held 8.7 GB. All 3 slots were
+held by live measurements (ports 5636, 5660 and 5620). The slots share out CPUs, but memory is what
+stops a boot here. A later measurement has to run inside a free slot, and only once about 5 GB is
+free.
+
 So these criteria are **unverified**:
 
 - "Magic Queue radio … took" starts within a few hundred ms of the tap.
