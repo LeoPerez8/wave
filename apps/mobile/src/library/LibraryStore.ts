@@ -68,6 +68,7 @@ import {
 import {
   pendingDjMoodSongs,
   keepDjMoodFeatures,
+  djCatalogMoodFeatureRows,
   djMoodFeatureRows,
   type DjMoodFeatureWrite,
   type DjMoodLookupPage,
@@ -1369,6 +1370,11 @@ export class LibraryStore extends Context.Service<
       ReadonlyMap<string, import("@wave/core").DjAudioFeatures>,
       LibraryStoreError
     >;
+    /** Cached ReccoBeats features of every candidate catalog song, by YouTube video id (#1584). */
+    readonly djCatalogMoodFeatures: () => Effect.Effect<
+      ReadonlyMap<string, import("@wave/core").DjAudioFeatures>,
+      LibraryStoreError
+    >;
     /** Library songs with an ISRC tag due for a mood feature lookup, after Track [afterTrackId]. */
     readonly pendingDjLibraryMoodSongs: (
       afterTrackId: number,
@@ -2508,6 +2514,14 @@ const make = Effect.gen(function* () {
         "read DJ mood features",
         LIBRARY_READ_REPLAY,
         (db) => djMoodFeatureRows(db, videoIds),
+        djMoodFeaturesSteps,
+      ),
+    // Joined in SQLite: the catalog's thousands of video ids aren't passed in (#1584).
+    djCatalogMoodFeatures: () =>
+      attemptStepped(
+        "read DJ catalog mood features",
+        LIBRARY_READ_REPLAY,
+        djCatalogMoodFeatureRows,
         djMoodFeaturesSteps,
       ),
     pendingDjLibraryMoodSongs: (afterTrackId, now) =>

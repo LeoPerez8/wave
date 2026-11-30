@@ -9,6 +9,7 @@ import {
   DJ_MOOD_MAX_FAILURES,
   DJ_MOOD_MISS_TTL_MS,
   DJ_MOOD_RETRY_MS,
+  djCatalogMoodFeatureRows,
   djMoodFeatureRows,
   keepDjMoodFeatures,
   pendingDjMoodSongs,
@@ -215,4 +216,36 @@ test("3,700 videos' features read in one statement, off the thread as on it (#15
     mode: 1,
   });
   assert.equal(features.has("v00000"), false);
+});
+
+test("the catalog's feature rows read by a join, as the catalog's video ids read them (#1584)", async () => {
+  const db = await openTestDatabase();
+  addCandidates(db, { songs: [song("a"), song("b"), song("c")], seed: "Artist" }, 10);
+  keepDjMoodFeatures(db, [
+    { videoId: "a", isrc: "USABC0000001", features: null, checkedAt: 20 },
+    {
+      videoId: "b",
+      isrc: "USABC0000002",
+      features: { energy: 0.9, valence: 0.8, acousticness: 0.1, mode: 1 },
+      checkedAt: 20,
+    },
+    {
+      videoId: "c",
+      isrc: "USABC0000003",
+      features: { energy: 0.2, valence: 0.3, acousticness: 0.7, mode: 0 },
+      checkedAt: 20,
+    },
+  ]);
+  const byId = <T extends { id: string }>(rows: readonly T[]) =>
+    [...rows].sort((left, right) => left.id.localeCompare(right.id));
+  assert.deepEqual(
+    byId(djCatalogMoodFeatureRows(db)),
+    byId(djMoodFeatureRows(db, ["a", "b", "c"])),
+  );
+  assert.deepEqual(
+    djCatalogMoodFeatureRows(db)
+      .map((row) => row.id)
+      .sort(),
+    ["b", "c"],
+  );
 });

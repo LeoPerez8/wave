@@ -165,6 +165,17 @@ export const djMoodFeatureRows = (
         WHERE video_id IN (SELECT value FROM json_each(${JSON.stringify(videoIds)}))
           AND energy IS NOT NULL`);
 
+/**
+ * The kept feature rows of every candidate catalog song, misses left out: what
+ * `djMoodFeatureRows` gives for every catalog video id, joined in SQLite instead
+ * of passing thousands of ids in (#1584).
+ */
+export const djCatalogMoodFeatureRows = (db: LibraryDatabase): DjMoodFeatureRow[] =>
+  db.all<DjMoodFeatureRow>(sql`SELECT f.video_id AS id, f.energy, f.valence, f.acousticness, f.mode
+    FROM dj_mood_features AS f
+    JOIN candidate_songs AS c ON c.video_id = f.video_id
+    WHERE f.energy IS NOT NULL`);
+
 /** Cached feature rows for the requested videos; misses are omitted. */
 export const selectDjMoodFeatures = (
   db: LibraryDatabase,

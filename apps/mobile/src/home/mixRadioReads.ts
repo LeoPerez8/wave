@@ -6,6 +6,10 @@ import { artistRadioCacheId } from "./cachedArtistRadio.ts";
 
 type Artist = Pick<DiscoverMixSeed, "name" | "browseId">;
 
+/** The cache ids of every radio [seeds]' mixes read. */
+export const mixRadioCacheIds = (seeds: readonly DiscoverMixSeed[]): string[] =>
+  seeds.flatMap(mixSeedArtists).map((artist) => artistRadioCacheId(artist.name));
+
 export const readMixRadios = <E, R>(
   seeds: readonly DiscoverMixSeed[],
   read: (artist: Artist) => Effect.Effect<SongRadioPage | null, E, R>,

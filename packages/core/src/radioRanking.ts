@@ -33,8 +33,12 @@ export interface RadioRankingSources {
   readonly signals?: readonly MagicSignal[];
   /** Fraction from 0 to 1; e.g. 1 - 0.5 ** distinctRadioCount. */
   readonly popularityOf?: (videoId: string) => number;
-  /** Playable Library songs. Genre never excludes them. */
-  readonly library?: readonly MagicSong[];
+  /**
+   * Playable Library songs. Genre never excludes them. Several rankings with
+   * the same seed, graph, taste, genres and signals pass them prepared once
+   * (`radioRankingLibrary`), so none weighs the Library again (#1584).
+   */
+  readonly library?: readonly MagicSong[] | RadioRankingLibrary;
   /** Resolve radio recordings with libraryFinder; return null for a song without a local file. */
   readonly inLibrary?: (song: YtAlbumSong) => MagicSong | null;
   /**
@@ -43,6 +47,177 @@ export interface RadioRankingSources {
    */
   readonly disliked?: DislikedSongs;
 }
+
+/** A session signal's weight in a ranking. */
+const SIGNAL_DELTA: Readonly<Record<MagicSignal["kind"], number>> = {
+  skip: -3,
+  removed: -3,
+  favorite: 3,
+  download: 2,
+  playedThrough: 1,
+  added: 1,
+};
+
+/**
+ * Session signals by the song and by each artist they name, so a candidate
+ * looks up its own instead of going through every signal (#1584). A signal
+ * counts once for a candidate, whether its song, an artist or both match.
+ */
+interface SignalIndex {
+  readonly bySong: ReadonlyMap<string, readonly number[]>;
+  readonly byArtist: ReadonlyMap<string, readonly number[]>;
+  readonly deltas: readonly number[];
+  /** The songs a "removed" signal names: none is ranked. */
+  readonly removed: ReadonlySet<string>;
+}
+
+const signalIndex = (signals: readonly MagicSignal[]): SignalIndex => {
+  const bySong = new Map<string, number[]>();
+  const byArtist = new Map<string, number[]>();
+  const removed = new Set<string>();
+  const push = (map: Map<string, number[]>, key: string, index: number): void => {
+    const list = map.get(key);
+    if (list === undefined) map.set(key, [index]);
+    else if (list.at(-1) !== index) list.push(index);
+  };
+  signals.forEach((signal, index) => {
+    if (signal.kind === "removed") removed.add(signal.song.trackId);
+    push(bySong, signal.song.trackId, index);
+    for (const name of signal.song.artists) push(byArtist, name, index);
+  });
+  return { bySong, byArtist, deltas: signals.map((signal) => SIGNAL_DELTA[signal.kind]), removed };
+};
+
+/** The summed weight of the signals on [trackId] or any of [artists]. */
+const signalWeight = (index: SignalIndex, trackId: string, artists: readonly string[]): number => {
+  if (index.deltas.length === 0) return 0;
+  const song = index.bySong.get(trackId);
+  let matched: Set<number> | null = null;
+  for (const name of artists) {
+    const found = index.byArtist.get(name);
+    if (found === undefined) continue;
+    matched ??= new Set(song);
+    for (const at of found) matched.add(at);
+  }
+  let sum = 0;
+  for (const at of matched ?? song ?? []) sum += index.deltas[at]!;
+  return sum;
+};
+
+/** A Library song as every ranking of a batch weighs it, before its options. */
+interface PreparedLibrarySong {
+  readonly song: MagicSong;
+  /** By a seed artist or one of their graph neighbours. */
+  readonly near: boolean;
+}
+
+/** A Library song's weights before its options, taken when a ranking first keeps it. */
+interface LibraryWeights {
+  readonly incompatible: boolean;
+  /** The signals' summed weight, unclamped. */
+  readonly session: number;
+  readonly taste: number;
+}
+
+/**
+ * The Library half of a ranking, prepared by `radioRankingLibrary` for a
+ * seed and its sources; pass it as `RadioRankingSources.library` with the
+ * same seed, taste, genres and signals.
+ */
+export interface RadioRankingLibrary {
+  readonly songs: readonly PreparedLibrarySong[];
+  readonly signals: SignalIndex;
+  /**
+   * [song]'s weights, taken once whichever ranking asks first: most Library
+   * songs are far from the seed and no ranking without the Library fallback
+   * weighs them.
+   */
+  readonly weigh: (song: PreparedLibrarySong) => LibraryWeights;
+}
+
+/** Whether a candidate's genres are all too far from [seed]'s: its Faithfulness weighs that. */
+const incompatibleWith = (
+  seed: RadioRankingSeed,
+  profileOf: GenreProfileOf,
+  candidate: MagicSong,
+  library: boolean,
+  artists: readonly string[],
+): boolean => {
+  if (seed.profile == null || seed.profile.size === 0) return false;
+  const profiles =
+    library && candidate.genre !== null
+      ? [new Map([[candidate.genre, 1]])]
+      : artists.flatMap((artist) => {
+          const profile = profileOf(artist);
+          return profile == null || profile.size === 0 ? [] : [profile];
+        });
+  return (
+    profiles.length > 0 &&
+    Math.max(...profiles.map((profile) => genreAffinity(seed.profile!, profile))) <
+      GENRE_AFFINITY_THRESHOLD
+  );
+};
+
+const tasteOf = (taste: TasteProfile | null | undefined, song: MagicSong): number =>
+  taste == null ? 0 : Math.log2(tasteWeight(taste, song)) / 2;
+
+/** The sources a Library half is prepared from: a ranking's, without its radios. */
+export type RadioRankingLibrarySources = Omit<RadioRankingSources, "pages" | "library"> & {
+  readonly library?: readonly MagicSong[];
+};
+
+/** `radioRankingLibrary`, a Library song per step, for a background slice. */
+export function* radioRankingLibrarySteps(
+  seed: RadioRankingSeed,
+  sources: RadioRankingLibrarySources,
+): Generator<void, RadioRankingLibrary> {
+  const signals = signalIndex(sources.signals ?? []);
+  const library = sources.library ?? [];
+  const songs: PreparedLibrarySong[] = [];
+  const profileOf = sources.profileOf ?? (() => null);
+  const weights = new Map<PreparedLibrarySong, LibraryWeights>();
+  const weigh = (entry: PreparedLibrarySong): LibraryWeights => {
+    let found = weights.get(entry);
+    if (found === undefined) {
+      const { song } = entry;
+      found = {
+        incompatible: incompatibleWith(seed, profileOf, song, true, song.artists),
+        session: signalWeight(signals, song.trackId, song.artists),
+        taste: tasteOf(sources.taste, song),
+      };
+      weights.set(entry, found);
+    }
+    return found;
+  };
+  // No Library song to weigh: the seeds' neighbourhood isn't walked.
+  if (library.length === 0) return { songs, signals, weigh };
+  // Walked once for every ranking that takes this Library half.
+  const close = new Set(seed.artists.map(magicArtistKey));
+  if (sources.graph != null)
+    for (const artist of artistNeighbourhood(sources.graph, seed.artists))
+      close.add(magicArtistKey(artist.name));
+  for (const song of library) {
+    songs.push({ song, near: song.artists.some((artist) => close.has(artist)) });
+    yield;
+  }
+  return { songs, signals, weigh };
+}
+
+/**
+ * The Library half of rankings that share [seed], its graph, taste, genres
+ * and signals: each song's closeness to the seed, and its genre fit, signals
+ * and taste once a ranking keeps it. Prepared once, it serves every ranking
+ * of a Magic Queue batch.
+ */
+export const radioRankingLibrary = (
+  seed: RadioRankingSeed,
+  sources: RadioRankingLibrarySources,
+): RadioRankingLibrary => finishSteps(radioRankingLibrarySteps(seed, sources));
+
+const isPrepared = (
+  library: readonly MagicSong[] | RadioRankingLibrary,
+): library is RadioRankingLibrary => !Array.isArray(library);
+
 export interface RadioRankingOptions {
   /** A continued queue without online radios also weighs the rest of the Library. */
   readonly libraryFallback?: boolean;
@@ -77,89 +252,75 @@ export function* rankRadioSongsSteps(
   const ranked = new Map<string, RankedRadioSong>();
   const profileOf = sources.profileOf ?? (() => null);
   const lean = popularityLean(options.popularity);
+  const prepared =
+    sources.library === undefined || isPrepared(sources.library)
+      ? (sources.library ?? null)
+      : yield* radioRankingLibrarySteps(seed, { ...sources, library: sources.library });
+  const signals = prepared?.signals ?? signalIndex(sources.signals ?? []);
   const excluded = new Set(options.exclude);
-  for (const signal of sources.signals ?? [])
-    if (signal.kind === "removed") excluded.add(signal.song.trackId);
-  const add = (candidate: RankedRadioSong): void => {
-    if (
-      excluded.has(candidate.trackId) ||
-      (candidate.song !== null && excluded.has(ytTrackId(candidate.song.videoId)))
-    )
-      return;
-    const profiles =
-      candidate.source === "library" && candidate.genre !== null
-        ? [new Map([[candidate.genre, 1]])]
-        : (candidate.song?.artists ?? candidate.artists).flatMap((artist) => {
-            const profile = profileOf(artist);
-            return profile == null || profile.size === 0 ? [] : [profile];
-          });
-    const incompatible =
-      seed.profile != null &&
-      seed.profile.size > 0 &&
-      profiles.length > 0 &&
-      Math.max(...profiles.map((profile) => genreAffinity(seed.profile!, profile))) <
-        GENRE_AFFINITY_THRESHOLD;
-    const step = options.faithfulness ?? 3;
-    if (
-      incompatible &&
-      step === 1 &&
-      (candidate.source === "stream" || options.excludeIncompatible)
-    )
-      return;
-    const penalty = incompatible ? { 1: 8, 2: 8, 3: 5, 4: 2, 5: 0 }[step] : 0;
-    let session = 0;
-    for (const signal of sources.signals ?? []) {
-      const same = signal.song.trackId === candidate.trackId;
-      const artist = signal.song.artists.some((name) => candidate.artists.includes(name));
-      if (!same && !artist) continue;
-      session += { skip: -3, removed: -3, favorite: 3, download: 2, playedThrough: 1, added: 1 }[
-        signal.kind
-      ];
-    }
-    const taste = sources.taste == null ? 0 : Math.log2(tasteWeight(sources.taste, candidate)) / 2;
-    // The default Popularity weighs it zero: it isn't asked for (#1582).
-    const popularity =
-      lean === 0 || candidate.song === null
-        ? 0
-        : (sources.popularityOf?.(candidate.song.videoId) ?? 0);
-    candidate = {
-      ...candidate,
-      score:
-        candidate.score -
-        penalty +
-        Math.max(-4, Math.min(4, session)) +
-        taste +
-        (lean * popularity) / 2,
-    };
+  for (const trackId of signals.removed) excluded.add(trackId);
+  const step = options.faithfulness ?? 3;
+  const penaltyOf = (incompatible: boolean): number =>
+    incompatible ? { 1: 8, 2: 8, 3: 5, 4: 2, 5: 0 }[step] : 0;
+  /** Keeps [candidate] at [score] unless its track is kept at a higher one. */
+  const keep = (candidate: RankedRadioSong, score: number): void => {
     const previous = ranked.get(candidate.trackId);
-    if (previous === undefined || candidate.score > previous.score)
-      ranked.set(candidate.trackId, candidate);
+    if (previous === undefined || score > previous.score)
+      ranked.set(candidate.trackId, { ...candidate, score });
   };
   for (const page of sources.pages) {
     for (const [position, song] of page.songs.entries()) {
       const local = sources.inLibrary?.(song) ?? null;
-      if (local !== null && excluded.has(ytTrackId(song.videoId))) excluded.add(local.trackId);
-      add({
-        ...(local ??
-          magicYtSong({ trackId: ytTrackId(song.videoId), artists: song.artists }, profileOf)),
+      const videoTrack = ytTrackId(song.videoId);
+      if (local !== null && excluded.has(videoTrack)) excluded.add(local.trackId);
+      yield;
+      const candidate: RankedRadioSong = {
+        ...(local ?? magicYtSong({ trackId: videoTrack, artists: song.artists }, profileOf)),
         source: local === null ? "stream" : "library",
         song,
         radio: { id: page.id, position },
         score: 10 / (1 + position / 10),
-      });
-      yield;
+      };
+      if (excluded.has(candidate.trackId) || excluded.has(videoTrack)) continue;
+      const incompatible = incompatibleWith(
+        seed,
+        profileOf,
+        candidate,
+        candidate.source === "library",
+        song.artists,
+      );
+      if (
+        incompatible &&
+        step === 1 &&
+        (candidate.source === "stream" || options.excludeIncompatible)
+      )
+        continue;
+      const session = signalWeight(signals, candidate.trackId, candidate.artists);
+      // The default Popularity weighs it zero: it isn't asked for (#1582).
+      const popularity = lean === 0 ? 0 : (sources.popularityOf?.(song.videoId) ?? 0);
+      keep(
+        candidate,
+        candidate.score -
+          penaltyOf(incompatible) +
+          Math.max(-4, Math.min(4, session)) +
+          tasteOf(sources.taste, candidate) +
+          (lean * popularity) / 2,
+      );
     }
   }
-  const close = new Set(seed.artists.map(magicArtistKey));
-  if (sources.graph != null)
-    for (const artist of artistNeighbourhood(sources.graph, seed.artists))
-      close.add(magicArtistKey(artist.name));
-  for (const song of sources.library ?? []) {
-    const near = song.artists.some((artist) => close.has(artist));
-    if ((near || options.libraryFallback) && !ranked.has(song.trackId)) {
-      add({ ...song, source: "library", song: null, radio: null, score: near ? 5 : 3 });
-    }
+  for (const entry of prepared?.songs ?? []) {
     yield;
+    const { song, near } = entry;
+    if (!(near || options.libraryFallback) || ranked.has(song.trackId)) continue;
+    if (excluded.has(song.trackId)) continue;
+    const { incompatible, session, taste } = prepared!.weigh(entry);
+    if (incompatible && step === 1 && options.excludeIncompatible) continue;
+    const score = near ? 5 : 3;
+    // Summed in the order a radio song's score is, so both round alike.
+    keep(
+      { ...song, source: "library", song: null, radio: null, score },
+      score - penaltyOf(incompatible) + Math.max(-4, Math.min(4, session)) + taste + 0,
+    );
   }
   // Stable, as Array.sort: equal scores keep their input order.
   const sorted = yield* sortSteps([...ranked.values()], (a, b) => b.score - a.score);

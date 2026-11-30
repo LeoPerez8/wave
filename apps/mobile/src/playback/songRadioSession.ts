@@ -115,12 +115,18 @@ export const createSongRadioSession = <E, R>(
       deadlineAt,
     }: {
       readonly online: boolean;
-      readonly low: boolean;
+      /**
+       * Whether the page runs low, so its continuation is read. An Effect is
+       * awaited only once a continuation could be read: a Magic Queue starts
+       * its radio reads at the tap and decides later (#1584).
+       */
+      readonly low: boolean | Effect.Effect<boolean>;
       readonly deadlineAt?: number;
     }) =>
       Effect.gen(function* () {
         if (!online || reading) return page;
-        const left =
+        // Taken when a read starts: a continuation waits for its plan first.
+        const left = () =>
           deadlineAt === undefined
             ? undefined
             : Math.max(
@@ -130,11 +136,22 @@ export const createSongRadioSession = <E, R>(
         if (!started) {
           started = true;
           reading = true;
-          if (page === null) return yield* load(first, left);
+          if (page === null) return yield* load(first, left());
           yield* Effect.forkDetach(load(first));
           return page;
         }
-        if (!low || page?.continuation == null) return page;
+        if (page?.continuation == null) return page;
+        if (typeof low !== "boolean") {
+          reading = true;
+          const wanted = yield* low.pipe(
+            Effect.ensuring(
+              Effect.sync(() => {
+                reading = false;
+              }),
+            ),
+          );
+          if (!wanted || page?.continuation == null) return page;
+        } else if (!low) return page;
         reading = true;
         const before = page;
         return yield* load(
@@ -142,7 +159,7 @@ export const createSongRadioSession = <E, R>(
             songs: [...before.songs, ...next.songs],
             continuation: next.continuation,
           })),
-          left,
+          left(),
         );
       }),
   };

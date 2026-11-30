@@ -434,9 +434,13 @@ const readListedSong = ({
 };
 
 /** The song stored as [stored] (`writePlaylistYtSong`), or null when nothing readable is. */
-export const readPlaylistYtSong = (stored: string): YtAlbumSong | null => {
-  const value = parseStoredObject(stored);
-  if (value === null) return null;
+export const readPlaylistYtSong = (stored: string): YtAlbumSong | null =>
+  readPlaylistYtSongValue(parseStoredObject(stored));
+
+/** [readPlaylistYtSong] of a value already parsed, so a song inside a larger parsed value isn't stringified again. */
+export const readPlaylistYtSongValue = (parsed: unknown): YtAlbumSong | null => {
+  if (typeof parsed !== "object" || parsed === null) return null;
+  const value = parsed as Record<string, unknown>;
   const { videoId, albumId, explicit } = value;
   if (typeof videoId !== "string" || videoId === "") return null;
   const listed = readListedSong(value);
