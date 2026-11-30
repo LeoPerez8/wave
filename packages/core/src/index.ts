@@ -1032,6 +1032,7 @@ export type {
   BackgroundWorkOptions,
   BackgroundWorkStats,
   SliceLimits,
+  SteppedStats,
   SliceResult,
 } from "./backgroundWork.ts";
 export { pendingWriteDelay } from "./writePacing.ts";

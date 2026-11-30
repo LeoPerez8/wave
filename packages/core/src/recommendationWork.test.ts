@@ -48,20 +48,27 @@ test("a recommendation deadline includes time spent suspended and expires at its
   assert.equal(deadline.expired(), true, "no timer ticks are needed while the app is suspended");
 });
 
-test("recommendation work follows display changes and uses a safe cadence when unmeasured", () => {
+test("recommendation work follows display changes within a second, and uses a safe cadence when unmeasured", () => {
   let now = 0;
   let interval = 1000 / 60;
   const budget = recommendationFrameBudget({ now: () => now, intervalMs: () => interval });
   now = 7;
   assert.equal(budget.due(), false);
   interval = 1000 / 120;
-  assert.equal(budget.due(), true);
+  assert.equal(budget.due(), false, "the interval asked is kept for a second (#1579)");
+  now = 1000;
+  budget.yielded();
+  now = 1007;
+  assert.equal(budget.due(), true, "a second on, the display's new rate counts");
   budget.yielded();
   interval = 0;
-  now = 14;
-  assert.equal(budget.due(), true, "unknown cadence protects a 120 Hz display");
+  now = 2007;
   budget.yielded();
+  now = 2014;
+  assert.equal(budget.due(), true, "unknown cadence protects a 120 Hz display");
   interval = NaN;
-  now = 21;
+  now = 3014;
+  budget.yielded();
+  now = 3021;
   assert.equal(budget.due(), true);
 });
