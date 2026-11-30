@@ -5,6 +5,7 @@ import {
   artistMixSeedsSteps,
   blendDiscoverMix,
   discoverMixKeep,
+  discoverMixesNewVideos,
   discoverMixCaption,
   discoverMixRowsToBuild,
   discoverMixesBuilt,
@@ -76,7 +77,7 @@ import {
 import { homeRecommendationSnapshot as recommendationSnapshot } from "./recommendationSnapshot";
 import { homeTurnOf } from "./homeWork";
 import { buildHomeMixes } from "./homeMixBuild";
-import { refreshKnownVideos, sharedKnownVideos, useKnownVideos } from "./mixKnown";
+import { askKnownVideosOf, refreshKnownVideos, useKnownVideos } from "./mixKnown";
 import { noteMixesShown } from "./mixPreDownload";
 import { similarOffline, withSimilar } from "./similarArtists";
 import { chartArtists } from "./ytChart";
@@ -152,6 +153,8 @@ const rankedAt = new WeakMap<DiscoverMixes, MixSliders>();
 /** Saves [built] as [id]'s mixes, with the sliders they were ranked at. */
 const saveBuilt = (id: MixSectionId, built: DiscoverMixes): void => {
   SECTIONS[id].saved.set(built);
+  // New mixes bring new songs to ask about (#1583).
+  refreshKnownVideos();
   reranker.saved(id, rankedAt.get(built) ?? null);
 };
 
@@ -161,10 +164,7 @@ const readMixBuildInputs = Effect.gen(function* () {
   const store = yield* LibraryStore;
   const { library, matchRadios } = yield* readMixBuildLibrary(
     snapshot.library,
-    {
-      ...store,
-      knownVideos: sharedKnownVideos.pipe(Effect.provideService(LibraryStore, store)),
-    },
+    store,
     recommendationTurnEffect,
     knownLibraryFinder(),
   );
@@ -250,6 +250,7 @@ const reranker = createMixReranker<MixSectionId, DiscoverMixes>({
   save: (id, mixes) => {
     const mixSection = SECTIONS[id];
     mixSection.saved.set(mixes);
+    refreshKnownVideos();
     mixSection.shown.set(mixesShown(mixSection.shown.get(), mixes, Date.now()));
   },
 });
@@ -600,6 +601,11 @@ const SECTIONS: Record<MixSectionId, MixSection> = {
   "genre-mixes": section("home.faithfulGenreMixes", RETRY_MS, true),
 };
 
+// A re-blend asks which of the saved mixes' new songs the owner knows now, not every video (#1583).
+askKnownVideosOf(() =>
+  discoverMixesNewVideos(Object.values(SECTIONS).map((section) => section.saved.get())),
+);
+
 /** The saved mix behind a queue's persisted Discover context, if it still exists. */
 export const savedDiscoverMixForContinuation = (id: string) => {
   const mix = SECTIONS[mixSectionOfId(id)].saved.get()?.mixes.find((mix) => mix.id === id);
@@ -727,6 +733,7 @@ export const refreshMixes = (id: MixSectionId): void => {
           if (saved.get() !== built || building.get()) return;
           const undone = undoneMixRefresh(previous, built, Date.now());
           saved.set(undone);
+          refreshKnownVideos();
           // It was ranked at the sliders of its time, not known now: the next focus ranks it again.
           reranker.saved(id, null);
           shown.set(mixesShown(shown.get(), undone, Date.now()));

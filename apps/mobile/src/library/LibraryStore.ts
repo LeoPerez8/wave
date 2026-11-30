@@ -397,6 +397,9 @@ import {
   selectPlaylistEntrySongs,
   selectPlaylistEntryVideoIdsPage,
   playlistEntryVideoIdRows,
+  selectPlaylistSeedDraw,
+  selectPlaylistSeedsAmong,
+  type PlaylistSeedDraw,
   selectPlaylists,
   selectPlaylistPlays,
   selectPlaylistsLastPlayed,
@@ -464,9 +467,8 @@ import {
   type LyricsIndexTarget,
 } from "@wave/client/db/lyricsSearchIndex";
 import {
-  type KnownVideosCursor,
   knownVideoRows,
-  selectKnownVideosPage,
+  selectKnownAmong,
   selectPlaylistedSongs,
   selectStreamedSongs,
 } from "@wave/client/db/mixKnown";
@@ -908,6 +910,19 @@ export class LibraryStore extends Context.Service<
     ) => Effect.Effect<VideoPage<number>, LibraryStoreError>;
     /** Every page of `playlistEntryVideoIdsPage` in one read, each video once (#1351). */
     readonly playlistEntryVideoIds: Effect.Effect<readonly string[], LibraryStoreError>;
+    /** Which of [videoIds] `playlistEntryVideoIds` holds, each once: the hits only (#1583). */
+    readonly playlistSeedsAmong: (
+      videoIds: readonly string[],
+    ) => Effect.Effect<readonly string[], LibraryStoreError>;
+    /**
+     * Up to [count] of `playlistEntryVideoIds` other than [leftOut], drawn at
+     * random in SQL, each as likely, with how many there are less [leftOut]:
+     * the pool never comes into JavaScript (#1583).
+     */
+    readonly playlistSeedDraw: (
+      count: number,
+      leftOut: readonly string[],
+    ) => Effect.Effect<PlaylistSeedDraw, LibraryStoreError>;
     /** The YT Music songs the playlists hold as these video ids, one per video, in no particular order. */
     readonly playlistEntrySongs: (
       videoIds: readonly string[],
@@ -1547,10 +1562,13 @@ export class LibraryStore extends Context.Service<
      * them out (Core's `discoverMixKeep`).
      */
     readonly knownVideos: Effect.Effect<readonly string[], LibraryStoreError>;
-    /** A page of `knownVideos`: what the app reads, so a long list doesn't hold the JavaScript thread. */
-    readonly knownVideosPage: (
-      cursor: KnownVideosCursor,
-    ) => Effect.Effect<VideoPage<KnownVideosCursor>, LibraryStoreError>;
+    /**
+     * Which of [videoIds] are among `knownVideos`, each once: the hits only,
+     * each source asked through its index for just these (#1583).
+     */
+    readonly knownAmong: (
+      videoIds: readonly string[],
+    ) => Effect.Effect<readonly string[], LibraryStoreError>;
     /**
      * Adds what a radio or an artist page brought at [at] to the candidate
      * catalog (Core's `catalogSeen`), and takes out what leaves
@@ -2145,6 +2163,16 @@ const make = Effect.gen(function* () {
       (db) => playlistEntryVideoIdRows(db),
       uniqueVideosSteps,
     ),
+    playlistSeedsAmong: (videoIds) =>
+      attempt("read which videos are Home's playlist seeds", (db) =>
+        selectPlaylistSeedsAmong(db, videoIds),
+      ),
+    playlistSeedDraw: (count, leftOut) =>
+      attempt(
+        "draw Home's playlist seeds",
+        (db) => selectPlaylistSeedDraw(db, count, leftOut),
+        (draw) => draw.videoIds.length,
+      ),
     playlistEntrySongs: (videoIds) =>
       attempt("read Home's playlist seeds", (db) => selectPlaylistEntrySongs(db, videoIds)),
 
@@ -2671,10 +2699,8 @@ const make = Effect.gen(function* () {
       (db) => knownVideoRows(db),
       uniqueVideosSteps,
     ),
-    knownVideosPage: (cursor) =>
-      attempt("read a page of the videos the owner knows", (db) =>
-        selectKnownVideosPage(db, cursor),
-      ),
+    knownAmong: (videoIds) =>
+      attempt("read which videos the owner knows", (db) => selectKnownAmong(db, videoIds)),
 
     addCandidates: (page, at) =>
       writeAttempt("add to the candidate catalog", () => {
