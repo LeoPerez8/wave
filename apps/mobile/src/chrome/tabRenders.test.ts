@@ -27,15 +27,15 @@ const harness = {
 };
 Object.assign(globalThis, { __tabRendersTest: harness });
 
-const [{ renderTabScreens }] = await loadWithStubs<[typeof import("./tabScreens.tsx")]>(
-  [import.meta.resolve("./tabScreens.tsx")],
-  {
-    ...nativeStubs(),
-    // As react-native-screens' screen: it renders on each of its parent's renders and hands its
-    // children on, and a screen being hidden renders once more, then freezes (`DelayedFreeze`,
-    // react-freeze's suspender): it keeps its tree and renders nothing until it shows again.
-    "react-native-screens": stubModule(
-      `import { createElement, Suspense, useEffect, useState } from ${JSON.stringify(import.meta.resolve("react"))};
+const [{ renderTabScreens }, ui] = await loadWithStubs<
+  [typeof import("./tabScreens.tsx"), typeof import("./uiTabSwitch.ts")]
+>([import.meta.resolve("./tabScreens.tsx"), import.meta.resolve("./uiTabSwitch.ts")], {
+  ...nativeStubs(),
+  // As react-native-screens' screen: it renders on each of its parent's renders and hands its
+  // children on, and a screen being hidden renders once more, then freezes (`DelayedFreeze`,
+  // react-freeze's suspender): it keeps its tree and renders nothing until it shows again.
+  "react-native-screens": stubModule(
+    `import { createElement, Suspense, useEffect, useState } from ${JSON.stringify(import.meta.resolve("react"))};
        const never = { then() {} };
        const Suspender = ({ freeze, children }) => {
          if (freeze) throw never;
@@ -57,24 +57,27 @@ const [{ renderTabScreens }] = await loadWithStubs<[typeof import("./tabScreens.
          return createElement(Suspense, { fallback: null },
            createElement(Suspender, { freeze: freeze && frozen }, children));
        };`,
-    ),
-    "@/lib/renderCost": stubModule(`export const RenderCost = ({ children }) => children;`),
-    "@/pageGradient/PageGradient": stubModule(
-      `export const PageGradientScope = ({ children }) => children;`,
-    ),
-    "@/perf/perf": stubModule(
-      `export const PERF_ENABLED = false;
+  ),
+  "@/lib/renderCost": stubModule(`export const RenderCost = ({ children }) => children;`),
+  "@/pageGradient/PageGradient": stubModule(
+    `export const PageGradientScope = ({ children }) => children;`,
+  ),
+  "@/perf/perf": stubModule(
+    `export const PERF_ENABLED = false;
        export const perfMark = () => {};
        export const registerPerfMeta = () => {};`,
-    ),
-    "@/theme/useThemeColor": stubModule(`export const useThemeColor = () => "#000000";`),
-    "@/lib/timingRouter": stubModule(`export const router = { prefetch: () => {} };`),
-    "@/lib/timing": stubModule(`export const timingCommitting = () => {};`),
-    "@/glass/phoneEffects": stubModule(
-      `export const measuredVerdict = () => null; export const usePhoneEffects = () => "full";`,
-    ),
-  },
-);
+  ),
+  "@/theme/useThemeColor": stubModule(`export const useThemeColor = () => "#000000";`),
+  "@/lib/timingRouter": stubModule(`export const router = { prefetch: () => {} };`),
+  "@/lib/timing": stubModule(
+    `export const timingCommitting = () => {};
+       export const activeTiming = () => null;
+       export const timingUiStarted = () => {};`,
+  ),
+  "@/glass/phoneEffects": stubModule(
+    `export const measuredVerdict = () => null; export const usePhoneEffects = () => "full";`,
+  ),
+});
 
 /** How a phone drawing the simple effects keeps its hidden tabs. */
 const WEAK = parseTabScreens(undefined, "simple");
@@ -170,8 +173,8 @@ const route = (name: string, extra: Partial<TabRoute> = {}): TabRoute => ({
 });
 const ROUTES: readonly TabRoute[] = KEPT.map((name) => route(name));
 
-const mount = async (screens?: typeof WEAK) => {
-  const renderFn = renderTabScreens(KEPT, screens);
+const mount = async (screens?: typeof WEAK, attached?: readonly string[]) => {
+  const renderFn = renderTabScreens(KEPT, screens, attached);
   let renderer: ReactTestRenderer | undefined;
   let options: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {};
   let state: NavigatorState = { index: 0, routes: ROUTES };
@@ -208,6 +211,18 @@ const mount = async (screens?: typeof WEAK) => {
       renderer!.root.findAll(
         (node) => node.type === ("screen" as never) && node.props.name === name,
       )[0]?.props.depth,
+    /** Each tab's own view, its style as the UI thread would apply it now. */
+    looks: (): Record<string, Record<string, unknown>> =>
+      Object.fromEntries(
+        renderer!.root
+          .findAll((node) => node.type === ("slot" as never))
+          .map((slot) => {
+            const view = slot.findAll((node) => node.type === ("view" as never))[0]!;
+            const name = slot.findAll((node) => node.type === ("screen" as never))[0]!.props.name;
+            const style = Object.assign({}, ...[view.props.style].flat(Infinity).filter(Boolean));
+            return [name, { ...style, a11y: view.props.importantForAccessibility }];
+          }),
+      ),
     close: () => act(() => renderer!.unmount()),
   };
 };
@@ -493,6 +508,88 @@ test("under home-overlay Home isn't frozen while hidden, the other tabs are, and
 
 test("under home-overlay nested routes and a re-tap's pop work as before (#1572)", async () => {
   const tabs = await mount(HOME_OVERLAY);
+  try {
+    await tabs.show("library");
+    const pushed: NestedState = { index: 1, routes: [{ name: "index" }, { name: "album/[id]" }] };
+    assert.deepEqual(await rendersDuring(() => tabs.change("library", { state: pushed })), [
+      "library",
+    ]);
+    await tabs.show("index");
+    await tabs.show("albums");
+    assert.deepEqual(await rendersDuring(() => tabs.show("library")), []);
+    assert.equal(tabs.depth("library"), 2);
+    const root: NestedState = { index: 0, routes: [{ name: "index" }] };
+    assert.deepEqual(await rendersDuring(() => tabs.change("library", { state: root })), [
+      "library",
+    ]);
+    assert.equal(tabs.depth("library"), 1);
+  } finally {
+    await tabs.close();
+  }
+});
+
+/** Every tab overlaid, the UI thread switching Home and Library (#1601). */
+const UI_SWITCH = parseTabScreens("ui-switch", "simple");
+
+test("under ui-switch an attached tab shows as the UI thread says, before any commit; one not attached stays out of sight (#1601)", async () => {
+  ui.attachedOnUi.set(["index", "library"]);
+  ui.committedTab.set("index");
+  ui.seenTab.set("index");
+  ui.uiSwitching.set(true);
+  const tabs = await mount(UI_SWITCH, ["index", "library"]);
+  try {
+    let looks = tabs.looks();
+    assert.equal(looks.index!.opacity, 1);
+    assert.equal(looks.index!.pointerEvents, "auto");
+    assert.equal(looks.library!.opacity, 0);
+    assert.equal(looks.library!.pointerEvents, "none");
+    assert.equal(looks.library!.position, "absolute");
+    assert.equal(looks.library!.a11y, "no-hide-descendants");
+    assert.equal(looks.albums!.display, "none");
+    // The bar's worklet: Library shows at once, while JS's commit still shows Home.
+    assert.equal(ui.seeTabOnUi("library"), true);
+    looks = tabs.looks();
+    assert.equal(looks.library!.opacity, 1);
+    assert.equal(looks.library!.zIndex, 1);
+    assert.equal(looks.index!.opacity, 0);
+    assert.equal(looks.index!.pointerEvents, "none");
+    // Screen readers follow the commit, which then renders no tab.
+    assert.equal(looks.library!.a11y, "no-hide-descendants");
+    assert.deepEqual(await rendersDuring(() => tabs.show("library")), []);
+    ui.committedTab.set("library");
+    assert.equal(tabs.looks().library!.a11y, "auto");
+    // A tab not attached isn't switched by the UI thread: what JS commits shows.
+    assert.equal(ui.seeTabOnUi("albums"), false);
+    assert.equal(tabs.looks().library!.opacity, 1);
+    await tabs.show("albums");
+    ui.committedTab.set("albums");
+    looks = tabs.looks();
+    assert.equal(looks.albums!.display, undefined);
+    assert.equal(looks.albums!.zIndex, 0);
+    assert.equal(looks.library!.opacity, 0);
+  } finally {
+    await tabs.close();
+  }
+});
+
+test("under ui-switch with a screen reader on, attached tabs show as JS commits them (#1601)", async () => {
+  ui.attachedOnUi.set(["index", "library"]);
+  ui.committedTab.set("index");
+  ui.uiSwitching.set(false);
+  const tabs = await mount(UI_SWITCH, ["index", "library"]);
+  try {
+    ui.seenTab.set("library");
+    assert.equal(tabs.looks().index!.opacity, 1);
+    assert.equal(tabs.looks().library!.opacity, 0);
+  } finally {
+    await tabs.close();
+    ui.uiSwitching.set(true);
+  }
+});
+
+test("under ui-switch nested routes and a re-tap's pop work as before (#1601)", async () => {
+  ui.attachedOnUi.set(["index", "library"]);
+  const tabs = await mount(UI_SWITCH, ["index", "library"]);
   try {
     await tabs.show("library");
     const pushed: NestedState = { index: 1, routes: [{ name: "index" }, { name: "album/[id]" }] };

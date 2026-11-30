@@ -31,6 +31,13 @@ export interface TabScreens {
    */
   readonly overlayHome: boolean;
   /**
+   * The tab bar switches kept tabs on the UI thread (`ui-switch`, #1601), built on `overlay`: the
+   * tabs [attachedTabs] names stay laid out in the window, and a tap shows one in the next frame
+   * from the bar's worklet, before JS navigates. The other kept tabs are out of sight
+   * (`display: none`) and take JS's switch. Only attached and laid out.
+   */
+  readonly uiSwitch: boolean;
+  /**
    * Freeze a hidden tab's React tree: no renders until it shows again, when
    * the updates it missed render once (#1358). Off by default since #1535: showing a frozen
    * tab again cost each switch about 38 ms of its first frame on the emulator, and a hidden
@@ -58,6 +65,7 @@ const DEFAULT_TAB_SCREENS: TabScreens = {
   detach: true,
   keepLayout: false,
   overlayHome: false,
+  uiSwitch: false,
   freeze: false,
   freezeStacks: true,
   followHidden: false,
@@ -91,8 +99,8 @@ export const defaultTabScreens = (effects: PhoneEffects): TabScreens =>
 /**
  * The choices [value] names, separated by commas or spaces: `detach` or
  * `attach`, `keep-layout` or `display-none`, `freeze` or `thaw`, `freeze-stacks` or
- * `thaw-stacks`, `follow` or `pause`, `home-overlay` or `home-detach`, `retain=<n>`, and `overlay`
- * for `attach,keep-layout`.
+ * `thaw-stacks`, `follow` or `pause`, `home-overlay` or `home-detach`, `ui-switch` or `js-switch`,
+ * `retain=<n>`, and `overlay` for `attach,keep-layout`; `ui-switch` also sets `overlay`.
  * Anything not named, unknown or out of range stays at the default of a phone drawing [effects].
  */
 export const parseTabScreens = (
@@ -107,6 +115,9 @@ export const parseTabScreens = (
     else if (token === "keep-layout" || token === "display-none") {
       screens = { ...screens, keepLayout: token === "keep-layout" };
     } else if (token === "overlay") screens = { ...screens, detach: false, keepLayout: true };
+    else if (token === "ui-switch")
+      screens = { ...screens, detach: false, keepLayout: true, uiSwitch: true };
+    else if (token === "js-switch") screens = { ...screens, uiSwitch: false };
     else if (token === "freeze" || token === "thaw")
       screens = { ...screens, freeze: token === "freeze" };
     else if (token === "freeze-stacks" || token === "thaw-stacks")
@@ -118,9 +129,34 @@ export const parseTabScreens = (
     else if (retain !== undefined && Number(retain) >= 1)
       screens = { ...screens, retain: Number(retain) };
   }
+  // The UI thread switches only tabs attached and laid out.
+  if (screens.detach || !screens.keepLayout) screens = { ...screens, uiSwitch: false };
   // Attached, every tab stays in the window: Home needs no way of its own.
   return screens.detach ? screens : { ...screens, freeze: false, overlayHome: false };
 };
+
+/**
+ * The most tabs the UI thread keeps attached and laid out under `ui-switch` (#1601): Home and the
+ * two latest others. Each keeps its display lists while hidden, and the Xiaomi already sits at
+ * 1.1 GB PSS (#1557), so `perf/memoryGuards.test.ts` holds this.
+ */
+export const ATTACHED_TABS_LIMIT = 3;
+
+/**
+ * Which of the [kept] tabs (latest first, `keepTabs`) stay attached and laid out for the UI thread
+ * to switch (#1601): Home, when kept, and the two latest others, in [kept]'s order. The shown tab
+ * is the latest, so it is always among them.
+ */
+export const attachedTabs = <T extends string>(kept: readonly T[]): readonly T[] => {
+  let others = 0;
+  return kept.filter((tab) => tab === "index" || ++others <= ATTACHED_TABS_LIMIT - 1);
+};
+
+/** The kept tabs the UI thread switches under [screens]: none unless `ui-switch`. */
+export const switchedTabs = <T extends string>(
+  screens: TabScreens,
+  kept: readonly T[],
+): readonly T[] => (screens.uiSwitch ? attachedTabs(kept) : []);
 
 /**
  * Whether [tab] stays in the window, laid out and unseen, while another tab shows: every tab
@@ -142,6 +178,7 @@ export const TAB_SCREENS_CHOICES = [
   "attach",
   "overlay",
   "home-overlay",
+  "ui-switch",
 ] as const;
 export type TabScreensChoice = (typeof TAB_SCREENS_CHOICES)[number];
 
@@ -155,6 +192,8 @@ const CHOICE_TOKENS: Record<TabScreensChoice, string> = {
   overlay: "attach,keep-layout",
   // Home alone; the other tabs as the phone keeps them (#1572).
   "home-overlay": "home-overlay",
+  // Every tab overlaid, Home and the two latest attached, switched from the bar's worklet (#1601).
+  "ui-switch": "ui-switch",
 };
 
 const isChoice = (value: string | null): value is TabScreensChoice =>
@@ -187,6 +226,7 @@ export const describeTabScreens = (screens: TabScreens): string =>
     screens.keepLayout ? "keep-layout" : "display-none",
     ...(screens.detach ? [screens.freeze ? "freeze" : "thaw"] : []),
     ...(screens.overlayHome ? ["home-overlay"] : []),
+    ...(screens.uiSwitch ? ["ui-switch"] : []),
     ...(screens.freezeStacks ? [] : ["thaw-stacks"]),
     ...(screens.followHidden ? ["follow"] : []),
     `retain=${screens.retain}`,

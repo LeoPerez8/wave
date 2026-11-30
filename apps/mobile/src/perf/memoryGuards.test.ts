@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { parseTabScreens } from "@wave/core";
+import { ATTACHED_TABS_LIMIT, parseTabScreens, switchedTabs } from "@wave/core";
 
 import { MODULE_COLLECTIONS } from "./performancePolicy.ts";
 import { mobileSources } from "./sourceAudit.mjs";
@@ -59,10 +59,29 @@ test("a weak phone freezes its hidden tabs, a strong one doesn't, as the measure
   assert.match(sources["chrome/tabEntry.ts"]!, /usePhoneEffects\(\)/);
   assert.match(
     tabs,
-    /renderTabScreens =\s*\(kept: readonly string\[\], screens: TabScreens = TAB_SCREENS\)/,
+    /renderTabScreens =\s*\(\s*kept: readonly string\[\],\s*screens: TabScreens = TAB_SCREENS,/,
   );
   // The startup line names the choice.
   assert.match(sources["app/_layout.tsx"]!, /useEffect\(\(\) => logTabScreens\(\), \[\]\);/);
+});
+
+// #1601: under `ui-switch` the tabs the UI thread switches stay attached with their display lists
+// while hidden; the Xiaomi already sits at 1.1 GB PSS (#1557). Home and the two latest others at
+// most, every other kept tab out of sight, and no phone gets it by default before it measures.
+test("the UI thread's tab switch keeps at most Home and two other tabs attached (#1601)", () => {
+  assert.equal(ATTACHED_TABS_LIMIT, 3);
+  const every = ["library", "songs", "albums", "artists", "index"] as const;
+  assert.deepEqual(switchedTabs(parseTabScreens("ui-switch"), every), [
+    "library",
+    "songs",
+    "index",
+  ]);
+  for (const effects of ["simple", "full"] as const)
+    assert.equal(parseTabScreens(undefined, effects).uiSwitch, false);
+  const tabs = sources["chrome/tabScreens.tsx"]!;
+  assert.match(tabs, /attached \? seen : focused \? styles\.committed : styles\.outOfSight/);
+  assert.match(tabs, /outOfSight: \{ display: "none" \}/);
+  assert.match(tabs, /attached=\{attached\.includes\(name\)\}/);
 });
 
 test("no release build picks how hidden tabs are kept: only a perf comparison bundle does", () => {
