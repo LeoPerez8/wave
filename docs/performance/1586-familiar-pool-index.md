@@ -88,6 +88,24 @@ every launch paid for a pass over all the known non-D songs, even launches that 
 Artist build ran in any of these launches). The second commit (`2493143b3`) moves the index to
 the first build that needs it.
 
-### Second emulator run: index built at the first build (`2493143b3`)
+### Not measured per ticket: for the family session
 
-Pending: queued for a weak slot when this note was written.
+The owner moved emulator measurement to one session per family branch (30 November). The second
+version (`2493143b3`, index built at the first build) was not measured on the emulator. The
+family session should look at:
+
+- **Home mix inputs** (`JS blocked … by Home mix inputs`): the one pass this ticket made slower
+  than 0.93.0 in its first version. With the index off the inputs read, it should be back at or
+  under 0.93.0 (mean 83 ms, max 569 ms over the three rounds above).
+- **Artist mixes build** and **Genre mixes build** blocks, and the WaveTiming lines
+  `Artist mixes rerank done after=` and `Genre mixes rerank done after=`. A rerank runs only when
+  Discover's sliders change, so the session has to move a slider (Discover, New music or the mix
+  sliders) after launch. With no network on the instance, the builds run from the cache.
+- Count passes per launch, not sums: how many mix-input passes a launch runs varies a lot between
+  rounds (10 to 87 here).
+
+Ready scripts in `C:/w/1577-1586-out/`: `session2.sh` (boot `emulator-5586`, install, seed,
+settle, snapshot, three interleaved rounds of 0.93.0, before and after, shut down; run it inside
+`weak-slot-fifo.sh`), `measure.sh` (one cold launch from the snapshot, 240 s on Home; it installs
+with `-r -d`, because the repacked APKs have version code 8502, below 0.93.0's 9900) and
+`parse.sh` (blocks per pass and the "done after=" lines, per run).
