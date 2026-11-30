@@ -976,6 +976,8 @@ export type { FocusedVersion, FocusedVersionEvent } from "./focusedVersion.ts";
 export { startTabSwitch, stepTabSwitch } from "./tabSwitch.ts";
 export type { TabSwitch, TabSwitchEvent, TabSwitchStep } from "./tabSwitch.ts";
 export {
+  ATTACHED_TABS_LIMIT,
+  attachedTabs,
   defaultTabScreens,
   describeTabScreens,
   keepTabs,
@@ -983,6 +985,7 @@ export {
   parseTabScreens,
   readTabScreensChoice,
   sameKeptTabs,
+  switchedTabs,
   TAB_SCREENS_CHOICES,
   tabScreensEffects,
   tabScreensLine,
