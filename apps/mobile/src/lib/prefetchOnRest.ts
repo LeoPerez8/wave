@@ -92,6 +92,12 @@ const listen = (): void => {
 };
 
 /**
+ * Whether a rest's build hasn't reported its route yet. Another `PRELOAD` meanwhile would be
+ * taken for it (`routePreloaded` names no href), so other prefetches wait (#1607).
+ */
+export const restPrefetchReporting = (): boolean => reporting !== null;
+
+/**
  * The finger rested on a tile or row that opens [href]: builds that screen, dropping the one
  * built before. [prepare] runs first: what the screen reads as it mounts (the row the list
  * knew). Returns what a scroll taking the touch calls, to drop it again.
