@@ -37,6 +37,7 @@ const stubs: Record<string, string> = {
     export const setTimingSurface = () => {};
     export const timingTransitionEnd = (id) => mark("end", id);
     export const timingResponse = (id) => mark("response", id);
+    export const timingDispatched = () => mark("dispatch", 0);
     export const timingSurfaceCommitted = (id, ends = true) => {
       mark("response", id);
       requestAnimationFrame(() => {
@@ -77,6 +78,8 @@ test("a tap's Now Playing open stamps its first frame on the frame after the she
   const response = first("response");
   assert.ok(response !== undefined, "the spring's assignment is the response");
   assert.equal(response.frame, 0);
+  // The spring's start is the open's dispatch (#1600), in the tap's own turn.
+  assert.equal(first("dispatch")?.frame, 0, "the spring's start is the dispatch");
   // The sheet's render commits in the tap's own turn: its layout effect runs here.
   sheet.nowPlayingContentCommitted();
   nextFrame();

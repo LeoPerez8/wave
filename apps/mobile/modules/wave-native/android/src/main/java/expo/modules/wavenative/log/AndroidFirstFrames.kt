@@ -38,6 +38,16 @@ class AndroidFirstFrames(
    */
   fun await(id: Int, stampMs: Double, sinceMs: Double? = null) {
     synchronized(lock) { frames.await(id, stampMs, sinceMs) }
+    expireLater(id)
+  }
+
+  /** The UI thread made [id]'s switch at [startedMs]: report its first frame ([FirstFrames.awaitBegun]). */
+  fun awaitBegun(id: Int, startedMs: Double) {
+    synchronized(lock) { frames.awaitBegun(id, startedMs) }
+    expireLater(id)
+  }
+
+  private fun expireLater(id: Int) {
     armedUntil = maxOf(armedUntil, SystemClock.uptimeMillis() + FirstFrames.WAIT_MS)
     main.post(::attach)
     main.postDelayed({

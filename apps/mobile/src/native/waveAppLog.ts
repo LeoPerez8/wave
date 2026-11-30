@@ -43,6 +43,12 @@ declare class WaveAppLogModule extends NativeModule<WaveAppLogEvents> {
    * scheduled since [sinceMs]. Missing in older builds.
    */
   awaitTimingFirstFrame?(id: number, atMs: number, sinceMs?: number): void;
+  /**
+   * The UI thread made step [id]'s switch at [atMs], a worklet's frame time: Android's frame
+   * timing reports the first frame begun at or after it as `timingFirstFrame` (#1600). Missing in
+   * older builds.
+   */
+  awaitTimingUiFrame?(id: number, atMs: number): void;
   takeTimingHitches?(): number[];
   append(text: string): Promise<number>;
   /** Appends at once, on the JS thread, for a fatal error; returns the log's size in bytes. */
