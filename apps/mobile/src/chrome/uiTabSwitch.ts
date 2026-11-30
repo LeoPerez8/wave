@@ -36,6 +36,16 @@ export const shownOnUi = (name: string): boolean => {
   return tab === name;
 };
 
+/**
+ * Whether the tab [name] (kept, not attached) steps aside: the UI thread shows an attached tab
+ * the commit hasn't caught up with.
+ */
+export const coveredOnUi = (name: string): boolean => {
+  "worklet";
+  const seen = seenTab.get();
+  return uiSwitching.get() && seen !== name && attachedOnUi.get().includes(seen);
+};
+
 /** The bar's worklet heard a tap on [tab]: the UI thread shows it now. */
 export const seeTabOnUi = (tab: string): boolean => {
   "worklet";

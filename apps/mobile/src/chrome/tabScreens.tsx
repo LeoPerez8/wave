@@ -43,7 +43,7 @@ import { PageGradientScope } from "@/pageGradient/PageGradient";
 import { PERF_ENABLED, perfMark, registerPerfMeta } from "@/perf/perf";
 import { useThemeColor } from "@/theme/useThemeColor";
 
-import { attachedOnUi, shownOnUi } from "./uiTabSwitch";
+import { attachedOnUi, coveredOnUi, shownOnUi } from "./uiTabSwitch";
 
 /**
  * How hidden tabs are kept (#304), fixed for the session by the phone's measured frame-time verdict
@@ -204,10 +204,11 @@ export function useAttachedOnUi(attached: readonly TabBarTab[]): void {
 }
 
 /**
- * A kept tab under `ui-switch` (#1601), in the window. An [attached] one is laid out under the
- * others, and its opacity, z-order and touches follow the tab the UI thread shows (`shownOnUi`),
- * so a tap on the bar shows it in the next frame with no commit. One kept but not attached is out
- * of sight (`display: none`) until JS's commit [focused]s it. Screen readers follow JS's commit.
+ * A kept tab under `ui-switch` (#1601), in the window. An [attached] one is laid out, and its
+ * opacity and touches follow the tab the UI thread shows (`shownOnUi`), so a tap on the bar shows
+ * it in the next frame with no commit. One kept but not attached is out of sight
+ * (`display: none`) until JS's commit [focused]s it, and steps aside while the UI thread shows an
+ * attached one (`coveredOnUi`). Screen readers follow JS's commit.
  */
 function UiSwitchedTab({
   name,
@@ -220,18 +221,19 @@ function UiSwitchedTab({
   attached: boolean;
   children: ReactNode;
 }) {
+  // No z-order from the UI thread: Fabric reorders siblings by removing and adding them again,
+  // the re-attach this avoids. A tab not shown draws nothing (opacity 0) and takes no touch.
   const seen = useAnimatedStyle(() => {
-    const shows = shownOnUi(name);
+    const shows = attached ? shownOnUi(name) : !coveredOnUi(name);
     return {
       opacity: shows ? 1 : 0,
-      zIndex: shows ? 1 : -1,
       pointerEvents: shows ? ("auto" as const) : ("none" as const),
     };
   });
   return (
     <Animated.View
       collapsable={false}
-      style={[styles.laidOut, attached ? seen : focused ? styles.committed : styles.outOfSight]}
+      style={[styles.laidOut, !attached && !focused && styles.outOfSight, seen]}
       importantForAccessibility={focused ? "auto" : "no-hide-descendants"}
       accessibilityElementsHidden={!focused}
     >
@@ -457,8 +459,6 @@ const styles = StyleSheet.create({
   back: { zIndex: -1 },
   unseen: { opacity: 0 },
   cover: { flex: 1 },
-  // Under `ui-switch` (#1601): a kept tab JS's commit shows that the UI thread doesn't switch, under
-  // an attached one the UI thread shows; and one kept out of sight.
-  committed: { zIndex: 0 },
+  // Under `ui-switch` (#1601): a kept tab neither attached nor shown.
   outOfSight: { display: "none" },
 });

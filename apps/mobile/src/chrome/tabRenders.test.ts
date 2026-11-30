@@ -550,7 +550,7 @@ test("under ui-switch an attached tab shows as the UI thread says, before any co
     assert.equal(ui.seeTabOnUi("library"), true);
     looks = tabs.looks();
     assert.equal(looks.library!.opacity, 1);
-    assert.equal(looks.library!.zIndex, 1);
+    assert.equal(looks.library!.zIndex, undefined);
     assert.equal(looks.index!.opacity, 0);
     assert.equal(looks.index!.pointerEvents, "none");
     // Screen readers follow the commit, which then renders no tab.
@@ -565,8 +565,14 @@ test("under ui-switch an attached tab shows as the UI thread says, before any co
     ui.committedTab.set("albums");
     looks = tabs.looks();
     assert.equal(looks.albums!.display, undefined);
-    assert.equal(looks.albums!.zIndex, 0);
+    assert.equal(looks.albums!.opacity, 1);
     assert.equal(looks.library!.opacity, 0);
+    // Back to an attached tab from the bar: the tab JS shows steps aside before its commit.
+    ui.seeTabOnUi("index");
+    looks = tabs.looks();
+    assert.equal(looks.index!.opacity, 1);
+    assert.equal(looks.albums!.opacity, 0);
+    assert.equal(looks.albums!.pointerEvents, "none");
   } finally {
     await tabs.close();
   }

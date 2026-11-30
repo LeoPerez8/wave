@@ -79,7 +79,10 @@ test("the UI thread's tab switch keeps at most Home and two other tabs attached 
   for (const effects of ["simple", "full"] as const)
     assert.equal(parseTabScreens(undefined, effects).uiSwitch, false);
   const tabs = sources["chrome/tabScreens.tsx"]!;
-  assert.match(tabs, /attached \? seen : focused \? styles\.committed : styles\.outOfSight/);
+  assert.match(
+    tabs,
+    /style=\{\[styles\.laidOut, !attached && !focused && styles\.outOfSight, seen\]\}/,
+  );
   assert.match(tabs, /outOfSight: \{ display: "none" \}/);
   assert.match(tabs, /attached=\{attached\.includes\(name\)\}/);
 });
