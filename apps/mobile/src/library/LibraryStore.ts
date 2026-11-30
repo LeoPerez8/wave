@@ -173,6 +173,8 @@ import {
   mixHistoryPage,
   mixSongs,
   mixArtists,
+  mixSongsInOrder,
+  mixArtistsInOrder,
   mixPlayTotals,
   mixPlayedRecordingKeys,
   mixCredits,
@@ -1635,6 +1637,15 @@ export class LibraryStore extends Context.Service<
      */
     readonly mixSongs: Effect.Effect<ReturnType<typeof mixSongs>, LibraryStoreError>;
     readonly mixArtists: Effect.Effect<ReturnType<typeof mixArtists>, LibraryStoreError>;
+    /**
+     * `mixSongs` and `mixArtists` in the song list's and the artist list's orders, ordered by
+     * SQLite (#1588): Home's mix inputs take them as they come.
+     */
+    readonly mixSongsInOrder: Effect.Effect<ReturnType<typeof mixSongsInOrder>, LibraryStoreError>;
+    readonly mixArtistsInOrder: Effect.Effect<
+      ReturnType<typeof mixArtistsInOrder>,
+      LibraryStoreError
+    >;
     /** Each Library song's counted plays started by [now], summed (`mixHistoryPage`'s rows). */
     readonly mixPlayTotals: (
       now: number,
@@ -2771,6 +2782,8 @@ const make = Effect.gen(function* () {
       attempt("read a mix catalog page", (db) => mixCatalogPage(db, after)),
     mixSongs: attempt("read Home's mix songs", (db) => mixSongs(db)),
     mixArtists: attempt("read Home's mix artists", (db) => mixArtists(db)),
+    mixSongsInOrder: attempt("read Home's mix songs by title", (db) => mixSongsInOrder(db)),
+    mixArtistsInOrder: attempt("read Home's mix artists by name", (db) => mixArtistsInOrder(db)),
     mixPlayTotals: (now) => attempt("read Home's mix play totals", (db) => mixPlayTotals(db, now)),
     mixPlayedRecordingKeys: attempt("read Home's mix played recordings", (db) =>
       mixPlayedRecordingKeys(db),
