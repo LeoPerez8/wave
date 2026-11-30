@@ -14,6 +14,7 @@ import { makeExternalStore } from "@wave/client/externalStore";
 import { LibraryStore } from "@/library/LibraryStore";
 import { type ArtistRow, type SongRow } from "@wave/client";
 import { onLibraryChange } from "@/library/libraryChanges";
+import { homeWork } from "./homeWork";
 import { createKnownVideosRead, readKnownVideos } from "./knownVideosRead";
 import { appRuntime } from "@/library/runtime";
 
@@ -46,6 +47,8 @@ const knownVideos = makeExternalStore<ReadonlySet<string> | null>(null);
  */
 const videoRead = createKnownVideosRead(
   Effect.gen(function* () {
+    // On a weak phone, the one long read waits until the owner stops navigating (#1593).
+    yield* homeWork.quietTurn;
     yield* settledTurnEffect;
     return yield* readKnownVideos(yield* LibraryStore);
   }),
