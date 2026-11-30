@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import * as Effect from "effect/Effect";
 import { runTestPromise, runTestSync } from "../../lib/steppedTesting.ts";
-import { BackgroundWorkName } from "../../lib/stepped.ts";
+import { BackgroundWorkName, capGentleSteps } from "../../lib/stepped.ts";
 import * as Fiber from "effect/Fiber";
 import type { LibraryChange, PlayEvent, YtAlbumSong, YtSong } from "@wave/core";
 import { sql } from "drizzle-orm";
@@ -29,6 +29,9 @@ import {
 import { loadLibraryStore } from "../../../bench/fastAgain/store.ts";
 import { createKeptMixInputs, readMixInputs } from "../../home/mixInputs.ts";
 import type { MixIndexes } from "../../home/mixKnown.ts";
+
+// These tests count the turns work takes, on a clock too fast to end a slice: 512 steps a slice.
+capGentleSteps(512);
 
 const root = fileURLToPath(new URL("../../../../../", import.meta.url));
 

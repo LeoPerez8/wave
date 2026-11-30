@@ -3,11 +3,15 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import * as Effect from "effect/Effect";
 import { runTestPromise, runTestSync } from "../lib/steppedTesting.ts";
+import { capGentleSteps } from "../lib/stepped.ts";
 import { planLinkImport, startPlaylistImport, type YtAlbumSong } from "@wave/core";
 import { loadLibraryStore } from "../../bench/fastAgain/store.ts";
 import { createFastAgainFixture } from "@wave/client/testing/fastAgainFixture";
 import { traceQueries } from "@wave/client/testing";
 import { finishLinkImport } from "./startupJobs.ts";
+
+// These tests count the turns work takes, on a clock too fast to end a slice: 512 steps a slice.
+capGentleSteps(512);
 const root = fileURLToPath(new URL("../../../../", import.meta.url));
 
 test("link imports append ti's songs in 100-song transactions, one per turn, keeping order, stopping on replacement and resuming idempotently", async () => {

@@ -785,6 +785,8 @@ export {
   writeEffectsVerdict,
   writeFullGlassChoice,
 } from "./phoneEffects.ts";
+export { stackTransition } from "./stackTransition.ts";
+export type { StackTransition } from "./stackTransition.ts";
 export type {
   EffectsVerdict,
   FullGlassNotice,
@@ -977,6 +979,7 @@ export {
   defaultTabScreens,
   describeTabScreens,
   keepTabs,
+  overlaidTab,
   parseTabScreens,
   readTabScreensChoice,
   sameKeptTabs,
@@ -1030,6 +1033,7 @@ export type {
   BackgroundWorkOptions,
   BackgroundWorkStats,
   SliceLimits,
+  SteppedStats,
   SliceResult,
 } from "./backgroundWork.ts";
 export { pendingWriteDelay } from "./writePacing.ts";
