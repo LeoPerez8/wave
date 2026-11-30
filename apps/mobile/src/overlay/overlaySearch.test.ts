@@ -36,6 +36,7 @@ const hooks = registerHooks({
   },
 });
 const overlay = await import("./overlay.ts");
+const { runPressedAt } = await import("../motion/pressedRect.ts");
 const { usePlaylistPickerSearch } = await import("../library/usePlaylistPickerSearch.ts");
 const { useOverlayCardFrame } = await import("./useOverlayCardFrame.ts");
 const { emitKeyboard } = await import(native);
@@ -116,6 +117,41 @@ test("Back closes search first; choosing and the veil keep search while dismissi
       for (const entry of entries) overlay.removeOverlay(entry.id);
       renderer!.unmount();
     });
+  }
+});
+
+test("a prepared card's search, opened before the card shows, takes Back first once it opens", () => {
+  const hold = { touchAt: 1000, delayMs: 110, hidden: () => true, shown: () => {} };
+  runPressedAt(
+    { left: 0, top: 200, right: 412, bottom: 256 },
+    () => overlay.openOverlay({ label: "Picker", render: () => null }),
+    { key: 7, hold },
+  );
+  const id = overlay.hostCards().prepared!.id;
+  let closedSearch = 0;
+  let keyboardDismissed = false;
+  const search = {
+    close: () => {
+      closedSearch++;
+      overlay.setOverlaySearch(id, undefined);
+    },
+    dismissKeyboard: () => {
+      keyboardDismissed = true;
+    },
+  };
+  // The content's layout effect runs while the card is still hidden.
+  overlay.setOverlaySearch(id, search);
+  try {
+    assert.equal(overlay.revealPreparedFrom(7), true);
+    assert.equal(overlay.dismissTopOverlay(), true);
+    assert.equal(closedSearch, 1);
+    assert.equal(overlay.isOverlayOpen(), true);
+    overlay.setOverlaySearch(id, search);
+    overlay.closeOverlay(id);
+    assert.equal(keyboardDismissed, true);
+  } finally {
+    overlay.dismissAllOverlays();
+    overlay.removeOverlay(id);
   }
 });
 

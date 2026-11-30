@@ -59,7 +59,8 @@ export function SampleSongRow({ accessibilityHint, onLongPress, behind, ...rest 
     >
       {behind}
       <View importantForAccessibility="no-hide-descendants">
-        <SongRow {...shown} onPress={nothing} onLongPress={onLongPress} />
+        {/* Not prepared during the hold: the Touch sample's fill runs until the delay. */}
+        <SongRow {...shown} onPress={nothing} onLongPress={onLongPress} preparesMenu={false} />
       </View>
     </View>
   );
