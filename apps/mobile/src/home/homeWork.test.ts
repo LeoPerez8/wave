@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
 import * as Effect from "effect/Effect";
+import { HOME_WORK_QUIET } from "@wave/core";
 import { runTestPromise } from "../lib/steppedTesting.ts";
 import type { ScreenSight } from "@wave/client/sight";
 
@@ -170,4 +171,112 @@ test("on a return to Home, its work waits for Home's first frame", async () => {
   draw();
   await setImmediate();
   assert.equal(ran, true, "once Home's first frame is drawn");
+});
+
+/** A clock and timers the test moves by hand, and a finger it puts down and lifts. */
+const quietHost = (weak: boolean) => {
+  let now = 0;
+  let down = false;
+  const timers = new Set<{ at: number; run: () => void }>();
+  const listeners = new Set<() => void>();
+  const finger = (next: boolean) => {
+    down = next;
+    for (const listener of listeners) listener();
+  };
+  return {
+    source: {
+      weak,
+      now: () => now,
+      schedule: (ms: number, run: () => void) => {
+        const timer = { at: now + ms, run };
+        timers.add(timer);
+        return () => {
+          timers.delete(timer);
+        };
+      },
+      finger: {
+        isDown: () => down,
+        subscribe: (listener: () => void) => {
+          listeners.add(listener);
+          return () => {
+            listeners.delete(listener);
+          };
+        },
+      },
+    },
+    /** Moves the clock to [to], running each timer due by then. */
+    advance: async (to: number) => {
+      now = to;
+      for (const timer of [...timers].sort((a, b) => a.at - b.at)) {
+        if (timer.at > now) continue;
+        timers.delete(timer);
+        timer.run();
+      }
+      await setImmediate();
+    },
+    down: () => finger(true),
+    lift: () => finger(false),
+  };
+};
+
+/** Whether [turn] has resumed; the test reads it as it moves the clock. */
+const started = (turn: Effect.Effect<void>) => {
+  const state = { ran: false };
+  void runTestPromise(turn).then(() => (state.ran = true));
+  return state;
+};
+
+test("on a weak phone, Home's work waits out the start delay after Home first settles", async () => {
+  const host = quietHost(true);
+  const work = createHomeWork();
+  work.quietWith(host.source);
+  await host.advance(1_000);
+  work.follow(sightOf(true).sight);
+  const turn = started(work.turn);
+  await host.advance(1_000 + HOME_WORK_QUIET.startDelayMs - 1);
+  assert.equal(turn.ran, false, "inside the start delay");
+  await host.advance(1_000 + HOME_WORK_QUIET.startDelayMs);
+  assert.equal(turn.ran, true, "once the start delay is over");
+});
+
+test("on a weak phone, Home's work takes no turn until the owner stops touching for the quiet time", async () => {
+  const host = quietHost(true);
+  const work = createHomeWork();
+  work.quietWith(host.source);
+  work.follow(sightOf(true).sight);
+  await host.advance(60_000);
+  // A run of tab switches: a tap every second.
+  host.down();
+  const turn = started(work.turn);
+  for (let at = 60_000; at < 65_000; at += 1_000) {
+    host.down();
+    await host.advance(at + 100);
+    host.lift();
+    await host.advance(at + 1_000);
+    assert.equal(turn.ran, false, `between taps, at ${at + 1_000} ms`);
+  }
+  await host.advance(64_100 + HOME_WORK_QUIET.quietMs);
+  assert.equal(turn.ran, true, "once the owner stopped");
+  const stats = work.quietStats();
+  assert.equal(stats.holds, 1);
+  assert.equal(stats.heldMs, 64_100 + HOME_WORK_QUIET.quietMs - 60_000);
+});
+
+test("on a weak phone, someone off Home waiting for the work still opens it at once", async () => {
+  const host = quietHost(true);
+  const work = createHomeWork();
+  work.quietWith(host.source);
+  work.follow(sightOf(false).sight);
+  host.down();
+  assert.equal(await runTestPromise(work.wanted(Effect.as(work.turn, "ran"))), "ran");
+});
+
+test("a strong phone's Home work doesn't wait for quiet", async () => {
+  const host = quietHost(false);
+  const work = createHomeWork();
+  work.quietWith(host.source);
+  work.follow(sightOf(true).sight);
+  host.down();
+  assert.equal(await runTestPromise(Effect.as(work.turn, "ran")), "ran");
+  assert.equal(work.quietStats().holds, 0);
 });
