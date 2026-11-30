@@ -25,7 +25,11 @@ const mount = async (onIntent: () => (() => void) | void) => {
   let renderer: ReactTestRenderer | undefined;
   await act(() => {
     renderer = create(
-      createElement(Press, { onPress: () => {}, onIntent }, createElement("text", null, "Album")),
+      createElement(
+        Press,
+        { onPress: () => {}, onIntent } as unknown as Parameters<typeof Press>[0],
+        createElement("text", null, "Album"),
+      ),
     );
   });
   const pressable = () => renderer!.root.find((node) => (node.type as unknown) === "pressable");
