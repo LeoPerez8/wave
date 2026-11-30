@@ -1,4 +1,4 @@
-import { IconUsers } from "@tabler/icons-react-native";
+import IconUsers from "@tabler/icons-react-native/IconUsers";
 import type { ImportRing } from "@wave/core";
 import { useColorScheme, View, type PressableProps } from "react-native";
 

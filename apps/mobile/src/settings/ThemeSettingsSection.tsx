@@ -1,6 +1,6 @@
 import { useLocalisation } from "@/localisation/localisation";
 import { Canvas, Circle, SweepGradient, vec } from "@shopify/react-native-skia";
-import { IconCheck } from "@tabler/icons-react-native";
+import IconCheck from "@tabler/icons-react-native/IconCheck";
 import {
   isDefaultThemeState,
   themeSwatchRows,

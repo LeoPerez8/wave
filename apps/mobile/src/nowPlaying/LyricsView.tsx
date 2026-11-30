@@ -1,10 +1,8 @@
 import { useLocalisation } from "@/localisation/localisation";
-import {
-  IconLanguage,
-  IconMicrophone2,
-  IconQuoteOff,
-  IconShare3,
-} from "@tabler/icons-react-native";
+import IconLanguage from "@tabler/icons-react-native/IconLanguage";
+import IconMicrophone2 from "@tabler/icons-react-native/IconMicrophone2";
+import IconQuoteOff from "@tabler/icons-react-native/IconQuoteOff";
+import IconShare3 from "@tabler/icons-react-native/IconShare3";
 import {
   MAX_SHARED_LYRIC_LINES,
   currentLyricIndex,

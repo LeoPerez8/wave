@@ -1,5 +1,5 @@
 import type { FirstRunAnswer } from "@wave/core";
-import { IconMusic } from "@tabler/icons-react-native";
+import IconMusic from "@tabler/icons-react-native/IconMusic";
 import { Text, View } from "react-native";
 
 import { CELL } from "@/catalog/grid";

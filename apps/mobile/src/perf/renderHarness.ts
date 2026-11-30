@@ -8,9 +8,9 @@
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire, registerHooks } from "node:module";
 
-import { stubModule } from "./reactCompilerBuilds.ts";
+import { iconStubs, stubModule } from "./reactCompilerBuilds.ts";
 
-export { stubModule };
+export { iconStubs, stubModule };
 
 const expoRequire = createRequire(createRequire(import.meta.url).resolve("expo/package.json"));
 const presetRequire = createRequire(expoRequire.resolve("babel-preset-expo"));
@@ -109,10 +109,11 @@ export const nativeStubs = (): Record<string, string> => ({
     export const withUniwind = component => component;
     export const useCSSVariable = names => names.map(() => "#ffffff");
   `),
-  "@tabler/icons-react-native": stubModule(`
-    export const IconCircle = "IconCircle", IconCircleCheckFilled = "IconCircleCheckFilled";
-    export const IconMusic = "IconMusic";
-  `),
+  ...iconStubs({
+    IconCircle: "IconCircle",
+    IconCircleCheckFilled: "IconCircleCheckFilled",
+    IconMusic: "IconMusic",
+  }),
 });
 
 /**

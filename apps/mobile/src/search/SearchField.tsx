@@ -1,5 +1,7 @@
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
-import { IconMicrophone, IconSearch, IconX } from "@tabler/icons-react-native";
+import IconMicrophone from "@tabler/icons-react-native/IconMicrophone";
+import IconSearch from "@tabler/icons-react-native/IconSearch";
+import IconX from "@tabler/icons-react-native/IconX";
 import { type ComponentRef, type Ref, useState } from "react";
 import { StyleSheet, TextInput, View } from "react-native";
 

@@ -8,6 +8,7 @@ import { runTestSync } from "../lib/steppedTesting.ts";
 import { capGentleSteps } from "../lib/stepped.ts";
 
 import { readArtistGraph, type ArtistGraphReads } from "./artistGraph.ts";
+import { graphPlaysAfterOf } from "./graphPlaysTesting.ts";
 
 // These tests count the turns work takes, on a clock too fast to end a slice: 512 steps a slice.
 capGentleSteps(512);
@@ -67,10 +68,13 @@ const store = (counts: { reads: number }, catalog: CatalogSong[] = []): ArtistGr
     },
   ]),
   mixCreditNames: Effect.succeed([]),
-  graphPlays: Effect.succeed([
-    { ...play("1", 0), artists: ["Massive Attack"] },
-    { ...play("2", 4 * MINUTE), artists: ["Burial", "Kode9"] },
-  ]),
+  graphPlaysAfter: (after) =>
+    Effect.succeed(
+      graphPlaysAfterOf([
+        { ...play("1", 0), artists: ["Massive Attack"] },
+        { ...play("2", 4 * MINUTE), artists: ["Burial", "Kode9"] },
+      ])(after),
+    ),
 });
 
 describe("the artist graph the app derives", () => {
@@ -102,9 +106,12 @@ describe("the artist graph the app derives", () => {
             mixCreditNames: Effect.succeed(
               Array.from({ length: credits }, (_, i) => `Artist ${i}, Band ${i}`),
             ),
-            graphPlays: Effect.succeed([
-              { ...play("1", 0), artists: ["Artist 1, Band 1"], streamed: true },
-            ]),
+            graphPlaysAfter: (after) =>
+              Effect.succeed(
+                graphPlaysAfterOf([
+                  { ...play("1", 0), artists: ["Artist 1, Band 1"], streamed: true },
+                ])(after),
+              ),
           },
           between,
         ),

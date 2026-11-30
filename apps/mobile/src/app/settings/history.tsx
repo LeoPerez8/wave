@@ -11,7 +11,7 @@ import {
   type ListeningHistoryRowState,
 } from "@wave/core";
 import type { LegendListRef } from "@legendapp/list/react-native";
-import { IconClockPin } from "@tabler/icons-react-native";
+import IconClockPin from "@tabler/icons-react-native/IconClockPin";
 import { router, useLocalSearchParams } from "expo-router";
 import {
   cloneElement,

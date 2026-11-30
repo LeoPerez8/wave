@@ -1,5 +1,7 @@
 import { useLocalisation } from "@/localisation/localisation";
-import { IconSwipeLeft, IconSwipeRight, type Icon } from "@tabler/icons-react-native";
+import type { Icon } from "@tabler/icons-react-native";
+import IconSwipeLeft from "@tabler/icons-react-native/IconSwipeLeft";
+import IconSwipeRight from "@tabler/icons-react-native/IconSwipeRight";
 import {
   SWIPE_CHOICES,
   swipeChoiceLabelFor,

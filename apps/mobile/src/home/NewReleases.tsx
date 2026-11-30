@@ -1,7 +1,7 @@
 import { YtMusicError } from "@/ytmusic/YtMusic";
 import { useLocalisation } from "@/localisation/localisation";
 import { openAlbumActions } from "@/playback/ActionsMenu";
-import { IconPlayerPlay } from "@tabler/icons-react-native";
+import IconPlayerPlay from "@tabler/icons-react-native/IconPlayerPlay";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import {

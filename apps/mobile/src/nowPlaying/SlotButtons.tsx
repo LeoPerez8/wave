@@ -1,16 +1,14 @@
 import { useLocalisation } from "@/localisation/localisation";
-import {
-  IconCircleMinus,
-  IconDownload,
-  IconListNumbers,
-  IconPlaylistAdd,
-  IconPlus,
-  IconQuote,
-  IconRepeat,
-  IconRepeatOnce,
-  IconShare3,
-  IconZzz,
-} from "@tabler/icons-react-native";
+import IconCircleMinus from "@tabler/icons-react-native/IconCircleMinus";
+import IconDownload from "@tabler/icons-react-native/IconDownload";
+import IconListNumbers from "@tabler/icons-react-native/IconListNumbers";
+import IconPlaylistAdd from "@tabler/icons-react-native/IconPlaylistAdd";
+import IconPlus from "@tabler/icons-react-native/IconPlus";
+import IconQuote from "@tabler/icons-react-native/IconQuote";
+import IconRepeat from "@tabler/icons-react-native/IconRepeat";
+import IconRepeatOnce from "@tabler/icons-react-native/IconRepeatOnce";
+import IconShare3 from "@tabler/icons-react-native/IconShare3";
+import IconZzz from "@tabler/icons-react-native/IconZzz";
 import type { NowPlayingAction, NowPlayingSlot } from "@wave/core";
 import { useCallback, type ComponentType } from "react";
 import { View, type AccessibilityActionEvent } from "react-native";

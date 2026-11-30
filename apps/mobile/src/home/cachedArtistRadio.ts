@@ -2,7 +2,7 @@
 import { catalogSeedKey } from "@wave/core";
 import * as Effect from "effect/Effect";
 import type { SongRadioPage } from "../playback/songRadioSession.ts";
-import type { createRadioPageCatalog } from "../ytmusic/radioPageCatalog.ts";
+import type { RadioPageCatalog } from "../ytmusic/radioPageCatalog.ts";
 import { sharedRead, type SharedRead } from "../lib/sharedRead.ts";
 import { withRadioDeadline } from "../lib/radioDeadline.ts";
 
@@ -15,7 +15,7 @@ export const createCachedArtistRadioReader = <E, R, RN>({
   live,
   note,
 }: {
-  readonly cache: Pick<ReturnType<typeof createRadioPageCatalog>, "getFresh" | "put">;
+  readonly cache: Pick<RadioPageCatalog, "getFresh" | "put">;
   readonly live: (artist: Artist) => Effect.Effect<SongRadioPage | null, E, R>;
   readonly note: (name: string, page: SongRadioPage) => Effect.Effect<void, never, RN>;
 }) => {
@@ -26,7 +26,7 @@ export const createCachedArtistRadioReader = <E, R, RN>({
   ): Effect.Effect<SongRadioPage | null, unknown, R | RN> =>
     Effect.gen(function* () {
       const id = artistRadioCacheId(artist.name);
-      const cached = cache.getFresh(id);
+      const cached = yield* cache.getFresh(id);
       if (cached !== null) {
         noteRead?.("cache");
         return cached;
@@ -37,7 +37,7 @@ export const createCachedArtistRadioReader = <E, R, RN>({
           Effect.gen(function* () {
             const page = yield* withRadioDeadline(live(artist), MIX_RADIO_DEADLINE_MS);
             if (page !== null) {
-              cache.put(id, page);
+              yield* cache.put(id, page);
               yield* Effect.forkDetach(note(artist.name, page));
             }
             return page;

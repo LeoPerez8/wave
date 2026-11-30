@@ -1,4 +1,4 @@
-import { IconPlus } from "@tabler/icons-react-native";
+import IconPlus from "@tabler/icons-react-native/IconPlus";
 import {
   checkPlaylistName,
   confirmPlaylistDeletion,

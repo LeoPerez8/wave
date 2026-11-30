@@ -1,4 +1,4 @@
-import { IconPlayerPlay } from "@tabler/icons-react-native";
+import IconPlayerPlay from "@tabler/icons-react-native/IconPlayerPlay";
 import { listActionsForms, type ListActionsRoom, type YtPick } from "@wave/core";
 import { useState, type ComponentType, type ReactNode } from "react";
 import { Text, View, type LayoutChangeEvent } from "react-native";

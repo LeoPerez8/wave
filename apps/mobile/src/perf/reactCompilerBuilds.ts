@@ -14,6 +14,18 @@ import { fileURLToPath } from "node:url";
 export const stubModule = (source: string): string =>
   `data:text/javascript,${encodeURIComponent(source)}`;
 
+/**
+ * Stubs for Tabler icons, which the app imports one module each (#1592): [icons] maps an icon's
+ * name to the host component it renders as.
+ */
+export const iconStubs = (icons: Readonly<Record<string, string>>): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(icons).map(([name, host]) => [
+      `@tabler/icons-react-native/${name}`,
+      stubModule(`export default ${JSON.stringify(host)};`),
+    ]),
+  );
+
 interface Babel {
   readonly transformSync: (
     code: string,

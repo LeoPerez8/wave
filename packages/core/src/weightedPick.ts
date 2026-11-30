@@ -18,16 +18,26 @@ export const pickWeighted = <T>(
   weight: (item: T) => number,
   random: RandomSource,
 ): T[] => {
-  const left = items.map((item) => ({ item, weight: weight(item) }));
+  // One typed array of weights and a bitmap of the picked: no object per
+  // item and no splice. The total is summed again per pick in the same order,
+  // so the draws equal those of an object per item to the last bit.
+  const weights = new Float64Array(items.length);
+  for (let at = 0; at < items.length; at++) weights[at] = weight(items[at]!);
+  const taken = new Uint8Array(items.length);
   const picked: T[] = [];
-  while (picked.length < count && left.length > 0) {
-    const total = left.reduce((sum, entry) => sum + entry.weight, 0);
-    let at = random() * total;
-    let index = left.findIndex((entry) => (at -= entry.weight) < 0);
-    // Rounding can leave a sliver past the last one: that's the last one.
-    if (index === -1) index = left.length - 1;
-    const [entry] = left.splice(index, 1);
-    if (entry !== undefined) picked.push(entry.item);
+  while (picked.length < count && picked.length < items.length) {
+    let total = 0;
+    for (let at = 0; at < weights.length; at++) if (taken[at] === 0) total += weights[at]!;
+    let left = random() * total;
+    let index = -1;
+    for (let at = 0; at < weights.length; at++) {
+      if (taken[at] === 1) continue;
+      // Rounding can leave a sliver past the last one: that's the last one.
+      index = at;
+      if ((left -= weights[at]!) < 0) break;
+    }
+    taken[index] = 1;
+    picked.push(items[index]!);
   }
   return picked;
 };

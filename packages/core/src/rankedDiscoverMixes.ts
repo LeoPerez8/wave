@@ -2,10 +2,11 @@
 import { finishSteps } from "./buildSteps.ts";
 import type { DiscoverLibrarySong, DiscoverMixSeed } from "./discoverMixes.ts";
 import type { DiscoverMixPoolSources } from "./discoverMixLevels.ts";
-import { discoverMixesOfRadiosSteps } from "./discoverMixRadios.ts";
+import { discoverMixesOfRadiosSteps, type DiscoverMixRead } from "./discoverMixRadios.ts";
 import type { MixSliders } from "./mixSliders.ts";
-import { rankedDiscoverMixRead } from "./radioMixes.ts";
+import { rankedDiscoverMixReadSteps } from "./radioMixes.ts";
 import type { RadioRankingPage, RadioRankingSources } from "./radioRanking.ts";
+import type { YtAlbumSong } from "./ytDiscover.ts";
 
 export interface DiscoverSeedPages {
   readonly seed: DiscoverMixSeed;
@@ -27,22 +28,21 @@ export function* rankedDiscoverMixesSteps<L extends DiscoverLibrarySong>(
   sliders: MixSliders,
   avoid?: ReadonlySet<string>,
 ) {
-  const ranked = reads.flatMap(({ seed, pages }) =>
-    pages.length === 0
-      ? []
-      : [
-          rankedDiscoverMixRead(
-            seed,
-            { ...sources, pages },
-            {
-              ...sliders,
-              ...(seed.kind === "artist"
-                ? { profile: sources.profileOf?.(seed.name) ?? null }
-                : {}),
-            },
-          ),
-        ],
-  );
+  const ranked: DiscoverMixRead<YtAlbumSong & { readonly video: boolean }>[] = [];
+  // A step per song ranked, seed after seed: no seed's whole ranking in one step (#1582).
+  for (const { seed, pages } of reads) {
+    if (pages.length === 0) continue;
+    ranked.push(
+      yield* rankedDiscoverMixReadSteps(
+        seed,
+        { ...sources, pages },
+        {
+          ...sliders,
+          ...(seed.kind === "artist" ? { profile: sources.profileOf?.(seed.name) ?? null } : {}),
+        },
+      ),
+    );
+  }
   return yield* discoverMixesOfRadiosSteps(ranked, {
     known: sources.known,
     library: {

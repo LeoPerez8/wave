@@ -1,5 +1,5 @@
 import { artistInitial } from "@wave/core";
-import { IconUser } from "@tabler/icons-react-native";
+import IconUser from "@tabler/icons-react-native/IconUser";
 import { Image } from "expo-image";
 import { Image as SoftwareImage, PixelRatio, Text, View } from "react-native";
 

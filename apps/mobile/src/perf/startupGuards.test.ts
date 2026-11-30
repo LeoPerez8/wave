@@ -134,7 +134,9 @@ test("mood features are read only for a session with a mood, never on Home's sta
   let reads = 0;
   for (const path of files) {
     const source = read(path);
-    for (const match of source.matchAll(/\.(djMoodFeatures|djLibraryMoodFeatures)\(/g)) {
+    for (const match of source.matchAll(
+      /\.(djMoodFeatures|djCatalogMoodFeatures|djLibraryMoodFeatures)\(/g,
+    )) {
       reads++;
       // The read sits in the empty-mood branch's other arm: `mood.length === 0 ? new Map() : …`.
       const before = source.slice(Math.max(0, match.index - 240), match.index);

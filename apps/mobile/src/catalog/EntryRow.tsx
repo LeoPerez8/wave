@@ -1,6 +1,6 @@
 import { formatNumber } from "@wave/core";
 import { useLocalisation } from "@/localisation/localisation";
-import { IconCheck } from "@tabler/icons-react-native";
+import IconCheck from "@tabler/icons-react-native/IconCheck";
 import { useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import Animated, {

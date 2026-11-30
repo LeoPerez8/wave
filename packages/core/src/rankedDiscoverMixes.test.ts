@@ -6,6 +6,7 @@ import {
   discoverMixName,
   mixKnownSongs,
   rankedDiscoverMixes,
+  rankedDiscoverMixesSteps,
   type DiscoverMixSeed,
   type YtAlbumSong,
 } from "./index.ts";
@@ -92,4 +93,25 @@ test("a mix is named after its seed artist, or its genre family with capital ini
   assert.equal(discoverMixName(portishead), "Portishead");
   assert.equal(discoverMixName({ name: "hip hop", genre: "hip hop" }), "Hip Hop");
   assert.equal(discoverMixName(electronic), "Electronic");
+});
+
+test("each seed's songs are ranked a step at a time, not all before the first step", () => {
+  const scored: string[] = [];
+  const steps = rankedDiscoverMixesSteps(
+    [portishead, { ...portishead, id: "artist:tricky", name: "Tricky" }].map((seed, n) => ({
+      seed,
+      pages: [{ id: seed.name, artists: [seed.name], songs: run(`s${n}-`, 20, "Massive Attack") }],
+    })),
+    {
+      library,
+      known,
+      popularityOf: (videoId) => {
+        scored.push(videoId);
+        return 0;
+      },
+    },
+    { faithfulness: 3, popularity: 1 },
+  );
+  steps.next();
+  assert.ok(scored.length <= 1, `the first step scored ${scored.length} songs`);
 });

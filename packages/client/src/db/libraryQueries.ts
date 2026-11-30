@@ -4,7 +4,7 @@ import type { LibraryDatabase } from "./database.ts";
 import type { ArtistRow, GenreDetail } from "../types.ts";
 import type { CreditSplits } from "./credits.ts";
 import * as schema from "./schema.ts";
-import { filePath, hasFile, trackArtistIds, withFile, trackQuery, BY_TITLE } from "./tracks.ts";
+import { filePath, hasFile, trackArtistIds, withFile, songRows, BY_TITLE_SQL } from "./tracks.ts";
 import { leaveFiles } from "./missingSongs.ts";
 import { pruneOrphans } from "./save.ts";
 import { selectArtists } from "./artists.ts";
@@ -249,7 +249,5 @@ export const listGenres = (db: Database) => {
     .all();
 };
 
-export const listSongs = (db: Database) =>
-  trackQuery(db)
-    .orderBy(...BY_TITLE)
-    .all();
+/** Every Library song by title (`BY_TITLE`), as `trackQuery` gives them, in one raw statement. */
+export const listSongs = (db: Database) => songRows(db, "library", BY_TITLE_SQL);

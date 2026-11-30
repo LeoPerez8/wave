@@ -11,6 +11,7 @@ import {
   playlistPlayback,
   readPlaylistEntrySong,
   readPlaylistYtSong,
+  readPlaylistYtSongValue,
   UNAVAILABLE_ENTRY_ACTION_LABELS,
   unavailableEntryActionLabel,
   playlistSongsLine,
@@ -203,6 +204,21 @@ describe("writePlaylistYtSong / readPlaylistYtSong", () => {
     assert.equal(readPlaylistYtSong("null"), null);
     assert.equal(readPlaylistYtSong(JSON.stringify({ title: "No id", artists: [] })), null);
     assert.equal(readPlaylistYtSong(JSON.stringify({ ...yt("a"), artists: "Justice" })), null);
+  });
+});
+
+describe("readPlaylistYtSongValue", () => {
+  test("a parsed song reads as the stored string of it does", () => {
+    const song = yt("a", { artists: ["Justice", "Tame Impala"], explicit: true });
+    assert.deepEqual(readPlaylistYtSongValue(JSON.parse(writePlaylistYtSong(song))), song);
+    assert.deepEqual(readPlaylistYtSongValue({ ...yt("a"), progress: 0.5, video: true }), yt("a"));
+  });
+
+  test("a parsed value that isn't a song reads as nothing", () => {
+    assert.equal(readPlaylistYtSongValue(null), null);
+    assert.equal(readPlaylistYtSongValue("a"), null);
+    assert.equal(readPlaylistYtSongValue({ title: "No id", artists: [] }), null);
+    assert.equal(readPlaylistYtSongValue({ ...yt("a"), artists: "Justice" }), null);
   });
 });
 

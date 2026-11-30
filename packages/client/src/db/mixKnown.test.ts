@@ -7,6 +7,7 @@ import { eq, sql } from "drizzle-orm";
 
 import {
   noteStreamedSong,
+  selectKnownAmong,
   selectKnownVideos,
   selectPlaylistedSongs,
   selectStreamedSongs,
@@ -153,7 +154,7 @@ describe("The videos the owner knows now, for re-blending mixes", () => {
 });
 
 describe("The videos the owner knows, in pages", () => {
-  test("a thousand-entry playlist reads whole, one statement a source (#1351)", () => {
+  test("a thousand-entry playlist reads whole, in one statement (#1351, #1583)", () => {
     createPlaylist(
       db,
       "Long",
@@ -164,6 +165,84 @@ describe("The videos the owner knows, in pages", () => {
     const traced = traceQueries(db, () => selectKnownVideos(db));
     assert.equal(traced.result.length, 1_001);
     assert.equal(new Set(traced.result).size, 1_001);
-    assert.equal(traced.queries.length, 4);
+    assert.equal(traced.queries.length, 1);
+  });
+});
+
+describe("Which of a few videos the owner knows (#1583)", () => {
+  const seedKnown = () => {
+    noteStreamedSong(db, yt("streamed"), 1_000);
+    createPlaylist(db, "Mine", [{ source: "stream", song: yt("listed") }], 2_000);
+    const gone = createPlaylist(db, "Gone", [{ source: "stream", song: yt("gone") }], 2_500);
+    deletePlaylist(db, gone.playlistId, 2_600);
+    const played = addTrack(db, { title: "Played" });
+    const listedTrack = addTrack(db, { title: "Listed" });
+    const untouched = addTrack(db, { title: "Untouched" });
+    for (const [id, videoId] of [
+      [played, "dl-played"],
+      [listedTrack, "dl-listed"],
+      [untouched, "dl-untouched"],
+    ] as const)
+      db.run(sql`UPDATE tracks SET video_id = ${videoId} WHERE id = ${id}`);
+    playTrack(played, 3_000);
+    createPlaylist(db, "Other", [{ source: "library", trackId: listedTrack }], 4_000);
+    recordPlay(
+      db,
+      {
+        trackId: "yt:recorded",
+        context: null,
+        startedAt: 5_000,
+        listenedMs: 1_000,
+        durationMs: 200_000,
+        endReason: "skipped",
+        counted: false,
+        source: "phone",
+      },
+      false,
+      yt("recorded"),
+    );
+  };
+
+  test("are the asked videos among those the whole read gives, and only those", () => {
+    seedKnown();
+    const asked = [
+      "streamed",
+      "listed",
+      "gone",
+      "dl-played",
+      "dl-listed",
+      "dl-untouched",
+      "recorded",
+      "never",
+      "listed",
+    ];
+    const whole = new Set(selectKnownVideos(db));
+    assert.deepEqual(
+      selectKnownAmong(db, asked).toSorted(),
+      [...new Set(asked.filter((video) => whole.has(video)))].toSorted(),
+    );
+    assert.deepEqual(selectKnownAmong(db, []), []);
+  });
+
+  test("one statement, its rows the hits, the playlists answered from their video index", () => {
+    seedKnown();
+    createPlaylist(
+      db,
+      "Long",
+      Array.from({ length: 500 }, (_, i) => ({ source: "stream" as const, song: yt(`v${i}`) })),
+      6_000,
+    );
+    const traced = traceQueries(db, () => selectKnownAmong(db, ["v1", "v2", "never", "streamed"]));
+    assert.deepEqual(traced.result.toSorted(), ["streamed", "v1", "v2"]);
+    assert.equal(traced.queries.length, 1);
+    const [query] = traced.queries;
+    assert.equal(query!.rows, 3);
+    const plan = query!.plan.join(" | ");
+    assert.match(plan, /playlist_items USING (COVERING )?INDEX playlist_items_video_idx/, plan);
+    assert.doesNotMatch(
+      plan,
+      /SCAN (playlist_items|tracks|streamed_songs|streamed_totals)\b/,
+      plan,
+    );
   });
 });

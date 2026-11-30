@@ -1,4 +1,4 @@
-import { IconDots } from "@tabler/icons-react-native";
+import IconDots from "@tabler/icons-react-native/IconDots";
 import { IconButton } from "@/components/IconButton";
 import { restoreGraveyardItem, forgetGraveyardItems } from "@/library/playlists";
 import { currentLocalisation } from "@/localisation/localisation";

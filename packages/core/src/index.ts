@@ -17,6 +17,7 @@ export type { LibraryTrack, RawTrack } from "./library.ts";
 export {
   creditSplitter,
   creditSplitterSteps,
+  internedCreditSplit,
   respreadDeletedSongs,
   splitCredit,
 } from "./credits.ts";
@@ -35,7 +36,13 @@ export type {
 } from "./streamedCredits.ts";
 export { rankEntityPlays, rankEntityPlaysSteps } from "./stats.ts";
 export type { EntityPlayTotals } from "./stats.ts";
-export { KEPT_BLOCK_DAYS, KEPT_DAY_MS, keptTotalsPlan, playBuckets } from "./keptPlayTotals.ts";
+export {
+  EVERY_PLAY,
+  KEPT_BLOCK_DAYS,
+  KEPT_DAY_MS,
+  keptTotalsPlan,
+  playBuckets,
+} from "./keptPlayTotals.ts";
 export type { KeptRange, KeptTotalsPlan } from "./keptPlayTotals.ts";
 export { mergeCountedPlays, mergeCountedPlaysSteps } from "./countedPlays.ts";
 export type {
@@ -1773,6 +1780,7 @@ export {
   unavailableEntryView,
   unavailableSearchQuery,
   readPlaylistYtSong,
+  readPlaylistYtSongValue,
   isUnsearchedTrackId,
   queueSongTrackId,
   readUnsearchedTrackId,
@@ -2455,7 +2463,7 @@ export {
 } from "./explicitPlayback.ts";
 export type { ExplicitPlayback } from "./explicitPlayback.ts";
 export type { PassOver } from "./queue.ts";
-export { discoverMixKeep } from "./discoverMixLevels.ts";
+export { discoverMixKeep, discoverMixesNewVideos } from "./discoverMixLevels.ts";
 export type { DiscoverMixKeep } from "./discoverMixLevels.ts";
 export {
   nowPlayingDownload,
@@ -2798,11 +2806,18 @@ export { randomMagicQueuePicks } from "./randomMagicQueuePicks.ts";
 export type { MagicQueuePool, MagicQueueSeedId } from "./randomMagicQueuePicks.ts";
 export {
   MAGIC_QUEUE_PAGES,
+  MAGIC_QUEUE_SAMPLE,
+  magicQueueDrawsEvenly,
   magicQueuePages,
+  magicQueueSampleAsks,
   magicQueuePopularitySteps,
   redrawMagicQueuePage,
 } from "./magicQueuePages.ts";
-export type { MagicQueuePagesDraw, MagicQueuePagesPool } from "./magicQueuePages.ts";
+export type {
+  MagicQueuePagesDraw,
+  MagicQueuePagesPool,
+  MagicQueueVideoSample,
+} from "./magicQueuePages.ts";
 export {
   magicQueueMixPicks,
   magicQueueRow,
@@ -2845,7 +2860,9 @@ export { MIX_MOST } from "./discoverMixes.ts";
 export {
   CATALOG_MOST,
   CATALOG_UNSEEN_MS,
+  CATALOG_PRUNE_EVERY_MS,
   catalogLeaving,
+  catalogPruneDue,
   catalogSeedKey,
   catalogSeen,
 } from "./candidateCatalog.ts";
@@ -3108,17 +3125,36 @@ export {
 export {
   rankRadioSongs,
   rankRadioSongsSteps,
+  radioRankingLibrary,
+  radioRankingLibrarySteps,
   radioRankingBatch,
   type RadioRankingPage,
   type RadioRankingSeed,
   type RadioRankingSources,
   type RadioRankingOptions,
+  type RadioRankingLibrary,
+  type RadioRankingLibrarySources,
   type RankedRadioSong,
 } from "./radioRanking.ts";
 
-export { rankedDiscoverMixRead } from "./radioMixes.ts";
+export {
+  popularityLean,
+  popularityWanted,
+  radioCountPopularity,
+  radioPopularity,
+} from "./radioPopularity.ts";
+export type { RadioCount } from "./radioPopularity.ts";
+export { rankedDiscoverMixRead, rankedDiscoverMixReadSteps } from "./radioMixes.ts";
 export { rankedDiscoverMixes, rankedDiscoverMixesSteps } from "./rankedDiscoverMixes.ts";
-export { RADIO_CACHE_FRESH_MS, radioCacheFresh } from "./radioCache.ts";
+export {
+  RADIO_CACHE_FRESH_MS,
+  radioCacheFresh,
+  radioPagesTrim,
+  readRadioPage,
+  writeRadioPage,
+  type RadioCachePage,
+  type RadioPageRow,
+} from "./radioCache.ts";
 export {
   listeningHistoryDays,
   findListeningHistory,
@@ -3739,3 +3775,17 @@ export type {
   PrebuildState,
   PrebuiltLimits,
 } from "./prebuiltDestinations.ts";
+export {
+  familyNonD,
+  mixPoolIndexFits,
+  mixPoolIndexOfSteps,
+  mixPoolIndexSteps,
+  mixPoolKeep,
+} from "./mixPoolIndex.ts";
+export type {
+  FamilyNonD,
+  FamilyNonDWalk,
+  MixPoolIndex,
+  MixPoolKeep,
+  MixPoolRows,
+} from "./mixPoolIndex.ts";

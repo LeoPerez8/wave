@@ -1,4 +1,5 @@
-import { IconCircle, IconCircleCheckFilled } from "@tabler/icons-react-native";
+import IconCircle from "@tabler/icons-react-native/IconCircle";
+import IconCircleCheckFilled from "@tabler/icons-react-native/IconCircleCheckFilled";
 import { View } from "react-native";
 
 import { useThemeColor } from "@/theme/useThemeColor";

@@ -302,3 +302,28 @@ test("radio seeds and ranking signals survive a saved Magic Queue and old sessio
   assert.equal(parseMagicSession(legacy)?.radioSeed, undefined);
   assert.equal(parseMagicSession(legacy)?.radioSignals, undefined);
 });
+
+test("popularity is asked for only when the Popularity slider leans, and ranks the same as none at the default", () => {
+  const asked: string[] = [];
+  const popularityOf = (videoId: string) => {
+    asked.push(videoId);
+    return videoId === "third" ? 1 : 0;
+  };
+  const plain = rankRadioSongs({ artists: ["Seed"] }, { pages: [page] });
+  const atDefault = rankRadioSongs(
+    { artists: ["Seed"] },
+    { pages: [page], popularityOf },
+    { popularity: 3 },
+  );
+  assert.deepEqual(asked, []);
+  assert.deepEqual(atDefault, plain);
+  const leaning = rankRadioSongs(
+    { artists: ["Seed"] },
+    { pages: [page], popularityOf },
+    { popularity: 1 },
+  );
+  assert.deepEqual(asked, ["first", "second", "third"]);
+  const third = (ranked: readonly { trackId: string; score: number }[]) =>
+    ranked.find(({ trackId }) => trackId === "yt:third")!.score;
+  assert.equal(third(leaning), third(plain) + 1);
+});
