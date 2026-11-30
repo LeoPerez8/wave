@@ -20,6 +20,17 @@ export const playBuckets = (startedAt: number): { day: number; block: number } =
   return { day, block: Math.floor(day / KEPT_BLOCK_DAYS) };
 };
 
+/**
+ * Every play, however recent (#1589): all time, ending at the last moment a
+ * `Date` can hold, which is the last of a whole kept block. Its plan reads
+ * the kept blocks alone, the same rows at any time, so a read of it is the
+ * same statement each run (the read replay fetches it ahead) where all time
+ * up to now changes its end every millisecond. Plays are kept as they're
+ * written, so it holds what all time up to now holds, and plays a phone with
+ * its clock ahead stamped in the future too.
+ */
+export const EVERY_PLAY: StatsWindow = { from: null, to: 8_640_000_000_000_000 - 1 };
+
 /** An inclusive range: of block or day numbers, or of play start times. */
 export interface KeptRange {
   readonly from: number;

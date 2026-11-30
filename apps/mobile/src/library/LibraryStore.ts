@@ -194,6 +194,8 @@ import {
   graphSimilarPage,
   graphPlayPage,
   graphPlays,
+  graphPlaysAfter,
+  mixCatalogOf,
   type GraphPage,
   type GraphPlay,
   type GraphPlayCursor,
@@ -1680,6 +1682,14 @@ export class LibraryStore extends Context.Service<
     ) => Effect.Effect<GraphPage<GraphPlay, GraphPlayCursor>, LibraryStoreError>;
     /** Every play as the artist graph reads it, in one read (Home's mix build, #1351). */
     readonly graphPlays: Effect.Effect<readonly GraphPlay[], LibraryStoreError>;
+    /** The plays after [after] as the kept artist graph takes them in, in one read (#1587). */
+    readonly graphPlaysAfter: (
+      after: GraphPlayCursor,
+    ) => Effect.Effect<ReturnType<typeof graphPlaysAfter>, LibraryStoreError>;
+    /** The catalog songs [videoIds] with their radios, as a kept catalog reads them again (#1587). */
+    readonly mixCatalogOf: (
+      videoIds: readonly string[],
+    ) => Effect.Effect<ReturnType<typeof mixCatalogOf>, LibraryStoreError>;
     readonly candidateCatalog: Effect.Effect<readonly CatalogSong[], LibraryStoreError>;
     /** How many radios brought each of [videoIds], grouped in one read (`radioPopularity`, #1582). */
     readonly candidateRadioCounts: (
@@ -1819,6 +1829,39 @@ const make = Effect.gen(function* () {
       () => readHere(operation, (d) => finishSteps(steps(read(d))), rows),
       (replay) => readSteppedOffThread(replay, operation, slice, read, steps, rows),
     );
+  // One read function per input (#1589): a replay fetches ahead what the same function read
+  // last time, so a read made anew on each call ran each of its statements in a pass of its own.
+  const keptReads = <I, A>(
+    keyOf: (input: I) => string,
+    make: (input: I) => (db: LibraryDatabase) => A,
+  ) => {
+    const made = new Map<string, (db: LibraryDatabase) => A>();
+    return (input: I): ((db: LibraryDatabase) => A) => {
+      const key = keyOf(input);
+      const kept = made.get(key);
+      if (kept !== undefined) return kept;
+      const read = make(input);
+      made.set(key, read);
+      if (made.size > 8) made.delete(made.keys().next().value!);
+      return read;
+    };
+  };
+  const windowKey = (window: StatsWindow) => `${window.from}:${window.to}`;
+  const playedEntitiesRead = keptReads(
+    windowKey,
+    (window: StatsWindow) => (db) => playedTotalsRead(db, window, true),
+  );
+  const playedArtistsRead = keptReads(
+    windowKey,
+    (window: StatsWindow) => (db) => playedTotalsRead(db, window, false),
+  );
+  const playlistOpeningRead = keptReads(
+    ({ id, scope }: { readonly id: number; readonly scope: TrackScope | undefined }) =>
+      `${id}:${scope}`,
+    ({ id, scope }) =>
+      (db) =>
+        readPlaylistOpening(db, id, scope),
+  );
   // The Library's credits and their splitter, kept between saves.
   const splits = creditSplits();
   // Every write on this connection and others, as SQLite counts them: a scan's cleanup
@@ -2254,7 +2297,7 @@ const make = Effect.gen(function* () {
         attemptStepped(
           "open the playlist",
           LIBRARY_READ_REPLAY,
-          (db) => readPlaylistOpening(db, id, scope),
+          playlistOpeningRead({ id, scope }),
           playlistOpeningSteps,
         ),
         (opened) =>
@@ -2472,7 +2515,7 @@ const make = Effect.gen(function* () {
       attemptStepped(
         "sum up played albums and artists",
         PLAY_TOTALS_FALLBACK,
-        (db) => playedTotalsRead(db, window, true),
+        playedEntitiesRead(window),
         playedTotalsSteps,
       ),
     playedArtistTotals: (window) =>
@@ -2480,7 +2523,7 @@ const make = Effect.gen(function* () {
         attemptStepped(
           "sum up played artists",
           PLAY_TOTALS_FALLBACK,
-          (db) => playedTotalsRead(db, window, false),
+          playedArtistsRead(window),
           playedTotalsSteps,
         ),
         (totals) => totals.artists,
@@ -2708,9 +2751,9 @@ const make = Effect.gen(function* () {
       writeAttempt("add to the candidate catalog", () => {
         // What leaves is days old: pruned on the session's first add, then once an hour (#1581).
         const prune = catalogPruneDue(catalogPrunedAt, at);
-        addCandidates(db, page, at, { prune });
+        const added = addCandidates(db, page, at, { prune });
         if (prune) catalogPrunedAt = at;
-        artistGraphSourcesChanged("catalog");
+        artistGraphSourcesChanged("catalog", added);
       }),
 
     mixStreamedPage: (after) =>
@@ -2771,6 +2814,10 @@ const make = Effect.gen(function* () {
       attempt("read a graph similar page", (db) => graphSimilarPage(db, after)),
     graphPlayPage: (after) => attempt("read a graph play page", (db) => graphPlayPage(db, after)),
     graphPlays: attempt("read Home's graph plays", (db) => graphPlays(db)),
+    graphPlaysAfter: (after) =>
+      attempt("read Home's graph plays since", (db) => graphPlaysAfter(db, after)),
+    mixCatalogOf: (videoIds) =>
+      attempt("read Home's mix catalog songs", (db) => mixCatalogOf(db, videoIds)),
     candidateCatalog: attempt("read the candidate catalog", (db) => selectCandidateCatalog(db)),
     candidateRadioCounts: (videoIds) =>
       attempt("read candidate radio counts", (db) => candidateRadioCounts(db, videoIds)),

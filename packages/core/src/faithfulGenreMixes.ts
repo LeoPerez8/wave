@@ -12,6 +12,7 @@ import {
 } from "./discoverMixes.ts";
 import { discoverMixFamiliarPoolSteps, type DiscoverMixPoolSources } from "./discoverMixLevels.ts";
 import type { GenreProfileOf } from "./genreAffinity.ts";
+import { familyNonD } from "./mixPoolIndex.ts";
 import { genreFamily, songFamilies } from "./genreMixes.ts";
 import {
   rankRadioSongsSteps,
@@ -93,13 +94,20 @@ export function* faithfulGenreMixesSteps<L extends DiscoverLibrarySong>(
     return key === undefined ? [] : [key];
   };
   const classification = new Map<string, readonly string[]>();
-  const matches = (song: YtAlbumSong, family: string): boolean => {
+  const keysOf = (song: YtAlbumSong): readonly string[] => {
     let keys = classification.get(song.videoId);
     if (keys === undefined) {
       keys = familiesOf(song);
       classification.set(song.videoId, keys);
     }
-    return keys.includes(family);
+    return keys;
+  };
+  const matches = (song: YtAlbumSong, family: string): boolean => keysOf(song).includes(family);
+  // Each non-D song is looked at once per build, not once per seed (#1586).
+  const families = familyNonD(known.nonD, keysOf);
+  const reclassify = (videoId: string): void => {
+    classification.delete(videoId);
+    if (families.passed(videoId)) families.reset();
   };
   const taken = new Set<string>();
   const familiarTaken = { tracks: new Set<number>(), videos: new Set<string>() };
@@ -127,6 +135,7 @@ export function* faithfulGenreMixesSteps<L extends DiscoverLibrarySong>(
       taken: familiarTaken,
       length: fresh.length,
       streamMatches: (song) => matches(song, key),
+      familyNonD: families.walk(key),
     });
     const mix = discoverMix(seed, fresh, familiar);
     if (mix === null) return;
@@ -185,7 +194,7 @@ export function* faithfulGenreMixesSteps<L extends DiscoverLibrarySong>(
         page.songs,
         (song: YtAlbumSong & { readonly video?: boolean }) => {
           // A page can bring an album tag that was read after the catalog pass.
-          classification.delete(song.videoId);
+          reclassify(song.videoId);
           return !song.video && matches(song, key);
         },
       );

@@ -15,6 +15,7 @@ import {
   mixKnownPlayedSteps,
   mixKnownSongsOf,
   mixKnownVideosSteps,
+  mixPoolKeep,
   rankEntityPlaysSteps,
   sortKey,
   sortSteps,
@@ -442,8 +443,11 @@ export const readMixInputsAfter = (
         ? kept.nonD
         : yield* runSteps(mixKnownNonDSteps(inLibrary, videos), between);
     const known = mixKnownSongsOf({ inLibrary, played, videos, nonD });
+    // Where the first mix build keeps the familiar shares' index by artist (#1586): a read
+    // makes none, and a later build rebuilds only the parts whose rows were read again.
+    const pool = kept?.indexes.pool ?? mixPoolKeep();
     const read: KeptMixInputRead = {
-      indexes: { songs, artists, plays, known, topArtists },
+      indexes: { songs, artists, plays, known, topArtists, pool },
       ...rows,
       byId,
       artistById,

@@ -1,5 +1,6 @@
 /** Mix builds use a completed index or direct local seed reads on a cold start. */
 import {
+  EVERY_PLAY,
   rankEntityPlaysSteps,
   type PlayedSeedArtist,
   type YtAlbumSong,
@@ -47,8 +48,9 @@ export const readMixBuildLibrary = (
     const songIds = new Set(ids);
     for (const [id, plays] of yield* store.streamedLibraryPlays)
       if (songIds.has(id)) counts.set(id, (counts.get(id) ?? 0) + plays);
-    // The artists Stats ranks, streamed credits and artists only streamed included.
-    const played = yield* store.playedEntityTotals({ from: null, to: Date.now() });
+    // The artists Stats ranks, streamed credits and artists only streamed included: of every
+    // play, one unchanging read, not all time up to a now that changes every run (#1589).
+    const played = yield* store.playedEntityTotals(EVERY_PLAY);
     const ranked = yield* runSteps(rankEntityPlaysSteps(played.artists, 20), between);
     const byId = new Map(artists.map((artist) => [artist.id, artist]));
     // The radios' videos the owner knows, asked of SQL as each radio is matched (#1583).

@@ -197,3 +197,42 @@ test("a scanned Library's artists are found by their follow keys with no upkeep 
   assert.equal(artistRows, catalogue.follows.length);
   closeTestDatabase(db);
 });
+test("the follow cards' plays are read in the same few statements however many releases (#1589)", async () => {
+  const db = await openTestDatabase();
+  const albumsOwned = ["Arrival", "Voyage", "Gold", "Visitors", "Waterloo"];
+  for (const [at, album] of albumsOwned.entries()) {
+    const id = addTrack(db, { title: `Song ${at}`, album, artist: "ABBA" });
+    if (at % 2 === 0)
+      recordPlay(db, {
+        trackId: String(id),
+        context: { kind: "album", id: String(at) },
+        startedAt: 1 + at,
+        listenedMs: 16000,
+        durationMs: 180000,
+        endReason: "skipped",
+        counted: true,
+        source: "phone",
+      });
+  }
+  await keyFollowArtists(db, async () => {});
+  const releases = [
+    ...albumsOwned.map((title) => newAlbum("abba", title)),
+    { ...newAlbum("abba", "Not owned"), videoIds: ["v1", "v2"], recordingKeys: ["r1"] },
+    newAlbum("someone", "Elsewhere"),
+  ];
+  const read = traceQueries(db, () => followReleaseListening(db, releases));
+  // Each release on its own, as the read checked them one by one before.
+  const alone = releases.map((r) => followReleaseListening(db, [r]));
+  assert.deepEqual(
+    read.result.releases,
+    alone.map((one) => one.releases[0]),
+  );
+  assert.deepEqual(
+    new Set(read.result.countedPlays),
+    new Set(alone.flatMap((one) => one.countedPlays)),
+  );
+  assert.ok(read.result.countedPlays.length >= 3, "the played albums' songs count");
+  const few = traceQueries(db, () => followReleaseListening(db, [releases[0]!, releases[5]!]));
+  assert.equal(read.queries.length, few.queries.length, "statements grow with the releases");
+  closeTestDatabase(db);
+});

@@ -149,10 +149,11 @@ describe("A page added to a full catalog (#1581)", () => {
       addCandidates(db, { songs: songs(9_000, 50), seeds: ["Tricky"] }, 2 * DAY),
     );
     assert.ok(statements.length <= 8, statements.map((query) => query.sql).join("\n"));
-    // The count of what stays is the one row read past the page's own songs.
+    // Past the page's own songs, JS reads the count of what stays and the ids of the 50 songs
+    // that leave (the kept catalog takes them out too, #1587), never a song.
     assert.equal(
       statements.reduce((rows, query) => rows + query.rows, 0),
-      1,
+      1 + 50,
     );
     assert.ok(
       statements

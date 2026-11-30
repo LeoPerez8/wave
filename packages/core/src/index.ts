@@ -36,7 +36,13 @@ export type {
 } from "./streamedCredits.ts";
 export { rankEntityPlays, rankEntityPlaysSteps } from "./stats.ts";
 export type { EntityPlayTotals } from "./stats.ts";
-export { KEPT_BLOCK_DAYS, KEPT_DAY_MS, keptTotalsPlan, playBuckets } from "./keptPlayTotals.ts";
+export {
+  EVERY_PLAY,
+  KEPT_BLOCK_DAYS,
+  KEPT_DAY_MS,
+  keptTotalsPlan,
+  playBuckets,
+} from "./keptPlayTotals.ts";
 export type { KeptRange, KeptTotalsPlan } from "./keptPlayTotals.ts";
 export { mergeCountedPlays, mergeCountedPlaysSteps } from "./countedPlays.ts";
 export type {
@@ -2790,11 +2796,18 @@ export { randomMagicQueuePicks } from "./randomMagicQueuePicks.ts";
 export type { MagicQueuePool, MagicQueueSeedId } from "./randomMagicQueuePicks.ts";
 export {
   MAGIC_QUEUE_PAGES,
+  MAGIC_QUEUE_SAMPLE,
+  magicQueueDrawsEvenly,
   magicQueuePages,
+  magicQueueSampleAsks,
   magicQueuePopularitySteps,
   redrawMagicQueuePage,
 } from "./magicQueuePages.ts";
-export type { MagicQueuePagesDraw, MagicQueuePagesPool } from "./magicQueuePages.ts";
+export type {
+  MagicQueuePagesDraw,
+  MagicQueuePagesPool,
+  MagicQueueVideoSample,
+} from "./magicQueuePages.ts";
 export {
   magicQueueMixPicks,
   magicQueueRow,
@@ -3722,3 +3735,17 @@ export {
   type MixInputsItems,
   type MixInputsStale,
 } from "./mixInputsChanges.ts";
+export {
+  familyNonD,
+  mixPoolIndexFits,
+  mixPoolIndexOfSteps,
+  mixPoolIndexSteps,
+  mixPoolKeep,
+} from "./mixPoolIndex.ts";
+export type {
+  FamilyNonD,
+  FamilyNonDWalk,
+  MixPoolIndex,
+  MixPoolKeep,
+  MixPoolRows,
+} from "./mixPoolIndex.ts";

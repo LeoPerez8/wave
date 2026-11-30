@@ -1,12 +1,16 @@
 import {
   DEFAULT_DISCOVER_MIX_LEVEL,
   DEFAULT_MIX_SLIDERS,
+  MAGIC_QUEUE_SAMPLE,
+  magicQueueDrawsEvenly,
   magicQueuePages,
+  magicQueueSampleAsks,
   NO_DISLIKES,
   redrawMagicQueuePage,
   type DiscoverMixLevel,
   type DislikedSongs,
   type LibraryReads,
+  type MagicQueuePagesPool,
   type MagicQueueSeed,
   type MagicQueueSeedId,
   type MixSliderStep,
@@ -34,11 +38,18 @@ export interface MagicQueuePagesLevels {
 
 /** What a draw reads beside the store, each with a default for none. */
 export interface MagicQueuePagesSources<E, R> {
-  /** The playlists' YT Music entries' video ids, none the Library has as a file. */
+  /**
+   * The playlists' YT Music entries' video ids, none the Library has as a
+   * file. Read only when Popularity weighs the songs: an even draw asks the
+   * store for a sample of them.
+   */
   readonly entryVideoIds: Effect.Effect<readonly string[], E, R>;
   /** The disliked songs: never drawn. */
   readonly disliked?: Effect.Effect<DislikedSongs, never, R>;
-  /** How much of a hit each song of the pool is, 0 to 1 (Core's `MagicQueuePagesPool`). */
+  /**
+   * How much of a hit each song of the pool is, 0 to 1 (Core's
+   * `MagicQueuePagesPool`). Read only when Popularity weighs the songs.
+   */
   readonly popularity?: Effect.Effect<(id: MagicQueueSeedId) => number, never, R>;
   /** Discover's levels now, read at each draw. */
   readonly levels?: () => MagicQueuePagesLevels;
@@ -54,10 +65,47 @@ const DEFAULT_LEVELS: MagicQueuePagesLevels = {
 let nextRead = 0;
 
 /**
+ * The pool of an even draw: the playlists' played and shown videos asked by
+ * id, the others as a sample SQLite draws (Core's `videoSample`), so the
+ * whole pool never comes into JavaScript.
+ */
+const sampledPool = (
+  store: LibraryStore["Service"],
+  input: {
+    readonly trackIds: readonly number[];
+    readonly disliked: DislikedSongs;
+    readonly played: ReadonlySet<MagicQueueSeedId>;
+    readonly unreadable: ReadonlySet<string>;
+    readonly plan: MagicQueuePagesPlan;
+  },
+) =>
+  Effect.gen(function* () {
+    const { among, leftOut } = magicQueueSampleAsks({
+      played: input.played,
+      disliked: input.disliked,
+      pages: input.plan.kind === "fresh" ? [] : input.plan.pages,
+      unreadable: input.unreadable,
+    });
+    const videoIds = among.length === 0 ? [] : yield* store.playlistSeedsAmong(among);
+    const videoSample = yield* store.playlistSeedDraw(MAGIC_QUEUE_SAMPLE, leftOut);
+    return {
+      trackIds: input.trackIds,
+      videoIds,
+      videoSample,
+      disliked: input.disliked,
+      played: input.played,
+    } satisfies MagicQueuePagesPool;
+  });
+
+/**
  * Home's Magic Queue pages (Core's `magicQueuePages`, `redrawMagicQueuePage`)
  * as a read of the phone's database: the pool's ids (the Library's files,
  * the playlists' YT Music entries), which of them were ever played, then the
- * metadata of the songs drawn. Discover's levels are read at the draw. A
+ * metadata of the songs drawn. Discover's levels are read at the draw. At
+ * the middle Popularity, which weighs every song the same (Core's
+ * `magicQueueDrawsEvenly`), the playlists' videos come as a sample SQLite
+ * draws, with the played and shown ones asked by id, and no popularity is
+ * read; otherwise every video and their popularity (#1585). A
  * video whose stored song can't be read leaves the pool until the next draw,
  * and its place is drawn again. After its first answer the read keeps its
  * pages: a later run (the Library changed) keeps the songs still in the pool
@@ -71,11 +119,14 @@ export const magicQueuePagesRead = (random: RandomSource, plan: MagicQueuePagesP
     reads: { tracks: true, favorites: true, playlists: true } satisfies LibraryReads,
     read: <E, R>(store: LibraryStore["Service"], sources: MagicQueuePagesSources<E, R>) =>
       Effect.gen(function* () {
-        const trackIds = yield* store.playableSongIds;
-        const videoIds = yield* sources.entryVideoIds;
-        const disliked = yield* sources.disliked ?? Effect.succeed(NO_DISLIKES);
-        const popularityOf = yield* sources.popularity ?? Effect.succeed(() => 0);
         const levels = sources.levels?.() ?? DEFAULT_LEVELS;
+        const evenly = magicQueueDrawsEvenly(levels.popularity);
+        const trackIds = yield* store.playableSongIds;
+        const videoIds = evenly ? [] : yield* sources.entryVideoIds;
+        const disliked = yield* sources.disliked ?? Effect.succeed(NO_DISLIKES);
+        const popularityOf = evenly
+          ? undefined
+          : yield* sources.popularity ?? Effect.succeed(() => 0);
         const totals = yield* store.songPlayTotals({
           from: null,
           to: sources.now?.() ?? Date.now(),
@@ -84,13 +135,15 @@ export const magicQueuePagesRead = (random: RandomSource, plan: MagicQueuePagesP
         for (const { song, countedPlays } of totals)
           if (countedPlays > 0) played.add(song.kind === "library" ? song.id : song.videoId);
         for (;;) {
-          const pool = {
-            trackIds,
-            videoIds: videoIds.filter((id) => !unreadable.has(id)),
-            disliked,
-            played,
-            popularityOf,
-          };
+          const pool: MagicQueuePagesPool = evenly
+            ? yield* sampledPool(store, { trackIds, disliked, played, unreadable, plan: current })
+            : {
+                trackIds,
+                videoIds: videoIds.filter((id) => !unreadable.has(id)),
+                disliked,
+                played,
+                ...(popularityOf === undefined ? {} : { popularityOf }),
+              };
           const draw = { ...levels, random };
           const picked =
             current.kind === "redraw"

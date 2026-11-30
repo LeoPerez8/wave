@@ -5,6 +5,8 @@ import { runTestPromise } from "../lib/steppedTesting.ts";
 import * as Data from "effect/Data";
 import { shareArtistGraph } from "./sharedArtistGraph.ts";
 import type { ArtistGraphReads } from "./artistGraph.ts";
+import { graphPlaysAfterOf } from "./graphPlaysTesting.ts";
+import type { GraphPlayCursor } from "@wave/client/db/artistGraph";
 
 class ReadFailed extends Data.TaggedError("LibraryStoreError")<{
   readonly operation: string;
@@ -16,7 +18,7 @@ const emptyStore: ArtistGraphReads = {
   graphRadioPage: () => Effect.succeed({ rows: [], next: null }),
   ytArtistSimilar: Effect.succeed([]),
   mixCreditNames: Effect.succeed([]),
-  graphPlays: Effect.succeed([]),
+  graphPlaysAfter: (after: GraphPlayCursor) => Effect.succeed(graphPlaysAfterOf([])(after)),
 };
 
 test("a failed graph read is an error, and Try Again can obtain a fresh graph", async (t) => {
@@ -24,11 +26,14 @@ test("a failed graph read is an error, and Try Again can obtain a fresh graph", 
   const shared = shareArtistGraph(
     Effect.succeed({
       ...emptyStore,
-      graphPlays: Effect.suspend(() =>
-        broken
-          ? Effect.fail(new ReadFailed({ operation: "read graph", cause: "database unavailable" }))
-          : emptyStore.graphPlays,
-      ),
+      graphPlaysAfter: (after: GraphPlayCursor) =>
+        Effect.suspend(() =>
+          broken
+            ? Effect.fail(
+                new ReadFailed({ operation: "read graph", cause: "database unavailable" }),
+              )
+            : emptyStore.graphPlaysAfter(after),
+        ),
     }),
     Effect.void,
     Effect.void,

@@ -1,17 +1,13 @@
 import { followArtistKey, releaseTitle, type FollowRelease } from "@wave/core";
-import { and, eq, gt, inArray, isNull, or } from "drizzle-orm";
+import { eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { LibraryDatabase } from "./database.ts";
 import { countedRecordings } from "./keptPlayTotals.ts";
 import { stamped } from "./sync.ts";
 import {
   followReleaseCache,
   hiddenFollowReleases,
-  tracks,
   albums,
   artists,
-  playTotals,
-  streamedTotals,
-  playEvents,
 } from "./schema.ts";
 export const readFollowReleases = (db: LibraryDatabase) => ({
   artists: db.select().from(followReleaseCache).all(),
@@ -72,7 +68,15 @@ export const keyFollowArtists = async (
     await turn();
   }
 };
-/** Read only candidate albums and their songs; play checks use the existing totals indexes. */
+/** [values] as one bound parameter, for `IN (SELECT value FROM json_each(…))`. */
+const jsonList = (values: readonly (string | number)[]) => JSON.stringify(values);
+
+/**
+ * Read only candidate albums and their songs; play checks use the existing totals indexes.
+ * A fixed number of statements however many releases (#1589): the owned albums' songs, and
+ * each kind of play check, for every release at once, each bound to one JSON list. A replayed
+ * read runs a pass per statement, and each pass builds every statement before it again.
+ */
 export const followReleaseListening = (db: LibraryDatabase, releases: readonly FollowRelease[]) => {
   if (releases.length === 0) return { releases: [], countedPlays: [] };
   const played = new Set<string>();
@@ -98,60 +102,67 @@ export const followReleaseListening = (db: LibraryDatabase, releases: readonly F
           )
           .all();
   const artistKeys = new Map(idsByArtist.map((a) => [a.id, followArtistKey(a.name)]));
-  const enriched = releases.map((r) => {
-    const owned = candidates.find(
+  const owned = releases.map((r) =>
+    candidates.find(
       (a) =>
         artistKeys.get(a.artistId) === r.artistKey &&
         releaseTitle(a.title) === releaseTitle(r.title),
-    );
-    const songs =
-      owned === undefined
-        ? []
-        : db
-            .select({ key: tracks.recordingKey, video: tracks.videoId, id: tracks.id })
-            .from(tracks)
-            .where(eq(tracks.albumId, owned.id))
-            .all();
+    ),
+  );
+  const ownedIds = [...new Set(owned.flatMap((album) => (album === undefined ? [] : [album.id])))];
+  const songsByAlbum = new Map<number, { key: string | null; video: string | null; id: number }[]>();
+  if (ownedIds.length)
+    for (const song of db.all<{
+      albumId: number;
+      key: string | null;
+      video: string | null;
+      id: number;
+    }>(
+      sql`SELECT album_id AS "albumId", recording_key AS "key", video_id AS "video", id FROM tracks
+        WHERE album_id IN (SELECT value FROM json_each(${jsonList(ownedIds)}))`,
+    )) {
+      const songs = songsByAlbum.get(song.albumId) ?? [];
+      songs.push({ key: song.key, video: song.video, id: song.id });
+      songsByAlbum.set(song.albumId, songs);
+    }
+  const allIds = new Set<string>();
+  const allKeys = new Set<string>();
+  const songKeys = new Map<number, string | null>();
+  const enriched = releases.map((r, at) => {
+    const album = owned[at];
+    const songs = album === undefined ? [] : (songsByAlbum.get(album.id) ?? []);
     const ids = [...new Set([...r.videoIds, ...songs.flatMap((s) => (s.video ? [s.video] : []))])];
-    if (ids.length)
-      for (const t of db
-        .select()
-        .from(streamedTotals)
-        .where(and(inArray(streamedTotals.videoId, ids), gt(streamedTotals.countedPlays, 0)))
-        .all())
-        played.add(t.videoId);
     const keys = [
       ...new Set([...r.recordingKeys, ...songs.flatMap((s) => (s.key ? [s.key] : []))]),
     ];
-    // The kept counts per recording (#1349); summed from the plays until an upgrade seeds them.
-    const counted = countedRecordings(db, keys);
-    if (counted !== null) for (const key of counted) played.add(key);
-    else if (keys.length)
-      for (const p of db
-        .select({ key: playEvents.recordingKey })
-        .from(playEvents)
-        .where(and(inArray(playEvents.recordingKey, keys), eq(playEvents.counted, true)))
-        .all())
-        if (p.key) played.add(p.key);
-    if (songs.length)
-      for (const p of db
-        .select()
-        .from(playTotals)
-        .where(
-          and(
-            inArray(
-              playTotals.trackId,
-              songs.map((s) => s.id),
-            ),
-            gt(playTotals.countedPlays, 0),
-          ),
-        )
-        .all()) {
-        const song = songs.find((s) => s.id === p.trackId);
-        if (song?.key) played.add(song.key);
-      }
-    return { ...r, libraryAlbumId: owned?.id ?? null, recordingKeys: keys, videoIds: ids };
+    for (const id of ids) allIds.add(id);
+    for (const key of keys) allKeys.add(key);
+    for (const song of songs) songKeys.set(song.id, song.key);
+    return { ...r, libraryAlbumId: album?.id ?? null, recordingKeys: keys, videoIds: ids };
   });
+  if (allIds.size)
+    for (const t of db.all<{ videoId: string }>(
+      sql`SELECT video_id AS "videoId" FROM streamed_totals WHERE counted_plays > 0
+        AND video_id IN (SELECT value FROM json_each(${jsonList([...allIds])}))`,
+    ))
+      played.add(t.videoId);
+  // The kept counts per recording (#1349); summed from the plays until an upgrade seeds them.
+  const counted = countedRecordings(db, [...allKeys]);
+  if (counted !== null) for (const key of counted) played.add(key);
+  else if (allKeys.size)
+    for (const p of db.all<{ key: string | null }>(
+      sql`SELECT recording_key AS "key" FROM play_events WHERE counted = 1
+        AND recording_key IN (SELECT value FROM json_each(${jsonList([...allKeys])}))`,
+    ))
+      if (p.key) played.add(p.key);
+  if (songKeys.size)
+    for (const p of db.all<{ trackId: number }>(
+      sql`SELECT track_id AS "trackId" FROM play_totals WHERE counted_plays > 0
+        AND track_id IN (SELECT value FROM json_each(${jsonList([...songKeys.keys()])}))`,
+    )) {
+      const key = songKeys.get(p.trackId);
+      if (key) played.add(key);
+    }
   return { releases: enriched, countedPlays: [...played] };
 };
 export type FollowReleaseCache = ReturnType<typeof readFollowReleases>;
