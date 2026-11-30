@@ -1,5 +1,5 @@
 import { en, type Catalogue } from "./catalogueEn.ts";
-import { indexSteps, finishSteps, sortSteps } from "./buildSteps.ts";
+import { finishSteps, indexSteps, sortSteps } from "./buildSteps.ts";
 /**
  * How much of each mix is new music (docs/spec.md, "Artist mixes"): a level
  * from 1 (20% new songs, the rest familiar) to 5 (all new). A build stores
@@ -8,8 +8,6 @@ import { indexSteps, finishSteps, sortSteps } from "./buildSteps.ts";
  * rebuild.
  */
 
-import { splitCredit } from "./credits.ts";
-import { interned } from "./interned.ts";
 import type {
   DiscoverLibrarySong,
   DiscoverMix,
@@ -24,6 +22,13 @@ import { isExplicit, type ExplicitFlag } from "./explicit.ts";
 import { genreMixLibraryFilterSteps, type GenreMixLibrary } from "./genreMixes.ts";
 import { identityKey } from "./library.ts";
 import type { MixKnownSongs } from "./mixKnownSongs.ts";
+import {
+  mixPoolIndexFits,
+  mixPoolIndexOfSteps,
+  nonDPlacesOf,
+  type FamilyNonDWalk,
+  type MixPoolIndex,
+} from "./mixPoolIndex.ts";
 import type { MixedSong, YtAlbumSong } from "./ytDiscover.ts";
 import { NO_DISLIKES, withoutDisliked, type DislikedSongs, type SongIdentity } from "./dislikes.ts";
 
@@ -216,6 +221,16 @@ export interface DiscoverMixPoolSources<L extends DiscoverLibrarySong> {
   readonly length: number;
   /** Genre mixes fill from tagged Library songs first and check every non-D song. */
   readonly streamMatches?: (song: YtAlbumSong) => boolean;
+  /**
+   * A Genre mix's walk of its family's non-D songs (`familyNonD`), in place
+   * of checking each one with [streamMatches]; the same songs in the same order.
+   */
+  readonly familyNonD?: FamilyNonDWalk;
+  /**
+   * The build's index of [library] and [known]'s non-D songs
+   * (`mixPoolIndexSteps`); absent, or made of other rows, one is made.
+   */
+  readonly index?: MixPoolIndex;
 }
 
 /**
@@ -235,13 +250,29 @@ export const discoverMixFamiliarPool = <L extends DiscoverLibrarySong>(
 ): DiscoverMixFamiliarSong[] => finishSteps(discoverMixFamiliarPoolSteps(seed, sources));
 export function* discoverMixFamiliarPoolSteps<L extends DiscoverLibrarySong>(
   seed: DiscoverMixSeed,
-  { radio, known, library, taken, length, streamMatches }: DiscoverMixPoolSources<L>,
+  {
+    radio,
+    known,
+    library,
+    taken,
+    length,
+    streamMatches,
+    familyNonD,
+    index: given,
+  }: DiscoverMixPoolSources<L>,
 ): Generator<void, DiscoverMixFamiliarSong[]> {
   const most = length - Math.round(length / LEVELS);
-  const plays = yield* indexSteps(
-    library.plays ?? [],
-    (entry) => [entry.id, entry.countedPlays] as const,
-  );
+  const kept = given ?? library.pool;
+  // A Genre mix reads only the plays: it makes no index of the songs by artist.
+  const index =
+    streamMatches === undefined
+      ? yield* mixPoolIndexOfSteps(library, known.nonD, kept)
+      : kept !== undefined && mixPoolIndexFits(kept, library, known.nonD)
+        ? kept
+        : null;
+  const plays =
+    index?.plays ??
+    (yield* indexSteps(library.plays ?? [], (entry) => [entry.id, entry.countedPlays] as const));
   const playsOf = (song: DiscoverSeedSong): number => plays.get(song.id) ?? 0;
   const tracks = new Set(taken.tracks);
   const videos = new Set(taken.videos);
@@ -268,11 +299,19 @@ export function* discoverMixFamiliarPoolSteps<L extends DiscoverLibrarySong>(
       else if (known.known(song)) addStream(song);
     }
   }
-  const restSongs: DiscoverLibrarySong[] = [];
-  const accepts = yield* mixSongFilterSteps(seed, library);
-  for (const song of library.songs) {
-    if (accepts(song)) restSongs.push(song);
-    yield;
+  let restSongs: readonly DiscoverLibrarySong[] =
+    index?.songsByArtist.get(identityKey(seed.name)) ?? [];
+  if (seed.genre !== undefined || index === null) {
+    const accepts =
+      seed.genre === undefined
+        ? yield* artistSongFilterSteps(seed, library)
+        : yield* genreMixLibraryFilterSteps(seed.genre, library);
+    const of: DiscoverLibrarySong[] = [];
+    for (const song of library.songs) {
+      if (accepts(song)) of.push(song);
+      yield;
+    }
+    restSongs = of;
   }
   const rest = yield* sortSteps(
     restSongs,
@@ -290,27 +329,38 @@ export function* discoverMixFamiliarPoolSteps<L extends DiscoverLibrarySong>(
       yield;
     }
   }
-  const seedArtists = new Set(mixSeedArtists(seed).map((artist) => identityKey(artist.name)));
-  const artistKeys = interned((credit) => splitCredit(credit).map(identityKey));
-  for (const { song } of known.nonD) {
-    yield;
-    if (pool.length >= most) break;
-    const matches =
-      streamMatches === undefined
-        ? song.artists.some((credit) =>
-            artistKeys(credit).some((artist) => seedArtists.has(artist)),
-          )
-        : streamMatches(song);
-    if (matches) addStream(song);
-  }
+  if (streamMatches === undefined && index !== null) {
+    // The seed artists' non-D songs, through the index: only their own songs.
+    const places = nonDPlacesOf(
+      index,
+      mixSeedArtists(seed).map((artist) => identityKey(artist.name)),
+    );
+    for (const place of places) {
+      yield;
+      if (pool.length >= most) break;
+      addStream(index.nonD[place]!.song);
+    }
+  } else if (familyNonD !== undefined) {
+    while (pool.length < most) {
+      const next = familyNonD.next();
+      if (next === undefined) break;
+      yield;
+      if (next !== null) addStream(next.song);
+    }
+  } else if (streamMatches !== undefined)
+    for (const { song } of known.nonD) {
+      yield;
+      if (pool.length >= most) break;
+      if (streamMatches(song)) addStream(song);
+    }
   return pool;
 }
-/** Whether a Library song is of [seed]'s mix: of its genre family, else by one of its seed's artists. */
-function* mixSongFilterSteps(
+
+/** Whether a Library song is by [seed]'s artist, for a Genre mix's seed without a genre. */
+function* artistSongFilterSteps(
   seed: DiscoverMixSeed,
   library: GenreMixLibrary,
 ): Generator<void, (song: DiscoverLibrarySong) => boolean> {
-  if (seed.genre !== undefined) return yield* genreMixLibraryFilterSteps(seed.genre, library);
   const name = identityKey(seed.name);
   const ids = new Set<number>();
   for (const artist of library.artists) {

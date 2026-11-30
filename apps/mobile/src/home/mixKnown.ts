@@ -4,7 +4,7 @@
  * section's build, and the videos re-blends leave out of a mix's new songs
  * (`discoverMixKeep`'s `knownVideos`), shared until a relevant source changes.
  */
-import type { MixKnownSongs, PlayedSeedArtist, PlayTotals } from "@wave/core";
+import type { MixKnownSongs, MixPoolIndex, PlayedSeedArtist, PlayTotals } from "@wave/core";
 import * as Effect from "effect/Effect";
 import { useSyncExternalStore } from "react";
 
@@ -29,6 +29,8 @@ export interface MixIndexes {
   /** Every Library song's all-time counted plays. */
   readonly plays: readonly PlayTotals[];
   readonly known: MixKnownSongs<SongRow>;
+  /** The familiar shares' index of these rows and [known]'s non-D songs; absent, each build makes one. */
+  readonly pool?: MixPoolIndex;
 }
 
 /**
