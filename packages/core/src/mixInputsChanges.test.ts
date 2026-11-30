@@ -47,6 +47,18 @@ describe("What Home's mix inputs read again after writes", () => {
     assert.equal(after({ kind: "plays" }, { kind: "plays", ids: [7], burst: true }).plays, true);
   });
 
+  test("a streamed song's play reads the streamed plays again, and no Library song's plays", () => {
+    const streamed: LibraryChange = { kind: "plays", streamedOnly: true, burst: true };
+    assert.deepEqual(after(streamed), { ...MIX_INPUTS_KEPT, streamedPlays: true });
+    assert.deepEqual(after({ kind: "plays", ids: [7], burst: true }, streamed), {
+      ...MIX_INPUTS_KEPT,
+      plays: [7],
+      streamedPlays: true,
+    });
+    assert.equal(mixInputsKept(after(streamed)), false);
+    assert.equal(mixInputsJoined(MIX_INPUTS_KEPT, after(streamed)).streamedPlays, true);
+  });
+
   test("a playlist edit reads that playlist's entries again; an unnamed one every playlist", () => {
     const one = after({ kind: "playlists", ids: [2] }, { kind: "playlists", ids: [5, 2] });
     assert.deepEqual(one, { ...MIX_INPUTS_KEPT, playlists: [2, 5] });
@@ -82,6 +94,7 @@ describe("What Home's mix inputs read again after writes", () => {
       plays: [3, 7],
       playlists: [2],
       streamed: true,
+      streamedPlays: false,
     });
     assert.deepEqual(mixInputsJoined(MIX_INPUTS_KEPT, MIX_INPUTS_STALE), MIX_INPUTS_STALE);
     assert.equal(mixInputsKept(mixInputsJoined(MIX_INPUTS_KEPT, MIX_INPUTS_KEPT)), true);

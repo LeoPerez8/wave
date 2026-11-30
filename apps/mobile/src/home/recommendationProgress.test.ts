@@ -70,9 +70,9 @@ test("2,531 Tracks and 900 artists finish paging, refill a Magic Queue online, a
     let pages = 0;
     const reads = {
       ...store,
-      mixSongs: Effect.suspend(() => {
+      mixSongsInOrder: Effect.suspend(() => {
         pages++;
-        return store.mixSongs;
+        return store.mixSongsInOrder;
       }),
     };
     const indexes = snapshotRead(readMixInputs(reads, between, now), {
@@ -216,9 +216,9 @@ test("scan writes while a playlist reads neither fail nor restart its read; the 
     const source = observePlaylistRecommendationInputs(
       {
         ...store,
-        mixSongs: Effect.suspend(() => {
+        mixSongsInOrder: Effect.suspend(() => {
           songPasses++;
-          return store.mixSongs;
+          return store.mixSongsInOrder;
         }),
       },
       Effect.promise(async () => {
