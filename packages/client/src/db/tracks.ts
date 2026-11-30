@@ -7,6 +7,7 @@ import { and, asc, eq, inArray, isNotNull, notInArray, sql, type SQL } from "dri
 
 import { chunks } from "./chunks.ts";
 import type { LibraryDatabase } from "./database.ts";
+import { decodedValues } from "./offThreadReads.ts";
 import { leavingSong, leavingSongColumns } from "./leavingSong.ts";
 import * as schema from "./schema.ts";
 
@@ -99,14 +100,92 @@ export const trackQuery = (db: LibraryDatabase, scope: TrackScope = "library") =
   );
 };
 
+/** A row of `trackQuery`: a `SongRow` as Drizzle maps `songColumns`. */
+export type TrackRow = ReturnType<ReturnType<typeof trackQuery>["all"]>[number];
+
+/**
+ * `trackQuery`'s select list and joins as one raw statement, for the reads of
+ * every song at once (#1589): Drizzle maps each of a row's 22 fields through
+ * its column, about 0.17 ms a row on the weak phone, where `songRow` builds
+ * the row from its values in one go. The columns are `songColumns`' in their
+ * order; `songRows.test.ts` checks every field against `trackQuery`'s.
+ */
+const SONG_SELECT = `SELECT "tracks"."id", "tracks"."path", "tracks"."title",
+  "tracks"."artist_credit", "albums"."title", "tracks"."duration_ms",
+  "artwork"."thumb_path", "artwork"."path", "tracks"."title_sort", "artists"."sort",
+  "albums"."title_sort", "tracks"."added_at", "tracks"."album_id", "tracks"."artist_id",
+  (SELECT group_concat(artist_id) FROM (
+    SELECT artist_id FROM track_artists
+    WHERE track_artists.track_id = "tracks"."id" ORDER BY position)),
+  "tracks"."disc_number", "tracks"."track_number", "tracks"."release_date", "tracks"."year",
+  (SELECT name FROM genres WHERE genres.id = "tracks"."genre_id"),
+  "tracks"."has_lyrics", "tracks"."explicit"
+FROM "tracks"`;
+const SONG_JOINS = `INNER JOIN "albums" ON "tracks"."album_id" = "albums"."id"
+  LEFT JOIN "artwork" ON "tracks"."artwork_hash" = "artwork"."hash"`;
+/** The statement's head in each scope, made once: a read only adds its `WHERE` and order. */
+const songFrom: Readonly<Record<TrackScope, SQL>> = {
+  library: sql.raw(`${SONG_SELECT}
+  INNER JOIN "artists" ON "tracks"."artist_id" = "artists"."id"
+  ${SONG_JOINS}`),
+  files: sql.raw(`${SONG_SELECT}
+  INNER JOIN "artists" ON ("tracks"."artist_id" = "artists"."id" AND "tracks"."path" IS NOT NULL)
+  ${SONG_JOINS}`),
+};
+
+/** A row of `songFrom`'s values as `trackQuery` maps it. Made once, for `decodedValues`. */
+const songRow = (row: readonly unknown[]): TrackRow => ({
+  id: row[0] as number,
+  path: row[1] as string | null,
+  title: row[2] as string,
+  artist: row[3] as string,
+  album: row[4] as string,
+  durationMs: row[5] as number,
+  thumbPath: row[6] as string | null,
+  artworkPath: row[7] as string | null,
+  titleSort: row[8] as string,
+  artistSort: row[9] as string,
+  albumSort: row[10] as string,
+  addedAt: row[11] as number,
+  albumId: row[12] as number,
+  artistId: row[13] as number,
+  artistIds: idList(row[14]),
+  discNumber: row[15] as number | null,
+  trackNumber: row[16] as number | null,
+  releaseDate: row[17] as string | null,
+  year: row[18] as number | null,
+  genre: row[19] as string | null,
+  // As Drizzle's boolean column reads it.
+  hasLyrics: Number(row[20]) === 1,
+  explicit: row[21] as TrackRow["explicit"],
+});
+
+/**
+ * The Tracks in [scope] that [rest] picks (its `WHERE`, order and limit, in
+ * raw SQL over the `tracks`, `artists` and `albums` tables), as `trackQuery`
+ * gives them: one raw statement whose rows are decoded once, off the JS thread
+ * in steps when replayed (`decodedValues`).
+ */
+export const songRows = (db: LibraryDatabase, scope: TrackScope, rest: SQL): TrackRow[] =>
+  decodedValues(db, sql`${songFrom[scope]} ${rest}`, songRow);
+
+/** `BY_TITLE` in raw SQL, for `songRows`. */
+export const BY_TITLE_SQL = sql.raw(
+  `ORDER BY "tracks"."title_sort", "artists"."sort", "tracks"."path"`,
+);
+
 /**
  * The songs with these ids that can play (those with a file: a queue's), in
  * no particular order; ids no longer in the Library, or missing songs, are left out.
  */
-export const selectPlayableSongs = (db: LibraryDatabase, ids: readonly number[]) =>
-  chunks(ids).flatMap((some) =>
-    trackQuery(db, "files").where(inArray(schema.tracks.id, some)).all(),
-  );
+export const selectPlayableSongs = (db: LibraryDatabase, ids: readonly number[]): TrackRow[] =>
+  ids.length === 0
+    ? []
+    : songRows(
+        db,
+        "files",
+        sql`WHERE "tracks"."id" IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`,
+      );
 
 /**
  * The YouTube video id each of the songs [ids] was downloaded from, by song

@@ -1829,6 +1829,39 @@ const make = Effect.gen(function* () {
       () => readHere(operation, (d) => finishSteps(steps(read(d))), rows),
       (replay) => readSteppedOffThread(replay, operation, slice, read, steps, rows),
     );
+  // One read function per input (#1589): a replay fetches ahead what the same function read
+  // last time, so a read made anew on each call ran each of its statements in a pass of its own.
+  const keptReads = <I, A>(
+    keyOf: (input: I) => string,
+    make: (input: I) => (db: LibraryDatabase) => A,
+  ) => {
+    const made = new Map<string, (db: LibraryDatabase) => A>();
+    return (input: I): ((db: LibraryDatabase) => A) => {
+      const key = keyOf(input);
+      const kept = made.get(key);
+      if (kept !== undefined) return kept;
+      const read = make(input);
+      made.set(key, read);
+      if (made.size > 8) made.delete(made.keys().next().value!);
+      return read;
+    };
+  };
+  const windowKey = (window: StatsWindow) => `${window.from}:${window.to}`;
+  const playedEntitiesRead = keptReads(
+    windowKey,
+    (window: StatsWindow) => (db) => playedTotalsRead(db, window, true),
+  );
+  const playedArtistsRead = keptReads(
+    windowKey,
+    (window: StatsWindow) => (db) => playedTotalsRead(db, window, false),
+  );
+  const playlistOpeningRead = keptReads(
+    ({ id, scope }: { readonly id: number; readonly scope: TrackScope | undefined }) =>
+      `${id}:${scope}`,
+    ({ id, scope }) =>
+      (db) =>
+        readPlaylistOpening(db, id, scope),
+  );
   // The Library's credits and their splitter, kept between saves.
   const splits = creditSplits();
   // Every write on this connection and others, as SQLite counts them: a scan's cleanup
@@ -2264,7 +2297,7 @@ const make = Effect.gen(function* () {
         attemptStepped(
           "open the playlist",
           LIBRARY_READ_REPLAY,
-          (db) => readPlaylistOpening(db, id, scope),
+          playlistOpeningRead({ id, scope }),
           playlistOpeningSteps,
         ),
         (opened) =>
@@ -2482,7 +2515,7 @@ const make = Effect.gen(function* () {
       attemptStepped(
         "sum up played albums and artists",
         PLAY_TOTALS_FALLBACK,
-        (db) => playedTotalsRead(db, window, true),
+        playedEntitiesRead(window),
         playedTotalsSteps,
       ),
     playedArtistTotals: (window) =>
@@ -2490,7 +2523,7 @@ const make = Effect.gen(function* () {
         attemptStepped(
           "sum up played artists",
           PLAY_TOTALS_FALLBACK,
-          (db) => playedTotalsRead(db, window, false),
+          playedArtistsRead(window),
           playedTotalsSteps,
         ),
         (totals) => totals.artists,
