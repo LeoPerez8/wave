@@ -65,7 +65,7 @@ const entries = makeExternalStore<readonly OverlayEntry[]>([]);
 const prepared = makeExternalStore<OverlayEntry | null>(null);
 /** The host has committed the prepared card with this id (hidden, laid out). */
 let preparedCommitted: number | null = null;
-/** The change being made only prepares or reveals a card: the host may render it in a transition. */
+/** The change being made opens a prepared card not yet laid out: the host may render it in a transition. */
 let lazyChange = false;
 let nextId = 1;
 /** Origins kept by `followUp` across async work, innermost last. */
@@ -93,16 +93,15 @@ const originNow = (): PressedElement | undefined =>
   originOfNewCard({ pressed: pressedElement(), held: held.at(-1)?.origin, cards: entries.get() });
 
 /**
- * A long press is preparing its menu during the hold (#1611): the card renders hidden, in a
- * transition, replacing any older prepared card. Closing it before it opens drops it.
+ * A long press is preparing its menu during the hold (#1611): the card mounts hidden (the host
+ * defers its content), replacing any older prepared card. Closing it before it opens drops it.
  */
 const prepareOverlay = (request: OverlayRequest, hold: PreparedHold): OverlayHandle => {
   const id = nextId++;
   const origin = originNow();
   if (origin !== undefined) traceLongPress(origin.key, "overlay-prepared", `id=${id}`);
-  lazyChange = true;
+  // Its veil and frame commit at once; the host defers its content.
   prepared.set({ id, request, closing: false, origin, hold });
-  lazyChange = false;
   return { close: () => closeOverlay(id) };
 };
 

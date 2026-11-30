@@ -10,6 +10,7 @@ import {
 } from "@wave/core";
 import {
   startTransition,
+  useDeferredValue,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -146,9 +147,9 @@ export function OverlayHost({ children }: { children: ReactNode }) {
 }
 
 /**
- * The host's cards. Preparing a card during a long press's hold, and opening one that hasn't
- * committed yet, render in a transition (#1611): the hold's JS stays free to hear a lift or a
- * scroll. Everything else renders at once.
+ * The host's cards. Opening a card prepared during a long press's hold before its content is
+ * laid out renders in a transition (#1611), with that content's own background render.
+ * Everything else renders at once.
  */
 const useHostCards = (): HostCards => {
   const [cards, setCards] = useState(hostCards);
@@ -259,6 +260,11 @@ function OverlayCard({
   // settles the heading the hidden layout drew, the card's height is read at once, so one
   // render places the card (#1560); otherwise it's read after the heading changes.
   const [drawnHeading] = useState(showsHeading);
+  // A card prepared during a hold commits its veil and frame at once, and its content in a
+  // background render after (#1611): the UI thread's timer runs from the first, whatever the
+  // content costs. Its height is read once the content is in.
+  const [deferContent] = useState(hidden);
+  const contentIn = useDeferredValue(true, !deferContent);
   useLayoutEffect(() => {
     const size = layer.current;
     const measuredVeil =
@@ -268,15 +274,15 @@ function OverlayCard({
     if (measuredVeil !== null) setVeil(measuredVeil);
     const settled = cardShowsHeading({ window: measuredVeil ?? opening.window, ...opening.origin });
     setSettledHeading(settled);
-    if (settled !== drawnHeading) return;
+    if (settled !== drawnHeading || !contentIn) return;
     const height = card.current?.offsetHeight ?? 0;
     if (height > 0) setCardHeight(height);
-  }, [opening, drawnHeading]);
+  }, [opening, drawnHeading, contentIn]);
   useLayoutEffect(() => {
-    if (settledHeading === null || settledHeading === drawnHeading) return;
+    if (settledHeading === null || settledHeading === drawnHeading || !contentIn) return;
     const height = card.current?.offsetHeight ?? 0;
     if (height > 0) setCardHeight(height);
-  }, [settledHeading, drawnHeading]);
+  }, [settledHeading, drawnHeading, contentIn]);
 
   // A long press's menu is timed to its first frame and its entrance's end (#1555).
   const [originKey] = useState(() => entry.origin?.key);
@@ -417,6 +423,7 @@ function OverlayCard({
         accessibilityLabel={entry.request.label}
         onLayout={(event) => {
           // Content that changes height later (a list that grows) re-places the card.
+          if (!contentIn) return;
           const laidOut = event.nativeEvent.layout.height;
           setCardHeight((known) =>
             known === null
@@ -453,7 +460,7 @@ function OverlayCard({
                 <OverlayContentHeight
                   value={Math.max(0, frame.maxHeight - OVERLAY_PADDING.vertical * 2)}
                 >
-                  {content}
+                  {contentIn ? content : null}
                 </OverlayContentHeight>
               </OverlayId>
             </CardHeadingContext>
