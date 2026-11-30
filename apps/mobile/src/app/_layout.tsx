@@ -57,7 +57,7 @@ import { useNavigationBarScheme } from "@/settings/appearance";
 import { settleFirstRun, startFirstRun } from "@/sync/signInInvitation";
 import { startSync } from "@/sync/startSync";
 import { startWhatsNew } from "@/updates/whatsNew";
-import { useThemeColor } from "@/theme/useThemeColor";
+import { useThemeColor, useThemeColorSource } from "@/theme/useThemeColor";
 import { logTabScreens, useStackScreenOptions, warmTabScreen } from "@/chrome/tabScreens";
 
 /** Every touch holds background work; a perf build also notes its native timestamp. */
@@ -81,6 +81,8 @@ export { ErrorScreen as ErrorBoundary };
 export default function RootLayout() {
   useRenderCount("RootLayout");
   useEffect(startTimingFrameCollection, []);
+  // First: every colour read below and in the screens comes from this one follow of the theme.
+  useThemeColorSource();
   const background = useThemeColor("background");
   const screenOptions = useStackScreenOptions();
   // The status bar follows `useColorScheme` (style "auto"); the navigation bar follows here.
