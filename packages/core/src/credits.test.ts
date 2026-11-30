@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { UNKNOWN_ARTIST, creditSplitter, respreadDeletedSongs, splitCredit } from "./index.ts";
+import {
+  UNKNOWN_ARTIST,
+  creditSplitter,
+  internedCreditSplit,
+  respreadDeletedSongs,
+  splitCredit,
+} from "./index.ts";
 
 describe("splitCredit", () => {
   test("a comma separates artists, the first one being the primary artist", () => {
@@ -252,5 +258,42 @@ describe("respreadDeletedSongs", () => {
       split,
     });
     assert.deepEqual(changed, new Map([[100, [1, 3, 2]]]));
+  });
+});
+
+describe("internedCreditSplit", () => {
+  const credits = [
+    "Ariana Grande, Doja Cat",
+    "Calvin Harris (feat. Rihanna)",
+    "Lil Nas X x Billy Ray Cyrus",
+    "Earth, Wind & Fire",
+    "Tyler, The Creator feat. Kali Uchis",
+    "Simon & Garfunkel and Friends with Someone / Other; Last · One",
+    "  spaced   out  ",
+    "",
+    "Beyoncé & JAY-Z",
+  ];
+
+  test("names the same artists as splitCredit, for every credit and every time it's asked", () => {
+    const split = internedCreditSplit();
+    for (const round of [1, 2]) {
+      for (const credit of credits)
+        assert.deepEqual(split(credit), splitCredit(credit), `${credit} (round ${round})`);
+    }
+  });
+
+  test("with the Library's credits, names the same artists as that Library's splitter", () => {
+    const known = ["Earth, Wind & Fire", "Tyler, The Creator feat. Kali Uchis", "AC/DC"];
+    const split = internedCreditSplit(known);
+    const plain = creditSplitter(known);
+    for (const credit of [...credits, "AC/DC", "AC/DC, Earth, Wind & Fire"])
+      for (const round of [1, 2])
+        assert.deepEqual(split(credit), plain(credit), `${credit} ${round}`);
+  });
+
+  test("tells credits apart by their raw text, not as artists are told apart", () => {
+    const split = internedCreditSplit();
+    assert.deepEqual(split("ariana grande, doja cat"), ["ariana grande", "doja cat"]);
+    assert.deepEqual(split("Ariana Grande, Doja Cat"), ["Ariana Grande", "Doja Cat"]);
   });
 });
