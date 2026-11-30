@@ -23,10 +23,10 @@ describe("measurePressed", () => {
     const segment = viewAt(110, 82, 80, 36);
     // The toggle's drawn pill: 160 by 32, which doesn't sink with the segment.
     const pill = viewAt(100, 90, 160, 32);
-    assert.deepEqual(
-      await measurePressed(segment, { highlight: { view: pill, radius: 16 } }),
-      { rect: { left: 100, top: 90, right: 260, bottom: 122 }, radius: 16 },
-    );
+    assert.deepEqual(await measurePressed(segment, { highlight: { view: pill, radius: 16 } }), {
+      rect: { left: 100, top: 90, right: 260, bottom: 122 },
+      radius: 16,
+    });
   });
 
   test("nothing laid out measures nothing", async () => {
