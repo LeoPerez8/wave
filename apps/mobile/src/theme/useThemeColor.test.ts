@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import { test } from "node:test";
-import { createElement, useLayoutEffect } from "react";
+import { createElement, Fragment, Suspense, useLayoutEffect, type ReactNode } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -32,11 +32,26 @@ const hooks = registerHooks({
       : nextResolve(specifier, context);
   },
 });
-const { useThemeColor } = await import("./useThemeColor.ts");
+const { useThemeColor, useThemeColorSource } = await import("./useThemeColor.ts");
+const { THEME_COLOUR_NAMES } = await import("@wave/core");
 const native = await import(boundary);
 hooks.deregister();
 
+/** The root layout's part: the source first, then what it renders. */
+function Root({ children }: { children?: ReactNode }) {
+  useThemeColorSource();
+  return createElement(Fragment, null, children);
+}
+
+/** react-freeze's suspender: a frozen subtree keeps its tree and renders nothing until shown. */
+const never = new Promise<never>(() => {});
+function Freeze({ frozen, children }: { frozen: boolean; children?: ReactNode }) {
+  if (frozen) throw never;
+  return createElement(Fragment, null, children);
+}
+
 test("reads several native colours together, preserving order and transparent fallbacks", () => {
+  native.change({ "--color-accent": "#14b7a6" });
   let colors: readonly string[] = [];
   function Probe() {
     const current = useThemeColor(["accent", "fill", "tertiary", "accent"]);
@@ -47,14 +62,10 @@ test("reads several native colours together, preserving order and transparent fa
   }
   let renderer: ReactTestRenderer | undefined;
   try {
-    native.reads.length = 0;
     act(() => {
-      renderer = create(createElement(Probe));
+      renderer = create(createElement(Root, null, createElement(Probe)));
     });
     assert.deepEqual(colors, ["#14b7a6", "transparent", "transparent", "#14b7a6"]);
-    assert.deepEqual(native.reads, [
-      ["--color-accent", "--color-fill", "--color-tertiary", "--color-accent"],
-    ]);
     act(() => native.change({ "--color-accent": "#11695f" }));
     assert.equal(colors[0], "#11695f");
   } finally {
@@ -84,12 +95,108 @@ test("keeps the scalar API and accepts readonly tuples or an empty batch", () =>
   let renderer: ReactTestRenderer | undefined;
   try {
     act(() => {
-      renderer = create(createElement(Probe));
+      renderer = create(createElement(Root, null, createElement(Probe)));
     });
     assert.equal(scalar, "#14b7a6");
     assert.equal(missing, "transparent");
     assert.deepEqual(tuple, ["#14b7a6", "transparent"]);
     assert.deepEqual(empty, []);
+  } finally {
+    act(() => renderer?.unmount());
+  }
+});
+
+test("only the root follows Uniwind, reading every token once per render", () => {
+  native.change({ "--color-accent": "#14b7a6" });
+  function Probe() {
+    useThemeColor(["accent", "fill"]);
+    useThemeColor("tertiary");
+    return null;
+  }
+  let renderer: ReactTestRenderer | undefined;
+  try {
+    native.reads.length = 0;
+    act(() => {
+      renderer = create(
+        createElement(Root, null, createElement(Probe), createElement(Probe), createElement(Probe)),
+      );
+    });
+    assert.deepEqual(native.reads, [THEME_COLOUR_NAMES.map((name) => `--color-${name}`)]);
+  } finally {
+    act(() => renderer?.unmount());
+  }
+});
+
+test("a frozen reader keeps its colour, and shows the theme it missed when it shows again", () => {
+  native.change({ "--color-accent": "#14b7a6" });
+  let colour = "";
+  let renders = 0;
+  function Probe() {
+    renders++;
+    const current = useThemeColor("accent");
+    useLayoutEffect(() => {
+      colour = current;
+    });
+    return null;
+  }
+  const tree = (frozen: boolean) =>
+    createElement(
+      Root,
+      null,
+      createElement(
+        Suspense,
+        { fallback: null },
+        createElement(Freeze, { frozen }, createElement(Probe)),
+      ),
+    );
+  let renderer: ReactTestRenderer | undefined;
+  try {
+    act(() => {
+      renderer = create(tree(false));
+    });
+    assert.equal(colour, "#14b7a6");
+    act(() => renderer?.update(tree(true)));
+    const frozenAt = renders;
+    act(() => native.change({ "--color-accent": "#11695f" }));
+    assert.equal(colour, "#14b7a6");
+    act(() => renderer?.update(tree(false)));
+    assert.equal(colour, "#11695f");
+    assert.ok(renders > frozenAt);
+  } finally {
+    act(() => renderer?.unmount());
+  }
+});
+
+test("a reader shown again without a theme change renders nothing and keeps its colour", () => {
+  native.change({ "--color-accent": "#14b7a6" });
+  let colour = "";
+  let renders = 0;
+  function Probe() {
+    renders++;
+    const current = useThemeColor("accent");
+    useLayoutEffect(() => {
+      colour = current;
+    });
+    return null;
+  }
+  // The probe's element stays the same, so React re-renders it only if its own state changes.
+  const probe = createElement(Probe);
+  const tree = (frozen: boolean) =>
+    createElement(
+      Root,
+      null,
+      createElement(Suspense, { fallback: null }, createElement(Freeze, { frozen }, probe)),
+    );
+  let renderer: ReactTestRenderer | undefined;
+  try {
+    act(() => {
+      renderer = create(tree(false));
+    });
+    act(() => renderer?.update(tree(true)));
+    const before = renders;
+    act(() => renderer?.update(tree(false)));
+    assert.equal(renders, before);
+    assert.equal(colour, "#14b7a6");
   } finally {
     act(() => renderer?.unmount());
   }
