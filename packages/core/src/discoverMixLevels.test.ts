@@ -8,6 +8,7 @@ import {
   discoverMix,
   discoverMixCaption,
   discoverMixKeep,
+  discoverMixesNewVideos,
   discoverMixFamiliarPool,
   discoverMixPlaylist,
   parseDiscoverMixes,
@@ -755,6 +756,32 @@ describe("A mix with familiar songs that stream", () => {
     const blended = blendDiscoverMix(mix, { level: 3, keep });
     assert.equal(blended.songs.length, 10);
     assert.deepEqual(ids(blended), ["v1", "v2", 1, "v4", "v101", "v5", "v6", 2, "v7", "v102"]);
+  });
+
+  test("keeps the same songs when only the mixes' new songs are asked about (#1583)", () => {
+    const other = discoverMix(
+      { ...portishead, id: "artist:other", name: "Other" },
+      [radioSong(3), radioSong(50), radioSong(51), ...newSongs(12).slice(5)],
+      familiar(librarySongs(3)),
+    )!;
+    const saved = { builtAt: 0, playSeeds: true, mixes: [mix, other] };
+    const asked = discoverMixesNewVideos([saved, null]);
+    assert.deepEqual(asked, [
+      ...new Set([mix, other].flatMap((m) => m.songs.map((s) => s.videoId))),
+    ]);
+    // Everything the owner knows, and just the asked ones among it, as `knownAmong` answers.
+    const whole = new Set(["v0", "v3", "v51", "v101", "elsewhere", "v9"]);
+    const hits = new Set(asked.filter((video) => whole.has(video)));
+    for (const { level } of DISCOVER_MIX_LEVELS)
+      for (const blendOf of [mix, other]) {
+        const keep = (knownVideos: ReadonlySet<string>) =>
+          discoverMixKeep({ dontPlayExplicit: false, library: null, knownVideos });
+        assert.deepEqual(
+          blendDiscoverMix(blendOf, { level, keep: keep(hits) }),
+          blendDiscoverMix(blendOf, { level, keep: keep(whole) }),
+        );
+      }
+    assert.deepEqual(discoverMixesNewVideos([null]), []);
   });
 });
 

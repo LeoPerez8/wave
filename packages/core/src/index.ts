@@ -2447,7 +2447,7 @@ export {
 } from "./explicitPlayback.ts";
 export type { ExplicitPlayback } from "./explicitPlayback.ts";
 export type { PassOver } from "./queue.ts";
-export { discoverMixKeep } from "./discoverMixLevels.ts";
+export { discoverMixKeep, discoverMixesNewVideos } from "./discoverMixLevels.ts";
 export type { DiscoverMixKeep } from "./discoverMixLevels.ts";
 export {
   nowPlayingDownload,
@@ -2837,7 +2837,9 @@ export { MIX_MOST } from "./discoverMixes.ts";
 export {
   CATALOG_MOST,
   CATALOG_UNSEEN_MS,
+  CATALOG_PRUNE_EVERY_MS,
   catalogLeaving,
+  catalogPruneDue,
   catalogSeedKey,
   catalogSeen,
 } from "./candidateCatalog.ts";
