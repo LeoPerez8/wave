@@ -24,8 +24,12 @@ test("a hidden tab is detached and follows no store, and a strong phone doesn't 
   assert.equal(screens.detach, true);
   assert.equal(screens.followHidden, false);
   const tabs = sources["chrome/tabScreens.tsx"]!;
-  assert.match(tabs, /freezeOnBlur=\{screens\.freeze\}/);
-  assert.match(tabs, /activityState=\{isFocused \|\| overlaid \? 2 : 0\}/);
+  // Only a tab kept in the window (`overlay`, or Home under `home-overlay`) stays active hidden.
+  assert.match(tabs, /freezeOnBlur=\{screens\.freeze && !inWindow\}/);
+  assert.match(
+    tabs,
+    /activityState=\{isFocused \? 2 : overlaid \? \(screens\.detach \? 1 : 2\) : 0\}/,
+  );
 });
 
 // On the Xiaomi a return to Home cost one UI frame of about 430 ms unfrozen, 150 to 180 ms
@@ -150,6 +154,12 @@ test("a screen under a push is frozen, whatever hidden tabs do (#1423, #1535)", 
   assert.equal(parseTabScreens(undefined).freezeStacks, true);
   const tabs = sources["chrome/tabScreens.tsx"]!;
   assert.match(tabs, /freezeOnBlur: TAB_SCREENS\.freezeStacks/);
+});
+
+test("every stack's push and pop follow the effects in use (#1608)", () => {
+  const tabs = sources["chrome/tabScreens.tsx"]!;
+  assert.match(tabs, /const transition = stackTransition\(usePhoneEffects\(\)\);/);
+  assert.match(tabs, /\.\.\.transition,/);
 });
 
 // #1570's `HeldRootState` hands a kept tab the root navigation state from its own last render, so

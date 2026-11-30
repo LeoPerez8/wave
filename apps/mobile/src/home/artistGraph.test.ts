@@ -5,8 +5,12 @@ import { describe, test } from "node:test";
 import { artistNeighbourhood, type CatalogSong } from "@wave/core";
 import * as Effect from "effect/Effect";
 import { runTestSync } from "../lib/steppedTesting.ts";
+import { capGentleSteps } from "../lib/stepped.ts";
 
 import { readArtistGraph, type ArtistGraphReads } from "./artistGraph.ts";
+
+// These tests count the turns work takes, on a clock too fast to end a slice: 512 steps a slice.
+capGentleSteps(512);
 
 const MINUTE = 60_000;
 

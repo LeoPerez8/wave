@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 import {
   describeTabScreens,
   keepTabs,
+  overlaidTab,
   parseTabScreens,
   readTabScreensChoice,
   sameKeptTabs,
@@ -100,6 +101,7 @@ describe("how hidden tabs are kept (chosen at bundle time, for the comparison)",
     assert.deepEqual(parseTabScreens(undefined), {
       detach: true,
       keepLayout: false,
+      overlayHome: false,
       freeze: false,
       freezeStacks: true,
       followHidden: false,
@@ -112,6 +114,7 @@ describe("how hidden tabs are kept (chosen at bundle time, for the comparison)",
     assert.deepEqual(parseTabScreens("freeze, retain=3 keep-layout"), {
       detach: true,
       keepLayout: true,
+      overlayHome: false,
       freeze: true,
       freezeStacks: true,
       followHidden: false,
@@ -121,6 +124,7 @@ describe("how hidden tabs are kept (chosen at bundle time, for the comparison)",
     assert.deepEqual(parseTabScreens("attach"), {
       detach: false,
       keepLayout: false,
+      overlayHome: false,
       freeze: false,
       freezeStacks: true,
       followHidden: false,
@@ -193,6 +197,7 @@ describe("a weak phone keeps its hidden tabs its own way (#1557)", () => {
     assert.deepEqual(parseTabScreens(undefined, "simple"), {
       detach: true,
       keepLayout: false,
+      overlayHome: false,
       freeze: true,
       freezeStacks: true,
       followHidden: false,
@@ -304,6 +309,69 @@ describe("the hidden tabs' developer setting (#1566)", () => {
     assert.equal(
       tabScreensLine(tabScreensOf("freeze", "overlay", "simple"), weak, "freeze", "overlay"),
       "Hidden tabs: detach,display-none,freeze,retain=5 (this bundle's EXPO_PUBLIC_WAVE_TABS over the default for the measured verdict: simple)",
+    );
+  });
+});
+
+describe("Home alone kept in the window while another tab shows (#1572)", () => {
+  test("home-overlay keeps Home attached and laid out, the other tabs as the phone keeps them", () => {
+    const weak = parseTabScreens("home-overlay", "simple");
+    assert.deepEqual(weak, { ...parseTabScreens(undefined, "simple"), overlayHome: true });
+    assert.equal(overlaidTab(weak, "index"), true);
+    assert.equal(overlaidTab(weak, "library"), false);
+    assert.equal(overlaidTab(weak, "playlists"), false);
+    const strong = parseTabScreens("home-overlay", "full");
+    assert.deepEqual(strong, { ...parseTabScreens(undefined, "full"), overlayHome: true });
+  });
+
+  test("every tab is overlaid under overlay, and none by default", () => {
+    const all = parseTabScreens("overlay");
+    assert.equal(overlaidTab(all, "index"), true);
+    assert.equal(overlaidTab(all, "library"), true);
+    for (const effects of ["simple", "full"] as const) {
+      const screens = parseTabScreens(undefined, effects);
+      assert.equal(overlaidTab(screens, "index"), false);
+      assert.equal(overlaidTab(screens, "library"), false);
+    }
+    // Kept layout alone still detaches: not in the window.
+    assert.equal(overlaidTab(parseTabScreens("keep-layout"), "index"), false);
+  });
+
+  test("home-detach takes it back; under overlay Home is overlaid with the rest, so it isn't named", () => {
+    assert.equal(parseTabScreens("home-overlay home-detach").overlayHome, false);
+    assert.equal(parseTabScreens("overlay home-overlay").overlayHome, false);
+    assert.equal(parseTabScreens("home-overlay overlay").overlayHome, false);
+  });
+
+  test("the description names it and reads back as the same choices", () => {
+    const weak = parseTabScreens("home-overlay", "simple");
+    assert.equal(describeTabScreens(weak), "detach,display-none,freeze,home-overlay,retain=5");
+    assert.deepEqual(parseTabScreens(describeTabScreens(weak), "full"), weak);
+    const strong = parseTabScreens("home-overlay", "full");
+    assert.equal(describeTabScreens(strong), "detach,display-none,thaw,home-overlay,retain=5");
+    assert.deepEqual(parseTabScreens(describeTabScreens(strong), "simple"), strong);
+  });
+
+  test("Settings › Developer offers it, over the phone's own way for the other tabs", () => {
+    assert.ok(TAB_SCREENS_CHOICES.includes("home-overlay"));
+    assert.equal(readTabScreensChoice(writeTabScreensChoice("home-overlay")), "home-overlay");
+    assert.deepEqual(
+      tabScreensOf(undefined, "home-overlay", "simple"),
+      parseTabScreens("home-overlay", "simple"),
+    );
+    assert.deepEqual(
+      tabScreensOf(undefined, "home-overlay", "full"),
+      parseTabScreens("home-overlay", "full"),
+    );
+    const weak: EffectsVerdict = { effects: "simple", counted: 40, slow: 40, judgedAt: 0 };
+    assert.equal(
+      tabScreensLine(
+        tabScreensOf(undefined, "home-overlay", "simple"),
+        weak,
+        undefined,
+        "home-overlay",
+      ),
+      `Hidden tabs: detach,display-none,freeze,home-overlay,retain=5 (Settings › Developer's "home-overlay" over the default for the measured verdict: simple)`,
     );
   });
 });
