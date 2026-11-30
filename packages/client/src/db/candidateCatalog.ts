@@ -3,10 +3,11 @@
  * (`schema.candidateSongs`, `schema.candidateRadios`): what a radio or an
  * artist page adds and what leaves are Core's (`catalogSeen`,
  * `catalogLeaving`); this reads the songs a page brings again, writes what
- * Core says and deletes what leaves. Kept free of Expo for the store tests.
+ * Core says and deletes what leaves, in SQL by Core's rule. Kept free of Expo for the store tests.
  */
 import {
-  catalogLeaving,
+  CATALOG_MOST,
+  CATALOG_UNSEEN_MS,
   catalogSeen,
   readPlaylistYtSong,
   writePlaylistYtSong,
@@ -15,42 +16,15 @@ import {
   type CatalogSong,
   type RadioCount,
 } from "@wave/core";
-import { inArray, lte, sql, type SQL } from "drizzle-orm";
-import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
+import { sql } from "drizzle-orm";
 
-import { chunks } from "./chunks.ts";
 import type { LibraryDatabase } from "./database.ts";
 import * as schema from "./schema.ts";
 
-/** Rows per insert: four values each, well under SQLite's limit per statement. */
-const ROWS_PER_INSERT = 100;
-
-/** [column]'s value in the row an upsert tried to insert. */
-const excluded = (column: { readonly name: string }) =>
-  sql`excluded.${sql.identifier(column.name)}`;
-
-/**
- * [read] for every row with null [videoIds], else for the rows whose
- * [column] is one of [videoIds], in chunks (SQLite's variable limit).
- */
-const rowsOf = <Row>(
-  videoIds: readonly string[] | null,
-  column: SQLiteColumn,
-  read: (where: SQL | undefined) => Row[],
-): Row[] =>
-  videoIds === null
-    ? read(undefined)
-    : chunks(videoIds).flatMap((ids) => read(inArray(column, ids)));
-
-/** The radios of the songs [videoIds] (every song's with null), by video id. */
-const radiosOf = (
-  db: LibraryDatabase,
-  videoIds: readonly string[] | null,
-): Map<string, CatalogRadio[]> => {
-  const t = schema.candidateRadios;
-  const rows = rowsOf(videoIds, t.videoId, (where) => db.select().from(t).where(where).all());
+/** Every catalog song's radios, by video id. */
+const allRadios = (db: LibraryDatabase): Map<string, CatalogRadio[]> => {
   const radios = new Map<string, CatalogRadio[]>();
-  for (const row of rows) {
+  for (const row of db.select().from(schema.candidateRadios).all()) {
     const radio = { seed: row.seedKey, seedName: row.seedName, lastSeenAt: row.lastSeenAt };
     const of = radios.get(row.videoId);
     if (of === undefined) radios.set(row.videoId, [radio]);
@@ -59,97 +33,147 @@ const radiosOf = (
   return radios;
 };
 
+/** [values] as one JSON array, the parameter `json_each` reads a statement's rows from. */
+const jsonRows = (values: readonly unknown[]): string => JSON.stringify(values);
+
 /**
- * The catalog's songs [videoIds] (every song with null), with their radios;
- * one that can't be read is left out.
+ * What the catalog has of [videoIds] (`catalogSeen`'s known songs), by video
+ * id, with their radios: one statement per table, reading only those songs
+ * (#1581). One that can't be read is left out.
  */
-const catalogSongs = (db: LibraryDatabase, videoIds: readonly string[] | null): CatalogSong[] => {
-  const t = schema.candidateSongs;
-  const rows = rowsOf(videoIds, t.videoId, (where) => db.select().from(t).where(where).all());
-  const radios = radiosOf(db, videoIds);
-  return rows.flatMap((row) => {
+const knownCandidates = (
+  db: LibraryDatabase,
+  videoIds: readonly string[],
+): Map<string, CatalogSong> => {
+  const known = new Map<string, CatalogSong>();
+  if (videoIds.length === 0) return known;
+  const rows = db.all<{ videoId: string; song: string; firstSeenAt: number; lastSeenAt: number }>(
+    sql`SELECT video_id AS videoId, song, first_seen_at AS firstSeenAt, last_seen_at AS lastSeenAt
+      FROM candidate_songs WHERE video_id IN (SELECT value FROM json_each(${jsonRows(videoIds)}))`,
+  );
+  if (rows.length === 0) return known;
+  const radios = new Map<string, CatalogRadio[]>();
+  const radioRows = db.all<{
+    videoId: string;
+    seedKey: string;
+    seedName: string;
+    lastSeenAt: number;
+  }>(
+    sql`SELECT video_id AS videoId, seed_key AS seedKey, seed_name AS seedName,
+        last_seen_at AS lastSeenAt
+      FROM candidate_radios
+      WHERE video_id IN (SELECT value FROM json_each(${jsonRows(rows.map((row) => row.videoId))}))
+      ORDER BY rowid`,
+  );
+  for (const row of radioRows) {
+    const radio = { seed: row.seedKey, seedName: row.seedName, lastSeenAt: row.lastSeenAt };
+    const of = radios.get(row.videoId);
+    if (of === undefined) radios.set(row.videoId, [radio]);
+    else of.push(radio);
+  }
+  for (const row of rows) {
     const song = readPlaylistYtSong(row.song);
-    if (song === null) return [];
+    if (song === null) continue;
     const { firstSeenAt, lastSeenAt } = row;
-    return [{ song, firstSeenAt, lastSeenAt, radios: radios.get(row.videoId) ?? [] }];
-  });
+    known.set(row.videoId, {
+      song,
+      firstSeenAt,
+      lastSeenAt,
+      radios: radios.get(row.videoId) ?? [],
+    });
+  }
+  return known;
 };
 
-/** Writes [seen] over what the catalog had of its songs. */
+/**
+ * Writes [seen] over what the catalog had of its songs: one statement per
+ * table, its rows read from a JSON parameter (#1581).
+ */
 const writeCandidates = (db: LibraryDatabase, seen: readonly CatalogSong[]): void => {
-  const songs = schema.candidateSongs;
-  const radios = schema.candidateRadios;
-  for (const entries of chunks(seen, ROWS_PER_INSERT)) {
-    db.insert(songs)
-      .values(
-        entries.map(({ song, firstSeenAt, lastSeenAt }) => ({
-          videoId: song.videoId,
-          song: writePlaylistYtSong(song),
-          firstSeenAt,
-          lastSeenAt,
-        })),
-      )
-      .onConflictDoUpdate({
-        target: songs.videoId,
-        set: {
-          song: excluded(songs.song),
-          firstSeenAt: excluded(songs.firstSeenAt),
-          lastSeenAt: excluded(songs.lastSeenAt),
-        },
-      })
-      .run();
-  }
-  const radioRows = seen.flatMap(({ song, radios: of }) =>
-    of.map((radio) => ({
-      videoId: song.videoId,
-      seedKey: radio.seed,
-      seedName: radio.seedName,
-      lastSeenAt: radio.lastSeenAt,
-    })),
+  if (seen.length === 0) return;
+  const songs = seen.map(({ song, firstSeenAt, lastSeenAt }) => [
+    song.videoId,
+    writePlaylistYtSong(song),
+    firstSeenAt,
+    lastSeenAt,
+  ]);
+  // `WHERE true` tells SQLite the upsert's ON CONFLICT isn't a join's ON.
+  db.run(
+    sql`INSERT INTO candidate_songs (video_id, song, first_seen_at, last_seen_at)
+      SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'),
+        json_extract(value, '$[2]'), json_extract(value, '$[3]')
+      FROM json_each(${jsonRows(songs)}) WHERE true
+      ON CONFLICT (video_id) DO UPDATE SET song = excluded.song,
+        first_seen_at = excluded.first_seen_at, last_seen_at = excluded.last_seen_at`,
   );
-  for (const rows of chunks(radioRows, ROWS_PER_INSERT)) {
-    db.insert(radios)
-      .values(rows)
-      .onConflictDoUpdate({
-        target: [radios.videoId, radios.seedKey],
-        set: { seedName: excluded(radios.seedName), lastSeenAt: excluded(radios.lastSeenAt) },
-      })
-      .run();
-  }
+  const radios = seen.flatMap(({ song, radios: of }) =>
+    of.map((radio) => [song.videoId, radio.seed, radio.seedName, radio.lastSeenAt]),
+  );
+  if (radios.length === 0) return;
+  db.run(
+    sql`INSERT INTO candidate_radios (video_id, seed_key, seed_name, last_seen_at)
+      SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'),
+        json_extract(value, '$[2]'), json_extract(value, '$[3]')
+      FROM json_each(${jsonRows(radios)}) WHERE true
+      ON CONFLICT (video_id, seed_key) DO UPDATE SET seed_name = excluded.seed_name,
+        last_seen_at = excluded.last_seen_at`,
+  );
 };
 
-/** Deletes what Core says leaves the catalog at [now] (`catalogLeaving`). */
-const pruneCandidates = (db: LibraryDatabase, now: number): void => {
-  const songs = schema.candidateSongs;
-  const radios = schema.candidateRadios;
-  const leaving = catalogLeaving(
-    db.select({ videoId: songs.videoId, lastSeenAt: songs.lastSeenAt }).from(songs).all(),
-    now,
+/**
+ * Deletes what leaves the catalog at [now], as Core's `catalogLeaving`
+ * decides it, in SQL on the last-seen indexes, no song read into JS (#1581):
+ * every song unseen for `CATALOG_UNSEEN_MS` and every radio that long gone,
+ * then, past `CATALOG_MOST` songs, the least recently seen (ties by video
+ * id). A song's radios go with it (ON DELETE CASCADE).
+ */
+export const pruneCandidates = (db: LibraryDatabase, now: number): void => {
+  const seenBefore = now - CATALOG_UNSEEN_MS;
+  db.run(sql`DELETE FROM candidate_songs WHERE last_seen_at <= ${seenBefore}`);
+  db.run(sql`DELETE FROM candidate_radios WHERE last_seen_at <= ${seenBefore}`);
+  const [held] = db.all<{ songs: number }>(sql`SELECT count(*) AS songs FROM candidate_songs`);
+  const over = (held?.songs ?? 0) - CATALOG_MOST;
+  if (over <= 0) return;
+  db.run(
+    sql`DELETE FROM candidate_songs WHERE video_id IN (
+      SELECT video_id FROM candidate_songs ORDER BY last_seen_at, video_id LIMIT ${over})`,
   );
-  // Their radios go with them (ON DELETE CASCADE).
-  for (const ids of chunks(leaving.songs)) {
-    db.delete(songs).where(inArray(songs.videoId, ids)).run();
-  }
-  db.delete(radios).where(lte(radios.lastSeenAt, leaving.radiosSeenBefore)).run();
 };
 
 /**
  * Adds what [page] brought at [now] to the catalog, in one transaction: its
  * songs as Core merges them with what the catalog had of them
- * (`catalogSeen`), then takes out what leaves (`catalogLeaving`).
+ * (`catalogSeen`), every seed artist's radio in one pass, then, unless told
+ * not to ([prune], the caller's `catalogPruneDue`), takes out what leaves
+ * (`pruneCandidates`).
  */
-export const addCandidates = (db: LibraryDatabase, page: CatalogPage, now: number): void => {
+export const addCandidates = (
+  db: LibraryDatabase,
+  page: CatalogPage,
+  now: number,
+  { prune = true }: { readonly prune?: boolean } = {},
+): void => {
   db.transaction((tx) => {
     const ids = [...new Set(page.songs.map((song) => song.videoId))];
-    const known = new Map(catalogSongs(tx, ids).map((entry) => [entry.song.videoId, entry]));
-    writeCandidates(tx, catalogSeen(known, page, now));
-    pruneCandidates(tx, now);
+    writeCandidates(tx, catalogSeen(knownCandidates(tx, ids), page, now));
+    if (prune) pruneCandidates(tx, now);
   });
 };
 
 /** The whole catalog: every song with its radios; one that can't be read is left out. */
-export const selectCandidateCatalog = (db: LibraryDatabase): CatalogSong[] =>
-  catalogSongs(db, null);
+export const selectCandidateCatalog = (db: LibraryDatabase): CatalogSong[] => {
+  const radios = allRadios(db);
+  return db
+    .select()
+    .from(schema.candidateSongs)
+    .all()
+    .flatMap((row) => {
+      const song = readPlaylistYtSong(row.song);
+      if (song === null) return [];
+      const { firstSeenAt, lastSeenAt } = row;
+      return [{ song, firstSeenAt, lastSeenAt, radios: radios.get(row.videoId) ?? [] }];
+    });
+};
 
 /**
  * How many radios brought each of [videoIds] (Core's `RadioCount`), grouped

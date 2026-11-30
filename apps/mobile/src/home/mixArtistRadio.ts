@@ -9,5 +9,5 @@ export const mixRadioPages = radioPages;
 export const readMixArtistRadio = createCachedArtistRadioReader({
   cache: mixRadioPages,
   live: artistRadio,
-  note: (name, page) => noteRadioNow(name, page.songs),
+  note: (name, page) => noteRadioNow([name], page.songs),
 });
