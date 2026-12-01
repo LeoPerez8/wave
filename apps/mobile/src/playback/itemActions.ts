@@ -107,7 +107,7 @@ import {
   type TargetEntry,
   type TrackItem,
 } from "./actionTargets";
-import { addToQueue, playNext, queueDiscoverSongs } from "./actions";
+import { addToQueue, playNext, queueDiscoverSongs, removeQueueEntries } from "./actions";
 import { goToArtistPress } from "./goToArtistPress";
 import { startMagicQueue } from "./MagicQueue";
 import { runMagicQueueStart } from "./magicQueueStart";
@@ -653,6 +653,10 @@ export const itemActionPress = ({
             );
           }
         });
+      case "removeFromQueue":
+        return run(
+          () => void removeQueueEntries(allTracks.flatMap(({ queueKey }) => queueKey ?? [])),
+        );
       case "goToAlbum": {
         const { albumId } = entry;
         return run(() => openAlbum(albumId, links.album));

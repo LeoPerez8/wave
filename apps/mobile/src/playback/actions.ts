@@ -480,6 +480,10 @@ export const moveQueueEntry = (move: UpNextMove): Promise<void> =>
 
 export const removeQueueEntry = (key: string): Promise<void> => dispatch({ type: "remove", key });
 
+/** Removes these Up Next entries (songs checked in Up Next) in one step; the playing one stays. */
+export const removeQueueEntries = (keys: readonly string[]): Promise<void> =>
+  dispatch({ type: "removeEntries", keys });
+
 /**
  * Seeks the current track. The position shows at once, before the player
  * confirms it, so the scrubber doesn't jump back and "previous" sees it.
