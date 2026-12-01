@@ -3816,3 +3816,10 @@ export type {
   MixPoolKeep,
   MixPoolRows,
 } from "./mixPoolIndex.ts";
+export {
+  keepYtAlbumSongCount,
+  readKeptYtAlbumSongCounts,
+  ytAlbumPageSongCount,
+  ytAlbumSongCountsToRead,
+} from "./ytAlbumSongCounts.ts";
+export type { KeptYtAlbumSongCounts, YtAlbumSongCount } from "./ytAlbumSongCounts.ts";
