@@ -38,14 +38,17 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { ActivityIndicator, ScrollView, Text, View, type ScrollViewInstance } from "react-native";
+import { ActivityIndicator, Text, View } from "react-native";
 import Animated, {
   interpolateColor,
   useAnimatedReaction,
+  useAnimatedRef,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
   withTiming,
+  type AnimatedRef,
+  type SharedValue,
 } from "react-native-reanimated";
 
 import { scheduleOnRN } from "react-native-worklets";
@@ -69,6 +72,12 @@ import { DismissArea } from "./DismissArea";
 import { GeniusAbout } from "./GeniusAbout";
 import { HighlightedLine, MoreInsights, NO_HIGHLIGHTS, lineAnnotations } from "./GeniusAnnotations";
 import type { LibraryFile } from "./hooks";
+import {
+  PinchableLyrics,
+  useLyricsScaleStyles,
+  useLyricsScaleValue,
+  type LyricsScaleStyles,
+} from "./LyricsPinch";
 import { isPlayheadLive, playhead, playheadVisibility } from "./playhead";
 import { RelatedRiseArea } from "./ScreenPages";
 import { TrackHeader } from "./TrackHeader";
@@ -81,6 +90,8 @@ import { useNonDLyrics, type NonDLyricsShown } from "./useNonDLyrics";
 const ANCHOR = 0.3;
 /** How long after the finger leaves the lyrics they start following the song again. */
 const RESUME_FOLLOW_MS = 3000;
+/** After a pinch, how long the lines get to report where they now sit. */
+const SETTLE_AFTER_PINCH_MS = 100;
 /** The sung line's tint eases in over this long. */
 const HIGHLIGHT_MS = 240;
 
@@ -249,6 +260,8 @@ type LineProps = {
   onSeek: (line: LyricLine, index: number) => void;
   onPick: (index: number) => void;
   onLayoutLine: (index: number, y: number) => void;
+  /** The pinched size of the words, their translation and the room around them. */
+  sizes: LyricsScaleStyles;
 };
 
 /**
@@ -262,10 +275,12 @@ function KaraokeText({
   dimTone,
   line,
   highlights,
+  sizes,
 }: {
   dimTone: string;
   line: LyricLine;
   highlights: readonly GeniusHighlight[];
+  sizes: LyricsScaleStyles;
 }) {
   const words = line.words ?? [];
   const [sung, setSung] = useState(() =>
@@ -279,7 +294,10 @@ function KaraokeText({
   );
   const wordStarts = useMemo(() => (line.words ?? []).map((word) => word.start), [line.words]);
   return (
-    <Text className="font-sans text-title2 font-medium" style={{ color: dimTone }}>
+    <Animated.Text
+      className="font-sans text-title2 font-medium"
+      style={[{ color: dimTone }, sizes.words]}
+    >
       {/* Each word carries the spaces after it, so the line wraps as the plain one does. */}
       <HighlightedLine
         text={line.text}
@@ -287,7 +305,7 @@ function KaraokeText({
         wordStarts={wordStarts}
         lit={(word) => word >= 0 && word <= sung}
       />
-    </Text>
+    </Animated.Text>
   );
 }
 
@@ -313,6 +331,7 @@ const SyncedLine = memo(function SyncedLine({
   onSeek,
   onPick,
   onLayoutLine,
+  sizes,
 }: LineProps) {
   const { strings } = useLocalisation();
   const [foreground, secondary] = useThemeColor(["foreground", "secondary"]);
@@ -359,34 +378,43 @@ const SyncedLine = memo(function SyncedLine({
         // Picking gives its own haptic, another one for a tap that can't select.
         haptic={picking ? undefined : "selection"}
         depth={0.015}
-        style={[
-          LINE_INSET,
-          { paddingVertical: CELL, minHeight: CELL * 6 },
-          picking && selected && { backgroundColor: selectedFill },
-        ]}
+        style={[LINE_INSET, picking && selected && { backgroundColor: selectedFill }]}
       >
-        {line.text === "" ? (
-          <PauseDots current={!picking && current} />
-        ) : karaoke && current && !picking ? (
-          <KaraokeText line={line} highlights={highlights} dimTone={dimTone} />
-        ) : (
-          <Animated.Text className="font-sans text-title2 font-medium" style={tint}>
-            <HighlightedLine text={line.text} highlights={highlights} />
-          </Animated.Text>
-        )}
-        {translation !== null && (
-          <Animated.Text
-            className="font-sans text-body"
-            style={[{ paddingTop: CELL / 2 }, translationTint]}
-          >
-            {translation}
-          </Animated.Text>
-        )}
-        {translation === null && translating && <TranslationSkeleton at={index} />}
+        {/* The room around the words grows with them; the backdrop around it stays the Press's. */}
+        <Animated.View style={sizes.syncedLine}>
+          {line.text === "" ? (
+            <PauseDots current={!picking && current} />
+          ) : karaoke && current && !picking ? (
+            <KaraokeText line={line} highlights={highlights} dimTone={dimTone} sizes={sizes} />
+          ) : (
+            <Animated.Text
+              className="font-sans text-title2 font-medium"
+              style={[sizes.words, tint]}
+            >
+              <HighlightedLine text={line.text} highlights={highlights} />
+            </Animated.Text>
+          )}
+          {translation !== null && (
+            <Animated.Text
+              className="font-sans text-body"
+              style={[sizes.translation, sizes.translationGap, translationTint]}
+            >
+              {translation}
+            </Animated.Text>
+          )}
+          {translation === null && translating && <TranslationSkeleton at={index} />}
+        </Animated.View>
       </Press>
     </View>
   );
 });
+
+/** Scrolls the lyrics from JavaScript (a pinch scrolls them on the UI thread). */
+const scrollLyricsTo = (
+  scroll: AnimatedRef<Animated.ScrollView>,
+  y: number,
+  animated: boolean,
+): void => scroll.current?.scrollTo({ y, animated });
 
 /**
  * Synced lyrics: the sung line lights up, and opens resting a third of the
@@ -409,6 +437,7 @@ function SyncedLyrics({
   failed,
   retryGenius,
   annotations,
+  scale,
 }: {
   lines: readonly LyricLine[];
   karaoke: boolean;
@@ -422,6 +451,7 @@ function SyncedLyrics({
   failed: boolean;
   retryGenius: () => void;
   annotations: GeniusPlacement | null;
+  scale: SharedValue<number>;
 }) {
   useRenderCount("SyncedLyrics");
   const lines = useMemo(
@@ -460,9 +490,15 @@ function SyncedLyrics({
     [lines, translation],
   );
   const reduceMotion = useReducedMotion();
-  const scroll = useRef<ScrollViewInstance>(null);
+  const scroll = useAnimatedRef<Animated.ScrollView>();
   const [height, setHeight] = useState(0);
   const offsets = useRef<number[]>([]);
+  // Where the sung line and the first line sit, for a pinch on the UI thread (`PinchableLyrics`).
+  const sungTop = useSharedValue(-1);
+  const linesTop = useSharedValue(0);
+  // A pinch holds its own point still; the follow doesn't scroll until it ends.
+  const pinching = useRef(false);
+  const sizes = useLyricsScaleStyles(scale);
   const isPicking = picking !== null;
   const follow = useRef(lyricsFollowStart({ karaoke, picking: isPicking }));
   const resume = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -473,17 +509,14 @@ function SyncedLyrics({
     (event: LyricsFollowEvent) => {
       const { state, move } = lyricsFollowStep(follow.current, event);
       follow.current = state;
-      if (move === "stay" || !isPlayheadLive() || height === 0) return;
+      if (move === "stay" || pinching.current || !isPlayheadLive() || height === 0) return;
       const at = currentIndex.current;
       const y = at < 0 ? 0 : offsets.current[at];
       if (y === undefined) return;
-      scroll.current?.scrollTo({
-        y: Math.max(0, y - height * ANCHOR),
-        animated: move === "slide" && !reduceMotion,
-      });
+      scrollLyricsTo(scroll, Math.max(0, y - height * ANCHOR), move === "slide" && !reduceMotion);
       if (move === "place") follow.current = lyricsFollowStep(state, "placed").state;
     },
-    [height, reduceMotion],
+    [height, reduceMotion, scroll],
   );
 
   // Picking stops the follow; done picking, the sung line comes back to rest with Karaoke on.
@@ -492,12 +525,20 @@ function SyncedLyrics({
     step(isPicking ? "pickStarted" : "pickEnded");
   }, [isPicking, step]);
 
+  /** Tells a pinch where the sung line and the first line sit now. */
+  const publishTops = useCallback((): void => {
+    const at = currentIndex.current;
+    sungTop.set(at < 0 ? -1 : (offsets.current[at] ?? -1));
+    linesTop.set(offsets.current[0] ?? 0);
+  }, [sungTop, linesTop]);
+
   // Follow the song from line to line.
   useEffect(() => {
     if (currentIndex.current === index) return;
     currentIndex.current = index;
+    if (!pinching.current) publishTops();
     step("lineChanged");
-  }, [index, step]);
+  }, [index, step, publishTops]);
 
   const stopResume = useCallback((): void => {
     if (resume.current !== null) clearTimeout(resume.current);
@@ -543,9 +584,46 @@ function SyncedLyrics({
     [stopResume, step],
   );
 
-  const onLayoutLine = useCallback((at: number, y: number) => {
-    offsets.current[at] = y;
-  }, []);
+  const onLayoutLine = useCallback(
+    (at: number, y: number) => {
+      offsets.current[at] = y;
+      if (!pinching.current && (at === 0 || at === currentIndex.current)) publishTops();
+    },
+    [publishTops],
+  );
+
+  const settle = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => clearTimeout(settle.current ?? undefined), []);
+
+  // A pinch anchored elsewhere than the sung line stops the follow as a finger's scroll does.
+  const onPinchStart = useCallback(
+    (sung: boolean) => {
+      pinching.current = true;
+      clearTimeout(settle.current ?? undefined);
+      if (sung) return;
+      stopResume();
+      step("fingerDown");
+    },
+    [step, stopResume],
+  );
+
+  const onPinchEnd = useCallback(
+    (sung: boolean) => {
+      // Once the lines have reported their new places, a follow still on puts the sung line back to rest.
+      settle.current = setTimeout(() => {
+        pinching.current = false;
+        publishTops();
+        step("laidOut");
+      }, SETTLE_AFTER_PINCH_MS);
+      if (sung) return;
+      stopResume();
+      if (!isPlayheadLive()) return;
+      resume.current = setTimeout(() => {
+        if (isPlayheadLive()) step("resumeDue");
+      }, RESUME_FOLLOW_MS);
+    },
+    [publishTops, step, stopResume],
+  );
 
   // Stable across selections, so only the lines whose selection changed render again.
   const pick = useRef(picking?.onTap);
@@ -555,9 +633,14 @@ function SyncedLyrics({
   const onPick = useCallback((at: number) => pick.current?.(at), []);
 
   return (
-    <ScrollView
-      ref={scroll}
-      className="flex-1"
+    <PinchableLyrics
+      scale={scale}
+      scroll={scroll}
+      sungTop={sungTop}
+      linesTop={linesTop}
+      onPinchStart={onPinchStart}
+      onPinchEnd={onPinchEnd}
+      style={{ flex: 1 }}
       showsVerticalScrollIndicator={false}
       onLayout={(event) => setHeight(event.nativeEvent.layout.height)}
       // Lines laid out (or the view resized): put the sung line in place without a slide.
@@ -597,10 +680,11 @@ function SyncedLyrics({
           onSeek={onSeek}
           onPick={onPick}
           onLayoutLine={onLayoutLine}
+          sizes={sizes}
         />
       ))}
       {!isPicking && annotations !== null && <MoreInsights referents={annotations.unplaced} />}
-    </ScrollView>
+    </PinchableLyrics>
   );
 }
 
@@ -623,6 +707,7 @@ function UnsyncedLyrics({
   failed,
   retryGenius,
   annotations,
+  scale,
 }: {
   lines: readonly string[];
   picking: Picking | null;
@@ -634,12 +719,20 @@ function UnsyncedLyrics({
   failed: boolean;
   retryGenius: () => void;
   annotations: GeniusPlacement | null;
+  scale: SharedValue<number>;
 }) {
   const { strings } = useLocalisation();
   const selectedFill = useSelectedFill();
+  const scroll = useAnimatedRef<Animated.ScrollView>();
+  const linesTop = useSharedValue(0);
+  const sizes = useLyricsScaleStyles(scale);
   return (
-    <ScrollView
-      className="flex-1"
+    <PinchableLyrics
+      scale={scale}
+      scroll={scroll}
+      sungTop={null}
+      linesTop={linesTop}
+      style={{ flex: 1 }}
       showsVerticalScrollIndicator={false}
       contentContainerStyle={{ paddingTop: CELL * 2, paddingBottom: CELL * 6 }}
     >
@@ -648,10 +741,12 @@ function UnsyncedLyrics({
       <GeniusNoInsightsNote shown={noInsights} />
       <GeniusFailureNote shown={failed} retry={retryGenius} />
       <TranslationNote shown={translation} retry={retryTranslation} />
+      {/* What a pinch resizes starts here; what's above keeps its size. */}
+      <View onLayout={(event) => linesTop.set(event.nativeEvent.layout.y)} />
       {lines.map((line, at) => {
         if (line === "") {
           // A blank line between stanzas.
-          return <View key={at} style={{ height: CELL * 2 }} />;
+          return <Animated.View key={at} style={sizes.stanzaGap} />;
         }
         const under = lineTranslation(translation, at, line);
         if (picking === null) {
@@ -659,11 +754,19 @@ function UnsyncedLyrics({
           const style = [LINE_INSET, under.translation !== null && { paddingBottom: CELL }];
           const shown = (
             <>
-              <Text className="font-sans text-title2 font-medium text-foreground">
+              <Animated.Text
+                className="font-sans text-title2 font-medium text-foreground"
+                style={sizes.words}
+              >
                 <HighlightedLine text={line} highlights={highlights} />
-              </Text>
+              </Animated.Text>
               {under.translation !== null && (
-                <Text className="font-sans text-body text-secondary">{under.translation}</Text>
+                <Animated.Text
+                  className="font-sans text-body text-secondary"
+                  style={sizes.translation}
+                >
+                  {under.translation}
+                </Animated.Text>
               )}
               {under.translation === null && under.translating && <TranslationSkeleton at={at} />}
             </>
@@ -708,13 +811,19 @@ function UnsyncedLyrics({
               selected && { backgroundColor: selectedFill },
             ]}
           >
-            <Text
+            <Animated.Text
               className={`font-sans text-title2 font-medium ${selected ? "text-foreground" : "text-secondary"}`}
+              style={sizes.words}
             >
               {line}
-            </Text>
+            </Animated.Text>
             {under.translation !== null && (
-              <Text className="font-sans text-body text-secondary">{under.translation}</Text>
+              <Animated.Text
+                className="font-sans text-body text-secondary"
+                style={sizes.translation}
+              >
+                {under.translation}
+              </Animated.Text>
             )}
           </Press>
         );
@@ -722,7 +831,7 @@ function UnsyncedLyrics({
       {picking === null && annotations !== null && (
         <MoreInsights referents={annotations.unplaced} />
       )}
-    </ScrollView>
+    </PinchableLyrics>
   );
 }
 
@@ -836,6 +945,7 @@ function LyricsBody({
   failed,
   retryGenius,
   annotations,
+  scale,
 }: {
   shown: Shown | null;
   song: string | null;
@@ -851,6 +961,7 @@ function LyricsBody({
   failed: boolean;
   retryGenius: () => void;
   annotations: GeniusPlacement | null;
+  scale: SharedValue<number>;
 }) {
   const { strings } = useLocalisation();
   // Reading takes a moment; an empty field avoids flashing the empty state.
@@ -880,6 +991,7 @@ function LyricsBody({
           failed={failed}
           retryGenius={retryGenius}
           annotations={annotations}
+          scale={scale}
         />
       );
     case "unsynced":
@@ -895,6 +1007,7 @@ function LyricsBody({
           failed={failed}
           retryGenius={retryGenius}
           annotations={annotations}
+          scale={scale}
         />
       );
     case "searching":
@@ -1010,6 +1123,8 @@ export function LyricsView({
   const song = path ?? nonDTrackId;
   const translationOn = useLyricsTranslationOn();
   const karaokeOn = useKaraokeOn();
+  // One size for every song: it outlives each song's lyrics.
+  const scale = useLyricsScaleValue();
   // A Library track by its id, a non-D song by its track id: its saved translation's and Genius answer's key.
   const translationSong =
     file !== null ? `library:${file.id}` : nonDTrackId === null ? null : `track:${nonDTrackId}`;
@@ -1148,6 +1263,7 @@ export function LyricsView({
         failed={failed}
         retryGenius={retryGenius}
         annotations={annotations}
+        scale={scale}
       />
     </View>
   );
