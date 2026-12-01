@@ -3,12 +3,16 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as Effect from "effect/Effect";
 import { runTestSync } from "../../lib/steppedTesting.ts";
+import { capGentleSteps } from "../../lib/stepped.ts";
 
 import { createPlaylistReplay } from "../../../bench/fastAgain/playlistReplay.ts";
 import { fileURLToPath } from "node:url";
 import { loadLibraryStore, loadWorktreeModule } from "../../../bench/fastAgain/store.ts";
 import { createFastAgainFixture } from "@wave/client/testing/fastAgainFixture";
 import { traceQueries } from "@wave/client/testing";
+
+// These tests count turns; on a fast clock time alone wouldn't end a slice (#1579).
+capGentleSteps(512);
 
 const CURRENT_ROOT = fileURLToPath(new URL("../../../../../", import.meta.url));
 
@@ -230,11 +234,22 @@ test("the shared Artist graph reads each source once and yields through its CPU 
         ),
       ),
     );
-    assert.deepEqual(traced.result, runTestSync(readArtistGraph(store)));
+    // The graph's maps are lazy (#1587), so compare what they hold, not their closures.
+    type Graph = typeof traced.result;
+    const flat = (graph: Graph) =>
+      [...graph.names.keys()]
+        .sort()
+        .map((key) => [
+          key,
+          graph.names.get(key),
+          [...(graph.edges.get(key) ?? [])].sort(([a], [b]) => (a < b ? -1 : 1)),
+        ]);
+    assert.deepEqual(flat(traced.result), flat(runTestSync(readArtistGraph(store))));
     assert.ok(yields > fixture.playEvents / 512, `only ${yields} yields`);
     // One read a source, whatever the Library's size (#1351); the build's steps still yield.
     assert.ok(traced.queries.every((query) => !/OFFSET/.test(query.sql)));
-    const history = traced.queries.filter((query) => query.sql.includes("FROM play_events"));
+    // The history itself; #1587's one-row checks of whether it changed read it too.
+    const history = traced.queries.filter((query) => query.sql.includes("FROM play_events pe"));
     assert.equal(history.length, 1);
     assert.equal(history[0]!.rows, fixture.playEvents);
   } finally {

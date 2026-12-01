@@ -3,9 +3,13 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import * as Effect from "effect/Effect";
 import { runTestPromise, runTestSync } from "../lib/steppedTesting.ts";
+import { capGentleSteps } from "../lib/stepped.ts";
 import { loadLibraryStore } from "../../bench/fastAgain/store.ts";
 import { openTestDatabase, closeTestDatabase, observeSqlTasks } from "@wave/client/testing";
 import { readBackgroundFillInput } from "./backgroundFillInput.ts";
+
+// These tests count turns; on a fast clock time alone wouldn't end a slice (#1579).
+capGentleSteps(512);
 
 const root = fileURLToPath(new URL("../../../../", import.meta.url));
 

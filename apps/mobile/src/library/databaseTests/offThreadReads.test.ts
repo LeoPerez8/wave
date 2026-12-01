@@ -142,7 +142,10 @@ const traceAsync = async <A>(
   const { queries } = traceQueries(db, () => {
     promise = read();
   });
-  return { result: await promise, mainStatements: queries.length };
+  // The write stamp (#1588: `databaseWrites`, one pragma row) is the main connection's own count
+  // of its writes, so it's read there; it reads no Library data.
+  const stamps = queries.filter((query) => query.sql.includes("pragma_data_version")).length;
+  return { result: await promise, mainStatements: queries.length - stamps };
 };
 
 test("a read after a write sees it, and reads stay in the order they were asked", async () => {

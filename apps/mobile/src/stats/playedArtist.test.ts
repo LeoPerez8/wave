@@ -82,7 +82,9 @@ const [{ usePlayedArtist }] = await loadWithStubs<[typeof import("./PlayedEntity
     "@/catalog/cards/ArtistCard": component("ArtistCard"),
     "@/catalog/NameRow": component("NameRow"),
     "@/search/ArtworkRow": component("ArtworkRow"),
-    "@/library/routes": stubModule(`export const openAlbum = () => {}, openArtist = () => {};`),
+    "@/library/routes": stubModule(
+      `export const openAlbum = () => {}, openArtist = () => {}, prefetchAlbum = () => {};`,
+    ),
     "@/library/runtime": stubModule(`export const appRuntime = { runPromise: async () => [] };`),
     "@/localisation/localisation": stubModule(`export const currentLocalisation = () => ({});`),
     "@/overlay/alert": stubModule(`export const showMessage = async () => {};`),

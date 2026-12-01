@@ -38,7 +38,8 @@ test("libraryReads inventories broad recommendation reads as well as targeted re
     emit: (line) => rows.push(line),
   });
   const measurements = rows.filter((line) => line.kind === "measurement");
-  assert.equal(measurements.find((m) => m.read === "listSongs")?.rowsRead, 1000);
+  // 1,000 songs and the write stamp's one row (#1588), which lets Home reuse the list.
+  assert.equal(measurements.find((m) => m.read === "listSongs")?.rowsRead, 1001);
   assert.ok(
     Number(measurements.find((m) => m.read === "playlistRecommendationInput")?.rowsRead) > 1000,
   );
@@ -67,7 +68,7 @@ test("libraryReads receives the original Library after a benchmark grows it", as
   );
   assert.ok(songs);
   assert.equal(songs.size, 1000);
-  assert.equal(songs.rowsRead, 1000);
+  assert.equal(songs.rowsRead, 1001, "1,000 songs and the write stamp's row (#1588)");
 });
 
 test("offlineOpening retains the fixture's target identities after Home startup reconciliation", async () => {
