@@ -12,6 +12,7 @@ import IconX from "@tabler/icons-react-native/IconX";
 import {
   currentEntry,
   followQueueLabel,
+  parseTrackId,
   listMounts,
   queueHistory,
   upNext,
@@ -29,6 +30,7 @@ import {
   memo,
   use,
   useCallback,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -47,12 +49,19 @@ import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 
 import { CatalogLine, SectionHead, SECTION_HEAD } from "@/catalog/CatalogLine";
 import { CELL, grid } from "@/catalog/grid";
+import { chrome } from "@/chrome/chrome";
+import { songsWithIds } from "@/library/sectionSongs";
+import { tracksTarget, type ActionItems, type TrackItem } from "@/playback/actionTargets";
+import { songMenuTarget } from "@/playback/songMenuTarget";
+import { useListSelection } from "@/selection/useListSelection";
+import type { SongRow as LibrarySong } from "@wave/client";
 import { Hairline } from "@/catalog/Hairline";
 import { TrackSkeletons } from "@/catalog/Skeletons";
 import { RecommendationsFailed } from "@/components/RecommendationsFailed";
 import { useMissingSongs } from "@/library/hooks";
 import { IconButton } from "@/components/IconButton";
 import { FLOATING_PILL_ROOM, FloatingPillLook } from "@/components/FloatingPill";
+import { heldAnimatedListScroll } from "@/motion/HeldScrollLock";
 import { usePerfVisible, useRenderCount } from "@/perf/perf";
 import {
   cycleRepeat,
@@ -318,7 +327,8 @@ function sameUpNextRow(before: RowProps, after: RowProps): boolean {
 }
 
 /**
- * Up Next's song row with its remove button and drag handle. Memoized:
+ * Up Next's song row with its remove button and drag handle; while Up Next
+ * is selecting, its check instead (`shown.selecting`), and a tap toggles it. Memoized:
  * Legend List renders every visible row again when the queue's tracks change
  * (a batch of covers landing) or it grows, or a song plays, and only the rows
  * whose song, title, first or last place, or drag changed need to; a new index
@@ -370,10 +380,13 @@ const UpNextRow = memo(function UpNextRow({
         {...shown}
         onPress={actions.onPress}
         onLongPress={actions.onLongPress}
-        extraActions={rowActions(strings).upNext.get(`${up}:${down}`)}
+        // Selecting, a tap checks the row: no X, no grip, no screen-reader moves.
+        extraActions={shown.selecting ? undefined : rowActions(strings).upNext.get(`${up}:${down}`)}
         onExtraAction={actions.onAction}
-        accessibilityHint={strings.playbackText.playsThisSongNowLongPressForSongActions}
-        accessory={accessory}
+        accessibilityHint={
+          shown.selecting ? undefined : strings.playbackText.playsThisSongNowLongPressForSongActions
+        }
+        accessory={shown.selecting ? undefined : accessory}
       />
     </Animated.View>
   );
@@ -403,6 +416,12 @@ const HistoryRow = memo(function HistoryRow({
     />
   );
 });
+
+/** No Library song rows read: outside selection mode. */
+const NO_LIBRARY_ROWS: ReadonlyMap<number, LibrarySong> = new Map();
+
+/** An Up Next entry's key, which the selection checks. */
+const entryKey = (entry: QueueEntry): string => entry.key;
 
 /** The lifted copy only follows the finger. */
 const ignore = (): void => undefined;
@@ -449,7 +468,8 @@ const barOffset = (history: number): number => (history === 0 ? 0 : SECTION_HEAD
  * History rows play again on a tap, which gives the entries after them back
  * to Up Next. Up Next: tap a row to play it, X to remove it, and drag its
  * handle to move it. Near either edge a drag scrolls the list. A long press
- * on any row opens its song menu.
+ * on any row opens its song menu, and the finger can slide on to an entry
+ * and lift to pick it: the list doesn't scroll while it's held.
  *
  * A drag runs on the UI thread (`catalog/rowDrag.ts`): the lifted row follows the
  * finger and the others step aside with no React render per movement or drop
@@ -477,7 +497,7 @@ const barOffset = (history: number): number => (history === 0 ? 0 : SECTION_HEAD
  * the sheet: the sticky bar draws its slice of the ground.
  */
 export function UpNextList({
-  bottomInset,
+  bottomInset: paneInset,
   ground,
   paneTop,
 }: {
@@ -539,7 +559,66 @@ export function UpNextList({
   // `height`); a first showing starts from the last one measured, so it opens
   // with the room already there.
   const [listHeight, setListHeight] = useState(lastListHeight);
-  // Under the last row, room for the Back to Current Song pill too.
+  // Selecting (Select on a row's menu): the checked songs as the bar acts on them, each with
+  // its entry's key for Remove from Queue. Library songs need their full rows, read as
+  // they're checked and dropped when selecting ends.
+  const [libraryRows, setLibraryRows] = useState(NO_LIBRARY_ROWS);
+  const target = useCallback(
+    (selected: readonly QueueEntry[]): ActionItems | null => {
+      const items: TrackItem[] = [];
+      for (const entry of selected) {
+        const menu = songMenuTarget(entry.trackId, tracks.get(entry.trackId));
+        if (menu === null) continue;
+        const queueKey = entry.key;
+        if (menu.kind === "library") {
+          const song = libraryRows.get(menu.id);
+          if (song === undefined) return null;
+          items.push({ song, queueKey });
+        } else if (menu.kind === "stream") items.push({ ytSong: menu.song, queueKey });
+        else items.push({ unsearched: menu.song, queueKey });
+      }
+      return items.length === 0 ? null : tracksTarget(items);
+    },
+    [tracks, libraryRows],
+  );
+  const listSelection = useListSelection({
+    items: entries,
+    keyOf: entryKey,
+    target,
+    place: "nowPlaying",
+  });
+  const { selection, selecting } = listSelection;
+  useEffect(() => {
+    if (selection === null) return;
+    const ids = queueState
+      .get()
+      .entries.filter((entry) => selection.keys.has(entry.key))
+      .flatMap((entry) => {
+        const ref = parseTrackId(entry.trackId);
+        return ref?.kind === "library" ? [ref.id] : [];
+      });
+    if (ids.length === 0) return;
+    let live = true;
+    songsWithIds(ids).then(
+      (rows) => {
+        if (!live || rows.length === 0) return;
+        setLibraryRows((before) => {
+          const next = new Map(before);
+          for (const row of rows) next.set(row.id, row);
+          return next;
+        });
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [selection]);
+  if (selection === null && libraryRows !== NO_LIBRARY_ROWS) setLibraryRows(NO_LIBRARY_ROWS);
+
+  // Under the last row, room for the Back to Current Song pill too, and while selecting for the
+  // selection bar over the sheet's foot (`NowPlayingSelectionChrome`).
+  const bottomInset = selecting ? paneInset + chrome.selectionBar + chrome.gap : paneInset;
   const endInset = bottomInset + FLOATING_PILL_ROOM;
   const endSpace = upNextEndSpace(listHeight, {
     bar: BAR,
@@ -572,9 +651,9 @@ export function UpNextList({
   });
 
   // Rows act through keyed handlers that read the entries on screen when they run.
-  const onScreen = useRef({ entries, shown });
+  const onScreen = useRef({ entries, shown, listSelection });
   useLayoutEffect(() => {
-    onScreen.current = { entries, shown };
+    onScreen.current = { entries, shown, listSelection };
   });
   const actions = useMemo<QueueRowActions>(() => {
     const trackOf = (key: string) =>
@@ -582,14 +661,27 @@ export function UpNextList({
       onScreen.current.shown.entries.find((entry) => entry.key === key)?.trackId;
     const openMenu = (key: string) => {
       const trackId = trackOf(key);
-      if (trackId !== undefined) openQueuedSongActions(trackId);
+      const entry = onScreen.current.entries.find((upcoming) => upcoming.key === key);
+      if (trackId === undefined) return;
+      // Up Next's rows can be selected; History's can't.
+      openQueuedSongActions(
+        trackId,
+        entry === undefined ? {} : { onSelect: () => onScreen.current.listSelection.start(entry) },
+      );
     };
     return {
-      onPress: playQueueEntry,
+      onPress: (key) => {
+        const { entries: upcoming, listSelection: current } = onScreen.current;
+        const entry = upcoming.find((other) => other.key === key);
+        if (current.selecting) {
+          if (entry !== undefined) current.toggle(entry);
+        } else playQueueEntry(key);
+      },
       onLongPress: openMenu,
       onAction: (key, name) => {
         const index = onScreen.current.entries.findIndex((entry) => entry.key === key);
         if (name === "longpress") openMenu(key);
+        else if (onScreen.current.listSelection.selecting) return;
         else if (name === "remove") removeQueueEntry(key);
         else if (name === "moveUp")
           void moveQueueEntry(upNextMove(queueState.get(), key, index - 1));
@@ -669,7 +761,12 @@ export function UpNextList({
       const played = item.kind === "history";
       const row = model.row(
         queueSource(item.entry, track, missingIds, played),
-        { language },
+        played || selection === null
+          ? { language }
+          : {
+              language,
+              selection: selection.keys.has(item.entry.key) ? "checked" : "unchecked",
+            },
         item.entry.key,
       );
       if (played) return <HistoryRow shown={row} actions={actions} />;
@@ -687,11 +784,25 @@ export function UpNextList({
         />
       );
     },
-    [tracks, missingIds, drag, rowDrag, entries.length, model, actions, strings, language],
+    [
+      tracks,
+      missingIds,
+      drag,
+      rowDrag,
+      entries.length,
+      model,
+      actions,
+      strings,
+      language,
+      selection,
+    ],
   );
   // Legend List re-renders a row only when its item or extraData changes, and a
   // queue picked back up after JS restarted learns its tracks after the first render.
-  const rowState = useMemo(() => ({ tracks, missingIds, drag }), [tracks, missingIds, drag]);
+  const rowState = useMemo(
+    () => ({ tracks, missingIds, drag, selection }),
+    [tracks, missingIds, drag, selection],
+  );
 
   const failure = batchFailed ? (
     <RecommendationsFailed onRetry={retryMagicBatch} style={{ paddingTop: CELL * 2 }} />
@@ -752,6 +863,9 @@ export function UpNextList({
       <BarGroundContext value={barGround}>
         <AnimatedLegendList
           ref={listRef}
+          // It stops scrolling while a long-pressed finger is held, so the finger can slide from
+          // a row to its menu's entries (#1626). Its own `scrollEnabled` still stops it for a drag.
+          renderScrollComponent={heldAnimatedListScroll}
           refScrollView={scrollRef}
           className="flex-1"
           data={drawn}

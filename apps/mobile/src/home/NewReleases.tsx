@@ -5,7 +5,9 @@ import IconPlayerPlay from "@tabler/icons-react-native/IconPlayerPlay";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import {
+  homeCardsShown,
   releaseDateLine,
+  type HomeCardShape,
   type FollowAlbumRead,
   type FollowRelease,
   type FollowReleaseOpening,
@@ -36,9 +38,22 @@ import { openYtAlbumActions } from "@/ytmusic/YtAlbumActions";
 import { hideRelease } from "./followReleases";
 import { playNewReleases } from "./playNewReleases";
 import { useHomeFollow } from "./useHomeFollow";
-import { followReleaseItem } from "@/playback/mixedItems";
+import { followReleaseItem, trackItem } from "@/playback/mixedItems";
 import { type HomeSelection, useHomeTiles } from "@/selection/useHomeSelection";
 import { TileCheck } from "@/catalog/CheckCell";
+import { useAlbumSongCounts } from "@/library/hooks";
+import type { SongRow } from "@wave/client";
+import { AlbumSongCard, homeSongKey, type AlbumSongCounts } from "./AlbumSongCard";
+
+/**
+ * What [release] is to Core's `homeCardsShown`: a release the Library holds
+ * is its Library album, with the song count [counts] read for it.
+ */
+const releaseShape = (release: FollowRelease, counts: AlbumSongCounts): HomeCardShape<SongRow> => {
+  if (!release.libraryAlbumId) return { kind: "other" };
+  const read = counts.get(release.libraryAlbumId);
+  return { kind: "album", songCount: read?.songCount, song: read?.song };
+};
 
 const guardedRequest = <A,>(read: Effect.Effect<A, YtMusicError>) =>
   Effect.gen(function* () {
@@ -240,11 +255,18 @@ function PlayReleases({ title, cards }: { title: string; cards: readonly FollowR
 
 export function NewReleases({ title, selection }: { title: string; selection: HomeSelection }) {
   const { releaseCards: cards, follows, refresh } = useHomeFollow();
+  // A release the Library holds may be a one-song album, shown as its song (#1637).
+  const counts = useAlbumSongCounts(
+    cards.flatMap((release) => (release.libraryAlbumId ? [release.libraryAlbumId] : [])),
+  );
+  const shown = homeCardsShown(cards, (release) => releaseShape(release, counts), homeSongKey);
   // The row reports every release, mounted or not: its cells hold only those on screen.
   useHomeTiles(
     selection,
-    cards.map((release) =>
-      followReleaseItem(release, follows.find((f) => f.key === release.artistKey)!.name),
+    shown.map((entry) =>
+      entry.kind === "song"
+        ? trackItem(entry.song)
+        : followReleaseItem(entry.card, follows.find((f) => f.key === entry.card.artistKey)!.name),
     ),
   );
   if (cards.length === 0) return null;
@@ -255,15 +277,19 @@ export function NewReleases({ title, selection }: { title: string; selection: Ho
       selecting={selection.selecting}
     >
       <CoverRow recycled>
-        {cards.map((r) => (
-          <ReleaseTile
-            key={r.key}
-            release={r}
-            follow={follows.find((f) => f.key === r.artistKey)!}
-            refresh={refresh}
-            selection={selection}
-          />
-        ))}
+        {shown.map((entry) =>
+          entry.kind === "song" ? (
+            <AlbumSongCard key={entry.card.key} song={entry.song} selection={selection} />
+          ) : (
+            <ReleaseTile
+              key={entry.card.key}
+              release={entry.card}
+              follow={follows.find((f) => f.key === entry.card.artistKey)!}
+              refresh={refresh}
+              selection={selection}
+            />
+          ),
+        )}
       </CoverRow>
     </TitledSection>
   );

@@ -56,6 +56,8 @@ export interface ActionItem {
   readonly disliked?: boolean | undefined;
   /** A track shown in a playlist, which it can be removed from. */
   readonly inPlaylist?: boolean | undefined;
+  /** An entry of Now Playing's Up Next, which it can be removed from. */
+  readonly upNext?: boolean | undefined;
   /**
    * A missing song: a track the Wave account has and this phone has no file
    * for. It can't be queued, deleted or written to, only downloaded or
@@ -161,6 +163,7 @@ export type ItemAction =
   | "dislike"
   | "removeDislike"
   | "removeFromPlaylist"
+  | "removeFromQueue"
   | "goToAlbum"
   | "goToArtist"
   | "renamePlaylist"
@@ -384,6 +387,10 @@ export const itemActions = <A extends LibraryArtistRef = LibraryArtistRef>(
       : [];
   const entries: ItemActionEntry<A>[] = [
     ...download.map((action) => ({ action })),
+    // Songs checked in Up Next are mostly checked to take them out of it.
+    ...(surface === "selection" && kind === "track" && items.every((item) => item.upNext === true)
+      ? [{ action: "removeFromQueue" } as const]
+      : []),
     // The playing song's card is the one that sets the sleep timer, where the queue entries were,
     // and opens Now Playing's Related view, which shows the playing song's related songs.
     ...(subject.playing === true && surface === "menu" && kind === "track" && items.length === 1
@@ -599,6 +606,7 @@ const KEPT_ON_BAR: ReadonlySet<ItemAction> = new Set<ItemAction>([
   "favorite",
   "unfavorite",
   "removeFromPlaylist",
+  "removeFromQueue",
   "delete",
   "removeFromLibrary",
   "downloadMissingSongs",
