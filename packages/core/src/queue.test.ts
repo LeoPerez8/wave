@@ -14,6 +14,7 @@ import {
   withPendingMoves,
 } from "./index.ts";
 import type { QueueCommand, QueueState } from "./index.ts";
+import { catalogueOf } from "./localisation.ts";
 
 const songs = { kind: "songs", id: null } as const;
 
@@ -941,5 +942,114 @@ describe("streamPlaying", () => {
     });
     assert.equal(state, before);
     assert.equal(playback, "keep");
+  });
+});
+
+describe("clear Up Next", () => {
+  const run = (state: QueueState, ...commands: QueueCommand[]): QueueState =>
+    commands.reduce((current, command) => reduceQueue(current, command).state, state);
+
+  test("empties Up Next and leaves History and the playing song as they were", () => {
+    const playing = run(start("a b c d e", 2), { type: "playNext", trackIds: ["q"] });
+    const { state, playback } = reduceQueue(playing, { type: "clearUpNext" });
+    assert.equal(show(state), "a b [c]");
+    assert.equal(playback, "keep");
+    assert.equal(currentEntry(state)?.key, currentEntry(playing)?.key);
+    assert.deepEqual(upNext(state), []);
+    assert.equal(state.upNextCleared, true);
+  });
+
+  test("with Repeat All on, turns it off, so playback stops when the playing song ends", () => {
+    const cleared = run(
+      start("a b c", 1),
+      { type: "setRepeat", mode: "all" },
+      {
+        type: "clearUpNext",
+      },
+    );
+    assert.equal(cleared.repeat, "off");
+    const ended = reduceQueue(cleared, { type: "trackEnded" });
+    assert.equal(ended.playback, "stop");
+    assert.equal(show(ended.state), "a [b]");
+  });
+
+  test("changes nothing when Up Next is already empty", () => {
+    const last = start("a b", 1);
+    assert.equal(reduceQueue(last, { type: "clearUpNext" }).state, last);
+  });
+
+  test("refuses a batch meant for the queue it cleared, until Undo", () => {
+    const cleared = run(start("a b c", 0), { type: "clearUpNext" });
+    assert.equal(reduceQueue(cleared, { type: "append", trackIds: ["x"] }).state, cleared);
+  });
+
+  test("Undo puts Up Next back in order, keys and all, and whatever was filling it", () => {
+    const before = run(
+      start("a b c d", 1),
+      { type: "addToQueue", trackIds: ["q"] },
+      {
+        type: "setRepeat",
+        mode: "all",
+      },
+    );
+    const cleared = run(before, { type: "clearUpNext" });
+    const { state, playback } = reduceQueue(cleared, { type: "undoClearUpNext", before });
+    assert.equal(playback, "keep");
+    assert.equal(show(state), "a [b] q c d");
+    assert.deepEqual(
+      state.entries.map((entry) => entry.key),
+      before.entries.map((entry) => entry.key),
+    );
+    assert.equal(state.repeat, "all");
+    assert.equal(state.upNextCleared, undefined);
+    assert.equal(run(state, { type: "append", trackIds: ["x"] }).entries.length, 6);
+  });
+
+  test("Undo keeps songs lined up since the clear, after the Up Next it puts back", () => {
+    const before = start("a b c", 0);
+    const cleared = run(before, { type: "clearUpNext" }, { type: "addToQueue", trackIds: ["q"] });
+    const { state } = reduceQueue(cleared, { type: "undoClearUpNext", before });
+    assert.equal(show(state), "[a] b c q");
+    const keys = new Set(state.entries.map((entry) => entry.key));
+    assert.equal(keys.size, state.entries.length);
+    assert.ok(state.nextKey > Math.max(...[...keys].map(Number)));
+  });
+
+  test("Undo does nothing once something else played", () => {
+    const before = start("a b c", 0);
+    const replaced = run(
+      before,
+      { type: "clearUpNext" },
+      {
+        type: "play",
+        trackIds: ["x", "y"],
+        context: songs,
+      },
+    );
+    assert.equal(replaced.upNextCleared, undefined);
+    assert.equal(reduceQueue(replaced, { type: "undoClearUpNext", before }).state, replaced);
+  });
+
+  test("a cleared queue is saved and read back as cleared", () => {
+    const cleared = run(start("a b c", 0), { type: "clearUpNext" });
+    const read = parseQueueState(JSON.parse(JSON.stringify(cleared)));
+    assert.equal(read?.upNextCleared, true);
+    assert.equal(
+      parseQueueState(JSON.parse(JSON.stringify(start("a b", 0))))?.upNextCleared,
+      undefined,
+    );
+  });
+
+  test("Clear, its toast and Undo read in English and Brazilian Portuguese", () => {
+    const en = catalogueOf("en").playbackText;
+    const pt = catalogueOf("pt-BR").playbackText;
+    assert.deepEqual(
+      [en.clear, en.clearUpNext, en.queueCleared, en.undo],
+      ["Clear", "Clear Up Next", "Queue cleared", "Undo"],
+    );
+    assert.deepEqual(
+      [pt.clear, pt.clearUpNext, pt.queueCleared, pt.undo],
+      ["Limpar", "Limpar A seguir", "Fila limpa", "Desfazer"],
+    );
   });
 });

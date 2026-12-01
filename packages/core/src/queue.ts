@@ -47,6 +47,12 @@ export interface QueueState {
   readonly repeat: RepeatMode;
   /** The counter the next entry key is made from. */
   readonly nextKey: number;
+  /**
+   * Up Next was cleared (`clearUpNext`): nothing fills it again (a Magic
+   * Queue's batches, a play adding its songs, a queue continuing at its end)
+   * until Undo or a new play. Absent on any other queue.
+   */
+  readonly upNextCleared?: true | undefined;
 }
 
 export type QueueCommand =
@@ -132,6 +138,19 @@ export type QueueCommand =
   | { readonly type: "remove"; readonly key: string }
   /** Removes these entries (songs checked in Up Next) in one step, but the current one. */
   | { readonly type: "removeEntries"; readonly keys: readonly string[] }
+  /**
+   * Empties Up Next (its header's Clear): History and the playing song stay,
+   * Repeat All turns off, and nothing fills Up Next again until Undo
+   * (`undoClearUpNext`) or a new play, so playback stops once the playing
+   * song ends.
+   */
+  | { readonly type: "clearUpNext" }
+  /**
+   * Undo on "Queue cleared": [before], the queue the clear emptied, gets its
+   * Up Next back in order, ahead of any song lined up since, and whatever was
+   * filling it goes on. Nothing changes once a new play replaced the queue.
+   */
+  | { readonly type: "undoClearUpNext"; readonly before: QueueState }
   /** These tracks left the library (their files were deleted): every entry of theirs goes. */
   | { readonly type: "removeTracks"; readonly trackIds: readonly string[] }
   /**
@@ -1044,6 +1063,53 @@ const removeEntries = (state: QueueState, keys: readonly string[]): QueueResult 
   return result({ ...state, entries, index: state.index - before });
 };
 
+/** The state with Up Next filling again: `upNextCleared` gone. */
+const fillingAgain = (state: QueueState): QueueState =>
+  state.upNextCleared === true
+    ? {
+        context: state.context,
+        entries: state.entries,
+        index: state.index,
+        shuffle: state.shuffle,
+        repeat: state.repeat,
+        nextKey: state.nextKey,
+      }
+    : state;
+
+/** Empties Up Next and stops whatever fills it (`clearUpNext`). */
+const clearUpNext = (state: QueueState): QueueResult => {
+  if (state.index < 0 || state.index === state.entries.length - 1) return result(state);
+  return result({
+    ...state,
+    entries: state.entries.slice(0, state.index + 1),
+    repeat: state.repeat === "all" ? "off" : state.repeat,
+    upNextCleared: true,
+  });
+};
+
+/** Puts back the Up Next [before] held, ahead of songs lined up since (`undoClearUpNext`). */
+const undoClearUpNext = (state: QueueState, before: QueueState): QueueResult => {
+  if (state.upNextCleared !== true || state.index < 0) return result(state);
+  const held = new Set(state.entries.map((entry) => entry.key));
+  const back = upNext(before).filter((entry) => !held.has(entry.key));
+  const entries = [
+    ...state.entries.slice(0, state.index + 1),
+    ...back,
+    ...state.entries.slice(state.index + 1),
+  ];
+  const restored = fillingAgain({
+    ...state,
+    entries,
+    repeat: state.repeat === "off" && before.repeat === "all" ? "all" : state.repeat,
+    nextKey: Math.max(state.nextKey, before.nextKey),
+  });
+  return result(before.upNextCleared === true ? { ...restored, upNextCleared: true } : restored);
+};
+
+/** A play's result, filling Up Next again when it changed the queue (`upNextCleared`). */
+const played = (state: QueueState, done: QueueResult): QueueResult =>
+  done.state === state ? done : { ...done, state: fillingAgain(done.state) };
+
 /** Removes any entry but the current one. */
 const remove = (state: QueueState, key: string): QueueResult => {
   const at = indexOfKey(state, key);
@@ -1126,7 +1192,7 @@ export const reduceQueue = (
 ): QueueResult => {
   switch (command.type) {
     case "play":
-      return play(state, command, random, shuffle, passOver);
+      return played(state, play(state, command, random, shuffle, passOver));
     case "setShuffle":
       return setShuffle(state, command.on, random, shuffle);
     case "reshuffle":
@@ -1143,10 +1209,14 @@ export const reduceQueue = (
       return enqueue(state, playing(command.trackIds, passOver), "next");
     case "addToQueue":
       return enqueue(state, playing(command.trackIds, passOver), command.at ?? "last");
-    case "playNow":
-      return playNow(state, playing(command.trackIds, passOver));
+    case "playNow": {
+      const done = playNow(state, playing(command.trackIds, passOver));
+      return command.newQueue === true ? played(state, done) : done;
+    }
     case "append":
-      return append(state, playing(command.trackIds, passOver));
+      return state.upNextCleared === true
+        ? result(state)
+        : append(state, playing(command.trackIds, passOver));
     case "continueMagicQueue":
       return state !== command.from
         ? result(state)
@@ -1163,6 +1233,10 @@ export const reduceQueue = (
       return remove(state, command.key);
     case "removeEntries":
       return removeEntries(state, command.keys);
+    case "clearUpNext":
+      return clearUpNext(state);
+    case "undoClearUpNext":
+      return undoClearUpNext(state, command.before);
     case "removeTracks":
       return removeTracks(state, command.trackIds, random, shuffle);
     case "streamPlaying":
@@ -1246,7 +1320,8 @@ export const parseQueueState = (value: unknown): QueueState | null => {
   }
   const validIndex = parsed.length === 0 ? index === -1 : index >= 0 && index < parsed.length;
   if (!validIndex) return null;
-  return { context, entries: parsed, index, shuffle, repeat, nextKey };
+  const state: QueueState = { context, entries: parsed, index, shuffle, repeat, nextKey };
+  return value["upNextCleared"] === true ? { ...state, upNextCleared: true } : state;
 };
 
 /** The entry playing now, if any. */
