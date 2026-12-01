@@ -135,25 +135,42 @@ const usePlayedAlbum = (album: PlayedAlbum) => {
   };
 };
 
+/**
+ * A ranking row's selection, as its ranking gives it: while [selecting], a tap
+ * runs [onPress] (toggling the row) and [checked] draws the check cell; a row
+ * that can't be checked leaves [checked] undefined and is dimmed. Outside
+ * selection, [onLongPress] replaces the row's own menu (one that offers Select).
+ */
+export interface PlayedRowSelection {
+  readonly selecting: boolean;
+  readonly checked?: boolean | undefined;
+  readonly onPress?: (() => void) | undefined;
+  readonly onLongPress?: (() => void) | undefined;
+}
+
 export function PlayedAlbumRow({
   album,
   detail,
   index,
+  selection,
 }: {
   album: PlayedAlbum;
   detail: string;
   index: number;
+  selection?: PlayedRowSelection | undefined;
 }) {
   const row = usePlayedAlbum(album);
+  const selecting = selection?.selecting ?? false;
   return (
     <ArtworkRow
       title={album.title}
       detail={`${album.albumArtist} · ${detail}`}
       artworkUri={row.artworkUri}
       rank={{ number: index + 1, top: index === 0 }}
-      unavailable={row.unavailable}
-      onPress={row.open}
-      onLongPress={row.menu}
+      unavailable={row.unavailable || (selecting && selection?.checked === undefined)}
+      checked={selecting ? selection?.checked : undefined}
+      onPress={selecting ? (selection?.onPress ?? (() => undefined)) : row.open}
+      onLongPress={selecting ? undefined : (selection?.onLongPress ?? row.menu)}
     />
   );
 }
@@ -162,21 +179,25 @@ export function PlayedArtistRow({
   artist,
   detail,
   index,
+  selection,
 }: {
   artist: PlayedArtist;
   detail: string;
   index: number;
+  selection?: PlayedRowSelection | undefined;
 }) {
   const row = usePlayedArtist(artist);
+  const selecting = selection?.selecting ?? false;
   return (
     <NameRow
       name={artist.name}
       artist={row.image}
       detail={detail}
       rank={{ number: index + 1, top: index === 0 }}
-      unavailable={row.unavailable}
-      onPress={row.open}
-      onLongPress={row.menu}
+      unavailable={row.unavailable || (selecting && selection?.checked === undefined)}
+      checked={selecting ? selection?.checked : undefined}
+      onPress={selecting ? (selection?.onPress ?? (() => undefined)) : row.open}
+      onLongPress={selecting ? undefined : (selection?.onLongPress ?? row.menu)}
     />
   );
 }

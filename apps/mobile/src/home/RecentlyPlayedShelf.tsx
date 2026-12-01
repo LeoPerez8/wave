@@ -19,8 +19,7 @@ import { songCount } from "@/library/TrackList";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import { showError } from "@/overlay/alert";
-import { MenuChoices } from "@/overlay/MenuChoices";
-import { openOverlay } from "@/overlay/overlay";
+import { openSelectOnlyMenu } from "@/overlay/selectOnlyMenu";
 import { playPlaylist } from "@/playback/actions";
 import {
   openAlbumActions,
@@ -132,27 +131,6 @@ const entryShape = (
 
 const entryKey = (entry: RecentlyPlayedEntry): string =>
   `${entry.context.kind}:${entry.context.id ?? ""}`;
-
-const openSelectOnlyMenu = (title: string, label: string, onSelect: () => void): void => {
-  openOverlay({
-    label: title,
-    render: (close) => (
-      <MenuChoices
-        cards={[]}
-        entries={[
-          {
-            action: "select",
-            label,
-            onPress: () => {
-              close();
-              onSelect();
-            },
-          },
-        ]}
-      />
-    ),
-  });
-};
 
 /**
  * Recently played: one card per place played from, the latest first (Core's
