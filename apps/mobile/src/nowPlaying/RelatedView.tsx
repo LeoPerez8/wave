@@ -15,6 +15,7 @@ import {
 import {
   cloneElement,
   useCallback,
+  useEffect,
   useMemo,
   useState,
   type ReactElement,
@@ -29,9 +30,12 @@ import { Hairline } from "@/catalog/Hairline";
 import { TrackSkeletons } from "@/catalog/Skeletons";
 import { IconButton } from "@/components/IconButton";
 import { RecommendationsFailed } from "@/components/RecommendationsFailed";
+import { chrome } from "@/chrome/chrome";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import { playListedNow } from "@/playback/actions";
 import type { PlaybackState } from "@/playback/Player";
+import { listedTrackItem, tracksTarget, type ActionItems } from "@/playback/actionTargets";
+import { useListSelection } from "@/selection/useListSelection";
 import {
   mixedSongEntry,
   openMixedSongActions,
@@ -66,6 +70,9 @@ const playNow = (song: ListedSong): void => void playListedNow(song);
 const addToQueue = (song: ListedSong): void => runMixedSongSwipe(song, "addToQueue");
 const titleOf = (song: ListedSong): string =>
   song.source === "library" ? song.track.title : song.song.title;
+/** The checked songs, the Library's or streamed, as the selection bar acts on them. */
+const relatedTarget = (songs: readonly ListedSong[]): ActionItems =>
+  tracksTarget(songs.map(listedTrackItem));
 
 /** The header's drag area reaches the screen's sides; its arrow lines up with the sheet's chevron. */
 const HEADER = { marginHorizontal: -grid.margin, paddingHorizontal: grid.margin } as const;
@@ -84,8 +91,10 @@ const BOTTOM = CELL * 2;
  * clear over Now Playing's colours. A tap plays it now and keeps Up Next; rows
  * long-press as anywhere and have no swipe actions. A + on each row's right adds the song to the
  * end of the queue as its menu's Add to Queue does; the row and its + stay, so a second tap adds
- * it again. Offline or on a failure it says "Couldn't load the related songs" with Try Again. Each
- * song's answer is kept for the session.
+ * it again. The menu offers Select: while selecting, taps check rows, which show no +, and Now
+ * Playing's selection header and bar act on the checked songs; back on the player it ends.
+ * Offline or on a failure it says "Couldn't load the related songs" with Try Again. Each song's
+ * answer is kept for the session.
  *
  * The songs sit in a carousel of full pages (`RelatedCarousel`), sized by Core's `relatedPages`
  * from the rows that fit between the header and the similar artists (`relatedRowsThatFit`), so
@@ -144,6 +153,19 @@ export function RelatedView({
       : relatedRowsThatFit(space.height - under - RELATED_DOTS_HEIGHT - BOTTOM, grid.row);
   const { pageSize, shown: songsShown } = relatedPages(songs.length, fit ?? 0);
   const paged = useMemo(() => songs.slice(0, songsShown), [songs, songsShown]);
+  // Selection in Now Playing: the sheet shows its header and bar, and closing it ends it.
+  const listSelection = useListSelection({
+    items: paged,
+    keyOf,
+    target: relatedTarget,
+    place: "nowPlaying",
+  });
+  const { selecting, end } = listSelection;
+  // Back on the player or the Queue, the checked rows are out of sight: selection ends.
+  const here = pages.screen === "related";
+  useEffect(() => {
+    if (!here) end();
+  }, [here, end]);
   // Each row's +, kept while the songs and the language stay, so the rows aren't drawn again.
   const pluses = useMemo(
     () =>
@@ -162,10 +184,13 @@ export function RelatedView({
   );
   const withPlus = useCallback(
     (row: ReactElement, song: ListedSong): ReactNode =>
-      cloneElement(row as ReactElement<SongRowActions>, {
-        accessory: pluses.get(song),
-      }),
-    [pluses],
+      // While selecting a tap checks the row, so it shows no +.
+      selecting
+        ? row
+        : cloneElement(row as ReactElement<SongRowActions>, {
+            accessory: pluses.get(song),
+          }),
+    [pluses, selecting],
   );
   return (
     <View className="flex-1">
@@ -203,7 +228,10 @@ export function RelatedView({
           className="flex-1"
           onLayout={measureSpace}
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ paddingBottom: BOTTOM }}
+          // While selecting, the last songs and the artists clear the selection bar.
+          contentContainerStyle={{
+            paddingBottom: selecting ? BOTTOM + chrome.selectionBar + chrome.gap : BOTTOM,
+          }}
         >
           {fit === null || space === null ? null : shown.status === "loading" ? (
             <TrackSkeletons count={fit} />
@@ -220,6 +248,7 @@ export function RelatedView({
               onPlay={playNow}
               onMenu={openMixedSongActions}
               decorateRow={withPlus}
+              selection={listSelection}
             />
           )}
           {artists.length > 0 && (

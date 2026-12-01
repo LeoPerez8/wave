@@ -3,14 +3,14 @@ import { useLocalisation } from "@/localisation/localisation";
 import type { PlayedAlbum, PlayedArtist } from "@wave/client/db/playedEntities";
 import { PlayedAlbumCard, PlayedArtistCard } from "@/stats/PlayedEntityViews";
 import { discoverTrackId, homeCardsShown, type QueueContext } from "@wave/core";
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 
 import { COVER_ROW_TILE, CoverRow } from "@/catalog/CoverRow";
 import { runTrackSwipe } from "@/playback/rowSwipe";
 import type { SongRow } from "@wave/client";
 import type { MostPlayedRow } from "@wave/client/db/playHistory";
 import { playPlaylist, playSongs } from "@/playback/actions";
-import { openAlbumActions, openTrackActions } from "@/playback/ActionsMenu";
+import { openAlbumActions, openArtistActions, openTrackActions } from "@/playback/ActionsMenu";
 import {
   mixedSongEntry,
   openMixedSongActions,
@@ -21,6 +21,7 @@ import { SongPreview } from "@/songs/SongList";
 import { librarySongEntry } from "@/songs/songListSources";
 import {
   albumItem,
+  artistItem,
   onlineAlbumItem,
   trackItem,
   ytTrackItem,
@@ -233,25 +234,56 @@ export function MostPlayedRows({
 /**
  * A row of artist cards that scrolls sideways, edge to edge, like the album
  * shelves: each artist's circle as wide as an album cover, the name centred
- * under it. Tapping one opens it; long-press opens its menu.
+ * under it. Tapping one opens it; long-press opens its menu, which offers
+ * Select for a Library artist (a streamed-only artist has no menu).
  */
 export function ArtistShelf<A extends PlayedArtist>({
   artists,
-  selecting = false,
+  selection,
 }: {
   artists: readonly A[];
-  selecting?: boolean;
+  selection?: HomeSelection;
 }) {
+  const activeSelection = selection?.enabled ? selection : undefined;
+  // Kept across renders so the shared selection isn't handed new tiles on every one.
+  const items = useMemo(
+    () => artists.map((artist) => ("online" in artist ? undefined : artistItem(artist))),
+    [artists],
+  );
+  const tiles = useMemo(
+    () => items.filter((item): item is MixedItem => item !== undefined),
+    [items],
+  );
+  useHomeTiles(activeSelection, tiles);
+  const selecting = selection?.selecting ?? false;
   return (
     <CoverRow recycled>
-      {artists.map((artist) => (
-        <PlayedArtistCard
-          key={artist.id}
-          artist={artist}
-          size={COVER_ROW_TILE}
-          selecting={selecting}
-        />
-      ))}
+      {artists.map((artist, index) => {
+        const item = items[index];
+        if (activeSelection === undefined || item === undefined || "online" in artist) {
+          return (
+            <PlayedArtistCard
+              key={artist.id}
+              artist={artist}
+              size={COVER_ROW_TILE}
+              selecting={selecting}
+            />
+          );
+        }
+        return (
+          <PlayedArtistCard
+            key={artist.id}
+            artist={artist}
+            size={COVER_ROW_TILE}
+            selecting={selecting}
+            checked={selecting ? activeSelection.isChecked(item) : undefined}
+            onPress={selecting ? () => activeSelection.toggle(item) : undefined}
+            onLongPress={() =>
+              openArtistActions(artist, { onSelect: () => activeSelection.start(item) })
+            }
+          />
+        );
+      })}
     </CoverRow>
   );
 }

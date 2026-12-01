@@ -171,7 +171,7 @@ export function SelectionBar({ backdropId, bottom }: { backdropId: string; botto
 
 /**
  * The selection's heading row: the count ("12 selected", "3 albums"), Select
- * All and Done. Placed by its caller ([style]): the screens' header
+ * All (unless the list has none, as Home) and Done. Placed by its caller ([style]): the screens' header
  * (`SelectionHeader`) or Now Playing's (`NowPlayingSelectionChrome`).
  */
 export function SelectionHeaderRow({ style }: { style?: StyleProp<ViewStyle> }) {
@@ -195,11 +195,13 @@ export function SelectionHeaderRow({ style }: { style?: StyleProp<ViewStyle> }) 
           ? strings.settings.selected(formatNumber(language, summary.count), summary.count)
           : strings.library.kindCounts[target.kind](target.items.length)}
       </Text>
-      <TextButton
-        label={strings.settings.selectAll}
-        disabled={summary.all}
-        onPress={selectAllInList}
-      />
+      {summary.selectAll && (
+        <TextButton
+          label={strings.settings.selectAll}
+          disabled={summary.all}
+          onPress={selectAllInList}
+        />
+      )}
       <TextButton label={strings.settings.done} onPress={endSelection} />
     </View>
   );

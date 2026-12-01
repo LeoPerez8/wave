@@ -56,6 +56,31 @@ describe("itemActions", () => {
     assert.deepEqual(names(entries), ["playNext", "addToQueue", "addToPlaylist"]);
   });
 
+  test("songs, albums, artists and playlists checked together offer only what they share", () => {
+    const kinds = [
+      song({ albumId: 7, artistId: 10, favorite: true }),
+      { albumId: 7, artistIds: [10], missingSongs: [null] },
+      { artistIds: [10] },
+      { hasImage: true, collaboration: "owner" as const },
+    ];
+    assert.deepEqual(names(itemActions({ ...mixed(kinds, "/"), onlineLookups: true })), [
+      "playNext",
+      "addToQueue",
+      "addToPlaylist",
+    ]);
+  });
+
+  test("one kind checked across Home keeps that kind's bulk actions", () => {
+    assert.ok(
+      names(itemActions(tracks([song(), song()], { surface: "selection" }))).includes("favorite"),
+    );
+    assert.ok(
+      names(
+        itemActions({ kind: "playlist", items: [{}, {}], surface: "selection", here: "/" }),
+      ).includes("deletePlaylists"),
+    );
+  });
+
   test("a song's menu: queue it, add it to a playlist, star it, go to its album and artist, delete it", () => {
     assert.deepEqual(names(itemActions(tracks([song()]))), [
       "playNext",
@@ -775,20 +800,15 @@ describe("itemActions on albums and songs checked together", () => {
     assert.deepEqual(names(entries), ["playNext", "addToQueue", "addToPlaylist"]);
   });
 
-  test("Go to Artist when they share an artist, unless it's the page you're on", () => {
-    const items = [{ albumId: 2, artistIds: [10] }, song({ albumId: 1, artistId: 10 })];
-    assert.deepEqual(names(itemActions(mixed(items, "/library/albums"))), [
-      "playNext",
-      "addToQueue",
-      "addToPlaylist",
-      "goToArtist",
-    ]);
-    assert.ok(!names(itemActions(mixed(items))).includes("goToArtist"));
-  });
-
-  test("Go to Album when the songs are from the album checked with them", () => {
-    const entries = itemActions(mixed([{ albumId: 2, artistIds: [30] }, song({ albumId: 2 })]));
-    assert.deepEqual(entries.at(-1), { action: "goToAlbum", albumId: 2 });
+  test("no Go to Artist or Go to Album, even when they share them", () => {
+    const sameArtist = [{ albumId: 2, artistIds: [10] }, song({ albumId: 1, artistId: 10 })];
+    const sameAlbum = [{ albumId: 2, artistIds: [30] }, song({ albumId: 2, artistId: 30 })];
+    for (const items of [sameArtist, sameAlbum])
+      assert.deepEqual(names(itemActions(mixed(items, "/library/albums"))), [
+        "playNext",
+        "addToQueue",
+        "addToPlaylist",
+      ]);
   });
 
   test("a YT Music song checked beside an album offers only their shared actions", () => {
@@ -1477,6 +1497,29 @@ describe("Up Next selection", () => {
   test("Remove from Queue keeps its place on the bar however many actions there are", () => {
     const entries = itemActions(tracks([queued, queued], { surface: "selection" }));
     assert.equal(splitActionBar(entries, 2).bar[0]?.action, "removeFromQueue");
+  });
+
+  test("songs checked in Up Next or History from the playlist playing offer Remove from Playlist on the bar", () => {
+    const fromPlaylist = { ...queued, inPlaylist: true };
+    const upNext = itemActions(tracks([fromPlaylist, fromPlaylist], { surface: "selection" }));
+    const { bar } = splitActionBar(upNext, 2);
+    assert.deepEqual(
+      bar.map((entry) => entry.action).filter((action) => action.startsWith("remove")),
+      ["removeFromQueue", "removeFromPlaylist"],
+    );
+    const played = { ...song(), inPlaylist: true };
+    assert.ok(
+      names(itemActions(tracks([played, played], { surface: "selection" }))).includes(
+        "removeFromPlaylist",
+      ),
+      "History's checked songs",
+    );
+    assert.ok(
+      !names(itemActions(tracks([fromPlaylist, queued], { surface: "selection" }))).includes(
+        "removeFromPlaylist",
+      ),
+      "one checked song that came another way hides it",
+    );
   });
 
   test("a song's menu and songs checked outside Up Next don't offer Remove from Queue", () => {
