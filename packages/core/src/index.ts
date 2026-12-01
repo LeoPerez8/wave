@@ -3186,6 +3186,7 @@ export {
   listeningHistoryDays,
   findListeningHistory,
   listeningHistoryRowState,
+  listeningHistorySongs,
   type ListeningHistoryDay,
   type ListeningHistoryRowState,
   type PlaySnapshot,
