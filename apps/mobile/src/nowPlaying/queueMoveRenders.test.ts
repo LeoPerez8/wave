@@ -30,6 +30,8 @@ interface Scope {
   /** The options the last song menu opened with. */
   menu?: { onSelect?: () => void; playlistItem?: unknown };
   played?: string[];
+  /** How many times Up Next's Clear ran. */
+  cleared?: number;
   list?: Record<string, unknown>;
   queue: { state: QueueState | null; listeners: Set<() => void> };
 }
@@ -139,6 +141,7 @@ const [{ UpNextList }, { useSelectedTarget }] = await loadWithStubs<
       export const cycleRepeat = () => {}, toggleShuffle = () => {};
       export const playQueueEntry = (key) => void (scope.played ??= []).push(key);
       export const removeQueueEntry = () => {}, moveQueueEntry = async () => {};
+      export const clearUpNext = async () => { scope.cleared = (scope.cleared ?? 0) + 1; };
     `),
   "@/playback/ActionsMenu": stubModule(`
       const scope = ${shared};
@@ -169,6 +172,10 @@ const [{ UpNextList }, { useSelectedTarget }] = await loadWithStubs<
   "@/catalog/Skeletons": stubModule(nothing("TrackSkeletons")),
   "@/components/RecommendationsFailed": stubModule(nothing("RecommendationsFailed")),
   "@/components/IconButton": stubModule(nothing("IconButton")),
+  "@/components/TextButton": stubModule(`
+      import { createElement } from ${react};
+      export const TextButton = (props) => createElement("textButton", props);
+    `),
   "@/components/FloatingPill": stubModule(
     `${nothing("FloatingPillLook")} export const FLOATING_PILL_ROOM = 64;`,
   ),
@@ -471,6 +478,40 @@ test("Up Next and History rows from the playlist playing carry their own entry, 
         { playlistId: 7, itemId: 102 },
       ],
     );
+  } finally {
+    await act(() => renderer?.unmount());
+  }
+});
+
+test("Up Next's header offers Clear while Up Next holds songs, but not while selecting", async () => {
+  show(queueAt(3));
+  let renderer: ReactTestRenderer | undefined;
+  await act(() => {
+    renderer = create(
+      createElement(UpNextList, { bottomInset: 0, ground: {} as never, paneTop: 0 }),
+    );
+  });
+  try {
+    await drawAll();
+    const clears = () =>
+      renderer!.root.findAll(
+        (node) => (node.type as unknown) === "textButton" && node.props.label === "Clear",
+      );
+    assert.equal(clears().length, 1, "Clear shows over Up Next's songs");
+    assert.equal(clears()[0]!.props.accessibilityLabel, "Clear Up Next");
+    scope().cleared = 0;
+    await act(() => (clears()[0]!.props.onPress as () => void)());
+    assert.equal(scope().cleared, 1, "a tap clears Up Next");
+
+    const row = (key: string) => scope().props![key]!;
+    scope().menu = undefined;
+    (row("k5").onLongPress as (key: string) => void)("k5");
+    await act(() => scope().menu!.onSelect!());
+    assert.equal(clears().length, 0, "selecting, Clear hides");
+    await act(() => (row("k5").onPress as (key: string) => void)("k5"));
+
+    await act(() => show(queueAt(9)));
+    assert.equal(clears().length, 0, "an empty Up Next offers no Clear");
   } finally {
     await act(() => renderer?.unmount());
   }

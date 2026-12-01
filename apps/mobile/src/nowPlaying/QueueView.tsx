@@ -60,7 +60,9 @@ import {
   type TrackItem,
 } from "@/playback/actionTargets";
 import { songMenuTarget } from "@/playback/songMenuTarget";
+import { useIsSelecting } from "@/selection/selection";
 import { useListSelection } from "@/selection/useListSelection";
+import { TextButton } from "@/components/TextButton";
 import type { SongRow as LibrarySong } from "@wave/client";
 import { Hairline } from "@/catalog/Hairline";
 import { TrackSkeletons } from "@/catalog/Skeletons";
@@ -71,6 +73,7 @@ import { FLOATING_PILL_ROOM, FloatingPillLook } from "@/components/FloatingPill"
 import { heldAnimatedListScroll } from "@/motion/HeldScrollLock";
 import { usePerfVisible, useRenderCount } from "@/perf/perf";
 import {
+  clearUpNext,
   cycleRepeat,
   moveQueueEntry,
   playQueueEntry,
@@ -163,6 +166,10 @@ export function QueueHeader({
   );
 }
 
+/** Up Next's Clear sits on the heading's line; its touch area reaches the bar's height. */
+const CLEAR_LOOK = { minHeight: 0, minWidth: 0 } as const;
+const CLEAR_SLOP = { top: CELL * 2, bottom: CELL, left: CELL, right: CELL } as const;
+
 /** The sticky bar's height: a hairline and the Up Next heading. */
 const BAR = CELL * 7;
 /**
@@ -217,12 +224,14 @@ function BarGround({ colors, top, scroll, start }: Ground) {
 /**
  * The Queue list's sticky bar, between History and Up Next: the Up Next
  * heading ("Magic Queue · from <seed>" over a Magic Queue, "Up next · from <section>" over
- * one Home's New from Artists You Follow played).
+ * one Home's New from Artists You Follow played), its count, and Clear while Up Next holds
+ * songs and nothing in Now Playing is selected (Core's `clearUpNext`).
  */
 function UpNextBar() {
   const { strings } = useLocalisation();
   const ground = use(BarGroundContext);
   const count = useUpNextCount();
+  const selecting = useIsSelecting("nowPlaying");
   const context = useQueueContext();
   const magic = useMagicQueueLabel();
   return (
@@ -234,12 +243,24 @@ function UpNextBar() {
           {magic ?? followQueueLabel(context, strings) ?? strings.playbackText.upNext}
         </CatalogLine>
         {count > 0 && (
-          <Text
-            className="font-sans text-footnote text-secondary"
-            style={{ fontVariant: ["tabular-nums"] }}
-          >
-            {strings.playbackText.songCount(count)}
-          </Text>
+          <View className="flex-row items-end" style={{ gap: CELL * 2 }}>
+            <Text
+              className="font-sans text-footnote text-secondary"
+              style={{ fontVariant: ["tabular-nums"] }}
+            >
+              {strings.playbackText.songCount(count)}
+            </Text>
+            {!selecting && (
+              <TextButton
+                label={strings.playbackText.clear}
+                accessibilityLabel={strings.playbackText.clearUpNext}
+                onPress={() => void clearUpNext()}
+                hitSlop={CLEAR_SLOP}
+                style={CLEAR_LOOK}
+                labelProps={{ className: "font-sans text-footnote font-medium" }}
+              />
+            )}
+          </View>
         )}
       </View>
     </View>
