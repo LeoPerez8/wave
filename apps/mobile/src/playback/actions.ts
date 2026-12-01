@@ -15,6 +15,7 @@ import {
   startSleepTimer,
   type QueueCommand,
   type QueueContext,
+  type QueueContextItem,
   type QueueSong,
   type RepeatMode,
   type SeekSource,
@@ -157,7 +158,15 @@ const dispatchWithYt = (
 const ytTrackIds = (songs: readonly YtSong[]): string[] =>
   songs.map((song) => ytTrackId(song.videoId));
 
-type PlayOptions = { readonly shuffle?: boolean };
+export type PlayOptions = {
+  readonly shuffle?: boolean;
+  /**
+   * The playlist's own entries, when its page or menu plays it (Core's
+   * `playlistQueueItems`): the queue then knows which entry each song plays,
+   * for Remove from Playlist on the playing song.
+   */
+  readonly contextItems?: readonly QueueContextItem[] | undefined;
+};
 
 /** Plays Library songs that all have a file, from [startIndex] (or shuffled). */
 const startSongs = (
@@ -172,6 +181,7 @@ const startSongs = (
       startIndex,
       context,
       shuffle: options.shuffle,
+      contextItems: options.contextItems,
     },
     songs,
   );
@@ -190,6 +200,7 @@ const startMixed = (
       startIndex,
       context,
       shuffle: options.shuffle,
+      contextItems: options.contextItems,
     },
     streamedSongs(songs),
     start?.source === "stream" ? start.song : undefined,

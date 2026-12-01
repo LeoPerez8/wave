@@ -1,5 +1,5 @@
 import { currentLocalisation } from "@/localisation/localisation";
-import type { LibrarySectionSlug, QueueContext } from "@wave/core";
+import { playlistQueueItems, type LibrarySectionSlug, type QueueContext } from "@wave/core";
 
 import { playlistEntries } from "@/library/sectionSongs";
 import { showError } from "@/overlay/alert";
@@ -30,7 +30,10 @@ export const playTarget = (target: ActionItems, shuffle: boolean): void => {
         if (playlist === undefined) return;
         const entries = await playlistEntries(playlist.id);
         const context = { kind: "playlist", id: String(playlist.id) };
-        const notice = await playPlaylist(entries, undefined, context, { shuffle });
+        const notice = await playPlaylist(entries, undefined, context, {
+          shuffle,
+          contextItems: playlistQueueItems(entries),
+        });
         if (notice !== null) void showToast(notice);
         return;
       }
