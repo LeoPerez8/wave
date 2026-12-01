@@ -203,6 +203,7 @@ describe("playlistQueueItems", () => {
         album: null,
         durationMs: null,
         artworkUrl: null,
+        explicit: false,
       },
     }) as const;
   const unavailable = {
