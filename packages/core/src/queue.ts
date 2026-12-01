@@ -111,6 +111,8 @@ export type QueueCommand =
   /** Moves an Up Next entry beside its new neighbours (see `UpNextMove`, made by `upNextMove`). */
   | ({ readonly type: "move" } & UpNextMove)
   | { readonly type: "remove"; readonly key: string }
+  /** Removes these entries (songs checked in Up Next) in one step, but the current one. */
+  | { readonly type: "removeEntries"; readonly keys: readonly string[] }
   /** These tracks left the library (their files were deleted): every entry of theirs goes. */
   | { readonly type: "removeTracks"; readonly trackIds: readonly string[] }
   /**
@@ -982,6 +984,18 @@ const move = (state: QueueState, { key, after, before }: UpNextMove): QueueResul
   return result({ ...state, entries });
 };
 
+/** Removes the entries with these keys, but the current one. */
+const removeEntries = (state: QueueState, keys: readonly string[]): QueueResult => {
+  if (state.index < 0) return result(state);
+  const current = state.entries[state.index];
+  const gone = new Set(keys);
+  if (current !== undefined) gone.delete(current.key);
+  if (!state.entries.some((entry) => gone.has(entry.key))) return result(state);
+  const before = state.entries.slice(0, state.index).filter((entry) => gone.has(entry.key)).length;
+  const entries = state.entries.filter((entry) => !gone.has(entry.key));
+  return result({ ...state, entries, index: state.index - before });
+};
+
 /** Removes any entry but the current one. */
 const remove = (state: QueueState, key: string): QueueResult => {
   const at = indexOfKey(state, key);
@@ -1099,6 +1113,8 @@ export const reduceQueue = (
       return move(state, command);
     case "remove":
       return remove(state, command.key);
+    case "removeEntries":
+      return removeEntries(state, command.keys);
     case "removeTracks":
       return removeTracks(state, command.trackIds, random, shuffle);
     case "streamPlaying":

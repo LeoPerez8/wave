@@ -27,8 +27,14 @@ const hooks = registerHooks({
   },
 });
 const { useListSelection } = await import("./useListSelection.ts");
-const { endSelection, selectAllInList, useSelectedTarget, useSelectionSummary } =
-  await import("./selection.ts");
+const {
+  endSelection,
+  endSelectionIn,
+  selectAllInList,
+  useIsSelecting,
+  useSelectedTarget,
+  useSelectionSummary,
+} = await import("./selection.ts");
 hooks.deregister();
 
 const song = (videoId: string): NativeYtSong => ({
@@ -157,6 +163,47 @@ test("refreshing the source keeps checks and updates the bar's songs and order",
 
     act(() => renderer!.update(createElement(Fragment, null, null, createElement(Chrome))));
     assert.equal(selected, null);
+  } finally {
+    act(() => renderer?.unmount());
+    act(() => endSelection());
+  }
+});
+
+test("a list in Now Playing selects there: the screens keep their chrome, and closing it ends it", () => {
+  let selection: ListSelection<Item>;
+  const items = songs.map((ytSong) => ({ ytSong }));
+  function Songs() {
+    const current = useListSelection({ items, keyOf, target, place: "nowPlaying" });
+    useLayoutEffect(() => {
+      selection = current;
+    });
+    return null;
+  }
+  let onScreen: boolean | undefined;
+  let inNowPlaying: boolean | undefined;
+  function Chrome() {
+    const screen = useIsSelecting();
+    const sheet = useIsSelecting("nowPlaying");
+    useLayoutEffect(() => {
+      onScreen = screen;
+      inNowPlaying = sheet;
+    });
+    return null;
+  }
+  let renderer: ReactTestRenderer | undefined;
+  try {
+    act(() => {
+      renderer = create(createElement(Fragment, null, createElement(Songs), createElement(Chrome)));
+    });
+    act(() => selection.start(items[0]!));
+    assert.equal(onScreen, false);
+    assert.equal(inNowPlaying, true);
+
+    act(() => endSelectionIn("screen"));
+    assert.equal(selection!.selecting, true, "ending the screens' selection leaves Now Playing's");
+    act(() => endSelectionIn("nowPlaying"));
+    assert.equal(selection!.selecting, false);
+    assert.equal(inNowPlaying, false);
   } finally {
     act(() => renderer?.unmount());
     act(() => endSelection());

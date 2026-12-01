@@ -51,6 +51,8 @@ export interface LibraryTrackItem {
   readonly song: SongRow;
   /** Set in a playlist: offers Remove from Playlist. */
   readonly playlistItem?: PlaylistPlace | undefined;
+  /** Its Up Next entry's key, set when checked in Up Next: offers Remove from Queue. */
+  readonly queueKey?: string | undefined;
 }
 
 /** A YT Music song as the actions see it, streamed: checked beside the Library's songs. */
@@ -58,6 +60,8 @@ export interface YtTrackItem {
   readonly ytSong: NativeYtSong;
   /** Set in a playlist: offers Remove from Playlist. */
   readonly playlistItem?: PlaylistPlace | undefined;
+  /** Its Up Next entry's key, set when checked in Up Next: offers Remove from Queue. */
+  readonly queueKey?: string | undefined;
 }
 
 /**
@@ -69,6 +73,8 @@ export interface UnsearchedTrackItem {
   readonly unsearched: UnsearchedSong;
   /** Set in a playlist: offers Remove from Playlist. */
   readonly playlistItem?: PlaylistPlace | undefined;
+  /** Its Up Next entry's key, set when checked in Up Next: offers Remove from Queue. */
+  readonly queueKey?: string | undefined;
 }
 
 /** A song the actions act on: the Library's, a YT Music song, or an unsearched one. */
@@ -181,6 +187,7 @@ const ytFacts = (
   streamed: true,
   artistNames: item.ytSong.artists ?? [],
   inPlaylist: item.playlistItem !== undefined,
+  upNext: item.queueKey !== undefined,
   downloaded: track?.path != null,
   favorite: ytSongStarred(item.ytSong.videoId, track, favorites, pending),
 });
@@ -205,6 +212,7 @@ const KIND_TRACK: KindInfo<TrackItem> = {
           artistIds: item.song.artistIds,
           favorite: favorites.has(item.song.id),
           inPlaylist: item.playlistItem !== undefined,
+          upNext: item.queueKey !== undefined,
           missing: item.song.path === null,
           fixable: canFixSong(item.song),
         }
@@ -214,6 +222,7 @@ const KIND_TRACK: KindInfo<TrackItem> = {
             unsearched: true,
             artistNames: item.unsearched.artists,
             inPlaylist: item.playlistItem !== undefined,
+            upNext: item.queueKey !== undefined,
           }
         : ytFacts(item, favorites, find(item.ytSong), pending),
   count: songCount,
