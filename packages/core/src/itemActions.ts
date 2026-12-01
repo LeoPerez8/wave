@@ -24,8 +24,9 @@ import { ytDownloadActions, type YtDownloadStatus } from "./ytDownloads.ts";
 
 /**
  * What kind of library item the actions are about. `mixed` is items of
- * several kinds checked together (an artist page's albums and songs): they
- * get only the entries every kind offers.
+ * several kinds checked together (an artist page's albums and songs, Home's
+ * songs, albums, artists and playlists): they get only Play Next, Add to
+ * Queue and Add to Playlist.
  */
 export type ItemKind = "track" | "album" | "artist" | "playlist" | "genre" | "section" | "mixed";
 
@@ -407,6 +408,9 @@ export const itemActions = <A extends LibraryArtistRef = LibraryArtistRef>(
       : []),
     { action: "addToPlaylist" },
   ];
+  // Kinds checked together (Home's songs, albums, artists and playlists; an artist page's albums
+  // and songs) share only the queue and playlist entries, whatever else their items have in common.
+  if (kind === "mixed") return entries;
   // Albums' missing songs download as Settings' Download All does them, only theirs.
   if (kind === "album")
     entries.push(
