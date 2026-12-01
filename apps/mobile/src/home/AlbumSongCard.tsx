@@ -1,4 +1,9 @@
-import { ytTrackId, type HomeCardShape } from "@wave/core";
+import {
+  ytTrackId,
+  type HomeCardShape,
+  type KeptYtAlbumSongCounts,
+  type YtAlbumSong,
+} from "@wave/core";
 import { artworkUri } from "@wave/client/artworkUri";
 import type { PlayedAlbum } from "@wave/client/db/playedEntities";
 import type { AlbumSongCount } from "@wave/client/db/songOrder";
@@ -7,13 +12,17 @@ import type { SongRow } from "@wave/client";
 import { COVER_ROW_TILE } from "@/catalog/CoverRow";
 import { SongCard } from "@/catalog/cards/SongCard";
 import { useAlbumSongCounts } from "@/library/hooks";
-import { playSongs } from "@/playback/actions";
+import type { NativeYtSong } from "@/native/waveYtMusic";
+import { playPlaylist, playSongs } from "@/playback/actions";
 import { openTrackActions } from "@/playback/ActionsMenu";
-import { trackItem } from "@/playback/mixedItems";
+import { trackItem, ytTrackItem, type MixedItem } from "@/playback/mixedItems";
 import type { HomeSelection } from "@/selection/useHomeSelection";
+import { openYtSongActions } from "@/ytmusic/YtSongActions";
+
+import { useYtAlbumSongCounts } from "./ytAlbumSongCounts";
 
 /**
- * One-song albums on Home (#1637): a Library album holding one song shows as
+ * One-song albums on Home (#1637, #1638): an album holding one song shows as
  * that song (Core's `homeCardsShown`). These are the app's halves of the
  * rule: what each card is to it, and the song card an album becomes.
  */
@@ -21,67 +30,109 @@ import type { HomeSelection } from "@/selection/useHomeSelection";
 /** A Library album's song count, and its song when it holds one: read for those that may. */
 export type AlbumSongCounts = ReadonlyMap<number, AlbumSongCount>;
 
+/** The song counts a shelf of played albums has: its Library albums' and its YT Music albums'. */
+export interface PlayedAlbumCounts {
+  readonly library: AlbumSongCounts;
+  readonly yt: KeptYtAlbumSongCounts;
+}
+
+/** A song a one-song album becomes: a Library song, or a streamed one from a YT Music album. */
+export type HomeSong = SongRow | YtAlbumSong;
+
+const streamed = (song: HomeSong): song is YtAlbumSong => "videoId" in song;
+
 /** Tells songs apart across a section: a Library song by its id, a streamed one by its video. */
 export const homeSongKey = (
   song: { readonly id: number } | { readonly videoId: string },
 ): string => ("videoId" in song ? ytTrackId(song.videoId) : String(song.id));
 
+/** What [song] is to selection. */
+export const homeSongItem = (song: HomeSong): MixedItem =>
+  streamed(song) ? ytTrackItem(song as NativeYtSong) : trackItem(song);
+
+/**
+ * What a YT Music album with page [browseId] is to the rule: its count and
+ * song once read ([yt]), else unknown. One with no page id stays an album:
+ * finding it would cost a search.
+ */
+export const ytAlbumShape = (
+  browseId: string | null | undefined,
+  yt: KeptYtAlbumSongCounts,
+): HomeCardShape<YtAlbumSong> => {
+  const read = browseId ? yt[browseId] : undefined;
+  return { kind: "album", songCount: read?.songCount, song: read?.song ?? undefined };
+};
+
 /**
  * What [album] is to the rule: a Library album with its own song count and
- * the song [counts] read for it; a YT Music album's count isn't known (#1638).
+ * the song [counts] read for it; a YT Music album with the count its page gave.
  */
 export const playedAlbumShape = (
   album: PlayedAlbum,
-  counts: AlbumSongCounts,
-): HomeCardShape<SongRow> =>
+  counts: PlayedAlbumCounts,
+): HomeCardShape<HomeSong> =>
   "online" in album
-    ? { kind: "album", songCount: undefined, song: undefined }
-    : { kind: "album", songCount: album.trackCount, song: counts.get(album.id)?.song };
+    ? ytAlbumShape(album.albumId, counts.yt)
+    : { kind: "album", songCount: album.trackCount, song: counts.library.get(album.id)?.song };
 
 /**
- * The song counts of [albums]' Library albums that may hold one song: only
- * those are read, so a Home of full albums asks the Library nothing.
+ * The song counts of [albums] that may hold one song: Library albums of one
+ * song, and YT Music albums with a page (read once, then kept), so a Home of
+ * full Library albums asks the Library nothing.
  */
-export const usePlayedAlbumSongCounts = (albums: readonly PlayedAlbum[]): AlbumSongCounts =>
-  useAlbumSongCounts(
+export const usePlayedAlbumSongCounts = (albums: readonly PlayedAlbum[]): PlayedAlbumCounts => {
+  const library = useAlbumSongCounts(
     albums.flatMap((album) => ("online" in album || album.trackCount !== 1 ? [] : [album.id])),
   );
+  const yt = useYtAlbumSongCounts(
+    albums.flatMap((album) => ("online" in album && album.albumId ? [album.albumId] : [])),
+  );
+  return { library, yt };
+};
 
 /**
  * A one-song album shown as its [song]: a song card whose tap plays the song
- * from its album, whose long press opens the song's menu, and which selection
- * checks as the song. [detail] follows the artist (Most played albums' plays).
+ * from its album (its Library album, or its YT Music album streaming), whose
+ * long press opens the song's menu, and which selection checks as the song.
+ * [detail] follows the artist (Most played albums' plays).
  */
 export function AlbumSongCard({
   song,
   detail,
   selection,
 }: {
-  song: SongRow;
+  song: HomeSong;
   detail?: string | undefined;
   selection?: HomeSelection | undefined;
 }) {
   const active = selection?.enabled ? selection : undefined;
   const selecting = active?.selecting ?? false;
-  const item = trackItem(song);
+  const item = homeSongItem(song);
+  const onSelect = active === undefined ? undefined : () => active.start(item);
   return (
     <SongCard
       title={song.title}
-      artist={[song.artist, detail].filter(Boolean).join(" · ")}
-      artworkUri={artworkUri(song, "medium")}
+      artist={[streamed(song) ? song.artists.join(", ") : song.artist, detail]
+        .filter(Boolean)
+        .join(" · ")}
+      artworkUri={streamed(song) ? (song.artworkUrl ?? undefined) : artworkUri(song, "medium")}
       size={COVER_ROW_TILE}
       checked={selecting ? active!.isChecked(item) : undefined}
       onPress={() => {
         if (selecting) active!.toggle(item);
+        else if (streamed(song))
+          void playPlaylist([{ source: "stream", song }], 0, {
+            kind: "ytAlbum",
+            id: song.albumId ?? "",
+          });
         else void playSongs([song], 0, { kind: "album", id: String(song.albumId) });
       }}
       onLongPress={
         selecting
           ? undefined
-          : () =>
-              openTrackActions(song, {
-                onSelect: active === undefined ? undefined : () => active.start(item),
-              })
+          : streamed(song)
+            ? () => openYtSongActions(song as NativeYtSong, { onSelect })
+            : () => openTrackActions(song, { onSelect })
       }
     />
   );

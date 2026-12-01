@@ -30,6 +30,7 @@ import { type HomeSelection, useHomeTiles } from "@/selection/useHomeSelection";
 import { MenuChoices } from "@/overlay/MenuChoices";
 import {
   AlbumSongCard,
+  homeSongItem,
   homeSongKey,
   playedAlbumShape,
   usePlayedAlbumSongCounts,
@@ -39,7 +40,8 @@ import { openOverlay } from "@/overlay/overlay";
 /**
  * A row of album cards that scrolls sideways, edge to edge. `detail` follows
  * an album's artist on its caption (its play count on Most played albums).
- * A Library album holding one song shows as that song (`AlbumSongCard`), in its place.
+ * An album holding one song (a Library one, or a YT Music one once its count is read)
+ * shows as that song (`AlbumSongCard`), in its place.
  */
 export function AlbumShelf<A extends PlayedAlbum>({
   albums,
@@ -56,7 +58,7 @@ export function AlbumShelf<A extends PlayedAlbum>({
   const shown = homeCardsShown(albums, (album) => playedAlbumShape(album, counts), homeSongKey);
   const items = shown.map((entry) =>
     entry.kind === "song"
-      ? trackItem(entry.song)
+      ? homeSongItem(entry.song)
       : "online" in entry.card
         ? onlineAlbumItem(entry.card)
         : albumItem(entry.card),
