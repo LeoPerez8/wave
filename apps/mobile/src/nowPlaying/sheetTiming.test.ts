@@ -37,6 +37,8 @@ const stubs: Record<string, string> = {
     export const setTimingSurface = () => {};
     export const timingTransitionEnd = (id) => mark("end", id);
     export const timingResponse = (id) => mark("response", id);
+    export const timingDispatched = () => mark("dispatch", 0);
+    export const timingUiStarted = (id) => mark("ui", id);
     export const timingSurfaceCommitted = (id, ends = true) => {
       mark("response", id);
       requestAnimationFrame(() => {
@@ -50,7 +52,14 @@ const stubs: Record<string, string> = {
     export const makeMutable = (value) => { let v = value; return { get: () => v, set: (n) => { v = n; } }; };
     export const withSpring = (to) => to;
   `),
-  "react-native-worklets": stub(`export const scheduleOnRN = (run, ...args) => run(...args);`),
+  "react-native-worklets": stub(`
+    export const scheduleOnRN = (run, ...args) => run(...args);
+    export const createSynchronizable = (value) => {
+      let v = value;
+      return { getDirty: () => v, getBlocking: () => v, setBlocking: (n) => { v = n; } };
+    };
+  `),
+  "@/motion/heldTouch": stub(`export const menuTouchOwnership = { allows: () => true };`),
   "@/overlay/overlay": stub(`export const dismissAllOverlays = () => {};`),
   "@/perf/perf": stub(`export const perfMark = () => {};`),
 };
@@ -77,6 +86,8 @@ test("a tap's Now Playing open stamps its first frame on the frame after the she
   const response = first("response");
   assert.ok(response !== undefined, "the spring's assignment is the response");
   assert.equal(response.frame, 0);
+  // The spring's start is the open's dispatch (#1600), in the tap's own turn.
+  assert.equal(first("dispatch")?.frame, 0, "the spring's start is the dispatch");
   // The sheet's render commits in the tap's own turn: its layout effect runs here.
   sheet.nowPlayingContentCommitted();
   nextFrame();

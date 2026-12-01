@@ -26,21 +26,26 @@ const WINDOW = { width: 412, height: 915, fontScale: 1 };
 const SCRIM = "#000000";
 
 const stubs = nativeStubs();
-const [{ OverlayHost }, overlay, { runPressedAt }] = await loadWithStubs<
-  [
-    typeof import("./OverlayHost.tsx"),
-    typeof import("./overlay.ts"),
-    typeof import("../motion/pressedRect.ts"),
-  ]
->(
-  [
-    import.meta.resolve("./OverlayHost.tsx"),
-    import.meta.resolve("./overlay.ts"),
-    import.meta.resolve("../motion/pressedRect.ts"),
-  ],
-  {
-    ...stubs,
-    "react-native": stubModule(`
+const [{ OverlayHost }, overlay, { runPressedAt }, { useSlideToChoose }, heldTouch] =
+  await loadWithStubs<
+    [
+      typeof import("./OverlayHost.tsx"),
+      typeof import("./overlay.ts"),
+      typeof import("../motion/pressedRect.ts"),
+      typeof import("./useSlideToChoose.ts"),
+      typeof import("../motion/heldTouch.ts"),
+    ]
+  >(
+    [
+      import.meta.resolve("./OverlayHost.tsx"),
+      import.meta.resolve("./overlay.ts"),
+      import.meta.resolve("../motion/pressedRect.ts"),
+      import.meta.resolve("./useSlideToChoose.ts"),
+      import.meta.resolve("../motion/heldTouch.ts"),
+    ],
+    {
+      ...stubs,
+      "react-native": stubModule(`
       export const View = "view", Pressable = "pressable", Text = "text";
       export const StyleSheet = { hairlineWidth: 1, absoluteFill: { position: "absolute", left: 0, top: 0, right: 0, bottom: 0 }, create: styles => styles };
       export const AccessibilityInfo = { sendAccessibilityEvent() {} };
@@ -48,47 +53,53 @@ const [{ OverlayHost }, overlay, { runPressedAt }] = await loadWithStubs<
       export const Keyboard = { dismiss() {}, metrics: () => undefined, addListener: () => ({ remove() {} }) };
       export const useWindowDimensions = () => (${JSON.stringify(WINDOW)});
     `),
-    "react-native-reanimated": countingReanimated,
-    "react-native-worklets": stubModule(
-      `export const scheduleOnRN = (run, ...args) => run(...args);`,
-    ),
-    "react-native-safe-area-context": stubModule(
-      `export const useSafeAreaInsets = () => ({ top: 24, bottom: 24, left: 0, right: 0 });`,
-    ),
-    "react-native-svg": stubModule(`
+      "react-native-reanimated": countingReanimated,
+      "react-native-worklets": stubModule(`
+      export const scheduleOnRN = (run, ...args) => run(...args);
+      export const scheduleOnUI = run => run();
+    `),
+      "react-native-safe-area-context": stubModule(
+        `export const useSafeAreaInsets = () => ({ top: 24, bottom: 24, left: 0, right: 0 });`,
+      ),
+      "react-native-svg": stubModule(`
       export default "svg";
       export const Path = "path";
     `),
-    "@/localisation/localisation": stubModule(
-      `export const useLocalisation = () => ({ strings: { settings: { close: "Close" } } });`,
-    ),
-    "@/glass/Glass": stubModule(`export const Glass = () => null;`),
-    "@/lib/timing": stubModule(`
+      "@/localisation/localisation": stubModule(
+        `export const useLocalisation = () => ({ strings: { settings: { close: "Close" } } });`,
+      ),
+      "@/glass/Glass": stubModule(`export const Glass = () => null;`),
+      "@/lib/timing": stubModule(`
       export const timingBackPressed = () => {};
       export const timingMenuEntered = () => {};
       export const timingMenuShown = () => { globalThis.__overlayHostTest.shown++; };
     `),
-    "@/theme/useThemeColor": stubModule(
-      `export const useThemeColor = () => ${JSON.stringify(SCRIM)};`,
-    ),
-    "@/chrome/chrome": stubModule(`
+      "@/theme/useThemeColor": stubModule(
+        `export const useThemeColor = () => ${JSON.stringify(SCRIM)};`,
+      ),
+      "@/chrome/chrome": stubModule(`
       export const BACKDROP = { root: "backdrop" };
       export const useFloatingChromeHeight = () => 0;
     `),
-    "./ToastHost": stubModule(`export const ToastHost = () => null;`),
-  },
-);
+      "./ToastHost": stubModule(`export const ToastHost = () => null;`),
+    },
+  );
 
 /** How tall the veil lays out: the window, or taller when drawing edge to edge. */
 let veilHeight = WINDOW.height;
 
-/** Fabric answers a laid-out view's size: the veil's, and a card 300 dp tall. */
+/** A menu entry's place in the window: below the row, under a finger sliding down to it. */
+const ENTRY = { x: 0, y: 300, width: 412, height: 56 };
+
+/** Fabric answers a laid-out view's size: the veil's, and a card 300 dp tall; and an entry's place. */
 const createNodeMock = (element: { props: unknown }) => ({
   offsetWidth: WINDOW.width,
   offsetHeight:
     (element.props as { accessibilityLabel?: string }).accessibilityLabel === undefined
       ? veilHeight
       : 300,
+  measureInWindow: (done: (x: number, y: number, width: number, height: number) => void) =>
+    done(ENTRY.x, ENTRY.y, ENTRY.width, ENTRY.height),
 });
 
 let renderer: ReactTestRenderer | undefined;
@@ -202,4 +213,157 @@ test("a veil taller than the window that shows the row drops the heading before 
   // The heading changes once, then the card is measured without it.
   assert.equal(commits - before, 3);
   assert.equal(host.root.findAll((node) => flatStyle(node).borderWidth !== undefined).length, 1);
+});
+
+// A menu prepared during a long press's hold (#1611).
+
+/** The UI thread's frames: a worklet's `requestAnimationFrame` waits here for `frameAt`. */
+let frames: ((at: number) => void)[] = [];
+Object.assign(globalThis, {
+  requestAnimationFrame: (run: (at: number) => void) => {
+    frames.push(run);
+    return frames.length;
+  },
+});
+const frameAt = (at: number) => {
+  const due = frames;
+  frames = [];
+  for (const run of due) run(at);
+};
+
+/** A hold on the row known as 7, from 1 000 ms with a 110 ms delay, still before it. */
+const holding = () => {
+  const state = { hidden: true, shown: [] as [number, boolean][] };
+  const hold = {
+    touchAt: 1000,
+    delayMs: 110,
+    hidden: () => state.hidden,
+    shown: (at: number, card: boolean) => void state.shown.push([at, card]),
+  };
+  return { state, hold };
+};
+
+let contentRenders = 0;
+const Content = () => {
+  contentRenders++;
+  return createElement("text", null, "Entry");
+};
+
+const prepareFromRow = async (hold: ReturnType<typeof holding>["hold"]) =>
+  act(() => {
+    runPressedAt(
+      ROW,
+      () =>
+        overlay.openOverlay({ label: "Song", anchor: ROW, render: () => createElement(Content) }),
+      { key: 7, hold },
+    );
+  });
+
+const layerOf = (host: ReactTestRenderer) =>
+  host.root.find(
+    (node) => (node.type as unknown) === "view" && node.props.pointerEvents !== undefined,
+  );
+const cardsIn = (host: ReactTestRenderer) =>
+  host.root.findAll(
+    (node) => (node.type as unknown) === "view" && node.props.accessibilityLabel === "Song",
+  ).length;
+const veilOpacity = (host: ReactTestRenderer) =>
+  flatStyle(
+    host.root.find(
+      (node) =>
+        (node.type as unknown) === "view" &&
+        node.props.onLayout !== undefined &&
+        node.props.accessibilityLabel === undefined,
+    ),
+  ).opacity;
+
+test("a menu prepared during the hold lays out unseen and untouchable, and nothing else sees it", async () => {
+  frames = [];
+  const host = await mount();
+  const shown = probe().shown;
+  const { hold } = holding();
+  await prepareFromRow(hold);
+  assert.equal(layerOf(host).props.pointerEvents, "none");
+  assert.equal(layerOf(host).props.importantForAccessibility, "no-hide-descendants");
+  assert.equal(veilOpacity(host), 0);
+  assert.equal(probe().shown, shown);
+  assert.equal(overlay.isOverlayOpen(), false);
+  assert.equal(overlay.dismissTopOverlay(), false);
+});
+
+test("at the delay the UI thread shows the veil and the laid-out card, then tells JS", async () => {
+  frames = [];
+  const host = await mount();
+  const { state, hold } = holding();
+  await prepareFromRow(hold);
+  frameAt(1050);
+  assert.equal(veilOpacity(host), 0);
+  assert.deepEqual(state.shown, []);
+  frameAt(1116);
+  assert.equal(veilOpacity(host), 1);
+  assert.deepEqual(state.shown, [[1116, true]]);
+  // Its frames stop once it has shown the card.
+  assert.equal(frames.length, 0);
+});
+
+test("opening a prepared menu takes it as it is: one commit, its content not rendered again", async () => {
+  frames = [];
+  const host = await mount();
+  const { state, hold } = holding();
+  await prepareFromRow(hold);
+  const renders = contentRenders;
+  const shown = probe().shown;
+  state.hidden = false;
+  await act(() => void overlay.revealPreparedFrom(7));
+  assert.equal(contentRenders, renders);
+  assert.equal(layerOf(host).props.pointerEvents, "box-none");
+  assert.equal(probe().shown, shown + 1);
+  assert.equal(overlay.isOverlayOpen(), true);
+  // Another row's long press opens nothing of it.
+  assert.equal(overlay.revealPreparedFrom(8), false);
+});
+
+test("a hold called off drops its prepared card at once, and its frames stop", async () => {
+  frames = [];
+  const host = await mount();
+  const { state, hold } = holding();
+  await prepareFromRow(hold);
+  await act(() => overlay.dropPreparedFrom(8));
+  assert.equal(cardsIn(host), 1);
+  await act(() => overlay.dropPreparedFrom(7));
+  assert.equal(cardsIn(host), 0);
+  frameAt(1200);
+  assert.deepEqual(state.shown, []);
+  assert.equal(overlay.revealPreparedFrom(7), false);
+});
+
+test("a prepared menu takes the held finger once it opens: sliding onto an entry and lifting chooses it", async () => {
+  frames = [];
+  await mount();
+  const { state, hold } = holding();
+  const chosen: number[] = [];
+  const Entries = () => {
+    const slide = useSlideToChoose((index) => void chosen.push(index));
+    return createElement("view", { ref: slide.trackEntry(0) }, "Add to queue");
+  };
+  await act(() => {
+    runPressedAt(
+      ROW,
+      () =>
+        overlay.openOverlay({ label: "Song", anchor: ROW, render: () => createElement(Entries) }),
+      { key: 7, hold },
+    );
+  });
+  // The delay: the row holds the finger, then opens the card it prepared.
+  state.hidden = false;
+  await act(() => {
+    heldTouch.holdTouch({ x: 200, y: 228 });
+    overlay.revealPreparedFrom(7);
+  });
+  const settle = () => act(async () => void (await new Promise((done) => setImmediate(done))));
+  await act(() => heldTouch.moveHeldTouch({ x: 200, y: 320 }));
+  await settle();
+  await act(() => heldTouch.releaseHeldTouch({ x: 200, y: 320 }));
+  await settle();
+  assert.deepEqual(chosen, [0]);
 });

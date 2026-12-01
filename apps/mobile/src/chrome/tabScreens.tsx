@@ -1,7 +1,10 @@
 import {
   describeTabScreens,
   keepTabs,
+  overlaidTab,
   sameKeptTabs,
+  stackTransition,
+  switchedTabs,
   TAB_PATH,
   tabScreensEffects,
   tabScreensLine,
@@ -26,10 +29,11 @@ import {
   type ComponentProps,
   type ReactNode,
 } from "react";
-import { StyleSheet } from "react-native";
+import { StyleSheet, View } from "react-native";
+import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import { Screen } from "react-native-screens";
 
-import { measuredVerdict } from "@/glass/phoneEffects";
+import { measuredVerdict, usePhoneEffects } from "@/glass/phoneEffects";
 import { storedTabScreensChoice } from "@/chrome/tabScreensChoice";
 import { RenderCost } from "@/lib/renderCost";
 import { appLog } from "@/log/appLog";
@@ -38,6 +42,8 @@ import { router } from "@/lib/timingRouter";
 import { PageGradientScope } from "@/pageGradient/PageGradient";
 import { PERF_ENABLED, perfMark, registerPerfMeta } from "@/perf/perf";
 import { useThemeColor } from "@/theme/useThemeColor";
+
+import { attachedOnUi, coveredOnUi, shownOnUi } from "./uiTabSwitch";
 
 /**
  * How hidden tabs are kept (#304), fixed for the session by the phone's measured frame-time verdict
@@ -55,7 +61,7 @@ import { useThemeColor } from "@/theme/useThemeColor";
  * Settings › Developer's choice (`storedTabScreensChoice`, #1566) picks another from the next
  * start, so an installed release can compare them on the phone itself; `overlay` keeps a hidden
  * tab attached and laid out under the shown one at opacity 0, so its return neither attaches nor
- * redraws its views. A bundle built with `EXPO_PUBLIC_WAVE_TABS` (e.g. `keep-layout`, `attach`,
+ * redraws its views, and `home-overlay` keeps only Home that way (#1572). A bundle built with `EXPO_PUBLIC_WAVE_TABS` (e.g. `keep-layout`, `attach`,
  * `freeze`, `retain=3`) picks another over both, for the comparisons in docs/performance/1535-tabs-mode.md
  * and 1557-weak-hidden-tabs.md. `perf/memoryGuards.test.ts` keeps both defaults.
  */
@@ -90,17 +96,22 @@ registerPerfMeta("tabs", () => ({ screens: describeTabScreens(TAB_SCREENS) }), t
  * screen under a push frozen (#1423), so a list or Home under a pushed album renders nothing
  * until it shows again. Hidden tabs aren't frozen since #1535; screens under a push still are,
  * since pops weren't measured there. `thaw-stacks` bundles leave them live.
+ * A push and a pop follow the effects in use (`stackTransition`, #1608): full effects keep the
+ * platform's slide; simple effects show the screen at once, as a tab does (#1551), and the
+ * owner's Full glass brings the slide back.
  * `perf/memoryGuards.test.ts` keeps every stack on these.
  */
 export const useStackScreenOptions = () => {
   const background = useThemeColor("background");
+  const transition = stackTransition(usePhoneEffects());
   return useMemo(
     () => ({
       headerShown: false,
       contentStyle: { backgroundColor: background },
       freezeOnBlur: TAB_SCREENS.freezeStacks,
+      ...transition,
     }),
-    [background],
+    [background, transition],
   );
 };
 
@@ -116,6 +127,9 @@ const subscribeWarmed = (listener: () => void) => {
   return () => warmedListeners.delete(listener);
 };
 const readWarmed = () => warmed;
+
+/** The tabs built ahead of their first visit so far (`warmTabScreen`). */
+export const warmedTabs = (): readonly TabBarTab[] => warmed;
 
 /**
  * Builds [tab] hidden before its first visit, when it's on the bar and the kept tabs have room,
@@ -153,6 +167,82 @@ export function useKeptTabs(tab: TabBarTab | null, bar: TabBar): readonly TabBar
   if (kept !== state.kept || shown !== state.shown || warm !== state.warm)
     setState({ kept, shown, warm });
   return shown;
+}
+
+const NONE: readonly TabBarTab[] = [];
+
+/**
+ * The [kept] tabs the UI thread switches under `ui-switch` (#1601): Home and the two latest
+ * others (`switchedTabs`), [tab] being the latest. None under any other way. The list keeps its
+ * identity while it holds the same tabs, so a switch among them draws nothing for it; the UI
+ * thread learns it before the frame is drawn (`attachedOnUi`).
+ */
+export function useAttachedTabs(
+  tab: TabBarTab | null,
+  kept: readonly TabBarTab[],
+  screens: TabScreens = TAB_SCREENS,
+): readonly TabBarTab[] {
+  const [state, setState] = useState<{
+    latest: readonly TabBarTab[];
+    attached: readonly TabBarTab[];
+  }>({ latest: NONE, attached: NONE });
+  if (!screens.uiSwitch) return NONE;
+  // The kept tabs, the latest shown first; one kept but never shown (warmed) comes last.
+  const shownFirst = keepTabs(state.latest, tab, kept, kept.length);
+  const latest = [...shownFirst, ...kept.filter((each) => !shownFirst.includes(each))];
+  const same =
+    latest.length === state.latest.length && latest.every((each, i) => each === state.latest[i]);
+  const attached = sameKeptTabs(state.attached, switchedTabs(screens, latest));
+  // Adjusting state while rendering: React renders again before committing.
+  if (!same || attached !== state.attached)
+    setState({ latest: same ? state.latest : latest, attached });
+  return attached;
+}
+
+/** Tells the UI thread which tabs it switches, before the frame showing them is drawn. */
+export function useAttachedOnUi(attached: readonly TabBarTab[]): void {
+  useLayoutEffect(() => {
+    if (TAB_SCREENS.uiSwitch) attachedOnUi.set(attached);
+  }, [attached]);
+}
+
+/**
+ * A kept tab under `ui-switch` (#1601), in the window. An [attached] one is laid out, and its
+ * opacity and touches follow the tab the UI thread shows (`shownOnUi`), so a tap on the bar shows
+ * it in the next frame with no commit. One kept but not attached is out of sight
+ * (`display: none`) until JS's commit [focused]s it, and steps aside while the UI thread shows an
+ * attached one (`coveredOnUi`). Screen readers follow JS's commit.
+ */
+function UiSwitchedTab({
+  name,
+  focused,
+  attached,
+  children,
+}: {
+  name: string;
+  focused: boolean;
+  attached: boolean;
+  children: ReactNode;
+}) {
+  // No z-order from the UI thread: Fabric reorders siblings by removing and adding them again,
+  // the re-attach this avoids. A tab not shown draws nothing (opacity 0) and takes no touch.
+  const seen = useAnimatedStyle(() => {
+    const shows = attached ? shownOnUi(name) : !coveredOnUi(name);
+    return {
+      opacity: shows ? 1 : 0,
+      pointerEvents: shows ? ("auto" as const) : ("none" as const),
+    };
+  });
+  return (
+    <Animated.View
+      collapsable={false}
+      style={[styles.laidOut, !attached && !focused && styles.outOfSight, seen]}
+      importantForAccessibility={focused ? "auto" : "no-hide-descendants"}
+      accessibilityElementsHidden={!focused}
+    >
+      {children}
+    </Animated.View>
+  );
 }
 
 /**
@@ -269,33 +359,78 @@ const TabContent = memo(
  * mark each tab's commit and layout (`tab.commit`, `tab.layout`).
  */
 export const renderTabScreens =
-  (kept: readonly string[], screens: TabScreens = TAB_SCREENS): RenderTab =>
+  (
+    kept: readonly string[],
+    screens: TabScreens = TAB_SCREENS,
+    attached: readonly string[] = NONE,
+  ): RenderTab =>
   (descriptor, { isFocused, loaded }) => {
     const name = descriptor.route.name;
     const { lazy = true } = descriptor.options;
     // A kept tab renders hidden even before its first visit: a warmed one (`warmTabScreen`).
     if (!isFocused && (isTab(name) ? !kept.includes(name) : lazy && !loaded)) return null;
-    // Attached and laid out (`overlay`, #1566), a hidden tab stays in the window under the shown
-    // one, at opacity 0 (which the RenderThread skips), out of touches and screen readers.
-    const overlaid = screens.keepLayout && !screens.detach && !isFocused;
-    const look = screens.keepLayout
-      ? [styles.laidOut, isFocused ? styles.front : styles.back, overlaid && styles.unseen]
-      : [styles.screen, isFocused ? styles.focused : styles.unfocused];
-    const content = (
+    if (screens.uiSwitch) {
+      const content = (
+        <TabContent
+          name={name}
+          descriptor={descriptor}
+          childState={childStateOf(descriptor.route)}
+        />
+      );
+      return (
+        <TabShown key={descriptor.route.key} focused={isFocused}>
+          <UiSwitchedTab name={name} focused={isFocused} attached={attached.includes(name)}>
+            {PERF_ENABLED ? (
+              <TabCommitMark name={name} focused={isFocused}>
+                {content}
+              </TabCommitMark>
+            ) : (
+              content
+            )}
+          </UiSwitchedTab>
+        </TabShown>
+      );
+    }
+    // Attached and laid out (`overlay`, #1566; Home alone under `home-overlay`, #1572), a hidden
+    // tab stays in the window under the shown one, at opacity 0 (which the RenderThread skips),
+    // out of touches and screen readers.
+    const inWindow = isTab(name)
+      ? overlaidTab(screens, name)
+      : screens.keepLayout && !screens.detach;
+    const overlaid = inWindow && !isFocused;
+    const look =
+      screens.keepLayout || inWindow
+        ? [styles.laidOut, isFocused ? styles.front : styles.back]
+        : [styles.screen, isFocused ? styles.focused : styles.unfocused];
+    const hiding = {
+      pointerEvents: overlaid ? "none" : "auto",
+      importantForAccessibility: overlaid ? "no-hide-descendants" : "auto",
+      accessibilityElementsHidden: overlaid,
+    } as const;
+    const tabContent = (
       <TabContent name={name} descriptor={descriptor} childState={childStateOf(descriptor.route)} />
+    );
+    // In the native container (the other tabs detach), a screen can't take touches' choice: an
+    // overlaid Home is hidden by a view inside it, there whether it shows or not.
+    const covered = inWindow && screens.detach;
+    const content = covered ? (
+      <View style={[styles.cover, overlaid && styles.unseen]} collapsable={false} {...hiding}>
+        {tabContent}
+      </View>
+    ) : (
+      tabContent
     );
     return (
       <TabShown key={descriptor.route.key} focused={isFocused}>
         <Screen
           enabled={screens.detach}
           // Without `detach`, react-native-screens hides an inactive screen with `display: none`;
-          // an overlaid one stays active, hidden only by its opacity.
-          activityState={isFocused || overlaid ? 2 : 0}
-          freezeOnBlur={screens.freeze}
-          style={look}
-          pointerEvents={overlaid ? "none" : "auto"}
-          importantForAccessibility={overlaid ? "no-hide-descendants" : "auto"}
-          accessibilityElementsHidden={overlaid}
+          // an overlaid one stays active, hidden only by its opacity. In the native container an
+          // overlaid Home stays attached below the tab on top (1), so that tab stays the top one.
+          activityState={isFocused ? 2 : overlaid ? (screens.detach ? 1 : 2) : 0}
+          freezeOnBlur={screens.freeze && !inWindow}
+          style={covered ? look : [look, overlaid && styles.unseen]}
+          {...(covered ? {} : hiding)}
           onLayout={
             PERF_ENABLED
               ? () => {
@@ -326,4 +461,7 @@ const styles = StyleSheet.create({
   front: { zIndex: 1 },
   back: { zIndex: -1 },
   unseen: { opacity: 0 },
+  cover: { flex: 1 },
+  // Under `ui-switch` (#1601): a kept tab neither attached nor shown.
+  outOfSight: { display: "none" },
 });

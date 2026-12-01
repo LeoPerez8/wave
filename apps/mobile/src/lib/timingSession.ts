@@ -10,6 +10,7 @@ import {
   SLOW_RENDER_MS,
   slowScreenLine,
   speedSummaryLine,
+  timingSplit,
   type TimingFrames,
   type TimingKind,
   type TimingLongPressMenu,
@@ -45,6 +46,12 @@ interface Pending {
   at: number;
   /** When `begin` ran: [at] can be earlier, the touch's time. */
   begunAt: number;
+  /** The finger's lift (its native timestamp), when JS heard it: what the step counts from (#1600). */
+  lift: number | null;
+  /** When its navigation action was dispatched (`dispatched`); the first one counts. */
+  dispatch: number | null;
+  /** When the UI thread made the switch (a worklet's frame time): its first frame counts from it. */
+  uiStarted: number | null;
   tap: boolean;
   measurement: {
     kind: TimingKind;
@@ -61,8 +68,8 @@ interface Pending {
   drawing: boolean;
   /** When that frame finished drawing; null until it's seen. */
   drawn: number | null;
-  /** The render spans over `SLOW_RENDER_MS` in its window (#1569). */
-  renders: TimingRender[];
+  /** The render spans over `SLOW_RENDER_MS` in its window (#1569), on the session's clock. */
+  renders: { name: string; durationMs: number; startedAt: number }[];
   /** A menu's entrance's UI frames, when they come before its record is written. */
   uiFrames: Omit<TimingFrames, "motion"> | null;
   content: number | null;
@@ -74,6 +81,8 @@ interface Pending {
   missedFrames: number;
   /** A long-press menu's hold delay: its first frame is counted from the delay elapsing. */
   delayMs: number;
+  /** When the UI thread showed a prepared menu's veil (#1611), on the frame clock. */
+  veilAt: number | null;
 }
 
 /** A menu's line, waiting for its window's late JS blocks and its entrance's UI frames. */
@@ -103,6 +112,10 @@ export const createTimingSession = (ports: Ports) => {
   let touchEndedAt: number | undefined;
   /** When JS heard the touch: its age is judged from here, so blocked JS never expires it. */
   let touchHeardAt: number | undefined;
+  /** The current touch's lift, its native timestamp, when JS heard one (#1600). */
+  let touchLiftAt: number | undefined;
+  /** The step a press began before JS heard its touch's lift: that lift is its own. */
+  let liftOwner: Pending | null = null;
   let settled = false;
   let since = ports.wallNow();
   let lastSummary: number | null = null;
@@ -140,6 +153,21 @@ export const createTimingSession = (ports: Ports) => {
   };
   /** Settled steps whose record waits for their first frame on screen (#1569). */
   const held = new Map<number, Pending>();
+  /** What [p] counts from, and its hold, JS's wait and its dispatch (#1600). */
+  const split = (p: Pending) =>
+    timingSplit({
+      downAt: p.at,
+      pressAt: p.begunAt,
+      ...(p.lift === null ? {} : { liftAt: p.lift }),
+      ...(p.dispatch === null ? {} : { dispatchAt: p.dispatch }),
+    });
+  const zeroOf = (p: Pending): number => split(p).zeroAt;
+  const rendersOf = (p: Pending, zero: number): TimingRender[] =>
+    p.renders.map(({ name, durationMs, startedAt }) => ({
+      name,
+      durationMs,
+      offsetMs: startedAt - zero,
+    }));
   /**
    * The settled [p]'s record and lines: its first frame is the one on screen when Android
    * reported it, with JS's frame second, else JS's.
@@ -147,11 +175,16 @@ export const createTimingSession = (ports: Ports) => {
   const record = (p: Pending) => {
     held.delete(p.id);
     const frame = p.frame!;
+    // Budgets count from the lift (#1600); the hold and JS's wait are shown apart.
+    const { zeroAt: zero, ...parts } = split(p);
     // A step isn't settled before its first frame is on screen: its line and window run to then.
     const settledAt = Math.max(p.content!, p.end!, frame, p.drawn ?? frame);
-    const firstFrameMs = (p.drawn ?? frame) - p.at - p.delayMs;
-    const jsFirstFrameMs = frame - p.at - p.delayMs;
+    const firstFrameMs = (p.drawn ?? frame) - zero - p.delayMs;
+    const jsFirstFrameMs = frame - zero - p.delayMs;
     const jsFrame = p.drawn === null ? {} : { jsFirstFrameMs };
+    const renders = rendersOf(p, zero);
+    if (p.response !== null && p.kind !== "longPressMenu")
+      p.measurement.responseMs = p.response - zero;
     p.measurement.firstFrameMs = firstFrameMs;
     if (p.drawn !== null) p.measurement.jsFirstFrameMs = jsFirstFrameMs;
     if (p.kind === "longPressMenu") {
@@ -162,11 +195,12 @@ export const createTimingSession = (ports: Ports) => {
           delayMs: p.delayMs,
           firstFrameMs,
           ...jsFrame,
+          ...(p.veilAt === null ? {} : { veilMs: Math.max(0, p.veilAt - zero - p.delayMs) }),
           background: [...p.background],
           offline: p.offline,
           longestJsBlockMs: p.block,
           frames: p.uiFrames,
-          renders: p.renders,
+          renders,
         },
         from: p.at,
         to: settledAt,
@@ -179,14 +213,15 @@ export const createTimingSession = (ports: Ports) => {
         kind: p.kind,
         from: p.from,
         to: p.to,
-        responseMs: p.response! - p.at,
+        ...parts,
+        responseMs: p.response! - zero,
         firstFrameMs,
         ...jsFrame,
-        settledMs: settledAt - p.at,
+        settledMs: settledAt - zero,
         background: [...p.background],
         offline: p.offline,
         longestJsBlockMs: p.block,
-        renders: p.renders,
+        renders,
       };
       taps.push(sample);
       slowTaps.settled(sample, p.at, settledAt);
@@ -196,7 +231,7 @@ export const createTimingSession = (ports: Ports) => {
         route: p.to,
         firstFrameMs,
         ...jsFrame,
-        contentMs: p.content! - p.at,
+        contentMs: p.content! - zero,
         reads: p.reads,
         missedFrames: p.missedFrames,
       };
@@ -255,6 +290,9 @@ export const createTimingSession = (ports: Ports) => {
       requested: to,
       at,
       begunAt: ports.now(),
+      lift: null,
+      dispatch: null,
+      uiStarted: null,
       tap,
       measurement,
       screen: ["tab", "push", "pop", "artistLink", "albumLink", "goToArtist"].includes(kind),
@@ -273,6 +311,7 @@ export const createTimingSession = (ports: Ports) => {
       reads: [],
       missedFrames: 0,
       delayMs: 0,
+      veilAt: null,
     };
     emit(pending, "start");
     return pending.id;
@@ -284,15 +323,15 @@ export const createTimingSession = (ports: Ports) => {
     if (touchEndedAt !== undefined && now - touchEndedAt >= TOUCH_GRACE_MS) return undefined;
     return touchAt;
   };
-  const forgetTouch = (): void => {
+  const dropTouch = (): void => {
     touchAt = undefined;
     touchEndedAt = undefined;
     touchHeardAt = undefined;
+    touchLiftAt = undefined;
   };
-  const takeTouch = (): number => {
-    const at = liveTouch() ?? ports.now();
-    forgetTouch();
-    return at;
+  const forgetTouch = (): void => {
+    dropTouch();
+    liftOwner = null;
   };
   const update = (id: number | undefined, set: (p: Pending) => void) => {
     if (pending === null || (id !== undefined && pending.id !== id)) return;
@@ -310,14 +349,29 @@ export const createTimingSession = (ports: Ports) => {
       touchAt = Number.isFinite(timestamp) && timestamp <= now ? timestamp : now;
       touchEndedAt = undefined;
       touchHeardAt = now;
+      touchLiftAt = undefined;
+      liftOwner = null;
     },
     /**
      * The finger lifted, or a native scroll or gesture took the touch over. Timed by when JS
      * hears it, not by the event's timestamp, so blocked JS doesn't expire the press it delays.
      * Past the grace, a Back press or a timer doesn't count from an old scroll (#866).
+     *
+     * A lift gives its native [timestamp] (the clock `touch` uses): what the press's step counts
+     * from (#1600). A take-over gives none. A press can run before the root hears its lift: its
+     * step then takes the lift as it comes.
      */
-    touchEnded: (): void => {
-      if (touchAt !== undefined) touchEndedAt ??= ports.now();
+    touchEnded: (timestamp?: number): void => {
+      const now = ports.now();
+      const lift =
+        timestamp !== undefined && Number.isFinite(timestamp) && timestamp <= now
+          ? timestamp
+          : undefined;
+      if (touchAt !== undefined && touchEndedAt === undefined) {
+        touchEndedAt = now;
+        touchLiftAt = lift;
+      } else if (liftOwner !== null && lift !== undefined) liftOwner.lift ??= lift;
+      liftOwner = null;
     },
     hasTouch: (): boolean => liveTouch() !== undefined,
     /**
@@ -335,8 +389,33 @@ export const createTimingSession = (ports: Ports) => {
     /** The app left the screen: the touch's end may never come. */
     forgetTouch,
     /** A gesture counted from the touch that made it (or from now, with none), using that touch up. */
-    beginTouched: (kind: TimingKind, to: string, from?: string): number =>
-      begin(kind, to, takeTouch(), true, from ?? route),
+    beginTouched: (kind: TimingKind, to: string, from?: string): number => {
+      const live = liveTouch();
+      const ended = touchEndedAt !== undefined;
+      const lift = touchLiftAt;
+      dropTouch();
+      const id = begin(kind, to, live ?? ports.now(), true, from ?? route);
+      const p = pending!;
+      if (live !== undefined) {
+        p.lift = lift ?? null;
+        liftOwner = ended ? null : p;
+      } else liftOwner = null;
+      return id;
+    },
+    /**
+     * The step under way dispatched its navigation action (React Navigation's container handled
+     * it), or Now Playing's spring started (#1600). The first after the press counts.
+     */
+    dispatched: (): void => {
+      if (pending !== null) pending.dispatch ??= ports.now();
+    },
+    /**
+     * The UI thread made [id]'s switch at [atMs], a worklet's frame time (#1600): its first frame
+     * on screen is the first frame begun after it, not one after a commit.
+     */
+    uiStarted: (id: number, atMs: number): void => {
+      if (pending?.id === id) pending.uiStarted ??= atMs;
+    },
     /**
      * A long press's delay elapsed and its handler is opening a menu: the step counts from the
      * finger down at [at] (the touch's timestamp), its first frame from [at] + [delayMs] (#1555).
@@ -349,6 +428,10 @@ export const createTimingSession = (ports: Ports) => {
       const id = begin("longPressMenu", "menu", at, true, from ?? route);
       pending!.delayMs = delayMs;
       return id;
+    },
+    /** The UI thread showed long-press menu [id]'s veil at [atMs], before JS heard the delay (#1611). */
+    veil: (id: number, atMs: number): void => {
+      if (pending?.id === id && pending.kind === "longPressMenu") pending.veilAt ??= atMs;
     },
     /** [id]'s tap opened nothing: it ends unmeasured, and the screen it was made on is settled. */
     dismiss: (id: number): void => {
@@ -395,19 +478,19 @@ export const createTimingSession = (ports: Ports) => {
       }
       p.to = path;
       p.response ??= ports.now();
-      p.measurement.responseMs = p.response - p.at;
+      p.measurement.responseMs = p.response - zeroOf(p);
       return p.id;
     },
     response: (id?: number) =>
       update(id, (p) => {
         p.response ??= ports.now();
         // A menu's response would hold its delay, which has no budget: only its first frame counts.
-        if (p.kind !== "longPressMenu") p.measurement.responseMs = p.response - p.at;
+        if (p.kind !== "longPressMenu") p.measurement.responseMs = p.response - zeroOf(p);
       }),
     frame: (id?: number) =>
       update(id, (p) => {
         p.frame ??= ports.now();
-        p.measurement.firstFrameMs = p.frame - p.at - p.delayMs;
+        p.measurement.firstFrameMs = p.frame - zeroOf(p) - p.delayMs;
       }),
     /**
      * A commit that shows a tab, a screen or a route is under way (an insertion effect). The step
@@ -422,8 +505,9 @@ export const createTimingSession = (ports: Ports) => {
      * re-focus asks after its commit, so native takes the last mount scheduled since then. A
      * stale step's question counts from now.
      */
-    firstFrameFrom: (id: number): { atMs: number; sinceMs?: number } => {
+    firstFrameFrom: (id: number): { atMs: number; sinceMs?: number; ui?: true } => {
       if (pending?.id !== id) return { atMs: ports.now() };
+      if (pending.uiStarted !== null) return { atMs: pending.uiStarted, ui: true };
       if (pending.committing !== null) return { atMs: pending.committing };
       return { atMs: ports.now(), sinceMs: pending.begunAt };
     },
@@ -448,7 +532,7 @@ export const createTimingSession = (ports: Ports) => {
       for (const p of pending === null ? held.values() : [pending, ...held.values()]) {
         if (startedAt < p.at || p.renders.length >= 50) continue;
         if (p !== pending && startedAt > Math.max(p.content!, p.end!, p.frame!)) continue;
-        p.renders.push({ name, durationMs, offsetMs: startedAt - p.at });
+        p.renders.push({ name, durationMs, startedAt });
       }
     },
     content: (id?: number) =>

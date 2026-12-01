@@ -1,11 +1,14 @@
 import { parseTabScreens } from "@wave/core";
 import { useNavigation } from "expo-router";
+import { NavigationRouteContext } from "expo-router/build/react-navigation/core/NavigationProvider";
 import { createContext, useContext, useMemo } from "react";
 import { AppState } from "react-native";
 
 import { isNowPlayingShown, onNowPlayingShownChange } from "@/nowPlaying/sheet";
 
+import { leavingScreen } from "./leavingScreen";
 import {
+  notLeaving,
   sightAfterFrame,
   sightOf,
   useStoreInSight,
@@ -49,6 +52,8 @@ const notCovered: SightCondition = {
 export const useScreenSight = (): ScreenSight => {
   const navigation = useNavigation();
   const coverable = useContext(CoveredByNowPlaying);
+  // The screen's route: undefined outside any screen (an overlay above the navigator).
+  const key = useContext(NavigationRouteContext)?.key;
   return useMemo(() => {
     const focused: SightCondition = {
       holds: () => navigation.isFocused(),
@@ -62,8 +67,11 @@ export const useScreenSight = (): ScreenSight => {
         };
       },
     };
-    return coverable ? sightOf(focused, notCovered, appInFront) : sightOf(focused, appInFront);
-  }, [navigation, coverable]);
+    const staying = notLeaving(leavingScreen, key);
+    return coverable
+      ? sightOf(focused, staying, notCovered, appInFront)
+      : sightOf(focused, staying, appInFront);
+  }, [navigation, coverable, key]);
 };
 
 const ANIMATION_FRAMES: SightFrames = {

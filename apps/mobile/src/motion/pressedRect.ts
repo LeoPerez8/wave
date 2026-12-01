@@ -15,6 +15,26 @@ export interface PressedElement {
   readonly radius: number | undefined;
   /** A long-press menu's read may complete only while its originating gesture still permits it. */
   readonly menuAllowed?: (() => boolean) | undefined;
+  /** Its long press is running its handler during the hold: a card it opens is prepared (#1611). */
+  readonly hold?: PreparedHold | undefined;
+}
+
+/**
+ * A long press preparing its menu while the finger rests (#1611): the card it opens stays hidden
+ * until the delay, which the UI thread counts from the finger down.
+ */
+export interface PreparedHold {
+  /** The finger down, on the touch's clock (a touch event's `timestamp`, the frame clock's). */
+  readonly touchAt: number;
+  /** The long-press delay. */
+  readonly delayMs: number;
+  /** Whether a card opening now stays hidden: the delay hasn't elapsed on JS's side. */
+  readonly hidden: () => boolean;
+  /**
+   * The UI thread showed the card's veil in the frame at [atMs], and the card too when [card];
+   * called again when it shows the card in a later frame.
+   */
+  readonly shown: (atMs: number, card: boolean) => void;
 }
 
 /**
@@ -54,14 +74,23 @@ export const runPressedAt = (
     onChrome = false,
     radius,
     menuAllowed,
+    hold,
   }: {
     key?: number;
     onChrome?: boolean;
     radius?: number | undefined;
     menuAllowed?: () => boolean;
+    hold?: PreparedHold | undefined;
   } = {},
 ): boolean => {
-  current = { key, rect, onChrome, radius, ...(menuAllowed ? { menuAllowed } : {}) };
+  current = {
+    key,
+    rect,
+    onChrome,
+    radius,
+    ...(menuAllowed ? { menuAllowed } : {}),
+    ...(hold ? { hold } : {}),
+  };
   read = false;
   try {
     handler();

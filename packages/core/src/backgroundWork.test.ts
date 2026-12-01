@@ -322,6 +322,7 @@ describe("what a perf build reports", () => {
       forcedSlices: 1,
       longestSliceMs: 0,
       overBudget: {},
+      stepped: {},
     });
   });
 });

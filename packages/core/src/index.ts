@@ -221,8 +221,8 @@ export type {
   SchemeAmount,
 } from "./palette.ts";
 export { pixelPalette } from "./pixelPalette.ts";
-export { settleSheet } from "./sheet.ts";
-export type { SheetDrag, SheetState } from "./sheet.ts";
+export { pressAfterUiTap, settleSheet, sheetTap } from "./sheet.ts";
+export type { PressAfterUiTap, SheetDrag, SheetState, SheetTouch } from "./sheet.ts";
 export {
   reorderGridShift,
   reorderGridTarget,
@@ -659,6 +659,8 @@ export {
   RECAP_COLOURS,
   RECAP_INK,
 } from "./theme.ts";
+export { createThemeColourBook, THEME_COLOUR_NAMES } from "./themeColourBook.ts";
+export type { ThemeColourBook } from "./themeColourBook.ts";
 export { hexToHsv, hsvToHex, parseHexColour, withOpacity } from "./colour.ts";
 export type { Hsv } from "./colour.ts";
 export { sha256Hex } from "./sha256.ts";
@@ -785,6 +787,8 @@ export {
   writeEffectsVerdict,
   writeFullGlassChoice,
 } from "./phoneEffects.ts";
+export { stackTransition } from "./stackTransition.ts";
+export type { StackTransition } from "./stackTransition.ts";
 export type {
   EffectsVerdict,
   FullGlassNotice,
@@ -853,6 +857,7 @@ export {
   withSelectedKept,
 } from "./selection.ts";
 export type { Selection } from "./selection.ts";
+export { shownTiles, type ShownTiles } from "./shownTiles.ts";
 export { groupSongs } from "./groupSongs.ts";
 export { selectionEntries, type MatchedTrack } from "./selectionEntries.ts";
 export {
@@ -973,12 +978,16 @@ export type { FocusedVersion, FocusedVersionEvent } from "./focusedVersion.ts";
 export { startTabSwitch, stepTabSwitch } from "./tabSwitch.ts";
 export type { TabSwitch, TabSwitchEvent, TabSwitchStep } from "./tabSwitch.ts";
 export {
+  ATTACHED_TABS_LIMIT,
+  attachedTabs,
   defaultTabScreens,
   describeTabScreens,
   keepTabs,
+  overlaidTab,
   parseTabScreens,
   readTabScreensChoice,
   sameKeptTabs,
+  switchedTabs,
   TAB_SCREENS_CHOICES,
   tabScreensEffects,
   tabScreensLine,
@@ -1009,6 +1018,8 @@ export type {
   LibraryReads,
 } from "./libraryQueries.ts";
 export { BACKGROUND_WORK_LIMITS, createBackgroundWork, runStepSlice } from "./backgroundWork.ts";
+export { HOME_WORK_QUIET, homeWorkOpensAt } from "./homeWorkQuiet.ts";
+export type { HomeWorkQuiet, HomeWorkQuietLimits } from "./homeWorkQuiet.ts";
 export {
   JS_BLOCK_MS,
   PAUSE_HEARD_MS,
@@ -1029,6 +1040,7 @@ export type {
   BackgroundWorkOptions,
   BackgroundWorkStats,
   SliceLimits,
+  SteppedStats,
   SliceResult,
 } from "./backgroundWork.ts";
 export { pendingWriteDelay } from "./writePacing.ts";
@@ -1158,7 +1170,7 @@ export type {
 } from "./artistPageLookup.ts";
 export { similarArtistLinks } from "./similarArtistLinks.ts";
 export type { SimilarArtistLink } from "./similarArtistLinks.ts";
-export type { SheetEvent, SheetPhase, SheetStep } from "./sheetLifecycle.ts";
+export type { SheetEvent, SheetPhase, SheetSpring, SheetStep } from "./sheetLifecycle.ts";
 export {
   artistSeparator,
   joinArtists,
@@ -2927,6 +2939,12 @@ export {
 } from "./swipeActions.ts";
 export type { RowMenuAction, RowSwipeActions, SwipeChoice, SwipeSettings } from "./swipeActions.ts";
 export { BACK_EXIT_WINDOW_MS, createBackExitConfirmation } from "./backExit.ts";
+export {
+  LEAVING_SCREEN_MAX_MS,
+  createLeavingScreen,
+  type LeavingScreen,
+  type LeavingScreenPorts,
+} from "./leavingScreen.ts";
 export { favoriteToast } from "./favoriteToast.ts";
 export {
   NO_DISLIKES,
@@ -2976,7 +2994,25 @@ export * from "./playlistSuggestionsSight.ts";
 export * from "./playlistSavedOffers.ts";
 export * from "./playlistSeeds.ts";
 export { playingTrackIds } from "./playingIdentity.ts";
-export { createLongPressIntent } from "./longPressIntent.ts";
+export {
+  createLongPressIntent,
+  LONG_PRESS_PREPARE_MS,
+  LONG_PRESS_SLOP_DP,
+} from "./longPressIntent.ts";
+export {
+  PREFETCH_ON_REST,
+  createPrefetchKeeper,
+  prefetchedDrop,
+  preloadIsFor,
+  restingStill,
+} from "./prefetchOnRest.ts";
+export type {
+  PrefetchKeeper,
+  PrefetchNavigation,
+  PrefetchNavigatorState,
+  PrefetchRest,
+  TouchPoint,
+} from "./prefetchOnRest.ts";
 export {
   TIMING_BUDGETS,
   lateFrame,
@@ -3001,6 +3037,10 @@ export {
   type TimingWindow,
   SLOW_RENDER_MS,
   type TimingRender,
+  timingSplit,
+  type TimingPress,
+  type TimingSplit,
+  type TimingZero,
 } from "./timing.ts";
 
 export { SLOW_READ_BUDGET_MS, slowReadLine, slowReadsLine, type SlowRead } from "./slowRead.ts";
@@ -3699,3 +3739,10 @@ export {
   type MixInputsItems,
   type MixInputsStale,
 } from "./mixInputsChanges.ts";
+export { PREBUILT_LIMITS, fixedDestinationsFrom, nextPrebuild } from "./prebuiltDestinations.ts";
+export type {
+  FixedDestination,
+  Prebuild,
+  PrebuildState,
+  PrebuiltLimits,
+} from "./prebuiltDestinations.ts";

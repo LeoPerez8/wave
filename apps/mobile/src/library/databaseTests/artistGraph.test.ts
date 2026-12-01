@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as Effect from "effect/Effect";
 import { runTestPromise, runTestSync } from "../../lib/steppedTesting.ts";
+import { capGentleSteps } from "../../lib/stepped.ts";
 import { fileURLToPath } from "node:url";
 import { sql } from "drizzle-orm";
 import { deleteTracksById } from "@wave/client/db/tracks";
@@ -19,6 +20,9 @@ import { creditSplits, relinkCredits } from "@wave/client/db/credits";
 import { recordPlay } from "@wave/client/db/playHistory";
 import type { PlayEvent, YtAlbumSong } from "@wave/core";
 import { readArtistGraph } from "../../home/artistGraph.ts";
+
+// These tests count the turns work takes, on a clock too fast to end a slice: 512 steps a slice.
+capGentleSteps(512);
 
 const root = fileURLToPath(new URL("../../../../../", import.meta.url));
 test("graph pages bound returned work, seek an index, and preserve the complete historical graph", async () => {

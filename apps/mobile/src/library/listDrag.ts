@@ -1,5 +1,4 @@
 import {
-  listMounts,
   reorderGridShift,
   reorderGridTarget,
   reorderScrollSpeed,
@@ -30,7 +29,6 @@ import Animated, {
 import { scheduleOnRN } from "react-native-worklets";
 
 import { CELL, grid } from "@/catalog/grid";
-import { useStagedCount } from "@/lib/stagedCount";
 import { handleHold } from "@/motion/handleHold";
 
 /**
@@ -60,6 +58,8 @@ export interface DragState {
   readonly fingerY: SharedValue<number>;
   readonly startScroll: SharedValue<number>;
   readonly scroll: SharedValue<number>;
+  /** Whether the others step aside at once rather than slide: read once for the list, not by each cell. */
+  readonly reduceMotion: boolean;
 }
 
 /** Where the items sit: a cell per item, [columns] to a row. */
@@ -87,7 +87,7 @@ export interface ListDrag {
   readonly drag: DragState;
   /**
    * The same object while the cells keep their shape: a re-render of the list (the
-   * window moving, a stage of its first mount) re-renders no cell already there.
+   * window moving) re-renders no cell already there.
    */
   readonly handlers: DragHandlers;
   /** The list's scroll view. */
@@ -99,6 +99,15 @@ export interface ListDrag {
   readonly onHeaderLayout: (event: LayoutChangeEvent) => void;
   /** The items to mount: the rows around the screen, and the dragged item's row. */
   readonly indices: readonly number[];
+}
+
+/** The mounted window, the layout it was worked out under, and the dragged item's row then. */
+interface Shown {
+  readonly scroll: number;
+  readonly viewport: number;
+  readonly top: number;
+  readonly rows: RowWindow;
+  readonly keep: number;
 }
 
 /** Where an item dragged from [start] by (dx, dy) lands: the same choice on the UI thread and in JS. */
@@ -127,22 +136,20 @@ const dropTarget = (
  * The drag machinery of a list of [count] items laid out in [cells]: [move]
  * takes a drop (from, to), true once it reorders the items, which then land
  * in place in the frame the new order renders. [bottomInset] is the chrome
- * the list scrolls under. The first mount takes about [perFrame] items a
- * frame (whole rows, at least one) until its first window is there (#1440),
- * so no frame pays for a screen and a half of items at once.
+ * the list scrolls under. The first window mounts in one render, so a first
+ * visit draws the list once (#1591; it took a few rows a frame before, #1440,
+ * re-rendering the list for each).
  */
 export const useListDrag = ({
   count,
   cells,
   bottomInset,
   move,
-  perFrame = Number.POSITIVE_INFINITY,
 }: {
   count: number;
   cells: DragCells;
   bottomInset: number;
   move: (from: number, to: number) => boolean;
-  perFrame?: number;
 }): ListDrag => {
   const { columns, width: cellWidth } = cells;
   const rowHeight = cells.height;
@@ -167,51 +174,64 @@ export const useListDrag = ({
   const fingerY = useSharedValue(0);
   const startScroll = useSharedValue(0);
   const scrolled = useSharedValue(0);
-  // Shared values keep their identity, so this is made once.
+  const reduceMotion = useReducedMotion();
+  // Shared values keep their identity, so this is made once (again only if Reduce Motion changes).
   const drag: DragState = useMemo(
-    () => ({ active, hover, dragX, dragY, translation, fingerY, startScroll, scroll: scrolled }),
-    [active, hover, dragX, dragY, translation, fingerY, startScroll, scrolled],
+    () => ({
+      active,
+      hover,
+      dragX,
+      dragY,
+      translation,
+      fingerY,
+      startScroll,
+      scroll: scrolled,
+      reduceMotion,
+    }),
+    [active, hover, dragX, dragY, translation, fingerY, startScroll, scrolled, reduceMotion],
   );
   useScrollOffset(scrollRef, drag.scroll);
   const contentHeight = useSharedValue(0);
 
   // Only the rows around the screen are mounted, so a long list opens as fast
   // as a short one. Until laid out, the list is assumed to fill the screen
-  // with nothing above it: that mounts too many rows, never too few.
+  // with nothing above it: that mounts too many rows, never too few, so the
+  // layout that follows keeps the window and renders nothing (#1591).
   const { height: screenHeight } = useWindowDimensions();
-  const [viewport, setViewport] = useState(screenHeight);
-  const [top, setTop] = useState(0);
+  // The latest layout, read by the scroll and layout handlers; a render reads the one `shown` kept.
+  const layout = useRef({ viewport: screenHeight, top: 0 });
   const from = useRef(-1);
-  // The window as of the last scroll that moved it, and the dragged item's row then.
-  const [shown, setShown] = useState<{
-    readonly scroll: number;
-    readonly rows: RowWindow;
-    readonly keep: number;
-  }>({ scroll: 0, rows: { start: 0, end: 0 }, keep: -1 });
-  const viewAt = useCallback(
-    (scroll: number): RowView => ({ scroll, viewport, top, rowHeight, count: rowCount }),
-    [viewport, top, rowHeight, rowCount],
-  );
-  // Layout and length changes apply at once; scrolling moves the window in `follow`.
-  const rows = rowWindow(viewAt(shown.scroll), shown.rows);
-  // The first window (a screen and a half of rows, as the screen's height puts it) mounts a
-  // few rows a frame; once it's there, every row of the window mounts as it comes.
-  const staged = useStagedCount(
-    listMounts({
-      count: Number.POSITIVE_INFINITY,
-      perFrame: Math.max(1, Math.floor(perFrame / columns)),
-      screen: Math.ceil((screenHeight * 2) / rowHeight),
+  // The window as of the last scroll or layout that moved it, the layout then, and the dragged
+  // item's row then.
+  const [shown, setShown] = useState<Shown>(() => ({
+    scroll: 0,
+    viewport: screenHeight,
+    top: 0,
+    rows: { start: 0, end: 0 },
+    keep: -1,
+  }));
+  const viewOf = useCallback(
+    (scroll: number, { viewport, top }: { viewport: number; top: number }): RowView => ({
+      scroll,
+      viewport,
+      top,
+      rowHeight,
+      count: rowCount,
     }),
+    [rowHeight, rowCount],
   );
+  // A length change applies at once; scrolling and layout move the window in `follow`.
+  const rows = rowWindow(viewOf(shown.scroll, shown), shown.rows);
+  // Moves the window to [scroll] under the latest layout, rendering only if it moved.
   const follow = useCallback(
     (scroll: number) =>
       setShown((previous) => {
-        const current = rowWindow(viewAt(previous.scroll), previous.rows);
-        const next = rowWindow(viewAt(scroll), current);
+        const current = rowWindow(viewOf(previous.scroll, previous), previous.rows);
+        const next = rowWindow(viewOf(scroll, layout.current), current);
         const keep = from.current < 0 ? -1 : Math.floor(from.current / columns);
-        return next === previous.rows ? previous : { scroll, rows: next, keep };
+        return next === current ? previous : { scroll, ...layout.current, rows: next, keep };
       }),
-    [viewAt, columns],
+    [viewOf, columns],
   );
   // Checked every row scrolled; the window moves only now and then.
   useAnimatedReaction(
@@ -315,16 +335,22 @@ export const useListDrag = ({
   });
 
   // The dragged item's row stays mounted however far auto-scroll takes the list.
-  const indices = windowRows(rows, shown.keep, staged).flatMap((row) =>
+  const indices = windowRows(rows, shown.keep).flatMap((row) =>
     Array.from({ length: columns }, (_, column) => row * columns + column),
   );
 
   return {
     drag,
     scrollRef,
-    onLayout: (event) => setViewport(event.nativeEvent.layout.height),
+    onLayout: (event) => {
+      layout.current = { ...layout.current, viewport: event.nativeEvent.layout.height };
+      follow(drag.scroll.get());
+    },
     onContentSizeChange: (_, height) => contentHeight.set(height),
-    onHeaderLayout: (event) => setTop(event.nativeEvent.layout.height),
+    onHeaderLayout: (event) => {
+      layout.current = { ...layout.current, top: event.nativeEvent.layout.height };
+      follow(drag.scroll.get());
+    },
     indices,
     handlers,
   };
@@ -351,8 +377,8 @@ export const useDragCell = ({
   liftedColor: string | undefined;
   handlers: DragHandlers;
 }) => {
-  const reduceMotion = useReducedMotion();
-  const { active, hover, dragX, dragY, translation, fingerY, startScroll, scroll } = drag;
+  const { active, hover, dragX, dragY, translation, fingerY, startScroll, scroll, reduceMotion } =
+    drag;
   const { columns, width, height } = cells;
 
   // Other items make way for the dragged one.

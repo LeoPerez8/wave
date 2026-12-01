@@ -1,4 +1,4 @@
-import { createLongPressIntent } from "@wave/core";
+import { createLongPressIntent, LONG_PRESS_PREPARE_MS } from "@wave/core";
 import * as Haptics from "expo-haptics";
 import {
   memo,
@@ -31,16 +31,27 @@ import {
 import { withUniwind } from "uniwind";
 
 import { OnFloatingChrome } from "@/chrome/onFloatingChrome";
-import { dismissOverlaysFrom, useIsOverlayOrigin } from "@/overlay/overlay";
+import {
+  dismissOverlaysFrom,
+  dropPreparedFrom,
+  revealPreparedFrom,
+  useIsOverlayOrigin,
+} from "@/overlay/overlay";
 import { useLongPressDelayMs } from "@/settings/longPressDelay";
 
 import { cancelHeldTouch, holdTouch, moveHeldTouch, releaseHeldTouch } from "./heldTouch";
 import { measurePressed, type Measurable } from "./measureRect";
 import { listenForAnchoredMenu } from "./menuRequest";
-import { runPressedAt } from "./pressedRect";
+import { runPressedAt, type PreparedHold } from "./pressedRect";
 import { HandOverPress } from "./pressHandle";
+import { useRestIntent, type RestIntent } from "./restIntent";
 import { traceLongPress } from "./longPressTrace";
-import { beginLongPressTiming, cancelLongPressTiming } from "./longPressTiming";
+import {
+  beginLongPressTiming,
+  cancelLongPressTiming,
+  cardLongPressTiming,
+  veilLongPressTiming,
+} from "./longPressTiming";
 import { TAP_ANIMATION_MS } from "./timing";
 
 const AnimatedPressable = withUniwind(createAnimatedComponent(Pressable));
@@ -76,6 +87,17 @@ type Props = Omit<PressableProps, "children" | "style"> & {
    * segment). The view mustn't sink with the press feedback.
    */
   highlightAs?: { readonly view: RefObject<Measurable | null>; readonly radius: number };
+  /**
+   * Its long press only opens a card (#1611): once the finger rests, `Press` runs [onLongPress]
+   * early, its card prepared hidden, and the UI thread shows it at the delay. `Press` gives the
+   * long press's haptic itself, at the delay.
+   */
+  preparesMenu?: boolean;
+  /**
+   * Called once the finger rests still on it, before the lift (`restIntent`): a tile that
+   * navigates builds its screen there (#1603). What it returns runs if a scroll takes the touch.
+   */
+  onIntent?: RestIntent | undefined;
 };
 
 /** A press's animation once it has one: what it sinks by, and the style that shows it. */
@@ -181,12 +203,14 @@ export function Press({
   onMenuRequest,
   highlighted = false,
   highlightAs,
+  preparesMenu = false,
   onTouchStart,
   onTouchMove,
   onTouchEnd,
   onTouchCancel,
   children,
   accessibilityState,
+  onIntent,
   ...rest
 }: Props) {
   const longPressDelay = useLongPressDelayMs();
@@ -210,16 +234,26 @@ export function Press({
   const touchAt = useRef(0);
   // The touch's native timestamp: a menu's timing counts from the finger down (#1555).
   const touchStamp = useRef(0);
+  // A menu prepared during the hold (#1611): where the finger went down and is now, the timer
+  // that prepares it once the finger rests, and whether its handler opened a card (null: running).
+  const touchPoint = useRef<{ x: number; y: number } | undefined>(undefined);
+  const lastPoint = useRef<{ x: number; y: number } | undefined>(undefined);
+  const prepareTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const preparedOpened = useRef<boolean | null>(null);
+  const delay = delayLongPress ?? longPressDelay;
   const [key] = useState(() => ++lastKey);
   // Opened the card on screen: screen readers call it selected until the card closes.
   const origin = useIsOverlayOrigin(key);
   const onChrome = useContext(OnFloatingChrome);
   const handOver = useContext(HandOverPress);
+  const restIntent = useRestIntent(onIntent);
 
   // A row that unmounts mid-hold can't report the finger lifting.
   useEffect(
     () => () => {
       intent.cancel();
+      if (prepareTimer.current !== null) clearTimeout(prepareTimer.current);
+      dropPreparedFrom(key);
       cancelLongPressTiming(key);
       traceLongPress(key, "unmount");
       if (holding.current) cancelHeldTouch();
@@ -235,6 +269,7 @@ export function Press({
     handler: () => void,
     admit = () => true,
     menuAllowed?: () => boolean,
+    hold?: PreparedHold,
   ): Promise<boolean> =>
     measurePressed(view.current, {
       scale:
@@ -247,7 +282,7 @@ export function Press({
           : { view: highlightAs.view.current, radius: highlightAs.radius },
     }).then(
       ({ rect, radius }) =>
-        admit() && runPressedAt(rect, handler, { key, onChrome, radius, menuAllowed }),
+        admit() && runPressedAt(rect, handler, { key, onChrome, radius, menuAllowed, hold }),
     );
 
   // Hands itself to the view around it that asked (a Design preview state), as it is now.
@@ -268,9 +303,53 @@ export function Press({
     );
   }, [menuRequestId, onMenuRequest]);
 
+  // A long press called off: a card it prepared goes, and its timer stops.
+  const dropPrepared = (): void => {
+    if (prepareTimer.current !== null) clearTimeout(prepareTimer.current);
+    prepareTimer.current = null;
+    dropPreparedFrom(key);
+  };
+
+  // A long press that opened no menu lets the finger go again.
+  const openedNothing = (request: number): void => {
+    cancelLongPressTiming(key);
+    if (intent.cancel(request) && holding.current) {
+      holding.current = false;
+      cancelHeldTouch();
+    }
+  };
+
+  // The finger rested (#1611): the menu's handler runs now, its card hidden until the delay.
+  const prepare = (event: GestureResponderEvent): void => {
+    prepareTimer.current = null;
+    if (onLongPress == null) return;
+    const request = intent.prepare();
+    traceLongPress(key, "prepare", `request=${request}`);
+    if (request === null) return;
+    preparedOpened.current = null;
+    const allowed = () => intent.allows(request);
+    void runAnchored(() => onLongPress(event), allowed, allowed, {
+      touchAt: touchStamp.current,
+      delayMs: delay,
+      hidden: () => intent.hidden(request),
+      // The UI thread showed the veil at the delay: the long press is on, without Pressability's
+      // JS timer, which began only when JS heard the touch.
+      shown: (atMs, card) => {
+        veilLongPressTiming(key, atMs);
+        longPress();
+        if (card) cardLongPressTiming(key, atMs);
+      },
+    }).then((opened) => {
+      preparedOpened.current = opened;
+      traceLongPress(key, "prepare-ended", `request=${request} cardRequested=${opened}`);
+      // Past the delay already, and nothing to show.
+      if (!opened && intent.allows(request) && !intent.hidden(request)) openedNothing(request);
+    });
+  };
+
   // The finger stays down as a long-press menu opens and can slide onto an entry
   // (slide to choose). A long-press that opens no menu (a tab's) lets it go again.
-  const longPress = (event: GestureResponderEvent): void => {
+  const longPress = (event?: GestureResponderEvent): void => {
     if (onLongPress == null) return;
     const request = intent.request();
     traceLongPress(
@@ -279,6 +358,22 @@ export function Press({
       `request=${request} elapsed=${(performance.now() - touchAt.current).toFixed(1)}`,
     );
     if (request === null) return;
+    if (preparesMenu) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    if (intent.prepared(request)) {
+      // Its handler ran during the hold: the card it prepared opens in place.
+      const point = event === undefined ? lastPoint.current : pointOf(event);
+      if (point !== undefined) {
+        holding.current = true;
+        holdTouch(point);
+      }
+      beginLongPressTiming(key, touchStamp.current, delay);
+      const revealed = revealPreparedFrom(key);
+      traceLongPress(key, "prepared-opened", `request=${request} revealed=${revealed}`);
+      // A handler still measuring or reading opens its card once done, as it would have.
+      if (preparedOpened.current === false) openedNothing(request);
+      return;
+    }
+    if (event === undefined) return;
     // The handler runs after a native measurement; retain the event across that await.
     event.persist();
     const point = pointOf(event);
@@ -311,12 +406,26 @@ export function Press({
       },
     ).then((opened) => {
       traceLongPress(key, "handler-ended", `request=${request} cardRequested=${opened}`);
-      if (!opened) cancelLongPressTiming(key);
-      if (!opened && intent.cancel(request) && holding.current) {
+      if (!opened) openedNothing(request);
+    });
+  };
+
+  // A tap of a press that prepares its menu: the UI thread may have opened the menu before JS
+  // heard the finger rise. Rising after the delay keeps the menu; before it, the tap runs.
+  const tap = (event: GestureResponderEvent, run: (event: GestureResponderEvent) => void): void => {
+    const lift = intent.tap(event.nativeEvent.timestamp);
+    traceLongPress(key, "tap", lift);
+    if (lift === "menu") return;
+    if (lift === "late") {
+      cancelLongPressTiming(key);
+      if (holding.current) {
         holding.current = false;
         cancelHeldTouch();
       }
-    });
+      dropPrepared();
+      dismissOverlaysFrom(key);
+    }
+    run(event);
   };
 
   const animateTo = (value: number) => {
@@ -334,25 +443,49 @@ export function Press({
       accessibilityState={origin ? { ...accessibilityState, selected: true } : accessibilityState}
       ref={view}
       onPress={
-        opensMenu && onPress != null ? (event) => void runAnchored(() => onPress(event)) : onPress
+        onPress == null
+          ? onPress
+          : preparesMenu
+            ? (event) => tap(event, onPress)
+            : opensMenu
+              ? (event) => void runAnchored(() => onPress(event))
+              : onPress
       }
       onLongPress={onLongPress == null ? undefined : longPress}
-      delayLongPress={delayLongPress ?? longPressDelay}
+      delayLongPress={delay}
       onTouchStart={(event) => {
         armMotion.current?.();
-        intent.begin();
         touchAt.current = performance.now();
         touchStamp.current = event.nativeEvent.timestamp;
-        traceLongPress(key, "touch-start", `delay=${delayLongPress ?? longPressDelay}`);
+        intent.begin(touchStamp.current, delay);
+        traceLongPress(key, "touch-start", `delay=${delay}`);
+        if (preparesMenu && onLongPress != null) {
+          touchPoint.current = lastPoint.current = pointOf(event);
+          dropPrepared();
+          // Counted from the finger down: JS may have heard the touch late.
+          const rested = Number.isFinite(touchStamp.current)
+            ? LONG_PRESS_PREPARE_MS - (touchAt.current - touchStamp.current)
+            : LONG_PRESS_PREPARE_MS;
+          event.persist();
+          prepareTimer.current = setTimeout(() => prepare(event), Math.max(0, rested));
+        }
+        restIntent.touchStart(event);
         onTouchStart?.(event);
       }}
       onTouchMove={(event) => {
         const point = pointOf(event);
         if (holding.current && point !== undefined) moveHeldTouch(point);
+        if (preparesMenu && point !== undefined && touchPoint.current !== undefined) {
+          lastPoint.current = point;
+          const moved = Math.hypot(point.x - touchPoint.current.x, point.y - touchPoint.current.y);
+          if (intent.moved(moved)) dropPrepared();
+        }
+        restIntent.touchMove(event);
         onTouchMove?.(event);
       }}
       onTouchEnd={(event) => {
-        intent.release();
+        if (intent.release()) dropPrepared();
+        restIntent.lifted();
         traceLongPress(key, "touch-end", `held=${holding.current}`);
         if (holding.current) {
           holding.current = false;
@@ -364,6 +497,8 @@ export function Press({
       }}
       onTouchCancel={(event) => {
         intent.cancel();
+        dropPrepared();
+        restIntent.taken();
         cancelLongPressTiming(key);
         traceLongPress(key, "touch-cancel", `held=${holding.current}`);
         if (holding.current) {
@@ -386,7 +521,11 @@ export function Press({
         // An ordinary slide out of the row after opening must keep the menu.
         const terminated = event.dispatchConfig?.registrationName === "onResponderTerminate";
         const cancelled = terminated ? intent.cancel() : intent.leave();
-        if (cancelled) cancelLongPressTiming(key);
+        if (terminated) restIntent.taken();
+        if (cancelled) {
+          dropPrepared();
+          cancelLongPressTiming(key);
+        }
         traceLongPress(
           key,
           "press-out",

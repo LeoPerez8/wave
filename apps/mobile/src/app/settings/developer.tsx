@@ -54,6 +54,8 @@ const TAB_SCREENS_ROWS: Record<TabScreensChoice, { label: string; line: string }
   "keep-layout": { label: "Keep layout", line: "Detached, laid out, not frozen" },
   attach: { label: "Attach", line: "In the window, display none" },
   overlay: { label: "Overlay", line: "In the window, laid out, opacity 0" },
+  "home-overlay": { label: "Home overlay", line: "Home as Overlay, other tabs as Default" },
+  "ui-switch": { label: "UI switch", line: "Overlay; the tab bar switches Home and 2 tabs" },
 };
 
 const HIDDEN_TABS = "Hidden tabs";

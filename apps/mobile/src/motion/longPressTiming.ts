@@ -8,6 +8,10 @@ interface LongPressTiming {
   readonly begin: (key: number, touchAt: number, delayMs: number) => void;
   /** It opened no menu, or was called off. */
   readonly cancel: (key: number) => void;
+  /** The UI thread showed the veil of the menu it prepared during the hold, at [atMs] (#1611). */
+  readonly veil: (key: number, atMs: number) => void;
+  /** The UI thread showed that menu's card, at [atMs]: its first frame. */
+  readonly card: (key: number, atMs: number) => void;
 }
 
 let timing: LongPressTiming | null = null;
@@ -18,3 +22,5 @@ export const setLongPressTiming = (next: LongPressTiming): void => {
 export const beginLongPressTiming = (key: number, touchAt: number, delayMs: number): void =>
   timing?.begin(key, touchAt, delayMs);
 export const cancelLongPressTiming = (key: number): void => timing?.cancel(key);
+export const veilLongPressTiming = (key: number, atMs: number): void => timing?.veil(key, atMs);
+export const cardLongPressTiming = (key: number, atMs: number): void => timing?.card(key, atMs);

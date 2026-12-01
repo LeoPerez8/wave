@@ -96,7 +96,11 @@ function useCommitSpans(
       const to = endedAt !== null && endedAt >= from ? endedAt : now;
       renderRan(name, from, to - from);
       if (PERF_ENABLED) perfMark("render.span", `${name} ${round(to - from)}`);
-    } else if (from === null && shownFrom !== null) shownAgain(name, shownFrom, now - shownFrom);
+    } else if (from === null && shownFrom !== null) {
+      shownAgain(name, shownFrom, now - shownFrom);
+      // A commit that only re-ran layout effects, apart from a render's span (#1590).
+      if (PERF_ENABLED) perfMark("render.span", `${name} shown again ${round(now - shownFrom)}`);
+    }
   });
 }
 

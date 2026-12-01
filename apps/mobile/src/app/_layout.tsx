@@ -16,7 +16,8 @@ import {
   startTimingFrameCollection,
 } from "@/lib/timing";
 import { StatusBar } from "expo-status-bar";
-import { startTransition, useEffect } from "react";
+import { useEffect } from "react";
+import { TimingDispatchProbe } from "@/lib/TimingDispatchProbe";
 import type { GestureResponderEvent } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -56,8 +57,10 @@ import { useNavigationBarScheme } from "@/settings/appearance";
 import { settleFirstRun, startFirstRun } from "@/sync/signInInvitation";
 import { startSync } from "@/sync/startSync";
 import { startWhatsNew } from "@/updates/whatsNew";
-import { useThemeColor } from "@/theme/useThemeColor";
-import { logTabScreens, useStackScreenOptions, warmTabScreen } from "@/chrome/tabScreens";
+import { useThemeColor, useThemeColorSource } from "@/theme/useThemeColor";
+import { logTabScreens, useStackScreenOptions } from "@/chrome/tabScreens";
+import { startPrebuiltDestinations } from "@/chrome/prebuiltDestinations";
+import { useRememberedPathReads } from "@/chrome/pathReads";
 
 /** Every touch holds background work; a perf build also notes its native timestamp. */
 const onRootTouchStart = (event: GestureResponderEvent): void => {
@@ -79,7 +82,11 @@ export { ErrorScreen as ErrorBoundary };
 
 export default function RootLayout() {
   useRenderCount("RootLayout");
+  // Before any screen below reads a path: pushes and the tabs read through one memory.
+  useRememberedPathReads();
   useEffect(startTimingFrameCollection, []);
+  // First: every colour read below and in the screens comes from this one follow of the theme.
+  useThemeColorSource();
   const background = useThemeColor("background");
   const screenOptions = useStackScreenOptions();
   // The status bar follows `useColorScheme` (style "auto"); the navigation bar follows here.
@@ -129,12 +136,19 @@ export default function RootLayout() {
     };
   }, []);
 
-  // Search's screen, built hidden so its first tap shows a kept tab (#1438). A transition: a
-  // touch while it builds goes first.
-  useEffect(
-    () => afterFirstSettled("searchScreen", () => startTransition(() => warmTabScreen("search"))),
-    [],
-  );
+  // The bar's tabs (Search first, #1438) and the fixed destinations of the screen in front
+  // (Settings and its pages), built hidden so their first tap shows a built screen (#1607). The
+  // first in this slot, each next one on a quiet turn, all in transitions: a touch goes first.
+  useEffect(() => {
+    let stop: (() => void) | undefined;
+    const cancel = afterFirstSettled("prebuiltDestinations", () => {
+      stop = startPrebuiltDestinations();
+    });
+    return () => {
+      cancel();
+      stop?.();
+    };
+  }, []);
 
   // The rest waits until the first screen has globally settled and quiet frames have passed, then goes one piece per free turn
   // (src/lib/backgroundWork.ts), in this order.
@@ -279,6 +293,8 @@ export default function RootLayout() {
       onTouchCancel={onRootTouchCancel}
     >
       {PERF_ENABLED ? <PerfProbe /> : null}
+      {/* When the routing queue hands a step's navigation over: the line's dispatch (#1600). */}
+      <TimingDispatchProbe />
       {/* Lets library screens open inside the tab they were opened from. The root itself
           doesn't follow the route: that would render it and Now Playing on every navigation. */}
       <FollowCurrentRoute />

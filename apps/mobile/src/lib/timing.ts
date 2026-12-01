@@ -62,12 +62,19 @@ export const timingBackgroundChanged = (): void => session.backgroundChanged();
  */
 export const timingTouch = (event: GestureResponderEvent): void =>
   session.touch(event.nativeEvent.timestamp);
+/** The lift's native timestamp, on the same clock: what the press's step counts from (#1600). */
 export const timingTouchEnded = (event: GestureResponderEvent): void => {
   // Another finger still down keeps the touch going.
-  if (event.nativeEvent.touches.length === 0) session.touchEnded();
+  if (event.nativeEvent.touches.length === 0) session.touchEnded(event.nativeEvent.timestamp);
 };
 /** A native scroll or gesture took the touch over: its lift goes unheard, so this is its end. */
-export const timingTouchTakenOver = session.touchEnded;
+export const timingTouchTakenOver = (): void => session.touchEnded();
+/**
+ * The step under way dispatched its navigation action (expo-router's routing queue handed it to the
+ * navigation reducer, `TimingDispatchProbe`),
+ * or Now Playing's spring started: the line's `dispatch +… ms` (#1600).
+ */
+export const timingDispatched = session.dispatched;
 export const hasTimingTouch = session.hasTouch;
 /**
  * Android's Back came. Every Back listener calls this first, since the first to consume Back
@@ -91,6 +98,8 @@ export const beginTiming = (kind: TimingKind, to: string): number => {
  * a later step supersedes it in the session, and its stale callbacks then match nothing.
  */
 let menuPress: { readonly key: number; readonly id: number } | null = null;
+/** A prepared menu's veil the UI thread showed before JS heard its delay (#1611). */
+let veiledEarly: { readonly key: number; readonly atMs: number } | null = null;
 /** An admitted long press whose menu never shows (an async menu that failed) stops holding the screen. */
 const MENU_SHOWN_WITHIN_MS = 3000;
 
@@ -110,6 +119,9 @@ const beginLongPressTiming = (key: number, touchAt: number, delayMs: number): vo
     return;
   }
   menuPress = { key, id };
+  // Only this touch's veil: one shown before the finger went down belongs to an older hold.
+  if (veiledEarly?.key === key && veiledEarly.atMs >= at) session.veil(id, veiledEarly.atMs);
+  veiledEarly = null;
   timingMotionStarted(id, at + delayMs);
   setTimeout(() => {
     if (menuPress?.id === id) cancelLongPressTiming(key);
@@ -117,11 +129,29 @@ const beginLongPressTiming = (key: number, touchAt: number, delayMs: number): vo
 };
 /** The long press opened no menu, or was called off: its step ends unmeasured and logs nothing. */
 const cancelLongPressTiming = (key: number): void => {
+  if (veiledEarly?.key === key) veiledEarly = null;
   if (menuPress?.key !== key) return;
   session.dismiss(menuPress.id);
   menuPress = null;
 };
-setLongPressTiming({ begin: beginLongPressTiming, cancel: cancelLongPressTiming });
+/** The UI thread showed the veil of the menu the `Press` known as [key] prepared, at [atMs] (#1611). */
+const veilLongPressTiming = (key: number, atMs: number): void => {
+  if (menuPress?.key === key) session.veil(menuPress.id, atMs);
+  else veiledEarly = { key, atMs };
+};
+/**
+ * The UI thread showed that menu's card at [atMs], before JS opened it: its first frame is the
+ * one begun at or after then (`timingUiStarted`), not one after JS's commit.
+ */
+const cardLongPressTiming = (key: number, atMs: number): void => {
+  if (menuPress?.key === key) timingUiStarted(menuPress.id, atMs);
+};
+setLongPressTiming({
+  begin: beginLongPressTiming,
+  cancel: cancelLongPressTiming,
+  veil: veilLongPressTiming,
+  card: cardLongPressTiming,
+});
 /** The menu a long press on [key] opened is laid out where it settles: its next frame is its first. */
 export const timingMenuShown = (key: number | undefined): void => {
   if (menuPress === null || menuPress.key !== key) return;
@@ -190,10 +220,29 @@ export const timingCommitting = session.committing;
 const awaitFirstFrame = (id: number): void => {
   const native = WaveAppLog;
   if (!firstFramesHeard || native?.awaitTimingFirstFrame === undefined) return;
-  const { atMs, sinceMs } = session.firstFrameFrom(id);
+  const { atMs, sinceMs, ui } = session.firstFrameFrom(id);
+  // A switch the UI thread made asked already, counting from its own stamp.
+  if (ui) return;
   try {
     if (sinceMs === undefined) native.awaitTimingFirstFrame(id, atMs);
     else native.awaitTimingFirstFrame(id, atMs, sinceMs);
+    session.drawing(id);
+  } catch {
+    /* Runtime teardown: the frame on screen goes unmeasured. */
+  }
+};
+
+/**
+ * The UI thread made [id]'s switch at [atMs], a worklet's frame timestamp (Choreographer's clock,
+ * as `timingMotionStarted`'s), with no commit to count from (#1600): Android's frame timing answers
+ * with the first frame begun at or after it. Call it from the worklet through `scheduleOnRN`.
+ */
+export const timingUiStarted = (id: number, atMs: number): void => {
+  session.uiStarted(id, atMs);
+  const native = WaveAppLog;
+  if (!firstFramesHeard || native?.awaitTimingUiFrame === undefined) return;
+  try {
+    native.awaitTimingUiFrame(id, atMs);
     session.drawing(id);
   } catch {
     /* Runtime teardown: the frame on screen goes unmeasured. */

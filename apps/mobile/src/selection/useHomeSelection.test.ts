@@ -126,3 +126,82 @@ test("Home's selection changes when a tile is selected", () => {
     act(() => endSelection());
   }
 });
+
+// A return to Home re-runs every part's layout effects (#1590): reporting tiles must compute no
+// key while nothing is selected, and a part's drawing registers once.
+test("Home's tiles report themselves without computing a key until a selection starts", () => {
+  let reads = 0;
+  // A tile that counts how often its kind is read, which keying it does.
+  const counted = (id: number): MixedItem => {
+    const item = { item: { id, name: `Playlist ${id}` } };
+    Object.defineProperty(item, "kind", {
+      // Not enumerable: React's dev-mode prop diff would read it.
+      enumerable: false,
+      get: () => {
+        reads += 1;
+        return "playlist";
+      },
+    });
+    return item as unknown as MixedItem;
+  };
+  let selection: HomeSelection;
+  function Row({ items, home }: { items: readonly MixedItem[]; home: HomeSelection }) {
+    useHomeTiles(home, items);
+    return null;
+  }
+  function Home({ rows }: { rows: readonly (readonly MixedItem[])[] }) {
+    const home = useHomeSelection();
+    useLayoutEffect(() => {
+      selection = home;
+    });
+    return createElement(
+      Fragment,
+      null,
+      // oxlint-disable-next-line react/no-array-index-key -- a test row stays in its place
+      rows.map((items, place) => createElement(Row, { key: place, items, home })),
+    );
+  }
+  const first = [counted(1), counted(2)];
+  const second = [counted(3)];
+  let renderer: ReactTestRenderer | undefined;
+  try {
+    act(() => {
+      renderer = create(createElement(Home, { rows: [first, second] }));
+    });
+    act(() => renderer!.update(createElement(Home, { rows: [[counted(4), ...first], second] })));
+    assert.equal(reads, 0);
+    act(() => selection.start(first[0]!));
+    act(() => selectAllInList());
+    assert.ok(reads > 0);
+  } finally {
+    act(() => renderer?.unmount());
+    act(() => endSelection());
+  }
+});
+
+test("a part of Home registers its tiles once per drawing and leaves once", () => {
+  const calls: string[] = [];
+  const home = {
+    show: (_part: object, items: readonly MixedItem[]) => calls.push(`show ${items.length}`),
+    hide: () => calls.push("hide"),
+  } as unknown as HomeSelection;
+  // [label] changes to render the row again with the same tiles.
+  function Row({ items }: { items: readonly MixedItem[]; label: string }) {
+    useHomeTiles(home, items);
+    return null;
+  }
+  const items = [playlist(1, "First")];
+  let renderer: ReactTestRenderer | undefined;
+  act(() => {
+    renderer = create(createElement(Row, { items, label: "a" }));
+  });
+  // A render that draws the same tiles registers nothing again.
+  act(() => renderer!.update(createElement(Row, { items, label: "b" })));
+  assert.deepEqual(calls, ["show 1"]);
+  act(() =>
+    renderer!.update(createElement(Row, { items: [...items, playlist(2, "Two")], label: "b" })),
+  );
+  assert.deepEqual(calls, ["show 1", "hide", "show 2"]);
+  act(() => renderer!.unmount());
+  assert.deepEqual(calls, ["show 1", "hide", "show 2", "hide"]);
+});

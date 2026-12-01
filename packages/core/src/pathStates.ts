@@ -9,6 +9,10 @@
  * group (`(tabs)`) counts at its position and nothing else does, so only those are in the key
  * (#1534): keyed by every segment, each route shown for the first time (a tab's first visit, a
  * push) read every tab's route again, about 45 ms on the emulator.
+ *
+ * The root's reads (each push and deep link) go through the same function once it is remembered
+ * there (#1606), so a read that is already remembered is handed back as it is: one memory, and one
+ * copy per read.
  */
 
 type ReadState<S> = (path: string, config?: object, segments?: readonly string[]) => S | undefined;
@@ -18,6 +22,9 @@ const KEPT_PATHS = 64;
 
 /** Stands in for an absent config as a key. */
 const NO_CONFIG = {};
+
+/** The reads this module made, so remembering one of them again hands it back. */
+const rememberedReads = new WeakSet<object>();
 
 /** A copy of a state of plain objects and arrays, sharing nothing with [value]. */
 function copyState<T>(value: T): T {
@@ -39,11 +46,13 @@ const groupsOf = (segments: readonly string[] | undefined): (string | null)[] =>
 
 /**
  * [read], remembering its answers by path, config and the segments' groups, up to [limit] paths
- * per config (the least lately read go first). Each call gets its own copy of the answer.
+ * per config (the least lately read go first). Each call gets its own copy of the answer. A
+ * read this already remembers is returned as it is.
  */
 export function rememberPathStates<S>(read: ReadState<S>, limit = KEPT_PATHS): ReadState<S> {
+  if (rememberedReads.has(read)) return read;
   const byConfig = new WeakMap<object, Map<string, { state: S | undefined }>>();
-  return (path, config, segments) => {
+  const remembered: ReadState<S> = (path, config, segments) => {
     const configKey = config ?? NO_CONFIG;
     let kept = byConfig.get(configKey);
     if (kept === undefined) {
@@ -59,4 +68,6 @@ export function rememberPathStates<S>(read: ReadState<S>, limit = KEPT_PATHS): R
     kept.set(key, answer);
     return copyState(answer.state);
   };
+  rememberedReads.add(remembered);
+  return remembered;
 }
