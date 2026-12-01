@@ -51,7 +51,12 @@ import { CatalogLine, SectionHead, SECTION_HEAD } from "@/catalog/CatalogLine";
 import { CELL, grid } from "@/catalog/grid";
 import { chrome } from "@/chrome/chrome";
 import { songsWithIds } from "@/library/sectionSongs";
-import { tracksTarget, type ActionItems, type TrackItem } from "@/playback/actionTargets";
+import {
+  tracksTarget,
+  type ActionItems,
+  type LibraryTrackItem,
+  type TrackItem,
+} from "@/playback/actionTargets";
 import { songMenuTarget } from "@/playback/songMenuTarget";
 import { useListSelection } from "@/selection/useListSelection";
 import type { SongRow as LibrarySong } from "@wave/client";
@@ -393,7 +398,8 @@ const UpNextRow = memo(function UpNextRow({
 
 /**
  * A History row: an Up Next row's song, its cover and title faded, with no X
- * and no drag handle. A tap jumps back to it; a long press opens the song's menu.
+ * and no drag handle. A tap jumps back to it; a long press opens the song's menu. While
+ * History is selecting, its check instead (`shown.selecting`), and a tap toggles it.
  */
 const HistoryRow = memo(function HistoryRow({
   shown,
@@ -409,9 +415,12 @@ const HistoryRow = memo(function HistoryRow({
       {...shown}
       onPress={actions.onPress}
       onLongPress={actions.onLongPress}
-      extraActions={rowActions(strings).history}
+      // Selecting, a tap checks the row.
+      extraActions={shown.selecting ? undefined : rowActions(strings).history}
       onExtraAction={actions.onAction}
-      accessibilityHint={strings.playbackText.playsThisSongAgainLongPressForSongActions}
+      accessibilityHint={
+        shown.selecting ? undefined : strings.playbackText.playsThisSongAgainLongPressForSongActions
+      }
     />
   );
 });
@@ -419,8 +428,41 @@ const HistoryRow = memo(function HistoryRow({
 /** No Library song rows read: outside selection mode. */
 const NO_LIBRARY_ROWS: ReadonlyMap<number, LibrarySong> = new Map();
 
-/** An Up Next entry's key, which the selection checks. */
+/** A queue entry's key, which the selection checks. */
 const entryKey = (entry: QueueEntry): string => entry.key;
+
+/** What a Queue list knows of a checked entry beyond its song, for the actions it offers. */
+type QueueItemFacts = Pick<LibraryTrackItem, "queueKey" | "playlistItem">;
+
+/** Up Next's entries offer Remove from Queue. */
+const upNextFacts = (entry: QueueEntry): QueueItemFacts => ({ queueKey: entry.key });
+
+/** History's entries are behind the playing one: nothing to remove from the queue. */
+const historyFacts = (): QueueItemFacts => ({});
+
+/**
+ * Checked queue entries as the bar acts on them: each entry's song, with [facts] about it. A
+ * Library song needs its full row, read as it's checked; until it is, there's no target.
+ */
+function queueTarget(
+  selected: readonly QueueEntry[],
+  tracks: ReadonlyMap<string, QueueTrack>,
+  libraryRows: ReadonlyMap<number, LibrarySong>,
+  facts: (entry: QueueEntry) => QueueItemFacts,
+): ActionItems | null {
+  const items: TrackItem[] = [];
+  for (const entry of selected) {
+    const menu = songMenuTarget(entry.trackId, tracks.get(entry.trackId));
+    if (menu === null) continue;
+    if (menu.kind === "library") {
+      const song = libraryRows.get(menu.id);
+      if (song === undefined) return null;
+      items.push({ song, ...facts(entry) });
+    } else if (menu.kind === "stream") items.push({ ytSong: menu.song, ...facts(entry) });
+    else items.push({ unsearched: menu.song, ...facts(entry) });
+  }
+  return items.length === 0 ? null : tracksTarget(items);
+}
 
 /** The lifted copy only follows the finger. */
 const ignore = (): void => undefined;
@@ -468,6 +510,9 @@ const barOffset = (history: number): number => (history === 0 ? 0 : SECTION_HEAD
  * to Up Next. Up Next: tap a row to play it, X to remove it, and drag its
  * handle to move it. Near either edge a drag scrolls the list. A long press
  * on any row opens its song menu.
+ *
+ * Select on that menu puts the row's list in selection mode: Up Next or History, never both.
+ * A tap then toggles a row of that list, and the other list's rows wait.
  *
  * A drag runs on the UI thread (`catalog/rowDrag.ts`): the lifted row follows the
  * finger and the others step aside with no React render per movement or drop
@@ -557,35 +602,34 @@ export function UpNextList({
   // `height`); a first showing starts from the last one measured, so it opens
   // with the room already there.
   const [listHeight, setListHeight] = useState(lastListHeight);
-  // Selecting (Select on a row's menu): the checked songs as the bar acts on them, each with
-  // its entry's key for Remove from Queue. Library songs need their full rows, read as
-  // they're checked and dropped when selecting ends.
+  // Selecting (Select on a row's menu): Up Next and History each select on their own, and
+  // starting one ends the other. The checked songs as the bar acts on them (`queueTarget`).
+  // Library songs need their full rows, read as they're checked and dropped when selecting ends.
   const [libraryRows, setLibraryRows] = useState(NO_LIBRARY_ROWS);
-  const target = useCallback(
-    (selected: readonly QueueEntry[]): ActionItems | null => {
-      const items: TrackItem[] = [];
-      for (const entry of selected) {
-        const menu = songMenuTarget(entry.trackId, tracks.get(entry.trackId));
-        if (menu === null) continue;
-        const queueKey = entry.key;
-        if (menu.kind === "library") {
-          const song = libraryRows.get(menu.id);
-          if (song === undefined) return null;
-          items.push({ song, queueKey });
-        } else if (menu.kind === "stream") items.push({ ytSong: menu.song, queueKey });
-        else items.push({ unsearched: menu.song, queueKey });
-      }
-      return items.length === 0 ? null : tracksTarget(items);
-    },
+  const upNextTarget = useCallback(
+    (selected: readonly QueueEntry[]) => queueTarget(selected, tracks, libraryRows, upNextFacts),
+    [tracks, libraryRows],
+  );
+  const historyTarget = useCallback(
+    (selected: readonly QueueEntry[]) => queueTarget(selected, tracks, libraryRows, historyFacts),
     [tracks, libraryRows],
   );
   const listSelection = useListSelection({
     items: entries,
     keyOf: entryKey,
-    target,
+    target: upNextTarget,
     place: "nowPlaying",
   });
-  const { selection, selecting } = listSelection;
+  const historySelection = useListSelection({
+    items: history,
+    keyOf: entryKey,
+    target: historyTarget,
+    place: "nowPlaying",
+  });
+  const upNextChecked = listSelection.selection;
+  const historyChecked = historySelection.selection;
+  const selection = upNextChecked ?? historyChecked;
+  const selecting = selection !== null;
   useEffect(() => {
     if (selection === null) return;
     const ids = queueState
@@ -649,37 +693,48 @@ export function UpNextList({
   });
 
   // Rows act through keyed handlers that read the entries on screen when they run.
-  const onScreen = useRef({ entries, shown, listSelection });
+  const onScreen = useRef({ entries, history, shown, listSelection, historySelection });
   useLayoutEffect(() => {
-    onScreen.current = { entries, shown, listSelection };
+    onScreen.current = { entries, history, shown, listSelection, historySelection };
   });
   const actions = useMemo<QueueRowActions>(() => {
     const trackOf = (key: string) =>
       queueState.get().entries.find((entry) => entry.key === key)?.trackId ??
       onScreen.current.shown.entries.find((entry) => entry.key === key)?.trackId;
+    // The row's entry and the list it's in: Up Next's or History's.
+    const listOf = (key: string) => {
+      const current = onScreen.current;
+      const upcoming = current.entries.find((entry) => entry.key === key);
+      if (upcoming !== undefined) return { entry: upcoming, list: current.listSelection };
+      const played = current.history.find((entry) => entry.key === key);
+      return played === undefined ? null : { entry: played, list: current.historySelection };
+    };
     const openMenu = (key: string) => {
       const trackId = trackOf(key);
-      const entry = onScreen.current.entries.find((upcoming) => upcoming.key === key);
+      const row = listOf(key);
       if (trackId === undefined) return;
-      // Up Next's rows can be selected; History's can't.
       openQueuedSongActions(
         trackId,
-        entry === undefined ? {} : { onSelect: () => onScreen.current.listSelection.start(entry) },
+        row === null ? {} : { onSelect: () => row.list.start(row.entry) },
       );
     };
+    const anySelecting = () =>
+      onScreen.current.listSelection.selecting || onScreen.current.historySelection.selecting;
     return {
       onPress: (key) => {
-        const { entries: upcoming, listSelection: current } = onScreen.current;
-        const entry = upcoming.find((other) => other.key === key);
-        if (current.selecting) {
-          if (entry !== undefined) current.toggle(entry);
-        } else playQueueEntry(key);
+        if (!anySelecting()) {
+          playQueueEntry(key);
+          return;
+        }
+        // Selecting, a tap toggles a row of the list selecting; the other list's rows wait.
+        const row = listOf(key);
+        if (row?.list.selecting === true) row.list.toggle(row.entry);
       },
       onLongPress: openMenu,
       onAction: (key, name) => {
         const index = onScreen.current.entries.findIndex((entry) => entry.key === key);
         if (name === "longpress") openMenu(key);
-        else if (onScreen.current.listSelection.selecting) return;
+        else if (anySelecting()) return;
         else if (name === "remove") removeQueueEntry(key);
         else if (name === "moveUp")
           void moveQueueEntry(upNextMove(queueState.get(), key, index - 1));
@@ -757,13 +812,15 @@ export function UpNextList({
       if (item.kind === "bar") return <UpNextBar />;
       const track = tracks.get(item.entry.trackId);
       const played = item.kind === "history";
+      // Only the rows of the list selecting show checks.
+      const checked = played ? historyChecked : upNextChecked;
       const row = model.row(
         queueSource(item.entry, track, missingIds, played),
-        played || selection === null
+        checked === null
           ? { language }
           : {
               language,
-              selection: selection.keys.has(item.entry.key) ? "checked" : "unchecked",
+              selection: checked.keys.has(item.entry.key) ? "checked" : "unchecked",
             },
         item.entry.key,
       );
@@ -792,7 +849,8 @@ export function UpNextList({
       actions,
       strings,
       language,
-      selection,
+      upNextChecked,
+      historyChecked,
     ],
   );
   // Legend List re-renders a row only when its item or extraData changes, and a
