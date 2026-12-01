@@ -3,12 +3,7 @@ import { eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { LibraryDatabase } from "./database.ts";
 import { countedRecordings } from "./keptPlayTotals.ts";
 import { stamped } from "./sync.ts";
-import {
-  followReleaseCache,
-  hiddenFollowReleases,
-  albums,
-  artists,
-} from "./schema.ts";
+import { followReleaseCache, hiddenFollowReleases, albums, artists } from "./schema.ts";
 export const readFollowReleases = (db: LibraryDatabase) => ({
   artists: db.select().from(followReleaseCache).all(),
   hidden: db
@@ -110,7 +105,10 @@ export const followReleaseListening = (db: LibraryDatabase, releases: readonly F
     ),
   );
   const ownedIds = [...new Set(owned.flatMap((album) => (album === undefined ? [] : [album.id])))];
-  const songsByAlbum = new Map<number, { key: string | null; video: string | null; id: number }[]>();
+  const songsByAlbum = new Map<
+    number,
+    { key: string | null; video: string | null; id: number }[]
+  >();
   if (ownedIds.length)
     for (const song of db.all<{
       albumId: number;

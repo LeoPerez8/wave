@@ -83,7 +83,10 @@ test("the seed has every kind of field the parity checks", () => {
   assert.ok(songs.some((song) => song.genre !== null) && songs.some((song) => song.genre === null));
   assert.ok(songs.some((song) => song.thumbPath !== null));
   assert.ok(songs.some((song) => song.discNumber !== null && song.releaseDate !== null));
-  assert.deepEqual(new Set(songs.map((song) => song.explicit)), new Set(["explicit", "clean", "unknown"]));
+  assert.deepEqual(
+    new Set(songs.map((song) => song.explicit)),
+    new Set(["explicit", "clean", "unknown"]),
+  );
 });
 
 test("the song list is every field of Drizzle's rows, in its order", () => {
@@ -104,7 +107,10 @@ test("Home's mix songs page as Drizzle's pages, and whole", () => {
     [ids.at(-1)!, 128],
     [0, null],
   ] as const)
-    assert.deepEqual(mixSongsPage(db, after, { genres: false }, rows), drizzlePage(db, after, rows));
+    assert.deepEqual(
+      mixSongsPage(db, after, { genres: false }, rows),
+      drizzlePage(db, after, rows),
+    );
   assert.deepEqual(mixSongs(db, { genres: false }), drizzlePage(db, 0, null));
 });
 
