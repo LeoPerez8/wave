@@ -140,6 +140,7 @@ export type {
   UpNextPlace,
   QueueCommand,
   QueueContext,
+  QueueContextItem,
   QueueEntry,
   QueuePlayback,
   QueueResult,
@@ -149,6 +150,7 @@ export type {
   ShuffleKind,
   ShuffleSong,
 } from "./queue.ts";
+export { queuePlaylistPlace, queuePlaylistPlaces } from "./queuePlaylistPlace.ts";
 export { applyPlayerSync, keysToLoad, planPlayerSync } from "./playerSync.ts";
 export {
   keptQueue,
@@ -1799,6 +1801,7 @@ export {
   readPlaylistYtSong,
   readPlaylistYtSongValue,
   isUnsearchedTrackId,
+  playlistQueueItems,
   queueSongTrackId,
   readUnsearchedTrackId,
   unsearchedTrackId,
