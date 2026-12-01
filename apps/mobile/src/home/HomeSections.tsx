@@ -28,7 +28,6 @@ import {
   type MixedItem,
 } from "@/playback/mixedItems";
 import { type HomeSelection, useHomeTiles } from "@/selection/useHomeSelection";
-import { MenuChoices } from "@/overlay/MenuChoices";
 import {
   AlbumSongCard,
   homeSongItem,
@@ -36,7 +35,7 @@ import {
   playedAlbumShape,
   usePlayedAlbumSongCounts,
 } from "./AlbumSongCard";
-import { openOverlay } from "@/overlay/overlay";
+import { openSelectOnlyMenu } from "@/overlay/selectOnlyMenu";
 
 /**
  * A row of album cards that scrolls sideways, edge to edge. `detail` follows
@@ -111,27 +110,6 @@ export function AlbumShelf<A extends PlayedAlbum>({
     </CoverRow>
   );
 }
-
-const openSelectOnlyMenu = (title: string, label: string, onSelect: () => void): void => {
-  openOverlay({
-    label: title,
-    render: (close) => (
-      <MenuChoices
-        cards={[]}
-        entries={[
-          {
-            action: "select",
-            label,
-            onPress: () => {
-              close();
-              onSelect();
-            },
-          },
-        ]}
-      />
-    ),
-  });
-};
 
 /** A Home song row: a song card's row, "Song · <artist>" under its title, the cover with its play disc. */
 const SONG_CARD = { leading: { kind: "playDisc" }, kindLine: true } as const;
