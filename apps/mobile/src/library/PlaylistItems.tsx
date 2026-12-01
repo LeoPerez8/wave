@@ -4,6 +4,7 @@ import { typedReleaseDates } from "./typedReleaseDates";
 import {
   GoToSuggestions,
   PlaylistRecommendations,
+  usePlaylistRecommendationsSelection,
   SUGGESTIONS_SECTION_HEIGHT,
   usePlaylistSuggestionsVisit,
 } from "./PlaylistRecommendations";
@@ -28,6 +29,7 @@ import {
   cloneElement,
   memo,
   useCallback,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -439,6 +441,17 @@ export function PlaylistItems({
   const ytMusic = useYtMusicEnabled();
   const recommending = ytMusic && items !== undefined && found === null && !selecting;
   const suggestions = usePlaylistSuggestionsVisit(playlistId, recommending, sectionSight, items);
+  // Kept here, not in the section: the list recycles it away while it's out of sight.
+  const recommendationSelection = usePlaylistRecommendationsSelection(suggestions);
+  const endRecommendationSelection = recommendationSelection.end;
+  useEffect(() => {
+    if (!recommending) endRecommendationSelection();
+  }, [recommending, endRecommendationSelection]);
+  // The section's rows follow their own selection, which the list hears through this.
+  const listExtra = useMemo(
+    () => ({ drag, recommendations: recommendationSelection }),
+    [drag, recommendationSelection],
+  );
   const suggestionsTop = lead + shown.length * ROW;
   useLayoutEffect(() => {
     // Before the head's height is known the section's place would read too high, as in sight.
@@ -574,7 +587,12 @@ export function PlaylistItems({
         empty
       ) : (
         <View onLayout={onSectionLayout}>
-          <PlaylistRecommendations playlistId={playlistId} items={read} visit={suggestions} />
+          <PlaylistRecommendations
+            playlistId={playlistId}
+            items={read}
+            visit={suggestions}
+            selection={recommendationSelection}
+          />
         </View>
       )
     ) : null;
@@ -658,7 +676,7 @@ export function PlaylistItems({
           renderSlot={renderSlot}
           slotType={slotType}
           slotSize={slotSize}
-          extraData={drag}
+          extraData={listExtra}
           alwaysRender={drag === null ? undefined : { keys: [drag.key] }}
           maintainVisibleContentPosition={
             anchored && recommending
