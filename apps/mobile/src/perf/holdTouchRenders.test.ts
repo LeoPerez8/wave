@@ -179,3 +179,10 @@ test("a song list stops scrolling in its scroll view while a finger is held (#15
     /renderScrollComponent=\{animated \? heldAnimatedListScroll : heldListScroll\}/,
   );
 });
+
+test("Now Playing's queue stops scrolling in its scroll view while a finger is held (#1626)", () => {
+  // Without it, sliding from a held Up Next or History row toward its menu scrolled the queue,
+  // which took the touch from the row and closed the menu.
+  const queue = readFileSync(join(SRC, "nowPlaying/QueueView.tsx"), "utf8");
+  assert.match(queue, /<AnimatedLegendList[^>]*renderScrollComponent=\{heldAnimatedListScroll\}/s);
+});

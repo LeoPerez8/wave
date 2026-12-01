@@ -135,6 +135,7 @@ const [{ UpNextList }] = await loadWithStubs<[typeof import("./QueueView.tsx")]>
     "@/library/hooks": stubModule(`const none = []; export const useMissingSongs = () => none;`),
     "./hooks": stubModule(`const none = new Map(); export const useQueueTracks = () => none;`),
     "@/lib/renderCost": stubModule(`export const useRenderCost = () => {};`),
+    "@/motion/HeldScrollLock": stubModule(`export const heldAnimatedListScroll = () => null;`),
     "@/perf/perf": stubModule(`
       export const useRenderCount = () => {}, usePerfVisible = () => {}, perfCount = () => {};
     `),

@@ -53,6 +53,7 @@ import { RecommendationsFailed } from "@/components/RecommendationsFailed";
 import { useMissingSongs } from "@/library/hooks";
 import { IconButton } from "@/components/IconButton";
 import { FLOATING_PILL_ROOM, FloatingPillLook } from "@/components/FloatingPill";
+import { heldAnimatedListScroll } from "@/motion/HeldScrollLock";
 import { usePerfVisible, useRenderCount } from "@/perf/perf";
 import {
   cycleRepeat,
@@ -449,7 +450,8 @@ const barOffset = (history: number): number => (history === 0 ? 0 : SECTION_HEAD
  * History rows play again on a tap, which gives the entries after them back
  * to Up Next. Up Next: tap a row to play it, X to remove it, and drag its
  * handle to move it. Near either edge a drag scrolls the list. A long press
- * on any row opens its song menu.
+ * on any row opens its song menu, and the finger can slide on to an entry
+ * and lift to pick it: the list doesn't scroll while it's held.
  *
  * A drag runs on the UI thread (`catalog/rowDrag.ts`): the lifted row follows the
  * finger and the others step aside with no React render per movement or drop
@@ -752,6 +754,9 @@ export function UpNextList({
       <BarGroundContext value={barGround}>
         <AnimatedLegendList
           ref={listRef}
+          // It stops scrolling while a long-pressed finger is held, so the finger can slide from
+          // a row to its menu's entries (#1626). Its own `scrollEnabled` still stops it for a drag.
+          renderScrollComponent={heldAnimatedListScroll}
           refScrollView={scrollRef}
           className="flex-1"
           data={drawn}
