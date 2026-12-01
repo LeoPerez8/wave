@@ -31,6 +31,7 @@ import { songHasFile, type PlayableSongRow, type SongRow } from "@wave/client";
 import { appRuntime } from "@/library/runtime";
 import { currentLocalisation } from "@/localisation/localisation";
 import { setShuffleKind } from "@/settings/shuffleKind";
+import { showToast } from "@/overlay/toast";
 import { ytMusicEnabled } from "@/settings/ytMusic";
 import { downloadMissingSongs } from "@/ytmusic/YtDownloads";
 import type { YtMusic } from "@/ytmusic/YtMusic";
@@ -494,6 +495,23 @@ export const removeQueueEntry = (key: string): Promise<void> => dispatch({ type:
 /** Removes these Up Next entries (songs checked in Up Next) in one step; the playing one stays. */
 export const removeQueueEntries = (keys: readonly string[]): Promise<void> =>
   dispatch({ type: "removeEntries", keys });
+
+/**
+ * Empties Up Next (its header's Clear) and says so on a toast whose Undo puts
+ * it back as it was, with whatever was filling it (Core's `clearUpNext` and
+ * `undoClearUpNext`). Does nothing when Up Next was already empty.
+ */
+export const clearUpNext = async (): Promise<void> => {
+  const before = queueState.get();
+  await dispatch({ type: "clearUpNext" });
+  const after = queueState.get();
+  if (after === before || after.upNextCleared !== true) return;
+  const text = currentLocalisation().strings.playbackText;
+  void showToast(text.queueCleared, {
+    label: text.undo,
+    run: () => void dispatch({ type: "undoClearUpNext", before }),
+  });
+};
 
 /**
  * Seeks the current track. The position shows at once, before the player

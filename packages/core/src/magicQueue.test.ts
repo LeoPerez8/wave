@@ -435,6 +435,24 @@ describe("A Magic Queue in the queue", () => {
     assert.deepEqual(magicQueueEdits(session, playing, other), { added: [], removed: [] });
   });
 
+  test("a cleared Up Next wants no batch and shows no footnote until Undo, and learns no skips", () => {
+    const before = run(EMPTY_QUEUE, {
+      type: "play",
+      trackIds: ["s1", "a", "b"],
+      startIndex: 0,
+      context,
+    });
+    const cleared = run(before, { type: "clearUpNext" });
+    assert.equal(wantsMagicBatch(session, cleared), false);
+    const lined = run(cleared, { type: "addToQueue", trackIds: ["q"] });
+    const marks = { picking: null, failed: null, empty: null };
+    assert.equal(magicQueueFootnote(session, marks, lined), false);
+    assert.deepEqual(magicQueueEdits(session, before, cleared), { added: [], removed: [] });
+    const undone = run(cleared, { type: "undoClearUpNext", before });
+    assert.deepEqual(magicQueueEdits(session, cleared, undone), { added: [], removed: [] });
+    assert.equal(wantsMagicBatch(session, run(undone, { type: "next" })), true);
+  });
+
   test("tells songs lined up by hand apart from its own batches", () => {
     const lined = run(playing, { type: "playNext", trackIds: ["q"] });
     assert.deepEqual(magicQueueEdits(session, playing, lined), { added: ["q"], removed: [] });

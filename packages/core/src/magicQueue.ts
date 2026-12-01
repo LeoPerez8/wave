@@ -781,6 +781,7 @@ export const wantsMagicBatch = (
   length: MagicSongLength | null = null,
 ): boolean =>
   sleepTimer?.type !== "endOfQueue" &&
+  state.upNextCleared !== true &&
   (!session.continuation || state.repeat === "off") &&
   isMagicQueue(session, state) &&
   state.index >= 0 &&
@@ -856,6 +857,7 @@ export const magicQueueFootnote = (
 ): boolean =>
   session !== null &&
   isMagicQueue(session, state) &&
+  state.upNextCleared !== true &&
   state.index >= 0 &&
   state.index < state.entries.length - 1 &&
   sleepTimer?.type !== "endOfQueue" &&
@@ -934,6 +936,8 @@ export const magicQueueEdits = (
 ): MagicQueueEdits => {
   if (before === after || !isMagicQueue(session, before) || !isMagicQueue(session, after))
     return NO_EDITS;
+  // Clearing Up Next, and its Undo, judge no song.
+  if (before.upNextCleared !== after.upNextCleared) return NO_EDITS;
   const beforeKeys = new Set(before.entries.map((entry) => entry.key));
   const afterKeys = new Set(after.entries.map((entry) => entry.key));
   const added = after.entries

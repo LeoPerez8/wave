@@ -275,6 +275,10 @@ export const playbackTextEn = {
   /** Up Next's heading over a queue a section of Home played (New from Artists You Follow). */
   upNextFrom: (title: string) => `Up next · from ${title}`,
   newQueuePlaying: "New queue playing",
+  /** Up Next header's Clear, as a screen reader says it. */
+  clearUpNext: "Clear Up Next",
+  /** The toast after Up Next's Clear, offering Undo. */
+  queueCleared: "Queue cleared",
   /** The button under Now Playing's controls while a song waits for the network (Play Downloaded Songs). */
   playDownloadedSongs: "Play Downloaded Songs",
   undo: "Undo",
