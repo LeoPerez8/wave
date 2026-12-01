@@ -105,8 +105,11 @@ export function useHoldSkip(direction: HoldSkipDirection) {
   };
 }
 
-/** Holding play/pause: the song starts over at 0:00, playing or paused as it was. */
-export const restartFromHold = (): void => {
+/**
+ * The screen reader's Restart on play/pause: the song starts over at 0:00, playing or paused as
+ * it was. Holding play/pause opens the song's menu instead (#1627).
+ */
+export const restartSong = (): void => {
   void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   seekTo(0, "previousRestart");
 };

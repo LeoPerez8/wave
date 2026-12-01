@@ -84,9 +84,10 @@ const [{ MiniPlayer }] = await loadWithStubs<[typeof import("./MiniPlayer.tsx")]
       `export const OnFloatingChrome = ({ children }) => children;`,
     ),
     "@/components/IconButton": stubModule(`
-      export const IconButton = ({ icon, label }) => {
+      export const IconButton = ({ icon, label, onLongPress }) => {
         ${count("`IconButton(${icon})`")};
         ${shared}.shown[icon] = label;
+        ${shared}.shown[\`\${icon}:hold\`] = onLongPress;
         return null;
       };
     `),
@@ -134,7 +135,9 @@ const [{ MiniPlayer }] = await loadWithStubs<[typeof import("./MiniPlayer.tsx")]
       const shown = { signal: "online" };
       export const useNetworkSignal = () => shown;
     `),
-    "./ActionsMenu": stubModule(`export const openPlayingActions = () => {};`),
+    "./ActionsMenu": stubModule(
+      `export const openPlayingActions = () => {}; ${shared}.shown.openPlayingActions = openPlayingActions;`,
+    ),
   },
 );
 
@@ -232,5 +235,19 @@ test("the mini player shows nothing until something plays, and leaves when it st
     assert.equal(renderer!.toJSON(), null);
   } finally {
     await act(() => renderer?.unmount());
+  }
+});
+
+test("holding Play or Pause opens the playing song's menu, as holding the title does (#1627)", async () => {
+  const renderer = await mount();
+  try {
+    const { shown } = scope();
+    assert.equal(typeof shown.openPlayingActions, "function");
+    assert.equal(shown["pause:hold"], shown.openPlayingActions);
+    await report({ playWhenReady: false, isPlaying: false });
+    assert.equal(scope().shown["play:hold"], shown.openPlayingActions);
+    assert.equal(shown["next:hold"], undefined, "holding Next does nothing");
+  } finally {
+    await act(() => renderer.unmount());
   }
 });
