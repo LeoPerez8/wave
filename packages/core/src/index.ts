@@ -140,6 +140,7 @@ export type {
   UpNextPlace,
   QueueCommand,
   QueueContext,
+  QueueContextItem,
   QueueEntry,
   QueuePlayback,
   QueueResult,
@@ -149,6 +150,7 @@ export type {
   ShuffleKind,
   ShuffleSong,
 } from "./queue.ts";
+export { queuePlaylistPlace, queuePlaylistPlaces } from "./queuePlaylistPlace.ts";
 export { applyPlayerSync, keysToLoad, planPlayerSync } from "./playerSync.ts";
 export {
   keptQueue,
@@ -1799,6 +1801,7 @@ export {
   readPlaylistYtSong,
   readPlaylistYtSongValue,
   isUnsearchedTrackId,
+  playlistQueueItems,
   queueSongTrackId,
   readUnsearchedTrackId,
   unsearchedTrackId,
@@ -2160,6 +2163,8 @@ export {
   storedHomeArrangement,
 } from "./homeSections.ts";
 export { editStoredHomeArrangement, readHomeArrangementEdit } from "./homeArrangementEdit.ts";
+export { homeCardsShown } from "./oneSongAlbums.ts";
+export type { HomeCardShape, HomeCardShown } from "./oneSongAlbums.ts";
 export type {
   HomeArrangement,
   HomeArrangementEdit,
@@ -3811,3 +3816,10 @@ export type {
   MixPoolKeep,
   MixPoolRows,
 } from "./mixPoolIndex.ts";
+export {
+  keepYtAlbumSongCount,
+  readKeptYtAlbumSongCounts,
+  ytAlbumPageSongCount,
+  ytAlbumSongCountsToRead,
+} from "./ytAlbumSongCounts.ts";
+export type { KeptYtAlbumSongCounts, YtAlbumSongCount } from "./ytAlbumSongCounts.ts";

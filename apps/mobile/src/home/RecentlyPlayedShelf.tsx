@@ -1,5 +1,11 @@
 import { Effect } from "effect";
-import { mixReplayContext, SONG_PLAY_CONTEXT, type PlayContext } from "@wave/core";
+import {
+  homeCardsShown,
+  mixReplayContext,
+  SONG_PLAY_CONTEXT,
+  type HomeCardShape,
+  type PlayContext,
+} from "@wave/core";
 import { artworkUri } from "@wave/client/artworkUri";
 import type { RecentlyPlayedEntry, RecentSong } from "@wave/client/db/recentlyPlayed";
 
@@ -30,6 +36,14 @@ import { PlayedAlbumCard, PlayedArtistCard } from "@/stats/PlayedEntityViews";
 import { openYtPlaylist, type YtListHead } from "@/ytmusic/routes";
 import { openYtSongActions } from "@/ytmusic/YtSongActions";
 import { keptYtPlaylistHead } from "@/ytmusic/ytPlaylistHeads";
+
+import {
+  AlbumSongCard,
+  homeSongKey,
+  playedAlbumShape,
+  usePlayedAlbumSongCounts,
+  type PlayedAlbumCounts,
+} from "./AlbumSongCard";
 
 const NO_COVERS: readonly string[] = [];
 
@@ -97,6 +111,17 @@ const entryItem = (entry: RecentlyPlayedEntry, fallback: string): MixedItem | un
   }
 };
 
+/** What [entry] is to Core's `homeCardsShown`: an album, a song, or neither. */
+const entryShape = (
+  entry: RecentlyPlayedEntry,
+  counts: PlayedAlbumCounts,
+): HomeCardShape<RecentSong> =>
+  entry.kind === "album"
+    ? playedAlbumShape(entry.album, counts)
+    : entry.kind === "song"
+      ? { kind: "song", song: entry.song }
+      : { kind: "other" };
+
 const entryKey = (entry: RecentlyPlayedEntry): string =>
   `${entry.context.kind}:${entry.context.id ?? ""}`;
 
@@ -125,7 +150,8 @@ const openSelectOnlyMenu = (title: string, label: string, onSelect: () => void):
  * Recently played: one card per place played from, the latest first (Core's
  * `recentlyPlayedContexts`), in a row that scrolls sideways. A playlist,
  * album or artist card opens its page; a song's card plays the song; a mix's
- * plays it again. Each long-press opens the menu its kind has elsewhere.
+ * plays it again. Each long-press opens the menu its kind has elsewhere. A
+ * Library or YT Music album holding one song shows as that song, once (Core's `homeCardsShown`).
  */
 export function RecentlyPlayedShelf({
   entries,
@@ -138,7 +164,13 @@ export function RecentlyPlayedShelf({
   const words = strings.home.recentlyPlayed;
   const active = selection?.enabled ? selection : undefined;
   const selecting = active?.selecting ?? false;
-  const items = entries.map((entry) => entryItem(entry, words.playlist));
+  const counts = usePlayedAlbumSongCounts(
+    entries.flatMap((entry) => (entry.kind === "album" ? [entry.album] : [])),
+  );
+  const shown = homeCardsShown(entries, (entry) => entryShape(entry, counts), homeSongKey);
+  const items = shown.map((card) =>
+    card.kind === "song" ? songItem(card.song) : entryItem(card.card, words.playlist),
+  );
   useHomeTiles(
     active,
     items.filter((item) => item !== undefined),
@@ -153,9 +185,12 @@ export function RecentlyPlayedShelf({
     active === undefined || item === undefined ? undefined : () => active.start(item);
   return (
     <CoverRow recycled>
-      {entries.map((entry, place) => {
+      {shown.map((card, place) => {
+        const entry = card.card;
         const item = items[place];
         const key = entryKey(entry);
+        if (card.kind === "song")
+          return <AlbumSongCard key={key} song={card.song} selection={active} />;
         switch (entry.kind) {
           case "playlist": {
             const { playlist } = entry;

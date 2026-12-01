@@ -2,7 +2,7 @@ import { usePositions } from "@/lib/usePositions";
 import { useLocalisation } from "@/localisation/localisation";
 import type { PlayedAlbum, PlayedArtist } from "@wave/client/db/playedEntities";
 import { PlayedAlbumCard, PlayedArtistCard } from "@/stats/PlayedEntityViews";
-import { discoverTrackId, type QueueContext } from "@wave/core";
+import { discoverTrackId, homeCardsShown, type QueueContext } from "@wave/core";
 import { useCallback } from "react";
 
 import { COVER_ROW_TILE, CoverRow } from "@/catalog/CoverRow";
@@ -28,11 +28,20 @@ import {
 } from "@/playback/mixedItems";
 import { type HomeSelection, useHomeTiles } from "@/selection/useHomeSelection";
 import { MenuChoices } from "@/overlay/MenuChoices";
+import {
+  AlbumSongCard,
+  homeSongItem,
+  homeSongKey,
+  playedAlbumShape,
+  usePlayedAlbumSongCounts,
+} from "./AlbumSongCard";
 import { openOverlay } from "@/overlay/overlay";
 
 /**
  * A row of album cards that scrolls sideways, edge to edge. `detail` follows
  * an album's artist on its caption (its play count on Most played albums).
+ * An album holding one song (a Library one, or a YT Music one once its count is read)
+ * shows as that song (`AlbumSongCard`), in its place.
  */
 export function AlbumShelf<A extends PlayedAlbum>({
   albums,
@@ -45,41 +54,59 @@ export function AlbumShelf<A extends PlayedAlbum>({
 }) {
   const { strings } = useLocalisation();
   const activeSelection = selection?.enabled ? selection : undefined;
-  const items = albums.map((album) =>
-    "online" in album ? onlineAlbumItem(album) : albumItem(album),
+  const counts = usePlayedAlbumSongCounts(albums);
+  const shown = homeCardsShown(albums, (album) => playedAlbumShape(album, counts), homeSongKey);
+  const items = shown.map((entry) =>
+    entry.kind === "song"
+      ? homeSongItem(entry.song)
+      : "online" in entry.card
+        ? onlineAlbumItem(entry.card)
+        : albumItem(entry.card),
   );
   useHomeTiles(activeSelection, items);
   return (
     <CoverRow recycled>
-      {albums.map((album, place) => (
-        <PlayedAlbumCard
-          key={album.id}
-          album={album}
-          detail={detail?.(album)}
-          size={COVER_ROW_TILE}
-          selecting={activeSelection?.selecting ?? false}
-          checked={
-            activeSelection?.selecting ? activeSelection.isChecked(items[place]!) : undefined
-          }
-          onPress={
-            activeSelection === undefined || !activeSelection.selecting
-              ? undefined
-              : () => activeSelection.toggle(items[place]!)
-          }
-          onLongPress={
-            activeSelection === undefined || activeSelection.selecting
-              ? undefined
-              : () => {
-                  const item = items[place]!;
-                  if ("online" in album)
-                    openSelectOnlyMenu(album.title, strings.itemActions.labels.select, () =>
-                      activeSelection.start(item),
-                    );
-                  else openAlbumActions(album, { onSelect: () => activeSelection.start(item) });
-                }
-          }
-        />
-      ))}
+      {shown.map((entry, place) => {
+        const album = entry.card;
+        if (entry.kind === "song")
+          return (
+            <AlbumSongCard
+              key={album.id}
+              song={entry.song}
+              detail={detail?.(album)}
+              selection={activeSelection}
+            />
+          );
+        return (
+          <PlayedAlbumCard
+            key={album.id}
+            album={album}
+            detail={detail?.(album)}
+            size={COVER_ROW_TILE}
+            selecting={activeSelection?.selecting ?? false}
+            checked={
+              activeSelection?.selecting ? activeSelection.isChecked(items[place]!) : undefined
+            }
+            onPress={
+              activeSelection === undefined || !activeSelection.selecting
+                ? undefined
+                : () => activeSelection.toggle(items[place]!)
+            }
+            onLongPress={
+              activeSelection === undefined || activeSelection.selecting
+                ? undefined
+                : () => {
+                    const item = items[place]!;
+                    if ("online" in album)
+                      openSelectOnlyMenu(album.title, strings.itemActions.labels.select, () =>
+                        activeSelection.start(item),
+                      );
+                    else openAlbumActions(album, { onSelect: () => activeSelection.start(item) });
+                  }
+            }
+          />
+        );
+      })}
     </CoverRow>
   );
 }
