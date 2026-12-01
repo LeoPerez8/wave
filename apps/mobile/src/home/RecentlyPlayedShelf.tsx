@@ -42,7 +42,7 @@ import {
   homeSongKey,
   playedAlbumShape,
   usePlayedAlbumSongCounts,
-  type AlbumSongCounts,
+  type PlayedAlbumCounts,
 } from "./AlbumSongCard";
 
 const NO_COVERS: readonly string[] = [];
@@ -114,7 +114,7 @@ const entryItem = (entry: RecentlyPlayedEntry, fallback: string): MixedItem | un
 /** What [entry] is to Core's `homeCardsShown`: an album, a song, or neither. */
 const entryShape = (
   entry: RecentlyPlayedEntry,
-  counts: AlbumSongCounts,
+  counts: PlayedAlbumCounts,
 ): HomeCardShape<RecentSong> =>
   entry.kind === "album"
     ? playedAlbumShape(entry.album, counts)
@@ -151,7 +151,7 @@ const openSelectOnlyMenu = (title: string, label: string, onSelect: () => void):
  * `recentlyPlayedContexts`), in a row that scrolls sideways. A playlist,
  * album or artist card opens its page; a song's card plays the song; a mix's
  * plays it again. Each long-press opens the menu its kind has elsewhere. A
- * Library album holding one song shows as that song, once (Core's `homeCardsShown`).
+ * Library or YT Music album holding one song shows as that song, once (Core's `homeCardsShown`).
  */
 export function RecentlyPlayedShelf({
   entries,
@@ -189,7 +189,7 @@ export function RecentlyPlayedShelf({
         const entry = card.card;
         const item = items[place];
         const key = entryKey(entry);
-        if (card.kind === "song" && !streamed(card.song))
+        if (card.kind === "song")
           return <AlbumSongCard key={key} song={card.song} selection={active} />;
         switch (entry.kind) {
           case "playlist": {

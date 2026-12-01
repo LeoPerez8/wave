@@ -13,6 +13,7 @@ import {
   isUnsearchedTrackId,
   downloadGroupKey,
   playlistDownloadOrigin,
+  queuePlaylistPlace,
   ytPlaylistMenuDownloads,
 } from "@wave/core";
 import type { ReactNode } from "react";
@@ -149,25 +150,35 @@ export const openUnsearchedActions = (
     options,
   );
 
+/** How a song's menu was opened, and its place in a playlist, which it can then be removed from. */
+type SongMenuOptions = MenuOptions & { readonly playlistItem?: PlaylistPlace | undefined };
+
 /**
  * Opens the long-press menu for the Library song [id], reading its row first:
  * a paged list (Library › Songs) holds only what its rows show.
  */
-export const openTrackActionsById = (id: number, options: MenuOptions = {}): void => {
+export const openTrackActionsById = (id: number, options: SongMenuOptions = {}): void => {
   const anchor = pressedRect();
   const allowed = pressedMenuAllowed();
   void followUp(async () => {
     const [song] = await songsWithIds([id]).catch(() => NO_SONGS);
     if (!allowed()) return;
-    if (song !== undefined) openActions({ kind: "track", items: [{ song }] }, options, anchor);
+    if (song !== undefined)
+      openActions(
+        { kind: "track", items: [{ song, playlistItem: options.playlistItem }] },
+        options,
+        anchor,
+      );
   });
 };
 
 /**
  * Opens the usual menu for the queued song [trackId] (an Up Next or History
- * row's long press, `songMenuTarget`), as its row elsewhere offers it.
+ * row's long press, `songMenuTarget`), as its row elsewhere offers it. Given
+ * the playlist entry it plays ([playlistItem], Core's `queuePlaylistPlace`),
+ * it offers Remove from Playlist, which removes that entry.
  */
-export const openQueuedSongActions = (trackId: string, options: MenuOptions = {}): void => {
+export const openQueuedSongActions = (trackId: string, options: SongMenuOptions = {}): void => {
   const target = songMenuTarget(trackId, queueTracks.get().get(trackId));
   switch (target?.kind) {
     case "library":
@@ -186,13 +197,19 @@ export const openQueuedSongActions = (trackId: string, options: MenuOptions = {}
  * Opens the long-press menu for the song playing (the mini player's long
  * press, the ⋯ in Now Playing's header): its own menu as a song's row offers it,
  * with Sleep Timer instead of Play Next and Add to Queue (Core's
- * `itemActions`, `ytSongActions`). Nothing opens with no song on,
+ * `itemActions`, `ytSongActions`), and Remove from Playlist when it plays
+ * from the playlist being played (Core's `queuePlaylistPlace`): that entry
+ * goes, and the song plays on. Nothing opens with no song on,
  * nor for an unsearched song while its search runs.
  */
 export const openPlayingActions = (): void => {
-  const trackId = currentEntry(queueState.get())?.trackId;
-  if (trackId === undefined || isUnsearchedTrackId(trackId)) return;
-  openQueuedSongActions(trackId, { playing: true });
+  const queue = queueState.get();
+  const current = currentEntry(queue);
+  if (current === null || isUnsearchedTrackId(current.trackId)) return;
+  openQueuedSongActions(current.trackId, {
+    playing: true,
+    playlistItem: queuePlaylistPlace(queue, current.key) ?? undefined,
+  });
 };
 
 /**

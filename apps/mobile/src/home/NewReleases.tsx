@@ -8,6 +8,7 @@ import {
   homeCardsShown,
   releaseDateLine,
   type HomeCardShape,
+  type KeptYtAlbumSongCounts,
   type FollowAlbumRead,
   type FollowRelease,
   type FollowReleaseOpening,
@@ -38,18 +39,39 @@ import { openYtAlbumActions } from "@/ytmusic/YtAlbumActions";
 import { hideRelease } from "./followReleases";
 import { playNewReleases } from "./playNewReleases";
 import { useHomeFollow } from "./useHomeFollow";
-import { followReleaseItem, trackItem } from "@/playback/mixedItems";
+import { followReleaseItem } from "@/playback/mixedItems";
 import { type HomeSelection, useHomeTiles } from "@/selection/useHomeSelection";
 import { TileCheck } from "@/catalog/CheckCell";
 import { useAlbumSongCounts } from "@/library/hooks";
-import type { SongRow } from "@wave/client";
-import { AlbumSongCard, homeSongKey, type AlbumSongCounts } from "./AlbumSongCard";
+import {
+  AlbumSongCard,
+  homeSongItem,
+  homeSongKey,
+  ytAlbumShape,
+  type AlbumSongCounts,
+  type HomeSong,
+} from "./AlbumSongCard";
+import { useYtAlbumSongCounts } from "./ytAlbumSongCounts";
+
+/** A YT Music single Wave reads the song count of: one the Library doesn't hold, with a page. */
+const ytSingle = (release: FollowRelease): string | undefined =>
+  !release.libraryAlbumId && release.type === "single" && release.browseId
+    ? release.browseId
+    : undefined;
 
 /**
  * What [release] is to Core's `homeCardsShown`: a release the Library holds
- * is its Library album, with the song count [counts] read for it.
+ * is its Library album, with the song count [counts] read for it; a YT Music
+ * single, with the count its page gave ([yt], #1638). Longer YT Music
+ * releases stay as they are, so their pages aren't read.
  */
-const releaseShape = (release: FollowRelease, counts: AlbumSongCounts): HomeCardShape<SongRow> => {
+const releaseShape = (
+  release: FollowRelease,
+  counts: AlbumSongCounts,
+  yt: KeptYtAlbumSongCounts,
+): HomeCardShape<HomeSong> => {
+  const single = ytSingle(release);
+  if (single !== undefined) return ytAlbumShape(single, yt);
   if (!release.libraryAlbumId) return { kind: "other" };
   const read = counts.get(release.libraryAlbumId);
   return { kind: "album", songCount: read?.songCount, song: read?.song };
@@ -259,13 +281,14 @@ export function NewReleases({ title, selection }: { title: string; selection: Ho
   const counts = useAlbumSongCounts(
     cards.flatMap((release) => (release.libraryAlbumId ? [release.libraryAlbumId] : [])),
   );
-  const shown = homeCardsShown(cards, (release) => releaseShape(release, counts), homeSongKey);
+  const yt = useYtAlbumSongCounts(cards.flatMap((release) => ytSingle(release) ?? []));
+  const shown = homeCardsShown(cards, (release) => releaseShape(release, counts, yt), homeSongKey);
   // The row reports every release, mounted or not: its cells hold only those on screen.
   useHomeTiles(
     selection,
     shown.map((entry) =>
       entry.kind === "song"
-        ? trackItem(entry.song)
+        ? homeSongItem(entry.song)
         : followReleaseItem(entry.card, follows.find((f) => f.key === entry.card.artistKey)!.name),
     ),
   );

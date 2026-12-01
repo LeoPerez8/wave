@@ -17,6 +17,7 @@ import {
   goToSuggestionsScroll,
   moveItem,
   playlistAddSongsPath,
+  playlistQueueItems,
   playlistSuggestionsPlace,
   type PlaylistPlace,
   type CollaborationMember,
@@ -259,20 +260,29 @@ const NO_ITEMS: readonly PlaylistEntryRow[] = [];
  * Plays the playlist from [startIndex] (or from the top, or shuffled),
  * skipping its unavailable entries (Core's `playlistPlayback`): one tapped
  * says why it doesn't play, as does Play or Shuffle with nothing but
- * unavailable entries, and a YT Music entry tapped with YT Music off.
+ * unavailable entries, and a YT Music entry tapped with YT Music off. With
+ * [ownEntries] (the playlist's page, not its Graveyard) the queue knows which
+ * entry each song plays (Core's `playlistQueueItems`), so the playing song's
+ * menu offers Remove from Playlist.
  */
 export const playPlaylistEntries = (
   entries: readonly PlaylistEntryRow[],
   startIndex: number | undefined,
   context: QueueContext,
-  options: { readonly shuffle?: boolean } = {},
+  {
+    ownEntries = false,
+    ...options
+  }: { readonly shuffle?: boolean; readonly ownEntries?: boolean } = {},
 ): void => {
   const tapped = startIndex === undefined ? undefined : entries[startIndex];
   if (tapped?.source === "unavailable") {
     explainUnavailable(tapped.song);
     return;
   }
-  void playPlaylist(entries, startIndex, context, options).then((notice) => {
+  void playPlaylist(entries, startIndex, context, {
+    ...options,
+    contextItems: ownEntries ? playlistQueueItems(entries) : undefined,
+  }).then((notice) => {
     if (notice !== null) void showToast(notice);
   });
 };
@@ -627,7 +637,8 @@ export function PlaylistItems({
           // A found song plays the whole playlist from its own place in it.
           onPlay={(item) => {
             const entry = entryOf(item);
-            if (entry !== null) playPlaylistEntries(order, places.get(entry), context);
+            if (entry !== null)
+              playPlaylistEntries(order, places.get(entry), context, { ownEntries: true });
           }}
           onMenu={menu}
           onSongSwipe={swipe}
