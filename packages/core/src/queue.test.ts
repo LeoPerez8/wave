@@ -1030,6 +1030,32 @@ describe("clear Up Next", () => {
     assert.equal(reduceQueue(replaced, { type: "undoClearUpNext", before }).state, replaced);
   });
 
+  test("Undo leaves out songs whose files were deleted since the clear", () => {
+    const before = start("a b c d", 0);
+    const cleared = run(before, { type: "clearUpNext" }, { type: "removeTracks", trackIds: ["c"] });
+    const { state } = reduceQueue(cleared, { type: "undoClearUpNext", before });
+    assert.equal(show(state), "[a] b d");
+  });
+
+  test("Undo leaves out unsearched songs found missing since the clear", () => {
+    const before = start("a b c", 0);
+    const cleared = run(
+      before,
+      { type: "clearUpNext" },
+      { type: "settled", trackId: "b", becomes: null },
+    );
+    const { state } = reduceQueue(cleared, { type: "undoClearUpNext", before });
+    assert.equal(show(state), "[a] c");
+  });
+
+  test("a song deleted after Undo's queue was saved stays out once it's read back", () => {
+    const before = start("a b c", 0);
+    const cleared = run(before, { type: "clearUpNext" }, { type: "removeTracks", trackIds: ["b"] });
+    const read = parseQueueState(JSON.parse(JSON.stringify(cleared)));
+    assert.ok(read !== null);
+    assert.equal(show(reduceQueue(read, { type: "undoClearUpNext", before }).state), "[a] c");
+  });
+
   test("a cleared queue is saved and read back as cleared", () => {
     const cleared = run(start("a b c", 0), { type: "clearUpNext" });
     const read = parseQueueState(JSON.parse(JSON.stringify(cleared)));

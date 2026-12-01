@@ -19,6 +19,7 @@ import { WaveNative, type PlaylistPhoto } from "@/native/waveNative";
 
 import { showError } from "@/overlay/alert";
 import { showToast } from "@/overlay/toast";
+import { markQueuedPlaylistItems } from "@/playback/actions";
 import { shazamPlaylistId, setShazamPlaylistId } from "@/settings/shazamPlaylist";
 
 import { countNotified } from "@wave/client/db/playlistWork";
@@ -332,13 +333,15 @@ export const removePlaylistItems = (
     (removal) => {
       const count = removal.entries.length;
       if (count === 0) return;
+      const removedIds = removal.entries.map((entry) => entry.itemId);
+      markQueuedPlaylistItems(playlistId, removedIds, true);
       const text = currentLocalisation().strings.playlists;
       void showToast(text.removed(count), {
         label: text.undo,
         run: () => {
-          void edit((store) => store.restorePlaylistItems(removal), playlistId).catch(
-            (error: unknown) => showError(text.couldntRestore, error),
-          );
+          void edit((store) => store.restorePlaylistItems(removal), playlistId)
+            .then(() => markQueuedPlaylistItems(playlistId, removedIds, false))
+            .catch((error: unknown) => showError(text.couldntRestore, error));
         },
       });
     },
