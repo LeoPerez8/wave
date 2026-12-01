@@ -29,6 +29,12 @@ export interface QueueEntry {
    * batches have none; `queuePlaylistPlace` reads it.
    */
   readonly itemId?: number | undefined;
+  /**
+   * The playlist item it plays was removed from the playlist
+   * (`playlistItemsRemoved`), until that removal's Undo
+   * (`playlistItemsRestored`): meanwhile it plays none.
+   */
+  readonly itemRemoved?: true | undefined;
 }
 
 /** A context's own entry (a playlist's item) and the track it plays, as a play names it. */
@@ -53,6 +59,11 @@ export interface QueueState {
    * until Undo or a new play. Absent on any other queue.
    */
   readonly upNextCleared?: true | undefined;
+  /**
+   * Tracks that left the library while Up Next was cleared (`removeTracks`):
+   * Undo (`undoClearUpNext`) leaves their entries out. Absent on any other queue.
+   */
+  readonly goneSinceClear?: readonly string[] | undefined;
 }
 
 export type QueueCommand =
@@ -153,6 +164,22 @@ export type QueueCommand =
   | { readonly type: "undoClearUpNext"; readonly before: QueueState }
   /** These tracks left the library (their files were deleted): every entry of theirs goes. */
   | { readonly type: "removeTracks"; readonly trackIds: readonly string[] }
+  /**
+   * These items were removed from playlist [playlistId] (Remove from
+   * Playlist): while that playlist plays, the entries playing them play no
+   * playlist item, so they no longer offer Remove from Playlist.
+   */
+  | {
+      readonly type: "playlistItemsRemoved";
+      readonly playlistId: number;
+      readonly itemIds: readonly number[];
+    }
+  /** The Undo of `playlistItemsRemoved`: the entries play these items again. */
+  | {
+      readonly type: "playlistItemsRestored";
+      readonly playlistId: number;
+      readonly itemIds: readonly number[];
+    }
   /**
    * The playing song's file was deleted and it goes on streamed: the current
    * entry, when it's [trackId]'s, becomes [becomes] (the YT Music song's id)
@@ -1091,7 +1118,8 @@ const clearUpNext = (state: QueueState): QueueResult => {
 const undoClearUpNext = (state: QueueState, before: QueueState): QueueResult => {
   if (state.upNextCleared !== true || state.index < 0) return result(state);
   const held = new Set(state.entries.map((entry) => entry.key));
-  const back = upNext(before).filter((entry) => !held.has(entry.key));
+  const gone = new Set(state.goneSinceClear);
+  const back = upNext(before).filter((entry) => !held.has(entry.key) && !gone.has(entry.trackId));
   const entries = [
     ...state.entries.slice(0, state.index + 1),
     ...back,
@@ -1103,7 +1131,12 @@ const undoClearUpNext = (state: QueueState, before: QueueState): QueueResult => 
     repeat: state.repeat === "off" && before.repeat === "all" ? "all" : state.repeat,
     nextKey: Math.max(state.nextKey, before.nextKey),
   });
-  return result(before.upNextCleared === true ? { ...restored, upNextCleared: true } : restored);
+  if (before.upNextCleared !== true) return result(restored);
+  return result(
+    state.goneSinceClear === undefined
+      ? { ...restored, upNextCleared: true }
+      : { ...restored, upNextCleared: true, goneSinceClear: state.goneSinceClear },
+  );
 };
 
 /** A play's result, filling Up Next again when it changed the queue (`upNextCleared`). */
@@ -1118,17 +1151,28 @@ const remove = (state: QueueState, key: string): QueueResult => {
   return result({ ...state, entries, index: at < state.index ? state.index - 1 : state.index });
 };
 
+/** The cleared queue noting [trackIds] as gone, so Undo leaves them out (`goneSinceClear`). */
+const notingGone = (state: QueueState, trackIds: readonly string[]): QueueState => {
+  if (state.upNextCleared !== true) return state;
+  const noted = state.goneSinceClear ?? [];
+  const added = trackIds.filter(
+    (trackId, i) => !noted.includes(trackId) && trackIds.indexOf(trackId) === i,
+  );
+  return added.length === 0 ? state : { ...state, goneSinceClear: [...noted, ...added] };
+};
+
 /**
  * Drops every entry of the tracks. If the current one goes, playback moves on
  * to the next entry left (wrapping with repeat all); with nothing after it, it
- * stops on the entry before.
+ * stops on the entry before. A cleared Up Next's Undo leaves them out too.
  */
 const removeTracks = (
-  state: QueueState,
+  from: QueueState,
   trackIds: readonly string[],
   random: () => number,
   shuffle: Shuffle,
 ): QueueResult => {
+  const state = notingGone(from, trackIds);
   const gone = new Set(trackIds);
   if (!state.entries.some((entry) => gone.has(entry.trackId))) return result(state);
   const entries = state.entries.filter((entry) => !gone.has(entry.trackId));
@@ -1144,6 +1188,33 @@ const removeTracks = (
     return result(wrapToStart({ ...state, entries, index: 0 }, random, shuffle));
   }
   return result({ ...state, entries, index: entries.length - 1 }, "stop");
+};
+
+/**
+ * Marks the entries playing playlist [playlistId]'s [itemIds] as removed from
+ * it, or as back in it (`playlistItemsRemoved`, `playlistItemsRestored`).
+ */
+const markPlaylistItems = (
+  state: QueueState,
+  playlistId: number,
+  itemIds: readonly number[],
+  removed: boolean,
+): QueueResult => {
+  const { context } = state;
+  if (context?.kind !== "playlist" || context.id !== String(playlistId)) return result(state);
+  const items = new Set(itemIds);
+  const marks = (entry: QueueEntry): boolean =>
+    entry.itemId !== undefined &&
+    items.has(entry.itemId) &&
+    (entry.itemRemoved === true) !== removed;
+  if (!state.entries.some(marks)) return result(state);
+  const entries = state.entries.map((entry): QueueEntry => {
+    if (!marks(entry)) return entry;
+    if (removed) return { ...entry, itemRemoved: true };
+    const { itemRemoved: _, ...back } = entry;
+    return back;
+  });
+  return result({ ...state, entries });
 };
 
 /** The current entry, when it's [trackId]'s, as [becomes] under a new key (`streamPlaying`). */
@@ -1239,6 +1310,10 @@ export const reduceQueue = (
       return undoClearUpNext(state, command.before);
     case "removeTracks":
       return removeTracks(state, command.trackIds, random, shuffle);
+    case "playlistItemsRemoved":
+      return markPlaylistItems(state, command.playlistId, command.itemIds, true);
+    case "playlistItemsRestored":
+      return markPlaylistItems(state, command.playlistId, command.itemIds, false);
     case "streamPlaying":
       return streamPlaying(state, command.trackId, command.becomes);
     case "settled":
@@ -1298,7 +1373,9 @@ const parseEntry = (value: unknown, nextKey: number): QueueEntry | null => {
   if (!/^\d+$/.test(key) || Number(key) >= nextKey) return null;
   const entry = { key, trackId, contextIndex: contextIndex as number | null };
   // A queue saved before entries named their playlist item has none.
-  return Number.isInteger(itemId) ? { ...entry, itemId: itemId as number } : entry;
+  if (!Number.isInteger(itemId)) return entry;
+  const placed = { ...entry, itemId: itemId as number };
+  return value["itemRemoved"] === true ? { ...placed, itemRemoved: true } : placed;
 };
 
 /** Reads a saved queue (e.g. `JSON.parse` of a snapshot), or null when it isn't a valid one. */
@@ -1321,7 +1398,11 @@ export const parseQueueState = (value: unknown): QueueState | null => {
   const validIndex = parsed.length === 0 ? index === -1 : index >= 0 && index < parsed.length;
   if (!validIndex) return null;
   const state: QueueState = { context, entries: parsed, index, shuffle, repeat, nextKey };
-  return value["upNextCleared"] === true ? { ...state, upNextCleared: true } : state;
+  if (value["upNextCleared"] !== true) return state;
+  const gone = value["goneSinceClear"];
+  return Array.isArray(gone) && gone.every((trackId) => typeof trackId === "string")
+    ? { ...state, upNextCleared: true, goneSinceClear: gone as string[] }
+    : { ...state, upNextCleared: true };
 };
 
 /** The entry playing now, if any. */

@@ -33,6 +33,8 @@ interface Scope {
   /** How many times Up Next's Clear ran. */
   cleared?: number;
   list?: Record<string, unknown>;
+  /** Reads Library rows by id, as `songsWithIds` does; none by default. */
+  songs?: (ids: readonly number[]) => Promise<{ id: number }[]>;
   queue: { state: QueueState | null; listeners: Set<() => void> };
 }
 const SCOPE_KEY = "__waveQueueMoveRenders";
@@ -149,14 +151,21 @@ const [{ UpNextList }, { useSelectedTarget }] = await loadWithStubs<
     `),
   "@/overlay/back": stubModule(`export const addScreenBackHandler = () => () => {};`),
   "@/chrome/chrome": stubModule(`export const chrome = { selectionBar: 64, gap: 8 };`),
-  "@/library/sectionSongs": stubModule(`export const songsWithIds = async () => [];`),
+  "@/library/sectionSongs": stubModule(`
+      const scope = ${shared};
+      export const songsWithIds = async (ids) => (scope.songs ? scope.songs(ids) : []);
+    `),
   "@/playback/actionTargets": stubModule(
     `export const tracksTarget = (items) => ({ kind: "track", items });`,
   ),
-  // Every queued song opens as an unsearched one: no Library row to read before it's a target.
-  "@/playback/songMenuTarget": stubModule(
-    `export const songMenuTarget = (trackId) => ({ kind: "unsearched", song: { trackId } });`,
-  ),
+  // A queued song with a numeric id is a Library song, whose row is read before it's a target;
+  // every other opens as an unsearched one.
+  "@/playback/songMenuTarget": stubModule(`
+      export const songMenuTarget = (trackId) =>
+        /^\\d+$/.test(trackId)
+          ? { kind: "library", id: Number(trackId) }
+          : { kind: "unsearched", song: { trackId } };
+    `),
   "@/library/hooks": stubModule(`const none = []; export const useMissingSongs = () => none;`),
   "./hooks": stubModule(`const none = new Map(); export const useQueueTracks = () => none;`),
   "@/lib/renderCost": stubModule(`export const useRenderCost = () => {};`),
@@ -479,6 +488,93 @@ test("Up Next and History rows from the playlist playing carry their own entry, 
       ],
     );
   } finally {
+    await act(() => renderer?.unmount());
+  }
+});
+
+test("while either list selects, no row of either list offers X, a grip or screen-reader moves", async () => {
+  // Playing k3: History holds k0 to k2, Up Next k4 to k9.
+  show(queueAt(3));
+  let renderer: ReactTestRenderer | undefined;
+  await act(() => {
+    renderer = create(
+      createElement(UpNextList, { bottomInset: 0, ground: {} as never, paneTop: 0 }),
+    );
+  });
+  try {
+    await drawAll();
+    const row = (key: string) => scope().props![key]!;
+    const select = async (key: string) => {
+      scope().menu = undefined;
+      (row(key).onLongPress as (key: string) => void)(key);
+      await act(() => scope().menu!.onSelect!());
+    };
+    assert.notEqual(row("k1").extraActions, undefined, "outside selection, History has its moves");
+
+    await select("k1");
+    assert.equal(row("k5").accessory, undefined, "History selecting: Up Next has no X or grip");
+    assert.equal(row("k5").extraActions, undefined, "nor screen-reader moves");
+
+    await select("k5");
+    assert.equal(row("k5").accessory, undefined);
+    assert.equal(row("k1").extraActions, undefined, "Up Next selecting: History has no moves");
+  } finally {
+    await act(() => renderer?.unmount());
+  }
+});
+
+test("a checked Library song whose row isn't found, or whose read fails, leaves the rest a target", async () => {
+  // Up Next holds Library songs 11 to 13, then an unsearched k4; song 12's row is gone.
+  show({
+    ...queueAt(0),
+    entries: ["k0", "k1", "k2", "k3", "k4"].map((key, contextIndex) => ({
+      key,
+      trackId:
+        contextIndex === 0 || contextIndex === 4 ? `t${contextIndex}` : String(10 + contextIndex),
+      contextIndex,
+    })),
+  });
+  let fail = false;
+  scope().songs = async (ids) => {
+    if (fail) throw new Error("read failed");
+    return ids.filter((id) => id !== 12).map((id) => ({ id }));
+  };
+  let renderer: ReactTestRenderer | undefined;
+  await act(() => {
+    renderer = create(
+      createElement(
+        "view",
+        null,
+        createElement(UpNextList, { bottomInset: 0, ground: {} as never, paneTop: 0 }),
+        createElement(BarProbe),
+      ),
+    );
+  });
+  try {
+    await drawAll();
+    const row = (key: string) => scope().props![key]!;
+    const songs = () =>
+      bar.target?.items.map((item) => (item as { song?: { id: number } }).song?.id) ?? null;
+    scope().menu = undefined;
+    (row("k1").onLongPress as (key: string) => void)("k1");
+    await act(() => scope().menu!.onSelect!());
+    await act(() => (row("k2").onPress as (key: string) => void)("k2"));
+    await act(() => (row("k3").onPress as (key: string) => void)("k3"));
+    assert.deepEqual(songs(), [11, 13], "the missing song is left out once the read settled");
+
+    // Done; then a read that fails leaves its songs out, and the bar acts on what's left.
+    for (const key of ["k1", "k2", "k3"]) {
+      await act(() => (row(key).onPress as (key: string) => void)(key));
+    }
+    assert.notEqual(row("k1").selecting, true, "selection ended");
+    fail = true;
+    scope().menu = undefined;
+    (row("k1").onLongPress as (key: string) => void)("k1");
+    await act(() => scope().menu!.onSelect!());
+    await act(() => (row("k4").onPress as (key: string) => void)("k4"));
+    assert.deepEqual(songs(), [undefined], "the unsearched k4 alone; song 11's read failed");
+  } finally {
+    scope().songs = undefined;
     await act(() => renderer?.unmount());
   }
 });
