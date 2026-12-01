@@ -1152,6 +1152,10 @@ export const OWN_PRESS: Record<string, Exception> = {
  * on their own, by file, and say why that isn't background work or why it can't move yet.
  */
 export const OWN_DEFERRALS: Record<string, { readonly reason: string }> = {
+  "lib/leavingScreen.ts": {
+    reason:
+      "The leaving screen's release (#1605) waits one microtask so a navigation step superseded in the same turn hands its screen over instead of releasing it; its 2 s cap is a plain timer. Neither is background work.",
+  },
   "lib/recommendationWork.ts": {
     reason:
       "The recommendation scheduler's own frame request: with Wave in the background, Android stops frames, so a zero timer stands in for the next one.",

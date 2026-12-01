@@ -12,8 +12,12 @@ import {
 } from "@wave/core";
 import * as Effect from "effect/Effect";
 import { runTestPromise } from "../lib/steppedTesting.ts";
+import { capGentleSteps } from "../lib/stepped.ts";
 
 import { makeLiveTaste } from "./liveTaste.ts";
+
+// These tests count turns; on a fast clock time alone wouldn't end a slice (#1579).
+capGentleSteps(512);
 
 const NOW = 1_000_000_000;
 
