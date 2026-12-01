@@ -1,7 +1,7 @@
 import { useRenderCost } from "@/lib/renderCost";
 import { useScreenContent } from "@/lib/screenTiming";
 import { libraryQueryHasContent } from "./sharedQueries";
-import { IconPlaylist } from "@tabler/icons-react-native";
+import IconPlaylist from "@tabler/icons-react-native/IconPlaylist";
 import { importProgressLine, importRing, type Catalogue, type PlaylistLayout } from "@wave/core";
 import { useCallback, useMemo, type ReactNode } from "react";
 import { useWindowDimensions, View, type AccessibilityActionEvent } from "react-native";

@@ -1,5 +1,5 @@
 import { useScreenContent } from "@/lib/screenTiming";
-import { IconStar } from "@tabler/icons-react-native";
+import IconStar from "@tabler/icons-react-native/IconStar";
 import { View } from "react-native";
 
 import { grid } from "@/catalog/grid";

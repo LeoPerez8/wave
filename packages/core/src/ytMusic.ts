@@ -7,6 +7,7 @@
 
 import { finishSteps } from "./buildSteps.ts";
 import { splitCredit } from "./credits.ts";
+import { interned } from "./interned.ts";
 import { UNKNOWN_ARTIST } from "./library.ts";
 import { normalizeSearchText } from "./search.ts";
 
@@ -111,21 +112,41 @@ interface Candidate<L> {
   readonly durationMs: number | null;
 }
 
+/**
+ * A finder's credits as matching compares them, each distinct credit worked
+ * out once for the finder's life: [library] for its Library songs' (a set
+ * each), [song] for the songs looked up.
+ */
+interface FinderNames {
+  readonly library: (credit: string) => ReadonlySet<string>;
+  readonly song: (credit: string) => readonly string[];
+}
+
+const finderNames = (): FinderNames => ({
+  library: interned((credit) => new Set(artistNames(credit))),
+  song: interned(artistNames),
+});
+
 /** Files [song] under its matching title in [byTitle]; a song with no title to match is left out. */
 const addCandidate = <L extends LibrarySongKey>(
   byTitle: Map<string, Candidate<L>[]>,
   song: L,
+  names: FinderNames,
 ): void => {
   const title = recordingMatchTitle(song.title);
   if (title === "") return;
   const candidates = byTitle.get(title) ?? [];
   candidates.push({
     song,
-    artists: new Set(artistNames(song.artist)),
+    artists: names.library(song.artist),
     durationMs: knownLength(song.durationMs),
   });
   byTitle.set(title, candidates);
 };
+
+/** The names [credits] give, as matching compares them (`artistNames`). */
+const songArtistNames = (credits: readonly string[], names: FinderNames): string[] =>
+  credits.flatMap((credit) => names.song(credit));
 
 const candidateMatches = (
   candidate: { readonly artists: ReadonlySet<string>; readonly durationMs: number | null },
@@ -253,12 +274,13 @@ export function* libraryMatchesSteps<L extends LibrarySongKey>(
 /** [libraryMatches] over songs still arriving: [add] files one, and [matches] sees it from then on. */
 export const growingLibraryMatches = <L extends LibrarySongKey>() => {
   const byTitle = new Map<string, Candidate<L>[]>();
+  const names = finderNames();
   return {
-    add: (song: L): void => addCandidate(byTitle, song),
+    add: (song: L): void => addCandidate(byTitle, song, names),
     matches: (song: Pick<YtSong, "title" | "artists" | "durationMs">): L[] => {
       const candidates = byTitle.get(recordingMatchTitle(song.title));
       if (candidates === undefined) return [];
-      const artists = song.artists.flatMap(artistNames);
+      const artists = songArtistNames(song.artists, names);
       const length = knownLength(song.durationMs);
       return candidates
         .filter((candidate) => candidateMatches(candidate, artists, length))
@@ -306,14 +328,15 @@ export function* libraryImportFinderSteps<L extends LibrarySongKey>(
   (song: Pick<YtSong, "title" | "artists" | "durationMs">) => Generator<void, L | null>
 > {
   const byTitle = new Map<string, Candidate<L>[]>();
+  const names = finderNames();
   for (const song of library) {
-    addCandidate(byTitle, song);
+    addCandidate(byTitle, song, names);
     yield;
   }
   return function* (song) {
     const candidates = byTitle.get(recordingMatchTitle(song.title));
     if (candidates === undefined) return null;
-    const artists = song.artists.flatMap(artistNames);
+    const artists = songArtistNames(song.artists, names);
     const length = knownLength(song.durationMs);
     for (const candidate of candidates) {
       yield;

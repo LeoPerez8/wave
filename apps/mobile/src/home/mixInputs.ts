@@ -3,34 +3,43 @@
  * Each source is one read, whatever the Library's size (#1351); the JS work
  * on its rows runs in steps between [between]'s turns. A kept read
  * (`createKeptMixInputs`) reads again only what a write touched (#1553): a
- * play the song played, a playlist edit the playlist edited.
+ * play the song played, a playlist edit the playlist edited. What's made of
+ * the rows is updated by what the play changed (#1588): the artists' totals
+ * by the played song's new plays, the played finder by its new keys, and a
+ * streamed song's credits resolved once per video while the Library stands.
  */
 import {
+  keptPlayedFinderSteps,
   libraryFinderSteps,
   mapSteps,
+  mixArtistTotalsSteps,
+  mixCreditedArtistsSteps,
   mixInputsAfter,
   mixInputsJoined,
   mixInputsKept,
   mixKnownNonDSteps,
-  mixKnownPlayedSteps,
   mixKnownSongsOf,
   mixKnownVideosSteps,
-  rankEntityPlaysSteps,
-  sortKey,
+  mixPoolKeep,
+  mixStreamedTotalsSteps,
   sortSteps,
-  streamedCredits,
+  streamedArtistsMemo,
+  streamedCreditResolverSteps,
+  streamedRowsNeedArtists,
   MIX_INPUTS_KEPT,
   MIX_INPUTS_STALE,
-  type EntityPlayTotals,
+  type KeptPlayedFinder,
   type KnownNonDSong,
   type LibraryChange,
+  type MixArtistTotals,
+  type MixCreditedArtist,
   type MixInputsStale,
   type MixKnownLibrary,
-  type MixKnownPlayed,
   type MixKnownVideos,
+  type MixStreamedTotals,
+  type PlayedArtistKey,
   type PlayedSeedArtist,
   type PlayTotals,
-  type StreamedPlays,
   type StreamedSong,
   type YtAlbumSong,
 } from "@wave/core";
@@ -38,7 +47,6 @@ import * as Effect from "effect/Effect";
 import * as Semaphore from "effect/Semaphore";
 import type { LibraryStore } from "../library/LibraryStore.ts";
 import type { SongRow, ArtistRow } from "@wave/client";
-import { binary, byTitleArtistPath } from "../library/binaryOrder.ts";
 import { runSteps, type BackgroundWorkName, type Turn } from "../lib/stepped.ts";
 import type { MixPlaylistedRow, MixPlayTotal, MixStreamedPlays } from "@wave/client/db/mixInputs";
 import type { MixIndexes } from "./mixKnown.ts";
@@ -48,8 +56,8 @@ type MixSong = SongRow & { readonly genres?: readonly string[] };
 /** The reads a mix build takes, from scratch or after writes. */
 export type MixInputReads = Pick<
   LibraryStore["Service"],
-  | "mixSongs"
-  | "mixArtists"
+  | "mixSongsInOrder"
+  | "mixArtistsInOrder"
   | "mixPlayTotals"
   | "mixPlayedRecordingKeys"
   | "mixCredits"
@@ -71,7 +79,6 @@ export interface KeptMixInputRead {
   readonly songs: readonly MixSong[];
   readonly artists: readonly ArtistRow[];
   readonly songTotals: readonly MixPlayTotal[];
-  readonly playedKeys: ReadonlySet<string>;
   readonly credits: readonly CreditRow[];
   readonly streamedPlays: readonly MixStreamedPlays[];
   readonly streamed: readonly StreamedSong[];
@@ -83,8 +90,18 @@ export interface KeptMixInputRead {
   readonly playlistedEntries: readonly MixPlaylistedRow["entry"][];
   /** The Library's credits as written, read when a streamed play needs them; null before. */
   readonly creditNames: readonly string[] | null;
+  /**
+   * A streamed song's artists as the Library credits them, remembered by video (#1588): made
+   * when a streamed play first needs it, kept until the Library's songs change.
+   */
+  readonly streamedArtists: ((song: YtAlbumSong) => readonly PlayedArtistKey[]) | null;
+  /** Each Library artist's counted plays, updated by the songs a play played (#1588). */
+  readonly artistTotals: MixArtistTotals;
+  /** What the streamed plays add, made again only when they're read again. */
+  readonly streamedTotals: MixStreamedTotals;
   readonly inLibrary: MixKnownLibrary<SongRow>;
-  readonly played: MixKnownPlayed;
+  /** The played finder, grown by the keys a play adds (#1588). */
+  readonly played: KeptPlayedFinder;
   readonly videos: MixKnownVideos;
   readonly nonD: readonly KnownNonDSong[];
 }
@@ -125,21 +142,6 @@ const replacedSteps = <T>(
   return mergedSteps(rows, fresh, (row) => gone.has(key(row)), key);
 };
 
-/** [keys] and [more], a step per key, or [keys] itself when [more] adds none. */
-function* withKeysSteps(
-  keys: ReadonlySet<string>,
-  more: readonly string[],
-): Generator<void, ReadonlySet<string>> {
-  if (more.every((key) => keys.has(key))) return keys;
-  const out = new Set<string>();
-  for (const key of keys) {
-    out.add(key);
-    yield;
-  }
-  for (const key of more) out.add(key);
-  return out;
-}
-
 /** The rows of a read: those [stale] names read again, [kept]'s for the rest (all read without it). */
 const readRows = (
   store: MixInputReads,
@@ -154,28 +156,33 @@ const readRows = (
       plays,
       playlists,
       streamed: streamedStale,
+      streamedPlays: streamedPlaysStale,
     } = kept === null ? MIX_INPUTS_STALE : stale;
     let songs: readonly MixSong[] = kept?.songs ?? [];
     let artists: readonly ArtistRow[] = kept?.artists ?? [];
     if (tracks) {
+      // In the lists' orders, as SQLite gives them (#1588).
       yield* between;
-      const allSongs: MixSong[] = [...(yield* store.mixSongs)];
-      // SQLite's order, restored in yielding JS steps.
-      songs = yield* runSteps(sortSteps(allSongs, byTitleArtistPath), between);
+      songs = yield* store.mixSongsInOrder;
       yield* between;
-      const allArtists: ArtistRow[] = [...(yield* store.mixArtists)];
-      artists = yield* runSteps(
-        sortSteps(allArtists, (a, b) => binary(a.sort, b.sort) || a.id - b.id),
-        between,
-      );
+      artists = yield* store.mixArtistsInOrder;
     }
-    let playedKeys: ReadonlySet<string> = kept?.playedKeys ?? new Set();
+    /** Every recording key the history played, when it is read again whole. */
+    let historyKeys: readonly string[] | null = null;
+    /** The recording keys of the songs played since [kept], when only they are read. */
+    let addedKeys: readonly string[] = [];
+    /** The rows of the songs played since [kept], when only they are read. */
+    let played: {
+      readonly ids: readonly number[];
+      readonly songs: readonly MixPlayTotal[];
+      readonly credits: readonly CreditRow[];
+    } | null = null;
     let songTotals: readonly MixPlayTotal[] = kept?.songTotals ?? [];
     let credits: readonly CreditRow[] = kept?.credits ?? [];
     let streamedPlays: readonly MixStreamedPlays[] = kept?.streamedPlays ?? [];
     if (plays === true) {
       yield* between;
-      playedKeys = new Set<string>(yield* store.mixPlayedRecordingKeys);
+      historyKeys = yield* store.mixPlayedRecordingKeys;
       // Each song's counted plays, summed by SQLite as the history walk summed them.
       yield* between;
       songTotals = yield* store.mixPlayTotals(now);
@@ -187,8 +194,7 @@ const readRows = (
     } else if (plays !== false && plays.length > 0) {
       // A Library song's plays only add to its own rows; a streamed play names no song.
       yield* between;
-      const keys = yield* store.mixPlayedRecordingKeysOf(plays);
-      playedKeys = yield* runSteps(withKeysSteps(playedKeys, keys), between);
+      addedKeys = yield* store.mixPlayedRecordingKeysOf(plays);
       yield* between;
       const totals = yield* store.mixPlayTotalsOf(now, plays);
       songTotals = yield* runSteps(
@@ -201,6 +207,12 @@ const readRows = (
         replacedSteps(credits, plays, fresh, (row) => row.id),
         between,
       );
+      played = { ids: plays, songs: totals, credits: fresh };
+    }
+    // A streamed song's play: only the streamed plays' totals changed (#1588).
+    if (plays !== true && streamedPlaysStale) {
+      yield* between;
+      streamedPlays = yield* store.mixStreamedPlays;
     }
     let streamed: readonly StreamedSong[] = kept?.streamed ?? [];
     if (streamedStale) {
@@ -231,16 +243,36 @@ const readRows = (
       );
     }
     return {
-      songs,
-      artists,
-      playedKeys,
-      songTotals,
-      credits,
-      streamedPlays,
-      streamed,
-      playlisted,
-      playlistedEntries,
+      rows: {
+        songs,
+        artists,
+        songTotals,
+        credits,
+        streamedPlays,
+        streamed,
+        playlisted,
+        playlistedEntries,
+      },
+      historyKeys,
+      addedKeys,
+      played,
     };
+  });
+
+/** The top artists of a read, as mixes seed by them. */
+const seedArtists = (
+  ranked: readonly MixCreditedArtist[],
+  artistById: ReadonlyMap<number, ArtistRow>,
+): PlayedSeedArtist[] =>
+  ranked.flatMap((total): PlayedSeedArtist[] => {
+    if (typeof total.id === "string")
+      return total.name === undefined
+        ? []
+        : [{ id: total.id, name: total.name, countedPlays: total.countedPlays }];
+    const artist = artistById.get(total.id);
+    return artist === undefined
+      ? []
+      : [{ id: artist.id, name: artist.name, countedPlays: total.countedPlays }];
   });
 
 /**
@@ -256,7 +288,12 @@ export const readMixInputsAfter = (
 ) =>
   Effect.gen(function* () {
     const from = kept === null ? MIX_INPUTS_STALE : stale;
-    const rows = yield* readRows(store, between, now, kept, stale);
+    const {
+      rows,
+      historyKeys,
+      addedKeys,
+      played: playedRows,
+    } = yield* readRows(store, between, now, kept, stale);
     const { songs, artists, songTotals } = rows;
     let byId = kept?.byId ?? new Map<number, MixSong>();
     let artistById = kept?.artistById ?? new Map<number, ArtistRow>();
@@ -280,159 +317,146 @@ export const readMixInputsAfter = (
       artistById = artistsById;
       inLibrary = yield* runSteps(libraryFinderSteps(songs), between);
     }
-    const totals = new Map<number, PlayTotals>();
-    const allTotals = new Map<number, PlayTotals>();
-    yield* runSteps(
-      (function* () {
-        for (const row of songTotals) {
-          const total = (sortKey: string): PlayTotals => ({
-            id: row.trackId,
-            sortKey,
-            countedPlays: row.countedPlays,
-            listenedMs: row.listenedMs,
-            latestPlayAt: row.latestPlayAt,
-          });
-          allTotals.set(row.trackId, total(""));
-          const song = byId.get(row.trackId);
-          if (song !== undefined) totals.set(row.trackId, total(song.titleSort));
-          yield;
-        }
-      })(),
-      between,
-    );
-    const artistTotals = new Map<number, PlayTotals>();
-    yield* runSteps(
-      (function* () {
-        for (const row of rows.credits) {
-          const total = allTotals.get(row.id);
-          for (const [id, key] of JSON.parse(row.credits) as [number, string][]) {
-            if (total !== undefined) {
-              const previous = artistTotals.get(id);
-              artistTotals.set(id, {
-                ...total,
-                id,
-                sortKey: key,
-                countedPlays: (previous?.countedPlays ?? 0) + total.countedPlays,
-                listenedMs: (previous?.listenedMs ?? 0) + total.listenedMs,
-                latestPlayAt: Math.max(previous?.latestPlayAt ?? -Infinity, total.latestPlayAt),
-              });
-            }
-            yield;
-          }
-          yield;
-        }
-      })(),
-      between,
-    );
-    // Streamed plays, from their kept per-video totals: known by video and
-    // recording key, and credited as Stats credits them (`playedEntityTotals`).
-    const streamedPlays: StreamedPlays[] = [];
-    const countedStreams: MixStreamedPlays[] = [];
-    const playedKeys = new Set(rows.playedKeys);
-    yield* runSteps(
-      (function* () {
-        for (const row of rows.streamedPlays) {
-          if (row.song !== null)
-            streamedPlays.push({
-              song: row.song,
-              recordingKey: row.recordingKey,
-              plays: row.plays,
-              firstPlayedAt: row.firstPlayedAt,
-              inLibrary: row.trackId !== null,
-            });
-          else if (row.recordingKey !== null) playedKeys.add(row.recordingKey);
-          if (row.countedPlays > 0) countedStreams.push(row);
-          yield;
-        }
-      })(),
-      between,
-    );
-    // An online artist (`artist:<name>`) keeps the name it was last credited by.
-    type Credited = EntityPlayTotals & { readonly name?: string };
-    const credited = new Map<number | string, Credited>(artistTotals);
-    const credit = (
-      id: number | string,
-      key: string,
-      row: MixStreamedPlays,
-      name?: string,
-    ): void => {
-      const previous = credited.get(id);
-      credited.set(id, {
-        id,
-        ...(name === undefined ? {} : { name }),
-        sortKey: key,
-        countedPlays: (previous?.countedPlays ?? 0) + row.countedPlays,
-        listenedMs: (previous?.listenedMs ?? 0) + row.countedListenedMs,
-        latestPlayAt: Math.max(previous?.latestPlayAt ?? 0, row.latestPlayAt),
-      });
-    };
-    // Credits as the Library writes them, read only for songs it doesn't have.
-    let creditNames = from.tracks ? null : (kept?.creditNames ?? null);
-    let resolve: ((song: YtAlbumSong) => ReturnType<ReturnType<typeof streamedCredits>>) | null =
-      null;
-    if (countedStreams.some((row) => row.trackId === null && row.song !== null)) {
-      if (creditNames === null) {
-        yield* between;
-        creditNames = yield* store.mixCreditNames;
-      }
-      yield* between;
-      resolve = streamedCredits({ artists, albums: [], credits: creditNames });
-    }
-    yield* runSteps(
-      (function* () {
-        for (const row of countedStreams) {
-          if (row.trackId !== null) {
-            const song = byId.get(row.trackId);
-            if (song !== undefined) {
-              const previous = totals.get(row.trackId);
-              totals.set(row.trackId, {
-                id: row.trackId,
-                sortKey: song.titleSort,
-                countedPlays: (previous?.countedPlays ?? 0) + row.countedPlays,
-                listenedMs: (previous?.listenedMs ?? 0) + row.countedListenedMs,
-                latestPlayAt: Math.max(previous?.latestPlayAt ?? -Infinity, row.latestPlayAt),
-              });
-            }
-            for (const [id, key] of row.credits) credit(id, key, row);
-          } else if (row.song !== null && resolve !== null)
-            for (const artist of resolve(row.song).artists)
-              credit(artist.id, sortKey(artist.name), row, artist.name);
-          yield;
-        }
-      })(),
-      between,
-    );
-    const ranked = yield* runSteps(rankEntityPlaysSteps(credited.values(), 20), between);
-    const topArtists = ranked.flatMap((total): PlayedSeedArtist[] => {
-      if (typeof total.id === "string")
-        return total.name === undefined
-          ? []
-          : [{ id: total.id, name: total.name, countedPlays: total.countedPlays }];
-      const artist = artistById.get(total.id);
-      return artist === undefined
-        ? []
-        : [{ id: artist.id, name: artist.name, countedPlays: total.countedPlays }];
-    });
-    const plays = yield* runSteps(
-      sortSteps([...totals.values()], (a, b) => a.id - b.id),
-      between,
-    );
-    // What the owner knows: each part made again only when its rows were read again.
-    const played =
-      kept !== null && from.plays === false
-        ? kept.played
+    // Whether the plays were read again: whole, or the songs played.
+    const playsRead = historyKeys !== null || playedRows !== null;
+    // The Library artists' plays: a play adds to those of the songs it played (#1588).
+    const artistTotals =
+      kept !== null && !playsRead
+        ? kept.artistTotals
         : yield* runSteps(
-            mixKnownPlayedSteps({ playedRecordingKeys: [...playedKeys], streamedPlays }),
+            mixArtistTotalsSteps(
+              songTotals,
+              rows.credits,
+              kept?.artistTotals ?? null,
+              playedRows ?? undefined,
+            ),
             between,
           );
-    const videosRead = from.plays === true || from.playlists !== false || from.streamed;
+    // Streamed plays, from their kept per-video totals: known by video and recording key, and
+    // credited as Stats credits them (`playedEntityTotals`). Made again when read again.
+    const streamedRead = kept === null || from.plays === true || from.tracks || from.streamedPlays;
+    // Credits as the Library writes them, read only for songs it doesn't have.
+    let creditNames = from.tracks ? null : (kept?.creditNames ?? null);
+    let streamedArtists = from.tracks ? null : (kept?.streamedArtists ?? null);
+    let streamedTotals = kept?.streamedTotals;
+    if (streamedRead || streamedTotals === undefined) {
+      if (streamedArtists === null && streamedRowsNeedArtists(rows.streamedPlays)) {
+        if (creditNames === null) {
+          yield* between;
+          creditNames = yield* store.mixCreditNames;
+        }
+        const resolver = yield* runSteps(
+          streamedCreditResolverSteps({ artists, albums: [], credits: creditNames }),
+          between,
+        );
+        streamedArtists = streamedArtistsMemo(resolver.resolve);
+      }
+      streamedTotals = yield* runSteps(
+        mixStreamedTotalsSteps(rows.streamedPlays, streamedArtists),
+        between,
+      );
+    }
+    const streamedSongs = streamedTotals.songs;
+    /** A Library song's totals with its streamed plays, or undefined when it isn't the Library's. */
+    const songPlays = (id: number, total: MixPlayTotal | undefined): PlayTotals | undefined => {
+      const song = byId.get(id);
+      const more = streamedSongs.get(id);
+      if (song === undefined || (total === undefined && more === undefined)) return undefined;
+      return {
+        id,
+        sortKey: song.titleSort,
+        countedPlays: (total?.countedPlays ?? 0) + (more?.countedPlays ?? 0),
+        listenedMs: (total?.listenedMs ?? 0) + (more?.listenedMs ?? 0),
+        latestPlayAt: Math.max(total?.latestPlayAt ?? -Infinity, more?.latestPlayAt ?? -Infinity),
+      };
+    };
+    let plays: readonly PlayTotals[];
+    let topArtists: readonly PlayedSeedArtist[];
+    if (kept !== null && !playsRead && !streamedRead) {
+      plays = kept.indexes.plays;
+      topArtists = kept.indexes.topArtists;
+    } else {
+      if (kept !== null && playedRows !== null && !streamedRead) {
+        // Only the songs played: their entries replaced, the rest kept.
+        const ids = [...new Set(playedRows.ids)].sort((a, b) => a - b);
+        const totalOf = new Map(playedRows.songs.map((row) => [row.trackId, row]));
+        const fresh = ids.flatMap((id) => {
+          const total = songPlays(id, totalOf.get(id));
+          return total === undefined ? [] : [total];
+        });
+        plays = yield* runSteps(
+          replacedSteps(kept.indexes.plays, ids, fresh, (row) => row.id),
+          between,
+        );
+      } else {
+        const totals = new Map<number, PlayTotals>();
+        yield* runSteps(
+          (function* () {
+            for (const row of songTotals) {
+              const total = songPlays(row.trackId, row);
+              if (total !== undefined) totals.set(row.trackId, total);
+              yield;
+            }
+            for (const id of streamedSongs.keys()) {
+              const total = totals.has(id) ? undefined : songPlays(id, undefined);
+              if (total !== undefined) totals.set(id, total);
+              yield;
+            }
+          })(),
+          between,
+        );
+        plays = yield* runSteps(
+          sortSteps([...totals.values()], (a, b) => a.id - b.id),
+          between,
+        );
+      }
+      const ranked = yield* runSteps(
+        mixCreditedArtistsSteps(artistTotals.artists, streamedTotals.artists, 20),
+        between,
+      );
+      topArtists = seedArtists(ranked, artistById);
+    }
+    // What the owner knows: each part made again only when its rows were read again.
+    let played: KeptPlayedFinder;
+    if (kept !== null && historyKeys === null) {
+      // The keys of the songs played since, and of the streamed plays when read again (a play
+      // only adds a row or adds to one), added to the finder kept.
+      played = kept.played;
+      for (const key of addedKeys) played.add(key);
+      if (from.streamedPlays) {
+        const grown = played;
+        yield* runSteps(
+          mapSteps(streamedTotals.keys, (key) => grown.add(key)),
+          between,
+        );
+      }
+    } else {
+      const keys = new Set<string>();
+      const streamedKeys = streamedTotals.keys;
+      yield* runSteps(
+        (function* () {
+          for (const key of historyKeys ?? []) {
+            keys.add(key);
+            yield;
+          }
+          for (const key of streamedKeys) {
+            keys.add(key);
+            yield;
+          }
+        })(),
+        between,
+      );
+      played = yield* runSteps(keptPlayedFinderSteps(kept?.played ?? null, keys), between);
+    }
+    const videosRead =
+      from.plays === true || from.playlists !== false || from.streamed || from.streamedPlays;
     const videos =
       kept !== null && !videosRead
         ? kept.videos
         : yield* runSteps(
             mixKnownVideosSteps({
               streamed: rows.streamed,
-              streamedPlays,
+              streamedPlays: streamedTotals.streamedPlays,
               playlisted: rows.playlistedEntries,
             }),
             between,
@@ -441,13 +465,19 @@ export const readMixInputsAfter = (
       kept !== null && !videosRead && !from.tracks
         ? kept.nonD
         : yield* runSteps(mixKnownNonDSteps(inLibrary, videos), between);
-    const known = mixKnownSongsOf({ inLibrary, played, videos, nonD });
+    const known = mixKnownSongsOf({ inLibrary, played: played.played, videos, nonD });
+    // Where the first mix build keeps the familiar shares' index by artist (#1586): a read
+    // makes none, and a later build rebuilds only the parts whose rows were read again.
+    const pool = kept?.indexes.pool ?? mixPoolKeep();
     const read: KeptMixInputRead = {
-      indexes: { songs, artists, plays, known, topArtists },
+      indexes: { songs, artists, plays, known, topArtists, pool },
       ...rows,
       byId,
       artistById,
       creditNames,
+      streamedArtists,
+      artistTotals,
+      streamedTotals,
       inLibrary,
       played,
       videos,

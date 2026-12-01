@@ -1,4 +1,4 @@
-import { IconChevronDown } from "@tabler/icons-react-native";
+import IconChevronDown from "@tabler/icons-react-native/IconChevronDown";
 import type { GestureResponderEvent } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 

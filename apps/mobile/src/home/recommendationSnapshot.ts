@@ -26,7 +26,7 @@ import { readRecommendationFavorites } from "@/library/playlistRecommendationInp
 import { onArtistGraphSourcesChanged } from "./graphSources";
 import type { MixIndexes } from "./mixKnown";
 import { createKeptMixInputs } from "./mixInputs";
-import { readMixCatalog } from "./readMixCatalog";
+import { createKeptMixCatalog } from "./readMixCatalog";
 import { shareRecommendationSnapshot } from "./sharedRecommendationSnapshot";
 import { homeTurnOf, homeWork } from "./homeWork";
 
@@ -43,7 +43,12 @@ onLibraryChange((change) => {
   mixInputs.change(change);
   written(change.kind);
 });
-onArtistGraphSourcesChanged(written);
+/** The candidate catalog, read again only where an add touched it (#1587). */
+const mixCatalog = createKeptMixCatalog();
+onArtistGraphSourcesChanged((kind, added) => {
+  if (kind === "catalog") mixCatalog.added(added);
+  written(kind);
+});
 
 /**
  * The snapshot, as Home's mixes and Magic Queue carousel ask for it. Its
@@ -58,7 +63,7 @@ export const homeRecommendationSnapshot = shareRecommendationSnapshot({
     return indexes;
   }).pipe(namedWork("Home mix inputs")),
   catalog: Effect.gen(function* () {
-    return yield* readMixCatalog(yield* LibraryStore, homeTurn);
+    return yield* mixCatalog.read(yield* LibraryStore, homeTurn);
   }).pipe(namedWork("Home mix catalog")),
   graph: {
     store: Effect.service(LibraryStore),

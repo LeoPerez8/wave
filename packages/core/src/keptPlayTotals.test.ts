@@ -75,3 +75,18 @@ test("an empty or reversed window reads nothing", () => {
     plays: [],
   });
 });
+
+test("every play, however recent, is read from the kept blocks alone, the same at any time (#1589)", async () => {
+  const { EVERY_PLAY, keptTotalsPlan: plan, playBuckets: buckets } = await import("./index.ts");
+  assert.equal(EVERY_PLAY.from, null);
+  const read = plan(EVERY_PLAY);
+  assert.equal(read.days.length, 0, "no kept days: only blocks");
+  assert.equal(read.plays.length, 0, "no partial days: no plays summed");
+  assert.equal(read.blocks?.from, 0);
+  // A play of now, of the year 3000, or at the window's last moment is in a block it reads.
+  for (const at of [Date.UTC(2026, 10, 30, 12), Date.UTC(3000, 0, 1), EVERY_PLAY.to])
+    assert.ok(buckets(at).block <= read.blocks!.to, `a play at ${at} is outside`);
+  assert.ok(Number.isSafeInteger(EVERY_PLAY.to), "its end binds as an integer");
+  // It's a time `Date` can hold, so a window's end stays a time.
+  assert.ok(!Number.isNaN(new Date(EVERY_PLAY.to).getTime()));
+});

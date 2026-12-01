@@ -68,6 +68,7 @@ import {
 import {
   pendingDjMoodSongs,
   keepDjMoodFeatures,
+  djCatalogMoodFeatureRows,
   djMoodFeatureRows,
   type DjMoodFeatureWrite,
   type DjMoodLookupPage,
@@ -114,7 +115,7 @@ import {
   selectListDownloadMembers,
   type DownloadListMembers,
 } from "@wave/client/db/listDownloadMembers";
-import type { ListDownloadsScope, PlayContext } from "@wave/core";
+import type { ListDownloadsScope, PlayContext, RadioCount } from "@wave/core";
 import {
   playedTotalsRead,
   playedTotalsSteps,
@@ -135,7 +136,7 @@ import {
   recommendationEntriesPage,
   recommendationFeedbackPage,
 } from "@wave/client/db/recommendationPages";
-import { djMoodFeaturesSteps } from "@wave/core";
+import { catalogPruneDue, djMoodFeaturesSteps } from "@wave/core";
 import type {
   AppLanguage,
   KeptSongs,
@@ -172,6 +173,9 @@ import {
   mixHistoryPage,
   mixSongs,
   mixArtists,
+  mixSongsInOrder,
+  mixSongsOfList,
+  mixArtistsInOrder,
   mixPlayTotals,
   mixPlayedRecordingKeys,
   mixCredits,
@@ -193,6 +197,8 @@ import {
   graphSimilarPage,
   graphPlayPage,
   graphPlays,
+  graphPlaysAfter,
+  mixCatalogOf,
   type GraphPage,
   type GraphPlay,
   type GraphPlayCursor,
@@ -396,6 +402,9 @@ import {
   selectPlaylistEntrySongs,
   selectPlaylistEntryVideoIdsPage,
   playlistEntryVideoIdRows,
+  selectPlaylistSeedDraw,
+  selectPlaylistSeedsAmong,
+  type PlaylistSeedDraw,
   selectPlaylists,
   selectPlaylistPlays,
   selectPlaylistsLastPlayed,
@@ -463,14 +472,17 @@ import {
   type LyricsIndexTarget,
 } from "@wave/client/db/lyricsSearchIndex";
 import {
-  type KnownVideosCursor,
   knownVideoRows,
-  selectKnownVideosPage,
+  selectKnownAmong,
   selectPlaylistedSongs,
   selectStreamedSongs,
 } from "@wave/client/db/mixKnown";
 import { uniqueVideosSteps, type VideoPage } from "@wave/client/db/videoPages";
-import { addCandidates, selectCandidateCatalog } from "@wave/client/db/candidateCatalog";
+import {
+  addCandidates,
+  candidateRadioCounts,
+  selectCandidateCatalog,
+} from "@wave/client/db/candidateCatalog";
 import { hasUnscannedRoot, saveBatch, type SavedBatch } from "@wave/client/db/save";
 
 import {
@@ -903,6 +915,19 @@ export class LibraryStore extends Context.Service<
     ) => Effect.Effect<VideoPage<number>, LibraryStoreError>;
     /** Every page of `playlistEntryVideoIdsPage` in one read, each video once (#1351). */
     readonly playlistEntryVideoIds: Effect.Effect<readonly string[], LibraryStoreError>;
+    /** Which of [videoIds] `playlistEntryVideoIds` holds, each once: the hits only (#1583). */
+    readonly playlistSeedsAmong: (
+      videoIds: readonly string[],
+    ) => Effect.Effect<readonly string[], LibraryStoreError>;
+    /**
+     * Up to [count] of `playlistEntryVideoIds` other than [leftOut], drawn at
+     * random in SQL, each as likely, with how many there are less [leftOut]:
+     * the pool never comes into JavaScript (#1583).
+     */
+    readonly playlistSeedDraw: (
+      count: number,
+      leftOut: readonly string[],
+    ) => Effect.Effect<PlaylistSeedDraw, LibraryStoreError>;
     /** The YT Music songs the playlists hold as these video ids, one per video, in no particular order. */
     readonly playlistEntrySongs: (
       videoIds: readonly string[],
@@ -1365,6 +1390,11 @@ export class LibraryStore extends Context.Service<
       ReadonlyMap<string, import("@wave/core").DjAudioFeatures>,
       LibraryStoreError
     >;
+    /** Cached ReccoBeats features of every candidate catalog song, by YouTube video id (#1584). */
+    readonly djCatalogMoodFeatures: () => Effect.Effect<
+      ReadonlyMap<string, import("@wave/core").DjAudioFeatures>,
+      LibraryStoreError
+    >;
     /** Library songs with an ISRC tag due for a mood feature lookup, after Track [afterTrackId]. */
     readonly pendingDjLibraryMoodSongs: (
       afterTrackId: number,
@@ -1537,10 +1567,13 @@ export class LibraryStore extends Context.Service<
      * them out (Core's `discoverMixKeep`).
      */
     readonly knownVideos: Effect.Effect<readonly string[], LibraryStoreError>;
-    /** A page of `knownVideos`: what the app reads, so a long list doesn't hold the JavaScript thread. */
-    readonly knownVideosPage: (
-      cursor: KnownVideosCursor,
-    ) => Effect.Effect<VideoPage<KnownVideosCursor>, LibraryStoreError>;
+    /**
+     * Which of [videoIds] are among `knownVideos`, each once: the hits only,
+     * each source asked through its index for just these (#1583).
+     */
+    readonly knownAmong: (
+      videoIds: readonly string[],
+    ) => Effect.Effect<readonly string[], LibraryStoreError>;
     /**
      * Adds what a radio or an artist page brought at [at] to the candidate
      * catalog (Core's `catalogSeen`), and takes out what leaves
@@ -1607,6 +1640,15 @@ export class LibraryStore extends Context.Service<
      */
     readonly mixSongs: Effect.Effect<ReturnType<typeof mixSongs>, LibraryStoreError>;
     readonly mixArtists: Effect.Effect<ReturnType<typeof mixArtists>, LibraryStoreError>;
+    /**
+     * `mixSongs` and `mixArtists` in the song list's and the artist list's orders, ordered by
+     * SQLite (#1588): Home's mix inputs take them as they come.
+     */
+    readonly mixSongsInOrder: Effect.Effect<ReturnType<typeof mixSongsInOrder>, LibraryStoreError>;
+    readonly mixArtistsInOrder: Effect.Effect<
+      ReturnType<typeof mixArtistsInOrder>,
+      LibraryStoreError
+    >;
     /** Each Library song's counted plays started by [now], summed (`mixHistoryPage`'s rows). */
     readonly mixPlayTotals: (
       now: number,
@@ -1652,7 +1694,19 @@ export class LibraryStore extends Context.Service<
     ) => Effect.Effect<GraphPage<GraphPlay, GraphPlayCursor>, LibraryStoreError>;
     /** Every play as the artist graph reads it, in one read (Home's mix build, #1351). */
     readonly graphPlays: Effect.Effect<readonly GraphPlay[], LibraryStoreError>;
+    /** The plays after [after] as the kept artist graph takes them in, in one read (#1587). */
+    readonly graphPlaysAfter: (
+      after: GraphPlayCursor,
+    ) => Effect.Effect<ReturnType<typeof graphPlaysAfter>, LibraryStoreError>;
+    /** The catalog songs [videoIds] with their radios, as a kept catalog reads them again (#1587). */
+    readonly mixCatalogOf: (
+      videoIds: readonly string[],
+    ) => Effect.Effect<ReturnType<typeof mixCatalogOf>, LibraryStoreError>;
     readonly candidateCatalog: Effect.Effect<readonly CatalogSong[], LibraryStoreError>;
+    /** How many radios brought each of [videoIds], grouped in one read (`radioPopularity`, #1582). */
+    readonly candidateRadioCounts: (
+      videoIds: readonly string[],
+    ) => Effect.Effect<readonly RadioCount[], LibraryStoreError>;
     /**
      * Every saved YT Music artist page's artist with who "Fans might also
      * like", in the page's order (the artist graph's similar artists).
@@ -1787,11 +1841,54 @@ const make = Effect.gen(function* () {
       () => readHere(operation, (d) => finishSteps(steps(read(d))), rows),
       (replay) => readSteppedOffThread(replay, operation, slice, read, steps, rows),
     );
+  // One read function per input (#1589): a replay fetches ahead what the same function read
+  // last time, so a read made anew on each call ran each of its statements in a pass of its own.
+  const keptReads = <I, A>(
+    keyOf: (input: I) => string,
+    make: (input: I) => (db: LibraryDatabase) => A,
+  ) => {
+    const made = new Map<string, (db: LibraryDatabase) => A>();
+    return (input: I): ((db: LibraryDatabase) => A) => {
+      const key = keyOf(input);
+      const kept = made.get(key);
+      if (kept !== undefined) return kept;
+      const read = make(input);
+      made.set(key, read);
+      if (made.size > 8) made.delete(made.keys().next().value!);
+      return read;
+    };
+  };
+  const windowKey = (window: StatsWindow) => `${window.from}:${window.to}`;
+  const playedEntitiesRead = keptReads(
+    windowKey,
+    (window: StatsWindow) => (db) => playedTotalsRead(db, window, true),
+  );
+  const playedArtistsRead = keptReads(
+    windowKey,
+    (window: StatsWindow) => (db) => playedTotalsRead(db, window, false),
+  );
+  const playlistOpeningRead = keptReads(
+    ({ id, scope }: { readonly id: number; readonly scope: TrackScope | undefined }) =>
+      `${id}:${scope}`,
+    ({ id, scope }) =>
+      (db) =>
+        readPlaylistOpening(db, id, scope),
+  );
   // The Library's credits and their splitter, kept between saves.
   const splits = creditSplits();
   // Every write on this connection and others, as SQLite counts them: a scan's cleanup
   // (`filesGone`) with nothing written since the last one has nothing left to do.
   const writes = () => databaseWrites(db);
+  // The song list as last read, with the writes it was read after (#1588): Home's mix inputs
+  // take it while nothing was written since, rather than read every song again.
+  let songList: { readonly at: string; readonly songs: readonly SongRow[] } | null = null;
+  const writesNow = (): string | null => {
+    try {
+      return writes();
+    } catch {
+      return null;
+    }
+  };
   // Null until this process cleans up: a save before it started may have left something.
   let prunedAt: string | null = null;
   // The taste sources' write stamp, made on its first read or by the upkeep, whichever is first.
@@ -1825,6 +1922,8 @@ const make = Effect.gen(function* () {
   // layer, on the JS thread before the first screen (#1359): a startup job makes it once the
   // first screen settles (`app/_layout.tsx`, "libraryUpkeep"), or the first taste read does.
   let upkept = false;
+  /** When this session last pruned the candidate catalog (`catalogPruneDue`). */
+  let catalogPrunedAt: number | null = null;
   const startupUpkeep = Effect.gen(function* () {
     if (upkept) return;
     upkept = true;
@@ -1991,7 +2090,16 @@ const make = Effect.gen(function* () {
       attempt("read matching songs", (db) => selectMatchingSongs(db, songs)),
     downloadsToForget: (jobs) =>
       attempt("read downloaded files", (db) => selectDownloadsToForget(db, jobs)),
-    listSongs: attempt("list songs", (db) => listSongs(db)),
+    listSongs: Effect.suspend(() => {
+      const at = writesNow();
+      return Effect.tap(
+        attempt("list songs", (db) => listSongs(db)),
+        (songs) =>
+          Effect.sync(() => {
+            songList = at === null ? null : { at, songs };
+          }),
+      );
+    }),
 
     listSortedSongs: (sort) => attempt("list sorted songs", (db) => selectSortedSongs(db, sort)),
     listSongOrder: (sort) =>
@@ -2131,6 +2239,16 @@ const make = Effect.gen(function* () {
       (db) => playlistEntryVideoIdRows(db),
       uniqueVideosSteps,
     ),
+    playlistSeedsAmong: (videoIds) =>
+      attempt("read which videos are Home's playlist seeds", (db) =>
+        selectPlaylistSeedsAmong(db, videoIds),
+      ),
+    playlistSeedDraw: (count, leftOut) =>
+      attempt(
+        "draw Home's playlist seeds",
+        (db) => selectPlaylistSeedDraw(db, count, leftOut),
+        (draw) => draw.videoIds.length,
+      ),
     playlistEntrySongs: (videoIds) =>
       attempt("read Home's playlist seeds", (db) => selectPlaylistEntrySongs(db, videoIds)),
 
@@ -2210,7 +2328,7 @@ const make = Effect.gen(function* () {
         attemptStepped(
           "open the playlist",
           LIBRARY_READ_REPLAY,
-          (db) => readPlaylistOpening(db, id, scope),
+          playlistOpeningRead({ id, scope }),
           playlistOpeningSteps,
         ),
         (opened) =>
@@ -2428,7 +2546,7 @@ const make = Effect.gen(function* () {
       attemptStepped(
         "sum up played albums and artists",
         PLAY_TOTALS_FALLBACK,
-        (db) => playedTotalsRead(db, window, true),
+        playedEntitiesRead(window),
         playedTotalsSteps,
       ),
     playedArtistTotals: (window) =>
@@ -2436,7 +2554,7 @@ const make = Effect.gen(function* () {
         attemptStepped(
           "sum up played artists",
           PLAY_TOTALS_FALLBACK,
-          (db) => playedTotalsRead(db, window, false),
+          playedArtistsRead(window),
           playedTotalsSteps,
         ),
         (totals) => totals.artists,
@@ -2500,6 +2618,14 @@ const make = Effect.gen(function* () {
         "read DJ mood features",
         LIBRARY_READ_REPLAY,
         (db) => djMoodFeatureRows(db, videoIds),
+        djMoodFeaturesSteps,
+      ),
+    // Joined in SQLite: the catalog's thousands of video ids aren't passed in (#1584).
+    djCatalogMoodFeatures: () =>
+      attemptStepped(
+        "read DJ catalog mood features",
+        LIBRARY_READ_REPLAY,
+        djCatalogMoodFeatureRows,
         djMoodFeaturesSteps,
       ),
     pendingDjLibraryMoodSongs: (afterTrackId, now) =>
@@ -2649,15 +2775,16 @@ const make = Effect.gen(function* () {
       (db) => knownVideoRows(db),
       uniqueVideosSteps,
     ),
-    knownVideosPage: (cursor) =>
-      attempt("read a page of the videos the owner knows", (db) =>
-        selectKnownVideosPage(db, cursor),
-      ),
+    knownAmong: (videoIds) =>
+      attempt("read which videos the owner knows", (db) => selectKnownAmong(db, videoIds)),
 
     addCandidates: (page, at) =>
       writeAttempt("add to the candidate catalog", () => {
-        addCandidates(db, page, at);
-        artistGraphSourcesChanged("catalog");
+        // What leaves is days old: pruned on the session's first add, then once an hour (#1581).
+        const prune = catalogPruneDue(catalogPrunedAt, at);
+        const added = addCandidates(db, page, at, { prune });
+        if (prune) catalogPrunedAt = at;
+        artistGraphSourcesChanged("catalog", added);
       }),
 
     mixStreamedPage: (after) =>
@@ -2685,6 +2812,15 @@ const make = Effect.gen(function* () {
       attempt("read a mix catalog page", (db) => mixCatalogPage(db, after)),
     mixSongs: attempt("read Home's mix songs", (db) => mixSongs(db)),
     mixArtists: attempt("read Home's mix artists", (db) => mixArtists(db)),
+    mixSongsInOrder: Effect.suspend(() => {
+      const list = songList;
+      return list !== null && list.at === writesNow()
+        ? attempt("read Home's mix song genres", (db) =>
+            mixSongsOfList(db, list.songs as Parameters<typeof mixSongsOfList>[1]),
+          )
+        : attempt("read Home's mix songs by title", (db) => mixSongsInOrder(db));
+    }),
+    mixArtistsInOrder: attempt("read Home's mix artists by name", (db) => mixArtistsInOrder(db)),
     mixPlayTotals: (now) => attempt("read Home's mix play totals", (db) => mixPlayTotals(db, now)),
     mixPlayedRecordingKeys: attempt("read Home's mix played recordings", (db) =>
       mixPlayedRecordingKeys(db),
@@ -2718,7 +2854,13 @@ const make = Effect.gen(function* () {
       attempt("read a graph similar page", (db) => graphSimilarPage(db, after)),
     graphPlayPage: (after) => attempt("read a graph play page", (db) => graphPlayPage(db, after)),
     graphPlays: attempt("read Home's graph plays", (db) => graphPlays(db)),
+    graphPlaysAfter: (after) =>
+      attempt("read Home's graph plays since", (db) => graphPlaysAfter(db, after)),
+    mixCatalogOf: (videoIds) =>
+      attempt("read Home's mix catalog songs", (db) => mixCatalogOf(db, videoIds)),
     candidateCatalog: attempt("read the candidate catalog", (db) => selectCandidateCatalog(db)),
+    candidateRadioCounts: (videoIds) =>
+      attempt("read candidate radio counts", (db) => candidateRadioCounts(db, videoIds)),
 
     ytArtistSimilar: attempt("read the saved artist pages' similar artists", (db) =>
       selectYtArtistSimilar(db),

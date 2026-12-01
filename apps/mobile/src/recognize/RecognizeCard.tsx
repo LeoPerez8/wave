@@ -9,7 +9,8 @@ import {
   type RecognizeMatch,
 } from "@wave/core";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { IconStar, IconStarFilled } from "@tabler/icons-react-native";
+import IconStar from "@tabler/icons-react-native/IconStar";
+import IconStarFilled from "@tabler/icons-react-native/IconStarFilled";
 import { AppState, Linking, Text, View } from "react-native";
 import Animated, {
   ReduceMotion,

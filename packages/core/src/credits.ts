@@ -12,6 +12,7 @@
  *   (or featuring someone).
  */
 import { finishSteps } from "./buildSteps.ts";
+import { interned } from "./interned.ts";
 import { UNKNOWN_ARTIST, identityKey } from "./library.ts";
 
 /** A bracketed credit, "(feat. X)" or "[with X]": the brackets go, the credit stays. */
@@ -68,6 +69,8 @@ export function* creditSplitterSteps(
   const namesOf = (segment: string): string[] => {
     const parts = pieces(segment);
     const names = parts.filter((_, i) => i % 2 === 0).map(tidy);
+    // Knowing no credit, no run of names is one artist: skip looking for one.
+    if (known.size === 0) return names;
     const result: string[] = [];
     let first = 0;
     while (first < names.length) {
@@ -101,9 +104,28 @@ export function* creditSplitterSteps(
   };
 }
 
+/** No known credits: the splitter `splitCredit` shares when it's given none. */
+const NO_CREDITS: readonly string[] = [];
+const PLAIN_SPLITTER = creditSplitter(NO_CREDITS);
+
 /** The artists [credit] names, the primary artist first (see `creditSplitter`). */
-export const splitCredit = (credit: string, knownCredits: Iterable<string> = []): string[] =>
-  creditSplitter(knownCredits)(credit);
+export const splitCredit = (
+  credit: string,
+  knownCredits: Iterable<string> = NO_CREDITS,
+): string[] =>
+  (knownCredits === NO_CREDITS ? PLAIN_SPLITTER : creditSplitter(knownCredits))(credit);
+
+/**
+ * `splitCredit` for one pass over many songs: each distinct credit (as
+ * written, not as artists are told apart) is split once, with the Library's
+ * whole credits ([knownCredits]) in mind when given.
+ */
+export const internedCreditSplit = (
+  knownCredits: Iterable<string> = NO_CREDITS,
+): ((credit: string) => readonly string[]) => {
+  const split = knownCredits === NO_CREDITS ? PLAIN_SPLITTER : creditSplitter(knownCredits);
+  return interned((credit) => split(credit));
+};
 
 /** An artist leaving the Library: nothing is credited to them any more. */
 export interface PrunedArtist {

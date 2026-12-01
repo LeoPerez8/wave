@@ -1,12 +1,10 @@
 import type { LegendListRef } from "@legendapp/list/react-native";
-import {
-  IconCircleCheck,
-  IconCloudOff,
-  IconDownload,
-  IconRefresh,
-  IconWifiOff,
-  IconX,
-} from "@tabler/icons-react-native";
+import IconCircleCheck from "@tabler/icons-react-native/IconCircleCheck";
+import IconCloudOff from "@tabler/icons-react-native/IconCloudOff";
+import IconDownload from "@tabler/icons-react-native/IconDownload";
+import IconRefresh from "@tabler/icons-react-native/IconRefresh";
+import IconWifiOff from "@tabler/icons-react-native/IconWifiOff";
+import IconX from "@tabler/icons-react-native/IconX";
 import {
   catalogueOf,
   discoverSongs,

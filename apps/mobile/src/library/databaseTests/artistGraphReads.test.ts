@@ -65,7 +65,7 @@ const seed = (fixture: FastAgainFixture): void => {
   for (let at = 0; at < extra; at += 100)
     addCandidates(
       fixture.db,
-      { seed: `Online Artist ${at % 30}`, songs: songs.slice(at, at + 100) },
+      { seeds: [`Online Artist ${at % 30}`], songs: songs.slice(at, at + 100) },
       fixture.now,
     );
   const artists = fixture.db
@@ -145,11 +145,17 @@ const pagedArtistGraph = (store: Store, catalog: readonly ArtistGraphCatalogEntr
     return yield* runSteps(build.finish(), Effect.void);
   });
 
+/** By key: the kept build combines an artist's edges when asked (#1587), in its own order. */
 const serialise = (graph: ArtistGraph) =>
-  JSON.stringify({
-    names: [...graph.names],
-    edges: [...graph.edges].map(([key, edges]) => [key, [...edges]]),
-  });
+  JSON.stringify(
+    [...graph.names.keys()]
+      .sort()
+      .map((key) => [
+        key,
+        graph.names.get(key),
+        [...(graph.edges.get(key) ?? [])].sort(([a], [b]) => (a < b ? -1 : 1)),
+      ]),
+  );
 
 const measure = async (size: FastAgainSize) => {
   const fixture = await createFastAgainFixture(size);

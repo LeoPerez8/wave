@@ -1,4 +1,5 @@
-import { IconChevronDown, IconPlus } from "@tabler/icons-react-native";
+import IconChevronDown from "@tabler/icons-react-native/IconChevronDown";
+import IconPlus from "@tabler/icons-react-native/IconPlus";
 
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import {

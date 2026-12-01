@@ -1,4 +1,4 @@
-import { IconPlayerPlay } from "@tabler/icons-react-native";
+import IconPlayerPlay from "@tabler/icons-react-native/IconPlayerPlay";
 import { View } from "react-native";
 
 import { useThemeColor } from "@/theme/useThemeColor";

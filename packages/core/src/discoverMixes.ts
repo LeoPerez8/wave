@@ -12,6 +12,7 @@ import { finishSteps } from "./buildSteps.ts";
  */
 
 import { splitCredit } from "./credits.ts";
+import { interned } from "./interned.ts";
 import type { BlendedDiscoverMix, DiscoverMixSong } from "./discoverMixLevels.ts";
 import type { ExplicitFlag } from "./explicit.ts";
 import type { MixRowId } from "./homeSections.ts";
@@ -168,20 +169,39 @@ export const playedFinder = (
 export function* playedFinderSteps(
   recordingKeys: readonly string[],
 ): Generator<void, (song: Pick<YtSong, "title" | "artists" | "album">) => boolean> {
-  const byTitle = new Map<string, PlayedRecording[]>();
+  const finder = growingPlayedFinder();
   for (const recording of recordingKeys) {
     yield;
-    const [album = "", albumArtist = "", title = ""] = recording.split(FIELD);
-    if (title === "") continue;
-    const key = playedTitle(title);
-    const recordings = byTitle.get(key) ?? [];
-    recordings.push({ album, artists: new Set(creditNames(albumArtist)) });
-    byTitle.set(key, recordings);
+    finder.add(recording);
   }
-  return (song) => {
+  return finder.played;
+}
+
+/**
+ * [playedFinder] over keys still arriving (#1588): [add] files a recording key, each once, and
+ * [played] finds it from then on, as a finder built over every key added finds it.
+ */
+export const growingPlayedFinder = () => {
+  const byTitle = new Map<string, PlayedRecording[]>();
+  const keys = new Set<string>();
+  // Each distinct credit is worked out once for the finder's life.
+  const libraryNames = interned((credit) => new Set(creditNames(credit)));
+  const songNames = interned(creditNames);
+  const add = (recording: string): void => {
+    if (keys.has(recording)) return;
+    keys.add(recording);
+    const [album = "", albumArtist = "", title = ""] = recording.split(FIELD);
+    if (title === "") return;
+    const key = playedTitle(title);
+    const recordings = byTitle.get(key);
+    const played = { album, artists: libraryNames(albumArtist) };
+    if (recordings === undefined) byTitle.set(key, [played]);
+    else recordings.push(played);
+  };
+  const played = (song: Pick<YtSong, "title" | "artists" | "album">): boolean => {
     const recordings = byTitle.get(playedTitle(normalizeSearchText(song.title)));
     if (recordings === undefined) return false;
-    const artists = song.artists.flatMap(creditNames);
+    const artists = song.artists.flatMap((credit) => songNames(credit));
     const album = song.album === null ? "" : identityKey(song.album);
     return recordings.some(
       (recording) =>
@@ -189,7 +209,8 @@ export function* playedFinderSteps(
         (album !== "" && recording.album === album),
     );
   };
-}
+  return { add, played, keys: keys as ReadonlySet<string> };
+};
 
 /** A song of YouTube Music's radio, which plays music videos too. */
 export interface DiscoverRadioSong extends YtSong {

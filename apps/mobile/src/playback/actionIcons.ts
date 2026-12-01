@@ -1,45 +1,43 @@
-import {
-  IconArrowForwardUp,
-  IconArrowsShuffle,
-  IconCalendarEvent,
-  IconCircleCheck,
-  IconCircleMinus,
-  IconCirclesRelation,
-  IconCrop,
-  IconDeviceFloppy,
-  IconDisc,
-  IconDoorExit,
-  IconDownload,
-  IconExternalLink,
-  IconLink,
-  IconListCheck,
-  IconMicrophone2,
-  IconMusicSearch,
-  IconPencil,
-  IconPhotoEdit,
-  IconPhotoOff,
-  IconPlayerPause,
-  IconPlayerPlay,
-  IconPlaylistAdd,
-  IconPlaylistX,
-  IconRefresh,
-  IconRowInsertBottom,
-  IconSearch,
-  IconShare3,
-  IconSparkles,
-  IconStar,
-  IconStarOff,
-  IconTicket,
-  IconTrash,
-  IconTrashX,
-  IconX,
-  IconUser,
-  IconUserPlus,
-  IconUsers,
-  IconUsersGroup,
-  IconUsersMinus,
-  IconZzz,
-} from "@tabler/icons-react-native";
+import IconArrowForwardUp from "@tabler/icons-react-native/IconArrowForwardUp";
+import IconArrowsShuffle from "@tabler/icons-react-native/IconArrowsShuffle";
+import IconCalendarEvent from "@tabler/icons-react-native/IconCalendarEvent";
+import IconCircleCheck from "@tabler/icons-react-native/IconCircleCheck";
+import IconCircleMinus from "@tabler/icons-react-native/IconCircleMinus";
+import IconCirclesRelation from "@tabler/icons-react-native/IconCirclesRelation";
+import IconCrop from "@tabler/icons-react-native/IconCrop";
+import IconDeviceFloppy from "@tabler/icons-react-native/IconDeviceFloppy";
+import IconDisc from "@tabler/icons-react-native/IconDisc";
+import IconDoorExit from "@tabler/icons-react-native/IconDoorExit";
+import IconDownload from "@tabler/icons-react-native/IconDownload";
+import IconExternalLink from "@tabler/icons-react-native/IconExternalLink";
+import IconLink from "@tabler/icons-react-native/IconLink";
+import IconListCheck from "@tabler/icons-react-native/IconListCheck";
+import IconMicrophone2 from "@tabler/icons-react-native/IconMicrophone2";
+import IconMusicSearch from "@tabler/icons-react-native/IconMusicSearch";
+import IconPencil from "@tabler/icons-react-native/IconPencil";
+import IconPhotoEdit from "@tabler/icons-react-native/IconPhotoEdit";
+import IconPhotoOff from "@tabler/icons-react-native/IconPhotoOff";
+import IconPlayerPause from "@tabler/icons-react-native/IconPlayerPause";
+import IconPlayerPlay from "@tabler/icons-react-native/IconPlayerPlay";
+import IconPlaylistAdd from "@tabler/icons-react-native/IconPlaylistAdd";
+import IconPlaylistX from "@tabler/icons-react-native/IconPlaylistX";
+import IconRefresh from "@tabler/icons-react-native/IconRefresh";
+import IconRowInsertBottom from "@tabler/icons-react-native/IconRowInsertBottom";
+import IconSearch from "@tabler/icons-react-native/IconSearch";
+import IconShare3 from "@tabler/icons-react-native/IconShare3";
+import IconSparkles from "@tabler/icons-react-native/IconSparkles";
+import IconStar from "@tabler/icons-react-native/IconStar";
+import IconStarOff from "@tabler/icons-react-native/IconStarOff";
+import IconTicket from "@tabler/icons-react-native/IconTicket";
+import IconTrash from "@tabler/icons-react-native/IconTrash";
+import IconTrashX from "@tabler/icons-react-native/IconTrashX";
+import IconUser from "@tabler/icons-react-native/IconUser";
+import IconUserPlus from "@tabler/icons-react-native/IconUserPlus";
+import IconUsers from "@tabler/icons-react-native/IconUsers";
+import IconUsersGroup from "@tabler/icons-react-native/IconUsersGroup";
+import IconUsersMinus from "@tabler/icons-react-native/IconUsersMinus";
+import IconX from "@tabler/icons-react-native/IconX";
+import IconZzz from "@tabler/icons-react-native/IconZzz";
 import type {
   DiscoverMixAction,
   ItemAction,

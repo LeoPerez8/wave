@@ -1,10 +1,8 @@
-import {
-  IconDisc,
-  IconDiscFilled,
-  IconTicket,
-  IconTicketFilled,
-  IconUserMinus,
-} from "@tabler/icons-react-native";
+import IconDisc from "@tabler/icons-react-native/IconDisc";
+import IconDiscFilled from "@tabler/icons-react-native/IconDiscFilled";
+import IconTicket from "@tabler/icons-react-native/IconTicket";
+import IconTicketFilled from "@tabler/icons-react-native/IconTicketFilled";
+import IconUserMinus from "@tabler/icons-react-native/IconUserMinus";
 import {
   followIconLegend,
   followLevelIcons,

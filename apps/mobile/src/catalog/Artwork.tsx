@@ -1,4 +1,4 @@
-import { IconMusic } from "@tabler/icons-react-native";
+import IconMusic from "@tabler/icons-react-native/IconMusic";
 import { sizedCoverUrls } from "@wave/core";
 import { Image } from "expo-image";
 import { useState } from "react";

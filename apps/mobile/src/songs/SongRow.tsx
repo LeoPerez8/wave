@@ -1,10 +1,8 @@
-import {
-  IconCircle,
-  IconCircleCheckFilled,
-  IconCircleArrowDownFilled,
-  IconFileOff,
-  IconStarFilled,
-} from "@tabler/icons-react-native";
+import IconCircle from "@tabler/icons-react-native/IconCircle";
+import IconCircleArrowDownFilled from "@tabler/icons-react-native/IconCircleArrowDownFilled";
+import IconCircleCheckFilled from "@tabler/icons-react-native/IconCircleCheckFilled";
+import IconFileOff from "@tabler/icons-react-native/IconFileOff";
+import IconStarFilled from "@tabler/icons-react-native/IconStarFilled";
 import { swipeActionLabels, type RowMenuAction, type RowSwipeSide } from "@wave/core";
 import * as Haptics from "expo-haptics";
 import { memo, useCallback, useMemo, type ReactNode } from "react";

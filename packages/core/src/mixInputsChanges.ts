@@ -23,6 +23,8 @@ export interface MixInputsStale {
   readonly playlists: MixInputsItems;
   /** The songs streamed before streamed plays were recorded. */
   readonly streamed: boolean;
+  /** The streamed plays alone (a streamed song played, #1588); `plays: true` reads them too. */
+  readonly streamedPlays: boolean;
 }
 
 /** Nothing to read again. */
@@ -31,6 +33,7 @@ export const MIX_INPUTS_KEPT: MixInputsStale = {
   plays: false,
   playlists: false,
   streamed: false,
+  streamedPlays: false,
 };
 
 const withItems = (items: MixInputsItems, ids: readonly number[] | undefined): MixInputsItems => {
@@ -53,7 +56,9 @@ export const mixInputsAfter = (stale: MixInputsStale, change: LibraryChange): Mi
         playlists: change.scanned === true ? stale.playlists : true,
       };
     case "plays":
-      return { ...stale, plays: withItems(stale.plays, change.ids) };
+      return change.streamedOnly === true && change.ids === undefined
+        ? { ...stale, streamedPlays: true }
+        : { ...stale, plays: withItems(stale.plays, change.ids) };
     case "playlists":
       return { ...stale, playlists: withItems(stale.playlists, change.ids) };
     case "streamed":
@@ -70,6 +75,7 @@ export const MIX_INPUTS_STALE: MixInputsStale = {
   plays: true,
   playlists: true,
   streamed: true,
+  streamedPlays: true,
 };
 
 /** What [a] and [b] read again together (a read that didn't end gives its own back). */
@@ -81,8 +87,13 @@ export const mixInputsJoined = (a: MixInputsStale, b: MixInputsStale): MixInputs
       ? a.playlists
       : withItems(a.playlists, b.playlists === true ? undefined : b.playlists),
   streamed: a.streamed || b.streamed,
+  streamedPlays: a.streamedPlays || b.streamedPlays,
 });
 
 /** Whether [stale] reads nothing again. */
 export const mixInputsKept = (stale: MixInputsStale): boolean =>
-  !stale.tracks && stale.plays === false && stale.playlists === false && !stale.streamed;
+  !stale.tracks &&
+  stale.plays === false &&
+  stale.playlists === false &&
+  !stale.streamed &&
+  !stale.streamedPlays;

@@ -70,9 +70,9 @@ test("2,531 Tracks and 900 artists finish paging, refill a Magic Queue online, a
     let pages = 0;
     const reads = {
       ...store,
-      mixSongs: Effect.suspend(() => {
+      mixSongsInOrder: Effect.suspend(() => {
         pages++;
-        return store.mixSongs;
+        return store.mixSongsInOrder;
       }),
     };
     const indexes = snapshotRead(readMixInputs(reads, between, now), {
@@ -123,7 +123,7 @@ test("2,531 Tracks and 900 artists finish paging, refill a Magic Queue online, a
 
       const profileOf = libraryGenreProfiles(library);
       const page = { id: "seed", artists: [artist.name], songs: radioSongs(artist.name, "radio") };
-      addCandidates(db, { seed: artist.name, songs: page.songs }, now);
+      addCandidates(db, { seeds: [artist.name], songs: page.songs }, now);
       const batch = radioRankingBatch(
         rankRadioSongs({ artists: [artist.name] }, { pages: [page], profileOf }),
         { size: 9, newMusicShare: 1 },
@@ -133,7 +133,7 @@ test("2,531 Tracks and 900 artists finish paging, refill a Magic Queue online, a
       for (const played of library.topArtists)
         addCandidates(
           db,
-          { seed: played.name, songs: radioSongs(played.name, String(played.id)) },
+          { seeds: [played.name], songs: radioSongs(played.name, String(played.id)) },
           now,
         );
       const graph = await runTestPromise(readArtistGraph(store, between));
@@ -216,9 +216,9 @@ test("scan writes while a playlist reads neither fail nor restart its read; the 
     const source = observePlaylistRecommendationInputs(
       {
         ...store,
-        mixSongs: Effect.suspend(() => {
+        mixSongsInOrder: Effect.suspend(() => {
           songPasses++;
-          return store.mixSongs;
+          return store.mixSongsInOrder;
         }),
       },
       Effect.promise(async () => {

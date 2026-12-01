@@ -6,6 +6,7 @@ import {
   libraryFinder,
   libraryMatcher,
   parseTrackId,
+  recordingMatches,
   ytSongArtist,
   ytSongCredit,
   ytTrackId,
@@ -231,5 +232,33 @@ describe("YT Music song ids", () => {
 
   test("anything else is no track", () => {
     for (const id of ["", "yt:", "abc", "4.5", "-3"]) assert.equal(parseTrackId(id), null, id);
+  });
+});
+
+describe("libraryFinder over songs sharing credits", () => {
+  test("matches every song as comparing it with each Library song on its own does", () => {
+    const credits = [
+      "Calvin Harris feat. Rihanna",
+      "Rihanna",
+      "Florence + Jamie xx",
+      "Simon & Garfunkel",
+      "Unknown Artist",
+      "",
+    ];
+    const titles = ["Hold On", "This Is What You Came For", "Numb (feat. X)"];
+    const library = credits.flatMap((artist, a) =>
+      titles.map((title, t) => ({ title, artist, durationMs: 200_000 + 1000 * ((a + t) % 4) })),
+    );
+    const find = libraryFinder(library);
+    for (const round of [1, 2])
+      for (const credit of credits)
+        for (const title of titles) {
+          const song = { title, artists: [credit, "Jamie xx"], durationMs: 201_000 };
+          assert.deepEqual(
+            find(song),
+            library.find((key) => recordingMatches(key, song)) ?? null,
+            `${title} by ${credit} (round ${round})`,
+          );
+        }
   });
 });

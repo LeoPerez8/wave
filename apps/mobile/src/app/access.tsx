@@ -1,6 +1,6 @@
 import { useLocalisation } from "@/localisation/localisation";
 import { useScreenContent } from "@/lib/screenTiming";
-import { IconFolderOpen } from "@tabler/icons-react-native";
+import IconFolderOpen from "@tabler/icons-react-native/IconFolderOpen";
 import { ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 

@@ -1,4 +1,5 @@
 import {
+  EVERY_PLAY,
   followSuggestionsWindow,
   lightListener,
   type FollowSuggestionPlays,
@@ -38,7 +39,7 @@ const readPlayed = libraryQuery(
       const now = Date.now();
       return Effect.all({
         recent: store.playedArtistTotals(followSuggestionsWindow(now)),
-        allTime: store.playedArtistTotals({ from: null, to: now }),
+        allTime: store.playedArtistTotals(EVERY_PLAY),
       });
     }).pipe(
       Effect.flatMap(({ recent, allTime }) => {

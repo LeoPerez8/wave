@@ -13,6 +13,7 @@ import * as Effect from "effect/Effect";
 import { runTestPromise } from "../lib/steppedTesting.ts";
 
 import type { ArtistGraphReads } from "./artistGraph.ts";
+import { graphPlaysAfterOf } from "./graphPlaysTesting.ts";
 import { shareRecommendationSnapshot } from "./sharedRecommendationSnapshot.ts";
 
 const song = (videoId: string, artist: string, seed: string): CatalogSong => ({
@@ -56,21 +57,22 @@ const fixture = (catalog: CatalogSong[] = [song("p1", "Portishead", "Massive Att
       }),
     ytArtistSimilar: Effect.succeed([]),
     mixCreditNames: Effect.succeed([]),
-    graphPlays: Effect.suspend(() => {
-      reads.graphPlays++;
-      const plays = [
-        {
-          startedAt: 0,
-          listenedMs: 180_000,
-          endReason: "completed" as const,
-          artists: ["Massive Attack"],
-        },
-      ];
-      if (!hold) return Effect.succeed(plays);
-      return Effect.callback<typeof plays>((resume) => {
-        held = () => resume(Effect.succeed(plays));
-      });
-    }),
+    graphPlaysAfter: (after) =>
+      Effect.suspend(() => {
+        reads.graphPlays++;
+        const plays = graphPlaysAfterOf([
+          {
+            startedAt: 0,
+            listenedMs: 180_000,
+            endReason: "completed" as const,
+            artists: ["Massive Attack"],
+          },
+        ])(after);
+        if (!hold) return Effect.succeed(plays);
+        return Effect.callback<typeof plays>((resume) => {
+          held = () => resume(Effect.succeed(plays));
+        });
+      }),
   };
   const snapshot = shareRecommendationSnapshot({
     library: Effect.sync(() => ({ read: ++reads.library })),
@@ -150,7 +152,8 @@ describe("the shared recommendation snapshot", () => {
     const refreshed = await runTestPromise(snapshot.get);
     assert.equal(refreshed.library, first.library, "a catalog write doesn't reach the Library");
     assert.notEqual(refreshed.graph, first.graph);
-    assert.deepEqual(reads, { library: 1, catalog: 2, graphPlays: 2, graphCatalog: 0 });
+    // The graph takes in the catalog's new songs; the plays it took in stay (#1587).
+    assert.deepEqual(reads, { library: 1, catalog: 2, graphPlays: 1, graphCatalog: 0 });
     snapshot.dispose();
   });
 
@@ -162,7 +165,7 @@ describe("the shared recommendation snapshot", () => {
       graphRadioPage: () => Effect.succeed({ rows: [], next: null }),
       ytArtistSimilar: Effect.succeed([]),
       mixCreditNames: Effect.succeed([]),
-      graphPlays: Effect.succeed([]),
+      graphPlaysAfter: (after) => Effect.succeed(graphPlaysAfterOf([])(after)),
     };
     const snapshot = shareRecommendationSnapshot({
       library: Effect.succeed({}),
@@ -210,7 +213,7 @@ test("peek returns cold inputs immediately and retains the last completed values
         graphRadioPage: () => Effect.succeed({ rows: [], next: null }),
         ytArtistSimilar: Effect.succeed([]),
         mixCreditNames: Effect.succeed([]),
-        graphPlays: Effect.succeed([]),
+        graphPlaysAfter: (after) => Effect.succeed(graphPlaysAfterOf([])(after)),
       }),
       start: Effect.void,
       between: Effect.void,

@@ -5,7 +5,7 @@ import { libraryQueryHasContent } from "./sharedQueries";
 import { LibraryReadFeedback } from "./LibraryReadFeedback";
 import { LegendList, type LegendListRef } from "@legendapp/list/react-native";
 import { useScrollToTop } from "expo-router";
-import { IconStack2 } from "@tabler/icons-react-native";
+import IconStack2 from "@tabler/icons-react-native/IconStack2";
 import {
   albumFindText,
   artistFindText,

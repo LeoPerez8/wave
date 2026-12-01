@@ -10,15 +10,14 @@ import {
   readPlaylistYtSong,
   type YtAlbumSong,
 } from "@wave/core";
-import { gt, sql, type SQL } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 import { chunks } from "./chunks.ts";
 import { readCredits } from "./credits.ts";
 import type { LibraryDatabase } from "./database.ts";
 import { decodedRows } from "./offThreadReads.ts";
-import { tracks } from "./schema.ts";
 import { streamedTrack } from "./stats.ts";
 import { streamedSongsOf } from "./streamedSongs.ts";
-import { trackQuery } from "./tracks.ts";
+import { songRows } from "./tracks.ts";
 import type { ArtistRow } from "../types.ts";
 
 /** Rows of a page reader's page; null reads past the cursor to the end. */
@@ -64,30 +63,80 @@ export const mixSongsPage = (
   { genres = true }: { readonly genres?: boolean } = {},
   rows: Rows = 128,
 ) => {
-  const query = trackQuery(db).where(gt(tracks.id, after)).orderBy(tracks.id);
-  const songs = (rows === null ? query : query.limit(rows)).all();
+  const songs = songRows(
+    db,
+    "library",
+    sql`WHERE "tracks"."id" > ${after} ORDER BY "tracks"."id" ${limited(rows)}`,
+  );
   if (!genres) return songs;
   const end = songs.at(-1)?.id;
   if (end === undefined) return songs;
-  const tagged = new Map(
+  return withGenres(
+    db,
+    songs,
+    rows === null
+      ? sql`SELECT id, genres FROM tracks WHERE genres IS NOT NULL ORDER BY id`
+      : sql`SELECT id, genres FROM tracks WHERE id > ${after} AND id <= ${end} ORDER BY id`,
+  );
+};
+
+/** [songs] with the multi-value genre tags [tagged] reads (`id`, `genres`) on those that have some. */
+const withGenres = (db: LibraryDatabase, songs: ReturnType<typeof songRows>, tagged: SQL) => {
+  const genres = new Map(
     db
-      .all<{ id: number; genres: string | null }>(
-        rows === null
-          ? sql`SELECT id, genres FROM tracks WHERE genres IS NOT NULL ORDER BY id`
-          : sql`SELECT id, genres FROM tracks WHERE id > ${after} AND id <= ${end} ORDER BY id`,
-      )
+      .all<{ id: number; genres: string | null }>(tagged)
       .map((row) => [row.id, readStoredGenres(row.genres)]),
   );
   return songs.map((song) => {
-    const values = tagged.get(song.id);
+    const values = genres.get(song.id);
     return values === undefined || values.length === 0 ? song : { ...song, genres: values };
   });
+};
+
+/**
+ * Every Library song as `mixSongs` gives them, in the song list's order (title, artist, path,
+ * each BINARY, then id): SQLite orders them, where Home's mix inputs sorted a copy (#1588).
+ */
+export const mixSongsInOrder = (db: LibraryDatabase) =>
+  withGenres(
+    db,
+    songRows(
+      db,
+      "library",
+      sql`ORDER BY "tracks"."title_sort", "artists"."sort", "tracks"."path", "tracks"."id"`,
+    ),
+    sql`SELECT id, genres FROM tracks WHERE genres IS NOT NULL`,
+  );
+
+/**
+ * The song list as `listSongs` read it ([songs]) with `mixSongs`' genre tags, in
+ * `mixSongsInOrder`'s order: songs tied on title, artist and path go by id. Home's mix inputs
+ * take the shared song list this way when no write came after it (#1588).
+ */
+export const mixSongsOfList = (db: LibraryDatabase, songs: ReturnType<typeof songRows>) =>
+  withGenres(db, tiedById(songs), sql`SELECT id, genres FROM tracks WHERE genres IS NOT NULL`);
+
+/** [songs] (in the song list's order) with each run tied on title, artist and path by id. */
+const tiedById = (songs: ReturnType<typeof songRows>) => {
+  const tied = (a: (typeof songs)[number], b: (typeof songs)[number]) =>
+    a.titleSort === b.titleSort && a.artistSort === b.artistSort && a.path === b.path;
+  let out: typeof songs | null = null;
+  for (let start = 0; start < songs.length;) {
+    let end = start + 1;
+    while (end < songs.length && tied(songs[start]!, songs[end]!)) end++;
+    if (end - start > 1) {
+      out ??= [...songs];
+      const run = out.slice(start, end).sort((a, b) => a.id - b.id);
+      out.splice(start, run.length, ...run);
+    }
+    start = end;
+  }
+  return out ?? songs;
 };
 /** Every Library song, as `mixSongsPage` gives them page by page. */
 export const mixSongs = (db: LibraryDatabase, options: { readonly genres?: boolean } = {}) =>
   mixSongsPage(db, 0, options, null);
-export const mixArtistsPage = (db: LibraryDatabase, after: number, rows: Rows = 128): ArtistRow[] =>
-  db.all<ArtistRow>(sql`
+const mixArtistsWhere = (after: number, order: SQL): SQL => sql`
   SELECT a.id, a.name, a.sort,
     (SELECT count(*) FROM albums WHERE album_artist_id = a.id) AS albumCount,
     (SELECT count(*) FROM (
@@ -100,9 +149,14 @@ export const mixArtistsPage = (db: LibraryDatabase, after: number, rows: Rows = 
   WHERE a.id > ${after} AND (
     EXISTS(SELECT 1 FROM track_artists WHERE artist_id = a.id)
     OR EXISTS(SELECT 1 FROM album_artists aa JOIN tracks t ON t.album_id = aa.album_id WHERE aa.artist_id = a.id)
-  ) ORDER BY a.id ${limited(rows)}`);
+  ) ${order}`;
+export const mixArtistsPage = (db: LibraryDatabase, after: number, rows: Rows = 128): ArtistRow[] =>
+  db.all<ArtistRow>(mixArtistsWhere(after, sql`ORDER BY a.id ${limited(rows)}`));
 /** Every artist with a song, as `mixArtistsPage` gives them page by page. */
 export const mixArtists = (db: LibraryDatabase): ArtistRow[] => mixArtistsPage(db, 0, null);
+/** Every artist with a song as `mixArtists` gives them, by sort name (BINARY) then id (#1588). */
+export const mixArtistsInOrder = (db: LibraryDatabase): ArtistRow[] =>
+  db.all<ArtistRow>(mixArtistsWhere(0, sql`ORDER BY a.sort, a.id`));
 export interface MixHistoryRow {
   readonly id: number;
   readonly trackId: number;

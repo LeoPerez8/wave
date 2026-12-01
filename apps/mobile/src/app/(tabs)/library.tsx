@@ -2,7 +2,7 @@ import { useRenderCost } from "@/lib/renderCost";
 import { useScreenContent } from "@/lib/screenTiming";
 import { useFocusEffect } from "expo-router";
 import { useCallback } from "react";
-import { IconStack2 } from "@tabler/icons-react-native";
+import IconStack2 from "@tabler/icons-react-native/IconStack2";
 import type { HomeSectionId } from "@wave/core";
 import { router } from "@/lib/timingRouter";
 

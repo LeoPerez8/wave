@@ -50,6 +50,11 @@ export interface LibraryChange {
    * song it lands can take over entries.
    */
   readonly scanned?: boolean;
+  /**
+   * `plays` written of streamed songs only (#1588): no Library song's plays, so what sums
+   * those (their totals, recording keys and credits) stays as it is.
+   */
+  readonly streamedOnly?: boolean;
 }
 
 /**

@@ -287,3 +287,34 @@ test("a disliked song, a file or a playlist's entry, is never drawn", async () =
     closeTestDatabase(db);
   }
 });
+
+test("at the middle Popularity the playlists' videos come as a sample, and no popularity is read", async () => {
+  const db = await openTestDatabase();
+  try {
+    const store = await loadLibraryStore(root, db);
+    const videos = Array.from({ length: 300 }, (_, i) => `v${i}`);
+    await Effect.runPromise(store.createPlaylist("Liked Songs", videos.map(streamed)));
+    for (const id of videos.slice(0, 4))
+      Effect.runSync(store.recordPlay(play(`yt:${id}`), false, { ...ytSong(id), albumId: null }));
+    const unread = {
+      entryVideoIds: Effect.die("the whole pool isn't read"),
+      popularity: Effect.die("no popularity at the middle step"),
+      levels: () => ({ level: 3 as const, popularity: 3 as const }),
+    };
+    const read = magicQueuePagesRead(Math.random, fresh);
+    const measured = traceQueries(db, () => Effect.runSync(read.read(store, unread)));
+    const pages = seedIds(measured.result);
+    assert.deepEqual(
+      pages.map((page) => page.length),
+      [9, 9, 9],
+    );
+    assert.equal(new Set(pages.flat()).size, 27);
+    assert.equal(pages.flat().filter((id) => videos.slice(0, 4).includes(id as string)).length, 4);
+    const most = Math.max(...measured.queries.map((query) => query.rows));
+    assert.ok(most <= 27, `a read returned ${most} rows`);
+    // A re-read keeps the pages, its shown videos asked of the pool.
+    assert.deepEqual(seedIds(Effect.runSync(read.read(store, unread))), pages);
+  } finally {
+    closeTestDatabase(db);
+  }
+});

@@ -5,7 +5,7 @@ import {
   type PlaylistSongSort,
   type ReleaseAnswer,
 } from "@wave/core";
-import { IconArrowsSort } from "@tabler/icons-react-native";
+import IconArrowsSort from "@tabler/icons-react-native/IconArrowsSort";
 import { IconButton } from "@/components/IconButton";
 import { EntryRow } from "@/catalog/EntryRow";
 import { CardEntries } from "@/overlay/CardEntries";

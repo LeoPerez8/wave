@@ -1,5 +1,5 @@
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
-import { IconArrowsShuffle } from "@tabler/icons-react-native";
+import IconArrowsShuffle from "@tabler/icons-react-native/IconArrowsShuffle";
 import { entryDivider, shuffleLineShows, type ShuffleKind } from "@wave/core";
 import { View } from "react-native";
 

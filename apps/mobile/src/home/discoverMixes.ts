@@ -5,6 +5,7 @@ import {
   artistMixSeedsSteps,
   blendDiscoverMix,
   discoverMixKeep,
+  discoverMixesNewVideos,
   discoverMixCaption,
   discoverMixRowsToBuild,
   discoverMixesBuilt,
@@ -76,13 +77,13 @@ import {
 import { homeRecommendationSnapshot as recommendationSnapshot } from "./recommendationSnapshot";
 import { homeTurnOf } from "./homeWork";
 import { buildHomeMixes } from "./homeMixBuild";
-import { refreshKnownVideos, sharedKnownVideos, useKnownVideos } from "./mixKnown";
+import { askKnownVideosOf, refreshKnownVideos, useKnownVideos } from "./mixKnown";
 import { noteMixesShown } from "./mixPreDownload";
 import { similarOffline, withSimilar } from "./similarArtists";
 import { chartArtists } from "./ytChart";
 import { artistRadioCacheId } from "./cachedArtistRadio";
 import { mixRadioPages, readMixArtistRadio } from "./mixArtistRadio";
-import { readMixRadios } from "./mixRadioReads";
+import { mixRadioCacheIds, readMixRadios } from "./mixRadioReads";
 import { readMixBuildLibrary } from "./mixBuildLibrary";
 import { sharedRead } from "@/lib/sharedRead";
 import { appLog } from "@/log/appLog";
@@ -92,6 +93,7 @@ import { forgetRenamedGenreMixes } from "./renamedGenreMixes";
 import { queueMixArtistGenres, type ArtistLookupMeter } from "./mixArtistGenreLookup";
 import { knownLibraryFinder } from "@/ytmusic/libraryFinder";
 import { createMixReranker, sameSliders } from "./mixRerank";
+import { rankingPopularity } from "@/library/radioPopularity";
 
 export type { MixSectionId } from "./discoverMixLevel";
 
@@ -112,16 +114,17 @@ const radioMixes = (
   live: boolean,
 ) =>
   Effect.gen(function* () {
+    // A rerank reads every seed's cached radio in one read (#1580).
+    const cached = live ? null : yield* mixRadioPages.getMany(mixRadioCacheIds(seeds));
     const pages = yield* readMixRadios(seeds, (artist) =>
-      live
+      cached === null
         ? readMixArtistRadio(artist)
-        : Effect.succeed(mixRadioPages.get(artistRadioCacheId(artist.name))),
+        : Effect.succeed(cached.get(artistRadioCacheId(artist.name)) ?? null),
     );
-    yield* inputs.matchRadios(pages.flat().flatMap((page) => page.songs));
+    const songs = pages.flat().flatMap((page) => page.songs);
+    yield* inputs.matchRadios(songs);
     const sliders = discoverSlidersNow();
-    const popularity = new Map(
-      inputs.catalog.map((entry) => [entry.song.videoId, 1 - 0.5 ** entry.radios.length]),
-    );
+    const popularityOf = yield* rankingPopularity(sliders.popularity, songs);
     const profileOf = (name: string) => inputs.profiles.profileOf(name) ?? lookedUpProfileOf(name);
     // A mix never brings a disliked song; one disliked after the build leaves as it's blended (`useBlend`).
     const disliked = yield* Effect.promise(currentDislikedSongs);
@@ -133,7 +136,7 @@ const radioMixes = (
           library: { ...inputs.library, graph: inputs.graph },
           taste: inputs.taste,
           profileOf,
-          popularityOf: (videoId) => popularity.get(videoId) ?? 0,
+          ...(popularityOf === undefined ? {} : { popularityOf }),
           disliked,
         },
         sliders,
@@ -150,6 +153,8 @@ const rankedAt = new WeakMap<DiscoverMixes, MixSliders>();
 /** Saves [built] as [id]'s mixes, with the sliders they were ranked at. */
 const saveBuilt = (id: MixSectionId, built: DiscoverMixes): void => {
   SECTIONS[id].saved.set(built);
+  // New mixes bring new songs to ask about (#1583).
+  refreshKnownVideos();
   reranker.saved(id, rankedAt.get(built) ?? null);
 };
 
@@ -159,10 +164,7 @@ const readMixBuildInputs = Effect.gen(function* () {
   const store = yield* LibraryStore;
   const { library, matchRadios } = yield* readMixBuildLibrary(
     snapshot.library,
-    {
-      ...store,
-      knownVideos: sharedKnownVideos.pipe(Effect.provideService(LibraryStore, store)),
-    },
+    store,
     recommendationTurnEffect,
     knownLibraryFinder(),
   );
@@ -170,7 +172,6 @@ const readMixBuildInputs = Effect.gen(function* () {
   return {
     library,
     matchRadios,
-    catalog: snapshot.catalog ?? [],
     graph: snapshot.graph,
     taste: latestTasteProfile(),
     profiles,
@@ -249,6 +250,7 @@ const reranker = createMixReranker<MixSectionId, DiscoverMixes>({
   save: (id, mixes) => {
     const mixSection = SECTIONS[id];
     mixSection.saved.set(mixes);
+    refreshKnownVideos();
     mixSection.shown.set(mixesShown(mixSection.shown.get(), mixes, Date.now()));
   },
 });
@@ -357,7 +359,7 @@ const genreMixInputs = Effect.gen(function* () {
         const live = timing !== undefined && online();
         const page = live
           ? yield* readMixArtistRadio(artist, timing.page).pipe(Effect.orElseSucceed(() => null))
-          : mixRadioPages.getFresh(id);
+          : yield* mixRadioPages.getFresh(id);
         if (page === null) return undefined;
         if (timing !== undefined) {
           if (!live) timing.page("cache");
@@ -568,6 +570,8 @@ const section = (key: string, nothingRetryMs: number, keepEmpty = false): MixSec
     key,
     read: (stored) => parseDiscoverMixes(stored, { keepEmpty }),
     write: (mixes) => (mixes === null ? null : storedDiscoverMixes(mixes)),
+    // Stringified and written on a later turn, not on the one that re-ranked or built them (#1582).
+    asyncWrite: true,
   }),
   nothingToBuildFrom: flag(`${key}.nothingToBuildFrom`),
   shown: persistedSetting<ShownMixes[]>({
@@ -596,6 +600,11 @@ const SECTIONS: Record<MixSectionId, MixSection> = {
   "artist-mixes": section("home.discoverMixes", 0),
   "genre-mixes": section("home.faithfulGenreMixes", RETRY_MS, true),
 };
+
+// A re-blend asks which of the saved mixes' new songs the owner knows now, not every video (#1583).
+askKnownVideosOf(() =>
+  discoverMixesNewVideos(Object.values(SECTIONS).map((section) => section.saved.get())),
+);
 
 /** The saved mix behind a queue's persisted Discover context, if it still exists. */
 export const savedDiscoverMixForContinuation = (id: string) => {
@@ -724,6 +733,7 @@ export const refreshMixes = (id: MixSectionId): void => {
           if (saved.get() !== built || building.get()) return;
           const undone = undoneMixRefresh(previous, built, Date.now());
           saved.set(undone);
+          refreshKnownVideos();
           // It was ranked at the sliders of its time, not known now: the next focus ranks it again.
           reranker.saved(id, null);
           shown.set(mixesShown(shown.get(), undone, Date.now()));

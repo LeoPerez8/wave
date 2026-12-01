@@ -1,19 +1,17 @@
-import {
-  IconBooks,
-  IconCircleMinus,
-  IconHistory,
-  IconCode,
-  IconDownload,
-  IconLayoutGrid,
-  IconPalette,
-  IconPlayerPlay,
-  IconQuote,
-  IconSwipe,
-  IconUser,
-  IconUserCheck,
-  IconVersions,
-  type Icon,
-} from "@tabler/icons-react-native";
+import type { Icon } from "@tabler/icons-react-native";
+import IconBooks from "@tabler/icons-react-native/IconBooks";
+import IconCircleMinus from "@tabler/icons-react-native/IconCircleMinus";
+import IconCode from "@tabler/icons-react-native/IconCode";
+import IconDownload from "@tabler/icons-react-native/IconDownload";
+import IconHistory from "@tabler/icons-react-native/IconHistory";
+import IconLayoutGrid from "@tabler/icons-react-native/IconLayoutGrid";
+import IconPalette from "@tabler/icons-react-native/IconPalette";
+import IconPlayerPlay from "@tabler/icons-react-native/IconPlayerPlay";
+import IconQuote from "@tabler/icons-react-native/IconQuote";
+import IconSwipe from "@tabler/icons-react-native/IconSwipe";
+import IconUser from "@tabler/icons-react-native/IconUser";
+import IconUserCheck from "@tabler/icons-react-native/IconUserCheck";
+import IconVersions from "@tabler/icons-react-native/IconVersions";
 import type { SettingsIcon } from "@wave/core";
 import { View } from "react-native";
 

@@ -206,6 +206,7 @@ test("DJ mood features read off the thread in one statement each, as the synchro
       (store: typeof here) => Effect.Effect<ReadonlyMap<string, unknown>, unknown>,
     ][] = [
       ["djMoodFeatures", (s) => s.djMoodFeatures([...videoIds, "not kept"])],
+      ["djCatalogMoodFeatures", (s) => s.djCatalogMoodFeatures()],
       ["djLibraryMoodFeatures", (s) => s.djLibraryMoodFeatures()],
     ];
     for (const [name, read] of reads) {

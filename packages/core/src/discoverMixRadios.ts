@@ -16,6 +16,7 @@ import {
   type DiscoverMixSeed,
   type DiscoverRadioSong,
 } from "./discoverMixes.ts";
+import { mixPoolIndexOfSteps, type MixPoolIndex } from "./mixPoolIndex.ts";
 
 /** A radio song as a mix keeps it. */
 type MixRadioSong = DiscoverRadioSong & { readonly albumId: string | null };
@@ -60,6 +61,12 @@ export function* discoverMixesOfRadiosSteps<S extends MixRadioSong, L extends Di
   const taken = new Set<string>();
   const takenFamiliar = { tracks: new Set<number>(), videos: new Set<string>() };
   const mixes: DiscoverMix[] = [];
+  // One index of the known songs by artist for every seed, kept with the inputs when it can be (#1586).
+  let index: MixPoolIndex | undefined;
+  if (reads.length > 0) {
+    index = yield* mixPoolIndexOfSteps(library, known.nonD, library.pool?.index);
+    if (library.pool !== undefined) library.pool.index = index;
+  }
   for (const { seed, radio, familiar: played = radio } of reads) {
     const kept = yield* discoverMixSongsSteps([radio], {
       known: known.known,
@@ -72,6 +79,7 @@ export function* discoverMixesOfRadiosSteps<S extends MixRadioSong, L extends Di
       library,
       taken: takenFamiliar,
       length: kept.length,
+      ...(index === undefined ? {} : { index }),
     });
     const mix = discoverMix(seed, kept, familiar);
     if (mix === null) continue;
