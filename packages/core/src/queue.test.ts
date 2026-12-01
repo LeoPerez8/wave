@@ -404,6 +404,14 @@ describe("Up Next editing", () => {
     const playing = start("a b c", 1);
     assert.equal(reduceQueue(playing, { type: "remove", key: keyOf(playing, "b") }).state, playing);
   });
+
+  test("removeEntries drops every listed entry in one step and keeps the current one playing", () => {
+    const playing = start("a b c d e", 1);
+    const keys = ["a", "b", "d", "e"].map((trackId) => keyOf(playing, trackId));
+    const { state } = reduceQueue(playing, { type: "removeEntries", keys });
+    assert.equal(show(state), "[b] c");
+    assert.equal(currentEntry(state)?.key, keyOf(playing, "b"));
+  });
 });
 
 /** A deterministic random source (Park–Miller), so shuffles are repeatable. */

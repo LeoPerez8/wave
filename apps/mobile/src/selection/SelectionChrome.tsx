@@ -3,7 +3,7 @@ import { useLocalisation } from "@/localisation/localisation";
 import IconDots from "@tabler/icons-react-native/IconDots";
 import { actionBarLabel, entryDivider, splitActionBar } from "@wave/core";
 import { memo } from "react";
-import { Text, View } from "react-native";
+import { Text, View, type StyleProp, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { grid } from "@/catalog/grid";
@@ -21,7 +21,13 @@ import { ACTION_ICONS, type ActionIcon } from "@/playback/actionIcons";
 import type { ActionItems } from "@/playback/actionTargets";
 import { useItemActions, type ActionEntry } from "@/playback/itemActions";
 
-import { endSelection, selectAllInList, useSelectedTarget, useSelectionSummary } from "./selection";
+import {
+  endSelection,
+  selectAllInList,
+  useIsSelecting,
+  useSelectedTarget,
+  useSelectionSummary,
+} from "./selection";
 
 /**
  * Buttons the bar has room for, More included. Primary actions and Delete may
@@ -92,7 +98,15 @@ function MoreCard({ entries, close }: { entries: readonly ActionEntry[]; close: 
   );
 }
 
-function ActionBar({ target, backdropId }: { target: ActionItems; backdropId: string }) {
+function ActionBar({
+  target,
+  backdropId,
+  bottom,
+}: {
+  target: ActionItems;
+  backdropId: string;
+  bottom: number | undefined;
+}) {
   const { language, strings } = useLocalisation();
   const insets = useSafeAreaInsets();
   const entries = useItemActions(target, { surface: "selection", finish: endSelection });
@@ -107,7 +121,7 @@ function ActionBar({ target, backdropId }: { target: ActionItems; backdropId: st
         style={{
           left: grid.margin,
           right: grid.margin,
-          bottom: insets.bottom + chrome.gap,
+          bottom: bottom ?? insets.bottom + chrome.gap,
           height: chrome.selectionBar,
         }}
       >
@@ -145,51 +159,63 @@ function ActionBar({ target, backdropId }: { target: ActionItems; backdropId: st
  * The floating glass selection bar, in place of the mini player and tab bar
  * while a list is selecting: the same actions as the items' long-press menu
  * (the shared list in `itemActions`), acting on the checked items in list
- * order, after which selection mode ends. Overflow goes behind More.
+ * order, after which selection mode ends. Overflow goes behind More. It sits
+ * [bottom] above its parent's foot, by default the screens' chrome gap over
+ * the system bar.
  */
-export function SelectionBar({ backdropId }: { backdropId: string }) {
+export function SelectionBar({ backdropId, bottom }: { backdropId: string; bottom?: number }) {
   const target = useSelectedTarget();
   if (target === null) return null;
-  return <ActionBar target={target} backdropId={backdropId} />;
+  return <ActionBar target={target} backdropId={backdropId} bottom={bottom} />;
 }
 
 /**
- * The top of the screen while a list is selecting: the count ("12 selected", "3 albums"), Select All
- * and Done, over the screen's own header.
+ * The selection's heading row: the count ("12 selected", "3 albums"), Select
+ * All and Done. Placed by its caller ([style]): the screens' header
+ * (`SelectionHeader`) or Now Playing's (`NowPlayingSelectionChrome`).
  */
-export function SelectionHeader() {
+export function SelectionHeaderRow({ style }: { style?: StyleProp<ViewStyle> }) {
   const { language, strings } = useLocalisation();
-  const insets = useSafeAreaInsets();
   const summary = useSelectionSummary();
   const target = useSelectedTarget();
   if (summary === null) return null;
   return (
     <View
+      className="flex-row items-center"
+      style={[{ minHeight: 48, paddingHorizontal: grid.margin, gap: grid.margin }, style]}
+    >
+      <Text
+        accessibilityRole="header"
+        accessibilityLiveRegion="polite"
+        numberOfLines={1}
+        className="flex-1 font-sans text-title3 font-medium text-foreground"
+      >
+        {/* Songs (and albums with songs) say "12 selected"; other kinds name themselves ("3 albums"). */}
+        {target === null || target.kind === "track" || target.kind === "mixed"
+          ? strings.settings.selected(formatNumber(language, summary.count), summary.count)
+          : strings.library.kindCounts[target.kind](target.items.length)}
+      </Text>
+      <TextButton
+        label={strings.settings.selectAll}
+        disabled={summary.all}
+        onPress={selectAllInList}
+      />
+      <TextButton label={strings.settings.done} onPress={endSelection} />
+    </View>
+  );
+}
+
+/** The top of the screen while a list is selecting: `SelectionHeaderRow` over the screen's own header. */
+export function SelectionHeader() {
+  const insets = useSafeAreaInsets();
+  const selecting = useIsSelecting();
+  if (!selecting) return null;
+  return (
+    <View
       className="absolute left-0 right-0 top-0 bg-background"
       style={{ paddingTop: insets.top + 4 }}
     >
-      <View
-        className="flex-row items-center"
-        style={{ minHeight: 48, paddingHorizontal: grid.margin, gap: grid.margin }}
-      >
-        <Text
-          accessibilityRole="header"
-          accessibilityLiveRegion="polite"
-          numberOfLines={1}
-          className="flex-1 font-sans text-title3 font-medium text-foreground"
-        >
-          {/* Songs (and albums with songs) say "12 selected"; other kinds name themselves ("3 albums"). */}
-          {target === null || target.kind === "track" || target.kind === "mixed"
-            ? strings.settings.selected(formatNumber(language, summary.count), summary.count)
-            : strings.library.kindCounts[target.kind](target.items.length)}
-        </Text>
-        <TextButton
-          label={strings.settings.selectAll}
-          disabled={summary.all}
-          onPress={selectAllInList}
-        />
-        <TextButton label={strings.settings.done} onPress={endSelection} />
-      </View>
+      <SelectionHeaderRow />
     </View>
   );
 }

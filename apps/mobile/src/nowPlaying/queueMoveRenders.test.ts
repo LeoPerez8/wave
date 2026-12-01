@@ -25,6 +25,11 @@ const reanimated = JSON.stringify(countingReanimated);
  */
 interface Scope {
   rows: string[];
+  /** Each song row's last props, by row key. */
+  props?: Record<string, Record<string, unknown>>;
+  /** The options the last song menu opened with. */
+  menu?: { onSelect?: () => void };
+  played?: string[];
   list?: Record<string, unknown>;
   queue: { state: QueueState | null; listeners: Set<() => void> };
 }
@@ -93,8 +98,10 @@ const [{ UpNextList }] = await loadWithStubs<[typeof import("./QueueView.tsx")]>
     "@/songs/SongRow": stubModule(`
       import { createElement } from ${react};
       const scope = ${shared};
-      export const SongRow = ({ rowKey, accessory }) => {
+      export const SongRow = (props) => {
+        const { rowKey, accessory } = props;
         scope.rows.push(rowKey);
+        (scope.props ??= {})[rowKey] = props;
         return createElement("view", null, accessory);
       };
     `),
@@ -128,10 +135,22 @@ const [{ UpNextList }] = await loadWithStubs<[typeof import("./QueueView.tsx")]>
       export const useMagicQueueLabel = () => null;
     `),
     "@/playback/actions": stubModule(`
-      export const cycleRepeat = () => {}, toggleShuffle = () => {}, playQueueEntry = () => {};
+      const scope = ${shared};
+      export const cycleRepeat = () => {}, toggleShuffle = () => {};
+      export const playQueueEntry = (key) => void (scope.played ??= []).push(key);
       export const removeQueueEntry = () => {}, moveQueueEntry = async () => {};
     `),
-    "@/playback/ActionsMenu": stubModule(`export const openQueuedSongActions = () => {};`),
+    "@/playback/ActionsMenu": stubModule(`
+      const scope = ${shared};
+      export const openQueuedSongActions = (trackId, options) => { scope.menu = options; };
+    `),
+    "@/overlay/back": stubModule(`export const addScreenBackHandler = () => () => {};`),
+    "@/chrome/chrome": stubModule(`export const chrome = { selectionBar: 64, gap: 8 };`),
+    "@/library/sectionSongs": stubModule(`export const songsWithIds = async () => [];`),
+    "@/playback/actionTargets": stubModule(
+      `export const tracksTarget = (items) => ({ kind: "track", items });`,
+    ),
+    "@/playback/songMenuTarget": stubModule(`export const songMenuTarget = () => null;`),
     "@/library/hooks": stubModule(`const none = []; export const useMissingSongs = () => none;`),
     "./hooks": stubModule(`const none = new Map(); export const useQueueTracks = () => none;`),
     "@/lib/renderCost": stubModule(`export const useRenderCost = () => {};`),
@@ -290,6 +309,41 @@ test("a long Up Next shows its first rows at once, then a few more a frame until
     for (let at = 1; at < seen.length && seen[at]! < 60; at++)
       assert.ok(seen[at]! - seen[at - 1]! <= 4, "each frame adds at most four songs");
     assert.equal(seen.at(-1), 60, "every row of Up Next ends up in the list");
+  } finally {
+    await act(() => renderer?.unmount());
+  }
+});
+
+test("Select on an Up Next row's menu checks it; then taps check rows, and no row offers X or a grip", async () => {
+  show(queueAt(0));
+  let renderer: ReactTestRenderer | undefined;
+  await act(() => {
+    renderer = create(
+      createElement(UpNextList, { bottomInset: 0, ground: {} as never, paneTop: 0 }),
+    );
+  });
+  try {
+    await drawAll();
+    const row = (key: string) => scope().props![key]!;
+    assert.notEqual(row("k2").accessory, undefined, "outside selection, a row has its X and grip");
+
+    scope().menu = undefined;
+    (row("k2").onLongPress as (key: string) => void)("k2");
+    const onSelect = scope().menu?.onSelect;
+    assert.ok(onSelect !== undefined, "an Up Next row's menu offers Select");
+    await act(() => onSelect());
+    assert.equal(row("k2").selecting, true);
+    assert.equal(row("k2").checked, true);
+    assert.equal(row("k3").checked, false);
+    assert.equal(row("k2").accessory, undefined);
+    assert.equal(row("k3").accessory, undefined);
+
+    scope().played = [];
+    await act(() => (row("k3").onPress as (key: string) => void)("k3"));
+    assert.equal(row("k3").checked, true, "a tap checks the row");
+    assert.deepEqual(scope().played, [], "and plays nothing");
+    const content = scope().list?.contentContainerStyle as { paddingBottom: number } | undefined;
+    assert.ok((content?.paddingBottom ?? 0) >= 64, "the last rows clear the selection bar");
   } finally {
     await act(() => renderer?.unmount());
   }

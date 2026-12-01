@@ -1457,3 +1457,34 @@ describe("Dislike", () => {
     assert.equal(catalogueOf("pt-BR").itemActions.labels.removeDislike, "Remover não gostei");
   });
 });
+
+describe("Up Next selection", () => {
+  const queued = { ...song(), upNext: true };
+
+  test("songs checked in Up Next lead with Remove from Queue and keep the usual bulk actions", () => {
+    const entries = names(itemActions(tracks([queued, queued], { surface: "selection" })));
+    assert.deepEqual(entries.slice(0, 4), [
+      "removeFromQueue",
+      "playNext",
+      "addToQueue",
+      "addToPlaylist",
+    ]);
+    assert.ok(entries.includes("favorite"));
+    assert.equal(ITEM_ACTION_LABELS.removeFromQueue, "Remove from Queue");
+    assert.equal(actionBarLabel("removeFromQueue"), "Remove");
+  });
+
+  test("Remove from Queue keeps its place on the bar however many actions there are", () => {
+    const entries = itemActions(tracks([queued, queued], { surface: "selection" }));
+    assert.equal(splitActionBar(entries, 2).bar[0]?.action, "removeFromQueue");
+  });
+
+  test("a song's menu and songs checked outside Up Next don't offer Remove from Queue", () => {
+    assert.ok(!names(itemActions(tracks([queued]))).includes("removeFromQueue"));
+    assert.ok(
+      !names(itemActions(tracks([queued, song()], { surface: "selection" }))).includes(
+        "removeFromQueue",
+      ),
+    );
+  });
+});

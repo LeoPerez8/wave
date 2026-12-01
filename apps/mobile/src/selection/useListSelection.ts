@@ -11,6 +11,7 @@ import {
   toggleInSelection,
   updateSelectionSource,
   useSelectionOf,
+  type SelectionPlace,
   type SelectionSource,
 } from "./selection";
 
@@ -36,17 +37,22 @@ export interface ListSelection<T> {
  * A list whose items come and go while selecting (Search, as the query
  * changes) gives `lookup`: checked items that leave it stay checked, and the
  * actions take them after the shown ones, in the order they were checked.
+ *
+ * A list in Now Playing gives `place: "nowPlaying"`: the sheet shows its
+ * header and bar, and closing the sheet ends it.
  */
 export function useListSelection<T>({
   items,
   keyOf,
   target,
   lookup,
+  place = "screen",
 }: {
   items: readonly T[] | (() => readonly T[]);
   keyOf: (item: T) => string;
   target: (selected: readonly T[]) => ActionItems | null;
   lookup?: ((key: string) => T | undefined) | undefined;
+  place?: SelectionPlace | undefined;
 }): ListSelection<T> {
   // A stable identity for this list, which no other list can share.
   const [owner] = useState(() => ({}));
@@ -81,8 +87,8 @@ export function useListSelection<T>({
   }, [owner, selecting]);
 
   const start = useCallback(
-    (item: T) => startSelection(owner, source, keyOf(item)),
-    [owner, source, keyOf],
+    (item: T) => startSelection(owner, source, keyOf(item), place),
+    [owner, source, keyOf, place],
   );
   const toggle = useCallback((item: T) => toggleInSelection(keyOf(item)), [keyOf]);
   const end = useCallback(() => endSelectionOf(owner), [owner]);
