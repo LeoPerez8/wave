@@ -1216,6 +1216,14 @@ export const BACKGROUND_JOBS: Record<string, { readonly turns: string }> = {
  * docs/performance/1358-frozen-tabs-memory.md.
  */
 export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
+  "home/ytAlbumSongCounts.ts#asked": {
+    bound:
+      "the YT Music albums Home shows whose count is being read now, each removed when its read ends",
+  },
+  "nowPlaying/QueueView.tsx#NO_LIBRARY_ROWS": {
+    bound: "an empty map shared as the no-rows value, never written",
+  },
+  "playback/mixedItems.ts#ownKinds": { bound: "the four item kinds, fixed" },
   "home/mixPreDownload.ts#shown": { bound: "one entry per Home mix section, a fixed few" },
   "home/mixArtistGenreLookup.ts#pending": {
     bound: "the genre builds' artists still to look up on Deezer, each removed once looked up",
