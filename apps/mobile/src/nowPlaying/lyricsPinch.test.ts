@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createElement, useEffect } from "react";
+import { type ComponentProps, type ComponentType, createElement, useEffect } from "react";
 import { act, create } from "react-test-renderer";
 
 import { loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts";
@@ -74,11 +74,14 @@ const render = async () => {
   function Lyrics({ onScale }: { onScale: (scale: { get: () => number }) => void }) {
     const scale = useLyricsScaleValue();
     useEffect(() => onScale(scale), [onScale, scale]);
-    return createElement(
-      PinchableLyrics,
-      { scale, scroll: {} as never, sungTop: null, linesTop: { get: () => 0 } as never },
-      null,
-    );
+    const props: Omit<ComponentProps<typeof PinchableLyrics>, "children"> = {
+      scale,
+      scroll: {} as never,
+      sungTop: null,
+      linesTop: { get: () => 0 } as never,
+    };
+    // The test renders no lines, so the pinch area gets no children.
+    return createElement(PinchableLyrics as ComponentType<typeof props>, props);
   }
   let renderer: ReturnType<typeof create> | undefined;
   await act(() => {
