@@ -39,7 +39,8 @@ export interface ListSelection<T> {
  * actions take them after the shown ones, in the order they were checked.
  *
  * A list in Now Playing gives `place: "nowPlaying"`: the sheet shows its
- * header and bar, and closing the sheet ends it.
+ * header and bar, and closing the sheet ends it. `selectAll: false` leaves
+ * Select All out of the header.
  */
 export function useListSelection<T>({
   items,
@@ -47,12 +48,15 @@ export function useListSelection<T>({
   target,
   lookup,
   place = "screen",
+  selectAll = true,
 }: {
   items: readonly T[] | (() => readonly T[]);
   keyOf: (item: T) => string;
   target: (selected: readonly T[]) => ActionItems | null;
   lookup?: ((key: string) => T | undefined) | undefined;
   place?: SelectionPlace | undefined;
+  /** False hides Select All (Home, whose selection spans its sections). */
+  selectAll?: boolean | undefined;
 }): ListSelection<T> {
   // A stable identity for this list, which no other list can share.
   const [owner] = useState(() => ({}));
@@ -69,8 +73,9 @@ export function useListSelection<T>({
       },
       keyOf,
       target,
+      selectAll,
     }),
-    [items, keyOf, target, lookup],
+    [items, keyOf, target, lookup, selectAll],
   );
 
   useEffect(() => () => endSelectionOf(owner), [owner]);

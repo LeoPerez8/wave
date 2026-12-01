@@ -29,6 +29,8 @@ export interface SelectionSource<T> {
    * the list still reads what they need (the bar shows once it has them).
    */
   readonly target: (selected: readonly T[]) => ActionItems | null;
+  /** False for a selection with no Select All (Home's, spread over its sections). */
+  readonly selectAll?: boolean | undefined;
 }
 
 /**
@@ -139,16 +141,23 @@ export const useSelectionOf = (owner: object): Selection<string> | null => {
   });
 };
 
-/** "N selected" and whether Select All has anything left to check; null outside selection mode. */
+/**
+ * "N selected", whether the list offers Select All, and whether it has
+ * anything left to check; null outside selection mode.
+ */
 export const useSelectionSummary = (): {
   readonly count: number;
+  readonly selectAll: boolean;
   readonly all: boolean;
 } | null => {
   const { owner, selection, source } = useSelectionState();
   if (owner === null || source === null) return null;
+  const selectAll = source.selectAll !== false;
   return {
     count: selectedCount(selection),
-    all: allSelected(selection, source.items(), source.keyOf),
+    selectAll,
+    // Without Select All, nothing reads the list to answer it.
+    all: selectAll && allSelected(selection, source.items(), source.keyOf),
   };
 };
 

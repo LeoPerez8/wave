@@ -22,9 +22,15 @@ import { showError } from "@/overlay/alert";
 import { MenuChoices } from "@/overlay/MenuChoices";
 import { openOverlay } from "@/overlay/overlay";
 import { playPlaylist } from "@/playback/actions";
-import { openAlbumActions, openPlaylistActions, openTrackActions } from "@/playback/ActionsMenu";
+import {
+  openAlbumActions,
+  openArtistActions,
+  openPlaylistActions,
+  openTrackActions,
+} from "@/playback/ActionsMenu";
 import {
   albumItem,
+  artistItem,
   onlineAlbumItem,
   playlistItem,
   trackItem,
@@ -89,7 +95,7 @@ const playMixAgain = async (context: PlayContext): Promise<void> => {
 const ytPlaylistHead = (id: string, song: RecentSong | null, fallback: string): YtListHead =>
   keptYtPlaylistHead(id) ?? { title: fallback, line: "", artworkUrl: songCover(song) ?? null };
 
-/** What a card can be selected as, if anything (an artist or a mix can't). */
+/** What a card can be selected as, if anything (a streamed-only artist or a mix can't). */
 const entryItem = (entry: RecentlyPlayedEntry, fallback: string): MixedItem | undefined => {
   switch (entry.kind) {
     case "playlist":
@@ -106,6 +112,8 @@ const entryItem = (entry: RecentlyPlayedEntry, fallback: string): MixedItem | un
       return "online" in entry.album ? onlineAlbumItem(entry.album) : albumItem(entry.album);
     case "song":
       return songItem(entry.song);
+    case "artist":
+      return "online" in entry.artist ? undefined : artistItem(entry.artist);
     default:
       return undefined;
   }
@@ -263,15 +271,25 @@ export function RecentlyPlayedShelf({
               />
             );
           }
-          case "artist":
+          case "artist": {
+            const { artist } = entry;
+            const onSelect = select(item);
             return (
               <PlayedArtistCard
                 key={key}
-                artist={entry.artist}
+                artist={artist}
                 size={COVER_ROW_TILE}
                 selecting={selecting}
+                checked={checked(item)}
+                onPress={selecting ? press(item, () => undefined) : undefined}
+                onLongPress={
+                  selecting || "online" in artist || onSelect === undefined
+                    ? undefined
+                    : () => openArtistActions(artist, { onSelect })
+                }
               />
             );
+          }
           case "song": {
             const { song } = entry;
             const context: PlayContext = { kind: SONG_PLAY_CONTEXT, id: entry.context.id };

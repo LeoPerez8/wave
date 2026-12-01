@@ -223,10 +223,16 @@ export function PlayedArtistCard({
   artist,
   size,
   selecting = false,
+  checked,
+  onPress,
+  onLongPress,
 }: {
   artist: PlayedArtist;
   size: number;
   selecting?: boolean;
+  checked?: boolean | undefined;
+  onPress?: (() => void) | undefined;
+  onLongPress?: (() => void) | undefined;
 }) {
   const row = usePlayedArtist(artist);
   return (
@@ -239,8 +245,9 @@ export function PlayedArtistCard({
         name={artist.name}
         artist={row.image}
         size={size}
-        onPress={selecting ? () => undefined : row.open}
-        onLongPress={selecting ? undefined : row.menu}
+        onPress={selecting ? (onPress ?? (() => undefined)) : (onPress ?? row.open)}
+        onLongPress={selecting ? undefined : (onLongPress ?? row.menu)}
+        checked={checked}
       />
     </View>
   );

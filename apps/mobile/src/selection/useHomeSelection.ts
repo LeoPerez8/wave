@@ -2,7 +2,7 @@ import { shownTiles } from "@wave/core";
 import { useCallback, useLayoutEffect, useMemo, useState } from "react";
 
 import type { ActionItems } from "@/playback/actionTargets";
-import { mixedItemKey, type MixedItem } from "@/playback/mixedItems";
+import { mixedItemKey, mixedTarget, type MixedItem } from "@/playback/mixedItems";
 import { perfCount } from "@/perf/perf";
 
 import { currentSelection } from "./selection";
@@ -13,8 +13,11 @@ const selecting = (): boolean => currentSelection().keys.size > 0;
 
 /**
  * One selection shared by Home's independently mounted sections. Each part
- * of Home that draws tiles reports them with `useHomeTiles`; Select All and
- * the actions take the tiles Home shows now, each as last drawn. A checked
+ * of Home that draws tiles reports them with `useHomeTiles`; the actions take
+ * the checked tiles in the order they were checked, each as last drawn. Tiles
+ * all of one kind (songs, albums, artists, playlists) get that kind's bar;
+ * kinds together get the mixed one (Core's `itemActions`). Home has no
+ * Select All. The Library's shelf, a Home section, has a selection of its own. A checked
  * tile that leaves Home (a mix refreshed away) stays checked as last seen.
  * Reporting computes no key: a return to Home reports every part again, and
  * keys are needed only once a selection reads the tiles (#1590).
@@ -27,13 +30,16 @@ export function useHomeSelection() {
       const item = available.get(key);
       return item === undefined ? [] : [item];
     });
-    return { kind: "mixed", items: ordered, readOnAction: true };
+    // One kind checked keeps its bar; kinds together plan from what Home shows and read on action.
+    const shared = mixedTarget(ordered);
+    return shared.kind === "mixed" ? { ...shared, readOnAction: true } : shared;
   }, []);
   const selection = useListSelection({
     items: tiles.items,
     keyOf: mixedItemKey,
     target,
     lookup: tiles.lookup,
+    selectAll: false,
   });
 
   // One object per selection change, as `useListSelection` gives, so memoized sections keep it.
