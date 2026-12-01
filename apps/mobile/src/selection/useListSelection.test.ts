@@ -104,11 +104,11 @@ test("selecting online artist songs settles when the page rebuilds its selection
     assert.equal(selection!.selecting, true);
     assert.equal(selection!.isChecked({ ytSong: songs[0]! }), true);
     assert.deepEqual(selected, { kind: "track", items: [{ ytSong: songs[0] }] });
-    assert.deepEqual(summary, { count: 1, all: false });
+    assert.deepEqual(summary, { count: 1, selectAll: true, all: false });
 
     act(() => selectAllInList());
     assert.equal(selection!.isChecked({ ytSong: songs[1]! }), true);
-    assert.deepEqual(summary, { count: 2, all: true });
+    assert.deepEqual(summary, { count: 2, selectAll: true, all: true });
 
     act(() => selection.toggle({ ytSong: songs[0]! }));
     assert.deepEqual(selected, { kind: "track", items: [{ ytSong: songs[1] }] });
