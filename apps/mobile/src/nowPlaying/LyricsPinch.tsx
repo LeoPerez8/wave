@@ -4,6 +4,7 @@ import { useEffect, useMemo, type ReactNode } from "react";
 import { View } from "react-native";
 import { GestureDetector, usePinchGesture } from "react-native-gesture-handler";
 import Animated, {
+  makeMutable,
   scrollTo,
   useAnimatedStyle,
   useScrollOffset,
@@ -11,7 +12,7 @@ import Animated, {
   type AnimatedRef,
   type SharedValue,
 } from "react-native-reanimated";
-import { scheduleOnRN } from "react-native-worklets";
+import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 
 import { CELL } from "@/catalog/grid";
 import { setLyricsScale, useLyricsScale } from "@/settings/lyricsScale";
@@ -21,15 +22,29 @@ const LINE_FONT = { fontSize: 22, lineHeight: 28 } as const;
 const TRANSLATION_FONT = { fontSize: 16, lineHeight: 22 } as const;
 
 /**
+ * Whether a pinch is held on the lyrics: the fingers own the size until they
+ * leave. One for the app, as only one pinch can be held at a time; set as a
+ * pinch starts and ends, never per frame.
+ */
+const pinchHeld = makeMutable(false);
+
+/** Shows the kept size [kept] in [scale], unless a pinch is held. */
+const keep = (scale: SharedValue<number>, kept: number): void => {
+  "worklet";
+  if (!pinchHeld.get()) scale.set(kept);
+};
+
+/**
  * The lyrics' size while they show (docs/spec.md, "Lyrics size"): the kept
  * size, followed on the UI thread while a pinch is on. A size another phone
- * sends arrives here too, except mid-pinch.
+ * sends arrives here too, except mid-pinch: the pinch's own size is kept
+ * when the fingers leave.
  */
 export function useLyricsScaleValue(): SharedValue<number> {
   const kept = useLyricsScale();
   const scale = useSharedValue(kept);
   useEffect(() => {
-    scale.set(kept);
+    scheduleOnUI(keep, scale, kept);
   }, [kept, scale]);
   return scale;
 }
@@ -123,6 +138,7 @@ export function PinchableLyrics({
           ? { contentY: sung, screenY: sung - top, from: scale.get(), sung: true }
           : { contentY: top + event.focalY, screenY: event.focalY, from: scale.get(), sung: false };
         anchor.set(held);
+        pinchHeld.set(true);
         if (onPinchStart !== undefined) scheduleOnRN(onPinchStart, held.sung);
       }
       const step = lyricsScale(scale.get(), held.from * event.scale);
@@ -140,6 +156,7 @@ export function PinchableLyrics({
       const held = anchor.get();
       if (held === null) return;
       anchor.set(null);
+      pinchHeld.set(false);
       scheduleOnRN(setLyricsScale, scale.get());
       if (onPinchEnd !== undefined) scheduleOnRN(onPinchEnd, held.sung);
     },
