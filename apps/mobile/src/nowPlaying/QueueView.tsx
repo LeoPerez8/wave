@@ -339,6 +339,8 @@ type RowProps = {
   lifted: boolean;
   drag: DragRows;
   actions: QueueRowActions;
+  /** Up Next or History is selecting: no X, no grip, no screen-reader moves on any row. */
+  selecting: boolean;
 };
 
 /** Two Up Next rows show the same, whatever their index (`RowProps.index`). */
@@ -350,13 +352,15 @@ function sameUpNextRow(before: RowProps, after: RowProps): boolean {
     before.down === after.down &&
     before.lifted === after.lifted &&
     before.drag === after.drag &&
-    before.actions === after.actions
+    before.actions === after.actions &&
+    before.selecting === after.selecting
   );
 }
 
 /**
  * Up Next's song row with its remove button and drag handle; while Up Next
- * is selecting, its check instead (`shown.selecting`), and a tap toggles it. Memoized:
+ * is selecting, its check instead (`shown.selecting`), and a tap toggles it. While either list
+ * selects (`selecting`), it has no X, grip or screen-reader moves. Memoized:
  * Legend List renders every visible row again when the queue's tracks change
  * (a batch of covers landing) or it grows, or a song plays, and only the rows
  * whose song, title, first or last place, or drag changed need to; a new index
@@ -371,6 +375,7 @@ const UpNextRow = memo(function UpNextRow({
   lifted,
   drag,
   actions,
+  selecting,
 }: RowProps) {
   const { strings } = useLocalisation();
   useRenderCount("UpNextRow");
@@ -408,13 +413,13 @@ const UpNextRow = memo(function UpNextRow({
         {...shown}
         onPress={actions.onPress}
         onLongPress={actions.onLongPress}
-        // Selecting, a tap checks the row: no X, no grip, no screen-reader moves.
-        extraActions={shown.selecting ? undefined : rowActions(strings).upNext.get(`${up}:${down}`)}
+        // Either list selecting: no X, no grip, no screen-reader moves.
+        extraActions={selecting ? undefined : rowActions(strings).upNext.get(`${up}:${down}`)}
         onExtraAction={actions.onAction}
         accessibilityHint={
-          shown.selecting ? undefined : strings.playbackText.playsThisSongNowLongPressForSongActions
+          selecting ? undefined : strings.playbackText.playsThisSongNowLongPressForSongActions
         }
-        accessory={shown.selecting ? undefined : accessory}
+        accessory={selecting ? undefined : accessory}
       />
     </Animated.View>
   );
@@ -423,14 +428,17 @@ const UpNextRow = memo(function UpNextRow({
 /**
  * A History row: an Up Next row's song, its cover and title faded, with no X
  * and no drag handle. A tap jumps back to it; a long press opens the song's menu. While
- * History is selecting, its check instead (`shown.selecting`), and a tap toggles it.
+ * History is selecting, its check instead (`shown.selecting`), and a tap toggles it. While
+ * either list selects (`selecting`), it has no screen-reader moves.
  */
 const HistoryRow = memo(function HistoryRow({
   shown,
   actions,
+  selecting,
 }: {
   shown: SongRowPresentation;
   actions: QueueRowActions;
+  selecting: boolean;
 }) {
   const { strings } = useLocalisation();
   useRenderCount("HistoryRow");
@@ -439,18 +447,22 @@ const HistoryRow = memo(function HistoryRow({
       {...shown}
       onPress={actions.onPress}
       onLongPress={actions.onLongPress}
-      // Selecting, a tap checks the row.
-      extraActions={shown.selecting ? undefined : rowActions(strings).history}
+      // Either list selecting: no screen-reader moves.
+      extraActions={selecting ? undefined : rowActions(strings).history}
       onExtraAction={actions.onAction}
       accessibilityHint={
-        shown.selecting ? undefined : strings.playbackText.playsThisSongAgainLongPressForSongActions
+        selecting ? undefined : strings.playbackText.playsThisSongAgainLongPressForSongActions
       }
     />
   );
 });
 
-/** No Library song rows read: outside selection mode. */
-const NO_LIBRARY_ROWS: ReadonlyMap<number, LibrarySong> = new Map();
+/**
+ * Library song rows read for the checked entries, by id: null once the read settled without
+ * the row (the song is gone, or the read failed). None read outside selection mode.
+ */
+type LibraryRows = ReadonlyMap<number, LibrarySong | null>;
+const NO_LIBRARY_ROWS: LibraryRows = new Map();
 
 /** A queue entry's key, which the selection checks. */
 const entryKey = (entry: QueueEntry): string => entry.key;
@@ -478,12 +490,13 @@ const historyFacts = (entry: QueueEntry): QueueItemFacts => ({
 
 /**
  * Checked queue entries as the bar acts on them: each entry's song, with [facts] about it. A
- * Library song needs its full row, read as it's checked; until it is, there's no target.
+ * Library song needs its full row, read as it's checked; until the read settles there's no
+ * target, and a song it didn't find is left out.
  */
 function queueTarget(
   selected: readonly QueueEntry[],
   tracks: ReadonlyMap<string, QueueTrack>,
-  libraryRows: ReadonlyMap<number, LibrarySong>,
+  libraryRows: LibraryRows,
   facts: (entry: QueueEntry) => QueueItemFacts,
 ): ActionItems | null {
   const items: TrackItem[] = [];
@@ -493,6 +506,7 @@ function queueTarget(
     if (menu.kind === "library") {
       const song = libraryRows.get(menu.id);
       if (song === undefined) return null;
+      if (song === null) continue;
       items.push({ song, ...facts(entry) });
     } else if (menu.kind === "stream") items.push({ ytSong: menu.song, ...facts(entry) });
     else items.push({ unsearched: menu.song, ...facts(entry) });
@@ -678,17 +692,17 @@ export function UpNextList({
       });
     if (ids.length === 0) return;
     let live = true;
-    songsWithIds(ids).then(
-      (rows) => {
-        if (!live || rows.length === 0) return;
-        setLibraryRows((before) => {
-          const next = new Map(before);
-          for (const row of rows) next.set(row.id, row);
-          return next;
-        });
-      },
-      () => undefined,
-    );
+    // Each id read settles: its row, or null when the song is gone or the read failed.
+    const settle = (rows: readonly LibrarySong[]) => {
+      if (!live) return;
+      setLibraryRows((before) => {
+        const next = new Map(before);
+        for (const id of ids) if (!next.has(id)) next.set(id, null);
+        for (const row of rows) next.set(row.id, row);
+        return next;
+      });
+    };
+    songsWithIds(ids).then(settle, () => settle([]));
     return () => {
       live = false;
     };
@@ -865,7 +879,7 @@ export function UpNextList({
             },
         item.entry.key,
       );
-      if (played) return <HistoryRow shown={row} actions={actions} />;
+      if (played) return <HistoryRow shown={row} actions={actions} selecting={selecting} />;
       return (
         <UpNextRow
           shown={row}
@@ -877,6 +891,7 @@ export function UpNextList({
           lifted={drag?.key === item.entry.key}
           drag={rowDrag}
           actions={actions}
+          selecting={selecting}
         />
       );
     },
@@ -892,6 +907,7 @@ export function UpNextList({
       language,
       upNextChecked,
       historyChecked,
+      selecting,
     ],
   );
   // Legend List re-renders a row only when its item or extraData changes, and a
