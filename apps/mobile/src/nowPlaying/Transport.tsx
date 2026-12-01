@@ -15,7 +15,7 @@ import { skipToNext, skipToPrevious, togglePlayPause } from "@/playback/actions"
 import { useNetworkSignal } from "@/playback/networkSignal";
 import { playDownloadedSongs, usePlayDownloadedSongs } from "@/playback/playDownloadedSongs";
 import { playbackState } from "@/playback/Player";
-import { openPlayingActions } from "@/playback/ActionsMenu";
+import { holdPlayingActions } from "@/playback/holdPlayingActions";
 
 import { HoldSkipLabel, restartSong, useHoldSkip } from "./HoldSkip";
 
@@ -139,7 +139,7 @@ export function Transport({
             icon={playing ? IconPlayerPauseFilled : IconPlayerPlayFilled}
             label={playing ? strings.playbackText.pause : strings.playbackText.play}
             onPress={togglePlayPause}
-            onLongPress={openPlayingActions}
+            onLongPress={holdPlayingActions}
             accessibilityActions={[{ name: "restart", label: strings.playbackText.restartTheSong }]}
             onAccessibilityAction={restartSong}
             iconSize={CELL * 6}

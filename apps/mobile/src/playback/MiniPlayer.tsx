@@ -62,7 +62,7 @@ import { skipToNext, skipToPrevious, togglePlayPause } from "./actions";
 import { playbackState } from "./Player";
 import { useNetworkSignal } from "./networkSignal";
 import { playerTrouble } from "./playbackStores";
-import { openPlayingActions } from "./ActionsMenu";
+import { holdPlayingActions } from "./holdPlayingActions";
 import { useRenderCount } from "@/perf/perf";
 
 const RADIUS = chrome.miniPlayer / 2;
@@ -367,7 +367,7 @@ const MiniPlayerSong = memo(function MiniPlayerSong({
           onPress={(event) => {
             if (!pressFollowsUiTap("miniPlayer", event.nativeEvent.timestamp)) onOpen();
           }}
-          onLongPress={openPlayingActions}
+          onLongPress={holdPlayingActions}
           highlightAs={{ view: pill, radius: RADIUS }}
           haptic="selection"
           depth={0.015}
@@ -396,7 +396,7 @@ const MiniPlayerSong = memo(function MiniPlayerSong({
           }
           onPress={togglePlayPause}
           // The same card as holding the song: anchored to the pill and highlighted with it.
-          onLongPress={openPlayingActions}
+          onLongPress={holdPlayingActions}
           highlightAs={{ view: pill, radius: RADIUS }}
         />
         <NextButton />

@@ -16,7 +16,7 @@ interface Scope {
   /** Each button's props, by icon. */
   buttons: Record<string, Record<string, unknown>>;
   calls: string[];
-  openPlayingActions?: () => void;
+  holdPlayingActions?: () => void;
 }
 const SCOPE_KEY = "__waveTransportHold";
 const scope = (): Scope => {
@@ -63,9 +63,9 @@ const [{ Transport }] = await loadWithStubs<[typeof import("./Transport.tsx")]>(
       const state = { playWhenReady: true };
       export const playbackState = { get: () => state, subscribe: () => () => {} };
     `),
-    "@/playback/ActionsMenu": stubModule(`
-      export const openPlayingActions = () => { ${shared}.calls.push("menu"); };
-      ${shared}.openPlayingActions = openPlayingActions;
+    "@/playback/holdPlayingActions": stubModule(`
+      export const holdPlayingActions = () => { ${shared}.calls.push("menu"); };
+      ${shared}.holdPlayingActions = holdPlayingActions;
     `),
     "./HoldSkip": stubModule(`
       export const HoldSkipLabel = () => null;
@@ -82,7 +82,7 @@ test("holding Play/Pause opens the playing song's menu and doesn't restart it (#
   });
   try {
     const play = scope().buttons.pause!;
-    assert.equal(play.onLongPress, scope().openPlayingActions);
+    assert.equal(play.onLongPress, scope().holdPlayingActions, "with the long-press haptic");
     scope().calls.length = 0;
     (play.onLongPress as () => void)();
     assert.deepEqual(scope().calls, ["menu"], "no restart and no play/pause change");
