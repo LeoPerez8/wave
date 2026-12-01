@@ -348,3 +348,59 @@ test("Select on an Up Next row's menu checks it; then taps check rows, and no ro
     await act(() => renderer?.unmount());
   }
 });
+
+test("Select on a History row's menu checks it; then taps check History rows, and the two lists don't mix", async () => {
+  // Playing k3: History holds k0 to k2, Up Next k4 to k9.
+  show(queueAt(3));
+  let renderer: ReactTestRenderer | undefined;
+  await act(() => {
+    renderer = create(
+      createElement(UpNextList, { bottomInset: 0, ground: {} as never, paneTop: 0 }),
+    );
+  });
+  try {
+    await drawAll();
+    const row = (key: string) => scope().props![key]!;
+    const press = (key: string) => act(() => (row(key).onPress as (key: string) => void)(key));
+
+    scope().menu = undefined;
+    (row("k1").onLongPress as (key: string) => void)("k1");
+    const onSelect = scope().menu?.onSelect;
+    assert.ok(onSelect !== undefined, "a History row's menu offers Select");
+    await act(() => onSelect());
+    assert.equal(row("k1").selecting, true);
+    assert.equal(row("k1").checked, true);
+    assert.equal(row("k0").checked, false);
+    assert.equal(
+      row("k1").extraActions,
+      undefined,
+      "a checking row offers no screen-reader actions",
+    );
+    assert.notEqual(row("k4").selecting, true, "Up Next isn't selecting");
+
+    scope().played = [];
+    await press("k0");
+    assert.equal(row("k0").checked, true, "a tap checks a History row");
+    await press("k4");
+    assert.notEqual(row("k4").checked, true, "an Up Next row doesn't join History's selection");
+    assert.deepEqual(scope().played, [], "and no tap plays");
+    const content = scope().list?.contentContainerStyle as { paddingBottom: number } | undefined;
+    assert.ok((content?.paddingBottom ?? 0) >= 64, "the last rows clear the selection bar");
+
+    // Select on an Up Next row starts Up Next's selection, which ends History's.
+    (row("k5").onLongPress as (key: string) => void)("k5");
+    await act(() => scope().menu!.onSelect!());
+    assert.equal(row("k5").checked, true);
+    assert.notEqual(row("k0").selecting, true, "History left selection");
+    await press("k1");
+    assert.notEqual(row("k1").checked, true, "a History row doesn't join Up Next's selection");
+    assert.deepEqual(scope().played, []);
+
+    // Done: a History tap replays again.
+    await press("k5");
+    await press("k1");
+    assert.deepEqual(scope().played, ["k1"], "outside selection, a History tap replays it");
+  } finally {
+    await act(() => renderer?.unmount());
+  }
+});
