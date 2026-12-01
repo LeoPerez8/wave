@@ -1499,6 +1499,29 @@ describe("Up Next selection", () => {
     assert.equal(splitActionBar(entries, 2).bar[0]?.action, "removeFromQueue");
   });
 
+  test("songs checked in Up Next or History from the playlist playing offer Remove from Playlist on the bar", () => {
+    const fromPlaylist = { ...queued, inPlaylist: true };
+    const upNext = itemActions(tracks([fromPlaylist, fromPlaylist], { surface: "selection" }));
+    const { bar } = splitActionBar(upNext, 2);
+    assert.deepEqual(
+      bar.map((entry) => entry.action).filter((action) => action.startsWith("remove")),
+      ["removeFromQueue", "removeFromPlaylist"],
+    );
+    const played = { ...song(), inPlaylist: true };
+    assert.ok(
+      names(itemActions(tracks([played, played], { surface: "selection" }))).includes(
+        "removeFromPlaylist",
+      ),
+      "History's checked songs",
+    );
+    assert.ok(
+      !names(itemActions(tracks([fromPlaylist, queued], { surface: "selection" }))).includes(
+        "removeFromPlaylist",
+      ),
+      "one checked song that came another way hides it",
+    );
+  });
+
   test("a song's menu and songs checked outside Up Next don't offer Remove from Queue", () => {
     assert.ok(!names(itemActions(tracks([queued]))).includes("removeFromQueue"));
     assert.ok(

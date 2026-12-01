@@ -14,11 +14,13 @@ import {
   followQueueLabel,
   parseTrackId,
   listMounts,
+  queuePlaylistPlace,
   queueHistory,
   upNext,
   upNextMove,
   withPendingMoves,
   type PendingMove,
+  type PlaylistPlace,
   type QueueEntry,
   type QueueState,
   type RepeatMode,
@@ -435,11 +437,23 @@ const entryKey = (entry: QueueEntry): string => entry.key;
 /** What a Queue list knows of a checked entry beyond its song, for the actions it offers. */
 type QueueItemFacts = Pick<LibraryTrackItem, "queueKey" | "playlistItem">;
 
-/** Up Next's entries offer Remove from Queue. */
-const upNextFacts = (entry: QueueEntry): QueueItemFacts => ({ queueKey: entry.key });
+/**
+ * The playlist entry a queued song plays when it came from the playlist playing (Core's
+ * `queuePlaylistPlace`): its menu and the bar then offer Remove from Playlist, for that entry.
+ */
+const playlistItemOf = (entry: QueueEntry): PlaylistPlace | undefined =>
+  queuePlaylistPlace(queueState.get(), entry.key) ?? undefined;
+
+/** Up Next's entries offer Remove from Queue, and Remove from Playlist when they came from it. */
+const upNextFacts = (entry: QueueEntry): QueueItemFacts => ({
+  queueKey: entry.key,
+  playlistItem: playlistItemOf(entry),
+});
 
 /** History's entries are behind the playing one: nothing to remove from the queue. */
-const historyFacts = (): QueueItemFacts => ({});
+const historyFacts = (entry: QueueEntry): QueueItemFacts => ({
+  playlistItem: playlistItemOf(entry),
+});
 
 /**
  * Checked queue entries as the bar acts on them: each entry's song, with [facts] about it. A
@@ -715,9 +729,13 @@ export function UpNextList({
       const trackId = trackOf(key);
       const row = listOf(key);
       if (trackId === undefined) return;
+      // A row from the playlist playing offers Remove from Playlist, for its own entry.
+      const playlistItem = queuePlaylistPlace(queueState.get(), key) ?? undefined;
       openQueuedSongActions(
         trackId,
-        row === null ? {} : { onSelect: () => row.list.start(row.entry) },
+        row === null
+          ? { playlistItem }
+          : { onSelect: () => row.list.start(row.entry), playlistItem },
       );
     };
     const anySelecting = () =>
