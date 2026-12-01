@@ -274,3 +274,58 @@ describe("queuePlaylistPlaces", () => {
     assert.equal(queuePlaylistPlaces(state, []), null);
   });
 });
+
+describe("playlist entries removed while the playlist plays", () => {
+  test("an entry whose playlist item was removed no longer plays one", () => {
+    const state = apply(startPlaylist("a b c", "a b c", 1), {
+      type: "playlistItemsRemoved",
+      playlistId: 7,
+      itemIds: [100, 101],
+    });
+    assert.equal(placesOf(state), "- - 102");
+    assert.equal(queuePlaylistPlaces(state, ["1"]), null);
+    assert.equal(show(state), "a [b] c");
+  });
+
+  test("Undo of the removal gives the entries their playlist items back", () => {
+    const removed = apply(startPlaylist("a b c", "a b c", 1), {
+      type: "playlistItemsRemoved",
+      playlistId: 7,
+      itemIds: [101],
+    });
+    const restored = apply(removed, {
+      type: "playlistItemsRestored",
+      playlistId: 7,
+      itemIds: [101],
+    });
+    assert.equal(placesOf(restored), "100 101 102");
+  });
+
+  test("another playlist's items change nothing", () => {
+    const state = startPlaylist("a b", "a b");
+    const after = reduceQueue(state, {
+      type: "playlistItemsRemoved",
+      playlistId: 8,
+      itemIds: [100],
+    });
+    assert.equal(after.state, state);
+    assert.equal(after.playback, "keep");
+  });
+
+  test("a removed entry stays removed once the queue is saved and read back", () => {
+    const state = apply(startPlaylist("a b", "a b"), {
+      type: "playlistItemsRemoved",
+      playlistId: 7,
+      itemIds: [100],
+    });
+    const read = parseQueueState(JSON.parse(JSON.stringify(state)));
+    assert.ok(read !== null);
+    assert.equal(placesOf(read), "- 101");
+  });
+});
+
+/** The queue's tracks in order, the current one in brackets. */
+const show = (state: QueueState): string =>
+  state.entries
+    .map((entry, i) => (i === state.index ? `[${entry.trackId}]` : entry.trackId))
+    .join(" ");

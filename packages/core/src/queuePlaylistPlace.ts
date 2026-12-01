@@ -13,7 +13,8 @@ import type { QueueState } from "./queue.ts";
 /**
  * The playlist entry the queue entry [key] plays: the playing song's, an Up
  * Next or History row's. Null when the queue doesn't play a playlist, the
- * entry didn't come from it, or the play named no items (a playlist's
+ * entry didn't come from it, its item was removed from the playlist since
+ * (`playlistItemsRemoved`), or the play named no items (a playlist's
  * Graveyard, which can't edit it).
  */
 export const queuePlaylistPlace = (state: QueueState, key: string): PlaylistPlace | null => {
@@ -21,8 +22,9 @@ export const queuePlaylistPlace = (state: QueueState, key: string): PlaylistPlac
   if (context?.kind !== "playlist" || context.id === null) return null;
   const playlistId = Number(context.id);
   if (!Number.isInteger(playlistId)) return null;
-  const itemId = state.entries.find((entry) => entry.key === key)?.itemId;
-  return itemId === undefined ? null : { playlistId, itemId };
+  const entry = state.entries.find((held) => held.key === key);
+  if (entry?.itemId === undefined || entry.itemRemoved === true) return null;
+  return { playlistId, itemId: entry.itemId };
 };
 
 /**

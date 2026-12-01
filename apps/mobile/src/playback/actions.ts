@@ -497,6 +497,28 @@ export const removeQueueEntries = (keys: readonly string[]): Promise<void> =>
   dispatch({ type: "removeEntries", keys });
 
 /**
+ * Tells the queue that playlist [playlistId]'s [itemIds] were removed from it,
+ * or put back by Undo ([removed] false), so a queued song playing one no
+ * longer offers Remove from Playlist (Core's `playlistItemsRemoved`). Nothing
+ * runs unless that playlist is what plays.
+ */
+export const markQueuedPlaylistItems = (
+  playlistId: number,
+  itemIds: readonly number[],
+  removed: boolean,
+): void => {
+  const { context } = queueState.get();
+  if (itemIds.length === 0 || context?.kind !== "playlist" || context.id !== String(playlistId)) {
+    return;
+  }
+  void dispatch({
+    type: removed ? "playlistItemsRemoved" : "playlistItemsRestored",
+    playlistId,
+    itemIds,
+  });
+};
+
+/**
  * Empties Up Next (its header's Clear) and says so on a toast whose Undo puts
  * it back as it was, with whatever was filling it (Core's `clearUpNext` and
  * `undoClearUpNext`). Does nothing when Up Next was already empty.
