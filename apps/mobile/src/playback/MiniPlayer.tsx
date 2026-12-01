@@ -114,8 +114,8 @@ type Props = {
  * The floating glass mini player: artwork, title and artist, play/pause and
  * next. Swipe it left for the next track and right for the previous one; tap
  * it for Now Playing, swipe it up for Now Playing too. A long press opens the
- * playing song's action card, floating beside the pill. It floats above the tab
- * bar, or above the system inset on screens without one. Memoized: the layouts holding it render on
+ * playing song's action card, floating beside the pill; holding play/pause
+ * opens it too (#1627). It floats above the tab bar, or above the system inset on screens without one. Memoized: the layouts holding it render on
  * navigation, and it needn't (pass a stable `onOpen`). A song change, play or pause renders only
  * the song's part (`MiniPlayerSong`); the pill's glass, frame and gestures stay as they were.
  */
@@ -395,6 +395,9 @@ const MiniPlayerSong = memo(function MiniPlayerSong({
             playing ? strings.playbackText.pauseValue(title) : strings.playbackText.playValue(title)
           }
           onPress={togglePlayPause}
+          // The same card as holding the song: anchored to the pill and highlighted with it.
+          onLongPress={openPlayingActions}
+          highlightAs={{ view: pill, radius: RADIUS }}
         />
         <NextButton />
       </View>

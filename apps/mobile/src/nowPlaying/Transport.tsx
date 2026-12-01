@@ -15,8 +15,9 @@ import { skipToNext, skipToPrevious, togglePlayPause } from "@/playback/actions"
 import { useNetworkSignal } from "@/playback/networkSignal";
 import { playDownloadedSongs, usePlayDownloadedSongs } from "@/playback/playDownloadedSongs";
 import { playbackState } from "@/playback/Player";
+import { openPlayingActions } from "@/playback/ActionsMenu";
 
-import { HoldSkipLabel, restartFromHold, useHoldSkip } from "./HoldSkip";
+import { HoldSkipLabel, restartSong, useHoldSkip } from "./HoldSkip";
 
 /** How much of the player shows through while its slots are edited. */
 export const EDITING_OPACITY = 0.45;
@@ -74,9 +75,10 @@ function TransportSlot({ children }: { children: ReactNode }) {
  * Previous, play/pause and next, with a slot on each side ([left], [right]:
  * the slot's button, or null while it's empty). Previous restarts the track
  * after its first three seconds (Core's queue engine decides), like Apple
- * Music. Held (story 38d), play/pause starts the song over and Previous /
- * Next jump 5 seconds back / forward while the finger stays down, with the
- * total over the button; screen readers get these as actions. In edit mode
+ * Music. Held (story 38d), play/pause opens the playing song's menu, as the
+ * header's ⋮ does (#1627), and Previous / Next jump 5 seconds back / forward
+ * while the finger stays down, with the total over the button. Screen
+ * readers get Restart on play/pause and the jumps as actions. In edit mode
  * ([editing]) the three dim and take no touches, and screen readers skip them.
  */
 export function Transport({
@@ -137,9 +139,9 @@ export function Transport({
             icon={playing ? IconPlayerPauseFilled : IconPlayerPlayFilled}
             label={playing ? strings.playbackText.pause : strings.playbackText.play}
             onPress={togglePlayPause}
-            onLongPress={restartFromHold}
+            onLongPress={openPlayingActions}
             accessibilityActions={[{ name: "restart", label: strings.playbackText.restartTheSong }]}
-            onAccessibilityAction={restartFromHold}
+            onAccessibilityAction={restartSong}
             iconSize={CELL * 6}
             size={PLAY}
           />
