@@ -107,3 +107,31 @@ export const listeningHistoryRowState = (
     disabled: song === null && streamedSong === null,
   };
 };
+
+/**
+ * The songs checked plays act on: a song played twice is two rows but one
+ * song, so each Library song (by id) and each stream (by video) comes once,
+ * as its first play in [plays]. A play whose song left with no stream acts on
+ * nothing.
+ */
+export const listeningHistorySongs = <
+  P extends {
+    readonly song: { readonly id: number } | null;
+    readonly streamedSong: { readonly videoId: string } | null;
+  },
+>(
+  plays: readonly P[],
+): readonly P[] => {
+  const seen = new Set<string>();
+  return plays.filter(({ song, streamedSong }) => {
+    const key =
+      song !== null
+        ? `song:${song.id}`
+        : streamedSong !== null
+          ? `video:${streamedSong.videoId}`
+          : null;
+    if (key === null || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+};

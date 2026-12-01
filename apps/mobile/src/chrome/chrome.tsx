@@ -34,6 +34,8 @@ export const BACKDROP = {
   dj: "wave-backdrop-dj",
   /** Now Playing's ground and content, under its selection bar (src/nowPlaying/NowPlayingSelectionChrome.tsx). */
   nowPlaying: "wave-backdrop-now-playing",
+  /** A Settings page's content, under its selection bar (src/app/settings/history.tsx). */
+  settings: "wave-backdrop-settings",
 } as const;
 
 /** Whether the floating tab bar is under the screen. */

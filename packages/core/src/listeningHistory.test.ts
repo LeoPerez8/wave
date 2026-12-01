@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { listeningHistoryDays, findListeningHistory, listeningHistoryRowState } from "./index.ts";
+import {
+  listeningHistoryDays,
+  findListeningHistory,
+  listeningHistoryRowState,
+  listeningHistorySongs,
+} from "./index.ts";
 
 const at = (year: number, month: number, day: number, hour = 12) =>
   new Date(year, month - 1, day, hour).getTime();
@@ -146,4 +151,21 @@ test("a play replays its Library song, else its stream while YT Music can play i
     unavailable: true,
     disabled: true,
   });
+});
+
+test("checked plays act on each song once, in the order checked, without songs that are gone", () => {
+  const library = (id: number) => ({ id, path: `/${id}.mp3` });
+  const stream = (videoId: string) => ({ videoId });
+  const plays = [
+    { id: 1, song: library(7), streamedSong: null },
+    { id: 2, song: null, streamedSong: stream("a") },
+    { id: 3, song: library(7), streamedSong: stream("b") },
+    { id: 4, song: null, streamedSong: null },
+    { id: 5, song: library(8), streamedSong: null },
+    { id: 6, song: null, streamedSong: stream("a") },
+  ];
+  assert.deepEqual(
+    listeningHistorySongs(plays).map(({ id }) => id),
+    [1, 2, 5],
+  );
 });
