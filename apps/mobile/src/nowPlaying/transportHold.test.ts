@@ -1,0 +1,101 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { createElement } from "react";
+import { act, create } from "react-test-renderer";
+
+import { iconStubs, loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts";
+
+// Holding Now Playing's Play/Pause opens the playing song's menu (#1627); the screen reader's
+// Restart stays on the button and starts the song over.
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const core = JSON.stringify(import.meta.resolve("@wave/core"));
+
+interface Scope {
+  /** Each button's props, by icon. */
+  buttons: Record<string, Record<string, unknown>>;
+  calls: string[];
+  openPlayingActions?: () => void;
+}
+const SCOPE_KEY = "__waveTransportHold";
+const scope = (): Scope => {
+  const global = globalThis as unknown as Record<string, Scope | undefined>;
+  return (global[SCOPE_KEY] ??= { buttons: {}, calls: [] });
+};
+scope();
+const shared = `globalThis.${SCOPE_KEY}`;
+
+const [{ Transport }] = await loadWithStubs<[typeof import("./Transport.tsx")]>(
+  [import.meta.resolve("./Transport.tsx")],
+  {
+    ...nativeStubs(),
+    ...iconStubs({
+      IconPlayerPauseFilled: "pause",
+      IconPlayerPlayFilled: "play",
+      IconPlayerTrackNextFilled: "next",
+      IconPlayerTrackPrevFilled: "previous",
+    }),
+    "@/localisation/localisation": stubModule(`
+      import { catalogueOf } from ${core};
+      const localisation = { language: "en", strings: catalogueOf("en") };
+      export const useLocalisation = () => localisation;
+    `),
+    "@/catalog/CatalogLine": stubModule(`export const CatalogLine = () => null;`),
+    "@/catalog/grid": stubModule(`export const CELL = 8;`),
+    "@/components/IconButton": stubModule(`
+      export const IconButton = (props) => { ${shared}.buttons[props.icon] = props; return null; };
+    `),
+    "@/components/TextButton": stubModule(`export const TextButton = () => null;`),
+    "@/playback/actions": stubModule(`
+      export const skipToNext = async () => {}, skipToPrevious = async () => {};
+      export const togglePlayPause = () => { ${shared}.calls.push("toggle"); };
+    `),
+    "@/playback/networkSignal": stubModule(`
+      const shown = { signal: "online", backOnline: false };
+      export const useNetworkSignal = () => shown;
+    `),
+    "@/playback/playDownloadedSongs": stubModule(`
+      export const playDownloadedSongs = async () => {};
+      export const usePlayDownloadedSongs = () => false;
+    `),
+    "@/playback/Player": stubModule(`
+      const state = { playWhenReady: true };
+      export const playbackState = { get: () => state, subscribe: () => () => {} };
+    `),
+    "@/playback/ActionsMenu": stubModule(`
+      export const openPlayingActions = () => { ${shared}.calls.push("menu"); };
+      ${shared}.openPlayingActions = openPlayingActions;
+    `),
+    "./HoldSkip": stubModule(`
+      export const HoldSkipLabel = () => null;
+      export const restartSong = () => { ${shared}.calls.push("restart"); };
+      export const useHoldSkip = () => ({ label: null, press: {}, once: () => {} });
+    `),
+  },
+);
+
+test("holding Play/Pause opens the playing song's menu and doesn't restart it (#1627)", async () => {
+  let renderer: ReturnType<typeof create> | undefined;
+  await act(() => {
+    renderer = create(createElement(Transport, { left: null, right: null, editing: false }));
+  });
+  try {
+    const play = scope().buttons.pause!;
+    assert.equal(play.onLongPress, scope().openPlayingActions);
+    scope().calls.length = 0;
+    (play.onLongPress as () => void)();
+    assert.deepEqual(scope().calls, ["menu"], "no restart and no play/pause change");
+
+    // The screen reader still has Restart on the button, which starts the song over.
+    const actions = play.accessibilityActions as { name: string; label: string }[];
+    assert.deepEqual(actions, [{ name: "restart", label: "Restart" }]);
+    scope().calls.length = 0;
+    (play.onAccessibilityAction as (event: unknown) => void)({
+      nativeEvent: { actionName: "restart" },
+    });
+    assert.deepEqual(scope().calls, ["restart"]);
+  } finally {
+    await act(() => renderer?.unmount());
+  }
+});
