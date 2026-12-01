@@ -13,10 +13,12 @@ import { COVER_ROW_TILE } from "@/catalog/CoverRow";
 import { SongCard } from "@/catalog/cards/SongCard";
 import { useAlbumSongCounts } from "@/library/hooks";
 import type { NativeYtSong } from "@/native/waveYtMusic";
+import { showToast } from "@/overlay/toast";
 import { playPlaylist, playSongs } from "@/playback/actions";
 import { openTrackActions } from "@/playback/ActionsMenu";
 import { trackItem, ytTrackItem, type MixedItem } from "@/playback/mixedItems";
 import type { HomeSelection } from "@/selection/useHomeSelection";
+import { useYtMusicEnabled } from "@/settings/ytMusic";
 import { openYtSongActions } from "@/ytmusic/YtSongActions";
 
 import { useYtAlbumSongCounts } from "./ytAlbumSongCounts";
@@ -90,21 +92,32 @@ export const usePlayedAlbumSongCounts = (albums: readonly PlayedAlbum[]): Played
   return { library, yt };
 };
 
+/** What a one-song album's card is given: its [song], what follows its artist, and Home's selection. */
+interface AlbumSongCardProps {
+  song: HomeSong;
+  /** Follows the artist (Most played albums' plays). */
+  detail?: string | undefined;
+  selection?: HomeSelection | undefined;
+}
+
 /**
  * A one-song album shown as its [song]: a song card whose tap plays the song
  * from its album (its Library album, or its YT Music album streaming), whose
  * long press opens the song's menu, and which selection checks as the song.
- * [detail] follows the artist (Most played albums' plays).
+ * A streamed song with YT Music off shows unavailable, without its remote
+ * cover, and a tap says why. Only a streamed song follows the YT Music
+ * setting, so a Library song's card costs nothing more.
  */
-export function AlbumSongCard({
-  song,
-  detail,
-  selection,
-}: {
-  song: HomeSong;
-  detail?: string | undefined;
-  selection?: HomeSelection | undefined;
-}) {
+export function AlbumSongCard(props: AlbumSongCardProps) {
+  return streamed(props.song) ? <StreamedAlbumSongCard {...props} /> : albumSongTile(props, true);
+}
+
+function StreamedAlbumSongCard(props: AlbumSongCardProps) {
+  return albumSongTile(props, useYtMusicEnabled());
+}
+
+/** The card itself: no hooks, so a Library song's renders in [AlbumSongCard]'s place. */
+const albumSongTile = ({ song, detail, selection }: AlbumSongCardProps, ytMusic: boolean) => {
   const active = selection?.enabled ? selection : undefined;
   const selecting = active?.selecting ?? false;
   const item = homeSongItem(song);
@@ -115,8 +128,15 @@ export function AlbumSongCard({
       artist={[streamed(song) ? song.artists.join(", ") : song.artist, detail]
         .filter(Boolean)
         .join(" · ")}
-      artworkUri={streamed(song) ? (song.artworkUrl ?? undefined) : artworkUri(song, "medium")}
+      artworkUri={
+        streamed(song)
+          ? ytMusic
+            ? (song.artworkUrl ?? undefined)
+            : undefined
+          : artworkUri(song, "medium")
+      }
       size={COVER_ROW_TILE}
+      unavailable={!ytMusic}
       checked={selecting ? active!.isChecked(item) : undefined}
       onPress={() => {
         if (selecting) active!.toggle(item);
@@ -124,6 +144,8 @@ export function AlbumSongCard({
           void playPlaylist([{ source: "stream", song }], 0, {
             kind: "ytAlbum",
             id: song.albumId ?? "",
+          }).then((notice) => {
+            if (notice !== null) void showToast(notice);
           });
         else void playSongs([song], 0, { kind: "album", id: String(song.albumId) });
       }}
@@ -136,4 +158,4 @@ export function AlbumSongCard({
       }
     />
   );
-}
+};

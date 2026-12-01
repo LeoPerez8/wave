@@ -31,8 +31,11 @@ import { openLibrarySectionActions } from "@/playback/ActionsMenu";
 import { openArmedAnchoredMenu } from "@/motion/menuRequest";
 import { useHomeSelection } from "@/selection/useHomeSelection";
 
-/** The shelf under the Library's rows: Home's section [id] with Home's data, nothing while it's empty. */
-/** The Home section the Library shows on top, with a selection of its own that ends when the tab is left. */
+/**
+ * The shelf under the Library's rows: Home's section [id] with Home's data,
+ * nothing while it's empty, and a selection of its own that ends when the tab
+ * is left.
+ */
 function LibraryShelfSection({ id }: { id: HomeSectionId }) {
   const home = useHome();
   const selection = useHomeSelection();
