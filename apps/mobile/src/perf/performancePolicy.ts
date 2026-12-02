@@ -1232,6 +1232,9 @@ export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
   "home/mixArtistGenreLookup.ts#pending": {
     bound: "the genre builds' artists still to look up on Deezer, each removed once looked up",
   },
+  "overlay/overlay.ts#enteredCards": {
+    bound: "the cards open now whose entrance ended, each removed when its card closes",
+  },
   "lib/networkMeter.ts#timingRuns": { bound: "runs being metered now, removed when each ends" },
   "motion/menuRequest.ts#armed": {
     bound: "one id per anchored editor declared in code, removed when its screen opens it",
