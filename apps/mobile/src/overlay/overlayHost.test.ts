@@ -31,6 +31,8 @@ interface Probe {
   focused: number;
   /** The names cards render under (`useRenderCost`), in order. */
   costs: string[];
+  /** Glass surfaces mounted since the test began. */
+  glass: number;
 }
 const probe = (): Probe =>
   (globalThis as unknown as { __overlayHostTest: Probe }).__overlayHostTest;
@@ -42,6 +44,7 @@ Object.assign(globalThis, {
     keyboardUp: false,
     reader: false,
     focused: 0,
+    glass: 0,
   } satisfies Probe,
 });
 
@@ -55,26 +58,28 @@ const [
   { runPressedAt },
   { useSlideToChoose, useLightSlideToChoose, SlideHighlight },
   heldTouch,
-] =
-  await loadWithStubs<
-    [
-      typeof import("./OverlayHost.tsx"),
-      typeof import("./overlay.ts"),
-      typeof import("../motion/pressedRect.ts"),
-      typeof import("./useSlideToChoose.ts"),
-      typeof import("../motion/heldTouch.ts"),
-    ]
-  >(
-    [
-      import.meta.resolve("./OverlayHost.tsx"),
-      import.meta.resolve("./overlay.ts"),
-      import.meta.resolve("../motion/pressedRect.ts"),
-      import.meta.resolve("./useSlideToChoose.ts"),
-      import.meta.resolve("../motion/heldTouch.ts"),
-    ],
-    {
-      ...stubs,
-      "react-native": stubModule(`
+  menuVeil,
+] = await loadWithStubs<
+  [
+    typeof import("./OverlayHost.tsx"),
+    typeof import("./overlay.ts"),
+    typeof import("../motion/pressedRect.ts"),
+    typeof import("./useSlideToChoose.ts"),
+    typeof import("../motion/heldTouch.ts"),
+    typeof import("./menuVeil.ts"),
+  ]
+>(
+  [
+    import.meta.resolve("./OverlayHost.tsx"),
+    import.meta.resolve("./overlay.ts"),
+    import.meta.resolve("../motion/pressedRect.ts"),
+    import.meta.resolve("./useSlideToChoose.ts"),
+    import.meta.resolve("../motion/heldTouch.ts"),
+    import.meta.resolve("./menuVeil.ts"),
+  ],
+  {
+    ...stubs,
+    "react-native": stubModule(`
       export const View = "view", Pressable = "pressable", Text = "text";
       export const StyleSheet = { hairlineWidth: 1, absoluteFill: { position: "absolute", left: 0, top: 0, right: 0, bottom: 0 }, create: styles => styles };
       const probe = () => globalThis.__overlayHostTest;
@@ -88,44 +93,50 @@ const [
       };
       export const useWindowDimensions = () => (${JSON.stringify(WINDOW)});
     `),
-      "react-native-reanimated": countingReanimated,
-      "react-native-worklets": stubModule(`
+    "react-native-reanimated": countingReanimated,
+    "react-native-worklets": stubModule(`
       export const scheduleOnRN = (run, ...args) => run(...args);
       export const scheduleOnUI = run => run();
     `),
-      "react-native-safe-area-context": stubModule(
-        `export const useSafeAreaInsets = () => ({ top: 24, bottom: 24, left: 0, right: 0 });`,
-      ),
-      "react-native-svg": stubModule(`
+    "react-native-safe-area-context": stubModule(
+      `export const useSafeAreaInsets = () => ({ top: 24, bottom: 24, left: 0, right: 0 });`,
+    ),
+    "react-native-svg": stubModule(`
       export default "svg";
       export const Path = "path";
     `),
-      "@/localisation/localisation": stubModule(
-        `export const useLocalisation = () => ({ strings: { settings: { close: "Close" } } });`,
-      ),
-      "@/glass/Glass": stubModule(`export const Glass = () => null;`),
-      "@/lib/screenReader": stubModule(
-        `export const useScreenReader = () => globalThis.__overlayHostTest.reader;`,
-      ),
-      "@/lib/renderCost": stubModule(`
+    "@/localisation/localisation": stubModule(
+      `export const useLocalisation = () => ({ strings: { settings: { close: "Close" } } });`,
+    ),
+    "@/glass/Glass": stubModule(`
+      import { useEffect } from ${JSON.stringify(import.meta.resolve("react"))};
+      export const Glass = () => {
+        useEffect(() => void globalThis.__overlayHostTest.glass++, []);
+        return null;
+      };
+    `),
+    "@/lib/screenReader": stubModule(
+      `export const useScreenReader = () => globalThis.__overlayHostTest.reader;`,
+    ),
+    "@/lib/renderCost": stubModule(`
       export const useRenderCost = (name) => { globalThis.__overlayHostTest.costs.push(name); };
       export const PerfProfiler = ({ children }) => children;
     `),
-      "@/lib/timing": stubModule(`
+    "@/lib/timing": stubModule(`
       export const timingBackPressed = () => {};
       export const timingMenuEntered = () => {};
       export const timingMenuShown = () => { globalThis.__overlayHostTest.shown++; };
     `),
-      "@/theme/useThemeColor": stubModule(
-        `export const useThemeColor = () => ${JSON.stringify(SCRIM)};`,
-      ),
-      "@/chrome/chrome": stubModule(`
+    "@/theme/useThemeColor": stubModule(
+      `export const useThemeColor = () => ${JSON.stringify(SCRIM)};`,
+    ),
+    "@/chrome/chrome": stubModule(`
       export const BACKDROP = { root: "backdrop" };
       export const useFloatingChromeHeight = () => 0;
     `),
-      "./ToastHost": stubModule(`export const ToastHost = () => null;`),
-    },
-  );
+    "./ToastHost": stubModule(`export const ToastHost = () => null;`),
+  },
+);
 
 /** How tall the veil lays out: the window, or taller when drawing edge to edge. */
 let veilHeight = WINDOW.height;
@@ -187,6 +198,9 @@ const openFromRow = async (render: () => unknown = () => createElement("text", n
       { key: 7 },
     );
   });
+
+/** The one veil the host keeps for long-press menus (#1648), told apart from cards' own. */
+const MENU_VEIL = "menuVeil";
 
 const flatStyle = (node: ReactTestInstance): Record<string, unknown> =>
   Object.assign({}, ...[node.props.style as unknown].flat(Infinity).filter(Boolean));
@@ -256,9 +270,14 @@ test("a veil taller than the window that shows the row drops the heading before 
     );
   });
   assert.equal(probe().shown, shown + 1);
-  // The heading changes once, then the card is measured without it.
-  assert.equal(commits - before, 3);
-  assert.equal(host.root.findAll((node) => flatStyle(node).borderWidth !== undefined).length, 1);
+  // The kept shell knows its veil's height already (#1648): the first layout drops the heading,
+  // and one render places the card.
+  assert.equal(commits - before, 2);
+  assert.equal(
+    host.root.findAll((node) => ((flatStyle(node).borderWidth as number | undefined) ?? 0) > 0)
+      .length,
+    1,
+  );
 });
 
 // A menu prepared during a long press's hold (#1611).
@@ -307,7 +326,10 @@ const prepareFromRow = async (hold: ReturnType<typeof holding>["hold"]) =>
 
 const layerOf = (host: ReactTestRenderer) =>
   host.root.find(
-    (node) => (node.type as unknown) === "view" && node.props.pointerEvents !== undefined,
+    (node) =>
+      (node.type as unknown) === "view" &&
+      node.props.pointerEvents !== undefined &&
+      node.props.nativeID !== MENU_VEIL,
   );
 const cardsIn = (host: ReactTestRenderer) =>
   host.root.findAll(
@@ -319,7 +341,8 @@ const veilOpacity = (host: ReactTestRenderer) =>
       (node) =>
         (node.type as unknown) === "view" &&
         node.props.onLayout !== undefined &&
-        node.props.accessibilityLabel === undefined,
+        node.props.accessibilityLabel === undefined &&
+        node.props.nativeID !== MENU_VEIL,
     ),
   ).opacity;
 
@@ -429,7 +452,8 @@ const veilOf = (host: ReactTestRenderer) =>
       (node) =>
         (node.type as unknown) === "view" &&
         node.props.onLayout !== undefined &&
-        node.props.accessibilityLabel === undefined,
+        node.props.accessibilityLabel === undefined &&
+        node.props.nativeID !== MENU_VEIL,
     )
     .at(-1)!;
 const layOut = (node: ReactTestInstance, width: number, height: number) =>
@@ -493,7 +517,11 @@ test("sliding over a long-press menu's entries renders no row and measures them 
       "view",
       { ref: slide.trackList },
       slide.highlight,
-      createElement("view", { ref: slide.trackEntry(0) }, createElement(Row, { label: "Play Next" })),
+      createElement(
+        "view",
+        { ref: slide.trackEntry(0) },
+        createElement(Row, { label: "Play Next" }),
+      ),
     );
   };
   await act(() => heldTouch.holdTouch({ x: 200, y: 228 }));
@@ -586,4 +614,140 @@ test("with a screen reader on a menu takes its focus and hides the screens behin
   await openFromRow();
   assert.equal(probe().focused, 1);
   assert.equal(rootOf(host).props.importantForAccessibility, "no-hide-descendants");
+});
+
+// One long-press menu host, mounted at start and reused; its veil armed from the press (#1648).
+
+/** The host's own veil for long-press menus, and how much of it shows. */
+const menuVeilOf = (host: ReactTestRenderer) =>
+  host.root.find((node) => (node.type as unknown) === "view" && node.props.nativeID === MENU_VEIL);
+const menuVeilOpacity = (host: ReactTestRenderer) => flatStyle(menuVeilOf(host)).opacity;
+/** The rings that leave a row clear: the window's diagonal of border. */
+const rings = (host: ReactTestRenderer) =>
+  host.root.findAll(
+    (node) => (node.type as unknown) === "view" && flatStyle(node).borderWidth === 1004,
+  );
+
+/** Arms the host's veil from the row known as 7, pressed at 1 000 ms with a 110 ms delay. */
+const armFromRow = () => {
+  const shown: number[] = [];
+  menuVeil.armMenuVeil({
+    key: 7,
+    touchAt: 1000,
+    delayMs: 110,
+    rect: ROW,
+    radius: undefined,
+    onChrome: false,
+    shown: (at) => void shown.push(at),
+  });
+  return shown;
+};
+
+test("one card shell and its glass are mounted at start, and every menu reuses them (#1648)", async () => {
+  probe().glass = 0;
+  const host = await mount();
+  assert.equal(probe().glass, 1);
+  // Hidden and untouchable until a menu opens in it.
+  assert.equal(layerOf(host).props.pointerEvents, "none");
+  await openFromRow();
+  await act(() => overlay.dismissAllOverlays());
+  await openFromRow(() => createElement("text", null, "Another"));
+  assert.equal(probe().glass, 1);
+  assert.equal(cardsIn(host), 1);
+});
+
+test("the veil armed from a press shows at the delay on the UI thread, before any card (#1648)", async () => {
+  frames = [];
+  const host = await mount();
+  assert.equal(menuVeilOpacity(host), 0);
+  const shown = await act(() => armFromRow());
+  frameAt(1050);
+  assert.equal(menuVeilOpacity(host), 0);
+  assert.deepEqual(shown, []);
+  frameAt(1112);
+  assert.equal(menuVeilOpacity(host), 1);
+  assert.deepEqual(shown, [1112]);
+  // It leaves the pressed row clear, as a card's own veil would.
+  assert.equal(rings(host).length, 1);
+  assert.equal(frames.length, 0);
+  assert.equal(overlay.isOverlayOpen(), false);
+});
+
+test("a press called off before its delay shows no veil; after it, the veil goes (#1648)", async () => {
+  frames = [];
+  const host = await mount();
+  const shown = await act(() => armFromRow());
+  frameAt(1050);
+  await act(() => menuVeil.disarmMenuVeil(7));
+  frameAt(1200);
+  assert.equal(menuVeilOpacity(host), 0);
+  assert.deepEqual(shown, []);
+  // A hold whose menu opens nothing: the veil showed at the delay, and leaves.
+  await act(() => armFromRow());
+  frameAt(1120);
+  assert.equal(menuVeilOpacity(host), 1);
+  await act(() => menuVeil.disarmMenuVeil(8));
+  assert.equal(menuVeilOpacity(host), 1);
+  await act(() => menuVeil.disarmMenuVeil(7));
+  assert.equal(menuVeilOpacity(host), 0);
+});
+
+test("the menu its press opens takes the veil over, draws none of its own, and takes it away (#1648)", async () => {
+  frames = [];
+  const host = await mount();
+  await act(() => armFromRow());
+  frameAt(1120);
+  await openFromRow();
+  assert.equal(rings(host).length, 1);
+  // The row going (a list re-rendering under the menu) leaves the menu's veil up.
+  await act(() => menuVeil.disarmMenuVeil(7));
+  assert.equal(menuVeilOpacity(host), 1);
+  await act(() => overlay.dismissAllOverlays());
+  assert.equal(menuVeilOpacity(host), 0);
+});
+
+test("a menu prepared once its delay has passed renders its content in its first commit (#1648)", async () => {
+  frames = [];
+  await mount();
+  const { hold } = holding();
+  const late = { ...hold, touchAt: performance.now() - 1000 };
+  let commitsAtContent = -1;
+  const Late = () => {
+    commitsAtContent = commits;
+    return createElement("text", null, "Entry");
+  };
+  const before = commits;
+  await act(() => {
+    runPressedAt(
+      ROW,
+      () => overlay.openOverlay({ label: "Song", anchor: ROW, render: () => createElement(Late) }),
+      { key: 7, hold: late },
+    );
+  });
+  assert.equal(commitsAtContent, before);
+});
+
+test("a menu prepared before its delay still renders its content after its frame (#1611)", async () => {
+  frames = [];
+  await mount();
+  const { hold } = holding();
+  let commitsAtContent = -1;
+  const Early = () => {
+    commitsAtContent = commits;
+    return createElement("text", null, "Entry");
+  };
+  const before = commits;
+  await act(() => {
+    runPressedAt(
+      ROW,
+      () =>
+        overlay.openOverlay({
+          label: "Song",
+          anchor: ROW,
+          render: () => createElement(Early),
+        }),
+      { key: 7, hold: { ...hold, touchAt: performance.now() + 10_000 } },
+    );
+  });
+  assert.ok(commitsAtContent > before);
 });

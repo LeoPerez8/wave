@@ -68,10 +68,6 @@ const entries = makeExternalStore<readonly OverlayEntry[]>([]);
  * no Back, origin or open-card logic sees it until `revealPreparedFrom` opens it.
  */
 const prepared = makeExternalStore<OverlayEntry | null>(null);
-/** The host has committed the prepared card with this id (hidden, laid out). */
-let preparedCommitted: number | null = null;
-/** The change being made opens a prepared card not yet laid out: the host may render it in a transition. */
-let lazyChange = false;
 let nextId = 1;
 /** Origins kept by `followUp` across async work, innermost last. */
 let held: readonly { readonly origin: PressedElement | undefined }[] = [];
@@ -99,7 +95,7 @@ const originNow = (): PressedElement | undefined =>
 
 /**
  * A long press is preparing its menu during the hold (#1611): the card mounts hidden (the host
- * defers its content), replacing any older prepared card. Closing it before it opens drops it.
+ * defers its content until the delay), replacing any older prepared card. Closing it before it opens drops it.
  */
 const prepareOverlay = (request: OverlayRequest, hold: PreparedHold): OverlayHandle => {
   const id = nextId++;
@@ -121,13 +117,9 @@ export const revealPreparedFrom = (key: number): boolean => {
   interactionRevision += 1;
   if (entries.get().some((entry) => !entry.closing)) cancelHeldTouch();
   traceLongPress(key, "overlay-opened", `id=${card.id} prepared`);
-  // A card the host hasn't committed yet opens with that commit, not in a render of its own.
-  const lazy = preparedCommitted !== card.id;
-  lazyChange = lazy;
+  // Urgent even when the host hasn't laid the card out yet: the press is past its delay (#1648).
   entries.update((list) => [...list, card]);
-  lazyChange = lazy;
   prepared.set(null);
-  lazyChange = false;
   return true;
 };
 
@@ -293,19 +285,14 @@ export interface HostCards {
   readonly prepared: OverlayEntry | null;
 }
 export const hostCards = (): HostCards => ({ entries: entries.get(), prepared: prepared.get() });
-/** Calls [listener] when the host's cards change, saying whether it may render in a transition. */
-export const onHostCardsChange = (listener: (lazy: boolean) => void): (() => void) => {
-  const changed = (): void => listener(lazyChange);
-  const stopEntries = entries.subscribe(changed);
-  const stopPrepared = prepared.subscribe(changed);
+/** Calls [listener] when the host's cards change. */
+export const onHostCardsChange = (listener: () => void): (() => void) => {
+  const stopEntries = entries.subscribe(listener);
+  const stopPrepared = prepared.subscribe(listener);
   return () => {
     stopEntries();
     stopPrepared();
   };
-};
-/** The host committed the prepared card [id], hidden and laid out. */
-export const preparedCardCommitted = (id: number | null): void => {
-  preparedCommitted = id;
 };
 
 /** Back or a tap outside: closes the card and tells its opener. */

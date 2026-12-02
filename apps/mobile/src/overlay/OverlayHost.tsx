@@ -10,7 +10,6 @@ import {
 } from "@wave/core";
 import {
   startTransition,
-  useDeferredValue,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -56,13 +55,13 @@ import {
   dismissTopOverlay,
   hostCards,
   onHostCardsChange,
-  preparedCardCommitted,
   removeOverlay,
   overlayEntered,
   type HostCards,
   type OverlayEntry,
 } from "./overlay";
 import { CardHeadingContext } from "./CardHeading";
+import { adoptMenuVeil, menuVeilClosed, menuVeilOpened, setMenuVeilHost } from "./menuVeil";
 import { OverlayFlowContext } from "./flow";
 import { useKeyboardHeight } from "./keyboard";
 import { useOverlayCardFrame } from "./useOverlayCardFrame";
@@ -128,6 +127,19 @@ export function OverlayHost({ children }: { children: ReactNode }) {
 
   const frontmost = entries.findLast((entry) => !entry.closing);
 
+  // One card shell, mounted at start and kept, takes every menu in turn (#1648): opening one
+  // fills it rather than mounting a card and its glass. Until a menu comes it holds the idle card.
+  const [slot, setSlot] = useState<number | null>(null);
+  const nextSlot = slotFor(slot, entries, prepared);
+  if (nextSlot !== slot) setSlot(nextSlot);
+  const cards = [...entries, ...(prepared === null ? [] : [prepared])];
+  const occupant = cards.find((entry) => entry.id === nextSlot);
+  // A menu still fading out when a newer one takes the shell goes at once.
+  const shown = cards.filter((entry) => entry === occupant || !evicted(entry, nextSlot));
+  useEffect(() => {
+    for (const entry of entries) if (evicted(entry, nextSlot)) removeOverlay(entry.id);
+  }, [entries, nextSlot]);
+
   return (
     <>
       <View
@@ -138,12 +150,14 @@ export function OverlayHost({ children }: { children: ReactNode }) {
       >
         {children}
       </View>
+      <MenuVeil />
       {/* One list, so a prepared card keeps its mount (and its rendered content) as it opens. */}
-      {[...entries, ...(prepared === null ? [] : [prepared])].map((entry) => (
+      {(occupant === undefined ? [IDLE, ...shown] : shown).map((entry) => (
         <OverlayCard
-          key={entry.id}
+          key={entry === occupant || entry === IDLE ? SLOT : entry.id}
           entry={entry}
-          hidden={entry === prepared}
+          hidden={entry === prepared || entry === IDLE}
+          idle={entry === IDLE}
           frontmost={entry === frontmost || entry === prepared}
           screenReader={screenReader}
         />
@@ -153,19 +167,49 @@ export function OverlayHost({ children }: { children: ReactNode }) {
   );
 }
 
+/** The key of the card shell every menu reuses (#1648). */
+const SLOT = "slot";
+
+/** What the shell holds with no menu in it: nothing, hidden and untouchable. */
+const IDLE: OverlayEntry = {
+  id: 0,
+  request: { label: "", render: () => null },
+  closing: false,
+  origin: undefined,
+};
+
+/** A menu, prepared or opened beside its row: the cards the shell takes. */
+const inSlot = (entry: OverlayEntry): boolean => entry.request.anchor !== undefined;
+
 /**
- * The host's cards. Opening a card prepared during a long press's hold before its content is
- * laid out renders in a transition (#1611), with that content's own background render.
- * Everything else renders at once.
+ * The card in the shell: the one it holds until it goes, unless a newer menu comes while it
+ * fades out. Null leaves the shell idle.
  */
+const slotFor = (
+  slot: number | null,
+  entries: readonly OverlayEntry[],
+  prepared: OverlayEntry | null,
+): number | null => {
+  const newest = prepared ?? entries.findLast((entry) => !entry.closing && inSlot(entry));
+  const held =
+    slot === null
+      ? undefined
+      : prepared?.id === slot
+        ? prepared
+        : entries.find((entry) => entry.id === slot);
+  if (held !== undefined && (!held.closing || newest === undefined)) return held.id;
+  return newest?.id ?? null;
+};
+
+/** A menu fading out of the shell that a newer one took. */
+const evicted = (entry: OverlayEntry, slot: number | null): boolean =>
+  entry.closing && inSlot(entry) && entry.id !== slot;
+
+/** The host's cards, every change rendered at once: a late prepared card commits urgently (#1648). */
 const useHostCards = (): HostCards => {
   const [cards, setCards] = useState(hostCards);
   useLayoutEffect(() => {
-    const sync = (lazy: boolean): void => {
-      const next = hostCards();
-      if (lazy) startTransition(() => setCards(next));
-      else setCards(next);
-    };
+    const sync = (): void => setCards(hostCards());
     // A card opened between the first render and this subscription (a child's layout effect).
     // oxlint-disable-next-line react/set-state-in-effect -- catches up with the store once, as useSyncExternalStore would
     setCards((shown) => {
@@ -198,11 +242,14 @@ function OverlayCard({
   entry,
   frontmost,
   hidden,
+  idle = false,
   screenReader,
 }: {
   entry: OverlayEntry;
   frontmost: boolean;
   hidden: boolean;
+  /** The shell with no menu in it (#1648). */
+  idle?: boolean;
   /** A screen reader runs: the card takes its focus as it opens. */
   screenReader: boolean;
 }) {
@@ -220,8 +267,7 @@ function OverlayCard({
   const reduceMotion = useReducedMotion();
   const card = useRef<ComponentRef<typeof View>>(null);
   const layer = useRef<ComponentRef<typeof View>>(null);
-  const [cardHeight, setCardHeight] = useState<number | null>(null);
-  const measured = cardHeight !== null;
+  const [cardHeightState, setCardHeight] = useState<number | null>(null);
   const anchor = entry.request.anchor;
   const chromeBottom = useFloatingChromeHeight();
   const origin = {
@@ -249,10 +295,52 @@ function OverlayCard({
   const veilColour = withOpacity(scrim, SCRIM_OPACITY);
   // Settled as the card opens, from the veil's frame like the highlight: its heading never
   // comes or goes under a sliding finger. Null until the veil is measured.
-  const [settledHeading, setSettledHeading] = useState<boolean | null>(null);
+  const [settledHeadingState, setSettledHeading] = useState<boolean | null>(null);
+
+  // What is settled as a card opens. The shell is kept across menus (#1648), so each card that
+  // comes into it starts these again, in the render it comes in.
+  const startOpen = () => {
+    const hold = hidden ? entry.hold : undefined;
+    return {
+      id: entry.id,
+      // The window and origin as the card opens, which settle the heading.
+      opening: { window, origin },
+      // The heading the hidden layout draws, before the veil settles it.
+      drawnHeading: highlight === undefined,
+      // Only as the card opens: a card someone types into above it may bring the keyboard back.
+      closeKeyboard: !idle && !keepsKeyboard && Keyboard.isVisible(),
+      // A card prepared during a hold commits its veil and frame at once, and its content in a
+      // background render after (#1611), so the UI thread's timer runs from the first. Prepared
+      // past its delay, it is late: it commits whole, at once (#1648).
+      deferContent: hold !== undefined && performance.now() < hold.touchAt + hold.delayMs,
+      // A long press's menu is timed to its first frame and its entrance's end (#1555).
+      originKey: entry.origin?.key,
+      hold,
+      // A prepared card's content is rendered once: opening it re-renders the card around it,
+      // not its content. So is a menu's, whose content reads its own state (#1641). Any other
+      // card renders it with the card, as `render` may read other state.
+      keepsContent: hidden || entry.request.keepsContent === true,
+      // The veil its press armed is already up, or coming at the delay: the card draws none.
+      adopted: !idle && adoptMenuVeil(entry.id, entry.origin?.key),
+    };
+  };
+  const [openState, setOpenState] = useState(startOpen);
+  let open = openState;
+  if (open.id !== entry.id) {
+    open = startOpen();
+    setOpenState(open);
+    setCardHeight(null);
+    setSettledHeading(null);
+  }
+  const fresh = open !== openState;
+  const cardHeight = fresh ? null : cardHeightState;
+  const measured = cardHeight !== null;
+  const settledHeading = fresh ? null : settledHeadingState;
   const showsHeading = settledHeading ?? highlight === undefined;
-  // The window and origin as the card opens, which settle the heading.
-  const [opening] = useState(() => ({ window, origin }));
+  const { opening, drawnHeading, closeKeyboard, deferContent, originKey, hold, keepsContent } =
+    open;
+  // Draws its own veil unless its press's veil is up for it (#1648); the idle shell draws none.
+  const ownVeil = !open.adopted && !idle;
 
   const frame = useOverlayCardFrame(
     {
@@ -274,8 +362,6 @@ function OverlayCard({
     entry.closing,
   );
 
-  // Only as the card opens: a card someone types into above it may bring the keyboard back.
-  const [closeKeyboard] = useState(() => !keepsKeyboard && Keyboard.isVisible());
   useEffect(() => {
     if (closeKeyboard && !hidden) Keyboard.dismiss();
   }, [closeKeyboard, hidden]);
@@ -286,12 +372,14 @@ function OverlayCard({
   // The veil is read first: the heading it settles may change the card's height. When it
   // settles the heading the hidden layout drew, the card's height is read at once, so one
   // render places the card (#1560); otherwise it's read after the heading changes.
-  const [drawnHeading] = useState(showsHeading);
-  // A card prepared during a hold commits its veil and frame at once, and its content in a
-  // background render after (#1611): the UI thread's timer runs from the first, whatever the
-  // content costs. Its height is read once the content is in.
-  const [deferContent] = useState(hidden);
-  const contentIn = useDeferredValue(true, !deferContent);
+  // A deferred card's height is read once its content is in; opened, it is in at once.
+  const [contentReady, setContentReady] = useState<number | null>(null);
+  const contentIn = !deferContent || !hidden || contentReady === entry.id;
+  useLayoutEffect(() => {
+    if (contentIn) return;
+    const id = entry.id;
+    startTransition(() => setContentReady(id));
+  }, [contentIn, entry.id]);
   useLayoutEffect(() => {
     const size = layer.current;
     const measuredVeil =
@@ -311,12 +399,13 @@ function OverlayCard({
     if (height > 0) setCardHeight(height);
   }, [settledHeading, drawnHeading, contentIn]);
 
-  // A long press's menu is timed to its first frame and its entrance's end (#1555).
-  const [originKey] = useState(() => entry.origin?.key);
-  const [entered] = useState(() => () => {
-    overlayEntered(entry.id);
-    timingMenuEntered(originKey);
-  });
+  const entered = useMemo(() => {
+    const id = entry.id;
+    return () => {
+      overlayEntered(id);
+      timingMenuEntered(originKey);
+    };
+  }, [entry.id, originKey]);
   useLayoutEffect(() => {
     if (measured && !hidden) timingMenuShown(originKey);
   }, [measured, hidden, originKey]);
@@ -336,18 +425,40 @@ function OverlayCard({
   // Set as the veil's fade starts: `veilShown` reads 0 until its animation's first step.
   const veilStarted = useSharedValue(0);
   const placed = useSharedValue(0);
-  const armed = useSharedValue(1);
-  const [hold] = useState(() => (hidden ? entry.hold : undefined));
+  // The card whose hold the UI thread counts; 0 counts none.
+  const armed = useSharedValue(0);
+  // A new card in the kept shell starts from nothing shown (#1648).
+  useLayoutEffect(() => {
+    progress.set(0);
+    veilShown.set(0);
+    veilStarted.set(0);
+    placed.set(0);
+    armed.set(entry.id);
+  }, [entry.id, progress, veilShown, veilStarted, placed, armed]);
+  // The veil its press armed is the card's: it shows with the card and goes with it (#1648).
+  const { adopted } = open;
+  useLayoutEffect(() => {
+    if (!adopted) return undefined;
+    const id = entry.id;
+    return () => menuVeilClosed(id);
+  }, [adopted, entry.id]);
+  useLayoutEffect(() => {
+    if (adopted && measured && !hidden && !entry.closing) menuVeilOpened(entry.id);
+    if (adopted && entry.closing) menuVeilClosed(entry.id);
+  }, [adopted, measured, hidden, entry.closing, entry.id]);
   useLayoutEffect(() => {
     if (hold === undefined) return undefined;
     const due = hold.touchAt + hold.delayMs;
     const { shown } = hold;
+    // Its press's veil shows itself at the delay; the card then shows only itself.
+    const withVeil = !adopted;
+    const id = entry.id;
     scheduleOnUI(() => {
       "worklet";
       const tick = (at: number): void => {
-        if (armed.get() === 0) return;
+        if (armed.get() !== id) return;
         if (at >= due) {
-          const veil = veilStarted.get() === 0;
+          const veil = withVeil && veilStarted.get() === 0;
           if (veil) {
             veilStarted.set(1);
             veilShown.set(withTiming(1, { duration: TAP_ANIMATION_MS, easing: EASE }));
@@ -362,14 +473,10 @@ function OverlayCard({
       requestAnimationFrame(tick);
     });
     return () => armed.set(0);
-  }, [hold, armed, veilShown, veilStarted, placed, progress]);
+  }, [hold, adopted, entry.id, armed, veilShown, veilStarted, placed, progress]);
   useLayoutEffect(() => {
-    if (!measured) return undefined;
-    placed.set(1);
-    if (!hidden) return undefined;
-    preparedCardCommitted(entry.id);
-    return () => preparedCardCommitted(null);
-  }, [measured, hidden, placed, entry.id]);
+    if (measured) placed.set(1);
+  }, [measured, placed]);
   // Opened by JS: its own entrance takes over from the UI thread's.
   useLayoutEffect(() => {
     if (!hidden) armed.set(0);
@@ -400,10 +507,6 @@ function OverlayCard({
     }
   }, [screenReader, measured, frontmost, hidden, entry.closing]);
 
-  // A prepared card's content is rendered once: opening it re-renders the card around it, not
-  // its content. So is a menu's, whose content reads its own state (#1641). Any other card
-  // renders it with the card, as `render` may read other state.
-  const [keepsContent] = useState(hidden || entry.request.keepsContent === true);
   const kept = useMemo(
     () => (keepsContent ? entry.request.render(() => closeOverlay(entry.id)) : null),
     [keepsContent, entry.request, entry.id],
@@ -441,7 +544,7 @@ function OverlayCard({
           >
             {/* Plain views, drawn on the RenderThread: an SVG rasterised a window-sized bitmap on
               the UI thread in the menu's first frame (#1560). */}
-            {ring === undefined ? (
+            {!ownVeil ? null : ring === undefined ? (
               <View
                 pointerEvents="none"
                 style={[StyleSheet.absoluteFill, { backgroundColor: veilColour }]}
@@ -453,7 +556,7 @@ function OverlayCard({
               />
             )}
             {/* Only the frontmost card's veil tints it, so stacked cards don't deepen it. */}
-            {highlight !== undefined && frontmost && (
+            {highlight !== undefined && frontmost && ownVeil && (
               <View
                 pointerEvents="none"
                 style={{
@@ -467,7 +570,7 @@ function OverlayCard({
         </Animated.View>
         <Animated.View
           ref={card}
-          accessibilityLabel={entry.request.label}
+          accessibilityLabel={idle ? undefined : entry.request.label}
           onLayout={(event) => {
             // Content that changes height later (a list that grows) re-places the card.
             if (!contentIn) return;
@@ -516,6 +619,169 @@ function OverlayCard({
         </Animated.View>
       </View>
     </PerfProfiler>
+  );
+}
+
+/** Where the press's veil sits and what it draws: the same keys always, so none goes stale. */
+interface VeilShape {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+  readonly borderWidth: number;
+  readonly borderRadius: number;
+  readonly borderColor: string;
+  readonly backgroundColor: string;
+  readonly tint: TintShape;
+}
+interface TintShape {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+  readonly borderRadius: number;
+  readonly backgroundColor: string;
+}
+const CLEAR = "transparent";
+const NO_TINT: TintShape = {
+  left: 0,
+  top: 0,
+  width: 0,
+  height: 0,
+  borderRadius: 0,
+  backgroundColor: CLEAR,
+};
+const NO_VEIL: VeilShape = {
+  left: 0,
+  top: 0,
+  width: 0,
+  height: 0,
+  borderWidth: 0,
+  borderRadius: 0,
+  borderColor: CLEAR,
+  backgroundColor: CLEAR,
+  tint: NO_TINT,
+};
+
+/** The view id of the press's veil. */
+export const MENU_VEIL_ID = "menuVeil";
+
+/**
+ * The long-press menu's veil, mounted with the host and armed by the press itself (#1648). A
+ * press that opens a menu arms it as the finger goes down: JS places it around the row, and the
+ * UI thread shows it at the delay, counted from the touch on the frame clock, whatever JS is
+ * doing then. The menu that press opens draws no veil of its own and takes this one away.
+ */
+function MenuVeil() {
+  const window = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const chromeBottom = useFloatingChromeHeight();
+  const scrim = useThemeColor("scrim");
+  const accent = useThemeColor("accent");
+  // What arming reads, kept current without rendering the arm again.
+  const now = useRef({ window, insets, chromeBottom, scrim, accent });
+  useLayoutEffect(() => {
+    now.current = { window, insets, chromeBottom, scrim, accent };
+  });
+  // The veil's own size: the window, unless edge-to-edge drawing makes it taller.
+  const size = useRef<Size | null>(null);
+  const shape = useSharedValue<VeilShape>(NO_VEIL);
+  const shown = useSharedValue(0);
+  // The arm the UI thread counts the delay for; 0 counts none.
+  const live = useSharedValue(0);
+  useLayoutEffect(() => {
+    let arms = 0;
+    const fade = (to: number) => {
+      "worklet";
+      return withTiming(to, { duration: TAP_ANIMATION_MS, easing: EASE });
+    };
+    setMenuVeilHost({
+      arm: (arm) => {
+        const at = now.current;
+        const room = size.current ?? at.window;
+        const highlight = visibleHighlight({
+          window: room,
+          insets: at.insets,
+          chromeBottom: at.chromeBottom,
+          rect: arm.rect,
+          onChrome: arm.onChrome,
+        });
+        const radius = arm.radius ?? ORIGIN_RADIUS;
+        const ring = veilRing(room, highlight, radius);
+        const colour = withOpacity(at.scrim, SCRIM_OPACITY);
+        const next: VeilShape =
+          ring === undefined || highlight === undefined
+            ? { ...NO_VEIL, width: room.width, height: room.height, backgroundColor: colour }
+            : {
+                ...ring,
+                borderColor: colour,
+                backgroundColor: CLEAR,
+                tint: {
+                  left: highlight.left,
+                  top: highlight.top,
+                  width: highlight.right - highlight.left,
+                  height: highlight.bottom - highlight.top,
+                  borderRadius: radius,
+                  backgroundColor: withOpacity(at.accent, ORIGIN_TINT_OPACITY),
+                },
+              };
+        arms += 1;
+        const mine = arms;
+        const due = arm.touchAt + arm.delayMs;
+        const told = arm.shown;
+        scheduleOnUI(() => {
+          "worklet";
+          shape.set(next);
+          shown.set(0);
+          live.set(mine);
+          const tick = (frame: number): void => {
+            if (live.get() !== mine) return;
+            if (frame < due) {
+              requestAnimationFrame(tick);
+              return;
+            }
+            live.set(0);
+            shown.set(fade(1));
+            scheduleOnRN(told, frame);
+          };
+          requestAnimationFrame(tick);
+        });
+      },
+      hide: () =>
+        scheduleOnUI(() => {
+          "worklet";
+          live.set(0);
+          shown.set(fade(0));
+        }),
+      show: () =>
+        scheduleOnUI(() => {
+          "worklet";
+          live.set(0);
+          if (shown.get() < 1) shown.set(fade(1));
+        }),
+    });
+    return () => setMenuVeilHost(null);
+  }, [shape, shown, live]);
+
+  const veilStyle = useAnimatedStyle(() => ({ opacity: shown.get() }));
+  const ringStyle = useAnimatedStyle(() => {
+    const { tint: _, ...frame } = shape.get();
+    return { position: "absolute", ...frame };
+  });
+  const tintStyle = useAnimatedStyle(() => ({ position: "absolute", ...shape.get().tint }));
+  return (
+    <Animated.View
+      nativeID={MENU_VEIL_ID}
+      pointerEvents="none"
+      style={[StyleSheet.absoluteFill, veilStyle]}
+      onLayout={({ nativeEvent: { layout } }) => {
+        size.current = { width: layout.width, height: layout.height };
+      }}
+    >
+      {/* Plain views, drawn on the RenderThread, as a card's own veil (#1560). */}
+      <Animated.View style={ringStyle} />
+      <Animated.View style={tintStyle} />
+    </Animated.View>
   );
 }
 

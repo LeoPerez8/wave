@@ -40,6 +40,8 @@ import {
 import { useLongPressDelayMs } from "@/settings/longPressDelay";
 
 import { cancelHeldTouch, holdTouch, moveHeldTouch, releaseHeldTouch } from "./heldTouch";
+import { armMenuVeil, disarmMenuVeil } from "@/overlay/menuVeil";
+
 import { measurePressed, type Measurable } from "./measureRect";
 import { listenForAnchoredMenu } from "./menuRequest";
 import { runPressedAt, type PreparedHold } from "./pressedRect";
@@ -240,6 +242,12 @@ export function Press({
   const lastPoint = useRef<{ x: number; y: number } | undefined>(undefined);
   const prepareTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const preparedOpened = useRef<boolean | null>(null);
+  // The request whose handler ran during the hold, and this touch's arm of the host's veil
+  // (#1648): a newer touch or a call-off makes an older arm's measurement stale.
+  const preparing = useRef<number | null>(null);
+  const arming = useRef(0);
+  // The veil showed at the delay this touch; the card's own frame needn't time it again.
+  const veilTimed = useRef(false);
   const delay = delayLongPress ?? longPressDelay;
   const [key] = useState(() => ++lastKey);
   // Opened the card on screen: screen readers call it selected until the card closes.
@@ -254,6 +262,7 @@ export function Press({
       intent.cancel();
       if (prepareTimer.current !== null) clearTimeout(prepareTimer.current);
       dropPreparedFrom(key);
+      disarmMenuVeil(key);
       cancelLongPressTiming(key);
       traceLongPress(key, "unmount");
       if (holding.current) cancelHeldTouch();
@@ -265,12 +274,7 @@ export function Press({
   // view it highlights as) so the menu can float next to it. It measures sunk by its
   // press feedback, so the rect is grown back to its resting size. Resolves with
   // whether it opened one.
-  const runAnchored = (
-    handler: () => void,
-    admit = () => true,
-    menuAllowed?: () => boolean,
-    hold?: PreparedHold,
-  ): Promise<boolean> =>
+  const measureHere = () =>
     measurePressed(view.current, {
       scale:
         reduceMotion || motionRef.current === null
@@ -280,7 +284,14 @@ export function Press({
         highlightAs === undefined
           ? undefined
           : { view: highlightAs.view.current, radius: highlightAs.radius },
-    }).then(
+    });
+  const runAnchored = (
+    handler: () => void,
+    admit = () => true,
+    menuAllowed?: () => boolean,
+    hold?: PreparedHold,
+  ): Promise<boolean> =>
+    measureHere().then(
       ({ rect, radius }) =>
         admit() && runPressedAt(rect, handler, { key, onChrome, radius, menuAllowed, hold }),
     );
@@ -303,15 +314,46 @@ export function Press({
     );
   }, [menuRequestId, onMenuRequest]);
 
-  // A long press called off: a card it prepared goes, and its timer stops.
+  // A long press called off: a card it prepared goes, its timer stops, and so does its veil.
   const dropPrepared = (): void => {
     if (prepareTimer.current !== null) clearTimeout(prepareTimer.current);
     prepareTimer.current = null;
+    preparing.current = null;
+    arming.current += 1;
     dropPreparedFrom(key);
+    disarmMenuVeil(key);
   };
 
-  // A long press that opened no menu lets the finger go again.
+  // The finger went down on a row whose long press opens a menu (#1648): the host's veil is
+  // armed around the row, and the UI thread shows it at the delay. Nothing runs yet.
+  const armVeil = (): void => {
+    const arm = arming.current;
+    veilTimed.current = false;
+    void measureHere().then(({ rect, radius }) => {
+      if (arming.current !== arm) return;
+      armMenuVeil({
+        key,
+        touchAt: touchStamp.current,
+        delayMs: delay,
+        rect,
+        radius,
+        onChrome,
+        shown: (atMs) => {
+          if (arming.current !== arm) return;
+          veilTimed.current = true;
+          veilLongPressTiming(key, atMs);
+          // A menu prepared during the hold opens now. One not yet prepared opens on
+          // Pressability's timer, as without a host.
+          const request = preparing.current;
+          if (request !== null && intent.hidden(request)) longPress();
+        },
+      });
+    });
+  };
+
+  // A long press that opened no menu lets the finger go again, and its veil goes.
   const openedNothing = (request: number): void => {
+    disarmMenuVeil(key);
     cancelLongPressTiming(key);
     if (intent.cancel(request) && holding.current) {
       holding.current = false;
@@ -327,6 +369,7 @@ export function Press({
     traceLongPress(key, "prepare", `request=${request}`);
     if (request === null) return;
     preparedOpened.current = null;
+    preparing.current = request;
     const allowed = () => intent.allows(request);
     void runAnchored(() => onLongPress(event), allowed, allowed, {
       touchAt: touchStamp.current,
@@ -335,7 +378,8 @@ export function Press({
       // The UI thread showed the veil at the delay: the long press is on, without Pressability's
       // JS timer, which began only when JS heard the touch.
       shown: (atMs, card) => {
-        veilLongPressTiming(key, atMs);
+        if (!veilTimed.current) veilLongPressTiming(key, atMs);
+        veilTimed.current = true;
         longPress();
         if (card) cardLongPressTiming(key, atMs);
       },
@@ -468,6 +512,7 @@ export function Press({
             : LONG_PRESS_PREPARE_MS;
           event.persist();
           prepareTimer.current = setTimeout(() => prepare(event), Math.max(0, rested));
+          armVeil();
         }
         restIntent.touchStart(event);
         onTouchStart?.(event);
