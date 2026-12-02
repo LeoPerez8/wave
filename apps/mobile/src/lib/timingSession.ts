@@ -83,6 +83,8 @@ interface Pending {
   delayMs: number;
   /** When the UI thread showed a prepared menu's veil (#1611), on the frame clock. */
   veilAt: number | null;
+  /** A menu timed beside a tap's still-settling step (#1641): that step, as "push to /artist/12". */
+  during: string | null;
 }
 
 /** A menu's line, waiting for its window's late JS blocks and its entrance's UI frames. */
@@ -108,6 +110,11 @@ export const createTimingSession = (ports: Ports) => {
   let nextId = 0;
   let route = "/";
   let pending: Pending | null = null;
+  /**
+   * A long-press menu opened while a tap's step still settles (#1641), timed beside it: that step
+   * stays the one under way, and this one's settling settles nothing else.
+   */
+  let beside: Pending | null = null;
   let touchAt: number | undefined;
   let touchEndedAt: number | undefined;
   /** When JS heard the touch: its age is judged from here, so blocked JS never expires it. */
@@ -196,6 +203,7 @@ export const createTimingSession = (ports: Ports) => {
           firstFrameMs,
           ...jsFrame,
           ...(p.veilAt === null ? {} : { veilMs: Math.max(0, p.veilAt - zero - p.delayMs) }),
+          ...(p.during === null ? {} : { during: p.during }),
           background: [...p.background],
           offline: p.offline,
           longestJsBlockMs: p.block,
@@ -240,6 +248,31 @@ export const createTimingSession = (ports: Ports) => {
       write(slowScreenLine(screen));
     }
   };
+  /** Records the settled [p], or holds it a while for its frame on screen. */
+  const settle = (p: Pending) => {
+    context(p);
+    // Settling doesn't wait for the frame on screen: only the record does, for a while.
+    if (p.drawing && p.drawn === null) {
+      held.set(p.id, p);
+      ports.later(DRAWN_WAIT_MS, () => {
+        if (held.get(p.id) === p) record(p);
+      });
+    } else record(p);
+  };
+  /** The menu beside a tap's step settled: it's recorded, and the screen's settling is left alone. */
+  const finishBeside = () => {
+    const p = beside;
+    if (
+      p === null ||
+      p.response === null ||
+      p.frame === null ||
+      p.content === null ||
+      p.end === null
+    )
+      return;
+    beside = null;
+    settle(p);
+  };
   const finish = () => {
     const p = pending;
     if (
@@ -250,14 +283,7 @@ export const createTimingSession = (ports: Ports) => {
       p.end === null
     )
       return;
-    context(p);
-    // Settling doesn't wait for the frame on screen: only the record does, for a while.
-    if (p.drawing && p.drawn === null) {
-      held.set(p.id, p);
-      ports.later(DRAWN_WAIT_MS, () => {
-        if (held.get(p.id) === p) record(p);
-      });
-    } else record(p);
+    settle(p);
     pending = null;
     settled = true;
     // Finalize before callbacks: a listener may navigate, or return late UI-thread frame totals.
@@ -265,24 +291,18 @@ export const createTimingSession = (ports: Ports) => {
     notify();
   };
   const cancel = () => {
+    beside = null;
     if (pending !== null) emit(pending, "cancelled");
     pending = null;
     settled = false;
     notify();
   };
-  const begin = (
-    kind: TimingKind,
-    to: string,
-    at = ports.now(),
-    tap = true,
-    from = route,
-  ): number => {
-    cancel();
+  const step = (kind: TimingKind, to: string, at: number, tap: boolean, from: string): Pending => {
     const current = ports.context();
     const measurement = { kind };
     // A long press counts once its menu settles: one that opens none was no menu (#1555).
     if (tap && kind !== "longPressMenu") measurements.push(measurement);
-    pending = {
+    return {
       id: ++nextId,
       kind,
       from,
@@ -312,7 +332,18 @@ export const createTimingSession = (ports: Ports) => {
       missedFrames: 0,
       delayMs: 0,
       veilAt: null,
+      during: null,
     };
+  };
+  const begin = (
+    kind: TimingKind,
+    to: string,
+    at = ports.now(),
+    tap = true,
+    from = route,
+  ): number => {
+    cancel();
+    pending = step(kind, to, at, tap, from);
     emit(pending, "start");
     return pending.id;
   };
@@ -333,7 +364,21 @@ export const createTimingSession = (ports: Ports) => {
     dropTouch();
     liftOwner = null;
   };
+  /** Step [id] under way: the tap's, or a menu's beside it. */
+  const under = (id: number): Pending | null =>
+    pending?.id === id ? pending : beside?.id === id ? beside : null;
+  /** The steps under way and the held ones, whose windows take renders and JS blocks. */
+  const underWay = (): Pending[] => [
+    ...(pending === null ? [] : [pending]),
+    ...(beside === null ? [] : [beside]),
+    ...held.values(),
+  ];
   const update = (id: number | undefined, set: (p: Pending) => void) => {
+    if (id !== undefined && beside?.id === id) {
+      set(beside);
+      finishBeside();
+      return;
+    }
     if (pending === null || (id !== undefined && pending.id !== id)) return;
     set(pending);
     finish();
@@ -414,27 +459,41 @@ export const createTimingSession = (ports: Ports) => {
      * on screen is the first frame begun after it, not one after a commit.
      */
     uiStarted: (id: number, atMs: number): void => {
-      if (pending?.id === id) pending.uiStarted ??= atMs;
+      const p = under(id);
+      if (p !== null) p.uiStarted ??= atMs;
     },
     /**
      * A long press's delay elapsed and its handler is opening a menu: the step counts from the
      * finger down at [at] (the touch's timestamp), its first frame from [at] + [delayMs] (#1555).
      * Its touch stays: the finger is still down, sliding onto an entry. A menu opens over the
      * screen, not instead of it: a tap's step still settling (a push whose content is loading)
-     * goes on, and this long press isn't timed (null). An older menu's step is superseded.
+     * goes on, and this menu is timed beside it (#1641), its line naming that step. An older
+     * menu's step is superseded.
      */
-    beginLongPressMenu: (at: number, delayMs: number, from?: string): number | null => {
-      if (pending?.tap && pending.kind !== "longPressMenu") return null;
+    beginLongPressMenu: (at: number, delayMs: number, from?: string): number => {
+      if (pending?.tap && pending.kind !== "longPressMenu") {
+        const p = step("longPressMenu", "menu", at, true, from ?? route);
+        p.delayMs = delayMs;
+        p.during = `${pending.kind} to ${pending.to}`;
+        beside = p;
+        return p.id;
+      }
       const id = begin("longPressMenu", "menu", at, true, from ?? route);
       pending!.delayMs = delayMs;
       return id;
     },
     /** The UI thread showed long-press menu [id]'s veil at [atMs], before JS heard the delay (#1611). */
     veil: (id: number, atMs: number): void => {
-      if (pending?.id === id && pending.kind === "longPressMenu") pending.veilAt ??= atMs;
+      const p = under(id);
+      if (p?.kind === "longPressMenu") p.veilAt ??= atMs;
     },
     /** [id]'s tap opened nothing: it ends unmeasured, and the screen it was made on is settled. */
     dismiss: (id: number): void => {
+      // A menu beside a tap's step leaves that step, and the screen's settling, alone (#1641).
+      if (beside?.id === id) {
+        beside = null;
+        return;
+      }
       if (pending === null || pending.id !== id) return;
       const p = pending;
       pending = null;
@@ -506,21 +565,23 @@ export const createTimingSession = (ports: Ports) => {
      * stale step's question counts from now.
      */
     firstFrameFrom: (id: number): { atMs: number; sinceMs?: number; ui?: true } => {
-      if (pending?.id !== id) return { atMs: ports.now() };
-      if (pending.uiStarted !== null) return { atMs: pending.uiStarted, ui: true };
-      if (pending.committing !== null) return { atMs: pending.committing };
-      return { atMs: ports.now(), sinceMs: pending.begunAt };
+      const p = under(id);
+      if (p === null) return { atMs: ports.now() };
+      if (p.uiStarted !== null) return { atMs: p.uiStarted, ui: true };
+      if (p.committing !== null) return { atMs: p.committing };
+      return { atMs: ports.now(), sinceMs: p.begunAt };
     },
     /** Android's frame timing is watching for [id]'s first frame on screen (#1569). */
     drawing: (id: number) => {
-      if (pending?.id === id) pending.drawing = true;
+      const p = under(id);
+      if (p !== null) p.drawing = true;
     },
     /**
      * Android drew [id]'s first frame on screen, finishing at [at] (performance.now()'s clock), or
      * never saw it (null). A step settled meanwhile is recorded now.
      */
     drawn: (id: number, at: number | null) => {
-      const p = pending?.id === id ? pending : held.get(id);
+      const p = under(id) ?? held.get(id);
       if (p === undefined || p.drawn !== null) return;
       if (at === null) p.drawing = false;
       else p.drawn = at;
@@ -529,9 +590,9 @@ export const createTimingSession = (ports: Ports) => {
     /** A screen or section rendered from [startedAt] for [durationMs] (`useRenderCost`). */
     render: (name: string, startedAt: number, durationMs: number) => {
       if (durationMs <= SLOW_RENDER_MS) return;
-      for (const p of pending === null ? held.values() : [pending, ...held.values()]) {
+      for (const p of underWay()) {
         if (startedAt < p.at || p.renders.length >= 50) continue;
-        if (p !== pending && startedAt > Math.max(p.content!, p.end!, p.frame!)) continue;
+        if (held.get(p.id) === p && startedAt > Math.max(p.content!, p.end!, p.frame!)) continue;
         p.renders.push({ name, durationMs, startedAt });
       }
     },
@@ -562,7 +623,7 @@ export const createTimingSession = (ports: Ports) => {
     },
     jsBlock: (startTime: number, durationMs: number) => {
       // A held step's window runs on until its frame on screen comes: any block since it began counts.
-      for (const p of pending === null ? held.values() : [pending, ...held.values()])
+      for (const p of underWay())
         if (startTime + durationMs >= p.at) p.block = Math.max(p.block, durationMs);
       slowTaps.block(startTime, durationMs);
       for (const entry of menus)
@@ -574,6 +635,7 @@ export const createTimingSession = (ports: Ports) => {
     },
     backgroundChanged: () => {
       if (pending !== null) context(pending);
+      if (beside !== null) context(beside);
     },
     frames: (id: number, missed: number) => {
       const p = pending?.id === id ? pending : held.get(id);

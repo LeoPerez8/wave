@@ -27,6 +27,11 @@ export interface OverlayRequest {
   readonly anchor?: OverlayRect | undefined;
   /** "top" for a card with a text field: it sits near the top, clear of the keyboard. Centred by default. */
   readonly align?: OverlayAlign;
+  /**
+   * `render` reads no state of its own, its content reading what it shows: the host calls it once
+   * per open instead of on every render of the card (#1641). A menu's.
+   */
+  readonly keepsContent?: boolean;
 }
 
 export interface OverlayHandle {
@@ -331,5 +336,18 @@ export const dismissAllOverlays = (): void => {
 };
 
 /** Called by the host once a closing card has faded out. */
-export const removeOverlay = (id: number): void =>
+export const removeOverlay = (id: number): void => {
+  enteredCards.delete(id);
   entries.update((list) => list.filter((entry) => entry.id !== id));
+};
+
+/** Cards whose entrance has ended: they stand where they stay (`overlayEntered`). */
+const enteredCards = new Set<number>();
+
+/** The host's: card [id]'s entrance ended, so slide to choose can trust what it measures there. */
+export const overlayEntered = (id: number): void => {
+  enteredCards.add(id);
+};
+
+/** Whether card [id] has come in all the way: measured now, its entries are where they stay. */
+export const hasOverlayEntered = (id: number): boolean => enteredCards.has(id);

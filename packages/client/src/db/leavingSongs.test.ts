@@ -58,20 +58,30 @@ describe("migration 0056", () => {
         sql`SELECT seq FROM sqlite_sequence WHERE name = 'playlist_items'`,
       )?.seq;
       const before = selectPlaylistEntries(db, playlistId);
-      const rows = db.all(sql`SELECT * FROM playlist_items ORDER BY id`);
+      const rows = db.all<Record<string, unknown>>(sql`SELECT * FROM playlist_items ORDER BY id`);
       const indexes = names(db, "index");
       const triggers = names(db, "trigger");
 
       await migrateTestDatabase(db);
 
       assert.deepEqual(selectPlaylistEntries(db, playlistId), before);
-      assert.deepEqual(db.all(sql`SELECT * FROM playlist_items ORDER BY id`), rows);
-      // Migration 0059 adds its own index later; 0056 keeps the ones the table had.
+      // Migration 0073 adds the match title later (#1661); 0056 keeps every other column.
       assert.deepEqual(
-        names(db, "index").filter((name) => name !== "playlist_items_listed_title_idx"),
+        db
+          .all<Record<string, unknown>>(sql`SELECT * FROM playlist_items ORDER BY id`)
+          .map(({ match_title: _later, ...row }) => row),
+        rows.map(({ match_title: _later, ...row }) => row),
+      );
+      // Migrations 0059 and 0073 add their own index later; 0056 keeps the ones the table had.
+      const later = ["playlist_items_listed_title_idx", "playlist_items_match_title_idx"];
+      assert.deepEqual(
+        names(db, "index").filter((name) => !later.includes(name)),
         indexes,
       );
-      assert.deepEqual(names(db, "trigger"), triggers);
+      assert.deepEqual(
+        names(db, "trigger").filter((name) => name !== "playlist_items_match_title_stale"),
+        triggers,
+      );
       const keys = db.all<{ from: string; table: string; on_delete: string }>(
         sql`SELECT "from", "table", on_delete FROM pragma_foreign_key_list('playlist_items')
           ORDER BY "from"`,

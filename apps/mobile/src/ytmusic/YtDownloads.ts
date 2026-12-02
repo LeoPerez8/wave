@@ -121,6 +121,7 @@ import { namedWork } from "@/lib/stepped";
 import { useLocalisation } from "@/localisation/localisation";
 import { persistedSetting } from "@/lib/persistedSetting";
 import {
+  downloadEntriesLinked,
   libraryEditsVersion,
   libraryVersion,
   songsFilledIn,
@@ -801,6 +802,39 @@ const countAndLand = (path: string, trackIds: readonly number[], last: boolean):
   songsLanded(trackIds, { last, fillIn: true });
 };
 
+/** Landed Tracks whose playlist entries the next link takes, and that link's end. */
+let unlinked: number[] = [];
+let nextLink: Promise<void> | null = null;
+let linkRunning: Promise<void> = Promise.resolve();
+
+/**
+ * Links playlists' entries to landed Tracks [trackIds] (`linkDownloadedEntries`), one link at a
+ * time: the songs that land while one runs share the next, so a run's downloads don't each read
+ * every streamed entry at once. Resolves when their link is done; a failed one leaves those
+ * entries streaming, the songs saved.
+ */
+const linkLanded = (trackIds: readonly number[]): Promise<void> => {
+  if (trackIds.length === 0) return Promise.resolve();
+  unlinked.push(...trackIds);
+  if (nextLink !== null) return nextLink;
+  const link = linkRunning
+    .then(async () => {
+      nextLink = null;
+      const ids = unlinked;
+      unlinked = [];
+      const changed = await appRuntime.runPromise(
+        LibraryStore.use((store) => store.linkDownloadedEntries(ids)).pipe(
+          Effect.orElseSucceed(() => 0),
+        ),
+      );
+      if (changed > 0) downloadEntriesLinked();
+    })
+    .catch(() => undefined);
+  nextLink = link;
+  linkRunning = link;
+  return link;
+};
+
 /** The Library as downloads' reconciliation knows it: every edit and every landing changes it. */
 const downloadLibraryVersion = (): string => `${libraryVersion.get()}:${landedCount}`;
 
@@ -823,16 +857,26 @@ export const importDownload = (
     if (!(yield* downloadPathIncluded(saved.path)))
       return yield* new DownloadFailed({ reason: "noFolder" });
     const store = yield* LibraryStore;
+    // With every entry keyed, the save links playlists' entries in its transaction, reading only
+    // those with its song's match title (#1661). Entries from before match titles are linked
+    // after it, off the JS thread: read in the save, every streamed entry held the thread for
+    // seconds on the weak phone (#1650).
+    const keyed = yield* store.playlistEntriesKeyed.pipe(Effect.orElseSucceed(() => false));
     const { starred, trackIds } = yield* store
       .saveBatch(
         [{ ...toIndexedTrack(saved.track), videoId, ...(fills === null ? {} : { fills }) }],
         saved.artwork === null ? [] : [toIndexedArtwork(saved.artwork)],
+        [],
+        { linkEntries: keyed },
       )
       .pipe(Effect.mapError(libraryFailure));
     countAndLand(saved.path, trackIds, last);
     publishDownloadedRecording(toIndexedTrack(saved.track));
     // A liked song a pending favorite was waiting for has its star.
     publishSavedStars(starred);
+    // The import is answered once playlists' YT Music entries the song is have become it: a
+    // process gone before then has the journal ask again, and the link runs again.
+    if (!keyed) yield* Effect.promise(() => linkLanded(trackIds));
     return saved.path;
   });
 

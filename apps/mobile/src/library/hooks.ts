@@ -17,6 +17,7 @@ import { WaveNative } from "@/native/waveNative";
 import { homeContent, type HomeContent } from "@/home/homeOpening";
 import { useSnapshotted } from "@/home/homeSnapshot";
 import { useSightedSelector, useSightedStore } from "@/lib/screenSight";
+import { librarySongsOf } from "@/playback/playlistMenuReads";
 import { createAllFilesAccess, type AllFilesAccessState } from "./allFilesAccess";
 
 import type { LibraryCounts } from "@wave/client/db/counts";
@@ -42,6 +43,8 @@ import {
 import { knownPlaylists, listPlaylistsRemembered } from "./playlists";
 import { appRuntime } from "./runtime";
 import {
+  albumRowInMemory,
+  artistRowInMemory,
   useMemoryAlbum,
   useMemoryAlbumRow,
   useMemoryArtist,
@@ -50,6 +53,7 @@ import {
 import {
   keepRecentlyOpened,
   libraryQuery,
+  libraryQueryResult,
   useLibraryQuery,
   type LibraryQuery,
 } from "./sharedQueries";
@@ -179,15 +183,7 @@ const COLLECTION_SONGS: {
   genre: (store, id) => store.getGenre(id).pipe(Effect.map((genre) => genre?.songs ?? [])),
   // Its Library songs only: a YT Music or unsearched entry has no file.
   playlist: (store, id) =>
-    store
-      .getPlaylist(id)
-      .pipe(
-        Effect.map((playlist) =>
-          (playlist?.items ?? []).flatMap((entry) =>
-            entry.source === "library" ? [entry.track] : [],
-          ),
-        ),
-      ),
+    store.getPlaylist(id).pipe(Effect.map((playlist) => librarySongsOf(playlist?.items ?? []))),
 };
 
 /**
@@ -325,13 +321,7 @@ export const useLinkRows = (
   artistId: number | undefined,
   active = true,
 ): LinkRows => {
-  const query = useMemo(
-    () =>
-      storeQuery(`linkRows:${albumId}:${artistId}`, TRACKS, (store) =>
-        store.linkRows({ albumId, artistId }),
-      ),
-    [albumId, artistId],
-  );
+  const query = useMemo(() => linkRowsQuery(albumId, artistId), [albumId, artistId]);
   // From memory when its pages hold both (#1352): a link draws without a read.
   const album = useMemoryAlbumRow(albumId);
   const artist = useMemoryArtistRow(artistId);
@@ -343,6 +333,39 @@ export const useLinkRows = (
     () => (known ? { album: album ?? null, artist: artist ?? null } : read),
     [known, album, artist, read],
   );
+};
+
+const linkRowsQuery = (albumId: number | undefined, artistId: number | undefined) =>
+  storeQuery(`linkRows:${albumId}:${artistId}`, TRACKS, (store) =>
+    store.linkRows({ albumId, artistId }),
+  );
+
+/**
+ * `useLinkRows` read once, followed by nothing: for a menu that works out its entries as it
+ * opens (#1643). Memory answers at once when its pages hold both rows; else the read starts
+ * now, and the result says what it has read by the time a Go to entry is tapped.
+ */
+export const linkRowsAhead = (
+  albumId: number | undefined,
+  artistId: number | undefined,
+): (() => LinkRows) => {
+  if (albumId === undefined && artistId === undefined) return () => NO_LINKS;
+  const album = albumId === undefined ? undefined : albumRowInMemory(albumId);
+  const artist = artistId === undefined ? undefined : artistRowInMemory(artistId);
+  if (
+    (albumId === undefined || album !== undefined) &&
+    (artistId === undefined || artist !== undefined)
+  ) {
+    const known: LinkRows = { album: album ?? null, artist: artist ?? null };
+    return () => known;
+  }
+  let read = NO_LINKS;
+  void libraryQueryResult(linkRowsQuery(albumId, artistId))
+    .then((rows) => {
+      if (rows !== undefined) read = rows;
+    })
+    .catch(() => {});
+  return () => read;
 };
 
 /** An album's page: from memory once Search's index holds the Library's lists (#1352). */

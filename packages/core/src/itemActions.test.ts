@@ -13,6 +13,7 @@ import {
   itemActions,
   splitActionBar,
   ytSongActions,
+  ytSongMenu,
   type ActionSubject,
   type ItemAction,
   type ItemActionEntry,
@@ -1475,6 +1476,49 @@ describe("Dislike", () => {
     assert.equal(ITEM_ACTION_LABELS.removeDislike, "Remove dislike");
     assert.equal(catalogueOf("pt-BR").itemActions.labels.dislike, "Não gostei");
     assert.equal(catalogueOf("pt-BR").itemActions.labels.removeDislike, "Remover não gostei");
+  });
+});
+
+describe("ytSongMenu", () => {
+  const actions = (...args: Parameters<typeof ytSongMenu>) =>
+    ytSongMenu(...args).map((entry) => entry.action);
+
+  test("a YT Music song's menu is its song entries, then where its download stands", () => {
+    assert.deepEqual(actions(undefined, { favorite: false, disliked: false }, null, false), [
+      "playNext",
+      "addToQueue",
+      "addToPlaylist",
+      "favorite",
+      "dislike",
+      "releaseDate",
+      "share",
+      "download",
+    ]);
+    assert.deepEqual(
+      actions(undefined, {}, { kind: "downloading", received: 1, total: 2 }, false).at(-1),
+      "cancelDownload",
+    );
+    assert.deepEqual(
+      actions(undefined, {}, { kind: "failed", reason: "failed" }, false).at(-1),
+      "retryDownload",
+    );
+  });
+
+  test("downloaded and still in the Library, it offers no download; deleted since, it does again", () => {
+    const done = { kind: "done", path: "/music/a.m4a" } as const;
+    assert.ok(!actions(undefined, {}, done, true).includes("download"));
+    assert.equal(actions(undefined, {}, done, false).at(-1), "download");
+  });
+
+  test("playing, from a list that selects, it keeps Sleep Timer first and Select before its download", () => {
+    assert.deepEqual(actions(undefined, { playing: true, selectable: true }, null, false), [
+      "sleepTimer",
+      "addToPlaylist",
+      "releaseDate",
+      "share",
+      "select",
+      "download",
+    ]);
   });
 });
 

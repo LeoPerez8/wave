@@ -68,7 +68,10 @@ export const runLibraryUpkeep = (): void =>
       Effect.flatMap(LibraryStore.LibraryStore, (store) =>
         Effect.andThen(
           store.startupUpkeep,
-          store.keyFollowArtists(() => freeTurn("follow keys")),
+          Effect.andThen(
+            store.keyFollowArtists(() => freeTurn("follow keys")),
+            store.keyPlaylistMatchTitles(() => freeTurn("match titles")),
+          ),
         ),
       ),
     ),

@@ -29,6 +29,11 @@ export interface BackgroundWorkLimits {
    * or not; one that never reports its end holds work this long at most.
    */
   readonly transitionCapMs: number;
+  /**
+   * A finger down on a row with a long-press menu holds every slice until it lifts or the menu
+   * draws its first frame (#1652); one that never reports its end holds work this long at most.
+   */
+  readonly menuPressCapMs: number;
   /** The most one slice of stepped work may hold the JavaScript thread. */
   readonly sliceMs: number;
 }
@@ -39,6 +44,7 @@ export const BACKGROUND_WORK_LIMITS: BackgroundWorkLimits = {
   takeoverMs: 3000,
   contentCapMs: 3000,
   transitionCapMs: 5000,
+  menuPressCapMs: 4000,
   sliceMs: 8,
 };
 
@@ -168,10 +174,17 @@ export interface BackgroundWork {
   readonly transitionStarted: () => void;
   /** The tap's transition settled or was cancelled. */
   readonly transitionEnded: () => void;
-  /** Whether a tap's transition holds work now. */
+  /**
+   * A finger went down on a row with a long-press menu: no slice starts, and no frame-paced work
+   * goes, until `menuPressEnded` (or `menuPressCapMs` passes), `maxWaitMs` or not.
+   */
+  readonly menuPressStarted: () => void;
+  /** That finger lifted, the press was called off, or its menu drew its first frame. */
+  readonly menuPressEnded: () => void;
+  /** Whether a tap's transition, or a finger down on a row with a menu, holds work now. */
   readonly transitionInFlight: () => boolean;
   /**
-   * Runs [run] on its own turn once no tap's transition is in flight, the
+   * Runs [run] on its own turn once no tap's transition is in flight and no menu press is held, the
    * quiet after a touch or not: for work that paces itself by frames.
    * Returns the cancel.
    */
@@ -221,13 +234,18 @@ export const createBackgroundWork = ({
   let transitionUntil: number | null = null;
   const transitionWaiters: (() => void)[] = [];
   let cancelTransitionTimer: (() => void) | null = null;
-  const inFlight = (): boolean => transitionUntil !== null && now() < transitionUntil;
+  /** When the menu press held now stops holding work (its cap), or null with none. */
+  let menuPressUntil: number | null = null;
+  /** When the transition and the menu press stop holding work, whichever is later. */
+  const heldUntil = (): number =>
+    Math.max(transitionUntil ?? -Infinity, menuPressUntil ?? -Infinity);
+  const inFlight = (): boolean => now() < heldUntil();
   /** Lets the frame-paced waiters go once no transition holds them, each on the same next turn. */
   const armTransition = (): void => {
     cancelTransitionTimer?.();
     cancelTransitionTimer = null;
     if (transitionWaiters.length === 0) return;
-    const wait = inFlight() ? transitionUntil! - now() : 0;
+    const wait = inFlight() ? heldUntil() - now() : 0;
     cancelTransitionTimer = schedule(wait, () => {
       cancelTransitionTimer = null;
       if (inFlight()) {
@@ -243,10 +261,10 @@ export const createBackgroundWork = ({
 
   /**
    * When [waiter] may run: once quiet, or once it waited `maxWaitMs`, and
-   * never while a tap's transition is in flight.
+   * never while a tap's transition is in flight or a menu press is held.
    */
   const dueAt = (waiter: Waiter): number =>
-    Math.max(transitionUntil ?? -Infinity, Math.min(waiter.askedAt + limits.maxWaitMs, quietAt()));
+    Math.max(heldUntil(), Math.min(waiter.askedAt + limits.maxWaitMs, quietAt()));
 
   /** Sets the one timer, for the first waiter. */
   const arm = (): void => {
@@ -385,6 +403,17 @@ export const createBackgroundWork = ({
     },
     transitionEnded: () => {
       transitionUntil = null;
+      arm();
+      armTransition();
+    },
+    menuPressStarted: () => {
+      menuPressUntil = now() + limits.menuPressCapMs;
+      arm();
+      armTransition();
+    },
+    menuPressEnded: () => {
+      if (menuPressUntil === null) return;
+      menuPressUntil = null;
       arm();
       armTransition();
     },

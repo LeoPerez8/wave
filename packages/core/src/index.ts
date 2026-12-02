@@ -580,14 +580,14 @@ export type {
 } from "./librarySections.ts";
 export {
   cardContentHeight,
-  cardKeyboard,
+  cardKeepsKeyboard,
   cardListOverflows,
   entryDivider,
   placeOverlayCard,
 } from "./overlay.ts";
 export type { OverlayCardFrame, OverlayCardInput, OverlayInsets } from "./overlay.ts";
 export type { OverlayAnchor, OverlayRect } from "./overlay.ts";
-export type { CardKeyboard, OverlayAlign, OverlayFlow } from "./overlay.ts";
+export type { OverlayAlign, OverlayFlow } from "./overlay.ts";
 export { moveSlide, slideEntry, slideTicks, startSlide } from "./slideToChoose.ts";
 export type { MenuSlide, SlidePoint } from "./slideToChoose.ts";
 export {
@@ -895,6 +895,7 @@ export {
   itemActions,
   splitActionBar,
   ytSongActions,
+  ytSongMenu,
 } from "./itemActions.ts";
 export type {
   ActionItem,
@@ -907,6 +908,7 @@ export type {
   StreamedArtists,
   YtSongActionEntry,
   YtSongActionOptions,
+  YtSongMenuEntry,
   ItemKind,
 } from "./itemActions.ts";
 export { concentricRadius } from "./corners.ts";
@@ -2655,7 +2657,9 @@ export type {
 export { starAskedAfter, starredHere, ytSongStarred } from "./starDownloads.ts";
 export type { StarAskedChange } from "./starDownloads.ts";
 export type { LyricsToSave } from "./onlineLyrics.ts";
-export { isCollectionKind } from "./itemActions.ts";
+export { collectionFixable, isCollectionKind } from "./itemActions.ts";
+export { downloadSlot, settleSlot } from "./collectionMenu.ts";
+export type { DownloadSlotAction, DownloadSlotFacts, SlotRow } from "./collectionMenu.ts";
 export type { CollectionKind } from "./itemActions.ts";
 export { mixSectionOfId, mixSeedArtists } from "./discoverMixes.ts";
 export { downloadJobKind } from "./downloadJobKind.ts";

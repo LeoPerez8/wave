@@ -15,6 +15,7 @@ import { online } from "@/native/waveNative";
 
 import { createTransitionFrames } from "./transitionFrames";
 import { createLinkTapMonitor } from "./linkTapMonitor";
+import { menuPress as menuRowPress } from "./menuPress";
 import { createTimingSession } from "./timingSession";
 
 const background = new Map<string, () => string | null>();
@@ -112,12 +113,8 @@ const MENU_SHOWN_WITHIN_MS = 3000;
 const beginLongPressTiming = (key: number, touchAt: number, delayMs: number): void => {
   const now = performance.now();
   const at = Number.isFinite(touchAt) && touchAt <= now ? touchAt : now - delayMs;
+  // A tap's step still settling goes on: this menu is timed beside it (#1641).
   const id = session.beginLongPressMenu(at, delayMs, surface);
-  // A tap's step still settling goes on: this menu isn't timed, and an older one's is stale.
-  if (id === null) {
-    menuPress = null;
-    return;
-  }
   menuPress = { key, id };
   // Only this touch's veil: one shown before the finger went down belongs to an older hold.
   if (veiledEarly?.key === key && veiledEarly.atMs >= at) session.veil(id, veiledEarly.atMs);
@@ -154,6 +151,8 @@ setLongPressTiming({
 });
 /** The menu a long press on [key] opened is laid out where it settles: its next frame is its first. */
 export const timingMenuShown = (key: number | undefined): void => {
+  // The menu's first frame ends its press for background work (#1652), timed or not.
+  if (key !== undefined) requestAnimationFrame(() => menuRowPress.end(key));
   if (menuPress === null || menuPress.key !== key) return;
   const { id } = menuPress;
   session.response(id);

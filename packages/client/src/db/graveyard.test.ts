@@ -10,6 +10,8 @@ import {
   restoreGraveyardItem,
   selectPlaylistEntries,
   selectPlaylistGraveyard,
+  selectPlaylistHasGraveyard,
+  selectPlaylistMenuFacts,
   settleUnsearchedEntries,
 } from "./playlists.ts";
 import { applyPulledPage, selectUnpushed } from "./syncRows.ts";
@@ -239,4 +241,47 @@ test("Restore keeps the old place when only one old neighbour remains", async ()
     selectPlaylistEntries(db, playlistId).map((e) => e.source === "unavailable" && e.song.title),
     ["B", "C", "D"],
   );
+});
+
+test("a playlist has a Graveyard only while a song removed by hand is still out of it (#1641)", async () => {
+  const db = await openTestDatabase();
+  const { playlistId } = createPlaylist(db, "Drive", [listed("A"), listed("B")], 100);
+  assert.equal(selectPlaylistHasGraveyard(db, playlistId), false);
+  const itemId = selectPlaylistEntries(db, playlistId)[1]!.itemId;
+  removePlaylistItems(db, playlistId, [itemId], 200);
+  assert.equal(selectPlaylistHasGraveyard(db, playlistId), true);
+  restoreGraveyardItem(db, playlistId, itemId, 300);
+  assert.equal(selectPlaylistHasGraveyard(db, playlistId), false);
+  // A song removed and then added again leaves its removed row, but no Graveyard.
+  const first = selectPlaylistEntries(db, playlistId)[0]!.itemId;
+  removePlaylistItems(db, playlistId, [first], 400);
+  appendPlaylistSongs(db, playlistId, [listed("A")], 500);
+  assert.equal(selectPlaylistHasGraveyard(db, playlistId), false);
+});
+
+test("a playlist's menu reads whether it has a Graveyard and anything to download in one go (#1644)", async () => {
+  const db = await openTestDatabase();
+  const trackId = addTrack(db, { title: "Airbag", artist: "Radiohead" });
+  const library = createPlaylist(db, "Mine", [{ source: "library", trackId }], 100).playlistId;
+  assert.deepEqual(selectPlaylistMenuFacts(db, library), { graveyard: false, downloadable: false });
+  // An unavailable entry has nothing to download.
+  const lost = createPlaylist(db, "Lost", [listed("A")], 100).playlistId;
+  assert.deepEqual(selectPlaylistMenuFacts(db, lost), { graveyard: false, downloadable: false });
+  const imported = createPlaylist(
+    db,
+    "Imported",
+    [{ source: "library", trackId }, unsearched("Lucky")],
+    100,
+  ).playlistId;
+  assert.deepEqual(selectPlaylistMenuFacts(db, imported), {
+    graveyard: false,
+    downloadable: true,
+  });
+  // Removed by hand, the unsearched entry leaves a Graveyard and nothing to download.
+  const removed = selectPlaylistEntries(db, imported)[1]!.itemId;
+  removePlaylistItems(db, imported, [removed], 200);
+  assert.deepEqual(selectPlaylistMenuFacts(db, imported), {
+    graveyard: true,
+    downloadable: false,
+  });
 });

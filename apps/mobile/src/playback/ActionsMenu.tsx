@@ -7,8 +7,11 @@ import { currentLocalisation, useLocalisation } from "@/localisation/localisatio
 import { followMenuPress } from "@/library/FollowButton";
 import {
   currentEntry,
+  downloadSlot,
   menuLayout,
+  settleSlot,
   type DownloadOrigin,
+  type DownloadSlotAction,
   type UnsearchedSong,
   isUnsearchedTrackId,
   downloadGroupKey,
@@ -16,7 +19,7 @@ import {
   queuePlaylistPlace,
   ytPlaylistMenuDownloads,
 } from "@wave/core";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Text, View } from "react-native";
 
 import { ArtistImage } from "@/catalog/ArtistImage";
@@ -24,7 +27,7 @@ import { CELL } from "@/catalog/grid";
 import { Mosaic } from "@/catalog/Mosaic";
 import type { LibrarySection } from "@/catalog/sections";
 import type { LibraryCounts } from "@wave/client/db/counts";
-import { useSectionSongCounts } from "@/library/hooks";
+import { playlistQuery, readCollectionSongs, useSectionSongCounts } from "@/library/hooks";
 import type {
   AlbumRow,
   ArtistRow,
@@ -33,7 +36,9 @@ import type {
   PlaylistRow,
   SongRow,
 } from "@wave/client";
-import { playlistEntries, songsWithIds } from "@/library/sectionSongs";
+import { songsWithIds } from "@/library/sectionSongs";
+import { readSongStates, songStatesRead } from "@/library/songStates";
+import { libraryQueryResult } from "@/library/sharedQueries";
 import { pressedMenuAllowed, pressedRect } from "@/motion/pressedRect";
 import { CardHeading } from "@/overlay/CardHeading";
 import { MenuChoices, type MenuChoice, type PlayCardChoice } from "@/overlay/MenuChoices";
@@ -42,10 +47,21 @@ import { openYtSongActions } from "@/ytmusic/YtSongActions";
 import { showToast } from "@/overlay/toast";
 import { useLoadedInLibrary, useLoadedLibraryFinder } from "@/ytmusic/libraryFinder";
 import { useDownloadGroupMenuEntries } from "@/ytmusic/DownloadGroupControls";
-import { runYtPlaylistDownloadAction, useYtPlaylistDownload } from "@/ytmusic/YtDownloads";
+import {
+  downloadGroupControlsNow,
+  runYtPlaylistDownloadAction,
+  useYtPlaylistDownload,
+} from "@/ytmusic/YtDownloads";
 
 import { targetHeading, type ActionItems, type Heading, type PlaylistPlace } from "./actionTargets";
-import { readMenuSongs, useItemActions, type ActionEntry } from "./itemActions";
+import {
+  isSongMenu,
+  menuReadsSongs,
+  songMenuActions,
+  useItemActions,
+  type ActionEntry,
+} from "./itemActions";
+import { readPlaylistMenuFacts, readPlaylistMenuSlots } from "./playlistMenuReads";
 import { queueState } from "./Queue";
 import { playTarget } from "./playTarget";
 import { queueTracks } from "./queueTracks";
@@ -54,6 +70,19 @@ import { songMenuTarget } from "./songMenuTarget";
 const NO_ENTRIES: readonly PlaylistEntryRow[] = [];
 const NO_SONGS: readonly SongRow[] = [];
 const NO_DOWNLOADS: readonly MenuChoice[] = [];
+const NO_SLOT: readonly DownloadSlotAction[] = [];
+
+/**
+ * What a collection's menu opened from, read at the press (#1644): never its songs. A
+ * playlist's reserved download rows, and an album's missing songs.
+ */
+interface OpenedWith {
+  /** The rows a playlist's download entries settle into (Core's `downloadSlot`). */
+  readonly downloadSlot?: readonly DownloadSlotAction[] | undefined;
+  /** An album's missing songs, one indexed read: its download entries show from the first frame. */
+  readonly albumMissingSongs?: readonly (readonly number[])[] | undefined;
+}
+const OPENED_WITH_NOTHING: OpenedWith = {};
 
 /** How a menu was opened. */
 export interface MenuOptions {
@@ -82,50 +111,112 @@ export const openItemCard = (
       targetHeading(target, undefined)?.title ?? currentLocalisation().strings.playbackText.actions,
     anchor,
     render,
+    // A menu's content reads its own state: it's built once per open (#1641).
+    keepsContent: true,
   });
 };
 
 /**
- * Opens [target]'s menu. A playlist's menu is given its [entries], for its
- * download entries, and a collection's its [songs], for Fix Songs.
+ * Opens [target]'s menu. A collection's menu is given what it [opened] with: never its songs,
+ * which it reads after its first frame for the reserved rows that wait for them (#1644).
  */
 const openActions = (
   target: ActionItems,
   options: MenuOptions = {},
   anchor = pressedRect(),
-  entries: readonly PlaylistEntryRow[] = NO_ENTRIES,
-  songs?: readonly SongRow[],
+  opened: OpenedWith = OPENED_WITH_NOTHING,
 ): void =>
-  openItemCard(
-    target,
-    (close) =>
-      target.kind === "section" ? (
-        <SectionActionsMenu target={target} close={close} />
-      ) : (
-        <ActionsMenu
-          target={target}
-          close={close}
-          extraEntries={options.extraEntries}
-          onSelect={options.onSelect}
-          playing={options.playing}
-          playlistEntries={entries}
-          collectionSongs={songs}
-        />
-      ),
-    anchor,
-  );
+  isSongMenu(target)
+    ? openSongActions(target, options, anchor)
+    : openItemCard(
+        target,
+        (close) =>
+          target.kind === "section" ? (
+            <SectionActionsMenu target={target} close={close} />
+          ) : (
+            <ActionsMenu
+              target={target}
+              close={close}
+              extraEntries={options.extraEntries}
+              onSelect={options.onSelect}
+              playing={options.playing}
+              opened={opened}
+            />
+          ),
+        anchor,
+      );
+
+const notOpenYet = (): void => undefined;
 
 /**
- * Opens the menu for an album, artist or genre once its songs are read
- * (`readMenuSongs`), so the card opens with every entry it will have.
+ * Opens one song's menu with its entries worked out here, once, from what's in memory
+ * (`songMenuActions`): the card follows no store while it shows, so nothing joins or moves
+ * after its first frame, and each tap reads the state as it is then (#1643). With the stars
+ * or dislikes not read yet, it reads them first.
+ */
+const openSongActions = (
+  target: ActionItems,
+  options: MenuOptions,
+  anchor = pressedRect(),
+): void => {
+  const open = () => {
+    // The card's close, given once it renders (its `render` runs once per open).
+    let close: () => void = notOpenYet;
+    const actions = songMenuActions(target, {
+      finish: () => close(),
+      onSelect: options.onSelect,
+      playing: options.playing,
+    });
+    openItemCard(
+      target,
+      (closeCard) => {
+        close = closeCard;
+        return (
+          <SongActionsMenu
+            target={target}
+            actions={actions}
+            extraEntries={options.extraEntries}
+            close={closeCard}
+          />
+        );
+      },
+      anchor,
+    );
+  };
+  if (songStatesRead()) {
+    open();
+    return;
+  }
+  const allowed = pressedMenuAllowed();
+  void followUp(async () => {
+    await readSongStates();
+    if (allowed()) open();
+  });
+};
+
+const readAlbumsMissingSongs = (ids: readonly number[]) =>
+  // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
+  appRuntime.runPromise(LibraryStore.use((store) => store.albumsMissingSongs(ids)));
+
+/**
+ * Opens the menu for an album, artist or genre without reading its songs (#1644): an artist's
+ * or genre's at once, an album's after one indexed read of its missing songs, so its download
+ * entries are there from the first frame. Fix Songs waits in its place until the songs, read
+ * after the first frame, say whether it runs.
  */
 const openCollectionActions = (target: ActionItems, options?: MenuOptions): void => {
+  if (target.kind !== "album") {
+    openActions(target, options);
+    return;
+  }
   const anchor = pressedRect();
   const allowed = pressedMenuAllowed();
   void followUp(async () => {
-    const songs = await readMenuSongs(target);
+    const missing = await readAlbumsMissingSongs(target.items.map((album) => album.id)).catch(
+      () => undefined,
+    );
     if (!allowed()) return;
-    openActions(target, options, anchor, NO_ENTRIES, songs);
+    openActions(target, options, anchor, { albumMissingSongs: missing });
   });
 };
 
@@ -161,7 +252,11 @@ export const openTrackActionsById = (id: number, options: SongMenuOptions = {}):
   const anchor = pressedRect();
   const allowed = pressedMenuAllowed();
   void followUp(async () => {
-    const [song] = await songsWithIds([id]).catch(() => NO_SONGS);
+    // The stars and dislikes the menu plans from are read meanwhile, when they haven't been.
+    const [[song]] = await Promise.all([
+      songsWithIds([id]).catch(() => NO_SONGS),
+      songStatesRead() ? undefined : readSongStates(),
+    ]);
     if (!allowed()) return;
     if (song !== undefined)
       openActions(
@@ -214,28 +309,32 @@ export const openPlayingActions = (): void => {
 
 /**
  * Opens the menu for a playlist: queue it, add it to another, download its YT
- * Music and unsearched entries (Core's `ytPlaylistDownload`), rename or delete it. Its
- * entries are read first, so the card opens with every entry it will have.
+ * Music and unsearched entries (Core's `ytPlaylistDownload`), rename or delete it. It opens
+ * from a few facts read at the press, never its entries (#1644): its download entries keep
+ * reserved rows (Core's `downloadSlot`) that settle once the menu, after its first frame,
+ * has read the playlist.
  */
 export const openPlaylistActions = (playlist: PlaylistRow, options?: MenuOptions): void => {
   const anchor = pressedRect();
   const allowed = pressedMenuAllowed();
   const target: ActionItems = { kind: "playlist", items: [playlist] };
   void followUp(async () => {
-    const [entries, songs, graveyard] = await Promise.all([
-      playlistEntries(playlist.id).catch(() => NO_ENTRIES),
-      readMenuSongs(target),
-      // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
-      appRuntime.runPromise(LibraryStore.use((store) => store.playlistGraveyard(playlist.id))),
-    ]);
+    const { graveyard, downloadable } = await readPlaylistMenuFacts(playlist.id, {
+      facts: (id) =>
+        // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
+        appRuntime.runPromise(LibraryStore.use((store) => store.playlistMenuFacts(id))),
+    });
     if (!allowed()) return;
+    // Whether its songs are on their way is the download journal's, in memory.
+    const origin = playlistDownloadOrigin(playlist);
+    const onItsWay = origin !== null && downloadGroupControlsNow(downloadGroupKey(origin)) !== null;
     openActions(
       target,
       {
         ...options,
         extraEntries: [
           ...(options?.extraEntries ?? []),
-          ...(graveyard.length === 0
+          ...(!graveyard
             ? []
             : [
                 {
@@ -251,8 +350,7 @@ export const openPlaylistActions = (playlist: PlaylistRow, options?: MenuOptions
         ],
       },
       anchor,
-      entries,
-      songs,
+      { downloadSlot: downloadSlot({ downloadable, onItsWay }) },
     );
   });
 };
@@ -277,13 +375,7 @@ export const openLibrarySectionActions = (section: LibrarySection): void =>
 function SectionActionsMenu({ target, close }: { target: ActionItems; close: () => void }) {
   const sectionSongs = useSectionSongCounts();
   return (
-    <ActionsMenu
-      target={target}
-      close={close}
-      onSelect={undefined}
-      sectionSongs={sectionSongs}
-      playlistEntries={NO_ENTRIES}
-    />
+    <ActionsMenu target={target} close={close} onSelect={undefined} sectionSongs={sectionSongs} />
   );
 }
 
@@ -329,6 +421,141 @@ function usePlaylistDownloadEntries(
   return [...pauseEntries, ...entryChoices];
 }
 
+/** What a collection menu's reserved rows settle from, read after its first frame (#1644). */
+interface SlotReads {
+  /** A playlist's entries, for its download entries; null unread. */
+  readonly entries: readonly PlaylistEntryRow[] | null;
+  /** The collection's Library songs, for Fix Songs; undefined unread. */
+  readonly songs: readonly SongRow[] | undefined;
+}
+const UNREAD: SlotReads = { entries: null, songs: undefined };
+
+/**
+ * What [target]'s reserved rows wait for: its songs when [readsSongs] (Fix Songs), a playlist's
+ * entries when [readsEntries] (its download entries). Null when they wait for nothing.
+ */
+const readSlots = async (
+  target: ActionItems,
+  readsSongs: boolean,
+  readsEntries: boolean,
+): Promise<SlotReads | null> => {
+  switch (target.kind) {
+    case "playlist": {
+      const [playlist] = target.items;
+      if (playlist === undefined || (!readsSongs && !readsEntries)) return null;
+      // The playlist is opened once: its songs are its entries' (#1641). Through the playlist
+      // screen's own query, which a screen kept ready shares instead of reading it again.
+      return readPlaylistMenuSlots(playlist.id, readsSongs, {
+        entries: (id) =>
+          libraryQueryResult(playlistQuery(id)).then((detail) =>
+            detail === undefined ? null : (detail?.items ?? []),
+          ),
+      });
+    }
+    case "album":
+    case "artist":
+    case "genre": {
+      const [only] = target.items;
+      if (only === undefined || !readsSongs) return null;
+      const songs = await readCollectionSongs(target.kind, only.id).catch(() => NO_SONGS);
+      return { entries: null, songs };
+    }
+    default:
+      return null;
+  }
+};
+
+/**
+ * [target]'s slot reads (`readSlots`), started once the menu's first frame is drawn, so the
+ * card shows before anything heavy runs. Unread until they come.
+ */
+function useSlotReads(target: ActionItems, readsSongs: boolean, readsEntries: boolean): SlotReads {
+  const [read, setRead] = useState(UNREAD);
+  useEffect(() => {
+    let open = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // The frame the card mounted in is drawn first; the read starts in the task after it.
+    const frame = requestAnimationFrame(() => {
+      timer = setTimeout(() => {
+        void readSlots(target, readsSongs, readsEntries).then((value) => {
+          if (open && value !== null) setRead(value);
+        });
+      }, 0);
+    });
+    return () => {
+      open = false;
+      cancelAnimationFrame(frame);
+      if (timer !== undefined) clearTimeout(timer);
+    };
+  }, [target, readsSongs, readsEntries]);
+  return read;
+}
+
+/**
+ * A playlist's download rows, reserved as its menu opened ([slot], Core's `downloadSlot`): each
+ * waits, faded, under the entry it stands for until the playlist's [entries] are read, then
+ * settles to its download entries (`usePlaylistDownloadEntries`) in place (Core's `settleSlot`).
+ */
+function useDownloadSlotRows(
+  slot: readonly DownloadSlotAction[],
+  entries: readonly PlaylistEntryRow[] | null,
+  origin: DownloadOrigin | null,
+  close: () => void,
+): MenuChoice[] {
+  const { strings } = useLocalisation();
+  const settled = usePlaylistDownloadEntries(entries ?? NO_ENTRIES, origin, close);
+  return settleSlot(slot, entries === null ? null : settled).map((row): MenuChoice =>
+    row.kind === "settled"
+      ? row.entry
+      : {
+          action: row.action,
+          label:
+            row.action === "pauseDownloads"
+              ? strings.downloads.run.pauseGroup
+              : strings.downloads.playlistActions[row.action],
+          onPress: waiting,
+          waiting: true,
+        },
+  );
+}
+
+/** A waiting row's tap: it does nothing until its slot settles. */
+const waiting = (): void => undefined;
+
+/**
+ * One song's menu card, its [actions] worked out as it opened (`openSongActions`): it reads
+ * nothing and follows nothing while it shows.
+ */
+function SongActionsMenu({
+  target,
+  actions,
+  extraEntries = NO_DOWNLOADS,
+  close,
+}: {
+  target: ActionItems;
+  actions: readonly ActionEntry[];
+  extraEntries?: readonly MenuChoice[] | undefined;
+  close: () => void;
+}) {
+  return (
+    <ItemMenuCard
+      target={target}
+      actions={actions}
+      extraEntries={extraEntries.map((entry) => ({
+        ...entry,
+        onPress: () => {
+          close();
+          entry.onPress();
+        },
+      }))}
+      play={(shuffle) => {
+        close();
+        playTarget(target, shuffle);
+      }}
+    />
+  );
+}
+
 /**
  * The long-press menu for a track, an album, an artist, a playlist, a genre or
  * a Library entry: what it is (unless the row it was opened from is
@@ -342,8 +569,7 @@ function ActionsMenu({
   close,
   onSelect,
   sectionSongs,
-  playlistEntries: listed,
-  collectionSongs,
+  opened = OPENED_WITH_NOTHING,
   playing,
   extraEntries = [],
 }: {
@@ -355,16 +581,20 @@ function ActionsMenu({
   playing?: boolean | undefined;
   /** Each Library entry's song count, for a Library entry's heading (`SectionActionsMenu`). */
   sectionSongs?: LibraryCounts | undefined;
-  /** A playlist's entries, for its download entries; none for other targets. */
-  playlistEntries: readonly PlaylistEntryRow[];
-  /** A collection's songs, read before it opened; none for other targets. */
-  collectionSongs?: readonly SongRow[] | undefined;
+  /** What a collection's menu opened from (`OpenedWith`). */
+  opened?: OpenedWith | undefined;
 }) {
+  const slot = opened.downloadSlot ?? NO_SLOT;
+  // Read once, as the menu opens: whether Fix Songs waits for the songs read after the first frame.
+  const [songsInSlot] = useState(() => menuReadsSongs(target));
+  const read = useSlotReads(target, songsInSlot, slot.length > 0);
   const actions = useItemActions(target, {
     surface: "menu",
     finish: close,
     onSelect,
-    collectionSongs,
+    collectionSongs: read.songs,
+    songsInSlot,
+    albumMissingSongs: opened.albumMissingSongs,
     playing,
   });
   const { strings } = useLocalisation();
@@ -381,8 +611,9 @@ function ActionsMenu({
           },
         ];
   const playlist = target.kind === "playlist" ? target.items[0] : undefined;
-  const downloads = usePlaylistDownloadEntries(
-    listed,
+  const downloads = useDownloadSlotRows(
+    slot,
+    read.entries,
     playlist === undefined ? null : playlistDownloadOrigin(playlist),
     close,
   );

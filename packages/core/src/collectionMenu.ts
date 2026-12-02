@@ -1,0 +1,57 @@
+/**
+ * A playlist's, album's, artist's or genre's long-press menu opens from a few facts read at
+ * once, never from the collection's songs (#1644). An entry whose state needs the songs (a
+ * playlist's download entries, Fix Songs) keeps its place in a reserved slot: rows that show
+ * from the first frame, waiting, and settle once the songs are read after it, without
+ * anything joining, leaving or moving.
+ */
+import type { YtPlaylistDownloadAction } from "./ytSongsDownload.ts";
+
+/** What a playlist's menu knows of its download as it opens, without reading its entries. */
+export interface DownloadSlotFacts {
+  /** It holds YT Music or unsearched entries: something it could download. */
+  readonly downloadable: boolean;
+  /** Songs of its download group are waiting or downloading (the journal, in memory). */
+  readonly onItsWay: boolean;
+}
+
+/** The entry a reserved download row stands for until it settles. */
+export type DownloadSlotAction = YtPlaylistDownloadAction | "pauseDownloads";
+
+/**
+ * The rows a playlist's menu reserves for its download entries, each as the entry it most
+ * likely settles to: Pause and Cancel while its songs are on their way, else the one row
+ * Download Playlist, Retry Failed or Downloaded takes; none with nothing to download.
+ */
+export const downloadSlot = ({
+  downloadable,
+  onItsWay,
+}: DownloadSlotFacts): readonly DownloadSlotAction[] => {
+  if (onItsWay) return ["pauseDownloads", "cancelPlaylistDownload"];
+  return downloadable ? ["downloadPlaylist"] : [];
+};
+
+/** One reserved row: waiting under the entry it stands for, or settled to an entry read. */
+export type SlotRow<A, E> =
+  | { readonly kind: "waiting"; readonly action: A }
+  | { readonly kind: "settled"; readonly entry: E };
+
+/**
+ * A reserved slot's rows: each of [reserved] waits until [settled], the entries the read
+ * found (null before it), fills them in order. The slot keeps its size: a row the read leaves
+ * empty stays waiting (inert), and with more entries than rows the last entry takes the last
+ * row (a Cancel stays reachable), the rest showing at the next open.
+ */
+export const settleSlot = <A, E>(
+  reserved: readonly A[],
+  settled: readonly E[] | null,
+): readonly SlotRow<A, E>[] => {
+  const fits =
+    settled === null || settled.length <= reserved.length || reserved.length === 0
+      ? settled
+      : [...settled.slice(0, reserved.length - 1), ...settled.slice(-1)];
+  return reserved.map((action, index): SlotRow<A, E> => {
+    const entry = fits?.[index];
+    return entry === undefined ? { kind: "waiting", action } : { kind: "settled", entry };
+  });
+};
