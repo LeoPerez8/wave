@@ -73,7 +73,7 @@ function PlaylistHead({
   // The whole list, its YT Music entries streamed, while YT Music is on (`playPlaylistEntries`).
   const play = (shuffle: boolean) => {
     if (items !== undefined) {
-      playPlaylistEntries(items, undefined, context, { shuffle });
+      playPlaylistEntries(items, undefined, context, { shuffle, ownEntries: true });
       return;
     }
     // Tapped before the songs were read: read them now.
@@ -83,7 +83,7 @@ function PlaylistHead({
           orderPlaylistEntries(detail.items, playlistSongSetting(sortId).get()),
           undefined,
           context,
-          { shuffle },
+          { shuffle, ownEntries: true },
         );
     });
   };

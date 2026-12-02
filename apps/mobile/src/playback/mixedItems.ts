@@ -8,7 +8,7 @@ import {
   type YtArtistAlbum,
   type YtArtistShelf,
 } from "@wave/core";
-import type { AlbumRow, PlaylistRow, SongRow } from "@wave/client";
+import type { AlbumRow, ArtistRow, PlaylistRow, SongRow } from "@wave/client";
 import type { OnlineAlbum } from "@wave/client/db/playedEntities";
 import type { NativeYtSong } from "../native/waveYtMusic.ts";
 import type { ActionItems, TrackItem } from "./actionTargets.ts";
@@ -17,6 +17,7 @@ import type { ActionItems, TrackItem } from "./actionTargets.ts";
 export type MixedItem =
   | { readonly kind: "track"; readonly item: TrackItem }
   | { readonly kind: "album"; readonly item: AlbumRow }
+  | { readonly kind: "artist"; readonly item: ArtistRow }
   | { readonly kind: "onlineAlbum"; readonly item: OnlineAlbum }
   | { readonly kind: "ytAlbum"; readonly item: YtArtistAlbum }
   | { readonly kind: "playlist"; readonly item: PlaylistRow }
@@ -36,6 +37,7 @@ export type MixedItem =
     };
 
 export const albumItem = (item: AlbumRow): MixedItem => ({ kind: "album", item });
+export const artistItem = (item: ArtistRow): MixedItem => ({ kind: "artist", item });
 export const onlineAlbumItem = (item: OnlineAlbum): MixedItem => ({ kind: "onlineAlbum", item });
 export const ytAlbumItem = (item: YtArtistAlbum): MixedItem => ({ kind: "ytAlbum", item });
 export const playlistItem = (item: PlaylistRow): MixedItem => ({ kind: "playlist", item });
@@ -75,31 +77,49 @@ export const trackEntry = (item: TrackItem): QueueSong<NativeYtSong, SongRow> =>
 export const mixedItemKey = (item: MixedItem): string =>
   item.kind === "album"
     ? `album-${item.item.id}`
-    : item.kind === "ytAlbum"
-      ? `yt-album-${item.item.browseId}`
-      : item.kind === "onlineAlbum"
-        ? `online-album-${item.item.id}`
-        : item.kind === "playlist"
-          ? `playlist-${item.item.id}`
-          : item.kind === "discoverMix"
-            ? `discover-mix-${item.item.id}`
-            : item.kind === "followRelease"
-              ? `follow-release-${item.item.release.key}`
-              : item.kind === "ytPlaylist"
-                ? `yt-playlist-${item.item.playlistId}`
-                : `track-${trackItemKey(item.item)}`;
+    : item.kind === "artist"
+      ? `artist-${item.item.id}`
+      : item.kind === "ytAlbum"
+        ? `yt-album-${item.item.browseId}`
+        : item.kind === "onlineAlbum"
+          ? `online-album-${item.item.id}`
+          : item.kind === "playlist"
+            ? `playlist-${item.item.id}`
+            : item.kind === "discoverMix"
+              ? `discover-mix-${item.item.id}`
+              : item.kind === "followRelease"
+                ? `follow-release-${item.item.release.key}`
+                : item.kind === "ytPlaylist"
+                  ? `yt-playlist-${item.item.playlistId}`
+                  : `track-${trackItemKey(item.item)}`;
 
-/** Homogeneous Library items keep their actions; streamed releases share the mixed bar. */
+/** The Library kinds that keep their own actions when every checked item is of one of them. */
+type OwnKind = "track" | "album" | "artist" | "playlist";
+
+const ownKinds = new Set<MixedItem["kind"]>(["track", "album", "artist", "playlist"]);
+
+const isOwnKind = (item: MixedItem): item is Extract<MixedItem, { readonly kind: OwnKind }> =>
+  ownKinds.has(item.kind);
+
+/**
+ * Library items all of one kind (songs, albums, artists or playlists) keep
+ * that kind's actions; kinds checked together, or streamed releases, mixes
+ * and YT Music playlists, share the mixed bar (Core's `itemActions`).
+ */
 export const mixedTarget = (items: readonly MixedItem[]): ActionItems => {
-  if (items.some((item) => item.kind !== "track" && item.kind !== "album"))
-    return { kind: "mixed", items, readOnAction: true };
-  const kind = commonKind(
-    items.map((item): "track" | "album" => (item.kind === "track" ? "track" : "album")),
-  );
+  if (!items.every(isOwnKind)) return { kind: "mixed", items, readOnAction: true };
+  const kind = commonKind(items.map((item) => item.kind));
   if (kind === "track")
     return { kind, items: items.flatMap((item) => (item.kind === "track" ? [item.item] : [])) };
   if (kind === "album")
     return { kind, items: items.flatMap((item) => (item.kind === "album" ? [item.item] : [])) };
+  if (kind === "artist")
+    return { kind, items: items.flatMap((item) => (item.kind === "artist" ? [item.item] : [])) };
+  if (kind === "playlist")
+    return {
+      kind,
+      items: items.flatMap((item) => (item.kind === "playlist" ? [item.item] : [])),
+    };
   return { kind: "mixed", items };
 };
 

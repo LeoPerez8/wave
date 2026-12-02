@@ -84,9 +84,10 @@ const [{ MiniPlayer }] = await loadWithStubs<[typeof import("./MiniPlayer.tsx")]
       `export const OnFloatingChrome = ({ children }) => children;`,
     ),
     "@/components/IconButton": stubModule(`
-      export const IconButton = ({ icon, label }) => {
+      export const IconButton = ({ icon, label, onLongPress }) => {
         ${count("`IconButton(${icon})`")};
         ${shared}.shown[icon] = label;
+        ${shared}.shown[\`\${icon}:hold\`] = onLongPress;
         return null;
       };
     `),
@@ -101,9 +102,10 @@ const [{ MiniPlayer }] = await loadWithStubs<[typeof import("./MiniPlayer.tsx")]
     `),
     "@/motion/Press": stubModule(`
       import { createElement } from ${react};
-      export const Press = ({ children, accessibilityLabel }) => {
+      export const Press = ({ children, accessibilityLabel, onLongPress }) => {
         ${count(`"Press"`)};
         ${shared}.shown.label = accessibilityLabel;
+        ${shared}.shown["song:hold"] = onLongPress;
         return createElement("pressable", null, children);
       };
     `),
@@ -134,7 +136,9 @@ const [{ MiniPlayer }] = await loadWithStubs<[typeof import("./MiniPlayer.tsx")]
       const shown = { signal: "online" };
       export const useNetworkSignal = () => shown;
     `),
-    "./ActionsMenu": stubModule(`export const openPlayingActions = () => {};`),
+    "./holdPlayingActions": stubModule(
+      `export const holdPlayingActions = () => {}; ${shared}.shown.holdPlayingActions = holdPlayingActions;`,
+    ),
   },
 );
 
@@ -232,5 +236,20 @@ test("the mini player shows nothing until something plays, and leaves when it st
     assert.equal(renderer!.toJSON(), null);
   } finally {
     await act(() => renderer?.unmount());
+  }
+});
+
+test("holding Play, Pause or the song opens the playing song's menu with the long-press haptic (#1627)", async () => {
+  const renderer = await mount();
+  try {
+    const { shown } = scope();
+    assert.equal(typeof shown.holdPlayingActions, "function");
+    assert.equal(shown["pause:hold"], shown.holdPlayingActions);
+    await report({ playWhenReady: false, isPlaying: false });
+    assert.equal(scope().shown["play:hold"], shown.holdPlayingActions);
+    assert.equal(shown["next:hold"], undefined, "holding Next does nothing");
+    assert.equal(shown["song:hold"], shown.holdPlayingActions, "holding the song: the same hold");
+  } finally {
+    await act(() => renderer.unmount());
   }
 });

@@ -15,6 +15,7 @@ export const itemActionsEn = {
     dislike: "Dislike",
     removeDislike: "Remove dislike",
     removeFromPlaylist: "Remove from Playlist",
+    removeFromQueue: "Remove from Queue",
     goToAlbum: "Go to Album",
     goToArtist: "Go to Artist",
     renamePlaylist: "Rename Playlist",
@@ -52,6 +53,7 @@ export const itemActionsEn = {
   barLabels: {
     unfavorite: "Un­favorite",
     removeFromPlaylist: "Remove",
+    removeFromQueue: "Remove",
     downloadMissingSongs: "Download",
   } satisfies Partial<Record<ItemAction, string>>,
   /** The play actions, on a menu's cards and its Shuffle row. */

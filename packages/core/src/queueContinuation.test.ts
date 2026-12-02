@@ -288,3 +288,16 @@ test("a play still adding its songs holds the continuation until it's done", () 
   );
   assert.deepEqual(queueContinuation(single, { ahead, filling: null }), { kind: "track", id: "1" });
 });
+
+test("a queue whose Up Next was cleared doesn't continue, until Undo", () => {
+  const before = reduceQueue(EMPTY_QUEUE, {
+    type: "play",
+    trackIds: ["1", "2"],
+    context: { kind: "album", id: "7" },
+  }).state;
+  const cleared = reduceQueue(before, { type: "clearUpNext" }).state;
+  assert.equal(queueContinuation(cleared), null);
+  const undone = reduceQueue(cleared, { type: "undoClearUpNext", before }).state;
+  const last = reduceQueue(undone, { type: "next" }).state;
+  assert.deepEqual(queueContinuation(last), { kind: "album", id: "7" });
+});

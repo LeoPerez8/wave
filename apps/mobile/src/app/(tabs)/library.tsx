@@ -29,11 +29,19 @@ import { useLocalisation } from "@/localisation/localisation";
 import { useRenderCount } from "@/perf/perf";
 import { openLibrarySectionActions } from "@/playback/ActionsMenu";
 import { openArmedAnchoredMenu } from "@/motion/menuRequest";
+import { useHomeSelection } from "@/selection/useHomeSelection";
 
-/** The shelf under the Library's rows: Home's section [id] with Home's data, nothing while it's empty. */
+/**
+ * The shelf under the Library's rows: Home's section [id] with Home's data,
+ * nothing while it's empty, and a selection of its own that ends when the tab
+ * is left.
+ */
 function LibraryShelfSection({ id }: { id: HomeSectionId }) {
   const home = useHome();
-  return home === undefined ? null : <HomeSection id={id} home={home} />;
+  const selection = useHomeSelection();
+  const endSelection = selection.end;
+  useFocusEffect(useCallback(() => () => endSelection(), [endSelection]));
+  return home === undefined ? null : <HomeSection id={id} home={home} selection={selection} />;
 }
 
 export default function LibraryScreen() {

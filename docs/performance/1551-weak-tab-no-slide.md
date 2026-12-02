@@ -10,7 +10,8 @@ Xiaomi log on a `ti` release ("What the phone log should show", below).
 ## What changed
 
 - `apps/mobile/src/chrome/tabEntry.ts`: `useTabEntry` reads the session's phone effects
-  (`usePhoneEffects`). With `simple`, `enter` sets the tab at rest on the UI thread (fully opaque,
+  (`usePhoneEffects`; since #1653 the measured verdict, `measuredVerdict`, so the owner's Full
+  glass no longer brings the slide back on a phone measured weak). With `simple`, `enter` sets the tab at rest on the UI thread (fully opaque,
   no offset) and takes over any entry still waiting for its first frame. It starts no timing, asks
   for no UI frame and marks no motion (`timingMotionStarted`), and it ends the tab switch's timing
   in the commit that shows the tab. The timing session settles at the latest of the first frame,

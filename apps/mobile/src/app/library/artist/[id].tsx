@@ -647,7 +647,7 @@ function ArtistContent({
           paddingBottom: bottomInset,
           minHeight: findInArtist.minHeight,
         }}
-        initialScrollOffset={findInArtist.initialOffset}
+        initialScrollOffset={findInArtist.initialScrollOffset}
         ListHeaderComponent={
           // YouTube Music's songs still on their way stand under the skeletons, not "No songs match".
           <CompactTitleHead>

@@ -22,6 +22,7 @@ import "@/settings/pageGradient";
 import "@/settings/longPressDelay";
 import "@/settings/normalizeVolume";
 import "@/settings/lyricsAndGenre";
+import "@/settings/lyricsScale";
 import "@/settings/nowPlayingButtons";
 import "@/settings/shuffleKind";
 import "@/settings/shazamPlaylist";
