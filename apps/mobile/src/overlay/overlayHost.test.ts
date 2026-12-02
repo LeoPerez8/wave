@@ -660,7 +660,7 @@ test("the veil armed from a press shows at the delay on the UI thread, before an
   frames = [];
   const host = await mount();
   assert.equal(menuVeilOpacity(host), 0);
-  const shown = await act(() => armFromRow());
+  const shown = armFromRow();
   frameAt(1050);
   assert.equal(menuVeilOpacity(host), 0);
   assert.deepEqual(shown, []);
@@ -676,14 +676,14 @@ test("the veil armed from a press shows at the delay on the UI thread, before an
 test("a press called off before its delay shows no veil; after it, the veil goes (#1648)", async () => {
   frames = [];
   const host = await mount();
-  const shown = await act(() => armFromRow());
+  const shown = armFromRow();
   frameAt(1050);
   await act(() => menuVeil.disarmMenuVeil(7));
   frameAt(1200);
   assert.equal(menuVeilOpacity(host), 0);
   assert.deepEqual(shown, []);
   // A hold whose menu opens nothing: the veil showed at the delay, and leaves.
-  await act(() => armFromRow());
+  armFromRow();
   frameAt(1120);
   assert.equal(menuVeilOpacity(host), 1);
   await act(() => menuVeil.disarmMenuVeil(8));
@@ -695,7 +695,7 @@ test("a press called off before its delay shows no veil; after it, the veil goes
 test("the menu its press opens takes the veil over, draws none of its own, and takes it away (#1648)", async () => {
   frames = [];
   const host = await mount();
-  await act(() => armFromRow());
+  armFromRow();
   frameAt(1120);
   await openFromRow();
   assert.equal(rings(host).length, 1);
