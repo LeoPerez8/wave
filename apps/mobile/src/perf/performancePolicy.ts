@@ -328,6 +328,13 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
       "A chosen queue or playlist action expands checked releases and then acquires the current finder. Selection sources and metadata-only bar planning never call it; Core's selectionEntries tests cover the reading order, matching and page order.",
     capabilities: ["ytmusic/libraryFinder.ts#currentLibraryFinder"],
   },
+  "playback/itemActions.ts#songMenuActions": {
+    howOften:
+      "Once per explicit song menu open (#1643); finder reads are shared per Library version.",
+    reason:
+      "A song's menu works out its entries once when it opens and follows nothing while shown; each entry re-checks at tap time.",
+    capabilities: ["ytmusic/libraryFinder.ts#currentLibraryFinder"],
+  },
   "playback/itemActions.ts#resolveSelectionTarget": {
     howOften: "Once per selection action press; finder reads are shared per Library version.",
     reason:
@@ -560,13 +567,12 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
       "Explicit song menus, completed swipes and the Magic Queue slot's tap on a streamed playing song resolve Library identity for their action.",
     capabilities: ["ytmusic/libraryFinder.ts#currentLibraryFinder"],
   },
-  "ytmusic/YtSongActions.tsx#YtSongActionsMenu": {
-    howOften: FOLLOWED_FINDER,
-    reason: "Explicit song menus and completed swipes resolve Library identity for their action.",
-    capabilities: [
-      "ytmusic/libraryFinder.ts#useLibraryFinder",
-      "ytmusic/libraryFinder.ts#useLoadedInLibrary",
-    ],
+  "ytmusic/YtSongActions.tsx#ytSongMenuOnce": {
+    howOften:
+      "Once per explicit YT Music song menu open (#1643); finder reads are shared per Library version.",
+    reason:
+      "A streamed song's menu works out its entries once when it opens and follows nothing while shown; each entry re-checks at tap time.",
+    capabilities: ["ytmusic/libraryFinder.ts#currentLibraryFinder"],
   },
   "ytmusic/YtSongList.tsx#useYtAlbumDownloadButton": {
     howOften: FOLLOWED_FINDER,
