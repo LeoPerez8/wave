@@ -2,7 +2,7 @@ import { lyricsScale } from "@wave/core";
 import * as Haptics from "expo-haptics";
 import { useEffect, useMemo, type ReactNode } from "react";
 import { View } from "react-native";
-import { GestureDetector, usePinchGesture } from "react-native-gesture-handler";
+import { GestureDetector, useNativeGesture, usePinchGesture } from "react-native-gesture-handler";
 import Animated, {
   makeMutable,
   scrollTo,
@@ -103,6 +103,12 @@ const light = (): void => {
  * haptic fires. [onPinchStart] and [onPinchEnd] get whether the sung line
  * holds still (a Karaoke follow keeps going then); the size is kept when the
  * fingers leave.
+ *
+ * The scroll view's drag is an RNGH native gesture that yields to the pinch.
+ * A plain scroll view takes the touch for itself once a finger moves up or
+ * down past the touch slop, which cancels the pinch (#1659); as a native
+ * gesture, a pinch that starts takes the touch from it instead, so the
+ * lyrics resize whichever way the fingers move and don't scroll meanwhile.
  */
 export function PinchableLyrics({
   scale,
@@ -125,6 +131,14 @@ export function PinchableLyrics({
   const offset = useScrollOffset(scroll);
   const viewHeight = useSharedValue(0);
   const anchor = useSharedValue<Anchor | null>(null);
+
+  // Taps don't stop a scroll; a pinch, a continuous gesture, does.
+  const drag = useNativeGesture({
+    disallowInterruption: true,
+    yieldsToContinuousGestures: true,
+    shouldCancelWhenOutside: false,
+    disableReanimated: true,
+  });
 
   const pinch = usePinchGesture({
     onUpdate: (event) => {
@@ -168,9 +182,11 @@ export function PinchableLyrics({
         className="flex-1"
         onLayout={(event) => viewHeight.set(event.nativeEvent.layout.height)}
       >
-        <Animated.ScrollView ref={scroll} {...scrollProps}>
-          {children}
-        </Animated.ScrollView>
+        <GestureDetector gesture={drag}>
+          <Animated.ScrollView ref={scroll} {...scrollProps}>
+            {children}
+          </Animated.ScrollView>
+        </GestureDetector>
       </View>
     </GestureDetector>
   );
