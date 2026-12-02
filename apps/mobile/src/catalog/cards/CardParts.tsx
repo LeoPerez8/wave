@@ -129,6 +129,7 @@ export function CardRow({
       accessibilityState={selecting ? { checked } : undefined}
       onPress={onPress}
       onLongPress={onLongPress}
+      longPressMenu
       accessibilityActions={accessibilityActions}
       onAccessibilityAction={onAccessibilityAction}
       haptic="selection"
@@ -189,6 +190,7 @@ export function CardTile({
       accessibilityState={selecting ? { checked } : unavailable ? { disabled: true } : undefined}
       onPress={onPress}
       onLongPress={onLongPress}
+      longPressMenu
       accessibilityActions={accessibilityActions}
       onAccessibilityAction={onAccessibilityAction}
       depth={0.02}

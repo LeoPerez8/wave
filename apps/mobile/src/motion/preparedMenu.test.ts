@@ -242,3 +242,40 @@ test("a hold whose long press opens nothing takes its veil away", async () => {
   await wait(0);
   assert.ok(veil.hides >= 1);
 });
+
+test("a tile or playlist row whose menu isn't prepared arms the veil too, and a lift or slide calls it off", async () => {
+  await act(() => {
+    renderer!.update(
+      createElement(
+        Press,
+        { onPress: () => {}, onLongPress: () => openMenu(), longPressMenu: true } as unknown as Parameters<
+          typeof Press
+        >[0],
+        null,
+      ),
+    );
+  });
+  const veil = veilHost();
+  const down = performance.now();
+  press().props.onTouchStart(touch(100, 220, down));
+  await wait(0);
+  assert.equal(veil.arms.length, 1);
+  assert.deepEqual(veil.arms[0]!.rect, { left: 0, top: 200, right: 412, bottom: 256 });
+  assert.equal(menus, 0);
+  await act(() => press().props.onTouchEnd(touch(100, 220, down + 30)));
+  assert.equal(veil.hides, 1);
+  press().props.onTouchStart(touch(100, 220));
+  await wait(0);
+  press().props.onTouchMove(touch(100, 260));
+  assert.equal(veil.hides, 2);
+  // Held to the delay: the veil shows, and Pressability's timer opens the menu, which takes it over.
+  press().props.onTouchStart(touch(100, 220, performance.now()));
+  await wait(0);
+  await act(() => veil.arms[2]!.shown(performance.now()));
+  assert.equal(menus, 0);
+  await act(() => press().props.onLongPress(touch(100, 220)));
+  await wait(0);
+  assert.equal(menus, 1);
+  assert.equal(overlay.isOverlayOpen(), true);
+  assert.equal(veil.hides, 2);
+});

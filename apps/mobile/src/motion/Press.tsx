@@ -96,6 +96,12 @@ type Props = Omit<PressableProps, "children" | "style"> & {
    */
   preparesMenu?: boolean;
   /**
+   * Its long press opens a menu card (an item's actions) without preparing it: the host's veil is
+   * armed as the finger goes down and shows at the delay, before JS opens the card (#1648). A long
+   * press that then opens nothing takes the veil away.
+   */
+  longPressMenu?: boolean;
+  /**
    * Called once the finger rests still on it, before the lift (`restIntent`): a tile that
    * navigates builds its screen there (#1603). What it returns runs if a scroll takes the touch.
    */
@@ -206,6 +212,7 @@ export function Press({
   highlighted = false,
   highlightAs,
   preparesMenu = false,
+  longPressMenu = false,
   onTouchStart,
   onTouchMove,
   onTouchEnd,
@@ -513,6 +520,12 @@ export function Press({
           event.persist();
           prepareTimer.current = setTimeout(() => prepare(event), Math.max(0, rested));
           armVeil();
+        } else if (longPressMenu && onLongPress != null) {
+          // A tile or row whose menu isn't prepared: the veil still shows at the delay, and
+          // Pressability's timer opens the menu, which takes the veil over.
+          touchPoint.current = lastPoint.current = pointOf(event);
+          dropPrepared();
+          armVeil();
         }
         restIntent.touchStart(event);
         onTouchStart?.(event);
@@ -520,7 +533,11 @@ export function Press({
       onTouchMove={(event) => {
         const point = pointOf(event);
         if (holding.current && point !== undefined) moveHeldTouch(point);
-        if (preparesMenu && point !== undefined && touchPoint.current !== undefined) {
+        if (
+          (preparesMenu || longPressMenu) &&
+          point !== undefined &&
+          touchPoint.current !== undefined
+        ) {
           lastPoint.current = point;
           const moved = Math.hypot(point.x - touchPoint.current.x, point.y - touchPoint.current.y);
           if (intent.moved(moved)) dropPrepared();

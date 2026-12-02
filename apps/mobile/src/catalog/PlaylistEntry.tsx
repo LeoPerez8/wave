@@ -43,6 +43,7 @@ export function PlaylistEntry({
       accessibilityState={selecting ? { checked } : undefined}
       onPress={onPress}
       onLongPress={onLongPress}
+      longPressMenu
       accessibilityActions={accessibilityActions}
       onAccessibilityAction={onAccessibilityAction}
       haptic="selection"

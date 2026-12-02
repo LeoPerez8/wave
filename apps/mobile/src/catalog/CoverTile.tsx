@@ -54,6 +54,7 @@ export function CoverTile({
       accessibilityState={selecting ? { checked } : undefined}
       onPress={onPress}
       onLongPress={onLongPress}
+      longPressMenu
       depth={0.02}
       style={{ width: size }}
     >

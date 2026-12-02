@@ -54,6 +54,7 @@ export function NameRow({
       disabled={unavailable}
       onPress={onPress}
       onLongPress={onLongPress}
+      longPressMenu
       haptic="selection"
       depth={0.015}
     >

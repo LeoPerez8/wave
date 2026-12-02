@@ -71,6 +71,7 @@ export function EntryRow({
       accessibilityHint={lineInLabel ? undefined : line}
       onPress={onPress}
       onLongPress={onLongPress}
+      longPressMenu
       accessibilityState={{ selected }}
       haptic="selection"
       highlighted={highlighted}
