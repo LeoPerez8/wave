@@ -1,8 +1,16 @@
 import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
 import { describe, it } from "node:test";
 
 import { referenceCatalogue } from "../../packages/client/src/db/referenceSeed.ts";
-import { mp3File, mp3DurationMs, seedOwnership } from "./seedFiles.ts";
+import { FIRST_RUN_TOUR_CARDS } from "../../packages/core/src/firstRun.ts";
+import {
+  answeredTourSql,
+  mp3File,
+  mp3DurationMs,
+  seedAnsweredTour,
+  seedOwnership,
+} from "./seedFiles.ts";
 
 const song = {
   title: "Falling Home",
@@ -105,5 +113,51 @@ describe("seedOwnership", () => {
       'chcon -R "$(stat -c %C /data/data/dev.leoperez.wave)" /data/data/dev.leoperez.wave/files',
     );
     assert.ok(restorecon >= 0 && chcon > restorecon, command);
+  });
+});
+
+// A seeded phone opens with all-files access, so Wave takes it for an updated one and owes it the
+// song-links card: restored on every lane run, it opened over Home before the first tap (#1649).
+describe("seedAnsweredTour", () => {
+  const stored = (): Map<string, string> => {
+    const db = new DatabaseSync(":memory:");
+    db.exec(answeredTourSql);
+    const rows = db.prepare("SELECT key, value FROM storage").all() as {
+      key: string;
+      value: string;
+    }[];
+    return new Map(rows.map((row) => [row.key, row.value]));
+  };
+
+  it("answers the invitation and every tour card", () => {
+    const answers = stored();
+    assert.equal(answers.get("firstRun.signInInvitation"), "done");
+    for (const card of FIRST_RUN_TOUR_CARDS) assert.equal(answers.get(`firstRun.${card}`), "done");
+  });
+
+  it("keeps expo-sqlite's key-value table, so Wave opens the file as its own", () => {
+    const db = new DatabaseSync(":memory:");
+    db.exec(answeredTourSql);
+    // expo-sqlite's own migration runs again on it without an error.
+    db.exec("CREATE TABLE IF NOT EXISTS storage (key TEXT PRIMARY KEY NOT NULL, value TEXT);");
+    const columns = db.prepare("PRAGMA table_info(storage)").all() as { name: string }[];
+    assert.deepEqual(
+      columns.map((column) => column.name),
+      ["key", "value"],
+    );
+  });
+
+  it("writes Wave's key-value file on the device", () => {
+    const command = seedAnsweredTour({ pkg: "dev.leoperez.wave" });
+    assert.match(
+      command,
+      /^sqlite3 \/data\/data\/dev\.leoperez\.wave\/files\/SQLite\/ExpoSQLiteStorage /,
+    );
+  });
+
+  it("is handed to the app with the database", () => {
+    const command = seedOwnership({ pkg: "dev.leoperez.wave", owner: "10217" });
+    assert.match(command, /chown [^&]*\/files\/SQLite\/ExpoSQLiteStorage/);
+    assert.match(command, /chmod 600 [^&]*\/files\/SQLite\/ExpoSQLiteStorage/);
   });
 });
