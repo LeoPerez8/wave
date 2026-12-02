@@ -93,6 +93,9 @@ export const onDislikesSaved = dislikes.onSaved;
 /** The disliked songs as this phone knows them now, unfollowed; none before they're read. */
 export const dislikedSongsNow = dislikes.now;
 
+/** Whether the dislikes have been read: a song's menu plans from them (`dislikedSongsNow`). */
+export const dislikesReadNow = dislikes.loaded;
+
 /**
  * The disliked songs, read first if they haven't been: what a picker filters
  * its pool by (Core's `withoutDisliked`). A failed read gives none, so a pick

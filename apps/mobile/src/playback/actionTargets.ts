@@ -51,6 +51,8 @@ export interface LibraryTrackItem {
   readonly song: SongRow;
   /** Set in a playlist: offers Remove from Playlist. */
   readonly playlistItem?: PlaylistPlace | undefined;
+  /** Its Up Next entry's key, set when checked in Up Next: offers Remove from Queue. */
+  readonly queueKey?: string | undefined;
 }
 
 /** A YT Music song as the actions see it, streamed: checked beside the Library's songs. */
@@ -58,6 +60,8 @@ export interface YtTrackItem {
   readonly ytSong: NativeYtSong;
   /** Set in a playlist: offers Remove from Playlist. */
   readonly playlistItem?: PlaylistPlace | undefined;
+  /** Its Up Next entry's key, set when checked in Up Next: offers Remove from Queue. */
+  readonly queueKey?: string | undefined;
 }
 
 /**
@@ -69,6 +73,8 @@ export interface UnsearchedTrackItem {
   readonly unsearched: UnsearchedSong;
   /** Set in a playlist: offers Remove from Playlist. */
   readonly playlistItem?: PlaylistPlace | undefined;
+  /** Its Up Next entry's key, set when checked in Up Next: offers Remove from Queue. */
+  readonly queueKey?: string | undefined;
 }
 
 /** A song the actions act on: the Library's, a YT Music song, or an unsearched one. */
@@ -181,6 +187,7 @@ const ytFacts = (
   streamed: true,
   artistNames: item.ytSong.artists ?? [],
   inPlaylist: item.playlistItem !== undefined,
+  upNext: item.queueKey !== undefined,
   downloaded: track?.path != null,
   favorite: ytSongStarred(item.ytSong.videoId, track, favorites, pending),
 });
@@ -205,6 +212,7 @@ const KIND_TRACK: KindInfo<TrackItem> = {
           artistIds: item.song.artistIds,
           favorite: favorites.has(item.song.id),
           inPlaylist: item.playlistItem !== undefined,
+          upNext: item.queueKey !== undefined,
           missing: item.song.path === null,
           fixable: canFixSong(item.song),
         }
@@ -214,6 +222,7 @@ const KIND_TRACK: KindInfo<TrackItem> = {
             unsearched: true,
             artistNames: item.unsearched.artists,
             inPlaylist: item.playlistItem !== undefined,
+            upNext: item.queueKey !== undefined,
           }
         : ytFacts(item, favorites, find(item.ytSong), pending),
   count: songCount,
@@ -284,55 +293,59 @@ const KINDS: { readonly [K in ItemKind]: KindInfo<ItemOf[K]> } = {
     facts: () => NO_FACTS,
     count: (count) => library().kindCounts.section(count),
   },
-  // Albums and songs checked together: each acts as its own kind would.
+  // Kinds checked together (albums and songs, Home's tiles): each acts as its own kind would.
   mixed: {
     // `targetEntries` reads mixed targets itself (`resolveMixedEntries`); online collections have
     // no Library songs until the action runs.
     songs: (mixed) =>
       mixed.kind === "track" || mixed.kind === "album"
         ? asOwnKind(mixed, (kind, item) => kind.songs(item))
-        : Promise.resolve([]),
+        : mixed.kind === "artist"
+          ? KINDS.artist.songs(mixed.item)
+          : Promise.resolve([]),
     heading: (mixed, sectionSongs) =>
-      mixed.kind === "ytAlbum"
-        ? {
-            title: mixed.item.title,
-            subtitle: joinArtists(mixed.item.artists),
-            covers: cover(mixed.item.artworkUrl),
-          }
-        : mixed.kind === "onlineAlbum"
+      mixed.kind === "artist"
+        ? KINDS.artist.heading(mixed.item, sectionSongs)
+        : mixed.kind === "ytAlbum"
           ? {
               title: mixed.item.title,
-              subtitle: mixed.item.albumArtist,
+              subtitle: joinArtists(mixed.item.artists),
               covers: cover(mixed.item.artworkUrl),
             }
-          : mixed.kind === "track" || mixed.kind === "album"
-            ? asOwnKind(mixed, (kind, item) => kind.heading(item, sectionSongs))
-            : mixed.kind === "playlist"
-              ? {
-                  title: mixed.item.name,
-                  subtitle: songCount(mixed.item.trackCount),
-                  covers: mixed.item.thumbPaths,
-                }
-              : mixed.kind === "discoverMix"
+          : mixed.kind === "onlineAlbum"
+            ? {
+                title: mixed.item.title,
+                subtitle: mixed.item.albumArtist,
+                covers: cover(mixed.item.artworkUrl),
+              }
+            : mixed.kind === "track" || mixed.kind === "album"
+              ? asOwnKind(mixed, (kind, item) => kind.heading(item, sectionSongs))
+              : mixed.kind === "playlist"
                 ? {
-                    title:
-                      mixed.item.seed.genre === undefined
-                        ? mixed.item.seed.name
-                        : genreFamilyName(mixed.item.seed.genre, currentLocalisation().strings),
-                    subtitle: "",
-                    covers: undefined,
+                    title: mixed.item.name,
+                    subtitle: songCount(mixed.item.trackCount),
+                    covers: mixed.item.thumbPaths,
                   }
-                : mixed.kind === "followRelease"
+                : mixed.kind === "discoverMix"
                   ? {
-                      title: mixed.item.release.title,
-                      subtitle: mixed.item.artist,
-                      covers: cover(mixed.item.release.artworkUrl),
+                      title:
+                        mixed.item.seed.genre === undefined
+                          ? mixed.item.seed.name
+                          : genreFamilyName(mixed.item.seed.genre, currentLocalisation().strings),
+                      subtitle: "",
+                      covers: undefined,
                     }
-                  : {
-                      title: mixed.item.title,
-                      subtitle: mixed.item.author,
-                      covers: cover(mixed.item.artworkUrl),
-                    },
+                  : mixed.kind === "followRelease"
+                    ? {
+                        title: mixed.item.release.title,
+                        subtitle: mixed.item.artist,
+                        covers: cover(mixed.item.release.artworkUrl),
+                      }
+                    : {
+                        title: mixed.item.title,
+                        subtitle: mixed.item.author,
+                        covers: cover(mixed.item.artworkUrl),
+                      },
     // An album counts as its own album, so songs checked with it share it (Go to Album).
     facts: (mixed, favorites, find, pending) =>
       mixed.kind === "track"
@@ -391,6 +404,7 @@ export const targetEntries = async (target: ActionItems): Promise<readonly Targe
   if (target.kind === "mixed")
     return resolveMixedEntries(target.items, {
       album: (album) => itemSongs("albums", album.id),
+      artist: (artist) => itemSongs("artists", artist.id),
       release: async (album) => {
         const result = await askYtMusic((ytMusic) => ytMusic.album(album.browseId));
         if (Result.isFailure(result)) throw result.failure;

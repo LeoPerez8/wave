@@ -2,15 +2,15 @@ import { usePositions } from "@/lib/usePositions";
 import { useLocalisation } from "@/localisation/localisation";
 import type { PlayedAlbum, PlayedArtist } from "@wave/client/db/playedEntities";
 import { PlayedAlbumCard, PlayedArtistCard } from "@/stats/PlayedEntityViews";
-import { discoverTrackId, type QueueContext } from "@wave/core";
-import { useCallback } from "react";
+import { discoverTrackId, homeCardsShown, type QueueContext } from "@wave/core";
+import { useCallback, useMemo } from "react";
 
 import { COVER_ROW_TILE, CoverRow } from "@/catalog/CoverRow";
 import { runTrackSwipe } from "@/playback/rowSwipe";
 import type { SongRow } from "@wave/client";
 import type { MostPlayedRow } from "@wave/client/db/playHistory";
 import { playPlaylist, playSongs } from "@/playback/actions";
-import { openAlbumActions, openTrackActions } from "@/playback/ActionsMenu";
+import { openAlbumActions, openArtistActions, openTrackActions } from "@/playback/ActionsMenu";
 import {
   mixedSongEntry,
   openMixedSongActions,
@@ -21,18 +21,27 @@ import { SongPreview } from "@/songs/SongList";
 import { librarySongEntry } from "@/songs/songListSources";
 import {
   albumItem,
+  artistItem,
   onlineAlbumItem,
   trackItem,
   ytTrackItem,
   type MixedItem,
 } from "@/playback/mixedItems";
 import { type HomeSelection, useHomeTiles } from "@/selection/useHomeSelection";
-import { MenuChoices } from "@/overlay/MenuChoices";
-import { openOverlay } from "@/overlay/overlay";
+import {
+  AlbumSongCard,
+  homeSongItem,
+  homeSongKey,
+  playedAlbumShape,
+  usePlayedAlbumSongCounts,
+} from "./AlbumSongCard";
+import { openSelectOnlyMenu } from "@/overlay/selectOnlyMenu";
 
 /**
  * A row of album cards that scrolls sideways, edge to edge. `detail` follows
  * an album's artist on its caption (its play count on Most played albums).
+ * An album holding one song (a Library one, or a YT Music one once its count is read)
+ * shows as that song (`AlbumSongCard`), in its place.
  */
 export function AlbumShelf<A extends PlayedAlbum>({
   albums,
@@ -45,65 +54,62 @@ export function AlbumShelf<A extends PlayedAlbum>({
 }) {
   const { strings } = useLocalisation();
   const activeSelection = selection?.enabled ? selection : undefined;
-  const items = albums.map((album) =>
-    "online" in album ? onlineAlbumItem(album) : albumItem(album),
+  const counts = usePlayedAlbumSongCounts(albums);
+  const shown = homeCardsShown(albums, (album) => playedAlbumShape(album, counts), homeSongKey);
+  const items = shown.map((entry) =>
+    entry.kind === "song"
+      ? homeSongItem(entry.song)
+      : "online" in entry.card
+        ? onlineAlbumItem(entry.card)
+        : albumItem(entry.card),
   );
   useHomeTiles(activeSelection, items);
   return (
     <CoverRow recycled>
-      {albums.map((album, place) => (
-        <PlayedAlbumCard
-          key={album.id}
-          album={album}
-          detail={detail?.(album)}
-          size={COVER_ROW_TILE}
-          selecting={activeSelection?.selecting ?? false}
-          checked={
-            activeSelection?.selecting ? activeSelection.isChecked(items[place]!) : undefined
-          }
-          onPress={
-            activeSelection === undefined || !activeSelection.selecting
-              ? undefined
-              : () => activeSelection.toggle(items[place]!)
-          }
-          onLongPress={
-            activeSelection === undefined || activeSelection.selecting
-              ? undefined
-              : () => {
-                  const item = items[place]!;
-                  if ("online" in album)
-                    openSelectOnlyMenu(album.title, strings.itemActions.labels.select, () =>
-                      activeSelection.start(item),
-                    );
-                  else openAlbumActions(album, { onSelect: () => activeSelection.start(item) });
-                }
-          }
-        />
-      ))}
+      {shown.map((entry, place) => {
+        const album = entry.card;
+        if (entry.kind === "song")
+          return (
+            <AlbumSongCard
+              key={album.id}
+              song={entry.song}
+              detail={detail?.(album)}
+              selection={activeSelection}
+            />
+          );
+        return (
+          <PlayedAlbumCard
+            key={album.id}
+            album={album}
+            detail={detail?.(album)}
+            size={COVER_ROW_TILE}
+            selecting={activeSelection?.selecting ?? false}
+            checked={
+              activeSelection?.selecting ? activeSelection.isChecked(items[place]!) : undefined
+            }
+            onPress={
+              activeSelection === undefined || !activeSelection.selecting
+                ? undefined
+                : () => activeSelection.toggle(items[place]!)
+            }
+            onLongPress={
+              activeSelection === undefined || activeSelection.selecting
+                ? undefined
+                : () => {
+                    const item = items[place]!;
+                    if ("online" in album)
+                      openSelectOnlyMenu(album.title, strings.itemActions.labels.select, () =>
+                        activeSelection.start(item),
+                      );
+                    else openAlbumActions(album, { onSelect: () => activeSelection.start(item) });
+                  }
+            }
+          />
+        );
+      })}
     </CoverRow>
   );
 }
-
-const openSelectOnlyMenu = (title: string, label: string, onSelect: () => void): void => {
-  openOverlay({
-    label: title,
-    render: (close) => (
-      <MenuChoices
-        cards={[]}
-        entries={[
-          {
-            action: "select",
-            label,
-            onPress: () => {
-              close();
-              onSelect();
-            },
-          },
-        ]}
-      />
-    ),
-  });
-};
 
 /** A Home song row: a song card's row, "Song · <artist>" under its title, the cover with its play disc. */
 const SONG_CARD = { leading: { kind: "playDisc" }, kindLine: true } as const;
@@ -206,25 +212,56 @@ export function MostPlayedRows({
 /**
  * A row of artist cards that scrolls sideways, edge to edge, like the album
  * shelves: each artist's circle as wide as an album cover, the name centred
- * under it. Tapping one opens it; long-press opens its menu.
+ * under it. Tapping one opens it; long-press opens its menu, which offers
+ * Select for a Library artist (a streamed-only artist has no menu).
  */
 export function ArtistShelf<A extends PlayedArtist>({
   artists,
-  selecting = false,
+  selection,
 }: {
   artists: readonly A[];
-  selecting?: boolean;
+  selection?: HomeSelection;
 }) {
+  const activeSelection = selection?.enabled ? selection : undefined;
+  // Kept across renders so the shared selection isn't handed new tiles on every one.
+  const items = useMemo(
+    () => artists.map((artist) => ("online" in artist ? undefined : artistItem(artist))),
+    [artists],
+  );
+  const tiles = useMemo(
+    () => items.filter((item): item is MixedItem => item !== undefined),
+    [items],
+  );
+  useHomeTiles(activeSelection, tiles);
+  const selecting = selection?.selecting ?? false;
   return (
     <CoverRow recycled>
-      {artists.map((artist) => (
-        <PlayedArtistCard
-          key={artist.id}
-          artist={artist}
-          size={COVER_ROW_TILE}
-          selecting={selecting}
-        />
-      ))}
+      {artists.map((artist, index) => {
+        const item = items[index];
+        if (activeSelection === undefined || item === undefined || "online" in artist) {
+          return (
+            <PlayedArtistCard
+              key={artist.id}
+              artist={artist}
+              size={COVER_ROW_TILE}
+              selecting={selecting}
+            />
+          );
+        }
+        return (
+          <PlayedArtistCard
+            key={artist.id}
+            artist={artist}
+            size={COVER_ROW_TILE}
+            selecting={selecting}
+            checked={selecting ? activeSelection.isChecked(item) : undefined}
+            onPress={selecting ? () => activeSelection.toggle(item) : undefined}
+            onLongPress={() =>
+              openArtistActions(artist, { onSelect: () => activeSelection.start(item) })
+            }
+          />
+        );
+      })}
     </CoverRow>
   );
 }

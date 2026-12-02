@@ -112,6 +112,7 @@ export const ACTION_ICONS: { readonly [A in MenuAction]: ActionIcon } = {
   dislike: IconCircleMinus,
   removeDislike: DislikedIcon,
   removeFromPlaylist: IconPlaylistX,
+  removeFromQueue: IconPlaylistX,
   goToAlbum: IconDisc,
   goToArtist: IconMicrophone2,
   renamePlaylist: IconPencil,

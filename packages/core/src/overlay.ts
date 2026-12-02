@@ -89,28 +89,17 @@ export type OverlayFlow = "down" | "up";
 export const cardListOverflows = (contentHeight: number, viewportHeight: number): boolean =>
   viewportHeight > 0 && contentHeight > viewportHeight + 1;
 
-export interface CardKeyboard {
-  /** Close the open keyboard as the card opens. */
-  readonly closeKeyboard: boolean;
-  /** The keyboard height to place the card with (`placeOverlayCard`'s `keyboard`), in dp. */
-  readonly keyboard: number;
-}
-
 /**
- * What a card does with an open on-screen keyboard. Only a card someone types
- * into (`align` "top") keeps it. Any other card closes it as it opens, so the
- * first tap on an entry runs the entry rather than just closing the keyboard,
- * and lays out as if it were already gone so it doesn't jump when it goes.
+ * Whether a card keeps an open on-screen keyboard and stays clear of it. Only a
+ * card someone types into (`align` "top", or one searching) does. Any other card
+ * (every menu) closes an open keyboard as it opens, so the first tap on an entry
+ * runs the entry rather than just closing the keyboard, and lays out as if it
+ * were already gone so it doesn't jump when it goes: it needs no keyboard height.
  */
-export const cardKeyboard = (input: {
+export const cardKeepsKeyboard = (input: {
   readonly align?: OverlayAlign | undefined;
   readonly searching?: boolean;
-  /** Height of the open keyboard, in dp; 0 when closed. */
-  readonly keyboard: number;
-}): CardKeyboard =>
-  input.align === "top" || input.searching === true
-    ? { closeKeyboard: false, keyboard: input.keyboard }
-    : { closeKeyboard: input.keyboard > 0, keyboard: 0 };
+}): boolean => input.align === "top" || input.searching === true;
 
 /**
  * A card in the space between the system bars, a margin clear of everything:

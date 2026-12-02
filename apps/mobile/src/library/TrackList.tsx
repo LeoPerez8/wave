@@ -214,7 +214,7 @@ export function TrackList({
           paddingBottom: bottomInset,
           minHeight: findable ? find.minHeight : undefined,
         }}
-        initialScrollOffset={findable ? find.initialOffset : undefined}
+        initialScrollOffset={findable ? find.initialScrollOffset : undefined}
         ListHeaderComponent={findable ? <FindHead find={find} header={header} /> : header}
       />
     </FindFrame>

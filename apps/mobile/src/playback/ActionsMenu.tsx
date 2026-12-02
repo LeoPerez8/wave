@@ -13,6 +13,7 @@ import {
   isUnsearchedTrackId,
   downloadGroupKey,
   playlistDownloadOrigin,
+  queuePlaylistPlace,
   ytPlaylistMenuDownloads,
 } from "@wave/core";
 import type { ReactNode } from "react";
@@ -33,6 +34,7 @@ import type {
   SongRow,
 } from "@wave/client";
 import { songsWithIds } from "@/library/sectionSongs";
+import { readSongStates, songStatesRead } from "@/library/songStates";
 import { libraryQueryResult } from "@/library/sharedQueries";
 import { pressedMenuAllowed, pressedRect } from "@/motion/pressedRect";
 import { CardHeading } from "@/overlay/CardHeading";
@@ -45,7 +47,14 @@ import { useDownloadGroupMenuEntries } from "@/ytmusic/DownloadGroupControls";
 import { runYtPlaylistDownloadAction, useYtPlaylistDownload } from "@/ytmusic/YtDownloads";
 
 import { targetHeading, type ActionItems, type Heading, type PlaylistPlace } from "./actionTargets";
-import { menuReadsSongs, readMenuSongs, useItemActions, type ActionEntry } from "./itemActions";
+import {
+  isSongMenu,
+  menuReadsSongs,
+  readMenuSongs,
+  songMenuActions,
+  useItemActions,
+  type ActionEntry,
+} from "./itemActions";
 import { readPlaylistMenu } from "./playlistMenuReads";
 import { queueState } from "./Queue";
 import { playTarget } from "./playTarget";
@@ -99,24 +108,74 @@ const openActions = (
   entries: readonly PlaylistEntryRow[] = NO_ENTRIES,
   songs?: readonly SongRow[],
 ): void =>
-  openItemCard(
-    target,
-    (close) =>
-      target.kind === "section" ? (
-        <SectionActionsMenu target={target} close={close} />
-      ) : (
-        <ActionsMenu
-          target={target}
-          close={close}
-          extraEntries={options.extraEntries}
-          onSelect={options.onSelect}
-          playing={options.playing}
-          playlistEntries={entries}
-          collectionSongs={songs}
-        />
-      ),
-    anchor,
-  );
+  isSongMenu(target)
+    ? openSongActions(target, options, anchor)
+    : openItemCard(
+        target,
+        (close) =>
+          target.kind === "section" ? (
+            <SectionActionsMenu target={target} close={close} />
+          ) : (
+            <ActionsMenu
+              target={target}
+              close={close}
+              extraEntries={options.extraEntries}
+              onSelect={options.onSelect}
+              playing={options.playing}
+              playlistEntries={entries}
+              collectionSongs={songs}
+            />
+          ),
+        anchor,
+      );
+
+const notOpenYet = (): void => undefined;
+
+/**
+ * Opens one song's menu with its entries worked out here, once, from what's in memory
+ * (`songMenuActions`): the card follows no store while it shows, so nothing joins or moves
+ * after its first frame, and each tap reads the state as it is then (#1643). With the stars
+ * or dislikes not read yet, it reads them first.
+ */
+const openSongActions = (
+  target: ActionItems,
+  options: MenuOptions,
+  anchor = pressedRect(),
+): void => {
+  const open = () => {
+    // The card's close, given once it renders (its `render` runs once per open).
+    let close: () => void = notOpenYet;
+    const actions = songMenuActions(target, {
+      finish: () => close(),
+      onSelect: options.onSelect,
+      playing: options.playing,
+    });
+    openItemCard(
+      target,
+      (closeCard) => {
+        close = closeCard;
+        return (
+          <SongActionsMenu
+            target={target}
+            actions={actions}
+            extraEntries={options.extraEntries}
+            close={closeCard}
+          />
+        );
+      },
+      anchor,
+    );
+  };
+  if (songStatesRead()) {
+    open();
+    return;
+  }
+  const allowed = pressedMenuAllowed();
+  void followUp(async () => {
+    await readSongStates();
+    if (allowed()) open();
+  });
+};
 
 /**
  * Opens the menu for an album, artist or genre once its songs are read
@@ -153,25 +212,39 @@ export const openUnsearchedActions = (
     options,
   );
 
+/** How a song's menu was opened, and its place in a playlist, which it can then be removed from. */
+type SongMenuOptions = MenuOptions & { readonly playlistItem?: PlaylistPlace | undefined };
+
 /**
  * Opens the long-press menu for the Library song [id], reading its row first:
  * a paged list (Library › Songs) holds only what its rows show.
  */
-export const openTrackActionsById = (id: number, options: MenuOptions = {}): void => {
+export const openTrackActionsById = (id: number, options: SongMenuOptions = {}): void => {
   const anchor = pressedRect();
   const allowed = pressedMenuAllowed();
   void followUp(async () => {
-    const [song] = await songsWithIds([id]).catch(() => NO_SONGS);
+    // The stars and dislikes the menu plans from are read meanwhile, when they haven't been.
+    const [[song]] = await Promise.all([
+      songsWithIds([id]).catch(() => NO_SONGS),
+      songStatesRead() ? undefined : readSongStates(),
+    ]);
     if (!allowed()) return;
-    if (song !== undefined) openActions({ kind: "track", items: [{ song }] }, options, anchor);
+    if (song !== undefined)
+      openActions(
+        { kind: "track", items: [{ song, playlistItem: options.playlistItem }] },
+        options,
+        anchor,
+      );
   });
 };
 
 /**
  * Opens the usual menu for the queued song [trackId] (an Up Next or History
- * row's long press, `songMenuTarget`), as its row elsewhere offers it.
+ * row's long press, `songMenuTarget`), as its row elsewhere offers it. Given
+ * the playlist entry it plays ([playlistItem], Core's `queuePlaylistPlace`),
+ * it offers Remove from Playlist, which removes that entry.
  */
-export const openQueuedSongActions = (trackId: string, options: MenuOptions = {}): void => {
+export const openQueuedSongActions = (trackId: string, options: SongMenuOptions = {}): void => {
   const target = songMenuTarget(trackId, queueTracks.get().get(trackId));
   switch (target?.kind) {
     case "library":
@@ -190,13 +263,19 @@ export const openQueuedSongActions = (trackId: string, options: MenuOptions = {}
  * Opens the long-press menu for the song playing (the mini player's long
  * press, the ⋯ in Now Playing's header): its own menu as a song's row offers it,
  * with Sleep Timer instead of Play Next and Add to Queue (Core's
- * `itemActions`, `ytSongActions`). Nothing opens with no song on,
+ * `itemActions`, `ytSongActions`), and Remove from Playlist when it plays
+ * from the playlist being played (Core's `queuePlaylistPlace`): that entry
+ * goes, and the song plays on. Nothing opens with no song on,
  * nor for an unsearched song while its search runs.
  */
 export const openPlayingActions = (): void => {
-  const trackId = currentEntry(queueState.get())?.trackId;
-  if (trackId === undefined || isUnsearchedTrackId(trackId)) return;
-  openQueuedSongActions(trackId, { playing: true });
+  const queue = queueState.get();
+  const current = currentEntry(queue);
+  if (current === null || isUnsearchedTrackId(current.trackId)) return;
+  openQueuedSongActions(current.trackId, {
+    playing: true,
+    playlistItem: queuePlaylistPlace(queue, current.key) ?? undefined,
+  });
 };
 
 /**
@@ -324,6 +403,40 @@ function usePlaylistDownloadEntries(
         },
   );
   return [...pauseEntries, ...entryChoices];
+}
+
+/**
+ * One song's menu card, its [actions] worked out as it opened (`openSongActions`): it reads
+ * nothing and follows nothing while it shows.
+ */
+function SongActionsMenu({
+  target,
+  actions,
+  extraEntries = NO_DOWNLOADS,
+  close,
+}: {
+  target: ActionItems;
+  actions: readonly ActionEntry[];
+  extraEntries?: readonly MenuChoice[] | undefined;
+  close: () => void;
+}) {
+  return (
+    <ItemMenuCard
+      target={target}
+      actions={actions}
+      extraEntries={extraEntries.map((entry) => ({
+        ...entry,
+        onPress: () => {
+          close();
+          entry.onPress();
+        },
+      }))}
+      play={(shuffle) => {
+        close();
+        playTarget(target, shuffle);
+      }}
+    />
+  );
 }
 
 /**

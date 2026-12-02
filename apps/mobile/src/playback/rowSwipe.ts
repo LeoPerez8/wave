@@ -1,35 +1,21 @@
 import { currentLocalisation } from "@/localisation/localisation";
 import {
-  isDisliked,
-  itemActions,
   shownSwipeEntry,
   swipesChoose,
-  type ActionItem,
   type ItemActionEntry,
   type PlaylistPlace,
   type RowMenuAction,
   type SwipeSettings,
 } from "@wave/core";
-import { dislikedSongsNow } from "@/library/dislikes";
-import { favoriteIdsNow } from "@/library/favorites";
 import type { ArtistRow } from "@wave/client";
 import { currentPath } from "@/library/routes";
 import { songsWithIds } from "@/library/sectionSongs";
 import { showError } from "@/overlay/alert";
-import { lyricsAndGenreLookupsEnabled } from "@/settings/lyricsAndGenre";
 import { swipeSettingsNow } from "@/settings/swipeActions";
 import { currentLibraryFinder, type FindInLibrary } from "@/ytmusic/libraryFinder";
-import { streamedArtistContextNow } from "@/ytmusic/streamedArtist";
-import { missingSongDownloadStatusNow } from "@/ytmusic/YtDownloads";
 
-import {
-  hasStreamedSongs,
-  isLibraryTrack,
-  isUnsearchedTrack,
-  targetFacts,
-  type ActionItems,
-} from "./actionTargets";
-import { itemActionPress } from "./itemActions";
+import { hasStreamedSongs, type ActionItems } from "./actionTargets";
+import { itemActionPress, planSongNow } from "./itemActions";
 
 /**
  * Song rows' swipes (`SwipeableRow`): each direction runs an entry of the
@@ -66,44 +52,12 @@ const planTrack = (
   here: string,
   find: FindInLibrary,
   settings: SwipeSettings,
-): readonly ItemActionEntry<ArtistRow>[] => {
-  const downloads = swipesChoose(settings, "download");
-  const items = target.kind === "track" ? target.items : [];
-  const disliked = dislikedSongsNow();
-  // As the menu plans it (`usePlan`): a YT Music song the Library has is its song.
-  const facts = targetFacts(target, favoriteIdsNow(), find).map((fact, index): ActionItem => {
-    const item = items[index];
-    if (item === undefined || isUnsearchedTrack(item)) return fact;
-    return {
-      ...fact,
-      disliked: isDisliked(
-        disliked,
-        isLibraryTrack(item)
-          ? { id: item.song.id }
-          : { id: find(item.ytSong)?.id, videoId: item.ytSong.videoId },
-      ),
-    };
-  });
-  return itemActions<ArtistRow>({
-    kind: "track",
-    items: downloads
-      ? facts.map((fact, index): ActionItem => {
-          const item = items[index];
-          return fact.missing === true && item !== undefined && isLibraryTrack(item)
-            ? { ...fact, download: missingSongDownloadStatusNow(item.song.id) }
-            : fact;
-        })
-      : facts,
-    surface: "menu",
+): readonly ItemActionEntry<ArtistRow>[] =>
+  planSongNow(target, here, find, {
     selectable: false,
-    onlineLookups: lyricsAndGenreLookupsEnabled(),
-    here,
-    streamedArtists:
-      hasStreamedSongs(target) && swipesChoose(settings, "goToArtist")
-        ? streamedArtistContextNow()
-        : undefined,
+    downloads: swipesChoose(settings, "download"),
+    streamedArtists: swipesChoose(settings, "goToArtist"),
   });
-};
 
 /**
  * Runs the swipe [target]'s row showed ([shown]) as its menu would: the

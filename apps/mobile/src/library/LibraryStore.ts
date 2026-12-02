@@ -526,12 +526,14 @@ import {
   type YtArtistSimilar,
 } from "@wave/client/db/ytArtists";
 import {
+  selectAlbumSongCounts,
   selectSongFindTexts,
   selectSongOrder,
   selectSongSummaries,
   selectSongsWithIds,
   selectSongsWithVideos,
   selectSortedSongs,
+  type AlbumSongCount,
   type SongOrder,
   type SongSummary,
 } from "@wave/client/db/songOrder";
@@ -864,6 +866,10 @@ export class LibraryStore extends Context.Service<
     readonly albumsMissingSongs: (
       albumIds: readonly number[],
     ) => Effect.Effect<readonly (readonly number[])[], LibraryStoreError>;
+    /** Each of [albumIds]' song count, and its song when it holds one (Home's one-song albums). */
+    readonly albumSongCounts: (
+      albumIds: readonly number[],
+    ) => Effect.Effect<ReadonlyMap<number, AlbumSongCount>, LibraryStoreError>;
     /** Excludes [path] and drops the exclusions in [drop] (see Core's `planExclusion`). */
     readonly addExcludedFolder: (
       path: string,
@@ -2253,6 +2259,8 @@ const make = Effect.gen(function* () {
       attempt("read missing songs", (db) => selectMissingSongs(db, trackIds)),
     albumsMissingSongs: (albumIds) =>
       attempt("read albums' missing songs", (db) => selectAlbumsMissingSongs(db, albumIds)),
+    albumSongCounts: (albumIds) =>
+      attempt("read albums' song counts", (db) => selectAlbumSongCounts(db, albumIds)),
 
     addExcludedFolder: (path, drop) =>
       writeAttempt("exclude a folder", () => addExcludedFolder(db, path, drop)),

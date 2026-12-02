@@ -1,5 +1,5 @@
 import { cardListOverflows } from "@wave/core";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ScrollView, View, type ScrollViewInstance } from "react-native";
 
 import type { Measurable } from "@/motion/measureRect";
@@ -22,45 +22,59 @@ type Props = {
  * it: top down, or bottom up when the card opened above the finger (give each
  * entry its hairline with Core `entryDivider`). Scrolls only where the card
  * can't fit every entry (small windows, landscape), and then opens scrolled
- * to the first entry.
+ * to the first entry. Entries that fit sit in a plain view: a menu that fits
+ * builds no scroll view (#1642).
  */
 export function CardEntries({ children, listRef, highlight, onOverflowChange }: Props) {
   const up = useOverlayFlow() === "up";
   const scroll = useRef<ScrollViewInstance>(null);
   const size = useRef({ content: 0, viewport: 0 });
-  const reportOverflow = () =>
-    onOverflowChange?.(cardListOverflows(size.current.content, size.current.viewport));
-  const showFirst = () => {
+  const [scrolls, setScrolls] = useState(false);
+  const measure = (part: "content" | "viewport", height: number) => {
+    size.current[part] = height;
+    const overflows = cardListOverflows(size.current.content, size.current.viewport);
+    onOverflowChange?.(overflows);
+    if (overflows) setScrolls(true);
     if (up) scroll.current?.scrollToEnd({ animated: false });
   };
 
   useEffect(() => {
     if (up) scroll.current?.scrollToEnd({ animated: false });
-  }, [up]);
+  }, [up, scrolls]);
 
+  // Reversed on screen only: the views (and so screen readers) keep the logical order.
+  const order = up ? { flexDirection: "column-reverse" as const } : undefined;
   return (
-    <View ref={listRef} collapsable={false} style={{ flexShrink: 1 }}>
+    <View
+      ref={listRef}
+      collapsable={false}
+      style={{ flexShrink: 1 }}
+      onLayout={
+        scrolls ? undefined : ({ nativeEvent: { layout } }) => measure("viewport", layout.height)
+      }
+    >
       {highlight}
-      <ScrollView
-        ref={scroll}
-        bounces={false}
-        overScrollMode="never"
-        keyboardShouldPersistTaps="handled"
-        // Reversed on screen only: the views (and so screen readers) keep the logical order.
-        contentContainerStyle={up ? { flexDirection: "column-reverse" } : undefined}
-        onLayout={({ nativeEvent: { layout } }) => {
-          size.current.viewport = layout.height;
-          reportOverflow();
-          showFirst();
-        }}
-        onContentSizeChange={(_, height) => {
-          size.current.content = height;
-          reportOverflow();
-          showFirst();
-        }}
-      >
-        {children}
-      </ScrollView>
+      {scrolls ? (
+        <ScrollView
+          ref={scroll}
+          bounces={false}
+          overScrollMode="never"
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={order}
+          onLayout={({ nativeEvent: { layout } }) => measure("viewport", layout.height)}
+          onContentSizeChange={(_, height) => measure("content", height)}
+        >
+          {children}
+        </ScrollView>
+      ) : (
+        // Its full height, however little room the card leaves: what it overflows by shows.
+        <View
+          style={[{ flexShrink: 0 }, order]}
+          onLayout={({ nativeEvent: { layout } }) => measure("content", layout.height)}
+        >
+          {children}
+        </View>
+      )}
     </View>
   );
 }

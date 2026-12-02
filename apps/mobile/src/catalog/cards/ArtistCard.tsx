@@ -1,6 +1,7 @@
 import { View } from "react-native";
 
 import { ArtistImage, type ArtistImageSource } from "../ArtistImage";
+import { TileCheck } from "../CheckCell";
 import { CELL } from "../grid";
 import { useLocalisation } from "@/localisation/localisation";
 
@@ -18,8 +19,18 @@ type Props = {
   onLongPress?: (() => void) | undefined;
 };
 
-/** An artist on a shelf or in a grid: a circle as wide as [size], the name centred under it. */
-export function ArtistCard({ name, artist, size, onPress, onLongPress }: Props & { size: number }) {
+/**
+ * An artist on a shelf or in a grid: a circle as wide as [size], the name centred under it.
+ * In selection mode ([checked] given) a check sits on the circle.
+ */
+export function ArtistCard({
+  name,
+  artist,
+  size,
+  onPress,
+  onLongPress,
+  checked,
+}: Props & { size: number; checked?: boolean | undefined }) {
   const { strings } = useLocalisation();
   return (
     <CardTile
@@ -27,8 +38,12 @@ export function ArtistCard({ name, artist, size, onPress, onLongPress }: Props &
       label={strings.library.artistLabel(name)}
       onPress={onPress}
       onLongPress={onLongPress}
+      checked={checked}
     >
-      <ArtistImage artist={artist} size={size} large />
+      <View>
+        <ArtistImage artist={artist} size={size} large />
+        {checked !== undefined && <TileCheck checked={checked} />}
+      </View>
       <View style={{ paddingTop: CELL }}>
         <CardTitle centred>{name}</CardTitle>
       </View>

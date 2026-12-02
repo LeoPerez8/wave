@@ -36,7 +36,7 @@ export const startNotificationStar = (): void => {
 
   const follow = (): void => {
     // A read that failed is tried again as the song changes.
-    loadStars();
+    void loadStars();
     const trackId = currentEntry(queueState.get())?.trackId ?? null;
     const track = trackId === null ? undefined : queueTracks.get().get(trackId);
     star.follow(playingSongTarget(trackId, track === undefined ? null : queuedYtSong(track)));
