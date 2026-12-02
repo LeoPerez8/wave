@@ -827,8 +827,15 @@ export const importDownload = (
       .saveBatch(
         [{ ...toIndexedTrack(saved.track), videoId, ...(fills === null ? {} : { fills }) }],
         saved.artwork === null ? [] : [toIndexedArtwork(saved.artwork)],
+        [],
+        // Linked just below, off the JS thread: in the save's transaction, reading every
+        // streamed entry held the thread for seconds on the weak phone (#1650).
+        { linkEntries: false },
       )
       .pipe(Effect.mapError(libraryFailure));
+    // Playlists' YT Music entries the song is become it before it lands, as they did in the
+    // save. The song is saved either way: a failed link leaves those entries streaming.
+    yield* store.linkDownloadedEntries(trackIds).pipe(Effect.ignore);
     countAndLand(saved.path, trackIds, last);
     publishDownloadedRecording(toIndexedTrack(saved.track));
     // A liked song a pending favorite was waiting for has its star.
