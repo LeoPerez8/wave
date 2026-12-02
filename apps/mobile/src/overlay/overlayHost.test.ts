@@ -55,26 +55,25 @@ const [
   { runPressedAt },
   { useSlideToChoose, useLightSlideToChoose, SlideHighlight },
   heldTouch,
-] =
-  await loadWithStubs<
-    [
-      typeof import("./OverlayHost.tsx"),
-      typeof import("./overlay.ts"),
-      typeof import("../motion/pressedRect.ts"),
-      typeof import("./useSlideToChoose.ts"),
-      typeof import("../motion/heldTouch.ts"),
-    ]
-  >(
-    [
-      import.meta.resolve("./OverlayHost.tsx"),
-      import.meta.resolve("./overlay.ts"),
-      import.meta.resolve("../motion/pressedRect.ts"),
-      import.meta.resolve("./useSlideToChoose.ts"),
-      import.meta.resolve("../motion/heldTouch.ts"),
-    ],
-    {
-      ...stubs,
-      "react-native": stubModule(`
+] = await loadWithStubs<
+  [
+    typeof import("./OverlayHost.tsx"),
+    typeof import("./overlay.ts"),
+    typeof import("../motion/pressedRect.ts"),
+    typeof import("./useSlideToChoose.ts"),
+    typeof import("../motion/heldTouch.ts"),
+  ]
+>(
+  [
+    import.meta.resolve("./OverlayHost.tsx"),
+    import.meta.resolve("./overlay.ts"),
+    import.meta.resolve("../motion/pressedRect.ts"),
+    import.meta.resolve("./useSlideToChoose.ts"),
+    import.meta.resolve("../motion/heldTouch.ts"),
+  ],
+  {
+    ...stubs,
+    "react-native": stubModule(`
       export const View = "view", Pressable = "pressable", Text = "text";
       export const StyleSheet = { hairlineWidth: 1, absoluteFill: { position: "absolute", left: 0, top: 0, right: 0, bottom: 0 }, create: styles => styles };
       const probe = () => globalThis.__overlayHostTest;
@@ -88,44 +87,44 @@ const [
       };
       export const useWindowDimensions = () => (${JSON.stringify(WINDOW)});
     `),
-      "react-native-reanimated": countingReanimated,
-      "react-native-worklets": stubModule(`
+    "react-native-reanimated": countingReanimated,
+    "react-native-worklets": stubModule(`
       export const scheduleOnRN = (run, ...args) => run(...args);
       export const scheduleOnUI = run => run();
     `),
-      "react-native-safe-area-context": stubModule(
-        `export const useSafeAreaInsets = () => ({ top: 24, bottom: 24, left: 0, right: 0 });`,
-      ),
-      "react-native-svg": stubModule(`
+    "react-native-safe-area-context": stubModule(
+      `export const useSafeAreaInsets = () => ({ top: 24, bottom: 24, left: 0, right: 0 });`,
+    ),
+    "react-native-svg": stubModule(`
       export default "svg";
       export const Path = "path";
     `),
-      "@/localisation/localisation": stubModule(
-        `export const useLocalisation = () => ({ strings: { settings: { close: "Close" } } });`,
-      ),
-      "@/glass/Glass": stubModule(`export const Glass = () => null;`),
-      "@/lib/screenReader": stubModule(
-        `export const useScreenReader = () => globalThis.__overlayHostTest.reader;`,
-      ),
-      "@/lib/renderCost": stubModule(`
+    "@/localisation/localisation": stubModule(
+      `export const useLocalisation = () => ({ strings: { settings: { close: "Close" } } });`,
+    ),
+    "@/glass/Glass": stubModule(`export const Glass = () => null;`),
+    "@/lib/screenReader": stubModule(
+      `export const useScreenReader = () => globalThis.__overlayHostTest.reader;`,
+    ),
+    "@/lib/renderCost": stubModule(`
       export const useRenderCost = (name) => { globalThis.__overlayHostTest.costs.push(name); };
       export const PerfProfiler = ({ children }) => children;
     `),
-      "@/lib/timing": stubModule(`
+    "@/lib/timing": stubModule(`
       export const timingBackPressed = () => {};
       export const timingMenuEntered = () => {};
       export const timingMenuShown = () => { globalThis.__overlayHostTest.shown++; };
     `),
-      "@/theme/useThemeColor": stubModule(
-        `export const useThemeColor = () => ${JSON.stringify(SCRIM)};`,
-      ),
-      "@/chrome/chrome": stubModule(`
+    "@/theme/useThemeColor": stubModule(
+      `export const useThemeColor = () => ${JSON.stringify(SCRIM)};`,
+    ),
+    "@/chrome/chrome": stubModule(`
       export const BACKDROP = { root: "backdrop" };
       export const useFloatingChromeHeight = () => 0;
     `),
-      "./ToastHost": stubModule(`export const ToastHost = () => null;`),
-    },
-  );
+    "./ToastHost": stubModule(`export const ToastHost = () => null;`),
+  },
+);
 
 /** How tall the veil lays out: the window, or taller when drawing edge to edge. */
 let veilHeight = WINDOW.height;
@@ -505,7 +504,11 @@ test("sliding over a long-press menu's entries renders no row and measures them 
       "view",
       { ref: slide.trackList },
       slide.highlight,
-      createElement("view", { ref: slide.trackEntry(0) }, createElement(Row, { label: "Play Next" })),
+      createElement(
+        "view",
+        { ref: slide.trackEntry(0) },
+        createElement(Row, { label: "Play Next" }),
+      ),
     );
   };
   await act(() => heldTouch.holdTouch({ x: 200, y: 228 }));

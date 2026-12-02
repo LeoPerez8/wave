@@ -94,10 +94,7 @@ import {
   keyFollowArtists,
   type FollowReleaseCache,
 } from "@wave/client/db/followReleases";
-import {
-  keyPlaylistMatchTitles,
-  playlistEntriesKeyed,
-} from "@wave/client/db/playlistMatchTitles";
+import { keyPlaylistMatchTitles, playlistEntriesKeyed } from "@wave/client/db/playlistMatchTitles";
 import type { ArtworkPalette, FollowRelease, LeavingSong } from "@wave/core";
 import type { FollowedArtist, FollowLevel } from "@wave/core";
 import {
@@ -2538,8 +2535,7 @@ const make = Effect.gen(function* () {
     keyPlaylistMatchTitles: (turn) =>
       Effect.tryPromise({
         try: () => keyPlaylistMatchTitles(db, turn).then(() => undefined),
-        catch: (cause) =>
-          new LibraryStoreError({ operation: "key playlist match titles", cause }),
+        catch: (cause) => new LibraryStoreError({ operation: "key playlist match titles", cause }),
       }),
 
     favoriteTrackIds: attempt("read favorites", (db) => selectFavoriteTrackIds(db)),
