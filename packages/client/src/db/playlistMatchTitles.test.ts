@@ -71,7 +71,12 @@ test("a download's link reads only the entries whose match title is its song's, 
       [streamed("a", "Lucky"), streamed("b", "Reckoner (2007 Remaster)")],
       0,
     );
-    const night = createPlaylist(db, "Night", [streamed("c", "Nude"), streamed("d", "Reckoner")], 0);
+    const night = createPlaylist(
+      db,
+      "Night",
+      [streamed("c", "Nude"), streamed("d", "Reckoner")],
+      0,
+    );
     unrelated(db, "B", 1500);
     const reckoner = addTrack(db, { title: "Reckoner", artist: "Radiohead", durationMs: 180_000 });
     appendPlaylistSongs(db, night.playlistId, [{ source: "library", trackId: reckoner }], 0);
@@ -109,7 +114,12 @@ test("entries saved before the column link too, and are keyed in slices after la
   const db = await openTestDatabase({ through: "0072_artist_follow_keys" });
   try {
     unrelated(db, "A", 450);
-    const drive = createPlaylist(db, "Drive", [streamed("a", "Lucky"), streamed("b", "Reckoner")], 0);
+    const drive = createPlaylist(
+      db,
+      "Drive",
+      [streamed("a", "Lucky"), streamed("b", "Reckoner")],
+      0,
+    );
     await migrateTestDatabase(db);
     assert.ok(
       matchTitles(db).every((title) => title === null),
@@ -127,11 +137,16 @@ test("entries saved before the column link too, and are keyed in slices after la
     );
 
     let turns = 0;
-    const keyed = await keyPlaylistMatchTitles(db, async () => {
-      turns++;
-    });
+    // No time to spare: a slice keys one batch, then gives the turn back.
+    const keyed = await keyPlaylistMatchTitles(
+      db,
+      async () => {
+        turns++;
+      },
+      0,
+    );
     assert.equal(keyed, 451);
-    assert.ok(turns >= 3, `keyed in ${turns} slices`);
+    assert.equal(turns, Math.ceil(451 / 25) - 1, `keyed in ${turns + 1} slices`);
     assert.ok(matchTitles(db).every((title) => title !== null));
     assert.equal(await keyPlaylistMatchTitles(db, async () => {}), 0);
 
@@ -214,6 +229,45 @@ test("the migration adds the column and its index without reading the stored son
       .map((row) => row.name);
     assert.ok(names.includes("playlist_items_match_title_idx"));
     assert.ok(names.includes("playlist_items_match_title_stale"));
+  } finally {
+    closeTestDatabase(db);
+  }
+});
+
+test("keying gives a stored song that isn't JSON, or has no text title, the title no song has", async () => {
+  const db = await openTestDatabase();
+  try {
+    createPlaylist(
+      db,
+      "Odd",
+      [streamed("a", "Lucky"), streamed("b", "Nude"), streamed("c", "Reckoner")],
+      0,
+    );
+    const ids = db
+      .select({ id: playlistItems.id })
+      .from(playlistItems)
+      .orderBy(playlistItems.id)
+      .all()
+      .map((row) => row.id);
+    const stored = [
+      "not json",
+      JSON.stringify({ title: 3 }),
+      JSON.stringify({ title: "Reckoner (Live)" }),
+    ];
+    ids.forEach((id, i) =>
+      db
+        .update(playlistItems)
+        .set({ ytSong: stored[i], matchTitle: null })
+        .where(eq(playlistItems.id, id))
+        .run(),
+    );
+    assert.equal(await keyPlaylistMatchTitles(db, async () => {}), 3);
+    assert.deepEqual(matchTitles(db), ["", "", recordingMatchTitle("Reckoner (Live)")]);
+    assert.deepEqual(
+      stored.map((ytSong) => storedMatchTitle(ytSong)),
+      matchTitles(db),
+      "keying in SQL gives what a writer stores",
+    );
   } finally {
     closeTestDatabase(db);
   }
