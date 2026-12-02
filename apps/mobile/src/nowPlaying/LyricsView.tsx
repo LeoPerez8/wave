@@ -261,7 +261,9 @@ type LineProps = {
   onSeek: (line: LyricLine, index: number) => void;
   onPick: (index: number) => void;
   onLayoutLine: (index: number, y: number) => void;
-  /** Where a pinch measures the sung line, carried by the sung line alone. */
+  /** This line carries [sungMark]: the sung one, or the one a pinch holds still. */
+  marked: boolean;
+  /** Where a pinch measures the sung line. */
   sungMark: AnimatedRef<View>;
   /** The pinched size of the words, their translation and the room around them. */
   sizes: LyricsScaleStyles;
@@ -334,6 +336,7 @@ const SyncedLine = memo(function SyncedLine({
   onSeek,
   onPick,
   onLayoutLine,
+  marked,
   sungMark,
   sizes,
 }: LineProps) {
@@ -360,7 +363,7 @@ const SyncedLine = memo(function SyncedLine({
 
   return (
     <View onLayout={(event) => onLayoutLine(index, event.nativeEvent.layout.y)}>
-      {current && (
+      {marked && (
         <View ref={sungMark} collapsable={false} pointerEvents="none" style={SUNG_MARK_STYLE} />
       )}
       <Press
@@ -504,6 +507,13 @@ function SyncedLyrics({
   const sungTop = useSharedValue(-1);
   const linesTop = useSharedValue(0);
   const sungMark = useAnimatedRef<View>();
+  // The line a pinch holds still keeps the mark while the song moves on to the next one.
+  const [heldLine, setHeldLine] = useState<number | null>(null);
+  const markedAt = heldLine ?? index;
+  const markedLine = useRef(markedAt);
+  useEffect(() => {
+    markedLine.current = markedAt;
+  });
   // A pinch holds its own point still; the follow doesn't scroll until it ends.
   const pinching = useRef(false);
   const sizes = useLyricsScaleStyles(scale);
@@ -608,6 +618,7 @@ function SyncedLyrics({
     (sung: boolean) => {
       pinching.current = true;
       clearTimeout(settle.current ?? undefined);
+      if (sung) setHeldLine(markedLine.current);
       if (sung) return;
       stopResume();
       step("fingerDown");
@@ -620,6 +631,7 @@ function SyncedLyrics({
       // Once the lines have reported their new places, a follow still on puts the sung line back to rest.
       settle.current = setTimeout(() => {
         pinching.current = false;
+        setHeldLine(null);
         publishTops();
         step("laidOut");
       }, SETTLE_AFTER_PINCH_MS);
@@ -689,6 +701,7 @@ function SyncedLyrics({
           onSeek={onSeek}
           onPick={onPick}
           onLayoutLine={onLayoutLine}
+          marked={at === markedAt}
           sungMark={sungMark}
           sizes={sizes}
         />
