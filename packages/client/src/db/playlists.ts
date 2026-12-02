@@ -19,6 +19,7 @@ import {
   playlistEntryLinkSteps,
   playlistMosaic,
   readPlaylistEntrySong,
+  recordingMatchTitle,
   sortKey,
   tryAgainSettles,
   unsearchedSettles,
@@ -65,6 +66,7 @@ import {
   countSummarized,
 } from "./playlistWork.ts";
 import { keptPlaylistPlays } from "./keptPlayTotals.ts";
+import { storedMatchTitle } from "./playlistMatchTitles.ts";
 import * as schema from "./schema.ts";
 import { stamped } from "./sync.ts";
 import { filePath, hasFile, inScope, songColumns, type TrackScope } from "./tracks.ts";
@@ -307,14 +309,21 @@ export const selectTrackPaths = (db: LibraryDatabase) =>
 /** Rows per insert, well under SQLite's limit on bound values. */
 const INSERT_CHUNK = 200;
 
-/** Inserts playlist entries [rows] (any number), in inserts of a size SQLite takes. */
+/**
+ * Inserts playlist entries [rows] (any number), in inserts of a size SQLite takes, each streamed
+ * one with its match title (#1661).
+ */
 const insertPlaylistItems = (
   db: LibraryDatabase,
   rows: readonly (typeof schema.playlistItems.$inferInsert)[],
 ): void => {
   for (let i = 0; i < rows.length; i += INSERT_CHUNK) {
     db.insert(schema.playlistItems)
-      .values(rows.slice(i, i + INSERT_CHUNK))
+      .values(
+        rows
+          .slice(i, i + INSERT_CHUNK)
+          .map((row) => ({ ...row, matchTitle: storedMatchTitle(row.ytSong ?? null) })),
+      )
       .run();
   }
 };
@@ -813,27 +822,6 @@ export const readPlaylistLinks = (
 ): PlaylistLinkRead | null => {
   const { playlistItems, tracks } = schema;
   if (trackIds?.length === 0) return null;
-  const anyEntry = db
-    .select({ id: playlistItems.id })
-    .from(playlistItems)
-    .where(and(isNotNull(playlistItems.ytSong), live))
-    .limit(1)
-    .get();
-  if (anyEntry === undefined) return null;
-  const entries = db
-    .select({
-      itemId: playlistItems.id,
-      playlistId: playlistItems.playlistId,
-      ytSong: playlistItems.ytSong,
-    })
-    .from(playlistItems)
-    .where(and(isNotNull(playlistItems.ytSong), live))
-    .orderBy(asc(playlistItems.playlistId), ...IN_ORDER)
-    .all()
-    .flatMap(({ itemId, playlistId, ytSong }) =>
-      ytSong === null ? [] : [{ itemId, playlistId, ytSong }],
-    );
-  if (entries.length === 0) return null;
   const columns = {
     id: tracks.id,
     title: tracks.title,
@@ -841,8 +829,7 @@ export const readPlaylistLinks = (
     durationMs: tracks.durationMs,
   };
   // Only songs with a file: a missing song isn't the Library having the song.
-  const library: { id: number; title: string; artist: string; durationMs: number }[] =
-    trackIds === undefined ? db.select(columns).from(tracks).where(hasFile).all() : [];
+  const library: { id: number; title: string; artist: string; durationMs: number }[] = [];
   for (let i = 0; trackIds !== undefined && i < trackIds.length; i += LINK_CHUNK) {
     library.push(
       ...db
@@ -852,6 +839,54 @@ export const readPlaylistLinks = (
         .all(),
     );
   }
+  // A few songs (a download's) read only the entries with their match titles, by index, and the
+  // ones not keyed yet (#1661): an entry is a song only when their match titles are equal.
+  const keyed = trackIds !== undefined && library.length <= LINK_CHUNK;
+  const titles = keyed
+    ? [...new Set(library.map((song) => recordingMatchTitle(song.title)))].filter(
+        (title) => title !== "",
+      )
+    : [];
+  if (keyed && titles.length === 0) return null;
+  if (
+    !keyed &&
+    db
+      .select({ id: playlistItems.id })
+      .from(playlistItems)
+      .where(and(isNotNull(playlistItems.ytSong), live))
+      .limit(1)
+      .get() === undefined
+  )
+    return null;
+  const entries = db
+    .select({
+      itemId: playlistItems.id,
+      playlistId: playlistItems.playlistId,
+      ytSong: playlistItems.ytSong,
+    })
+    .from(playlistItems)
+    .where(
+      and(
+        isNotNull(playlistItems.ytSong),
+        live,
+        // By the match titles' index: the entries' rowids first, so SQLite doesn't walk the
+        // playlists' order index over every entry to save a sort of a few rows.
+        keyed
+          ? sql`${playlistItems.id} IN (
+              SELECT id FROM playlist_items WHERE yt_song IS NOT NULL
+                AND match_title IN (SELECT value FROM json_each(${JSON.stringify(titles)}))
+              UNION ALL
+              SELECT id FROM playlist_items WHERE yt_song IS NOT NULL AND match_title IS NULL)`
+          : undefined,
+      ),
+    )
+    .orderBy(asc(playlistItems.playlistId), ...IN_ORDER)
+    .all()
+    .flatMap(({ itemId, playlistId, ytSong }) =>
+      ytSong === null ? [] : [{ itemId, playlistId, ytSong }],
+    );
+  if (entries.length === 0) return null;
+  if (trackIds === undefined) library.push(...db.select(columns).from(tracks).where(hasFile).all());
   // An entry can become only one of [library]'s songs: only their places in playlists matter.
   const holding =
     trackIds === undefined || library.length > LINK_CHUNK
@@ -997,11 +1032,9 @@ export const settleTryAgain = (
         storedUnavailable,
       );
     for (const { itemId, song } of replace) {
+      const ytSong = writePlaylistEntrySong({ source: "stream", song });
       tx.update(playlistItems)
-        .set({
-          ytSong: writePlaylistEntrySong({ source: "stream", song }),
-          ...stamped(playlistItems, now),
-        })
+        .set({ ytSong, matchTitle: storedMatchTitle(ytSong), ...stamped(playlistItems, now) })
         .where(stillUnavailable(itemId))
         .run();
     }
@@ -1065,10 +1098,12 @@ export const settleUnsearchedEntries = (
         becomes.source === "unavailable" && listed !== undefined
           ? { source: "unavailable", song: { ...listed, reason: becomes.song.reason } }
           : becomes;
+      const ytSong = entry.source === "library" ? null : writePlaylistEntrySong(entry);
       tx.update(playlistItems)
         .set({
           trackId: entry.source === "library" ? entry.trackId : null,
-          ytSong: entry.source === "library" ? null : writePlaylistEntrySong(entry),
+          ytSong,
+          matchTitle: storedMatchTitle(ytSong),
           ...stamped(playlistItems, now),
         })
         .where(eq(playlistItems.id, itemId))

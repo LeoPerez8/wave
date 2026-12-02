@@ -253,15 +253,12 @@ export const writeLyricsAndGenre = (
     if (written.track !== null) {
       const store = yield* LibraryStore;
       let saved: readonly number[] | undefined;
+      // Drops the genre (or album, artists) no song has any more, by index (#1661).
       yield* store
-        .saveBatch(
+        .saveTagEdit(
           [toIndexedTrack(written.track)],
           written.artwork === null ? [] : [toIndexedArtwork(written.artwork)],
-          [],
-          // Its title, artists and length are as they were: no entry links to it now.
-          { linkEntries: false },
         )
-        // Drops a genre no song has any more.
         .pipe(
           Effect.tap(({ starred, trackIds }) =>
             Effect.sync(() => {
@@ -269,7 +266,6 @@ export const writeLyricsAndGenre = (
               publishSavedStars(starred);
             }),
           ),
-          Effect.andThen(store.filesGone([])),
           Effect.ensuring(Effect.sync(() => announce(saved))),
           // The file has its new tags; the next scan brings the index up to date.
           Effect.catch((cause) =>
