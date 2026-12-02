@@ -11,7 +11,7 @@ import { ACTION_ICONS, type MenuAction } from "@/playback/actionIcons";
 import { CardEntries } from "./CardEntries";
 import { useOverlayFlow } from "./flow";
 import { MenuRow, type MenuRowProps } from "./MenuRow";
-import { useSlideToChoose } from "./useSlideToChoose";
+import { useLightSlideToChoose } from "./useSlideToChoose";
 
 /** One row of a menu's list. */
 export interface MenuChoice {
@@ -39,12 +39,10 @@ const CARD_STROKE = 1.75;
 function PlayCardButton({
   action,
   onPress,
-  highlighted,
   accessibilityHint,
 }: {
   action: PlayCard;
   onPress: () => void;
-  highlighted: boolean;
   accessibilityHint: string | undefined;
 }) {
   const Icon = ACTION_ICONS[action];
@@ -60,7 +58,6 @@ function PlayCardButton({
       fillOpacity={CARD_FILL}
       depth={0.04}
       onPress={onPress}
-      highlighted={highlighted}
       accessibilityHint={accessibilityHint}
       style={{
         width: undefined,
@@ -84,8 +81,8 @@ function PlayCardButton({
  * that opened the card: the cards on top and the entries down from them, or,
  * when the card opened above the finger, the cards at its bottom edge and the
  * entries up from them. The finger that long-pressed the row can slide onto a
- * card or an entry and lift to run it; the one under it shows pressed
- * meanwhile. [accessibilityHint] follows every choice's label for screen
+ * card or an entry and lift to run it; the list's one highlight washes the
+ * one under it meanwhile, so the slide renders no row. [accessibilityHint] follows every choice's label for screen
  * readers (Settings' sample menu says its items only close it).
  */
 export function MenuChoices({
@@ -98,8 +95,10 @@ export function MenuChoices({
   accessibilityHint?: string | undefined;
 }) {
   // Cards first, then the entries, by one index.
-  const { underFinger, trackEntry, trackList } = useSlideToChoose((index) =>
-    index < cards.length ? cards[index]?.onPress() : entries[index - cards.length]?.onPress(),
+  const { highlight, trackEntry, trackList } = useLightSlideToChoose(
+    (index) =>
+      index < cards.length ? cards[index]?.onPress() : entries[index - cards.length]?.onPress(),
+    (index) => (index < cards.length ? CARD_RADIUS : CELL),
   );
   const flow = useOverlayFlow();
 
@@ -110,6 +109,7 @@ export function MenuChoices({
       // Reversed on screen only: the views (and so screen readers) keep cards, then entries.
       style={{ flexShrink: 1, flexDirection: flow === "up" ? "column-reverse" : "column" }}
     >
+      {highlight}
       {cards.length > 0 && (
         <View className="flex-row" style={{ gap: CELL, paddingVertical: CELL }}>
           {cards.map((card, index) => (
@@ -117,7 +117,6 @@ export function MenuChoices({
               <PlayCardButton
                 action={card.action}
                 onPress={card.onPress}
-                highlighted={index === underFinger}
                 accessibilityHint={accessibilityHint}
               />
             </View>
@@ -133,7 +132,6 @@ export function MenuChoices({
                 action={entry.action}
                 onPress={entry.onPress}
                 divider={entryDivider(index, entries.length, flow)}
-                highlighted={cards.length + index === underFinger}
                 accessibilityHint={accessibilityHint}
               />
             ) : entry.action === "shuffle" ? (
@@ -141,7 +139,6 @@ export function MenuChoices({
                 action={entry.action}
                 onPress={entry.onPress}
                 divider={entryDivider(index, entries.length, flow)}
-                highlighted={cards.length + index === underFinger}
                 accessibilityHint={accessibilityHint}
               />
             ) : (
@@ -150,7 +147,6 @@ export function MenuChoices({
                 label={entry.label}
                 onPress={entry.onPress}
                 divider={entryDivider(index, entries.length, flow)}
-                highlighted={cards.length + index === underFinger}
                 destructive={entry.destructive === true}
                 accessibilityHint={accessibilityHint}
               />

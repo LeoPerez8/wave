@@ -26,7 +26,7 @@ import { MenuChoices, type MenuChoice } from "@/overlay/MenuChoices";
 import { MenuRow } from "@/overlay/MenuRow";
 import { openOverlay } from "@/overlay/overlay";
 import { showToast } from "@/overlay/toast";
-import { useSlideToChoose } from "@/overlay/useSlideToChoose";
+import { useLightSlideToChoose } from "@/overlay/useSlideToChoose";
 import { openSearch } from "@/search/queryRequest";
 import { useTabBar } from "@/settings/tabBar";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
@@ -107,7 +107,7 @@ function UnavailableEntryMenu({
     close();
     run(action, song, playlistItem);
   };
-  const { underFinger, trackEntry, trackList } = useSlideToChoose(choose);
+  const { highlight, trackEntry, trackList } = useLightSlideToChoose(choose);
   const flow = useOverlayFlow();
   return (
     <>
@@ -124,7 +124,7 @@ function UnavailableEntryMenu({
           </Text>
         </View>
       </CardHeading>
-      <CardEntries listRef={trackList}>
+      <CardEntries listRef={trackList} highlight={highlight}>
         {entries.map((action, index) => (
           <View key={action} ref={trackEntry(index)} collapsable={false}>
             <MenuRow
@@ -132,7 +132,6 @@ function UnavailableEntryMenu({
               label={unavailableEntryActionLabel(action, language)}
               onPress={() => choose(index)}
               divider={entryDivider(index, entries.length, flow)}
-              highlighted={index === underFinger}
             />
           </View>
         ))}

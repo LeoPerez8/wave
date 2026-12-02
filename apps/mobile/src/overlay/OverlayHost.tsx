@@ -58,6 +58,7 @@ import {
   onHostCardsChange,
   preparedCardCommitted,
   removeOverlay,
+  overlayEntered,
   type HostCards,
   type OverlayEntry,
 } from "./overlay";
@@ -312,7 +313,10 @@ function OverlayCard({
 
   // A long press's menu is timed to its first frame and its entrance's end (#1555).
   const [originKey] = useState(() => entry.origin?.key);
-  const [entered] = useState(() => () => timingMenuEntered(originKey));
+  const [entered] = useState(() => () => {
+    overlayEntered(entry.id);
+    timingMenuEntered(originKey);
+  });
   useLayoutEffect(() => {
     if (measured && !hidden) timingMenuShown(originKey);
   }, [measured, hidden, originKey]);

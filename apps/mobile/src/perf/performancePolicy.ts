@@ -1120,6 +1120,10 @@ export const OWN_PRESS: Record<string, Exception> = {
   "overlay/OverlayHost.tsx#OverlayCard": {
     reason: "The backdrop around an overlay card dismisses it.",
   },
+  "overlay/MenuRow.tsx#MenuRow": {
+    reason:
+      "A long-press menu's list row (icon, label, hairline), light so a menu opens fast; the list's one highlight shows the entry under a sliding finger (#1646).",
+  },
   "share/LyricCardPreview.tsx#FittedCard": {
     reason: "The lyrics card preview itself: a tap changes its colour.",
   },
@@ -1227,6 +1231,9 @@ export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
   "home/mixPreDownload.ts#shown": { bound: "one entry per Home mix section, a fixed few" },
   "home/mixArtistGenreLookup.ts#pending": {
     bound: "the genre builds' artists still to look up on Deezer, each removed once looked up",
+  },
+  "overlay/overlay.ts#enteredCards": {
+    bound: "the cards open now whose entrance ended, each removed when its card closes",
   },
   "lib/networkMeter.ts#timingRuns": { bound: "runs being metered now, removed when each ends" },
   "motion/menuRequest.ts#armed": {
