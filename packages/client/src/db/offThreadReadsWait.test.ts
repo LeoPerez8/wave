@@ -14,6 +14,8 @@ import {
   replayRead,
   sharedReplays,
   yieldReplaysWith,
+  type AsyncSqlite,
+  type AsyncSqliteResult,
   type ReplayWait,
 } from "./offThreadReads.ts";
 import type { LibraryDatabase } from "./database.ts";
@@ -213,4 +215,84 @@ test("a shared read waits only when every caller's read waits", async () => {
   held.release();
   const [one, two] = await both;
   assert.deepEqual(one.value, two.value);
+});
+
+/** [db]'s read client, counting the statements it was sent and the row sets it handed back. */
+const countingClient = (db: Awaited<ReturnType<typeof library>>) => {
+  const inner = asyncReadClient(db);
+  const counts = { sent: 0, fetched: 0 };
+  const client: AsyncSqlite = {
+    execAsync: (statements) => inner.execAsync(statements),
+    prepareAsync: async (sql) => {
+      const statement = await inner.prepareAsync(sql);
+      const fetched = <R>(result: AsyncSqliteResult<R>): AsyncSqliteResult<R> => ({
+        getAllAsync: () => (counts.fetched++, result.getAllAsync()),
+      });
+      return {
+        executeAsync: async (params) => (
+          counts.sent++,
+          fetched(await statement.executeAsync(params))
+        ),
+        executeForRawResultAsync: async (params) => (
+          counts.sent++,
+          fetched(await statement.executeForRawResultAsync(params))
+        ),
+        finalizeAsync: () => statement.finalizeAsync(),
+      };
+    },
+  };
+  return { client, counts };
+};
+
+test("a press that starts while a read is out sends it no statement and takes no rows", async () => {
+  const db = await library();
+  const { client, counts } = countingClient(db);
+  const reads = readConnections(async () => client);
+  const held = gate();
+  held.release();
+  let passes = 0;
+  const read = (d: LibraryDatabase) => {
+    passes++;
+    // The press goes down as the first pass asks for its first statement.
+    if (passes === 1) held.hold();
+    return chained(d);
+  };
+  const replayed = replayRead(reads, read, () => 0, held.wait);
+  await settle();
+  // The rows a large statement comes back with are made into values on the JS thread: none are.
+  assert.deepEqual(counts, { sent: 0, fetched: 0 });
+  held.release();
+  assert.deepEqual((await replayed).value, chained(db));
+  assert.ok(counts.fetched >= 2);
+});
+
+test("an answer under way when the press goes down hands back no rows until it ends", async () => {
+  const db = await library();
+  const { client, counts } = countingClient(db);
+  const held = gate();
+  held.release();
+  let pressed = false;
+  // The press goes down once the statement went to SQLite, before its rows came back.
+  const pressing: AsyncSqlite = {
+    execAsync: (statements) => client.execAsync(statements),
+    prepareAsync: async (sql) => {
+      const statement = await client.prepareAsync(sql);
+      return {
+        ...statement,
+        executeAsync: async (params) => {
+          const result = await statement.executeAsync(params);
+          if (!pressed) held.hold();
+          pressed = true;
+          return result;
+        },
+      };
+    },
+  };
+  const reads = readConnections(async () => pressing);
+  const replayed = replayRead(reads, chained, () => 0, held.wait);
+  await settle();
+  assert.equal(counts.sent, 1, "no statement after the press went down");
+  assert.equal(counts.fetched, 0, "the answer's rows wait");
+  held.release();
+  assert.deepEqual((await replayed).value, chained(db));
 });

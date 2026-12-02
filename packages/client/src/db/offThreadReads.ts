@@ -36,8 +36,9 @@
  *
  * A background job's read can wait (`ReplayWait`, #1652): before each JS step
  * (a pass, a step of mapping rows, a slice of its working out, and before
- * handing back its value) it asks its wait, and while that holds (a finger
- * down on a row with a menu) it runs none, its answers kept. Its connection
+ * handing back its value) and before each statement goes out or hands back its
+ * rows, it asks its wait, and while that holds (a finger down on a row with a
+ * menu) it does none of them, its answers kept. Its connection
  * then counts as parked: other reads go to one that isn't, opened if need be,
  * so a read that doesn't wait (the menu's own, a tap's screen) never queues
  * behind one that does.
@@ -78,8 +79,15 @@ export interface ReadStatement {
   readonly mode: ReadMode;
 }
 
-/** One read's statements, run in order inside one transaction. */
-export type ReadSnapshot = (statement: ReadStatement) => Promise<readonly unknown[]>;
+/**
+ * One read's statements, run in order inside one transaction. With [wait] (`ReplayWait`), a
+ * statement waits for it before it goes to SQLite and again before its rows come back: making
+ * a large answer's rows into values is JS work on the JS thread too.
+ */
+export type ReadSnapshot = (
+  statement: ReadStatement,
+  wait?: ReplayWait,
+) => Promise<readonly unknown[]>;
 
 /**
  * Says the snapshot is parked until [waiting] settles: its read runs nothing meanwhile, so the
@@ -614,7 +622,7 @@ export const replayRead = <A>(
     let heldMs = 0;
     for (const [key, { statement, mapping }] of plans.get(read)?.ahead ?? []) {
       // A statement fetched ahead that fails is left to the pass that asks for it, if any.
-      const fetched = await query(statement).catch(() => null);
+      const fetched = await query(statement, wait).catch(() => null);
       if (fetched === null) continue;
       rows.set(key, fetched);
       if (mapping === undefined || fetched.length <= MAPPED_IN_PASS) continue;
@@ -644,7 +652,7 @@ export const replayRead = <A>(
         current = null;
         heldMs += now() - start;
       }
-      if (stopped instanceof Miss) rows.set(stopped.key, await query(stopped.statement));
+      if (stopped instanceof Miss) rows.set(stopped.key, await query(stopped.statement, wait));
       else {
         const done = await mapInSteps(stopped.rows, stopped.mapping, now, wait, park);
         heldMs += done.heldMs;
@@ -754,12 +762,17 @@ const lane = (open: () => Promise<AsyncSqlite>) => {
     await db.execAsync("BEGIN");
     let result: A;
     try {
-      result = await inSnapshot(async ({ sql, params, mode }) => {
+      result = await inSnapshot(async ({ sql, params, mode }, wait) => {
+        const before = waitedFor(wait, park);
+        if (before !== null) await before;
         const statement = await prepared(db, sql);
         const executed =
           mode === "values"
             ? await statement.executeForRawResultAsync([...params])
             : await statement.executeAsync([...params]);
+        // The rows come back made into JS values, on the JS thread: not while the read waits.
+        const rows = waitedFor(wait, park);
+        if (rows !== null) await rows;
         return executed.getAllAsync();
       }, park);
     } catch (error) {
