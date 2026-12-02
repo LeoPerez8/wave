@@ -233,7 +233,7 @@ export default function ListeningHistoryScreen() {
             ) : (
               <SongList
                 ref={list}
-                initialScrollOffset={find.initialOffset}
+                initialScrollOffset={find.initialScrollOffset}
                 initialScrollIndex={
                   momentIndex === -1 ? undefined : { index: momentIndex, viewPosition: 0.5 }
                 }
