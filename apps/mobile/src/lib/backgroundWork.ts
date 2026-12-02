@@ -13,6 +13,7 @@ import * as Effect from "effect/Effect";
 import { AppState, type GestureResponderEvent } from "react-native";
 
 import { appLog } from "@/log/appLog";
+import { waitBackgroundReadsWith } from "@/library/backgroundReads";
 import { runLibraryWritesWith } from "@/library/libraryWrites";
 import {
   isScreenSettled,
@@ -147,6 +148,12 @@ menuPress.subscribe(() => {
   if (menuPress.current() === null) work.menuPressEnded();
   else work.menuPressStarted();
 });
+
+// A background job's read whose answer comes back during that press runs none of its JS steps
+// until the press is over (#1652): the reads it started before the touch wait too.
+waitBackgroundReadsWith(() =>
+  work.menuPressHeld() ? new Promise<void>((resolve) => work.afterMenuPress(resolve)) : null,
+);
 
 // Every stepped slice in the app runs here, within the scheduler's 8 ms.
 shareSlicesWith(work.runSlice);

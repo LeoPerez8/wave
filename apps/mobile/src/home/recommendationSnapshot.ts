@@ -7,6 +7,7 @@
  * a write never cancels a read under way, it goes into the next one.
  */
 import { namedWork } from "@/lib/stepped";
+import { asBackgroundReads } from "@/library/backgroundReads";
 import {
   RECOMMENDATION_SNAPSHOT,
   snapshotVersionsAfter,
@@ -61,10 +62,10 @@ export const homeRecommendationSnapshot = shareRecommendationSnapshot({
   library: Effect.gen(function* () {
     const indexes: MixIndexes = yield* mixInputs.read(yield* LibraryStore, homeTurn, Date.now());
     return indexes;
-  }).pipe(namedWork("Home mix inputs")),
+  }).pipe(namedWork("Home mix inputs"), asBackgroundReads),
   catalog: Effect.gen(function* () {
     return yield* mixCatalog.read(yield* LibraryStore, homeTurn);
-  }).pipe(namedWork("Home mix catalog")),
+  }).pipe(namedWork("Home mix catalog"), asBackgroundReads),
   graph: {
     store: Effect.service(LibraryStore),
     // The graph's turns are named, so its work between them isn't logged as unnamed (#1437).

@@ -33,8 +33,10 @@ import {
   NotReplayable,
   sharedReplays,
   type ReplayedRead,
+  type ReplayWait,
 } from "@wave/client/db/offThreadReads";
 import { SyncLibraryReads } from "./syncLibraryReads.ts";
+import { BackgroundReads, backgroundReadWait } from "./backgroundReads.ts";
 import { sqliteDriverLayer } from "./sqliteDriver.ts";
 import { collaborationStore, type CollaborationStore } from "@/collaboration/collaborationStore";
 import type {
@@ -1779,11 +1781,12 @@ const make = Effect.gen(function* () {
     replay: NonNullable<typeof replays>,
     operation: string,
     run: (db: LibraryDatabase) => A,
-    rows?: (result: A) => number,
+    rows: ((result: A) => number) | undefined,
+    wait: ReplayWait | undefined,
   ): Promise<A> => {
     let replayed: ReplayedRead<A>;
     try {
-      replayed = await replay(run);
+      replayed = await replay(run, wait);
     } catch (cause) {
       // The synchronous read is the reference: it gives the result, or the error, it
       // always did. A read that can't replay is named once in the app log.
@@ -1804,26 +1807,28 @@ const make = Effect.gen(function* () {
     slice: string,
     read: (db: LibraryDatabase) => R,
     steps: (read: R) => Generator<void, A>,
-    rows?: (result: A) => number,
+    rows: ((result: A) => number) | undefined,
+    wait: ReplayWait | undefined,
   ): Promise<A> => {
     let replayed: ReplayedRead<R>;
     try {
-      replayed = await replay(read);
+      replayed = await replay(read, wait);
     } catch (cause) {
       if (cause instanceof NotReplayable) readsHere(operation, cause);
       return readHere(operation, (here) => finishSteps(steps(read(here))), rows);
     }
-    const worked = await finishReplaySteps(steps(replayed.value), now, slice);
+    const worked = await finishReplaySteps(steps(replayed.value), now, slice, wait);
     heldLibraryRead(operation, replayed.heldMs + worked.heldMs, worked.value, rows);
     return worked.value;
   };
 
   // A read on this connection ([here]) in the tests, the desktop benches and the reads that
-  // must finish in their task (`SyncLibraryReads`), else replayed off the thread ([offThread]).
+  // must finish in their task (`SyncLibraryReads`), else replayed off the thread ([offThread]):
+  // a background job's (`BackgroundReads`) waiting out a menu press before each JS step (#1652).
   const readBoundary = <A>(
     operation: string,
     here: () => A,
-    offThread: (replay: NonNullable<typeof replays>) => Promise<A>,
+    offThread: (replay: NonNullable<typeof replays>, wait: ReplayWait | undefined) => Promise<A>,
   ): Effect.Effect<A, LibraryStoreError> =>
     Effect.flatMap(Effect.service(SyncLibraryReads), (sync) =>
       sync || replays === undefined
@@ -1831,10 +1836,12 @@ const make = Effect.gen(function* () {
             try: here,
             catch: (cause) => new LibraryStoreError({ operation, cause }),
           })
-        : Effect.tryPromise({
-            try: () => offThread(replays),
-            catch: (cause) => new LibraryStoreError({ operation, cause }),
-          }),
+        : Effect.flatMap(Effect.service(BackgroundReads), (background) =>
+            Effect.tryPromise({
+              try: () => offThread(replays, background ? backgroundReadWait : undefined),
+              catch: (cause) => new LibraryStoreError({ operation, cause }),
+            }),
+          ),
     );
   // Every read shares this boundary: [run] reads through the database it's handed, which
   // each read names `db` too, so the main connection is out of its reach.
@@ -1848,7 +1855,7 @@ const make = Effect.gen(function* () {
     readBoundary(
       operation,
       () => readHere(operation, run, rows),
-      (replay) => readOffThread(replay, operation, run, rows),
+      (replay, wait) => readOffThread(replay, operation, run, rows, wait),
     );
   // `attempt` for a read whose working out runs in steps (`readSteppedOffThread`).
   const attemptStepped = <R, A>(
@@ -1861,7 +1868,7 @@ const make = Effect.gen(function* () {
     readBoundary(
       operation,
       () => readHere(operation, (d) => finishSteps(steps(read(d))), rows),
-      (replay) => readSteppedOffThread(replay, operation, slice, read, steps, rows),
+      (replay, wait) => readSteppedOffThread(replay, operation, slice, read, steps, rows, wait),
     );
   // One read function per input (#1589): a replay fetches ahead what the same function read
   // last time, so a read made anew on each call ran each of its statements in a pass of its own.

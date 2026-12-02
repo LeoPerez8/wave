@@ -33,6 +33,14 @@
  * A read that writes, asks the connection about itself (a PRAGMA), or doesn't
  * settle (its statements change between passes) can't be replayed: it rejects
  * with `NotReplayable` and the caller runs it on the main connection.
+ *
+ * A background job's read can wait (`ReplayWait`, #1652): before each JS step
+ * (a pass, a step of mapping rows, a slice of its working out, and before
+ * handing back its value) it asks its wait, and while that holds (a finger
+ * down on a row with a menu) it runs none, its answers kept. Its connection
+ * then counts as parked: other reads go to one that isn't, opened if need be,
+ * so a read that doesn't wait (the menu's own, a tap's screen) never queues
+ * behind one that does.
  */
 import * as drizzleOrm from "drizzle-orm";
 import {
@@ -73,10 +81,31 @@ export interface ReadStatement {
 /** One read's statements, run in order inside one transaction. */
 export type ReadSnapshot = (statement: ReadStatement) => Promise<readonly unknown[]>;
 
+/**
+ * Says the snapshot is parked until [waiting] settles: its read runs nothing meanwhile, so the
+ * connection takes other reads elsewhere. Resolves when [waiting] does.
+ */
+export type ReadPark = (waiting: Promise<void>) => Promise<void>;
+
 /** Where replayed reads fetch their rows. */
 export interface ReadConnection {
-  readonly snapshot: <A>(inSnapshot: (query: ReadSnapshot) => Promise<A>) => Promise<A>;
+  readonly snapshot: <A>(
+    inSnapshot: (query: ReadSnapshot, park?: ReadPark) => Promise<A>,
+  ) => Promise<A>;
 }
+
+/**
+ * What a background job's read asks before each of its JS steps (#1652): null to go on now, or
+ * a promise that resolves when it may. A read without one never waits.
+ */
+export type ReplayWait = () => Promise<void> | null;
+
+/** Waits as [wait] says (parked on [park] when given): only when it holds, else on at once. */
+const waitedFor = (wait: ReplayWait | undefined, park?: ReadPark): Promise<void> | null => {
+  const held = wait?.() ?? null;
+  if (held === null) return null;
+  return park === undefined ? held : park(held);
+};
 
 /** The part of expo-sqlite's asynchronous connection a read connection uses. */
 export interface AsyncSqliteResult<Row> {
@@ -491,11 +520,19 @@ export const yieldReplaysWith = (yielder: () => Promise<void>): void => {
   yieldReplay = yielder;
 };
 
-/** Maps [rows] in steps of `REPLAY_STEP_MS` at most, yielding between them. */
-const mapInSteps = async (rows: readonly unknown[], { map }: Mapping, now: () => number) => {
+/** Maps [rows] in steps of `REPLAY_STEP_MS` at most, yielding between them, each after [wait]. */
+const mapInSteps = async (
+  rows: readonly unknown[],
+  { map }: Mapping,
+  now: () => number,
+  wait?: ReplayWait,
+  park?: ReadPark,
+) => {
   const out: unknown[] = [];
   let heldMs = 0;
   while (out.length < rows.length) {
+    const waiting = waitedFor(wait, park);
+    if (waiting !== null) await waiting;
     const start = now();
     replayPass(() => {
       do out.push(map(rows[out.length]));
@@ -511,15 +548,19 @@ const mapInSteps = async (rows: readonly unknown[], { map }: Mapping, now: () =>
  * Runs [steps] (a read's working out, built as Core's steps) in slices of
  * `REPLAY_STEP_MS` at most, as replay steps, yielding between them, so the
  * work after a replayed read holds the thread no longer than its mapping.
- * Gives the value and the JS thread's time in the slices.
+ * Gives the value and the JS thread's time in the slices. With [wait], each
+ * slice, and the hand-back of the value, waits for it first (`ReplayWait`).
  */
 export const finishReplaySteps = async <A>(
   steps: Generator<void, A>,
   now: () => number,
   name?: string,
+  wait?: ReplayWait,
 ): Promise<{ readonly value: A; readonly heldMs: number }> => {
   let heldMs = 0;
   for (;;) {
+    const before = waitedFor(wait);
+    if (before !== null) await before;
     const start = now();
     const next = replayPass(() => {
       let step = steps.next();
@@ -529,7 +570,11 @@ export const finishReplaySteps = async <A>(
     heldMs += now() - start;
     // The caller's work after it starts a task of its own, not one the last slice is blamed for.
     await yieldReplay();
-    if (next.done) return { value: next.value, heldMs };
+    if (!next.done) continue;
+    // The caller's work waits too: it runs in the task the value comes back in.
+    const after = waitedFor(wait);
+    if (after !== null) await after;
+    return { value: next.value, heldMs };
   }
 };
 
@@ -553,13 +598,17 @@ const learn = (read: object, asked: ReadonlyMap<string, Asked>): void => {
   });
 };
 
-/** Runs [read] with its statements on [connection], as described at the top. */
+/**
+ * Runs [read] with its statements on [connection], as described at the top; with [wait], each of
+ * its JS steps waits for it first.
+ */
 export const replayRead = <A>(
   connection: ReadConnection,
   read: (db: LibraryDatabase) => A,
   now: () => number,
+  wait?: ReplayWait,
 ): Promise<ReplayedRead<A>> =>
-  connection.snapshot(async (query) => {
+  connection.snapshot(async (query, park) => {
     const rows = new Map<string, readonly unknown[]>();
     const mapped = new Map<string, MappedRows>();
     let heldMs = 0;
@@ -569,11 +618,15 @@ export const replayRead = <A>(
       if (fetched === null) continue;
       rows.set(key, fetched);
       if (mapping === undefined || fetched.length <= MAPPED_IN_PASS) continue;
-      const done = await mapInSteps(fetched, mapping, now);
+      const done = await mapInSteps(fetched, mapping, now, wait, park);
       heldMs += done.heldMs;
       mapped.set(key, { print: mapping.print, rows: done.rows, ahead: true });
     }
     for (let pass = 0; pass < MAX_PASSES; pass++) {
+      // A pass runs in the task its last answer arrived in, and the caller's code after the last
+      // pass in that task too: a read that waits waits here, before either.
+      const waiting = waitedFor(wait, park);
+      if (waiting !== null) await waiting;
       const start = now();
       let stopped: Miss | Unmapped;
       const asked = new Map<string, Asked>();
@@ -593,7 +646,7 @@ export const replayRead = <A>(
       }
       if (stopped instanceof Miss) rows.set(stopped.key, await query(stopped.statement));
       else {
-        const done = await mapInSteps(stopped.rows, stopped.mapping, now);
+        const done = await mapInSteps(stopped.rows, stopped.mapping, now, wait, park);
         heldMs += done.heldMs;
         mapped.set(stopped.key, { print: stopped.mapping.print, rows: done.rows });
       }
@@ -608,12 +661,15 @@ export const replayRead = <A>(
  * every write the caller made before asking (writes run on the main connection, on the JS
  * thread, and finish before the call returns). Each caller gets its own copy of an array
  * result (the rows in it are shared, and no read's caller changes them); only the caller
- * whose replay ran is told the JS time it held.
+ * whose replay ran is told the JS time it held. A shared replay waits (`ReplayWait`) only when
+ * every caller's read waits: one that doesn't (a screen's) isn't held for a background job's.
  */
 export const sharedReplays = (connection: ReadConnection, now: () => number) => {
   interface UnderWay {
     readonly replay: Promise<ReplayedRead<unknown>>;
     callers: number;
+    /** The callers' wait, while every one of them waits; undefined once one doesn't. */
+    wait: ReplayWait | undefined;
   }
   const joinable = new Map<object, UnderWay>();
   // Copies are taken as the replay settles, before any caller's code runs on the result.
@@ -624,10 +680,11 @@ export const sharedReplays = (connection: ReadConnection, now: () => number) => 
         : replayed.value;
     return ran ? { ...replayed, value } : { value, heldMs: 0, statements: 0 };
   };
-  return <A>(read: (db: LibraryDatabase) => A): Promise<ReplayedRead<A>> => {
+  return <A>(read: (db: LibraryDatabase) => A, wait?: ReplayWait): Promise<ReplayedRead<A>> => {
     const running = joinable.get(read);
     if (running !== undefined) {
       running.callers++;
+      if (wait === undefined) running.wait = undefined;
       return running.replay.then((replayed) => own(running, replayed as ReplayedRead<A>, false));
     }
     let entry: UnderWay | undefined;
@@ -639,8 +696,9 @@ export const sharedReplays = (connection: ReadConnection, now: () => number) => 
       { snapshot: (inSnapshot) => connection.snapshot((query) => (close(), inSnapshot(query))) },
       read,
       now,
+      wait === undefined ? undefined : () => entry?.wait?.() ?? null,
     );
-    entry = { replay, callers: 1 };
+    entry = { replay, callers: 1, wait };
     joinable.set(read, entry);
     replay.then(close, close);
     return replay.then((replayed) => own(entry!, replayed, true));
@@ -655,6 +713,14 @@ const lane = (open: () => Promise<AsyncSqlite>) => {
   let opened: Promise<AsyncSqlite> | null = null;
   let tail: Promise<unknown> = Promise.resolve();
   let waiting = 0;
+  /** Waits the running snapshot is parked on: while any is pending, the lane takes no reads. */
+  let parked = 0;
+  const park: ReadPark = (held) => {
+    parked++;
+    return held.finally(() => {
+      parked--;
+    });
+  };
   const statements = new Map<string, Promise<AsyncSqliteStatement>>();
 
   const prepared = (db: AsyncSqlite, sql: string) => {
@@ -677,7 +743,9 @@ const lane = (open: () => Promise<AsyncSqlite>) => {
     return made;
   };
 
-  const run = async <A>(inSnapshot: (query: ReadSnapshot) => Promise<A>): Promise<A> => {
+  const run = async <A>(
+    inSnapshot: (query: ReadSnapshot, park?: ReadPark) => Promise<A>,
+  ): Promise<A> => {
     opened ??= open().catch((error: unknown) => {
       opened = null;
       throw error;
@@ -693,7 +761,7 @@ const lane = (open: () => Promise<AsyncSqlite>) => {
             ? await statement.executeForRawResultAsync([...params])
             : await statement.executeAsync([...params]);
         return executed.getAllAsync();
-      });
+      }, park);
     } catch (error) {
       await db.execAsync("ROLLBACK").catch(() => {});
       throw error;
@@ -706,7 +774,10 @@ const lane = (open: () => Promise<AsyncSqlite>) => {
     get waiting() {
       return waiting;
     },
-    snapshot: <A>(inSnapshot: (query: ReadSnapshot) => Promise<A>): Promise<A> => {
+    get parked() {
+      return parked > 0;
+    },
+    snapshot: <A>(inSnapshot: (query: ReadSnapshot, park?: ReadPark) => Promise<A>): Promise<A> => {
       waiting++;
       const result = tail.then(() => run(inSnapshot));
       tail = result.then(
@@ -718,16 +789,31 @@ const lane = (open: () => Promise<AsyncSqlite>) => {
   };
 };
 
+/** Read connections opened past [size] when every one is parked (#1652), at most. */
+const SPARE_CONNECTIONS = 2;
+
 /**
  * [size] read connections, each opened by [open] on first use; a read goes to
  * the one with the fewest reads waiting, so a long read doesn't hold up the rest.
+ * A connection whose read is parked (`ReadPark`) takes none: when every one is,
+ * a spare opens, up to `SPARE_CONNECTIONS` of them, and stays for later reads.
  */
 export const readConnections = (open: () => Promise<AsyncSqlite>, size = 2): ReadConnection => {
   const lanes = Array.from({ length: size }, () => lane(open));
   return {
     snapshot: (inSnapshot) => {
-      let best = lanes[0]!;
-      for (const candidate of lanes) if (candidate.waiting < best.waiting) best = candidate;
+      let best: ReturnType<typeof lane> | null = null;
+      for (const candidate of lanes)
+        if (!candidate.parked && (best === null || candidate.waiting < best.waiting))
+          best = candidate;
+      if (best === null && lanes.length < size + SPARE_CONNECTIONS) {
+        best = lane(open);
+        lanes.push(best);
+      }
+      if (best === null) {
+        best = lanes[0]!;
+        for (const candidate of lanes) if (candidate.waiting < best.waiting) best = candidate;
+      }
       return best.snapshot(inSnapshot);
     },
   };
