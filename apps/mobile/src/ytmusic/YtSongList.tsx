@@ -639,7 +639,7 @@ function YtSongListPage({
             paddingBottom: bottomInset,
             minHeight: findable ? findInList.minHeight : undefined,
           }}
-          initialScrollOffset={findable ? findInList.initialOffset : undefined}
+          initialScrollOffset={findable ? findInList.initialScrollOffset : undefined}
           ListHeaderComponent={
             <CompactTitleHead>
               {findable ? (
