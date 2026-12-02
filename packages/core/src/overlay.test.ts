@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 
 import {
   cardContentHeight,
-  cardKeyboard,
+  cardKeepsKeyboard,
   cardListOverflows,
   entryDivider,
   placeOverlayCard,
@@ -244,17 +244,11 @@ describe("entryDivider", () => {
   });
 });
 
-describe("cardKeyboard", () => {
+describe("cardKeepsKeyboard", () => {
   test("a centred card entering search keeps the keyboard and moves above it, then recentres", () => {
-    const keyboard = cardKeyboard({ searching: true, keyboard: 320 });
-    assert.deepEqual(keyboard, { closeKeyboard: false, keyboard: 320 });
+    assert.equal(cardKeepsKeyboard({ searching: true }), true);
     assert.deepEqual(
-      placeOverlayCard({
-        ...phone,
-        cardHeight: 1200,
-        searching: true,
-        keyboard: keyboard.keyboard,
-      }),
+      placeOverlayCard({ ...phone, cardHeight: 1200, searching: true, keyboard: 320 }),
       {
         left: 24,
         top: 56,
@@ -265,19 +259,14 @@ describe("cardKeyboard", () => {
     );
     assert.equal(placeOverlayCard({ ...phone, cardHeight: 300, searching: false }).top, 312);
   });
-  test("a card nobody types into closes an open keyboard and lays out as if it were gone", () => {
-    assert.deepEqual(cardKeyboard({ keyboard: 320 }), { closeKeyboard: true, keyboard: 0 });
+
+  test("a card nobody types into, such as a menu, doesn't keep it", () => {
+    assert.equal(cardKeepsKeyboard({}), false);
+    assert.equal(cardKeepsKeyboard({ align: "center", searching: false }), false);
   });
 
-  test("a card someone types into keeps the keyboard and stays clear of it", () => {
-    assert.deepEqual(cardKeyboard({ align: "top", keyboard: 320 }), {
-      closeKeyboard: false,
-      keyboard: 320,
-    });
-  });
-
-  test("with the keyboard closed there is nothing to close", () => {
-    assert.deepEqual(cardKeyboard({ keyboard: 0 }), { closeKeyboard: false, keyboard: 0 });
+  test("a card someone types into keeps the keyboard", () => {
+    assert.equal(cardKeepsKeyboard({ align: "top" }), true);
   });
 });
 

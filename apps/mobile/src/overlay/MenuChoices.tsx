@@ -102,7 +102,6 @@ export function MenuChoices({
     index < cards.length ? cards[index]?.onPress() : entries[index - cards.length]?.onPress(),
   );
   const flow = useOverlayFlow();
-  const shuffle = useShuffleControl();
 
   return (
     <View
@@ -137,11 +136,18 @@ export function MenuChoices({
                 highlighted={cards.length + index === underFinger}
                 accessibilityHint={accessibilityHint}
               />
+            ) : entry.action === "shuffle" ? (
+              <ShuffleRow
+                action={entry.action}
+                onPress={entry.onPress}
+                divider={entryDivider(index, entries.length, flow)}
+                highlighted={cards.length + index === underFinger}
+                accessibilityHint={accessibilityHint}
+              />
             ) : (
               <MenuRow
                 action={entry.action}
-                icon={entry.action === "shuffle" ? shuffle.icon : undefined}
-                label={entry.action === "shuffle" ? shuffle.label : entry.label}
+                label={entry.label}
                 onPress={entry.onPress}
                 divider={entryDivider(index, entries.length, flow)}
                 highlighted={cards.length + index === underFinger}
@@ -163,4 +169,13 @@ export function MenuChoices({
  */
 function SleepTimerRow(props: Omit<MenuRowProps, "label">) {
   return <MenuRow {...props} label={useSleepTimerEntryLabel()} />;
+}
+
+/**
+ * A collection's Shuffle entry, drawn as the shuffle kind chosen names it. Only a collection's
+ * menu has one, so only it follows the saved kind (#1642).
+ */
+function ShuffleRow(props: Omit<MenuRowProps, "label" | "icon">) {
+  const shuffle = useShuffleControl();
+  return <MenuRow {...props} icon={shuffle.icon} label={shuffle.label} />;
 }
