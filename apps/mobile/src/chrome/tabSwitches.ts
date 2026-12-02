@@ -11,6 +11,7 @@ import { TAB_PATH } from "@wave/core";
 import { activeTiming, beginTiming, timingResponse, timingTransitionEnd } from "@/lib/timing";
 import { perfMark } from "@/perf/perf";
 
+import type { TabEntry } from "./tabEntry";
 import { committedTab, seenTab, uiTapsAhead } from "./uiTabSwitch";
 
 /** expo-router's switch to a tab by name (`useTabTrigger().switchTab`). */
@@ -46,8 +47,9 @@ export interface TabSwitches {
 /**
  * Tab bar taps, through Core's `stepTabSwitch`: a tap switches at once, taps
  * while that switch is on its way only say where to end up, and the tabs
- * settle on the last tab tapped. [enter] plays a tapped tab's arrival
- * (`useTabEntry`). A re-tap of the tab on screen runs the trigger's own press
+ * settle on the last tab tapped. [entry] plays a tapped tab's arrival
+ * (`useTabEntry`): the tab takes the slide's start as its switch goes out, and
+ * slides once it shows. A re-tap of the tab on screen runs the trigger's own press
  * instead (back to its top and root). Returns two stable calls: the tab bar's
  * tap, and `shown`, which the component following the route calls with the
  * tab showing, so the layout holding the tabs needn't render on a switch
@@ -61,7 +63,7 @@ export interface TabSwitches {
  * shows, and a tab arrives without the entry motion, which the UI thread's switch already made.
  */
 export function useTabSwitches(
-  enter: (from: TabBarTab, to: TabBarTab) => void,
+  entry: Pick<TabEntry, "pose" | "enter" | "rest">,
   ui = false,
 ): TabSwitches {
   // Null until the first tab shows: Wave opening on it is no switch.
@@ -87,7 +89,12 @@ export function useTabSwitches(
       });
       switches.current = step.state;
       if (ui && step.seen !== null) seenTab.set(step.seen);
-      if (step.enter !== null && !ui) enter(step.enter.from, step.enter.to);
+      if (!ui) {
+        if (step.enter !== null) entry.enter(step.enter.to);
+        else entry.rest();
+        // After the entry of the tab showing: the next tab's start takes over.
+        if (step.send !== null) entry.pose(tab, step.send);
+      }
       if (step.send !== null) switchTab.current?.(step.send, {});
       if (tab !== null && step.state.sent === null) {
         // The log stays in English.
@@ -99,7 +106,7 @@ export function useTabSwitches(
         }
       }
     },
-    [enter, ui],
+    [entry, ui],
   );
 
   const tap = useCallback(
@@ -115,10 +122,14 @@ export function useTabSwitches(
       });
       switches.current = step.state;
       if (ui && step.seen !== null) seenTab.set(step.seen);
+      // Before the switch goes out, so the UI thread hears it ahead of the switch's commit.
+      if (step.send !== null && !ui) entry.pose(current.shown, step.send);
       if (step.send !== null) trigger.switchTab(step.send, {});
+      // A switch that was lost left its tab at the slide's start.
+      if (step.retapped && !ui) entry.rest();
       if (step.retapped) trigger.press();
     },
-    [ui],
+    [entry, ui],
   );
 
   return useMemo(() => ({ tap, shown }), [tap, shown]);

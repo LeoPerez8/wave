@@ -27,7 +27,7 @@ const harness = {
 };
 Object.assign(globalThis, { __tabRendersTest: harness });
 
-const [{ renderTabScreens }, ui] = await loadWithStubs<
+const [{ renderTabScreens, tabSlides }, ui] = await loadWithStubs<
   [typeof import("./tabScreens.tsx"), typeof import("./uiTabSwitch.ts")]
 >([import.meta.resolve("./tabScreens.tsx"), import.meta.resolve("./uiTabSwitch.ts")], {
   ...nativeStubs(),
@@ -59,6 +59,7 @@ const [{ renderTabScreens }, ui] = await loadWithStubs<
        };`,
   ),
   "@/lib/renderCost": stubModule(`export const RenderCost = ({ children }) => children;`),
+  "./tabEntry": stubModule(`export const useTabEntryStyle = () => ({});`),
   "@/pageGradient/PageGradient": stubModule(
     `export const PageGradientScope = ({ children }) => children;`,
   ),
@@ -614,4 +615,16 @@ test("under ui-switch nested routes and a re-tap's pop work as before (#1601)", 
   } finally {
     await tabs.close();
   }
+});
+
+test("a tab kept in the window and hidden by its own opacity takes no entry motion (#1653)", () => {
+  // The slide's start sets the screen's opacity: it would bring an overlaid tab into sight.
+  const overlay = parseTabScreens("overlay");
+  assert.equal(tabSlides("index", overlay), false);
+  assert.equal(tabSlides("library", overlay), false);
+  // Hidden tabs out of the window, and a Home hidden by a view inside it, take the motion.
+  assert.equal(tabSlides("index", WEAK), true);
+  assert.equal(tabSlides("library", parseTabScreens(undefined, "full")), true);
+  assert.equal(tabSlides("index", HOME_OVERLAY), true);
+  assert.equal(tabSlides("library", HOME_OVERLAY), true);
 });

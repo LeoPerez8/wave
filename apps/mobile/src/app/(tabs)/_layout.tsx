@@ -3,16 +3,24 @@ import { TAB_PATH, tabOfPath, type TabBar as TabBarTabs, type TabBarTab } from "
 import { usePathname } from "expo-router";
 import { router } from "@/lib/timingRouter";
 import { TabList, TabSlot, TabTrigger, Tabs } from "expo-router/ui";
-import { memo, useEffect, useLayoutEffect, useMemo, useState, type ComponentProps } from "react";
+import {
+  memo,
+  useEffect,
+  useInsertionEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  type ComponentProps,
+} from "react";
 import { View } from "react-native";
-import Animated from "react-native-reanimated";
 
 import { BACKDROP, ChromeProvider } from "@/chrome/chrome";
 import { TabBar } from "@/chrome/TabBar";
-import { useTabEntry } from "@/chrome/tabEntry";
+import { TabEntryMotionContext, useTabEntry, type TabEntryMotion } from "@/chrome/tabEntry";
 import {
   renderTabScreens,
   TAB_SCREENS,
+  tabSlides,
   useAttachedOnUi,
   useAttachedTabs,
   useKeptTabs,
@@ -49,14 +57,25 @@ export default memo(function TabsLayout() {
   useRenderCount("TabsLayout");
   useRenderCost("TabsLayout");
   const bar = useTabBar();
-  const entry = useTabEntry();
-  const switches = useTabSwitches(entry.enter, TAB_SCREENS.uiSwitch);
+  const entry = useTabEntry(tabSlides);
+  const switches = useTabSwitches(entry, TAB_SCREENS.uiSwitch);
   const [kept, setKept] = useState<readonly TabBarTab[]>(NONE_KEPT);
   const [attached, setAttached] = useState<readonly TabBarTab[]>(NONE_KEPT);
   return (
     <>
-      <FollowTab bar={bar} shown={switches.shown} onKept={setKept} onAttached={setAttached} />
-      <TabsShown kept={kept} attached={attached} entryStyle={entry.style} onTabTap={switches.tap} />
+      <FollowTab
+        bar={bar}
+        committing={entry.committing}
+        shown={switches.shown}
+        onKept={setKept}
+        onAttached={setAttached}
+      />
+      <TabsShown
+        kept={kept}
+        attached={attached}
+        entryMotion={entry.motion}
+        onTabTap={switches.tap}
+      />
     </>
   );
 });
@@ -67,14 +86,17 @@ const NONE_KEPT: readonly TabBarTab[] = [];
  * Follows the route for the tabs layout and renders nothing, so a tab switch renders only it:
  * tells the tab switches which tab shows, hands the layout the kept tabs and those the UI thread
  * switches (`ui-switch`, #1601) when they change, and sends a tab taken off the bar to Home.
+ * It also tells the entry motion when a tab's commit is about to go out (`useTabEntry`).
  */
 function FollowTab({
   bar,
+  committing,
   shown,
   onKept,
   onAttached,
 }: {
   bar: TabBarTabs;
+  committing: () => void;
   shown: (tab: TabBarTab | null) => void;
   onKept: (kept: readonly TabBarTab[]) => void;
   onAttached: (attached: readonly TabBarTab[]) => void;
@@ -82,6 +104,10 @@ function FollowTab({
   const tab = tabOfPath(usePathname());
   const kept = useKeptTabs(tab, bar);
   const attached = useAttachedTabs(tab, kept);
+  // Before React Native gets the commit: an insertion effect runs ahead of it.
+  useInsertionEffect(() => {
+    committing();
+  }, [tab, committing]);
   useLayoutEffect(() => {
     shown(tab);
   }, [tab, shown]);
@@ -105,8 +131,8 @@ type TabsShownProps = {
   kept: readonly TabBarTab[];
   /** The kept tabs the UI thread switches (`useAttachedTabs`). */
   attached: readonly TabBarTab[];
-  /** The tab screens' entry motion (`useTabEntry`). */
-  entryStyle: ReturnType<typeof useTabEntry>["style"];
+  /** The entry motion each tab's screen follows (`useTabEntry`). */
+  entryMotion: TabEntryMotion;
   onTabTap: ComponentProps<typeof TabBar>["onTabTap"];
 };
 
@@ -119,7 +145,7 @@ type TabsShownProps = {
 const TabsShown = memo(function TabsShown({
   kept,
   attached,
-  entryStyle,
+  entryMotion,
   onTabTap,
 }: TabsShownProps) {
   useRenderCount("TabsShown");
@@ -131,9 +157,9 @@ const TabsShown = memo(function TabsShown({
     <ChromeProvider tabBar>
       <Tabs style={{ flex: 1, backgroundColor: background }}>
         <View nativeID={BACKDROP.tabs} collapsable={false} className="flex-1">
-          <Animated.View style={[{ flex: 1 }, entryStyle]}>
+          <TabEntryMotionContext value={entryMotion}>
             <TabSlot detachInactiveScreens={TAB_SCREENS.detach} renderFn={renderTabs} />
-          </Animated.View>
+          </TabEntryMotionContext>
         </View>
         {/* Declares every tab; the visible triggers, those on the bar, live in TabBar. */}
         <TabList style={{ display: "none" }}>
