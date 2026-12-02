@@ -90,6 +90,15 @@ export interface FindInList<T = unknown> {
    * field is pinned. Read once, as the list opens.
    */
   readonly initialOffset: number;
+  /**
+   * For the list's `initialScrollOffset`: [initialOffset] until a query is
+   * first typed, then none. Legend List replays its initial scroll whenever
+   * its data goes from empty back to some, hiding its rows until that scroll
+   * ends: a query that found nothing and then finds songs again left the rows
+   * hidden when the list was already there (a pinned field's 0), or else
+   * scrolled the field out of sight (#1654).
+   */
+  readonly initialScrollOffset: number | undefined;
   /** Where the list opens with the field as it is now, which Keep Find Field Visible can change. */
   readonly openingOffset: number;
   /**
@@ -126,6 +135,8 @@ export function useFindInList<T>(
   // Read once, as the list opens.
   const [initialOffset] = useState(placement.initialOffset);
   const [query, setQuery] = useState("");
+  // Set with the first query, in its render: from then on the list gets no initial scroll.
+  const [queried, setQueried] = useState(false);
   const list = useMemo(
     () => createFindableList(songs, describe, findable),
     [songs, describe, findable],
@@ -158,6 +169,7 @@ export function useFindInList<T>(
       saved.current = null;
     }
     current.current = next;
+    setQueried(true);
     setQuery(next);
   }, []);
   // The full list is back on screen: return to where it was.
@@ -185,6 +197,7 @@ export function useFindInList<T>(
     placeOf,
     pinned,
     initialOffset,
+    initialScrollOffset: queried ? undefined : initialOffset,
     openingOffset: placement.initialOffset,
     minHeight,
   };

@@ -5,7 +5,10 @@ import IconPlayerPlay from "@tabler/icons-react-native/IconPlayerPlay";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import {
+  homeCardsShown,
   releaseDateLine,
+  type HomeCardShape,
+  type KeptYtAlbumSongCounts,
   type FollowAlbumRead,
   type FollowRelease,
   type FollowReleaseOpening,
@@ -39,6 +42,40 @@ import { useHomeFollow } from "./useHomeFollow";
 import { followReleaseItem } from "@/playback/mixedItems";
 import { type HomeSelection, useHomeTiles } from "@/selection/useHomeSelection";
 import { TileCheck } from "@/catalog/CheckCell";
+import { useAlbumSongCounts } from "@/library/hooks";
+import {
+  AlbumSongCard,
+  homeSongItem,
+  homeSongKey,
+  ytAlbumShape,
+  type AlbumSongCounts,
+  type HomeSong,
+} from "./AlbumSongCard";
+import { useYtAlbumSongCounts } from "./ytAlbumSongCounts";
+
+/** A YT Music single Wave reads the song count of: one the Library doesn't hold, with a page. */
+const ytSingle = (release: FollowRelease): string | undefined =>
+  !release.libraryAlbumId && release.type === "single" && release.browseId
+    ? release.browseId
+    : undefined;
+
+/**
+ * What [release] is to Core's `homeCardsShown`: a release the Library holds
+ * is its Library album, with the song count [counts] read for it; a YT Music
+ * single, with the count its page gave ([yt], #1638). Longer YT Music
+ * releases stay as they are, so their pages aren't read.
+ */
+const releaseShape = (
+  release: FollowRelease,
+  counts: AlbumSongCounts,
+  yt: KeptYtAlbumSongCounts,
+): HomeCardShape<HomeSong> => {
+  const single = ytSingle(release);
+  if (single !== undefined) return ytAlbumShape(single, yt);
+  if (!release.libraryAlbumId) return { kind: "other" };
+  const read = counts.get(release.libraryAlbumId);
+  return { kind: "album", songCount: read?.songCount, song: read?.song };
+};
 
 const guardedRequest = <A,>(read: Effect.Effect<A, YtMusicError>) =>
   Effect.gen(function* () {
@@ -240,11 +277,19 @@ function PlayReleases({ title, cards }: { title: string; cards: readonly FollowR
 
 export function NewReleases({ title, selection }: { title: string; selection: HomeSelection }) {
   const { releaseCards: cards, follows, refresh } = useHomeFollow();
+  // A release the Library holds may be a one-song album, shown as its song (#1637).
+  const counts = useAlbumSongCounts(
+    cards.flatMap((release) => (release.libraryAlbumId ? [release.libraryAlbumId] : [])),
+  );
+  const yt = useYtAlbumSongCounts(cards.flatMap((release) => ytSingle(release) ?? []));
+  const shown = homeCardsShown(cards, (release) => releaseShape(release, counts, yt), homeSongKey);
   // The row reports every release, mounted or not: its cells hold only those on screen.
   useHomeTiles(
     selection,
-    cards.map((release) =>
-      followReleaseItem(release, follows.find((f) => f.key === release.artistKey)!.name),
+    shown.map((entry) =>
+      entry.kind === "song"
+        ? homeSongItem(entry.song)
+        : followReleaseItem(entry.card, follows.find((f) => f.key === entry.card.artistKey)!.name),
     ),
   );
   if (cards.length === 0) return null;
@@ -255,15 +300,19 @@ export function NewReleases({ title, selection }: { title: string; selection: Ho
       selecting={selection.selecting}
     >
       <CoverRow recycled>
-        {cards.map((r) => (
-          <ReleaseTile
-            key={r.key}
-            release={r}
-            follow={follows.find((f) => f.key === r.artistKey)!}
-            refresh={refresh}
-            selection={selection}
-          />
-        ))}
+        {shown.map((entry) =>
+          entry.kind === "song" ? (
+            <AlbumSongCard key={entry.card.key} song={entry.song} selection={selection} />
+          ) : (
+            <ReleaseTile
+              key={entry.card.key}
+              release={entry.card}
+              follow={follows.find((f) => f.key === entry.card.artistKey)!}
+              refresh={refresh}
+              selection={selection}
+            />
+          ),
+        )}
       </CoverRow>
     </TitledSection>
   );

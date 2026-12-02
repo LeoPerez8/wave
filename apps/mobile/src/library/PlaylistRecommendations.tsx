@@ -6,7 +6,7 @@ import {
   PLAYLIST_SHOWN_OFFERS,
   type PlaylistRecommendationSlot,
 } from "@wave/core";
-import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { AccessibilityInfo, Text, View } from "react-native";
 import Animated, {
   FadeIn,
@@ -26,6 +26,8 @@ import { makeExternalStore, type ExternalStore } from "@wave/client/externalStor
 import { useScreenSight } from "@/lib/screenSight";
 import { CROSSFADE_MS } from "@/motion/Crossfade";
 import { playTrackIds, playYtSongs } from "@/playback/actions";
+import { listedTrackItem, tracksTarget, type ActionItems } from "@/playback/actionTargets";
+import { useListSelection, type ListSelection } from "@/selection/useListSelection";
 import {
   mixedSongEntry,
   openMixedSongActions,
@@ -41,6 +43,52 @@ import {
 } from "./playlistSuggestionsVisit";
 
 const offerKey = (song: PlaylistRecommendationSlot): string => song.key;
+
+type LibraryRows = ReturnType<PlaylistSuggestionsVisit["libraryRows"]["get"]>;
+
+/** An offer as a listed song: the Library's song once read, else YT Music's, streamed. */
+const listedOffer = (
+  song: PlaylistRecommendationSlot,
+  libraryById: LibraryRows,
+): ListedSong | null => {
+  if (song.track.source === "stream") return { source: "stream", song: song.track };
+  const local = libraryById.get(song.track.id);
+  return local === undefined ? null : { source: "library", track: local };
+};
+
+/**
+ * The selection of a playlist's Recommendations, kept by the playlist's screen: the list may
+ * recycle the section away while it is out of sight, and the checked offers stay. It is its own
+ * list's, so it never mixes with a selection of the playlist's songs. It reads the offers when
+ * needed, so the screen renders only as its own selection changes.
+ */
+export const usePlaylistRecommendationsSelection = (
+  visit: PlaylistSuggestionsVisit,
+): ListSelection<PlaylistRecommendationSlot> => {
+  const { session, libraryRows } = visit;
+  const items = useCallback(() => {
+    const libraryById = libraryRows.get();
+    return session
+      .get()
+      .slots.filter(
+        (song): song is PlaylistRecommendationSlot =>
+          song !== null && listedOffer(song, libraryById) !== null,
+      );
+  }, [session, libraryRows]);
+  const target = useCallback(
+    (selected: readonly PlaylistRecommendationSlot[]): ActionItems => {
+      const libraryById = libraryRows.get();
+      return tracksTarget(
+        selected.flatMap((song) => {
+          const listed = listedOffer(song, libraryById);
+          return listed === null ? [] : [listedTrackItem(listed)];
+        }),
+      );
+    },
+    [libraryRows],
+  );
+  return useListSelection({ items, keyOf: offerKey, target });
+};
 
 /** A replacement fades into its slot; with reduce motion on it just appears. */
 const arrive = FadeIn.duration(CROSSFADE_MS).reduceMotion(ReduceMotion.Never);
@@ -114,16 +162,21 @@ export function GoToSuggestions({
 /**
  * The section showing a [visit]'s offers: it holds nothing of its own, so the list can
  * recycle it away and back. Shown only with YT Music on: its suggestions come from radios.
+ * The menu offers Select ([selection], `usePlaylistRecommendationsSelection`): while selecting,
+ * taps check offers, which show no Add or Dismiss, and the title offers no Refresh.
  */
 export function PlaylistRecommendations({
   playlistId,
   items,
   visit,
+  selection,
 }: {
   playlistId: number;
   items: readonly PlaylistEntryRow[];
   visit: PlaylistSuggestionsVisit;
+  selection: ListSelection<PlaylistRecommendationSlot>;
 }) {
+  const { selecting } = selection;
   const text = useLocalisation().strings.playlists;
   const { session, libraryRows, busyLabels: labels } = visit;
   const libraryById = useSyncExternalStore(libraryRows.subscribe, libraryRows.get);
@@ -143,12 +196,8 @@ export function PlaylistRecommendations({
     else void playYtSongs([track], 0, context);
   };
   const songs = state.slots.filter((song) => song !== null);
-  // An offer is the Library's song once read, else YT Music's, streamed.
-  const listedOf = (song: PlaylistRecommendationSlot): ListedSong | null => {
-    if (song.track.source === "stream") return { source: "stream", song: song.track };
-    const local = libraryById.get(song.track.id);
-    return local === undefined ? null : { source: "library", track: local };
-  };
+  const listedOf = (song: PlaylistRecommendationSlot): ListedSong | null =>
+    listedOffer(song, libraryById);
   const offers = useSongRows({
     data: songs,
     keyExtractor: offerKey,
@@ -166,6 +215,7 @@ export function PlaylistRecommendations({
       const listed = listedOf(song);
       if (listed !== null) runMixedSongSwipe(listed, shown);
     },
+    selection,
   });
   // While one slot is replaced the others keep their look (no section-wide dimming) and take
   // their own taps; the session saves them in turn and ignores a repeated tap on a busy offer.
@@ -223,6 +273,8 @@ export function PlaylistRecommendations({
     });
   };
   const offerRow = (song: PlaylistRecommendationSlot) => {
+    // While selecting a tap checks the offer, so it shows no Add or Dismiss.
+    if (selecting) return <View style={{ minHeight: grid.row }}>{offers.render(song, 0)}</View>;
     return (
       <View className="flex-row items-center" style={{ minHeight: grid.row }}>
         <View className="flex-1">{offers.render(song, 0)}</View>
@@ -301,7 +353,7 @@ export function PlaylistRecommendations({
                 void session.renew({ turn: "paint" });
               },
             }
-          : state.loading || items.length === 0
+          : state.loading || items.length === 0 || selecting
             ? undefined
             : { label: text.refreshRecommendations, onPress: refresh }
       }

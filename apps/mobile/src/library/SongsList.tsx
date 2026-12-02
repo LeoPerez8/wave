@@ -241,7 +241,7 @@ function PagedSongList({
           paddingBottom: bottomInset,
           minHeight: find.minHeight,
         }}
-        initialScrollOffset={find.initialOffset}
+        initialScrollOffset={find.initialScrollOffset}
         ListHeaderComponent={
           <View>
             <FindHead find={find} header={header} of="songs" allRead={findTexts !== null} />

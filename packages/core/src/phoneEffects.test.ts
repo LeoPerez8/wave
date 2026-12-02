@@ -210,11 +210,11 @@ describe("Full glass, the owner's choice over a weak verdict (#1538)", () => {
     assert.equal(notice?.on, true);
     assert.equal(
       notice?.text,
-      "Wave simplified the glass and the tab and screen slides on Nov 18 because this phone dropped frames in most animations. Full glass brings them back.",
+      "Wave simplified the glass and the tab and screen slides on Nov 18 because this phone dropped frames in most animations. Full glass brings back the glass and the screen slides; tabs still show without sliding.",
     );
     assert.equal(
       fullGlassNotice(sessionEffects(weak, NOW, true), "pt-BR")?.text,
-      "O Wave simplificou o vidro e o deslize das abas e das telas em 18 de nov. porque este celular perdeu quadros na maioria das animações. O Vidro completo traz os efeitos de volta.",
+      "O Wave simplificou o vidro e o deslize das abas e das telas em 18 de nov. porque este celular perdeu quadros na maioria das animações. O Vidro completo traz de volta o vidro e o deslize das telas; as abas continuam aparecendo sem deslizar.",
     );
   });
 

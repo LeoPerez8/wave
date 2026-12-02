@@ -110,6 +110,7 @@ export const queueContinuation = (
 ): QueueContinuationSeed | null => {
   if (
     !enabled ||
+    state.upNextCleared === true ||
     sleepTimer?.type === "endOfQueue" ||
     sleepTimer?.type === "endOfTrack" ||
     state.repeat !== "off" ||

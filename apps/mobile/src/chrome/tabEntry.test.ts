@@ -20,7 +20,10 @@ type Timing = {
 
 const harness = {
   reduceMotion: false,
+  /** What the session draws: the measured verdict, or full with the owner's Full glass on. */
   effects: "full" as "full" | "simple",
+  /** The phone's measured verdict; null before it was measured. */
+  verdict: null as { effects: "full" | "simple" } | null,
   active: { id: 7 } as { id: number } | null,
   /** The UI thread's frame callbacks still waiting for a frame. */
   frames: [] as ((at: number) => void)[],
@@ -81,6 +84,7 @@ const [{ useTabEntry }] = await loadWithStubs<[typeof import("./tabEntry.ts")]>(
     "@/glass/phoneEffects": stubModule(`
       const scope = ${h};
       export const usePhoneEffects = () => scope.effects;
+      export const measuredVerdict = () => scope.verdict;
     `),
     "@/settings/tabBar": stubModule(`
       const bar = ["index", "library", "playlists"];
@@ -110,6 +114,7 @@ const look = (entry: Entry) => {
 beforeEach(() => {
   harness.reduceMotion = false;
   harness.effects = "full";
+  harness.verdict = null;
   harness.active = { id: 7 };
   harness.frames.length = 0;
   harness.timings.length = 0;
@@ -200,6 +205,7 @@ test("with no tap being timed the tab still slides, and nothing is marked", () =
 
 test("with simple effects a tapped tab shows at once, its first frame the final one", () => {
   harness.effects = "simple";
+  harness.verdict = { effects: "simple" };
   const entry = mount();
   entry.enter("index", "library");
 
@@ -216,6 +222,7 @@ test("with simple effects a tapped tab shows at once, its first frame the final 
 
 test("with simple effects and reduce motion the tab doesn't fade either", () => {
   harness.effects = "simple";
+  harness.verdict = { effects: "simple" };
   harness.reduceMotion = true;
   const entry = mount();
   entry.enter("index", "playlists");
@@ -223,4 +230,33 @@ test("with simple effects and reduce motion the tab doesn't fade either", () => 
   frame(1016);
   assert.deepEqual(look(entry), { opacity: 1, translateX: 0 });
   assert.equal(harness.timings.length, 0);
+});
+
+test("on a phone measured weak, the owner's Full glass doesn't bring the slide back (#1653)", () => {
+  // Full glass on: the session draws the full effects, the measured verdict stays simple.
+  harness.effects = "full";
+  harness.verdict = { effects: "simple" };
+  const entry = mount();
+  entry.enter("index", "library");
+
+  assert.deepEqual(look(entry), { opacity: 1, translateX: 0 });
+  frame(1000);
+  frame(1016);
+  frame(1033);
+  assert.deepEqual(look(entry), { opacity: 1, translateX: 0 });
+  assert.equal(harness.timings.length, 0, "nothing moves");
+  assert.deepEqual(harness.motions, [], "no motion is marked");
+  assert.deepEqual(harness.ended, [7]);
+});
+
+test("a phone measured full slides, and so does one not measured yet", () => {
+  harness.verdict = { effects: "full" };
+  const measured = mount();
+  measured.enter("index", "library");
+  assert.deepEqual(look(measured), { opacity: 0.5, translateX: 32 });
+
+  harness.verdict = null;
+  const unmeasured = mount();
+  unmeasured.enter("index", "library");
+  assert.deepEqual(look(unmeasured), { opacity: 0.5, translateX: 32 });
 });
