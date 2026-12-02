@@ -9,6 +9,7 @@ const LIMITS: BackgroundWorkLimits = {
   takeoverMs: 3000,
   contentCapMs: 3000,
   transitionCapMs: 5000,
+  menuPressCapMs: 4000,
   sliceMs: 8,
 };
 
@@ -374,5 +375,77 @@ describe("startup work waits for the first content", () => {
     work.contentShown();
     advance(5000);
     assert.equal(ran.length, 2);
+  });
+});
+
+describe("background work waits while a finger is down on a row with a menu (#1652)", () => {
+  test("no slice starts during a menu press, not even work past maxWaitMs", () => {
+    const { work, advance, ran, note } = setup();
+    work.whenFree(note("startup djMoodFeatures"));
+    work.touchStarted();
+    work.menuPressStarted();
+    advance(3000);
+    assert.deepEqual(ran, []);
+    // The menu drew its first frame: the held touch's usual maxWaitMs rule applies again.
+    work.menuPressEnded();
+    advance(0);
+    assert.deepEqual(ran, ["startup djMoodFeatures@3000"]);
+  });
+
+  test("work that paces itself by frames waits out a menu press too", () => {
+    const { work, advance, ran, note } = setup();
+    work.menuPressStarted();
+    assert.equal(work.transitionInFlight(), true);
+    work.afterTransition(note("Home mixes"));
+    advance(600);
+    assert.deepEqual(ran, []);
+    work.menuPressEnded();
+    assert.equal(work.transitionInFlight(), false);
+    advance(0);
+    assert.deepEqual(ran, ["Home mixes@600"]);
+  });
+
+  test("a press nobody ends holds work for menuPressCapMs at most", () => {
+    const { work, advance, ran, note } = setup();
+    work.menuPressStarted();
+    work.whenFree(note("rerank"));
+    work.afterTransition(note("Home mixes"));
+    advance(3999);
+    assert.deepEqual(ran, []);
+    advance(1);
+    assert.deepEqual(ran.toSorted(), ["Home mixes@4000", "rerank@4000"]);
+  });
+
+  test("a press and a tap's transition hold work until both are over", () => {
+    const { work, advance, ran, note } = setup();
+    work.whenFree(note("scan"));
+    work.afterTransition(note("Home mixes"));
+    work.transitionStarted();
+    work.menuPressStarted();
+    work.transitionEnded();
+    advance(100);
+    assert.deepEqual(ran, []);
+    work.menuPressEnded();
+    advance(0);
+    assert.deepEqual(ran.toSorted(), ["Home mixes@100", "scan@100"]);
+  });
+
+  test("a press ended twice, or ended with none, changes nothing", () => {
+    const { work, advance, ran, note } = setup();
+    work.menuPressEnded();
+    work.whenFree(note("scan"));
+    advance(0);
+    assert.deepEqual(ran, ["scan@0"]);
+  });
+
+  test("all the work still runs after the press, in the order it asked", () => {
+    const { work, advance, ran, note } = setup();
+    work.menuPressStarted();
+    work.whenFree(note("a"));
+    work.whenFree(note("b"));
+    advance(500);
+    work.menuPressEnded();
+    advance(0);
+    assert.deepEqual(ran, ["a@500", "b@500"]);
   });
 });
