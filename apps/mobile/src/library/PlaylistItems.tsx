@@ -674,7 +674,7 @@ export function PlaylistItems({
             paddingBottom: bottomInset + (recommending ? FLOATING_PILL_ROOM : 0),
             minHeight: find.minHeight,
           }}
-          initialScrollOffset={find.initialOffset}
+          initialScrollOffset={find.initialScrollOffset}
           ListHeaderComponent={
             <CompactTitleHead onLayout={(event) => setLead(event.nativeEvent.layout.height)}>
               <FindHead find={find} header={header} />
