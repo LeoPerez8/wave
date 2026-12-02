@@ -139,7 +139,7 @@ function NameList<A>({
           paddingBottom: bottomInset,
           minHeight: findable ? find.minHeight : undefined,
         }}
-        initialScrollOffset={findable ? find.initialOffset : undefined}
+        initialScrollOffset={findable ? find.initialScrollOffset : undefined}
         ListHeaderComponent={
           findIn === undefined ? head : <FindHead find={find} header={head} of={findIn.of} />
         }
@@ -298,7 +298,7 @@ export function AlbumsList({ empty }: { empty: string }) {
           paddingBottom: bottomInset,
           minHeight: find.minHeight,
         }}
-        initialScrollOffset={find.initialOffset}
+        initialScrollOffset={find.initialScrollOffset}
         ListHeaderComponent={<FindHead find={find} header={head} of="albums" />}
       />
       {spine.show && find.found === null && (
