@@ -8,6 +8,10 @@ import {
   loadWithStubs,
   nativeStubs,
   stubModule,
+  resetSharedValueWrites,
+  resetTimedAnimations,
+  sharedValueWrites,
+  timedAnimations,
 } from "../perf/renderHarness.ts";
 
 // What a long-press menu costs before its first frame (#1560): the veil it
@@ -469,15 +473,19 @@ test("sliding over a long-press menu's entries renders no row and measures them 
   await openFromRow(() => createElement(Entries));
   const settle = () => act(async () => void (await new Promise((done) => setImmediate(done))));
   const rendered = rowRenders;
+  resetTimedAnimations();
   await act(() => heldTouch.moveHeldTouch({ x: 200, y: 310 }));
   await settle();
   const measured = measures;
+  resetSharedValueWrites();
   for (const y of [320, 330, 340, 300, 350]) {
     await act(() => heldTouch.moveHeldTouch({ x: 200, y }));
     await settle();
   }
   assert.equal(rowRenders, rendered);
   assert.equal(measures, measured);
+  // Still on the same entry: the highlight isn't moved again, so the UI thread has nothing to draw.
+  assert.equal(sharedValueWrites(), 0);
   // The one highlight sits on the entry, in the list's own coordinates.
   const highlight = host.root.findByType(SlideHighlight as never).findByType("view" as never);
   const style = flatStyle(highlight);
@@ -486,9 +494,13 @@ test("sliding over a long-press menu's entries renders no row and measures them 
     ["absolute", 0, 0, 412, 56],
   );
   assert.ok((style.opacity as number) > 0);
+  // It shows at once on each entry the finger reaches: no fade a weak phone draws frame by frame.
+  assert.equal(timedAnimations(), 0);
   await act(() => heldTouch.releaseHeldTouch({ x: 200, y: 320 }));
   await settle();
   assert.deepEqual(chosen, [0]);
   assert.equal(rowRenders, rendered);
   assert.equal(flatStyle(highlight).opacity, 0);
+  // Leaving the list, it fades out once.
+  assert.equal(timedAnimations(), 1);
 });

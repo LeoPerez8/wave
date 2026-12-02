@@ -40,6 +40,26 @@ export const resetAnimationCounts = (): void => {
   counts.animatedStyles = 0;
 };
 
+const TIMINGS_KEY = "__waveTimedAnimations";
+
+/** How many timed animations (`withTiming`) the stub has been asked for since the last reset. */
+export const timedAnimations = (): number =>
+  (globalThis as unknown as Record<string, number | undefined>)[TIMINGS_KEY] ?? 0;
+
+export const resetTimedAnimations = (): void => {
+  (globalThis as unknown as Record<string, number>)[TIMINGS_KEY] = 0;
+};
+
+const WRITES_KEY = "__waveSharedValueWrites";
+
+/** How many times a shared value has been set since the last reset (each a UI-thread update). */
+export const sharedValueWrites = (): number =>
+  (globalThis as unknown as Record<string, number | undefined>)[WRITES_KEY] ?? 0;
+
+export const resetSharedValueWrites = (): void => {
+  (globalThis as unknown as Record<string, number>)[WRITES_KEY] = 0;
+};
+
 /**
  * Reanimated as the tests see it: a shared value is a plain box and an
  * animated style is computed once, each counted as it is made (what costs a
@@ -54,7 +74,8 @@ export const countingReanimated = stubModule(`
   export const makeMutable = initial => {
     counts.sharedValues++;
     let value = initial;
-    return { get: () => value, set: next => { value = next; }, get value() { return value; }, set value(next) { value = next; } };
+    const write = next => { globalThis.${WRITES_KEY} = (globalThis.${WRITES_KEY} ?? 0) + 1; value = next; };
+    return { get: () => value, set: write, get value() { return value; }, set value(next) { write(next); } };
   };
   export const useSharedValue = initial => useState(() => makeMutable(initial))[0];
   // Read live, as a phone's UI thread would apply it: each property reads the values now.
@@ -69,7 +90,10 @@ export const countingReanimated = stubModule(`
     box.read = read;
     return box.style;
   };
-  export const withTiming = value => value;
+  export const withTiming = value => {
+    globalThis.__waveTimedAnimations = (globalThis.__waveTimedAnimations ?? 0) + 1;
+    return value;
+  };
   export const withSpring = value => value;
   export const withSequence = (...values) => values.at(-1);
   const View = props => createElement("view", props);

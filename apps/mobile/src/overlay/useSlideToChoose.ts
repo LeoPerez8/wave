@@ -211,13 +211,23 @@ export function useLightSlideToChoose(
   useLayoutEffect(() => {
     radius.current = radiusOf;
   });
-  const [highlight] = useState(
-    () => (index: number | undefined, { entries, viewport }: SlideLayout) => {
+  const [highlight] = useState(() => {
+    // Whether the highlight is showing, so leaving fades it once and a move shows it at once:
+    // a fade on every entry reached is frames a weak phone draws one by one, late.
+    let lit = false;
+    // Where it was put last: a move within the same entry leaves it be.
+    let at: { readonly index: number; readonly layout: SlideLayout } | undefined;
+    return (index: number | undefined, layout: SlideLayout) => {
+      const { entries, viewport } = layout;
       const rect = index === undefined ? undefined : entries[index];
       if (index === undefined || rect === undefined || viewport === undefined) {
-        shown.set(withTiming(0, { duration: TAP_ANIMATION_MS }));
+        if (lit) shown.set(withTiming(0, { duration: TAP_ANIMATION_MS }));
+        lit = false;
+        at = undefined;
         return;
       }
+      if (at?.index === index && at.layout === layout) return;
+      at = { index, layout };
       place.set({
         left: rect.left - viewport.left,
         top: rect.top - viewport.top,
@@ -225,9 +235,10 @@ export function useLightSlideToChoose(
         height: rect.bottom - rect.top,
         radius: radius.current(index),
       });
-      shown.set(withTiming(1, { duration: TAP_ANIMATION_MS }));
-    },
-  );
+      if (!lit) shown.set(1);
+      lit = true;
+    };
+  });
   const tracking = useSlideArming(choose, highlight);
   const [element] = useState(() => createElement(SlideHighlight, { place, shown }));
   return { ...tracking, highlight: element };
