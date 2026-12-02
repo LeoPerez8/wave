@@ -17,10 +17,12 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 interface Probe {
   shown: number;
+  /** The names cards render under (`useRenderCost`), in order. */
+  costs: string[];
 }
 const probe = (): Probe =>
   (globalThis as unknown as { __overlayHostTest: Probe }).__overlayHostTest;
-Object.assign(globalThis, { __overlayHostTest: { shown: 0 } satisfies Probe });
+Object.assign(globalThis, { __overlayHostTest: { shown: 0, costs: [] } satisfies Probe });
 
 const WINDOW = { width: 412, height: 915, fontScale: 1 };
 const SCRIM = "#000000";
@@ -69,6 +71,10 @@ const [{ OverlayHost }, overlay, { runPressedAt }, { useSlideToChoose }, heldTou
         `export const useLocalisation = () => ({ strings: { settings: { close: "Close" } } });`,
       ),
       "@/glass/Glass": stubModule(`export const Glass = () => null;`),
+      "@/lib/renderCost": stubModule(`
+      export const useRenderCost = (name) => { globalThis.__overlayHostTest.costs.push(name); };
+      export const PerfProfiler = ({ children }) => children;
+    `),
       "@/lib/timing": stubModule(`
       export const timingBackPressed = () => {};
       export const timingMenuEntered = () => {};
@@ -366,4 +372,69 @@ test("a prepared menu takes the held finger once it opens: sliding onto an entry
   await act(() => heldTouch.releaseHeldTouch({ x: 200, y: 320 }));
   await settle();
   assert.deepEqual(chosen, [0]);
+});
+
+test("a menu's card renders under its own name in Wave's log (#1641)", async () => {
+  await mount();
+  probe().costs = [];
+  await openFromRow();
+  assert.ok(probe().costs.length > 0);
+  assert.ok(probe().costs.every((name) => name === "OverlayCard"));
+});
+
+/** The veil's own view, which reports its laid-out size. */
+const veilOf = (host: ReactTestRenderer) =>
+  host.root
+    .findAll(
+      (node) =>
+        (node.type as unknown) === "view" &&
+        node.props.onLayout !== undefined &&
+        node.props.accessibilityLabel === undefined,
+    )
+    .at(-1)!;
+const layOut = (node: ReactTestInstance, width: number, height: number) =>
+  act(() => node.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width, height } } }));
+
+test("a veil laid out again at the size it has renders nothing (#1641)", async () => {
+  const host = await mount();
+  await openFromRow();
+  const before = commits;
+  await layOut(veilOf(host), WINDOW.width, WINDOW.height);
+  assert.equal(commits, before);
+  // A new size does re-render: the hole and the heading follow it.
+  await layOut(veilOf(host), WINDOW.width, WINDOW.height + 40);
+  assert.equal(commits, before + 1);
+});
+
+test("a menu's content is built once per open, not on every render of its card (#1641)", async () => {
+  const host = await mount();
+  let built = 0;
+  const open = (keepsContent: boolean) =>
+    act(() => {
+      runPressedAt(
+        ROW,
+        () =>
+          overlay.openOverlay({
+            label: "Song",
+            anchor: ROW,
+            keepsContent,
+            render: () => {
+              built++;
+              return createElement("text", null, "Entry");
+            },
+          }),
+        { key: 7 },
+      );
+    });
+  await open(true);
+  assert.equal(built, 1);
+  await layOut(veilOf(host), WINDOW.width, WINDOW.height + 40);
+  assert.equal(built, 1);
+  await act(() => overlay.dismissAllOverlays());
+  // A card whose `render` may read other state builds it with each render.
+  built = 0;
+  await open(false);
+  const opened = built;
+  await layOut(veilOf(host), WINDOW.width, WINDOW.height + 80);
+  assert.equal(built, opened + 1);
 });

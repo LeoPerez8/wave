@@ -333,6 +333,11 @@ export interface TimingLongPressMenu {
    * during the hold (#1611); unset when JS showed it with the card.
    */
   readonly veilMs?: number;
+  /**
+   * The tap's step still settling when the press opened the menu (#1641), as "push to /artist/12":
+   * the menu was timed beside it. Unset on a settled screen.
+   */
+  readonly during?: string;
   readonly background?: readonly string[];
   readonly offline?: boolean;
   readonly longestJsBlockMs?: number;
@@ -346,6 +351,7 @@ export const longPressMenuLine = (menu: TimingLongPressMenu): string => {
   const slow = menu.firstFrameMs > budget;
   const context = [
     ...(menu.veilMs === undefined ? [] : [`veil ${timingDuration(menu.veilMs)} after the delay`]),
+    ...(menu.during === undefined ? [] : [`during ${menu.during}`]),
     `meanwhile: ${menu.background?.length ? menu.background.join(", ") : "none"}`,
     ...(menu.offline ? ["offline"] : []),
     `longest JS block ${timingDuration(menu.longestJsBlockMs ?? 0)}`,

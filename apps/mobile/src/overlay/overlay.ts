@@ -27,6 +27,11 @@ export interface OverlayRequest {
   readonly anchor?: OverlayRect | undefined;
   /** "top" for a card with a text field: it sits near the top, clear of the keyboard. Centred by default. */
   readonly align?: OverlayAlign;
+  /**
+   * `render` reads no state of its own, its content reading what it shows: the host calls it once
+   * per open instead of on every render of the card (#1641). A menu's.
+   */
+  readonly keepsContent?: boolean;
 }
 
 export interface OverlayHandle {

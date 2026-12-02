@@ -17,6 +17,7 @@ import { WaveNative } from "@/native/waveNative";
 import { homeContent, type HomeContent } from "@/home/homeOpening";
 import { useSnapshotted } from "@/home/homeSnapshot";
 import { useSightedSelector, useSightedStore } from "@/lib/screenSight";
+import { librarySongsOf } from "@/playback/playlistMenuReads";
 import { createAllFilesAccess, type AllFilesAccessState } from "./allFilesAccess";
 
 import type { LibraryCounts } from "@wave/client/db/counts";
@@ -158,15 +159,7 @@ const COLLECTION_SONGS: {
   genre: (store, id) => store.getGenre(id).pipe(Effect.map((genre) => genre?.songs ?? [])),
   // Its Library songs only: a YT Music or unsearched entry has no file.
   playlist: (store, id) =>
-    store
-      .getPlaylist(id)
-      .pipe(
-        Effect.map((playlist) =>
-          (playlist?.items ?? []).flatMap((entry) =>
-            entry.source === "library" ? [entry.track] : [],
-          ),
-        ),
-      ),
+    store.getPlaylist(id).pipe(Effect.map((playlist) => librarySongsOf(playlist?.items ?? []))),
 };
 
 /**

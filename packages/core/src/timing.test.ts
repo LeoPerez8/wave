@@ -139,6 +139,18 @@ describe("the first frame on screen (#1569)", () => {
       /veil/,
     );
   });
+  test("a long-press menu opened while a navigation still settled names it (#1641)", () => {
+    assert.match(
+      longPressMenuLine({
+        from: "/albums",
+        delayMs: 500,
+        firstFrameMs: 280,
+        during: "push to /artist/12",
+        frames: null,
+      }),
+      /\(budget 100 ms\); during push to \/artist\/12; meanwhile: none/,
+    );
+  });
   test("a long-press menu and a screen say their frame is on screen too", () => {
     assert.match(
       longPressMenuLine({

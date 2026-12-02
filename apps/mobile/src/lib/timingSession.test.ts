@@ -606,7 +606,7 @@ test("a long press that opens no menu, or is called off, logs nothing (#1555)", 
   assert.deepEqual(lines, []);
 });
 
-test("a long press during a still-settling tap isn't timed, and that tap keeps its lines (#1555)", () => {
+test("a long press during a still-settling tap is timed beside it, and that tap keeps its lines (#1641)", () => {
   const { session, at, lines, events } = setup();
   session.routeCommitted("/albums");
   const push = session.begin("push", "/artist/12");
@@ -616,21 +616,67 @@ test("a long press during a still-settling tap isn't timed, and that tap keeps i
   session.frame(push);
   // The artist's rows are on screen, its content still loading: a long press on one of them.
   at(700);
-  assert.equal(session.beginLongPressMenu(200, 500), null);
+  const menu = session.beginLongPressMenu(200, 500)!;
+  assert.notEqual(menu, null);
+  // The push stays the step under way: its frame counters and its settling go on.
   assert.deepEqual(events, [`${push}:start`]);
+  assert.equal(session.active()!.id, push);
+  assert.equal(session.isSettled(), false);
+  session.jsBlock(705, 260);
+  at(980);
+  session.response(menu);
+  session.frame(menu);
+  session.content(menu);
+  at(1_200);
+  session.end(menu);
+  // The menu settling settles nothing else: the push still loads.
+  assert.equal(session.isSettled(), false);
+  assert.equal(session.active()!.id, push);
+  assert.match(lines[0]!, /^Slow long-press menu on \/albums: delay 500 ms, then first frame 280 ms after it/);
+  assert.match(lines[0]!, /during push to \/artist\/12/);
+  assert.match(lines[0]!, /longest JS block 260 ms; UI frames not measured/);
   at(1400);
   session.content(push);
   at(1500);
   session.end(push);
   assert.equal(session.isSettled(), true);
+  assert.deepEqual(events, [`${push}:start`, `${push}:settled`]);
   session.leave();
   assert.match(
-    lines[0]!,
+    lines[1]!,
     /^Slow push to \/artist\/12 from \/albums: response 120 ms, first frame 180 ms/,
   );
-  assert.match(lines[1]!, /content 1.4 s/);
-  assert.match(lines[2]!, /1 taps; push 1 first frame median 180 ms/);
-  assert.doesNotMatch(lines[2]!, /long-press menu/);
+  assert.match(lines[2]!, /content 1.4 s/);
+  assert.match(lines[3]!, /2 taps; push 1 first frame median 180 ms/);
+  assert.match(lines[3]!, /long-press menu after its delay 1 first frame median 280 ms/);
+});
+
+test("a menu timed beside a settling tap ends unmeasured when called off, and a newer press replaces it (#1641)", () => {
+  const { session, at, lines, events } = setup();
+  session.routeCommitted("/albums");
+  const push = session.begin("push", "/artist/12");
+  at(700);
+  const first = session.beginLongPressMenu(200, 500)!;
+  session.dismiss(first);
+  assert.equal(session.active()!.id, push);
+  at(1_400);
+  const second = session.beginLongPressMenu(900, 500)!;
+  const third = session.beginLongPressMenu(1_000, 300)!;
+  at(1_500);
+  // The replaced menu's late callbacks match nothing.
+  session.response(second);
+  session.frame(second);
+  session.content(second);
+  session.end(second);
+  assert.deepEqual(lines, []);
+  session.response(third);
+  session.frame(third);
+  session.content(third);
+  session.end(third);
+  assert.equal(lines.length, 1);
+  assert.match(lines[0]!, /first frame 200 ms after it/);
+  assert.deepEqual(events, [`${push}:start`]);
+  assert.equal(session.active()!.id, push);
 });
 
 test("a long press supersedes an untapped step, or an older menu still opening (#1555)", () => {

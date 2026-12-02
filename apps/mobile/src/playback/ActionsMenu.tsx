@@ -23,7 +23,7 @@ import { CELL } from "@/catalog/grid";
 import { Mosaic } from "@/catalog/Mosaic";
 import type { LibrarySection } from "@/catalog/sections";
 import type { LibraryCounts } from "@wave/client/db/counts";
-import { useSectionSongCounts } from "@/library/hooks";
+import { playlistQuery, useSectionSongCounts } from "@/library/hooks";
 import type {
   AlbumRow,
   ArtistRow,
@@ -32,7 +32,8 @@ import type {
   PlaylistRow,
   SongRow,
 } from "@wave/client";
-import { playlistEntries, songsWithIds } from "@/library/sectionSongs";
+import { songsWithIds } from "@/library/sectionSongs";
+import { libraryQueryResult } from "@/library/sharedQueries";
 import { pressedMenuAllowed, pressedRect } from "@/motion/pressedRect";
 import { CardHeading } from "@/overlay/CardHeading";
 import { MenuChoices, type MenuChoice, type PlayCardChoice } from "@/overlay/MenuChoices";
@@ -44,7 +45,8 @@ import { useDownloadGroupMenuEntries } from "@/ytmusic/DownloadGroupControls";
 import { runYtPlaylistDownloadAction, useYtPlaylistDownload } from "@/ytmusic/YtDownloads";
 
 import { targetHeading, type ActionItems, type Heading, type PlaylistPlace } from "./actionTargets";
-import { readMenuSongs, useItemActions, type ActionEntry } from "./itemActions";
+import { menuReadsSongs, readMenuSongs, useItemActions, type ActionEntry } from "./itemActions";
+import { readPlaylistMenu } from "./playlistMenuReads";
 import { queueState } from "./Queue";
 import { playTarget } from "./playTarget";
 import { queueTracks } from "./queueTracks";
@@ -81,6 +83,8 @@ export const openItemCard = (
       targetHeading(target, undefined)?.title ?? currentLocalisation().strings.playbackText.actions,
     anchor,
     render,
+    // A menu's content reads its own state: it's built once per open (#1641).
+    keepsContent: true,
   });
 };
 
@@ -205,12 +209,22 @@ export const openPlaylistActions = (playlist: PlaylistRow, options?: MenuOptions
   const allowed = pressedMenuAllowed();
   const target: ActionItems = { kind: "playlist", items: [playlist] };
   void followUp(async () => {
-    const [entries, songs, graveyard] = await Promise.all([
-      playlistEntries(playlist.id).catch(() => NO_ENTRIES),
-      readMenuSongs(target),
-      // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
-      appRuntime.runPromise(LibraryStore.use((store) => store.playlistGraveyard(playlist.id))),
-    ]);
+    // The playlist is opened once: its songs are its entries' (#1641).
+    const { entries, songs, graveyard } = await readPlaylistMenu(
+      playlist.id,
+      menuReadsSongs(target),
+      {
+        // The playlist screen's own query: a screen built while the finger rested on the tile,
+        // or kept ready, shares its read instead of the menu reading the playlist again.
+        entries: (id) =>
+          libraryQueryResult(playlistQuery(id)).then((detail) =>
+            detail === undefined ? null : (detail?.items ?? []),
+          ),
+        hasGraveyard: (id) =>
+          // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
+          appRuntime.runPromise(LibraryStore.use((store) => store.playlistHasGraveyard(id))),
+      },
+    );
     if (!allowed()) return;
     openActions(
       target,
@@ -218,7 +232,7 @@ export const openPlaylistActions = (playlist: PlaylistRow, options?: MenuOptions
         ...options,
         extraEntries: [
           ...(options?.extraEntries ?? []),
-          ...(graveyard.length === 0
+          ...(!graveyard
             ? []
             : [
                 {
