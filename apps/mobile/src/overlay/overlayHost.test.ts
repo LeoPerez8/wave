@@ -17,12 +17,29 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 interface Probe {
   shown: number;
+  /** What cards asked of the keyboard: "metrics", "listen", "visible", "dismiss". */
+  keyboard: string[];
+  /** Whether the keyboard is up as a card opens. */
+  keyboardUp: boolean;
+  /** Whether a screen reader runs. */
+  reader: boolean;
+  /** Accessibility focus events sent to cards. */
+  focused: number;
   /** The names cards render under (`useRenderCost`), in order. */
   costs: string[];
 }
 const probe = (): Probe =>
   (globalThis as unknown as { __overlayHostTest: Probe }).__overlayHostTest;
-Object.assign(globalThis, { __overlayHostTest: { shown: 0, costs: [] } satisfies Probe });
+Object.assign(globalThis, {
+  __overlayHostTest: {
+    shown: 0,
+    costs: [],
+    keyboard: [],
+    keyboardUp: false,
+    reader: false,
+    focused: 0,
+  } satisfies Probe,
+});
 
 const WINDOW = { width: 412, height: 915, fontScale: 1 };
 const SCRIM = "#000000";
@@ -50,9 +67,15 @@ const [{ OverlayHost }, overlay, { runPressedAt }, { useSlideToChoose }, heldTou
       "react-native": stubModule(`
       export const View = "view", Pressable = "pressable", Text = "text";
       export const StyleSheet = { hairlineWidth: 1, absoluteFill: { position: "absolute", left: 0, top: 0, right: 0, bottom: 0 }, create: styles => styles };
-      export const AccessibilityInfo = { sendAccessibilityEvent() {} };
+      const probe = () => globalThis.__overlayHostTest;
+      export const AccessibilityInfo = { sendAccessibilityEvent() { probe().focused++; } };
       export const BackHandler = { addEventListener: () => ({ remove() {} }) };
-      export const Keyboard = { dismiss() {}, metrics: () => undefined, addListener: () => ({ remove() {} }) };
+      export const Keyboard = {
+        dismiss() { probe().keyboard.push("dismiss"); },
+        isVisible() { probe().keyboard.push("visible"); return probe().keyboardUp; },
+        metrics() { probe().keyboard.push("metrics"); return undefined; },
+        addListener() { probe().keyboard.push("listen"); return { remove() {} }; },
+      };
       export const useWindowDimensions = () => (${JSON.stringify(WINDOW)});
     `),
       "react-native-reanimated": countingReanimated,
@@ -71,6 +94,9 @@ const [{ OverlayHost }, overlay, { runPressedAt }, { useSlideToChoose }, heldTou
         `export const useLocalisation = () => ({ strings: { settings: { close: "Close" } } });`,
       ),
       "@/glass/Glass": stubModule(`export const Glass = () => null;`),
+      "@/lib/screenReader": stubModule(
+        `export const useScreenReader = () => globalThis.__overlayHostTest.reader;`,
+      ),
       "@/lib/renderCost": stubModule(`
       export const useRenderCost = (name) => { globalThis.__overlayHostTest.costs.push(name); };
       export const PerfProfiler = ({ children }) => children;
@@ -117,6 +143,7 @@ afterEach(async () => {
   await act(() => renderer?.unmount());
   renderer = undefined;
   veilHeight = WINDOW.height;
+  Object.assign(probe(), { keyboard: [], keyboardUp: false, reader: false, focused: 0 });
 });
 
 /** React commits of the host and its cards since it mounted. */
@@ -437,4 +464,59 @@ test("a menu's content is built once per open, not on every render of its card (
   const opened = built;
   await layOut(veilOf(host), WINDOW.width, WINDOW.height + 80);
   assert.equal(built, opened + 1);
+});
+
+// A menu skips the work only other cards need (#1642).
+
+/** The view under the host that holds the app's screens. */
+const rootOf = (host: ReactTestRenderer) =>
+  host.root.find((node) => (node.type as unknown) === "view" && node.props.nativeID === "backdrop");
+
+test("a menu opened with no keyboard up reads no keyboard height and dismisses nothing (#1642)", async () => {
+  await mount();
+  probe().keyboard = [];
+  await openFromRow();
+  assert.deepEqual(
+    probe().keyboard.filter((call) => call !== "visible"),
+    [],
+  );
+});
+
+test("a menu opened while typing still dismisses the keyboard (#1642)", async () => {
+  await mount();
+  probe().keyboardUp = true;
+  probe().keyboard = [];
+  await openFromRow();
+  assert.ok(probe().keyboard.includes("dismiss"));
+  assert.ok(!probe().keyboard.includes("listen"));
+});
+
+test("a card someone types into still follows the keyboard's height (#1642)", async () => {
+  await mount();
+  probe().keyboardUp = true;
+  probe().keyboard = [];
+  await act(() => {
+    overlay.openOverlay({
+      label: "Rename",
+      align: "top",
+      render: () => createElement("text", null, "Field"),
+    });
+  });
+  assert.ok(probe().keyboard.includes("listen"));
+  assert.ok(!probe().keyboard.includes("dismiss"));
+});
+
+test("with no screen reader a menu sends no focus and leaves the screens' flag alone (#1642)", async () => {
+  const host = await mount();
+  await openFromRow();
+  assert.equal(probe().focused, 0);
+  assert.equal(rootOf(host).props.importantForAccessibility, "auto");
+});
+
+test("with a screen reader on a menu takes its focus and hides the screens behind it (#1642)", async () => {
+  probe().reader = true;
+  const host = await mount();
+  await openFromRow();
+  assert.equal(probe().focused, 1);
+  assert.equal(rootOf(host).props.importantForAccessibility, "no-hide-descendants");
 });
