@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { formatNumber, formatTime, formatDate } from "./index.ts";
+import { formatNumber, formatTime, formatDate, formatDateParts } from "./index.ts";
 
 test("numbers keep English grouping and use Brazilian separators in Portuguese", () => {
   assert.equal(formatNumber("en", 1234), "1,234");
@@ -29,4 +29,18 @@ test("calendar dates use the app language and keep existing English history shap
   assert.equal(formatDate("pt-BR", afternoon, full), "28 de outubro de 2026");
   assert.equal(formatDate("en", afternoon), "Oct 28");
   assert.equal(formatDate("pt-BR", afternoon), "28 de out.");
+});
+
+test("calendar date parts keep the existing English and Brazilian Portuguese shapes", () => {
+  const options = { weekday: "short", month: "short", day: "numeric" } as const;
+  assert.deepEqual(formatDateParts("en", afternoon, options), {
+    weekday: "Wed",
+    month: "Oct",
+    day: "28",
+  });
+  assert.deepEqual(formatDateParts("pt-BR", afternoon, options), {
+    weekday: "qua.",
+    month: "out.",
+    day: "28",
+  });
 });

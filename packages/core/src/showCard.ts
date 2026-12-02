@@ -3,7 +3,7 @@
  * the time when Ticketmaster gives one, and the whole of it as TalkBack reads it.
  */
 
-import { formatDate, formatTime } from "./formatting.ts";
+import { formatDate, formatDateParts, formatTime } from "./formatting.ts";
 import type { AppLanguage } from "./localisation.ts";
 
 export interface ShowCardDate {
@@ -24,10 +24,15 @@ export const showCardDate = (language: AppLanguage, startsAt: string): ShowCardD
   const date = new Date(startsAt);
   const time = startsAt.endsWith("T23:59:59") ? null : formatTime(language, date);
   const spoken = formatDate(language, date, { weekday: "long", month: "long", day: "numeric" });
+  const parts = formatDateParts(language, date, {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  });
   return {
-    month: formatDate(language, date, { month: "short" }).replace(/\.$/, ""),
-    day: formatDate(language, date, { day: "numeric" }),
-    weekday: formatDate(language, date, { weekday: "short" }),
+    month: (parts.month ?? "").replace(/\.$/, ""),
+    day: parts.day ?? "",
+    weekday: parts.weekday ?? "",
     time,
     spoken: time === null ? spoken : `${spoken}, ${time}`,
   };
