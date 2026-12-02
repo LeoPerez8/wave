@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { completeFiles, unclaimedCommits } from "./merged-prs.ts";
+import { completeFiles, mergedPrNumber, unclaimedCommits } from "./merged-prs.ts";
 import type { MergedPr } from "./patch-notes.ts";
 
 const pr = (number: number, mergeCommit: string): MergedPr => ({
@@ -20,6 +20,24 @@ describe("unclaimedCommits", () => {
     const commits = ["bump-2", "merge-14", "merge-13", "bump-1", "merge-12"];
     const found = [pr(12, "merge-12"), pr(13, "merge-13"), pr(9, "elsewhere")];
     assert.deepEqual(unclaimedCommits(commits, found), ["bump-2", "merge-14", "bump-1"]);
+  });
+});
+
+describe("mergedPrNumber", () => {
+  it("is the PR a merge commit's own message names, which GitHub's indexes don't lag behind", () => {
+    assert.equal(
+      mergedPrNumber("Merge pull request #1662 from LeoPerez8/feat/1640-long-press-menus"),
+      1662,
+    );
+  });
+
+  it("is nothing for a version bump, a direct push or a local merge", () => {
+    assert.equal(mergedPrNumber("Release Wave 1.3.3-ti"), undefined);
+    assert.equal(mergedPrNumber("Fix the #12 crash"), undefined);
+    assert.equal(
+      mergedPrNumber("Merge remote-tracking branch 'origin/main' into feat/1"),
+      undefined,
+    );
   });
 });
 

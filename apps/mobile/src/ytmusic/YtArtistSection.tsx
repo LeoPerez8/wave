@@ -74,6 +74,9 @@ export function YtReleaseTile({
         selection,
         () => openYtAlbum(album.browseId, head),
         (options) => openYtAlbumActions({ browseId: album.browseId, ...head }, options),
+        undefined,
+        // Its menu reads the album's page first: not on a tap (#1645).
+        false,
       )}
     />
   );
@@ -107,6 +110,9 @@ export function YtReleaseCard({
         selection,
         () => openYtAlbum(album.browseId, head),
         (options) => openYtAlbumActions({ browseId: album.browseId, ...head }, options),
+        undefined,
+        // Its menu reads the album's page first: not on a tap (#1645).
+        false,
       )}
     />
   );

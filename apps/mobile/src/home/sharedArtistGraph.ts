@@ -8,6 +8,7 @@ import {
   type ArtistGraphReads,
 } from "./artistGraph.ts";
 import type { Turn } from "../lib/stepped.ts";
+import { asBackgroundReads } from "../library/backgroundReads.ts";
 
 /**
  * The artist graph, read as the recommendation snapshot's graph part: kept
@@ -32,13 +33,16 @@ export const shareArtistGraph = <R, C extends ArtistGraphCatalogSong = never, RC
 ) => {
   const kept = createKeptArtistGraph();
   const part = snapshotRead(
-    Effect.gen(function* () {
-      const entries = catalog === undefined ? undefined : yield* catalog;
-      yield* start;
-      // The versions as this read starts: it takes in at least what they count.
-      const at = versions();
-      return { graph: yield* kept.read(yield* store, between, entries, at), catalog: entries };
-    }),
+    // The graph is a background job's: its reads wait out a menu press (#1652).
+    asBackgroundReads(
+      Effect.gen(function* () {
+        const entries = catalog === undefined ? undefined : yield* catalog;
+        yield* start;
+        // The versions as this read starts: it takes in at least what they count.
+        const at = versions();
+        return { graph: yield* kept.read(yield* store, between, entries, at), catalog: entries };
+      }),
+    ),
     { part: RECOMMENDATION_SNAPSHOT.graph, versions },
   );
   return {

@@ -50,21 +50,39 @@ if [ -n "$found" ]; then printf '%s\n' "$found" > "$tmp/found.jsonl"; else : > "
 complete_files < "$tmp/found.jsonl"
 
 # The search can lag a minute or more behind a merge, so it may not have the PR this push
-# merged yet. Every PR merged into <head>'s branch lands on its first-parent line: ask
-# GitHub directly (commits/<sha>/pulls isn't searched) which PR merged each of those commits
-# the search's PRs don't account for. Version bumps and direct pushes have none.
-git rev-list --first-parent "$since..$head" > "$tmp/first-parent.txt"
+# merged yet. Every PR merged into <head>'s branch lands on its first-parent line: for each of
+# those commits the search's PRs don't account for, ask GitHub for the PR by its number, which
+# isn't indexed. The number comes from the merge commit's own subject ("Merge pull request #N
+# from ..."), and from GitHub's commit-to-PR links (commits/<sha>/pulls), which can lag a merge
+# too (release 1.3.3-ti went out with no notes when both did). Version bumps and direct pushes
+# have none.
+git log --first-parent --format='%H%x09%s' "$since..$head" > "$tmp/first-parent.txt"
 node "$here/merged-prs.ts" "$tmp/first-parent.txt" < "$tmp/found.jsonl" > "$tmp/unclaimed.txt"
 owner="${repo%%/*}"
 name="${repo#*/}"
-while read -r sha; do
-  numbers="$(gh api "repos/$repo/commits/$sha/pulls" \
-    --jq ".[] | select(.merged_at != null and .merge_commit_sha == \"$sha\") | .number")"
+while IFS=$'\t' read -r sha subject_number; do
+  linked="$(gh api "repos/$repo/commits/$sha/pulls" \
+    --jq ".[] | select(.merged_at != null and .merge_commit_sha == \"$sha\") | .number" || true)"
+  numbers="$(printf '%s\n' $subject_number $linked | sort -un)"
+  if [ -z "$numbers" ]; then
+    if [ "$(git rev-list --parents -n 1 "$sha" | wc -w)" -gt 2 ]; then
+      echo "::warning::Couldn't find the PR merge commit ${sha:0:7} merged; the patch notes may miss it." >&2
+    fi
+    continue
+  fi
   for number in $numbers; do
-    echo "::notice::GitHub's search doesn't list #$number yet; asked for it by its merge commit ${sha:0:7}." >&2
-    gh api graphql -f owner="$owner" -f name="$name" -F number="$number" -f query="
+    # A PR GitHub hasn't given its merge commit yet is taken as merged by this one.
+    pr="$(gh api graphql -f owner="$owner" -f name="$name" -F number="$number" -f query="
       query(\$owner: String!, \$name: String!, \$number: Int!) {
-        repository(owner: \$owner, name: \$name) { pullRequest(number: \$number) { $fields } }
-      }" --jq ".data.repository.pullRequest | $shape" | complete_files
+        repository(owner: \$owner, name: \$name) { pullRequest(number: \$number) { merged $fields } }
+      }" --jq ".data.repository.pullRequest
+        | select(.merged and (.mergeCommit == null or .mergeCommit.oid == \"$sha\"))
+        | .mergeCommit = {oid: \"$sha\"} | $shape")" || pr=""
+    if [ -z "$pr" ]; then
+      echo "::warning::#$number doesn't say ${sha:0:7} merged it; it stays out of the patch notes." >&2
+      continue
+    fi
+    echo "::notice::GitHub's search doesn't list #$number yet; asked for it by its merge commit ${sha:0:7}." >&2
+    printf '%s\n' "$pr" | complete_files
   done
 done < "$tmp/unclaimed.txt"

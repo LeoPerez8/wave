@@ -1,4 +1,4 @@
-import { createLongPressIntent, LONG_PRESS_PREPARE_MS } from "@wave/core";
+import { createLongPressIntent, longPressPrepareWaitMs } from "@wave/core";
 import * as Haptics from "expo-haptics";
 import {
   memo,
@@ -44,6 +44,7 @@ import { cancelHeldTouch, holdTouch, moveHeldTouch, releaseHeldTouch } from "./h
 import { armMenuVeil, disarmMenuVeil } from "@/overlay/menuVeil";
 
 import { measurePressed, type Measurable, type PressedPlace } from "./measureRect";
+import { opensOnlyMenu } from "./menuLongPress";
 import { listenForAnchoredMenu } from "./menuRequest";
 import { runPressedAt, type PreparedHold } from "./pressedRect";
 import { HandOverPress } from "./pressHandle";
@@ -93,7 +94,8 @@ type Props = Omit<PressableProps, "children" | "style"> & {
   /**
    * Its long press only opens a card (#1611): once the finger rests, `Press` runs [onLongPress]
    * early, its card prepared hidden, and the UI thread shows it at the delay. `Press` gives the
-   * long press's haptic itself, at the delay.
+   * long press's haptic itself, at the delay. An [onLongPress] marked by `menuLongPress` does
+   * the same without it (#1645).
    */
   preparesMenu?: boolean;
   /**
@@ -212,7 +214,7 @@ export function Press({
   onMenuRequest,
   highlighted = false,
   highlightAs,
-  preparesMenu = false,
+  preparesMenu: preparesMenuProp = false,
   longPressMenu = false,
   onTouchStart,
   onTouchMove,
@@ -224,6 +226,8 @@ export function Press({
   ...rest
 }: Props) {
   const longPressDelay = useLongPressDelayMs();
+  // A handler marked as only opening a menu prepares it too (#1645).
+  const preparesMenu = preparesMenuProp || opensOnlyMenu(onLongPress);
   const reduceMotion = useReducedMotion();
   // The animation mounts on the first touch or highlight and stays (`PressMotionSlot`).
   const armMotion = useRef<(() => void) | null>(null);
@@ -520,12 +524,11 @@ export function Press({
         if (preparesMenu && onLongPress != null) {
           touchPoint.current = lastPoint.current = pointOf(event);
           dropPrepared();
-          // Counted from the finger down: JS may have heard the touch late.
-          const rested = Number.isFinite(touchStamp.current)
-            ? LONG_PRESS_PREPARE_MS - (touchAt.current - touchStamp.current)
-            : LONG_PRESS_PREPARE_MS;
+          // Counted from the finger down: JS may have heard the touch late, and then a tap's lift
+          // is queued behind it, so it still waits for that lift to drop it (#1645).
+          const rested = longPressPrepareWaitMs(touchAt.current - touchStamp.current);
           event.persist();
-          prepareTimer.current = setTimeout(() => prepare(event), Math.max(0, rested));
+          prepareTimer.current = setTimeout(() => prepare(event), rested);
           armVeil();
         } else if (longPressMenu && onLongPress != null) {
           // A tile or row whose menu isn't prepared: the veil still shows at the delay, and

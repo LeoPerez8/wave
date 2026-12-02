@@ -9,7 +9,12 @@ import { sql } from "drizzle-orm";
 import type { IndexedTrack } from "../types.ts";
 import { creditSplits } from "./credits.ts";
 import { pruneLeftBy, saveBatch, selectFiledUnder } from "./save.ts";
-import { closeTestDatabase, openTestDatabase, traceQueries, type TestDatabase } from "./testDatabase.ts";
+import {
+  closeTestDatabase,
+  openTestDatabase,
+  traceQueries,
+  type TestDatabase,
+} from "./testDatabase.ts";
 
 const file = (
   path: string,
@@ -85,7 +90,9 @@ test("a tag edit drops its song's old genre by index, leaving what else is empty
     assert.ok(names(db, "albums").includes("In Rainbows"));
     assert.ok(names(db, "artists").includes("Radiohead"));
     const plans = queries.flatMap((query) => query.plan);
-    const scans = plans.filter((step) => /^SCAN (tracks|albums|artists|genres|track_artists)\b/u.test(step));
+    const scans = plans.filter((step) =>
+      /^SCAN (tracks|albums|artists|genres|track_artists)\b/u.test(step),
+    );
     assert.deepEqual(scans, [], `the prune scanned a whole table: ${JSON.stringify(plans)}`);
     const rows = queries.reduce((sum, query) => sum + query.rows, 0);
     assert.ok(rows < 50, `the prune stepped through ${rows} rows`);
@@ -134,9 +141,17 @@ test("a tag edit that changes a credit prunes the whole Library, as a scan's end
     const splits = creditSplits();
     library(db, splits, 30);
     const path = "/Music/Song.m4a";
-    saveBatch(db, splits, [file(path, { title: "Song", artist: "Solo", album: "Alone" })], [], [], 2, {
-      linkEntries: false,
-    });
+    saveBatch(
+      db,
+      splits,
+      [file(path, { title: "Song", artist: "Solo", album: "Alone" })],
+      [],
+      [],
+      2,
+      {
+        linkEntries: false,
+      },
+    );
     splits.stale = false;
     const before = selectFiledUnder(db, [path]);
     saveBatch(

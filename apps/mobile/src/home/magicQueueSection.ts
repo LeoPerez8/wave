@@ -6,6 +6,7 @@ import { currentLocalisation } from "@/localisation/localisation";
  * neither, nine streamed songs of the Artist mixes (Core's `magicQueueRow`).
  */
 import { namedWork } from "@/lib/stepped";
+import { asBackgroundReads } from "@/library/backgroundReads";
 import {
   magicQueueMixPicks,
   magicQueueRow,
@@ -59,7 +60,7 @@ const seedIds = createPlaylistSeedIdsRead(
   Effect.andThen(
     homeTurnOf(freeTurnEffect),
     Effect.flatMap(LibraryStore, (store) => readPlaylistSeedIds(store)),
-  ).pipe(namedWork("Home Magic Queue seeds")),
+  ).pipe(namedWork("Home Magic Queue seeds"), asBackgroundReads),
 );
 onLibraryChange(seedIds.change);
 
@@ -115,6 +116,7 @@ const usePoolPages = (enabled: boolean) => {
         read.reads,
         Effect.flatMap(LibraryStore, (store) => read.read(store, sources)).pipe(
           namedWork("Magic Queue pages"),
+          asBackgroundReads,
         ),
       ),
     [read],

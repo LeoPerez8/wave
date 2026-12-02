@@ -3040,6 +3040,7 @@ export {
   createLongPressIntent,
   LONG_PRESS_PREPARE_MS,
   LONG_PRESS_SLOP_DP,
+  longPressPrepareWaitMs,
 } from "./longPressIntent.ts";
 export {
   PREFETCH_ON_REST,
