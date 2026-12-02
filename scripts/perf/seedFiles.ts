@@ -5,6 +5,8 @@
 // the tag reader takes the length from, so a 4-minute song is about 1 KB. An audible song
 // (the saved queue's) holds every frame instead, about 1 MB for 4 minutes, so it plays through.
 
+import { FIRST_RUN_TOUR_CARDS } from "../../packages/core/src/firstRun.ts";
+
 /** The tags a seed file holds and the frames its audio claims. */
 export interface SeedFileTags {
   readonly title: string;
@@ -95,9 +97,32 @@ export const seedOwnership = ({ pkg, owner }: { pkg: string; owner: string }): s
   const data = `/data/data/${pkg}`;
   const files = `${data}/files`;
   const database = `${files}/SQLite`;
+  const store = `${database}/${KEY_VALUE_STORE}`;
   return (
-    `chown ${owner}:${owner} ${files} ${database} ${database}/wave.db && chmod 771 ${files}` +
-    ` && chmod 600 ${database}/wave.db && restorecon -R ${files}` +
+    `chown ${owner}:${owner} ${files} ${database} ${database}/wave.db ${store} && chmod 771 ${files}` +
+    ` && chmod 600 ${database}/wave.db ${store} && restorecon -R ${files}` +
     ` && chcon -R "$(stat -c %C ${data})" ${files}`
   );
 };
+
+/** expo-sqlite's key-value store (`expo-sqlite/kv-store`), where Wave keeps its settings. */
+const KEY_VALUE_STORE = "ExpoSQLiteStorage";
+
+/**
+ * The welcome tour, answered: the account invitation and each tour card (`firstRun.*`, as
+ * `src/sync/signInInvitation.tsx` keeps them). The seed opens Wave with all-files access, which Wave
+ * takes for a phone that used it before the tour, so it owes that phone the Open song links card
+ * (`dueOnUpdate`). A snapshot keeps it owed on every run, and the card opened over Home before a
+ * lane's first tap, which closed it instead of switching tabs (#1649).
+ */
+export const answeredTourSql =
+  "CREATE TABLE IF NOT EXISTS storage (key TEXT PRIMARY KEY NOT NULL, value TEXT);" +
+  " INSERT OR REPLACE INTO storage (key, value) VALUES " +
+  ["signInInvitation", ...FIRST_RUN_TOUR_CARDS]
+    .map((key) => `('firstRun.${key}', 'done')`)
+    .join(", ") +
+  ";";
+
+/** The root shell command that writes [answeredTourSql] into [pkg]'s key-value store. */
+export const seedAnsweredTour = ({ pkg }: { pkg: string }): string =>
+  `sqlite3 /data/data/${pkg}/files/SQLite/${KEY_VALUE_STORE} "${answeredTourSql}"`;
