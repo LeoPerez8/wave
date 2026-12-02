@@ -1,5 +1,11 @@
 import { Effect } from "effect";
-import { mixReplayContext, SONG_PLAY_CONTEXT, type PlayContext } from "@wave/core";
+import {
+  homeCardsShown,
+  mixReplayContext,
+  SONG_PLAY_CONTEXT,
+  type HomeCardShape,
+  type PlayContext,
+} from "@wave/core";
 import { artworkUri } from "@wave/client/artworkUri";
 import type { RecentlyPlayedEntry, RecentSong } from "@wave/client/db/recentlyPlayed";
 
@@ -13,12 +19,17 @@ import { songCount } from "@/library/TrackList";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import { showError } from "@/overlay/alert";
-import { MenuChoices } from "@/overlay/MenuChoices";
-import { openOverlay } from "@/overlay/overlay";
+import { openSelectOnlyMenu } from "@/overlay/selectOnlyMenu";
 import { playPlaylist } from "@/playback/actions";
-import { openAlbumActions, openPlaylistActions, openTrackActions } from "@/playback/ActionsMenu";
+import {
+  openAlbumActions,
+  openArtistActions,
+  openPlaylistActions,
+  openTrackActions,
+} from "@/playback/ActionsMenu";
 import {
   albumItem,
+  artistItem,
   onlineAlbumItem,
   playlistItem,
   trackItem,
@@ -30,6 +41,14 @@ import { PlayedAlbumCard, PlayedArtistCard } from "@/stats/PlayedEntityViews";
 import { openYtPlaylist, type YtListHead } from "@/ytmusic/routes";
 import { openYtSongActions } from "@/ytmusic/YtSongActions";
 import { keptYtPlaylistHead } from "@/ytmusic/ytPlaylistHeads";
+
+import {
+  AlbumSongCard,
+  homeSongKey,
+  playedAlbumShape,
+  usePlayedAlbumSongCounts,
+  type PlayedAlbumCounts,
+} from "./AlbumSongCard";
 
 const NO_COVERS: readonly string[] = [];
 
@@ -75,7 +94,7 @@ const playMixAgain = async (context: PlayContext): Promise<void> => {
 const ytPlaylistHead = (id: string, song: RecentSong | null, fallback: string): YtListHead =>
   keptYtPlaylistHead(id) ?? { title: fallback, line: "", artworkUrl: songCover(song) ?? null };
 
-/** What a card can be selected as, if anything (an artist or a mix can't). */
+/** What a card can be selected as, if anything (a streamed-only artist or a mix can't). */
 const entryItem = (entry: RecentlyPlayedEntry, fallback: string): MixedItem | undefined => {
   switch (entry.kind) {
     case "playlist":
@@ -92,40 +111,33 @@ const entryItem = (entry: RecentlyPlayedEntry, fallback: string): MixedItem | un
       return "online" in entry.album ? onlineAlbumItem(entry.album) : albumItem(entry.album);
     case "song":
       return songItem(entry.song);
+    case "artist":
+      return "online" in entry.artist ? undefined : artistItem(entry.artist);
     default:
       return undefined;
   }
 };
 
+/** What [entry] is to Core's `homeCardsShown`: an album, a song, or neither. */
+const entryShape = (
+  entry: RecentlyPlayedEntry,
+  counts: PlayedAlbumCounts,
+): HomeCardShape<RecentSong> =>
+  entry.kind === "album"
+    ? playedAlbumShape(entry.album, counts)
+    : entry.kind === "song"
+      ? { kind: "song", song: entry.song }
+      : { kind: "other" };
+
 const entryKey = (entry: RecentlyPlayedEntry): string =>
   `${entry.context.kind}:${entry.context.id ?? ""}`;
-
-const openSelectOnlyMenu = (title: string, label: string, onSelect: () => void): void => {
-  openOverlay({
-    label: title,
-    render: (close) => (
-      <MenuChoices
-        cards={[]}
-        entries={[
-          {
-            action: "select",
-            label,
-            onPress: () => {
-              close();
-              onSelect();
-            },
-          },
-        ]}
-      />
-    ),
-  });
-};
 
 /**
  * Recently played: one card per place played from, the latest first (Core's
  * `recentlyPlayedContexts`), in a row that scrolls sideways. A playlist,
  * album or artist card opens its page; a song's card plays the song; a mix's
- * plays it again. Each long-press opens the menu its kind has elsewhere.
+ * plays it again. Each long-press opens the menu its kind has elsewhere. A
+ * Library or YT Music album holding one song shows as that song, once (Core's `homeCardsShown`).
  */
 export function RecentlyPlayedShelf({
   entries,
@@ -138,7 +150,13 @@ export function RecentlyPlayedShelf({
   const words = strings.home.recentlyPlayed;
   const active = selection?.enabled ? selection : undefined;
   const selecting = active?.selecting ?? false;
-  const items = entries.map((entry) => entryItem(entry, words.playlist));
+  const counts = usePlayedAlbumSongCounts(
+    entries.flatMap((entry) => (entry.kind === "album" ? [entry.album] : [])),
+  );
+  const shown = homeCardsShown(entries, (entry) => entryShape(entry, counts), homeSongKey);
+  const items = shown.map((card) =>
+    card.kind === "song" ? songItem(card.song) : entryItem(card.card, words.playlist),
+  );
   useHomeTiles(
     active,
     items.filter((item) => item !== undefined),
@@ -153,9 +171,12 @@ export function RecentlyPlayedShelf({
     active === undefined || item === undefined ? undefined : () => active.start(item);
   return (
     <CoverRow recycled>
-      {entries.map((entry, place) => {
+      {shown.map((card, place) => {
+        const entry = card.card;
         const item = items[place];
         const key = entryKey(entry);
+        if (card.kind === "song")
+          return <AlbumSongCard key={key} song={card.song} selection={active} />;
         switch (entry.kind) {
           case "playlist": {
             const { playlist } = entry;
@@ -228,15 +249,25 @@ export function RecentlyPlayedShelf({
               />
             );
           }
-          case "artist":
+          case "artist": {
+            const { artist } = entry;
+            const onSelect = select(item);
             return (
               <PlayedArtistCard
                 key={key}
-                artist={entry.artist}
+                artist={artist}
                 size={COVER_ROW_TILE}
                 selecting={selecting}
+                checked={checked(item)}
+                onPress={selecting ? press(item, () => undefined) : undefined}
+                onLongPress={
+                  selecting || "online" in artist || onSelect === undefined
+                    ? undefined
+                    : () => openArtistActions(artist, { onSelect })
+                }
               />
             );
+          }
           case "song": {
             const { song } = entry;
             const context: PlayContext = { kind: SONG_PLAY_CONTEXT, id: entry.context.id };

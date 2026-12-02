@@ -4,6 +4,7 @@ import { typedReleaseDates } from "./typedReleaseDates";
 import {
   GoToSuggestions,
   PlaylistRecommendations,
+  usePlaylistRecommendationsSelection,
   SUGGESTIONS_SECTION_HEIGHT,
   usePlaylistSuggestionsVisit,
 } from "./PlaylistRecommendations";
@@ -17,6 +18,7 @@ import {
   goToSuggestionsScroll,
   moveItem,
   playlistAddSongsPath,
+  playlistQueueItems,
   playlistSuggestionsPlace,
   type PlaylistPlace,
   type CollaborationMember,
@@ -27,6 +29,7 @@ import {
   cloneElement,
   memo,
   useCallback,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -259,20 +262,29 @@ const NO_ITEMS: readonly PlaylistEntryRow[] = [];
  * Plays the playlist from [startIndex] (or from the top, or shuffled),
  * skipping its unavailable entries (Core's `playlistPlayback`): one tapped
  * says why it doesn't play, as does Play or Shuffle with nothing but
- * unavailable entries, and a YT Music entry tapped with YT Music off.
+ * unavailable entries, and a YT Music entry tapped with YT Music off. With
+ * [ownEntries] (the playlist's page, not its Graveyard) the queue knows which
+ * entry each song plays (Core's `playlistQueueItems`), so the playing song's
+ * menu offers Remove from Playlist.
  */
 export const playPlaylistEntries = (
   entries: readonly PlaylistEntryRow[],
   startIndex: number | undefined,
   context: QueueContext,
-  options: { readonly shuffle?: boolean } = {},
+  {
+    ownEntries = false,
+    ...options
+  }: { readonly shuffle?: boolean; readonly ownEntries?: boolean } = {},
 ): void => {
   const tapped = startIndex === undefined ? undefined : entries[startIndex];
   if (tapped?.source === "unavailable") {
     explainUnavailable(tapped.song);
     return;
   }
-  void playPlaylist(entries, startIndex, context, options).then((notice) => {
+  void playPlaylist(entries, startIndex, context, {
+    ...options,
+    contextItems: ownEntries ? playlistQueueItems(entries) : undefined,
+  }).then((notice) => {
     if (notice !== null) void showToast(notice);
   });
 };
@@ -429,6 +441,17 @@ export function PlaylistItems({
   const ytMusic = useYtMusicEnabled();
   const recommending = ytMusic && items !== undefined && found === null && !selecting;
   const suggestions = usePlaylistSuggestionsVisit(playlistId, recommending, sectionSight, items);
+  // Kept here, not in the section: the list recycles it away while it's out of sight.
+  const recommendationSelection = usePlaylistRecommendationsSelection(suggestions);
+  const endRecommendationSelection = recommendationSelection.end;
+  useEffect(() => {
+    if (!recommending) endRecommendationSelection();
+  }, [recommending, endRecommendationSelection]);
+  // The section's rows follow their own selection, which the list hears through this.
+  const listExtra = useMemo(
+    () => ({ drag, recommendations: recommendationSelection }),
+    [drag, recommendationSelection],
+  );
   const suggestionsTop = lead + shown.length * ROW;
   useLayoutEffect(() => {
     // Before the head's height is known the section's place would read too high, as in sight.
@@ -564,7 +587,12 @@ export function PlaylistItems({
         empty
       ) : (
         <View onLayout={onSectionLayout}>
-          <PlaylistRecommendations playlistId={playlistId} items={read} visit={suggestions} />
+          <PlaylistRecommendations
+            playlistId={playlistId}
+            items={read}
+            visit={suggestions}
+            selection={recommendationSelection}
+          />
         </View>
       )
     ) : null;
@@ -627,7 +655,8 @@ export function PlaylistItems({
           // A found song plays the whole playlist from its own place in it.
           onPlay={(item) => {
             const entry = entryOf(item);
-            if (entry !== null) playPlaylistEntries(order, places.get(entry), context);
+            if (entry !== null)
+              playPlaylistEntries(order, places.get(entry), context, { ownEntries: true });
           }}
           onMenu={menu}
           onSongSwipe={swipe}
@@ -647,7 +676,7 @@ export function PlaylistItems({
           renderSlot={renderSlot}
           slotType={slotType}
           slotSize={slotSize}
-          extraData={drag}
+          extraData={listExtra}
           alwaysRender={drag === null ? undefined : { keys: [drag.key] }}
           maintainVisibleContentPosition={
             anchored && recommending

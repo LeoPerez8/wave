@@ -29,24 +29,46 @@ export interface SelectionSource<T> {
    * the list still reads what they need (the bar shows once it has them).
    */
   readonly target: (selected: readonly T[]) => ActionItems | null;
+  /** False for a selection with no Select All (Home's, spread over its sections). */
+  readonly selectAll?: boolean | undefined;
 }
+
+/**
+ * Where the selecting list sits, which decides whose chrome shows the
+ * selection: the screens' (the tabs' and Library's layouts swap the mini
+ * player and tab bar for it) or Now Playing's (`NowPlayingSelectionChrome`,
+ * over the sheet, the screens' chrome left as it was under it).
+ */
+export type SelectionPlace = "screen" | "nowPlaying";
 
 interface SelectionState {
   /** The list selecting, or null outside selection mode. */
   readonly owner: object | null;
+  readonly place: SelectionPlace;
   readonly selection: Selection<string>;
   // Stored without its item type; only `owner`'s own hook writes it.
   readonly source: SelectionSource<unknown> | null;
 }
 
-const IDLE: SelectionState = { owner: null, selection: NO_SELECTION, source: null };
+const IDLE: SelectionState = {
+  owner: null,
+  place: "screen",
+  selection: NO_SELECTION,
+  source: null,
+};
 
 const state = makeExternalStore<SelectionState>(IDLE);
 
-/** Starts selection mode for [owner]'s list with [key] checked. */
-export const startSelection = <T>(owner: object, source: SelectionSource<T>, key: string): void =>
+/** Starts selection mode for [owner]'s list, in [place], with [key] checked. */
+export const startSelection = <T>(
+  owner: object,
+  source: SelectionSource<T>,
+  key: string,
+  place: SelectionPlace = "screen",
+): void =>
   state.set({
     owner,
+    place,
     selection: selectionOf([key]),
     source: source as unknown as SelectionSource<unknown>,
   });
@@ -60,6 +82,12 @@ export const endSelection = (): void => state.set(IDLE);
 /** Ends selection mode only if [owner] is the list selecting. */
 export const endSelectionOf = (owner: object): void => {
   if (state.get().owner === owner) endSelection();
+};
+
+/** Ends selection mode only if the list selecting sits in [place] (Now Playing closing). */
+export const endSelectionIn = (place: SelectionPlace): void => {
+  const current = state.get();
+  if (current.owner !== null && current.place === place) endSelection();
 };
 
 /** Checks or unchecks [key]; unchecking the last item leaves selection mode. */
@@ -94,9 +122,15 @@ const targetOf = ({ selection, source }: SelectionState): ActionItems | null =>
 
 const useSelectionState = (): SelectionState => useSyncExternalStore(state.subscribe, state.get);
 
-/** Whether any list is in selection mode (the chrome swaps itself for the selection bar). */
-export const useIsSelecting = (): boolean =>
-  useSyncExternalStore(state.subscribe, () => state.get().owner !== null);
+/**
+ * Whether a list in [place] is in selection mode: the screens' (the chrome
+ * swaps itself for the selection bar), or Now Playing's.
+ */
+export const useIsSelecting = (place: SelectionPlace = "screen"): boolean =>
+  useSyncExternalStore(state.subscribe, () => {
+    const current = state.get();
+    return current.owner !== null && current.place === place;
+  });
 
 /** The checked keys while [owner] is selecting, otherwise null. */
 export const useSelectionOf = (owner: object): Selection<string> | null => {
@@ -107,16 +141,23 @@ export const useSelectionOf = (owner: object): Selection<string> | null => {
   });
 };
 
-/** "N selected" and whether Select All has anything left to check; null outside selection mode. */
+/**
+ * "N selected", whether the list offers Select All, and whether it has
+ * anything left to check; null outside selection mode.
+ */
 export const useSelectionSummary = (): {
   readonly count: number;
+  readonly selectAll: boolean;
   readonly all: boolean;
 } | null => {
   const { owner, selection, source } = useSelectionState();
   if (owner === null || source === null) return null;
+  const selectAll = source.selectAll !== false;
   return {
     count: selectedCount(selection),
-    all: allSelected(selection, source.items(), source.keyOf),
+    selectAll,
+    // Without Select All, nothing reads the list to answer it.
+    all: selectAll && allSelected(selection, source.items(), source.keyOf),
   };
 };
 
