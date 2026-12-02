@@ -72,6 +72,7 @@ import { chunks } from "./chunks.ts";
 import { dropMemberPlaylists } from "./collaborations.ts";
 import type { LibraryDatabase } from "./database.ts";
 import { leavingSong, leavingSongColumns } from "./leavingSong.ts";
+import { storedMatchTitle } from "./playlistMatchTitles.ts";
 import * as schema from "./schema.ts";
 import { selectPhoneId, selectTrackIdentities, stamped } from "./sync.ts";
 import { hasFile, trackQuery } from "./tracks.ts";
@@ -1649,6 +1650,7 @@ const applyEntry = (
     playlistId: playlist.id,
     trackId,
     ytSong: trackId === null ? song.ytSong : null,
+    matchTitle: storedMatchTitle(trackId === null ? song.ytSong : null),
     libraryEntry: song.libraryEntry,
     ...(row.addedBy === undefined ? {} : { addedBy: row.addedBy }),
     removedAt: row.removedAt ?? null,

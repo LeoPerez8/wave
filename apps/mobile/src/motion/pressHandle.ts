@@ -7,10 +7,9 @@ export interface PressHandle {
   /**
    * Runs [handler] as this `Press`'s long press (or `opensMenu` press) runs
    * its own: measured where it sits, known by its key, so a card the handler
-   * opens floats next to it and highlights it. Resolves with whether it
-   * opened one.
+   * opens floats next to it and highlights it. Returns whether it opened one.
    */
-  readonly run: (handler: () => void) => Promise<boolean>;
+  readonly run: (handler: () => void) => boolean;
 }
 
 /**

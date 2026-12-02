@@ -1,12 +1,16 @@
 /**
- * #1650: a downloaded song becomes the playlists' YT Music entries it is, as before, but the
- * entries are read and matched off the JS thread: only the short write runs on the main
- * connection, never the read of every streamed entry (seconds on the weak phone).
+ * #1650: a downloaded song becomes the playlists' YT Music entries it is, as before, but never by
+ * reading every streamed entry on the JS thread (seconds on the weak phone). #1661: with every
+ * entry keyed by its match title, the save links in its transaction, reading only the entries
+ * with its song's match title; entries from before match titles link off the JS thread.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import * as Effect from "effect/Effect";
+import { normalizeTrack } from "@wave/core";
+import { keyPlaylistMatchTitles } from "@wave/client/db/playlistMatchTitles";
+import { playlistItems } from "@wave/client/db/schema";
 import {
   appendPlaylistSongs,
   createPlaylist,
@@ -20,6 +24,7 @@ import {
   traceQueries,
 } from "@wave/client/testing";
 
+import { runTestSync } from "../../lib/steppedTesting.ts";
 import { loadLibraryStore } from "../../../bench/fastAgain/store.ts";
 
 const root = fileURLToPath(new URL("../../../../../", import.meta.url));
@@ -38,6 +43,75 @@ const streamed = (videoId: string, title: string) =>
       explicit: false,
     },
   }) as const;
+
+const downloaded = (title: string) => ({
+  ...normalizeTrack({
+    path: `/Wave/${title}.m4a`,
+    title,
+    artist: "Radiohead",
+    album: "In Rainbows",
+    durationMs: 180_000,
+  }),
+  sizeBytes: 1000,
+  modifiedAt: 1,
+  sampleRate: 44100,
+  bitrateKbps: 256,
+  artworkHash: null,
+  hasLyrics: false,
+  explicit: "clean" as const,
+});
+
+test("with keyed entries, a download's save links in its transaction, reading only its song's entries", async () => {
+  const db = await openTestDatabase();
+  try {
+    addLibrary(db, { tracks: 200, artists: 10, albums: 20 });
+    const songs = Array.from({ length: 2000 }, (_, i) => streamed(`u${i}`, `Other ${i}`));
+    createPlaylist(db, "Archive", songs, 0);
+    const drive = createPlaylist(
+      db,
+      "Drive",
+      [streamed("a", "Lucky"), streamed("b", "Reckoner")],
+      0,
+    );
+    const store = await loadLibraryStore(root, db, { offThreadReads: true });
+    assert.equal(await Effect.runPromise(store.playlistEntriesKeyed), true);
+
+    const { result, queries } = traceQueries(db, () =>
+      runTestSync(store.saveBatch([downloaded("Reckoner")], [], [], { linkEntries: true })),
+    );
+
+    assert.equal(result.trackIds.length, 1);
+    assert.deepEqual(
+      selectPlaylistEntries(db, drive.playlistId).map((entry) => entry.source),
+      ["stream", "library"],
+    );
+    const entryReads = queries.filter((query) =>
+      /^select[\s\S]*"yt_song"[\s\S]*from "playlist_items"/i.test(query.sql),
+    );
+    assert.ok(entryReads.length > 0);
+    assert.equal(
+      entryReads.reduce((sum, query) => sum + query.rows, 0),
+      1,
+      "only Reckoner's entry was read, not the 2,000 others",
+    );
+  } finally {
+    closeTestDatabase(db);
+  }
+});
+
+test("entries from before match titles aren't keyed until the launch's upkeep keys them", async () => {
+  const db = await openTestDatabase();
+  try {
+    createPlaylist(db, "Drive", [streamed("a", "Lucky")], 0);
+    db.update(playlistItems).set({ matchTitle: null }).run();
+    const store = await loadLibraryStore(root, db, { offThreadReads: true });
+    assert.equal(await Effect.runPromise(store.playlistEntriesKeyed), false);
+    await keyPlaylistMatchTitles(db, async () => {});
+    assert.equal(await Effect.runPromise(store.playlistEntriesKeyed), true);
+  } finally {
+    closeTestDatabase(db);
+  }
+});
 
 test("a download's entries link off the JS thread: the main connection never reads the streamed entries", async () => {
   const db = await openTestDatabase();

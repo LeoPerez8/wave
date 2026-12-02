@@ -41,7 +41,7 @@ import {
 import { useLongPressDelayMs } from "@/settings/longPressDelay";
 
 import { cancelHeldTouch, holdTouch, moveHeldTouch, releaseHeldTouch } from "./heldTouch";
-import { measurePressed, type Measurable } from "./measureRect";
+import { measurePressed, type Measurable, type PressedPlace } from "./measureRect";
 import { opensOnlyMenu } from "./menuLongPress";
 import { listenForAnchoredMenu } from "./menuRequest";
 import { runPressedAt, type PreparedHold } from "./pressedRect";
@@ -267,16 +267,10 @@ export function Press({
     [intent, key],
   );
 
-  // Runs a handler that may open a menu, measuring where this sits first (or the
-  // view it highlights as) so the menu can float next to it. It measures sunk by its
-  // press feedback, so the rect is grown back to its resting size. Resolves with
-  // whether it opened one.
-  const runAnchored = (
-    handler: () => void,
-    admit = () => true,
-    menuAllowed?: () => boolean,
-    hold?: PreparedHold,
-  ): Promise<boolean> =>
+  // Where this sits now (or the view it highlights as), for a menu to float next to: read from
+  // the shadow tree in this call, no native round trip (#1651). It is measured sunk by its press
+  // feedback, so the rect is grown back to its resting size.
+  const place = (): PressedPlace =>
     measurePressed(view.current, {
       scale:
         reduceMotion || motionRef.current === null
@@ -286,10 +280,19 @@ export function Press({
         highlightAs === undefined
           ? undefined
           : { view: highlightAs.view.current, radius: highlightAs.radius },
-    }).then(
-      ({ rect, radius }) =>
-        admit() && runPressedAt(rect, handler, { key, onChrome, radius, menuAllowed, hold }),
-    );
+    });
+
+  // Runs a handler that may open a menu at once, with where this sits as the pressed rect.
+  // Returns whether it opened one.
+  const runAnchored = (
+    handler: () => void,
+    admit = () => true,
+    menuAllowed?: () => boolean,
+    hold?: PreparedHold,
+  ): boolean => {
+    const { rect, radius } = place();
+    return admit() && runPressedAt(rect, handler, { key, onChrome, radius, menuAllowed, hold });
+  };
 
   // Hands itself to the view around it that asked (a Design preview state), as it is now.
   const latestRunAnchored = useRef(runAnchored);
@@ -335,7 +338,7 @@ export function Press({
     if (request === null) return;
     preparedOpened.current = null;
     const allowed = () => intent.allows(request);
-    void runAnchored(() => onLongPress(event), allowed, allowed, {
+    const opened = runAnchored(() => onLongPress(event), allowed, allowed, {
       touchAt: touchStamp.current,
       delayMs: delay,
       hidden: () => intent.hidden(request),
@@ -350,12 +353,11 @@ export function Press({
           menuPress.end(key);
         }
       },
-    }).then((opened) => {
-      preparedOpened.current = opened;
-      traceLongPress(key, "prepare-ended", `request=${request} cardRequested=${opened}`);
-      // Past the delay already, and nothing to show.
-      if (!opened && intent.allows(request) && !intent.hidden(request)) openedNothing(request);
     });
+    preparedOpened.current = opened;
+    traceLongPress(key, "prepare-ended", `request=${request} cardRequested=${opened}`);
+    // Past the delay already, and nothing to show.
+    if (!opened && intent.allows(request) && !intent.hidden(request)) openedNothing(request);
   };
 
   // The finger stays down as a long-press menu opens and can slide onto an entry
@@ -380,19 +382,19 @@ export function Press({
       beginLongPressTiming(key, touchStamp.current, delay);
       const revealed = revealPreparedFrom(key);
       traceLongPress(key, "prepared-opened", `request=${request} revealed=${revealed}`);
-      // A handler still measuring or reading opens its card once done, as it would have.
+      // A handler still reading opens its card once done, as it would have.
       if (preparedOpened.current === false) openedNothing(request);
       return;
     }
     if (event === undefined) return;
-    // The handler runs after a native measurement; retain the event across that await.
+    // A handler may read before it opens its card; retain the event past this call.
     event.persist();
     const point = pointOf(event);
     if (point !== undefined) {
       holding.current = true;
       holdTouch(point);
     }
-    void runAnchored(
+    const opened = runAnchored(
       () => onLongPress(event),
       () => {
         const admitted = intent.open(request);
@@ -415,10 +417,9 @@ export function Press({
         );
         return allowed;
       },
-    ).then((opened) => {
-      traceLongPress(key, "handler-ended", `request=${request} cardRequested=${opened}`);
-      if (!opened) openedNothing(request);
-    });
+    );
+    traceLongPress(key, "handler-ended", `request=${request} cardRequested=${opened}`);
+    if (!opened) openedNothing(request);
   };
 
   // A tap of a press that prepares its menu: the UI thread may have opened the menu before JS
