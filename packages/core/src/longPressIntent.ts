@@ -2,6 +2,17 @@
 export const LONG_PRESS_PREPARE_MS = 40;
 
 /**
+ * How long a row that JS heard [heardLateMs] after the finger went down still waits before it
+ * prepares its menu: the rest of [LONG_PRESS_PREPARE_MS], but never less than half of it. A tap
+ * heard late has its lift queued right behind its touch; preparing at once would build the menu
+ * (its reads, its hidden card) on every such tap before the lift drops it (#1645).
+ */
+export const longPressPrepareWaitMs = (heardLateMs: number): number =>
+  Number.isFinite(heardLateMs)
+    ? Math.max(LONG_PRESS_PREPARE_MS - heardLateMs, LONG_PRESS_PREPARE_MS / 2)
+    : LONG_PRESS_PREPARE_MS;
+
+/**
  * How far a finger may move, in dp, and still long-press: React Native's Pressability lets its
  * long press go past 10 dp, so a prepared menu is dropped there too.
  */

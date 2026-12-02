@@ -36,6 +36,7 @@ import {
   usePlayedAlbumSongCounts,
 } from "./AlbumSongCard";
 import { openSelectOnlyMenu } from "@/overlay/selectOnlyMenu";
+import { menuLongPress } from "@/motion/menuLongPress";
 
 /**
  * A row of album cards that scrolls sideways, edge to edge. `detail` follows
@@ -95,14 +96,14 @@ export function AlbumShelf<A extends PlayedAlbum>({
             onLongPress={
               activeSelection === undefined || activeSelection.selecting
                 ? undefined
-                : () => {
+                : menuLongPress(() => {
                     const item = items[place]!;
                     if ("online" in album)
                       openSelectOnlyMenu(album.title, strings.itemActions.labels.select, () =>
                         activeSelection.start(item),
                       );
                     else openAlbumActions(album, { onSelect: () => activeSelection.start(item) });
-                  }
+                  })
             }
           />
         );
@@ -256,9 +257,9 @@ export function ArtistShelf<A extends PlayedArtist>({
             selecting={selecting}
             checked={selecting ? activeSelection.isChecked(item) : undefined}
             onPress={selecting ? () => activeSelection.toggle(item) : undefined}
-            onLongPress={() =>
-              openArtistActions(artist, { onSelect: () => activeSelection.start(item) })
-            }
+            onLongPress={menuLongPress(() =>
+              openArtistActions(artist, { onSelect: () => activeSelection.start(item) }),
+            )}
           />
         );
       })}

@@ -19,7 +19,7 @@ import {
   queuePlaylistPlace,
   ytPlaylistMenuDownloads,
 } from "@wave/core";
-import { useEffect, useState, type ReactNode } from "react";
+import { useContext, useEffect, useState, type ReactNode } from "react";
 import { Text, View } from "react-native";
 
 import { ArtistImage } from "@/catalog/ArtistImage";
@@ -42,7 +42,8 @@ import { libraryQueryResult } from "@/library/sharedQueries";
 import { pressedMenuAllowed, pressedRect } from "@/motion/pressedRect";
 import { CardHeading } from "@/overlay/CardHeading";
 import { MenuChoices, type MenuChoice, type PlayCardChoice } from "@/overlay/MenuChoices";
-import { followUp, openOverlay } from "@/overlay/overlay";
+import { afterCardDrawn } from "@/overlay/afterCardDrawn";
+import { followUp, openOverlay, OverlayId } from "@/overlay/overlay";
 import { openYtSongActions } from "@/ytmusic/YtSongActions";
 import { showToast } from "@/overlay/toast";
 import { useLoadedInLibrary, useLoadedLibraryFinder } from "@/ytmusic/libraryFinder";
@@ -466,28 +467,25 @@ const readSlots = async (
 };
 
 /**
- * [target]'s slot reads (`readSlots`), started once the menu's first frame is drawn, so the
- * card shows before anything heavy runs. Unread until they come.
+ * [target]'s slot reads (`readSlots`), started once the menu's first visible frame is drawn, so
+ * the card shows before anything heavy runs; a card prepared during a hold waits for the delay,
+ * so a tap reads nothing (#1645). Unread until they come.
  */
 function useSlotReads(target: ActionItems, readsSongs: boolean, readsEntries: boolean): SlotReads {
   const [read, setRead] = useState(UNREAD);
+  const card = useContext(OverlayId);
   useEffect(() => {
     let open = true;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    // The frame the card mounted in is drawn first; the read starts in the task after it.
-    const frame = requestAnimationFrame(() => {
-      timer = setTimeout(() => {
-        void readSlots(target, readsSongs, readsEntries).then((value) => {
-          if (open && value !== null) setRead(value);
-        });
-      }, 0);
+    const stop = afterCardDrawn(card, () => {
+      void readSlots(target, readsSongs, readsEntries).then((value) => {
+        if (open && value !== null) setRead(value);
+      });
     });
     return () => {
       open = false;
-      cancelAnimationFrame(frame);
-      if (timer !== undefined) clearTimeout(timer);
+      stop();
     };
-  }, [target, readsSongs, readsEntries]);
+  }, [card, target, readsSongs, readsEntries]);
   return read;
 }
 
