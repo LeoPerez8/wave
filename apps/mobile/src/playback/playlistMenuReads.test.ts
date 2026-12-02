@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { PlaylistEntryRow, SongRow } from "@wave/client";
 
-import { readPlaylistMenu } from "./playlistMenuReads.ts";
+import { readPlaylistMenuFacts, readPlaylistMenuSlots } from "./playlistMenuReads.ts";
 
 const song = (id: number) => ({ id, title: `Song ${id}` }) as unknown as SongRow;
 const entries = [
@@ -15,7 +15,7 @@ const entries = [
   { source: "library", itemId: 3, track: song(30) },
 ] as unknown as readonly PlaylistEntryRow[];
 
-const reads = (graveyard: boolean | Error = false) => {
+const reads = (facts: { graveyard: boolean; downloadable: boolean } | Error) => {
   const asked: string[] = [];
   return {
     asked,
@@ -24,39 +24,51 @@ const reads = (graveyard: boolean | Error = false) => {
         asked.push(`open the playlist ${id}`);
         return entries;
       },
-      hasGraveyard: async (id: number) => {
-        asked.push(`check the playlist graveyard ${id}`);
-        if (graveyard instanceof Error) throw graveyard;
-        return graveyard;
+      facts: async (id: number) => {
+        asked.push(`read the playlist menu's facts ${id}`);
+        if (facts instanceof Error) throw facts;
+        return facts;
       },
     },
   };
 };
 
-test("a playlist's menu opens the playlist once: its songs are its entries' Library songs (#1641)", async () => {
-  const { asked, ports } = reads(true);
-  const menu = await readPlaylistMenu(7, true, ports);
-  assert.deepEqual(asked, ["open the playlist 7", "check the playlist graveyard 7"]);
-  assert.equal(menu.entries, entries);
+test("a playlist's menu opens from its facts alone: it never opens the playlist (#1644)", async () => {
+  const { asked, ports } = reads({ graveyard: true, downloadable: true });
+  const facts = await readPlaylistMenuFacts(7, ports);
+  assert.deepEqual(asked, ["read the playlist menu's facts 7"]);
+  assert.deepEqual(facts, { graveyard: true, downloadable: true });
+});
+
+test("facts that can't be read open the menu with no Graveyard and nothing to download", async () => {
+  const { ports } = reads(new Error("closed"));
+  assert.deepEqual(await readPlaylistMenuFacts(7, ports), {
+    graveyard: false,
+    downloadable: false,
+  });
+});
+
+test("its slots open the playlist once: its songs are its entries' Library songs (#1641)", async () => {
+  const { asked, ports } = reads({ graveyard: false, downloadable: false });
+  const slots = await readPlaylistMenuSlots(7, true, ports);
+  assert.deepEqual(asked, ["open the playlist 7"]);
+  assert.equal(slots.entries, entries);
   assert.deepEqual(
-    menu.songs?.map((row) => row.id),
+    slots.songs?.map((row) => row.id),
     [10, 30],
   );
-  assert.equal(menu.graveyard, true);
 });
 
-test("without online lookups a playlist's menu reads no songs for Fix Songs", async () => {
-  const { asked, ports } = reads();
-  const menu = await readPlaylistMenu(7, false, ports);
-  assert.equal(menu.songs, undefined);
-  assert.equal(menu.graveyard, false);
-  assert.equal(asked.filter((read) => read.startsWith("open the playlist")).length, 1);
+test("without online lookups its slots read no songs for Fix Songs", async () => {
+  const { ports } = reads({ graveyard: false, downloadable: false });
+  const slots = await readPlaylistMenuSlots(7, false, ports);
+  assert.equal(slots.songs, undefined);
+  assert.equal(slots.entries, entries);
 });
 
-test("a playlist that can't be read opens its menu with no entries, songs or Graveyard", async () => {
-  const menu = await readPlaylistMenu(7, true, {
+test("a playlist that can't be read settles its slots with no entries or songs", async () => {
+  const slots = await readPlaylistMenuSlots(7, true, {
     entries: () => Promise.reject(new Error("closed")),
-    hasGraveyard: () => Promise.reject(new Error("closed")),
   });
-  assert.deepEqual(menu, { entries: [], songs: undefined, graveyard: false });
+  assert.deepEqual(slots, { entries: [], songs: [] });
 });

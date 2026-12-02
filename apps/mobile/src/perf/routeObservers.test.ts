@@ -21,7 +21,6 @@ const ALLOWED: Record<string, string> = {
   "library/routes.ts": "FollowCurrentRoute: a leaf that renders nothing and republishes the route",
   "perf/PerfProbe.tsx": "perf builds only, a leaf",
   "playback/itemActions.ts": "menus and the selection bar, mounted while shown",
-  "ytmusic/YtSongActions.tsx": "a song's menu, mounted while shown",
 };
 
 const ROUTE_HOOK = /\b(usePathname|useGlobalSearchParams|useSegments|useRouteInfo)\s*\(/;

@@ -21,7 +21,15 @@ export interface MenuChoice {
   readonly onPress: () => void;
   /** Deletes something for good: drawn in the destructive colour. */
   readonly destructive?: boolean | undefined;
+  /**
+   * A reserved slot's row still waiting for its read, or left empty by it (#1644): it keeps
+   * its place, faded, and a finger on it chooses nothing.
+   */
+  readonly waiting?: boolean | undefined;
 }
+
+/** How faded a waiting row is drawn. */
+const WAITING_OPACITY = 0.4;
 
 /** One of a menu's play cards, in their row nearest the finger (Core's `menuLayout`). */
 export interface PlayCardChoice {
@@ -99,7 +107,11 @@ export function MenuChoices({
 }) {
   // Cards first, then the entries, by one index.
   const { underFinger, trackEntry, trackList } = useSlideToChoose((index) =>
-    index < cards.length ? cards[index]?.onPress() : entries[index - cards.length]?.onPress(),
+    index < cards.length
+      ? cards[index]?.onPress()
+      : entries[index - cards.length]?.waiting === true
+        ? undefined
+        : entries[index - cards.length]?.onPress(),
   );
   const flow = useOverlayFlow();
   const shuffle = useShuffleControl();
@@ -128,7 +140,14 @@ export function MenuChoices({
       {/* The first entry sits nearest the finger, whichever side of the row the card opened on. */}
       <CardEntries>
         {entries.map((entry, index) => (
-          <View key={entry.action} ref={trackEntry(cards.length + index)} collapsable={false}>
+          <View
+            // A waiting row may stand for the entry the row above settled to.
+            key={entry.waiting === true ? `${entry.action}:waiting` : entry.action}
+            ref={trackEntry(cards.length + index)}
+            collapsable={false}
+            style={entry.waiting === true ? { opacity: WAITING_OPACITY } : undefined}
+            pointerEvents={entry.waiting === true ? "none" : "auto"}
+          >
             {entry.action === "sleepTimer" ? (
               <SleepTimerRow
                 action={entry.action}
@@ -144,7 +163,7 @@ export function MenuChoices({
                 label={entry.action === "shuffle" ? shuffle.label : entry.label}
                 onPress={entry.onPress}
                 divider={entryDivider(index, entries.length, flow)}
-                highlighted={cards.length + index === underFinger}
+                highlighted={entry.waiting !== true && cards.length + index === underFinger}
                 destructive={entry.destructive === true}
                 accessibilityHint={accessibilityHint}
               />
