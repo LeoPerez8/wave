@@ -22,6 +22,7 @@ const STUB = CELL * 10;
 const CARD = CELL * 34;
 /** The notches cut where the stub tears off. */
 const NOTCH = CELL * 2;
+const PERFORATION_DOTS = 40;
 
 /**
  * The tear line between stub and body: a notch cut from each edge and a
@@ -34,16 +35,13 @@ function Perforation({ at }: { at: number }) {
       <View className="absolute bg-background" style={{ ...notch, top: -NOTCH / 2 }} />
       <View className="absolute bg-background" style={{ ...notch, bottom: -NOTCH / 2 }} />
       <View
-        className="absolute border-background"
-        style={{
-          left: at - 1,
-          top: NOTCH,
-          bottom: NOTCH,
-          width: 2,
-          borderLeftWidth: 2,
-          borderStyle: "dotted",
-        }}
-      />
+        className="absolute overflow-hidden"
+        style={{ left: at - 1, top: NOTCH, bottom: NOTCH, width: 2, gap: CELL / 2 }}
+      >
+        {Array.from({ length: PERFORATION_DOTS }, (_, index) => (
+          <View key={index} className="bg-background" style={{ width: 2, height: 2 }} />
+        ))}
+      </View>
     </>
   );
 }
