@@ -392,7 +392,7 @@ import {
   readPlaylistOpening,
   selectPlaylistEntries,
   selectPlaylistGraveyard,
-  selectPlaylistHasGraveyard,
+  selectPlaylistMenuFacts,
   markPlaylistsLinked,
   selectPlaylistEntriesRevision,
   selectPlaylistLinkRevisions,
@@ -1044,8 +1044,13 @@ export class LibraryStore extends Context.Service<
       readonly (PlaylistEntryRow & { readonly removedAt: number })[],
       LibraryStoreError
     >;
-    /** Whether the playlist's Graveyard shows any song: a menu's Graveyard entry (#1641). */
-    readonly playlistHasGraveyard: (id: number) => Effect.Effect<boolean, LibraryStoreError>;
+    /** What a playlist's menu opens from (#1644): its Graveyard, and whether it has anything to download. */
+    readonly playlistMenuFacts: (
+      id: number,
+    ) => Effect.Effect<
+      { readonly graveyard: boolean; readonly downloadable: boolean },
+      LibraryStoreError
+    >;
     readonly getPlaylist: (
       id: number,
       scope?: TrackScope,
@@ -2367,8 +2372,8 @@ const make = Effect.gen(function* () {
     playlistGraveyard: (id) =>
       attempt("read the playlist graveyard", (db) => selectPlaylistGraveyard(db, id)),
 
-    playlistHasGraveyard: (id) =>
-      attempt("check the playlist graveyard", (db) => selectPlaylistHasGraveyard(db, id)),
+    playlistMenuFacts: (id) =>
+      attempt("read the playlist menu's facts", (db) => selectPlaylistMenuFacts(db, id)),
 
     // Its entries are worked out in steps, then its summary read (#1452): a playlist of
     // thousands never holds the JS thread for all of them at once.

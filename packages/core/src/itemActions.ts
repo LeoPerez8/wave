@@ -110,6 +110,11 @@ export interface ActionItem {
    * something, so one of them is enough to offer it.
    */
   readonly songs?: readonly ActionItem[] | undefined;
+  /**
+   * A collection whose songs its menu hasn't read yet (#1644): Fix Songs keeps its place, a
+   * reserved slot that settles once they're read (`collectionFixable`).
+   */
+  readonly songsUnread?: boolean | undefined;
 }
 
 /** A Library artist, as streamed songs' artists resolve to them. */
@@ -339,6 +344,9 @@ export const isCollectionKind = (kind: ItemKind): kind is CollectionKind => COLL
 const fixableFile = (song: ActionItem): boolean =>
   song.fixable === true && song.missing !== true && song.streamed !== true;
 
+/** Whether a collection's [songs] give Fix Songs something to do: one Library file missing something. */
+export const collectionFixable = (songs: readonly ActionItem[]): boolean => songs.some(fixableFile);
+
 /**
  * Whether a menu starts a Magic Queue from its item: one Library song with a
  * file here, album, artist or playlist (the seeds a Magic Queue grows from
@@ -468,7 +476,7 @@ export const itemActions = <A extends LibraryArtistRef = LibraryArtistRef>(
   if (
     isCollectionKind(kind) &&
     subject.onlineLookups === true &&
-    items.some((item) => (item.songs ?? []).some(fixableFile))
+    items.some((item) => item.songsUnread === true || collectionFixable(item.songs ?? []))
   )
     entries.push({ action: "fixSongs" });
   // Another member leaves where the owner deletes; the bar deletes only playlists the account owns.
