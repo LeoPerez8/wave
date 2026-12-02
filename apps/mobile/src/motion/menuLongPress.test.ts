@@ -114,11 +114,11 @@ test("a quick tap on a prepared row opens the item and leaves no menu", async ()
 
 test("a row in a selectable list (Library playlists, albums, artists, genres) prepares its menu", async () => {
   await mount(
-    createElement(
-      CardTile,
-      { width: 120, label: "Archive", ...selectableRow("archive", undefined, open, openMenu) },
-      null,
-    ),
+    createElement(CardTile, {
+      width: 120,
+      label: "Archive",
+      ...selectableRow("archive", undefined, open, openMenu),
+    } as Parameters<typeof CardTile>[0]),
   );
   press().props.onTouchStart(touch(100, 220));
   await wait(45);

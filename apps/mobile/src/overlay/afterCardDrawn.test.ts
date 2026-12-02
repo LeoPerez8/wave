@@ -48,7 +48,7 @@ afterEach(() => {
 const openFromRow = (hidden: () => boolean): number => {
   let id = -1;
   runPressedAt(
-    { x: 0, y: 200, width: 412, height: 56 },
+    { top: 200, bottom: 256, left: 0, right: 412 },
     () => {
       overlay.openOverlay({ label: "Archive", render: () => null });
       id = overlay.hostCards().prepared?.id ?? overlay.hostCards().entries.at(-1)!.id;
