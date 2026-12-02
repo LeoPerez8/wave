@@ -15,6 +15,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ComponentRef,
   type ReactNode,
 } from "react";
@@ -38,7 +39,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CELL, grid } from "@/catalog/grid";
 import { OnOverlayCard } from "@/catalog/Hairline";
-import { BACKDROP, useFloatingChromeHeight } from "@/chrome/chrome";
+import { BACKDROP, FloatingChromeHeight, floatingChromeHeight } from "@/chrome/chrome";
 import { Glass } from "@/glass/Glass";
 import { PerfProfiler, useRenderCost } from "@/lib/renderCost";
 import { useScreenReader } from "@/lib/screenReader";
@@ -146,6 +147,7 @@ export function OverlayHost({ children }: { children: ReactNode }) {
       >
         {children}
       </View>
+      <FloatingChromeHeight />
       <MenuVeil />
       {/* One list, so a prepared card keeps its mount (and its rendered content) as it opens. */}
       {(occupant === undefined ? [IDLE, ...shown] : shown).map((entry) => (
@@ -162,6 +164,9 @@ export function OverlayHost({ children }: { children: ReactNode }) {
     </>
   );
 }
+
+/** For a store the idle shell doesn't follow. */
+const subscribeNothing = (): (() => void) => () => {};
 
 /** The key of the card shell every menu reuses (#1648). */
 const SLOT = "slot";
@@ -264,7 +269,11 @@ function OverlayCard({
   const layer = useRef<ComponentRef<typeof View>>(null);
   const [cardHeightState, setCardHeight] = useState<number | null>(null);
   const anchor = entry.request.anchor;
-  const chromeBottom = useFloatingChromeHeight();
+  // The idle shell reads no route: the kept host renders nothing as Wave navigates (#1648).
+  const chromeBottom = useSyncExternalStore(
+    idle ? subscribeNothing : floatingChromeHeight.subscribe,
+    floatingChromeHeight.get,
+  );
   const origin = {
     insets,
     chromeBottom,
@@ -592,7 +601,8 @@ function OverlayCard({
             cardStyle,
           ]}
         >
-          <Glass backdropId={BACKDROP.root} cornerRadius={OVERLAY_RADIUS} />
+          {/* The idle shell records nothing: a glass at no opacity still records each frame. */}
+          <Glass backdropId={idle ? null : BACKDROP.root} cornerRadius={OVERLAY_RADIUS} />
           <OnOverlayCard value>
             <OverlayFlowContext value={frame.flow}>
               <CardHeadingContext value={showsHeading}>
@@ -665,13 +675,13 @@ export const MENU_VEIL_ID = "menuVeil";
 function MenuVeil() {
   const window = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const chromeBottom = useFloatingChromeHeight();
   const scrim = useThemeColor("scrim");
   const accent = useThemeColor("accent");
-  // What arming reads, kept current without rendering the arm again.
-  const now = useRef({ window, insets, chromeBottom, scrim, accent });
+  // What arming reads, kept current without rendering the arm again. The floating chrome is
+  // read as it arms: following it would render the veil on every navigation.
+  const now = useRef({ window, insets, scrim, accent });
   useLayoutEffect(() => {
-    now.current = { window, insets, chromeBottom, scrim, accent };
+    now.current = { window, insets, scrim, accent };
   });
   // The veil's own size: the window, unless edge-to-edge drawing makes it taller.
   const size = useRef<Size | null>(null);
@@ -692,7 +702,7 @@ function MenuVeil() {
         const highlight = visibleHighlight({
           window: room,
           insets: at.insets,
-          chromeBottom: at.chromeBottom,
+          chromeBottom: floatingChromeHeight.get(),
           rect: arm.rect,
           onChrome: arm.onChrome,
         });

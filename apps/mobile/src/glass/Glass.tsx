@@ -24,8 +24,11 @@ import { NativeGlassView } from "./waveGlass";
  */
 
 type Props = {
-  /** `nativeID` of the view the glass shows through; it must not contain the glass. */
-  backdropId: string;
+  /**
+   * `nativeID` of the view the glass shows through; it must not contain the glass. Null records
+   * no backdrop: the menu host's idle, hidden shell (#1648).
+   */
+  backdropId: string | null;
   cornerRadius: number;
 };
 
@@ -53,7 +56,7 @@ export function GlassSurface({
     <NativeGlassView
       pointerEvents="none"
       style={StyleSheet.absoluteFill}
-      backdropNativeId={layers.backdrop ? backdropId : null}
+      backdropNativeId={layers.backdrop && backdropId !== null ? backdropId : null}
       blurRadius={layers.blur}
       refraction={layers.refraction}
       cornerRadius={cornerRadius}

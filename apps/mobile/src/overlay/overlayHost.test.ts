@@ -33,6 +33,10 @@ interface Probe {
   costs: string[];
   /** Glass surfaces mounted since the test began. */
   glass: number;
+  /** The backdrop the last glass rendered records; null records none. */
+  backdrop: string | null | undefined;
+  /** The floating chrome's height, which changes as the route does. */
+  chrome: { value: number; listeners: Set<() => void> };
 }
 const probe = (): Probe =>
   (globalThis as unknown as { __overlayHostTest: Probe }).__overlayHostTest;
@@ -45,6 +49,8 @@ Object.assign(globalThis, {
     reader: false,
     focused: 0,
     glass: 0,
+    backdrop: undefined,
+    chrome: { value: 0, listeners: new Set() },
   } satisfies Probe,
 });
 
@@ -110,7 +116,8 @@ const [
     ),
     "@/glass/Glass": stubModule(`
       import { useEffect } from ${JSON.stringify(import.meta.resolve("react"))};
-      export const Glass = () => {
+      export const Glass = ({ backdropId }) => {
+        globalThis.__overlayHostTest.backdrop = backdropId;
         useEffect(() => void globalThis.__overlayHostTest.glass++, []);
         return null;
       };
@@ -131,8 +138,20 @@ const [
       `export const useThemeColor = () => ${JSON.stringify(SCRIM)};`,
     ),
     "@/chrome/chrome": stubModule(`
+      import { useSyncExternalStore } from ${JSON.stringify(import.meta.resolve("react"))};
+      const chrome = () => globalThis.__overlayHostTest.chrome;
       export const BACKDROP = { root: "backdrop" };
-      export const useFloatingChromeHeight = () => 0;
+      export const floatingChromeHeight = {
+        get: () => chrome().value,
+        subscribe: (listener) => {
+          chrome().listeners.add(listener);
+          return () => chrome().listeners.delete(listener);
+        },
+      };
+      // Follows the route, as the real hook does through usePathname.
+      export const useFloatingChromeHeight = () =>
+        useSyncExternalStore(floatingChromeHeight.subscribe, floatingChromeHeight.get);
+      export const FloatingChromeHeight = () => null;
     `),
     "./ToastHost": stubModule(`export const ToastHost = () => null;`),
   },
@@ -659,13 +678,43 @@ test("one card shell and its glass are mounted at start, and every menu reuses t
   probe().glass = 0;
   const host = await mount();
   assert.equal(probe().glass, 1);
-  // Hidden and untouchable until a menu opens in it.
+  // Hidden and untouchable until a menu opens in it, and its glass records no backdrop.
   assert.equal(layerOf(host).props.pointerEvents, "none");
+  assert.equal(probe().backdrop, null);
   await openFromRow();
+  assert.equal(probe().backdrop, "backdrop");
   await act(() => overlay.dismissAllOverlays());
+  // Faded out and gone, the shell is idle again.
+  await act(() => {
+    for (const entry of overlay.hostCards().entries) overlay.removeOverlay(entry.id);
+  });
+  assert.equal(cardsIn(host), 0);
+  assert.equal(probe().backdrop, null);
   await openFromRow(() => createElement("text", null, "Another"));
   assert.equal(probe().glass, 1);
   assert.equal(cardsIn(host), 1);
+});
+
+/** A navigation that moves the floating chrome (a tab switch, a push, the mini player). */
+const moveChrome = async (value: number): Promise<void> => {
+  const chrome = probe().chrome;
+  chrome.value = value;
+  await act(() => {
+    for (const listener of chrome.listeners) listener();
+  });
+};
+
+test("the kept shell renders nothing as navigation moves the floating chrome; a shown menu follows it (#1648)", async () => {
+  await mount();
+  probe().costs = [];
+  await moveChrome(120);
+  await moveChrome(0);
+  assert.deepEqual(probe().costs, []);
+  await openFromRow();
+  probe().costs = [];
+  await moveChrome(120);
+  assert.ok(probe().costs.includes("OverlayCard"));
+  await moveChrome(0);
 });
 
 test("the veil armed from a press shows at the delay on the UI thread, before any card (#1648)", async () => {

@@ -1,6 +1,13 @@
 import { inLibraryStack, tabOfPath } from "@wave/core";
+import { makeExternalStore } from "@wave/client/externalStore";
 import { usePathname } from "expo-router";
-import { createContext, useContext, useSyncExternalStore, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CELL } from "@/catalog/grid";
@@ -80,6 +87,20 @@ export const useFloatingChromeHeight = (): number => {
     (tabBar ? chrome.gap + chrome.tabBar : 0) + (miniPlayer ? chrome.gap + chrome.miniPlayer : 0)
   );
 };
+
+/**
+ * `useFloatingChromeHeight`, kept current outside React for the long-press menu host. The host
+ * stays mounted from start (#1648), so it reads this as a menu opens, and follows it only while
+ * a menu shows, rather than rendering on every navigation. `FloatingChromeHeight` writes it.
+ */
+export const floatingChromeHeight = makeExternalStore(0);
+
+/** A leaf that keeps `floatingChromeHeight` current; it renders nothing. */
+export function FloatingChromeHeight(): null {
+  const height = useFloatingChromeHeight();
+  useLayoutEffect(() => floatingChromeHeight.set(height), [height]);
+  return null;
+}
 
 /** Bottom padding that lets a list's last row scroll clear of the floating chrome. */
 export const useChromeInset = (): number => {
