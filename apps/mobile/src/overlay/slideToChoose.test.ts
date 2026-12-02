@@ -118,10 +118,7 @@ test("Back, dismissal or a follow-up card during release measurement prevents a 
 
 test("only the latest move highlights, and a repeated release runs an action once", async () => {
   const first = Promise.withResolvers<{ entries: typeof entries }>();
-  let calls = 0;
-  const card = menu({
-    measure: () => (++calls === 1 ? first.promise : Promise.resolve({ entries })),
-  });
+  const card = menu({ measure: () => first.promise });
   card.handle({ type: "move", point: upper });
   card.handle({ type: "move", point: { x: 200, y: 690 } });
   await flush();
@@ -132,4 +129,60 @@ test("only the latest move highlights, and a repeated release runs an action onc
   card.handle({ type: "release", point: upper });
   await flush();
   assert.deepEqual(card.choices, [0]);
+});
+
+test("the entries are measured once per slide, however far the finger moves (#1646)", async () => {
+  let measured = 0;
+  const card = menu({
+    measure: async () => {
+      measured++;
+      return { entries };
+    },
+  });
+  for (const y of [700, 690, 680, 660, 640, 650, 690, 700]) {
+    card.handle({ type: "move", point: { x: 200, y } });
+    await flush();
+  }
+  card.handle({ type: "release", point: upper });
+  await flush();
+  assert.equal(measured, 1);
+  assert.deepEqual(card.highlights.slice(-2), [1, undefined]);
+  assert.deepEqual(card.choices, [0]);
+});
+
+test("a measurement taken while the card was still coming in is taken once more after (#1646)", async () => {
+  let measured = 0;
+  let settled = false;
+  // Mid-entrance the card is a little smaller, so the entries sit a little lower.
+  const card = menu({
+    settled: () => settled,
+    measure: async () => {
+      measured++;
+      return {
+        entries: settled ? entries : entries.map((rect) => rect && { ...rect, top: rect.top + 30 }),
+      };
+    },
+  });
+  card.handle({ type: "move", point: upper });
+  await flush();
+  assert.equal(card.highlights.at(-1), undefined);
+  settled = true;
+  card.handle({ type: "move", point: upper });
+  await flush();
+  card.handle({ type: "move", point: { x: 200, y: 690 } });
+  await flush();
+  assert.equal(measured, 2);
+  assert.deepEqual(card.highlights.slice(-2), [0, 1]);
+});
+
+test("the highlight is handed the entry's place, measured with the list's (#1646)", async () => {
+  const viewport = { left: 16, top: 600, right: 396, bottom: 740 };
+  const places: unknown[] = [];
+  const card = menu({
+    measure: async () => ({ entries, viewport }),
+    highlight: (index, layout) => places.push(index === undefined ? undefined : layout),
+  });
+  card.handle({ type: "move", point: upper });
+  await flush();
+  assert.deepEqual(places.at(-1), { entries, viewport });
 });

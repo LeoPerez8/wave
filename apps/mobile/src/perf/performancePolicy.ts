@@ -1120,6 +1120,10 @@ export const OWN_PRESS: Record<string, Exception> = {
   "overlay/OverlayHost.tsx#OverlayCard": {
     reason: "The backdrop around an overlay card dismisses it.",
   },
+  "overlay/MenuRow.tsx#MenuRow": {
+    reason:
+      "A long-press menu's list row (icon, label, hairline), light so a menu opens fast; the list's one highlight shows the entry under a sliding finger (#1646).",
+  },
   "share/LyricCardPreview.tsx#FittedCard": {
     reason: "The lyrics card preview itself: a tap changes its colour.",
   },

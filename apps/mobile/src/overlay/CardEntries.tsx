@@ -11,6 +11,8 @@ type Props = {
   children: ReactNode;
   /** Ref for the list's viewport, e.g. slide to choose's `trackList`. */
   listRef?: ((node: Measurable | null) => void) | undefined;
+  /** Slide to choose's highlight (`useLightSlideToChoose`), placed in the viewport [listRef] holds. */
+  highlight?: ReactNode;
   /** Reports real overflow after layout, including font-size and window changes. */
   onOverflowChange?: ((overflows: boolean) => void) | undefined;
 };
@@ -22,7 +24,7 @@ type Props = {
  * can't fit every entry (small windows, landscape), and then opens scrolled
  * to the first entry.
  */
-export function CardEntries({ children, listRef, onOverflowChange }: Props) {
+export function CardEntries({ children, listRef, highlight, onOverflowChange }: Props) {
   const up = useOverlayFlow() === "up";
   const scroll = useRef<ScrollViewInstance>(null);
   const size = useRef({ content: 0, viewport: 0 });
@@ -38,6 +40,7 @@ export function CardEntries({ children, listRef, onOverflowChange }: Props) {
 
   return (
     <View ref={listRef} collapsable={false} style={{ flexShrink: 1 }}>
+      {highlight}
       <ScrollView
         ref={scroll}
         bounces={false}
