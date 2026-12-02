@@ -30,7 +30,7 @@ import {
   type ReactNode,
 } from "react";
 import { StyleSheet, View } from "react-native";
-import Animated, { createAnimatedComponent, useAnimatedStyle } from "react-native-reanimated";
+import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import { Screen } from "react-native-screens";
 
 import { measuredVerdict, usePhoneEffects } from "@/glass/phoneEffects";
@@ -43,7 +43,6 @@ import { PageGradientScope } from "@/pageGradient/PageGradient";
 import { PERF_ENABLED, perfMark, registerPerfMeta } from "@/perf/perf";
 import { useThemeColor } from "@/theme/useThemeColor";
 
-import { useTabEntryStyle } from "./tabEntry";
 import { attachedOnUi, coveredOnUi, shownOnUi } from "./uiTabSwitch";
 
 /**
@@ -278,40 +277,6 @@ function TabShown({ focused, children }: { focused: boolean; children: ReactNode
   return children;
 }
 
-const AnimatedScreen = createAnimatedComponent(Screen);
-
-/**
- * Whether the tab [name] takes the entry motion (`useTabEntry`). Not one kept in the window
- * and hidden by its own opacity (`overlay`, #1566): the motion sets its screen's opacity, and
- * the slide's start would bring it into sight under the tab showing. It shows at once.
- */
-export const tabSlides = (name: string, screens: TabScreens = TAB_SCREENS): boolean =>
-  screens.detach || !(isTab(name) ? overlaidTab(screens, name) : screens.keepLayout);
-
-/**
- * A tab's screen, which takes the entry motion when [entering] names the tab arriving
- * (`useTabEntry`). The screen itself moves, not a view in it: a hidden tab's content is
- * frozen, and a frozen view stops following the motion, so it couldn't be at the slide's start
- * before the commit that shows it.
- */
-function TabScreen({
-  entering,
-  style,
-  ...screen
-}: ComponentProps<typeof Screen> & { entering: string }) {
-  const entered = useTabEntryStyle(entering);
-  return <AnimatedScreen {...screen} style={[style, entered]} />;
-}
-
-/** The screen of a tab that takes no entry motion (`tabSlides`). */
-function RestingTabScreen({
-  entering,
-  ...screen
-}: ComponentProps<typeof Screen> & { entering: string }) {
-  void entering;
-  return <Screen {...screen} />;
-}
-
 type TabDescriptor = Parameters<RenderTab>[0];
 
 // expo-router's copy of react-navigation keeps a route's nested state under this private symbol.
@@ -448,8 +413,6 @@ export const renderTabScreens =
     // In the native container (the other tabs detach), a screen can't take touches' choice: an
     // overlaid Home is hidden by a view inside it, there whether it shows or not.
     const covered = inWindow && screens.detach;
-    // The same component for a tab all session, so its screen is never built again for this.
-    const TabScreenView = tabSlides(name, screens) ? TabScreen : RestingTabScreen;
     const content = covered ? (
       <View style={[styles.cover, overlaid && styles.unseen]} collapsable={false} {...hiding}>
         {tabContent}
@@ -459,8 +422,7 @@ export const renderTabScreens =
     );
     return (
       <TabShown key={descriptor.route.key} focused={isFocused}>
-        <TabScreenView
-          entering={name}
+        <Screen
           enabled={screens.detach}
           // Without `detach`, react-native-screens hides an inactive screen with `display: none`;
           // an overlaid one stays active, hidden only by its opacity. In the native container an
@@ -484,7 +446,7 @@ export const renderTabScreens =
           ) : (
             content
           )}
-        </TabScreenView>
+        </Screen>
       </TabShown>
     );
   };

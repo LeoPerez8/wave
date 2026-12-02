@@ -102,9 +102,7 @@ const [{ default: TabsLayout }, { useRememberedPathReads }] = await loadWithStub
     `export const TabBar = () => { ${t}.chromeRenders++; return null; };`,
   ),
   "@/chrome/tabEntry": stubModule(
-    `import { createContext } from ${react};
-       const entry = { motion: {}, pose: () => {}, enter: () => {}, rest: () => {}, committing: () => {} };
-       export const TabEntryMotionContext = createContext(null);
+    `const entry = { style: {}, enter: () => {} };
        export const useTabEntry = () => entry;`,
   ),
   // As the app keeps them: every tab visited, the same list while it holds the same tabs.
@@ -112,7 +110,6 @@ const [{ default: TabsLayout }, { useRememberedPathReads }] = await loadWithStub
     `import { useState } from ${react};
        export const TAB_SCREENS = { detach: false, retain: 3 };
        export const renderTabScreens = () => () => null;
-       export const tabSlides = () => true;
        const none = [];
        export const useAttachedTabs = () => none;
        export const useAttachedOnUi = () => {};

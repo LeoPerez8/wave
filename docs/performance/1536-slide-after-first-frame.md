@@ -89,12 +89,6 @@ of two runs each:
   280 ms timing on the next one, once the first is drawn. A newer tap's entry takes over one still
   waiting. The slide's finish callback still ends the tab switch's timing. Test:
   `chrome/tabEntry.test.ts`, with fake UI frames.
-  Later (#1653), the slide's start moved: set in the commit showing the tab, it reached the
-  screen only after that commit was mounted (Reanimated holds its updates back between React
-  Native's commit and its mount), so a tab whose return is heavy was drawn at rest, jumped back
-  and slid in again (Home, on a weak phone with Full glass on). Each tab's screen now takes the
-  motion, and the tapped tab takes the start when its switch goes out (`pose`), while hidden. A
-  tab whose commit went out before a UI frame held the start shows at once, with no slide.
 - The native UI frame counter (`modules/wave-native`, `log/TransitionFrames.kt`) takes a mark,
   `markTimingFrames(id, atMs)`, at the UI frame the slide starts on (Reanimated's frame timestamp,
   Choreographer's clock as the counter's own), and counts apart the gaps that began at or after it.
