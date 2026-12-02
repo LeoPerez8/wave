@@ -7,6 +7,8 @@ import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
 import { parseTabScreens } from "@wave/core";
 
+import { useScreenKey } from "../lib/screenKey.ts";
+
 import { loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts";
 
 // A tab switch hands every kept tab to the tab renderer again: expo-router's `TabSlot` renders
@@ -21,6 +23,8 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const harness = {
   screens: [] as string[],
+  /** Each tab screen's render: its name and the screen key it read. */
+  keys: [] as [string, string | undefined][],
   /** The tabs whose screen is frozen now. */
   frozen: new Set<string>(),
   frozenNow: (): string[] => KEPT.filter((name) => harness.frozen.has(name)),
@@ -94,6 +98,7 @@ type NavigatorState = { readonly index: number; readonly routes: readonly TabRou
 /** A tab's screen: counts its renders. */
 function TabScreen({ name, nested }: { name: string; nested: NestedState | undefined }) {
   harness.screens.push(name);
+  harness.keys.push([name, useScreenKey()]);
   return createElement("screen", { name, depth: nested?.routes.length ?? 1 });
 }
 
@@ -613,5 +618,21 @@ test("under ui-switch nested routes and a re-tap's pop work as before (#1601)", 
     assert.equal(tabs.depth("library"), 1);
   } finally {
     await tabs.close();
+  }
+});
+
+test("each kept tab's screen reads its own route's key, shown or hidden (#1658)", async () => {
+  for (const screens of [undefined, WEAK, UI_SWITCH]) {
+    harness.keys.length = 0;
+    const tabs = await mount(screens, ["index", "library"]);
+    try {
+      assert.deepEqual(Object.fromEntries(harness.keys), {
+        index: "index-key",
+        library: "library-key",
+        albums: "albums-key",
+      });
+    } finally {
+      await tabs.close();
+    }
   }
 });

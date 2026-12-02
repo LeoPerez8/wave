@@ -1,12 +1,12 @@
 import { parseTabScreens } from "@wave/core";
 import { useNavigation } from "expo-router";
-import { NavigationRouteContext } from "expo-router/build/react-navigation/core/NavigationProvider";
 import { createContext, useContext, useMemo } from "react";
 import { AppState } from "react-native";
 
 import { isNowPlayingShown, onNowPlayingShownChange } from "@/nowPlaying/sheet";
 
 import { leavingScreen } from "./leavingScreen";
+import { useScreenKey } from "./screenKey";
 import {
   notLeaving,
   sightAfterFrame,
@@ -52,8 +52,10 @@ const notCovered: SightCondition = {
 export const useScreenSight = (): ScreenSight => {
   const navigation = useNavigation();
   const coverable = useContext(CoveredByNowPlaying);
-  // The screen's route: undefined outside any screen (an overlay above the navigator).
-  const key = useContext(NavigationRouteContext)?.key;
+  // The screen's key: undefined outside any screen (an overlay above the navigator). Not read
+  // from the navigator's route context: the route objects around a screen are new on every
+  // navigation, and reading it rendered every screen following its sight for each one (#1658).
+  const key = useScreenKey();
   return useMemo(() => {
     const focused: SightCondition = {
       holds: () => navigation.isFocused(),
