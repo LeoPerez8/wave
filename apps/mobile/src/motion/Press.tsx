@@ -42,6 +42,7 @@ import { useLongPressDelayMs } from "@/settings/longPressDelay";
 
 import { cancelHeldTouch, holdTouch, moveHeldTouch, releaseHeldTouch } from "./heldTouch";
 import { measurePressed, type Measurable } from "./measureRect";
+import { opensOnlyMenu } from "./menuLongPress";
 import { listenForAnchoredMenu } from "./menuRequest";
 import { runPressedAt, type PreparedHold } from "./pressedRect";
 import { HandOverPress } from "./pressHandle";
@@ -91,7 +92,8 @@ type Props = Omit<PressableProps, "children" | "style"> & {
   /**
    * Its long press only opens a card (#1611): once the finger rests, `Press` runs [onLongPress]
    * early, its card prepared hidden, and the UI thread shows it at the delay. `Press` gives the
-   * long press's haptic itself, at the delay.
+   * long press's haptic itself, at the delay. An [onLongPress] marked by `menuLongPress` does
+   * the same without it (#1645).
    */
   preparesMenu?: boolean;
   /**
@@ -204,7 +206,7 @@ export function Press({
   onMenuRequest,
   highlighted = false,
   highlightAs,
-  preparesMenu = false,
+  preparesMenu: preparesMenuProp = false,
   onTouchStart,
   onTouchMove,
   onTouchEnd,
@@ -215,6 +217,8 @@ export function Press({
   ...rest
 }: Props) {
   const longPressDelay = useLongPressDelayMs();
+  // A handler marked as only opening a menu prepares it too (#1645).
+  const preparesMenu = preparesMenuProp || opensOnlyMenu(onLongPress);
   const reduceMotion = useReducedMotion();
   // The animation mounts on the first touch or highlight and stays (`PressMotionSlot`).
   const armMotion = useRef<(() => void) | null>(null);
