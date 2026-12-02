@@ -96,6 +96,10 @@ import {
   keyFollowArtists,
   type FollowReleaseCache,
 } from "@wave/client/db/followReleases";
+import {
+  keyPlaylistMatchTitles,
+  playlistEntriesKeyed,
+} from "@wave/client/db/playlistMatchTitles";
 import type { ArtworkPalette, FollowRelease, LeavingSong } from "@wave/core";
 import type { FollowedArtist, FollowLevel } from "@wave/core";
 import {
@@ -486,7 +490,13 @@ import {
   candidateRadioCounts,
   selectCandidateCatalog,
 } from "@wave/client/db/candidateCatalog";
-import { hasUnscannedRoot, saveBatch, type SavedBatch } from "@wave/client/db/save";
+import {
+  hasUnscannedRoot,
+  pruneLeftBy,
+  saveBatch,
+  selectFiledUnder,
+  type SavedBatch,
+} from "@wave/client/db/save";
 
 import {
   selectKnownFiles,
@@ -631,6 +641,17 @@ export class LibraryStore extends Context.Service<
       options?: { readonly linkEntries?: boolean },
     ) => Effect.Effect<SavedBatch, LibraryStoreError>;
     /**
+     * Saves the index entries of files whose tags Wave just wrote (a download's
+     * fill-in), as `saveBatch` without linking playlist entries (titles, artists
+     * and lengths are as they were), then drops the album, genre and artists the
+     * new tags left without songs, by index rather than over the whole Library
+     * (#1661).
+     */
+    readonly saveTagEdit: (
+      tracks: readonly IndexedTrack[],
+      artwork: readonly IndexedArtwork[],
+    ) => Effect.Effect<SavedBatch, LibraryStoreError>;
+    /**
      * Turns playlists' YT Music entries the Library now has into its songs, in
      * the same place, matched against the whole Library; a scan runs it once
      * when it ends. Keeps the entries' revision it left (`playlistLinkRevisions`).
@@ -645,6 +666,11 @@ export class LibraryStore extends Context.Service<
     readonly linkDownloadedEntries: (
       trackIds: readonly number[],
     ) => Effect.Effect<number, LibraryStoreError>;
+    /**
+     * Whether every playlist entry has its match title (#1661): a download's save then links in
+     * its transaction, reading only its songs' entries; until then `linkDownloadedEntries`.
+     */
+    readonly playlistEntriesKeyed: Effect.Effect<boolean, LibraryStoreError>;
     /**
      * Reads the Library's credits off the JS thread and builds their splitter in steps, so
      * a scan's first save doesn't (#1436); nothing once a save has.
@@ -1173,6 +1199,13 @@ export class LibraryStore extends Context.Service<
      * until then the follow cards' read checks the rows not keyed yet by name.
      */
     readonly keyFollowArtists: (
+      turn: () => Promise<void>,
+    ) => Effect.Effect<void, LibraryStoreError>;
+    /**
+     * Keys the playlist entries from before match titles (#1661) in slices, taking [turn] between
+     * them; until then a download's link reads the entries not keyed yet as well.
+     */
+    readonly keyPlaylistMatchTitles: (
       turn: () => Promise<void>,
     ) => Effect.Effect<void, LibraryStoreError>;
     /** The ids of every starred track. */
@@ -2027,6 +2060,17 @@ const make = Effect.gen(function* () {
         saveBatch(db, splits, tracks, artworkRows, moves, Date.now(), options),
       ).pipe(Effect.tap(() => Effect.sync(() => publishSavedRecordings(tracks)))),
 
+    saveTagEdit: (tracks, artworkRows) =>
+      writeAttempt("save written tags", () => {
+        const paths = tracks.map((track) => track.path);
+        const before = selectFiledUnder(db, paths);
+        const saved = saveBatch(db, splits, tracks, artworkRows, [], Date.now(), {
+          linkEntries: false,
+        });
+        db.transaction((tx) => pruneLeftBy(tx, splits, paths, before));
+        return saved;
+      }).pipe(Effect.tap(() => Effect.sync(() => publishSavedRecordings(tracks)))),
+
     // The whole Library's link reads off the JS thread and matches in steps; its write runs the
     // whole link again only if playlists' entries changed in between (#1436). It keeps the
     // revision it left, so a later process's scan that changed nothing doesn't link (#1529).
@@ -2079,6 +2123,10 @@ const make = Effect.gen(function* () {
               ),
             );
           }),
+
+    playlistEntriesKeyed: attempt("read whether playlist entries are keyed", (db) =>
+      playlistEntriesKeyed(db),
+    ),
 
     playlistLinkRevisions: attempt("read the playlists' revision", (db) =>
       selectPlaylistLinkRevisions(db),
@@ -2493,6 +2541,12 @@ const make = Effect.gen(function* () {
       Effect.tryPromise({
         try: () => keyFollowArtists(db, turn),
         catch: (cause) => new LibraryStoreError({ operation: "key followed artists", cause }),
+      }),
+    keyPlaylistMatchTitles: (turn) =>
+      Effect.tryPromise({
+        try: () => keyPlaylistMatchTitles(db, turn).then(() => undefined),
+        catch: (cause) =>
+          new LibraryStoreError({ operation: "key playlist match titles", cause }),
       }),
 
     favoriteTrackIds: attempt("read favorites", (db) => selectFavoriteTrackIds(db)),

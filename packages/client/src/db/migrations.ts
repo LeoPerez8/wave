@@ -1536,6 +1536,24 @@ const m0072 = `ALTER TABLE artists ADD COLUMN follow_key text;
 --> statement-breakpoint
 CREATE INDEX artists_follow_key_idx ON artists(follow_key);`;
 
+// #1661: each streamed entry's match title (Core's \`recordingMatchTitle\`), so a download's link
+// reads only the entries its songs can be instead of every one. Core's normalisation folds accents,
+// which SQL can't, so rows from before stay null until \`keyPlaylistMatchTitles\` keys them in slices
+// after launch; the column add and the index over null keys stay cheap on a large Library. The
+// trigger clears a title a writer left stale (\`yt_song\` took another title without it), and a
+// null title is read as unkeyed, so no writer can make a link miss.
+const m0073 = `ALTER TABLE playlist_items ADD COLUMN match_title text;
+--> statement-breakpoint
+CREATE INDEX playlist_items_match_title_idx ON playlist_items (match_title) WHERE yt_song IS NOT NULL;
+--> statement-breakpoint
+CREATE TRIGGER playlist_items_match_title_stale AFTER UPDATE OF yt_song ON playlist_items
+WHEN NEW.match_title IS NOT NULL AND NEW.match_title IS OLD.match_title
+  AND (CASE WHEN json_valid(NEW.yt_song) THEN json_extract(NEW.yt_song, '$.title') END)
+    IS NOT (CASE WHEN json_valid(OLD.yt_song) THEN json_extract(OLD.yt_song, '$.title') END)
+BEGIN
+  UPDATE playlist_items SET match_title = NULL WHERE id = NEW.id;
+END;`;
+
 const m0068 = `ALTER TABLE playlist_items ADD COLUMN added_by text;
 --> statement-breakpoint
 ALTER TABLE playlist_items ADD COLUMN library_entry text;
@@ -1666,6 +1684,7 @@ export default {
       { idx: 70, when: 1_797_854_400_000, tag: "0070_dj_mood_failures", breakpoints: true },
       { idx: 71, when: 1_797_940_800_000, tag: "0071_quiet_kept_triggers", breakpoints: true },
       { idx: 72, when: 1_798_027_200_000, tag: "0072_artist_follow_keys", breakpoints: true },
+      { idx: 73, when: 1_798_113_600_000, tag: "0073_playlist_match_titles", breakpoints: true },
     ],
   },
   migrations: {
@@ -1742,5 +1761,6 @@ export default {
     m0070,
     m0071: mQuietKeptTriggers,
     m0072,
+    m0073,
   },
 };

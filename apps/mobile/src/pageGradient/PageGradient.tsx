@@ -44,7 +44,7 @@ export function PageGradientScope({ children }: { children: ReactNode }) {
 
 /** A stack's `screenLayout`: each screen's render cost (`screenCostLayout`) in its own scope. */
 export const pageScreenLayout = (props: {
-  route: { name: string };
+  route: { name: string; key: string };
   children: ReactElement;
 }): ReactElement => <PageGradientScope>{screenCostLayout(props)}</PageGradientScope>;
 
