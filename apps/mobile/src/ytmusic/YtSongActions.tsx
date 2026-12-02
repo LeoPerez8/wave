@@ -1,14 +1,13 @@
 import { beginTiming } from "@/lib/timing";
 import { currentLocalisation } from "@/localisation/localisation";
 import {
-  isDisliked,
   menuLayout,
   streamedArtistLink,
   shownSwipeEntry,
   swipesChoose,
-  ytDownloadActions,
-  ytSongActions,
   ytSongCredit,
+  ytSongMenu,
+  type YtDownloadStatus,
   type SwipeSettings,
   type FavoriteSource,
   type PlaylistPlace,
@@ -19,15 +18,12 @@ import {
   type YtSongActionOptions,
 } from "@wave/core";
 import * as Haptics from "expo-haptics";
-import { usePathname } from "expo-router";
-import { useState } from "react";
 import { Text, View } from "react-native";
 
 import { Artwork } from "@/catalog/Artwork";
 import { CELL } from "@/catalog/grid";
 import { followStreamedArtistLink } from "@/library/ArtistChoice";
-import { useYtSongStarred, ytSongStarredNow } from "@/library/favorites";
-import { useDislikedSongs } from "@/library/dislikes";
+import { ytSongStarredNow } from "@/library/favorites";
 import { dislikeFailed, dislikeSongs, ytSongDislikedNow } from "@/library/dislikeSongs";
 import { starSongs } from "@/library/starSongs";
 import { openReleaseDate, releaseDateMenuLabel } from "@/library/ReleaseDateSheet";
@@ -36,11 +32,13 @@ import type { ArtistRow } from "@wave/client";
 import { openAddToPlaylist } from "@/library/PlaylistSheets";
 import { removePlaylistItems } from "@/library/playlists";
 import { currentPath } from "@/library/routes";
+import { readSongStates, songStatesRead } from "@/library/songStates";
 import { pressedMenuAllowed, pressedRect } from "@/motion/pressedRect";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import { CardHeading } from "@/overlay/CardHeading";
 import { MenuChoices, type MenuChoice, type PlayCardChoice } from "@/overlay/MenuChoices";
 import { followUp, openOverlay } from "@/overlay/overlay";
+import { entriesOnce } from "@/playback/menuOnce";
 import { addYtToQueue, playYtNext } from "@/playback/actions";
 import { startMagicQueueFromStream } from "@/playback/magicQueueStart";
 import type { MenuOptions } from "@/playback/ActionsMenu";
@@ -49,23 +47,13 @@ import { showError } from "@/overlay/alert";
 import { openRelated } from "@/nowPlaying/openRelated";
 import { openSleepTimer } from "@/nowPlaying/SleepTimer";
 import { swipeSettingsNow } from "@/settings/swipeActions";
-import { ytMusicEnabled, useYtMusicEnabled } from "@/settings/ytMusic";
+import { ytMusicEnabled } from "@/settings/ytMusic";
 import { shareStreamedSong } from "@/share/songShare";
 
-import {
-  currentLibraryFinder,
-  useLibraryFinder,
-  useLoadedInLibrary,
-  type FindInLibrary,
-} from "./libraryFinder";
+import { currentLibraryFinder, knownLibraryFinder, type FindInLibrary } from "./libraryFinder";
 import { openYtAlbum, ytAlbumPageHere } from "./routes";
-import { streamedArtistContextNow, useStreamedArtistLink } from "./streamedArtist";
-import {
-  cancelYtDownload,
-  downloadYtSong,
-  useYtDownloadStatus,
-  ytDownloadStatusNow,
-} from "./YtDownloads";
+import { streamedArtistContextNow } from "./streamedArtist";
+import { cancelYtDownload, downloadYtSong, ytDownloadStatusNow } from "./YtDownloads";
 
 /** Where the menu was opened: a playlist's entry offers Remove from Playlist. */
 export interface YtSongMenuOptions extends MenuOptions {
@@ -82,23 +70,29 @@ export interface YtSongMenuOptions extends MenuOptions {
 export const openYtSongActions = (song: NativeYtSong, options: YtSongMenuOptions = {}): void => {
   const anchor = pressedRect();
   const allowed = pressedMenuAllowed();
-  // The row stays highlighted meanwhile: the card opens inside the follow-up.
+  // The row stays highlighted meanwhile: the card opens inside the follow-up, once the stars
+  // and dislikes it plans from have been read.
   void followUp(() =>
-    Promise.resolve().then(() => {
+    (songStatesRead() ? Promise.resolve() : readSongStates()).then(() => {
       if (!allowed()) return;
+      // The card's close, given once it renders (its `render` runs once per open).
+      let close: () => void = nothing;
+      const menu = ytSongMenuOnce(song, options, () => close());
       openOverlay({
         label: song.title,
         anchor,
-        render: (close) => (
-          <YtSongActionsMenu
-            song={song}
-            playlistItem={options.playlistItem}
-            onSelect={options.onSelect}
-            playing={options.playing}
-            extraEntries={options.extraEntries}
-            close={close}
-          />
-        ),
+        keepsContent: true,
+        render: (closeCard) => {
+          close = closeCard;
+          return (
+            <YtSongActionsMenu
+              song={song}
+              menu={menu}
+              extraEntries={options.extraEntries}
+              close={closeCard}
+            />
+          );
+        },
       });
     }),
   );
@@ -130,26 +124,143 @@ type Entry =
   | { readonly kind: "star"; readonly action: "favorite" | "unfavorite" }
   | { readonly kind: "dislike"; readonly action: "dislike" | "removeDislike" };
 
-const songEntries = (
+const menuEntries = (
   artists: StreamedArtistLink<ArtistRow> | undefined,
   options: YtSongActionOptions,
+  download: YtDownloadStatus | null,
+  inLibrary: boolean,
 ): Entry[] =>
-  ytSongActions(artists, options).map((entry): Entry => {
+  ytSongMenu(artists, options, download, inLibrary).map((entry): Entry => {
     switch (entry.action) {
       case "goToAlbum":
-        return { kind: "album", ...entry };
+        return { kind: "album", action: entry.action, album: entry.album };
       case "goToArtist":
-        return { kind: "artist", ...entry };
+        return { kind: "artist", action: entry.action, artists: entry.artists };
       case "favorite":
       case "unfavorite":
         return { kind: "star", action: entry.action };
       case "dislike":
       case "removeDislike":
         return { kind: "dislike", action: entry.action };
+      case "download":
+      case "cancelDownload":
+      case "retryDownload":
+        return { kind: "download", action: entry.action };
       default:
         return { kind: "queue", action: entry.action };
     }
   });
+
+/** What a YT Music song's menu or swipe plans from, besides the stores as they are now. */
+interface YtSongPlan {
+  readonly playlistItem: PlaylistPlace | undefined;
+  readonly selectable: boolean;
+  readonly playing?: boolean | undefined;
+  readonly ytMusic: boolean;
+  /** Its artists' link; left out, no Go to Artist. */
+  readonly artists: StreamedArtistLink<ArtistRow> | undefined;
+  /** Its download entries are planned (a swipe plans them only when it can run Download). */
+  readonly downloads: boolean;
+}
+
+/**
+ * [song]'s entries planned from the stores as they are now, unfollowed: its star and dislike
+ * (as the Library song it is by now too), its download, and the route at [at]. A song's menu
+ * plans with it as it opens and again at each tap (#1643); a row's swipe, as it runs.
+ */
+const ytSongPlanNow = (
+  song: NativeYtSong,
+  { playlistItem, selectable, playing, ytMusic, artists, downloads }: YtSongPlan,
+  find: FindInLibrary,
+  at: string,
+  inLibrary: boolean,
+): Entry[] => {
+  const entries = menuEntries(
+    artists,
+    {
+      inPlaylist: playlistItem !== undefined,
+      favorite: ytSongStarredNow(song.videoId, find(song)),
+      disliked: ytSongDislikedNow(song.videoId, find(song)),
+      album: song.albumId,
+      // Go to Album leaves out the YT Music album page you're on.
+      ytAlbumHere: ytAlbumPageHere(at),
+      ytMusic,
+      selectable,
+      playing,
+    },
+    ytDownloadStatusNow(song.videoId),
+    inLibrary,
+  );
+  return downloads ? entries : entries.filter(({ kind }) => kind !== "download");
+};
+
+/** A YT Music song's menu, planned once as it opens: its cards and entries, and their taps. */
+interface YtSongMenu {
+  readonly cards: readonly PlayCardChoice[];
+  readonly entries: readonly MenuChoice[];
+  /** YT Music on as it opened: the artwork is YouTube's only then. */
+  readonly ytMusic: boolean;
+}
+
+const nothing = (): void => undefined;
+
+/**
+ * [song]'s menu worked out once, from what's in memory as it opens (#1643): nothing it shows
+ * follows a store, so no entry joins, leaves or moves after its first frame. Until the Library
+ * is first read a streamed song is none of its songs, and taken as in it, so Download never
+ * shows only to go away. Each tap plans the menu again from the state then, with the Library
+ * read, and runs its own entry as planned then (`entriesOnce`).
+ */
+const ytSongMenuOnce = (
+  song: NativeYtSong,
+  { playlistItem, onSelect, playing }: YtSongMenuOptions,
+  finish: () => void,
+): YtSongMenu => {
+  // A playlist's entry opens this menu with YT Music off too: then nothing is asked of YouTube.
+  const ytMusic = ytMusicEnabled();
+  const plan = (artists: StreamedArtistLink<ArtistRow> | undefined): YtSongPlan => ({
+    playlistItem,
+    selectable: onSelect !== undefined,
+    playing,
+    ytMusic,
+    artists,
+    downloads: true,
+  });
+  // Its artists open integrated: their Library page, else the YouTube Music artist page. Kept
+  // as the menu opened with them, so Go to Artist runs as it was shown.
+  const artists = streamedArtistLink(song.artists ?? [], streamedArtistContextNow());
+  const known = knownLibraryFinder();
+  if (known === null) void currentLibraryFinder().catch(() => {});
+  const openFind: FindInLibrary = known ?? (() => null);
+  const inLibrary = known === null || known(song) !== null;
+  const planned = ytSongPlanNow(song, plan(artists), openFind, currentPath(), inLibrary);
+  const once = entriesOnce<Entry>({
+    open: () => planned,
+    tap: () =>
+      currentLibraryFinder().then((find) => ({
+        entries: ytSongPlanNow(song, plan(artists), find, currentPath(), find(song) !== null),
+        run: (entry: Entry) => run(entry, song, { find, playlistItem, onSelect }, "menu"),
+      })),
+    finish,
+    failed: (error: unknown) =>
+      showError(currentLocalisation().strings.playbackText.couldntLoadTheSong, error),
+  });
+  const press = (entry: Entry) => once.find((one) => one.entry === entry)?.press ?? nothing;
+  // Play Next and Add to Queue are its cards; a tap already plays it (Core's `menuLayout`).
+  const layout = menuLayout("ytSong", planned);
+  return {
+    cards: layout.cards.flatMap((card): PlayCardChoice[] => {
+      const entry = planned.find(({ action }) => action === card);
+      return entry === undefined ? [] : [{ action: card, onPress: press(entry) }];
+    }),
+    entries: layout.list.flatMap((entry): MenuChoice[] =>
+      "kind" in entry
+        ? [{ action: entry.action, label: label(entry, song, openFind), onPress: press(entry) }]
+        : [],
+    ),
+    ytMusic,
+  };
+};
 
 /**
  * The entry's label in the app's language (the menu is built as it opens); Release Date says
@@ -255,84 +366,24 @@ const run = (
 
 /**
  * The menu card: the song as its row shows it (unless that row is highlighted),
- * then its entries, like a Library song's menu.
+ * then its entries, like a Library song's menu. Its [menu] was worked out as it opened
+ * (`ytSongMenuOnce`): it reads nothing and follows nothing while it shows.
  */
 function YtSongActionsMenu({
   song,
-  playlistItem,
-  onSelect,
-  playing,
+  menu,
   extraEntries = [],
   close,
 }: {
-  extraEntries?: readonly MenuChoice[] | undefined;
   song: NativeYtSong;
-  playlistItem: PlaylistPlace | undefined;
-  onSelect: (() => void) | undefined;
-  /** The song is the one playing: Sleep Timer instead of Play Next and Add to Queue. */
-  playing: boolean | undefined;
+  menu: YtSongMenu;
+  extraEntries?: readonly MenuChoice[] | undefined;
   close: () => void;
 }) {
-  const status = useYtDownloadStatus(song.videoId);
-  const find = useLibraryFinder();
-  // A song downloaded earlier and since deleted from the Library can be downloaded again
-  // (taken as still there until the Library has been read).
-  const inLibrary = useLoadedInLibrary()(song);
-  // Starred as its pending favorite, or as the Library song it is by now.
-  const track = find(song);
-  const favorite = useYtSongStarred(song.videoId, track);
-  // Disliked by its video, or as the Library song it is by now.
-  const disliked = isDisliked(useDislikedSongs(), { id: track?.id, videoId: song.videoId });
-  // Its artists open integrated: their Library page, else the YouTube Music artist page.
-  // Kept as the menu opened with it, so Go to Artist never appears while it's shown.
-  const link = useStreamedArtistLink(song.artists);
-  const [artists] = useState(link);
-  // A playlist's entry opens this menu with YT Music off too: then nothing is asked of YouTube.
-  const ytMusic = useYtMusicEnabled();
-  // Go to Album leaves out the YT Music album page you're on.
-  const ytAlbumHere = ytAlbumPageHere(usePathname());
-  const entries: Entry[] = [
-    ...songEntries(artists, {
-      inPlaylist: playlistItem !== undefined,
-      favorite,
-      disliked,
-      album: song.albumId,
-      ytAlbumHere,
-      ytMusic,
-      selectable: onSelect !== undefined,
-      playing,
-    }),
-    ...ytDownloadActions(status, { inLibrary }).map((action): Entry => ({
-      kind: "download",
-      action,
-    })),
-  ];
-  const choose = (entry: Entry) => () => {
-    close();
-    run(entry, song, { find, playlistItem, onSelect }, "menu");
-  };
-  // Play Next and Add to Queue are its cards; a tap already plays it (Core's `menuLayout`).
-  const layout = menuLayout("ytSong", entries);
-  const cards = layout.cards.flatMap((card): PlayCardChoice[] => {
-    const entry = entries.find(({ action }) => action === card);
-    return entry === undefined ? [] : [{ action: card, onPress: choose(entry) }];
-  });
-  const list = layout.list.flatMap((entry): MenuChoice[] =>
-    "kind" in entry
-      ? [
-          {
-            action: entry.action,
-            label: label(entry, song, find),
-            onPress: choose(entry),
-          },
-        ]
-      : [],
-  );
-
   return (
     <>
       <CardHeading>
-        <Artwork uri={ytMusic ? (song.artworkUrl ?? undefined) : undefined} size={CELL * 5} />
+        <Artwork uri={menu.ytMusic ? (song.artworkUrl ?? undefined) : undefined} size={CELL * 5} />
         <View className="flex-1">
           <Text numberOfLines={1} className="font-sans text-body font-medium text-foreground">
             {song.title}
@@ -343,9 +394,9 @@ function YtSongActionsMenu({
         </View>
       </CardHeading>
       <MenuChoices
-        cards={cards}
+        cards={menu.cards}
         entries={[
-          ...list,
+          ...menu.entries,
           ...extraEntries.map((entry) => ({
             ...entry,
             onPress: () => {
@@ -406,23 +457,17 @@ const ytSongSwipeEntries = (
   inLibrary: boolean,
 ): Entry[] => {
   const artists = swipesChoose(settings, "goToArtist") ? streamedArtistContextNow() : undefined;
-  return [
-    ...songEntries(
-      artists === undefined ? undefined : streamedArtistLink(song.artists ?? [], artists),
-      {
-        inPlaylist: playlistItem !== undefined,
-        favorite: ytSongStarredNow(song.videoId, find(song)),
-        disliked: ytSongDislikedNow(song.videoId, find(song)),
-        album: song.albumId,
-        ytAlbumHere: ytAlbumPageHere(at),
-        ytMusic,
-        selectable: false,
-      },
-    ),
-    ...(swipesChoose(settings, "download")
-      ? ytDownloadActions(ytDownloadStatusNow(song.videoId), { inLibrary }).map(
-          (action): Entry => ({ kind: "download", action }),
-        )
-      : []),
-  ];
+  return ytSongPlanNow(
+    song,
+    {
+      playlistItem,
+      selectable: false,
+      ytMusic,
+      artists: artists === undefined ? undefined : streamedArtistLink(song.artists ?? [], artists),
+      downloads: swipesChoose(settings, "download"),
+    },
+    find,
+    at,
+    inLibrary,
+  );
 };

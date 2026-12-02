@@ -162,6 +162,8 @@ export const createDislikeSet = (ports: DislikeSetPorts) => {
     },
     /** The disliked songs as known now, unfollowed; none before they're read. */
     now: (): DislikedSongs => state.get().keys,
+    /** Whether the dislikes have been read: `now` holds them all. */
+    loaded: (): boolean => state.get().loaded,
     /** How many dislikes are kept: a song counts once, whatever keys it has. */
     count: (): number => state.get().kept.size,
     subscribe: state.subscribe,
