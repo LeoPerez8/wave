@@ -166,8 +166,8 @@ interface HighlightPlace {
 const NOWHERE: HighlightPlace = { left: 0, top: 0, width: 0, height: 0, radius: 0 };
 
 /**
- * The entry under the sliding finger, washed with the menu's ink: one view in the list, placed
- * at the entry's measured rect ([place]) and faded in and out ([shown]) on the UI thread. It
+ * The entry under the sliding finger, washed with the menu's ink: one view in the list, moved
+ * onto the entry's measured rect ([place]) and shown, then faded out ([shown]), on the UI thread. It
  * doesn't render again while the finger moves.
  */
 export function SlideHighlight({
@@ -180,18 +180,19 @@ export function SlideHighlight({
   const ink = useThemeColor("foreground");
   const style = useAnimatedStyle(() => {
     const at = place.get();
+    // Moved by a transform: Reanimated sends only what changed, and a move between entries of one
+    // size changes no layout prop, so the UI thread draws it without laying the card out again.
     return {
-      left: at.left,
-      top: at.top,
       width: at.width,
       height: at.height,
       borderRadius: at.radius,
       opacity: shown.get() * HIGHLIGHT_WASH,
+      transform: [{ translateX: at.left }, { translateY: at.top }],
     };
   });
   return createElement(Animated.View, {
     pointerEvents: "none",
-    style: [{ position: "absolute", backgroundColor: ink }, style],
+    style: [{ position: "absolute", left: 0, top: 0, backgroundColor: ink }, style],
   });
 }
 

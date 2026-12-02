@@ -489,9 +489,10 @@ test("sliding over a long-press menu's entries renders no row and measures them 
   // The one highlight sits on the entry, in the list's own coordinates.
   const highlight = host.root.findByType(SlideHighlight as never).findByType("view" as never);
   const style = flatStyle(highlight);
+  // It moves by a transform, which the UI thread applies without laying the card out again.
   assert.deepEqual(
-    [style.position, style.left, style.top, style.width, style.height],
-    ["absolute", 0, 0, 412, 56],
+    [style.position, style.left, style.top, style.width, style.height, style.transform],
+    ["absolute", 0, 0, 412, 56, [{ translateX: 0 }, { translateY: 0 }]],
   );
   assert.ok((style.opacity as number) > 0);
   // It shows at once on each entry the finger reaches: no fade a weak phone draws frame by frame.
