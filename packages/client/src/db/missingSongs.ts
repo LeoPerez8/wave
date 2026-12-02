@@ -25,6 +25,7 @@ import { chunks } from "./chunks.ts";
 import { readCredits, type CreditSplits } from "./credits.ts";
 import type { LibraryDatabase } from "./database.ts";
 import { leavingSong, leavingSongColumns } from "./leavingSong.ts";
+import { storedMatchTitle } from "./playlistMatchTitles.ts";
 import { pruneOrphans, saveMissingSongs } from "./save.ts";
 import * as schema from "./schema.ts";
 import { stamped } from "./sync.ts";
@@ -374,11 +375,12 @@ const keepPlaylistEntries = (
       )
       .all();
     for (const song of songs) {
-      const entry = leavingSongEntry(leavingSong(song));
+      const ytSong = writePlaylistEntrySong(leavingSongEntry(leavingSong(song)));
       tx.update(playlistItems)
         .set({
           trackId: null,
-          ytSong: writePlaylistEntrySong(entry),
+          ytSong,
+          matchTitle: storedMatchTitle(ytSong),
           ...stamped(playlistItems, now),
         })
         .where(eq(playlistItems.trackId, song.id))
@@ -460,8 +462,9 @@ export const signOut = (db: LibraryDatabase, splits: CreditSplits): void => {
       const ytSong = song === undefined ? null : missingSongYtSong(song);
       if (ytSong === null) continue;
       // A change on this phone alone: it isn't stamped, so it goes nowhere.
+      const stored = writePlaylistYtSong(ytSong);
       tx.update(playlistItems)
-        .set({ trackId: null, ytSong: writePlaylistYtSong(ytSong) })
+        .set({ trackId: null, ytSong: stored, matchTitle: storedMatchTitle(stored) })
         .where(eq(playlistItems.id, entry.id))
         .run();
     }

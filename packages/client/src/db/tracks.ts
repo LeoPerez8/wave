@@ -9,6 +9,7 @@ import { chunks } from "./chunks.ts";
 import type { LibraryDatabase } from "./database.ts";
 import { decodedValues } from "./offThreadReads.ts";
 import { leavingSong, leavingSongColumns } from "./leavingSong.ts";
+import { storedMatchTitle } from "./playlistMatchTitles.ts";
 import * as schema from "./schema.ts";
 
 /** The ids in a `group_concat` of them ("3,7"), in order; none for null. */
@@ -350,8 +351,9 @@ const keepMemberEntries = (db: LibraryDatabase, which: SQL): void => {
     .where(which)
     .all();
   for (const entry of entries) {
+    const ytSong = writePlaylistEntrySong(leavingSongEntry(leavingSong(entry)));
     db.update(playlistItems)
-      .set({ trackId: null, ytSong: writePlaylistEntrySong(leavingSongEntry(leavingSong(entry))) })
+      .set({ trackId: null, ytSong, matchTitle: storedMatchTitle(ytSong) })
       .where(eq(playlistItems.id, entry.id))
       .run();
   }
