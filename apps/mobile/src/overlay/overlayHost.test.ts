@@ -438,3 +438,15 @@ test("a menu's content is built once per open, not on every render of its card (
   await layOut(veilOf(host), WINDOW.width, WINDOW.height + 80);
   assert.equal(built, opened + 1);
 });
+
+test("a menu's card fades in at its final size: no zoom under its glass (#1647)", async () => {
+  const host = await mount();
+  await openFromRow();
+  const card = host.root.find(
+    (node) => (node.type as unknown) === "view" && node.props.accessibilityLabel === "Song",
+  );
+  const style = flatStyle(card);
+  assert.equal(style.opacity, 1);
+  assert.equal(style.transform, undefined);
+  assert.equal(style.transformOrigin, undefined);
+});

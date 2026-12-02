@@ -31,7 +31,6 @@ import {
 import Animated, {
   Easing,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
@@ -82,9 +81,6 @@ const MAX_WIDTH = CELL * 56;
  * scales it with larger text. With less room it covers the row instead.
  */
 const MIN_ANCHORED_HEIGHT = CELL * 20;
-
-/** How much smaller a card starts before it grows into place. */
-const ENTER_SCALE = 0.94;
 
 /** The veil behind a card: the theme's scrim colour at a quarter strength. */
 const SCRIM_OPACITY = 0.25;
@@ -211,7 +207,6 @@ function OverlayCard({
   });
   const scrim = useThemeColor("scrim");
   const accent = useThemeColor("accent");
-  const reduceMotion = useReducedMotion();
   const card = useRef<ComponentRef<typeof View>>(null);
   const layer = useRef<ComponentRef<typeof View>>(null);
   const [cardHeight, setCardHeight] = useState<number | null>(null);
@@ -397,10 +392,9 @@ function OverlayCard({
   const veilStyle = useAnimatedStyle(() => ({
     opacity: Math.max(progress.get(), veilShown.get()),
   }));
-  const cardStyle = useAnimatedStyle(() => ({
-    opacity: progress.get(),
-    transform: [{ scale: reduceMotion ? 1 : ENTER_SCALE + (1 - ENTER_SCALE) * progress.get() }],
-  }));
+  // The card fades in at its final size, with no zoom under its glass (#1647). Reduce motion
+  // shows it at once: Reanimated's timing follows the system setting.
+  const cardStyle = useAnimatedStyle(() => ({ opacity: progress.get() }));
 
   return (
     <PerfProfiler id={CARD_RENDER_COST}>
@@ -475,10 +469,6 @@ function OverlayCard({
             overflow: "hidden",
             paddingHorizontal: OVERLAY_PADDING.horizontal,
             paddingVertical: OVERLAY_PADDING.vertical,
-            // An anchored card grows out of its row's edge.
-            ...(frame.side === undefined
-              ? {}
-              : { transformOrigin: frame.side === "below" ? "top" : "bottom" }),
           },
           cardStyle,
         ]}
