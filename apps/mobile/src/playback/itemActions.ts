@@ -28,14 +28,20 @@ import { followArtistLink, followStreamedArtistLink } from "@/library/ArtistChoi
 import { confirmDeleteSongs, confirmRemoveSongs } from "@/library/deleteSongs";
 import type { LinkRows } from "@wave/client/db/links";
 import { songHasFile, type ArtistRow, type SongRow } from "@wave/client";
-import { useLiveFavoriteIds, useLivePendingFavoriteVideos } from "@/library/favorites";
-import { useDislikedSongs } from "@/library/dislikes";
+import {
+  favoriteIdsNow,
+  pendingVideosNow,
+  useLiveFavoriteIds,
+  useLivePendingFavoriteVideos,
+} from "@/library/favorites";
+import { dislikedSongsNow, useDislikedSongs } from "@/library/dislikes";
 import { dislikeFailed, dislikeSongs } from "@/library/dislikeSongs";
 import { starSongs } from "@/library/starSongs";
 import { fixSongs } from "@/library/findLyricsAndGenre";
 import {
   readCollectionSongs,
   useAlbumsMissingSongs,
+  linkRowsAhead,
   useCollectionSongs,
   useLinkRows,
   type SongsCollection,
@@ -55,7 +61,7 @@ import {
   streamedReleaseSong,
   type ReleaseDateSong,
 } from "@/library/releaseSong";
-import { openAlbum } from "@/library/routes";
+import { currentPath, openAlbum } from "@/library/routes";
 import { openRelated } from "@/nowPlaying/openRelated";
 import { openSleepTimer } from "@/nowPlaying/SleepTimer";
 import { showError } from "@/overlay/alert";
@@ -80,6 +86,7 @@ import { shareLibrarySong, shareStreamedSong } from "@/share/songShare";
 import {
   cancelMissingSongDownload,
   downloadMissingSongs,
+  missingSongDownloadStatusNow,
   runMissingSongsDownloadAction,
   useMissingSongDownloadStatus,
   useMissingSongDownloadStatuses,
@@ -87,10 +94,11 @@ import {
 } from "@/ytmusic/YtDownloads";
 import {
   currentLibraryFinder,
+  knownLibraryFinder,
   useLibraryFinder,
   type FindInLibrary,
 } from "@/ytmusic/libraryFinder";
-import { useStreamedArtistContext } from "@/ytmusic/streamedArtist";
+import { streamedArtistContextNow, useStreamedArtistContext } from "@/ytmusic/streamedArtist";
 
 import {
   collectionSongFacts,
@@ -108,6 +116,7 @@ import {
   type TrackItem,
 } from "./actionTargets";
 import { addToQueue, playNext, queueDiscoverSongs } from "./actions";
+import { entriesOnce } from "./menuOnce";
 import { goToArtistPress } from "./goToArtistPress";
 import { startMagicQueue } from "./MagicQueue";
 import { runMagicQueueStart } from "./magicQueueStart";
@@ -451,6 +460,144 @@ export function useItemActions(
       : entry,
   );
 }
+
+/** What a song's menu planned from the stores as they are now (`planSongNow`) reads. */
+export interface SongPlanOptions {
+  readonly selectable: boolean;
+  readonly playing?: boolean | undefined;
+  /** YT Music on in Settings (Magic Queue, Related); left out, Core's default. */
+  readonly ytMusic?: boolean | undefined;
+  /** A missing song's download is read: a swipe reads it only when it can run Download. */
+  readonly downloads: boolean;
+  /** Streamed songs' artists are read: a swipe reads them only when it can run Go to Artist. */
+  readonly streamedArtists: boolean;
+  /** Starred YT Music songs waiting for their files; left out, none. */
+  readonly pending?: ReadonlySet<string> | undefined;
+}
+
+/**
+ * [target]'s song entries as its long-press menu plans them on the screen at [here] (Core's
+ * `itemActions`), from the stores as they are now, unfollowed: the stars, the dislikes, a
+ * missing song's download, streamed songs' artists and the Settings. A song's menu plans
+ * with it as it opens and again at each tap (#1643); a row's swipe, as it runs.
+ */
+export const planSongNow = (
+  target: ActionItems,
+  here: string,
+  find: FindInLibrary,
+  { selectable, playing, ytMusic, downloads, streamedArtists, pending }: SongPlanOptions,
+): readonly ItemActionEntry<ArtistRow>[] => {
+  const items = target.kind === "track" ? target.items : [];
+  const disliked = dislikedSongsNow();
+  // As `usePlan` marks them: a YT Music song the Library has is its song.
+  const facts = targetFacts(target, favoriteIdsNow(), find, pending).map(
+    (fact, index): ActionItem => {
+      const item = items[index];
+      if (item === undefined || isUnsearchedTrack(item)) return fact;
+      return {
+        ...fact,
+        disliked: isDisliked(
+          disliked,
+          isLibraryTrack(item)
+            ? { id: item.song.id }
+            : { id: find(item.ytSong)?.id, videoId: item.ytSong.videoId },
+        ),
+      };
+    },
+  );
+  return itemActions<ArtistRow>({
+    kind: "track",
+    ...(ytMusic === undefined ? {} : { ytMusic }),
+    items: downloads
+      ? facts.map((fact, index): ActionItem => {
+          const item = items[index];
+          return fact.missing === true && item !== undefined && isLibraryTrack(item)
+            ? { ...fact, download: missingSongDownloadStatusNow(item.song.id) }
+            : fact;
+        })
+      : facts,
+    surface: "menu",
+    selectable,
+    onlineLookups: lyricsAndGenreLookupsEnabled(),
+    here,
+    streamedArtists:
+      streamedArtists && hasStreamedSongs(target) ? streamedArtistContextNow() : undefined,
+    playing,
+  });
+};
+
+/** Whether [target]'s menu is one song's, worked out once as it opens (`songMenuActions`). */
+export const isSongMenu = (target: ActionItems): boolean =>
+  target.kind === "track" && target.items.length === 1 && target.readOnAction !== true;
+
+const nothing = (): void => undefined;
+
+/**
+ * A song's long-press menu entries (a Library song, a missing one, a playlist's unsearched
+ * entry), worked out once as it opens from what's in memory, with nothing followed while it
+ * shows (#1643): no entry joins, leaves or moves after its first frame. Each tap plans the
+ * menu again from the state at that moment and runs its own entry as planned then
+ * (`entriesOnce`), with the Library as read by then for a streamed song.
+ */
+export const songMenuActions = (
+  target: ActionItems,
+  { finish, onSelect, playing }: Omit<ActionOptions, "surface" | "collectionSongs">,
+): readonly ActionEntry[] => {
+  const streams = hasStreamedSongs(target);
+  const options = (): SongPlanOptions => ({
+    selectable: onSelect !== undefined,
+    playing,
+    ytMusic: ytMusicEnabled(),
+    downloads: true,
+    streamedArtists: true,
+    pending: pendingVideosNow(),
+  });
+  // A streamed song is the Library's song once the Library is read; until then it's none.
+  const known = streams ? knownLibraryFinder() : null;
+  if (streams && known === null) void currentLibraryFinder().catch(() => {});
+  const openFind = known ?? noMatch;
+  const planned = planSongNow(target, currentPath(), openFind, options());
+  // Read ahead, so Go to Album / Go to Artist open header-first.
+  let goAlbumId: number | undefined;
+  let goArtistId: number | undefined;
+  for (const entry of planned) {
+    if (entry.action === "goToAlbum") goAlbumId = entry.albumId;
+    if (entry.action === "goToArtist" && "artists" in entry && entry.artists.kind === "open")
+      goArtistId = entry.artists.artistId;
+  }
+  const links = linkRowsAhead(goAlbumId, goArtistId);
+  const once = entriesOnce<ItemActionEntry<ArtistRow>>({
+    open: () => planned,
+    tap: () =>
+      (streams ? currentLibraryFinder() : Promise.resolve(noMatch)).then((find) => {
+        const here = currentPath();
+        return {
+          entries: planSongNow(target, here, find, options()),
+          run: (entry: ItemActionEntry<ArtistRow>) =>
+            itemActionPress({
+              target,
+              surface: "menu",
+              finish: nothing,
+              onSelect,
+              here,
+              find,
+              links: links(),
+            })(entry)(),
+        };
+      }),
+    finish,
+    failed: (error: unknown) =>
+      showError(currentLocalisation().strings.playbackText.couldntLoadTheSong, error),
+  });
+  const presses = new Map(once.map(({ entry, press }) => [entry, press]));
+  const [only] = target.kind === "track" ? target.items : [];
+  return actionEntries(planned, (entry) => presses.get(entry) ?? nothing).map((entry) =>
+    // Release Date says the date the song has.
+    entry.action === "releaseDate" && only !== undefined
+      ? { ...entry, label: releaseDateMenuLabel(releaseSongOf(only, openFind)) }
+      : entry,
+  );
+};
 
 /** A song's menu item as Release date takes it (a YT Music song the Library has by now too). */
 const releaseSongOf = (item: TrackItem, find: FindInLibrary): ReleaseDateSong => {

@@ -37,6 +37,13 @@ const builtNow = (): Built | null => {
 const libraryDetailsNow = (): LibraryDetails<SongRow, AlbumRow, ArtistRow> | null =>
   builtNow()?.details ?? null;
 
+/** Album [id]'s row from memory now, unfollowed; undefined when memory can't say. */
+export const albumRowInMemory = (id: number): AlbumRow | undefined =>
+  libraryDetailsNow()?.album(id)?.album;
+
+/** Artist [id]'s row from memory now, unfollowed; undefined when memory can't say. */
+export const artistRowInMemory = (id: number): ArtistRow | undefined => artistRowNow(id);
+
 /** Artist [id]'s row as the Artists list shows it, from memory; undefined when it can't say. */
 const artistRowNow = (id: number): ArtistRow | undefined => {
   const now = builtNow();
