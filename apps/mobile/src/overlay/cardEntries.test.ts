@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { createElement } from "react";
+import { type ComponentProps, createElement } from "react";
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from "react-test-renderer";
 
 import { loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts";
@@ -33,7 +33,11 @@ const mount = async (flow: "down" | "up" = "down", onOverflowChange?: (o: boolea
       createElement(
         OverlayFlowContext,
         { value: flow },
-        createElement(CardEntries, { onOverflowChange }, createElement("text", null, "Entry")),
+        createElement(
+          CardEntries,
+          { onOverflowChange } as ComponentProps<typeof CardEntries>,
+          createElement("text", null, "Entry"),
+        ),
       ),
       { createNodeMock },
     );
