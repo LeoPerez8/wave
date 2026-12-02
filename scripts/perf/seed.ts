@@ -25,7 +25,7 @@ import {
   type ReferenceSize,
   type SeedSong,
 } from "../../packages/client/src/db/referenceSeed.ts";
-import { mp3File, seedOwnership } from "./seedFiles.ts";
+import { mp3File, seedAnsweredTour, seedOwnership } from "./seedFiles.ts";
 
 const PACKAGE = "dev.leoperez.wave";
 const MUSIC = "/storage/emulated/0/Music";
@@ -181,6 +181,8 @@ if (values.local === undefined) {
   shell(`pm clear ${PACKAGE}`);
   shell(`mkdir -p ${DATABASE}`);
   adb("push", databaseFile, `${DATABASE}/wave.db`);
+  // The welcome tour isn't measured: answered, no card opens over a run's first screen (#1649).
+  shell(seedAnsweredTour({ pkg: PACKAGE }));
   shell(seedOwnership({ pkg: PACKAGE, owner }));
   shell(`appops set ${PACKAGE} MANAGE_EXTERNAL_STORAGE allow`);
   shell(`pm grant ${PACKAGE} android.permission.POST_NOTIFICATIONS 2>/dev/null; true`);
