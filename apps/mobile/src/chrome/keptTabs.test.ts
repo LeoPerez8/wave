@@ -21,6 +21,7 @@ const [{ useKeptTabs, warmTabScreen }] = await loadWithStubs<[typeof import("./t
     ...nativeStubs(),
     "react-native-screens": stubModule(`export const Screen = ({ children }) => children;`),
     "@/lib/renderCost": stubModule(`export const RenderCost = ({ children }) => children;`),
+    "./tabEntry": stubModule(`export const useTabEntryStyle = () => ({});`),
     "@/pageGradient/PageGradient": stubModule(
       `export const PageGradientScope = ({ children }) => children;`,
     ),
