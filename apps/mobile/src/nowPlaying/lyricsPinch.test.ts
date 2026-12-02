@@ -18,12 +18,13 @@ interface Pinch {
 }
 interface Scope {
   pinch: Pinch | null;
+  native: Record<string, unknown> | null;
   setKept: ((scale: number) => void) | null;
 }
 const SCOPE_KEY = "__waveLyricsPinch";
 const scope = (): Scope => {
   const global = globalThis as unknown as Record<string, Scope | undefined>;
-  return (global[SCOPE_KEY] ??= { pinch: null, setKept: null });
+  return (global[SCOPE_KEY] ??= { pinch: null, native: null, setKept: null });
 };
 scope();
 const shared = `globalThis.${SCOPE_KEY}`;
@@ -50,8 +51,10 @@ const [{ PinchableLyrics, useLyricsScaleValue }] = await loadWithStubs<
     export const scheduleOnUI = (fn, ...args) => fn(...args);
   `),
   "react-native-gesture-handler": stubModule(`
+    import { createElement } from ${react};
     export const usePinchGesture = config => { ${shared}.pinch = config; return config; };
-    export const GestureDetector = ({ children }) => children;
+    export const useNativeGesture = config => { ${shared}.native = config; return config; };
+    export const GestureDetector = ({ gesture, children }) => createElement("detector", { gesture }, children);
   `),
   "@/catalog/grid": stubModule(`export const CELL = 8;`),
   "@/settings/lyricsScale": stubModule(`
@@ -115,6 +118,28 @@ test("a size arriving mid-pinch doesn't move the lyrics; the pinch's size is kep
 
     await act(() => pinch.onFinalize());
     assert.equal(scale(), pinched, "the pinch's size is the one kept");
+  } finally {
+    await act(() => renderer.unmount());
+  }
+});
+
+test("the scroll view's native gesture yields to the pinch, whatever way the fingers move", async () => {
+  const { renderer } = await render();
+  try {
+    // A drag of the lyrics is RNGH's native gesture, not a lock the scroll view takes
+    // past the touch slop: that lock cancelled a pinch whose fingers moved up or down.
+    const native = scope().native!;
+    assert.ok(native, "the scroll view has a native gesture");
+    assert.equal(native.disallowInterruption, true, "a tap doesn't stop a scroll");
+    assert.equal(native.yieldsToContinuousGestures, true, "a pinch takes the touch from a scroll");
+    const detector = renderer.root.find(
+      (node) => node.type === ("detector" as never) && node.props.gesture === native,
+    );
+    assert.equal(
+      detector.findAllByType("scroll" as never).length,
+      1,
+      "the scroll view sits in the native gesture's detector",
+    );
   } finally {
     await act(() => renderer.unmount());
   }
