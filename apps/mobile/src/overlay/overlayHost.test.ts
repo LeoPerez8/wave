@@ -102,7 +102,7 @@ const [
     "react-native-reanimated": countingReanimated,
     "react-native-worklets": stubModule(`
       export const scheduleOnRN = (run, ...args) => run(...args);
-      export const scheduleOnUI = run => run();
+      export const scheduleOnUI = (run, ...args) => run(...args);
     `),
     "react-native-safe-area-context": stubModule(
       `export const useSafeAreaInsets = () => ({ top: 24, bottom: 24, left: 0, right: 0 });`,
@@ -739,10 +739,15 @@ test("a press called off before its delay shows no veil; after it, the veil goes
   const host = await mount();
   const shown = armFromRow();
   frameAt(1050);
+  // A tap lays nothing out: the veil takes its shape at the delay.
+  assert.equal(rings(host).length, 0);
+  resetTimedAnimations();
   await act(() => menuVeil.disarmMenuVeil(7));
   frameAt(1200);
   assert.equal(menuVeilOpacity(host), 0);
   assert.deepEqual(shown, []);
+  // Nor does it fade a veil that never showed.
+  assert.equal(timedAnimations(), 0);
   // A hold whose menu opens nothing: the veil showed at the delay, and leaves.
   armFromRow();
   frameAt(1120);

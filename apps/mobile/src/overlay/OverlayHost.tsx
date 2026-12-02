@@ -691,9 +691,44 @@ function MenuVeil() {
   const live = useSharedValue(0);
   useLayoutEffect(() => {
     let arms = 0;
+    // The arm the UI thread counts for, told in JS when its veil shows.
+    let told: { readonly mine: number; readonly shown: (atMs: number) => void } | null = null;
+    const onShown = (mine: number, frame: number): void => {
+      if (told?.mine === mine) told.shown(frame);
+    };
     const fade = (to: number) => {
       "worklet";
       return withTiming(to, { duration: TAP_ANIMATION_MS, easing: EASE });
+    };
+    // Worklets made once, so a touch sends only its numbers and shape to the UI thread. The
+    // shape goes in at the delay: a tap, which shows no veil, lays nothing out (#1648).
+    const count = (mine: number, due: number, next: VeilShape): void => {
+      "worklet";
+      if (shown.get() !== 0) shown.set(0);
+      live.set(mine);
+      const tick = (frame: number): void => {
+        if (live.get() !== mine) return;
+        if (frame < due) {
+          requestAnimationFrame(tick);
+          return;
+        }
+        live.set(0);
+        shape.set(next);
+        shown.set(fade(1));
+        scheduleOnRN(onShown, mine, frame);
+      };
+      requestAnimationFrame(tick);
+    };
+    // A veil never shown stops counting; one shown fades out.
+    const stop = (): void => {
+      "worklet";
+      live.set(0);
+      if (shown.get() !== 0) shown.set(fade(0));
+    };
+    const showNow = (): void => {
+      "worklet";
+      live.set(0);
+      if (shown.get() < 1) shown.set(fade(1));
     };
     setMenuVeilHost({
       arm: (arm) => {
@@ -726,39 +761,14 @@ function MenuVeil() {
                 },
               };
         arms += 1;
-        const mine = arms;
-        const due = arm.touchAt + arm.delayMs;
-        const told = arm.shown;
-        scheduleOnUI(() => {
-          "worklet";
-          shape.set(next);
-          shown.set(0);
-          live.set(mine);
-          const tick = (frame: number): void => {
-            if (live.get() !== mine) return;
-            if (frame < due) {
-              requestAnimationFrame(tick);
-              return;
-            }
-            live.set(0);
-            shown.set(fade(1));
-            scheduleOnRN(told, frame);
-          };
-          requestAnimationFrame(tick);
-        });
+        told = { mine: arms, shown: arm.shown };
+        scheduleOnUI(count, arms, arm.touchAt + arm.delayMs, next);
       },
-      hide: () =>
-        scheduleOnUI(() => {
-          "worklet";
-          live.set(0);
-          shown.set(fade(0));
-        }),
-      show: () =>
-        scheduleOnUI(() => {
-          "worklet";
-          live.set(0);
-          if (shown.get() < 1) shown.set(fade(1));
-        }),
+      hide: () => {
+        told = null;
+        scheduleOnUI(stop);
+      },
+      show: () => scheduleOnUI(showNow),
     });
     return () => setMenuVeilHost(null);
   }, [shape, shown, live]);
