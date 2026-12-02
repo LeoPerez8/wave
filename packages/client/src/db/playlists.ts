@@ -2144,6 +2144,36 @@ export const selectPlaylistHasGraveyard = (db: LibraryDatabase, playlistId: numb
   return removed !== undefined && selectPlaylistGraveyard(db, playlistId).length > 0;
 };
 
+/**
+ * What a playlist's long-press menu knows as it opens, without reading its entries (#1644):
+ * whether it has a Graveyard (`selectPlaylistHasGraveyard`), and whether it holds a YT Music
+ * or unsearched entry, which its download entries' reserved rows wait for. One indexed row
+ * answers each.
+ */
+export const selectPlaylistMenuFacts = (
+  db: LibraryDatabase,
+  playlistId: number,
+): { readonly graveyard: boolean; readonly downloadable: boolean } => {
+  const { playlistItems } = schema;
+  const streamed = db
+    .select({ id: playlistItems.id })
+    .from(playlistItems)
+    .where(
+      and(
+        eq(playlistItems.playlistId, playlistId),
+        live,
+        isNotNull(playlistItems.ytSong),
+        sql`NOT ${storedUnavailable}`,
+      ),
+    )
+    .limit(1)
+    .get();
+  return {
+    graveyard: selectPlaylistHasGraveyard(db, playlistId),
+    downloadable: streamed !== undefined,
+  };
+};
+
 /** Brings back a visible Graveyard song using the order retained by its tombstone. */
 export const restoreGraveyardItem = (
   db: LibraryDatabase,

@@ -37,7 +37,7 @@ const [{ MenuChoices }] = await loadWithStubs<[typeof import("./MenuChoices.tsx"
       `export const useLocalisation = () => ({ strings: { itemActions: { playLabels: {} } } });`,
     ),
     "./useSlideToChoose": stubModule(`
-      export const useSlideToChoose = () => ({ underFinger: null, trackEntry: () => undefined, trackList: undefined });
+      export const useLightSlideToChoose = () => ({ highlight: null, trackEntry: () => undefined, trackList: undefined });
     `),
   },
 );
