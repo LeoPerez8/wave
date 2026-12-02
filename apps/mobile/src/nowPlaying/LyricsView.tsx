@@ -74,6 +74,7 @@ import { HighlightedLine, MoreInsights, NO_HIGHLIGHTS, lineAnnotations } from ".
 import type { LibraryFile } from "./hooks";
 import {
   PinchableLyrics,
+  SUNG_MARK_STYLE,
   useLyricsScaleStyles,
   useLyricsScaleValue,
   type LyricsScaleStyles,
@@ -260,6 +261,8 @@ type LineProps = {
   onSeek: (line: LyricLine, index: number) => void;
   onPick: (index: number) => void;
   onLayoutLine: (index: number, y: number) => void;
+  /** Where a pinch measures the sung line, carried by the sung line alone. */
+  sungMark: AnimatedRef<View>;
   /** The pinched size of the words, their translation and the room around them. */
   sizes: LyricsScaleStyles;
 };
@@ -331,6 +334,7 @@ const SyncedLine = memo(function SyncedLine({
   onSeek,
   onPick,
   onLayoutLine,
+  sungMark,
   sizes,
 }: LineProps) {
   const { strings } = useLocalisation();
@@ -356,6 +360,9 @@ const SyncedLine = memo(function SyncedLine({
 
   return (
     <View onLayout={(event) => onLayoutLine(index, event.nativeEvent.layout.y)}>
+      {current && (
+        <View ref={sungMark} collapsable={false} pointerEvents="none" style={SUNG_MARK_STYLE} />
+      )}
       <Press
         accessibilityRole="button"
         accessibilityLabel={
@@ -496,6 +503,7 @@ function SyncedLyrics({
   // Where the sung line and the first line sit, for a pinch on the UI thread (`PinchableLyrics`).
   const sungTop = useSharedValue(-1);
   const linesTop = useSharedValue(0);
+  const sungMark = useAnimatedRef<View>();
   // A pinch holds its own point still; the follow doesn't scroll until it ends.
   const pinching = useRef(false);
   const sizes = useLyricsScaleStyles(scale);
@@ -637,6 +645,7 @@ function SyncedLyrics({
       scale={scale}
       scroll={scroll}
       sungTop={sungTop}
+      sungLine={sungMark}
       linesTop={linesTop}
       onPinchStart={onPinchStart}
       onPinchEnd={onPinchEnd}
@@ -680,6 +689,7 @@ function SyncedLyrics({
           onSeek={onSeek}
           onPick={onPick}
           onLayoutLine={onLayoutLine}
+          sungMark={sungMark}
           sizes={sizes}
         />
       ))}

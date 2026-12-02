@@ -347,7 +347,14 @@ export type { LyricLine, LyricWord, Lyrics, LyricsSources } from "./lyrics.ts";
 export { currentLyricWordIndex, karaokeLyricLines } from "./karaoke.ts";
 export type { KaraokeLyricLine } from "./karaoke.ts";
 export { lyricsFollowStart, lyricsFollowStep } from "./lyricsFollow.ts";
-export { LYRICS_SCALE, lyricsScale, readLyricsScale, storedLyricsScale } from "./lyricsScale.ts";
+export {
+  LYRICS_SCALE,
+  lyricsPinchScroll,
+  lyricsScale,
+  readLyricsScale,
+  storedLyricsScale,
+  type LyricsPinchHold,
+} from "./lyricsScale.ts";
 export type { LyricsFollow, LyricsFollowEvent, LyricsMove } from "./lyricsFollow.ts";
 export { AUTO_LYRIC_LINE_MAX, autoLyricLines } from "./autoLyricLines.ts";
 export type { AutoLyricLines, AutoLyricLinesInput, AutoLyricsText } from "./autoLyricLines.ts";

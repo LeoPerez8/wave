@@ -48,3 +48,33 @@ export const storedLyricsScale = (scale: number): string | null => {
   const kept = Math.round(clamp(scale) * 1000) / 1000;
   return kept === LYRICS_SCALE.normal ? null : String(kept);
 };
+
+/**
+ * What a pinch holds still: where the lyrics were scrolled to ([offset]) as
+ * it started, the held point's place in the lyrics then ([at]), and where
+ * the lines start ([linesAt]), as what's above them doesn't grow.
+ */
+export interface LyricsPinchHold {
+  readonly offset: number;
+  readonly at: number;
+  readonly linesAt: number;
+}
+
+/**
+ * Where to scroll the lyrics mid-pinch so the held point stays put on
+ * screen: it sits at [at] now, laid out at [laidScale], and the pinch is at
+ * [scale]. Lines rewrap as they grow, so their height isn't in proportion to
+ * the scale (#1659): the point's place comes from its layout, and the scale
+ * only guesses the rest while the layout lags the fingers.
+ */
+export const lyricsPinchScroll = (
+  hold: LyricsPinchHold,
+  now: { readonly at: number; readonly laidScale: number; readonly scale: number },
+): number => {
+  "worklet";
+  const at =
+    now.at <= hold.linesAt
+      ? now.at
+      : hold.linesAt + ((now.at - hold.linesAt) * now.scale) / now.laidScale;
+  return Math.max(0, hold.offset + at - hold.at);
+};
