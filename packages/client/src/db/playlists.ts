@@ -852,18 +852,33 @@ export const readPlaylistLinks = (
         .all(),
     );
   }
-  const held = db
-    .select({ playlistId: playlistItems.playlistId, trackId: playlistItems.trackId })
-    .from(playlistItems)
-    .where(
-      and(
-        isNotNull(playlistItems.trackId),
-        live,
-        inArray(playlistItems.playlistId, [...new Set(entries.map((entry) => entry.playlistId))]),
-      ),
-    )
-    .all()
-    .flatMap(({ playlistId, trackId }) => (trackId === null ? [] : [{ playlistId, trackId }]));
+  // An entry can become only one of [library]'s songs: only their places in playlists matter.
+  const holding =
+    trackIds === undefined || library.length > LINK_CHUNK
+      ? isNotNull(playlistItems.trackId)
+      : inArray(
+          playlistItems.trackId,
+          library.map((song) => song.id),
+        );
+  const held =
+    trackIds !== undefined && library.length === 0
+      ? []
+      : db
+          .select({ playlistId: playlistItems.playlistId, trackId: playlistItems.trackId })
+          .from(playlistItems)
+          .where(
+            and(
+              holding,
+              live,
+              inArray(playlistItems.playlistId, [
+                ...new Set(entries.map((entry) => entry.playlistId)),
+              ]),
+            ),
+          )
+          .all()
+          .flatMap(({ playlistId, trackId }) =>
+            trackId === null ? [] : [{ playlistId, trackId }],
+          );
   return { entries, library, held };
 };
 

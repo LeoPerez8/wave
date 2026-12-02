@@ -634,6 +634,14 @@ export class LibraryStore extends Context.Service<
      */
     readonly linkPlaylistEntries: Effect.Effect<number, LibraryStoreError>;
     /**
+     * `linkPlaylistEntries` for just-downloaded Tracks [trackIds] (`saveBatch` with
+     * `linkEntries: false` first): entries read and matched off the JS thread, then one short
+     * write. Returns how many entries it changed.
+     */
+    readonly linkDownloadedEntries: (
+      trackIds: readonly number[],
+    ) => Effect.Effect<number, LibraryStoreError>;
+    /**
      * Reads the Library's credits off the JS thread and builds their splitter in steps, so
      * a scan's first save doesn't (#1436); nothing once a save has.
      */
@@ -2026,6 +2034,33 @@ const make = Effect.gen(function* () {
         }),
       );
     }),
+
+    // A download's link reads every streamed entry to find the few its songs are: off the JS
+    // thread and in steps, as the scan's, with only the write on it (#1650). Inside the save's
+    // transaction it held the thread for seconds on the weak phone. It doesn't mark the
+    // playlists linked: the rest of the Library wasn't matched.
+    linkDownloadedEntries: (trackIds) =>
+      trackIds.length === 0
+        ? Effect.succeed(0)
+        : Effect.gen(function* () {
+            const revision = yield* attempt("read the playlists' revision", (db) =>
+              selectPlaylistEntriesRevision(db),
+            );
+            const found = yield* attemptStepped(
+              "read playlist entries to link",
+              LIBRARY_READ_REPLAY,
+              (db) => readPlaylistLinks(db, trackIds),
+              playlistLinkSteps,
+              ({ links, drops }) => links.length + drops.length,
+            );
+            return yield* writeAttempt("link a download's playlist entries", () =>
+              db.transaction((tx) =>
+                selectPlaylistEntriesRevision(tx) === revision
+                  ? writePlaylistLinks(tx, Date.now(), found)
+                  : linkPlaylistEntries(tx, Date.now(), trackIds),
+              ),
+            );
+          }),
 
     playlistLinkRevisions: attempt("read the playlists' revision", (db) =>
       selectPlaylistLinkRevisions(db),
