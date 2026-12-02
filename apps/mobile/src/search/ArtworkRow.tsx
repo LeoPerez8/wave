@@ -1,6 +1,7 @@
 import { Text, View } from "react-native";
 
 import { Artwork } from "@/catalog/Artwork";
+import { CheckCell } from "@/catalog/CheckCell";
 import { CELL, grid } from "@/catalog/grid";
 import { RankNumber } from "@/catalog/RankNumber";
 import { Press } from "@/motion/Press";
@@ -14,6 +15,11 @@ type Props = {
   unavailable?: boolean | undefined;
   /** In a ranking: the entry's rank, shown leading (the top one in ember). */
   rank?: { readonly number: number; readonly top: boolean } | undefined;
+  /**
+   * In selection mode, whether the row is checked: it leads with a check cell
+   * and reads as a checkbox. Undefined outside selection mode.
+   */
+  checked?: boolean | undefined;
 };
 
 const THUMB = CELL * 5;
@@ -27,12 +33,16 @@ export function ArtworkRow({
   onLongPress,
   rank,
   unavailable,
+  checked,
 }: Props) {
+  const selecting = checked !== undefined;
   return (
     <Press
-      accessibilityRole="button"
+      accessibilityRole={selecting ? "checkbox" : "button"}
       accessibilityLabel={`${title}, ${detail}`}
-      accessibilityState={{ disabled: unavailable }}
+      accessibilityState={
+        selecting ? { checked, disabled: unavailable } : { disabled: unavailable }
+      }
       disabled={unavailable}
       onPress={onPress}
       onLongPress={onLongPress}
@@ -43,6 +53,7 @@ export function ArtworkRow({
         className="flex-row items-center"
         style={{ height: grid.row, gap: CELL * 1.5, opacity: unavailable ? 0.4 : 1 }}
       >
+        {selecting && <CheckCell checked={checked} />}
         {rank !== undefined && <RankNumber rank={rank.number} top={rank.top} />}
         <Artwork uri={artworkUri} size={THUMB} />
         <View className="flex-1">

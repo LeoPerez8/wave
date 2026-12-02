@@ -23,7 +23,7 @@ import {
 } from "@wave/core";
 import { router } from "@/lib/timingRouter";
 import { useStagedCount } from "@/lib/stagedCount";
-import { memo, useEffect, useState, type ComponentType, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useState, type ComponentType, type ReactNode } from "react";
 import { AccessibilityInfo, Text, View, useWindowDimensions } from "react-native";
 import IconRefresh from "@tabler/icons-react-native/IconRefresh";
 
@@ -678,8 +678,9 @@ function Favorites({ home, title, selection }: SectionProps) {
 function MostPlayedArtists({ title, selection }: SectionProps) {
   const { strings } = useLocalisation();
   const ranking = useMostPlayedOfAllTime();
-  if (ranking === undefined) return <HomeSectionSpace id="most-played-artists" />;
-  const artists = ranking.artists.map((entry) => entry.item);
+  // One list per ranking, so the shelf reports its tiles only when the ranking changes.
+  const artists = useMemo(() => ranking?.artists.map((entry) => entry.item), [ranking]);
+  if (artists === undefined) return <HomeSectionSpace id="most-played-artists" />;
   if (artists.length === 0) return null;
   return (
     <TitledSection
@@ -687,7 +688,7 @@ function MostPlayedArtists({ title, selection }: SectionProps) {
       action={{ label: strings.home.seeAll, onPress: () => openStatsSeeAll("artists", "all") }}
       selecting={selection.selecting}
     >
-      <ArtistShelf artists={artists} selecting={selection.selecting} />
+      <ArtistShelf artists={artists} selection={selection} />
     </TitledSection>
   );
 }

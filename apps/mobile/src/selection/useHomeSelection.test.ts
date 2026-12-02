@@ -26,7 +26,8 @@ const hooks = registerHooks({
   },
 });
 const { useHomeSelection, useHomeTiles } = await import("./useHomeSelection.ts");
-const { endSelection, selectAllInList, useSelectedTarget } = await import("./selection.ts");
+const { endSelection, selectAllInList, useSelectedTarget, useSelectionSummary } =
+  await import("./selection.ts");
 hooks.deregister();
 
 const playlist = (id: number, name: string): MixedItem =>
@@ -74,8 +75,64 @@ test("Home's selection takes the tiles Home shows now, each as last drawn", () =
     // A refresh redraws the first row; the second row leaves Home.
     act(() => renderer!.update(page([[renamed, fresh]])));
     act(() => selectAllInList());
-    assert.deepEqual(selected, { kind: "mixed", items: [renamed, fresh], readOnAction: true });
-    assert.equal((selected as ActionItems & { items: readonly MixedItem[] }).items[0], renamed);
+    // Playlists alone get the playlists' bar, each as last drawn.
+    assert.deepEqual(selected, { kind: "playlist", items: [renamed.item, fresh.item] });
+    assert.equal((selected as ActionItems & { items: readonly unknown[] }).items[0], renamed.item);
+  } finally {
+    act(() => renderer?.unmount());
+    act(() => endSelection());
+  }
+});
+
+test("Home's tiles of different kinds, checked across rows, get the mixed bar and no Select All", () => {
+  let selection: HomeSelection;
+  function Row({ items, home }: { items: readonly MixedItem[]; home: HomeSelection }) {
+    useHomeTiles(home, items);
+    return null;
+  }
+  function Home({ rows }: { rows: readonly (readonly MixedItem[])[] }) {
+    const home = useHomeSelection();
+    useLayoutEffect(() => {
+      selection = home;
+    });
+    return createElement(
+      Fragment,
+      null,
+      // oxlint-disable-next-line react/no-array-index-key -- a test row stays in its place
+      rows.map((items, place) => createElement(Row, { key: place, items, home })),
+    );
+  }
+  let selected: ActionItems | null = null;
+  let summary: ReturnType<typeof useSelectionSummary> | null = null;
+  function Chrome() {
+    const current = useSelectedTarget();
+    const counted = useSelectionSummary();
+    useLayoutEffect(() => {
+      selected = current;
+      summary = counted;
+    });
+    return null;
+  }
+  const mix = playlist(1, "Mix");
+  const artist = { kind: "artist", item: { id: 7, name: "Artist" } } as unknown as MixedItem;
+  let renderer: ReactTestRenderer | undefined;
+  try {
+    act(() => {
+      renderer = create(
+        createElement(
+          Fragment,
+          null,
+          createElement(Home, { rows: [[mix], [artist]] }),
+          createElement(Chrome),
+        ),
+      );
+    });
+    act(() => selection.start(artist));
+    assert.deepEqual(selected, { kind: "artist", items: [artist.item] });
+    act(() => selection.toggle(mix));
+    // In the order checked, planned from what Home shows.
+    assert.deepEqual(selected, { kind: "mixed", items: [artist, mix], readOnAction: true });
+    assert.deepEqual(summary, { count: 2, selectAll: false, all: false });
   } finally {
     act(() => renderer?.unmount());
     act(() => endSelection());

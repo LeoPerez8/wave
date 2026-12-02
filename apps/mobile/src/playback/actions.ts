@@ -15,6 +15,7 @@ import {
   startSleepTimer,
   type QueueCommand,
   type QueueContext,
+  type QueueContextItem,
   type QueueSong,
   type RepeatMode,
   type SeekSource,
@@ -30,6 +31,7 @@ import { songHasFile, type PlayableSongRow, type SongRow } from "@wave/client";
 import { appRuntime } from "@/library/runtime";
 import { currentLocalisation } from "@/localisation/localisation";
 import { setShuffleKind } from "@/settings/shuffleKind";
+import { showToast } from "@/overlay/toast";
 import { ytMusicEnabled } from "@/settings/ytMusic";
 import { downloadMissingSongs } from "@/ytmusic/YtDownloads";
 import type { YtMusic } from "@/ytmusic/YtMusic";
@@ -157,7 +159,15 @@ const dispatchWithYt = (
 const ytTrackIds = (songs: readonly YtSong[]): string[] =>
   songs.map((song) => ytTrackId(song.videoId));
 
-type PlayOptions = { readonly shuffle?: boolean };
+export type PlayOptions = {
+  readonly shuffle?: boolean;
+  /**
+   * The playlist's own entries, when its page or menu plays it (Core's
+   * `playlistQueueItems`): the queue then knows which entry each song plays,
+   * for Remove from Playlist on the playing song.
+   */
+  readonly contextItems?: readonly QueueContextItem[] | undefined;
+};
 
 /** Plays Library songs that all have a file, from [startIndex] (or shuffled). */
 const startSongs = (
@@ -172,6 +182,7 @@ const startSongs = (
       startIndex,
       context,
       shuffle: options.shuffle,
+      contextItems: options.contextItems,
     },
     songs,
   );
@@ -190,6 +201,7 @@ const startMixed = (
       startIndex,
       context,
       shuffle: options.shuffle,
+      contextItems: options.contextItems,
     },
     streamedSongs(songs),
     start?.source === "stream" ? start.song : undefined,
@@ -479,6 +491,49 @@ export const moveQueueEntry = (move: UpNextMove): Promise<void> =>
   dispatch({ type: "move", ...move });
 
 export const removeQueueEntry = (key: string): Promise<void> => dispatch({ type: "remove", key });
+
+/** Removes these Up Next entries (songs checked in Up Next) in one step; the playing one stays. */
+export const removeQueueEntries = (keys: readonly string[]): Promise<void> =>
+  dispatch({ type: "removeEntries", keys });
+
+/**
+ * Tells the queue that playlist [playlistId]'s [itemIds] were removed from it,
+ * or put back by Undo ([removed] false), so a queued song playing one no
+ * longer offers Remove from Playlist (Core's `playlistItemsRemoved`). Nothing
+ * runs unless that playlist is what plays.
+ */
+export const markQueuedPlaylistItems = (
+  playlistId: number,
+  itemIds: readonly number[],
+  removed: boolean,
+): void => {
+  const { context } = queueState.get();
+  if (itemIds.length === 0 || context?.kind !== "playlist" || context.id !== String(playlistId)) {
+    return;
+  }
+  void dispatch({
+    type: removed ? "playlistItemsRemoved" : "playlistItemsRestored",
+    playlistId,
+    itemIds,
+  });
+};
+
+/**
+ * Empties Up Next (its header's Clear) and says so on a toast whose Undo puts
+ * it back as it was, with whatever was filling it (Core's `clearUpNext` and
+ * `undoClearUpNext`). Does nothing when Up Next was already empty.
+ */
+export const clearUpNext = async (): Promise<void> => {
+  const before = queueState.get();
+  await dispatch({ type: "clearUpNext" });
+  const after = queueState.get();
+  if (after === before || after.upNextCleared !== true) return;
+  const text = currentLocalisation().strings.playbackText;
+  void showToast(text.queueCleared, {
+    label: text.undo,
+    run: () => void dispatch({ type: "undoClearUpNext", before }),
+  });
+};
 
 /**
  * Seeks the current track. The position shows at once, before the player

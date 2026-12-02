@@ -1,0 +1,272 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { createElement, type ReactNode } from "react";
+import { act, create, type ReactTestRenderer } from "react-test-renderer";
+
+import type { NativeYtSong } from "../native/waveYtMusic.ts";
+import type { ActionItems } from "../playback/actionTargets.ts";
+import type { SongListSelection } from "../songs/useSongRows.ts";
+
+import { iconStubs, loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts";
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const react = JSON.stringify(import.meta.resolve("react"));
+const core = JSON.stringify(import.meta.resolve("@wave/core"));
+
+interface Slot {
+  readonly key: string;
+  readonly track: { readonly source: "library" | "stream"; readonly id: string } & Record<
+    string,
+    unknown
+  >;
+}
+
+/** What the stubs hold: the options the section gave its rows, and its title's action. */
+interface Scope {
+  rows?: { data: readonly Slot[]; selection?: SongListSelection<Slot> };
+  action?: { label: string } | undefined;
+}
+const SCOPE_KEY = "__waveRecommendationsSelection";
+const scope = (): Scope => {
+  const global = globalThis as unknown as Record<string, Scope | undefined>;
+  return (global[SCOPE_KEY] ??= {});
+};
+const shared = `(globalThis.${SCOPE_KEY} ??= {})`;
+
+const nothing = (names: string) =>
+  names
+    .split(" ")
+    .map((name) => `export const ${name} = () => null;`)
+    .join("\n");
+
+const streamed = (videoId: string): NativeYtSong => ({
+  videoId,
+  title: videoId,
+  artists: ["Artist"],
+  album: null,
+  durationMs: 180000,
+  artworkUrl: null,
+  albumId: null,
+  explicit: false,
+});
+const LIBRARY_ROW = { id: 7, title: "Local" };
+const SLOTS: readonly Slot[] = [
+  { key: "a", track: { ...streamed("a"), source: "stream", id: "a" } },
+  { key: "lib", track: { source: "library", id: "7", title: "Local" } },
+  { key: "c", track: { ...streamed("c"), source: "stream", id: "c" } },
+];
+
+const [{ PlaylistRecommendations, usePlaylistRecommendationsSelection }, selection, list] =
+  await loadWithStubs<
+    [
+      typeof import("./PlaylistRecommendations.tsx"),
+      typeof import("../selection/selection.ts"),
+      typeof import("../selection/useListSelection.ts"),
+    ]
+  >(
+    [
+      import.meta.resolve("./PlaylistRecommendations.tsx"),
+      import.meta.resolve("../selection/selection.ts"),
+      import.meta.resolve("../selection/useListSelection.ts"),
+    ],
+    {
+      ...nativeStubs(),
+      "react-native-reanimated": stubModule(`
+        const chain = { duration: () => chain, reduceMotion: () => chain };
+        export const FadeIn = chain;
+        export const ReduceMotion = { Never: "never" };
+        export const LayoutAnimationConfig = ({ children }) => children;
+        export const useReducedMotion = () => false;
+        export default { View: "animatedview" };
+      `),
+      ...iconStubs({ IconArrowDown: "i", IconPlus: "i", IconX: "i" }),
+      "@/localisation/localisation": stubModule(`
+        import { catalogueOf } from ${core};
+        const localisation = { language: "en", strings: catalogueOf("en") };
+        export const useLocalisation = () => localisation;
+        export const currentLocalisation = () => localisation;
+      `),
+      "@/catalog/grid": stubModule(`
+        export const CELL = 4;
+        export const grid = { row: 56, margin: 16 };
+      `),
+      "@/catalog/Skeletons": stubModule(nothing("ControlledTrackRowSkeleton SkeletonGroup")),
+      "@/catalog/TitledSection": stubModule(`
+        const scope = ${shared};
+        export const TitledSection = ({ action, children }) => { scope.action = action; return children; };
+      `),
+      "@/components/FloatingPill": stubModule(nothing("FloatingPill")),
+      "@/components/IconButton": stubModule(`
+        import { createElement } from ${react};
+        export const IconButton = (props) => createElement("iconbutton", props);
+      `),
+      "@/components/TextButton": stubModule(nothing("TextButton")),
+      "@/lib/screenSight": stubModule(`export const useScreenSight = () => null;`),
+      "@/motion/Crossfade": stubModule(`export const CROSSFADE_MS = 200;`),
+      "@/playback/actions": stubModule(nothing("playTrackIds playYtSongs")),
+      "@/songs/mixedSongs": stubModule(`
+        export const mixedSongEntry = () => null;
+        export const openMixedSongActions = () => {};
+        export const runMixedSongSwipe = () => {};
+      `),
+      "@/songs/useSongRows": stubModule(`
+        import { createElement } from ${react};
+        const scope = ${shared};
+        export const useSongRows = (options) => {
+          scope.rows = options;
+          return { render: (item) => createElement("row", { slot: item.key }) };
+        };
+      `),
+      "@/playback/actionTargets": stubModule(`
+        export const listedTrackItem = (entry) =>
+          entry.source === "library" ? { song: entry.track } : { ytSong: entry.song };
+        export const tracksTarget = (items) => ({ kind: "track", items });
+      `),
+      "@/overlay/back": stubModule(`export const addScreenBackHandler = () => () => {};`),
+      "./playlistSuggestionsVisit": stubModule(nothing("createPlaylistSuggestionsVisit")),
+    },
+  );
+
+/** A store as the visit keeps them. */
+const store = <T>(initial: T) => {
+  let value = initial;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => value,
+    set: (next: T) => {
+      value = next;
+      for (const listener of listeners) listener();
+    },
+    update: (next: (previous: T) => T) => {
+      value = next(value);
+      for (const listener of listeners) listener();
+    },
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+};
+
+const visit = {
+  session: store({
+    slots: SLOTS,
+    loading: false,
+    pending: [] as string[],
+    pendingSlots: [] as number[],
+    unfilled: [] as number[],
+    error: null,
+  }),
+  libraryRows: store(new Map([["7", LIBRARY_ROW]])),
+  busyLabels: store(new Map<number, string>()),
+} as never;
+
+const ITEMS = [{ itemId: 1 }] as never;
+
+/** The playlist screen's part: it keeps the section's selection, as the list may recycle it. */
+const Screen = ({ shown }: { shown: boolean }): ReactNode => {
+  const recommendations = usePlaylistRecommendationsSelection(visit);
+  return shown
+    ? createElement(PlaylistRecommendations, {
+        playlistId: 1,
+        items: ITEMS,
+        visit,
+        selection: recommendations,
+      })
+    : null;
+};
+
+/** What [hook] reads from the selection store, through a probe. */
+const probe = async <R>(hook: () => R): Promise<R> => {
+  let read: { value: R } | undefined;
+  const Probe = () => {
+    read = { value: hook() };
+    return null;
+  };
+  let renderer: ReactTestRenderer | undefined;
+  await act(() => {
+    renderer = create(createElement(Probe));
+  });
+  await act(() => renderer!.unmount());
+  return read!.value;
+};
+const target = (): Promise<ActionItems | null> => probe(selection.useSelectedTarget);
+const buttons = (renderer: ReactTestRenderer) => renderer.root.findAllByType("iconbutton" as never);
+
+test("a playlist's Recommendations can be selected, and the bar acts on every checked one", async () => {
+  let renderer: ReactTestRenderer | undefined;
+  await act(() => {
+    renderer = create(createElement(Screen, { shown: true }));
+  });
+  try {
+    const rows = () => scope().rows!;
+    const sel = () => rows().selection;
+    assert.ok(sel() !== undefined, "the rows are selectable, so their menu offers Select");
+    assert.equal(sel()!.selecting, false);
+    assert.equal(buttons(renderer!).length, 6, "outside selection each offer has Add and Dismiss");
+    assert.ok(scope().action !== undefined, "outside selection the title offers Refresh");
+
+    // The menu's Select on the second offer.
+    await act(() => sel()!.start(SLOTS[1]!));
+    assert.equal(sel()!.selecting, true);
+    assert.equal(sel()!.isChecked(SLOTS[1]!), true, "the held offer is checked");
+    assert.equal(sel()!.isChecked(SLOTS[0]!), false);
+    assert.equal(await probe(() => selection.useIsSelecting()), true, "the screen shows the bar");
+
+    // A tap checks another, a streamed one.
+    await act(() => sel()!.toggle(SLOTS[2]!));
+    assert.deepEqual(
+      await target(),
+      { kind: "track", items: [{ song: LIBRARY_ROW }, { ytSong: SLOTS[2]!.track }] },
+      "the bar acts on the Library's and YT Music's checked offers, in the section's order",
+    );
+    assert.equal(buttons(renderer!).length, 0, "while selecting a tap checks: no Add or Dismiss");
+    assert.equal(scope().action, undefined, "no Refresh while selecting");
+
+    // The list recycles the section away while it's out of sight: the selection stays.
+    await act(() => renderer!.update(createElement(Screen, { shown: false })));
+    assert.equal(await probe(() => selection.useIsSelecting()), true);
+    await act(() => renderer!.update(createElement(Screen, { shown: true })));
+    assert.equal(sel()!.isChecked(SLOTS[2]!), true);
+
+    // Select All checks every offer.
+    await act(() => selection.selectAllInList());
+    assert.equal(((await target()) as { items: readonly unknown[] }).items.length, 3);
+  } finally {
+    await act(() => renderer!.unmount());
+  }
+  assert.equal(await probe(() => selection.useIsSelecting()), false, "leaving ends it");
+});
+
+test("selection in Recommendations doesn't mix with selection in the playlist's songs", async () => {
+  let renderer: ReactTestRenderer | undefined;
+  let songs: ReturnType<typeof list.useListSelection<string>> | undefined;
+  const Songs = () => {
+    songs = list.useListSelection({
+      items: ["one", "two"],
+      keyOf: (key: string) => key,
+      target: () => ({ kind: "track", items: [] }),
+    });
+    return null;
+  };
+  await act(() => {
+    renderer = create(
+      createElement("view", null, createElement(Screen, { shown: true }), createElement(Songs)),
+    );
+  });
+  try {
+    const sel = () => scope().rows!.selection!;
+    await act(() => sel().start(SLOTS[0]!));
+    assert.equal(songs!.selecting, false, "the playlist's songs aren't selecting");
+    assert.equal(songs!.isChecked("one"), false);
+
+    // Selecting a playlist song leaves the Recommendations' selection.
+    await act(() => songs!.start("one"));
+    assert.equal(sel().selecting, false);
+    assert.equal(sel().isChecked(SLOTS[0]!), false);
+    assert.equal(songs!.selecting, true);
+  } finally {
+    await act(() => renderer!.unmount());
+  }
+});

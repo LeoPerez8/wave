@@ -11,6 +11,7 @@ import { splitCredit } from "./credits.ts";
 import { catalogueOf, type AppLanguage } from "./localisation.ts";
 import { pagePlayback, skipMissingSongs, type PagePlayback } from "./pagePlayback.ts";
 import { planPlaylistAdd, type PlaylistAdd } from "./playlists.ts";
+import type { QueueContextItem } from "./queue.ts";
 import type { MixedSong, YtAlbumSong } from "./ytDiscover.ts";
 import { libraryFinderSteps, ytTrackId, type LibrarySongKey, type YtSong } from "./ytMusic.ts";
 
@@ -119,6 +120,21 @@ export const readUnsearchedTrackId = (trackId: string): UnsearchedSong | null =>
   const [title, artists, album, durationMs] = value as unknown[];
   return readListedSong({ title, artists, album, durationMs, artworkUrl: null });
 };
+
+/**
+ * What a play of a playlist names of its [entries] (`QueueContextItem`), in
+ * its order: each entry that can play, by its item id and the id its song
+ * goes by in the queue, so the queue knows which entry each song plays
+ * (`queuePlaylistPlace`). Unavailable entries never play and name nothing.
+ */
+export const playlistQueueItems = <S extends YtSong>(
+  entries: readonly (PlaylistItem<S, { readonly id: number }> & { readonly itemId: number })[],
+): QueueContextItem[] =>
+  entries.flatMap((entry) =>
+    entry.source === "unavailable"
+      ? []
+      : [{ trackId: queueSongTrackId(entry), itemId: entry.itemId }],
+  );
 
 /** The id [song] goes by in the queue: its Library track's, its YT Music id, or its unsearched id. */
 export const queueSongTrackId = <S extends YtSong>(

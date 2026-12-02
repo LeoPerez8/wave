@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createElement } from "react";
+import { createElement, useEffect } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
 import type { QueueState } from "@wave/core";
@@ -25,7 +25,16 @@ const reanimated = JSON.stringify(countingReanimated);
  */
 interface Scope {
   rows: string[];
+  /** Each song row's last props, by row key. */
+  props?: Record<string, Record<string, unknown>>;
+  /** The options the last song menu opened with. */
+  menu?: { onSelect?: () => void; playlistItem?: unknown };
+  played?: string[];
+  /** How many times Up Next's Clear ran. */
+  cleared?: number;
   list?: Record<string, unknown>;
+  /** Reads Library rows by id, as `songsWithIds` does; none by default. */
+  songs?: (ids: readonly number[]) => Promise<{ id: number }[]>;
   queue: { state: QueueState | null; listeners: Set<() => void> };
 }
 const SCOPE_KEY = "__waveQueueMoveRenders";
@@ -41,17 +50,17 @@ const nothing = (names: string) =>
     .map((name) => `export const ${name} = () => null;`)
     .join("\n");
 
-const [{ UpNextList }] = await loadWithStubs<[typeof import("./QueueView.tsx")]>(
-  [import.meta.resolve("./QueueView.tsx")],
-  {
-    ...nativeStubs(),
-    "react-native": stubModule(`
+const [{ UpNextList }, { useSelectedTarget }] = await loadWithStubs<
+  [typeof import("./QueueView.tsx"), typeof import("../selection/selection.ts")]
+>([import.meta.resolve("./QueueView.tsx"), import.meta.resolve("../selection/selection.ts")], {
+  ...nativeStubs(),
+  "react-native": stubModule(`
       export const Text = "text", View = "view", Pressable = "pressable";
       export const StyleSheet = { hairlineWidth: 1, absoluteFill: {}, create: styles => styles };
       const window = { width: 400, height: 800 };
       export const useWindowDimensions = () => window;
     `),
-    "react-native-reanimated": stubModule(`
+  "react-native-reanimated": stubModule(`
       export * from ${reanimated};
       import Animated from ${reanimated};
       export default Animated;
@@ -62,23 +71,23 @@ const [{ UpNextList }] = await loadWithStubs<[typeof import("./QueueView.tsx")]>
       export const useAnimatedRef = () => useRef(null);
       export { useSharedValue as useScrollOffset } from ${reanimated};
     `),
-    "react-native-worklets": stubModule(`
+  "react-native-worklets": stubModule(`
       export const scheduleOnUI = (work, ...args) => work(...args);
       export const scheduleOnRN = (work, ...args) => work(...args);
     `),
-    "react-native-gesture-handler": stubModule(`
+  "react-native-gesture-handler": stubModule(`
       export const GestureDetector = ({ children }) => children;
       export const usePanGesture = () => ({});
     `),
-    ...iconStubs({
-      IconArrowDown: "i",
-      IconArrowUp: "i",
-      IconMenu2: "i",
-      IconRepeat: "i",
-      IconRepeatOnce: "i",
-      IconX: "i",
-    }),
-    "@legendapp/list/reanimated": stubModule(`
+  ...iconStubs({
+    IconArrowDown: "i",
+    IconArrowUp: "i",
+    IconMenu2: "i",
+    IconRepeat: "i",
+    IconRepeatOnce: "i",
+    IconX: "i",
+  }),
+  "@legendapp/list/reanimated": stubModule(`
       import { createElement, Fragment } from ${react};
       // Every row drawn, as Legend List draws the ones on screen: each item through renderItem.
       const scope = ${shared};
@@ -90,15 +99,17 @@ const [{ UpNextList }] = await loadWithStubs<[typeof import("./QueueView.tsx")]>
           ListFooterComponent);
       };
     `),
-    "@/songs/SongRow": stubModule(`
+  "@/songs/SongRow": stubModule(`
       import { createElement } from ${react};
       const scope = ${shared};
-      export const SongRow = ({ rowKey, accessory }) => {
+      export const SongRow = (props) => {
+        const { rowKey, accessory } = props;
         scope.rows.push(rowKey);
+        (scope.props ??= {})[rowKey] = props;
         return createElement("view", null, accessory);
       };
     `),
-    "@/playback/hooks": stubModule(`
+  "@/playback/hooks": stubModule(`
       import { useSyncExternalStore } from ${react};
       import { upNext } from ${core};
       const { queue } = ${shared};
@@ -110,16 +121,16 @@ const [{ UpNextList }] = await loadWithStubs<[typeof import("./QueueView.tsx")]>
       export const useQueueShuffle = () => false;
       export const useUpNextReshuffles = () => 0;
     `),
-    "@/playback/Queue": stubModule(`
+  "@/playback/Queue": stubModule(`
       const { queue } = ${shared};
       export const queueState = { get: () => queue.state };
     `),
-    "@/localisation/localisation": stubModule(`
+  "@/localisation/localisation": stubModule(`
       import { catalogueOf } from ${core};
       const localisation = { language: "en", strings: catalogueOf("en") };
       export const useLocalisation = () => localisation;
     `),
-    "@/playback/MagicQueue": stubModule(`
+  "@/playback/MagicQueue": stubModule(`
       export const retryMagicBatch = () => {};
       export const useMagicBatchEmptySeed = () => null;
       export const useMagicBatchFailed = () => false;
@@ -127,33 +138,60 @@ const [{ UpNextList }] = await loadWithStubs<[typeof import("./QueueView.tsx")]>
       export const useMagicQueueFootnote = () => false;
       export const useMagicQueueLabel = () => null;
     `),
-    "@/playback/actions": stubModule(`
-      export const cycleRepeat = () => {}, toggleShuffle = () => {}, playQueueEntry = () => {};
+  "@/playback/actions": stubModule(`
+      const scope = ${shared};
+      export const cycleRepeat = () => {}, toggleShuffle = () => {};
+      export const playQueueEntry = (key) => void (scope.played ??= []).push(key);
       export const removeQueueEntry = () => {}, moveQueueEntry = async () => {};
+      export const clearUpNext = async () => { scope.cleared = (scope.cleared ?? 0) + 1; };
     `),
-    "@/playback/ActionsMenu": stubModule(`export const openQueuedSongActions = () => {};`),
-    "@/library/hooks": stubModule(`const none = []; export const useMissingSongs = () => none;`),
-    "./hooks": stubModule(`const none = new Map(); export const useQueueTracks = () => none;`),
-    "@/lib/renderCost": stubModule(`export const useRenderCost = () => {};`),
-    "@/perf/perf": stubModule(`
+  "@/playback/ActionsMenu": stubModule(`
+      const scope = ${shared};
+      export const openQueuedSongActions = (trackId, options) => { scope.menu = options; };
+    `),
+  "@/overlay/back": stubModule(`export const addScreenBackHandler = () => () => {};`),
+  "@/chrome/chrome": stubModule(`export const chrome = { selectionBar: 64, gap: 8 };`),
+  "@/library/sectionSongs": stubModule(`
+      const scope = ${shared};
+      export const songsWithIds = async (ids) => (scope.songs ? scope.songs(ids) : []);
+    `),
+  "@/playback/actionTargets": stubModule(
+    `export const tracksTarget = (items) => ({ kind: "track", items });`,
+  ),
+  // A queued song with a numeric id is a Library song, whose row is read before it's a target;
+  // every other opens as an unsearched one.
+  "@/playback/songMenuTarget": stubModule(`
+      export const songMenuTarget = (trackId) =>
+        /^\\d+$/.test(trackId)
+          ? { kind: "library", id: Number(trackId) }
+          : { kind: "unsearched", song: { trackId } };
+    `),
+  "@/library/hooks": stubModule(`const none = []; export const useMissingSongs = () => none;`),
+  "./hooks": stubModule(`const none = new Map(); export const useQueueTracks = () => none;`),
+  "@/lib/renderCost": stubModule(`export const useRenderCost = () => {};`),
+  "@/motion/HeldScrollLock": stubModule(`export const heldAnimatedListScroll = () => null;`),
+  "@/perf/perf": stubModule(`
       export const useRenderCount = () => {}, usePerfVisible = () => {}, perfCount = () => {};
     `),
-    "@/theme/useThemeColor": stubModule(`export const useThemeColor = () => "#888888";`),
-    "@/catalog/CatalogLine": stubModule(
-      `${nothing("CatalogLine SectionHead")} export const SECTION_HEAD = 56;`,
-    ),
-    "@/catalog/Hairline": stubModule(nothing("Hairline")),
-    "@/catalog/Skeletons": stubModule(nothing("TrackSkeletons")),
-    "@/components/RecommendationsFailed": stubModule(nothing("RecommendationsFailed")),
-    "@/components/IconButton": stubModule(nothing("IconButton")),
-    "@/components/FloatingPill": stubModule(
-      `${nothing("FloatingPillLook")} export const FLOATING_PILL_ROOM = 64;`,
-    ),
-    "./Background": stubModule(nothing("Background")),
-    "./ShuffleMenu": stubModule(nothing("useShuffleControl")),
-    "./TrackHeader": stubModule(nothing("TrackHeader")),
-  },
-);
+  "@/theme/useThemeColor": stubModule(`export const useThemeColor = () => "#888888";`),
+  "@/catalog/CatalogLine": stubModule(
+    `${nothing("CatalogLine SectionHead")} export const SECTION_HEAD = 56;`,
+  ),
+  "@/catalog/Hairline": stubModule(nothing("Hairline")),
+  "@/catalog/Skeletons": stubModule(nothing("TrackSkeletons")),
+  "@/components/RecommendationsFailed": stubModule(nothing("RecommendationsFailed")),
+  "@/components/IconButton": stubModule(nothing("IconButton")),
+  "@/components/TextButton": stubModule(`
+      import { createElement } from ${react};
+      export const TextButton = (props) => createElement("textButton", props);
+    `),
+  "@/components/FloatingPill": stubModule(
+    `${nothing("FloatingPillLook")} export const FLOATING_PILL_ROOM = 64;`,
+  ),
+  "./Background": stubModule(nothing("Background")),
+  "./ShuffleMenu": stubModule(nothing("useShuffleControl")),
+  "./TrackHeader": stubModule(nothing("TrackHeader")),
+});
 
 /** A queue of ten songs, "k0" to "k9", playing the one at [index]. */
 const queueAt = (index: number, keys = [...Array(10).keys()].map((n) => `k${n}`)): QueueState => ({
@@ -289,6 +327,287 @@ test("a long Up Next shows its first rows at once, then a few more a frame until
     for (let at = 1; at < seen.length && seen[at]! < 60; at++)
       assert.ok(seen[at]! - seen[at - 1]! <= 4, "each frame adds at most four songs");
     assert.equal(seen.at(-1), 60, "every row of Up Next ends up in the list");
+  } finally {
+    await act(() => renderer?.unmount());
+  }
+});
+
+test("Select on an Up Next row's menu checks it; then taps check rows, and no row offers X or a grip", async () => {
+  show(queueAt(0));
+  let renderer: ReactTestRenderer | undefined;
+  await act(() => {
+    renderer = create(
+      createElement(UpNextList, { bottomInset: 0, ground: {} as never, paneTop: 0 }),
+    );
+  });
+  try {
+    await drawAll();
+    const row = (key: string) => scope().props![key]!;
+    assert.notEqual(row("k2").accessory, undefined, "outside selection, a row has its X and grip");
+
+    scope().menu = undefined;
+    (row("k2").onLongPress as (key: string) => void)("k2");
+    const onSelect = scope().menu?.onSelect;
+    assert.ok(onSelect !== undefined, "an Up Next row's menu offers Select");
+    await act(() => onSelect());
+    assert.equal(row("k2").selecting, true);
+    assert.equal(row("k2").checked, true);
+    assert.equal(row("k3").checked, false);
+    assert.equal(row("k2").accessory, undefined);
+    assert.equal(row("k3").accessory, undefined);
+
+    scope().played = [];
+    await act(() => (row("k3").onPress as (key: string) => void)("k3"));
+    assert.equal(row("k3").checked, true, "a tap checks the row");
+    assert.deepEqual(scope().played, [], "and plays nothing");
+    const content = scope().list?.contentContainerStyle as { paddingBottom: number } | undefined;
+    assert.ok((content?.paddingBottom ?? 0) >= 64, "the last rows clear the selection bar");
+  } finally {
+    await act(() => renderer?.unmount());
+  }
+});
+
+test("Select on a History row's menu checks it; then taps check History rows, and the two lists don't mix", async () => {
+  // Playing k3: History holds k0 to k2, Up Next k4 to k9.
+  show(queueAt(3));
+  let renderer: ReactTestRenderer | undefined;
+  await act(() => {
+    renderer = create(
+      createElement(UpNextList, { bottomInset: 0, ground: {} as never, paneTop: 0 }),
+    );
+  });
+  try {
+    await drawAll();
+    const row = (key: string) => scope().props![key]!;
+    const press = (key: string) => act(() => (row(key).onPress as (key: string) => void)(key));
+
+    scope().menu = undefined;
+    (row("k1").onLongPress as (key: string) => void)("k1");
+    const onSelect = scope().menu?.onSelect;
+    assert.ok(onSelect !== undefined, "a History row's menu offers Select");
+    await act(() => onSelect());
+    assert.equal(row("k1").selecting, true);
+    assert.equal(row("k1").checked, true);
+    assert.equal(row("k0").checked, false);
+    assert.equal(
+      row("k1").extraActions,
+      undefined,
+      "a checking row offers no screen-reader actions",
+    );
+    assert.notEqual(row("k4").selecting, true, "Up Next isn't selecting");
+
+    scope().played = [];
+    await press("k0");
+    assert.equal(row("k0").checked, true, "a tap checks a History row");
+    await press("k4");
+    assert.notEqual(row("k4").checked, true, "an Up Next row doesn't join History's selection");
+    assert.deepEqual(scope().played, [], "and no tap plays");
+    const content = scope().list?.contentContainerStyle as { paddingBottom: number } | undefined;
+    assert.ok((content?.paddingBottom ?? 0) >= 64, "the last rows clear the selection bar");
+
+    // Select on an Up Next row starts Up Next's selection, which ends History's.
+    (row("k5").onLongPress as (key: string) => void)("k5");
+    await act(() => scope().menu!.onSelect!());
+    assert.equal(row("k5").checked, true);
+    assert.notEqual(row("k0").selecting, true, "History left selection");
+    await press("k1");
+    assert.notEqual(row("k1").checked, true, "a History row doesn't join Up Next's selection");
+    assert.deepEqual(scope().played, []);
+
+    // Done: a History tap replays again.
+    await press("k5");
+    await press("k1");
+    assert.deepEqual(scope().played, ["k1"], "outside selection, a History tap replays it");
+  } finally {
+    await act(() => renderer?.unmount());
+  }
+});
+
+/** The bar's target as Now Playing's selection chrome reads it. */
+const bar: { target: { items: { playlistItem?: unknown }[] } | null } = { target: null };
+const BarProbe = () => {
+  const target = useSelectedTarget() as typeof bar.target;
+  useEffect(() => {
+    bar.target = target;
+  });
+  return null;
+};
+
+test("Up Next and History rows from the playlist playing carry their own entry, for Remove from Playlist", async () => {
+  // Playlist 7 plays k0 to k9; k6 was added with Play Next, so it has no entry of the playlist.
+  const playing = queueAt(3);
+  show({
+    ...playing,
+    context: { kind: "playlist", id: "7" },
+    entries: playing.entries.map((entry, n) => (n === 6 ? entry : { ...entry, itemId: 100 + n })),
+  });
+  let renderer: ReactTestRenderer | undefined;
+  await act(() => {
+    renderer = create(
+      createElement(
+        "view",
+        null,
+        createElement(UpNextList, { bottomInset: 0, ground: {} as never, paneTop: 0 }),
+        createElement(BarProbe),
+      ),
+    );
+  });
+  try {
+    await drawAll();
+    const row = (key: string) => scope().props![key]!;
+    const menuOf = (key: string) => {
+      scope().menu = undefined;
+      (row(key).onLongPress as (key: string) => void)(key);
+      return scope().menu!;
+    };
+    assert.deepEqual(menuOf("k5").playlistItem, { playlistId: 7, itemId: 105 }, "an Up Next row");
+    assert.deepEqual(menuOf("k1").playlistItem, { playlistId: 7, itemId: 101 }, "a History row");
+    assert.equal(menuOf("k6").playlistItem, undefined, "a row that came another way");
+
+    // Up Next's checked rows each carry their own entry; one that came another way has none.
+    await act(() => menuOf("k4").onSelect!());
+    await act(() => (row("k5").onPress as (key: string) => void)("k5"));
+    assert.deepEqual(
+      bar.target?.items.map((item) => item.playlistItem),
+      [
+        { playlistId: 7, itemId: 104 },
+        { playlistId: 7, itemId: 105 },
+      ],
+    );
+    await act(() => (row("k6").onPress as (key: string) => void)("k6"));
+    assert.equal(bar.target?.items[2]?.playlistItem, undefined);
+
+    // History's checked rows too.
+    await act(() => menuOf("k0").onSelect!());
+    await act(() => (row("k2").onPress as (key: string) => void)("k2"));
+    assert.deepEqual(
+      bar.target?.items.map((item) => item.playlistItem),
+      [
+        { playlistId: 7, itemId: 100 },
+        { playlistId: 7, itemId: 102 },
+      ],
+    );
+  } finally {
+    await act(() => renderer?.unmount());
+  }
+});
+
+test("while either list selects, no row of either list offers X, a grip or screen-reader moves", async () => {
+  // Playing k3: History holds k0 to k2, Up Next k4 to k9.
+  show(queueAt(3));
+  let renderer: ReactTestRenderer | undefined;
+  await act(() => {
+    renderer = create(
+      createElement(UpNextList, { bottomInset: 0, ground: {} as never, paneTop: 0 }),
+    );
+  });
+  try {
+    await drawAll();
+    const row = (key: string) => scope().props![key]!;
+    const select = async (key: string) => {
+      scope().menu = undefined;
+      (row(key).onLongPress as (key: string) => void)(key);
+      await act(() => scope().menu!.onSelect!());
+    };
+    assert.notEqual(row("k1").extraActions, undefined, "outside selection, History has its moves");
+
+    await select("k1");
+    assert.equal(row("k5").accessory, undefined, "History selecting: Up Next has no X or grip");
+    assert.equal(row("k5").extraActions, undefined, "nor screen-reader moves");
+
+    await select("k5");
+    assert.equal(row("k5").accessory, undefined);
+    assert.equal(row("k1").extraActions, undefined, "Up Next selecting: History has no moves");
+  } finally {
+    await act(() => renderer?.unmount());
+  }
+});
+
+test("a checked Library song whose row isn't found, or whose read fails, leaves the rest a target", async () => {
+  // Up Next holds Library songs 11 to 13, then an unsearched k4; song 12's row is gone.
+  show({
+    ...queueAt(0),
+    entries: ["k0", "k1", "k2", "k3", "k4"].map((key, contextIndex) => ({
+      key,
+      trackId:
+        contextIndex === 0 || contextIndex === 4 ? `t${contextIndex}` : String(10 + contextIndex),
+      contextIndex,
+    })),
+  });
+  let fail = false;
+  scope().songs = async (ids) => {
+    if (fail) throw new Error("read failed");
+    return ids.filter((id) => id !== 12).map((id) => ({ id }));
+  };
+  let renderer: ReactTestRenderer | undefined;
+  await act(() => {
+    renderer = create(
+      createElement(
+        "view",
+        null,
+        createElement(UpNextList, { bottomInset: 0, ground: {} as never, paneTop: 0 }),
+        createElement(BarProbe),
+      ),
+    );
+  });
+  try {
+    await drawAll();
+    const row = (key: string) => scope().props![key]!;
+    const songs = () =>
+      bar.target?.items.map((item) => (item as { song?: { id: number } }).song?.id) ?? null;
+    scope().menu = undefined;
+    (row("k1").onLongPress as (key: string) => void)("k1");
+    await act(() => scope().menu!.onSelect!());
+    await act(() => (row("k2").onPress as (key: string) => void)("k2"));
+    await act(() => (row("k3").onPress as (key: string) => void)("k3"));
+    assert.deepEqual(songs(), [11, 13], "the missing song is left out once the read settled");
+
+    // Done; then a read that fails leaves its songs out, and the bar acts on what's left.
+    for (const key of ["k1", "k2", "k3"]) {
+      await act(() => (row(key).onPress as (key: string) => void)(key));
+    }
+    assert.notEqual(row("k1").selecting, true, "selection ended");
+    fail = true;
+    scope().menu = undefined;
+    (row("k1").onLongPress as (key: string) => void)("k1");
+    await act(() => scope().menu!.onSelect!());
+    await act(() => (row("k4").onPress as (key: string) => void)("k4"));
+    assert.deepEqual(songs(), [undefined], "the unsearched k4 alone; song 11's read failed");
+  } finally {
+    scope().songs = undefined;
+    await act(() => renderer?.unmount());
+  }
+});
+
+test("Up Next's header offers Clear while Up Next holds songs, but not while selecting", async () => {
+  show(queueAt(3));
+  let renderer: ReactTestRenderer | undefined;
+  await act(() => {
+    renderer = create(
+      createElement(UpNextList, { bottomInset: 0, ground: {} as never, paneTop: 0 }),
+    );
+  });
+  try {
+    await drawAll();
+    const clears = () =>
+      renderer!.root.findAll(
+        (node) => (node.type as unknown) === "textButton" && node.props.label === "Clear",
+      );
+    assert.equal(clears().length, 1, "Clear shows over Up Next's songs");
+    assert.equal(clears()[0]!.props.accessibilityLabel, "Clear Up Next");
+    scope().cleared = 0;
+    await act(() => (clears()[0]!.props.onPress as () => void)());
+    assert.equal(scope().cleared, 1, "a tap clears Up Next");
+
+    const row = (key: string) => scope().props![key]!;
+    scope().menu = undefined;
+    (row("k5").onLongPress as (key: string) => void)("k5");
+    await act(() => scope().menu!.onSelect!());
+    assert.equal(clears().length, 0, "selecting, Clear hides");
+    await act(() => (row("k5").onPress as (key: string) => void)("k5"));
+
+    await act(() => show(queueAt(9)));
+    assert.equal(clears().length, 0, "an empty Up Next offers no Clear");
   } finally {
     await act(() => renderer?.unmount());
   }
