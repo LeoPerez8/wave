@@ -55,8 +55,13 @@ test("a weak phone freezes its hidden tabs, a strong one doesn't, as the measure
     sources["glass/phoneEffects.ts"]!,
     /export const measuredVerdict = \(\): EffectsVerdict \| null =>\s*currentSession\(\)\.verdict;/,
   );
-  // The tab slide (#1551) still follows the effects in use, so Full glass brings it back.
-  assert.match(sources["chrome/tabEntry.ts"]!, /usePhoneEffects\(\)/);
+  // The tab slide (#1551) follows the measured verdict too: Full glass doesn't bring it back
+  // (#1653).
+  assert.match(
+    sources["chrome/tabEntry.ts"]!,
+    /const still = tabScreensEffects\(measuredVerdict\(\)\) === "simple";/,
+  );
+  assert.doesNotMatch(sources["chrome/tabEntry.ts"]!, /usePhoneEffects/);
   assert.match(
     tabs,
     /renderTabScreens =\s*\(\s*kept: readonly string\[\],\s*screens: TabScreens = TAB_SCREENS,/,
