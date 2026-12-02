@@ -36,6 +36,7 @@ import { Screen } from "react-native-screens";
 import { measuredVerdict, usePhoneEffects } from "@/glass/phoneEffects";
 import { storedTabScreensChoice } from "@/chrome/tabScreensChoice";
 import { RenderCost } from "@/lib/renderCost";
+import { ScreenKey } from "@/lib/screenKey";
 import { appLog } from "@/log/appLog";
 import { timingCommitting } from "@/lib/timing";
 import { router } from "@/lib/timingRouter";
@@ -330,15 +331,18 @@ type TabContentProps = { name: string; descriptor: TabDescriptor; childState: un
  * kept tab whole: the tab left once more before its freeze lands (react-native-screens'
  * `DelayedFreeze`) and the tab shown as it unfroze. The tab's own state and stores still
  * render what changed in it, and its navigators see a switch's root state only when it renders
- * (`HeldRootState`).
+ * (`HeldRootState`). Its screen reads its key from here (`ScreenKey`, #1658), not from the
+ * navigator's route, whose objects around it are new on every navigation.
  */
 const TabContent = memo(
   function TabContent({ name, descriptor }: TabContentProps) {
     return (
       <HeldRootState>
-        <PageGradientScope>
-          <RenderCost name={`tab:${name}`}>{descriptor.render()}</RenderCost>
-        </PageGradientScope>
+        <ScreenKey value={descriptor.route.key}>
+          <PageGradientScope>
+            <RenderCost name={`tab:${name}`}>{descriptor.render()}</RenderCost>
+          </PageGradientScope>
+        </ScreenKey>
       </HeldRootState>
     );
   },
