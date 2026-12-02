@@ -1,6 +1,6 @@
 import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 import { activeTiming, timingMotionStarted, timingTransitionEnd } from "@/lib/timing";
-import type { TabBarTab } from "@wave/core";
+import { tabScreensEffects, type TabBarTab } from "@wave/core";
 import { useCallback } from "react";
 import {
   useAnimatedStyle,
@@ -9,7 +9,7 @@ import {
   withTiming,
 } from "react-native-reanimated";
 
-import { usePhoneEffects } from "@/glass/phoneEffects";
+import { measuredVerdict } from "@/glass/phoneEffects";
 import { ENTRY } from "@/motion/entry";
 import { useTabBar } from "@/settings/tabBar";
 
@@ -27,15 +27,19 @@ import { useTabBar } from "@/settings/tabBar";
  * and lost some of them. Its UI frames are counted apart from then (`timingMotionStarted`), and
  * the tab switch's timing still ends as it ends.
  *
- * A phone drawing the simple effects shows a tapped tab at once (#1551): no slide and no fade,
- * so its first drawn frame is the final one. Nothing is marked as its motion, and its timing
- * ends in the commit showing it, settling once the tab is drawn, as a switch with no entry
- * does. Full effects, measured or the owner's Full glass, slide as above; reduce motion only
- * changes what a sliding phone plays.
+ * A phone measured weak shows a tapped tab at once (#1551): no slide and no fade, so its first
+ * drawn frame is the final one. Nothing is marked as its motion, and its timing ends in the
+ * commit showing it, settling once the tab is drawn, as a switch with no entry does. The
+ * measured verdict decides, fixed for the session as the way hidden tabs are kept is, and never
+ * the owner's Full glass (#1653): Full glass changes the glass, not the tab's motion. With the
+ * slide back on a weak phone, Home showed in place, then jumped back and slid in: the slide's
+ * start reaches the screen a frame after the tab's first one, and a frozen Home's return makes
+ * that frame long. A phone measured full, or not measured yet, slides as above; reduce motion
+ * only changes what a sliding phone plays.
  */
 export function useTabEntry() {
   const reduceMotion = useReducedMotion();
-  const still = usePhoneEffects() === "simple";
+  const still = tabScreensEffects(measuredVerdict()) === "simple";
   const bar = useTabBar();
   const progress = useSharedValue(1);
   const side = useSharedValue(0);

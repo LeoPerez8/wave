@@ -31,6 +31,7 @@ import {
 import { withUniwind } from "uniwind";
 
 import { OnFloatingChrome } from "@/chrome/onFloatingChrome";
+import { menuPress } from "@/lib/menuPress";
 import {
   dismissOverlaysFrom,
   dropPreparedFrom,
@@ -255,6 +256,7 @@ export function Press({
       if (prepareTimer.current !== null) clearTimeout(prepareTimer.current);
       dropPreparedFrom(key);
       cancelLongPressTiming(key);
+      menuPress.end(key);
       traceLongPress(key, "unmount");
       if (holding.current) cancelHeldTouch();
     },
@@ -313,6 +315,7 @@ export function Press({
   // A long press that opened no menu lets the finger go again.
   const openedNothing = (request: number): void => {
     cancelLongPressTiming(key);
+    menuPress.end(key);
     if (intent.cancel(request) && holding.current) {
       holding.current = false;
       cancelHeldTouch();
@@ -337,7 +340,11 @@ export function Press({
       shown: (atMs, card) => {
         veilLongPressTiming(key, atMs);
         longPress();
-        if (card) cardLongPressTiming(key, atMs);
+        if (card) {
+          cardLongPressTiming(key, atMs);
+          // Its first frame is drawn: background work may go on (#1652).
+          menuPress.end(key);
+        }
       },
     }).then((opened) => {
       preparedOpened.current = opened;
@@ -458,6 +465,8 @@ export function Press({
         touchAt.current = performance.now();
         touchStamp.current = event.nativeEvent.timestamp;
         intent.begin(touchStamp.current, delay);
+        // Background work waits until this press ends or its menu draws (#1652).
+        if (onLongPress != null) menuPress.down(key, touchStamp.current);
         traceLongPress(key, "touch-start", `delay=${delay}`);
         if (preparesMenu && onLongPress != null) {
           touchPoint.current = lastPoint.current = pointOf(event);
@@ -485,6 +494,7 @@ export function Press({
       }}
       onTouchEnd={(event) => {
         if (intent.release()) dropPrepared();
+        menuPress.end(key);
         restIntent.lifted();
         traceLongPress(key, "touch-end", `held=${holding.current}`);
         if (holding.current) {
@@ -498,6 +508,7 @@ export function Press({
       onTouchCancel={(event) => {
         intent.cancel();
         dropPrepared();
+        menuPress.end(key);
         restIntent.taken();
         cancelLongPressTiming(key);
         traceLongPress(key, "touch-cancel", `held=${holding.current}`);
@@ -525,6 +536,7 @@ export function Press({
         if (cancelled) {
           dropPrepared();
           cancelLongPressTiming(key);
+          menuPress.end(key);
         }
         traceLongPress(
           key,

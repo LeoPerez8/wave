@@ -140,6 +140,7 @@ export type {
   UpNextPlace,
   QueueCommand,
   QueueContext,
+  QueueContextItem,
   QueueEntry,
   QueuePlayback,
   QueueResult,
@@ -149,6 +150,7 @@ export type {
   ShuffleKind,
   ShuffleSong,
 } from "./queue.ts";
+export { queuePlaylistPlace, queuePlaylistPlaces } from "./queuePlaylistPlace.ts";
 export { applyPlayerSync, keysToLoad, planPlayerSync } from "./playerSync.ts";
 export {
   keptQueue,
@@ -345,6 +347,7 @@ export type { LyricLine, LyricWord, Lyrics, LyricsSources } from "./lyrics.ts";
 export { currentLyricWordIndex, karaokeLyricLines } from "./karaoke.ts";
 export type { KaraokeLyricLine } from "./karaoke.ts";
 export { lyricsFollowStart, lyricsFollowStep } from "./lyricsFollow.ts";
+export { LYRICS_SCALE, lyricsScale, readLyricsScale, storedLyricsScale } from "./lyricsScale.ts";
 export type { LyricsFollow, LyricsFollowEvent, LyricsMove } from "./lyricsFollow.ts";
 export { AUTO_LYRIC_LINE_MAX, autoLyricLines } from "./autoLyricLines.ts";
 export type { AutoLyricLines, AutoLyricLinesInput, AutoLyricsText } from "./autoLyricLines.ts";
@@ -577,14 +580,14 @@ export type {
 } from "./librarySections.ts";
 export {
   cardContentHeight,
-  cardKeyboard,
+  cardKeepsKeyboard,
   cardListOverflows,
   entryDivider,
   placeOverlayCard,
 } from "./overlay.ts";
 export type { OverlayCardFrame, OverlayCardInput, OverlayInsets } from "./overlay.ts";
 export type { OverlayAnchor, OverlayRect } from "./overlay.ts";
-export type { CardKeyboard, OverlayAlign, OverlayFlow } from "./overlay.ts";
+export type { OverlayAlign, OverlayFlow } from "./overlay.ts";
 export { moveSlide, slideEntry, slideTicks, startSlide } from "./slideToChoose.ts";
 export type { MenuSlide, SlidePoint } from "./slideToChoose.ts";
 export {
@@ -892,6 +895,7 @@ export {
   itemActions,
   splitActionBar,
   ytSongActions,
+  ytSongMenu,
 } from "./itemActions.ts";
 export type {
   ActionItem,
@@ -904,6 +908,7 @@ export type {
   StreamedArtists,
   YtSongActionEntry,
   YtSongActionOptions,
+  YtSongMenuEntry,
   ItemKind,
 } from "./itemActions.ts";
 export { concentricRadius } from "./corners.ts";
@@ -1799,6 +1804,7 @@ export {
   readPlaylistYtSong,
   readPlaylistYtSongValue,
   isUnsearchedTrackId,
+  playlistQueueItems,
   queueSongTrackId,
   readUnsearchedTrackId,
   unsearchedTrackId,
@@ -2160,6 +2166,8 @@ export {
   storedHomeArrangement,
 } from "./homeSections.ts";
 export { editStoredHomeArrangement, readHomeArrangementEdit } from "./homeArrangementEdit.ts";
+export { homeCardsShown } from "./oneSongAlbums.ts";
+export type { HomeCardShape, HomeCardShown } from "./oneSongAlbums.ts";
 export type {
   HomeArrangement,
   HomeArrangementEdit,
@@ -3181,6 +3189,7 @@ export {
   listeningHistoryDays,
   findListeningHistory,
   listeningHistoryRowState,
+  listeningHistorySongs,
   type ListeningHistoryDay,
   type ListeningHistoryRowState,
   type PlaySnapshot,
@@ -3811,3 +3820,10 @@ export type {
   MixPoolKeep,
   MixPoolRows,
 } from "./mixPoolIndex.ts";
+export {
+  keepYtAlbumSongCount,
+  readKeptYtAlbumSongCounts,
+  ytAlbumPageSongCount,
+  ytAlbumSongCountsToRead,
+} from "./ytAlbumSongCounts.ts";
+export type { KeptYtAlbumSongCounts, YtAlbumSongCount } from "./ytAlbumSongCounts.ts";

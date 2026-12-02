@@ -328,6 +328,13 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
       "A chosen queue or playlist action expands checked releases and then acquires the current finder. Selection sources and metadata-only bar planning never call it; Core's selectionEntries tests cover the reading order, matching and page order.",
     capabilities: ["ytmusic/libraryFinder.ts#currentLibraryFinder"],
   },
+  "playback/itemActions.ts#songMenuActions": {
+    howOften:
+      "Once per explicit song menu open (#1643); finder reads are shared per Library version.",
+    reason:
+      "A song's menu works out its entries once when it opens and follows nothing while shown; each entry re-checks at tap time.",
+    capabilities: ["ytmusic/libraryFinder.ts#currentLibraryFinder"],
+  },
   "playback/itemActions.ts#resolveSelectionTarget": {
     howOften: "Once per selection action press; finder reads are shared per Library version.",
     reason:
@@ -560,13 +567,12 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
       "Explicit song menus, completed swipes and the Magic Queue slot's tap on a streamed playing song resolve Library identity for their action.",
     capabilities: ["ytmusic/libraryFinder.ts#currentLibraryFinder"],
   },
-  "ytmusic/YtSongActions.tsx#YtSongActionsMenu": {
-    howOften: FOLLOWED_FINDER,
-    reason: "Explicit song menus and completed swipes resolve Library identity for their action.",
-    capabilities: [
-      "ytmusic/libraryFinder.ts#useLibraryFinder",
-      "ytmusic/libraryFinder.ts#useLoadedInLibrary",
-    ],
+  "ytmusic/YtSongActions.tsx#ytSongMenuOnce": {
+    howOften:
+      "Once per explicit YT Music song menu open (#1643); finder reads are shared per Library version.",
+    reason:
+      "A streamed song's menu works out its entries once when it opens and follows nothing while shown; each entry re-checks at tap time.",
+    capabilities: ["ytmusic/libraryFinder.ts#currentLibraryFinder"],
   },
   "ytmusic/YtSongList.tsx#useYtAlbumDownloadButton": {
     howOften: FOLLOWED_FINDER,
@@ -1120,6 +1126,10 @@ export const OWN_PRESS: Record<string, Exception> = {
   "overlay/OverlayHost.tsx#OverlayCard": {
     reason: "The backdrop around an overlay card dismisses it.",
   },
+  "overlay/MenuRow.tsx#MenuRow": {
+    reason:
+      "A long-press menu's list row (icon, label, hairline), light so a menu opens fast; the list's one highlight shows the entry under a sliding finger (#1646).",
+  },
   "share/LyricCardPreview.tsx#FittedCard": {
     reason: "The lyrics card preview itself: a tap changes its colour.",
   },
@@ -1216,9 +1226,20 @@ export const BACKGROUND_JOBS: Record<string, { readonly turns: string }> = {
  * docs/performance/1358-frozen-tabs-memory.md.
  */
 export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
+  "home/ytAlbumSongCounts.ts#asked": {
+    bound:
+      "the YT Music albums Home shows whose count is being read now, each removed when its read ends",
+  },
+  "nowPlaying/QueueView.tsx#NO_LIBRARY_ROWS": {
+    bound: "an empty map shared as the no-rows value, never written",
+  },
+  "playback/mixedItems.ts#ownKinds": { bound: "the four item kinds, fixed" },
   "home/mixPreDownload.ts#shown": { bound: "one entry per Home mix section, a fixed few" },
   "home/mixArtistGenreLookup.ts#pending": {
     bound: "the genre builds' artists still to look up on Deezer, each removed once looked up",
+  },
+  "overlay/overlay.ts#enteredCards": {
+    bound: "the cards open now whose entrance ended, each removed when its card closes",
   },
   "lib/networkMeter.ts#timingRuns": { bound: "runs being metered now, removed when each ends" },
   "motion/menuRequest.ts#armed": {

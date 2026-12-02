@@ -21,7 +21,7 @@ import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 import { chunks } from "./chunks.ts";
 import type { LibraryDatabase } from "./database.ts";
 import * as schema from "./schema.ts";
-import { trackGenre, trackQuery } from "./tracks.ts";
+import { trackGenre, trackQuery, type TrackRow } from "./tracks.ts";
 
 /** The Songs list in one sort: every Track's place, its A–Z spine and its missing songs. */
 export interface SongOrder {
@@ -188,6 +188,48 @@ export const selectSongSummaries = (
  */
 export const selectSongsWithIds = (db: LibraryDatabase, ids: readonly number[]) =>
   byIds(ids, (some) => trackQuery(db).where(inArray(schema.tracks.id, some)).all());
+
+/** An album's song count, and its song when it holds one (Core's `homeCardsShown`). */
+export interface AlbumSongCount {
+  readonly songCount: number;
+  readonly song: TrackRow | undefined;
+}
+
+/**
+ * Each of [albumIds] still in the Library, keyed by id: how many songs it
+ * holds, missing songs included, and the full song row of an album holding
+ * one, which Home shows as that song (#1637).
+ */
+export const selectAlbumSongCounts = (
+  db: LibraryDatabase,
+  albumIds: readonly number[],
+): ReadonlyMap<number, AlbumSongCount> => {
+  const { tracks } = schema;
+  const counted = chunks([...new Set(albumIds)]).flatMap((some) =>
+    db
+      .select({
+        albumId: tracks.albumId,
+        songCount: sql<number>`count(${tracks.id})`,
+        onlyId: sql<number>`min(${tracks.id})`,
+      })
+      .from(tracks)
+      .where(inArray(tracks.albumId, some))
+      .groupBy(tracks.albumId)
+      .all(),
+  );
+  const songs = new Map(
+    selectSongsWithIds(
+      db,
+      counted.flatMap((album) => (album.songCount === 1 ? [album.onlyId] : [])),
+    ).map((song) => [song.albumId, song]),
+  );
+  return new Map(
+    counted.map(({ albumId, songCount }) => [
+      albumId,
+      { songCount, song: songCount === 1 ? songs.get(albumId) : undefined },
+    ]),
+  );
+};
 
 /** Downloaded Library copies of [videoIds], by video id, read in one bounded query. */
 export const selectSongsWithVideos = (db: LibraryDatabase, videoIds: readonly string[]) => {

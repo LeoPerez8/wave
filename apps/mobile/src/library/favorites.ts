@@ -44,24 +44,26 @@ const favorites = makeExternalStore<FavoritesState>({
   saved: 0,
 });
 
-let loading = false;
+let loading: Promise<void> | null = null;
 
-const loadFavorites = (): void => {
-  if (loading || favorites.get().loaded) return;
-  loading = true;
+/** Reads the stars once; resolves when they're read, or the read failed. */
+const loadFavorites = (): Promise<void> => {
+  if (favorites.get().loaded) return Promise.resolve();
+  if (loading !== null) return loading;
   const edits = favorites.get().edits;
-  void appRuntime
+  loading = appRuntime
     // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
     .runPromise(LibraryStore.use((store) => store.favoriteTrackIds))
     .then((ids) => {
-      loading = false;
+      loading = null;
       // A star toggled while loading may not be in the result; read again.
       if (favorites.get().edits !== edits) return loadFavorites();
       favorites.update((state) => ({ ...state, ids: new Set(ids), loaded: true }));
     })
     .catch(() => {
-      loading = false;
+      loading = null;
     });
+  return loading;
 };
 
 /** Stars with writes in flight; a star with none shows what `favorites` holds. */
@@ -174,7 +176,7 @@ export const toggleFavorite = (trackId: number | string): Promise<void> =>
 
 const useLoadedFavorites = (active: boolean): void => {
   useEffect(() => {
-    if (active) loadFavorites();
+    if (active) void loadFavorites();
   }, [active]);
 };
 
@@ -251,18 +253,20 @@ const pendingFavorites = makeExternalStore<PendingFavoritesState>({
   edits: 0,
 });
 
-let readingPending = false;
+let readingPending: Promise<void> | null = null;
 
-/** Reads the pending favorites from the store: at first use, and after a save settled some. */
-const readPendingFavorites = (): void => {
-  if (readingPending) return;
-  readingPending = true;
+/**
+ * Reads the pending favorites from the store: at first use, and after a save settled some.
+ * Resolves when they're read, or the read failed.
+ */
+const readPendingFavorites = (): Promise<void> => {
+  if (readingPending !== null) return readingPending;
   const edits = pendingFavorites.get().edits;
-  void appRuntime
+  readingPending = appRuntime
     // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
     .runPromise(LibraryStore.use((store) => store.listPendingFavorites))
     .then((songs) => {
-      readingPending = false;
+      readingPending = null;
       // A star set while reading may not be in the result; read again.
       if (pendingFavorites.get().edits !== edits) return readPendingFavorites();
       pendingFavorites.update((state) => ({
@@ -272,22 +276,24 @@ const readPendingFavorites = (): void => {
       }));
     })
     .catch(() => {
-      readingPending = false;
+      readingPending = null;
     });
+  return readingPending;
 };
 
-const loadPendingFavorites = (): void => {
-  if (!pendingFavorites.get().loaded) readPendingFavorites();
-};
+const loadPendingFavorites = (): Promise<void> =>
+  pendingFavorites.get().loaded ? Promise.resolve() : readPendingFavorites();
 
 /**
- * Reads the stars and pending favorites, outside any screen (the notification's star); once
- * read, a call changes nothing, and after a failed read it tries again.
+ * Reads the stars and pending favorites, outside any screen (the notification's star, a song's
+ * menu about to open); once read, a call changes nothing, and after a failed read it tries
+ * again. Resolves when both are read, or a read failed.
  */
-export const loadStars = (): void => {
-  loadFavorites();
-  loadPendingFavorites();
-};
+export const loadStars = (): Promise<void> =>
+  Promise.all([loadFavorites(), loadPendingFavorites()]).then(() => undefined);
+
+/** Whether the stars and the pending favorites have been read: a song's menu plans from them. */
+export const starsReadNow = (): boolean => favorites.get().loaded && pendingFavorites.get().loaded;
 
 /**
  * Stars ([on]) YT Music [songs] as pending favorites, or unstars them: their
@@ -323,11 +329,12 @@ export const setPendingFavorites = (
   );
 };
 
-const pendingVideosNow = (): ReadonlySet<string> => pendingFavorites.get().videos;
+/** The pending favorites' videos as held now, unfollowed: none before they're read. */
+export const pendingVideosNow = (): ReadonlySet<string> => pendingFavorites.get().videos;
 
 const useLoadedPendingFavorites = (active: boolean): void => {
   useEffect(() => {
-    if (active) loadPendingFavorites();
+    if (active) void loadPendingFavorites();
   }, [active]);
 };
 
@@ -376,7 +383,7 @@ export const ytSongStarredNow = (videoId: string, track: { id: number } | null):
 // A download or scan that brought in a pending favorite starred it as it saved the song.
 onSavedStars(() => {
   reloadFavorites();
-  readPendingFavorites();
+  void readPendingFavorites();
 });
 
 /** Calls [listener] whenever a star has been saved; returns how to stop. */

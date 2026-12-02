@@ -22,6 +22,7 @@ import { createAllFilesAccess, type AllFilesAccessState } from "./allFilesAccess
 
 import type { LibraryCounts } from "@wave/client/db/counts";
 import type { LinkRows } from "@wave/client/db/links";
+import type { AlbumSongCount } from "@wave/client/db/songOrder";
 import type { HomePlays, HomeSections } from "@wave/client/db/playHistory";
 import { scanState, type ScanState } from "./LibraryScan";
 import { scanBannerScan } from "./scanBanner";
@@ -42,6 +43,8 @@ import {
 import { knownPlaylists, listPlaylistsRemembered } from "./playlists";
 import { appRuntime } from "./runtime";
 import {
+  albumRowInMemory,
+  artistRowInMemory,
   useMemoryAlbum,
   useMemoryAlbumRow,
   useMemoryArtist,
@@ -50,6 +53,7 @@ import {
 import {
   keepRecentlyOpened,
   libraryQuery,
+  libraryQueryResult,
   useLibraryQuery,
   type LibraryQuery,
 } from "./sharedQueries";
@@ -143,6 +147,26 @@ export const useAlbumsMissingSongs = (
     );
   }, [key]);
   return useLibraryQuery(query, NO_ALBUMS_MISSING_SONGS);
+};
+
+const NO_ALBUM_SONG_COUNTS: ReadonlyMap<number, AlbumSongCount> = new Map();
+
+/**
+ * Each Library album of [albumIds]' song count, and its song when it holds
+ * one (Home's one-song albums, #1637); none until read. No albums ask the
+ * Library nothing.
+ */
+export const useAlbumSongCounts = (
+  albumIds: readonly number[],
+): ReadonlyMap<number, AlbumSongCount> => {
+  // Keyed by the ids, not the array: the same albums in a new array ask nothing again.
+  const key = albumIds.join(",");
+  const query = useMemo(() => {
+    if (key === "") return null;
+    const ids = key.split(",").map(Number);
+    return storeQuery(`albumSongCounts:${key}`, TRACKS, (store) => store.albumSongCounts(ids));
+  }, [key]);
+  return useLibraryQuery(query, NO_ALBUM_SONG_COUNTS);
 };
 
 /** A collection whose Library songs a menu reads (`useCollectionSongs`). */
@@ -297,13 +321,7 @@ export const useLinkRows = (
   artistId: number | undefined,
   active = true,
 ): LinkRows => {
-  const query = useMemo(
-    () =>
-      storeQuery(`linkRows:${albumId}:${artistId}`, TRACKS, (store) =>
-        store.linkRows({ albumId, artistId }),
-      ),
-    [albumId, artistId],
-  );
+  const query = useMemo(() => linkRowsQuery(albumId, artistId), [albumId, artistId]);
   // From memory when its pages hold both (#1352): a link draws without a read.
   const album = useMemoryAlbumRow(albumId);
   const artist = useMemoryArtistRow(artistId);
@@ -315,6 +333,39 @@ export const useLinkRows = (
     () => (known ? { album: album ?? null, artist: artist ?? null } : read),
     [known, album, artist, read],
   );
+};
+
+const linkRowsQuery = (albumId: number | undefined, artistId: number | undefined) =>
+  storeQuery(`linkRows:${albumId}:${artistId}`, TRACKS, (store) =>
+    store.linkRows({ albumId, artistId }),
+  );
+
+/**
+ * `useLinkRows` read once, followed by nothing: for a menu that works out its entries as it
+ * opens (#1643). Memory answers at once when its pages hold both rows; else the read starts
+ * now, and the result says what it has read by the time a Go to entry is tapped.
+ */
+export const linkRowsAhead = (
+  albumId: number | undefined,
+  artistId: number | undefined,
+): (() => LinkRows) => {
+  if (albumId === undefined && artistId === undefined) return () => NO_LINKS;
+  const album = albumId === undefined ? undefined : albumRowInMemory(albumId);
+  const artist = artistId === undefined ? undefined : artistRowInMemory(artistId);
+  if (
+    (albumId === undefined || album !== undefined) &&
+    (artistId === undefined || artist !== undefined)
+  ) {
+    const known: LinkRows = { album: album ?? null, artist: artist ?? null };
+    return () => known;
+  }
+  let read = NO_LINKS;
+  void libraryQueryResult(linkRowsQuery(albumId, artistId))
+    .then((rows) => {
+      if (rows !== undefined) read = rows;
+    })
+    .catch(() => {});
+  return () => read;
 };
 
 /** An album's page: from memory once Search's index holds the Library's lists (#1352). */

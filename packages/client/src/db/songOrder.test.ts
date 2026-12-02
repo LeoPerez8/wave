@@ -6,6 +6,7 @@ import { describe, test } from "node:test";
 
 import * as schema from "./schema.ts";
 import {
+  selectAlbumSongCounts,
   selectSongFindTexts,
   selectSongOrder,
   selectSongSummaries,
@@ -190,5 +191,24 @@ describe("selectSongFindTexts", () => {
 
   test("an empty Library has nothing to find", async () => {
     assert.equal(selectSongFindTexts(await openTestDatabase()).size, 0);
+  });
+});
+
+describe("selectAlbumSongCounts", () => {
+  test("gives each album asked its song count, and its song when it holds one", async () => {
+    const db = await openTestDatabase();
+    const single = addTrack(db, { title: "Only", artist: "Muse", album: "Single" });
+    const first = addTrack(db, { title: "One", artist: "Muse", album: "LP" });
+    addMissingSong(db, { title: "Two", artist: "Muse", album: "LP" });
+    const [singleRow, lpRow] = selectSongsWithIds(db, [single, first]);
+    const counts = selectAlbumSongCounts(db, [singleRow!.albumId, lpRow!.albumId, 999]);
+    assert.equal(counts.size, 2);
+    assert.equal(counts.get(singleRow!.albumId)?.songCount, 1);
+    assert.equal(counts.get(singleRow!.albumId)?.song?.id, single);
+    assert.deepEqual(counts.get(lpRow!.albumId), { songCount: 2, song: undefined });
+  });
+
+  test("asks nothing for no albums", async () => {
+    assert.equal(selectAlbumSongCounts(await openTestDatabase(), []).size, 0);
   });
 });

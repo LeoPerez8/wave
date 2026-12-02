@@ -49,7 +49,7 @@ import { attachedOnUi, coveredOnUi, shownOnUi } from "./uiTabSwitch";
 /**
  * How hidden tabs are kept (#304), fixed for the session by the phone's measured frame-time verdict
  * (`measuredVerdict`, #1357), never by the owner's Full glass (#1538): a weak phone with Full glass
- * on still freezes them, while the tab slide (#1551) follows the effects in use. Either way a
+ * on still freezes them, and the tab slide (#1551) stays off there too (#1653). Either way a
  * hidden tab is taken out of the window and hidden with `display: none`; its stores pause
  * (`useSightedStore`) and catch up once when it shows, and `TabContent` keeps the navigator's
  * renders out of it (#1534).

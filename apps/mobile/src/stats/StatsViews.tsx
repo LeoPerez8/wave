@@ -2,7 +2,7 @@ import { useLocalisation } from "@/localisation/localisation";
 import { usePositions } from "@/lib/usePositions";
 import { heldListScroll } from "@/motion/HeldScrollLock";
 import type { PlayedAlbum, PlayedArtist } from "@wave/client/db/playedEntities";
-import { PlayedAlbumRow, PlayedArtistRow } from "./PlayedEntityViews";
+import { PlayedAlbumRow, PlayedArtistRow, type PlayedRowSelection } from "./PlayedEntityViews";
 import IconChartBar from "@tabler/icons-react-native/IconChartBar";
 import { LegendList } from "@legendapp/list/react-native";
 import {
@@ -25,12 +25,24 @@ import { EmptyState } from "@/components/EmptyState";
 import { openRecap } from "@/library/routes";
 import { Press } from "@/motion/Press";
 import { TextButton } from "@/components/TextButton";
+import { openSelectOnlyMenu } from "@/overlay/selectOnlyMenu";
 import { playPlaylist } from "@/playback/actions";
+import { openAlbumActions, openArtistActions, type MenuOptions } from "@/playback/ActionsMenu";
+import { useListSelection, type ListSelection } from "@/selection/useListSelection";
 import { mixedSongEntry, openMixedSongActions, runMixedSongSwipe } from "@/songs/mixedSongs";
 import { SongList, SongPreview } from "@/songs/SongList";
 
 import type { Ranked, StatsSong } from "./Stats";
 import { recapCardHeight } from "./recapAnnouncement";
+import {
+  rankedAlbumKey,
+  rankedAlbumsTarget,
+  rankedArtistKey,
+  rankedArtistsTarget,
+  rankedSongsTarget,
+  selectableArtists,
+  type RankedLibraryArtist,
+} from "./rankingSelection";
 
 /** What tapping a song in a period's song ranking plays: that ranking. */
 export const statsSongsContext = (period: StatsPeriod): QueueContext => ({
@@ -90,9 +102,17 @@ const rankedSongEntry = (entry: Ranked<StatsSong>, rank: number, strings: Catalo
 /** A song ranking's key: the song's queue id. */
 const rankedSongKey = (entry: Ranked<StatsSong>): string => discoverTrackId(entry.item);
 
-/** A ranking's rows, rank and play order, for a preview or its See all. */
+/**
+ * A ranking's rows, rank and play order, for a preview or its See all. Its
+ * songs' menus offer Select, which checks songs in this ranking only.
+ */
 const useRankedSongRows = (ranking: readonly Ranked<StatsSong>[], context: QueueContext) => {
   const songs = useMemo(() => ranking.map((entry) => entry.item), [ranking]);
+  const selection = useListSelection({
+    items: ranking,
+    keyOf: rankedSongKey,
+    target: rankedSongsTarget,
+  });
   const { strings } = useLocalisation();
   const places = usePositions(ranking);
   const song = useCallback(
@@ -105,7 +125,9 @@ const useRankedSongRows = (ranking: readonly Ranked<StatsSong>[], context: Queue
     song,
     context,
     onPlay: (entry: Ranked<StatsSong>) => void playPlaylist(songs, places.get(entry), context),
-    onMenu: (entry: Ranked<StatsSong>) => openMixedSongActions(entry.item),
+    onMenu: (entry: Ranked<StatsSong>, options: MenuOptions) =>
+      openMixedSongActions(entry.item, options),
+    selection,
     onSongSwipe: (entry: Ranked<StatsSong>, shown: RowMenuAction) =>
       runMixedSongSwipe(entry.item, shown),
   };
@@ -127,44 +149,103 @@ export function RankedSongs({
   return <SongPreview {...useRankedSongRows(ranking, context)} />;
 }
 
-/** A ranked album: rank, cover, title over the album artist and its counted plays. */
-function RankedAlbumRow({ entry, index }: { entry: Ranked<PlayedAlbum>; index: number }) {
+type AlbumSelection = ListSelection<Ranked<PlayedAlbum>>;
+type ArtistSelection = ListSelection<RankedLibraryArtist>;
+
+/** An album ranking's own selection: the albums' bar, or the mixed one with a streamed album. */
+const useRankedAlbumSelection = (ranking: readonly Ranked<PlayedAlbum>[]): AlbumSelection =>
+  useListSelection({ items: ranking, keyOf: rankedAlbumKey, target: rankedAlbumsTarget });
+
+/** An artist ranking's own selection, over its Library artists, with the artists' bar. */
+const useRankedArtistSelection = (ranking: readonly Ranked<PlayedArtist>[]): ArtistSelection => {
+  const items = useMemo(() => selectableArtists(ranking), [ranking]);
+  return useListSelection({ items, keyOf: rankedArtistKey, target: rankedArtistsTarget });
+};
+
+/**
+ * A ranked album: rank, cover, title over the album artist and its counted
+ * plays. Its menu offers Select; an album played only from YT Music, which
+ * has no menu of its own, gets one with only Select.
+ */
+function RankedAlbumRow({
+  entry,
+  index,
+  selection,
+}: {
+  entry: Ranked<PlayedAlbum>;
+  index: number;
+  selection: AlbumSelection;
+}) {
   const { strings } = useLocalisation();
+  const album = entry.item;
+  const select = () => selection.start(entry);
+  const rowSelection: PlayedRowSelection = {
+    selecting: selection.selecting,
+    checked: selection.selecting ? selection.isChecked(entry) : undefined,
+    onPress: () => selection.toggle(entry),
+    onLongPress:
+      "online" in album
+        ? () => openSelectOnlyMenu(album.title, strings.itemActions.labels.select, select)
+        : () => openAlbumActions(album, { onSelect: select }),
+  };
   return (
     <PlayedAlbumRow
-      album={entry.item}
+      album={album}
       detail={strings.stats.plays(entry.countedPlays)}
       index={index}
+      selection={rowSelection}
     />
   );
 }
 
-/** A ranked artist, including a streamed artist absent from the Library. */
-function RankedArtistRow({ entry, index }: { entry: Ranked<PlayedArtist>; index: number }) {
+/**
+ * A ranked artist, including a streamed artist absent from the Library. A
+ * Library artist's menu offers Select; a streamed one has no menu and is
+ * dimmed while its ranking selects.
+ */
+function RankedArtistRow({
+  entry,
+  index,
+  selection,
+}: {
+  entry: Ranked<PlayedArtist>;
+  index: number;
+  selection: ArtistSelection;
+}) {
   const { strings } = useLocalisation();
+  const artist = entry.item;
+  let rowSelection: PlayedRowSelection = { selecting: selection.selecting };
+  if (!("online" in artist)) {
+    const library: RankedLibraryArtist = { ...entry, item: artist };
+    rowSelection = {
+      selecting: selection.selecting,
+      checked: selection.selecting ? selection.isChecked(library) : undefined,
+      onPress: () => selection.toggle(library),
+      onLongPress: () => openArtistActions(artist, { onSelect: () => selection.start(library) }),
+    };
+  }
   return (
     <PlayedArtistRow
-      artist={entry.item}
+      artist={artist}
       detail={strings.stats.plays(entry.countedPlays)}
       index={index}
+      selection={rowSelection}
     />
   );
 }
 
-function renderRankedAlbum(entry: Ranked<PlayedAlbum>, index: number) {
-  return <RankedAlbumRow entry={entry} index={index} />;
-}
-
-function renderRankedArtist(entry: Ranked<PlayedArtist>, index: number) {
-  return <RankedArtistRow entry={entry} index={index} />;
-}
-
-/** An album ranking. Tapping an album opens it; long-press opens the album's menu. */
+/**
+ * An album ranking. Tapping an album opens it; long-press opens the album's
+ * menu, whose Select checks albums in this ranking.
+ */
 export function RankedAlbums({ ranking }: { ranking: readonly Ranked<PlayedAlbum>[] }) {
+  const selection = useRankedAlbumSelection(ranking);
   return (
     <View>
       {ranking.map((entry, index) => (
-        <View key={entry.item.id}>{renderRankedAlbum(entry, index)}</View>
+        <View key={entry.item.id}>
+          <RankedAlbumRow entry={entry} index={index} selection={selection} />
+        </View>
       ))}
     </View>
   );
@@ -172,13 +253,16 @@ export function RankedAlbums({ ranking }: { ranking: readonly Ranked<PlayedAlbum
 
 /**
  * An artist ranking, credited by track artist. Tapping an artist opens it;
- * long-press opens the artist's menu.
+ * long-press opens the artist's menu, whose Select checks artists in this ranking.
  */
 export function RankedArtists({ ranking }: { ranking: readonly Ranked<PlayedArtist>[] }) {
+  const selection = useRankedArtistSelection(ranking);
   return (
     <View>
       {ranking.map((entry, index) => (
-        <View key={entry.item.id}>{renderRankedArtist(entry, index)}</View>
+        <View key={entry.item.id}>
+          <RankedArtistRow entry={entry} index={index} selection={selection} />
+        </View>
       ))}
     </View>
   );
@@ -188,10 +272,13 @@ export function RankedArtists({ ranking }: { ranking: readonly Ranked<PlayedArti
 function RankedEntityList<A extends { readonly id: number | string }>({
   ranking,
   renderRow,
+  checkedKeys,
   header,
 }: {
   ranking: readonly Ranked<A>[];
   renderRow: (entry: Ranked<A>, index: number) => ReactElement;
+  /** The checked keys while selecting, so rows redraw as they change. */
+  checkedKeys: unknown;
   header?: ReactElement | undefined;
 }) {
   const bottomInset = useChromeInset();
@@ -206,6 +293,7 @@ function RankedEntityList<A extends { readonly id: number | string }>({
       data={ranking}
       keyExtractor={rankedKey}
       renderItem={renderItem}
+      extraData={checkedKeys}
       estimatedItemSize={grid.row}
       getFixedItemSize={() => grid.row}
       recycleItems
@@ -223,7 +311,21 @@ export function RankedAlbumList({
   ranking: readonly Ranked<PlayedAlbum>[];
   header?: ReactElement;
 }) {
-  return <RankedEntityList ranking={ranking} renderRow={renderRankedAlbum} header={header} />;
+  const selection = useRankedAlbumSelection(ranking);
+  const renderRow = useCallback(
+    (entry: Ranked<PlayedAlbum>, index: number) => (
+      <RankedAlbumRow entry={entry} index={index} selection={selection} />
+    ),
+    [selection],
+  );
+  return (
+    <RankedEntityList
+      ranking={ranking}
+      renderRow={renderRow}
+      checkedKeys={selection.selection}
+      header={header}
+    />
+  );
 }
 
 /** See all › Top artists: the Stats screen's rows, virtualised. */
@@ -234,7 +336,21 @@ export function RankedArtistList({
   ranking: readonly Ranked<PlayedArtist>[];
   header?: ReactElement;
 }) {
-  return <RankedEntityList ranking={ranking} renderRow={renderRankedArtist} header={header} />;
+  const selection = useRankedArtistSelection(ranking);
+  const renderRow = useCallback(
+    (entry: Ranked<PlayedArtist>, index: number) => (
+      <RankedArtistRow entry={entry} index={index} selection={selection} />
+    ),
+    [selection],
+  );
+  return (
+    <RankedEntityList
+      ranking={ranking}
+      renderRow={renderRow}
+      checkedKeys={selection.selection}
+      header={header}
+    />
+  );
 }
 
 /** A See all list's key: the ranked entity's id. */

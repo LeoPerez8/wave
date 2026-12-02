@@ -2,9 +2,16 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { YtArtistAlbum } from "@wave/core";
 import type { NativeYtSong } from "../native/waveYtMusic.ts";
-import { artistSelectionItems, mixedItemKey, mixedTarget } from "./mixedItems.ts";
+import {
+  artistItem,
+  artistSelectionItems,
+  mixedItemKey,
+  mixedTarget,
+  playlistItem,
+  ytTrackItem,
+} from "./mixedItems.ts";
 import { resolveMixedEntries } from "./mixedEntries.ts";
-import type { AlbumRow, SongRow } from "@wave/client";
+import type { AlbumRow, ArtistRow, PlaylistRow, SongRow } from "@wave/client";
 
 const release: YtArtistAlbum = {
   kind: "album",
@@ -142,4 +149,37 @@ test("artist selection describes shelves and songs without reading a release", a
     entries.map((entry) => (entry.source === "stream" ? entry.song.videoId : null)),
     ["release", "checked", "single"],
   );
+});
+
+test("Home's checked tiles keep their own kind when they're all one, and mix otherwise", () => {
+  const artist = { id: 4, name: "Artist", trackCount: 3 } as unknown as ArtistRow;
+  const playlist = { id: 5, name: "Mine" } as unknown as PlaylistRow;
+  const other = { id: 6, name: "Also mine" } as unknown as PlaylistRow;
+  assert.deepEqual(mixedTarget([playlistItem(playlist), playlistItem(other)]), {
+    kind: "playlist",
+    items: [playlist, other],
+  });
+  assert.deepEqual(mixedTarget([artistItem(artist)]), { kind: "artist", items: [artist] });
+  assert.equal(mixedTarget([artistItem(artist), playlistItem(playlist)]).kind, "mixed");
+  assert.equal(mixedItemKey(artistItem(artist)), "artist-4");
+});
+
+test("a checked artist acts with its Library songs, read when the action runs", async () => {
+  const artist = { id: 4, name: "Artist", trackCount: 1 } as unknown as ArtistRow;
+  const track = { id: 11, title: "By the artist" } as unknown as SongRow;
+  const calls: number[] = [];
+  const entries = await resolveMixedEntries([artistItem(artist), ytTrackItem(song("after"))], {
+    album: async () => [],
+    release: async () => [],
+    artist: async (checked) => {
+      calls.push(checked.id);
+      return [track];
+    },
+    finder: async () => () => null,
+  });
+  assert.deepEqual(calls, [4]);
+  assert.deepEqual(entries, [
+    { source: "library", track },
+    { source: "stream", song: song("after") },
+  ]);
 });

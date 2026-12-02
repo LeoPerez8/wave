@@ -65,7 +65,12 @@ emulator, because it empties `Music` and clears Wave's data (`pm clear`). Then i
 2. builds `wave.db` through the client's migrations and store (`packages/client/src/db/referenceSeed.ts`),
    from the same tags and from each file's size and modified time as the device reports them, so
    the scan at launch finds every file unchanged;
-3. pushes it to `files/SQLite/wave.db`, grants All files access, and launches Wave.
+3. pushes it to `files/SQLite/wave.db`, answers the welcome tour in Wave's key-value store
+   (`firstRun.*` set to `done`), grants All files access, and launches Wave. A seeded phone opens
+   with All files access, so Wave takes it for an updated one and owes it the Open song links card;
+   unanswered, that card opened over Home once startup work reached What's New, and a run's first
+   tap closed it instead of switching tabs (#1649). A snapshot taken before this answer still owes
+   the card: set the three keys in its `ExpoSQLiteStorage` after restoring it.
 
 Default sizes, the reference phone's:
 
