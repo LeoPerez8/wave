@@ -366,17 +366,9 @@ export const currentPendingFavoriteVideos = (): Promise<ReadonlySet<string>> =>
         .then((songs) => new Set(songs.map((song) => song.videoId)));
 
 /**
- * Whether YT Music song [videoId] shows starred (Core's `ytSongStarred`): its pending favorite,
- * or [track]'s star, the Library song it is by now. The one rule for every star a YT Music
- * song shows (Now Playing, its menu).
+ * Whether YT Music song [videoId] shows starred (Core's `ytSongStarred`) as the stores hold it
+ * now, unfollowed: its pending favorite, or [track]'s star, the Library song it is by now.
  */
-export const useYtSongStarred = (videoId: string | null, track: { id: number } | null): boolean => {
-  const favoriteIds = useLiveFavoriteIds();
-  const pending = useLivePendingFavoriteVideos();
-  return videoId !== null && ytSongStarred(videoId, track, favoriteIds, pending);
-};
-
-/** `useYtSongStarred` as the stores hold it now, unfollowed (`favoriteIdsNow`). */
 export const ytSongStarredNow = (videoId: string, track: { id: number } | null): boolean =>
   ytSongStarred(videoId, track, favorites.get().ids, pendingFavorites.get().videos);
 

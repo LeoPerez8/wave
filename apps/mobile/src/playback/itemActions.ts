@@ -12,6 +12,7 @@ import {
   unsearchedSongJob,
   type ActionItem,
   type ActionSurface,
+  type DislikedSongs,
   type FavoriteSource,
   type ItemAction,
   type ItemActionEntry,
@@ -319,19 +320,12 @@ function usePlan(
   const pending = useLivePendingFavoriteVideos(!deferred);
   // Disliked songs: their Dislike reads Remove dislike. A YT Music song the Library has is its song.
   const disliked = useDislikedSongs(!deferred && target.kind === "track");
-  const markedFacts = targetFacts(target, favorites, find, pending).map((fact, index) => {
-    const item = target.kind === "track" ? target.items[index] : undefined;
-    if (item === undefined || isUnsearchedTrack(item)) return fact;
-    return {
-      ...fact,
-      disliked: isDisliked(
-        disliked,
-        isLibraryTrack(item)
-          ? { id: item.song.id }
-          : { id: find(item.ytSong)?.id, videoId: item.ytSong.videoId },
-      ),
-    };
-  });
+  const markedFacts = withDislikes(
+    target,
+    targetFacts(target, favorites, find, pending),
+    find,
+    disliked,
+  );
   const facts = playlistCollaborationFacts(target, markedFacts, collaborations);
   const planned = itemActions({
     kind: target.kind,
@@ -364,6 +358,44 @@ function usePlan(
   const fixWaiting = songsInSlot && (readFirst === undefined || !collectionFixable(songFacts));
   return { planned, missingSongs, perAlbum, collectionSongs, collaborations, fixWaiting };
 }
+
+/**
+ * [facts] of a song target with whether each song is disliked, for its Dislike to read Remove
+ * dislike. A YT Music song the Library has is its song.
+ */
+const withDislikes = (
+  target: ActionItems,
+  facts: readonly ActionItem[],
+  find: FindInLibrary,
+  disliked: DislikedSongs,
+): readonly ActionItem[] =>
+  facts.map((fact, index): ActionItem => {
+    const item = target.kind === "track" ? target.items[index] : undefined;
+    if (item === undefined || isUnsearchedTrack(item)) return fact;
+    return {
+      ...fact,
+      disliked: isDisliked(
+        disliked,
+        isLibraryTrack(item)
+          ? { id: item.song.id }
+          : { id: find(item.ytSong)?.id, videoId: item.ytSong.videoId },
+      ),
+    };
+  });
+
+/** The album Go to Album opens and the artist Go to Artist opens in [planned], if any. */
+const goToTargets = (
+  planned: readonly ItemActionEntry<ArtistRow>[],
+): { readonly goAlbumId: number | undefined; readonly goArtistId: number | undefined } => {
+  let goAlbumId: number | undefined;
+  let goArtistId: number | undefined;
+  for (const entry of planned) {
+    if (entry.action === "goToAlbum") goAlbumId = entry.albumId;
+    if (entry.action === "goToArtist" && "artists" in entry && entry.artists.kind === "open")
+      goArtistId = entry.artists.artistId;
+  }
+  return { goAlbumId, goArtistId };
+};
 
 /**
  * [facts] of a playlist target with what its collaborative entries need: whether the account
@@ -456,13 +488,7 @@ export function useItemActions(
   );
 
   // Read ahead, so Go to Album / Go to Artist open header-first.
-  let goAlbumId: number | undefined;
-  let goArtistId: number | undefined;
-  for (const entry of planned) {
-    if (entry.action === "goToAlbum") goAlbumId = entry.albumId;
-    if (entry.action === "goToArtist" && "artists" in entry && entry.artists.kind === "open")
-      goArtistId = entry.artists.artistId;
-  }
+  const { goAlbumId, goArtistId } = goToTargets(planned);
   const links = useLinkRows(goAlbumId, goArtistId, !deferred);
 
   const context: PressContext = {
@@ -534,22 +560,12 @@ export const planSongNow = (
   { selectable, playing, ytMusic, downloads, streamedArtists, pending }: SongPlanOptions,
 ): readonly ItemActionEntry<ArtistRow>[] => {
   const items = target.kind === "track" ? target.items : [];
-  const disliked = dislikedSongsNow();
-  // As `usePlan` marks them: a YT Music song the Library has is its song.
-  const facts = targetFacts(target, favoriteIdsNow(), find, pending).map(
-    (fact, index): ActionItem => {
-      const item = items[index];
-      if (item === undefined || isUnsearchedTrack(item)) return fact;
-      return {
-        ...fact,
-        disliked: isDisliked(
-          disliked,
-          isLibraryTrack(item)
-            ? { id: item.song.id }
-            : { id: find(item.ytSong)?.id, videoId: item.ytSong.videoId },
-        ),
-      };
-    },
+  // As `usePlan` marks them.
+  const facts = withDislikes(
+    target,
+    targetFacts(target, favoriteIdsNow(), find, pending),
+    find,
+    dislikedSongsNow(),
   );
   return itemActions<ArtistRow>({
     kind: "track",
@@ -604,13 +620,7 @@ export const songMenuActions = (
   const openFind = known ?? noMatch;
   const planned = planSongNow(target, currentPath(), openFind, options());
   // Read ahead, so Go to Album / Go to Artist open header-first.
-  let goAlbumId: number | undefined;
-  let goArtistId: number | undefined;
-  for (const entry of planned) {
-    if (entry.action === "goToAlbum") goAlbumId = entry.albumId;
-    if (entry.action === "goToArtist" && "artists" in entry && entry.artists.kind === "open")
-      goArtistId = entry.artists.artistId;
-  }
+  const { goAlbumId, goArtistId } = goToTargets(planned);
   const links = linkRowsAhead(goAlbumId, goArtistId);
   const once = entriesOnce<ItemActionEntry<ArtistRow>>({
     open: () => planned,
