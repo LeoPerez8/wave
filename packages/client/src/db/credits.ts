@@ -434,14 +434,32 @@ const LINKED = sql`(id IN (SELECT artist_id FROM track_artists)
   OR id IN (SELECT artist_id FROM tracks)
   OR id IN (SELECT album_artist_id FROM albums))`;
 
+/** An artist something is still credited to, by index, for [candidates]' few rows. */
+const LINKED_ROW = sql`(EXISTS (SELECT 1 FROM track_artists WHERE artist_id = artists.id)
+  OR EXISTS (SELECT 1 FROM album_artists WHERE artist_id = artists.id)
+  OR EXISTS (SELECT 1 FROM tracks WHERE artist_id = artists.id)
+  OR EXISTS (SELECT 1 FROM albums WHERE album_artist_id = artists.id))`;
+
 /**
- * Deletes the artists nothing is credited to any more. Plays of deleted songs
- * that counted for such an artist count for the artists Core's
+ * Deletes the artists nothing is credited to any more; with [candidates], only
+ * those of them (the artists a tag edit's songs were credited to). Plays of
+ * deleted songs that counted for such an artist count for the artists Core's
  * `respreadDeletedSongs` hands them to instead.
  */
-const pruneArtists = (db: LibraryDatabase, split: Splitter): void => {
+const pruneArtists = (
+  db: LibraryDatabase,
+  split: Splitter,
+  candidates?: readonly number[],
+): void => {
+  if (candidates?.length === 0) return;
   const pruned = db.all<{ id: number; name: string }>(
-    sql`SELECT id AS "id", name AS "name" FROM artists WHERE NOT ${LINKED}`,
+    candidates === undefined
+      ? sql`SELECT id AS "id", name AS "name" FROM artists WHERE NOT ${LINKED}`
+      : sql`SELECT id AS "id", name AS "name" FROM artists
+          WHERE id IN (${sql.join(
+            candidates.map((id) => sql`${id}`),
+            sql`, `,
+          )}) AND NOT ${LINKED_ROW}`,
   );
   if (pruned.length === 0) return;
   const staying = new Map(
@@ -480,7 +498,30 @@ const pruneArtists = (db: LibraryDatabase, split: Splitter): void => {
     );
   }
   // Their deleted songs' links go with them.
-  db.run(sql`DELETE FROM artists WHERE NOT ${LINKED}`);
+  if (candidates === undefined) db.run(sql`DELETE FROM artists WHERE NOT ${LINKED}`);
+  else
+    db.run(
+      sql`DELETE FROM artists WHERE id IN (${sql.join(
+        pruned.map((artist) => sql`${artist.id}`),
+        sql`, `,
+      )})`,
+    );
+};
+
+/**
+ * Deletes those of [candidates] (the artists a tag edit's songs were credited
+ * to before it) nothing is credited to any more, when the edit left the
+ * Library's whole credits as they were; false, deleting nothing, when it
+ * didn't (a credit came or went: `relinkCredits` splits them all again).
+ */
+export const pruneCandidateArtists = (
+  db: LibraryDatabase,
+  splits: CreditSplits,
+  candidates: readonly number[],
+): boolean => {
+  if (splits.known === null || splits.stale) return false;
+  pruneArtists(db, splits.split, candidates);
+  return true;
 };
 
 /**

@@ -20,6 +20,7 @@ import {
   creditArtists,
   linkAlbums,
   linkTracks,
+  pruneCandidateArtists,
   relinkCredits,
   storedCredits,
   type CreditSplits,
@@ -556,6 +557,101 @@ export const pruneOrphans = (tx: LibraryDatabase, splits: CreditSplits): void =>
     WHERE id NOT IN (SELECT genre_id FROM tracks WHERE genre_id IS NOT NULL)`);
   tx.run(sql`DELETE FROM folders WHERE id NOT IN (SELECT folder_id FROM tracks)`);
   refreshArtistImages(tx);
+};
+
+/** Where tracks are filed: their albums, genres, artists and credits (`selectFiledUnder`). */
+export interface FiledUnder {
+  readonly trackIds: readonly number[];
+  readonly albumIds: readonly number[];
+  readonly genreIds: readonly number[];
+  readonly artistIds: readonly number[];
+  /** Each track's and its album's credits, as stored: a change can add or drop a whole credit. */
+  readonly credits: string;
+}
+
+const idList = (ids: readonly number[]) =>
+  sql.join(
+    ids.map((id) => sql`${id}`),
+    sql`, `,
+  );
+
+/**
+ * Where the tracks at [paths] are filed (by index, a few rows), so a tag edit's
+ * save can prune only what it left empty (`pruneLeftBy`).
+ */
+export const selectFiledUnder = (db: LibraryDatabase, paths: readonly string[]): FiledUnder => {
+  const rows =
+    paths.length === 0
+      ? []
+      : db.all<{
+          id: number;
+          album: number;
+          genre: number | null;
+          artist: number;
+          albumArtist: number;
+          credits: string;
+        }>(sql`SELECT tracks.id AS "id", tracks.album_id AS "album", tracks.genre_id AS "genre",
+            tracks.artist_id AS "artist", albums.album_artist_id AS "albumArtist",
+            json_array(tracks.artist_credit, tracks.artist_credits, albums.album_artist_credit,
+              albums.album_artist_credits) AS "credits"
+          FROM tracks JOIN albums ON albums.id = tracks.album_id
+          WHERE tracks.path IN (${sql.join(
+            paths.map((path) => sql`${path}`),
+            sql`, `,
+          )})
+          ORDER BY tracks.id`);
+  const trackIds = rows.map((row) => row.id);
+  const albumIds = [...new Set(rows.map((row) => row.album))];
+  const credited =
+    rows.length === 0
+      ? []
+      : db
+          .all<{ artist: number }>(
+            sql`SELECT artist_id AS "artist" FROM track_artists WHERE track_id IN (${idList(trackIds)})
+              UNION SELECT artist_id FROM album_artists WHERE album_id IN (${idList(albumIds)})`,
+          )
+          .map((row) => row.artist);
+  return {
+    trackIds,
+    albumIds,
+    genreIds: [...new Set(rows.flatMap((row) => (row.genre === null ? [] : [row.genre])))],
+    artistIds: [
+      ...new Set([...rows.flatMap((row) => [row.artist, row.albumArtist]), ...credited]),
+    ].sort((a, b) => a - b),
+    credits: JSON.stringify(rows.map((row) => row.credits)),
+  };
+};
+
+/**
+ * After a tag edit's save (a download's fill-in): deletes what the edited
+ * tracks were filed under [before] (`selectFiledUnder` at [paths], read before
+ * the save) that no track uses any more, the album, genre and artists, and
+ * re-picks those artists' images, by index instead of over the whole Library
+ * (`pruneOrphans`). An edit that changed a credit, or a session whose credits
+ * aren't filed as they split yet, prunes the whole Library.
+ */
+export const pruneLeftBy = (
+  tx: LibraryDatabase,
+  splits: CreditSplits,
+  paths: readonly string[],
+  before: FiledUnder,
+): void => {
+  const after = selectFiledUnder(tx, paths);
+  if (after.credits !== before.credits) {
+    pruneOrphans(tx, splits);
+    return;
+  }
+  if (before.albumIds.length > 0)
+    tx.run(sql`DELETE FROM albums WHERE id IN (${idList(before.albumIds)})
+      AND NOT EXISTS (SELECT 1 FROM tracks WHERE tracks.album_id = albums.id)`);
+  if (!pruneCandidateArtists(tx, splits, before.artistIds)) {
+    pruneOrphans(tx, splits);
+    return;
+  }
+  if (before.genreIds.length > 0)
+    tx.run(sql`DELETE FROM genres WHERE id IN (${idList(before.genreIds)})
+      AND NOT EXISTS (SELECT 1 FROM tracks WHERE tracks.genre_id = genres.id)`);
+  refreshArtistImages(tx, [...new Set([...before.artistIds, ...after.artistIds])]);
 };
 
 /**

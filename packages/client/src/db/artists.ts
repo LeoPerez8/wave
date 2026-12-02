@@ -97,15 +97,28 @@ export const selectArtists = (
 
 /**
  * Re-picks every artist's image (Core's `artistArtwork`) from the albums
- * they're on now. Run it after a scan has added, changed or removed tracks,
- * inside the transaction that did so.
+ * they're on now; with [artistIds], only theirs (a tag edit's songs' artists).
+ * Run it after a scan has added, changed or removed tracks, inside the
+ * transaction that did so.
  */
-export const refreshArtistImages = (db: LibraryDatabase): void => {
+export const refreshArtistImages = (
+  db: LibraryDatabase,
+  artistIds?: readonly number[],
+): void => {
+  if (artistIds?.length === 0) return;
+  const only = (column: SQL) =>
+    artistIds === undefined
+      ? sql``
+      : sql`AND ${column} IN (${sql.join(
+          artistIds.map((id) => sql`${id}`),
+          sql`, `,
+        )})`;
   const links = db.all<Omit<ArtistAlbumLink, "own"> & { own: number }>(sql`
     SELECT albums.album_artist_id AS "artistId", albums.id AS "albumId", 1 AS "own",
       count(tracks.id) AS "songs", albums.year AS "year", albums.title_sort AS "titleSort",
       albums.artwork_hash AS "artwork"
     FROM albums JOIN tracks ON tracks.album_id = albums.id
+    WHERE 1 ${only(sql`albums.album_artist_id`)}
     GROUP BY albums.id
     UNION ALL
     SELECT links.artist_id, albums.id, 0, count(tracks.id), albums.year, albums.title_sort,
@@ -113,13 +126,14 @@ export const refreshArtistImages = (db: LibraryDatabase): void => {
     FROM (${CREDITED_SONGS}) AS links
     JOIN tracks ON tracks.id = links.track_id
     JOIN albums ON albums.id = tracks.album_id
-    WHERE links.artist_id <> albums.album_artist_id
+    WHERE links.artist_id <> albums.album_artist_id ${only(sql`links.artist_id`)}
     GROUP BY links.artist_id, albums.id`);
   const images = artistArtwork(links.map((link) => ({ ...link, own: link.own === 1 })));
   const { artists } = schema;
   const current = db
     .select({ id: artists.id, artworkHash: artists.artworkHash })
     .from(artists)
+    .where(artistIds === undefined ? undefined : inArray(artists.id, [...artistIds]))
     .all();
   for (const artist of current) {
     const image = images.get(artist.id) ?? null;
