@@ -112,12 +112,8 @@ const MENU_SHOWN_WITHIN_MS = 3000;
 const beginLongPressTiming = (key: number, touchAt: number, delayMs: number): void => {
   const now = performance.now();
   const at = Number.isFinite(touchAt) && touchAt <= now ? touchAt : now - delayMs;
+  // A tap's step still settling goes on: this menu is timed beside it (#1641).
   const id = session.beginLongPressMenu(at, delayMs, surface);
-  // A tap's step still settling goes on: this menu isn't timed, and an older one's is stale.
-  if (id === null) {
-    menuPress = null;
-    return;
-  }
   menuPress = { key, id };
   // Only this touch's veil: one shown before the finger went down belongs to an older hold.
   if (veiledEarly?.key === key && veiledEarly.atMs >= at) session.veil(id, veiledEarly.atMs);

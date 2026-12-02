@@ -42,6 +42,7 @@ import { CELL, grid } from "@/catalog/grid";
 import { OnOverlayCard } from "@/catalog/Hairline";
 import { BACKDROP, useFloatingChromeHeight } from "@/chrome/chrome";
 import { Glass } from "@/glass/Glass";
+import { PerfProfiler, useRenderCost } from "@/lib/renderCost";
 import { timingBackPressed, timingMenuEntered, timingMenuShown } from "@/lib/timing";
 import { TAP_ANIMATION_MS } from "@/motion/timing";
 import { useThemeColor } from "@/theme/useThemeColor";
@@ -173,6 +174,16 @@ const useHostCards = (): HostCards => {
 const EASE = Easing.out(Easing.exp);
 
 /**
+ * The name a card's render goes by in Wave's log (#1641): a JS block spent rendering a menu says
+ * "by rendering OverlayCard", and perf profiler builds count its commits under it.
+ */
+export const CARD_RENDER_COST = "OverlayCard";
+
+type Size = { readonly width: number; readonly height: number };
+const sameSize = (known: Size | null, next: Size): boolean =>
+  known !== null && known.width === next.width && known.height === next.height;
+
+/**
  * One dimmed backdrop and its glass card, fading and growing in and out. A [hidden] card was
  * prepared during a long press's hold (#1611): it lays out unseen and untouchable, and the UI
  * thread shows its veil at the delay, and the card with it once laid out, before JS hears of it.
@@ -186,6 +197,7 @@ function OverlayCard({
   frontmost: boolean;
   hidden: boolean;
 }) {
+  useRenderCost(CARD_RENDER_COST);
   const { strings } = useLocalisation();
   const window = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -213,7 +225,16 @@ function OverlayCard({
     onChrome: entry.origin?.onChrome ?? false,
   };
   // The veil's own size: the window, unless edge-to-edge drawing makes it taller.
-  const [veil, setVeil] = useState<{ width: number; height: number } | null>(null);
+  // The same size keeps its object (#1641): its layout reported again is no new render.
+  const [veil, setVeil] = useState<Size | null>(null);
+  // The size last set, so a layout reporting it again sets nothing: an updater returning the
+  // same object would still render the card.
+  const veilSet = useRef<Size | null>(null);
+  const [placeVeil] = useState(() => (next: Size): void => {
+    if (sameSize(veilSet.current, next)) return;
+    veilSet.current = next;
+    setVeil(next);
+  });
   // What shows of the origin: never drawn over the floating chrome.
   const highlight = visibleHighlight({ window: veil ?? window, ...origin });
   const highlightRadius = entry.origin?.radius ?? ORIGIN_RADIUS;
@@ -271,13 +292,13 @@ function OverlayCard({
       size != null && size.offsetWidth > 0 && size.offsetHeight > 0
         ? { width: size.offsetWidth, height: size.offsetHeight }
         : null;
-    if (measuredVeil !== null) setVeil(measuredVeil);
+    if (measuredVeil !== null) placeVeil(measuredVeil);
     const settled = cardShowsHeading({ window: measuredVeil ?? opening.window, ...opening.origin });
     setSettledHeading(settled);
     if (settled !== drawnHeading || !contentIn) return;
     const height = card.current?.offsetHeight ?? 0;
     if (height > 0) setCardHeight(height);
-  }, [opening, drawnHeading, contentIn]);
+  }, [opening, drawnHeading, contentIn, placeVeil]);
   useLayoutEffect(() => {
     if (settledHeading === null || settledHeading === drawnHeading || !contentIn) return;
     const height = card.current?.offsetHeight ?? 0;
@@ -364,8 +385,9 @@ function OverlayCard({
   }, [measured, frontmost, hidden, entry.closing]);
 
   // A prepared card's content is rendered once: opening it re-renders the card around it, not
-  // its content. Any other card renders it with the card, as `render` may read other state.
-  const [keepsContent] = useState(hidden);
+  // its content. So is a menu's, whose content reads its own state (#1641). Any other card
+  // renders it with the card, as `render` may read other state.
+  const [keepsContent] = useState(hidden || entry.request.keepsContent === true);
   const kept = useMemo(
     () => (keepsContent ? entry.request.render(() => closeOverlay(entry.id)) : null),
     [keepsContent, entry.request, entry.id],
@@ -381,6 +403,7 @@ function OverlayCard({
   }));
 
   return (
+    <PerfProfiler id={CARD_RENDER_COST}>
     <View
       ref={layer}
       style={StyleSheet.absoluteFill}
@@ -390,7 +413,7 @@ function OverlayCard({
       <Animated.View
         style={[StyleSheet.absoluteFill, veilStyle]}
         onLayout={({ nativeEvent: { layout } }) =>
-          setVeil({ width: layout.width, height: layout.height })
+          placeVeil({ width: layout.width, height: layout.height })
         }
       >
         {/* The whole veil closes the card, the clear highlight included. */}
@@ -476,6 +499,7 @@ function OverlayCard({
         </OnOverlayCard>
       </Animated.View>
     </View>
+    </PerfProfiler>
   );
 }
 

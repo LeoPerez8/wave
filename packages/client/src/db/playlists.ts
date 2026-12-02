@@ -2107,6 +2107,28 @@ export const selectPlaylistGraveyard = (
   return removed.length === 0 ? [] : graveyardSongs(selectPlaylistEntries(db, playlistId), removed);
 };
 
+/**
+ * Whether the playlist's Graveyard shows any song (`selectPlaylistGraveyard` isn't empty), for a
+ * menu's Graveyard entry (#1641): one indexed row answers a playlist with no song removed by
+ * hand, the usual case, instead of reading every entry.
+ */
+export const selectPlaylistHasGraveyard = (db: LibraryDatabase, playlistId: number): boolean => {
+  const { playlistItems } = schema;
+  const removed = db
+    .select({ id: playlistItems.id })
+    .from(playlistItems)
+    .where(
+      and(
+        eq(playlistItems.playlistId, playlistId),
+        eq(playlistItems.deleted, true),
+        isNotNull(playlistItems.removedAt),
+      ),
+    )
+    .limit(1)
+    .get();
+  return removed !== undefined && selectPlaylistGraveyard(db, playlistId).length > 0;
+};
+
 /** Brings back a visible Graveyard song using the order retained by its tombstone. */
 export const restoreGraveyardItem = (
   db: LibraryDatabase,

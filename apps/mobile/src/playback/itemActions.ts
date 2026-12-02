@@ -204,6 +204,10 @@ const menuCollection = (
 
 const NO_SONGS: readonly SongRow[] = [];
 
+/** Whether [target]'s menu reads its collection's songs before it opens (`readMenuSongs`). */
+export const menuReadsSongs = (target: ActionItems): boolean =>
+  menuCollection(target, "menu", lyricsAndGenreLookupsEnabled()) !== null;
+
 /**
  * What [target]'s menu reads before it opens: the songs of the collection
  * it's about, while online lookups are on, so Fix Songs is there from the
@@ -267,9 +271,14 @@ function usePlan(
   );
   const missingSongs = useMemo(() => perAlbum.flat(), [perAlbum]);
   const statuses = useMissingSongDownloadStatuses(missingSongs);
-  // Kept current while the menu shows; the songs read before it opened stand in until then.
+  // The songs read before the menu opened are its songs: it doesn't read them again (#1641).
+  // A menu given none reads them, and keeps them current while it shows.
   const collectionSongs =
-    useCollectionSongs(menuCollection(target, surface, onlineLookups)) ?? readFirst ?? NO_SONGS;
+    useCollectionSongs(
+      readFirst === undefined ? menuCollection(target, surface, onlineLookups) : null,
+    ) ??
+    readFirst ??
+    NO_SONGS;
   const songFacts = useMemo(() => collectionSongFacts(collectionSongs), [collectionSongs]);
   // Each album's share of [statuses], in the albums' order.
   const albumStatuses = (index: number) => {
