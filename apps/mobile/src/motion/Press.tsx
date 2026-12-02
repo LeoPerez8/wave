@@ -1,4 +1,4 @@
-import { createLongPressIntent, LONG_PRESS_PREPARE_MS } from "@wave/core";
+import { createLongPressIntent, longPressPrepareWaitMs } from "@wave/core";
 import * as Haptics from "expo-haptics";
 import {
   memo,
@@ -476,12 +476,11 @@ export function Press({
         if (preparesMenu && onLongPress != null) {
           touchPoint.current = lastPoint.current = pointOf(event);
           dropPrepared();
-          // Counted from the finger down: JS may have heard the touch late.
-          const rested = Number.isFinite(touchStamp.current)
-            ? LONG_PRESS_PREPARE_MS - (touchAt.current - touchStamp.current)
-            : LONG_PRESS_PREPARE_MS;
+          // Counted from the finger down: JS may have heard the touch late, and then a tap's lift
+          // is queued behind it, so it still waits for that lift to drop it (#1645).
+          const rested = longPressPrepareWaitMs(touchAt.current - touchStamp.current);
           event.persist();
-          prepareTimer.current = setTimeout(() => prepare(event), Math.max(0, rested));
+          prepareTimer.current = setTimeout(() => prepare(event), rested);
         }
         restIntent.touchStart(event);
         onTouchStart?.(event);

@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { createLongPressIntent, LONG_PRESS_SLOP_DP } from "./index.ts";
+import {
+  createLongPressIntent,
+  LONG_PRESS_PREPARE_MS,
+  LONG_PRESS_SLOP_DP,
+  longPressPrepareWaitMs,
+} from "./index.ts";
 
 test("scrolling taking a press while its anchor is measured prevents the pending menu opening", () => {
   const intent = createLongPressIntent();
@@ -158,4 +163,16 @@ test("a new touch drops what an older one prepared", () => {
   intent.begin(2000, 500);
   assert.equal(intent.hidden(old), false);
   assert.equal(intent.allows(old), false);
+});
+
+test("a row heard on time prepares its menu once the finger has rested, counted from the finger down", () => {
+  assert.equal(longPressPrepareWaitMs(0), LONG_PRESS_PREPARE_MS);
+  assert.equal(longPressPrepareWaitMs(15), LONG_PRESS_PREPARE_MS - 15);
+});
+
+test("a row heard late still waits before preparing, so a tap's queued lift drops it first (#1645)", () => {
+  // JS heard the touch 400 ms after the finger went down: a tap's lift is already queued behind it.
+  const late = longPressPrepareWaitMs(400);
+  assert.ok(late >= LONG_PRESS_PREPARE_MS / 2, `waits ${late} ms`);
+  assert.equal(longPressPrepareWaitMs(Number.NaN), LONG_PRESS_PREPARE_MS);
 });
