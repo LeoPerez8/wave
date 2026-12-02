@@ -20,7 +20,7 @@ import {
   type StreamedArtistContext,
   type StreamedArtistLink,
 } from "./streamedArtist.ts";
-import { ytDownloadActions, type YtDownloadStatus } from "./ytDownloads.ts";
+import { ytDownloadActions, type YtDownloadAction, type YtDownloadStatus } from "./ytDownloads.ts";
 
 /**
  * What kind of library item the actions are about. `mixed` is items of
@@ -585,6 +585,24 @@ export const ytSongActions = <A>(
   { action: "releaseDate" },
   { action: "share" },
   ...(selectable ? [{ action: "select" } as const] : []),
+];
+
+/** A YT Music song menu's entry: one of its song entries, or where its download stands. */
+export type YtSongMenuEntry<A> = YtSongActionEntry<A> | { readonly action: YtDownloadAction };
+
+/**
+ * Every entry a YT Music song's long-press menu offers, worked out once as it opens: its song
+ * entries (`ytSongActions`), then its download's (`ytDownloadActions`, given its download's
+ * [download] status and whether the Library has it, [inLibrary]).
+ */
+export const ytSongMenu = <A>(
+  artists: StreamedArtistLink<A> | undefined,
+  options: YtSongActionOptions,
+  download: YtDownloadStatus | null,
+  inLibrary: boolean,
+): YtSongMenuEntry<A>[] => [
+  ...ytSongActions(artists, options),
+  ...ytDownloadActions(download, { inLibrary }).map((action) => ({ action })),
 ];
 
 /**

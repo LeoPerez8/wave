@@ -892,6 +892,7 @@ export {
   itemActions,
   splitActionBar,
   ytSongActions,
+  ytSongMenu,
 } from "./itemActions.ts";
 export type {
   ActionItem,
@@ -904,6 +905,7 @@ export type {
   StreamedArtists,
   YtSongActionEntry,
   YtSongActionOptions,
+  YtSongMenuEntry,
   ItemKind,
 } from "./itemActions.ts";
 export { concentricRadius } from "./corners.ts";
