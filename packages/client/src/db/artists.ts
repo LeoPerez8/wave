@@ -101,10 +101,7 @@ export const selectArtists = (
  * Run it after a scan has added, changed or removed tracks, inside the
  * transaction that did so.
  */
-export const refreshArtistImages = (
-  db: LibraryDatabase,
-  artistIds?: readonly number[],
-): void => {
+export const refreshArtistImages = (db: LibraryDatabase, artistIds?: readonly number[]): void => {
   if (artistIds?.length === 0) return;
   const only = (column: SQL) =>
     artistIds === undefined

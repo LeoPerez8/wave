@@ -262,7 +262,13 @@ export const createTimingSession = (ports: Ports) => {
   /** The menu beside a tap's step settled: it's recorded, and the screen's settling is left alone. */
   const finishBeside = () => {
     const p = beside;
-    if (p === null || p.response === null || p.frame === null || p.content === null || p.end === null)
+    if (
+      p === null ||
+      p.response === null ||
+      p.frame === null ||
+      p.content === null ||
+      p.end === null
+    )
       return;
     beside = null;
     settle(p);
