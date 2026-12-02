@@ -121,6 +121,7 @@ import { namedWork } from "@/lib/stepped";
 import { useLocalisation } from "@/localisation/localisation";
 import { persistedSetting } from "@/lib/persistedSetting";
 import {
+  downloadEntriesLinked,
   libraryEditsVersion,
   libraryVersion,
   songsFilledIn,
@@ -801,6 +802,39 @@ const countAndLand = (path: string, trackIds: readonly number[], last: boolean):
   songsLanded(trackIds, { last, fillIn: true });
 };
 
+/** Landed Tracks whose playlist entries the next link takes, and that link's end. */
+let unlinked: number[] = [];
+let nextLink: Promise<void> | null = null;
+let linkRunning: Promise<void> = Promise.resolve();
+
+/**
+ * Links playlists' entries to landed Tracks [trackIds] (`linkDownloadedEntries`), one link at a
+ * time: the songs that land while one runs share the next, so a run's downloads don't each read
+ * every streamed entry at once. Resolves when their link is done; a failed one leaves those
+ * entries streaming, the songs saved.
+ */
+const linkLanded = (trackIds: readonly number[]): Promise<void> => {
+  if (trackIds.length === 0) return Promise.resolve();
+  unlinked.push(...trackIds);
+  if (nextLink !== null) return nextLink;
+  const link = linkRunning
+    .then(async () => {
+      nextLink = null;
+      const ids = unlinked;
+      unlinked = [];
+      const changed = await appRuntime.runPromise(
+        LibraryStore.use((store) => store.linkDownloadedEntries(ids)).pipe(
+          Effect.orElseSucceed(() => 0),
+        ),
+      );
+      if (changed > 0) downloadEntriesLinked();
+    })
+    .catch(() => undefined);
+  nextLink = link;
+  linkRunning = link;
+  return link;
+};
+
 /** The Library as downloads' reconciliation knows it: every edit and every landing changes it. */
 const downloadLibraryVersion = (): string => `${libraryVersion.get()}:${landedCount}`;
 
@@ -828,18 +862,18 @@ export const importDownload = (
         [{ ...toIndexedTrack(saved.track), videoId, ...(fills === null ? {} : { fills }) }],
         saved.artwork === null ? [] : [toIndexedArtwork(saved.artwork)],
         [],
-        // Linked just below, off the JS thread: in the save's transaction, reading every
-        // streamed entry held the thread for seconds on the weak phone (#1650).
+        // Linked below, off the JS thread: in the save's transaction, reading every streamed
+        // entry held the thread for seconds on the weak phone (#1650).
         { linkEntries: false },
       )
       .pipe(Effect.mapError(libraryFailure));
-    // Playlists' YT Music entries the song is become it before it lands, as they did in the
-    // save. The song is saved either way: a failed link leaves those entries streaming.
-    yield* store.linkDownloadedEntries(trackIds).pipe(Effect.ignore);
     countAndLand(saved.path, trackIds, last);
     publishDownloadedRecording(toIndexedTrack(saved.track));
     // A liked song a pending favorite was waiting for has its star.
     publishSavedStars(starred);
+    // The import is answered once playlists' YT Music entries the song is have become it: a
+    // process gone before then has the journal ask again, and the link runs again.
+    yield* Effect.promise(() => linkLanded(trackIds));
     return saved.path;
   });
 
