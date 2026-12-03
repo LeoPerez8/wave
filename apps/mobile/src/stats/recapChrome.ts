@@ -1,8 +1,8 @@
-/** Holds and downward drags hide the chrome; Share and screen-reader pauses do not. */
+/** Holds and downward drags hide the Recap chrome. */
 export const recapChromeHidden = ({
   held,
+  dragging,
 }: {
   held: boolean;
-  sharing: boolean;
-  readerPaused: boolean;
-}): boolean => held;
+  dragging: boolean;
+}): boolean => held || dragging;

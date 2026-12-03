@@ -7,16 +7,20 @@ const [{ useRecapGestures }] = await loadWithStubs<[typeof import("./recapGestur
   [import.meta.resolve("./recapGestures.ts")],
   {
     "react-native-gesture-handler": stubModule(`
-      export const useExclusiveGestures = (...gestures) => gestures;
+      export const useSimultaneousGestures = (...gestures) => ({ kind: "simultaneous", gestures });
+      export const useExclusiveGestures = (...gestures) => ({ kind: "exclusive", gestures });
     `),
   },
 );
 
-test("a held Recap slide gets priority over the pan that stays pending on a stationary touch", () => {
+test("a held Recap slide can still become a downward drag, while taps wait for both", () => {
   type Gesture = Parameters<typeof useRecapGestures>[0];
   const hold = { kind: "hold" } as unknown as Gesture;
   const drag = { kind: "drag" } as unknown as Gesture;
   const tap = { kind: "tap" } as unknown as Gesture;
 
-  assert.deepEqual(useRecapGestures(hold, drag, tap), [hold, drag, tap]);
+  assert.deepEqual(useRecapGestures(hold, drag, tap), {
+    kind: "exclusive",
+    gestures: [{ kind: "simultaneous", gestures: [hold, drag] }, tap],
+  });
 });
