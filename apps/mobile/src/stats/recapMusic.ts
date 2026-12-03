@@ -6,7 +6,7 @@ import { songHasFile, type PlayableSongRow } from "@wave/client";
 import { appRuntime } from "@/library/runtime";
 import { online, subscribeConnectivity } from "@/native/waveNative";
 import { Player, playbackState } from "@/playback/Player";
-import { Queue, toQueueTrack, type QueueLoan } from "@/playback/Queue";
+import { Queue, toQueueTrack, type QueueTrack } from "@/playback/Queue";
 import { persistedSetting } from "@/lib/persistedSetting";
 import { ytQueueTrack } from "@/playback/ytQueueTracks";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
@@ -20,6 +20,7 @@ import {
   recapUnsearchedSong,
   type RecapMusicSearchResult,
 } from "./recapMusicSearch";
+import { createRecapMusicLoan } from "./recapMusicLoan";
 
 type RecapMusicSong =
   | { readonly source: "library"; readonly track: PlayableSongRow }
@@ -61,8 +62,23 @@ export function useRecapMusic(
   const muted = mutedSetting.useValue();
   const ytMusicOn = useYtMusicEnabled();
   const isOnline = useSyncExternalStore(subscribeConnectivity, online);
-  const loan = useRef<QueueLoan | null>(null);
   const steps = useRef<Promise<void>>(Promise.resolve());
+  const music = useRef<ReturnType<typeof createRecapMusicLoan<QueueTrack>> | null>(null);
+  if (music.current === null) {
+    music.current = createRecapMusicLoan<QueueTrack>({
+      muted,
+      borrow: async () => {
+        const lent = await appRuntime.runPromise(Effect.flatMap(Queue, (queue) => queue.borrow));
+        return {
+          play: (track) => appRuntime.runPromise(lent.play(track)),
+          giveBack: () => appRuntime.runPromise(lent.giveBack),
+        };
+      },
+      setMuted: (next) => appRuntime.runPromise(changePlayerMute(next)),
+      pause: () => appRuntime.runPromise(Effect.flatMap(Player, (p) => p.pause)),
+      resume: () => appRuntime.runPromise(Effect.flatMap(Player, (p) => p.play)),
+    });
+  }
   const searches = useRef<ReturnType<typeof createRecapMusicSearchCache> | null>(null);
   if (searches.current === null) {
     searches.current = createRecapMusicSearchCache(async (track) => {
@@ -136,26 +152,23 @@ export function useRecapMusic(
   // Whether the stories are held (or Share is open) as each step runs.
   const held = useRef(paused);
 
-  // Mute is a separate audio stage, below the player's crossfade volume.
-  // Apply it before a Recap track starts and whenever the saved choice changes.
+  // The saved mute preference is applied only while this Recap holds the queue loan.
   useEffect(() => {
     if (!canControlMusic.current) return;
-    runAfter(steps, changePlayerMute(muted));
+    runAfter(
+      steps,
+      Effect.promise(() => music.current!.setMuted(muted)),
+    );
   }, [muted]);
 
   // A new slide's song takes over; the same song goes on playing.
   const played = useRef<string | null>(null);
   useEffect(() => {
     if (row === null) {
-      if (loan.current === null) return;
       played.current = null;
       runAfter(
         steps,
-        Effect.gen(function* () {
-          const lent = loan.current;
-          loan.current = null;
-          if (lent !== null) yield* lent.giveBack;
-        }),
+        Effect.promise(() => music.current!.silent()),
       );
       return;
     }
@@ -165,12 +178,9 @@ export function useRecapMusic(
     runAfter(
       steps,
       Effect.gen(function* () {
-        loan.current ??= yield* (yield* Queue).borrow;
         const track =
           row.source === "library" ? toQueueTrack(row.track) : yield* ytQueueTrack(row.song);
-        yield* loan.current.play(track);
-        // Held before the song could start (while the Recap loaded): it waits, paused.
-        if (held.current) yield* (yield* Player).pause;
+        yield* Effect.promise(() => music.current!.play(track, held.current));
       }),
     );
   }, [row]);
@@ -181,11 +191,7 @@ export function useRecapMusic(
     held.current = paused;
     runAfter(
       steps,
-      Effect.gen(function* () {
-        if (loan.current === null) return;
-        const player = yield* Player;
-        yield* paused ? player.pause : player.play;
-      }),
+      Effect.promise(() => music.current!.hold(paused)),
     );
   }, [paused]);
 
@@ -194,12 +200,7 @@ export function useRecapMusic(
     () => () =>
       runAfter(
         steps,
-        Effect.gen(function* () {
-          if (canControlMusic.current) yield* Effect.ignore(changePlayerMute(false));
-          const lent = loan.current;
-          loan.current = null;
-          if (lent !== null) yield* lent.giveBack;
-        }),
+        Effect.promise(() => music.current!.close()),
       ),
     [],
   );

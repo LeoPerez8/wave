@@ -221,6 +221,9 @@ class WavePlayerModule : Module() {
     )
 
     OnCreate {
+      // A JS bridge can restart while the playback service stays alive. A Recap's
+      // process-wide mute belongs to that bridge and must not leak into its successor.
+      PlaybackMute.muted = false
       ResumeStore.init(context)
       main.post(::connect)
       main.post(::followAutoLyrics)
@@ -542,6 +545,7 @@ class WavePlayerModule : Module() {
     }.runOnQueue(Queues.MAIN)
 
     OnDestroy {
+      PlaybackMute.muted = false
       AutoLibrary.bridge.detach()
       main.post {
         stopReconnect?.invoke()
