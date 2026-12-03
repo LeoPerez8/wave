@@ -527,7 +527,7 @@ export type {
   RecapSongGenre,
   RecapYear,
 } from "./recap.ts";
-export { RECAP_PLAY_CONTEXT, recapSong } from "./recapMusic.ts";
+export { RECAP_PLAY_CONTEXT, recapSong, recapSongPlayable } from "./recapMusic.ts";
 export type { RecapMusicSlide } from "./recapMusic.ts";
 export {
   homeRecapVisibility,
