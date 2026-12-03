@@ -22,7 +22,6 @@ import { useCallback, useEffect, useRef, useState, type Key, type ReactNode } fr
 import { Text, View } from "react-native";
 import {
   GestureDetector,
-  useExclusiveGestures,
   useLongPressGesture,
   usePanGesture,
   useTapGesture,
@@ -56,6 +55,7 @@ import { useThemeColor } from "@/theme/useThemeColor";
 import { RecapSharePreview } from "./RecapShare";
 import type { LoadedRecap, LoadedRecapSlide, Ranked, StatsSong } from "./Stats";
 import { useRecapMusic } from "./recapMusic";
+import { useRecapGestures } from "./recapGestures";
 
 /** A tap on the screen's left third goes back; anywhere else goes forward. */
 const BACK_ZONE = 1 / 3;
@@ -734,7 +734,7 @@ export function RecapStories({
       scheduleOnRN(settleDrag, event.translationY, event.velocityY);
     },
   });
-  const gesture = useExclusiveGestures(drag, hold, tap);
+  const gesture = useRecapGestures(hold, drag, tap);
 
   const dragStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: offset.get() }],
