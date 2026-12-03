@@ -248,13 +248,14 @@ export const artistPlayTotalsSteps = (
 export const statsWindow = (period: StatsPeriod, now: number): StatsWindow => {
   // Stable for every read on the same UTC day while still including that day's plays.
   const endOfDay = Math.floor(now / DAY_MS) * DAY_MS + DAY_MS - 1;
+  const startOfUtcDay = (at: number) => Math.floor(at / DAY_MS) * DAY_MS;
   switch (period) {
     case "week":
-      return { from: endOfDay - 7 * DAY_MS, to: endOfDay };
+      return { from: startOfUtcDay(now - 7 * DAY_MS), to: endOfDay };
     case "month":
-      return { from: endOfDay - 30 * DAY_MS, to: endOfDay };
+      return { from: startOfUtcDay(now - 30 * DAY_MS), to: endOfDay };
     case "year":
-      return { from: yearBefore(endOfDay), to: endOfDay };
+      return { from: startOfUtcDay(yearBefore(now)), to: endOfDay };
     case "all":
       return { from: null, to: endOfDay };
   }
