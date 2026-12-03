@@ -817,3 +817,38 @@ test("a menu prepared before its delay still renders its content after its frame
   });
   assert.ok(commitsAtContent > before);
 });
+
+// A Home tile's or playlist row's menu opens from JS at the delay, as the veil shows. Anything the
+// UI thread animates or commits then competes with the card's two commits (#1648): on the weak
+// emulator the card came 150 ms later than with a card mounted fresh, which animates nothing then.
+test("the veil shows at its delay at once: it runs no fade while JS opens the card (#1648)", async () => {
+  frames = [];
+  const host = await mount();
+  armFromRow();
+  resetTimedAnimations();
+  frameAt(1112);
+  assert.equal(menuVeilOpacity(host), 1);
+  assert.equal(timedAnimations(), 0);
+  // The card's own entrance is the only motion its opening starts.
+  await openFromRow();
+  assert.equal(timedAnimations(), 1);
+  assert.equal(menuVeilOpacity(host), 1);
+});
+
+test("a menu coming into the idle shell writes nothing to the UI thread but its entrance (#1648)", async () => {
+  const host = await mount();
+  // A card an earlier hold prepared and left.
+  await act(() => overlay.dropPreparedFrom(7));
+  // The shell has held a menu before, which closed and went.
+  await openFromRow();
+  await act(() => overlay.dismissAllOverlays());
+  await act(() => {
+    for (const entry of overlay.hostCards().entries) overlay.removeOverlay(entry.id);
+  });
+  assert.equal(cardsIn(host), 0);
+  resetSharedValueWrites();
+  await openFromRow();
+  // Its entrance only: the shell went back to rest as the last menu left, and no hold counts it.
+  assert.equal(sharedValueWrites(), 1);
+  assert.equal(cardsIn(host), 1);
+});

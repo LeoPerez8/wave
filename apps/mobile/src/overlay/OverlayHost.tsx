@@ -431,13 +431,20 @@ function OverlayCard({
   const placed = useSharedValue(0);
   // The card whose hold the UI thread counts; 0 counts none.
   const armed = useSharedValue(0);
-  // A new card in the kept shell starts from nothing shown (#1648).
+  // The kept shell goes back to rest as a menu leaves it (#1648), off the next menu's path: a card
+  // coming into the idle shell writes nothing to the UI thread before its entrance, as each write
+  // there is a UI-thread commit beside the card's own. One taking the shell straight from another
+  // starts from rest here.
+  const occupant = useRef<number | null>(null);
   useLayoutEffect(() => {
+    const before = occupant.current;
+    occupant.current = entry.id;
+    if (before === null || before === IDLE.id) return;
     progress.set(0);
     veilShown.set(0);
     veilStarted.set(0);
     placed.set(0);
-    armed.set(entry.id);
+    armed.set(0);
   }, [entry.id, progress, veilShown, veilStarted, placed, armed]);
   // The veil its press armed is the card's: it shows with the card and goes with it (#1648).
   const { adopted } = open;
@@ -457,6 +464,7 @@ function OverlayCard({
     // Its press's veil shows itself at the delay; the card then shows only itself.
     const withVeil = !adopted;
     const id = entry.id;
+    armed.set(id);
     scheduleOnUI(() => {
       "worklet";
       const tick = (at: number): void => {
@@ -478,13 +486,15 @@ function OverlayCard({
     });
     return () => armed.set(0);
   }, [hold, adopted, entry.id, armed, veilShown, veilStarted, placed, progress]);
+  // Only a hold's count reads these: a card opened by JS writes neither (#1648).
+  const counted = hold !== undefined;
   useLayoutEffect(() => {
-    if (measured) placed.set(1);
-  }, [measured, placed]);
+    if (measured && counted) placed.set(1);
+  }, [measured, counted, placed]);
   // Opened by JS: its own entrance takes over from the UI thread's.
   useLayoutEffect(() => {
-    if (!hidden) armed.set(0);
-  }, [hidden, armed]);
+    if (!hidden && counted) armed.set(0);
+  }, [hidden, counted, armed]);
   // Closing, the veil goes with the card's progress again.
   useLayoutEffect(() => {
     if (!entry.closing) return;
@@ -714,7 +724,9 @@ function MenuVeil() {
         }
         live.set(0);
         shape.set(next);
-        shown.set(fade(1));
+        // At once, in the frame the shape goes in: a fade would commit on the UI thread every
+        // frame while JS opens the card, which held the card back (#1648).
+        shown.set(1);
         scheduleOnRN(onShown, mine, frame);
       };
       requestAnimationFrame(tick);
@@ -728,7 +740,7 @@ function MenuVeil() {
     const showNow = (): void => {
       "worklet";
       live.set(0);
-      if (shown.get() < 1) shown.set(fade(1));
+      if (shown.get() !== 1) shown.set(1);
     };
     setMenuVeilHost({
       arm: (arm) => {
