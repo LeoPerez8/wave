@@ -1,5 +1,7 @@
 import { useLocalisation } from "@/localisation/localisation";
 import IconShare3 from "@tabler/icons-react-native/IconShare3";
+import IconVolume from "@tabler/icons-react-native/IconVolume";
+import IconVolumeOff from "@tabler/icons-react-native/IconVolumeOff";
 import IconX from "@tabler/icons-react-native/IconX";
 import {
   formatNumber,
@@ -638,7 +640,7 @@ export function RecapStories({
   const closed = useRef(false);
   const count = recap?.slides.length ?? 0;
   const reduceMotion = useReducedMotion();
-  useRecapMusic(recap, index, paused);
+  const recapMusic = useRecapMusic(recap, index, paused);
   const slide = recap?.slides[index];
   // While the Recap loads (or when there's none), the viewer sits on grey.
   const backdrop = useThemeColor(`recap-${slide === undefined ? "grey" : BACKDROP[slide.kind]}`);
@@ -822,6 +824,23 @@ export function RecapStories({
                 depth={0.04}
               >
                 <IconShare3 size={24} color={ink} strokeWidth={1.5} />
+              </IconButton>
+            )}
+            {recap !== null && recap !== undefined && slide !== undefined && recapMusic.canMute && (
+              <IconButton
+                label={recapMusic.muted ? strings.recap.unmuteMusic : strings.recap.muteMusic}
+                accessibilityHint={
+                  recapMusic.muted ? strings.recap.unmuteMusicHint : strings.recap.muteMusicHint
+                }
+                accessibilityState={{ selected: recapMusic.muted }}
+                onPress={recapMusic.toggleMute}
+                depth={0.04}
+              >
+                {recapMusic.muted ? (
+                  <IconVolumeOff size={24} color={ink} strokeWidth={1.5} />
+                ) : (
+                  <IconVolume size={24} color={ink} strokeWidth={1.5} />
+                )}
               </IconButton>
             )}
             <IconButton label={strings.recap.close} onPress={close} depth={0.04}>

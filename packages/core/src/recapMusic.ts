@@ -12,6 +12,17 @@ import type { RecapSlide } from "./recap.ts";
  */
 export const RECAP_PLAY_CONTEXT = { kind: "recap", id: null } as const;
 
+/** Whether a Recap song can play now: files locally, streamed songs online with YT Music on. */
+export const recapSongPlayable = (
+  source: "library" | "stream",
+  availability: {
+    readonly hasFile: boolean;
+    readonly ytMusicOn: boolean;
+    readonly online: boolean;
+  },
+): boolean =>
+  source === "library" ? availability.hasFile : availability.ytMusicOn && availability.online;
+
 /**
  * A slide as the music reads it: a Recap's slides (`RecapSlide`), or the app's
  * with their songs loaded. A top-songs slide features its #1.
