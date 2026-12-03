@@ -328,8 +328,6 @@ type TabContentProps = {
   childState: unknown;
 };
 
-const pendingTabRenderCause = new WeakMap<object, string>();
-
 const changedOptions = (previous: object, next: object): string[] => {
   const changes: string[] = [];
   for (const key of Object.keys(previous))
@@ -337,6 +335,24 @@ const changedOptions = (previous: object, next: object): string[] => {
       changes.push(`options.${key}`);
   for (const key of Object.keys(next))
     if (!Object.hasOwn(previous, key)) changes.push(`options.${key}`);
+  return changes;
+};
+
+const changedTabContent = (previous: TabContentProps, next: TabContentProps): string[] => {
+  const changes: string[] = [];
+  if (previous.name !== next.name) changes.push("name");
+  if (previous.childState !== next.childState) changes.push("nested route state");
+  if (previous.descriptor.route !== next.descriptor.route) {
+    const before = previous.descriptor.route;
+    const after = next.descriptor.route;
+    if (before.key !== after.key) changes.push("route.key");
+    if (before.name !== after.name) changes.push("route.name");
+    if (!Object.is(before.params, after.params)) changes.push("route.params");
+    if (changes.length === 0) changes.push("route descriptor");
+  }
+  if (previous.descriptor.navigation !== next.descriptor.navigation) changes.push("navigation");
+  if (!sameOptions(previous.descriptor.options, next.descriptor.options))
+    changes.push(...changedOptions(previous.descriptor.options, next.descriptor.options));
   return changes;
 };
 
@@ -351,11 +367,16 @@ const changedOptions = (previous: object, next: object): string[] => {
  * navigator's route, whose objects around it are new on every navigation.
  */
 const TabContent = memo(
-  function TabContent({ name, descriptor }: TabContentProps) {
-    const cause = pendingTabRenderCause.get(descriptor);
-    useLayoutEffect(() => {
-      pendingTabRenderCause.delete(descriptor);
-    });
+  function TabContent({ name, descriptor, childState }: TabContentProps) {
+    const previous = useRef<TabContentProps | null>(null);
+    const props = { name, descriptor, childState };
+    // oxlint-disable-next-line react/refs -- the previous props are the render cause's input.
+    const previousProps = previous.current;
+    // oxlint-disable-next-line react/refs -- compare only against the previous render's props.
+    const changes = previousProps === null ? [] : changedTabContent(previousProps, props);
+    // oxlint-disable-next-line react/purity, react/refs -- keep the last props seen by this component render.
+    previous.current = props;
+    const cause = changes.length === 0 ? undefined : `changed ${changes.join(", ")}`;
     return (
       <HeldRootState>
         <ScreenKey value={descriptor.route.key}>
@@ -369,23 +390,7 @@ const TabContent = memo(
     );
   },
   (previous, next) => {
-    const changes: string[] = [];
-    if (previous.name !== next.name) changes.push("name");
-    if (previous.childState !== next.childState) changes.push("nested route state");
-    if (previous.descriptor.route !== next.descriptor.route) {
-      const before = previous.descriptor.route;
-      const after = next.descriptor.route;
-      if (before.key !== after.key) changes.push("route.key");
-      if (before.name !== after.name) changes.push("route.name");
-      if (!Object.is(before.params, after.params)) changes.push("route.params");
-      if (changes.length === 0) changes.push("route descriptor");
-    }
-    if (previous.descriptor.navigation !== next.descriptor.navigation) changes.push("navigation");
-    if (!sameOptions(previous.descriptor.options, next.descriptor.options))
-      changes.push(...changedOptions(previous.descriptor.options, next.descriptor.options));
-    if (changes.length === 0) return true;
-    pendingTabRenderCause.set(next.descriptor, `changed ${changes.join(", ")}`);
-    return false;
+    return changedTabContent(previous, next).length === 0;
   },
 );
 

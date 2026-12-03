@@ -12,7 +12,19 @@ export const formatNumber = (language: AppLanguage, value: number): string => {
   return formatter.format(value);
 };
 
-const timeFormats = new Map<AppLanguage, Intl.DateTimeFormat>();
+let timezoneOffset = new Date().getTimezoneOffset();
+let localTimeZone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+const currentTimeZone = (): string => {
+  const offset = new Date().getTimezoneOffset();
+  if (offset !== timezoneOffset) {
+    timezoneOffset = offset;
+    localTimeZone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
+  }
+  return localTimeZone;
+};
+
+const timeFormats = new Map<string, Intl.DateTimeFormat>();
 const dateFormats = new Map<string, Intl.DateTimeFormat>();
 
 const dateFormatter = (
@@ -23,7 +35,7 @@ const dateFormatter = (
   const sortedOptions = Object.fromEntries(
     Object.entries(options).sort(([left], [right]) => left.localeCompare(right)),
   ) as Intl.DateTimeFormatOptions;
-  const key = JSON.stringify([locale, sortedOptions]);
+  const key = JSON.stringify([currentTimeZone(), locale, sortedOptions]);
   let formatter = dateFormats.get(key);
   if (formatter === undefined) {
     formatter = new Intl.DateTimeFormat(locale, sortedOptions);
@@ -34,13 +46,15 @@ const dateFormatter = (
 
 /** Listening History's local clock: 2:05 PM in English, 14:05 in Portuguese. */
 export const formatTime = (language: AppLanguage, value: Date | number): string => {
-  let formatter = timeFormats.get(language);
+  const locale = language === "en" ? "en-US" : language;
+  const key = JSON.stringify([currentTimeZone(), locale]);
+  let formatter = timeFormats.get(key);
   if (formatter === undefined) {
-    formatter = new Intl.DateTimeFormat(language === "en" ? "en-US" : language, {
+    formatter = new Intl.DateTimeFormat(locale, {
       hour: language === "en" ? "numeric" : "2-digit",
       minute: "2-digit",
     });
-    timeFormats.set(language, formatter);
+    timeFormats.set(key, formatter);
   }
   // DateTimeFormat can insert a narrow no-break space before AM/PM; the old
   // toLocaleTimeString output uses a plain space.
