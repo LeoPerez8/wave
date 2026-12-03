@@ -1,4 +1,4 @@
-import { recapSong, recapSongPlayable, ytTrackId } from "@wave/core";
+import { recapSong, recapSongPlayable, settleUnsearched, ytTrackId } from "@wave/core";
 import * as Effect from "effect/Effect";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
@@ -10,9 +10,16 @@ import { Queue, toQueueTrack, type QueueLoan } from "@/playback/Queue";
 import { persistedSetting } from "@/lib/persistedSetting";
 import { ytQueueTrack } from "@/playback/ytQueueTracks";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
+import { searchRecordingInTurn } from "@/ytmusic/askYtMusic";
 import type { YtMusic } from "@/ytmusic/YtMusic";
 
 import type { LoadedRecap, StatsSong } from "./Stats";
+import {
+  createRecapMusicSearchCache,
+  recapSearchedSongForSlide,
+  recapUnsearchedSong,
+  type RecapMusicSearchResult,
+} from "./recapMusicSearch";
 
 type RecapMusicSong =
   | { readonly source: "library"; readonly track: PlayableSongRow }
@@ -56,6 +63,38 @@ export function useRecapMusic(
   const isOnline = useSyncExternalStore(subscribeConnectivity, online);
   const loan = useRef<QueueLoan | null>(null);
   const steps = useRef<Promise<void>>(Promise.resolve());
+  const searches = useRef<ReturnType<typeof createRecapMusicSearchCache> | null>(null);
+  if (searches.current === null) {
+    searches.current = createRecapMusicSearchCache(async (track) => {
+      const song = recapUnsearchedSong(track);
+      const answer = await searchRecordingInTurn("playing", song);
+      if (answer === null) return null;
+      const settled = settleUnsearched(song, answer);
+      return settled.kind === "found" ? settled.becomes.song : null;
+    });
+  }
+
+  const featuredMissing = useMemo(() => {
+    if (recap?.slides[index]?.kind !== "topSongs") return null;
+    const song = recapSong(recap.slides, index, { playingBefore });
+    return song?.item.source === "library" && !songHasFile(song.item.track)
+      ? song.item.track
+      : null;
+  }, [recap, index, playingBefore]);
+  const [searched, setSearched] = useState<RecapMusicSearchResult | null>(null);
+
+  // Search after the slide has rendered. The result is cached even if its slide has passed;
+  // the music row below only accepts it for the slide that asked, so it cannot start late.
+  useEffect(() => {
+    if (featuredMissing === null || !ytMusicOn || !isOnline) return;
+    let mounted = true;
+    void searches.current!.search(featuredMissing).then((song) => {
+      if (mounted) setSearched({ slide: index, trackId: featuredMissing.id, song });
+    });
+    return () => {
+      mounted = false;
+    };
+  }, [featuredMissing, index, isOnline, ytMusicOn]);
 
   const row = useMemo<RecapMusicSong | null>(() => {
     const song =
@@ -64,7 +103,17 @@ export function useRecapMusic(
         : recapSong(recap.slides, index, { playingBefore });
     if (song === null) return null;
     if (song.item.source === "library") {
-      if (!songHasFile(song.item.track)) return null;
+      if (!songHasFile(song.item.track)) {
+        const found = recapSearchedSongForSlide(searched, index, song.item.track.id);
+        return found !== null &&
+          recapSongPlayable("stream", {
+            hasFile: false,
+            ytMusicOn,
+            online: isOnline,
+          })
+          ? { source: "stream", song: found }
+          : null;
+      }
       return recapSongPlayable("library", {
         hasFile: true,
         ytMusicOn,
@@ -82,7 +131,7 @@ export function useRecapMusic(
     )
       return null;
     return song.item;
-  }, [recap, index, isOnline, playingBefore, ytMusicOn]);
+  }, [recap, index, isOnline, playingBefore, searched, ytMusicOn]);
 
   // Whether the stories are held (or Share is open) as each step runs.
   const held = useRef(paused);
