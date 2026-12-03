@@ -8,6 +8,7 @@ import { sql } from "drizzle-orm";
 
 import { loadLibraryStore, loadWorktreeModule } from "../../../bench/fastAgain/store.ts";
 import { keptTotalsSettled } from "@wave/client/db/keptPlayTotals";
+import { appendPlaylistSongs } from "@wave/client/db/playlists";
 import { addStreamedPlays, createFastAgainFixture } from "@wave/client/testing/fastAgainFixture";
 import { traceQueries } from "@wave/client/testing";
 
@@ -128,6 +129,21 @@ test("while the kept totals settle, the played totals sum off the thread with th
   }
 });
 
+test("a built played artist totals effect checks its cache again each time it runs", async () => {
+  const fixture = await createFastAgainFixture();
+  try {
+    const store = await loadLibraryStore(root, fixture.db);
+    const window = { from: null, to: fixture.now };
+    await Effect.runPromise(store.playedArtistTotals(window));
+    const effect = store.playedArtistTotals(window);
+    addStreamedPlays(fixture.db, 1, fixture.now);
+    const after = await Effect.runPromise(effect);
+    assert.ok(after.some((artist) => artist.item.name === "Online artist 0"));
+  } finally {
+    fixture.close();
+  }
+});
+
 /**
  * Runs [read] and counts the statements the main connection ran synchronously
  * for it. The test's read connection runs on the same sql.js client a turn
@@ -147,6 +163,53 @@ const traceAsync = async <A>(
   const stamps = queries.filter((query) => query.sql.includes("pragma_data_version")).length;
   return { result: await promise, mainStatements: queries.length - stamps };
 };
+
+test("reopening a playlist reuses its reads through the off-thread replay (#1672)", async () => {
+  const fixture = await createFastAgainFixture();
+  try {
+    const store = await loadLibraryStore(root, fixture.db, { offThreadReads: true });
+    const first = await traceAsync(fixture.db, () =>
+      Effect.runPromise(store.getPlaylist(fixture.playlistId)),
+    );
+    const second = await traceAsync(fixture.db, () =>
+      Effect.runPromise(store.getPlaylist(fixture.playlistId)),
+    );
+    assert.deepEqual(second.result, first.result);
+    assert.equal(first.mainStatements, 0);
+    assert.equal(second.mainStatements, 0);
+  } finally {
+    fixture.close();
+  }
+});
+
+test("overlapping opens of one playlist keep each caller's own entries", async () => {
+  const fixture = await createFastAgainFixture();
+  try {
+    appendPlaylistSongs(
+      fixture.db,
+      fixture.playlistId,
+      fixture.songIds.slice(50, 500).map((trackId) => ({ source: "library" as const, trackId })),
+      fixture.now,
+    );
+    const store = await loadLibraryStore(root, fixture.db, { offThreadReads: true });
+    const first = Effect.runPromise(store.getPlaylist(fixture.playlistId));
+    for (let turn = 0; turn < 12; turn++)
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    appendPlaylistSongs(
+      fixture.db,
+      fixture.playlistId,
+      [{ source: "library", trackId: fixture.songIds[500]! }],
+      fixture.now + 1,
+    );
+    const second = Effect.runPromise(store.getPlaylist(fixture.playlistId));
+    const [before, after] = await Promise.all([first, second]);
+
+    assert.equal(before?.items.length, 500);
+    assert.equal(after?.items.length, 501);
+  } finally {
+    fixture.close();
+  }
+});
 
 test("a read after a write sees it, and reads stay in the order they were asked", async () => {
   const fixture = await createFastAgainFixture();

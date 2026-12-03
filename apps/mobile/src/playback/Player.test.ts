@@ -11,7 +11,7 @@ const loadPlayer = async (version = 33, os = "android", waitForTimer = false) =>
   const id = ++fixtureId;
   const boundary = `data:text/javascript,${encodeURIComponent(`
     export const fixture = ${id};
-    export const phone = { requests: [], playing: false, answer: null, appState: "active", timerAnswer: null };
+    export const phone = { requests: [], playing: false, muted: false, answer: null, appState: "active", timerAnswer: null };
     export const AppState = { get currentState() { return phone.appState; } };
     export const Platform = { OS: ${JSON.stringify(os)}, Version: ${version} };
     export const PermissionsAndroid = {
@@ -28,6 +28,7 @@ const loadPlayer = async (version = 33, os = "android", waitForTimer = false) =>
         index: -1, positionMs: 0, durationMs: null, at: 0,
       }),
       getSleepTimer: () => ${waitForTimer ? "new Promise(resolve => { phone.timerAnswer = resolve; })" : "Promise.resolve(null)"},
+      setMuted: async muted => { phone.muted = muted; },
       play: async () => { phone.playing = true; },
       pause: async () => { phone.playing = false; },
     };
@@ -61,6 +62,7 @@ const loadPlayer = async (version = 33, os = "android", waitForTimer = false) =>
       phone: {
         requests: string[];
         playing: boolean;
+        muted: boolean;
         answer: null | { resolve: (result: string) => void; reject: (error: Error) => void };
         appState: string;
         timerAnswer: null | ((timer: { type: "endOfQueue" }) => void);
@@ -69,11 +71,37 @@ const loadPlayer = async (version = 33, os = "android", waitForTimer = false) =>
     const runtime = ManagedRuntime.make(layer);
     const play = () => runtime.runPromise(Effect.flatMap(Player, (player) => player.play));
     const pause = () => runtime.runPromise(Effect.flatMap(Player, (player) => player.pause));
-    return { phone, runtime, play, pause, askForNotifications, sleepTimerLoaded, sleepTimerState };
+    const setMuted = (muted: boolean) =>
+      runtime.runPromise(Effect.flatMap(Player, (player) => player.setMuted(muted)));
+    return {
+      phone,
+      runtime,
+      play,
+      pause,
+      setMuted,
+      askForNotifications,
+      sleepTimerLoaded,
+      sleepTimerState,
+    };
   } finally {
     hooks.deregister();
   }
 };
+
+test("muting the player silences output without pausing playback", async () => {
+  const { phone, runtime, play, setMuted } = await loadPlayer();
+  try {
+    await play();
+    await setMuted(true);
+    assert.equal(phone.muted, true);
+    assert.equal(phone.playing, true);
+    await setMuted(false);
+    assert.equal(phone.muted, false);
+    assert.equal(phone.playing, true);
+  } finally {
+    await runtime.dispose();
+  }
+});
 
 test("a restored queue can wait for the native sleep timer before deciding to continue", async () => {
   const { phone, runtime, sleepTimerLoaded, sleepTimerState } = await loadPlayer(

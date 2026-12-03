@@ -426,7 +426,7 @@ class PlaybackService : MediaLibraryService() {
       loudnessOf = SongGains::loudnessOf,
       onSongStart = { WaveLog.i(NormalizeVolume.LOG_TAG, NormalizeVolume.logLine(it)) },
     )
-    return ExoPlayer.Builder(this, WaveRenderersFactory(this, listOf(gain)))
+    return ExoPlayer.Builder(this, WaveRenderersFactory(this, listOf(gain, MuteStage())))
       // Keeps the Buffer setting's streamed audio ahead (StreamBuffer).
       .setLoadControl(StreamLoadControl())
       .setMediaSourceFactory(DefaultMediaSourceFactory(dataSources))

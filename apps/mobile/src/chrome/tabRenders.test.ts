@@ -23,6 +23,7 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const harness = {
   screens: [] as string[],
+  causes: [] as string[],
   /** Each tab screen's render: its name and the screen key it read. */
   keys: [] as [string, string | undefined][],
   /** The tabs whose screen is frozen now. */
@@ -62,7 +63,12 @@ const [{ renderTabScreens }, ui] = await loadWithStubs<
            createElement(Suspender, { freeze: freeze && frozen }, children));
        };`,
   ),
-  "@/lib/renderCost": stubModule(`export const RenderCost = ({ children }) => children;`),
+  "@/lib/renderCost": stubModule(`
+    export const RenderCost = ({ name, cause, children }) => {
+      if (cause) globalThis.__tabRendersTest.causes.push(name + " " + cause);
+      return children;
+    };
+  `),
   "@/pageGradient/PageGradient": stubModule(
     `export const PageGradientScope = ({ children }) => children;`,
   ),
@@ -290,15 +296,21 @@ test("a tab whose nested route changed renders, and only that tab", async () => 
 test("a tab whose params or options changed while hidden renders once, not again when it shows", async () => {
   const tabs = await mount();
   try {
+    harness.causes.length = 0;
     // Hidden, not frozen by default (#1535): it renders once as they change, and showing it
     // renders nothing. A comparison bundle's frozen tab renders once when it shows instead.
     assert.deepEqual(
       await rendersDuring(() => tabs.change("albums", { params: { sort: "year" } })),
       ["albums"],
     );
+    assert.deepEqual(harness.causes, ["tab:albums changed route.params"]);
     assert.deepEqual(await rendersDuring(() => tabs.show("albums")), []);
     assert.deepEqual(await rendersDuring(() => tabs.setOptions("library", { title: "Library" })), [
       "library",
+    ]);
+    assert.deepEqual(harness.causes, [
+      "tab:albums changed route.params",
+      "tab:library changed options.title",
     ]);
     assert.deepEqual(await rendersDuring(() => tabs.show("library")), []);
     // The same options again, in a new object as each navigation makes them: no render.
@@ -381,12 +393,15 @@ test("on a weak phone a tab comes back on its pushed screen, rendering nothing f
 test("on a weak phone a tab whose params changed while hidden renders once, as it shows", async () => {
   const tabs = await mount(WEAK);
   try {
+    harness.causes.length = 0;
     // Frozen: nothing renders while it's hidden, and the change renders once when it shows.
     assert.deepEqual(
       await rendersDuring(() => tabs.change("albums", { params: { sort: "year" } })),
       [],
     );
+    assert.deepEqual(await rendersDuring(() => tabs.setOptions("albums", { title: "Albums" })), []);
     assert.deepEqual(await rendersDuring(() => tabs.show("albums")), ["albums"]);
+    assert.deepEqual(harness.causes, ["tab:albums changed route.params, options.title"]);
     assert.deepEqual(await rendersDuring(() => tabs.show("index")), []);
   } finally {
     await tabs.close();

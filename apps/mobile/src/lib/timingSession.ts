@@ -69,7 +69,14 @@ interface Pending {
   /** When that frame finished drawing; null until it's seen. */
   drawn: number | null;
   /** The render spans over `SLOW_RENDER_MS` in its window (#1569), on the session's clock. */
-  renders: { name: string; durationMs: number; startedAt: number }[];
+  renders: {
+    name: string;
+    durationMs: number;
+    startedAt: number;
+    renderMs?: number;
+    commitMs?: number;
+    cause?: string;
+  }[];
   /** A menu's entrance's UI frames, when they come before its record is written. */
   uiFrames: Omit<TimingFrames, "motion"> | null;
   content: number | null;
@@ -170,10 +177,13 @@ export const createTimingSession = (ports: Ports) => {
     });
   const zeroOf = (p: Pending): number => split(p).zeroAt;
   const rendersOf = (p: Pending, zero: number): TimingRender[] =>
-    p.renders.map(({ name, durationMs, startedAt }) => ({
+    p.renders.map(({ name, durationMs, startedAt, renderMs, commitMs, cause }) => ({
       name,
       durationMs,
       offsetMs: startedAt - zero,
+      ...(renderMs === undefined ? {} : { renderMs }),
+      ...(commitMs === undefined ? {} : { commitMs }),
+      ...(cause === undefined ? {} : { cause }),
     }));
   /**
    * The settled [p]'s record and lines: its first frame is the one on screen when Android
@@ -588,12 +598,26 @@ export const createTimingSession = (ports: Ports) => {
       if (held.get(id) === p) record(p);
     },
     /** A screen or section rendered from [startedAt] for [durationMs] (`useRenderCost`). */
-    render: (name: string, startedAt: number, durationMs: number) => {
+    render: (
+      name: string,
+      startedAt: number,
+      durationMs: number,
+      renderMs?: number,
+      commitMs?: number,
+      cause?: string,
+    ) => {
       if (durationMs <= SLOW_RENDER_MS) return;
       for (const p of underWay()) {
         if (startedAt < p.at || p.renders.length >= 50) continue;
         if (held.get(p.id) === p && startedAt > Math.max(p.content!, p.end!, p.frame!)) continue;
-        p.renders.push({ name, durationMs, startedAt });
+        p.renders.push({
+          name,
+          durationMs,
+          startedAt,
+          ...(renderMs === undefined ? {} : { renderMs }),
+          ...(commitMs === undefined ? {} : { commitMs }),
+          ...(cause === undefined ? {} : { cause }),
+        });
       }
     },
     content: (id?: number) =>

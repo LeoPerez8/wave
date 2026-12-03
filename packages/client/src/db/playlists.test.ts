@@ -4,6 +4,7 @@ import { beforeEach, describe, test } from "node:test";
 
 import {
   normalizeTrack,
+  recordingMatchTitle,
   writePlaylistEntrySong,
   orderKeyBetween,
   playlistPlays,
@@ -48,6 +49,7 @@ import {
   selectPlaylistCovers,
   selectPlaylistEntries,
   selectPlaylistGraveyard,
+  selectPlaylistHasGraveyard,
   selectPlaylistEntriesRevision,
   selectPlaylists,
   selectPlaylistPlays,
@@ -1536,8 +1538,14 @@ test("a removed YT Music song leaves the Graveyard when its Library recording is
   const item = selectPlaylistEntries(db, playlistId)[0]!;
   removePlaylistItems(db, playlistId, [item.itemId], 200);
   assert.equal(selectPlaylistGraveyard(db, playlistId).length, 1);
+  assert.equal(selectPlaylistHasGraveyard(db, playlistId), true);
   appendPlaylistSongs(db, playlistId, [library("Airbag")], 300);
+  db.update(schema.tracks)
+    .set({ matchTitle: recordingMatchTitle("Airbag") })
+    .where(eq(schema.tracks.id, ids["Airbag"]!))
+    .run();
   assert.deepEqual(selectPlaylistGraveyard(db, playlistId), []);
+  assert.equal(selectPlaylistHasGraveyard(db, playlistId), false);
 });
 
 describe("opening a playlist off the JS thread (#1452)", () => {

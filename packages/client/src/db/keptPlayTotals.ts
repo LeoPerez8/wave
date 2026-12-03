@@ -15,6 +15,7 @@ import {
   releaseTitle,
   sortKey,
   streamedCreditResolverSteps,
+  topEntityPlaysSteps,
   type CreditedPlayTotals,
   type KeptTotalsPlan,
   type SongPlayTotals,
@@ -885,6 +886,7 @@ export const keptPlayedTotals = (
   db: LibraryDatabase,
   window: StatsWindow,
   withAlbums: boolean,
+  artistLimit?: number,
 ): PlayedEntityTotals | null => {
   if (!keptTotalsSettled(db)) return null;
   const plan = keptTotalsPlan(window);
@@ -901,7 +903,14 @@ export const keptPlayedTotals = (
     (row) => (row as ArtistRow).sort,
     onlineEntities<PlayedArtist>(db, "artist", artistTotals),
   );
-  if (!withAlbums) return { albums: [], artists: rankEntityPlays(artists, Infinity) };
+  if (!withAlbums)
+    return {
+      albums: [],
+      artists:
+        artistLimit === undefined
+          ? rankEntityPlays(artists, Infinity)
+          : finishSteps(topEntityPlaysSteps(artists, artistLimit)),
+    };
   const albumTotals = creditedTotals(db, "album", plan);
   const albumIds = libraryIds(albumTotals);
   const albums = withItems<PlayedAlbum>(
@@ -920,7 +929,10 @@ export const keptPlayedTotals = (
   );
   return {
     albums: rankEntityPlays(albums, Infinity),
-    artists: rankEntityPlays(artists, Infinity),
+    artists:
+      artistLimit === undefined
+        ? rankEntityPlays(artists, Infinity)
+        : finishSteps(topEntityPlaysSteps(artists, artistLimit)),
   };
 };
 
