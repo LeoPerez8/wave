@@ -276,6 +276,12 @@ class WavePlayerModule : Module() {
       promise.resolve(null)
     }
 
+    /** Silences the session's audio without pausing its player or its crossfade. */
+    AsyncFunction("setMuted") { muted: Boolean, promise: Promise ->
+      PlaybackMute.muted = muted
+      promise.resolve(null)
+    }.runOnQueue(Queues.MAIN)
+
     /**
      * Gains learned after their entries' items were pushed (a scan read the
      * song's tags): each applies when its song next starts ([SongGains]),
