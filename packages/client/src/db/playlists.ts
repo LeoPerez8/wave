@@ -34,6 +34,7 @@ import {
   type PlaylistEntryLinks,
   type PlaylistItem,
   type PlaylistPlays,
+  type GraveyardItem,
   type PlaylistSong,
   type StoredPlaylistSong,
   type StreamedPlaylistEntry,
@@ -2202,7 +2203,7 @@ export const selectPlaylistHasGraveyard = (db: LibraryDatabase, playlistId: numb
       "library",
     ).map(({ itemId, ...track }) => [itemId, track]),
   );
-  const held = rows.flatMap((row): PlaylistEntry[] => {
+  const held = rows.flatMap((row): GraveyardItem[] => {
     if (row.ytSong !== null) {
       const song = readPlaylistEntrySong(row.ytSong);
       return song === null ? [] : [song];
