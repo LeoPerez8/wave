@@ -179,7 +179,7 @@ test("tab render timing separates subtree render from its commit", async () => {
     await act(() => {
       renderer = create(
         createElement(
-          RenderCost,
+          RenderCost as ComponentType<{ name: string; cause: string }>,
           { name: "tab:index", cause: "changed route.params" },
           createElement(SlowCommit),
         ),
