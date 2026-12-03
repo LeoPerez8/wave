@@ -1,8 +1,8 @@
 import { stagedMounts, topDownMounts } from "@wave/core";
-import { Children, type ReactNode } from "react";
+import { Children, Fragment, type ReactNode } from "react";
 import { View, useWindowDimensions } from "react-native";
 
-import { useRenderCost } from "@/lib/renderCost";
+import { useSplitRenderCost } from "@/lib/renderCost";
 import { useStagedCount } from "@/lib/stagedCount";
 
 /**
@@ -43,7 +43,7 @@ export function StagedSections({
   waitFor?: boolean;
 }) {
   "use no memo";
-  useRenderCost(name);
+  const renderEnd = useSplitRenderCost(name, name === "HomeSections");
   const { height } = useWindowDimensions();
   const sections = Children.toArray(children);
   const estimates = sections.map((_, index) =>
@@ -51,12 +51,19 @@ export function StagedSections({
   );
   const input = { estimates, viewport: viewport ?? height, gap };
   const mounted = useStagedCount(topDown ? topDownMounts(input) : stagedMounts(input), !waitFor);
-  if (!topDown) return sections.slice(0, mounted);
+  if (!topDown)
+    return (
+      <Fragment>
+        {sections.slice(0, mounted)}
+        {renderEnd}
+      </Fragment>
+    );
   const reserved = estimates.slice(mounted).reduce((sum, value) => sum + gap + value, 0);
   return (
-    <>
+    <Fragment>
       {sections.slice(0, mounted)}
       {reserved > 0 && <View style={{ height: reserved }} />}
-    </>
+      {renderEnd}
+    </Fragment>
   );
 }

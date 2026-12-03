@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { lyricsScale, readLyricsScale, storedLyricsScale } from "./index.ts";
+import { lyricsPinchScroll, lyricsScale, readLyricsScale, storedLyricsScale } from "./index.ts";
 
 /** The scales a pinch reaches from [start] through [raws], and how many haptics fired. */
 const pinch = (start: number, ...raws: readonly number[]) => {
@@ -57,4 +57,30 @@ test("the size reads back as it was kept, on the range", () => {
 test("the normal size keeps nothing, so it syncs as unset", () => {
   assert.equal(storedLyricsScale(1), null);
   assert.equal(storedLyricsScale(1.0004), null);
+});
+
+// A pinch holds the sung line still (#1659): the lyrics scroll so it stays where it was.
+// Lines rewrap as they grow, so a point's new place comes from where it's laid out now,
+// only guessed from the scale while the layout lags the fingers.
+
+const hold = { offset: 300, at: 600, linesAt: 100 };
+
+test("held on a line that's laid out at the current size, the lyrics scroll by how far it moved", () => {
+  // Rewrapped lines above it pushed it 400 px down, more than the scale alone would.
+  assert.equal(lyricsPinchScroll(hold, { at: 1000, laidScale: 1.5, scale: 1.5 }), 700);
+  assert.equal(lyricsPinchScroll(hold, { at: 450, laidScale: 0.8, scale: 0.8 }), 150);
+});
+
+test("while the layout lags the pinch, the line's place is guessed from the size it's laid out at", () => {
+  // Laid out at 1.2 with its top 500 px below the first line; at 1.5 that's 625.
+  assert.equal(lyricsPinchScroll(hold, { at: 600, laidScale: 1.2, scale: 1.5 }), 425);
+});
+
+test("a point above the lines (the About card, the notes) doesn't move with the size", () => {
+  const above = { offset: 0, at: 60, linesAt: 100 };
+  assert.equal(lyricsPinchScroll(above, { at: 60, laidScale: 1, scale: 2 }), 0);
+});
+
+test("the lyrics never scroll above their top", () => {
+  assert.equal(lyricsPinchScroll(hold, { at: 200, laidScale: 0.7, scale: 0.7 }), 0);
 });

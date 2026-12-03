@@ -34,6 +34,22 @@ import type { KnownFile } from "./NativeScanner.ts";
  */
 const STARTUP_WRITE_ROWS = SCAN_SAVE_SLICE;
 
+/** Resumes the imports Wave from before kept going on, giving each current one its own startup turn. */
+export async function resumePlaylistImportJobs<S extends YtSong>(
+  jobs: readonly PlaylistImport<S>[],
+  ports: {
+    readonly current: (job: PlaylistImport<S>) => boolean;
+    readonly turn: () => Promise<void>;
+    readonly resume: (job: PlaylistImport<S>) => Promise<void>;
+  },
+): Promise<void> {
+  for (const job of jobs) {
+    if (job.state.kind !== "importing" || !ports.current(job)) continue;
+    await ports.turn();
+    if (ports.current(job)) await ports.resume(job);
+  }
+}
+
 const slices = <A>(rows: readonly A[]): A[][] => {
   const parts: A[][] = [];
   for (let start = 0; start < rows.length; start += STARTUP_WRITE_ROWS)

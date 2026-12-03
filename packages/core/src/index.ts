@@ -347,7 +347,14 @@ export type { LyricLine, LyricWord, Lyrics, LyricsSources } from "./lyrics.ts";
 export { currentLyricWordIndex, karaokeLyricLines } from "./karaoke.ts";
 export type { KaraokeLyricLine } from "./karaoke.ts";
 export { lyricsFollowStart, lyricsFollowStep } from "./lyricsFollow.ts";
-export { LYRICS_SCALE, lyricsScale, readLyricsScale, storedLyricsScale } from "./lyricsScale.ts";
+export {
+  LYRICS_SCALE,
+  lyricsPinchScroll,
+  lyricsScale,
+  readLyricsScale,
+  storedLyricsScale,
+  type LyricsPinchHold,
+} from "./lyricsScale.ts";
 export type { LyricsFollow, LyricsFollowEvent, LyricsMove } from "./lyricsFollow.ts";
 export { AUTO_LYRIC_LINE_MAX, autoLyricLines } from "./autoLyricLines.ts";
 export type { AutoLyricLines, AutoLyricLinesInput, AutoLyricsText } from "./autoLyricLines.ts";
@@ -527,7 +534,7 @@ export type {
   RecapSongGenre,
   RecapYear,
 } from "./recap.ts";
-export { RECAP_PLAY_CONTEXT, recapSong } from "./recapMusic.ts";
+export { RECAP_PLAY_CONTEXT, recapSong, recapSongPlayable } from "./recapMusic.ts";
 export type { RecapMusicSlide } from "./recapMusic.ts";
 export {
   homeRecapVisibility,
@@ -2040,7 +2047,12 @@ export { readSpotifyWebLibrary, readSpotifyWebPlaylist } from "./spotifyWebLibra
 export type { SpotifyWebAnswer, SpotifyWebAsk } from "./spotifyWebLibrary.ts";
 export { compareOrderKeys, orderKeyBetween, placeEntries } from "./orderKey.ts";
 export type { EntryPlacement, OrderedEntry } from "./orderKey.ts";
-export { graveyardRemovalsOf, graveyardRestoreIndex, graveyardSongs } from "./playlistGraveyard.ts";
+export {
+  graveyardHasSongs,
+  graveyardRemovalsOf,
+  graveyardRestoreIndex,
+  graveyardSongs,
+} from "./playlistGraveyard.ts";
 export type { GraveyardItem, GraveyardSlot } from "./playlistGraveyard.ts";
 export {
   RECORDING_LENGTH_TOLERANCE_MS,
@@ -3428,7 +3440,7 @@ export * from "./followArtistSearch.ts";
 export * from "./followSuggestions.ts";
 
 export { releaseTitle } from "./ytArtist.ts";
-export { formatNumber, formatTime, formatDate } from "./formatting.ts";
+export { formatNumber, formatTime, formatDate, formatDateParts } from "./formatting.ts";
 export { showCardDate } from "./showCard.ts";
 export type { ShowCardDate } from "./showCard.ts";
 export * from "./homeFollow.ts";

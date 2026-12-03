@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { formatNumber, formatTime, formatDate } from "./index.ts";
+import { formatNumber, formatTime, formatDate, formatDateParts } from "./index.ts";
 
 test("numbers keep English grouping and use Brazilian separators in Portuguese", () => {
   assert.equal(formatNumber("en", 1234), "1,234");
@@ -29,4 +29,41 @@ test("calendar dates use the app language and keep existing English history shap
   assert.equal(formatDate("pt-BR", afternoon, full), "28 de outubro de 2026");
   assert.equal(formatDate("en", afternoon), "Oct 28");
   assert.equal(formatDate("pt-BR", afternoon), "28 de out.");
+});
+
+test("calendar date parts keep the existing English and Brazilian Portuguese shapes", () => {
+  const options = { weekday: "short", month: "short", day: "numeric" } as const;
+  assert.deepEqual(formatDateParts("en", afternoon, options), {
+    weekday: "Wed",
+    month: "Oct",
+    day: "28",
+  });
+  assert.deepEqual(formatDateParts("pt-BR", afternoon, options), {
+    weekday: "qua.",
+    month: "out.",
+    day: "28",
+  });
+});
+
+test("cached local date and time formatting keep the platform's current-zone output", () => {
+  // Core exposes no timezone injection seam, and changing process.env.TZ mid-process is not
+  // reliable across Node versions. Compare the public formatters with fresh local formatters;
+  // this protects their output shape while the cache key tracks the device's current zone.
+  const value = new Date("2026-10-28T14:05:00.000Z");
+  for (const language of ["en", "pt-BR"] as const) {
+    const locale = language === "en" ? "en-US" : language;
+    const dateOptions = { month: "short", day: "numeric" } as const;
+    const timeOptions = {
+      hour: language === "en" ? "numeric" : "2-digit",
+      minute: "2-digit",
+    } as const;
+    assert.equal(
+      formatDate(language, value, dateOptions),
+      new Intl.DateTimeFormat(locale, dateOptions).format(value),
+    );
+    assert.equal(
+      formatTime(language, value),
+      new Intl.DateTimeFormat(locale, timeOptions).format(value).replace(/\u202f/g, " "),
+    );
+  }
 });
