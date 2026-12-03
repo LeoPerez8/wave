@@ -122,6 +122,30 @@ describe("the first frame on screen (#1569)", () => {
       slowTapLine({ ...tap, firstFrameMs: 627, renders: [] })!.endsWith("longest JS block 0 ms"),
     );
   });
+  test("a slow tab return separates render and commit costs and names changed props", () => {
+    const line = slowTapLine({
+      ...tap,
+      kind: "tab",
+      to: "/",
+      firstFrameMs: 627,
+      renders: [
+        {
+          name: "tab:index",
+          durationMs: 55,
+          renderMs: 37,
+          commitMs: 18,
+          cause: "options changed",
+          offsetMs: 8,
+        },
+      ],
+    })!;
+    assert.ok(
+      line.endsWith(
+        "renders over 30 ms: tab:index render 37 ms + commit 18 ms at +8 ms (options changed)",
+      ),
+      line,
+    );
+  });
   test("a long-press menu whose veil the UI thread showed says how soon after the delay (#1611)", () => {
     const line = longPressMenuLine({
       from: "/library/songs",

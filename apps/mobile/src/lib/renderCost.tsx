@@ -41,7 +41,7 @@ import { timingRoute } from "./timing";
  */
 export function useRenderCost(name: string): void {
   "use no memo";
-  useCommitSpans(name, null, null);
+  useCommitSpans(name, null, null, undefined, false);
 }
 
 /**
@@ -53,9 +53,17 @@ export function useRenderCost(name: string): void {
 export function useOwnRenderCost(name: string): ReactElement {
   "use no memo";
   const endedAt = useRef<number | null>(null);
-  useCommitSpans(name, null, endedAt);
+  useCommitSpans(name, null, endedAt, undefined, false);
   // A new element each render, so React renders it after the rest of the subtree.
   return <RenderEnd atRef={endedAt} />;
+}
+
+/** `useOwnRenderCost` including descendant layout work committed after its marked render. */
+export function useSplitRenderCost(name: string, enabled = true): ReactElement | null {
+  "use no memo";
+  const endedAt = useRef<number | null>(null);
+  useCommitSpans(name, null, enabled ? endedAt : null, undefined, enabled);
+  return enabled ? <RenderEnd atRef={endedAt} /> : null;
 }
 
 /** `useOwnRenderCost`'s last child: its render says the subtree before it has rendered. */
@@ -76,6 +84,8 @@ function useCommitSpans(
   name: string,
   showStartRef: RefObject<number | null> | null,
   endRef: RefObject<number | null> | null,
+  cause: string | undefined,
+  includeCommit: boolean,
 ): void {
   "use no memo";
   const startedAt = useRef<number | null>(null);
@@ -87,15 +97,18 @@ function useCommitSpans(
     const from = startedAt.current;
     const previous = committedAt.current;
     const shownFrom = showStartRef?.current ?? null;
-    // An own span ends where its subtree's render did (`useOwnRenderCost`); else at this commit.
+    // An own span ends where its subtree's render did unless the caller requests commit timing.
     const endedAt = endRef?.current ?? null;
     startedAt.current = null;
     committedAt.current = now;
     if (showStartRef !== null) showStartRef.current = null;
     if (endRef !== null) endRef.current = null;
     if (from !== null && from >= previous) {
-      const to = endedAt !== null && endedAt >= from ? endedAt : now;
-      renderRan(name, from, to - from);
+      const hasRenderEnd = endedAt !== null && endedAt >= from;
+      const renderMs = hasRenderEnd ? endedAt - from : undefined;
+      const commitMs = hasRenderEnd && includeCommit ? now - endedAt : undefined;
+      const to = hasRenderEnd && !includeCommit ? endedAt : now;
+      renderRan(name, from, to - from, includeCommit ? renderMs : undefined, commitMs, cause);
       if (PERF_ENABLED) perfMark("render.span", `${name} ${round(to - from)}`);
     } else if (from === null && shownFrom !== null) {
       shownAgain(name, shownFrom, now - shownFrom);
@@ -150,14 +163,24 @@ export function PerfProfiler({ id, children }: { id: string; children: ReactNode
  * a tab switch), or when it shows again from frozen without rendering (#1490): `useRenderCost`
  * and, in perf profiler builds, `<PerfProfiler>`.
  */
-export function RenderCost({ name, children }: { name: string; children: ReactNode }) {
+export function RenderCost({
+  name,
+  children,
+  cause,
+}: {
+  name: string;
+  children: ReactNode;
+  cause?: string;
+}) {
   "use no memo";
   const showStartRef = useRef<number | null>(null);
-  useCommitSpans(name, showStartRef, null);
+  const endRef = useRef<number | null>(null);
+  useCommitSpans(name, showStartRef, endRef, cause, true);
   return (
     <PerfProfiler id={name}>
       <ShowStart atRef={showStartRef} />
       {children}
+      <RenderEnd atRef={endRef} />
     </PerfProfiler>
   );
 }
