@@ -93,6 +93,23 @@ const run = (
 };
 
 describe("trackPlays", () => {
+  test("a streamed Recap song does not start a play event", () => {
+    const { started, ended } = run([
+      playing(0, "yt:v1", "yt:v1", { context: RECAP_PLAY_CONTEXT }),
+      moved(MIN, "2", "sync"),
+      playing(MIN, "2", "b"),
+      moved(4 * MIN, "3", "seek"),
+    ]);
+    assert.deepEqual(
+      started.map((play) => play.trackId),
+      ["b"],
+    );
+    assert.deepEqual(
+      ended.map((play) => [play.trackId, play.listenedMs]),
+      [["b", 3 * MIN]],
+    );
+  });
+
   test("an offline wait keeps one counted play and excludes time waiting for connection", () => {
     const { started, ended } = run([
       playing(1_000, "a", "yt:video"),

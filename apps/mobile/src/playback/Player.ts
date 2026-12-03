@@ -92,6 +92,8 @@ export class Player extends Context.Service<
     readonly setSongGains: (updates: readonly SongGainUpdate[]) => Effect.Effect<void, PlayerError>;
     /** The Library's typical gain (Core's `typicalGain`), for songs with no value. */
     readonly setTypicalGain: (gainDb: number) => Effect.Effect<void, PlayerError>;
+    /** Mutes the player output without pausing or changing its position. */
+    readonly setMuted: (muted: boolean) => Effect.Effect<void, PlayerError>;
     /** Keeps the queue parts [write] changed for a JS restart and a cold start; skips its position. */
     readonly saveQueue: (write: QueueWrite, source: PlaySource) => Effect.Effect<void, PlayerError>;
     readonly savedQueue: Effect.Effect<SavedQueueParts | null, PlayerError>;
@@ -191,6 +193,7 @@ export const layer = Layer.effect(
           : call("give songs their gains", () => WavePlayer.setSongGains(updates)),
       setTypicalGain: (gainDb) =>
         call("set the typical gain", () => WavePlayer.setTypicalGain(gainDb)),
+      setMuted: (muted) => call("mute playback", () => WavePlayer.setMuted(muted)),
       saveQueue: (write, source) =>
         call("save the queue", () =>
           WavePlayer.saveQueue(

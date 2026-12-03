@@ -216,6 +216,8 @@ declare class WavePlayerModule extends NativeModule<WavePlayerEvents> {
    * value play at from their next start. Kept natively for a cold start.
    */
   setTypicalGain(gainDb: number): Promise<void>;
+  /** Silences decoded output without changing playback or crossfade state. */
+  setMuted(muted: boolean): Promise<void>;
   /**
    * Gains learned after their entries' items were pushed: each applies when
    * its song next starts, never mid-song, without pushing the queue again.
