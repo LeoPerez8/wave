@@ -725,10 +725,6 @@ test("the veil armed from a press shows at the delay on the UI thread, before an
   frameAt(1050);
   assert.equal(menuVeilOpacity(host), 0);
   assert.deepEqual(shown, []);
-  // Laid out halfway through the hold, still unseen: apart from the commit of the card it opens.
-  frameAt(1060);
-  assert.equal(rings(host).length, 1);
-  assert.equal(menuVeilOpacity(host), 0);
   frameAt(1112);
   assert.equal(menuVeilOpacity(host), 1);
   assert.deepEqual(shown, [1112]);
@@ -743,7 +739,7 @@ test("a press called off before its delay shows no veil; after it, the veil goes
   const host = await mount();
   const shown = armFromRow();
   frameAt(1050);
-  // A tap lays nothing out: the veil takes its shape halfway through the hold.
+  // A tap lays nothing out: the veil takes its shape at the delay.
   assert.equal(rings(host).length, 0);
   resetTimedAnimations();
   await act(() => menuVeil.disarmMenuVeil(7));

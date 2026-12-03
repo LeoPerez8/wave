@@ -701,24 +701,19 @@ function MenuVeil() {
       return withTiming(to, { duration: TAP_ANIMATION_MS, easing: EASE });
     };
     // Worklets made once, so a touch sends only its numbers and shape to the UI thread. The
-    // shape goes in halfway through the hold: a tap, lifted by then, lays nothing out, and a
-    // hold lays it out before the delay, apart from the commit of the card it opens (#1648).
-    const count = (mine: number, placeAt: number, due: number, next: VeilShape): void => {
+    // shape goes in at the delay: a tap, which shows no veil, lays nothing out (#1648).
+    const count = (mine: number, due: number, next: VeilShape): void => {
       "worklet";
       if (shown.get() !== 0) shown.set(0);
       live.set(mine);
-      let placed = false;
       const tick = (frame: number): void => {
         if (live.get() !== mine) return;
-        if (!placed && frame >= placeAt) {
-          placed = true;
-          shape.set(next);
-        }
         if (frame < due) {
           requestAnimationFrame(tick);
           return;
         }
         live.set(0);
+        shape.set(next);
         shown.set(fade(1));
         scheduleOnRN(onShown, mine, frame);
       };
@@ -767,7 +762,7 @@ function MenuVeil() {
               };
         arms += 1;
         told = { mine: arms, shown: arm.shown };
-        scheduleOnUI(count, arms, arm.touchAt + arm.delayMs / 2, arm.touchAt + arm.delayMs, next);
+        scheduleOnUI(count, arms, arm.touchAt + arm.delayMs, next);
       },
       hide: () => {
         told = null;
