@@ -626,11 +626,12 @@ export function RecapStories({
   const insets = useSafeAreaInsets();
   const [index, setIndex] = useState(0);
   const [held, setPaused] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const [readerPaused, setReaderPaused] = useState(false);
   /** The slide's share preview is open: the stories and their music wait under it. */
   const [sharing, setSharing] = useState(false);
-  const paused = held || sharing || readerPaused;
-  const chromeHidden = recapChromeHidden({ held, sharing, readerPaused });
+  const paused = held || dragging || sharing || readerPaused;
+  const chromeHidden = recapChromeHidden({ held, dragging });
   /** Goes up each time back restarts a slide, so its timer and entrance start again. */
   const [restarts, setRestarts] = useState(0);
   const progress = useSharedValue(0);
@@ -716,6 +717,7 @@ export function RecapStories({
 
   const settleDrag = useCallback(
     (translation: number, velocity: number) => {
+      setDragging(false);
       setPaused(false);
       if (translation > CLOSE_DRAG || velocity > CLOSE_VELOCITY) close();
       else offset.set(withSpring(0, { ...SPRING, velocity }));
@@ -740,6 +742,7 @@ export function RecapStories({
     onActivate: () => {
       "worklet";
       scheduleOnRN(setPaused, true);
+      scheduleOnRN(setDragging, true);
     },
     onUpdate: (event) => {
       "worklet";

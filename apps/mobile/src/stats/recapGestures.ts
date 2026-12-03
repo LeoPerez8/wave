@@ -1,7 +1,7 @@
-import { useExclusiveGestures } from "react-native-gesture-handler";
+import { useExclusiveGestures, useSimultaneousGestures } from "react-native-gesture-handler";
 
 type RecapGesture = Parameters<typeof useExclusiveGestures>[number];
 
-/** Gives the hold first chance to recognize; a pending pan would otherwise block it. */
+/** A hold can pause while the same touch's pan remains able to close the Recap. */
 export const useRecapGestures = (hold: RecapGesture, drag: RecapGesture, tap: RecapGesture) =>
-  useExclusiveGestures(hold, drag, tap);
+  useExclusiveGestures(useSimultaneousGestures(hold, drag), tap);
