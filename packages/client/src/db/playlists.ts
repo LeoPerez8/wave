@@ -2186,7 +2186,8 @@ export const selectPlaylistHasGraveyard = (db: LibraryDatabase, playlistId: numb
         live,
         or(
           sql`${playlistItems.matchTitle} IN (SELECT value FROM json_each(${JSON.stringify(titles)}))`,
-          isNull(playlistItems.matchTitle),
+          // Only stored songs carry a match title; a Library entry matches through its track.
+          and(isNotNull(playlistItems.ytSong), isNull(playlistItems.matchTitle)),
           sql`${playlistItems.trackId} IN (
             SELECT id FROM tracks
             WHERE match_title IN (SELECT value FROM json_each(${JSON.stringify(titles)}))
