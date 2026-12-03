@@ -326,7 +326,6 @@ type TabContentProps = {
   name: string;
   descriptor: TabDescriptor;
   childState: unknown;
-  focused: boolean;
 };
 
 const pendingTabRenderCause = new WeakMap<object, string>();
@@ -385,7 +384,7 @@ const TabContent = memo(
     if (!sameOptions(previous.descriptor.options, next.descriptor.options))
       changes.push(...changedOptions(previous.descriptor.options, next.descriptor.options));
     if (changes.length === 0) return true;
-    if (!next.focused) pendingTabRenderCause.set(next.descriptor, `changed ${changes.join(", ")}`);
+    pendingTabRenderCause.set(next.descriptor, `changed ${changes.join(", ")}`);
     return false;
   },
 );
@@ -415,7 +414,6 @@ export const renderTabScreens =
           name={name}
           descriptor={descriptor}
           childState={childStateOf(descriptor.route)}
-          focused={isFocused}
         />
       );
       return (
@@ -449,12 +447,7 @@ export const renderTabScreens =
       accessibilityElementsHidden: overlaid,
     } as const;
     const tabContent = (
-      <TabContent
-        name={name}
-        descriptor={descriptor}
-        childState={childStateOf(descriptor.route)}
-        focused={isFocused}
-      />
+      <TabContent name={name} descriptor={descriptor} childState={childStateOf(descriptor.route)} />
     );
     // In the native container (the other tabs detach), a screen can't take touches' choice: an
     // overlaid Home is hidden by a view inside it, there whether it shows or not.
