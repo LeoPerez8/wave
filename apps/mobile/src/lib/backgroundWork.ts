@@ -91,10 +91,17 @@ export const inSlice = <A>(name: string, run: () => A): A => {
  * long task meanwhile names it ("rendering Settings") when it held more of the task than any
  * slice. Writes nothing by itself.
  */
-export const renderRan = (name: string, startedAt: number, durationMs: number): void => {
+export const renderRan = (
+  name: string,
+  startedAt: number,
+  durationMs: number,
+  renderMs?: number,
+  commitMs?: number,
+  cause?: string,
+): void => {
   blocks.renderRan(name, startedAt, durationMs);
   // A navigation's line names every slow render in its window, not only a block's (#1569).
-  timingRender(name, startedAt, durationMs);
+  timingRender(name, startedAt, durationMs, renderMs, commitMs, cause);
 };
 
 /**

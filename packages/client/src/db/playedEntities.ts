@@ -5,6 +5,7 @@ import {
   finishSteps,
   mergeCountedPlaysSteps,
   rankEntityPlaysSteps,
+  topEntityPlaysSteps,
   recentlyPlayedAlbums,
   streamedCreditResolverSteps,
   sortKey,
@@ -169,8 +170,9 @@ export const playedEntityTotals = (db: LibraryDatabase, window: StatsWindow): Pl
 export const playedArtistTotals = (
   db: LibraryDatabase,
   window: StatsWindow,
+  limit?: number,
 ): readonly PlayedEntityTotal<PlayedArtist>[] =>
-  finishSteps(playedTotalsSteps(playedTotalsRead(db, window, false))).artists;
+  finishSteps(playedTotalsSteps(playedTotalsRead(db, window, false, limit))).artists;
 
 /**
  * Each album's and artist's totals over [window] summed from the plays, as
@@ -213,16 +215,21 @@ export interface SummedTotalsRows {
  * they settle, else the rows to sum them from. A read for the read replay
  * (`replayRead`), which callers may share: nothing that reads it changes it.
  */
-export type PlayedTotalsRead = { readonly kept: PlayedEntityTotals } | SummedTotalsRows;
+export type PlayedTotalsRead =
+  | { readonly kept: PlayedEntityTotals; readonly artistLimit?: number }
+  | (SummedTotalsRows & { readonly artistLimit?: number });
 
 /** Each album's and artist's totals over [window] as one read (`PlayedTotalsRead`). */
 export const playedTotalsRead = (
   db: LibraryDatabase,
   window: StatsWindow,
   withAlbums: boolean,
+  artistLimit?: number,
 ): PlayedTotalsRead => {
-  const kept = keptPlayedTotals(db, window, withAlbums);
-  return kept === null ? summedTotalsRows(db, window, withAlbums) : { kept };
+  const kept = keptPlayedTotals(db, window, withAlbums, artistLimit);
+  return kept === null
+    ? { ...summedTotalsRows(db, window, withAlbums), artistLimit }
+    : { kept, artistLimit };
 };
 
 const summedTotalsRows = (
@@ -257,7 +264,11 @@ const summedTotalsRows = (
  * it is, for callers sharing one read.
  */
 export function* playedTotalsSteps(read: PlayedTotalsRead): Generator<void, PlayedEntityTotals> {
-  if (read.kept !== undefined) return read.kept;
+  if (read.kept !== undefined) {
+    return read.artistLimit === undefined
+      ? read.kept
+      : { ...read.kept, artists: yield* topEntityPlaysSteps(read.kept.artists, read.artistLimit) };
+  }
   const { withAlbums } = read;
   const songs = yield* streamedSongsSteps(read.streams, read.songRows);
   const credits: string[] = [];
@@ -357,7 +368,10 @@ export function* playedTotalsSteps(read: PlayedTotalsRead): Generator<void, Play
   }
   return {
     albums: yield* rankEntityPlaysSteps([...albums.values()], Infinity),
-    artists: yield* rankEntityPlaysSteps([...artists.values()], Infinity),
+    artists:
+      read.artistLimit === undefined
+        ? yield* rankEntityPlaysSteps([...artists.values()], Infinity)
+        : yield* topEntityPlaysSteps(artists.values(), read.artistLimit),
   };
 }
 

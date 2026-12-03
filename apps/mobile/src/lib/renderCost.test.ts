@@ -4,6 +4,7 @@ import {
   Activity,
   createElement,
   Fragment,
+  useLayoutEffect,
   type ComponentProps,
   type ComponentType,
   type ReactNode,
@@ -21,6 +22,20 @@ const DURATIONS_KEY = "__waveRenderDurations";
 /** Each reported span's name and length, as the block log gets them. */
 const durations = (): [string, number][] =>
   ((globalThis as unknown as Record<string, [string, number][]>)[DURATIONS_KEY] ??= []);
+const DETAILS_KEY = "__waveRenderDetails";
+const details = (): [
+  string,
+  number,
+  number | undefined,
+  number | undefined,
+  string | undefined,
+][] =>
+  ((
+    globalThis as unknown as Record<
+      string,
+      [string, number, number | undefined, number | undefined, string | undefined][]
+    >
+  )[DETAILS_KEY] ??= []);
 
 const [{ RenderCost, screenCostLayout, useOwnRenderCost, useRenderCost }, { useScreenKey }] =
   await loadWithStubs<[typeof import("./renderCost.tsx"), typeof import("./screenKey.ts")]>(
@@ -28,9 +43,10 @@ const [{ RenderCost, screenCostLayout, useOwnRenderCost, useRenderCost }, { useS
     {
       ...nativeStubs(),
       "./backgroundWork": stubModule(`
-      export const renderRan = (name, _from, ms) => {
+      export const renderRan = (name, _from, ms, renderMs, commitMs, cause) => {
         (globalThis.${SPANS_KEY} ??= []).push(name);
         (globalThis.${DURATIONS_KEY} ??= []).push([name, ms]);
+        (globalThis.${DETAILS_KEY} ??= []).push([name, ms, renderMs, commitMs, cause]);
       };
       export const shownAgain = (name) => (globalThis.${SPANS_KEY} ??= []).push("shown again " + name);
     `),
@@ -142,6 +158,34 @@ test("an own render cost ends where its subtree's render does, not at the commit
     durations().length = 0;
     await act(() => renderer!.update(tree("second")));
     assert.deepEqual(durations(), [["MiniPlayer", 3]]);
+  } finally {
+    performance.now = realNow;
+    await act(() => renderer?.unmount());
+  }
+});
+
+function SlowCommit() {
+  useLayoutEffect(() => spend(5), []);
+  spend(7);
+  return createElement("text", null, "content");
+}
+
+test("tab render timing separates subtree render from its commit", async () => {
+  details().length = 0;
+  clock.now = 0;
+  performance.now = () => clock.now;
+  let renderer: ReactTestRenderer | undefined;
+  try {
+    await act(() => {
+      renderer = create(
+        createElement(
+          RenderCost as ComponentType<{ name: string; cause: string }>,
+          { name: "tab:index", cause: "changed route.params" },
+          createElement(SlowCommit),
+        ),
+      );
+    });
+    assert.deepEqual(details(), [["tab:index", 12, 7, 5, "changed route.params"]]);
   } finally {
     performance.now = realNow;
     await act(() => renderer?.unmount());

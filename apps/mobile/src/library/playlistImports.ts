@@ -27,7 +27,7 @@ import {
 
 import { namedWork, runSteps } from "@/lib/stepped";
 import { startupTurnEffect, startupTurn } from "@/lib/backgroundWork";
-import { finishLinkImport } from "./startupJobs";
+import { finishLinkImport, resumePlaylistImportJobs } from "./startupJobs";
 
 import { appLog } from "@/log/appLog";
 import { showError } from "@/overlay/alert";
@@ -167,10 +167,11 @@ export const resumePlaylistImports = (): void => {
 };
 const resume = async (): Promise<void> => {
   // Keep registration/source order; a failed job reports its failure and the next still resumes.
-  for (const job of imports.get()) {
-    await startupTurn("playlist imports");
-    if (job.state.kind === "importing" && imports.get().includes(job)) await finish(job, true);
-  }
+  await resumePlaylistImportJobs(imports.get(), {
+    current: (job) => imports.get().includes(job),
+    turn: () => startupTurn("playlist imports"),
+    resume: (job) => finish(job, true),
+  });
 };
 
 /**
