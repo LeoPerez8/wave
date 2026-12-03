@@ -48,6 +48,7 @@ import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { Storage } from "expo-sqlite/kv-store";
 
 import { type BackgroundWorkName, namedWork, runSteps } from "@/lib/stepped";
+import { asBackgroundReads } from "@/library/backgroundReads";
 import { settledTurnEffect as settledTurn } from "@/lib/backgroundWork";
 import { recommendationTurnEffect as recommendationTurn } from "@/lib/recommendationWork";
 import { makeExternalStore, type ExternalStore } from "@wave/client/externalStore";
@@ -234,6 +235,7 @@ const reranker = createMixReranker<MixSectionId, DiscoverMixes>({
         settledTurnEffect.pipe(
           Effect.andThen(Effect.result(rerankedOf(id, saved))),
           namedWork("Home mixes rerank"),
+          asBackgroundReads,
         ),
       )
       .then((result) => {
@@ -492,7 +494,7 @@ const loggedBuild = (ids: readonly MixSectionId[], pulled: boolean, avoid?: MixR
             ? buildGenreMixes(avoid, timing, pulled)
             : Effect.flatMap(mixBuildInputs, (inputs) => buildArtistMixes(inputs, avoid)),
         settledTurnEffect,
-      ),
+      ).pipe(asBackgroundReads),
       (results) =>
         results
           .map(

@@ -33,8 +33,10 @@ import {
   NotReplayable,
   sharedReplays,
   type ReplayedRead,
+  type ReplayWait,
 } from "@wave/client/db/offThreadReads";
 import { SyncLibraryReads } from "./syncLibraryReads.ts";
+import { BackgroundReads, backgroundReadWait } from "./backgroundReads.ts";
 import { sqliteDriverLayer } from "./sqliteDriver.ts";
 import { collaborationStore, type CollaborationStore } from "@/collaboration/collaborationStore";
 import type {
@@ -94,6 +96,7 @@ import {
   keyFollowArtists,
   type FollowReleaseCache,
 } from "@wave/client/db/followReleases";
+import { keyPlaylistMatchTitles, playlistEntriesKeyed } from "@wave/client/db/playlistMatchTitles";
 import type { ArtworkPalette, FollowRelease, LeavingSong } from "@wave/core";
 import type { FollowedArtist, FollowLevel } from "@wave/core";
 import {
@@ -392,7 +395,7 @@ import {
   readPlaylistOpening,
   selectPlaylistEntries,
   selectPlaylistGraveyard,
-  selectPlaylistHasGraveyard,
+  selectPlaylistMenuFacts,
   markPlaylistsLinked,
   selectPlaylistEntriesRevision,
   selectPlaylistLinkRevisions,
@@ -484,7 +487,13 @@ import {
   candidateRadioCounts,
   selectCandidateCatalog,
 } from "@wave/client/db/candidateCatalog";
-import { hasUnscannedRoot, saveBatch, type SavedBatch } from "@wave/client/db/save";
+import {
+  hasUnscannedRoot,
+  pruneLeftBy,
+  saveBatch,
+  selectFiledUnder,
+  type SavedBatch,
+} from "@wave/client/db/save";
 
 import {
   selectKnownFiles,
@@ -629,6 +638,17 @@ export class LibraryStore extends Context.Service<
       options?: { readonly linkEntries?: boolean },
     ) => Effect.Effect<SavedBatch, LibraryStoreError>;
     /**
+     * Saves the index entries of files whose tags Wave just wrote (a download's
+     * fill-in), as `saveBatch` without linking playlist entries (titles, artists
+     * and lengths are as they were), then drops the album, genre and artists the
+     * new tags left without songs, by index rather than over the whole Library
+     * (#1661).
+     */
+    readonly saveTagEdit: (
+      tracks: readonly IndexedTrack[],
+      artwork: readonly IndexedArtwork[],
+    ) => Effect.Effect<SavedBatch, LibraryStoreError>;
+    /**
      * Turns playlists' YT Music entries the Library now has into its songs, in
      * the same place, matched against the whole Library; a scan runs it once
      * when it ends. Keeps the entries' revision it left (`playlistLinkRevisions`).
@@ -643,6 +663,11 @@ export class LibraryStore extends Context.Service<
     readonly linkDownloadedEntries: (
       trackIds: readonly number[],
     ) => Effect.Effect<number, LibraryStoreError>;
+    /**
+     * Whether every playlist entry has its match title (#1661): a download's save then links in
+     * its transaction, reading only its songs' entries; until then `linkDownloadedEntries`.
+     */
+    readonly playlistEntriesKeyed: Effect.Effect<boolean, LibraryStoreError>;
     /**
      * Reads the Library's credits off the JS thread and builds their splitter in steps, so
      * a scan's first save doesn't (#1436); nothing once a save has.
@@ -1044,8 +1069,13 @@ export class LibraryStore extends Context.Service<
       readonly (PlaylistEntryRow & { readonly removedAt: number })[],
       LibraryStoreError
     >;
-    /** Whether the playlist's Graveyard shows any song: a menu's Graveyard entry (#1641). */
-    readonly playlistHasGraveyard: (id: number) => Effect.Effect<boolean, LibraryStoreError>;
+    /** What a playlist's menu opens from (#1644): its Graveyard, and whether it has anything to download. */
+    readonly playlistMenuFacts: (
+      id: number,
+    ) => Effect.Effect<
+      { readonly graveyard: boolean; readonly downloadable: boolean },
+      LibraryStoreError
+    >;
     readonly getPlaylist: (
       id: number,
       scope?: TrackScope,
@@ -1166,6 +1196,13 @@ export class LibraryStore extends Context.Service<
      * until then the follow cards' read checks the rows not keyed yet by name.
      */
     readonly keyFollowArtists: (
+      turn: () => Promise<void>,
+    ) => Effect.Effect<void, LibraryStoreError>;
+    /**
+     * Keys the playlist entries from before match titles (#1661) in slices, taking [turn] between
+     * them; until then a download's link reads the entries not keyed yet as well.
+     */
+    readonly keyPlaylistMatchTitles: (
       turn: () => Promise<void>,
     ) => Effect.Effect<void, LibraryStoreError>;
     /** The ids of every starred track. */
@@ -1774,11 +1811,12 @@ const make = Effect.gen(function* () {
     replay: NonNullable<typeof replays>,
     operation: string,
     run: (db: LibraryDatabase) => A,
-    rows?: (result: A) => number,
+    rows: ((result: A) => number) | undefined,
+    wait: ReplayWait | undefined,
   ): Promise<A> => {
     let replayed: ReplayedRead<A>;
     try {
-      replayed = await replay(run);
+      replayed = await replay(run, wait);
     } catch (cause) {
       // The synchronous read is the reference: it gives the result, or the error, it
       // always did. A read that can't replay is named once in the app log.
@@ -1799,26 +1837,28 @@ const make = Effect.gen(function* () {
     slice: string,
     read: (db: LibraryDatabase) => R,
     steps: (read: R) => Generator<void, A>,
-    rows?: (result: A) => number,
+    rows: ((result: A) => number) | undefined,
+    wait: ReplayWait | undefined,
   ): Promise<A> => {
     let replayed: ReplayedRead<R>;
     try {
-      replayed = await replay(read);
+      replayed = await replay(read, wait);
     } catch (cause) {
       if (cause instanceof NotReplayable) readsHere(operation, cause);
       return readHere(operation, (here) => finishSteps(steps(read(here))), rows);
     }
-    const worked = await finishReplaySteps(steps(replayed.value), now, slice);
+    const worked = await finishReplaySteps(steps(replayed.value), now, slice, wait);
     heldLibraryRead(operation, replayed.heldMs + worked.heldMs, worked.value, rows);
     return worked.value;
   };
 
   // A read on this connection ([here]) in the tests, the desktop benches and the reads that
-  // must finish in their task (`SyncLibraryReads`), else replayed off the thread ([offThread]).
+  // must finish in their task (`SyncLibraryReads`), else replayed off the thread ([offThread]):
+  // a background job's (`BackgroundReads`) waiting out a menu press before each JS step (#1652).
   const readBoundary = <A>(
     operation: string,
     here: () => A,
-    offThread: (replay: NonNullable<typeof replays>) => Promise<A>,
+    offThread: (replay: NonNullable<typeof replays>, wait: ReplayWait | undefined) => Promise<A>,
   ): Effect.Effect<A, LibraryStoreError> =>
     Effect.flatMap(Effect.service(SyncLibraryReads), (sync) =>
       sync || replays === undefined
@@ -1826,10 +1866,12 @@ const make = Effect.gen(function* () {
             try: here,
             catch: (cause) => new LibraryStoreError({ operation, cause }),
           })
-        : Effect.tryPromise({
-            try: () => offThread(replays),
-            catch: (cause) => new LibraryStoreError({ operation, cause }),
-          }),
+        : Effect.flatMap(Effect.service(BackgroundReads), (background) =>
+            Effect.tryPromise({
+              try: () => offThread(replays, background ? backgroundReadWait : undefined),
+              catch: (cause) => new LibraryStoreError({ operation, cause }),
+            }),
+          ),
     );
   // Every read shares this boundary: [run] reads through the database it's handed, which
   // each read names `db` too, so the main connection is out of its reach.
@@ -1843,7 +1885,7 @@ const make = Effect.gen(function* () {
     readBoundary(
       operation,
       () => readHere(operation, run, rows),
-      (replay) => readOffThread(replay, operation, run, rows),
+      (replay, wait) => readOffThread(replay, operation, run, rows, wait),
     );
   // `attempt` for a read whose working out runs in steps (`readSteppedOffThread`).
   const attemptStepped = <R, A>(
@@ -1856,7 +1898,7 @@ const make = Effect.gen(function* () {
     readBoundary(
       operation,
       () => readHere(operation, (d) => finishSteps(steps(read(d))), rows),
-      (replay) => readSteppedOffThread(replay, operation, slice, read, steps, rows),
+      (replay, wait) => readSteppedOffThread(replay, operation, slice, read, steps, rows, wait),
     );
   // One read function per input (#1589): a replay fetches ahead what the same function read
   // last time, so a read made anew on each call ran each of its statements in a pass of its own.
@@ -2015,6 +2057,17 @@ const make = Effect.gen(function* () {
         saveBatch(db, splits, tracks, artworkRows, moves, Date.now(), options),
       ).pipe(Effect.tap(() => Effect.sync(() => publishSavedRecordings(tracks)))),
 
+    saveTagEdit: (tracks, artworkRows) =>
+      writeAttempt("save written tags", () => {
+        const paths = tracks.map((track) => track.path);
+        const before = selectFiledUnder(db, paths);
+        const saved = saveBatch(db, splits, tracks, artworkRows, [], Date.now(), {
+          linkEntries: false,
+        });
+        db.transaction((tx) => pruneLeftBy(tx, splits, paths, before));
+        return saved;
+      }).pipe(Effect.tap(() => Effect.sync(() => publishSavedRecordings(tracks)))),
+
     // The whole Library's link reads off the JS thread and matches in steps; its write runs the
     // whole link again only if playlists' entries changed in between (#1436). It keeps the
     // revision it left, so a later process's scan that changed nothing doesn't link (#1529).
@@ -2067,6 +2120,10 @@ const make = Effect.gen(function* () {
               ),
             );
           }),
+
+    playlistEntriesKeyed: attempt("read whether playlist entries are keyed", (db) =>
+      playlistEntriesKeyed(db),
+    ),
 
     playlistLinkRevisions: attempt("read the playlists' revision", (db) =>
       selectPlaylistLinkRevisions(db),
@@ -2367,8 +2424,8 @@ const make = Effect.gen(function* () {
     playlistGraveyard: (id) =>
       attempt("read the playlist graveyard", (db) => selectPlaylistGraveyard(db, id)),
 
-    playlistHasGraveyard: (id) =>
-      attempt("check the playlist graveyard", (db) => selectPlaylistHasGraveyard(db, id)),
+    playlistMenuFacts: (id) =>
+      attempt("read the playlist menu's facts", (db) => selectPlaylistMenuFacts(db, id)),
 
     // Its entries are worked out in steps, then its summary read (#1452): a playlist of
     // thousands never holds the JS thread for all of them at once.
@@ -2481,6 +2538,11 @@ const make = Effect.gen(function* () {
       Effect.tryPromise({
         try: () => keyFollowArtists(db, turn),
         catch: (cause) => new LibraryStoreError({ operation: "key followed artists", cause }),
+      }),
+    keyPlaylistMatchTitles: (turn) =>
+      Effect.tryPromise({
+        try: () => keyPlaylistMatchTitles(db, turn).then(() => undefined),
+        catch: (cause) => new LibraryStoreError({ operation: "key playlist match titles", cause }),
       }),
 
     favoriteTrackIds: attempt("read favorites", (db) => selectFavoriteTrackIds(db)),

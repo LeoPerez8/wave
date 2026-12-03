@@ -509,6 +509,13 @@ export const playlistItems = sqliteTable(
      * every other entry.
      */
     libraryEntry: text("library_entry"),
+    /**
+     * The stored song's match title (Core's `recordingMatchTitle`, `storedMatchTitle`), so a
+     * download's link reads only the entries its songs can be (#1661). Null for a Library entry
+     * and for one not keyed yet (`keyPlaylistMatchTitles`); a trigger clears it when `yt_song`
+     * takes another title without it. Stays on this phone.
+     */
+    matchTitle: text("match_title"),
     orderKey: text("order_key").notNull(),
     addedAt: integer("added_at").notNull(),
     ...changeStamp(),
@@ -522,6 +529,9 @@ export const playlistItems = sqliteTable(
     index("playlist_items_listed_title_idx").on(listedTitleIn(t.ytSong), t.deleted, t.playlistId),
     index("playlist_items_video_idx")
       .on(videoIdIn(t.ytSong), t.deleted, t.playlistId)
+      .where(sql`${t.ytSong} IS NOT NULL`),
+    index("playlist_items_match_title_idx")
+      .on(t.matchTitle)
       .where(sql`${t.ytSong} IS NOT NULL`),
     check("playlist_items_one_song", sql`(${t.trackId} IS NULL) <> (${t.ytSong} IS NULL)`),
   ],

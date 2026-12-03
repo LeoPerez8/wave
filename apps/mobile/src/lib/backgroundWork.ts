@@ -13,6 +13,7 @@ import * as Effect from "effect/Effect";
 import { AppState, type GestureResponderEvent } from "react-native";
 
 import { appLog } from "@/log/appLog";
+import { waitBackgroundReadsWith } from "@/library/backgroundReads";
 import { runLibraryWritesWith } from "@/library/libraryWrites";
 import {
   isScreenSettled,
@@ -23,6 +24,7 @@ import {
   timingRoute,
 } from "./timing";
 import { createFingerDown } from "./fingerDown";
+import { menuPress } from "./menuPress";
 import { sendJsEntriesTo } from "./startJsEntries";
 import { createStartupWork } from "./startupWork";
 import { BackgroundWorkName, shareSlicesWith } from "./stepped";
@@ -140,6 +142,19 @@ export const fingerDown = createFingerDown({
   },
 });
 
+// A finger down on a row with a long-press menu holds every slice, frame-paced work too, until it
+// lifts or the menu draws its first frame (#1652): no job lands between the touch and the menu.
+menuPress.subscribe(() => {
+  if (menuPress.current() === null) work.menuPressEnded();
+  else work.menuPressStarted();
+});
+
+// A background job's read whose answer comes back during that press runs none of its JS steps
+// until the press is over (#1652): the reads it started before the touch wait too.
+waitBackgroundReadsWith(() =>
+  work.menuPressHeld() ? new Promise<void>((resolve) => work.afterMenuPress(resolve)) : null,
+);
+
 // Every stepped slice in the app runs here, within the scheduler's 8 ms.
 shareSlicesWith(work.runSlice);
 
@@ -200,6 +215,7 @@ AppState.addEventListener("change", (state) => {
   else {
     work.touchEnded();
     fingerDown.ended();
+    menuPress.lifted();
   }
 });
 
@@ -317,6 +333,7 @@ export const touchEnded = (event: GestureResponderEvent): void => {
   if (event.nativeEvent.touches.length !== 0) return;
   work.touchEnded();
   fingerDown.ended();
+  menuPress.lifted();
 };
 
 /**
@@ -327,6 +344,8 @@ export const touchEnded = (event: GestureResponderEvent): void => {
 export const touchTakenOver = (): void => {
   work.touchTakenOver();
   fingerDown.takenOver();
+  // A scroll took the finger: no menu opens from it.
+  menuPress.lifted();
 };
 
 // A perf build's runs record when startup work went and how long slices waited.

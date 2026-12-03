@@ -29,6 +29,7 @@ import {
 
 import { perfCommitCount, perfMark, PERF_ENABLED } from "@/perf/perf";
 import { renderRan, shownAgain } from "./backgroundWork";
+import { ScreenKey } from "./screenKey";
 import { timingRoute } from "./timing";
 
 /**
@@ -161,11 +162,18 @@ export function RenderCost({ name, children }: { name: string; children: ReactNo
   );
 }
 
-/** A stack's `screenLayout`: each screen's render cost under its route's name. */
+/**
+ * A stack's `screenLayout`: each screen's render cost under its route's name, and its route's key
+ * for what the screen reads of itself (`ScreenKey`, #1658).
+ */
 export const screenCostLayout = ({
   route,
   children,
 }: {
-  route: { name: string };
+  route: { name: string; key: string };
   children: ReactElement;
-}): ReactElement => <RenderCost name={route.name}>{children}</RenderCost>;
+}): ReactElement => (
+  <ScreenKey value={route.key}>
+    <RenderCost name={route.name}>{children}</RenderCost>
+  </ScreenKey>
+);

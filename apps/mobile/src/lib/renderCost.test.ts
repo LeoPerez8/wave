@@ -22,24 +22,26 @@ const DURATIONS_KEY = "__waveRenderDurations";
 const durations = (): [string, number][] =>
   ((globalThis as unknown as Record<string, [string, number][]>)[DURATIONS_KEY] ??= []);
 
-const [{ RenderCost, useOwnRenderCost, useRenderCost }] = await loadWithStubs<
-  [typeof import("./renderCost.tsx")]
->([import.meta.resolve("./renderCost.tsx")], {
-  ...nativeStubs(),
-  "./backgroundWork": stubModule(`
+const [{ RenderCost, screenCostLayout, useOwnRenderCost, useRenderCost }, { useScreenKey }] =
+  await loadWithStubs<[typeof import("./renderCost.tsx"), typeof import("./screenKey.ts")]>(
+    [import.meta.resolve("./renderCost.tsx"), import.meta.resolve("./screenKey.ts")],
+    {
+      ...nativeStubs(),
+      "./backgroundWork": stubModule(`
       export const renderRan = (name, _from, ms) => {
         (globalThis.${SPANS_KEY} ??= []).push(name);
         (globalThis.${DURATIONS_KEY} ??= []).push([name, ms]);
       };
       export const shownAgain = (name) => (globalThis.${SPANS_KEY} ??= []).push("shown again " + name);
     `),
-  "@/perf/perf": stubModule(`
+      "@/perf/perf": stubModule(`
       export const PERF_ENABLED = false;
       export const perfCommitCount = () => {};
       export const perfMark = () => {};
     `),
-  "./timing": stubModule(`export const timingRoute = () => null;`),
-});
+      "./timing": stubModule(`export const timingRoute = () => null;`),
+    },
+  );
 
 function Measured() {
   useRenderCost("Home");
@@ -169,4 +171,21 @@ test("an own render cost reports each of its renders once, and none when it didn
     performance.now = realNow;
     await act(() => renderer?.unmount());
   }
+});
+
+test("a stack's screen layout hands its screen the route's key (#1658)", async () => {
+  const keys: (string | undefined)[] = [];
+  function Probe() {
+    keys.push(useScreenKey());
+    return null;
+  }
+  await act(() => {
+    create(
+      screenCostLayout({
+        route: { name: "[section]", key: "section-1" },
+        children: createElement(Probe),
+      }),
+    );
+  });
+  assert.deepEqual(keys, ["section-1"]);
 });

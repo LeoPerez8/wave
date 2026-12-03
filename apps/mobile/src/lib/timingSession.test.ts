@@ -632,7 +632,10 @@ test("a long press during a still-settling tap is timed beside it, and that tap 
   // The menu settling settles nothing else: the push still loads.
   assert.equal(session.isSettled(), false);
   assert.equal(session.active()!.id, push);
-  assert.match(lines[0]!, /^Slow long-press menu on \/albums: delay 500 ms, then first frame 280 ms after it/);
+  assert.match(
+    lines[0]!,
+    /^Slow long-press menu on \/albums: delay 500 ms, then first frame 280 ms after it/,
+  );
   assert.match(lines[0]!, /during push to \/artist\/12/);
   assert.match(lines[0]!, /longest JS block 260 ms; UI frames not measured/);
   at(1400);

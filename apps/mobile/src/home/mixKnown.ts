@@ -17,6 +17,7 @@ import { useSyncExternalStore } from "react";
 
 import { settledTurnEffect } from "@/lib/backgroundWork";
 import { namedWork } from "@/lib/stepped";
+import { asBackgroundReads } from "@/library/backgroundReads";
 import { makeExternalStore } from "@wave/client/externalStore";
 import { LibraryStore } from "@/library/LibraryStore";
 import { type ArtistRow, type SongRow } from "@wave/client";
@@ -85,7 +86,7 @@ const readKnownAmong = Effect.gen(function* () {
 
 export const refreshKnownVideos = (): void => {
   void appRuntime
-    .runPromise(readKnownAmong.pipe(namedWork("Home known videos")))
+    .runPromise(readKnownAmong.pipe(namedWork("Home known videos"), asBackgroundReads))
     .then((videos) => {
       if (videos === null) return;
       const previous = knownVideos.get();

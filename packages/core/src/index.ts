@@ -2664,7 +2664,9 @@ export type {
 export { starAskedAfter, starredHere, ytSongStarred } from "./starDownloads.ts";
 export type { StarAskedChange } from "./starDownloads.ts";
 export type { LyricsToSave } from "./onlineLyrics.ts";
-export { isCollectionKind } from "./itemActions.ts";
+export { collectionFixable, isCollectionKind } from "./itemActions.ts";
+export { downloadSlot, settleSlot } from "./collectionMenu.ts";
+export type { DownloadSlotAction, DownloadSlotFacts, SlotRow } from "./collectionMenu.ts";
 export type { CollectionKind } from "./itemActions.ts";
 export { mixSectionOfId, mixSeedArtists } from "./discoverMixes.ts";
 export { downloadJobKind } from "./downloadJobKind.ts";
@@ -3045,6 +3047,7 @@ export {
   createLongPressIntent,
   LONG_PRESS_PREPARE_MS,
   LONG_PRESS_SLOP_DP,
+  longPressPrepareWaitMs,
 } from "./longPressIntent.ts";
 export {
   PREFETCH_ON_REST,

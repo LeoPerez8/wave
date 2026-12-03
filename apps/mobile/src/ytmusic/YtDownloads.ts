@@ -857,14 +857,17 @@ export const importDownload = (
     if (!(yield* downloadPathIncluded(saved.path)))
       return yield* new DownloadFailed({ reason: "noFolder" });
     const store = yield* LibraryStore;
+    // With every entry keyed, the save links playlists' entries in its transaction, reading only
+    // those with its song's match title (#1661). Entries from before match titles are linked
+    // after it, off the JS thread: read in the save, every streamed entry held the thread for
+    // seconds on the weak phone (#1650).
+    const keyed = yield* store.playlistEntriesKeyed.pipe(Effect.orElseSucceed(() => false));
     const { starred, trackIds } = yield* store
       .saveBatch(
         [{ ...toIndexedTrack(saved.track), videoId, ...(fills === null ? {} : { fills }) }],
         saved.artwork === null ? [] : [toIndexedArtwork(saved.artwork)],
         [],
-        // Linked below, off the JS thread: in the save's transaction, reading every streamed
-        // entry held the thread for seconds on the weak phone (#1650).
-        { linkEntries: false },
+        { linkEntries: keyed },
       )
       .pipe(Effect.mapError(libraryFailure));
     countAndLand(saved.path, trackIds, last);
@@ -873,7 +876,7 @@ export const importDownload = (
     publishSavedStars(starred);
     // The import is answered once playlists' YT Music entries the song is have become it: a
     // process gone before then has the journal ask again, and the link runs again.
-    yield* Effect.promise(() => linkLanded(trackIds));
+    if (!keyed) yield* Effect.promise(() => linkLanded(trackIds));
     return saved.path;
   });
 

@@ -12,11 +12,13 @@ import {
   unsearchedSongJob,
   type ActionItem,
   type ActionSurface,
+  type DislikedSongs,
   type FavoriteSource,
   type ItemAction,
   type ItemActionEntry,
   type MagicSeed,
   albumDownloadOrigin,
+  collectionFixable,
 } from "@wave/core";
 import * as Effect from "effect/Effect";
 import * as Haptics from "expo-haptics";
@@ -39,7 +41,6 @@ import { dislikeFailed, dislikeSongs } from "@/library/dislikeSongs";
 import { starSongs } from "@/library/starSongs";
 import { fixSongs } from "@/library/findLyricsAndGenre";
 import {
-  readCollectionSongs,
   useAlbumsMissingSongs,
   linkRowsAhead,
   useCollectionSongs,
@@ -135,6 +136,11 @@ export interface ActionEntry {
   readonly onPress: () => void;
   /** Deletes something for good: shown in the destructive colour. */
   readonly destructive: boolean;
+  /**
+   * A reserved slot's entry still waiting for what it needs read (#1644): it keeps its place,
+   * drawn faded, and a tap does nothing.
+   */
+  readonly waiting?: boolean | undefined;
 }
 
 export interface ActionOptions {
@@ -143,8 +149,16 @@ export interface ActionOptions {
   readonly finish: () => void;
   /** The menu's list can select: offers Select, which calls this. */
   readonly onSelect?: (() => void) | undefined;
-  /** The songs of the collection the menu is about, read before it opened (`readMenuSongs`). */
+  /** The songs of the collection the menu is about, once read (`songsInSlot`). */
   readonly collectionSongs?: readonly SongRow[] | undefined;
+  /**
+   * The menu reads its collection's songs itself, after its first frame (#1644): until
+   * [collectionSongs] come, Fix Songs waits in its place, and it stays there, waiting, when
+   * none of them is a file it can fix. Nothing here reads them.
+   */
+  readonly songsInSlot?: boolean | undefined;
+  /** An album menu's missing songs, read as it opened: nothing here reads them again. */
+  readonly albumMissingSongs?: readonly (readonly number[])[] | undefined;
   /** The song is the one playing: Core's `itemActions` offers Sleep Timer instead of Play Next and Add to Queue. */
   readonly playing?: boolean | undefined;
 }
@@ -213,28 +227,22 @@ const menuCollection = (
 
 const NO_SONGS: readonly SongRow[] = [];
 
-/** Whether [target]'s menu reads its collection's songs before it opens (`readMenuSongs`). */
+/**
+ * Whether [target]'s menu reads its collection's songs, after its first frame (#1644): one
+ * album, artist, playlist or genre while online lookups are on, whose Fix Songs waits for them.
+ */
 export const menuReadsSongs = (target: ActionItems): boolean =>
   menuCollection(target, "menu", lyricsAndGenreLookupsEnabled()) !== null;
-
-/**
- * What [target]'s menu reads before it opens: the songs of the collection
- * it's about, while online lookups are on, so Fix Songs is there from the
- * first frame instead of joining later and moving the entries under a
- * sliding finger. Undefined for other menus, or when they can't be read.
- */
-export const readMenuSongs = (target: ActionItems): Promise<readonly SongRow[] | undefined> => {
-  const collection = menuCollection(target, "menu", lyricsAndGenreLookupsEnabled());
-  return collection === null
-    ? Promise.resolve(undefined)
-    : readCollectionSongs(collection.kind, collection.id).catch(() => undefined);
-};
 
 interface PlanOptions {
   readonly surface: ActionSurface;
   readonly selectable: boolean;
-  /** The collection's songs, read before the menu opened. */
+  /** The collection's songs, once read. */
   readonly collectionSongs?: readonly SongRow[] | undefined;
+  /** The menu reads them itself after its first frame (`ActionOptions.songsInSlot`). */
+  readonly songsInSlot?: boolean | undefined;
+  /** An album menu's missing songs, read as it opened. */
+  readonly albumMissingSongs?: readonly (readonly number[])[] | undefined;
   readonly playing?: boolean | undefined;
 }
 
@@ -246,7 +254,14 @@ interface PlanOptions {
 function usePlan(
   target: ActionItems,
   favorites: ReadonlySet<number>,
-  { surface, selectable, collectionSongs: readFirst, playing }: PlanOptions,
+  {
+    surface,
+    selectable,
+    collectionSongs: readFirst,
+    songsInSlot = false,
+    albumMissingSongs,
+    playing,
+  }: PlanOptions,
 ): {
   readonly planned: readonly ItemActionEntry<ArtistRow>[];
   readonly missingSongs: readonly number[];
@@ -256,6 +271,8 @@ function usePlan(
   readonly collectionSongs: readonly SongRow[];
   /** The account's collaborative playlists here. */
   readonly collaborations: ReadonlyMap<number, CollaborativePlaylist>;
+  /** Fix Songs waits in its slot: the songs aren't read yet, or none is a file it can fix. */
+  readonly fixWaiting: boolean;
 } {
   const here = usePathname();
   const collaborations = useCollaborations(
@@ -275,16 +292,21 @@ function usePlan(
       ? targetStreamedArtistNames(target)
       : undefined,
   );
-  const perAlbum = useAlbumsMissingSongs(
-    !deferred && target.kind === "album" ? target.items.map((album) => album.id) : [],
+  const albumsRead = useAlbumsMissingSongs(
+    !deferred && target.kind === "album" && albumMissingSongs === undefined
+      ? target.items.map((album) => album.id)
+      : [],
   );
+  const perAlbum = albumMissingSongs ?? albumsRead;
   const missingSongs = useMemo(() => perAlbum.flat(), [perAlbum]);
   const statuses = useMissingSongDownloadStatuses(missingSongs);
-  // The songs read before the menu opened are its songs: it doesn't read them again (#1641).
-  // A menu given none reads them, and keeps them current while it shows.
+  // A menu that reads its songs itself (#1644) is given them once read: nothing reads them here.
+  // Any other surface given none reads them, and keeps them current while it shows.
   const collectionSongs =
     useCollectionSongs(
-      readFirst === undefined ? menuCollection(target, surface, onlineLookups) : null,
+      readFirst === undefined && !songsInSlot
+        ? menuCollection(target, surface, onlineLookups)
+        : null,
     ) ??
     readFirst ??
     NO_SONGS;
@@ -298,7 +320,56 @@ function usePlan(
   const pending = useLivePendingFavoriteVideos(!deferred);
   // Disliked songs: their Dislike reads Remove dislike. A YT Music song the Library has is its song.
   const disliked = useDislikedSongs(!deferred && target.kind === "track");
-  const markedFacts = targetFacts(target, favorites, find, pending).map((fact, index) => {
+  const markedFacts = withDislikes(
+    target,
+    targetFacts(target, favorites, find, pending),
+    find,
+    disliked,
+  );
+  const facts = playlistCollaborationFacts(target, markedFacts, collaborations);
+  const planned = itemActions({
+    kind: target.kind,
+    ytMusic,
+    items: facts.map((item, index) =>
+      item.missing === true
+        ? { ...item, download }
+        : target.kind === "album"
+          ? {
+              ...item,
+              missingSongs: albumStatuses(index),
+              songs: songFacts,
+              songsUnread: songsInSlot,
+            }
+          : songsInSlot
+            ? { ...item, songs: songFacts, songsUnread: true }
+            : songFacts.length > 0
+              ? { ...item, songs: songFacts }
+              : item,
+    ),
+    surface,
+    selectable,
+    onlineLookups,
+    here,
+    streamedArtists,
+    playing,
+  });
+  // In its slot, Fix Songs keeps its place (Core is told the songs are unread) and runs only
+  // once they're read and one of them is a file it can fix.
+  const fixWaiting = songsInSlot && (readFirst === undefined || !collectionFixable(songFacts));
+  return { planned, missingSongs, perAlbum, collectionSongs, collaborations, fixWaiting };
+}
+
+/**
+ * [facts] of a song target with whether each song is disliked, for its Dislike to read Remove
+ * dislike. A YT Music song the Library has is its song.
+ */
+const withDislikes = (
+  target: ActionItems,
+  facts: readonly ActionItem[],
+  find: FindInLibrary,
+  disliked: DislikedSongs,
+): readonly ActionItem[] =>
+  facts.map((fact, index): ActionItem => {
     const item = target.kind === "track" ? target.items[index] : undefined;
     if (item === undefined || isUnsearchedTrack(item)) return fact;
     return {
@@ -311,28 +382,20 @@ function usePlan(
       ),
     };
   });
-  const facts = playlistCollaborationFacts(target, markedFacts, collaborations);
-  const planned = itemActions({
-    kind: target.kind,
-    ytMusic,
-    items: facts.map((item, index) =>
-      item.missing === true
-        ? { ...item, download }
-        : target.kind === "album"
-          ? { ...item, missingSongs: albumStatuses(index), songs: songFacts }
-          : songFacts.length > 0
-            ? { ...item, songs: songFacts }
-            : item,
-    ),
-    surface,
-    selectable,
-    onlineLookups,
-    here,
-    streamedArtists,
-    playing,
-  });
-  return { planned, missingSongs, perAlbum, collectionSongs, collaborations };
-}
+
+/** The album Go to Album opens and the artist Go to Artist opens in [planned], if any. */
+const goToTargets = (
+  planned: readonly ItemActionEntry<ArtistRow>[],
+): { readonly goAlbumId: number | undefined; readonly goArtistId: number | undefined } => {
+  let goAlbumId: number | undefined;
+  let goArtistId: number | undefined;
+  for (const entry of planned) {
+    if (entry.action === "goToAlbum") goAlbumId = entry.albumId;
+    if (entry.action === "goToArtist" && "artists" in entry && entry.artists.kind === "open")
+      goArtistId = entry.artists.artistId;
+  }
+  return { goAlbumId, goArtistId };
+};
 
 /**
  * [facts] of a playlist target with what its collaborative entries need: whether the account
@@ -395,7 +458,15 @@ export const actionEntries = <A extends { readonly id: number; readonly name: st
  */
 export function useItemActions(
   target: ActionItems,
-  { surface, finish, onSelect, collectionSongs: readFirst, playing }: ActionOptions,
+  {
+    surface,
+    finish,
+    onSelect,
+    collectionSongs: readFirst,
+    songsInSlot,
+    albumMissingSongs,
+    playing,
+  }: ActionOptions,
 ): readonly ActionEntry[] {
   const here = usePathname();
   const deferred = target.readOnAction === true;
@@ -403,25 +474,21 @@ export function useItemActions(
   const find = useStreamedSongFinder(hasStreamedSongs(target) && !deferred);
 
   // [missingSongs]: the albums' missing songs, which their download entries act on.
-  const { planned, missingSongs, perAlbum, collectionSongs, collaborations } = usePlan(
+  const { planned, missingSongs, perAlbum, collectionSongs, collaborations, fixWaiting } = usePlan(
     target,
     favorites,
     {
       surface,
       selectable: onSelect !== undefined,
       collectionSongs: readFirst,
+      songsInSlot,
+      albumMissingSongs,
       playing,
     },
   );
 
   // Read ahead, so Go to Album / Go to Artist open header-first.
-  let goAlbumId: number | undefined;
-  let goArtistId: number | undefined;
-  for (const entry of planned) {
-    if (entry.action === "goToAlbum") goAlbumId = entry.albumId;
-    if (entry.action === "goToArtist" && "artists" in entry && entry.artists.kind === "open")
-      goArtistId = entry.artists.artistId;
-  }
+  const { goAlbumId, goArtistId } = goToTargets(planned);
   const links = useLinkRows(goAlbumId, goArtistId, !deferred);
 
   const context: PressContext = {
@@ -457,9 +524,14 @@ export function useItemActions(
     // Release Date says the date the song has.
     entry.action === "releaseDate" && only !== undefined
       ? { ...entry, label: releaseDateMenuLabel(releaseSongOf(only, find)) }
-      : entry,
+      : entry.action === "fixSongs" && fixWaiting
+        ? { ...entry, waiting: true, onPress: waitingPress }
+        : entry,
   );
 }
+
+/** A waiting entry's tap: it does nothing until its slot settles (#1644). */
+const waitingPress = (): void => undefined;
 
 /** What a song's menu planned from the stores as they are now (`planSongNow`) reads. */
 export interface SongPlanOptions {
@@ -488,22 +560,12 @@ export const planSongNow = (
   { selectable, playing, ytMusic, downloads, streamedArtists, pending }: SongPlanOptions,
 ): readonly ItemActionEntry<ArtistRow>[] => {
   const items = target.kind === "track" ? target.items : [];
-  const disliked = dislikedSongsNow();
-  // As `usePlan` marks them: a YT Music song the Library has is its song.
-  const facts = targetFacts(target, favoriteIdsNow(), find, pending).map(
-    (fact, index): ActionItem => {
-      const item = items[index];
-      if (item === undefined || isUnsearchedTrack(item)) return fact;
-      return {
-        ...fact,
-        disliked: isDisliked(
-          disliked,
-          isLibraryTrack(item)
-            ? { id: item.song.id }
-            : { id: find(item.ytSong)?.id, videoId: item.ytSong.videoId },
-        ),
-      };
-    },
+  // As `usePlan` marks them.
+  const facts = withDislikes(
+    target,
+    targetFacts(target, favoriteIdsNow(), find, pending),
+    find,
+    dislikedSongsNow(),
   );
   return itemActions<ArtistRow>({
     kind: "track",
@@ -558,13 +620,7 @@ export const songMenuActions = (
   const openFind = known ?? noMatch;
   const planned = planSongNow(target, currentPath(), openFind, options());
   // Read ahead, so Go to Album / Go to Artist open header-first.
-  let goAlbumId: number | undefined;
-  let goArtistId: number | undefined;
-  for (const entry of planned) {
-    if (entry.action === "goToAlbum") goAlbumId = entry.albumId;
-    if (entry.action === "goToArtist" && "artists" in entry && entry.artists.kind === "open")
-      goArtistId = entry.artists.artistId;
-  }
+  const { goAlbumId, goArtistId } = goToTargets(planned);
   const links = linkRowsAhead(goAlbumId, goArtistId);
   const once = entriesOnce<ItemActionEntry<ArtistRow>>({
     open: () => planned,

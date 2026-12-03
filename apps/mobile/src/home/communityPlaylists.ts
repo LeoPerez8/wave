@@ -27,6 +27,7 @@ import { useCallback, useMemo } from "react";
 
 import { freeTurnEffect, settledTurnEffect } from "@/lib/backgroundWork";
 import { namedWork } from "@/lib/stepped";
+import { asBackgroundReads } from "@/library/backgroundReads";
 
 import { homeTurnOf } from "./homeWork";
 import { withNetworkLog } from "@/lib/networkMeter";
@@ -124,6 +125,7 @@ const refresh = (current: string): void => {
       homeTurnOf(settledTurnEffect).pipe(
         Effect.andThen(Effect.result(read)),
         namedWork("Community playlists read"),
+        asBackgroundReads,
       ),
     )
     .then((result) => {

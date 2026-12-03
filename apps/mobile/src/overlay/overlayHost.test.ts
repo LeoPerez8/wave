@@ -8,6 +8,10 @@ import {
   loadWithStubs,
   nativeStubs,
   stubModule,
+  resetSharedValueWrites,
+  resetTimedAnimations,
+  sharedValueWrites,
+  timedAnimations,
 } from "../perf/renderHarness.ts";
 
 // What a long-press menu costs before its first frame (#1560): the veil it
@@ -45,26 +49,31 @@ const WINDOW = { width: 412, height: 915, fontScale: 1 };
 const SCRIM = "#000000";
 
 const stubs = nativeStubs();
-const [{ OverlayHost }, overlay, { runPressedAt }, { useSlideToChoose }, heldTouch] =
-  await loadWithStubs<
-    [
-      typeof import("./OverlayHost.tsx"),
-      typeof import("./overlay.ts"),
-      typeof import("../motion/pressedRect.ts"),
-      typeof import("./useSlideToChoose.ts"),
-      typeof import("../motion/heldTouch.ts"),
-    ]
-  >(
-    [
-      import.meta.resolve("./OverlayHost.tsx"),
-      import.meta.resolve("./overlay.ts"),
-      import.meta.resolve("../motion/pressedRect.ts"),
-      import.meta.resolve("./useSlideToChoose.ts"),
-      import.meta.resolve("../motion/heldTouch.ts"),
-    ],
-    {
-      ...stubs,
-      "react-native": stubModule(`
+const [
+  { OverlayHost },
+  overlay,
+  { runPressedAt },
+  { useSlideToChoose, useLightSlideToChoose, SlideHighlight },
+  heldTouch,
+] = await loadWithStubs<
+  [
+    typeof import("./OverlayHost.tsx"),
+    typeof import("./overlay.ts"),
+    typeof import("../motion/pressedRect.ts"),
+    typeof import("./useSlideToChoose.ts"),
+    typeof import("../motion/heldTouch.ts"),
+  ]
+>(
+  [
+    import.meta.resolve("./OverlayHost.tsx"),
+    import.meta.resolve("./overlay.ts"),
+    import.meta.resolve("../motion/pressedRect.ts"),
+    import.meta.resolve("./useSlideToChoose.ts"),
+    import.meta.resolve("../motion/heldTouch.ts"),
+  ],
+  {
+    ...stubs,
+    "react-native": stubModule(`
       export const View = "view", Pressable = "pressable", Text = "text";
       export const StyleSheet = { hairlineWidth: 1, absoluteFill: { position: "absolute", left: 0, top: 0, right: 0, bottom: 0 }, create: styles => styles };
       const probe = () => globalThis.__overlayHostTest;
@@ -78,44 +87,44 @@ const [{ OverlayHost }, overlay, { runPressedAt }, { useSlideToChoose }, heldTou
       };
       export const useWindowDimensions = () => (${JSON.stringify(WINDOW)});
     `),
-      "react-native-reanimated": countingReanimated,
-      "react-native-worklets": stubModule(`
+    "react-native-reanimated": countingReanimated,
+    "react-native-worklets": stubModule(`
       export const scheduleOnRN = (run, ...args) => run(...args);
       export const scheduleOnUI = run => run();
     `),
-      "react-native-safe-area-context": stubModule(
-        `export const useSafeAreaInsets = () => ({ top: 24, bottom: 24, left: 0, right: 0 });`,
-      ),
-      "react-native-svg": stubModule(`
+    "react-native-safe-area-context": stubModule(
+      `export const useSafeAreaInsets = () => ({ top: 24, bottom: 24, left: 0, right: 0 });`,
+    ),
+    "react-native-svg": stubModule(`
       export default "svg";
       export const Path = "path";
     `),
-      "@/localisation/localisation": stubModule(
-        `export const useLocalisation = () => ({ strings: { settings: { close: "Close" } } });`,
-      ),
-      "@/glass/Glass": stubModule(`export const Glass = () => null;`),
-      "@/lib/screenReader": stubModule(
-        `export const useScreenReader = () => globalThis.__overlayHostTest.reader;`,
-      ),
-      "@/lib/renderCost": stubModule(`
+    "@/localisation/localisation": stubModule(
+      `export const useLocalisation = () => ({ strings: { settings: { close: "Close" } } });`,
+    ),
+    "@/glass/Glass": stubModule(`export const Glass = () => null;`),
+    "@/lib/screenReader": stubModule(
+      `export const useScreenReader = () => globalThis.__overlayHostTest.reader;`,
+    ),
+    "@/lib/renderCost": stubModule(`
       export const useRenderCost = (name) => { globalThis.__overlayHostTest.costs.push(name); };
       export const PerfProfiler = ({ children }) => children;
     `),
-      "@/lib/timing": stubModule(`
+    "@/lib/timing": stubModule(`
       export const timingBackPressed = () => {};
       export const timingMenuEntered = () => {};
       export const timingMenuShown = () => { globalThis.__overlayHostTest.shown++; };
     `),
-      "@/theme/useThemeColor": stubModule(
-        `export const useThemeColor = () => ${JSON.stringify(SCRIM)};`,
-      ),
-      "@/chrome/chrome": stubModule(`
+    "@/theme/useThemeColor": stubModule(
+      `export const useThemeColor = () => ${JSON.stringify(SCRIM)};`,
+    ),
+    "@/chrome/chrome": stubModule(`
       export const BACKDROP = { root: "backdrop" };
       export const useFloatingChromeHeight = () => 0;
     `),
-      "./ToastHost": stubModule(`export const ToastHost = () => null;`),
-    },
-  );
+    "./ToastHost": stubModule(`export const ToastHost = () => null;`),
+  },
+);
 
 /** How tall the veil lays out: the window, or taller when drawing edge to edge. */
 let veilHeight = WINDOW.height;
@@ -124,14 +133,17 @@ let veilHeight = WINDOW.height;
 const ENTRY = { x: 0, y: 300, width: 412, height: 56 };
 
 /** Fabric answers a laid-out view's size: the veil's, and a card 300 dp tall; and an entry's place. */
+let measures = 0;
 const createNodeMock = (element: { props: unknown }) => ({
   offsetWidth: WINDOW.width,
   offsetHeight:
     (element.props as { accessibilityLabel?: string }).accessibilityLabel === undefined
       ? veilHeight
       : 300,
-  measureInWindow: (done: (x: number, y: number, width: number, height: number) => void) =>
-    done(ENTRY.x, ENTRY.y, ENTRY.width, ENTRY.height),
+  measureInWindow: (done: (x: number, y: number, width: number, height: number) => void) => {
+    measures++;
+    done(ENTRY.x, ENTRY.y, ENTRY.width, ENTRY.height);
+  },
 });
 
 let renderer: ReactTestRenderer | undefined;
@@ -464,6 +476,76 @@ test("a menu's content is built once per open, not on every render of its card (
   const opened = built;
   await layOut(veilOf(host), WINDOW.width, WINDOW.height + 80);
   assert.equal(built, opened + 1);
+});
+
+test("a menu's card fades in at its final size: no zoom under its glass (#1647)", async () => {
+  const host = await mount();
+  await openFromRow();
+  const card = host.root.find(
+    (node) => (node.type as unknown) === "view" && node.props.accessibilityLabel === "Song",
+  );
+  const style = flatStyle(card);
+  assert.equal(style.opacity, 1);
+  assert.equal(style.transform, undefined);
+  assert.equal(style.transformOrigin, undefined);
+});
+
+test("sliding over a long-press menu's entries renders no row and measures them once (#1646)", async () => {
+  const host = await mount();
+  const chosen: number[] = [];
+  let rowRenders = 0;
+  const Row = ({ label }: { label: string }) => {
+    rowRenders++;
+    return createElement("text", null, label);
+  };
+  const Entries = () => {
+    const slide = useLightSlideToChoose((index) => void chosen.push(index));
+    return createElement(
+      "view",
+      { ref: slide.trackList },
+      slide.highlight,
+      createElement(
+        "view",
+        { ref: slide.trackEntry(0) },
+        createElement(Row, { label: "Play Next" }),
+      ),
+    );
+  };
+  await act(() => heldTouch.holdTouch({ x: 200, y: 228 }));
+  await openFromRow(() => createElement(Entries));
+  const settle = () => act(async () => void (await new Promise((done) => setImmediate(done))));
+  const rendered = rowRenders;
+  resetTimedAnimations();
+  await act(() => heldTouch.moveHeldTouch({ x: 200, y: 310 }));
+  await settle();
+  const measured = measures;
+  resetSharedValueWrites();
+  for (const y of [320, 330, 340, 300, 350]) {
+    await act(() => heldTouch.moveHeldTouch({ x: 200, y }));
+    await settle();
+  }
+  assert.equal(rowRenders, rendered);
+  assert.equal(measures, measured);
+  // Still on the same entry: the highlight isn't moved again, so the UI thread has nothing to draw.
+  assert.equal(sharedValueWrites(), 0);
+  // The one highlight sits on the entry, in the list's own coordinates.
+  const highlight = host.root.findByType(SlideHighlight as never).findByType("view" as never);
+  const style = flatStyle(highlight);
+  // It moves by a transform, which the UI thread applies without laying the card out again.
+  assert.deepEqual(
+    [style.position, style.left, style.top, style.width, style.height, style.transform],
+    ["absolute", 0, 0, 412, 56, [{ translateX: 0 }, { translateY: 0 }]],
+  );
+  assert.ok((style.opacity as number) > 0);
+  // It shows at once on each entry the finger reaches: no fade a weak phone draws frame by frame.
+  assert.equal(timedAnimations(), 0);
+  await act(() => heldTouch.releaseHeldTouch({ x: 200, y: 320 }));
+  await settle();
+  assert.deepEqual(chosen, [0]);
+  assert.equal(rowRenders, rendered);
+  assert.equal(flatStyle(highlight).opacity, 0);
+  // Leaving the list, it fades out once.
+  assert.equal(timedAnimations(), 1);
 });
 
 // A menu skips the work only other cards need (#1642).

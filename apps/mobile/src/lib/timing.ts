@@ -15,6 +15,7 @@ import { online } from "@/native/waveNative";
 
 import { createTransitionFrames } from "./transitionFrames";
 import { createLinkTapMonitor } from "./linkTapMonitor";
+import { menuPress as menuRowPress } from "./menuPress";
 import { createTimingSession } from "./timingSession";
 
 const background = new Map<string, () => string | null>();
@@ -150,6 +151,8 @@ setLongPressTiming({
 });
 /** The menu a long press on [key] opened is laid out where it settles: its next frame is its first. */
 export const timingMenuShown = (key: number | undefined): void => {
+  // The menu's first frame ends its press for background work (#1652), timed or not.
+  if (key !== undefined) requestAnimationFrame(() => menuRowPress.end(key));
   if (menuPress === null || menuPress.key !== key) return;
   const { id } = menuPress;
   session.response(id);
