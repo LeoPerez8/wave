@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { recapSong, type PlayTotals, type RecapSlide } from "./index.ts";
+import { recapSong, recapSongPlayable, type PlayTotals, type RecapSlide } from "./index.ts";
 
 const song = (id: number): PlayTotals => ({
   id,
@@ -33,5 +33,33 @@ describe("recapSong", () => {
   test("a Recap without a song plays nothing", () => {
     const minutesOnly: RecapSlide[] = [{ kind: "minutes", minutes: 180 }];
     assert.equal(recapSong(minutesOnly, 0, { playingBefore: false }), null);
+  });
+});
+
+describe("recapSongPlayable", () => {
+  test("a streamed Recap song plays only with YT Music on and online", () => {
+    assert.equal(
+      recapSongPlayable("stream", { hasFile: false, ytMusicOn: true, online: true }),
+      true,
+    );
+    assert.equal(
+      recapSongPlayable("stream", { hasFile: false, ytMusicOn: false, online: true }),
+      false,
+    );
+    assert.equal(
+      recapSongPlayable("stream", { hasFile: false, ytMusicOn: true, online: false }),
+      false,
+    );
+  });
+
+  test("a Library Recap song plays only when its file exists", () => {
+    assert.equal(
+      recapSongPlayable("library", { hasFile: true, ytMusicOn: false, online: false }),
+      true,
+    );
+    assert.equal(
+      recapSongPlayable("library", { hasFile: false, ytMusicOn: true, online: true }),
+      false,
+    );
   });
 });

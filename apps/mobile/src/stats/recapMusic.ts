@@ -1,16 +1,24 @@
-import { recapSong } from "@wave/core";
+import { recapSong, recapSongPlayable, ytTrackId } from "@wave/core";
 import * as Effect from "effect/Effect";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
-import { songHasFile } from "@wave/client";
+import { songHasFile, type PlayableSongRow } from "@wave/client";
 import { appRuntime } from "@/library/runtime";
+import { online, subscribeConnectivity } from "@/native/waveNative";
 import { Player, playbackState } from "@/playback/Player";
 import { Queue, toQueueTrack, type QueueLoan } from "@/playback/Queue";
 import { persistedSetting } from "@/lib/persistedSetting";
+import { ytQueueTrack } from "@/playback/ytQueueTracks";
+import { useYtMusicEnabled } from "@/settings/ytMusic";
+import type { YtMusic } from "@/ytmusic/YtMusic";
 
-import type { LoadedRecap } from "./Stats";
+import type { LoadedRecap, StatsSong } from "./Stats";
 
-type MusicEffect = Effect.Effect<void, unknown, Player | Queue>;
+type RecapMusicSong =
+  | { readonly source: "library"; readonly track: PlayableSongRow }
+  | Extract<StatsSong, { readonly source: "stream" }>;
+
+type MusicEffect = Effect.Effect<void, unknown, Player | Queue | YtMusic>;
 
 /** Whether Recap music is muted, kept on this phone and outside account sync. */
 const mutedSetting = persistedSetting<boolean>({
@@ -44,17 +52,37 @@ export function useRecapMusic(
   const [playingBefore] = useState(() => playbackState.get().playWhenReady);
   const canControlMusic = useRef(!playingBefore);
   const muted = mutedSetting.useValue();
+  const ytMusicOn = useYtMusicEnabled();
+  const isOnline = useSyncExternalStore(subscribeConnectivity, online);
   const loan = useRef<QueueLoan | null>(null);
   const steps = useRef<Promise<void>>(Promise.resolve());
 
-  const row = useMemo(() => {
+  const row = useMemo<RecapMusicSong | null>(() => {
     const song =
       recap === undefined || recap === null
         ? null
         : recapSong(recap.slides, index, { playingBefore });
-    // A streamed #1 stays silent: Recap music plays only files.
-    return song?.item.source === "library" && songHasFile(song.item.track) ? song.item.track : null;
-  }, [recap, index, playingBefore]);
+    if (song === null) return null;
+    if (song.item.source === "library") {
+      if (!songHasFile(song.item.track)) return null;
+      return recapSongPlayable("library", {
+        hasFile: true,
+        ytMusicOn,
+        online: isOnline,
+      })
+        ? { source: "library", track: song.item.track }
+        : null;
+    }
+    if (
+      !recapSongPlayable("stream", {
+        hasFile: false,
+        ytMusicOn,
+        online: isOnline,
+      })
+    )
+      return null;
+    return song.item;
+  }, [recap, index, isOnline, playingBefore, ytMusicOn]);
 
   // Whether the stories are held (or Share is open) as each step runs.
   const held = useRef(paused);
@@ -67,15 +95,31 @@ export function useRecapMusic(
   }, [muted]);
 
   // A new slide's song takes over; the same song goes on playing.
-  const played = useRef<number | null>(null);
+  const played = useRef<string | null>(null);
   useEffect(() => {
-    if (row === null || row.id === played.current) return;
-    played.current = row.id;
+    if (row === null) {
+      if (loan.current === null) return;
+      played.current = null;
+      runAfter(
+        steps,
+        Effect.gen(function* () {
+          const lent = loan.current;
+          loan.current = null;
+          if (lent !== null) yield* lent.giveBack;
+        }),
+      );
+      return;
+    }
+    const id = row.source === "library" ? String(row.track.id) : ytTrackId(row.song.videoId);
+    if (id === played.current) return;
+    played.current = id;
     runAfter(
       steps,
       Effect.gen(function* () {
         loan.current ??= yield* (yield* Queue).borrow;
-        yield* loan.current.play(toQueueTrack(row));
+        const track =
+          row.source === "library" ? toQueueTrack(row.track) : yield* ytQueueTrack(row.song);
+        yield* loan.current.play(track);
         // Held before the song could start (while the Recap loaded): it waits, paused.
         if (held.current) yield* (yield* Player).pause;
       }),
