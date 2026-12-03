@@ -394,6 +394,7 @@ import {
   selectPlaylistEntries,
   selectPlaylistGraveyard,
   selectPlaylistMenuFacts,
+  type OpenedPlaylist,
   markPlaylistsLinked,
   selectPlaylistEntriesRevision,
   selectPlaylistLinkRevisions,
@@ -1926,6 +1927,31 @@ const make = Effect.gen(function* () {
       (db) =>
         readPlaylistOpening(db, id, scope),
   );
+  const playlistOpeningSummaryReads = new Map<
+    string,
+    {
+      opened: OpenedPlaylist | null;
+      read: (db: LibraryDatabase) => ReturnType<typeof finishPlaylistOpening>;
+    }
+  >();
+  const playlistOpeningSummaryRead = (
+    id: number,
+    scope: TrackScope | undefined,
+    opened: OpenedPlaylist | null,
+  ): ((db: LibraryDatabase) => ReturnType<typeof finishPlaylistOpening>) => {
+    const key = `${id}:${scope}`;
+    let kept = playlistOpeningSummaryReads.get(key);
+    if (kept === undefined) {
+      kept = {
+        opened,
+        read: (db) => finishPlaylistOpening(db, kept!.opened),
+      };
+      playlistOpeningSummaryReads.set(key, kept);
+      if (playlistOpeningSummaryReads.size > 8)
+        playlistOpeningSummaryReads.delete(playlistOpeningSummaryReads.keys().next().value!);
+    } else kept.opened = opened;
+    return kept.read;
+  };
   // The Library's credits and their splitter, kept between saves.
   const splits = creditSplits();
   // Every write on this connection and others, as SQLite counts them: a scan's cleanup
@@ -2431,10 +2457,8 @@ const make = Effect.gen(function* () {
           playlistOpeningSteps,
         ),
         (opened) =>
-          attempt(
-            "open the playlist",
-            (db) => finishPlaylistOpening(db, opened),
-            (result) => (result === null ? 0 : 1 + result.items.length),
+          attempt("open the playlist", playlistOpeningSummaryRead(id, scope, opened), (result) =>
+            result === null ? 0 : 1 + result.items.length,
           ),
       ),
 

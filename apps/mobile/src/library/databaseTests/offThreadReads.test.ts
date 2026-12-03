@@ -148,6 +148,24 @@ const traceAsync = async <A>(
   return { result: await promise, mainStatements: queries.length - stamps };
 };
 
+test("reopening a playlist reuses its reads through the off-thread replay (#1672)", async () => {
+  const fixture = await createFastAgainFixture();
+  try {
+    const store = await loadLibraryStore(root, fixture.db, { offThreadReads: true });
+    const first = await traceAsync(fixture.db, () =>
+      Effect.runPromise(store.getPlaylist(fixture.playlistId)),
+    );
+    const second = await traceAsync(fixture.db, () =>
+      Effect.runPromise(store.getPlaylist(fixture.playlistId)),
+    );
+    assert.deepEqual(second.result, first.result);
+    assert.equal(first.mainStatements, 0);
+    assert.equal(second.mainStatements, 0);
+  } finally {
+    fixture.close();
+  }
+});
+
 test("a read after a write sees it, and reads stay in the order they were asked", async () => {
   const fixture = await createFastAgainFixture();
   try {
