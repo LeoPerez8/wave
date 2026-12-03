@@ -13,22 +13,17 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { type PublishedRelease, publishedIn } from "./changes.ts";
-
-const RELEASE = /^v(\d+)\.(\d+)\.(\d+)(-ti)?$/;
+import { byVersion, parseRelease, type Release } from "./previous-tag.ts";
 
 /** How many of the channel's tags before the commit's are looked at. */
 const WITHIN = 20;
 
-type Release = { tag: string; numbers: readonly [number, number, number] };
-
 const parse = (tag: string, ti: boolean): Release | undefined => {
-  const parts = RELEASE.exec(tag);
-  if (!parts || (parts[4] !== undefined) !== ti) return undefined;
-  return { tag, numbers: [Number(parts[1]), Number(parts[2]), Number(parts[3])] };
+  const release = parseRelease(tag);
+  return release?.ti === ti ? release : undefined;
 };
 
-const older = (a: Release, b: Release) =>
-  a.numbers[0] - b.numbers[0] || a.numbers[1] - b.numbers[1] || a.numbers[2] - b.numbers[2];
+const older = byVersion;
 
 /**
  * The channel's tags in the commit's history, its own left out, whose notes are owed, oldest

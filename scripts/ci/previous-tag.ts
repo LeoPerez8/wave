@@ -8,16 +8,18 @@ import { fileURLToPath } from "node:url";
 
 const RELEASE = /^v(\d+)\.(\d+)\.(\d+)(-ti)?$/;
 
-type Release = { tag: string; numbers: readonly [number, number, number]; ti: boolean };
+export type Release = { tag: string; numbers: readonly [number, number, number]; ti: boolean };
 
-const parse = (tag: string): Release | undefined => {
+/** A release tag's version numbers and channel, or nothing for any other tag. */
+export const parseRelease = (tag: string): Release | undefined => {
   const parts = RELEASE.exec(tag);
   if (!parts) return undefined;
   const numbers = [Number(parts[1]), Number(parts[2]), Number(parts[3])] as const;
   return { tag, numbers, ti: parts[4] !== undefined };
 };
 
-const newer = (a: Release, b: Release) =>
+/** Orders releases by version, oldest first. */
+export const byVersion = (a: Pick<Release, "numbers">, b: Pick<Release, "numbers">) =>
   a.numbers[0] - b.numbers[0] || a.numbers[1] - b.numbers[1] || a.numbers[2] - b.numbers[2];
 
 /**
@@ -35,8 +37,8 @@ export const previousTag = (commit: {
   const own = new Set(commit.own);
   const releases = commit.tags
     .filter((tag) => !own.has(tag))
-    .flatMap((tag) => parse(tag) ?? [])
-    .toSorted((a, b) => newer(b, a));
+    .flatMap((tag) => parseRelease(tag) ?? [])
+    .toSorted((a, b) => byVersion(b, a));
   const newest = (ti: boolean) => releases.find((release) => release.ti === ti)?.tag;
   return (commit.channel === "ti" ? newest(true) : undefined) ?? newest(false);
 };
