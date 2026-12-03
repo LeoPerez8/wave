@@ -51,7 +51,14 @@ export const SLOW_RENDER_MS = 30;
 /** A screen or section's render span in a navigation's window (`useRenderCost` in the app). */
 export interface TimingRender {
   readonly name: string;
+  /** Total render plus commit span, retained for older callers and thresholding. */
   readonly durationMs: number;
+  /** Component-tree render time when the caller can mark its end. */
+  readonly renderMs?: number;
+  /** Commit work after the component-tree render ended. */
+  readonly commitMs?: number;
+  /** Props that changed and caused a hidden tab to render. */
+  readonly cause?: string;
   /** When it began, after the step's zero (the lift, #1600). */
   readonly offsetMs: number;
 }
@@ -222,7 +229,11 @@ const rendersText = (renders: readonly TimingRender[] | undefined): string => {
   const names = sorted
     .map(
       (render) =>
-        `${render.name} ${timingDuration(render.durationMs)} at +${timingDuration(render.offsetMs)}`,
+        `${render.name} ${
+          render.renderMs === undefined || render.commitMs === undefined
+            ? timingDuration(render.durationMs)
+            : `render ${timingDuration(render.renderMs)} + commit ${timingDuration(render.commitMs)}`
+        } at +${timingDuration(render.offsetMs)}${render.cause === undefined ? "" : ` (${render.cause})`}`,
     )
     .join(", ");
   return `; renders over ${SLOW_RENDER_MS} ms: ${names}`;

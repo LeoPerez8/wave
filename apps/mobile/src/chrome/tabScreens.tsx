@@ -322,7 +322,24 @@ function HeldRootState({ children }: { children: ReactNode }) {
   return <RootNavigationStateContext value={value}>{children}</RootNavigationStateContext>;
 }
 
-type TabContentProps = { name: string; descriptor: TabDescriptor; childState: unknown };
+type TabContentProps = {
+  name: string;
+  descriptor: TabDescriptor;
+  childState: unknown;
+  focused: boolean;
+};
+
+const pendingTabRenderCause = new WeakMap<object, string>();
+
+const changedOptions = (previous: object, next: object): string[] => {
+  const changes: string[] = [];
+  for (const key of Object.keys(previous))
+    if (!Object.hasOwn(next, key) || !Object.is(previous[key as never], next[key as never]))
+      changes.push(`options.${key}`);
+  for (const key of Object.keys(next))
+    if (!Object.hasOwn(previous, key)) changes.push(`options.${key}`);
+  return changes;
+};
 
 /**
  * A kept tab's content, rendered again only when its route, nested state, navigation or
@@ -336,22 +353,41 @@ type TabContentProps = { name: string; descriptor: TabDescriptor; childState: un
  */
 const TabContent = memo(
   function TabContent({ name, descriptor }: TabContentProps) {
+    const cause = pendingTabRenderCause.get(descriptor);
+    useLayoutEffect(() => {
+      pendingTabRenderCause.delete(descriptor);
+    });
     return (
       <HeldRootState>
         <ScreenKey value={descriptor.route.key}>
           <PageGradientScope>
-            <RenderCost name={`tab:${name}`}>{descriptor.render()}</RenderCost>
+            <RenderCost name={`tab:${name}`} cause={cause}>
+              {descriptor.render()}
+            </RenderCost>
           </PageGradientScope>
         </ScreenKey>
       </HeldRootState>
     );
   },
-  (previous, next) =>
-    previous.name === next.name &&
-    previous.childState === next.childState &&
-    previous.descriptor.route === next.descriptor.route &&
-    previous.descriptor.navigation === next.descriptor.navigation &&
-    sameOptions(previous.descriptor.options, next.descriptor.options),
+  (previous, next) => {
+    const changes: string[] = [];
+    if (previous.name !== next.name) changes.push("name");
+    if (previous.childState !== next.childState) changes.push("nested route state");
+    if (previous.descriptor.route !== next.descriptor.route) {
+      const before = previous.descriptor.route;
+      const after = next.descriptor.route;
+      if (before.key !== after.key) changes.push("route.key");
+      if (before.name !== after.name) changes.push("route.name");
+      if (!Object.is(before.params, after.params)) changes.push("route.params");
+      if (changes.length === 0) changes.push("route descriptor");
+    }
+    if (previous.descriptor.navigation !== next.descriptor.navigation) changes.push("navigation");
+    if (!sameOptions(previous.descriptor.options, next.descriptor.options))
+      changes.push(...changedOptions(previous.descriptor.options, next.descriptor.options));
+    if (changes.length === 0) return true;
+    if (!next.focused) pendingTabRenderCause.set(next.descriptor, `changed ${changes.join(", ")}`);
+    return false;
+  },
 );
 
 /**
@@ -379,6 +415,7 @@ export const renderTabScreens =
           name={name}
           descriptor={descriptor}
           childState={childStateOf(descriptor.route)}
+          focused={isFocused}
         />
       );
       return (
@@ -412,7 +449,12 @@ export const renderTabScreens =
       accessibilityElementsHidden: overlaid,
     } as const;
     const tabContent = (
-      <TabContent name={name} descriptor={descriptor} childState={childStateOf(descriptor.route)} />
+      <TabContent
+        name={name}
+        descriptor={descriptor}
+        childState={childStateOf(descriptor.route)}
+        focused={isFocused}
+      />
     );
     // In the native container (the other tabs detach), a screen can't take touches' choice: an
     // overlaid Home is hidden by a view inside it, there whether it shows or not.
