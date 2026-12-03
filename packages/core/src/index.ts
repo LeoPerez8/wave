@@ -3432,7 +3432,7 @@ export * from "./followArtistSearch.ts";
 export * from "./followSuggestions.ts";
 
 export { releaseTitle } from "./ytArtist.ts";
-export { formatNumber, formatTime, formatDate } from "./formatting.ts";
+export { formatNumber, formatTime, formatDate, formatDateParts } from "./formatting.ts";
 export { showCardDate } from "./showCard.ts";
 export type { ShowCardDate } from "./showCard.ts";
 export * from "./homeFollow.ts";

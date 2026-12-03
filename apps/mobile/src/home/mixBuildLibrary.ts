@@ -1,11 +1,5 @@
 /** Mix builds use a completed index or direct local seed reads on a cold start. */
-import {
-  EVERY_PLAY,
-  rankEntityPlaysSteps,
-  type PlayedSeedArtist,
-  type YtAlbumSong,
-  type YtSong,
-} from "@wave/core";
+import { EVERY_PLAY, type PlayedSeedArtist, type YtAlbumSong, type YtSong } from "@wave/core";
 import * as Effect from "effect/Effect";
 import type { LibraryStore } from "../library/LibraryStore.ts";
 import type { ArtistRow, SongRow } from "@wave/client";
@@ -24,7 +18,7 @@ export const readMixBuildLibrary = (
     | "mixArtists"
     | "countedPlays"
     | "streamedLibraryPlays"
-    | "playedEntityTotals"
+    | "playedArtistTotals"
     | "matchingSongs"
   > & {
     /** Which of these videos the owner knows: the hits only (`LibraryStore.knownAmong`, #1583). */
@@ -50,8 +44,7 @@ export const readMixBuildLibrary = (
       if (songIds.has(id)) counts.set(id, (counts.get(id) ?? 0) + plays);
     // The artists Stats ranks, streamed credits and artists only streamed included: of every
     // play, one unchanging read, not all time up to a now that changes every run (#1589).
-    const played = yield* store.playedEntityTotals(EVERY_PLAY);
-    const ranked = yield* runSteps(rankEntityPlaysSteps(played.artists, 20), between);
+    const ranked = yield* store.playedArtistTotals(EVERY_PLAY, 20);
     const byId = new Map(artists.map((artist) => [artist.id, artist]));
     // The radios' videos the owner knows, asked of SQL as each radio is matched (#1583).
     const videos = new Set<string>();

@@ -1358,6 +1358,7 @@ export class LibraryStore extends Context.Service<
     /** `playedEntityTotals`' artists alone, without reading albums. */
     readonly playedArtistTotals: (
       window: StatsWindow,
+      limit?: number,
     ) => Effect.Effect<PlayedEntityTotals["artists"], LibraryStoreError>;
     /** What the owner keeps (Library songs and playlists), for a light listener's follow suggestions. */
     readonly keptArtistSongs: Effect.Effect<KeptSongs<PlayedArtist>, LibraryStoreError>;
@@ -1904,7 +1905,11 @@ const make = Effect.gen(function* () {
     return (input: I): ((db: LibraryDatabase) => A) => {
       const key = keyOf(input);
       const kept = made.get(key);
-      if (kept !== undefined) return kept;
+      if (kept !== undefined) {
+        made.delete(key);
+        made.set(key, kept);
+        return kept;
+      }
       const read = make(input);
       made.set(key, read);
       if (made.size > 8) made.delete(made.keys().next().value!);
@@ -1917,9 +1922,43 @@ const make = Effect.gen(function* () {
     (window: StatsWindow) => (db) => playedTotalsRead(db, window, true),
   );
   const playedArtistsRead = keptReads(
-    windowKey,
-    (window: StatsWindow) => (db) => playedTotalsRead(db, window, false),
+    ({ window, limit }: { readonly window: StatsWindow; readonly limit?: number }) =>
+      `${windowKey(window)}:${limit ?? "all"}`,
+    ({ window, limit }) =>
+      (db) =>
+        playedTotalsRead(db, window, false, limit),
   );
+  const playedTotalsCache = new Map<string, PlayedEntityTotals>();
+  const memoizedPlayedTotals = (
+    window: StatsWindow,
+    withAlbums: boolean,
+    artistLimit?: number,
+  ): Effect.Effect<PlayedEntityTotals, LibraryStoreError> => {
+    const key = `${windowKey(window)}:${writes()}:${withAlbums}:${artistLimit ?? "all"}`;
+    const cached = playedTotalsCache.get(key);
+    if (cached !== undefined) {
+      playedTotalsCache.delete(key);
+      playedTotalsCache.set(key, cached);
+      return Effect.succeed(cached);
+    }
+    const read = withAlbums
+      ? playedEntitiesRead(window)
+      : playedArtistsRead({ window, limit: artistLimit });
+    return Effect.map(
+      attemptStepped(
+        withAlbums ? "sum up played albums and artists" : "sum up played artists",
+        PLAY_TOTALS_FALLBACK,
+        read,
+        playedTotalsSteps,
+      ),
+      (totals) => {
+        playedTotalsCache.set(key, totals);
+        if (playedTotalsCache.size > 8)
+          playedTotalsCache.delete(playedTotalsCache.keys().next().value!);
+        return totals;
+      },
+    );
+  };
   const playlistOpeningRead = keptReads(
     ({ id, scope }: { readonly id: number; readonly scope: TrackScope | undefined }) =>
       `${id}:${scope}`,
@@ -2670,23 +2709,9 @@ const make = Effect.gen(function* () {
       ),
 
     // While the kept totals settle these sum the history: the summing runs in steps.
-    playedEntityTotals: (window) =>
-      attemptStepped(
-        "sum up played albums and artists",
-        PLAY_TOTALS_FALLBACK,
-        playedEntitiesRead(window),
-        playedTotalsSteps,
-      ),
-    playedArtistTotals: (window) =>
-      Effect.map(
-        attemptStepped(
-          "sum up played artists",
-          PLAY_TOTALS_FALLBACK,
-          playedArtistsRead(window),
-          playedTotalsSteps,
-        ),
-        (totals) => totals.artists,
-      ),
+    playedEntityTotals: (window) => memoizedPlayedTotals(window, true),
+    playedArtistTotals: (window, limit) =>
+      Effect.map(memoizedPlayedTotals(window, false, limit), (totals) => totals.artists),
     keptArtistSongs: attempt("read the artists of kept songs", (db) => keptArtistSongs(db)),
     streamedLibraryPlays: attempt("sum up the Library songs' streamed plays", (db) =>
       streamedLibraryPlays(db),
