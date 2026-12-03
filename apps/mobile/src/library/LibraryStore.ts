@@ -1928,6 +1928,10 @@ const make = Effect.gen(function* () {
       (db) =>
         playedTotalsRead(db, window, false, limit),
   );
+  // Totals kept per UTC day of the window and per database write: a new play is a write, so it
+  // is summed with the real now; between writes the same day's window ends where the last one did.
+  const windowDayKey = (window: StatsWindow) =>
+    `${window.from === null ? "all" : Math.floor(window.from / 86_400_000)}:${Math.floor(window.to / 86_400_000)}`;
   const playedTotalsCache = new Map<string, PlayedEntityTotals>();
   const memoizedPlayedTotals = (
     window: StatsWindow,
@@ -1935,7 +1939,7 @@ const make = Effect.gen(function* () {
     artistLimit?: number,
   ): Effect.Effect<PlayedEntityTotals, LibraryStoreError> =>
     Effect.suspend(() => {
-      const key = `${windowKey(window)}:${writesNow()}:${withAlbums}:${artistLimit ?? "all"}`;
+      const key = `${windowDayKey(window)}:${writesNow()}:${withAlbums}:${artistLimit ?? "all"}`;
       const cached = playedTotalsCache.get(key);
       if (cached !== undefined) {
         playedTotalsCache.delete(key);
