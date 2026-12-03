@@ -15,6 +15,7 @@ import {
   settleUnsearchedEntries,
 } from "./playlists.ts";
 import { applyPulledPage, selectUnpushed } from "./syncRows.ts";
+import * as schema from "./schema.ts";
 import { addTrack, openTestDatabase, traceQueries } from "./testDatabase.ts";
 
 test("a new phone receives removed songs and later receives their Graveyard restore", async () => {
@@ -259,6 +260,33 @@ test("a playlist has a Graveyard only while a song removed by hand is still out 
   assert.equal(selectPlaylistHasGraveyard(db, playlistId), false);
 });
 
+test("a re-added song with an unfilled match title is not offered in the Graveyard", async () => {
+  const db = await openTestDatabase();
+  const { playlistId } = createPlaylist(db, "Drive", [listed("A")], 100);
+  const original = selectPlaylistEntries(db, playlistId)[0]!;
+  removePlaylistItems(db, playlistId, [original.itemId], 200);
+  appendPlaylistSongs(db, playlistId, [listed("A")], 300);
+  db.update(schema.playlistItems).set({ matchTitle: null }).run();
+
+  assert.deepEqual(selectPlaylistGraveyard(db, playlistId), []);
+  assert.equal(selectPlaylistHasGraveyard(db, playlistId), false);
+
+  const trackId = addTrack(db, { title: "B", artist: "Radiohead" });
+  const { playlistId: libraryPlaylistId } = createPlaylist(
+    db,
+    "Library",
+    [{ source: "library", trackId }],
+    100,
+  );
+  const libraryEntry = selectPlaylistEntries(db, libraryPlaylistId)[0]!;
+  removePlaylistItems(db, libraryPlaylistId, [libraryEntry.itemId], 200);
+  appendPlaylistSongs(db, libraryPlaylistId, [{ source: "library", trackId }], 300);
+  db.update(schema.tracks).set({ matchTitle: null }).run();
+
+  assert.deepEqual(selectPlaylistGraveyard(db, libraryPlaylistId), []);
+  assert.equal(selectPlaylistHasGraveyard(db, libraryPlaylistId), false);
+});
+
 test("a playlist's menu reads whether it has a Graveyard and anything to download in one go (#1644)", async () => {
   const db = await openTestDatabase();
   const trackId = addTrack(db, { title: "Airbag", artist: "Radiohead" });
@@ -300,4 +328,24 @@ test("a large playlist's Graveyard fact is decided from its removed songs and ma
   );
   appendPlaylistSongs(db, playlistId, [listed("Song 500")], 300);
   assert.equal(selectPlaylistHasGraveyard(db, playlistId), false);
+});
+
+test("a large Graveyard lookup keeps its SQLite bind count fixed", async () => {
+  const db = await openTestDatabase();
+  const songs = Array.from({ length: 1_100 }, (_, index) => listed(`Removed ${index}`));
+  const { playlistId } = createPlaylist(db, "Large", songs, 100);
+  removePlaylistItems(
+    db,
+    playlistId,
+    selectPlaylistEntries(db, playlistId).map((entry) => entry.itemId),
+    200,
+  );
+
+  const { result, queries } = traceQueries(db, () => selectPlaylistHasGraveyard(db, playlistId));
+  assert.equal(result, true);
+  assert.ok(queries.length > 0);
+  assert.ok(
+    queries.every((query) => (query.sql.match(/\?/g) ?? []).length < 20),
+    "large title and row sets are passed as JSON instead of individual bind variables",
+  );
 });

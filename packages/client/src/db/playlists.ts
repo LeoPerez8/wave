@@ -119,7 +119,9 @@ const playlistTracks = (
       and(
         eq(playlistItems.playlistId, playlistId),
         eq(playlistItems.deleted, removed),
-        itemIds === undefined ? undefined : inArray(playlistItems.id, [...itemIds]),
+        itemIds === undefined
+          ? undefined
+          : sql`${playlistItems.id} IN (SELECT value FROM json_each(${JSON.stringify(itemIds)}))`,
       ),
     )
     .all();
@@ -2161,8 +2163,8 @@ export const selectPlaylistGraveyard = (
 
 /**
  * Whether the Graveyard has a row (#1641): read removed entries, then only live entries with a
- * matching indexed title to rule out songs already added back. A large playlist's other entries
- * are not read for its menu facts.
+ * matching indexed title or an unfilled title to rule out songs already added back. A large
+ * playlist's other entries are not read once their titles are filled.
  */
 export const selectPlaylistHasGraveyard = (db: LibraryDatabase, playlistId: number): boolean => {
   const removed = removedEntries(db, playlistId);
@@ -2175,12 +2177,6 @@ export const selectPlaylistHasGraveyard = (db: LibraryDatabase, playlistId: numb
       ),
     ),
   ];
-  const trackIds = db
-    .select({ id: schema.tracks.id })
-    .from(schema.tracks)
-    .where(inArray(schema.tracks.matchTitle, titles))
-    .all()
-    .map(({ id }) => id);
   const rows = db
     .select()
     .from(playlistItems)
@@ -2189,8 +2185,13 @@ export const selectPlaylistHasGraveyard = (db: LibraryDatabase, playlistId: numb
         eq(playlistItems.playlistId, playlistId),
         live,
         or(
-          inArray(playlistItems.matchTitle, titles),
-          ...(trackIds.length === 0 ? [] : [inArray(playlistItems.trackId, trackIds)]),
+          sql`${playlistItems.matchTitle} IN (SELECT value FROM json_each(${JSON.stringify(titles)}))`,
+          isNull(playlistItems.matchTitle),
+          sql`${playlistItems.trackId} IN (
+            SELECT id FROM tracks
+            WHERE match_title IN (SELECT value FROM json_each(${JSON.stringify(titles)}))
+              OR match_title IS NULL
+          )`,
         ),
       ),
     )
