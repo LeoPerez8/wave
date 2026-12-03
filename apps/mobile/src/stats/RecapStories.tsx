@@ -56,6 +56,7 @@ import { RecapSharePreview } from "./RecapShare";
 import type { LoadedRecap, LoadedRecapSlide, Ranked, StatsSong } from "./Stats";
 import { useRecapMusic } from "./recapMusic";
 import { useRecapGestures } from "./recapGestures";
+import { recapChromeHidden } from "./recapChrome";
 
 /** A tap on the screen's left third goes back; anywhere else goes forward. */
 const BACK_ZONE = 1 / 3;
@@ -65,6 +66,7 @@ const HOLD_MS = 200;
 const CLOSE_DRAG = 120;
 const CLOSE_VELOCITY = 800;
 const DRAG_SLOP = 12;
+const CHROME_FADE_MS = 180;
 const SPRING = { damping: 24, stiffness: 260 } as const;
 
 /** A slide's lines rise into place one after another. */
@@ -626,19 +628,31 @@ export function RecapStories({
   /** The slide's share preview is open: the stories and their music wait under it. */
   const [sharing, setSharing] = useState(false);
   const paused = held || sharing || readerPaused;
+  const chromeHidden = recapChromeHidden({ held, sharing, readerPaused });
   /** Goes up each time back restarts a slide, so its timer and entrance start again. */
   const [restarts, setRestarts] = useState(0);
   const progress = useSharedValue(0);
+  const chromeOpacity = useSharedValue(1);
   const offset = useSharedValue(0);
   const width = useRef(1);
   const closed = useRef(false);
   const count = recap?.slides.length ?? 0;
+  const reduceMotion = useReducedMotion();
   useRecapMusic(recap, index, paused);
   const slide = recap?.slides[index];
   // While the Recap loads (or when there's none), the viewer sits on grey.
   const backdrop = useThemeColor(`recap-${slide === undefined ? "grey" : BACKDROP[slide.kind]}`);
   const ink = useThemeColor("on-recap");
   const closeShare = useCallback(() => setSharing(false), []);
+
+  useEffect(() => {
+    chromeOpacity.set(
+      withTiming(chromeHidden ? 0 : 1, {
+        duration: reduceMotion ? 0 : CHROME_FADE_MS,
+        reduceMotion: ReduceMotion.Never,
+      }),
+    );
+  }, [chromeHidden, chromeOpacity, reduceMotion]);
 
   const close = useCallback(() => {
     if (closed.current) return;
@@ -740,6 +754,7 @@ export function RecapStories({
     transform: [{ translateY: offset.get() }],
     borderRadius: Math.min(offset.get() / 4, 24),
   }));
+  const chromeStyle = useAnimatedStyle(() => ({ opacity: chromeOpacity.get() }));
 
   return (
     <View className="flex-1 bg-background">
@@ -753,60 +768,67 @@ export function RecapStories({
           width.current = event.nativeEvent.layout.width;
         }}
       >
-        <View className="flex-row" style={{ gap: CELL / 2, paddingHorizontal: CELL }}>
-          {recap?.slides.map((_, bar) => (
-            <ProgressBar key={bar} bar={bar} index={index} progress={progress} />
-          ))}
-        </View>
-        <View
-          className="flex-row items-center justify-between"
-          style={{ paddingLeft: grid.margin, paddingRight: CELL / 2 }}
+        <Animated.View
+          style={chromeStyle}
+          pointerEvents={chromeHidden ? "none" : "auto"}
+          accessibilityElementsHidden={chromeHidden}
+          importantForAccessibility={chromeHidden ? "no-hide-descendants" : "auto"}
         >
-          <Text
-            accessibilityRole="header"
-            accessibilityLabel={
-              recap == null
-                ? strings.recap.recap
-                : strings.recap.slidePosition(recap.period, index + 1, count)
-            }
-            accessibilityValue={{ text: paused ? strings.recap.paused : strings.recap.playing }}
-            accessibilityActions={
-              count === 0
-                ? []
-                : [
-                    { name: "previousSlide", label: strings.recap.previousSlide },
-                    { name: "nextSlide", label: strings.recap.nextSlide },
-                    {
-                      name: "togglePause",
-                      label: readerPaused
-                        ? strings.recap.resumeStories
-                        : strings.recap.pauseStories,
-                    },
-                  ]
-            }
-            onAccessibilityAction={({ nativeEvent: { actionName } }) => {
-              if (actionName === "previousSlide") back();
-              if (actionName === "nextSlide") forward();
-              if (actionName === "togglePause") setReaderPaused((value) => !value);
-            }}
-            numberOfLines={1}
-            className="flex-1 font-sans text-subheadline font-semibold text-on-recap"
+          <View className="flex-row" style={{ gap: CELL / 2, paddingHorizontal: CELL }}>
+            {recap?.slides.map((_, bar) => (
+              <ProgressBar key={bar} bar={bar} index={index} progress={progress} />
+            ))}
+          </View>
+          <View
+            className="flex-row items-center justify-between"
+            style={{ paddingLeft: grid.margin, paddingRight: CELL / 2 }}
           >
-            {recap == null ? "" : recapTitle(recap.period, strings)}
-          </Text>
-          {recap !== null && recap !== undefined && slide !== undefined && (
-            <IconButton
-              label={strings.recap.shareSlide}
-              onPress={() => setSharing(true)}
-              depth={0.04}
+            <Text
+              accessibilityRole="header"
+              accessibilityLabel={
+                recap == null
+                  ? strings.recap.recap
+                  : strings.recap.slidePosition(recap.period, index + 1, count)
+              }
+              accessibilityValue={{ text: paused ? strings.recap.paused : strings.recap.playing }}
+              accessibilityActions={
+                count === 0
+                  ? []
+                  : [
+                      { name: "previousSlide", label: strings.recap.previousSlide },
+                      { name: "nextSlide", label: strings.recap.nextSlide },
+                      {
+                        name: "togglePause",
+                        label: readerPaused
+                          ? strings.recap.resumeStories
+                          : strings.recap.pauseStories,
+                      },
+                    ]
+              }
+              onAccessibilityAction={({ nativeEvent: { actionName } }) => {
+                if (actionName === "previousSlide") back();
+                if (actionName === "nextSlide") forward();
+                if (actionName === "togglePause") setReaderPaused((value) => !value);
+              }}
+              numberOfLines={1}
+              className="flex-1 font-sans text-subheadline font-semibold text-on-recap"
             >
-              <IconShare3 size={24} color={ink} strokeWidth={1.5} />
+              {recap == null ? "" : recapTitle(recap.period, strings)}
+            </Text>
+            {recap !== null && recap !== undefined && slide !== undefined && (
+              <IconButton
+                label={strings.recap.shareSlide}
+                onPress={() => setSharing(true)}
+                depth={0.04}
+              >
+                <IconShare3 size={24} color={ink} strokeWidth={1.5} />
+              </IconButton>
+            )}
+            <IconButton label={strings.recap.close} onPress={close} depth={0.04}>
+              <IconX size={24} color={ink} strokeWidth={1.5} />
             </IconButton>
-          )}
-          <IconButton label={strings.recap.close} onPress={close} depth={0.04}>
-            <IconX size={24} color={ink} strokeWidth={1.5} />
-          </IconButton>
-        </View>
+          </View>
+        </Animated.View>
         {/* The slide takes the taps, holds and drags; the close button above stays its own. */}
         <GestureDetector gesture={gesture}>
           <View
