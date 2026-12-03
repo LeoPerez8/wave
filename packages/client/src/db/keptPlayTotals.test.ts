@@ -511,9 +511,24 @@ test("top-N artist totals keep the full ranking order while kept and summed", as
     if (settled) {
       const limited = traceQueries(db, () => playedArtistTotals(db, window, 2));
       assert.deepEqual(limited.result, full.slice(0, 2));
-      assert.ok(limited.queries.some(({ sql: statement }) => /\bLIMIT\s+\?/u.test(statement)));
+      assert.ok(limited.queries.every(({ sql: statement }) => !/\bLIMIT\s+\?/u.test(statement)));
     }
   }
+});
+
+test("top-N artist totals fill the requested count after obsolete credits are filtered", async () => {
+  const { db } = await library();
+  settle(db);
+  const window = statsWindow("all", NOW);
+  const oldCredit = playedArtistTotals(db, window)[0]!;
+  const id = Number(oldCredit.id);
+  db.run(sql`DELETE FROM track_artists WHERE artist_id = ${id}`);
+  db.run(sql`DELETE FROM album_artists WHERE artist_id = ${id}`);
+  const full = playedArtistTotals(db, window);
+  assert.ok(full.length >= 2);
+  assert.ok(!full.some((artist) => artist.id === id));
+  assert.deepEqual(playedArtistTotals(db, window, 2), full.slice(0, 2));
+  assert.deepEqual(playedArtistTotals(db, window, Infinity), full);
 });
 
 /** How many steps `playedTotalsSteps` takes over [window]'s read. */

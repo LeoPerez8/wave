@@ -15,6 +15,7 @@ import {
   releaseTitle,
   sortKey,
   streamedCreditResolverSteps,
+  topEntityPlaysSteps,
   type CreditedPlayTotals,
   type KeptTotalsPlan,
   type SongPlayTotals,
@@ -806,14 +807,13 @@ export const creditedTotals = (
   db: LibraryDatabase,
   kind: CreditKind,
   plan: KeptTotalsPlan,
-  limit?: number,
 ): KeptTotal[] => {
-  const totals = creditedTotalsSql(kind, plan, limit);
+  const totals = creditedTotalsSql(kind, plan);
   return totals === null ? [] : db.all<KeptTotal>(totals);
 };
 
 /** `creditedTotals`' statement, for a reader that joins more to it; null when [plan] reads nothing. */
-const creditedTotalsSql = (kind: CreditKind, plan: KeptTotalsPlan, limit?: number): SQL | null => {
+const creditedTotalsSql = (kind: CreditKind, plan: KeptTotalsPlan): SQL | null => {
   const parts: SQL[] = [];
   const kept = (span: number, from: number, to: number) =>
     sql`SELECT entity, counted_plays, listened_ms, latest_play_at FROM credited_buckets
@@ -827,27 +827,11 @@ const creditedTotalsSql = (kind: CreditKind, plan: KeptTotalsPlan, limit?: numbe
       CROSS JOIN play_credits AS c ON c.song = ${sql.raw(songKeySql("e"))} AND c.kind = ${kind}
       WHERE e.counted AND e.started_at BETWEEN ${plays.from} AND ${plays.to}`);
   if (parts.length === 0) return null;
-  const totals = sql`WITH totals (entity, plays, listened, latest) AS (
+  return sql`WITH totals (entity, plays, listened, latest) AS (
       ${sql.join(parts, sql` UNION ALL `)})
     SELECT entity, sum(plays) AS "countedPlays", sum(listened) AS "listenedMs",
       max(latest) AS "latestPlayAt"
     FROM totals GROUP BY entity HAVING sum(plays) > 0`;
-  if (kind !== "artist" || limit === undefined) return totals;
-  const numericId = sql`ranked.entity GLOB '[0-9]*' AND ranked.entity NOT GLOB '*[^0-9]*'`;
-  return sql`WITH ranked AS (${totals})
-    SELECT ranked.entity AS entity, ranked."countedPlays", ranked."listenedMs", ranked."latestPlayAt"
-    FROM ranked
-    LEFT JOIN artists AS library_artist
-      ON ${numericId} AND library_artist.id = CAST(ranked.entity AS INTEGER)
-    LEFT JOIN played_entities AS online_artist
-      ON online_artist.kind = 'artist' AND online_artist.entity = ranked.entity
-    WHERE library_artist.id IS NOT NULL OR online_artist.entity IS NOT NULL
-    ORDER BY ranked."countedPlays" DESC, ranked."listenedMs" DESC, ranked."latestPlayAt" DESC,
-      CASE WHEN library_artist.id IS NOT NULL THEN library_artist.sort ELSE online_artist.sort_key END,
-      CASE WHEN ${numericId} THEN 0 ELSE 1 END,
-      CASE WHEN ${numericId} THEN CAST(ranked.entity AS INTEGER) ELSE 0 END,
-      ranked.entity
-    LIMIT ${Math.max(0, Math.floor(limit))}`;
 };
 
 const LIBRARY_ID = /^\d+$/u;
@@ -906,7 +890,7 @@ export const keptPlayedTotals = (
 ): PlayedEntityTotals | null => {
   if (!keptTotalsSettled(db)) return null;
   const plan = keptTotalsPlan(window);
-  const artistTotals = creditedTotals(db, "artist", plan, artistLimit);
+  const artistTotals = creditedTotals(db, "artist", plan);
   const artistIds = libraryIds(artistTotals);
   const artists = withItems<PlayedArtist>(
     artistTotals,
@@ -919,7 +903,14 @@ export const keptPlayedTotals = (
     (row) => (row as ArtistRow).sort,
     onlineEntities<PlayedArtist>(db, "artist", artistTotals),
   );
-  if (!withAlbums) return { albums: [], artists: rankEntityPlays(artists, Infinity) };
+  if (!withAlbums)
+    return {
+      albums: [],
+      artists:
+        artistLimit === undefined
+          ? rankEntityPlays(artists, Infinity)
+          : finishSteps(topEntityPlaysSteps(artists, artistLimit)),
+    };
   const albumTotals = creditedTotals(db, "album", plan);
   const albumIds = libraryIds(albumTotals);
   const albums = withItems<PlayedAlbum>(
@@ -938,7 +929,10 @@ export const keptPlayedTotals = (
   );
   return {
     albums: rankEntityPlays(albums, Infinity),
-    artists: rankEntityPlays(artists, Infinity),
+    artists:
+      artistLimit === undefined
+        ? rankEntityPlays(artists, Infinity)
+        : finishSteps(topEntityPlaysSteps(artists, artistLimit)),
   };
 };
 
