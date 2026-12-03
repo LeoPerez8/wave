@@ -3,18 +3,18 @@ import type { UnsearchedSong, YtAlbumSong } from "@wave/core";
 import type { SongRow } from "@wave/client";
 
 export interface RecapMusicSearchResult {
-  readonly slide: number;
   readonly trackId: number;
   readonly song: YtAlbumSong | null;
 }
 
-/** A completed lookup is playable only on the slide that requested it. */
-export const recapSearchedSongForSlide = (
+/**
+ * A completed lookup plays only while its song is the one on screen: a slide
+ * moved past before it finished doesn't start its song late.
+ */
+export const recapSearchedSong = (
   result: RecapMusicSearchResult | null,
-  slide: number,
   trackId: number,
-): YtAlbumSong | null =>
-  result?.slide === slide && result.trackId === trackId ? result.song : null;
+): YtAlbumSong | null => (result?.trackId === trackId ? result.song : null);
 
 /** A deleted Library song's search data, kept in the same shape as an unsearched entry. */
 export const recapUnsearchedSong = (track: SongRow): UnsearchedSong => ({

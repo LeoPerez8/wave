@@ -16,7 +16,7 @@ import type { YtMusic } from "@/ytmusic/YtMusic";
 import type { LoadedRecap, StatsSong } from "./Stats";
 import {
   createRecapMusicSearchCache,
-  recapSearchedSongForSlide,
+  recapSearchedSong,
   recapUnsearchedSong,
   type RecapMusicSearchResult,
 } from "./recapMusicSearch";
@@ -75,7 +75,7 @@ export function useRecapMusic(
   }
 
   const featuredMissing = useMemo(() => {
-    if (recap?.slides[index]?.kind !== "topSongs") return null;
+    if (recap === undefined || recap === null) return null;
     const song = recapSong(recap.slides, index, { playingBefore });
     return song?.item.source === "library" && !songHasFile(song.item.track)
       ? song.item.track
@@ -84,17 +84,17 @@ export function useRecapMusic(
   const [searched, setSearched] = useState<RecapMusicSearchResult | null>(null);
 
   // Search after the slide has rendered. The result is cached even if its slide has passed;
-  // the music row below only accepts it for the slide that asked, so it cannot start late.
+  // the music row below only takes it for the song on screen, so it cannot start late.
   useEffect(() => {
     if (featuredMissing === null || !ytMusicOn || !isOnline) return;
     let mounted = true;
     void searches.current!.search(featuredMissing).then((song) => {
-      if (mounted) setSearched({ slide: index, trackId: featuredMissing.id, song });
+      if (mounted) setSearched({ trackId: featuredMissing.id, song });
     });
     return () => {
       mounted = false;
     };
-  }, [featuredMissing, index, isOnline, ytMusicOn]);
+  }, [featuredMissing, isOnline, ytMusicOn]);
 
   const row = useMemo<RecapMusicSong | null>(() => {
     const song =
@@ -104,7 +104,7 @@ export function useRecapMusic(
     if (song === null) return null;
     if (song.item.source === "library") {
       if (!songHasFile(song.item.track)) {
-        const found = recapSearchedSongForSlide(searched, index, song.item.track.id);
+        const found = recapSearchedSong(searched, song.item.track.id);
         return found !== null &&
           recapSongPlayable("stream", {
             hasFile: false,

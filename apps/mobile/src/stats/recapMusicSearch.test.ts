@@ -6,7 +6,7 @@ import type { YtAlbumSong } from "@wave/core";
 
 import {
   createRecapMusicSearchCache,
-  recapSearchedSongForSlide,
+  recapSearchedSong,
   recapUnsearchedSong,
 } from "./recapMusicSearch.ts";
 
@@ -44,11 +44,11 @@ test("a Recap caches an empty or failed search as silent", async () => {
   assert.equal(searches, 1);
 });
 
-test("a lookup that finishes after its slide moved on cannot start that song late", () => {
+test("a lookup that finishes after the song on screen changed cannot start that song late", () => {
   const found = { videoId: "matched-video" } as YtAlbumSong;
-  assert.equal(recapSearchedSongForSlide({ slide: 3, trackId: 42, song: found }, 4, 42), null);
-  assert.equal(recapSearchedSongForSlide({ slide: 3, trackId: 42, song: found }, 3, 7), null);
-  assert.equal(recapSearchedSongForSlide({ slide: 3, trackId: 42, song: found }, 3, 42), found);
+  assert.equal(recapSearchedSong({ trackId: 42, song: found }, 7), null);
+  assert.equal(recapSearchedSong({ trackId: 42, song: found }, 42), found);
+  assert.equal(recapSearchedSong(null, 42), null);
 });
 
 test("a deleted Library song is searched by its title and artist as an unsearched entry is", () => {
