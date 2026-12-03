@@ -71,20 +71,17 @@ for (const cachedFinder of [false, true])
           mixArtists: Effect.succeed([artist]),
           countedPlays: () => Effect.succeed(new Map([[1, 10]])),
           streamedLibraryPlays: Effect.succeed(new Map()),
-          playedEntityTotals: () =>
-            Effect.succeed({
-              albums: [],
-              artists: [
-                {
-                  id: 1,
-                  item: artist,
-                  sortKey: "seed",
-                  countedPlays: 10,
-                  listenedMs: 1800000,
-                  latestPlayAt: 1,
-                },
-              ],
-            }),
+          playedArtistTotals: () =>
+            Effect.succeed([
+              {
+                id: 1,
+                item: artist,
+                sortKey: "seed",
+                countedPlays: 10,
+                listenedMs: 1800000,
+                latestPlayAt: 1,
+              },
+            ]),
           // Asked only of the radio's videos, each once (#1583).
           knownAmong: (videoIds) => {
             asked.push(...videoIds);
@@ -177,25 +174,22 @@ test("a cold build seeds from streamed plays as Stats ranks them", async () => {
         countedPlays: () => Effect.succeed(new Map([[1, 2]])),
         // Granite's downloaded video was streamed three times.
         streamedLibraryPlays: Effect.succeed(new Map([[1, 3]])),
-        playedEntityTotals: () =>
-          Effect.succeed({
-            albums: [],
-            artists: [
-              {
+        playedArtistTotals: () =>
+          Effect.succeed([
+            {
+              id: "artist:spiritbox",
+              item: {
                 id: "artist:spiritbox",
-                item: {
-                  id: "artist:spiritbox",
-                  name: "Spiritbox",
-                  online: true,
-                  thumbPath: null,
-                  artworkPath: null,
-                },
-                sortKey: "spiritbox",
-                ...totals(9),
+                name: "Spiritbox",
+                online: true,
+                thumbPath: null,
+                artworkPath: null,
               },
-              { id: 1, item: artist, sortKey: "sleep token", ...totals(5) },
-            ],
-          }),
+              sortKey: "spiritbox",
+              ...totals(9),
+            },
+            { id: 1, item: artist, sortKey: "sleep token", ...totals(5) },
+          ]),
         knownAmong: () => Effect.succeed([]),
         matchingSongs: (asked) => Effect.succeed(asked.map(() => null)),
       },
