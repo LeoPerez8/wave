@@ -183,6 +183,15 @@ export interface BackgroundWork {
   readonly menuPressEnded: () => void;
   /** Whether a tap's transition, or a finger down on a row with a menu, holds work now. */
   readonly transitionInFlight: () => boolean;
+  /** Whether a finger down on a row with a menu holds work now (its cap not yet passed). */
+  readonly menuPressHeld: () => boolean;
+  /**
+   * Runs [run] once no menu press holds work (`menuPressEnded`, or `menuPressCapMs` past its
+   * start), a tap's transition or not, on a turn of its own: for a background job's read whose
+   * answer arrived during the press (#1652). Each waiter gets its own turn, in the order asked.
+   * Returns the cancel.
+   */
+  readonly afterMenuPress: (run: () => void) => () => void;
   /**
    * Runs [run] on its own turn once no tap's transition is in flight and no menu press is held, the
    * quiet after a touch or not: for work that paces itself by frames.
@@ -236,6 +245,26 @@ export const createBackgroundWork = ({
   let cancelTransitionTimer: (() => void) | null = null;
   /** When the menu press held now stops holding work (its cap), or null with none. */
   let menuPressUntil: number | null = null;
+  const pressHeld = (): boolean => menuPressUntil !== null && now() < menuPressUntil;
+  const pressWaiters: (() => void)[] = [];
+  let cancelPressTimer: (() => void) | null = null;
+  /** Lets the reads waiting on a press go once none holds them, each on a turn of its own. */
+  const armPress = (): void => {
+    cancelPressTimer?.();
+    cancelPressTimer = null;
+    if (pressWaiters.length === 0) return;
+    const wait = pressHeld() ? menuPressUntil! - now() : 0;
+    cancelPressTimer = schedule(wait, () => {
+      cancelPressTimer = null;
+      if (pressHeld()) {
+        armPress();
+        return;
+      }
+      const [first, ...rest] = pressWaiters.splice(0);
+      for (const run of rest) schedule(0, run);
+      first?.();
+    });
+  };
   /** When the transition and the menu press stop holding work, whichever is later. */
   const heldUntil = (): number =>
     Math.max(transitionUntil ?? -Infinity, menuPressUntil ?? -Infinity);
@@ -410,14 +439,34 @@ export const createBackgroundWork = ({
       menuPressUntil = now() + limits.menuPressCapMs;
       arm();
       armTransition();
+      armPress();
     },
     menuPressEnded: () => {
       if (menuPressUntil === null) return;
       menuPressUntil = null;
       arm();
       armTransition();
+      armPress();
     },
     transitionInFlight: inFlight,
+    menuPressHeld: pressHeld,
+    afterMenuPress: (run) => {
+      let waiting = true;
+      const waiter = (): void => {
+        if (!waiting) return;
+        waiting = false;
+        run();
+      };
+      pressWaiters.push(waiter);
+      if (pressWaiters.length === 1) armPress();
+      return () => {
+        if (!waiting) return;
+        waiting = false;
+        const index = pressWaiters.indexOf(waiter);
+        if (index !== -1) pressWaiters.splice(index, 1);
+        if (pressWaiters.length === 0) armPress();
+      };
+    },
     afterTransition: (run) => {
       let waiting = true;
       const waiter = (): void => {

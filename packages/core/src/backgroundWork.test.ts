@@ -448,4 +448,39 @@ describe("background work waits while a finger is down on a row with a menu (#16
     advance(0);
     assert.deepEqual(ran, ["a@500", "b@500"]);
   });
+
+  test("a background read waits for the press alone, each on a task of its own", () => {
+    const { work, advance, ran, note } = setup();
+    assert.equal(work.menuPressHeld(), false);
+    // With no press, a read goes on at once: nothing to wait for.
+    work.transitionStarted();
+    assert.equal(work.menuPressHeld(), false, "a tap's transition doesn't hold reads");
+    work.transitionEnded();
+    work.menuPressStarted();
+    assert.equal(work.menuPressHeld(), true);
+    work.afterMenuPress(note("Home mix inputs"));
+    const cancel = work.afterMenuPress(note("cancelled"));
+    work.afterMenuPress(note("taste profile"));
+    cancel();
+    advance(300);
+    assert.deepEqual(ran, []);
+    work.menuPressEnded();
+    assert.equal(work.menuPressHeld(), false);
+    // Not inside the frame callback that ended the press: on the next turns, in order.
+    assert.deepEqual(ran, []);
+    advance(0);
+    assert.deepEqual(ran, ["Home mix inputs@300", "taste profile@300"]);
+  });
+
+  test("a press nobody ends holds background reads for menuPressCapMs at most", () => {
+    const { work, advance, ran, note } = setup();
+    work.menuPressStarted();
+    advance(1000);
+    work.afterMenuPress(note("Home mix inputs"));
+    advance(2999);
+    assert.deepEqual(ran, []);
+    advance(1);
+    assert.deepEqual(ran, ["Home mix inputs@4000"]);
+    assert.equal(work.menuPressHeld(), false);
+  });
 });

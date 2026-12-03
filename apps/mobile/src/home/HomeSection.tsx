@@ -41,6 +41,7 @@ import { openPlaylist, openStatsSeeAll, prefetchPlaylist } from "@/library/route
 import { songCount } from "@/library/TrackList";
 import type { PlayableSongRow } from "@wave/client";
 import { Crossfade } from "@/motion/Crossfade";
+import { menuLongPress } from "@/motion/menuLongPress";
 import { openPlaylistActions, openTrackActions } from "@/playback/ActionsMenu";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 import type { Ranked } from "@/stats/Stats";
@@ -824,10 +825,11 @@ function FromYourLibrary({ title, selection }: SectionProps) {
                 onLongPress={
                   selection.selecting
                     ? undefined
-                    : () =>
+                    : menuLongPress(() =>
                         openPlaylistActions(playlist, {
                           onSelect: selection.enabled ? () => selection.start(item) : undefined,
-                        })
+                        }),
+                      )
                 }
               />
             );
@@ -914,12 +916,13 @@ function CommunityPlaylists({ title, selection }: SectionProps) {
               onLongPress={
                 selection.selecting
                   ? undefined
-                  : () =>
+                  : menuLongPress(() =>
                       openHomePlaylistSelectMenu(
                         playlist.title,
                         strings.itemActions.labels.select,
                         () => selection.start(item),
-                      )
+                      ),
+                    )
               }
             />
           );

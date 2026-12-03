@@ -20,6 +20,7 @@ import { currentLocalisation, useLocalisation } from "@/localisation/localisatio
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import { showError } from "@/overlay/alert";
 import { openSelectOnlyMenu } from "@/overlay/selectOnlyMenu";
+import { menuLongPress } from "@/motion/menuLongPress";
 import { playPlaylist } from "@/playback/actions";
 import {
   openAlbumActions,
@@ -193,7 +194,7 @@ export function RecentlyPlayedShelf({
                 onLongPress={
                   selecting
                     ? undefined
-                    : () => openPlaylistActions(playlist, { onSelect: select(item) })
+                    : menuLongPress(() => openPlaylistActions(playlist, { onSelect: select(item) }))
                 }
               />
             );
@@ -215,8 +216,9 @@ export function RecentlyPlayedShelf({
                 onLongPress={
                   selecting || onSelect === undefined
                     ? undefined
-                    : () =>
-                        openSelectOnlyMenu(head.title, strings.itemActions.labels.select, onSelect)
+                    : menuLongPress(() =>
+                        openSelectOnlyMenu(head.title, strings.itemActions.labels.select, onSelect),
+                      )
                 }
               />
             );
@@ -238,13 +240,14 @@ export function RecentlyPlayedShelf({
                     : "online" in album
                       ? onSelect === undefined
                         ? undefined
-                        : () =>
+                        : menuLongPress(() =>
                             openSelectOnlyMenu(
                               album.title,
                               strings.itemActions.labels.select,
                               onSelect,
-                            )
-                      : () => openAlbumActions(album, { onSelect })
+                            ),
+                          )
+                      : menuLongPress(() => openAlbumActions(album, { onSelect }))
                 }
               />
             );
@@ -263,7 +266,7 @@ export function RecentlyPlayedShelf({
                 onLongPress={
                   selecting || "online" in artist || onSelect === undefined
                     ? undefined
-                    : () => openArtistActions(artist, { onSelect })
+                    : menuLongPress(() => openArtistActions(artist, { onSelect }))
                 }
               />
             );

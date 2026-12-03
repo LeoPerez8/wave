@@ -1,11 +1,13 @@
-import { lyricsScale } from "@wave/core";
+import { lyricsPinchScroll, lyricsScale, type LyricsPinchHold } from "@wave/core";
 import * as Haptics from "expo-haptics";
 import { useEffect, useMemo, type ReactNode } from "react";
 import { View } from "react-native";
 import { GestureDetector, useNativeGesture, usePinchGesture } from "react-native-gesture-handler";
 import Animated, {
   makeMutable,
+  measure,
   scrollTo,
+  useAnimatedRef,
   useAnimatedStyle,
   useScrollOffset,
   useSharedValue,
@@ -78,15 +80,32 @@ export function useLyricsScaleStyles(scale: SharedValue<number>) {
 
 export type LyricsScaleStyles = ReturnType<typeof useLyricsScaleStyles>;
 
-/** What holds still through a pinch: a point of the lyrics, and where on screen it stays. */
+/** What holds still through a pinch, where the lyrics last scrolled to, and the scale it started at. */
 interface Anchor {
-  readonly contentY: number;
-  readonly screenY: number;
-  /** The scale the pinch started at. */
+  readonly hold: LyricsPinchHold;
   readonly from: number;
-  /** The sung line is what holds still. */
+  /** The sung line is what holds still, its place measured as it's laid out ([LyricsPinchHold.at] is then relative to the scale mark). */
   readonly sung: boolean;
+  readonly scrolled: number;
 }
+
+/**
+ * The scale mark's height at 100%: a mark at the top of the lyrics as tall as
+ * this times the scale, so its height says what scale the laid-out lines are at.
+ */
+const MARK = 1000;
+const MARK_STYLE = { position: "absolute", top: 0, left: 0, width: 1 } as const;
+/** How many frames the lyrics keep the sung line in place once the fingers leave, at most. */
+const SETTLE_FRAMES = 60;
+
+/** A mark on the sung line, for a pinch to measure its place on the UI thread. */
+export const SUNG_MARK_STYLE = {
+  position: "absolute",
+  top: 0,
+  left: 0,
+  width: 1,
+  height: 1,
+} as const;
 
 const light = (): void => {
   void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -99,7 +118,10 @@ const light = (): void => {
  * fingers. Everything from [linesTop] down grows with the scale, and what's
  * above it (Genius's About card, the notes) doesn't, so the point's new place
  * is worked out on the UI thread each frame, and the lyrics scroll to keep it
- * put. Core's `lyricsScale` keeps the scale on its range and says when a
+ * put. Lines rewrap as they grow (#1659), so the sung line's place is
+ * measured each frame on [sungLine], a mark the sung line carries, against
+ * a mark whose height follows the scale the lines are laid out at; the
+ * scale only guesses the rest while the layout lags the fingers. Core's `lyricsScale` keeps the scale on its range and says when a
  * haptic fires. [onPinchStart] and [onPinchEnd] get whether the sung line
  * holds still (a Karaoke follow keeps going then); the size is kept when the
  * fingers leave.
@@ -114,6 +136,7 @@ export function PinchableLyrics({
   scale,
   scroll,
   sungTop,
+  sungLine = null,
   linesTop,
   onPinchStart,
   onPinchEnd,
@@ -123,6 +146,7 @@ export function PinchableLyrics({
   scale: SharedValue<number>;
   scroll: AnimatedRef<Animated.ScrollView>;
   sungTop: SharedValue<number> | null;
+  sungLine?: AnimatedRef<View> | null;
   linesTop: SharedValue<number>;
   onPinchStart?: (sung: boolean) => void;
   onPinchEnd?: (sung: boolean) => void;
@@ -140,36 +164,85 @@ export function PinchableLyrics({
     disableReanimated: true,
   });
 
+  const laid = useAnimatedRef<Animated.View>();
+  const laidStyle = useAnimatedStyle(() => ({ height: MARK * scale.get() }));
+  /** Frames since the fingers left, -1 while they're down. */
+  const released = useSharedValue(-1);
+
+  /** Where the sung line sits now from the scale mark, and the scale it's laid out at. */
+  const measureSung = (): { at: number; laidScale: number } | null => {
+    "worklet";
+    if (sungLine === null) return null;
+    const line = measure(sungLine);
+    const mark = measure(laid);
+    if (line === null || mark === null || mark.height <= 0) return null;
+    return { at: line.pageY - mark.pageY, laidScale: mark.height / MARK };
+  };
+
+  /** Scrolls the lyrics so the held point stays put; whether it's held at the laid-out size. */
+  const keepHeld = (held: Anchor): boolean => {
+    "worklet";
+    const now = held.sung ? measureSung() : null;
+    const at = now ?? { at: held.hold.at, laidScale: held.from };
+    const y = lyricsPinchScroll(held.hold, { ...at, scale: scale.get() });
+    if (Math.abs(y - held.scrolled) >= 0.5) {
+      scrollTo(scroll, 0, y, false);
+      anchor.set({ ...held, scrolled: y });
+      return false;
+    }
+    return now === null || Math.abs(now.laidScale - scale.get()) < 0.001;
+  };
+
+  // Each frame of the pinch and until the lines are laid out at its last size.
+  function follow(): void {
+    "worklet";
+    const held = anchor.get();
+    if (held === null) return;
+    const settled = keepHeld(held);
+    const since = released.get();
+    if (since >= 0) {
+      if (settled || since >= SETTLE_FRAMES) {
+        anchor.set(null);
+        return;
+      }
+      released.set(since + 1);
+    }
+    requestAnimationFrame(follow);
+  }
+
   const pinch = usePinchGesture({
     onUpdate: (event) => {
       "worklet";
       let held = anchor.get();
-      if (held === null) {
+      if (held === null || released.get() >= 0) {
         const top = offset.get();
         const sung = sungTop?.get() ?? -1;
         const sungShows = sung >= 0 && sung >= top && sung < top + viewHeight.get();
-        held = sungShows
-          ? { contentY: sung, screenY: sung - top, from: scale.get(), sung: true }
-          : { contentY: top + event.focalY, screenY: event.focalY, from: scale.get(), sung: false };
+        const measured = sungShows ? measureSung() : null;
+        const lines = linesTop.get();
+        // The sung line's place, from the scale mark when it's measured (the lines start as far above it).
+        const hold: LyricsPinchHold =
+          measured !== null
+            ? { offset: top, at: measured.at, linesAt: lines - (sung - measured.at) }
+            : { offset: top, at: sungShows ? sung : top + event.focalY, linesAt: lines };
+        const fresh = held === null;
+        held = { hold, from: scale.get(), sung: sungShows, scrolled: top };
         anchor.set(held);
+        released.set(-1);
         pinchHeld.set(true);
+        if (fresh) requestAnimationFrame(follow);
         if (onPinchStart !== undefined) scheduleOnRN(onPinchStart, held.sung);
       }
       const step = lyricsScale(scale.get(), held.from * event.scale);
       if (step.scale !== scale.get()) scale.set(step.scale);
       if (step.haptic) scheduleOnRN(light);
-      const start = linesTop.get();
-      const y =
-        held.contentY <= start
-          ? held.contentY
-          : start + ((held.contentY - start) * step.scale) / held.from;
-      scrollTo(scroll, 0, Math.max(0, y - held.screenY), false);
+      keepHeld(held);
     },
     onFinalize: () => {
       "worklet";
       const held = anchor.get();
-      if (held === null) return;
-      anchor.set(null);
+      if (held === null || released.get() >= 0) return;
+      released.set(0);
       pinchHeld.set(false);
       scheduleOnRN(setLyricsScale, scale.get());
       if (onPinchEnd !== undefined) scheduleOnRN(onPinchEnd, held.sung);
@@ -184,6 +257,12 @@ export function PinchableLyrics({
       >
         <GestureDetector gesture={drag}>
           <Animated.ScrollView ref={scroll} {...scrollProps}>
+            <Animated.View
+              ref={laid}
+              collapsable={false}
+              pointerEvents="none"
+              style={[MARK_STYLE, laidStyle]}
+            />
             {children}
           </Animated.ScrollView>
         </GestureDetector>
