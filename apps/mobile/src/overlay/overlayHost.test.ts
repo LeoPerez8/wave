@@ -659,8 +659,11 @@ const rings = (host: ReactTestRenderer) =>
     (node) => (node.type as unknown) === "view" && flatStyle(node).borderWidth === 1004,
   );
 
-/** Arms the host's veil from the row known as 7, pressed at 1 000 ms with a 110 ms delay. */
-const armFromRow = () => {
+/**
+ * Arms the host's veil from the row known as 7, pressed at 1 000 ms with a 110 ms delay. With
+ * [rest], the finger then rests long enough for the veil to be laid out.
+ */
+const armFromRow = async ({ rest = true } = {}) => {
   const shown: number[] = [];
   menuVeil.armMenuVeil({
     key: 7,
@@ -671,6 +674,7 @@ const armFromRow = () => {
     onChrome: false,
     shown: (at) => void shown.push(at),
   });
+  if (rest) await act(() => new Promise((done) => setTimeout(done, 80)));
   return shown;
 };
 
@@ -721,7 +725,7 @@ test("the veil armed from a press shows at the delay on the UI thread, before an
   frames = [];
   const host = await mount();
   assert.equal(menuVeilOpacity(host), 0);
-  const shown = armFromRow();
+  const shown = await armFromRow();
   frameAt(1050);
   assert.equal(menuVeilOpacity(host), 0);
   assert.deepEqual(shown, []);
@@ -737,9 +741,9 @@ test("the veil armed from a press shows at the delay on the UI thread, before an
 test("a press called off before its delay shows no veil; after it, the veil goes (#1648)", async () => {
   frames = [];
   const host = await mount();
-  const shown = armFromRow();
+  const shown = await armFromRow({ rest: false });
   frameAt(1050);
-  // A tap lays nothing out: the veil takes its shape at the delay.
+  // A tap lays nothing out: the veil takes its shape once the finger rests.
   assert.equal(rings(host).length, 0);
   resetTimedAnimations();
   await act(() => menuVeil.disarmMenuVeil(7));
@@ -749,7 +753,7 @@ test("a press called off before its delay shows no veil; after it, the veil goes
   // Nor does it fade a veil that never showed.
   assert.equal(timedAnimations(), 0);
   // A hold whose menu opens nothing: the veil showed at the delay, and leaves.
-  armFromRow();
+  await armFromRow();
   frameAt(1120);
   assert.equal(menuVeilOpacity(host), 1);
   await act(() => menuVeil.disarmMenuVeil(8));
@@ -761,7 +765,7 @@ test("a press called off before its delay shows no veil; after it, the veil goes
 test("the menu its press opens takes the veil over, draws none of its own, and takes it away (#1648)", async () => {
   frames = [];
   const host = await mount();
-  armFromRow();
+  await armFromRow();
   frameAt(1120);
   await openFromRow();
   assert.equal(rings(host).length, 1);
@@ -824,7 +828,7 @@ test("a menu prepared before its delay still renders its content after its frame
 test("the veil shows at its delay at once: it runs no fade while JS opens the card (#1648)", async () => {
   frames = [];
   const host = await mount();
-  armFromRow();
+  await armFromRow();
   resetTimedAnimations();
   frameAt(1112);
   assert.equal(menuVeilOpacity(host), 1);
@@ -851,4 +855,35 @@ test("a menu coming into the idle shell writes nothing to the UI thread but its 
   // Its entrance only: the shell went back to rest as the last menu left, and no hold counts it.
   assert.equal(sharedValueWrites(), 1);
   assert.equal(cardsIn(host), 1);
+});
+
+// At the delay the UI thread only shows the veil: a layout it commits there held the Home tile's
+// menu back on the weak emulator, its frame taking ~100 ms of the UI thread, behind which the
+// anchor's measurement and the card waited (#1648, round c).
+test("a resting finger has its veil laid out by React before the delay, unseen (#1648)", async () => {
+  frames = [];
+  const host = await mount();
+  const shown = await armFromRow();
+  // Laid out around the row, still at no opacity, before any frame of the delay.
+  assert.equal(rings(host).length, 1);
+  assert.equal(menuVeilOpacity(host), 0);
+  resetSharedValueWrites();
+  frameAt(1112);
+  assert.equal(menuVeilOpacity(host), 1);
+  assert.deepEqual(shown, [1112]);
+  // Showing it writes its opacity and stops the count; no shape goes in on the UI thread.
+  assert.equal(sharedValueWrites(), 2);
+});
+
+test("a veil not yet laid out when its delay comes shows in the first frame after it is (#1648)", async () => {
+  frames = [];
+  const host = await mount();
+  const shown = await armFromRow({ rest: false });
+  frameAt(1112);
+  assert.equal(menuVeilOpacity(host), 0);
+  assert.deepEqual(shown, []);
+  await act(() => new Promise((done) => setTimeout(done, 80)));
+  frameAt(1130);
+  assert.equal(menuVeilOpacity(host), 1);
+  assert.deepEqual(shown, [1130]);
 });

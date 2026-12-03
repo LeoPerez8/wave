@@ -675,6 +675,8 @@ const NO_VEIL: VeilShape = {
 
 /** The view id of the press's veil. */
 export const MENU_VEIL_ID = "menuVeil";
+/** How long at most a finger rests before its veil is laid out: half the delay, up to this. */
+const VEIL_REST_MAX_MS = 150;
 
 /**
  * The long-press menu's veil, mounted with the host and armed by the press itself (#1648). A
@@ -695,14 +697,27 @@ function MenuVeil() {
   });
   // The veil's own size: the window, unless edge-to-edge drawing makes it taller.
   const size = useRef<Size | null>(null);
-  const shape = useSharedValue<VeilShape>(NO_VEIL);
+  // Where the veil sits for the arm known as `arm`, laid out by React once the finger rests: at
+  // the delay the UI thread then only shows it. A layout committed there by the UI thread took
+  // ~100 ms of it on the weak emulator, and the anchor's measurement and the card waited behind
+  // it (#1648). A tap lifts before the rest, so it lays nothing out.
+  const [laid, setLaid] = useState<{ readonly arm: number; readonly shape: VeilShape }>({
+    arm: 0,
+    shape: NO_VEIL,
+  });
   const shown = useSharedValue(0);
   // The arm the UI thread counts the delay for; 0 counts none.
   const live = useSharedValue(0);
+  // The arm whose shape React has committed: the UI thread shows only that one.
+  const placed = useSharedValue(0);
+  useLayoutEffect(() => {
+    if (laid.arm !== 0) placed.set(laid.arm);
+  }, [laid.arm, placed]);
   useLayoutEffect(() => {
     let arms = 0;
     // The arm the UI thread counts for, told in JS when its veil shows.
     let told: { readonly mine: number; readonly shown: (atMs: number) => void } | null = null;
+    let rest: ReturnType<typeof setTimeout> | null = null;
     const onShown = (mine: number, frame: number): void => {
       if (told?.mine === mine) told.shown(frame);
     };
@@ -710,22 +725,20 @@ function MenuVeil() {
       "worklet";
       return withTiming(to, { duration: TAP_ANIMATION_MS, easing: EASE });
     };
-    // Worklets made once, so a touch sends only its numbers and shape to the UI thread. The
-    // shape goes in at the delay: a tap, which shows no veil, lays nothing out (#1648).
-    const count = (mine: number, due: number, next: VeilShape): void => {
+    // Worklets made once, so a touch sends only its numbers to the UI thread.
+    const count = (mine: number, due: number): void => {
       "worklet";
       if (shown.get() !== 0) shown.set(0);
       live.set(mine);
       const tick = (frame: number): void => {
         if (live.get() !== mine) return;
-        if (frame < due) {
+        // Past the delay, it shows in the first frame its layout is in.
+        if (frame < due || placed.get() !== mine) {
           requestAnimationFrame(tick);
           return;
         }
         live.set(0);
-        shape.set(next);
-        // At once, in the frame the shape goes in: a fade would commit on the UI thread every
-        // frame while JS opens the card, which held the card back (#1648).
+        // At once: a fade would commit on the UI thread every frame while JS opens the card.
         shown.set(1);
         scheduleOnRN(onShown, mine, frame);
       };
@@ -741,6 +754,10 @@ function MenuVeil() {
       "worklet";
       live.set(0);
       if (shown.get() !== 1) shown.set(1);
+    };
+    const stopRest = (): void => {
+      if (rest !== null) clearTimeout(rest);
+      rest = null;
     };
     setMenuVeilHost({
       arm: (arm) => {
@@ -773,24 +790,33 @@ function MenuVeil() {
                 },
               };
         arms += 1;
-        told = { mine: arms, shown: arm.shown };
-        scheduleOnUI(count, arms, arm.touchAt + arm.delayMs, next);
+        const mine = arms;
+        told = { mine, shown: arm.shown };
+        scheduleOnUI(count, mine, arm.touchAt + arm.delayMs);
+        stopRest();
+        rest = setTimeout(
+          () => {
+            rest = null;
+            if (told?.mine === mine) setLaid({ arm: mine, shape: next });
+          },
+          Math.min(arm.delayMs / 2, VEIL_REST_MAX_MS),
+        );
       },
       hide: () => {
         told = null;
+        stopRest();
         scheduleOnUI(stop);
       },
       show: () => scheduleOnUI(showNow),
     });
-    return () => setMenuVeilHost(null);
-  }, [shape, shown, live]);
+    return () => {
+      stopRest();
+      setMenuVeilHost(null);
+    };
+  }, [shown, live, placed]);
 
   const veilStyle = useAnimatedStyle(() => ({ opacity: shown.get() }));
-  const ringStyle = useAnimatedStyle(() => {
-    const { tint: _, ...frame } = shape.get();
-    return { position: "absolute", ...frame };
-  });
-  const tintStyle = useAnimatedStyle(() => ({ position: "absolute", ...shape.get().tint }));
+  const { tint, ...frame } = laid.shape;
   return (
     <Animated.View
       nativeID={MENU_VEIL_ID}
@@ -801,8 +827,8 @@ function MenuVeil() {
       }}
     >
       {/* Plain views, drawn on the RenderThread, as a card's own veil (#1560). */}
-      <Animated.View style={ringStyle} />
-      <Animated.View style={tintStyle} />
+      <View style={{ position: "absolute", ...frame }} />
+      <View style={{ position: "absolute", ...tint }} />
     </Animated.View>
   );
 }
