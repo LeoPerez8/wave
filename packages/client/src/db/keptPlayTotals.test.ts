@@ -500,6 +500,22 @@ test("the kept reads replay off the JS thread with the same totals", async () =>
   }
 });
 
+test("top-N artist totals keep the full ranking order while kept and summed", async () => {
+  const { db } = await library();
+  const window = statsWindow("all", NOW);
+  for (const settled of [false, true]) {
+    if (settled) settle(db);
+    else unsettle(db);
+    const full = playedArtistTotals(db, window);
+    assert.deepEqual(playedArtistTotals(db, window, 2), full.slice(0, 2));
+    if (settled) {
+      const limited = traceQueries(db, () => playedArtistTotals(db, window, 2));
+      assert.deepEqual(limited.result, full.slice(0, 2));
+      assert.ok(limited.queries.some(({ sql: statement }) => /\bLIMIT\s+\?/u.test(statement)));
+    }
+  }
+});
+
 /** How many steps `playedTotalsSteps` takes over [window]'s read. */
 const stepsOf = (db: LibraryDatabase, window: StatsWindow) => {
   const steps = playedTotalsSteps(playedTotalsRead(db, window, true));

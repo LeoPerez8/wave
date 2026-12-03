@@ -4,15 +4,47 @@ import { fileURLToPath } from "node:url";
 import * as Effect from "effect/Effect";
 import { runTestPromise, runTestSync } from "../lib/steppedTesting.ts";
 import { capGentleSteps } from "../lib/stepped.ts";
-import { planLinkImport, startPlaylistImport, type YtAlbumSong } from "@wave/core";
+import {
+  finishPlaylistImport,
+  planLinkImport,
+  startPlaylistImport,
+  type YtAlbumSong,
+} from "@wave/core";
 import { loadLibraryStore } from "../../bench/fastAgain/store.ts";
 import { createFastAgainFixture } from "@wave/client/testing/fastAgainFixture";
 import { traceQueries } from "@wave/client/testing";
-import { finishLinkImport } from "./startupJobs.ts";
+import { finishLinkImport, resumePlaylistImportJobs } from "./startupJobs.ts";
 
 // These tests count the turns work takes, on a clock too fast to end a slice: 512 steps a slice.
 capGentleSteps(512);
 const root = fileURLToPath(new URL("../../../../", import.meta.url));
+
+test("resuming playlist imports takes turns only for imports underway", async () => {
+  const plan = planLinkImport<YtAlbumSong, never>(
+    {
+      service: "spotify",
+      playlist: { title: "Resume", artworkUrl: null, total: 0, truncated: false, songs: [] },
+    },
+    [],
+  );
+  const importing = startPlaylistImport(plan, { playlistId: 1, name: "Resume" });
+  const { job: done } = finishPlaylistImport(importing);
+  const turns: number[] = [];
+  const resumed: number[] = [];
+
+  await resumePlaylistImportJobs([done, importing], {
+    current: () => true,
+    turn: async () => {
+      turns.push(1);
+    },
+    resume: async (job) => {
+      resumed.push(job.playlistId);
+    },
+  });
+
+  assert.deepEqual(turns, [1]);
+  assert.deepEqual(resumed, [1]);
+});
 
 test("link imports append ti's songs in 100-song transactions, one per turn, keeping order, stopping on replacement and resuming idempotently", async () => {
   const fixture = await createFastAgainFixture();

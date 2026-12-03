@@ -13,6 +13,24 @@ export const formatNumber = (language: AppLanguage, value: number): string => {
 };
 
 const timeFormats = new Map<AppLanguage, Intl.DateTimeFormat>();
+const dateFormats = new Map<string, Intl.DateTimeFormat>();
+
+const dateFormatter = (
+  language: AppLanguage,
+  options: Intl.DateTimeFormatOptions,
+): Intl.DateTimeFormat => {
+  const locale = language === "en" ? "en-US" : language;
+  const sortedOptions = Object.fromEntries(
+    Object.entries(options).sort(([left], [right]) => left.localeCompare(right)),
+  ) as Intl.DateTimeFormatOptions;
+  const key = JSON.stringify([locale, sortedOptions]);
+  let formatter = dateFormats.get(key);
+  if (formatter === undefined) {
+    formatter = new Intl.DateTimeFormat(locale, sortedOptions);
+    dateFormats.set(key, formatter);
+  }
+  return formatter;
+};
 
 /** Listening History's local clock: 2:05 PM in English, 14:05 in Portuguese. */
 export const formatTime = (language: AppLanguage, value: Date | number): string => {
@@ -34,4 +52,17 @@ export const formatDate = (
   language: AppLanguage,
   value: Date | number,
   options: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" },
-): string => new Intl.DateTimeFormat(language === "en" ? "en-US" : language, options).format(value);
+): string => dateFormatter(language, options).format(value);
+
+/** The non-literal fields of a local calendar date, formatted in one pass. */
+export const formatDateParts = (
+  language: AppLanguage,
+  value: Date | number,
+  options: Intl.DateTimeFormatOptions,
+): Readonly<Record<string, string>> => {
+  const parts: Record<string, string> = {};
+  for (const part of dateFormatter(language, options).formatToParts(value)) {
+    if (part.type !== "literal") parts[part.type] = part.value;
+  }
+  return parts;
+};
