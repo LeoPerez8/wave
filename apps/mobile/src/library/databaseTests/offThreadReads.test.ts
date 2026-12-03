@@ -8,6 +8,7 @@ import { sql } from "drizzle-orm";
 
 import { loadLibraryStore, loadWorktreeModule } from "../../../bench/fastAgain/store.ts";
 import { keptTotalsSettled } from "@wave/client/db/keptPlayTotals";
+import { appendPlaylistSongs } from "@wave/client/db/playlists";
 import { addStreamedPlays, createFastAgainFixture } from "@wave/client/testing/fastAgainFixture";
 import { traceQueries } from "@wave/client/testing";
 
@@ -176,6 +177,35 @@ test("reopening a playlist reuses its reads through the off-thread replay (#1672
     assert.deepEqual(second.result, first.result);
     assert.equal(first.mainStatements, 0);
     assert.equal(second.mainStatements, 0);
+  } finally {
+    fixture.close();
+  }
+});
+
+test("overlapping opens of one playlist keep each caller's own entries", async () => {
+  const fixture = await createFastAgainFixture();
+  try {
+    appendPlaylistSongs(
+      fixture.db,
+      fixture.playlistId,
+      fixture.songIds.slice(50, 500).map((trackId) => ({ source: "library" as const, trackId })),
+      fixture.now,
+    );
+    const store = await loadLibraryStore(root, fixture.db, { offThreadReads: true });
+    const first = Effect.runPromise(store.getPlaylist(fixture.playlistId));
+    for (let turn = 0; turn < 12; turn++)
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    appendPlaylistSongs(
+      fixture.db,
+      fixture.playlistId,
+      [{ source: "library", trackId: fixture.songIds[500]! }],
+      fixture.now + 1,
+    );
+    const second = Effect.runPromise(store.getPlaylist(fixture.playlistId));
+    const [before, after] = await Promise.all([first, second]);
+
+    assert.equal(before?.items.length, 500);
+    assert.equal(after?.items.length, 501);
   } finally {
     fixture.close();
   }
