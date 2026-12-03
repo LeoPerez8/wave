@@ -268,14 +268,58 @@ test("a tile or playlist row whose menu isn't prepared arms the veil too, and a 
   await wait(0);
   press().props.onTouchMove(touch(100, 260));
   assert.equal(veil.hides, 2);
-  // Held to the delay: the veil shows, and Pressability's timer opens the menu, which takes it over.
-  press().props.onTouchStart(touch(100, 220, performance.now()));
+});
+
+/** A Home tile's press: its long press opens a menu that isn't prepared during the hold. */
+const tile = (onPress: () => void) =>
+  createElement(
+    Press,
+    { onPress, onLongPress: () => openMenu(), longPressMenu: true } as unknown as Parameters<
+      typeof Press
+    >[0],
+    null,
+  );
+
+test("a tile's menu opens as the UI thread shows its veil, not a frame later on Pressability's timer", async () => {
+  let taps = 0;
+  await act(() => {
+    renderer!.update(tile(() => void taps++));
+  });
+  const veil = veilHost();
+  const down = performance.now();
+  press().props.onTouchStart(touch(100, 220, down));
   await wait(0);
-  await act(() => veil.arms[2]!.shown(performance.now()));
-  assert.equal(menus, 0);
-  await act(() => press().props.onLongPress(touch(100, 220)));
+  const delay = veil.arms[0]!.delayMs;
+  await act(() => veil.arms[0]!.shown(down + delay));
   await wait(0);
   assert.equal(menus, 1);
   assert.equal(overlay.isOverlayOpen(), true);
-  assert.equal(veil.hides, 2);
+  // Pressability's own timer comes after: it opens nothing more, and the veil stays with the card.
+  await act(() => press().props.onLongPress(touch(100, 220)));
+  await wait(0);
+  assert.equal(menus, 1);
+  assert.equal(veil.hides, 0);
+  // Pressability heard the lift, made after the delay, before its timer fired: no tap.
+  press().props.onPress(touch(100, 220, down + delay + 100));
+  assert.equal(taps, 0);
+  assert.equal(overlay.isOverlayOpen(), true);
+});
+
+test("a tile lifted before its delay but heard after its veil showed runs its tap, and its menu goes", async () => {
+  let taps = 0;
+  await act(() => {
+    renderer!.update(tile(() => void taps++));
+  });
+  const veil = veilHost();
+  const down = performance.now();
+  press().props.onTouchStart(touch(100, 220, down));
+  await wait(0);
+  const delay = veil.arms[0]!.delayMs;
+  await act(() => veil.arms[0]!.shown(down + delay));
+  await wait(0);
+  assert.equal(menus, 1);
+  await act(() => press().props.onPress(touch(100, 220, down + delay - 20)));
+  await wait(300);
+  assert.equal(taps, 1);
+  assert.equal(overlay.isOverlayOpen(), false);
 });

@@ -260,6 +260,8 @@ export function Press({
   const arming = useRef(0);
   // The veil showed at the delay this touch; the card's own frame needn't time it again.
   const veilTimed = useRef(false);
+  // The finger down of a `longPressMenu` press, kept: its veil showing opens the menu with it.
+  const touchEvent = useRef<GestureResponderEvent | null>(null);
   const delay = delayLongPress ?? longPressDelay;
   const [key] = useState(() => ++lastKey);
   // Opened the card on screen: screen readers call it selected until the card closes.
@@ -356,10 +358,12 @@ export function Press({
         if (arming.current !== arm) return;
         veilTimed.current = true;
         veilLongPressTiming(key, atMs);
-        // A menu prepared during the hold opens now. One not yet prepared opens on
-        // Pressability's timer, as without a host.
+        // A menu prepared during the hold opens now. A tile's or row's menu that isn't prepared
+        // opens now too: Pressability's timer runs on the frame the veil was just drawn in, so it
+        // would fire a frame later (#1648). A prepared row's menu not yet prepared opens on it.
         const request = preparing.current;
         if (request !== null && intent.hidden(request)) longPress();
+        else if (request === null && touchEvent.current !== null) longPress(touchEvent.current);
       },
     });
   };
@@ -437,7 +441,8 @@ export function Press({
     if (event === undefined) return;
     // A handler may read before it opens its card; retain the event past this call.
     event.persist();
-    const point = pointOf(event);
+    // Opened from the kept finger down: where the finger is now.
+    const point = (event === touchEvent.current ? lastPoint.current : undefined) ?? pointOf(event);
     if (point !== undefined) {
       holding.current = true;
       holdTouch(point);
@@ -505,7 +510,7 @@ export function Press({
       onPress={
         onPress == null
           ? onPress
-          : preparesMenu
+          : preparesMenu || longPressMenu
             ? (event) => tap(event, onPress)
             : opensMenu
               ? (event) => void runAnchored(() => onPress(event))
@@ -535,6 +540,8 @@ export function Press({
           // Pressability's timer opens the menu, which takes the veil over.
           touchPoint.current = lastPoint.current = pointOf(event);
           dropPrepared();
+          event.persist();
+          touchEvent.current = event;
           armVeil();
         }
         restIntent.touchStart(event);
