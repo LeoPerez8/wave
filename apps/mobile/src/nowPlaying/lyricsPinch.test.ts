@@ -16,15 +16,30 @@ interface Pinch {
   onUpdate: (event: { scale: number; focalY: number }) => void;
   onFinalize: () => void;
 }
+interface Measured {
+  pageY: number;
+  height: number;
+}
 interface Scope {
   pinch: Pinch | null;
   native: Record<string, unknown> | null;
   setKept: ((scale: number) => void) | null;
+  /** What `measure` gives for each animated ref, by the ref's name. */
+  measured: Record<string, Measured | null>;
+  offset: number;
+  scrolls: number[];
 }
 const SCOPE_KEY = "__waveLyricsPinch";
 const scope = (): Scope => {
   const global = globalThis as unknown as Record<string, Scope | undefined>;
-  return (global[SCOPE_KEY] ??= { pinch: null, native: null, setKept: null });
+  return (global[SCOPE_KEY] ??= {
+    pinch: null,
+    native: null,
+    setKept: null,
+    measured: {},
+    offset: 0,
+    scrolls: [],
+  });
 };
 scope();
 const shared = `globalThis.${SCOPE_KEY}`;
@@ -41,10 +56,13 @@ const [{ PinchableLyrics, useLyricsScaleValue }] = await loadWithStubs<
     };
     export const useSharedValue = initial => useState(() => makeMutable(initial))[0];
     export const useAnimatedStyle = read => read();
-    export const useScrollOffset = () => makeMutable(0);
-    export const scrollTo = () => {};
+    export const useScrollOffset = () => ({ get: () => ${shared}.offset, set: () => {} });
+    export const scrollTo = (_ref, _x, y) => { ${shared}.scrolls.push(y); ${shared}.offset = y; };
+    export const useAnimatedRef = () => useState(() => ({ name: "laid" }))[0];
+    export const measure = ref => ${shared}.measured[ref.name] ?? null;
     const ScrollView = props => createElement("scroll", props);
-    export default { ScrollView };
+    const View = props => createElement("animated-view", props);
+    export default { ScrollView, View };
   `),
   "react-native-worklets": stubModule(`
     export const scheduleOnRN = (fn, ...args) => fn(...args);
@@ -69,7 +87,24 @@ const [{ PinchableLyrics, useLyricsScaleValue }] = await loadWithStubs<
   `),
 });
 
-const render = async () => {
+// The UI thread's frames, run by hand.
+let frames: ((timestamp: number) => void)[] = [];
+Object.assign(globalThis, {
+  requestAnimationFrame: (callback: (timestamp: number) => void) => frames.push(callback),
+});
+const runFrames = (count: number): number => {
+  let ran = 0;
+  for (; ran < count && frames.length > 0; ran++) {
+    const due = frames;
+    frames = [];
+    for (const callback of due) callback(ran * 16);
+  }
+  return ran;
+};
+
+type PinchProps = Omit<ComponentProps<typeof PinchableLyrics>, "children">;
+
+const render = async (extra: Partial<PinchProps> = {}) => {
   const seen: { scale: { get: () => number } | null } = { scale: null };
   const onScale = (scale: { get: () => number }) => {
     seen.scale = scale;
@@ -77,11 +112,12 @@ const render = async () => {
   function Lyrics({ onScale }: { onScale: (scale: { get: () => number }) => void }) {
     const scale = useLyricsScaleValue();
     useEffect(() => onScale(scale), [onScale, scale]);
-    const props: Omit<ComponentProps<typeof PinchableLyrics>, "children"> = {
+    const props: PinchProps = {
       scale,
       scroll: {} as never,
       sungTop: null,
       linesTop: { get: () => 0 } as never,
+      ...extra,
     };
     // The test renders no lines, so the pinch area gets no children.
     return createElement(PinchableLyrics as ComponentType<typeof props>, props);
@@ -140,6 +176,41 @@ test("the scroll view's native gesture yields to the pinch, whatever way the fin
       1,
       "the scroll view sits in the native gesture's detector",
     );
+  } finally {
+    await act(() => renderer.unmount());
+  }
+});
+
+test("the sung line holds still while lines rewrap as they grow, not where the scale alone puts it", async () => {
+  await act(() => scope().setKept!(1));
+  frames = [];
+  const state = scope();
+  state.offset = 300;
+  state.scrolls = [];
+  // The sung line sits 600 px into the lyrics, the lines start at 100, all laid out at 1.
+  state.measured = { laid: { pageY: -250, height: 1000 }, sung: { pageY: 350, height: 1 } };
+  const { renderer } = await render({
+    sungTop: { get: () => 600 } as never,
+    linesTop: { get: () => 100 } as never,
+    sungLine: { name: "sung" } as never,
+  });
+  try {
+    const area = renderer.root.find((node) => typeof node.props.onLayout === "function");
+    area.props.onLayout({ nativeEvent: { layout: { height: 1000 } } });
+
+    state.pinch!.onUpdate({ scale: 1.5, focalY: 500 });
+    // The layout hasn't caught up: the scale guesses the line's place, 500 px below the
+    // first line growing to 750.
+    assert.equal(state.scrolls.at(-1), 550);
+
+    // Laid out at 1.5, rewrapped lines above it pushed it 400 px down, not 250.
+    state.measured.laid = { pageY: -550, height: 1500 };
+    state.measured.sung = { pageY: 450, height: 1 };
+    runFrames(1);
+    assert.equal(state.scrolls.at(-1), 700, "the line is back where it was on screen");
+
+    await act(() => state.pinch!.onFinalize());
+    assert.ok(runFrames(100) < 100, "the lyrics stop following once the line holds still");
   } finally {
     await act(() => renderer.unmount());
   }
