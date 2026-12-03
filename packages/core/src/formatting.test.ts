@@ -44,3 +44,26 @@ test("calendar date parts keep the existing English and Brazilian Portuguese sha
     day: "28",
   });
 });
+
+test("cached local date and time formatting keep the platform's current-zone output", () => {
+  // Core exposes no timezone injection seam, and changing process.env.TZ mid-process is not
+  // reliable across Node versions. Compare the public formatters with fresh local formatters;
+  // this protects their output shape while the cache key tracks the device's current zone.
+  const value = new Date("2026-10-28T14:05:00.000Z");
+  for (const language of ["en", "pt-BR"] as const) {
+    const locale = language === "en" ? "en-US" : language;
+    const dateOptions = { month: "short", day: "numeric" } as const;
+    const timeOptions = {
+      hour: language === "en" ? "numeric" : "2-digit",
+      minute: "2-digit",
+    } as const;
+    assert.equal(
+      formatDate(language, value, dateOptions),
+      new Intl.DateTimeFormat(locale, dateOptions).format(value),
+    );
+    assert.equal(
+      formatTime(language, value),
+      new Intl.DateTimeFormat(locale, timeOptions).format(value).replace(/\u202f/g, " "),
+    );
+  }
+});

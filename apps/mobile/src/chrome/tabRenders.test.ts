@@ -393,12 +393,15 @@ test("on a weak phone a tab comes back on its pushed screen, rendering nothing f
 test("on a weak phone a tab whose params changed while hidden renders once, as it shows", async () => {
   const tabs = await mount(WEAK);
   try {
+    harness.causes.length = 0;
     // Frozen: nothing renders while it's hidden, and the change renders once when it shows.
     assert.deepEqual(
       await rendersDuring(() => tabs.change("albums", { params: { sort: "year" } })),
       [],
     );
+    assert.deepEqual(await rendersDuring(() => tabs.setOptions("albums", { title: "Albums" })), []);
     assert.deepEqual(await rendersDuring(() => tabs.show("albums")), ["albums"]);
+    assert.deepEqual(harness.causes, ["tab:albums changed route.params, options.title"]);
     assert.deepEqual(await rendersDuring(() => tabs.show("index")), []);
   } finally {
     await tabs.close();
