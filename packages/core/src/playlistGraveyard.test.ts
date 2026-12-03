@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { graveyardRemovalsOf, graveyardRestoreIndex, graveyardSongs } from "./index.ts";
+import {
+  graveyardHasSongs,
+  graveyardRemovalsOf,
+  graveyardRestoreIndex,
+  graveyardSongs,
+} from "./index.ts";
 
 /** A playlist row in playlist order: added at 100, in the playlist unless [goneAt] says when it left. */
 const row = (itemId: number, goneAt: number | null = null, addedAt = 100) => ({
@@ -97,6 +102,17 @@ describe("graveyardSongs", () => {
       titles(graveyardSongs([], [stream("v1", "Lucky"), track(1, "Lucky"), lost("Creep")])),
       ["stream:Lucky", "unavailable:Creep"],
     );
+  });
+});
+
+describe("graveyardHasSongs", () => {
+  test("agrees with the Graveyard when songs are held, repeated, or absent", () => {
+    const held = [track(1, "Lucky")];
+    const removed = [stream("v1", "Lucky"), lost("Creep"), lost("Creep")];
+    assert.equal(graveyardHasSongs(held, removed), graveyardSongs(held, removed).length > 0);
+    assert.equal(graveyardHasSongs([], [stream("v1", "Lucky"), lost("Creep")]), true);
+    assert.equal(graveyardHasSongs([lost("Creep")], [lost("Creep")]), false);
+    assert.equal(graveyardHasSongs([], []), false);
   });
 });
 

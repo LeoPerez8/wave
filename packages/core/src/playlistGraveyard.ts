@@ -43,6 +43,22 @@ export const graveyardSongs = <H extends GraveyardItem, R extends GraveyardItem>
   });
 };
 
+/** Whether the Graveyard shows a song, without building its rows. */
+export const graveyardHasSongs = <H extends GraveyardItem, R extends GraveyardItem>(
+  held: readonly H[],
+  removed: readonly R[],
+): boolean => {
+  if (removed.length === 0) return false;
+  const key = songKeys([...held, ...removed]);
+  const seen = new Set(held.map(key));
+  return removed.some((item) => {
+    const song = key(item);
+    if (seen.has(song)) return false;
+    seen.add(song);
+    return true;
+  });
+};
+
 /** The removals among [removed] that forgetting [target]'s song forgets: every one of that song. */
 export const graveyardRemovalsOf = <R extends GraveyardItem>(
   removed: readonly R[],

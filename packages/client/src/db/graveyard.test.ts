@@ -15,7 +15,7 @@ import {
   settleUnsearchedEntries,
 } from "./playlists.ts";
 import { applyPulledPage, selectUnpushed } from "./syncRows.ts";
-import { addTrack, openTestDatabase } from "./testDatabase.ts";
+import { addTrack, openTestDatabase, traceQueries } from "./testDatabase.ts";
 
 test("a new phone receives removed songs and later receives their Graveyard restore", async () => {
   const phone = await openTestDatabase();
@@ -284,4 +284,20 @@ test("a playlist's menu reads whether it has a Graveyard and anything to downloa
     graveyard: true,
     downloadable: false,
   });
+});
+
+test("a large playlist's Graveyard fact is decided from its removed songs and matching titles (#1672)", async () => {
+  const db = await openTestDatabase();
+  const songs = Array.from({ length: 1_000 }, (_, index) => listed(`Song ${index}`));
+  const { playlistId } = createPlaylist(db, "Large", songs, 100);
+  const removed = selectPlaylistEntries(db, playlistId)[500]!;
+  removePlaylistItems(db, playlistId, [removed.itemId], 200);
+  const read = traceQueries(db, () => selectPlaylistHasGraveyard(db, playlistId));
+  assert.equal(read.result, true);
+  assert.ok(
+    read.queries.reduce((rows, query) => rows + query.rows, 0) < songs.length,
+    "the menu fact does not read every playlist entry",
+  );
+  appendPlaylistSongs(db, playlistId, [listed("Song 500")], 300);
+  assert.equal(selectPlaylistHasGraveyard(db, playlistId), false);
 });

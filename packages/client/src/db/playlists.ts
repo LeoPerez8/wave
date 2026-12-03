@@ -9,6 +9,7 @@ import {
   checkPlaylistName,
   compareStrings,
   finishSteps,
+  graveyardHasSongs,
   graveyardRemovalsOf,
   graveyardRestoreIndex,
   graveyardSongs,
@@ -33,6 +34,7 @@ import {
   type PlaylistEntryLinks,
   type PlaylistItem,
   type PlaylistPlays,
+  type GraveyardItem,
   type PlaylistSong,
   type StoredPlaylistSong,
   type StreamedPlaylistEntry,
@@ -2158,25 +2160,58 @@ export const selectPlaylistGraveyard = (
 };
 
 /**
- * Whether the playlist's Graveyard shows any song (`selectPlaylistGraveyard` isn't empty), for a
- * menu's Graveyard entry (#1641): one indexed row answers a playlist with no song removed by
- * hand, the usual case, instead of reading every entry.
+ * Whether the Graveyard has a row (#1641): read removed entries, then only live entries with a
+ * matching indexed title to rule out songs already added back. A large playlist's other entries
+ * are not read for its menu facts.
  */
 export const selectPlaylistHasGraveyard = (db: LibraryDatabase, playlistId: number): boolean => {
+  const removed = removedEntries(db, playlistId);
+  if (removed.length === 0) return false;
   const { playlistItems } = schema;
-  const removed = db
-    .select({ id: playlistItems.id })
+  const titles = [
+    ...new Set(
+      removed.map((entry) =>
+        recordingMatchTitle(entry.source === "library" ? entry.track.title : entry.song.title),
+      ),
+    ),
+  ];
+  const trackIds = db
+    .select({ id: schema.tracks.id })
+    .from(schema.tracks)
+    .where(inArray(schema.tracks.matchTitle, titles))
+    .all()
+    .map(({ id }) => id);
+  const rows = db
+    .select()
     .from(playlistItems)
     .where(
       and(
         eq(playlistItems.playlistId, playlistId),
-        eq(playlistItems.deleted, true),
-        isNotNull(playlistItems.removedAt),
+        live,
+        or(
+          inArray(playlistItems.matchTitle, titles),
+          ...(trackIds.length === 0 ? [] : [inArray(playlistItems.trackId, trackIds)]),
+        ),
       ),
     )
-    .limit(1)
-    .get();
-  return removed !== undefined && selectPlaylistGraveyard(db, playlistId).length > 0;
+    .all();
+  const tracks = new Map(
+    playlistTracks(
+      db,
+      playlistId,
+      rows.map((row) => row.id),
+      "library",
+    ).map(({ itemId, ...track }) => [itemId, track]),
+  );
+  const held = rows.flatMap((row): GraveyardItem[] => {
+    if (row.ytSong !== null) {
+      const song = readPlaylistEntrySong(row.ytSong);
+      return song === null ? [] : [song];
+    }
+    const track = tracks.get(row.id);
+    return track === undefined ? [] : [{ source: "library", track }];
+  });
+  return graveyardHasSongs(held, removed);
 };
 
 /**
