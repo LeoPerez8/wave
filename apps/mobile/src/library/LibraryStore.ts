@@ -1933,32 +1933,33 @@ const make = Effect.gen(function* () {
     window: StatsWindow,
     withAlbums: boolean,
     artistLimit?: number,
-  ): Effect.Effect<PlayedEntityTotals, LibraryStoreError> => {
-    const key = `${windowKey(window)}:${writes()}:${withAlbums}:${artistLimit ?? "all"}`;
-    const cached = playedTotalsCache.get(key);
-    if (cached !== undefined) {
-      playedTotalsCache.delete(key);
-      playedTotalsCache.set(key, cached);
-      return Effect.succeed(cached);
-    }
-    const read = withAlbums
-      ? playedEntitiesRead(window)
-      : playedArtistsRead({ window, limit: artistLimit });
-    return Effect.map(
-      attemptStepped(
-        withAlbums ? "sum up played albums and artists" : "sum up played artists",
-        PLAY_TOTALS_FALLBACK,
-        read,
-        playedTotalsSteps,
-      ),
-      (totals) => {
-        playedTotalsCache.set(key, totals);
-        if (playedTotalsCache.size > 8)
-          playedTotalsCache.delete(playedTotalsCache.keys().next().value!);
-        return totals;
-      },
-    );
-  };
+  ): Effect.Effect<PlayedEntityTotals, LibraryStoreError> =>
+    Effect.suspend(() => {
+      const key = `${windowKey(window)}:${writesNow()}:${withAlbums}:${artistLimit ?? "all"}`;
+      const cached = playedTotalsCache.get(key);
+      if (cached !== undefined) {
+        playedTotalsCache.delete(key);
+        playedTotalsCache.set(key, cached);
+        return Effect.succeed(cached);
+      }
+      const read = withAlbums
+        ? playedEntitiesRead(window)
+        : playedArtistsRead({ window, limit: artistLimit });
+      return Effect.map(
+        attemptStepped(
+          withAlbums ? "sum up played albums and artists" : "sum up played artists",
+          PLAY_TOTALS_FALLBACK,
+          read,
+          playedTotalsSteps,
+        ),
+        (totals) => {
+          playedTotalsCache.set(key, totals);
+          if (playedTotalsCache.size > 8)
+            playedTotalsCache.delete(playedTotalsCache.keys().next().value!);
+          return totals;
+        },
+      );
+    });
   const playlistOpeningRead = keptReads(
     ({ id, scope }: { readonly id: number; readonly scope: TrackScope | undefined }) =>
       `${id}:${scope}`,

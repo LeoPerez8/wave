@@ -33,34 +33,57 @@ describe("statsWindow", () => {
       assert.deepEqual(statsWindow(period, morning), statsWindow(period, evening), period);
   });
 
-  test("last 7 days ends at the end of the current UTC day", () => {
+  test("every play in a real period fits in the day-stable window", () => {
+    const justAfterMidnight = Date.UTC(2026, 9, 11, 0, 1);
+    for (const [period, duration] of [
+      ["week", 7 * DAY],
+      ["month", 30 * DAY],
+    ] as const) {
+      const window = statsWindow(period, justAfterMidnight);
+      assert.ok(window.from! <= justAfterMidnight - duration, period);
+      assert.ok(window.to! >= justAfterMidnight, period);
+      assert.deepEqual(
+        window,
+        statsWindow(period, justAfterMidnight + 12 * 60 * 60 * 1000),
+        period,
+      );
+    }
+  });
+
+  test("last 7 days includes the whole UTC day on which the period starts", () => {
     const endOfDay = Date.UTC(2026, 9, 11, 23, 59, 59, 999);
-    assert.deepEqual(statsWindow("week", now), { from: endOfDay - 7 * DAY, to: endOfDay });
+    assert.deepEqual(statsWindow("week", now), {
+      from: Date.UTC(2026, 9, 4),
+      to: endOfDay,
+    });
   });
 
   test("last 30 days ends at the end of the current UTC day", () => {
     const endOfDay = Date.UTC(2026, 9, 11, 23, 59, 59, 999);
-    assert.deepEqual(statsWindow("month", now), { from: endOfDay - 30 * DAY, to: endOfDay });
+    assert.deepEqual(statsWindow("month", now), {
+      from: Date.UTC(2026, 8, 11),
+      to: endOfDay,
+    });
   });
 
   test("last 12 months starts at the same moment a year earlier", () => {
     const endOfDay = Date.UTC(2026, 9, 11, 23, 59, 59, 999);
     assert.deepEqual(statsWindow("year", now), {
-      from: Date.UTC(2025, 9, 11, 23, 59, 59, 999),
+      from: Date.UTC(2025, 9, 11),
       to: endOfDay,
     });
     // Across a leap day the window is 366 days long.
     const march = Date.UTC(2028, 2, 1);
     assert.equal(
       statsWindow("year", march).from,
-      Date.UTC(2027, 2, 1, 23, 59, 59, 999),
+      Date.UTC(2027, 2, 1),
       "the year window keeps the calendar anniversary, including a leap day",
     );
   });
 
   test("from a leap day, last 12 months starts on the last day of February", () => {
     const leapDay = Date.UTC(2028, 1, 29, 8);
-    assert.equal(statsWindow("year", leapDay).from, Date.UTC(2027, 1, 28, 23, 59, 59, 999));
+    assert.equal(statsWindow("year", leapDay).from, Date.UTC(2027, 1, 28));
   });
 
   test("all time has no start", () => {

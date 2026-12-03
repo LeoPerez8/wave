@@ -128,6 +128,21 @@ test("while the kept totals settle, the played totals sum off the thread with th
   }
 });
 
+test("a built played artist totals effect checks its cache again each time it runs", async () => {
+  const fixture = await createFastAgainFixture();
+  try {
+    const store = await loadLibraryStore(root, fixture.db);
+    const window = { from: null, to: fixture.now };
+    await Effect.runPromise(store.playedArtistTotals(window));
+    const effect = store.playedArtistTotals(window);
+    addStreamedPlays(fixture.db, 1, fixture.now);
+    const after = await Effect.runPromise(effect);
+    assert.ok(after.some((artist) => artist.item.name === "Online artist 0"));
+  } finally {
+    fixture.close();
+  }
+});
+
 /**
  * Runs [read] and counts the statements the main connection ran synchronously
  * for it. The test's read connection runs on the same sql.js client a turn
