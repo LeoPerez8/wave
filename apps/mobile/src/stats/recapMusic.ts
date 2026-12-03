@@ -6,15 +6,28 @@ import { songHasFile } from "@wave/client";
 import { appRuntime } from "@/library/runtime";
 import { Player, playbackState } from "@/playback/Player";
 import { Queue, toQueueTrack, type QueueLoan } from "@/playback/Queue";
+import { persistedSetting } from "@/lib/persistedSetting";
 
 import type { LoadedRecap } from "./Stats";
 
 type MusicEffect = Effect.Effect<void, unknown, Player | Queue>;
 
+/** Whether Recap music is muted, kept on this phone and outside account sync. */
+const mutedSetting = persistedSetting<boolean>({
+  key: "recaps.muted",
+  read: (stored) => stored === "true",
+  write: (muted) => (muted ? "true" : null),
+});
+
 /** Runs [effect] after the steps already in [steps], so the player's steps keep the order they were asked in. */
 const runAfter = (steps: { current: Promise<void> }, effect: MusicEffect): void => {
   steps.current = steps.current.then(() => appRuntime.runPromise(effect)).catch(() => {});
 };
+
+const changePlayerMute = (muted: boolean): MusicEffect =>
+  Effect.gen(function* () {
+    yield* (yield* Player).setMuted(muted);
+  });
 
 /**
  * A Recap's music while its stories show (Core's `recapSong`): with nothing
@@ -27,8 +40,10 @@ export function useRecapMusic(
   recap: LoadedRecap | null | undefined,
   index: number,
   paused: boolean,
-): void {
+): { readonly canMute: boolean; readonly muted: boolean; readonly toggleMute: () => void } {
   const [playingBefore] = useState(() => playbackState.get().playWhenReady);
+  const canControlMusic = useRef(!playingBefore);
+  const muted = mutedSetting.useValue();
   const loan = useRef<QueueLoan | null>(null);
   const steps = useRef<Promise<void>>(Promise.resolve());
 
@@ -43,6 +58,13 @@ export function useRecapMusic(
 
   // Whether the stories are held (or Share is open) as each step runs.
   const held = useRef(paused);
+
+  // Mute is a separate audio stage, below the player's crossfade volume.
+  // Apply it before a Recap track starts and whenever the saved choice changes.
+  useEffect(() => {
+    if (!canControlMusic.current) return;
+    runAfter(steps, changePlayerMute(muted));
+  }, [muted]);
 
   // A new slide's song takes over; the same song goes on playing.
   const played = useRef<number | null>(null);
@@ -80,6 +102,7 @@ export function useRecapMusic(
       runAfter(
         steps,
         Effect.gen(function* () {
+          if (canControlMusic.current) yield* Effect.ignore(changePlayerMute(false));
           const lent = loan.current;
           loan.current = null;
           if (lent !== null) yield* lent.giveBack;
@@ -87,4 +110,10 @@ export function useRecapMusic(
       ),
     [],
   );
+
+  return {
+    canMute: !playingBefore,
+    muted,
+    toggleMute: () => mutedSetting.set(!mutedSetting.get()),
+  };
 }
