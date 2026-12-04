@@ -115,6 +115,24 @@ const FOLLOWED_FINDER =
   "Once per shared Library query version while this visible page or menu follows it; unchanged renders reuse the finder.";
 
 export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
+  "canvas/scenarios.tsx#targetFor": {
+    howOften: "Once per canvas page load with a targeted ?state= scenario; never on the phone.",
+    reason:
+      "The browser canvas picks a scenario's target row with Core's canvasTarget; src/canvas never reaches an Android bundle (scripts/canvas/androidBundle.test.ts).",
+    capabilities: ["library/LibraryStore.ts#listArtists", "library/LibraryStore.ts#listSongs"],
+  },
+  "canvas/scenarios.tsx#CANVAS_SCENARIOS": {
+    howOften: "Once per canvas page load of ?state=sort-card-open; never on the phone.",
+    reason:
+      "The browser canvas's Sort scenario checks whether Songs has its Sort button; src/canvas never reaches an Android bundle.",
+    capabilities: ["library/LibraryStore.ts#listSongs"],
+  },
+  "canvas/kindCards.tsx#showKindCards": {
+    howOften: "Once per canvas page load of ?state=kind-cards; never on the phone.",
+    reason:
+      "The browser canvas draws the kind cards over real Library rows; src/canvas never reaches an Android bundle.",
+    capabilities: ["library/LibraryStore.ts#listArtists", "library/LibraryStore.ts#listSongs"],
+  },
   "library/playlistSuggestionsVisit.ts#phoneHost": {
     howOften:
       "Once per settled visible playlist visit, whether or not the section ever mounts; source edits coalesce into one refresh, never while hidden.",
@@ -915,6 +933,9 @@ export const SONG_ROW_SITES: Record<string, Exception> = {
   },
   "preview/KindCards.tsx#SongRow": {
     reason: "Developer Design preview cards: synthetic rows from preview/syntheticSongRow.ts.",
+  },
+  "canvas/kindCards.tsx#KindCards": {
+    reason: "The browser canvas's kind cards: a few real Library rows, never on the phone.",
   },
   "settings/SampleSongRow.tsx#SampleSongRow": {
     reason:

@@ -3,6 +3,8 @@ import ExpoLogBox from "@expo/log-box/LogBox";
 import { LoadSkiaWeb } from "@shopify/react-native-skia/lib/module/web";
 import { loadCanvasDatabase } from "./src/canvas/canvasDatabase";
 import { setCanvasParams } from "./src/canvas/params";
+// Scenario layers mount outside the router (kind-cards): load the stylesheet with the boot.
+import "./global.css";
 import { applyCanvasVariants } from "./src/canvas/variants";
 
 // Expo 58 owns the web overlay separately from react-native-web's no-op LogBox.
@@ -47,6 +49,8 @@ const boot = async (): Promise<void> => {
   }
   setCanvasParams(parsed.params);
   applyCanvasVariants(parsed.params);
+  const { canvasScenario, runCanvasScenario } = require("./src/canvas/scenarios");
+  const scenario = canvasScenario(parsed.params.state);
 
   const { AppState, AccessibilityInfo, LogBox } =
     require("react-native") as typeof import("react-native");
@@ -82,8 +86,9 @@ const boot = async (): Promise<void> => {
   );
   await Promise.all([
     LoadSkiaWeb({ locateFile: () => "/canvas/data/canvaskit.wasm" }),
-    loadCanvasDatabase(),
+    loadCanvasDatabase(parsed.params),
   ]);
   require("expo-router/entry");
+  if (scenario !== null) await runCanvasScenario(scenario, parsed.params);
 };
 void boot().catch(show);

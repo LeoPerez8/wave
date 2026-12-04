@@ -15,6 +15,17 @@ const player = createPlayer((event, value) => emit("WavePlayer", event, value));
 const answers: Record<string, (...args: never[]) => unknown> = {
   ...Object.fromEntries(syncMethods.map((method) => [method, () => null])),
   "WaveNative.hasAllFilesAccess": () => true,
+  "WaveNative.getDefaultMusicFolder": () => "/Music",
+  "WaveNative.startScan": async (scanId: number) => {
+    emit("WaveNative", "onScanComplete", {
+      scanId,
+      filesFound: 0,
+      filesRead: 0,
+      filesUnchanged: 0,
+      cancelled: false,
+      durationMs: 0,
+    });
+  },
   "WaveNative.connectivity": () => ({ online: true, onMobileData: false }),
   "WaveNative.preferredLanguages": () => [canvasLanguage()],
   "WaveNative.backfillMediumCover": async () => true,
