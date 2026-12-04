@@ -70,7 +70,11 @@ export function TitlePress({
  * opens, next to the ⋯, and TalkBack names it for that card (#1705). Nothing
  * without [titleLongPress].
  */
-export function TitleMenuButton({ titleLongPress }: { titleLongPress: TitleLongPress | undefined }) {
+export function TitleMenuButton({
+  titleLongPress,
+}: {
+  titleLongPress: TitleLongPress | undefined;
+}) {
   const button = titleMenuButton(titleLongPress);
   return button === undefined ? null : (
     <IconButton icon={IconDots} label={button.label} opensMenu onPress={button.open} />

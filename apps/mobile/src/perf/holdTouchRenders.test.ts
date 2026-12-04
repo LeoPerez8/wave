@@ -61,7 +61,9 @@ const [{ LargeTitleScreen }, { SwipeableRow }, held] = await loadWithStubs<
       `export const useThemeColor = names => (Array.isArray(names) ? names.map(() => "#ffffff") : "#ffffff");`,
     ),
     "./WaveMark": stubModule(`export const WaveMark = () => null;`),
-    "./TitleLongPress": stubModule(`export const TitlePress = ({ children }) => children;`),
+    "./TitleLongPress": stubModule(
+      `export const TitlePress = ({ children }) => children; export const TitleMenuButton = () => null;`,
+    ),
     "react-native-gesture-handler": stubModule(`
       export const usePanGesture = config => { ${count(`"usePanGesture"`)}; globalThis.__waveHoldPan = config; return config; };
       export const GestureDetector = ({ children }) => children;
