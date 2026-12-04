@@ -57,6 +57,7 @@ import {
 } from "@/library/PlaylistSheets";
 import { removePlaylistItems } from "@/library/playlists";
 import { openReleaseDate, releaseDateMenuLabel } from "@/library/ReleaseDateSheet";
+import { openSongEdits } from "@/library/SongEdits";
 import {
   libraryReleaseSong,
   streamedReleaseSong,
@@ -930,6 +931,12 @@ export const itemActionPress = ({
         return run(() => {
           const [only] = allTracks;
           if (only !== undefined) openReleaseDate(releaseSongOf(only, find));
+        });
+      case "editSong":
+        return run(() => {
+          const [only] = allTracks;
+          if (only !== undefined)
+            openSongEdits(releaseSongOf(only, find), entry.edits, () => void fixSongs(withFiles));
         });
       case "share":
         // A playlist goes out as a playlist on another service (#483); one song, as a card on

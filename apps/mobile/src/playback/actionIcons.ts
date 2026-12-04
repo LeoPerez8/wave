@@ -106,6 +106,7 @@ export const ACTION_ICONS: { readonly [A in MenuAction]: ActionIcon } = {
   addToPlaylist: IconPlaylistAdd,
   addToShazam: IconPlaylistAdd,
   releaseDate: IconCalendarEvent,
+  editSong: IconPencil,
   favorite: IconStar,
   unfavorite: IconStarOff,
   // The circle with a minus: outlined to dislike, filled on a disliked song.

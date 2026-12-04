@@ -16,6 +16,7 @@ import {
   type StreamedArtistLink,
   type YtDownloadAction,
   type YtSongActionOptions,
+  type SongEditEntry,
 } from "@wave/core";
 import * as Haptics from "expo-haptics";
 import { Text, View } from "react-native";
@@ -27,6 +28,7 @@ import { ytSongStarredNow } from "@/library/favorites";
 import { dislikeFailed, dislikeSongs, ytSongDislikedNow } from "@/library/dislikeSongs";
 import { starSongs } from "@/library/starSongs";
 import { openReleaseDate, releaseDateMenuLabel } from "@/library/ReleaseDateSheet";
+import { openSongEdits } from "@/library/SongEdits";
 import { streamedReleaseSong } from "@/library/releaseSong";
 import type { ArtistRow } from "@wave/client";
 import { openAddToPlaylist } from "@/library/PlaylistSheets";
@@ -100,6 +102,7 @@ export const openYtSongActions = (song: NativeYtSong, options: YtSongMenuOptions
 
 /** One entry: joining the queue or a playlist, going to the album or artist, or a download entry. */
 type Entry =
+  | (SongEditEntry & { readonly kind: "edit" })
   | {
       readonly kind: "queue";
       readonly action:
@@ -132,6 +135,8 @@ const menuEntries = (
 ): Entry[] =>
   ytSongMenu(artists, options, download, inLibrary).map((entry): Entry => {
     switch (entry.action) {
+      case "editSong":
+        return { ...entry, kind: "edit" };
       case "goToAlbum":
         return { kind: "album", action: entry.action, album: entry.album };
       case "goToArtist":
@@ -315,6 +320,9 @@ const run = (
     return;
   }
   switch (entry.action) {
+    case "editSong":
+      openSongEdits(streamedReleaseSong(song, find(song)), entry.edits, nothing);
+      return;
     case "playNext":
       void playYtNext([song]);
       return;
