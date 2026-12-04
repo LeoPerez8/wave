@@ -130,7 +130,7 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
   "canvas/kindCards.tsx#showKindCards": {
     howOften: "Once per canvas page load of ?state=kind-cards; never on the phone.",
     reason:
-      "The browser canvas draws the kind cards over real Library rows; src/canvas never reaches an Android bundle.",
+      "The browser canvas draws the kind cards over the Library's albums, artists, songs and playlists; only the artist and song lists are whole-Library capabilities. src/canvas never reaches an Android bundle.",
     capabilities: ["library/LibraryStore.ts#listArtists", "library/LibraryStore.ts#listSongs"],
   },
   "library/playlistSuggestionsVisit.ts#phoneHost": {

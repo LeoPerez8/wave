@@ -1,9 +1,8 @@
-import type { AlbumRow, ArtistRow, PlaylistRow, SongRow } from "@wave/client";
 import { SETTINGS_PAGES, canvasDevice, lyricCardColours } from "@wave/core";
 import { getCanvasParams } from "./params";
-import type { CanvasScenario } from "./scenarios";
+import type { CanvasScenario, UntargetedScenario } from "./scenarios";
 
-const screen = (name: string, route: string, shows: string): CanvasScenario => ({
+const screen = (name: string, route: string, shows: string): UntargetedScenario => ({
   name,
   route,
   shows,
@@ -83,7 +82,7 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
     target: "song",
     open: async (target) => {
       const { openSearch } = await import("@/search/queryRequest");
-      const { title } = target as SongRow;
+      const { title } = target;
       openSearch(title);
       (await waitFor(() => document.querySelector<HTMLInputElement>("input"))).blur();
       // The index loads after the query: the scenario is open once a result row shows the song.
@@ -99,7 +98,7 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
     target: "album",
     open: async (target) => {
       const { openAlbum } = await import("@/library/routes");
-      openAlbum(target!.id, target as AlbumRow);
+      openAlbum(target.id, target);
     },
   },
   {
@@ -107,7 +106,7 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
     target: "artist",
     open: async (target) => {
       const { openArtist } = await import("@/library/routes");
-      openArtist(target!.id, target as ArtistRow);
+      openArtist(target.id, target);
     },
   },
   {
@@ -119,7 +118,7 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
     target: "playlist",
     open: async (target) => {
       const { openPlaylist } = await import("@/library/routes");
-      openPlaylist(target!.id, target as PlaylistRow);
+      openPlaylist(target.id, target);
     },
   },
   screen("settings", "/settings", "Settings' page list."),
@@ -142,7 +141,7 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
     target: "song",
     open: async (target) => {
       const { shareLibrarySong } = await import("@/share/songShare");
-      shareLibrarySong(target as SongRow);
+      shareLibrarySong(target);
     },
   },
   {
@@ -152,8 +151,7 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
       "Share Lyrics' Skia preview with lines indexed in the snapshot.",
     ),
     target: "lyrics-song",
-    open: async (target) => {
-      const song = target as SongRow;
+    open: async (song) => {
       const { snapshotLyrics } = await import("./snapshotLyrics");
       const { artworkUri } = await import("@wave/client/artworkUri");
       const { openLyricCard } = await import("@/share/lyricCard");

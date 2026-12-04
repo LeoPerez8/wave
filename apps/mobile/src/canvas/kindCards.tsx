@@ -5,15 +5,13 @@ import { PlaylistCard, PlaylistCardRow } from "@/catalog/cards/PlaylistCard";
 import { SongCard } from "@/catalog/cards/SongCard";
 import { CoverRow, COVER_ROW_TILE } from "@/catalog/CoverRow";
 import { CELL, grid } from "@/catalog/grid";
-import { LibraryStore } from "@/library/LibraryStore";
-import { appRuntime } from "@/library/runtime";
 import { currentLocalisation } from "@/localisation/localisation";
 import { SongRow } from "@/songs/SongRow";
 import { songRowPresentation } from "@/songs/songListModel";
 import { artworkUri } from "@wave/client/artworkUri";
 import type { AlbumRow, ArtistRow, PlaylistRow, SongRow as LibrarySong } from "@wave/client";
 import type { ReactNode } from "react";
-import * as Effect from "effect/Effect";
+import { readLibrary } from "./libraryRead";
 
 // react-dom ships the runtime; this canvas needs only its root's render operation.
 const { createRoot } = require("react-dom/client") as {
@@ -142,10 +140,10 @@ function KindCards({ albums, artists, songs, playlists }: Cards) {
 
 export const showKindCards = async (): Promise<void> => {
   const [albums, artists, songs, playlists] = await Promise.all([
-    appRuntime.runPromise(Effect.flatMap(LibraryStore, (store) => store.listAlbums)),
-    appRuntime.runPromise(Effect.flatMap(LibraryStore, (store) => store.listArtists)),
-    appRuntime.runPromise(Effect.flatMap(LibraryStore, (store) => store.listSongs)),
-    appRuntime.runPromise(Effect.flatMap(LibraryStore, (store) => store.listPlaylists)),
+    readLibrary((store) => store.listAlbums),
+    readLibrary((store) => store.listArtists),
+    readLibrary((store) => store.listSongs),
+    readLibrary((store) => store.listPlaylists),
   ]);
   // An empty Library keeps its real Search route, as every targetless item scenario does.
   if (albums.length + artists.length + songs.length + playlists.length === 0) return;
