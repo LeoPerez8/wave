@@ -211,7 +211,7 @@ function YtArtistImage({
         accessibilityIgnoresInvertColors
       />
     );
-  return <ArtistMonogram name={name} size={size} />;
+  return <ArtistMonogram name={name} size={size} variant="title1" />;
 }
 
 /**

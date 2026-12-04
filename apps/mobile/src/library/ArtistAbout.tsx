@@ -3,7 +3,6 @@ import { useState } from "react";
 import { View } from "react-native";
 
 import { Text } from "@/components/Text";
-import { textStyle } from "@/components/textVariants";
 
 import { SectionHead } from "@/catalog/CatalogLine";
 import { CELL } from "@/catalog/grid";
@@ -12,9 +11,6 @@ import { useLocalisation } from "@/localisation/localisation";
 
 /** How many lines of the description show until Show more is tapped. */
 const FOLDED_LINES = 4;
-
-/** Show more / Show less: a Footnote text button, its colour the button's. */
-const LABEL = { className: textStyle("footnote", { weight: 500, tone: "none" }).className };
 
 /**
  * An artist page's About (docs/spec.md, "YT Music artist page"): its heading
@@ -64,7 +60,6 @@ function AboutCard({ about }: { about: ArtistPageAbout }) {
             label={expanded ? strings.library.showLess : strings.library.showMore}
             accessibilityState={{ expanded }}
             onPress={() => setExpanded((was) => !was)}
-            labelProps={LABEL}
             style={{ alignSelf: "flex-start" }}
           />
         )}

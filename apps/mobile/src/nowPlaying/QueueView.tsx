@@ -247,7 +247,7 @@ function UpNextBar() {
         </CatalogLine>
         {count > 0 && (
           <View className="flex-row items-end" style={{ gap: CELL * 2 }}>
-            <Text variant="footnote" tone="secondary" style={{ fontVariant: ["tabular-nums"] }}>
+            <Text variant="subheadline" tone="secondary" tabular>
               {strings.playbackText.songCount(count)}
             </Text>
             {!selecting && (
@@ -257,7 +257,6 @@ function UpNextBar() {
                 onPress={() => void clearUpNext()}
                 hitSlop={CLEAR_SLOP}
                 style={CLEAR_LOOK}
-                labelVariant={{ variant: "footnote", weight: 500 }}
               />
             )}
           </View>

@@ -95,7 +95,7 @@ export default function VersionHistoryScreen() {
     <SettingsPageScreen page="versionHistory">
       {failed ? (
         <View style={{ paddingTop: CELL * 3 }}>
-          <Text variant="body" tone="secondary">
+          <Text variant="subheadline" tone="secondary">
             {strings.versionHistory.failed}
           </Text>
           <TextButton
@@ -104,7 +104,7 @@ export default function VersionHistoryScreen() {
           />
         </View>
       ) : entries !== null && entries.length === 0 && status !== "loading" ? (
-        <Text variant="body" tone="secondary" style={{ paddingTop: CELL * 3 }}>
+        <Text variant="subheadline" tone="secondary" style={{ paddingTop: CELL * 3 }}>
           {strings.versionHistory.empty}
         </Text>
       ) : (
