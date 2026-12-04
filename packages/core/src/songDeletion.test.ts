@@ -165,13 +165,13 @@ describe("in Portuguese", () => {
   test("a failed delete says why in Portuguese", () => {
     assert.deepEqual(songDeletionFailure([{ title: "Hey Jude", reason: "denied" }], 1, pt), {
       title: "Não foi possível apagar “Hey Jude”",
-      message: "O Wave não tem permissão para apagá-lo. A música continua na sua biblioteca.",
+      message: "O Wave não tem permissão para apagá-lo. A música continua na sua Biblioteca.",
     });
     const failures = ["A", "B", "C", "D"].map((title) => ({ title, reason: "missing" as const }));
     assert.deepEqual(songDeletionFailure(failures, 5, pt), {
       title: "Não foi possível apagar 4 de 5 músicas",
       message: [
-        "Elas continuam na sua biblioteca.",
+        "Elas continuam na sua Biblioteca.",
         "“A”: o arquivo já não existe.",
         "“B”: o arquivo já não existe.",
         "“C”: o arquivo já não existe.",

@@ -169,7 +169,7 @@ test("a playlist's sort reads as the phone's control names it", () => {
   assert.equal(english({ key: "releaseDate", descending: true }), "Release date · Newest first");
   assert.equal(
     playlistSongSortLabelFor("pt-BR")({ key: "releaseDate", descending: false }),
-    "Data de lançamento · Mais antigas primeiro",
+    "Data de lançamento · mais antigas primeiro",
   );
 });
 

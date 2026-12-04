@@ -8,18 +8,18 @@ const songs = (count: number): string =>
 
 export const downloadsPtBr: typeof downloadsEn = {
   albumActions: {
-    downloadAlbum: "Baixar Álbum",
-    retryFailed: "Tentar Falhas Novamente",
-    cancelAlbumDownload: "Cancelar Download do Álbum",
+    downloadAlbum: "Baixar álbum",
+    retryFailed: "Tentar falhas novamente",
+    cancelAlbumDownload: "Cancelar download do álbum",
   },
   playlistActions: {
-    downloadPlaylist: "Baixar Playlist",
-    retryFailed: "Tentar Falhas Novamente",
-    cancelPlaylistDownload: "Cancelar Download da Playlist",
+    downloadPlaylist: "Baixar playlist",
+    retryFailed: "Tentar falhas novamente",
+    cancelPlaylistDownload: "Cancelar download da playlist",
   },
   buttons: {
     download: "Baixar",
-    retryFailed: "Tentar Falhas Novamente",
+    retryFailed: "Tentar falhas novamente",
     cancel: "Cancelar",
   },
   downloaded: "Baixado",
@@ -59,12 +59,12 @@ export const downloadsPtBr: typeof downloadsEn = {
   run: {
     pause: "Pausar",
     resume: "Retomar",
-    cancelAll: "Cancelar Tudo",
+    cancelAll: "Cancelar tudo",
     cancelAllTitle: (count) =>
       `Cancelar ${n(count)} ${plural("pt-BR", count, { one: "download", other: "downloads" })}?`,
     cancelAllMessage:
       "As músicas já baixadas ficam, e as que falharam continuam na lista de falhas.",
-    keepDownloading: "Continuar Baixando",
+    keepDownloading: "Continuar baixando",
     cancelGroup: "Cancelar Downloads",
     cancelGroupMessage: "As músicas já baixadas ficam.",
     pauseGroup: "Pausar Downloads",
