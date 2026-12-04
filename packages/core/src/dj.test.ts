@@ -13,7 +13,6 @@ import {
   djFamilyRadioAllowed,
   djGenreTile,
   djNewToYou,
-  djRadioSongAllowed,
   djFirstLibrarySong,
   djGrid,
   djGridCandidates,
@@ -25,8 +24,6 @@ import {
   djReopened,
   genreMixDjCandidates,
   djSelected,
-  djSessionWithAlbumSongs,
-  magicSignal,
   startDjQueue,
   DEFAULT_DJ_SETTINGS,
   magicBatchRadios,
@@ -636,99 +633,19 @@ describe("a Magic Queue with a DJ seed", () => {
     );
   });
 
-  const familyProfileOf = (artist: string) =>
-    artist === "Metal Band"
-      ? new Map([["metal", 1]])
-      : artist === "Pop Band"
-        ? new Map([["pop", 1]])
-        : artist === "Jazz Band"
-          ? new Map([["jazz", 1]])
-          : null;
   const familyTile = (name: string, artist: string): DjTile => ({
     ...djGenreTile(name)!,
     artists: [{ id: 1, name: artist }],
   });
 
-  test("a song on a radio two families share passes when it fits either family", () => {
-    const session = startDjQueue(
-      [familyTile("Metal", "Shared Artist"), familyTile("Pop", "Shared Artist")],
-      {
-        id: "dj-two-families",
-      },
-    )!;
-    const radio = "artist:shared artist";
-    assert.equal(djRadioSongAllowed(session, radio, ["Metal Band"], familyProfileOf), true);
-    assert.equal(djRadioSongAllowed(session, radio, ["Pop Band"], familyProfileOf), true);
-    assert.equal(djRadioSongAllowed(session, radio, ["Jazz Band"], familyProfileOf), false);
-    assert.equal(djRadioSongAllowed(session, radio, ["Unknown"], familyProfileOf), true);
-  });
-
-  test("a radio no family brought keeps every song", () => {
+  test("a genre family selected before the DJ was artists only adds no radio", () => {
+    assert.equal(startDjQueue([familyTile("Metal", "Metal Seed")], { id: "dj-family" }), null);
     const session = startDjQueue(
       [familyTile("Metal", "Metal Seed"), djArtistTile("Other Artist")!],
-      {
-        id: "dj-mixed",
-      },
+      { id: "dj-mixed" },
     )!;
-    assert.equal(
-      djRadioSongAllowed(session, "artist:other artist", ["Jazz Band"], familyProfileOf),
-      true,
-    );
-    assert.equal(
-      djRadioSongAllowed(session, "artist:metal seed", ["Jazz Band"], familyProfileOf),
-      false,
-    );
-  });
-
-  test("an artist selected on its own keeps an open radio when a family also picks it", () => {
-    const session = startDjQueue(
-      [familyTile("Metal", "Shared Artist"), djArtistTile("Shared Artist")!],
-      {
-        id: "dj-artist-and-family",
-      },
-    )!;
-    assert.equal(
-      djRadioSongAllowed(session, "artist:shared artist", ["Jazz Band"], familyProfileOf),
-      true,
-    );
-  });
-
-  test("a selected album's artist keeps an open radio when a family also picks it", () => {
-    const album = djAlbumTile({ title: "Record", artist: "Shared Artist" })!;
-    const session = startDjQueue([familyTile("Metal", "Shared Artist"), album], {
-      id: "dj-album-and-family",
-    })!;
-    assert.equal(
-      djRadioSongAllowed(session, "artist:shared artist", ["Jazz Band"], familyProfileOf),
-      true,
-    );
-  });
-
-  test("a family contributes its Genre mix seed artists' radios", () => {
-    const artists = [{ id: 1, name: "Rock Artist" }];
-    const songs = Array.from({ length: 5 }, (_, index) => ({
-      id: index + 1,
-      title: `Rock ${index}`,
-      artist: "Rock Artist",
-      artistIds: [1],
-      durationMs: 180_000,
-      addedAt: 0,
-      genre: "Rock",
-    }));
-    const family = djGrid({
-      artists,
-      taste: { ...tasteOf({}), genres: new Map([["rock", 1]]) },
-      graph: null,
-      genreLibrary: { artists, songs },
-    }).find((tile) => tile.kind === "genre");
-    assert.ok(family);
-    const session = startDjQueue([family], { id: "dj-family" })!;
-    assert.deepEqual(
-      magicBatchRadios(session, () => 0).seeds.map((seed) => seed.title),
-      ["Rock Artist"],
-    );
-    assert.deepEqual(session.djGenreRadios, [{ id: "artist:rock artist", families: ["rock"] }]);
-    assert.deepEqual(parseMagicSession(JSON.parse(JSON.stringify(session))), session);
+    assert.deepEqual(session.djArtistSeeds, ["Other Artist"]);
+    assert.equal(session.djGenreRadios, undefined);
   });
 
   test("starts with no song played, at DJ's default ranking choices", () => {
@@ -753,56 +670,26 @@ describe("a Magic Queue with a DJ seed", () => {
     assert.equal(startDjQueue([], { id: "dj1" }), null);
   });
 
-  test("later batches read the radios of up to 3 different selected artists", () => {
-    const { session, seeds } = magicBatchRadios({ ...started(), batches: 1 }, () => 0);
-    assert.equal(seeds.length, 3);
-    assert.equal(new Set(seeds.map((seed) => seed.artists[0])).size, 3);
-    for (const seed of seeds) {
-      assert.equal(seed.kind, "artist");
-      assert.ok(tiles.some((tile) => tile.name === seed.title && seed.artists[0] === tile.name));
-    }
-    // The draw is saved with the session: asked again for the same batch, it stands.
-    assert.deepEqual(magicBatchRadios(session, () => 0.9).seeds, seeds);
-    assert.deepEqual(parseMagicSession(JSON.parse(JSON.stringify(session))), session);
-  });
-
-  test("the first batch reads every selected artist radio, up to ten", () => {
+  test("each batch reads the radios of the selected artists whose turns it holds", () => {
     for (const count of [4, 12]) {
       const selected = artistTiles(count);
       const session = startDjQueue(selected, { id: `dj-${count}` })!;
       const read = magicBatchRadios(session, () => 0);
-      const selectedNames = selected.slice(0, 10).map((tile) => tile.name);
+      const turns = read.session.djTurns!.turns.filter((turn) => turn !== null);
       assert.deepEqual(
-        read.seeds.map((seed) => seed.title),
-        selectedNames,
+        read.seeds.map((seed) => magicArtistKey(seed.title)),
+        [...new Set(turns)],
         `${count} selected artists`,
       );
-      assert.equal(read.session.seedRadios?.batch, 0);
+      assert.equal(read.seeds.length, Math.min(count, 10));
       assert.deepEqual(
-        magicBatchRadios(read.session, () => 0.9).seeds.map((seed) => seed.title),
-        selectedNames,
-        "the first batch keeps its requested radios across retries",
+        magicBatchRadios(read.session, () => 0.9).seeds,
+        read.seeds,
+        "a batch keeps its radios across retries",
       );
+      const next = magicBatchRadios({ ...read.session, batches: 1 }, () => 0);
+      assert.ok(next.seeds.every((seed) => selected.some((tile) => tile.name === seed.title)));
     }
-  });
-
-  test("an artist already started from the Library or radio is recorded once", () => {
-    const session = started();
-    assert.deepEqual(magicDjFirstSong(session, ["Artist 0"]).djStartedArtists, [
-      magicArtistKey("Artist 0"),
-    ]);
-    assert.deepEqual(
-      magicDjFirstSong(magicDjFirstSong(session, ["Artist 0"]), ["ARTIST 0", "Artist 1"])
-        .djStartedArtists,
-      [magicArtistKey("Artist 0"), magicArtistKey("Artist 1")],
-    );
-  });
-
-  test("the next batch reads the artists the last one left out", () => {
-    const first = magicBatchRadios(started(), () => 0);
-    const second = magicBatchRadios({ ...first.session, batches: 1 }, () => 0);
-    assert.equal(second.seeds.length, 3);
-    assert.ok(second.seeds.every((seed) => tiles.some((tile) => tile.name === seed.title)));
   });
 
   test("a single selected artist's radio is every batch's", () => {
@@ -818,18 +705,16 @@ describe("a Magic Queue with a DJ seed", () => {
     );
   });
 
-  test("the most played selected artists are drawn most often", () => {
-    const session = startDjQueue(tiles, {
-      id: "dj1",
-      played: [{ id: 4, name: "ARTIST 4", countedPlays: 400 }],
-    })!;
-    let leading = 0;
-    for (let draw = 0; draw < 50; draw++) {
-      const random = () => (draw + 0.5) / 50;
-      if (magicBatchRadios({ ...session, batches: 1 }, random).seeds[0]!.title === "Artist 4")
-        leading += 1;
-    }
-    assert.ok(leading > 25, `Artist 4 led ${leading} of 50 draws`);
+  test("an artist already started from the Library or radio is recorded once", () => {
+    const session = started();
+    assert.deepEqual(magicDjFirstSong(session, ["Artist 0"]).djStartedArtists, [
+      magicArtistKey("Artist 0"),
+    ]);
+    assert.deepEqual(
+      magicDjFirstSong(magicDjFirstSong(session, ["Artist 0"]), ["ARTIST 0", "Artist 1"])
+        .djStartedArtists,
+      [magicArtistKey("Artist 0"), magicArtistKey("Artist 1")],
+    );
   });
 
   test("survives a restart with its seed and its ranking choices", () => {
@@ -925,47 +810,3 @@ describe("DJ's grid marks", () => {
   });
 });
 
-test("an album page read after DJ started adds its songs and artists, keeping what the session learned", () => {
-  const tiles = [
-    djArtistTile("Portishead")!,
-    djAlbumTile({ title: "Hits", artist: "Various Artists", browseId: "MPREb_hits" })!,
-  ];
-  const local = startDjQueue(tiles, { id: "dj1" })!;
-  const drawn = magicBatchRadios(local, () => 0).session;
-  const started = {
-    ...magicDjFirstSong(drawn, ["Portishead"]),
-    used: ["5"],
-    likedRadios: [{ id: "song:liked", title: "Liked", artists: ["Liked Artist"], durationMs: 1 }],
-  };
-  const current = magicSignal(started, {
-    kind: "skip",
-    song: { trackId: "9", artists: [magicArtistKey("Skipped")], genre: null, style: null },
-  });
-  const albumSongs = new Map([
-    [
-      tiles[1]!.key,
-      [
-        {
-          id: "song:hit",
-          title: "Hit",
-          artists: ["Song Artist"],
-          durationMs: 1,
-          videoId: "hit",
-          plays: 0,
-        },
-      ],
-    ],
-  ]);
-  const refreshed = startDjQueue(tiles, { id: "dj1", albumSongs })!;
-  const merged = djSessionWithAlbumSongs(current, refreshed);
-  assert.deepEqual(merged.seedSongs, refreshed.seedSongs);
-  assert.deepEqual(merged.radioArtists, ["Portishead", "Song Artist"]);
-  assert.deepEqual(merged.used, current.used);
-  assert.deepEqual(merged.djStartedArtists, current.djStartedArtists);
-  assert.deepEqual(merged.radioSignals, current.radioSignals);
-  assert.deepEqual(merged.likedRadios, current.likedRadios);
-  assert.equal(merged.ytShare, current.ytShare);
-  assert.equal(merged.batches, 0);
-  // The first batch draws again, so the album's songs can be among its radios.
-  assert.ok(magicBatchRadios(merged, () => 0).seeds.some((seed) => seed.id === "song:hit"));
-});

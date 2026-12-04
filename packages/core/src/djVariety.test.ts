@@ -9,7 +9,6 @@ import {
   DJ_VARIETIES,
   djArtistTile,
   djFirstRadioSong,
-  djGenreTile,
   djVarietyCandidates,
   djVarietyMoodPools,
   magicDjFirstSong,
@@ -371,18 +370,6 @@ describe("Artist variety in a DJ session", () => {
       );
   });
 
-  test("the first batch interleaves selected artists and covers at most ten", () => {
-    const selected = Array.from({ length: 12 }, (_, index) => `Artist ${index}`);
-    const started = session({ variety: "low" }, selected);
-    const candidates = selected.flatMap((artist) => songsBy(3, artist));
-    const pools = djVarietyCandidates(started, null, { seed: candidates, liked: [] }, 10);
-    const songs = completeMagicRadioBatch(started, pools.seed, pools.liked).songs;
-    const artists = songs.map((song) => song.song!.artists[0]!);
-    assert.equal(new Set(artists).size, 10);
-    for (let index = 1; index < artists.length; index++)
-      assert.notEqual(artists[index], artists[index - 1]);
-  });
-
   test("coverage leaves the remaining places in each Artist variety's ranked pool", () => {
     const varietyGraph = graphOf({
       A: ["Near A1", "Near A2"],
@@ -604,23 +591,6 @@ describe("the first song of a DJ queue from a radio", () => {
       }),
       near,
     );
-  });
-
-  test("keeps a family tile's radio to its family", () => {
-    const family = { ...djGenreTile("Metal")!, artists: [{ id: 10, name: "Metal Act" }] };
-    const started = startDjQueue([family], {
-      id: "dj2",
-      settings: { ...DEFAULT_DJ_SETTINGS, variety: "high" },
-    })!;
-    const radio = started.seedSongs![0]!.id;
-    const [pop, metal] = page(songBy("Pop Band"), songBy("Metal Band"));
-    const profileOf = (artist: string) =>
-      artist === "Metal Band"
-        ? new Map([["metal", 1]])
-        : artist === "Pop Band"
-          ? new Map([["pop", 1]])
-          : null;
-    assert.equal(djFirstRadioSong(started, radio, [pop!, metal!], { profileOf }), metal);
   });
 
   test("gives none when the page has no song the batch could take", () => {

@@ -3707,6 +3707,8 @@ export type {
   DjAdjustSheetSwipe,
   DjAdjustSlider,
 } from "./djAdjust.ts";
+export { DJ_ROUND_NEIGHBOURS, djRoundTurns } from "./djRounds.ts";
+export type { DjBatchTurns, DjRound, DjTurn } from "./djRounds.ts";
 export {
   DJ_FIRST_UNKNOWN_WAIT_MS,
   djFirstRadioSong,
@@ -3798,7 +3800,7 @@ export { djAlbumTile, djTileArtist } from "./dj.ts";
 export type { DjAlbum, DjAlbumTile, DjGenreTile } from "./dj.ts";
 export type { DjCell, DjPageRead, DjRow, DjSavedPage } from "./dj.ts";
 export { djSearchTiles } from "./djSearch.ts";
-export { djSeedFull, djSessionWithAlbumSongs } from "./dj.ts";
+export { djSeedFull } from "./dj.ts";
 export type { DjSearchFound } from "./djSearch.ts";
 
 export {
