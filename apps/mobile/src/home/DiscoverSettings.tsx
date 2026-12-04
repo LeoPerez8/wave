@@ -1,13 +1,10 @@
-import { useLocalisation } from "@/localisation/localisation";
-import IconAdjustmentsHorizontal from "@tabler/icons-react-native/IconAdjustmentsHorizontal";
-import { discoverLevelLabel, sliderStep, type SliderRange } from "@wave/core";
+import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
+import { discoverLevelLabel, sliderStep, type OverlayRect, type SliderRange } from "@wave/core";
 import { ScrollView, Text, View } from "react-native";
 
 import { CELL } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
-import { IconButton } from "@/components/IconButton";
 import { SettingsSlider } from "@/components/SettingsSlider";
-import { pressedRect } from "@/motion/pressedRect";
 import { openOverlay } from "@/overlay/overlay";
 
 import {
@@ -40,7 +37,7 @@ function DiscoverCard() {
         className="font-sans text-body font-medium text-foreground"
         style={{ paddingBottom: CELL * 1.5 }}
       >
-        {strings.home.sections.discover}
+        {strings.home.adjustRecommendations}
       </Text>
       <Hairline />
       <View className="pb-1">
@@ -81,29 +78,16 @@ function DiscoverCard() {
 }
 
 /**
- * Discover's header control: the adjustments icon, sized and weighted as
- * Home's gear, opening Discover's card next to itself. Its sliders apply as
- * they move: both mix rows' saved mixes re-blend (New music) or re-rank
- * from the catalog (Genre faithfulness, Popularity) at once, offline; the
- * Magic Queue's next queue starts at the share and ranks from the next
- * batch. With YT Music off it's dimmed and opens nothing, and TalkBack
- * says it needs YT Music.
+ * Opens Discover's card at [anchor], from Home's menu (Adjust recommendations,
+ * #1696). Its sliders apply as they move: both mix rows' saved mixes re-blend
+ * (New music) or re-rank from the catalog (Genre faithfulness, Popularity) at
+ * once, offline; the Magic Queue's next queue starts at the share and ranks
+ * from the next batch. Home's menu offers it only with YT Music on.
  */
-export function DiscoverSettingsButton({ ytMusic }: { ytMusic: boolean }) {
-  const { strings } = useLocalisation();
-  return (
-    <IconButton
-      icon={IconAdjustmentsHorizontal}
-      label={ytMusic ? strings.discover.settings : strings.discover.settingsNeedsYtMusic}
-      opensMenu
-      disabled={!ytMusic}
-      onPress={() => {
-        openOverlay({
-          label: strings.home.sections.discover,
-          anchor: pressedRect(),
-          render: () => <DiscoverCard />,
-        });
-      }}
-    />
-  );
-}
+export const openDiscoverSettings = (anchor: OverlayRect | undefined): void => {
+  openOverlay({
+    label: currentLocalisation().strings.home.adjustRecommendations,
+    anchor,
+    render: () => <DiscoverCard />,
+  });
+};
