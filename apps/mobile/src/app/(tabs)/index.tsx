@@ -134,7 +134,9 @@ function HomeContent({
           />
           {/* Discover's Artist mixes grow from YouTube Music's chart while the Library is empty. */}
           {homeItems(arrangement, { nothingPlayed, empty }).map((item) =>
-            typeof item === "string" || "index" in item ? null : (
+            typeof item === "string" ? null : "index" in item ? (
+              <HomeIndex key={item.index.join()} ids={item.index} />
+            ) : (
               <HomeSection key={item.section} id={item.section} home={home} selection={selection} />
             ),
           )}

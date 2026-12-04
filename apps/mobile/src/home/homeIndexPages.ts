@@ -13,4 +13,7 @@ export const HOME_INDEX_PAGES: Partial<Record<HomeSectionId, () => void>> = {
   "most-played-artists": () => openStatsSeeAll("artists", "all"),
   favorites: () => router.push("/library/favorites"),
   stats: openStats,
+  "in-your-orbit": () => router.push("/library/home/in-your-orbit"),
+  "from-your-library": () => router.push("/library/home/from-your-library"),
+  "community-playlists": () => router.push("/library/home/community-playlists"),
 };
