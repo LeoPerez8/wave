@@ -24,6 +24,7 @@ import { runPressedAt } from "@/motion/pressedRect";
 import { openSearch } from "@/search/queryRequest";
 import { router } from "expo-router";
 import { grid } from "@/catalog/grid";
+import { SCREEN_SCENARIOS } from "./screenScenarios";
 
 type Target = SongRow | AlbumRow | ArtistRow | PlaylistRow;
 
@@ -34,6 +35,7 @@ export interface CanvasScenario extends CanvasScenarioEntry {
 
 /** Every scenario uses the real route and the same openers as its controls. */
 export const CANVAS_SCENARIOS: readonly CanvasScenario[] = [
+  ...SCREEN_SCENARIOS,
   {
     name: "song-card-open",
     shows: "A plain song's menu over its measured row in Songs.",
@@ -250,6 +252,8 @@ const targetFor = async (rule: CanvasTargetRule): Promise<Target | null> => {
     const favorites = await read((store) => store.listFavorites);
     const starred = new Set(favorites.map((song) => song.id));
     const playing = currentEntry(queueState.get())?.trackId;
+    const lyrics =
+      rule === "lyrics-song" ? (await import("./snapshotLyrics")).snapshotLyrics() : null;
     targets = songs;
     rows = songs.map((song) => ({
       kind: "song",
@@ -258,6 +262,7 @@ const targetFor = async (rule: CanvasTargetRule): Promise<Target | null> => {
       missing: song.path === null,
       favorite: starred.has(song.id),
       playing: String(song.id) === playing,
+      ...(lyrics === null ? {} : { hasLyrics: lyrics.has(song.id) }),
     }));
   }
   const picked = canvasTarget(rule, rows);
@@ -289,8 +294,9 @@ export const runCanvasScenario = async (
     await waitFor(() => (location.pathname === scenario.route ? true : null));
   }
   // Held reads show the route's loading state; a scenario must never unblock them.
-  if (params.hold === "reads") return;
-  const target = scenario.target === null ? null : await targetFor(scenario.target);
-  if (scenario.target !== null && target === null) return;
-  await scenario.open(target);
+  if (params.hold !== "reads") {
+    const target = scenario.target === null ? null : await targetFor(scenario.target);
+    if (scenario.target === null || target !== null) await scenario.open(target);
+  }
+  document.documentElement.dataset.canvasScenario = scenario.name;
 };

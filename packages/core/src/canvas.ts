@@ -228,6 +228,8 @@ export interface CanvasSongRow {
   /** Its file is gone. */
   readonly missing: boolean;
   readonly favorite: boolean;
+  /** Nonempty lyrics kept in the snapshot's search index. */
+  readonly hasLyrics?: boolean;
 }
 
 /** An album, playlist or artist as the canvas reads it from the database. */
@@ -242,6 +244,9 @@ export type CanvasRow = CanvasSongRow | CanvasGroupRow;
 
 /** A scenario's target, given as a rule over the database. */
 export type CanvasTargetRule =
+  /** Any Library song, including one with no file on this device. */
+  | "song"
+  | "lyrics-song"
   /** Not playing, not missing, not a favorite, with a short title. */
   | "plain-song"
   /** The song with the longest title that isn't missing. */
@@ -282,6 +287,13 @@ export const canvasTarget = (
   rows: readonly CanvasRow[],
 ): CanvasRow | null => {
   switch (rule) {
+    case "song":
+      return best(songs(rows), () => 0);
+    case "lyrics-song":
+      return best(
+        songs(rows).filter((row) => row.hasLyrics === true),
+        () => 0,
+      );
     case "plain-song":
       return best(
         songs(rows).filter(

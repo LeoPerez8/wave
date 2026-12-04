@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { canvasDevice, canvasParams, canvasScenarios, canvasTarget } from "./index.ts";
-import type { CanvasParams, CanvasRow, CanvasTargetRule } from "./index.ts";
+import type { CanvasParams, CanvasRow, CanvasSongRow, CanvasTargetRule } from "./index.ts";
 
 const params = (search: string): CanvasParams => {
   const result = canvasParams(search);
@@ -206,8 +206,13 @@ describe("canvasTarget", () => {
   const song = (
     id: string,
     title: string,
-    flags: Partial<{ playing: boolean; missing: boolean; favorite: boolean }> = {},
-  ): CanvasRow => ({
+    flags: Partial<{
+      playing: boolean;
+      missing: boolean;
+      favorite: boolean;
+      hasLyrics: boolean;
+    }> = {},
+  ): CanvasSongRow => ({
     kind: "song",
     id,
     title,
@@ -223,6 +228,8 @@ describe("canvasTarget", () => {
   ): CanvasRow => ({ kind, id, title: `${kind} ${id}`, songCount });
 
   const rules: CanvasTargetRule[] = [
+    "song",
+    "lyrics-song",
     "plain-song",
     "longest-title-song",
     "playing-song",
@@ -274,6 +281,17 @@ describe("canvasTarget", () => {
     assert.equal(canvasTarget("favorite-song", rows)?.id, "3");
   });
 
+  test("screen targets include missing songs, and lyrics targets require indexed lyrics", () => {
+    const rows: CanvasRow[] = [
+      song("1", "Missing", { missing: true }),
+      song("2", "Lyrics", { missing: true, hasLyrics: true }),
+    ];
+    assert.equal(canvasTarget("song", rows)?.id, "1");
+    assert.equal(canvasTarget("lyrics-song", rows)?.id, "2");
+    assert.equal(canvasTarget("lyrics-song", [song("1", "No lyrics")]), null);
+    assert.equal(canvasTarget("song", []), null);
+  });
+
   test("picks the album, playlist or artist with the most songs", () => {
     const rows = [
       group("album", "a", 3),
@@ -291,8 +309,8 @@ describe("canvasTarget", () => {
 
   test("gives the same pick for the same rows, whatever their order", () => {
     const rows = [
-      song("b", "Same length"),
-      song("a", "Same length"),
+      song("b", "Same length", { hasLyrics: true }),
+      song("a", "Same length", { hasLyrics: true }),
       song("c", "Same length"),
       group("album", "z", 5),
       group("album", "y", 5),
@@ -302,6 +320,7 @@ describe("canvasTarget", () => {
       assert.deepEqual(canvasTarget(rule, rows), canvasTarget(rule, reversed), rule);
     }
     assert.equal(canvasTarget("plain-song", rows)?.id, "a");
+    assert.equal(canvasTarget("lyrics-song", rows)?.id, "a");
     assert.equal(canvasTarget("longest-title-song", rows)?.id, "a");
     assert.equal(canvasTarget("album", rows)?.id, "y");
   });
