@@ -38,16 +38,21 @@ const pageTitle = (id: PageId, strings: Catalogue): string => {
  * A Settings page: back, its title, then its sections (each one element) with
  * room between them, scrolling. The first frame mounts only the sections on
  * screen and the rest follow a frame later (#1355). It holds still while a long-pressed finger
- * slides on a menu (Touch's sample opens one).
+ * slides on a menu (Touch's sample opens one). [onTitlePress] takes taps on its title (About
+ * Wave's five taps).
  */
-export function SettingsPageScreen({ children, ...id }: PageId & { children: ReactNode }) {
+export function SettingsPageScreen({
+  children,
+  onTitlePress,
+  ...id
+}: PageId & { children: ReactNode; onTitlePress?: () => void }) {
   const { strings } = useLocalisation();
   // Its scroll moves the page-top gradient.
   const { scrollRef } = useListScroll(0);
   return (
     <View className="flex-1 bg-background">
       <PageTopGradient />
-      <ScreenHeader title={pageTitle(id, strings)} />
+      <ScreenHeader title={pageTitle(id, strings)} onTitlePress={onTitlePress} />
       <HeldAnimatedScrollView
         ref={scrollRef}
         scrollEventThrottle={16}

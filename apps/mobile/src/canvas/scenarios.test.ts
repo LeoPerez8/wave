@@ -97,6 +97,7 @@ test("the main screens and every Settings route have named scenarios", () => {
     "accounts",
     "developer",
     "version-history",
+    "about",
   ]) {
     const route = `/settings/${page.replace("swipe-actions-", "swipe-actions/")}`;
     assert.equal(canvasScenario(`settings-${page}`)?.route, route, page);

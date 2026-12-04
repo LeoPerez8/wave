@@ -241,6 +241,7 @@ export const SCREENS_FROM_MEMORY: Record<string, ScreenFromMemory> = {
     draws: ["library/useListeningHistory.ts#useListeningHistory"],
   },
   "app/settings/version-history.tsx": { draws: ["updates/versionHistory.ts#useVersionHistory"] },
+  "app/settings/about.tsx": SETTINGS_ONLY,
   "app/settings/accounts.tsx": SETTINGS_ONLY,
   "app/settings/appearance.tsx": SETTINGS_ONLY,
   "app/settings/developer.tsx": SETTINGS_ONLY,
