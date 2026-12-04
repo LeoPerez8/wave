@@ -29,6 +29,7 @@ export const discoverPtBr: typeof discoverEn = {
   startMagicQueue: (title: string, artist: string, album: string | null) =>
     `${title}, de ${artist}${album ? `, ${album}` : ""}, iniciar Fila Mágica`,
   newMixes: "Novos mixes",
+  refreshShort: "Atualizar",
   newSongs: "Novas músicas",
   undo: "Desfazer",
   searchLimit: (minutes: number) =>
