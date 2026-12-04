@@ -6,7 +6,8 @@
  * One family ("Inter", registered by the expo-font config plugin with
  * weights 300–800). Quiet hierarchy: the large title is light, not bold;
  * lists use one size and rank by weight and tint. `catalog` is the small
- * tracked-caps line under covers and above sections.
+ * tracked-caps line under covers and above sections; `spine` is the A–Z
+ * letters. Text sets these through `src/components/Text.tsx`'s variants.
  */
 @theme {
   --font-sans: "Inter";
@@ -29,6 +30,8 @@
   --text-title1--line-height: 34px;
   --text-large-title: 26px;
   --text-large-title--line-height: 32px;
+  --text-spine: 10px;
+  --text-spine--line-height: 14px;
   --text-index: 56px;
   --text-index--line-height: 64px;
 }

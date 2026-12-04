@@ -31,7 +31,7 @@ export const summarySongEntry = (id: number, song: SongSummary | undefined): Son
       }
     : {
         source: { kind: "librarySummary", song },
-        state: { leading: { kind: "playDisc" }, kindLine: true },
+        state: { leading: { kind: "cover" }, kindLine: true },
         facts: {
           missing: !song.hasFile,
           albumId: song.albumId,

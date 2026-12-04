@@ -11,14 +11,13 @@ import {
   type PlayAction,
 } from "@wave/core";
 import { useMemo } from "react";
-import { Text, View } from "react-native";
 
 import { Artwork } from "@/catalog/Artwork";
 import { CELL } from "@/catalog/grid";
 import { saveImportedPlaylist } from "@/library/importPlaylists";
 import { pressedRect } from "@/motion/pressedRect";
 import { showError } from "@/overlay/alert";
-import { CardHeading } from "@/overlay/CardHeading";
+import { CardHeading, CardHeadingLines } from "@/overlay/CardHeading";
 import { MenuChoices, type MenuChoice } from "@/overlay/MenuChoices";
 import { followUp, openOverlay } from "@/overlay/overlay";
 import { showToast } from "@/overlay/toast";
@@ -133,14 +132,7 @@ function DiscoverMixActionsMenu({
     <>
       <CardHeading>
         <Artwork uri={caption.artworkUrl ?? undefined} size={CELL * 5} radius={RADIUS.row} />
-        <View className="flex-1">
-          <Text numberOfLines={1} className="font-sans text-body font-medium text-foreground">
-            {caption.title}
-          </Text>
-          <Text numberOfLines={1} className="font-sans text-body text-secondary">
-            {caption.artists}
-          </Text>
-        </View>
+        <CardHeadingLines title={caption.title} subtitle={caption.artists} />
       </CardHeading>
       <MenuChoices cards={cards} entries={entries} />
     </>

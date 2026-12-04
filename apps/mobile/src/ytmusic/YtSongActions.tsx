@@ -20,7 +20,6 @@ import {
   type SongEditEntry,
 } from "@wave/core";
 import * as Haptics from "expo-haptics";
-import { Text, View } from "react-native";
 
 import { Artwork } from "@/catalog/Artwork";
 import { CELL } from "@/catalog/grid";
@@ -38,7 +37,7 @@ import { currentPath } from "@/library/routes";
 import { readSongStates, songStatesRead } from "@/library/songStates";
 import { pressedMenuAllowed, pressedRect } from "@/motion/pressedRect";
 import type { NativeYtSong } from "@/native/waveYtMusic";
-import { CardHeading } from "@/overlay/CardHeading";
+import { CardHeading, CardHeadingLines } from "@/overlay/CardHeading";
 import { MenuChoices, type MenuChoice, type PlayCardChoice } from "@/overlay/MenuChoices";
 import { followUp, openOverlay } from "@/overlay/overlay";
 import { entriesOnce } from "@/playback/menuOnce";
@@ -397,14 +396,7 @@ function YtSongActionsMenu({
           size={CELL * 5}
           radius={RADIUS.row}
         />
-        <View className="flex-1">
-          <Text numberOfLines={1} className="font-sans text-body font-medium text-foreground">
-            {song.title}
-          </Text>
-          <Text numberOfLines={1} className="font-sans text-body text-secondary">
-            {ytSongCredit(song)}
-          </Text>
-        </View>
+        <CardHeadingLines title={song.title} subtitle={ytSongCredit(song)} />
       </CardHeading>
       <MenuChoices
         cards={menu.cards}

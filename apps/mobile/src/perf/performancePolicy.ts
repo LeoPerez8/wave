@@ -1239,6 +1239,10 @@ export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
   "canvas/kvStore.ts#items": {
     bound: "the app's declared setting keys in memory; discarded when the canvas page closes",
   },
+  "components/textVariants.ts#cache": {
+    bound:
+      "one entry per variant, weight, tone and tabular choice the code names: at most a few hundred, fixed by the source",
+  },
   "home/ytAlbumSongCounts.ts#asked": {
     bound:
       "the YT Music albums Home shows whose count is being read now, each removed when its read ends",

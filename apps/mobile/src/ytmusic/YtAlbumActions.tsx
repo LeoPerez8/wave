@@ -8,7 +8,6 @@ import {
   type PlayCard,
 } from "@wave/core";
 import * as Result from "effect/Result";
-import { Text, View } from "react-native";
 
 import { openAddToPlaylist } from "@/library/PlaylistSheets";
 import { Artwork } from "@/catalog/Artwork";
@@ -16,7 +15,7 @@ import { CELL } from "@/catalog/grid";
 import { pressedMenuAllowed, pressedRect } from "@/motion/pressedRect";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import { showMessage } from "@/overlay/alert";
-import { CardHeading } from "@/overlay/CardHeading";
+import { CardHeading, CardHeadingLines } from "@/overlay/CardHeading";
 import { MenuChoices, type MenuChoice } from "@/overlay/MenuChoices";
 import { followUp, openOverlay } from "@/overlay/overlay";
 import { playDiscoverSongs, queueDiscoverSongs } from "@/playback/actions";
@@ -184,16 +183,10 @@ function YtAlbumActionsMenu({
     <>
       <CardHeading>
         <Artwork uri={album.artworkUrl ?? undefined} size={CELL * 5} radius={RADIUS.row} />
-        <View className="flex-1">
-          <Text numberOfLines={1} className="font-sans text-body font-medium text-foreground">
-            {album.title}
-          </Text>
-          {album.line !== "" && (
-            <Text numberOfLines={1} className="font-sans text-body text-secondary">
-              {album.line}
-            </Text>
-          )}
-        </View>
+        <CardHeadingLines
+          title={album.title}
+          subtitle={album.line === "" ? undefined : album.line}
+        />
       </CardHeading>
       <MenuChoices cards={cards} entries={entries} />
     </>

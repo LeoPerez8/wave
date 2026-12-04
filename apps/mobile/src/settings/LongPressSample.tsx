@@ -12,7 +12,7 @@ import {
   MOTION_MS,
 } from "@wave/core";
 import { useEffect, useEffectEvent, useRef } from "react";
-import { Text, View, type GestureResponderEvent } from "react-native";
+import type { GestureResponderEvent } from "react-native";
 import Animated, {
   cancelAnimation,
   Easing,
@@ -26,7 +26,7 @@ import Animated, {
 import { Artwork } from "@/catalog/Artwork";
 import { CELL } from "@/catalog/grid";
 import { pressedRect } from "@/motion/pressedRect";
-import { CardHeading } from "@/overlay/CardHeading";
+import { CardHeading, CardHeadingLines } from "@/overlay/CardHeading";
 import { MenuChoices } from "@/overlay/MenuChoices";
 import { openOverlay } from "@/overlay/overlay";
 import { useThemeColor } from "@/theme/useThemeColor";
@@ -49,14 +49,7 @@ function SampleMenu({ close }: { close: () => void }) {
     <>
       <CardHeading>
         <Artwork uri={undefined} size={CELL * 5} radius={RADIUS.row} />
-        <View className="flex-1">
-          <Text numberOfLines={1} className="font-sans text-body font-medium text-foreground">
-            {strings.settings.sampleSong}
-          </Text>
-          <Text numberOfLines={1} className="font-sans text-body text-secondary">
-            Wave
-          </Text>
-        </View>
+        <CardHeadingLines title={strings.settings.sampleSong} subtitle="Wave" />
       </CardHeading>
       <MenuChoices
         cards={LONG_PRESS_SAMPLE_MENU.cards.map((action) => ({ action, onPress: close }))}

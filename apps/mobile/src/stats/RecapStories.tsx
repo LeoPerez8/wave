@@ -5,6 +5,7 @@ import IconVolumeOff from "@tabler/icons-react-native/IconVolumeOff";
 import IconX from "@tabler/icons-react-native/IconX";
 import {
   formatNumber,
+  RADIUS,
   genreFamilyName,
   RECAP_SLIDE_MS,
   recapBack,
@@ -173,7 +174,7 @@ function TopSongsSlide({ songs: ranked }: { songs: readonly Ranked<StatsSong>[] 
       <Heading>{strings.recap.topSongs}</Heading>
       <Rise step={1}>
         <View style={{ gap: CELL * 1.5 }}>
-          <Artwork uri={top.item.artworkUri} size={CELL * 26} radius={12} />
+          <Artwork uri={top.item.artworkUri} size={CELL * 26} radius={RADIUS.recap} />
           <View>
             <Text className="font-sans text-footnote font-semibold text-on-recap opacity-80">
               #1 · {strings.stats.plays(top.countedPlays)}
@@ -327,7 +328,11 @@ function TopAlbumSlide({ album }: { album: Ranked<PlayedAlbum> }) {
     <View className="flex-1 justify-center" style={{ gap: CELL * 3 }}>
       <Heading>{strings.recap.topAlbum}</Heading>
       <Rise step={1}>
-        <Artwork uri={albumArtworkUri(album.item, ytMusic)} size={CELL * 32} radius={12} />
+        <Artwork
+          uri={albumArtworkUri(album.item, ytMusic)}
+          size={CELL * 32}
+          radius={RADIUS.recap}
+        />
       </Rise>
       <Rise step={2}>
         <View>
@@ -757,7 +762,7 @@ export function RecapStories({
 
   const dragStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: offset.get() }],
-    borderRadius: Math.min(offset.get() / 4, 24),
+    borderRadius: Math.min(offset.get() / 4, RADIUS.recap),
   }));
   const chromeStyle = useAnimatedStyle(() => ({ opacity: chromeOpacity.get() }));
 

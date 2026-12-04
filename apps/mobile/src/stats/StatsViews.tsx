@@ -8,7 +8,9 @@ import { LegendList } from "@legendapp/list/react-native";
 import {
   statsPeriods,
   discoverTrackId,
+  RADIUS,
   recapId,
+  recapTileLines,
   recapTitle,
   type Catalogue,
   type QueueContext,
@@ -412,8 +414,13 @@ export function RecapCard({ period }: { period: RecapPeriod }) {
       accessibilityLabel={`${ready}: ${recapTitle(period, strings)}`}
       onPress={() => openRecap(period)}
       haptic="selection"
-      className={`rounded-2xl ${colour}`}
-      style={{ padding: CELL * 2, gap: CELL / 2, minHeight: recapCardHeight(fontScale) }}
+      className={colour}
+      style={{
+        borderRadius: RADIUS.recap,
+        padding: CELL * 2,
+        gap: CELL / 2,
+        minHeight: recapCardHeight(fontScale),
+      }}
     >
       <Text className="font-sans text-footnote font-semibold text-on-recap opacity-80">
         {ready}
@@ -452,14 +459,19 @@ export function RecapsRow({ recaps }: { recaps: readonly RecapPeriod[] }) {
           accessibilityLabel={strings.recap.tileLabel(period)}
           onPress={() => openRecap(period)}
           haptic="selection"
-          className={`justify-end rounded-2xl ${RECAP_COLOUR[period.kind]}`}
-          style={{ width: tileWidth, minHeight: RECAP_TILE.height, padding: CELL * 1.5 }}
+          className={`justify-end ${RECAP_COLOUR[period.kind]}`}
+          style={{
+            borderRadius: RADIUS.recap,
+            width: tileWidth,
+            minHeight: RECAP_TILE.height,
+            padding: CELL * 1.5,
+          }}
         >
           <Text className="font-sans text-footnote font-semibold text-on-recap opacity-80">
             {strings.recap.kinds[period.kind]}
           </Text>
           <Text className="font-sans text-title3 font-bold text-on-recap">
-            {recapTitle(period, strings).replace(" ", "\n")}
+            {recapTileLines(period, strings).join("\n")}
           </Text>
         </Press>
       ))}

@@ -12,12 +12,12 @@ import { useLocalisation } from "@/localisation/localisation";
 import { CardDetail, CardTile, CardTitle } from "./CardParts";
 
 /**
- * A song's cover with a play disc on its bottom-right corner: the disc is
+ * A song tile's cover with a play disc (song rows have none) on its bottom-right corner: the disc is
  * the ground at 82% opacity, with an outline play icon at half its size.
  * `disc` is its width; `inset` how far its right and bottom edges sit in from
  * the cover's (negative: they overhang it). `radius` is the cover's corner: a row's or a tile's.
  */
-export function SongCover({
+function SongCover({
   uri,
   size,
   disc,
@@ -53,13 +53,6 @@ export function SongCover({
     </View>
   );
 }
-
-/**
- * A song's disc in a list row: a 40dp cover, the disc 20dp and overhanging the
- * cover's corner by 4dp. A song row with a `playDisc` leading cell (`SongRow`)
- * takes these.
- */
-export const SONG_ROW_COVER = { disc: CELL * 2.5, inset: -CELL / 2 } as const;
 
 /** A song on a shelf: a 104dp cover (about two thirds of an album's), its disc 8dp in from the corner. */
 const TILE = { size: CELL * 13, disc: CELL * 3.5, inset: CELL } as const;

@@ -12,7 +12,7 @@ import {
   type UnavailableSong,
 } from "@wave/core";
 import { useMemo } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { Artwork } from "@/catalog/Artwork";
 import { CELL } from "@/catalog/grid";
@@ -20,7 +20,7 @@ import { TextButton } from "@/components/TextButton";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import { pressedRect } from "@/motion/pressedRect";
 import { CardEntries } from "@/overlay/CardEntries";
-import { CardHeading } from "@/overlay/CardHeading";
+import { CardHeading, CardHeadingLines } from "@/overlay/CardHeading";
 import { showError } from "@/overlay/alert";
 import { useOverlayFlow } from "@/overlay/flow";
 import { MenuChoices, type MenuChoice } from "@/overlay/MenuChoices";
@@ -120,14 +120,10 @@ function UnavailableEntryMenu({
             radius={RADIUS.row}
           />
         </View>
-        <View className="flex-1">
-          <Text numberOfLines={1} className="font-sans text-body font-medium text-foreground">
-            {song.title}
-          </Text>
-          <Text numberOfLines={1} className="font-sans text-body text-secondary">
-            {joinArtists(song.artists) || unavailableEntryView(song, language).line}
-          </Text>
-        </View>
+        <CardHeadingLines
+          title={song.title}
+          subtitle={joinArtists(song.artists) || unavailableEntryView(song, language).line}
+        />
       </CardHeading>
       <CardEntries listRef={trackList} highlight={highlight}>
         {entries.map((action, index) => (

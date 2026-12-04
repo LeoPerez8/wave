@@ -3,7 +3,6 @@ import { followMenuPress } from "@/library/FollowButton";
 import { menuLayout, type DiscoverSong } from "@wave/core";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
-import { Text, View } from "react-native";
 
 import { ArtistImage } from "@/catalog/ArtistImage";
 import { CELL } from "@/catalog/grid";
@@ -11,7 +10,7 @@ import type { SongRow } from "@wave/client";
 import { appRuntime } from "@/library/runtime";
 import { pressedMenuAllowed, pressedRect } from "@/motion/pressedRect";
 import type { NativeYtSong } from "@/native/waveYtMusic";
-import { CardHeading } from "@/overlay/CardHeading";
+import { CardHeading, CardHeadingLines } from "@/overlay/CardHeading";
 import { MenuChoices, type MenuChoice } from "@/overlay/MenuChoices";
 import { followUp, openOverlay } from "@/overlay/overlay";
 import { useLocalisation } from "@/localisation/localisation";
@@ -104,14 +103,7 @@ function YtArtistActionsMenu({
           }}
           size={CELL * 5}
         />
-        <View className="flex-1">
-          <Text numberOfLines={1} className="font-sans text-body font-medium text-foreground">
-            {artist.name}
-          </Text>
-          <Text numberOfLines={1} className="font-sans text-body text-secondary">
-            YouTube Music
-          </Text>
-        </View>
+        <CardHeadingLines title={artist.name} subtitle="YouTube Music" />
       </CardHeading>
       <MenuChoices cards={cards} entries={entries} />
     </>

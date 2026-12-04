@@ -8,7 +8,7 @@ import {
   songRowPresentation,
   type SongRowPresentation,
 } from "./songListModel.ts";
-import { librarySongEntry } from "./songListSources.ts";
+import { librarySongEntry, summarySongEntry } from "./songListSources.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const sources: SongListRowSource[] = [1, 2, 3].map((id) => ({
@@ -60,12 +60,12 @@ test("equivalent row inputs reuse their presentation, including unchanged downlo
   const source = sources[0]!;
   const before = model.row(source, {
     playing: true,
-    leading: { kind: "playDisc" },
+    leading: { kind: "cover" },
     download: { kind: "queued" },
   });
   const after = model.row(
     { ...source },
-    { playing: true, leading: { kind: "playDisc" }, download: { kind: "queued" } },
+    { playing: true, leading: { kind: "cover" }, download: { kind: "queued" } },
   );
   assert.equal(after, before);
 });
@@ -219,4 +219,22 @@ test("a matched playlist Library row passes the Track's cached thumbnail into it
     songRowPresentation(entry.source).artworkUri,
     `file:///data/files/artwork/${hash}_thumb.jpg`,
   );
+});
+
+test("a song card's row leads with its rounded cover and no play disc, and keeps its kind line", () => {
+  const entry = summarySongEntry(1, {
+    id: 1,
+    title: "Song 1",
+    artist: "Artist",
+    durationMs: 180000,
+    explicit: "clean",
+    hasFile: true,
+    albumId: 1,
+    artistId: 1,
+    fixable: false,
+    thumbPath: null,
+  });
+  const row = songRowPresentation(entry.source, entry.state);
+  assert.equal(row.leading, "cover");
+  assert.equal(row.secondLine, "Song · Artist");
 });

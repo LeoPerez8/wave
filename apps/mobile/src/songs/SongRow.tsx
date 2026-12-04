@@ -13,16 +13,10 @@ import {
 } from "@wave/core";
 import * as Haptics from "expo-haptics";
 import { memo, useCallback, useMemo, type ReactNode } from "react";
-import Animated from "react-native-reanimated";
-import {
-  Text,
-  View,
-  type AccessibilityActionEvent,
-  type AccessibilityActionInfo,
-} from "react-native";
+import { View, type AccessibilityActionEvent, type AccessibilityActionInfo } from "react-native";
 
 import { Artwork } from "@/catalog/Artwork";
-import { SONG_ROW_COVER, SongCover } from "@/catalog/cards/SongCard";
+import { Text } from "@/components/Text";
 import { ExplicitBadge } from "@/catalog/ExplicitBadge";
 import { CELL, grid } from "@/catalog/grid";
 import { MemberCircle } from "@/catalog/MemberCircle";
@@ -67,6 +61,9 @@ export interface SongRowActions {
 }
 
 const NO_ACTIONS: readonly AccessibilityActionInfo[] = [];
+/** The trailing column: the length's width, or a ranking's plays in a wider one. */
+const TRAILING = { width: CELL * 5, textAlign: "right" } as const;
+const WIDE_TRAILING = { minWidth: CELL * 9, textAlign: "right" } as const;
 
 /** One memoized song leaf. Its list owns all changing stores and menu planning. */
 export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRowActions) {
@@ -156,15 +153,8 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
             )}
           </View>
         )}
-        {props.leading === "artwork" || props.leading === "playDisc" ? (
-          props.leading === "playDisc" ? (
-            <SongCover
-              uri={props.artworkUri}
-              size={CELL * 5}
-              {...SONG_ROW_COVER}
-              radius={RADIUS.row}
-            />
-          ) : props.fadedCover || props.dimmed ? (
+        {props.leading === "artwork" || props.leading === "cover" ? (
+          props.fadedCover || props.dimmed ? (
             <View style={{ opacity: DISABLED_COVER_OPACITY }}>
               <Artwork uri={props.artworkUri} size={CELL * 5} radius={RADIUS.row} />
             </View>
@@ -185,8 +175,14 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
                 <PlayingTitle title={props.title} />
               ) : (
                 <Text
+                  variant="body"
+                  weight={500}
+                  tone={
+                    props.fileNotFound || props.fadedCover || props.dimmed
+                      ? "secondary"
+                      : "foreground"
+                  }
                   numberOfLines={1}
-                  className={`font-sans text-body font-medium ${props.fileNotFound || props.fadedCover || props.dimmed ? "text-secondary" : "text-foreground"}`}
                 >
                   {props.title}
                 </Text>
@@ -197,7 +193,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
           </View>
           <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
             {props.downloaded && <IconCircleArrowDownFilled size={14} color={glyph(accent)} />}
-            <Text numberOfLines={1} className="flex-1 font-sans text-body text-secondary">
+            <Text variant="body" tone="secondary" numberOfLines={1} className="flex-1">
               {props.secondLine}
             </Text>
           </View>
@@ -225,13 +221,11 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
         )}
         {props.trailing && (
           <Text
+            variant="footnote"
+            tone="secondary"
+            tabular
             numberOfLines={1}
-            className="font-sans text-footnote text-secondary"
-            style={{
-              fontVariant: ["tabular-nums"],
-              ...(props.wideTrailing ? { minWidth: CELL * 9 } : { width: CELL * 5 }),
-              textAlign: "right",
-            }}
+            style={props.wideTrailing ? WIDE_TRAILING : TRAILING}
           >
             {props.trailingText}
           </Text>
@@ -260,12 +254,15 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
 /** The playing row's title: ember, easing to the secondary colour while the network holds it up. */
 function PlayingTitle({ title }: { title: string }) {
   return (
-    <Animated.Text
+    <Text
+      animated
+      variant="body"
+      weight={500}
+      tone="none"
       numberOfLines={1}
-      className="font-sans text-body font-medium"
       style={usePlayingTitleStyle()}
     >
       {title}
-    </Animated.Text>
+    </Text>
   );
 }

@@ -143,8 +143,8 @@ type Props = {
    */
   findable?: boolean;
   /**
-   * The rows are song cards (Favorites, a genre's songs): a play disc on each
-   * cover, and "Song · " before each artist.
+   * The rows are song cards (Favorites, a genre's songs): a 4dp cover with no
+   * play disc, and "Song · " before each artist.
    */
   songCards?: boolean;
 };
@@ -183,7 +183,7 @@ export function TrackList({
   const source = useCallback(
     (song: SongRow) =>
       librarySongEntry(song, {
-        leading: { kind: songCards ? "playDisc" : "artwork" },
+        leading: { kind: songCards ? "cover" : "artwork" },
         kindLine: songCards,
       }),
     [songCards],

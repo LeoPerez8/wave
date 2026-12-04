@@ -1,7 +1,7 @@
 import { spineLayout, spineStep, type IndexEntry, MOTION_MS } from "@wave/core";
 import * as Haptics from "expo-haptics";
 import { memo, useCallback, useMemo, useState } from "react";
-import { AccessibilityInfo, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { AccessibilityInfo, StyleSheet, useWindowDimensions, View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, {
   ReduceMotion,
@@ -13,11 +13,12 @@ import Animated, {
 import { scheduleOnRN } from "react-native-worklets";
 
 import { useChromeInset } from "@/chrome/chrome";
+import { Text } from "@/components/Text";
 import { ENTRY } from "@/motion/entry";
 
 import { spineLetterChange } from "./spineLetterChange";
 
-import { CATALOG_TRACKING, CELL, grid } from "./grid";
+import { CELL, grid } from "./grid";
 import { useLocalisation } from "@/localisation/localisation";
 
 /** Spine type's line height: a drawn letter needs this much of the spine. */
@@ -162,10 +163,7 @@ export function AlphabetSpine({ entries, onJump, topRow }: Props) {
             plateStyle,
           ]}
         >
-          <Text
-            allowFontScaling={false}
-            className="font-sans text-index font-light text-foreground"
-          >
+          <Text variant="index" allowFontScaling={false}>
             {chosen.letter}
           </Text>
         </Animated.View>
@@ -215,11 +213,10 @@ const Mark = memo(function Mark({
     <View className="items-center justify-center" style={{ height }}>
       {label ? (
         <Text
+          variant="spine"
+          tone={active ? "accent" : "secondary"}
           maxFontSizeMultiplier={MAX_FONT_SCALE}
-          className={`text-center font-sans text-[10px] font-semibold leading-[14px] ${
-            active ? "text-accent" : "text-secondary"
-          }`}
-          style={{ letterSpacing: CATALOG_TRACKING / 2 }}
+          className="text-center"
         >
           {letter}
         </Text>
