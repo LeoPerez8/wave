@@ -1,6 +1,8 @@
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
-import { CATALOG_TRACKING, CELL } from "./grid";
+import { Text } from "@/components/Text";
+
+import { CELL } from "./grid";
 
 type Props = {
   children: string;
@@ -8,19 +10,14 @@ type Props = {
   className?: string;
 };
 
-const toneClass = {
-  secondary: "text-secondary",
-  accent: "text-accent",
-  highlight: "text-highlight",
-} as const;
-
 /** A label's catalog line: small, tracked caps. Section heads and cover captions. */
 export function CatalogLine({ children, tone = "secondary", className = "" }: Props) {
   return (
     <Text
+      variant="catalog"
+      tone={tone}
       numberOfLines={1}
-      className={`font-sans text-catalog font-semibold uppercase ${toneClass[tone]} ${className}`}
-      style={{ letterSpacing: CATALOG_TRACKING }}
+      className={className === "" ? undefined : className}
     >
       {children}
     </Text>

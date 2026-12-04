@@ -2,7 +2,7 @@ import { formatNumber } from "@wave/core";
 import { useLocalisation } from "@/localisation/localisation";
 import IconCheck from "@tabler/icons-react-native/IconCheck";
 import { useEffect, useState } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 import Animated, {
   useAnimatedStyle,
   useReducedMotion,
@@ -10,6 +10,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 
+import { Text } from "@/components/Text";
 import { ENTRY } from "@/motion/entry";
 import { Press } from "@/motion/Press";
 import { useThemeColor } from "@/theme/useThemeColor";
@@ -78,9 +79,7 @@ export function EntryRow({
       {/* At least a row tall, taller where large text or a wrapping label needs it. */}
       <View className="flex-row items-center" style={{ minHeight: grid.row }}>
         <View className="flex-1" style={{ paddingVertical: CELL / 2 }}>
-          <Text
-            className={`font-sans text-title3 font-normal ${destructive ? "text-destructive" : "text-foreground"}`}
-          >
+          <Text variant="title3" tone={destructive ? "destructive" : "foreground"}>
             {label}
           </Text>
           {line !== undefined && <EntryLine text={line} shown={lineShown} />}
@@ -88,10 +87,7 @@ export function EntryRow({
         {selected ? (
           <IconCheck size={22} color={accent} strokeWidth={1.75} />
         ) : (
-          <Text
-            className="font-sans text-subheadline text-secondary"
-            style={{ fontVariant: ["tabular-nums"] }}
-          >
+          <Text variant="subheadline" tone="secondary" tabular>
             {count === undefined ? "" : formatNumber(language, count)}
           </Text>
         )}
@@ -144,7 +140,8 @@ function EntryLine({ text, shown }: { text: string; shown: boolean }) {
     >
       {/* Never shrunk by the room around it, so it reports its full height. */}
       <Text
-        className="font-sans text-subheadline text-secondary"
+        variant="subheadline"
+        tone="secondary"
         style={{ flexShrink: 0, paddingTop: CELL / 4 }}
         onLayout={(event) => height.set(event.nativeEvent.layout.height)}
       >
