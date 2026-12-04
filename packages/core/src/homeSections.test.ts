@@ -464,7 +464,7 @@ describe("what Home lists", () => {
   test("once something is played, Home lists its sections as arranged", () => {
     assert.deepEqual(
       homeItems(["favorites", "most-played", "stats"], { nothingPlayed: false }),
-      [{ index: ["favorites"] }, { section: "most-played" }, { index: ["stats"] }],
+      [{ index: ["favorites", "most-played", "stats"] }],
     );
   });
 
@@ -476,11 +476,12 @@ describe("what Home lists", () => {
         "in-your-orbit",
         "from-your-library",
         "community-playlists",
-        "recently-added",
-        "recently-played",
-        "most-played",
       ),
-      { index: ["most-played-albums", "most-played-artists", "favorites", "stats"] },
+      { index: ["recently-added"] },
+      { section: "recently-played" },
+      {
+        index: ["most-played", "most-played-albums", "most-played-artists", "favorites", "stats"],
+      },
     ]);
     assert.deepEqual(homeItems(["most-played-artists", "favorites"], { nothingPlayed: true }), [
       "play-hint",
@@ -503,7 +504,7 @@ describe("what Home lists", () => {
       homeItems(["favorites", "recently-added", "stats"], {
         nothingPlayed: true,
       }),
-      [{ index: ["favorites"] }, { section: "recently-added" }, { index: ["stats"] }],
+      [{ index: ["favorites", "recently-added", "stats"] }],
     );
   });
 
@@ -515,11 +516,11 @@ describe("what Home lists", () => {
     assert.deepEqual(homeItems(["discover", "most-played"], { nothingPlayed: true }), [
       { section: "discover" },
       "play-hint",
-      { section: "most-played" },
+      { index: ["most-played"] },
     ]);
   });
 
-  test("history sections draw as one index of entry rows, the others as shelves", () => {
+  test("history and full-list sections draw as index rows", () => {
     assert.deepEqual(
       homeItems(
         ["recently-played", "most-played-albums", "most-played-artists", "favorites", "stats"],
@@ -569,6 +570,19 @@ describe("what Home lists", () => {
     );
     assert.deepEqual(homeIndexEntries(ids, {}), [{ id: "stats", count: undefined }]);
     assert.deepEqual(homeIndexEntries(["favorites"], {}), []);
+  });
+
+  test("Recently added and Most played are index rows; Recently added shows its count", () => {
+    const ids = ["recently-added", "most-played"] as const;
+    assert.deepEqual(
+      ids.map(homeSectionForm),
+      ["index", "index"],
+    );
+    assert.deepEqual(homeIndexEntries(ids, { "recently-added": 12, "most-played": 10 }), [
+      { id: "recently-added", count: 12 },
+      { id: "most-played", count: undefined },
+    ]);
+    assert.deepEqual(homeIndexEntries(ids, { "recently-added": 0, "most-played": 0 }), []);
   });
 
   test("with every section removed, Home says how to add them back", () => {

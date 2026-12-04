@@ -8,6 +8,8 @@ import { openStats, openStatsSeeAll } from "@/library/routes";
  * by section. A section that becomes an index row adds its page here.
  */
 export const HOME_INDEX_PAGES: Partial<Record<HomeSectionId, () => void>> = {
+  "recently-added": () => router.push("/home/recently-added"),
+  "most-played": () => router.push("/home/most-played"),
   // Home reads only the top of the all-time rankings; their See all holds the whole ranking.
   "most-played-albums": () => openStatsSeeAll("albums", "all"),
   "most-played-artists": () => openStatsSeeAll("artists", "all"),

@@ -124,7 +124,7 @@ export function FollowArtistRow({
               {artist.name}
             </Text>
             {line !== undefined && (
-              <Text numberOfLines={1} variant="footnote" tone="secondary">
+              <Text numberOfLines={1} variant="body" tone="secondary">
                 {line}
               </Text>
             )}
