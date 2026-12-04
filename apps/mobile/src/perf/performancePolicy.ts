@@ -1020,7 +1020,7 @@ export const OWN_PRESS: Record<string, Exception> = {
     reason: "The shared icon button itself, which every icon target uses.",
   },
   "components/TextButton.tsx#TextButton": {
-    reason: "The shared text button itself; its plain variant is React Native's Pressable.",
+    reason: "The shared text button itself, on Press like every variant (#1682).",
   },
   "songs/SongRow.tsx#SongRow": {
     reason: "The one song row: row press, long-press menu, selection and swipe.",
@@ -1152,8 +1152,9 @@ export const OWN_PRESS: Record<string, Exception> = {
     reason:
       "A share destination: a filled circle with its icon or a spinner, and its label and note below.",
   },
-  "ytmusic/OnlineToggle.tsx#Segment": {
-    reason: "A segment of the Online toggle: radio role, the pill's long-press highlight.",
+  "components/SegmentedControl.tsx#SegmentedControl": {
+    reason:
+      "The one segmented control (#1682): radio or tab roles, the track's long-press highlight.",
   },
   "log/ErrorScreen.tsx#Action": {
     reason: "The error screen draws outside the app's providers, with React Native's views only.",

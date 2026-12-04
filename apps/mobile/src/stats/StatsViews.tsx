@@ -24,9 +24,9 @@ import { ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { CELL, grid } from "@/catalog/grid";
 import { useChromeInset } from "@/chrome/chrome";
 import { EmptyState } from "@/components/EmptyState";
+import { SegmentedControl } from "@/components/SegmentedControl";
 import { openRecap } from "@/library/routes";
 import { Press } from "@/motion/Press";
-import { TextButton } from "@/components/TextButton";
 import { openSelectOnlyMenu } from "@/overlay/selectOnlyMenu";
 import { playPlaylist } from "@/playback/actions";
 import { openAlbumActions, openArtistActions, type MenuOptions } from "@/playback/ActionsMenu";
@@ -52,7 +52,10 @@ export const statsSongsContext = (period: StatsPeriod): QueueContext => ({
   id: `songs-${period}`,
 });
 
-/** The period selector: text tabs, the selected one in ink with a teal underline. */
+/**
+ * The period selector: the one segmented control spanning the row, a tab per
+ * period, each named in full for TalkBack ("Last 7 days" for "7 days").
+ */
 export function PeriodTabs({
   period,
   onChange,
@@ -62,26 +65,20 @@ export function PeriodTabs({
 }) {
   const { strings } = useLocalisation();
   return (
-    // Wraps rather than clips at large font scales.
-    <View
-      accessibilityRole="tablist"
-      className="flex-row flex-wrap"
-      style={{ columnGap: CELL * 3 }}
-    >
-      {statsPeriods(strings).map((option) => {
-        const selected = option.id === period;
-        return (
-          <TextButton
-            key={option.id}
-            label={option.tab}
-            accessibilityLabel={option.label}
-            accessibilityRole="tab"
-            variant="segment"
-            selected={selected}
-            onPress={() => onChange(option.id)}
-          />
-        );
-      })}
+    // The control lays out at its drawn track's height; its targets reach a cell past it.
+    <View style={{ paddingVertical: CELL }}>
+      <SegmentedControl
+        role="tab"
+        fill
+        label={strings.stats.periodTabs}
+        selected={period}
+        onSelect={onChange}
+        segments={statsPeriods(strings).map((option) => ({
+          id: option.id,
+          label: option.tab,
+          accessibilityLabel: option.label,
+        }))}
+      />
     </View>
   );
 }

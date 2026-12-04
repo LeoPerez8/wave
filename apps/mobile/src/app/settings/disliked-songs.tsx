@@ -38,7 +38,6 @@ const DislikedSongItem = memo(function DislikedSongItem({ song }: { song: Dislik
           )}
         </View>
         <TextButton
-          variant="plain"
           label={strings.settings.remove}
           accessibilityLabel={strings.settings.removeDislikeOf(song.title)}
           // Removing a dislike leaves the star alone and says nothing (Core's `dislikeSongs`).

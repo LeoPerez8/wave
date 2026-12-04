@@ -6,6 +6,8 @@ import { CELL, widthOf } from "@/catalog/grid";
 import type { LineToggle } from "@/catalog/PlayShuffle";
 import { OnlineToggle, OnlineToggleFaces } from "@/ytmusic/OnlineToggle";
 
+import { searchToggleLine } from "./searchToggleLine";
+
 /** The least the search field keeps beside a labelled toggle; below it, the toggle shows icons. */
 const FIELD_MIN = CELL * 30;
 const GAP = CELL * 2;
@@ -20,10 +22,10 @@ const NOTHING_MEASURED: Widths = { line: undefined, labelled: undefined, icons: 
 
 /**
  * The search field's row: the field, then, while YT Music is on, the Library
- * | Online toggle at its end. The toggle keeps its labels only when the field
- * keeps room enough beside it, and shows its icons alone otherwise (Core's
- * `listActionsForms`); it's measured ahead, unseen, so it lands on its form
- * at once.
+ * | Online toggle. It sits at the field's end when the field keeps room enough
+ * beside its labels (Core's `listActionsForms`), and otherwise on its own line
+ * under the field, spanning it (`searchToggleLine`); it's measured ahead,
+ * unseen, so it lands in its place at once.
  */
 export function SearchFieldRow({ field, toggle }: { field: ReactNode; toggle: LineToggle | null }) {
   const [widths, setWidths] = useState<Widths>(NOTHING_MEASURED);
@@ -39,21 +41,23 @@ export function SearchFieldRow({ field, toggle }: { field: ReactNode; toggle: Li
     },
     null,
   ).toggle;
+  const place = toggle === null ? null : searchToggleLine(form);
+  const shown = toggle !== null && place !== null && (
+    <OnlineToggle
+      selected={toggle.selected}
+      onPick={toggle.onPick}
+      onLongPress={toggle.onLongPress}
+      form="labelled"
+      fill={place === "below"}
+    />
+  );
   return (
-    <View
-      className="flex-row items-center"
-      style={{ columnGap: GAP }}
-      onLayout={(event: LayoutChangeEvent) => measured("line")(widthOf(event))}
-    >
-      <View className="flex-1">{field}</View>
-      {toggle !== null && form !== null && (
-        <OnlineToggle
-          selected={toggle.selected}
-          onPick={toggle.onPick}
-          onLongPress={toggle.onLongPress}
-          form={form}
-        />
-      )}
+    <View onLayout={(event: LayoutChangeEvent) => measured("line")(widthOf(event))}>
+      <View className="flex-row items-center" style={{ columnGap: GAP }}>
+        <View className="flex-1">{field}</View>
+        {place === "beside" && shown}
+      </View>
+      {place === "below" && <View style={{ marginTop: GAP }}>{shown}</View>}
       {toggle !== null && (
         <View
           pointerEvents="none"
