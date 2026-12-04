@@ -178,7 +178,7 @@ function PlaylistHead({
           </Text>
         </CompactTitleMark>
         {collaboration !== undefined && <CollaborativeMembers collaboration={collaboration} />}
-        <Text variant="footnote" tone="secondary" tabular>
+        <Text variant="catalog" tone="secondary" tabular>
           {furniture}
         </Text>
         {statusKind === "releaseDates" && release && (
