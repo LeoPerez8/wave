@@ -557,6 +557,8 @@ export {
   startHomeRecap,
   storedKnownRecaps,
 } from "./homeRecap.ts";
+export { homeMenu } from "./homeMenu.ts";
+export type { HomeMenuEntry, HomeMenuId } from "./homeMenu.ts";
 export type { HomeRecap, HomeRecapInput } from "./homeRecap.ts";
 export {
   AUTO_ROOT,
@@ -705,6 +707,7 @@ export {
   themeContrastIssues,
   RECAP_COLOURS,
   RECAP_INK,
+  SWITCH_COLOURS,
 } from "./theme.ts";
 export { createThemeColourBook, THEME_COLOUR_NAMES } from "./themeColourBook.ts";
 export type { ThemeColourBook } from "./themeColourBook.ts";

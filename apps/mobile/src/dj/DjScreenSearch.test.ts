@@ -15,7 +15,7 @@ test("DJ puts its search entry point in the bottom bar", () => {
   assert.match(bottomBar, /IconButton[\s\S]*?icon=\{IconSearch\}/);
   assert.match(
     bottomBar,
-    /size=\{CELL \* 6\}[\s\S]*?iconSize=\{CELL \* 3\}[\s\S]*?strokeWidth=\{1\.5\}/,
+    /size=\{CELL \* 6\}[\s\S]*?iconSize=\{ICON\.button\.size\}[\s\S]*?strokeWidth=\{ICON\.button\.stroke\}/,
   );
   assert.match(bottomBar, /label=\{strings\.dj\.search\}/);
   assert.match(bottomBar, /state !== undefined \|\| opening\?\.kind === "nothing"/);

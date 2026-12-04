@@ -13,6 +13,11 @@ export const ICON = {
   menu: { size: 22, stroke: 1.75 },
   /** A Settings row's leading page glyph. */
   settings: { size: 20, stroke: 1.75 },
+  /**
+   * A glyph a size down, beside a line of text or in a row's trailing cell: a toast's glyph,
+   * Up Next's remove and drag handle, Now Playing's Related chevron and its empty slot's plus.
+   */
+  small: { size: 20, stroke: 1.5 },
 } as const;
 
 export type IconRole = keyof typeof ICON;

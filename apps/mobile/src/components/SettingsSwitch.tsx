@@ -1,9 +1,16 @@
-import { Switch, Text, View } from "react-native";
+import { SWITCH_COLOURS } from "@wave/core";
+import { Switch } from "react-native";
 
-import { grid } from "@/catalog/grid";
+import { Press } from "@/motion/Press";
 import { useThemeColor } from "@/theme/useThemeColor";
 
-/** Settings' switch: a label, then the switch in the theme's colours; also its accessible name. */
+import { SettingsRow } from "./SettingsRow";
+
+/**
+ * Settings' switch: a label, then the switch in Core's switch tokens (`SWITCH_COLOURS`), whose
+ * off thumb stands out on every ground. The whole row toggles it, and screen readers hear the
+ * row as one switch with its state; the native switch inside stays out of their way.
+ */
 export function SettingsSwitch({
   label,
   value,
@@ -15,20 +22,35 @@ export function SettingsSwitch({
   onValueChange: (value: boolean) => void;
   disabled?: boolean;
 }) {
-  const accent = useThemeColor("accent");
-  const fill = useThemeColor("fill");
-  const surface = useThemeColor("surface");
+  const [onTrack, offTrack, onThumb, offThumb] = useThemeColor([
+    SWITCH_COLOURS.on.track,
+    SWITCH_COLOURS.off.track,
+    SWITCH_COLOURS.on.thumb,
+    SWITCH_COLOURS.off.thumb,
+  ]);
   return (
-    <View className="flex-row items-center" style={{ minHeight: grid.row }}>
-      <Text className="flex-1 font-sans text-title3 font-normal text-foreground">{label}</Text>
-      <Switch
-        accessibilityLabel={label}
-        value={value}
-        disabled={disabled}
-        onValueChange={onValueChange}
-        trackColor={{ false: fill, true: accent }}
-        thumbColor={surface}
+    <Press
+      accessibilityRole="switch"
+      accessibilityLabel={label}
+      accessibilityState={{ checked: value, disabled }}
+      disabled={disabled}
+      onPress={() => onValueChange(!value)}
+      haptic="selection"
+    >
+      <SettingsRow
+        label={label}
+        trailing={
+          <Switch
+            importantForAccessibility="no-hide-descendants"
+            accessibilityElementsHidden
+            value={value}
+            disabled={disabled}
+            onValueChange={onValueChange}
+            trackColor={{ false: offTrack, true: onTrack }}
+            thumbColor={value ? onThumb : offThumb}
+          />
+        }
       />
-    </View>
+    </Press>
   );
 }

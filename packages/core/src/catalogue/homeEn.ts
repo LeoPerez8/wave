@@ -46,5 +46,8 @@ export const homeEn = {
   noSections: "Long-press Home to add sections back.",
   playHint: "Play something, and what you listen to will show up here.",
   edit: "Edit Home",
+  /** Home's menu (the title's ⋯ and long press) and its Discover sliders entry (#1696). */
+  options: "Home options",
+  adjustRecommendations: "Adjust recommendations",
   notOnHome: "Not on Home",
 };

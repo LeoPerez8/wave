@@ -5,6 +5,7 @@ import { CELL } from "@/catalog/grid";
 import { Press } from "@/motion/Press";
 import { useThemeColor } from "@/theme/useThemeColor";
 
+import { textStyle } from "./textVariants";
 import { textButtonAppearance, type ButtonTone, type TextButtonVariant } from "./buttonAppearance";
 
 export type TextButtonProps = Omit<ComponentProps<typeof Press>, "children"> & {
@@ -14,9 +15,20 @@ export type TextButtonProps = Omit<ComponentProps<typeof Press>, "children"> & {
   variant?: TextButtonVariant;
   selected?: boolean;
   labelProps?: TextProps & { className?: string };
+  /**
+   * The label's type role and weight, instead of a hand-set class; `labelProps.className` then
+   * adds layout only. Left out, the label is Body (500, or 400/600 for a segment).
+   */
+  labelVariant?: LabelVariant;
   /** Custom content for a choice row or card, retaining the shared press. */
   children?: ReactNode | ((color: string) => ReactNode);
 };
+
+/** The roles a text button's label takes, with a weight each allows. */
+export type LabelVariant =
+  | { variant: "body"; weight?: 400 | 500 | 600 }
+  | { variant: "subheadline"; weight?: 400 | 500 }
+  | { variant: "footnote"; weight?: 400 | 500 };
 
 const MENU_INSET = { paddingHorizontal: CELL * 1.5, marginHorizontal: -CELL * 1.5 } as const;
 
@@ -32,6 +44,7 @@ export function TextButton({
   haptic = "selection",
   depth,
   labelProps,
+  labelVariant,
   children,
   accessibilityRole = "button",
   accessibilityState,
@@ -51,11 +64,19 @@ export function TextButton({
     },
     style,
   ];
+  const role =
+    labelVariant === undefined
+      ? undefined
+      : textStyle(labelVariant.variant, { weight: labelVariant.weight ?? 500, tone: "none" });
   const content = (typeof children === "function" ? children(color) : children) ?? (
     <Text
       {...labelProps}
-      className={labelProps?.className ?? "font-sans text-body font-medium"}
-      style={[{ color }, labelProps?.style]}
+      className={
+        role !== undefined
+          ? `${role.className} ${labelProps?.className ?? ""}`
+          : (labelProps?.className ?? "font-sans text-body font-medium")
+      }
+      style={[role?.style, { color }, labelProps?.style]}
     >
       {label}
     </Text>

@@ -1,4 +1,5 @@
 import {
+  MOTION_MS,
   reorderGridShift,
   reorderGridTarget,
   reorderScrollSpeed,
@@ -42,7 +43,8 @@ import { handleHold } from "@/motion/handleHold";
 const SCROLL_ZONE = grid.row;
 /** Fastest auto-scroll, in dp per frame, with the finger at the very edge. */
 const SCROLL_STEP = CELL;
-const SHIFT_MS = 120;
+/** Items stepping aside for the dragged one, as rows do (`rowDrag`). */
+const SHIFT_MS = MOTION_MS.rowRemoval;
 
 /** What every item shares while one of them is dragged. */
 export interface DragState {

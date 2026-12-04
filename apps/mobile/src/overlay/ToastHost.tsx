@@ -1,7 +1,7 @@
 import { useLocalisation } from "@/localisation/localisation";
-import { RETURN_SPRINGS, toastDuration, toastSwipeDismisses, RADIUS } from "@wave/core";
+import { RETURN_SPRINGS, toastDuration, toastSwipeDismisses, RADIUS, MOTION_MS } from "@wave/core";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { AccessibilityInfo, Text, View } from "react-native";
+import { AccessibilityInfo, View } from "react-native";
 import {
   GestureDetector,
   useExclusiveGestures,
@@ -20,6 +20,7 @@ import { scheduleOnRN } from "react-native-worklets";
 
 import { CELL, grid } from "@/catalog/grid";
 import { BACKDROP, chrome } from "@/chrome/chrome";
+import { Text } from "@/components/Text";
 import { Glass } from "@/glass/Glass";
 import { useBounceSpring } from "@/motion/bounce";
 
@@ -121,7 +122,7 @@ function ToastPill({ toast }: { toast: Toast }) {
     }
     dragging.current = false;
     // It carries on up, off the top, as it fades.
-    offsetY.set(withTiming(-size.current.height * 2, { duration: 160 }));
+    offsetY.set(withTiming(-size.current.height * 2, { duration: MOTION_MS.rowRemoval }));
     dismissToast(id);
   };
 
@@ -212,7 +213,9 @@ function ToastPill({ toast }: { toast: Toast }) {
           )}
           <Text
             numberOfLines={MAX_LINES}
-            className="shrink text-center font-sans text-subheadline font-medium text-foreground"
+            variant="subheadline"
+            weight={500}
+            className="shrink text-center"
           >
             {text}
           </Text>
@@ -222,7 +225,9 @@ function ToastPill({ toast }: { toast: Toast }) {
               onLayout={({ nativeEvent: { layout } }) => {
                 actionStart.current = layout.x - ACTION_GAP / 2;
               }}
-              className="font-sans text-body font-medium text-accent"
+              variant="body"
+              weight={500}
+              tone="accent"
               style={{ marginLeft: ACTION_GAP }}
             >
               {action.label}

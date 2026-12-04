@@ -1,6 +1,6 @@
 import { importProgressLine } from "@wave/core";
-import { Text } from "react-native";
 
+import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
 
 import { useImportProgress } from "./importProgress";
@@ -16,11 +16,7 @@ export function ImportProgressLine({ playlistId }: { playlistId: number }) {
   const { language } = useLocalisation();
   if (progress === null) return null;
   return (
-    <Text
-      accessibilityLiveRegion="polite"
-      className="font-sans text-footnote text-accent"
-      style={{ fontVariant: ["tabular-nums"] }}
-    >
+    <Text variant="footnote" tone="accent" tabular accessibilityLiveRegion="polite">
       {importProgressLine(progress, language)}
     </Text>
   );

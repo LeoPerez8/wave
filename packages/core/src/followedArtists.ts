@@ -512,6 +512,17 @@ export const releaseDateLine = (date: string, now: number, strings: Catalogue = 
   return strings.newReleases.absoluteDate(month, day, year !== today.getFullYear() ? year : null);
 };
 
+/**
+ * A New releases tile's furniture line: the release's kind before its date ("EP · 3 days ago"),
+ * so nothing sits over the cover.
+ */
+export const releaseCaptionLine = (
+  release: { readonly type: ReleaseType; readonly releaseDate: string },
+  now: number,
+  strings: Catalogue = en,
+): string =>
+  `${strings.newReleases[release.type]} · ${releaseDateLine(release.releaseDate, now, strings)}`;
+
 export interface FollowShow {
   readonly id: string;
   readonly artistKey: string;

@@ -7,8 +7,8 @@ import {
   type SongListKind,
   type SongSort,
 } from "@wave/core";
-import { Text } from "react-native";
 
+import { Text } from "@/components/Text";
 import { EntryRow } from "@/catalog/EntryRow";
 import { CELL } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
@@ -37,8 +37,9 @@ function SortMenu({
   return (
     <>
       <Text
+        variant="body"
+        weight={500}
         accessibilityRole="header"
-        className="font-sans text-body font-medium text-foreground"
         style={{ paddingBottom: CELL * 1.5 }}
       >
         {strings.library.sortBy}

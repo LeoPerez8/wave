@@ -1085,6 +1085,9 @@ export const OWN_PRESS: Record<string, Exception> = {
   "settings/SwipeDirections.tsx#SwipeDirectionRow": {
     reason: "A Settings row naming the action a swipe runs.",
   },
+  "components/SettingsSwitch.tsx#SettingsSwitch": {
+    reason: "A Settings switch row: the whole row toggles it and reads as one switch (#1681).",
+  },
   "stats/StatsViews.tsx#RecapCard": { reason: "A Recap's card on Stats opens that Recap." },
   "stats/StatsViews.tsx#RecapsRow": { reason: "The row of Recap cards on Stats, each a target." },
   "chrome/TabBar.tsx#TabFace": {

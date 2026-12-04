@@ -5,6 +5,7 @@ import {
   DEFAULT_THEME,
   DEFAULT_THEME_CHOICE,
   NIGHT_SLATE,
+  SWITCH_COLOURS,
   THEME_SWATCHES,
   contrastRatio,
   isDefaultThemeChoice,
@@ -90,6 +91,22 @@ describe("themeFor", () => {
                   `${scheme} ${Object.values(choice).join("/")}: ${issue.ink} on ${issue.on}`,
                 );
           }
+    assert.deepEqual(failures, []);
+  });
+
+  test("a settings switch shows off at 3:1 on every background, black, Slate and light alike (#1681)", () => {
+    const failures: string[] = [];
+    for (const light of THEME_SWATCHES.light)
+      for (const dark of THEME_SWATCHES.dark) {
+        const theme = themeFor(choose({ light: light.id, dark: dark.id }));
+        for (const scheme of ["light", "dark"] as const) {
+          const colours = theme[scheme];
+          for (const ground of ["background", "grouped", "surface"] as const) {
+            const ratio = contrastRatio(colours[SWITCH_COLOURS.off.thumb], colours[ground]);
+            if (ratio < 3) failures.push(`${scheme} ${light.id}/${dark.id} on ${ground}: ${ratio}`);
+          }
+        }
+      }
     assert.deepEqual(failures, []);
   });
 

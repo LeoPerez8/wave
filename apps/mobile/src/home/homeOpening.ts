@@ -137,6 +137,12 @@ export const SECTION_GAP = CELL * 5;
 /** A section's heading as `TitledSection` draws it: its top margin, its line and the gap under it. */
 const SECTION_HEADING = SECTION_GAP + CELL * 6 + CELL * 1.5;
 
+/**
+ * Discover has no heading (#1696): its gap, then its first row's label line,
+ * as tall as the row's Refresh button, and the gap over the row's tiles.
+ */
+const DISCOVER_TOP = SECTION_GAP + CELL * 6 + CELL;
+
 /** DJ's card on Home (`DjCard`): its least height. */
 const DJ_CARD = CELL * 21;
 
@@ -155,7 +161,7 @@ const MAY_DRAW_NOTHING: ReadonlySet<HomeSectionId> = new Set([
  * How tall an item of Home is taken to be when its first frame decides what
  * to mount (`StagedSections`, Core's `stagedMounts`, #1380): erring short, so
  * the first frame never leaves the bottom of the screen empty. [width] is the
- * window's. Discover counts only the Magic Queue's grid under its heading;
+ * window's. Discover counts only the Magic Queue's grid under its label line;
  * DJ its card under the section gap, and nothing with YouTube Music off
  * ([ytMusic]), when it draws nothing. The lines between sections count nothing.
  */
@@ -170,7 +176,7 @@ export const homeItemEstimate = (
   if (MAY_DRAW_NOTHING.has(section)) return 0;
   const available = width - grid.margin * 2;
   if (section === "dj") return ytMusic ? SECTION_GAP + DJ_CARD : 0;
-  if (section === "discover") return SECTION_HEADING + magicQueueGrid(available, fontScale).height;
+  if (section === "discover") return DISCOVER_TOP + magicQueueGrid(available, fontScale).height;
   return SECTION_HEADING + homePlaceholderHeight(section, fontScale, available);
 };
 

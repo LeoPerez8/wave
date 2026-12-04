@@ -10,13 +10,14 @@ import {
   type YtArtistCandidate,
 } from "@wave/core";
 import { useDeferredValue, useMemo, useState } from "react";
-import { Keyboard, ScrollView, Text, View } from "react-native";
+import { Keyboard, ScrollView, View } from "react-native";
 
 import { AlbumCardRow } from "@/catalog/cards/AlbumCard";
 import { ArtistCardRow } from "@/catalog/cards/ArtistCard";
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL, grid } from "@/catalog/grid";
 import { TrackSkeletons } from "@/catalog/Skeletons";
+import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
 import { SearchField } from "@/search/SearchField";
 import { useSearchIndex } from "@/search/searchIndex";
@@ -108,7 +109,8 @@ export function DjSearch({
         {full && (
           <Text
             accessibilityLiveRegion="polite"
-            className="font-sans text-footnote text-secondary"
+            variant="footnote"
+            tone="secondary"
             style={{ paddingTop: CELL * 2 }}
           >
             {strings.dj.searchFull(DJ_MAX_SELECTED)}
@@ -117,7 +119,8 @@ export function DjSearch({
         {typed && library === null && (
           <Text
             accessibilityLiveRegion="polite"
-            className="font-sans text-subheadline text-secondary"
+            variant="subheadline"
+            tone="secondary"
             style={{ paddingTop: CELL * 3 }}
           >
             {strings.playbackText.gettingYourLibraryReadyToSearch}
@@ -169,7 +172,8 @@ export function DjSearch({
           !loading && (
             <Text
               accessibilityLiveRegion="polite"
-              className="font-sans text-subheadline text-secondary"
+              variant="subheadline"
+              tone="secondary"
               style={{ paddingTop: CELL * 3 }}
             >
               {strings.dj.searchNoMatches}

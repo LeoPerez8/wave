@@ -1,7 +1,10 @@
 import IconPlayerPlay from "@tabler/icons-react-native/IconPlayerPlay";
-import { listActionsForms, type ListActionsRoom, type YtPick } from "@wave/core";
+import { ICON, listActionsForms, type ListActionsRoom, type YtPick } from "@wave/core";
 import { useState, type ComponentType, type ReactNode } from "react";
-import { Text, View, type LayoutChangeEvent } from "react-native";
+import { View, type LayoutChangeEvent } from "react-native";
+
+import { Text } from "@/components/Text";
+import { textStyle } from "@/components/textVariants";
 
 import { IconButton } from "@/components/IconButton";
 import { useShuffleControl } from "@/nowPlaying/ShuffleMenu";
@@ -21,12 +24,8 @@ function ActionFace({ icon: Icon, label }: { icon: ComponentType<IconProps>; lab
   const accent = useThemeColor("accent");
   return (
     <>
-      <Icon size={24} color={accent} strokeWidth={1.5} />
-      <Text
-        numberOfLines={1}
-        className="font-sans text-body font-medium text-accent"
-        style={{ flexShrink: 1 }}
-      >
+      <Icon size={ICON.button.size} color={accent} strokeWidth={ICON.button.stroke} />
+      <Text variant="body" weight={500} tone="accent" numberOfLines={1} style={{ flexShrink: 1 }}>
         {label}
       </Text>
     </>
@@ -70,7 +69,7 @@ export function ListAction({
       }}
       captionProps={{
         numberOfLines: 1,
-        className: "font-sans text-body font-medium",
+        className: textStyle("body", { weight: 500, tone: "none" }).className,
         style: { flexShrink: 1 },
       }}
     />

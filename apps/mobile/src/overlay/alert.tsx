@@ -1,8 +1,9 @@
 import { currentLocalisation } from "@/localisation/localisation";
 import { planAlert, type AlertChoice, type AlertPlan, type AlertSpec } from "@wave/core";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { CELL } from "@/catalog/grid";
+import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 
 import { presentOverlay } from "./overlay";
@@ -22,13 +23,12 @@ function AlertCard({
     <>
       <CardEntries>
         <View style={{ gap: CELL, paddingTop: CELL, paddingBottom: CELL * 2 }}>
-          <Text
-            accessibilityRole="header"
-            className="font-sans text-title3 font-normal text-foreground"
-          >
+          <Text accessibilityRole="header" variant="title3">
             {spec.title}
           </Text>
-          <Text className="font-sans text-subheadline text-secondary">{spec.message}</Text>
+          <Text variant="subheadline" tone="secondary">
+            {spec.message}
+          </Text>
         </View>
       </CardEntries>
       <View className="flex-row flex-wrap items-center justify-end" style={{ columnGap: CELL * 3 }}>

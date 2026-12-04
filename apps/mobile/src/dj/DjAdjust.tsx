@@ -11,9 +11,10 @@ import {
   type DjAdjustGroup,
   type DjSettings,
   MOTION_MS,
+  fullRadius,
 } from "@wave/core";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, {
   Easing,
@@ -29,6 +30,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { CELL } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { BACKDROP } from "@/chrome/chrome";
+import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { Glass } from "@/glass/Glass";
 import { useLocalisation } from "@/localisation/localisation";
@@ -134,7 +136,9 @@ function OptionGroup({
 }) {
   return (
     <View style={{ paddingTop: CELL * 2.5 }}>
-      <Text className="font-sans text-footnote font-medium text-secondary">{group.name}</Text>
+      <Text variant="footnote" weight={500} tone="secondary">
+        {group.name}
+      </Text>
       <View
         accessibilityRole="radiogroup"
         accessibilityLabel={group.name}
@@ -161,15 +165,17 @@ function OptionGroup({
             }}
           >
             <Text
+              variant="subheadline"
+              weight={option.selected ? 500 : 400}
+              tone={option.selected ? "accent" : "secondary"}
               numberOfLines={1}
-              className={`font-sans text-subheadline ${option.selected ? "font-medium text-accent" : "text-secondary"}`}
             >
               {option.label}
             </Text>
           </Press>
         ))}
       </View>
-      <Text className="font-sans text-footnote text-secondary" style={{ paddingTop: CELL }}>
+      <Text variant="footnote" tone="secondary" style={{ paddingTop: CELL }}>
         {group.note}
       </Text>
     </View>
@@ -180,10 +186,7 @@ function OptionGroup({
 function PillGroup({ name, children }: { name: string; children: ReactNode }) {
   return (
     <View style={{ paddingTop: CELL * 2.5 }}>
-      <Text
-        accessibilityRole="header"
-        className="font-sans text-footnote font-medium text-secondary"
-      >
+      <Text accessibilityRole="header" variant="footnote" weight={500} tone="secondary">
         {name}
       </Text>
       <View className="flex-row flex-wrap" style={{ gap: CELL, paddingTop: CELL * 1.5 }}>
@@ -315,7 +318,10 @@ export function DjAdjustSheet({
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
         >
-          <View className="bg-tertiary" style={{ ...HANDLE, borderRadius: HANDLE.height / 2 }} />
+          <View
+            className="bg-tertiary"
+            style={{ ...HANDLE, borderRadius: fullRadius(HANDLE.width, HANDLE.height) }}
+          />
         </View>
       </GestureDetector>
       <ScrollView
@@ -323,10 +329,7 @@ export function DjAdjustSheet({
         contentContainerStyle={{ paddingHorizontal: CELL * 3 }}
         keyboardShouldPersistTaps="handled"
       >
-        <Text
-          accessibilityRole="header"
-          className="font-sans text-title2 font-normal text-foreground"
-        >
+        <Text accessibilityRole="header" variant="title2">
           {strings.dj.adjust}
         </Text>
         {djAdjustGroups(settings, strings).map((group) => (

@@ -37,11 +37,12 @@ import {
   type SpotifySong,
 } from "@wave/core";
 import * as Effect from "effect/Effect";
-import { Share, Text } from "react-native";
+import { Share } from "react-native";
 
 import { EntryRow } from "@/catalog/EntryRow";
 import { CELL } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
+import { Text } from "@/components/Text";
 import { LibraryStore } from "@/library/LibraryStore";
 
 import type { NamedPlaylist } from "@/library/PlaylistSheets";
@@ -263,7 +264,8 @@ function ShareMenu({
     <>
       <Text
         accessibilityRole="header"
-        className="font-sans text-body font-medium text-foreground"
+        variant="body"
+        weight={500}
         style={{ paddingBottom: CELL * 1.5 }}
       >
         {strings.share.share}
