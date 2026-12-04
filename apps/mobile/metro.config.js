@@ -93,6 +93,16 @@ uniwind.resolver.resolveRequest = (context, moduleName, platform) => {
     filePath: path.join(__dirname, "src/canvas", file),
   });
   if (moduleName === "expo-sqlite/kv-store") return stand("kvStore.ts");
+  if (/\/exports\/(Text|TextInput)$/.test(moduleName)) {
+    if (relative.startsWith(`${path.join("src", "canvas")}${path.sep}`))
+      return context.resolveRequest(context, moduleName, platform);
+    return stand(moduleName.endsWith("/Text") ? "textExport.ts" : "textInputExport.ts");
+  }
+  if (
+    moduleName === "./NativeSafeAreaProvider" &&
+    context.originModulePath.includes("react-native-safe-area-context")
+  )
+    return stand("safeAreaProvider.tsx");
   if (fromApp && moduleName === "expo") return stand("expoShim.ts");
   if (fromApp && moduleName === "react-native-worklets") return stand("workletsShim.ts");
   // Explicit extensions otherwise skip Metro's platform siblings.

@@ -3,6 +3,7 @@ import ExpoLogBox from "@expo/log-box/LogBox";
 import { LoadSkiaWeb } from "@shopify/react-native-skia/lib/module/web";
 import { loadCanvasDatabase } from "./src/canvas/canvasDatabase";
 import { setCanvasParams } from "./src/canvas/params";
+import { applyCanvasVariants } from "./src/canvas/variants";
 
 // Expo 58 owns the web overlay separately from react-native-web's no-op LogBox.
 ExpoLogBox.ignoreAllLogs();
@@ -15,7 +16,7 @@ const show = (error: unknown): void => {
     "position:relative;z-index:99999;white-space:pre-wrap;color:red;font:12px monospace";
   // not UI text: the developer's boot or render error, visible in screenshots
   pre.textContent = error instanceof Error ? (error.stack ?? error.message) : String(error);
-  document.body.prepend(pre);
+  (document.getElementById("root") ?? document.body).prepend(pre);
 };
 addEventListener("error", (event) => show(event.error ?? event.message));
 addEventListener("unhandledrejection", (event) => show(event.reason));
@@ -39,8 +40,13 @@ for (const name of [
 
 const boot = async (): Promise<void> => {
   const parsed = canvasParams(location.search);
-  if (!parsed.ok) throw new Error(JSON.stringify(parsed.error));
+  if (!parsed.ok) {
+    const defaults = canvasParams("");
+    if (defaults.ok) applyCanvasVariants(defaults.params);
+    throw new Error(JSON.stringify(parsed.error));
+  }
   setCanvasParams(parsed.params);
+  applyCanvasVariants(parsed.params);
 
   const { AppState, AccessibilityInfo, LogBox } =
     require("react-native") as typeof import("react-native");
