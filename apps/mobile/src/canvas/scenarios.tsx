@@ -9,7 +9,7 @@ import {
   type CanvasScenarioEntry,
   type CanvasTargetRule,
 } from "@wave/core";
-import type { AlbumRow, ArtistRow, PlaylistRow, SongRow } from "@wave/client";
+import type { AlbumRow, ArtistRow, GenreRow, PlaylistRow, SongRow } from "@wave/client";
 import { readLibrary as read } from "./libraryRead";
 import { openAlbumActions, openTrackActions } from "@/playback/ActionsMenu";
 import { queueState } from "@/playback/Queue";
@@ -35,6 +35,7 @@ interface TargetRows {
   readonly album: AlbumRow;
   readonly playlist: PlaylistRow;
   readonly artist: ArtistRow;
+  readonly genre: GenreRow;
 }
 
 type Target = TargetRows[CanvasTargetRule];
@@ -253,13 +254,15 @@ const targetFor = async <Rule extends CanvasTargetRule>(
   const rule: CanvasTargetRule = wanted;
   let targets: readonly Target[];
   let rows: CanvasRow[];
-  if (rule === "album" || rule === "artist" || rule === "playlist") {
+  if (rule === "album" || rule === "artist" || rule === "playlist" || rule === "genre") {
     targets =
       rule === "album"
         ? await read((store) => store.listAlbums)
         : rule === "artist"
           ? await read((store) => store.listArtists)
-          : await read((store) => store.listPlaylists);
+          : rule === "genre"
+            ? await read((store) => store.listGenres)
+            : await read((store) => store.listPlaylists);
     rows = targets.map((target) => ({
       kind: rule,
       id: String(target.id),
