@@ -7,6 +7,7 @@
 import {
   waveAccountNotes,
   waveAccountView,
+  ICON,
   waveSignInLabels,
   type FirstRunAnswer,
   type FirstRunTourCard,
@@ -17,9 +18,10 @@ import IconMessageCircle from "@tabler/icons-react-native/IconMessageCircle";
 import IconTicket from "@tabler/icons-react-native/IconTicket";
 import { Storage } from "expo-sqlite/kv-store";
 import { useEffect } from "react";
-import { AppState, Text, View } from "react-native";
+import { AppState, View } from "react-native";
 
 import { CELL } from "@/catalog/grid";
+import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import { WaveNative } from "@/native/waveNative";
@@ -32,7 +34,7 @@ import { isWhatsNewPending, onWhatsNewPendingChange } from "@/updates/whatsNewPe
 
 import { FirstRunCard } from "./FirstRunCard";
 import { createFirstRunRunner } from "./firstRunRunner";
-import { showBringYourMusic } from "./bringYourMusic";
+import { LEAD_GLYPH, showBringYourMusic } from "./bringYourMusic";
 import { showSongLinks } from "./songLinks";
 import { subscribeWaveSignedIn, waveSignedInNow } from "./waveSignedIn";
 
@@ -51,11 +53,15 @@ function Unlock({ icon: Glyph, title, line }: { icon: Icon; title: string; line:
   return (
     <View className="flex-row" style={{ gap: CELL * 2 }}>
       <View style={{ paddingTop: 1 }}>
-        <Glyph size={28} color={ink} strokeWidth={1.5} />
+        <Glyph size={LEAD_GLYPH} color={ink} strokeWidth={ICON.button.stroke} />
       </View>
       <View className="flex-1">
-        <Text className="font-sans text-body font-medium text-foreground">{title}</Text>
-        <Text className="font-sans text-subheadline text-secondary">{line}</Text>
+        <Text variant="body" weight={500}>
+          {title}
+        </Text>
+        <Text variant="subheadline" tone="secondary">
+          {line}
+        </Text>
       </View>
     </View>
   );
@@ -112,7 +118,7 @@ function SignInInvitationCard({ close, answered }: { close: () => void; answered
       <Unlock icon={IconDevices} title={text.libraryTitle} line={text.library} />
       <Unlock icon={IconMessageCircle} title={text.geniusTitle} line={text.genius} />
       <Unlock icon={IconTicket} title={text.showsTitle} line={text.shows} />
-      <Text accessibilityLiveRegion="polite" className="font-sans text-footnote text-secondary">
+      <Text accessibilityLiveRegion="polite" variant="footnote" tone="secondary">
         {note}
       </Text>
     </FirstRunCard>

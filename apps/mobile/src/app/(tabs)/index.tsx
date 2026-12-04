@@ -7,13 +7,14 @@ import IconDots from "@tabler/icons-react-native/IconDots";
 import { homeItems, type RecapPeriod } from "@wave/core";
 import { Link, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
-import { Pressable, Text, View, useWindowDimensions } from "react-native";
+import { Pressable, View, useWindowDimensions } from "react-native";
 
 import { CELL } from "@/catalog/grid";
 import { EmptyState } from "@/components/EmptyState";
 import { IconButton } from "@/components/IconButton";
 import { LargeTitleScreen } from "@/components/LargeTitleScreen";
 import { StagedSections } from "@/components/StagedSections";
+import { Text } from "@/components/Text";
 import { useHomeArrangement, homeTitleLongPress, openHomeMenu } from "@/home/homeArrangement";
 import { HomeSection } from "@/home/HomeSection";
 import { useHomeScreenContent } from "@/home/homeContent";
@@ -48,7 +49,7 @@ function HomeRecap({ period }: { period: RecapPeriod | null }) {
 /** A quiet line in Home's flow (no sections, nothing played yet). */
 function HomeLine({ children, top }: { children: string; top: number }) {
   return (
-    <Text className="font-sans text-subheadline text-secondary" style={{ marginTop: top }}>
+    <Text variant="subheadline" tone="secondary" style={{ marginTop: top }}>
       {children}
     </Text>
   );
@@ -173,7 +174,9 @@ function HomeContent({
           {__DEV__ && (
             <Link href="/dev/glass" asChild>
               <Pressable className="mt-12 self-center py-2">
-                <Text className="font-sans text-footnote text-tertiary">{DEV_GLASS_LABEL}</Text>
+                <Text variant="footnote" tone="secondary">
+                  {DEV_GLASS_LABEL}
+                </Text>
               </Pressable>
             </Link>
           )}

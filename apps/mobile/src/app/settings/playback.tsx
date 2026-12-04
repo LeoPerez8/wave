@@ -1,6 +1,7 @@
 import { useLocalisation } from "@/localisation/localisation";
 import { useScreenContent } from "@/lib/screenTiming";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "@/components/Text";
 
 import { Hairline } from "@/catalog/Hairline";
 import { SettingsSlider } from "@/components/SettingsSlider";
@@ -38,7 +39,7 @@ export default function PlaybackSettingsScreen() {
           onChange={setCrossfadeSeconds}
         />
         <Hairline />
-        <Text className="mt-2 font-sans text-footnote text-secondary">
+        <Text variant="footnote" tone="secondary" className="mt-2">
           {strings.settings.asASongEndsOnItsOwn}
         </Text>
       </View>
@@ -50,7 +51,7 @@ export default function PlaybackSettingsScreen() {
           onValueChange={setDontPlayExplicit}
         />
         <Hairline />
-        <Text className="mt-2 font-sans text-footnote text-secondary">
+        <Text variant="footnote" tone="secondary" className="mt-2">
           {strings.settings.skipsSongsMarkedExplicitByYouTubeMusic}
         </Text>
       </View>
@@ -62,7 +63,7 @@ export default function PlaybackSettingsScreen() {
           onValueChange={setNormalizeVolume}
         />
         <Hairline />
-        <Text className="mt-2 font-sans text-footnote text-secondary">
+        <Text variant="footnote" tone="secondary" className="mt-2">
           {strings.settings.playsEverySongAtAboutTheSame}
         </Text>
       </View>
@@ -74,7 +75,7 @@ export default function PlaybackSettingsScreen() {
           onValueChange={setContinueQueue}
         />
         <Hairline />
-        <Text className="mt-2 font-sans text-footnote text-secondary">
+        <Text variant="footnote" tone="secondary" className="mt-2">
           {strings.settings.whenAQueueRunsOutWaveContinues}
         </Text>
       </View>

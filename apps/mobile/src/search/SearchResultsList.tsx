@@ -8,7 +8,7 @@ import {
   type YtArtistAlbum,
 } from "@wave/core";
 import { useCallback, useMemo } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { artworkUri } from "@wave/client/artworkUri";
 import { AlbumCardRow } from "@/catalog/cards/AlbumCard";
@@ -19,6 +19,7 @@ import { CELL, grid } from "@/catalog/grid";
 import { NameRow } from "@/catalog/NameRow";
 import { SKELETON_ROWS, TrackSkeletons } from "@/catalog/Skeletons";
 import { useChromeInset } from "@/chrome/chrome";
+import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { WaveSignInButton } from "@/sync/WaveSignInButton";
 import { listedTrackItem, type TrackItem } from "@/playback/actionTargets";
@@ -250,17 +251,16 @@ export function SearchResultsList({
                   message={strings.playbackText.signInToWaveAccountToSearchLyricsOnline}
                 />
               ) : item.status === "offline" ? (
-                <Text
-                  accessibilityLiveRegion="polite"
-                  className="font-sans text-footnote text-secondary"
-                >
+                <Text accessibilityLiveRegion="polite" variant="footnote" tone="secondary">
                   {strings.playbackText.noConnection}
                 </Text>
               ) : (
                 <View className="flex-row items-center" style={{ gap: CELL * 2 }}>
                   <Text
                     accessibilityLiveRegion="polite"
-                    className="flex-1 font-sans text-footnote text-secondary"
+                    variant="footnote"
+                    tone="secondary"
+                    className="flex-1"
                   >
                     {strings.playbackText.couldntSearchLyricsOnline}
                   </Text>
@@ -303,7 +303,7 @@ export function SearchResultsList({
               className="justify-center"
               style={{ minHeight: HEIGHT.capped, paddingVertical: CELL }}
             >
-              <Text className="font-sans text-footnote text-secondary">
+              <Text variant="footnote" tone="secondary">
                 {strings.playbackText.theBestValueOfValueKeepTypingToNarrowThemDown(
                   formatNumber(language, item.shown),
                   formatNumber(language, item.total),
@@ -387,10 +387,7 @@ export function SearchResultsList({
               className="justify-center"
               style={{ minHeight: HEIGHT.note, paddingVertical: CELL }}
             >
-              <Text
-                accessibilityLiveRegion="polite"
-                className="font-sans text-footnote text-secondary"
-              >
+              <Text accessibilityLiveRegion="polite" variant="footnote" tone="secondary">
                 {item.text}
               </Text>
             </View>

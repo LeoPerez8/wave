@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "@/components/Text";
+import { RADIUS } from "@wave/core";
 
 import { WaveGlass, type FrameStats } from "@/glass/waveGlass";
 
@@ -43,14 +45,14 @@ export function FrameStatsHud() {
   const summary = windows.length > 0 ? summarize(windows) : null;
 
   return (
-    <View className="gap-0.5 rounded-xl bg-black/70 px-3 py-2">
-      <Text className="font-sans text-footnote font-semibold text-white">
+    <View className="gap-0.5 bg-black/70 px-3 py-2" style={{ borderRadius: RADIUS.choice }}>
+      <Text variant="footnote" weight={500} tone="none" className="text-white">
         {latest
           ? `${latest.fps.toFixed(0)} fps now · ${latest.refreshRate.toFixed(0)} Hz display`
           : "Waiting for frames… scroll to measure"}
       </Text>
       {summary ? (
-        <Text className="font-sans text-caption text-white/80">
+        <Text variant="caption" tone="none" className="text-white/80">
           {`5 s: ${summary.fps.toFixed(1)} fps · avg ${summary.avgFrameMs.toFixed(1)} ms · p95 ${summary.worstP95Ms.toFixed(1)} ms · late ${summary.missed}/${summary.frames} (${summary.missedPercent.toFixed(1)}%)`}
         </Text>
       ) : null}

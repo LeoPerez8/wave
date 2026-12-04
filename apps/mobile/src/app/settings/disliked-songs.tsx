@@ -1,7 +1,8 @@
 import { LegendList } from "@legendapp/list/react-native";
 import type { DislikedSongRow } from "@wave/core";
 import { memo } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "@/components/Text";
 
 import { grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
@@ -27,11 +28,11 @@ const DislikedSongItem = memo(function DislikedSongItem({ song }: { song: Dislik
           accessible
           accessibilityLabel={[song.title, song.artist].filter(Boolean).join(", ")}
         >
-          <Text numberOfLines={1} className="font-sans text-body font-medium text-foreground">
+          <Text numberOfLines={1} variant="body" weight={500}>
             {song.title}
           </Text>
           {song.artist !== "" && (
-            <Text numberOfLines={1} className="font-sans text-body text-secondary">
+            <Text numberOfLines={1} variant="body" tone="secondary">
               {song.artist}
             </Text>
           )}
@@ -73,7 +74,7 @@ export default function DislikedSongsSettingsScreen() {
         contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: SECTION_GAP }}
         ListHeaderComponent={
           <View>
-            <Text className="pb-3 font-sans text-footnote text-secondary">
+            <Text variant="footnote" tone="secondary" className="pb-3">
               {strings.settings.dislikedSongsAreLeftOut}
             </Text>
             <Hairline />
@@ -81,7 +82,7 @@ export default function DislikedSongsSettingsScreen() {
         }
         ListEmptyComponent={
           songs === null ? null : (
-            <Text className="py-3 font-sans text-body text-secondary">
+            <Text variant="body" tone="secondary" className="py-3">
               {strings.settings.youHaventDislikedAnySongs}
             </Text>
           )

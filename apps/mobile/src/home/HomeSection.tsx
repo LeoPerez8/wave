@@ -24,7 +24,7 @@ import {
 import { router } from "@/lib/timingRouter";
 import { useStagedCount } from "@/lib/stagedCount";
 import { memo, useEffect, useMemo, useState, type ComponentType, type ReactNode } from "react";
-import { AccessibilityInfo, Text, View, useWindowDimensions } from "react-native";
+import { AccessibilityInfo, View, useWindowDimensions } from "react-native";
 
 import { artworkUri } from "@wave/client/artworkUri";
 import { COVER_ROW_TILE, CoverRow } from "@/catalog/CoverRow";
@@ -34,6 +34,7 @@ import { CELL, grid } from "@/catalog/grid";
 import { PullRefreshRow } from "@/catalog/PullRefreshRow";
 import { SkeletonGroup, SongCardSkeleton } from "@/catalog/Skeletons";
 import { TitledSection } from "@/catalog/TitledSection";
+import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { RecommendationsFailed } from "@/components/RecommendationsFailed";
 import { openPlaylist, openStatsSeeAll, prefetchPlaylist } from "@/library/routes";
@@ -225,14 +226,19 @@ function DiscoverRowLabel({
         accessibilityRole="header"
         accessibilityState={{ busy }}
         {...discoverRefreshAccessibility(refresh)}
-        className="max-w-full font-sans text-footnote font-medium text-secondary"
+        variant="footnote"
+        weight={500}
+        tone="secondary"
+        className="max-w-full"
       >
         {children}
       </Text>
       {status !== undefined && (
         <Text
           accessibilityLiveRegion="polite"
-          className="max-w-full font-sans text-footnote text-secondary"
+          variant="footnote"
+          tone="secondary"
+          className="max-w-full"
         >
           {status}
         </Text>

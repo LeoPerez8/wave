@@ -6,9 +6,10 @@ import {
   type FollowSuggestion,
 } from "@wave/core";
 import { useMemo, useState } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import type { PlayedArtist } from "@wave/client/db/playedEntities";
+import { Text } from "@/components/Text";
 import {
   dismissFollowSuggestion,
   undoFollowSuggestionDismissal,
@@ -109,10 +110,7 @@ export function FollowSuggestions({
   if (suggestions.length === 0) return null;
   return (
     <View className="pb-3">
-      <Text
-        accessibilityRole="header"
-        className="pt-4 pb-1 font-sans text-title3 font-semibold text-foreground"
-      >
+      <Text accessibilityRole="header" variant="title3" weight={500} className="pt-4 pb-1">
         {strings.shows.suggested}
       </Text>
       {suggestions.map((suggestion) => (

@@ -1,3 +1,4 @@
+import { Text } from "@/components/Text";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import {
   fullGlassNotice,
@@ -7,7 +8,7 @@ import {
   isDefaultGlassSettings,
   type GlassLevelSetting,
 } from "@wave/core";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { Hairline } from "@/catalog/Hairline";
@@ -80,14 +81,18 @@ export function GlassSettingsSection() {
       <CatalogLine className="mb-2">{strings.settings.glass}</CatalogLine>
       {notice === null ? null : (
         <View className="mb-3">
-          <Text className="font-sans text-subheadline text-secondary">{notice.text}</Text>
+          <Text variant="subheadline" tone="secondary">
+            {notice.text}
+          </Text>
           <SettingsSwitch
             label={strings.settings.fullGlass.label}
             value={notice.on}
             onValueChange={(on) => void changeFullGlass(on)}
           />
           {notice.tabSwitchNote === null ? null : (
-            <Text className="font-sans text-footnote text-secondary">{notice.tabSwitchNote}</Text>
+            <Text variant="footnote" tone="secondary">
+              {notice.tabSwitchNote}
+            </Text>
           )}
         </View>
       )}
@@ -127,7 +132,7 @@ export function GlassSettingsSection() {
         format={(value) => (value === 0 ? strings.settings.off : percent(value))}
       />
       <Hairline />
-      <Text className="mt-2 font-sans text-footnote text-secondary">
+      <Text variant="footnote" tone="secondary" className="mt-2">
         {strings.settings.howTheTabBarMiniPlayerMenus}
       </Text>
       <View className="mt-4 items-start">

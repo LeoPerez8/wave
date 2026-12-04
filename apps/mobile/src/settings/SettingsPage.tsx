@@ -1,7 +1,8 @@
+import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
 import { type Catalogue, type SettingsIcon, type SettingsPage } from "@wave/core";
 import { memo, type ReactNode } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { CELL, grid } from "@/catalog/grid";
 import { HeldAnimatedScrollView } from "@/motion/HeldScrollLock";
@@ -126,9 +127,9 @@ export const SettingsPageRow = memo(function SettingsPageRow({
               <SettingsGlyph icon={icon} color={glyphColor} />
             )}
             <View className="flex-1 justify-center">
-              <Text className="font-sans text-title3 font-normal text-foreground">{title}</Text>
+              <Text variant="title3">{title}</Text>
               {summary !== null && (
-                <Text numberOfLines={1} className="font-sans text-subheadline text-secondary">
+                <Text numberOfLines={1} variant="subheadline" tone="secondary">
                   {summary}
                 </Text>
               )}

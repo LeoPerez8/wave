@@ -8,8 +8,11 @@ import { StyleSheet, TextInput, View } from "react-native";
 
 import { CELL, grid } from "@/catalog/grid";
 import { IconButton } from "@/components/IconButton";
+import { textStyle } from "@/components/textVariants";
 import { useThemeColor } from "@/theme/useThemeColor";
 
+/** What the owner types: Body, in ink. */
+const FIELD_TEXT = textStyle("body");
 /** The clear (or Recognize Song) button's touch target. */
 const TARGET = CELL * 6;
 /**
@@ -71,8 +74,9 @@ export function SearchField({
         </View>
         <TextInput
           ref={ref}
-          className="flex-1 font-sans text-body text-foreground"
-          style={{ height: grid.row, padding: 0 }}
+          className={`flex-1 ${FIELD_TEXT.className}`}
+          style={[FIELD_TEXT.style, { height: grid.row, padding: 0 }]}
+
           value={value}
           onChangeText={onChange}
           onSubmitEditing={onSubmit}

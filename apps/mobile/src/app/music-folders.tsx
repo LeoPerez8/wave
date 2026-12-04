@@ -3,7 +3,8 @@ import { useLocalisation } from "@/localisation/localisation";
 import { useScreenContent } from "@/lib/screenTiming";
 import { describeFolder } from "@wave/core";
 import IconMinus from "@tabler/icons-react-native/IconMinus";
-import { ScrollView, Text, View } from "react-native";
+import { ScrollView, View } from "react-native";
+import { Text } from "@/components/Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
@@ -60,13 +61,14 @@ function FolderRow({ path, detail, removeLabel, removable, onRemove }: FolderRow
         style={{ minHeight: grid.row, gap: CELL * 1.5, paddingVertical: CELL }}
       >
         <View className="flex-1">
-          <Text className="font-sans text-body font-medium text-foreground">{label.name}</Text>
-          <Text className="font-sans text-body text-secondary">{where || path}</Text>
+          <Text variant="body" weight={500}>
+            {label.name}
+          </Text>
+          <Text variant="body" tone="secondary">
+            {where || path}
+          </Text>
           {detail !== undefined && (
-            <Text
-              className="font-sans text-subheadline text-secondary"
-              style={{ fontVariant: ["tabular-nums"] }}
-            >
+            <Text variant="subheadline" tone="secondary" style={{ fontVariant: ["tabular-nums"] }}>
               {detail}
             </Text>
           )}
@@ -158,7 +160,7 @@ function FolderLists({
           onPress={() => void promptForMusicFolder()}
         />
       </View>
-      <Text className="font-sans text-footnote text-secondary">
+      <Text variant="footnote" tone="secondary">
         {strings.settings.everyFolderInsideTheseIsIncludedWave}
       </Text>
 
@@ -182,7 +184,7 @@ function FolderLists({
           onPress={() => void promptForExcludedFolder()}
         />
       </View>
-      <Text className="font-sans text-footnote text-secondary">
+      <Text variant="footnote" tone="secondary">
         {strings.settings.songsInExcludedFoldersAndTheFolders}
       </Text>
     </>
