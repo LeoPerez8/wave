@@ -316,10 +316,9 @@ export const newPlaylist = (
  * awaits): reads the playlists' [names], asks for a name (the first free "New
  * Playlist" filled in, [names] refused), then hands it to [named]. The prompt
  * and any card [named] opens highlight what the press was on. Resolves with
- * what [named] does, or null when cancelled. The Design preview runs it too,
- * with synthetic names and a [named] that does nothing.
+ * what [named] does, or null when cancelled.
  */
-export const promptNewPlaylist = <T,>(
+const promptNewPlaylist = <T,>(
   names: () => Promise<readonly string[]>,
   named: (name: string) => Promise<T | null>,
 ): Promise<T | null> =>

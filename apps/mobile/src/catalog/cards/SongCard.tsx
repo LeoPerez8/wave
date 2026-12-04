@@ -18,13 +18,11 @@ import { CardDetail, CardTile, CardTitle } from "./CardParts";
  */
 export function SongCover({
   uri,
-  tint,
   size,
   disc,
   inset,
 }: {
   uri?: string | undefined;
-  tint?: string | undefined;
   size: number;
   disc: number;
   inset: number;
@@ -32,7 +30,7 @@ export function SongCover({
   const foreground = useThemeColor("foreground");
   return (
     <View style={{ width: size, height: size }}>
-      <Artwork uri={uri} tint={tint} size={size} radius={CELL / 2} />
+      <Artwork uri={uri} size={size} radius={CELL / 2} />
       <View
         className="items-center justify-center"
         style={{ position: "absolute", width: disc, height: disc, right: inset, bottom: inset }}
@@ -68,7 +66,6 @@ type Props = {
   /** The line under the title, "Song · <artist>" unless the caller says otherwise. */
   artist: string;
   artworkUri?: string | undefined;
-  tint?: string | undefined;
   /** The tile's width, a grid's column; the 104dp shelf tile by default. The disc and inset scale with it. */
   size?: number | undefined;
   /** Read out instead of "<title>, song by <artist>" (a tile whose tap does something more particular). */
@@ -86,7 +83,6 @@ export function SongCard({
   title,
   artist,
   artworkUri,
-  tint,
   size = TILE.size,
   label,
   unavailable,
@@ -105,13 +101,7 @@ export function SongCard({
       onLongPress={onLongPress}
       checked={checked}
     >
-      <SongCover
-        uri={artworkUri}
-        tint={tint}
-        size={size}
-        disc={TILE.disc * scale}
-        inset={TILE.inset * scale}
-      />
+      <SongCover uri={artworkUri} size={size} disc={TILE.disc * scale} inset={TILE.inset * scale} />
       {checked !== undefined && <TileCheck checked={checked} />}
       <View style={{ paddingTop: CELL }}>
         <CardTitle>{title}</CardTitle>

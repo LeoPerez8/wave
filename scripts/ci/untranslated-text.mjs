@@ -36,12 +36,9 @@ const BRANDS = new Set([
 /** Only private tools belong here; production glass and performance code still gets scanned. */
 const TEXT_ALLOWLIST = [
   "apps/mobile/src/app/settings/developer.tsx",
-  "apps/mobile/src/app/design-preview.tsx",
   "apps/mobile/src/app/dev/",
   "apps/mobile/src/dev/",
   "apps/mobile/src/perf/",
-  // The design preview's synthetic Library and state galleries (only design-preview.tsx uses them).
-  "apps/mobile/src/preview/",
   // Seeds fixture tracks for the store tests; never part of the app.
   "apps/mobile/src/library/db/testDatabase.ts",
   // Pure log/diagnostic builders and SVG path geometry; none returns UI copy.

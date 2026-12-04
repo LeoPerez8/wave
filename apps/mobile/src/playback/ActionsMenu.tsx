@@ -100,9 +100,9 @@ export interface MenuOptions {
 /**
  * Floats [target]'s card, drawn by [render], next to the row (or button) whose
  * press opened it ([anchor], taken at the press), centred when opened some
- * other way. The Design preview opens its menus with it too.
+ * other way.
  */
-export const openItemCard = (
+const openItemCard = (
   target: ActionItems,
   render: (close: () => void) => ReactNode,
   anchor = pressedRect(),
@@ -642,10 +642,9 @@ function ActionsMenu({
 /**
  * [target]'s menu card: what it is, then its play cards and the rest of
  * [actions] under them (Core's `menuLayout`; a collection's Play and Shuffle
- * run [play]), a playlist's [downloads] after Add to Playlist. The Design
- * preview draws it too, for synthetic items, with actions that only close it.
+ * run [play]), a playlist's [downloads] after Add to Playlist.
  */
-export function ItemMenuCard({
+function ItemMenuCard({
   target,
   sectionSongs,
   actions,

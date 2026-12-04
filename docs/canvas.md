@@ -5,17 +5,12 @@ the owner's own Library. It works like a live Figma that can't go stale, because
 own code. A design proposal is a code change on a branch, seen with hot reload. Impeccable and
 other agents critique a screen by opening its URL in a browser preview (screenshot plus DOM).
 
-It replaces the Design preview (`wave://design-preview`), which drew a few cards over a synthetic
-Library inside the app.
-
 This file is both the spec and the guide for agents. `docs/spec.md` › Canvas points here.
 
 ## Problem
 
-- The Design preview covers eight states on four shelves. Every other screen can only be judged
-  on a phone, after a merge and a `ti` release, or in a local debug build.
-- Its synthetic Library looks nothing like a real one: no long Libraries, real names, real covers
-  or real history. It keeps its own fixtures and hooks in fourteen app files.
+- Judging every screen on a phone requires a merge and a `ti` release, or a local debug build.
+- Synthetic fixtures miss long Libraries, real names, real covers and real history.
 - Impeccable can't see the app, so critiques work from source and owner screenshots.
 
 ## How it works
@@ -268,8 +263,6 @@ Core's `canvas.ts` holds the canvas's decisions, tested with `node:test`:
 - **`applyPlayerSync(player, steps)`** is the fake player's list: it applies the player's
   `SyncStep`s to Core's `PlayerList`.
 
-`designPreview.ts` goes with the Design preview.
-
 ## CI
 
 The mobile package's tests, run by CI's Checks job, export Android with source maps and without
@@ -303,7 +296,7 @@ finds no row there shows its route without the state. That still passes.
 
 The first version covers:
 
-- **The Design preview's states,** now on real data:
+- **Component states** on real data:
   - `song-card-open`
   - `song-card-open-long-title`
   - `album-card-open`

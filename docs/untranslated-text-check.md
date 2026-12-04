@@ -31,8 +31,8 @@ language, and the app passes it. Native text (Kotlin notifications) isn't scanne
 `NativeText`, generated from the catalogue's `native` namespace by `plugins/nativeText.ts`.
 
 Brand-only text, symbols and numbers, catalogue files, log calls and error constructors are
-skipped. `TEXT_ALLOWLIST` lists the dev and diagnostic files: Settings › Developer, the
-Design preview and its synthetic data, perf tools, pure log builders and store-test helpers.
+skipped. `TEXT_ALLOWLIST` lists the dev and diagnostic files: Settings › Developer,
+perf tools, pure log builders and store-test helpers.
 Keep production UI out of it.
 
 ## Exempting a line

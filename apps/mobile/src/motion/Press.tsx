@@ -45,7 +45,6 @@ import { measurePressed, type Measurable, type PressedPlace } from "./measureRec
 import { opensOnlyMenu } from "./menuLongPress";
 import { listenForAnchoredMenu } from "./menuRequest";
 import { runPressedAt, type PreparedHold } from "./pressedRect";
-import { HandOverPress } from "./pressHandle";
 import { useRestIntent, type RestIntent } from "./restIntent";
 import { traceLongPress } from "./longPressTrace";
 import {
@@ -250,7 +249,6 @@ export function Press({
   // Opened the card on screen: screen readers call it selected until the card closes.
   const origin = useIsOverlayOrigin(key);
   const onChrome = useContext(OnFloatingChrome);
-  const handOver = useContext(HandOverPress);
   const restIntent = useRestIntent(onIntent);
 
   // A row that unmounts mid-hold can't report the finger lifting.
@@ -294,15 +292,11 @@ export function Press({
     return admit() && runPressedAt(rect, handler, { key, onChrome, radius, menuAllowed, hold });
   };
 
-  // Hands itself to the view around it that asked (a Design preview state), as it is now.
+  // Keep anchored menu requests on the current handler and measured position.
   const latestRunAnchored = useRef(runAnchored);
   useEffect(() => {
     latestRunAnchored.current = runAnchored;
   });
-  useEffect(
-    () => handOver?.({ key, run: (handler) => latestRunAnchored.current(handler) }),
-    [handOver, key],
-  );
 
   useEffect(() => {
     if (menuRequestId === undefined || onMenuRequest === undefined) return;
@@ -556,12 +550,7 @@ export function Press({
         onPressOut?.(event);
       }}
     >
-      {handOver === undefined ? (
-        children
-      ) : (
-        // Only the outermost Press is handed over.
-        <HandOverPress value={undefined}>{children}</HandOverPress>
-      )}
+      {children}
       <PressMotionSlot
         onArm={onArm}
         pressedTarget={pressedTarget}

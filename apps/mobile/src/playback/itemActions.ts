@@ -247,7 +247,7 @@ interface PlanOptions {
 }
 
 /**
- * The entries for [target] (`usePlannedActions`), and its albums' missing
+ * The entries for [target] (`usePlan`), and its albums' missing
  * songs as Track ids, all albums' in one list: what their download entries
  * act on.
  */
@@ -423,24 +423,10 @@ const playlistCollaborationFacts = (
 };
 
 /**
- * The entries Core's `itemActions` offers for [target] on [surface], here and
- * with the Settings as they are; [favorites] says which tracks are starred,
- * and the downloads of a missing song, or of an album's missing songs, are
- * followed as they go.
- * The Design preview plans its menus with it too, from synthetic items.
- */
-export const usePlannedActions = (
-  target: ActionItems,
-  favorites: ReadonlySet<number>,
-  options: PlanOptions,
-): readonly ItemActionEntry<ArtistRow>[] => usePlan(target, favorites, options).planned;
-
-/**
  * [planned] as entries: each labelled, deleting ones in the destructive
- * colour, [press] giving what each does. The Design preview's entries only
- * close their card.
+ * colour, [press] giving what each does.
  */
-export const actionEntries = <A extends { readonly id: number; readonly name: string }>(
+const actionEntries = <A extends { readonly id: number; readonly name: string }>(
   planned: readonly ItemActionEntry<A>[],
   press: (entry: ItemActionEntry<A>) => () => void,
 ): ActionEntry[] =>
