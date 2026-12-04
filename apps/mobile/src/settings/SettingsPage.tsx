@@ -1,12 +1,13 @@
 import { useLocalisation } from "@/localisation/localisation";
 import { type Catalogue, type SettingsIcon, type SettingsPage } from "@wave/core";
 import { memo, type ReactNode } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { CELL, grid } from "@/catalog/grid";
 import { HeldAnimatedScrollView } from "@/motion/HeldScrollLock";
 import { Hairline } from "@/catalog/Hairline";
 import { ScreenHeader } from "@/components/ScreenHeader";
+import { SettingsRow } from "@/components/SettingsRow";
 import { StagedSections } from "@/components/StagedSections";
 import { useListScroll } from "@/lib/useListScroll";
 import { Press } from "@/motion/Press";
@@ -118,22 +119,17 @@ export const SettingsPageRow = memo(function SettingsPageRow({
           onPress={onPress}
           haptic="selection"
         >
-          <View
-            className="flex-row items-center py-2"
-            style={{ minHeight: grid.row, gap: SETTINGS_GLYPH_GAP }}
-          >
-            {icon !== undefined && glyphColor !== undefined && (
-              <SettingsGlyph icon={icon} color={glyphColor} />
-            )}
-            <View className="flex-1 justify-center">
-              <Text className="font-sans text-title3 font-normal text-foreground">{title}</Text>
-              {summary !== null && (
-                <Text numberOfLines={1} className="font-sans text-subheadline text-secondary">
-                  {summary}
-                </Text>
-              )}
-            </View>
-          </View>
+          <SettingsRow
+            label={title}
+            line={summary}
+            lineLines={1}
+            padding={CELL}
+            gap={SETTINGS_GLYPH_GAP}
+            leading={
+              icon !== undefined &&
+              glyphColor !== undefined && <SettingsGlyph icon={icon} color={glyphColor} />
+            }
+          />
         </Press>
         {trailing}
       </View>

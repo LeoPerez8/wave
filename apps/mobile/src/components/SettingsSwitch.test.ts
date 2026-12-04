@@ -78,7 +78,12 @@ test("TalkBack hears one switch, named by its label, with its state", () => {
 });
 
 test("a disabled switch row takes no press and says it's unavailable", () => {
-  const renderer = drawn({ label: "Crossfade", value: false, disabled: true, onValueChange: () => {} });
+  const renderer = drawn({
+    label: "Crossfade",
+    value: false,
+    disabled: true,
+    onValueChange: () => {},
+  });
   const [row] = announced(renderer);
   assert.equal(row!.props.accessibilityState.disabled, true);
   assert.equal(row!.props.disabled, true);

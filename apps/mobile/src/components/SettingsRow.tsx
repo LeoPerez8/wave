@@ -1,3 +1,4 @@
+import { disabledTone } from "@wave/core";
 import type { ReactNode } from "react";
 import { View } from "react-native";
 
@@ -20,7 +21,7 @@ type Props = {
   leading?: ReactNode;
   /** After the label: a switch, a choice's check. */
   trailing?: ReactNode;
-  /** The label in the secondary tone: an unavailable row. */
+  /** The label in Core's disabled tone: an unavailable row. */
   dimmed?: boolean;
   /** In a card: the label at body size and no row height of its own. */
   compact?: boolean;
@@ -58,7 +59,7 @@ export function SettingsRow({
     <Text
       variant={compact ? "body" : "title3"}
       weight={400}
-      tone={dimmed ? "secondary" : "foreground"}
+      tone={dimmed ? disabledTone("text") : "foreground"}
       className={value === undefined ? undefined : "max-w-full"}
     >
       {label}

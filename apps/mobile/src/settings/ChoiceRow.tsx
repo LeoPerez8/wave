@@ -2,9 +2,10 @@ import IconCheck from "@tabler/icons-react-native/IconCheck";
 import { Text, View } from "react-native";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
-import { CELL, grid } from "@/catalog/grid";
+import { CELL } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import type { PersistedSetting } from "@/lib/persistedSetting";
+import { SettingsRow } from "@/components/SettingsRow";
 import { TextButton } from "@/components/TextButton";
 import type { TitleChoice } from "@/overlay/titleChoices";
 
@@ -45,25 +46,14 @@ export function ChoiceRow({
     >
       {(accent) => (
         <>
-          {/* At least a row tall; large text grows it rather than clipping the label. */}
-          <View
-            className="flex-row items-center"
-            style={{ minHeight: grid.row, paddingVertical: CELL / 2 }}
-          >
-            <View className="flex-1">
-              <Text className="font-sans text-title3 font-normal text-foreground">{label}</Text>
-              {line !== undefined && (
-                <Text
-                  className="font-sans text-subheadline text-secondary"
-                  style={{ paddingTop: CELL / 4 }}
-                  importantForAccessibility="no"
-                >
-                  {line}
-                </Text>
-              )}
-            </View>
-            {chosen && <IconCheck size={24} color={accent} strokeWidth={1.5} />}
-          </View>
+          <SettingsRow
+            label={label}
+            line={line}
+            lineHidden
+            lineGap={CELL / 4}
+            padding={CELL / 2}
+            trailing={chosen && <IconCheck size={24} color={accent} strokeWidth={1.5} />}
+          />
           <Hairline />
         </>
       )}
