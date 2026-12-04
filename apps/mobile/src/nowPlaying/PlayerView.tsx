@@ -5,6 +5,7 @@ import {
   playerNotice,
   type NetworkSignal,
   SPRINGS,
+  ICON,
 } from "@wave/core";
 import { useLocalisation } from "@/localisation/localisation";
 import { beginTiming, activeTiming, noteTimingLinkFailure } from "@/lib/timing";
@@ -327,9 +328,9 @@ function FavoriteStar({ title }: { title: string }) {
       {(highlight) => (
         <Animated.View style={popStyle}>
           {favorite ? (
-            <IconStarFilled size={24} color={highlight} />
+            <IconStarFilled size={ICON.button.size} color={highlight} />
           ) : (
-            <IconStar size={24} color={highlight} strokeWidth={1.5} />
+            <IconStar size={ICON.button.size} color={highlight} strokeWidth={ICON.button.stroke} />
           )}
         </Animated.View>
       )}
@@ -486,7 +487,8 @@ export function PlayerView({ item, details, playing }: Props) {
                 label={strings.playbackText.related}
                 tone="primary"
                 size={CHEVRON}
-                iconSize={20}
+                iconSize={ICON.small.size}
+                strokeWidth={ICON.small.stroke}
                 hitSlop={CHEVRON_SLOP}
                 onPress={openRelated}
               />

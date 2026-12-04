@@ -1,5 +1,5 @@
 import { useLocalisation } from "@/localisation/localisation";
-import { networkSignalLine } from "@wave/core";
+import { networkSignalLine, fullRadius } from "@wave/core";
 import IconPlayerPauseFilled from "@tabler/icons-react-native/IconPlayerPauseFilled";
 import IconPlayerPlayFilled from "@tabler/icons-react-native/IconPlayerPlayFilled";
 import IconPlayerTrackNextFilled from "@tabler/icons-react-native/IconPlayerTrackNextFilled";
@@ -134,7 +134,7 @@ export function Transport({
           <IconButton
             tone={ask ? "accent" : "primary"}
             fillOpacity={ask ? ASK_FILL : undefined}
-            style={{ borderRadius: PLAY / 2 }}
+            style={{ borderRadius: fullRadius(PLAY) }}
             haptic="impact"
             icon={playing ? IconPlayerPauseFilled : IconPlayerPlayFilled}
             label={playing ? strings.playbackText.pause : strings.playbackText.play}

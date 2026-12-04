@@ -7,9 +7,16 @@ import type { SpringShape } from "./bounce.ts";
 
 /** Named durations, in ms. */
 export const MOTION_MS = {
+  /** Now Playing's play or pause star showing over the cover as it's tapped. */
+  coverStar: 90,
+  /** The mini player's song leaving the way a skip swipe pushed it. */
+  skipOut: 120,
   /** A press's sink and dim, a card or toast coming in, the A–Z spine's plate. */
   tap: 140,
-  /** A row leaving its list (a swipe action that removes it, a reorder stepping aside). */
+  /**
+   * A row leaving its list (a swipe action that removes it, a reorder stepping aside), a toast
+   * swiped off the top, and a held skip's label showing.
+   */
   rowRemoval: 160,
   /** How long Now Playing's popped star stays before it fades. */
   starHold: 700,
@@ -17,6 +24,8 @@ export const MOTION_MS = {
   starFade: 220,
   /** A synced lyric line easing to and from the sung tint. */
   lyricHighlight: 240,
+  /** The mini player's next song sliding in after a skip swipe, and a held skip's label fading. */
+  skipIn: 240,
   /** A tile's or cover's picture crossfading to the next. */
   tileCrossfade: 300,
   /** The launch splash fading out over the first screen. */

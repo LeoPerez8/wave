@@ -1,5 +1,5 @@
 import { useOwnRenderCost } from "@/lib/renderCost";
-import { networkSignalHoldsUp, playerNotice } from "@wave/core";
+import { networkSignalHoldsUp, playerNotice, MOTION_MS } from "@wave/core";
 import { useLocalisation } from "@/localisation/localisation";
 import IconPlayerPauseFilled from "@tabler/icons-react-native/IconPlayerPauseFilled";
 import IconPlayerPlayFilled from "@tabler/icons-react-native/IconPlayerPlayFilled";
@@ -179,9 +179,9 @@ export const MiniPlayer = memo(function MiniPlayer({ backdropId, onOpen }: Props
     const out = direction === "next" ? -widthRef.current : widthRef.current;
     offset.set(
       withSequence(
-        withTiming(out, { duration: 120, easing: EASE_OUT }),
+        withTiming(out, { duration: MOTION_MS.skipOut, easing: EASE_OUT }),
         withTiming(-out / 3, { duration: 0 }),
-        withTiming(0, { duration: 240, easing: EASE_OUT }),
+        withTiming(0, { duration: MOTION_MS.skipIn, easing: EASE_OUT }),
       ),
     );
   };

@@ -1,5 +1,5 @@
 import { useLocalisation } from "@/localisation/localisation";
-import { RETURN_SPRINGS, toastDuration, toastSwipeDismisses, RADIUS } from "@wave/core";
+import { RETURN_SPRINGS, toastDuration, toastSwipeDismisses, RADIUS, MOTION_MS } from "@wave/core";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AccessibilityInfo, View } from "react-native";
 import {
@@ -122,7 +122,7 @@ function ToastPill({ toast }: { toast: Toast }) {
     }
     dragging.current = false;
     // It carries on up, off the top, as it fades.
-    offsetY.set(withTiming(-size.current.height * 2, { duration: 160 }));
+    offsetY.set(withTiming(-size.current.height * 2, { duration: MOTION_MS.rowRemoval }));
     dismissToast(id);
   };
 

@@ -20,6 +20,7 @@ import {
   stepSleepMinutes,
   type SleepTimer,
   type SleepTimerChoice,
+  ICON,
 } from "@wave/core";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { StyleSheet, TextInput, View, type TextInputProps } from "react-native";
@@ -338,7 +339,11 @@ export function SleepTimerButton({ change }: { change?: SlotChange | undefined }
       style={{ height: CELL * 6, paddingRight: timer === null ? 0 : CELL }}
     >
       <View className="items-center justify-center" style={{ width: CELL * 6, height: CELL * 6 }}>
-        <IconZzz size={24} color={timer === null ? secondary : accent} strokeWidth={1.5} />
+        <IconZzz
+          size={ICON.button.size}
+          color={timer === null ? secondary : accent}
+          strokeWidth={ICON.button.stroke}
+        />
       </View>
       {timer !== null && (
         <ButtonLabel key={timer.type === "deadline" ? timer.endsAt : timer.type} timer={timer} />

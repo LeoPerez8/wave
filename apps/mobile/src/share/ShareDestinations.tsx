@@ -1,3 +1,4 @@
+import { ICON } from "@wave/core";
 import type { ComponentType } from "react";
 import { ActivityIndicator, ScrollView, View } from "react-native";
 
@@ -73,7 +74,11 @@ export function ShareDestinations({
               {loading ? (
                 <ActivityIndicator size="small" color={tertiary} />
               ) : (
-                <Icon size={26} color={off ? tertiary : foreground} strokeWidth={1.5} />
+                <Icon
+                  size={ICON.button.size}
+                  color={off ? tertiary : foreground}
+                  strokeWidth={ICON.button.stroke}
+                />
               )}
             </View>
             <View>

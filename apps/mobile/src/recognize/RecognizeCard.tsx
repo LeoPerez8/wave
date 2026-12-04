@@ -8,6 +8,7 @@ import {
   type RecognizeSource,
   type RecognizeMatch,
   SPRINGS,
+  ICON,
 } from "@wave/core";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import IconStar from "@tabler/icons-react-native/IconStar";
@@ -447,9 +448,9 @@ function RecognizedStar({
       {(highlight) => (
         <Animated.View style={popStyle}>
           {starred ? (
-            <IconStarFilled size={24} color={highlight} />
+            <IconStarFilled size={ICON.button.size} color={highlight} />
           ) : (
-            <IconStar size={24} color={highlight} strokeWidth={1.5} />
+            <IconStar size={ICON.button.size} color={highlight} strokeWidth={ICON.button.stroke} />
           )}
         </Animated.View>
       )}

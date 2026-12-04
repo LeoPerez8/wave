@@ -1,4 +1,4 @@
-import { dislikeToast } from "@wave/core";
+import { dislikeToast, ICON } from "@wave/core";
 
 import { DislikedIcon } from "@/components/DislikedIcon";
 import { currentLocalisation } from "@/localisation/localisation";
@@ -8,7 +8,7 @@ import { showToast } from "./toast";
 
 function ToastIcon() {
   const foreground = useThemeColor("foreground");
-  return <DislikedIcon size={20} color={foreground} />;
+  return <DislikedIcon size={ICON.small.size} color={foreground} />;
 }
 
 /** Confirms disliking [count] songs, with Undo ([undo] puts back what was there before). */

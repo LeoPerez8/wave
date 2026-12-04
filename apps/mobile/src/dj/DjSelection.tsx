@@ -1,4 +1,4 @@
-import { genreFamilyName, type DjTile, type DjTileKey, RADIUS } from "@wave/core";
+import { genreFamilyName, type DjTile, type DjTileKey, RADIUS, fullRadius } from "@wave/core";
 import IconCircleCheckFilled from "@tabler/icons-react-native/IconCircleCheckFilled";
 import IconX from "@tabler/icons-react-native/IconX";
 import type { ReactNode } from "react";
@@ -64,7 +64,7 @@ export function DjTilePicture({
             bottom: 0,
             left: 0,
             borderWidth: RING,
-            borderRadius: round ? size / 2 : RADIUS.tile + RING_INSET,
+            borderRadius: round ? fullRadius(size) : RADIUS.tile + RING_INSET,
           }}
         />
       )}
@@ -209,7 +209,7 @@ export function DjSelectionRow({
           style={{
             width: MARK,
             height: MARK,
-            borderRadius: MARK / 2,
+            borderRadius: fullRadius(MARK),
             borderWidth: 1.5,
             borderStyle: "dashed",
           }}

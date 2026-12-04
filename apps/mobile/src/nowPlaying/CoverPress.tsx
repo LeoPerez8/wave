@@ -23,8 +23,6 @@ import Animated, {
 import { togglePlayPause } from "@/playback/actions";
 import { useThemeColor } from "@/theme/useThemeColor";
 
-const FADE_IN_MS = 90;
-
 /** The star's size against the cover's side. */
 const STAR_SCALE = 0.28;
 
@@ -70,7 +68,9 @@ export function CoverPress({ size, playing, starred, canStar, addFavorite, child
       opacity.set(1);
       scale.set(1);
     } else {
-      opacity.set(withTiming(1, { duration: FADE_IN_MS, reduceMotion: ReduceMotion.Never }));
+      opacity.set(
+        withTiming(1, { duration: MOTION_MS.coverStar, reduceMotion: ReduceMotion.Never }),
+      );
       scale.set(0.6);
       scale.set(withSpring(1, { ...SPRINGS.pop, reduceMotion: ReduceMotion.Never }));
     }

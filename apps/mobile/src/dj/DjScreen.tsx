@@ -27,6 +27,8 @@ import {
   genreFamilyName,
   identityKey,
   RADIUS,
+  ICON,
+  fullRadius,
 } from "@wave/core";
 import IconAdjustmentsHorizontal from "@tabler/icons-react-native/IconAdjustmentsHorizontal";
 import IconArrowLeft from "@tabler/icons-react-native/IconArrowLeft";
@@ -379,7 +381,7 @@ function TilesSkeleton({ size, fontScale }: { size: number; fontScale: number })
           <View key={index} style={{ width: size, alignItems: "center" }}>
             <View
               className="bg-fill"
-              style={{ width: size, height: size, borderRadius: size / 2 }}
+              style={{ width: size, height: size, borderRadius: fullRadius(size) }}
             />
             <View style={{ paddingTop: CELL, width: size, alignItems: "center" }}>
               <SkeletonLine lineHeight={22 * Math.max(1, fontScale)} width="70%" />
@@ -574,7 +576,10 @@ function PlaceholderTile({ size, fontScale }: { size: number; fontScale: number 
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      <View className="bg-fill" style={{ width: size, height: size, borderRadius: size / 2 }} />
+      <View
+        className="bg-fill"
+        style={{ width: size, height: size, borderRadius: fullRadius(size) }}
+      />
       <View className="items-center" style={{ paddingTop: CELL }}>
         <SkeletonLine lineHeight={titleLineHeight(fontScale)} width="60%" />
       </View>
@@ -878,8 +883,8 @@ export function DjScreen() {
                   icon={IconSearch}
                   label={strings.dj.search}
                   size={CELL * 6}
-                  iconSize={CELL * 3}
-                  strokeWidth={1.5}
+                  iconSize={ICON.button.size}
+                  strokeWidth={ICON.button.stroke}
                   disabled={loading}
                   onPress={() => setSearching(true)}
                 />
@@ -900,7 +905,11 @@ export function DjScreen() {
                   className="items-center justify-center"
                   style={{ width: CELL * 6, height: CELL * 6 }}
                 >
-                  <IconAdjustmentsHorizontal size={CELL * 3} color={accent} strokeWidth={1.5} />
+                  <IconAdjustmentsHorizontal
+                    size={ICON.button.size}
+                    color={accent}
+                    strokeWidth={ICON.button.stroke}
+                  />
                 </View>
               </Press>
             </View>

@@ -11,6 +11,7 @@ import {
   type DjAdjustGroup,
   type DjSettings,
   MOTION_MS,
+  fullRadius,
 } from "@wave/core";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
@@ -317,7 +318,10 @@ export function DjAdjustSheet({
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
         >
-          <View className="bg-tertiary" style={{ ...HANDLE, borderRadius: HANDLE.height / 2 }} />
+          <View
+            className="bg-tertiary"
+            style={{ ...HANDLE, borderRadius: fullRadius(HANDLE.width, HANDLE.height) }}
+          />
         </View>
       </GestureDetector>
       <ScrollView

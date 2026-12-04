@@ -26,6 +26,7 @@ import {
   type RepeatMode,
   type SongListRowSource,
   type Catalogue,
+  ICON,
 } from "@wave/core";
 import {
   createContext,
@@ -139,7 +140,6 @@ export function QueueHeader({
           <View className="flex-row">
             <IconButton
               icon={shuffle.icon}
-              iconSize={24}
               size={48}
               tone={queue.shuffle ? "accent" : "secondary"}
               label={shuffle.label}
@@ -151,7 +151,6 @@ export function QueueHeader({
             />
             <IconButton
               icon={queue.repeat === "one" ? IconRepeatOnce : IconRepeat}
-              iconSize={24}
               size={48}
               tone={queue.repeat !== "off" ? "accent" : "secondary"}
               label={repeatLabel(queue.repeat, strings)}
@@ -385,7 +384,8 @@ const UpNextRow = memo(function UpNextRow({
       <>
         <IconButton
           icon={IconX}
-          iconSize={20}
+          iconSize={ICON.small.size}
+          strokeWidth={ICON.small.stroke}
           size={grid.upNextCell}
           tone="secondary"
           label={strings.playbackText.removeValueFromUpNext(title)}
@@ -398,7 +398,7 @@ const UpNextRow = memo(function UpNextRow({
             className="items-center justify-center"
             style={{ width: grid.upNextCell, height: grid.upNextCell }}
           >
-            <IconMenu2 size={20} color={secondary} strokeWidth={1.5} />
+            <IconMenu2 size={ICON.small.size} color={secondary} strokeWidth={ICON.small.stroke} />
           </View>
         </GestureDetector>
       </>
