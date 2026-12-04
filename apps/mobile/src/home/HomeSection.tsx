@@ -25,7 +25,6 @@ import { router } from "@/lib/timingRouter";
 import { useStagedCount } from "@/lib/stagedCount";
 import { memo, useEffect, useMemo, useState, type ComponentType, type ReactNode } from "react";
 import { AccessibilityInfo, Text, View, useWindowDimensions } from "react-native";
-import IconRefresh from "@tabler/icons-react-native/IconRefresh";
 
 import { artworkUri } from "@wave/client/artworkUri";
 import { COVER_ROW_TILE, CoverRow } from "@/catalog/CoverRow";
@@ -35,7 +34,7 @@ import { CELL, grid } from "@/catalog/grid";
 import { PullRefreshRow } from "@/catalog/PullRefreshRow";
 import { SkeletonGroup, SongCardSkeleton } from "@/catalog/Skeletons";
 import { TitledSection } from "@/catalog/TitledSection";
-import { IconButton } from "@/components/IconButton";
+import { TextButton } from "@/components/TextButton";
 import { RecommendationsFailed } from "@/components/RecommendationsFailed";
 import { openPlaylist, openStatsSeeAll, prefetchPlaylist } from "@/library/routes";
 import { songCount } from "@/library/TrackList";
@@ -66,7 +65,6 @@ import {
 } from "./discoverMixes";
 import { openDiscoverMixActions } from "./DiscoverMixActions";
 import { DiscoverMixesSkeleton } from "./DiscoverMixesSkeleton";
-import { DiscoverSettingsButton } from "./DiscoverSettings";
 import { DjCard } from "./DjCard";
 import { discoverRefreshAccessibility, type DiscoverRefresh } from "./discoverRefresh";
 import {
@@ -135,16 +133,16 @@ function MostPlayedAlbums({ title, selection }: SectionProps) {
 }
 
 /**
- * Home's Discover section: one header, its adjustments icon opening the
- * settings card all three rows share (`DiscoverSettingsButton`), then the
- * rows in the owner's order, each under its label. A row with nothing to show isn't drawn: a mix row shows placeholder tiles
+ * Home's Discover section: no heading of its own (#1696; Home's menu has
+ * Adjust recommendations, the card all three rows share), just the rows in
+ * the owner's order, each under its label with its Refresh button. A row with nothing to show isn't drawn: a mix row shows placeholder tiles
  * while its first mixes build and is gone with YT Music off (Core's
  * `discoverMixesSection`), the Magic Queue row is gone while it has nothing
  * to show (Core's `magicQueueRow`: before its pages are first read, or with
  * an empty pool and no chart mix to take songs from). The section
  * is gone when every arranged row is gone and YT Music is off.
  */
-function Discover({ home, title, selection }: SectionProps) {
+function Discover({ home, selection }: SectionProps) {
   const ytMusic = useYtMusicEnabled();
   const { played, empty } = homeOpeningState(home);
   const { discoverRows } = useHomeArrangement();
@@ -168,26 +166,39 @@ function Discover({ home, title, selection }: SectionProps) {
   );
   if (rows.length === 0 && !ytMusic) return null;
   return (
-    <TitledSection
-      title={title}
-      control={<DiscoverSettingsButton ytMusic={ytMusic} />}
-      selecting={selection.selecting}
-    >
-      <View style={{ gap: CELL * 3 }}>
-        {rows.map((id) =>
-          id === "magic-queue" ? (
-            <MagicQueueRow key={id} section={magicQueue} selection={selection} />
-          ) : (
-            <MixRow
-              key={id}
-              id={id}
-              section={id === "artist-mixes" ? artistMixes : genreMixes}
-              selection={selection}
-            />
-          ),
-        )}
-      </View>
-    </TitledSection>
+    <View style={DISCOVER}>
+      {rows.map((id) =>
+        id === "magic-queue" ? (
+          <MagicQueueRow key={id} section={magicQueue} selection={selection} />
+        ) : (
+          <MixRow
+            key={id}
+            id={id}
+            section={id === "artist-mixes" ? artistMixes : genreMixes}
+            selection={selection}
+          />
+        ),
+      )}
+    </View>
+  );
+}
+
+/** Discover sits a section's gap under what's above it, its rows three cells apart. */
+const DISCOVER = { marginTop: CELL * 5, gap: CELL * 3 } as const;
+
+/**
+ * A Discover row's refresh at the label's right (#1696): "Refresh" in the
+ * accent colour, named for screen readers as the row's own refresh.
+ */
+function RefreshButton({ refresh }: { refresh: DiscoverRefresh }) {
+  const { strings } = useLocalisation();
+  return (
+    <TextButton
+      label={strings.discover.refreshShort}
+      accessibilityLabel={refresh.label}
+      disabled={!refresh.enabled}
+      onPress={refresh.run}
+    />
   );
 }
 
@@ -230,37 +241,39 @@ function DiscoverRowLabel({
   );
 }
 
-/** A row of Discover: its label over its tiles, with what [trailing] puts at the label's right. */
+/**
+ * A row of Discover: its label over its tiles, its Refresh button at the
+ * label's right while [refresh] is given (not while Home's items are selected).
+ */
 function DiscoverRow({
   label,
   status,
   refresh,
   busy,
-  trailing,
+  afterLabel,
   children,
 }: {
   label: string;
   status?: string | undefined;
   refresh?: DiscoverRefresh | undefined;
   busy?: boolean | undefined;
-  trailing?: ReactNode;
+  /** What sits right after the label: the Magic Queue's page dots. */
+  afterLabel?: ReactNode;
   children: ReactNode;
 }) {
-  const heading = (
-    <DiscoverRowLabel status={status} refresh={refresh} busy={busy}>
-      {label}
-    </DiscoverRowLabel>
-  );
   return (
     <View style={{ gap: CELL }}>
-      {trailing === undefined ? (
-        heading
-      ) : (
-        <View className="flex-row items-center justify-between" style={{ gap: CELL }}>
-          <View style={{ flexShrink: 1 }}>{heading}</View>
-          {trailing}
+      <View className="flex-row items-center justify-between" style={{ gap: CELL }}>
+        <View className="flex-row items-center" style={{ flexShrink: 1, gap: CELL * 1.5 }}>
+          <View style={{ flexShrink: 1 }}>
+            <DiscoverRowLabel status={status} refresh={refresh} busy={busy}>
+              {label}
+            </DiscoverRowLabel>
+          </View>
+          {afterLabel}
         </View>
-      )}
+        {refresh !== undefined && <RefreshButton refresh={refresh} />}
+      </View>
       {children}
     </View>
   );
@@ -374,12 +387,6 @@ function DiscoverMixRow({
  * Home finds it there. A cold start opens on the snapshot's (#1353).
  */
 let keptPage: number | null = snapshotCarouselPage();
-
-/**
- * As tall as the refresh button, so the label line keeps its height; with
- * its hit slop the button takes a 48dp touch.
- */
-const CAROUSEL_CONTROLS = CELL * 4;
 
 /** A page's songs as the tiles of its grid, each under the key its place crossfades by. */
 const seedTiles = (
@@ -531,28 +538,15 @@ function MagicQueueRow({
           ? undefined
           : { label: strings.discover.otherSongs, run: refresh, enabled: !skeleton }
       }
-      trailing={
-        <View className="flex-row items-center" style={{ gap: CELL, minHeight: CAROUSEL_CONTROLS }}>
-          {!skeleton && !selection.selecting && (
-            <IconButton
-              icon={IconRefresh}
-              label={strings.discover.otherSongs}
-              size={CAROUSEL_CONTROLS}
-              iconSize={CELL * 2.5}
-              tone="secondary"
-              hitSlop={CELL}
-              onPress={refresh}
-            />
-          )}
-          {paged && (
-            <CarouselPageDots
-              count={count}
-              index={index}
-              label={magicQueueCarouselPageLabel(index, count, strings)}
-              onIndex={show}
-            />
-          )}
-        </View>
+      afterLabel={
+        paged ? (
+          <CarouselPageDots
+            count={count}
+            index={index}
+            label={magicQueueCarouselPageLabel(index, count, strings)}
+            onIndex={show}
+          />
+        ) : undefined
       }
     >
       <View onLayout={(event) => setAvailable(event.nativeEvent.layout.width)}>
