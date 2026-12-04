@@ -91,6 +91,7 @@ export const playlistsPtBr: typeof playlistsEn = {
   couldntDelete: (count: number): string =>
     count === 1 ? "Não foi possível apagar a playlist" : "Não foi possível apagar as playlists",
   playlistActions: "Ações da playlist",
+  statusDetails: "Detalhes do status da playlist",
   noSongsYet: "Nenhuma música ainda",
   addSongsHint: "Toque e segure uma música, um álbum ou um artista e escolha Adicionar à playlist.",
   deleted: "Ela foi apagada.",

@@ -13,7 +13,7 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const boundary = `data:text/javascript,${encodeURIComponent(`
   export const View = "View", Text = "Text", CELL = 8;
   export const useWindowDimensions = () => ({ fontScale: 1 });
-  export const useThemeColor = () => ["#ffaa00", "#ffffff"];
+  export const useThemeColor = () => ["#223344", "#ffffff"];
   export const useLocalisation = () => ({ strings: { stats: {
     genrePercent: (share) => share * 100 + "%",
     genreBarLabel: (_rank, name, percent) => name + " " + percent,
@@ -66,12 +66,12 @@ test("the podium draws #1 in front and reads its families in rank order", () => 
     const bars = () => renderer!.root.findAll((node) => node.props.style?.position === "absolute");
     assert.equal(bars().length, 0);
     act(() => podium.props.onLayout(layout));
-    // On screen Pop, Rock, Jazz; drawn back to front, so Rock (in the accent) comes last.
+    // On screen Pop, Rock, Jazz; drawn back to front, so Rock comes last.
     assert.deepEqual(
       bars().map((bar) => bar.props.style.left),
       [216, 58, 124],
     );
-    assert.equal(bars().at(-1)!.props.style.backgroundColor, "#ffaa00");
+    assert.equal(bars().at(-1)!.props.style.backgroundColor, "#223344");
     const names = renderer!.root
       .findAll((node) => (node.type as unknown) === "Text")
       .map((node) => node.props.children)

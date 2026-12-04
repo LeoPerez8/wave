@@ -11,6 +11,8 @@ import * as Haptics from "expo-haptics";
 import { View } from "react-native";
 
 import { CELL } from "@/catalog/grid";
+import { CatalogLine } from "@/catalog/CatalogLine";
+import { Hairline } from "@/catalog/Hairline";
 import { Text, TextSpan } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { CardEntries } from "@/overlay/CardEntries";
@@ -50,10 +52,8 @@ function AnnotationCard({
   return (
     <>
       <CardEntries>
-        <View style={{ gap: CELL, paddingTop: CELL, paddingBottom: CELL * 2 }}>
-          <Text variant="footnote" weight={500} tone="secondary" accessibilityRole="header">
-            Genius
-          </Text>
+        <View style={{ gap: CELL / 2, paddingTop: CELL, paddingBottom: CELL * 2 }}>
+          <CatalogLine>{strings.playbackText.aboutGenius}</CatalogLine>
           {referents.map((referent) => (
             <View key={referent.id} style={{ gap: CELL }}>
               <Text variant="subheadline" weight={500}>
@@ -183,7 +183,7 @@ export const lineAnnotations = (
 /**
  * After the last line: the annotations whose fragment isn't in these lyrics
  * or that explain a whole section, each with its fragment (or the section's
- * name) and the start of its annotation; a tap opens it.
+ * name) and the start of its annotation, flat rows between hairlines (#1691); a tap opens it.
  */
 export function MoreInsights({ referents }: { referents: readonly GeniusReferent[] }) {
   const { strings } = useLocalisation();
@@ -193,26 +193,29 @@ export function MoreInsights({ referents }: { referents: readonly GeniusReferent
       <Text variant="title3" weight={500} accessibilityRole="header">
         {strings.playbackText.moreInsights}
       </Text>
-      {referents.map((referent) => (
-        <TextButton
-          key={referent.id}
-          label={`${explained(referent.fragment)}. ${referent.annotations[0]!.text}`}
-          tone="primary"
-          accessibilityHint={strings.playbackText.showsGeniussAnnotation}
-          onPress={() => openAnnotations([referent])}
-          className="rounded-2xl bg-surface"
-          style={{ padding: CELL * 2 }}
-        >
-          <View style={{ gap: CELL / 2 }}>
-            <Text variant="subheadline" weight={500}>
-              {explained(referent.fragment)}
-            </Text>
-            <Text variant="subheadline" tone="secondary" numberOfLines={FOLDED_LINES}>
-              {referent.annotations[0]!.text}
-            </Text>
+      <View>
+        {referents.map((referent) => (
+          <View key={referent.id}>
+            <Hairline />
+            <TextButton
+              label={`${explained(referent.fragment)}. ${referent.annotations[0]!.text}`}
+              tone="primary"
+              accessibilityHint={strings.playbackText.showsGeniussAnnotation}
+              onPress={() => openAnnotations([referent])}
+              style={{ paddingVertical: CELL * 1.5 }}
+            >
+              <View style={{ gap: CELL / 2 }}>
+                <Text variant="subheadline" weight={500}>
+                  {explained(referent.fragment)}
+                </Text>
+                <Text variant="subheadline" tone="secondary" numberOfLines={FOLDED_LINES}>
+                  {referent.annotations[0]!.text}
+                </Text>
+              </View>
+            </TextButton>
           </View>
-        </TextButton>
-      ))}
+        ))}
+      </View>
     </View>
   );
 }

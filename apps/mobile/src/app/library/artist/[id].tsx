@@ -122,7 +122,10 @@ const SHELF_GAP = CELL * 3;
  * line, global.css's body and footnote line heights, grown with the font) and the gap below.
  */
 const shelfRowHeight = (fontScale: number): number =>
-  COVER_ROW_TILE + CELL + Math.ceil(((22 + 18) * Math.max(1, fontScale)) / CELL) * CELL + SHELF_GAP;
+  COVER_ROW_TILE +
+  CELL * 1.5 +
+  Math.ceil(((22 + 18) * Math.max(1, fontScale)) / CELL) * CELL +
+  SHELF_GAP;
 
 /** What YouTube Music adds to the page once asked: the artist's releases and songs the Library lacks. */
 interface YtAdditions {

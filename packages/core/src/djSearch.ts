@@ -3,7 +3,7 @@
  * Library and YouTube Music found for what's typed, as the tiles a tap adds
  * to the selection (`djReduce`, the `add` action).
  */
-import { djAlbumTile, djArtistTile, type DjAlbum, type DjTile, type DjTileKey } from "./dj.ts";
+import { djArtistTile, type DjAlbum, type DjTile, type DjTileKey } from "./dj.ts";
 
 /** What the search found, each list best match first with the Library's ahead of YouTube Music's. */
 export interface DjSearchFound {
@@ -18,12 +18,9 @@ export interface DjSearchFound {
  * the Library's stands for YouTube Music's), and a name that isn't an
  * artist's or an album with no title is left out.
  */
-export const djSearchTiles = ({ artists, albums }: DjSearchFound): DjTile[] => {
+export const djSearchTiles = ({ artists, albums: _albums }: DjSearchFound): DjTile[] => {
   const once = new Map<DjTileKey, DjTile>();
-  const tiles: (DjTile | null)[] = [
-    ...artists.map((artist) => djArtistTile(artist.name, artist.libraryId ?? null)),
-    ...albums.map(djAlbumTile),
-  ];
+  const tiles = artists.map((artist) => djArtistTile(artist.name, artist.libraryId ?? null));
   for (const tile of tiles) if (tile !== null && !once.has(tile.key)) once.set(tile.key, tile);
   return [...once.values()];
 };

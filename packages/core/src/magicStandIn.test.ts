@@ -7,7 +7,6 @@ import {
   EMPTY_QUEUE,
   MAGIC_QUEUE_CONTEXT,
   djArtistTile,
-  djGenreTile,
   genreFamily,
   magicArtistKey,
   magicStandInHeld,
@@ -18,7 +17,6 @@ import {
   startDjQueue,
   type DjAudioFeatures,
   type DjSettings,
-  type DjTile,
   type MagicSession,
   type MagicSong,
   type QueueCommand,
@@ -347,10 +345,14 @@ const tagged = (
 
 describe("Library stand-in: the DJ selection first", () => {
   /** A DJ session from the Jazz family tile, whose artist is Miles. */
+  /** A Jazz family's session, as a build before the DJ was artists only saved it. */
   const jazzSession = (variety: DjSettings["variety"] = "medium"): MagicSession => {
-    const tile: DjTile = { ...djGenreTile("Jazz")!, artists: [{ id: 1, name: "Miles" }] };
+    const { djArtistSeeds: _artists, ...started } = startDjQueue([djArtistTile("Miles")!], {
+      id: "dj1",
+      settings: { ...DEFAULT_DJ_SETTINGS, variety },
+    })!;
     return queued(
-      startDjQueue([tile], { id: "dj1", settings: { ...DEFAULT_DJ_SETTINGS, variety } })!,
+      { ...started, djGenreRadios: [{ id: djArtistTile("Miles")!.key, families: ["jazz"] }] },
       ["1"],
     );
   };

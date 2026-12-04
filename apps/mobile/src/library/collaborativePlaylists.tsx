@@ -13,6 +13,7 @@ import { View } from "react-native";
 import { Text } from "@/components/Text";
 
 import { CELL } from "@/catalog/grid";
+import { Hairline } from "@/catalog/Hairline";
 import { MemberCircle } from "@/catalog/MemberCircle";
 import { useCollaborations } from "@/collaboration/collaborativePlaylists";
 import { TextButton } from "@/components/TextButton";
@@ -174,13 +175,15 @@ export const usePrivateCopyNotice = (playlistId: number): boolean => {
 /**
  * Said once on the page of a playlist that became the member's own copy: it is no longer
  * collaborative and what changes here reaches no one. OK dismisses it for good, on this device.
+ * A flat section between hairlines, not a box (#1691).
  */
 export function PrivateCopyNotice({ playlistId }: { playlistId: number }) {
   const { strings } = useLocalisation();
   const page = strings.collaborativePage;
   return (
-    <View className="rounded-2xl bg-surface" style={{ padding: CELL * 1.75, gap: CELL / 2 }}>
-      <Text variant="body" weight={600}>
+    <View style={{ gap: CELL / 2 }}>
+      <Hairline />
+      <Text variant="body" weight={600} style={{ paddingTop: CELL }}>
         {page.privateCopyTitle}
       </Text>
       <Text variant="footnote" tone="secondary">
@@ -198,6 +201,7 @@ export function PrivateCopyNotice({ playlistId }: { playlistId: number }) {
           }
         />
       </View>
+      <Hairline />
     </View>
   );
 }
