@@ -271,6 +271,14 @@ To size a section head, ask what the reader reads first on that screen:
 
 A head that repeats the words of its rows ("Shuffle" over Real shuffle, Smart shuffle and Even shuffle) only groups them, and is the clearest case for keeping it small.
 
+Settled cases:
+
+- **Tiles are not lists.** A tile's caption is a Body 500 title over a Footnote line, 12dp under the artwork; The One Size Per List Rule is for rows.
+- **A day in Listening history is a label.** Its rows are songs to find, so the day is a catalog line 4dp above them, not a Title 3 heading.
+- **A reading page may use titles.** Where the sections are the text being read (Version history's releases), a section head may be Title 3 over Body.
+- **Share images keep their own scale.** The Skia share images size type from the image's own unit, so they are outside the token scale.
+- **Labels on cards are catalog lines too.** A card's section ("Sort by", "Import", "About · Genius") is a catalog line, not a Body or Footnote line in 500 over a hairline.
+
 ### Named Rules
 
 **The One Size Per List Rule.** Within a list, title and secondary line share one size; rank comes from weight (500 vs 400) and tint (`foreground` vs `secondary`), never from a second size.
