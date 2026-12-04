@@ -1,3 +1,4 @@
+import { SettingsSectionHeading } from "@/settings/SettingsPage";
 import {
   spotifyAccountView,
   spotifySignInFailureLines,
@@ -7,7 +8,6 @@ import {
 } from "@wave/core";
 import { View } from "react-native";
 
-import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { Text } from "@/components/Text";
@@ -59,8 +59,7 @@ export function SpotifySettingsSection() {
 
   return (
     <View>
-      <CatalogLine className="mb-2">Spotify</CatalogLine>
-      <Hairline />
+      <SettingsSectionHeading>Spotify</SettingsSectionHeading>
       {view.kind === "account" ? (
         <AccountRow account={view.account} onSignOut={account.signOut} />
       ) : (

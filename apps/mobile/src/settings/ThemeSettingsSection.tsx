@@ -1,3 +1,4 @@
+import { SettingsActionRow, SettingsSectionHeading } from "@/settings/SettingsPage";
 import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
 import { Canvas, Circle, SweepGradient, vec } from "@shopify/react-native-skia";
@@ -14,10 +15,8 @@ import {
 } from "@wave/core";
 import { useColorScheme, View } from "react-native";
 
-import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
-import { TextButton } from "@/components/TextButton";
 import { IconButton } from "@/components/IconButton";
 import { pressedRect } from "@/motion/pressedRect";
 import { showAlert } from "@/overlay/alert";
@@ -210,7 +209,7 @@ function CustomSwatch({
 }
 
 /**
- * Settings â€º Appearance â€º Theme: a background per scheme from swatches, and
+ * Settings › Appearance › Theme: a background per scheme from swatches, and
  * Primary and Secondary from Default, their saved colours and Custom.
  */
 export function ThemeSettingsSection() {
@@ -222,8 +221,7 @@ export function ThemeSettingsSection() {
 
   return (
     <View>
-      <CatalogLine className="mb-2">{strings.settings.theme}</CatalogLine>
-      <Hairline />
+      <SettingsSectionHeading>{strings.settings.theme}</SettingsSectionHeading>
       {rows.map((row) => {
         const chosen = row.swatches.find((swatch) => swatch.selected);
         const saved = row.saved.find((swatch) => swatch.selected);
@@ -269,16 +267,12 @@ export function ThemeSettingsSection() {
           </View>
         );
       })}
-      <Text variant="footnote" tone="secondary" className="mt-2">
-        {strings.settings.cardsGroupsSeparatorsAndTextFollowThe}
-      </Text>
-      <View className="mt-4 items-start">
-        <TextButton
-          label={strings.settings.resetToDefaults}
-          disabled={isDefaultThemeState(state)}
-          onPress={() => void resetTheme(showAlert)}
-        />
-      </View>
+      <SettingsActionRow
+        label={strings.settings.resetToDefaults}
+        disabled={isDefaultThemeState(state)}
+        onPress={() => void resetTheme(showAlert)}
+        note={strings.settings.cardsGroupsSeparatorsAndTextFollowThe}
+      />
     </View>
   );
 }

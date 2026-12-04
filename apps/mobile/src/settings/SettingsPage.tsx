@@ -4,10 +4,13 @@ import { memo, type ReactNode } from "react";
 import { View } from "react-native";
 
 import { CELL, grid } from "@/catalog/grid";
+import { CatalogLine } from "@/catalog/CatalogLine";
 import { HeldAnimatedScrollView } from "@/motion/HeldScrollLock";
 import { Hairline } from "@/catalog/Hairline";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { SettingsRow } from "@/components/SettingsRow";
+import { Text } from "@/components/Text";
+import { TextButton } from "@/components/TextButton";
 import { StagedSections } from "@/components/StagedSections";
 import { useListScroll } from "@/lib/useListScroll";
 import { Press } from "@/motion/Press";
@@ -16,13 +19,77 @@ import { SETTINGS_GLYPH_GAP, SettingsGlyph } from "./SettingsGlyph";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
 
 /** Room between a page's sections. */
-export const SECTION_GAP = 48;
+export const SECTION_GAP = CELL * 5;
+
+/** A Settings group's small catalog label, four dp above its rows. */
+export function SettingsSectionHeading({
+  children,
+  className,
+}: {
+  children: string;
+  className?: string;
+}) {
+  return <CatalogLine className={`mb-1 ${className ?? ""}`}>{children}</CatalogLine>;
+}
+
+/** Footnote copy below a Settings group's closing hairline. */
+export function SettingsNote({
+  children,
+  accessibilityLiveRegion,
+}: {
+  children: ReactNode;
+  accessibilityLiveRegion?: "none" | "polite" | "assertive";
+}) {
+  return (
+    <Text
+      accessibilityLiveRegion={accessibilityLiveRegion}
+      variant="footnote"
+      tone="secondary"
+      className="mt-3"
+    >
+      {children}
+    </Text>
+  );
+}
+
+/** A text action in a full Settings row, with its own top and bottom rules and note. */
+export function SettingsActionRow({
+  label,
+  note,
+  disabled,
+  onPress,
+  destructive = false,
+  leadingHairline = true,
+}: {
+  label: string;
+  note: ReactNode;
+  disabled?: boolean;
+  destructive?: boolean;
+  leadingHairline?: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <View>
+      {leadingHairline && <Hairline />}
+      <View className="items-start justify-center" style={{ minHeight: grid.row }}>
+        <TextButton
+          label={label}
+          disabled={disabled}
+          tone={destructive ? "destructive" : undefined}
+          onPress={onPress}
+        />
+      </View>
+      <Hairline />
+      <SettingsNote>{note}</SettingsNote>
+    </View>
+  );
+}
 
 /**
  * A short Settings section's height (a row and its note), for mounting a page's
  * sections across frames; short, so the first frame fills the screen.
  */
-const SECTION_ESTIMATE = grid.row + CELL * 4;
+const SECTION_ESTIMATE = grid.row + CELL * 6;
 
 /**
  * A Settings page, or a page it opens for one setting (a swipe direction's
@@ -96,6 +163,7 @@ export const SettingsPageRow = memo(function SettingsPageRow({
   glyphColor,
   leading,
   disabled = false,
+  accessibilityHint,
   trailing,
   onPress,
 }: {
@@ -104,6 +172,7 @@ export const SettingsPageRow = memo(function SettingsPageRow({
   trailing?: ReactNode;
   leading?: ReactNode;
   disabled?: boolean;
+  accessibilityHint?: string;
   onPress: () => void;
 } & (
   | {
@@ -120,7 +189,8 @@ export const SettingsPageRow = memo(function SettingsPageRow({
           className="flex-1"
           accessibilityRole="button"
           accessibilityLabel={summary === null ? title : `${title}, ${summary}`}
-          accessibilityState={{ disabled }}
+          accessibilityState={disabled ? { disabled: true } : undefined}
+          accessibilityHint={accessibilityHint}
           disabled={disabled}
           onPress={onPress}
           haptic="selection"

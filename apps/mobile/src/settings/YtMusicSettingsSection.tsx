@@ -1,13 +1,17 @@
+import {
+  SECTION_GAP,
+  SettingsActionRow,
+  SettingsSectionHeading,
+  SettingsNote,
+} from "@/settings/SettingsPage";
 import { releaseBackgroundLine, ytAccountNotes, ytAccountView, type YtAccount } from "@wave/core";
 import { useState } from "react";
 import { View } from "react-native";
 
-import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { SettingsSwitch } from "@/components/SettingsSwitch";
 import { Text } from "@/components/Text";
-import { TextButton } from "@/components/TextButton";
 import { backgroundReleaseStatus } from "@/library/releaseDates";
 import { useYtExportRunLine } from "@/library/ytExportRun";
 import { openYtExport } from "@/library/YtLibraryPickerHost";
@@ -44,13 +48,11 @@ function AccountRow({ account, onSignOut }: { account: YtAccount; onSignOut: () 
           )}
         </View>
       </View>
-      <Hairline />
-      <View className="mt-4 items-start">
-        <TextButton label={strings.settings.signOut} onPress={onSignOut} />
-      </View>
-      <Text variant="footnote" tone="secondary">
-        {strings.settings.searchPlaybackAndHomesMixesUseThis}
-      </Text>
+      <SettingsActionRow
+        label={strings.settings.signOut}
+        onPress={onSignOut}
+        note={strings.settings.searchPlaybackAndHomesMixesUseThis}
+      />
     </>
   );
 }
@@ -64,8 +66,7 @@ function ExportRows() {
   const { strings } = useLocalisation();
   const line = useYtExportRunLine();
   return (
-    <View className="mt-6">
-      <Hairline />
+    <View style={{ marginTop: SECTION_GAP }}>
       {line !== null && (
         <View className="justify-center" style={{ minHeight: grid.row }}>
           <Text accessibilityLiveRegion="polite" variant="body">
@@ -73,12 +74,11 @@ function ExportRows() {
           </Text>
         </View>
       )}
-      <View className="items-start justify-center" style={{ minHeight: grid.row }}>
-        <TextButton label={strings.imports.exportToYtMusic} onPress={() => void openYtExport()} />
-      </View>
-      <Text variant="footnote" tone="secondary" className="mt-2">
-        {strings.imports.exportSignInMessage}
-      </Text>
+      <SettingsActionRow
+        label={strings.imports.exportToYtMusic}
+        onPress={() => void openYtExport()}
+        note={strings.imports.exportSignInMessage}
+      />
     </View>
   );
 }
@@ -100,36 +100,33 @@ export function YtMusicSettingsSection() {
 
   return (
     <View>
-      <CatalogLine className="mb-2">YT Music</CatalogLine>
-      <Hairline />
+      <SettingsSectionHeading>YT Music</SettingsSectionHeading>
       <SettingsSwitch
         label={strings.settings.useYTMusic}
         value={enabled && !askingOff}
         onValueChange={onSwitch}
       />
       <Hairline />
-      <Text variant="footnote" tone="secondary" className="mt-2">
-        {strings.settings.searchAlsoFindsSongsOnYouTubeMusic}
-      </Text>
+      <SettingsNote>{strings.settings.searchAlsoFindsSongsOnYouTubeMusic}</SettingsNote>
 
       {enabled && (
-        <View className="mt-6">
+        <View style={{ marginTop: SECTION_GAP }}>
           <ChoiceSection
             choice={searchOnlineChoice}
             current={searchOnline}
             note={strings.settings.alwaysSearchOnlineOpensAlbumsAndArtists}
           />
           {releaseLine !== null && (
-            <Text variant="footnote" tone="secondary" className="mt-2">
+            <SettingsNote>
               {strings.settings.findingReleaseDates(releaseLine.done, releaseLine.total)}
-            </Text>
+            </SettingsNote>
           )}
         </View>
       )}
 
       {view !== null && (
-        <View className="mt-6">
-          <Hairline />
+        <View style={{ marginTop: SECTION_GAP }}>
+          <SettingsSectionHeading>{strings.settings.ytMusicAccountHead}</SettingsSectionHeading>
           {view.kind === "account" ? (
             <>
               <AccountRow account={view.account} onSignOut={account.signOut} />

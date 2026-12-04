@@ -34,7 +34,6 @@ import { View, type AccessibilityActionEvent } from "react-native";
 import type { usePanGesture } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle } from "react-native-reanimated";
 
-import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { REORDER_HANDLE_ROOM, ReorderHandle } from "@/components/RowReorder";
@@ -49,7 +48,7 @@ import {
   type DownloadDrag,
   type DownloadRowDrag,
 } from "@/settings/downloadsDrag";
-import { SECTION_GAP } from "@/settings/SettingsPage";
+import { SECTION_GAP, SettingsSectionHeading } from "@/settings/SettingsPage";
 import {
   FailedDownloadRow,
   FailedGroupHeader,
@@ -536,7 +535,7 @@ export function DownloadsList({ header }: { header: ReactElement }) {
       {header}
       {summary !== null && (
         <View>
-          <CatalogLine className="mb-1">{strings.settings.downloading}</CatalogLine>
+          <SettingsSectionHeading>{strings.settings.downloading}</SettingsSectionHeading>
           <WifiWaitLine />
           <DownloadRunPanel run={run} summary={summary} pauseNotice={pauseNotice} />
           <Hairline />

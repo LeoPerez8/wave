@@ -1,7 +1,6 @@
 import { useLocalisation } from "@/localisation/localisation";
 import { useScreenContent } from "@/lib/screenTiming";
 import { View } from "react-native";
-import { Text } from "@/components/Text";
 
 import { Hairline } from "@/catalog/Hairline";
 import { SettingsSlider } from "@/components/SettingsSlider";
@@ -11,7 +10,7 @@ import { setContinueQueue, useContinueQueue } from "@/settings/continueQueue";
 import { CROSSFADE, setCrossfadeSeconds, useCrossfadeSeconds } from "@/settings/crossfade";
 import { setDontPlayExplicit, useDontPlayExplicit } from "@/settings/dontPlayExplicit";
 import { setNormalizeVolume, useNormalizeVolume } from "@/settings/normalizeVolume";
-import { SettingsPageScreen } from "@/settings/SettingsPage";
+import { SettingsPageScreen, SettingsSectionHeading, SettingsNote } from "@/settings/SettingsPage";
 import { streamBufferChoice } from "@/settings/streamBuffer";
 
 /**
@@ -30,7 +29,7 @@ export default function PlaybackSettingsScreen() {
   return (
     <SettingsPageScreen page="playback">
       <View>
-        <Hairline />
+        <SettingsSectionHeading>{strings.settings.playbackTransitionsHead}</SettingsSectionHeading>
         <SettingsSlider
           label={strings.settings.crossfade}
           value={seconds}
@@ -39,45 +38,37 @@ export default function PlaybackSettingsScreen() {
           onChange={setCrossfadeSeconds}
         />
         <Hairline />
-        <Text variant="footnote" tone="secondary" className="mt-2">
-          {strings.settings.asASongEndsOnItsOwn}
-        </Text>
+        <SettingsNote>{strings.settings.asASongEndsOnItsOwn}</SettingsNote>
       </View>
       <View>
-        <Hairline />
+        <SettingsSectionHeading>{strings.settings.playbackSongFiltersHead}</SettingsSectionHeading>
         <SettingsSwitch
           label={strings.settings.dontPlayExplicit}
           value={skipExplicit}
           onValueChange={setDontPlayExplicit}
         />
         <Hairline />
-        <Text variant="footnote" tone="secondary" className="mt-2">
-          {strings.settings.skipsSongsMarkedExplicitByYouTubeMusic}
-        </Text>
+        <SettingsNote>{strings.settings.skipsSongsMarkedExplicitByYouTubeMusic}</SettingsNote>
       </View>
       <View>
-        <Hairline />
+        <SettingsSectionHeading>{strings.settings.playbackVolumeHead}</SettingsSectionHeading>
         <SettingsSwitch
           label={strings.settings.normalizeVolume}
           value={normalize}
           onValueChange={setNormalizeVolume}
         />
         <Hairline />
-        <Text variant="footnote" tone="secondary" className="mt-2">
-          {strings.settings.playsEverySongAtAboutTheSame}
-        </Text>
+        <SettingsNote>{strings.settings.playsEverySongAtAboutTheSame}</SettingsNote>
       </View>
       <View>
-        <Hairline />
+        <SettingsSectionHeading>{strings.settings.playbackQueueHead}</SettingsSectionHeading>
         <SettingsSwitch
           label={strings.settings.continueWithMagicQueue}
           value={continueQueue}
           onValueChange={setContinueQueue}
         />
         <Hairline />
-        <Text variant="footnote" tone="secondary" className="mt-2">
-          {strings.settings.whenAQueueRunsOutWaveContinues}
-        </Text>
+        <SettingsNote>{strings.settings.whenAQueueRunsOutWaveContinues}</SettingsNote>
       </View>
       <ChoiceSection
         choice={streamBufferChoice}

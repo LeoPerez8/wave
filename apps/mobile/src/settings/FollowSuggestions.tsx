@@ -9,7 +9,6 @@ import { useMemo, useState } from "react";
 import { View } from "react-native";
 
 import type { PlayedArtist } from "@wave/client/db/playedEntities";
-import { Text } from "@/components/Text";
 import {
   dismissFollowSuggestion,
   undoFollowSuggestionDismissal,
@@ -24,6 +23,7 @@ import { showToast } from "@/overlay/toast";
 import { IconButton } from "@/components/IconButton";
 import { TextButton } from "@/components/TextButton";
 import { usePlayedArtist } from "@/stats/PlayedEntityViews";
+import { SettingsSectionHeading } from "@/settings/SettingsPage";
 
 import { FollowArtistRow } from "./FollowLevelIcons";
 
@@ -69,7 +69,7 @@ function SuggestedArtistRow({ suggestion }: { suggestion: FollowSuggestion<Playe
 /**
  * Settings › Followed Artists' Suggested section: the artists the owner plays
  * and doesn't follow (Core's `followSuggestions`), 5 at first and 5 more per
- * Show More. Following or dismissing (×, with Undo) one takes it out and the
+ * Show More. Following or dismissing (× with Undo) one takes it out and the
  * next one fills its place; dismissed artists are never suggested again.
  * [follows] are the screen's followed artists. Plays are read while [enabled];
  * nothing shows while it's false, while [hidden] (a search on the page, which
@@ -110,9 +110,7 @@ export function FollowSuggestions({
   if (suggestions.length === 0) return null;
   return (
     <View className="pb-3">
-      <Text accessibilityRole="header" variant="title3" weight={500} className="pt-4 pb-1">
-        {strings.shows.suggested}
-      </Text>
+      <SettingsSectionHeading>{strings.settings.followSuggestionsHead}</SettingsSectionHeading>
       {suggestions.map((suggestion) => (
         <SuggestedArtistRow key={suggestion.key} suggestion={suggestion} />
       ))}

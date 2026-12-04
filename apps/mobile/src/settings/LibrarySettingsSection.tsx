@@ -1,4 +1,3 @@
-import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
 import { router } from "@/lib/timingRouter";
 import { useState } from "react";
@@ -6,12 +5,16 @@ import { View } from "react-native";
 
 import { Hairline } from "@/catalog/Hairline";
 import { SettingsSwitch } from "@/components/SettingsSwitch";
-import { TextButton } from "@/components/TextButton";
 import { useScanRoots, useScanStatus } from "@/library/hooks";
 import { importBlackPlayerStats } from "@/library/importBlackPlayerStats";
 import { setSkipVoiceNotes, startRescan } from "@/library/runtime";
 import { useSkipVoiceNotes } from "@/settings/skipVoiceNotes";
-import { SettingsPageRow } from "@/settings/SettingsPage";
+import {
+  SECTION_GAP,
+  SettingsActionRow,
+  SettingsNote,
+  SettingsPageRow,
+} from "@/settings/SettingsPage";
 
 /** Import BlackPlayer Stats, with what it does. */
 function BlackPlayerImport() {
@@ -23,16 +26,12 @@ function BlackPlayerImport() {
   };
   return (
     <>
-      <View className="mt-4 items-start">
-        <TextButton
-          label={importing ? strings.settings.importing : strings.settings.importBlackPlayerStats}
-          disabled={importing}
-          onPress={start}
-        />
-      </View>
-      <Text variant="footnote" tone="secondary">
-        {strings.settings.addsThePlaysInBlackPlayersTrackStats}
-      </Text>
+      <SettingsActionRow
+        label={importing ? strings.settings.importing : strings.settings.importBlackPlayerStats}
+        disabled={importing}
+        onPress={start}
+        note={strings.settings.addsThePlaysInBlackPlayersTrackStats}
+      />
     </>
   );
 }
@@ -42,7 +41,7 @@ function SkipVoiceNotes() {
   const { strings } = useLocalisation();
   const on = useSkipVoiceNotes();
   return (
-    <View className="mt-4">
+    <View style={{ marginTop: SECTION_GAP }}>
       <Hairline />
       <SettingsSwitch
         label={strings.settings.skipVoiceNotesAndRecordings}
@@ -50,9 +49,7 @@ function SkipVoiceNotes() {
         onValueChange={setSkipVoiceNotes}
       />
       <Hairline />
-      <Text variant="footnote" tone="secondary" className="mt-2">
-        {strings.settings.leavesWhatsAppVoiceNotesOutOfTheLibrary}
-      </Text>
+      <SettingsNote>{strings.settings.leavesWhatsAppVoiceNotesOutOfTheLibrary}</SettingsNote>
     </View>
   );
 }
@@ -73,21 +70,19 @@ export function LibrarySettingsSection() {
         summary={strings.settings.musicFolderCount(roots.length)}
         onPress={() => router.push("/music-folders")}
       />
-      <Text variant="footnote" tone="secondary" className="mt-2">
-        {strings.settings.theFoldersOnYourPhoneThatWave}
-      </Text>
+      <SettingsNote>{strings.settings.theFoldersOnYourPhoneThatWave}</SettingsNote>
       <SkipVoiceNotes />
-      <View className="mt-4 items-start">
-        <TextButton
+      <View style={{ marginTop: SECTION_GAP }}>
+        <SettingsActionRow
           label={scanning ? strings.settings.scanning : strings.settings.rescanLibrary}
           disabled={scanning}
           onPress={() => void startRescan()}
+          note={strings.settings.wavePicksUpNewChangedAndRemoved}
         />
       </View>
-      <Text variant="footnote" tone="secondary">
-        {strings.settings.wavePicksUpNewChangedAndRemoved}
-      </Text>
-      <BlackPlayerImport />
+      <View style={{ marginTop: SECTION_GAP }}>
+        <BlackPlayerImport />
+      </View>
     </View>
   );
 }

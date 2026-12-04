@@ -1,9 +1,8 @@
-import { Text } from "@/components/Text";
+import { SettingsSectionHeading, SettingsNote } from "@/settings/SettingsPage";
 import { useLocalisation } from "@/localisation/localisation";
 import { APPEARANCES } from "@wave/core";
 import { View } from "react-native";
 
-import { CatalogLine } from "@/catalog/CatalogLine";
 import { Hairline } from "@/catalog/Hairline";
 import { SettingsSwitch } from "@/components/SettingsSwitch";
 
@@ -21,8 +20,7 @@ export function AppearanceSettingsSection() {
   const pageGradient = usePageGradient();
   return (
     <View>
-      <CatalogLine className="mb-2">{strings.settings.appearance}</CatalogLine>
-      <Hairline />
+      <SettingsSectionHeading>{strings.settings.appearance}</SettingsSectionHeading>
       <View accessibilityRole="radiogroup" accessibilityLabel={strings.settings.appearance}>
         {APPEARANCES.map(({ id }) => (
           <ChoiceRow
@@ -33,20 +31,16 @@ export function AppearanceSettingsSection() {
           />
         ))}
       </View>
-      <Text variant="footnote" tone="secondary" className="mt-2">
-        {strings.settings.systemFollowsAndroidsLightOrDarkSetting}
-      </Text>
-      <View className="mt-6">
-        <Hairline />
+      <SettingsNote>{strings.settings.systemFollowsAndroidsLightOrDarkSetting}</SettingsNote>
+      <View className="mt-10">
+        <SettingsSectionHeading>{strings.settings.appearancePagesHead}</SettingsSectionHeading>
         <SettingsSwitch
           label={strings.settings.colourAtTheTopOfPages}
           value={pageGradient}
           onValueChange={setPageGradient}
         />
         <Hairline />
-        <Text variant="footnote" tone="secondary" className="mt-2">
-          {strings.settings.aSubtleTintFadesInAtTheTop}
-        </Text>
+        <SettingsNote>{strings.settings.aSubtleTintFadesInAtTheTop}</SettingsNote>
       </View>
     </View>
   );

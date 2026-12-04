@@ -78,7 +78,10 @@ const [{ DownloadsList }, { journal }] = await loadWithStubs<
     export const useDownloadsDrag = () => drag;
     export const useDragGrip = () => "grip";
   `),
-    "@/settings/SettingsPage": stubModule(`export const SECTION_GAP = 48;`),
+    "@/settings/SettingsPage": stubModule(`
+      export const SECTION_GAP = 40;
+      export const SettingsSectionHeading = () => null;
+    `),
     "@/settings/FailedDownloadsSection": stubModule(`
     export const FailedDownloadRow = () => null;
     export const FailedGroupHeader = () => null;

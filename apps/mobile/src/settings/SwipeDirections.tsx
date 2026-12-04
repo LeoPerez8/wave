@@ -1,4 +1,4 @@
-import { Text } from "@/components/Text";
+import { SettingsNote } from "@/settings/SettingsPage";
 import { useLocalisation } from "@/localisation/localisation";
 import type { Icon } from "@tabler/icons-react-native";
 import IconSwipeLeft from "@tabler/icons-react-native/IconSwipeLeft";
@@ -70,6 +70,7 @@ export function SwipeDirectionRow({
       title={title}
       summary={action}
       disabled={!enabled}
+      accessibilityHint={enabled ? strings.settings.swipeHint(side) : undefined}
       onPress={() => router.push(route)}
       leading={
         <Glyph
@@ -120,9 +121,7 @@ export function SwipeChoicePickerScreen({ side }: { side: RowSwipeSide }) {
             );
           })}
         </View>
-        <Text variant="footnote" tone="secondary" className="mt-2">
-          {strings.settings.removeTakesASongOutOfThe}
-        </Text>
+        <SettingsNote>{strings.settings.removeTakesASongOutOfThe}</SettingsNote>
       </View>
     </SettingsPageScreen>
   );

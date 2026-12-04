@@ -1,8 +1,8 @@
+import { SettingsNote } from "@/settings/SettingsPage";
 import { View } from "react-native";
 
 import { grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
-import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { useLocalisation } from "@/localisation/localisation";
 
@@ -30,9 +30,7 @@ export function SignInRows({
         />
       </View>
       <Hairline />
-      <Text accessibilityLiveRegion="polite" variant="footnote" tone="secondary" className="mt-2">
-        {note}
-      </Text>
+      <SettingsNote accessibilityLiveRegion="polite">{note}</SettingsNote>
     </>
   );
 }

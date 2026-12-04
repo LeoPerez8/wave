@@ -1,10 +1,9 @@
-import { Text } from "@/components/Text";
+import { SettingsSectionHeading, SettingsNote } from "@/settings/SettingsPage";
 import { useLocalisation } from "@/localisation/localisation";
 import { useState } from "react";
 import { View } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 
-import { CatalogLine } from "@/catalog/CatalogLine";
 import { Hairline } from "@/catalog/Hairline";
 import { SettingsSlider } from "@/components/SettingsSlider";
 
@@ -24,8 +23,7 @@ export function TouchSettingsSection() {
   const [demo, setDemo] = useState(0);
   return (
     <View>
-      <CatalogLine className="mb-2">{strings.settings.touch}</CatalogLine>
-      <Hairline />
+      <SettingsSectionHeading>{strings.settings.touch}</SettingsSectionHeading>
       <SettingsSlider
         label={strings.settings.longpressDelay}
         value={ms}
@@ -37,13 +35,9 @@ export function TouchSettingsSection() {
       <LongPressSample demo={demo} />
       <Hairline />
       {reduceMotion && (
-        <Text variant="footnote" tone="secondary" className="mt-2">
-          {strings.settings.androidsRemoveAnimationsIsOnSoThe}
-        </Text>
+        <SettingsNote>{strings.settings.androidsRemoveAnimationsIsOnSoThe}</SettingsNote>
       )}
-      <Text variant="footnote" tone="secondary" className="mt-2">
-        {strings.settings.longPressFootnote(LONG_PRESS_DELAY.default)}
-      </Text>
+      <SettingsNote>{strings.settings.longPressFootnote(LONG_PRESS_DELAY.default)}</SettingsNote>
     </View>
   );
 }

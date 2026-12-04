@@ -51,8 +51,11 @@ const stubs: Record<string, string> = {
     export const subscribePhoneLanguages = () => () => {};
   `),
   "./SettingsPage": stubModule(`
+    import { createElement } from ${react};
     export const SettingsPageScreen = ({ children }) => children;
     export const SettingsPageRow = () => null;
+    export const SettingsSectionHeading = ({ children }) => createElement("span", null, children);
+    export const SettingsNote = ({ children }) => createElement("span", null, children);
   `),
   "@/lib/timingRouter": stubModule(
     "export const router = { canGoBack: () => true, back() {}, push() {}, replace() {} };",

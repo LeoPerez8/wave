@@ -1,4 +1,4 @@
-import { Text } from "@/components/Text";
+import { SettingsSectionHeading, SettingsNote } from "@/settings/SettingsPage";
 import { useLocalisation } from "@/localisation/localisation";
 import {
   BOUNCE_AMOUNT,
@@ -11,7 +11,6 @@ import { useMemo, useState } from "react";
 import { View } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 
-import { CatalogLine } from "@/catalog/CatalogLine";
 import { Hairline } from "@/catalog/Hairline";
 import { SwipeableRow, type RowSwipe, type SwipeSide } from "@/catalog/SwipeableRow";
 import { SettingsSlider } from "@/components/SettingsSlider";
@@ -67,8 +66,7 @@ export function MotionSettingsSection() {
   const [demo, setDemo] = useState(0);
   return (
     <View>
-      <CatalogLine className="mb-2">{strings.settings.motion}</CatalogLine>
-      <Hairline />
+      <SettingsSectionHeading>{strings.settings.motion}</SettingsSectionHeading>
       <SettingsSlider
         label={strings.settings.bounceAmount}
         value={bounce}
@@ -80,13 +78,9 @@ export function MotionSettingsSection() {
       <BounceSample demo={demo} />
       <Hairline />
       {reduceMotion && (
-        <Text variant="footnote" tone="secondary" className="mt-2">
-          {strings.settings.androidsRemoveAnimationsIsOnSoNothing}
-        </Text>
+        <SettingsNote>{strings.settings.androidsRemoveAnimationsIsOnSoNothing}</SettingsNote>
       )}
-      <Text variant="footnote" tone="secondary" className="mt-2">
-        {strings.settings.bounceFootnote(BOUNCE_AMOUNT.default)}
-      </Text>
+      <SettingsNote>{strings.settings.bounceFootnote(BOUNCE_AMOUNT.default)}</SettingsNote>
     </View>
   );
 }

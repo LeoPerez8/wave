@@ -1,7 +1,12 @@
+import {
+  SECTION_GAP,
+  SettingsActionRow,
+  SettingsSectionHeading,
+  SettingsNote,
+} from "@/settings/SettingsPage";
 import { libraryLookupProgress } from "@wave/core";
 import { View } from "react-native";
 
-import { CatalogLine } from "@/catalog/CatalogLine";
 import { Hairline } from "@/catalog/Hairline";
 import { SettingsSwitch } from "@/components/SettingsSwitch";
 import { Text } from "@/components/Text";
@@ -29,17 +34,14 @@ export function LyricsAndGenreSettingsSection() {
 
   return (
     <View>
-      <CatalogLine className="mb-2">{strings.settings.lyricsAndGenre}</CatalogLine>
-      <Hairline />
+      <SettingsSectionHeading>{strings.settings.lyricsAndGenre}</SettingsSectionHeading>
       <SettingsSwitch
         label={strings.settings.fixSongsOnline}
         value={enabled}
         onValueChange={setLookups}
       />
       <Hairline />
-      <Text variant="footnote" tone="secondary" className="mt-2">
-        {strings.settings.fixSongInTheMenuOfA}
-      </Text>
+      <SettingsNote>{strings.settings.fixSongInTheMenuOfA}</SettingsNote>
       {run.status === "running" ? (
         <View className="mt-4 flex-row items-center">
           <Text
@@ -53,11 +55,12 @@ export function LyricsAndGenreSettingsSection() {
           <TextButton label={strings.settings.cancel} onPress={cancelFixSongs} />
         </View>
       ) : (
-        <View className="mt-4 items-start">
-          <TextButton
+        <View style={{ marginTop: SECTION_GAP }}>
+          <SettingsActionRow
             label={strings.settings.fixSongsInTheWholeLibrary}
             disabled={!enabled}
             onPress={() => void startLibraryLookup()}
+            note={strings.settings.fixSongsInTheWholeLibraryNote}
           />
         </View>
       )}

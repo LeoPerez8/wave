@@ -21,7 +21,7 @@ import { FollowCountryRow } from "@/settings/FollowCountryRow";
 import { FollowArtistRow, FollowIconLegend } from "@/settings/FollowLevelIcons";
 import { FollowSuggestions } from "@/settings/FollowSuggestions";
 import { setFollowedArtistsEnabled, useFollowedArtistsEnabled } from "@/settings/followedArtists";
-import { SECTION_GAP, SettingsEditorScreen } from "@/settings/SettingsPage";
+import { SECTION_GAP, SettingsEditorScreen, SettingsSectionHeading } from "@/settings/SettingsPage";
 
 const NO_FOLLOWS: readonly FollowedArtist[] = [];
 
@@ -157,6 +157,7 @@ export default function FollowedArtistsSettingsScreen() {
           </Text>
         )}
       </View>
+      <SettingsSectionHeading>{strings.settings.followedArtistsListHead}</SettingsSectionHeading>
     </View>
   );
   return (

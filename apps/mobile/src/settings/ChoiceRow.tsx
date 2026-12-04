@@ -2,14 +2,14 @@ import IconCheck from "@tabler/icons-react-native/IconCheck";
 import { ICON } from "@wave/core";
 import { View } from "react-native";
 
-import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
-import { Text } from "@/components/Text";
 import type { PersistedSetting } from "@/lib/persistedSetting";
 import { SettingsRow } from "@/components/SettingsRow";
 import { TextButton } from "@/components/TextButton";
 import type { TitleChoice } from "@/overlay/titleChoices";
+
+import { SettingsNote, SettingsSectionHeading } from "./SettingsPage";
 
 /**
  * One choice of a Settings radio list; the current one carries a check.
@@ -99,8 +99,7 @@ export function ChoiceSection<T>({
 }) {
   return (
     <View>
-      <CatalogLine className="mb-2">{choice.label}</CatalogLine>
-      <Hairline />
+      <SettingsSectionHeading>{choice.label}</SettingsSectionHeading>
       <View accessibilityRole="radiogroup" accessibilityLabel={choice.label}>
         {choice.choices.map(({ value, label, line }) => (
           <ChoiceRow
@@ -112,11 +111,7 @@ export function ChoiceSection<T>({
           />
         ))}
       </View>
-      {note !== undefined && (
-        <Text variant="footnote" tone="secondary" className="mt-2">
-          {note}
-        </Text>
-      )}
+      {note !== undefined && <SettingsNote>{note}</SettingsNote>}
     </View>
   );
 }

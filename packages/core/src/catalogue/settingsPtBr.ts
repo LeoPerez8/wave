@@ -33,6 +33,19 @@ export const settingsPtBr: typeof settingsEn = {
     tabBar: "Botões e ordem",
     nowPlaying: "Botões e ordem",
   },
+  layoutSearchHead: "Busca",
+  appearancePagesHead: "Telas",
+  ytMusicAccountHead: "Conta",
+  followSuggestionsHead: "Sugestões",
+  followedArtistsListHead: "Seguindo",
+  playbackTransitionsHead: "Transições",
+  playbackSongFiltersHead: "Filtros de músicas",
+  playbackVolumeHead: "Volume",
+  playbackQueueHead: "Fila",
+  developerLogsHead: "Logs",
+  developerDiagnosticsHead: "Diagnósticos",
+  downloadSourceHead: "Fonte do download",
+  downloadNetworkHead: "Rede",
   appearances: { system: "Sistema", light: "Claro", dark: "Escuro" },
   swatches: {
     white: "Padrão",
@@ -212,6 +225,8 @@ export const settingsPtBr: typeof settingsEn = {
   waveLooksUpAPhotoOfEach:
     "O Wave busca uma foto de cada artista no Deezer, enviando os nomes dos artistas, e guarda as fotos no telefone. Desativado, os artistas mostram as capas dos álbuns e o Wave não faz solicitações.",
   clearArtistPhotosText: "Limpar fotos de artistas",
+  clearArtistPhotosNote:
+    "Remove as fotos baixadas pelo Wave. Os artistas mostram as capas dos álbuns até as fotos serem baixadas novamente.",
   swipeLeft: "Deslizar para a esquerda",
   swipeRight: "Deslizar para a direita",
   removeTakesASongOutOfThe:
@@ -293,6 +308,8 @@ export const settingsPtBr: typeof settingsEn = {
   fixSongInTheMenuOfA:
     "Corrigir música, no menu de uma música sem letra, gênero, ano, número da faixa ou marcação de conteúdo explícito, busca apenas o que falta: a letra no LRCLIB e os outros dados no Deezer. O título, artista, álbum e duração são enviados a esses serviços. O que for encontrado é gravado no arquivo, sem substituir os dados existentes. Desativado, o Wave não faz buscas.",
   fixSongsInTheWholeLibrary: "Corrigir músicas em toda a Biblioteca",
+  fixSongsInTheWholeLibraryNote:
+    "Busca letras e gênero para cada música da sua Biblioteca. Você pode cancelar durante a execução.",
   couldntSignIn: "Não foi possível iniciar sessão",
   demoItemItOnlyClosesTheMenu: "Item de exemplo. Apenas fecha o menu.",
   sampleMenu: "Menu de exemplo",

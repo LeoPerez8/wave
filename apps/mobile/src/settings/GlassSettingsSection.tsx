@@ -1,3 +1,4 @@
+import { SettingsActionRow, SettingsSectionHeading } from "@/settings/SettingsPage";
 import { Text } from "@/components/Text";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import {
@@ -10,11 +11,9 @@ import {
 } from "@wave/core";
 import { View } from "react-native";
 
-import { CatalogLine } from "@/catalog/CatalogLine";
 import { Hairline } from "@/catalog/Hairline";
 import { SettingsSlider } from "@/components/SettingsSlider";
 import { SettingsSwitch } from "@/components/SettingsSwitch";
-import { TextButton } from "@/components/TextButton";
 import { setFullGlass, usePhoneEffectsSession } from "@/glass/phoneEffects";
 import { confirmAction } from "@/overlay/alert";
 
@@ -78,7 +77,7 @@ export function GlassSettingsSection() {
 
   return (
     <View>
-      <CatalogLine className="mb-2">{strings.settings.glass}</CatalogLine>
+      <SettingsSectionHeading>{strings.settings.glass}</SettingsSectionHeading>
       {notice === null ? null : (
         <View className="mb-3">
           <Text variant="subheadline" tone="secondary">
@@ -132,16 +131,12 @@ export function GlassSettingsSection() {
         format={(value) => (value === 0 ? strings.settings.off : percent(value))}
       />
       <Hairline />
-      <Text variant="footnote" tone="secondary" className="mt-2">
-        {strings.settings.howTheTabBarMiniPlayerMenus}
-      </Text>
-      <View className="mt-4 items-start">
-        <TextButton
-          label={strings.settings.resetToDefaults}
-          disabled={isDefaultGlassSettings(glass)}
-          onPress={resetGlassSettings}
-        />
-      </View>
+      <SettingsActionRow
+        label={strings.settings.resetToDefaults}
+        disabled={isDefaultGlassSettings(glass)}
+        onPress={resetGlassSettings}
+        note={strings.settings.howTheTabBarMiniPlayerMenus}
+      />
     </View>
   );
 }
