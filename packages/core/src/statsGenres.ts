@@ -27,7 +27,7 @@ export const statsGenrePodium = (
   genres: readonly RecapGenre[],
   availableWidth: number,
   floor: number,
-  theme: { accent: string; background: string },
+  theme: { foreground: string; background: string },
 ) => {
   const scale = availableWidth / PODIUM_SPAN;
   const overlap = PODIUM_OVERLAP * scale;
@@ -43,7 +43,7 @@ export const statsGenrePodium = (
     const genre = genres[rank - 1]!;
     const width = PODIUM_WIDTHS[rank - 1]! * scale;
     const height = floor + (top > 0 ? PODIUM_RISE * (genre.share / top) : 0);
-    const fill = mix(theme.accent, theme.background, (rank - 1) * 0.12);
+    const fill = mix(theme.foreground, theme.background, (rank - 1) * 0.12);
     const ink =
       contrastRatio("#ffffff", fill) >= contrastRatio("#000000", fill) ? "#ffffff" : "#000000";
     // The neighbour toward #1 covers this bar's inner edge; its rank and label use the rest.
