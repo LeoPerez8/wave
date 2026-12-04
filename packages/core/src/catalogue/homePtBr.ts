@@ -6,7 +6,7 @@ export const homePtBr: typeof homeEn = {
     dj: "DJ",
     discover: "Descobrir",
     "in-your-orbit": "Na sua órbita",
-    "from-your-library": "Da sua biblioteca",
+    "from-your-library": "Da sua Biblioteca",
     "recently-added": "Adicionadas recentemente",
     "recently-played": "Tocadas recentemente",
     "most-played": "Mais tocadas",

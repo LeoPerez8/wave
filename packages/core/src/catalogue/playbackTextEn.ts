@@ -68,9 +68,7 @@ export const playbackTextEn = {
   downloadedTapToDelete: "Downloaded, tap to delete",
   downloading: "Downloading",
   endOfTrack: "End of Track",
-  endOfTrack2: "End of track",
   endOfQueue: "End of Queue",
-  endOfQueue2: "End of queue",
   pausesWhenThisQueueEnds: "Pauses when this queue ends.",
   evenShuffle: "Even Shuffle",
   everythingFoundOnlineIsAlreadyInYourLibrary:
@@ -151,7 +149,6 @@ export const playbackTextEn = {
   showsLessOfIt: "Shows less of it",
   shuffle: "Shuffle",
   sleepTimer: "Sleep Timer",
-  sleepTimer2: "Sleep timer",
   smartShuffle: "Smart Shuffle",
   song: "Song",
   songMenu: "Song Menu",

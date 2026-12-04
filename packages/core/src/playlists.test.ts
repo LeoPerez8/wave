@@ -206,8 +206,8 @@ describe("playlistRemovals", () => {
 
 describe("playlist text in Portuguese", () => {
   test("a new playlist is named in the active language", () => {
-    assert.equal(nextPlaylistName([], "pt-BR"), "Nova Playlist");
-    assert.equal(nextPlaylistName(["Nova Playlist", "New Playlist"], "pt-BR"), "Nova Playlist 2");
+    assert.equal(nextPlaylistName([], "pt-BR"), "Nova playlist");
+    assert.equal(nextPlaylistName(["Nova playlist", "New Playlist"], "pt-BR"), "Nova playlist 2");
   });
 
   test("adding songs says what went in and what was already there", () => {
@@ -228,14 +228,14 @@ describe("playlist text in Portuguese", () => {
   test("deleting asks in Portuguese, naming one playlist or counting several", () => {
     assert.deepEqual(confirmPlaylistDeletion([{ name: "Rock" }], "pt-BR"), {
       title: "Apagar Rock?",
-      message: "As músicas dela continuam na sua biblioteca.",
+      message: "As músicas dela continuam na sua Biblioteca.",
       action: { label: "Apagar", destructive: true },
     });
     const many = Array.from({ length: 1234 }, (_, index) => ({ name: `P${index}` }));
     assert.equal(confirmPlaylistDeletion(many, "pt-BR").title, "Apagar 1.234 playlists?");
     assert.equal(
       confirmPlaylistDeletion(many, "pt-BR").message,
-      "As músicas delas continuam na sua biblioteca.",
+      "As músicas delas continuam na sua Biblioteca.",
     );
   });
 });

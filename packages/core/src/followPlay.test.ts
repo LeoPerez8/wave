@@ -64,7 +64,7 @@ test("Up Next says the queue came from the section", () => {
   assert.equal(followQueueLabel(context, en), "Up next · from New from Artists You Follow");
   assert.equal(
     followQueueLabel(context, ptBR),
-    "A seguir · de Novidades dos Artistas que Você Segue",
+    "A seguir · de Novidades dos artistas que você segue",
   );
   assert.equal(followQueueLabel({ kind: "album", id: "1" }, en), null);
   assert.equal(followQueueLabel(null, en), null);

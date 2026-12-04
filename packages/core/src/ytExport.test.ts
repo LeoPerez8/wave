@@ -257,8 +257,8 @@ describe("Export's sign-in", () => {
     assert.equal(alert.action.label, "Sign In");
     assert.match(alert.message ?? "", /private/);
     const ptBr = ytExportSignInAlert(catalogueOf("pt-BR"));
-    assert.equal(ptBr.title, "Iniciar Sessão no YT Music");
-    assert.equal(ptBr.action.label, "Iniciar Sessão");
+    assert.equal(ptBr.title, "Iniciar sessão no YT Music");
+    assert.equal(ptBr.action.label, "Iniciar sessão");
     assert.match(ptBr.message ?? "", /privad/);
   });
 });

@@ -1,7 +1,7 @@
 import type { desktopShortcutsEn } from "./desktopShortcutsEn.ts";
 
 export const desktopShortcutsPtBr: typeof desktopShortcutsEn = {
-  title: "Atalhos de Teclado",
+  title: "Atalhos de teclado",
   close: "Fechar",
   labels: {
     playPause: "Reproduzir ou pausar",
