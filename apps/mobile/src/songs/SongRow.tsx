@@ -5,6 +5,7 @@ import IconCircleCheckFilled from "@tabler/icons-react-native/IconCircleCheckFil
 import IconFileOff from "@tabler/icons-react-native/IconFileOff";
 import IconStarFilled from "@tabler/icons-react-native/IconStarFilled";
 import {
+  ICON,
   swipeActionLabels,
   type RowMenuAction,
   type RowSwipeSide,
@@ -59,6 +60,11 @@ export interface SongRowActions {
    */
   readonly preparesMenu?: boolean | undefined;
 }
+
+/** A missing file's glyph, in the cell it takes from the title. */
+const FILE_MARK = 18;
+/** The downloaded and starred marks, sized to sit on the artist line's type. */
+const STATE_MARK = 14;
 
 const NO_ACTIONS: readonly AccessibilityActionInfo[] = [];
 /** The trailing column: the length's width, or a ranking's plays in a wider one. */
@@ -125,7 +131,9 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
         <Artwork uri={undefined} size={CELL * 5} radius={RADIUS.row} />
       </View>
     );
-  const fileIcon = <IconFileOff size={18} color={tertiary} strokeWidth={1.5} />;
+  const fileIcon = (
+    <IconFileOff size={FILE_MARK} color={tertiary} strokeWidth={ICON.button.stroke} />
+  );
   const row = (
     <Press
       accessibilityRole={props.accessibilityRole}
@@ -147,9 +155,13 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
         {props.selecting && (
           <View className="items-center" style={{ width: grid.stateCell }}>
             {props.checked ? (
-              <IconCircleCheckFilled size={24} color={accent} />
+              <IconCircleCheckFilled size={ICON.button.size} color={accent} />
             ) : (
-              <IconCircle size={24} color={tertiary} strokeWidth={1.5} />
+              <IconCircle
+                size={ICON.button.size}
+                color={tertiary}
+                strokeWidth={ICON.button.stroke}
+              />
             )}
           </View>
         )}
@@ -192,7 +204,9 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
             {props.explicit && <ExplicitBadge />}
           </View>
           <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
-            {props.downloaded && <IconCircleArrowDownFilled size={14} color={glyph(accent)} />}
+            {props.downloaded && (
+              <IconCircleArrowDownFilled size={STATE_MARK} color={glyph(accent)} />
+            )}
             <Text variant="body" tone="secondary" numberOfLines={1} className="flex-1">
               {props.secondLine}
             </Text>
@@ -213,7 +227,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
         )}
         {props.trailing && (
           <View className="items-center" style={{ width: CELL * 3 }}>
-            {props.starred && <IconStarFilled size={14} color={glyph(highlight)} />}
+            {props.starred && <IconStarFilled size={STATE_MARK} color={glyph(highlight)} />}
           </View>
         )}
         {props.addedByInitial !== undefined && (

@@ -6,7 +6,9 @@ import { RADIUS } from "@wave/core";
  * `songLinkNotFound`). Any service's song link uses it.
  */
 import { songLinkNotFound, type LinkedSong } from "@wave/core";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+
+import { Text } from "@/components/Text";
 
 import { Artwork } from "@/catalog/Artwork";
 import { CatalogLine } from "@/catalog/CatalogLine";
@@ -39,10 +41,10 @@ function SongNotFoundCard({ song, close }: { song: LinkedSong; close: () => void
         <View className="flex-row items-center" style={{ gap: CELL * 1.5 }}>
           <Artwork uri={card.artworkUrl ?? undefined} size={COVER} radius={RADIUS.row} />
           <View className="flex-1" style={{ gap: CELL / 2 }}>
-            <Text numberOfLines={2} className="font-sans text-title3 font-normal text-foreground">
+            <Text variant="title3" numberOfLines={2}>
               {card.title}
             </Text>
-            <Text numberOfLines={2} className="font-sans text-subheadline text-secondary">
+            <Text variant="subheadline" tone="secondary" numberOfLines={2}>
               {card.artists}
             </Text>
           </View>

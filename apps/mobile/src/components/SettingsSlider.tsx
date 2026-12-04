@@ -1,7 +1,7 @@
 import { sliderFraction, sliderValueAt, stepSlider, type SliderRange } from "@wave/core";
 import * as Haptics from "expo-haptics";
 import { useEffect, useRef } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 import {
   GestureDetector,
   useExclusiveGestures,
@@ -12,7 +12,9 @@ import { useSharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
 import { grid } from "@/catalog/grid";
-import { DISABLED_MARK, DISABLED_TEXT } from "@/theme/disabled";
+import { DISABLED_MARK } from "@/theme/disabled";
+
+import { SettingsRow } from "./SettingsRow";
 
 type Props = {
   label: string;
@@ -125,19 +127,7 @@ export function SettingsSlider({
       }}
       className={compact ? "pt-2" : "pb-1 pt-3"}
     >
-      <View className="flex-row flex-wrap items-baseline justify-between gap-x-2">
-        <Text
-          className={`max-w-full font-sans font-normal ${disabled ? DISABLED_TEXT : "text-foreground"} ${compact ? "text-body" : "text-title3"}`}
-        >
-          {label}
-        </Text>
-        <Text
-          className="max-w-full font-sans text-body font-medium text-secondary"
-          style={{ fontVariant: ["tabular-nums"] }}
-        >
-          {text}
-        </Text>
-      </View>
+      <SettingsRow label={label} value={text} dimmed={disabled} compact={compact} />
       <GestureDetector gesture={gesture}>
         <View
           onLayout={(event) => {

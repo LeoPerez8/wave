@@ -1,3 +1,4 @@
+import { ICON } from "@wave/core";
 import IconCircle from "@tabler/icons-react-native/IconCircle";
 import IconCircleCheckFilled from "@tabler/icons-react-native/IconCircleCheckFilled";
 import { View } from "react-native";
@@ -6,7 +7,7 @@ import { useThemeColor } from "@/theme/useThemeColor";
 
 import { CELL, grid } from "./grid";
 
-const MARK = 24;
+const MARK = ICON.button.size;
 
 /** The check itself: a filled accent check when checked, an empty ring otherwise. */
 function CheckMark({ checked, ring }: { checked: boolean; ring: string }) {
@@ -14,7 +15,7 @@ function CheckMark({ checked, ring }: { checked: boolean; ring: string }) {
   return checked ? (
     <IconCircleCheckFilled size={MARK} color={accent} />
   ) : (
-    <IconCircle size={MARK} color={ring} strokeWidth={1.5} />
+    <IconCircle size={MARK} color={ring} strokeWidth={ICON.button.stroke} />
   );
 }
 

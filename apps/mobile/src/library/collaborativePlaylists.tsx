@@ -8,7 +8,9 @@ import type { CollaborativePlaylist } from "@wave/client/db/collaborations";
 import { collaborativePageMembers, collaborativePagePull, SYSTEM_SYNC_CLOCK } from "@wave/core";
 import type * as Effect from "effect/Effect";
 import { useEffect, useMemo } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+
+import { Text } from "@/components/Text";
 
 import { CELL } from "@/catalog/grid";
 import { MemberCircle } from "@/catalog/MemberCircle";
@@ -157,7 +159,7 @@ export function CollaborativeMembers({ collaboration }: { collaboration: Collabo
           />
         ))}
       </View>
-      <Text numberOfLines={1} className="flex-1 font-sans text-footnote text-secondary">
+      <Text variant="footnote" tone="secondary" className="flex-1" numberOfLines={1}>
         {names}
       </Text>
     </View>
@@ -178,10 +180,12 @@ export function PrivateCopyNotice({ playlistId }: { playlistId: number }) {
   const page = strings.collaborativePage;
   return (
     <View className="rounded-2xl bg-surface" style={{ padding: CELL * 1.75, gap: CELL / 2 }}>
-      <Text className="font-sans text-body font-semibold text-foreground">
+      <Text variant="body" weight={600}>
         {page.privateCopyTitle}
       </Text>
-      <Text className="font-sans text-footnote text-secondary">{page.privateCopyBody}</Text>
+      <Text variant="footnote" tone="secondary">
+        {page.privateCopyBody}
+      </Text>
       <View className="flex-row justify-end">
         <TextButton
           label={page.ok}

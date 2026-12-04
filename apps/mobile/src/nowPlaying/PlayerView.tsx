@@ -5,6 +5,7 @@ import {
   playerNotice,
   type NetworkSignal,
   SPRINGS,
+  ICON,
 } from "@wave/core";
 import { useLocalisation } from "@/localisation/localisation";
 import { beginTiming, activeTiming, noteTimingLinkFailure } from "@/lib/timing";
@@ -21,7 +22,7 @@ import {
 } from "@wave/core";
 import { Image } from "expo-image";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 import Animated, {
   ReduceMotion,
   useAnimatedStyle,
@@ -33,6 +34,7 @@ import Animated, {
 
 import { CELL } from "@/catalog/grid";
 import { HELD_UP_EASE_MS, useHeldUpTitleStyle } from "@/catalog/WavyUnderline";
+import { Text } from "@/components/Text";
 import { subscribeAll } from "@wave/client/externalStore";
 import { followArtistLink, followStreamedArtistLink } from "@/library/ArtistChoice";
 import { useScopedSongStarred } from "@/library/favorites";
@@ -229,7 +231,6 @@ type LinkProps = {
   hint: string;
   timingKind: "artistLink" | "albumLink";
   revealsCurrentScreen?: boolean;
-  className: string;
   /** The scrolling lines it belongs to, and its place among them. */
   marquee: MarqueeGroup;
   line: number;
@@ -240,7 +241,6 @@ function MetaLink({
   label,
   open,
   hint,
-  className,
   timingKind,
   revealsCurrentScreen,
   marquee,
@@ -251,7 +251,7 @@ function MetaLink({
       text={label}
       group={marquee}
       index={line}
-      className={className}
+      kind="detail"
       standalone={open === null}
     />
   );
@@ -346,9 +346,9 @@ function FavoriteStar({ title }: { title: string }) {
       {(highlight) => (
         <Animated.View style={popStyle}>
           {favorite ? (
-            <IconStarFilled size={24} color={highlight} />
+            <IconStarFilled size={ICON.button.size} color={highlight} />
           ) : (
-            <IconStar size={24} color={highlight} strokeWidth={1.5} />
+            <IconStar size={ICON.button.size} color={highlight} strokeWidth={ICON.button.stroke} />
           )}
         </Animated.View>
       )}
@@ -494,7 +494,7 @@ export function PlayerView({ item, details, playing }: Props) {
                 index={0}
                 standalone
                 role="header"
-                className="font-sans text-title3 font-medium"
+                kind="title"
                 // Held up by the network, the title eases back to the secondary colour.
                 textStyle={titleStyle}
               />
@@ -505,7 +505,8 @@ export function PlayerView({ item, details, playing }: Props) {
                 label={strings.playbackText.related}
                 tone="primary"
                 size={CHEVRON}
-                iconSize={20}
+                iconSize={ICON.small.size}
+                strokeWidth={ICON.small.stroke}
                 hitSlop={CHEVRON_SLOP}
                 onPress={openRelated}
               />
@@ -531,7 +532,6 @@ export function PlayerView({ item, details, playing }: Props) {
               ? details !== null && details.artistIds.length > 0 && artistTo === undefined
               : streamedTo?.kind === "here"
           }
-          className="font-sans text-body text-secondary"
         />
         {notice === null ? (
           <MetaLink
@@ -541,7 +541,6 @@ export function PlayerView({ item, details, playing }: Props) {
             timingKind="albumLink"
             marquee={marquee}
             line={2}
-            className="font-sans text-body text-secondary"
           />
         ) : (
           // Why playback stopped, in place of the album.
@@ -549,7 +548,8 @@ export function PlayerView({ item, details, playing }: Props) {
             <Text
               numberOfLines={2}
               accessibilityLiveRegion="polite"
-              className="font-sans text-body text-secondary"
+              variant="body"
+              tone="secondary"
             >
               {notice}
             </Text>

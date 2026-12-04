@@ -1,13 +1,14 @@
-import { genreFamilyName, type DjTile, type DjTileKey, RADIUS } from "@wave/core";
+import { genreFamilyName, type DjTile, type DjTileKey, RADIUS, fullRadius } from "@wave/core";
 import IconCircleCheckFilled from "@tabler/icons-react-native/IconCircleCheckFilled";
 import IconX from "@tabler/icons-react-native/IconX";
 import type { ReactNode } from "react";
-import { ScrollView, Text, View } from "react-native";
+import { ScrollView, View } from "react-native";
 
 import { ArtistImage } from "@/catalog/ArtistImage";
 import { Artwork } from "@/catalog/Artwork";
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL, grid } from "@/catalog/grid";
+import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
 import { Press } from "@/motion/Press";
 import { usePlayedArtist } from "@/stats/PlayedEntityViews";
@@ -63,7 +64,7 @@ export function DjTilePicture({
             bottom: 0,
             left: 0,
             borderWidth: RING,
-            borderRadius: round ? size / 2 : RADIUS.tile + RING_INSET,
+            borderRadius: round ? fullRadius(size) : RADIUS.tile + RING_INSET,
           }}
         />
       )}
@@ -129,10 +130,7 @@ function SelectionMark({
           className="bg-fill items-center justify-center"
           style={{ width: MARK, height: MARK, borderRadius: RADIUS.tile, padding: CELL / 2 }}
         >
-          <Text
-            numberOfLines={2}
-            className="text-center font-sans text-caption font-medium text-foreground"
-          >
+          <Text numberOfLines={2} variant="caption" weight={500} className="text-center">
             {name}
           </Text>
         </View>
@@ -211,13 +209,13 @@ export function DjSelectionRow({
           style={{
             width: MARK,
             height: MARK,
-            borderRadius: MARK / 2,
+            borderRadius: fullRadius(MARK),
             borderWidth: 1.5,
             borderStyle: "dashed",
           }}
         />
         {tiles.length === 0 && (
-          <Text className="font-sans text-footnote text-secondary">
+          <Text variant="footnote" tone="secondary">
             {strings.dj.selectionEmpty}
           </Text>
         )}

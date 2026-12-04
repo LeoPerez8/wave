@@ -1,5 +1,7 @@
 import { ytLibraryReadView } from "@wave/core";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+
+import { Text } from "@/components/Text";
 
 import { TextButton } from "@/components/TextButton";
 import { useLocalisation } from "@/localisation/localisation";
@@ -21,7 +23,7 @@ export function YtLibraryReadLine({ playlistId }: { playlistId: number }) {
   if (view === null) return null;
   return (
     <View>
-      <Text accessibilityLiveRegion="polite" className="font-sans text-footnote text-accent">
+      <Text variant="footnote" tone="accent" accessibilityLiveRegion="polite">
         {view.line}
       </Text>
       {ytMusic && (

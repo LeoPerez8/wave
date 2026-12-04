@@ -6,6 +6,7 @@ import {
   NIGHT_SLATE,
   RECAP_COLOURS,
   RECAP_INK,
+  SWITCH_COLOURS,
   TONES,
   contrastRatio,
   themeContrastIssues,
@@ -105,10 +106,22 @@ describe("themeContrastIssues", () => {
         "secondary on grouped < 4.5",
         "tertiary on background < 3",
         "tertiary on surface < 3",
+        "secondary on background < 3",
+        "secondary on grouped < 3",
+        "secondary on surface < 3",
       ],
     );
     const [first] = themeContrastIssues(dim);
     assert.ok(first !== undefined && first.ratio > 1 && first.ratio < 4.5);
+  });
+
+  test("a settings switch's off state stands 3:1 off the ground, groups and cards (#1681)", () => {
+    assert.deepEqual(SWITCH_COLOURS.off, { track: "tertiary", thumb: "secondary" });
+    const faint = { ...DEFAULT_THEME.dark, secondary: "#454f52" };
+    const offThumb = themeContrastIssues(faint)
+      .filter(({ ink, minimum }) => ink === SWITCH_COLOURS.off.thumb && minimum === 3)
+      .map(({ on }) => on);
+    assert.deepEqual(offThumb, ["background", "grouped", "surface"]);
   });
 
   test("text on the accent fill needs 4.5:1 too", () => {

@@ -154,6 +154,16 @@ export interface ContrastIssue {
 const TEXT = 4.5;
 const NON_TEXT = 3;
 
+/**
+ * The tokens a Settings switch is drawn in, on and off. Android lays the track
+ * at its own low opacity, so the off state shows by its opaque thumb, which
+ * `CONTRAST_REQUIREMENTS` holds 3:1 off every ground it sits on.
+ */
+export const SWITCH_COLOURS = {
+  on: { track: "accent", thumb: "surface" },
+  off: { track: "tertiary", thumb: "secondary" },
+} as const satisfies Record<"on" | "off", { track: Token; thumb: Token }>;
+
 /** Every pair the app draws, with the contrast it needs. */
 export const CONTRAST_REQUIREMENTS: readonly {
   ink: Token;
@@ -167,6 +177,7 @@ export const CONTRAST_REQUIREMENTS: readonly {
   { ink: "highlight", on: ["background", "surface"], minimum: TEXT },
   { ink: "destructive", on: ["background", "surface"], minimum: TEXT },
   { ink: "on-accent", on: ["accent"], minimum: TEXT },
+  { ink: SWITCH_COLOURS.off.thumb, on: ["background", "grouped", "surface"], minimum: NON_TEXT },
 ];
 
 /** The pairs of a scheme that miss WCAG AA, in a fixed order; empty when it all reads. */

@@ -22,6 +22,9 @@ type Props = {
  * A sharper address of a cover, over the stored one: each of [addresses] in
  * turn until one loads, so a missing one uncovers nothing but the stored cover.
  */
+/** The note glyph's stroke on an empty cover: decorative art, finer than any icon role. */
+const PLACEHOLDER_STROKE = 1.25;
+
 function SharpCover({ addresses, radius }: { addresses: readonly string[]; radius: number }) {
   const [failed, setFailed] = useState(0);
   const uri = addresses[failed];
@@ -88,7 +91,7 @@ export function Artwork({ uri: input, size, radius = 0, sharp = false }: Props) 
       className="items-center justify-center bg-fill"
       style={{ width: size, height: size, borderRadius: radius }}
     >
-      <IconMusic size={size / 4} color={tertiary} strokeWidth={1.25} />
+      <IconMusic size={size / 4} color={tertiary} strokeWidth={PLACEHOLDER_STROKE} />
     </View>
   );
 }

@@ -3,11 +3,10 @@ import { HomeFollowProvider } from "@/home/useHomeFollow";
 import { useLocalisation } from "@/localisation/localisation";
 import { useScreenContent } from "@/lib/screenTiming";
 import IconMusic from "@tabler/icons-react-native/IconMusic";
-import IconSettings from "@tabler/icons-react-native/IconSettings";
+import IconDots from "@tabler/icons-react-native/IconDots";
 import { homeItems, type RecapPeriod } from "@wave/core";
 import { Link, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
-import { router } from "@/lib/timingRouter";
 import { Pressable, View, useWindowDimensions } from "react-native";
 
 import { CELL } from "@/catalog/grid";
@@ -16,7 +15,7 @@ import { IconButton } from "@/components/IconButton";
 import { LargeTitleScreen } from "@/components/LargeTitleScreen";
 import { StagedSections } from "@/components/StagedSections";
 import { Text } from "@/components/Text";
-import { useHomeArrangement, homeTitleLongPress } from "@/home/homeArrangement";
+import { useHomeArrangement, homeTitleLongPress, openHomeMenu } from "@/home/homeArrangement";
 import { HomeSection } from "@/home/HomeSection";
 import { useHomeScreenContent } from "@/home/homeContent";
 import { homeItemEstimate, homeOpeningState, SECTION_GAP } from "@/home/homeOpening";
@@ -83,10 +82,12 @@ export default function HomeScreen() {
         waves
         titleLongPress={homeTitleLongPress(strings)}
         action={
+          // Home's menu, the same one the title's long press opens, anchored on the ⋯ (#1696).
           <IconButton
-            icon={IconSettings}
-            label={strings.home.settings}
-            onPress={() => router.push("/settings")}
+            icon={IconDots}
+            label={strings.home.options}
+            opensMenu
+            onPress={() => openHomeMenu(strings)}
           />
         }
       >

@@ -1,7 +1,9 @@
+import { ICON } from "@wave/core";
 import type { ComponentType } from "react";
-import { ActivityIndicator, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, ScrollView, View } from "react-native";
 
 import { CELL } from "@/catalog/grid";
+import { Text } from "@/components/Text";
 import { Press } from "@/motion/Press";
 import { useThemeColor } from "@/theme/useThemeColor";
 
@@ -72,18 +74,19 @@ export function ShareDestinations({
               {loading ? (
                 <ActivityIndicator size="small" color={tertiary} />
               ) : (
-                <Icon size={26} color={off ? tertiary : foreground} strokeWidth={1.5} />
+                <Icon
+                  size={ICON.button.size}
+                  color={off ? tertiary : foreground}
+                  strokeWidth={ICON.button.stroke}
+                />
               )}
             </View>
             <View>
-              <Text numberOfLines={2} className="text-center font-sans text-caption text-secondary">
+              <Text numberOfLines={2} variant="caption" tone="secondary" className="text-center">
                 {label}
               </Text>
               {note !== null && (
-                <Text
-                  numberOfLines={1}
-                  className="text-center font-sans text-caption text-secondary"
-                >
+                <Text numberOfLines={1} variant="caption" tone="secondary" className="text-center">
                   {note}
                 </Text>
               )}

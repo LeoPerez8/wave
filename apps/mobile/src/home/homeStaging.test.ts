@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { homeItems, parseHomeArrangement, stagedMounts, type HomeItem } from "@wave/core";
 
-import { CELL } from "../catalog/grid.ts";
-import { SECTION_GAP, homeItemEstimate } from "./homeOpening.ts";
+import { CELL, grid as catalogGrid } from "../catalog/grid.ts";
+import { SECTION_GAP, homeItemEstimate, magicQueueGrid } from "./homeOpening.ts";
 
 /** A small phone: 411 dp wide, 800 dp tall, at the default text size. */
 const WIDTH = 411;
@@ -36,6 +36,15 @@ test("with YT Music off DJ draws nothing, so In your orbit mounts in the first f
 test("DJ's estimate is its gap above the card, and no height with YT Music off", () => {
   assert.equal(homeItemEstimate({ section: "dj" }, 1, WIDTH, true), SECTION_GAP + CELL * 21);
   assert.equal(homeItemEstimate({ section: "dj" }, 1, WIDTH, false), 0);
+});
+
+test("Discover's estimate has no heading: its gap, the Magic Queue's label line and its grid", () => {
+  // No "Discover" heading since #1696; the label line is as tall as its Refresh button (48 dp).
+  const tiles = magicQueueGrid(WIDTH - 2 * catalogGrid.margin, 1).height;
+  assert.equal(
+    homeItemEstimate({ section: "discover" }, 1, WIDTH, true),
+    SECTION_GAP + 48 + CELL + tiles,
+  );
 });
 
 test("sections that may draw nothing count no height, so the first frame never ends short", () => {
