@@ -572,7 +572,7 @@ describe("what Home lists", () => {
     assert.deepEqual(homeIndexEntries(["favorites"], {}), []);
   });
 
-  test("Recently added and Most played are counted index rows with pages", () => {
+  test("Recently added and Most played are index rows; Recently added shows its count", () => {
     const ids = ["recently-added", "most-played"] as const;
     assert.deepEqual(
       ids.map(homeSectionForm),
@@ -580,7 +580,7 @@ describe("what Home lists", () => {
     );
     assert.deepEqual(homeIndexEntries(ids, { "recently-added": 12, "most-played": 10 }), [
       { id: "recently-added", count: 12 },
-      { id: "most-played", count: 10 },
+      { id: "most-played", count: undefined },
     ]);
     assert.deepEqual(homeIndexEntries(ids, { "recently-added": 0, "most-played": 0 }), []);
   });

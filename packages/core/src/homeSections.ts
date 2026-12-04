@@ -135,7 +135,6 @@ export interface HomeIndexEntry {
  */
 const COUNTED_INDEX_SECTIONS: ReadonlySet<HomeSectionId> = new Set([
   "recently-added",
-  "most-played",
   "favorites",
 ]);
 

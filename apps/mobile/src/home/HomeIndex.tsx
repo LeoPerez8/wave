@@ -32,9 +32,7 @@ export const HomeIndex = memo(function HomeIndex({
   const ranking = useMostPlayedOfAllTime();
   const counts = useLibraryCounts();
   const entries = homeIndexEntries(ids, {
-    ...(home.recentlyAdded === undefined
-      ? {}
-      : { "recently-added": home.recentlyAdded.length }),
+    ...(counts?.albums === undefined ? {} : { "recently-added": counts.albums }),
     ...(home.mostPlayed === undefined ? {} : { "most-played": home.mostPlayed.length }),
     ...(ranking === undefined
       ? {}
