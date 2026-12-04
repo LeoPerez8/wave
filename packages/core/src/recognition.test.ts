@@ -236,7 +236,7 @@ test("a Genius result menu reads its entries in the app language", () => {
   const portuguese = geniusLyricsResultActionLabels(catalogueOf("pt-BR"));
   assert.equal(portuguese.openInGenius, "Abrir no Genius");
   assert.equal(portuguese.play, "Reproduzir");
-  assert.equal(portuguese.goToAlbum, "Ir para o Álbum");
+  assert.equal(portuguese.goToAlbum, "Ir para o álbum");
   assert.equal(english.favorite, "Favorite");
   assert.equal(english.unfavorite, "Remove from Favorites");
   assert.equal(portuguese.favorite, "Favoritar");

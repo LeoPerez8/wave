@@ -89,6 +89,13 @@ export const libraryEn = {
   albumCount: (count: number): string =>
     plural("en", count, { one: `${n(count)} album`, other: `${n(count)} albums` }),
   minutes: (count: number): string => `${n(count)} min`,
+  /** An album tile's TalkBack line: "1975, 9 songs, 41 minutes" (the year only when known). */
+  albumTileLabel: (year: number | undefined, songs: number, minutes: number): string =>
+    [
+      ...(year === undefined ? [] : [String(year)]),
+      plural("en", songs, { one: `${n(songs)} song`, other: `${n(songs)} songs` }),
+      plural("en", minutes, { one: `${n(minutes)} minute`, other: `${n(minutes)} minutes` }),
+    ].join(", "),
   /** A list an hour or longer ("36 h 43 min"); Core's `listDuration` picks it. */
   hours: (hours: number, minutes: number): string =>
     minutes === 0 ? `${n(hours)} h` : `${n(hours)} h ${n(minutes)} min`,

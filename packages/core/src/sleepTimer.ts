@@ -92,9 +92,9 @@ export const sleepTimerEntryLabel = (
   if (timer === null) return name;
   const left =
     timer.type === "endOfQueue"
-      ? catalogue.playbackText.endOfQueue2
+      ? catalogue.playbackText.endOfQueue
       : timer.type === "endOfTrack"
-        ? catalogue.playbackText.endOfTrack2
+        ? catalogue.playbackText.endOfTrack
         : formatSleepRemaining(Math.max(0, timer.endsAt - now));
   return catalogue.itemActions.sleepTimerIs(left);
 };

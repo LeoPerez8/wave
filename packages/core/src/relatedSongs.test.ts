@@ -297,7 +297,7 @@ describe("a related song's + button", () => {
     );
     assert.equal(
       catalogueOf("pt-BR").playbackText.addValueToQueue("Get Lucky"),
-      "Adicionar à Fila, Get Lucky",
+      "Adicionar à fila, Get Lucky",
     );
   });
 });

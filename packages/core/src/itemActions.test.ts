@@ -1446,9 +1446,9 @@ test("YouTube Music off removes Magic Queue from every Library seed menu", () =>
 describe("menu labels in Portuguese", () => {
   test("every entry has the glossary's Portuguese, and bar captions stay short", () => {
     const { labels } = catalogueOf("pt-BR").itemActions;
-    assert.equal(labels.playNext, "Reproduzir a Seguir");
-    assert.equal(labels.addToPlaylist, "Adicionar à Playlist");
-    assert.equal(labels.goToAlbum, "Ir para o Álbum");
+    assert.equal(labels.playNext, "Reproduzir a seguir");
+    assert.equal(labels.addToPlaylist, "Adicionar à playlist");
+    assert.equal(labels.goToAlbum, "Ir para o álbum");
     assert.equal(labels.removeFromLibrary, "Remover da Biblioteca");
     assert.equal(actionBarLabel("removeFromPlaylist", "pt-BR"), "Remover");
     assert.equal(actionBarLabel("unfavorite", "pt-BR"), "Des\u00adfavoritar");
@@ -1477,7 +1477,7 @@ describe("Release Date", () => {
 
   test("says so in both languages", () => {
     assert.equal(ITEM_ACTION_LABELS.releaseDate, "Release Date");
-    assert.equal(catalogueOf("pt-BR").itemActions.labels.releaseDate, "Data de Lançamento");
+    assert.equal(catalogueOf("pt-BR").itemActions.labels.releaseDate, "Data de lançamento");
     // With the date the song has, as precise as it's known (`formatReleaseDate`).
     assert.equal(
       catalogueOf("en").itemActions.releaseDateIs("June 1985"),
@@ -1485,7 +1485,7 @@ describe("Release Date", () => {
     );
     assert.equal(
       catalogueOf("pt-BR").itemActions.releaseDateIs("junho de 1985"),
-      "Data de Lançamento · junho de 1985",
+      "Data de lançamento · junho de 1985",
     );
   });
 });

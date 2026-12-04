@@ -32,12 +32,12 @@ export const songDeletionPtBr: typeof songDeletionEn = {
     failed: "Não foi possível apagar o arquivo.",
   },
   couldntDeleteSong: (title) => `Não foi possível apagar “${title}”`,
-  songStays: "A música continua na sua biblioteca.",
+  songStays: "A música continua na sua Biblioteca.",
   couldntDeleteSongs: (failed, attempted) =>
     `Não foi possível apagar ${n(failed)} de ${n(attempted)} músicas`,
-  oneStays: "Ela continua na sua biblioteca.",
-  severalStay: "Elas continuam na sua biblioteca.",
+  oneStays: "Ela continua na sua Biblioteca.",
+  severalStay: "Elas continuam na sua Biblioteca.",
   more: (count) => `E mais ${n(count)}.`,
   couldntRemoveSongs: "Não foi possível remover as músicas",
-  couldntUpdateLibrary: "Não foi possível atualizar a biblioteca",
+  couldntUpdateLibrary: "Não foi possível atualizar a Biblioteca",
 };

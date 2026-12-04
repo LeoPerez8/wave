@@ -19,7 +19,7 @@ test("native defaults stay in sync with the typed catalogue", () => {
 
 test("prebuild supplies Portuguese shortcut and notification resources and English defaults", () => {
   const files = nativeTextResources();
-  assert.match(files["values-pt/wave_text.xml"]!, />Reconhecer Música</);
+  assert.match(files["values-pt/wave_text.xml"]!, />Reconhecer música</);
   assert.match(files["values-pt/wave_text.xml"]!, />Importar para o Wave</);
   assert.match(files["values-pt/wave_text.xml"]!, />Salvando na Biblioteca</);
   assert.match(files["values/wave_text.xml"]!, />Import to Wave</);
