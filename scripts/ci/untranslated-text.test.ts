@@ -6,6 +6,18 @@ import { findUntranslatedText } from "./untranslated-text.mjs";
 const fixture = (name: string) =>
   readFileSync(new URL(`./fixtures/untranslated-text/${name}.txt`, import.meta.url), "utf8");
 
+test("web platform files and canvas stand-ins must use catalogue text too", () => {
+  assert.equal(
+    findUntranslatedText("apps/mobile/src/canvas/View.web.tsx", "<Text>Play song</Text>").length,
+    1,
+  );
+  assert.equal(
+    findUntranslatedText("apps/mobile/src/canvas/native.web.ts", 'showMessage("Could not play");')
+      .length,
+    1,
+  );
+});
+
 test("reports literal Text children, accessibility text and interpolated toasts with locations", () => {
   assert.deepEqual(
     findUntranslatedText("apps/mobile/src/example.tsx", fixture("visible.tsx")).map(

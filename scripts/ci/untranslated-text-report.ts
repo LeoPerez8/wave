@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { findUntranslatedText, isTextSource, type TextFinding } from "./untranslated-text.mjs";
 
@@ -9,8 +9,13 @@ const root = new URL("../../", import.meta.url);
 
 function collectTextFindings(scope: string, path = ""): TextFinding[] {
   const folder = new URL(`${scope}/`, root);
-  return readdirSync(folder, { recursive: true, encoding: "utf8" })
-    .map((name) => `${scope}/${name.replaceAll("\\", "/")}`)
+  const source = new URL(scope, root);
+  const files = statSync(source).isFile()
+    ? [scope]
+    : readdirSync(folder, { recursive: true, encoding: "utf8" }).map(
+        (name) => `${scope}/${name.replaceAll("\\", "/")}`,
+      );
+  return files
     .filter((file) => isTextSource(file) && file.startsWith(path))
     .toSorted()
     .flatMap((file) => findUntranslatedText(file, readFileSync(new URL(file, root), "utf8")));
