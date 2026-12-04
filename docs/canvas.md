@@ -1,0 +1,239 @@
+# The canvas
+
+The canvas runs Wave's real screens and components in a desktop browser, at a phone's size, on
+the owner's own Library. It works like a live Figma that can't go stale, because it is the app's
+own code. A design proposal is a code change on a branch, seen with hot reload. Impeccable and
+other agents critique a screen by opening its URL in a browser preview (screenshot plus DOM).
+
+It replaces the Design preview (`wave://design-preview`), which drew a few cards over a synthetic
+Library inside the app.
+
+This file is both the spec and the guide for agents. `docs/spec.md` › Canvas points here.
+
+## Problem
+
+- The Design preview covers eight states on four shelves. Every other screen can only be judged
+  on a phone, after a merge and a `ti` release, or in a local debug build.
+- Its synthetic Library looks nothing like a real one: no long Libraries, real names, real covers
+  or real history. It keeps its own fixtures and hooks in fourteen app files.
+- Impeccable can't see the app, so critiques work from source and owner screenshots.
+
+## How it works
+
+- **Expo web.** `apps/mobile` builds for web too (`platforms: ["android", "web"]`, Metro bundler,
+  react-native-web). The canvas is that web build, run only from the dev server. Nothing ships to
+  phones, and the APK and bundles are unchanged.
+- **Web stand-ins.** What exists only on the phone has a web stand-in under
+  `apps/mobile/src/canvas/`, reached only through Metro's web resolution:
+  - the SQLite driver, as sql.js over the snapshot (`src/library/sqliteDriver.web.ts`);
+  - the `expo-sqlite` key-value store, as an in-memory map;
+  - Wave's native modules (`requireNativeModule`): their synchronous methods answer null or a
+    fixed value, the others resolve null;
+  - the native player, a fake one that plays the snapshot's saved queue;
+  - native views: WaveGlass is drawn as a CSS blur;
+  - `react-native-worklets`' `createSynchronizable`;
+  - react-native-web's style preprocessing, which learns React Native's structured
+    `backgroundImage` gradients;
+  - browser timer bindings and the accessibility calls react-native-web lacks.
+
+  Each stand-in is thin glue. Every decision lives in Core.
+- **Metro rules, web only.**
+  - A relative `./x.ts` import resolves to `./x.web.ts` when that file exists. Wave imports with
+    explicit extensions, and Metro skips platform files for those.
+  - App files under `src/` get the stand-ins for `expo` and `react-native-worklets`.
+  - `expo-sqlite/kv-store` resolves to the in-memory store.
+  - uniwind's InputAccessoryView wrapper is bypassed on web, because it makes an import cycle.
+  - Android resolution is untouched. A guard fails when an Android bundle reaches any file under
+    `src/canvas/` or any `.web.ts` file.
+- **Skia.** `index.web.ts` waits for `LoadSkiaWeb` (CanvasKit, from `canvaskit-wasm`, which
+  `@shopify/react-native-skia` already brings) and for the snapshot. Only then does it start
+  expo-router. Every screen can use Skia, including Share lyrics, Share song and the colour
+  picker.
+- **Boot.** `index.web.ts` then does the following, in order:
+  1. reads the URL's variant parameters (Core's `canvasParams`);
+  2. sets the language, theme, font scale and device frame;
+  3. loads Inter;
+  4. opens the database;
+  5. starts expo-router at the URL's route;
+  6. runs its `?state=` scenario, if any.
+
+  A boot error shows in the frame as text, so an agent sees it in a screenshot.
+- **Dev noise.** LogBox is off: warnings go to the browser console only. A real error still shows
+  in the frame.
+
+## Running it
+
+```sh
+pnpm --filter @wave/mobile canvas:snapshot   # copy the desktop app's Library (once, or to refresh)
+pnpm --filter @wave/mobile canvas            # dev server on http://localhost:8099
+pnpm --filter @wave/mobile canvas --port 8100  # a second worktree, for comparing
+```
+
+### The snapshot
+
+`canvas:snapshot` copies the desktop app's database, which is signed in to the owner's Wave
+account, so it holds their account songs, playlists, play history, follows and saved queue.
+
+- **Source.** It reads `%APPDATA%\Wave\wave.db` on Windows, the desktop app's path on other
+  systems, or `--from <path>`. It fails with a message naming the path when there is no file. It
+  copies through SQLite's backup, so a running desktop app doesn't matter.
+- **Migrations.** It runs the phone's current migrations on the copy, so the copy matches the
+  branch's schema.
+- **Other files.** It copies `sql-wasm.wasm`, CanvasKit's wasm and the Inter fonts beside the
+  database.
+- **Date.** It writes the copy's date to `snapshot.json`.
+- **Location.** Everything goes in `apps/mobile/public/canvas/data/`, which git ignores. The repo
+  is public, so the owner's Library is never committed. CI never sees it.
+- **Staleness.** Nothing refreshes the copy on its own. The gallery shows the copy's date and
+  warns when it is more than 7 days old.
+
+### Covers
+
+The snapshot's songs have no files, so covers come the way the phone gets them: the app's own
+online lookup (`@wave/client/artworkLookup`). The browser can't call those providers directly, so
+the dev server proxies the lookup. Covers are cached on disk in `apps/mobile/.canvas-cache/`
+(ignored by git), so a reload doesn't fetch them again.
+
+## URLs
+
+A canvas URL is a real expo-router route plus parameters, all read once at boot. To change a
+parameter, reload.
+
+| Parameter     | Values                                                        | Default            |
+| ------------- | ------------------------------------------------------------- | ------------------ |
+| `state`       | a scenario's name (see below)                                 | none               |
+| `lang`        | `en`, `pt-BR`                                                 | `pt-BR`            |
+| `theme`       | `light`, `dark`                                               | `dark`             |
+| `fontScale`   | `0.85` to `2`                                                 | `1`                |
+| `device`      | `s24plus`, `xiaomi`                                           | `s24plus`          |
+| `db`          | `snapshot`, `empty` (a freshly migrated database: first run)  | `snapshot`         |
+| `hold`        | `reads` (database reads never answer: loading states)         | none               |
+
+An unknown parameter value, or an unknown scenario, shows an error in the frame. It never falls
+back silently.
+
+- **Device.** `device` sets the frame's size and simulated safe-area insets (status bar, gesture
+  bar), measured once from each phone with `adb`. The S24+ is the owner's phone. The Xiaomi is the
+  weak reference phone (`docs/agents/weak-phone.md`).
+- **Examples:**
+  - `http://localhost:8099/?lang=en&theme=light` is Home.
+  - `http://localhost:8099/library/songs?state=song-card-open` is a song's card open over its row.
+  - `http://localhost:8099/?db=empty` is a first run.
+
+### Scenarios
+
+A scenario is a named state on top of a route: a card open, a field focused, a sheet up. Scenarios
+live in one registry (`apps/mobile/src/canvas/scenarios.tsx`). Each entry gives:
+
+- its name;
+- a line on what it shows;
+- its route;
+- its target, given as a rule over the database (for example "the plain song with the longest
+  title"), which Core's `canvasTarget` applies to rows the canvas reads;
+- `open`, which calls the same function a tap calls: `openItemCard`, `openSortMenu`,
+  `openSourceMenu`, `promptNewPlaylist` and the rest. When an opening needs the pressed element's
+  rectangle, the scenario measures the real element on screen.
+
+Scenarios never add hooks to app components. Core's `canvasScenarios` validates the registry:
+names are unique and kebab-case, and every entry has a route and a line.
+
+To add one: add an entry to the registry, add its rule to Core with a test when it needs a new
+one, and open its URL.
+
+### The gallery
+
+`http://localhost:8099/canvas/` is a static page (`apps/mobile/public/canvas/index.html`) that
+shows every scenario as an iframe at the chosen device's size.
+
+- **Variants.** One set of variant controls reloads every frame.
+- **Comparing.** `?compare=<port>` puts each frame next to the same URL on another port. This
+  compares `main` and a branch live, one dev server per worktree.
+- **Snapshot date.** It shows the snapshot's date and warns when the copy is more than 7 days old.
+
+Agents use single-frame URLs, not the gallery.
+
+## Fidelity: what differs from the phone
+
+The canvas is close, not exact. Judge these on a phone:
+
+- **Glass** is a CSS `backdrop-filter` blur with the tint, not the AGSL shader.
+- **Animations.** UI-thread (Reanimated) animations run on the JS thread. Timing and smoothness
+  are not the phone's.
+- **Gestures.** There is no haptics, no predictive Back and no system Back gesture. The mouse
+  stands in for the finger.
+- **Safe-area insets** are simulated from the device profile. The phone's own cut-outs are not
+  drawn.
+- **Text.** Font rendering, line breaking and Android's font scale steps can differ by a pixel or
+  a line.
+- **Playback.** Nothing plays. The fake player holds the saved queue at a fixed position. The
+  Magic Queue, YT Music, the mixes and anything else that needs a native service show their
+  error or empty states.
+- **Performance.** Speed on the canvas means nothing about the phones. Measure on the Xiaomi
+  (`docs/agents/weak-phone.md`).
+
+## Text
+
+The canvas adds no UI text. Its stand-ins and scenarios have none, and their log lines take
+`// not UI text: <why>`. The untranslated-text check also scans `.web.ts` and `.web.tsx` files,
+and nothing under `src/canvas/` is in `TEXT_ALLOWLIST`. The gallery is a static page outside the
+app and outside the check.
+
+## Core
+
+Core's `canvas.ts` holds the canvas's decisions, tested with `node:test`:
+
+- **`canvasParams(search)`** reads and validates the URL's parameters, giving defaults or the
+  error to show.
+- **`canvasDevice(name)`** gives the frame size and insets of `s24plus` and `xiaomi`.
+- **`canvasScenarios(entries)`** validates the registry and finds a scenario by name.
+- **`canvasTarget(rule, rows)`** picks the target row for a scenario's rule from plain rows:
+  longest title, plain song, a playing one and the rest.
+- **`applyPlayerSync(items, index, steps)`** is the fake player's list: it applies the player's
+  `SyncStep`s to a plain list.
+
+`designPreview.ts` goes with the Design preview.
+
+## CI
+
+The `mobile.yml` checks job runs these steps:
+
+1. **Web export.** `expo export --platform web` proves the web build still compiles.
+2. **Smoke test.** It serves the export, opens every registered scenario at the default variants
+   on an empty migrated database with a headless browser, and fails on a boot error or an
+   uncaught error.
+3. **Bundle guard.** It checks that no file under `src/canvas/` and no `.web.ts` file is in the
+   Android bundle.
+
+CI never sees the owner's data. It renders against the empty database, and a scenario whose rule
+finds no row there shows its route without the state. That still passes.
+
+## For agents and Impeccable
+
+1. Start the canvas in your worktree (`pnpm --filter @wave/mobile canvas --port <free port>`),
+   with a snapshot in place.
+2. Open the scenario's URL in the browser preview at the device's size, and take a screenshot.
+   Read the DOM for structure.
+3. Critique against `apps/mobile/DESIGN.md` and the spec. Check the divergences above before
+   calling something a defect.
+4. Compare with `main` by running a second canvas from a `main` worktree on another port and
+   opening the gallery with `?compare=<port>`.
+5. A ticket that changes a screen adds or updates that screen's scenarios.
+
+## Coverage
+
+The first version covers:
+
+- **The Design preview's states,** now on real data:
+  - `song-card-open`
+  - `song-card-open-long-title`
+  - `album-card-open`
+  - `sort-card-open`
+  - `import-playlists-card-open`
+  - `new-playlist-prompt-open`
+  - `search-field` (empty, filled and focused)
+  - `kind-cards`
+- **Screens:** Home, Now Playing, the Library's pages, Playlists, Search, an album, an artist, a
+  playlist and Settings.
+- **The Skia screens:** Share lyrics, Share song and the colour picker.
+
+After that, each ticket that changes a screen adds its scenarios.
