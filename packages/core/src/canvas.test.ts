@@ -217,7 +217,10 @@ describe("canvasManifest", () => {
       shows: "A song's card.",
       open: () => undefined,
     };
-    const manifest = canvasManifest([withOpener, { name: "search", route: "/search", shows: "Search." }]);
+    const manifest = canvasManifest([
+      withOpener,
+      { name: "search", route: "/search", shows: "Search." },
+    ]);
     assert.deepEqual(manifest.scenarios, [
       { name: "song-card-open", route: "/library/songs", shows: "A song's card." },
       { name: "search", route: "/search", shows: "Search." },
