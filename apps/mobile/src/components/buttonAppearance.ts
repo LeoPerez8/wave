@@ -40,7 +40,7 @@ export function iconButtonAppearance({
   return { color: disabled ? disabledTone : INK[tone], size, iconSize, strokeWidth, haptic, depth };
 }
 
-export type TextButtonVariant = "text" | "pill" | "segment";
+export type TextButtonVariant = "text" | "pill";
 
 export function textButtonAppearance({
   variant = "text",
@@ -54,15 +54,7 @@ export function textButtonAppearance({
   selected?: boolean;
 } = {}): { color: ThemeColor; background: ThemeColor | null } {
   return {
-    color: disabled
-      ? "secondary"
-      : variant === "pill" && selected
-        ? "on-accent"
-        : variant === "segment"
-          ? selected
-            ? "foreground"
-            : "secondary"
-          : INK[tone],
+    color: disabled ? "secondary" : variant === "pill" && selected ? "on-accent" : INK[tone],
     background: (variant === "pill" ? (selected ? "accent" : "fill") : null) as ThemeColor | null,
   };
 }

@@ -1,10 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import {
-  iconButtonAppearance,
-  textButtonAppearance,
-} from "./buttonAppearance.ts";
+import { iconButtonAppearance, textButtonAppearance } from "./buttonAppearance.ts";
 
 test("icon defaults keep the 48dp accent target and disabled tertiary glyph", () => {
   assert.deepEqual(iconButtonAppearance(), {
@@ -44,12 +41,10 @@ test("text actions take their tone's ink, and disabled actions the secondary", (
   assert.equal(textButtonAppearance({ disabled: true }).color, "secondary");
 });
 
-test("choice pills and period segments keep their selected ink and fill", () => {
+test("choice pills keep their selected ink and fill", () => {
   assert.equal(textButtonAppearance({ variant: "pill", selected: true }).background, "accent");
   assert.equal(textButtonAppearance({ variant: "pill", selected: true }).color, "on-accent");
   assert.equal(textButtonAppearance({ variant: "pill" }).background, "fill");
-  assert.equal(textButtonAppearance({ variant: "segment", selected: true }).color, "foreground");
-  assert.equal(textButtonAppearance({ variant: "segment" }).color, "secondary");
 });
 
 test("every text button presses through Press, never a bare Pressable (#1682)", () => {

@@ -1,5 +1,5 @@
 import type { ComponentProps, ReactNode } from "react";
-import { Text, View, type TextProps } from "react-native";
+import { Text, type TextProps } from "react-native";
 
 import { CELL } from "@/catalog/grid";
 import { Press } from "@/motion/Press";
@@ -40,14 +40,9 @@ export function TextButton({
   ...press
 }: TextButtonProps) {
   const look = textButtonAppearance({ variant, tone, disabled, selected });
-  const [color, background, accent] = useThemeColor([
-    look.color,
-    look.background ?? "fill",
-    "accent",
-  ]);
-  const segment = variant === "segment";
+  const [color, background] = useThemeColor([look.color, look.background ?? "fill"]);
   const baseStyle = [
-    { minHeight: 48, minWidth: segment ? 0 : 48, justifyContent: "center" as const },
+    { minHeight: 48, minWidth: 48, justifyContent: "center" as const },
     opensMenu && MENU_INSET,
     variant === "pill" && {
       borderRadius: 24,
@@ -57,32 +52,17 @@ export function TextButton({
     style,
   ];
   const content = (typeof children === "function" ? children(color) : children) ?? (
-    <>
-      <Text
-        {...labelProps}
-        numberOfLines={segment ? 1 : labelProps?.numberOfLines}
-        className={
-          labelProps?.className ??
-          `font-sans text-body ${segment ? (selected ? "font-semibold" : "") : "font-medium"}`
-        }
-        style={[{ color }, labelProps?.style]}
-      >
-        {label}
-      </Text>
-      {segment && (
-        <View
-          style={{
-            height: 2,
-            marginTop: CELL / 2,
-            backgroundColor: selected ? accent : "transparent",
-          }}
-        />
-      )}
-    </>
+    <Text
+      {...labelProps}
+      className={labelProps?.className ?? "font-sans text-body font-medium"}
+      style={[{ color }, labelProps?.style]}
+    >
+      {label}
+    </Text>
   );
   const state = {
     disabled,
-    ...(segment || variant === "pill" ? { selected } : {}),
+    ...(variant === "pill" ? { selected } : {}),
     ...accessibilityState,
   };
   return (
