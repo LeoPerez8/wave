@@ -1,3 +1,4 @@
+import { largeCoverRadius } from "@wave/core";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import {
   LISTENING_WAVE,
@@ -337,7 +338,11 @@ function RecognizeCard({
         </View>
         <View className="flex-row items-center" style={{ gap: CELL * 1.5 }}>
           {view.cover && (
-            <Artwork uri={view.coverUrl ?? undefined} size={COVER} radius={CELL / 2} />
+            <Artwork
+              uri={view.coverUrl ?? undefined}
+              size={COVER}
+              radius={largeCoverRadius(COVER)}
+            />
           )}
           <View className="flex-1" style={{ gap: CELL / 2 }}>
             <Text

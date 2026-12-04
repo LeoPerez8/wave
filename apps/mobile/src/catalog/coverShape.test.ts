@@ -1,0 +1,104 @@
+/// <reference types="node" />
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { join, relative } from "node:path";
+import { describe, test } from "node:test";
+
+const root = join(import.meta.dirname, "..");
+
+const sources = (dir: string): string[] =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) return sources(path);
+    return entry.name.endsWith(".tsx") ? [path] : [];
+  });
+
+const files = new Map(
+  sources(root).map((path) => [
+    relative(root, path).replaceAll("\\", "/"),
+    readFileSync(path, "utf8"),
+  ]),
+);
+
+const read = (path: string): string => {
+  const text = files.get(path);
+  assert.ok(text !== undefined, `${path} exists`);
+  return text;
+};
+
+/** The props of each `<Name …/>` in [text], braces balanced so arrow functions don't end it early. */
+const elements = (text: string, name: string): string[] => {
+  const found: string[] = [];
+  const open = new RegExp(`<${name}[\\s/>]`, "g");
+  for (const match of text.matchAll(open)) {
+    let depth = 0;
+    let end = match.index + match[0].length;
+    for (; end < text.length; end++) {
+      const char = text[end];
+      if (char === "{") depth++;
+      else if (char === "}") depth--;
+      else if (depth === 0 && char === ">") break;
+    }
+    found.push(text.slice(match.index, end + 1));
+  }
+  return found;
+};
+
+/** A cover's corner drawn from Core's radius tokens: a role, a large cover's proportion, or the mini player's concentric corner. */
+const TOKEN = /\bradius=\{(RADIUS\.\w+|largeCoverRadius\([^}]*\)|radius|ART_RADIUS)\}/;
+
+/** Covers whose corner isn't a Library cover's role, each with its reason. */
+const EXEMPT: Record<string, string> = {
+  "catalog/Mosaic.tsx": "A mosaic's four cells are square; the mosaic clips them to its corner.",
+  "stats/RecapStories.tsx": "Recap draws its own corner (DESIGN.md, Recap), not a Library cover's.",
+};
+
+const COVERS = ["Artwork", "Mosaic", "StackedMosaic", "SongCover"];
+
+describe("cover shape", () => {
+  test("every cover takes its corner from the radius tokens", () => {
+    const square: string[] = [];
+    for (const [path, text] of files) {
+      if (path in EXEMPT) continue;
+      for (const name of COVERS)
+        for (const element of elements(text, name))
+          if (!TOKEN.test(element)) square.push(`${path}: ${element.replace(/\s+/g, " ")}`);
+    }
+    assert.deepEqual(square, []);
+  });
+
+  test("large heads round in proportion to their side", () => {
+    for (const path of [
+      "app/library/album/[id].tsx",
+      "app/library/playlist/[id].tsx",
+      "ytmusic/YtSongList.tsx",
+      "recognize/RecognizeCard.tsx",
+    ])
+      assert.match(read(path), /largeCoverRadius\(/, path);
+  });
+
+  test("Now Playing's artwork rounds in proportion, and its paused step-back scales the corner with it", () => {
+    const player = read("nowPlaying/PlayerView.tsx");
+    assert.match(player, /borderRadius: largeCoverRadius\(size\)/);
+    assert.match(player, /overflow: "hidden"/);
+  });
+
+  test("row covers take the row corner, a playlist row's mosaic the badge corner", () => {
+    assert.match(
+      read("songs/SongRow.tsx"),
+      /<Artwork uri=\{props\.artworkUri\} size=\{CELL \* 5\} radius=\{RADIUS\.row\}/,
+    );
+    assert.match(read("catalog/PlaylistEntry.tsx"), /<Mosaic[^>]*radius=\{RADIUS\.badge\}/);
+    assert.match(read("catalog/cards/PlaylistCard.tsx"), /radius=\{RADIUS\.badge\}/);
+  });
+
+  test("the YT Music artist page draws its shelves with the Library artist page's album card", () => {
+    const yt = read("app/library/yt-artist/[id].tsx");
+    const library = read("app/library/artist/[id].tsx");
+    for (const card of ["LibraryAlbumCard", "YtReleaseCard"]) {
+      assert.match(library, new RegExp(`<${card}\\b`));
+      assert.match(yt, new RegExp(`<${card}\\b`));
+    }
+    assert.doesNotMatch(yt, /AlbumTile|YtReleaseTile/);
+  });
+});

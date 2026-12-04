@@ -1,4 +1,4 @@
-import { DISABLED_COVER_OPACITY, disabledTone } from "@wave/core";
+import { DISABLED_COVER_OPACITY, disabledTone, RADIUS } from "@wave/core";
 import { View } from "react-native";
 
 import { Artwork } from "@/catalog/Artwork";
@@ -57,7 +57,7 @@ export function ArtworkRow({
         {selecting && <CheckCell checked={checked} />}
         {rank !== undefined && <RankNumber rank={rank.number} top={rank.top && !unavailable} />}
         <View style={unavailable ? UNAVAILABLE_PICTURE : undefined}>
-          <Artwork uri={artworkUri} size={THUMB} />
+          <Artwork uri={artworkUri} size={THUMB} radius={RADIUS.row} />
         </View>
         <View className="flex-1">
           <Text

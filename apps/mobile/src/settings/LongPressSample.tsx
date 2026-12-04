@@ -1,3 +1,4 @@
+import { RADIUS } from "@wave/core";
 import { currentLocalisation } from "@/localisation/localisation";
 import { useLocalisation } from "@/localisation/localisation";
 import {
@@ -47,7 +48,7 @@ function SampleMenu({ close }: { close: () => void }) {
   return (
     <>
       <CardHeading>
-        <Artwork uri={undefined} size={CELL * 5} />
+        <Artwork uri={undefined} size={CELL * 5} radius={RADIUS.row} />
         <CardHeadingLines title={strings.settings.sampleSong} subtitle="Wave" />
       </CardHeading>
       <MenuChoices

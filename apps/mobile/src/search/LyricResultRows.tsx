@@ -1,3 +1,4 @@
+import { RADIUS } from "@wave/core";
 import type { GeniusLyricsHit } from "@wave/core";
 import { joinArtists } from "@wave/core";
 import { ActivityIndicator, Pressable, View } from "react-native";
@@ -64,7 +65,7 @@ export function LyricResultRow({
       }
       onLongPress={selecting ? ignore : () => openMixedSongActions(song)}
     >
-      <Artwork uri={artwork} size={CELL * 5} />
+      <Artwork uri={artwork} size={CELL * 5} radius={RADIUS.row} />
       <View className="flex-1">
         <Text numberOfLines={1} variant="body" weight={500}>
           {title}
@@ -119,7 +120,7 @@ export function GeniusLyricResultRow({
       }
       onLongPress={selecting ? ignore : () => openGeniusHitActions(hit)}
     >
-      <Artwork uri={hit.artworkUrl ?? undefined} size={CELL * 5} />
+      <Artwork uri={hit.artworkUrl ?? undefined} size={CELL * 5} radius={RADIUS.row} />
       <View className="flex-1">
         <Text numberOfLines={1} variant="body" weight={500}>
           {hit.title}

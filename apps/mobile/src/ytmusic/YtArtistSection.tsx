@@ -5,9 +5,7 @@ import {
   type YtArtistSectionNote,
 } from "@wave/core";
 
-import { AlbumTile } from "@/catalog/AlbumTile";
 import { AlbumCard } from "@/catalog/cards/AlbumCard";
-import { useLocalisation } from "@/localisation/localisation";
 import { selectableRow } from "@/selection/selectableRow";
 import type { ListSelection } from "@/selection/useListSelection";
 
@@ -35,52 +33,6 @@ export const ytArtistNote = (
       return library.noAnswerTapOnline;
   }
 };
-
-/**
- * An artist's release on YouTube Music that the Library doesn't have, as a
- * tile among their Library albums: its year, opening the YT Music album page,
- * with the album menu on long-press. Releases and songs check together.
- */
-export function YtReleaseTile({
-  album,
-  kind,
-  size,
-  selection,
-}: {
-  album: YtArtistAlbum;
-  kind: "albums" | "singles";
-  size: number;
-  selection: ListSelection<YtArtistAlbum>;
-}) {
-  const { strings } = useLocalisation();
-  const line = joinArtists(album.artists);
-  const head = { title: album.title, line, artworkUrl: album.artworkUrl };
-  // A tile's furniture line when YouTube Music gives no year.
-  const undated = kind === "albums" ? strings.library.album : strings.library.single;
-  return (
-    <AlbumTile
-      album={{
-        id: album.browseId,
-        title: album.title,
-        albumArtist: line,
-        trackCount: 0,
-        durationMs: 0,
-        artworkUri: album.artworkUrl ?? undefined,
-      }}
-      size={size}
-      detail={album.year === null ? undated : String(album.year)}
-      {...selectableRow(
-        album,
-        selection,
-        () => openYtAlbum(album.browseId, head),
-        (options) => openYtAlbumActions({ browseId: album.browseId, ...head }, options),
-        undefined,
-        // Its menu reads the album's page first: not on a tap (#1645).
-        false,
-      )}
-    />
-  );
-}
 
 /**
  * An artist's release on YouTube Music that the Library doesn't have, as an

@@ -1,3 +1,4 @@
+import { RADIUS } from "@wave/core";
 import { LibraryStore } from "@/library/LibraryStore";
 
 import { appRuntime } from "@/library/runtime";
@@ -716,7 +717,9 @@ function MenuCard({
     <>
       {head !== undefined && (
         <CardHeading always={alwaysHeading}>
-          {head.covers !== undefined && <Mosaic paths={head.covers} size={CELL * 5} />}
+          {head.covers !== undefined && (
+            <Mosaic paths={head.covers} size={CELL * 5} radius={RADIUS.badge} />
+          )}
           {head.artist !== undefined && <ArtistImage artist={head.artist} size={CELL * 5} />}
           <CardHeadingLines title={head.title} subtitle={head.subtitle} />
         </CardHeading>
