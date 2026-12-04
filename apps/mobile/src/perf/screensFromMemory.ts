@@ -96,6 +96,7 @@ export const MEMORY_SOURCES: Record<string, InMemory> = {
   // Kept on the phone as last built or read, and read from storage in the first frame.
   "home/discoverMixes.ts#useDiscoverMixes": { kind: "store" },
   "home/communityPlaylists.ts#useCommunityPlaylists": { kind: "store" },
+  "home/communityPlaylists.ts#useKeptCommunityPlaylists": { kind: "store" },
   "home/useHomeFollow.ts#useHomeFollow": { kind: "store" },
 };
 
@@ -221,6 +222,19 @@ export const SCREENS_FROM_MEMORY: Record<string, ScreenFromMemory> = {
       "stats/hooks.ts#useTopAlbums",
       "stats/hooks.ts#useTopArtists",
     ],
+  },
+  // Home's index rows' pages (#1699), drawn from what Home draws them from.
+  "app/library/home/in-your-orbit.tsx": {
+    via: ["home/HomeSectionPages.tsx"],
+    draws: ["home/inYourOrbit.ts#useInYourOrbit"],
+  },
+  "app/library/home/from-your-library.tsx": {
+    via: ["home/HomeSectionPages.tsx"],
+    draws: ["home/fromYourLibrary.ts#useFromYourLibrary"],
+  },
+  "app/library/home/community-playlists.tsx": {
+    via: ["home/HomeSectionPages.tsx"],
+    draws: ["home/communityPlaylists.ts#useKeptCommunityPlaylists"],
   },
   "app/dj.tsx": { via: ["dj/DjScreen.tsx"], draws: ["dj/DjScreen.tsx#useDjGrid"] },
   "app/music-folders.tsx": {

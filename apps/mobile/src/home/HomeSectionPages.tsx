@@ -12,7 +12,7 @@ import { HeldScrollView } from "@/motion/HeldScrollLock";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
 import { type HomeSelection, useHomeSelection } from "@/selection/useHomeSelection";
 
-import { useCommunityPlaylists } from "./communityPlaylists";
+import { useKeptCommunityPlaylists } from "./communityPlaylists";
 import { useFromYourLibrary } from "./fromYourLibrary";
 import { CommunityPlaylistTiles, FromYourLibraryTiles, InYourOrbitGrid } from "./HomeSection";
 import { useInYourOrbit } from "./inYourOrbit";
@@ -80,9 +80,12 @@ export function FromYourLibraryPage() {
   );
 }
 
-/** Community playlists' page: the kept playlists in two columns, each opening its YT Music page. */
+/**
+ * Community playlists' page: the kept playlists in two columns, each opening
+ * its YT Music page. Home, not the page, reads the list again when it's due.
+ */
 export function CommunityPlaylistsPage() {
-  const playlists = useCommunityPlaylists();
+  const playlists = useKeptCommunityPlaylists();
   return (
     <HomeSectionPage id="community-playlists" ready>
       {(selection) => (
