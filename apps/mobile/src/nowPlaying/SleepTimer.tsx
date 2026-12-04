@@ -1,7 +1,12 @@
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
+import IconClockEdit from "@tabler/icons-react-native/IconClockEdit";
+import IconClockHour4 from "@tabler/icons-react-native/IconClockHour4";
+import IconListNumbers from "@tabler/icons-react-native/IconListNumbers";
 import IconMinus from "@tabler/icons-react-native/IconMinus";
+import IconMusic from "@tabler/icons-react-native/IconMusic";
 import IconPlus from "@tabler/icons-react-native/IconPlus";
 import IconZzz from "@tabler/icons-react-native/IconZzz";
+import IconZzzOff from "@tabler/icons-react-native/IconZzzOff";
 import {
   CUSTOM_SLEEP_MINUTES,
   SLEEP_TIMER_PRESETS,
@@ -28,7 +33,6 @@ import { scheduleOnRN } from "react-native-worklets";
 import { withUniwind } from "uniwind";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
-import { EntryRow } from "@/catalog/EntryRow";
 import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { IconButton } from "@/components/IconButton";
@@ -36,8 +40,10 @@ import { TextButton } from "@/components/TextButton";
 import { Press } from "@/motion/Press";
 import { pressedRect } from "@/motion/pressedRect";
 import { CardEntries } from "@/overlay/CardEntries";
+import { MenuRow } from "@/overlay/MenuRow";
 import { useOverlayFlow } from "@/overlay/flow";
 import { openOverlay } from "@/overlay/overlay";
+import type { ActionIcon } from "@/playback/actionIcons";
 import { cancelSleepTimer, setSleepTimer } from "@/playback/actions";
 import { useRenderCount } from "@/perf/perf";
 import { positionState, sleepTimerState } from "@/playback/Player";
@@ -199,15 +205,28 @@ function SleepTimerMenu({ close }: { close: () => void }) {
     close();
   };
 
-  const entries: readonly { label: string; onPress: () => void }[] = [
+  // Each entry's icon says what it waits for: a clock, the song, the queue (the queue's own
+  // glyph); the Zzz stays on the button that opens the card, and Turn Off strikes it out.
+  const entries: readonly { label: string; icon: ActionIcon; onPress: () => void }[] = [
     ...SLEEP_TIMER_PRESETS.map((preset) => ({
       label: strings.playbackText.valueMinutes(preset),
+      icon: IconClockHour4,
       onPress: () => pick({ type: "minutes", minutes: preset }),
     })),
-    { label: strings.playbackText.custom, onPress: () => setCustom(true) },
-    { label: strings.playbackText.endOfTrack, onPress: () => pick({ type: "endOfTrack" }) },
-    { label: strings.playbackText.endOfQueue, onPress: () => pick({ type: "endOfQueue" }) },
-    ...(timer === null ? [] : [{ label: strings.playbackText.turnOffTimer, onPress: turnOff }]),
+    { label: strings.playbackText.custom, icon: IconClockEdit, onPress: () => setCustom(true) },
+    {
+      label: strings.playbackText.endOfTrack,
+      icon: IconMusic,
+      onPress: () => pick({ type: "endOfTrack" }),
+    },
+    {
+      label: strings.playbackText.endOfQueue,
+      icon: IconListNumbers,
+      onPress: () => pick({ type: "endOfQueue" }),
+    },
+    ...(timer === null
+      ? []
+      : [{ label: strings.playbackText.turnOffTimer, icon: IconZzzOff, onPress: turnOff }]),
   ];
 
   return (
@@ -266,8 +285,9 @@ function SleepTimerMenu({ close }: { close: () => void }) {
       ) : (
         <CardEntries>
           {entries.map((entry, index) => (
-            <EntryRow
+            <MenuRow
               key={entry.label}
+              icon={entry.icon}
               label={entry.label}
               onPress={entry.onPress}
               divider={entryDivider(index, entries.length, flow)}

@@ -3,7 +3,7 @@ import IconArrowsShuffle from "@tabler/icons-react-native/IconArrowsShuffle";
 import { entryDivider, shuffleLineShows, type ShuffleKind } from "@wave/core";
 import { View } from "react-native";
 
-import { EntryRow } from "@/catalog/EntryRow";
+import { MenuRow } from "@/overlay/MenuRow";
 import { EvenShuffleIcon } from "@/components/EvenShuffleIcon";
 import { SmartShuffleIcon } from "@/components/SmartShuffleIcon";
 import { pressedRect } from "@/motion/pressedRect";
@@ -127,7 +127,9 @@ function ShuffleMenu({ close, openedBefore }: { close: () => void; openedBefore:
     <CardEntries listRef={trackList}>
       {KINDS.map((kind, index) => (
         <View key={kind} ref={trackEntry(index)} collapsable={false}>
-          <EntryRow
+          <MenuRow
+            action="shuffle"
+            icon={SHUFFLES[kind].icon}
             label={SHUFFLES[kind].name}
             line={SHUFFLES[kind].line}
             lineShown={shuffleLineShows({ openedBefore, underFinger, index })}
