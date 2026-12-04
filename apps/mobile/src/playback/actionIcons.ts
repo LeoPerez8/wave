@@ -11,6 +11,7 @@ import IconDoorExit from "@tabler/icons-react-native/IconDoorExit";
 import IconDownload from "@tabler/icons-react-native/IconDownload";
 import IconExternalLink from "@tabler/icons-react-native/IconExternalLink";
 import IconLink from "@tabler/icons-react-native/IconLink";
+import IconInfoCircle from "@tabler/icons-react-native/IconInfoCircle";
 import IconListCheck from "@tabler/icons-react-native/IconListCheck";
 import IconMicrophone2 from "@tabler/icons-react-native/IconMicrophone2";
 import IconMusicSearch from "@tabler/icons-react-native/IconMusicSearch";
@@ -81,7 +82,8 @@ export type MenuAction =
   | "graveyard"
   | "downloaded"
   | "openInGenius"
-  | "addedBy";
+  | "addedBy"
+  | "playlistStatus";
 
 /**
  * Each action's one icon, the same in every menu that offers it and on the
@@ -90,6 +92,7 @@ export type MenuAction =
  */
 export const ACTION_ICONS: { readonly [A in MenuAction]: ActionIcon } = {
   addedBy: IconUser,
+  playlistStatus: IconInfoCircle,
   restoreGraveyard: IconArrowForwardUp,
   forgetGraveyard: IconTrashX,
   emptyGraveyard: IconTrash,
