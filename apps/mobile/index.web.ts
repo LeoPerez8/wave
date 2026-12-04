@@ -74,8 +74,10 @@ const boot = async (): Promise<void> => {
   await Promise.all(
     Object.values(weights).map((weight) => document.fonts.load(`${weight} 16px Inter`)),
   );
-  await LoadSkiaWeb({ locateFile: () => "/canvas/data/canvaskit.wasm" });
-  await loadCanvasDatabase();
+  await Promise.all([
+    LoadSkiaWeb({ locateFile: () => "/canvas/data/canvaskit.wasm" }),
+    loadCanvasDatabase(),
+  ]);
   require("expo-router/entry");
 };
 void boot().catch(show);
