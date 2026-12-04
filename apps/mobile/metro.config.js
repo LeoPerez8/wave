@@ -6,6 +6,18 @@ const { withUniwindConfig } = require("uniwind/metro");
 const config = getDefaultConfig(__dirname);
 config.resolver.assetExts.push("wasm");
 
+// Server-only: provider requests and disk files never enter either app bundle.
+const { createArtworkProxy } = require("./scripts/canvas/artworkProxy.ts");
+const artworkProxy = createArtworkProxy({
+  snapshot: path.join(__dirname, "public/canvas/data/wave.db"),
+  directory: path.join(__dirname, ".canvas-cache"),
+});
+const enhanceMiddleware = config.server.enhanceMiddleware;
+config.server.enhanceMiddleware = (middleware, server) => {
+  const original = enhanceMiddleware?.(middleware, server) ?? middleware;
+  return (req, res, next) => void artworkProxy(req, res, () => original(req, res, next));
+};
+
 // Inline requires (#727): a module loads where one of its imports is first read, not when the
 // module importing it loads, so what the first screen doesn't use waits for its first use.
 const getTransformOptions = config.transformer.getTransformOptions;
@@ -93,6 +105,7 @@ uniwind.resolver.resolveRequest = (context, moduleName, platform) => {
     filePath: path.join(__dirname, "src/canvas", file),
   });
   if (moduleName === "expo-sqlite/kv-store") return stand("kvStore.ts");
+  if (moduleName === "@wave/client/artworkUri") return stand("artworkUri.ts");
   if (fromApp && moduleName === "expo") return stand("expoShim.ts");
   if (fromApp && moduleName === "react-native-worklets") return stand("workletsShim.ts");
   // Explicit extensions otherwise skip Metro's platform siblings.

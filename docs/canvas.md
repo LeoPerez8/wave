@@ -66,7 +66,8 @@ This file is both the spec and the guide for agents. `docs/spec.md` › Canvas p
 ## Running it
 
 The browser boot, Home and Now Playing are implemented. Variant styling, device frames,
-scenarios, the gallery, artwork proxy and the empty-database smoke test are follow-up tickets.
+scenarios, the gallery and the empty-database smoke test are follow-up tickets. Covers use the
+shared artwork lookup through the dev server's disk cache.
 Boot validates parameters through `canvasParams`; this first slice applies `lang` to the native
 language answer. The other valid variant parameters take effect in #1723.
 
@@ -103,6 +104,23 @@ The snapshot's songs have no files, so covers come the way the phone gets them: 
 online lookup (`@wave/client/artworkLookup`). The browser can't call those providers directly, so
 the dev server proxies the lookup. Covers are cached on disk in `apps/mobile/.canvas-cache/`
 (ignored by git), so a reload doesn't fetch them again.
+
+The browser mounts virtual cover paths in its in-memory database before screens open. Songs,
+albums and playlist mosaics keep their normal artwork joins; the saved queue reads those paths
+too. This never changes the snapshot file. The web artwork URI adapter turns these virtual paths
+into same-origin `/canvas/artwork/album/<id>` requests.
+
+The middleware reads that album's metadata from the snapshot and calls `findSongCover` from
+`@wave/client/artworkLookup`, which uses Core's matching rules. It tries up to three of the
+album's songs and downloads the matched album image. At most three lookups run at once, and
+simultaneous requests for the same album share a lookup. Disk cache keys use song metadata, so
+refreshing the snapshot doesn't associate an old cover with a reused row id. Restarting the dev
+server preserves downloaded images. Delete `.canvas-cache/` to fetch them again.
+
+This lookup uses Deezer's public API and needs no credential. The endpoint accepts album ids,
+never arbitrary provider addresses or local file paths. A miss or provider failure leaves the
+cover empty and waits a minute before retrying. Provider-key lookups must use the sync Worker;
+never add an `EXPO_PUBLIC_*` credential for the canvas.
 
 ## URLs
 

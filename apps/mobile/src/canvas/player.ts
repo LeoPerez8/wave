@@ -7,6 +7,7 @@ import {
 } from "@wave/core";
 import type { NativePlayerState, NativeSyncStep, PlayerItem } from "../native/wavePlayer.ts";
 import { canvasDatabase } from "./canvasDatabase";
+import { artworkUri } from "./artworkUri";
 
 type Emit = (event: string, value: unknown) => void;
 type Item = NonNullable<NativePlayerState["item"]> & { durationMs: number | null };
@@ -43,7 +44,7 @@ export const createPlayer = (emit: Emit) => {
     );
     for (const entry of entries) {
       const track = canvasDatabase().row(
-        "select t.title, t.artist_credit as artist, a.title as album, t.duration_ms from tracks t left join albums a on a.id = t.album_id where t.id = ?",
+        "select t.title, t.artist_credit as artist, a.title as album, t.duration_ms, aw.path as artwork from tracks t left join albums a on a.id = t.album_id left join artwork aw on aw.hash = t.artwork_hash where t.id = ?",
         [entry.trackId],
       );
       items.set(entry.key, {
@@ -51,7 +52,7 @@ export const createPlayer = (emit: Emit) => {
         title: (track?.title as string) ?? null,
         artist: (track?.artist as string) ?? null,
         album: (track?.album as string) ?? null,
-        artworkUri: null,
+        artworkUri: artworkUri(track?.artwork as string | undefined, "original") ?? null,
         durationMs: (track?.duration_ms as number) ?? null,
       });
     }
@@ -83,7 +84,7 @@ export const createPlayer = (emit: Emit) => {
       for (const item of added)
         items.set(item.id, {
           ...item,
-          artworkUri: item.artworkPath,
+          artworkUri: artworkUri(item.artworkPath, "original") ?? null,
           durationMs: items.get(item.id)?.durationMs ?? null,
         });
       // The native bridge flattens Core's insertKeys to keys (Queue.toNative).

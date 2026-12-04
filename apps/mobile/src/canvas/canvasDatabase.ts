@@ -1,6 +1,7 @@
 import * as schema from "@wave/client/db/schema";
 import { drizzle } from "drizzle-orm/sql-js";
 import initSqlJs, { type BindParams } from "sql.js";
+import { mountArtworkCache } from "./artworkCache";
 
 type Opened = {
   readonly row: (sql: string, params?: BindParams) => Record<string, unknown> | undefined;
@@ -15,6 +16,7 @@ export const loadCanvasDatabase = async (): Promise<void> => {
   const response = await fetch("/canvas/data/wave.db");
   if (!response.ok) throw new Error(`Snapshot HTTP ${response.status}: run canvas:snapshot first`);
   const client = new SQL.Database(new Uint8Array(await response.arrayBuffer()));
+  mountArtworkCache((statements) => client.exec(statements));
   const row: Opened["row"] = (sql, params) => {
     const statement = client.prepare(sql, params);
     try {
