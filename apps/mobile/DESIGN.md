@@ -33,11 +33,13 @@ typography:
     fontSize: "26px"
     fontWeight: 300
     lineHeight: "32px"
+    letterSpacing: "-0.6px"
   title1:
     fontFamily: "Inter"
     fontSize: "28px"
     fontWeight: 300
     lineHeight: "34px"
+    letterSpacing: "-0.4px"
   title2:
     fontFamily: "Inter"
     fontSize: "22px"
@@ -226,10 +228,13 @@ These are the shipped tokens; Teal and Ember, presets until #794, are built on t
 
 ### Hierarchy
 
-The role name is the token name in `global.css`, without the `text-` prefix. The
-Spine token is the addition required by #1678; its existing inline values become the token.
-A shared Text component exposes these roles and semantic tones; call sites migrate before
-its guard rejects raw text styling. Weight is a role choice, not a new size token.
+The role name is the token name in `global.css`, without the `text-` prefix. Text sets
+them through `Text` (`src/components/Text.tsx`): a named variant per role (its size, the
+weights below and the role's tracking, from `src/components/textVariants.ts`, which a test
+holds to this file), a semantic tone (never `tertiary`) and, where numbers line up, tabular
+figures. The catalog line, card titles and headings, entry rows, song rows and the A–Z spine
+use it; other call sites migrate before a guard rejects raw text styling. Weight is a role
+choice, not a new size token.
 
 | Role / class                     | Size / line height | Weight and use                                                                                 |
 | -------------------------------- | ------------------ | ---------------------------------------------------------------------------------------------- |

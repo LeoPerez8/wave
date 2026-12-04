@@ -20,7 +20,6 @@ import {
   ytPlaylistMenuDownloads,
 } from "@wave/core";
 import { useContext, useEffect, useState, type ReactNode } from "react";
-import { Text, View } from "react-native";
 
 import { ArtistImage } from "@/catalog/ArtistImage";
 import { CELL } from "@/catalog/grid";
@@ -40,7 +39,7 @@ import { songsWithIds } from "@/library/sectionSongs";
 import { readSongStates, songStatesRead } from "@/library/songStates";
 import { libraryQueryResult } from "@/library/sharedQueries";
 import { pressedMenuAllowed, pressedRect } from "@/motion/pressedRect";
-import { CardHeading } from "@/overlay/CardHeading";
+import { CardHeading, CardHeadingLines } from "@/overlay/CardHeading";
 import { MenuChoices, type MenuChoice, type PlayCardChoice } from "@/overlay/MenuChoices";
 import { afterCardDrawn } from "@/overlay/afterCardDrawn";
 import { followUp, openOverlay, OverlayId } from "@/overlay/overlay";
@@ -719,14 +718,7 @@ function MenuCard({
         <CardHeading always={alwaysHeading}>
           {head.covers !== undefined && <Mosaic paths={head.covers} size={CELL * 5} />}
           {head.artist !== undefined && <ArtistImage artist={head.artist} size={CELL * 5} />}
-          <View className="flex-1">
-            <Text numberOfLines={1} className="font-sans text-body font-medium text-foreground">
-              {head.title}
-            </Text>
-            <Text numberOfLines={1} className="font-sans text-body text-secondary">
-              {head.subtitle}
-            </Text>
-          </View>
+          <CardHeadingLines title={head.title} subtitle={head.subtitle} />
         </CardHeading>
       )}
       <MenuChoices cards={cards} entries={entries} />

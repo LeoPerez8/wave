@@ -40,8 +40,5 @@ export const grid = {
   spineSlot: CELL * 2,
 } as const;
 
-/** Letter spacing for catalog lines (small tracked caps), in dp. */
-export const CATALOG_TRACKING = 1.4;
-
 /** The width a layout pass gave a view. */
 export const widthOf = (event: LayoutChangeEvent): number => event.nativeEvent.layout.width;
