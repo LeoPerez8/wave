@@ -442,7 +442,15 @@ export const djGridCandidates = (sources: DjGridSources): DjTile[] =>
  * starts as the complete one does.
  */
 export function* djGridCandidatesSteps(
-  { artists, taste, played = [], graph, albums = [], genreLibrary, genreCandidates }: DjGridSources,
+  {
+    artists,
+    taste,
+    played = [],
+    graph,
+    albums: _albums = [],
+    genreLibrary: _genreLibrary,
+    genreCandidates: _genreCandidates,
+  }: DjGridSources,
   enough = Infinity,
 ): Generator<void, DjTile[]> {
   const library = yield* djLibraryArtistTilesSteps(artists);
@@ -471,25 +479,10 @@ export function* djGridCandidatesSteps(
           for (const [key] of scored)
             yield library.get(`artist:${key}`) ?? known(names.get(key) ?? graph?.names.get(key));
         })();
-  const records = yield* albumTilesSteps(albums);
   const grid = new Map<string, DjTile>();
-  const genreTiles = yield* djGenreTilesSteps(
-    {
-      artists,
-      taste,
-      albums,
-      genreLibrary: genreLibrary ?? null,
-      genreCandidates: genreCandidates ?? null,
-    },
-    {},
-    DJ_GENRE_TILES,
-  );
-  let nextGenre = 0;
-  /** Shows [artist], then the first album of theirs when one is known. */
+  /** Adds [artist] once; the DJ grid contains artists only. */
   const show = (artist: DjArtistTile): void => {
     grid.set(artist.key, artist);
-    const record = records.get(artist.key);
-    if (record !== undefined) grid.set(record.key, record);
   };
   for (const favourite of favourites) {
     // Tiles only ever join the end, so the grid so far is how the complete one starts.
@@ -507,15 +500,6 @@ export function* djGridCandidatesSteps(
         break;
       }
     }
-    const genre = genreTiles[nextGenre];
-    if (genre !== undefined) {
-      grid.set(genre.key, genre);
-      nextGenre += 1;
-    }
-  }
-  while (nextGenre < genreTiles.length) {
-    const genre = genreTiles[nextGenre++]!;
-    grid.set(genre.key, genre);
   }
   return [...grid.values()];
 }
@@ -659,6 +643,10 @@ export const djCanStart = (state: DjState): boolean =>
 /** [state]'s DJ seed: the selected tiles, in the order they were selected. */
 export const djSeedTiles = (state: DjState): DjTile[] =>
   state.selected.flatMap((key) => state.tiles.find((tile) => tile.key === key) ?? []);
+
+/** [state] with its selection cleared and its grid left in place. */
+export const djClearSelection = (state: DjState): DjState =>
+  state.selected.length === 0 ? state : { ...state, selected: [] };
 
 /**
  * The tiles of up to [room] of [names]' artists, in their order, that [state]'s

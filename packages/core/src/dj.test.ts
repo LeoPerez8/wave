@@ -241,7 +241,7 @@ describe("DJ's grid", () => {
     assert.deepEqual(refreshed.tiles, [candidate, tiles[1], tiles[2], tiles[3], tiles[4]]);
   });
 
-  test("offers up to four known genre families in taste order among its artist tiles", () => {
+  test("does not offer genre families as tiles", () => {
     const artists = [
       { id: 1, name: "Metal Artist" },
       { id: 2, name: "Pop Artist" },
@@ -275,10 +275,7 @@ describe("DJ's grid", () => {
       graph: null,
       genreLibrary: { artists, songs },
     });
-    assert.deepEqual(
-      tiles.filter((tile) => tile.kind === "genre").map((tile) => tile.name),
-      ["Pop", "Rock", "Jazz", "Folk"],
-    );
+    assert.ok(tiles.every((tile) => tile.kind === "artist"));
   });
 
   test("leaves out a family that has no seed artist and shows none for an empty Library", () => {
@@ -302,7 +299,7 @@ describe("DJ's grid", () => {
     );
   });
 
-  test("offers a family as soon as it knows one seedable artist", () => {
+  test("genre taste alone does not add tiles", () => {
     const artists = [{ id: 1, name: "One Pop Artist" }];
     const tile = djGrid({
       artists,
@@ -323,10 +320,7 @@ describe("DJ's grid", () => {
         ],
       },
     });
-    assert.deepEqual(
-      tile.filter((candidate) => candidate.kind === "genre").map(({ name }) => name),
-      ["Pop"],
-    );
+    assert.deepEqual(names(tile), []);
   });
 
   test("shows the taste profile's highest-scored artists first", () => {
@@ -439,7 +433,7 @@ describe("DJ's grid", () => {
     });
     assert.deepEqual(names(tiles), ["Tricky", "Portishead"]);
   });
-  test("takes family candidates worked out once in place of the Library inputs", () => {
+  test("genre candidates do not add non-artist tiles", () => {
     const artists = [{ id: 1, name: "Rock Artist" }];
     const songs = Array.from({ length: 5 }, (_, index) => ({
       id: index + 1,
@@ -451,21 +445,17 @@ describe("DJ's grid", () => {
       genre: "Rock",
     }));
     const genreCandidates = genreMixDjCandidates({ artists, songs });
-    const taste = { ...tasteOf({}), genres: new Map([["rock", 1]]) };
-    const family = djGrid({ artists, taste, graph: null, genreCandidates }).find(
-      (tile) => tile.kind === "genre",
-    );
-    assert.equal(family?.name, "Rock");
+    const taste = { ...tasteOf({ "Rock Artist": 1 }), genres: new Map([["rock", 1]]) };
+    const grid = djGrid({ artists, taste, graph: null, genreCandidates });
+    assert.deepEqual(names(grid), ["Rock Artist"]);
+    assert.ok(grid.every((tile) => tile.kind === "artist"));
     const reopened = djReopened({
       grid: [],
       remembered: [djGenreTile("Rock")!],
       artists,
       genreCandidates,
     });
-    assert.deepEqual(
-      djSeedTiles(reopened).map((tile) => (tile.kind === "genre" ? tile.artists : [])),
-      [artists],
-    );
+    assert.deepEqual(djSeedTiles(reopened), []);
   });
 });
 
@@ -474,46 +464,6 @@ const artistTiles = (count: number): DjTile[] =>
   Array.from({ length: count }, (_, at) => djArtistTile(`Artist ${at}`, at)!);
 
 describe("DJ's selection", () => {
-  test("a family opens its highest-taste artists immediately, without a page row", () => {
-    const artists = Array.from({ length: 30 }, (_, index) => ({
-      id: index + 1,
-      name: `Pop ${index}`,
-    }));
-    const songs = artists.flatMap((artist, index) =>
-      Array.from({ length: 5 }, (_, song) => ({
-        id: index * 5 + song + 1,
-        title: `Song ${index}-${song}`,
-        artist: artist.name,
-        artistIds: [artist.id],
-        durationMs: 180_000,
-        addedAt: 0,
-        genre: "Pop",
-      })),
-    );
-    const tiles = djGrid({
-      artists,
-      taste: {
-        ...tasteOf(Object.fromEntries(artists.map((artist, index) => [artist.name, 30 - index]))),
-        genres: new Map([["pop", 9]]),
-      },
-      graph: null,
-      genreLibrary: { artists, songs },
-    });
-    const family = tiles.find((tile) => tile.kind === "genre");
-    assert.ok(family);
-    const state = djReduce(djOpened(tiles), { type: "toggle", key: family.key });
-    assert.deepEqual(
-      state.tiles
-        .slice(
-          state.tiles.findIndex((tile) => tile.key === family.key) + 1,
-          state.tiles.findIndex((tile) => tile.key === family.key) + 4,
-        )
-        .map((tile) => tile.name),
-      ["Pop 23", "Pop 24", "Pop 25"],
-    );
-    assert.equal(state.rows[0]?.waiting, 0);
-  });
-
   test("a tap selects a tile and another unselects it", () => {
     const [first, second] = artistTiles(2);
     const opened = djOpened([first!, second!]);

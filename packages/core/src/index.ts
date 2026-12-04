@@ -3674,6 +3674,7 @@ export {
   djGrid,
   djGridCandidates,
   djGridCandidatesSteps,
+  djClearSelection,
   djGridLoadMore,
   djGridPage,
   djGridRefresh,

@@ -82,7 +82,7 @@ describe("albums in DJ's grid", () => {
     assert.notEqual(key("Greatest Hits", "Queen"), key("Greatest Hits", "ABBA"));
   });
 
-  test("each artist of the grid is followed by an album of theirs", () => {
+  test("the grid keeps artists only even when albums are known", () => {
     const tiles = djGrid({
       artists: [
         { id: 1, name: "Portishead" },
@@ -98,22 +98,8 @@ describe("albums in DJ's grid", () => {
         { title: "Homogenic", artist: "Björk", libraryId: 14 },
       ],
     });
-    assert.deepEqual(shown(tiles), [
-      "Portishead",
-      "[Dummy / Portishead]",
-      "Tricky",
-      "[Maxinquaye / Tricky]",
-      "Massive Attack",
-      "[Mezzanine / Massive Attack]",
-    ]);
-    assert.deepEqual(
-      tiles.flatMap((tile) => (tile.kind === "album" ? [[tile.libraryId, tile.browseId]] : [])),
-      [
-        [12, null],
-        [null, "MPREb_max"],
-        [11, null],
-      ],
-    );
+    assert.deepEqual(shown(tiles), ["Portishead", "Tricky", "Massive Attack"]);
+    assert.ok(tiles.every((tile) => tile.kind === "artist"));
   });
 
   test("an artist with no known album stands alone", () => {
@@ -126,7 +112,7 @@ describe("albums in DJ's grid", () => {
     assert.deepEqual(shown(tiles), ["Portishead"]);
   });
 
-  test("albums count toward the grid's 24 tiles", () => {
+  test("albums do not take places in the grid's 24 artist tiles", () => {
     const artists = Array.from({ length: 30 }, (_, at) => ({ id: at, name: `Artist ${at}` }));
     const tiles = djGrid({
       artists,
@@ -135,7 +121,7 @@ describe("albums in DJ's grid", () => {
       albums: artists.map((artist) => ({ title: `Record of ${artist.name}`, artist: artist.name })),
     });
     assert.equal(tiles.length, DJ_GRID_TILES);
-    assert.equal(tiles.filter((tile) => tile.kind === "album").length, 12);
+    assert.equal(tiles.filter((tile) => tile.kind === "artist").length, 24);
   });
 });
 
