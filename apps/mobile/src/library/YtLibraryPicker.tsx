@@ -1,3 +1,4 @@
+import { RADIUS } from "@wave/core";
 /**
  * Library › Playlists › Import Playlists › From YT Music and From Spotify
  * (docs/spec.md, "Importing playlists from a link"): signed out, it signs in
@@ -263,7 +264,7 @@ function PickerRow({ row, toggle }: { row: YtLibraryRow; toggle: () => void }) {
         }}
       >
         <CheckCell checked={row.ticked} />
-        <Artwork uri={row.artworkUrl ?? undefined} size={COVER} radius={CELL / 2} />
+        <Artwork uri={row.artworkUrl ?? undefined} size={COVER} radius={RADIUS.row} />
         <View className="flex-1" style={{ gap: CELL / 4 }}>
           <Text numberOfLines={1} className="font-sans text-body text-foreground">
             {row.title}

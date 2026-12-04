@@ -1,3 +1,4 @@
+import { RADIUS } from "@wave/core";
 import { beginTiming } from "@/lib/timing";
 import { currentLocalisation } from "@/localisation/localisation";
 import {
@@ -391,7 +392,11 @@ function YtSongActionsMenu({
   return (
     <>
       <CardHeading>
-        <Artwork uri={menu.ytMusic ? (song.artworkUrl ?? undefined) : undefined} size={CELL * 5} />
+        <Artwork
+          uri={menu.ytMusic ? (song.artworkUrl ?? undefined) : undefined}
+          size={CELL * 5}
+          radius={RADIUS.row}
+        />
         <View className="flex-1">
           <Text numberOfLines={1} className="font-sans text-body font-medium text-foreground">
             {song.title}

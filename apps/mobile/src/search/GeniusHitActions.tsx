@@ -1,3 +1,4 @@
+import { RADIUS } from "@wave/core";
 import type { GeniusLyricsHit, RecognizeResult } from "@wave/core";
 import { Linking, Text, View } from "react-native";
 
@@ -120,7 +121,7 @@ function GeniusHitActionsMenu({
   return (
     <>
       <CardHeading>
-        <Artwork uri={hit.artworkUrl ?? undefined} size={CELL * 5} />
+        <Artwork uri={hit.artworkUrl ?? undefined} size={CELL * 5} radius={RADIUS.row} />
         <View className="flex-1">
           <Text numberOfLines={1} className="font-sans text-body font-medium text-foreground">
             {hit.title}

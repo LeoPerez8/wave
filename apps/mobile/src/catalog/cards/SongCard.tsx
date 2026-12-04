@@ -1,3 +1,4 @@
+import { RADIUS } from "@wave/core";
 import IconPlayerPlay from "@tabler/icons-react-native/IconPlayerPlay";
 import { View } from "react-native";
 
@@ -14,23 +15,25 @@ import { CardDetail, CardTile, CardTitle } from "./CardParts";
  * A song's cover with a play disc on its bottom-right corner: the disc is
  * the ground at 82% opacity, with an outline play icon at half its size.
  * `disc` is its width; `inset` how far its right and bottom edges sit in from
- * the cover's (negative: they overhang it).
+ * the cover's (negative: they overhang it). `radius` is the cover's corner: a row's or a tile's.
  */
 export function SongCover({
   uri,
   size,
   disc,
   inset,
+  radius,
 }: {
   uri?: string | undefined;
   size: number;
   disc: number;
   inset: number;
+  radius: number;
 }) {
   const foreground = useThemeColor("foreground");
   return (
     <View style={{ width: size, height: size }}>
-      <Artwork uri={uri} size={size} radius={CELL / 2} />
+      <Artwork uri={uri} size={size} radius={radius} />
       <View
         className="items-center justify-center"
         style={{ position: "absolute", width: disc, height: disc, right: inset, bottom: inset }}
@@ -101,7 +104,13 @@ export function SongCard({
       onLongPress={onLongPress}
       checked={checked}
     >
-      <SongCover uri={artworkUri} size={size} disc={TILE.disc * scale} inset={TILE.inset * scale} />
+      <SongCover
+        uri={artworkUri}
+        size={size}
+        disc={TILE.disc * scale}
+        inset={TILE.inset * scale}
+        radius={RADIUS.tile}
+      />
       {checked !== undefined && <TileCheck checked={checked} />}
       <View style={{ paddingTop: CELL }}>
         <CardTitle>{title}</CardTitle>

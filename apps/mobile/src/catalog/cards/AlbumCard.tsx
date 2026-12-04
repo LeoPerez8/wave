@@ -1,3 +1,4 @@
+import { RADIUS } from "@wave/core";
 import { View } from "react-native";
 
 import { Artwork } from "../Artwork";
@@ -50,7 +51,7 @@ export function AlbumCard({
       checked={checked}
     >
       <View>
-        <Artwork uri={artworkUri} size={size} radius={CELL * 0.75} />
+        <Artwork uri={artworkUri} size={size} radius={RADIUS.tile} />
         {checked !== undefined && <TileCheck checked={checked} />}
       </View>
       <View style={{ paddingTop: CAPTION_TOP }}>
@@ -78,7 +79,7 @@ export function AlbumCardRow({
   const { strings } = useLocalisation();
   return (
     <CardRow
-      lead={<Artwork uri={artworkUri} size={THUMB} radius={CELL / 2} />}
+      lead={<Artwork uri={artworkUri} size={THUMB} radius={RADIUS.row} />}
       title={title}
       detail={line ?? strings.library.albumRow(artist)}
       onPress={onPress}

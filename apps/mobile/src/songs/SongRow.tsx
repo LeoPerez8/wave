@@ -1,3 +1,4 @@
+import { RADIUS } from "@wave/core";
 import IconCircle from "@tabler/icons-react-native/IconCircle";
 import IconCircleArrowDownFilled from "@tabler/icons-react-native/IconCircleArrowDownFilled";
 import IconCircleCheckFilled from "@tabler/icons-react-native/IconCircleCheckFilled";
@@ -124,7 +125,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
         className="flex-row items-center"
         style={{ height: grid.row }}
       >
-        <Artwork uri={undefined} size={CELL * 5} radius={CELL / 2} />
+        <Artwork uri={undefined} size={CELL * 5} radius={RADIUS.row} />
       </View>
     );
   const fileIcon = <IconFileOff size={18} color={tertiary} strokeWidth={1.5} />;
@@ -157,13 +158,18 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
         )}
         {props.leading === "artwork" || props.leading === "playDisc" ? (
           props.leading === "playDisc" ? (
-            <SongCover uri={props.artworkUri} size={CELL * 5} {...SONG_ROW_COVER} />
+            <SongCover
+              uri={props.artworkUri}
+              size={CELL * 5}
+              {...SONG_ROW_COVER}
+              radius={RADIUS.row}
+            />
           ) : props.fadedCover || props.dimmed ? (
             <View style={{ opacity: DISABLED_COVER_OPACITY }}>
-              <Artwork uri={props.artworkUri} size={CELL * 5} />
+              <Artwork uri={props.artworkUri} size={CELL * 5} radius={RADIUS.row} />
             </View>
           ) : (
-            <Artwork uri={props.artworkUri} size={CELL * 5} />
+            <Artwork uri={props.artworkUri} size={CELL * 5} radius={RADIUS.row} />
           )
         ) : !props.fileNotFound && props.number !== undefined ? (
           <RankNumber rank={props.number} top={props.top} />
