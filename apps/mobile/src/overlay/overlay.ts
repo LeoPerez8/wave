@@ -317,7 +317,6 @@ export const dismissOverlay = (entry: OverlayEntry): void => {
 
 /**
  * Dismisses every card the `Press` known as `key` opened (and its follow-ups).
- * The Design preview closes its state's card with it.
  */
 export const dismissOverlaysFrom = (key: number): void => {
   for (const entry of entries.get()) {

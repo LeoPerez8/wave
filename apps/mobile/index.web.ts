@@ -49,11 +49,24 @@ const boot = async (): Promise<void> => {
   }
   setCanvasParams(parsed.params);
   applyCanvasVariants(parsed.params);
-  const { canvasScenario, runCanvasScenario } = require("./src/canvas/scenarios");
+  const { CANVAS_SCENARIOS, canvasScenario, runCanvasScenario } =
+    require("./src/canvas/scenarios") as typeof import("./src/canvas/scenarios");
+  // The smoke reads the compiled registry so a new scenario is checked without a second list.
+  document.documentElement.dataset.canvasScenarios = JSON.stringify(
+    CANVAS_SCENARIOS.map(({ name, route, shows }) => ({ name, route, shows })),
+  );
   const scenario = canvasScenario(parsed.params.state);
 
   const { AppState, AccessibilityInfo, LogBox } =
     require("react-native") as typeof import("react-native");
+  // A browser has no hardware Back; react-native-web logs an error for every listener. App
+  // imports compile to this export module, not to the object `react-native` hands back here.
+  const { default: BackHandler } = require("react-native-web/dist/exports/BackHandler") as {
+    default: typeof import("react-native").BackHandler;
+  };
+  BackHandler.addEventListener = (() => ({
+    remove: () => {},
+  })) as typeof BackHandler.addEventListener;
   LogBox.ignoreAllLogs();
   const a11y = AccessibilityInfo as unknown as Record<string, unknown>;
   a11y.sendAccessibilityEvent ??= () => {};
@@ -90,5 +103,6 @@ const boot = async (): Promise<void> => {
   ]);
   require("expo-router/entry");
   if (scenario !== null) await runCanvasScenario(scenario, parsed.params);
+  document.documentElement.dataset.canvasReady = "true";
 };
 void boot().catch(show);
