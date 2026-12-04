@@ -28,7 +28,7 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import { Share, Text, View } from "react-native";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
-import { EntryRow } from "@/catalog/EntryRow";
+import { ChoiceRow } from "@/catalog/ChoiceRow";
 import { CELL, grid } from "@/catalog/grid";
 import { MemberCircle } from "@/catalog/MemberCircle";
 import { Hairline } from "@/catalog/Hairline";
@@ -359,7 +359,7 @@ function InviteCard({ syncId, close }: { syncId: string; close: () => void }) {
       <Hairline />
       <CardEntries>
         {entries.map((entry, index) => (
-          <EntryRow
+          <ChoiceRow
             key={entry}
             label={labels[entry]}
             destructive={entry === "turnOff"}
@@ -482,7 +482,7 @@ function MembersCard({
       </CardEntries>
       <Hairline />
       {owned ? (
-        <EntryRow
+        <ChoiceRow
           label={t.inviteSection}
           divider={false}
           onPress={() => {
@@ -491,9 +491,9 @@ function MembersCard({
           }}
         />
       ) : (
-        <EntryRow
-          label={strings.itemActions.labels.leavePlaylist}
+        <ChoiceRow
           destructive
+          label={strings.itemActions.labels.leavePlaylist}
           divider={false}
           onPress={() => {
             close();
