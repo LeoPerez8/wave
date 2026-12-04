@@ -85,7 +85,11 @@ export function EntryRow({
           </Text>
         )}
       </View>
-      {divider && <Hairline />}
+      {divider && (
+        <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, bottom: 0 }}>
+          <Hairline />
+        </View>
+      )}
     </Press>
   );
 }

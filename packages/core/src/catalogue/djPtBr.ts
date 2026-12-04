@@ -1,4 +1,3 @@
-import { formatNumber } from "../formatting.ts";
 import type { djEn } from "./djEn.ts";
 
 export const djPtBr: typeof djEn = {
@@ -8,6 +7,7 @@ export const djPtBr: typeof djEn = {
   play: "Reproduzir",
   playCount: (count: number) => `Reproduzir · ${count}`,
   close: "Fechar",
+  clear: "Limpar",
   starting: "Iniciando sua fila",
   artistTile: (name: string) => `Artista, ${name}`,
   albumTile: (title: string, artist: string) => `Álbum, ${title}, ${artist}`,
@@ -25,19 +25,11 @@ export const djPtBr: typeof djEn = {
     medium: "Os artistas que você escolheu e os próximos deles.",
     high: "Um círculo maior de artistas, cada um aparecendo menos.",
   },
-  musicDiscovery: "Descoberta de música",
-  discoverySteps: { familiar: "Conhecidas", blend: "Misturar", discover: "Descobrir" },
-  discoveryNote: (percent: number) =>
-    `${formatNumber("pt-BR", percent)}% das músicas são novas para você.`,
   filters: "Filtros",
   mood: "Humor",
   moodsJoiner: " + ",
   moodNames: { energetic: "Agitada", relaxing: "Relaxante", upbeat: "Animada" },
-  filterNames: {
-    trending: "Em alta",
-    lesserKnown: "Músicas pouco conhecidas",
-    newReleases: "Lançamentos",
-  },
+  filterNames: { newReleases: "Lançamentos" },
   search: "Buscar artistas e álbuns",
   searchPlaceholder: "Artistas, álbuns",
   searchNoMatches: "Nenhum artista ou álbum encontrado.",

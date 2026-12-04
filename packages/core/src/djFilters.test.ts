@@ -31,7 +31,7 @@ const song = (videoId: string, artist = "Picked", album: string | null = null): 
 const filtered = (...filters: DjFilter[]): DjSettings =>
   filters.reduce(djToggleFilter, DEFAULT_DJ_SETTINGS);
 
-describe("ranking under Trending and Lesser-known songs", () => {
+describe("ranking under Popularity", () => {
   /** A radio whose first song is in no other radio and whose second is in many. */
   const order = (settings: DjSettings): string[] =>
     rankRadioSongs(
@@ -43,15 +43,15 @@ describe("ranking under Trending and Lesser-known songs", () => {
       djMixSliders(settings),
     ).map((ranked) => ranked.song!.videoId);
 
-  test("with neither on, the radio's order stands", () => {
+  test("at the middle step, the radio's order stands", () => {
     assert.deepEqual(order(filtered()), ["rare", "hit"]);
   });
 
-  test("Trending raises the songs many radios hold", () => {
-    assert.deepEqual(order(filtered("trending")), ["hit", "rare"]);
+  test("Hits raises the songs many radios hold", () => {
+    assert.deepEqual(order({ ...DEFAULT_DJ_SETTINGS, popularity: 1 }), ["hit", "rare"]);
   });
 
-  test("Lesser-known songs lowers them", () => {
+  test("Deep cuts lowers them", () => {
     const hitFirst = (settings: DjSettings): string[] =>
       rankRadioSongs(
         { artists: ["Picked"] },
@@ -62,7 +62,7 @@ describe("ranking under Trending and Lesser-known songs", () => {
         djMixSliders(settings),
       ).map((ranked) => ranked.song!.videoId);
     assert.deepEqual(hitFirst(filtered()), ["hit", "rare"]);
-    assert.deepEqual(hitFirst(filtered("lesserKnown")), ["rare", "hit"]);
+    assert.deepEqual(hitFirst({ ...DEFAULT_DJ_SETTINGS, popularity: 5 }), ["rare", "hit"]);
   });
 });
 
@@ -121,7 +121,14 @@ describe("ranking under New releases", () => {
   test("off, the radio's order stands", () => {
     const songs = after(song("new", "Picked", "This Year"));
     assert.deepEqual(order(filtered(), songs), ["a", "b", "c", "d", "e", "new"]);
-    assert.deepEqual(order(filtered("trending"), songs), ["a", "b", "c", "d", "e", "new"]);
+    assert.deepEqual(order({ ...DEFAULT_DJ_SETTINGS, popularity: 1 }, songs), [
+      "a",
+      "b",
+      "c",
+      "d",
+      "e",
+      "new",
+    ]);
   });
 
   test("a page gives only a year, so the current year and the one before count", () => {
@@ -217,7 +224,10 @@ describe("the pages New releases reads", () => {
   });
 
   test("are none with New releases off, or in a queue that isn't DJ's", () => {
-    assert.deepEqual(djReleaseArtists(started(filtered("trending")), graph), []);
+    assert.deepEqual(
+      djReleaseArtists(started({ ...DEFAULT_DJ_SETTINGS, popularity: 1 }), graph),
+      [],
+    );
     const other = startStreamedMagicQueue(song("seed"), { id: "m1" }).session;
     assert.deepEqual(djReleaseArtists(other, graph), []);
   });

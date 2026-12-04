@@ -63,14 +63,14 @@ function PeriodTabs({
 
 function GenrePodium({ genres }: { readonly genres: readonly RecapGenre[] }) {
   const chart = useRef<HTMLDivElement>(null);
-  const [theme, setTheme] = useState<{ accent: string; background: string }>();
+  const [theme, setTheme] = useState<{ foreground: string; background: string }>();
   useLayoutEffect(() => {
     const element = chart.current!;
     const shell = element.closest(".desktop-shell");
     const read = () => {
       const style = getComputedStyle(element);
       setTheme({
-        accent: style.getPropertyValue("--color-accent"),
+        foreground: style.getPropertyValue("--color-foreground"),
         background: style.getPropertyValue("--color-background"),
       });
     };

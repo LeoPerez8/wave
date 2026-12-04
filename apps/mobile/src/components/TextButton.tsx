@@ -1,19 +1,12 @@
-import * as Haptics from "expo-haptics";
 import type { ComponentProps, ReactNode } from "react";
-import { Pressable, Text, View, type TextProps } from "react-native";
+import { Text, type TextProps } from "react-native";
 
 import { CELL } from "@/catalog/grid";
 import { Press } from "@/motion/Press";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { textStyle } from "./textVariants";
-
-import {
-  textButtonAppearance,
-  runPlainButtonPress,
-  type ButtonTone,
-  type TextButtonVariant,
-} from "./buttonAppearance";
+import { textButtonAppearance, type ButtonTone, type TextButtonVariant } from "./buttonAppearance";
 
 export type TextButtonProps = Omit<ComponentProps<typeof Press>, "children"> & {
   onPress: NonNullable<ComponentProps<typeof Press>["onPress"]>;
@@ -39,7 +32,7 @@ export type LabelVariant =
 
 const MENU_INSET = { paddingHorizontal: CELL * 1.5, marginHorizontal: -CELL * 1.5 } as const;
 
-/** Text actions, pills, period segments and non-animated actions for long lists. */
+/** Text actions and pills, every one pressing through Press. */
 export function TextButton({
   label,
   onPress,
@@ -60,14 +53,9 @@ export function TextButton({
   ...press
 }: TextButtonProps) {
   const look = textButtonAppearance({ variant, tone, disabled, selected });
-  const [color, background, accent] = useThemeColor([
-    look.color,
-    look.background ?? "fill",
-    "accent",
-  ]);
-  const segment = variant === "segment";
+  const [color, background] = useThemeColor([look.color, look.background ?? "fill"]);
   const baseStyle = [
-    { minHeight: 48, minWidth: segment ? 0 : 48, justifyContent: "center" as const },
+    { minHeight: 48, minWidth: 48, justifyContent: "center" as const },
     opensMenu && MENU_INSET,
     variant === "pill" && {
       borderRadius: 24,
@@ -81,64 +69,23 @@ export function TextButton({
       ? undefined
       : textStyle(labelVariant.variant, { weight: labelVariant.weight ?? 500, tone: "none" });
   const content = (typeof children === "function" ? children(color) : children) ?? (
-    <>
-      <Text
-        {...labelProps}
-        numberOfLines={segment ? 1 : labelProps?.numberOfLines}
-        className={
-          role !== undefined
-            ? `${role.className} ${labelProps?.className ?? ""}`
-            : (labelProps?.className ??
-              `font-sans text-body ${segment ? (selected ? "font-semibold" : "") : "font-medium"}`)
-        }
-        style={[role?.style, { color }, labelProps?.style]}
-      >
-        {label}
-      </Text>
-      {segment && (
-        <View
-          style={{
-            height: 2,
-            marginTop: CELL / 2,
-            backgroundColor: selected ? accent : "transparent",
-          }}
-        />
-      )}
-    </>
+    <Text
+      {...labelProps}
+      className={
+        role !== undefined
+          ? `${role.className} ${labelProps?.className ?? ""}`
+          : (labelProps?.className ?? "font-sans text-body font-medium")
+      }
+      style={[role?.style, { color }, labelProps?.style]}
+    >
+      {label}
+    </Text>
   );
   const state = {
     disabled,
-    ...(segment || variant === "pill" ? { selected } : {}),
+    ...(variant === "pill" ? { selected } : {}),
     ...accessibilityState,
   };
-  if (!look.animated) {
-    // Downloads rows must not register an animated style (#446).
-    return (
-      <Pressable
-        {...press}
-        accessibilityRole={accessibilityRole}
-        accessibilityState={state}
-        disabled={disabled}
-        className={className}
-        onPress={(event) =>
-          runPlainButtonPress(
-            { disabled, haptic },
-            () => onPress?.(event),
-            (kind) => {
-              if (kind === "impact") void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              else void Haptics.selectionAsync();
-            },
-          )
-        }
-        style={({ pressed }) => [
-          baseStyle,
-          { opacity: textButtonAppearance({ variant, pressed }).opacity },
-        ]}
-      >
-        {content}
-      </Pressable>
-    );
-  }
   return (
     <Press
       {...press}
