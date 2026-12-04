@@ -70,11 +70,12 @@ The browser boot, Home, Now Playing, Share lyrics, Share song, the colour picker
 boot-time variants are implemented.
 Skia and the snapshot load together before the router starts; CanvasKit uses the full build at
 `/canvas/data/canvaskit.wasm`. A missing wasm file shows the boot error in the page.
-Scenarios, the gallery, artwork proxy and the empty-database smoke test are follow-up tickets.
-Boot validates parameters through `canvasParams`. Language uses the phone's preferred-language
-answer; theme seeds the in-memory appearance setting before screens load. Web text adapters
-scale text and line heights, honor scaling opt-outs and limits, and report browser text metrics
-to `onTextLayout`. Layout hooks read the same font scale and device dimensions.
+Scenarios, the gallery and the empty-database smoke test are follow-up tickets. Covers use the
+shared artwork lookup through the dev server's disk cache. Boot validates parameters through
+`canvasParams`. Language uses the phone's preferred-language answer; theme seeds the in-memory
+appearance setting before screens load. Web text adapters scale text and line heights, honor
+scaling opt-outs and limits, and report browser text metrics to `onTextLayout`. Layout hooks read
+the same font scale and device dimensions.
 
 ```sh
 pnpm --filter @wave/mobile canvas:snapshot   # copy the desktop app's Library (once, or to refresh)
@@ -109,6 +110,35 @@ The snapshot's songs have no files, so covers come the way the phone gets them: 
 online lookup (`@wave/client/artworkLookup`). The browser can't call those providers directly, so
 the dev server proxies the lookup. Covers are cached on disk in `apps/mobile/.canvas-cache/`
 (ignored by git), so a reload doesn't fetch them again.
+
+The browser mounts virtual cover paths in its in-memory database before screens open. Songs,
+albums and playlist mosaics keep their normal artwork joins; the saved queue reads those paths
+too. This never changes the snapshot file. The web artwork URI adapter turns these virtual paths
+into same-origin `/canvas/artwork/album/<id>` requests.
+
+The middleware reads that album's metadata from the snapshot and calls `findSongCover` from
+`@wave/client/artworkLookup`, which uses Core's matching rules. It tries up to three of the
+album's songs and downloads the matched album image. At most three lookups run at once, and
+simultaneous requests for the same album share a lookup. Disk cache keys use song metadata, so
+refreshing the snapshot doesn't associate an old cover with a reused row id. Restarting the dev
+server preserves downloaded images. Delete `.canvas-cache/` to fetch them again.
+
+This lookup uses Deezer's public API and needs no credential. The endpoint accepts album ids,
+never arbitrary provider addresses or local file paths. A miss or provider failure leaves the
+cover empty and waits a minute before retrying. Provider-key lookups must use the sync Worker;
+never add an `EXPO_PUBLIC_*` credential for the canvas.
+
+`scripts/canvas/artworkProxy.test.ts` tests these rules against a small SQLite snapshot and a
+fake provider.
+
+### Metro's cache
+
+`pnpm canvas` keeps Metro's cache in `apps/mobile/.canvas-metro-cache/` (ignored by git), not in
+the system temp folder that uniwind uses for every other run. Worktrees whose `node_modules` are
+junctions into one install share expo-router's files, so a shared cache can hand one worktree
+another's routes and its raw `global.css`. No uniwind class applies then: every `flex-1` measures
+zero, Now Playing's cover is empty, and the playlist page logged a ResizeObserver notice. If the
+canvas still shows another worktree's code, delete that folder.
 
 ## URLs
 

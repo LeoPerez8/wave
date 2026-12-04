@@ -11,7 +11,7 @@ const child = spawn(
   {
     stdio: "inherit",
     windowsHide: true,
-    env: { ...process.env, BROWSER: "none" },
+    env: { ...process.env, BROWSER: "none", WAVE_CANVAS: "1" },
   },
 );
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => child.kill(signal));
