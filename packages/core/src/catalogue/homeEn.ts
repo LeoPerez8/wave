@@ -43,7 +43,7 @@ export const homeEn = {
   seeAll: "See all",
   emptyTitle: "Nothing here yet",
   emptyMessage:
-    "Home shows Discover and news from artists you follow. Add music, and what you play joins them: Recently played, your most played and Favorites.",
+    "Home shows Discover and news from artists you follow. Add music, and what you play joins them: recently played, most played and Favorites.",
   noSections: "Long-press Home to add sections back.",
   playHint: "Play something, and what you listen to will show up here.",
   edit: "Edit Home",
