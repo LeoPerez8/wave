@@ -928,12 +928,6 @@ export const SONG_ROW_SITES: Record<string, Exception> = {
   "nowPlaying/QueueView.tsx#UpNextList": {
     reason: "The lifted copy of the Up Next row being dragged, drawn over the list.",
   },
-  "app/design-preview.tsx#DesignPreview": {
-    reason: "Developer Design preview: synthetic rows from preview/syntheticSongRow.ts.",
-  },
-  "preview/KindCards.tsx#SongRow": {
-    reason: "Developer Design preview cards: synthetic rows from preview/syntheticSongRow.ts.",
-  },
   "canvas/kindCards.tsx#KindCards": {
     reason: "The browser canvas's kind cards: a few real Library rows, never on the phone.",
   },
@@ -1168,12 +1162,6 @@ export const OWN_PRESS: Record<string, Exception> = {
     reason: "Developer-only (__DEV__) link to the glass spike under Home.",
   },
   "app/dev/glass.tsx#GlassSpikeScreen": { reason: "Developer-only glass spike screen's controls." },
-  "app/design-preview.tsx#DesignPreview": {
-    reason: "Developer Design preview's shelf tabs, drawn as the preview's own.",
-  },
-  "preview/KindCards.tsx#SchemeSwitch": {
-    reason: "Developer Design preview's light and dark switch.",
-  },
 };
 
 /**

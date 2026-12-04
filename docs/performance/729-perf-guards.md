@@ -9,7 +9,7 @@ at a6333827.
   `performancePolicy.ts`). Each compares exact owners (`path#declaration`) with a reviewed
   list, so a new site fails and a stale entry fails too:
   - Song rows: `SongRow` is drawn only by `useSongRows` (SongList, SongPreview, the lifted drag
-    copy), the Queue's History and Up Next rows, and the Design preview. Core's `songRowView`
+    copy), the Queue's History and Up Next rows. Core's `songRowView`
     runs only in `songs/songListModel.ts`. The per-screen rows #715 and #716 deleted
     (`TrackRow`, `YtSongRow`, `SwipeTrackRow` and the rest) can't be declared again.
   - Row subscriptions: a component named `…Row`, or anything in `songs/SongRow.tsx`, follows no

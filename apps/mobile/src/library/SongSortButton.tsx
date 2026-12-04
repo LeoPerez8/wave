@@ -62,7 +62,7 @@ function SortMenu({
 /**
  * Opens the sort card next to the button whose press calls it: the [sorts] on
  * offer, [current] checked. Choosing one closes the card and hands it to
- * [choose]. The Design preview opens it too, with a [choose] that does nothing.
+ * [choose].
  */
 export const openSortMenu = (
   sorts: readonly SongSort[],
@@ -86,7 +86,7 @@ export const openSortMenu = (
 };
 
 /** The sort glyph, its label telling screen readers [sort]; its press opens a card. */
-export function SortButton({ sort, onPress }: { sort: SongSort; onPress: () => void }) {
+function SortButton({ sort, onPress }: { sort: SongSort; onPress: () => void }) {
   const { language, strings } = useLocalisation();
   return (
     <IconButton

@@ -70,18 +70,6 @@ export type {
 export { formatDuration, formatRemaining, listDuration } from "./time.ts";
 export type { ListDurationText } from "./time.ts";
 export { recommendationDeadline, recommendationFrameBudget } from "./recommendationWork.ts";
-export {
-  ANCHOR_UNMEASURED,
-  designPreviewState,
-  isDesignPreviewLink,
-  watchAnchor,
-} from "./designPreview.ts";
-export type {
-  AnchorStep,
-  AnchorWatch,
-  AnchorWatchOptions,
-  DesignPreviewState,
-} from "./designPreview.ts";
 export { canvasDevice, canvasParams, canvasScenarios, canvasTarget } from "./canvas.ts";
 export type {
   CanvasDb,
