@@ -59,7 +59,9 @@ test("the crop screen opens as a card in the overlay host, named for what it doe
   });
   assert.equal(overlay.hostCards().entries.at(-1)?.request.label, "Move and Scale");
   assert.equal(screens().length, 1);
-  act(() => overlay.dismissTopOverlay());
+  act(() => {
+    overlay.dismissTopOverlay();
+  });
   fadeOut();
 });
 
@@ -104,7 +106,9 @@ test("a second photo picked while one is being framed replaces it", async () => 
   assert.equal(await first, null);
   assert.equal(screens().length, 1);
   assert.equal(screens()[0]!.props.request.photo.path, "/photos/b.jpg");
-  act(() => overlay.dismissTopOverlay());
+  act(() => {
+    overlay.dismissTopOverlay();
+  });
   assert.equal(await second, null);
   fadeOut();
 });
