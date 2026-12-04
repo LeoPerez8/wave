@@ -10,7 +10,7 @@ const artist = (id: number, name: string) => ({
   artworkPath: null,
 });
 
-test("the Library's artists and albums come first, then the ones YouTube Music adds", () => {
+test("the Library's artists come first, then the ones YouTube Music adds", () => {
   const results = djSearchResults(
     {
       artists: [artist(4, "Burial")],
@@ -46,26 +46,13 @@ test("the Library's artists and albums come first, then the ones YouTube Music a
     [
       ["artist", "Burial", 4],
       ["artist", "Burial Hex", null],
-      ["album", "Untrue", 9],
-      ["album", "Kindred", null],
     ],
   );
   // An artist row draws the Library's image, or YouTube Music's picture.
   assert.deepEqual(
     results.map(({ image }) => image?.thumbPath ?? image?.imageUrl ?? null),
-    ["/thumbs/4.jpg", "https://yt/h.jpg", null, null],
+    ["/thumbs/4.jpg", "https://yt/h.jpg"],
   );
-  // An album tile carries its cover, its album artist and where its songs are read.
-  const [, , untrue, kindred] = results.map(({ tile }) => tile);
-  assert.deepEqual(untrue?.kind === "album" && [untrue.artist, untrue.cover], [
-    "Burial",
-    "/art/9.jpg",
-  ]);
-  assert.deepEqual(kindred?.kind === "album" && [kindred.artist, kindred.cover, kindred.browseId], [
-    "Burial",
-    "https://yt/k.jpg",
-    "MPREb_kindred",
-  ]);
 });
 
 test("while the Library's index loads, YouTube Music's results show alone", () => {
@@ -86,10 +73,7 @@ test("while the Library's index loads, YouTube Music's results show alone", () =
   });
   assert.deepEqual(
     results.map(({ tile }) => [tile.kind, tile.name, tile.libraryId]),
-    [
-      ["artist", "Burial", null],
-      ["album", "Untrue", null],
-    ],
+    [["artist", "Burial", null]],
   );
   assert.equal(results[0]?.image?.imageUrl, "https://yt/b.jpg");
 });
