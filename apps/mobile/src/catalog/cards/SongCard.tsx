@@ -1,3 +1,4 @@
+import { fullRadius, ICON } from "@wave/core";
 import IconPlayerPlay from "@tabler/icons-react-native/IconPlayerPlay";
 import { View } from "react-native";
 
@@ -41,11 +42,11 @@ function SongCover({
             position: "absolute",
             width: disc,
             height: disc,
-            borderRadius: disc / 2,
+            borderRadius: fullRadius(disc),
             opacity: 0.82,
           }}
         />
-        <IconPlayerPlay size={disc / 2} color={foreground} strokeWidth={1.5} />
+        <IconPlayerPlay size={disc / 2} color={foreground} strokeWidth={ICON.button.stroke} />
       </View>
     </View>
   );
