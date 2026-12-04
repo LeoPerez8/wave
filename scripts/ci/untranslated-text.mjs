@@ -35,7 +35,6 @@ const BRANDS = new Set([
 
 /** Only private tools belong here; production glass and performance code still gets scanned. */
 const TEXT_ALLOWLIST = [
-  "apps/mobile/src/app/settings/developer.tsx",
   "apps/mobile/src/app/dev/",
   "apps/mobile/src/dev/",
   "apps/mobile/src/perf/",

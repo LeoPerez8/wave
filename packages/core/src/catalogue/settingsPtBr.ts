@@ -9,14 +9,14 @@ export const settingsPtBr: typeof settingsEn = {
     layout: "Layout",
     swipeActions: "Ações de deslizar",
     playback: "Reprodução",
-    history: "Histórico de Ouvidas",
-    followedArtists: "Artistas Seguidos",
+    history: "Histórico de ouvidas",
+    followedArtists: "Artistas seguidos",
     dislikedSongs: "Músicas de que não gostei",
     lyricsAndTags: "Letras e tags",
     downloads: "Downloads",
     accounts: "Contas",
-    developer: "Developer",
-    versionHistory: "Histórico de Versões",
+    developer: "Desenvolvedor",
+    versionHistory: "Histórico de versões",
   },
   layoutCustomizeHead: "Personalizar",
   layoutPages: {
@@ -24,7 +24,7 @@ export const settingsPtBr: typeof settingsEn = {
     library: "Biblioteca",
     playlists: "Playlists",
     tabBar: "Barra de abas",
-    nowPlaying: "Tocando Agora",
+    nowPlaying: "Tocando agora",
   },
   appearances: { system: "Sistema", light: "Claro", dark: "Escuro" },
   swatches: {
@@ -68,23 +68,23 @@ export const settingsPtBr: typeof settingsEn = {
       "O servidor do Wave apaga tudo o que tem da conta, e a sessão deste celular é finalizada. " +
       "Nada neste celular é apagado. Depois, o Google pede que você escolha a conta, para " +
       "confirmar que é você.",
-    action: "Apagar Conta",
+    action: "Apagar conta",
   },
   signOutEverywhere: {
     title: "Finalizar sessão em todos os celulares?",
     message:
       "Todos os celulares com sessão iniciada nesta Conta Wave têm a sessão finalizada, inclusive " +
       "este. Nada nos celulares é apagado. Inicie sessão novamente nos celulares que você usa.",
-    action: "Finalizar Sessão em Todos os Celulares",
+    action: "Finalizar sessão em todos os celulares",
   },
   turnOffYtMusic: {
     title: "Desativar o YT Music?",
     message:
       "O Wave para de fazer pedidos ao YouTube. Você perde:\n" +
       "• Busca online e músicas por streaming\n" +
-      "• DJ, Descobrir e Playlists da comunidade no Início\n" +
+      "• DJ, Descobrir e playlists da comunidade no Início\n" +
       "• Fila Mágica e sugestões nas playlists\n" +
-      "• Downloads, importações e Exportar pelo YT Music\n" +
+      "• Downloads, importações e exportar pelo YT Music\n" +
       "As músicas baixadas continuam tocando e nada é apagado.",
     everyPhone: "Vale para todos os seus celulares com a Conta Wave.",
     action: "Desativar",
@@ -106,7 +106,7 @@ export const settingsPtBr: typeof settingsEn = {
     from: (songs, snapshots) =>
       `De ${formatNumber("pt-BR", songs)} ${plural("pt-BR", songs, { one: "música", other: "músicas" })}, em ${formatNumber("pt-BR", snapshots)} ${plural("pt-BR", snapshots, { one: "registro", other: "registros" })}`,
     notInLibrary: (n) =>
-      `${formatNumber("pt-BR", n)} ${plural("pt-BR", n, { one: "música não está", other: "músicas não estão" })} na sua biblioteca`,
+      `${formatNumber("pt-BR", n)} ${plural("pt-BR", n, { one: "música não está", other: "músicas não estão" })} na sua Biblioteca`,
     notImported: (songs, plays) =>
       `${plural("pt-BR", plays, { one: `${formatNumber("pt-BR", plays)} reprodução`, other: `${formatNumber("pt-BR", plays)} reproduções` })} ${songs === 1 ? "dela" : "delas"} ${plural("pt-BR", plays, { one: "não foi importada", other: "não foram importadas" })}`,
     unreadable: "Não foi possível ler",
@@ -118,8 +118,8 @@ export const settingsPtBr: typeof settingsEn = {
     changed: "O Spotify mudou algo. Tente novamente depois de atualizar o Wave.",
   },
   missingSongs: {
-    downloadAll: "Baixar Tudo",
-    retryFailed: "Tentar Falhas Novamente",
+    downloadAll: "Baixar tudo",
+    retryFailed: "Tentar falhas novamente",
     cancel: "Cancelar",
     downloading: (saved, total) =>
       `Baixando · ${formatNumber("pt-BR", saved)} de ${formatNumber("pt-BR", total)}`,
@@ -131,22 +131,22 @@ export const settingsPtBr: typeof settingsEn = {
   internalStorage: "Armazenamento interno",
   sdCard: "Cartão SD",
   hexPlaceholder: "rrggbb",
-  tryAgain: "Tentar Novamente",
+  tryAgain: "Tentar novamente",
   moveUp: "Mover para cima",
   moveDown: "Mover para baixo",
   done: "OK",
   back: "Voltar",
   couldntScanYourMusic: "Não foi possível verificar suas músicas",
   tryAgainText: "Tentar novamente",
-  updatingYourLibrary: "Atualizando sua biblioteca",
-  addingSongsToYourLibrary: "Adicionando músicas à sua biblioteca",
+  updatingYourLibrary: "Atualizando sua Biblioteca",
+  addingSongsToYourLibrary: "Adicionando músicas à sua Biblioteca",
   lookingForMusic: "Procurando músicas",
   waveIsScanning: "O Wave está verificando",
   youCanExcludeAFolderOnceThe: "Você pode excluir uma pasta quando a verificação terminar.",
   youCanAddAFolderOnceThe: "Você pode adicionar uma pasta quando a verificação terminar.",
   couldntAddFolder: "Não foi possível adicionar a pasta",
   couldntExcludeFolder: "Não foi possível excluir a pasta",
-  alreadyInYourLibrary: "Já está na sua biblioteca",
+  alreadyInYourLibrary: "Já está na sua Biblioteca",
   waveCantReadThisFolder: "O Wave não consegue ler esta pasta",
   pickItFromYourPhonesStorageOr:
     "Escolha uma pasta no armazenamento do telefone ou no cartão SD, em vez de um atalho como Downloads ou um serviço na nuvem.",
@@ -173,13 +173,13 @@ export const settingsPtBr: typeof settingsEn = {
   resetToDefaults: "Restaurar padrões",
   sampleSong: "Música de exemplo",
   sampleSongRow: "Linha de música de exemplo",
-  retryAll: "Tentar Todas Novamente",
-  clearAll: "Limpar Tudo",
-  hideSongs: "Ocultar Músicas",
-  showSongs: "Mostrar Músicas",
+  retryAll: "Tentar todas novamente",
+  clearAll: "Limpar tudo",
+  hideSongs: "Ocultar músicas",
+  showSongs: "Mostrar músicas",
   hideFailedSongs: "Ocultar músicas que falharam",
   showFailedSongs: "Mostrar músicas que falharam",
-  retry: "Tentar Novamente",
+  retry: "Tentar novamente",
   remove: "Remover",
   removeFromFailedDownloads: "Remover dos downloads que falharam",
   yourYouTubeSessionEndedSoYTMusic:
@@ -187,12 +187,12 @@ export const settingsPtBr: typeof settingsEn = {
   couldntSignInWithoutAConnection: "Não foi possível iniciar sessão sem conexão.",
   youtubeDidntConfirmTheSigninTryAgain:
     "O YouTube não confirmou o início de sessão. Tente novamente.",
-  signOut: "Finalizar Sessão",
+  signOut: "Finalizar sessão",
   searchPlaybackAndHomesMixesUseThis:
     "Buscar, a reprodução e os mixes do Início usam esta conta. Finalizar sessão esquece a conta neste telefone.",
   useYTMusic: "Usar YT Music",
   searchAlsoFindsSongsOnYouTubeMusic:
-    "Buscar também encontra músicas no YouTube Music e envia o que você digita ao YouTube. Nada da sua biblioteca é enviado. Desativado, o Wave não faz solicitações ao YT Music.",
+    "Buscar também encontra músicas no YouTube Music e envia o que você digita ao YouTube. Nada da sua Biblioteca é enviado. Desativado, o Wave não faz solicitações ao YT Music.",
   alwaysSearchOnlineOpensAlbumsAndArtists:
     "Buscar sempre online abre álbuns e artistas com Online selecionado e busca online enquanto você digita. Buscar sempre no Wi-Fi faz isso apenas fora dos dados móveis. Só quando solicitado espera um toque em Online. As duas primeiras também buscam datas de lançamento para músicas da Biblioteca e músicas do YT Music em playlists. Mantenha Biblioteca | Online pressionado para alterar essa opção ali.",
   findingReleaseDates: (done: number, total: number): string =>
@@ -243,19 +243,18 @@ export const settingsPtBr: typeof settingsEn = {
   sampleGlassCardOverColouredStripesDrawn:
     "Cartão de vidro de exemplo sobre faixas coloridas, com os ajustes abaixo",
   nowPlayingsBottomRowLeftToRight:
-    "As posições 1 a 5 são o rodapé de Tocando Agora, da esquerda para a direita; as outras duas ficam ao lado de Anterior e Próxima. Nenhum deixa a posição sem botão, e os botões do rodapé se distribuem.",
-  slotLeftOfPrevious: "À Esquerda de Anterior",
-  slotRightOfNext: "À Direita de Próxima",
+    "As posições 1 a 5 são o rodapé de Tocando agora, da esquerda para a direita; as outras duas ficam ao lado de Anterior e Próxima. Nenhum deixa a posição sem botão, e os botões do rodapé se distribuem.",
+  slotLeftOfPrevious: "À esquerda de Anterior",
+  slotRightOfNext: "À direita de Próxima",
   slotInFooter: "No rodapé",
   slotBesidePrevious: "Ao lado de Anterior",
   slotBesideNext: "Ao lado de Próxima",
-  resetToDefault: "Restaurar Padrão",
   aButtonAnotherSlotHoldsSwapsPlaces:
     "Um botão que já ocupa outra posição troca de lugar com o desta posição.",
-  signIn: "Iniciar Sessão",
+  signIn: "Iniciar sessão",
   opensTheWaveAccountInSettings: "Abre a Conta Wave nos Ajustes",
-  signInAgain: "Iniciar Sessão Novamente",
-  signingIn: "Iniciando Sessão…",
+  signInAgain: "Iniciar sessão novamente",
+  signingIn: "Iniciando sessão…",
   lightBackground: "Fundo claro",
   darkBackground: "Fundo escuro",
   primary: "Primária",
@@ -285,7 +284,7 @@ export const settingsPtBr: typeof settingsEn = {
   fixSongsOnline: "Corrigir músicas online",
   lyricsAndGenre: "Letra e gênero",
   fixSongInTheMenuOfA:
-    "Corrigir Música, no menu de uma música sem letra, gênero, ano, número da faixa ou marcação de conteúdo explícito, busca apenas o que falta: a letra no LRCLIB e os outros dados no Deezer. O título, artista, álbum e duração são enviados a esses serviços. O que for encontrado é gravado no arquivo, sem substituir os dados existentes. Desativado, o Wave não faz buscas.",
+    "Corrigir música, no menu de uma música sem letra, gênero, ano, número da faixa ou marcação de conteúdo explícito, busca apenas o que falta: a letra no LRCLIB e os outros dados no Deezer. O título, artista, álbum e duração são enviados a esses serviços. O que for encontrado é gravado no arquivo, sem substituir os dados existentes. Desativado, o Wave não faz buscas.",
   fixSongsInTheWholeLibrary: "Corrigir músicas em toda a Biblioteca",
   couldntSignIn: "Não foi possível iniciar sessão",
   demoItemItOnlyClosesTheMenu: "Item de exemplo. Apenas fecha o menu.",
@@ -307,13 +306,13 @@ export const settingsPtBr: typeof settingsEn = {
   tooManyPhonesSignedInToThisWaveAccount:
     "Há celulares demais com sessão iniciada nesta Conta Wave. Finalize a sessão em um que você não usa mais e tente novamente. Tudo neste celular continua funcionando.",
   couldntSignInTryAgain: "Não foi possível iniciar sessão. Tente novamente.",
-  signInWithGoogle: "Iniciar Sessão com o Google",
+  signInWithGoogle: "Iniciar sessão com o Google",
   couldntDeleteTheAccountWithoutAConnection: "Não foi possível apagar a conta sem conexão.",
   wavesServerDidntDeleteTheAccountTry: "O servidor do Wave não apagou a conta. Tente novamente.",
-  signingOut: "Finalizando Sessão…",
+  signingOut: "Finalizando sessão…",
   deleting: "Apagando…",
-  deleteAccount: "Apagar Conta",
-  signOutOnAllPhones: "Finalizar Sessão em Todos os Celulares",
+  deleteAccount: "Apagar conta",
+  signOutOnAllPhones: "Finalizar sessão em todos os celulares",
   everyPhoneOnThisWaveAccountSignedOut:
     "A sessão de todos os celulares nesta Conta Wave foi finalizada. Inicie sessão novamente para manter seu backup.",
   couldntSignOutOnAllPhonesWithoutAConnection:
@@ -340,7 +339,7 @@ export const settingsPtBr: typeof settingsEn = {
   musicFolders: "Pastas de música",
   theFoldersOnYourPhoneThatWave:
     "As pastas do telefone cujas músicas o Wave mostra, e as pastas dentro delas que ele ignora.",
-  rescanLibrary: "Verificar Biblioteca de Novo",
+  rescanLibrary: "Verificar Biblioteca de novo",
   songLinks: "Links de música",
   openSongLinksInWave: "Abrir links de música no Wave",
   songLinksAll:
@@ -359,7 +358,7 @@ export const settingsPtBr: typeof settingsEn = {
     "Deixa fora da Biblioteca as mensagens de voz do WhatsApp, as gravações do celular e de chamadas e os áudios de menos de 30 segundos sem artista.",
   geniusInsights: "Informações do Genius",
   openingLyricsOnASongWithLyrics:
-    "Abrir Letra em uma música com letra mostra as informações do Genius e destaca os versos com anotações. Buscar letras também envia a frase ao Genius. Desativado, o Wave não faz solicitações ao Genius.",
+    "Abrir letra em uma música com letra mostra as informações do Genius e destaca os versos com anotações. Buscar letras também envia a frase ao Genius. Desativado, o Wave não faz solicitações ao Genius.",
   notInYourMusicFolders: "Fora das suas pastas de música",
   waveOnlyShowsSongsFromYourMusic:
     "O Wave só mostra músicas das suas pastas de música. Não há nada para excluir aqui.",
@@ -370,9 +369,9 @@ export const settingsPtBr: typeof settingsEn = {
   couldntFixSongs: "Não foi possível corrigir as músicas",
   somethingWentWrong: "Algo deu errado",
   waveNotedWhatHappenedSaveLogsKeeps:
-    "O Wave registrou o que aconteceu. Salvar Logs guarda o registro em Downloads/Wave. Enviar para o Leo compartilha o registro com ele.",
+    "O Wave registrou o que aconteceu. Salvar logs guarda o registro em Downloads/Wave. Enviar para o Leo compartilha o registro com ele.",
   couldntSendTheLogsTryAgain: "Não foi possível enviar os logs. Tente novamente.",
-  saveLogs: "Salvar Logs",
+  saveLogs: "Salvar logs",
   savedToDownloadsWave: "Salvo em Downloads/Wave",
   couldntSaveTheLogs: "Não foi possível salvar os logs",
   sendToLeo: "Enviar para o Leo",
@@ -395,7 +394,7 @@ export const settingsPtBr: typeof settingsEn = {
     showsTitle: "Shows perto de você",
     shows: "Próximos shows dos artistas que você segue, no seu país.",
     note: "Opcional. Todo o resto do Wave funciona sem ela.",
-    notNow: "Agora Não",
+    notNow: "Agora não",
   },
   bringYourMusic: {
     title: "Traga suas músicas",
@@ -425,7 +424,7 @@ export const settingsPtBr: typeof settingsEn = {
   songLinksTurnOffFirst: "Desative Abrir links compatíveis nele primeiro.",
   turnOffIn: (app: string) => `Desativar no ${app}`,
   itsSongsLeaveYourLibraryTheFiles:
-    "Suas músicas saem da biblioteca. Os arquivos ficam no telefone.",
+    "Suas músicas saem da Biblioteca. Os arquivos ficam no telefone.",
   couldntRemoveTheFolder: "Não foi possível remover a pasta",
   loadingMusicFolders: "Carregando pastas de música",
   waveShowsSongsFrom: "O Wave mostra músicas de",
@@ -437,15 +436,45 @@ export const settingsPtBr: typeof settingsEn = {
   couldntIncludeTheFolder: "Não foi possível incluir a pasta",
   excludeFolder: "Excluir pasta",
   songsInExcludedFoldersAndTheFolders:
-    "As músicas das pastas excluídas e de suas subpastas saem da biblioteca. Os arquivos ficam no telefone.",
+    "As músicas das pastas excluídas e de suas subpastas saem da Biblioteca. Os arquivos ficam no telefone.",
   followedArtists: "Artistas seguidos",
   youArentFollowingAnyArtistsYet: "Você ainda não segue nenhum artista.",
   dislikedSongsAreLeftOut:
     "O Wave deixa estas músicas fora do que escolhe sozinho. Elas ainda tocam quando você escolhe.",
   youHaventDislikedAnySongs: "Você ainda não marcou nenhuma música como não gostei.",
   removeDislikeOf: (title) => `Remover não gostei, ${title}`,
-  developerIsOn: "Developer is on",
-  developerHidden: "Developer hidden",
+  developerIsOn: "Desenvolvedor ativado",
+  developerHidden: "Desenvolvedor oculto",
+  developer: {
+    exportLogs: "Exportar logs",
+    couldntExportLogs: "Não foi possível exportar os logs",
+    logsNote:
+      "Salve o que o Wave registrou neste celular em Downloads/Wave ou compartilhe como arquivo de texto. O registro não contém senhas nem dados de início de sessão.",
+    hiddenTabs: "Abas ocultas",
+    appliesOnRestart: "Vale quando o Wave iniciar novamente.",
+    tabsNote:
+      "Como o Wave mantém as abas que você deixou, para comparar neste celular. Vale a partir da próxima inicialização.",
+    tabScreens: {
+      default: { label: "Padrão", line: "Conforme os efeitos medidos neste celular" },
+      freeze: { label: "Congelar", line: "Desanexadas, sem exibição, congeladas" },
+      thaw: { label: "Descongelar", line: "Desanexadas, sem exibição, descongeladas" },
+      "keep-layout": { label: "Manter layout", line: "Desanexadas, com layout, descongeladas" },
+      attach: { label: "Anexar", line: "Na janela, sem exibição" },
+      overlay: { label: "Sobrepor", line: "Na janela, com layout, opacidade 0" },
+      "home-overlay": {
+        label: "Sobrepor Início",
+        line: "Início sobreposto, outras abas no padrão",
+      },
+      "ui-switch": {
+        label: "Troca pela interface",
+        line: "Sobrepostas; a barra alterna Início e 2 abas",
+      },
+    },
+    crash: "Provocar falha no Wave (Kotlin)",
+    freezeJs: "Travar a thread JS por 5 s",
+    debugNote:
+      "Apenas em versões de depuração. A próxima exportação mostra a falha, identificada na próxima inicialização, ou o travamento.",
+  },
   settings: "Ajustes",
   crossfade: "Crossfade",
   asASongEndsOnItsOwn:
@@ -460,29 +489,29 @@ export const settingsPtBr: typeof settingsEn = {
   whenAQueueRunsOutWaveContinues:
     "Quando a fila acaba, o Wave continua tocando com uma Fila Mágica baseada no que estava tocando. Desativado, a fila para na última música.",
   howMuchOfAStreamedSongWave:
-    "Quanto de uma música online o Wave carrega com antecedência, incluindo as próximas músicas em A Seguir, para continuar tocando sem sinal. Períodos maiores usam mais memória: cerca de 50 MB para 30 minutos. Músicas baixadas tocam do telefone.",
+    "Quanto de uma música online o Wave carrega com antecedência, incluindo as próximas músicas em A seguir, para continuar tocando sem sinal. Períodos maiores usam mais memória: cerca de 50 MB para 30 minutos. Músicas baixadas tocam do telefone.",
   swipeActions: "Ações de deslizar",
   swipeASongSidewaysInAList:
-    "Deslize uma música para executar uma ação. A Seguir não aceita esse gesto.",
+    "Deslize uma música para executar uma ação. A seguir não aceita esse gesto.",
   songRowsDontSwipeEveryActionIs:
     "As linhas de músicas não deslizam. Todas as ações continuam no menu de toque longo.",
-  colourAtTheTopOfPages: "Cor no Topo das Páginas",
+  colourAtTheTopOfPages: "Cor no topo das páginas",
   aSubtleTintFadesInAtTheTop:
     "Um leve tom de cor aparece no topo de cada página: álbum, playlist e artista usam as cores da capa, e as outras páginas usam as da música que está tocando.",
-  keepFindFieldVisible: "Manter Campo de Busca Visível",
+  keepFindFieldVisible: "Manter campo de busca visível",
   theFindFieldStaysUnderThePages:
     "O campo de busca fica sob o cabeçalho enquanto a lista rola, em vez de aparecer apenas ao puxar a lista para baixo.",
   oneOfHomesSectionsShownUnderThe:
     "Uma seção do Início, mostrada abaixo das linhas da Biblioteca quando há conteúdo.",
   everyShuffleUsesItALongPress:
-    "Vale para todos os botões Aleatório. Mantenha um botão pressionado para escolher; em uma posição de Tocando Agora, isso altera o botão.",
+    "Vale para todos os botões Aleatório. Mantenha um botão pressionado para escolher; em uma posição de Tocando agora, isso altera o botão.",
   backAgainToExit: "Voltar de novo para sair",
   dismisses: "Fecha",
   close: "Fechar",
   selectionActions: "Ações de seleção",
   more: "Mais",
   moreActions: "Mais ações",
-  selectAll: "Selecionar Tudo",
+  selectAll: "Selecionar tudo",
   ytMusicNote:
     "Iniciar sessão é opcional. Buscar, a reprodução e os mixes do Início usam sua conta. A sessão fica neste telefone. Com Baixar na melhor qualidade desativado, ou quando o Soulseek não encontra uma música, o download vem do YouTube Music: AAC a 256 kbps com Premium, cerca de 128 kbps sem Premium.",
   spotifyNote:
