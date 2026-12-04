@@ -105,7 +105,7 @@ export function SongCard({
         radius={RADIUS.tile}
       />
       {checked !== undefined && <TileCheck checked={checked} />}
-      <View style={{ paddingTop: CELL }}>
+      <View style={{ paddingTop: CELL * 1.5 }}>
         <CardTitle>{title}</CardTitle>
         <CardDetail size="footnote">{artist}</CardDetail>
       </View>

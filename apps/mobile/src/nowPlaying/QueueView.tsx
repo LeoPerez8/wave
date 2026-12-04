@@ -238,7 +238,10 @@ function UpNextBar() {
     <View className="overflow-hidden" style={{ height: BAR }}>
       {ground !== null && <BarGround {...ground} />}
       <Hairline />
-      <View className="flex-1 flex-row items-end justify-between" style={{ paddingBottom: CELL }}>
+      <View
+        className="flex-1 flex-row items-end justify-between"
+        style={{ paddingBottom: CELL * 1.5 }}
+      >
         <CatalogLine className="shrink">
           {magic ?? followQueueLabel(context, strings) ?? strings.playbackText.upNext}
         </CatalogLine>

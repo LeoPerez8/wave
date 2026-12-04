@@ -35,7 +35,7 @@ export function TitledSection({
 }) {
   return (
     <View style={{ marginTop: first ? CELL : CELL * 5, gap: CELL * 1.5 }}>
-      <View className="flex-row items-center justify-between" style={{ minHeight: CELL * 6 }}>
+      <View className="flex-row items-end justify-between" style={{ minHeight: CELL * 6 }}>
         <View className="flex-1 flex-row items-center" style={{ gap: CELL }}>
           <CatalogLine className="shrink">{title}</CatalogLine>
           {status !== undefined && (

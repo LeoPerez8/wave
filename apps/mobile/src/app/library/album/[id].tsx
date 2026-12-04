@@ -212,7 +212,7 @@ function AlbumHead({
           onPress={() => artistTo !== undefined && followArtistLink(artistTo, artist)}
           haptic="selection"
           className="self-start justify-center"
-          style={{ minHeight: 48 }}
+          hitSlop={{ top: CELL * 2, bottom: CELL * 2 }}
         >
           <Text variant="body" weight={500} tone="accent">
             {album.albumArtist}
