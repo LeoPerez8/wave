@@ -294,9 +294,8 @@ export const runCanvasScenario = async (
     await waitFor(() => (location.pathname === scenario.route ? true : null));
   }
   // Held reads show the route's loading state; a scenario must never unblock them.
-  if (params.hold !== "reads") {
-    const target = scenario.target === null ? null : await targetFor(scenario.target);
-    if (scenario.target === null || target !== null) await scenario.open(target);
-  }
-  document.documentElement.dataset.canvasScenario = scenario.name;
+  if (params.hold === "reads") return;
+  const target = scenario.target === null ? null : await targetFor(scenario.target);
+  if (scenario.target !== null && target === null) return;
+  await scenario.open(target);
 };
