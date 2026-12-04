@@ -1,0 +1,296 @@
+import {
+  canvasScenarios,
+  canvasTarget,
+  currentEntry,
+  songSortLabelFor,
+  songSortsFor,
+  type CanvasParams,
+  type CanvasRow,
+  type CanvasScenarioEntry,
+  type CanvasTargetRule,
+} from "@wave/core";
+import type { AlbumRow, ArtistRow, PlaylistRow, SongRow } from "@wave/client";
+import * as Effect from "effect/Effect";
+import { LibraryStore } from "@/library/LibraryStore";
+import { appRuntime } from "@/library/runtime";
+import { openAlbumActions, openTrackActions } from "@/playback/ActionsMenu";
+import { queueState } from "@/playback/Queue";
+import { openSortMenu } from "@/library/SongSortButton";
+import { setSongSort, settingSongSortNow } from "@/library/songSort";
+import { openPlaylistImport } from "@/library/importPlaylistLink";
+import { newPlaylist } from "@/library/PlaylistSheets";
+import { currentLocalisation } from "@/localisation/localisation";
+import { runPressedAt } from "@/motion/pressedRect";
+import { openSearch } from "@/search/queryRequest";
+import { router } from "expo-router";
+import { grid } from "@/catalog/grid";
+
+type Target = SongRow | AlbumRow | ArtistRow | PlaylistRow;
+
+export interface CanvasScenario extends CanvasScenarioEntry {
+  readonly target: CanvasTargetRule | null;
+  readonly open: (target: Target | null) => Promise<void>;
+}
+
+/** Every scenario uses the real route and the same openers as its controls. */
+export const CANVAS_SCENARIOS: readonly CanvasScenario[] = [
+  {
+    name: "song-card-open",
+    shows: "A plain song's menu over its measured row in Songs.",
+    route: "/library/songs",
+    target: "plain-song",
+    open: (target) => openSong(target as SongRow),
+  },
+  {
+    name: "song-card-open-long-title",
+    shows: "The longest song title, truncated in its row, with its menu open.",
+    route: "/library/songs",
+    target: "longest-title-song",
+    open: (target) => openSong(target as SongRow),
+  },
+  {
+    name: "album-card-open",
+    shows: "The album with the most songs, with its menu over its measured tile.",
+    route: "/library/albums",
+    target: "album",
+    open: async (target) => {
+      const album = target as AlbumRow;
+      const element = await findItem(album.title, album.albumArtist);
+      await anchored(element, () => openAlbumActions(album, { onSelect: () => {} }));
+    },
+  },
+  {
+    name: "sort-card-open",
+    shows: "Songs' Sort card under its button, with the current sort checked.",
+    route: "/library/songs",
+    target: null,
+    open: async () => {
+      // An empty Songs shows its first run, which has no Sort button.
+      if ((await read((store) => store.listSongs)).length === 0) return;
+      const { language, strings } = currentLocalisation();
+      const sort = settingSongSortNow("songs");
+      const label = strings.library.sortButton(songSortLabelFor(language)(sort));
+      const element = await waitFor(() => button(label));
+      await anchored(element, () =>
+        openSortMenu(songSortsFor("songs"), sort, (chosen) => setSongSort("songs", chosen)),
+      );
+    },
+  },
+  {
+    name: "import-playlists-card-open",
+    shows: "Import Playlists' source card under its button.",
+    route: "/library/playlists",
+    target: null,
+    open: async () => {
+      const element = await waitFor(() =>
+        button(currentLocalisation().strings.playlists.importPlaylists),
+      );
+      await anchored(element, openPlaylistImport);
+    },
+  },
+  {
+    name: "new-playlist-prompt-open",
+    shows: "New Playlist's focused name prompt, with real playlist names reserved.",
+    route: "/library/playlists",
+    target: null,
+    open: async () => {
+      const element = await waitFor(() =>
+        button(currentLocalisation().strings.playlists.newPlaylist),
+      );
+      await anchored(element, () => void newPlaylist());
+    },
+  },
+  {
+    name: "search-field",
+    shows: "Search's empty, unfocused field.",
+    route: "/search",
+    target: null,
+    open: async () => (await searchField()).blur(),
+  },
+  {
+    name: "search-field-filled",
+    shows: "Search's field filled with a real song title, without focus.",
+    route: "/search",
+    target: "longest-title-song",
+    open: async (target) => {
+      openSearch((target as SongRow).title);
+      (await searchField()).blur();
+    },
+  },
+  {
+    name: "search-field-focused",
+    shows: "Search's focused field with a real title longer than the field.",
+    route: "/search",
+    target: "longest-title-song",
+    open: async (target) => {
+      openSearch((target as SongRow).title);
+      (await searchField()).focus();
+    },
+  },
+  {
+    name: "kind-cards",
+    shows: "Real albums, artists, songs and playlists as shared tiles, rows and mixed shelves.",
+    route: "/search",
+    target: null,
+    open: async () => {
+      const { showKindCards } = await import("./kindCards");
+      await showKindCards();
+    },
+  },
+];
+
+const registry = canvasScenarios(CANVAS_SCENARIOS);
+
+export const canvasScenario = (name: string | null): CanvasScenario | null => {
+  if (!registry.ok) throw new Error(JSON.stringify(registry.errors));
+  if (name === null) return null;
+  const entry = registry.find(name);
+  if (entry === null) throw new Error(`Unknown canvas scenario: ${name}`);
+  return entry;
+};
+
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** Wait for a route's DOM or a virtualized row; fail visibly instead of opening at a fake rect. */
+const waitFor = async <T,>(read: () => T | null | undefined): Promise<T> => {
+  const until = performance.now() + 15000;
+  while (performance.now() < until) {
+    const value = read();
+    if (value != null) return value;
+    await pause(50);
+  }
+  throw new Error("Canvas scenario could not find its rendered control");
+};
+
+const visible = (element: HTMLElement): boolean => {
+  const rect = element.getBoundingClientRect();
+  return rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < innerHeight;
+};
+const buttons = () => [...document.querySelectorAll<HTMLElement>('[role="button"]')];
+/** A control by its accessible name: its label, or the text a text button shows. */
+const button = (label: string) =>
+  buttons().find(
+    (element) =>
+      (element.getAttribute("aria-label") ?? element.textContent?.trim()) === label &&
+      visible(element),
+  );
+/** A row or tile by its title, and by its artist when titles repeat. */
+const item = (title: string, artist: string) =>
+  buttons().find((element) => {
+    const label = element.getAttribute("aria-label") ?? "";
+    return label.startsWith(`${title}, `) && label.includes(artist) && visible(element);
+  });
+const searchField = () => waitFor(() => document.querySelector<HTMLInputElement>("input"));
+
+const scroller = () =>
+  [...document.querySelectorAll<HTMLElement>("div")].find((element) => {
+    const overflow = getComputedStyle(element).overflowY;
+    return (
+      (overflow === "auto" || overflow === "scroll") &&
+      element.scrollHeight > element.clientHeight + 100 &&
+      element.clientHeight > 100 &&
+      visible(element)
+    );
+  });
+
+/** Find an item's row or tile, scrolling its virtualized list a page at a time once it renders. */
+const findItem = async (title: string, artist: string): Promise<HTMLElement> => {
+  const until = performance.now() + 15000;
+  while (performance.now() < until) {
+    // A virtualized list draws its rows a moment after it scrolls.
+    await pause(300);
+    const found = item(title, artist);
+    if (found) return found;
+    const list = scroller();
+    if (!list || list.scrollTop + list.clientHeight >= list.scrollHeight - 1) continue;
+    list.scrollTop += list.clientHeight * 0.7;
+  }
+  throw new Error(`Canvas scenario could not find ${title} on screen`);
+};
+
+const anchored = async (element: HTMLElement, open: () => void): Promise<void> => {
+  // Scroll only the list: scrollIntoView would also scroll the page under the overlay's layer.
+  const list = scroller();
+  if (list?.contains(element)) {
+    const bounds = list.getBoundingClientRect();
+    const rect = element.getBoundingClientRect();
+    list.scrollTop += rect.top + rect.height / 2 - (bounds.top + bounds.height / 2);
+  }
+  // Allow the list and its animated header to settle before measuring the real DOM element.
+  await pause(200);
+  const { x, y, width, height } = element.getBoundingClientRect();
+  if (width === 0 || height === 0) throw new Error("Canvas scenario anchor is not laid out");
+  runPressedAt({ left: x, top: y, right: x + width, bottom: y + height }, open);
+};
+
+const read = <A,>(
+  select: (
+    store: LibraryStore["Service"],
+  ) => import("effect/Effect").Effect<A, import("@/library/LibraryStore").LibraryStoreError>,
+) => appRuntime.runPromise(Effect.flatMap(LibraryStore, select));
+
+const targetFor = async (rule: CanvasTargetRule): Promise<Target | null> => {
+  let targets: readonly Target[];
+  let rows: CanvasRow[];
+  if (rule === "album" || rule === "artist" || rule === "playlist") {
+    targets =
+      rule === "album"
+        ? await read((store) => store.listAlbums)
+        : rule === "artist"
+          ? await read((store) => store.listArtists)
+          : await read((store) => store.listPlaylists);
+    rows = targets.map((target) => ({
+      kind: rule,
+      id: String(target.id),
+      title: "title" in target ? target.title : "name" in target ? target.name : "",
+      songCount: "trackCount" in target ? target.trackCount : 0,
+    }));
+  } else {
+    const songs = await read((store) => store.listSongs);
+    const favorites = await read((store) => store.listFavorites);
+    const starred = new Set(favorites.map((song) => song.id));
+    const playing = currentEntry(queueState.get())?.trackId;
+    targets = songs;
+    rows = songs.map((song) => ({
+      kind: "song",
+      id: String(song.id),
+      title: song.title,
+      missing: song.path === null,
+      favorite: starred.has(song.id),
+      playing: String(song.id) === playing,
+    }));
+  }
+  const picked = canvasTarget(rule, rows);
+  return targets.find((target) => String(target.id) === picked?.id) ?? null;
+};
+
+const openSong = async (song: SongRow): Promise<void> => {
+  const order = await read((store) =>
+    store.listSongOrder(settingSongSortNow("songs") as import("@wave/core").LibrarySongSort),
+  );
+  const index = order.ids.indexOf(song.id);
+  await waitFor(() => scroller());
+  const list = scroller()!;
+  list.scrollTop = Math.max(0, index * grid.row - list.clientHeight / 3);
+  const element = await findItem(song.title, song.artist);
+  await anchored(element, () => openTrackActions(song, { onSelect: () => {} }));
+};
+
+export const runCanvasScenario = async (
+  scenario: CanvasScenario,
+  params: CanvasParams,
+): Promise<void> => {
+  await waitFor(() => document.querySelector('[role="button"]'));
+  if (location.pathname !== scenario.route) {
+    router.replace({
+      pathname: scenario.route as "/search",
+      params: Object.fromEntries(new URLSearchParams(location.search)),
+    });
+    await waitFor(() => (location.pathname === scenario.route ? true : null));
+  }
+  // Held reads show the route's loading state; a scenario must never unblock them.
+  if (params.hold === "reads") return;
+  const target = scenario.target === null ? null : await targetFor(scenario.target);
+  if (scenario.target !== null && target === null) return;
+  await scenario.open(target);
+};

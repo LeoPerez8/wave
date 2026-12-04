@@ -9,8 +9,8 @@ export const sqliteDriverLayer = Layer.effect(
   SqliteDriver,
   Effect.try({
     try: () => {
-      const { db, exec } = canvasDatabase();
-      return { db: db as unknown as LibraryDatabase, exec };
+      const { db, exec, reads } = canvasDatabase();
+      return { db: db as unknown as LibraryDatabase, exec, ...(reads ? { reads } : {}) };
     },
     catch: (cause) => new DatabaseError({ cause }),
   }),

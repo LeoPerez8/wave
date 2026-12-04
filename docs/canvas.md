@@ -69,8 +69,8 @@ This file is both the spec and the guide for agents. `docs/spec.md` › Canvas p
 The browser boot, Home, Now Playing, Share lyrics, Share song and the colour picker are implemented.
 Skia and the snapshot load together before the router starts; CanvasKit uses the full build at
 `/canvas/data/canvaskit.wasm`. A missing wasm file shows the boot error in the page.
-Variant styling, device frames, scenarios, the gallery, artwork proxy and the empty-database smoke
-test are follow-up tickets.
+The scenarios below, `?db=empty` and `?hold=reads` are implemented too. Variant styling, device
+frames, the gallery, artwork proxy and the empty-database smoke test are follow-up tickets.
 Boot validates parameters through `canvasParams`; this first slice applies `lang` to the native
 language answer. The other valid variant parameters take effect in #1723.
 
@@ -153,6 +153,26 @@ names are unique and kebab-case, and every entry has a route and a line.
 
 To add one: add an entry to the registry, add its rule to Core with a test when it needs a new
 one, and open its URL.
+
+The registry today:
+
+| Scenario                     | Route                | Target               | What it shows                                                                  |
+| ---------------------------- | -------------------- | -------------------- | ------------------------------------------------------------------------------ |
+| `song-card-open`             | `/library/songs`     | `plain-song`         | A plain song's card over its row                                               |
+| `song-card-open-long-title`  | `/library/songs`     | `longest-title-song` | The longest-titled song's card over its truncated row                          |
+| `album-card-open`            | `/library/albums`    | `album`              | An album's card over its tile                                                  |
+| `sort-card-open`             | `/library/songs`     | none                 | Songs' Sort card under its button, the current sort checked                    |
+| `import-playlists-card-open` | `/library/playlists` | none                 | Import Playlists' source card under its button                                 |
+| `new-playlist-prompt-open`   | `/library/playlists` | none                 | New Playlist's name prompt, the Library's playlist names taken                 |
+| `search-field`               | `/search`            | none                 | Search's field, empty and unfocused                                            |
+| `search-field-filled`        | `/search`            | `longest-title-song` | Search's field filled with that title, unfocused                               |
+| `search-field-focused`       | `/search`            | `longest-title-song` | Search's field focused, the title longer than the field                        |
+| `kind-cards`                 | `/search`            | none                 | Albums, artists, songs and playlists as shared tiles and rows, alone and mixed |
+
+A scenario finds the row or button it opens from on screen, scrolling its list if needed, and
+measures it. Under `?hold=reads` a scenario shows only its route, because its target and its
+control never load. On an empty database the targeted scenarios, Sort (which an empty Songs
+lacks) and `kind-cards` show their route without the state.
 
 ### The gallery
 
