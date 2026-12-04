@@ -42,6 +42,7 @@ describe("planPlayerSync", () => {
   test("clears the player when the queue is empty", () => {
     assert.deepEqual(planPlayerSync(list("1 2", "1"), queue("", -1)), [{ type: "clear" }]);
     assert.deepEqual(planPlayerSync(list(""), queue("", -1)), []);
+    assert.deepEqual(run(list("1 2", "1"), [{ type: "clear" }]), list(""));
   });
 
   test("does nothing when the player already matches", () => {
