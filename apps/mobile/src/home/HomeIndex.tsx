@@ -12,6 +12,7 @@ import { SECTION_GAP } from "./homeOpening";
 import { HOME_INDEX_PAGES } from "./homeIndexPages";
 import { useMostPlayedOfAllTime } from "./mostPlayedOfAllTime";
 import { usePlaylistIndexHolds } from "./playlistIndexHolds";
+import type { HomeContent } from "./homeOpening";
 
 /**
  * Sections of Home that sit next to each other in the owner's order, drawn as
@@ -22,13 +23,21 @@ import { usePlaylistIndexHolds } from "./playlistIndexHolds";
  * Its reads are kept ready from startup (`homeReady.ts`, the Library's counts,
  * Community playlists' kept list).
  */
-export const HomeIndex = memo(function HomeIndex({ ids }: { ids: readonly HomeSectionId[] }) {
+export const HomeIndex = memo(function HomeIndex({
+  ids,
+  home,
+}: {
+  ids: readonly HomeSectionId[];
+  home: HomeContent;
+}) {
   const { strings } = useLocalisation();
   const ranking = useMostPlayedOfAllTime();
   const counts = useLibraryCounts();
   const playlists = usePlaylistIndexHolds();
   const entries = homeIndexEntries(ids, {
     ...playlists,
+    ...(counts?.albums === undefined ? {} : { "recently-added": counts.albums }),
+    ...(home.mostPlayed === undefined ? {} : { "most-played": home.mostPlayed.length }),
     ...(ranking === undefined
       ? {}
       : {

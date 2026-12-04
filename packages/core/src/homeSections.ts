@@ -111,12 +111,14 @@ export type HomeSectionForm = "shelf" | "index";
 
 /**
  * The sections Home draws as entry rows of its index: the history sections
- * (#1697), and In your orbit, From your library and Community playlists (#1699).
+ * (#1697, #1698), and In your orbit, From your library and Community playlists (#1699).
  */
 const INDEX_SECTIONS: ReadonlySet<HomeSectionId> = new Set([
   "in-your-orbit",
   "from-your-library",
   "community-playlists",
+  "recently-added",
+  "most-played",
   "most-played-albums",
   "most-played-artists",
   "favorites",
@@ -142,6 +144,7 @@ const COUNTED_INDEX_SECTIONS: ReadonlySet<HomeSectionId> = new Set([
   "in-your-orbit",
   "from-your-library",
   "community-playlists",
+  "recently-added",
   "favorites",
 ]);
 

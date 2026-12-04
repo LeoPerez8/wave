@@ -56,7 +56,7 @@ export function GeniusAbout({ about }: { about: GeniusAboutCard | null }) {
           >
             {description}
           </Text>
-          <Text variant="footnote" weight={500} tone="accent" style={{ marginTop: CELL }}>
+          <Text variant="body" weight={500} tone="accent" style={{ marginTop: CELL }}>
             {expanded ? strings.playbackText.showLess : strings.playbackText.more}
           </Text>
         </View>

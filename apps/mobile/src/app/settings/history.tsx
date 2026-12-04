@@ -269,8 +269,7 @@ export default function ListeningHistoryScreen() {
                   item.kind === "day" ? (
                     <Text
                       accessibilityRole="header"
-                      variant="title3"
-                      weight={500}
+                      variant="catalog"
                       style={{ paddingTop: CELL * 3, paddingBottom: CELL }}
                     >
                       {item.title}

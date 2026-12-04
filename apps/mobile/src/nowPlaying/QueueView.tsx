@@ -238,13 +238,16 @@ function UpNextBar() {
     <View className="overflow-hidden" style={{ height: BAR }}>
       {ground !== null && <BarGround {...ground} />}
       <Hairline />
-      <View className="flex-1 flex-row items-end justify-between" style={{ paddingBottom: CELL }}>
+      <View
+        className="flex-1 flex-row items-end justify-between"
+        style={{ paddingBottom: CELL * 1.5 }}
+      >
         <CatalogLine className="shrink">
           {magic ?? followQueueLabel(context, strings) ?? strings.playbackText.upNext}
         </CatalogLine>
         {count > 0 && (
           <View className="flex-row items-end" style={{ gap: CELL * 2 }}>
-            <Text variant="footnote" tone="secondary" style={{ fontVariant: ["tabular-nums"] }}>
+            <Text variant="subheadline" tone="secondary" tabular>
               {strings.playbackText.songCount(count)}
             </Text>
             {!selecting && (
@@ -254,7 +257,6 @@ function UpNextBar() {
                 onPress={() => void clearUpNext()}
                 hitSlop={CLEAR_SLOP}
                 style={CLEAR_LOOK}
-                labelVariant={{ variant: "footnote", weight: 500 }}
               />
             )}
           </View>

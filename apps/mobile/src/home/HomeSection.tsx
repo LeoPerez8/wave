@@ -227,8 +227,7 @@ function DiscoverRowLabel({
         accessibilityRole="header"
         accessibilityState={{ busy }}
         {...discoverRefreshAccessibility(refresh)}
-        variant="footnote"
-        weight={500}
+        variant="catalog"
         tone="secondary"
         className="max-w-full"
       >
