@@ -1,5 +1,7 @@
 import type { Catalogue } from "@wave/core";
-import { ScrollView, Text, useWindowDimensions, View } from "react-native";
+import { ScrollView, useWindowDimensions, View } from "react-native";
+
+import { Text } from "@/components/Text";
 
 import { CELL, grid } from "@/catalog/grid";
 import { SkeletonLine } from "@/catalog/SkeletonLine";
@@ -100,7 +102,7 @@ export function LibraryReadNote({
   const state = libraryQueryState(queryKey);
   return state === "error" ? (
     <View style={{ gap: CELL, paddingTop: CELL * 3 }}>
-      <Text accessibilityLiveRegion="polite" className="font-sans text-subheadline text-secondary">
+      <Text variant="subheadline" tone="secondary" accessibilityLiveRegion="polite">
         {strings.library.couldntLoadList[list]}
       </Text>
       <TextButton label={strings.library.tryAgain} onPress={() => retryLibraryQuery(queryKey)} />

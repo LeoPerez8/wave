@@ -1,6 +1,8 @@
 /** Content of the import and export glass cards; the root overlay host owns their exit. */
 import { useContext, useRef, type ReactNode } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+
+import { Text } from "@/components/Text";
 
 import { CELL } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
@@ -44,7 +46,7 @@ export function PickerSheetFrame({
   };
   return (
     <View style={{ height, flexShrink: 1 }}>
-      <Text accessibilityRole="header" className="font-sans text-body font-medium text-foreground">
+      <Text variant="body" weight={500} accessibilityRole="header">
         {title}
       </Text>
       <View className="flex-row items-center justify-between" style={{ flexWrap: "wrap" }}>

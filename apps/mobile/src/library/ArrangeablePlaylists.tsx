@@ -1,5 +1,5 @@
 import IconGripVertical from "@tabler/icons-react-native/IconGripVertical";
-import { playlistFindText, type PlaylistFindText, type PlaylistLayout } from "@wave/core";
+import { ICON, playlistFindText, type PlaylistFindText, type PlaylistLayout } from "@wave/core";
 import { useScrollToTop } from "expo-router";
 import {
   memo,
@@ -122,7 +122,13 @@ const ArrangeableCell = memo(function ArrangeableCell({
         }
       >
         {/* Hidden, not removed, while selecting or finding: the cells keep their size. */}
-        {arrangeable && <IconGripVertical size={20} color={look.grip} strokeWidth={1.5} />}
+        {arrangeable && (
+          <IconGripVertical
+            size={ICON.settings.size}
+            color={look.grip}
+            strokeWidth={ICON.button.stroke}
+          />
+        )}
       </View>
     </GestureDetector>
   );

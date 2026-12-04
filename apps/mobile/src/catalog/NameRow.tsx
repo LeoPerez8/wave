@@ -1,8 +1,9 @@
-import { DISABLED_COVER_OPACITY } from "@wave/core";
-import { Text, View } from "react-native";
+import { DISABLED_COVER_OPACITY, disabledTone } from "@wave/core";
+import { View } from "react-native";
+
+import { Text } from "@/components/Text";
 
 import { Press } from "@/motion/Press";
-import { DISABLED_TEXT } from "@/theme/disabled";
 
 import { ArtistImage, type ArtistImageSource } from "./ArtistImage";
 import { CheckCell } from "./CheckCell";
@@ -71,16 +72,14 @@ export function NameRow({
         )}
         <View className="flex-1 justify-center">
           <Text
+            variant="body"
+            weight={500}
+            tone={unavailable ? disabledTone("text") : "foreground"}
             numberOfLines={1}
-            className={`font-sans text-body font-medium ${unavailable ? DISABLED_TEXT : "text-foreground"}`}
           >
             {name}
           </Text>
-          <Text
-            numberOfLines={1}
-            className="font-sans text-body text-secondary"
-            style={{ fontVariant: ["tabular-nums"] }}
-          >
+          <Text variant="body" tone="secondary" tabular numberOfLines={1}>
             {detail}
           </Text>
         </View>

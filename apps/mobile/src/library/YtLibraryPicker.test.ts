@@ -28,6 +28,7 @@ const stubs: Record<string, string> = {
   `),
   "@/catalog/Artwork": stubModule('export const Artwork = "artwork";'),
   "@/catalog/CheckCell": stubModule('export const CheckCell = "check";'),
+  "@/components/Text": stubModule('export const Text = "text";'),
   "@/components/TextButton": stubModule('export const TextButton = "button";'),
   "@/localisation/localisation": stubModule(`
     import { catalogueOf } from ${core};

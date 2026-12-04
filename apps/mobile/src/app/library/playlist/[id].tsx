@@ -10,7 +10,9 @@ import IconDots from "@tabler/icons-react-native/IconDots";
 import { listDuration, playlistDownloadOrigin, playlistSongsLine } from "@wave/core";
 import { useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo } from "react";
-import { Text, useWindowDimensions, View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
+
+import { Text } from "@/components/Text";
 
 import { CELL, grid } from "@/catalog/grid";
 import { Mosaic } from "@/catalog/Mosaic";
@@ -124,23 +126,16 @@ function PlaylistHead({
       </View>
       <View style={{ gap: CELL / 2 }}>
         <CompactTitleMark>
-          <Text
-            accessibilityRole="header"
-            className="font-sans text-title1 font-light text-foreground"
-            style={{ letterSpacing: -0.4 }}
-          >
+          <Text variant="title1" accessibilityRole="header">
             {playlist.name}
           </Text>
         </CompactTitleMark>
         {collaboration !== undefined && <CollaborativeMembers collaboration={collaboration} />}
-        <Text
-          className="font-sans text-footnote text-secondary"
-          style={{ fontVariant: ["tabular-nums"] }}
-        >
+        <Text variant="footnote" tone="secondary" tabular>
           {furniture}
         </Text>
         {release && (
-          <Text className="font-sans text-footnote text-secondary">
+          <Text variant="footnote" tone="secondary">
             {release.offline
               ? strings.playlists.releaseOffline
               : strings.playlists.releaseProgress(release.done, release.total)}
@@ -175,10 +170,8 @@ function NoSongs() {
   const { strings } = useLocalisation();
   return (
     <View style={{ paddingTop: CELL * 3, gap: CELL / 2 }}>
-      <Text className="font-sans text-title3 font-normal text-foreground">
-        {strings.playlists.noSongsYet}
-      </Text>
-      <Text className="font-sans text-subheadline text-secondary">
+      <Text variant="title3">{strings.playlists.noSongsYet}</Text>
+      <Text variant="subheadline" tone="secondary">
         {strings.playlists.addSongsHint}
       </Text>
     </View>
