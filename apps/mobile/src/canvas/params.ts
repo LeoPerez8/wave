@@ -4,7 +4,8 @@ let params: CanvasParams | null = null;
 export const setCanvasParams = (value: CanvasParams): void => {
   params = value;
 };
-export const canvasLanguage = (): string => {
+export const getCanvasParams = (): CanvasParams => {
   if (params === null) throw new Error("Canvas parameters not loaded");
-  return params.lang;
+  return params;
 };
+export const canvasLanguage = (): string => getCanvasParams().lang;
