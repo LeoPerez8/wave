@@ -67,12 +67,15 @@ const NATIVE_TEST_AREAS: readonly Area[] = ["native", "workspace", "ci"];
 // when one of these does.
 const DESKTOP_CHECK_AREAS: readonly Area[] = ["desktop", "workspace", "ci", "tsconfig"];
 
-export type Changes = Record<Area | "allPackages" | "nativeTests" | "desktopChecks", boolean>;
+export type Changes = Record<
+  Area | "allPackages" | "nativeTests" | "desktopChecks" | "canvasChecks",
+  boolean
+>;
 
 const covers = (entry: string, path: string) =>
   entry.endsWith("/") ? path.startsWith(entry) : path === entry;
 
-const decide = (touched: (area: Area) => boolean): Changes => {
+const decide = (touched: (area: Area) => boolean, themeChanged = false): Changes => {
   const areas = Object.fromEntries(
     (Object.keys(AREAS) as Area[]).map((area) => [area, touched(area)]),
   ) as Record<Area, boolean>;
@@ -81,17 +84,21 @@ const decide = (touched: (area: Area) => boolean): Changes => {
     allPackages: ALL_PACKAGES_AREAS.some((area) => areas[area]),
     nativeTests: NATIVE_TEST_AREAS.some((area) => areas[area]),
     desktopChecks: DESKTOP_CHECK_AREAS.some((area) => areas[area]),
+    canvasChecks:
+      areas.app || areas.core || ALL_PACKAGES_AREAS.some((area) => areas[area]) || themeChanged,
   };
 };
 
 export const changes = (paths: readonly string[]): Changes =>
-  decide((area) =>
-    paths.some(
-      (path) =>
-        !path.endsWith(".md") &&
-        AREAS[area].some((entry) => covers(entry, path)) &&
-        !(area === "app" && DESKTOP_ONLY.some((entry) => covers(entry, path))),
-    ),
+  decide(
+    (area) =>
+      paths.some(
+        (path) =>
+          !path.endsWith(".md") &&
+          AREAS[area].some((entry) => covers(entry, path)) &&
+          !(area === "app" && DESKTOP_ONLY.some((entry) => covers(entry, path))),
+      ),
+    paths.some((path) => path.startsWith("packages/theme/") && !path.endsWith(".md")),
   );
 
 /**
