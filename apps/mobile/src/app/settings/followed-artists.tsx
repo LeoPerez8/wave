@@ -152,7 +152,7 @@ export default function FollowedArtistsSettingsScreen() {
         )}
         <FollowSuggestions enabled={enabled} hidden={searching} follows={follows} />
         {!searching && follows.length === 0 && (
-          <Text variant="body" tone="secondary" className="py-3">
+          <Text variant="subheadline" tone="secondary" className="py-3">
             {strings.settings.youArentFollowingAnyArtistsYet}
           </Text>
         )}

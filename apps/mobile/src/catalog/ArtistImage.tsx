@@ -1,9 +1,10 @@
 import { artistInitial, fullRadius } from "@wave/core";
 import IconUser from "@tabler/icons-react-native/IconUser";
 import { Image } from "expo-image";
-import { Image as SoftwareImage, PixelRatio, Text as MonogramLetter, View } from "react-native";
+import { Image as SoftwareImage, PixelRatio, View } from "react-native";
 
 import { artworkUri } from "@wave/client/artworkUri";
+import { Text } from "@/components/Text";
 import { useArtistPhoto } from "@/library/artistPhotos";
 import { useCapturedImage, useInCapture } from "@/share/imageCapture";
 import { useThemeColor } from "@/theme/useThemeColor";
@@ -71,18 +72,25 @@ export function ArtistImage({ artist, size, large = false }: Props) {
       />
     );
   }
-  return <ArtistMonogram name={artist.name} size={size} />;
+  return <ArtistMonogram name={artist.name} size={size} variant={large ? "title1" : "body"} />;
 }
 
 /** The person glyph's stroke on an empty circle: decorative art, finer than any icon role. */
 const MONOGRAM_STROKE = 1.25;
 
 /**
- * An artist circle with no picture: their initial on a tinted field, or a person glyph when
- * the name has no letter. The letter is drawn to the circle's size, as part of the picture, so
- * it takes no type role and doesn't follow the system font size.
+ * An artist circle with no picture: their initial uses the circle's type role, or a person
+ * glyph when the name has no letter. It doesn't follow the system font size.
  */
-export function ArtistMonogram({ name, size }: { name: string; size: number }) {
+export function ArtistMonogram({
+  name,
+  size,
+  variant = "body",
+}: {
+  name: string;
+  size: number;
+  variant?: "body" | "title1";
+}) {
   const secondary = useThemeColor("secondary");
   const initial = artistInitial(name);
   return (
@@ -93,13 +101,14 @@ export function ArtistMonogram({ name, size }: { name: string; size: number }) {
       {initial === "" ? (
         <IconUser size={size / 3} color={secondary} strokeWidth={MONOGRAM_STROKE} />
       ) : (
-        <MonogramLetter
-          className="font-sans font-light text-secondary"
-          style={{ fontSize: size * 0.42, lineHeight: size * 0.52 }}
+        <Text
+          variant={variant}
+          weight={variant === "title1" ? 300 : 400}
+          tone="secondary"
           allowFontScaling={false}
         >
           {initial}
-        </MonogramLetter>
+        </Text>
       )}
     </View>
   );

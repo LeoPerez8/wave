@@ -48,7 +48,12 @@ export function ShareDestinations({
     <ScrollView
       horizontal
       showsHorizontalScrollIndicator={false}
-      contentContainerStyle={{ flexGrow: 1, justifyContent: "center", gap: CELL * 3 }}
+      contentContainerStyle={{
+        flexGrow: 1,
+        justifyContent: "center",
+        gap: CELL * 3,
+        paddingHorizontal: CELL * 3,
+      }}
     >
       {destinations.map(({ key, label, icon: Icon, onPress, ...own }) => {
         const loading = own.loading === true;
@@ -81,12 +86,24 @@ export function ShareDestinations({
                 />
               )}
             </View>
-            <View>
-              <Text numberOfLines={2} variant="caption" tone="secondary" className="text-center">
-                {label}
-              </Text>
+            <View style={{ alignSelf: "stretch" }}>
+              <View style={{ height: 36 }}>
+                <Text
+                  numberOfLines={2}
+                  variant="footnote"
+                  tone="foreground"
+                  className="text-left"
+                >
+                  {label}
+                </Text>
+              </View>
               {note !== null && (
-                <Text numberOfLines={1} variant="caption" tone="secondary" className="text-center">
+                <Text
+                  numberOfLines={1}
+                  variant="footnote"
+                  tone="secondary"
+                  className="text-left"
+                >
                   {note}
                 </Text>
               )}
