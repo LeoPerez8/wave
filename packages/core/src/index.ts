@@ -3678,6 +3678,7 @@ export {
   djGrid,
   djGridCandidates,
   djGridCandidatesSteps,
+  djClearSelection,
   djGridLoadMore,
   djGridPage,
   djGridRefresh,
@@ -3692,16 +3693,27 @@ export {
 } from "./dj.ts";
 export {
   DEFAULT_DJ_SETTINGS,
-  DJ_DISCOVERIES,
   DJ_VARIETIES,
   djMixSliders,
   djNewMusicShare,
   parseDjSettings,
   storedDjSettings,
 } from "./djSettings.ts";
-export type { DjDiscovery, DjPopularity, DjSettings, DjVariety } from "./djSettings.ts";
-export { djAdjustGroups, djAdjustSheetHeight, djAdjustSheetSwipeCloses } from "./djAdjust.ts";
-export type { DjAdjustGroup, DjAdjustOption, DjAdjustSheetSwipe } from "./djAdjust.ts";
+export type { DjSettings, DjVariety } from "./djSettings.ts";
+export {
+  djAdjustGroups,
+  djAdjustSheetHeight,
+  djAdjustSheetSwipeCloses,
+  djAdjustSliders,
+} from "./djAdjust.ts";
+export type {
+  DjAdjustGroup,
+  DjAdjustOption,
+  DjAdjustSheetSwipe,
+  DjAdjustSlider,
+} from "./djAdjust.ts";
+export { DJ_ROUND_NEIGHBOURS, djRoundTurns } from "./djRounds.ts";
+export type { DjBatchTurns, DjRound, DjTurn } from "./djRounds.ts";
 export {
   DJ_FIRST_UNKNOWN_WAIT_MS,
   djFirstRadioSong,
@@ -3793,7 +3805,7 @@ export { djAlbumTile, djTileArtist } from "./dj.ts";
 export type { DjAlbum, DjAlbumTile, DjGenreTile } from "./dj.ts";
 export type { DjCell, DjPageRead, DjRow, DjSavedPage } from "./dj.ts";
 export { djSearchTiles } from "./djSearch.ts";
-export { djSeedFull, djSessionWithAlbumSongs } from "./dj.ts";
+export { djSeedFull } from "./dj.ts";
 export type { DjSearchFound } from "./djSearch.ts";
 
 export {

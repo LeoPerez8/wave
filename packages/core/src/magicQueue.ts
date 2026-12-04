@@ -9,6 +9,13 @@ import {
   storedDjSettingsRecord,
   type DjSettings,
 } from "./djSettings.ts";
+import {
+  djRoundTurns,
+  parseDjBatchTurns,
+  parseDjRound,
+  type DjBatchTurns,
+  type DjRound,
+} from "./djRounds.ts";
 import { type GenreProfile, type GenreProfileOf, type GenreTagged } from "./genreAffinity.ts";
 import { commonStyle, songFamilies, songStyle } from "./genreMixes.ts";
 import type { MixSliders } from "./mixSliders.ts";
@@ -33,7 +40,11 @@ export type MagicArtistKey = string & { readonly magicArtist: true };
 export const magicArtistKey = (name: string): MagicArtistKey =>
   artistPhotoName(name) as MagicArtistKey;
 
-/** Records the first DJ song so its batch can cover other selected artists. */
+/**
+ * Records the song by [artists] that started a DJ session before its first
+ * batch: it took the first selected artist's turn of theirs (`djRoundTurns`),
+ * from the first batch's turns or else from the round's.
+ */
 export const magicDjFirstSong = (
   session: MagicSession,
   artists: readonly string[],
@@ -41,7 +52,24 @@ export const magicDjFirstSong = (
   if (session.seed.kind !== "dj" || session.batches !== 0) return session;
   const started = new Set(session.djStartedArtists ?? []);
   for (const artist of artists) started.add(magicArtistKey(artist));
-  return { ...session, djStartedArtists: [...started] };
+  const credited = new Set(artists.map(magicArtistKey));
+  const turns = session.djTurns?.batch === 0 ? session.djTurns.turns : [];
+  const at = turns.findIndex((turn) => turn !== null && credited.has(turn as MagicArtistKey));
+  const round = session.djRound;
+  const fromRound =
+    at >= 0 || round === undefined
+      ? -1
+      : round.left.findIndex((artist) => credited.has(artist as MagicArtistKey));
+  return {
+    ...session,
+    djStartedArtists: [...started],
+    ...(at >= 0
+      ? { djTurns: { batch: 0, turns: turns.filter((_, index) => index !== at) } }
+      : {}),
+    ...(fromRound >= 0 && round !== undefined
+      ? { djRound: { ...round, left: round.left.filter((_, index) => index !== fromRound) } }
+      : {}),
+  };
 };
 
 /** A song as the Magic Queue weighs it. */
@@ -226,6 +254,10 @@ export interface MagicSession {
   readonly djArtistSeeds?: readonly string[];
   /** Artists credited on the song #1411 started before its first batch. */
   readonly djStartedArtists?: readonly string[];
+  /** Where a DJ session stands in its rounds (`djRoundTurns`); none before its first draw. */
+  readonly djRound?: DjRound;
+  /** The turns the DJ session's batch [batch] holds, drawn with its radios (`magicBatchRadios`). */
+  readonly djTurns?: DjBatchTurns;
   /** Family constraints for radios contributed by selected DJ family tiles. */
   readonly djGenreRadios?: readonly { readonly id: string; readonly families: readonly string[] }[];
   /** Signals consumed by the shared radio ranking. Old sessions have none. */
@@ -603,6 +635,8 @@ export const magicBatchRadios = (
   const songs = session.seedSongs;
   if (songs === undefined || songs.length === 0)
     return { session, seeds: session.radioSeed === undefined ? [] : [session.radioSeed] };
+  if (session.seed.kind === "dj" && (session.djArtistSeeds?.length ?? 0) > 0)
+    return djBatchRadios(session, songs, random);
   const byId = new Map(songs.map((song) => [song.id, song]));
   if (session.seedRadios?.batch === session.batches)
     return { session, seeds: session.seedRadios.ids.flatMap((id) => byId.get(id) ?? []) };
@@ -639,6 +673,48 @@ export const magicBatchRadios = (
     },
     seeds: requested.flatMap((id) => byId.get(id) ?? []),
   };
+};
+
+/** How many turns a DJ session's batch draws: a batch's places, at most. */
+const DJ_BATCH_TURNS = 10;
+
+/**
+ * `magicBatchRadios` for a DJ session over selected artists: its next batch's
+ * turns (`djRoundTurns`), drawn once a batch and saved with the session, and
+ * the radios of the selected artists they turn to, in the turns' order, each
+ * once. A neighbour's turn reads no radio of its own: the selected artists'
+ * radios bring their neighbours.
+ */
+const djBatchRadios = (
+  session: MagicSession,
+  songs: readonly MagicSeedSong[],
+  random: RandomSource,
+): { readonly session: MagicSession; readonly seeds: readonly MagicSongRadioSeed[] } => {
+  const planned =
+    session.djTurns?.batch === session.batches
+      ? session
+      : (() => {
+          const { turns, round } = djRoundTurns(
+            (session.djArtistSeeds ?? []).map(magicArtistKey),
+            session.djRound ?? null,
+            session.dj?.variety ?? "medium",
+            DJ_BATCH_TURNS,
+            random,
+          );
+          return { ...session, djRound: round, djTurns: { batch: session.batches, turns } };
+        })();
+  const radioOf = new Map<string, MagicSeedSong>();
+  for (const song of songs)
+    if (song.kind === "artist" && song.artists[0] !== undefined) {
+      const key = magicArtistKey(song.artists[0]);
+      if (!radioOf.has(key)) radioOf.set(key, song);
+    }
+  const seeds = new Set<MagicSeedSong>();
+  for (const turn of planned.djTurns?.turns ?? []) {
+    const radio = turn === null ? undefined : radioOf.get(turn);
+    if (radio !== undefined) seeds.add(radio);
+  }
+  return { session: planned, seeds: [...seeds] };
 };
 
 /**
@@ -1069,6 +1145,8 @@ export const parseMagicSession = (value: unknown): MagicSession | null => {
   const likedRadios = value["likedRadios"];
   const radioSignals = value["radioSignals"];
   const djGenreRadios = value["djGenreRadios"];
+  const djRound = parseDjRound(value["djRound"]);
+  const djTurns = parseDjBatchTurns(value["djTurns"]);
   const validDjGenreRadios =
     Array.isArray(djGenreRadios) &&
     djGenreRadios.every(
@@ -1113,6 +1191,8 @@ export const parseMagicSession = (value: unknown): MagicSession | null => {
     ...(isStrings(value["djStartedArtists"])
       ? { djStartedArtists: value["djStartedArtists"] }
       : {}),
+    ...(djRound === null ? {} : { djRound }),
+    ...(djTurns === null ? {} : { djTurns }),
     ...(validDjGenreRadios
       ? {
           djGenreRadios: djGenreRadios as unknown as NonNullable<MagicSession["djGenreRadios"]>,

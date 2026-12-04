@@ -1,6 +1,7 @@
 import {
   ARTIST_MIX_COUNT,
   djCanStart,
+  djClearSelection,
   djCells,
   djGridLoadMore,
   djGridRefresh,
@@ -16,25 +17,19 @@ import {
   djSelected,
   djSettingsSummary,
   djNewToYou,
-  type DjAlbumTile,
   type DjArtistTile,
-  type DjGenreTile,
   type DjOpeningGrid,
   type DjSettings,
   type DjState,
   type DjTile,
   type DjTileKey,
-  genreFamilyName,
   identityKey,
-  RADIUS,
   ICON,
   fullRadius,
 } from "@wave/core";
 import IconAdjustmentsHorizontal from "@tabler/icons-react-native/IconAdjustmentsHorizontal";
 import IconArrowLeft from "@tabler/icons-react-native/IconArrowLeft";
-import IconPlayerPlayFilled from "@tabler/icons-react-native/IconPlayerPlayFilled";
 import IconSearch from "@tabler/icons-react-native/IconSearch";
-import IconX from "@tabler/icons-react-native/IconX";
 import {
   type ComponentRef,
   type ReactNode,
@@ -57,7 +52,6 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ArtistImage } from "@/catalog/ArtistImage";
-import { Artwork } from "@/catalog/Artwork";
 import { CardDetail, CardTile, CardTitle, titleLineHeight } from "@/catalog/cards/CardParts";
 import { CELL, grid, widthOf } from "@/catalog/grid";
 import { SkeletonGroup } from "@/catalog/Skeletons";
@@ -65,9 +59,11 @@ import { SkeletonLine } from "@/catalog/SkeletonLine";
 import { BACKDROP } from "@/chrome/chrome";
 import { IconButton } from "@/components/IconButton";
 import { RecommendationsFailed } from "@/components/RecommendationsFailed";
+import { ScreenHeader } from "@/components/ScreenHeader";
 import { StagedSections } from "@/components/StagedSections";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
+import { Glass } from "@/glass/Glass";
 import { useBuiltArtistMixes } from "@/home/discoverMixes";
 import { magicQueueGrid } from "@/home/homeOpening";
 import type { MixIndexes } from "@/home/mixKnown";
@@ -83,6 +79,7 @@ import { Press } from "@/motion/Press";
 import { addScreenBackHandler } from "@/overlay/back";
 import { online } from "@/native/waveNative";
 import { startDjMagicQueue } from "@/playback/MagicQueue";
+import { openNowPlaying } from "@/nowPlaying/sheet";
 import { latestTasteProfile } from "@/playback/TasteProfile";
 import { ytMusicEnabled } from "@/settings/ytMusic";
 import { usePlayedArtist } from "@/stats/PlayedEntityViews";
@@ -135,14 +132,13 @@ const similarOf = (name: string) =>
  * DJ's grid, drawn once per opening from what the phone already has: no
  * derivation and no request is waited for. Only a snapshot whose Library
  * part was never read (DJ opened before Home's mixes asked for it) is read
- * first, from the local database, and then the albums the grid may show
- * (`albumsOver`). Core chooses its source (`djOpeningGrid`):
+ * first, from the local database, and then its snapshot. Core chooses its source (`djOpeningGrid`):
  * the last taste profile and artist graph, or with no taste signal the chart
  * artists of the Artist mixes. [state] is null until the grid has tiles;
  * until then [opening] says what stands in their place (null while the
  * Library part is read). The tiles the last DJ was started from are selected
  * in it, and are in it whether or not it would show them (Core's
- * `djReopened`), a remembered album as the albums read here know it. The first tiles stay for the whole opening. A tile
+ * `djReopened`), with the last queue's artists selected. The first tiles stay for the whole opening. A tile
  * selected for the first time, whichever source it came from, opens its
  * similar artists from the last artist graph; a row that isn't full reads the
  * artist's page once (Core's `djPagesNeeded`), one read at a time per
@@ -289,6 +285,10 @@ const useDjGrid = () => {
       ),
     [libraryArtists],
   );
+  const clearSelection = useCallback(
+    (): void => setState((current) => (current === null ? current : djClearSelection(current))),
+    [],
+  );
   const add = (tile: DjTile): void =>
     setState((current) =>
       djReduce(current ?? djOpened([]), {
@@ -364,7 +364,17 @@ const useDjGrid = () => {
     }
   }, [state, libraryArtists]);
   const visibleOpening = state === null ? opening : { kind: "tiles" as const, tiles: state.tiles };
-  return { state, opening: visibleOpening, artists, toggle, add, loadMore, refresh, loadingMore };
+  return {
+    state,
+    opening: visibleOpening,
+    artists,
+    toggle,
+    clearSelection,
+    add,
+    loadMore,
+    refresh,
+    loadingMore,
+  };
 };
 
 /**
@@ -462,7 +472,6 @@ const ArtistTile = memo(function ArtistTile({
     >
       <DjTilePicture
         size={size}
-        round
         selected={selected}
         picture={(inner) => <ArtistImage artist={image} size={inner} large />}
       />
@@ -470,96 +479,6 @@ const ArtistTile = memo(function ArtistTile({
         <CardTitle centred>{tile.name}</CardTitle>
         {djNewToYou(tile) && <CardDetail size="footnote">{strings.dj.newToYou}</CardDetail>}
       </View>
-    </SelectableTile>
-  );
-});
-
-/**
- * An album tile: a square cover and the album's title and artist under it;
- * once selected, the cover is ringed and checked (`DjTilePicture`). A screen reader hears its kind, its
- * title and artist and whether it's selected. A tile the seed has no room
- * for is dimmed.
- */
-const AlbumTile = memo(function AlbumTile({
-  tile,
-  size,
-  selected,
-  selectable,
-  onToggle,
-}: {
-  tile: DjAlbumTile;
-  size: number;
-  selected: boolean;
-  selectable: boolean;
-  onToggle: (key: DjTileKey) => void;
-}) {
-  const { strings } = useLocalisation();
-  return (
-    <SelectableTile
-      size={size}
-      label={strings.dj.albumTile(tile.name, tile.artist)}
-      selected={selected}
-      selectable={selectable}
-      onPress={() => onToggle(tile.key)}
-    >
-      <DjTilePicture
-        size={size}
-        round={false}
-        selected={selected}
-        picture={(inner) => (
-          <Artwork uri={tile.cover ?? undefined} size={inner} radius={RADIUS.tile} />
-        )}
-      />
-      <View style={{ paddingTop: CELL }}>
-        <CardTitle>{tile.name}</CardTitle>
-        <CardDetail size="footnote">{tile.artist}</CardDetail>
-      </View>
-    </SelectableTile>
-  );
-});
-
-/** A family tile: a square named for its family, ringed and checked once selected. */
-const GenreTile = memo(function GenreTile({
-  tile,
-  size,
-  selected,
-  selectable,
-  onToggle,
-}: {
-  tile: DjGenreTile;
-  size: number;
-  selected: boolean;
-  selectable: boolean;
-  onToggle: (key: DjTileKey) => void;
-}) {
-  const { strings } = useLocalisation();
-  const name = genreFamilyName(tile.name, strings);
-  return (
-    <SelectableTile
-      size={size}
-      label={strings.dj.genreTile(name)}
-      selected={selected}
-      selectable={selectable}
-      onPress={() => onToggle(tile.key)}
-    >
-      <DjTilePicture
-        size={size}
-        round={false}
-        selected={selected}
-        picture={(inner) => (
-          <View
-            className="bg-fill items-center justify-center"
-            style={{
-              width: inner,
-              height: inner,
-              borderRadius: RADIUS.tile,
-              padding: CELL * 2,
-            }}
-          >
-            <CardTitle centred>{name}</CardTitle>
-          </View>
-        )}
-      />
     </SelectableTile>
   );
 });
@@ -588,16 +507,15 @@ function PlaceholderTile({ size, fontScale }: { size: number; fontScale: number 
 }
 
 /**
- * DJ (docs/spec.md, DJ): the owner picks the artists and albums a Magic
- * Queue starts from. DJ opens with the selection and the choices its last
+ * DJ (docs/spec.md, DJ): the owner picks artists for a Magic Queue.
+ * DJ opens with the artists and choices its last
  * queue was started with, kept on this phone (`djRemembered`). A tap selects
  * or unselects a tile, and a tile selected for the first time in an opening
- * opens up to 3 tiles right after it (an artist's similar artists; an
- * album's artist, then theirs). The Your selection row under the title
- * shows the selected tiles in selection order, a tap on one unselecting it
+ * opens up to 3 similar artist tiles right after it. The Your selection row under the title
+ * shows the selected artists in selection order, a tap on one unselecting it
  * (`DjSelectionRow`). Play ("Play · 3", counting the selection) reads a new
- * session's first batch and plays it, then closes; Close leaves the queue as
- * it is. Over Play, the summary of the Adjust choices (Core's
+ * session's first batch and plays it, then opens Now Playing; Back leaves the queue as
+ * it is. Beside Play, the summary of the Adjust choices (Core's
  * `djSettingsSummary`) and the adjustments icon open the Adjust sheet over
  * the grid, dimmed behind a scrim (`DjAdjustSheet`): Android's Back, a tap
  * on the scrim or a swipe down on its handle closes it over the grid as it
@@ -621,6 +539,7 @@ export function DjScreen() {
     opening,
     artists,
     toggle,
+    clearSelection,
     add,
     loadMore,
     refresh,
@@ -669,11 +588,14 @@ export function DjScreen() {
   const canStart = state !== undefined && djCanStart(state);
   const play = seed.length > 0 ? strings.dj.playCount(seed.length) : strings.dj.play;
   const summary = djSettingsSummary(settings, strings);
-  // Play for this opening; leaving DJ (Close, Android's Back) cancels a start
-  // still loading, so it never replaces the queue nor closes another screen.
+  // Play for this opening; leaving DJ (Back) cancels a start still loading,
+  // so it never replaces the queue nor opens Now Playing over another screen.
   const doneRunner = useRef<DjDoneRunner | null>(null);
   useEffect(() => {
-    const runner = djDone(setDone, () => router.back());
+    const runner = djDone(setDone, () => {
+      router.back();
+      openNowPlaying();
+    });
     doneRunner.current = runner;
     return () => {
       runner.cancel();
@@ -696,35 +618,25 @@ export function DjScreen() {
       {...(done === "empty" ? { message: strings.dj.noSongsFound } : {})}
     />
   );
-  // The bar's Play and the sheet's: one pill, one start.
-  const playPill = (
+  // The bar's Play and the sheet's: one button, one start.
+  const playButton = (
     <TextButton
-      variant="pill"
       label={play}
+      variant="text"
+      labelVariant={{ variant: "body", weight: 500 }}
       accessibilityLabel={loading ? strings.dj.starting : play}
-      accessibilityState={{ selected: false, busy: loading }}
-      selected={canStart}
+      accessibilityState={{ busy: loading }}
       disabled={!canStart || loading}
       onPress={start}
-      className="flex-row items-center justify-center"
-      style={{ gap: CELL }}
+      className="items-center"
     >
       {(color) => (
-        <>
-          {loading ? (
-            <ActivityIndicator size="small" color={onAccent} />
-          ) : (
-            <IconPlayerPlayFilled size={CELL * 2.5} color={color} />
-          )}
-          <Text
-            variant="body"
-            weight={600}
-            tone="none"
-            style={{ color: loading ? onAccent : color }}
-          >
+        <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
+          {loading && <ActivityIndicator size="small" color={onAccent} />}
+          <Text variant="body" weight={500} tone="none" style={{ color }}>
             {play}
           </Text>
-        </>
+        </View>
       )}
     </TextButton>
   );
@@ -741,7 +653,6 @@ export function DjScreen() {
         nativeID={BACKDROP.dj}
         collapsable={false}
         className="flex-1 bg-background"
-        style={{ paddingTop: insets.top + 4 }}
       >
         <View
           className="flex-1"
@@ -749,20 +660,17 @@ export function DjScreen() {
           importantForAccessibility={adjusting ? "no-hide-descendants" : "auto"}
           accessibilityElementsHidden={adjusting}
         >
-          <View
-            className="flex-row justify-between"
-            style={{ paddingHorizontal: grid.margin - 12 }}
-          >
-            {searching ? (
+          {searching ? (
+            <View style={{ paddingTop: insets.top + 4 }}>
               <IconButton
                 icon={IconArrowLeft}
                 label={strings.dj.backToGrid}
                 onPress={() => setSearching(false)}
               />
-            ) : (
-              <IconButton icon={IconX} label={strings.dj.close} onPress={() => router.back()} />
-            )}
-          </View>
+            </View>
+          ) : (
+            <ScreenHeader title={strings.dj.title} />
+          )}
           {searching && (
             <DjSearch
               state={state}
@@ -793,11 +701,11 @@ export function DjScreen() {
             }
             // Kept under the search, so the grid is where it was left on the way back.
             style={searching ? { display: "none" } : undefined}
-            contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: CELL * 3 }}
+            contentContainerStyle={{
+              paddingHorizontal: grid.margin,
+              paddingBottom: insets.bottom + CELL * 11,
+            }}
           >
-            <Text accessibilityRole="header" variant="title1" style={{ paddingBottom: CELL * 2 }}>
-              {strings.dj.title}
-            </Text>
             {state !== undefined && (
               <View style={{ paddingBottom: CELL * 3 }}>
                 <DjSelectionRow
@@ -808,6 +716,10 @@ export function DjScreen() {
                   onRemove={(key) => {
                     setDone("idle");
                     toggle(key);
+                  }}
+                  onClear={() => {
+                    setDone("idle");
+                    clearSelection();
                   }}
                 />
               </View>
@@ -834,6 +746,7 @@ export function DjScreen() {
                       if (cell.kind === "placeholder" || state === undefined)
                         return <PlaceholderTile key={cell.key} size={size} fontScale={fontScale} />;
                       const { tile } = cell;
+                      if (tile.kind !== "artist") return null;
                       const picking = {
                         size,
                         selected: djSelected(state, tile.key),
@@ -841,11 +754,7 @@ export function DjScreen() {
                         selectable: !loading && djSelectable(state, tile.key),
                         onToggle,
                       };
-                      return tile.kind === "album" ? (
-                        <AlbumTile key={cell.key} tile={tile} {...picking} />
-                      ) : tile.kind === "genre" ? (
-                        <GenreTile key={cell.key} tile={tile} {...picking} />
-                      ) : (
+                      return (
                         <ArtistTile
                           key={cell.key}
                           tile={tile}
@@ -864,56 +773,61 @@ export function DjScreen() {
               )}
             </View>
           </ScrollView>
+          {!adjusting && failed && (
+            <View
+              className="absolute"
+              style={{ left: grid.margin, right: grid.margin, bottom: insets.bottom + CELL * 10 }}
+            >
+              {failed}
+            </View>
+          )}
           <View
-            className="bg-background"
+            accessibilityRole="toolbar"
+            accessibilityLabel={strings.dj.title}
+            pointerEvents="box-none"
+            className="absolute flex-row items-center"
             style={{
-              // The search has the screen to itself, above the keyboard.
               display: searching ? "none" : "flex",
-              paddingHorizontal: grid.margin,
-              paddingTop: CELL,
-              paddingBottom: insets.bottom + CELL * 2,
-              gap: CELL,
+              left: grid.margin,
+              right: grid.margin,
+              bottom: insets.bottom + CELL,
+              height: CELL * 8,
+              borderRadius: fullRadius(CELL * 8),
+              paddingHorizontal: CELL,
+              gap: CELL / 2,
             }}
           >
-            {!adjusting && failed}
-            <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
-              {/* With the grid, or over one with nothing to pick; not while placeholders stand for it. */}
-              {(state !== undefined || opening?.kind === "nothing") && (
-                <IconButton
-                  icon={IconSearch}
-                  label={strings.dj.search}
-                  size={CELL * 6}
-                  iconSize={ICON.button.size}
-                  strokeWidth={ICON.button.stroke}
-                  disabled={loading}
-                  onPress={() => setSearching(true)}
-                />
-              )}
-              <Press
-                accessibilityRole="button"
-                accessibilityLabel={strings.dj.adjustSummary(summary)}
-                accessibilityState={{ disabled: loading }}
+            <Glass backdropId={BACKDROP.dj} cornerRadius={fullRadius(CELL * 8)} />
+            {(state !== undefined || opening?.kind === "nothing") && (
+              <IconButton
+                icon={IconSearch}
+                label={strings.dj.search}
+                size={CELL * 6}
+                iconSize={ICON.button.size}
+                strokeWidth={ICON.button.stroke}
                 disabled={loading}
-                onPress={() => setAdjusting(true)}
-                className="flex-1 flex-row items-center justify-between"
-                style={{ paddingLeft: CELL, marginRight: -CELL * 1.5, opacity: loading ? 0.4 : 1 }}
-              >
-                <Text numberOfLines={1} variant="footnote" tone="secondary" className="flex-1">
-                  {summary}
-                </Text>
-                <View
-                  className="items-center justify-center"
-                  style={{ width: CELL * 6, height: CELL * 6 }}
-                >
-                  <IconAdjustmentsHorizontal
-                    size={ICON.button.size}
-                    color={accent}
-                    strokeWidth={ICON.button.stroke}
-                  />
-                </View>
-              </Press>
-            </View>
-            {playPill}
+                onPress={() => setSearching(true)}
+              />
+            )}
+            <Press
+              accessibilityRole="button"
+              accessibilityLabel={strings.dj.adjustSummary(summary)}
+              accessibilityState={{ disabled: loading }}
+              disabled={loading}
+              onPress={() => setAdjusting(true)}
+              className="flex-1 flex-row items-center"
+              style={{ paddingLeft: CELL, opacity: loading ? 0.4 : 1 }}
+            >
+              <Text numberOfLines={1} variant="footnote" tone="secondary" className="flex-1">
+                {summary}
+              </Text>
+              <IconAdjustmentsHorizontal
+                size={ICON.button.size}
+                color={accent}
+                strokeWidth={ICON.button.stroke}
+              />
+            </Press>
+            {playButton}
           </View>
         </View>
         <DjAdjustScrim sheet={sheet} onClose={() => setAdjusting(false)} />
@@ -926,7 +840,7 @@ export function DjScreen() {
         onClose={() => setAdjusting(false)}
       >
         {adjusting && failed}
-        {playPill}
+        {playButton}
       </DjAdjustSheet>
     </View>
   );
