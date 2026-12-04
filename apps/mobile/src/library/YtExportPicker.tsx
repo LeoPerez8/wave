@@ -29,7 +29,7 @@ import { useThemeColor } from "@/theme/useThemeColor";
 
 import { FAVORITES_EXPORT_ID, useImportProgress } from "./importProgress";
 import type { PlaylistRow } from "@wave/client";
-import { PickerSheetFrame } from "./PickerSheetFrame";
+import { PickerSheetFrame, type PickerSheetClose } from "./PickerSheetFrame";
 import { useSortedPlaylists } from "./playlistSort";
 import { currentYtLibraryOrigins } from "./ytLibraryImport";
 import { exportToYtMusic } from "./ytExportRun";
@@ -37,7 +37,7 @@ import { exportToYtMusic } from "./ytExportRun";
 const COVER = CELL * 6;
 
 /** The Export to YT Music sheet (`YtLibraryPickerHost` mounts it while it's up). */
-export function ExportSheet({ onClosed }: { onClosed: () => void }) {
+export function ExportSheet({ onClosed }: { onClosed: PickerSheetClose }) {
   const { strings, language } = useLocalisation();
   const accent = useThemeColor("accent");
   const playlists = useSortedPlaylists();

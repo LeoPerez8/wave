@@ -1124,7 +1124,7 @@ describe("ytSongActions", () => {
       "related",
       "magicQueue",
       "addToPlaylist",
-      "releaseDate",
+      "editSong",
       "share",
     ]);
     assert.ok(!actions({ ytMusic: false }).includes("magicQueue"));
@@ -1256,20 +1256,77 @@ describe("ytSongActions", () => {
 });
 
 describe("the playing song's menu", () => {
-  test("a Library song that's playing has Sleep Timer instead of Play Next and Add to Queue, and keeps the rest", () => {
+  test("Edit Song groups the applicable edits, with Fix Song only for fixable files while lookups are on", () => {
+    for (const [item, onlineLookups, edits] of [
+      [{ ...song(), fixable: true }, true, ["fixSong", "releaseDate"]],
+      [{ ...song(), fixable: true }, false, ["releaseDate"]],
+      [song(), true, ["releaseDate"]],
+      [{ ...song(), missing: true, fixable: true }, true, ["releaseDate"]],
+      [{ ...song(), streamed: true, fixable: true }, true, ["releaseDate"]],
+    ] as const) {
+      const entries = itemActions(tracks([item], { playing: true, onlineLookups }));
+      assert.deepEqual(
+        entries.find((entry) => entry.action === "editSong"),
+        { action: "editSong", edits },
+      );
+      assert.ok(!names(entries).includes("fixSong"));
+      assert.ok(!names(entries).includes("releaseDate"));
+      assert.equal(names(entries)[names(entries).indexOf("share") - 1], "editSong");
+    }
+    assert.deepEqual(
+      ytSongActions(undefined, { playing: true }).find((entry) => entry.action === "editSong"),
+      {
+        action: "editSong",
+        edits: ["releaseDate"],
+      },
+    );
+    const other = itemActions(tracks([{ ...song(), fixable: true }], { onlineLookups: true }));
+    assert.ok(names(other).includes("fixSong"));
+    assert.ok(names(other).includes("releaseDate"));
+    assert.ok(!names(other).includes("editSong"));
+    assert.equal(catalogueOf("en").itemActions.labels.editSong, "Edit Song…");
+    assert.equal(catalogueOf("pt-BR").itemActions.labels.editSong, "Editar música…");
+  });
+  test("the playing song leaves starring to Now Playing; list menus and selection keep it", () => {
+    for (const favorite of [false, true]) {
+      const item = song({ favorite });
+      const star = favorite ? "unfavorite" : "favorite";
+      const playing = names(itemActions(tracks([item], { playing: true })));
+      assert.ok(!playing.includes(star));
+      assert.ok(playing.includes("dislike"));
+      assert.ok(names(itemActions(tracks([item]))).includes(star));
+      assert.ok(
+        names(itemActions(tracks([item], { surface: "selection", playing: true }))).includes(star),
+      );
+      assert.ok(
+        !ytSongActions(undefined, { playing: true, favorite }).some(
+          (entry) => entry.action === star,
+        ),
+      );
+      assert.ok(ytSongActions(undefined, { favorite }).some((entry) => entry.action === star));
+    }
+  });
+  test("a Library song that's playing keeps its links and sharing beside Sleep Timer and Edit Song", () => {
     const menu = names(itemActions(tracks([song({ favorite: false })])));
     assert.ok(menu.includes("playNext") && menu.includes("addToQueue"));
     assert.ok(!menu.includes("sleepTimer"));
     const playing = names(itemActions(tracks([song({ favorite: false })], { playing: true })));
     assert.deepEqual(playing, [
       "sleepTimer",
-      ...menu.filter((action) => action !== "playNext" && action !== "addToQueue"),
+      "magicQueue",
+      "addToPlaylist",
+      "dislike",
+      "goToAlbum",
+      "goToArtist",
+      "editSong",
+      "share",
+      "delete",
     ]);
-    for (const action of ["addToPlaylist", "favorite", "goToAlbum", "goToArtist", "share"])
+    for (const action of ["addToPlaylist", "magicQueue", "goToAlbum", "goToArtist", "share"])
       assert.ok(playing.includes(action), action);
   });
 
-  test("a YT Music song that's playing has Sleep Timer instead of Play Next and Add to Queue, and keeps the rest", () => {
+  test("a YT Music song that's playing keeps its links and sharing beside Sleep Timer and Edit Song", () => {
     const artists = { kind: "open", target: { kind: "yt", name: "Justice" } } as const;
     const options = { album: "MPREb_cross", ytMusic: true, favorite: false } as const;
     assert.deepEqual(
@@ -1279,10 +1336,9 @@ describe("the playing song's menu", () => {
         "related",
         "magicQueue",
         "addToPlaylist",
-        "favorite",
         "goToAlbum",
         "goToArtist",
-        "releaseDate",
+        "editSong",
         "share",
       ],
     );
@@ -1514,7 +1570,7 @@ describe("ytSongMenu", () => {
     assert.deepEqual(actions(undefined, { playing: true, selectable: true }, null, false), [
       "sleepTimer",
       "addToPlaylist",
-      "releaseDate",
+      "editSong",
       "share",
       "select",
       "download",

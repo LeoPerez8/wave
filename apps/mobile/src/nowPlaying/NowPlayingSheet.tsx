@@ -165,6 +165,12 @@ const PlayerPane = memo(function PlayerPane({
   );
 });
 
+/**
+ * The scrubber, transport and footer. No margin over them: the scrubber's own touch box is the
+ * air over its bar, so the album line sits close to it (#1707).
+ */
+const CONTROLS = { gap: CELL * 2 } as const;
+
 /** Edit mode's look for everything but the slots and Done. */
 const DIMMED = { opacity: EDITING_OPACITY } as const;
 
@@ -555,7 +561,7 @@ export function NowPlayingSheet() {
               </View>
 
               <RelatedRiseArea>
-                <DismissArea style={{ paddingTop: CELL * 3, gap: CELL * 2 }}>
+                <DismissArea style={CONTROLS}>
                   <View {...dimmed}>
                     <Scrubber />
                   </View>

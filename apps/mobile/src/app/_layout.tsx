@@ -38,7 +38,6 @@ import { primePlaylists } from "@/library/playlists";
 import { LocalisationProvider } from "@/localisation/localisation";
 import { OverlayHost } from "@/overlay/OverlayHost";
 import { AndroidBack } from "@/overlay/AndroidBack";
-import { PhotoCropperHost } from "@/library/PhotoCropperHost";
 import { FollowCurrentRoute } from "@/library/routes";
 import { useCopiedLinkToasts } from "@/library/copiedLinkOffer";
 import { useOpenSharedText } from "@/library/sharedText";
@@ -333,10 +332,8 @@ export default function RootLayout() {
             ) : null}
             {/* The song share sheet (Share in Now Playing and song menus), over both. */}
             <SongShareLayer />
-            {/* Library › Playlists › Import › From YT Music's sheet, while it's up. */}
+            {/* Opens Library › Playlists › Import's and Export's pickers as overlay cards. */}
             <YtLibraryPickerHost />
-            {/* A playlist image's crop screen (Change Image, Adjust Image), while it's up. */}
-            <PhotoCropperHost />
           </OverlayHost>
         </SafeAreaProvider>
       </LocalisationProvider>
