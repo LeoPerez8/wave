@@ -1047,20 +1047,20 @@ Wave speaks English and Brazilian Portuguese (pt-BR). This spec quotes UI text i
 - Android 13+ lists exactly English and Português (Brasil) in Wave's per-app language settings. The `withAppLanguages` config plugin writes `localeConfig` and adds `locale|layoutDirection` to MainActivity's handled configuration changes. Native configuration callbacks and a foreground refresh invalidate the phone-language cache and notify `subscribeLocalisation`; the provider updates in place without restarting the Activity or touching playback, the queue or position.
 - Screens read the catalogue through `useLocalisation()` under the root's `LocalisationProvider`; code outside React (Effect services, notifications) reads the same value with `currentLocalisation()`. Log text and internal errors stay in English and out of the catalogue.
 - Every screen reads from the catalogue. The bullets below say where each area's text lives; the tab bar's labels and its TalkBack labels, hint and action came first (#780).
-- **The check.** The untranslated-text check (`scripts/ci/untranslated-text.mjs`, run by the app's and Core's tests) fails on any literal UI text outside the catalogue: text children of `Text`-like components, visible props (`accessibilityLabel`, `title`, `label`…), toast, alert, `showMessage`, `showError`, `confirmAction` and announce arguments, and English-shaped text a Core function returns. `TEXT_ALLOWLIST` lists the dev and diagnostic files (Settings › Developer, perf tools, log builders, store-test helpers). A log line, a stored placeholder or an id inside other code takes a `// not UI text: <why>` comment on the line above its statement or property; the reason is required. It can't follow text through identifiers or calls, so a Core function that builds text takes the catalogue or the language, and the app passes it.
+- **The check.** The untranslated-text check (`scripts/ci/untranslated-text.mjs`, run by the app's and Core's tests) fails on any literal UI text outside the catalogue: text children of `Text`-like components, visible props (`accessibilityLabel`, `title`, `label`…), toast, alert, `showMessage`, `showError`, `confirmAction` and announce arguments, and English-shaped text a Core function returns. `TEXT_ALLOWLIST` lists the dev and diagnostic files (perf tools, log builders, store-test helpers). A log line, a stored placeholder or an id inside other code takes a `// not UI text: <why>` comment on the line above its statement or property; the reason is required. It can't follow text through identifiers or calls, so a Core function that builds text takes the catalogue or the language, and the app passes it.
 - Home, Discover, Stats, Recaps, Listening History and the share cards read from the catalogue (#784). A Discover mix saved as a playlist is named in the language Wave is in when it's saved and keeps that name. Portuguese month and weekday names are lower case mid-sentence ("Em outubro de 2026, você ouviu por") and capitalised at the start of a title or header ("Outubro de 2026", "Segunda-feira").
-- Settings, accounts and the shared chrome (#787): every Settings page but Developer, the account sign-ins and their dialogs, first run's access screen, music folders, the scan banner, the render-error screen, alerts' default buttons, toasts raised from services (Fix Songs, Back to exit) and the selection header. Its text is in the catalogue's `settings`, `downloadStatus`, `alert` and `fixSongs` namespaces (`packages/core/src/catalogue/`). Core functions that build this text (`visibleSettingsPages`, `downloadsSummary`, `ytDownloadLine`, `planAlert`, `describeFolder`, `themeSwatchRows`, `waveAccountCard`, `launcherIconSwitch`, `summarizeBlackPlayerImport`, `describeTagLookups`, `tagLookupsToast`, `libraryLookupProgress`, `missingSongsDownload` and others) take an optional `Catalogue`, English by default.
-- The Library tab, playlists and imports (#785): the Library rows, lists and detail pages, sort menus, Find, selection counts, unavailable and unsearched entries, playlist sheets, editing and recommendations, the photo cropper, the Library | Online toggle, and imports from a link, files, YT Music and Spotify with their progress lines. Its text is in the catalogue's `library`, `playlists` and `imports` namespaces. Song rows read their states (unavailable, downloaded, now playing…) in the app's language. Names Wave creates here are written in the language it's in at the time and never rewritten: a new playlist's "New Playlist" ("Nova Playlist") and YT Music's and Spotify's Liked Songs ("Músicas Curtidas") when imported. Core functions that build this text (`playlistSongsLine`, `nextPlaylistName`, `describePlaylistAdd`, `confirmPlaylistDeletion`, `unavailableEntryView`, `playlistUnplayableNotice`, `findPlaceholder`, `findNoMatch`, `songSortLabelFor`, `tryAgainNotice`, `linkImportView`, `sharedTextImport`, `songLinkNotice`, `playlistLinkReason`, `playlistImportView`, `importProgressLine`, `importBatchLine`, `summarizeM3uImport`, `confirmImportReplace`, `ytLibraryPicker`, `spotifyLibraryPicker`, `ytLibraryFailure`, `spotifyLibraryFailure`, `ytLibraryReadView`, `songRowView`) take an optional language, English by default. The import log lines stay English in `importLog.ts`.
+- Settings, accounts and the shared chrome (#787): every Settings page (Developer since #1713), the account sign-ins and their dialogs, first run's access screen, music folders, the scan banner, the render-error screen, alerts' default buttons, toasts raised from services (Fix Songs, Back to exit) and the selection header. Its text is in the catalogue's `settings`, `downloadStatus`, `alert` and `fixSongs` namespaces (`packages/core/src/catalogue/`). Core functions that build this text (`visibleSettingsPages`, `downloadsSummary`, `ytDownloadLine`, `planAlert`, `describeFolder`, `themeSwatchRows`, `waveAccountCard`, `launcherIconSwitch`, `summarizeBlackPlayerImport`, `describeTagLookups`, `tagLookupsToast`, `libraryLookupProgress`, `missingSongsDownload` and others) take an optional `Catalogue`, English by default.
+- The Library tab, playlists and imports (#785): the Library rows, lists and detail pages, sort menus, Find, selection counts, unavailable and unsearched entries, playlist sheets, editing and recommendations, the photo cropper, the Library | Online toggle, and imports from a link, files, YT Music and Spotify with their progress lines. Its text is in the catalogue's `library`, `playlists` and `imports` namespaces. Song rows read their states (unavailable, downloaded, now playing…) in the app's language. Names Wave creates here are written in the language it's in at the time and never rewritten: a new playlist's "New Playlist" ("Nova playlist") and YT Music's and Spotify's Liked Songs ("Músicas curtidas") when imported. Core functions that build this text (`playlistSongsLine`, `nextPlaylistName`, `describePlaylistAdd`, `confirmPlaylistDeletion`, `unavailableEntryView`, `playlistUnplayableNotice`, `findPlaceholder`, `findNoMatch`, `songSortLabelFor`, `tryAgainNotice`, `linkImportView`, `sharedTextImport`, `songLinkNotice`, `playlistLinkReason`, `playlistImportView`, `importProgressLine`, `importBatchLine`, `summarizeM3uImport`, `confirmImportReplace`, `ytLibraryPicker`, `spotifyLibraryPicker`, `ytLibraryFailure`, `spotifyLibraryFailure`, `ytLibraryReadView`, `songRowView`) take an optional language, English by default. The import log lines stay English in `importLog.ts`.
 - The rest (#789): the shared long-press menus, the selection bar and swipe actions (`itemActions` namespace; `actionBarLabel`, `swipeActionLabels`, `swipeChoiceLabelFor`), YT Music albums' and playlists' Download entries, button and progress line, Settings › Downloads' groups, failures and the YouTube pause line, the quality replacement offers (`downloads`, `downloadStatus`; `downloadingList`, `failedDownloads`, `failedDownloadRows`, `qualityUpgradeOffer`, `qualityDowngradeOffer`, `formatStorageSize`, `ytThrottleNotice`), deleting and removing songs (`songDeletion`), the Favorites and Shazam toasts, play counts on song rows, the title long-press hint, the explicit badge, and the Recognize and Fix Songs notifications. A play whose song left no title stores "Unknown song" (`UNKNOWN_SONG_TITLE`) and Listening History shows it in the app's language. A download's failure cause (the error behind it, under the failed song) stays in English, as internal errors do.
 
 #### Voice and brand names
 
-- The pt-BR voice follows Apple Music in Brazilian Portuguese: short and neutral, infinitive verbs on buttons and menu items ("Reproduzir", "Adicionar à Fila"), "você" only when a sentence needs it, no slang. Where Apple Music pt-BR has a term for the same thing, Wave uses it (Biblioteca, Buscar, Início, Fila, Aleatório).
-- Casing follows the English: what English writes in Title Case (buttons, menu items, page titles such as "Add to Queue") is Title Case in pt-BR too, short words such as "a", "à", "de", "da", "do", "e", "em", "na", "no", "para" and "o" left lower case ("Adicionar à Playlist", "Ir para o Álbum"); what English writes in sentence case (Home's section titles, rows, messages) stays sentence case ("Tocadas recentemente").
+- The pt-BR voice follows Apple Music in Brazilian Portuguese: short and neutral, infinitive verbs on buttons and menu items ("Reproduzir", "Adicionar à fila"), "você" only when a sentence needs it, no slang. Where Apple Music pt-BR has a term for the same thing, Wave uses it (Biblioteca, Buscar, Início, Fila, Aleatório).
+- pt-BR writes everything in sentence case, buttons, menu items and page titles included ("Adicionar à playlist", "Ir para o álbum", "Tentar novamente", "Timer para dormir"), on the phone and the computer, as Apple Music does in Portuguese; English keeps its Title Case ("Add to Playlist"). Only the first word of a label or sentence is capitalised, and names keep theirs mid-sentence: brand names, the pages and places Wave names (Biblioteca, Início, Ajustes, Cemitério, Tocando agora, A seguir) and a control a help text quotes, written as its own label ("Com Baixar na melhor qualidade desativado"). Core's `sentenceCase.test.ts` checks both Portuguese catalogues. A label and the same label with a value share one entry ("Timer para dormir · 15 min" reuses "Timer para dormir"; End of Track and Restore Defaults have one entry each).
 - Brand names are never translated: **Wave, YouTube Music, YT Music, Spotify, Android Auto, Genius, Shazam**, and the other product names Wave shows (Google, BlackPlayer, Soulseek, Deezer, TalkBack). The "Shazam" playlist keeps its name.
 - Wave's own feature names are translated (Fila Mágica, Descobrir, Mixes de artistas, Retrospectiva, Estatísticas).
 - Song, album, artist and playlist names, genre tags, lyrics and anything YouTube Music, Spotify, Genius or Shazam return are shown as they come, never translated by Wave's catalogue. Two exceptions go through Google Translate: lyrics while Translate is on (see "Lyrics translation"), and Genius's description of a song and its annotations' text with the app in Brazilian Portuguese (see "Genius About" and "Genius annotations").
-- The dev and diagnostic screens (Settings › Developer and what it opens) stay in English.
+- Settings › Developer ("Desenvolvedor") reads from the catalogue like every other page (#1713); the dev and diagnostic screens it opens stay in English.
 
 #### Glossary (English – Brazilian Portuguese)
 
@@ -1076,10 +1076,10 @@ Every translation ticket follows it, so one English term always gets the same Po
 | Member / Members                                                                | Membro / Membros                                                                |
 | Owner                                                                           | Dono                                                                            |
 | Invite link                                                                     | Link de convite                                                                 |
-| Make Collaborative                                                              | Tornar Colaborativa                                                             |
+| Make Collaborative                                                              | Tornar colaborativa                                                             |
 | Invite                                                                          | Convidar                                                                        |
-| End Collaboration                                                               | Encerrar Colaboração                                                            |
-| Leave Playlist                                                                  | Sair da Playlist                                                                |
+| End Collaboration                                                               | Encerrar colaboração                                                            |
+| Leave Playlist                                                                  | Sair da playlist                                                                |
 | Join                                                                            | Entrar                                                                          |
 | Wave account                                                                    | Conta Wave                                                                      |
 | Recording key                                                                   | Chave de gravação                                                               |
@@ -1091,7 +1091,7 @@ Every translation ticket follows it, so one English term always gets the same Po
 | Credit                                                                          | Crédito                                                                         |
 | Artist / Artists                                                                | Artista / Artistas                                                              |
 | Primary artist                                                                  | Artista principal                                                               |
-| Go to Artist                                                                    | Ir para o Artista                                                               |
+| Go to Artist                                                                    | Ir para o artista                                                               |
 | Album artist                                                                    | Artista do álbum                                                                |
 | Genre / Genres                                                                  | Gênero / Gêneros                                                                |
 | Brazilian Funk                                                                  | Funk Brasileiro                                                                 |
@@ -1108,9 +1108,9 @@ Every translation ticket follows it, so one English term always gets the same Po
 | Queue                                                                           | Fila                                                                            |
 | Up Next                                                                         | A Seguir                                                                        |
 | Shuffle kind                                                                    | Tipo de aleatório                                                               |
-| Real Shuffle                                                                    | Aleatório Real                                                                  |
-| Smart Shuffle                                                                   | Aleatório Inteligente                                                           |
-| Even Shuffle                                                                    | Aleatório Equilibrado                                                           |
+| Real Shuffle                                                                    | Aleatório real                                                                  |
+| Smart Shuffle                                                                   | Aleatório inteligente                                                           |
+| Even Shuffle                                                                    | Aleatório equilibrado                                                           |
 | Magic Queue                                                                     | Fila Mágica                                                                     |
 | Taste profile                                                                   | Perfil de gosto                                                                 |
 | Candidate catalog                                                               | Catálogo de candidatas                                                          |
@@ -1123,7 +1123,7 @@ Every translation ticket follows it, so one English term always gets the same Po
 | Favorite (a starred song) / Favorites                                           | Favorita / Favoritas                                                            |
 | Artist image                                                                    | Imagem do artista                                                               |
 | Artist photo / Artist photos                                                    | Foto do artista / Fotos de artistas                                             |
-| Now Playing                                                                     | Tocando Agora                                                                   |
+| Now Playing                                                                     | Tocando agora                                                                   |
 | Mini player                                                                     | Miniplayer                                                                      |
 | Toast                                                                           | Aviso                                                                           |
 | Phone ("this phone", "your other phones")                                       | Celular                                                                         |
@@ -1132,7 +1132,7 @@ Every translation ticket follows it, so one English term always gets the same Po
 | Go to Suggestions                                                               | Ir para sugestões                                                               |
 | Follow suggestion / Suggested (Settings › Followed Artists)                     | Sugestão para seguir / Sugestões                                                |
 | Suggestion dismissed (toast after a follow suggestion's ×)                      | Sugestão dispensada                                                             |
-| Added to Queue / Added N songs to Queue (toast)                                 | Adicionada à Fila / N músicas adicionadas à Fila                                |
+| Added to Queue / Added N songs to Queue (toast)                                 | Adicionada à fila / N músicas adicionadas à fila                                |
 | Playing Next / Playing N songs next (toast)                                     | Será reproduzida a seguir / N músicas serão reproduzidas a seguir               |
 | **Welcome tour**                                                                |                                                                                 |
 | Bring your music                                                                | Traga suas músicas                                                              |
@@ -1140,7 +1140,7 @@ Every translation ticket follows it, so one English term always gets the same Po
 | Turn On YT Music                                                                | Ativar YT Music                                                                 |
 | From Spotify / From YT Music                                                    | Do Spotify / Do YT Music                                                        |
 | Importing…                                                                      | Importando…                                                                     |
-| Continue / Not Now                                                              | Continuar / Agora Não                                                           |
+| Continue / Not Now                                                              | Continuar / Agora não                                                           |
 | **Tabs**                                                                        |                                                                                 |
 | Home                                                                            | Início                                                                          |
 | Library                                                                         | Biblioteca                                                                      |
@@ -1153,18 +1153,18 @@ Every translation ticket follows it, so one English term always gets the same Po
 | Layout                                                                          | Layout                                                                          |
 | Swipe actions                                                                   | Ações de deslizar                                                               |
 | Playback                                                                        | Reprodução                                                                      |
-| Listening History                                                               | Histórico de Ouvidas                                                            |
+| Listening History                                                               | Histórico de ouvidas                                                            |
 | Lyrics and tags                                                                 | Letras e tags                                                                   |
 | Downloads                                                                       | Downloads                                                                       |
 | Accounts                                                                        | Contas                                                                          |
-| Developer                                                                       | Developer (dev screen, stays English)                                           |
+| Developer                                                                       | Desenvolvedor                                                                   |
 | Layout › Home, Library, Playlists                                               | Início, Biblioteca, Playlists                                                   |
 | Layout › Tab bar                                                                | Barra de abas                                                                   |
-| Layout › Now Playing                                                            | Tocando Agora                                                                   |
+| Layout › Now Playing                                                            | Tocando agora                                                                   |
 | **Home sections**                                                               |                                                                                 |
 | Discover                                                                        | Descobrir                                                                       |
 | In your orbit                                                                   | Na sua órbita                                                                   |
-| From your library                                                               | Da sua biblioteca                                                               |
+| From your library                                                               | Da sua Biblioteca                                                               |
 | Community playlists                                                             | Playlists da comunidade                                                         |
 | Recently added                                                                  | Adicionadas recentemente                                                        |
 | Recently played                                                                 | Tocadas recentemente                                                            |
@@ -1202,30 +1202,30 @@ Every translation ticket follows it, so one English term always gets the same Po
 | Discover                                                                        | Descobrir                                                                       |
 | Artist mixes                                                                    | Mixes de artistas                                                               |
 | Genre mixes                                                                     | Mixes de gêneros                                                                |
-| Mix / Download Mix                                                              | Mix / Baixar Mix                                                                |
+| Mix / Download Mix                                                              | Mix / Baixar mix                                                                |
 | A mix's caption naming its artist or genre                                      | Mix de `<x>`                                                                    |
 | Mostly familiar, More familiar, Balanced, Mostly new, All new (Discover levels) | Quase só conhecidas, Mais conhecidas, Equilibrado, Mais novidades, Só novidades |
 | Recap                                                                           | Retrospectiva                                                                   |
 | Stats                                                                           | Estatísticas                                                                    |
 | Last 7 days, Last 30 days, Last 12 months, All time                             | Últimos 7 dias, Últimos 30 dias, Últimos 12 meses, Todo o período               |
-| Listening History                                                               | Histórico de Ouvidas                                                            |
+| Listening History                                                               | Histórico de ouvidas                                                            |
 | Go to this moment (a Listening History result's icon)                           | Ir para este momento                                                            |
-| Find in Playlist (Find in Songs, Find in Albums…)                               | Buscar na Playlist (Buscar em Músicas, Buscar em Álbuns…)                       |
-| Keep Find Field Visible                                                         | Manter Campo de Busca Visível                                                   |
-| Colour at the Top of Pages                                                      | Cor no Topo das Páginas                                                         |
-| Recognize Song                                                                  | Reconhecer Música                                                               |
+| Find in Playlist (Find in Songs, Find in Albums…)                               | Buscar na playlist (Buscar em músicas, Buscar em álbuns…)                       |
+| Keep Find Field Visible                                                         | Manter campo de busca visível                                                   |
+| Colour at the Top of Pages                                                      | Cor no topo das páginas                                                         |
+| Recognize Song                                                                  | Reconhecer música                                                               |
 | What's New, New, Fixes                                                          | Novidades, Novo, Correções                                                      |
 | Version                                                                         | Versão                                                                          |
-| Version History                                                                 | Histórico de Versões                                                            |
+| Version History                                                                 | Histórico de versões                                                            |
 | Current (the running version, in Version History)                               | Atual                                                                           |
 | Recognized songs                                                                | Músicas reconhecidas                                                            |
 | Lyrics                                                                          | Letra                                                                           |
 | Lyrics online                                                                   | Letras online                                                                   |
 | Karaoke                                                                         | Karaokê                                                                         |
-| Translate / Translate Lyrics                                                    | Traduzir / Traduzir Letra                                                       |
+| Translate / Translate Lyrics                                                    | Traduzir / Traduzir letra                                                       |
 | Lyrics translation                                                              | Tradução da letra                                                               |
 | Genius insights, About, Annotations                                             | Informações do Genius, Sobre, Anotações                                         |
-| Sleep Timer                                                                     | Timer para Dormir                                                               |
+| Sleep Timer                                                                     | Timer para dormir                                                               |
 | Related (Now Playing's view)                                                    | Relacionadas                                                                    |
 | Related · from <song> (the phone's Queue heading after a Search tap or a link)  | Relacionadas · de <música>                                                      |
 | Couldn't load the related songs                                                 | Não foi possível carregar as relacionadas                                       |
@@ -1246,61 +1246,61 @@ Every translation ticket follows it, so one English term always gets the same Po
 | Appearance: System, Light, Dark                                                 | Sistema, Claro, Escuro                                                          |
 | Theme, Glass, Blur, Refraction, Tint, Rim                                       | Tema, Vidro, Desfoque, Refração, Tonalidade, Borda                              |
 | Motion, Bounce amount, Touch, Long-press delay                                  | Movimento, Elasticidade, Toque, Duração do toque longo                          |
-| List, Grid, Large Cards, Sort by                                                | Lista, Grade, Cartões Grandes, Ordenar por                                      |
+| List, Grid, Large Cards, Sort by                                                | Lista, Grade, Cartões grandes, Ordenar por                                      |
 | **Actions**                                                                     |                                                                                 |
 | Play                                                                            | Reproduzir                                                                      |
-| Shuffle / Shuffle all                                                           | Aleatório / Tudo em Aleatório                                                   |
+| Shuffle / Shuffle all                                                           | Aleatório / Tudo em aleatório                                                   |
 | Repeat                                                                          | Repetir                                                                         |
-| Play Next                                                                       | Reproduzir a Seguir                                                             |
-| Add to Queue                                                                    | Adicionar à Fila                                                                |
-| Play Downloaded Songs                                                           | Tocar Músicas Baixadas                                                          |
-| Add to Playlist                                                                 | Adicionar à Playlist                                                            |
-| Save as Playlist                                                                | Salvar como Playlist                                                            |
+| Play Next                                                                       | Reproduzir a seguir                                                             |
+| Add to Queue                                                                    | Adicionar à fila                                                                |
+| Play Downloaded Songs                                                           | Tocar músicas baixadas                                                          |
+| Add to Playlist                                                                 | Adicionar à playlist                                                            |
+| Save as Playlist                                                                | Salvar como playlist                                                            |
 | Favorite / Unfavorite                                                           | Favoritar / Desfavoritar                                                        |
 | Remove from Favorites                                                           | Remover das Favoritas                                                           |
 | Download                                                                        | Baixar                                                                          |
-| Download Playlist, Download Album, Download All                                 | Baixar Playlist, Baixar Álbum, Baixar Tudo                                      |
-| Download Missing Songs                                                          | Baixar Músicas Ausentes                                                         |
-| Cancel Download                                                                 | Cancelar Download                                                               |
-| Retry, Retry All, Retry Failed                                                  | Tentar Novamente, Tentar Todas Novamente, Tentar Falhas Novamente               |
-| Go to Album                                                                     | Ir para o Álbum                                                                 |
-| Go to Artist                                                                    | Ir para o Artista                                                               |
+| Download Playlist, Download Album, Download All                                 | Baixar playlist, Baixar álbum, Baixar tudo                                      |
+| Download Missing Songs                                                          | Baixar músicas ausentes                                                         |
+| Cancel Download                                                                 | Cancelar download                                                               |
+| Retry, Retry All, Retry Failed                                                  | Tentar novamente, Tentar todas novamente, Tentar falhas novamente               |
+| Go to Album                                                                     | Ir para o álbum                                                                 |
+| Go to Artist                                                                    | Ir para o artista                                                               |
 | Share                                                                           | Compartilhar                                                                    |
 | Select                                                                          | Selecionar                                                                      |
-| Rename Playlist                                                                 | Renomear Playlist                                                               |
-| Delete / Delete Playlist                                                        | Apagar / Apagar Playlist                                                        |
-| Remove / Remove from Playlist / Remove from Library                             | Remover / Remover da Playlist / Remover da Biblioteca                           |
-| Change Image, Adjust Image, Remove Image                                        | Alterar Imagem, Ajustar Imagem, Remover Imagem                                  |
-| Fix Song                                                                        | Corrigir Música                                                                 |
+| Rename Playlist                                                                 | Renomear playlist                                                               |
+| Delete / Delete Playlist                                                        | Apagar / Apagar playlist                                                        |
+| Remove / Remove from Playlist / Remove from Library                             | Remover / Remover da playlist / Remover da Biblioteca                           |
+| Change Image, Adjust Image, Remove Image                                        | Alterar imagem, Ajustar imagem, Remover imagem                                  |
+| Fix Song                                                                        | Corrigir música                                                                 |
 | Import                                                                          | Importar                                                                        |
 | Export to YT Music, Export                                                      | Exportar para o YT Music, Exportar                                              |
 | Waiting to export / Exporting <x> of <x>                                        | Aguardando exportação / Exportando <x> de <x>                                   |
-| Rescan library                                                                  | Verificar Biblioteca de Novo                                                    |
+| Rescan library                                                                  | Verificar Biblioteca de novo                                                    |
 | Edit                                                                            | Editar                                                                          |
 | Done                                                                            | OK                                                                              |
 | Play (DJ: starts the queue; Play · <x> with <x> tiles selected)                 | Reproduzir                                                                      |
 | Cancel                                                                          | Cancelar                                                                        |
 | Undo                                                                            | Desfazer                                                                        |
 | New releases / New releases and shows (in `<x>`) (follow level icons)           | Novos lançamentos / Novos lançamentos e shows (em `<x>`)                        |
-| Show More                                                                       | Mostrar Mais                                                                    |
-| Clear / Clear All                                                               | Limpar / Limpar Tudo                                                            |
+| Show More                                                                       | Mostrar mais                                                                    |
+| Clear / Clear All                                                               | Limpar / Limpar tudo                                                            |
 | Pause / Resume (downloads)                                                      | Pausar / Retomar                                                                |
-| Cancel All (downloads)                                                          | Cancelar Tudo                                                                   |
-| Cancel <x> downloads? / Keep Downloading                                        | Cancelar <x> downloads? / Continuar Baixando                                    |
+| Cancel All (downloads)                                                          | Cancelar tudo                                                                   |
+| Cancel <x> downloads? / Keep Downloading                                        | Cancelar <x> downloads? / Continuar baixando                                    |
 | Paused · <x> of <x> (download notification, a paused group's line)              | Pausado · <x> de <x>                                                            |
 | Paused · <x> songs left (a paused group's header)                               | Pausado · <x> músicas restantes                                                 |
-| Pause / Resume / Cancel Downloads (one playlist's or album's)                   | Pausar / Retomar / Cancelar Downloads                                           |
+| Pause / Resume / Cancel Downloads (one playlist's or album's)                   | Pausar / Retomar / Cancelar downloads                                           |
 | Show all                                                                        | Ver tudo                                                                        |
-| Show Songs / Hide Songs                                                         | Mostrar Músicas / Ocultar Músicas                                               |
-| Sign In / Sign Out                                                              | Iniciar Sessão / Finalizar Sessão                                               |
-| Sign Out on All Phones                                                          | Finalizar Sessão em Todos os Celulares                                          |
-| Sign In with Google                                                             | Iniciar Sessão com o Google                                                     |
-| Send to Leo / Save Logs (render-error screen)                                   | Enviar para o Leo / Salvar Logs                                                 |
-| Install Now (Settings' Version History row)                                     | Instalar Agora                                                                  |
-| See All (the What's New card's link to Version History)                         | Ver Tudo                                                                        |
+| Show Songs / Hide Songs                                                         | Mostrar músicas / Ocultar músicas                                               |
+| Sign In / Sign Out                                                              | Iniciar sessão / Finalizar sessão                                               |
+| Sign Out on All Phones                                                          | Finalizar sessão em todos os celulares                                          |
+| Sign In with Google                                                             | Iniciar sessão com o Google                                                     |
+| Send to Leo / Save Logs (render-error screen)                                   | Enviar para o Leo / Salvar logs                                                 |
+| Install Now (Settings' Version History row)                                     | Instalar agora                                                                  |
+| See All (the What's New card's link to Version History)                         | Ver tudo                                                                        |
 | **States and messages**                                                         |                                                                                 |
 | Couldn't `<x>` ("Couldn't load the songs")                                      | Não foi possível `<x>` ("Não foi possível carregar as músicas")                 |
-| Try Again                                                                       | Tentar Novamente                                                                |
+| Try Again                                                                       | Tentar novamente                                                                |
 | Updating…                                                                       | Atualizando…                                                                    |
 | Loading…                                                                        | Carregando…                                                                     |
 | No internet                                                                     | Sem internet                                                                    |
@@ -1317,14 +1317,14 @@ Every translation ticket follows it, so one English term always gets the same Po
 | Offline / No connection                                                         | Offline / Sem conexão                                                           |
 | No answer online                                                                | Sem resposta online                                                             |
 | No lyrics                                                                       | Sem letra                                                                       |
-| No Match                                                                        | Nenhum Resultado                                                                |
+| No Match                                                                        | Nenhum resultado                                                                |
 | No songs match                                                                  | Nenhuma música encontrada                                                       |
 | No plays yet                                                                    | Nenhuma reprodução ainda                                                        |
 | `<x>` songs (0, 1, 2)                                                           | Nenhuma música, 1 música, 2 músicas                                             |
 | Imported                                                                        | Importada                                                                       |
 | Unfollowed `<x>`                                                                | Você deixou de seguir `<x>`                                                     |
 | `<x>` plays in the last 90 days (1, 2)                                          | 1 reprodução nos últimos 90 dias, 2 reproduções nos últimos 90 dias             |
-| Signed Out / Signing In…                                                        | Sessão finalizada / Iniciando Sessão…                                           |
+| Signed Out / Signing In…                                                        | Sessão finalizada / Iniciando sessão…                                           |
 | `<x>` of `<y>`                                                                  | `<x>` de `<y>`                                                                  |
 | About `<x>` left                                                                | Cerca de `<x>` restantes                                                        |
 | Song links (Settings › Accounts)                                                | Links de música                                                                 |
