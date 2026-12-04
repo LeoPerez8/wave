@@ -668,7 +668,7 @@ describe("Wave's own playback", () => {
 
 test("Recognize's buttons follow the app language", () => {
   const labels = recognizeCardActionLabels(catalogueOf("pt-BR"));
-  assert.equal(labels.listenAgain, "Ouvir Novamente");
+  assert.equal(labels.listenAgain, "Ouvir novamente");
   assert.equal(labels.done, "OK");
   assert.equal(recognizeCardActionLabels().listenAgain, "Listen Again");
 });

@@ -55,7 +55,7 @@ export const desktopPtBr = {
       "Iniciar sessão é opcional. Buscar, a reprodução e os mixes do Início usam sua conta. A sessão fica neste computador. Com Baixar na melhor qualidade desativado, ou quando o Soulseek não encontra uma música, o download vem do YouTube Music: AAC a 256 kbps com Premium, cerca de 128 kbps sem Premium.",
     searchPlaybackAndHomesMixesUseThis:
       "Buscar, a reprodução e os mixes do Início usam esta conta. Finalizar sessão esquece a conta neste computador.",
-    signOutOnAllPhones: "Finalizar Sessão em Todos os Dispositivos",
+    signOutOnAllPhones: "Finalizar sessão em todos os dispositivos",
     everyPhoneOnThisWaveAccountSignedOut:
       "A sessão de todos os dispositivos nesta Conta Wave foi finalizada. Inicie sessão novamente para manter seu backup.",
     couldntSignOutOnAllPhonesWithoutAConnection:
@@ -67,7 +67,7 @@ export const desktopPtBr = {
       message:
         "Todos os celulares e computadores com sessão iniciada nesta Conta Wave têm a sessão " +
         "finalizada, inclusive este. Nada neles é apagado. Inicie sessão novamente onde você usa o Wave.",
-      action: "Finalizar Sessão em Todos os Dispositivos",
+      action: "Finalizar sessão em todos os dispositivos",
     },
     signInInvitation: {
       libraryTitle: "Sua Biblioteca em todos os dispositivos",
@@ -75,7 +75,7 @@ export const desktopPtBr = {
         "Playlists, favoritas, histórico de ouvidas e preferências nos seus celulares e neste computador.",
     },
     howMuchOfAStreamedSongWave:
-      "Quanto de uma música online o Wave carrega com antecedência, incluindo as próximas músicas em A Seguir, para continuar tocando sem sinal. Períodos maiores usam mais memória: cerca de 50 MB para 30 minutos. Músicas baixadas tocam do computador.",
+      "Quanto de uma música online o Wave carrega com antecedência, incluindo as próximas músicas em A seguir, para continuar tocando sem sinal. Períodos maiores usam mais memória: cerca de 50 MB para 30 minutos. Músicas baixadas tocam do computador.",
     waveLooksUpAPhotoOfEach:
       "O Wave busca uma foto de cada artista no Deezer, enviando os nomes dos artistas, e guarda as fotos neste computador. Desativado, os artistas mostram as capas dos álbuns e o Wave não faz solicitações.",
   },
@@ -83,8 +83,8 @@ export const desktopPtBr = {
     tapToWatch: "Clique para assistir",
   },
   share: {
-    saveImage: "Salvar Imagem",
-    copyImage: "Copiar Imagem",
+    saveImage: "Salvar imagem",
+    copyImage: "Copiar imagem",
     tapToChangeColour: "Clique no cartão para mudar a cor",
   },
   library: {

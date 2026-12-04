@@ -423,7 +423,7 @@ describe("a list's download in Portuguese", () => {
     );
     assert.deepEqual(ytDownloadButtonLabels("pt-BR"), [
       "Baixar",
-      "Tentar Falhas Novamente",
+      "Tentar falhas novamente",
       "Cancelar",
       "Baixado",
     ]);

@@ -25,7 +25,7 @@ test("the follow card's levels read in Portuguese", async () => {
   const { followLevelEntries, catalogueOf } = await import("./index.ts");
   assert.deepEqual(
     followLevelEntries("releases", { strings: catalogueOf("pt-BR") }).map((entry) => entry.label),
-    ["Novas músicas", "Deixar de Seguir"],
+    ["Novas músicas", "Deixar de seguir"],
   );
   assert.deepEqual(
     followLevelEntries(null).map((entry) => entry.label),

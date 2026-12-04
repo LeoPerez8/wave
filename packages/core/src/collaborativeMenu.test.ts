@@ -114,7 +114,7 @@ describe("the labels", () => {
     );
     assert.deepEqual(
       [pt.makeCollaborative, pt.invite, pt.members, pt.endCollaboration, pt.leavePlaylist],
-      ["Tornar Colaborativa", "Convidar", "Membros", "Encerrar Colaboração", "Sair da Playlist"],
+      ["Tornar colaborativa", "Convidar", "Membros", "Encerrar colaboração", "Sair da playlist"],
     );
   });
 });
@@ -129,7 +129,7 @@ describe("the questions", () => {
     assert.notEqual(en.action.destructive, true);
     const pt = confirmMakeCollaborative("Rolê de sexta", "pt-BR");
     assert.equal(pt.title, "Tornar “Rolê de sexta” colaborativa?");
-    assert.equal(pt.action.label, "Tornar Colaborativa");
+    assert.equal(pt.action.label, "Tornar colaborativa");
   });
 
   test("signed out, Make Collaborative asks to sign in to the Wave account", () => {
@@ -202,7 +202,7 @@ describe("Members", () => {
     );
     assert.equal(
       collaborativeMemberRows(members, { owned: true }, "pt-BR")[0]?.detail,
-      "Dono · Você",
+      "Dono · você",
     );
   });
 

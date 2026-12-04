@@ -191,7 +191,7 @@ export const settingsEn = {
   },
   howTheTabBarMiniPlayerMenus:
     "How the tab bar, mini player, menus and dialogs show what's behind them. Blur softens it, refraction bends it at the edges (off leaves blur, tint and rim), tint lays the surface colour over it so text stays legible, and the rim is the bright edge (off removes it). The sample shows each change; the app's glass takes it once you leave Appearance.",
-  resetToDefaults: "Reset to defaults",
+  resetToDefaults: "Restore Defaults",
   sampleSong: "Sample song",
   sampleSongRow: "Sample song row",
   retryAll: "Retry All",
@@ -266,7 +266,6 @@ export const settingsEn = {
   slotInFooter: "In the footer",
   slotBesidePrevious: "Beside Previous",
   slotBesideNext: "Beside Next",
-  resetToDefault: "Reset to Default",
   aButtonAnotherSlotHoldsSwapsPlaces: "A button another slot holds swaps places with this slot's.",
   signIn: "Sign In",
   /** The hint of a signed-out invitation's button (Genius About, shows): it opens Settings › Accounts. */
@@ -465,6 +464,30 @@ export const settingsEn = {
   removeDislikeOf: (title: string) => `Remove dislike, ${title}`,
   developerIsOn: "Developer is on",
   developerHidden: "Developer hidden",
+  developer: {
+    exportLogs: "Export Logs",
+    couldntExportLogs: "Couldn't export the logs",
+    logsNote:
+      "Save what Wave noted on this phone to Downloads/Wave, or share it as a text file. It holds no passwords or sign-ins.",
+    hiddenTabs: "Hidden tabs",
+    appliesOnRestart: "Applies when Wave starts again.",
+    tabsNote:
+      "How Wave keeps the tabs you left, to compare them on this phone. Applies from the next start.",
+    tabScreens: {
+      default: { label: "Default", line: "As this phone's measured effects pick" },
+      freeze: { label: "Freeze", line: "Detached, display none, frozen" },
+      thaw: { label: "Thaw", line: "Detached, display none, not frozen" },
+      "keep-layout": { label: "Keep layout", line: "Detached, laid out, not frozen" },
+      attach: { label: "Attach", line: "In the window, display none" },
+      overlay: { label: "Overlay", line: "In the window, laid out, opacity 0" },
+      "home-overlay": { label: "Home overlay", line: "Home as Overlay, other tabs as Default" },
+      "ui-switch": { label: "UI switch", line: "Overlay; the tab bar switches Home and 2 tabs" },
+    },
+    crash: "Crash Wave (Kotlin)",
+    freezeJs: "Freeze the JS thread for 5 s",
+    debugNote:
+      "Debug builds only. The next export shows the crash, flagged at the next launch, or the freeze.",
+  },
   settings: "Settings",
   crossfade: "Crossfade",
   asASongEndsOnItsOwn:

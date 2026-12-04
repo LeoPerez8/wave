@@ -53,7 +53,7 @@ export const fixSongsPtBr: typeof fixSongsEn = {
   notLookedUp: (n, unreachable) =>
     `${unreachable ? "Não foi possível acessar o LRCLIB e o Deezer, então " : ""}${songs(n)} não ${n === 1 ? "foi buscada" : "foram buscadas"}.`,
   songsFixed: "Músicas corrigidas",
-  stopped: "Corrigir Músicas parou",
+  stopped: "Corrigir músicas parou",
   toast: {
     fixed: (title) => `“${title}” corrigida`,
     fixedAsLrc: (title) => `“${title}” corrigida · letra salva como .lrc`,
