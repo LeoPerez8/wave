@@ -6,25 +6,34 @@
 
 android
 
+The phone app is the product. A desktop app for Windows and Linux (`apps/desktop`, Electron over
+`@wave/client`) shares Core, the Wave account and the catalogue, and keeps its own layouts.
+
 ## Users
 
-One person: the owner, on a Samsung Galaxy S24+ (120 Hz). Wave is sideloaded and not distributed;
-nobody else is expected to install it. First-run and empty states only need to work for someone who
-knows what the app is for.
+One person: the owner, on a Samsung Galaxy S24+ (120 Hz), with a Xiaomi as the weak reference phone
+for speed. Wave is sideloaded from its own GitHub releases and updates itself; nobody else is
+expected to install it, though a collaborative playlist can be shared with people the owner invites.
+First-run and empty states only need to work for someone who knows what the app is for.
 
 ## Product Purpose
 
-Wave is a local-file music player for Android. It plays the music folders the owner chooses with a
-BlackPlayer-grade engine (folder-based library, gapless playback, lyrics, sleep timer; equalizer and
-tag editor in v2), and records every play so listening statistics can be built later. It exists
-because no Android player pairs that engine with an interface the owner enjoys using. Success means
-it replaces BlackPlayer as the daily player.
+Wave is a music player for Android built on the owner's own files. It plays the folders the owner
+chooses with a BlackPlayer-grade engine (folder-based library, gapless playback, crossfade, lyrics,
+sleep timer, tag fixes) and records every play. Around that Library it adds YT Music (search,
+streaming, downloads, artist and album pages, Magic Queue, mixes and the DJ), followed artists with
+their new releases and shows, Stats and Recap built from the play history, and an optional Wave
+account that syncs the Library's metadata, playlists, favorites, plays and preferences between the
+phone and the desktop. It exists because no Android player pairs that engine with an interface the
+owner enjoys using. It has replaced BlackPlayer as the daily player.
 
 ## Positioning
 
-A player built for exactly one library and one phone: offline, no accounts, no streaming, full
-play-history capture from day one (counted-play rule compatible with Last.fm scrobbling). Apple Music
-(iOS 26) is the reference for feel, not a template to copy: Wave develops its own visual identity.
+A player for one library and one owner: the files and the play history are the source of truth, and
+everything online is optional and switchable. Full play-history capture (counted-play rule
+compatible with Last.fm scrobbling) feeds Stats, Recap and Discover. Apple Music (iOS 26) is the
+reference for feel, not a template to copy: Wave has its own visual identity, The Quiet Catalog
+(`DESIGN.md`).
 
 ## Operating Context
 
@@ -32,50 +41,62 @@ Two primary listening scenes:
 
 - **On the go with headphones.** One-handed, quick glances, frequent control from the lock screen,
   notification and headset/Bluetooth buttons.
-- **In the car on Android Auto.** In v1 the car shows only what Media3 provides for free (now playing,
-  transport, queue). A browsable Android Auto library is a known gap deferred to v2.
+- **In the car on Android Auto.** A browsable library (Recently played, playlists, albums, artists,
+  Library songs) beside now playing, transport, queue and lyric lines.
 
 Libraries reach tens of thousands of tracks; scanning, list virtualisation and scrolling are designed
-for that size.
+for that size, and every change is held to the weak phone's speed.
 
 ## Capabilities and Constraints
 
-- v1 scope, glossary and user stories: `docs/spec.md` (repo root). v2 features are listed there under
-  Out of Scope.
-- Android only, minimum API 31, sideloaded APK, `MANAGE_EXTERNAL_STORAGE` acceptable. No backend,
-  network features or localisation; all UI copy is in English.
-- Stack: Expo / React Native, Expo Router, uniwind, Effect, Reanimated, Gesture Handler, React Native
-  Skia, Media3 native module. Decision-heavy logic lives in `packages/core` (zero runtime dependencies).
-- **Tap animations.** Touch interactions animate at a fixed 140 ms and respect Android's
-  Remove animations setting.
-- Haptic feedback on key interactions (play/pause, favorite, long-press, end of scrub).
-- Theme follows the system light/dark setting.
-- **Open for the design round** (previously in the spec, no longer binding): the teal/gold palette,
-  glass materials, the Inter typeface and Apple Music's exact tab/mini-player/Now Playing structure.
-  The scaffold currently ships all four.
+- Scope, glossary, user stories and every decision: `docs/spec.md` (repo root). What isn't built is
+  listed there under Out of Scope.
+- Android only for the phone, minimum Android 12 (API 31, for native blur), sideloaded APK,
+  `MANAGE_EXTERNAL_STORAGE` acceptable. Releases come on two channels (`ti` and `main`), as signed
+  APKs and over-the-air bundles.
+- The Library works offline. Network features (YT Music, followed artists, lyrics and genres, artist
+  photos, Genius, translation, the Wave and Spotify accounts) each sit behind their own switch or
+  sign-in, as `docs/spec.md` › Network lists. Two backends, both Cloudflare Workers: the sync service
+  behind the optional Wave account, which also holds the provider keys, and the update service.
+- English and Brazilian Portuguese, following the phone's language. Every UI string lives in Core's
+  catalogue in both.
+- Stack: Expo / React Native, Expo Router, uniwind, Effect, Reanimated, Gesture Handler, a Media3
+  native module and native glass (`modules/wave-glass`). Decision-heavy logic lives in
+  `packages/core` (zero runtime dependencies).
+- **Tap animations.** Touch interactions animate at a fixed 140 ms and respect Android's Remove
+  animations setting. Bounce amount and Long-press delay are owner preferences.
+- Haptic feedback on key interactions (play/pause, favorite, long-press, end of scrub, spine letters).
+- Appearance follows the system light/dark setting unless the owner picks Light or Dark; the ground,
+  primary and secondary colours are the owner's choice in Settings › Theme.
 
 ## Brand Commitments
 
 - Name **Wave**, application id `dev.leoperez.wave` (permanent).
-- Apple Music is a reference for feel only; the identity is Wave's own.
+- Apple Music is a reference for feel only; the identity is Wave's own: the A–Z spine, the wavy
+  playing underline that becomes the scrubber, the glass chrome, the Upcoming Shows ticket and the
+  moving launch logo.
 
 ## Evidence on Hand
 
-- `docs/spec.md`: the full v1 spec.
+- `docs/spec.md`: the full spec.
+- `apps/mobile/DESIGN.md`: the design system and the decisions of #1676.
 - `apps/mobile/assets/`: the app icon, adaptive icon layers (background `#000000`), monochrome icon
   and splash logo: two white waves on black (#94, #793; the text colour on the light splash), generated by `scripts/render-icons.ts`
   from Core's logo (`packages/core/src/logo.ts`). The notification's small icon is the same two
   waves as a vector drawable (`modules/wave-native/.../drawable/wave_notification.xml`, #102).
-- No real library data, screenshots or artwork are committed. Demo content must be labelled synthetic.
+- The canvas (`docs/canvas.md`) runs the real screens in a browser on a local copy of the owner's
+  Library for design review. No real library data, screenshots or artwork are committed. Demo content
+  must be labelled synthetic.
 
 ## Product Principles
 
 1. **The library is the owner's own.** Folders, tags and play history are the source of truth, and
-   moves or renames never lose history.
+   moves or renames never lose history. Online music joins it; it never replaces it.
 2. **Playback is always one gesture away**, in the app, on the lock screen and in the car.
-3. **Fast at scale.** Tens of thousands of tracks scroll at 120 Hz, and browsing starts before the
-   scan finishes.
+3. **Fast at scale, on the weak phone too.** Tens of thousands of tracks scroll at 120 Hz, browsing
+   starts before the scan finishes, and no change makes the Xiaomi slower.
 4. **Feel is a feature.** Motion, haptics and touch response follow the same timing across the app;
    Bounce amount and Long-press delay are tunable.
-5. **Capture now, analyse later.** Every play is recorded in full, even though v1 shows no statistics
-   screens.
+5. **Every play counts.** Each play is recorded in full and comes back as Stats, Recap and what
+   Discover and the DJ choose.
+6. **Online is a choice.** Every network feature can be turned off, and the Library still works.
