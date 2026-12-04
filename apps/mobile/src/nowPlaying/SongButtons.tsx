@@ -4,7 +4,7 @@ import IconCircleMinus from "@tabler/icons-react-native/IconCircleMinus";
 import IconDownload from "@tabler/icons-react-native/IconDownload";
 import IconPlaylistAdd from "@tabler/icons-react-native/IconPlaylistAdd";
 import IconRefreshAlert from "@tabler/icons-react-native/IconRefreshAlert";
-import { isDisliked, nowPlayingDownload } from "@wave/core";
+import { isDisliked, nowPlayingDownload, ICON } from "@wave/core";
 import { useState } from "react";
 import { View } from "react-native";
 import Svg, { Circle } from "react-native-svg";
@@ -29,7 +29,6 @@ import {
 } from "./playingSong";
 
 const BOX = { width: CELL * 6, height: CELL * 6 } as const;
-const ICON = 24;
 
 /**
  * Add to Playlist: the playlist picker for the song playing. A streamed song
@@ -70,7 +69,7 @@ export function AddToPlaylistButton({
 /** How far a download has come, as a ring filling clockwise from the top. */
 function ProgressRing({ fraction }: { fraction: number }) {
   const [accent, secondary] = useThemeColor(["accent", "secondary"]);
-  const size = ICON - 2;
+  const size = ICON.button.size - 2;
   const stroke = 2;
   const radius = (size - stroke) / 2;
   const length = 2 * Math.PI * radius;
@@ -151,7 +150,11 @@ export function DownloadButton({
       state.kind === "progress" ? (
         <ProgressRing fraction={state.fraction} />
       ) : (
-        <IconCircleDashed size={ICON} color={secondary} strokeWidth={1.5} />
+        <IconCircleDashed
+          size={ICON.button.size}
+          color={secondary}
+          strokeWidth={ICON.button.stroke}
+        />
       );
     const progress = {
       accessibilityRole: "progressbar",

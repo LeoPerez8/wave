@@ -19,6 +19,7 @@ import {
   type SheetPhase,
   type SheetSpring,
   type SheetStep,
+  SPRINGS,
 } from "@wave/core";
 import { useSyncExternalStore } from "react";
 import { Dimensions } from "react-native";
@@ -50,9 +51,6 @@ export const sheetOffset = makeMutable(Dimensions.get("window").height);
 
 /** The sheet's travel: the window height, kept current by the sheet. */
 export const sheetHeight = makeMutable(Dimensions.get("window").height);
-
-/** Quick, with a little give and no wobble. */
-const SPRING = { damping: 30, stiffness: 300, mass: 1 } as const;
 
 const phase = makeExternalStore<SheetPhase>("hidden");
 /** The phases by number, for the UI thread's copy. */
@@ -226,21 +224,21 @@ const step = (event: SheetEvent, velocity = 0, uiSerial = 0): SheetStep => {
       case "rise":
         sheetOffset.set(sheetHeight.get());
         sheetOffset.set(
-          withSpring(0, SPRING, (finished) => {
+          withSpring(0, SPRINGS.settle, (finished) => {
             if (finished) scheduleOnRN(springOpened, timingId, generation);
           }),
         );
         break;
       case "open":
         sheetOffset.set(
-          withSpring(0, { ...SPRING, velocity }, (finished) => {
+          withSpring(0, { ...SPRINGS.settle, velocity }, (finished) => {
             if (finished) scheduleOnRN(springOpened, timingId, generation);
           }),
         );
         break;
       case "closed":
         sheetOffset.set(
-          withSpring(sheetHeight.get(), { ...SPRING, velocity }, (finished) => {
+          withSpring(sheetHeight.get(), { ...SPRINGS.settle, velocity }, (finished) => {
             if (finished === true) scheduleOnRN(springDone, timingId, generation);
           }),
         );
@@ -362,9 +360,10 @@ const startOnUi = (
   };
   if (next.spring === "rise") {
     sheetOffset.set(sheetHeight.get());
-    sheetOffset.set(withSpring(0, SPRING, ended));
-  } else if (next.spring === "open") sheetOffset.set(withSpring(0, { ...SPRING, velocity }, ended));
-  else sheetOffset.set(withSpring(sheetHeight.get(), { ...SPRING, velocity }, ended));
+    sheetOffset.set(withSpring(0, SPRINGS.settle, ended));
+  } else if (next.spring === "open")
+    sheetOffset.set(withSpring(0, { ...SPRINGS.settle, velocity }, ended));
+  else sheetOffset.set(withSpring(sheetHeight.get(), { ...SPRINGS.settle, velocity }, ended));
   return { spring: next.spring, serial };
 };
 

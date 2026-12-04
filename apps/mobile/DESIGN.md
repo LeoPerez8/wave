@@ -148,8 +148,9 @@ components:
 
 This is the design contract decided in #1676 on 2 December. It describes the shipped
 system where it already agrees and the required direction where follow-up tickets still
-have work to do. Foundation rules below are contracts for those tickets, not claims that
-the token modules or every migrated component already exist. Product scope lives in
+have work to do. Foundation rules below are contracts for those tickets. The radius, icon,
+motion and disabled-tone modules exist (#1679); not every component has migrated to them
+yet. Product scope lives in
 `PRODUCT.md`; behavior, data and language contracts live in `../../docs/spec.md`.
 
 **Creative North Star: "The Quiet Catalog"**
@@ -300,8 +301,9 @@ remains concentric with its pill (`concentricRadius`), rather than using the row
 
 ### Radius contract
 
-Foundation ticket #1679 supplies one shared radius module. These semantic roles replace
-local copies; they are not permission to round content containers.
+Core's `corners.ts` is the one radius module (`RADIUS`, `largeCoverRadius`, `fullRadius`, and
+`concentricRadius` for the mini player). These semantic roles replace local copies; they are
+not permission to round content containers.
 
 | Role        | Radius / rule               | Use                                                                   |
 | ----------- | --------------------------- | --------------------------------------------------------------------- |
@@ -325,9 +327,9 @@ A song tile alone carries a play disc; song rows never do. Hairlines separate ro
 
 ## Foundation contracts
 
-- **Icons:** one size/stroke module. Icon buttons use 24dp / 1.5; menu and settings glyphs use 20-22dp / 1.75. Transport's filled 32/48/32dp glyphs and decorative/brand art retain their explicit roles. Every interactive target is at least 48dp.
-- **Motion:** one module names tap/card/toast/spine timing (140 ms), row removal (160 ms), star fade (220 ms after a 700 ms hold), lyric highlight (240 ms), tile crossfade (300 ms), splash exit (400 ms) and artwork-ground crossfade (700 ms). Use shared settle and pop springs instead of local spring constants; they scale with Bounce amount where applicable and preserve existing gesture thresholds. The detailed Bounce contract in the spec defines which interactions scale. Reduce motion always wins.
-- **Disabled tone:** one semantic disabled tone replaces per-control/row opacity. Words keep a readable secondary tone; non-text glyphs may use tertiary. Keep accessibility disabled state and action eligibility separate from its appearance. Press dimming, veils and transition fades are motion, not disabled styling.
+- **Icons:** one size/stroke module (Core's `ICON`: `button`, `choice`, `menu`, `settings`). Icon buttons use 24dp / 1.5; menu and settings glyphs use 20-22dp / 1.75. Transport's filled 32/48/32dp glyphs and decorative/brand art retain their explicit roles. Every interactive target is at least 48dp.
+- **Motion:** one module (Core's `MOTION_MS` and `SPRINGS`) names tap/card/toast/spine timing (140 ms), row removal (160 ms), star fade (220 ms after a 700 ms hold), lyric highlight (240 ms), tile crossfade (300 ms), splash exit (400 ms) and artwork-ground crossfade (700 ms). Use shared settle and pop springs (and the cover's softer step) instead of local spring constants; none of them scales with Bounce amount (sheets are navigation, a pop is tap feedback); only the return springs (`RETURN_SPRINGS`) do. Gesture thresholds stay where they are. The detailed Bounce contract in the spec defines which interactions scale. Reduce motion always wins.
+- **Disabled tone:** one semantic disabled tone (Core's `disabledTone`; `DISABLED_TEXT` and `DISABLED_MARK` in `src/theme/disabled.ts`) replaces per-control/row opacity. A picture can't take a tone, so an unavailable row's cover fades by `DISABLED_COVER_OPACITY`. Words keep a readable secondary tone; non-text glyphs may use tertiary. Keep accessibility disabled state and action eligibility separate from its appearance. Press dimming, veils and transition fades are motion, not disabled styling.
 - **Headers and controls:** one ScreenHeader has tab and pushed kinds plus a trailing slot. A visible dots button opens each large title's existing options card; holding the title remains a shortcut. One segmented control serves search, periods and view choices, without changing Search's online choice. Every TextButton variant uses Press.
 - **Overlays:** sheets, pickers and the photo cropper live inside OverlayHost, so glass sees app content, Back has one owner and focus stays in the active card. Avoid a separate React Native Modal window.
 

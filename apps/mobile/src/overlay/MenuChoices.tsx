@@ -1,4 +1,4 @@
-import { entryDivider, type PlayCard } from "@wave/core";
+import { entryDivider, type PlayCard, RADIUS, ICON } from "@wave/core";
 import { View } from "react-native";
 
 import { CELL, grid } from "@/catalog/grid";
@@ -39,9 +39,6 @@ export interface PlayCardChoice {
 
 /** A card's fill: a wash of the card's ink, which shows on glass in any theme, as its dividers do. */
 const CARD_FILL = 0.08;
-const CARD_RADIUS = CELL * 1.5;
-const CARD_ICON = 24;
-const CARD_STROKE = 1.75;
 
 /** A play card: the action's icon over its short label, in the menu's ink. */
 function PlayCardButton({
@@ -61,8 +58,8 @@ function PlayCardButton({
       label={label}
       caption={label}
       tone="on-glass"
-      iconSize={CARD_ICON}
-      strokeWidth={CARD_STROKE}
+      iconSize={ICON.choice.size}
+      strokeWidth={ICON.choice.stroke}
       fillOpacity={CARD_FILL}
       depth={0.04}
       onPress={onPress}
@@ -71,7 +68,7 @@ function PlayCardButton({
         width: undefined,
         height: undefined,
         minHeight: grid.row + CELL * 2,
-        borderRadius: CARD_RADIUS,
+        borderRadius: RADIUS.choice,
         paddingVertical: CELL * 1.5,
         paddingHorizontal: CELL / 2,
         gap: CELL / 2,
@@ -110,7 +107,7 @@ export function MenuChoices({
         : entries[index - cards.length]?.waiting === true
           ? undefined
           : entries[index - cards.length]?.onPress(),
-    (index) => (index < cards.length ? CARD_RADIUS : CELL),
+    (index) => (index < cards.length ? RADIUS.choice : CELL),
   );
   const flow = useOverlayFlow();
 
@@ -177,12 +174,17 @@ export function MenuChoices({
   );
 }
 
+/** What a menu entry that draws its own label hands its row. */
+type EntryProps = Pick<MenuRowProps, "onPress" | "divider" | "accessibilityHint"> & {
+  action: MenuAction;
+};
+
 /**
  * The playing song's card's Sleep Timer entry: its label says how long a
  * running timer has left (`useSleepTimerEntryLabel`). The clock ticks in this
  * row alone, so the rest of the card isn't drawn again each second.
  */
-function SleepTimerRow(props: Omit<MenuRowProps, "label">) {
+function SleepTimerRow(props: EntryProps) {
   return <MenuRow {...props} label={useSleepTimerEntryLabel()} />;
 }
 
@@ -190,7 +192,7 @@ function SleepTimerRow(props: Omit<MenuRowProps, "label">) {
  * A collection's Shuffle entry, drawn as the shuffle kind chosen names it. Only a collection's
  * menu has one, so only it follows the saved kind (#1642).
  */
-function ShuffleRow(props: Omit<MenuRowProps, "label" | "icon">) {
+function ShuffleRow(props: EntryProps) {
   const shuffle = useShuffleControl();
   return <MenuRow {...props} icon={shuffle.icon} label={shuffle.label} />;
 }

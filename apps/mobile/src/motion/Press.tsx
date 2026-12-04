@@ -1,4 +1,4 @@
-import { createLongPressIntent, longPressPrepareWaitMs } from "@wave/core";
+import { createLongPressIntent, longPressPrepareWaitMs, MOTION_MS } from "@wave/core";
 import * as Haptics from "expo-haptics";
 import {
   memo,
@@ -53,7 +53,6 @@ import {
   cardLongPressTiming,
   veilLongPressTiming,
 } from "./longPressTiming";
-import { TAP_ANIMATION_MS } from "./timing";
 
 const AnimatedPressable = withUniwind(createAnimatedComponent(Pressable));
 
@@ -145,12 +144,12 @@ const PressMotion = memo(function PressMotion({
   // A finger already down when this mounted sinks it now.
   useLayoutEffect(() => {
     if (pressedTarget.current !== 0)
-      pressed.set(withTiming(pressedTarget.current, { duration: TAP_ANIMATION_MS, easing: EASE }));
+      pressed.set(withTiming(pressedTarget.current, { duration: MOTION_MS.tap, easing: EASE }));
   }, [pressed, pressedTarget]);
   // Highlighted sinks and dims just like a press, with the same timing.
   useEffect(() => {
     const value = highlighted ? 1 : 0;
-    lit.set(withTiming(value, { duration: TAP_ANIMATION_MS, easing: EASE }));
+    lit.set(withTiming(value, { duration: MOTION_MS.tap, easing: EASE }));
   }, [highlighted, lit]);
   return null;
 });
@@ -438,9 +437,7 @@ export function Press({
     pressedTarget.current = value;
     if (motionRef.current === null) armMotion.current?.();
     else
-      motionRef.current.pressed.set(
-        withTiming(value, { duration: TAP_ANIMATION_MS, easing: EASE }),
-      );
+      motionRef.current.pressed.set(withTiming(value, { duration: MOTION_MS.tap, easing: EASE }));
   };
 
   return (

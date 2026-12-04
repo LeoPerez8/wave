@@ -3,7 +3,13 @@ import IconCircleArrowDownFilled from "@tabler/icons-react-native/IconCircleArro
 import IconCircleCheckFilled from "@tabler/icons-react-native/IconCircleCheckFilled";
 import IconFileOff from "@tabler/icons-react-native/IconFileOff";
 import IconStarFilled from "@tabler/icons-react-native/IconStarFilled";
-import { swipeActionLabels, type RowMenuAction, type RowSwipeSide } from "@wave/core";
+import {
+  swipeActionLabels,
+  type RowMenuAction,
+  type RowSwipeSide,
+  DISABLED_COVER_OPACITY,
+  disabledTone,
+} from "@wave/core";
 import * as Haptics from "expo-haptics";
 import { memo, useCallback, useMemo, type ReactNode } from "react";
 import Animated from "react-native-reanimated";
@@ -63,7 +69,14 @@ const NO_ACTIONS: readonly AccessibilityActionInfo[] = [];
 /** One memoized song leaf. Its list owns all changing stores and menu planning. */
 export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRowActions) {
   useRenderCount("SongRow");
-  const [highlight, tertiary, accent] = useThemeColor(["highlight", "tertiary", "accent"]);
+  const [highlight, tertiary, accent, disabledGlyph] = useThemeColor([
+    "highlight",
+    "tertiary",
+    "accent",
+    disabledTone("glyph"),
+  ]);
+  // An unavailable row draws in the disabled tone (Core's `disabledTone`), not translucent.
+  const glyph = (colour: string) => (props.dimmed ? disabledGlyph : colour);
   const { rowKey, onPress, onLongPress, onSwipe, swipeRight, swipeLeft, removes } = props;
   const { extraActions = NO_ACTIONS, onExtraAction } = props;
   const { language } = useLocalisation();
@@ -133,10 +146,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
       {...actions}
       depth={0.015}
     >
-      <View
-        className={`flex-row items-center ${props.dimmed ? "opacity-45" : ""}`}
-        style={{ height: grid.row, gap: CELL * 1.5 }}
-      >
+      <View className="flex-row items-center" style={{ height: grid.row, gap: CELL * 1.5 }}>
         {props.selecting && (
           <View className="items-center" style={{ width: grid.stateCell }}>
             {props.checked ? (
@@ -147,8 +157,8 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
           </View>
         )}
         {props.leading === "artwork" || props.leading === "cover" ? (
-          props.fadedCover ? (
-            <View className="opacity-45">
+          props.fadedCover || props.dimmed ? (
+            <View style={{ opacity: DISABLED_COVER_OPACITY }}>
               <Artwork uri={props.artworkUri} size={CELL * 5} radius={coverRadius} />
             </View>
           ) : (
@@ -169,7 +179,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
               ) : (
                 <Text
                   numberOfLines={1}
-                  className={`font-sans text-body font-medium ${props.fileNotFound || props.fadedCover ? "text-secondary" : "text-foreground"}`}
+                  className={`font-sans text-body font-medium ${props.fileNotFound || props.fadedCover || props.dimmed ? "text-secondary" : "text-foreground"}`}
                 >
                   {props.title}
                 </Text>
@@ -179,7 +189,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
             {props.explicit && <ExplicitBadge />}
           </View>
           <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
-            {props.downloaded && <IconCircleArrowDownFilled size={14} color={accent} />}
+            {props.downloaded && <IconCircleArrowDownFilled size={14} color={glyph(accent)} />}
             <Text numberOfLines={1} className="flex-1 font-sans text-body text-secondary">
               {props.secondLine}
             </Text>
@@ -200,7 +210,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
         )}
         {props.trailing && (
           <View className="items-center" style={{ width: CELL * 3 }}>
-            {props.starred && <IconStarFilled size={14} color={highlight} />}
+            {props.starred && <IconStarFilled size={14} color={glyph(highlight)} />}
           </View>
         )}
         {props.addedByInitial !== undefined && (

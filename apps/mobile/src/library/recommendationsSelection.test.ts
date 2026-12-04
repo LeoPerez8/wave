@@ -103,7 +103,6 @@ const [{ PlaylistRecommendations, usePlaylistRecommendationsSelection }, selecti
       `),
       "@/components/TextButton": stubModule(nothing("TextButton")),
       "@/lib/screenSight": stubModule(`export const useScreenSight = () => null;`),
-      "@/motion/Crossfade": stubModule(`export const CROSSFADE_MS = 200;`),
       "@/playback/actions": stubModule(nothing("playTrackIds playYtSongs")),
       "@/songs/mixedSongs": stubModule(`
         export const mixedSongEntry = () => null;

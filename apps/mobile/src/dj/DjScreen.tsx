@@ -26,6 +26,7 @@ import {
   type DjTileKey,
   genreFamilyName,
   identityKey,
+  RADIUS,
 } from "@wave/core";
 import IconAdjustmentsHorizontal from "@tabler/icons-react-native/IconAdjustmentsHorizontal";
 import IconArrowLeft from "@tabler/icons-react-native/IconArrowLeft";
@@ -100,7 +101,7 @@ import { createDjCandidateReader } from "./djCandidateRead";
 import { djDone, type DjDone, type DjDoneRunner } from "./djDone";
 import { djRemembered } from "./djRemembered";
 import { djGridMemory } from "./djGridMemory";
-import { DJ_TILE_RADIUS, DjSelectionRow, DjTilePicture } from "./DjSelection";
+import { DjSelectionRow, DjTilePicture } from "./DjSelection";
 import { readDjSimilar } from "./djSimilar";
 
 /** The Library's artists by id, for the tiles that show one's image. */
@@ -504,7 +505,7 @@ const AlbumTile = memo(function AlbumTile({
         round={false}
         selected={selected}
         picture={(inner) => (
-          <Artwork uri={tile.cover ?? undefined} size={inner} radius={DJ_TILE_RADIUS} />
+          <Artwork uri={tile.cover ?? undefined} size={inner} radius={RADIUS.tile} />
         )}
       />
       <View style={{ paddingTop: CELL }}>
@@ -549,7 +550,7 @@ const GenreTile = memo(function GenreTile({
             style={{
               width: inner,
               height: inner,
-              borderRadius: DJ_TILE_RADIUS,
+              borderRadius: RADIUS.tile,
               padding: CELL * 2,
             }}
           >

@@ -7,6 +7,8 @@ import {
   visibleHighlight,
   withOpacity,
   type OverlayRect,
+  MOTION_MS,
+  RADIUS,
 } from "@wave/core";
 import {
   startTransition,
@@ -44,7 +46,6 @@ import { Glass } from "@/glass/Glass";
 import { PerfProfiler, useRenderCost } from "@/lib/renderCost";
 import { useScreenReader } from "@/lib/screenReader";
 import { timingBackPressed, timingMenuEntered, timingMenuShown } from "@/lib/timing";
-import { TAP_ANIMATION_MS } from "@/motion/timing";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import {
@@ -67,9 +68,6 @@ import { useKeyboardHeight } from "./keyboard";
 import { useOverlayCardFrame } from "./useOverlayCardFrame";
 import { ToastHost } from "./ToastHost";
 import { useEnterAndLeave } from "./useEnterAndLeave";
-
-/** Rounded corners of a dialog card. */
-export const OVERLAY_RADIUS = CELL * 3;
 
 /** Inner padding of a dialog card; content lays out inside it. */
 export const OVERLAY_PADDING = { horizontal: CELL * 3, vertical: CELL * 2 } as const;
@@ -345,10 +343,10 @@ function OverlayCard({
           const veil = veilStarted.get() === 0;
           if (veil) {
             veilStarted.set(1);
-            veilShown.set(withTiming(1, { duration: TAP_ANIMATION_MS, easing: EASE }));
+            veilShown.set(withTiming(1, { duration: MOTION_MS.tap, easing: EASE }));
           }
           const card = placed.get() === 1;
-          if (card) progress.set(withTiming(1, { duration: TAP_ANIMATION_MS, easing: EASE }));
+          if (card) progress.set(withTiming(1, { duration: MOTION_MS.tap, easing: EASE }));
           if (veil || card) scheduleOnRN(shown, at, card);
           if (card) return;
         }
@@ -481,7 +479,7 @@ function OverlayCard({
               // The first, hidden layout is unbounded so the card shows its full height.
               ...(measured ? { maxHeight: frame.maxHeight } : {}),
               ...(measured && searching ? { height: Math.min(cardHeight, frame.maxHeight) } : {}),
-              borderRadius: OVERLAY_RADIUS,
+              borderRadius: RADIUS.overlay,
               overflow: "hidden",
               paddingHorizontal: OVERLAY_PADDING.horizontal,
               paddingVertical: OVERLAY_PADDING.vertical,
@@ -489,7 +487,7 @@ function OverlayCard({
             cardStyle,
           ]}
         >
-          <Glass backdropId={BACKDROP.root} cornerRadius={OVERLAY_RADIUS} />
+          <Glass backdropId={BACKDROP.root} cornerRadius={RADIUS.overlay} />
           <OnOverlayCard value>
             <OverlayFlowContext value={frame.flow}>
               <CardHeadingContext value={showsHeading}>
