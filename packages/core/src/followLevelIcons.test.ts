@@ -65,11 +65,11 @@ test("the icons and legend read in Portuguese", () => {
   const strings = catalogueOf("pt-BR");
   assert.deepEqual(
     followIconLegend({ showsAvailable: true, country: "Brasil", strings }).map((l) => l.label),
-    ["Novos lançamentos", "Novos lançamentos e shows em Brasil", "Deixar de Seguir"],
+    ["Novos lançamentos", "Novos lançamentos e shows em Brasil", "Deixar de seguir"],
   );
   assert.deepEqual(
     followLevelIcons("releases", { artist: "Aurora", strings }).map((i) => i.accessibilityLabel),
-    ["Novos lançamentos, Aurora", "Deixar de Seguir, Aurora"],
+    ["Novos lançamentos, Aurora", "Deixar de seguir, Aurora"],
   );
 });
 
@@ -102,7 +102,7 @@ test("the legend keeps the ticket's line while a follow is at shows", () => {
   );
   assert.deepEqual(
     followIconLegend({ followsAtShows: true, strings: catalogueOf("pt-BR") }).map((l) => l.label),
-    ["Novos lançamentos", "Novos lançamentos e shows", "Deixar de Seguir"],
+    ["Novos lançamentos", "Novos lançamentos e shows", "Deixar de seguir"],
   );
 });
 

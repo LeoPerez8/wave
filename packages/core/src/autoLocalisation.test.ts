@@ -11,11 +11,11 @@ test("Auto translates the tree, shuffle and empty rows without translating names
   );
   assert.deepEqual(
     autoChildren({ type: "tab", tab: "home" }, 0, 10, pt)?.items.map((x) => x.title),
-    ["Tocadas Recentemente", "Mais Tocadas", "Favoritas"],
+    ["Tocadas recentemente", "Mais tocadas", "Favoritas"],
   );
   assert.equal(
     autoItem({ type: "shuffle", list: { kind: "artistSongs", id: "1" } }, pt)?.title,
-    "Tudo em Aleatório",
+    "Tudo em aleatório",
   );
   const empty = autoPageItems({ type: "tab", tab: "playlists" }, 0, [], pt)[0];
   assert.equal(empty?.title, "Nenhuma playlist ainda");

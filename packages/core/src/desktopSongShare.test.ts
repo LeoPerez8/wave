@@ -42,11 +42,11 @@ test("a song's Share submenu copies its three links, then saves or copies its ca
   ]);
   const pt = desktopSongShareMenu(found, catalogueOf("pt-BR", "desktop")).map((item) => item.label);
   assert.deepEqual(pt, [
-    "Copiar Link",
-    "Copiar Link do Spotify",
-    "Copiar Link do YT Music",
-    "Salvar Imagem",
-    "Copiar Imagem",
+    "Copiar link",
+    "Copiar link do Spotify",
+    "Copiar link do YT Music",
+    "Salvar imagem",
+    "Copiar imagem",
   ]);
 });
 

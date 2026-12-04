@@ -227,9 +227,9 @@ describe("confirmYtMusicOff", () => {
     const perdas = [
       "O Wave para de fazer pedidos ao YouTube. Você perde:",
       "• Busca online e músicas por streaming",
-      "• DJ, Descobrir e Playlists da comunidade no Início",
+      "• DJ, Descobrir e playlists da comunidade no Início",
       "• Fila Mágica e sugestões nas playlists",
-      "• Downloads, importações e Exportar pelo YT Music",
+      "• Downloads, importações e exportar pelo YT Music",
       "As músicas baixadas continuam tocando e nada é apagado.",
     ];
     const alert = confirmYtMusicOff(false, pt);

@@ -87,14 +87,14 @@ test("a mix menu reads in Portuguese", () => {
       catalogueOf("pt-BR"),
     ).map(({ label }) => label);
   assert.deepEqual(menu([]), [
-    "Reproduzir a Seguir",
-    "Adicionar à Fila",
-    "Salvar como Playlist",
-    "Baixar Mix",
+    "Reproduzir a seguir",
+    "Adicionar à fila",
+    "Salvar como playlist",
+    "Baixar mix",
   ]);
   assert.equal(
     menu(songs.map((entry) => ({ id: entry.videoId, song: entry, phase: "queued" }))).at(-1),
-    "Cancelar Download",
+    "Cancelar download",
   );
   assert.equal(
     menu(
@@ -105,6 +105,6 @@ test("a mix menu reads in Portuguese", () => {
         reason: "offline",
       })),
     ).at(-1),
-    "Tentar Falhas Novamente",
+    "Tentar falhas novamente",
   );
 });

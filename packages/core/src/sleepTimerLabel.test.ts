@@ -30,19 +30,19 @@ test("the playing song's card names Sleep Timer, with the time left while a time
   assert.equal(sleepTimerEntryLabel(timer, 250), "Sleep Timer · 15:00");
   assert.equal(sleepTimerEntryLabel(timer, 1_250), "Sleep Timer · 14:59");
   assert.equal(sleepTimerEntryLabel(timer, 999_999), "Sleep Timer · 0:00");
-  assert.equal(sleepTimerEntryLabel({ type: "endOfTrack" }, 0), "Sleep Timer · End of track");
+  assert.equal(sleepTimerEntryLabel({ type: "endOfTrack" }, 0), "Sleep Timer · End of Track");
 });
 
 test("the card's Sleep Timer entry in Brazilian Portuguese", () => {
   const pt = catalogueOf("pt-BR");
-  assert.equal(sleepTimerEntryLabel(null, 0, pt), "Timer para Dormir");
+  assert.equal(sleepTimerEntryLabel(null, 0, pt), "Timer para dormir");
   assert.equal(
     sleepTimerEntryLabel({ type: "deadline", endsAt: 61_000 }, 0, pt),
-    "Timer para Dormir · 1:01",
+    "Timer para dormir · 1:01",
   );
   assert.equal(
     sleepTimerEntryLabel({ type: "endOfTrack" }, 0, pt),
-    "Timer para Dormir · Fim da música",
+    "Timer para dormir · Fim da música",
   );
 });
 

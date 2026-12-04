@@ -104,9 +104,9 @@ describe("What a tile session tells the user", () => {
     const pt = catalogueOf("pt-BR");
     const noMatch = recognizeTileNotice({ kind: "ended", end: { kind: "noMatch" } }, pt);
     assert.equal(noMatch?.title, "Nenhum resultado");
-    assert.equal(noMatch?.kind === "failure" && noMatch.actionLabel, "Tentar Novamente");
+    assert.equal(noMatch?.kind === "failure" && noMatch.actionLabel, "Tentar novamente");
     const blocked = recognizeTileNotice({ kind: "ended", end: { kind: "blocked" } }, pt);
-    assert.equal(blocked?.kind === "failure" && blocked.actionLabel, "Usar Microfone");
+    assert.equal(blocked?.kind === "failure" && blocked.actionLabel, "Usar microfone");
   });
 
   it("posts nothing while listening or once the song is settled", () => {

@@ -90,9 +90,9 @@ function ButtonLabel({ timer }: { timer: SleepTimer }) {
       style={{ fontVariant: ["tabular-nums"] }}
     >
       {timer.type === "endOfQueue"
-        ? strings.playbackText.endOfQueue2
+        ? strings.playbackText.endOfQueue
         : timer.type === "endOfTrack"
-          ? strings.playbackText.endOfTrack2
+          ? strings.playbackText.endOfTrack
           : formatSleepRemaining(remaining ?? 0)}
     </Text>
   );
@@ -233,7 +233,7 @@ function SleepTimerMenu({ close }: { close: () => void }) {
     <>
       <View style={{ paddingBottom: CELL * 2, gap: CELL / 2 }}>
         <CatalogLine tone={timer === null ? "secondary" : "accent"}>
-          {strings.playbackText.sleepTimer2}
+          {strings.playbackText.sleepTimer}
         </CatalogLine>
         {timer === null ? (
           <Text className="font-sans text-subheadline text-secondary">
@@ -305,7 +305,7 @@ function SleepTimerMenu({ close }: { close: () => void }) {
  */
 export const openSleepTimer = (): void => {
   openOverlay({
-    label: currentLocalisation().strings.playbackText.sleepTimer2,
+    label: currentLocalisation().strings.playbackText.sleepTimer,
     anchor: pressedRect(),
     render: (close) => <SleepTimerMenu close={close} />,
   });
@@ -323,15 +323,15 @@ export function SleepTimerButton({ change }: { change?: SlotChange | undefined }
     <Press
       {...change}
       accessibilityRole="button"
-      accessibilityLabel={strings.playbackText.sleepTimer2}
+      accessibilityLabel={strings.playbackText.sleepTimer}
       accessibilityValue={{
         text:
           timer === null
             ? strings.playbackText.off
             : timer.type === "endOfQueue"
-              ? strings.playbackText.endOfQueue2
+              ? strings.playbackText.endOfQueue
               : timer.type === "endOfTrack"
-                ? strings.playbackText.endOfTrack2
+                ? strings.playbackText.endOfTrack
                 : strings.playbackText.on,
       }}
       onPress={openSleepTimer}

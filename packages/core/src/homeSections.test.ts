@@ -78,7 +78,7 @@ describe("Home's section catalogue", () => {
     assert.equal(homeSectionTitle("in-your-orbit"), "In your orbit");
     assert.equal(homeSectionTitle("in-your-orbit", catalogueOf("pt-BR")), "Na sua órbita");
     assert.equal(homeSectionTitle("from-your-library"), "From your library");
-    assert.equal(homeSectionTitle("from-your-library", catalogueOf("pt-BR")), "Da sua biblioteca");
+    assert.equal(homeSectionTitle("from-your-library", catalogueOf("pt-BR")), "Da sua Biblioteca");
     assert.equal(homeSectionTitle("community-playlists"), "Community playlists");
     assert.equal(
       homeSectionTitle("community-playlists", catalogueOf("pt-BR")),
@@ -795,5 +795,5 @@ test("Upcoming Shows needs no Library: an empty Library still lists it when arra
 
 test("Upcoming Shows is titled in the interface's language", () => {
   assert.equal(homeSectionTitle("upcoming-shows"), "Upcoming Shows");
-  assert.equal(homeSectionTitle("upcoming-shows", catalogueOf("pt-BR")), "Próximos Shows");
+  assert.equal(homeSectionTitle("upcoming-shows", catalogueOf("pt-BR")), "Próximos shows");
 });

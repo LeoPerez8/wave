@@ -10,7 +10,7 @@ export const desktopWindowPtBr = {
   show: "Mostrar Wave",
   quit: "Sair",
   miniPlayer: "Miniplayer",
-  closeMiniPlayer: "Fechar Miniplayer",
+  closeMiniPlayer: "Fechar miniplayer",
   startFailed: "O Wave não pôde iniciar",
   startFailedHint: "Algo de que o Wave precisa não iniciou. Abra o Wave de novo.",
 };
