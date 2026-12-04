@@ -7,6 +7,9 @@
   "scripts": {
     "start": "expo start",
     "canvas": "node scripts/canvas/start.cjs",
+    "canvas:export": "node scripts/canvas/export.cjs",
+    "canvas:smoke": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/canvas/smoke.ts",
+    "canvas:smoke:test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test scripts/canvas/smoke.spec.ts",
     "canvas:native-methods": "node scripts/canvas/nativeMethods.cjs",
     "android": "EXPO_NO_GIT_STATUS=1 expo prebuild --clean --platform android && expo run:android",
     "prebuild": "EXPO_NO_GIT_STATUS=1 expo prebuild --clean --platform android",
@@ -72,6 +75,7 @@
     "@types/react": "~19.3.0",
     "@types/react-test-renderer": "19.3.0",
     "@types/sql.js": "^1.4.11",
+    "playwright": "1.65.1",
     "react-test-renderer": "19.3.0",
     "sql.js": "^1.14.2",
     "typescript": "catalog:"

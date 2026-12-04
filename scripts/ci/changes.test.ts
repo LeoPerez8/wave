@@ -12,6 +12,27 @@ const run = (args: string[], stdin: string) =>
   execFileSync(process.execPath, [script, ...args], { input: stdin, encoding: "utf8" });
 
 describe("changes", () => {
+  it("runs canvas checks for phone inputs and skips desktop-only, Worker-only and docs changes", () => {
+    for (const path of [
+      "apps/mobile/src/app/_layout.tsx",
+      "packages/client/src/db/tracks.ts",
+      "packages/core/src/canvas.ts",
+      "packages/theme/colours.css",
+      "pnpm-lock.yaml",
+      "tsconfig.base.json",
+      ".github/workflows/ci.yml",
+    ])
+      assert.match(run([], path), /^canvasChecks=true$/m, path);
+    for (const path of [
+      "apps/desktop/src/main/index.ts",
+      "packages/kotlin-shared/stdio/build.gradle.kts",
+      "apps/sync/src/worker.ts",
+      "apps/updates/src/service.ts",
+      "docs/canvas.md",
+      "packages/theme/README.md",
+    ])
+      assert.match(run([], path), /^canvasChecks=false$/m, path);
+  });
   it("releases phone changes to the shared client and checks its dependents", () => {
     const paths = ["packages/client/src/db/tracks.ts"];
     assert.equal(changes(paths).app, true);
@@ -165,6 +186,7 @@ describe("changes", () => {
       allPackages: true,
       nativeTests: true,
       desktopChecks: true,
+      canvasChecks: true,
     });
     assert.deepEqual(changes(["apps/mobile/app.config.ts", ".github/workflows/ci.yml"]), {
       app: true,
@@ -180,6 +202,7 @@ describe("changes", () => {
       allPackages: true,
       nativeTests: true,
       desktopChecks: true,
+      canvasChecks: true,
     });
   });
 });
@@ -357,7 +380,7 @@ describe("changes.ts as a command", () => {
   it("prints one GitHub output line per area for the paths on stdin", () => {
     assert.equal(
       run([], "docs/spec.md\npackages/core/src/queue.ts\n"),
-      "app=false\ncore=true\nsync=false\nupdates=false\nworkspace=false\nci=false\nperf=false\ntsconfig=false\nnative=false\ndesktop=true\nallPackages=false\nnativeTests=false\ndesktopChecks=true\nphoneRelease=true\ndesktopRelease=true\n",
+      "app=false\ncore=true\nsync=false\nupdates=false\nworkspace=false\nci=false\nperf=false\ntsconfig=false\nnative=false\ndesktop=true\nallPackages=false\nnativeTests=false\ndesktopChecks=true\ncanvasChecks=true\nphoneRelease=true\ndesktopRelease=true\n",
     );
   });
 
@@ -407,7 +430,7 @@ describe("changes.ts as a command", () => {
   it("counts every area as changed with --all, as on pushes to main", () => {
     assert.equal(
       run(["--all"], ""),
-      "app=true\ncore=true\nsync=true\nupdates=true\nworkspace=true\nci=true\nperf=true\ntsconfig=true\nnative=true\ndesktop=true\nallPackages=true\nnativeTests=true\ndesktopChecks=true\nphoneRelease=true\ndesktopRelease=true\n",
+      "app=true\ncore=true\nsync=true\nupdates=true\nworkspace=true\nci=true\nperf=true\ntsconfig=true\nnative=true\ndesktop=true\nallPackages=true\nnativeTests=true\ndesktopChecks=true\ncanvasChecks=true\nphoneRelease=true\ndesktopRelease=true\n",
     );
   });
 });

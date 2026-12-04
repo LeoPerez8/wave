@@ -8,7 +8,6 @@ export type AlbumSummary = {
   trackCount: number;
   durationMs: number;
   artworkUri?: string | undefined;
-  tint?: string | undefined;
 };
 
 const minutes = (album: AlbumSummary): number => Math.max(1, Math.round(album.durationMs / 60_000));
@@ -53,7 +52,6 @@ export function AlbumTile({ album, size, onPress, onLongPress, detail, checked }
       detail={detail ?? furnitureLine(album)}
       detailLabel={detail ?? furnitureLabel(album)}
       artworkUri={album.artworkUri}
-      tint={album.tint}
       size={size}
       onPress={onPress}
       onLongPress={onLongPress}

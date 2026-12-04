@@ -19,7 +19,6 @@ type Props = {
   line?: string | null | undefined;
   /** File URI of the cached artwork; absent when there is none. */
   artworkUri?: string | undefined;
-  tint?: string | undefined;
   onPress: () => void;
   onLongPress?: (() => void) | undefined;
   /** What the finger resting on it starts: the album's screen builds (#1603). */
@@ -34,7 +33,6 @@ export function AlbumCard({
   artist,
   line,
   artworkUri,
-  tint,
   size,
   onPress,
   onLongPress,
@@ -52,7 +50,7 @@ export function AlbumCard({
       checked={checked}
     >
       <View>
-        <Artwork uri={artworkUri} tint={tint} size={size} radius={CELL * 0.75} />
+        <Artwork uri={artworkUri} size={size} radius={CELL * 0.75} />
         {checked !== undefined && <TileCheck checked={checked} />}
       </View>
       <View style={{ paddingTop: CAPTION_TOP }}>
@@ -72,7 +70,6 @@ export function AlbumCardRow({
   artist,
   line,
   artworkUri,
-  tint,
   onPress,
   onLongPress,
   onIntent,
@@ -81,7 +78,7 @@ export function AlbumCardRow({
   const { strings } = useLocalisation();
   return (
     <CardRow
-      lead={<Artwork uri={artworkUri} tint={tint} size={THUMB} radius={CELL / 2} />}
+      lead={<Artwork uri={artworkUri} size={THUMB} radius={CELL / 2} />}
       title={title}
       detail={line ?? strings.library.albumRow(artist)}
       onPress={onPress}

@@ -1,5 +1,6 @@
 # The canvas snapshot holds the owner's Library; the repo is public (docs/canvas.md).
 public/canvas/data/
+public/canvas/scenarios.json
 .canvas-cache/
 .canvas-metro-cache/
 

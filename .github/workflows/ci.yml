@@ -73,6 +73,7 @@ jobs:
       native: ${{ steps.rule.outputs.native }}
       nativeTests: ${{ steps.rule.outputs.nativeTests }}
       desktopChecks: ${{ steps.rule.outputs.desktopChecks }}
+      canvasChecks: ${{ steps.rule.outputs.canvasChecks }}
       phoneRelease: ${{ steps.rule.outputs.phoneRelease }}
       desktopRelease: ${{ steps.rule.outputs.desktopRelease }}
       # The desktop's previous release on main and tags, which its patch notes count from.
@@ -484,7 +485,7 @@ jobs:
 
   checks:
     name: Checks
-    needs: [version, source]
+    needs: [version, source, changes]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -564,6 +565,23 @@ jobs:
         env:
           PACKAGES_FILTER: ${{ steps.packages.outputs.filter }}
         run: scripts/ci/step.sh "Test" scripts/ci/packages.sh test
+
+      # The mobile tests above include the real Android bundle guard (#1722).
+      # Canvas checks follow the phone's inputs, including the shared theme, never desktop/Workers alone.
+      - name: Export the canvas
+        if: needs.changes.outputs.canvasChecks == 'true'
+        run: scripts/ci/step.sh "Export the canvas" pnpm --filter @wave/mobile canvas:export
+
+      # Download only Chromium's headless shell. No Actions cache entry: it cannot evict build caches.
+      - name: Install the canvas browser
+        if: needs.changes.outputs.canvasChecks == 'true'
+        run: scripts/ci/step.sh "Install the canvas browser" pnpm --filter @wave/mobile exec playwright install --with-deps --only-shell chromium
+
+      - name: Smoke every canvas scenario
+        if: needs.changes.outputs.canvasChecks == 'true'
+        run: |
+          scripts/ci/step.sh "Test canvas smoke failures" pnpm --filter @wave/mobile canvas:smoke:test
+          scripts/ci/step.sh "Smoke every canvas scenario" pnpm --filter @wave/mobile canvas:smoke
 
       - name: Report
         if: always() && env.IS_SAME_REPO_PR == 'true' && job.status != 'cancelled'

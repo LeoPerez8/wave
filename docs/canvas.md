@@ -5,17 +5,12 @@ the owner's own Library. It works like a live Figma that can't go stale, because
 own code. A design proposal is a code change on a branch, seen with hot reload. Impeccable and
 other agents critique a screen by opening its URL in a browser preview (screenshot plus DOM).
 
-It replaces the Design preview (`wave://design-preview`), which drew a few cards over a synthetic
-Library inside the app.
-
 This file is both the spec and the guide for agents. `docs/spec.md` › Canvas points here.
 
 ## Problem
 
-- The Design preview covers eight states on four shelves. Every other screen can only be judged
-  on a phone, after a merge and a `ti` release, or in a local debug build.
-- Its synthetic Library looks nothing like a real one: no long Libraries, real names, real covers
-  or real history. It keeps its own fixtures and hooks in fourteen app files.
+- Judging every screen on a phone requires a merge and a `ti` release, or a local debug build.
+- Synthetic fixtures miss long Libraries, real names, real covers and real history.
 - Impeccable can't see the app, so critiques work from source and owner screenshots.
 
 ## How it works
@@ -70,8 +65,8 @@ The browser boot, main-screen scenarios, Share lyrics, Share song, the colour pi
 boot-time variants are implemented.
 Skia and the snapshot load together before the router starts; CanvasKit uses the full build at
 `/canvas/data/canvaskit.wasm`. A missing wasm file shows the boot error in the page.
-The scenarios below, `?db=empty` and `?hold=reads` are implemented. The gallery and the
-empty-database smoke test are follow-up tickets. Covers use the
+The scenarios below, the gallery, `?db=empty`, `?hold=reads` and the empty-database smoke test
+are implemented. Covers use the
 shared artwork lookup through the dev server's disk cache. Boot validates parameters through
 `canvasParams`. Language uses the phone's preferred-language answer; theme seeds the in-memory
 appearance setting before screens load. Web text adapters scale text and line heights, honor
@@ -241,10 +236,18 @@ lacks) and `kind-cards` show their route without the state.
 `http://localhost:8099/canvas/` is a static page (`apps/mobile/public/canvas/index.html`) that
 shows every scenario as an iframe at the chosen device's size.
 
-- **Variants.** One set of variant controls reloads every frame.
+- **Registry.** `pnpm canvas` writes `public/canvas/scenarios.json` from the scenario registry
+  without loading app code, and updates it when the registry changes. This generated file is
+  ignored by git. The page reads it on load; reload the gallery after adding a scenario.
+- **Variants.** Language, theme, font scale, device and database controls reload every frame.
+  The gallery keeps the variants in its URL, so reloading preserves them. Frame dimensions and
+  defaults come from Core through the generated JSON. Frames load as they approach the viewport.
 - **Comparing.** `?compare=<port>` puts each frame next to the same URL on another port. This
-  compares `main` and a branch live, one dev server per worktree.
-- **Snapshot date.** It shows the snapshot's date and warns when the copy is more than 7 days old.
+  compares `main` and a branch live, one dev server per worktree. Each frame links to its own URL.
+- **Snapshot date.** It shows this server's `data/snapshot.json` date and warns when the copy is
+  more than 7 days old. A missing date prompts the developer to run `canvas:snapshot`.
+
+The gallery is a developer page outside the app and uses no catalogue text.
 
 Agents use single-frame URLs, not the gallery.
 
@@ -302,8 +305,6 @@ Core's `canvas.ts` holds the canvas's decisions, tested with `node:test`:
 - **`applyPlayerSync(player, steps)`** is the fake player's list: it applies the player's
   `SyncStep`s to Core's `PlayerList`.
 
-`designPreview.ts` goes with the Design preview.
-
 ## CI
 
 The mobile package's tests, run by CI's Checks job, export Android with source maps and without
@@ -311,12 +312,23 @@ Hermes bytecode or the Android SDK. The bundle guard reads that export's real mo
 rejects `src/canvas/` and `.web.ts(x)` files. It also checks that the list includes app modules,
 so an empty export cannot pass.
 
-The remaining canvas CI work will add:
+The same Checks job also runs:
 
 1. **Web export.** `expo export --platform web` proves the web build still compiles.
-2. **Smoke test.** It serves the export, opens every registered scenario at the default variants
-   on an empty migrated database with a headless browser, and fails on a boot error or an
-   uncaught error.
+2. **Smoke test.** It serves the export, reads the compiled scenario registry and opens every
+   scenario at the default variants on an empty migrated database with a headless browser.
+   Boot errors, uncaught errors and caught React render errors fail the check and name the scenario in the
+   sticky Checks comment.
+
+Run `pnpm --filter @wave/mobile canvas:export`, then
+`pnpm --filter @wave/mobile exec playwright install --only-shell chromium` and
+`pnpm --filter @wave/mobile canvas:smoke`. The export excludes the local public snapshot; the
+smoke server supplies only dependency WASM and fonts. Each scenario uses `db=empty`, so the
+browser runs the app's migrations on a new in-memory database. The browser's failure fixtures
+run with `pnpm --filter @wave/mobile canvas:smoke:test`.
+
+These steps follow the phone's path filter, including its shared theme. The headless-shell
+download uses no Actions cache, so it leaves the per-app cache budget unchanged.
 
 CI never sees the owner's data. It renders against the empty database, and a scenario whose rule
 finds no row there shows its route without the state. That still passes.
@@ -337,7 +349,7 @@ finds no row there shows its route without the state. That still passes.
 
 The first version covers:
 
-- **The Design preview's states,** now on real data:
+- **Component states** on real data:
   - `song-card-open`
   - `song-card-open-long-title`
   - `album-card-open`

@@ -30,7 +30,7 @@ type Props = {
   placeholder?: string;
   /** What a screen reader calls the field (Search's own by default). */
   accessibilityLabel?: string;
-  /** Focus it on mount (the Design preview's focused state). */
+  /** Focus it on mount (for example, when adding songs to a playlist). */
   autoFocus?: boolean;
   /** The field was laid out: it is in the window, and can take the focus. */
   onLayout?: () => void;

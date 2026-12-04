@@ -264,9 +264,9 @@ export function PlaylistsList({ empty }: { empty: string }) {
 
 /**
  * Library › Playlists' header: how many playlists there are, then [children]
- * (its buttons) on the right. The Design preview draws it too.
+ * (its buttons) on the right.
  */
-export function PlaylistsHeader({ count, children }: { count: number; children: ReactNode }) {
+function PlaylistsHeader({ count, children }: { count: number; children: ReactNode }) {
   const { strings } = useLocalisation();
   return (
     <View
@@ -296,26 +296,18 @@ function PlaylistsActions() {
   );
 }
 
-/** A button of Library › Playlists' header. */
-export type PlaylistsControl = "importPlaylists" | "newPlaylist";
-
-const asItIs = (_: PlaylistsControl, button: ReactNode): ReactNode => button;
-
 /**
  * Import Playlists (opening a card of sources when [importOpensMenu]) and New
- * Playlist, side by side, [wrap] putting each in what it needs (the Design
- * preview opens its states over them). The Design preview draws them too.
+ * Playlist, side by side.
  */
-export function PlaylistsButtons({
+function PlaylistsButtons({
   importOpensMenu,
   onImport,
   onNewPlaylist,
-  wrap = asItIs,
 }: {
   importOpensMenu: boolean;
   onImport: () => void;
   onNewPlaylist: () => void;
-  wrap?: (control: PlaylistsControl, button: ReactNode) => ReactNode;
 }) {
   const { strings } = useLocalisation();
   return (
@@ -323,18 +315,12 @@ export function PlaylistsButtons({
       className="flex-row flex-wrap items-center"
       style={{ columnGap: CELL * 3, flexShrink: 1, maxWidth: "100%" }}
     >
-      {wrap(
-        "importPlaylists",
-        <TextButton
-          label={strings.playlists.importPlaylists}
-          opensMenu={importOpensMenu}
-          onPress={onImport}
-        />,
-      )}
-      {wrap(
-        "newPlaylist",
-        <TextButton label={strings.playlists.newPlaylist} opensMenu onPress={onNewPlaylist} />,
-      )}
+      <TextButton
+        label={strings.playlists.importPlaylists}
+        opensMenu={importOpensMenu}
+        onPress={onImport}
+      />
+      <TextButton label={strings.playlists.newPlaylist} opensMenu onPress={onNewPlaylist} />
     </View>
   );
 }

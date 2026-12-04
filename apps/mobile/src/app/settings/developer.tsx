@@ -1,5 +1,4 @@
 import { useScreenContent } from "@/lib/screenTiming";
-import { router } from "@/lib/timingRouter";
 import { Text, View } from "react-native";
 
 import type { TabScreensChoice } from "@wave/core";
@@ -88,7 +87,7 @@ function HiddenTabsSection() {
 }
 
 /**
- * Settings › Developer: logs, the Design preview, how hidden tabs are kept and, in a debug build,
+ * Settings › Developer: logs, how hidden tabs are kept and, in a debug build,
  * the log's triggers.
  */
 export default function DeveloperSettingsScreen() {
@@ -102,13 +101,6 @@ export default function DeveloperSettingsScreen() {
         <Text className="mt-2 font-sans text-footnote text-secondary">
           Save what Wave noted on this phone to Downloads/Wave, or share it as a text file. It holds
           no passwords or sign-ins.
-        </Text>
-      </View>
-      <View>
-        <Hairline />
-        <EntryRow label="Design preview" onPress={() => router.push("/design-preview")} />
-        <Text className="mt-2 font-sans text-footnote text-secondary">
-          The Library's components on synthetic data, until Wave can scan your music.
         </Text>
       </View>
       <HiddenTabsSection />

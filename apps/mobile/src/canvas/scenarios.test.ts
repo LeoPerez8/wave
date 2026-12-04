@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { loadWithStubs, stubModule } from "../perf/renderHarness.ts";
 
-// The canvas registry (docs/canvas.md › Scenarios): the Design preview's eight
+// The canvas registry (docs/canvas.md › Scenarios): the initial eight
 // states on real routes, found by name, and an unknown name is an error naming it.
 
 const none = stubModule(`export default {};`);
@@ -30,7 +30,7 @@ const [{ CANVAS_SCENARIOS, canvasScenario }] = await loadWithStubs<
   "effect/Effect": none,
 });
 
-const PREVIEW_STATES = [
+const INITIAL_STATES = [
   "song-card-open",
   "song-card-open-long-title",
   "album-card-open",
@@ -41,8 +41,8 @@ const PREVIEW_STATES = [
   "kind-cards",
 ];
 
-test("every Design preview state opens by name on a real route", () => {
-  for (const name of PREVIEW_STATES) {
+test("every initial canvas state opens by name on a real route", () => {
+  for (const name of INITIAL_STATES) {
     const scenario = canvasScenario(name);
     assert.equal(scenario?.name, name);
     assert.match(scenario.route, /^\//);

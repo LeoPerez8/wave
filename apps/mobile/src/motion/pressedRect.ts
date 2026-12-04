@@ -56,7 +56,7 @@ export const pressedElement = (): PressedElement | undefined => {
 /** The window rect of the `Press` whose handler is running, if one is. */
 export const pressedRect = (): OverlayRect | undefined => pressedElement()?.rect;
 
-/** Capture before an async menu read; taps and Design preview requests always remain allowed. */
+/** Capture before an async menu read; taps and canvas requests always remain allowed. */
 export const pressedMenuAllowed = (): (() => boolean) =>
   pressedElement()?.menuAllowed ?? (() => true);
 

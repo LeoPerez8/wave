@@ -280,7 +280,6 @@ export const NOT_LOCAL_SCREENS: Record<string, string> = {
     "A Recap's stories over everything, built from Stats; not one of the ticket's screens.",
   "app/access.tsx":
     "The all-files access prompt before any Library exists; it reads no Library data.",
-  "app/design-preview.tsx": "A developer design preview that draws no Library data at all.",
   "app/dev/glass.tsx": "A developer glass test screen that draws no Library data at all.",
   "app/+native-intent.tsx": "Routes a link from outside the app into a screen; it draws nothing.",
 };
