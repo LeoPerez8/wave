@@ -236,25 +236,40 @@ figures. The catalog line, card titles and headings, entry rows, song rows and t
 use it; other call sites migrate before a guard rejects raw text styling. Weight is a role
 choice, not a new size token.
 
-| Role / class                     | Size / line height | Weight and use                                                                                 |
-| -------------------------------- | ------------------ | ---------------------------------------------------------------------------------------------- |
-| Index / `text-index`             | 56 / 64            | 300; A-Z plate letter only                                                                     |
-| Large title / `text-large-title` | 26 / 32            | 300; tab-screen title and Home's Wave mark line                                                |
-| Title 1 / `text-title1`          | 28 / 34            | 300; pushed-screen and detail-page title                                                       |
-| Title 2 / `text-title2`          | 22 / 28            | 400 for card titles, 500 for lyrics                                                            |
-| Title 3 / `text-title3`          | 20 / 26            | 400 for entry/settings labels; 500 for the playing title and prominent inputs                  |
-| Body / `text-body`               | 16 / 22            | 400 for secondary lines; 500 for song/album titles and text buttons; 600 for selected controls |
-| Subheadline / `text-subheadline` | 15 / 20            | 400 for counts and empty copy; 500 for a toast                                                 |
-| Footnote / `text-footnote`       | 13 / 18            | 400 for furniture, durations and helper copy; 500 for row subheads                             |
-| Caption / `text-caption`         | 12 / 16            | 600 for tab labels; 500 for compact DJ genre names                                             |
-| Catalog / `text-catalog`         | 12 / 16            | 600, 1.4dp tracking, rendered uppercase for section heads and cover metadata                   |
-| Spine / `text-spine`             | 10 / 14            | 600, 0.7dp tracking; A-Z letters                                                               |
+| Role / class                     | Size / line height | Weight and use                                                                                                                        |
+| -------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Index / `text-index`             | 56 / 64            | 300; A-Z plate letter only                                                                                                            |
+| Large title / `text-large-title` | 26 / 32            | 300; tab-screen title and Home's Wave mark line                                                                                       |
+| Title 1 / `text-title1`          | 28 / 34            | 300; pushed-screen and detail-page title                                                                                              |
+| Title 2 / `text-title2`          | 22 / 28            | 400 for card titles, 500 for lyrics                                                                                                   |
+| Title 3 / `text-title3`          | 20 / 26            | 400 for Library entry labels and dialog titles; 500 for the playing title and prominent inputs                                        |
+| Body / `text-body`               | 16 / 22            | 400 for secondary lines and settings, menu and card row labels; 500 for song/album titles and text buttons; 600 for selected controls |
+| Subheadline / `text-subheadline` | 15 / 20            | 400 for counts and empty copy; 500 for a toast                                                                                        |
+| Footnote / `text-footnote`       | 13 / 18            | 400 for furniture, durations, a settings row's second line and helper copy; 500 for row subheads                                      |
+| Caption / `text-caption`         | 12 / 16            | 600 for tab labels; 500 for compact DJ genre names                                                                                    |
+| Catalog / `text-catalog`         | 12 / 16            | 600, 1.4dp tracking, rendered uppercase for section heads and cover metadata                                                          |
+| Spine / `text-spine`             | 10 / 14            | 600, 0.7dp tracking; A-Z letters                                                                                                      |
 
 Use Inter throughout (bundled weights 300-800). Tabular figures align durations, counts
 and slider values. Title tracking is -0.6dp for Large title and -0.4dp for Title 1.
 Recap uses these size roles with its own bold weights; it does not create a parallel scale.
 
 Sizes are in dp and scale with the system font size; at font scale 1.3 album furniture lines and song artists truncate to one line by design.
+
+### Reading order
+
+Size follows what the reader reads first on a screen, not how deep a thing sits in the structure. A section head sits above its rows in the structure, but on most screens nobody opens a page to read its section names: they come to find a row. The row is the content; the head is a sign that helps them find it and then gets out of the way. A sign doesn't need to be bigger than what it points to, only easy to find.
+
+So the order on a Settings page, a menu, a card or an editor is **title > row > label > note**: the pushed screen's Title 1 (300, 28/34), each row in Body (400, 16/22), the section's Catalog line (12/16), and helper copy in Footnote (13/18). The catalog line is smaller than the rows on purpose. It stays distinct through four channels other than size: capitals, tracking, the graphite tone, and proximity (it sits on its group, with a wide gap above it). Android's and Apple's own settings keep the same order, a 13–14 section header over 16–17 rows.
+
+When a page feels like its titles are smaller than its options, the rows are too big, not the label too small. With rows in Title 3 (20) the label shrinks to 0.6 of a row and reads as a stray caption, and a 28 light title barely outweighs a 20 regular row, so nothing leads. Raising every head instead (titles in 28 bold over each section, tried in the 2 December mock-ups) makes a wall of titles with no focal point. The fix is a quieter middle: rows a step down, so the title leads by contrast (28 against 16) and the label belongs to its group.
+
+To size a section head, ask what the reader reads first on that screen:
+
+- **Their rows, to find one** (Settings, menus, cards, editors): the head is a label, a catalog line smaller than the rows.
+- **The sections themselves, as content to browse** (Home's shelves, an artist page's groups): the head may be a title, larger than what's under it. Wave's shelves keep the catalog line today; making them titles is a decision for the whole screen family, not for one screen.
+
+A head that repeats the words of its rows ("Shuffle" over Real shuffle, Smart shuffle and Even shuffle) only groups them, and is the clearest case for keeping it small.
 
 ### Named Rules
 
@@ -264,9 +279,15 @@ Sizes are in dp and scale with the system font size; at font scale 1.3 album fur
 
 **The Catalog Line Rule.** Tracked caps label a section or a cover's metadata. They never sit as a kicker above a headline.
 
+**The Label Is Not a Title Rule.** On a screen whose rows are the content, a section head is a label: a catalog line, smaller than the rows, set apart by capitals, tracking, tone and proximity, never by size. Don't enlarge it to fix a hierarchy; quiet the rows under it.
+
+**The One Lead Rule.** One thing leads each screen: its title, or on a browsing screen its artwork. When two levels read at about the same weight (a light title over regular rows close to its size), step the lower one down rather than the upper one up.
+
 ## Layout
 
-Everything is a whole (or half/quarter) multiple of the 8dp cell (`CELL` in `src/catalog/grid.ts`): side margin 24dp, tile gutter 16dp, row height 56dp, a 32dp state cell, 40dp track thumbnails, and a 24dp-wide spine. Vertical rhythm uses the same steps: 12dp between artwork and its caption, 40dp above "Recently added", 24dp between album rows. Scrolling screens pad their bottom so the last row clears the floating chrome plus 24dp (`useChromeInset()` in `src/chrome/chrome.tsx`).
+Everything is a whole (or half/quarter) multiple of the 8dp cell (`CELL` in `src/catalog/grid.ts`): side margin 24dp, tile gutter 16dp, row height 56dp, a 32dp state cell, 40dp track thumbnails, and a 24dp-wide spine. Vertical rhythm uses the same steps: 12dp between artwork and its caption, 40dp above "Recently added", 24dp between album rows.
+
+Sections of a Settings page, a menu or an editor keep one rhythm: 40dp between sections; the catalog line 4dp above its group, with no hairline under it (a head is not a row); hairlines between rows and after the last one; a note 12dp under that last hairline. A head sits closer to its own group than to the one above, so it never reads as the previous group's caption. Every section on a page has a head, or none does. Scrolling screens pad their bottom so the last row clears the floating chrome plus 24dp (`useChromeInset()` in `src/chrome/chrome.tsx`).
 
 Album grids are two columns. Tile width is computed from the window: screen width minus the left margin, the spine's touch target and its inset, and one gutter, halved. Each tile reserves a fixed 96dp caption block (catalog line, two lines of title, furniture line), so every furniture line lands in the same place. Shelves (Home's, an artist page's Albums, Singles & EPs and Appears on) are one row of 152dp tiles instead, scrolling sideways edge to edge with the next cover peeking in at the right (`CoverRow` in `src/catalog/CoverRow.tsx`).
 
@@ -410,7 +431,7 @@ What Go to Artist opens on a song or album credited to several artists, and what
 
 ### Entry Row
 
-The Library's entries (Playlists, Artists, Albums, Songs, Genres, Favorites) and settings links. One quiet line of Title 3, 56dp tall, with a right-aligned tabular count in Subheadline graphite whose column stays reserved when the count is unknown. A hairline below each; the list opens with a hairline above. No icon, no chevron, except that Settings' own rows lead with their page's plain 20dp line glyph (1.75 stroke) in graphite (`secondary`), centred in a 32dp column, 16dp before the title and summary, which keep one left edge (`src/settings/SettingsGlyph.tsx`). The column and spacing keep titles and separators where they were.
+The Library's entries (Playlists, Artists, Albums, Songs, Genres, Favorites). One quiet line of Title 3, 56dp tall, with a right-aligned tabular count in Subheadline graphite whose column stays reserved when the count is unknown. A hairline below each; the list opens with a hairline above. No icon, no chevron.
 
 ### Track Row
 
@@ -500,9 +521,25 @@ The waves keep moving until Wave's first screen is ready, then the splash fades 
 
 ### Settings rows and sliders
 
-One settings row base supplies switch, slider, choice, page and swipe-direction rows.
-Use a Title 3 label, Body secondary value where needed, and Footnote helper copy below
-the closing hairline. A switch responds from its entire row as one accessible switch;
+One settings row base supplies switch, slider, choice, page and swipe-direction rows, on
+Settings pages and in the editors and cards that set something. Its label is Body 400 ink;
+the row is at least 48dp tall, with a cell of padding above and below the text so large text
+grows it instead of clipping; a second line, when there is one, is Footnote graphite under the
+label; a value beside the label is Body secondary; helper copy is Footnote below the closing
+hairline. Settings' own rows (the Settings tab) lead with their page's plain 20dp line glyph
+(1.75 stroke) in graphite, centred in a 32dp column, 16dp before the label and its line, which
+keep one left edge (`src/settings/SettingsGlyph.tsx`).
+
+Kinds of row are told apart without a chevron:
+
+- **Opens something** (a page, an editor, another screen): its second line says what's there
+  or its current value ("Sections and order", "2 accounts"). That line is how Android's own
+  preferences mark a row that leads on, and it says what a chevron would only hint at.
+- **A choice** in a radio list: a fixed 20dp check cell on the right in the accent, reserved on
+  every row (The Fixed Cell Rule).
+- **A toggle**: the switch on the right; the label says what it does when on.
+
+A section that mixes kinds splits into sections by kind. A switch responds from its entire row as one accessible switch;
 its off track and thumb remain visible on both grounds. Use a slider for adjustable
 settings, with a tabular value beside the label, an accent track and thumb, and named
 steps for TalkBack. Discover uses the compact Body-label form. A sleep-timer custom
@@ -617,7 +654,9 @@ A 40dp line icon in pewter, a Title 3 title in ink, a Subheadline message in gra
 - **Don't** replace the chosen theme ground with plain white. True black is the default dark ground.
 - **Don't** frame or shadow artwork, wrap it in a box, or invent a corner radius. Use its cover role; artists remain circles.
 - **Don't** use bold large titles outside Recap; screen titles are weight 300.
-- **Don't** add icons or chevrons to Library entry rows.
+- **Don't** add icons or chevrons to Library entry rows, or chevrons to settings rows; a row that opens something says what's there on its second line.
+- **Don't** set settings, menu or card rows in Title 3; Title 3 rows are the Library's entries.
+- **Don't** enlarge a section head to fix a hierarchy; quiet the rows under it.
 - **Don't** set text in `tertiary`.
 - **Don't** add decorative shadows or blur to content. Use glass for floating surfaces and gradients only for Now Playing and the optional page-top tint.
 - **Don't** introduce decorative state colours. Destructive actions use red; Recap alone uses its fixed `recap-*` fields.
