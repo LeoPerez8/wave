@@ -61,7 +61,7 @@ This file is both the spec and the guide for agents. `docs/spec.md` › Canvas p
 
 ## Running it
 
-The browser boot, Home, Now Playing, Share lyrics, Share song, the colour picker and the
+The browser boot, main-screen scenarios, Share lyrics, Share song, the colour picker and the
 boot-time variants are implemented.
 Skia and the snapshot load together before the router starts; CanvasKit uses the full build at
 `/canvas/data/canvaskit.wasm`. A missing wasm file shows the boot error in the page.
@@ -201,6 +201,31 @@ The registry today:
 | `search-field-focused`       | `/search`            | `longest-title-song` | Search's field focused, the title longer than the field                        |
 | `kind-cards`                 | `/search`            | none                 | Albums, artists, songs and playlists as shared tiles and rows, alone and mixed |
 
+Main-screen entries are defined in `src/canvas/screenScenarios.ts` and included in that same
+registry. Open them with `?state=<name>`:
+
+| Scenario                                                                                    | Route                                                           | What it shows                                                |
+| ------------------------------------------------------------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------ |
+| `home`                                                                                      | `/`                                                             | Home                                                         |
+| `now-playing`, `now-playing-lyrics`, `up-next`                                              | `/`                                                             | The saved queue's player, lyrics and Up Next                 |
+| `library`                                                                                   | `/library`                                                      | Library                                                      |
+| `library-songs`, `library-albums`, `library-artists`, `library-genres`, `library-favorites` | `/library/<section>`                                            | Each Library list                                            |
+| `music-folders`                                                                             | `/music-folders`                                                | Scan roots and excluded folders                              |
+| `playlists`                                                                                 | `/playlists`                                                    | The Playlists tab                                            |
+| `search-results`                                                                            | `/search`                                                       | Results for a Library song's title, including missing songs  |
+| `album`, `artist`, `playlist`                                                               | `/library/albums`, `/library/artists`, `/library/playlists`     | Opens the group with the most songs at its real detail route |
+| `settings`                                                                                  | `/settings`                                                     | Settings                                                     |
+| `settings-<page>`                                                                           | `/settings/<page>`                                              | Every Settings page, including Developer                     |
+| `settings-swipe-actions-left`, `settings-swipe-actions-right`                               | `/settings/swipe-actions/left`, `/settings/swipe-actions/right` | Each swipe editor                                            |
+| `share-lyrics`, `share-song`                                                                | `/`                                                             | Skia share previews using indexed lyrics or a Library song   |
+| `colour-picker`                                                                             | `/settings/appearance`                                          | The primary colour picker                                    |
+
+Settings page names follow their route slugs: `library`, `appearance`, `layout`, `swipe-actions`,
+`playback`, `history`, `followed-artists`, `disliked-songs`, `lyrics-and-tags`, `downloads`,
+`accounts`, `developer` and `version-history`. Data targets use Core's `canvasTarget`; an absent
+target leaves the route visible. Empty detail scenarios stay on their Library list, and empty
+player and share scenarios stay on Home. Share Lyrics selects a song with nonempty indexed lyrics.
+
 A scenario finds the row or button it opens from on screen, scrolling its list if needed, and
 measures it. Under `?hold=reads` a scenario shows only its route, because its target and its
 control never load. On an empty database the targeted scenarios, Sort (which an empty Songs
@@ -248,6 +273,15 @@ The canvas is close, not exact. Judge these on a phone:
 - **Playback.** Nothing plays. The fake player holds the saved queue at a fixed position. The
   Magic Queue, YT Music, the mixes and anything else that needs a native service show their
   error or empty states.
+- **Lyrics.** Audio files and sidecars are absent. The native lyrics stand-in reads text already
+  kept in the snapshot's lyrics search index; other songs show the existing no-lyrics or lookup
+  outcome. Share Lyrics uses those indexed lines. No lyrics are invented for the canvas.
+- **Folders and Settings.** Wave no longer browses the Library by folder. `music-folders` shows
+  the real scan-root settings instead. Native account sign-in, folder picking, file writes and
+  downloads cannot run in the browser. The native stand-ins answer that YT Music, Spotify and
+  the Wave account are signed out and that Soulseek is off with no jobs, so Settings pages
+  render their existing signed-out, empty or failure states; Version History has its existing
+  retry state in a local build.
 - **Performance.** Speed on the canvas means nothing about the phones. Measure on the Xiaomi
   (`docs/agents/weak-phone.md`).
 
@@ -325,7 +359,8 @@ The first version covers:
   - `search-field` (empty, filled and focused)
   - `kind-cards`
 - **Screens:** Home, Now Playing, the Library's pages, Playlists, Search, an album, an artist, a
-  playlist and Settings.
+  playlist and Settings. Named scenarios cover the player's lyrics and Up Next, every Library
+  list, Music Folders and every Settings route (including both swipe editors).
 - **The Skia screens:** Share lyrics, Share song and the colour picker.
 
 After that, each ticket that changes a screen adds its scenarios.

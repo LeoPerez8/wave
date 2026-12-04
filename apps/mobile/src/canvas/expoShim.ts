@@ -2,6 +2,7 @@ import { createElement, type ReactNode } from "react";
 import { View } from "react-native";
 import { canvasLanguage } from "./params";
 import { createPlayer } from "./player";
+import { canvasDatabase } from "./canvasDatabase";
 import syncMethods from "./syncMethods.json";
 
 export * from "expo";
@@ -29,7 +30,21 @@ const answers: Record<string, (...args: never[]) => unknown> = {
   "WaveNative.connectivity": () => ({ online: true, onMobileData: false }),
   "WaveNative.preferredLanguages": () => [canvasLanguage()],
   "WaveNative.backfillMediumCover": async () => true,
+  "WaveNative.readLyrics": async (path: string) => ({
+    embedded:
+      canvasDatabase().row(
+        "select l.lyrics from lyrics_search_index l join tracks t on t.id = l.track_id where t.path = ?",
+        [path],
+      )?.lyrics ?? null,
+    sidecar: null,
+  }),
   "WaveAccount.session": async () => ({ status: "signedOut" }),
+  "WaveYtMusic.session": async () => ({ status: "signedOut" }),
+  "WaveYtMusic.checkSession": async () => ({ status: "signedOut" }),
+  "WaveSpotify.session": async () => ({ status: "signedOut" }),
+  "WaveSpotify.checkSession": async () => ({ status: "signedOut" }),
+  "WaveSoulseek.session": async () => ({ status: "off", username: null }),
+  "WaveSoulseek.jobsSnapshot": async () => [],
   ...Object.fromEntries(
     Object.entries(player).map(([method, answer]) => [`WavePlayer.${method}`, answer]),
   ),

@@ -55,6 +55,54 @@ test("Search's field has its filled and focused states too", () => {
   assert.ok(names.includes("search-field-focused"));
 });
 
+test("the main screens and every Settings route have named scenarios", () => {
+  const routes = {
+    home: "/",
+    "now-playing": "/",
+    "now-playing-lyrics": "/",
+    "up-next": "/",
+    library: "/library",
+    "library-songs": "/library/songs",
+    "library-albums": "/library/albums",
+    "library-artists": "/library/artists",
+    "library-genres": "/library/genres",
+    "library-favorites": "/library/favorites",
+    "music-folders": "/music-folders",
+    playlists: "/playlists",
+    "search-results": "/search",
+    album: "/library/albums",
+    artist: "/library/artists",
+    playlist: "/library/playlists",
+    settings: "/settings",
+    "share-lyrics": "/",
+    "share-song": "/",
+    "colour-picker": "/settings/appearance",
+  };
+  for (const [name, route] of Object.entries(routes)) {
+    assert.equal(canvasScenario(name)?.route, route, name);
+  }
+  for (const page of [
+    "library",
+    "appearance",
+    "layout",
+    "swipe-actions",
+    "swipe-actions-left",
+    "swipe-actions-right",
+    "playback",
+    "history",
+    "followed-artists",
+    "disliked-songs",
+    "lyrics-and-tags",
+    "downloads",
+    "accounts",
+    "developer",
+    "version-history",
+  ]) {
+    const route = `/settings/${page.replace("swipe-actions-", "swipe-actions/")}`;
+    assert.equal(canvasScenario(`settings-${page}`)?.route, route, page);
+  }
+});
+
 test("no state opens nothing", () => {
   assert.equal(canvasScenario(null), null);
 });
