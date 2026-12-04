@@ -3685,16 +3685,25 @@ export {
 } from "./dj.ts";
 export {
   DEFAULT_DJ_SETTINGS,
-  DJ_DISCOVERIES,
   DJ_VARIETIES,
   djMixSliders,
   djNewMusicShare,
   parseDjSettings,
   storedDjSettings,
 } from "./djSettings.ts";
-export type { DjDiscovery, DjPopularity, DjSettings, DjVariety } from "./djSettings.ts";
-export { djAdjustGroups, djAdjustSheetHeight, djAdjustSheetSwipeCloses } from "./djAdjust.ts";
-export type { DjAdjustGroup, DjAdjustOption, DjAdjustSheetSwipe } from "./djAdjust.ts";
+export type { DjSettings, DjVariety } from "./djSettings.ts";
+export {
+  djAdjustGroups,
+  djAdjustSheetHeight,
+  djAdjustSheetSwipeCloses,
+  djAdjustSliders,
+} from "./djAdjust.ts";
+export type {
+  DjAdjustGroup,
+  DjAdjustOption,
+  DjAdjustSheetSwipe,
+  DjAdjustSlider,
+} from "./djAdjust.ts";
 export {
   DJ_FIRST_UNKNOWN_WAIT_MS,
   djFirstRadioSong,

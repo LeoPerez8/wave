@@ -740,8 +740,9 @@ describe("a Magic Queue with a DJ seed", () => {
     assert.deepEqual(session.dj, DEFAULT_DJ_SETTINGS);
     assert.deepEqual(DEFAULT_DJ_SETTINGS, {
       variety: "medium",
-      discovery: "blend",
-      popularity: "balanced",
+      newMusic: 3,
+      faithfulness: 3,
+      popularity: 3,
       newReleases: false,
       mood: [],
     });

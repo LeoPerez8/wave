@@ -31,8 +31,9 @@ const albumTile = (album: DjAlbum) => {
 
 const chosen: DjSettings = {
   variety: "high",
-  discovery: "familiar",
-  popularity: "trending",
+  newMusic: 1,
+  faithfulness: 4,
+  popularity: 1,
   newReleases: true,
   mood: ["energetic", "relaxing"],
 };

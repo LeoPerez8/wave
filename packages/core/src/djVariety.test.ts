@@ -6,7 +6,6 @@ import {
   artistGraph,
   completeMagicRadioBatch,
   DEFAULT_DJ_SETTINGS,
-  DJ_DISCOVERIES,
   DJ_VARIETIES,
   djArtistTile,
   djFirstRadioSong,
@@ -472,47 +471,42 @@ describe("Artist variety in a DJ session", () => {
   });
 });
 
-describe("Music discovery in a DJ session", () => {
-  test("offers Familiar, Blend and Discover, in that order", () => {
-    assert.deepEqual(DJ_DISCOVERIES, ["familiar", "blend", "discover"]);
-  });
-
+describe("New music in a DJ session", () => {
   test("Adjust's text is in both languages", () => {
     const pt = catalogueOf("pt-BR").dj;
     assert.equal(pt.adjust, "Ajustar");
     assert.equal(pt.artistVariety, "Variedade de artistas");
     assert.deepEqual(pt.varietySteps, { low: "Baixa", medium: "Média", high: "Alta" });
-    assert.equal(pt.musicDiscovery, "Descoberta de música");
-    assert.deepEqual(pt.discoverySteps, {
-      familiar: "Conhecidas",
-      blend: "Misturar",
-      discover: "Descobrir",
-    });
   });
 
   test("sets the New music share the session starts at", () => {
     assert.deepEqual(
-      DJ_DISCOVERIES.map((discovery) => session({ discovery }).ytShare),
+      ([1, 3, 5] as const).map((newMusic) => session({ newMusic }).ytShare),
       [0.2, 0.6, 1],
     );
   });
 
   test("signals still move the share, within 20% and 100%", () => {
     const streamed = songBy("Near A");
-    const skipped = (from: DjSettings["discovery"]) =>
-      magicSignal(session({ discovery: from }), { kind: "skip", song: streamed }).ytShare;
-    const starred = (from: DjSettings["discovery"]) =>
-      magicSignal(session({ discovery: from }), { kind: "favorite", song: streamed }).ytShare;
-    assert.equal(skipped("familiar"), 0.2);
-    assert.equal(skipped("blend"), 0.5);
-    assert.equal(starred("blend"), 0.7);
-    assert.equal(starred("discover"), 1);
+    const skipped = (from: DjSettings["newMusic"]) =>
+      magicSignal(session({ newMusic: from }), { kind: "skip", song: streamed }).ytShare;
+    const starred = (from: DjSettings["newMusic"]) =>
+      magicSignal(session({ newMusic: from }), { kind: "favorite", song: streamed }).ytShare;
+    assert.equal(skipped(1), 0.2);
+    assert.equal(skipped(3), 0.5);
+    assert.equal(starred(3), 0.7);
+    assert.equal(starred(5), 1);
   });
 
   test("the choices are saved with the session and read back after a restart", () => {
-    const chosen = session({ variety: "high", discovery: "familiar" });
+    const chosen = session({ variety: "high", newMusic: 1, faithfulness: 2 });
     const read = parseMagicSession(JSON.parse(JSON.stringify(chosen)))!;
-    assert.deepEqual(read.dj, { ...DEFAULT_DJ_SETTINGS, variety: "high", discovery: "familiar" });
+    assert.deepEqual(read.dj, {
+      ...DEFAULT_DJ_SETTINGS,
+      variety: "high",
+      newMusic: 1,
+      faithfulness: 2,
+    });
     assert.equal(read.ytShare, 0.2);
     const candidates = songsBy(12, "Stranger", "Picked", "Near A", "Far A");
     assert.deepEqual(

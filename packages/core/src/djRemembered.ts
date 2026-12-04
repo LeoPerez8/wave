@@ -54,7 +54,8 @@ const storedTile = (tile: DjTile): Readonly<Record<string, unknown>> =>
 
 const sameSettings = (a: DjSettings, b: DjSettings): boolean =>
   a.variety === b.variety &&
-  a.discovery === b.discovery &&
+  a.newMusic === b.newMusic &&
+  a.faithfulness === b.faithfulness &&
   a.popularity === b.popularity &&
   a.newReleases === b.newReleases &&
   a.mood.length === b.mood.length &&
