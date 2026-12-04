@@ -24,6 +24,7 @@ import {
   parseOpenedRecaps,
   storedOpenedRecaps,
   withRecapOpened,
+  recapTileLines,
   recapTitle,
   recapToAnnounce,
   recapWindow,
@@ -166,6 +167,17 @@ describe("yearly Recaps", () => {
     assert.equal(recapTitle({ kind: "month", year: 2026, month: 3 }, pt), "Março de 2026");
     assert.equal(recapTitle({ kind: "month", year: 2026, month: 3 }), "March 2026");
     assert.equal(recapTitle(year2026, pt), "2026");
+  });
+
+  test("a month's tile reads its month over its year, in every language", () => {
+    const september = { kind: "month", year: 2026, month: 9 } as const;
+    assert.deepEqual(recapTileLines(september), ["September", "2026"]);
+    assert.deepEqual(recapTileLines(september, catalogueOf("pt-BR")), ["Setembro", "2026"]);
+  });
+
+  test("a year's tile reads its year alone", () => {
+    assert.deepEqual(recapTileLines(year2026), ["2026"]);
+    assert.deepEqual(recapTileLines(year2026, catalogueOf("pt-BR")), ["2026"]);
   });
 
   test("is titled and named by its year", () => {
