@@ -1,0 +1,95 @@
+import {
+  createContext,
+  forwardRef,
+  useContext,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  type ComponentRef,
+} from "react";
+import { StyleSheet, type TextProps, type TextStyle } from "react-native";
+import { useResolveClassNames } from "uniwind";
+import { getCanvasParams } from "./params";
+import { textLayout } from "./textLayout";
+import { textScale } from "./textScale";
+
+const Text = require("react-native-web/dist/exports/Text")
+  .default as typeof import("react-native").Text;
+const TextInput = require("react-native-web/dist/exports/TextInput")
+  .default as typeof import("react-native").TextInput;
+
+// Nested Text inherits the unscaled typography, so its text is scaled only once.
+const Typography = createContext<{
+  fontSize: number;
+  lineHeight?: number | undefined;
+  allowFontScaling?: boolean | undefined;
+  maxFontSizeMultiplier?: number | undefined;
+}>({ fontSize: 14 });
+
+type ScalingProps = Pick<
+  TextProps,
+  "style" | "className" | "allowFontScaling" | "maxFontSizeMultiplier"
+>;
+
+// Uniwind's web resolver returns CSS lengths ("12px"), unlike its native resolver.
+const length = (value: unknown): number | undefined => {
+  const parsed = typeof value === "number" ? value : Number.parseFloat(String(value));
+  return Number.isFinite(parsed) ? parsed : undefined;
+};
+const classStyle = (className: string | undefined): TextStyle =>
+  (className === undefined ? {} : { $$css: true, tailwind: className }) as TextStyle;
+
+const useScaledStyle = (props: ScalingProps) => {
+  const parent = useContext(Typography);
+  const inline = StyleSheet.flatten(props.style) as TextStyle & { tailwind?: string };
+  const classes = useResolveClassNames(props.className ?? inline?.tailwind ?? "");
+  const fontSize = inline?.fontSize ?? length(classes.fontSize) ?? parent.fontSize;
+  const lineHeight = inline?.lineHeight ?? length(classes.lineHeight) ?? parent.lineHeight;
+  const allowFontScaling = props.allowFontScaling ?? parent.allowFontScaling ?? true;
+  const cap = props.maxFontSizeMultiplier ?? parent.maxFontSizeMultiplier;
+  const scale = textScale(getCanvasParams().fontScale, {
+    allowFontScaling,
+    maxFontSizeMultiplier: cap,
+  });
+  const unscaled = { fontSize, lineHeight, allowFontScaling, maxFontSizeMultiplier: cap };
+  const scaled = {
+    fontSize: fontSize * scale,
+    ...(lineHeight === undefined ? {} : { lineHeight: lineHeight * scale }),
+  };
+  return { unscaled, scaled };
+};
+
+/** RNW ignores Android's font scale. Resolve class typography and scale text, never its box. */
+export const CanvasText = forwardRef<ComponentRef<typeof Text>, TextProps>((props, ref) => {
+  const { unscaled, scaled } = useScaledStyle(props);
+  const { onTextLayout, children } = props;
+  const element = useRef<ComponentRef<typeof Text>>(null);
+  useImperativeHandle(ref, () => element.current!, []);
+  useLayoutEffect(() => {
+    if (onTextLayout === undefined || element.current === null) return;
+    const node = element.current as unknown as HTMLElement;
+    const report = () => onTextLayout(textLayout(node));
+    report();
+    const observer = new ResizeObserver(report);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [onTextLayout, children, scaled.fontSize, scaled.lineHeight]);
+  return (
+    <Typography.Provider value={unscaled}>
+      <Text {...props} ref={element} style={[classStyle(props.className), props.style, scaled]} />
+    </Typography.Provider>
+  );
+});
+CanvasText.displayName = "CanvasText";
+
+export const CanvasTextInput = forwardRef<
+  ComponentRef<typeof TextInput>,
+  import("react-native").TextInputProps
+>((props, ref) => {
+  const { scaled } = useScaledStyle(props);
+  return (
+    <TextInput {...props} ref={ref} style={[classStyle(props.className), props.style, scaled]} />
+  );
+});
+CanvasTextInput.displayName = "CanvasTextInput";
+Object.assign(CanvasTextInput, { State: TextInput.State });
