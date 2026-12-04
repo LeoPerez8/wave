@@ -1,3 +1,4 @@
+import { RADIUS } from "@wave/core";
 /**
  * Library › Playlists › Import Playlists › Export to YT Music (docs/spec.md,
  * "Exporting to YT Music"): the picker sheet From YT Music rises in, listing
@@ -151,7 +152,7 @@ function ExportRow({ row, toggle }: { row: YtExportRow<PlaylistRow>; toggle: () 
       >
         <CheckCell checked={row.ticked} />
         {row.kind === "playlist" ? (
-          <Mosaic paths={row.playlist.thumbPaths} size={COVER} radius={CELL / 2} />
+          <Mosaic paths={row.playlist.thumbPaths} size={COVER} radius={RADIUS.badge} />
         ) : (
           <View
             className="items-center justify-center bg-surface"

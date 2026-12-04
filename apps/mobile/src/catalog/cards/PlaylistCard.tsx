@@ -1,3 +1,4 @@
+import { RADIUS } from "@wave/core";
 import IconUsers from "@tabler/icons-react-native/IconUsers";
 import { ICON, type ImportRing } from "@wave/core";
 import { useColorScheme, View, type PressableProps } from "react-native";
@@ -150,7 +151,7 @@ export function PlaylistCard({
       <StackedMosaic
         paths={paths}
         size={size}
-        radius={CELL * 0.75}
+        radius={RADIUS.tile}
         sleeves={sleeves}
         checked={checked}
         ring={ring}
@@ -200,7 +201,7 @@ export function PlaylistCardRow({
         <StackedMosaic
           paths={paths}
           size={THUMB}
-          radius={CELL * 0.375}
+          radius={RADIUS.badge}
           small
           sleeves={sleeves}
           ring={ring}

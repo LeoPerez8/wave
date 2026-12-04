@@ -1,3 +1,4 @@
+import { RADIUS } from "@wave/core";
 import { YtMusicError } from "@/ytmusic/YtMusic";
 import { useLocalisation } from "@/localisation/localisation";
 import { openAlbumActions } from "@/playback/ActionsMenu";
@@ -227,7 +228,7 @@ function ReleaseTile({
       onLongPress={selection.selecting ? undefined : menu}
     >
       <View>
-        <Artwork uri={release.artworkUrl ?? undefined} size={COVER_ROW_TILE} radius={CELL * 0.75} />
+        <Artwork uri={release.artworkUrl ?? undefined} size={COVER_ROW_TILE} radius={RADIUS.tile} />
         {selection.selecting && <TileCheck checked={selection.isChecked(item)} />}
         <View className="absolute bottom-2 left-2 rounded bg-background px-2 py-1">
           <Text className="font-sans text-caption text-foreground">{tag}</Text>

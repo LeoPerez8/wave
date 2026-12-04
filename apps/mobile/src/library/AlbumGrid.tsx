@@ -1,7 +1,6 @@
 import { useWindowDimensions, View } from "react-native";
 
 import { artworkUri } from "@wave/client/artworkUri";
-import type { AlbumSummary } from "@/catalog/AlbumTile";
 import { captionHeight } from "@/catalog/cards/CardParts";
 import { CELL, grid } from "@/catalog/grid";
 import { openAlbumActions } from "@/playback/ActionsMenu";
@@ -39,6 +38,17 @@ export const albumPairs = (albums: readonly AlbumRow[]): (readonly AlbumRow[])[]
   const rows: (readonly AlbumRow[])[] = [];
   for (let i = 0; i < albums.length; i += 2) rows.push(albums.slice(i, i + 2));
   return rows;
+};
+
+/** What an album's card shows of it. */
+export type AlbumSummary = {
+  id: string;
+  title: string;
+  albumArtist: string;
+  year?: number | undefined;
+  trackCount: number;
+  durationMs: number;
+  artworkUri?: string | undefined;
 };
 
 export const toAlbumSummary = (album: AlbumRow): AlbumSummary => ({

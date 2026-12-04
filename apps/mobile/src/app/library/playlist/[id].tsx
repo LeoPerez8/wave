@@ -1,3 +1,4 @@
+import { largeCoverRadius } from "@wave/core";
 import { playlistSongSetting, usePlaylistSongSort } from "@/library/playlistSongSetting";
 import { orderPlaylistEntries, PlaylistSongSortButton } from "@/library/playlistSongSort";
 import { releaseAnswers } from "@/library/releaseAnswers";
@@ -120,7 +121,7 @@ function PlaylistHead({
   return (
     <View style={{ gap: CELL * 2, paddingBottom: CELL }}>
       <View>
-        <Mosaic paths={playlist.artworkPaths} size={cover} />
+        <Mosaic paths={playlist.artworkPaths} size={cover} radius={largeCoverRadius(cover)} />
         <ImportCoverRing playlistId={playlist.id} cover={cover} />
       </View>
       <View style={{ gap: CELL / 2 }}>

@@ -1,3 +1,4 @@
+import { RADIUS } from "@wave/core";
 import {
   entryDivider,
   linkImportView,
@@ -415,7 +416,7 @@ function ImportCard({ link, close }: { link: PlaylistLink; close: () => void }) 
         </CatalogLine>
         <View className="flex-row items-center" style={{ gap: CELL * 1.5 }}>
           {view.name !== null && (
-            <Artwork uri={view.artworkUrl ?? undefined} size={COVER} radius={CELL / 2} />
+            <Artwork uri={view.artworkUrl ?? undefined} size={COVER} radius={RADIUS.row} />
           )}
           <View className="flex-1" style={{ gap: CELL / 2 }}>
             {view.name !== null && (
