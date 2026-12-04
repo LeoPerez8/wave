@@ -6,6 +6,7 @@ import { discoverTrackId, homeCardsShown, type QueueContext } from "@wave/core";
 import { useCallback, useMemo } from "react";
 
 import { COVER_ROW_TILE, CoverRow } from "@/catalog/CoverRow";
+import { useChromeInset } from "@/chrome/chrome";
 import { runTrackSwipe } from "@/playback/rowSwipe";
 import type { SongRow } from "@wave/client";
 import type { MostPlayedRow } from "@wave/client/db/playHistory";
@@ -17,7 +18,7 @@ import {
   runMixedSongSwipe,
   songSelection,
 } from "@/songs/mixedSongs";
-import { SongPreview } from "@/songs/SongList";
+import { SongList, SongPreview } from "@/songs/SongList";
 import { librarySongEntry } from "@/songs/songListSources";
 import {
   albumItem,
@@ -206,6 +207,35 @@ export function MostPlayedRows({
           ? undefined
           : songSelection<MostPlayedRow, MixedItem>(selection, mostPlayedItem)
       }
+    />
+  );
+}
+
+/** The full Home ranking as virtualised rows, with the same play counts and actions as its shelf. */
+export function MostPlayedPageRows({ rows }: { rows: readonly MostPlayedRow[] }) {
+  const { strings } = useLocalisation();
+  const bottomInset = useChromeInset();
+  const places = usePositions(rows);
+  const entry = useCallback(
+    (row: MostPlayedRow) =>
+      mixedSongEntry(
+        row,
+        { ...SONG_CARD, trailingLabel: strings.stats.plays(row.playCount) },
+        true,
+      ),
+    [strings],
+  );
+  const context = { kind: "home", id: "most-played" } as const;
+  return (
+    <SongList
+      data={rows}
+      keyExtractor={discoverTrackId}
+      song={entry}
+      context={context}
+      onPlay={(row) => void playPlaylist(rows, places.get(row), context)}
+      onMenu={(row, options) => openMixedSongActions(row, options)}
+      onSongSwipe={(row, shown) => runMixedSongSwipe(row, shown)}
+      contentContainerStyle={{ paddingBottom: bottomInset }}
     />
   );
 }

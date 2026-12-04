@@ -161,7 +161,7 @@ function HomeContent({
                     {strings.home.playHint}
                   </HomeLine>
                 ) : "index" in item ? (
-                  <HomeIndex key={item.index.join()} ids={item.index} />
+                  <HomeIndex key={item.index.join()} ids={item.index} home={home} />
                 ) : (
                   <HomeSection
                     key={item.section}

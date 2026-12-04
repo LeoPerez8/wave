@@ -11,6 +11,7 @@ import { useLocalisation } from "@/localisation/localisation";
 import { SECTION_GAP } from "./homeOpening";
 import { HOME_INDEX_PAGES } from "./homeIndexPages";
 import { useMostPlayedOfAllTime } from "./mostPlayedOfAllTime";
+import type { HomeContent } from "./homeOpening";
 
 /**
  * Sections of Home that sit next to each other in the owner's order, drawn as
@@ -20,11 +21,21 @@ import { useMostPlayedOfAllTime } from "./mostPlayedOfAllTime";
  * left out (Core's `homeIndexEntries`); with none left, the index draws nothing.
  * Both reads are kept ready from startup (`homeReady.ts`, the Library's counts).
  */
-export const HomeIndex = memo(function HomeIndex({ ids }: { ids: readonly HomeSectionId[] }) {
+export const HomeIndex = memo(function HomeIndex({
+  ids,
+  home,
+}: {
+  ids: readonly HomeSectionId[];
+  home: HomeContent;
+}) {
   const { strings } = useLocalisation();
   const ranking = useMostPlayedOfAllTime();
   const counts = useLibraryCounts();
   const entries = homeIndexEntries(ids, {
+    ...(home.recentlyAdded === undefined
+      ? {}
+      : { "recently-added": home.recentlyAdded.length }),
+    ...(home.mostPlayed === undefined ? {} : { "most-played": home.mostPlayed.length }),
     ...(ranking === undefined
       ? {}
       : {
