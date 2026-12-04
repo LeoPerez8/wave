@@ -3,6 +3,7 @@ import { View, useWindowDimensions } from "react-native";
 
 import { COVER_ROW_TILE, CoverRow } from "@/catalog/CoverRow";
 import { SLEEVE_ROOM } from "@/catalog/cards/PlaylistCard";
+import { TILE_SLEEVES } from "@/catalog/cards/sleeves";
 import { AlbumCardSkeleton, SKELETON_TILES, SkeletonGroup } from "@/catalog/Skeletons";
 
 /**
@@ -27,8 +28,8 @@ export function DiscoverMixesSkeleton({ label }: { label?: string }) {
                 top: 0,
                 left: COVER_ROW_TILE * 0.12,
                 width: COVER_ROW_TILE * 0.76,
-                height: 3,
-                borderRadius: 3,
+                height: TILE_SLEEVES.edge,
+                borderRadius: TILE_SLEEVES.edge,
               }}
             />
             <View
@@ -38,8 +39,8 @@ export function DiscoverMixesSkeleton({ label }: { label?: string }) {
                 top: SLEEVE_ROOM / 2,
                 left: COVER_ROW_TILE * 0.06,
                 width: COVER_ROW_TILE * 0.88,
-                height: 3,
-                borderRadius: 3,
+                height: TILE_SLEEVES.edge,
+                borderRadius: TILE_SLEEVES.edge,
               }}
             />
             <AlbumCardSkeleton size={COVER_ROW_TILE} fontScale={fontScale} />

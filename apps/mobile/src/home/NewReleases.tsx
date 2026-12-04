@@ -3,9 +3,10 @@ import { useLocalisation } from "@/localisation/localisation";
 import { openAlbumActions } from "@/playback/ActionsMenu";
 import IconPlayerPlay from "@tabler/icons-react-native/IconPlayerPlay";
 import { useState } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 import {
   homeCardsShown,
+  RADIUS,
   releaseDateLine,
   type HomeCardShape,
   type KeptYtAlbumSongCounts,
@@ -22,6 +23,7 @@ import { CoverRow, COVER_ROW_TILE } from "@/catalog/CoverRow";
 import { CardTile, CardTitle, CardDetail } from "@/catalog/cards/CardParts";
 import { CELL } from "@/catalog/grid";
 import { IconButton } from "@/components/IconButton";
+import { Text } from "@/components/Text";
 import { TitledSection } from "@/catalog/TitledSection";
 import { openAlbum } from "@/library/routes";
 import { appRuntime } from "@/library/runtime";
@@ -227,10 +229,13 @@ function ReleaseTile({
       onLongPress={selection.selecting ? undefined : menu}
     >
       <View>
-        <Artwork uri={release.artworkUrl ?? undefined} size={COVER_ROW_TILE} radius={CELL * 0.75} />
+        <Artwork uri={release.artworkUrl ?? undefined} size={COVER_ROW_TILE} radius={RADIUS.tile} />
         {selection.selecting && <TileCheck checked={selection.isChecked(item)} />}
-        <View className="absolute bottom-2 left-2 rounded bg-background px-2 py-1">
-          <Text className="font-sans text-caption text-foreground">{tag}</Text>
+        <View
+          className="absolute bottom-2 left-2 bg-background px-2 py-1"
+          style={{ borderRadius: RADIUS.badge }}
+        >
+          <Text variant="caption">{tag}</Text>
         </View>
       </View>
       <View style={{ paddingTop: CELL }}>

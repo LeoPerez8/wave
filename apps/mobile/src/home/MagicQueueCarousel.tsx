@@ -10,7 +10,12 @@ import { scheduleOnRN } from "react-native-worklets";
 import { CELL, grid } from "@/catalog/grid";
 import { HeldAnimatedScrollView } from "@/motion/HeldScrollLock";
 import { useStagedCount } from "@/lib/stagedCount";
-import { magicQueueCarouselRestarts, pagerMounts, type MagicQueueCarouselRow } from "@wave/core";
+import {
+  fullRadius,
+  magicQueueCarouselRestarts,
+  pagerMounts,
+  type MagicQueueCarouselRow,
+} from "@wave/core";
 
 /** A page of the carousel: what it draws, under a [key] that stays its own. */
 export interface CarouselPage {
@@ -177,7 +182,8 @@ export function CarouselPageDots({
           style={{
             width: DOT,
             height: DOT,
-            borderRadius: DOT / 2,
+            borderRadius: fullRadius(DOT),
+
             opacity: place === index ? 1 : 0.4,
           }}
         />

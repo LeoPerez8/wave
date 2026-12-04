@@ -1,9 +1,10 @@
 import { useLocalisation } from "@/localisation/localisation";
 import { Fragment } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { Hairline } from "@/catalog/Hairline";
 import { TitledSection } from "@/catalog/TitledSection";
+import { Text } from "@/components/Text";
 import { useStatsFacts } from "@/library/hooks";
 import { HomeSectionSpace } from "./HomeSectionSpace";
 import { StatsFactRow } from "./StatsFactRow";
@@ -21,11 +22,10 @@ export function HomeStats() {
           <Fragment key={label}>
             {index > 0 && <Hairline />}
             <StatsFactRow>
-              <Text className="max-w-full shrink font-sans text-body text-foreground">{label}</Text>
-              <Text
-                className="max-w-full shrink font-sans text-body text-secondary"
-                style={{ fontVariant: ["tabular-nums"] }}
-              >
+              <Text variant="body" className="max-w-full shrink">
+                {label}
+              </Text>
+              <Text variant="body" tone="secondary" tabular className="max-w-full shrink">
                 {value}
               </Text>
             </StatsFactRow>
