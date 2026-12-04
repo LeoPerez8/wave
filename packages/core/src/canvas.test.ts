@@ -210,15 +210,14 @@ describe("canvasScenarios", () => {
 
 describe("canvasManifest", () => {
   test("lists each scenario's name, route and line, dropping what only the app runs", () => {
-    const manifest = canvasManifest([
-      {
-        name: "song-card-open",
-        route: "/library/songs",
-        shows: "A song's card.",
-        open: () => undefined,
-      },
-      { name: "search", route: "/search", shows: "Search." },
-    ]);
+    // The app's entries carry more than Core reads, such as the opener.
+    const withOpener = {
+      name: "song-card-open",
+      route: "/library/songs",
+      shows: "A song's card.",
+      open: () => undefined,
+    };
+    const manifest = canvasManifest([withOpener, { name: "search", route: "/search", shows: "Search." }]);
     assert.deepEqual(manifest.scenarios, [
       { name: "song-card-open", route: "/library/songs", shows: "A song's card." },
       { name: "search", route: "/search", shows: "Search." },
