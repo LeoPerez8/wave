@@ -1285,7 +1285,7 @@ describe("the playing song's menu", () => {
     assert.ok(names(other).includes("releaseDate"));
     assert.ok(!names(other).includes("editSong"));
     assert.equal(catalogueOf("en").itemActions.labels.editSong, "Edit Song…");
-    assert.equal(catalogueOf("pt-BR").itemActions.labels.editSong, "Editar Música…");
+    assert.equal(catalogueOf("pt-BR").itemActions.labels.editSong, "Editar música…");
   });
   test("the playing song leaves starring to Now Playing; list menus and selection keep it", () => {
     for (const favorite of [false, true]) {

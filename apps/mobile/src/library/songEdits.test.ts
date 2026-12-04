@@ -52,7 +52,7 @@ test("the combined edit card labels both edits and closes before fixing or editi
   ] as const satisfies readonly (readonly SongEditAction[])[]) {
     events.length = 0;
     openSongEdits(song, edits, () => events.push("fix"));
-    assert.equal(opened.label, "Editar Música…");
+    assert.equal(opened.label, "Editar música…");
     let host!: ReturnType<typeof create>;
     await act(() => {
       host = create(opened.render(() => events.push("close")));
