@@ -5,6 +5,7 @@ import { act, create } from "react-test-renderer";
 
 import {
   animationCounts,
+  iconStubs,
   loadWithStubs,
   nativeStubs,
   resetAnimationCounts,
@@ -20,6 +21,8 @@ const [{ MenuRow }] = await loadWithStubs<[typeof import("./MenuRow.tsx")]>(
   [import.meta.resolve("./MenuRow.tsx")],
   {
     ...nativeStubs(),
+    ...iconStubs({ IconCheck: "IconCheck" }),
+    "@/motion/entry": stubModule(`export const ENTRY = { riseMs: 180, fadeMs: 100 };`),
     "@/theme/useThemeColor": stubModule(`export const useThemeColor = () => "#ffffff";`),
     "@/playback/actionIcons": stubModule(`
       export const ACTION_ICONS = new Proxy({}, { get: () => "ActionIcon" });
@@ -53,4 +56,66 @@ test("a menu row is a plain pressable: no animation of its own, and a tap or Tal
   assert.equal(press.props.style({ pressed: true }).opacity, 0.65);
   assert.equal(press.props.style({ pressed: false }).opacity, 1);
   await act(() => renderer!.unmount());
+});
+
+test("a card choice has a check and a caption that TalkBack reads even while hidden", async () => {
+  let renderer: ReturnType<typeof create> | undefined;
+  const props = {
+    action: "shuffle" as const,
+    label: "Smart Shuffle",
+    line: "Your most played, spread among the rest",
+    lineShown: false,
+    selected: true,
+    onPress() {},
+  };
+  try {
+    await act(() => {
+      renderer = create(createElement(MenuRow, props));
+    });
+    const row = () => renderer!.root.findByType("pressable" as never);
+    assert.deepEqual(row().props.accessibilityState, { selected: true });
+    assert.equal(row().props.accessibilityHint, props.line);
+    assert.equal(renderer!.root.findAllByType("IconCheck" as never).length, 1);
+    // Hidden, the caption stays laid out (to ease open later) but TalkBack skips it: the hint reads it.
+    const caption = () =>
+      renderer!.root
+        .findAllByType("text" as never)
+        .find((text) => text.props.children === props.line);
+    const readOut = (node: ReturnType<typeof caption>) => {
+      for (let at = node?.parent; at; at = at.parent) {
+        if (at.props.importantForAccessibility === "no-hide-descendants") return false;
+      }
+      return true;
+    };
+    assert.equal(readOut(caption()), false);
+    await act(() => {
+      renderer!.update(createElement(MenuRow, { ...props, lineShown: true, lineRead: "label" }));
+    });
+    assert.equal(row().props.accessibilityLabel, `${props.label}, ${props.line}`);
+    assert.equal(row().props.accessibilityHint, undefined);
+    assert.ok(caption());
+    assert.match(caption()!.props.className, /text-footnote/);
+    assert.equal(caption()!.props.numberOfLines, undefined);
+    assert.equal(readOut(caption()), false);
+  } finally {
+    await act(() => renderer?.unmount());
+  }
+});
+
+test("the choice under a sliding finger looks pressed, as on the cards before", async () => {
+  let renderer: ReturnType<typeof create> | undefined;
+  const props = { action: "shuffle" as const, label: "Even Shuffle", onPress() {} };
+  try {
+    await act(() => {
+      renderer = create(createElement(MenuRow, { ...props, highlighted: true }));
+    });
+    const row = () => renderer!.root.findByType("pressable" as never);
+    assert.equal(row().props.style({ pressed: false }).opacity, 0.65);
+    await act(() => {
+      renderer!.update(createElement(MenuRow, props));
+    });
+    assert.equal(row().props.style({ pressed: false }).opacity, 1);
+  } finally {
+    await act(() => renderer?.unmount());
+  }
 });
