@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { canvasDevice, canvasParams, canvasScenarios, canvasTarget } from "./index.ts";
+import {
+  canvasDevice,
+  canvasManifest,
+  canvasParams,
+  canvasScenarios,
+  canvasTarget,
+} from "./index.ts";
 import type { CanvasParams, CanvasRow, CanvasSongRow, CanvasTargetRule } from "./index.ts";
 
 const params = (search: string): CanvasParams => {
@@ -199,6 +205,44 @@ describe("canvasScenarios", () => {
 
   test("accepts digits in a name", () => {
     assert.ok(canvasScenarios([entry("kind-cards-2")]).ok);
+  });
+});
+
+describe("canvasManifest", () => {
+  test("lists each scenario's name, route and line, dropping what only the app runs", () => {
+    const manifest = canvasManifest([
+      {
+        name: "song-card-open",
+        route: "/library/songs",
+        shows: "A song's card.",
+        open: () => undefined,
+      },
+      { name: "search", route: "/search", shows: "Search." },
+    ]);
+    assert.deepEqual(manifest.scenarios, [
+      { name: "song-card-open", route: "/library/songs", shows: "A song's card." },
+      { name: "search", route: "/search", shows: "Search." },
+    ]);
+  });
+
+  test("gives every phone's frame and the variants a bare URL gets", () => {
+    const manifest = canvasManifest([]);
+    assert.deepEqual(manifest.devices, {
+      s24plus: canvasDevice("s24plus"),
+      xiaomi: canvasDevice("xiaomi"),
+    });
+    assert.deepEqual(manifest.defaults, {
+      lang: "pt-BR",
+      theme: "dark",
+      fontScale: 1,
+      device: "s24plus",
+      db: "snapshot",
+    });
+  });
+
+  test("survives JSON, as the boot publishes it", () => {
+    const manifest = canvasManifest([{ name: "search", route: "/search", shows: "Search." }]);
+    assert.deepEqual(JSON.parse(JSON.stringify(manifest)), manifest);
   });
 });
 

@@ -1,4 +1,4 @@
-import { canvasParams } from "@wave/core";
+import { canvasManifest, canvasParams } from "@wave/core";
 import ExpoLogBox from "@expo/log-box/LogBox";
 import { LoadSkiaWeb } from "@shopify/react-native-skia/lib/module/web";
 import { loadCanvasDatabase } from "./src/canvas/canvasDatabase";
@@ -51,9 +51,9 @@ const boot = async (): Promise<void> => {
   applyCanvasVariants(parsed.params);
   const { CANVAS_SCENARIOS, canvasScenario, runCanvasScenario } =
     require("./src/canvas/scenarios") as typeof import("./src/canvas/scenarios");
-  // The smoke reads the compiled registry so a new scenario is checked without a second list.
-  document.documentElement.dataset.canvasScenarios = JSON.stringify(
-    CANVAS_SCENARIOS.map(({ name, route, shows }) => ({ name, route, shows })),
+  // The gallery and the smoke read the compiled registry, so a new scenario needs no second list.
+  document.documentElement.dataset.canvasManifest = JSON.stringify(
+    canvasManifest(CANVAS_SCENARIOS),
   );
   const scenario = canvasScenario(parsed.params.state);
 

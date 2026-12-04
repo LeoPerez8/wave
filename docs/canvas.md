@@ -61,14 +61,12 @@ This file is both the spec and the guide for agents. `docs/spec.md` › Canvas p
 
 ## Running it
 
-The browser boot, main-screen scenarios, Share lyrics, Share song, the colour picker and the
-boot-time variants are implemented.
-Skia and the snapshot load together before the router starts; CanvasKit uses the full build at
-`/canvas/data/canvaskit.wasm`. A missing wasm file shows the boot error in the page.
-The scenarios below, the gallery, `?db=empty`, `?hold=reads` and the empty-database smoke test
-are implemented. Covers use the
-shared artwork lookup through the dev server's disk cache. Boot validates parameters through
-`canvasParams`. Language uses the phone's preferred-language answer; theme seeds the in-memory
+The canvas runs the main screens, Share lyrics, Share song and the colour picker in the browser,
+with the boot-time variants, the scenarios and gallery below, `?db=empty`, `?hold=reads` and an
+empty-database smoke test. Skia and the snapshot load together before the router starts;
+CanvasKit uses the full build at `/canvas/data/canvaskit.wasm`. A missing wasm file shows the boot
+error in the page. Covers use the shared artwork lookup through the dev server's disk cache. Boot
+validates parameters through `canvasParams`. Language uses the phone's preferred-language answer; theme seeds the in-memory
 appearance setting before screens load. Web text adapters scale text and line heights, honor
 scaling opt-outs and limits, and report browser text metrics to `onTextLayout`. Layout hooks read
 the same font scale and device dimensions.
@@ -236,12 +234,13 @@ lacks) and `kind-cards` show their route without the state.
 `http://localhost:8099/canvas/` is a static page (`apps/mobile/public/canvas/index.html`) that
 shows every scenario as an iframe at the chosen device's size.
 
-- **Registry.** `pnpm canvas` writes `public/canvas/scenarios.json` from the scenario registry
-  without loading app code, and updates it when the registry changes. This generated file is
-  ignored by git. The page reads it on load; reload the gallery after adding a scenario.
+- **Registry.** The boot publishes Core's `canvasManifest` of the compiled registry on the root
+  element's `data-canvas-manifest`. The gallery opens a hidden frame at `/?db=empty`, reads it
+  and closes the frame, so its list can't drift from the registry. Reload the gallery after
+  adding a scenario. The smoke test reads the same attribute.
 - **Variants.** Language, theme, font scale, device and database controls reload every frame.
   The gallery keeps the variants in its URL, so reloading preserves them. Frame dimensions and
-  defaults come from Core through the generated JSON. Frames load as they approach the viewport.
+  defaults come from the same manifest. Frames load as they approach the viewport.
 - **Comparing.** `?compare=<port>` puts each frame next to the same URL on another port. This
   compares `main` and a branch live, one dev server per worktree. Each frame links to its own URL.
 - **Snapshot date.** It shows this server's `data/snapshot.json` date and warns when the copy is
@@ -269,7 +268,8 @@ The canvas is close, not exact. Judge these on a phone:
   backgrounds; the colour picker draws and accepts mouse drags. PNG export, saving to the gallery
   and Android's image share sheet need the native `WaveShare` module. Save image and More show
   their existing failure toasts on the canvas; Instagram Stories and WhatsApp are absent because
-  those apps are not available. Cover lookup is still the separate artwork-proxy ticket (#1725).
+  those apps are not available. Their covers come
+  through the dev server's lookup, as under Covers.
 - **Playback.** Nothing plays. The fake player holds the saved queue at a fixed position. The
   Magic Queue, YT Music, the mixes and anything else that needs a native service show their
   error or empty states.
@@ -300,6 +300,8 @@ Core's `canvas.ts` holds the canvas's decisions, tested with `node:test`:
   error to show.
 - **`canvasDevice(name)`** gives the frame size and insets of `s24plus` and `xiaomi`.
 - **`canvasScenarios(entries)`** validates the registry and finds a scenario by name.
+- **`canvasManifest(entries)`** gives the scenarios, devices and default variants that the boot
+  publishes for the gallery and the smoke test.
 - **`canvasTarget(rule, rows)`** picks the target row for a scenario's rule from plain rows:
   longest title, plain song, a playing one and the rest.
 - **`applyPlayerSync(player, steps)`** is the fake player's list: it applies the player's
