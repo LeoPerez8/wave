@@ -736,7 +736,7 @@ describe("DJ's grid marks", () => {
     assert.equal(djNewToYou(djGenreTile("Rock")!), false);
   });
 
-  test("the Play pill counts the selection, in both languages", () => {
+  test("the Play button counts the selection, in both languages", () => {
     const en = catalogueOf("en").dj;
     const pt = catalogueOf("pt-BR").dj;
     assert.deepEqual([en.play, en.playCount(3), en.newToYou], ["Play", "Play · 3", "New to you"]);
@@ -746,17 +746,16 @@ describe("DJ's grid marks", () => {
     );
   });
 
-  test("the selection row has its heading and its empty line, in both languages", () => {
+  test("the selection row has Clear, its heading and its empty line, in both languages", () => {
     const en = catalogueOf("en").dj;
     const pt = catalogueOf("pt-BR").dj;
     assert.deepEqual(
-      [en.selection(2), en.selectionEmpty],
-      ["Your selection · 2", "Tap artists to start"],
+      [en.selection(2), en.selectionEmpty, en.clear],
+      ["Your selection · 2", "Tap artists to start", "Clear"],
     );
     assert.deepEqual(
-      [pt.selection(2), pt.selectionEmpty],
-      ["Sua seleção · 2", "Toque em artistas para começar"],
+      [pt.selection(2), pt.selectionEmpty, pt.clear],
+      ["Sua seleção · 2", "Toque em artistas para começar", "Limpar"],
     );
   });
 });
-

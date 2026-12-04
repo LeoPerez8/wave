@@ -9,6 +9,7 @@ export const djEn = {
   play: "Play",
   playCount: (count: number) => `Play · ${count}`,
   close: "Close",
+  clear: "Clear",
   /** Play's name for screen readers while the first batch is read. */
   starting: "Starting your queue",
   /** An artist tile's name for screen readers: its kind, then the artist. */

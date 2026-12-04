@@ -32,7 +32,7 @@ const builds = await reactCompilerBuilds<typeof import("./ytMusicSearch.ts")>(
     ),
     "@/settings/searchOnline": stubModule("export const useSearchOnlineAlways = () => false;"),
     "@/settings/ytMusic": stubModule("export const useYtMusicEnabled = () => true;"),
-    // Asked, never answered: the test counts the requests and the endpoints each one names.
+    // Asked, never answered: the test counts requests without resolving them.
     "@/ytmusic/askYtMusic": stubModule(
       `import { asked, endpoints } from ${JSON.stringify(phone)};
        const pending = { pipe: () => pending };
@@ -93,10 +93,11 @@ for (const [build, { useYtMusicSection, useYtMusicSongsSection }] of Object.entr
 
   test(`${build}: DJ's search asks YT Music once the phone is back online`, async () => {
     asked.length = 0;
+    endpoints.length = 0;
     setOnline(false);
     const seen: string[] = [];
     function View() {
-      const [section] = useYtMusicSection("daft punk", true, { artistsAndAlbums: true });
+      const [section] = useYtMusicSection("daft punk", true, { artistsOnly: true });
       seen.push(section.status);
       return createElement("view");
     }
