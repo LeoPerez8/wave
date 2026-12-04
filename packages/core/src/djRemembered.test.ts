@@ -31,8 +31,9 @@ const albumTile = (album: DjAlbum) => {
 
 const chosen: DjSettings = {
   variety: "high",
-  discovery: "familiar",
-  popularity: "trending",
+  newMusic: 1,
+  faithfulness: 4,
+  popularity: 1,
   newReleases: true,
   mood: ["energetic", "relaxing"],
 };
@@ -141,17 +142,17 @@ describe("a remembered album", () => {
     ]);
   });
 
-  test("is selected in the fresh grid that shows it, as the grid shows it", () => {
+  test("a saved album selected in the fresh grid becomes its artist", () => {
     const grid = [tile("Burial", 1), albumTile(untrue), tile("Four Tet", 2)];
     const remembered = readDjRemembered(
       storedDjRemembered({ tiles: [albumTile(untrue)], settings: chosen }),
     ).tiles;
     const state = djReopened({ grid, remembered });
-    assert.deepEqual(state.tiles, grid);
-    assert.deepEqual(djSeedTiles(state), [albumTile(untrue)]);
+    assert.deepEqual(state.tiles, [tile("Burial", 1), tile("Four Tet", 2)]);
+    assert.deepEqual(djSeedTiles(state), [tile("Burial", 1)]);
   });
 
-  test("outside the fresh grid it is in it anyway, as the Library's album when it's known", () => {
+  test("a saved album outside the fresh grid adds its artist once", () => {
     const grid = [tile("Four Tet", 2)];
     const remembered = readDjRemembered(
       storedDjRemembered({
@@ -160,15 +161,11 @@ describe("a remembered album", () => {
       }),
     ).tiles;
     const state = djReopened({ grid, remembered, albums: [untrue] });
-    assert.deepEqual(state.tiles, [
-      albumTile(untrue),
-      albumTile({ title: "Kindred", artist: "Burial" }),
-      ...grid,
-    ]);
-    assert.deepEqual(djSeedTiles(state), state.tiles.slice(0, 2));
+    assert.deepEqual(state.tiles, [tile("Burial"), ...grid]);
+    assert.deepEqual(djSeedTiles(state), [tile("Burial")]);
   });
 
-  test("a Library compilation, which the grid never shows, comes back as the Library's", () => {
+  test("a Library compilation selection becomes its artist", () => {
     const tales: DjAlbum = {
       title: "Late Night Tales",
       artist: "Bonobo",
@@ -189,21 +186,21 @@ describe("a remembered album", () => {
       storedDjRemembered({ tiles: [albumTile(tales)], settings: chosen }),
     ).tiles;
     const state = djReopened({ grid, remembered, albums });
-    assert.deepEqual(djSeedTiles(state), [albumTile(tales)]);
+    assert.deepEqual(djSeedTiles(state), [tile("Bonobo", 3)]);
   });
 
-  test("is not taken for the artist of the same name", () => {
+  test("an album whose title matches its artist selects that artist once", () => {
     const self = albumTile({ title: "Burial", artist: "Burial" });
     const state = djReopened({ grid: [tile("Burial", 1)], remembered: [self] });
-    assert.deepEqual(state.tiles, [self, tile("Burial", 1)]);
-    assert.deepEqual(djSeedTiles(state), [self]);
+    assert.deepEqual(state.tiles, [tile("Burial", 1)]);
+    assert.deepEqual(djSeedTiles(state), [tile("Burial", 1)]);
   });
 });
 
 describe("DJ reopening", () => {
   const grid = [tile("Burial", 1), tile("Four Tet", 2), tile("Floating Points")];
 
-  test("a remembered family is selected only while Genre mixes still has its seed artists", () => {
+  test("a remembered family is dropped", () => {
     const family = djGenreTile("Rock")!;
     const artists = [{ id: 1, name: "Rock Artist" }];
     const genreLibrary = {
@@ -221,11 +218,7 @@ describe("DJ reopening", () => {
       ],
     };
     const restored = djReopened({ grid: [], remembered: [family], genreLibrary });
-    assert.deepEqual(
-      djSeedTiles(restored).map((tile) => tile.kind),
-      ["genre"],
-    );
-    assert.deepEqual(restored.tiles[0]?.kind === "genre" ? restored.tiles[0].artists : [], artists);
+    assert.deepEqual(djSeedTiles(restored), []);
     assert.deepEqual(djSeedTiles(djReopened({ grid: [], remembered: [family] })), []);
   });
 

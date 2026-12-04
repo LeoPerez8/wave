@@ -30,7 +30,7 @@ export const SECTION_HEAD = CELL * 6;
 /** A list's section head: its catalog line, sitting on the section below. */
 export function SectionHead({ label }: { label: string }) {
   return (
-    <View className="justify-end" style={{ height: SECTION_HEAD, paddingBottom: CELL }}>
+    <View className="justify-end" style={{ height: SECTION_HEAD, paddingBottom: CELL * 1.5 }}>
       <CatalogLine>{label}</CatalogLine>
     </View>
   );
