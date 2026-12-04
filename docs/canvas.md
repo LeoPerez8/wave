@@ -125,6 +125,18 @@ never arbitrary provider addresses or local file paths. A miss or provider failu
 cover empty and waits a minute before retrying. Provider-key lookups must use the sync Worker;
 never add an `EXPO_PUBLIC_*` credential for the canvas.
 
+`scripts/canvas/artworkProxy.test.ts` tests these rules against a small SQLite snapshot and a
+fake provider.
+
+### Metro's cache
+
+`pnpm canvas` keeps Metro's cache in `apps/mobile/.canvas-metro-cache/` (ignored by git), not in
+the system temp folder that uniwind uses for every other run. Worktrees whose `node_modules` are
+junctions into one install share expo-router's files, so a shared cache can hand one worktree
+another's routes and its raw `global.css`. No uniwind class applies then: every `flex-1` measures
+zero, Now Playing's cover is empty, and the playlist page logged a ResizeObserver notice. If the
+canvas still shows another worktree's code, delete that folder.
+
 ## URLs
 
 A canvas URL is a real expo-router route plus parameters, all read once at boot. To change a

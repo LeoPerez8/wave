@@ -39,7 +39,7 @@ const provider = (image: Buffer = PNG) => {
   const fetch = (async (input: string | URL | Request) => {
     const url = String(input);
     asked.push(url);
-    if (url === LARGE) return new Response(image);
+    if (url === LARGE) return new Response(new Uint8Array(image));
     return Response.json({
       data: [
         {
@@ -100,9 +100,10 @@ test("an album's cover comes from the lookup for its songs and is kept on disk",
   assert.equal(response.headers.get("content-type"), "image/png");
   assert.deepEqual(Buffer.from(await response.arrayBuffer()), PNG);
   assert.equal(asked.length, 2);
-  assert.match(asked[0], /^https:\/\/api\.deezer\.com\/search\/track\?/);
-  assert.match(decodeURIComponent(asked[0]), /Road/);
-  assert.equal(asked[1], LARGE);
+  const [search = "", download] = asked;
+  assert.match(search, /^https:\/\/api\.deezer\.com\/search\/track\?/);
+  assert.match(decodeURIComponent(search), /Road/);
+  assert.equal(download, LARGE);
   assert.equal(readdirSync(directory).filter((f) => f.endsWith(".image")).length, 1);
 });
 
