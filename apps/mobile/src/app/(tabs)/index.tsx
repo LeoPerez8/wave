@@ -16,6 +16,7 @@ import { LargeTitleScreen } from "@/components/LargeTitleScreen";
 import { StagedSections } from "@/components/StagedSections";
 import { Text } from "@/components/Text";
 import { useHomeArrangement, homeTitleLongPress, openHomeMenu } from "@/home/homeArrangement";
+import { HomeIndex } from "@/home/HomeIndex";
 import { HomeSection } from "@/home/HomeSection";
 import { useHomeScreenContent } from "@/home/homeContent";
 import { homeItemEstimate, homeOpeningState, SECTION_GAP } from "@/home/homeOpening";
@@ -133,7 +134,7 @@ function HomeContent({
           />
           {/* Discover's Artist mixes grow from YouTube Music's chart while the Library is empty. */}
           {homeItems(arrangement, { nothingPlayed, empty }).map((item) =>
-            typeof item === "string" ? null : (
+            typeof item === "string" || "index" in item ? null : (
               <HomeSection key={item.section} id={item.section} home={home} selection={selection} />
             ),
           )}
@@ -159,6 +160,8 @@ function HomeContent({
                   <HomeLine key={item} top={index === 0 ? SECTION_GAP : CELL * 3}>
                     {strings.home.playHint}
                   </HomeLine>
+                ) : "index" in item ? (
+                  <HomeIndex key={item.index.join()} ids={item.index} />
                 ) : (
                   <HomeSection
                     key={item.section}

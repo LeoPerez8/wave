@@ -8,7 +8,9 @@ import {
   hiddenDiscoverRows,
   editHomeArrangement as editArrangement,
   hiddenHomeSections as hiddenSections,
+  homeIndexEntries,
   homeItems as items,
+  homeSectionForm,
   homeSectionTitle,
   parseHomeArrangement as parseArrangement,
   storedHomeArrangement as storeArrangement,
@@ -462,7 +464,7 @@ describe("what Home lists", () => {
   test("once something is played, Home lists its sections as arranged", () => {
     assert.deepEqual(
       homeItems(["favorites", "most-played", "stats"], { nothingPlayed: false }),
-      sections("favorites", "most-played", "stats"),
+      [{ index: ["favorites"] }, { section: "most-played" }, { index: ["stats"] }],
     );
   });
 
@@ -477,15 +479,12 @@ describe("what Home lists", () => {
         "recently-added",
         "recently-played",
         "most-played",
-        "most-played-albums",
-        "most-played-artists",
-        "favorites",
-        "stats",
       ),
+      { index: ["most-played-albums", "most-played-artists", "favorites", "stats"] },
     ]);
     assert.deepEqual(homeItems(["most-played-artists", "favorites"], { nothingPlayed: true }), [
       "play-hint",
-      ...sections("most-played-artists", "favorites"),
+      { index: ["most-played-artists", "favorites"] },
     ]);
   });
 
@@ -504,19 +503,72 @@ describe("what Home lists", () => {
       homeItems(["favorites", "recently-added", "stats"], {
         nothingPlayed: true,
       }),
-      sections("favorites", "recently-added", "stats"),
+      [{ index: ["favorites"] }, { section: "recently-added" }, { index: ["stats"] }],
     );
   });
 
   test("with nothing played, Discover doesn't wait for a play (the Library seeds it)", () => {
     assert.deepEqual(homeItems(["favorites", "discover"], { nothingPlayed: true }), [
-      ...sections("favorites", "discover"),
+      { index: ["favorites"] },
+      { section: "discover" },
     ]);
     assert.deepEqual(homeItems(["discover", "most-played"], { nothingPlayed: true }), [
       { section: "discover" },
       "play-hint",
       { section: "most-played" },
     ]);
+  });
+
+  test("history sections draw as one index of entry rows, the others as shelves", () => {
+    assert.deepEqual(
+      homeItems(
+        ["recently-played", "most-played-albums", "most-played-artists", "favorites", "stats"],
+        { nothingPlayed: false },
+      ),
+      [
+        { section: "recently-played" },
+        { index: ["most-played-albums", "most-played-artists", "favorites", "stats"] },
+      ],
+    );
+    assert.equal(homeSectionForm("favorites"), "index");
+    assert.equal(homeSectionForm("upcoming-shows"), "shelf");
+    assert.equal(homeSectionForm("new-releases"), "shelf");
+  });
+
+  test("index rows keep the owner's order: a shelf between them starts a new index", () => {
+    assert.deepEqual(
+      homeItems(["stats", "discover", "favorites", "most-played-artists"], {
+        nothingPlayed: false,
+      }),
+      [{ index: ["stats"] }, { section: "discover" }, { index: ["favorites", "most-played-artists"] }],
+    );
+  });
+
+  test("the line asking for a play splits an index where plays start filling it", () => {
+    assert.deepEqual(
+      homeItems(["favorites", "most-played-albums", "stats"], { nothingPlayed: true }),
+      [{ index: ["favorites"] }, "play-hint", { index: ["most-played-albums", "stats"] }],
+    );
+  });
+
+  test("an index leaves out the rows with nothing to open; Favorites shows its count", () => {
+    const ids = ["most-played-albums", "most-played-artists", "favorites", "stats"] as const;
+    assert.deepEqual(
+      homeIndexEntries(ids, { "most-played-albums": 12, "most-played-artists": 5, favorites: 340 }),
+      [
+        { id: "most-played-albums", count: undefined },
+        { id: "most-played-artists", count: undefined },
+        { id: "favorites", count: 340 },
+        { id: "stats", count: undefined },
+      ],
+    );
+    // Nothing played, no Favorites, or not read yet: only Stats, which always has a page.
+    assert.deepEqual(
+      homeIndexEntries(ids, { "most-played-albums": 0, "most-played-artists": 0, favorites: 0 }),
+      [{ id: "stats", count: undefined }],
+    );
+    assert.deepEqual(homeIndexEntries(ids, {}), [{ id: "stats", count: undefined }]);
+    assert.deepEqual(homeIndexEntries(["favorites"], {}), []);
   });
 
   test("with every section removed, Home says how to add them back", () => {
