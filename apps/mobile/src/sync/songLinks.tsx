@@ -1,7 +1,8 @@
 import { songLinkHandlingLine, type FirstRunAnswer } from "@wave/core";
-import { AppState, Text, View } from "react-native";
+import { AppState, View } from "react-native";
 
 import { CELL } from "@/catalog/grid";
+import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import { WaveNative } from "@/native/waveNative";
@@ -33,16 +34,24 @@ function SongLinksCard({ answer, turnOn }: { answer: () => void; turnOn: () => v
     >
       {turnOff.map((step) => (
         <View key={step.service} className="items-start" style={{ gap: CELL }}>
-          <Text className="font-sans text-subheadline text-secondary">{step.step}</Text>
+          <Text variant="subheadline" tone="secondary">
+            {step.step}
+          </Text>
           <TextButton label={step.button} onPress={() => openAppLinkSettings(step.packageName)} />
         </View>
       ))}
-      <Text className="font-sans text-subheadline text-secondary">{text.line}</Text>
+      <Text variant="subheadline" tone="secondary">
+        {text.line}
+      </Text>
       <View style={{ gap: CELL * 2 }}>
         {text.steps.map((step, index) => (
           <View key={step} className="flex-row" style={{ gap: CELL * 2 }}>
-            <Text className="font-sans text-body font-medium text-foreground">{index + 1}.</Text>
-            <Text className="flex-1 font-sans text-body text-foreground">{step}</Text>
+            <Text variant="body" weight={500}>
+              {index + 1}.
+            </Text>
+            <Text variant="body" className="flex-1">
+              {step}
+            </Text>
           </View>
         ))}
       </View>

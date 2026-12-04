@@ -19,7 +19,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { ScrollView, Text, TextInput, View } from "react-native";
+import { ScrollView, TextInput, View } from "react-native";
 import Animated, { LayoutAnimationConfig, useReducedMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -29,6 +29,7 @@ import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { useChromeInset } from "@/chrome/chrome";
 import { EmptyState } from "@/components/EmptyState";
+import { Text } from "@/components/Text";
 import { showToast } from "@/overlay/toast";
 import { TextButton } from "@/components/TextButton";
 import { rise, riseReduced } from "@/motion/entry";
@@ -351,12 +352,10 @@ export default function SearchScreen() {
   return (
     <View className="flex-1 bg-background">
       <PageTopGradient />
-      <View style={{ paddingTop: insets.top + 16, paddingHorizontal: grid.margin, gap: 16 }}>
-        <Text
-          accessibilityRole="header"
-          className="font-sans text-large-title font-light text-foreground"
-          style={{ letterSpacing: -0.6 }}
-        >
+      <View
+        style={{ paddingTop: insets.top + CELL * 2, paddingHorizontal: grid.margin, gap: CELL * 2 }}
+      >
+        <Text accessibilityRole="header" variant="largeTitle">
           {strings.playbackText.search}
         </Text>
         <SearchFieldRow
@@ -386,7 +385,8 @@ export default function SearchScreen() {
           ) : content === "preparing" ? (
             <Text
               accessibilityLiveRegion="polite"
-              className="font-sans text-subheadline text-secondary"
+              variant="subheadline"
+              tone="secondary"
               style={{ paddingHorizontal: grid.margin, paddingTop: CELL * 3 }}
             >
               {strings.playbackText.gettingYourLibraryReadyToSearch}

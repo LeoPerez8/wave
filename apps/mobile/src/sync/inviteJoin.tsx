@@ -3,11 +3,12 @@
  * screen, the sign-in prompt and the messages that keep someone out (`openInvite` decides which).
  * The token goes to the service only in a request body, and is never logged.
  */
-import { inviteToken, type InviteJoinView } from "@wave/core";
+import { ICON, inviteToken, largeCoverRadius, type InviteJoinView } from "@wave/core";
 import IconUsers from "@tabler/icons-react-native/IconUsers";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { CELL } from "@/catalog/grid";
+import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { currentLocalisation } from "@/localisation/localisation";
 import { LibraryStore } from "@/library/LibraryStore";
@@ -29,6 +30,10 @@ import { syncNow } from "./startSync";
 /** How long after Join the playlist is opened when a sync brings it. */
 const OPEN_WITHIN_MS = 60_000;
 
+/** The playlist's cover stand-in, and its glyph: decorative art, larger than a button's. */
+const PLACEHOLDER = CELL * 15;
+const PLACEHOLDER_GLYPH = CELL * 6;
+
 /** Mock screen 7: who invited, to which playlist, what joining allows, Join, Cancel, and who joins. */
 function JoinCard({ view, finish }: { view: InviteJoinView; finish: (join: boolean) => void }) {
   const [fill, secondary] = useThemeColor(["fill", "secondary"]);
@@ -39,26 +44,29 @@ function JoinCard({ view, finish }: { view: InviteJoinView; finish: (join: boole
           <View
             className="items-center justify-center"
             style={{
-              width: 120,
-              height: 120,
-              borderRadius: 10,
+              width: PLACEHOLDER,
+              height: PLACEHOLDER,
+              borderRadius: largeCoverRadius(PLACEHOLDER),
               backgroundColor: fill,
               marginBottom: CELL,
             }}
           >
-            <IconUsers size={48} color={secondary} strokeWidth={1.5} />
+            <IconUsers
+              size={PLACEHOLDER_GLYPH}
+              color={secondary}
+              strokeWidth={ICON.button.stroke}
+            />
           </View>
-          <Text className="text-center font-sans text-subheadline text-secondary">
+          <Text variant="subheadline" tone="secondary" className="text-center">
             {view.invitedBy}
           </Text>
-          <Text
-            accessibilityRole="header"
-            className="text-center font-sans text-title3 font-semibold text-foreground"
-          >
+          <Text accessibilityRole="header" variant="title3" weight={500} className="text-center">
             {view.playlistName}
           </Text>
           <Text
-            className="text-center font-sans text-subheadline text-secondary"
+            variant="subheadline"
+            tone="secondary"
+            className="text-center"
             style={{ marginBottom: CELL }}
           >
             {view.allows}
@@ -80,7 +88,9 @@ function JoinCard({ view, finish }: { view: InviteJoinView; finish: (join: boole
           className="items-center"
         />
         <Text
-          className="text-center font-sans text-footnote text-secondary"
+          variant="footnote"
+          tone="secondary"
+          className="text-center"
           style={{ paddingTop: CELL }}
         >
           {view.joiningAs}

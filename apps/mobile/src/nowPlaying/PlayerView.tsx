@@ -13,7 +13,13 @@ import IconChevronRight from "@tabler/icons-react-native/IconChevronRight";
 import IconMusic from "@tabler/icons-react-native/IconMusic";
 import IconStar from "@tabler/icons-react-native/IconStar";
 import IconStarFilled from "@tabler/icons-react-native/IconStarFilled";
-import { artistLink, createStarPop, parseTrackId, playingStarSubject } from "@wave/core";
+import {
+  artistLink,
+  createStarPop,
+  largeCoverRadius,
+  parseTrackId,
+  playingStarSubject,
+} from "@wave/core";
 import { Image } from "expo-image";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { View } from "react-native";
@@ -175,7 +181,19 @@ function NowPlayingArtwork({ uri, playing, signal, streamed }: ArtworkProps) {
         canStar={!disabled}
         addFavorite={() => star(true)}
       >
-        <Animated.View style={[{ width: size, height: size, backgroundColor: fill }, style]}>
+        <Animated.View
+          style={[
+            {
+              width: size,
+              height: size,
+              backgroundColor: fill,
+              // A large cover's corner. The paused step-back scales the whole view, corner included.
+              borderRadius: largeCoverRadius(size),
+              overflow: "hidden",
+            },
+            style,
+          ]}
+        >
           {streamed !== null && streamed.thumb !== null ? (
             <Image
               key={`thumb-${streamed.key}`}

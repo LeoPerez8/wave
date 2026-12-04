@@ -1,3 +1,4 @@
+import { largeCoverRadius } from "@wave/core";
 import { useScreenContent } from "@/lib/screenTiming";
 
 import {
@@ -192,7 +193,11 @@ function AlbumHead({
     .join(" · ");
   return (
     <View style={{ gap: CELL * 2, paddingBottom: CELL }}>
-      <Artwork uri={artworkUri(album, "original")} size={width - grid.margin * 2} />
+      <Artwork
+        uri={artworkUri(album, "original")}
+        size={width - grid.margin * 2}
+        radius={largeCoverRadius(width - grid.margin * 2)}
+      />
       <View style={{ gap: CELL / 2 }}>
         <CompactTitleMark>
           <Text

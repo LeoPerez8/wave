@@ -11,9 +11,10 @@ import {
 import * as Effect from "effect/Effect";
 import Constants from "expo-constants";
 import * as Updates from "expo-updates";
-import { AppState, Text, View } from "react-native";
+import { AppState, View } from "react-native";
 
 import { CELL } from "@/catalog/grid";
+import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { persistedSetting } from "@/lib/persistedSetting";
 import { router } from "@/lib/timingRouter";
@@ -63,14 +64,11 @@ function NoteSection({ title, lines }: { title: string; lines: readonly string[]
   if (lines.length === 0) return null;
   return (
     <View style={{ gap: CELL }}>
-      <Text
-        accessibilityRole="header"
-        className="font-sans text-footnote font-semibold text-secondary"
-      >
+      <Text accessibilityRole="header" variant="footnote" weight={500} tone="secondary">
         {title}
       </Text>
       {lines.map((line) => (
-        <Text key={line} className="font-sans text-body text-foreground">
+        <Text key={line} variant="body">
           {line}
         </Text>
       ))}
@@ -94,10 +92,10 @@ function WhatsNewCard({
   return (
     <>
       <View style={{ paddingBottom: CELL * 2 }}>
-        <Text accessibilityRole="header" className="font-sans text-title3 text-foreground">
+        <Text accessibilityRole="header" variant="title3">
           {strings.whatsNew.title}
         </Text>
-        <Text className="font-sans text-footnote text-secondary">
+        <Text variant="footnote" tone="secondary">
           {strings.appUpdates.version(RUNNING_VERSION ?? notes.version)}
         </Text>
       </View>

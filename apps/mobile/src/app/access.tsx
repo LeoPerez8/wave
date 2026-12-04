@@ -1,13 +1,17 @@
 import { useLocalisation } from "@/localisation/localisation";
 import { useScreenContent } from "@/lib/screenTiming";
 import IconFolderOpen from "@tabler/icons-react-native/IconFolderOpen";
-import { ScrollView, Text, View } from "react-native";
+import { ScrollView, View } from "react-native";
+import { Text } from "@/components/Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CELL, grid } from "@/catalog/grid";
 import { TextButton } from "@/components/TextButton";
 import { useAllFilesAccess } from "@/library/hooks";
 import { useThemeColor } from "@/theme/useThemeColor";
+
+/** The page's decorative folder: art, not a control, so it keeps its own size (DESIGN.md › Icons). */
+const ACCESS_GLYPH = { size: CELL * 5, stroke: 1.25 } as const;
 
 /**
  * Shown instead of the tabs until Wave holds all-files access. The root layout
@@ -31,23 +35,19 @@ export default function AccessScreen() {
         gap: CELL * 2,
       }}
     >
-      <IconFolderOpen size={40} color={tertiary} strokeWidth={1.25} />
-      <Text
-        accessibilityRole="header"
-        className="font-sans text-large-title font-light text-foreground"
-        style={{ letterSpacing: -0.6 }}
-      >
+      <IconFolderOpen size={ACCESS_GLYPH.size} color={tertiary} strokeWidth={ACCESS_GLYPH.stroke} />
+      <Text accessibilityRole="header" variant="largeTitle">
         {denied
           ? strings.settings.waveCantSeeYourMusicYet
           : strings.settings.allowAccessToYourMusic}
       </Text>
-      <Text accessibilityLiveRegion="polite" className="font-sans text-body text-secondary">
+      <Text accessibilityLiveRegion="polite" variant="body" tone="secondary">
         {denied
           ? strings.settings.allFilesAccessIsStillOffTurn
           : strings.settings.wavePlaysTheAudioFilesOnThis}
       </Text>
       {failed && (
-        <Text accessibilityLiveRegion="polite" className="font-sans text-body text-secondary">
+        <Text accessibilityLiveRegion="polite" variant="body" tone="secondary">
           {strings.settings.couldntOpenAndroidSettingsTryAgainOr}
         </Text>
       )}

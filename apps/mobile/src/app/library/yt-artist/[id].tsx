@@ -21,7 +21,6 @@ import { useLocalSearchParams } from "expo-router";
 import { useCallback, useMemo } from "react";
 import { Text, useWindowDimensions, View } from "react-native";
 
-import { AlbumTile } from "@/catalog/AlbumTile";
 import { CatalogLine, SECTION_HEAD, SectionHead } from "@/catalog/CatalogLine";
 import { COVER_ROW_TILE, CoverRow } from "@/catalog/CoverRow";
 import { CELL, grid } from "@/catalog/grid";
@@ -41,8 +40,9 @@ import {
 } from "@/components/CompactTitle";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { TextButton } from "@/components/TextButton";
-import { albumRowHeight, toAlbumSummary } from "@/library/AlbumGrid";
+import { albumCardRowHeight, toAlbumSummary } from "@/library/AlbumGrid";
 import { ArtistAbout } from "@/library/ArtistAbout";
+import { LibraryAlbumCard } from "@/library/LibraryAlbumCard";
 import { SEE_MORE_ROW, SeeMoreRow } from "@/library/SeeMoreRow";
 import { SimilarArtistsRow, similarArtistsRowHeight } from "@/library/SimilarArtistsRow";
 import type { AlbumRow, ArtistRow, SongRow } from "@wave/client";
@@ -65,7 +65,7 @@ import { useYtArtistPage } from "@/ytmusic/artistPage";
 import { mixedSongEntry, mixedPageSongHandlers, songSelection } from "@/songs/mixedSongs";
 import { SongList } from "@/songs/SongList";
 import { occurrenceKeys } from "@/songs/songRowState";
-import { ytArtistNote, YtReleaseTile } from "@/ytmusic/YtArtistSection";
+import { ytArtistNote, YtReleaseCard } from "@/ytmusic/YtArtistSection";
 import { useLocalisation } from "@/localisation/localisation";
 import { openYtArtistSongs, useOpenedArtistCover, YT_ARTIST_BY_NAME } from "@/ytmusic/routes";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
@@ -73,9 +73,8 @@ import { PageTopGradient } from "@/pageGradient/PageGradient";
 type Song = DiscoverSong<NativeYtSong, SongRow>;
 type Release = YtArtistRelease<AlbumRow>;
 
-/** A cover on a shelf: the release, and the shelf it's on (its furniture line falls back to it). */
+/** A cover on a shelf: the release. */
 interface Cover {
-  readonly kind: YtArtistShelf<AlbumRow>["kind"];
   readonly release: Release;
 }
 
@@ -95,9 +94,6 @@ interface Opened {
   readonly name: string | null;
   readonly offline: boolean;
 }
-
-/** Height of a shelf's row, the gap under it included. */
-const SHELF_ROW = albumRowHeight(COVER_ROW_TILE);
 
 const NO_SONGS: readonly Song[] = [];
 
@@ -120,7 +116,7 @@ const pageItems = (
   artistPageItems(
     shelves.map((shelf) => ({
       label: shelf.kind === "albums" ? library.albums : library.singlesAndEps,
-      covers: shelf.releases.map((release): Cover => ({ kind: shelf.kind, release })),
+      covers: shelf.releases.map((release): Cover => ({ release })),
     })),
     songs,
     library.countedHeading(library.songs, songs.length),
@@ -146,28 +142,32 @@ const itemType = (item: Item): Item["type"] => item.type;
 function ReleaseRow({
   covers,
   selection,
+  height,
 }: {
   covers: readonly Cover[];
   selection: ListSelection<MixedItem>;
+  height: number;
 }) {
   const albums = useMemo(() => albumSelectionOf(selection), [selection]);
   const releases = useMemo(() => ytAlbumSelectionOf(selection), [selection]);
   return (
-    <View style={{ height: SHELF_ROW }}>
+    <View style={{ height }}>
       <CoverRow staged>
-        {covers.map(({ kind, release: { album, library } }) =>
+        {covers.map(({ release: { album, library } }) =>
           library === null ? (
-            <YtReleaseTile
+            <YtReleaseCard
               key={album.browseId}
               album={album}
-              kind={kind}
               size={COVER_ROW_TILE}
               selection={releases}
             />
           ) : (
-            <AlbumTile
+            <LibraryAlbumCard
               key={`album-${library.id}`}
-              album={toAlbumSummary(library)}
+              albumId={library.id}
+              title={library.title}
+              artist={library.albumArtist}
+              artworkUri={toAlbumSummary(library).artworkUri}
               size={COVER_ROW_TILE}
               {...selectableRow(
                 library,
@@ -377,6 +377,7 @@ function YtArtistList({
   const { list, listProps } = useCompactTitleTopList();
   const { fontScale } = useWindowDimensions();
   const similarRow = similarArtistsRowHeight(fontScale);
+  const shelfRow = albumCardRowHeight(COVER_ROW_TILE, fontScale);
   const songs = view?.songs ?? NO_SONGS;
   // The page checks the releases and the songs it shows; the Songs screen every song.
   const selectable = useMemo(
@@ -480,7 +481,14 @@ function YtArtistList({
       if (item.type === "section") return <SectionHead label={item.label} />;
       // Keyed by shelf, so a recycled row doesn't keep another shelf's scroll position.
       if (item.type === "shelf")
-        return <ReleaseRow key={item.label} covers={item.covers} selection={selection} />;
+        return (
+          <ReleaseRow
+            key={item.label}
+            covers={item.covers}
+            selection={selection}
+            height={shelfRow}
+          />
+        );
       if (item.type === "similar")
         return (
           <SimilarArtistsRow
@@ -498,7 +506,7 @@ function YtArtistList({
         );
       return null;
     },
-    [selection, similarRow, opened, name],
+    [selection, similarRow, shelfRow, opened, name],
   );
   const slotSize = useCallback(
     (item: Item): number | undefined =>
@@ -510,8 +518,8 @@ function YtArtistList({
             ? undefined
             : item.type === "more"
               ? SEE_MORE_ROW
-              : SHELF_ROW,
-    [similarRow],
+              : shelfRow,
+    [similarRow, shelfRow],
   );
 
   return (

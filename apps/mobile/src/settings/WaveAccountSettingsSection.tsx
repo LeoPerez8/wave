@@ -8,11 +8,12 @@ import {
   type WaveAccount,
   type WaveAccountView,
 } from "@wave/core";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
+import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { useLocalisation } from "@/localisation/localisation";
 import { runMissingSongsDownloadAction, useMissingSongsDownload } from "@/ytmusic/YtDownloads";
@@ -56,11 +57,11 @@ function AccountRow({
       >
         <AccountPhoto name={name} photoUrl={account.photoUrl} />
         <View className="flex-1 justify-center">
-          <Text numberOfLines={1} className="font-sans text-body font-medium text-foreground">
+          <Text numberOfLines={1} variant="body" weight={500}>
             {name}
           </Text>
           {account.name !== null && (
-            <Text numberOfLines={1} className="font-sans text-body text-secondary">
+            <Text numberOfLines={1} variant="body" tone="secondary">
               {account.email}
             </Text>
           )}
@@ -89,7 +90,7 @@ function AccountRow({
           onPress={onDelete}
         />
       </View>
-      <Text accessibilityLiveRegion="polite" className="font-sans text-footnote text-secondary">
+      <Text accessibilityLiveRegion="polite" variant="footnote" tone="secondary">
         {note === null
           ? strings.settings.waveAccountSignOutNote
           : waveAccountActionNotes(strings)[note]}
@@ -112,7 +113,7 @@ function MissingSongsDownloadRows() {
       <Hairline />
       {line !== null && (
         <View className="justify-center" style={{ minHeight: grid.row }}>
-          <Text className="font-sans text-body text-foreground">{line}</Text>
+          <Text variant="body">{line}</Text>
         </View>
       )}
       {actions.length > 0 && (
@@ -128,13 +129,11 @@ function MissingSongsDownloadRows() {
       )}
       {summary !== null && (
         <View className="mt-2">
-          <Text className="font-sans text-footnote text-secondary">{summary.line}</Text>
+          <Text variant="footnote" tone="secondary">
+            {summary.line}
+          </Text>
           {summary.songs.map((song) => (
-            <Text
-              key={song.videoId}
-              numberOfLines={1}
-              className="font-sans text-footnote text-secondary"
-            >
+            <Text key={song.videoId} numberOfLines={1} variant="footnote" tone="secondary">
               {`${song.title} · ${ytSongArtist(song)}`}
             </Text>
           ))}
@@ -181,13 +180,15 @@ export function WaveAccountSettingsSection() {
           <Hairline />
           <Text
             accessibilityLiveRegion="polite"
-            className="mt-2 font-sans text-footnote text-secondary"
+            variant="footnote"
+            tone="secondary"
+            className="mt-2"
           >
             {waveAccountNotes(strings)[view.note]}
           </Text>
         </>
       ) : (
-        <Text className="mt-2 font-sans text-footnote text-secondary">
+        <Text variant="footnote" tone="secondary" className="mt-2">
           {strings.settings.waveAccountsArentSetUpOnThis}
         </Text>
       )}

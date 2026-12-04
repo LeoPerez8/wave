@@ -1,10 +1,11 @@
 import { qualityDirection, type QualityDirection } from "@wave/core";
 import * as Effect from "effect/Effect";
 import { useEffect, useState } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { Hairline } from "@/catalog/Hairline";
 import { SettingsSwitch } from "@/components/SettingsSwitch";
+import { Text } from "@/components/Text";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import { WaveSoulseek, soulseekErrorCode, type SoulseekSession } from "@/native/waveSoulseek";
 
@@ -119,14 +120,11 @@ export function DownloadsSettingsSection() {
           onPress={() => offer(replacement.direction)}
         />
       )}
-      <Text className="mt-2 font-sans text-footnote text-secondary">
+      <Text variant="footnote" tone="secondary" className="mt-2">
         {strings.settings.bestQualityIsMP3320KbpsFrom}
       </Text>
       {message !== null && (
-        <Text
-          accessibilityLiveRegion="polite"
-          className="mt-2 font-sans text-footnote text-secondary"
-        >
+        <Text accessibilityLiveRegion="polite" variant="footnote" tone="secondary" className="mt-2">
           {message}
         </Text>
       )}
@@ -151,7 +149,7 @@ function WifiOnlySwitch() {
         onValueChange={setDownloadWifiOnly}
       />
       <Hairline />
-      <Text className="mt-2 font-sans text-footnote text-secondary">
+      <Text variant="footnote" tone="secondary" className="mt-2">
         {strings.settings.downloadOnlyOnWifiFootnote}
       </Text>
     </View>

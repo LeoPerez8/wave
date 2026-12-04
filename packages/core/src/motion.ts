@@ -28,6 +28,10 @@ export const MOTION_MS = {
   skipIn: 240,
   /** A tile's or cover's picture crossfading to the next. */
   tileCrossfade: 300,
+  /** A Recap slide's line rising into place. */
+  recapLineRise: 520,
+  /** The wait before a Recap slide's next line rises after the one above it. */
+  recapLineStagger: 120,
   /** The launch splash fading out over the first screen. */
   splashExit: 400,
   /** Now Playing's artwork ground crossfading on a track change. */

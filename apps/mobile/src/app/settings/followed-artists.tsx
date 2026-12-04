@@ -1,7 +1,8 @@
 import { LegendList } from "@legendapp/list/react-native";
 import { followSearchLine, listMounts, type FollowedArtist } from "@wave/core";
 import { memo, type ReactElement, useState } from "react";
-import { Text, useWindowDimensions, View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
+import { Text } from "@/components/Text";
 
 import { grid } from "@/catalog/grid";
 import { heldListScroll } from "@/motion/HeldScrollLock";
@@ -145,11 +146,13 @@ export default function FollowedArtistsSettingsScreen() {
             />
           ))}
         {searchLine !== null && (
-          <Text className="py-3 font-sans text-footnote text-secondary">{searchLine}</Text>
+          <Text variant="footnote" tone="secondary" className="py-3">
+            {searchLine}
+          </Text>
         )}
         <FollowSuggestions enabled={enabled} hidden={searching} follows={follows} />
         {!searching && follows.length === 0 && (
-          <Text className="py-3 font-sans text-body text-secondary">
+          <Text variant="body" tone="secondary" className="py-3">
             {strings.settings.youArentFollowingAnyArtistsYet}
           </Text>
         )}

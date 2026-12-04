@@ -1,3 +1,4 @@
+import { RADIUS } from "@wave/core";
 import { useLocalisation } from "@/localisation/localisation";
 import type { ReactNode } from "react";
 import { View } from "react-native";
@@ -33,7 +34,7 @@ export function TrackHeader({
         className="min-w-0 flex-1 flex-row items-center"
         style={{ gap: CELL * 1.5 }}
       >
-        <Artwork uri={item.artworkUri ?? undefined} size={grid.row} />
+        <Artwork uri={item.artworkUri ?? undefined} size={grid.row} radius={RADIUS.row} />
         <View className="flex-1">
           <Text numberOfLines={1} variant="body" weight={500}>
             {item.title ?? strings.playbackText.unknownTitle}

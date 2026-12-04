@@ -1,11 +1,12 @@
-import { showCardDate, type FollowShow, type FollowedArtist } from "@wave/core";
-import { Linking, Text, View, useWindowDimensions } from "react-native";
+import { fullRadius, showCardDate, type FollowShow, type FollowedArtist } from "@wave/core";
+import { Linking, View, useWindowDimensions } from "react-native";
 
 import { ArtistImage } from "@/catalog/ArtistImage";
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { CoverRow } from "@/catalog/CoverRow";
 import { CELL, grid } from "@/catalog/grid";
 import { TitledSection } from "@/catalog/TitledSection";
+import { Text } from "@/components/Text";
 import { openFollowedArtist } from "@/library/openFollowedArtist";
 import { useLocalisation } from "@/localisation/localisation";
 import { Press } from "@/motion/Press";
@@ -29,7 +30,12 @@ const PERFORATION_DOTS = 40;
  * column of holes, all in the ground's tone, so the card reads as a ticket.
  */
 function Perforation({ at }: { at: number }) {
-  const notch = { width: NOTCH, height: NOTCH, borderRadius: NOTCH / 2, left: at - NOTCH / 2 };
+  const notch = {
+    width: NOTCH,
+    height: NOTCH,
+    borderRadius: fullRadius(NOTCH),
+    left: at - NOTCH / 2,
+  };
   return (
     <>
       <View className="absolute bg-background" style={{ ...notch, top: -NOTCH / 2 }} />
@@ -110,21 +116,15 @@ function ShowCard({ show, artist }: { show: FollowShow; artist: FollowedArtist }
             gap: CELL / 2,
           }}
         >
-          <Text
-            className="font-sans text-large-title font-light text-foreground"
-            style={{ fontVariant: ["tabular-nums"] }}
-            adjustsFontSizeToFit
-            numberOfLines={1}
-          >
+          <Text variant="largeTitle" tabular adjustsFontSizeToFit numberOfLines={1}>
             {date.day}
           </Text>
           <CatalogLine>{date.month}</CatalogLine>
-          <Text className="text-center font-sans text-footnote text-secondary">{date.weekday}</Text>
+          <Text variant="footnote" tone="secondary" className="text-center">
+            {date.weekday}
+          </Text>
           {date.time !== null && (
-            <Text
-              className="text-center font-sans text-footnote font-medium text-foreground"
-              style={{ fontVariant: ["tabular-nums"] }}
-            >
+            <Text variant="footnote" weight={500} tabular className="text-center">
               {date.time}
             </Text>
           )}
@@ -135,13 +135,13 @@ function ShowCard({ show, artist }: { show: FollowShow; artist: FollowedArtist }
             size={CELL * 5}
           />
           <View>
-            <Text numberOfLines={2} className="font-sans text-body font-medium text-foreground">
+            <Text numberOfLines={2} variant="body" weight={500}>
               {artist.name}
             </Text>
-            <Text numberOfLines={2} className="font-sans text-footnote text-foreground">
+            <Text numberOfLines={2} variant="footnote">
               {show.city}
             </Text>
-            <Text numberOfLines={2} className="font-sans text-footnote text-secondary">
+            <Text numberOfLines={2} variant="footnote" tone="secondary">
               {show.venue}
             </Text>
           </View>

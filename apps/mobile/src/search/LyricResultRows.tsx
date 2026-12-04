@@ -1,10 +1,12 @@
+import { RADIUS } from "@wave/core";
 import type { GeniusLyricsHit } from "@wave/core";
 import { joinArtists } from "@wave/core";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, View } from "react-native";
 
 import { Artwork } from "@/catalog/Artwork";
 import { artworkUri } from "@wave/client/artworkUri";
 import { CELL, grid } from "@/catalog/grid";
+import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
 import { openMixedSongActions } from "@/songs/mixedSongs";
 import { useThemeColor } from "@/theme/useThemeColor";
@@ -63,17 +65,17 @@ export function LyricResultRow({
       }
       onLongPress={selecting ? ignore : () => openMixedSongActions(song)}
     >
-      <Artwork uri={artwork} size={CELL * 5} />
+      <Artwork uri={artwork} size={CELL * 5} radius={RADIUS.row} />
       <View className="flex-1">
-        <Text numberOfLines={1} className="font-sans text-body font-medium text-foreground">
+        <Text numberOfLines={1} variant="body" weight={500}>
           {title}
         </Text>
-        <Text numberOfLines={1} className="font-sans text-footnote text-secondary">
+        <Text numberOfLines={1} variant="footnote" tone="secondary">
           {artist}
         </Text>
-        <Text numberOfLines={1} className="font-sans text-footnote text-secondary">
+        <Text numberOfLines={1} variant="footnote" tone="secondary">
           {parts.map((part, index) => (
-            <Text key={index} className={part.highlighted ? "text-accent" : undefined}>
+            <Text key={index} variant="footnote" tone={part.highlighted ? "accent" : "secondary"}>
               {part.text}
             </Text>
           ))}
@@ -118,12 +120,12 @@ export function GeniusLyricResultRow({
       }
       onLongPress={selecting ? ignore : () => openGeniusHitActions(hit)}
     >
-      <Artwork uri={hit.artworkUrl ?? undefined} size={CELL * 5} />
+      <Artwork uri={hit.artworkUrl ?? undefined} size={CELL * 5} radius={RADIUS.row} />
       <View className="flex-1">
-        <Text numberOfLines={1} className="font-sans text-body font-medium text-foreground">
+        <Text numberOfLines={1} variant="body" weight={500}>
           {hit.title}
         </Text>
-        <Text numberOfLines={1} className="font-sans text-footnote text-secondary">
+        <Text numberOfLines={1} variant="footnote" tone="secondary">
           {hit.artist}
         </Text>
       </View>

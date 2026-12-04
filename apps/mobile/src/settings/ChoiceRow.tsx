@@ -1,9 +1,11 @@
 import IconCheck from "@tabler/icons-react-native/IconCheck";
-import { Text, View } from "react-native";
+import { ICON } from "@wave/core";
+import { View } from "react-native";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
+import { Text } from "@/components/Text";
 import type { PersistedSetting } from "@/lib/persistedSetting";
 import { TextButton } from "@/components/TextButton";
 import type { TitleChoice } from "@/overlay/titleChoices";
@@ -51,10 +53,11 @@ export function ChoiceRow({
             style={{ minHeight: grid.row, paddingVertical: CELL / 2 }}
           >
             <View className="flex-1">
-              <Text className="font-sans text-title3 font-normal text-foreground">{label}</Text>
+              <Text variant="title3">{label}</Text>
               {line !== undefined && (
                 <Text
-                  className="font-sans text-subheadline text-secondary"
+                  variant="subheadline"
+                  tone="secondary"
                   style={{ paddingTop: CELL / 4 }}
                   importantForAccessibility="no"
                 >
@@ -62,7 +65,9 @@ export function ChoiceRow({
                 </Text>
               )}
             </View>
-            {chosen && <IconCheck size={24} color={accent} strokeWidth={1.5} />}
+            {chosen && (
+              <IconCheck size={ICON.button.size} color={accent} strokeWidth={ICON.button.stroke} />
+            )}
           </View>
           <Hairline />
         </>
@@ -113,7 +118,9 @@ export function ChoiceSection<T>({
         ))}
       </View>
       {note !== undefined && (
-        <Text className="mt-2 font-sans text-footnote text-secondary">{note}</Text>
+        <Text variant="footnote" tone="secondary" className="mt-2">
+          {note}
+        </Text>
       )}
     </View>
   );

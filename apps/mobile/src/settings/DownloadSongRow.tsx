@@ -1,15 +1,11 @@
 import { ytSongArtist } from "@wave/core";
 import { Image } from "expo-image";
 import type { ReactNode } from "react";
-import {
-  Text,
-  View,
-  type AccessibilityActionEvent,
-  type AccessibilityActionInfo,
-} from "react-native";
+import { View, type AccessibilityActionEvent, type AccessibilityActionInfo } from "react-native";
 
 import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
+import { Text } from "@/components/Text";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 
 const COVER = CELL * 5;
@@ -73,13 +69,17 @@ export function DownloadSongRow({
           accessibilityActions={accessibilityActions}
           onAccessibilityAction={onAccessibilityAction}
         >
-          <Text className="font-sans text-body font-medium text-foreground">{song.title}</Text>
-          <Text numberOfLines={1} className="font-sans text-body text-secondary">
+          <Text variant="body" weight={500}>
+            {song.title}
+          </Text>
+          <Text numberOfLines={1} variant="body" tone="secondary">
             {artist}
           </Text>
-          <Text className="font-sans text-footnote text-secondary">{line}</Text>
+          <Text variant="footnote" tone="secondary">
+            {line}
+          </Text>
           {detail !== null && (
-            <Text numberOfLines={3} className="font-sans text-footnote text-secondary">
+            <Text numberOfLines={3} variant="footnote" tone="secondary">
               {detail}
             </Text>
           )}
