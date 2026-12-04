@@ -510,7 +510,7 @@ function ArtistContent({
             ? { kind: "trackNumber" as const }
             : { kind: "rank" as const, number: rank }
           : rank === undefined
-            ? { kind: "playDisc" as const }
+            ? { kind: "cover" as const }
             : { kind: "rank" as const, number: rank };
       return mixedSongEntry(item.song, { leading, kindLine: true });
     },

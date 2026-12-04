@@ -112,14 +112,14 @@ export function AlbumShelf<A extends PlayedAlbum>({
   );
 }
 
-/** A Home song row: a song card's row, "Song · <artist>" under its title, the cover with its play disc. */
-const SONG_CARD = { leading: { kind: "playDisc" }, kindLine: true } as const;
+/** A Home song row: a song card's row, "Song · <artist>" under its title, its cover without a play disc. */
+const SONG_CARD = { leading: { kind: "cover" }, kindLine: true } as const;
 
 const songKey = (song: SongRow): string => String(song.id);
 
 /**
  * A short list of songs (Most Played, Favorites) as song rows: each a song
- * card's row, "Song · <artist>" under its title, the cover with its play disc.
+ * card's row, "Song · <artist>" under its title, its cover without a play disc.
  * Tapping one plays the list from it; long-press opens the track's menu.
  */
 export function SongRows<A extends SongRow>({

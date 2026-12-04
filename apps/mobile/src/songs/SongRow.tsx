@@ -15,7 +15,6 @@ import {
 } from "react-native";
 
 import { Artwork } from "@/catalog/Artwork";
-import { SONG_ROW_COVER, SongCover } from "@/catalog/cards/SongCard";
 import { ExplicitBadge } from "@/catalog/ExplicitBadge";
 import { CELL, grid } from "@/catalog/grid";
 import { MemberCircle } from "@/catalog/MemberCircle";
@@ -70,6 +69,8 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
   const { language } = useLocalisation();
   const press = useCallback(() => onPress(rowKey), [onPress, rowKey]);
   const preparesMenu = props.preparesMenu ?? true;
+  // A song card's row rounds its cover at 4dp, with no play disc: the disc is a song tile's alone.
+  const coverRadius = props.leading === "cover" ? CELL / 2 : 0;
   // A menu prepared during the hold (#1611) gets its haptic from `Press`; any other at the delay.
   const longPress = useCallback(() => {
     if (!preparesMenu) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -145,15 +146,13 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
             )}
           </View>
         )}
-        {props.leading === "artwork" || props.leading === "playDisc" ? (
-          props.leading === "playDisc" ? (
-            <SongCover uri={props.artworkUri} size={CELL * 5} {...SONG_ROW_COVER} />
-          ) : props.fadedCover ? (
+        {props.leading === "artwork" || props.leading === "cover" ? (
+          props.fadedCover ? (
             <View className="opacity-45">
-              <Artwork uri={props.artworkUri} size={CELL * 5} />
+              <Artwork uri={props.artworkUri} size={CELL * 5} radius={coverRadius} />
             </View>
           ) : (
-            <Artwork uri={props.artworkUri} size={CELL * 5} />
+            <Artwork uri={props.artworkUri} size={CELL * 5} radius={coverRadius} />
           )
         ) : !props.fileNotFound && props.number !== undefined ? (
           <RankNumber rank={props.number} top={props.top} />

@@ -89,8 +89,8 @@ const itemSize = (row: ResultRow): number | undefined =>
     ? undefined
     : HEIGHT[row.type];
 
-/** A song result as a song card's row: its play disc, "Song · " before its artist. */
-const SONG_CARD = { leading: { kind: "playDisc" }, kindLine: true } as const;
+/** A song result as a song card's row: its 4dp cover, "Song · " before its artist. */
+const SONG_CARD = { leading: { kind: "cover" }, kindLine: true } as const;
 
 /** The song a result row is, if it is one: what it plays, swipes and checks as. */
 const songOf = (row: ResultRow): ResultSong | null =>
