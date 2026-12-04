@@ -46,9 +46,10 @@ test("Settings' pages and Layout's pages read in Portuguese; Developer too", () 
       "Contas",
       "Desenvolvedor",
       "Histórico de versões",
+      "Sobre o Wave",
     ],
   );
-  assert.equal(visibleSettingsPages(false).at(-1)?.title, "Version History");
+  assert.equal(visibleSettingsPages(false).at(-1)?.title, "About Wave");
   assert.deepEqual(Object.values(pt.settings.layoutPages), [
     "Início",
     "Biblioteca",

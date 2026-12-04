@@ -4,10 +4,12 @@ import { describe, test } from "node:test";
 import {
   LAYOUT_PAGES,
   SETTINGS_PAGES,
+  aboutWavePages,
   accountsSummary,
   catalogueOf,
   dislikedSongsSummary,
   downloadsSummary,
+  settingsGroups,
   visibleSettingsPages,
   queuedDownloadCounts,
   type Catalogue,
@@ -28,7 +30,7 @@ const YT_SIGNED_OUT: YtSession = { status: "signedOut" };
 const WAVE_SIGNED_OUT: WaveSession = { status: "signedOut" };
 
 describe("Settings pages", () => {
-  test("a fresh install hides Developer and revealing it adds only its row, above Version History", () => {
+  test("a fresh install hides Developer and revealing it adds only its row, above Version History and About Wave", () => {
     assert.deepEqual(
       visibleSettingsPages().map(({ page }) => page),
       [
@@ -44,6 +46,7 @@ describe("Settings pages", () => {
         "downloads",
         "accounts",
         "versionHistory",
+        "about",
       ],
     );
     assert.deepEqual(visibleSettingsPages(true), SETTINGS_PAGES);
@@ -90,7 +93,76 @@ describe("Settings pages", () => {
         route: "/settings/version-history",
         icon: "versions",
       },
+      { page: "about", title: "About Wave", route: "/settings/about", icon: "info" },
     ]);
+  });
+});
+
+describe("Settings' groups", () => {
+  const membership = (catalogue?: Catalogue) =>
+    settingsGroups(catalogue).map(({ heading, pages }) => [heading, pages.map(({ page }) => page)]);
+
+  test("the root lists Listening, Appearance and Account under their lines, then About Wave alone", () => {
+    assert.deepEqual(membership(), [
+      [
+        "Listening",
+        ["playback", "lyricsAndTags", "downloads", "swipeActions", "dislikedSongs", "history"],
+      ],
+      ["Appearance", ["appearance", "layout"]],
+      ["Account", ["accounts", "library", "followedArtists"]],
+      [null, ["about"]],
+    ]);
+  });
+
+  test("Version History and Developer live under About Wave, never on the root", () => {
+    const root = settingsGroups().flatMap(({ pages }) => pages.map(({ page }) => page));
+    assert.ok(!root.includes("versionHistory"));
+    assert.ok(!root.includes("developer"));
+  });
+
+  test("the lines and the pages read in Portuguese", () => {
+    assert.deepEqual(
+      settingsGroups(catalogueOf("pt-BR")).map(({ heading, pages }) => [
+        heading,
+        pages.map(({ title }) => title),
+      ]),
+      [
+        [
+          "Escuta",
+          [
+            "Reprodução",
+            "Letras e tags",
+            "Downloads",
+            "Ações de deslizar",
+            "Músicas de que não gostei",
+            "Histórico de ouvidas",
+          ],
+        ],
+        ["Aparência", ["Aparência", "Layout"]],
+        ["Conta", ["Contas", "Biblioteca", "Artistas seguidos"]],
+        [null, ["Sobre o Wave"]],
+      ],
+    );
+  });
+});
+
+describe("the About Wave page", () => {
+  test("lists Version History, and Developer under it once this phone turned it on", () => {
+    assert.deepEqual(
+      aboutWavePages().map(({ page, route }) => [page, route]),
+      [["versionHistory", "/settings/version-history"]],
+    );
+    assert.deepEqual(
+      aboutWavePages(true).map(({ page, route }) => [page, route]),
+      [
+        ["versionHistory", "/settings/version-history"],
+        ["developer", "/settings/developer"],
+      ],
+    );
+    assert.deepEqual(
+      aboutWavePages(true, catalogueOf("pt-BR")).map(({ title }) => title),
+      ["Histórico de versões", "Desenvolvedor"],
+    );
   });
 });
 

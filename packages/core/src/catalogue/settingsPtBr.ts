@@ -17,7 +17,9 @@ export const settingsPtBr: typeof settingsEn = {
     accounts: "Contas",
     developer: "Desenvolvedor",
     versionHistory: "Histórico de versões",
+    about: "Sobre o Wave",
   },
+  groups: { listening: "Escuta", appearance: "Aparência", account: "Conta" },
   layoutCustomizeHead: "Personalizar",
   layoutPages: {
     home: "Início",
