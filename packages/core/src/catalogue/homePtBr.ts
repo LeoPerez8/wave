@@ -32,7 +32,7 @@ export const homePtBr: typeof homeEn = {
   seeAll: "Ver tudo",
   emptyTitle: "Nada por aqui ainda",
   emptyMessage:
-    "As músicas adicionadas recentemente, tocadas recentemente e mais tocadas aparecem aqui.",
+    "O Início mostra o Descobrir e as novidades dos artistas que você segue. Adicione músicas, e o que você ouvir se junta a eles: as tocadas recentemente, as mais tocadas e as Favoritas.",
   noSections: "Mantenha Início pressionado para adicionar as seções de volta.",
   playHint: "Reproduza algo, e o que você ouvir aparece aqui.",
   edit: "Editar Início",
