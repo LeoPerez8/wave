@@ -82,6 +82,25 @@ export type {
   AnchorWatchOptions,
   DesignPreviewState,
 } from "./designPreview.ts";
+export { canvasDevice, canvasParams, canvasScenarios, canvasTarget } from "./canvas.ts";
+export type {
+  CanvasDb,
+  CanvasDevice,
+  CanvasDeviceName,
+  CanvasGroupRow,
+  CanvasHold,
+  CanvasLang,
+  CanvasParamError,
+  CanvasParams,
+  CanvasParamsResult,
+  CanvasRow,
+  CanvasScenarioEntry,
+  CanvasScenarioError,
+  CanvasScenarios,
+  CanvasSongRow,
+  CanvasTargetRule,
+  CanvasTheme,
+} from "./canvas.ts";
 export { trackRowTrailing } from "./trackRowTrailing.ts";
 export type { TrackRowTrailingInput } from "./trackRowTrailing.ts";
 export { trackRowDownloaded } from "./trackRowDownloaded.ts";
