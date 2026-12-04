@@ -8,10 +8,8 @@ import {
   type SongSort,
 } from "@wave/core";
 
-import { Text } from "@/components/Text";
-import { EntryRow } from "@/catalog/EntryRow";
-import { CELL } from "@/catalog/grid";
-import { Hairline } from "@/catalog/Hairline";
+import { ChoiceRow } from "@/catalog/ChoiceRow";
+import { CatalogLine } from "@/catalog/CatalogLine";
 import { IconButton } from "@/components/IconButton";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import { pressedRect } from "@/motion/pressedRect";
@@ -36,18 +34,10 @@ function SortMenu({
   const label = songSortLabelFor(language);
   return (
     <>
-      <Text
-        variant="body"
-        weight={500}
-        accessibilityRole="header"
-        style={{ paddingBottom: CELL * 1.5 }}
-      >
-        {strings.library.sortBy}
-      </Text>
-      <Hairline />
+      <CatalogLine className="mb-1">{strings.library.sortBy}</CatalogLine>
       <CardEntries>
         {sorts.map((sort, index) => (
-          <EntryRow
+          <ChoiceRow
             key={label(sort)}
             label={label(sort)}
             selected={sameSongSort(sort, current)}

@@ -24,9 +24,8 @@ import Animated, { LayoutAnimationConfig, useReducedMotion } from "react-native-
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
-import { EntryRow } from "@/catalog/EntryRow";
+import { ChoiceRow } from "@/catalog/ChoiceRow";
 import { CELL, grid } from "@/catalog/grid";
-import { Hairline } from "@/catalog/Hairline";
 import { useChromeInset } from "@/chrome/chrome";
 import { EmptyState } from "@/components/EmptyState";
 import { Text } from "@/components/Text";
@@ -98,13 +97,15 @@ function RecentSearches({ onPick }: { onPick: (query: string) => void }) {
       keyboardDismissMode="on-drag"
       contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottom }}
     >
-      <View className="flex-row items-center justify-between" style={{ paddingTop: CELL }}>
+      <View
+        className="mb-1 flex-row items-center justify-between"
+        style={{ minHeight: grid.row, paddingTop: CELL }}
+      >
         <CatalogLine>{strings.playbackText.recentSearches}</CatalogLine>
         <TextButton label={strings.playbackText.clear} onPress={clearRecentSearches} />
       </View>
-      <Hairline />
       {recent.map((query) => (
-        <EntryRow key={query} label={query} onPress={() => onPick(query)} />
+        <ChoiceRow key={query} label={query} onPress={() => onPick(query)} />
       ))}
     </ScrollView>
   );
