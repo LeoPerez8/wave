@@ -25,13 +25,14 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { StyleSheet, View, useWindowDimensions } from "react-native";
 import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CELL, grid } from "@/catalog/grid";
 import { BACKDROP } from "@/chrome/chrome";
 import { IconButton } from "@/components/IconButton";
+import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { NativeCover } from "@/glass/waveGlass";
 import { CoveredByNowPlaying } from "@/lib/screenSight";
@@ -524,7 +525,7 @@ export function NowPlayingSheet() {
                 {item === null ? (
                   <DismissArea style={{ flex: 1 }}>
                     <View className="flex-1 items-center justify-center">
-                      <Text className="font-sans text-subheadline text-secondary">
+                      <Text variant="subheadline" tone="secondary">
                         {strings.playbackText.nothingIsPlaying}
                       </Text>
                     </View>
@@ -584,11 +585,7 @@ export function NowPlayingSheet() {
                     </View>
                     {/* Under the slots, in the sheet's bottom margin, so nothing above it moves. */}
                     {editing && (
-                      <Text
-                        className="font-sans text-caption text-secondary"
-                        style={EDIT_NOTE}
-                        numberOfLines={1}
-                      >
+                      <Text variant="caption" tone="secondary" style={EDIT_NOTE} numberOfLines={1}>
                         {strings.playbackText.tapASlotToChooseItsAction}
                       </Text>
                     )}

@@ -6,6 +6,7 @@ import IconRepeat from "@tabler/icons-react-native/IconRepeat";
 import IconRepeatOnce from "@tabler/icons-react-native/IconRepeatOnce";
 import IconShare3 from "@tabler/icons-react-native/IconShare3";
 import type { NowPlayingAction, NowPlayingSlot } from "@wave/core";
+import { ICON, RADIUS } from "@wave/core";
 import { useCallback, type ComponentType } from "react";
 import { View, type AccessibilityActionEvent } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
@@ -283,13 +284,13 @@ export function EditSlot({
             borderWidth: 1.5,
             borderStyle: "dashed",
             borderColor: drag.dropTarget === slot ? accent : tertiary,
-            borderRadius: CELL * 1.25,
+            borderRadius: RADIUS.choice,
           }}
         >
           <Icon
-            size={action === null ? 20 : 24}
+            size={action === null ? ICON.small.size : ICON.button.size}
             color={action === null ? tertiary : foreground}
-            strokeWidth={1.5}
+            strokeWidth={ICON.button.stroke}
           />
         </IconButton>
       </Animated.View>
@@ -323,17 +324,22 @@ export function SlotDragPreview({
   return (
     <Animated.View pointerEvents="none" style={[style, { zIndex: 20 }]}>
       <View
-        className="items-center justify-center rounded-xl"
+        className="items-center justify-center"
         style={{
           width: SLOT,
           height: SLOT,
+          borderRadius: RADIUS.choice,
           backgroundColor: ground,
           borderColor: foreground,
           borderWidth: 1.5,
           opacity: 0.9,
         }}
       >
-        <Icon size={action === null ? 20 : 24} color={foreground} strokeWidth={1.5} />
+        <Icon
+          size={action === null ? ICON.small.size : ICON.button.size}
+          color={foreground}
+          strokeWidth={ICON.button.stroke}
+        />
       </View>
     </Animated.View>
   );

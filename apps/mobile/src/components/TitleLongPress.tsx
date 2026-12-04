@@ -19,6 +19,11 @@ export interface TitleLongPress {
    * a choice card from `openTitleChoices` also takes slide to choose.
    */
   readonly open: () => void;
+  /**
+   * What a request by [requestId] opens, when it isn't [open]: Settings › Layout
+   * › Home asks for Home's editor, not for the menu the long press opens.
+   */
+  readonly request?: (() => void) | undefined;
 }
 
 /**
@@ -44,7 +49,7 @@ export function TitlePress({
         if (actionName === "activate") titleLongPress.open();
       }}
       menuRequestId={titleLongPress.requestId}
-      onMenuRequest={titleLongPress.open}
+      onMenuRequest={titleLongPress.request ?? titleLongPress.open}
       onLongPress={() => {
         void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
         titleLongPress.open();

@@ -20,9 +20,10 @@ import {
   stepSleepMinutes,
   type SleepTimer,
   type SleepTimerChoice,
+  ICON,
 } from "@wave/core";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { StyleSheet, Text, TextInput, View, type TextInputProps } from "react-native";
+import { StyleSheet, TextInput, View, type TextInputProps } from "react-native";
 import {
   createAnimatedComponent,
   useAnimatedProps,
@@ -36,6 +37,8 @@ import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { IconButton } from "@/components/IconButton";
+import { Text } from "@/components/Text";
+import { textStyle } from "@/components/textVariants";
 import { TextButton } from "@/components/TextButton";
 import { Press } from "@/motion/Press";
 import { pressedRect } from "@/motion/pressedRect";
@@ -53,6 +56,9 @@ import type { SlotChange } from "./ChangeSlotMenu";
 import { isPlayheadLive, playhead } from "./playhead";
 
 const AnimatedTextInput = withUniwind(createAnimatedComponent(TextInput));
+
+/** The countdown is a text input, so it takes Subheadline's classes and style straight. */
+const COUNTDOWN = textStyle("subheadline", { tabular: true });
 
 const useSleepTimer = (): SleepTimer | null =>
   useSyncExternalStore(sleepTimerState.subscribe, sleepTimerState.get);
@@ -86,7 +92,8 @@ function ButtonLabel({ timer }: { timer: SleepTimer }) {
   return (
     <Text
       numberOfLines={1}
-      className="font-sans text-footnote text-accent"
+      variant="footnote"
+      tone="accent"
       style={{ fontVariant: ["tabular-nums"] }}
     >
       {timer.type === "endOfQueue"
@@ -103,18 +110,11 @@ function Status({ timer }: { timer: SleepTimer }) {
   const { strings } = useLocalisation();
   const remaining = useRemaining(timer);
   if (timer.type === "endOfQueue")
-    return (
-      <Text className="font-sans text-subheadline text-foreground">
-        {strings.playbackText.pausesWhenThisQueueEnds}
-      </Text>
-    );
+    return <Text variant="subheadline">{strings.playbackText.pausesWhenThisQueueEnds}</Text>;
   if (timer.type === "endOfTrack") return <EndOfTrackStatus />;
   const text = strings.playbackText.pausesInValue(formatSleepRemaining(remaining ?? 0));
   return (
-    <Text
-      className="font-sans text-subheadline text-foreground"
-      style={{ fontVariant: ["tabular-nums"] }}
-    >
+    <Text variant="subheadline" style={{ fontVariant: ["tabular-nums"] }}>
       {text}
     </Text>
   );
@@ -158,11 +158,7 @@ function EndOfTrackStatus() {
       : strings.playbackText.pausesWhenThisTrackEndsInValue(formatSleepRemaining(remaining));
   return (
     <View>
-      <Text
-        accessible={false}
-        className="font-sans text-subheadline text-foreground"
-        style={{ opacity: 0 }}
-      >
+      <Text accessible={false} variant="subheadline" style={{ opacity: 0 }}>
         {initial}
       </Text>
       <AnimatedTextInput
@@ -173,10 +169,11 @@ function EndOfTrackStatus() {
         underlineColorAndroid="transparent"
         defaultValue={initial}
         animatedProps={animatedProps}
-        className="font-sans text-subheadline text-foreground"
+        className={COUNTDOWN.className}
         style={[
+          COUNTDOWN.style,
           StyleSheet.absoluteFill,
-          { padding: 0, margin: 0, textAlignVertical: "top", fontVariant: ["tabular-nums"] },
+          { padding: 0, margin: 0, textAlignVertical: "top" },
         ]}
       />
     </View>
@@ -236,7 +233,7 @@ function SleepTimerMenu({ close }: { close: () => void }) {
           {strings.playbackText.sleepTimer}
         </CatalogLine>
         {timer === null ? (
-          <Text className="font-sans text-subheadline text-secondary">
+          <Text variant="subheadline" tone="secondary">
             {strings.playbackText.pausePlaybackAfterAWhileOrWhenThisTrackEnds}
           </Text>
         ) : (
@@ -247,9 +244,7 @@ function SleepTimerMenu({ close }: { close: () => void }) {
       {custom ? (
         <>
           <View style={{ paddingVertical: CELL }}>
-            <Text className="font-sans text-title3 font-normal text-foreground">
-              {strings.playbackText.pauseAfter}
-            </Text>
+            <Text variant="title3">{strings.playbackText.pauseAfter}</Text>
             <View className="flex-row items-center justify-center" style={{ minHeight: grid.row }}>
               <IconButton
                 icon={IconMinus}
@@ -259,7 +254,9 @@ function SleepTimerMenu({ close }: { close: () => void }) {
               />
               <Text
                 accessibilityLiveRegion="polite"
-                className="text-center font-sans text-body font-medium text-foreground"
+                variant="body"
+                weight={500}
+                className="text-center"
                 numberOfLines={1}
                 style={{ minWidth: CELL * 12, fontVariant: ["tabular-nums"] }}
               >
@@ -342,7 +339,11 @@ export function SleepTimerButton({ change }: { change?: SlotChange | undefined }
       style={{ height: CELL * 6, paddingRight: timer === null ? 0 : CELL }}
     >
       <View className="items-center justify-center" style={{ width: CELL * 6, height: CELL * 6 }}>
-        <IconZzz size={24} color={timer === null ? secondary : accent} strokeWidth={1.5} />
+        <IconZzz
+          size={ICON.button.size}
+          color={timer === null ? secondary : accent}
+          strokeWidth={ICON.button.stroke}
+        />
       </View>
       {timer !== null && (
         <ButtonLabel key={timer.type === "deadline" ? timer.endsAt : timer.type} timer={timer} />

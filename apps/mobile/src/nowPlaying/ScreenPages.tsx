@@ -10,6 +10,7 @@ import {
   type NowPlayingScreen,
   type NowPlayingScreensEvent,
   SPRINGS,
+  fullRadius,
 } from "@wave/core";
 import {
   createContext,
@@ -487,8 +488,8 @@ export function QueueEdgeMark({ onPress }: { onPress: () => void }) {
             MARK,
             {
               backgroundColor: tertiary,
-              borderTopLeftRadius: MARK.width / 2,
-              borderBottomLeftRadius: MARK.width / 2,
+              borderTopLeftRadius: fullRadius(MARK.width, MARK.height),
+              borderBottomLeftRadius: fullRadius(MARK.width, MARK.height),
             },
           ]}
         />

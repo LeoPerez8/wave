@@ -1,3 +1,5 @@
+import { ICON } from "@wave/core";
+
 import { ACTION_ICONS } from "@/playback/actionIcons";
 import { useThemeColor } from "@/theme/useThemeColor";
 
@@ -9,7 +11,7 @@ export type QueuedWhere = "addToQueue" | "playNext";
 function QueuedIcon({ where }: { where: QueuedWhere }) {
   const foreground = useThemeColor("foreground");
   const Icon = ACTION_ICONS[where];
-  return <Icon size={20} color={foreground} />;
+  return <Icon size={ICON.small.size} color={foreground} />;
 }
 
 /** Confirms an Add to Queue or a Play Next ([text], Core's `queuedToast`) with its menu entry's icon. */

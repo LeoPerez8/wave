@@ -27,6 +27,8 @@ import {
   genreFamilyName,
   identityKey,
   RADIUS,
+  ICON,
+  fullRadius,
 } from "@wave/core";
 import IconAdjustmentsHorizontal from "@tabler/icons-react-native/IconAdjustmentsHorizontal";
 import IconArrowLeft from "@tabler/icons-react-native/IconArrowLeft";
@@ -47,7 +49,6 @@ import {
   ActivityIndicator,
   RefreshControl,
   ScrollView,
-  Text,
   View,
   useWindowDimensions,
   type NativeScrollEvent,
@@ -65,6 +66,7 @@ import { BACKDROP } from "@/chrome/chrome";
 import { IconButton } from "@/components/IconButton";
 import { RecommendationsFailed } from "@/components/RecommendationsFailed";
 import { StagedSections } from "@/components/StagedSections";
+import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { useBuiltArtistMixes } from "@/home/discoverMixes";
 import { magicQueueGrid } from "@/home/homeOpening";
@@ -379,7 +381,7 @@ function TilesSkeleton({ size, fontScale }: { size: number; fontScale: number })
           <View key={index} style={{ width: size, alignItems: "center" }}>
             <View
               className="bg-fill"
-              style={{ width: size, height: size, borderRadius: size / 2 }}
+              style={{ width: size, height: size, borderRadius: fullRadius(size) }}
             />
             <View style={{ paddingTop: CELL, width: size, alignItems: "center" }}>
               <SkeletonLine lineHeight={22 * Math.max(1, fontScale)} width="70%" />
@@ -574,7 +576,10 @@ function PlaceholderTile({ size, fontScale }: { size: number; fontScale: number 
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      <View className="bg-fill" style={{ width: size, height: size, borderRadius: size / 2 }} />
+      <View
+        className="bg-fill"
+        style={{ width: size, height: size, borderRadius: fullRadius(size) }}
+      />
       <View className="items-center" style={{ paddingTop: CELL }}>
         <SkeletonLine lineHeight={titleLineHeight(fontScale)} width="60%" />
       </View>
@@ -712,7 +717,9 @@ export function DjScreen() {
             <IconPlayerPlayFilled size={CELL * 2.5} color={color} />
           )}
           <Text
-            className="font-sans text-body font-semibold"
+            variant="body"
+            weight={600}
+            tone="none"
             style={{ color: loading ? onAccent : color }}
           >
             {play}
@@ -788,11 +795,7 @@ export function DjScreen() {
             style={searching ? { display: "none" } : undefined}
             contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: CELL * 3 }}
           >
-            <Text
-              accessibilityRole="header"
-              className="font-sans text-title1 font-light text-foreground"
-              style={{ paddingBottom: CELL * 2 }}
-            >
+            <Text accessibilityRole="header" variant="title1" style={{ paddingBottom: CELL * 2 }}>
               {strings.dj.title}
             </Text>
             {state !== undefined && (
@@ -813,7 +816,7 @@ export function DjScreen() {
               {state === undefined && opening?.kind === "skeleton" ? (
                 <TilesSkeleton size={size} fontScale={fontScale} />
               ) : state === undefined && opening?.kind === "nothing" ? (
-                <Text className="font-sans text-subheadline text-secondary">
+                <Text variant="subheadline" tone="secondary">
                   {strings.dj.nothingToPick}
                 </Text>
               ) : (
@@ -880,8 +883,8 @@ export function DjScreen() {
                   icon={IconSearch}
                   label={strings.dj.search}
                   size={CELL * 6}
-                  iconSize={CELL * 3}
-                  strokeWidth={1.5}
+                  iconSize={ICON.button.size}
+                  strokeWidth={ICON.button.stroke}
                   disabled={loading}
                   onPress={() => setSearching(true)}
                 />
@@ -895,14 +898,18 @@ export function DjScreen() {
                 className="flex-1 flex-row items-center justify-between"
                 style={{ paddingLeft: CELL, marginRight: -CELL * 1.5, opacity: loading ? 0.4 : 1 }}
               >
-                <Text numberOfLines={1} className="flex-1 font-sans text-footnote text-secondary">
+                <Text numberOfLines={1} variant="footnote" tone="secondary" className="flex-1">
                   {summary}
                 </Text>
                 <View
                   className="items-center justify-center"
                   style={{ width: CELL * 6, height: CELL * 6 }}
                 >
-                  <IconAdjustmentsHorizontal size={CELL * 3} color={accent} strokeWidth={1.5} />
+                  <IconAdjustmentsHorizontal
+                    size={ICON.button.size}
+                    color={accent}
+                    strokeWidth={ICON.button.stroke}
+                  />
                 </View>
               </Press>
             </View>

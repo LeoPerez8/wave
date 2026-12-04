@@ -1,8 +1,9 @@
 import { useLocalisation } from "@/localisation/localisation";
 import { useState } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { CELL } from "@/catalog/grid";
+import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { WaveSignInButton } from "@/sync/WaveSignInButton";
 
@@ -44,20 +45,17 @@ export function GeniusAbout({ about }: { about: GeniusAboutCard | null }) {
       style={{ padding: CELL * 2, marginBottom: CELL * 2 }}
     >
       <View>
-        <Text className="font-sans text-footnote font-semibold text-secondary">
+        <Text variant="footnote" weight={500} tone="secondary">
           {strings.playbackText.aboutGenius}
         </Text>
         <Text
+          variant="body"
           numberOfLines={expanded ? undefined : FOLDED_LINES}
-          className="font-sans text-body text-foreground"
           style={{ marginTop: CELL / 2 }}
         >
           {description}
         </Text>
-        <Text
-          className="font-sans text-footnote font-medium text-accent"
-          style={{ marginTop: CELL }}
-        >
+        <Text variant="footnote" weight={500} tone="accent" style={{ marginTop: CELL }}>
           {expanded ? strings.playbackText.showLess : strings.playbackText.more}
         </Text>
       </View>
