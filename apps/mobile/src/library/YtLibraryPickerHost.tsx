@@ -3,10 +3,12 @@
  * Spotify's picker, and Export to YT Music's, and their host at the root.
  */
 import { ytExportSignInAlert } from "@wave/core";
-import { useCallback, useEffect, useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 
 import { makeExternalStore } from "@wave/client/externalStore";
 import { currentLocalisation } from "@/localisation/localisation";
+import { openOverlay } from "@/overlay/overlay";
+import type { PickerSheetClose } from "./PickerSheetFrame";
 import { confirmAction } from "@/overlay/alert";
 import { signInToSpotify, spotifySignedIn } from "@/settings/spotifyAccount";
 import { signInToYtMusic, ytMusicSignedIn } from "@/settings/ytAccount";
@@ -90,19 +92,37 @@ export const openYtExport = async (): Promise<void> => {
 export function YtLibraryPickerHost() {
   const open = useSyncExternalStore(shown.subscribe, shown.get);
   useEffect(() => () => show(null), []);
-  const closeExport = useCallback(() => {
-    if (shown.get() === "export") show(null);
-  }, []);
-  /** An import picker's sheet has gone: down at once, answering once its Import starts or not. */
-  const closeImport = useCallback(
-    (imported: Promise<boolean>) => {
-      if (open === null || open === "export") return;
+  useEffect(() => {
+    if (open === null) return;
+    const strings = currentLocalisation().strings;
+    let afterwards: (() => Promise<boolean>) | undefined;
+    let leaving = false;
+    const close: PickerSheetClose = (action) => {
+      if (leaving) return;
+      leaving = true;
+      afterwards = action;
+      handle.close();
       if (shown.get() === open) shown.set(null);
-      void imported.then(open.settle, () => open.settle(false));
-    },
-    [open],
-  );
-  if (open === null) return null;
-  if (open === "export") return <ExportSheet onClosed={closeExport} />;
-  return <PickerSheet key={open.service} service={open.service} onClosed={closeImport} />;
+    };
+    const handle = openOverlay({
+      label:
+        open === "export"
+          ? strings.imports.exportToYtMusic
+          : strings.imports[open.service === "ytMusic" ? "fromYtMusic" : "fromSpotify"],
+      keepsContent: true,
+      render: () =>
+        open === "export" ? (
+          <ExportSheet onClosed={close} />
+        ) : (
+          <PickerSheet service={open.service} onClosed={close} />
+        ),
+      onDismiss: () => close(),
+      onClosed: () => {
+        const result = afterwards === undefined ? Promise.resolve(false) : afterwards();
+        if (open !== "export") void result.then(open.settle, () => open.settle(false));
+      },
+    });
+    return () => handle.close();
+  }, [open]);
+  return null;
 }

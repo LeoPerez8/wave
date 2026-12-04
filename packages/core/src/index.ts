@@ -930,6 +930,8 @@ export type {
   ArtistLink,
   ItemAction,
   ItemActionEntry,
+  SongEditAction,
+  SongEditEntry,
   LibraryArtistRef,
   StreamedArtists,
   YtSongActionEntry,

@@ -24,6 +24,7 @@ export const itemActionsEn = {
     removeImage: "Remove Image",
     share: "Share",
     releaseDate: "Release Date",
+    editSong: "Edit Song…",
     deletePlaylist: "Delete Playlist",
     deletePlaylists: "Delete Playlists",
     // A collaborative playlist's entries (docs/spec.md, Collaborative playlists, The menu).

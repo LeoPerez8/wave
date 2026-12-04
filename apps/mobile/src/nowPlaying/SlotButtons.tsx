@@ -1,14 +1,10 @@
 import { useLocalisation } from "@/localisation/localisation";
-import IconCircleMinus from "@tabler/icons-react-native/IconCircleMinus";
-import IconDownload from "@tabler/icons-react-native/IconDownload";
 import IconListNumbers from "@tabler/icons-react-native/IconListNumbers";
-import IconPlaylistAdd from "@tabler/icons-react-native/IconPlaylistAdd";
 import IconPlus from "@tabler/icons-react-native/IconPlus";
 import IconQuote from "@tabler/icons-react-native/IconQuote";
 import IconRepeat from "@tabler/icons-react-native/IconRepeat";
 import IconRepeatOnce from "@tabler/icons-react-native/IconRepeatOnce";
 import IconShare3 from "@tabler/icons-react-native/IconShare3";
-import IconZzz from "@tabler/icons-react-native/IconZzz";
 import type { NowPlayingAction, NowPlayingSlot } from "@wave/core";
 import { useCallback, type ComponentType } from "react";
 import { View, type AccessibilityActionEvent } from "react-native";
@@ -28,6 +24,7 @@ import { useThemeColor } from "@/theme/useThemeColor";
 import { openChangeSlotMenu, slotEdit, type SlotChange } from "./ChangeSlotMenu";
 import { repeatLabel } from "./QueueView";
 import { useShuffleControl } from "./ShuffleMenu";
+import { SLOT_ICONS } from "./slotIcons";
 import { SleepTimerButton } from "./SleepTimer";
 import { AddToPlaylistButton, DislikeButton, DownloadButton } from "./SongButtons";
 import { useSlotDragGesture, type useNowPlayingSlotDrag } from "./slotDrag";
@@ -228,25 +225,6 @@ export function SlotButton({
   }
 }
 
-/**
- * Each action's glyph on its slot in edit mode; Shuffle's is the chosen
- * kind's, and the song menu's entries have the card's icons.
- */
-const EDIT_ICONS: Readonly<Record<Exclude<NowPlayingAction, "shuffle">, ComponentType<IconProps>>> =
-  {
-    lyrics: IconQuote,
-    queue: IconListNumbers,
-    sleepTimer: IconZzz,
-    addToPlaylist: IconPlaylistAdd,
-    download: IconDownload,
-    repeat: IconRepeat,
-    share: IconShare3,
-    dislike: IconCircleMinus,
-    magicQueue: ACTION_ICONS.magicQueue,
-    goToArtist: ACTION_ICONS.goToArtist,
-    goToAlbum: ACTION_ICONS.goToAlbum,
-  };
-
 /** A slot's place: the size of its button. */
 const SLOT = CELL * 6;
 
@@ -273,7 +251,7 @@ export function EditSlot({
   const gesture = useSlotDragGesture(drag, slot, action);
   const strings = useLocalisation().strings;
   const Icon =
-    action === null ? IconPlus : action === "shuffle" ? shuffle.icon : EDIT_ICONS[action];
+    action === null ? IconPlus : action === "shuffle" ? shuffle.icon : SLOT_ICONS[action];
   return (
     <GestureDetector gesture={gesture}>
       <Animated.View ref={place} style={{ opacity: drag.dragging === slot ? 0 : 1 }}>
@@ -330,7 +308,7 @@ export function SlotDragPreview({
   const shuffle = useShuffleControl();
   const [foreground, ground] = useThemeColor(["foreground", "background"]);
   const Icon =
-    action === null ? IconPlus : action === "shuffle" ? shuffle.icon : EDIT_ICONS[action];
+    action === null ? IconPlus : action === "shuffle" ? shuffle.icon : SLOT_ICONS[action];
   const style = useAnimatedStyle(() => ({
     position: "absolute",
     left: 0,

@@ -69,7 +69,12 @@ const trackDirection = <A extends LibraryArtistRef>(
     case "share":
       return choice;
     case "favorite":
-      return item.unsearched === true ? null : item.favorite ? "unfavorite" : "favorite";
+      // The playing song's menu leaves starring to Now Playing's star.
+      return item.unsearched === true || facts.playing === true
+        ? null
+        : item.favorite
+          ? "unfavorite"
+          : "favorite";
     case "dislike":
       return item.unsearched === true ? null : item.disliked ? "removeDislike" : "dislike";
     case "remove":
@@ -95,7 +100,10 @@ const trackDirection = <A extends LibraryArtistRef>(
       return link !== undefined && link.kind !== "here" ? choice : null;
     }
     case "fixSong":
-      return file && item.fixable === true && facts.onlineLookups === true ? choice : null;
+      // The playing song's menu keeps Fix Song inside Edit Song, out of a swipe's reach.
+      return file && item.fixable === true && facts.onlineLookups === true && facts.playing !== true
+        ? choice
+        : null;
   }
 };
 
@@ -114,7 +122,11 @@ const direction = <A extends LibraryArtistRef>(
     case "share":
       return choice;
     case "favorite":
-      return options.favorite === undefined ? null : options.favorite ? "unfavorite" : "favorite";
+      return options.favorite === undefined || options.playing === true
+        ? null
+        : options.favorite
+          ? "unfavorite"
+          : "favorite";
     case "dislike":
       return options.disliked === undefined ? null : options.disliked ? "removeDislike" : "dislike";
     case "remove":

@@ -174,12 +174,17 @@ export function MenuChoices({
   );
 }
 
+/** What a menu entry that draws its own label hands its row. */
+type EntryProps = Pick<MenuRowProps, "onPress" | "divider" | "accessibilityHint"> & {
+  action: MenuAction;
+};
+
 /**
  * The playing song's card's Sleep Timer entry: its label says how long a
  * running timer has left (`useSleepTimerEntryLabel`). The clock ticks in this
  * row alone, so the rest of the card isn't drawn again each second.
  */
-function SleepTimerRow(props: Omit<MenuRowProps, "label">) {
+function SleepTimerRow(props: EntryProps) {
   return <MenuRow {...props} label={useSleepTimerEntryLabel()} />;
 }
 
@@ -187,7 +192,7 @@ function SleepTimerRow(props: Omit<MenuRowProps, "label">) {
  * A collection's Shuffle entry, drawn as the shuffle kind chosen names it. Only a collection's
  * menu has one, so only it follows the saved kind (#1642).
  */
-function ShuffleRow(props: Omit<MenuRowProps, "label" | "icon">) {
+function ShuffleRow(props: EntryProps) {
   const shuffle = useShuffleControl();
   return <MenuRow {...props} icon={shuffle.icon} label={shuffle.label} />;
 }
