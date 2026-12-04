@@ -2,7 +2,8 @@ import { useScreenContent } from "@/lib/screenTiming";
 import { useLocalisation } from "@/localisation/localisation";
 import { LAYOUT_PAGES } from "@wave/core";
 import { router } from "@/lib/timingRouter";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "@/components/Text";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { Hairline } from "@/catalog/Hairline";
@@ -74,7 +75,7 @@ export default function LayoutSettingsScreen() {
           onValueChange={setKeepFindVisible}
         />
         <Hairline />
-        <Text className="mt-2 font-sans text-footnote text-secondary">
+        <Text variant="footnote" tone="secondary" className="mt-2">
           {strings.settings.theFindFieldStaysUnderThePages}
         </Text>
       </View>
