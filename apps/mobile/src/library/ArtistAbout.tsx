@@ -14,7 +14,7 @@ const FOLDED_LINES = 4;
 
 /**
  * An artist page's About (docs/spec.md, "YT Music artist page"): its heading
- * over a card with the artist's description, folded to its first lines until
+ * over the artist's description, flat on the page (#1691), folded to its first lines until
  * Show more is tapped (Show less folds it again; a text that fits has no
  * button), and under it the subscriber and view counts the page came with,
  * each left out when there's none. Which artists get one is Core's
@@ -39,10 +39,7 @@ function AboutCard({ about }: { about: ArtistPageAbout }) {
   return (
     <View>
       <SectionHead label={strings.library.about} />
-      <View
-        className="rounded-2xl bg-surface"
-        style={{ padding: CELL * 2, marginBottom: CELL * 2 }}
-      >
+      <View style={{ marginBottom: CELL * 2 }}>
         <View>
           <Text variant="body" numberOfLines={expanded ? undefined : FOLDED_LINES}>
             {about.description}

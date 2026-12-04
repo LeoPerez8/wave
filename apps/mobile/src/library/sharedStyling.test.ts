@@ -37,19 +37,14 @@ const areaFiles = AREA.flatMap(files)
  */
 const PICTURE_LETTERS = ["catalog/ArtistImage.tsx", "catalog/ExplicitBadge.tsx"];
 
-/** Boxed content cards, left for #1691 to take off the ground rather than to round by token. */
-const BOXED_CARDS = /className="rounded-2xl bg-surface"/;
-
-const offences = (pattern: RegExp, skip: readonly string[] = [], allowed?: RegExp): string[] =>
+const offences = (pattern: RegExp, skip: readonly string[] = []): string[] =>
   areaFiles
     .filter((path) => !skip.includes(path))
     .flatMap((path) =>
       readFileSync(join(src, path), "utf8")
         .split("\n")
         .flatMap((line, index) =>
-          pattern.test(line) && !(allowed?.test(line) ?? false)
-            ? [`${path}:${index + 1}: ${line.trim()}`]
-            : [],
+          pattern.test(line) ? [`${path}:${index + 1}: ${line.trim()}`] : [],
         ),
     );
 
@@ -76,11 +71,7 @@ test("no hand-set text size, weight or colour class in the Library area", () => 
 
 test("no literal radius, stroke or icon size in the Library area", () => {
   assert.deepEqual(
-    offences(
-      /[rR]adius: \d|\brounded-(sm|md|lg|xl|2xl|3xl|\[)|strokeWidth=\{\d|\bsize=\{\d+\}/,
-      [],
-      BOXED_CARDS,
-    ),
+    offences(/[rR]adius: \d|\brounded-(sm|md|lg|xl|2xl|3xl|\[)|strokeWidth=\{\d|\bsize=\{\d+\}/),
     [],
   );
 });

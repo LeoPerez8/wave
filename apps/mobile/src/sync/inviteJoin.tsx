@@ -3,7 +3,7 @@
  * screen, the sign-in prompt and the messages that keep someone out (`openInvite` decides which).
  * The token goes to the service only in a request body, and is never logged.
  */
-import { ICON, inviteToken, largeCoverRadius, type InviteJoinView } from "@wave/core";
+import { ICON, inviteToken, type InviteJoinView } from "@wave/core";
 import IconUsers from "@tabler/icons-react-native/IconUsers";
 import { View } from "react-native";
 
@@ -30,27 +30,17 @@ import { syncNow } from "./startSync";
 /** How long after Join the playlist is opened when a sync brings it. */
 const OPEN_WITHIN_MS = 60_000;
 
-/** The playlist's cover stand-in, and its glyph: decorative art, larger than a button's. */
-const PLACEHOLDER = CELL * 15;
+/** The playlist's stand-in: its glyph alone, no filled box (#1691), larger than a button's. */
 const PLACEHOLDER_GLYPH = CELL * 6;
 
 /** Mock screen 7: who invited, to which playlist, what joining allows, Join, Cancel, and who joins. */
 function JoinCard({ view, finish }: { view: InviteJoinView; finish: (join: boolean) => void }) {
-  const [fill, secondary] = useThemeColor(["fill", "secondary"]);
+  const secondary = useThemeColor("secondary");
   return (
     <>
       <CardEntries>
         <View className="items-center" style={{ gap: CELL, paddingTop: CELL * 2 }}>
-          <View
-            className="items-center justify-center"
-            style={{
-              width: PLACEHOLDER,
-              height: PLACEHOLDER,
-              borderRadius: largeCoverRadius(PLACEHOLDER),
-              backgroundColor: fill,
-              marginBottom: CELL,
-            }}
-          >
+          <View style={{ marginBottom: CELL }}>
             <IconUsers
               size={PLACEHOLDER_GLYPH}
               color={secondary}
