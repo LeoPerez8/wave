@@ -1,12 +1,12 @@
-import { DISABLED_COVER_OPACITY } from "@wave/core";
-import { Text, View } from "react-native";
+import { DISABLED_COVER_OPACITY, disabledTone } from "@wave/core";
+import { View } from "react-native";
 
 import { Artwork } from "@/catalog/Artwork";
 import { CheckCell } from "@/catalog/CheckCell";
 import { CELL, grid } from "@/catalog/grid";
 import { RankNumber } from "@/catalog/RankNumber";
+import { Text } from "@/components/Text";
 import { Press } from "@/motion/Press";
-import { DISABLED_TEXT } from "@/theme/disabled";
 
 type Props = {
   title: string;
@@ -62,11 +62,13 @@ export function ArtworkRow({
         <View className="flex-1">
           <Text
             numberOfLines={1}
-            className={`font-sans text-body font-medium ${unavailable ? DISABLED_TEXT : "text-foreground"}`}
+            variant="body"
+            weight={500}
+            tone={unavailable ? disabledTone("text") : "foreground"}
           >
             {title}
           </Text>
-          <Text numberOfLines={1} className="font-sans text-body text-secondary">
+          <Text numberOfLines={1} variant="body" tone="secondary">
             {detail}
           </Text>
         </View>
