@@ -1,19 +1,4 @@
 const { spawn } = require("node:child_process");
-const { watchFile, rmSync } = require("node:fs");
-const path = require("node:path");
-const { writeGalleryManifest } = require("./galleryManifest.cjs");
-
-const registry = path.join(__dirname, "../../src/canvas/scenarios.tsx");
-const destination = path.join(__dirname, "../../public/canvas/scenarios.json");
-writeGalleryManifest({ registry, destination });
-watchFile(registry, { persistent: false, interval: 500 }, () => {
-  try {
-    writeGalleryManifest({ registry, destination });
-  } catch (error) {
-    rmSync(destination, { force: true });
-    console.error(error);
-  }
-});
 
 // Supply the default once: passing a second --port to Expo can leave its port selection pending.
 const args = process.argv.slice(2);

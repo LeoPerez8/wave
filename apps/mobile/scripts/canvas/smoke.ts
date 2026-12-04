@@ -16,9 +16,9 @@ try {
     let scenarios: CanvasScenarioEntry[];
     try {
       await page.goto(`${server.url}/?db=empty`);
-      await page.waitForFunction(() => document.documentElement.dataset.canvasScenarios);
-      scenarios = await page.evaluate(() =>
-        JSON.parse(document.documentElement.dataset.canvasScenarios!),
+      await page.waitForFunction(() => document.documentElement.dataset.canvasManifest);
+      scenarios = await page.evaluate(
+        () => JSON.parse(document.documentElement.dataset.canvasManifest!).scenarios,
       );
       const registry = canvasScenarios(scenarios);
       if (!scenarios.length || !registry.ok) throw new Error("Empty or invalid canvas registry");

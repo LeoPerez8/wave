@@ -182,6 +182,30 @@ export interface CanvasScenarioEntry {
   readonly shows: string;
 }
 
+/** What a canvas page outside the app (the gallery, the smoke) needs to lay out its frames. */
+export interface CanvasManifest {
+  readonly scenarios: readonly CanvasScenarioEntry[];
+  readonly devices: Readonly<Record<CanvasDeviceName, CanvasDevice>>;
+  /** The variants a URL without them gets. */
+  readonly defaults: Omit<CanvasParams, "state" | "hold">;
+}
+
+/**
+ * The registry's [entries] and the canvas's devices and default variants, as
+ * plain data: the boot publishes it so pages outside the app read the compiled
+ * registry rather than a second list.
+ */
+export const canvasManifest = (entries: readonly CanvasScenarioEntry[]): CanvasManifest => {
+  const defaults = canvasParams("");
+  if (!defaults.ok) throw new Error("A bare canvas URL must parse.");
+  const { lang, theme, fontScale, device, db } = defaults.params;
+  return {
+    scenarios: entries.map(({ name, route, shows }) => ({ name, route, shows })),
+    devices: { s24plus: canvasDevice("s24plus"), xiaomi: canvasDevice("xiaomi") },
+    defaults: { lang, theme, fontScale, device, db },
+  };
+};
+
 export interface CanvasScenarioError {
   readonly name: string;
   readonly problem: "duplicate" | "name" | "route" | "shows";
