@@ -232,6 +232,9 @@ importers:
       '@types/sql.js':
         specifier: ^1.4.11
         version: 1.4.11
+      playwright:
+        specifier: 1.65.1
+        version: 1.65.1
       react-test-renderer:
         specifier: 19.3.0
         version: 19.3.0(react@19.3.0)
