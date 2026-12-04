@@ -1,21 +1,22 @@
 import { useScreenContent } from "@/lib/screenTiming";
 import { View } from "react-native";
-import { Text } from "@/components/Text";
 
-import { CatalogLine } from "@/catalog/CatalogLine";
-import { EntryRow } from "@/catalog/EntryRow";
 import {
   setTabScreensChoice,
   TAB_SCREENS_CHOICES,
   tabScreensChoiceWaits,
   useTabScreensChoice,
 } from "@/chrome/tabScreensChoice";
-import { Hairline } from "@/catalog/Hairline";
 import { exportAppLog, saveAppLog } from "@/log/appLog";
 import { WaveAppLog } from "@/native/waveAppLog";
 import { showToast } from "@/overlay/toast";
 import { ChoiceRow } from "@/settings/ChoiceRow";
-import { SettingsPageScreen } from "@/settings/SettingsPage";
+import {
+  SettingsPageRow,
+  SettingsPageScreen,
+  SettingsSectionHeading,
+  SettingsNote,
+} from "@/settings/SettingsPage";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 
 const exportLogs = (): void => {
@@ -52,8 +53,7 @@ function HiddenTabsSection() {
   const choice = useTabScreensChoice();
   return (
     <View>
-      <CatalogLine className="mb-2">{text.hiddenTabs}</CatalogLine>
-      <Hairline />
+      <SettingsSectionHeading>{text.hiddenTabs}</SettingsSectionHeading>
       <View accessibilityRole="radiogroup" accessibilityLabel={text.hiddenTabs}>
         {TAB_SCREENS_CHOICES.map((each) => (
           <ChoiceRow
@@ -65,9 +65,9 @@ function HiddenTabsSection() {
           />
         ))}
       </View>
-      <Text variant="footnote" tone="secondary" className="mt-2">
+      <SettingsNote>
         {tabScreensChoiceWaits(choice) ? text.appliesOnRestart : text.tabsNote}
-      </Text>
+      </SettingsNote>
     </View>
   );
 }
@@ -83,22 +83,20 @@ export default function DeveloperSettingsScreen() {
   return (
     <SettingsPageScreen page="developer">
       <View>
-        <Hairline />
-        <EntryRow label={strings.settings.saveLogs} onPress={saveLogs} />
-        <EntryRow label={text.exportLogs} onPress={exportLogs} />
-        <Text variant="footnote" tone="secondary" className="mt-2">
-          {text.logsNote}
-        </Text>
+        <SettingsSectionHeading>{strings.settings.developerLogsHead}</SettingsSectionHeading>
+        <SettingsPageRow title={strings.settings.saveLogs} summary={null} onPress={saveLogs} />
+        <SettingsPageRow title={text.exportLogs} summary={null} onPress={exportLogs} />
+        <SettingsNote>{text.logsNote}</SettingsNote>
       </View>
       <HiddenTabsSection />
       {__DEV__ && WaveAppLog !== null && (
         <View>
-          <Hairline />
-          <EntryRow label={text.crash} destructive onPress={() => WaveAppLog?.crash()} />
-          <EntryRow label={text.freezeJs} onPress={stallJsThread} />
-          <Text variant="footnote" tone="secondary" className="mt-2">
-            {text.debugNote}
-          </Text>
+          <SettingsSectionHeading>
+            {strings.settings.developerDiagnosticsHead}
+          </SettingsSectionHeading>
+          <SettingsPageRow title={text.crash} summary={null} onPress={() => WaveAppLog?.crash()} />
+          <SettingsPageRow title={text.freezeJs} summary={null} onPress={stallJsThread} />
+          <SettingsNote>{text.debugNote}</SettingsNote>
         </View>
       )}
     </SettingsPageScreen>

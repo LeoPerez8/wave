@@ -1,12 +1,15 @@
-import { Text } from "@/components/Text";
+import {
+  SECTION_GAP,
+  SettingsActionRow,
+  SettingsSectionHeading,
+  SettingsNote,
+} from "@/settings/SettingsPage";
 import { useLocalisation } from "@/localisation/localisation";
 import { currentLocalisation } from "@/localisation/localisation";
 import { View } from "react-native";
 
-import { CatalogLine } from "@/catalog/CatalogLine";
 import { Hairline } from "@/catalog/Hairline";
 import { SettingsSwitch } from "@/components/SettingsSwitch";
-import { TextButton } from "@/components/TextButton";
 import { useArtistPhotoCount } from "@/library/artistPhotos";
 import {
   clearArtistPhotoCache,
@@ -43,23 +46,21 @@ export function ArtistPhotosSettingsSection() {
 
   return (
     <View>
-      <CatalogLine className="mb-2">{strings.settings.artistPhotos}</CatalogLine>
-      <Hairline />
+      <SettingsSectionHeading>{strings.settings.artistPhotos}</SettingsSectionHeading>
       <SettingsSwitch
         label={strings.settings.downloadArtistPhotos}
         value={enabled}
         onValueChange={setDownloads}
       />
       <Hairline />
-      <Text variant="footnote" tone="secondary" className="mt-2">
-        {strings.settings.waveLooksUpAPhotoOfEach}
-      </Text>
-      <View className="mt-4 items-start">
-        <TextButton
+      <SettingsNote>{strings.settings.waveLooksUpAPhotoOfEach}</SettingsNote>
+      <View style={{ marginTop: SECTION_GAP }}>
+        <SettingsActionRow
           label={strings.settings.clearArtistPhotosText}
-          tone="destructive"
           disabled={count === 0}
+          destructive
           onPress={() => void confirmClear(count)}
+          note={strings.settings.clearArtistPhotosNote}
         />
       </View>
     </View>

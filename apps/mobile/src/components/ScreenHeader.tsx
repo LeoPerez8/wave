@@ -9,13 +9,13 @@ import { usePageGradient } from "@/settings/pageGradient";
 
 import { CompactTitle } from "./CompactTitle";
 import { IconButton } from "./IconButton";
-import { TitlePress, type TitleLongPress } from "./TitleLongPress";
+import { TitleMenuButton, TitlePress, type TitleLongPress } from "./TitleLongPress";
 
 /**
  * The header of a pushed screen: back, then the title in the same quiet voice.
  * Screens that set their title in their content (an album under its cover) omit it.
  * Given [titleLongPress], a long press on the title opens the screen's options
- * next to it, as on a large title. [onTitlePress] handles taps and accessibility activation.
+ * next to it, and a ⋯ at the end of its line opens them too, as on a large title. [onTitlePress] handles taps and accessibility activation.
  * Inside a `CompactTitleFrame`, the page's title appears beside Back once scrolled past.
  * With the page-top gradient on it has no ground of its own, so the tint shows behind it.
  */
@@ -43,8 +43,10 @@ export function ScreenHeader({
       </View>
       {title !== undefined && (
         <View
-          // A title that takes a long press hugs its text, so its highlight does too.
-          className={titleLongPress === undefined ? undefined : "items-start"}
+          // A title that takes a long press hugs its text, so its highlight does too, and its ⋯ ends the line.
+          className={
+            titleLongPress === undefined ? undefined : "flex-row items-center justify-between"
+          }
           style={{ paddingHorizontal: grid.margin, paddingBottom: 16 }}
         >
           <TitlePress titleLongPress={titleLongPress}>
@@ -66,6 +68,7 @@ export function ScreenHeader({
               {title}
             </Text>
           </TitlePress>
+          <TitleMenuButton titleLongPress={titleLongPress} />
         </View>
       )}
     </View>

@@ -7,7 +7,6 @@ import {
 import { memo } from "react";
 import { View } from "react-native";
 
-import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL } from "@/catalog/grid";
 import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
@@ -15,7 +14,7 @@ import { Hairline } from "@/catalog/Hairline";
 import { TextButton } from "@/components/TextButton";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import { DownloadSongRow } from "@/settings/DownloadSongRow";
-import { SECTION_GAP } from "@/settings/SettingsPage";
+import { SECTION_GAP, SettingsSectionHeading } from "@/settings/SettingsPage";
 import { clearFailedDownloads, retryFailedDownloads } from "@/ytmusic/YtDownloads";
 
 /**
@@ -41,7 +40,7 @@ export const FailedSectionHeader = memo(function FailedSectionHeader({
   const { strings } = useLocalisation();
   return (
     <View style={{ marginTop: SECTION_GAP }}>
-      <CatalogLine className="mb-2">{row.line}</CatalogLine>
+      <SettingsSectionHeading>{row.line}</SettingsSectionHeading>
       <View className="flex-row items-center" style={{ gap: CELL * 3 }}>
         <TextButton
           label={strings.settings.retryAll}

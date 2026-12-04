@@ -61,6 +61,7 @@ test("tapping a switch row's label toggles it", () => {
   act(() => off.unmount());
   const on = drawn({ label: "Crossfade", value: true, onValueChange: (v) => changes.push(v) });
   tap(label(on));
+  assert.match(label(on).props.className, /text-body/);
   act(() => on.unmount());
   assert.deepEqual(changes, [true, false]);
 });

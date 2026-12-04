@@ -25,15 +25,16 @@ import { useRenderCount } from "@/perf/perf";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { WaveMark } from "./WaveMark";
-import { TitlePress, type TitleLongPress } from "./TitleLongPress";
+import { TitleMenuButton, TitlePress, type TitleLongPress } from "./TitleLongPress";
+import { titleLineControls } from "./titleMenu";
 
 type Props = {
   title: string;
   /** Draws Wave's two waves before the title (Home's). */
   waves?: boolean | undefined;
-  /** A single trailing control on the title line (e.g. Settings). */
+  /** A single trailing control on the title line, after the title's ⋯ when it has one. */
   action?: ReactNode;
-  /** What a long press on the title opens: the screen's options. */
+  /** What a long press on the title, and the ⋯ it brings, open: the screen's options. */
   titleLongPress?: TitleLongPress | undefined;
   children?: ReactNode;
   /** Pull to refresh (a `RefreshControl`). */
@@ -47,7 +48,7 @@ const LARGE_TITLE = { fontSize: 26, lineHeight: 32 } as const;
 const TITLE_CLASS = "font-sans text-large-title font-light text-foreground";
 const TITLE_STYLE = { letterSpacing: -0.6 } as const;
 
-/** The width a title line's trailing control takes: an `IconButton`'s 48dp target. */
+/** The width each of a title line's trailing controls takes: an `IconButton`'s 48dp target. */
 const ACTION_WIDTH = 48;
 
 /**
@@ -116,7 +117,7 @@ function WavesTitle({ title, room }: { title: string; room: number }) {
 /**
  * A tab screen's quiet large title, with at most one trailing control on its
  * line. Given [titleLongPress], a long press on the title opens the screen's
- * options next to it. With [waves], Wave's two waves lead the title.
+ * options next to it, and a ⋯ before [action] opens them too. With [waves], Wave's two waves lead the title.
  */
 export function LargeTitle({
   title,
@@ -139,7 +140,11 @@ export function LargeTitle({
         {waves ? (
           <WavesTitle
             title={title}
-            room={window.width - 2 * grid.margin - (action === undefined ? 0 : ACTION_WIDTH)}
+            room={
+              window.width -
+              2 * grid.margin -
+              titleLineControls({ titleLongPress, action }) * ACTION_WIDTH
+            }
           />
         ) : (
           <Text accessibilityRole="header" className={TITLE_CLASS} style={TITLE_STYLE}>
@@ -147,7 +152,14 @@ export function LargeTitle({
           </Text>
         )}
       </TitlePress>
-      {action}
+      {titleLongPress === undefined ? (
+        action
+      ) : (
+        <View className="flex-row items-center">
+          <TitleMenuButton titleLongPress={titleLongPress} />
+          {action}
+        </View>
+      )}
     </View>
   );
 }

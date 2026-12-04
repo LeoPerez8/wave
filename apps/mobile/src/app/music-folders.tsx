@@ -1,3 +1,4 @@
+import { SettingsActionRow, SettingsSectionHeading } from "@/settings/SettingsPage";
 import { currentLocalisation } from "@/localisation/localisation";
 import { useLocalisation } from "@/localisation/localisation";
 import { useScreenContent } from "@/lib/screenTiming";
@@ -7,13 +8,11 @@ import { ScrollView, View } from "react-native";
 import { Text } from "@/components/Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { IconButton } from "@/components/IconButton";
 import { ScanProgressBanner } from "@/components/ScanProgressBanner";
 import { ScreenHeader } from "@/components/ScreenHeader";
-import { TextButton } from "@/components/TextButton";
 import { useLoadedExcludedFolders, useLoadedScanRoots, useScanStatus } from "@/library/hooks";
 import { promptForExcludedFolder } from "@/library/promptForExcludedFolder";
 import { promptForMusicFolder } from "@/library/promptForMusicFolder";
@@ -64,11 +63,11 @@ function FolderRow({ path, detail, removeLabel, removable, onRemove }: FolderRow
           <Text variant="body" weight={500}>
             {label.name}
           </Text>
-          <Text variant="body" tone="secondary">
+          <Text variant="footnote" tone="secondary">
             {where || path}
           </Text>
           {detail !== undefined && (
-            <Text variant="subheadline" tone="secondary" style={{ fontVariant: ["tabular-nums"] }}>
+            <Text variant="footnote" tone="secondary" tabular>
               {detail}
             </Text>
           )}
@@ -139,8 +138,7 @@ function FolderLists({
   const { strings } = useLocalisation();
   return (
     <>
-      <CatalogLine className="mb-2">{strings.settings.waveShowsSongsFrom}</CatalogLine>
-      <Hairline />
+      <SettingsSectionHeading>{strings.settings.waveShowsSongsFrom}</SettingsSectionHeading>
       {roots.map((root) => (
         <FolderRow
           key={root.path}
@@ -153,19 +151,17 @@ function FolderLists({
           onRemove={() => void confirmRemove(root.path, describeFolder(root.path, strings).name)}
         />
       ))}
-      <View className="items-start">
-        <TextButton
-          label={strings.settings.addFolder}
-          disabled={scanning}
-          onPress={() => void promptForMusicFolder()}
-        />
-      </View>
-      <Text variant="footnote" tone="secondary">
-        {strings.settings.everyFolderInsideTheseIsIncludedWave}
-      </Text>
+      <SettingsActionRow
+        label={strings.settings.addFolder}
+        disabled={scanning}
+        leadingHairline={roots.length > 0}
+        onPress={() => void promptForMusicFolder()}
+        note={strings.settings.everyFolderInsideTheseIsIncludedWave}
+      />
 
-      <CatalogLine className="mb-2 mt-12">{strings.settings.waveIgnores}</CatalogLine>
-      <Hairline />
+      <SettingsSectionHeading className="mt-10">
+        {strings.settings.waveIgnores}
+      </SettingsSectionHeading>
       {excluded.map((path) => (
         <FolderRow
           key={path}
@@ -177,16 +173,13 @@ function FolderLists({
           }}
         />
       ))}
-      <View className="items-start">
-        <TextButton
-          label={strings.settings.excludeFolder}
-          disabled={scanning}
-          onPress={() => void promptForExcludedFolder()}
-        />
-      </View>
-      <Text variant="footnote" tone="secondary">
-        {strings.settings.songsInExcludedFoldersAndTheFolders}
-      </Text>
+      <SettingsActionRow
+        label={strings.settings.excludeFolder}
+        disabled={scanning}
+        leadingHairline={excluded.length > 0}
+        onPress={() => void promptForExcludedFolder()}
+        note={strings.settings.songsInExcludedFoldersAndTheFolders}
+      />
     </>
   );
 }

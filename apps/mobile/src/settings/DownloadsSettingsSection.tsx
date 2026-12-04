@@ -1,3 +1,4 @@
+import { SECTION_GAP, SettingsNote, SettingsSectionHeading } from "@/settings/SettingsPage";
 import { qualityDirection, type QualityDirection } from "@wave/core";
 import * as Effect from "effect/Effect";
 import { useEffect, useState } from "react";
@@ -5,7 +6,6 @@ import { View } from "react-native";
 
 import { Hairline } from "@/catalog/Hairline";
 import { SettingsSwitch } from "@/components/SettingsSwitch";
-import { Text } from "@/components/Text";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import { WaveSoulseek, soulseekErrorCode, type SoulseekSession } from "@/native/waveSoulseek";
 
@@ -105,7 +105,7 @@ export function DownloadsSettingsSection() {
 
   return (
     <View>
-      <Hairline />
+      <SettingsSectionHeading>{strings.settings.downloadSourceHead}</SettingsSectionHeading>
       <SettingsSwitch
         label={strings.settings.downloadInBestQuality}
         value={asked ?? session.status !== "off"}
@@ -120,14 +120,8 @@ export function DownloadsSettingsSection() {
           onPress={() => offer(replacement.direction)}
         />
       )}
-      <Text variant="footnote" tone="secondary" className="mt-2">
-        {strings.settings.bestQualityIsMP3320KbpsFrom}
-      </Text>
-      {message !== null && (
-        <Text accessibilityLiveRegion="polite" variant="footnote" tone="secondary" className="mt-2">
-          {message}
-        </Text>
-      )}
+      <SettingsNote>{strings.settings.bestQualityIsMP3320KbpsFrom}</SettingsNote>
+      {message !== null && <SettingsNote accessibilityLiveRegion="polite">{message}</SettingsNote>}
       <WifiOnlySwitch />
     </View>
   );
@@ -141,17 +135,15 @@ function WifiOnlySwitch() {
   const { strings } = useLocalisation();
   const on = useDownloadWifiOnly();
   return (
-    <View className="mt-4">
-      <Hairline />
+    <View style={{ marginTop: SECTION_GAP }}>
+      <SettingsSectionHeading>{strings.settings.downloadNetworkHead}</SettingsSectionHeading>
       <SettingsSwitch
         label={strings.settings.downloadOnlyOnWifi}
         value={on}
         onValueChange={setDownloadWifiOnly}
       />
       <Hairline />
-      <Text variant="footnote" tone="secondary" className="mt-2">
-        {strings.settings.downloadOnlyOnWifiFootnote}
-      </Text>
+      <SettingsNote>{strings.settings.downloadOnlyOnWifiFootnote}</SettingsNote>
     </View>
   );
 }
