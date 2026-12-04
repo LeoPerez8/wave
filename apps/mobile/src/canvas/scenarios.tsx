@@ -10,9 +10,7 @@ import {
   type CanvasTargetRule,
 } from "@wave/core";
 import type { AlbumRow, ArtistRow, PlaylistRow, SongRow } from "@wave/client";
-import * as Effect from "effect/Effect";
-import { LibraryStore } from "@/library/LibraryStore";
-import { appRuntime } from "@/library/runtime";
+import { readLibrary as read } from "./libraryRead";
 import { openAlbumActions, openTrackActions } from "@/playback/ActionsMenu";
 import { queueState } from "@/playback/Queue";
 import { openSortMenu } from "@/library/SongSortButton";
@@ -26,12 +24,36 @@ import { router } from "expo-router";
 import { grid } from "@/catalog/grid";
 import { SCREEN_SCENARIOS } from "./screenScenarios";
 
-type Target = SongRow | AlbumRow | ArtistRow | PlaylistRow;
-
-export interface CanvasScenario extends CanvasScenarioEntry {
-  readonly target: CanvasTargetRule | null;
-  readonly open: (target: Target | null) => Promise<void>;
+/** The Library row each target rule picks; a rule without its row type fails to compile. */
+interface TargetRows {
+  readonly song: SongRow;
+  readonly "lyrics-song": SongRow;
+  readonly "plain-song": SongRow;
+  readonly "longest-title-song": SongRow;
+  readonly "playing-song": SongRow;
+  readonly "favorite-song": SongRow;
+  readonly album: AlbumRow;
+  readonly playlist: PlaylistRow;
+  readonly artist: ArtistRow;
 }
+
+type Target = TargetRows[CanvasTargetRule];
+
+/** A scenario on a route as it is, with nothing picked from the Library. */
+export interface UntargetedScenario extends CanvasScenarioEntry {
+  readonly target: null;
+  readonly open: () => Promise<void>;
+}
+
+/** Each targeted scenario's opener receives the row its own rule picks. */
+type TargetedScenarios = {
+  readonly [Rule in CanvasTargetRule]: CanvasScenarioEntry & {
+    readonly target: Rule;
+    readonly open: (target: TargetRows[Rule]) => Promise<void>;
+  };
+};
+
+export type CanvasScenario = UntargetedScenario | TargetedScenarios[CanvasTargetRule];
 
 /** Every scenario uses the real route and the same openers as its controls. */
 export const CANVAS_SCENARIOS: readonly CanvasScenario[] = [
@@ -41,22 +63,21 @@ export const CANVAS_SCENARIOS: readonly CanvasScenario[] = [
     shows: "A plain song's menu over its measured row in Songs.",
     route: "/library/songs",
     target: "plain-song",
-    open: (target) => openSong(target as SongRow),
+    open: (song) => openSong(song),
   },
   {
     name: "song-card-open-long-title",
     shows: "The longest song title, truncated in its row, with its menu open.",
     route: "/library/songs",
     target: "longest-title-song",
-    open: (target) => openSong(target as SongRow),
+    open: (song) => openSong(song),
   },
   {
     name: "album-card-open",
     shows: "The album with the most songs, with its menu over its measured tile.",
     route: "/library/albums",
     target: "album",
-    open: async (target) => {
-      const album = target as AlbumRow;
+    open: async (album) => {
       const element = await findItem(album.title, album.albumArtist);
       await anchored(element, () => openAlbumActions(album, { onSelect: () => {} }));
     },
@@ -115,7 +136,7 @@ export const CANVAS_SCENARIOS: readonly CanvasScenario[] = [
     route: "/search",
     target: "longest-title-song",
     open: async (target) => {
-      openSearch((target as SongRow).title);
+      openSearch(target.title);
       (await searchField()).blur();
     },
   },
@@ -125,7 +146,7 @@ export const CANVAS_SCENARIOS: readonly CanvasScenario[] = [
     route: "/search",
     target: "longest-title-song",
     open: async (target) => {
-      openSearch((target as SongRow).title);
+      openSearch(target.title);
       (await searchField()).focus();
     },
   },
@@ -225,13 +246,11 @@ const anchored = async (element: HTMLElement, open: () => void): Promise<void> =
   runPressedAt({ left: x, top: y, right: x + width, bottom: y + height }, open);
 };
 
-const read = <A,>(
-  select: (
-    store: LibraryStore["Service"],
-  ) => import("effect/Effect").Effect<A, import("@/library/LibraryStore").LibraryStoreError>,
-) => appRuntime.runPromise(Effect.flatMap(LibraryStore, select));
-
-const targetFor = async (rule: CanvasTargetRule): Promise<Target | null> => {
+const targetFor = async <Rule extends CanvasTargetRule>(
+  wanted: Rule,
+): Promise<TargetRows[Rule] | null> => {
+  // Widened so the branches below narrow it.
+  const rule: CanvasTargetRule = wanted;
   let targets: readonly Target[];
   let rows: CanvasRow[];
   if (rule === "album" || rule === "artist" || rule === "playlist") {
@@ -266,7 +285,9 @@ const targetFor = async (rule: CanvasTargetRule): Promise<Target | null> => {
     }));
   }
   const picked = canvasTarget(rule, rows);
-  return targets.find((target) => String(target.id) === picked?.id) ?? null;
+  // The one place a rule meets its rows: the branches above list TargetRows[rule]'s kind.
+  return (targets.find((target) => String(target.id) === picked?.id) ?? null) as
+    TargetRows[Rule] | null;
 };
 
 const openSong = async (song: SongRow): Promise<void> => {
@@ -295,7 +316,13 @@ export const runCanvasScenario = async (
   }
   // Held reads show the route's loading state; a scenario must never unblock them.
   if (params.hold === "reads") return;
-  const target = scenario.target === null ? null : await targetFor(scenario.target);
-  if (scenario.target !== null && target === null) return;
-  await scenario.open(target);
+  if (scenario.target === null) await scenario.open();
+  else await openTargeted(scenario);
+};
+
+const openTargeted = async <Rule extends CanvasTargetRule>(
+  scenario: TargetedScenarios[Rule],
+): Promise<void> => {
+  const target = await targetFor(scenario.target);
+  if (target !== null) await scenario.open(target);
 };
