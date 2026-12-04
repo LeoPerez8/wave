@@ -7,6 +7,7 @@ import {
   type RowMenuAction,
   type RowSwipeSide,
   MOTION_MS,
+  ICON,
 } from "@wave/core";
 import * as Haptics from "expo-haptics";
 import {
@@ -18,12 +19,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import {
-  Text,
-  View,
-  type AccessibilityActionEvent,
-  type AccessibilityActionInfo,
-} from "react-native";
+import { View, type AccessibilityActionEvent, type AccessibilityActionInfo } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, {
   type SharedValue,
@@ -36,6 +32,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
+import { Text } from "@/components/Text";
 import { useBounceSpring } from "@/motion/bounce";
 import { heldTouchFree } from "@/motion/heldTouchFree";
 import { handleSwipeSlop } from "@/motion/handleHold";
@@ -123,18 +120,13 @@ function Uncovered({
   const tone = swipeActionTone(action.action);
   const colour = useThemeColor(tone);
   const Icon = ACTION_ICONS[action.action];
-  const textClass = {
-    accent: "text-accent",
-    highlight: "text-highlight",
-    destructive: "text-destructive",
-  }[tone];
   return (
     <View
       className={`absolute inset-0 flex-row items-center ${clear ? "" : "bg-fill"} ${edge === "start" ? "justify-start" : "justify-end"}`}
       style={{ gap: CELL, paddingHorizontal: CELL * 2 }}
     >
-      <Icon size={20} color={colour} strokeWidth={1.5} />
-      <Text numberOfLines={1} className={`font-sans text-body font-medium ${textClass}`}>
+      <Icon size={ICON.settings.size} color={colour} strokeWidth={ICON.button.stroke} />
+      <Text variant="body" weight={500} tone={tone} numberOfLines={1}>
         {action.label}
       </Text>
     </View>
@@ -196,7 +188,7 @@ function BackdropSide({ action, edge }: { action: SwipeSide; edge: "start" | "en
       className={`absolute bottom-0 top-0 w-1/2 flex-row items-center bg-fill ${edge === "start" ? "left-0 justify-start" : "right-0 justify-end"}`}
       style={{ paddingHorizontal: CELL * 2 }}
     >
-      <Icon size={20} color={colour} strokeWidth={1.5} />
+      <Icon size={ICON.settings.size} color={colour} strokeWidth={ICON.button.stroke} />
     </View>
   );
 }

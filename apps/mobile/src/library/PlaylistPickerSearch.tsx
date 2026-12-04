@@ -5,6 +5,7 @@ import { TextInput, View } from "react-native";
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL } from "@/catalog/grid";
 import { IconButton } from "@/components/IconButton";
+import { textStyle } from "@/components/textVariants";
 import { useLocalisation } from "@/localisation/localisation";
 import { useThemeColor } from "@/theme/useThemeColor";
 
@@ -13,6 +14,9 @@ import { usePlaylistPickerSearch } from "./usePlaylistPickerSearch";
 export { usePlaylistPickerSearch };
 
 type Search = ReturnType<typeof usePlaylistPickerSearch>;
+
+/** The field's text: the body role in ink. */
+const FIELD = textStyle("body").className;
 
 /** Search replaces the heading in the same line. */
 export function PlaylistPickerHeading({ search }: { search: Search }) {
@@ -35,7 +39,7 @@ export function PlaylistPickerHeading({ search }: { search: Search }) {
           autoCorrect={false}
           returnKeyType="search"
           submitBehavior="submit"
-          className="flex-1 font-sans text-body text-foreground"
+          className={`flex-1 ${FIELD}`}
           style={{ padding: 0, minWidth: 0 }}
         />
       ) : (

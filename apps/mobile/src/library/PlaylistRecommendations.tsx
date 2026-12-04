@@ -8,7 +8,9 @@ import {
   MOTION_MS,
 } from "@wave/core";
 import { useCallback, useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
-import { AccessibilityInfo, Text, View } from "react-native";
+import { AccessibilityInfo, View } from "react-native";
+
+import { Text } from "@/components/Text";
 import Animated, {
   FadeIn,
   LayoutAnimationConfig,
@@ -324,8 +326,10 @@ export function PlaylistRecommendations({
             style={{ height: grid.row, gap: CELL * 2 }}
           >
             <Text
+              variant="subheadline"
+              tone="secondary"
+              className="flex-1"
               accessibilityLiveRegion="polite"
-              className="flex-1 font-sans text-subheadline text-secondary"
             >
               {text.savedButNoAnother}
             </Text>
@@ -375,15 +379,12 @@ export function PlaylistRecommendations({
         </LayoutAnimationConfig>
       )}
       {(state.error === "save" || state.error === "load") && (
-        <Text
-          accessibilityLiveRegion="polite"
-          className="font-sans text-subheadline text-secondary"
-        >
+        <Text variant="subheadline" tone="secondary" accessibilityLiveRegion="polite">
           {state.error === "save" ? text.couldntSaveChoice : text.couldntLoadRecommendations}
         </Text>
       )}
       {!state.loading && state.error === null && shownSlots.length === 0 && (
-        <Text className="font-sans text-subheadline text-secondary">
+        <Text variant="subheadline" tone="secondary">
           {items.length === 0 ? text.addSongsForRecommendations : text.noMoreMatching}
         </Text>
       )}

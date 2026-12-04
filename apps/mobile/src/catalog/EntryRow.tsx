@@ -1,4 +1,4 @@
-import { formatNumber } from "@wave/core";
+import { ICON, formatNumber } from "@wave/core";
 import { useLocalisation } from "@/localisation/localisation";
 import IconCheck from "@tabler/icons-react-native/IconCheck";
 import { View } from "react-native";
@@ -78,7 +78,7 @@ export function EntryRow({
           {line !== undefined && <EntryLine text={line} shown={lineShown} />}
         </View>
         {selected ? (
-          <IconCheck size={22} color={accent} strokeWidth={1.75} />
+          <IconCheck size={ICON.menu.size} color={accent} strokeWidth={ICON.menu.stroke} />
         ) : (
           <Text variant="subheadline" tone="secondary" tabular>
             {count === undefined ? "" : formatNumber(language, count)}

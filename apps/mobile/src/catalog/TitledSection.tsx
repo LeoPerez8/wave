@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+
+import { Text } from "@/components/Text";
 
 import { TextButton } from "@/components/TextButton";
 
@@ -38,9 +40,10 @@ export function TitledSection({
           <CatalogLine className="shrink">{title}</CatalogLine>
           {status !== undefined && (
             <Text
+              variant="footnote"
+              tone="secondary"
               numberOfLines={1}
               accessibilityLiveRegion="polite"
-              className="font-sans text-footnote text-secondary"
             >
               {status}
             </Text>

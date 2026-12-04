@@ -1,11 +1,12 @@
 import IconStack2 from "@tabler/icons-react-native/IconStack2";
 import IconWorld from "@tabler/icons-react-native/IconWorld";
-import type { Catalogue, OnlineToggleForm, YtPick } from "@wave/core";
+import { fullRadius, ICON, type Catalogue, type OnlineToggleForm, type YtPick } from "@wave/core";
 import { useMemo, useRef, type ComponentRef, type ComponentType, type RefObject } from "react";
-import { Text, View, type LayoutChangeEvent } from "react-native";
+import { View, type LayoutChangeEvent } from "react-native";
 
 import { CELL, widthOf } from "@/catalog/grid";
 import type { LineToggle } from "@/catalog/PlayShuffle";
+import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
 import { Press } from "@/motion/Press";
 import { openSearchOnlineChoices } from "@/settings/searchOnline";
@@ -21,8 +22,9 @@ const TARGET = CELL * 6;
 const SLOP = (TARGET - HEIGHT) / 2;
 /** The inset of the selected segment's pill inside the track. */
 const INSET = 2;
-const RADIUS = HEIGHT / 2;
-const SEGMENT_RADIUS = RADIUS - INSET;
+const PILL_RADIUS = fullRadius(HEIGHT);
+const SEGMENT_RADIUS = PILL_RADIUS - INSET;
+/** A segment glyph, sized to sit on its Subheadline label. */
 const GLYPH = 18;
 
 const segments = ({
@@ -71,7 +73,7 @@ export function OnlineToggle({ selected, onPick, form, onLongPress }: Props) {
         ref={pill}
         collapsable={false}
         className="absolute left-0 right-0 bg-fill"
-        style={{ top: SLOP, bottom: SLOP, borderRadius: RADIUS }}
+        style={{ top: SLOP, bottom: SLOP, borderRadius: PILL_RADIUS }}
       />
       {segments(strings).map((segment) => (
         <Segment
@@ -119,7 +121,7 @@ function Segment({
       accessibilityState={{ checked: selected, selected }}
       onPress={onPress}
       onLongPress={onLongPress}
-      highlightAs={{ view: pill, radius: RADIUS }}
+      highlightAs={{ view: pill, radius: PILL_RADIUS }}
       haptic="selection"
       depth={0.1}
       className="justify-center"
@@ -162,13 +164,13 @@ function SegmentFace({
   const ink = useThemeColor(selected ? "on-accent" : "secondary");
   return (
     <>
-      <Icon size={GLYPH} color={ink} strokeWidth={1.75} />
+      <Icon size={GLYPH} color={ink} strokeWidth={ICON.settings.stroke} />
       {form === "labelled" && (
         <Text
+          variant="subheadline"
+          weight={500}
+          tone={selected ? "onAccent" : "secondary"}
           numberOfLines={1}
-          className={`font-sans text-subheadline font-semibold ${
-            selected ? "text-on-accent" : "text-secondary"
-          }`}
         >
           {label}
         </Text>

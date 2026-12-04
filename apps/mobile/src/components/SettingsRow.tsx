@@ -1,0 +1,100 @@
+import { disabledTone } from "@wave/core";
+import type { ReactNode } from "react";
+import { View } from "react-native";
+
+import { grid } from "@/catalog/grid";
+
+import { Text } from "./Text";
+
+type Props = {
+  label: string;
+  /** Under the label, in the secondary tone; it wraps unless `lineLines` caps it. */
+  line?: string | null | undefined;
+  lineLines?: number;
+  /** Kept from screen readers, for a row that reads its line another way (as a hint). */
+  lineHidden?: boolean;
+  /** Space between the label and its line. */
+  lineGap?: number;
+  /** Beside the label, on its baseline: a slider's current value. Wraps under it when long. */
+  value?: string;
+  /** Before the label: a page's glyph, a swipe direction's arrow. */
+  leading?: ReactNode;
+  /** After the label: a switch, a choice's check. */
+  trailing?: ReactNode;
+  /** The label in Core's disabled tone: an unavailable row. */
+  dimmed?: boolean;
+  /** In a card: the label at body size and no row height of its own. */
+  compact?: boolean;
+  /** Top and bottom inset. */
+  padding?: number | { top: number; bottom: number };
+  /** Space between leading, label and trailing. */
+  gap?: number;
+};
+
+/**
+ * The label row every Settings row is drawn on (#1681): an optional leading mark,
+ * the label with its line or value, and an optional trailing control. It is at
+ * least a row tall, and large text grows it rather than clipping the label.
+ * It draws only; the row around it owns the press and what screen readers hear.
+ */
+export function SettingsRow({
+  label,
+  line,
+  lineLines,
+  lineHidden = false,
+  lineGap = 0,
+  value,
+  leading,
+  trailing,
+  dimmed = false,
+  compact = false,
+  padding = 0,
+  gap = 0,
+}: Props) {
+  const inset =
+    typeof padding === "number"
+      ? { paddingVertical: padding }
+      : { paddingTop: padding.top, paddingBottom: padding.bottom };
+  const title = (
+    <Text
+      variant={compact ? "body" : "title3"}
+      weight={400}
+      tone={dimmed ? disabledTone("text") : "foreground"}
+      className={value === undefined ? undefined : "max-w-full"}
+    >
+      {label}
+    </Text>
+  );
+  return (
+    <View
+      className="flex-row items-center"
+      style={{ minHeight: compact || value !== undefined ? undefined : grid.row, gap, ...inset }}
+    >
+      {leading}
+      <View className="flex-1 justify-center">
+        {value === undefined ? (
+          title
+        ) : (
+          <View className="flex-row flex-wrap items-baseline justify-between gap-x-2">
+            {title}
+            <Text variant="body" weight={500} tone="secondary" tabular className="max-w-full">
+              {value}
+            </Text>
+          </View>
+        )}
+        {line != null && (
+          <Text
+            variant="subheadline"
+            tone="secondary"
+            numberOfLines={lineLines}
+            importantForAccessibility={lineHidden ? "no" : undefined}
+            style={lineGap === 0 ? undefined : { paddingTop: lineGap }}
+          >
+            {line}
+          </Text>
+        )}
+      </View>
+      {trailing}
+    </View>
+  );
+}

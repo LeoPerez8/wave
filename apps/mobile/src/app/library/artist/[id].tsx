@@ -19,7 +19,9 @@ import {
 import type { LegendListRef } from "@legendapp/list/react-native";
 import { useLocalSearchParams } from "expo-router";
 import { useCallback, useMemo, useRef } from "react";
-import { Text, useWindowDimensions, View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
+
+import { Text } from "@/components/Text";
 
 import { ArtistImage } from "@/catalog/ArtistImage";
 import { SECTION_HEAD, SectionHead } from "@/catalog/CatalogLine";
@@ -309,12 +311,7 @@ function ArtistSongsHead({ artist }: { artist: ArtistRow }) {
   return (
     <View style={{ paddingTop: CELL, paddingBottom: CELL }}>
       <CompactTitleMark>
-        <Text
-          accessibilityRole="header"
-          numberOfLines={2}
-          className="font-sans text-title1 font-light text-foreground"
-          style={{ letterSpacing: -0.4 }}
-        >
+        <Text variant="title1" accessibilityRole="header" numberOfLines={2}>
           {artist.name}
         </Text>
       </CompactTitleMark>
@@ -331,12 +328,7 @@ function ArtistHead({ artist }: { artist: ArtistRow }) {
     <View className="items-center" style={{ gap: CELL * 2, paddingBottom: CELL * 2 }}>
       <ArtistImage artist={artist} size={size} large />
       <CompactTitleMark>
-        <Text
-          accessibilityRole="header"
-          numberOfLines={2}
-          className="text-center font-sans text-title1 font-light text-foreground"
-          style={{ letterSpacing: -0.4 }}
-        >
+        <Text variant="title1" className="text-center" accessibilityRole="header" numberOfLines={2}>
           {artist.name}
         </Text>
       </CompactTitleMark>

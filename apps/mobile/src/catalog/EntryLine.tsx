@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { Text } from "react-native";
 import Animated, {
   useAnimatedStyle,
   useReducedMotion,
@@ -7,6 +6,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 
+import { Text } from "@/components/Text";
 import { ENTRY } from "@/motion/entry";
 
 import { CELL } from "./grid";
@@ -18,15 +18,17 @@ import { CELL } from "./grid";
  * closed) while the line fades, so the card grows and shrinks without a jump;
  * with reduce motion the room opens at once and the line only fades.
  */
+const LINE = { flexShrink: 0, paddingTop: CELL / 4 } as const;
+
 export function EntryLine({
   text,
   shown,
-  size = "text-subheadline",
+  size = "subheadline",
 }: {
   text: string;
   shown: boolean;
   /** Its type size: Subheadline under an entry's Title 3, Footnote under a menu row's Body. */
-  size?: "text-subheadline" | "text-footnote";
+  size?: "subheadline" | "footnote";
 }) {
   const reduceMotion = useReducedMotion();
   const [shownAtFirst] = useState(shown);
@@ -63,8 +65,9 @@ export function EntryLine({
     >
       {/* Never shrunk by the room around it, so it reports its full height. */}
       <Text
-        className={`font-sans ${size} text-secondary`}
-        style={{ flexShrink: 0, paddingTop: CELL / 4 }}
+        variant={size}
+        tone="secondary"
+        style={LINE}
         onLayout={(event) => height.set(event.nativeEvent.layout.height)}
       >
         {text}

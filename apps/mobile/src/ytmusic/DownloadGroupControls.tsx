@@ -1,5 +1,7 @@
 import { cancelGroupDownloadsAlert } from "@wave/core";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+
+import { Text } from "@/components/Text";
 
 import { CELL } from "@/catalog/grid";
 import { TextButton } from "@/components/TextButton";
@@ -71,10 +73,7 @@ export function DownloadProgressLine({
   if (progress === null) return null;
   return (
     <>
-      <Text
-        className="font-sans text-footnote text-accent"
-        style={{ fontVariant: ["tabular-nums"] }}
-      >
+      <Text variant="footnote" tone="accent" tabular>
         {progress}
       </Text>
       {group !== null && <DownloadGroupControls group={group} />}

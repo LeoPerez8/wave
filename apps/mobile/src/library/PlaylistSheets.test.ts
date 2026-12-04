@@ -36,6 +36,7 @@ const stubs: Record<string, string> = {
   "@/catalog/CatalogLine": stubModule('export const CatalogLine = "heading";'),
   "@/catalog/Hairline": stubModule('export const Hairline = "hairline";'),
   "@/catalog/PlaylistEntry": stubModule('export const PlaylistEntry = "article";'),
+  "@/components/Text": stubModule('export const Text = "text";'),
   "@/components/TextButton": stubModule(`
     import { createElement } from ${react};
     export const TextButton = ({ children, ...props }) => createElement("button", props);
@@ -73,6 +74,7 @@ const hooks = registerHooks({
     if (specifier === "./PlaylistPickerSearch") specifier += ".tsx";
     if (specifier === "./usePlaylistPickerSearch") specifier += ".ts";
     if (specifier === "@/catalog/grid") specifier = "../catalog/grid.ts";
+    if (specifier === "@/components/textVariants") specifier = "../components/textVariants.ts";
     return nextResolve(specifier, context);
   },
   load(url, context, nextLoad) {

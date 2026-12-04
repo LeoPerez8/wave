@@ -1,10 +1,9 @@
 import { ArtistShows } from "@/library/ArtistShows";
 import { useFollowAction } from "@/library/FollowButton";
 import { useScreenContent } from "@/lib/screenTiming";
-import IconUser from "@tabler/icons-react-native/IconUser";
 import {
   ARTIST_PAGE_SONGS,
-  artistInitial,
+  fullRadius,
   artistPageItems,
   discoverTrackId,
   type ArtistPageItem,
@@ -19,8 +18,11 @@ import {
 import { Image } from "expo-image";
 import { useLocalSearchParams } from "expo-router";
 import { useCallback, useMemo } from "react";
-import { Text, useWindowDimensions, View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
 
+import { Text } from "@/components/Text";
+
+import { ArtistMonogram } from "@/catalog/ArtistImage";
 import { CatalogLine, SECTION_HEAD, SectionHead } from "@/catalog/CatalogLine";
 import { COVER_ROW_TILE, CoverRow } from "@/catalog/CoverRow";
 import { CELL, grid } from "@/catalog/grid";
@@ -196,9 +198,8 @@ function YtArtistImage({
   held: string | null;
   size: number;
 }) {
-  const secondary = useThemeColor("secondary");
   const fill = useThemeColor("fill");
-  const circle = { width: size, height: size, borderRadius: size / 2 };
+  const circle = { width: size, height: size, borderRadius: fullRadius(size) };
   if (uri !== null)
     return (
       <Image
@@ -210,22 +211,7 @@ function YtArtistImage({
         accessibilityIgnoresInvertColors
       />
     );
-  const initial = artistInitial(name);
-  return (
-    <View className="items-center justify-center overflow-hidden bg-fill" style={circle}>
-      {initial === "" ? (
-        <IconUser size={size / 3} color={secondary} strokeWidth={1.25} />
-      ) : (
-        <Text
-          className="font-sans font-light text-secondary"
-          style={{ fontSize: size * 0.42, lineHeight: size * 0.52 }}
-          allowFontScaling={false}
-        >
-          {initial}
-        </Text>
-      )}
-    </View>
-  );
+  return <ArtistMonogram name={name} size={size} />;
 }
 
 /**
@@ -257,7 +243,7 @@ function Head({
     <View style={{ gap: CELL * 2, paddingBottom: CELL * 2 }}>
       <View className="items-center" style={{ gap: CELL * 2 }}>
         {loading && artworkUrl === null ? (
-          <HiddenSkeletonBox width={size} height={size} radius={size / 2} />
+          <HiddenSkeletonBox width={size} height={size} radius={fullRadius(size)} />
         ) : (
           <YtArtistImage name={name ?? ""} uri={artworkUrl} held={cover} size={size} />
         )}
@@ -269,10 +255,10 @@ function Head({
         ) : (
           <CompactTitleMark>
             <Text
+              variant="title1"
+              className="text-center"
               accessibilityRole="header"
               numberOfLines={2}
-              className="text-center font-sans text-title1 font-light text-foreground"
-              style={{ letterSpacing: -0.4 }}
             >
               {name}
             </Text>
@@ -313,12 +299,7 @@ function SongsHead({
         <HiddenSkeletonLine lineHeight={34} width="60%" />
       ) : (
         <CompactTitleMark>
-          <Text
-            accessibilityRole="header"
-            numberOfLines={2}
-            className="font-sans text-title1 font-light text-foreground"
-            style={{ letterSpacing: -0.4 }}
-          >
+          <Text variant="title1" accessibilityRole="header" numberOfLines={2}>
             {name}
           </Text>
         </CompactTitleMark>
@@ -351,7 +332,9 @@ function QuietLine({
     <View style={{ paddingTop: CELL * 2 }}>
       {note !== null && (
         <View className="justify-center" style={{ minHeight: CELL * 6 }}>
-          <Text className="font-sans text-footnote text-secondary">{note}</Text>
+          <Text variant="footnote" tone="secondary">
+            {note}
+          </Text>
         </View>
       )}
       {retry && <TextButton label={strings.library.tryAgain} onPress={onRetry} />}

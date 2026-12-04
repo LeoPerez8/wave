@@ -1,7 +1,7 @@
-import { artistInitial } from "@wave/core";
+import { artistInitial, fullRadius } from "@wave/core";
 import IconUser from "@tabler/icons-react-native/IconUser";
 import { Image } from "expo-image";
-import { Image as SoftwareImage, PixelRatio, Text, View } from "react-native";
+import { Image as SoftwareImage, PixelRatio, Text as MonogramLetter, View } from "react-native";
 
 import { artworkUri } from "@wave/client/artworkUri";
 import { useArtistPhoto } from "@/library/artistPhotos";
@@ -32,7 +32,6 @@ type Props = {
  * else their initial on a tinted field.
  */
 export function ArtistImage({ artist, size, large = false }: Props) {
-  const secondary = useThemeColor("secondary");
   const fill = useThemeColor("fill");
   const photo = useArtistPhoto(artist.name);
   const inCapture = useInCapture();
@@ -42,7 +41,7 @@ export function ArtistImage({ artist, size, large = false }: Props) {
         { ...artist, photo },
         inCapture ? "original" : large ? PixelRatio.getPixelSizeForLayoutSize(size) : "thumbnail",
       );
-  const circle = { width: size, height: size, borderRadius: size / 2 };
+  const circle = { width: size, height: size, borderRadius: fullRadius(size) };
   const captured = useCapturedImage(uri);
   if (uri !== undefined && captured !== undefined) {
     // Drawn into a shared image: a bitmap the snapshot's software canvas can draw.
@@ -72,19 +71,35 @@ export function ArtistImage({ artist, size, large = false }: Props) {
       />
     );
   }
-  const initial = artistInitial(artist.name);
+  return <ArtistMonogram name={artist.name} size={size} />;
+}
+
+/** The person glyph's stroke on an empty circle: decorative art, finer than any icon role. */
+const MONOGRAM_STROKE = 1.25;
+
+/**
+ * An artist circle with no picture: their initial on a tinted field, or a person glyph when
+ * the name has no letter. The letter is drawn to the circle's size, as part of the picture, so
+ * it takes no type role and doesn't follow the system font size.
+ */
+export function ArtistMonogram({ name, size }: { name: string; size: number }) {
+  const secondary = useThemeColor("secondary");
+  const initial = artistInitial(name);
   return (
-    <View className="items-center justify-center overflow-hidden bg-fill" style={circle}>
+    <View
+      className="items-center justify-center overflow-hidden bg-fill"
+      style={{ width: size, height: size, borderRadius: fullRadius(size) }}
+    >
       {initial === "" ? (
-        <IconUser size={size / 3} color={secondary} strokeWidth={1.25} />
+        <IconUser size={size / 3} color={secondary} strokeWidth={MONOGRAM_STROKE} />
       ) : (
-        <Text
+        <MonogramLetter
           className="font-sans font-light text-secondary"
           style={{ fontSize: size * 0.42, lineHeight: size * 0.52 }}
           allowFontScaling={false}
         >
           {initial}
-        </Text>
+        </MonogramLetter>
       )}
     </View>
   );

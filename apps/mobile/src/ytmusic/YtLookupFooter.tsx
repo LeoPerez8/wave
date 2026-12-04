@@ -1,4 +1,6 @@
-import { Text, View } from "react-native";
+import { View } from "react-native";
+
+import { Text } from "@/components/Text";
 
 import { CELL } from "@/catalog/grid";
 
@@ -12,7 +14,9 @@ export function YtLookupFooter({ note }: { note: string | null }) {
   return (
     <View style={{ paddingTop: CELL * 2 }}>
       <View className="justify-center" style={{ minHeight: CELL * 6 }}>
-        <Text className="font-sans text-footnote text-secondary">{note}</Text>
+        <Text variant="footnote" tone="secondary">
+          {note}
+        </Text>
       </View>
     </View>
   );
