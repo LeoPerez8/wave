@@ -2,7 +2,13 @@ import type { ComponentProps } from "react";
 import { Text as NativeText, type TextProps } from "react-native";
 import { createAnimatedComponent } from "react-native-reanimated";
 
-import { textStyle, type TextTone, type TextVariant, type TextWeight } from "./textVariants";
+import {
+  textStyle,
+  toneClass,
+  type TextTone,
+  type TextVariant,
+  type TextWeight,
+} from "./textVariants";
 
 export type { TextTone, TextVariant } from "./textVariants";
 
@@ -44,4 +50,16 @@ export function Text<V extends TextVariant>({
   const styles = style === undefined ? set.style : [set.style, style];
   if (animated) return <AnimatedText {...props} className={classes} style={styles} />;
   return <NativeText {...props} className={classes} style={styles as TextProps["style"]} />;
+}
+
+/**
+ * A run of words inside a `Text` (a lit word, a highlighted fragment): it keeps the line's
+ * role and size, and may change only its tone; `style` adds a background, never a size.
+ */
+export function TextSpan({
+  tone = "none",
+  ...props
+}: Omit<TextProps, "className"> & { tone?: TextTone }) {
+  const className = toneClass(tone);
+  return <NativeText {...props} className={className === "" ? undefined : className} />;
 }

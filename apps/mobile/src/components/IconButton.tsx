@@ -5,6 +5,7 @@ import { Text, type TextProps } from "react-native";
 import { Press } from "@/motion/Press";
 import { useThemeColor } from "@/theme/useThemeColor";
 
+import { textStyle } from "./textVariants";
 import { iconButtonAppearance, type IconButtonAppearance } from "./buttonAppearance";
 
 type IconProps = { size?: number; color?: string; strokeWidth?: number };
@@ -17,6 +18,8 @@ export type IconButtonProps = Omit<ComponentProps<typeof Press>, "children"> &
     busy?: boolean;
     caption?: string;
     captionProps?: TextProps & { className?: string };
+    /** The caption's type role, instead of a hand-set class; `captionProps.className` then adds layout only. */
+    captionVariant?: "body" | "footnote";
     layout?: "vertical" | "horizontal";
     /** A wash of the glyph ink, used by buttons inside glass cards. */
     fillOpacity?: number;
@@ -34,6 +37,7 @@ export function IconButton({
   label,
   caption,
   captionProps,
+  captionVariant,
   layout = "vertical",
   fillOpacity,
   children,
@@ -92,8 +96,16 @@ export function IconButton({
       {caption !== undefined && (
         <Text
           {...captionProps}
-          className={captionProps?.className ?? "font-sans text-body"}
-          style={[{ color }, captionProps?.style]}
+          className={
+            captionVariant !== undefined
+              ? `${textStyle(captionVariant, { tone: "none" }).className} ${captionProps?.className ?? ""}`
+              : (captionProps?.className ?? "font-sans text-body")
+          }
+          style={[
+            captionVariant !== undefined && textStyle(captionVariant, { tone: "none" }).style,
+            { color },
+            captionProps?.style,
+          ]}
         >
           {caption}
         </Text>

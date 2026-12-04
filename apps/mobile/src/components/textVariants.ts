@@ -45,6 +45,12 @@ const TONES = {
 } as const;
 export type TextTone = keyof typeof TONES;
 
+/** A tone's colour class alone, for a run inside a line that keeps the line's role. */
+export function toneClass(tone: TextTone): string {
+  if (!Object.hasOwn(TONES, tone)) throw new Error(`${tone} is not a text tone`);
+  return TONES[tone];
+}
+
 const WEIGHT_CLASS: Record<Weight, string> = {
   300: "font-light",
   400: "font-normal",
