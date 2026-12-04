@@ -265,6 +265,10 @@ export const SCREEN_PRESS_READS: Record<string, string> = {
 
 /** Route files that aren't #1352's local screens, each with its reason. */
 export const NOT_LOCAL_SCREENS: Record<string, string> = {
+  "app/home/recently-added.tsx":
+    "Home's full album list loads when opened; keeping all albums ready at startup would waste memory.",
+  "app/home/most-played.tsx":
+    "Home's full play ranking loads when opened; keeping it ready at startup would add a large launch read.",
   "app/(tabs)/search.tsx": "Search: its in-memory index is #1354's (searchIndex.ts).",
   "app/library/yt-album/[id].tsx": "An online YT Music album page: #1356 opens it from known data.",
   "app/library/yt-artist/[id].tsx":
