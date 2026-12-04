@@ -2194,7 +2194,9 @@ export {
   HOME_SECTIONS,
   editHomeArrangement,
   hiddenHomeSections,
+  homeIndexEntries,
   homeItems,
+  homeSectionForm,
   homeSectionTitle,
   parseHomeArrangement,
   storedHomeArrangement,
@@ -2205,8 +2207,10 @@ export type { HomeCardShape, HomeCardShown } from "./oneSongAlbums.ts";
 export type {
   HomeArrangement,
   HomeArrangementEdit,
+  HomeIndexEntry,
   HomeItem,
   HomeSection,
+  HomeSectionForm,
   HomeSectionId,
 } from "./homeSections.ts";
 export {

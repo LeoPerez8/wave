@@ -42,7 +42,8 @@ export const homeEn = {
   settings: "Settings",
   seeAll: "See all",
   emptyTitle: "Nothing here yet",
-  emptyMessage: "Your recently added, recently played and most played music will show up here.",
+  emptyMessage:
+    "Home shows Discover and news from artists you follow. Add music, and what you play joins them: Recently played, your most played and Favorites.",
   noSections: "Long-press Home to add sections back.",
   playHint: "Play something, and what you listen to will show up here.",
   edit: "Edit Home",
