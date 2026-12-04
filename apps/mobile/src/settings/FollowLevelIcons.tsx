@@ -9,6 +9,7 @@ import {
   type FollowedArtist,
   type FollowLevel,
   type FollowLevelIcon,
+  ICON,
 } from "@wave/core";
 import type { ComponentProps, ReactNode } from "react";
 import { Text, View } from "react-native";
@@ -32,7 +33,6 @@ import { useThemeColor } from "@/theme/useThemeColor";
 
 import { useFollowCountryName } from "./followCountry";
 
-const ICON = 24;
 const glyph = (action: FollowLevelIcon["action"], filled: boolean) =>
   action === "releases"
     ? filled
@@ -139,7 +139,7 @@ export function FollowArtistRow({
           <IconButton
             key={icon.action}
             icon={glyph(icon.action, icon.filled)}
-            iconSize={ICON}
+            iconSize={ICON.button.size}
             tone={icon.filled ? "accent" : "secondary"}
             accessibilityRole="radio"
             accessibilityLabel={icon.accessibilityLabel}
@@ -153,7 +153,7 @@ export function FollowArtistRow({
       {unfollow !== undefined && follow !== null && (
         <IconButton
           icon={IconUserMinus}
-          iconSize={ICON}
+          iconSize={ICON.button.size}
           tone="destructive"
           accessibilityLabel={unfollow.accessibilityLabel}
           onPress={() => unfollowWithUndo(follow)}
@@ -180,8 +180,8 @@ export function FollowIconLegend({ followsAtShows }: { followsAtShows: boolean }
           <View key={entry.action} className="flex-row items-center" style={{ gap: CELL * 1.5 }}>
             <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
               <Icon
-                size={ICON}
-                strokeWidth={1.5}
+                size={ICON.button.size}
+                strokeWidth={ICON.button.stroke}
                 color={entry.action === "unfollow" ? destructive : secondary}
               />
             </View>

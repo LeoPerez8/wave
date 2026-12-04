@@ -6,7 +6,7 @@
  * as it opens and goes back down on Cancel, Back, a drag down or a button
  * that leaves with what it does next.
  */
-import { settleSheet } from "@wave/core";
+import { settleSheet, SPRINGS } from "@wave/core";
 import { useCallback, useEffect, useRef, type ReactNode } from "react";
 import { Modal, Text, useWindowDimensions, View } from "react-native";
 import {
@@ -22,9 +22,6 @@ import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { TextButton } from "@/components/TextButton";
 import { useLocalisation } from "@/localisation/localisation";
-
-/** Quick, with a little give and no wobble (as Now Playing's). */
-const SPRING = { damping: 30, stiffness: 300, mass: 1 } as const;
 
 /** Downward travel before a drag on the header takes over from a tap, in dp. */
 const DRAG_SLOP = CELL * 1.5;
@@ -70,7 +67,7 @@ export function PickerSheetFrame({
   const closing = useSharedValue(false);
 
   useEffect(() => {
-    offset.set(withSpring(0, SPRING));
+    offset.set(withSpring(0, SPRINGS.settle));
   }, [offset]);
 
   /**
@@ -86,7 +83,7 @@ export function PickerSheetFrame({
       closing.set(true);
       const gone = () => onClosed(then === undefined ? Promise.resolve(false) : then());
       offset.set(
-        withSpring(height, SPRING, () => {
+        withSpring(height, SPRINGS.settle, () => {
           scheduleOnRN(gone);
         }),
       );
@@ -99,7 +96,7 @@ export function PickerSheetFrame({
     (at: number, velocity: number) => {
       if (leaving.current) return;
       if (settleSheet({ from: "open", offset: at, velocity, height }) === "closed") leave();
-      else offset.set(withSpring(0, { ...SPRING, velocity }));
+      else offset.set(withSpring(0, { ...SPRINGS.settle, velocity }));
     },
     [height, leave, offset],
   );

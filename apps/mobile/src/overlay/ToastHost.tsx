@@ -1,5 +1,5 @@
 import { useLocalisation } from "@/localisation/localisation";
-import { RETURN_SPRINGS, toastDuration, toastSwipeDismisses } from "@wave/core";
+import { RETURN_SPRINGS, toastDuration, toastSwipeDismisses, RADIUS } from "@wave/core";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AccessibilityInfo, Text, View } from "react-native";
 import {
@@ -25,9 +25,6 @@ import { useBounceSpring } from "@/motion/bounce";
 
 import { currentToast, dismissToast, removeToast, runToastAction, type Toast } from "./toast";
 import { useEnterAndLeave } from "./useEnterAndLeave";
-
-/** The pill's corners: fully round on one line, an overlay card's corners on more. */
-const MAX_RADIUS = CELL * 3;
 
 /** How far the toast drops as it comes in, in dp. */
 const DROP = CELL * 2;
@@ -159,7 +156,8 @@ function ToastPill({ toast }: { toast: Toast }) {
     };
   });
 
-  const radius = Math.min((height ?? 0) / 2, MAX_RADIUS);
+  // Fully round on one line, an overlay card's corners on more.
+  const radius = Math.min((height ?? 0) / 2, RADIUS.overlay);
 
   return (
     <View

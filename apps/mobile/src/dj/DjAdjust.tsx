@@ -10,6 +10,7 @@ import {
   withOpacity,
   type DjAdjustGroup,
   type DjSettings,
+  MOTION_MS,
 } from "@wave/core";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
@@ -32,7 +33,6 @@ import { TextButton } from "@/components/TextButton";
 import { Glass } from "@/glass/Glass";
 import { useLocalisation } from "@/localisation/localisation";
 import { Press } from "@/motion/Press";
-import { TAP_ANIMATION_MS } from "@/motion/timing";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 /** The sheet's corners, in dp. */
@@ -78,7 +78,7 @@ export const useDjAdjustSheet = (open: boolean): DjAdjustSheetState => {
     if (!shown) return;
     const gone = () => setShown(false);
     progress.set(
-      withTiming(open ? 1 : 0, { duration: TAP_ANIMATION_MS, easing: EASE }, (finished) => {
+      withTiming(open ? 1 : 0, { duration: MOTION_MS.tap, easing: EASE }, (finished) => {
         if (finished && !open) scheduleOnRN(gone);
       }),
     );
@@ -236,7 +236,7 @@ export function DjAdjustSheet({
   }, [open, offsetY]);
 
   const endDrag = (translationY: number, velocityY: number, canceled: boolean): void => {
-    const settle = { duration: TAP_ANIMATION_MS, easing: EASE };
+    const settle = { duration: MOTION_MS.tap, easing: EASE };
     if (
       canceled ||
       !djAdjustSheetSwipeCloses({ translationY, velocityY, height: height.current })

@@ -1,3 +1,5 @@
+import { ICON } from "@wave/core";
+
 import type { ThemeColor } from "../theme/useThemeColor.ts";
 
 export type ButtonTone =
@@ -27,8 +29,8 @@ export type IconButtonAppearance = {
 /** Defaults match the original icon button; overrides preserve existing controls. */
 export function iconButtonAppearance({
   size = 48,
-  iconSize = 24,
-  strokeWidth = 1.5,
+  iconSize = ICON.button.size,
+  strokeWidth = ICON.button.stroke,
   tone = "accent",
   disabled = false,
   disabledTone = "tertiary",

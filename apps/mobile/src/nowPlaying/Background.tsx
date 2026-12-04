@@ -1,4 +1,10 @@
-import { crossfadeGround, sameGround, type GroundGradient, type GroundLayers } from "@wave/core";
+import {
+  crossfadeGround,
+  sameGround,
+  type GroundGradient,
+  type GroundLayers,
+  MOTION_MS,
+} from "@wave/core";
 import { useEffect, useState } from "react";
 import { StyleSheet, View, useWindowDimensions } from "react-native";
 import Animated, {
@@ -13,8 +19,7 @@ import Animated, {
 
 import { usePhoneEffects } from "@/glass/phoneEffects";
 
-/** Long enough to read as a change of mood, not a flash. */
-const CROSSFADE_MS = 700;
+/** The artwork ground's crossfade eases in and out, so it reads as a change of mood, not a flash. */
 const CROSSFADE_EASING = Easing.inOut(Easing.quad);
 
 /**
@@ -46,7 +51,7 @@ const fadeStarts = new WeakMap<SharedValue<number>, number>();
 const fadeProgress = (fade: SharedValue<number>): number => {
   const startedAt = fadeStarts.get(fade);
   if (startedAt === undefined) return 0;
-  return CROSSFADE_EASING(Math.min(1, (Date.now() - startedAt) / CROSSFADE_MS));
+  return CROSSFADE_EASING(Math.min(1, (Date.now() - startedAt) / MOTION_MS.artworkCrossfade));
 };
 
 /**
@@ -84,7 +89,7 @@ export function useBackgroundColors(gradient: GroundGradient, animate: boolean):
   useEffect(() => {
     if (layers.incoming === null) return undefined;
     fadeStarts.set(fade, Date.now());
-    fade.set(withTiming(1, { duration: CROSSFADE_MS, easing: CROSSFADE_EASING }));
+    fade.set(withTiming(1, { duration: MOTION_MS.artworkCrossfade, easing: CROSSFADE_EASING }));
     return () => cancelAnimation(fade);
   }, [layers, fade]);
   return ground;

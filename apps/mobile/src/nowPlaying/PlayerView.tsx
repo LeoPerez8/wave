@@ -4,6 +4,7 @@ import {
   nowPlayingRelatedChevronShown,
   playerNotice,
   type NetworkSignal,
+  SPRINGS,
 } from "@wave/core";
 import { useLocalisation } from "@/localisation/localisation";
 import { beginTiming, activeTiming, noteTimingLinkFailure } from "@/lib/timing";
@@ -49,7 +50,7 @@ import { useThemeColor } from "@/theme/useThemeColor";
 import { useStreamedArtistLink } from "@/ytmusic/streamedArtist";
 
 import { nowPlayingLibraryArtistLink } from "./artistLink";
-import { CoverPress, STAR_POP } from "./CoverPress";
+import { CoverPress } from "./CoverPress";
 import { usePlayingYtSong } from "./hooks";
 import { MarqueeText, useMarqueeGroup, type MarqueeGroup } from "./Marquee";
 import { openRelated } from "./openRelated";
@@ -69,8 +70,6 @@ import {
 
 /** How far the artwork steps back while paused. */
 const PAUSED_SCALE = 0.84;
-
-const SPRING = { damping: 18, stiffness: 180, mass: 1 } as const;
 
 /**
  * How the artwork loses its colour while the network holds the song up (Ghost
@@ -133,7 +132,7 @@ function NowPlayingArtwork({ uri, playing, signal, streamed }: ArtworkProps) {
 
   useEffect(() => {
     const to = fullSize ? 1 : PAUSED_SCALE;
-    scale.set(reduceMotion || !inSight.current ? to : withSpring(to, SPRING));
+    scale.set(reduceMotion || !inSight.current ? to : withSpring(to, SPRINGS.step));
     inSight.current = true;
   }, [fullSize, reduceMotion, scale]);
 
@@ -306,7 +305,7 @@ function FavoriteStar({ title }: { title: string }) {
     // Told every song and fill the star shows, so a fill asked for is forgotten with its song.
     if (!starPop.show(song, favorite) || reduceMotion) return;
     scale.set(STAR_POP_FROM);
-    scale.set(withSpring(1, { ...STAR_POP, reduceMotion: ReduceMotion.Never }));
+    scale.set(withSpring(1, { ...SPRINGS.pop, reduceMotion: ReduceMotion.Never }));
   }, [song, favorite, reduceMotion, scale]);
   const popStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
   return (

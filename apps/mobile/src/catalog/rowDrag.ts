@@ -1,4 +1,4 @@
-import { reorderScrollSpeed, reorderShift, reorderTarget } from "@wave/core";
+import { reorderScrollSpeed, reorderShift, reorderTarget, MOTION_MS } from "@wave/core";
 import * as Haptics from "expo-haptics";
 import {
   useCallback,
@@ -48,7 +48,7 @@ const AUTOSCROLL_SPEED = ROW * 12;
 
 const EASE_OUT = Easing.out(Easing.exp);
 /** Rows stepping aside. Like every `withTiming`, it jumps under the system's reduce-motion setting. */
-const STEP_ASIDE = { duration: 160, easing: EASE_OUT };
+const STEP_ASIDE = { duration: MOTION_MS.rowRemoval, easing: EASE_OUT };
 /** The dropped row settling into its slot. */
 const SETTLE = { duration: 120, easing: EASE_OUT };
 

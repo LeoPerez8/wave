@@ -1,3 +1,4 @@
+import { ICON } from "@wave/core";
 import * as Haptics from "expo-haptics";
 import { Pressable, Text, View } from "react-native";
 
@@ -5,10 +6,6 @@ import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { useThemeColor } from "@/theme/useThemeColor";
 import { ACTION_ICONS, type ActionIcon, type MenuAction } from "@/playback/actionIcons";
-
-/** A menu row's icon: a Tabler line icon a little taller than the Body label beside it. */
-const ICON_SIZE = 22;
-const ICON_STROKE = 1.75;
 
 /** How far a touched row dims: as far as a `Press` does. */
 const PRESSED_OPACITY = 0.65;
@@ -66,7 +63,7 @@ export function MenuRow({
       })}
     >
       <View className="flex-row items-center" style={{ minHeight: grid.row, gap: CELL * 1.5 }}>
-        <Icon size={ICON_SIZE} color={tone} strokeWidth={ICON_STROKE} />
+        <Icon size={ICON.menu.size} color={tone} strokeWidth={ICON.menu.stroke} />
         <Text
           className={`flex-1 font-sans text-body ${destructive ? "text-destructive" : "text-foreground"}`}
           style={{ paddingVertical: CELL / 2 }}
