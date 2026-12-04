@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 
-import { TEXT_VARIANTS, textStyle, type TextVariant } from "./textVariants.ts";
+import { TEXT_VARIANTS, textStyle, toneClass, type TextVariant } from "./textVariants.ts";
 
 const read = (path: string): string => readFileSync(new URL(path, import.meta.url), "utf8");
 
@@ -149,5 +149,13 @@ describe("tabular figures", () => {
       textStyle("footnote", { tabular: true }).style,
     );
     assert.equal(textStyle("catalog").style, textStyle("catalog").style);
+  });
+});
+
+describe("a run inside a line", () => {
+  test("takes only its tone, so it keeps the line's size and weight", () => {
+    assert.equal(toneClass("foreground"), "text-foreground");
+    assert.equal(toneClass("secondary"), "text-secondary");
+    assert.equal(toneClass("none"), "");
   });
 });

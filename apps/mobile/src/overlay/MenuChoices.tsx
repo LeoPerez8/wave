@@ -73,7 +73,8 @@ function PlayCardButton({
         paddingHorizontal: CELL / 2,
         gap: CELL / 2,
       }}
-      captionProps={{ numberOfLines: 2, className: "text-center font-sans text-footnote" }}
+      captionVariant="footnote"
+      captionProps={{ numberOfLines: 2, className: "text-center" }}
     />
   );
 }
