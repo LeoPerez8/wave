@@ -8,6 +8,7 @@ import {
   type HeldFinger,
   type SampleTouch,
   type SampleTouchEvent,
+  MOTION_MS,
 } from "@wave/core";
 import { useEffect, useEffectEvent, useRef } from "react";
 import { Text, View, type GestureResponderEvent } from "react-native";
@@ -24,7 +25,6 @@ import Animated, {
 import { Artwork } from "@/catalog/Artwork";
 import { CELL } from "@/catalog/grid";
 import { pressedRect } from "@/motion/pressedRect";
-import { TAP_ANIMATION_MS } from "@/motion/timing";
 import { CardHeading } from "@/overlay/CardHeading";
 import { MenuChoices } from "@/overlay/MenuChoices";
 import { openOverlay } from "@/overlay/overlay";
@@ -126,11 +126,11 @@ export function LongPressSample({ demo }: { demo: number }) {
     progress.set(0);
     shown.set(1);
     progress.set(withTiming(1, { duration: durationMs, easing: Easing.linear }));
-    if (fadeAtEnd) shown.set(withDelay(durationMs, withTiming(0, { duration: TAP_ANIMATION_MS })));
+    if (fadeAtEnd) shown.set(withDelay(durationMs, withTiming(0, { duration: MOTION_MS.tap })));
   };
   const fade = (): void => {
     cancelAnimation(progress);
-    shown.set(withTiming(0, { duration: TAP_ANIMATION_MS }));
+    shown.set(withTiming(0, { duration: MOTION_MS.tap }));
   };
   const follow = (kind: SampleTouchEvent["kind"], event: GestureResponderEvent): void => {
     const step = longPressHoldStep(hold.current, touchEventOf(kind, event));

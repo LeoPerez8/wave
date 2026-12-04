@@ -1,3 +1,4 @@
+import { ICON } from "@wave/core";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import IconMicrophone from "@tabler/icons-react-native/IconMicrophone";
 import IconSearch from "@tabler/icons-react-native/IconSearch";
@@ -9,8 +10,6 @@ import { CELL, grid } from "@/catalog/grid";
 import { IconButton } from "@/components/IconButton";
 import { useThemeColor } from "@/theme/useThemeColor";
 
-/** The drawn glyphs: Wave's 24dp line icons. */
-const GLYPH = CELL * 3;
 /** The clear (or Recognize Song) button's touch target. */
 const TARGET = CELL * 6;
 /**
@@ -18,7 +17,7 @@ const TARGET = CELL * 6;
  * its glyph sits on the margin as the search glyph does on the other side (as
  * Back's sits on the margin of a pushed screen).
  */
-const OVERHANG = (TARGET - GLYPH) / 2;
+const OVERHANG = (TARGET - ICON.button.size) / 2;
 
 type Props = {
   ref?: Ref<ComponentRef<typeof TextInput>>;
@@ -68,7 +67,7 @@ export function SearchField({
     <View>
       <View className="flex-row items-center" style={{ height: grid.row }}>
         <View style={{ width: grid.stateCell }}>
-          <IconSearch size={GLYPH} color={secondary} strokeWidth={1.5} />
+          <IconSearch size={ICON.button.size} color={secondary} strokeWidth={ICON.button.stroke} />
         </View>
         <TextInput
           ref={ref}
@@ -104,7 +103,7 @@ export function SearchField({
               onPress={() => onChange("")}
               tone="secondary"
               size={TARGET}
-              iconSize={GLYPH}
+              iconSize={ICON.button.size}
             />
           ) : (
             onRecognize !== undefined && (
@@ -114,7 +113,7 @@ export function SearchField({
                 onPress={onRecognize}
                 tone="secondary"
                 size={TARGET}
-                iconSize={GLYPH}
+                iconSize={ICON.button.size}
               />
             )
           )}

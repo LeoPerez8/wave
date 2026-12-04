@@ -1,3 +1,4 @@
+import { RADIUS } from "@wave/core";
 import { useLocalisation } from "@/localisation/localisation";
 import type { Catalogue } from "@wave/core";
 import { StyleSheet, Text, View } from "react-native";
@@ -8,7 +9,6 @@ import { useGlassSettings } from "./glass";
 
 /** The sample's backdrop; nothing else on screen has it while Appearance is open. */
 const BACKDROP_ID = "glass-sample-backdrop";
-const CARD_RADIUS = 24;
 
 /** The backdrop's stripes, the same in every theme so each level reads the same every time. */
 const STRIPES = [
@@ -83,7 +83,7 @@ export function GlassSample() {
         </View>
       </View>
       <View className="absolute inset-x-8 top-10 bottom-10 items-center justify-center">
-        <GlassSurface backdropId={BACKDROP_ID} cornerRadius={CARD_RADIUS} glass={glass} />
+        <GlassSurface backdropId={BACKDROP_ID} cornerRadius={RADIUS.overlay} glass={glass} />
         <Text className="font-sans text-body font-semibold text-foreground">
           {strings.settings.glass}
         </Text>

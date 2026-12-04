@@ -1,3 +1,4 @@
+import { MOTION_MS } from "@wave/core";
 import * as Haptics from "expo-haptics";
 import {
   createElement,
@@ -19,7 +20,6 @@ import Animated, {
 import { CELL } from "@/catalog/grid";
 import { heldTouchStart, onHeldTouch } from "@/motion/heldTouch";
 import { measureRect, type Measurable } from "@/motion/measureRect";
-import { TAP_ANIMATION_MS } from "@/motion/timing";
 import { useThemeColor } from "@/theme/useThemeColor";
 import { captureOverlayTouch, hasOverlayEntered, OverlayId, whenOverlayOpens } from "./overlay";
 import { createSlideToChoose, type SlideLayout } from "./slideToChoose";
@@ -222,7 +222,7 @@ export function useLightSlideToChoose(
       const { entries, viewport } = layout;
       const rect = index === undefined ? undefined : entries[index];
       if (index === undefined || rect === undefined || viewport === undefined) {
-        if (lit) shown.set(withTiming(0, { duration: TAP_ANIMATION_MS }));
+        if (lit) shown.set(withTiming(0, { duration: MOTION_MS.tap }));
         lit = false;
         at = undefined;
         return;

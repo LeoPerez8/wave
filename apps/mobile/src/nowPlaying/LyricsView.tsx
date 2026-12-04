@@ -26,6 +26,7 @@ import {
   type LyricLine,
   type LyricSelection,
   type LyricsFollowEvent,
+  MOTION_MS,
 } from "@wave/core";
 import * as Haptics from "expo-haptics";
 import {
@@ -93,8 +94,6 @@ const ANCHOR = 0.3;
 const RESUME_FOLLOW_MS = 3000;
 /** After a pinch, how long the lines get to report where they now sit. */
 const SETTLE_AFTER_PINCH_MS = 100;
-/** The sung line's tint eases in over this long. */
-const HIGHLIGHT_MS = 240;
 
 /**
  * Room either side of a line for its selected backdrop, taken back by a
@@ -351,7 +350,7 @@ const SyncedLine = memo(function SyncedLine({
 
   useEffect(() => {
     const to = on ? 1 : 0;
-    lit.set(reduceMotion ? to : withTiming(to, { duration: HIGHLIGHT_MS }));
+    lit.set(reduceMotion ? to : withTiming(to, { duration: MOTION_MS.lyricHighlight }));
   }, [on, reduceMotion, lit]);
 
   const tint = useAnimatedStyle(() => ({

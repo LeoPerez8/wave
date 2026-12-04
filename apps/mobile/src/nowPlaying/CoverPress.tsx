@@ -1,6 +1,13 @@
 import { useLocalisation } from "@/localisation/localisation";
 import IconStarFilled from "@tabler/icons-react-native/IconStarFilled";
-import { coverDoubleTap, createCoverTaps, type CoverDoubleTap, type CoverTaps } from "@wave/core";
+import {
+  coverDoubleTap,
+  createCoverTaps,
+  type CoverDoubleTap,
+  type CoverTaps,
+  MOTION_MS,
+  SPRINGS,
+} from "@wave/core";
 import * as Haptics from "expo-haptics";
 import { useEffect, useRef, type ReactNode } from "react";
 import { AccessibilityInfo, Pressable, View } from "react-native";
@@ -16,13 +23,7 @@ import Animated, {
 import { togglePlayPause } from "@/playback/actions";
 import { useThemeColor } from "@/theme/useThemeColor";
 
-/** How long the star stays over the cover after a double-tap, in ms. */
-const STAR_MS = 700;
-
-/** The star's pop in (the star beside the title pops with it too) and fade out. */
-export const STAR_POP = { damping: 14, stiffness: 260, mass: 0.6 } as const;
 const FADE_IN_MS = 90;
-const FADE_OUT_MS = 220;
 
 /** The star's size against the cover's side. */
 const STAR_SCALE = 0.28;
@@ -71,14 +72,16 @@ export function CoverPress({ size, playing, starred, canStar, addFavorite, child
     } else {
       opacity.set(withTiming(1, { duration: FADE_IN_MS, reduceMotion: ReduceMotion.Never }));
       scale.set(0.6);
-      scale.set(withSpring(1, { ...STAR_POP, reduceMotion: ReduceMotion.Never }));
+      scale.set(withSpring(1, { ...SPRINGS.pop, reduceMotion: ReduceMotion.Never }));
     }
     hideTimer.current = setTimeout(() => {
       hideTimer.current = null;
       opacity.set(
-        still ? 0 : withTiming(0, { duration: FADE_OUT_MS, reduceMotion: ReduceMotion.Never }),
+        still
+          ? 0
+          : withTiming(0, { duration: MOTION_MS.starFade, reduceMotion: ReduceMotion.Never }),
       );
-    }, STAR_MS);
+    }, MOTION_MS.starHold);
   };
 
   /** Runs a double-tap; says what it did. */

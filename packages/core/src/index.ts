@@ -795,6 +795,11 @@ export {
   storedBounceAmount,
 } from "./bounce.ts";
 export type { BounceSpring, SpringShape } from "./bounce.ts";
+export { DISABLED_COVER_OPACITY, disabledTone } from "./disabledTone.ts";
+export type { DisabledPart } from "./disabledTone.ts";
+export { ICON } from "./icons.ts";
+export type { IconRole } from "./icons.ts";
+export { MOTION_MS, SPRINGS } from "./motion.ts";
 export type { SliderRange } from "./slider.ts";
 export { LONG_PRESS_DELAY, readLongPressDelay, snapLongPressDelay } from "./longPress.ts";
 export {
@@ -934,7 +939,7 @@ export type {
   YtSongMenuEntry,
   ItemKind,
 } from "./itemActions.ts";
-export { concentricRadius } from "./corners.ts";
+export { RADIUS, concentricRadius, fullRadius, largeCoverRadius } from "./corners.ts";
 export type { InsetSquare } from "./corners.ts";
 export { LOGO_WAVES, logoIconPaths, logoWaveY } from "./logo.ts";
 export type { LogoIconBox, LogoIconPaths, LogoWave } from "./logo.ts";

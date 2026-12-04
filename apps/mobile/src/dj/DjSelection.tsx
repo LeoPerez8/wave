@@ -1,4 +1,4 @@
-import { genreFamilyName, type DjTile, type DjTileKey } from "@wave/core";
+import { genreFamilyName, type DjTile, type DjTileKey, RADIUS } from "@wave/core";
 import IconCircleCheckFilled from "@tabler/icons-react-native/IconCircleCheckFilled";
 import IconX from "@tabler/icons-react-native/IconX";
 import type { ReactNode } from "react";
@@ -13,9 +13,6 @@ import { Press } from "@/motion/Press";
 import { usePlayedArtist } from "@/stats/PlayedEntityViews";
 import { useThemeColor } from "@/theme/useThemeColor";
 import type { ArtistRow } from "@wave/client";
-
-/** The corners of DJ's square tiles (albums, genres), in the grid and in the selection row. */
-export const DJ_TILE_RADIUS = CELL * 0.75;
 
 /** A selected tile's ring, in the primary colour around its picture. */
 const RING = 2.5;
@@ -66,7 +63,7 @@ export function DjTilePicture({
             bottom: 0,
             left: 0,
             borderWidth: RING,
-            borderRadius: round ? size / 2 : DJ_TILE_RADIUS + RING_INSET,
+            borderRadius: round ? size / 2 : RADIUS.tile + RING_INSET,
           }}
         />
       )}
@@ -126,11 +123,11 @@ function SelectionMark({
       {tile.kind === "artist" ? (
         <ArtistMark tile={tile} artist={artist} />
       ) : tile.kind === "album" ? (
-        <Artwork uri={tile.cover ?? undefined} size={MARK} radius={DJ_TILE_RADIUS} />
+        <Artwork uri={tile.cover ?? undefined} size={MARK} radius={RADIUS.tile} />
       ) : (
         <View
           className="bg-fill items-center justify-center"
-          style={{ width: MARK, height: MARK, borderRadius: DJ_TILE_RADIUS, padding: CELL / 2 }}
+          style={{ width: MARK, height: MARK, borderRadius: RADIUS.tile, padding: CELL / 2 }}
         >
           <Text
             numberOfLines={2}

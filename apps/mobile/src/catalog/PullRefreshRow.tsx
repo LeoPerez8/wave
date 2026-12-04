@@ -1,5 +1,5 @@
 import IconRefresh from "@tabler/icons-react-native/IconRefresh";
-import { MIX_PULL_SLOP, mixPull, mixPullCanStart, RETURN_SPRINGS } from "@wave/core";
+import { MIX_PULL_SLOP, mixPull, mixPullCanStart, RETURN_SPRINGS, ICON } from "@wave/core";
 import * as Haptics from "expo-haptics";
 import { useState, type ReactNode } from "react";
 import { ActivityIndicator, View } from "react-native";
@@ -19,10 +19,7 @@ import { HeldAnimatedScrollView } from "@/motion/HeldScrollLock";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { COVER_ROW_TILE } from "./CoverRow";
-import { CELL, grid } from "./grid";
-
-/** The refresh arrow's size, in dp. */
-const ICON = CELL * 3;
+import { grid } from "./grid";
 
 /**
  * A `CoverRow` (a row of covers that scrolls sideways, edge to edge) that
@@ -116,7 +113,7 @@ export function PullRefreshRow({
   const arrowStyle = useAnimatedStyle(() => ({
     opacity: progress.get(),
     transform: [
-      { translateX: Math.max(0, (grid.margin + offset.get() - ICON) / 2) },
+      { translateX: Math.max(0, (grid.margin + offset.get() - ICON.button.size) / 2) },
       { rotate: reduceMotion ? "0deg" : `${progress.get() * 180}deg` },
     ],
   }));
@@ -127,14 +124,23 @@ export function PullRefreshRow({
         pointerEvents="none"
         importantForAccessibility="no-hide-descendants"
         style={[
-          { position: "absolute", left: 0, top: (COVER_ROW_TILE - ICON) / 2, width: ICON },
+          {
+            position: "absolute",
+            left: 0,
+            top: (COVER_ROW_TILE - ICON.button.size) / 2,
+            width: ICON.button.size,
+          },
           arrowStyle,
         ]}
       >
         {armed && !reduceMotion ? (
           <ActivityIndicator size="small" color={accent} />
         ) : (
-          <IconRefresh size={ICON} color={armed ? accent : secondary} strokeWidth={1.5} />
+          <IconRefresh
+            size={ICON.button.size}
+            color={armed ? accent : secondary}
+            strokeWidth={ICON.button.stroke}
+          />
         )}
       </Animated.View>
       <GestureDetector gesture={pull}>

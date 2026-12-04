@@ -1,3 +1,4 @@
+import { ICON, disabledTone } from "@wave/core";
 import { useLocalisation } from "@/localisation/localisation";
 import IconMinus from "@tabler/icons-react-native/IconMinus";
 import IconPlus from "@tabler/icons-react-native/IconPlus";
@@ -45,14 +46,13 @@ function RowButton({
   return (
     <IconButton
       icon={Icon}
-      iconSize={20}
-      strokeWidth={1.75}
+      iconSize={ICON.settings.size}
+      strokeWidth={ICON.settings.stroke}
       size={BUTTON}
       label={label}
       disabled={disabled}
-      disabledTone="secondary"
+      disabledTone={disabledTone("glyph")}
       onPress={onPress}
-      style={{ opacity: disabled ? 0.4 : 1 }}
     />
   );
 }

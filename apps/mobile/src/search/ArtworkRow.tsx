@@ -1,3 +1,4 @@
+import { DISABLED_COVER_OPACITY } from "@wave/core";
 import { Text, View } from "react-native";
 
 import { Artwork } from "@/catalog/Artwork";
@@ -5,6 +6,7 @@ import { CheckCell } from "@/catalog/CheckCell";
 import { CELL, grid } from "@/catalog/grid";
 import { RankNumber } from "@/catalog/RankNumber";
 import { Press } from "@/motion/Press";
+import { DISABLED_TEXT } from "@/theme/disabled";
 
 type Props = {
   title: string;
@@ -23,6 +25,8 @@ type Props = {
 };
 
 const THUMB = CELL * 5;
+/** An unavailable row's cover, faded as the disabled tone draws pictures. */
+const UNAVAILABLE_PICTURE = { opacity: DISABLED_COVER_OPACITY } as const;
 
 /** An album in search results or a ranking: a track row's thumbnail and two lines, without track cells. */
 export function ArtworkRow({
@@ -49,15 +53,17 @@ export function ArtworkRow({
       haptic="selection"
       depth={0.015}
     >
-      <View
-        className="flex-row items-center"
-        style={{ height: grid.row, gap: CELL * 1.5, opacity: unavailable ? 0.4 : 1 }}
-      >
+      <View className="flex-row items-center" style={{ height: grid.row, gap: CELL * 1.5 }}>
         {selecting && <CheckCell checked={checked} />}
-        {rank !== undefined && <RankNumber rank={rank.number} top={rank.top} />}
-        <Artwork uri={artworkUri} size={THUMB} />
+        {rank !== undefined && <RankNumber rank={rank.number} top={rank.top && !unavailable} />}
+        <View style={unavailable ? UNAVAILABLE_PICTURE : undefined}>
+          <Artwork uri={artworkUri} size={THUMB} />
+        </View>
         <View className="flex-1">
-          <Text numberOfLines={1} className="font-sans text-body font-medium text-foreground">
+          <Text
+            numberOfLines={1}
+            className={`font-sans text-body font-medium ${unavailable ? DISABLED_TEXT : "text-foreground"}`}
+          >
             {title}
           </Text>
           <Text numberOfLines={1} className="font-sans text-body text-secondary">

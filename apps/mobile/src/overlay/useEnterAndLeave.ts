@@ -1,8 +1,7 @@
+import { MOTION_MS } from "@wave/core";
 import { useLayoutEffect } from "react";
 import { Easing, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
-
-import { TAP_ANIMATION_MS } from "@/motion/timing";
 
 const EASE = Easing.out(Easing.exp);
 
@@ -34,7 +33,7 @@ export const useEnterAndLeave = ({
     const target = leaving ? 0 : 1;
     const gone = () => remove(id);
     progress.set(
-      withTiming(target, { duration: TAP_ANIMATION_MS, easing: EASE }, (finished) => {
+      withTiming(target, { duration: MOTION_MS.tap, easing: EASE }, (finished) => {
         if (finished && target === 0) scheduleOnRN(gone);
         if (finished && target === 1 && entered !== undefined) scheduleOnRN(entered);
       }),

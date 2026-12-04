@@ -1,3 +1,4 @@
+import { MOTION_MS } from "@wave/core";
 import type { ReactNode } from "react";
 import Animated, {
   FadeIn,
@@ -7,11 +8,8 @@ import Animated, {
   useReducedMotion,
 } from "react-native-reanimated";
 
-/** Long enough to read as the same thing changing, short enough not to hold the eye. */
-export const CROSSFADE_MS = 300;
-
-const fadeIn = FadeIn.duration(CROSSFADE_MS).reduceMotion(ReduceMotion.Never);
-const fadeOut = FadeOut.duration(CROSSFADE_MS).reduceMotion(ReduceMotion.Never);
+const fadeIn = FadeIn.duration(MOTION_MS.tileCrossfade).reduceMotion(ReduceMotion.Never);
+const fadeOut = FadeOut.duration(MOTION_MS.tileCrossfade).reduceMotion(ReduceMotion.Never);
 
 /**
  * Shows [children] and crossfades to new ones whenever [swapKey] changes: the
