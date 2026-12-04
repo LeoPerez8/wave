@@ -186,6 +186,7 @@ export type ItemAction =
   | "leavePlaylist"
   | "fixSong"
   | "fixSongs"
+  | "editSong"
   | "releaseDate"
   | "select"
   | "delete"
@@ -212,13 +213,21 @@ export type ArtistLink =
  * artist link does (`streamedArtistLink`).
  */
 export type ItemActionEntry<A extends LibraryArtistRef = LibraryArtistRef> =
-  | { readonly action: Exclude<ItemAction, "goToAlbum" | "goToArtist"> }
+  | { readonly action: Exclude<ItemAction, "goToAlbum" | "goToArtist" | "editSong"> }
+  | SongEditEntry
   | { readonly action: "goToAlbum"; readonly albumId: number }
   | { readonly action: "goToArtist"; readonly artists: ArtistLink }
   | {
       readonly action: "goToArtist";
       readonly streamedArtists: Exclude<StreamedArtistLink<A>, { readonly kind: "here" }>;
     };
+
+/** The edits offered together by the playing song's Edit Song card. */
+export type SongEditAction = "fixSong" | "releaseDate";
+export interface SongEditEntry {
+  readonly action: "editSong";
+  readonly edits: readonly SongEditAction[];
+}
 
 /** What each entry says, in English (`strings.itemActions.labels` in the app's language). */
 export const ITEM_ACTION_LABELS: { readonly [A in ItemAction]: string } = en.itemActions.labels;
@@ -381,6 +390,8 @@ export const itemActions = <A extends LibraryArtistRef = LibraryArtistRef>(
   const { kind, items, here } = subject;
   if (items.length === 0) return [];
   const surface = subject.surface ?? "menu";
+  const playingMenu =
+    subject.playing === true && surface === "menu" && kind === "track" && items.length === 1;
   // Missing songs have no file: they don't play, and there's none to delete or write to.
   const missing = items.filter((item) => item.missing === true).length;
   // Streamed songs have no file either: starring one downloads it, and there's none to delete.
@@ -430,7 +441,15 @@ export const itemActions = <A extends LibraryArtistRef = LibraryArtistRef>(
     // An unsearched entry has no video yet: nothing to star or dislike it by.
     if (!items.some((item) => item.unsearched === true))
       entries.push(
-        { action: items.every((item) => item.favorite) ? "unfavorite" : "favorite" },
+        ...(!playingMenu
+          ? [
+              {
+                action: items.every((item) => item.favorite)
+                  ? ("unfavorite" as const)
+                  : ("favorite" as const),
+              },
+            ]
+          : []),
         { action: items.every((item) => item.disliked) ? "removeDislike" : "dislike" },
       );
     if (items.every((item) => item.inPlaylist)) entries.push({ action: "removeFromPlaylist" });
@@ -464,12 +483,12 @@ export const itemActions = <A extends LibraryArtistRef = LibraryArtistRef>(
   }
   // Looks up online what the songs lack and writes it into their files; it
   // works on the checked songs missing something, so one of them is enough.
-  if (
+  const fixable =
     kind === "track" &&
     subject.onlineLookups === true &&
     files === items.length &&
-    items.some((item) => item.fixable === true)
-  )
+    items.some((item) => item.fixable === true);
+  if (fixable && !playingMenu)
     entries.push({ action: items.length === 1 ? "fixSong" : "fixSongs" });
   // A collection's songs the same way: only its Library files count (not its
   // missing songs, nor a playlist's streamed entries), so it runs on those.
@@ -486,7 +505,12 @@ export const itemActions = <A extends LibraryArtistRef = LibraryArtistRef>(
   // One song's menu shares it as a card (the song share sheet), whatever kind of song it is,
   // after Release Date, where the owner types the date the song first came out.
   if (surface === "menu" && kind === "track" && items.length === 1)
-    entries.push({ action: "releaseDate" }, { action: "share" });
+    entries.push(
+      playingMenu
+        ? { action: "editSong", edits: fixable ? ["fixSong", "releaseDate"] : ["releaseDate"] }
+        : { action: "releaseDate" },
+      { action: "share" },
+    );
   if (surface === "menu" && subject.selectable === true) entries.push({ action: "select" });
   // Last, and destructive (after asking): deletes the songs' files from the
   // phone, or takes missing songs out of the Library.
@@ -497,6 +521,7 @@ export const itemActions = <A extends LibraryArtistRef = LibraryArtistRef>(
 
 /** One entry of a YT Music song's menu; Go to entries carry where they lead. */
 export type YtSongActionEntry<A> =
+  | SongEditEntry
   | {
       readonly action:
         | "playNext"
@@ -592,7 +617,9 @@ export const ytSongActions = <A>(
     : [{ action: "playNext" } as const, { action: "addToQueue" } as const]),
   ...(ytMusic ? [{ action: "magicQueue" } as const] : []),
   { action: "addToPlaylist" },
-  ...(favorite === undefined ? [] : [{ action: favorite ? "unfavorite" : "favorite" } as const]),
+  ...(playing || favorite === undefined
+    ? []
+    : [{ action: favorite ? "unfavorite" : "favorite" } as const]),
   ...(disliked === undefined ? [] : [{ action: disliked ? "removeDislike" : "dislike" } as const]),
   ...(inPlaylist ? [{ action: "removeFromPlaylist" } as const] : []),
   ...(ytMusic && album !== undefined && album !== null && album !== "" && album !== ytAlbumHere
@@ -601,7 +628,9 @@ export const ytSongActions = <A>(
   ...(artists === undefined || artists.kind === "here"
     ? []
     : [{ action: "goToArtist", artists } as const]),
-  { action: "releaseDate" },
+  ...(playing
+    ? [{ action: "editSong", edits: ["releaseDate"] } as const]
+    : [{ action: "releaseDate" } as const]),
   { action: "share" },
   ...(selectable ? [{ action: "select" } as const] : []),
 ];

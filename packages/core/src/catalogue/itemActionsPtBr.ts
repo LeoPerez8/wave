@@ -22,6 +22,7 @@ export const itemActionsPtBr: typeof itemActionsEn = {
     removeImage: "Remover imagem",
     share: "Compartilhar",
     releaseDate: "Data de lançamento",
+    editSong: "Editar música…",
     deletePlaylist: "Apagar playlist",
     deletePlaylists: "Apagar playlists",
     makeCollaborative: "Tornar colaborativa",
