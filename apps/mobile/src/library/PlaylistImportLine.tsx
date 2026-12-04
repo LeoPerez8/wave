@@ -1,5 +1,7 @@
 import { playlistImportView, type ImportLeftOut, type PlaylistImportView } from "@wave/core";
-import { ScrollView, Text, View } from "react-native";
+import { ScrollView, View } from "react-native";
+
+import { Text } from "@/components/Text";
 
 import { CELL } from "@/catalog/grid";
 import { TextButton } from "@/components/TextButton";
@@ -29,11 +31,7 @@ export function PlaylistImportLine({ playlistId }: { playlistId: number }) {
   const { leftOut } = view;
   return (
     <View>
-      <Text
-        accessibilityLiveRegion="polite"
-        className="font-sans text-footnote text-accent"
-        style={{ fontVariant: ["tabular-nums"] }}
-      >
+      <Text variant="footnote" tone="accent" tabular accessibilityLiveRegion="polite">
         {view.line}
       </Text>
       <View className="flex-row items-center" style={{ gap: CELL * 3 }}>
@@ -66,18 +64,17 @@ function LeftOutCard({ leftOut, finish }: { leftOut: ImportLeftOut; finish: () =
   return (
     <>
       <View style={{ gap: CELL, paddingTop: CELL, paddingBottom: CELL * 2, flexShrink: 1 }}>
-        <Text className="font-sans text-title3 font-normal text-foreground">{leftOut.title}</Text>
+        <Text variant="title3">{leftOut.title}</Text>
         <ScrollView bounces={false} overScrollMode="never" style={{ flexGrow: 0 }}>
-          <Text className="font-sans text-subheadline text-secondary">{leftOut.message}</Text>
+          <Text variant="subheadline" tone="secondary">
+            {leftOut.message}
+          </Text>
           {leftOut.sections.map((section) => (
             <View key={section.heading} style={{ paddingTop: CELL * 2, gap: CELL / 2 }}>
-              <Text
-                accessibilityRole="header"
-                className="font-sans text-subheadline font-medium text-foreground"
-              >
+              <Text variant="subheadline" weight={500} accessibilityRole="header">
                 {section.heading}
               </Text>
-              <Text className="font-sans text-subheadline text-secondary">
+              <Text variant="subheadline" tone="secondary">
                 {section.songs.join("\n")}
               </Text>
             </View>

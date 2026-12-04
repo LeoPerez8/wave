@@ -1,4 +1,6 @@
-import { Text, View } from "react-native";
+import { View } from "react-native";
+
+import { Text } from "@/components/Text";
 
 import { Press } from "@/motion/Press";
 
@@ -62,18 +64,10 @@ export function CoverTile({
       <View style={{ paddingTop: CELL * 1.5, gap: CELL / 4 }}>
         <CatalogLine>{byline}</CatalogLine>
         {/* Two lines reserved, so the detail line lands in the same place on every tile. */}
-        <Text
-          numberOfLines={2}
-          className="font-sans text-body font-medium text-foreground"
-          style={{ minHeight: CELL * 5.5 }}
-        >
+        <Text variant="body" weight={500} numberOfLines={2} style={{ minHeight: CELL * 5.5 }}>
           {title}
         </Text>
-        <Text
-          numberOfLines={1}
-          className="font-sans text-footnote text-secondary"
-          style={{ fontVariant: ["tabular-nums"] }}
-        >
+        <Text variant="footnote" tone="secondary" tabular numberOfLines={1}>
           {detail}
         </Text>
       </View>

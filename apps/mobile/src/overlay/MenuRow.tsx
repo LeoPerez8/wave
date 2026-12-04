@@ -105,7 +105,7 @@ export function MenuRow({
           >
             {label}
           </Text>
-          {line !== undefined && <EntryLine text={line} shown={lineShown} size="text-footnote" />}
+          {line !== undefined && <EntryLine text={line} shown={lineShown} size="footnote" />}
         </View>
         {selected === true && (
           <IconCheck size={ICON.settings.size} color={accent} strokeWidth={ICON.menu.stroke} />

@@ -30,7 +30,9 @@ import { downloadGroupKey, type DownloadOrigin } from "@wave/core";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Text, useWindowDimensions, View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
+
+import { Text } from "@/components/Text";
 
 import { useListScroll } from "@/lib/useListScroll";
 import { usePositions } from "@/lib/usePositions";
@@ -426,24 +428,19 @@ function Head({
           <HiddenSkeletonLine lineHeight={34} width="70%" />
         ) : (
           <CompactTitleMark>
-            <Text
-              accessibilityRole="header"
-              className="font-sans text-title1 font-light text-foreground"
-              style={{ letterSpacing: -0.4 }}
-            >
+            <Text variant="title1" accessibilityRole="header">
               {head.title}
             </Text>
           </CompactTitleMark>
         )}
         {head !== undefined && head.line !== "" && (
-          <Text className="font-sans text-body font-medium text-secondary">{head.line}</Text>
+          <Text variant="body" weight={500} tone="secondary">
+            {head.line}
+          </Text>
         )}
         {loading && <HiddenSkeletonLine lineHeight={18} width="40%" />}
         {furniture !== null && (
-          <Text
-            className="font-sans text-footnote text-secondary"
-            style={{ fontVariant: ["tabular-nums"] }}
-          >
+          <Text variant="footnote" tone="secondary" tabular>
             {furniture}
           </Text>
         )}
@@ -674,7 +671,9 @@ function RestLine({ line }: { line: string | null }) {
   if (line === null) return null;
   return (
     <View className="justify-center" style={{ minHeight: CELL * 6, paddingTop: CELL * 2 }}>
-      <Text className="font-sans text-footnote text-secondary">{line}</Text>
+      <Text variant="footnote" tone="secondary">
+        {line}
+      </Text>
     </View>
   );
 }

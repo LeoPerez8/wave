@@ -13,7 +13,9 @@ import {
 } from "@wave/core";
 import { useLocalSearchParams } from "expo-router";
 import { useCallback, useDeferredValue, useMemo, useRef, useState } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+
+import { Text } from "@/components/Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import type { SongRow } from "@wave/client";
@@ -184,11 +186,7 @@ export default function AddPlaylistSongsScreen() {
   return (
     <View className="flex-1 bg-background">
       <View style={{ paddingTop: insets.top + 16, paddingHorizontal: grid.margin, gap: CELL }}>
-        <Text
-          accessibilityRole="header"
-          className="font-sans text-title1 font-light text-foreground"
-          style={{ letterSpacing: -0.4 }}
-        >
+        <Text variant="title1" accessibilityRole="header">
           {playlist?.name ?? strings.playlists.addSongs}
         </Text>
         <SearchField

@@ -1,4 +1,6 @@
-import { Text, View, type PressableProps } from "react-native";
+import { View, type PressableProps } from "react-native";
+
+import { Text } from "@/components/Text";
 
 import { Press } from "@/motion/Press";
 
@@ -52,14 +54,10 @@ export function PlaylistEntry({
         {selecting && <CheckCell checked={checked} />}
         <Mosaic paths={paths} size={CELL * 5} />
         <View className="flex-1">
-          <Text numberOfLines={1} className="font-sans text-body font-medium text-foreground">
+          <Text variant="body" weight={500} numberOfLines={1}>
             {name}
           </Text>
-          <Text
-            numberOfLines={1}
-            className="font-sans text-body text-secondary"
-            style={{ fontVariant: ["tabular-nums"] }}
-          >
+          <Text variant="body" tone="secondary" tabular numberOfLines={1}>
             {detail}
           </Text>
         </View>

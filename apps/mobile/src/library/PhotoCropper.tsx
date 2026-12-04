@@ -15,7 +15,9 @@ import {
   type ImageFraming,
 } from "@wave/core";
 import { useCallback, useContext, useState } from "react";
-import { Text, useWindowDimensions, View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
+
+import { Text } from "@/components/Text";
 import {
   GestureDetector,
   usePanGesture,
@@ -102,10 +104,7 @@ export function CropScreen({ request: { photo, framing: start, done } }: { reque
     <View style={{ height, flexShrink: 1 }}>
       <View className="flex-row items-center justify-between">
         <TextButton label={library.cancel} onPress={cancel} />
-        <Text
-          accessibilityRole="header"
-          className="font-sans text-body font-medium text-foreground"
-        >
+        <Text variant="body" weight={500} accessibilityRole="header">
           {library.moveAndScale}
         </Text>
         <TextButton label={library.done} onPress={finish} />

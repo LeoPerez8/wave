@@ -18,7 +18,9 @@ import {
 } from "@wave/core";
 import IconStar from "@tabler/icons-react-native/IconStar";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, FlatList, Text, View } from "react-native";
+import { ActivityIndicator, FlatList, View } from "react-native";
+
+import { Text } from "@/components/Text";
 
 import { CheckCell } from "@/catalog/CheckCell";
 import { CELL, grid } from "@/catalog/grid";
@@ -159,15 +161,15 @@ function ExportRow({ row, toggle }: { row: YtExportRow<PlaylistRow>; toggle: () 
           </View>
         )}
         <View className="flex-1" style={{ gap: CELL / 4 }}>
-          <Text numberOfLines={1} className="font-sans text-body text-foreground">
+          <Text variant="body" numberOfLines={1}>
             {name}
           </Text>
-          <Text numberOfLines={1} className="font-sans text-subheadline text-secondary">
+          <Text variant="subheadline" tone="secondary" numberOfLines={1}>
             {line}
           </Text>
         </View>
         {fromYtMusic && (
-          <Text className="font-sans text-subheadline text-secondary">
+          <Text variant="subheadline" tone="secondary">
             {strings.imports.fromYtMusic}
           </Text>
         )}
