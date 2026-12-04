@@ -146,7 +146,12 @@ test("Settings choices always explain themselves visually and as hints, and stil
         .find((node) => node.props.children === line);
       assert.ok(text, `the description is visible: ${line}`);
       assert.equal(text.props.numberOfLines, undefined, "descriptions wrap without a line limit");
+      assert.match(text.props.className, /text-footnote/, "choice descriptions use Footnote");
     }
+    const firstLabel = renderer!.root
+      .findAll((node) => typeof node.type === "string" && node.type === "span")
+      .find((node) => node.props.children === choices[0]!.label);
+    assert.match(firstLabel?.props.className ?? "", /text-body/, "choice labels use Body");
     assert.equal(
       renderer!.root.findAll((node) => typeof node.type === "string" && node.type === "span").at(-1)
         ?.props.children,

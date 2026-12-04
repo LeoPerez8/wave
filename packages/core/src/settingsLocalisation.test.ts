@@ -28,6 +28,7 @@ import {
 } from "./index.ts";
 
 const pt = catalogueOf("pt-BR");
+const en = catalogueOf("en");
 
 test("Settings' pages and Layout's pages read in Portuguese; Developer too", () => {
   assert.deepEqual(
@@ -55,6 +56,20 @@ test("Settings' pages and Layout's pages read in Portuguese; Developer too", () 
     "Playlists",
     "Barra de abas",
     "Tocando agora",
+  ]);
+  assert.deepEqual(Object.values(pt.settings.layoutPageSummaries), [
+    "Seções e ordem",
+    "Seções e ordem",
+    "Seções e ordem",
+    "Botões e ordem",
+    "Botões e ordem",
+  ]);
+  assert.deepEqual(Object.values(en.settings.layoutPageSummaries), [
+    "Sections and order",
+    "Sections and order",
+    "Sections and order",
+    "Buttons and order",
+    "Buttons and order",
   ]);
   assert.deepEqual(
     APPEARANCES.map(({ id }) => pt.settings.appearances[id]),

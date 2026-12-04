@@ -210,7 +210,7 @@ function CustomSwatch({
 }
 
 /**
- * Settings › Appearance › Theme: a background per scheme from swatches, and
+ * Settings â€º Appearance â€º Theme: a background per scheme from swatches, and
  * Primary and Secondary from Default, their saved colours and Custom.
  */
 export function ThemeSettingsSection() {
@@ -236,10 +236,10 @@ export function ThemeSettingsSection() {
               accessibilityLabel={ROW_LABEL[row.group](strings)}
             >
               <View className="flex-row items-baseline">
-                <Text variant="title3" className="flex-1">
+                <Text variant="body" weight={400} className="flex-1">
                   {ROW_LABEL[row.group](strings)}
                 </Text>
-                <Text variant="subheadline" tone="secondary">
+                <Text variant="body" weight={400} tone="secondary" tabular>
                   {custom?.selected
                     ? strings.settings.custom
                     : saved !== undefined

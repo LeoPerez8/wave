@@ -57,7 +57,7 @@ export default function LayoutSettingsScreen() {
           <SettingsPageRow
             key={page}
             title={strings.settings.layoutPages[page]}
-            summary={null}
+            summary={strings.settings.layoutPageSummaries[page]}
             onPress={layoutDestinations[page]}
           />
         ))}

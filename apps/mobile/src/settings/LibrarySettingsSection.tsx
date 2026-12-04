@@ -4,7 +4,6 @@ import { router } from "@/lib/timingRouter";
 import { useState } from "react";
 import { View } from "react-native";
 
-import { EntryRow } from "@/catalog/EntryRow";
 import { Hairline } from "@/catalog/Hairline";
 import { SettingsSwitch } from "@/components/SettingsSwitch";
 import { TextButton } from "@/components/TextButton";
@@ -12,6 +11,7 @@ import { useScanRoots, useScanStatus } from "@/library/hooks";
 import { importBlackPlayerStats } from "@/library/importBlackPlayerStats";
 import { setSkipVoiceNotes, startRescan } from "@/library/runtime";
 import { useSkipVoiceNotes } from "@/settings/skipVoiceNotes";
+import { SettingsPageRow } from "@/settings/SettingsPage";
 
 /** Import BlackPlayer Stats, with what it does. */
 function BlackPlayerImport() {
@@ -68,9 +68,9 @@ export function LibrarySettingsSection() {
   return (
     <View>
       <Hairline />
-      <EntryRow
-        label={strings.settings.musicFolders}
-        count={roots.length === 0 ? undefined : roots.length}
+      <SettingsPageRow
+        title={strings.settings.musicFolders}
+        summary={strings.settings.musicFolderCount(roots.length)}
         onPress={() => router.push("/music-folders")}
       />
       <Text variant="footnote" tone="secondary" className="mt-2">

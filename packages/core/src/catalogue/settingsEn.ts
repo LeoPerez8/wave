@@ -33,6 +33,13 @@ export const settingsEn = {
     tabBar: "Tab bar",
     nowPlaying: "Now Playing",
   },
+  layoutPageSummaries: {
+    home: "Sections and order",
+    library: "Sections and order",
+    playlists: "Sections and order",
+    tabBar: "Buttons and order",
+    nowPlaying: "Buttons and order",
+  },
   /** Settings › Appearance › Appearance, by `Appearance` id. */
   appearances: { system: "System", light: "Light", dark: "Dark" },
   /** The theme swatches' names, by swatch id (`white` is Default, the white or text-colour ink). */

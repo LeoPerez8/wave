@@ -13,15 +13,12 @@ import {
 } from "@wave/core";
 import { View } from "react-native";
 
-import { CELL } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
-import { SettingsRow } from "@/components/SettingsRow";
 import { router } from "@/lib/timingRouter";
-import { Press } from "@/motion/Press";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { ChoiceRow } from "./ChoiceRow";
-import { SettingsPageScreen } from "./SettingsPage";
+import { SettingsPageRow, SettingsPageScreen } from "./SettingsPage";
 import { setSwipeChoice, useSwipeSettings } from "./swipeActions";
 
 interface SwipeDirection {
@@ -69,31 +66,19 @@ export function SwipeDirectionRow({
   const tertiary = useThemeColor("tertiary");
   const action = swipeChoiceLabelFor(language)(chosen);
   return (
-    <Press
-      accessibilityRole="button"
-      accessibilityLabel={`${title}, ${action}`}
-      accessibilityHint={enabled ? strings.settings.swipeHint(side) : undefined}
-      accessibilityState={{ disabled: !enabled }}
+    <SettingsPageRow
+      title={title}
+      summary={action}
       disabled={!enabled}
       onPress={() => router.push(route)}
-      haptic="selection"
-    >
-      <SettingsRow
-        label={title}
-        line={action}
-        dimmed={!enabled}
-        padding={CELL}
-        gap={CELL * 2}
-        leading={
-          <Glyph
-            size={ICON.button.size}
-            color={enabled ? foreground : tertiary}
-            strokeWidth={ICON.button.stroke}
-          />
-        }
-      />
-      <Hairline />
-    </Press>
+      leading={
+        <Glyph
+          size={ICON.button.size}
+          color={enabled ? foreground : tertiary}
+          strokeWidth={ICON.button.stroke}
+        />
+      }
+    />
   );
 }
 

@@ -94,12 +94,16 @@ export const SettingsPageRow = memo(function SettingsPageRow({
   summary,
   icon,
   glyphColor,
+  leading,
+  disabled = false,
   trailing,
   onPress,
 }: {
   title: string;
   summary: string | null;
   trailing?: ReactNode;
+  leading?: ReactNode;
+  disabled?: boolean;
   onPress: () => void;
 } & (
   | {
@@ -116,6 +120,8 @@ export const SettingsPageRow = memo(function SettingsPageRow({
           className="flex-1"
           accessibilityRole="button"
           accessibilityLabel={summary === null ? title : `${title}, ${summary}`}
+          accessibilityState={{ disabled }}
+          disabled={disabled}
           onPress={onPress}
           haptic="selection"
         >
@@ -125,9 +131,12 @@ export const SettingsPageRow = memo(function SettingsPageRow({
             lineLines={1}
             padding={CELL}
             gap={SETTINGS_GLYPH_GAP}
+            dimmed={disabled}
             leading={
-              icon !== undefined &&
-              glyphColor !== undefined && <SettingsGlyph icon={icon} color={glyphColor} />
+              leading ??
+              (icon !== undefined && glyphColor !== undefined ? (
+                <SettingsGlyph icon={icon} color={glyphColor} />
+              ) : undefined)
             }
           />
         </Press>

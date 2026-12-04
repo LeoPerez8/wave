@@ -51,7 +51,7 @@ function FolderRow({ path, detail, removeLabel, removable, onRemove }: FolderRow
   const parent = label.relativePath.includes("/")
     ? label.relativePath.slice(0, label.relativePath.lastIndexOf("/"))
     : null;
-  const where = [label.storage, parent].filter((part) => part !== null).join(" · ");
+  const where = [label.storage, parent].filter((part) => part !== null).join(" Â· ");
   // Name and location wrap: two folders can share a name, and only the full location tells
   // them apart. The count goes under them rather than squeezing them from the side.
   return (
@@ -64,11 +64,11 @@ function FolderRow({ path, detail, removeLabel, removable, onRemove }: FolderRow
           <Text variant="body" weight={500}>
             {label.name}
           </Text>
-          <Text variant="body" tone="secondary">
+          <Text variant="footnote" tone="secondary">
             {where || path}
           </Text>
           {detail !== undefined && (
-            <Text variant="subheadline" tone="secondary" style={{ fontVariant: ["tabular-nums"] }}>
+            <Text variant="footnote" tone="secondary" tabular>
               {detail}
             </Text>
           )}

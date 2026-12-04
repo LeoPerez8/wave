@@ -26,6 +26,13 @@ export const settingsPtBr: typeof settingsEn = {
     tabBar: "Barra de abas",
     nowPlaying: "Tocando agora",
   },
+  layoutPageSummaries: {
+    home: "Seções e ordem",
+    library: "Seções e ordem",
+    playlists: "Seções e ordem",
+    tabBar: "Botões e ordem",
+    nowPlaying: "Botões e ordem",
+  },
   appearances: { system: "Sistema", light: "Claro", dark: "Escuro" },
   swatches: {
     white: "Padrão",

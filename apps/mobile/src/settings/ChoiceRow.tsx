@@ -53,7 +53,7 @@ export function ChoiceRow({
             line={line}
             lineHidden
             lineGap={CELL / 4}
-            padding={CELL / 2}
+            padding={CELL}
             trailing={
               chosen && (
                 <IconCheck
