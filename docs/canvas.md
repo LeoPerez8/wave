@@ -34,7 +34,8 @@ This file is both the spec and the guide for agents. `docs/spec.md` › Canvas p
   - `react-native-worklets`' `createSynchronizable`;
   - react-native-web's style preprocessing, which learns React Native's structured
     `backgroundImage` gradients;
-  - browser timer bindings and the accessibility calls react-native-web lacks.
+  - browser timer bindings and the accessibility calls react-native-web lacks;
+  - overlay keyboard height (`src/overlay/keyboard.web.ts`): zero on the desktop canvas.
 
   Each stand-in is thin glue. Every decision lives in Core.
 
@@ -65,8 +66,11 @@ This file is both the spec and the guide for agents. `docs/spec.md` › Canvas p
 
 ## Running it
 
-The browser boot, Home and Now Playing are implemented. Variant styling, device frames,
-scenarios, the gallery, artwork proxy and the empty-database smoke test are follow-up tickets.
+The browser boot, Home, Now Playing, Share lyrics, Share song and the colour picker are implemented.
+Skia and the snapshot load together before the router starts; CanvasKit uses the full build at
+`/canvas/data/canvaskit.wasm`. A missing wasm file shows the boot error in the page.
+Variant styling, device frames, scenarios, the gallery, artwork proxy and the empty-database smoke
+test are follow-up tickets.
 Boot validates parameters through `canvasParams`; this first slice applies `lang` to the native
 language answer. The other valid variant parameters take effect in #1723.
 
@@ -175,6 +179,11 @@ The canvas is close, not exact. Judge these on a phone:
   drawn.
 - **Text.** Font rendering, line breaking and Android's font scale steps can differ by a pixel or
   a line.
+- **Image sharing.** Share lyrics and Share song draw their previews, including Skia's Story
+  backgrounds; the colour picker draws and accepts mouse drags. PNG export, saving to the gallery
+  and Android's image share sheet need the native `WaveShare` module. Save image and More show
+  their existing failure toasts on the canvas; Instagram Stories and WhatsApp are absent because
+  those apps are not available. Cover lookup is still the separate artwork-proxy ticket (#1725).
 - **Playback.** Nothing plays. The fake player holds the saved queue at a fixed position. The
   Magic Queue, YT Music, the mixes and anything else that needs a native service show their
   error or empty states.
