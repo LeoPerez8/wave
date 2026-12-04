@@ -12,11 +12,12 @@ import {
   ICON,
 } from "@wave/core";
 import type { ComponentProps, ReactNode } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { ArtistImage } from "@/catalog/ArtistImage";
 import { CELL, grid } from "@/catalog/grid";
 import { IconButton } from "@/components/IconButton";
+import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import type { FollowTarget } from "@wave/client/db/follows";
 import { restoreArtistFollow, setArtistFollow } from "@/library/follows";
@@ -119,11 +120,11 @@ export function FollowArtistRow({
         <View className="flex-row items-center" style={{ gap: CELL * 1.5 }}>
           <ArtistImage artist={image} size={CELL * 5} />
           <View className="flex-1">
-            <Text numberOfLines={1} className="font-sans text-body text-foreground">
+            <Text numberOfLines={1} variant="body">
               {artist.name}
             </Text>
             {line !== undefined && (
-              <Text numberOfLines={1} className="font-sans text-footnote text-secondary">
+              <Text numberOfLines={1} variant="footnote" tone="secondary">
                 {line}
               </Text>
             )}
@@ -185,7 +186,9 @@ export function FollowIconLegend({ followsAtShows }: { followsAtShows: boolean }
                 color={entry.action === "unfollow" ? destructive : secondary}
               />
             </View>
-            <Text className="flex-1 font-sans text-footnote text-secondary">{entry.label}</Text>
+            <Text variant="footnote" tone="secondary" className="flex-1">
+              {entry.label}
+            </Text>
           </View>
         );
       })}

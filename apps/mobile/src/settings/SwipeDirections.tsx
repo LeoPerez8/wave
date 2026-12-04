@@ -1,15 +1,17 @@
+import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
 import type { Icon } from "@tabler/icons-react-native";
 import IconSwipeLeft from "@tabler/icons-react-native/IconSwipeLeft";
 import IconSwipeRight from "@tabler/icons-react-native/IconSwipeRight";
 import {
+  ICON,
   SWIPE_CHOICES,
   swipeChoiceLabelFor,
   type RowSwipeSide,
   type SwipeChoice,
   type Catalogue,
 } from "@wave/core";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
@@ -80,14 +82,18 @@ export function SwipeDirectionRow({
         className="flex-row items-center"
         style={{ minHeight: grid.row, paddingVertical: CELL, gap: CELL * 2 }}
       >
-        <Glyph size={24} color={enabled ? foreground : tertiary} strokeWidth={1.5} />
+        <Glyph
+          size={ICON.button.size}
+          color={enabled ? foreground : tertiary}
+          strokeWidth={ICON.button.stroke}
+        />
         <View className="flex-1 justify-center">
-          <Text
-            className={`font-sans text-title3 font-normal ${enabled ? "text-foreground" : "text-secondary"}`}
-          >
+          <Text variant="title3" tone={enabled ? "foreground" : "secondary"}>
             {title}
           </Text>
-          <Text className="font-sans text-subheadline text-secondary">{action}</Text>
+          <Text variant="subheadline" tone="secondary">
+            {action}
+          </Text>
         </View>
       </View>
       <Hairline />
@@ -133,7 +139,7 @@ export function SwipeChoicePickerScreen({ side }: { side: RowSwipeSide }) {
             );
           })}
         </View>
-        <Text className="mt-2 font-sans text-footnote text-secondary">
+        <Text variant="footnote" tone="secondary" className="mt-2">
           {strings.settings.removeTakesASongOutOfThe}
         </Text>
       </View>

@@ -1,9 +1,10 @@
 import { libraryLookupProgress } from "@wave/core";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { Hairline } from "@/catalog/Hairline";
 import { SettingsSwitch } from "@/components/SettingsSwitch";
+import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { useLocalisation } from "@/localisation/localisation";
 import { cancelFixSongs, startLibraryLookup, useFixSongsRun } from "@/library/findLyricsAndGenre";
@@ -36,14 +37,16 @@ export function LyricsAndGenreSettingsSection() {
         onValueChange={setLookups}
       />
       <Hairline />
-      <Text className="mt-2 font-sans text-footnote text-secondary">
+      <Text variant="footnote" tone="secondary" className="mt-2">
         {strings.settings.fixSongInTheMenuOfA}
       </Text>
       {run.status === "running" ? (
         <View className="mt-4 flex-row items-center">
           <Text
             accessibilityLiveRegion="polite"
-            className="flex-1 font-sans text-footnote text-secondary"
+            variant="footnote"
+            tone="secondary"
+            className="flex-1"
           >
             {libraryLookupProgress(run.done, run.total, strings).line}
           </Text>

@@ -4,9 +4,10 @@ import {
   downloadRunPanelLine,
   downloadsToCancelAll,
 } from "@wave/core";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { CELL } from "@/catalog/grid";
+import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import { confirmAction } from "@/overlay/alert";
@@ -17,8 +18,6 @@ import {
   pauseDownloads,
   resumeDownloads,
 } from "@/ytmusic/YtDownloads";
-
-const TABULAR = { fontVariant: ["tabular-nums" as const] };
 
 /**
  * A run's (or group's) progress bar: plain views, no SVG and no animated style, so a page of
@@ -38,11 +37,7 @@ export function RunBar({ fraction }: { fraction: number }) {
 /** The line saying YouTube's downloads are paused and when they try again (`useYoutubePauseNotice`). */
 function PauseNotice({ notice }: { notice: string | null }) {
   return notice === null ? null : (
-    <Text
-      accessibilityLiveRegion="polite"
-      className="font-sans text-footnote text-foreground"
-      style={TABULAR}
-    >
+    <Text accessibilityLiveRegion="polite" variant="footnote" tabular>
       {notice}
     </Text>
   );
@@ -103,7 +98,9 @@ export function DownloadRunPanel({
     return (
       <View style={lines}>
         {summary !== null && (
-          <Text className="font-sans text-footnote text-secondary">{summary}</Text>
+          <Text variant="footnote" tone="secondary">
+            {summary}
+          </Text>
         )}
         <PauseNotice notice={pauseNotice} />
         <RunControls ownerPaused={ownerPaused} />
@@ -125,16 +122,16 @@ export function DownloadRunPanel({
         accessibilityValue={{ min: 0, max: overall.total, now: overall.total - overall.left }}
         style={{ gap: CELL }}
       >
-        <Text className="font-sans text-body font-semibold text-foreground" style={TABULAR}>
+        <Text variant="body" weight={600} tabular>
           {count}
         </Text>
         <RunBar fraction={fraction} />
-        <Text className="font-sans text-footnote text-secondary" style={TABULAR}>
+        <Text variant="footnote" tone="secondary" tabular>
           {line}
         </Text>
       </View>
       {summary !== null && (
-        <Text className="font-sans text-footnote text-secondary" style={TABULAR}>
+        <Text variant="footnote" tone="secondary" tabular>
           {summary}
         </Text>
       )}
