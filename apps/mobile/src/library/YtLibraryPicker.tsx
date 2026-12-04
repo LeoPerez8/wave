@@ -43,7 +43,7 @@ import { askSpotifyAccount } from "@/spotify/askSpotify";
 import { useThemeColor } from "@/theme/useThemeColor";
 import { askYtMusic } from "@/ytmusic/askYtMusic";
 
-import { PickerSheetFrame } from "./PickerSheetFrame";
+import { PickerSheetFrame, type PickerSheetClose } from "./PickerSheetFrame";
 import type { LibraryService } from "./YtLibraryPickerHost";
 import { currentYtLibraryOrigins, importYtLibrary } from "./ytLibraryImport";
 
@@ -123,7 +123,7 @@ export function PickerSheet({
 }: {
   service: LibraryService;
   /** The sheet has gone; [imported] settles true once an Import started, false otherwise. */
-  onClosed: (imported: Promise<boolean>) => void;
+  onClosed: PickerSheetClose;
 }) {
   const config = SERVICES[service];
   const { strings } = useLocalisation();

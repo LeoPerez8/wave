@@ -42,6 +42,22 @@ const { useOverlayCardFrame } = await import("./useOverlayCardFrame.ts");
 const { emitKeyboard } = await import(native);
 hooks.deregister();
 
+test("closing work waits until the card has left the host and runs once", () => {
+  let finished = 0;
+  const handle = overlay.openOverlay({
+    label: "Picker",
+    render: () => null,
+    onClosed: () => finished++,
+  });
+  const id = overlay.hostCards().entries.at(-1)!.id;
+  handle.close();
+  assert.equal(finished, 0, "the card is still fading out");
+  overlay.removeOverlay(id);
+  assert.equal(finished, 1);
+  overlay.removeOverlay(id);
+  assert.equal(finished, 1);
+});
+
 test("Back closes search first; choosing and the veil keep search while dismissing the keyboard", () => {
   let entries: ReturnType<typeof overlay.useOverlayEntries> = [];
   function Cards() {
