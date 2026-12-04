@@ -25,6 +25,7 @@ import { Artwork } from "@/catalog/Artwork";
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL } from "@/catalog/grid";
 import { IconButton } from "@/components/IconButton";
+import { SegmentedControl } from "@/components/SegmentedControl";
 import { TextButton } from "@/components/TextButton";
 import { NativeWaveUnderline } from "@/glass/waveGlass";
 import type { SongRow } from "@wave/client";
@@ -309,32 +310,22 @@ function RecognizeCard({
     <>
       <View style={{ paddingTop: CELL, paddingBottom: CELL * 2, gap: CELL * 1.5 }}>
         <CatalogLine>{strings.playbackText.recognizeSong}</CatalogLine>
-        <View className="flex-row rounded-full bg-fill" accessibilityRole="radiogroup">
-          {(
+        <SegmentedControl
+          fill
+          label={strings.playbackText.recognizeSong}
+          selected={activeSource}
+          onSelect={pickSource}
+          segments={(
             [
               ["microphone", strings.playbackText.aroundMe],
               ["playback", strings.playbackText.thisPhone],
             ] as const
-          ).map(([pick, label]) => (
-            <TextButton
-              key={pick}
-              label={label}
-              variant="pill"
-              tone="secondary"
-              selected={activeSource === pick}
-              accessibilityRole="radio"
-              accessibilityLabel={label}
-              accessibilityState={{ checked: activeSource === pick }}
-              accessibilityHint={strings.playbackText.startsListeningAgainFromThisSource}
-              haptic="selection"
-              onPress={() => {
-                if (pick !== activeSource) pickSource(pick);
-              }}
-              className="flex-1 items-center"
-              labelProps={{ className: "font-sans text-subheadline font-semibold" }}
-            />
-          ))}
-        </View>
+          ).map(([id, label]) => ({
+            id,
+            label,
+            hint: strings.playbackText.startsListeningAgainFromThisSource,
+          }))}
+        />
         <View className="flex-row items-center" style={{ gap: CELL * 1.5 }}>
           {view.cover && (
             <Artwork uri={view.coverUrl ?? undefined} size={COVER} radius={CELL / 2} />
