@@ -4,6 +4,7 @@ const { withUniwindConfig } = require("uniwind/metro");
 
 /** @type {import("expo/metro-config").MetroConfig} */
 const config = getDefaultConfig(__dirname);
+config.resolver.assetExts.push("wasm");
 
 // Inline requires (#727): a module loads where one of its imports is first read, not when the
 // module importing it loads, so what the first screen doesn't use waits for its first use.
@@ -74,7 +75,44 @@ if (
   };
 }
 
-module.exports = withUniwindConfig(config, {
+const uniwind = withUniwindConfig(config, {
   cssEntryFile: "./global.css",
   dtsFile: "./uniwind-types.d.ts",
 });
+
+// These substitutions run after uniwind installs its resolver; Android always takes its original path.
+const uniwindResolve = uniwind.resolver.resolveRequest;
+uniwind.resolver.resolveRequest = (context, moduleName, platform) => {
+  if (platform !== "web") return uniwindResolve(context, moduleName, platform);
+  const relative = path.relative(__dirname, context.originModulePath);
+  const fromApp =
+    relative.startsWith(`src${path.sep}`) &&
+    !relative.startsWith(`${path.join("src", "canvas")}${path.sep}`);
+  const stand = (file) => ({
+    type: "sourceFile",
+    filePath: path.join(__dirname, "src/canvas", file),
+  });
+  if (moduleName === "expo-sqlite/kv-store") return stand("kvStore.ts");
+  if (fromApp && moduleName === "expo") return stand("expoShim.ts");
+  if (fromApp && moduleName === "react-native-worklets") return stand("workletsShim.ts");
+  // Explicit extensions otherwise skip Metro's platform siblings.
+  if (moduleName.startsWith(".") && /\.tsx?$/.test(moduleName)) {
+    const web = path.resolve(
+      path.dirname(context.originModulePath),
+      moduleName.replace(/\.(tsx?)$/, ".web.$1"),
+    );
+    if (require("node:fs").existsSync(web)) return { type: "sourceFile", filePath: web };
+  }
+  if (
+    /(StyleSheet|^\.)\/preprocess$/.test(moduleName) &&
+    context.originModulePath.includes("react-native-web")
+  ) {
+    return stand("rnwPreprocess.js");
+  }
+  // The wrapper reads react-native-web's index while that index is still loading.
+  if (moduleName.endsWith("exports/InputAccessoryView"))
+    return context.resolveRequest(context, moduleName, platform);
+  return uniwindResolve(context, moduleName, platform);
+};
+
+module.exports = uniwind;

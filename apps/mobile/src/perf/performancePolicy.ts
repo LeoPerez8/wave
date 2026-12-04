@@ -1226,6 +1226,13 @@ export const BACKGROUND_JOBS: Record<string, { readonly turns: string }> = {
  * docs/performance/1358-frozen-tabs-memory.md.
  */
 export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
+  "canvas/expoShim.ts#modules": {
+    bound:
+      "one stand-in per native module declared in the app; lives only until the canvas page closes",
+  },
+  "canvas/kvStore.ts#items": {
+    bound: "the app's declared setting keys in memory; discarded when the canvas page closes",
+  },
   "home/ytAlbumSongCounts.ts#asked": {
     bound:
       "the YT Music albums Home shows whose count is being read now, each removed when its read ends",

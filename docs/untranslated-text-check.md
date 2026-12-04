@@ -17,6 +17,9 @@ whatever it finds.
 
 ## What it reads
 
+The mobile check includes `.web.ts` and `.web.tsx` files, the web entry and every stand-in under
+`src/canvas/`. Canvas files have no allowlist exemption.
+
 The AST scanner (`scripts/ci/untranslated-text.mjs`) checks Text-like children, the children
 of every DOM element (the desktop's React DOM), visible property values (`accessibilityLabel`,
 `aria-label`, `alt`, `title`, `label`, `placeholder`, `message`…), and the

@@ -37,6 +37,7 @@ This file is both the spec and the guide for agents. `docs/spec.md` › Canvas p
   - browser timer bindings and the accessibility calls react-native-web lacks.
 
   Each stand-in is thin glue. Every decision lives in Core.
+
 - **Metro rules, web only.**
   - A relative `./x.ts` import resolves to `./x.web.ts` when that file exists. Wave imports with
     explicit extensions, and Metro skips platform files for those.
@@ -58,16 +59,25 @@ This file is both the spec and the guide for agents. `docs/spec.md` › Canvas p
   6. runs its `?state=` scenario, if any.
 
   A boot error shows in the frame as text, so an agent sees it in a screenshot.
+
 - **Dev noise.** LogBox is off: warnings go to the browser console only. A real error still shows
   in the frame.
 
 ## Running it
+
+The browser boot, Home and Now Playing are implemented. Variant styling, device frames,
+scenarios, the gallery, artwork proxy and the empty-database smoke test are follow-up tickets.
+Boot validates parameters through `canvasParams`; this first slice applies `lang` to the native
+language answer. The other valid variant parameters take effect in #1723.
 
 ```sh
 pnpm --filter @wave/mobile canvas:snapshot   # copy the desktop app's Library (once, or to refresh)
 pnpm --filter @wave/mobile canvas            # dev server on http://localhost:8099
 pnpm --filter @wave/mobile canvas --port 8100  # a second worktree, for comparing
 ```
+
+After changing native declarations in `src/native/` or `src/glass/`, run
+`pnpm --filter @wave/mobile canvas:native-methods` to regenerate the synchronous method list.
 
 ### The snapshot
 
@@ -99,15 +109,15 @@ the dev server proxies the lookup. Covers are cached on disk in `apps/mobile/.ca
 A canvas URL is a real expo-router route plus parameters, all read once at boot. To change a
 parameter, reload.
 
-| Parameter     | Values                                                        | Default            |
-| ------------- | ------------------------------------------------------------- | ------------------ |
-| `state`       | a scenario's name (see below)                                 | none               |
-| `lang`        | `en`, `pt-BR`                                                 | `pt-BR`            |
-| `theme`       | `light`, `dark`                                               | `dark`             |
-| `fontScale`   | `0.85` to `2`                                                 | `1`                |
-| `device`      | `s24plus`, `xiaomi`                                           | `s24plus`          |
-| `db`          | `snapshot`, `empty` (a freshly migrated database: first run)  | `snapshot`         |
-| `hold`        | `reads` (database reads never answer: loading states)         | none               |
+| Parameter   | Values                                                       | Default    |
+| ----------- | ------------------------------------------------------------ | ---------- |
+| `state`     | a scenario's name (see below)                                | none       |
+| `lang`      | `en`, `pt-BR`                                                | `pt-BR`    |
+| `theme`     | `light`, `dark`                                              | `dark`     |
+| `fontScale` | `0.85` to `2`                                                | `1`        |
+| `device`    | `s24plus`, `xiaomi`                                          | `s24plus`  |
+| `db`        | `snapshot`, `empty` (a freshly migrated database: first run) | `snapshot` |
+| `hold`      | `reads` (database reads never answer: loading states)        | none       |
 
 An unknown parameter value, or an unknown scenario, shows an error in the frame. It never falls
 back silently.
@@ -188,21 +198,24 @@ Core's `canvas.ts` holds the canvas's decisions, tested with `node:test`:
 - **`canvasScenarios(entries)`** validates the registry and finds a scenario by name.
 - **`canvasTarget(rule, rows)`** picks the target row for a scenario's rule from plain rows:
   longest title, plain song, a playing one and the rest.
-- **`applyPlayerSync(items, index, steps)`** is the fake player's list: it applies the player's
-  `SyncStep`s to a plain list.
+- **`applyPlayerSync(player, steps)`** is the fake player's list: it applies the player's
+  `SyncStep`s to Core's `PlayerList`.
 
 `designPreview.ts` goes with the Design preview.
 
 ## CI
 
-The `mobile.yml` checks job runs these steps:
+The mobile package's tests, run by CI's Checks job, export Android with source maps and without
+Hermes bytecode or the Android SDK. The bundle guard reads that export's real module list and
+rejects `src/canvas/` and `.web.ts(x)` files. It also checks that the list includes app modules,
+so an empty export cannot pass.
+
+The remaining canvas CI work will add:
 
 1. **Web export.** `expo export --platform web` proves the web build still compiles.
 2. **Smoke test.** It serves the export, opens every registered scenario at the default variants
    on an empty migrated database with a headless browser, and fails on a boot error or an
    uncaught error.
-3. **Bundle guard.** It checks that no file under `src/canvas/` and no `.web.ts` file is in the
-   Android bundle.
 
 CI never sees the owner's data. It renders against the empty database, and a scenario whose rule
 finds no row there shows its route without the state. That still passes.

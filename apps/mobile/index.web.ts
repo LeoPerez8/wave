@@ -1,0 +1,81 @@
+import { canvasParams } from "@wave/core";
+import ExpoLogBox from "@expo/log-box/LogBox";
+import { LoadSkiaWeb } from "@shopify/react-native-skia/lib/module/web";
+import { loadCanvasDatabase } from "./src/canvas/canvasDatabase";
+import { setCanvasParams } from "./src/canvas/params";
+
+// Expo 58 owns the web overlay separately from react-native-web's no-op LogBox.
+ExpoLogBox.ignoreAllLogs();
+
+const show = (error: unknown): void => {
+  console.error(error);
+  const pre = document.createElement("pre");
+  pre.dataset.canvasError = "true";
+  pre.style.cssText =
+    "position:relative;z-index:99999;white-space:pre-wrap;color:red;font:12px monospace";
+  // not UI text: the developer's boot or render error, visible in screenshots
+  pre.textContent = error instanceof Error ? (error.stack ?? error.message) : String(error);
+  document.body.prepend(pre);
+};
+addEventListener("error", (event) => show(event.error ?? event.message));
+addEventListener("unhandledrejection", (event) => show(event.reason));
+
+// Hermes allows detached calls; browser timers and animation frames require their receiver.
+const globals = globalThis as unknown as Record<string, unknown>;
+for (const name of [
+  "requestAnimationFrame",
+  "cancelAnimationFrame",
+  "setTimeout",
+  "clearTimeout",
+  "setInterval",
+  "clearInterval",
+  "queueMicrotask",
+  "requestIdleCallback",
+  "cancelIdleCallback",
+]) {
+  const original = globals[name];
+  if (typeof original === "function") globals[name] = original.bind(globalThis);
+}
+
+const boot = async (): Promise<void> => {
+  const parsed = canvasParams(location.search);
+  if (!parsed.ok) throw new Error(JSON.stringify(parsed.error));
+  setCanvasParams(parsed.params);
+
+  const { AppState, AccessibilityInfo, LogBox } =
+    require("react-native") as typeof import("react-native");
+  LogBox.ignoreAllLogs();
+  const a11y = AccessibilityInfo as unknown as Record<string, unknown>;
+  a11y.sendAccessibilityEvent ??= () => {};
+  a11y.announceForAccessibilityWithOptions ??= () => {};
+  a11y.getRecommendedTimeoutMillis ??= async (original: number) => original;
+  const addAppStateListener = AppState.addEventListener.bind(AppState);
+  AppState.addEventListener = ((type: string, listener: never) =>
+    type === "change" || type === "memoryWarning"
+      ? addAppStateListener(type, listener)
+      : { remove: () => {} }) as typeof AppState.addEventListener;
+
+  const weights = {
+    "300Light": 300,
+    "400Regular": 400,
+    "500Medium": 500,
+    "600SemiBold": 600,
+    "700Bold": 700,
+    "800ExtraBold": 800,
+  };
+  const style = document.createElement("style");
+  style.textContent = Object.entries(weights)
+    .map(
+      ([file, weight]) =>
+        `@font-face{font-family:Inter;font-weight:${weight};src:url(/canvas/data/fonts/Inter_${file}.ttf)}`,
+    )
+    .join("");
+  document.head.append(style);
+  await Promise.all(
+    Object.values(weights).map((weight) => document.fonts.load(`${weight} 16px Inter`)),
+  );
+  await LoadSkiaWeb({ locateFile: () => "/canvas/data/canvaskit.wasm" });
+  await loadCanvasDatabase();
+  require("expo-router/entry");
+};
+void boot().catch(show);
