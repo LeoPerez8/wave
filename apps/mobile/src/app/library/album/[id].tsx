@@ -218,7 +218,7 @@ function AlbumHead({
             {album.albumArtist}
           </Text>
         </Press>
-        <Text variant="footnote" tone="secondary" tabular>
+        <Text variant="catalog" tone="secondary" tabular>
           {furniture}
         </Text>
         <DownloadProgressLine download={download} />

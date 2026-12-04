@@ -110,7 +110,7 @@ export function FollowSuggestions({
   if (suggestions.length === 0) return null;
   return (
     <View className="pb-3">
-      <Text accessibilityRole="header" variant="title3" weight={500} className="pt-4 pb-1">
+      <Text accessibilityRole="header" variant="catalog" className="pt-4 pb-1">
         {strings.shows.suggested}
       </Text>
       {suggestions.map((suggestion) => (

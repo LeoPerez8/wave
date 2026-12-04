@@ -82,7 +82,7 @@ export default function DislikedSongsSettingsScreen() {
         }
         ListEmptyComponent={
           songs === null ? null : (
-            <Text variant="body" tone="secondary" className="py-3">
+            <Text variant="subheadline" tone="secondary" className="py-3">
               {strings.settings.youHaventDislikedAnySongs}
             </Text>
           )

@@ -45,7 +45,7 @@ export function GeniusAbout({ about }: { about: GeniusAboutCard | null }) {
       style={{ padding: CELL * 2, marginBottom: CELL * 2 }}
     >
       <View>
-        <Text variant="footnote" weight={500} tone="secondary">
+        <Text variant="catalog" tone="secondary">
           {strings.playbackText.aboutGenius}
         </Text>
         <Text
@@ -55,7 +55,7 @@ export function GeniusAbout({ about }: { about: GeniusAboutCard | null }) {
         >
           {description}
         </Text>
-        <Text variant="footnote" weight={500} tone="accent" style={{ marginTop: CELL }}>
+        <Text variant="body" weight={500} tone="accent" style={{ marginTop: CELL }}>
           {expanded ? strings.playbackText.showLess : strings.playbackText.more}
         </Text>
       </View>

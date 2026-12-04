@@ -57,7 +57,7 @@ export function WaveSignInButton({
           {message}
         </Text>
         <Text
-          variant="footnote"
+          variant="body"
           weight={500}
           tone="accent"
           style={{ marginTop: card ? CELL : CELL / 2 }}
