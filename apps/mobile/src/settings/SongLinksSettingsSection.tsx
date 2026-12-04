@@ -1,5 +1,6 @@
+import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { SettingsSwitch } from "@/components/SettingsSwitch";
@@ -37,7 +38,9 @@ export function SongLinksSettingsSection() {
         label={strings.settings.openSongLinksInWave}
         onPress={() => void WaveNative.openLinkSettings?.()}
       />
-      <Text className="mt-2 font-sans text-footnote text-secondary">{setup.line}</Text>
+      <Text variant="footnote" tone="secondary" className="mt-2">
+        {setup.line}
+      </Text>
       <OfferCopiedLinks />
     </View>
   );
@@ -57,7 +60,7 @@ function OfferCopiedLinks() {
         onValueChange={setOfferCopiedLinks}
       />
       <Hairline />
-      <Text className="mt-2 font-sans text-footnote text-secondary">
+      <Text variant="footnote" tone="secondary" className="mt-2">
         {strings.settings.offerCopiedLinksLine}
       </Text>
     </View>

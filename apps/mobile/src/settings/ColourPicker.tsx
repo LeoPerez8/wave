@@ -1,3 +1,5 @@
+import { Text } from "@/components/Text";
+import { textStyle } from "@/components/textVariants";
 import { currentLocalisation } from "@/localisation/localisation";
 import { useLocalisation } from "@/localisation/localisation";
 import {
@@ -26,7 +28,7 @@ import {
   type Catalogue,
 } from "@wave/core";
 import { useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { Text, TextInput, View } from "react-native";
+import { TextInput, View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
@@ -46,6 +48,9 @@ import {
   setCustomInk,
   useThemeChoice,
 } from "./theme";
+
+/** The hex field types in the Title 3 role, as the "#" before it. */
+const HEX_TEXT = textStyle("title3");
 
 /** The hue wheel's colours, red round to red, for Skia's sweep gradient (clockwise from 3 o'clock). */
 export const HUE_STOPS = [
@@ -205,7 +210,9 @@ function SaveNote({
   return (
     <Text
       accessibilityLiveRegion="polite"
-      className="text-right font-sans text-footnote text-secondary"
+      variant="footnote"
+      tone="secondary"
+      className="text-right"
       style={{ paddingTop: CELL }}
     >
       {note}
@@ -264,7 +271,9 @@ function ColourFields({
     <>
       <HueAndShade hsv={hsv} onDrag={drag} onLift={preview.lift} onStep={step} />
       <View className="flex-row items-center" style={{ height: grid.row }}>
-        <Text className="font-sans text-title3 text-secondary">#</Text>
+        <Text variant="title3" tone="secondary">
+          #
+        </Text>
         <TextInput
           value={text}
           onChangeText={typed}
@@ -277,8 +286,8 @@ function ColourFields({
           placeholderTextColor={secondary}
           selectionColor={accent}
           cursorColor={accent}
-          className="flex-1 font-sans text-title3 text-foreground"
-          style={{ padding: 0, marginLeft: CELL / 2 }}
+          className={`flex-1 ${HEX_TEXT.className}`}
+          style={[HEX_TEXT.style, { padding: 0, marginLeft: CELL / 2 }]}
         />
       </View>
     </>
@@ -313,7 +322,8 @@ function AppliedSamples({
       {/* The line is reserved so the actions don't jump when the note appears. */}
       <Text
         accessibilityLiveRegion="polite"
-        className="font-sans text-footnote text-secondary"
+        variant="footnote"
+        tone="secondary"
         style={{ minHeight: CELL * 5, paddingTop: CELL / 2 }}
       >
         {!valid
@@ -345,7 +355,7 @@ function AppliesAs({ label, preview }: { label: string; preview: CustomInkPrevie
         className="rounded-full"
         style={{ width: CELL * 1.5, height: CELL * 1.5, backgroundColor: preview.colour }}
       />
-      <Text className="font-sans text-footnote font-medium" style={{ color: preview.colour }}>
+      <Text variant="footnote" weight={500} tone="none" style={{ color: preview.colour }}>
         {label}
       </Text>
     </View>

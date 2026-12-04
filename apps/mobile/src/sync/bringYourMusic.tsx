@@ -1,8 +1,9 @@
-import type { FirstRunAnswer } from "@wave/core";
+import { ICON, type FirstRunAnswer } from "@wave/core";
 import IconMusic from "@tabler/icons-react-native/IconMusic";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { CELL } from "@/catalog/grid";
+import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import {
   openSpotifyLibraryImport,
@@ -16,6 +17,9 @@ import { setYtMusicEnabled, useYtMusicEnabled } from "@/settings/ytMusic";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { FirstRunCard } from "./FirstRunCard";
+
+/** A first-run card's leading glyph: decorative art beside its line, larger than a button's. */
+export const LEAD_GLYPH = CELL * 3.5;
 
 /** Source marks last for this launch; only answering the card is kept across launches. */
 const importing = new Set<LibraryService>();
@@ -43,8 +47,10 @@ function BringYourMusicCard({
       }
     >
       <View className="flex-row items-center" style={{ gap: CELL * 2 }}>
-        <IconMusic size={28} color={ink} strokeWidth={1.5} />
-        <Text className="flex-1 font-sans text-subheadline text-secondary">{text.line}</Text>
+        <IconMusic size={LEAD_GLYPH} color={ink} strokeWidth={ICON.button.stroke} />
+        <Text variant="subheadline" tone="secondary" className="flex-1">
+          {text.line}
+        </Text>
       </View>
       {enabled ? (
         <View style={{ gap: CELL }}>
@@ -57,10 +63,7 @@ function BringYourMusicCard({
                 onPress={() => importFrom(source)}
               />
               {importing.has(source) && (
-                <Text
-                  accessibilityLiveRegion="polite"
-                  className="font-sans text-footnote text-secondary"
-                >
+                <Text accessibilityLiveRegion="polite" variant="footnote" tone="secondary">
                   {strings.settings.importing}
                 </Text>
               )}
@@ -69,7 +72,9 @@ function BringYourMusicCard({
         </View>
       ) : (
         <View style={{ gap: CELL }}>
-          <Text className="font-sans text-footnote text-secondary">{text.needsYtMusic}</Text>
+          <Text variant="footnote" tone="secondary">
+            {text.needsYtMusic}
+          </Text>
           <TextButton label={text.turnOnYtMusic} onPress={() => setYtMusicEnabled(true)} />
         </View>
       )}

@@ -1,6 +1,7 @@
 import { useLocalisation } from "@/localisation/localisation";
 import { useScreenContent } from "@/lib/screenTiming";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "@/components/Text";
 
 import { Hairline } from "@/catalog/Hairline";
 import { SettingsSwitch } from "@/components/SettingsSwitch";
@@ -29,7 +30,7 @@ export default function SwipeActionsSettingsScreen() {
           onValueChange={setSwipesOn}
         />
         <Hairline />
-        <Text className="mt-2 font-sans text-footnote text-secondary">
+        <Text variant="footnote" tone="secondary" className="mt-2">
           {enabled
             ? strings.settings.swipeASongSidewaysInAList
             : strings.settings.songRowsDontSwipeEveryActionIs}

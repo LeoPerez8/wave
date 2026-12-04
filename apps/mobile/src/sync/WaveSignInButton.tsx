@@ -1,10 +1,16 @@
-import { Text, View } from "react-native";
+import { RADIUS } from "@wave/core";
+import { View } from "react-native";
 
 import { CELL } from "@/catalog/grid";
+import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { useLocalisation } from "@/localisation/localisation";
 
 import { openWaveAccount } from "./openWaveAccount";
+
+/** A card's own surface, rounded like a menu's play choices; a row sits flat in its card. */
+const CARD = { padding: CELL * 2, marginBottom: CELL * 2, borderRadius: RADIUS.choice };
+const ROW = { paddingVertical: CELL };
 
 /**
  * A signed-out invitation in place of what a Wave account brings (Genius
@@ -34,23 +40,26 @@ export function WaveSignInButton({
         beforeOpen?.();
         openWaveAccount();
       }}
-      className={card ? "rounded-2xl bg-surface" : ""}
-      style={card ? { padding: CELL * 2, marginBottom: CELL * 2 } : { paddingVertical: CELL }}
+      className={card ? "bg-surface" : ""}
+      style={card ? CARD : ROW}
     >
       <View>
         {heading === undefined ? null : (
-          <Text className="font-sans text-footnote font-semibold text-secondary">{heading}</Text>
+          <Text variant="footnote" weight={500} tone="secondary">
+            {heading}
+          </Text>
         )}
         <Text
-          className={
-            card ? "font-sans text-body text-foreground" : "font-sans text-footnote text-secondary"
-          }
+          variant={card ? "body" : "footnote"}
+          tone={card ? "foreground" : "secondary"}
           style={heading === undefined ? undefined : { marginTop: CELL / 2 }}
         >
           {message}
         </Text>
         <Text
-          className="font-sans text-footnote font-medium text-accent"
+          variant="footnote"
+          weight={500}
+          tone="accent"
           style={{ marginTop: card ? CELL : CELL / 2 }}
         >
           {strings.settings.signIn}

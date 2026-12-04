@@ -1,5 +1,6 @@
 import { useScreenContent } from "@/lib/screenTiming";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "@/components/Text";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { EntryRow } from "@/catalog/EntryRow";
@@ -64,7 +65,7 @@ function HiddenTabsSection() {
           />
         ))}
       </View>
-      <Text className="mt-2 font-sans text-footnote text-secondary">
+      <Text variant="footnote" tone="secondary" className="mt-2">
         {tabScreensChoiceWaits(choice) ? text.appliesOnRestart : text.tabsNote}
       </Text>
     </View>
@@ -85,7 +86,9 @@ export default function DeveloperSettingsScreen() {
         <Hairline />
         <EntryRow label={strings.settings.saveLogs} onPress={saveLogs} />
         <EntryRow label={text.exportLogs} onPress={exportLogs} />
-        <Text className="mt-2 font-sans text-footnote text-secondary">{text.logsNote}</Text>
+        <Text variant="footnote" tone="secondary" className="mt-2">
+          {text.logsNote}
+        </Text>
       </View>
       <HiddenTabsSection />
       {__DEV__ && WaveAppLog !== null && (
@@ -93,7 +96,9 @@ export default function DeveloperSettingsScreen() {
           <Hairline />
           <EntryRow label={text.crash} destructive onPress={() => WaveAppLog?.crash()} />
           <EntryRow label={text.freezeJs} onPress={stallJsThread} />
-          <Text className="mt-2 font-sans text-footnote text-secondary">{text.debugNote}</Text>
+          <Text variant="footnote" tone="secondary" className="mt-2">
+            {text.debugNote}
+          </Text>
         </View>
       )}
     </SettingsPageScreen>

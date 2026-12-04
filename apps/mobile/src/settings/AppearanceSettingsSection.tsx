@@ -1,6 +1,7 @@
+import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
 import { APPEARANCES } from "@wave/core";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { Hairline } from "@/catalog/Hairline";
@@ -32,7 +33,7 @@ export function AppearanceSettingsSection() {
           />
         ))}
       </View>
-      <Text className="mt-2 font-sans text-footnote text-secondary">
+      <Text variant="footnote" tone="secondary" className="mt-2">
         {strings.settings.systemFollowsAndroidsLightOrDarkSetting}
       </Text>
       <View className="mt-6">
@@ -43,7 +44,7 @@ export function AppearanceSettingsSection() {
           onValueChange={setPageGradient}
         />
         <Hairline />
-        <Text className="mt-2 font-sans text-footnote text-secondary">
+        <Text variant="footnote" tone="secondary" className="mt-2">
           {strings.settings.aSubtleTintFadesInAtTheTop}
         </Text>
       </View>

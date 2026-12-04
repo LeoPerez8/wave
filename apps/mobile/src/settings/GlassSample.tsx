@@ -1,7 +1,8 @@
 import { RADIUS } from "@wave/core";
+import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
 import type { Catalogue } from "@wave/core";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import { GlassSurface } from "@/glass/Glass";
 
@@ -58,7 +59,8 @@ export function GlassSample() {
 
   return (
     <View
-      className="h-44 overflow-hidden rounded-2xl"
+      className="h-44 overflow-hidden"
+      style={{ borderRadius: RADIUS.overlay }}
       accessible
       accessibilityRole="image"
       accessibilityLabel={strings.settings.sampleGlassCardOverColouredStripesDrawn}
@@ -74,7 +76,9 @@ export function GlassSample() {
             <Text
               key={index}
               numberOfLines={1}
-              className={`font-sans ${bold ? "text-title3 font-bold" : "text-footnote"}`}
+              variant={bold ? "title3" : "footnote"}
+              weight={bold ? 500 : 400}
+              tone="none"
               style={{ color }}
             >
               {typeof text === "string" ? text : text(strings)}
@@ -84,7 +88,7 @@ export function GlassSample() {
       </View>
       <View className="absolute inset-x-8 top-10 bottom-10 items-center justify-center">
         <GlassSurface backdropId={BACKDROP_ID} cornerRadius={RADIUS.overlay} glass={glass} />
-        <Text className="font-sans text-body font-semibold text-foreground">
+        <Text variant="body" weight={600}>
           {strings.settings.glass}
         </Text>
       </View>
