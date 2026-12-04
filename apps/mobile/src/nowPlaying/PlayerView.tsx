@@ -157,7 +157,8 @@ function NowPlayingArtwork({ uri, playing, signal, streamed }: ArtworkProps) {
 
   return (
     <View
-      className="flex-1 items-center justify-center"
+      // The cover sits on the title block: spare height goes above it, not between the two.
+      className="flex-1 items-center justify-end"
       onLayout={(event) => {
         const { width, height } = event.nativeEvent.layout;
         // Hidden behind the Queue or Lyrics, the view may be laid out empty: keep the last size.
@@ -319,6 +320,8 @@ function FavoriteStar({ title }: { title: string }) {
       accessibilityState={{ selected: favorite, disabled }}
       tone="highlight"
       disabledTone="highlight"
+      size={CHEVRON}
+      hitSlop={CHEVRON_SLOP}
       disabled={disabled}
       onPress={() => star()}
       haptic="impact"
@@ -463,9 +466,9 @@ export function PlayerView({ item, details, playing }: Props) {
         signal={signal}
         streamed={streamedCover}
       />
-      <View className="flex-row items-center" style={{ gap: CELL }}>
-        <View className="flex-1">
-          <View className="flex-row items-center">
+      <View>
+        <View className="flex-row items-center" style={{ gap: CELL }}>
+          <View className="min-w-0 flex-1 flex-row items-center">
             {/* Shrinks to the space the chevron leaves: the title scrolls inside it. */}
             <View style={{ flexShrink: 1, minWidth: 0 }}>
               <MarqueeText
@@ -491,50 +494,50 @@ export function PlayerView({ item, details, playing }: Props) {
               />
             )}
           </View>
+          <FavoriteStar title={title} />
+        </View>
+        <MetaLink
+          label={artist}
+          open={
+            openLocalArtist !== null
+              ? openLocalArtist
+              : streamedTo !== undefined
+                ? () => followStreamedArtistLink(streamedTo)
+                : null
+          }
+          hint={strings.playbackText.opensTheArtist}
+          timingKind="artistLink"
+          marquee={marquee}
+          line={1}
+          revealsCurrentScreen={
+            openLocalArtist !== null
+              ? details !== null && details.artistIds.length > 0 && artistTo === undefined
+              : streamedTo?.kind === "here"
+          }
+          className="font-sans text-body text-secondary"
+        />
+        {notice === null ? (
           <MetaLink
-            label={artist}
-            open={
-              openLocalArtist !== null
-                ? openLocalArtist
-                : streamedTo !== undefined
-                  ? () => followStreamedArtistLink(streamedTo)
-                  : null
-            }
-            hint={strings.playbackText.opensTheArtist}
-            timingKind="artistLink"
+            label={album}
+            open={details === null ? null : () => openAlbum(details.albumId, links.album)}
+            hint={strings.playbackText.opensTheAlbum}
+            timingKind="albumLink"
             marquee={marquee}
-            line={1}
-            revealsCurrentScreen={
-              openLocalArtist !== null
-                ? details !== null && details.artistIds.length > 0 && artistTo === undefined
-                : streamedTo?.kind === "here"
-            }
+            line={2}
             className="font-sans text-body text-secondary"
           />
-          {notice === null ? (
-            <MetaLink
-              label={album}
-              open={details === null ? null : () => openAlbum(details.albumId, links.album)}
-              hint={strings.playbackText.opensTheAlbum}
-              timingKind="albumLink"
-              marquee={marquee}
-              line={2}
+        ) : (
+          // Why playback stopped, in place of the album.
+          <View style={{ paddingVertical: CELL / 2 }}>
+            <Text
+              numberOfLines={2}
+              accessibilityLiveRegion="polite"
               className="font-sans text-body text-secondary"
-            />
-          ) : (
-            // Why playback stopped, in place of the album.
-            <View style={{ paddingVertical: CELL / 2 }}>
-              <Text
-                numberOfLines={2}
-                accessibilityLiveRegion="polite"
-                className="font-sans text-body text-secondary"
-              >
-                {notice}
-              </Text>
-            </View>
-          )}
-        </View>
-        <FavoriteStar title={title} />
+            >
+              {notice}
+            </Text>
+          </View>
+        )}
       </View>
     </View>
   );
