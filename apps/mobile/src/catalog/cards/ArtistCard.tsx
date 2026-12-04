@@ -44,7 +44,7 @@ export function ArtistCard({
         <ArtistImage artist={artist} size={size} large />
         {checked !== undefined && <TileCheck checked={checked} />}
       </View>
-      <View style={{ paddingTop: CELL }}>
+      <View style={{ paddingTop: CELL * 1.5 }}>
         <CardTitle centred>{name}</CardTitle>
       </View>
     </CardTile>
