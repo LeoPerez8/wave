@@ -1,3 +1,4 @@
+import { RADIUS } from "@wave/core";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import {
   discoverSongs,
@@ -181,7 +182,7 @@ function YtAlbumActionsMenu({
   return (
     <>
       <CardHeading>
-        <Artwork uri={album.artworkUrl ?? undefined} size={CELL * 5} />
+        <Artwork uri={album.artworkUrl ?? undefined} size={CELL * 5} radius={RADIUS.row} />
         <CardHeadingLines
           title={album.title}
           subtitle={album.line === "" ? undefined : album.line}

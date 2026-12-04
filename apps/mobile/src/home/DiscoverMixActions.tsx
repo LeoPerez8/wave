@@ -1,3 +1,4 @@
+import { RADIUS } from "@wave/core";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import {
   discoverMixActions,
@@ -130,7 +131,7 @@ function DiscoverMixActionsMenu({
   return (
     <>
       <CardHeading>
-        <Artwork uri={caption.artworkUrl ?? undefined} size={CELL * 5} />
+        <Artwork uri={caption.artworkUrl ?? undefined} size={CELL * 5} radius={RADIUS.row} />
         <CardHeadingLines title={caption.title} subtitle={caption.artists} />
       </CardHeading>
       <MenuChoices cards={cards} entries={entries} />
