@@ -70,7 +70,13 @@ export type {
 export { formatDuration, formatRemaining, listDuration } from "./time.ts";
 export type { ListDurationText } from "./time.ts";
 export { recommendationDeadline, recommendationFrameBudget } from "./recommendationWork.ts";
-export { canvasDevice, canvasParams, canvasScenarios, canvasTarget } from "./canvas.ts";
+export {
+  canvasDevice,
+  canvasManifest,
+  canvasParams,
+  canvasScenarios,
+  canvasTarget,
+} from "./canvas.ts";
 export type {
   CanvasDb,
   CanvasDevice,
@@ -78,6 +84,7 @@ export type {
   CanvasGroupRow,
   CanvasHold,
   CanvasLang,
+  CanvasManifest,
   CanvasParamError,
   CanvasParams,
   CanvasParamsResult,

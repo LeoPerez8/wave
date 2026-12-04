@@ -171,6 +171,34 @@
         return response.json();
       }
 
+      // The boot publishes the compiled registry on its root element; a hidden frame reads it,
+      // so the gallery never keeps a second list of scenarios.
+      function manifestFromFrame() {
+        return new Promise((resolve, reject) => {
+          const frame = document.createElement("iframe");
+          frame.hidden = true;
+          frame.title = "Canvas registry";
+          frame.src = "/?db=empty";
+          const started = Date.now();
+          const finish = (settle, value) => {
+            clearInterval(poll);
+            frame.remove();
+            settle(value);
+          };
+          const poll = setInterval(() => {
+            const root = frame.contentDocument?.documentElement;
+            const published = root?.dataset.canvasManifest;
+            const failed = frame.contentDocument?.querySelector("[data-canvas-error]");
+            if (published) finish(resolve, JSON.parse(published));
+            else if (failed)
+              finish(reject, new Error(`the canvas failed to boot: ${failed.textContent}`));
+            else if (Date.now() - started > 120000)
+              finish(reject, new Error("the canvas did not publish its scenarios in 2 minutes"));
+          }, 100);
+          document.body.append(frame);
+        });
+      }
+
       async function snapshot(origin) {
         const line = document.createElement("span");
         line.textContent = `${new URL(origin).host}: loading snapshot date…`;
@@ -203,7 +231,7 @@
           throw new Error("compare must be a port from 1 to 65535.");
         const origins = [location.origin];
         if (compare !== null) origins.push(`http://localhost:${Number(compare)}`);
-        const manifest = await json("/canvas/scenarios.json");
+        const manifest = await manifestFromFrame();
         for (const name of variantNames) {
           const control = form.elements.namedItem(name);
           const value = query.get(name) ?? String(manifest.defaults[name]);
