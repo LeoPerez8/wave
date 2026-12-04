@@ -1,11 +1,9 @@
-import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
 import { View } from "react-native";
 
-import { CatalogLine } from "@/catalog/CatalogLine";
 import { SettingsSwitch } from "@/components/SettingsSwitch";
-import { EntryRow } from "@/catalog/EntryRow";
 import { Hairline } from "@/catalog/Hairline";
+import { SettingsPageRow, SettingsSectionHeading, SettingsNote } from "@/settings/SettingsPage";
 import { WaveNative } from "@/native/waveNative";
 import { setOfferCopiedLinks, useOfferCopiedLinksSetting } from "./offerCopiedLinks";
 import { openAppLinkSettings, useSongLinkSetup } from "./songLinkHandling";
@@ -23,24 +21,21 @@ export function SongLinksSettingsSection() {
   if (setup === null) return null;
   return (
     <View>
-      <CatalogLine className="mb-2">{strings.settings.songLinks}</CatalogLine>
-      <Hairline />
+      <SettingsSectionHeading>{strings.settings.songLinks}</SettingsSectionHeading>
       {setup.turnOff.map((step) => (
-        <EntryRow
+        <SettingsPageRow
           key={step.service}
-          label={step.button}
-          line={step.step}
-          lineShown
+          title={step.button}
+          summary={step.step}
           onPress={() => openAppLinkSettings(step.packageName)}
         />
       ))}
-      <EntryRow
-        label={strings.settings.openSongLinksInWave}
+      <SettingsPageRow
+        title={strings.settings.openSongLinksInWave}
+        summary={null}
         onPress={() => void WaveNative.openLinkSettings?.()}
       />
-      <Text variant="footnote" tone="secondary" className="mt-2">
-        {setup.line}
-      </Text>
+      <SettingsNote>{setup.line}</SettingsNote>
       <OfferCopiedLinks />
     </View>
   );
@@ -60,9 +55,7 @@ function OfferCopiedLinks() {
         onValueChange={setOfferCopiedLinks}
       />
       <Hairline />
-      <Text variant="footnote" tone="secondary" className="mt-2">
-        {strings.settings.offerCopiedLinksLine}
-      </Text>
+      <SettingsNote>{strings.settings.offerCopiedLinksLine}</SettingsNote>
     </View>
   );
 }

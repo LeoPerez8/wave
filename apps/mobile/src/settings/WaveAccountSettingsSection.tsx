@@ -1,3 +1,4 @@
+import { SECTION_GAP, SettingsSectionHeading, SettingsNote } from "@/settings/SettingsPage";
 import {
   missingSongsDownloadActionLabels,
   waveAccountActionNotes,
@@ -10,7 +11,6 @@ import {
 } from "@wave/core";
 import { View } from "react-native";
 
-import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { Text } from "@/components/Text";
@@ -109,7 +109,7 @@ function MissingSongsDownloadRows() {
   const { line, actions, summary } = useMissingSongsDownload();
   if (line === null && summary === null) return null;
   return (
-    <View className="mt-6">
+    <View style={{ marginTop: SECTION_GAP }}>
       <Hairline />
       {line !== null && (
         <View className="justify-center" style={{ minHeight: grid.row }}>
@@ -128,7 +128,7 @@ function MissingSongsDownloadRows() {
         </View>
       )}
       {summary !== null && (
-        <View className="mt-2">
+        <View className="mt-3">
           <Text variant="footnote" tone="secondary">
             {summary.line}
           </Text>
@@ -154,8 +154,7 @@ export function WaveAccountSettingsSection() {
 
   return (
     <View>
-      <CatalogLine className="mb-2">{strings.settings.waveAccount}</CatalogLine>
-      <Hairline />
+      <SettingsSectionHeading>{strings.settings.waveAccount}</SettingsSectionHeading>
       {view.kind === "account" ? (
         <>
           <AccountRow
@@ -178,19 +177,12 @@ export function WaveAccountSettingsSection() {
             />
           </View>
           <Hairline />
-          <Text
-            accessibilityLiveRegion="polite"
-            variant="footnote"
-            tone="secondary"
-            className="mt-2"
-          >
+          <SettingsNote accessibilityLiveRegion="polite">
             {waveAccountNotes(strings)[view.note]}
-          </Text>
+          </SettingsNote>
         </>
       ) : (
-        <Text variant="footnote" tone="secondary" className="mt-2">
-          {strings.settings.waveAccountsArentSetUpOnThis}
-        </Text>
+        <SettingsNote>{strings.settings.waveAccountsArentSetUpOnThis}</SettingsNote>
       )}
     </View>
   );

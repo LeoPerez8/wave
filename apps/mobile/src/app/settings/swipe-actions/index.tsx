@@ -1,11 +1,10 @@
 import { useLocalisation } from "@/localisation/localisation";
 import { useScreenContent } from "@/lib/screenTiming";
 import { View } from "react-native";
-import { Text } from "@/components/Text";
 
 import { Hairline } from "@/catalog/Hairline";
 import { SettingsSwitch } from "@/components/SettingsSwitch";
-import { SettingsPageScreen } from "@/settings/SettingsPage";
+import { SettingsPageScreen, SettingsNote } from "@/settings/SettingsPage";
 import { setSwipesOn, useSwipeSettings } from "@/settings/swipeActions";
 import { SWIPE_SIDES, SwipeDirectionRow } from "@/settings/SwipeDirections";
 
@@ -30,11 +29,11 @@ export default function SwipeActionsSettingsScreen() {
           onValueChange={setSwipesOn}
         />
         <Hairline />
-        <Text variant="footnote" tone="secondary" className="mt-2">
+        <SettingsNote>
           {enabled
             ? strings.settings.swipeASongSidewaysInAList
             : strings.settings.songRowsDontSwipeEveryActionIs}
-        </Text>
+        </SettingsNote>
       </View>
       <View>
         <Hairline />

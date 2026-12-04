@@ -31,7 +31,7 @@ import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { TextInput, View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 
-import { CatalogLine } from "@/catalog/CatalogLine";
+import { SettingsSectionHeading } from "@/settings/SettingsPage";
 import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { TextButton } from "@/components/TextButton";
@@ -131,7 +131,7 @@ function ColourPickerCard({
 
   return (
     <>
-      <CatalogLine className="mb-1">{TITLE[group](strings)}</CatalogLine>
+      <SettingsSectionHeading>{TITLE[group](strings)}</SettingsSectionHeading>
       <CardEntries>
         <ColourFields initial={initial} preview={preview} onColour={onColour} />
         <AppliedSamples group={group} applied={applied} valid={valid} />

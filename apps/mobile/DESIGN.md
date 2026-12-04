@@ -555,7 +555,7 @@ stepper is a timer control, not the Settings value primitive.
 
 ### YT Music account (Settings)
 
-Below Use YT Music and its helper text, three cells down, between hairlines (`src/settings/YtMusicSettingsSection.tsx`; what shows is Core's `ytAccountView`):
+As its own section, 40dp below Use YT Music and its helper text (`src/settings/YtMusicSettingsSection.tsx`; what shows is Core's `ytAccountView`):
 
 - **Signed out:** a Sign In text button in a 56dp row, and Footnote graphite under the closing hairline saying signing in is optional and what it changes. While Google's page is open the button reads "Signing In…" in graphite, disabled. A sign-in that didn't work only changes that footnote (no connection, or YouTube didn't confirm it); never an error card.
 - **Signed in:** the account as a 56dp row: its picture as a 40dp circle (a person, like an artist; their initial on a `fill` circle without one), the name in Body 500 ink over the email in Body graphite. Under the closing hairline, Sign Out as a text button in teal (it forgets a session, it doesn't delete anything) and a footnote saying what uses the account.

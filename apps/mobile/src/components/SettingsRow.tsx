@@ -57,7 +57,7 @@ export function SettingsRow({
       : { paddingTop: padding.top, paddingBottom: padding.bottom };
   const title = (
     <Text
-      variant={compact ? "body" : "title3"}
+      variant="body"
       weight={400}
       tone={dimmed ? disabledTone("text") : "foreground"}
       className={value === undefined ? undefined : "max-w-full"}
@@ -77,14 +77,14 @@ export function SettingsRow({
         ) : (
           <View className="flex-row flex-wrap items-baseline justify-between gap-x-2">
             {title}
-            <Text variant="body" weight={500} tone="secondary" tabular className="max-w-full">
+            <Text variant="body" weight={400} tone="secondary" tabular className="max-w-full">
               {value}
             </Text>
           </View>
         )}
         {line != null && (
           <Text
-            variant="subheadline"
+            variant="footnote"
             tone="secondary"
             numberOfLines={lineLines}
             importantForAccessibility={lineHidden ? "no" : undefined}

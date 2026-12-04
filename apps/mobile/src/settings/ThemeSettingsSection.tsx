@@ -1,3 +1,4 @@
+import { SettingsActionRow, SettingsSectionHeading } from "@/settings/SettingsPage";
 import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
 import { Canvas, Circle, SweepGradient, vec } from "@shopify/react-native-skia";
@@ -14,10 +15,8 @@ import {
 } from "@wave/core";
 import { useColorScheme, View } from "react-native";
 
-import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
-import { TextButton } from "@/components/TextButton";
 import { IconButton } from "@/components/IconButton";
 import { pressedRect } from "@/motion/pressedRect";
 import { showAlert } from "@/overlay/alert";
@@ -222,8 +221,7 @@ export function ThemeSettingsSection() {
 
   return (
     <View>
-      <CatalogLine className="mb-2">{strings.settings.theme}</CatalogLine>
-      <Hairline />
+      <SettingsSectionHeading>{strings.settings.theme}</SettingsSectionHeading>
       {rows.map((row) => {
         const chosen = row.swatches.find((swatch) => swatch.selected);
         const saved = row.saved.find((swatch) => swatch.selected);
@@ -236,10 +234,10 @@ export function ThemeSettingsSection() {
               accessibilityLabel={ROW_LABEL[row.group](strings)}
             >
               <View className="flex-row items-baseline">
-                <Text variant="title3" className="flex-1">
+                <Text variant="body" weight={400} className="flex-1">
                   {ROW_LABEL[row.group](strings)}
                 </Text>
-                <Text variant="subheadline" tone="secondary">
+                <Text variant="body" weight={400} tone="secondary" tabular>
                   {custom?.selected
                     ? strings.settings.custom
                     : saved !== undefined
@@ -269,16 +267,12 @@ export function ThemeSettingsSection() {
           </View>
         );
       })}
-      <Text variant="footnote" tone="secondary" className="mt-2">
-        {strings.settings.cardsGroupsSeparatorsAndTextFollowThe}
-      </Text>
-      <View className="mt-4 items-start">
-        <TextButton
-          label={strings.settings.resetToDefaults}
-          disabled={isDefaultThemeState(state)}
-          onPress={() => void resetTheme(showAlert)}
-        />
-      </View>
+      <SettingsActionRow
+        label={strings.settings.resetToDefaults}
+        disabled={isDefaultThemeState(state)}
+        onPress={() => void resetTheme(showAlert)}
+        note={strings.settings.cardsGroupsSeparatorsAndTextFollowThe}
+      />
     </View>
   );
 }

@@ -4,6 +4,7 @@ import { Switch } from "react-native";
 import { Press } from "@/motion/Press";
 import { useThemeColor } from "@/theme/useThemeColor";
 
+import { CELL } from "@/catalog/grid";
 import { SettingsRow } from "./SettingsRow";
 
 /**
@@ -39,6 +40,7 @@ export function SettingsSwitch({
     >
       <SettingsRow
         label={label}
+        gap={CELL * 2}
         trailing={
           <Switch
             importantForAccessibility="no-hide-descendants"

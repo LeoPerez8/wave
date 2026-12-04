@@ -28,6 +28,7 @@ import {
 } from "./index.ts";
 
 const pt = catalogueOf("pt-BR");
+const en = catalogueOf("en");
 
 test("Settings' pages and Layout's pages read in Portuguese; Developer too", () => {
   assert.deepEqual(
@@ -56,6 +57,84 @@ test("Settings' pages and Layout's pages read in Portuguese; Developer too", () 
     "Barra de abas",
     "Tocando agora",
   ]);
+  assert.deepEqual(Object.values(pt.settings.layoutPageSummaries), [
+    "Seções e ordem",
+    "Seções e ordem",
+    "Seções e ordem",
+    "Botões e ordem",
+    "Botões e ordem",
+  ]);
+  assert.deepEqual(Object.values(en.settings.layoutPageSummaries), [
+    "Sections and order",
+    "Sections and order",
+    "Sections and order",
+    "Buttons and order",
+    "Buttons and order",
+  ]);
+  assert.deepEqual(
+    [
+      pt.settings.layoutSearchHead,
+      pt.settings.appearancePagesHead,
+      pt.settings.ytMusicAccountHead,
+      pt.settings.followSuggestionsHead,
+      pt.settings.followedArtistsListHead,
+      pt.settings.playbackTransitionsHead,
+      pt.settings.playbackSongFiltersHead,
+      pt.settings.playbackVolumeHead,
+      pt.settings.playbackQueueHead,
+      pt.settings.developerLogsHead,
+      pt.settings.developerDiagnosticsHead,
+      pt.settings.downloadSourceHead,
+      pt.settings.downloadNetworkHead,
+    ],
+    [
+      "Busca",
+      "Telas",
+      "Conta",
+      "Sugestões",
+      "Seguindo",
+      "Transições",
+      "Filtros de músicas",
+      "Volume",
+      "Fila",
+      "Logs",
+      "Diagnósticos",
+      "Fonte do download",
+      "Rede",
+    ],
+  );
+  assert.deepEqual(
+    [
+      en.settings.layoutSearchHead,
+      en.settings.appearancePagesHead,
+      en.settings.ytMusicAccountHead,
+      en.settings.followSuggestionsHead,
+      en.settings.followedArtistsListHead,
+      en.settings.playbackTransitionsHead,
+      en.settings.playbackSongFiltersHead,
+      en.settings.playbackVolumeHead,
+      en.settings.playbackQueueHead,
+      en.settings.developerLogsHead,
+      en.settings.developerDiagnosticsHead,
+      en.settings.downloadSourceHead,
+      en.settings.downloadNetworkHead,
+    ],
+    [
+      "Search",
+      "Pages",
+      "Account",
+      "Suggestions",
+      "Following",
+      "Transitions",
+      "Song filters",
+      "Volume",
+      "Queue",
+      "Logs",
+      "Diagnostics",
+      "Download source",
+      "Network",
+    ],
+  );
   assert.deepEqual(
     APPEARANCES.map(({ id }) => pt.settings.appearances[id]),
     ["Sistema", "Claro", "Escuro"],
