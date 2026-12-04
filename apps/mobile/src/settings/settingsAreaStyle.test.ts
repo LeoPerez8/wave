@@ -36,7 +36,7 @@ const TEXT_CLASS =
 type Rule = {
   readonly name: string;
   readonly pattern: RegExp;
-  /** A text rule, which Recap's own voice is spared until #1692 sets it. */
+  /** A text rule, which Recap's own voice is spared (see `inRecapVoice`). */
   readonly text?: true;
 };
 
@@ -75,7 +75,7 @@ const sources = (path: string): string[] => {
 
 /**
  * Recap's experience voice (DESIGN.md › Recap experience voice: bold type in `on-recap` ink)
- * has weights and display sizes no `Text` variant has yet; #1692 sets them. Until then a text
+ * has weights and display sizes no `Text` variant has. Until `Text` carries them, a text
  * element inked `text-on-recap` keeps its classes, and a file drawing one keeps React Native's
  * Text for it.
  */

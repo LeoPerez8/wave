@@ -6,10 +6,11 @@ import { PlayedAlbumRow, PlayedArtistRow, type PlayedRowSelection } from "./Play
 import IconChartBar from "@tabler/icons-react-native/IconChartBar";
 import { LegendList } from "@legendapp/list/react-native";
 import {
-  RADIUS,
   statsPeriods,
   discoverTrackId,
+  RADIUS,
   recapId,
+  recapTileLines,
   recapTitle,
   type Catalogue,
   type QueueContext,
@@ -470,7 +471,7 @@ export function RecapsRow({ recaps }: { recaps: readonly RecapPeriod[] }) {
             {strings.recap.kinds[period.kind]}
           </Text>
           <Text className="font-sans text-title3 font-bold text-on-recap">
-            {recapTitle(period, strings).replace(" ", "\n")}
+            {recapTileLines(period, strings).join("\n")}
           </Text>
         </Press>
       ))}

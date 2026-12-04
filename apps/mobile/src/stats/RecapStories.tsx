@@ -765,7 +765,7 @@ export function RecapStories({
 
   const dragStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: offset.get() }],
-    borderRadius: Math.min(offset.get() / 4, RADIUS.overlay),
+    borderRadius: Math.min(offset.get() / 4, RADIUS.recap),
   }));
   const chromeStyle = useAnimatedStyle(() => ({ opacity: chromeOpacity.get() }));
 
