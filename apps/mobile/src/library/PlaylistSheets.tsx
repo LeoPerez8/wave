@@ -121,7 +121,7 @@ function NameCard({
 
   return (
     <>
-      <CatalogLine>{request.title}</CatalogLine>
+      <CatalogLine className="mb-1">{request.title}</CatalogLine>
       <TextInput
         value={value}
         onChangeText={setValue}
@@ -143,7 +143,7 @@ function NameCard({
         variant="footnote"
         tone="secondary"
         accessibilityLiveRegion="polite"
-        style={{ minHeight: CELL * 3, paddingTop: CELL / 2 }}
+        style={{ minHeight: CELL * 3, paddingTop: CELL * 1.5 }}
       >
         {check.ok || check.problem === "empty" ? "" : problemText(check.problem, strings)}
       </Text>

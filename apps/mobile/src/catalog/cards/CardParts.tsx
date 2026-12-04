@@ -10,7 +10,7 @@ import { CheckCell } from "../CheckCell";
 import { CELL, grid } from "../grid";
 
 /** Space between a card's cover and its caption. */
-export const CAPTION_TOP = CELL;
+export const CAPTION_TOP = CELL * 1.5;
 
 /** global.css's line heights for body and footnote, in dp. */
 const BODY_LINE = 22;

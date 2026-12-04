@@ -11,6 +11,7 @@ import * as Haptics from "expo-haptics";
 import { View } from "react-native";
 
 import { CELL } from "@/catalog/grid";
+import { CatalogLine } from "@/catalog/CatalogLine";
 import { Hairline } from "@/catalog/Hairline";
 import { Text, TextSpan } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
@@ -51,10 +52,8 @@ function AnnotationCard({
   return (
     <>
       <CardEntries>
-        <View style={{ gap: CELL, paddingTop: CELL, paddingBottom: CELL * 2 }}>
-          <Text variant="footnote" weight={500} tone="secondary" accessibilityRole="header">
-            Genius
-          </Text>
+        <View style={{ gap: CELL / 2, paddingTop: CELL, paddingBottom: CELL * 2 }}>
+          <CatalogLine>{strings.playbackText.aboutGenius}</CatalogLine>
           {referents.map((referent) => (
             <View key={referent.id} style={{ gap: CELL }}>
               <Text variant="subheadline" weight={500}>

@@ -39,10 +39,8 @@ import {
 import * as Effect from "effect/Effect";
 import { Share } from "react-native";
 
-import { EntryRow } from "@/catalog/EntryRow";
-import { CELL } from "@/catalog/grid";
-import { Hairline } from "@/catalog/Hairline";
-import { Text } from "@/components/Text";
+import { ChoiceRow } from "@/catalog/ChoiceRow";
+import { CatalogLine } from "@/catalog/CatalogLine";
 import { LibraryStore } from "@/library/LibraryStore";
 
 import type { NamedPlaylist } from "@/library/PlaylistSheets";
@@ -262,18 +260,10 @@ function ShareMenu({
   const flow = useOverlayFlow();
   return (
     <>
-      <Text
-        accessibilityRole="header"
-        variant="body"
-        weight={500}
-        style={{ paddingBottom: CELL * 1.5 }}
-      >
-        {strings.share.share}
-      </Text>
-      <Hairline />
+      <CatalogLine className="mb-1">{strings.share.share}</CatalogLine>
       <CardEntries>
         {services.map((service, index) => (
-          <EntryRow
+          <ChoiceRow
             key={service}
             label={PLAYLIST_SHARE_LABELS[service]}
             divider={entryDivider(index, services.length, flow)}

@@ -5,6 +5,7 @@ import { catalogueOf } from "./localisation.ts";
 import {
   DEFAULT_DJ_SETTINGS,
   djAdjustGroups,
+  djAdjustSliders,
   djAdjustSheetHeight,
   djAdjustSheetSwipeCloses,
   type DjSettings,
@@ -18,61 +19,88 @@ const drawn = (settings: DjSettings, locale: "en" | "pt-BR" = "en") =>
     note: group.note,
   }));
 
+/** Each slider as the sheet draws it: its name and what it says at its step. */
+const sliders = (settings: DjSettings, locale: "en" | "pt-BR" = "en") =>
+  djAdjustSliders(settings, catalogueOf(locale)).map((slider) => [
+    slider.name,
+    slider.value,
+    slider.label(slider.value),
+  ]);
+
 describe("Adjust's option groups", () => {
-  test("show Artist variety then Music discovery, three options each, the defaults chosen", () => {
+  test("show Artist variety, three options, the default chosen", () => {
     assert.deepEqual(drawn(DEFAULT_DJ_SETTINGS), [
       {
         name: "Artist variety",
         options: ["Low", "[Medium]", "High"],
         note: "The artists you picked and those close to them.",
       },
-      {
-        name: "Music discovery",
-        options: ["Familiar", "[Blend]", "Discover"],
-        note: "60% of the songs are new to you.",
-      },
     ]);
   });
 
   test("mark the chosen option and follow it with that option's note", () => {
-    const settings = { ...DEFAULT_DJ_SETTINGS, variety: "high", discovery: "discover" } as const;
-    assert.deepEqual(drawn(settings), [
+    assert.deepEqual(drawn({ ...DEFAULT_DJ_SETTINGS, variety: "high" }), [
       {
         name: "Artist variety",
         options: ["Low", "Medium", "[High]"],
         note: "A wider circle of artists, each showing up less often.",
       },
-      {
-        name: "Music discovery",
-        options: ["Familiar", "Blend", "[Discover]"],
-        note: "100% of the songs are new to you.",
-      },
     ]);
   });
 
   test("an option holds the choices a tap on it makes, the others kept", () => {
-    const settings: DjSettings = {
-      ...DEFAULT_DJ_SETTINGS,
-      popularity: "trending",
-      mood: ["relaxing"],
-    };
-    const [variety, discovery] = djAdjustGroups(settings);
+    const settings: DjSettings = { ...DEFAULT_DJ_SETTINGS, popularity: 1, mood: ["relaxing"] };
+    const [variety] = djAdjustGroups(settings);
     assert.deepEqual(variety!.options[0]!.settings, { ...settings, variety: "low" });
-    assert.deepEqual(discovery!.options[0]!.settings, { ...settings, discovery: "familiar" });
   });
 
   test("are in Brazilian Portuguese too", () => {
-    assert.deepEqual(drawn({ ...DEFAULT_DJ_SETTINGS, discovery: "familiar" }, "pt-BR"), [
+    assert.deepEqual(drawn(DEFAULT_DJ_SETTINGS, "pt-BR"), [
       {
         name: "Variedade de artistas",
         options: ["Baixa", "[Média]", "Alta"],
         note: "Os artistas que você escolheu e os próximos deles.",
       },
-      {
-        name: "Descoberta de música",
-        options: ["[Conhecidas]", "Misturar", "Descobrir"],
-        note: "20% das músicas são novas para você.",
-      },
+    ]);
+  });
+});
+
+describe("Adjust's sliders", () => {
+  test("are the Magic Queue's three, in the middle at first, named as the recommendations card names them", () => {
+    assert.deepEqual(sliders(DEFAULT_DJ_SETTINGS), [
+      ["New music", 3, "Balanced · 60% new"],
+      ["Genre faithfulness", 3, "Balanced"],
+      ["Popularity", 3, "Balanced"],
+    ]);
+  });
+
+  test("say where each one stands", () => {
+    const settings: DjSettings = {
+      ...DEFAULT_DJ_SETTINGS,
+      newMusic: 5,
+      faithfulness: 1,
+      popularity: 4,
+    };
+    assert.deepEqual(sliders(settings), [
+      ["New music", 5, "All new · 100% new"],
+      ["Genre faithfulness", 1, "Same genres"],
+      ["Popularity", 4, "Lesser known"],
+    ]);
+  });
+
+  test("a step makes the choices with that slider moved, the others kept", () => {
+    const settings: DjSettings = { ...DEFAULT_DJ_SETTINGS, variety: "low", mood: ["upbeat"] };
+    const [newMusic, faithfulness, popularity] = djAdjustSliders(settings);
+    assert.deepEqual(newMusic!.with(1), { ...settings, newMusic: 1 });
+    assert.deepEqual(faithfulness!.with(5), { ...settings, faithfulness: 5 });
+    assert.deepEqual(popularity!.with(2), { ...settings, popularity: 2 });
+  });
+
+  test("are in Brazilian Portuguese too", () => {
+    assert.deepEqual(sliders({ ...DEFAULT_DJ_SETTINGS, popularity: 5 }, "pt-BR"), [
+      ["Músicas novas", 3, "Equilibrado · 60% novas"],
+      ["Fidelidade ao gênero", 3, "Equilibrado"],
+      ["Popularidade", 5, "Lado B"],
     ]);
   });
 });

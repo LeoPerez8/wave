@@ -255,7 +255,7 @@ function MetaLink({
       standalone={open === null}
     />
   );
-  if (open === null) return <View style={{ paddingVertical: CELL / 2 }}>{text}</View>;
+  if (open === null) return text;
   return (
     <Press
       accessibilityRole="link"
@@ -271,8 +271,8 @@ function MetaLink({
       }}
       haptic="selection"
       depth={0.015}
-      hitSlop={{ top: CELL, bottom: CELL }}
-      style={{ paddingVertical: CELL / 2, alignSelf: "flex-start", maxWidth: "100%" }}
+      hitSlop={{ top: CELL * 2, bottom: CELL * 2 }}
+      style={{ alignSelf: "flex-start", maxWidth: "100%" }}
     >
       {text}
     </Press>
@@ -483,7 +483,7 @@ export function PlayerView({ item, details, playing }: Props) {
         signal={signal}
         streamed={streamedCover}
       />
-      <View>
+      <View style={{ gap: CELL }}>
         <View className="flex-row items-center" style={{ gap: CELL }}>
           <View className="min-w-0 flex-1 flex-row items-center">
             {/* Shrinks to the space the chevron leaves: the title scrolls inside it. */}
@@ -544,7 +544,7 @@ export function PlayerView({ item, details, playing }: Props) {
           />
         ) : (
           // Why playback stopped, in place of the album.
-          <View style={{ paddingVertical: CELL / 2 }}>
+          <View>
             <Text
               numberOfLines={2}
               accessibilityLiveRegion="polite"

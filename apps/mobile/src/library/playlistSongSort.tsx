@@ -7,7 +7,7 @@ import {
 } from "@wave/core";
 import IconArrowsSort from "@tabler/icons-react-native/IconArrowsSort";
 import { IconButton } from "@/components/IconButton";
-import { EntryRow } from "@/catalog/EntryRow";
+import { ChoiceRow } from "@/catalog/ChoiceRow";
 import { CardEntries } from "@/overlay/CardEntries";
 import { openOverlay } from "@/overlay/overlay";
 import { showToast } from "@/overlay/toast";
@@ -60,7 +60,8 @@ export function PlaylistSongSortButton({ id }: { id: string }) {
           render: (close) => (
             <CardEntries>
               {choices.map((sort) => (
-                <EntryRow
+                <ChoiceRow
+                  divider={choices.indexOf(sort) < choices.length - 1}
                   key={label(sort)}
                   label={label(sort)}
                   selected={sort.key === current.key && sort.descending === current.descending}

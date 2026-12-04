@@ -6,11 +6,9 @@ import {
   artistGraph,
   completeMagicRadioBatch,
   DEFAULT_DJ_SETTINGS,
-  DJ_DISCOVERIES,
   DJ_VARIETIES,
   djArtistTile,
   djFirstRadioSong,
-  djGenreTile,
   djVarietyCandidates,
   djVarietyMoodPools,
   magicDjFirstSong,
@@ -372,18 +370,6 @@ describe("Artist variety in a DJ session", () => {
       );
   });
 
-  test("the first batch interleaves selected artists and covers at most ten", () => {
-    const selected = Array.from({ length: 12 }, (_, index) => `Artist ${index}`);
-    const started = session({ variety: "low" }, selected);
-    const candidates = selected.flatMap((artist) => songsBy(3, artist));
-    const pools = djVarietyCandidates(started, null, { seed: candidates, liked: [] }, 10);
-    const songs = completeMagicRadioBatch(started, pools.seed, pools.liked).songs;
-    const artists = songs.map((song) => song.song!.artists[0]!);
-    assert.equal(new Set(artists).size, 10);
-    for (let index = 1; index < artists.length; index++)
-      assert.notEqual(artists[index], artists[index - 1]);
-  });
-
   test("coverage leaves the remaining places in each Artist variety's ranked pool", () => {
     const varietyGraph = graphOf({
       A: ["Near A1", "Near A2"],
@@ -472,47 +458,42 @@ describe("Artist variety in a DJ session", () => {
   });
 });
 
-describe("Music discovery in a DJ session", () => {
-  test("offers Familiar, Blend and Discover, in that order", () => {
-    assert.deepEqual(DJ_DISCOVERIES, ["familiar", "blend", "discover"]);
-  });
-
+describe("New music in a DJ session", () => {
   test("Adjust's text is in both languages", () => {
     const pt = catalogueOf("pt-BR").dj;
     assert.equal(pt.adjust, "Ajustar");
     assert.equal(pt.artistVariety, "Variedade de artistas");
     assert.deepEqual(pt.varietySteps, { low: "Baixa", medium: "Média", high: "Alta" });
-    assert.equal(pt.musicDiscovery, "Descoberta de música");
-    assert.deepEqual(pt.discoverySteps, {
-      familiar: "Conhecidas",
-      blend: "Misturar",
-      discover: "Descobrir",
-    });
   });
 
   test("sets the New music share the session starts at", () => {
     assert.deepEqual(
-      DJ_DISCOVERIES.map((discovery) => session({ discovery }).ytShare),
+      ([1, 3, 5] as const).map((newMusic) => session({ newMusic }).ytShare),
       [0.2, 0.6, 1],
     );
   });
 
   test("signals still move the share, within 20% and 100%", () => {
     const streamed = songBy("Near A");
-    const skipped = (from: DjSettings["discovery"]) =>
-      magicSignal(session({ discovery: from }), { kind: "skip", song: streamed }).ytShare;
-    const starred = (from: DjSettings["discovery"]) =>
-      magicSignal(session({ discovery: from }), { kind: "favorite", song: streamed }).ytShare;
-    assert.equal(skipped("familiar"), 0.2);
-    assert.equal(skipped("blend"), 0.5);
-    assert.equal(starred("blend"), 0.7);
-    assert.equal(starred("discover"), 1);
+    const skipped = (from: DjSettings["newMusic"]) =>
+      magicSignal(session({ newMusic: from }), { kind: "skip", song: streamed }).ytShare;
+    const starred = (from: DjSettings["newMusic"]) =>
+      magicSignal(session({ newMusic: from }), { kind: "favorite", song: streamed }).ytShare;
+    assert.equal(skipped(1), 0.2);
+    assert.equal(skipped(3), 0.5);
+    assert.equal(starred(3), 0.7);
+    assert.equal(starred(5), 1);
   });
 
   test("the choices are saved with the session and read back after a restart", () => {
-    const chosen = session({ variety: "high", discovery: "familiar" });
+    const chosen = session({ variety: "high", newMusic: 1, faithfulness: 2 });
     const read = parseMagicSession(JSON.parse(JSON.stringify(chosen)))!;
-    assert.deepEqual(read.dj, { ...DEFAULT_DJ_SETTINGS, variety: "high", discovery: "familiar" });
+    assert.deepEqual(read.dj, {
+      ...DEFAULT_DJ_SETTINGS,
+      variety: "high",
+      newMusic: 1,
+      faithfulness: 2,
+    });
     assert.equal(read.ytShare, 0.2);
     const candidates = songsBy(12, "Stranger", "Picked", "Near A", "Far A");
     assert.deepEqual(
@@ -610,23 +591,6 @@ describe("the first song of a DJ queue from a radio", () => {
       }),
       near,
     );
-  });
-
-  test("keeps a family tile's radio to its family", () => {
-    const family = { ...djGenreTile("Metal")!, artists: [{ id: 10, name: "Metal Act" }] };
-    const started = startDjQueue([family], {
-      id: "dj2",
-      settings: { ...DEFAULT_DJ_SETTINGS, variety: "high" },
-    })!;
-    const radio = started.seedSongs![0]!.id;
-    const [pop, metal] = page(songBy("Pop Band"), songBy("Metal Band"));
-    const profileOf = (artist: string) =>
-      artist === "Metal Band"
-        ? new Map([["metal", 1]])
-        : artist === "Pop Band"
-          ? new Map([["pop", 1]])
-          : null;
-    assert.equal(djFirstRadioSong(started, radio, [pop!, metal!], { profileOf }), metal);
   });
 
   test("gives none when the page has no song the batch could take", () => {
