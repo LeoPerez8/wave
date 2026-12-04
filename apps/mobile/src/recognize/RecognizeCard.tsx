@@ -7,6 +7,7 @@ import {
   type RecognizeCardAction,
   type RecognizeSource,
   type RecognizeMatch,
+  SPRINGS,
 } from "@wave/core";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import IconStar from "@tabler/icons-react-native/IconStar";
@@ -40,7 +41,6 @@ import { useLoadedInLibrary } from "@/ytmusic/libraryFinder";
 import { cancelYtDownload, downloadYtSong, useYtDownloadStatus } from "@/ytmusic/YtDownloads";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import { openOverlay } from "@/overlay/overlay";
-import { STAR_POP } from "@/nowPlaying/CoverPress";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { resolveRecognitionSave } from "./resolveRecognitionSave";
@@ -428,7 +428,7 @@ function RecognizedStar({
   const press = (): void => {
     if (!starred && !reduceMotion) {
       scale.set(STAR_POP_FROM);
-      scale.set(withSpring(1, { ...STAR_POP, reduceMotion: ReduceMotion.Never }));
+      scale.set(withSpring(1, { ...SPRINGS.pop, reduceMotion: ReduceMotion.Never }));
     }
     void starRecognized(song, !starred, "recognize").catch((error: unknown) =>
       showError(strings.playbackText.couldntUpdateTheSong, error),

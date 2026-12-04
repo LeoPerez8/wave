@@ -1,3 +1,4 @@
+import { ICON } from "@wave/core";
 import type { Icon } from "@tabler/icons-react-native";
 import IconBooks from "@tabler/icons-react-native/IconBooks";
 import IconCircleMinus from "@tabler/icons-react-native/IconCircleMinus";
@@ -19,7 +20,6 @@ import { CELL } from "@/catalog/grid";
 
 /** Keep the former tile's column so row titles and separators stay in place. */
 const GLYPH_COLUMN = CELL * 4;
-const GLYPH = 20;
 /** Between a row's glyph and its title. */
 export const SETTINGS_GLYPH_GAP = CELL * 2;
 
@@ -50,7 +50,7 @@ export function SettingsGlyph({ icon, color }: { icon: SettingsIcon; color: stri
       className="items-center justify-center"
       style={{ width: GLYPH_COLUMN, height: GLYPH_COLUMN }}
     >
-      <Glyph size={GLYPH} color={color} strokeWidth={1.75} />
+      <Glyph size={ICON.settings.size} color={color} strokeWidth={ICON.settings.stroke} />
     </View>
   );
 }

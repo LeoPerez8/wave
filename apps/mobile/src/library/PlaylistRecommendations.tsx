@@ -5,6 +5,7 @@ import {
   goToSuggestionsOffered,
   PLAYLIST_SHOWN_OFFERS,
   type PlaylistRecommendationSlot,
+  MOTION_MS,
 } from "@wave/core";
 import { useCallback, useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { AccessibilityInfo, Text, View } from "react-native";
@@ -24,7 +25,6 @@ import { IconButton } from "@/components/IconButton";
 import { TextButton } from "@/components/TextButton";
 import { makeExternalStore, type ExternalStore } from "@wave/client/externalStore";
 import { useScreenSight } from "@/lib/screenSight";
-import { CROSSFADE_MS } from "@/motion/Crossfade";
 import { playTrackIds, playYtSongs } from "@/playback/actions";
 import { listedTrackItem, tracksTarget, type ActionItems } from "@/playback/actionTargets";
 import { useListSelection, type ListSelection } from "@/selection/useListSelection";
@@ -91,7 +91,7 @@ export const usePlaylistRecommendationsSelection = (
 };
 
 /** A replacement fades into its slot; with reduce motion on it just appears. */
-const arrive = FadeIn.duration(CROSSFADE_MS).reduceMotion(ReduceMotion.Never);
+const arrive = FadeIn.duration(MOTION_MS.tileCrossfade).reduceMotion(ReduceMotion.Never);
 
 /**
  * The section's height with its heading and five offers: what a list that never mounted it

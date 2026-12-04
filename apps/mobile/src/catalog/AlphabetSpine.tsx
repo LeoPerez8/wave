@@ -1,4 +1,4 @@
-import { spineLayout, spineStep, type IndexEntry } from "@wave/core";
+import { spineLayout, spineStep, type IndexEntry, MOTION_MS } from "@wave/core";
 import * as Haptics from "expo-haptics";
 import { memo, useCallback, useMemo, useState } from "react";
 import { AccessibilityInfo, StyleSheet, useWindowDimensions, View } from "react-native";
@@ -15,7 +15,6 @@ import { scheduleOnRN } from "react-native-worklets";
 import { useChromeInset } from "@/chrome/chrome";
 import { Text } from "@/components/Text";
 import { ENTRY } from "@/motion/entry";
-import { TAP_ANIMATION_MS } from "@/motion/timing";
 
 import { spineLetterChange } from "./spineLetterChange";
 
@@ -103,7 +102,7 @@ export function AlphabetSpine({ entries, onJump, topRow }: Props) {
       "worklet";
       const y = event.y - CELL;
       heldLetter.set(null);
-      shown.set(withTiming(1, { duration: TAP_ANIMATION_MS, ...FADE }));
+      shown.set(withTiming(1, { duration: MOTION_MS.tap, ...FADE }));
       moveOnUI(y);
     },
     onUpdate: (event) => {
@@ -114,7 +113,7 @@ export function AlphabetSpine({ entries, onJump, topRow }: Props) {
     onFinalize: () => {
       "worklet";
       // Out in half the time it came in, so the rows it lands on are clear at once.
-      shown.set(withTiming(0, { duration: TAP_ANIMATION_MS / 2, ...FADE }));
+      shown.set(withTiming(0, { duration: MOTION_MS.tap / 2, ...FADE }));
       heldLetter.set(null);
       scheduleOnRN(release);
     },

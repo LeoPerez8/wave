@@ -6,6 +6,7 @@
  * the hand-off with `launchLogoExit` (mirrored in `launch/LaunchLogoExit.kt`).
  */
 
+import { MOTION_MS } from "./motion.ts";
 import {
   LOGO_WAVES,
   cubicPathData,
@@ -23,7 +24,7 @@ export const LAUNCH_LOGO = {
   /** One sweep: each wave flows one wavelength left, back to the logo's own shape. */
   cycleMs: 1500,
   /** The splash fades out over this once Wave is ready (expo-splash-screen's default). */
-  fadeMs: 400,
+  fadeMs: MOTION_MS.splashExit,
   /**
    * Android 12 stops a splash icon's animation after a set time (13 and later
    * play it until Wave is ready); stopped, the logo rests in its own shape.

@@ -98,8 +98,13 @@ export type SongRowArtwork =
   | { readonly kind: "remote"; readonly url: string; readonly size: "thumbnail" }
   | { readonly kind: "placeholder" };
 
+/**
+ * The row's first cell. `cover` is a song card's row (Songs, Favorites, a genre, Search, Home,
+ * the artist page, Add to Playlist): its cover at 4dp with no play disc, which only a song tile
+ * draws. `artwork` is the plain cover.
+ */
 export type SongRowLeading =
-  | { readonly kind: "artwork" | "playDisc" }
+  | { readonly kind: "artwork" | "cover" }
   | { readonly kind: "trackNumber"; readonly number?: number | undefined }
   | { readonly kind: "rank"; readonly number: number };
 

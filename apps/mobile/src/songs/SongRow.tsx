@@ -3,14 +3,19 @@ import IconCircleArrowDownFilled from "@tabler/icons-react-native/IconCircleArro
 import IconCircleCheckFilled from "@tabler/icons-react-native/IconCircleCheckFilled";
 import IconFileOff from "@tabler/icons-react-native/IconFileOff";
 import IconStarFilled from "@tabler/icons-react-native/IconStarFilled";
-import { swipeActionLabels, type RowMenuAction, type RowSwipeSide } from "@wave/core";
+import {
+  swipeActionLabels,
+  type RowMenuAction,
+  type RowSwipeSide,
+  DISABLED_COVER_OPACITY,
+  disabledTone,
+} from "@wave/core";
 import * as Haptics from "expo-haptics";
 import { memo, useCallback, useMemo, type ReactNode } from "react";
 import { View, type AccessibilityActionEvent, type AccessibilityActionInfo } from "react-native";
 
 import { Artwork } from "@/catalog/Artwork";
 import { Text } from "@/components/Text";
-import { SONG_ROW_COVER, SongCover } from "@/catalog/cards/SongCard";
 import { ExplicitBadge } from "@/catalog/ExplicitBadge";
 import { CELL, grid } from "@/catalog/grid";
 import { MemberCircle } from "@/catalog/MemberCircle";
@@ -62,12 +67,21 @@ const WIDE_TRAILING = { minWidth: CELL * 9, textAlign: "right" } as const;
 /** One memoized song leaf. Its list owns all changing stores and menu planning. */
 export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRowActions) {
   useRenderCount("SongRow");
-  const [highlight, tertiary, accent] = useThemeColor(["highlight", "tertiary", "accent"]);
+  const [highlight, tertiary, accent, disabledGlyph] = useThemeColor([
+    "highlight",
+    "tertiary",
+    "accent",
+    disabledTone("glyph"),
+  ]);
+  // An unavailable row draws in the disabled tone (Core's `disabledTone`), not translucent.
+  const glyph = (colour: string) => (props.dimmed ? disabledGlyph : colour);
   const { rowKey, onPress, onLongPress, onSwipe, swipeRight, swipeLeft, removes } = props;
   const { extraActions = NO_ACTIONS, onExtraAction } = props;
   const { language } = useLocalisation();
   const press = useCallback(() => onPress(rowKey), [onPress, rowKey]);
   const preparesMenu = props.preparesMenu ?? true;
+  // A song card's row rounds its cover at 4dp, with no play disc: the disc is a song tile's alone.
+  const coverRadius = props.leading === "cover" ? CELL / 2 : 0;
   // A menu prepared during the hold (#1611) gets its haptic from `Press`; any other at the delay.
   const longPress = useCallback(() => {
     if (!preparesMenu) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -130,10 +144,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
       {...actions}
       depth={0.015}
     >
-      <View
-        className={`flex-row items-center ${props.dimmed ? "opacity-45" : ""}`}
-        style={{ height: grid.row, gap: CELL * 1.5 }}
-      >
+      <View className="flex-row items-center" style={{ height: grid.row, gap: CELL * 1.5 }}>
         {props.selecting && (
           <View className="items-center" style={{ width: grid.stateCell }}>
             {props.checked ? (
@@ -143,15 +154,13 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
             )}
           </View>
         )}
-        {props.leading === "artwork" || props.leading === "playDisc" ? (
-          props.leading === "playDisc" ? (
-            <SongCover uri={props.artworkUri} size={CELL * 5} {...SONG_ROW_COVER} />
-          ) : props.fadedCover ? (
-            <View className="opacity-45">
-              <Artwork uri={props.artworkUri} size={CELL * 5} />
+        {props.leading === "artwork" || props.leading === "cover" ? (
+          props.fadedCover || props.dimmed ? (
+            <View style={{ opacity: DISABLED_COVER_OPACITY }}>
+              <Artwork uri={props.artworkUri} size={CELL * 5} radius={coverRadius} />
             </View>
           ) : (
-            <Artwork uri={props.artworkUri} size={CELL * 5} />
+            <Artwork uri={props.artworkUri} size={CELL * 5} radius={coverRadius} />
           )
         ) : !props.fileNotFound && props.number !== undefined ? (
           <RankNumber rank={props.number} top={props.top} />
@@ -169,7 +178,11 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
                 <Text
                   variant="body"
                   weight={500}
-                  tone={props.fileNotFound || props.fadedCover ? "secondary" : "foreground"}
+                  tone={
+                    props.fileNotFound || props.fadedCover || props.dimmed
+                      ? "secondary"
+                      : "foreground"
+                  }
                   numberOfLines={1}
                 >
                   {props.title}
@@ -180,7 +193,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
             {props.explicit && <ExplicitBadge />}
           </View>
           <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
-            {props.downloaded && <IconCircleArrowDownFilled size={14} color={accent} />}
+            {props.downloaded && <IconCircleArrowDownFilled size={14} color={glyph(accent)} />}
             <Text variant="body" tone="secondary" numberOfLines={1} className="flex-1">
               {props.secondLine}
             </Text>
@@ -201,7 +214,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
         )}
         {props.trailing && (
           <View className="items-center" style={{ width: CELL * 3 }}>
-            {props.starred && <IconStarFilled size={14} color={highlight} />}
+            {props.starred && <IconStarFilled size={14} color={glyph(highlight)} />}
           </View>
         )}
         {props.addedByInitial !== undefined && (

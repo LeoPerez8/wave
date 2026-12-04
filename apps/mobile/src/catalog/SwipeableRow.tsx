@@ -6,6 +6,7 @@ import {
   swipeActionTone,
   type RowMenuAction,
   type RowSwipeSide,
+  MOTION_MS,
 } from "@wave/core";
 import * as Haptics from "expo-haptics";
 import {
@@ -352,7 +353,7 @@ export function SwipeableRow({
     }
     const away = side === "left" ? -widthRef.current : widthRef.current;
     offsetX.set(
-      withTiming(away, { duration: 160 }, (finished) => {
+      withTiming(away, { duration: MOTION_MS.rowRemoval }, (finished) => {
         if (finished) scheduleOnRN(action.run);
       }),
     );
