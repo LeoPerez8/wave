@@ -240,7 +240,7 @@ test("playing, stars, selection, leading cells and trailing overrides preserve t
   }
   for (const leading of [
     { kind: "artwork" },
-    { kind: "playDisc" },
+    { kind: "cover" },
     { kind: "trackNumber", number: 7 },
     { kind: "trackNumber" },
     { kind: "rank", number: 2 },

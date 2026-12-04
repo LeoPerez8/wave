@@ -41,7 +41,7 @@ type AddSong =
 const NO_TRACKS: ReadonlySet<number> = new Set();
 const NO_YT_SONGS: readonly NativeYtSong[] = [];
 const CONTEXT: QueueContext = { kind: "search", id: null };
-const SONG_CARD = { leading: { kind: "playDisc" }, kindLine: true } as const;
+const SONG_CARD = { leading: { kind: "cover" }, kindLine: true } as const;
 const keyOf = (song: AddSong): string =>
   song.kind === "library" ? `library:${song.track.id}` : `yt:${song.song.videoId}`;
 const asPlaylistSong = (song: AddSong): PlaylistSong =>

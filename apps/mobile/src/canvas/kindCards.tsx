@@ -35,7 +35,7 @@ function KindCards({ albums, artists, songs, playlists }: Cards) {
       key={song.id}
       {...songRowPresentation(
         { kind: "library", song },
-        { leading: { kind: "playDisc" }, kindLine: true },
+        { leading: { kind: "cover" }, kindLine: true },
       )}
       onPress={noop}
     />
