@@ -1,3 +1,4 @@
+import { RADIUS } from "@wave/core";
 import IconCircle from "@tabler/icons-react-native/IconCircle";
 import IconCircleArrowDownFilled from "@tabler/icons-react-native/IconCircleArrowDownFilled";
 import IconCircleCheckFilled from "@tabler/icons-react-native/IconCircleCheckFilled";
@@ -80,8 +81,6 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
   const { language } = useLocalisation();
   const press = useCallback(() => onPress(rowKey), [onPress, rowKey]);
   const preparesMenu = props.preparesMenu ?? true;
-  // A song card's row rounds its cover at 4dp, with no play disc: the disc is a song tile's alone.
-  const coverRadius = props.leading === "cover" ? CELL / 2 : 0;
   // A menu prepared during the hold (#1611) gets its haptic from `Press`; any other at the delay.
   const longPress = useCallback(() => {
     if (!preparesMenu) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -123,7 +122,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
         className="flex-row items-center"
         style={{ height: grid.row }}
       >
-        <Artwork uri={undefined} size={CELL * 5} radius={CELL / 2} />
+        <Artwork uri={undefined} size={CELL * 5} radius={RADIUS.row} />
       </View>
     );
   const fileIcon = <IconFileOff size={18} color={tertiary} strokeWidth={1.5} />;
@@ -157,10 +156,10 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
         {props.leading === "artwork" || props.leading === "cover" ? (
           props.fadedCover || props.dimmed ? (
             <View style={{ opacity: DISABLED_COVER_OPACITY }}>
-              <Artwork uri={props.artworkUri} size={CELL * 5} radius={coverRadius} />
+              <Artwork uri={props.artworkUri} size={CELL * 5} radius={RADIUS.row} />
             </View>
           ) : (
-            <Artwork uri={props.artworkUri} size={CELL * 5} radius={coverRadius} />
+            <Artwork uri={props.artworkUri} size={CELL * 5} radius={RADIUS.row} />
           )
         ) : !props.fileNotFound && props.number !== undefined ? (
           <RankNumber rank={props.number} top={props.top} />

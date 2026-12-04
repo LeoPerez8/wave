@@ -1,6 +1,8 @@
 import { useLocalisation } from "@/localisation/localisation";
 import { useEffect, useMemo } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+
+import { Text } from "@/components/Text";
 
 import { CELL } from "@/catalog/grid";
 import { TitledSection } from "@/catalog/TitledSection";
@@ -45,10 +47,12 @@ export function ArtistStatsBlock({
         {stats.played ? (
           <View style={{ gap: CELL / 2 }}>
             <TotalsLine totals={[stats.plays, stats.minutesListened, stats.songsListened]} />
-            <Text className="font-sans text-subheadline text-secondary">{stats.lastPlayed}</Text>
+            <Text variant="subheadline" tone="secondary">
+              {stats.lastPlayed}
+            </Text>
           </View>
         ) : (
-          <Text className="font-sans text-subheadline text-secondary">
+          <Text variant="subheadline" tone="secondary">
             {strings.stats.notPlayedYet}
           </Text>
         )}

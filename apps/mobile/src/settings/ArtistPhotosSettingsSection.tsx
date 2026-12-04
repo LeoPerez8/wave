@@ -1,6 +1,7 @@
+import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
 import { currentLocalisation } from "@/localisation/localisation";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { Hairline } from "@/catalog/Hairline";
@@ -50,7 +51,7 @@ export function ArtistPhotosSettingsSection() {
         onValueChange={setDownloads}
       />
       <Hairline />
-      <Text className="mt-2 font-sans text-footnote text-secondary">
+      <Text variant="footnote" tone="secondary" className="mt-2">
         {strings.settings.waveLooksUpAPhotoOfEach}
       </Text>
       <View className="mt-4 items-start">

@@ -1,7 +1,8 @@
 import { useLocalisation } from "@/localisation/localisation";
 import type { ErrorBoundaryProps } from "expo-router";
 import { useState } from "react";
-import { Pressable, ScrollView, Text, ToastAndroid, View } from "react-native";
+import { Pressable, ScrollView, ToastAndroid, View } from "react-native";
+import { Text } from "@/components/Text";
 
 import { exportAppLog, saveAppLog } from "./appLog";
 
@@ -13,7 +14,9 @@ function Action({ label, onPress }: { label: string; onPress: () => void }) {
       className="justify-center"
       style={{ minHeight: 48, minWidth: 48 }}
     >
-      <Text className="font-sans text-body font-medium text-accent">{label}</Text>
+      <Text variant="body" weight={500} tone="accent">
+        {label}
+      </Text>
     </Pressable>
   );
 }
@@ -32,16 +35,16 @@ export function ErrorScreen({ retry }: ErrorBoundaryProps) {
       className="flex-1 bg-background"
       contentContainerStyle={{ flexGrow: 1, justifyContent: "center", padding: 24 }}
     >
-      <Text className="font-sans text-title3 font-normal text-foreground">
-        {strings.settings.somethingWentWrong}
-      </Text>
-      <Text className="mt-2 font-sans text-subheadline text-secondary">
+      <Text variant="title3">{strings.settings.somethingWentWrong}</Text>
+      <Text variant="subheadline" tone="secondary" className="mt-2">
         {strings.settings.waveNotedWhatHappenedSaveLogsKeeps}
       </Text>
       {exportFailed && (
         <Text
           accessibilityLiveRegion="polite"
-          className="mt-2 font-sans text-subheadline text-secondary"
+          variant="subheadline"
+          tone="secondary"
+          className="mt-2"
         >
           {strings.settings.couldntSendTheLogsTryAgain}
         </Text>

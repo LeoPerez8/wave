@@ -1,3 +1,4 @@
+import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
 import {
   BOUNCE_AMOUNT,
@@ -7,7 +8,7 @@ import {
   type RowMenuAction,
 } from "@wave/core";
 import { useMemo, useState } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
@@ -79,11 +80,11 @@ export function MotionSettingsSection() {
       <BounceSample demo={demo} />
       <Hairline />
       {reduceMotion && (
-        <Text className="mt-2 font-sans text-footnote text-secondary">
+        <Text variant="footnote" tone="secondary" className="mt-2">
           {strings.settings.androidsRemoveAnimationsIsOnSoNothing}
         </Text>
       )}
-      <Text className="mt-2 font-sans text-footnote text-secondary">
+      <Text variant="footnote" tone="secondary" className="mt-2">
         {strings.settings.bounceFootnote(BOUNCE_AMOUNT.default)}
       </Text>
     </View>

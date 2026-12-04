@@ -1,3 +1,4 @@
+import { RADIUS } from "@wave/core";
 import {
   entryDivider,
   joinArtists,
@@ -113,7 +114,11 @@ function UnavailableEntryMenu({
     <>
       <CardHeading>
         <View className="opacity-45">
-          <Artwork uri={ytMusic ? (song.artworkUrl ?? undefined) : undefined} size={CELL * 5} />
+          <Artwork
+            uri={ytMusic ? (song.artworkUrl ?? undefined) : undefined}
+            size={CELL * 5}
+            radius={RADIUS.row}
+          />
         </View>
         <CardHeadingLines
           title={song.title}

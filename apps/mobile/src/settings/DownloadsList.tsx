@@ -1,3 +1,4 @@
+import { Text } from "@/components/Text";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import { LegendList, type LegendListRef } from "@legendapp/list/react-native";
 import {
@@ -29,7 +30,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import { Text, View, type AccessibilityActionEvent } from "react-native";
+import { View, type AccessibilityActionEvent } from "react-native";
 import type { usePanGesture } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle } from "react-native-reanimated";
 
@@ -102,10 +103,7 @@ function WifiWaitLine() {
   const line = wifiWaitLine(jobs, strings);
   if (line === null) return null;
   return (
-    <Text
-      accessibilityLiveRegion="polite"
-      className="mb-1 font-sans text-subheadline text-secondary"
-    >
+    <Text accessibilityLiveRegion="polite" variant="subheadline" tone="secondary" className="mb-1">
       {line}
     </Text>
   );
@@ -216,16 +214,10 @@ function DownloadGroupHeader({
           accessibilityActions={moveActions(index, count)}
           onAccessibilityAction={onAccessibilityAction}
         >
-          <Text
-            numberOfLines={1}
-            className="flex-1 font-sans text-body font-semibold text-foreground"
-          >
+          <Text numberOfLines={1} variant="body" weight={600} className="flex-1">
             {group.name}
           </Text>
-          <Text
-            className="font-sans text-footnote text-secondary"
-            style={{ fontVariant: ["tabular-nums"] }}
-          >
+          <Text variant="footnote" tone="secondary" tabular>
             {line}
           </Text>
         </View>

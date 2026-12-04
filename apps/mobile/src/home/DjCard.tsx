@@ -3,13 +3,14 @@
  * the owner picks the artists a Magic Queue starts from. Hidden with YT
  * Music off, as DJ's queue needs it.
  */
-import { djCardArtists, type DjArtistTile } from "@wave/core";
+import { djCardArtists, fullRadius, ICON, RADIUS, type DjArtistTile } from "@wave/core";
 import IconPlus from "@tabler/icons-react-native/IconPlus";
 import { useEffect, useMemo, useState } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { ArtistImage } from "@/catalog/ArtistImage";
 import { CELL } from "@/catalog/grid";
+import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { djRemembered } from "@/dj/djRemembered";
 import { openDj } from "@/dj/routes";
@@ -103,7 +104,7 @@ function Face({
         top: slot.top - RING,
         width: outer,
         height: outer,
-        borderRadius: outer / 2,
+        borderRadius: fullRadius(outer),
         padding: RING,
       }}
     >
@@ -148,7 +149,7 @@ export function DjCard() {
       className="overflow-hidden bg-fill"
       style={{
         minHeight: CELL * 21,
-        borderRadius: CELL * 3,
+        borderRadius: RADIUS.overlay,
         padding: PADDING,
         justifyContent: "space-between",
         gap: CELL * 2,
@@ -168,13 +169,8 @@ export function DjCard() {
         })}
       </View>
       <View style={{ marginRight: textInset }}>
-        <Text
-          className="font-sans text-large-title font-light text-foreground"
-          style={{ letterSpacing: -0.6 }}
-        >
-          {strings.dj.title}
-        </Text>
-        <Text className="font-sans text-footnote text-secondary" style={{ paddingTop: CELL / 2 }}>
+        <Text variant="largeTitle">{strings.dj.title}</Text>
+        <Text variant="footnote" tone="secondary" style={{ paddingTop: CELL / 2 }}>
           {strings.dj.cardDetail}
         </Text>
       </View>
@@ -182,8 +178,8 @@ export function DjCard() {
         className="flex-row items-center"
         style={{ gap: CELL * 0.75, marginRight: actionInset }}
       >
-        <IconPlus size={18} color={accent} strokeWidth={2} />
-        <Text className="font-sans text-subheadline font-medium text-accent">
+        <IconPlus size={ICON.settings.size} color={accent} strokeWidth={ICON.settings.stroke} />
+        <Text variant="subheadline" weight={500} tone="accent">
           {strings.dj.cardAction}
         </Text>
       </View>

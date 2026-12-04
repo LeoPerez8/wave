@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { CELL } from "@/catalog/grid";
+import { Text } from "@/components/Text";
 import { CardEntries } from "@/overlay/CardEntries";
 
 /**
@@ -21,11 +22,7 @@ export function FirstRunCard({
     <>
       <CardEntries>
         <View style={{ gap: CELL * 3, paddingTop: CELL, paddingBottom: CELL * 3 }}>
-          <Text
-            accessibilityRole="header"
-            className="font-sans text-title2 font-light text-foreground"
-            style={{ letterSpacing: -0.3 }}
-          >
+          <Text accessibilityRole="header" variant="title2">
             {title}
           </Text>
           {children}

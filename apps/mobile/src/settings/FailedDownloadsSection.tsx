@@ -5,10 +5,11 @@ import {
   type FailedHeaderRow,
 } from "@wave/core";
 import { memo } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL } from "@/catalog/grid";
+import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
 import { Hairline } from "@/catalog/Hairline";
 import { TextButton } from "@/components/TextButton";
@@ -82,11 +83,7 @@ export const FailedGroupHeader = memo(
     return (
       <View>
         <View className="flex-row items-center" style={{ gap: CELL * 3, paddingTop: CELL }}>
-          <Text
-            className="flex-1 font-sans text-body font-semibold text-foreground"
-            accessibilityRole="header"
-            style={{ fontVariant: ["tabular-nums"] }}
-          >
+          <Text variant="body" weight={600} className="flex-1" accessibilityRole="header" tabular>
             {row.line}
           </Text>
           <TextButton
