@@ -1,3 +1,4 @@
+import { largeCoverRadius } from "@wave/core";
 import type { LegendListRef } from "@legendapp/list/react-native";
 import IconCircleCheck from "@tabler/icons-react-native/IconCircleCheck";
 import IconCloudOff from "@tabler/icons-react-native/IconCloudOff";
@@ -417,9 +418,9 @@ function Head({
   return (
     <View style={{ gap: CELL * 2, paddingBottom: CELL }}>
       {head === undefined ? (
-        <HiddenSkeletonBox width={cover} height={cover} />
+        <HiddenSkeletonBox width={cover} height={cover} radius={largeCoverRadius(cover)} />
       ) : (
-        <Artwork uri={head.artworkUrl ?? undefined} size={cover} />
+        <Artwork uri={head.artworkUrl ?? undefined} size={cover} radius={largeCoverRadius(cover)} />
       )}
       <View style={{ gap: CELL / 2 }}>
         {head === undefined ? (

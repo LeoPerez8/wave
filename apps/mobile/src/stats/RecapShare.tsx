@@ -1,5 +1,5 @@
 import { useLocalisation } from "@/localisation/localisation";
-import { recapCardFileName, recapStoryBackground } from "@wave/core";
+import { RADIUS, recapCardFileName, recapStoryBackground } from "@wave/core";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { PixelRatio, Text, View } from "react-native";
@@ -141,7 +141,7 @@ export function RecapSharePreview({
             style={{
               width: fitted,
               height: fitted * EXPORT_ASPECT,
-              borderRadius: CELL * 2,
+              borderRadius: RADIUS.recap,
               overflow: "hidden",
             }}
           >

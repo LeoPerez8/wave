@@ -528,6 +528,7 @@ export {
   recapId,
   recapSlides,
   recapStoryBackground,
+  recapTileLines,
   recapTitle,
   recapToAnnounce,
   recapWeekdayLabel,

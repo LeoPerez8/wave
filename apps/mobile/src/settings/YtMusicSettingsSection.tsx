@@ -1,11 +1,12 @@
 import { releaseBackgroundLine, ytAccountNotes, ytAccountView, type YtAccount } from "@wave/core";
 import { useState } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { SettingsSwitch } from "@/components/SettingsSwitch";
+import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { backgroundReleaseStatus } from "@/library/releaseDates";
 import { useYtExportRunLine } from "@/library/ytExportRun";
@@ -33,11 +34,11 @@ function AccountRow({ account, onSignOut }: { account: YtAccount; onSignOut: () 
       >
         <AccountPhoto name={account.name} photoUrl={account.photoUrl} />
         <View className="flex-1 justify-center">
-          <Text numberOfLines={1} className="font-sans text-body font-medium text-foreground">
+          <Text numberOfLines={1} variant="body" weight={500}>
             {account.name}
           </Text>
           {account.email !== null && (
-            <Text numberOfLines={1} className="font-sans text-body text-secondary">
+            <Text numberOfLines={1} variant="body" tone="secondary">
               {account.email}
             </Text>
           )}
@@ -47,7 +48,7 @@ function AccountRow({ account, onSignOut }: { account: YtAccount; onSignOut: () 
       <View className="mt-4 items-start">
         <TextButton label={strings.settings.signOut} onPress={onSignOut} />
       </View>
-      <Text className="font-sans text-footnote text-secondary">
+      <Text variant="footnote" tone="secondary">
         {strings.settings.searchPlaybackAndHomesMixesUseThis}
       </Text>
     </>
@@ -67,7 +68,7 @@ function ExportRows() {
       <Hairline />
       {line !== null && (
         <View className="justify-center" style={{ minHeight: grid.row }}>
-          <Text accessibilityLiveRegion="polite" className="font-sans text-body text-foreground">
+          <Text accessibilityLiveRegion="polite" variant="body">
             {line}
           </Text>
         </View>
@@ -75,7 +76,7 @@ function ExportRows() {
       <View className="items-start justify-center" style={{ minHeight: grid.row }}>
         <TextButton label={strings.imports.exportToYtMusic} onPress={() => void openYtExport()} />
       </View>
-      <Text className="mt-2 font-sans text-footnote text-secondary">
+      <Text variant="footnote" tone="secondary" className="mt-2">
         {strings.imports.exportSignInMessage}
       </Text>
     </View>
@@ -107,7 +108,7 @@ export function YtMusicSettingsSection() {
         onValueChange={onSwitch}
       />
       <Hairline />
-      <Text className="mt-2 font-sans text-footnote text-secondary">
+      <Text variant="footnote" tone="secondary" className="mt-2">
         {strings.settings.searchAlsoFindsSongsOnYouTubeMusic}
       </Text>
 
@@ -119,7 +120,7 @@ export function YtMusicSettingsSection() {
             note={strings.settings.alwaysSearchOnlineOpensAlbumsAndArtists}
           />
           {releaseLine !== null && (
-            <Text className="mt-2 font-sans text-footnote text-secondary">
+            <Text variant="footnote" tone="secondary" className="mt-2">
               {strings.settings.findingReleaseDates(releaseLine.done, releaseLine.total)}
             </Text>
           )}

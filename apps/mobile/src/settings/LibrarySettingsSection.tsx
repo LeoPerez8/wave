@@ -1,7 +1,8 @@
+import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
 import { router } from "@/lib/timingRouter";
 import { useState } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { EntryRow } from "@/catalog/EntryRow";
 import { Hairline } from "@/catalog/Hairline";
@@ -29,7 +30,7 @@ function BlackPlayerImport() {
           onPress={start}
         />
       </View>
-      <Text className="font-sans text-footnote text-secondary">
+      <Text variant="footnote" tone="secondary">
         {strings.settings.addsThePlaysInBlackPlayersTrackStats}
       </Text>
     </>
@@ -49,7 +50,7 @@ function SkipVoiceNotes() {
         onValueChange={setSkipVoiceNotes}
       />
       <Hairline />
-      <Text className="mt-2 font-sans text-footnote text-secondary">
+      <Text variant="footnote" tone="secondary" className="mt-2">
         {strings.settings.leavesWhatsAppVoiceNotesOutOfTheLibrary}
       </Text>
     </View>
@@ -72,7 +73,7 @@ export function LibrarySettingsSection() {
         count={roots.length === 0 ? undefined : roots.length}
         onPress={() => router.push("/music-folders")}
       />
-      <Text className="mt-2 font-sans text-footnote text-secondary">
+      <Text variant="footnote" tone="secondary" className="mt-2">
         {strings.settings.theFoldersOnYourPhoneThatWave}
       </Text>
       <SkipVoiceNotes />
@@ -83,7 +84,7 @@ export function LibrarySettingsSection() {
           onPress={() => void startRescan()}
         />
       </View>
-      <Text className="font-sans text-footnote text-secondary">
+      <Text variant="footnote" tone="secondary">
         {strings.settings.wavePicksUpNewChangedAndRemoved}
       </Text>
       <BlackPlayerImport />

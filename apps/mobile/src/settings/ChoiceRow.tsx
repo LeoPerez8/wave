@@ -1,9 +1,11 @@
 import IconCheck from "@tabler/icons-react-native/IconCheck";
-import { Text, View } from "react-native";
+import { ICON } from "@wave/core";
+import { View } from "react-native";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
+import { Text } from "@/components/Text";
 import type { PersistedSetting } from "@/lib/persistedSetting";
 import { SettingsRow } from "@/components/SettingsRow";
 import { TextButton } from "@/components/TextButton";
@@ -52,7 +54,15 @@ export function ChoiceRow({
             lineHidden
             lineGap={CELL / 4}
             padding={CELL / 2}
-            trailing={chosen && <IconCheck size={24} color={accent} strokeWidth={1.5} />}
+            trailing={
+              chosen && (
+                <IconCheck
+                  size={ICON.button.size}
+                  color={accent}
+                  strokeWidth={ICON.button.stroke}
+                />
+              )
+            }
           />
           <Hairline />
         </>
@@ -103,7 +113,9 @@ export function ChoiceSection<T>({
         ))}
       </View>
       {note !== undefined && (
-        <Text className="mt-2 font-sans text-footnote text-secondary">{note}</Text>
+        <Text variant="footnote" tone="secondary" className="mt-2">
+          {note}
+        </Text>
       )}
     </View>
   );

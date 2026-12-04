@@ -5,14 +5,9 @@ import IconSearch from "@tabler/icons-react-native/IconSearch";
 import IconStack2 from "@tabler/icons-react-native/IconStack2";
 import { router } from "@/lib/timingRouter";
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from "react";
-import {
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-  useColorScheme,
-  useWindowDimensions,
-} from "react-native";
+import { Pressable, StyleSheet, View, useColorScheme, useWindowDimensions } from "react-native";
+import { Text } from "@/components/Text";
+import { ICON, RADIUS } from "@wave/core";
 import Animated, {
   scrollTo,
   useAnimatedRef,
@@ -55,8 +50,13 @@ function SpikeContent() {
     <View className="gap-3 px-4 pb-40">
       {Array.from({ length: 48 }, (_, i) => (
         <View key={i} className="gap-2">
-          <View className="h-28 overflow-hidden rounded-2xl" style={{ backgroundColor: hue(i) }}>
-            <Text className="p-4 font-sans text-title1 font-bold text-white">Row {i + 1}</Text>
+          <View
+            className="h-28 overflow-hidden"
+            style={{ backgroundColor: hue(i), borderRadius: RADIUS.choice }}
+          >
+            <Text variant="title1" tone="none" className="p-4 text-white">
+              Row {i + 1}
+            </Text>
             <View className="absolute bottom-3 left-4 right-4 flex-row gap-1">
               {Array.from({ length: 24 }, (_, j) => (
                 <View
@@ -67,7 +67,7 @@ function SpikeContent() {
               ))}
             </View>
           </View>
-          <Text className="font-sans text-body text-foreground">
+          <Text variant="body">
             The quick brown fox jumps over the lazy dog — thin text shows refraction best.
           </Text>
         </View>
@@ -224,11 +224,12 @@ export default function GlassSpikeScreen() {
           { label: "Search", Icon: IconSearch, active: false },
         ].map(({ label, Icon, active }) => (
           <View key={label} className="items-center gap-0.5">
-            <Icon size={24} color={active ? accent : secondary} strokeWidth={1.75} />
-            <Text
-              className="font-sans text-caption font-semibold"
-              style={{ color: active ? accent : secondary }}
-            >
+            <Icon
+              size={ICON.choice.size}
+              color={active ? accent : secondary}
+              strokeWidth={ICON.choice.stroke}
+            />
+            <Text variant="caption" tone={active ? "accent" : "secondary"}>
               {label}
             </Text>
           </View>
@@ -243,25 +244,29 @@ export default function GlassSpikeScreen() {
               onPress={() => setTechnique(id)}
               className={`rounded-full px-3 py-1.5 ${technique === id ? "bg-accent" : "bg-black/60"}`}
             >
-              <Text className="font-sans text-footnote font-semibold text-white">{label}</Text>
+              <Text variant="footnote" weight={500} tone="none" className="text-white">
+                {label}
+              </Text>
             </Pressable>
           ))}
           <Pressable
             onPress={() => setAutoScroll((on) => !on)}
             className={`rounded-full px-3 py-1.5 ${autoScroll ? "bg-highlight" : "bg-black/60"}`}
           >
-            <Text className="font-sans text-footnote font-semibold text-white">
+            <Text variant="footnote" weight={500} tone="none" className="text-white">
               {autoScroll ? "Auto-scroll on" : "Auto-scroll off"}
             </Text>
           </Pressable>
           <Pressable onPress={() => router.back()} className="rounded-full bg-black/60 px-3 py-1.5">
-            <Text className="font-sans text-footnote font-semibold text-white">Close</Text>
+            <Text variant="footnote" weight={500} tone="none" className="text-white">
+              Close
+            </Text>
           </Pressable>
         </View>
         {/* Remounting on a new key clears the history when the technique or scrolling changes. */}
         <FrameStatsHud key={`${technique}-${autoScroll}`} />
         {technique === "skia" && snapshotMs !== null ? (
-          <Text className="font-sans text-caption text-white">
+          <Text variant="caption" tone="none" className="text-white">
             {`Snapshot ${snapshot?.width() ?? 0}×${snapshot?.height() ?? 0} px in ${snapshotMs.toFixed(0)} ms`}
           </Text>
         ) : null}

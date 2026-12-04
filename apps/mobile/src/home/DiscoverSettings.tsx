@@ -1,11 +1,12 @@
 import { useLocalisation } from "@/localisation/localisation";
 import IconAdjustmentsHorizontal from "@tabler/icons-react-native/IconAdjustmentsHorizontal";
 import { discoverLevelLabel, sliderStep, type SliderRange } from "@wave/core";
-import { ScrollView, Text, View } from "react-native";
+import { ScrollView, View } from "react-native";
 
 import { CELL } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { IconButton } from "@/components/IconButton";
+import { Text } from "@/components/Text";
 import { SettingsSlider } from "@/components/SettingsSlider";
 import { pressedRect } from "@/motion/pressedRect";
 import { openOverlay } from "@/overlay/overlay";
@@ -37,7 +38,8 @@ function DiscoverCard() {
     <ScrollView style={{ flexShrink: 1 }} keyboardShouldPersistTaps="handled">
       <Text
         accessibilityRole="header"
-        className="font-sans text-body font-medium text-foreground"
+        variant="body"
+        weight={500}
         style={{ paddingBottom: CELL * 1.5 }}
       >
         {strings.home.sections.discover}
@@ -62,7 +64,7 @@ function DiscoverCard() {
             setDiscoverSliders({ ...discoverSlidersNow(), faithfulness: sliderStep(value) })
           }
         />
-        <Text className="px-3 pb-2 font-sans text-footnote text-secondary">
+        <Text variant="footnote" tone="secondary" className="px-3 pb-2">
           {strings.discover.mobileFaithfulnessNote}
         </Text>
         <SettingsSlider

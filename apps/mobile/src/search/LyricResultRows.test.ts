@@ -20,6 +20,8 @@ const stubs: Record<string, string> = {
     export const Text = "span", View = "div", Pressable = "button";
     export const ActivityIndicator = "spinner";
   `),
+  // The rows set their text through the real Text, which draws an animated text only on request.
+  "react-native-reanimated": stubModule("export const createAnimatedComponent = (c) => c;"),
   "@/catalog/Artwork": stubModule('export const Artwork = "img";'),
   "@wave/client/artworkUri": stubModule("export const artworkUri = () => undefined;"),
   "@/catalog/grid": stubModule("export const CELL = 8; export const grid = { row: 64 };"),

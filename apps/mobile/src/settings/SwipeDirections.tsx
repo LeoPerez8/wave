@@ -1,15 +1,17 @@
+import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
 import type { Icon } from "@tabler/icons-react-native";
 import IconSwipeLeft from "@tabler/icons-react-native/IconSwipeLeft";
 import IconSwipeRight from "@tabler/icons-react-native/IconSwipeRight";
 import {
+  ICON,
   SWIPE_CHOICES,
   swipeChoiceLabelFor,
   type RowSwipeSide,
   type SwipeChoice,
   type Catalogue,
 } from "@wave/core";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { CELL } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
@@ -82,7 +84,13 @@ export function SwipeDirectionRow({
         dimmed={!enabled}
         padding={CELL}
         gap={CELL * 2}
-        leading={<Glyph size={24} color={enabled ? foreground : tertiary} strokeWidth={1.5} />}
+        leading={
+          <Glyph
+            size={ICON.button.size}
+            color={enabled ? foreground : tertiary}
+            strokeWidth={ICON.button.stroke}
+          />
+        }
       />
       <Hairline />
     </Press>
@@ -127,7 +135,7 @@ export function SwipeChoicePickerScreen({ side }: { side: RowSwipeSide }) {
             );
           })}
         </View>
-        <Text className="mt-2 font-sans text-footnote text-secondary">
+        <Text variant="footnote" tone="secondary" className="mt-2">
           {strings.settings.removeTakesASongOutOfThe}
         </Text>
       </View>

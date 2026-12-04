@@ -1,15 +1,17 @@
-import { formatNumber } from "@wave/core";
+import { formatNumber, fullRadius } from "@wave/core";
 import { useLocalisation } from "@/localisation/localisation";
 import IconDots from "@tabler/icons-react-native/IconDots";
 import { actionBarLabel, entryDivider, splitActionBar } from "@wave/core";
 import { memo } from "react";
-import { Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { View, type StyleProp, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { grid } from "@/catalog/grid";
 import { chrome } from "@/chrome/chrome";
 import { OnFloatingChrome } from "@/chrome/onFloatingChrome";
+import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
+import { textStyle } from "@/components/textVariants";
 import { Glass } from "@/glass/Glass";
 import { IconButton } from "@/components/IconButton";
 import { pressedRect } from "@/motion/pressedRect";
@@ -37,7 +39,10 @@ import {
  */
 const BAR_SLOTS = 5;
 
-const RADIUS = chrome.selectionBar / 2;
+const CORNER = fullRadius(chrome.selectionBar);
+
+/** A bar button's caption: Caption, coloured by its button. */
+const CAPTION = textStyle("caption", { tone: "none" });
 
 function BarButton({
   icon: Icon,
@@ -70,7 +75,7 @@ function BarButton({
         android_hyphenationFrequency: "normal",
         adjustsFontSizeToFit: true,
         minimumFontScale: 0.85,
-        className: "text-center font-sans text-caption font-semibold",
+        className: `text-center ${CAPTION.className}`,
       }}
     />
   );
@@ -125,7 +130,7 @@ function ActionBar({
           height: chrome.selectionBar,
         }}
       >
-        <Glass backdropId={backdropId} cornerRadius={RADIUS} />
+        <Glass backdropId={backdropId} cornerRadius={CORNER} />
         {bar.map((entry) => (
           <BarButton
             key={entry.action}
@@ -188,7 +193,9 @@ export function SelectionHeaderRow({ style }: { style?: StyleProp<ViewStyle> }) 
         accessibilityRole="header"
         accessibilityLiveRegion="polite"
         numberOfLines={1}
-        className="flex-1 font-sans text-title3 font-medium text-foreground"
+        variant="title3"
+        weight={500}
+        className="flex-1"
       >
         {/* Songs (and albums with songs) say "12 selected"; other kinds name themselves ("3 albums"). */}
         {target === null || target.kind === "track" || target.kind === "mixed"

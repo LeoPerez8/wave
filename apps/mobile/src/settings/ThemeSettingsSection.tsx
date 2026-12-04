@@ -1,3 +1,4 @@
+import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
 import { Canvas, Circle, SweepGradient, vec } from "@shopify/react-native-skia";
 import IconCheck from "@tabler/icons-react-native/IconCheck";
@@ -11,7 +12,7 @@ import {
   type ThemeSwatchOption,
   type Catalogue,
 } from "@wave/core";
-import { Text, useColorScheme, View } from "react-native";
+import { useColorScheme, View } from "react-native";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL } from "@/catalog/grid";
@@ -35,6 +36,8 @@ const ROW_LABEL: Record<ThemeGroup, (strings: Catalogue) => string> = {
 };
 
 const SWATCH = 36;
+/** The check drawn inside a chosen swatch: a mark on the colour, sized to the dot, not an icon role. */
+const SWATCH_CHECK = { size: CELL * 2.25, stroke: 2.5 } as const;
 const TARGET = 48;
 
 /** A swatch's colour dot, ringed and checked when it's the one in use. */
@@ -46,7 +49,9 @@ function SwatchDot({ swatch }: { swatch: { colour: string; mark: string; selecte
       }`}
       style={{ width: SWATCH, height: SWATCH, backgroundColor: swatch.colour }}
     >
-      {swatch.selected ? <IconCheck size={18} strokeWidth={2.5} color={swatch.mark} /> : null}
+      {swatch.selected ? (
+        <IconCheck size={SWATCH_CHECK.size} strokeWidth={SWATCH_CHECK.stroke} color={swatch.mark} />
+      ) : null}
     </View>
   );
 }
@@ -88,7 +93,7 @@ function SavedColourMenu({
           className="rounded-full border border-separator"
           style={{ width: CELL * 5, height: CELL * 5, backgroundColor: swatch.colour }}
         />
-        <Text numberOfLines={1} className="flex-1 font-sans text-body font-medium text-foreground">
+        <Text numberOfLines={1} variant="body" weight={500} className="flex-1">
           {label}
         </Text>
       </CardHeading>
@@ -193,7 +198,11 @@ function CustomSwatch({
           )}
         </Canvas>
         {custom.selected && custom.mark !== null ? (
-          <IconCheck size={18} strokeWidth={2.5} color={custom.mark} />
+          <IconCheck
+            size={SWATCH_CHECK.size}
+            strokeWidth={SWATCH_CHECK.stroke}
+            color={custom.mark}
+          />
         ) : null}
       </View>
     </IconButton>
@@ -227,10 +236,10 @@ export function ThemeSettingsSection() {
               accessibilityLabel={ROW_LABEL[row.group](strings)}
             >
               <View className="flex-row items-baseline">
-                <Text className="flex-1 font-sans text-title3 font-normal text-foreground">
+                <Text variant="title3" className="flex-1">
                   {ROW_LABEL[row.group](strings)}
                 </Text>
-                <Text className="font-sans text-subheadline text-secondary">
+                <Text variant="subheadline" tone="secondary">
                   {custom?.selected
                     ? strings.settings.custom
                     : saved !== undefined
@@ -260,7 +269,7 @@ export function ThemeSettingsSection() {
           </View>
         );
       })}
-      <Text className="mt-2 font-sans text-footnote text-secondary">
+      <Text variant="footnote" tone="secondary" className="mt-2">
         {strings.settings.cardsGroupsSeparatorsAndTextFollowThe}
       </Text>
       <View className="mt-4 items-start">

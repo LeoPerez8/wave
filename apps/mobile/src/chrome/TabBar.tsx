@@ -1,5 +1,5 @@
 import { useRenderCost } from "@/lib/renderCost";
-import type { TabBarTab } from "@wave/core";
+import { fullRadius, ICON, type TabBarTab } from "@wave/core";
 import { useTabTrigger } from "expo-router/ui";
 import {
   memo,
@@ -10,7 +10,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { StyleSheet, Text, View, type GestureResponderEvent } from "react-native";
+import { StyleSheet, View, type GestureResponderEvent } from "react-native";
 import {
   GestureDetector,
   GestureStateManager,
@@ -21,6 +21,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 
 import { grid } from "@/catalog/grid";
+import { Text } from "@/components/Text";
 import { Glass } from "@/glass/Glass";
 import { useLocalisation } from "@/localisation/localisation";
 import { Press } from "@/motion/Press";
@@ -124,13 +125,9 @@ const TabFace = memo(function TabFace({
   const color = focused ? accent : secondary;
   const face = (tint: string) => (
     <>
-      <Icon size={24} color={tint} strokeWidth={1.5} />
+      <Icon size={ICON.button.size} color={tint} strokeWidth={ICON.button.stroke} />
       {showLabel && (
-        <Text
-          numberOfLines={1}
-          className="font-sans text-caption font-semibold"
-          style={{ color: tint }}
-        >
+        <Text numberOfLines={1} variant="caption" tone="none" style={{ color: tint }}>
           {label}
         </Text>
       )}
@@ -251,7 +248,7 @@ function UiTap({
   return <GestureDetector gesture={gesture}>{children}</GestureDetector>;
 }
 
-const RADIUS = chrome.tabBar / 2;
+const CORNER = fullRadius(chrome.tabBar);
 
 /**
  * The floating glass tab bar the owner arranges: Home and the tabs after it
@@ -281,14 +278,14 @@ export const TabBar = memo(function TabBar({ onTabTap }: { onTabTap: TabTap }) {
         }}
       >
         <View className="flex-1 flex-row">
-          <Glass backdropId={BACKDROP.tabs} cornerRadius={RADIUS} />
+          <Glass backdropId={BACKDROP.tabs} cornerRadius={CORNER} />
           {bar.map((tab) =>
             tab === "search" ? null : <Tab key={tab} name={tab} onSwitch={onTabTap} />,
           )}
         </View>
         {bar.includes("search") && (
           <View className="flex-row" style={{ width: chrome.tabBar }}>
-            <Glass backdropId={BACKDROP.tabs} cornerRadius={RADIUS} />
+            <Glass backdropId={BACKDROP.tabs} cornerRadius={CORNER} />
             <Tab name="search" showLabel={false} onSwitch={onTabTap} onTap={requestSearchFocus} />
           </View>
         )}

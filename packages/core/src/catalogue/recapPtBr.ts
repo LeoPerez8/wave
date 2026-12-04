@@ -31,15 +31,18 @@ const WEEKDAYS = [
 const inSentence = (period: RecapPeriod) =>
   period.kind === "month" ? `${MONTHS[period.month - 1]} de ${period.year}` : String(period.year);
 
-const title = (period: RecapPeriod) => {
-  const text = inSentence(period);
-  return text.charAt(0).toUpperCase() + text.slice(1);
-};
+const capitalised = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+const title = (period: RecapPeriod) => capitalised(inSentence(period));
 
 const hour = (value: number) => `${value}h`;
 
 export const recapPtBr: typeof recapEn = {
   title,
+  tileLines: (period: RecapPeriod) =>
+    period.kind === "month"
+      ? [capitalised(MONTHS[period.month - 1]!), String(period.year)]
+      : [String(period.year)],
   kinds: { month: "Retrospectiva", year: "Ano na música" },
   tileLabel: (period: RecapPeriod) =>
     period.kind === "month"
