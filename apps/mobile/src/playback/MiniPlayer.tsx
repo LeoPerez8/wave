@@ -20,7 +20,7 @@ import {
   type ComponentRef,
   type RefObject,
 } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, {
   Easing,
@@ -39,6 +39,7 @@ import { CELL, grid } from "@/catalog/grid";
 import { chrome, useTabBarTop } from "@/chrome/chrome";
 import { OnFloatingChrome } from "@/chrome/onFloatingChrome";
 import { IconButton } from "@/components/IconButton";
+import { Text } from "@/components/Text";
 import { Glass } from "@/glass/Glass";
 import { NativeWaveGhost } from "@/glass/waveGlass";
 import { useThemeColor } from "@/theme/useThemeColor";
@@ -379,10 +380,10 @@ const MiniPlayerSong = memo(function MiniPlayerSong({
             <Artwork uri={item.artworkUri ?? undefined} size={ART} radius={ART_RADIUS} />
           </View>
           <View className="flex-1">
-            <Text numberOfLines={1} className="font-sans text-body font-medium text-foreground">
+            <Text numberOfLines={1} variant="body" weight={500}>
               {title}
             </Text>
-            <Text numberOfLines={1} className="font-sans text-body text-secondary">
+            <Text numberOfLines={1} variant="body" tone="secondary">
               {subtitle}
             </Text>
           </View>

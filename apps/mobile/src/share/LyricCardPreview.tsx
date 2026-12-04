@@ -10,9 +10,10 @@ import {
   type LyricStoryBackground,
 } from "@wave/core";
 import { useEffect, useRef, useState } from "react";
-import { PixelRatio, StyleSheet, Text, View } from "react-native";
+import { PixelRatio, StyleSheet, View } from "react-native";
 
 import { CELL } from "@/catalog/grid";
+import { Text } from "@/components/Text";
 import { Press } from "@/motion/Press";
 import { addScreenBackHandler } from "@/overlay/back";
 
@@ -177,7 +178,9 @@ export function LyricCardPreview({ content }: { content: LyricCardContent }) {
       )}
     >
       <Text
-        className="text-center font-sans text-footnote text-secondary"
+        variant="footnote"
+        tone="secondary"
+        className="text-center"
         style={{ marginBottom: CELL * 3 }}
       >
         {content.colours.length > 1 ? strings.share.tapToChangeColour : " "}

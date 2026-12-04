@@ -12,7 +12,7 @@ import {
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import IconStar from "@tabler/icons-react-native/IconStar";
 import IconStarFilled from "@tabler/icons-react-native/IconStarFilled";
-import { AppState, Linking, Text, View } from "react-native";
+import { AppState, Linking, View } from "react-native";
 import Animated, {
   ReduceMotion,
   useAnimatedStyle,
@@ -25,6 +25,7 @@ import { Artwork } from "@/catalog/Artwork";
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL } from "@/catalog/grid";
 import { IconButton } from "@/components/IconButton";
+import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { NativeWaveUnderline } from "@/glass/waveGlass";
 import type { SongRow } from "@wave/client";
@@ -331,7 +332,7 @@ function RecognizeCard({
                 if (pick !== activeSource) pickSource(pick);
               }}
               className="flex-1 items-center"
-              labelProps={{ className: "font-sans text-subheadline font-semibold" }}
+              labelVariant={{ variant: "subheadline", weight: 500 }}
             />
           ))}
         </View>
@@ -340,18 +341,15 @@ function RecognizeCard({
             <Artwork uri={view.coverUrl ?? undefined} size={COVER} radius={CELL / 2} />
           )}
           <View className="flex-1" style={{ gap: CELL / 2 }}>
-            <Text
-              accessibilityLiveRegion="polite"
-              numberOfLines={2}
-              className="font-sans text-title3 font-normal text-foreground"
-            >
+            <Text accessibilityLiveRegion="polite" numberOfLines={2} variant="title3">
               {view.title}
             </Text>
             {view.lines.map((line) => (
               <Text
                 key={line}
                 numberOfLines={view.cover ? 1 : undefined}
-                className="font-sans text-subheadline text-secondary"
+                variant="subheadline"
+                tone="secondary"
               >
                 {line}
               </Text>

@@ -48,6 +48,8 @@ import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 import { withUniwind } from "uniwind";
 
 import { CELL } from "@/catalog/grid";
+import { Text } from "@/components/Text";
+import { textStyle } from "@/components/textVariants";
 import { perfCount, useRenderCount } from "@/perf/perf";
 import { seekTo } from "@/playback/actions";
 import { useNetworkSignal } from "@/playback/networkSignal";
@@ -94,7 +96,8 @@ const AnimatedPath = createAnimatedComponent(Path);
 const AnimatedCircle = createAnimatedComponent(Circle);
 const AnimatedTextInput = withUniwind(createAnimatedComponent(TextInput));
 
-const TABULAR = { fontVariant: ["tabular-nums" as const] };
+/** The live times are text inputs, so they take Footnote's classes and style straight. */
+const TIME = textStyle("footnote", { tone: "secondary", tabular: true });
 
 /** Lets go of a release once JavaScript has dealt with it, unless the finger let go again since. */
 const letGo = (released: SharedValue<number>, at: number): void => {
@@ -365,36 +368,40 @@ export function Scrubber() {
       {/* The times take no touches, so the grab area's lower edge reaches the bar through them. */}
       <View pointerEvents="none" className="flex-row justify-between">
         {/* Text reserves the original line box; the native values draw over it. */}
-        <Animated.Text
+        <Text
           accessible={false}
-          className="font-sans text-footnote text-secondary"
-          style={[TABULAR, styles.placeholder]}
+          variant="footnote"
+          tone="secondary"
+          tabular
+          style={styles.placeholder}
         >
           0:00
-        </Animated.Text>
-        <Animated.Text
+        </Text>
+        <Text
           accessible={false}
-          className="font-sans text-footnote text-secondary"
-          style={[TABULAR, styles.placeholder]}
+          variant="footnote"
+          tone="secondary"
+          tabular
+          style={styles.placeholder}
         >
           –:––
-        </Animated.Text>
+        </Text>
         <Animated.View pointerEvents="none" className="flex-row" style={StyleSheet.absoluteFill}>
           <AnimatedTextInput
             editable={false}
             accessibilityRole="text"
             underlineColorAndroid="transparent"
             animatedProps={elapsedProps}
-            className="flex-1 font-sans text-footnote text-secondary"
-            style={[TABULAR, styles.liveTime]}
+            className={`flex-1 ${TIME.className}`}
+            style={[TIME.style, styles.liveTime]}
           />
           <AnimatedTextInput
             editable={false}
             accessibilityRole="text"
             underlineColorAndroid="transparent"
             animatedProps={remainingProps}
-            className="flex-1 font-sans text-footnote text-secondary"
-            style={[TABULAR, styles.liveTime, styles.trailing]}
+            className={`flex-1 ${TIME.className}`}
+            style={[TIME.style, styles.liveTime, styles.trailing]}
           />
         </Animated.View>
       </View>

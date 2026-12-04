@@ -1,7 +1,8 @@
 import type { ComponentType } from "react";
-import { ActivityIndicator, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, ScrollView, View } from "react-native";
 
 import { CELL } from "@/catalog/grid";
+import { Text } from "@/components/Text";
 import { Press } from "@/motion/Press";
 import { useThemeColor } from "@/theme/useThemeColor";
 
@@ -76,14 +77,11 @@ export function ShareDestinations({
               )}
             </View>
             <View>
-              <Text numberOfLines={2} className="text-center font-sans text-caption text-secondary">
+              <Text numberOfLines={2} variant="caption" tone="secondary" className="text-center">
                 {label}
               </Text>
               {note !== null && (
-                <Text
-                  numberOfLines={1}
-                  className="text-center font-sans text-caption text-secondary"
-                >
+                <Text numberOfLines={1} variant="caption" tone="secondary" className="text-center">
                   {note}
                 </Text>
               )}

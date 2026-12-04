@@ -47,7 +47,6 @@ import {
   ActivityIndicator,
   RefreshControl,
   ScrollView,
-  Text,
   View,
   useWindowDimensions,
   type NativeScrollEvent,
@@ -65,6 +64,7 @@ import { BACKDROP } from "@/chrome/chrome";
 import { IconButton } from "@/components/IconButton";
 import { RecommendationsFailed } from "@/components/RecommendationsFailed";
 import { StagedSections } from "@/components/StagedSections";
+import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { useBuiltArtistMixes } from "@/home/discoverMixes";
 import { magicQueueGrid } from "@/home/homeOpening";
@@ -712,7 +712,9 @@ export function DjScreen() {
             <IconPlayerPlayFilled size={CELL * 2.5} color={color} />
           )}
           <Text
-            className="font-sans text-body font-semibold"
+            variant="body"
+            weight={600}
+            tone="none"
             style={{ color: loading ? onAccent : color }}
           >
             {play}
@@ -788,11 +790,7 @@ export function DjScreen() {
             style={searching ? { display: "none" } : undefined}
             contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: CELL * 3 }}
           >
-            <Text
-              accessibilityRole="header"
-              className="font-sans text-title1 font-light text-foreground"
-              style={{ paddingBottom: CELL * 2 }}
-            >
+            <Text accessibilityRole="header" variant="title1" style={{ paddingBottom: CELL * 2 }}>
               {strings.dj.title}
             </Text>
             {state !== undefined && (
@@ -813,7 +811,7 @@ export function DjScreen() {
               {state === undefined && opening?.kind === "skeleton" ? (
                 <TilesSkeleton size={size} fontScale={fontScale} />
               ) : state === undefined && opening?.kind === "nothing" ? (
-                <Text className="font-sans text-subheadline text-secondary">
+                <Text variant="subheadline" tone="secondary">
                   {strings.dj.nothingToPick}
                 </Text>
               ) : (
@@ -895,7 +893,7 @@ export function DjScreen() {
                 className="flex-1 flex-row items-center justify-between"
                 style={{ paddingLeft: CELL, marginRight: -CELL * 1.5, opacity: loading ? 0.4 : 1 }}
               >
-                <Text numberOfLines={1} className="flex-1 font-sans text-footnote text-secondary">
+                <Text numberOfLines={1} variant="footnote" tone="secondary" className="flex-1">
                   {summary}
                 </Text>
                 <View

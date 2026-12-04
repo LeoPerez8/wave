@@ -15,7 +15,7 @@ import IconStarFilled from "@tabler/icons-react-native/IconStarFilled";
 import { artistLink, createStarPop, parseTrackId, playingStarSubject } from "@wave/core";
 import { Image } from "expo-image";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 import Animated, {
   ReduceMotion,
   useAnimatedStyle,
@@ -27,6 +27,7 @@ import Animated, {
 
 import { CELL } from "@/catalog/grid";
 import { HELD_UP_EASE_MS, useHeldUpTitleStyle } from "@/catalog/WavyUnderline";
+import { Text } from "@/components/Text";
 import { subscribeAll } from "@wave/client/externalStore";
 import { followArtistLink, followStreamedArtistLink } from "@/library/ArtistChoice";
 import { useScopedSongStarred } from "@/library/favorites";
@@ -211,7 +212,6 @@ type LinkProps = {
   hint: string;
   timingKind: "artistLink" | "albumLink";
   revealsCurrentScreen?: boolean;
-  className: string;
   /** The scrolling lines it belongs to, and its place among them. */
   marquee: MarqueeGroup;
   line: number;
@@ -222,7 +222,6 @@ function MetaLink({
   label,
   open,
   hint,
-  className,
   timingKind,
   revealsCurrentScreen,
   marquee,
@@ -233,7 +232,7 @@ function MetaLink({
       text={label}
       group={marquee}
       index={line}
-      className={className}
+      kind="detail"
       standalone={open === null}
     />
   );
@@ -476,7 +475,7 @@ export function PlayerView({ item, details, playing }: Props) {
                 index={0}
                 standalone
                 role="header"
-                className="font-sans text-title3 font-medium"
+                kind="title"
                 // Held up by the network, the title eases back to the secondary colour.
                 textStyle={titleStyle}
               />
@@ -513,7 +512,6 @@ export function PlayerView({ item, details, playing }: Props) {
               ? details !== null && details.artistIds.length > 0 && artistTo === undefined
               : streamedTo?.kind === "here"
           }
-          className="font-sans text-body text-secondary"
         />
         {notice === null ? (
           <MetaLink
@@ -523,7 +521,6 @@ export function PlayerView({ item, details, playing }: Props) {
             timingKind="albumLink"
             marquee={marquee}
             line={2}
-            className="font-sans text-body text-secondary"
           />
         ) : (
           // Why playback stopped, in place of the album.
@@ -531,7 +528,8 @@ export function PlayerView({ item, details, playing }: Props) {
             <Text
               numberOfLines={2}
               accessibilityLiveRegion="polite"
-              className="font-sans text-body text-secondary"
+              variant="body"
+              tone="secondary"
             >
               {notice}
             </Text>

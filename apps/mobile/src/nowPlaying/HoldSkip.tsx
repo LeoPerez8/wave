@@ -3,12 +3,13 @@ import {
   currentEntry,
   HOLD_SKIP_REPEAT_MS,
   holdSkipSeconds,
+  MOTION_MS,
   holdSkipStep,
   type HoldSkipDirection,
 } from "@wave/core";
 import * as Haptics from "expo-haptics";
 import { useEffect, useRef, useState } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -20,14 +21,13 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { CELL } from "@/catalog/grid";
+import { Text } from "@/components/Text";
 import { seekTo } from "@/playback/actions";
 import { positionState } from "@/playback/Player";
 import { currentPositionMs, queueState } from "@/playback/Queue";
 
 /** How long the label stays once the jumps stop, before it fades. */
 const LABEL_LINGER_MS = 600;
-const LABEL_FADE_IN_MS = 160;
-const LABEL_FADE_OUT_MS = 240;
 /** How far the label rises as it shows, in dp. */
 const LABEL_RISE = CELL;
 
@@ -136,12 +136,12 @@ export function HoldSkipLabel({
   useEffect(() => {
     if (jumps === 0) return;
     const easing = Easing.out(Easing.cubic);
-    const fadeIn = withTiming(1, { duration: LABEL_FADE_IN_MS, easing });
+    const fadeIn = withTiming(1, { duration: MOTION_MS.rowRemoval, easing });
     if (shown.get() === 0) risen.set(0);
-    risen.set(withTiming(1, { duration: LABEL_FADE_IN_MS, easing }));
+    risen.set(withTiming(1, { duration: MOTION_MS.rowRemoval, easing }));
     const fadeOut = withDelay(
       LABEL_LINGER_MS,
-      withTiming(0, { duration: LABEL_FADE_OUT_MS, easing: Easing.in(Easing.cubic) }),
+      withTiming(0, { duration: MOTION_MS.skipIn, easing: Easing.in(Easing.cubic) }),
     );
     shown.set(holding ? fadeIn : withSequence(fadeIn, fadeOut));
   }, [jumps, holding, shown, risen]);
@@ -159,10 +159,7 @@ export function HoldSkipLabel({
       style={{ bottom: "100%", left: -CELL * 4, right: -CELL * 4 }}
     >
       <Animated.View style={style}>
-        <Text
-          className="font-sans text-footnote font-medium text-foreground"
-          style={{ fontVariant: ["tabular-nums"] }}
-        >
+        <Text variant="footnote" weight={500} tabular>
           {direction === "forward"
             ? strings.playbackText.holdSkipForward(seconds)
             : strings.playbackText.holdSkipBack(seconds)}

@@ -172,7 +172,7 @@ export function Transport({
             onPress={() => void playDownloadedSongs()}
             style={DOWNLOADED_BUTTON}
             hitSlop={DOWNLOADED_SLOP}
-            labelProps={{ className: "font-sans text-subheadline font-semibold" }}
+            labelVariant={{ variant: "subheadline", weight: 500 }}
           />
         </View>
       ) : (

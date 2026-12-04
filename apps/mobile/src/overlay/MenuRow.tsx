@@ -1,11 +1,12 @@
 import IconCheck from "@tabler/icons-react-native/IconCheck";
 import { ICON } from "@wave/core";
 import * as Haptics from "expo-haptics";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
 
 import { EntryLine } from "@/catalog/EntryLine";
 import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
+import { Text } from "@/components/Text";
 import { useThemeColor } from "@/theme/useThemeColor";
 import { ACTION_ICONS, type ActionIcon, type MenuAction } from "@/playback/actionIcons";
 
@@ -100,9 +101,7 @@ export function MenuRow({
       <View className="flex-row items-center" style={{ minHeight: grid.row, gap: CELL * 1.5 }}>
         <Icon size={ICON.menu.size} color={tone} strokeWidth={ICON.menu.stroke} />
         <View className="flex-1" style={{ paddingVertical: CELL / 2 }}>
-          <Text
-            className={`font-sans text-body ${destructive ? "text-destructive" : "text-foreground"}`}
-          >
+          <Text variant="body" tone={destructive ? "destructive" : "foreground"}>
             {label}
           </Text>
           {line !== undefined && <EntryLine text={line} shown={lineShown} size="text-footnote" />}

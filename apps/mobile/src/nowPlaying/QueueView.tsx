@@ -38,7 +38,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Text, View, useWindowDimensions } from "react-native";
+import { View, useWindowDimensions } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   useAnimatedReaction,
@@ -52,6 +52,7 @@ import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 import { CatalogLine, SectionHead, SECTION_HEAD } from "@/catalog/CatalogLine";
 import { CELL, grid } from "@/catalog/grid";
 import { chrome } from "@/chrome/chrome";
+import { Text } from "@/components/Text";
 import { songsWithIds } from "@/library/sectionSongs";
 import {
   tracksTarget,
@@ -244,10 +245,7 @@ function UpNextBar() {
         </CatalogLine>
         {count > 0 && (
           <View className="flex-row items-end" style={{ gap: CELL * 2 }}>
-            <Text
-              className="font-sans text-footnote text-secondary"
-              style={{ fontVariant: ["tabular-nums"] }}
-            >
+            <Text variant="footnote" tone="secondary" style={{ fontVariant: ["tabular-nums"] }}>
               {strings.playbackText.songCount(count)}
             </Text>
             {!selecting && (
@@ -257,7 +255,7 @@ function UpNextBar() {
                 onPress={() => void clearUpNext()}
                 hitSlop={CLEAR_SLOP}
                 style={CLEAR_LOOK}
-                labelProps={{ className: "font-sans text-footnote font-medium" }}
+                labelVariant={{ variant: "footnote", weight: 500 }}
               />
             )}
           </View>
@@ -928,7 +926,7 @@ export function UpNextList({
   ) : null;
 
   const footnoteLine = footnote ? (
-    <Text className="font-sans text-footnote text-secondary" style={{ paddingTop: CELL * 2 }}>
+    <Text variant="footnote" tone="secondary" style={{ paddingTop: CELL * 2 }}>
       {strings.playbackText.moreSongsArriveAsTheMagicQueueLearns}
     </Text>
   ) : null;
@@ -940,7 +938,7 @@ export function UpNextList({
   ) : (
     <View style={{ paddingTop: CELL * 2 }}>
       {failure ?? (
-        <Text className="font-sans text-subheadline text-secondary">
+        <Text variant="subheadline" tone="secondary">
           {playingKey === null
             ? strings.playbackText.nothingIsPlaying
             : strings.playbackText.nothingUpNext}
