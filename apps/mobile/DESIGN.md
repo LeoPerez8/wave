@@ -421,10 +421,7 @@ A YT Music song's long-press menu is the track menu's card (quiet entries under 
 
 `src/catalog/cards/` owns Album, Artist, Song and Playlist cards in tile and row forms.
 The Albums grid and Library/YT Music artist shelves use the same Album card: 6dp cover,
-Body 500 title over the secondary artist line, no furniture line. `AlbumTile` / `CoverTile`
-also supports contextual shelves with a catalog artist line, two reserved title lines and
-Footnote furniture (year, songs, duration or plays). Keep those captions where the shelf
-calls for them; do not impose them on the Kind-card grid or artist shelves.
+Body 500 title over the secondary artist line, no furniture line.
 
 | Kind     | Tile                                                                                                       | Row                                                                                  |
 | -------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |

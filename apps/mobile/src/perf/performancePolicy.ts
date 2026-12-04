@@ -1034,9 +1034,6 @@ export const OWN_PRESS: Record<string, Exception> = {
   "catalog/cards/CardParts.tsx#CardTile": {
     reason: "A card's whole tile is the target, with selection and its long-press menu.",
   },
-  "catalog/CoverTile.tsx#CoverTile": {
-    reason: "An album or playlist cover tile in a grid, with selection and its long-press menu.",
-  },
   "catalog/EntryRow.tsx#EntryRow": {
     reason: "A Library entry row (label, count, line), the whole row a target.",
   },
