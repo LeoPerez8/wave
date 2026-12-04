@@ -13,8 +13,9 @@ import {
 } from "@wave/core";
 import { View } from "react-native";
 
-import { CELL, grid } from "@/catalog/grid";
+import { CELL } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
+import { SettingsRow } from "@/components/SettingsRow";
 import { router } from "@/lib/timingRouter";
 import { Press } from "@/motion/Press";
 import { useThemeColor } from "@/theme/useThemeColor";
@@ -77,25 +78,20 @@ export function SwipeDirectionRow({
       onPress={() => router.push(route)}
       haptic="selection"
     >
-      {/* At least a row tall; large text grows it rather than clipping either line. */}
-      <View
-        className="flex-row items-center"
-        style={{ minHeight: grid.row, paddingVertical: CELL, gap: CELL * 2 }}
-      >
-        <Glyph
-          size={ICON.button.size}
-          color={enabled ? foreground : tertiary}
-          strokeWidth={ICON.button.stroke}
-        />
-        <View className="flex-1 justify-center">
-          <Text variant="title3" tone={enabled ? "foreground" : "secondary"}>
-            {title}
-          </Text>
-          <Text variant="subheadline" tone="secondary">
-            {action}
-          </Text>
-        </View>
-      </View>
+      <SettingsRow
+        label={title}
+        line={action}
+        dimmed={!enabled}
+        padding={CELL}
+        gap={CELL * 2}
+        leading={
+          <Glyph
+            size={ICON.button.size}
+            color={enabled ? foreground : tertiary}
+            strokeWidth={ICON.button.stroke}
+          />
+        }
+      />
       <Hairline />
     </Press>
   );

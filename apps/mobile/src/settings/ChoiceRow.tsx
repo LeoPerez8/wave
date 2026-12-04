@@ -3,10 +3,11 @@ import { ICON } from "@wave/core";
 import { View } from "react-native";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
-import { CELL, grid } from "@/catalog/grid";
+import { CELL } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { Text } from "@/components/Text";
 import type { PersistedSetting } from "@/lib/persistedSetting";
+import { SettingsRow } from "@/components/SettingsRow";
 import { TextButton } from "@/components/TextButton";
 import type { TitleChoice } from "@/overlay/titleChoices";
 
@@ -47,28 +48,22 @@ export function ChoiceRow({
     >
       {(accent) => (
         <>
-          {/* At least a row tall; large text grows it rather than clipping the label. */}
-          <View
-            className="flex-row items-center"
-            style={{ minHeight: grid.row, paddingVertical: CELL / 2 }}
-          >
-            <View className="flex-1">
-              <Text variant="title3">{label}</Text>
-              {line !== undefined && (
-                <Text
-                  variant="subheadline"
-                  tone="secondary"
-                  style={{ paddingTop: CELL / 4 }}
-                  importantForAccessibility="no"
-                >
-                  {line}
-                </Text>
-              )}
-            </View>
-            {chosen && (
-              <IconCheck size={ICON.button.size} color={accent} strokeWidth={ICON.button.stroke} />
-            )}
-          </View>
+          <SettingsRow
+            label={label}
+            line={line}
+            lineHidden
+            lineGap={CELL / 4}
+            padding={CELL / 2}
+            trailing={
+              chosen && (
+                <IconCheck
+                  size={ICON.button.size}
+                  color={accent}
+                  strokeWidth={ICON.button.stroke}
+                />
+              )
+            }
+          />
           <Hairline />
         </>
       )}
