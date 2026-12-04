@@ -95,7 +95,7 @@ test("New Playlist, Rename and Delete show in the playlists list at once", async
     assert.equal(name, "New Playlist");
     const made = playlists.create(name);
     assert.deepEqual(sidebar(db), ["New Playlist"]);
-    assert.equal(playlists.newName("pt-BR"), "Nova Playlist");
+    assert.equal(playlists.newName("pt-BR"), "Nova playlist");
     assert.equal(playlists.newName("en"), "New Playlist 2");
     assert.deepEqual(playlists.checkName("new playlist"), { ok: false, problem: "taken" });
     assert.deepEqual(playlists.checkName(" New Playlist ", made.id), {

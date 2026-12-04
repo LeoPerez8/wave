@@ -310,12 +310,12 @@ describe("swipe labels in Portuguese", () => {
   test("a swipe's caption and TalkBack name, and Settings' choices, read in Portuguese", () => {
     assert.deepEqual(swipeActionLabels("removeFromPlaylist", "pt-BR"), {
       label: "Remover",
-      accessibilityLabel: "Remover da Playlist",
+      accessibilityLabel: "Remover da playlist",
     });
     assert.deepEqual(swipeActionLabels("search", "pt-BR").label, "Buscar");
     assert.deepEqual(
       (["addToQueue", "dislike", "remove"] as const).map(swipeChoiceLabelFor("pt-BR")),
-      ["Adicionar à Fila", "Não gostei", "Remover"],
+      ["Adicionar à fila", "Não gostei", "Remover"],
     );
     assert.deepEqual(swipeActionLabels("removeDislike", "pt-BR"), {
       label: "Remover não gostei",

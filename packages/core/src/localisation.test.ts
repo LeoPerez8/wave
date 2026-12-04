@@ -135,7 +135,28 @@ describe("catalogueOf", () => {
       return paths;
     };
     assert.ok(changed("en").length > 0);
-    assert.deepEqual(changed("pt-BR"), changed("en"));
+    // English's desktop Title Case can differ only in casing; pt-BR's sentence case has no such variant.
+    const at = (language: "en" | "pt-BR", device: "phone" | "desktop", path: string): unknown =>
+      path
+        .split(".")
+        .slice(1)
+        .reduce<unknown>(
+          (value, key) => (value as Record<string, unknown>)[key],
+          catalogueOf(language, device),
+        );
+    const caseOnly = (path: string): boolean => {
+      const phone = at("en", "phone", path);
+      const desktop = at("en", "desktop", path);
+      return (
+        typeof phone === "string" &&
+        typeof desktop === "string" &&
+        phone.toLowerCase() === desktop.toLowerCase()
+      );
+    };
+    assert.deepEqual(
+      changed("pt-BR"),
+      changed("en").filter((path) => !caseOnly(path)),
+    );
   });
 
   test("the desktop keeps every phrase that has no desktop variant", () => {
