@@ -23,9 +23,9 @@ import { text } from "./text.ts";
 /** The button's short label: the countdown, or End of track/queue. */
 const leftOf = (timer: Timer, now: number) =>
   timer.type === "endOfTrack"
-    ? text.playbackText.endOfTrack2
+    ? text.playbackText.endOfTrack
     : timer.type === "endOfQueue"
-      ? text.playbackText.endOfQueue2
+      ? text.playbackText.endOfQueue
       : formatSleepRemaining(Math.max(0, timer.endsAt - now));
 
 /** The clock a deadline's label reads, moved on each time the label shows one second less. */

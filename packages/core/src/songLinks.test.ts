@@ -232,7 +232,7 @@ describe("songLinkView", () => {
       songLinkView("spotify", { ...SONG_LINKS_LOADING, spotify: { status } }, pt).note;
     assert.deepEqual((["failed", "notFound", "signedOut", "offline"] as const).map(view), [
       "Indisponível",
-      "Nenhum Resultado",
+      "Nenhum resultado",
       "Sessão finalizada",
       "Offline",
     ]);

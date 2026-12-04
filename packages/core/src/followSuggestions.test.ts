@@ -360,9 +360,9 @@ test("a light listener's reason line reads in Brazilian Portuguese, one song or 
   assert.deepEqual(
     suggestions.map((suggestion) => suggestion.line),
     [
-      "1.200 músicas na biblioteca · 2 em playlists",
-      "2 músicas na biblioteca · 1 em uma playlist",
-      "1 música na biblioteca · 1 em uma playlist",
+      "1.200 músicas na Biblioteca · 2 em playlists",
+      "2 músicas na Biblioteca · 1 em uma playlist",
+      "1 música na Biblioteca · 1 em uma playlist",
       "2 músicas em playlists",
     ],
   );

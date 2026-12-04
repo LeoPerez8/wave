@@ -25,11 +25,11 @@ describe("startSleepTimer", () => {
     );
     assert.equal(
       sleepTimerEntryLabel(timer, 1_000, catalogueOf("en")),
-      "Sleep Timer · End of queue",
+      "Sleep Timer · End of Queue",
     );
     assert.equal(
       sleepTimerEntryLabel(timer, 1_000, catalogueOf("pt-BR")),
-      "Timer para Dormir · Fim da fila",
+      "Timer para dormir · Fim da fila",
     );
   });
   test("a 30-minute timer set at 22:00 stops playback at 22:30", () => {

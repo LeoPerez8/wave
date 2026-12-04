@@ -51,11 +51,11 @@ describe("queuedToast in Portuguese", () => {
   test("one song and several", () => {
     assert.equal(
       queuedToast({ type: "addToQueue", trackIds: ["1"] }, undefined, pt),
-      "Adicionada à Fila",
+      "Adicionada à fila",
     );
     assert.equal(
       queuedToast({ type: "addToQueue", trackIds: ["1", "2"] }, undefined, pt),
-      "2 músicas adicionadas à Fila",
+      "2 músicas adicionadas à fila",
     );
     assert.equal(
       queuedToast({ type: "playNext", trackIds: ["1"] }, undefined, pt),
