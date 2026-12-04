@@ -65,8 +65,8 @@ The browser boot, Home, Now Playing, Share lyrics, Share song, the colour picker
 boot-time variants are implemented.
 Skia and the snapshot load together before the router starts; CanvasKit uses the full build at
 `/canvas/data/canvaskit.wasm`. A missing wasm file shows the boot error in the page.
-The scenarios below, `?db=empty` and `?hold=reads` are implemented. The gallery and the
-empty-database smoke test are follow-up tickets. Covers use the
+The scenarios below, `?db=empty`, `?hold=reads` and the empty-database smoke test are implemented.
+The gallery is a follow-up ticket. Covers use the
 shared artwork lookup through the dev server's disk cache. Boot validates parameters through
 `canvasParams`. Language uses the phone's preferred-language answer; theme seeds the in-memory
 appearance setting before screens load. Web text adapters scale text and line heights, honor
@@ -270,12 +270,23 @@ Hermes bytecode or the Android SDK. The bundle guard reads that export's real mo
 rejects `src/canvas/` and `.web.ts(x)` files. It also checks that the list includes app modules,
 so an empty export cannot pass.
 
-The remaining canvas CI work will add:
+The same Checks job also runs:
 
 1. **Web export.** `expo export --platform web` proves the web build still compiles.
-2. **Smoke test.** It serves the export, opens every registered scenario at the default variants
-   on an empty migrated database with a headless browser, and fails on a boot error or an
-   uncaught error.
+2. **Smoke test.** It serves the export, reads the compiled scenario registry and opens every
+   scenario at the default variants on an empty migrated database with a headless browser.
+   Boot errors, uncaught errors and caught React render errors fail the check and name the scenario in the
+   sticky Checks comment.
+
+Run `pnpm --filter @wave/mobile canvas:export`, then
+`pnpm --filter @wave/mobile exec playwright install --only-shell chromium` and
+`pnpm --filter @wave/mobile canvas:smoke`. The export excludes the local public snapshot; the
+smoke server supplies only dependency WASM and fonts. Each scenario uses `db=empty`, so the
+browser runs the app's migrations on a new in-memory database. The browser's failure fixtures
+run with `pnpm --filter @wave/mobile canvas:smoke:test`.
+
+These steps follow the phone's path filter, including its shared theme. The headless-shell
+download uses no Actions cache, so it leaves the per-app cache budget unchanged.
 
 CI never sees the owner's data. It renders against the empty database, and a scenario whose rule
 finds no row there shows its route without the state. That still passes.
