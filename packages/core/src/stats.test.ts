@@ -69,7 +69,7 @@ describe("statsWindow", () => {
         ["week", "Últimos 7 dias", "7 dias"],
         ["month", "Últimos 30 dias", "30 dias"],
         ["year", "Últimos 12 meses", "12 meses"],
-        ["all", "Todo o período", "Todo o período"],
+        ["all", "Todo o período", "Tudo"],
       ],
     );
   });

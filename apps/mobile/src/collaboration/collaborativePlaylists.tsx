@@ -333,19 +333,14 @@ function InviteCard({ syncId, close }: { syncId: string; close: () => void }) {
       <View style={{ paddingTop: CELL, paddingBottom: CELL * 1.5, gap: CELL }}>
         <CatalogLine>{t.invite}</CatalogLine>
         {view?.kind === "link" && (
-          <View
-            className="rounded-lg bg-fill"
-            style={{ paddingHorizontal: CELL * 1.5, paddingVertical: CELL }}
+          <Text
+            numberOfLines={1}
+            ellipsizeMode="middle"
+            selectable
+            className="font-sans text-footnote text-secondary"
           >
-            <Text
-              numberOfLines={1}
-              ellipsizeMode="middle"
-              selectable
-              className="font-sans text-footnote text-secondary"
-            >
-              {view.url}
-            </Text>
-          </View>
+            {view.url}
+          </Text>
         )}
         {line !== null && (
           <Text

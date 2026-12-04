@@ -7,6 +7,7 @@ import { View } from "react-native";
 import {
   homeCardsShown,
   RADIUS,
+  releaseCaptionLine,
   releaseDateLine,
   type HomeCardShape,
   type KeptYtAlbumSongCounts,
@@ -23,7 +24,6 @@ import { CoverRow, COVER_ROW_TILE } from "@/catalog/CoverRow";
 import { CardTile, CardTitle, CardDetail } from "@/catalog/cards/CardParts";
 import { CELL } from "@/catalog/grid";
 import { IconButton } from "@/components/IconButton";
-import { Text } from "@/components/Text";
 import { TitledSection } from "@/catalog/TitledSection";
 import { openAlbum } from "@/library/routes";
 import { appRuntime } from "@/library/runtime";
@@ -231,17 +231,11 @@ function ReleaseTile({
       <View>
         <Artwork uri={release.artworkUrl ?? undefined} size={COVER_ROW_TILE} radius={RADIUS.tile} />
         {selection.selecting && <TileCheck checked={selection.isChecked(item)} />}
-        <View
-          className="absolute bottom-2 left-2 bg-background px-2 py-1"
-          style={{ borderRadius: RADIUS.badge }}
-        >
-          <Text variant="caption">{tag}</Text>
-        </View>
       </View>
       <View style={{ paddingTop: CELL }}>
         <CardTitle>{release.title}</CardTitle>
         <CardDetail size="footnote">{follow.name}</CardDetail>
-        <CardDetail size="footnote">{date}</CardDetail>
+        <CardDetail size="footnote">{releaseCaptionLine(release, now, strings)}</CardDetail>
       </View>
     </CardTile>
   );

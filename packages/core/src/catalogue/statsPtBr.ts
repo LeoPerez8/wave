@@ -20,6 +20,7 @@ const plays = (count: number) =>
 
 export const statsPtBr: typeof statsEn = {
   genres: "Gêneros",
+  periodTabs: "Período",
   genrePercent: (share: number) =>
     share < 0.01 ? "<1%" : `${formatNumber("pt-BR", Math.round(share * 1000) / 10)}%`,
   genreBarLabel: (rank: number, name: string, percent: string) => `#${rank}, ${name}, ${percent}`,
@@ -37,7 +38,7 @@ export const statsPtBr: typeof statsEn = {
     week: { label: "Últimos 7 dias", tab: "7 dias" },
     month: { label: "Últimos 30 dias", tab: "30 dias" },
     year: { label: "Últimos 12 meses", tab: "12 meses" },
-    all: { label: "Todo o período", tab: "Todo o período" },
+    all: { label: "Todo o período", tab: "Tudo" },
   },
   noPlays: {
     week: "Nenhuma reprodução nos últimos 7 dias",

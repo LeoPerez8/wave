@@ -44,18 +44,15 @@ export const FailedSectionHeader = memo(function FailedSectionHeader({
       <CatalogLine className="mb-2">{row.line}</CatalogLine>
       <View className="flex-row items-center" style={{ gap: CELL * 3 }}>
         <TextButton
-          variant="plain"
           label={strings.settings.retryAll}
           onPress={() => retryFailedDownloads(failed)}
         />
         <TextButton
-          variant="plain"
           label={strings.settings.clearAll}
           onPress={() => clearFailedDownloads(failed)}
         />
         <View className="flex-1" />
         <TextButton
-          variant="plain"
           label={row.expanded ? strings.settings.hideSongs : strings.settings.showSongs}
           accessibilityLabel={
             row.expanded ? strings.settings.hideFailedSongs : strings.settings.showFailedSongs
@@ -90,13 +87,11 @@ export const FailedGroupHeader = memo(
             {row.line}
           </Text>
           <TextButton
-            variant="plain"
             label={strings.settings.retry}
             accessibilityLabel={strings.settings.retryLine(row.line)}
             onPress={() => retryFailedDownloads(row.failed)}
           />
           <TextButton
-            variant="plain"
             label={strings.settings.remove}
             accessibilityLabel={strings.settings.removeFailure(row.line)}
             onPress={() => clearFailedDownloads(row.failed)}
@@ -129,12 +124,10 @@ export const FailedDownloadRow = memo(
     return (
       <DownloadSongRow song={song} covers={covers} line={line} detail={detail}>
         <TextButton
-          variant="plain"
           label={strings.settings.retry}
           onPress={() => retryFailedDownloads([failed])}
         />
         <TextButton
-          variant="plain"
           label={strings.settings.remove}
           accessibilityLabel={strings.settings.removeFromFailedDownloads}
           onPress={() => clearFailedDownloads([failed])}
