@@ -111,6 +111,8 @@ export type HomeSectionForm = "shelf" | "index";
 
 /** The sections Home draws as entry rows of its index. */
 const INDEX_SECTIONS: ReadonlySet<HomeSectionId> = new Set([
+  "recently-added",
+  "most-played",
   "most-played-albums",
   "most-played-artists",
   "favorites",
@@ -131,7 +133,10 @@ export interface HomeIndexEntry {
  * Index rows that show how many things their page holds. Most played albums
  * and artists don't: Home reads only the top of those rankings.
  */
-const COUNTED_INDEX_SECTIONS: ReadonlySet<HomeSectionId> = new Set(["favorites"]);
+const COUNTED_INDEX_SECTIONS: ReadonlySet<HomeSectionId> = new Set([
+  "recently-added",
+  "favorites",
+]);
 
 /** Index rows whose page has something to show with nothing played or kept: Stats. */
 const ALWAYS_INDEXED: ReadonlySet<HomeSectionId> = new Set(["stats"]);
