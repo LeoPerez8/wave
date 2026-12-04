@@ -6,6 +6,18 @@ import { findUntranslatedText } from "./untranslated-text.mjs";
 const fixture = (name: string) =>
   readFileSync(new URL(`./fixtures/untranslated-text/${name}.txt`, import.meta.url), "utf8");
 
+test("web platform files and canvas stand-ins must use catalogue text too", () => {
+  assert.equal(
+    findUntranslatedText("apps/mobile/src/canvas/View.web.tsx", "<Text>Play song</Text>").length,
+    1,
+  );
+  assert.equal(
+    findUntranslatedText("apps/mobile/src/canvas/native.web.ts", 'showMessage("Could not play");')
+      .length,
+    1,
+  );
+});
+
 test("reports literal Text children, accessibility text and interpolated toasts with locations", () => {
   assert.deepEqual(
     findUntranslatedText("apps/mobile/src/example.tsx", fixture("visible.tsx")).map(
@@ -26,11 +38,9 @@ test("ignores catalogue reads, brands, symbols, logs, errors, tests and explicit
   );
   for (const file of [
     "apps/mobile/src/app/settings/developer.tsx",
-    "apps/mobile/src/app/design-preview.tsx",
     "apps/mobile/src/app/dev/glass.tsx",
     "apps/mobile/src/dev/glass/FrameStatsHud.tsx",
     "apps/mobile/src/perf/PerfProbe.tsx",
-    "apps/mobile/src/preview/KindCards.tsx",
     "apps/mobile/src/library/db/testDatabase.ts",
     "apps/mobile/src/example.test.tsx",
     "packages/core/src/catalogueEn.ts",

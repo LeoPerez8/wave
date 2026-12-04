@@ -11,8 +11,6 @@ import { useThemeColor } from "@/theme/useThemeColor";
 type Props = {
   /** Cached path or artwork URI; absent for files without embedded art. */
   uri?: string | undefined;
-  /** Solid field shown instead of an image (synthetic preview covers). */
-  tint?: string | undefined;
   size: number;
   /** Corner radius, for art set inside a rounded container; square by default. */
   radius?: number | undefined;
@@ -42,7 +40,7 @@ function SharpCover({ addresses, radius }: { addresses: readonly string[]; radiu
 }
 
 /** Album art, treated as a photograph: square, no frame, no rounding unless asked. */
-export function Artwork({ uri: input, tint, size, radius = 0, sharp = false }: Props) {
+export function Artwork({ uri: input, size, radius = 0, sharp = false }: Props) {
   const [tertiary, fill] = useThemeColor(["tertiary", "fill"]);
   const inCapture = useInCapture();
   const pixels = PixelRatio.getPixelSizeForLayoutSize(size);
@@ -88,12 +86,9 @@ export function Artwork({ uri: input, tint, size, radius = 0, sharp = false }: P
   return (
     <View
       className="items-center justify-center bg-fill"
-      style={[
-        { width: size, height: size, borderRadius: radius },
-        tint !== undefined && { backgroundColor: tint },
-      ]}
+      style={{ width: size, height: size, borderRadius: radius }}
     >
-      {tint === undefined && <IconMusic size={size / 4} color={tertiary} strokeWidth={1.25} />}
+      <IconMusic size={size / 4} color={tertiary} strokeWidth={1.25} />
     </View>
   );
 }

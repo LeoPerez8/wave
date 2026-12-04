@@ -1,0 +1,112 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { loadWithStubs, stubModule } from "../perf/renderHarness.ts";
+
+// The canvas registry (docs/canvas.md › Scenarios): the initial eight
+// states on real routes, found by name, and an unknown name is an error naming it.
+
+const none = stubModule(`export default {};`);
+const [{ CANVAS_SCENARIOS, canvasScenario }] = await loadWithStubs<
+  [typeof import("./scenarios.tsx")]
+>([import.meta.resolve("./scenarios.tsx")], {
+  "@/library/LibraryStore": stubModule(`export const LibraryStore = {};`),
+  "@/library/runtime": stubModule(`export const appRuntime = {};`),
+  "@/playback/ActionsMenu": stubModule(
+    `export const openAlbumActions = () => {}, openTrackActions = () => {};`,
+  ),
+  "@/playback/Queue": stubModule(`export const queueState = { get: () => null };`),
+  "@/library/SongSortButton": stubModule(`export const openSortMenu = () => {};`),
+  "@/library/songSort": stubModule(
+    `export const setSongSort = () => {}, settingSongSortNow = () => "title";`,
+  ),
+  "@/library/importPlaylistLink": stubModule(`export const openPlaylistImport = () => {};`),
+  "@/library/PlaylistSheets": stubModule(`export const newPlaylist = async () => null;`),
+  "@/localisation/localisation": stubModule(`export const currentLocalisation = () => ({});`),
+  "@/motion/pressedRect": stubModule(`export const runPressedAt = () => {};`),
+  "@/search/queryRequest": stubModule(`export const openSearch = () => {};`),
+  "@/catalog/grid": stubModule(`export const grid = { row: 64 };`),
+  "expo-router": stubModule(`export const router = {};`),
+  "effect/Effect": none,
+});
+
+const INITIAL_STATES = [
+  "song-card-open",
+  "song-card-open-long-title",
+  "album-card-open",
+  "sort-card-open",
+  "import-playlists-card-open",
+  "new-playlist-prompt-open",
+  "search-field",
+  "kind-cards",
+];
+
+test("every initial canvas state opens by name on a real route", () => {
+  for (const name of INITIAL_STATES) {
+    const scenario = canvasScenario(name);
+    assert.equal(scenario?.name, name);
+    assert.match(scenario.route, /^\//);
+  }
+});
+
+test("Search's field has its filled and focused states too", () => {
+  const names = CANVAS_SCENARIOS.map((scenario) => scenario.name);
+  assert.ok(names.includes("search-field-filled"));
+  assert.ok(names.includes("search-field-focused"));
+});
+
+test("the main screens and every Settings route have named scenarios", () => {
+  const routes = {
+    home: "/",
+    "now-playing": "/",
+    "now-playing-lyrics": "/",
+    "up-next": "/",
+    library: "/library",
+    "library-songs": "/library/songs",
+    "library-albums": "/library/albums",
+    "library-artists": "/library/artists",
+    "library-genres": "/library/genres",
+    "library-favorites": "/library/favorites",
+    "music-folders": "/music-folders",
+    playlists: "/playlists",
+    "search-results": "/search",
+    album: "/library/albums",
+    artist: "/library/artists",
+    playlist: "/library/playlists",
+    settings: "/settings",
+    "share-lyrics": "/",
+    "share-song": "/",
+    "colour-picker": "/settings/appearance",
+  };
+  for (const [name, route] of Object.entries(routes)) {
+    assert.equal(canvasScenario(name)?.route, route, name);
+  }
+  for (const page of [
+    "library",
+    "appearance",
+    "layout",
+    "swipe-actions",
+    "swipe-actions-left",
+    "swipe-actions-right",
+    "playback",
+    "history",
+    "followed-artists",
+    "disliked-songs",
+    "lyrics-and-tags",
+    "downloads",
+    "accounts",
+    "developer",
+    "version-history",
+  ]) {
+    const route = `/settings/${page.replace("swipe-actions-", "swipe-actions/")}`;
+    assert.equal(canvasScenario(`settings-${page}`)?.route, route, page);
+  }
+});
+
+test("no state opens nothing", () => {
+  assert.equal(canvasScenario(null), null);
+});
+
+test("an unknown scenario is an error that names it", () => {
+  assert.throws(() => canvasScenario("nope"), /nope/);
+});

@@ -16,7 +16,6 @@ type Props = {
   /** The one-line detail under the title, read out after it. */
   detail: string;
   artworkUri?: string | undefined;
-  tint?: string | undefined;
   size: number;
   onPress: () => void;
   onLongPress?: (() => void) | undefined;
@@ -38,7 +37,6 @@ export function CoverTile({
   byline,
   detail,
   artworkUri,
-  tint,
   size,
   onPress,
   onLongPress,
@@ -58,7 +56,7 @@ export function CoverTile({
       style={{ width: size }}
     >
       <View>
-        <Artwork uri={artworkUri} tint={tint} size={size} />
+        <Artwork uri={artworkUri} size={size} />
         {selecting && <TileCheck checked={checked} />}
       </View>
       <View style={{ paddingTop: CELL * 1.5, gap: CELL / 4 }}>

@@ -71,17 +71,31 @@ export { formatDuration, formatRemaining, listDuration } from "./time.ts";
 export type { ListDurationText } from "./time.ts";
 export { recommendationDeadline, recommendationFrameBudget } from "./recommendationWork.ts";
 export {
-  ANCHOR_UNMEASURED,
-  designPreviewState,
-  isDesignPreviewLink,
-  watchAnchor,
-} from "./designPreview.ts";
+  canvasDevice,
+  canvasManifest,
+  canvasParams,
+  canvasScenarios,
+  canvasTarget,
+} from "./canvas.ts";
 export type {
-  AnchorStep,
-  AnchorWatch,
-  AnchorWatchOptions,
-  DesignPreviewState,
-} from "./designPreview.ts";
+  CanvasDb,
+  CanvasDevice,
+  CanvasDeviceName,
+  CanvasGroupRow,
+  CanvasHold,
+  CanvasLang,
+  CanvasManifest,
+  CanvasParamError,
+  CanvasParams,
+  CanvasParamsResult,
+  CanvasRow,
+  CanvasScenarioEntry,
+  CanvasScenarioError,
+  CanvasScenarios,
+  CanvasSongRow,
+  CanvasTargetRule,
+  CanvasTheme,
+} from "./canvas.ts";
 export { trackRowTrailing } from "./trackRowTrailing.ts";
 export type { TrackRowTrailingInput } from "./trackRowTrailing.ts";
 export { trackRowDownloaded } from "./trackRowDownloaded.ts";

@@ -5,17 +5,12 @@ the owner's own Library. It works like a live Figma that can't go stale, because
 own code. A design proposal is a code change on a branch, seen with hot reload. Impeccable and
 other agents critique a screen by opening its URL in a browser preview (screenshot plus DOM).
 
-It replaces the Design preview (`wave://design-preview`), which drew a few cards over a synthetic
-Library inside the app.
-
 This file is both the spec and the guide for agents. `docs/spec.md` › Canvas points here.
 
 ## Problem
 
-- The Design preview covers eight states on four shelves. Every other screen can only be judged
-  on a phone, after a merge and a `ti` release, or in a local debug build.
-- Its synthetic Library looks nothing like a real one: no long Libraries, real names, real covers
-  or real history. It keeps its own fixtures and hooks in fourteen app files.
+- Judging every screen on a phone requires a merge and a `ti` release, or a local debug build.
+- Synthetic fixtures miss long Libraries, real names, real covers and real history.
 - Impeccable can't see the app, so critiques work from source and owner screenshots.
 
 ## How it works
@@ -34,9 +29,11 @@ This file is both the spec and the guide for agents. `docs/spec.md` › Canvas p
   - `react-native-worklets`' `createSynchronizable`;
   - react-native-web's style preprocessing, which learns React Native's structured
     `backgroundImage` gradients;
-  - browser timer bindings and the accessibility calls react-native-web lacks.
+  - browser timer bindings and the accessibility calls react-native-web lacks;
+  - overlay keyboard height (`src/overlay/keyboard.web.ts`): zero on the desktop canvas.
 
   Each stand-in is thin glue. Every decision lives in Core.
+
 - **Metro rules, web only.**
   - A relative `./x.ts` import resolves to `./x.web.ts` when that file exists. Wave imports with
     explicit extensions, and Metro skips platform files for those.
@@ -58,16 +55,30 @@ This file is both the spec and the guide for agents. `docs/spec.md` › Canvas p
   6. runs its `?state=` scenario, if any.
 
   A boot error shows in the frame as text, so an agent sees it in a screenshot.
+
 - **Dev noise.** LogBox is off: warnings go to the browser console only. A real error still shows
   in the frame.
 
 ## Running it
+
+The canvas runs the main screens, Share lyrics, Share song and the colour picker in the browser,
+with the boot-time variants, the scenarios and gallery below, `?db=empty`, `?hold=reads` and an
+empty-database smoke test. Skia and the snapshot load together before the router starts;
+CanvasKit uses the full build at `/canvas/data/canvaskit.wasm`. A missing wasm file shows the boot
+error in the page. Covers use the shared artwork lookup through the dev server's disk cache. Boot
+validates parameters through `canvasParams`. Language uses the phone's preferred-language answer; theme seeds the in-memory
+appearance setting before screens load. Web text adapters scale text and line heights, honor
+scaling opt-outs and limits, and report browser text metrics to `onTextLayout`. Layout hooks read
+the same font scale and device dimensions.
 
 ```sh
 pnpm --filter @wave/mobile canvas:snapshot   # copy the desktop app's Library (once, or to refresh)
 pnpm --filter @wave/mobile canvas            # dev server on http://localhost:8099
 pnpm --filter @wave/mobile canvas --port 8100  # a second worktree, for comparing
 ```
+
+After changing native declarations in `src/native/` or `src/glass/`, run
+`pnpm --filter @wave/mobile canvas:native-methods` to regenerate the synchronous method list.
 
 ### The snapshot
 
@@ -94,27 +105,60 @@ online lookup (`@wave/client/artworkLookup`). The browser can't call those provi
 the dev server proxies the lookup. Covers are cached on disk in `apps/mobile/.canvas-cache/`
 (ignored by git), so a reload doesn't fetch them again.
 
+The browser mounts virtual cover paths in its in-memory database before screens open. Songs,
+albums and playlist mosaics keep their normal artwork joins; the saved queue reads those paths
+too. This never changes the snapshot file. The web artwork URI adapter turns these virtual paths
+into same-origin `/canvas/artwork/album/<id>` requests.
+
+The middleware reads that album's metadata from the snapshot and calls `findSongCover` from
+`@wave/client/artworkLookup`, which uses Core's matching rules. It tries up to three of the
+album's songs and downloads the matched album image. At most three lookups run at once, and
+simultaneous requests for the same album share a lookup. Disk cache keys use song metadata, so
+refreshing the snapshot doesn't associate an old cover with a reused row id. Restarting the dev
+server preserves downloaded images. Delete `.canvas-cache/` to fetch them again.
+
+This lookup uses Deezer's public API and needs no credential. The endpoint accepts album ids,
+never arbitrary provider addresses or local file paths. A miss or provider failure leaves the
+cover empty and waits a minute before retrying. Provider-key lookups must use the sync Worker;
+never add an `EXPO_PUBLIC_*` credential for the canvas.
+
+`scripts/canvas/artworkProxy.test.ts` tests these rules against a small SQLite snapshot and a
+fake provider.
+
+### Metro's cache
+
+`pnpm canvas` keeps Metro's cache in `apps/mobile/.canvas-metro-cache/` (ignored by git), not in
+the system temp folder that uniwind uses for every other run. Worktrees whose `node_modules` are
+junctions into one install share expo-router's files, so a shared cache can hand one worktree
+another's routes and its raw `global.css`. No uniwind class applies then: every `flex-1` measures
+zero, Now Playing's cover is empty, and the playlist page logged a ResizeObserver notice. If the
+canvas still shows another worktree's code, delete that folder.
+
 ## URLs
 
 A canvas URL is a real expo-router route plus parameters, all read once at boot. To change a
 parameter, reload.
 
-| Parameter     | Values                                                        | Default            |
-| ------------- | ------------------------------------------------------------- | ------------------ |
-| `state`       | a scenario's name (see below)                                 | none               |
-| `lang`        | `en`, `pt-BR`                                                 | `pt-BR`            |
-| `theme`       | `light`, `dark`                                               | `dark`             |
-| `fontScale`   | `0.85` to `2`                                                 | `1`                |
-| `device`      | `s24plus`, `xiaomi`                                           | `s24plus`          |
-| `db`          | `snapshot`, `empty` (a freshly migrated database: first run)  | `snapshot`         |
-| `hold`        | `reads` (database reads never answer: loading states)         | none               |
+| Parameter   | Values                                                       | Default    |
+| ----------- | ------------------------------------------------------------ | ---------- |
+| `state`     | a scenario's name (see below)                                | none       |
+| `lang`      | `en`, `pt-BR`                                                | `pt-BR`    |
+| `theme`     | `light`, `dark`                                              | `dark`     |
+| `fontScale` | `0.85` to `2`                                                | `1`        |
+| `device`    | `s24plus`, `xiaomi`                                          | `s24plus`  |
+| `db`        | `snapshot`, `empty` (a freshly migrated database: first run) | `snapshot` |
+| `hold`      | `reads` (database reads never answer: loading states)        | none       |
 
 An unknown parameter value, or an unknown scenario, shows an error in the frame. It never falls
 back silently.
 
-- **Device.** `device` sets the frame's size and simulated safe-area insets (status bar, gesture
-  bar), measured once from each phone with `adb`. The S24+ is the owner's phone. The Xiaomi is the
-  weak reference phone (`docs/agents/weak-phone.md`).
+- **Device.** `device` sets the frame's dp size and simulated safe-area insets from Core's
+  `canvasDevice`. These values remain provisional; neither phone was connected. The S24+ is
+  384 by 832 dp with 36/16 dp top/bottom insets; the Xiaomi is 360 by 800 dp with 32/16 dp insets.
+  The frame starts at the browser's top-left so measured press coordinates match the app's
+  coordinates. Empty translucent bands mark the status and gesture areas without hiding content
+  beneath them. Resizing the browser keeps the selected device's dimensions and insets.
+  The Xiaomi is the weak reference phone (`docs/agents/weak-phone.md`).
 - **Examples:**
   - `http://localhost:8099/?lang=en&theme=light` is Home.
   - `http://localhost:8099/library/songs?state=song-card-open` is a song's card open over its row.
@@ -140,15 +184,69 @@ names are unique and kebab-case, and every entry has a route and a line.
 To add one: add an entry to the registry, add its rule to Core with a test when it needs a new
 one, and open its URL.
 
+The registry today:
+
+| Scenario                     | Route                | Target               | What it shows                                                                  |
+| ---------------------------- | -------------------- | -------------------- | ------------------------------------------------------------------------------ |
+| `song-card-open`             | `/library/songs`     | `plain-song`         | A plain song's card over its row                                               |
+| `song-card-open-long-title`  | `/library/songs`     | `longest-title-song` | The longest-titled song's card over its truncated row                          |
+| `album-card-open`            | `/library/albums`    | `album`              | An album's card over its tile                                                  |
+| `sort-card-open`             | `/library/songs`     | none                 | Songs' Sort card under its button, the current sort checked                    |
+| `import-playlists-card-open` | `/library/playlists` | none                 | Import Playlists' source card under its button                                 |
+| `new-playlist-prompt-open`   | `/library/playlists` | none                 | New Playlist's name prompt, the Library's playlist names taken                 |
+| `search-field`               | `/search`            | none                 | Search's field, empty and unfocused                                            |
+| `search-field-filled`        | `/search`            | `longest-title-song` | Search's field filled with that title, unfocused                               |
+| `search-field-focused`       | `/search`            | `longest-title-song` | Search's field focused, the title longer than the field                        |
+| `kind-cards`                 | `/search`            | none                 | Albums, artists, songs and playlists as shared tiles and rows, alone and mixed |
+
+Main-screen entries are defined in `src/canvas/screenScenarios.ts` and included in that same
+registry. Open them with `?state=<name>`:
+
+| Scenario                                                                                    | Route                                                           | What it shows                                                |
+| ------------------------------------------------------------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------ |
+| `home`                                                                                      | `/`                                                             | Home                                                         |
+| `now-playing`, `now-playing-lyrics`, `up-next`                                              | `/`                                                             | The saved queue's player, lyrics and Up Next                 |
+| `library`                                                                                   | `/library`                                                      | Library                                                      |
+| `library-songs`, `library-albums`, `library-artists`, `library-genres`, `library-favorites` | `/library/<section>`                                            | Each Library list                                            |
+| `music-folders`                                                                             | `/music-folders`                                                | Scan roots and excluded folders                              |
+| `playlists`                                                                                 | `/playlists`                                                    | The Playlists tab                                            |
+| `search-results`                                                                            | `/search`                                                       | Results for a Library song's title, including missing songs  |
+| `album`, `artist`, `playlist`                                                               | `/library/albums`, `/library/artists`, `/library/playlists`     | Opens the group with the most songs at its real detail route |
+| `settings`                                                                                  | `/settings`                                                     | Settings                                                     |
+| `settings-<page>`                                                                           | `/settings/<page>`                                              | Every Settings page, including Developer                     |
+| `settings-swipe-actions-left`, `settings-swipe-actions-right`                               | `/settings/swipe-actions/left`, `/settings/swipe-actions/right` | Each swipe editor                                            |
+| `share-lyrics`, `share-song`                                                                | `/`                                                             | Skia share previews using indexed lyrics or a Library song   |
+| `colour-picker`                                                                             | `/settings/appearance`                                          | The primary colour picker                                    |
+
+Settings page names follow their route slugs: `library`, `appearance`, `layout`, `swipe-actions`,
+`playback`, `history`, `followed-artists`, `disliked-songs`, `lyrics-and-tags`, `downloads`,
+`accounts`, `developer` and `version-history`. Data targets use Core's `canvasTarget`; an absent
+target leaves the route visible. Empty detail scenarios stay on their Library list, and empty
+player and share scenarios stay on Home. Share Lyrics selects a song with nonempty indexed lyrics.
+
+A scenario finds the row or button it opens from on screen, scrolling its list if needed, and
+measures it. Under `?hold=reads` a scenario shows only its route, because its target and its
+control never load. On an empty database the targeted scenarios, Sort (which an empty Songs
+lacks) and `kind-cards` show their route without the state.
+
 ### The gallery
 
 `http://localhost:8099/canvas/` is a static page (`apps/mobile/public/canvas/index.html`) that
 shows every scenario as an iframe at the chosen device's size.
 
-- **Variants.** One set of variant controls reloads every frame.
+- **Registry.** The boot publishes Core's `canvasManifest` of the compiled registry on the root
+  element's `data-canvas-manifest`. The gallery opens a hidden frame at `/?db=empty`, reads it
+  and closes the frame, so its list can't drift from the registry. Reload the gallery after
+  adding a scenario. The smoke test reads the same attribute.
+- **Variants.** Language, theme, font scale, device and database controls reload every frame.
+  The gallery keeps the variants in its URL, so reloading preserves them. Frame dimensions and
+  defaults come from the same manifest. Frames load as they approach the viewport.
 - **Comparing.** `?compare=<port>` puts each frame next to the same URL on another port. This
-  compares `main` and a branch live, one dev server per worktree.
-- **Snapshot date.** It shows the snapshot's date and warns when the copy is more than 7 days old.
+  compares `main` and a branch live, one dev server per worktree. Each frame links to its own URL.
+- **Snapshot date.** It shows this server's `data/snapshot.json` date and warns when the copy is
+  more than 7 days old. A missing date prompts the developer to run `canvas:snapshot`.
+
+The gallery is a developer page outside the app and uses no catalogue text.
 
 Agents use single-frame URLs, not the gallery.
 
@@ -164,10 +262,26 @@ The canvas is close, not exact. Judge these on a phone:
 - **Safe-area insets** are simulated from the device profile. The phone's own cut-outs are not
   drawn.
 - **Text.** Font rendering, line breaking and Android's font scale steps can differ by a pixel or
-  a line.
+  a line. The canvas multiplies font sizes and line heights by `fontScale`; Android's nonlinear
+  scaling of large text can differ. Text-layout metrics come from browser font and line measurements.
+- **Image sharing.** Share lyrics and Share song draw their previews, including Skia's Story
+  backgrounds; the colour picker draws and accepts mouse drags. PNG export, saving to the gallery
+  and Android's image share sheet need the native `WaveShare` module. Save image and More show
+  their existing failure toasts on the canvas; Instagram Stories and WhatsApp are absent because
+  those apps are not available. Their covers come
+  through the dev server's lookup, as under Covers.
 - **Playback.** Nothing plays. The fake player holds the saved queue at a fixed position. The
   Magic Queue, YT Music, the mixes and anything else that needs a native service show their
   error or empty states.
+- **Lyrics.** Audio files and sidecars are absent. The native lyrics stand-in reads text already
+  kept in the snapshot's lyrics search index; other songs show the existing no-lyrics or lookup
+  outcome. Share Lyrics uses those indexed lines. No lyrics are invented for the canvas.
+- **Folders and Settings.** Wave no longer browses the Library by folder. `music-folders` shows
+  the real scan-root settings instead. Native account sign-in, folder picking, file writes and
+  downloads cannot run in the browser. The native stand-ins answer that YT Music, Spotify and
+  the Wave account are signed out and that Soulseek is off with no jobs, so Settings pages
+  render their existing signed-out, empty or failure states; Version History has its existing
+  retry state in a local build.
 - **Performance.** Speed on the canvas means nothing about the phones. Measure on the Xiaomi
   (`docs/agents/weak-phone.md`).
 
@@ -186,23 +300,37 @@ Core's `canvas.ts` holds the canvas's decisions, tested with `node:test`:
   error to show.
 - **`canvasDevice(name)`** gives the frame size and insets of `s24plus` and `xiaomi`.
 - **`canvasScenarios(entries)`** validates the registry and finds a scenario by name.
+- **`canvasManifest(entries)`** gives the scenarios, devices and default variants that the boot
+  publishes for the gallery and the smoke test.
 - **`canvasTarget(rule, rows)`** picks the target row for a scenario's rule from plain rows:
   longest title, plain song, a playing one and the rest.
-- **`applyPlayerSync(items, index, steps)`** is the fake player's list: it applies the player's
-  `SyncStep`s to a plain list.
-
-`designPreview.ts` goes with the Design preview.
+- **`applyPlayerSync(player, steps)`** is the fake player's list: it applies the player's
+  `SyncStep`s to Core's `PlayerList`.
 
 ## CI
 
-The `mobile.yml` checks job runs these steps:
+The mobile package's tests, run by CI's Checks job, export Android with source maps and without
+Hermes bytecode or the Android SDK. The bundle guard reads that export's real module list and
+rejects `src/canvas/` and `.web.ts(x)` files. It also checks that the list includes app modules,
+so an empty export cannot pass.
+
+The same Checks job also runs:
 
 1. **Web export.** `expo export --platform web` proves the web build still compiles.
-2. **Smoke test.** It serves the export, opens every registered scenario at the default variants
-   on an empty migrated database with a headless browser, and fails on a boot error or an
-   uncaught error.
-3. **Bundle guard.** It checks that no file under `src/canvas/` and no `.web.ts` file is in the
-   Android bundle.
+2. **Smoke test.** It serves the export, reads the compiled scenario registry and opens every
+   scenario at the default variants on an empty migrated database with a headless browser.
+   Boot errors, uncaught errors and caught React render errors fail the check and name the scenario in the
+   sticky Checks comment.
+
+Run `pnpm --filter @wave/mobile canvas:export`, then
+`pnpm --filter @wave/mobile exec playwright install --only-shell chromium` and
+`pnpm --filter @wave/mobile canvas:smoke`. The export excludes the local public snapshot; the
+smoke server supplies only dependency WASM and fonts. Each scenario uses `db=empty`, so the
+browser runs the app's migrations on a new in-memory database. The browser's failure fixtures
+run with `pnpm --filter @wave/mobile canvas:smoke:test`.
+
+These steps follow the phone's path filter, including its shared theme. The headless-shell
+download uses no Actions cache, so it leaves the per-app cache budget unchanged.
 
 CI never sees the owner's data. It renders against the empty database, and a scenario whose rule
 finds no row there shows its route without the state. That still passes.
@@ -223,7 +351,7 @@ finds no row there shows its route without the state. That still passes.
 
 The first version covers:
 
-- **The Design preview's states,** now on real data:
+- **Component states** on real data:
   - `song-card-open`
   - `song-card-open-long-title`
   - `album-card-open`
@@ -233,7 +361,8 @@ The first version covers:
   - `search-field` (empty, filled and focused)
   - `kind-cards`
 - **Screens:** Home, Now Playing, the Library's pages, Playlists, Search, an album, an artist, a
-  playlist and Settings.
+  playlist and Settings. Named scenarios cover the player's lyrics and Up Next, every Library
+  list, Music Folders and every Settings route (including both swipe editors).
 - **The Skia screens:** Share lyrics, Share song and the colour picker.
 
 After that, each ticket that changes a screen adds its scenarios.

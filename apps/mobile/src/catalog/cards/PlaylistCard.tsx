@@ -28,7 +28,6 @@ export const SLEEVE_ROOM = coverTop({ sleeves: true });
  */
 function StackedMosaic({
   paths,
-  tints,
   size,
   radius,
   small = false,
@@ -37,7 +36,6 @@ function StackedMosaic({
   ring,
 }: {
   paths: readonly string[];
-  tints?: readonly (string | undefined)[];
   size: number;
   radius: number;
   small?: boolean;
@@ -69,7 +67,7 @@ function StackedMosaic({
       {sleeves && sleeve(size * 0.76, 0, true)}
       {sleeves && sleeve(size * 0.88, edge + gap, false)}
       <View>
-        <Mosaic paths={paths} tints={tints} size={size} radius={radius} />
+        <Mosaic paths={paths} size={size} radius={radius} />
         {checked !== undefined && <TileCheck checked={checked} />}
         {ring != null && <CoverRing ring={ring} cover={size} />}
       </View>
@@ -85,8 +83,6 @@ type Props = {
   detail: string;
   /** Covers from Core's `playlistMosaic` (none, one or four). */
   paths: readonly string[];
-  /** Solid fields standing in for the covers (the Design preview's synthetic ones). */
-  tints?: readonly (string | undefined)[];
   onPress: () => void;
   onLongPress?: (() => void) | undefined;
   /** What the finger resting on it starts: the playlist's screen builds (#1603). */
@@ -122,7 +118,6 @@ export function PlaylistCard({
   label,
   detail,
   paths,
-  tints,
   size,
   onPress,
   onLongPress,
@@ -151,7 +146,6 @@ export function PlaylistCard({
     >
       <StackedMosaic
         paths={paths}
-        tints={tints}
         size={size}
         radius={CELL * 0.75}
         sleeves={sleeves}
@@ -182,7 +176,6 @@ export function PlaylistCardRow({
   detail,
   plainDetail = false,
   paths,
-  tints,
   onPress,
   onLongPress,
   onIntent,
@@ -200,7 +193,6 @@ export function PlaylistCardRow({
       lead={
         <StackedMosaic
           paths={paths}
-          tints={tints}
           size={THUMB}
           radius={CELL * 0.375}
           small

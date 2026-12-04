@@ -85,8 +85,7 @@ export function ListIntro({
 
 /**
  * What `ListIntro` draws: [line] over Play and Shuffle (and the Library |
- * Online toggle, if any), [sortControl] (if any) on the right. The Design
- * preview draws it too, on synthetic songs.
+ * Online toggle, if any), [sortControl] (if any) on the right.
  */
 export function ListIntroLayout({
   line,

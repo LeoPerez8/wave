@@ -204,9 +204,9 @@ export const openPlaylistImport = (): void => {
 /**
  * Opens the Import card next to the button whose press calls it, one entry per
  * source in [sources]. Choosing one closes the card, then hands it to
- * [choose]. The Design preview opens it too, with a [choose] that does nothing.
+ * [choose].
  */
-export const openSourceMenu = (
+const openSourceMenu = (
   sources: readonly PlaylistImportSource[],
   choose: (source: PlaylistImportSource) => void,
 ): void => {

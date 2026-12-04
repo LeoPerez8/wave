@@ -115,6 +115,24 @@ const FOLLOWED_FINDER =
   "Once per shared Library query version while this visible page or menu follows it; unchanged renders reuse the finder.";
 
 export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
+  "canvas/scenarios.tsx#targetFor": {
+    howOften: "Once per canvas page load with a targeted ?state= scenario; never on the phone.",
+    reason:
+      "The browser canvas picks a scenario's target row with Core's canvasTarget; src/canvas never reaches an Android bundle (scripts/canvas/androidBundle.test.ts).",
+    capabilities: ["library/LibraryStore.ts#listArtists", "library/LibraryStore.ts#listSongs"],
+  },
+  "canvas/scenarios.tsx#CANVAS_SCENARIOS": {
+    howOften: "Once per canvas page load of ?state=sort-card-open; never on the phone.",
+    reason:
+      "The browser canvas's Sort scenario checks whether Songs has its Sort button; src/canvas never reaches an Android bundle.",
+    capabilities: ["library/LibraryStore.ts#listSongs"],
+  },
+  "canvas/kindCards.tsx#showKindCards": {
+    howOften: "Once per canvas page load of ?state=kind-cards; never on the phone.",
+    reason:
+      "The browser canvas draws the kind cards over the Library's albums, artists, songs and playlists; only the artist and song lists are whole-Library capabilities. src/canvas never reaches an Android bundle.",
+    capabilities: ["library/LibraryStore.ts#listArtists", "library/LibraryStore.ts#listSongs"],
+  },
   "library/playlistSuggestionsVisit.ts#phoneHost": {
     howOften:
       "Once per settled visible playlist visit, whether or not the section ever mounts; source edits coalesce into one refresh, never while hidden.",
@@ -910,11 +928,8 @@ export const SONG_ROW_SITES: Record<string, Exception> = {
   "nowPlaying/QueueView.tsx#UpNextList": {
     reason: "The lifted copy of the Up Next row being dragged, drawn over the list.",
   },
-  "app/design-preview.tsx#DesignPreview": {
-    reason: "Developer Design preview: synthetic rows from preview/syntheticSongRow.ts.",
-  },
-  "preview/KindCards.tsx#SongRow": {
-    reason: "Developer Design preview cards: synthetic rows from preview/syntheticSongRow.ts.",
+  "canvas/kindCards.tsx#KindCards": {
+    reason: "The browser canvas's kind cards: a few real Library rows, never on the phone.",
   },
   "settings/SampleSongRow.tsx#SampleSongRow": {
     reason:
@@ -1147,12 +1162,6 @@ export const OWN_PRESS: Record<string, Exception> = {
     reason: "Developer-only (__DEV__) link to the glass spike under Home.",
   },
   "app/dev/glass.tsx#GlassSpikeScreen": { reason: "Developer-only glass spike screen's controls." },
-  "app/design-preview.tsx#DesignPreview": {
-    reason: "Developer Design preview's shelf tabs, drawn as the preview's own.",
-  },
-  "preview/KindCards.tsx#SchemeSwitch": {
-    reason: "Developer Design preview's light and dark switch.",
-  },
 };
 
 /**
@@ -1226,6 +1235,13 @@ export const BACKGROUND_JOBS: Record<string, { readonly turns: string }> = {
  * docs/performance/1358-frozen-tabs-memory.md.
  */
 export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
+  "canvas/expoShim.ts#modules": {
+    bound:
+      "one stand-in per native module declared in the app; lives only until the canvas page closes",
+  },
+  "canvas/kvStore.ts#items": {
+    bound: "the app's declared setting keys in memory; discarded when the canvas page closes",
+  },
   "home/ytAlbumSongCounts.ts#asked": {
     bound:
       "the YT Music albums Home shows whose count is being read now, each removed when its read ends",

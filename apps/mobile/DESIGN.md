@@ -335,7 +335,7 @@ Home's Upcoming Shows draws each show as a ticket (`src/home/UpcomingShows.tsx`)
 
 ### Text Field
 
-Set like a row, flat on the ground or the card: no box, no fill, no radius. The input is Body ink (Title3 for a playlist's name) with the placeholder in graphite and a teal cursor, a row tall (56dp), over a hairline. The Search tab's field (`src/search/SearchField.tsx`) leads with the search glyph (24dp, graphite) in a 32dp cell, and keeps a 48dp cell at the end for the clear X (24dp, graphite, "Clear search"), reserved while the field is empty so the query never reflows; the X's target reaches 12dp into the margin, so both glyphs sit on the margins. Its hairline turns teal while it has the keyboard. The Design preview's Search shelf shows it empty, filled and focused (`wave://design-preview?state=search-field`).
+Set like a row, flat on the ground or the card: no box, no fill, no radius. The input is Body ink (Title3 for a playlist's name) with the placeholder in graphite and a teal cursor, a row tall (56dp), over a hairline. The Search tab's field (`src/search/SearchField.tsx`) leads with the search glyph (24dp, graphite) in a 32dp cell, and keeps a 48dp cell at the end for the clear X (24dp, graphite, "Clear search"), reserved while the field is empty so the query never reflows; the X's target reaches 12dp into the margin, so both glyphs sit on the margins. Its hairline turns teal while it has the keyboard. The canvas shows it empty, filled and focused at `http://localhost:8099/search?state=search-field`, `?state=search-field-filled` and `?state=search-field-focused` (see `docs/canvas.md`).
 
 ### Catalog Line
 
