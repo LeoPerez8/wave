@@ -24,6 +24,8 @@ const plays = (count: number) =>
 /** Stats, Home's Stats facts and an artist page's Stats block. */
 export const statsEn = {
   genres: "Genres",
+  /** The period tabs' group, as TalkBack names it. */
+  periodTabs: "Period",
   genrePercent: (share: number) =>
     share < 0.01 ? "<1%" : `${formatNumber("en", Math.round(share * 1000) / 10)}%`,
   genreBarLabel: (rank: number, name: string, percent: string) => `#${rank}, ${name}, ${percent}`,
