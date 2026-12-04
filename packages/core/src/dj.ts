@@ -442,7 +442,15 @@ export const djGridCandidates = (sources: DjGridSources): DjTile[] =>
  * starts as the complete one does.
  */
 export function* djGridCandidatesSteps(
-  { artists, taste, played = [], graph, albums = [], genreLibrary, genreCandidates }: DjGridSources,
+  {
+    artists,
+    taste,
+    played = [],
+    graph,
+    albums: _albums = [],
+    genreLibrary: _genreLibrary,
+    genreCandidates: _genreCandidates,
+  }: DjGridSources,
   enough = Infinity,
 ): Generator<void, DjTile[]> {
   const library = yield* djLibraryArtistTilesSteps(artists);
@@ -471,25 +479,10 @@ export function* djGridCandidatesSteps(
           for (const [key] of scored)
             yield library.get(`artist:${key}`) ?? known(names.get(key) ?? graph?.names.get(key));
         })();
-  const records = yield* albumTilesSteps(albums);
   const grid = new Map<string, DjTile>();
-  const genreTiles = yield* djGenreTilesSteps(
-    {
-      artists,
-      taste,
-      albums,
-      genreLibrary: genreLibrary ?? null,
-      genreCandidates: genreCandidates ?? null,
-    },
-    {},
-    DJ_GENRE_TILES,
-  );
-  let nextGenre = 0;
-  /** Shows [artist], then the first album of theirs when one is known. */
+  /** Adds [artist] once; the DJ grid contains artists only. */
   const show = (artist: DjArtistTile): void => {
     grid.set(artist.key, artist);
-    const record = records.get(artist.key);
-    if (record !== undefined) grid.set(record.key, record);
   };
   for (const favourite of favourites) {
     // Tiles only ever join the end, so the grid so far is how the complete one starts.
@@ -507,15 +500,6 @@ export function* djGridCandidatesSteps(
         break;
       }
     }
-    const genre = genreTiles[nextGenre];
-    if (genre !== undefined) {
-      grid.set(genre.key, genre);
-      nextGenre += 1;
-    }
-  }
-  while (nextGenre < genreTiles.length) {
-    const genre = genreTiles[nextGenre++]!;
-    grid.set(genre.key, genre);
   }
   return [...grid.values()];
 }
@@ -659,6 +643,10 @@ export const djCanStart = (state: DjState): boolean =>
 /** [state]'s DJ seed: the selected tiles, in the order they were selected. */
 export const djSeedTiles = (state: DjState): DjTile[] =>
   state.selected.flatMap((key) => state.tiles.find((tile) => tile.key === key) ?? []);
+
+/** [state] with its selection cleared and its grid left in place. */
+export const djClearSelection = (state: DjState): DjState =>
+  state.selected.length === 0 ? state : { ...state, selected: [] };
 
 /**
  * The tiles of up to [room] of [names]' artists, in their order, that [state]'s
@@ -879,16 +867,13 @@ const artistSeed = (artist: DjArtistTile, plays: number): MagicSeedSong => ({
 /**
  * Starts a Magic Queue from a DJ seed, the selected [tiles] (`djSeedTiles`):
  * no seed song plays first, so the session has queued nothing and its first
- * batch of 10 is its whole queue. An artist tile contributes that artist's
- * radio; an album tile its songs in [albumSongs] (`magicListSeedSongs`), as
- * an album seed does, or its album artist's radio when none of its songs
- * could be read. Each batch reads up to 3 of those radios by different
- * artists (`magicBatchRadios`), artists and albums in one draw: the artists
- * with more counted plays in [played], and the songs with more of their own,
- * most often. A family tile contributes its seed artists' radios, whose songs
- * keep to the family (`djRadioSongAllowed`) unless that artist was also
- * picked as an artist tile or as a selected album's artist. It ranks with [settings], DJ's own, and starts at their New
- * music share. Null when the tiles give no radio to read.
+ * batch of 10 is its whole queue. The DJ plays artists: each selected
+ * artist's radio is a seed, an album selected before the DJ was artists
+ * only stands for its album artist, each artist once, and a genre family
+ * adds nothing. Its batches take the selected artists in rounds
+ * (`djRoundTurns`, `magicBatchRadios`), every one of them played before any
+ * plays again. It ranks with [settings], DJ's own, and starts at their New
+ * music share. Null when the tiles give no artist.
  */
 export const startDjQueue = (
   tiles: readonly DjTile[],
@@ -896,13 +881,10 @@ export const startDjQueue = (
     id,
     played = [],
     settings = DEFAULT_DJ_SETTINGS,
-    albumSongs = new Map(),
   }: {
     readonly id: string;
     readonly played?: readonly PlayedSeedArtist[];
     readonly settings?: DjSettings;
-    /** Each selected album's songs, by its tile's key; none for one that couldn't be read. */
-    readonly albumSongs?: ReadonlyMap<DjTileKey, readonly MagicSeedSong[]>;
   },
 ): MagicSession | null => {
   const plays = new Map<string, number>();
@@ -910,96 +892,27 @@ export const startDjQueue = (
     const tile = djArtistTile(artist.name);
     if (tile !== null) plays.set(tile.key, (plays.get(tile.key) ?? 0) + artist.countedPlays);
   }
-  const seeds = new Map<string, MagicSeedSong>();
-  const artists = new Map<string, string>();
-  const genreRadios = new Map<string, Set<string>>();
-  // Artists picked as an artist tile or as a selected album's artist: their radios stay open.
-  const picked = new Set<string>();
-  const credit = (name: string): void => {
-    const key = djArtistTile(name)?.key;
-    if (key !== undefined && !artists.has(key)) artists.set(key, name);
-  };
+  const artists = new Map<string, DjArtistTile>();
   for (const tile of tiles) {
-    if (tile.kind === "genre") {
-      for (const artist of tile.artists) {
-        const seedArtist = djArtistTile(artist.name);
-        if (seedArtist === null) continue;
-        credit(artist.name);
-        if (!seeds.has(seedArtist.key))
-          seeds.set(seedArtist.key, artistSeed(seedArtist, plays.get(seedArtist.key) ?? 0));
-        const families = genreRadios.get(seedArtist.key) ?? new Set<string>();
-        families.add(tile.family);
-        genreRadios.set(seedArtist.key, families);
-      }
-      continue;
-    }
-    const songs = tile.kind === "album" ? (albumSongs.get(tile.key) ?? []) : [];
-    const artist = tile.kind === "album" ? djArtistTile(tile.artist) : tile;
-    if (artist !== null) {
-      picked.add(artist.key);
-      credit(artist.name);
-    }
-    // A compilation is nobody's: its songs' own artists are the session's.
-    else for (const song of songs) if (song.artists[0] !== undefined) credit(song.artists[0]);
-    if (songs.length === 0 && artist !== null && !seeds.has(artist.key))
-      seeds.set(artist.key, artistSeed(artist, plays.get(artist.key) ?? 0));
-    for (const song of songs) if (!seeds.has(song.id)) seeds.set(song.id, song);
+    const artist = tile.kind === "genre" ? null : tile.kind === "album" ? djArtistTile(tile.artist) : tile;
+    if (artist !== null && !artists.has(artist.key)) artists.set(artist.key, artist);
   }
-  if (seeds.size === 0) return null;
-  for (const key of picked) genreRadios.delete(key);
+  if (artists.size === 0) return null;
+  const selected = [...artists.values()];
   return {
     id,
     seed: { kind: "dj", id, title: DJ_SEED_TITLE },
     dj: settings,
-    djArtistSeeds: tiles
-      .filter((tile): tile is DjArtistTile => tile.kind === "artist")
-      .map((tile) => tile.name),
-    seedSongs: [...seeds.values()],
+    djArtistSeeds: selected.map((artist) => artist.name),
+    seedSongs: selected.map((artist) => artistSeed(artist, plays.get(artist.key) ?? 0)),
     seedDraws: [],
     used: [],
     batches: 0,
     ytShare: djNewMusicShare(settings),
-    radioArtists: [...artists.values()],
-    ...(genreRadios.size > 0
-      ? {
-          djGenreRadios: [...genreRadios].map(([id, families]) => ({
-            id,
-            families: [...families],
-          })),
-        }
-      : {}),
+    radioArtists: selected.map((artist) => artist.name),
     seedProfile: null,
     seedStyle: null,
     seedVideoIds: [],
-  };
-};
-
-/**
- * [current], a DJ session that started before its selected albums' pages
- * were read, with what [refreshed] (`startDjQueue` again, with those pages'
- * songs) brings: its seed songs, the radio artists it adds and its family
- * radios. Everything else the session holds since it started stays: its
- * used songs, signals, learned radios and the artists its first song
- * credited. A draw for the batch not read yet is dropped, so that batch draws
- * again from the new seed songs.
- */
-export const djSessionWithAlbumSongs = (
-  current: MagicSession,
-  refreshed: MagicSession,
-): MagicSession => {
-  const { seedRadios, djGenreRadios: _genreRadios, ...kept } = current;
-  const seedIds = new Set((refreshed.seedSongs ?? []).map((song) => song.id));
-  const artists = new Set(current.radioArtists.map(magicArtistKey));
-  return {
-    ...kept,
-    seedSongs: refreshed.seedSongs ?? [],
-    seedDraws: (current.seedDraws ?? []).filter((id) => seedIds.has(id)),
-    ...(seedRadios === undefined || seedRadios.batch === current.batches ? {} : { seedRadios }),
-    radioArtists: [
-      ...current.radioArtists,
-      ...refreshed.radioArtists.filter((name) => !artists.has(magicArtistKey(name))),
-    ],
-    ...(refreshed.djGenreRadios === undefined ? {} : { djGenreRadios: refreshed.djGenreRadios }),
   };
 };
 

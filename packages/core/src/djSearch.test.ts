@@ -115,7 +115,7 @@ describe("adding a search result to DJ's selection", () => {
 });
 
 describe("the results of DJ's search", () => {
-  test("are the artists and albums found, the Library's first, each once", () => {
+  test("are the artists found, the Library's first, each once", () => {
     const tiles = djSearchTiles({
       artists: [
         { name: "Burial", libraryId: 4 },
@@ -135,8 +135,6 @@ describe("the results of DJ's search", () => {
       [
         ["artist", "Burial", 4],
         ["artist", "Burial Hex", null],
-        ["album", "Untrue", 9],
-        ["album", "Kindred", null],
       ],
     );
   });

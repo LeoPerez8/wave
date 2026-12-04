@@ -25,7 +25,6 @@ import {
   completeMagicRadioBatch,
   completeMagicRadioBatchSteps,
   filterSteps,
-  djSessionWithAlbumSongs,
   continueMagicQueue,
   queueContinuation,
   queueLengthsToRead,
@@ -54,7 +53,6 @@ import {
   type MagicSignalKind,
   type QueueState,
   type YtSong,
-  ytAlbumSongs,
   ytTrackId,
 } from "@wave/core";
 import * as Effect from "effect/Effect";
@@ -75,9 +73,7 @@ import { dislikedSongsNow, onDislikesChanged } from "@/library/dislikes";
 import { onStarred, onYtSongSignal } from "@/library/libraryChanges";
 import { LibraryStore } from "@/library/LibraryStore";
 import { songHasFile, type SongRow, type ArtistRow } from "@wave/client";
-import { readDjAlbumSongs } from "@/dj/djAlbums";
 import { djBatchReadMayResume, djStartWhileOpen } from "@/dj/djDone";
-import { readYtAlbum } from "@/ytmusic/albumPages";
 import { whileBatchQueues } from "@/ytmusic/candidateCatalog";
 import { YtMusic } from "@/ytmusic/YtMusic";
 import { appLog } from "@/log/appLog";
@@ -594,75 +590,14 @@ const batchStreams = (batch: ReturnType<typeof completeMagicRadioBatch>): YtSong
 export type DjStart = "started" | "empty" | "failed";
 
 /**
- * The songs of the albums among a DJ seed's [tiles], as seed songs with
- * their counted plays (`readDjAlbumSongs`): the Library album's, with or
- * without a file, else the songs of its YT Music page, read by
- * [deadlineAt] (epoch ms), the first batch's deadline its radios share.
- * Only the album's browse id is sent.
- */
-const djAlbumSeedSongs = (tiles: readonly DjTile[], deadlineAt: number, libraryOnly = false) =>
-  Effect.gen(function* () {
-    const store = yield* LibraryStore;
-    const playsOf = (trackIds: readonly string[]) =>
-      store
-        .songCountedPlays(trackIds)
-        .pipe(Effect.orElseSucceed((): ReadonlyMap<string, number> => new Map()));
-    const library = (albumId: number) =>
-      Effect.gen(function* () {
-        const songs = (yield* store.getAlbum(albumId))?.tracks ?? [];
-        const artists = yield* store.artistsByIds([
-          ...new Set(songs.flatMap((song) => song.artistIds)),
-        ]);
-        const names = new Map(artists.map((artist) => [artist.id, artist.name]));
-        const videoIds = yield* store
-          .videoIds(songs.map((song) => song.id))
-          .pipe(Effect.orElseSucceed((): ReadonlyMap<number, string> => new Map()));
-        return magicListSeedSongs(
-          songs.map((song) => ({
-            source: "library" as const,
-            track: {
-              id: song.id,
-              title: song.title,
-              artists: song.artistIds.flatMap((id) => names.get(id) ?? []),
-              durationMs: song.durationMs,
-              ...(videoIds.get(song.id) === undefined ? {} : { videoId: videoIds.get(song.id)! }),
-            },
-          })),
-          yield* playsOf(songs.map((song) => String(song.id))),
-        );
-      });
-    const page = (browseId: string) =>
-      Effect.gen(function* () {
-        const album = yield* Effect.tryPromise(() => readYtAlbum(browseId)).pipe(
-          Effect.timeout(Math.max(0, deadlineAt - Date.now())),
-        );
-        const songs = ytAlbumSongs(browseId, album);
-        return magicListSeedSongs(
-          songs.map((song) => ({ source: "stream" as const, song })),
-          yield* playsOf(songs.map((song) => ytTrackId(song.videoId))),
-        );
-      });
-    return yield* Effect.promise(() =>
-      readDjAlbumSongs(tiles, {
-        library: (albumId) => Effect.runPromise(library(albumId).pipe(namedWork("DJ album songs"))),
-        page: (browseId) =>
-          libraryOnly
-            ? Promise.resolve([])
-            : Effect.runPromise(page(browseId).pipe(namedWork("DJ album songs"))),
-      }),
-    );
-  });
-
-/**
  * Starts a Magic Queue from a DJ seed, the selected [tiles] (Core's
- * `startDjQueue`). A playable Library song starts as soon as local album
- * seeds are read; otherwise the first answered radio starts it while the
- * other selected radios keep loading. The remaining nine songs join that
+ * `startDjQueue`). A playable Library song by a selected artist starts at
+ * once; otherwise the first answered radio starts it while the other
+ * selected radios keep loading. The remaining nine songs join that
  * first song through the regular Magic Queue batch picker. It ranks with
  * [settings], DJ's own choices from Adjust, not Discover's sliders, and its
- * Artist variety limits each batch (`magicQueueYtCandidates`). Selected
- * album pages and radios share one deadline from the tap
- * (`MAGIC_RADIO_DEADLINE_MS`). The Library, catalog, graph and taste profile
+ * Artist variety limits each batch (`magicQueueYtCandidates`). Its radios
+ * share one deadline from the tap (`MAGIC_RADIO_DEADLINE_MS`). The Library, catalog, graph and taste profile
  * are the last ones derived. Closing DJ before a first song starts cancels
  * the queue change.
  */
@@ -677,16 +612,14 @@ export const startDjMagicQueue = (
     const deadlineAt = startedAt + MAGIC_RADIO_DEADLINE_MS;
     const latest = recommendationSnapshot.peek();
     const library = latest.library ?? { songs: [], artists: [] };
-    // A playable Library match starts the DJ session before any album page or radio read.
-    const localAlbumSongs = yield* djAlbumSeedSongs(tiles, deadlineAt, true);
-    const localAlbumSession = startDjSession(tiles, {
+    // A playable Library match starts the DJ session before any radio read.
+    const started = startDjSession(tiles, {
       id: String(startedAt),
       played: latest.library?.topArtists ?? [],
       settings,
-      albumSongs: localAlbumSongs,
     });
-    if (localAlbumSession === null) return "empty" satisfies DjStart;
-    const drawnLibrary = magicBatchRadios(localAlbumSession, Math.random);
+    if (started === null) return "empty" satisfies DjStart;
+    const drawnLibrary = magicBatchRadios(started, Math.random);
     const artistNames = new Map(library.artists.map((artist) => [artist.id, artist.name]));
     const playableLibrary = library.songs
       .filter((song): song is SongRow & { readonly path: string } => song.path !== null)
@@ -729,16 +662,12 @@ export const startDjMagicQueue = (
       },
     );
     if (closed?.aborted) return "failed" satisfies DjStart;
-    if (localAlbumSession !== null && firstLibrarySong !== null) {
+    if (firstLibrarySong !== null) {
       const session = {
         ...magicDjFirstSong(drawnLibrary.session, firstLibrarySong.artistNames),
         used: [String(firstLibrarySong.id)],
       };
-      const needsAlbumPages = tiles.some(
-        (tile) => tile.kind === "album" && tile.browseId !== null && !localAlbumSongs.has(tile.key),
-      );
       startingLibrary = { songs: library.songs.filter(songHasFile), artists: library.artists };
-      if (needsAlbumPages) pendingDjFirstBatch = session.id;
       const start = djStartWhileOpen(closed, () =>
         begin(
           session,
@@ -748,36 +677,9 @@ export const startDjMagicQueue = (
       );
       if (start === null) return "failed" satisfies DjStart;
       yield* start;
-      if (needsAlbumPages)
-        yield* Effect.forkDetach(
-          djAlbumSeedSongs(tiles, deadlineAt).pipe(
-            Effect.tap((albumSongs) =>
-              Effect.sync(() => {
-                const current = activeMagicSession();
-                if (current?.id !== session.id) return;
-                const refreshed = startDjSession(tiles, {
-                  id: session.id,
-                  played: latest.library?.topArtists ?? [],
-                  settings,
-                  albumSongs,
-                });
-                if (refreshed !== null) save(djSessionWithAlbumSongs(current, refreshed));
-              }),
-            ),
-            Effect.catchCause(() => Effect.void),
-            Effect.ensuring(Effect.sync(() => finishDjFirstBatch(session.id))),
-          ),
-        );
       return "started" satisfies DjStart;
     }
-    const started = startDjSession(tiles, {
-      id: String(startedAt),
-      played: latest.library?.topArtists ?? [],
-      settings,
-      albumSongs: yield* djAlbumSeedSongs(tiles, deadlineAt),
-    });
-    if (started === null) return "empty" satisfies DjStart;
-    const drawn = magicBatchRadios(started, Math.random);
+    const drawn = drawnLibrary;
     pendingDjFirstBatch = drawn.session.id;
     const firstRadioSong = yield* magicQueueFirstRadioSong(drawn.session, drawn.seeds, deadlineAt, {
       graph: latest.graph,

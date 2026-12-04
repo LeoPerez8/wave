@@ -3,14 +3,9 @@
  * and the sheet's own limits.
  */
 import { en, type Catalogue } from "./catalogueEn.ts";
-import {
-  DJ_DISCOVERIES,
-  DJ_VARIETIES,
-  djNewMusicShare,
-  type DjDiscovery,
-  type DjSettings,
-  type DjVariety,
-} from "./djSettings.ts";
+import { discoverLevelLabel } from "./discoverMixLevels.ts";
+import { DJ_VARIETIES, type DjSettings, type DjVariety } from "./djSettings.ts";
+import type { MixSliderStep } from "./mixSliders.ts";
 import { resolveSkipSwipe } from "./swipe.ts";
 
 /** One option of a group: its label, whether it's the chosen one, and the choices a tap on it makes. */
@@ -22,16 +17,16 @@ export interface DjAdjustOption {
 
 /** An option group of the sheet: a radio group with its name, three options and the chosen one's note. */
 export interface DjAdjustGroup {
-  readonly key: "variety" | "discovery";
+  readonly key: "variety";
   readonly name: string;
   readonly options: readonly DjAdjustOption[];
   readonly note: string;
 }
 
 /**
- * Adjust's option groups over [settings]: Artist variety, then Music
- * discovery, each with its three steps in order (the one [settings] has
- * chosen marked) and the note that says what the chosen one does.
+ * Adjust's option groups over [settings]: Artist variety, with its three
+ * steps in order (the one [settings] has chosen marked) and the note that
+ * says what the chosen one does.
  */
 export const djAdjustGroups = (
   settings: DjSettings,
@@ -47,15 +42,49 @@ export const djAdjustGroups = (
     })),
     note: strings.dj.varietyNotes[settings.variety],
   },
+];
+
+/** A 5-step slider of the sheet, as the recommendations card draws its own. */
+export interface DjAdjustSlider {
+  readonly key: "newMusic" | "faithfulness" | "popularity";
+  readonly name: string;
+  /** The step it stands at. */
+  readonly value: MixSliderStep;
+  /** What it says at [step] ("Balanced · 60% new", "Deep cuts"). */
+  readonly label: (step: MixSliderStep) => string;
+  /** The choices with it at [step], the others kept. */
+  readonly with: (step: MixSliderStep) => DjSettings;
+}
+
+/**
+ * Adjust's sliders over [settings]: the Magic Queue's New music, Genre
+ * faithfulness and Popularity, named and labelled as the recommendations
+ * card names them. They move DJ's own choices only.
+ */
+export const djAdjustSliders = (
+  settings: DjSettings,
+  strings: Catalogue = en,
+): readonly DjAdjustSlider[] => [
   {
-    key: "discovery",
-    name: strings.dj.musicDiscovery,
-    options: DJ_DISCOVERIES.map((discovery: DjDiscovery) => ({
-      label: strings.dj.discoverySteps[discovery],
-      selected: settings.discovery === discovery,
-      settings: { ...settings, discovery },
-    })),
-    note: strings.dj.discoveryNote(djNewMusicShare(settings) * 100),
+    key: "newMusic",
+    name: strings.discover.newMusic,
+    value: settings.newMusic,
+    label: (step) => discoverLevelLabel(step, strings),
+    with: (newMusic) => ({ ...settings, newMusic }),
+  },
+  {
+    key: "faithfulness",
+    name: strings.discover.genreFaithfulness,
+    value: settings.faithfulness,
+    label: (step) => strings.discover.faithfulnessSteps[step],
+    with: (faithfulness) => ({ ...settings, faithfulness }),
+  },
+  {
+    key: "popularity",
+    name: strings.discover.popularity,
+    value: settings.popularity,
+    label: (step) => strings.discover.popularitySteps[step],
+    with: (popularity) => ({ ...settings, popularity }),
   },
 ];
 

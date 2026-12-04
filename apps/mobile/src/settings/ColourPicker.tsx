@@ -131,7 +131,7 @@ function ColourPickerCard({
 
   return (
     <>
-      <CatalogLine className="mb-2">{TITLE[group](strings)}</CatalogLine>
+      <CatalogLine className="mb-1">{TITLE[group](strings)}</CatalogLine>
       <CardEntries>
         <ColourFields initial={initial} preview={preview} onColour={onColour} />
         <AppliedSamples group={group} applied={applied} valid={valid} />
@@ -324,7 +324,7 @@ function AppliedSamples({
         accessibilityLiveRegion="polite"
         variant="footnote"
         tone="secondary"
-        style={{ minHeight: CELL * 5, paddingTop: CELL / 2 }}
+        style={{ minHeight: CELL * 5, paddingTop: CELL * 1.5 }}
       >
         {!valid
           ? strings.settings.enterA3Or6digitHexColour

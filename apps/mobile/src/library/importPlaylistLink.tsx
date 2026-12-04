@@ -28,7 +28,7 @@ import { textStyle } from "@/components/textVariants";
 
 import { Artwork } from "@/catalog/Artwork";
 import { CatalogLine } from "@/catalog/CatalogLine";
-import { EntryRow } from "@/catalog/EntryRow";
+import { ChoiceRow } from "@/catalog/ChoiceRow";
 import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { TextButton } from "@/components/TextButton";
@@ -259,18 +259,10 @@ function SourceMenu({
   const { strings } = useLocalisation();
   return (
     <>
-      <Text
-        variant="body"
-        weight={500}
-        accessibilityRole="header"
-        style={{ paddingBottom: CELL * 1.5 }}
-      >
-        {strings.imports.import}
-      </Text>
-      <Hairline />
+      <CatalogLine className="mb-1">{strings.imports.import}</CatalogLine>
       <CardEntries>
         {sources.map((source, index) => (
-          <EntryRow
+          <ChoiceRow
             key={source}
             label={sourceLabel(source, strings)}
             divider={entryDivider(index, sources.length, flow)}
