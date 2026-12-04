@@ -5,6 +5,10 @@ import IconVolumeOff from "@tabler/icons-react-native/IconVolumeOff";
 import IconX from "@tabler/icons-react-native/IconX";
 import {
   formatNumber,
+  ICON,
+  MOTION_MS,
+  RADIUS,
+  SPRINGS,
   genreFamilyName,
   RECAP_SLIDE_MS,
   recapBack,
@@ -68,15 +72,13 @@ const HOLD_MS = 200;
 const CLOSE_DRAG = 120;
 const CLOSE_VELOCITY = 800;
 const DRAG_SLOP = 12;
-const CHROME_FADE_MS = 180;
-const SPRING = { damping: 24, stiffness: 260 } as const;
 
 /** A slide's lines rise into place one after another. */
 const slideRise = new Keyframe({
   0: { opacity: 0, transform: [{ translateY: 24 }] },
   100: { opacity: 1, transform: [{ translateY: 0 }], easing: Easing.out(Easing.exp) },
-}).duration(520);
-const slideFade = FadeIn.duration(150).reduceMotion(ReduceMotion.Never);
+}).duration(MOTION_MS.recapLineRise);
+const slideFade = FadeIn.duration(MOTION_MS.tap).reduceMotion(ReduceMotion.Never);
 
 /** One line of a slide, rising in after `step` others. */
 function Rise({ step, children }: { step: number; children: ReactNode }) {
@@ -85,7 +87,9 @@ function Rise({ step, children }: { step: number; children: ReactNode }) {
   const still = useInCapture();
   if (still) return <View>{children}</View>;
   return (
-    <Animated.View entering={reduceMotion ? slideFade : slideRise.delay(step * 120)}>
+    <Animated.View
+      entering={reduceMotion ? slideFade : slideRise.delay(step * MOTION_MS.recapLineStagger)}
+    >
       {children}
     </Animated.View>
   );
@@ -173,7 +177,7 @@ function TopSongsSlide({ songs: ranked }: { songs: readonly Ranked<StatsSong>[] 
       <Heading>{strings.recap.topSongs}</Heading>
       <Rise step={1}>
         <View style={{ gap: CELL * 1.5 }}>
-          <Artwork uri={top.item.artworkUri} size={CELL * 26} radius={12} />
+          <Artwork uri={top.item.artworkUri} size={CELL * 26} radius={RADIUS.recap} />
           <View>
             <Text className="font-sans text-footnote font-semibold text-on-recap opacity-80">
               #1 · {strings.stats.plays(top.countedPlays)}
@@ -327,7 +331,11 @@ function TopAlbumSlide({ album }: { album: Ranked<PlayedAlbum> }) {
     <View className="flex-1 justify-center" style={{ gap: CELL * 3 }}>
       <Heading>{strings.recap.topAlbum}</Heading>
       <Rise step={1}>
-        <Artwork uri={albumArtworkUri(album.item, ytMusic)} size={CELL * 32} radius={12} />
+        <Artwork
+          uri={albumArtworkUri(album.item, ytMusic)}
+          size={CELL * 32}
+          radius={RADIUS.recap}
+        />
       </Rise>
       <Rise step={2}>
         <View>
@@ -651,7 +659,7 @@ export function RecapStories({
   useEffect(() => {
     chromeOpacity.set(
       withTiming(chromeHidden ? 0 : 1, {
-        duration: reduceMotion ? 0 : CHROME_FADE_MS,
+        duration: reduceMotion ? 0 : MOTION_MS.tap,
         reduceMotion: ReduceMotion.Never,
       }),
     );
@@ -720,7 +728,7 @@ export function RecapStories({
       setDragging(false);
       setPaused(false);
       if (translation > CLOSE_DRAG || velocity > CLOSE_VELOCITY) close();
-      else offset.set(withSpring(0, { ...SPRING, velocity }));
+      else offset.set(withSpring(0, { ...SPRINGS.settle, velocity }));
     },
     [close, offset],
   );
@@ -757,7 +765,7 @@ export function RecapStories({
 
   const dragStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: offset.get() }],
-    borderRadius: Math.min(offset.get() / 4, 24),
+    borderRadius: Math.min(offset.get() / 4, RADIUS.overlay),
   }));
   const chromeStyle = useAnimatedStyle(() => ({ opacity: chromeOpacity.get() }));
 
@@ -826,7 +834,7 @@ export function RecapStories({
                 onPress={() => setSharing(true)}
                 depth={0.04}
               >
-                <IconShare3 size={24} color={ink} strokeWidth={1.5} />
+                <IconShare3 size={ICON.button.size} color={ink} strokeWidth={ICON.button.stroke} />
               </IconButton>
             )}
             {recap !== null && recap !== undefined && slide !== undefined && recapMusic.canMute && (
@@ -840,14 +848,22 @@ export function RecapStories({
                 depth={0.04}
               >
                 {recapMusic.muted ? (
-                  <IconVolumeOff size={24} color={ink} strokeWidth={1.5} />
+                  <IconVolumeOff
+                    size={ICON.button.size}
+                    color={ink}
+                    strokeWidth={ICON.button.stroke}
+                  />
                 ) : (
-                  <IconVolume size={24} color={ink} strokeWidth={1.5} />
+                  <IconVolume
+                    size={ICON.button.size}
+                    color={ink}
+                    strokeWidth={ICON.button.stroke}
+                  />
                 )}
               </IconButton>
             )}
             <IconButton label={strings.recap.close} onPress={close} depth={0.04}>
-              <IconX size={24} color={ink} strokeWidth={1.5} />
+              <IconX size={ICON.button.size} color={ink} strokeWidth={ICON.button.stroke} />
             </IconButton>
           </View>
         </Animated.View>
