@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Wave canvas</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font:
+          14px/1.5 system-ui,
+          sans-serif;
+        background: #161616;
+        color: #eee;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+      }
+      header {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        padding: 16px 24px;
+        background: #202020;
+        border-bottom: 1px solid #444;
+      }
+      h1 {
+        margin: 0 0 12px;
+        font-size: 20px;
+      }
+      form {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px 20px;
+      }
+      label {
+        display: grid;
+        gap: 4px;
+        color: #bbb;
+      }
+      select,
+      input {
+        font: inherit;
+        color: #eee;
+        background: #161616;
+        border: 1px solid #666;
+        border-radius: 4px;
+        padding: 6px 8px;
+      }
+      input {
+        width: 100px;
+      }
+      a {
+        color: #9dcaff;
+        text-underline-offset: 3px;
+      }
+      #snapshots {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 24px;
+        margin-top: 12px;
+        color: #bbb;
+      }
+      .warning,
+      #error {
+        color: #ffd17b;
+      }
+      #error {
+        margin: 16px 24px;
+      }
+      main {
+        padding: 0 24px 24px;
+      }
+      section {
+        margin: 28px 0 40px;
+        width: max-content;
+        max-width: none;
+      }
+      h2 {
+        margin: 0;
+        font-size: 16px;
+      }
+      section > p {
+        margin: 4px 0 12px;
+        color: #bbb;
+      }
+      .frames {
+        display: flex;
+        align-items: start;
+        gap: 24px;
+      }
+      figure {
+        margin: 0;
+        flex: none;
+      }
+      figcaption {
+        margin-bottom: 8px;
+      }
+      iframe {
+        display: block;
+        border: 0;
+        background: #000;
+        outline: 1px solid #555;
+      }
+      [hidden] {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Canvas</h1>
+      <form id="variants" aria-label="Canvas variants">
+        <label
+          >Language<select name="lang">
+            <option value="pt-BR">Português (Brasil)</option>
+            <option value="en">English</option>
+          </select></label
+        >
+        <label
+          >Theme<select name="theme">
+            <option value="dark">Dark</option>
+            <option value="light">Light</option>
+          </select></label
+        >
+        <label
+          >Font scale<input
+            name="fontScale"
+            type="number"
+            min="0.85"
+            max="2"
+            step="any"
+            value="1"
+            required
+        /></label>
+        <label
+          >Device<select name="device">
+            <option value="s24plus">S24+</option>
+            <option value="xiaomi">Xiaomi</option>
+          </select></label
+        >
+        <label
+          >Database<select name="db">
+            <option value="snapshot">Snapshot</option>
+            <option value="empty">Empty</option>
+          </select></label
+        >
+      </form>
+      <div id="snapshots" role="status"></div>
+    </header>
+    <p id="error" role="alert" hidden></p>
+    <main id="gallery" aria-label="Scenarios"></main>
+    <script>
+      const form = document.querySelector("#variants");
+      const gallery = document.querySelector("#gallery");
+      const error = document.querySelector("#error");
+      const query = new URLSearchParams(location.search);
+      const variantNames = ["lang", "theme", "fontScale", "device", "db"];
+
+      function showError(message) {
+        error.textContent = message;
+        error.hidden = false;
+      }
+
+      async function json(url) {
+        const response = await fetch(url, { cache: "no-store" });
+        if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
+        return response.json();
+      }
+
+      async function snapshot(origin) {
+        const line = document.createElement("span");
+        line.textContent = `${new URL(origin).host}: loading snapshot date…`;
+        document.querySelector("#snapshots").append(line);
+        try {
+          const info = await json(`${origin}/canvas/data/snapshot.json`);
+          const date = new Date(info.copiedAt);
+          if (typeof info.copiedAt !== "string" || !Number.isFinite(date.getTime()))
+            throw new Error("Invalid snapshot date");
+          const time = document.createElement("time");
+          time.dateTime = date.toISOString();
+          time.textContent = date.toLocaleString();
+          line.replaceChildren(`${new URL(origin).host}: snapshot `, time);
+          if (Date.now() - date.getTime() > 7 * 24 * 60 * 60 * 1000) {
+            line.className = "warning";
+            line.append(". More than 7 days old. Run canvas:snapshot to refresh.");
+          }
+        } catch {
+          line.className = "warning";
+          line.textContent = `${new URL(origin).host}: snapshot date unavailable. Run canvas:snapshot.`;
+        }
+      }
+
+      async function start() {
+        const compare = query.get("compare");
+        if (
+          compare !== null &&
+          (!/^\d+$/.test(compare) || Number(compare) < 1 || Number(compare) > 65535)
+        )
+          throw new Error("compare must be a port from 1 to 65535.");
+        const origins = [location.origin];
+        if (compare !== null) origins.push(`http://localhost:${Number(compare)}`);
+        const manifest = await json("/canvas/scenarios.json");
+        for (const name of variantNames) {
+          const control = form.elements.namedItem(name);
+          const value = query.get(name) ?? String(manifest.defaults[name]);
+          control.value = value;
+          if (control.value !== value || !control.checkValidity())
+            throw new Error(`Invalid ${name}: ${value}`);
+        }
+        if (query.has("hold") && query.get("hold") !== "reads")
+          throw new Error(`Invalid hold: ${query.get("hold")}`);
+
+        function render() {
+          const variants = new URLSearchParams(new FormData(form));
+          if (query.has("hold")) variants.set("hold", query.get("hold"));
+          const device = manifest.devices[variants.get("device")];
+          const sections = manifest.scenarios.map((scenario) => {
+            const section = document.createElement("section");
+            const heading = document.createElement("h2");
+            heading.textContent = scenario.name;
+            const description = document.createElement("p");
+            description.textContent = scenario.shows;
+            const frames = document.createElement("div");
+            frames.className = "frames";
+            for (const origin of origins) {
+              const url = new URL(scenario.route, origin);
+              for (const [name, value] of variants) url.searchParams.set(name, value);
+              url.searchParams.set("state", scenario.name);
+              const figure = document.createElement("figure");
+              const caption = document.createElement("figcaption");
+              const link = document.createElement("a");
+              link.href = url.href;
+              link.textContent = `${new URL(origin).host} — open frame`;
+              link.target = "_blank";
+              link.rel = "noopener";
+              caption.append(link);
+              const frame = document.createElement("iframe");
+              frame.src = url.href;
+              frame.title = `${scenario.name} on ${new URL(origin).host}`;
+              frame.width = device.width;
+              frame.height = device.height;
+              frame.loading = "lazy";
+              figure.append(caption, frame);
+              frames.append(figure);
+            }
+            section.append(heading, description, frames);
+            return section;
+          });
+          gallery.replaceChildren(...sections);
+          for (const [name, value] of variants) query.set(name, value);
+          history.replaceState(null, "", `${location.pathname}?${query}`);
+        }
+        form.addEventListener("submit", (event) => event.preventDefault());
+        form.addEventListener("change", () => {
+          if (form.reportValidity()) render();
+        });
+        render();
+        void snapshot(location.origin);
+      }
+      start().catch((cause) => showError(`Cannot open gallery: ${cause.message}`));
+    </script>
+  </body>
+</html>

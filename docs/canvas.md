@@ -70,8 +70,8 @@ The browser boot, Home, Now Playing, Share lyrics, Share song, the colour picker
 boot-time variants are implemented.
 Skia and the snapshot load together before the router starts; CanvasKit uses the full build at
 `/canvas/data/canvaskit.wasm`. A missing wasm file shows the boot error in the page.
-The scenarios below, `?db=empty` and `?hold=reads` are implemented. The gallery and the
-empty-database smoke test are follow-up tickets. Covers use the
+The scenarios below, the gallery, `?db=empty` and `?hold=reads` are implemented. The
+empty-database smoke test is a follow-up ticket. Covers use the
 shared artwork lookup through the dev server's disk cache. Boot validates parameters through
 `canvasParams`. Language uses the phone's preferred-language answer; theme seeds the in-memory
 appearance setting before screens load. Web text adapters scale text and line heights, honor
@@ -216,10 +216,18 @@ lacks) and `kind-cards` show their route without the state.
 `http://localhost:8099/canvas/` is a static page (`apps/mobile/public/canvas/index.html`) that
 shows every scenario as an iframe at the chosen device's size.
 
-- **Variants.** One set of variant controls reloads every frame.
+- **Registry.** `pnpm canvas` writes `public/canvas/scenarios.json` from the scenario registry
+  without loading app code, and updates it when the registry changes. This generated file is
+  ignored by git. The page reads it on load; reload the gallery after adding a scenario.
+- **Variants.** Language, theme, font scale, device and database controls reload every frame.
+  The gallery keeps the variants in its URL, so reloading preserves them. Frame dimensions and
+  defaults come from Core through the generated JSON. Frames load as they approach the viewport.
 - **Comparing.** `?compare=<port>` puts each frame next to the same URL on another port. This
-  compares `main` and a branch live, one dev server per worktree.
-- **Snapshot date.** It shows the snapshot's date and warns when the copy is more than 7 days old.
+  compares `main` and a branch live, one dev server per worktree. Each frame links to its own URL.
+- **Snapshot date.** It shows this server's `data/snapshot.json` date and warns when the copy is
+  more than 7 days old. A missing date prompts the developer to run `canvas:snapshot`.
+
+The gallery is a developer page outside the app and uses no catalogue text.
 
 Agents use single-frame URLs, not the gallery.
 
