@@ -120,7 +120,6 @@ export function FollowSuggestions({
       ))}
       {more && (
         <TextButton
-          variant="plain"
           label={strings.shows.showMore}
           className="self-start py-2"
           onPress={() => setShown((count) => count + FOLLOW_SUGGESTIONS_PAGE)}

@@ -94,7 +94,6 @@ export default function VersionHistoryScreen() {
             {strings.versionHistory.failed}
           </Text>
           <TextButton
-            variant="plain"
             label={strings.versionHistory.tryAgain}
             onPress={versionHistory.load}
           />

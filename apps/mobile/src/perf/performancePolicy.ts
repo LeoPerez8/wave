@@ -1020,7 +1020,7 @@ export const OWN_PRESS: Record<string, Exception> = {
     reason: "The shared icon button itself, which every icon target uses.",
   },
   "components/TextButton.tsx#TextButton": {
-    reason: "The shared text button itself; its plain variant is React Native's Pressable.",
+    reason: "The shared text button itself, on Press like every variant (#1682).",
   },
   "songs/SongRow.tsx#SongRow": {
     reason: "The one song row: row press, long-press menu, selection and swipe.",

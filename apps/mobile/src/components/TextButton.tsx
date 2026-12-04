@@ -1,17 +1,11 @@
-import * as Haptics from "expo-haptics";
 import type { ComponentProps, ReactNode } from "react";
-import { Pressable, Text, View, type TextProps } from "react-native";
+import { Text, View, type TextProps } from "react-native";
 
 import { CELL } from "@/catalog/grid";
 import { Press } from "@/motion/Press";
 import { useThemeColor } from "@/theme/useThemeColor";
 
-import {
-  textButtonAppearance,
-  runPlainButtonPress,
-  type ButtonTone,
-  type TextButtonVariant,
-} from "./buttonAppearance";
+import { textButtonAppearance, type ButtonTone, type TextButtonVariant } from "./buttonAppearance";
 
 export type TextButtonProps = Omit<ComponentProps<typeof Press>, "children"> & {
   onPress: NonNullable<ComponentProps<typeof Press>["onPress"]>;
@@ -26,7 +20,7 @@ export type TextButtonProps = Omit<ComponentProps<typeof Press>, "children"> & {
 
 const MENU_INSET = { paddingHorizontal: CELL * 1.5, marginHorizontal: -CELL * 1.5 } as const;
 
-/** Text actions, pills, period segments and non-animated actions for long lists. */
+/** Text actions and pills, every one pressing through Press. */
 export function TextButton({
   label,
   onPress,
@@ -91,34 +85,6 @@ export function TextButton({
     ...(segment || variant === "pill" ? { selected } : {}),
     ...accessibilityState,
   };
-  if (!look.animated) {
-    // Downloads rows must not register an animated style (#446).
-    return (
-      <Pressable
-        {...press}
-        accessibilityRole={accessibilityRole}
-        accessibilityState={state}
-        disabled={disabled}
-        className={className}
-        onPress={(event) =>
-          runPlainButtonPress(
-            { disabled, haptic },
-            () => onPress?.(event),
-            (kind) => {
-              if (kind === "impact") void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              else void Haptics.selectionAsync();
-            },
-          )
-        }
-        style={({ pressed }) => [
-          baseStyle,
-          { opacity: textButtonAppearance({ variant, pressed }).opacity },
-        ]}
-      >
-        {content}
-      </Pressable>
-    );
-  }
   return (
     <Press
       {...press}

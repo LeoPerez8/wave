@@ -44,13 +44,11 @@ export function DownloadGroupControls({ group }: { group: string }) {
     <View className="flex-row items-center" style={{ gap: CELL * 3 }}>
       {!pause.all && (
         <TextButton
-          variant="plain"
           label={paused ? run.resumeGroup : run.pauseGroup}
           onPress={() => toggleDownloadGroup(group, paused)}
         />
       )}
       <TextButton
-        variant="plain"
         tone="destructive"
         label={run.cancelGroup}
         onPress={() => void cancelDownloadGroup(group)}

@@ -40,21 +40,19 @@ export function iconButtonAppearance({
   return { color: disabled ? disabledTone : INK[tone], size, iconSize, strokeWidth, haptic, depth };
 }
 
-export type TextButtonVariant = "text" | "pill" | "plain" | "segment";
+export type TextButtonVariant = "text" | "pill" | "segment";
 
 export function textButtonAppearance({
   variant = "text",
   tone = "accent",
   disabled = false,
   selected = false,
-  pressed = false,
 }: {
   variant?: TextButtonVariant;
   tone?: ButtonTone;
   disabled?: boolean;
   selected?: boolean;
-  pressed?: boolean;
-} = {}): { color: ThemeColor; background: ThemeColor | null; animated: boolean; opacity: number } {
+} = {}): { color: ThemeColor; background: ThemeColor | null } {
   return {
     color: disabled
       ? "secondary"
@@ -66,18 +64,5 @@ export function textButtonAppearance({
             : "secondary"
           : INK[tone],
     background: (variant === "pill" ? (selected ? "accent" : "fill") : null) as ThemeColor | null,
-    animated: variant !== "plain",
-    opacity: variant === "plain" && pressed ? 0.4 : 1,
   };
-}
-
-/** The non-animated path has no Press to gate its action and haptic. */
-export function runPlainButtonPress(
-  { disabled = false, haptic = "selection" }: { disabled?: boolean; haptic?: ButtonHaptic },
-  onPress: () => void,
-  feedback: (kind: ButtonHaptic) => void,
-): void {
-  if (disabled) return;
-  feedback(haptic);
-  onPress();
 }

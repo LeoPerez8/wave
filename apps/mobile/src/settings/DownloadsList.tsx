@@ -162,7 +162,6 @@ const QueuedDownloadRow = memo(
       >
         {cancel !== null && (
           <TextButton
-            variant="plain"
             label={strings.settings.cancel}
             onPress={() => cancelQueuedDownload(queued)}
           />
