@@ -77,5 +77,7 @@ test("at a large text size fewer sections fit, and each later frame mounts about
   const items = homeItems(parseHomeArrangement(null), { nothingPlayed: false });
   const plan = firstFrame(items, 2);
   assert.ok(plan[0]! <= 4);
-  assert.ok(plan.length > 2);
+  // The rest takes later frames. Since #1699 Home is short: its index rows fit in one more.
+  assert.ok(plan.length > 1);
+  assert.equal(plan.at(-1), items.length);
 });
