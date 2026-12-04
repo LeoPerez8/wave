@@ -37,6 +37,7 @@ This file is both the spec and the guide for agents. `docs/spec.md` › Canvas p
   - browser timer bindings and the accessibility calls react-native-web lacks.
 
   Each stand-in is thin glue. Every decision lives in Core.
+
 - **Metro rules, web only.**
   - A relative `./x.ts` import resolves to `./x.web.ts` when that file exists. Wave imports with
     explicit extensions, and Metro skips platform files for those.
@@ -58,6 +59,7 @@ This file is both the spec and the guide for agents. `docs/spec.md` › Canvas p
   6. runs its `?state=` scenario, if any.
 
   A boot error shows in the frame as text, so an agent sees it in a screenshot.
+
 - **Dev noise.** LogBox is off: warnings go to the browser console only. A real error still shows
   in the frame.
 
@@ -99,15 +101,15 @@ the dev server proxies the lookup. Covers are cached on disk in `apps/mobile/.ca
 A canvas URL is a real expo-router route plus parameters, all read once at boot. To change a
 parameter, reload.
 
-| Parameter     | Values                                                        | Default            |
-| ------------- | ------------------------------------------------------------- | ------------------ |
-| `state`       | a scenario's name (see below)                                 | none               |
-| `lang`        | `en`, `pt-BR`                                                 | `pt-BR`            |
-| `theme`       | `light`, `dark`                                               | `dark`             |
-| `fontScale`   | `0.85` to `2`                                                 | `1`                |
-| `device`      | `s24plus`, `xiaomi`                                           | `s24plus`          |
-| `db`          | `snapshot`, `empty` (a freshly migrated database: first run)  | `snapshot`         |
-| `hold`        | `reads` (database reads never answer: loading states)         | none               |
+| Parameter   | Values                                                       | Default    |
+| ----------- | ------------------------------------------------------------ | ---------- |
+| `state`     | a scenario's name (see below)                                | none       |
+| `lang`      | `en`, `pt-BR`                                                | `pt-BR`    |
+| `theme`     | `light`, `dark`                                              | `dark`     |
+| `fontScale` | `0.85` to `2`                                                | `1`        |
+| `device`    | `s24plus`, `xiaomi`                                          | `s24plus`  |
+| `db`        | `snapshot`, `empty` (a freshly migrated database: first run) | `snapshot` |
+| `hold`      | `reads` (database reads never answer: loading states)        | none       |
 
 An unknown parameter value, or an unknown scenario, shows an error in the frame. It never falls
 back silently.
