@@ -28,6 +28,7 @@ const answers: Record<string, (...args: never[]) => unknown> = {
   },
   "WaveNative.connectivity": () => ({ online: true, onMobileData: false }),
   "WaveNative.preferredLanguages": () => [canvasLanguage()],
+  "WaveNative.backfillMediumCover": async () => true,
   "WaveAccount.session": async () => ({ status: "signedOut" }),
   ...Object.fromEntries(
     Object.entries(player).map(([method, answer]) => [`WavePlayer.${method}`, answer]),

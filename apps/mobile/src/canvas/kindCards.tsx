@@ -151,7 +151,7 @@ export const showKindCards = async (): Promise<void> => {
   if (albums.length + artists.length + songs.length + playlists.length === 0) return;
   const host = document.createElement("div");
   host.dataset.canvasKinds = "true";
-  host.style.cssText = "position:fixed;inset:0;display:flex;z-index:1";
+  host.style.cssText = "position:absolute;inset:0;display:flex;z-index:1";
   document.getElementById("root")!.append(host);
   createRoot(host).render(
     <KindCards

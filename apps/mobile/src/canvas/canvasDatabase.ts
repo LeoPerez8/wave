@@ -4,6 +4,7 @@ import initSqlJs, { type BindParams } from "sql.js";
 import { migrateDatabase, type LibraryDatabase } from "@wave/client";
 import type { CanvasParams } from "@wave/core";
 import type { ReadConnection } from "@wave/client/db/offThreadReads";
+import { mountArtworkCache } from "./artworkCache";
 
 type Opened = {
   readonly row: (sql: string, params?: BindParams) => Record<string, unknown> | undefined;
@@ -29,6 +30,7 @@ export const loadCanvasDatabase = async (
   const db = drizzle(client, { schema });
   // The fake player reads before the app's service graph migrates the connection.
   migrateDatabase(db as unknown as LibraryDatabase);
+  mountArtworkCache((statements) => client.exec(statements));
   const row: Opened["row"] = (sql, params) => {
     const statement = client.prepare(sql, params);
     try {
