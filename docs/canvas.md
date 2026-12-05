@@ -286,6 +286,12 @@ The canvas is close, not exact. Judge these on a phone:
   (`docs/agents/weak-phone.md`).
 - **Settings insets.** The canvas places the Disliked songs empty state and Downloads content flush
   to the left edge; trust the 24 dp inset shown on Android.
+- **Play and Shuffle labels.** The canvas truncates the captions on Songs; trust the full labels
+  rendered by Android.
+- **Song menu cards.** The canvas truncates some menu labels; trust the full labels and action cards
+  shown by Android.
+- **Album action card.** The canvas places the card above the album tile and clips its first rows;
+  trust Android's card below the tile with its first rows visible.
 
 ## Text
 
