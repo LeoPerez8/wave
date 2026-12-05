@@ -23,6 +23,7 @@ import {
   type SongLink,
   type SongLinkFailure,
   type SongLinkKind,
+  type YtArtistNameRead,
   type YtSong,
 } from "@wave/core";
 import { songLinkEnding, type SongLinkEnding } from "@wave/client/songLinkEnding";
@@ -38,7 +39,7 @@ import { startMagicQueue, startStreamedMagicQueue } from "@/playback/MagicQueue"
 import { askYtMusic, searchRecordingInTurn } from "@/ytmusic/askYtMusic";
 import { currentLibraryFinder } from "@/ytmusic/libraryFinder";
 import { openYtAlbum, openYtArtist } from "@/ytmusic/routes";
-import type { YtMusic, YtMusicError } from "@/ytmusic/YtMusic";
+import { YtArtistPageNotFoundError, type YtMusic, type YtMusicError } from "@/ytmusic/YtMusic";
 import { withSearchTurn } from "@/ytmusic/searchAllowance";
 
 import { LibraryStore } from "./LibraryStore";
@@ -95,6 +96,16 @@ const ytPageRead = async <A, R extends { readonly ok: true }>(
     : read(answer.success);
 };
 
+/** A channel-link artist page read that preserves its explicit not-found answer. */
+const ytArtistPageRead = async (channelId: string): Promise<YtArtistNameRead> => {
+  const answer = await askYtMusic((ytMusic) => ytMusic.artistForLink(channelId)).catch(() => null);
+  if (answer === null) return { ok: false, reason: "failed" };
+  if (!Result.isFailure(answer)) return { ok: true, name: answer.success.name };
+  return answer.failure instanceof YtArtistPageNotFoundError
+    ? { ok: false, reason: "notFound" }
+    : { ok: false, reason: answer.failure.reason };
+};
+
 const linkEnding = (link: SongLink, signal: AbortSignal): Promise<Ending> =>
   songLinkEnding(
     link,
@@ -125,11 +136,7 @@ const linkEnding = (link: SongLink, signal: AbortSignal): Promise<Ending> =>
             (ytMusic) => ytMusic.playlist(playlistId),
             (playlist) => ({ ok: true as const, playlist }),
           ),
-        artistPage: (channelId) =>
-          ytPageRead(
-            (ytMusic) => ytMusic.artist(channelId),
-            (page) => ({ ok: true as const, name: page.name }),
-          ),
+        artistPage: ytArtistPageRead,
         spotifyArtist: (id, abort) => readSpotifyArtist(id, spotifyTransport(abort)),
         deezerArtist: (id, abort) => readDeezerArtist(id, deezerTransport(abort)),
         searchArtists: async (query) => {

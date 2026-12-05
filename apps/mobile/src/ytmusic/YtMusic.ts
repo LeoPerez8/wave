@@ -46,6 +46,11 @@ export class YtMusicError extends Data.TaggedError("YtMusicError")<{
   readonly reason: YtQuietReason | "disabled";
 }> {}
 
+/** A channel link's artist page answered with no artist page or HTTP 404. */
+export class YtArtistPageNotFoundError extends Data.TaggedError("YtArtistPageNotFoundError")<
+  Record<never, never>
+> {}
+
 const fromNative = (error: unknown): YtMusicError => {
   const code = ytErrorCode(error);
   return new YtMusicError({
@@ -91,6 +96,10 @@ export class YtMusic extends Context.Service<
     ) => Effect.Effect<readonly YtCommunityPlaylist[], YtMusicError>;
     /** The artist page [browseId] (`UC…`): their top songs, albums, singles and songs playlist. */
     readonly artist: (browseId: string) => Effect.Effect<NativeYtArtistPage, YtMusicError>;
+    /** A channel link's artist page, preserving its explicit not-found answer. */
+    readonly artistForLink: (
+      browseId: string,
+    ) => Effect.Effect<NativeYtArtistPage, YtMusicError | YtArtistPageNotFoundError>;
     /**
      * The top artists of YouTube Music's charts page, in its order, read
      * signed out and without a country (YouTube Music picks one).
@@ -203,6 +212,16 @@ export const layer = Layer.succeed(YtMusic, {
       catch: fromNative,
     }),
   artist: (browseId) => metered((meter) => WaveYtMusic.artist(browseId, meter)),
+  artistForLink: (browseId) =>
+    Effect.flatMap(ytNetworkMeter, (meter) =>
+      Effect.tryPromise({
+        try: () => WaveYtMusic.artist(browseId, meter),
+        catch: (error) =>
+          ytErrorCode(error) === "ERR_YT_NOT_FOUND"
+            ? new YtArtistPageNotFoundError()
+            : fromNative(error),
+      }),
+    ),
   chartArtists: metered((meter) => WaveYtMusic.chartArtists(meter)),
   homePlaylistShelves: metered((meter) => WaveYtMusic.homePlaylistShelves(meter)),
   // Album pages are read by the downloads module (a download's tags come from them), once a session.
