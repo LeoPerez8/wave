@@ -27,7 +27,7 @@ import { MAGIC_SKIP_MS } from "./tasteProfile.ts";
 import { drawSeedSongs } from "./seedSongDraw.ts";
 import { type RandomSource } from "./weightedPick.ts";
 import type { MixedSong } from "./ytDiscover.ts";
-import { parseTrackId, recordingMatches, ytTrackId, type YtSong } from "./ytMusic.ts";
+import { recordingMatches, ytTrackId, type YtSong } from "./ytMusic.ts";
 
 /**
  * An artist as the Magic Queue tells them apart, the same for the Library's
@@ -365,8 +365,7 @@ const clampShare = (share: number): number => Math.min(YT_SHARE_MAX, Math.max(YT
 /**
  * The YouTube Music share a Magic Queue starts at for Discover's new-music
  * [level], on the mixes' scale (`DISCOVER_MIX_LEVELS`): from 20% at level 1
- * to 100% at level 5 (All new), 60% at level 3 (the default). Signals then
- * move it within those bounds.
+ * to 100% at level 5 (All new), 60% at level 3 (the default).
  */
 export const magicQueueShare = (level: DiscoverMixLevel): number =>
   (level * YT_SHARE_MAX) / DISCOVER_MIX_LEVELS.length;
@@ -732,14 +731,6 @@ export interface MagicSignal {
   readonly radio?: MagicSongRadioSeed;
 }
 
-/** How a YouTube Music song's signal moves YouTube Music's share of a batch; others leave it. */
-const YT_SHARE_MOVE: { readonly [K in MagicSignalKind]?: number } = {
-  favorite: 0.1,
-  download: 0.05,
-  skip: -0.1,
-  removed: -0.1,
-};
-
 /** A downloaded Library track and its streamed recording share one radio. */
 const sameRadio = (a: MagicSongRadioSeed, b: MagicSongRadioSeed): boolean =>
   a.id === b.id ||
@@ -753,14 +744,13 @@ const sameRadio = (a: MagicSongRadioSeed, b: MagicSongRadioSeed): boolean =>
 
 /**
  * Records a ranking signal and marks its song used. Positive actions can add
- * a radio; streamed favorites, downloads and skips adjust New music's share.
+ * a radio; signals never change New music's share.
  * Legacy affinity and exclusion fields are ignored when old sessions load.
  */
 export const magicSignal = (
   learning: MagicSession,
   { kind, song, radio }: MagicSignal,
 ): MagicSession => {
-  const move = parseTrackId(song.trackId)?.kind === "yt" ? (YT_SHARE_MOVE[kind] ?? 0) : 0;
   const session = {
     ...learning,
     ...(radio !== undefined &&
@@ -772,7 +762,6 @@ export const magicSignal = (
       ? { likedRadios: [...(learning.likedRadios ?? []), radio] }
       : {}),
     radioSignals: [...(learning.radioSignals ?? []), { kind, song }],
-    ytShare: move === 0 ? learning.ytShare : clampShare(learning.ytShare + move),
   };
   const used = session.used.includes(song.trackId) ? session.used : [...session.used, song.trackId];
   return { ...session, used };
