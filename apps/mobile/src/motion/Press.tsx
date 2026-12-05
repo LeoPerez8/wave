@@ -40,7 +40,6 @@ import {
 } from "@/overlay/overlay";
 import { useLongPressDelayMs } from "@/settings/longPressDelay";
 
-import { afterHeldMenuEntered } from "./heldMenu";
 import { cancelHeldTouch, holdTouch, moveHeldTouch, releaseHeldTouch } from "./heldTouch";
 import { measurePressed, type Measurable, type PressedPlace } from "./measureRect";
 import { opensOnlyMenu } from "./menuLongPress";
@@ -319,7 +318,6 @@ export function Press({
 
   // A long press that opened no menu lets the finger go again.
   const openedNothing = (request: number): void => {
-    restIntent.release();
     cancelLongPressTiming(key);
     menuPress.end(key);
     if (intent.cancel(request) && holding.current) {
@@ -370,11 +368,6 @@ export function Press({
       `request=${request} elapsed=${(performance.now() - touchAt.current).toFixed(1)}`,
     );
     if (request === null) return;
-    // A hold opens its menu instead of the screen the resting finger began to build. That screen
-    // is dropped once the menu has entered: dropping it now would change the navigator while the
-    // menu draws, and on a slow phone the finger lifts before its first frame (#1675).
-    restIntent.held();
-    afterHeldMenuEntered(key, restIntent.release);
     if (preparesMenu) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     if (intent.prepared(request)) {
       // Its handler ran during the hold: the card it prepared opens in place.

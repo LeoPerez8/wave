@@ -12,14 +12,8 @@ import { loadWithStubs, nativeStubs } from "../perf/renderHarness.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-const [{ Press }, { heldMenuEntered, heldMenusWaiting }, { pressedElement }] = await loadWithStubs<
-  [typeof import("./Press.tsx"), typeof import("./heldMenu.ts"), typeof import("./pressedRect.ts")]
->(
-  [
-    import.meta.resolve("./Press.tsx"),
-    import.meta.resolve("./heldMenu.ts"),
-    import.meta.resolve("./pressedRect.ts"),
-  ],
+const [{ Press }] = await loadWithStubs<[typeof import("./Press.tsx")]>(
+  [import.meta.resolve("./Press.tsx")],
   nativeStubs(),
 );
 
@@ -28,10 +22,7 @@ const [{ Press }, { heldMenuEntered, heldMenusWaiting }, { pressedElement }] = a
 beforeEach(() => mock.timers.enable({ apis: ["setTimeout"] }));
 afterEach(() => mock.timers.reset());
 
-const touch = (x: number, y: number) => ({
-  nativeEvent: { pageX: x, pageY: y, timestamp: 0 },
-  persist: () => {},
-});
+const touch = (x: number, y: number) => ({ nativeEvent: { pageX: x, pageY: y, timestamp: 0 } });
 const rest = () => act(() => mock.timers.tick(PREFETCH_ON_REST.restMs + 20));
 
 const mount = async (onIntent: () => (() => void) | void) => {
@@ -65,106 +56,6 @@ test("a finger resting still on a press starts its intent before the lift", asyn
     assert.equal(undone, 0, "the tap's push adopts what the rest built");
   } finally {
     await press.unmount();
-  }
-});
-
-test("a long press drops the screen its resting finger preloaded once its menu entered", async () => {
-  let preloads = 0;
-  let drops = 0;
-  let menus = 0;
-  let renderer: ReactTestRenderer | undefined;
-  await act(() => {
-    renderer = create(
-      createElement(
-        Press,
-        {
-          onPress: () => {},
-          onIntent: () => {
-            preloads += 1;
-            return () => (drops += 1);
-          },
-          onLongPress: () => {
-            menus += 1;
-            // Opening a card reads where the press sits: this handler opens one.
-            pressedElement();
-          },
-          preparesMenu: true,
-          delayLongPress: 500,
-        } as unknown as Parameters<typeof Press>[0],
-        createElement("text", null, "Playlist"),
-      ),
-    );
-  });
-  const pressable = () => renderer!.root.find((node) => (node.type as unknown) === "pressable");
-  try {
-    await act(() => pressable().props.onTouchStart(touch(100, 100)));
-    await rest();
-    assert.equal(preloads, 1, "the resting finger preloads the destination");
-    await act(() => mock.timers.tick(40));
-    await act(() => pressable().props.onLongPress(touch(100, 100)));
-    assert.equal(menus, 1, "the held row still opens its prepared menu");
-    assert.equal(drops, 0, "nothing changes the screens while the menu opens");
-    await act(() => pressable().props.onTouchEnd(touch(100, 100)));
-    assert.equal(drops, 0, "a slow menu still drawing after the lift is left alone");
-    const [held] = heldMenusWaiting();
-    await act(() => heldMenuEntered(held));
-    assert.equal(drops, 1, "the menu's entrance done, the preloaded destination goes");
-  } finally {
-    await act(() => renderer?.unmount());
-  }
-});
-
-test("a row that goes away mid-hold still drops the screen it preloaded", async () => {
-  let drops = 0;
-  let renderer: ReactTestRenderer | undefined;
-  await act(() => {
-    renderer = create(
-      createElement(
-        Press,
-        {
-          onPress: () => {},
-          onIntent: () => () => (drops += 1),
-          onLongPress: () => void pressedElement(),
-          delayLongPress: 500,
-        } as unknown as Parameters<typeof Press>[0],
-        createElement("text", null, "Album"),
-      ),
-    );
-  });
-  const pressable = () => renderer!.root.find((node) => (node.type as unknown) === "pressable");
-  await act(() => pressable().props.onTouchStart(touch(100, 100)));
-  await rest();
-  await act(() => pressable().props.onLongPress(touch(100, 100)));
-  assert.equal(drops, 0);
-  await act(() => renderer?.unmount());
-  assert.equal(drops, 1, "unmounting ends the hold");
-});
-
-test("a long press that opens no menu drops the preloaded screen at once", async () => {
-  let drops = 0;
-  let renderer: ReactTestRenderer | undefined;
-  await act(() => {
-    renderer = create(
-      createElement(
-        Press,
-        {
-          onPress: () => {},
-          onIntent: () => () => (drops += 1),
-          onLongPress: () => {},
-          delayLongPress: 500,
-        } as unknown as Parameters<typeof Press>[0],
-        createElement("text", null, "Tab"),
-      ),
-    );
-  });
-  const pressable = () => renderer!.root.find((node) => (node.type as unknown) === "pressable");
-  try {
-    await act(() => pressable().props.onTouchStart(touch(100, 100)));
-    await rest();
-    await act(() => pressable().props.onLongPress(touch(100, 100)));
-    assert.equal(drops, 1, "no menu to wait for");
-  } finally {
-    await act(() => renderer?.unmount());
   }
 });
 

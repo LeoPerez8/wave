@@ -6,9 +6,7 @@ import type { GestureResponderEvent } from "react-native";
  * What a press does with the finger resting on it: [onIntent] is called once the finger has
  * stayed within the touch slop for Core's `PREFETCH_ON_REST.restMs` from touch start (a scroll's
  * finger leaves it sooner), and may return what undoes it, called if a scroll then takes the
- * touch (#1603). A lift keeps what it did: the tap's own handler follows. A long press that engages
- * ([held]) sets it aside to undo once its menu has entered ([release]), so nothing changes the
- * screens while that menu opens (#1675).
+ * touch (#1603). A lift keeps what it did: the tap's own handler follows.
  */
 export type RestIntent = () => (() => void) | void;
 
@@ -27,13 +25,6 @@ export const useRestIntent = (onIntent: RestIntent | undefined) => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let down: TouchPoint | undefined;
     let undo: (() => void) | null = null;
-    // What a long press set aside, undone once its menu entered (or the press goes).
-    let afterHold: (() => void) | null = null;
-    const endHold = () => {
-      const pending = afterHold;
-      afterHold = null;
-      pending?.();
-    };
     const stop = () => {
       clearTimeout(timer);
       timer = undefined;
@@ -41,7 +32,6 @@ export const useRestIntent = (onIntent: RestIntent | undefined) => {
     return {
       touchStart: (event: GestureResponderEvent): void => {
         stop();
-        endHold();
         undo = null;
         if (latest.current === undefined) return;
         down = pointOf(event);
@@ -55,15 +45,9 @@ export const useRestIntent = (onIntent: RestIntent | undefined) => {
         const point = pointOf(event);
         if (point !== undefined && !restingStill(down, point)) stop();
       },
-      /** The finger lifted: what the rest did stays for the tap (a hold's waits for its menu). */
+      /** The finger lifted: what the rest did stays for the tap. */
       lifted: (): void => {
         stop();
-        undo = null;
-      },
-      /** A long press engaged: what the rest did is undone at [release], not before its menu. */
-      held: (): void => {
-        stop();
-        if (undo !== null) afterHold = undo;
         undo = null;
       },
       /** A scroll took the touch (or it was cancelled): what the rest did is undone. */
@@ -72,18 +56,10 @@ export const useRestIntent = (onIntent: RestIntent | undefined) => {
         const pending = undo;
         undo = null;
         pending?.();
-        endHold();
       },
-      /** The held press's menu entered, or it opened none: what the rest did is undone now. */
-      release: endHold,
       stop,
-      /** The press went away: a hold's undo still runs. */
-      gone: (): void => {
-        stop();
-        endHold();
-      },
     };
   });
-  useEffect(() => hold.gone, [hold]);
+  useEffect(() => hold.stop, [hold]);
   return hold;
 };
