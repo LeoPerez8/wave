@@ -123,6 +123,7 @@ export interface KotlinMethods extends KotlinDownloadMethods, KotlinRecognizeMet
       readonly discNumber: number | null;
       readonly year: number | null;
       readonly advisory: number | null;
+      readonly coverUrl: string | null;
     };
     readonly result: Readonly<Record<string, unknown>>;
   };

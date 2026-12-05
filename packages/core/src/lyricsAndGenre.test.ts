@@ -333,6 +333,24 @@ describe("pickDeezerTrack", () => {
     assert.equal(pickDeezerTrack({ ...clipse, artist: "Pusha T" }, candidates), null);
   });
 
+  test("a primary-artist match needs the song's length, since some band names split apart", () => {
+    const america = { title: "America", artist: "Simon & Garfunkel", album: null, durationMs: 0 };
+    const bySimon: GenreCandidate[] = [
+      {
+        trackId: 1,
+        title: "America",
+        artist: "Simon",
+        album: "Other",
+        albumId: 2,
+        durationMs: 200_000,
+        explicit: "clean",
+      },
+    ];
+    assert.equal(pickDeezerTrack(america, bySimon), null);
+    assert.equal(pickDeezerTrack({ ...america, durationMs: 215_000 }, bySimon), null);
+    assert.equal(pickDeezerTrack({ ...america, durationMs: 201_000 }, bySimon)?.trackId, 1);
+  });
+
   test("is the track that is the song, with its album", () => {
     assert.deepEqual(
       pickDeezerTrack(song, [track({ title: "Airbag", trackId: 7, albumId: 9 }), track()]),

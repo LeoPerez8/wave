@@ -97,7 +97,8 @@ class SongTagWriter {
     originalDate: String? = null,
     cover: ByteArray? = null,
   ): TagWriteReport {
-    val image = cover?.takeIf { it.isNotEmpty() }
+    // An image that isn't a JPEG, PNG, WebP or GIF isn't embedded: players couldn't show it.
+    val image = cover?.takeIf { CoverDownload.mimeTypeOf(it) != null }
     if (lyrics == null && genre == null && place.trackNumber == null && place.year == null && advisory == null && originalDate == null && image == null) {
       return TagWriteReport(LyricsDestination.NONE, TagDestination.NONE)
     }
@@ -193,7 +194,7 @@ class SongTagWriter {
       tag.setField(
         ArtworkFactory.getNew().apply {
           binaryData = it
-          mimeType = if (it.size >= 8 && it[0] == 0x89.toByte() && it[1] == 'P'.code.toByte()) "image/png" else "image/jpeg"
+          mimeType = CoverDownload.mimeTypeOf(it)
           pictureType = FRONT_COVER
         },
       )

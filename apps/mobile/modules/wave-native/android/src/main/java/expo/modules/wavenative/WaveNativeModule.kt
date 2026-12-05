@@ -35,7 +35,6 @@ import expo.modules.wavenative.artwork.ArtistPhotoStore
 import expo.modules.wavenative.artwork.ArtworkInfo
 import expo.modules.wavenative.artwork.ArtworkProvider
 import expo.modules.wavenative.artwork.ArtworkStore
-import expo.modules.wavenative.artwork.CoverDownload
 import expo.modules.wavenative.log.WaveLog
 import expo.modules.wavenative.artwork.MediumCoverBackfill
 import expo.modules.wavenative.download.AndroidMediaScans
@@ -78,6 +77,7 @@ import expo.modules.wavenative.tags.AudioTagReader
 import expo.modules.wavenative.tags.JAudioTaggerReader
 import expo.modules.wavenative.tags.LyricsDestination
 import expo.modules.wavenative.tags.MediaRetrieverTagReader
+import expo.modules.wavenative.tags.CoverDownload
 import expo.modules.wavenative.tags.SongTagWriter
 import expo.modules.wavenative.tags.TagDestination
 import expo.modules.wavenative.tags.TagWriteFailure

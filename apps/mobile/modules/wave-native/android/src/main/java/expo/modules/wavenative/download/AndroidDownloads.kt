@@ -7,7 +7,7 @@ import android.os.Looper
 import android.os.SystemClock
 import expo.modules.wavenative.artwork.AndroidArtworkProcessor
 import expo.modules.wavenative.artwork.ArtworkStore
-import expo.modules.wavenative.artwork.CoverDownload
+import expo.modules.wavenative.tags.CoverDownload
 import expo.modules.wavenative.log.AndroidMemory
 import expo.modules.wavenative.log.JsHeap
 import expo.modules.wavenative.log.LogUnits

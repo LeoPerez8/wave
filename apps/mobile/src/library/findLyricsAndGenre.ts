@@ -252,7 +252,7 @@ export const fixSongs = async (songs: readonly TaggableSong[]): Promise<void> =>
 
 /**
  * Fix Song on the songs in the Library missing lyrics, a genre, a track
- * number, a year or a checked explicit flag (Core's `songsToFix`), in the
+ * number, a year, a checked explicit flag or a cover (Core's `songsToFix`), in the
  * background. Does nothing while a run goes on.
  */
 export const startLibraryLookup = async (): Promise<void> => {

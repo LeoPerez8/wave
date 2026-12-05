@@ -251,6 +251,7 @@ export const lyricsLayer = (options: { readonly fetch?: typeof globalThis.fetch 
               discNumber: null,
               year: null,
               advisory: null,
+              coverUrl: null,
             }),
           );
           if ("failed" in report) throw new Error("The lyrics tag write failed");

@@ -325,8 +325,8 @@ export const writeFoundLyrics = (
 
 /**
  * Fix Song for one song: looks up what it lacks and writes only that (Core's
- * `missingTags`), never replacing lyrics, a genre, a track number, a year or
- * an explicit flag it has. A song with nothing missing (Core's `canFixSong`) makes no request. A
+ * `missingTags`), never replacing lyrics, a genre, a track number, a year, an
+ * explicit flag or a cover it has. A song with nothing missing (Core's `canFixSong`) makes no request. A
  * failure is an outcome (the file is left as it was; a failed write is logged
  * with the song's [origin]); only `LookupsOff` fails.
  */

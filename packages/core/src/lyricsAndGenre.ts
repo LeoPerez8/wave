@@ -73,15 +73,31 @@ const artistName = (artist: string): string => {
 /** The first artist [credit] names, as matching compares it ("Clipse, Pusha T & Malice" is "clipse"). */
 const primaryArtistName = (credit: string): string => artistName(splitCredit(credit)[0] ?? credit);
 
-/**
- * Whether a result's title and artist are [song]'s: the same credit, or the
- * same primary artist, since services credit a song by several artists
- * differently ("Clipse, Pusha T & Malice" on the file, "Clipse" on Deezer).
- */
+/** Whether a result's title and artist are [song]'s. */
 export const isSameSong = (song: SongLookup, title: string, artist: string): boolean =>
+  titleName(title) === titleName(song.title) && artistName(artist) === artistName(song.artist);
+
+/** How close a primary-artist match's length must be: as close as lyrics must be. */
+const PRIMARY_ARTIST_LENGTH_MS = 2000;
+
+/**
+ * Whether a result is [song] by its title and primary artist alone, since
+ * services credit a song by several artists differently ("Clipse, Pusha T &
+ * Malice" on the file, "Clipse" on Deezer). A credit split without the
+ * Library's known names cuts some band names apart ("Simon & Garfunkel" is
+ * "Simon"), so the lengths must be known and agree too.
+ */
+const isSameSongByPrimaryArtist = (
+  song: SongLookup,
+  title: string,
+  artist: string,
+  durationMs: number,
+): boolean =>
   titleName(title) === titleName(song.title) &&
-  (artistName(artist) === artistName(song.artist) ||
-    primaryArtistName(artist) === primaryArtistName(song.artist));
+  primaryArtistName(artist) === primaryArtistName(song.artist) &&
+  song.durationMs > 0 &&
+  durationMs > 0 &&
+  Math.abs(song.durationMs - durationMs) <= PRIMARY_ARTIST_LENGTH_MS;
 
 /** Whether a result is from [song]'s album. */
 const isSameAlbum = (song: SongLookup, album: string | null): boolean =>
@@ -259,8 +275,10 @@ export interface DeezerMatch {
 
 /**
  * The Deezer track that is [song], or null without a confident match: a track
- * with the song's title and artist, preferring one on the song's own album,
- * then the closest length. Its album's genre is the song's.
+ * with the song's title and artist (or its primary artist, at the song's
+ * length: `isSameSongByPrimaryArtist`), preferring one on the song's own
+ * album, then the whole credit, then the closest length. Its album's genre
+ * is the song's.
  */
 export const pickDeezerTrack = (
   song: SongLookup,
@@ -268,9 +286,14 @@ export const pickDeezerTrack = (
 ): DeezerMatch | null => {
   let best: { match: DeezerMatch; rank: readonly number[] } | null = null;
   for (const candidate of candidates) {
-    if (!isSameSong(song, candidate.title, candidate.artist)) continue;
+    const sameCredit = isSameSong(song, candidate.title, candidate.artist);
+    if (
+      !sameCredit &&
+      !isSameSongByPrimaryArtist(song, candidate.title, candidate.artist, candidate.durationMs)
+    )
+      continue;
     const onSongsAlbum = isSameAlbum(song, candidate.album);
-    const rank = [onSongsAlbum ? 0 : 1, lengthGap(song, candidate.durationMs)];
+    const rank = [onSongsAlbum ? 0 : 1, sameCredit ? 0 : 1, lengthGap(song, candidate.durationMs)];
     if (best === null || isBetter(rank, best.rank)) {
       const { trackId, albumId, explicit, coverUrl } = candidate;
       const cover = coverUrl === undefined ? {} : { coverUrl };
@@ -583,7 +606,8 @@ const lacksCover = (song: IndexedTags): boolean =>
 
 /**
  * Whether Fix Song can do something for [song]: it lacks lyrics, a genre, a
- * track number, a year or a checked explicit flag. Only such songs offer it,
+ * track number, a year, a checked explicit flag or a cover (only when the
+ * caller gives its `thumbPath`). Only such songs offer it,
  * and only they are fixed.
  */
 export const canFixSong = (song: IndexedTags): boolean =>

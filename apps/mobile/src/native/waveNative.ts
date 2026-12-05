@@ -328,9 +328,10 @@ declare class WaveNativeModule extends NativeModule<WaveNativeEvents> {
    * Writes found lyrics (LRC or plain text) and genre into a song's file,
    * replacing what's there, and fills in its track number (with `discNumber`),
    * year and advisory tag (Core's `advisoryTag`: 1 explicit, 0 clean), keeping
-   * any the file has, and embeds the image at `coverUrl` as its front cover
-   * when it has none (fetched natively; one that can't be fetched counts as
-   * not found); null leaves a field alone. A format Wave can't write
+   * any the file has, and the image at `coverUrl` as its front cover, kept
+   * too when the file has one (fetched natively; one that can't be fetched,
+   * or isn't a JPEG, PNG, WebP or GIF, counts as not found); null leaves a
+   * field alone. A format Wave can't write
    * tags to gets the lyrics in a sidecar `.lrc` and nothing else. A file that
    * can't be written resolves `{ failed }`: which step failed, why, and the
    * file as it was then.
