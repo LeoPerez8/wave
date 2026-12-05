@@ -53,6 +53,7 @@ import { useYtMusicEnabled } from "@/settings/ytMusic";
 
 import { Background, useBackgroundColors, type GroundColors } from "./Background";
 import { CloseHandle } from "./CloseHandle";
+import { useClosedFollow } from "./closedFollow";
 import { NowPlayingSelectionChrome } from "./NowPlayingSelectionChrome";
 import { DismissArea } from "./DismissArea";
 import {
@@ -105,6 +106,14 @@ export type NowPlayingView = "player" | "lyrics";
 
 type Item = NonNullable<PlaybackState["item"]>;
 
+/** What the player view shows of the playing song. */
+type PlayerSong = {
+  item: Item;
+  details: TrackDetails | null;
+  playing: boolean;
+  trackId: string | null;
+};
+
 /**
  * The Queue screen: what's playing in the drag-to-dismiss area, then the
  * list, at the page's full height. Once shown it stays mounted, hidden
@@ -145,22 +154,20 @@ const PLAYER_AREA = { flex: 1, paddingTop: CELL } as const;
  * The player view. It stays mounted, hidden (`Activity`) while the Queue or
  * Lyrics shows or Related covers it, so coming back to it draws the artwork straight away; hidden,
  * it follows nothing (links, the route, the star). While Now Playing is
- * closed it shows (out of sight) and follows the playing track, so an open's
- * first frame is right.
+ * closed it shows (out of sight) and follows the playing track a render
+ * behind (`useClosedFollow`), so a song change's own commit leaves it out
+ * (#1547) and an open's first frame is still right.
  */
-const PlayerPane = memo(function PlayerPane({
-  item,
-  details,
-  playing,
-}: {
-  item: Item;
-  details: TrackDetails | null;
-  playing: boolean;
-}) {
+const PlayerPane = memo(function PlayerPane({ song }: { song: PlayerSong }) {
   return (
     <RelatedRiseArea style={{ flex: 1 }}>
       <DismissArea style={PLAYER_AREA}>
-        <PlayerView item={item} details={details} playing={playing} />
+        <PlayerView
+          item={song.item}
+          details={song.details}
+          playing={song.playing}
+          trackId={song.trackId}
+        />
       </DismissArea>
     </RelatedRiseArea>
   );
@@ -250,6 +257,12 @@ export function NowPlayingSheet() {
   const settled = useNowPlayingSettled();
   usePreparePlayingSong(songTarget, shown, settled);
   const palette = useNowPlayingPalette(trackId, details);
+  // Closed, the player follows the song a render behind: a song change commits without it.
+  const liveSong = useMemo<PlayerSong | null>(
+    () => (item === null ? null : { item, details, playing, trackId }),
+    [item, details, playing, trackId],
+  );
+  const playerSong = useClosedFollow(liveSong, shown);
   const [view, setView] = useState<NowPlayingView>("player");
   const ytMusic = useYtMusicEnabled();
   const showPlayer = useCallback(() => setView("player"), []);
@@ -551,12 +564,14 @@ export function NowPlayingSheet() {
                         />
                       </Activity>
                     )}
-                    <Activity
-                      mode={view === "player" && playerPageInSight ? "visible" : "hidden"}
-                      name="Player"
-                    >
-                      <PlayerPane item={item} details={details} playing={playing} />
-                    </Activity>
+                    {playerSong !== null && (
+                      <Activity
+                        mode={view === "player" && playerPageInSight ? "visible" : "hidden"}
+                        name="Player"
+                      >
+                        <PlayerPane song={playerSong} />
+                      </Activity>
+                    )}
                   </>
                 )}
               </View>
