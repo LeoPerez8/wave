@@ -134,6 +134,14 @@ Signs this session out. `204`, no body. The account's other sessions stay signed
 Signs out everywhere: ends every session of the account, this one included. `204`, no body.
 Other accounts' sessions stay.
 
+### `GET /v1/update-pass`
+
+A session-authenticated request for an over-the-air update pass. It uses the normal sync
+authentication and request limits. The response contains `pass` and `expiresAt` (UTC milliseconds
+since the Unix epoch). The Ed25519-signed pass carries only the expiry, rounded to a UTC midnight
+about 30 days away. With no usable signing key, the response is `200` with `{"pass":null}`.
+Both responses use `Cache-Control: no-store`.
+
 ### `POST /v1/push`
 
 Changed rows in, by table. Every table is optional.
@@ -803,8 +811,39 @@ invocation logs off):
 | `ALLOWED_EMAILS`             | secret | optional: emails that may sign in, separated by commas                      |
 | `GENIUS_ACCESS_TOKEN`        | secret | Genius's client access token, for the Genius routes                         |
 | `TICKETMASTER_API_KEY`       | secret | Ticketmaster Discovery's API key, for the Ticketmaster routes               |
+| `UPDATE_PASS_SIGNING_KEY`    | secret | optional Ed25519 PKCS#8 private key for update passes, as PEM or base64     |
 | `CLOUDFLARE_ACCOUNT_ID`      | secret | optional, for the usage watch: the Cloudflare account id                    |
 | `CLOUDFLARE_ANALYTICS_TOKEN` | secret | optional, for the usage watch: a token with only Account Analytics Read     |
+
+### Update pass key
+
+The update pass (`GET /v1/update-pass`, `docs/spec.md` › Build and CI) is signed with an Ed25519
+key that only this Worker holds, as the secret `UPDATE_PASS_SIGNING_KEY`. The update Worker holds
+the matching public key, `UPDATE_PASS_PUBLIC_KEYS`, and never calls this one. Neither key is an
+`EXPO_PUBLIC_*` variable, a CI secret or a file in the repo, and CI keeps signing update manifests
+and APK metadata with `UPDATES_SIGNING_KEY` as before. Without the secret the route answers
+`{"pass":null}`, phones keep no pass, and nothing else changes.
+
+Generate the pair once on the owner's machine, outside the repo, set each half and delete the
+private one's file:
+
+```sh
+cd "$(mktemp -d)"
+node -e "
+const { generateKeyPairSync } = require('node:crypto');
+const { writeFileSync } = require('node:fs');
+const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+writeFileSync('signing.txt', privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64'));
+writeFileSync('public.txt', publicKey.export({ type: 'spki', format: 'der' }).toString('base64'));"
+pnpm --dir <repo>/apps/sync exec wrangler secret put UPDATE_PASS_SIGNING_KEY < signing.txt
+pnpm --dir <repo>/apps/updates exec wrangler secret put UPDATE_PASS_PUBLIC_KEYS < public.txt
+rm signing.txt
+```
+
+Both take PEM too. The public key isn't secret; it is set with `wrangler secret put` so that a
+`wrangler deploy` never drops it. Deploy sync, then updates, then let the app release go out; the
+order and the switch that turns enforcement on are in [the update Worker's
+rollout](../updates/README.md#rollout).
 
 ### Soulseek keys
 

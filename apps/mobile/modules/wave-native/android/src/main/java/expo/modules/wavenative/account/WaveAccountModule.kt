@@ -63,7 +63,7 @@ class WaveAccountModule : Module() {
 
     /**
      * `POST /v1/push`, `GET /v1/pull?since=…` or another request `WaveAccountClient.request`
-     * takes (a collaborative playlist's among them), with the session; `{ status, body }`.
+     * takes (a collaborative playlist's or the update pass among them), with the session; `{ status, body }`.
      */
     AsyncFunction("request") Coroutine { method: String, path: String, body: String? ->
       coded { withContext(Dispatchers.IO) { owner.client.request(method, path, body).toMap() } }

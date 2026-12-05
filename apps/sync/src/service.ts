@@ -14,6 +14,8 @@ import {
   accountPhotoUrl,
   catalogueOf,
   geniusUpstreamUrl,
+  importUpdatePassSigningKey,
+  issueUpdatePass,
   resolveAppLanguage,
   sha256Hex,
   ticketmasterUpstreamUrl,
@@ -79,6 +81,8 @@ export interface ProviderAccess {
 
 export interface SyncServiceOptions {
   readonly db: Client;
+  /** The sync Worker's Ed25519 private key for update passes. */
+  readonly updatePassSigningKey?: string;
   /** Counts every request by address (`maxRequestsPerAddressPerMinute`). */
   readonly addressLimiter: RateLimiter;
   /** Counts failed session lookups by address (`maxFailedLookupsPerAddressPerMinute`). */
@@ -595,6 +599,20 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
     async (context) =>
       route(context, await authenticate(context));
 
+  const updatePass = withSession(async () => {
+    const headers = { "cache-control": "no-store" };
+    const secret = options.updatePassSigningKey?.trim();
+    if (secret) {
+      try {
+        const key = await importUpdatePassSigningKey(secret);
+        return json(await issueUpdatePass(key, now()), 200, headers);
+      } catch {
+        log("sync service: update pass signing failed");
+      }
+    }
+    return json({ pass: null }, 200, headers);
+  });
+
   const endSession = withSession(async (_context, session) => {
     await db.execute({
       sql: "DELETE FROM sessions WHERE token_hash = ?",
@@ -1058,6 +1076,7 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
     "DELETE /v1/sessions": endAllSessions,
     "POST /v1/push": pushChanges,
     "GET /v1/pull": pullChanges,
+    "GET /v1/update-pass": updatePass,
     "DELETE /v1/account": removeAccount,
     "PUT /v1/account/name": putAccountName,
     "POST /v1/collaboration": makeCollaborative,

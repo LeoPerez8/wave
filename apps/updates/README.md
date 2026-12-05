@@ -2,8 +2,7 @@
 
 `apps/updates` delivers Wave's over-the-air JS updates: a Cloudflare Worker that answers the
 [`expo-updates` protocol](https://docs.expo.dev/technical-specs/expo-updates-1/) from an R2
-bucket. It's separate from the sync service, so a bad sync deploy can't take down the path that
-delivers its fix, and it needs no account or sign-in. See "Build and CI" in `docs/spec.md`.
+bucket. It verifies update passes locally with a public key. See "Build and CI" in `docs/spec.md`.
 
 | File                       | What it holds                                                    |
 | -------------------------- | ---------------------------------------------------------------- |
@@ -24,7 +23,7 @@ delivers its fix, and it needs no account or sign-in. See "Build and CI" in `doc
 
 ### `GET /v1/manifest`
 
-The check `expo-updates` makes at launch, with its headers `expo-protocol-version: 1`,
+The check Wave runs through `expo-updates`, with its headers `expo-protocol-version: 1`,
 `expo-platform: android`, `expo-channel-name` (`ti` or `main`), `expo-runtime-version` and
 `expo-current-update-id`.
 
@@ -33,13 +32,14 @@ runtime version and the phone isn't on it. `204` when there's nothing new. `400`
 platform, protocol or channel.
 
 An APK with the certificate also sends `expo-expect-signature`, and rejects an answer whose
-signature is missing or isn't from CI's key. The Worker holds no key: the publish script signs the
-manifest with its asset URLs at `UPDATES_ORIGIN` (`src/layout.ts`), and the Worker serves those
-exact bytes from any host. Changing the Worker's address takes a new publish as well as a new APK.
+signature is missing or isn't from CI's key. The publish script signs the manifest with all
+bundle and asset URLs at Wave's HTTPS `UPDATES_ORIGIN` (`src/layout.ts`). The Worker serves
+the signed bytes as published. Changing the Worker's address takes a new publish and a new APK.
 
 ### `GET /v1/assets/<sha256 hex>`
 
-A bundle or asset, named by its content and cached for good. `404` when there's none.
+A bundle or asset, named by its content. `404` when there's none. Public responses use immutable
+caching. When a pass grants access or enforcement is active, asset responses use `private, no-store`.
 
 ### `GET /v1/notes?channel=<ti|main>[&from=<version>][&to=<version>]`
 
@@ -113,8 +113,8 @@ Without the key, `publish-apk.ts` logs that it skipped and the release goes on.
 
 ## Limits
 
-Each client address gets a number of answers per route and UTC day, each route counted on its
-own:
+Requests without a valid update pass use these limits. Each route counts answers per client address
+and UTC day.
 
 | Route                 | Answers a day               | Past it                             |
 | --------------------- | --------------------------- | ----------------------------------- |
@@ -151,9 +151,51 @@ The counts live in `RequestCounts`, a SQLite-backed Durable Object per address, 
 migration in `wrangler.toml`. Workers Free allows it, and `wrangler deploy` creates it, so there's
 nothing to set up first. A refused request writes nothing, and each object deletes its counts
 when its day ends. An isolate remembers whom it refused today and refuses them again without
-asking. When the counts can't be reached, the Worker answers anyway and writes that the count
-failed to its console (`wrangler tail`; the Worker keeps no logs): what it serves is public and
-signed, so an outage of the counts mustn't stop updates.
+asking. When the counts can't be reached, the Worker answers requests that reach the limiter
+and logs the failure to its console (`wrangler tail`). Pass checks happen before the limiter.
+
+## Update passes
+
+The sync Worker issues the signed pass to an authenticated Wave session. The pass carries an
+expiry of about 30 days and contains no account data. Clients send it in `wave-update-pass`.
+Verification uses the sync Worker's Ed25519 public key. A valid pass skips the address limits
+on all four routes, including the per-asset limit. Android sends the header on the manifest and
+asset requests. The manifest extensions contain no pass.
+
+With enforcement off, a missing, invalid or expired pass gets the address limits above. Set
+`REQUIRE_UPDATE_PASS` to `true` to require a pass for OTA delivery. Without a valid pass,
+`/v1/manifest` answers `204` with no `retry-after`, and `/v1/assets/*` answers `403`.
+Notes and compatibility APK metadata still use their public address limits. If enforcement is
+requested with missing or invalid verification keys, the Worker logs the configuration problem
+and uses the address limits on all four routes. The log contains no pass or key material.
+
+### Rollout
+
+Nothing changes for any phone until step 4, which is the owner's decision. Every installed APK,
+old or new, keeps getting updates as before under the address limits; an APK from before the pass
+never sends one and needs nothing.
+
+1. **Sync.** Set `UPDATE_PASS_SIGNING_KEY` and deploy it (`pnpm --filter @wave/sync run deploy`).
+   How to make the key pair: [the sync README](../sync/README.md#update-pass-key). Check that
+   `GET /v1/update-pass` with a session answers a pass, and without one `401`.
+2. **Updates.** Set `UPDATE_PASS_PUBLIC_KEYS` (`wrangler secret put`, as there) and deploy it
+   (`pnpm --filter @wave/updates run deploy`), leaving `REQUIRE_UPDATE_PASS` unset. Check that
+   `/v1/manifest`, `/v1/assets/<hash>`, `/v1/apk` and `/v1/notes` answer as before.
+3. **App.** The release from the push to `main` (a full build, as the APK's account module and
+   update headers change) is the first APK that asks for a pass and sends it. Once it is
+   installed, a signed-in phone's checks skip the limits.
+4. **Enforcement, only when the owner says so.** After current phones have a compatible APK,
+   `wrangler secret put REQUIRE_UPDATE_PASS` with the value `true`, from `apps/updates`. A phone
+   without a pass then gets no over-the-air update (`204` and `403`) but still finds and installs
+   new APKs through `/v1/apk`. `wrangler secret delete REQUIRE_UPDATE_PASS` turns it off again.
+   Phones keep assets they already downloaded.
+
+`keep_vars` in `wrangler.toml` keeps any of these set as a plain variable in the dashboard across
+a deploy as well.
+
+For key rotation, deploy both public keys in `UPDATE_PASS_PUBLIC_KEYS` (comma-separated), then
+replace the sync signing key. Keep the old public key until passes issued under it expire (31 days
+at most). The private key stays in the sync Worker, out of CI, the APK and the update Worker.
 
 ## What R2 holds
 
