@@ -10,7 +10,8 @@ describe("Library shelf", () => {
 
   test("the card offers the catalogue's shelves by their Home titles, then None", () => {
     assert.deepEqual(LIBRARY_SHELF_CHOICES, [
-      { shelf: "discover", label: "Discover" },
+      { shelf: "magic-queue", label: "Magic Queue" },
+      { shelf: "artist-mixes", label: "Artist mixes" },
       { shelf: "recently-added", label: "Recently added" },
       { shelf: "recently-played", label: "Recently played" },
       { shelf: "most-played-albums", label: "Most played albums" },
@@ -26,9 +27,10 @@ describe("Library shelf", () => {
     }
   });
 
-  test("Artist mixes, or Discover mixes before it, picked before Discover held them, reads as Discover", () => {
-    assert.equal(parseLibraryShelf("artist-mixes"), "discover");
-    assert.equal(parseLibraryShelf("discover-mixes"), "discover");
+  test("the old Discover shelf becomes Magic Queue, and old Discover mixes become Artist mixes", () => {
+    assert.equal(parseLibraryShelf("discover"), "magic-queue");
+    assert.equal(parseLibraryShelf("discover-mixes"), "artist-mixes");
+    assert.equal(parseLibraryShelf("artist-mixes"), "artist-mixes");
   });
 
   test("anything else stored (junk, a section that isn't a shelf, one this Wave doesn't know) is Recently added", () => {

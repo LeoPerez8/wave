@@ -1,4 +1,5 @@
 import type { HomeSectionId } from "../homeSections.ts";
+import { plural } from "../plural.ts";
 
 /** Home: its title's button, section titles, empty states and edit mode. */
 export const homeEn = {
@@ -54,7 +55,7 @@ export const homeEn = {
     edit: "Edit",
     selection: (names: readonly string[], more: number) =>
       names.length === 0 && more > 0
-        ? `${more} selections`
+        ? `${more} ${plural("en", more, { one: "selection", other: "selections" })}`
         : names.join(", ") + (more > 0 ? ` and ${more} more` : ""),
   },
   /** Home's menu (the title's ⋯ and long press) and its Discover sliders entry (#1696). */

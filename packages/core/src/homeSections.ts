@@ -256,23 +256,14 @@ export const parseHomeArrangement = (
 const isSectionId = (value: unknown): value is HomeSectionId =>
   HOME_SECTIONS.some(({ id }) => id === value);
 
-/** Ids of sections Discover's rows were, and Discover mixes (Artist mixes before it was renamed). */
-const DISCOVER_ONCE: ReadonlySet<string> = new Set([
-  "discover",
-  "magic-queue",
-  "artist-mixes",
-  "genre-mixes",
-  "discover-mixes",
-]);
-
 /**
- * The section a stored id names, by its id today, or null: one of the
- * sections that became Discover's rows names Discover. For a pick of one
- * section (the Library's shelf); a Home arrangement leaves those ids out,
- * so Discover joins it on top.
+ * The section a stored id names today, or null. A Library shelf stored as
+ * Discover follows the row that replaced that section, Magic Queue. Earlier
+ * Artist mixes shelf ids keep naming Artist mixes.
  */
 export const storedHomeSectionId = (value: unknown): HomeSectionId | null => {
-  if (typeof value === "string" && DISCOVER_ONCE.has(value)) return "discover";
+  if (value === "discover") return "magic-queue";
+  if (value === "discover-mixes") return "artist-mixes";
   const id = currentSectionId(value);
   return isSectionId(id) ? id : null;
 };
