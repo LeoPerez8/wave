@@ -5,6 +5,7 @@
 import {
   discoverMixCaption,
   isSliderStep,
+  readDiscoverMixLevel,
   ytTrackId,
   type YtAlbumSong,
   type YtArtistAlbum,
@@ -86,7 +87,12 @@ const rows = (songs: readonly YtAlbumSong[]): Page<BrowseRow> => {
 const discoverSettings = (value: unknown): value is DiscoverSettings => {
   if (typeof value !== "object" || value === null) return false;
   const { level, faithfulness, popularity } = value as Record<string, unknown>;
-  return isSliderStep(level) && isSliderStep(faithfulness) && isSliderStep(popularity);
+  return (
+    typeof level === "number" &&
+    readDiscoverMixLevel(String(level)) === level &&
+    isSliderStep(faithfulness) &&
+    isSliderStep(popularity)
+  );
 };
 
 export const createYtFeatureHandlers = (

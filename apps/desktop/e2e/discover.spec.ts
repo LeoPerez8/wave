@@ -61,7 +61,7 @@ test("Home groups Discover's rows in the phone's order, plays a Genre mix from i
     const newMusic = card.getByRole("slider", { name: text.discover.newMusic });
     await expect(newMusic).toHaveValue("3");
     await expect(newMusic).toBeFocused();
-    await expect(card.getByRole("slider", { name: text.discover.genreFaithfulness })).toBeVisible();
+    await expect(card.getByRole("slider", { name: text.dj.artistVariety })).toBeVisible();
     await expect(card.getByRole("slider", { name: text.discover.popularity })).toBeVisible();
     await newMusic.press("End");
     await expect(newMusic).toHaveValue("5");

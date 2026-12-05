@@ -1,9 +1,9 @@
 /**
- * Discover's level card (docs/spec.md, Editable Home): New music, Genre faithfulness and
- * Popularity, one set for the Magic Queue, Artist mixes and Genre mixes, kept on this computer.
+ * The recommendations card (docs/spec.md, Editable Home): New music, Artist variety and
+ * Popularity, one set for the Magic Queue and Artist mixes, kept on this computer.
  * A move applies at once: main re-blends and re-ranks the day's mixes from the radios it read.
  */
-import { discoverLevelLabel, sliderStep, type MixSliderStep } from "@wave/core";
+import { discoverLevelLabel, discoverLevelStep, sliderStep } from "@wave/core";
 import {
   useCallback,
   useEffect,
@@ -23,24 +23,37 @@ type Slider = keyof DiscoverSettings;
 const SLIDERS: readonly {
   readonly key: Slider;
   readonly label: () => string;
-  readonly step: (value: MixSliderStep) => string;
+  /** New music starts at 0% new (#1753); the ranking sliders are steps 1 to 5. */
+  readonly min: 0 | 1;
+  /** [value] as this slider's step: what is saved and shown. */
+  readonly snap: (value: number) => number;
+  readonly step: (value: number) => string;
 }[] = [
   {
     key: "level",
     label: () => text.discover.newMusic,
-    step: (value) => discoverLevelLabel(value, text),
+    min: 0,
+    snap: discoverLevelStep,
+    step: (value) => discoverLevelLabel(discoverLevelStep(value), text),
   },
   {
     key: "faithfulness",
-    label: () => text.discover.genreFaithfulness,
-    step: (value) => text.discover.faithfulnessSteps[value],
+    label: () => text.dj.artistVariety,
+    min: 1,
+    snap: sliderStep,
+    step: (value) => text.dj.varietySteps[VARIETY[sliderStep(value) - 1]!],
   },
   {
     key: "popularity",
     label: () => text.discover.popularity,
-    step: (value) => text.discover.popularitySteps[value],
+    min: 1,
+    snap: sliderStep,
+    step: (value) => text.discover.popularitySteps[sliderStep(value)],
   },
 ];
+
+/** Artist variety's five steps, left to right, as the catalogue names them. */
+const VARIETY = ["low", "close", "medium", "wide", "high"] as const;
 
 /** The card, beside [at]; Esc or a click outside closes it and focus goes back to the icon. */
 function DiscoverCard({
@@ -70,9 +83,9 @@ function DiscoverCard({
   useLayoutEffect(() => {
     if (loaded) card.current?.querySelector<HTMLElement>("input")?.focus();
   }, [loaded]);
-  const change = (key: Slider, value: number) => {
+  const change = (key: Slider, value: number, snap: (value: number) => number) => {
     if (settings === undefined) return;
-    const next = { ...settings, [key]: sliderStep(value) };
+    const next = { ...settings, [key]: snap(value) };
     setSettings(next);
     void window.wave.discover.setSettings(next).then(onChanged, () => {});
   };
@@ -96,7 +109,7 @@ function DiscoverCard({
       >
         <h2 id="discover-card-title">{text.home.sections.discover}</h2>
         {settings !== undefined &&
-          SLIDERS.map(({ key: id, label, step }) => (
+          SLIDERS.map(({ key: id, label, min, snap, step }) => (
             <div key={id} className="discover-slider">
               <label htmlFor={`discover-${id}`}>{label()}</label>
               <output htmlFor={`discover-${id}`} className="secondary">
@@ -105,15 +118,15 @@ function DiscoverCard({
               <input
                 id={`discover-${id}`}
                 type="range"
-                min={1}
+                min={min}
                 max={5}
                 step={1}
                 value={settings[id]}
                 aria-valuetext={step(settings[id])}
-                onChange={(event) => change(id, Number(event.target.value))}
+                onChange={(event) => change(id, Number(event.target.value), snap)}
               />
               {id === "faithfulness" && (
-                <p className="discover-note secondary">{text.discover.faithfulnessNote}</p>
+                <p className="discover-note secondary">{text.dj.varietyNotes}</p>
               )}
             </div>
           ))}
