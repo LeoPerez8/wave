@@ -284,6 +284,8 @@ The canvas is close, not exact. Judge these on a phone:
   retry state in a local build.
 - **Performance.** Speed on the canvas means nothing about the phones. Measure on the Xiaomi
   (`docs/agents/weak-phone.md`).
+- **Settings insets.** The canvas places the Disliked songs empty state and Downloads content flush
+  to the left edge; trust the 24 dp inset shown on Android.
 
 ## Text
 
