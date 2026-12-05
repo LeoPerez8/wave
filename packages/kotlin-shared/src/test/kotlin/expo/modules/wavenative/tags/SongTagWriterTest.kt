@@ -94,6 +94,40 @@ class SongTagWriterTest {
   }
 
   @Test
+  fun embedsACoverInAFileWithoutOne() {
+    val file = copyOf("untagged.mp3")
+    check(reader.read(file).artwork == null) { "the fixture has no cover" }
+    val audioBefore = AudioPayload.of(file)
+
+    val report = writer.write(file, lyrics = null, genre = null, cover = Fixtures.cover())
+
+    assertEquals(TagWriteReport(LyricsDestination.NONE, TagDestination.NONE, cover = TagDestination.TAGS), report)
+    assertArrayEquals(Fixtures.cover(), reader.read(file).artwork)
+    assertArrayEquals(audioBefore, AudioPayload.of(file))
+  }
+
+  @Test
+  fun keepsTheCoverAFileHas() {
+    val file = copyOf("untagged.mp3")
+    writer.write(file, lyrics = null, genre = null, cover = Fixtures.cover())
+    val before = file.readBytes()
+
+    val report = writer.write(file, lyrics = null, genre = null, cover = Fixtures.cover().reversedArray())
+
+    assertEquals(TagWriteReport(LyricsDestination.NONE, TagDestination.NONE), report)
+    assertArrayEquals(before, file.readBytes())
+  }
+
+  @Test
+  fun aCoverIsNotWrittenToAFormatWithoutTagWriting() {
+    val file = copyOf("tagged.opus")
+    val before = file.readBytes()
+    val report = writer.write(file, lyrics = null, genre = null, cover = Fixtures.cover())
+    assertEquals(TagDestination.NOT_WRITTEN, report.cover)
+    assertArrayEquals(before, file.readBytes())
+  }
+
+  @Test
   fun leavesTheFileAloneWhenNothingWasFound() {
     val file = copyOf("tagged.mp3")
     val before = file.readBytes()

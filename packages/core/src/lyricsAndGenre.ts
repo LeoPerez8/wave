@@ -1,6 +1,6 @@
 /**
  * Fix Song: finding what a song lacks of its lyrics (LRCLIB), genre, track
- * number, year and explicit flag (Deezer) online. Which songs it's for, what is asked and
+ * number, year, explicit flag and cover (Deezer) online. Which songs it's for, what is asked and
  * sent, which result is the song, what is written and how a run went.
  * Fetching and writing the tags live in the app and the native module.
  */
@@ -8,6 +8,7 @@
 import { en, type Catalogue } from "./catalogueEn.ts";
 import { artistPhotoName, artistPhotoQuery } from "./artistPhoto.ts";
 import type { ExplicitFlag } from "./explicit.ts";
+import { splitCredit } from "./credits.ts";
 import { UNKNOWN_ALBUM } from "./library.ts";
 
 /** What a lookup sends about a song: nothing else leaves the phone. */
@@ -69,9 +70,18 @@ const artistName = (artist: string): string => {
   return artistPhotoName(artistPhotoName(bare) === "" ? artist : bare);
 };
 
-/** Whether a result's title and artist are [song]'s. */
+/** The first artist [credit] names, as matching compares it ("Clipse, Pusha T & Malice" is "clipse"). */
+const primaryArtistName = (credit: string): string => artistName(splitCredit(credit)[0] ?? credit);
+
+/**
+ * Whether a result's title and artist are [song]'s: the same credit, or the
+ * same primary artist, since services credit a song by several artists
+ * differently ("Clipse, Pusha T & Malice" on the file, "Clipse" on Deezer).
+ */
 export const isSameSong = (song: SongLookup, title: string, artist: string): boolean =>
-  titleName(title) === titleName(song.title) && artistName(artist) === artistName(song.artist);
+  titleName(title) === titleName(song.title) &&
+  (artistName(artist) === artistName(song.artist) ||
+    primaryArtistName(artist) === primaryArtistName(song.artist));
 
 /** Whether a result is from [song]'s album. */
 const isSameAlbum = (song: SongLookup, album: string | null): boolean =>
@@ -182,7 +192,13 @@ export interface GenreCandidate {
   readonly durationMs: number;
   /** Deezer's `explicit_lyrics`; unknown when the response doesn't say. */
   readonly explicit: ExplicitFlag;
+  /** Its album's cover (Deezer's 1000 px `cover_xl`, else `cover_big`), when the response gives one. */
+  readonly coverUrl?: string;
 }
+
+/** A Deezer album's cover from a search result's album: its largest, when there is one. */
+const albumCover = (album: Record<string, unknown>): string | null =>
+  text(album.cover_xl) ?? text(album.cover_big);
 
 /**
  * Deezer's open track search (no account or key) for [song], by artist and
@@ -202,6 +218,7 @@ export const deezerTrackCandidates = (response: unknown): GenreCandidate[] | nul
     if (!isRecord(artist) || typeof artist.name !== "string") return [];
     if (!isRecord(album) || typeof album.id !== "number" || typeof album.title !== "string")
       return [];
+    const coverUrl = albumCover(album);
     return [
       {
         trackId: track.id,
@@ -216,6 +233,7 @@ export const deezerTrackCandidates = (response: unknown): GenreCandidate[] | nul
               ? "explicit"
               : "clean"
             : "unknown",
+        ...(coverUrl === null ? {} : { coverUrl }),
       },
     ];
   });
@@ -235,6 +253,8 @@ export interface DeezerMatch {
    * album it's on: the search's answer, so the flag costs no request.
    */
   readonly explicit: ExplicitFlag;
+  /** Its album's cover, when the search gave one: the song's only on its own album. */
+  readonly coverUrl?: string;
 }
 
 /**
@@ -252,8 +272,9 @@ export const pickDeezerTrack = (
     const onSongsAlbum = isSameAlbum(song, candidate.album);
     const rank = [onSongsAlbum ? 0 : 1, lengthGap(song, candidate.durationMs)];
     if (best === null || isBetter(rank, best.rank)) {
-      const { trackId, albumId, explicit } = candidate;
-      best = { match: { trackId, albumId, onSongsAlbum, explicit }, rank };
+      const { trackId, albumId, explicit, coverUrl } = candidate;
+      const cover = coverUrl === undefined ? {} : { coverUrl };
+      best = { match: { trackId, albumId, onSongsAlbum, explicit, ...cover }, rank };
     }
   }
   return best?.match ?? null;
@@ -328,7 +349,8 @@ export const deezerAlbumTracks = (response: unknown): DeezerAlbumTrack[] | null 
  * What Deezer says about a song: its album's genre and year, and where it
  * sits on that album (the disc only for an album on more than one disc). Each
  * is null when unknown. And whether it's explicit, from the matched track
- * (unknown when Deezer doesn't say).
+ * (unknown when Deezer doesn't say), and its album's cover (absent when not
+ * found).
  */
 export interface DeezerTags {
   readonly genre: string | null;
@@ -336,6 +358,8 @@ export interface DeezerTags {
   readonly discNumber: number | null;
   readonly year: number | null;
   readonly explicit: ExplicitFlag;
+  /** The address of the cover of the song's own album, from the search; absent when there's none. */
+  readonly coverUrl?: string;
 }
 
 /**
@@ -344,7 +368,8 @@ export interface DeezerTags {
  * (null when not fetched: the song has a number). The genre is always the
  * album's and the explicit flag the track's; the year and the track's place
  * only when the album is the song's own (`DeezerMatch.onSongsAlbum`), since
- * another album (a compilation, a live record) numbers and dates it differently.
+ * another album (a compilation, a live record) numbers and dates it
+ * differently, and its cover isn't the song's either.
  */
 export const deezerTags = (
   match: DeezerMatch,
@@ -363,6 +388,7 @@ export const deezerTags = (
     discNumber: discs ? (place?.discNumber ?? null) : null,
     year: album?.year ?? null,
     explicit,
+    ...(match.coverUrl === undefined ? {} : { coverUrl: match.coverUrl }),
   };
 };
 
@@ -399,6 +425,8 @@ export interface TagWriteReport {
   readonly trackNumber: TagDestination;
   readonly year: TagDestination;
   readonly explicit: TagDestination;
+  /** The cover embedded in the file; absent when there was none to write. */
+  readonly cover?: TagDestination;
 }
 
 /** How fixing a song went. */
@@ -450,14 +478,16 @@ export const songTagOutcome = (
     found.genre !== null ||
     found.trackNumber !== null ||
     found.year !== null ||
-    found.explicit !== "unknown";
+    found.explicit !== "unknown" ||
+    found.coverUrl !== undefined;
   if (!foundAny || written === null) return { kind: "notFound" };
   const wroteAny =
     written.lyrics !== "none" ||
     written.genre === "tags" ||
     written.trackNumber === "tags" ||
     written.year === "tags" ||
-    written.explicit === "tags";
+    written.explicit === "tags" ||
+    written.cover === "tags";
   if (wroteAny) return { kind: "updated", written };
   if (written.genre === "notWritten") return { kind: "failed", reason: "format" };
   return { kind: "notFound" };
@@ -525,6 +555,11 @@ export interface IndexedTags extends IndexedLyricsAndGenre, IndexedPlace {
    * an `.ogg` file isn't told apart by its name and still counts as lacking it.
    */
   readonly path?: string | null;
+  /**
+   * Its cover's thumbnail in the index: null for a song without a cover, which
+   * Fix Song fills in from Deezer; absent when the caller doesn't know.
+   */
+  readonly thumbPath?: string | null;
 }
 
 /** Extensions of the formats Wave can't write tags to (`SongTagWriter.takesTags`). */
@@ -542,6 +577,10 @@ const lacksGenre = (song: IndexedLyricsAndGenre): boolean => (song.genre ?? "").
 const lacksFlag = (song: IndexedTags): boolean =>
   song.explicit === "unknown" && !UNTAGGABLE.test(song.path ?? "");
 
+/** Whether [song] has no cover and its file can take one: Fix Song would embed it. */
+const lacksCover = (song: IndexedTags): boolean =>
+  song.thumbPath === null && !UNTAGGABLE.test(song.path ?? "");
+
 /**
  * Whether Fix Song can do something for [song]: it lacks lyrics, a genre, a
  * track number, a year or a checked explicit flag. Only such songs offer it,
@@ -552,7 +591,8 @@ export const canFixSong = (song: IndexedTags): boolean =>
   lacksGenre(song) ||
   lacks(song.trackNumber) ||
   lacks(song.year) ||
-  lacksFlag(song);
+  lacksFlag(song) ||
+  lacksCover(song);
 
 /**
  * Which of [songs] Fix Song works on: those it can do something for
@@ -590,7 +630,12 @@ export const fixLookups = (
   song: IndexedTags,
 ): { readonly lyrics: boolean; readonly deezer: boolean } => ({
   lyrics: !song.hasLyrics,
-  deezer: lacksGenre(song) || lacks(song.trackNumber) || lacks(song.year) || lacksFlag(song),
+  deezer:
+    lacksGenre(song) ||
+    lacks(song.trackNumber) ||
+    lacks(song.year) ||
+    lacksFlag(song) ||
+    lacksCover(song),
 });
 
 /**
@@ -621,6 +666,7 @@ export const missingTags = (found: FoundTags, song: IndexedTags): FoundTags => (
   discNumber: lacks(song.trackNumber) ? found.discNumber : null,
   year: lacks(song.year) ? found.year : null,
   explicit: lacksFlag(song) ? found.explicit : "unknown",
+  ...(lacksCover(song) && found.coverUrl !== undefined ? { coverUrl: found.coverUrl } : {}),
 });
 
 /** How a run over many songs ended early, and how many songs it didn't get to. */
@@ -638,6 +684,7 @@ const tagsWent = (copy: FixSongsText, written: TagWriteReport, where: TagDestina
   ...(written.trackNumber === where ? [copy.tags.trackNumber] : []),
   ...(written.year === where ? [copy.tags.year] : []),
   ...(written.explicit === where ? [copy.tags.explicit] : []),
+  ...(written.cover === where ? [copy.tags.cover] : []),
 ];
 
 /** What one song got, as a sentence about it. */

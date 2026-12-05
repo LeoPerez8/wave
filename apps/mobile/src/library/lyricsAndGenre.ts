@@ -186,8 +186,8 @@ const NOTHING_WRITTEN: TagWriteReport = {
 /**
  * Writes [found] into the file at [path], replacing its lyrics and genre (a
  * format without tag writing gets a sidecar `.lrc`) and filling in its track
- * number, disc, year and advisory tag (Core's `advisoryTag`; the file keeps
- * any it has), then brings its index entry up to date so Genres, Search, the
+ * number, disc, year, advisory tag (Core's `advisoryTag`) and cover (the file
+ * keeps any it has), then brings its index entry up to date so Genres, Search, the
  * album page, the Lyrics view and the E badge show the new values without a
  * rescan. Finding nothing leaves the file untouched. [announce] tells the
  * lists of the updated entry (its track, once saved): an edit by default; a download's
@@ -205,12 +205,14 @@ export const writeLyricsAndGenre = (
   Effect.gen(function* () {
     const { lyrics, genre, trackNumber, discNumber, year } = found;
     const advisory = advisoryTag(found.explicit);
+    const coverUrl = found.coverUrl ?? null;
     if (
       lyrics === null &&
       genre === null &&
       trackNumber === null &&
       year === null &&
-      advisory === null
+      advisory === null &&
+      coverUrl === null
     )
       return NOTHING_WRITTEN;
     const written = yield* Effect.tryPromise({
@@ -224,6 +226,7 @@ export const writeLyricsAndGenre = (
           trackNumber === null ? null : discNumber,
           year,
           advisory,
+          coverUrl,
         ),
       catch: (cause) => new TagWriteFailed({ cause, step: null, file: null }),
     });
@@ -285,6 +288,7 @@ export const writeLyricsAndGenre = (
       trackNumber: written.trackNumber,
       year: written.year,
       explicit: written.explicit,
+      cover: written.cover,
     };
   }).pipe(
     Effect.tapError((failure) => Effect.sync(() => logTagWriteFailure(path, origin, failure))),

@@ -314,7 +314,7 @@ export const settingsPtBr: typeof settingsEn = {
   fixSongsOnline: "Corrigir músicas online",
   lyricsAndGenre: "Letra e gênero",
   fixSongInTheMenuOfA:
-    "Corrigir música, no menu de uma música sem letra, gênero, ano, número da faixa ou marcação de conteúdo explícito, busca apenas o que falta: a letra no LRCLIB e os outros dados no Deezer. O título, artista, álbum e duração são enviados a esses serviços. O que for encontrado é gravado no arquivo, sem substituir os dados existentes. Desativado, o Wave não faz buscas.",
+    "Corrigir música, no menu de uma música sem letra, gênero, ano, número da faixa, marcação de conteúdo explícito ou capa, busca apenas o que falta: a letra no LRCLIB e os outros dados no Deezer. O título, artista, álbum e duração são enviados a esses serviços. O que for encontrado é gravado no arquivo, sem substituir os dados existentes. Desativado, o Wave não faz buscas.",
   fixSongsInTheWholeLibrary: "Corrigir músicas em toda a Biblioteca",
   fixSongsInTheWholeLibraryNote:
     "Busca letras e gênero para cada música da sua Biblioteca. Você pode cancelar durante a execução.",

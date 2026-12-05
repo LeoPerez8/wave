@@ -332,7 +332,7 @@ export const settingsEn = {
   fixSongsOnline: "Fix songs online",
   lyricsAndGenre: "Lyrics and genre",
   fixSongInTheMenuOfA:
-    "Fix Song, in the menu of a song missing lyrics, a genre, a year, a track number or an explicit flag, looks up only what it lacks: its lyrics on LRCLIB, and its album's genre, year and track number and whether it's explicit on Deezer, which means sending them its title, artist, album and length. It writes what it finds into the file and never replaces what's there. Off, Wave makes no lookups.",
+    "Fix Song, in the menu of a song missing lyrics, a genre, a year, a track number, an explicit flag or a cover, looks up only what it lacks: its lyrics on LRCLIB, and its album's genre, year, track number and cover and whether it's explicit on Deezer, which means sending them its title, artist, album and length. It writes what it finds into the file and never replaces what's there. Off, Wave makes no lookups.",
   fixSongsInTheWholeLibrary: "Fix songs in the whole Library",
   fixSongsInTheWholeLibraryNote:
     "Look up lyrics and genre for each song in your Library. You can cancel while it runs.",

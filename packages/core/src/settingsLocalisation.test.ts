@@ -303,7 +303,7 @@ test("Fix Song's summaries, toasts and progress read in Portuguese", () => {
     title: "Corrigir músicas parou",
     message: [
       "1 corrigida · 1 não encontrada · 0 falhou",
-      "2 músicas já tinham letra, gênero, número da faixa, ano e marcação de conteúdo explícito, então foram puladas.",
+      "2 músicas já tinham letra, gênero, número da faixa, ano, marcação de conteúdo explícito e capa, então foram puladas.",
       "Não foi possível acessar o LRCLIB e o Deezer, então 1 música não foi buscada.",
     ].join("\n\n"),
   });

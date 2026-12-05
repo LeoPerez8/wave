@@ -328,7 +328,9 @@ declare class WaveNativeModule extends NativeModule<WaveNativeEvents> {
    * Writes found lyrics (LRC or plain text) and genre into a song's file,
    * replacing what's there, and fills in its track number (with `discNumber`),
    * year and advisory tag (Core's `advisoryTag`: 1 explicit, 0 clean), keeping
-   * any the file has; null leaves a field alone. A format Wave can't write
+   * any the file has, and embeds the image at `coverUrl` as its front cover
+   * when it has none (fetched natively; one that can't be fetched counts as
+   * not found); null leaves a field alone. A format Wave can't write
    * tags to gets the lyrics in a sidecar `.lrc` and nothing else. A file that
    * can't be written resolves `{ failed }`: which step failed, why, and the
    * file as it was then.
@@ -341,6 +343,7 @@ declare class WaveNativeModule extends NativeModule<WaveNativeEvents> {
     discNumber: number | null,
     year: number | null,
     advisory: 0 | 1 | null,
+    coverUrl: string | null,
   ): Promise<NativeTagWrite | NativeTagWriteFailed>;
   /**
    * Writes a first-release date into the song's original-date tag, changing that field alone and
@@ -374,6 +377,7 @@ export interface NativeTagWrite {
   readonly trackNumber: TagDestination;
   readonly year: TagDestination;
   readonly explicit: TagDestination;
+  readonly cover: TagDestination;
   readonly track: NativeScannedTrack | null;
   readonly artwork: NativeArtwork | null;
   /**

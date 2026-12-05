@@ -7,6 +7,7 @@ import android.os.Looper
 import android.os.SystemClock
 import expo.modules.wavenative.artwork.AndroidArtworkProcessor
 import expo.modules.wavenative.artwork.ArtworkStore
+import expo.modules.wavenative.artwork.CoverDownload
 import expo.modules.wavenative.log.AndroidMemory
 import expo.modules.wavenative.log.JsHeap
 import expo.modules.wavenative.log.LogUnits
@@ -35,8 +36,6 @@ import expo.modules.wavenative.yt.YtException
 import expo.modules.wavenative.yt.YtStreamFailure
 import expo.modules.wavenative.yt.YtStreamResolver
 import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.ExecutorService
@@ -480,16 +479,7 @@ class AndroidDownloads private constructor(private val context: Context) {
       check(file.isFile && file.length() in 1..ArtworkStore.MAX_IMAGE_BYTES.toLong())
       return file.readBytes()
     }
-    val connection = (URL(url).openConnection() as HttpURLConnection).apply { connectTimeout = 2_000; readTimeout = 2_000 }
-    try {
-      check(connection.responseCode == 200)
-      return connection.inputStream.use { input ->
-        val output = java.io.ByteArrayOutputStream()
-        val buffer = ByteArray(8192)
-        while (output.size() <= ArtworkStore.MAX_IMAGE_BYTES) { val count = input.read(buffer); if (count < 0) break; output.write(buffer, 0, count) }
-        output.toByteArray().also { check(it.isNotEmpty() && it.size <= ArtworkStore.MAX_IMAGE_BYTES) }
-      }
-    } finally { connection.disconnect() }
+    return CoverDownload.fetch(url)
   }
 
   /**
