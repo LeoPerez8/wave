@@ -88,7 +88,7 @@ import {
   useNowPlayingSettled,
 } from "./sheet";
 import { onRelatedOpened } from "./openRelated";
-import { onPlayingLyricsRequested } from "./openLyrics";
+import { onPlayingLyricsRequested, showPlayingLyrics } from "./openLyrics";
 import { EditSlot, SlotButton, SlotDragPreview, type SlotContext } from "./SlotButtons";
 import { useNowPlayingSlotDrag } from "./slotDrag";
 import { useWarmPanes } from "./useWarmPanes";
@@ -338,7 +338,7 @@ export function NowPlayingSheet() {
       }),
     [send],
   );
-  // The chevron, the playing song's card and the mini player's card ask for Related.
+  // Related controls ask the sheet to show its Related screen.
   useEffect(() => onRelatedOpened(() => void send({ type: "show", screen: "related" })), [send]);
   // Related needs YouTube Music: turned off, the player comes back.
   useEffect(() => {
@@ -376,7 +376,10 @@ export function NowPlayingSheet() {
       void nowPlayingSongLookup.acquire(songTarget).catch(songActionFailed);
     setView((current) => (current === "lyrics" ? "player" : "lyrics"));
   }, [songTarget, view]);
-  useEffect(() => onPlayingLyricsRequested(toggleLyrics), [toggleLyrics]);
+  const openLyricsFromCard = useCallback(() => {
+    showPlayingLyrics(screen, () => send({ type: "show", screen: "player" }), toggleLyrics);
+  }, [screen, send, toggleLyrics]);
+  useEffect(() => onPlayingLyricsRequested(openLyricsFromCard), [openLyricsFromCard]);
   const share = () => {
     if (item === null) return;
     shareNowPlaying(
