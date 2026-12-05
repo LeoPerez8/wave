@@ -104,77 +104,10 @@ export const discoverRowTitle = (id: DiscoverRowId, strings: Catalogue = en): st
   strings.discover.rows[id];
 
 /**
- * How Home draws a section: as a shelf (its cards or rows on Home itself), or
- * as an entry row of Home's index, which opens the section's full page (#1697).
+ * One thing Home lists: a section of the catalogue, the line asking for a
+ * first play, or the line saying a long press on Home's title adds sections back.
  */
-export type HomeSectionForm = "shelf" | "index";
-
-/**
- * The sections Home draws as entry rows of its index: the history sections
- * (#1697, #1698), and In your orbit, From your library and Community playlists (#1699).
- */
-const INDEX_SECTIONS: ReadonlySet<HomeSectionId> = new Set([
-  "in-your-orbit",
-  "from-your-library",
-  "community-playlists",
-  "recently-added",
-  "most-played",
-  "most-played-albums",
-  "most-played-artists",
-  "favorites",
-  "stats",
-]);
-
-/** How Home draws the section [id]. Other screens (the Library's shelf) keep its shelf. */
-export const homeSectionForm = (id: HomeSectionId): HomeSectionForm =>
-  INDEX_SECTIONS.has(id) ? "index" : "shelf";
-
-/** An entry row of Home's index: the section it opens, and the count on its right, if any. */
-export interface HomeIndexEntry {
-  readonly id: HomeSectionId;
-  readonly count: number | undefined;
-}
-
-/**
- * Index rows that show how many things their page holds. Most played albums
- * and artists don't: Home reads only the top of those rankings. In your
- * orbit, From your library and Community playlists' pages hold what Home reads.
- */
-const COUNTED_INDEX_SECTIONS: ReadonlySet<HomeSectionId> = new Set([
-  "in-your-orbit",
-  "from-your-library",
-  "community-playlists",
-  "recently-added",
-  "favorites",
-]);
-
-/** Index rows whose page has something to show with nothing played or kept: Stats. */
-const ALWAYS_INDEXED: ReadonlySet<HomeSectionId> = new Set(["stats"]);
-
-/**
- * The entry rows an index of [ids] draws, in their order, given how many
- * things each section [holds] (left out while unread). A row whose section
- * holds nothing is left out, as its shelf was.
- */
-export const homeIndexEntries = (
-  ids: readonly HomeSectionId[],
-  holds: Readonly<Partial<Record<HomeSectionId, number>>>,
-): HomeIndexEntry[] =>
-  ids
-    .filter((id) => ALWAYS_INDEXED.has(id) || (holds[id] ?? 0) > 0)
-    .map((id) => ({ id, count: COUNTED_INDEX_SECTIONS.has(id) ? holds[id] : undefined }));
-
-/**
- * One thing Home lists: a section of the catalogue drawn as a shelf (only
- * when it has something to show), an index of sections that sit next to each
- * other in the owner's order, each an entry row, the line asking for a first
- * play, or the line saying a long press on Home's title adds sections back.
- */
-export type HomeItem =
-  | { readonly section: HomeSectionId }
-  | { readonly index: readonly HomeSectionId[] }
-  | "play-hint"
-  | "no-sections";
+export type HomeItem = { readonly section: HomeSectionId } | "play-hint" | "no-sections";
 
 /**
  * What Home lists for [arrangement]: its sections in order. With nothing
@@ -203,18 +136,13 @@ export const homeItems = (
 };
 
 /**
- * [sections] as Home lists them: each shelf on its own, index rows next to
- * each other as one index, and the line asking for a play before [hintAt].
+ * [sections] as Home lists them, with the line asking for a play before [hintAt].
  */
 const listed = (sections: readonly HomeSectionId[], hintAt: number): HomeItem[] => {
   const items: HomeItem[] = [];
   sections.forEach((id, place) => {
     if (place === hintAt) items.push("play-hint");
-    if (homeSectionForm(id) === "shelf") return items.push({ section: id });
-    const last = items.at(-1);
-    if (last !== undefined && typeof last !== "string" && "index" in last)
-      items[items.length - 1] = { index: [...last.index, id] };
-    else items.push({ index: [id] });
+    items.push({ section: id });
   });
   return items;
 };

@@ -44,8 +44,6 @@ const nowPlaying = async (): Promise<void> => {
 
 export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
   screen("home", "/", "Home with the snapshot's listening history and recommendations."),
-  screen("home-recently-added", "/home/recently-added", "Home's full Recently added album page."),
-  screen("home-most-played", "/home/most-played", "Home's full Most played song page."),
   {
     ...screen("now-playing", "/", "Now Playing on the saved queue's current song."),
     target: "playing-song",

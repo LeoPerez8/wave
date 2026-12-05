@@ -344,9 +344,7 @@ import {
   homeSections,
   latestPlay,
   listFavorites,
-  mostPlayedList,
   playedRecordingKeys,
-  recentlyAddedList,
   recordPlay,
   selectFavoriteTrackIds,
   setFavorites,
@@ -355,7 +353,6 @@ import {
   type FavoriteRow,
   type HomePlays,
   type HomeSections,
-  type MostPlayedRow,
   type RecordedPlay,
 } from "@wave/client/db/playHistory";
 import { contextSongs, type RecentSong } from "@wave/client/db/recentlyPlayed";
@@ -1311,10 +1308,6 @@ export class LibraryStore extends Context.Service<
     readonly home: (scope?: TrackScope) => Effect.Effect<HomeSections, LibraryStoreError>;
     /** Home's Recently Added: only songs entering or leaving the library change it. */
     readonly homeAdded: Effect.Effect<Pick<HomeSections, "recentlyAdded">, LibraryStoreError>;
-    /** Home's Recently added page: all albums, newest added first. */
-    readonly recentlyAddedList: Effect.Effect<readonly AlbumRow[], LibraryStoreError>;
-    /** Home's Most played page: songs in all-time play order, streamed songs included. */
-    readonly mostPlayedList: Effect.Effect<readonly MostPlayedRow[], LibraryStoreError>;
     /** Home's Recently played (the latest plays' contexts) and Most Played (the all-time play totals). */
     readonly homePlays: Effect.Effect<HomePlays, LibraryStoreError>;
     /** Home's Favorites: stars change it. */
@@ -2673,8 +2666,6 @@ const make = Effect.gen(function* () {
       (db) => homeAdded(db),
       (result) => result.recentlyAdded.length,
     ),
-    recentlyAddedList: attempt("read Recently Added page", (db) => recentlyAddedList(db)),
-    mostPlayedList: attempt("read Most played page", (db) => mostPlayedList(db)),
     homePlays: attemptStepped(
       "read Home's plays",
       PLAY_TOTALS_FALLBACK,

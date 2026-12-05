@@ -59,7 +59,7 @@ export const DJ_MOOD_FILTERS: readonly DjMood[] = ["energetic", "relaxing", "upb
 /** Artist variety's steps as Adjust offers them, from its left end to its right one. */
 export const DJ_VARIETIES: readonly DjVariety[] = ["low", "close", "medium", "wide", "high"];
 
-/** The New music share a DJ session starts at, as `magicQueueShare` gives it; signals then move it. */
+/** The New music share a DJ session starts with, as `magicQueueShare` gives it. */
 export const djNewMusicShare = (settings: DjSettings): number => settings.newMusic / 5;
 
 /** The shared radio ranking's sliders for a DJ session: variety's genre rule and Popularity. */

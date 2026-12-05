@@ -699,20 +699,13 @@ describe("A Magic Queue's YouTube Music share", () => {
       session,
     );
 
-  test("grows as YouTube Music songs get favorited or downloaded", () => {
-    const favorited = ytInBatch(learnYt(start(), "favorite", 1));
-    const downloaded = ytInBatch(learnYt(start(), "download", 1));
-    assert.ok(favorited > 5);
-    assert.ok(downloaded > 5);
-    assert.ok(favorited >= downloaded);
+  test("signals do not change the share of YouTube Music songs in the batch", () => {
+    for (const kind of ["favorite", "download", "skip", "removed"] as const) {
+      assert.equal(ytInBatch(learnYt(start(), kind, 1)), 5);
+    }
   });
 
-  test("shrinks as YouTube Music songs get skipped or removed", () => {
-    assert.ok(ytInBatch(learnYt(start(), "skip", 1)) < 5);
-    assert.ok(ytInBatch(learnYt(start(), "removed", 1)) < 5);
-  });
-
-  test("starts at the share its new-music level gives, from 20% to 100%", () => {
+  test("starts at the share its new-music level gives, from 0% to 100%", () => {
     const at = (level: DiscoverMixLevel) =>
       startMagicQueue(SONG_SEED, [seedSong], {
         id: "m1",
@@ -720,31 +713,35 @@ describe("A Magic Queue's YouTube Music share", () => {
         ytShare: magicQueueShare(level),
       })!.session;
     assert.deepEqual(
-      ([1, 2, 3, 4, 5] as const).map((level) => ytInBatch(at(level))),
-      [2, 4, 6, 8, 10],
+      ([0, 1, 2, 3, 4, 5] as const).map((level) => ytInBatch(at(level))),
+      [0, 2, 4, 6, 8, 10],
     );
   });
 
-  test("a share outside 20-100% starts at the nearest bound", () => {
+  test("a share outside 0-100% starts at the nearest bound", () => {
     const at = (ytShare: number) =>
       startMagicQueue(SONG_SEED, [seedSong], { id: "m1", random: first, ytShare })!.session;
     assert.equal(ytInBatch(at(1.5)), 10);
-    assert.equal(ytInBatch(at(0)), 2);
+    assert.equal(ytInBatch(at(-0.1)), 0);
   });
 
-  test("signals keep moving a level's share within 20-100%", () => {
+  test("signals leave a level's share unchanged", () => {
     const high = startMagicQueue(SONG_SEED, [seedSong], {
       id: "m1",
       random: first,
       ytShare: magicQueueShare(5),
     })!.session;
-    assert.equal(ytInBatch(learnYt(high, "favorite", 3)), 10);
-    assert.ok(ytInBatch(learnYt(high, "skip", 1)) < 10);
+    assert.equal(learnYt(high, "favorite", 3).ytShare, high.ytShare);
+    assert.equal(learnYt(high, "skip", 1).ytShare, high.ytShare);
   });
 
-  test("always stays between 20% and 100%", () => {
-    assert.equal(ytInBatch(learnYt(start(), "favorite", 30)), 10);
-    assert.equal(ytInBatch(learnYt(start(), "skip", 30)), 2);
+  test("many signals never change the New music share", () => {
+    const original = start();
+    let session = original;
+    for (let index = 0; index < 30; index += 1) {
+      session = learnYt(session, index % 2 === 0 ? "favorite" : "skip", 1);
+    }
+    assert.equal(session.ytShare, original.ytShare);
   });
 
   test("doesn't move with Library songs' signals, or YouTube Music songs played or added", () => {

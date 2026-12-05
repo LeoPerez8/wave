@@ -479,16 +479,14 @@ describe("New music in a DJ session", () => {
     );
   });
 
-  test("signals still move the share, within 20% and 100%", () => {
+  test("signals leave the selected New music share unchanged", () => {
     const streamed = songBy("Near A");
-    const skipped = (from: DjSettings["newMusic"]) =>
-      magicSignal(session({ newMusic: from }), { kind: "skip", song: streamed }).ytShare;
-    const starred = (from: DjSettings["newMusic"]) =>
-      magicSignal(session({ newMusic: from }), { kind: "favorite", song: streamed }).ytShare;
-    assert.equal(skipped(1), 0.2);
-    assert.equal(skipped(3), 0.5);
-    assert.equal(starred(3), 0.7);
-    assert.equal(starred(5), 1);
+    for (const newMusic of [1, 3, 5] as const) {
+      const started = session({ newMusic });
+      for (const kind of ["skip", "removed", "favorite", "download"] as const) {
+        assert.equal(magicSignal(started, { kind, song: streamed }).ytShare, started.ytShare);
+      }
+    }
   });
 
   test("the choices are saved with the session and read back after a restart", () => {
