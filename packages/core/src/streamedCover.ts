@@ -35,6 +35,17 @@ const videoThumbnail = (videoId: string | undefined, name: string): string =>
 export const videoCoverUrl = (videoId: string): string => videoThumbnail(videoId, "hqdefault");
 
 /**
+ * A streamed song's cover: the one YouTube Music gave it, else its video's
+ * thumbnail. Some paths know a song by little more than its video id (a
+ * queue rebuilt from what it showed, a playlist or history row stored
+ * without a cover), and every video has a thumbnail.
+ */
+export const streamedSongCover = (song: {
+  readonly videoId: string;
+  readonly artworkUrl: string | null;
+}): string => song.artworkUrl ?? videoCoverUrl(song.videoId);
+
+/**
  * The addresses to ask for [url]'s cover at for playback, best first. YouTube
  * Music's image server takes the size in the address (`=w120-h120`, or
  * `=s120` for one side), so its covers are asked for at the size downloads

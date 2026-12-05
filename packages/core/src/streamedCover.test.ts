@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { sizedCoverUrls, streamedCoverUrl, streamedCoverUrls } from "./index.ts";
+import { sizedCoverUrls, streamedCoverUrl, streamedCoverUrls, streamedSongCover } from "./index.ts";
 
 describe("a streamed song's cover for playback", () => {
   test("a YT Music cover is asked for at the size downloads embed", () => {
@@ -40,6 +40,20 @@ describe("a streamed song's cover for playback", () => {
     const spotify = "https://i.scdn.co/image/ab67616d00001e02";
     assert.deepEqual(streamedCoverUrls(spotify), [spotify]);
     assert.equal(streamedCoverUrl(spotify), spotify);
+  });
+});
+
+describe("a streamed song's cover", () => {
+  test("is the cover YouTube Music gave it", () => {
+    const artworkUrl = "https://lh3.googleusercontent.com/abc=w120-h120-l90-rj";
+    assert.equal(streamedSongCover({ videoId: "0fllyJTBsRU", artworkUrl }), artworkUrl);
+  });
+
+  test("without one, is its video's thumbnail, which every video has", () => {
+    assert.equal(
+      streamedSongCover({ videoId: "0fllyJTBsRU", artworkUrl: null }),
+      "https://i.ytimg.com/vi/0fllyJTBsRU/hqdefault.jpg",
+    );
   });
 });
 
