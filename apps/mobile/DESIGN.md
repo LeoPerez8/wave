@@ -401,7 +401,7 @@ in Stats; Followed Artists belongs in the Library. Existing history and version-
 links continue to work. These are the decided destinations; their route moves belong to
 the corresponding implementation tickets.
 
-Appearance contains mode, page tint and theme. Touch and motion contains Glass, Bounce
+Appearance contains mode, page tint, theme and Glass. Touch and motion contains Bounce
 amount and Long-press delay, with their existing samples and stored values. About Wave
 keeps the update/version line and developer visibility preference.
 

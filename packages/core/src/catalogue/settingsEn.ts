@@ -220,7 +220,7 @@ export const settingsEn = {
     slowsTabSwitches: "On this phone, Full glass slows tab switches.",
   },
   howTheTabBarMiniPlayerMenus:
-    "How the tab bar, mini player, menus and dialogs show what's behind them. Blur softens it, refraction bends it at the edges (off leaves blur, tint and rim), tint lays the surface colour over it so text stays legible, and the rim is the bright edge (off removes it). The sample shows each change; the app's glass takes it once you leave Touch and motion.",
+    "How the tab bar, mini player, menus and dialogs show what's behind them. Blur softens it, refraction bends it at the edges (off leaves blur, tint and rim), tint lays the surface colour over it so text stays legible, and the rim is the bright edge (off removes it). The sample shows each change; the app's glass takes it once you leave Appearance.",
   resetToDefaults: "Restore Defaults",
   sampleSong: "Sample song",
   sampleSongRow: "Sample song row",
