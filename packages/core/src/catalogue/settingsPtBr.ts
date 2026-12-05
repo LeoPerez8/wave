@@ -38,7 +38,6 @@ export const settingsPtBr: typeof settingsEn = {
   },
   layoutSearchHead: "Busca",
   appearanceModeHead: "Modo",
-  appearancePagesHead: "Telas",
   ytMusicAccountHead: "Conta",
   followSuggestionsHead: "Sugestões",
   followedArtistsListHead: "Seguindo",
@@ -530,8 +529,9 @@ export const settingsPtBr: typeof settingsEn = {
   songRowsDontSwipeEveryActionIs:
     "As linhas de músicas não deslizam. Todas as ações continuam no menu de toque longo.",
   colourAtTheTopOfPages: "Cor no topo das páginas",
+  pageGradientModes: { off: "Desativado", cover: "Capa", primary: "Cor primária" },
   aSubtleTintFadesInAtTheTop:
-    "Um leve tom de cor aparece no topo de cada página: álbum, playlist e artista usam as cores da capa, e as outras páginas usam as da música que está tocando.",
+    "Um leve tom de cor aparece no topo de cada página. Pela capa, álbum, playlist e artista usam as cores da capa, e as outras páginas usam as da música que está tocando. Pela cor primária, as páginas sem capa própria usam a sua cor primária.",
   keepFindFieldVisible: "Manter campo de busca visível",
   theFindFieldStaysUnderThePages:
     "O campo de busca fica sob o cabeçalho enquanto a lista rola, em vez de aparecer apenas ao puxar a lista para baixo.",

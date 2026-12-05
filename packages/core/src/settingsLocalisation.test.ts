@@ -77,7 +77,6 @@ test("Settings' pages and Layout's pages read in Portuguese; Developer too", () 
     [
       pt.settings.layoutSearchHead,
       pt.settings.appearanceModeHead,
-      pt.settings.appearancePagesHead,
       pt.settings.ytMusicAccountHead,
       pt.settings.followSuggestionsHead,
       pt.settings.followedArtistsListHead,
@@ -93,7 +92,6 @@ test("Settings' pages and Layout's pages read in Portuguese; Developer too", () 
     [
       "Busca",
       "Modo",
-      "Telas",
       "Conta",
       "Sugestões",
       "Seguindo",
@@ -111,7 +109,6 @@ test("Settings' pages and Layout's pages read in Portuguese; Developer too", () 
     [
       en.settings.layoutSearchHead,
       en.settings.appearanceModeHead,
-      en.settings.appearancePagesHead,
       en.settings.ytMusicAccountHead,
       en.settings.followSuggestionsHead,
       en.settings.followedArtistsListHead,
@@ -127,7 +124,6 @@ test("Settings' pages and Layout's pages read in Portuguese; Developer too", () 
     [
       "Search",
       "Mode",
-      "Pages",
       "Account",
       "Suggestions",
       "Following",

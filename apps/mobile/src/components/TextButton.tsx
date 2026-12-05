@@ -21,6 +21,8 @@ export type TextButtonProps = Omit<ComponentProps<typeof Press>, "children"> & {
    * adds layout only. Left out, the label is Body (500, or 400/600 for a segment).
    */
   labelVariant?: LabelVariant;
+  /** The label's ink in place of the tone's, for a ground the theme doesn't know (Now Playing's top). */
+  ink?: string | undefined;
   /** Custom content for a choice row or card, retaining the shared press. */
   children?: ReactNode | ((color: string) => ReactNode);
 };
@@ -52,6 +54,7 @@ export function TextButton({
   depth,
   labelProps,
   labelVariant,
+  ink,
   children,
   accessibilityRole = "button",
   accessibilityState,
@@ -60,7 +63,8 @@ export function TextButton({
   ...press
 }: TextButtonProps) {
   const look = textButtonAppearance({ variant, tone, disabled, selected });
-  const [color, background] = useThemeColor([look.color, look.background ?? "fill"]);
+  const [themed, background] = useThemeColor([look.color, look.background ?? "fill"]);
+  const color = !disabled && ink !== undefined ? ink : themed;
   const baseStyle = [
     { minHeight: TARGET, minWidth: TARGET, justifyContent: "center" as const },
     opensMenu && MENU_INSET,
