@@ -145,7 +145,7 @@ type MarqueeTextProps = {
   textStyle?: ComponentProps<typeof Text>["style"];
 };
 
-export type MarqueeKind = "title" | "detail";
+type MarqueeKind = "title" | "detail";
 
 /** Each line's type role. */
 const LOOKS = {

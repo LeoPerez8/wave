@@ -43,6 +43,7 @@ import {
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { TextButton } from "@/components/TextButton";
 import { albumCardRowHeight, toAlbumSummary } from "@/library/AlbumGrid";
+import { artistSlotSize } from "@/library/artistSlotSize";
 import { ArtistAbout } from "@/library/ArtistAbout";
 import { LibraryAlbumCard } from "@/library/LibraryAlbumCard";
 import { SEE_MORE_ROW, SeeMoreRow } from "@/library/SeeMoreRow";
@@ -493,15 +494,7 @@ function YtArtistList({
   );
   const slotSize = useCallback(
     (item: Item): number | undefined =>
-      item.type === "section"
-        ? SECTION_HEAD
-        : item.type === "similar"
-          ? similarRow
-          : item.type === "about"
-            ? undefined
-            : item.type === "more"
-              ? SEE_MORE_ROW
-              : shelfRow,
+      artistSlotSize(item.type, SECTION_HEAD, similarRow, SEE_MORE_ROW, shelfRow),
     [similarRow, shelfRow],
   );
 

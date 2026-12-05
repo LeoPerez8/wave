@@ -27,7 +27,7 @@ const RADIUS = HEIGHT / 2;
 const SEGMENT_RADIUS = RADIUS - INSET;
 const GLYPH = 18;
 
-export interface Segment<Id extends string> {
+interface Segment<Id extends string> {
   readonly id: Id;
   /** What it shows; with [icon] and `iconsOnly`, what TalkBack reads. */
   readonly label: string;

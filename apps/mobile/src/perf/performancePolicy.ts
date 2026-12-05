@@ -1047,8 +1047,9 @@ export const OWN_PRESS: Record<string, Exception> = {
   "catalog/EntryRow.tsx#EntryRow": {
     reason: "A Library entry row (label, count, line), the whole row a target.",
   },
-  "catalog/NameRow.tsx#NameRow": {
-    reason: "An artist or genre row, with selection and its long-press menu.",
+  "catalog/UnavailableRow.tsx#UnavailableRow": {
+    reason:
+      "The shared artist, genre, album and search row with selection and its long-press menu.",
   },
   "catalog/PlaylistEntry.tsx#PlaylistEntry": {
     reason: "A playlist row, with selection and its long-press menu.",
@@ -1085,9 +1086,6 @@ export const OWN_PRESS: Record<string, Exception> = {
   "search/LyricResultRows.tsx#GeniusLyricResultRow": {
     reason:
       "Search's Lyrics row for a Genius match: a tap resolves and plays the song (busy meanwhile), a long press opens its menu.",
-  },
-  "search/ArtworkRow.tsx#ArtworkRow": {
-    reason: "Search's album and artist result row.",
   },
   "settings/SettingsPage.tsx#SettingsPageRow": {
     reason: "A Settings row opening a page, with its title and summary.",

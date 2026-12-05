@@ -50,6 +50,7 @@ import {
 } from "@/playback/mixedItems";
 import { albumSelectionOf, ytAlbumSelectionOf } from "@/selection/mixedSelection";
 import { toAlbumSummary } from "@/library/AlbumGrid";
+import { artistSlotSize } from "@/library/artistSlotSize";
 import { ArtistAbout } from "@/library/ArtistAbout";
 import { DetailFrame } from "@/library/DetailFrame";
 import { entryText, FindFrame, FindHead, useFindInLegendList } from "@/library/FindInPlaylist";
@@ -552,15 +553,7 @@ function ArtistContent({
   // About's height follows its text, so the list measures it.
   const slotSize = useCallback(
     (item: Item): number | undefined =>
-      item.type === "section"
-        ? SECTION_HEAD
-        : item.type === "similar"
-          ? similarRow
-          : item.type === "about"
-            ? undefined
-            : item.type === "more"
-              ? SEE_MORE_ROW
-              : shelfHeight,
+      artistSlotSize(item.type, SECTION_HEAD, similarRow, SEE_MORE_ROW, shelfHeight),
     [shelfHeight, similarRow],
   );
 
