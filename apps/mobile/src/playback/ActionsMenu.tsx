@@ -20,6 +20,7 @@ import {
   queuePlaylistPlace,
   ytPlaylistMenuDownloads,
 } from "@wave/core";
+import { toggleShuffle, cycleRepeat } from "./actions";
 import { useContext, useEffect, useState, type ReactNode } from "react";
 
 import { ArtistImage } from "@/catalog/ArtistImage";
@@ -67,6 +68,13 @@ import { queueState } from "./Queue";
 import { playTarget } from "./playTarget";
 import { queueTracks } from "./queueTracks";
 import { songMenuTarget } from "./songMenuTarget";
+import { savedNowPlayingButtons } from "@/settings/nowPlayingButtons";
+import { openPlayingLyrics } from "@/nowPlaying/openLyrics";
+import { nowPlayingSongActions, songActionFailed } from "@/nowPlaying/playingSong";
+import { playingSongTarget } from "@/nowPlaying/songLookup";
+import { hasStreamedSongs } from "./actionTargets";
+import { playingSongCardRows } from "./playingSongCardRows";
+import type { PlayingSongTarget } from "@wave/client";
 
 const NO_ENTRIES: readonly PlaylistEntryRow[] = [];
 const NO_SONGS: readonly SongRow[] = [];
@@ -95,6 +103,8 @@ export interface MenuOptions {
    * or Now Playing's Song menu): Sleep Timer instead of Play Next and Add to Queue.
    */
   readonly playing?: boolean | undefined;
+  /** The captured playing song, for entries that run the matching Now Playing slot action. */
+  readonly playingTarget?: PlayingSongTarget | null | undefined;
 }
 
 /**
@@ -177,6 +187,8 @@ const openSongActions = (
             target={target}
             actions={actions}
             extraEntries={options.extraEntries}
+            playing={options.playing === true}
+            playingTarget={options.playingTarget ?? null}
             close={closeCard}
           />
         );
@@ -304,6 +316,10 @@ export const openPlayingActions = (): void => {
   if (current === null || isUnsearchedTrackId(current.trackId)) return;
   openQueuedSongActions(current.trackId, {
     playing: true,
+    playingTarget: playingSongTarget(
+      current.trackId,
+      queueTracks.get().get(current.trackId)?.ytSong ?? null,
+    ),
     playlistItem: queuePlaylistPlace(queue, current.key) ?? undefined,
   });
 };
@@ -528,13 +544,52 @@ function SongActionsMenu({
   target,
   actions,
   extraEntries = NO_DOWNLOADS,
+  playing = false,
+  playingTarget,
   close,
 }: {
   target: ActionItems;
   actions: readonly ActionEntry[];
   extraEntries?: readonly MenuChoice[] | undefined;
+  playing?: boolean | undefined;
+  playingTarget: PlayingSongTarget | null;
   close: () => void;
 }) {
+  const { strings } = useLocalisation();
+  if (playing) {
+    const state = queueState.get();
+    const entries = playingSongCardRows({
+      actions,
+      slots: savedNowPlayingButtons(),
+      streamed: hasStreamedSongs(target),
+      shuffle: state.shuffle,
+      repeat: state.repeat,
+      labels: {
+        lyrics: strings.playbackText.lyrics,
+        shuffle: strings.playbackText.playingCardShuffle(state.shuffle ? "on" : "off"),
+        repeat: strings.playbackText.playingCardRepeat(state.repeat),
+        download: strings.playbackText.download,
+      },
+      toggleLyrics: () => {
+        close();
+        openPlayingLyrics();
+      },
+      toggleShuffle: () => {
+        close();
+        void toggleShuffle();
+      },
+      cycleRepeat: () => {
+        close();
+        void cycleRepeat();
+      },
+      download: () => {
+        close();
+        if (playingTarget !== null)
+          void nowPlayingSongActions.download(playingTarget).catch(songActionFailed);
+      },
+    });
+    return <MenuCard heading={targetHeading(target, undefined)} cards={[]} entries={entries} />;
+  }
   return (
     <ItemMenuCard
       target={target}

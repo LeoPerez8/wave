@@ -52,6 +52,8 @@ const SLOT_ACTION: Partial<Record<PlayingSongCardAction, NowPlayingAction>> = {
   shuffle: "shuffle",
   repeat: "repeat",
   download: "download",
+  goToArtist: "goToArtist",
+  goToAlbum: "goToAlbum",
   share: "share",
   dislike: "dislike",
   delete: "delete",

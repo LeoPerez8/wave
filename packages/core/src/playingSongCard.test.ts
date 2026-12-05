@@ -58,6 +58,16 @@ describe("the playing song's card entries", () => {
     );
   });
 
+  test("hides Delete, Go to Artist and Go to Album when their slots hold them", () => {
+    assert.deepEqual(
+      playingSongCard({
+        actions: ALL,
+        slots: ["magicQueue", "goToArtist", "goToAlbum", "delete", null, null, null],
+      }).map(({ action }) => action),
+      ["addToPlaylist", "lyrics", "shuffle", "repeat", "download", "share", "editSong", "dislike"],
+    );
+  });
+
   test("labels shuffle and repeat with their current states", () => {
     assert.deepEqual(
       playingSongCard({
