@@ -104,6 +104,7 @@ export const countingReanimated = stubModule(`
 export const nativeStubs = (): Record<string, string> => ({
   "react-native": stubModule(`
     export const Text = "text", View = "view", Pressable = "pressable";
+    export const ActivityIndicator = "activityIndicator";
     export const StyleSheet = { hairlineWidth: 1, absoluteFill: {}, create: styles => styles };
     export const AppState = { currentState: "active", addEventListener: () => ({ remove() {} }) };
     export const PixelRatio = { getPixelSizeForLayoutSize: size => size * 3 };
