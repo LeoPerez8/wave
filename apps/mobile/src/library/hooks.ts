@@ -50,6 +50,7 @@ import {
   useMemoryArtist,
   useMemoryArtistRow,
 } from "./libraryMemory";
+import { useRecentScreenKeep } from "./recentScreenKeep";
 import {
   keepRecentlyOpened,
   libraryQuery,
@@ -434,8 +435,8 @@ const playlistHoldsTrack = (detail: PlaylistDetail | null, trackId: number): boo
  */
 export const usePlaylist = (id: number): PlaylistDetail | null | undefined => {
   const query = useMemo(() => playlistQuery(id), [id]);
-  // Kept for a quick return among the screens opened last (#1352).
-  useEffect(() => keepRecentlyOpened(query), [query]);
+  // A resting finger builds the route for a possible tap; keep it only once it actually opens.
+  useRecentScreenKeep(query);
   return useLibraryQuery<PlaylistDetail | null | undefined>(query, undefined);
 };
 
