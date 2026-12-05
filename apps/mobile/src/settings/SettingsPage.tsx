@@ -170,11 +170,15 @@ export const SettingsPageRow = memo(function SettingsPageRow({
   disabled = false,
   accessibilityHint,
   trailing,
+  summaryLines = 1,
+  destructive = false,
   onPress,
 }: {
   title: string;
   summary: string | null;
   trailing?: ReactNode;
+  summaryLines?: number;
+  destructive?: boolean;
   leading?: ReactNode;
   disabled?: boolean;
   accessibilityHint?: string;
@@ -203,10 +207,11 @@ export const SettingsPageRow = memo(function SettingsPageRow({
           <SettingsRow
             label={title}
             line={summary}
-            lineLines={1}
+            lineLines={summaryLines}
             padding={CELL}
             gap={SETTINGS_GLYPH_GAP}
             dimmed={disabled}
+            destructive={destructive}
             leading={
               leading ??
               (icon !== undefined && glyphColor !== undefined ? (

@@ -269,6 +269,7 @@ export function ThemeSettingsSection() {
       })}
       <SettingsActionRow
         label={strings.settings.resetToDefaults}
+        leadingHairline={false}
         disabled={isDefaultThemeState(state)}
         onPress={() => void resetTheme(showAlert)}
         note={strings.settings.cardsGroupsSeparatorsAndTextFollowThe}

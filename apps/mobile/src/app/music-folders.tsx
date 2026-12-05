@@ -60,7 +60,7 @@ function FolderRow({ path, detail, removeLabel, removable, onRemove }: FolderRow
         style={{ minHeight: grid.row, gap: CELL * 1.5, paddingVertical: CELL }}
       >
         <View className="flex-1">
-          <Text variant="body" weight={500}>
+          <Text variant="body" weight={400}>
             {label.name}
           </Text>
           <Text variant="footnote" tone="secondary">
@@ -154,7 +154,7 @@ function FolderLists({
       <SettingsActionRow
         label={strings.settings.addFolder}
         disabled={scanning}
-        leadingHairline={roots.length > 0}
+        leadingHairline={roots.length === 0}
         onPress={() => void promptForMusicFolder()}
         note={strings.settings.everyFolderInsideTheseIsIncludedWave}
       />
@@ -176,7 +176,7 @@ function FolderLists({
       <SettingsActionRow
         label={strings.settings.excludeFolder}
         disabled={scanning}
-        leadingHairline={excluded.length > 0}
+        leadingHairline={excluded.length === 0}
         onPress={() => void promptForExcludedFolder()}
         note={strings.settings.songsInExcludedFoldersAndTheFolders}
       />

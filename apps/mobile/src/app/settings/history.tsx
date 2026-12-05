@@ -270,7 +270,7 @@ export default function ListeningHistoryScreen() {
                     <Text
                       accessibilityRole="header"
                       variant="catalog"
-                      style={{ paddingTop: CELL * 3, paddingBottom: CELL }}
+                      style={{ paddingTop: CELL * 3, paddingBottom: CELL / 2 }}
                     >
                       {item.title}
                     </Text>

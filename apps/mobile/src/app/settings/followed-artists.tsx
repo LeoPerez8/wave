@@ -111,7 +111,7 @@ export default function FollowedArtistsSettingsScreen() {
   const header = (
     <View style={{ gap: SECTION_GAP }}>
       <View>
-        <Hairline />
+        <SettingsSectionHeading>{strings.settings.followSettingsHead}</SettingsSectionHeading>
         <SettingsSwitch
           label={strings.settings.followedArtists}
           value={enabled}
@@ -157,7 +157,9 @@ export default function FollowedArtistsSettingsScreen() {
           </Text>
         )}
       </View>
-      <SettingsSectionHeading>{strings.settings.followedArtistsListHead}</SettingsSectionHeading>
+      {follows.length > 0 && !searching && (
+        <SettingsSectionHeading>{strings.settings.followedArtistsListHead}</SettingsSectionHeading>
+      )}
     </View>
   );
   return (

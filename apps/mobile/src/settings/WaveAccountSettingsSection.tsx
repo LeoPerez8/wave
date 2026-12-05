@@ -110,7 +110,7 @@ function MissingSongsDownloadRows() {
   if (line === null && summary === null) return null;
   return (
     <View style={{ marginTop: SECTION_GAP }}>
-      <Hairline />
+      <SettingsSectionHeading>{strings.settings.missingSongsHead}</SettingsSectionHeading>
       {line !== null && (
         <View className="justify-center" style={{ minHeight: grid.row }}>
           <Text variant="body">{line}</Text>
