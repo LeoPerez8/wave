@@ -1,6 +1,6 @@
-﻿# #1431 Component audit: repeated UI structure on current main
+# #1431 Component audit: repeated UI structure on current main
 
-Ticket: #1431. Read-only audit of `origin/main` at `a5af84cbe` (2026-12-05). The audit is delivered on `ot/1431`, based on `integration/open-tickets-dec05` at `6eb17f109`.
+Ticket: #1431. Read-only audit of `origin/main` at `a5af84cbe` (2026-12-05).
 
 ## Step 0: what changed since the ticket
 
@@ -39,7 +39,7 @@ I inspected these families on main without editing them. Home has several specia
 
 Ordering uses likely code and consistency gain against visual/behavior risk. The first item is modest and has no expected render or animation gain. The other candidate families are already shared or have too little common structure to justify a ticket.
 
-1. **Share the signed-in account identity row.** `AccountRow` is independently defined in `settings/SpotifySettingsSection.tsx`, `settings/WaveAccountSettingsSection.tsx` and `settings/YtMusicSettingsSection.tsx`. Each draws `AccountPhoto`, an accessible name and optional secondary account text at the same minimum row height. A small `AccountIdentity` in `settings/` could take `{ name, email?, photoUrl, accessibilityLabel }` and own only that identity block; sign-out, sign-out-everywhere, delete and provider-specific notes remain with each section. Estimated net removal: about 20–30 lines after adding the shared implementation. At most one identity appears in the active account section, not 150 list instances; expect no change in render counts, shared values or animated styles (0/0 in this static row today). Risk low: inspect Settings › Accounts for Spotify, Wave account and YouTube Music, signed in and signed out. Draft ticket is in `~/.wave/notes/ot/1431-tickets.md`.
+1. **Share the signed-in account identity row.** `AccountRow` is independently defined in `settings/SpotifySettingsSection.tsx`, `settings/WaveAccountSettingsSection.tsx` and `settings/YtMusicSettingsSection.tsx`. Each draws `AccountPhoto`, an accessible name and optional secondary account text at the same minimum row height. A small `AccountIdentity` in `settings/` could take `{ name, email?, photoUrl, accessibilityLabel }` and own only that identity block; sign-out, sign-out-everywhere, delete and provider-specific notes remain with each section. Estimated net removal: about 20–30 lines after adding the shared implementation. At most one identity appears in the active account section, not 150 list instances; expect no change in render counts, shared values or animated styles (0/0 in this static row today). Risk low: inspect Settings › Accounts for Spotify, Wave account and YouTube Music, signed in and signed out. Filed as #1763.
 
 No other consolidation clears the gain/risk bar on current main. This is an audit outcome, not a claim that a broad “fewer components” target improves the phone's measured performance.
 
@@ -47,4 +47,4 @@ No other consolidation clears the gain/risk bar on current main. This is an audi
 
 - Current-main source snapshot: `origin/main` at `a5af84cbe`.
 - Generic counters and their limits: [#1423 generic renders](1423-generic-renders.md), including `motion/pressMountCost.test.ts`, `catalog/swipeRowMountCost.test.ts`, `lib/storeSelector.test.ts` and the Home identity checks described there.
-- Issue drafting conventions: `docs/agents/issue-tracker.md`. The ticket draft is local only; it has not been filed.
+- Issue drafting conventions: `docs/agents/issue-tracker.md`.
