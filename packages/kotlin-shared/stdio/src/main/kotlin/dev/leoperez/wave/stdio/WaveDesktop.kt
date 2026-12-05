@@ -25,6 +25,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import expo.modules.wavenative.download.DurableDownloads
 import expo.modules.wavenative.tags.AlbumPlace
+import expo.modules.wavenative.tags.CoverDownload
 import expo.modules.wavenative.tags.SongTagWriter
 import expo.modules.wavenative.tags.TagWriteFailure
 import expo.modules.wavenative.tags.TagWriteFile
@@ -155,6 +156,8 @@ class WaveDesktop(
   private fun writeSong(params: JsonObject): JsonElement {
     val file = File(params.string("path"))
     val before = TagWriteFile.of(file)
+    // A cover that can't be fetched is one not found: the rest is still written.
+    val cover = params.text("coverUrl")?.let { url -> runCatching { CoverDownload.fetch(url, timeoutMs = 10_000) }.getOrNull() }
     return try {
       jsonOf(
         SongTagWriter().write(
@@ -163,6 +166,7 @@ class WaveDesktop(
           params.text("genre"),
           AlbumPlace(params.int("trackNumber"), params.int("discNumber"), params.int("year")),
           params.int("advisory")?.takeIf { it == 0 || it == 1 },
+          cover = cover,
         ).toMap(),
       )
     } catch (e: TagWriteStepException) {

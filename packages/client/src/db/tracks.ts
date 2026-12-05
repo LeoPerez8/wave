@@ -254,11 +254,12 @@ export const BY_TITLE = [
 
 /**
  * Every song with what a lyrics and genre lookup sends, its genre, whether it
- * has lyrics, its track number, year and explicit flag, by title: the
- * whole-Library run picks from these (Core's `songsToFix`).
+ * has lyrics, its track number, year, explicit flag and cover's thumbnail
+ * (null without a cover), by title: the whole-Library run picks from these
+ * (Core's `songsToFix`).
  */
 export const selectLibraryLookupSongs = (db: LibraryDatabase) => {
-  const { tracks, artists, albums, genres } = schema;
+  const { tracks, artists, albums, genres, artwork } = schema;
   return db
     .select({
       path: filePath,
@@ -271,11 +272,13 @@ export const selectLibraryLookupSongs = (db: LibraryDatabase) => {
       trackNumber: tracks.trackNumber,
       year: tracks.year,
       explicit: tracks.explicit,
+      thumbPath: artwork.thumbPath,
     })
     .from(tracks)
     .innerJoin(artists, eq(tracks.artistId, artists.id))
     .innerJoin(albums, eq(tracks.albumId, albums.id))
     .leftJoin(genres, eq(tracks.genreId, genres.id))
+    .leftJoin(artwork, eq(tracks.artworkHash, artwork.hash))
     .where(hasFile)
     .orderBy(...BY_TITLE)
     .all();

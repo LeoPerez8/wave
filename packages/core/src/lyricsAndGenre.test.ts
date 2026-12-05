@@ -236,6 +236,18 @@ describe("deezerTrackCandidates", () => {
             album: { id: 14879699, title: "OK Computer" },
           },
           { id: 2, title: "No album", artist: { name: "Radiohead" } },
+          {
+            id: 3,
+            title: "Airbag",
+            duration: 284,
+            artist: { name: "Radiohead" },
+            album: {
+              id: 14879699,
+              title: "OK Computer",
+              cover_big: "https://cdn-images.dzcdn.net/images/cover/abc/500x500.jpg",
+              cover_xl: "https://cdn-images.dzcdn.net/images/cover/abc/1000x1000.jpg",
+            },
+          },
         ],
         total: 2,
       }),
@@ -248,6 +260,16 @@ describe("deezerTrackCandidates", () => {
           albumId: 14879699,
           durationMs: 264_000,
           explicit: "clean",
+        },
+        {
+          trackId: 3,
+          title: "Airbag",
+          artist: "Radiohead",
+          album: "OK Computer",
+          albumId: 14879699,
+          durationMs: 284_000,
+          explicit: "unknown",
+          coverUrl: "https://cdn-images.dzcdn.net/images/cover/abc/1000x1000.jpg",
         },
       ],
     );
@@ -289,6 +311,46 @@ const track = (overrides: Partial<GenreCandidate> = {}): GenreCandidate => ({
 });
 
 describe("pickDeezerTrack", () => {
+  test("matches a song credited to several artists by its primary artist", () => {
+    const clipse = {
+      title: "Ace Trumpets",
+      artist: "Clipse, Pusha T & Malice",
+      album: "Let God Sort Em Out",
+      durationMs: 154_000,
+    };
+    const candidates: GenreCandidate[] = [
+      {
+        trackId: 1,
+        title: "Ace Trumpets",
+        artist: "Clipse",
+        album: "Let God Sort Em Out",
+        albumId: 2,
+        durationMs: 154_000,
+        explicit: "explicit",
+      },
+    ];
+    assert.equal(pickDeezerTrack(clipse, candidates)?.trackId, 1);
+    assert.equal(pickDeezerTrack({ ...clipse, artist: "Pusha T" }, candidates), null);
+  });
+
+  test("a primary-artist match needs the song's length, since some band names split apart", () => {
+    const america = { title: "America", artist: "Simon & Garfunkel", album: null, durationMs: 0 };
+    const bySimon: GenreCandidate[] = [
+      {
+        trackId: 1,
+        title: "America",
+        artist: "Simon",
+        album: "Other",
+        albumId: 2,
+        durationMs: 200_000,
+        explicit: "clean",
+      },
+    ];
+    assert.equal(pickDeezerTrack(america, bySimon), null);
+    assert.equal(pickDeezerTrack({ ...america, durationMs: 215_000 }, bySimon), null);
+    assert.equal(pickDeezerTrack({ ...america, durationMs: 201_000 }, bySimon)?.trackId, 1);
+  });
+
   test("is the track that is the song, with its album", () => {
     assert.deepEqual(
       pickDeezerTrack(song, [track({ title: "Airbag", trackId: 7, albumId: 9 }), track()]),
@@ -450,6 +512,15 @@ describe("deezerTags", () => {
     });
   });
 
+  test("gives the cover of the song's own album only", () => {
+    const coverUrl = "https://cdn-images.dzcdn.net/images/cover/abc/1000x1000.jpg";
+    assert.equal(deezerTags({ ...match, coverUrl }, null, null).coverUrl, coverUrl);
+    assert.equal(
+      deezerTags({ ...match, coverUrl, onSongsAlbum: false }, null, null).coverUrl,
+      undefined,
+    );
+  });
+
   test("gives the match's explicit flag with nothing else fetched", () => {
     assert.equal(deezerTags({ ...match, explicit: "explicit" }, null, null).explicit, "explicit");
     assert.equal(deezerTags({ ...match, explicit: "unknown" }, null, null).explicit, "unknown");
@@ -516,6 +587,18 @@ describe("songTagOutcome", () => {
     assert.deepEqual(songTagOutcome({ ...nothingFound, explicit: "clean" }, written), {
       kind: "updated",
       written,
+    });
+  });
+
+  test("is updated when the cover was the only thing written", () => {
+    const written = report({ cover: "tags" });
+    assert.deepEqual(songTagOutcome({ ...nothingFound, coverUrl: "https://c/x.jpg" }, written), {
+      kind: "updated",
+      written,
+    });
+    assert.deepEqual(describeTagLookups([result("Ace Trumpets", { kind: "updated", written })]), {
+      title: "Song fixed",
+      message: "Filled in the cover of “Ace Trumpets”.",
     });
   });
 
@@ -614,7 +697,7 @@ const indexed = (
   explicit: ExplicitFlag = "clean",
 ) => ({ title, hasLyrics, genre, ...place, explicit });
 
-/** A song with lyrics, a genre, a track number, a year and an explicit flag: only its flag can be missing. */
+/** A song with lyrics, a genre, a track number, a year, an explicit flag and a cover: only its flag can be missing. */
 const complete = (title: string, explicit: ExplicitFlag) =>
   indexed(title, true, "Rock", { trackNumber: 1, year: 1997 }, explicit);
 
@@ -631,6 +714,28 @@ describe("canFixSong", () => {
       canFixSong(indexed("No year", true, "Rock", { trackNumber: 1, year: null })),
       true,
     );
+  });
+
+  test("a song the index knows has no cover lacks one, unless Wave can't write to its format", () => {
+    const everything = indexed("Everything", true, "Rock");
+    assert.equal(canFixSong({ ...everything, thumbPath: null, path: "/m/a.mp3" }), true);
+    assert.equal(canFixSong({ ...everything, thumbPath: "/a.thumb.jpg", path: "/m/a.mp3" }), false);
+    assert.equal(canFixSong({ ...everything, thumbPath: null, path: "/m/a.opus" }), false);
+    assert.equal(canFixSong(everything), false);
+    assert.deepEqual(fixLookups({ ...everything, thumbPath: null }), {
+      lyrics: false,
+      deezer: true,
+    });
+  });
+
+  test("fills in a cover only for a song without one", () => {
+    const found = { ...nothingFound, coverUrl: "https://c/x.jpg" };
+    const everything = indexed("Everything", true, "Rock");
+    assert.equal(
+      missingTags(found, { ...everything, thumbPath: null }).coverUrl,
+      "https://c/x.jpg",
+    );
+    assert.equal(missingTags(found, { ...everything, thumbPath: "/t.jpg" }).coverUrl, undefined);
   });
 
   test("a song whose explicit flag was never checked lacks it; a checked one doesn't", () => {
@@ -981,12 +1086,12 @@ describe("describeTagLookups", () => {
     assert.deepEqual(describeTagLookups(results, undefined, 1_204), {
       title: "Songs fixed",
       message:
-        "1 fixed · 1 not found · 0 failed\n\n1,204 songs already had lyrics, a genre, a track number, a year and an explicit flag, so they were skipped.",
+        "1 fixed · 1 not found · 0 failed\n\n1,204 songs already had lyrics, a genre, a track number, a year, an explicit flag and a cover, so they were skipped.",
     });
     assert.deepEqual(describeTagLookups(results, { left: 3, stopped: "cancelled" }, 1), {
       title: "Fix Songs stopped",
       message:
-        "1 fixed · 1 not found · 0 failed\n\n1 song already had lyrics, a genre, a track number, a year and an explicit flag, so it was skipped.\n\n3 songs weren't looked up.",
+        "1 fixed · 1 not found · 0 failed\n\n1 song already had lyrics, a genre, a track number, a year, an explicit flag and a cover, so it was skipped.\n\n3 songs weren't looked up.",
     });
   });
 
@@ -994,7 +1099,7 @@ describe("describeTagLookups", () => {
     assert.deepEqual(describeTagLookups([result("A", updated())], undefined, 2), {
       title: "Songs fixed",
       message:
-        "1 fixed · 0 not found · 0 failed\n\n2 songs already had lyrics, a genre, a track number, a year and an explicit flag, so they were skipped.",
+        "1 fixed · 0 not found · 0 failed\n\n2 songs already had lyrics, a genre, a track number, a year, an explicit flag and a cover, so they were skipped.",
     });
   });
 
@@ -1002,11 +1107,11 @@ describe("describeTagLookups", () => {
     assert.deepEqual(describeTagLookups([], undefined, 40), {
       title: "Nothing to fix",
       message:
-        "All 40 songs already have lyrics, a genre, a track number, a year and an explicit flag.",
+        "All 40 songs already have lyrics, a genre, a track number, a year, an explicit flag and a cover.",
     });
     assert.equal(
       describeTagLookups([], undefined, 1).message,
-      "The only song already has lyrics, a genre, a track number, a year and an explicit flag.",
+      "The only song already has lyrics, a genre, a track number, a year, an explicit flag and a cover.",
     );
   });
 

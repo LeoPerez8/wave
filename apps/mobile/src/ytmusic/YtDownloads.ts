@@ -1092,6 +1092,8 @@ const downloadedSong = ({ path, track }: NativeSavedDownload) => {
     trackNumber,
     year,
     explicit,
+    // A file saved without a cover (its cover couldn't be fetched) gets Deezer's.
+    ...(track.artworkHash === null ? { thumbPath: null } : {}),
   };
 };
 
