@@ -3,16 +3,22 @@ import test from "node:test";
 import { homeItems, parseHomeArrangement, stagedMounts, type HomeItem } from "@wave/core";
 
 import { CELL, grid as catalogGrid } from "../catalog/grid.ts";
-import { SECTION_GAP, homeItemEstimate, magicQueueGrid } from "./homeOpening.ts";
+import {
+  SECTION_GAP,
+  homeItemEstimate,
+  homeSectionsViewport,
+  magicQueueGrid,
+} from "./homeOpening.ts";
 
-/** A small phone: 411 dp wide, 800 dp tall, at the default text size. */
+/** A small phone: 411 dp wide, 800 dp tall under a 24 dp status bar, at the default text size. */
 const WIDTH = 411;
 const HEIGHT = 800;
+const STATUS_BAR = 24;
 
 const firstFrame = (items: readonly HomeItem[], fontScale = 1, ytMusic = true) =>
   stagedMounts({
     estimates: items.map((item) => homeItemEstimate(item, fontScale, WIDTH, ytMusic)),
-    viewport: HEIGHT,
+    viewport: homeSectionsViewport(HEIGHT, STATUS_BAR),
   });
 
 const named = (items: readonly HomeItem[], count: number) =>
@@ -22,11 +28,18 @@ const named = (items: readonly HomeItem[], count: number) =>
       typeof item === "string" ? item : "section" in item ? item.section : item.index.join("+"),
     );
 
+test("Home's sections start under the status bar and the large title's 80 dp, a cell under it", () => {
+  // 16 dp over the title, its 48 dp line (the ⋯'s target), 16 dp under it; the first
+  // section then sits a cell down where its estimate counts a section's 40 dp gap.
+  assert.equal(homeSectionsViewport(HEIGHT, STATUS_BAR), 800 - 24 - (16 + 48 + 16 + 8 - 40));
+});
+
 test("Home's first frame mounts the sections that start on screen: DJ and Discover", () => {
   const items = homeItems(parseHomeArrangement(null), { nothingPlayed: false });
   const [first, ...later] = firstFrame(items);
   // New releases and Upcoming shows often draw nothing, so they are counted as no height.
-  // DJ's card and Discover's grid fill a small phone, so In your orbit follows a frame later.
+  // Under Home's title, DJ's card and Discover's grid fill a small phone, so In your orbit
+  // follows a frame later.
   assert.deepEqual(named(items, first!), ["new-releases", "upcoming-shows", "dj", "discover"]);
   assert.equal(later.at(-1), items.length);
 });
@@ -43,13 +56,10 @@ test("DJ's estimate is its gap above the card, and no height with YT Music off",
   assert.equal(homeItemEstimate({ section: "dj" }, 1, WIDTH, false), 0);
 });
 
-test("Discover's estimate has no heading: its gap, the Magic Queue's label line and its grid", () => {
-  // No "Discover" heading since #1696; the label line is as tall as its Refresh button (48 dp).
+test("Discover's estimate follows the 40dp lead-in, 16dp row head and 12dp gap over the Magic Queue's grid", () => {
+  // No "Discover" heading since #1696; its first row's head keeps the browsing rhythm (#1742).
   const tiles = magicQueueGrid(WIDTH - 2 * catalogGrid.margin, 1).height;
-  assert.equal(
-    homeItemEstimate({ section: "discover" }, 1, WIDTH, true),
-    SECTION_GAP + 48 + CELL + tiles,
-  );
+  assert.equal(homeItemEstimate({ section: "discover" }, 1, WIDTH, true), 40 + 16 + 12 + tiles);
 });
 
 test("sections that may draw nothing count no height, so the first frame never ends short", () => {

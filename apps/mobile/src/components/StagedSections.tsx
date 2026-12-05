@@ -13,7 +13,8 @@ import { useStagedCount } from "@/lib/stagedCount";
  * section's height (or each one's, by index), erring short so the first frame
  * never leaves the bottom of the screen empty; `gap` is the room
  * the container puts between them. `viewport` is the window's height unless a
- * row that scrolls sideways passes its width.
+ * row that scrolls sideways passes its width, or a page passes the room under
+ * what sits over its sections (Home's large title).
  *
  * `topDown` builds the page from the top down instead (#1487): after the
  * first screen, each section takes a frame of its own (Core's

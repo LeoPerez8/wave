@@ -7,6 +7,7 @@ import { homeItems, type RecapPeriod } from "@wave/core";
 import { Link, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { Pressable, View, useWindowDimensions } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CELL } from "@/catalog/grid";
 import { EmptyState } from "@/components/EmptyState";
@@ -17,7 +18,12 @@ import { useHomeArrangement, homeTitleLongPress } from "@/home/homeArrangement";
 import { HomeIndex } from "@/home/HomeIndex";
 import { HomeSection } from "@/home/HomeSection";
 import { useHomeScreenContent } from "@/home/homeContent";
-import { homeItemEstimate, homeOpeningState, SECTION_GAP } from "@/home/homeOpening";
+import {
+  homeItemEstimate,
+  homeOpeningState,
+  homeSectionsViewport,
+  SECTION_GAP,
+} from "@/home/homeOpening";
 import { useHomeContentDrawn } from "@/home/homeContentDrawn";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 import { startSavingHomeSnapshot } from "@/home/homeSnapshot";
@@ -107,7 +113,8 @@ function HomeContent({
   useScreenContent(ready);
   useHomeContentDrawn(ready, onDrawn);
   const arrangement = useHomeArrangement();
-  const { fontScale, width } = useWindowDimensions();
+  const { fontScale, width, height } = useWindowDimensions();
+  const statusBar = useSafeAreaInsets().top;
   const ytMusic = useYtMusicEnabled();
   // The first frame mounts the sections that start on screen; once they're drawn, each one
   // below takes a frame of its own, into room kept for it (#1380, #1487).
@@ -140,6 +147,7 @@ function HomeContent({
             <StagedSections
               name="HomeSections"
               estimate={(index) => homeItemEstimate(shown[index]!, fontScale, width, ytMusic)}
+              viewport={homeSectionsViewport(height, statusBar)}
               topDown
               waitFor={drawn}
             >

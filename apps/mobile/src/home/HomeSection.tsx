@@ -91,6 +91,7 @@ import {
   homeOpeningState,
   homeSectionWaiting,
   sameHomeSection,
+  DISCOVER_ROW_HEAD,
   magicQueueGrid,
   SECTION_GAP,
   type HomeContent,
@@ -185,8 +186,8 @@ function Discover({ home, selection }: SectionProps) {
   );
 }
 
-/** Discover sits a section's gap under what's above it, its rows three cells apart. */
-const DISCOVER = { marginTop: CELL * 5, gap: CELL * 3 } as const;
+/** Each Discover row sits a section's gap under what's above it, as a titled section does. */
+const DISCOVER = { marginTop: DISCOVER_ROW_HEAD.lead, gap: DISCOVER_ROW_HEAD.lead } as const;
 
 /**
  * A Discover row's refresh at the label's right (#1696): "Refresh" in the
@@ -194,12 +195,18 @@ const DISCOVER = { marginTop: CELL * 5, gap: CELL * 3 } as const;
  */
 function RefreshButton({ refresh }: { refresh: DiscoverRefresh }) {
   const { strings } = useLocalisation();
+  const { fontScale } = useWindowDimensions();
+  // As `TitledSection`'s action: as tall as the head's line, its touch reaching past it.
+  const lineHeight = DISCOVER_ROW_HEAD.line * Math.max(1, fontScale);
   return (
     <TextButton
       label={strings.discover.refreshShort}
       accessibilityLabel={refresh.label}
       disabled={!refresh.enabled}
       onPress={refresh.run}
+      hitSlop={{ top: CELL * 2, bottom: CELL * 2 }}
+      labelProps={{ style: { lineHeight } }}
+      style={{ minHeight: lineHeight, height: lineHeight, minWidth: CELL * 6 }}
     />
   );
 }
@@ -268,8 +275,11 @@ function DiscoverRow({
   children: ReactNode;
 }) {
   return (
-    <View style={{ gap: CELL }}>
-      <View className="flex-row items-center justify-between" style={{ gap: CELL }}>
+    <View style={{ gap: DISCOVER_ROW_HEAD.gap }}>
+      <View
+        className="flex-row items-center justify-between"
+        style={{ minHeight: DISCOVER_ROW_HEAD.line, gap: CELL }}
+      >
         <View className="flex-row items-center" style={{ flexShrink: 1, gap: CELL * 1.5 }}>
           <View style={{ flexShrink: 1 }}>
             <DiscoverRowLabel status={status} refresh={refresh} busy={busy}>
