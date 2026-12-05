@@ -1,3 +1,5 @@
+import { LOOKS_PUBLISHED_MAX } from "@wave/core";
+
 /**
  * What one Wave account may hold and send (docs/spec.md, "Wave account and
  * sync": anyone with a Google account can sign in, so each account is
@@ -32,6 +34,11 @@ export const SYNC_LIMITS = {
   maxDislikes: 50_000,
   /** Saved Looks, deleted ones counted: a few each, renamed and replaced over the years. */
   maxLooks: 2_000,
+  /**
+   * Looks published at once (Core's `LOOKS_PUBLISHED_MAX`, which the app checks first): a push
+   * that takes an account past it is refused (413) only when it raises that count.
+   */
+  maxPublishedLooks: LOOKS_PUBLISHED_MAX,
   /** Requests one session may make per minute. */
   maxRequestsPerMinute: 120,
   /**

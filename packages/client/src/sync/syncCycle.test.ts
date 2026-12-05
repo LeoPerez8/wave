@@ -135,8 +135,19 @@ const phone = async (service: TestSyncService, songs: readonly Song[] = OK_COMPU
   };
   /** The saved Looks this phone keeps, by id, as the app keeps them outside the store. */
   const looks = new Map<string, SyncLookFields>();
+  /** The Looks the account refused to publish, as the phone heard. */
+  const refusedPublishes: string[][] = [];
   const lookSync: SyncLooks = {
     look: (id) => looks.get(id) ?? null,
+    publishRefused: (ids) => {
+      refusedPublishes.push([...ids]);
+      for (const id of ids) {
+        const look = looks.get(id);
+        if (look === undefined) continue;
+        looks.set(id, { ...look, published: false });
+        stampLook(db, id, false, now());
+      }
+    },
     apply: (rows) => {
       for (const row of rows) {
         if (row.deleted) looks.delete(row.id);
@@ -164,6 +175,7 @@ const phone = async (service: TestSyncService, songs: readonly Song[] = OK_COMPU
     db,
     stored,
     looks,
+    refusedPublishes,
     now,
     /** Saves, renames or updates the Look [id] here, as Appearance does. */
     saveLook: (id: string, look: Omit<SyncLookFields, "updatedAt">) => {
@@ -545,6 +557,34 @@ describe("syncCycle", () => {
         deleted: true,
       },
     ]);
+  });
+
+  test("a Look the account refuses to publish, past its limit, is unpublished here and goes up so", async () => {
+    const service = testSyncService();
+    // Another phone published the account's last free one first.
+    service.publishedLooksLimit = 1;
+    const a = await phone(service);
+    const b = await phone(service);
+    b.saveLook("look-b", { name: "Day", snapshot: "{}", published: true });
+    await b.sync();
+    a.saveLook("look-a", { name: "Night", snapshot: "{}", published: false });
+    a.saveLook("look-a2", { name: "Dusk", snapshot: "{}", published: true });
+    await assert.rejects(a.sync());
+    assert.deepEqual(a.refusedPublishes, [["look-a2"]]);
+    assert.equal(a.looks.get("look-a2")?.published, false);
+
+    await a.sync();
+    assert.deepEqual(
+      service
+        .rows()
+        .looks.map((row) => [row.id, !row.deleted && row.published])
+        .toSorted(),
+      [
+        ["look-a", false],
+        ["look-a2", false],
+        ["look-b", true],
+      ],
+    );
   });
 
   test("Looks saved before the first sign-in reach the account, those saved before Looks synced too", async () => {

@@ -96,7 +96,10 @@ const loadLooks = async (
         setItemSync: (key: string, value: string) => void;
       };
     };
-    return { looks, settings, device, Storage };
+    const toast = (await import(
+      `../overlay/toast.ts?fixture=${id}`
+    )) as typeof import("../overlay/toast.ts");
+    return { looks, settings, device, Storage, toast };
   } finally {
     hooks.deregister();
   }
@@ -305,4 +308,49 @@ test("a Look being previewed that the account deletes is cancelled first", async
   looks.syncedLooks.apply([{ id: look.id, changedAt: 2, phoneId: "b", deleted: true }]);
   assert.equal(Storage.getItemSync("settings.appearance"), null);
   assert.deepEqual(looks.syncedLooks.look(look.id), null);
+});
+
+test("publishing and unpublishing a Look changes only its published, and tells the Wave account", async () => {
+  const { looks } = await loadLooks(TUNED);
+  const told: [string, boolean][] = [];
+  looks.onLookChange((id, deleted) => told.push([id, deleted]));
+  const night = looks.saveLook("Night");
+  looks.setLookPublished(night.id, true);
+  assert.deepEqual(looks.lookRows()[0], { ...night, published: true });
+  looks.setLookPublished(night.id, false);
+  assert.equal(looks.lookRows()[0]?.published, false);
+  assert.deepEqual(told, [
+    [night.id, false],
+    [night.id, false],
+    [night.id, false],
+  ]);
+});
+
+test("the note before the first publish shows once", async () => {
+  const { looks, Storage } = await loadLooks(TUNED);
+  const night = looks.saveLook("Night");
+  const offer = (signedIn: boolean) => looks.publishOffer(night.id, signedIn).kind;
+  assert.equal(offer(false), "signIn");
+  assert.equal(offer(true), "notice");
+  looks.publishNoticeSeen();
+  assert.equal(offer(true), "publish");
+
+  const other = await loadLooks({
+    ...TUNED,
+    looks: Storage.getItemSync("looks") ?? "",
+    "looks.publishNoticeSeen": Storage.getItemSync("looks.publishNoticeSeen") ?? "",
+  });
+  assert.equal(other.looks.publishOffer(night.id, true).kind, "publish");
+});
+
+test("a publish the account refuses past its limit is undone here, and says so", async () => {
+  const { looks, toast } = await loadLooks(TUNED);
+  const night = looks.saveLook("Night");
+  looks.setLookPublished(night.id, true);
+  const told: string[] = [];
+  looks.onLookChange((id) => told.push(id));
+  looks.syncedLooks.publishRefused?.([night.id]);
+  assert.equal(looks.lookRows()[0]?.published, false);
+  assert.deepEqual(told, [night.id]);
+  assert.match(toast.currentToast.get()?.text ?? "", /20 published Looks/);
 });

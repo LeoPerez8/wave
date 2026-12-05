@@ -265,7 +265,9 @@ export const en = {
   },
   tabBar: {
     /** TalkBack's hint on every tab. */
-    editHint: "Long press to edit the tab bar",
+    editHint: "Long press to open settings, the version history and the tab bar",
+    /** The card a tab's long press opens, as TalkBack names it. */
+    options: "Tab bar options",
     /** TalkBack's action on every tab. */
     edit: "Edit the tab bar",
   },

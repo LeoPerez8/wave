@@ -16,6 +16,7 @@ import { StagedSections } from "@/components/StagedSections";
 import { Text } from "@/components/Text";
 import { useHomeArrangement, homeTitleLongPress } from "@/home/homeArrangement";
 import { HomeDiscoverRowsProvider, HomeSection } from "@/home/HomeSection";
+import { HomeRefreshControl } from "@/home/HomeRefreshControl";
 import { useHomeScreenContent } from "@/home/homeContent";
 import {
   homeItemEstimate,
@@ -86,6 +87,8 @@ export default function HomeScreen() {
         waves
         // Its ⋯ and its long press open Home's menu (#1696, #1705).
         titleLongPress={homeTitleLongPress(strings)}
+        // Pulled down, it refreshes the Magic Queue and the mixes Home shows.
+        refreshControl={<HomeRefreshControl />}
       >
         <HomeContent newRecap={newRecap} drawn={drawn} onDrawn={setDrawn} />
       </LargeTitleScreen>

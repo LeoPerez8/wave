@@ -9,8 +9,8 @@ import { useVersionHistoryStatus, versionHistory } from "./versionHistory";
 type Props = Omit<RefreshControlProps, "refreshing" | "onRefresh">;
 
 /**
- * Pull to refresh on Settings: checks for updates now and reads the version history again. Its
- * spinner shows while either runs; a download the check starts shows on the Version History row.
+ * Pull to refresh on Version History: checks for updates now and reads the version history again.
+ * Its spinner shows while either runs; a download the check starts shows on the page's strip.
  * Pass it as a scroll view's `refreshControl`; the scroll view hands it its style and children.
  */
 export function UpdateCheckRefreshControl(props: Props) {
@@ -20,7 +20,7 @@ export function UpdateCheckRefreshControl(props: Props) {
   const status = useVersionHistoryStatus();
   const busy = look === "checking" || status === "loading";
   const [pulled, setPulled] = useState(false);
-  // The pull is over once neither runs, so a later read (the Version History page's) spins nothing.
+  // The pull is over once neither runs, so a later read (the page's own on opening) spins nothing.
   if (pulled && !busy) setPulled(false);
   const onRefresh = useCallback(() => {
     setPulled(true);
