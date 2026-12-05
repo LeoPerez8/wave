@@ -544,7 +544,7 @@ export const settingsEn = {
   colourAtTheTopOfPages: "Colour at the Top of Pages",
   pageGradientModes: { off: "Off", cover: "Cover", primary: "Primary colour" },
   aSubtleTintFadesInAtTheTop:
-    "A subtle tint fades in at the top of every page. With Cover, an album, playlist or artist takes its cover's colours and other pages take the playing song's. With Primary colour, pages without a cover of their own take your primary colour.",
+    "A subtle tint fades in at the top of every page. Off, Now Playing drops its cover's colours too. With Cover, an album, playlist or artist takes its cover's colours and other pages take the playing song's. With Primary colour, pages without a cover of their own take your primary colour.",
   keepFindFieldVisible: "Keep Find Field Visible",
   theFindFieldStaysUnderThePages:
     "The Find field stays under the page's header while the list scrolls, instead of waiting above the list until it's pulled down.",

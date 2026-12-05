@@ -58,6 +58,10 @@ export function useThemeColor<const T extends readonly ThemeColor[]>(
   names: T,
 ): { -readonly [K in keyof T]: string };
 export function useThemeColor(name: ThemeColor | readonly ThemeColor[]): string | string[] {
+  // The React Compiler would keep `book.colours` per name, since the revision isn't one of its
+  // inputs, and a mounted reader would show its first theme until it remounted (#1786). The book
+  // keeps the answer per name and revision itself.
+  "use no memo";
   useSyncExternalStore(subscribe, revision);
   const colours = book.colours(typeof name === "string" ? [name] : name);
   return typeof name === "string" ? colours[0]! : (colours as string[]);

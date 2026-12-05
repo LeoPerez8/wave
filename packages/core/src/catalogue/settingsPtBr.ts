@@ -531,7 +531,7 @@ export const settingsPtBr: typeof settingsEn = {
   colourAtTheTopOfPages: "Cor no topo das páginas",
   pageGradientModes: { off: "Desativado", cover: "Capa", primary: "Cor primária" },
   aSubtleTintFadesInAtTheTop:
-    "Um leve tom de cor aparece no topo de cada página. Pela capa, álbum, playlist e artista usam as cores da capa, e as outras páginas usam as da música que está tocando. Pela cor primária, as páginas sem capa própria usam a sua cor primária.",
+    "Um leve tom de cor aparece no topo de cada página. Desativado, o Tocando agora também deixa de usar as cores da capa. Pela capa, álbum, playlist e artista usam as cores da capa, e as outras páginas usam as da música que está tocando. Pela cor primária, as páginas sem capa própria usam a sua cor primária.",
   keepFindFieldVisible: "Manter campo de busca visível",
   theFindFieldStaysUnderThePages:
     "O campo de busca fica sob o cabeçalho enquanto a lista rola, em vez de aparecer apenas ao puxar a lista para baixo.",
