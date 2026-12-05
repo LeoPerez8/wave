@@ -38,8 +38,10 @@ const candidate = (
 test("a DJ batch fills after selected artists take their turns", () => {
   const started = startDjQueue([djArtistTile("Solo Artist")!], { id: "dj" })!;
   const session = magicBatchRadios(started, () => 0).session;
-  const songs = Array.from({ length: 12 }, (_, n) => candidate(`song${n}`, "stream", "Solo Artist"));
-  const batch = completeMagicRadioBatch(session, songs, [], () => ({ seed: songs, liked: [] }));
+  const songs = Array.from({ length: 12 }, (_, n) =>
+    candidate(`song${n}`, "stream", "Solo Artist"),
+  );
+  const batch = completeMagicRadioBatch(session, songs, []);
 
   assert.equal(batch.trackIds.length, 10);
   assert.equal(new Set(batch.trackIds).size, 10);

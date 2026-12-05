@@ -65,22 +65,24 @@ const by = (songs: readonly RankedRadioSong[], artists: readonly string[]): stri
     (each) => artists.find((name) => magicArtistKey(name) === each.artists[0]) ?? "neighbour",
   );
 
-/** Plays [count] batches of [started], each from the radios its draw reads, and says who played. */
+/** Plays [count] batches and reports the turn songs separately from the batch fillers. */
 const play = (
   started: MagicSession,
   count: number,
   pool: readonly string[],
   random: () => number = walk(0.3, 0.7, 0.1, 0.9, 0.5),
-): { readonly played: string[]; readonly session: MagicSession } => {
+): { readonly played: string[]; readonly turnPlayed: string[]; readonly session: MagicSession } => {
   let current = started;
   const played: string[] = [];
+  const turnPlayed: string[] = [];
   for (let batch = 0; batch < count; batch++) {
     const drawn = magicBatchRadios(current, random);
     const done = completeMagicRadioBatch(drawn.session, candidates(pool, batch), []);
     played.push(...by(done.songs, pool));
+    turnPlayed.push(...by(done.songs.slice(0, drawn.session.djTurns!.turns.length), pool));
     current = done.session;
   }
-  return { played, session: current };
+  return { played, turnPlayed, session: current };
 };
 
 describe("the DJ's rounds", () => {
@@ -143,24 +145,24 @@ const nameOf = (key: string): string =>
 describe("a DJ session's batches", () => {
   test("every selected artist plays, none twice before every one has", () => {
     const artists = names(12);
-    const { played } = play(session(artists, "low"), 3, artists);
-    assert.equal(played.length, 30);
-    for (let round = 0; round * 12 < 24; round++)
-      assert.deepEqual(played.slice(round * 12, round * 12 + 12).sort(), [...artists].sort());
+    const { turnPlayed } = play(session(artists, "low"), 8, artists);
+    assert.equal(turnPlayed.length, 24);
+    for (let round = 0; round < 2; round++)
+      assert.deepEqual(turnPlayed.slice(round * 12, round * 12 + 12).sort(), [...artists].sort());
   });
 
   test("a neighbour plays after each round, as many as Artist variety says", () => {
     const artists = names(3);
     const pool = [...artists, "Near A", "Near B", "Near C"];
-    const medium = play(session(artists, "medium"), 1, pool).played;
+    const medium = play(session(artists, "medium"), 2, pool).turnPlayed;
     assert.deepEqual(
       medium.map((name) => (artists.includes(name) ? "a" : "n")),
-      ["a", "a", "a", "n", "a", "a", "a", "n", "a", "a"],
+      ["a", "a", "a", "n", "a", "a"],
     );
-    const high = play(session(artists, "high"), 1, pool).played;
+    const high = play(session(artists, "high"), 2, pool).turnPlayed;
     assert.deepEqual(
       high.map((name) => (artists.includes(name) ? "a" : "n")),
-      ["a", "a", "a", "n", "n", "a", "a", "a", "n", "n"],
+      ["a", "a", "a", "n", "n", "a"],
     );
     // Two neighbours in a row are two different artists.
     assert.notEqual(high[3], high[4]);
@@ -175,8 +177,8 @@ describe("a DJ session's batches", () => {
     const started = session(artists, "medium");
     const done = completeMagicRadioBatch(magicBatchRadios(started, walk(0.5)).session, ranked, []);
     assert.deepEqual(
-      by(done.songs, artists).map((name) => (artists.includes(name) ? "a" : "n")),
-      ["a", "a", "n", "a", "a", "n", "a", "a", "n", "a"],
+      by(done.songs.slice(0, 3), artists).map((name) => (artists.includes(name) ? "a" : "n")),
+      ["a", "a", "n"],
     );
   });
 
@@ -186,12 +188,11 @@ describe("a DJ session's batches", () => {
     const started = session(artists, "low");
     const done = completeMagicRadioBatch(magicBatchRadios(started, walk(0.5)).session, ranked, []);
     const played = by(done.songs, artists);
-    assert.ok(!played.includes("Artist 2"));
-    // Ten turns are three rounds and one: Artist 0 and Artist 1 play in each of them.
-    const turns = drawnTurns(started);
-    assert.deepEqual(
-      played,
-      turns.filter((turn) => turn !== magicArtistKey("Artist 2")).map((turn) => nameOf(turn!)),
+    assert.deepEqual(played.slice(0, 2), artists.slice(0, 2));
+    // The third selected artist has no song for its turn; the others keep theirs.
+    assert.equal(
+      drawnTurns(started).filter((turn) => turn !== magicArtistKey("Artist 2")).length,
+      2,
     );
   });
 
@@ -199,7 +200,7 @@ describe("a DJ session's batches", () => {
     const artists = names(12);
     const drawn = magicBatchRadios(session(artists, "low"), walk(0.3, 0.6, 0.9));
     const turns = drawn.session.djTurns!.turns;
-    assert.equal(turns.length, 10);
+    assert.equal(turns.length, 3);
     assert.deepEqual(
       drawn.seeds.map((seed) => magicArtistKey(seed.title)),
       turns,
@@ -215,9 +216,12 @@ describe("a DJ session's batches", () => {
     const name = artists.find((each) => magicArtistKey(each) === first)!;
     const started = { ...magicDjFirstSong(drawn.session, [name]), used: ["42"] };
     const done = completeMagicRadioBatch(started, candidates(artists, 0), []);
-    const played = [name, ...by(done.songs, artists)];
-    assert.equal(played.length, 10);
-    assert.deepEqual(played.slice(0, 4).sort(), [...artists].sort());
+    const played = [name, ...by(done.songs.slice(0, 2), artists)];
+    assert.equal(done.songs.length, 9);
+    assert.deepEqual(
+      [...played].sort(),
+      drawn.session.djTurns!.turns.map((turn) => nameOf(turn!)).sort(),
+    );
   });
 
   test("its rounds survive a restart", () => {

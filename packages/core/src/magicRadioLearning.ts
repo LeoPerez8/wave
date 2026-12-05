@@ -277,10 +277,9 @@ export function* completeMagicRadioBatchSteps(
     // A batch with no turn played still plays what it can, so the queue goes on.
     if (played.songs.length > 0) primary = played.songs;
   }
-  const primaryIds = new Set(primary.map((song) => song.trackId));
-  const remaining = batchSize(session) - primary.length;
+  const selected = [...primary];
   const isNewRecording = (song: RankedRadioSong): boolean =>
-    !primary.some((chosen) => {
+    !selected.some((chosen) => {
       if (chosen.trackId === song.trackId) return true;
       if (chosen.song === null || song.song === null) return false;
       return (
@@ -295,20 +294,37 @@ export function* completeMagicRadioBatchSteps(
         )
       );
     });
-  const fills = remaining > 0 ? fallback?.() : undefined;
   const isFill = (song: RankedRadioSong) =>
-    eligible(song) && !primaryIds.has(song.trackId) && isNewRecording(song);
-  const fill =
-    fills === undefined
-      ? []
-      : yield* magicRadioBatchSteps(
-          yield* filterSteps(fills.seed, isFill),
-          yield* filterSteps(fills.liked, isFill),
-          { size: remaining, newMusicShare: session.ytShare },
-        );
-  const selected = [...primary, ...fill];
+    eligible(song) &&
+    !selected.some((chosen) => chosen.trackId === song.trackId) &&
+    isNewRecording(song);
+  let remaining = batchSize(session) - selected.length;
+  if (remaining > 0) {
+    selected.push(
+      ...(yield* magicRadioBatchSteps(
+        yield* filterSteps(eligibleSeed, isFill),
+        yield* filterSteps(eligibleLiked, isFill),
+        { size: remaining, newMusicShare: session.ytShare },
+      )),
+    );
+    remaining = batchSize(session) - selected.length;
+  }
+  const fills = remaining > 0 ? fallback?.() : undefined;
+  if (fills !== undefined && remaining > 0)
+    selected.push(
+      ...(yield* magicRadioBatchSteps(
+        yield* filterSteps(fills.seed, isFill),
+        yield* filterSteps(fills.liked, isFill),
+        { size: remaining, newMusicShare: session.ytShare },
+      )),
+    );
   const trackIds = selected.map((song) => song.trackId);
-  if (trackIds.length === 0) return { session: round === undefined ? session : { ...session, djRound: round }, trackIds, songs: selected };
+  if (trackIds.length === 0)
+    return {
+      session: round === undefined ? session : { ...session, djRound: round },
+      trackIds,
+      songs: selected,
+    };
   const used = new Set<string>();
   for (const id of session.used) {
     used.add(id);
