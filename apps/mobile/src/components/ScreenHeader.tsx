@@ -11,6 +11,7 @@ import { CompactTitle } from "./CompactTitle";
 import { IconButton } from "./IconButton";
 import { Text } from "./Text";
 import { TitleMenuButton, TitlePress, type TitleLongPress } from "./TitleLongPress";
+import { TITLE_CONTROL_OUTDENT } from "./titleMenu";
 
 /**
  * The header of a pushed screen: back, then the title in the same quiet voice.
@@ -68,7 +69,12 @@ export function ScreenHeader({
               {title}
             </Text>
           </TitlePress>
-          <TitleMenuButton titleLongPress={titleLongPress} />
+          {titleLongPress !== undefined && (
+            // Its dots end on the page margin, as a large title's do.
+            <View style={{ marginRight: -TITLE_CONTROL_OUTDENT }}>
+              <TitleMenuButton titleLongPress={titleLongPress} />
+            </View>
+          )}
         </View>
       )}
     </View>
