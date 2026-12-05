@@ -94,6 +94,51 @@ class SongTagWriterTest {
   }
 
   @Test
+  fun embedsACoverInAFileWithoutOne() {
+    val file = copyOf("untagged.mp3")
+    check(reader.read(file).artwork == null) { "the fixture has no cover" }
+    val audioBefore = AudioPayload.of(file)
+
+    val report = writer.write(file, lyrics = null, genre = null, cover = Fixtures.cover())
+
+    assertEquals(TagWriteReport(LyricsDestination.NONE, TagDestination.NONE, cover = TagDestination.TAGS), report)
+    assertArrayEquals(Fixtures.cover(), reader.read(file).artwork)
+    assertArrayEquals(audioBefore, AudioPayload.of(file))
+  }
+
+  @Test
+  fun keepsTheCoverAFileHas() {
+    for (fixture in listOf("tagged.mp3", "tagged.flac", "tagged-aac.m4a")) {
+      val file = copyOf(fixture)
+      check(reader.read(file).artwork != null) { "$fixture has a cover" }
+      val before = file.readBytes()
+
+      val report = writer.write(file, lyrics = null, genre = null, cover = JPEG)
+
+      assertEquals("$fixture report", TagWriteReport(LyricsDestination.NONE, TagDestination.NONE), report)
+      assertArrayEquals("$fixture bytes", before, file.readBytes())
+    }
+  }
+
+  @Test
+  fun anImageOfAnUnknownFormatIsNotEmbedded() {
+    val file = copyOf("untagged.mp3")
+    val before = file.readBytes()
+    val report = writer.write(file, lyrics = null, genre = null, cover = byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8))
+    assertEquals(TagWriteReport(LyricsDestination.NONE, TagDestination.NONE), report)
+    assertArrayEquals(before, file.readBytes())
+  }
+
+  @Test
+  fun aCoverIsNotWrittenToAFormatWithoutTagWriting() {
+    val file = copyOf("tagged.opus")
+    val before = file.readBytes()
+    val report = writer.write(file, lyrics = null, genre = null, cover = Fixtures.cover())
+    assertEquals(TagDestination.NOT_WRITTEN, report.cover)
+    assertArrayEquals(before, file.readBytes())
+  }
+
+  @Test
   fun leavesTheFileAloneWhenNothingWasFound() {
     val file = copyOf("tagged.mp3")
     val before = file.readBytes()
@@ -717,3 +762,6 @@ class SongTagWriterTest {
     const val FIXTURE_LYRICS = "[00:00.50]Olá, onda\n[00:01.00]Second line"
   }
 }
+
+/** The start of a JPEG file: enough for the writer to take it as one. */
+private val JPEG = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte(), 0, 16, 'J'.code.toByte(), 'F'.code.toByte())

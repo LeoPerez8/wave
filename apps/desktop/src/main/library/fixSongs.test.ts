@@ -17,6 +17,7 @@ const FOUND: FoundTags = {
   discNumber: 1,
   year: 1972,
   explicit: "clean",
+  coverUrl: "https://cdn-images.dzcdn.net/images/cover/pink-moon/1000x1000.jpg",
 };
 
 test("Fix Songs looks up what a song lacks, writes it into the file and the Library rereads it", async () => {
@@ -39,6 +40,7 @@ test("Fix Songs looks up what a song lacks, writes it into the file and the Libr
           advisory: "0",
           lyrics: "And now I'm darker than the deepest sea",
           durationMs: 163000,
+          artworkBase64: "cover",
         }
       : { title: "Pink Moon", artist: "Nick Drake", album: "Pink Moon", durationMs: 124000 });
   const db = await openTestDatabase();
@@ -47,6 +49,11 @@ test("Fix Songs looks up what a song lacks, writes it into the file and the Libr
     platform: process.platform,
     musicFolder: music,
     readTags: async (path) => tagsOf(path),
+    cacheArtwork: async () => {
+      db.run(sql`INSERT OR IGNORE INTO artwork (hash, path, thumb_path, palette)
+        VALUES ('pink-moon', '/covers/pink-moon.jpg', '/covers/pink-moon.thumb.jpg', '{}')`);
+      return "pink-moon";
+    },
   });
   const asked: SongLookup[] = [];
   const written: Parameters<WriteSong>[0][] = [];
@@ -89,6 +96,8 @@ test("Fix Songs looks up what a song lacks, writes it into the file and the Libr
     assert.equal(written.length, 1);
     assert.equal(written[0]!.lyrics, "[00:01.00]Pink moon is on its way");
     assert.equal(written[0]!.advisory, 0);
+    // Pink Moon has no cover; the complete song keeps its own and is skipped.
+    assert.equal(written[0]!.coverUrl, FOUND.coverUrl);
     assert.equal(result.skipped, 1);
     assert.deepEqual(
       result.results.map((r) => [r.title, r.outcome.kind]),

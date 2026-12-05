@@ -1,0 +1,96 @@
+diff --git a/android/src/main/java/expo/modules/updates/UpdatesConfiguration.kt b/android/src/main/java/expo/modules/updates/UpdatesConfiguration.kt
+index d2173b2..5f33c36 100644
+--- a/android/src/main/java/expo/modules/updates/UpdatesConfiguration.kt
++++ b/android/src/main/java/expo/modules/updates/UpdatesConfiguration.kt
+@@ -48,6 +48,22 @@ data class UpdatesConfiguration(
+ 
+   private val cachedOverrideMap: Map<String, Any>?
+ ) {
++  /**
++   * Wave: the request headers that say which updates belong to this build. The update pass
++   * (`wave-update-pass`) is a short-lived credential sent with each request and cleared after it,
++   * so it counts here as the build's own value; otherwise an update fetched with a pass never
++   * launches and changing the pass wipes the downloaded updates.
++   */
++  val identityRequestHeaders: Map<String, String>
++    get() {
++      val embeddedPass = originalEmbeddedRequestHeaders.entries
++        .firstOrNull { it.key.lowercase().trim() == WAVE_UPDATE_PASS_HEADER }?.value
++        ?: return requestHeaders
++      return requestHeaders.mapValues { (key, value) ->
++        if (key.lowercase().trim() == WAVE_UPDATE_PASS_HEADER) embeddedPass else value
++      }
++    }
++
+   init {
+     if (maxUpdatesToKeep < UPDATES_CONFIGURATION_MAX_UPDATES_TO_KEEP_MIN_VALUE) {
+       throw AssertionError(
+@@ -156,6 +172,8 @@ data class UpdatesConfiguration(
+   }
+ 
+   companion object {
++    private const val WAVE_UPDATE_PASS_HEADER = "wave-update-pass"
++
+     private val TAG = UpdatesConfiguration::class.java.simpleName
+ 
+     const val UPDATES_CONFIGURATION_ENABLED_KEY = "enabled"
+diff --git a/android/src/main/java/expo/modules/updates/db/BuildData.kt b/android/src/main/java/expo/modules/updates/db/BuildData.kt
+index 5c91b3d..27054e7 100644
+--- a/android/src/main/java/expo/modules/updates/db/BuildData.kt
++++ b/android/src/main/java/expo/modules/updates/db/BuildData.kt
+@@ -84,7 +84,7 @@ object BuildData {
+ 
+   private fun getBuildDataFromConfig(updatesConfiguration: UpdatesConfiguration): JSONObject {
+     val requestHeadersJSON = JSONObject().apply {
+-      for ((key, value) in updatesConfiguration.requestHeaders) put(key, value)
++      for ((key, value) in updatesConfiguration.identityRequestHeaders) put(key, value)
+     }
+     val buildData = JSONObject().apply {
+       put(UpdatesConfiguration.UPDATES_CONFIGURATION_UPDATE_URL_KEY, updatesConfiguration.updateUrl.toString())
+diff --git a/android/src/main/java/expo/modules/updates/manifest/ExpoUpdatesUpdate.kt b/android/src/main/java/expo/modules/updates/manifest/ExpoUpdatesUpdate.kt
+index f44bb15..7cf47ed 100644
+--- a/android/src/main/java/expo/modules/updates/manifest/ExpoUpdatesUpdate.kt
++++ b/android/src/main/java/expo/modules/updates/manifest/ExpoUpdatesUpdate.kt
+@@ -121,7 +121,7 @@ class ExpoUpdatesUpdate private constructor(
+         assets = resolvedManifest.getAssets(),
+         extensions = extensions,
+         url = configuration.updateUrl,
+-        requestHeaders = configuration.requestHeaders
++        requestHeaders = configuration.identityRequestHeaders
+       )
+ 
+       update.assetEntityList.forEach { asset ->
+diff --git a/android/src/main/java/expo/modules/updates/selectionpolicy/LauncherSelectionPolicyFilterAware.kt b/android/src/main/java/expo/modules/updates/selectionpolicy/LauncherSelectionPolicyFilterAware.kt
+index da9df9b..6d61818 100644
+--- a/android/src/main/java/expo/modules/updates/selectionpolicy/LauncherSelectionPolicyFilterAware.kt
++++ b/android/src/main/java/expo/modules/updates/selectionpolicy/LauncherSelectionPolicyFilterAware.kt
+@@ -21,6 +21,6 @@ class LauncherSelectionPolicyFilterAware(
+   ): UpdateEntity? =
+     updates
+       .filter { runtimeVersion == it.runtimeVersion && SelectionPolicies.matchesFilters(it, filters) }
+-      .filter { (it.url == null && it.requestHeaders == null) || (it.url == config.updateUrl && it.requestHeaders == config.requestHeaders) }
++      .filter { (it.url == null && it.requestHeaders == null) || (it.url == config.updateUrl && it.requestHeaders == config.identityRequestHeaders) }
+       .maxByOrNull { it.commitTime }
+ }
+diff --git a/android/src/main/java/expo/modules/updates/selectionpolicy/LoaderSelectionPolicyFilterAware.kt b/android/src/main/java/expo/modules/updates/selectionpolicy/LoaderSelectionPolicyFilterAware.kt
+index 77a0a08..021cca3 100644
+--- a/android/src/main/java/expo/modules/updates/selectionpolicy/LoaderSelectionPolicyFilterAware.kt
++++ b/android/src/main/java/expo/modules/updates/selectionpolicy/LoaderSelectionPolicyFilterAware.kt
+@@ -40,7 +40,7 @@ class LoaderSelectionPolicyFilterAware(private val config: UpdatesConfiguration)
+     }
+ 
+     // if new update doesn't match the configured request headers, don't load it
+-    if (newUpdate.requestHeaders != null && newUpdate.requestHeaders != config.requestHeaders) {
++    if (newUpdate.requestHeaders != null && newUpdate.requestHeaders != config.identityRequestHeaders) {
+       return false
+     }
+ 
+@@ -50,7 +50,7 @@ class LoaderSelectionPolicyFilterAware(private val config: UpdatesConfiguration)
+     }
+ 
+     // if the launched update no longer matches the configured request headers, we should load the new update
+-    if (launchedUpdate.requestHeaders != null && launchedUpdate.requestHeaders != config.requestHeaders) {
++    if (launchedUpdate.requestHeaders != null && launchedUpdate.requestHeaders != config.identityRequestHeaders) {
+       return true
+     }
+ 

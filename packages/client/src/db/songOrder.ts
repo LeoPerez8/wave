@@ -148,7 +148,15 @@ export const toSongSummary = ({
 }: SongSummaryColumns): SongSummary => ({
   ...row,
   hasFile: path !== null,
-  fixable: canFixSong({ path, hasLyrics, genre, trackNumber, year, explicit: row.explicit }),
+  fixable: canFixSong({
+    path,
+    hasLyrics,
+    genre,
+    trackNumber,
+    year,
+    explicit: row.explicit,
+    thumbPath: row.thumbPath,
+  }),
 });
 
 /** What the rows of [ids] show, in that order; ids no longer in the Library are left out. */
