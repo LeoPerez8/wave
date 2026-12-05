@@ -1,4 +1,5 @@
 import type { homeEn } from "./homeEn.ts";
+import { plural } from "../plural.ts";
 
 export const homePtBr: typeof homeEn = {
   title: "Wave",
@@ -40,7 +41,7 @@ export const homePtBr: typeof homeEn = {
     edit: "Editar",
     selection: (names: readonly string[], more: number) =>
       names.length === 0 && more > 0
-        ? `${more} seleções`
+        ? `${more} ${plural("pt-BR", more, { one: "seleção", other: "seleções" })}`
         : names.join(", ") + (more > 0 ? ` e mais ${more}` : ""),
   },
   options: "Opções do Início",

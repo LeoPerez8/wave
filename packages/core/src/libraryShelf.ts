@@ -17,7 +17,8 @@ export type LibraryShelf = HomeSectionId | "none";
  * listening overview stay on Home.
  */
 const SHELVES: readonly HomeSectionId[] = [
-  "discover",
+  "magic-queue",
+  "artist-mixes",
   "recently-added",
   "recently-played",
   "most-played-albums",
@@ -38,8 +39,8 @@ export const LIBRARY_SHELF_CHOICES: readonly {
 const DEFAULT_LIBRARY_SHELF: LibraryShelf = "recently-added";
 
 /**
- * The shelf a stored value names (Artist mixes, or Discover mixes, by Discover, which holds them):
- * nothing stored is Recently added.
+ * The shelf a stored value names: nothing stored is Recently added. The old
+ * Discover shelf keeps the row that replaced it, Magic Queue.
  */
 export const parseLibraryShelf = (stored: string | null): LibraryShelf => {
   const named = stored === "none" ? stored : storedHomeSectionId(stored);
