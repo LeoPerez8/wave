@@ -15,6 +15,7 @@ import type { YtSession } from "./ytAccount.ts";
 export type SettingsPage =
   | "library"
   | "appearance"
+  | "touchAndMotion"
   | "layout"
   | "swipeActions"
   | "playback"
@@ -38,6 +39,7 @@ export type SettingsIcon =
   | "circleMinus"
   | "books"
   | "palette"
+  | "hand"
   | "layout"
   | "swipe"
   | "play"
@@ -66,6 +68,12 @@ export const SETTINGS_PAGES = [
     title: en.settings.pages.appearance,
     route: "/settings/appearance",
     icon: "palette",
+  },
+  {
+    page: "touchAndMotion",
+    title: en.settings.pages.touchAndMotion,
+    route: "/settings/touch-and-motion",
+    icon: "hand",
   },
   { page: "layout", title: en.settings.pages.layout, route: "/settings/layout", icon: "layout" },
   {
@@ -163,7 +171,7 @@ const ROOT_GROUPS: readonly {
     group: "listening",
     pages: ["playback", "lyricsAndTags", "downloads", "swipeActions", "dislikedSongs", "history"],
   },
-  { group: "appearance", pages: ["appearance", "layout"] },
+  { group: "appearance", pages: ["appearance", "touchAndMotion", "layout"] },
   { group: "account", pages: ["accounts", "library"] },
   { group: null, pages: ["about"] },
 ];

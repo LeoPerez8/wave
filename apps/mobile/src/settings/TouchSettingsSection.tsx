@@ -11,7 +11,7 @@ import { LongPressSample } from "./LongPressSample";
 import { LONG_PRESS_DELAY, setLongPressDelayMs, useLongPressDelayMs } from "./longPressDelay";
 
 /**
- * Settings › Appearance › Touch: how long a hold takes to open a menu, with
+ * Settings › Touch and motion › Touch: how long a hold takes to open a menu, with
  * a sample row under the slider to hold, whose fill sweeps once over the new
  * delay whenever the finger leaves the slider (not under reduce motion, where
  * a line says why nothing fills).
