@@ -44,3 +44,9 @@ export const djCardArtists = ({
     add(djArtistTile(artist.name, typeof artist.id === "number" ? artist.id : null));
   return [...faces.values()];
 };
+
+/** The names shown under DJ on Home, in selection order, and how many follow them. */
+export const djCardSelection = (tiles: readonly DjTile[], maxNames = 2) => {
+  const names = tiles.slice(0, Math.max(0, maxNames)).map((tile) => tile.name);
+  return { names, more: tiles.length - names.length };
+};

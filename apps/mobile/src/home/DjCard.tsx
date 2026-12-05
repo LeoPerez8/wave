@@ -3,19 +3,32 @@
  * the owner picks the artists a Magic Queue starts from. Hidden with YT
  * Music off, as DJ's queue needs it.
  */
-import { djCardArtists, fullRadius, ICON, RADIUS, type DjArtistTile } from "@wave/core";
+import {
+  djCardArtists,
+  djCardSelection,
+  fullRadius,
+  ICON,
+  RADIUS,
+  type DjArtistTile,
+} from "@wave/core";
 import IconPlus from "@tabler/icons-react-native/IconPlus";
-import { useEffect, useMemo, useState } from "react";
-import { View } from "react-native";
+import IconPencil from "@tabler/icons-react-native/IconPencil";
+import IconPlayerPlay from "@tabler/icons-react-native/IconPlayerPlay";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ActivityIndicator, View } from "react-native";
 
 import { ArtistImage } from "@/catalog/ArtistImage";
 import { CELL } from "@/catalog/grid";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
+import { RecommendationsFailed } from "@/components/RecommendationsFailed";
+import { djDone, type DjDone, type DjDoneRunner } from "@/dj/djDone";
 import { djRemembered } from "@/dj/djRemembered";
 import { openDj } from "@/dj/routes";
+import { startDj } from "@/dj/startDj";
 import { appRuntime } from "@/library/runtime";
 import { useLocalisation } from "@/localisation/localisation";
+import { Press } from "@/motion/Press";
 import { usePlayedArtist } from "@/stats/PlayedEntityViews";
 import { useThemeColor } from "@/theme/useThemeColor";
 import type { ArtistRow } from "@wave/client";
@@ -117,13 +130,35 @@ function Face({
  * The card: "DJ" in the light Headline size, its line in Footnote graphite
  * and "Pick artists" in the primary colour at its bottom-left, with up to 4
  * artist faces fanning out from its right edge (Core's `djCardArtists`: the
- * remembered DJ selection's artists, then the most played). With none, the
- * text alone, at the same height. The whole panel is one button.
+ * remembered DJ selection's artists, then the most played). A remembered
+ * selection replaces the line and action with its names, Play and Edit.
  */
 export function DjCard() {
   const { strings } = useLocalisation();
   const accent = useThemeColor("accent");
-  const remembered = djRemembered.useValue().tiles;
+  const rememberedState = djRemembered.useValue();
+  const remembered = rememberedState.tiles;
+  const settings = rememberedState.settings;
+  const selectionKey = remembered.map((tile) => tile.key).join("\u0000");
+  const [reducedNames, setReducedNames] = useState<{ key: string; count: number } | null>(null);
+  const visibleNames = reducedNames?.key === selectionKey ? reducedNames.count : 2;
+  const selection = useMemo(
+    () => djCardSelection(remembered, visibleNames),
+    [remembered, visibleNames],
+  );
+  const playLabel = strings.dj.play;
+  const hasSelection = remembered.length > 0;
+  const [done, setDone] = useState<DjDone>("idle");
+  const loading = done === "loading";
+  const runner = useRef<DjDoneRunner | null>(null);
+  useEffect(() => {
+    const created = djDone(setDone, () => setDone("idle"));
+    runner.current = created;
+    return () => {
+      created.cancel();
+      runner.current = null;
+    };
+  }, []);
   const library = useSnapshotLibrary();
   const faces = useMemo(
     () =>
@@ -140,13 +175,15 @@ export function DjCard() {
   );
   const textInset = Math.max(0, fanSpan(faces.length) - PADDING);
   const actionInset = Math.max(0, actionSpan(faces.length) - PADDING);
+  const namesLine = strings.home.djCard.selection(selection.names, selection.more);
+  const accessibilityDetail = hasSelection ? namesLine : strings.dj.cardDetail;
+  const play = (): void => {
+    if (!hasSelection) return;
+    void runner.current?.run((signal) => startDj(remembered, settings, signal));
+  };
   return (
-    <TextButton
-      label={strings.dj.title}
-      accessibilityLabel={`${strings.dj.title}, ${strings.dj.cardDetail}`}
-      onPress={openDj}
-      depth={0.015}
-      className="overflow-hidden bg-fill"
+    <View
+      className="overflow-hidden"
       style={{
         minHeight: CELL * 21,
         borderRadius: RADIUS.overlay,
@@ -155,7 +192,21 @@ export function DjCard() {
         gap: CELL * 2,
       }}
     >
-      <View importantForAccessibility="no-hide-descendants" style={{ ...absoluteFill }}>
+      <Press
+        accessibilityRole="button"
+        accessibilityLabel={`${strings.dj.title}, ${accessibilityDetail}`}
+        onPress={openDj}
+        depth={0.015}
+        className="bg-fill"
+        style={{ ...absoluteFill, borderRadius: RADIUS.overlay }}
+      >
+        {null}
+      </Press>
+      <View
+        pointerEvents="none"
+        importantForAccessibility="no-hide-descendants"
+        style={{ ...absoluteFill }}
+      >
         {ORDER.map((rank) => {
           const tile = faces[rank];
           return tile === undefined ? null : (
@@ -168,22 +219,98 @@ export function DjCard() {
           );
         })}
       </View>
-      <View style={{ marginRight: textInset }}>
-        <Text variant="largeTitle">{strings.dj.title}</Text>
-        <Text variant="footnote" tone="secondary" style={{ paddingTop: CELL / 2 }}>
-          {strings.dj.cardDetail}
-        </Text>
-      </View>
       <View
-        className="flex-row items-center"
-        style={{ gap: CELL * 0.75, marginRight: actionInset }}
+        pointerEvents="none"
+        importantForAccessibility="no-hide-descendants"
+        accessibilityElementsHidden
+        style={{ marginRight: textInset }}
       >
-        <IconPlus size={ICON.settings.size} color={accent} strokeWidth={ICON.settings.stroke} />
-        <Text variant="subheadline" weight={500} tone="accent">
-          {strings.dj.cardAction}
+        <Text variant="largeTitle">{strings.dj.title}</Text>
+        <Text
+          variant="footnote"
+          tone="secondary"
+          numberOfLines={hasSelection && visibleNames === 0 ? 1 : undefined}
+          onTextLayout={
+            hasSelection
+              ? (event) => {
+                  if (event.nativeEvent.lines.length > 1 && visibleNames > 0)
+                    setReducedNames({ key: selectionKey, count: visibleNames - 1 });
+                }
+              : undefined
+          }
+          style={{ paddingTop: CELL / 2 }}
+        >
+          {hasSelection ? namesLine : strings.dj.cardDetail}
         </Text>
       </View>
-    </TextButton>
+      {done === "failed" || done === "empty" ? (
+        <RecommendationsFailed
+          onRetry={play}
+          style={{ marginRight: actionInset }}
+          {...(done === "empty" ? { message: strings.dj.noSongsFound } : {})}
+        />
+      ) : hasSelection ? (
+        <View className="flex-row items-center" style={{ gap: CELL, marginRight: actionInset }}>
+          <TextButton
+            label={playLabel}
+            variant="text"
+            labelVariant={{ variant: "body", weight: 500 }}
+            accessibilityLabel={loading ? strings.dj.starting : playLabel}
+            accessibilityState={{ busy: loading }}
+            disabled={loading}
+            onPress={play}
+            className="flex-row items-center"
+          >
+            {(color) => (
+              <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
+                {loading ? (
+                  <ActivityIndicator size="small" color={color} />
+                ) : (
+                  <IconPlayerPlay
+                    size={ICON.button.size}
+                    color={color}
+                    strokeWidth={ICON.button.stroke}
+                  />
+                )}
+                <Text variant="body" weight={500} tone="none" style={{ color }}>
+                  {playLabel}
+                </Text>
+              </View>
+            )}
+          </TextButton>
+          <TextButton
+            label={strings.home.djCard.edit}
+            onPress={openDj}
+            tone="secondary"
+            variant="text"
+          >
+            {(color) => (
+              <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
+                <IconPencil
+                  size={ICON.button.size}
+                  color={color}
+                  strokeWidth={ICON.button.stroke}
+                />
+                <Text variant="body" weight={500} tone="none" style={{ color }}>
+                  {strings.home.djCard.edit}
+                </Text>
+              </View>
+            )}
+          </TextButton>
+        </View>
+      ) : (
+        <View
+          pointerEvents="none"
+          className="flex-row items-center"
+          style={{ gap: CELL * 0.75, marginRight: actionInset }}
+        >
+          <IconPlus size={ICON.settings.size} color={accent} strokeWidth={ICON.settings.stroke} />
+          <Text variant="subheadline" weight={500} tone="accent">
+            {strings.dj.cardAction}
+          </Text>
+        </View>
+      )}
+    </View>
   );
 }
 

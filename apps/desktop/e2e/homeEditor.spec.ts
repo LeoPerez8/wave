@@ -14,7 +14,8 @@ const shots = join(appFolder, "test-results");
 const hiddenSections = [
   "New from Artists You Follow",
   "Upcoming Shows",
-  "Discover",
+  "Magic Queue",
+  "Artist mixes",
   "In your orbit",
   "From your library",
   "Community playlists",
@@ -147,23 +148,19 @@ test("Home's editor reorders, removes and adds sections from Home and Settings, 
     await expect(headings.last()).toHaveText("Stats");
     await expect(dialog.getByRole("button", { name: "Remove Stats from Home" })).toBeFocused();
 
-    // Discover's rows sit under Discover once it is on Home; the last one can't be removed.
-    await tabTo(page, "Add Discover to Home");
+    // Both Discover rows are ordinary sections and can be hidden together.
+    await tabTo(page, "Add Artist mixes to Home");
     await page.keyboard.press("Enter");
-    const rows = dialog.getByRole("list", { name: "Discover" });
-    await expect(rows.locator("li")).toHaveText(["Magic Queue", "Artist mixes", "Genre mixes"]);
-    await rows.getByRole("button", { name: "Remove Genre mixes from Discover" }).click();
-    await rows.getByRole("button", { name: "Remove Artist mixes from Discover" }).click();
-    await expect(
-      rows.getByRole("button", { name: "Remove Magic Queue from Discover" }),
-    ).toHaveAttribute("aria-disabled", "true");
-    await rows.getByRole("button", { name: "Add Genre mixes to Discover" }).click();
-    await expect(rows.locator("li").first()).toHaveText("Magic Queue");
+    await tabTo(page, "Add Magic Queue to Home");
+    await page.keyboard.press("Enter");
+    await expect(shown.filter({ hasText: "Magic Queue" })).toBeVisible();
+    await expect(shown.filter({ hasText: "Artist mixes" })).toBeVisible();
+    await dialog.getByRole("button", { name: "Remove Magic Queue from Home" }).click();
+    await dialog.getByRole("button", { name: "Remove Artist mixes from Home" }).click();
     await page.emulateMedia({ colorScheme: "dark" });
     await page.screenshot({ path: join(shots, `home-editor-${process.platform}-dark.png`) });
     await page.emulateMedia({ colorScheme: "light" });
     await page.screenshot({ path: join(shots, `home-editor-${process.platform}-light.png`) });
-    await dialog.getByRole("button", { name: "Remove Discover from Home" }).click();
 
     // Dragging a row drops it at the row it is released on.
     await shown

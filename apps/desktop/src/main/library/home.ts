@@ -95,7 +95,8 @@ export const readHome = (db: LibraryDatabase, stored: string | null): Omit<HomeV
   const empty = songs === 0;
   const showStats = !empty && arrangement.sections.includes("stats");
   const items = arrangement.sections.flatMap((id): HomeSectionView[] => {
-    if (id === "discover") return [{ id, kind: "discover", rows: page([]) }];
+    if (id === "magic-queue" || id === "artist-mixes")
+      return [{ id, kind: "discover", rows: page([]) }];
     if (id === "new-releases" || id === "upcoming-shows")
       return [{ id, kind: "follow", rows: page([]) }];
     if (id === "stats" && showStats) return [{ id, kind: "stats", rows: page([]) }];

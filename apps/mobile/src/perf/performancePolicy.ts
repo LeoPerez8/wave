@@ -1054,6 +1054,10 @@ export const OWN_PRESS: Record<string, Exception> = {
     reason:
       "DJ's bottom bar summary: the Adjust choices' line and the adjustments icon as one target that opens the Adjust sheet.",
   },
+  "home/DjCard.tsx#DjCard": {
+    reason:
+      "The Home card's open surface; Play and Edit remain separate shared text buttons above it.",
+  },
   "dj/DjSelection.tsx#SelectionMark": {
     reason:
       "A mark of DJ's Your selection row: the tile's picture with a remove badge, a tap unselects it.",

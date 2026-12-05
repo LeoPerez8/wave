@@ -30,13 +30,13 @@ test("Home's sections start under the status bar and the large title's 80 dp, a 
   assert.equal(homeSectionsViewport(HEIGHT, STATUS_BAR), 800 - 24 - (16 + 48 + 16 + 8 - 40));
 });
 
-test("Home's first frame mounts the sections that start on screen: DJ and Discover", () => {
+test("Home's first frame mounts the sections that start on screen: DJ and Magic Queue", () => {
   const items = homeItems(parseHomeArrangement(null), { nothingPlayed: false });
   const [first, ...later] = firstFrame(items);
   // New releases and Upcoming shows often draw nothing, so they are counted as no height.
-  // Under Home's title, DJ's card and Discover's grid fill a small phone, so In your orbit
+  // Under Home's title, DJ's card and Magic Queue's grid fill a small phone, so Artist mixes
   // follows a frame later.
-  assert.deepEqual(named(items, first!), ["new-releases", "upcoming-shows", "dj", "discover"]);
+  assert.deepEqual(named(items, first!), ["new-releases", "upcoming-shows", "dj", "magic-queue"]);
   assert.equal(later.at(-1), items.length);
 });
 
@@ -51,10 +51,14 @@ test("DJ's estimate is its gap above the card, and no height with YT Music off",
   assert.equal(homeItemEstimate({ section: "dj" }, 1, WIDTH, false), 0);
 });
 
-test("Discover's estimate follows the 40dp lead-in, 16dp row head and 12dp gap over the Magic Queue's grid", () => {
-  // No "Discover" heading since #1696; its first row's head keeps the browsing rhythm (#1742).
+test("Magic Queue's estimate follows the 40dp lead-in, row head and gap over its grid", () => {
   const tiles = magicQueueGrid(WIDTH - 2 * catalogGrid.margin, 1).height;
-  assert.equal(homeItemEstimate({ section: "discover" }, 1, WIDTH, true), 40 + 16 + 12 + tiles);
+  assert.equal(homeItemEstimate({ section: "magic-queue" }, 1, WIDTH, true), 40 + 16 + 12 + tiles);
+});
+
+test("mix sections with no YouTube Music take no room in Home's first frame", () => {
+  assert.equal(homeItemEstimate({ section: "magic-queue" }, 1, WIDTH, false), 0);
+  assert.equal(homeItemEstimate({ section: "artist-mixes" }, 1, WIDTH, false), 0);
 });
 
 test("sections that may draw nothing count no height, so the first frame never ends short", () => {
