@@ -3,6 +3,7 @@ import { describe, test } from "node:test";
 
 import {
   DEFAULT_THEME_CHOICE,
+  readThemeChoice,
   editThemeChoice,
   readThemeEdit,
   themeFor,
@@ -18,7 +19,7 @@ const edited = (choice: ThemeChoice, ...edits: readonly unknown[]): ThemeChoice 
 
 describe("theme edits", () => {
   test("a background swatch changes that mode's ground and leaves the other", () => {
-    const choice = edited(DEFAULT_THEME_CHOICE, { kind: "swatch", group: "light", id: "sand" });
+    const choice = readThemeChoice(JSON.stringify({ ...DEFAULT_THEME_CHOICE, light: "sand" }));
     assert.equal(themeFor(choice).light.background, "#ede6da");
     assert.equal(themeFor(choice).dark.background, themeFor(DEFAULT_THEME_CHOICE).dark.background);
     const dark = edited(choice, { kind: "swatch", group: "dark", id: "navy" });
@@ -70,11 +71,12 @@ describe("theme edits", () => {
       { kind: "swatch", group: "tertiary", id: "fog" },
       { kind: "swatch", group: "primary", id: "custom" },
       { kind: "swatch", group: "light", id: 3 },
-      { kind: "custom", group: "light", hex: "#112233" },
       { kind: "custom", group: "primary", hex: "red" },
       { kind: "save", group: "primary" },
       { kind: "remove", group: "secondary", hex: 12 },
     ])
       assert.equal(readThemeEdit(raw), null, JSON.stringify(raw));
+    assert.equal(readThemeEdit({ kind: "custom", group: "light", hex: "#f2e9e7" })?.kind, "custom");
+    assert.equal(readThemeEdit({ kind: "custom", group: "light", hex: "#112233" }), null);
   });
 });

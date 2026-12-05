@@ -107,15 +107,39 @@ const unexpected = async (): Promise<never> => {
   throw new Error("Background changes must not ask");
 };
 
-test("background changes never ask about an icon left different by No", async () => {
+test("custom background changes never ask about an icon left different by No", async () => {
   const { theme, device } = await loadTheme();
   await theme.setCustomInk("primary", "#f08cb0", async () => "alternative");
   await theme.setThemeSwatch("dark", "forest", unexpected);
-  await theme.setThemeSwatch("light", "sand", unexpected);
+  await theme.setCustomInk("light", "#f2e9e7", unexpected);
   assert.equal(device.css.dark?.["--color-background"], "#0a130d");
-  assert.equal(device.launch.light.background, "#ede6da");
+  assert.equal(device.css.light?.["--color-background"], "#f2e9e7");
+  assert.equal(device.launch.light.background, "#e0ecef");
   assert.equal(device.launch.dark.background, "#0a130d");
   assert.equal(device.alias, "LauncherIcon_white_white");
+});
+
+test("a former Light preset migrates to a saved custom background", async () => {
+  const { device, settings } = await loadTheme({
+    "settings.theme": JSON.stringify({ ...DEFAULT_THEME_CHOICE, light: "sand" }),
+  });
+  const choice = JSON.parse(
+    settings.syncedSettingValue("settings.theme")!,
+  ) as typeof DEFAULT_THEME_CHOICE;
+  assert.equal(choice.light, "custom");
+  assert.equal(choice.customLight, "#ede6da");
+  assert.deepEqual(choice.savedLight, ["#ede6da"]);
+  assert.equal(device.css.light?.["--color-background"], "#ede6da");
+  assert.equal(device.alias, "LauncherIcon_white_white");
+});
+
+test("cancel restores the kept Light background after a live picker preview", async () => {
+  const { theme, device } = await loadTheme();
+  const preview = theme.previewCustomInk("light");
+  preview.pick("#f2e9e7");
+  assert.equal(device.css.light?.["--color-background"], "#f2e9e7");
+  theme.cancelCustomInk();
+  assert.equal(device.css.light?.["--color-background"], "#e0ecef");
 });
 
 test("a preset or custom install keeps its icon on migration and on a later start", async () => {

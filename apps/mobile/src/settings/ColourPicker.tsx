@@ -18,10 +18,13 @@ import {
   hexToHsv,
   hsvToHex,
   inkSaveState,
+  lightBackgroundColourAllowed,
+  LIGHT_BACKGROUND_PICKER_RANGE,
   parseHexColour,
   pickColour,
   type ColourPickerPreview,
   type ColourPickerTarget,
+  type ColourPickerRange,
   type CustomInkPreview,
   type Hsv,
   type InkGroup,
@@ -64,6 +67,7 @@ export const HUE_STOPS = [
 ];
 
 const TITLE: Record<InkGroup, (strings: Catalogue) => string> = {
+  light: (strings) => strings.settings.lightBackground,
   primary: (strings) => strings.settings.primaryColour,
   secondary: (strings) => strings.settings.secondaryColour,
 };
@@ -133,7 +137,7 @@ function ColourPickerCard({
     <>
       <SettingsSectionHeading>{TITLE[group](strings)}</SettingsSectionHeading>
       <CardEntries>
-        <ColourFields initial={initial} preview={preview} onColour={onColour} />
+        <ColourFields group={group} initial={initial} preview={preview} onColour={onColour} />
         <AppliedSamples group={group} applied={applied} valid={valid} />
       </CardEntries>
       <View className="flex-row justify-end" style={{ gap: CELL * 3 }}>
@@ -225,10 +229,12 @@ function SaveNote({
  * Each colour shown goes to [onColour] (null for a hex that isn't one).
  */
 function ColourFields({
+  group,
   initial,
   preview,
   onColour,
 }: {
+  group: InkGroup;
   initial: string;
   preview: ColourPickerPreview;
   onColour: (hex: string | null) => void;
@@ -261,7 +267,9 @@ function ColourFields({
     setText(value);
     const parsed = parseHexColour(value);
     if (parsed === null) onColour(null);
-    else if (parsed !== hex) {
+    else if (group === "light" && parsed !== initial && !lightBackgroundColourAllowed(parsed)) {
+      onColour(null);
+    } else if (parsed !== hex) {
       show(hexToHsv(parsed), parsed);
       preview.pick(parsed);
     } else onColour(parsed);
@@ -269,7 +277,13 @@ function ColourFields({
 
   return (
     <>
-      <HueAndShade hsv={hsv} onDrag={drag} onLift={preview.lift} onStep={step} />
+      <HueAndShade
+        hsv={hsv}
+        range={group === "light" ? LIGHT_BACKGROUND_PICKER_RANGE : undefined}
+        onDrag={drag}
+        onLift={preview.lift}
+        onStep={step}
+      />
       <View className="flex-row items-center" style={{ height: grid.row }}>
         <Text variant="title3" tone="secondary">
           #
@@ -314,10 +328,16 @@ function AppliedSamples({
   const applies = useMemo(() => customInkPreview(choice, group, hex), [choice, group, hex]);
   return (
     <>
-      <View className="flex-row flex-wrap" style={{ gap: CELL, paddingBottom: CELL }}>
-        <AppliesAs label={strings.settings.light} preview={applies.light} />
-        <AppliesAs label={strings.settings.dark} preview={applies.dark} />
-      </View>
+      {group === "light" ? (
+        <View className="flex-row flex-wrap" style={{ gap: CELL, paddingBottom: CELL }}>
+          <AppliesAs label={strings.settings.lightBackground} preview={applies.light} />
+        </View>
+      ) : (
+        <View className="flex-row flex-wrap" style={{ gap: CELL, paddingBottom: CELL }}>
+          <AppliesAs label={strings.settings.light} preview={applies.light} />
+          <AppliesAs label={strings.settings.dark} preview={applies.dark} />
+        </View>
+      )}
       <Hairline />
       {/* The line is reserved so the actions don't jump when the note appears. */}
       <Text
@@ -327,8 +347,10 @@ function AppliedSamples({
         style={{ minHeight: CELL * 6, paddingTop: CELL * 1.5 }}
       >
         {!valid
-          ? strings.settings.enterA3Or6digitHexColour
-          : applies.light.adjusted || applies.dark.adjusted
+          ? group === "light"
+            ? strings.settings.lightBackgroundRangeError
+            : strings.settings.enterA3Or6digitHexColour
+          : applies.light.adjusted || (group !== "light" && applies.dark.adjusted)
             ? strings.settings.adjustedColour(applies.light.adjusted, applies.dark.adjusted)
             : ""}
       </Text>
@@ -369,11 +391,13 @@ function AppliesAs({ label, preview }: { label: string; preview: CustomInkPrevie
  */
 function HueAndShade({
   hsv,
+  range,
   onDrag,
   onLift,
   onStep,
 }: {
   hsv: Hsv;
+  range?: ColourPickerRange;
   onDrag: (next: Hsv) => void;
   onLift: () => void;
   onStep: (next: Hsv) => void;
@@ -390,11 +414,11 @@ function HueAndShade({
     onActivate: (event) => {
       target.current = colourPickerTarget(layout, event.x, event.y);
       if (target.current !== null)
-        onDrag(pickColour(layout, target.current, event.x, event.y, hsv));
+        onDrag(pickColour(layout, target.current, event.x, event.y, hsv, range));
     },
     onUpdate: (event) => {
       if (target.current !== null)
-        onDrag(pickColour(layout, target.current, event.x, event.y, hsv));
+        onDrag(pickColour(layout, target.current, event.x, event.y, hsv, range));
     },
     onFinalize: () => {
       target.current = null;
@@ -403,8 +427,21 @@ function HueAndShade({
   });
 
   const { centre, ringRadius, ringWidth, square } = layout;
-  const markers = colourPickerMarkers(layout, hsv);
+  const markers = colourPickerMarkers(layout, hsv, range);
   const hue = hsvToHex({ h: hsv.h, s: 1, v: 1 });
+  const squareHue = hsvToHex({
+    h: hsv.h,
+    s: range?.maxSaturation ?? 1,
+    v: range?.maxValue ?? 1,
+  });
+  const lowTint = hsvToHex({
+    h: hsv.h,
+    s: range?.minSaturation ?? 0,
+    v: range?.maxValue ?? 1,
+  });
+  const darkAlpha = Math.round((1 - (range?.minValue ?? 0)) * 255)
+    .toString(16)
+    .padStart(2, "0");
   const marker = ringWidth / 2;
 
   return (
@@ -444,7 +481,7 @@ function HueAndShade({
                 width={square.side}
                 height={square.side}
                 r={CELL}
-                color={hue}
+                color={squareHue}
               />
               <RoundedRect
                 x={square.left}
@@ -456,7 +493,7 @@ function HueAndShade({
                 <LinearGradient
                   start={vec(square.left, 0)}
                   end={vec(square.left + square.side, 0)}
-                  colors={["#ffffff", "#ffffff00"]}
+                  colors={[`${lowTint}ff`, "#ffffff00"]}
                 />
               </RoundedRect>
               <RoundedRect
@@ -469,7 +506,7 @@ function HueAndShade({
                 <LinearGradient
                   start={vec(0, square.top)}
                   end={vec(0, square.top + square.side)}
-                  colors={["#00000000", "#000000"]}
+                  colors={["#00000000", range === undefined ? "#000000" : `#000000${darkAlpha}`]}
                 />
               </RoundedRect>
               <Marker x={markers.ring.x} y={markers.ring.y} r={marker} colour={hue} />

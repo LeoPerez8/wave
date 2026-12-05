@@ -8,6 +8,7 @@ import {
   SWITCH_COLOURS,
   THEME_SWATCHES,
   contrastRatio,
+  hsvToHex,
   isDefaultThemeChoice,
   chooseCustomInk,
   chooseSavedInk,
@@ -24,6 +25,8 @@ import {
   themeContrastIssues,
   themeFor,
   themeSwatchRows,
+  lightBackgroundColourAllowed,
+  LIGHT_BACKGROUND_PICKER_RANGE,
   type ThemeChoice,
 } from "./index.ts";
 
@@ -123,7 +126,7 @@ describe("themeFor", () => {
   });
 
   test("the chosen background is the ground, and grouped areas share a tinted dark ground", () => {
-    const theme = themeFor(choose({ light: "sand", dark: "navy" }));
+    const theme = themeFor(former({ light: "sand", dark: "navy" }));
     assert.equal(theme.light.background, "#ede6da");
     assert.equal(theme.dark.background, "#0a0f1f");
     assert.equal(theme.dark.grouped, "#0a0f1f");
@@ -200,18 +203,28 @@ describe("readThemeChoice", () => {
       unsavedPrimary: null,
       unsavedSecondary: null,
     };
-    assert.deepEqual(readThemeChoice(JSON.stringify(stored)), stored);
+    assert.deepEqual(readThemeChoice(JSON.stringify(stored)), {
+      ...stored,
+      light: "custom",
+      customLight: "#e1eadc",
+      savedLight: ["#e1eadc"],
+      unsavedLight: null,
+    });
   });
 
   test("a choice stored before custom colours existed reads back with its presets saved", () => {
     const stored = { light: "sage", dark: "black", primary: "violet", secondary: "white" };
     assert.deepEqual(readThemeChoice(JSON.stringify(stored)), {
       ...stored,
+      light: "custom",
+      customLight: "#e1eadc",
       primary: "custom",
       customPrimary: "#a99af0",
       customSecondary: null,
+      savedLight: ["#e1eadc"],
       savedPrimary: ["#a99af0"],
       savedSecondary: [],
+      unsavedLight: null,
       unsavedPrimary: null,
       unsavedSecondary: null,
     });
@@ -235,12 +248,15 @@ describe("storedThemeOnStart", () => {
     assert.deepEqual(readThemeChoice(stored), {
       light: "fog",
       dark: "black",
+      customLight: null,
       primary: "custom",
       secondary: "custom",
       customPrimary: "#59c0ad",
       customSecondary: "#ec9d53",
+      savedLight: [],
       savedPrimary: ["#59c0ad"],
       savedSecondary: ["#ec9d53"],
+      unsavedLight: null,
       unsavedPrimary: null,
       unsavedSecondary: null,
     });
@@ -264,16 +280,17 @@ describe("storedThemeOnStart", () => {
 
 describe("themeSwatchRows", () => {
   test("lists light and dark backgrounds, primary and secondary, with the current choice marked", () => {
-    const rows = themeSwatchRows(choose({ dark: "slate", light: "sand" }), "dark");
+    const rows = themeSwatchRows(former({ dark: "slate", light: "sand" }), "dark");
     assert.deepEqual(
       rows.map((row) => [row.group, row.swatches.filter((s) => s.selected).map((s) => s.id)]),
       [
-        ["light", ["sand"]],
+        ["light", []],
         ["dark", ["slate"]],
         ["primary", ["white"]],
         ["secondary", ["white"]],
       ],
     );
+    assert.equal(rows[0]?.saved[0]?.selected, true);
   });
 
   test("True black leads the dark row and is marked by default; Slate still follows it", () => {
@@ -327,9 +344,84 @@ describe("themeSwatchRows", () => {
   test("the chosen swatch's check mark is black on a pale swatch and white on a deep one", () => {
     const rows = themeSwatchRows(DEFAULT_THEME_CHOICE, "light");
     const swatch = (group: number, id: string) => rows[group]?.swatches.find((s) => s.id === id);
-    assert.equal(swatch(0, "paper")?.mark, "#000000");
+    assert.equal(
+      themeSwatchRows(former({ light: "paper" }), "light")[0]?.saved[0]?.mark,
+      "#000000",
+    );
     assert.equal(swatch(1, "black")?.mark, "#ffffff");
     assert.equal(swatch(1, "navy")?.mark, "#ffffff");
+  });
+});
+
+describe("custom light backgrounds", () => {
+  test("former light presets become the applied custom colour and the first saved colour", () => {
+    const colours = ["#ede6da", "#e1eadc", "#f1e3e3", "#e6e3f1", "#f5f5f3"];
+    for (const [id, colour] of ["sand", "sage", "blush", "lilac", "paper"].map((id, i) => [
+      id,
+      colours[i],
+    ])) {
+      const choice = readThemeChoice(JSON.stringify({ light: id }));
+      assert.equal(choice.light, "custom");
+      assert.equal(choice.customLight, colour);
+      assert.deepEqual(choice.savedLight, [colour]);
+      assert.equal(themeFor(choice).light.background, colour);
+      assert.equal(readThemeChoice(JSON.stringify(choice)).customLight, colour);
+    }
+  });
+
+  test("an older Wave reads a custom light id as Default fog", () => {
+    const customId = "custom";
+    assert.equal(
+      THEME_SWATCHES.light.some(({ id }) => id === customId),
+      false,
+    );
+    assert.equal(
+      THEME_SWATCHES.light.find(({ id }) => id === customId)?.colour ??
+        DEFAULT_THEME.light.background,
+      DEFAULT_THEME.light.background,
+    );
+  });
+
+  test("saved light colours share the swatch row actions and Reset keeps them", () => {
+    const choice = saveInk(DEFAULT_THEME_CHOICE, "light", "#f2e9e7");
+    assert.deepEqual(choice.savedLight, ["#f2e9e7"]);
+    const row = themeSwatchRows(
+      choose({ ...choice, light: "custom", customLight: "#f2e9e7" }),
+      "light",
+    )[0];
+    assert.equal(row?.swatches[0]?.id, "fog");
+    assert.equal(row?.swatches[0]?.selected, false);
+    assert.deepEqual(
+      row?.saved.map(({ hex, selected }) => ({ hex, selected })),
+      [{ hex: "#f2e9e7", selected: true }],
+    );
+    assert.equal(
+      themeSwatchRows(choose({ ...choice, light: "custom", customLight: "#f2e9e7" }), "dark")[0]
+        ?.saved[0]?.colour,
+      "#f2e9e7",
+    );
+    assert.deepEqual(resetThemeChoice(choice).savedLight, ["#f2e9e7"]);
+    const applied = chooseSavedInk(choice, "light", "#f2e9e7");
+    assert.equal(themeFor(applied).light.background, "#f2e9e7");
+    const removed = removeSavedInk(applied, "light", "#f2e9e7");
+    assert.deepEqual(removed.savedLight, []);
+    assert.equal(themeFor(removed).light.background, "#f2e9e7");
+  });
+
+  test("every colour in the picker range applies unchanged and meets contrast requirements", () => {
+    const { minSaturation, maxSaturation, minValue, maxValue } = LIGHT_BACKGROUND_PICKER_RANGE;
+    const failures: string[] = [];
+    for (let hue = 0; hue < 360; hue += 1)
+      for (let saturation = minSaturation; saturation <= maxSaturation + 1e-9; saturation += 0.01)
+        for (let value = minValue; value <= maxValue + 1e-9; value += 0.01) {
+          const hex = hsvToHex({ h: hue, s: saturation, v: value });
+          if (!lightBackgroundColourAllowed(hex)) continue;
+          const choice = chooseCustomInk(DEFAULT_THEME_CHOICE, "light", hex);
+          assert.equal(themeFor(choice).light.background, hex);
+          for (const issue of themeContrastIssues(themeFor(choice).light))
+            failures.push(`${hex}: ${issue.ink} on ${issue.on}`);
+        }
+    assert.deepEqual(failures, []);
   });
 });
 
@@ -346,6 +438,7 @@ describe("isDefaultThemeChoice", () => {
 
   test("a kept custom colour leaves Reset on, so Reset clears it", () => {
     assert.equal(isDefaultThemeChoice(choose({ customPrimary: "#2456a8" })), false);
+    assert.equal(isDefaultThemeChoice(choose({ light: "custom", customLight: "#f2e9e7" })), false);
   });
 });
 
@@ -412,7 +505,7 @@ describe("custom primary and secondary", () => {
     assert.deepEqual(
       rows.map((row) => row.custom),
       [
-        null,
+        { picked: null, colour: null, selected: false, mark: null },
         null,
         ...[1, 2].map(() => ({ picked: null, colour: null, selected: false, mark: null })),
       ],
@@ -464,14 +557,17 @@ describe("saved colours (#794)", () => {
   test("a preset stored before saved colours becomes the custom colour and the group's first saved one", () => {
     const stored = { light: "sand", dark: "slate", primary: "teal", secondary: "gold" };
     assert.deepEqual(readThemeChoice(JSON.stringify(stored)), {
-      light: "sand",
+      light: "custom",
       dark: "slate",
+      customLight: "#ede6da",
       primary: "custom",
       secondary: "custom",
       customPrimary: "#59c0ad",
       customSecondary: "#e8c454",
+      savedLight: ["#ede6da"],
       savedPrimary: ["#59c0ad"],
       savedSecondary: ["#e8c454"],
+      unsavedLight: null,
       unsavedPrimary: null,
       unsavedSecondary: null,
     });
@@ -724,6 +820,8 @@ describe("pulledThemeChoice", () => {
     assert.deepEqual(choice.savedPrimary, ["#7aaef5", "#000001", "#000002", "#000003"]);
     assert.deepEqual(choice.savedSecondary, ["#ff00aa"]);
     assert.deepEqual(pulledThemeChoice(null, local).savedPrimary, four);
+    const lightSaved = saveInk(DEFAULT_THEME_CHOICE, "light", "#f2e9e7");
+    assert.deepEqual(pulledThemeChoice(pulled, lightSaved).savedLight, ["#f2e9e7"]);
   });
 
   test("a theme with saved colours takes them as they are, even none", () => {

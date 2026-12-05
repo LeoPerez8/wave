@@ -249,7 +249,7 @@ export function ThemeSettingsSection() {
                 {row.swatches.map((swatch) => (
                   <Swatch key={swatch.id} swatch={swatch} group={row.group} />
                 ))}
-                {custom !== null && (group === "primary" || group === "secondary") ? (
+                {custom !== null && group !== "dark" ? (
                   <>
                     {row.saved.map((swatch, index) => (
                       <SavedSwatch key={swatch.hex} swatch={swatch} group={group} index={index} />
