@@ -8,7 +8,10 @@ import { TextButton } from "@/components/TextButton";
 import { useScreenContent, useSettledOnce } from "@/lib/screenTiming";
 import { useLocalisation } from "@/localisation/localisation";
 import { SettingsPageScreen } from "@/settings/SettingsPage";
+import { useUpdateUnderWay } from "@/updates/appUpdates";
 import { RUNNING_VERSION } from "@/updates/runningVersion";
+import { UpdateCheckRefreshControl } from "@/updates/UpdateCheckRefreshControl";
+import { VersionHistoryStrip } from "@/updates/VersionHistoryStrip";
 import {
   VERSION_HISTORY_CHANNEL,
   useVersionHistory,
@@ -69,11 +72,15 @@ function Release({ entry }: { entry: VersionHistoryEntry }) {
  * `versionHistoryEntries` lays them out. It opens with the last list read,
  * kept on the phone, and reads the history again; that list stays while it
  * does and when the read fails, so "Couldn't load" shows only with nothing kept. The read
- * starts once the push has settled, so the first frame and Back never wait on it.
+ * starts once the push has settled, so the first frame and Back never wait on it. A pull checks
+ * for updates now and reads the history again; the strip on top follows the check, its download
+ * and Install Now (#1799).
  */
 export default function VersionHistoryScreen() {
   const { language, strings } = useLocalisation();
   const { status, releases } = useVersionHistory();
+  // Read as one value, so a download's percent redraws the strip alone.
+  const stripShown = useUpdateUnderWay();
   useScreenContent(true);
   const settled = useSettledOnce("versionHistory");
   useEffect(() => {
@@ -92,7 +99,8 @@ export default function VersionHistoryScreen() {
   const failed = status === "failed" && (entries === null || entries.length === 0);
 
   return (
-    <SettingsPageScreen page="versionHistory">
+    <SettingsPageScreen page="versionHistory" refreshControl={<UpdateCheckRefreshControl />}>
+      {stripShown && <VersionHistoryStrip />}
       {failed ? (
         <View style={{ paddingTop: CELL * 3 }}>
           <Text variant="subheadline" tone="secondary">
