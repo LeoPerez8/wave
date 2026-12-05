@@ -48,6 +48,7 @@ import type { RowSwipeOptions } from "@/playback/rowSwipe";
 import { showError } from "@/overlay/alert";
 import { openRelated } from "@/nowPlaying/openRelated";
 import { openSleepTimer } from "@/nowPlaying/SleepTimer";
+import { closeNowPlayingForLink, isNowPlayingShown } from "@/nowPlaying/sheet";
 import { swipeSettingsNow } from "@/settings/swipeActions";
 import { ytMusicEnabled } from "@/settings/ytMusic";
 import { shareStreamedSong } from "@/share/songShare";
@@ -289,6 +290,13 @@ interface MenuPlace {
   readonly onSelect: (() => void) | undefined;
 }
 
+/**
+ * A page this menu opens from over Now Playing (a Queue or Related row's) opens under it, so the
+ * sheet leaves as the slots and the artist line make it leave; else the page opens out of sight.
+ */
+const leaveNowPlayingFor = (navigate: () => void): void =>
+  isNowPlayingShown() ? closeNowPlayingForLink(navigate) : navigate();
+
 const run = (
   entry: Entry,
   song: NativeYtSong,
@@ -297,12 +305,16 @@ const run = (
 ): void => {
   if (entry.kind === "album") {
     // The page heads with what the song knows of its album until the page is read.
-    openYtAlbum(entry.album, { title: song.album ?? "", line: "", artworkUrl: song.artworkUrl });
+    const { album } = entry;
+    leaveNowPlayingFor(() =>
+      openYtAlbum(album, { title: song.album ?? "", line: "", artworkUrl: song.artworkUrl }),
+    );
     return;
   }
   if (entry.kind === "artist") {
     beginTiming("goToArtist", "Artist");
-    followStreamedArtistLink(entry.artists);
+    const { artists } = entry;
+    leaveNowPlayingFor(() => followStreamedArtistLink(artists));
     return;
   }
   if (entry.kind === "star") {
