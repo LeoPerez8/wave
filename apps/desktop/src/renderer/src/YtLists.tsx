@@ -78,9 +78,7 @@ export function YtSongList({
             role="listitem"
             className="table-row table-columns yt-row"
             aria-selected={
-              selection === undefined
-                ? rows.ordinary === row.id || selected === index
-                : checkedTableRow(selection, row.id)
+              selection === undefined ? selected === index : checkedTableRow(selection, row.id)
             }
             aria-label={[row.title, artistName(row.artist)].filter(Boolean).join(", ")}
             {...songDragProps(() => listRowDrag(row))}
