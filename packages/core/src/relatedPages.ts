@@ -7,9 +7,9 @@ export const relatedHeadings = (
   hasSongs: boolean,
   hasArtists: boolean,
 ): { songs: boolean; artists: boolean } => {
-  if (status === "failed" || (status === "loaded" && !hasSongs))
-    return { songs: false, artists: false };
-  return { songs: true, artists: status === "loaded" && hasArtists };
+  if (status === "failed") return { songs: false, artists: false };
+  if (status === "loaded") return { songs: hasSongs, artists: hasArtists };
+  return { songs: true, artists: false };
 };
 
 /** How Related's songs are paged. */

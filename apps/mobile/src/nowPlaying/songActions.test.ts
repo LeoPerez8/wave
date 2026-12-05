@@ -36,6 +36,7 @@ test("early actions share the captured song: a missing entry downloads into its 
     download: (command) => {
       downloads.push(command);
     },
+    delete: () => {},
     star: (captured, answer, on) => {
       stars.push([captured.trackId, answer.track?.id, on]);
     },
@@ -69,6 +70,7 @@ test("rapid early toggles stay ordered and a separate artwork double tap only ad
   const shown: boolean[] = [];
   const actions = createNowPlayingSongActions(lookup, {
     download: () => {},
+    delete: () => {},
     starred: () => starred,
     star: (_target, _answer, on) => {
       starred = on;
@@ -94,6 +96,7 @@ test("a downloaded song asks to be deleted, and an absent streamed one downloads
     download: (command) => {
       downloads.push(command);
     },
+    delete: () => {},
     starred: () => false,
     star: () => {},
     dislike: async () => {},
@@ -113,6 +116,32 @@ test("a downloaded song asks to be deleted, and an absent streamed one downloads
   ]);
 });
 
+test("Delete acts only on the captured song when it still has a file", async () => {
+  const file = { ...missing, path: "/Music/one.m4a" };
+  let track: SongRow | null = file;
+  const lookup = createNowPlayingSongLookup({
+    read: async () => ({ track, favorite: false, pendingFavorite: false }),
+  });
+  const downloads: unknown[] = [];
+  const deletions: unknown[] = [];
+  const actions = createNowPlayingSongActions(lookup, {
+    download: (command) => downloads.push(command),
+    delete: (captured, deletable) => deletions.push([captured.trackId, deletable.id]),
+    starred: () => false,
+    star: () => {},
+    dislike: async () => {},
+  });
+  lookup.update(target, true, false);
+
+  await actions.delete(target);
+  track = missing;
+  lookup.change({ kind: "tracks", ids: [7] });
+  await actions.delete(target);
+
+  assert.deepEqual(deletions, [["yt:one", 7]]);
+  assert.deepEqual(downloads, []);
+});
+
 test("Dislike acts on the captured song, as the Library's when the Library has it, and settles once it is saved", async () => {
   const lookup = createNowPlayingSongLookup({
     read: async () => ({ track: missing, favorite: false, pendingFavorite: false }),
@@ -121,6 +150,7 @@ test("Dislike acts on the captured song, as the Library's when the Library has i
   let saved!: () => void;
   const actions = createNowPlayingSongActions(lookup, {
     download: () => {},
+    delete: () => {},
     starred: () => false,
     star: () => {},
     dislike: (captured, answer, on) => {
@@ -155,6 +185,7 @@ test("an entry with no song to dislike by, neither the Library's nor a video, is
   let dislikes = 0;
   const actions = createNowPlayingSongActions(lookup, {
     download: () => {},
+    delete: () => {},
     starred: () => false,
     star: () => {},
     dislike: async () => {

@@ -17,6 +17,7 @@ export const createNowPlayingSongActions = (
   lookup: Pick<ReturnType<typeof createNowPlayingSongLookup>, "acquire">,
   ports: {
     readonly download: (command: PlayingSongDownload, target: PlayingSongTarget) => void;
+    readonly delete: (target: PlayingSongTarget, track: SongRow) => void;
     readonly starred: (target: PlayingSongTarget, answer: PlayingSongAnswer) => boolean;
     readonly star: (target: PlayingSongTarget, answer: PlayingSongAnswer, on: boolean) => void;
     /** Dislikes the song ([on]) or removes its dislike; settles once that is saved. */
@@ -38,6 +39,12 @@ export const createNowPlayingSongActions = (
     async download(target: PlayingSongTarget): Promise<void> {
       const { track } = await lookup.acquire(target);
       ports.download(nowPlayingDownloadTap(track, target.song), target);
+    },
+    /** Deletes only a Library song that still has a file, as the song menu does. */
+    async delete(target: PlayingSongTarget): Promise<void> {
+      const { track } = await lookup.acquire(target);
+      if (track?.path == null) return;
+      ports.delete(target, track);
     },
     star(target: PlayingSongTarget, addOnly = false): Promise<void> {
       const previous = stars.get(target.trackId) ?? Promise.resolve();
