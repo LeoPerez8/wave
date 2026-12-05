@@ -4,25 +4,25 @@ import { registerHooks } from "node:module";
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
-Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-Object.assign(globalThis, {
-  __homeDiscoverRows: {
-    focus: 0,
-    mixes: 0,
-    queue: 0,
-    artistValue: { kind: "artist" },
-    queueValue: { shown: { kind: "queue" } },
-  },
-});
-const state = globalThis as typeof globalThis & {
-  __homeDiscoverRows: {
-    focus: number;
-    mixes: number;
-    queue: number;
-    artistValue: { kind: string };
-    queueValue: { shown: { kind: string } };
-  };
+type Harness = {
+  focus: unknown[][];
+  mixes: unknown[][];
+  queue: unknown[][];
+  sections: string[];
+  artistValue: { kind: string };
+  queueValue: { shown: { kind: string } };
 };
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+const h: Harness = {
+  focus: [],
+  mixes: [],
+  queue: [],
+  sections: [],
+  artistValue: { kind: "artist" },
+  queueValue: { shown: { kind: "queue" } },
+};
+Object.assign(globalThis, { __homeDiscoverRows: h });
 const harness = `globalThis.__homeDiscoverRows`;
 const stub = (source: string) => `data:text/javascript,${encodeURIComponent(source)}`;
 const hooks = registerHooks({
@@ -31,21 +31,21 @@ const hooks = registerHooks({
     if (specifier === "./discoverMixes.ts")
       return {
         url: stub(
-          `const h = ${harness}; export const useDiscoverMixesFocus = () => { h.focus++; }; export const useDiscoverMixes = () => { h.mixes++; return h.artistValue; };`,
+          `const h = ${harness}; export const useDiscoverMixesFocus = (...a) => { h.focus.push(a); }; export const useDiscoverMixes = (...a) => { h.mixes.push(a); return h.artistValue; };`,
         ),
         shortCircuit: true,
       };
     if (specifier === "./magicQueueSection.ts")
       return {
         url: stub(
-          `const h = ${harness}; export const useMagicQueueSection = () => { h.queue++; return h.queueValue; };`,
+          `const h = ${harness}; export const useMagicQueueSection = (...a) => { h.queue.push(a); return h.queueValue; };`,
         ),
         shortCircuit: true,
       };
     if (specifier === "./homeArrangement.ts")
       return {
         url: stub(
-          `export const useHomeArrangement = () => ({ sections: ["magic-queue", "artist-mixes"], discoverRows: ["magic-queue", "artist-mixes"] });`,
+          `const h = ${harness}; export const useHomeArrangement = () => ({ sections: h.sections, discoverRows: ["magic-queue", "artist-mixes"].filter((id) => h.sections.includes(id)) });`,
         ),
         shortCircuit: true,
       };
@@ -62,8 +62,9 @@ const hooks = registerHooks({
 const { useHomeDiscoverRows } = await import(`./homeDiscoverRows.ts?test=${Date.now()}`);
 hooks.deregister();
 
-test("Home computes its shared mix rows once for both section consumers", () => {
-  Object.assign(state.__homeDiscoverRows, { focus: 0, mixes: 0, queue: 0 });
+/** Renders a Home whose sections each read their slice, and returns what each received. */
+const renderHome = (sections: string[]) => {
+  Object.assign(h, { focus: [], mixes: [], queue: [], sections });
   const received: unknown[] = [];
   function Section({ value }: { readonly value: unknown }) {
     received.push(value);
@@ -74,28 +75,44 @@ test("Home computes its shared mix rows once for both section consumers", () => 
     return createElement(
       "div",
       null,
-      createElement(Section, { value: rows.magicQueue }),
-      createElement(Section, { value: rows.artistMixes }),
+      sections.includes("magic-queue") && createElement(Section, { value: rows.magicQueue }),
+      sections.includes("artist-mixes") && createElement(Section, { value: rows.artistMixes }),
     );
   }
   let renderer: ReactTestRenderer | undefined;
-  try {
-    act(() => {
-      renderer = create(createElement(Home));
-    });
-    assert.deepEqual(
-      [
-        state.__homeDiscoverRows.focus,
-        state.__homeDiscoverRows.mixes,
-        state.__homeDiscoverRows.queue,
-      ],
-      [1, 1, 1],
-    );
-    assert.deepEqual(received, [
-      state.__homeDiscoverRows.queueValue,
-      state.__homeDiscoverRows.artistValue,
-    ]);
-  } finally {
-    act(() => renderer?.unmount());
-  }
+  act(() => {
+    renderer = create(createElement(Home));
+  });
+  act(() => renderer?.unmount());
+  return received;
+};
+
+test("Home computes its shared mix rows once for both section consumers", () => {
+  const received = renderHome(["magic-queue", "artist-mixes"]);
+  assert.deepEqual([h.focus.length, h.mixes.length, h.queue.length], [1, 1, 1]);
+  assert.deepEqual(received, [h.queueValue, h.artistValue]);
+});
+
+test("Magic Queue keeps its focus and rows with Artist mixes hidden", () => {
+  const received = renderHome(["magic-queue"]);
+  assert.equal(h.focus[0]?.[0], true);
+  assert.equal(h.queue[0]?.[0], true);
+  // Artist mixes isn't drawn, so nothing of it is fetched ahead.
+  assert.equal(h.mixes[0]?.[3], false);
+  assert.deepEqual(received, [h.queueValue]);
+});
+
+test("Artist mixes keeps its focus and rows with Magic Queue hidden", () => {
+  const received = renderHome(["artist-mixes"]);
+  assert.equal(h.focus[0]?.[0], true);
+  assert.deepEqual(h.mixes[0]?.slice(2), [true, true]);
+  assert.equal(h.queue[0]?.[0], false);
+  assert.deepEqual(received, [h.artistValue]);
+});
+
+test("with neither row on Home, nothing focuses or builds", () => {
+  renderHome(["recently-added"]);
+  assert.equal(h.focus[0]?.[0], false);
+  assert.deepEqual(h.mixes[0]?.slice(2), [false, false]);
+  assert.equal(h.queue[0]?.[0], false);
 });

@@ -144,16 +144,6 @@ function MostPlayedAlbums({ title, selection }: SectionProps) {
   );
 }
 
-/**
- * Home's Magic Queue or Artist mixes section, with its existing row label and
- * refresh button. A section with nothing to show isn't drawn: Artist mixes
- * shows placeholder tiles
- * while its first mixes build and is gone with YT Music off (Core's
- * `discoverMixesSection`), the Magic Queue row is gone while it has nothing
- * to show (Core's `magicQueueRow`: before its pages are first read, or with
- * an empty pool and no chart mix to take songs from). The section
- * is gone when every arranged row is gone and YT Music is off.
- */
 const DiscoverRowsContext = createContext<HomeDiscoverRows | null>(null);
 
 /** Home owns the mix work shared by its two independently shown sections. */
@@ -168,6 +158,16 @@ export function HomeDiscoverRowsProvider({
   return <DiscoverRowsContext.Provider value={value}>{children}</DiscoverRowsContext.Provider>;
 }
 
+/**
+ * Home's Magic Queue or Artist mixes section, with its existing row label and
+ * refresh button. A section with nothing to show isn't drawn: Artist mixes
+ * shows placeholder tiles
+ * while its first mixes build and is gone with YT Music off (Core's
+ * `discoverMixesSection`), the Magic Queue row is gone while it has nothing
+ * to show (Core's `magicQueueRow`: before its pages are first read, or with
+ * an empty pool and no chart mix to take songs from). The section
+ * is gone when every arranged row is gone and YT Music is off.
+ */
 function DiscoverRowSection(
   props: SectionProps & { readonly row: "magic-queue" | "artist-mixes" },
 ) {
@@ -179,6 +179,7 @@ function DiscoverRowSection(
   );
 }
 
+/** Outside Home's provider (the Library's shelf), the section runs the mix work itself. */
 function StandaloneDiscoverRowSection({
   home,
   selection,
