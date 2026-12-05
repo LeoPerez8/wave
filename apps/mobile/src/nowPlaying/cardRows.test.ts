@@ -147,7 +147,7 @@ test("Change button uses menu rows and keeps occupied-slot captions, swaps and N
     openChangeSlotMenu(0);
     card = await drawOverlay();
     const choices = rows(card);
-    assert.equal(choices.length, 13);
+    assert.equal(choices.length, 14);
     assert.equal(choices[0]!.props.accessibilityLabel, "None");
     assert.equal(choices[1]!.props.accessibilityLabel, "Lyrics");
     assert.equal(choices[1]!.props.accessibilityState.selected, true);
@@ -165,6 +165,7 @@ test("Change button uses menu rows and keeps occupied-slot captions, swaps and N
       "RepeatIcon",
       "ShareIcon",
       "DislikeIcon",
+      "ActionIcon",
       "ActionIcon",
       "ActionIcon",
       "ActionIcon",
