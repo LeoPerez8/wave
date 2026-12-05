@@ -24,6 +24,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { StyleSheet, View, useWindowDimensions } from "react-native";
 import Animated, { makeMutable, useAnimatedStyle } from "react-native-reanimated";
@@ -107,6 +108,7 @@ export type NowPlayingView = "player" | "lyrics";
 type Item = NonNullable<PlaybackState["item"]>;
 
 const readItem = () => playbackState.get().item;
+const readAnything = () => playbackState.get().item !== null;
 const readPlaying = () => playbackState.get().playWhenReady;
 const readTrackId = () => currentEntry(queueState.get())?.trackId ?? null;
 
@@ -263,10 +265,12 @@ export function NowPlayingSheet() {
   const songSharing = useSongShareShown();
   const lyricSharing = useLyricCardShown();
   // Closed, the sheet follows nothing (#1547): a song change, a play or a pause renders none of
-  // it. Opening reads what's playing, in the open's first commit.
-  const item = useFollowWhileShown(playbackState.subscribe, readItem, shown);
-  const playing = useFollowWhileShown(playbackState.subscribe, readPlaying, shown);
-  const trackId = useFollowWhileShown(queueState.subscribe, readTrackId, shown);
+  // it. Opening reads what's playing, in the open's first commit. Playback starting or ending
+  // still renders it closed, so the player is mounted before an open rather than in it.
+  const anything = useSyncExternalStore(playbackState.subscribe, readAnything);
+  const item = useFollowWhileShown(playbackState.subscribe, readItem, shown, anything);
+  const playing = useFollowWhileShown(playbackState.subscribe, readPlaying, shown, anything);
+  const trackId = useFollowWhileShown(queueState.subscribe, readTrackId, shown, anything);
   const details = useTrackDetails(trackId);
   const ytSong = usePlayingYtSong(trackId);
   const songTarget = usePlayingSongTarget(trackId, ytSong);
