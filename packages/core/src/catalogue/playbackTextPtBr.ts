@@ -134,6 +134,8 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   recentSearches: "Buscas recentes",
   recognizeSong: "Reconhecer música",
   related: "Relacionadas",
+  relatedArtists: "Artistas relacionados",
+  relatedSongs: "Músicas relacionadas",
   removeFromUpNext: "Remover de A seguir",
   repeat: "Repetir",
   repeatOne: "Repetir uma",
