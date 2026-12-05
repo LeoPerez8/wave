@@ -81,11 +81,16 @@ export const communityLooksStore = ({
       const page = await ask(cursor);
       if (page === null) return;
       next = page.next;
-      store.update((shown) => ({
-        status: "loaded",
-        looks: [...shown.looks, ...page.looks],
-        more: next !== null,
-      }));
+      // Pages follow a sort that moves as Looks are published and applied, so the next one can
+      // repeat a Look shown already: it stays where it is.
+      store.update((shown) => {
+        const ids = new Set(shown.looks.map((each) => each.id));
+        return {
+          status: "loaded",
+          looks: [...shown.looks, ...page.looks.filter((each) => !ids.has(each.id))],
+          more: next !== null,
+        };
+      });
     });
 
   return { get: store.get, subscribe: store.subscribe, load, loadMore };
