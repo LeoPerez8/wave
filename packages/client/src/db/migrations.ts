@@ -1562,7 +1562,8 @@ const m0074 = `CREATE TABLE look_changes (
   changed_at integer NOT NULL,
   phone_id text NOT NULL,
   deleted integer DEFAULT false NOT NULL,
-  pushed integer DEFAULT false NOT NULL
+  pushed integer DEFAULT false NOT NULL,
+  published integer DEFAULT false NOT NULL
 );
 --> statement-breakpoint
 UPDATE sync_state SET cursor = NULL;`;

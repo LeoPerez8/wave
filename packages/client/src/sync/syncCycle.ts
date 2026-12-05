@@ -81,7 +81,8 @@ export interface SyncLooks {
   readonly apply: (looks: readonly SyncLook[]) => void;
   /**
    * The account refused a push for publishing past its limit (`maxPublishedLooks`): the phone
-   * unpublishes the Looks [ids] that push published, and says so. The sync stops there; the
+   * unpublishes the Looks [ids] that push would have published (not ones the account has
+   * published already), and says so. The sync stops there; the
    * change goes up with the next.
    */
   readonly publishRefused?: (ids: readonly string[]) => void;
@@ -402,6 +403,17 @@ function* markBatchSteps(
 }
 
 /**
+ * Whether pushing [look] raises the account's published count: it's published, and the account
+ * didn't have it published (a rename, an Update or a re-push of a published one doesn't).
+ */
+const wouldPublish = (unpushed: UnpushedRows, look: SyncTables["looks"][number]): boolean =>
+  !look.deleted &&
+  look.published &&
+  !(unpushed.marks.get(pushMarkKey("looks", look.id)) ?? []).some(
+    (mark) => mark.table === "looks" && mark.publishedOnAccount,
+  );
+
+/**
  * Pushes every row that waits, in batches; each batch is marked as soon as
  * the service has it, with the change time the service stored for a row
  * whose own was ahead of its clock.
@@ -420,7 +432,7 @@ const pushAll = async (input: SyncCycleInput): Promise<number> => {
         await send(input, "POST", "/v1/push", pushBody(batch)).catch((error: unknown) => {
           if (refusedPublishing(error)) {
             input.looks?.publishRefused?.(
-              batch.looks.filter((look) => !look.deleted && look.published).map((look) => look.id),
+              batch.looks.filter((look) => wouldPublish(unpushed, look)).map((look) => look.id),
             );
           }
           throw error;

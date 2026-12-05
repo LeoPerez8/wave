@@ -610,7 +610,9 @@ export const preferenceChanges = sqliteTable("preference_changes", {
 /**
  * When each saved Look (by its id) last changed here or on the account, on which phone, and
  * whether it was deleted: a deleted one stays as a tombstone. The Looks themselves stay in the
- * key-value store, as the app keeps them.
+ * key-value store, as the app keeps them. `published`: whether the account has the Look
+ * published, as last pushed or pulled; a push that the publishing limit refuses unpublishes only
+ * the Looks it would have published.
  */
 export const lookChanges = sqliteTable("look_changes", {
   id: text("id").primaryKey(),
@@ -618,6 +620,7 @@ export const lookChanges = sqliteTable("look_changes", {
   phoneId: text("phone_id").notNull().$defaultFn(thisPhoneId),
   deleted: integer("deleted", { mode: "boolean" }).notNull().default(false),
   ...pushedFlag(),
+  published: integer("published", { mode: "boolean" }).notNull().default(false),
 });
 
 /**
