@@ -38,7 +38,7 @@ import { startMagicQueue, startStreamedMagicQueue } from "@/playback/MagicQueue"
 import { askYtMusic, searchRecordingInTurn } from "@/ytmusic/askYtMusic";
 import { currentLibraryFinder } from "@/ytmusic/libraryFinder";
 import { openYtAlbum, openYtArtist } from "@/ytmusic/routes";
-import type { YtMusic, YtMusicError } from "@/ytmusic/YtMusic";
+import { YtArtistPageNotFoundError, type YtMusic, type YtMusicError } from "@/ytmusic/YtMusic";
 import { withSearchTurn } from "@/ytmusic/searchAllowance";
 
 import { LibraryStore } from "./LibraryStore";
@@ -85,14 +85,17 @@ const storedSong = (videoId: string): Promise<SongRow | null> =>
  * `failed` when the request itself was cut short.
  */
 const ytPageRead = async <A, R extends { readonly ok: true }>(
-  use: (ytMusic: YtMusic["Service"]) => Effect.Effect<A, YtMusicError>,
+  use: (
+    ytMusic: YtMusic["Service"],
+  ) => Effect.Effect<A, YtMusicError | YtArtistPageNotFoundError>,
   read: (page: A) => R,
-): Promise<R | { readonly ok: false; readonly reason: YtMusicError["reason"] }> => {
+): Promise<R | { readonly ok: false; readonly reason: YtMusicError["reason"] | "notFound" }> => {
   const answer = await askYtMusic(use).catch(() => null);
   if (answer === null) return { ok: false, reason: "failed" };
-  return Result.isFailure(answer)
-    ? { ok: false, reason: answer.failure.reason }
-    : read(answer.success);
+  if (!Result.isFailure(answer)) return read(answer.success);
+  return answer.failure instanceof YtArtistPageNotFoundError
+    ? { ok: false, reason: "notFound" }
+    : { ok: false, reason: answer.failure.reason };
 };
 
 const linkEnding = (link: SongLink, signal: AbortSignal): Promise<Ending> =>
@@ -127,7 +130,7 @@ const linkEnding = (link: SongLink, signal: AbortSignal): Promise<Ending> =>
           ),
         artistPage: (channelId) =>
           ytPageRead(
-            (ytMusic) => ytMusic.artist(channelId),
+            (ytMusic) => ytMusic.artistForLink(channelId),
             (page) => ({ ok: true as const, name: page.name }),
           ),
         spotifyArtist: (id, abort) => readSpotifyArtist(id, spotifyTransport(abort)),

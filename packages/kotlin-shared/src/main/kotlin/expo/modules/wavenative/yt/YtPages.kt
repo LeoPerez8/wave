@@ -46,7 +46,7 @@ class YtPages(private val client: YtClient) {
   /** The artist page [browseId] (`UC…`): their top songs, albums and singles. */
   suspend fun artist(browseId: String): YtArtistPage = client.request {
     val body = client.innerTube.browse(YouTubeClient.WEB_REMIX, browseId).bodyAsText()
-    YtArtistParser.page(body) ?: throw IllegalStateException("Not an artist page: $browseId")
+    YtArtistParser.page(body) ?: throw YtException(YtFailure.NOT_FOUND)
   }
 
   /**
