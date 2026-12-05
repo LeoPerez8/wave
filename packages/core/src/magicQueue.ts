@@ -675,8 +675,8 @@ export const magicBatchRadios = (
   };
 };
 
-/** How many turns a DJ session's batch draws: a batch's places, at most. */
-const DJ_BATCH_TURNS = 10;
+/** A DJ batch draws at most three selected artists' radios. */
+const DJ_BATCH_TURNS = 3;
 
 /**
  * `magicBatchRadios` for a DJ session over selected artists: its next batch's
