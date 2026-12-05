@@ -28,9 +28,9 @@ export interface DjCandidatePools<S> {
 /** How many hops from the selected artists each step allows. */
 export const REACH: { readonly [K in DjVariety]: number } = {
   low: 0,
-  close: 0,
+  close: 0.5,
   medium: 1,
-  wide: 1,
+  wide: 1.5,
   high: 2,
 };
 
@@ -73,7 +73,9 @@ export const artistHopsFrom = (
  * ones (the session's radio artists) in [graph]:
  *
  * - Low: songs by a selected artist.
+ * - Close: those, and one direct neighbour's song after every two of theirs.
  * - Medium: those, and songs by their direct neighbours.
+ * - Wide: those, and one song two hops out after every two nearer ones.
  * - High: the two-hop neighbourhood, with no artist credited on two songs.
  *
  * A song counts by the closest artist it credits. With fewer allowed songs
@@ -201,22 +203,46 @@ function* varietySteps<S extends RankedRadioSong>(
   const liked = yield* pool(pools.liked, (song) => eligible(song) && extras.has(song));
   let pass = 0;
   let count = 0;
-  /** Takes the songs from [from] to [to] hops out, in ranked order, while fewer than [limit] usable ones are taken. */
-  function* take(from: number, to: number, limit: number, unique: boolean): Generator<void> {
+  /**
+   * Takes the songs from [from] to [to] hops out, in ranked order, while
+   * fewer than [limit] usable ones are taken. With [edge], the songs one hop
+   * past [to] come in too, one after each [edge] usable nearer ones at most.
+   */
+  function* take(
+    from: number,
+    to: number,
+    limit: number,
+    unique: boolean,
+    edge = 0,
+  ): Generator<void> {
     pass++;
+    let nearer = 0;
+    let past = 0;
     for (const each of [seed, liked])
       for (const [at, song] of each.songs.entries()) {
         if (count >= limit) return;
         yield;
-        if (each.taken.has(at) || each.distances[at]! < from || each.distances[at]! > to) continue;
+        const hops = each.distances[at]!;
+        if (each.taken.has(at) || hops < from) continue;
+        const isEdge = edge > 0 && hops === to + 1;
+        if (hops > to && !(isEdge && (past + 1) * edge <= nearer)) continue;
         if (unique && song.artists.some((artist) => held.has(artist))) continue;
         each.taken.set(at, pass);
-        if (each.usable[at]) count++;
+        if (each.usable[at]) {
+          count++;
+          if (isEdge) past++;
+          else nearer++;
+        }
         for (const artist of song.artists) held.add(artist);
       }
   }
-  yield* take(0, reach, Infinity, once);
-  for (let hop = reach + 1; hop <= OUTSIDE; hop++) yield* take(hop, hop, size, once);
+  // Close and Wide reach part of the next hop out, as Artist mixes do
+  // (`rankedDiscoverMixes`): one of its songs after every two nearer ones,
+  // ranked among them; the rest fill behind.
+  const fullReach = Math.floor(reach);
+  const fraction = reach - fullReach;
+  yield* take(0, fullReach, Infinity, once, fraction > 0 ? Math.round(1 / fraction) : 0);
+  for (let hop = fullReach + 1; hop <= OUTSIDE; hop++) yield* take(hop, hop, size, once);
   if (once) for (let hop = 0; hop <= OUTSIDE; hop++) yield* take(hop, hop, size, false);
   function* kept(each: VarietyPool<S>): Generator<void, S[]> {
     const order = yield* sortSteps(
@@ -272,10 +298,10 @@ export const djFirstRadioSong = <S extends YtAlbumSong & { readonly video?: bool
       continue;
     const fit = moodFit(song);
     if (fit === "off") continue;
-    const hops = Math.max(reach, hopsOf(song.artists.map(magicArtistKey)));
+    const hops = Math.max(Math.floor(reach), hopsOf(song.artists.map(magicArtistKey)));
     const held = best.get(fit);
     if (held === undefined || hops < held.hops) best.set(fit, { song, hops });
-    if (fit === "matched" && hops === reach) return song;
+    if (fit === "matched" && hops === Math.floor(reach)) return song;
   }
   return (best.get("matched") ?? best.get("unknown"))?.song ?? null;
 };

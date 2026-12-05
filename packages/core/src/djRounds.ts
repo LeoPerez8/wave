@@ -2,7 +2,8 @@
  * The DJ's rounds (docs/spec.md, DJ): a DJ session plays its selected artists
  * in turn. Each round turns to every selected artist once, in a shuffled
  * order, so none repeats before every one has played; after each round,
- * Artist variety adds neighbours' turns (Low none, Medium one, High two).
+ * Artist variety adds neighbours' turns (Low none, Close one every other
+ * round, Medium one, Wide one and two in alternation, High two).
  * This is how every DJ session plays; nothing turns it off.
  */
 import type { DjVariety } from "./djSettings.ts";
@@ -12,9 +13,9 @@ import type { RandomSource } from "./weightedPick.ts";
 /** How many neighbours' turns follow each round, by Artist variety. */
 export const DJ_ROUND_NEIGHBOURS: { readonly [K in DjVariety]: number } = {
   low: 0,
-  close: 0,
+  close: 0.5,
   medium: 1,
-  wide: 1,
+  wide: 1.5,
   high: 2,
 };
 
@@ -29,7 +30,7 @@ export type DjTurn = string | null;
 export interface DjRound {
   /** The selected artists still to play this round, in its shuffled order. */
   readonly left: readonly string[];
-  /** The neighbours' turns still due before the next round. */
+  /** The neighbours' turns still due before the next round; a half turn waits for the next one. */
   readonly neighbours: number;
   /** The artist the last turn went to, whom the next round doesn't start with; null for none. */
   readonly last: string | null;
@@ -74,8 +75,8 @@ export const djRoundTurns = (
     if (left.length > 0) {
       last = left.shift()!;
       turns.push(last);
-      if (left.length === 0) neighbours = DJ_ROUND_NEIGHBOURS[variety];
-    } else if (neighbours > 0) {
+      if (left.length === 0) neighbours += DJ_ROUND_NEIGHBOURS[variety];
+    } else if (neighbours >= 1) {
       turns.push(null);
       neighbours -= 1;
     } else left = shuffled(artists, random, last);
@@ -111,7 +112,7 @@ export const parseDjRound = (value: unknown): DjRound | null =>
   Array.isArray(value["left"]) &&
   value["left"].every((artist) => typeof artist === "string") &&
   typeof value["neighbours"] === "number" &&
-  Number.isInteger(value["neighbours"]) &&
+  Number.isFinite(value["neighbours"]) &&
   value["neighbours"] >= 0 &&
   (value["last"] === null || typeof value["last"] === "string")
     ? {
