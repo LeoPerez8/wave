@@ -3756,7 +3756,12 @@ export {
 } from "./djRemembered.ts";
 export type { DjRemembered } from "./djRemembered.ts";
 export { DJ_CARD_ARTISTS, djCardArtists, djCardSelection } from "./djCard.ts";
-export { DJ_MOOD_FILTERS, djSettingsSummary, djToggleMood } from "./djSettings.ts";
+export {
+  DJ_MOOD_FILTERS,
+  djSettingsChanged,
+  djSettingsSummary,
+  djToggleMood,
+} from "./djSettings.ts";
 export type { DjMood } from "./djSettings.ts";
 export {
   DJ_MOOD_HIGH_ENERGY,

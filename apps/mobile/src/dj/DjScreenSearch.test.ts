@@ -12,13 +12,28 @@ test("DJ puts its search entry point in the bottom bar", () => {
   assert.match(bottomBar, /IconButton[\s\S]*?icon=\{IconSearch\}/);
   assert.match(
     bottomBar,
-    /size=\{CELL \* 6\}[\s\S]*?iconSize=\{ICON\.button\.size\}[\s\S]*?strokeWidth=\{ICON\.button\.stroke\}/,
+    /size=\{BAR\}[\s\S]*?iconSize=\{ICON\.button\.size\}[\s\S]*?strokeWidth=\{ICON\.button\.stroke\}/,
   );
   assert.match(bottomBar, /label=\{strings\.dj\.search\}/);
   assert.match(bottomBar, /state !== undefined \|\| opening\?\.kind === "nothing"/);
   assert.match(bottomBar, /display: searching \? "none" : "flex"/);
   assert.match(bottomBar, /className="absolute flex-row items-center"/);
   assert.match(search, /autoFocus/);
+});
+
+test("DJ's bottom bar is three shapes: Search and Adjust circles, and a filled Play pill", () => {
+  const bottomBar = source.slice(source.indexOf('accessibilityRole="toolbar"'));
+
+  assert.equal(
+    bottomBar.match(/<Glass backdropId=\{BACKDROP\.dj\} cornerRadius=\{fullRadius\(BAR\)\} \/>/g)
+      ?.length,
+    2,
+  );
+  assert.match(bottomBar, /accessibilityLabel=\{strings\.dj\.adjustSummary\(summary\)\}/);
+  assert.match(bottomBar, /\{changed && \(/);
+  assert.match(bottomBar, /idle \? "bg-fill" : "bg-accent"/);
+  assert.match(bottomBar, /accessibilityLabel=\{loading \? strings\.dj\.starting : play\}/);
+  assert.doesNotMatch(bottomBar, /\{summary\}/);
 });
 
 test("DJ draws artists only, with a floating glass bar and a stacked header", () => {
