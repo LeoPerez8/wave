@@ -144,8 +144,9 @@ describe("launch splash styles", () => {
 
   test("every style of the 25 earlier inks keeps its name; the oranges add the rest (#1005)", () => {
     const names = [...stylesByName.keys()].filter((name) => name.startsWith("Wl."));
-    assert.equal(names.length, 36 * 27 * 27 - 1);
-    for (let light = 0; light < 6; light++)
+    // Light background has only fog left as a preset (#1776).
+    assert.equal(names.length, 6 * 27 * 27 - 1);
+    for (let light = 0; light < 1; light++)
       for (let dark = 0; dark < 6; dark++)
         for (let primary = 0; primary < 25; primary++)
           for (let secondary = 0; secondary < 25; secondary++) {
