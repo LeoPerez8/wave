@@ -182,12 +182,17 @@ describe("CI shards", () => {
     assert.ok(Math.max(...weights) - Math.min(...weights) <= 140, weights.join());
   });
 
-  it("give a heavy file a shard of its own", () => {
-    const heavy = [...files, { file: "heavy.test.ts", weight: 10_000_000 }];
-    const shard = [1, 2, 3, 4]
-      .map((i) => shardFiles(heavy, i, 4))
-      .find((s) => s.has("heavy.test.ts"));
-    assert.deepEqual([...(shard ?? [])], ["heavy.test.ts"]);
+  it("give each heavy file a shard of its own, and the rest to the other shards", () => {
+    const heavy = [
+      ...files,
+      { file: "heavy.test.ts", weight: 50, heavy: true },
+      { file: "heavier.test.ts", weight: 60, heavy: true },
+    ];
+    const shards = [1, 2, 3, 4].map((i) => [...shardFiles(heavy, i, 4)]);
+    assert.deepEqual(shards[0], ["heavier.test.ts"]);
+    assert.deepEqual(shards[1], ["heavy.test.ts"]);
+    assert.equal((shards[2]?.length ?? 0) + (shards[3]?.length ?? 0), files.length);
+    assert.ok(Math.abs((shards[2]?.length ?? 0) - (shards[3]?.length ?? 0)) <= 1);
   });
 
   it("refuse a shard outside the count", () => {

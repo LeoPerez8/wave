@@ -148,14 +148,11 @@ describe("the split", () => {
     assert.deepEqual(needsOf("report").toSorted(), [
       "autofix",
       "autofix-apply",
-      "canvas",
       "changes",
       "checks",
       "desktop",
       "mobile",
       "secret-scan",
-      "static",
-      "tests",
     ]);
   });
 

@@ -815,8 +815,8 @@ jobs:
   # PR's code with read-only tokens; this one runs none of it, using the base branch's scripts.
   report:
     name: Report
-    needs:
-      [changes, secret-scan, autofix, autofix-apply, static, tests, canvas, checks, mobile, desktop]
+    # Checks waits for Static checks, Tests and Canvas, so their reports are in by then.
+    needs: [changes, secret-scan, autofix, autofix-apply, checks, mobile, desktop]
     if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-latest
     permissions:

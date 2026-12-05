@@ -139,9 +139,12 @@ export const selectAffected = (input: {
   return { tests, reason: `${changed.length} changed files` };
 };
 
-/** Splits weighted files into n shards, heaviest first onto the lightest shard. */
+const byPath = (a: { file: string }, b: { file: string }) => a.file.localeCompare(b.file);
+
+/** Splits weighted files into n shards, heaviest first onto the lightest shard. Each heavy file
+ *  takes a shard of its own, which gets nothing else, while shards are left for the rest. */
 export const shardFiles = (
-  files: { file: string; weight: number }[],
+  files: { file: string; weight: number; heavy?: boolean }[],
   index: number,
   count: number,
 ) => {
@@ -154,9 +157,15 @@ export const shardFiles = (
   )
     throw new Error(`Invalid shard ${index}/${count}`);
   const loads = Array.from({ length: count }, () => ({ weight: 0, files: [] as string[] }));
-  const ordered = files.toSorted((a, b) => b.weight - a.weight || a.file.localeCompare(b.file));
+  const heavy = files.filter((f) => f.heavy === true).toSorted(byPath);
+  const alone = heavy.length < count ? heavy : [];
+  alone.forEach((f, i) => loads[i]?.files.push(f.file));
+  const open = loads.slice(alone.length);
+  const ordered = files
+    .filter((f) => !alone.includes(f))
+    .toSorted((a, b) => b.weight - a.weight || byPath(a, b));
   for (const { file, weight } of ordered) {
-    const lightest = loads.reduce((min, load) => (load.weight < min.weight ? load : min));
+    const lightest = open.reduce((min, load) => (load.weight < min.weight ? load : min));
     lightest.weight += weight;
     lightest.files.push(file);
   }
@@ -336,7 +345,7 @@ const changedSince = (base: string): string[] => {
 const weightOf = (file: string) => {
   const source = readFileSync(abs(file), "utf8");
   // A file marked "// ci: heavy" takes about a shard of its own.
-  return source.length + (/^\/\/ ci: heavy\b/m.test(source) ? 10_000_000 : 0);
+  return { file, weight: source.length, heavy: /^\/\/ ci: heavy\b/m.test(source) };
 };
 
 const run = (suite: Suite, files: string[]): Promise<number> =>
@@ -409,7 +418,7 @@ const main = async () => {
   const shard = value("--shard");
   if (shard !== undefined) {
     const [index, count] = shard.split("/").map(Number);
-    const files = [...selected].map((file) => ({ file, weight: weightOf(file) }));
+    const files = [...selected].map(weightOf);
     selected = shardFiles(files, index ?? 0, count ?? 0);
     console.log(`Shard ${shard}: ${selected.size} test files.`);
   }

@@ -1,4 +1,3 @@
-// ci: heavy (minutes on its own; scripts/ci/run-tests.ts gives it about a CI shard of its own)
 import assert from "node:assert/strict";
 import { join, resolve } from "node:path";
 import { existsSync } from "node:fs";
