@@ -63,7 +63,7 @@ const changeFullGlass = async (on: boolean): Promise<void> => {
 };
 
 /**
- * Settings › Touch and motion › Glass: tunes the glass of the tab bar, mini player,
+ * Settings › Appearance › Glass: tunes the glass of the tab bar, mini player,
  * menus and dialogs. On a phone Wave judged weak (#1538) it first says why the
  * glass is the plain surface, and since when, over the Full glass switch; while
  * that's off the sample is the plain surface and the sliders are dimmed; while
