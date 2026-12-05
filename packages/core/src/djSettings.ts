@@ -136,6 +136,14 @@ const OLD_POPULARITY: Readonly<Record<string, MixSliderStep>> = {
   lesserKnown: 5,
 };
 
+/** The closest legacy Music discovery choice to a New music step. */
+const oldDiscovery = (step: MixSliderStep): keyof typeof OLD_DISCOVERY =>
+  step <= 2 ? "familiar" : step === 3 ? "blend" : "discover";
+
+/** The closest legacy popularity filter to a Popularity step. */
+const oldPopularity = (step: MixSliderStep): keyof typeof OLD_POPULARITY =>
+  step <= 2 ? "trending" : step === 3 ? "balanced" : "lesserKnown";
+
 /** A saved step: [value] when it's one, else what an older build's [old] key says, else [fallback]. */
 const savedStep = (
   value: unknown,
@@ -165,26 +173,37 @@ export const parseDjSettings = (value: unknown): DjSettings => {
       DEFAULT_DJ_SETTINGS.newMusic,
     ),
     faithfulness: savedStep(saved["faithfulness"], null, {}, DEFAULT_DJ_SETTINGS.faithfulness),
-    popularity: savedStep(
-      saved["popularity"],
-      saved["popularity"],
-      OLD_POPULARITY,
-      DEFAULT_DJ_SETTINGS.popularity,
-    ),
+    popularity: isSliderStep(saved["popularity"])
+      ? saved["popularity"]
+      : savedStep(
+          saved["popularityStep"],
+          saved["popularity"],
+          OLD_POPULARITY,
+          DEFAULT_DJ_SETTINGS.popularity,
+        ),
     newReleases: saved["newReleases"] === true,
     mood: savedMoods(saved),
   };
 };
 
 /**
- * [settings] as they're saved, the JSON `parseDjSettings` reads. `mood`
- * holds the first mood picked, or null, as an older build reads it (one
- * mood at most), and `moods` the whole list when there are several. So an
- * older build keeps the first of them.
+ * [settings] as they're saved, the JSON `parseDjSettings` reads. The legacy
+ * `discovery` and `popularity` strings keep older builds' controls readable;
+ * their new numeric values are saved as `newMusic` and `popularityStep`.
+ * `mood` holds the first mood picked, or null, as an older build reads it
+ * (one mood at most), and `moods` the whole list when there are several.
  */
 export const storedDjSettingsRecord = (settings: DjSettings): Readonly<Record<string, unknown>> => {
-  const { mood, ...rest } = settings;
-  return { ...rest, mood: mood[0] ?? null, ...(mood.length > 1 ? { moods: mood } : {}) };
+  const { mood, newMusic, popularity, ...rest } = settings;
+  return {
+    ...rest,
+    newMusic,
+    discovery: oldDiscovery(newMusic),
+    popularityStep: popularity,
+    popularity: oldPopularity(popularity),
+    mood: mood[0] ?? null,
+    ...(mood.length > 1 ? { moods: mood } : {}),
+  };
 };
 
 /** `storedDjSettingsRecord` as JSON. */

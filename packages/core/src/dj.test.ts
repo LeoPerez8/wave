@@ -620,25 +620,30 @@ describe("a Magic Queue with a DJ seed", () => {
     assert.equal(startDjQueue([], { id: "dj1" }), null);
   });
 
-  test("each batch reads the radios of the selected artists whose turns it holds", () => {
+  test("batches read at most three radios while every selected artist gets a turn per round", () => {
     for (const count of [4, 12]) {
       const selected = artistTiles(count);
-      const session = startDjQueue(selected, { id: `dj-${count}` })!;
-      const read = magicBatchRadios(session, () => 0);
-      const turns = read.session.djTurns!.turns.filter((turn) => turn !== null);
-      assert.deepEqual(
-        read.seeds.map((seed) => magicArtistKey(seed.title)),
-        [...new Set(turns)],
-        `${count} selected artists`,
-      );
-      assert.equal(read.seeds.length, Math.min(count, 10));
-      assert.deepEqual(
-        magicBatchRadios(read.session, () => 0.9).seeds,
-        read.seeds,
-        "a batch keeps its radios across retries",
-      );
-      const next = magicBatchRadios({ ...read.session, batches: 1 }, () => 0);
-      assert.ok(next.seeds.every((seed) => selected.some((tile) => tile.name === seed.title)));
+      let session = startDjQueue(selected, { id: `dj-${count}` })!;
+      const turns: string[] = [];
+      while (turns.length < count * 2) {
+        const read = magicBatchRadios(session, () => 0);
+        const selectedTurns = read.session.djTurns!.turns.filter((turn) => turn !== null);
+        assert.ok(read.seeds.length <= 3, `${count} selected artists`);
+        assert.deepEqual(
+          read.seeds.map((seed) => magicArtistKey(seed.title)),
+          [...new Set(selectedTurns)],
+          `${count} selected artists`,
+        );
+        assert.deepEqual(
+          magicBatchRadios(read.session, () => 0.9).seeds,
+          read.seeds,
+          "a batch keeps its radios across retries",
+        );
+        turns.push(...selectedTurns);
+        session = { ...read.session, batches: session.batches + 1 };
+      }
+      assert.equal(new Set(turns.slice(0, count)).size, count, "first round has no repeats");
+      assert.equal(new Set(turns.slice(count, count * 2)).size, count, "second round has no repeats");
     }
   });
 

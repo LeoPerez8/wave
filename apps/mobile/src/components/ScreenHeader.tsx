@@ -1,7 +1,7 @@
 import { useLocalisation } from "@/localisation/localisation";
 import IconArrowLeft from "@tabler/icons-react-native/IconArrowLeft";
 import { router } from "@/lib/timingRouter";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { grid } from "@/catalog/grid";
@@ -9,6 +9,7 @@ import { usePageGradient } from "@/settings/pageGradient";
 
 import { CompactTitle } from "./CompactTitle";
 import { IconButton } from "./IconButton";
+import { Text } from "./Text";
 import { TitleMenuButton, TitlePress, type TitleLongPress } from "./TitleLongPress";
 
 /**
@@ -62,8 +63,7 @@ export function ScreenHeader({
                     }
               }
               numberOfLines={2}
-              className="font-sans text-title1 font-light text-foreground"
-              style={{ letterSpacing: -0.4 }}
+              variant="title1"
             >
               {title}
             </Text>

@@ -11,8 +11,10 @@ import { useLocalisation } from "@/localisation/localisation";
 import { SECTION_GAP } from "./homeOpening";
 import { HOME_INDEX_PAGES } from "./homeIndexPages";
 import { useMostPlayedOfAllTime } from "./mostPlayedOfAllTime";
-import { usePlaylistIndexHolds } from "./playlistIndexHolds";
+import { PlaylistIndexHolds } from "./PlaylistIndexHolds";
 import type { HomeContent } from "./homeOpening";
+
+type Holds = Partial<Record<HomeSectionId, number>>;
 
 /**
  * Sections of Home that sit next to each other in the owner's order, drawn as
@@ -21,7 +23,8 @@ import type { HomeContent } from "./homeOpening";
  * each opening its section's full page. Rows whose section holds nothing are
  * left out (Core's `homeIndexEntries`); with none left, the index draws nothing.
  * Its reads are kept ready from startup (`homeReady.ts`, the Library's counts,
- * Community playlists' kept list).
+ * Community playlists' kept list); the playlist sections are read only by the
+ * index that holds their rows (`PlaylistIndexHolds`).
  */
 export const HomeIndex = memo(function HomeIndex({
   ids,
@@ -30,10 +33,25 @@ export const HomeIndex = memo(function HomeIndex({
   ids: readonly HomeSectionId[];
   home: HomeContent;
 }) {
+  return (
+    <PlaylistIndexHolds ids={ids}>
+      {(playlists) => <IndexRows ids={ids} home={home} playlists={playlists} />}
+    </PlaylistIndexHolds>
+  );
+});
+
+function IndexRows({
+  ids,
+  home,
+  playlists,
+}: {
+  ids: readonly HomeSectionId[];
+  home: HomeContent;
+  playlists: Holds;
+}) {
   const { strings } = useLocalisation();
   const ranking = useMostPlayedOfAllTime();
   const counts = useLibraryCounts();
-  const playlists = usePlaylistIndexHolds();
   const entries = homeIndexEntries(ids, {
     ...playlists,
     ...(counts?.albums === undefined ? {} : { "recently-added": counts.albums }),
@@ -62,4 +80,4 @@ export const HomeIndex = memo(function HomeIndex({
       </View>
     </RenderCost>
   );
-});
+}

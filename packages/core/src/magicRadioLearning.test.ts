@@ -2,15 +2,22 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   completeMagicRadioBatch,
+  djArtistTile,
+  magicBatchRadios,
   magicRadioReadPlan,
   magicArtistKey,
+  startDjQueue,
   startMagicQueue,
   type RankedRadioSong,
 } from "./index.ts";
 
-const candidate = (id: string, source: "library" | "stream" = "stream"): RankedRadioSong => ({
+const candidate = (
+  id: string,
+  source: "library" | "stream" = "stream",
+  artist = id,
+): RankedRadioSong => ({
   trackId: source === "library" ? id : `yt:${id}`,
-  artists: [magicArtistKey(id)],
+  artists: [magicArtistKey(artist)],
   genre: null,
   style: null,
   source,
@@ -19,13 +26,26 @@ const candidate = (id: string, source: "library" | "stream" = "stream"): RankedR
   song: {
     videoId: id,
     title: id,
-    artists: [id],
+    artists: [artist],
     album: null,
     albumId: null,
     durationMs: 180000,
     artworkUrl: null,
     explicit: false,
   },
+});
+
+test("a DJ batch fills after selected artists take their turns", () => {
+  const started = startDjQueue([djArtistTile("Solo Artist")!], { id: "dj" })!;
+  const session = magicBatchRadios(started, () => 0).session;
+  const songs = Array.from({ length: 12 }, (_, n) =>
+    candidate(`song${n}`, "stream", "Solo Artist"),
+  );
+  const batch = completeMagicRadioBatch(session, songs, []);
+
+  assert.equal(batch.trackIds.length, 10);
+  assert.equal(new Set(batch.trackIds).size, 10);
+  assert.ok(batch.songs.every((song) => song.artists.includes(magicArtistKey("Solo Artist"))));
 });
 
 test("radio reads account for batch size, learned quota and each pool's stream shortage", () => {
