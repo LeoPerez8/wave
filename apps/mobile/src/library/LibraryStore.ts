@@ -559,6 +559,8 @@ export class LibraryStoreError extends Data.TaggedError("LibraryStoreError")<{
   readonly operation: string;
   readonly cause: unknown;
 }> {
+  // Overrides Error's message, which logs and String(error) read through the base class.
+  // fallow-ignore-next-line unused-class-member
   override get message(): string {
     return `Library store failed to ${this.operation}: ${String(this.cause)}`;
   }

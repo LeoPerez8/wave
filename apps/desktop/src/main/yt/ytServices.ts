@@ -76,11 +76,11 @@ import { createAlbumSection, type AlbumSectionShape } from "./albumSection.ts";
 import { YtMusic } from "./ytMusic.ts";
 
 /** Where the Magic Queue's session is kept across launches. */
-export const MAGIC_QUEUE_SESSION = "playback.magicQueue";
+const MAGIC_QUEUE_SESSION = "playback.magicQueue";
 /** Settings › Playback › Continue with Magic Queue, as the account syncs it. */
 const CONTINUE_QUEUE = "settings.continueQueue";
 
-export interface YtFeaturesShape {
+interface YtFeaturesShape {
   readonly pages: YtPagesShape;
   readonly discover: DiscoverShape;
   readonly magicQueue: MagicQueueShape;

@@ -1,6 +1,7 @@
 import { SETTINGS_PAGES, canvasDevice, lyricCardColours } from "@wave/core";
 import { getCanvasParams } from "./params";
 import type { CanvasScenario, UntargetedScenario } from "./scenarios";
+import { waitForControl } from "./waitFor";
 
 const screen = (name: string, route: string, shows: string): UntargetedScenario => ({
   name,
@@ -10,15 +11,8 @@ const screen = (name: string, route: string, shows: string): UntargetedScenario 
   open: async () => {},
 });
 
-const waitFor = async <T>(read: () => T | null | undefined): Promise<T> => {
-  const until = performance.now() + 15000;
-  while (performance.now() < until) {
-    const value = read();
-    if (value != null) return value;
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-  throw new Error("Canvas screen could not find its rendered control");
-};
+const waitFor = <T>(read: () => T | null | undefined): Promise<T> =>
+  waitForControl(read, "Canvas screen");
 
 /** Press a rendered slot (a button, or a toggle such as Lyrics) so its component-local state opens. */
 const press = async (label: string): Promise<void> => {

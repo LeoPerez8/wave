@@ -6,9 +6,9 @@
  * instance makes (#1423).
  */
 import { existsSync, readFileSync } from "node:fs";
-import { createRequire, registerHooks } from "node:module";
+import { createRequire } from "node:module";
 
-import { iconStubs, stubModule } from "./reactCompilerBuilds.ts";
+import { appSrc, iconStubs, registerStubHooks, stubModule } from "./reactCompilerBuilds.ts";
 
 export { iconStubs, stubModule };
 
@@ -150,15 +150,11 @@ export const loadWithStubs = async <M extends readonly unknown[]>(
   urls: { readonly [K in keyof M]: string },
   stubs: Readonly<Record<string, string>>,
 ): Promise<M> => {
-  const src = new URL("../", import.meta.url);
-  const hooks = registerHooks({
-    resolve(specifier, context, nextResolve) {
-      const stub = stubs[specifier];
-      if (stub !== undefined) return { url: stub, shortCircuit: true };
-      if (specifier.startsWith("@/")) specifier = new URL(specifier.slice(2), src).href;
+  const hooks = registerStubHooks(stubs, "", {
+    resolve: (specifier, context, nextResolve) => {
       if (specifier.startsWith(".") || specifier.startsWith("file:")) {
         const url = new URL(specifier, context.parentURL);
-        if (url.href.startsWith(src.href) && !/\.tsx?$/.test(url.pathname)) {
+        if (url.href.startsWith(appSrc.href) && !/\.tsx?$/.test(url.pathname)) {
           for (const ext of [".ts", ".tsx"]) {
             if (existsSync(new URL(`${url.href}${ext}`)))
               return nextResolve(`${url.href}${ext}`, context);
@@ -168,7 +164,7 @@ export const loadWithStubs = async <M extends readonly unknown[]>(
       return nextResolve(specifier, context);
     },
     load(url, context, nextLoad) {
-      if (url.startsWith(src.href) && url.endsWith(".tsx")) {
+      if (url.startsWith(appSrc.href) && url.endsWith(".tsx")) {
         return {
           format: "module",
           source: babel.transformSync(readFileSync(new URL(url), "utf8"), {

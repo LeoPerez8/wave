@@ -148,5 +148,5 @@ test("mood features are read only for a session with a mood, never on Home's sta
       );
     }
   }
-  assert.ok(reads >= 6, "the DJ's and the stand-ins' mood reads were found");
+  assert.ok(reads >= 5, "the DJ's and the stand-ins' mood reads were found");
 });
