@@ -1,4 +1,5 @@
-# Wave's update service. It verifies update passes with a public key and holds no secret.
+# Wave's update service. It holds no private key: what it serves is public and signed by CI, and
+# it checks update passes with the sync Worker's public key (README.md, Update passes).
 # Separate from the sync service, so a bad sync deploy can't take down the path to its fix.
 name = "wave-updates"
 main = "src/worker.ts"

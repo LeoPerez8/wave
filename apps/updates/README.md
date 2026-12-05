@@ -171,21 +171,31 @@ and uses the address limits on all four routes. The log contains no pass or key 
 
 ### Rollout
 
-1. Set the `UPDATE_PASS_SIGNING_KEY` secret on the sync Worker and deploy sync. See [the sync
-   configuration](../sync/README.md#update-pass-key).
-2. Publish a full APK on each affected channel. It adds the native account route and bakes in the
-   Expo header placeholder. Keep the signed compatibility APK available through `/v1/apk`.
-3. Set the public `UPDATE_PASS_PUBLIC_KEYS` Worker variable to the matching Ed25519 SPKI
-   public key, as PEM or bare base64, and deploy updates with enforcement off. Check that a
-   signed-in phone on the new APK can fetch a manifest and its assets.
-4. After current phones have installed a compatible APK, explicitly set the updates Worker
-   variable `REQUIRE_UPDATE_PASS` to `true`. Remove it or set it to `false` to restore public
-   OTA delivery under the address limits. Keep any shared cache from serving previously cached
-   public asset responses at activation. Phones may still have assets they previously downloaded.
+Nothing changes for any phone until step 4, which is the owner's decision. Every installed APK,
+old or new, keeps getting updates as before under the address limits; an APK from before the pass
+never sends one and needs nothing.
 
-For key rotation, deploy both public keys in `UPDATE_PASS_PUBLIC_KEYS` (comma-separated),
-then replace the sync signing key. Keep the old public key until passes issued under it expire.
-Keep the private key in sync and out of CI, the APK, and the update Worker.
+1. **Sync.** Set `UPDATE_PASS_SIGNING_KEY` and deploy it (`pnpm --filter @wave/sync run deploy`).
+   How to make the key pair: [the sync README](../sync/README.md#update-pass-key). Check that
+   `GET /v1/update-pass` with a session answers a pass, and without one `401`.
+2. **Updates.** Set `UPDATE_PASS_PUBLIC_KEYS` (`wrangler secret put`, as there) and deploy it
+   (`pnpm --filter @wave/updates run deploy`), leaving `REQUIRE_UPDATE_PASS` unset. Check that
+   `/v1/manifest`, `/v1/assets/<hash>`, `/v1/apk` and `/v1/notes` answer as before.
+3. **App.** The release from the push to `main` (a full build, as the APK's account module and
+   update headers change) is the first APK that asks for a pass and sends it. Once it is
+   installed, a signed-in phone's checks skip the limits.
+4. **Enforcement, only when the owner says so.** After current phones have a compatible APK,
+   `wrangler secret put REQUIRE_UPDATE_PASS` with the value `true`, from `apps/updates`. A phone
+   without a pass then gets no over-the-air update (`204` and `403`) but still finds and installs
+   new APKs through `/v1/apk`. `wrangler secret delete REQUIRE_UPDATE_PASS` turns it off again.
+   Phones keep assets they already downloaded.
+
+`keep_vars` in `wrangler.toml` keeps any of these set as a plain variable in the dashboard across
+a deploy as well.
+
+For key rotation, deploy both public keys in `UPDATE_PASS_PUBLIC_KEYS` (comma-separated), then
+replace the sync signing key. Keep the old public key until passes issued under it expire (31 days
+at most). The private key stays in the sync Worker, out of CI, the APK and the update Worker.
 
 ## What R2 holds
 

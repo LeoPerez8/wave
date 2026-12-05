@@ -817,15 +817,33 @@ invocation logs off):
 
 ### Update pass key
 
-Generate an Ed25519 key pair for update passes. Give only the sync Worker the
-`UPDATE_PASS_SIGNING_KEY` secret. The update Worker verifies passes with the matching SPKI public
-key. CI keeps using its release signing key for update manifests and APK metadata.
+The update pass (`GET /v1/update-pass`, `docs/spec.md` › Build and CI) is signed with an Ed25519
+key that only this Worker holds, as the secret `UPDATE_PASS_SIGNING_KEY`. The update Worker holds
+the matching public key, `UPDATE_PASS_PUBLIC_KEYS`, and never calls this one. Neither key is an
+`EXPO_PUBLIC_*` variable, a CI secret or a file in the repo, and CI keeps signing update manifests
+and APK metadata with `UPDATES_SIGNING_KEY` as before. Without the secret the route answers
+`{"pass":null}`, phones keep no pass, and nothing else changes.
 
-Deploy sync with the secret first, then publish a full APK with the native request and Expo
-header placeholder. Deploy updates with the public key and enforcement off. Wait until current
-phones have installed the compatible APK before explicitly enabling enforcement. Signed-in phones
-with a valid pass skip the update Worker's per-address limits. Notes and compatibility APK
-metadata stay available under those limits without a pass. See the [update Worker rollout](../updates/README.md#rollout).
+Generate the pair once on the owner's machine, outside the repo, set each half and delete the
+private one's file:
+
+```sh
+cd "$(mktemp -d)"
+node -e "
+const { generateKeyPairSync } = require('node:crypto');
+const { writeFileSync } = require('node:fs');
+const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+writeFileSync('signing.txt', privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64'));
+writeFileSync('public.txt', publicKey.export({ type: 'spki', format: 'der' }).toString('base64'));"
+pnpm --dir <repo>/apps/sync exec wrangler secret put UPDATE_PASS_SIGNING_KEY < signing.txt
+pnpm --dir <repo>/apps/updates exec wrangler secret put UPDATE_PASS_PUBLIC_KEYS < public.txt
+rm signing.txt
+```
+
+Both take PEM too. The public key isn't secret; it is set with `wrangler secret put` so that a
+`wrangler deploy` never drops it. Deploy sync, then updates, then let the app release go out; the
+order and the switch that turns enforcement on are in [the update Worker's
+rollout](../updates/README.md#rollout).
 
 ### Soulseek keys
 
