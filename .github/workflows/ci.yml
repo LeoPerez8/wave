@@ -575,13 +575,13 @@ jobs:
   # (scripts/ci/run-tests.ts). Pushes to main and tags run every test, which the mobile tests'
   # real Android bundle guard (#1722) is one of; a PR runs the tests its change can reach.
   tests:
-    name: Tests ${{ matrix.shard }}/4
+    name: Tests ${{ matrix.shard }}/5
     needs: [version, source, changes]
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5]
     permissions:
       contents: read
       actions: read
@@ -615,7 +615,7 @@ jobs:
       - name: Test
         env:
           BASE_REF: ${{ github.event.pull_request.base.ref }}
-          SHARD: ${{ matrix.shard }}/4
+          SHARD: ${{ matrix.shard }}/5
         run: |
           if [ -n "$BASE_REF" ]; then
             git fetch --quiet --no-tags origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"
@@ -629,7 +629,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ needs.source.outputs.sha }}
-        run: scripts/ci/report.sh "${{ job.status }}" "Tests ${{ matrix.shard }}/4"
+        run: scripts/ci/report.sh "${{ job.status }}" "Tests ${{ matrix.shard }}/5"
 
       - name: Keep the report
         if: always() && env.IS_SAME_REPO_PR == 'true' && job.status != 'cancelled'
