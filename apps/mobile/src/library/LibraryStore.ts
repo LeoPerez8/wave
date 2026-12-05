@@ -1417,6 +1417,13 @@ export class LibraryStore extends Context.Service<
     /** Changes after every committed listening write, including progress and each sync page. */
     readonly listeningHistoryVersion: Pick<ExternalStore<number>, "get" | "subscribe">;
     /**
+     * The lowest play id the history writes since `listeningHistoryVersion` was [version] may
+     * have changed (#1622): 0 when any may have (a sync, or a version too old to tell),
+     * `Number.MAX_SAFE_INTEGER` when they only added plays after every play on record, null
+     * when nothing was written.
+     */
+    readonly listeningHistoryChangedFrom: (version: number) => number | null;
+    /**
      * Lets SQLite refresh its planner statistics, sampling a bounded number of rows: those
      * it lacks once Wave has `opened` (after migrations), and those this session's reads
      * made stale when `leaving` for the background (`optimizeDatabase`).
@@ -2048,9 +2055,27 @@ const make = Effect.gen(function* () {
   });
 
   const listeningHistoryVersion = makeExternalStore(0);
-  const historyChanged = () => listeningHistoryVersion.update((value) => value + 1);
-  const historyWrite = <A>(operation: string, run: () => A) =>
-    writeAttempt(operation, run).pipe(Effect.tap(() => Effect.sync(historyChanged)));
+  // The lowest play id each recent history write may have changed, by the version it made
+  // (`listeningHistoryChangedFrom`, #1622); 0: any play.
+  const historyChanges: { readonly version: number; readonly from: number }[] = [];
+  const historyChanged = (from = 0) => {
+    historyChanges.push({ version: listeningHistoryVersion.get() + 1, from });
+    if (historyChanges.length > 64) historyChanges.shift();
+    listeningHistoryVersion.update((value) => value + 1);
+  };
+  const listeningHistoryChangedFrom = (version: number): number | null => {
+    if (version >= listeningHistoryVersion.get()) return null;
+    if (historyChanges.length === 0 || historyChanges[0]!.version > version + 1) return 0;
+    let from = Number.MAX_SAFE_INTEGER;
+    for (const change of historyChanges)
+      if (change.version > version) from = Math.min(from, change.from);
+    return from;
+  };
+  /** A history write; [from]: the lowest play id it may change, from its result. */
+  const historyWrite = <A>(operation: string, run: () => A, from: (result: A) => number) =>
+    writeAttempt(operation, run).pipe(
+      Effect.tap((result) => Effect.sync(() => historyChanged(from(result)))),
+    );
 
   return LibraryStore.of({
     followShowCache: attempt("read shows", (db) => readFollowShows(db)),
@@ -2097,6 +2122,7 @@ const make = Effect.gen(function* () {
         undoFollowSuggestionDismissal(db, key, Date.now()),
       ).pipe(Effect.tap(() => Effect.sync(followSaved))),
     listeningHistoryVersion,
+    listeningHistoryChangedFrom,
     optimize: (when) => writeAttempt("optimize the database", () => optimizeDatabase(db, when)),
     ensureDefaultRoot: (path) =>
       writeAttempt("set up scan roots", () => ensureDefaultRoot(db, path)),
@@ -2576,7 +2602,12 @@ const make = Effect.gen(function* () {
     importedPlays: attempt("read the imported plays", (db) => importedPlays(db)),
 
     saveImportedPlays: (plays) =>
-      historyWrite("save the imported plays", () => saveImportedPlays(db, plays)),
+      // Imported plays are added after every play on record.
+      historyWrite(
+        "save the imported plays",
+        () => saveImportedPlays(db, plays),
+        () => Number.MAX_SAFE_INTEGER,
+      ),
 
     playedRecordingKeys: attempt("read the songs played", (db) => playedRecordingKeys(db)),
 
@@ -2653,10 +2684,24 @@ const make = Effect.gen(function* () {
       ),
 
     recordPlay: (play, overlapping, streamedSong) =>
-      historyWrite("record the play", () => recordPlay(db, play, overlapping, streamedSong)),
+      historyWrite(
+        "record the play",
+        () => recordPlay(db, play, overlapping, streamedSong),
+        (id) => id,
+      ),
 
-    updatePlay: (id, play) => historyWrite("update the play", () => updatePlay(db, id, play)),
-    endPlay: (id, play) => historyWrite("end the play", () => endPlay(db, id, play)),
+    updatePlay: (id, play) =>
+      historyWrite(
+        "update the play",
+        () => updatePlay(db, id, play),
+        () => id,
+      ),
+    endPlay: (id, play) =>
+      historyWrite(
+        "end the play",
+        () => endPlay(db, id, play),
+        () => id,
+      ),
 
     home: (scope) =>
       attempt(
@@ -2838,7 +2883,7 @@ const make = Effect.gen(function* () {
 
     syncWithAccount: (input) =>
       Effect.tryPromise({
-        try: () => syncCycle({ ...input, db, splits, historyChanged }),
+        try: () => syncCycle({ ...input, db, splits, historyChanged: () => historyChanged() }),
         catch: (cause) => new LibraryStoreError({ operation: "sync with the Wave account", cause }),
       }),
 
@@ -2846,7 +2891,11 @@ const make = Effect.gen(function* () {
 
     syncCollaborativePlaylist: (input, playlistId) =>
       Effect.tryPromise({
-        try: () => syncCollaborativePlaylist({ ...input, db, splits, historyChanged }, playlistId),
+        try: () =>
+          syncCollaborativePlaylist(
+            { ...input, db, splits, historyChanged: () => historyChanged() },
+            playlistId,
+          ),
         catch: (cause) =>
           new LibraryStoreError({ operation: "sync a collaborative playlist", cause }),
       }),
