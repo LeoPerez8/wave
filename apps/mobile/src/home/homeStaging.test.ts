@@ -22,12 +22,21 @@ const named = (items: readonly HomeItem[], count: number) =>
       typeof item === "string" ? item : "section" in item ? item.section : item.index.join("+"),
     );
 
-test("Home's first frame mounts the sections that start on screen: DJ and Discover", () => {
+test("Home's first frame mounts the sections that start on screen: DJ, Discover and the index under it", () => {
   const items = homeItems(parseHomeArrangement(null), { nothingPlayed: false });
   const [first, ...later] = firstFrame(items);
   // New releases and Upcoming shows often draw nothing, so they are counted as no height.
-  // DJ's card and Discover's grid fill a small phone, so In your orbit follows a frame later.
-  assert.deepEqual(named(items, first!), ["new-releases", "upcoming-shows", "dj", "discover"]);
+  // DJ's card and Discover's grid end 17dp short of a small phone's bottom since Discover's
+  // row heads took the browsing rhythm, so the index under them, and its short estimate's
+  // next section, start on screen.
+  assert.deepEqual(named(items, first!), [
+    "new-releases",
+    "upcoming-shows",
+    "dj",
+    "discover",
+    "in-your-orbit+from-your-library+community-playlists+recently-added",
+    "recently-played",
+  ]);
   assert.equal(later.at(-1), items.length);
 });
 
@@ -43,13 +52,10 @@ test("DJ's estimate is its gap above the card, and no height with YT Music off",
   assert.equal(homeItemEstimate({ section: "dj" }, 1, WIDTH, false), 0);
 });
 
-test("Discover's estimate has no heading: its gap, the Magic Queue's label line and its grid", () => {
-  // No "Discover" heading since #1696; the label line is as tall as its Refresh button (48 dp).
+test("Discover's estimate follows the 40dp lead-in, 16dp row head and 12dp gap over the Magic Queue's grid", () => {
+  // No "Discover" heading since #1696; its first row's head keeps the browsing rhythm (#1742).
   const tiles = magicQueueGrid(WIDTH - 2 * catalogGrid.margin, 1).height;
-  assert.equal(
-    homeItemEstimate({ section: "discover" }, 1, WIDTH, true),
-    SECTION_GAP + 48 + CELL + tiles,
-  );
+  assert.equal(homeItemEstimate({ section: "discover" }, 1, WIDTH, true), 40 + 16 + 12 + tiles);
 });
 
 test("sections that may draw nothing count no height, so the first frame never ends short", () => {
