@@ -237,15 +237,17 @@ test("a late order from a closed genre never publishes, even if its runner ignor
 const run = <A, E>(effect: Effect.Effect<A, E>, signal: AbortSignal) =>
   runTestPromise(effect, { signal });
 
-/** A large genre's order takes a few turns to read. */
-const slowLoad = (order: SongOrder) =>
-  createGenreOrderLoad({
-    read: Effect.promise(
-      () => new Promise<SongOrder>((resolve) => setTimeout(() => resolve(order), 20)),
-    ),
+/** A large genre's order takes a few turns to read: here it arrives when the test says. */
+const heldLoad = () => {
+  let arrive!: (order: SongOrder) => void;
+  const read = new Promise<SongOrder>((resolve) => (arrive = resolve));
+  const load = createGenreOrderLoad({
+    read: Effect.promise(() => read),
     settled: Effect.void,
     run,
   });
+  return { load, arrive };
+};
 
 test("Play, Shuffle or a tap pressed before the whole order arrives plays the genre's order after a change", async () => {
   const oldOrder: SongOrder = { ids: [3, 2, 1], missing: [], spine: [] };
@@ -254,20 +256,24 @@ test("Play, Shuffle or a tap pressed before the whole order arrives plays the ge
   // is read again (a sort change shows no load in between).
   for (const between of ["same commit", "opening read again"] as const) {
     const actions = createGenreOrderActions();
-    const revision1 = slowLoad(oldOrder);
-    actions.show(revision1);
-    revision1.inBackground();
+    const revision1 = heldLoad();
+    actions.show(revision1.load);
+    revision1.load.inBackground();
     const pressed = actions.whole();
     await new Promise((resolve) => setTimeout(resolve, 5));
-    // A scan batch writes a song of the genre: useWholeOrder lets revision 1's load go.
-    revision1.dispose();
-    const revision2 = slowLoad(newOrder);
+    // A scan batch writes a song of the genre: useWholeOrder lets revision 1's load go. Its
+    // read still lands afterwards, and the press must not take it (#1744: a 20 ms timer here
+    // let it land first on a slow runner).
+    revision1.load.dispose();
+    revision1.arrive(oldOrder);
+    const revision2 = heldLoad();
     if (between === "opening read again") {
       actions.show(null);
       await new Promise((resolve) => setTimeout(resolve, 5));
     }
-    actions.show(revision2);
-    revision2.inBackground();
+    actions.show(revision2.load);
+    revision2.load.inBackground();
+    revision2.arrive(newOrder);
     assert.deepEqual((await pressed)?.ids, newOrder.ids, between);
   }
 });
