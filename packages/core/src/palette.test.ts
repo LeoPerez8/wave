@@ -116,26 +116,36 @@ describe("topButtonInk", () => {
   const lightInks = ["#121b1d", "#e0ecef"] as const;
 
   test("keeps the text ink on a dark cover", () => {
-    assert.equal(topButtonInk("#2a1030", darkInks), "#e0ecef");
+    assert.equal(topButtonInk(["#2a1030"], darkInks), "#e0ecef");
   });
 
   test("keeps the text ink on a cover as light as a violet primary colour", () => {
     // Violet (#a99af0) reads only 3.4:1 on this red; the text ink reads well.
-    assert.equal(topButtonInk("#8c2c2a", darkInks), "#e0ecef");
+    assert.equal(topButtonInk(["#8c2c2a"], darkInks), "#e0ecef");
     assert.ok(contrastRatio("#e0ecef", "#8c2c2a") >= 3);
   });
 
   test("takes the dark ink on a light cover", () => {
-    assert.equal(topButtonInk("#f2f0ea", darkInks), "#000000");
-    assert.equal(topButtonInk("#f5d742", darkInks), "#000000");
+    assert.equal(topButtonInk(["#f2f0ea"], darkInks), "#000000");
+    assert.equal(topButtonInk(["#f5d742"], darkInks), "#000000");
   });
 
   test("in light mode, takes the light ink on a dark cover", () => {
-    assert.equal(topButtonInk("#f2f0ea", lightInks), "#121b1d");
-    assert.equal(topButtonInk("#1a1a40", lightInks), "#e0ecef");
+    assert.equal(topButtonInk(["#f2f0ea"], lightInks), "#121b1d");
+    assert.equal(topButtonInk(["#1a1a40"], lightInks), "#e0ecef");
+  });
+
+  test("during a crossfade, reads on both the colour fading out and the one fading in", () => {
+    // Dark to light yellow: black would vanish on the dark one; the text ink stays readable on both.
+    assert.equal(topButtonInk(["#101010", "#f5d742"], darkInks), "#e0ecef");
+    assert.equal(topButtonInk(["#f2f0ea", "#f5d742"], darkInks), "#000000");
+  });
+
+  test("keeps the text ink with no colour to go by", () => {
+    assert.equal(topButtonInk([], darkInks), "#e0ecef");
   });
 
   test("keeps the text ink while a colour isn't plain hex", () => {
-    assert.equal(topButtonInk("transparent", darkInks), "#e0ecef");
+    assert.equal(topButtonInk(["transparent"], darkInks), "#e0ecef");
   });
 });

@@ -175,9 +175,24 @@ export function PageTopGradient({
   inScroll?: boolean;
 }) {
   const mode = usePageGradient();
-  return mode === "off" ? null : (
-    <PageTopGradientLayer cover={cover} inScroll={inScroll} primary={mode === "primary"} />
+  if (mode === "off") return null;
+  return mode === "primary" ? (
+    <PrimaryPageTopGradient cover={cover} inScroll={inScroll} />
+  ) : (
+    <PageTopGradientLayer cover={cover} inScroll={inScroll} primary={undefined} />
   );
+}
+
+/** The layer in the Primary colour mode; only it follows the primary colour, so Cover's never re-renders on a colour change. */
+function PrimaryPageTopGradient({
+  cover,
+  inScroll,
+}: {
+  cover: PageCoverSource;
+  inScroll: boolean;
+}) {
+  const primary = useThemeColor("accent");
+  return <PageTopGradientLayer cover={cover} inScroll={inScroll} primary={primary} />;
 }
 
 function PageTopGradientLayer({
@@ -187,15 +202,14 @@ function PageTopGradientLayer({
 }: {
   cover: PageCoverSource;
   inScroll: boolean;
-  /** Pages without a cover of their own take the theme's primary colour, not the playing song's. */
-  primary: boolean;
+  /** The primary colour pages without a cover of their own take, in place of the playing song's. */
+  primary: string | undefined;
 }) {
   const { height } = useWindowDimensions();
   const scroll = usePageScroll();
   const pageCover = usePageCover(cover);
   const playing = usePlayingPalette();
-  const accent = useThemeColor("accent");
-  const palette = pageGradientPalette(pageCover, playing, primary ? accent : undefined);
+  const palette = pageGradientPalette(pageCover, playing, primary);
   const colors = useBackgroundColors(useThemedGround(palette, PAGE_TOP_FADE), true);
   const moves = !inScroll && scroll !== null;
   const style = useAnimatedStyle(() => ({

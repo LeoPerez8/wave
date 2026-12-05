@@ -76,7 +76,8 @@ export function IconButton({
     depth,
   });
   const themed = useThemeColor(look.color);
-  const color = ink ?? themed;
+  // A disabled button keeps its disabled tone, so it still looks off.
+  const color = !disabled && ink !== undefined ? ink : themed;
   return (
     <Press
       {...press}

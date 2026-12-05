@@ -294,17 +294,25 @@ export const groundGradient = (
 };
 
 /**
- * The ink for Now Playing's top buttons (the Close chevron and More) over
- * [top], the ground's colour where they sit. That stretch shows the artwork's
- * colour as it is, so the primary colour can fade into it; the buttons take
- * the theme's text ink, or the other of [inks] (the ground's colour, the
- * opposite lightness) when that reads better on [top]: the dark ink on a
- * light cover in dark mode, the light one on a dark cover in light mode.
+ * The ink for Now Playing's top buttons (the Close chevron, More, edit mode's
+ * Done) over [tops], the ground's colours where they sit: one when settled,
+ * the colour fading out and the one fading in during a crossfade. That
+ * stretch shows the artwork's colour as it is, so the primary colour can fade
+ * into it; the buttons take the theme's text ink, or the other of [inks] (the
+ * ground's colour, the opposite lightness) when that reads better on the
+ * least readable of [tops]: the dark ink on a light cover in dark mode, the
+ * light one on a dark cover in light mode.
  */
-export const topButtonInk = (top: string, inks: readonly [text: string, other: string]): string => {
+export const topButtonInk = (
+  tops: readonly string[],
+  inks: readonly [text: string, other: string],
+): string => {
   const [text, other] = inks;
-  if (![top, text, other].every((colour) => HEX.test(colour))) return text;
-  return contrastRatio(other, top) > contrastRatio(text, top) ? other : text;
+  if (tops.length === 0 || ![...tops, text, other].every((colour) => HEX.test(colour))) {
+    return text;
+  }
+  const worst = (ink: string) => Math.min(...tops.map((top) => contrastRatio(ink, top)));
+  return worst(other) > worst(text) ? other : text;
 };
 
 /**

@@ -263,10 +263,13 @@ export function NowPlayingSheet() {
   // Lyrics and the Queue set text all down the ground; the player only from its title.
   const gradient = useNowPlayingGradient(palette, view === "lyrics" || screen !== "player");
   const ground = useBackgroundColors(gradient, shown);
-  // The chevron and More sit on the artwork's colour as it is: the text ink, or the ground's
-  // where that reads better (a light cover in dark mode), never the primary colour (#1770).
+  // The top buttons sit on the artwork's colour as it is: the text ink, or the ground's where
+  // that reads better (a light cover in dark mode), never the primary colour (#1770). While
+  // the ground crossfades they read on both the colour fading out and the one fading in.
   const [textInk, groundInk] = useThemeColor(["foreground", "background"]);
-  const topInk = topButtonInk(gradient[0]?.color ?? groundInk, [textInk, groundInk]);
+  const { base, incoming } = ground.layers;
+  const tops = [base[0]?.color, incoming?.[0]?.color].filter((top) => top !== undefined);
+  const topInk = topButtonInk(tops, [textInk, groundInk]);
   // Related needs YouTube Music: turned off, it goes in this render, ahead of
   // the effect that takes the screens back to the player.
   // Settled, Related covers the pages: what is under it rests until it moves.
@@ -502,6 +505,7 @@ export function NowPlayingSheet() {
                 <TextButton
                   label={strings.playbackText.doneEditing}
                   onPress={() => void send({ type: "done" })}
+                  ink={topInk}
                   style={DONE}
                 />
               )}
