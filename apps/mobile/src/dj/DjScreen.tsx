@@ -531,7 +531,7 @@ export function DjScreen() {
   const { strings } = useLocalisation();
   const insets = useSafeAreaInsets();
   const { width, fontScale } = useWindowDimensions();
-  const [onAccent, accent] = useThemeColor(["on-accent", "accent"]);
+  const [accent] = useThemeColor(["accent"]);
   const [available, setAvailable] = useState(width - grid.margin * 2);
   const { size } = magicQueueGrid(available, fontScale);
   const {
@@ -632,7 +632,7 @@ export function DjScreen() {
     >
       {(color) => (
         <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
-          {loading && <ActivityIndicator size="small" color={onAccent} />}
+          {loading && <ActivityIndicator size="small" color={color} />}
           <Text variant="body" weight={500} tone="none" style={{ color }}>
             {play}
           </Text>
@@ -648,13 +648,11 @@ export function DjScreen() {
   };
   return (
     <View className="flex-1 bg-background">
-      <View
-        // What the Adjust sheet's glass shows through, its scrim drawn last.
-        nativeID={BACKDROP.dj}
-        collapsable={false}
-        className="flex-1 bg-background"
-      >
+      <View className="flex-1 bg-background">
         <View
+          // What the Adjust sheet and floating bar's glass show through, its scrim drawn last.
+          nativeID={BACKDROP.dj}
+          collapsable={false}
           className="flex-1"
           // Screen readers stay in the sheet while it's up.
           importantForAccessibility={adjusting ? "no-hide-descendants" : "auto"}
@@ -781,6 +779,7 @@ export function DjScreen() {
               {failed}
             </View>
           )}
+        </View>
           <View
             accessibilityRole="toolbar"
             accessibilityLabel={strings.dj.title}
@@ -829,7 +828,6 @@ export function DjScreen() {
             </Press>
             {playButton}
           </View>
-        </View>
         <DjAdjustScrim sheet={sheet} onClose={() => setAdjusting(false)} />
       </View>
       <DjAdjustSheet
