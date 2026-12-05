@@ -130,6 +130,15 @@ const mount = async (): Promise<ReactTestRenderer> => {
       nativeEvent: { layout: { width: 360, height: 2000 } },
     }),
   );
+  const heading = renderer!.root
+    .findAllByType("view" as never)
+    .find((view) => typeof view.props.onLayout === "function");
+  assert.ok(heading, "the songs heading reports its measured height");
+  await act(() =>
+    (heading.props as { onLayout: (event: unknown) => void }).onLayout({
+      nativeEvent: { layout: { height: 40 } },
+    }),
+  );
   return renderer!;
 };
 

@@ -2698,6 +2698,14 @@ export type {
 export { starAskedAfter, starredHere, ytSongStarred } from "./starDownloads.ts";
 export type { StarAskedChange } from "./starDownloads.ts";
 export type { LyricsToSave } from "./onlineLyrics.ts";
+export { playingSongCard } from "./playingSongCard.ts";
+export type {
+  PlayingSongCardAction,
+  PlayingSongCardDownloadKind,
+  PlayingSongCardEntry,
+  PlayingSongCardOptions,
+  PlayingSongCardRepeat,
+} from "./playingSongCard.ts";
 export { collectionFixable, isCollectionKind } from "./itemActions.ts";
 export { downloadSlot, settleSlot } from "./collectionMenu.ts";
 export type { DownloadSlotAction, DownloadSlotFacts, SlotRow } from "./collectionMenu.ts";
@@ -3415,7 +3423,12 @@ export {
   type SampleTouchEvent,
 } from "./touchSample.ts";
 export type { LongPressFill, SampleMenuEntry } from "./touchSample.ts";
-export { RELATED_PAGE_ROWS, relatedPages, relatedRowsThatFit } from "./relatedPages.ts";
+export {
+  RELATED_PAGE_ROWS,
+  relatedHeadings,
+  relatedPages,
+  relatedRowsThatFit,
+} from "./relatedPages.ts";
 export type { RelatedPages } from "./relatedPages.ts";
 export {
   createRelatedSearches,

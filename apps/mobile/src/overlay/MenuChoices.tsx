@@ -154,6 +154,7 @@ export function MenuChoices({
             ) : entry.action === "shuffle" ? (
               <ShuffleRow
                 action={entry.action}
+                label={entry.label.includes(" · ") ? entry.label : undefined}
                 onPress={entry.onPress}
                 divider={entryDivider(index, entries.length, flow)}
                 accessibilityHint={accessibilityHint}
@@ -178,6 +179,7 @@ export function MenuChoices({
 /** What a menu entry that draws its own label hands its row. */
 type EntryProps = Pick<MenuRowProps, "onPress" | "divider" | "accessibilityHint"> & {
   action: MenuAction;
+  label?: string | undefined;
 };
 
 /**
@@ -193,7 +195,7 @@ function SleepTimerRow(props: EntryProps) {
  * A collection's Shuffle entry, drawn as the shuffle kind chosen names it. Only a collection's
  * menu has one, so only it follows the saved kind (#1642).
  */
-function ShuffleRow(props: EntryProps) {
+function ShuffleRow({ label, ...props }: EntryProps) {
   const shuffle = useShuffleControl();
-  return <MenuRow {...props} icon={shuffle.icon} label={shuffle.label} />;
+  return <MenuRow {...props} icon={shuffle.icon} label={label ?? shuffle.label} />;
 }

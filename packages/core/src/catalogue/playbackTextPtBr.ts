@@ -108,6 +108,10 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   nowPlaying: "Tocando agora",
   off: "Desativado",
   on: "Ativado",
+  playingCardShuffle: (state: "on" | "off") =>
+    `Aleatório · ${state === "on" ? "Ativado" : "Desativado"}`,
+  playingCardRepeat: (state: "off" | "all" | "one") =>
+    `Repetir · ${state === "off" ? "Desativado" : state === "all" ? "Todas" : "Uma música"}`,
   opensNowPlaying: "Abre Tocando agora",
   opensTheAlbum: "Abre o álbum",
   opensTheArtist: "Abre o artista",
@@ -134,6 +138,8 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   recentSearches: "Buscas recentes",
   recognizeSong: "Reconhecer música",
   related: "Relacionadas",
+  relatedArtists: "Artistas relacionados",
+  relatedSongs: "Músicas relacionadas",
   removeFromUpNext: "Remover de A seguir",
   repeat: "Repetir",
   repeatOne: "Repetir uma",

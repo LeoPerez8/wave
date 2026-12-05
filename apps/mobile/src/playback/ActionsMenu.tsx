@@ -1,4 +1,4 @@
-import { RADIUS } from "@wave/core";
+import { RADIUS, nowPlayingDownload } from "@wave/core";
 import { LibraryStore } from "@/library/LibraryStore";
 
 import { appRuntime } from "@/library/runtime";
@@ -20,6 +20,7 @@ import {
   queuePlaylistPlace,
   ytPlaylistMenuDownloads,
 } from "@wave/core";
+import { toggleShuffle, cycleRepeat } from "./actions";
 import { useContext, useEffect, useState, type ReactNode } from "react";
 
 import { ArtistImage } from "@/catalog/ArtistImage";
@@ -67,6 +68,15 @@ import { queueState } from "./Queue";
 import { playTarget } from "./playTarget";
 import { queueTracks } from "./queueTracks";
 import { songMenuTarget } from "./songMenuTarget";
+import { savedNowPlayingButtons } from "@/settings/nowPlayingButtons";
+import { openPlayingLyrics } from "@/nowPlaying/openLyrics";
+import { nowPlayingSongActions, songActionFailed } from "@/nowPlaying/playingSong";
+import { playingSongTarget } from "@/nowPlaying/songLookup";
+import { playingSongCardRows } from "./playingSongCardRows";
+import type { PlayingSongTarget } from "@wave/client";
+import { songHasFile } from "@wave/client";
+import { useMissingSongDownloadStatus, useYtDownloadStatus } from "@/ytmusic/YtDownloads";
+import { usePlayingSongAnswer } from "@/nowPlaying/playingSong";
 
 const NO_ENTRIES: readonly PlaylistEntryRow[] = [];
 const NO_SONGS: readonly SongRow[] = [];
@@ -90,11 +100,10 @@ export interface MenuOptions {
   readonly extraEntries?: readonly MenuChoice[] | undefined;
   /** The list it was opened from can select: the menu offers Select, which calls this. */
   readonly onSelect?: (() => void) | undefined;
-  /**
-   * The song is the one playing (its card, from the mini player's long press
-   * or Now Playing's Song menu): Sleep Timer instead of Play Next and Add to Queue.
-   */
+  /** The song is the one playing: Core builds its playing-song card action plan. */
   readonly playing?: boolean | undefined;
+  /** The captured playing song, for entries that run the matching Now Playing slot action. */
+  readonly playingTarget?: PlayingSongTarget | null | undefined;
 }
 
 /**
@@ -177,6 +186,8 @@ const openSongActions = (
             target={target}
             actions={actions}
             extraEntries={options.extraEntries}
+            playing={options.playing === true}
+            playingTarget={options.playingTarget ?? null}
             close={closeCard}
           />
         );
@@ -281,7 +292,12 @@ export const openQueuedSongActions = (trackId: string, options: SongMenuOptions 
       openTrackActionsById(target.id, options);
       break;
     case "stream":
-      openYtSongActions(target.song, options);
+      if (options.playing === true)
+        openActions(
+          { kind: "track", items: [{ ytSong: target.song, playlistItem: options.playlistItem }] },
+          options,
+        );
+      else openYtSongActions(target.song, options);
       break;
     case "unsearched":
       openUnsearchedActions(target.song, options);
@@ -290,12 +306,9 @@ export const openQueuedSongActions = (trackId: string, options: SongMenuOptions 
 };
 
 /**
- * Opens the long-press menu for the song playing (the mini player's long
- * press, the ⋯ in Now Playing's header): its own menu as a song's row offers it,
- * with Sleep Timer instead of Play Next and Add to Queue (Core's
- * `itemActions`, `ytSongActions`), and Remove from Playlist when it plays
- * from the playlist being played (Core's `queuePlaylistPlace`): that entry
- * goes, and the song plays on. Nothing opens with no song on,
+ * Opens the playing song's card (the mini player's long press or Now Playing's ⋯):
+ * Core's `itemActions` and `ytSongActions` plan actions, and `playingSongCard` applies
+ * the shared order, slot filtering and never-entry rules. Nothing opens with no song on,
  * nor for an unsearched song while its search runs.
  */
 export const openPlayingActions = (): void => {
@@ -304,6 +317,10 @@ export const openPlayingActions = (): void => {
   if (current === null || isUnsearchedTrackId(current.trackId)) return;
   openQueuedSongActions(current.trackId, {
     playing: true,
+    playingTarget: playingSongTarget(
+      current.trackId,
+      queueTracks.get().get(current.trackId)?.ytSong ?? null,
+    ),
     playlistItem: queuePlaylistPlace(queue, current.key) ?? undefined,
   });
 };
@@ -528,13 +545,60 @@ function SongActionsMenu({
   target,
   actions,
   extraEntries = NO_DOWNLOADS,
+  playing = false,
+  playingTarget,
   close,
 }: {
   target: ActionItems;
   actions: readonly ActionEntry[];
   extraEntries?: readonly MenuChoice[] | undefined;
+  playing?: boolean | undefined;
+  playingTarget: PlayingSongTarget | null;
   close: () => void;
 }) {
+  const { strings } = useLocalisation();
+  const answer = usePlayingSongAnswer(playing ? playingTarget : null);
+  const track = answer?.track ?? null;
+  const missingId = track !== null && !songHasFile(track) ? track.id : null;
+  const ytStatus = useYtDownloadStatus(playingTarget?.song?.videoId ?? "");
+  const missingStatus = useMissingSongDownloadStatus(missingId);
+  const download = nowPlayingDownload(missingId === null ? ytStatus : missingStatus, {
+    hasFile: track !== null && songHasFile(track),
+  });
+  if (playing) {
+    const state = queueState.get();
+    const entries = playingSongCardRows({
+      actions,
+      slots: savedNowPlayingButtons(),
+      downloadKind: download.kind,
+      shuffle: state.shuffle,
+      repeat: state.repeat,
+      labels: {
+        lyrics: strings.playbackText.lyrics,
+        shuffle: strings.playbackText.playingCardShuffle(state.shuffle ? "on" : "off"),
+        repeat: strings.playbackText.playingCardRepeat(state.repeat),
+        download: strings.playbackText.download,
+      },
+      toggleLyrics: () => {
+        close();
+        openPlayingLyrics();
+      },
+      toggleShuffle: () => {
+        close();
+        void toggleShuffle();
+      },
+      cycleRepeat: () => {
+        close();
+        void cycleRepeat();
+      },
+      download: () => {
+        close();
+        if (playingTarget !== null)
+          void nowPlayingSongActions.download(playingTarget).catch(songActionFailed);
+      },
+    });
+    return <MenuCard heading={targetHeading(target, undefined)} cards={[]} entries={entries} />;
+  }
   return (
     <ItemMenuCard
       target={target}
@@ -575,7 +639,7 @@ function ActionsMenu({
   extraEntries?: readonly MenuChoice[] | undefined;
   close: () => void;
   onSelect: (() => void) | undefined;
-  /** The song is the one playing: Sleep Timer instead of Play Next and Add to Queue. */
+  /** The song is the one playing: Core builds its playing-song card action plan. */
   playing?: boolean | undefined;
   /** Each Library entry's song count, for a Library entry's heading (`SectionActionsMenu`). */
   sectionSongs?: LibraryCounts | undefined;

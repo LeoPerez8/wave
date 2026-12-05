@@ -88,6 +88,7 @@ import {
   useNowPlayingSettled,
 } from "./sheet";
 import { onRelatedOpened } from "./openRelated";
+import { onPlayingLyricsRequested, showPlayingLyrics } from "./openLyrics";
 import { EditSlot, SlotButton, SlotDragPreview, type SlotContext } from "./SlotButtons";
 import { useNowPlayingSlotDrag } from "./slotDrag";
 import { useWarmPanes } from "./useWarmPanes";
@@ -327,7 +328,7 @@ export function NowPlayingSheet() {
 
   useEffect(() => resizeNowPlaying(height), [height]);
 
-  // Every open starts on the player, unless the playing song's card asked for Related.
+  // Every open starts on the player, unless its playing-song card asked for Lyrics.
   useEffect(
     () =>
       onNowPlayingHidden(() => {
@@ -337,7 +338,7 @@ export function NowPlayingSheet() {
       }),
     [send],
   );
-  // The chevron, the playing song's card and the mini player's card ask for Related.
+  // Related controls ask the sheet to show its Related screen.
   useEffect(() => onRelatedOpened(() => void send({ type: "show", screen: "related" })), [send]);
   // Related needs YouTube Music: turned off, the player comes back.
   useEffect(() => {
@@ -370,11 +371,15 @@ export function NowPlayingSheet() {
     send({ type: "show", screen: "queue" });
   };
   const startEditing = useCallback(() => void send({ type: "edit" }), [send]);
-  const toggleLyrics = () => {
+  const toggleLyrics = useCallback(() => {
     if (view !== "lyrics" && songTarget !== null)
       void nowPlayingSongLookup.acquire(songTarget).catch(songActionFailed);
     setView((current) => (current === "lyrics" ? "player" : "lyrics"));
-  };
+  }, [songTarget, view]);
+  const openLyricsFromCard = useCallback(() => {
+    showPlayingLyrics(screen, () => send({ type: "show", screen: "player" }), toggleLyrics);
+  }, [screen, send, toggleLyrics]);
+  useEffect(() => onPlayingLyricsRequested(openLyricsFromCard), [openLyricsFromCard]);
   const share = () => {
     if (item === null) return;
     shareNowPlaying(
@@ -393,7 +398,10 @@ export function NowPlayingSheet() {
   const slotMenu = usePlayingSongMenu(
     trackId,
     ytSong,
-    shown && buttons.some((action) => action !== null && nowPlayingSlotRunsSongMenu(action)),
+    shown &&
+      buttons.some(
+        (action) => action !== null && (nowPlayingSlotRunsSongMenu(action) || action === "delete"),
+      ),
   );
   const slotContext: SlotContext = {
     trackId,

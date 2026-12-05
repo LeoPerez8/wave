@@ -1,0 +1,71 @@
+import {
+  playingSongCard,
+  type NowPlayingSlot,
+  type PlayingSongCardDownloadKind,
+  type PlayingSongCardRepeat,
+} from "@wave/core";
+
+import type { MenuChoice } from "@/overlay/MenuChoices";
+import type { ActionEntry } from "./itemActions";
+
+export interface PlayingSongCardRowsOptions {
+  readonly actions: readonly ActionEntry[];
+  readonly slots: readonly NowPlayingSlot[];
+  readonly downloadKind: PlayingSongCardDownloadKind;
+  readonly shuffle: boolean;
+  readonly repeat: PlayingSongCardRepeat;
+  readonly labels: {
+    readonly lyrics: string;
+    readonly shuffle: string;
+    readonly repeat: string;
+    readonly download: string;
+  };
+  readonly toggleLyrics: () => void;
+  readonly toggleShuffle: () => void;
+  readonly cycleRepeat: () => void;
+  readonly download: () => void;
+}
+
+/** Maps Core's visible playing-card plan to the app's menu rows and slot-equivalent actions. */
+export const playingSongCardRows = ({
+  actions,
+  slots,
+  downloadKind,
+  shuffle,
+  repeat,
+  labels,
+  toggleLyrics,
+  toggleShuffle,
+  cycleRepeat,
+  download,
+}: PlayingSongCardRowsOptions): readonly MenuChoice[] => {
+  const available = [
+    ...actions.map(({ action }) => (action === "removeDislike" ? "dislike" : action)),
+    "lyrics",
+    "shuffle",
+    "repeat",
+    "download",
+  ];
+  const byAction = new Map(actions.map((entry) => [entry.action, entry]));
+  const plan = playingSongCard({ actions: available, slots, shuffle, repeat, downloadKind });
+
+  return plan.flatMap(({ action }): MenuChoice[] => {
+    if (action === "lyrics") return [{ action, label: labels.lyrics, onPress: toggleLyrics }];
+    if (action === "shuffle") return [{ action, label: labels.shuffle, onPress: toggleShuffle }];
+    if (action === "repeat") return [{ action, label: labels.repeat, onPress: cycleRepeat }];
+    if (action === "download") return [{ action, label: labels.download, onPress: download }];
+
+    const menuAction = action === "dislike" && !byAction.has("dislike") ? "removeDislike" : action;
+    const entry = byAction.get(menuAction);
+    return entry === undefined
+      ? []
+      : [
+          {
+            action: entry.action,
+            label: entry.label,
+            onPress: entry.onPress,
+            destructive: entry.destructive,
+          },
+        ];
+  });
+};
