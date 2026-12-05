@@ -36,6 +36,7 @@ describe("Settings pages", () => {
       [
         "library",
         "appearance",
+        "touchAndMotion",
         "layout",
         "swipeActions",
         "playback",
@@ -57,6 +58,12 @@ describe("Settings pages", () => {
     assert.deepEqual(SETTINGS_PAGES, [
       { page: "library", title: "Library", route: "/settings/library", icon: "books" },
       { page: "appearance", title: "Appearance", route: "/settings/appearance", icon: "palette" },
+      {
+        page: "touchAndMotion",
+        title: "Touch and motion",
+        route: "/settings/touch-and-motion",
+        icon: "hand",
+      },
       { page: "layout", title: "Layout", route: "/settings/layout", icon: "layout" },
       {
         page: "swipeActions",
@@ -108,8 +115,8 @@ describe("Settings' groups", () => {
         "Listening",
         ["playback", "lyricsAndTags", "downloads", "swipeActions", "dislikedSongs", "history"],
       ],
-      ["Appearance", ["appearance", "layout"]],
-      ["Account", ["accounts", "library", "followedArtists"]],
+      ["Appearance", ["appearance", "touchAndMotion", "layout"]],
+      ["Account", ["accounts", "library"]],
       [null, ["about"]],
     ]);
   });
@@ -138,8 +145,8 @@ describe("Settings' groups", () => {
             "Histórico de ouvidas",
           ],
         ],
-        ["Aparência", ["Aparência", "Layout"]],
-        ["Conta", ["Contas", "Biblioteca", "Artistas seguidos"]],
+        ["Aparência", ["Aparência", "Toque e movimento", "Layout"]],
+        ["Conta", ["Contas", "Biblioteca"]],
         [null, ["Sobre o Wave"]],
       ],
     );

@@ -31,7 +31,7 @@ import { WaveGlass } from "./waveGlass";
  * changes look mid-session. A session drawing the full effects measures: once
  * startup has settled, the frame meter's windows are tallied until Core can
  * judge them, and the verdict is kept for the next start. Over a weak verdict
- * the owner's Full glass (Settings › Appearance, #1538) draws the full effects
+ * the owner's Full glass (Settings › Touch and motion, #1538) draws the full effects
  * at once and on every start, measuring nothing; it's kept on this phone only.
  */
 
