@@ -183,8 +183,15 @@ describe("the artist a YouTube channel link opens", () => {
 
   test("a channel YT Music has no artist page for isn't found", async () => {
     assert.deepEqual(
-      await ytChannelLinkOpening(CHANNEL, async () => ({ ok: false, reason: "failed" })),
+      await ytChannelLinkOpening(CHANNEL, async () => ({ ok: false, reason: "notFound" })),
       { play: "failed", failure: { artistNotFound: { name: null } } },
+    );
+  });
+
+  test("a failed read says YouTube Music didn't answer", async () => {
+    assert.deepEqual(
+      await ytChannelLinkOpening(CHANNEL, async () => ({ ok: false, reason: "failed" })),
+      { play: "failed", failure: "failed" },
     );
   });
 
