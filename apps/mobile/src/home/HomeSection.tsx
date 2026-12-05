@@ -20,7 +20,6 @@ import {
   type HomeSectionId,
   type MagicQueueSeed,
   type YtAlbumSong,
-  type YtCommunityPlaylist,
 } from "@wave/core";
 import { router } from "@/lib/timingRouter";
 import { useStagedCount } from "@/lib/stagedCount";
@@ -40,7 +39,7 @@ import { TextButton } from "@/components/TextButton";
 import { RecommendationsFailed } from "@/components/RecommendationsFailed";
 import { openPlaylist, openStatsSeeAll, prefetchPlaylist } from "@/library/routes";
 import { songCount } from "@/library/TrackList";
-import type { PlayableSongRow, PlaylistRow } from "@wave/client";
+import type { PlayableSongRow } from "@wave/client";
 import { Crossfade } from "@/motion/Crossfade";
 import { menuLongPress } from "@/motion/menuLongPress";
 import { openPlaylistActions, openTrackActions } from "@/playback/ActionsMenu";
@@ -196,7 +195,6 @@ const DISCOVER = { marginTop: DISCOVER_ROW_HEAD.lead, gap: DISCOVER_ROW_HEAD.lea
 function RefreshButton({ refresh }: { refresh: DiscoverRefresh }) {
   const { strings } = useLocalisation();
   const { fontScale } = useWindowDimensions();
-  // As `TitledSection`'s action: as tall as the head's line, its touch reaching past it.
   const lineHeight = DISCOVER_ROW_HEAD.line * Math.max(1, fontScale);
   return (
     <TextButton
@@ -764,149 +762,88 @@ function OrbitTile({
 }
 
 /**
- * In your orbit's songs as a grid laid out as the Magic Queue's is, on the
- * Library's shelf and on the section's page (#1699). Its tiles mount a row a
- * frame (#1440), in a grid held as tall as all of them meanwhile.
+ * Home's nine most played recent songs as a grid laid out as the Magic Queue's
+ * is. Its tiles mount a row a frame (#1440), in a grid held as tall as all of them meanwhile.
  */
-export function InYourOrbitGrid({
-  songs,
-  selection,
-}: {
-  songs: readonly MagicQueueSeed<PlayableSongRow>[];
-  selection: HomeSelection;
-}) {
+function InYourOrbit({ title, selection }: SectionProps) {
+  const songs = useInYourOrbit();
   const ytMusic = useYtMusicEnabled();
   const { width, fontScale } = useWindowDimensions();
   const [available, setAvailable] = useState(width - grid.margin * 2);
-  const count = songs.length;
+  const count = songs?.length ?? 0;
   const { size, columns, height } = magicQueueGrid(available, fontScale, count);
   const shown = useStagedCount(listMounts({ count, perFrame: columns, screen: count }));
-  return (
-    <View onLayout={(event) => setAvailable(event.nativeEvent.layout.width)}>
-      <MagicQueueGrid width={available} minHeight={shown < count ? height : undefined}>
-        {songs.slice(0, shown).map((seed, index) => {
-          const key =
-            seed.source === "library" ? String(seed.song.id) : ytTrackId(seed.song.videoId);
-          return (
-            <Crossfade key={key} swapKey={key}>
-              <OrbitTile
-                seed={seed}
-                size={size}
-                ytMusic={ytMusic}
-                onPress={() => tapInYourOrbit(songs, index)}
-                selection={selection}
-              />
-            </Crossfade>
-          );
-        })}
-      </MagicQueueGrid>
-    </View>
-  );
-}
-
-/** Home's nine most played recent songs (`InYourOrbitGrid`) under their title: the Library's shelf. */
-function InYourOrbit({ title, selection }: SectionProps) {
-  const songs = useInYourOrbit();
   if (songs === undefined) return <HomeSectionSpace id="in-your-orbit" />;
   if (songs.length === 0) return null;
   return (
     <TitledSection title={title} selecting={selection.selecting}>
-      <InYourOrbitGrid songs={songs} selection={selection} />
+      <View onLayout={(event) => setAvailable(event.nativeEvent.layout.width)}>
+        <MagicQueueGrid width={available} minHeight={shown < count ? height : undefined}>
+          {songs.slice(0, shown).map((seed, index) => {
+            const key =
+              seed.source === "library" ? String(seed.song.id) : ytTrackId(seed.song.videoId);
+            return (
+              <Crossfade key={key} swapKey={key}>
+                <OrbitTile
+                  seed={seed}
+                  size={size}
+                  ytMusic={ytMusic}
+                  onPress={() => tapInYourOrbit(songs, index)}
+                  selection={selection}
+                />
+              </Crossfade>
+            );
+          })}
+        </MagicQueueGrid>
+      </View>
     </TitledSection>
   );
 }
 
 /**
- * Where a section's tiles sit: in one row under its title (the Library's
- * shelf), or as a grid of two columns on the section's own page (#1699).
- */
-export type TilesLayout = "row" | "grid";
-
-/** The side of a tile in a two-column grid across a page of [width]. */
-const pageTile = (width: number): number => Math.floor((width - grid.margin * 2 - grid.gutter) / 2);
-
-/** [children] tiles laid out as [layout] says. */
-function Tiles({ layout, children }: { layout: TilesLayout; children: ReactNode }) {
-  return layout === "row" ? (
-    <CoverRow recycled>{children}</CoverRow>
-  ) : (
-    <View style={PAGE_GRID}>{children}</View>
-  );
-}
-
-const PAGE_GRID = {
-  flexDirection: "row",
-  flexWrap: "wrap",
-  columnGap: grid.gutter,
-  rowGap: CELL * 3,
-} as const;
-
-/** A tile's side in [layout]. */
-const useTileSide = (layout: TilesLayout): number => {
-  const { width } = useWindowDimensions();
-  return layout === "row" ? COVER_ROW_TILE : pageTile(width);
-};
-
-/**
- * From your library's playlists as playlist cards, each with its name and
- * song count, laid out as [layout]: a tap opens the playlist, a long press its menu.
- */
-export function FromYourLibraryTiles({
-  playlists,
-  layout,
-  selection,
-}: {
-  playlists: readonly PlaylistRow[];
-  layout: TilesLayout;
-  selection: HomeSelection;
-}) {
-  const { strings } = useLocalisation();
-  const size = useTileSide(layout);
-  const items = useMemo(() => playlists.map(playlistItem), [playlists]);
-  useHomeTiles(selection, items);
-  return (
-    <Tiles layout={layout}>
-      {playlists.map((playlist, place) => {
-        const item = items[place]!;
-        return (
-          <PlaylistCard
-            key={playlist.id}
-            name={playlist.name}
-            detail={songCount(playlist.trackCount, strings)}
-            paths={playlist.thumbPaths}
-            size={size}
-            checked={selection.selecting ? selection.isChecked(item) : undefined}
-            onPress={() =>
-              selection.selecting ? selection.toggle(item) : openPlaylist(playlist.id, playlist)
-            }
-            onIntent={() => prefetchPlaylist(playlist.id, playlist)}
-            onLongPress={
-              selection.selecting
-                ? undefined
-                : menuLongPress(() =>
-                    openPlaylistActions(playlist, {
-                      onSelect: selection.enabled ? () => selection.start(item) : undefined,
-                    }),
-                  )
-            }
-          />
-        );
-      })}
-    </Tiles>
-  );
-}
-
-/**
  * From your library: the owner's most played playlists as cards in one row,
- * those played in the last 14 days first (Core's `fromYourLibrary`).
+ * those played in the last 14 days first (Core's `fromYourLibrary`). A tap
+ * opens the playlist, a long press its menu.
  */
 function FromYourLibrary({ title, selection }: SectionProps) {
+  const { strings } = useLocalisation();
   const playlists = useFromYourLibrary();
+  const items = (playlists ?? []).map(playlistItem);
+  useHomeTiles(selection, items);
   if (playlists === undefined) return <HomeSectionSpace id="from-your-library" />;
   if (playlists.length === 0) return null;
   return (
     <TitledSection title={title} selecting={selection.selecting}>
-      <FromYourLibraryTiles playlists={playlists} layout="row" selection={selection} />
+      <CoverRow recycled>
+        {playlists.map((playlist, place) =>
+          (() => {
+            const item = items[place]!;
+            return (
+              <PlaylistCard
+                key={playlist.id}
+                name={playlist.name}
+                detail={songCount(playlist.trackCount, strings)}
+                paths={playlist.thumbPaths}
+                size={COVER_ROW_TILE}
+                checked={selection.selecting ? selection.isChecked(item) : undefined}
+                onPress={() =>
+                  selection.selecting ? selection.toggle(item) : openPlaylist(playlist.id, playlist)
+                }
+                onIntent={() => prefetchPlaylist(playlist.id, playlist)}
+                onLongPress={
+                  selection.selecting
+                    ? undefined
+                    : menuLongPress(() =>
+                        openPlaylistActions(playlist, {
+                          onSelect: selection.enabled ? () => selection.start(item) : undefined,
+                        }),
+                      )
+                }
+              />
+            );
+          })(),
+        )}
+      </CoverRow>
     </TitledSection>
   );
 }
@@ -940,88 +877,65 @@ const openHomePlaylistSelectMenu = (
 };
 
 /**
- * The Community playlists [playlists] as playlist cards laid out as [layout],
- * each with its author under its title. A tap opens the playlist's page; a
- * long press offers Select.
- */
-export function CommunityPlaylistTiles({
-  playlists,
-  layout,
-  selection,
-}: {
-  playlists: readonly YtCommunityPlaylist[];
-  layout: TilesLayout;
-  selection: HomeSelection;
-}) {
-  const { strings } = useLocalisation();
-  const size = useTileSide(layout);
-  const items = useMemo(
-    () =>
-      playlists.map((playlist): MixedItem => ({
-        kind: "ytPlaylist",
-        item: {
-          playlistId: playlist.playlistId,
-          title: playlist.title,
-          author: playlist.author ?? "",
-          artworkUrl: playlist.artworkUrl,
-        },
-      })),
-    [playlists],
-  );
-  useHomeTiles(selection, items);
-  return (
-    <Tiles layout={layout}>
-      {playlists.map((playlist, place) => {
-        const author = playlist.author ?? "";
-        const item = items[place]!;
-        return (
-          <PlaylistCard
-            key={playlist.playlistId}
-            name={playlist.title}
-            detail={author}
-            label={author === "" ? playlist.title : undefined}
-            paths={playlist.artworkUrl === null ? NO_COVERS : [playlist.artworkUrl]}
-            size={size}
-            checked={selection.selecting ? selection.isChecked(item) : undefined}
-            onPress={() =>
-              selection.selecting
-                ? selection.toggle(item)
-                : openYtPlaylist(playlist.playlistId, {
-                    title: playlist.title,
-                    line: author,
-                    artworkUrl: playlist.artworkUrl,
-                  })
-            }
-            onLongPress={
-              selection.selecting
-                ? undefined
-                : menuLongPress(() =>
-                    openHomePlaylistSelectMenu(
-                      playlist.title,
-                      strings.itemActions.labels.select,
-                      () => selection.start(item),
-                    ),
-                  )
-            }
-          />
-        );
-      })}
-    </Tiles>
-  );
-}
-
-/**
  * Community playlists: the playlists of the shelves YouTube Music shows on
  * the connected account's home, as playlist cards in one row (Core's
- * `homeCommunityPlaylistsShown`). Left out signed out and with nothing kept;
- * the kept list shows at once, so there is no skeleton.
+ * `homeCommunityPlaylistsShown`), each with its author under its title. A tap
+ * opens the playlist's page. Left out signed out and with nothing kept; the
+ * kept list shows at once, so there is no skeleton.
  */
 function CommunityPlaylists({ title, selection }: SectionProps) {
+  const { strings } = useLocalisation();
   const playlists = useCommunityPlaylists();
+  const items = playlists.map((playlist): MixedItem => ({
+    kind: "ytPlaylist",
+    item: {
+      playlistId: playlist.playlistId,
+      title: playlist.title,
+      author: playlist.author ?? "",
+      artworkUrl: playlist.artworkUrl,
+    },
+  }));
+  useHomeTiles(selection, items);
   if (playlists.length === 0) return null;
   return (
     <TitledSection title={title} selecting={selection.selecting}>
-      <CommunityPlaylistTiles playlists={playlists} layout="row" selection={selection} />
+      <CoverRow recycled>
+        {playlists.map((playlist, place) => {
+          const author = playlist.author ?? "";
+          const item = items[place]!;
+          return (
+            <PlaylistCard
+              key={playlist.playlistId}
+              name={playlist.title}
+              detail={author}
+              label={author === "" ? playlist.title : undefined}
+              paths={playlist.artworkUrl === null ? NO_COVERS : [playlist.artworkUrl]}
+              size={COVER_ROW_TILE}
+              checked={selection.selecting ? selection.isChecked(item) : undefined}
+              onPress={() =>
+                selection.selecting
+                  ? selection.toggle(item)
+                  : openYtPlaylist(playlist.playlistId, {
+                      title: playlist.title,
+                      line: author,
+                      artworkUrl: playlist.artworkUrl,
+                    })
+              }
+              onLongPress={
+                selection.selecting
+                  ? undefined
+                  : menuLongPress(() =>
+                      openHomePlaylistSelectMenu(
+                        playlist.title,
+                        strings.itemActions.labels.select,
+                        () => selection.start(item),
+                      ),
+                    )
+              }
+            />
+          );
+        })}
+      </CoverRow>
     </TitledSection>
   );
 }
