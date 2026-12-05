@@ -6,6 +6,7 @@
  * through the theme's own readers, so a newer theme's fields come through.
  */
 
+import type { AlertSpec } from "./alert.ts";
 import { en, type Catalogue } from "./catalogueEn.ts";
 import { APPEARANCES, readAppearance, storedAppearance } from "./appearance.ts";
 import { readGlassSettings, writeGlassSettings, type GlassSettings } from "./glassSettings.ts";
@@ -186,3 +187,61 @@ export const readLookRows = (stored: string | null): readonly LookRow[] => {
 
 /** The Looks as stored on this phone. */
 export const writeLookRows = (rows: readonly LookRow[]): string => JSON.stringify(rows);
+
+/**
+ * What Save offers: a new Look, or, once an option has changed since one of
+ * your own Looks was applied, the question "Update <name>" (the action) or
+ * "Save as New" (the alternative; it asks for a name). [applied] is the id of
+ * the Look last applied or saved on this phone.
+ */
+export type LookSaveOffer =
+  | { readonly kind: "new" }
+  | {
+      readonly kind: "updateOrNew";
+      readonly look: LookRow;
+      readonly question: AlertSpec & { readonly action: NonNullable<AlertSpec["action"]> };
+    };
+
+export const lookSaveOffer = (
+  applied: string | null,
+  rows: readonly LookRow[],
+  current: StoredAppearance,
+  { looks: text }: Catalogue = en,
+): LookSaveOffer => {
+  const look = rows.find((row) => row.id === applied);
+  if (look === undefined || lookMatches(readLookSnapshot(look.snapshot), current))
+    return { kind: "new" };
+  return {
+    kind: "updateOrNew",
+    look,
+    question: {
+      title: text.saveTitle,
+      message: text.updateQuestion(look.name),
+      action: { label: text.update(look.name) },
+      alternativeLabel: text.saveAsNew,
+    },
+  };
+};
+
+/**
+ * The id of the Look that carries the check: the one last applied or saved
+ * on this phone, while the Appearance still matches it. A change takes the
+ * check away and changing back brings it back.
+ */
+export const checkedLook = (
+  applied: string | null,
+  rows: readonly LookRow[],
+  current: StoredAppearance,
+): string | null => {
+  const look = rows.find((row) => row.id === applied);
+  return look !== undefined && lookMatches(readLookSnapshot(look.snapshot), current)
+    ? look.id
+    : null;
+};
+
+/** [look] holding the Appearance as it is now: same id, name and published, a new snapshot. */
+export const updatedLook = (look: LookRow, current: StoredAppearance, now: number): LookRow => ({
+  ...look,
+  snapshot: writeLookSnapshot(lookSnapshot(current)),
+  updatedAt: now,
+});
