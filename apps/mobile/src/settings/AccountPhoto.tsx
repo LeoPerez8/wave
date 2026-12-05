@@ -12,11 +12,22 @@ const ACCOUNT_PHOTO = CELL * 5;
 /** The placeholder person's line: drawn art scaled to the photo, not an icon role. */
 const PLACEHOLDER_STROKE = 1.25;
 
-/** An account's picture as a circle (people, like artists, are round), else its initial. */
-export function AccountPhoto({ name, photoUrl }: { name: string; photoUrl: string | null }) {
+/**
+ * An account's picture as a circle (people, like artists, are round), else its initial.
+ * [size]: its diameter, a row's leading circle by default.
+ */
+export function AccountPhoto({
+  name,
+  photoUrl,
+  size = ACCOUNT_PHOTO,
+}: {
+  name: string;
+  photoUrl: string | null;
+  size?: number;
+}) {
   const secondary = useThemeColor("secondary");
   const fill = useThemeColor("fill");
-  const circle = { width: ACCOUNT_PHOTO, height: ACCOUNT_PHOTO, borderRadius: ACCOUNT_PHOTO / 2 };
+  const circle = { width: size, height: size, borderRadius: size / 2 };
   if (photoUrl !== null)
     return (
       <Image
@@ -30,9 +41,9 @@ export function AccountPhoto({ name, photoUrl }: { name: string; photoUrl: strin
   return (
     <View className="items-center justify-center bg-fill" style={circle}>
       {initial === "" ? (
-        <IconUser size={ACCOUNT_PHOTO / 3} color={secondary} strokeWidth={PLACEHOLDER_STROKE} />
+        <IconUser size={size / 3} color={secondary} strokeWidth={PLACEHOLDER_STROKE} />
       ) : (
-        <Text variant="body" tone="secondary">
+        <Text variant={size < ACCOUNT_PHOTO ? "caption" : "body"} tone="secondary">
           {initial}
         </Text>
       )}

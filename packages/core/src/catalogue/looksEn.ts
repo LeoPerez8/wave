@@ -25,4 +25,28 @@ export const looksEn = {
   /** The applied Look's card, as TalkBack reads its check. */
   applied: "Applied",
   deleted: (name: string) => `Deleted ${name}`,
+  /** Publishing (#1791). */
+  publish: "Publish",
+  unpublish: "Unpublish",
+  publishTitle: "Publish Look",
+  publishNotice:
+    "Anyone using Wave can find and apply this Look in Community Looks. It shows your Google name and photo.",
+  published: (name: string) => `Published ${name}`,
+  unpublished: (name: string) => `Unpublished ${name}`,
+  publishLimitTitle: "Too many published Looks",
+  publishLimit: (max: number) => `You can have ${max} published Looks. Unpublish one first.`,
+  /** The service refused a publish: another phone published the last one first. */
+  publishRefused: (max: number) => `Not published: you already have ${max} published Looks.`,
+  /** The gallery. */
+  communityLooks: "Community Looks",
+  seeAll: "See All",
+  by: (author: string) => `By ${author}`,
+  communityLook: (name: string, author: string | null) =>
+    author === null ? `Look, ${name}` : `Look, ${name}, by ${author}`,
+  communityHint: "Previews it.",
+  galleryOffline: "Couldn't load Community Looks. Check your connection.",
+  galleryEmpty: "No Looks published yet.",
+  loadMore: "Load More",
+  retry: "Try Again",
+  loading: "Loading…",
 };

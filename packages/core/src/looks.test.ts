@@ -11,6 +11,13 @@ import {
   lookMatches,
   lookSaveOffer,
   checkedLook,
+  communityLookRow,
+  lookGalleryPath,
+  lookPublishOffer,
+  LOOKS_PUBLISHED_MAX,
+  publishedLooks,
+  readLookGalleryPage,
+  type LookRow,
   updatedLook,
   lookSnapshot,
   lookStoredSettings,
@@ -253,5 +260,129 @@ describe("updating a Look", () => {
     assert.equal(updated.updatedAt, 42);
     assert.ok(lookMatches(readLookSnapshot(updated.snapshot), changed));
     assert.ok(!lookMatches(readLookSnapshot(updated.snapshot), tunedPhone));
+  });
+});
+
+const looksOf = (published: number, total = published): LookRow[] =>
+  Array.from({ length: total }, (_, i) => ({
+    id: `look-${i}`,
+    name: `Look ${i}`,
+    snapshot: writeLookSnapshot(lookSnapshot(tunedPhone)),
+    published: i < published,
+    updatedAt: i,
+  }));
+
+describe("publishing a Look", () => {
+  test("signed out, Publish leads to sign-in and publishes nothing", () => {
+    const rows = looksOf(0, 1);
+    assert.deepEqual(lookPublishOffer(rows, "look-0", { signedIn: false, noticeSeen: true }), {
+      kind: "signIn",
+    });
+  });
+
+  test("before the first publish, it says the Look shows the account's Google name and photo", () => {
+    const rows = looksOf(0, 1);
+    const offer = lookPublishOffer(rows, "look-0", { signedIn: true, noticeSeen: false });
+    assert.equal(offer.kind, "notice");
+    if (offer.kind !== "notice") return;
+    assert.match(offer.question.message, /Google name and photo/);
+    assert.equal(offer.question.action.label, "Publish");
+    const inPortuguese = lookPublishOffer(
+      rows,
+      "look-0",
+      { signedIn: true, noticeSeen: false },
+      pt,
+    );
+    assert.equal(inPortuguese.kind === "notice" && inPortuguese.question.action.label, "Publicar");
+    assert.deepEqual(lookPublishOffer(rows, "look-0", { signedIn: true, noticeSeen: true }), {
+      kind: "publish",
+    });
+  });
+
+  test(`at most ${LOOKS_PUBLISHED_MAX} per account: the 21st says so`, () => {
+    assert.equal(LOOKS_PUBLISHED_MAX, 20);
+    const nineteen = looksOf(19, 21);
+    assert.deepEqual(lookPublishOffer(nineteen, "look-19", { signedIn: true, noticeSeen: true }), {
+      kind: "publish",
+    });
+    const twenty = publishedLooks(nineteen, "look-19", true);
+    const refused = lookPublishOffer(twenty, "look-20", { signedIn: true, noticeSeen: true });
+    assert.equal(refused.kind, "limit");
+    if (refused.kind !== "limit") return;
+    assert.match(refused.alert.message, /20 published Looks/);
+    // Unpublishing one makes room.
+    const nineteenAgain = publishedLooks(twenty, "look-0", false);
+    assert.equal(
+      lookPublishOffer(nineteenAgain, "look-20", { signedIn: true, noticeSeen: true }).kind,
+      "publish",
+    );
+  });
+
+  test("a published Look offers Unpublish, even past the limit or signed out", () => {
+    const rows = looksOf(21, 21);
+    assert.deepEqual(lookPublishOffer(rows, "look-20", { signedIn: false, noticeSeen: false }), {
+      kind: "unpublish",
+    });
+  });
+
+  test("publishing or unpublishing changes only that Look's published, keeping its snapshot", () => {
+    const rows = looksOf(0, 2);
+    const after = publishedLooks(rows, "look-1", true);
+    assert.deepEqual(after[0], rows[0]);
+    assert.deepEqual(after[1], { ...rows[1], published: true });
+    assert.equal(publishedLooks(after, "look-1", true), after);
+  });
+});
+
+describe("the community gallery's pages", () => {
+  test("ask the service for the newest first, and for the next page by its cursor", () => {
+    assert.equal(lookGalleryPath("new", null), "/v1/looks?sort=new");
+    assert.equal(lookGalleryPath("new", "24"), "/v1/looks?sort=new&cursor=24");
+  });
+
+  test("read the Looks with their author's name and photo, skipping any it can't read", () => {
+    const body = JSON.stringify({
+      looks: [
+        {
+          id: "a1",
+          name: "Night",
+          snapshot: '{"appearance":"dark"}',
+          author: { name: "Ana Lima", photoUrl: "https://lh3.googleusercontent.com/a/ana" },
+        },
+        { id: "a2", name: "No author", snapshot: "{}", author: { name: null, photoUrl: null } },
+        { id: "broken", name: 3 },
+      ],
+      next: "24",
+    });
+    assert.deepEqual(readLookGalleryPage(body), {
+      looks: [
+        {
+          id: "a1",
+          name: "Night",
+          snapshot: '{"appearance":"dark"}',
+          author: { name: "Ana Lima", photoUrl: "https://lh3.googleusercontent.com/a/ana" },
+        },
+        { id: "a2", name: "No author", snapshot: "{}", author: { name: null, photoUrl: null } },
+      ],
+      next: "24",
+    });
+    assert.equal(readLookGalleryPage("not json"), null);
+    assert.equal(readLookGalleryPage('{"looks":"no"}'), null);
+  });
+
+  test("a community Look applies as a Look row of its own, never published", () => {
+    const row = communityLookRow({
+      id: "a1",
+      name: "Night",
+      snapshot: '{"appearance":"dark"}',
+      author: { name: "Ana", photoUrl: null },
+    });
+    assert.deepEqual(row, {
+      id: "community:a1",
+      name: "Night",
+      snapshot: '{"appearance":"dark"}',
+      published: false,
+      updatedAt: 0,
+    });
   });
 });

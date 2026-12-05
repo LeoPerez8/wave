@@ -164,6 +164,15 @@ const retainedRowCount = async (tx: Transaction, table: SyncTable, accountId: st
   return Number(result.rows[0]?.n ?? 0);
 };
 
+/** The live Looks [accountId] has published. */
+const publishedLookCount = async (tx: Transaction, accountId: string): Promise<number> => {
+  const result = await tx.execute({
+    sql: "SELECT count(*) AS n FROM looks WHERE account_id = ? AND deleted = 0 AND published = 1",
+    args: [accountId],
+  });
+  return Number(result.rows[0]?.n ?? 0);
+};
+
 /** Whether [error] is SQLite saying another writer holds the database. */
 const isBusy = (error: unknown): boolean =>
   error instanceof Error &&
@@ -435,6 +444,9 @@ const mergeAndStore = async (
   if (total === 0) return { accepted: counts, corrected };
 
   const before = await entryCounts(tx, accountId, [...touched]);
+  const looks = SYNC_TABLES.find((table) => table.name === "looks");
+  const publishedBefore =
+    looks !== undefined && accepted.has(looks) ? await publishedLookCount(tx, accountId) : null;
   const numbered = await tx.execute({
     sql: "UPDATE accounts SET change_seq = change_seq + ? WHERE id = ? RETURNING change_seq",
     args: [total, accountId],
@@ -452,6 +464,14 @@ const mergeAndStore = async (
     if ((await retainedRowCount(tx, table, accountId)) > limits[table.limit]) {
       await tx.rollback();
       return { overLimit: table.limit };
+    }
+  }
+  // An account already past it (a lower limit) still takes a push that doesn't raise its count.
+  if (publishedBefore !== null) {
+    const published = await publishedLookCount(tx, accountId);
+    if (published > limits.maxPublishedLooks && published > publishedBefore) {
+      await tx.rollback();
+      return { overLimit: "maxPublishedLooks" };
     }
   }
   // A playlist already past a limit still takes a push that doesn't raise its count.

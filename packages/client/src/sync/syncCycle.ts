@@ -79,6 +79,12 @@ export interface SyncLooks {
   readonly look: (id: string) => SyncLookFields | null;
   /** Applies Looks from the account, a tombstone deleting: kept at once, not stamped as changes made here. */
   readonly apply: (looks: readonly SyncLook[]) => void;
+  /**
+   * The account refused a push for publishing past its limit (`maxPublishedLooks`): the phone
+   * unpublishes the Looks [ids] that push published, and says so. The sync stops there; the
+   * change goes up with the next.
+   */
+  readonly publishRefused?: (ids: readonly string[]) => void;
 }
 
 export interface SyncCycleInput {
@@ -141,11 +147,24 @@ export interface SyncCycleResult {
 /** The service answered something other than success. */
 class SyncRequestFailed extends Error {
   readonly status: number;
+  readonly body: string;
   constructor(status: number, body: string) {
     super(`The sync service answered ${status}: ${body.slice(0, 200)}`);
     this.status = status;
+    this.body = body;
   }
 }
+
+/** Whether [error] is the account refusing a push for publishing past `maxPublishedLooks`. */
+const refusedPublishing = (error: unknown): boolean => {
+  if (!(error instanceof SyncRequestFailed) || error.status !== 413) return false;
+  try {
+    const body = JSON.parse(error.body) as { readonly limit?: unknown };
+    return body.limit === "maxPublishedLooks";
+  } catch {
+    return false;
+  }
+};
 
 /**
  * The Library left the account (signed out) while a request was on its way:
@@ -397,7 +416,16 @@ const pushAll = async (input: SyncCycleInput): Promise<number> => {
     );
     if (rowCount(unpushed.rows) === 0) break;
     for (const batch of pushBatches(unpushed.rows)) {
-      const answer = readPushAnswer(await send(input, "POST", "/v1/push", pushBody(batch)));
+      const answer = readPushAnswer(
+        await send(input, "POST", "/v1/push", pushBody(batch)).catch((error: unknown) => {
+          if (refusedPublishing(error)) {
+            input.looks?.publishRefused?.(
+              batch.looks.filter((look) => !look.deleted && look.published).map((look) => look.id),
+            );
+          }
+          throw error;
+        }),
+      );
       await inTurns(input, markBatchSteps(db, unpushed, batch, answer));
       pushed += rowCount(batch);
     }

@@ -845,8 +845,18 @@ export {
   updatedLook,
   writeLookRows,
   writeLookSnapshot,
+  LOOKS_PUBLISHED_MAX,
+  communityLookRow,
+  lookGalleryPath,
+  lookPublishOffer,
+  publishedLooks,
+  readLookGalleryPage,
 } from "./looks.ts";
 export type {
+  GalleryLook,
+  LookGalleryPage,
+  LookGallerySort,
+  LookPublishOffer,
   LookNameCheck,
   LookRow,
   LookSaveOffer,

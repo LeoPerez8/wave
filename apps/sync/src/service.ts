@@ -53,6 +53,7 @@ import {
   keepAnswer,
   proxiedAnswer,
 } from "./proxy.ts";
+import { galleryOffset, gallerySort, listGallery } from "./looksGallery.ts";
 import { SESSION_UNUSED_MS } from "./sessions.ts";
 import {
   type PushBatch,
@@ -1069,6 +1070,19 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
     },
   });
 
+  /**
+   * The community gallery's page: no session, so it is held only by the address's rate, like
+   * every request, and a page's fixed size.
+   */
+  const lookGallery: Route = async ({ url }) => {
+    const sort = gallerySort(url.searchParams.get("sort"));
+    const offset = galleryOffset(url.searchParams.get("cursor"));
+    if (sort === null || offset === null) throw failure(400, "bad_request");
+    return json(await listGallery(db, sort, offset), 200, {
+      "cache-control": "public, max-age=60",
+    });
+  };
+
   /** Each route by method and path. */
   const routes: Readonly<Record<string, Route>> = {
     "POST /v1/session": createSession,
@@ -1100,6 +1114,7 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
     "GET /v1/genius/referents": genius,
     "GET /v1/ticketmaster/attractions": ticketmaster,
     "GET /v1/ticketmaster/events": ticketmaster,
+    "GET /v1/looks": lookGallery,
   };
 
   return async (request) => {

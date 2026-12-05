@@ -222,6 +222,9 @@ Migration `0021_looks` adds `looks`, the Looks the owner saved (docs/spec.md, Lo
 service keeps a Look's `snapshot` as the text the app sends, so a field a newer Wave adds to it
 passes through an older one. Deploy it before an app that sends Looks: an older service
 refuses a push naming them, so a phone with a saved Look would push nothing until it's deployed.
+An account may have `maxPublishedLooks` (20) Looks published at once: a push that takes it past
+that answers `413 { "error": "limit", "limit": "maxPublishedLooks" }` and stores nothing, while
+one that doesn't raise the count (a rename, an unpublish) is taken.
 
 `200`, how many rows of each table won (and were stored), and the rows stored with another
 change time than the one pushed:
@@ -609,6 +612,32 @@ answer (its over-quota error names the key), nothing cached, and a log line that
 `ticketmaster answered <status>`. A Worker without `TICKETMASTER_API_KEY` or
 `TICKETMASTER_LIMITER` answers `503 { "error": "unavailable" }`.
 
+### `GET /v1/looks?sort=new&cursor=<cursor>`
+
+The community gallery (docs/spec.md, Looks), with no session: the published, live Looks of every
+account, newest change first, 24 a page. `sort` is `new` (the default; Popular comes later), and
+`cursor` is the `next` of the page before (none for the first).
+
+```json
+{
+  "looks": [
+    {
+      "id": "3f0c…",
+      "name": "Night",
+      "snapshot": "{\"appearance\":\"dark\",…}",
+      "author": { "name": "Ana Lima", "photoUrl": "https://lh3.googleusercontent.com/…" }
+    }
+  ],
+  "next": "24"
+}
+```
+
+The author is the account's name and photo, either null when the account has none; never its
+email or id. A Look's `id` is a hash of its account and its row, the same each time. A deleted
+account's Looks are gone with its rows. Another sort or a cursor that isn't one answers
+`400 { "error": "bad_request" }`. Only the address's rate (`maxRequestsPerAddressPerMinute`)
+holds the route, and the page's fixed size bounds an answer. An answer may be cached for a minute.
+
 ### Errors
 
 | Status | Body                                                                                           |
@@ -660,6 +689,7 @@ answer (its over-quota error names the key), nothing cached, and a log line that
 | `maxDismissedSuggestions`                 | 50,000    |                                                      |
 | `maxDislikes`                             | 50,000    |                                                      |
 | `maxLooks`                                | 2,000     |                                                      |
+| `maxPublishedLooks`                       | 20        | published at once                                    |
 | `maxRequestsPerMinute`                    | 120       | per session                                          |
 | `maxSignInsPerMinute`                     | 10        | `POST /v1/session`, per address and per account      |
 | `maxSignInKeysPerMinute`                  | 1,000     | addresses and accounts counted in a minute, together |

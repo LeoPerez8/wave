@@ -1,15 +1,19 @@
 import {
   checkedLook,
   lookIconSwitch,
+  lookPublishOffer,
   lookSaveOffer,
+  publishedLooks,
   lookSnapshot,
   lookStoredSettings,
+  LOOKS_PUBLISHED_MAX,
   readLookRows,
   readLookSnapshot,
   readThemeChoice,
   updatedLook,
   writeLookRows,
   writeLookSnapshot,
+  type LookPublishOffer,
   type LookRow,
   type LookSaveOffer,
   type StoredAppearance,
@@ -19,6 +23,7 @@ import type { SyncLooks } from "@wave/client/sync/syncCycle";
 import { useSyncExternalStore } from "react";
 
 import { currentLocalisation } from "@/localisation/localisation";
+import { showToast } from "@/overlay/toast";
 import {
   applySyncedSetting,
   persistedSetting,
@@ -128,6 +133,13 @@ export const syncedLooks: SyncLooks = {
       fromAccount = false;
     }
   },
+  publishRefused: (ids) => {
+    let after = rows.get();
+    for (const id of ids) after = publishedLooks(after, id, false);
+    rows.set(after);
+    const text = currentLocalisation().strings.looks;
+    void showToast(text.publishRefused(LOOKS_PUBLISHED_MAX));
+  },
 };
 
 /** The saved Looks, in the order saved; re-renders when one is saved or deleted. */
@@ -161,6 +173,29 @@ export const useCheckedLookId = (): string | null => {
   useGlassSettings();
   return checkedLookId();
 };
+
+/** Whether the note that a published Look shows the account's Google name and photo was shown. */
+const noticeSeen = persistedSetting<boolean>({
+  key: "looks.publishNoticeSeen",
+  read: (stored) => stored === "seen",
+  write: (shown) => (shown ? "seen" : null),
+});
+
+/** What Publish does for the Look [id] now (Core's `lookPublishOffer`). */
+export const publishOffer = (id: string, signedIn: boolean): LookPublishOffer =>
+  lookPublishOffer(
+    rows.get(),
+    id,
+    { signedIn, noticeSeen: noticeSeen.get() },
+    currentLocalisation().strings,
+  );
+
+/** The note before the first publish was shown and accepted: it doesn't show again. */
+export const publishNoticeSeen = (): void => noticeSeen.set(true);
+
+/** Publishes or unpublishes the saved Look [id]; the Wave account hears of it as of any change. */
+export const setLookPublished = (id: string, published: boolean): void =>
+  rows.set(publishedLooks(rows.get(), id, published));
 
 /** A new row's id: unique on this phone and across the ones it will sync with. */
 const newId = (): string => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;

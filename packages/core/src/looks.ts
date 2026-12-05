@@ -245,3 +245,131 @@ export const updatedLook = (look: LookRow, current: StoredAppearance, now: numbe
   snapshot: writeLookSnapshot(lookSnapshot(current)),
   updatedAt: now,
 });
+
+/** The most Looks one Wave account may have published at once; the service refuses past it too. */
+export const LOOKS_PUBLISHED_MAX = 20;
+
+/** [rows] with the Look [id] published or not; the same rows when it already is. */
+export const publishedLooks = (
+  rows: readonly LookRow[],
+  id: string,
+  published: boolean,
+): readonly LookRow[] =>
+  rows.some((row) => row.id === id && row.published !== published)
+    ? rows.map((row) => (row.id === id ? { ...row, published } : row))
+    : rows;
+
+/**
+ * What Publish does for the Look [id]: Unpublish when it is published; else signed out, a
+ * sign-in first; at `LOOKS_PUBLISHED_MAX` published, the alert saying so; before the first
+ * publish ([noticeSeen] false), the question saying the Look will show the account's Google
+ * name and photo, whose action publishes; else publish.
+ */
+export type LookPublishOffer =
+  | { readonly kind: "unpublish" }
+  | { readonly kind: "signIn" }
+  | { readonly kind: "limit"; readonly alert: AlertSpec }
+  | {
+      readonly kind: "notice";
+      readonly question: AlertSpec & { readonly action: NonNullable<AlertSpec["action"]> };
+    }
+  | { readonly kind: "publish" };
+
+export const lookPublishOffer = (
+  rows: readonly LookRow[],
+  id: string,
+  { signedIn, noticeSeen }: { readonly signedIn: boolean; readonly noticeSeen: boolean },
+  { looks: text }: Catalogue = en,
+): LookPublishOffer => {
+  if (rows.some((row) => row.id === id && row.published)) return { kind: "unpublish" };
+  if (!signedIn) return { kind: "signIn" };
+  if (rows.filter((row) => row.published).length >= LOOKS_PUBLISHED_MAX)
+    return {
+      kind: "limit",
+      alert: { title: text.publishLimitTitle, message: text.publishLimit(LOOKS_PUBLISHED_MAX) },
+    };
+  if (!noticeSeen)
+    return {
+      kind: "notice",
+      question: {
+        title: text.publishTitle,
+        message: text.publishNotice,
+        action: { label: text.publish },
+      },
+    };
+  return { kind: "publish" };
+};
+
+/** How the community gallery is sorted; #1792 adds `popular`. */
+export type LookGallerySort = "new";
+
+/** The service's gallery route for one page: the first, or the one [cursor] names. */
+export const lookGalleryPath = (sort: LookGallerySort, cursor: string | null): string =>
+  `/v1/looks?sort=${sort}${cursor === null ? "" : `&cursor=${encodeURIComponent(cursor)}`}`;
+
+/** A published Look as the gallery lists it: never its author's email or account. */
+export interface GalleryLook {
+  /** The gallery's own id for it, opaque. */
+  readonly id: string;
+  readonly name: string;
+  /** The snapshot's JSON (`readLookSnapshot`). */
+  readonly snapshot: string;
+  readonly author: { readonly name: string | null; readonly photoUrl: string | null };
+}
+
+/** One page of the gallery, and the cursor of the next (null on the last). */
+export interface LookGalleryPage {
+  readonly looks: readonly GalleryLook[];
+  readonly next: string | null;
+}
+
+const textOrNull = (value: unknown): string | null | undefined =>
+  value === null ? null : typeof value === "string" ? value : undefined;
+
+const readGalleryLook = (value: unknown): GalleryLook | null => {
+  if (
+    !isRecord(value) ||
+    typeof value.id !== "string" ||
+    typeof value.name !== "string" ||
+    typeof value.snapshot !== "string" ||
+    !isRecord(value.author)
+  )
+    return null;
+  const name = textOrNull(value.author.name);
+  const photoUrl = textOrNull(value.author.photoUrl);
+  if (name === undefined || photoUrl === undefined) return null;
+  return {
+    id: value.id,
+    name: value.name,
+    snapshot: value.snapshot,
+    author: { name, photoUrl },
+  };
+};
+
+/** A gallery page from the service's answer; null when it isn't one. A Look it can't read is skipped. */
+export const readLookGalleryPage = (body: string): LookGalleryPage | null => {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(body);
+  } catch {
+    return null;
+  }
+  if (!isRecord(raw) || !Array.isArray(raw.looks)) return null;
+  const next = textOrNull(raw.next);
+  return {
+    looks: raw.looks.map(readGalleryLook).filter((look) => look !== null),
+    next: next ?? null,
+  };
+};
+
+/**
+ * A community Look as a row to preview and apply like one's own: applying copies its options,
+ * so the author's later changes never reach this phone. It is never saved or published here.
+ */
+export const communityLookRow = (look: GalleryLook): LookRow => ({
+  id: `community:${look.id}`,
+  name: look.name,
+  snapshot: look.snapshot,
+  published: false,
+  updatedAt: 0,
+});
