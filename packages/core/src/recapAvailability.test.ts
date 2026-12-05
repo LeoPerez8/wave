@@ -49,7 +49,10 @@ const finished = <A>(steps: Generator<void, A>): A => {
 };
 
 /** A play table as `countedListeningPage` pages it: [size] plays a page, by id. */
-const pagesOf = (plays: ReadonlyMap<number, { startedAt: number; listenedMs: number }>, size: number) => {
+const pagesOf = (
+  plays: ReadonlyMap<number, { startedAt: number; listenedMs: number }>,
+  size: number,
+) => {
   const ids = [...plays.keys()].sort((a, b) => a - b);
   return (after: number) => {
     const page = ids.filter((id) => id > after).slice(0, size);
@@ -64,7 +67,10 @@ const pagesOf = (plays: ReadonlyMap<number, { startedAt: number; listenedMs: num
 test("kept availability re-reads only the pages from the lowest changed play, with a full read's answer (#1622)", () => {
   const plays = new Map<number, { startedAt: number; listenedMs: number }>();
   for (let id = 1; id <= 50; id++)
-    plays.set(id, { startedAt: at(2025, 1 + (id % 12), 1 + (id % 27)), listenedMs: (id % 5) * hour });
+    plays.set(id, {
+      startedAt: at(2025, 1 + (id % 12), 1 + (id % 27)),
+      listenedMs: (id % 5) * hour,
+    });
   const now = at(2026, 12, 3);
   const kept = createKeptRecapAvailability();
   const readAll = () => {
@@ -132,4 +138,24 @@ test("kept availability resumes a read cut short and ignores a page that no long
   assert.equal(kept.readFrom(), 0, "a page that doesn't follow what's kept is left out");
   for (let after = kept.readFrom(); after !== null; after = kept.readFrom()) kept.add(page(after));
   assert.deepEqual(finished(kept.finish(now)), availableRecaps([...plays.values()], now));
+});
+
+test("kept availability sums its pages again in another time zone", () => {
+  const plays = new Map([[1, { startedAt: Date.UTC(2026, 9, 1, 1), listenedMs: 3 * hour }]]);
+  const kept = createKeptRecapAvailability();
+  const page = pagesOf(plays, 8);
+  const read = () => {
+    let reads = 0;
+    for (let after = kept.readFrom(); after !== null; after = kept.readFrom()) {
+      kept.add(page(after));
+      reads++;
+    }
+    return reads;
+  };
+  kept.inZone("America/Sao_Paulo");
+  assert.equal(read(), 1);
+  kept.inZone("America/Sao_Paulo");
+  assert.equal(read(), 0, "the same zone keeps every page");
+  kept.inZone("Pacific/Kiritimati");
+  assert.equal(read(), 1, "another zone reads every page again");
 });

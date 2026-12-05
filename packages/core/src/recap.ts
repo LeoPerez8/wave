@@ -436,8 +436,12 @@ export interface RecapHistoryPage {
  * of every page add up to the whole history's.
  */
 export const createKeptRecapAvailability = () => {
-  const pages: { readonly after: number; readonly next: number | null; readonly sums: PeriodSums }[] =
-    [];
+  const pages: {
+    readonly after: number;
+    readonly next: number | null;
+    readonly sums: PeriodSums;
+  }[] = [];
+  let keptZone: string | undefined;
   return {
     /**
      * The plays from id [from] on may have changed since the pages kept were read (0: any
@@ -448,6 +452,14 @@ export const createKeptRecapAvailability = () => {
       if (from === null) return;
       const first = pages.findIndex((page) => page.next === null || page.next >= from);
       if (first !== -1) pages.length = first;
+    },
+    /**
+     * The local time zone the pages are summed in, as [zone] names it: each period is a local
+     * month or year, so another zone drops every page kept.
+     */
+    inZone(zone: string): void {
+      if (zone !== keptZone) pages.length = 0;
+      keptZone = zone;
     },
     /** Where the next page to read starts (`RecapHistoryPage.after`); null: every page is kept. */
     readFrom(): number | null {
