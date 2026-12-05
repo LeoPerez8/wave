@@ -1,3 +1,4 @@
+import { checkedTableRow, type TableSelection } from "@wave/core";
 import { useState, type MouseEvent, type ReactNode } from "react";
 import type { BrowseRow } from "../../shared/browse.ts";
 import type { YtStatus } from "../../shared/yt.ts";
@@ -8,6 +9,7 @@ import { listRowDrag, songDragProps } from "./songDrag.ts";
 import { markClass, SongMark, useSongStates } from "./SongMark.tsx";
 import { labels, albumName, artistName, text } from "./text.ts";
 import { Artwork, time } from "./VirtualTable.tsx";
+import { useTableSelection } from "./useTableSelection.ts";
 
 /**
  * The lists YouTube Music's pages share: the quiet line a page becomes offline or after a
@@ -40,6 +42,9 @@ export function YtSongList({
   accessory,
   ranked = 0,
   numbered = false,
+  selection,
+  onSelection,
+  onError,
 }: {
   readonly songs: readonly BrowseRow[];
   readonly label: string;
@@ -50,8 +55,21 @@ export function YtSongList({
   readonly ranked?: number;
   /** Each song leads with its track number in place of the cover (an album's tracklist). */
   readonly numbered?: boolean;
+  /** Selection, when this list is backed by a page that offers the desktop song selection bar. */
+  readonly selection?: TableSelection;
+  readonly onSelection?: (selection: TableSelection | undefined) => void;
+  readonly onError?: () => void;
 }) {
   const [selected, setSelected] = useState<number>();
+  const rows = useTableSelection({
+    selection,
+    onSelection,
+    total: songs.length,
+    order: songs.map((row) => row.id).join(","),
+    revision: 0,
+    read: (start, end) => songs.slice(start, end + 1).map((row) => row.id),
+    onError: onError ?? (() => {}),
+  });
   return (
     <div role="list" aria-label={label} className="yt-list">
       {songs.map((row, index) => (
@@ -59,11 +77,20 @@ export function YtSongList({
           <button
             role="listitem"
             className="table-row table-columns yt-row"
-            aria-selected={selected === index}
+            aria-selected={
+              selection === undefined
+                ? rows.ordinary === row.id || selected === index
+                : checkedTableRow(selection, row.id)
+            }
             aria-label={[row.title, artistName(row.artist)].filter(Boolean).join(", ")}
             {...songDragProps(() => listRowDrag(row))}
-            onClick={() => setSelected(index)}
-            onDoubleClick={() => onPlay(index)}
+            onClick={(event) => {
+              rows.click(index, row.id, event);
+              setSelected(index);
+            }}
+            onDoubleClick={() => {
+              if (!selection?.checkboxes) onPlay(index);
+            }}
             onContextMenu={
               onMenu &&
               ((event) => {
@@ -80,6 +107,14 @@ export function YtSongList({
             }}
           >
             <span className="title-cell">
+              {selection?.checkboxes && (
+                <span
+                  className="row-check"
+                  role="checkbox"
+                  aria-checked={checkedTableRow(selection, row.id)}
+                  aria-label={text.desktopLibrary.checkSong(row.title)}
+                />
+              )}
               <span className="row-picture">
                 {numbered ? (
                   <span className="track-number">{row.trackNumber}</span>
