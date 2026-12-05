@@ -368,9 +368,10 @@ export function Press({
       `request=${request} elapsed=${(performance.now() - touchAt.current).toFixed(1)}`,
     );
     if (request === null) return;
-    // A hold opens its menu instead of the screen the resting finger began to build.
-    // Dropping it here also unmounts that route, stopping its reads before the menu appears.
-    restIntent.taken();
+    // A hold opens its menu instead of the screen the resting finger began to build. That screen
+    // is dropped once the hold ends: dropping it now would change the navigator while the menu
+    // draws (#1675).
+    restIntent.held();
     if (preparesMenu) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     if (intent.prepared(request)) {
       // Its handler ran during the hold: the card it prepared opens in place.

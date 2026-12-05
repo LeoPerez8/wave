@@ -62,7 +62,7 @@ test("a finger resting still on a press starts its intent before the lift", asyn
   }
 });
 
-test("a long press drops the screen its resting finger preloaded", async () => {
+test("a long press drops the screen its resting finger preloaded once the hold ends", async () => {
   let preloads = 0;
   let drops = 0;
   let menus = 0;
@@ -95,10 +95,38 @@ test("a long press drops the screen its resting finger preloaded", async () => {
     await act(() => mock.timers.tick(40));
     await act(() => pressable().props.onLongPress(touch(100, 100)));
     assert.equal(menus, 1, "the held row still opens its prepared menu");
-    assert.equal(drops, 1, "engaging the hold removes the preloaded destination");
+    assert.equal(drops, 0, "nothing changes the screens while the menu opens");
+    await act(() => pressable().props.onTouchEnd(touch(100, 100)));
+    assert.equal(drops, 1, "the hold's end drops the preloaded destination");
   } finally {
     await act(() => renderer?.unmount());
   }
+});
+
+test("a row that goes away mid-hold still drops the screen it preloaded", async () => {
+  let drops = 0;
+  let renderer: ReactTestRenderer | undefined;
+  await act(() => {
+    renderer = create(
+      createElement(
+        Press,
+        {
+          onPress: () => {},
+          onIntent: () => () => (drops += 1),
+          onLongPress: () => {},
+          delayLongPress: 500,
+        } as unknown as Parameters<typeof Press>[0],
+        createElement("text", null, "Album"),
+      ),
+    );
+  });
+  const pressable = () => renderer!.root.find((node) => (node.type as unknown) === "pressable");
+  await act(() => pressable().props.onTouchStart(touch(100, 100)));
+  await rest();
+  await act(() => pressable().props.onLongPress(touch(100, 100)));
+  assert.equal(drops, 0);
+  await act(() => renderer?.unmount());
+  assert.equal(drops, 1, "unmounting ends the hold");
 });
 
 test("a finger that slides away, or lifts first, starts nothing", async () => {
