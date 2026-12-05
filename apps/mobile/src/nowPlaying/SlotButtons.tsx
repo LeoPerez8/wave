@@ -27,7 +27,7 @@ import { repeatLabel } from "./QueueView";
 import { useShuffleControl } from "./ShuffleMenu";
 import { SLOT_ICONS } from "./slotIcons";
 import { SleepTimerButton } from "./SleepTimer";
-import { AddToPlaylistButton, DislikeButton, DownloadButton } from "./SongButtons";
+import { AddToPlaylistButton, DeleteButton, DislikeButton, DownloadButton } from "./SongButtons";
 import { useSlotDragGesture, type useNowPlayingSlotDrag } from "./slotDrag";
 import type { SongMenuSlotAction } from "./songMenuSlots";
 
@@ -218,6 +218,10 @@ export function SlotButton({
           off={off}
           change={change}
         />
+      );
+    case "delete":
+      return (
+        <DeleteButton trackId={context.trackId} ytSong={context.ytSong} off={off} change={change} />
       );
     case "magicQueue":
     case "goToArtist":
