@@ -164,7 +164,7 @@ const ROOT_GROUPS: readonly {
     pages: ["playback", "lyricsAndTags", "downloads", "swipeActions", "dislikedSongs", "history"],
   },
   { group: "appearance", pages: ["appearance", "layout"] },
-  { group: "account", pages: ["accounts", "library", "followedArtists"] },
+  { group: "account", pages: ["accounts", "library"] },
   { group: null, pages: ["about"] },
 ];
 

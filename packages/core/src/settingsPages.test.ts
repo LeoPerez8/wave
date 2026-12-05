@@ -109,7 +109,7 @@ describe("Settings' groups", () => {
         ["playback", "lyricsAndTags", "downloads", "swipeActions", "dislikedSongs", "history"],
       ],
       ["Appearance", ["appearance", "layout"]],
-      ["Account", ["accounts", "library", "followedArtists"]],
+      ["Account", ["accounts", "library"]],
       [null, ["about"]],
     ]);
   });
@@ -139,7 +139,7 @@ describe("Settings' groups", () => {
           ],
         ],
         ["Aparência", ["Aparência", "Layout"]],
-        ["Conta", ["Contas", "Biblioteca", "Artistas seguidos"]],
+        ["Conta", ["Contas", "Biblioteca"]],
         [null, ["Sobre o Wave"]],
       ],
     );
