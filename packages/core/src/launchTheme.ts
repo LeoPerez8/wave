@@ -136,10 +136,14 @@ export const launchTheme = (
   icon: LauncherIcon = launcherIconFor(choice),
 ): LaunchTheme => {
   const pair = INK_PAIRS.find((candidate) => candidate.id === icon.id)!;
+  const splashChoice =
+    choice.light === CUSTOM_INK
+      ? { ...choice, light: DEFAULT_THEME_CHOICE.light, customLight: null, unsavedLight: null }
+      : choice;
   return {
-    splashTheme: paletteSplashThemeFor(choice, pair)?.name ?? null,
-    light: pairColours(choice, pair, "light"),
-    dark: pairColours(choice, pair, "dark"),
+    splashTheme: paletteSplashThemeFor(splashChoice, pair)?.name ?? null,
+    light: pairColours(splashChoice, pair, "light"),
+    dark: pairColours(splashChoice, pair, "dark"),
   };
 };
 

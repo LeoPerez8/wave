@@ -18,6 +18,14 @@ export interface ColourPickerLayout {
 /** What a touch adjusts: the hue (ring) or the saturation and brightness (square). */
 export type ColourPickerTarget = "ring" | "square";
 
+/** HSV bounds for a picker whose ring hue is unrestricted. */
+export interface ColourPickerRange {
+  readonly minSaturation: number;
+  readonly maxSaturation: number;
+  readonly minValue: number;
+  readonly maxValue: number;
+}
+
 /** The ring's width and the clear space inside it, as shares of the canvas. */
 const RING_SHARE = 0.1;
 const GAP_SHARE = 0.08;
@@ -66,19 +74,38 @@ export const pickColour = (
   x: number,
   y: number,
   hsv: Hsv,
+  range?: ColourPickerRange,
 ): Hsv => {
   if (target === "ring") {
     const angle = (Math.atan2(y - layout.centre, x - layout.centre) * 180) / Math.PI;
-    return { ...hsv, h: (angle + 360) % 360 };
+    return {
+      ...hsv,
+      h: (angle + 360) % 360,
+      ...(range
+        ? {
+            s: Math.min(range.maxSaturation, Math.max(range.minSaturation, hsv.s)),
+            v: Math.min(range.maxValue, Math.max(range.minValue, hsv.v)),
+          }
+        : {}),
+    };
   }
   const { left, top, side } = layout.square;
-  return { h: hsv.h, s: clamp01((x - left) / side), v: clamp01(1 - (y - top) / side) };
+  const saturation = clamp01((x - left) / side);
+  const value = clamp01(1 - (y - top) / side);
+  return {
+    h: hsv.h,
+    s: range
+      ? range.minSaturation + saturation * (range.maxSaturation - range.minSaturation)
+      : saturation,
+    v: range ? range.minValue + value * (range.maxValue - range.minValue) : value,
+  };
 };
 
 /** Where the ring's marker (the hue) and the square's (the shade) sit for `hsv`. */
 export const colourPickerMarkers = (
   layout: ColourPickerLayout,
   hsv: Hsv,
+  range?: ColourPickerRange,
 ): {
   readonly ring: { readonly x: number; readonly y: number };
   readonly square: { readonly x: number; readonly y: number };
@@ -90,6 +117,20 @@ export const colourPickerMarkers = (
       x: layout.centre + layout.ringRadius * Math.cos(angle),
       y: layout.centre + layout.ringRadius * Math.sin(angle),
     },
-    square: { x: left + clamp01(hsv.s) * side, y: top + (1 - clamp01(hsv.v)) * side },
+    square: {
+      x:
+        left +
+        (range
+          ? clamp01((hsv.s - range.minSaturation) / (range.maxSaturation - range.minSaturation))
+          : clamp01(hsv.s)) *
+          side,
+      y:
+        top +
+        (1 -
+          (range
+            ? clamp01((hsv.v - range.minValue) / (range.maxValue - range.minValue))
+            : clamp01(hsv.v))) *
+          side,
+    },
   };
 };

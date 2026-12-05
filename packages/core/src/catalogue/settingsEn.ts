@@ -327,6 +327,7 @@ export const settingsEn = {
   light: "Light",
   dark: "Dark",
   enterA3Or6digitHexColour: "Enter a 3- or 6-digit hex colour.",
+  lightBackgroundRangeError: "Choose a pale colour with a light tint.",
   hue: "Hue",
   dragTheRingForTheHueAnd:
     "Drag the ring for the hue and the square for the shade, or type a hex colour",

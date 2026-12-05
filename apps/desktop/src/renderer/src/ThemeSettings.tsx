@@ -253,6 +253,8 @@ function ThemeRow({
   readonly onEdit: (edit: ThemeEdit) => void;
 }) {
   const { group, custom } = row;
+  const colourGroup =
+    group === "light" || group === "primary" || group === "secondary" ? group : undefined;
   const ink = group === "primary" || group === "secondary" ? group : undefined;
   const customSwatch = useRef<HTMLDivElement>(null);
   const chosen = row.swatches.find((swatch) => swatch.selected);
@@ -260,7 +262,9 @@ function ThemeRow({
   const label = rowLabel(group);
   /** The checked swatch takes the row's tab stop, or its first with none checked. */
   const anyChecked =
-    chosen !== undefined || saved !== undefined || (custom !== null && custom.selected);
+    chosen !== undefined ||
+    saved !== undefined ||
+    (ink !== undefined && custom !== null && custom.selected);
   const close = () => {
     onPicking(false);
     customSwatch.current?.querySelector("button")?.focus();
@@ -294,7 +298,7 @@ function ThemeRow({
             onPick={() => onEdit({ kind: "swatch", group, id: swatch.id })}
           />
         ))}
-        {ink !== undefined && custom !== null ? (
+        {colourGroup !== undefined && custom !== null ? (
           <>
             {row.saved.map((swatch, index) => {
               const name = text.settings.savedColour(index + 1, swatch.hex);
@@ -306,32 +310,34 @@ function ThemeRow({
                     mark={swatch.mark}
                     selected={swatch.selected}
                     tabStop={swatch.selected}
-                    onPick={() => onEdit({ kind: "saved", group: ink, hex: swatch.hex })}
+                    onPick={() => onEdit({ kind: "saved", group: colourGroup, hex: swatch.hex })}
                   />
                   <button
                     type="button"
                     className="theme-saved-remove"
                     aria-label={text.settings.removeSavedColour(name)}
                     title={text.settings.remove}
-                    onClick={() => onEdit({ kind: "remove", group: ink, hex: swatch.hex })}
+                    onClick={() => onEdit({ kind: "remove", group: colourGroup, hex: swatch.hex })}
                   >
                     <Icon name="close" />
                   </button>
                 </span>
               );
             })}
-            <span ref={customSwatch} className="theme-saved">
-              <Swatch
-                custom
-                label={text.settings.customColour}
-                colour={custom.colour}
-                mark={custom.mark}
-                selected={custom.selected}
-                tabStop={custom.selected}
-                expanded={picking}
-                onPick={() => onPicking(!picking)}
-              />
-            </span>
+            {ink !== undefined ? (
+              <span ref={customSwatch} className="theme-saved">
+                <Swatch
+                  custom
+                  label={text.settings.customColour}
+                  colour={custom.colour}
+                  mark={custom.mark}
+                  selected={custom.selected}
+                  tabStop={custom.selected}
+                  expanded={picking}
+                  onPick={() => onPicking(!picking)}
+                />
+              </span>
+            ) : null}
           </>
         ) : null}
       </div>

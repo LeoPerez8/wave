@@ -726,7 +726,7 @@ export {
   colourPickerTarget,
   pickColour,
 } from "./colourPicker.ts";
-export type { ColourPickerLayout, ColourPickerTarget } from "./colourPicker.ts";
+export type { ColourPickerLayout, ColourPickerRange, ColourPickerTarget } from "./colourPicker.ts";
 export { COLOUR_PICKER_REST_MS, createColourPickerPreview } from "./colourPickerPreview.ts";
 export type { ColourPickerPreview, ColourPickerPreviewDeps } from "./colourPickerPreview.ts";
 export { overlayDivider } from "./overlayDivider.ts";
@@ -737,12 +737,14 @@ export {
   THEME_SWATCHES,
   WHITE_INK,
   MAX_SAVED_INKS,
+  LIGHT_BACKGROUND_PICKER_RANGE,
   chooseCustomInk,
   chooseSavedInk,
   chooseThemeSwatch,
   customInkPreview,
   inkSaveState,
   isDefaultThemeChoice,
+  lightBackgroundColourAllowed,
   pulledThemeChoice,
   readThemeChoice,
   removeSavedInk,
