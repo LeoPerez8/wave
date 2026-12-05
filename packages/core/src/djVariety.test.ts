@@ -137,6 +137,40 @@ describe("Artist variety in a DJ session", () => {
     assert.equal(artists[0], "Near A");
   });
 
+  test("Close reaches some direct neighbours, fewer than Medium", () => {
+    const candidates = songsBy(12, "Picked", "Near A", "Far A");
+    const neighbours = (variety: DjSettings["variety"]) =>
+      count(batchArtists(variety, candidates), "Near A");
+    assert.equal(neighbours("low"), 0);
+    assert.equal(neighbours("close"), 3);
+    assert.equal(neighbours("medium"), 5);
+  });
+
+  test("Wide reaches some artists two hops out, fewer than High", () => {
+    const far = Array.from({ length: 10 }, (_, i) => `Far ${i}`);
+    const wideGraph = graphOf({ Picked: ["Near A"], "Near A": far });
+    const candidates = far.flatMap((artist) => [
+      songBy("Picked"),
+      songBy("Near A"),
+      songBy(artist),
+    ]);
+    const twoHops = (variety: DjSettings["variety"]) =>
+      batchArtists(variety, candidates, wideGraph).filter((artist) => far.includes(artist)).length;
+    assert.equal(twoHops("medium"), 0);
+    assert.equal(twoHops("wide"), 3);
+    assert.equal(twoHops("high"), 8);
+  });
+
+  test("Close and Wide fill a short batch from the rest of the next hop first", () => {
+    const artists = batchArtists("close", [
+      ...songsBy(2, "Picked"),
+      ...songsBy(4, "Far A", "Far B"),
+      ...songsBy(6, "Near A"),
+    ]);
+    assert.equal(artists.length, 10);
+    assert.equal(count(artists, "Near A"), 6);
+  });
+
   test("Medium fills a short batch from two hops out before anyone else", () => {
     const artists = batchArtists("medium", [
       ...songsBy(4, "Stranger", "Farther"),

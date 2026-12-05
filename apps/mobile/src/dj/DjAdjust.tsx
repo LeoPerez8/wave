@@ -263,13 +263,10 @@ export function DjAdjustSheet({
             strings.dj.varietySteps[DJ_VARIETIES[Math.round(value) - 1] ?? "medium"]
           }
           onChange={(value) => {
-            const variety = DJ_VARIETIES[Math.round(value) - 1];
-            if (variety)
-              onChange({
-                ...settings,
-                variety,
-                faithfulness: Math.round(value) as 1 | 2 | 3 | 4 | 5,
-              });
+            const step = sliderStep(value);
+            const variety = DJ_VARIETIES[step - 1];
+            if (variety !== undefined && variety !== settings.variety)
+              onChange({ ...settings, variety, faithfulness: step });
           }}
         />
         <Text variant="footnote" tone="secondary" className="px-3 pb-2">

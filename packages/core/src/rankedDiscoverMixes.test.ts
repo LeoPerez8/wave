@@ -178,3 +178,60 @@ test("each seed's songs are ranked a step at a time, not all before the first st
   steps.next();
   assert.ok(scored.length <= 1, `the first step scored ${scored.length} songs`);
 });
+
+test("Artist variety walks the artist graph a step at a time, not all in one step", () => {
+  const near = Array.from({ length: 30 }, (_, n) => `Near ${n}`);
+  const built = artistGraph({
+    catalog: [],
+    pages: [
+      {
+        name: "Portishead",
+        similar: near.map((name) => ({ name, browseId: `UC${name}`, audience: null })),
+      },
+      ...near.map((name) => ({
+        name,
+        similar: [{ name: "Portishead", browseId: "UCPortishead", audience: null }],
+      })),
+    ],
+    plays: [],
+  });
+  let read = 0;
+  const edges = new Map(built.edges);
+  const get = edges.get.bind(edges);
+  edges.get = (key) => {
+    read++;
+    return get(key);
+  };
+  const steps = rankedDiscoverMixesSteps(
+    [
+      {
+        seed: portishead,
+        pages: [{ id: "Portishead", artists: ["Portishead"], songs: run("w", 20, "Near 1") }],
+      },
+    ],
+    { library: { ...library, graph: { ...built, edges } }, known },
+    { faithfulness: 2, popularity: 3 },
+  );
+  let most = 0;
+  for (let before = read; !steps.next().done; before = read) most = Math.max(most, read - before);
+  assert.ok(read > near.length, `the walk read ${read} edge lists`);
+  assert.ok(most <= 1, `a step read ${most} edge lists`);
+});
+
+test("Artist variety orders a radio a step per song", () => {
+  const pages = [
+    { id: "Portishead", artists: ["Portishead"], songs: run("step-", 40, "Portishead") },
+  ];
+  const stepsWith = (graph: ReturnType<typeof artistGraph> | undefined) => {
+    const steps = rankedDiscoverMixesSteps(
+      [{ seed: portishead, pages }],
+      { library: { ...library, ...(graph === undefined ? {} : { graph }) }, known },
+      { faithfulness: 1, popularity: 3 },
+    );
+    let count = 0;
+    while (!steps.next().done) count++;
+    return count;
+  };
+  const empty = artistGraph({ catalog: [], pages: [], plays: [] });
+  assert.ok(stepsWith(empty) - stepsWith(undefined) >= 40);
+});
