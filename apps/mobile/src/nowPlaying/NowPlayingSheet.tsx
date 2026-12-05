@@ -152,16 +152,14 @@ const PLAYER_AREA = { flex: 1, paddingTop: CELL } as const;
 const PlayerPane = memo(function PlayerPane({
   item,
   details,
-  playing,
 }: {
   item: Item;
   details: TrackDetails | null;
-  playing: boolean;
 }) {
   return (
     <RelatedRiseArea style={{ flex: 1 }}>
       <DismissArea style={PLAYER_AREA}>
-        <PlayerView item={item} details={details} playing={playing} />
+        <PlayerView item={item} details={details} />
       </DismissArea>
     </RelatedRiseArea>
   );
@@ -240,10 +238,6 @@ export function NowPlayingSheet() {
   const songSharing = useSongShareShown();
   const lyricSharing = useLyricCardShown();
   const item = useSyncExternalStore(playbackState.subscribe, () => playbackState.get().item);
-  const playing = useSyncExternalStore(
-    playbackState.subscribe,
-    () => playbackState.get().playWhenReady,
-  );
   const trackId = useCurrentTrackId();
   const details = useTrackDetails(trackId);
   const ytSong = usePlayingYtSong(trackId);
@@ -563,7 +557,7 @@ export function NowPlayingSheet() {
                       mode={view === "player" && playerPageInSight ? "visible" : "hidden"}
                       name="Player"
                     >
-                      <PlayerPane item={item} details={details} playing={playing} />
+                      <PlayerPane item={item} details={details} />
                     </Activity>
                   </>
                 )}

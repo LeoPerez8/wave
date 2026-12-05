@@ -1095,9 +1095,6 @@ export const OWN_PRESS: Record<string, Exception> = {
   "chrome/TabBar.tsx#TabFace": {
     reason: "A tab bar control: selected state and the long press that edits the tab bar.",
   },
-  "nowPlaying/CoverPress.tsx#CoverPress": {
-    reason: "Now Playing's cover: a tap plays or pauses, with its own press animation.",
-  },
   "nowPlaying/LyricsView.tsx#SyncedLine": {
     reason:
       "A synced lyric line is the target: a tap seeks to it, a long press opens its Genius annotations.",
