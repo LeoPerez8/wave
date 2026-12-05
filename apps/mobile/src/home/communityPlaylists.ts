@@ -167,16 +167,22 @@ const focus = (enabled: boolean): void => {
 /**
  * What Home's Community playlists shows (Core's `homeCommunityPlaylistsShown`):
  * the kept list of the connected account, none while YT Music is off, signed
- * out or with nothing kept. Each focus of the screen checks whether a read
- * is due.
+ * out or with nothing kept. Reading it asks YouTube Music nothing: the
+ * section's page (#1699) draws it so.
  */
-export const useCommunityPlaylists = (): readonly YtCommunityPlaylist[] => {
+export const useKeptCommunityPlaylists = (): readonly YtCommunityPlaylist[] => {
   const enabled = useYtMusicEnabled();
   const list = kept.useValue();
   const current = reader.useValue();
-  useFocusEffect(useCallback(() => focus(enabled), [enabled]));
   return useMemo(
     () => homeCommunityPlaylistsShown(list, { account: enabled ? current : null }),
     [list, enabled, current],
   );
+};
+
+/** The kept list (`useKeptCommunityPlaylists`); each focus of Home checks whether a read is due. */
+export const useCommunityPlaylists = (): readonly YtCommunityPlaylist[] => {
+  const enabled = useYtMusicEnabled();
+  useFocusEffect(useCallback(() => focus(enabled), [enabled]));
+  return useKeptCommunityPlaylists();
 };
