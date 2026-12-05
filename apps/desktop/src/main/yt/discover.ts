@@ -216,6 +216,8 @@ export const createDiscover = (deps: DiscoverDeps): DiscoverShape => {
         reads,
         { library, known: { known: deps.known, inLibrary, nonD: [] }, profileOf },
         using,
+        undefined,
+        using.level,
       );
       for (const mix of ranked)
         mixes.push({
