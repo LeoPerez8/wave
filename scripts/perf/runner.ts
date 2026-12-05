@@ -533,6 +533,7 @@ export const runPerf = async (
   ): Promise<boolean> => {
     const tag = `${scenario.name}/${variant}#${position.iteration}.${position.index}`;
     if (readOnly) await bringForward();
+    for (const action of step.before ?? []) await unmeasured(action);
     const command = await prepare(step.action);
     let launched: AmStart | null = null;
     let wakeups: Wakeups | null = null;

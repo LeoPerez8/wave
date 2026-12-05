@@ -169,12 +169,12 @@ JavaScript saw that key, not when it was pressed.
 | `tab-first`         | after a fresh launch, the first visit to each of `tabs` but Home (`first`)                   | `route`                   |          5 |
 | `tab-switch`        | ten tab taps cycling through `tabs` (`tab`): warm visits                                     | `route`                   |          3 |
 | `rapid-tabs`        | ten tab taps back to back, measured from the last (`burst`)                                  | `tab.settled` (last tab)  |          5 |
-| `push-settings`     | Home › Settings (`push`), Back (`pop`)                                                       | `route`                   |         10 |
+| `push-settings`     | Home's menu › Settings (`push`, from the menu's Settings), Back (`pop`)                      | `route`                   |         10 |
 | `push-library`      | Library › Albums (`push`), Back (`pop`)                                                      | `route`                   |         10 |
 | `push-tracklist`    | Library › Songs, the whole Library as a Track list, to its first rows (`push`), Back (`pop`) | `songs.rows`, `route`     |         10 |
 | `push-artist`       | Library › Artists › the fixture's artist, to its stats block (`push`), Back (`pop`)          | `artist.stats`, `route`   |         10 |
 | `push-playlist`     | Library › Playlists › the named playlist (`push`), Back (`pop`)                              | `route`                   |         10 |
-| `push-empty`        | Settings › Developer, one row: the empty-screen control (`push`, `pop`)                      | `route`                   |         10 |
+| `push-empty`        | Settings › About Wave › Developer, one row: the empty-screen control (`push`, `pop`)         | `route`                   |         10 |
 | `now-playing`       | mini player (`open`), Close Now Playing (`close`)                                            | `nowPlaying.shown/hidden` |         10 |
 | `now-playing-first` | the first mini player tap after a fresh launch (`open`)                                      | `nowPlaying.shown`        |          5 |
 | `queue`             | Queue in Now Playing (`open`), Queue again (`close`)                                         | `visible` queue           |         10 |

@@ -6,6 +6,7 @@ import { discoverTrackId, homeCardsShown, type QueueContext } from "@wave/core";
 import { useCallback, useMemo } from "react";
 
 import { COVER_ROW_TILE, CoverRow } from "@/catalog/CoverRow";
+import { grid } from "@/catalog/grid";
 import { useChromeInset } from "@/chrome/chrome";
 import { runTrackSwipe } from "@/playback/rowSwipe";
 import type { SongRow } from "@wave/client";
@@ -235,7 +236,7 @@ export function MostPlayedPageRows({ rows }: { rows: readonly MostPlayedRow[] })
       onPlay={(row) => void playPlaylist(rows, places.get(row), context)}
       onMenu={(row, options) => openMixedSongActions(row, options)}
       onSongSwipe={(row, shown) => runMixedSongSwipe(row, shown)}
-      contentContainerStyle={{ paddingBottom: bottomInset }}
+      contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottomInset }}
     />
   );
 }

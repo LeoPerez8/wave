@@ -37,7 +37,8 @@ export function TitledSection({
   const actionLineHeight = CELL * 2 * Math.max(1, fontScale);
   return (
     <View style={{ marginTop: first ? CELL : CELL * 5, gap: CELL * 1.5 }}>
-      <View className="flex-row items-end justify-between" style={{ minHeight: CELL * 2 }}>
+      {/* A button beside the title centres on its line, so a ▷ taller than the line doesn't rise above it. */}
+      <View className="flex-row items-center justify-between" style={{ minHeight: CELL * 2 }}>
         <View className="flex-1 flex-row items-end" style={{ gap: CELL }}>
           <CatalogLine className="shrink">{title}</CatalogLine>
           {status !== undefined && (
