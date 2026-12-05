@@ -87,6 +87,10 @@ export default function LibraryScreen() {
           onLongPress={() => openLibrarySectionActions(section)}
         />
       ))}
+      <EntryRow
+        label={strings.settings.followedArtists}
+        onPress={() => router.push("/settings/followed-artists")}
+      />
       {/* The shelf picked from a long press on the title; None draws nothing and reads nothing. */}
       {shelf !== "none" && <LibraryShelfSection id={shelf} />}
     </LargeTitleScreen>
