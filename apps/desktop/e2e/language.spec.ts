@@ -75,11 +75,11 @@ test("language applies live to Settings, missing album names, tray and native di
     await page.screenshot({ path: test.info().outputPath("language-settings-pt-BR.png") });
     await page.getByRole("button", { name: "Músicas", exact: true }).click();
     await expect(page.getByRole("row", { name: /Untagged Album/ })).toContainText(
-      "Álbum Desconhecido",
+      "Álbum desconhecido",
     );
     await page.screenshot({ path: test.info().outputPath("language-songs-pt-BR.png") });
     await page.getByRole("button", { name: "Álbuns", exact: true }).click();
-    await expect(page.getByRole("grid").getByText("Álbum Desconhecido")).toBeVisible();
+    await expect(page.getByRole("grid").getByText("Álbum desconhecido")).toBeVisible();
     await page.screenshot({ path: test.info().outputPath("language-albums-pt-BR.png") });
     await page.getByRole("button", { name: "Músicas", exact: true }).click();
     // Capture the real Electron menu/dialog boundaries without leaving a modal open in CI.

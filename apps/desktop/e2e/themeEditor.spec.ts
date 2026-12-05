@@ -29,7 +29,7 @@ test("Appearance edits the theme: backgrounds, custom and saved colours, Reset, 
     await page.getByRole("button", { name: "Appearance", exact: true }).click();
     const appearance = page.getByRole("combobox", { name: "Appearance" });
     const row = (name: string) => page.getByRole("radiogroup", { name, exact: true });
-    const reset = page.getByRole("button", { name: "Reset to defaults", exact: true });
+    const reset = page.getByRole("button", { name: "Restore Defaults", exact: true });
     await expect(reset).toBeDisabled();
 
     // A background applies at once in the mode it belongs to, and stays out of the other.
