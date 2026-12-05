@@ -24,6 +24,7 @@ describe("the playing song's card entries", () => {
       playingSongCard({
         actions: ALL,
         slots: ["lyrics", "addToPlaylist", "download", "shuffle", "repeat", null, null],
+        downloadKind: "download",
       }).map(({ action }) => action),
       ["magicQueue", "goToArtist", "goToAlbum", "share", "editSong", "dislike", "delete"],
     );
@@ -31,17 +32,100 @@ describe("the playing song's card entries", () => {
 
   test("shows every applicable entry in order when all slots are empty", () => {
     assert.deepEqual(
-      playingSongCard({ actions: ALL, slots: [null, null, null, null, null, null, null] }).map(
-        ({ action }) => action,
-      ),
+      playingSongCard({
+        actions: ALL,
+        slots: [null, null, null, null, null, null, null],
+        downloadKind: "download",
+      }).map(({ action }) => action),
       [...ALL],
     );
+  });
+
+  test("keeps every other playing-song action after Edit Song in its source order", () => {
+    assert.deepEqual(
+      playingSongCard({
+        actions: [
+          "sleepTimer",
+          "related",
+          "queue",
+          "favorite",
+          "playNext",
+          "addToQueue",
+          "addToPlaylist",
+          "removeFromPlaylist",
+          "lyrics",
+          "shuffle",
+          "repeat",
+          "download",
+          "goToArtist",
+          "goToAlbum",
+          "share",
+          "editSong",
+          "removeFromLibrary",
+          "cancelDownload",
+          "retryDownload",
+          "retryFailed",
+          "dislike",
+          "delete",
+        ],
+        slots: [null, null, null, null, null, null, null],
+        downloadKind: "download",
+      }).map(({ action }) => action),
+      [
+        "addToPlaylist",
+        "lyrics",
+        "shuffle",
+        "repeat",
+        "download",
+        "goToArtist",
+        "goToAlbum",
+        "share",
+        "editSong",
+        "removeFromPlaylist",
+        "removeFromLibrary",
+        "cancelDownload",
+        "retryDownload",
+        "retryFailed",
+        "dislike",
+        "delete",
+      ],
+    );
+  });
+
+  test("offers Download only when the Now Playing button would download or retry", () => {
+    const actions = [...ALL];
+    assert.equal(
+      playingSongCard({
+        actions,
+        slots: [null, null, null, null, null, null, null],
+        downloadKind: "download",
+      }).some(({ action }) => action === "download"),
+      true,
+    );
+    assert.equal(
+      playingSongCard({
+        actions,
+        slots: [null, null, null, null, null, null, null],
+        downloadKind: "failed",
+      }).some(({ action }) => action === "download"),
+      true,
+    );
+    for (const downloadKind of ["waiting", "progress", "downloaded"] as const)
+      assert.equal(
+        playingSongCard({
+          actions,
+          slots: [null, null, null, null, null, null, null],
+          downloadKind,
+        }).some(({ action }) => action === "download"),
+        false,
+      );
   });
 
   test("checks action availability before hiding an action held by a slot", () => {
     const plan = playingSongCard({
       actions: ALL,
       slots: ["magicQueue", null, null, null, null, null, null],
+      downloadKind: "download",
     });
     assert.equal(
       plan.some(({ action }) => action === "magicQueue"),
@@ -63,6 +147,7 @@ describe("the playing song's card entries", () => {
       playingSongCard({
         actions: ALL,
         slots: ["magicQueue", "goToArtist", "goToAlbum", "delete", null, null, null],
+        downloadKind: "download",
       }).map(({ action }) => action),
       ["addToPlaylist", "lyrics", "shuffle", "repeat", "download", "share", "editSong", "dislike"],
     );
@@ -73,6 +158,7 @@ describe("the playing song's card entries", () => {
       playingSongCard({
         actions: ALL,
         slots: [null, null, null, null, null, null, null],
+        downloadKind: "download",
         shuffle: true,
         repeat: "one",
       }).slice(3, 5),

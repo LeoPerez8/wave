@@ -1,4 +1,9 @@
-import { playingSongCard, type NowPlayingSlot, type PlayingSongCardRepeat } from "@wave/core";
+import {
+  playingSongCard,
+  type NowPlayingSlot,
+  type PlayingSongCardDownloadKind,
+  type PlayingSongCardRepeat,
+} from "@wave/core";
 
 import type { MenuChoice } from "@/overlay/MenuChoices";
 import type { ActionEntry } from "./itemActions";
@@ -6,7 +11,7 @@ import type { ActionEntry } from "./itemActions";
 export interface PlayingSongCardRowsOptions {
   readonly actions: readonly ActionEntry[];
   readonly slots: readonly NowPlayingSlot[];
-  readonly streamed: boolean;
+  readonly downloadKind: PlayingSongCardDownloadKind;
   readonly shuffle: boolean;
   readonly repeat: PlayingSongCardRepeat;
   readonly labels: {
@@ -25,7 +30,7 @@ export interface PlayingSongCardRowsOptions {
 export const playingSongCardRows = ({
   actions,
   slots,
-  streamed,
+  downloadKind,
   shuffle,
   repeat,
   labels,
@@ -36,13 +41,13 @@ export const playingSongCardRows = ({
 }: PlayingSongCardRowsOptions): readonly MenuChoice[] => {
   const available = [
     ...actions.map(({ action }) => (action === "removeDislike" ? "dislike" : action)),
-    ...(streamed ? [] : ["lyrics"]),
+    "lyrics",
     "shuffle",
     "repeat",
     "download",
   ];
   const byAction = new Map(actions.map((entry) => [entry.action, entry]));
-  const plan = playingSongCard({ actions: available, slots, shuffle, repeat });
+  const plan = playingSongCard({ actions: available, slots, shuffle, repeat, downloadKind });
 
   return plan.flatMap(({ action }): MenuChoice[] => {
     if (action === "lyrics") return [{ action, label: labels.lyrics, onPress: toggleLyrics }];

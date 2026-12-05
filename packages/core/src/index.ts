@@ -2705,6 +2705,7 @@ export type { LyricsToSave } from "./onlineLyrics.ts";
 export { playingSongCard } from "./playingSongCard.ts";
 export type {
   PlayingSongCardAction,
+  PlayingSongCardDownloadKind,
   PlayingSongCardEntry,
   PlayingSongCardOptions,
   PlayingSongCardRepeat,

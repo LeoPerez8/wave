@@ -10,6 +10,16 @@ export const openPlayingLyrics = (): void => {
   openNowPlaying();
 };
 
+/** A Lyrics request from Queue must reveal the player page before switching its view. */
+export const showPlayingLyrics = (
+  screen: "player" | "queue" | "related",
+  showPlayer: () => void,
+  toggleLyrics: () => void,
+): void => {
+  if (screen === "queue") showPlayer();
+  toggleLyrics();
+};
+
 /** Connects the sheet's Lyrics toggle to the playing song card. */
 export const onPlayingLyricsRequested = (listener: () => void): (() => void) => {
   listeners.add(listener);
