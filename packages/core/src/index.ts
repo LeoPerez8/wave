@@ -834,16 +834,25 @@ export type { GlassLevelSetting, GlassSettings } from "./glassSettings.ts";
 export {
   LOOK_NAME_MAX,
   checkLookName,
+  checkedLook,
   lookIconSwitch,
   lookMatches,
+  lookSaveOffer,
   lookSnapshot,
   lookStoredSettings,
   readLookRows,
   readLookSnapshot,
+  updatedLook,
   writeLookRows,
   writeLookSnapshot,
 } from "./looks.ts";
-export type { LookNameCheck, LookRow, LookSnapshot, StoredAppearance } from "./looks.ts";
+export type {
+  LookNameCheck,
+  LookRow,
+  LookSaveOffer,
+  LookSnapshot,
+  StoredAppearance,
+} from "./looks.ts";
 export {
   GLASS_PROBES,
   GLASS_PROBE_EXTRA,
