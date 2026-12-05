@@ -7,13 +7,14 @@ import IconRepeatOnce from "@tabler/icons-react-native/IconRepeatOnce";
 import IconShare3 from "@tabler/icons-react-native/IconShare3";
 import type { NowPlayingAction, NowPlayingSlot } from "@wave/core";
 import { ICON, RADIUS } from "@wave/core";
-import { useCallback, type ComponentType } from "react";
+import { useCallback, useMemo, type ComponentType } from "react";
 import { View, type AccessibilityActionEvent } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle } from "react-native-reanimated";
 
 import { CELL } from "@/catalog/grid";
 import { IconButton } from "@/components/IconButton";
+import { menuLongPress } from "@/motion/menuLongPress";
 import type { Measurable } from "@/motion/measureRect";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import { ACTION_ICONS } from "@/playback/actionIcons";
@@ -24,7 +25,7 @@ import { useThemeColor } from "@/theme/useThemeColor";
 
 import { openChangeSlotMenu, slotEdit, type SlotChange } from "./ChangeSlotMenu";
 import { repeatLabel } from "./QueueView";
-import { useShuffleControl } from "./ShuffleMenu";
+import { openShuffleMenu, useShuffleControl } from "./ShuffleMenu";
 import { SLOT_ICONS } from "./slotIcons";
 import { SleepTimerButton } from "./SleepTimer";
 import { AddToPlaylistButton, DeleteButton, DislikeButton, DownloadButton } from "./SongButtons";
@@ -85,17 +86,34 @@ export interface SlotContext {
   readonly runSongMenu: (action: SongMenuSlotAction) => void;
 }
 
-/** Shuffle: teal while on, with the icon and name of the chosen kind of shuffle. */
-function ShuffleSlot({ change }: { change: SlotChange }) {
-  const { icon, label } = useShuffleControl();
+/**
+ * Shuffle: teal while on, with the icon and name of the chosen kind of shuffle.
+ * Unlike the other slots, its long press opens the shuffle card, which ends
+ * with Edit Buttons (#1809); screen readers get Shuffle Kind and Edit Buttons.
+ */
+function ShuffleSlot({ edit }: { edit: () => void }) {
+  const { strings } = useLocalisation();
+  const { icon, label, accessibilityHint } = useShuffleControl();
   const on = useQueueShuffle();
+  const kinds = useMemo(() => menuLongPress(() => openShuffleMenu(edit)), [edit]);
   return (
-    <ViewToggle
+    <IconButton
       icon={icon}
       label={label}
-      on={on}
+      accessibilityRole="switch"
+      accessibilityState={{ checked: on }}
+      accessibilityHint={accessibilityHint}
       onPress={() => void toggleShuffle()}
-      change={change}
+      tone={on ? "accent" : "secondary"}
+      onLongPress={kinds}
+      accessibilityActions={[
+        { name: "shuffleKind", label: strings.playbackText.shuffleKind },
+        { name: "editButtons", label: strings.playbackText.editButtons },
+      ]}
+      onAccessibilityAction={({ nativeEvent: { actionName } }: AccessibilityActionEvent) => {
+        if (actionName === "shuffleKind") openShuffleMenu(edit);
+        if (actionName === "editButtons") edit();
+      }}
     />
   );
 }
@@ -197,7 +215,7 @@ export function SlotButton({
     case "download":
       return <DownloadButton trackId={context.trackId} ytSong={context.ytSong} change={change} />;
     case "shuffle":
-      return <ShuffleSlot change={change} />;
+      return <ShuffleSlot edit={context.edit} />;
     case "repeat":
       return <RepeatSlot change={change} />;
     case "share":
