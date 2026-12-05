@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { discoverMixesOfRadios, mixKnownSongs, type DiscoverMix } from "./index.ts";
+import {
+  blendDiscoverMix,
+  discoverMixesOfRadios,
+  mixKnownSongs,
+  type DiscoverMix,
+} from "./index.ts";
 
 const yt = (videoId: string, artist = "Someone New", title = `Song ${videoId}`) => ({
   videoId,
@@ -130,5 +135,55 @@ describe("Mixes from radios read at once", () => {
       "m6",
       "m7",
     ]);
+  });
+
+  test("at level 3, two mixes each reserve their familiar share from shared Library songs", () => {
+    const shared = Array.from({ length: 8 }, (_, index) => ({
+      id: index + 1,
+      title: `Library song ${index + 1}`,
+      artist: "Portishead, Tricky",
+      artistIds: [1, 2],
+      durationMs: 200_000,
+      addedAt: index,
+    }));
+    const artists = [
+      { id: 1, name: "Portishead" },
+      { id: 2, name: "Tricky" },
+    ];
+    const library = { artists, songs: shared };
+    const known = mixKnownSongs({
+      library: shared,
+      playedRecordingKeys: [],
+      streamed: [],
+      playlisted: [],
+    });
+    const mixes = discoverMixesOfRadios(
+      [
+        { seed: portishead, radio: run("first", 1, 10, "Portishead") },
+        { seed: tricky, radio: run("second", 1, 10, "Tricky") },
+      ],
+      { known, library, level: 3 },
+    );
+    assert.deepEqual(
+      mixes.map((mix) => mix.familiar?.length),
+      [8, 4],
+    );
+    assert.deepEqual(
+      mixes.map((mix) =>
+        mix.familiar?.slice(0, 4).map((song) => (song.source === "library" ? song.track.id : null)),
+      ),
+      [
+        [8, 7, 6, 5],
+        [4, 3, 2, 1],
+      ],
+    );
+    assert.deepEqual(
+      mixes.map(
+        (mix) =>
+          blendDiscoverMix(mix, { level: 3 }).songs.filter((song) => song.source === "library")
+            .length,
+      ),
+      [4, 4],
+    );
   });
 });

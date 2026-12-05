@@ -60,9 +60,11 @@ export const stubDiscover = async (app: ElectronApplication) =>
   app.evaluateHandle(({ ipcMain, net }, fixture) => {
     const played: [string, number][] = [];
     ipcMain.removeHandler("discover.mixes");
-    ipcMain.handle("discover.mixes", () =>
-      net.isOnline() ? fixture : { status: "offline", mixes: [] },
-    );
+    ipcMain.handle("discover.mixes", () => {
+      const reads = (globalThis as { discoverReads?: { mixes: number } }).discoverReads;
+      if (reads) reads.mixes++;
+      return net.isOnline() ? fixture : { status: "offline", mixes: [] };
+    });
     ipcMain.removeHandler("discover.playMix");
     ipcMain.handle("discover.playMix", (_, id: string, index: number) => {
       played.push([id, index]);

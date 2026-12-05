@@ -1,7 +1,7 @@
 import { en, type Catalogue } from "./catalogueEn.ts";
 import { artistPhotoName } from "./artistPhoto.ts";
 import type { DislikedSongs } from "./dislikes.ts";
-import { DISCOVER_MIX_LEVELS, type DiscoverMixLevel } from "./discoverMixLevels.ts";
+import type { DiscoverMixLevel } from "./discoverMixLevels.ts";
 import type { DiscoverRadioSong } from "./discoverMixes.ts";
 import {
   djMixSliders,
@@ -27,7 +27,7 @@ import { MAGIC_SKIP_MS } from "./tasteProfile.ts";
 import { drawSeedSongs } from "./seedSongDraw.ts";
 import { type RandomSource } from "./weightedPick.ts";
 import type { MixedSong } from "./ytDiscover.ts";
-import { parseTrackId, recordingMatches, ytTrackId, type YtSong } from "./ytMusic.ts";
+import { recordingMatches, ytTrackId, type YtSong } from "./ytMusic.ts";
 
 /**
  * An artist as the Magic Queue tells them apart, the same for the Library's
@@ -269,7 +269,7 @@ export interface MagicSession {
   readonly batches: number;
   /**
    * The share of each batch YouTube Music's candidates get (the Library's is
-   * the rest): its level's (`magicQueueShare`) at the start, always between 0.2 and 1.
+   * the rest): its level's (`magicQueueShare`) at the start, between 0 and 1.
    */
   readonly ytShare: number;
   /** The artists whose YouTube Music radios it draws on (`magicRadioArtists`); none without. */
@@ -357,26 +357,24 @@ export const MAGIC_QUEUE_CONTEXT = "magic";
 
 /** YouTube Music's share of a batch: where it starts without a level, and how far it can go either way. */
 const YT_SHARE_START = 0.5;
-const YT_SHARE_MIN = 0.2;
+const YT_SHARE_MIN = 0;
 const YT_SHARE_MAX = 1;
 
 const clampShare = (share: number): number => Math.min(YT_SHARE_MAX, Math.max(YT_SHARE_MIN, share));
 
 /**
  * The YouTube Music share a Magic Queue starts at for Discover's new-music
- * [level], on the mixes' scale (`DISCOVER_MIX_LEVELS`): from 20% at level 1
- * to 100% at level 5 (All new), 60% at level 3 (the default). Signals then
- * move it within those bounds.
+ * [level], on the mixes' scale (`DISCOVER_MIX_LEVELS`): from 0% at level 0
+ * to 100% at level 5 (All new), 60% at level 3 (the default).
  */
-export const magicQueueShare = (level: DiscoverMixLevel): number =>
-  (level * YT_SHARE_MAX) / DISCOVER_MIX_LEVELS.length;
+export const magicQueueShare = (level: DiscoverMixLevel): number => (level * YT_SHARE_MAX) / 5;
 
 /**
  * Starts a Magic Queue from [seed], whose songs are [seedSongs] (the song
  * itself for a song seed): it plays that song, or a random one of the
  * seed's otherwise. Its YouTube Music radio grows from [radio] (none
  * without). YouTube Music's share of a batch starts at [ytShare]
- * (`magicQueueShare`, kept within 20-100%), half without. [plainPlay] marks
+ * (`magicQueueShare`, kept within 0-100%), half without. [plainPlay] marks
  * a session a plain play of the song began (`MagicSession.plainPlay`). Null
  * when the seed has no songs.
  */
@@ -732,14 +730,6 @@ export interface MagicSignal {
   readonly radio?: MagicSongRadioSeed;
 }
 
-/** How a YouTube Music song's signal moves YouTube Music's share of a batch; others leave it. */
-const YT_SHARE_MOVE: { readonly [K in MagicSignalKind]?: number } = {
-  favorite: 0.1,
-  download: 0.05,
-  skip: -0.1,
-  removed: -0.1,
-};
-
 /** A downloaded Library track and its streamed recording share one radio. */
 const sameRadio = (a: MagicSongRadioSeed, b: MagicSongRadioSeed): boolean =>
   a.id === b.id ||
@@ -753,14 +743,13 @@ const sameRadio = (a: MagicSongRadioSeed, b: MagicSongRadioSeed): boolean =>
 
 /**
  * Records a ranking signal and marks its song used. Positive actions can add
- * a radio; streamed favorites, downloads and skips adjust New music's share.
+ * a radio; signals never change New music's share.
  * Legacy affinity and exclusion fields are ignored when old sessions load.
  */
 export const magicSignal = (
   learning: MagicSession,
   { kind, song, radio }: MagicSignal,
 ): MagicSession => {
-  const move = parseTrackId(song.trackId)?.kind === "yt" ? (YT_SHARE_MOVE[kind] ?? 0) : 0;
   const session = {
     ...learning,
     ...(radio !== undefined &&
@@ -772,7 +761,6 @@ export const magicSignal = (
       ? { likedRadios: [...(learning.likedRadios ?? []), radio] }
       : {}),
     radioSignals: [...(learning.radioSignals ?? []), { kind, song }],
-    ytShare: move === 0 ? learning.ytShare : clampShare(learning.ytShare + move),
   };
   const used = session.used.includes(song.trackId) ? session.used : [...session.used, song.trackId];
   return { ...session, used };

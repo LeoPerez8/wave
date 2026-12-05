@@ -1,18 +1,17 @@
 import { en } from "./catalogueEn.ts";
 /**
  * The sliders of a Home section's level card (docs/spec.md, "Artist mixes",
- * Magic Queue section): beside the new-music level (`DISCOVER_MIX_LEVELS`),
- * Genre faithfulness and Popularity tune the shared radio ranking for the
- * section's mixes, or for every Magic Queue. Each is five steps, the middle
- * one the default, which ranks as the engine does without sliders. Core
+ * Magic Queue section): beside the six-step new-music level, Artist variety
+ * (the genre faithfulness rule underneath) and Popularity tune the shared
+ * radio ranking for the section's mixes or every Magic Queue. Each ranking
+ * slider is five steps, with the middle one default. Core
  * says what each step does to the engine and how a section keeps them.
  */
 
-import type { DiscoverMixLevel } from "./discoverMixLevels.ts";
 import { readStoredRecord } from "./storedJson.ts";
 
 /** A slider's step, from its left end (1) to its right one (5): the new-music level's steps too. */
-export type MixSliderStep = DiscoverMixLevel;
+export type MixSliderStep = 1 | 2 | 3 | 4 | 5;
 
 /** A section's two engine sliders. */
 export interface MixSliders {

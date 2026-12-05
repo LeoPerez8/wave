@@ -41,7 +41,7 @@ const library = (played: number, fresh: number): MagicQueuePagesPool => ({
 const unplayed = (pool: MagicQueuePagesPool, page: readonly MagicQueueSeedId[]): number =>
   page.filter((id) => !(pool.played?.has(id) ?? false)).length;
 
-const draw = (level: 1 | 2 | 3 | 4 | 5, popularity: 1 | 2 | 3 | 4 | 5 = 3, seed = 1) => ({
+const draw = (level: 0 | 1 | 2 | 3 | 4 | 5, popularity: 1 | 2 | 3 | 4 | 5 = 3, seed = 1) => ({
   level,
   popularity,
   random: seeded(seed),
@@ -59,18 +59,36 @@ describe("magicQueuePages", () => {
     assert.equal(new Set(pages.flat()).size, 27);
   });
 
-  test("each page's never-played share follows New music, 20% to 100%", () => {
+  test("each page's never-played share follows New music, 0% to 100%", () => {
     const pool = library(40, 40);
-    const shares = ([1, 2, 3, 4, 5] as const).map((level) =>
+    const shares = ([0, 1, 2, 3, 4, 5] as const).map((level) =>
       magicQueuePages(pool, draw(level)).map((page) => unplayed(pool, page)),
     );
     assert.deepEqual(shares, [
+      [0, 0, 0],
       [2, 2, 2],
       [4, 4, 4],
       [5, 5, 5],
       [7, 7, 7],
       [9, 9, 9],
     ]);
+  });
+
+  test("at 0%, known songs fill first and new songs only make up a shortfall", () => {
+    const enoughKnown = library(30, 0);
+    assert.deepEqual(
+      magicQueuePages(enoughKnown, draw(0)).map((page) => unplayed(enoughKnown, page)),
+      [0, 0, 0],
+    );
+    const fewKnown = library(3, 20);
+    assert.deepEqual(
+      magicQueuePages(fewKnown, draw(0)).map((page) => [page.length, unplayed(fewKnown, page)]),
+      [
+        [9, 6],
+        [9, 9],
+        [5, 5],
+      ],
+    );
   });
 
   test("when the never-played or the played songs run short, the others fill the page", () => {

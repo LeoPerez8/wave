@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { YtAlbumSong } from "@wave/core";
+import { artistGraph, type YtAlbumSong } from "@wave/core";
 import { createDiscover, type DiscoverDeps } from "./discover.ts";
 import type { YtRadioRead } from "./ytPages.ts";
 
@@ -250,4 +250,54 @@ test("a mix's page lists its Library songs among its new ones, a song downloaded
   assert.ok(!placed.some((found) => found.source === "library" && found.track === familiar[0]));
 
   assert.equal(discover.placed("artist:gone"), undefined);
+});
+
+test("Artist variety orders an Artist mix by the artist graph, as on the phone (#1753)", async () => {
+  // Daft Punk's radio: a stranger, a neighbour and Daft Punk in turn.
+  const artists = ["Stranger", "Thomas Bangalter", "Daft Punk"];
+  const songs = Array.from({ length: 12 }, (_, n) =>
+    song(`mix${String(n).padStart(8, "0")}`, `${artists[n % 3]}${n % 3 === 2 ? "" : ` ${n}`}`),
+  );
+  const graph = artistGraph({
+    catalog: [],
+    pages: [
+      {
+        name: "Daft Punk",
+        similar: songs
+          .filter((_, n) => n % 3 === 1)
+          .map((found) => ({
+            name: found.artists[0]!,
+            browseId: `UC${found.videoId}`,
+            audience: null,
+          })),
+      },
+    ],
+    plays: [],
+  });
+  const mixOf = async (withGraph: boolean, faithfulness: 1 | 5) => {
+    const { discover } = setup({
+      played: () => [{ id: 1, name: "Daft Punk", countedPlays: 40 }],
+      pages: {
+        findArtist: async () => ({ status: "ok", browseId: "UCDaftPunk" }),
+        artistRadio: async () => ({ status: "ok", songs, continuation: null }),
+      },
+      ...(withGraph ? { graph: () => graph } : {}),
+    });
+    discover.setSettings({ level: 5, faithfulness, popularity: 3 });
+    const mix = (await discover.mixes()).mixes[0]!;
+    return mix.songs.map((found) =>
+      found.source === "stream" ? found.song.artists[0]!.split(" ")[0] : "library",
+    );
+  };
+  // Same artists: Daft Punk's own songs first, then its neighbours', strangers last.
+  const close = await mixOf(true, 1);
+  const firstNeighbour = close.indexOf("Thomas");
+  assert.ok(firstNeighbour > 0 && close.includes("Stranger"), close.join());
+  assert.ok(
+    close.slice(0, firstNeighbour).every((artist) => artist === "Daft"),
+    close.join(),
+  );
+  assert.ok(close.lastIndexOf("Thomas") < close.indexOf("Stranger"), close.join());
+  // Without a graph the mix keeps the radio's order whatever the step.
+  assert.notDeepEqual(await mixOf(false, 1), close);
 });

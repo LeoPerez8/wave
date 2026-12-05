@@ -50,7 +50,8 @@ test("Home lists local shelves and counted rankings in the phone's order", async
     [
       "new-releases",
       "upcoming-shows",
-      "discover",
+      "magic-queue",
+      "artist-mixes",
       "recently-added",
       "recently-played",
       "most-played",
@@ -182,7 +183,7 @@ test("See all reads Recently Added and Recently Played past the shelf's 12 album
   assert.equal(played[0]?.title, "Album 0");
 });
 
-test("In your orbit follows Discover with the artists played in the last 14 days", async () => {
+test("In your orbit follows Artist mixes with the artists played in the last 14 days", async () => {
   const db = await openTestDatabase();
   const drake = addTrack(db, { title: "Road", album: "Pink Moon", artist: "Nick Drake" });
   const young = addTrack(db, { title: "Harvest", album: "Harvest", artist: "Neil Young" });
@@ -209,7 +210,7 @@ test("In your orbit follows Discover with the artists played in the last 14 days
     });
   const home = readHome(db, null);
   const ids = home.items.map((s) => s.id);
-  assert.equal(ids[ids.indexOf("discover") + 1], "in-your-orbit");
+  assert.equal(ids[ids.indexOf("artist-mixes") + 1], "in-your-orbit");
   const orbit = home.items.find((s) => s.id === "in-your-orbit")!;
   assert.equal(orbit.kind, "artist");
   assert.deepEqual(

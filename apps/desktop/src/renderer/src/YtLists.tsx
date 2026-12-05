@@ -31,6 +31,33 @@ export function YtQuiet({
   );
 }
 
+/**
+ * A song row's cells under the list's columns: [picture], its title, artist, album, an empty
+ * star column and its length.
+ */
+export function YtRowCells({
+  row,
+  picture,
+}: {
+  readonly row: Pick<BrowseRow, "title" | "artist" | "album" | "durationMs">;
+  readonly picture: ReactNode;
+}) {
+  return (
+    <>
+      <span className="title-cell">
+        <span className="row-picture">{picture}</span>
+        <span className="truncate">{row.title}</span>
+      </span>
+      <span className="truncate secondary">{artistName(row.artist)}</span>
+      <span className="album-column truncate secondary">{albumName(row.album)}</span>
+      <span className="star-column" />
+      <span className="time-column secondary">
+        {row.durationMs > 0 ? time(row.durationMs) : ""}
+      </span>
+    </>
+  );
+}
+
 /** Song rows: a click selects, a double click or Enter plays; [accessory] sits on the right. */
 export function YtSongList({
   songs,
@@ -79,27 +106,23 @@ export function YtSongList({
               }
             }}
           >
-            <span className="title-cell">
-              <span className="row-picture">
-                {numbered ? (
-                  <span className="track-number">{row.trackNumber}</span>
-                ) : index < ranked ? (
-                  <span className="row-rank secondary">{index + 1}</span>
-                ) : (
-                  <Artwork hash={row.artworkHash} url={row.artworkUrl} />
-                )}
-                <span className="row-play">
-                  <Icon name="play" size={16} />
-                </span>
-              </span>
-              <span className="truncate">{row.title}</span>
-            </span>
-            <span className="truncate secondary">{artistName(row.artist)}</span>
-            <span className="album-column truncate secondary">{albumName(row.album)}</span>
-            <span className="star-column" />
-            <span className="time-column secondary">
-              {row.durationMs > 0 ? time(row.durationMs) : ""}
-            </span>
+            <YtRowCells
+              row={row}
+              picture={
+                <>
+                  {numbered ? (
+                    <span className="track-number">{row.trackNumber}</span>
+                  ) : index < ranked ? (
+                    <span className="row-rank secondary">{index + 1}</span>
+                  ) : (
+                    <Artwork hash={row.artworkHash} url={row.artworkUrl} />
+                  )}
+                  <span className="row-play">
+                    <Icon name="play" size={16} />
+                  </span>
+                </>
+              }
+            />
           </button>
           {accessory?.(row)}
         </div>
@@ -127,7 +150,7 @@ export function Shelf({
   title,
   items,
   artists = false,
-  nested = false,
+  hideTitle = false,
   onOpen,
   onMenu,
   onSeeAll,
@@ -136,8 +159,11 @@ export function Shelf({
   readonly title: string;
   readonly items: readonly TileItem[];
   readonly artists?: boolean;
-  /** Its title is a level lower: a row of a section with its own title (Home's Discover). */
-  readonly nested?: boolean;
+  /**
+   * The section around it already names the row with its heading (Home's Magic Queue and Artist
+   * mixes): the shelf shows no heading and isn't a region of its own.
+   */
+  readonly hideTitle?: boolean;
   readonly onOpen: (index: number) => void;
   readonly onMenu?: (index: number, at: { readonly x: number; readonly y: number }) => void;
   /** Its heading's See all, opening the whole list (Home's shelves). */
@@ -147,19 +173,18 @@ export function Shelf({
 }) {
   const states = useSongStates(items.flatMap((item) => (item.song ? [item.song.id] : [])));
   if (items.length === 0) return null;
-  const Heading = nested ? "h3" : "h2";
   const marks = items.map((item) =>
     item.song ? songRowMark(item.song, states.get(item.song.id)) : undefined,
   );
   return (
-    <section className="shelf" aria-label={title}>
-      {onSeeAll ? (
+    <section className="shelf" aria-label={hideTitle ? undefined : title}>
+      {hideTitle ? null : onSeeAll ? (
         <div className="stats-section-heading">
-          <Heading>{title}</Heading>
+          <h2>{title}</h2>
           <button onClick={onSeeAll}>{text.home.seeAll}</button>
         </div>
       ) : (
-        <Heading>{title}</Heading>
+        <h2>{title}</h2>
       )}
       <div className="shelf-row" role="list">
         {items.map((item, index) => (

@@ -135,7 +135,10 @@ test("a Discover mix opens its page from Home and Discover, plays, shuffles, dow
     await page.reload();
 
     const home = page.getByTestId("home");
-    const discover = home.getByRole("region", { name: text.home.sections.discover, exact: true });
+    const discover = home.getByRole("region", {
+      name: text.discover.rows["artist-mixes"],
+      exact: true,
+    });
     const title = text.discover.mixTitle("Fixture Artist");
     // The tile's play glyph shows on hover, plays the mix and stays on Home.
     await discover.getByRole("button", { name: `${title}, ` }).hover();

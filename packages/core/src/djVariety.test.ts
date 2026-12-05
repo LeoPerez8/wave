@@ -12,6 +12,7 @@ import {
   djVarietyCandidates,
   djVarietyMoodPools,
   magicDjFirstSong,
+  magicVarietySession,
   magicArtistKey,
   magicSignal,
   parseMagicSession,
@@ -102,7 +103,7 @@ const count = (artists: readonly string[], name: string): number =>
 
 describe("Artist variety in a DJ session", () => {
   test("offers Low, Medium and High, in that order", () => {
-    assert.deepEqual(DJ_VARIETIES, ["low", "medium", "high"]);
+    assert.deepEqual(DJ_VARIETIES, ["low", "close", "medium", "wide", "high"]);
   });
 
   test("Low keeps a batch to the selected artists", () => {
@@ -135,6 +136,40 @@ describe("Artist variety in a DJ session", () => {
     assert.deepEqual(new Set(artists), new Set(["Picked", "Near A", "Near B"]));
     // Ranked ahead of Picked's songs, a neighbour's are not a fill: they're in at once.
     assert.equal(artists[0], "Near A");
+  });
+
+  test("Close reaches some direct neighbours, fewer than Medium", () => {
+    const candidates = songsBy(12, "Picked", "Near A", "Far A");
+    const neighbours = (variety: DjSettings["variety"]) =>
+      count(batchArtists(variety, candidates), "Near A");
+    assert.equal(neighbours("low"), 0);
+    assert.equal(neighbours("close"), 3);
+    assert.equal(neighbours("medium"), 5);
+  });
+
+  test("Wide reaches some artists two hops out, fewer than High", () => {
+    const far = Array.from({ length: 10 }, (_, i) => `Far ${i}`);
+    const wideGraph = graphOf({ Picked: ["Near A"], "Near A": far });
+    const candidates = far.flatMap((artist) => [
+      songBy("Picked"),
+      songBy("Near A"),
+      songBy(artist),
+    ]);
+    const twoHops = (variety: DjSettings["variety"]) =>
+      batchArtists(variety, candidates, wideGraph).filter((artist) => far.includes(artist)).length;
+    assert.equal(twoHops("medium"), 0);
+    assert.equal(twoHops("wide"), 3);
+    assert.equal(twoHops("high"), 8);
+  });
+
+  test("Close and Wide fill a short batch from the rest of the next hop first", () => {
+    const artists = batchArtists("close", [
+      ...songsBy(2, "Picked"),
+      ...songsBy(4, "Far A", "Far B"),
+      ...songsBy(6, "Near A"),
+    ]);
+    assert.equal(artists.length, 10);
+    assert.equal(count(artists, "Near A"), 6);
   });
 
   test("Medium fills a short batch from two hops out before anyone else", () => {
@@ -463,7 +498,13 @@ describe("New music in a DJ session", () => {
     const pt = catalogueOf("pt-BR").dj;
     assert.equal(pt.adjust, "Ajustar");
     assert.equal(pt.artistVariety, "Variedade de artistas");
-    assert.deepEqual(pt.varietySteps, { low: "Baixa", medium: "Média", high: "Alta" });
+    assert.deepEqual(pt.varietySteps, {
+      low: "Mesmos artistas",
+      close: "Próximos",
+      medium: "Equilibrado",
+      wide: "Amplo",
+      high: "Explorar",
+    });
   });
 
   test("sets the New music share the session starts at", () => {
@@ -473,16 +514,14 @@ describe("New music in a DJ session", () => {
     );
   });
 
-  test("signals still move the share, within 20% and 100%", () => {
+  test("signals leave the selected New music share unchanged", () => {
     const streamed = songBy("Near A");
-    const skipped = (from: DjSettings["newMusic"]) =>
-      magicSignal(session({ newMusic: from }), { kind: "skip", song: streamed }).ytShare;
-    const starred = (from: DjSettings["newMusic"]) =>
-      magicSignal(session({ newMusic: from }), { kind: "favorite", song: streamed }).ytShare;
-    assert.equal(skipped(1), 0.2);
-    assert.equal(skipped(3), 0.5);
-    assert.equal(starred(3), 0.7);
-    assert.equal(starred(5), 1);
+    for (const newMusic of [1, 3, 5] as const) {
+      const started = session({ newMusic });
+      for (const kind of ["skip", "removed", "favorite", "download"] as const) {
+        assert.equal(magicSignal(started, { kind, song: streamed }).ytShare, started.ytShare);
+      }
+    }
   });
 
   test("the choices are saved with the session and read back after a restart", () => {
@@ -601,5 +640,25 @@ describe("the first song of a DJ queue from a radio", () => {
       }),
       null,
     );
+  });
+});
+
+describe("a Magic Queue that isn't DJ's keeps to Discover's Artist variety (#1753)", () => {
+  const candidates = songsBy(2, "Picked", "Near A", "Far A", "Stranger");
+  const { dj: _dj, ...plain } = session();
+  const allowed = (from: Parameters<typeof magicVarietySession>[0], faithfulness: 1 | 3 | 5) =>
+    djVarietyCandidates(magicVarietySession(from, { faithfulness, popularity: 3 }), graph, {
+      seed: candidates,
+      liked: [],
+    }).seed.map((song) => song.song!.artists[0]);
+
+  test("its slider's step sets how far a batch may reach", () => {
+    assert.deepEqual(allowed(plain, 1), ["Picked", "Picked"]);
+    assert.deepEqual(allowed(plain, 3), ["Picked", "Near A", "Picked", "Near A"]);
+    assert.deepEqual(allowed(plain, 5), ["Picked", "Near A", "Far A"]);
+  });
+
+  test("a DJ session keeps its own Artist variety", () => {
+    assert.deepEqual(allowed(session({ variety: "low" }), 5), ["Picked", "Picked"]);
   });
 });

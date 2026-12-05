@@ -2201,9 +2201,7 @@ export {
   HOME_SECTIONS,
   editHomeArrangement,
   hiddenHomeSections,
-  homeIndexEntries,
   homeItems,
-  homeSectionForm,
   homeSectionTitle,
   parseHomeArrangement,
   storedHomeArrangement,
@@ -2214,10 +2212,8 @@ export type { HomeCardShape, HomeCardShown } from "./oneSongAlbums.ts";
 export type {
   HomeArrangement,
   HomeArrangementEdit,
-  HomeIndexEntry,
   HomeItem,
   HomeSection,
-  HomeSectionForm,
   HomeSectionId,
 } from "./homeSections.ts";
 export {
@@ -2991,14 +2987,9 @@ export { createStarPop } from "./starPop.ts";
 export type { StarPop } from "./starPop.ts";
 export { playingStarSubject } from "./playingStar.ts";
 export type { PlayingStarAnswer, PlayingStarSubject } from "./playingStar.ts";
-export { discoverLevelLabel } from "./discoverMixLevels.ts";
-export {
-  DISCOVER_ROWS,
-  discoverRowTitle,
-  hiddenDiscoverRows,
-  discoverMixRowsToBuild,
-} from "./homeSections.ts";
-export type { DiscoverRowId, DiscoverRowEdit, MixRowId } from "./homeSections.ts";
+export { discoverLevelLabel, discoverLevelStep } from "./discoverMixLevels.ts";
+export { DISCOVER_ROWS, discoverRowTitle, discoverMixRowsToBuild } from "./homeSections.ts";
+export type { DiscoverRowId, MixRowId } from "./homeSections.ts";
 export {
   appLyricsTranslationTarget,
   lyricsTranslationKey,
@@ -3728,6 +3719,7 @@ export {
   djVarietyCandidatesSteps,
   djVarietyMoodPools,
   djVarietyMoodPoolsSteps,
+  magicVarietySession,
 } from "./djVariety.ts";
 export type { DjVarietyMoodPools } from "./djVariety.ts";
 export type { DjCandidatePools } from "./djVariety.ts";
@@ -3738,16 +3730,9 @@ export {
   storedDjRemembered,
 } from "./djRemembered.ts";
 export type { DjRemembered } from "./djRemembered.ts";
-export { DJ_CARD_ARTISTS, djCardArtists } from "./djCard.ts";
-export {
-  DJ_FILTERS,
-  DJ_MOOD_FILTERS,
-  djFilterOn,
-  djSettingsSummary,
-  djToggleFilter,
-  djToggleMood,
-} from "./djSettings.ts";
-export type { DjFilter, DjMood } from "./djSettings.ts";
+export { DJ_CARD_ARTISTS, djCardArtists, djCardSelection } from "./djCard.ts";
+export { DJ_MOOD_FILTERS, djSettingsSummary, djToggleMood } from "./djSettings.ts";
+export type { DjMood } from "./djSettings.ts";
 export {
   DJ_MOOD_HIGH_ENERGY,
   DJ_MOOD_LOW_ENERGY,
@@ -3783,14 +3768,6 @@ export {
 } from "./playDownloadedSongs.ts";
 export type { DownloadedSongsPick, PlayDownloadedSongsOptions } from "./playDownloadedSongs.ts";
 export { djAudioFeaturesByIsrc, isrcFromTag } from "./isrcTag.ts";
-export {
-  DJ_NEW_RELEASE_BOOST,
-  DJ_RELEASE_PAGES,
-  djNewReleasesRanked,
-  djNewReleasesRankedSteps,
-  djReleaseArtists,
-} from "./djNewReleases.ts";
-export type { DjReleasePage } from "./djNewReleases.ts";
 export { magicSessionSliders } from "./magicQueue.ts";
 export type {
   DjAction,

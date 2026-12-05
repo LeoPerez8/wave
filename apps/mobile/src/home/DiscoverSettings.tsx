@@ -1,5 +1,11 @@
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
-import { discoverLevelLabel, sliderStep, type OverlayRect, type SliderRange } from "@wave/core";
+import {
+  discoverLevelLabel,
+  discoverLevelStep,
+  sliderStep,
+  type OverlayRect,
+  type SliderRange,
+} from "@wave/core";
 import { ScrollView, View } from "react-native";
 
 import { CELL } from "@/catalog/grid";
@@ -47,22 +53,26 @@ function DiscoverCard() {
           compact
           label={strings.discover.newMusic}
           value={level}
-          range={STEPS}
-          format={(value) => discoverLevelLabel(sliderStep(value), strings)}
-          onChange={(value) => setDiscoverLevel(sliderStep(value))}
+          range={{ min: 0, max: 5, step: 1 }}
+          format={(value) => discoverLevelLabel(discoverLevelStep(value), strings)}
+          onChange={(value) => setDiscoverLevel(discoverLevelStep(value))}
         />
         <SettingsSlider
           compact
-          label={strings.discover.genreFaithfulness}
+          label={strings.dj.artistVariety}
           value={sliders.faithfulness}
           range={STEPS}
-          format={(value) => strings.discover.faithfulnessSteps[sliderStep(value)]}
+          format={(value) =>
+            strings.dj.varietySteps[
+              (["low", "close", "medium", "wide", "high"] as const)[sliderStep(value) - 1]!
+            ]
+          }
           onChange={(value) =>
             setDiscoverSliders({ ...discoverSlidersNow(), faithfulness: sliderStep(value) })
           }
         />
         <Text variant="footnote" tone="secondary" className="px-3 pb-2">
-          {strings.discover.mobileFaithfulnessNote}
+          {strings.dj.varietyNotes}
         </Text>
         <SettingsSlider
           compact
@@ -82,7 +92,7 @@ function DiscoverCard() {
 /**
  * Opens Discover's card at [anchor], from Home's menu (Adjust recommendations,
  * #1696). Its sliders apply as they move: both mix rows' saved mixes re-blend
- * (New music) or re-rank from the catalog (Genre faithfulness, Popularity) at
+ * (New music) or re-rank from the catalog (Artist variety, Popularity) at
  * once, offline; the Magic Queue's next queue starts at the share and ranks
  * from the next batch. Home's menu offers it only with YT Music on.
  */

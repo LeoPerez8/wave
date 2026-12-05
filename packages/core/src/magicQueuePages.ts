@@ -9,7 +9,7 @@
  */
 
 import type { CatalogSong } from "./candidateCatalog.ts";
-import type { DiscoverMixLevel } from "./discoverMixLevels.ts";
+import { interleave, type DiscoverMixLevel } from "./discoverMixLevels.ts";
 import { NO_DISLIKES, withoutDisliked, type DislikedSongs } from "./dislikes.ts";
 import { CAROUSEL_PAGE_MIN_SONGS } from "./magicQueueCarousel.ts";
 import { MAGIC_QUEUE_PICKS } from "./magicQueueSection.ts";
@@ -169,18 +169,6 @@ const leftOf = (
   const familiar: MagicQueueSeedId[] = [];
   for (const id of ids) (isNew(pool, id) ? fresh : familiar).push(id);
   return { fresh: bucket(fresh, sample), familiar: bucket(familiar) };
-};
-
-/** [fresh] and [familiar] taking turns as evenly as their counts allow, from a new song. */
-const interleave = <A>(fresh: readonly A[], familiar: readonly A[]): A[] => {
-  const total = fresh.length + familiar.length;
-  const newBy = (places: number): number => Math.ceil((places * fresh.length) / total);
-  const songs: A[] = [];
-  let next = { fresh: 0, familiar: 0 };
-  for (let at = 0; at < total; at++)
-    if (newBy(at + 1) > newBy(at)) songs.push(fresh[next.fresh++]!);
-    else songs.push(familiar[next.familiar++]!);
-  return songs;
 };
 
 /**

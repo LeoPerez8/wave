@@ -146,6 +146,7 @@ export function Home({
   readonly onStreamedMenu: (row: BrowseRow, at: MenuPoint) => void;
 }) {
   const [view, setView] = useState<HomeView>();
+  const [discoverRevision, setDiscoverRevision] = useState(0);
   const page = useKeptScroll<HTMLDivElement>(entry, view !== undefined);
   const [readFailed, setReadFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -234,12 +235,14 @@ export function Home({
           {view.hint === "play" && <p className="home-hint secondary">{text.home.playHint}</p>}
           {view.hint === "none" && <p className="home-hint secondary">{text.home.noSections}</p>}
           {view.items.map((section) =>
-            section.id === "discover" ? (
+            section.id === "magic-queue" || section.id === "artist-mixes" ? (
               ytMusic && (
                 <HomeDiscover
                   key={section.id}
-                  rows={view.discoverRows}
+                  row={section.id}
                   run={run}
+                  revision={discoverRevision}
+                  onChanged={() => setDiscoverRevision((value) => value + 1)}
                   onMix={(id) => go({ kind: "discoverMix", id })}
                 />
               )

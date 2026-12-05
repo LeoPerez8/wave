@@ -23,6 +23,7 @@ import { openSearch } from "@/search/queryRequest";
 import { router } from "expo-router";
 import { grid } from "@/catalog/grid";
 import { SCREEN_SCENARIOS } from "./screenScenarios";
+import { waitForControl } from "./waitFor";
 
 /** The Library row each target rule picks; a rule without its row type fails to compile. */
 interface TargetRows {
@@ -175,15 +176,8 @@ export const canvasScenario = (name: string | null): CanvasScenario | null => {
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /** Wait for a route's DOM or a virtualized row; fail visibly instead of opening at a fake rect. */
-const waitFor = async <T,>(read: () => T | null | undefined): Promise<T> => {
-  const until = performance.now() + 15000;
-  while (performance.now() < until) {
-    const value = read();
-    if (value != null) return value;
-    await pause(50);
-  }
-  throw new Error("Canvas scenario could not find its rendered control");
-};
+const waitFor = <T,>(read: () => T | null | undefined): Promise<T> =>
+  waitForControl(read, "Canvas scenario");
 
 const visible = (element: HTMLElement): boolean => {
   const rect = element.getBoundingClientRect();

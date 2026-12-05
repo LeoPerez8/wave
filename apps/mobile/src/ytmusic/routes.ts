@@ -3,6 +3,7 @@ import { router } from "@/lib/timingRouter";
 import { useState } from "react";
 
 import { openingArtist, openedArtistCover } from "./openedArtist";
+import { discoverMixDestination } from "./discoverMixDestination";
 import { keepYtPlaylistHead } from "./ytPlaylistHeads";
 
 /** What the opener knew about the album or playlist it opens, for that screen's first frame. */
@@ -129,6 +130,6 @@ export const ytArtistPageHere = (
   return name === undefined || name === "" ? null : name;
 };
 
-/** One of Home's Discover mixes ([id]: Core's `DiscoverMix` id), on the Library stack. */
+/** Opens one of Home's saved mixes; Genre mixes now lead to Home. */
 export const openDiscoverMix = (id: string): void =>
-  router.push(`/library/discover-mix/${encodeURIComponent(id)}` as Href);
+  router.push(discoverMixDestination(id) as Href);
