@@ -170,7 +170,7 @@ const focus = (enabled: boolean): void => {
  * out or with nothing kept. Reading it asks YouTube Music nothing: the
  * shelf draws it too.
  */
-export const useKeptCommunityPlaylists = (): readonly YtCommunityPlaylist[] => {
+const useKeptCommunityPlaylists = (): readonly YtCommunityPlaylist[] => {
   const enabled = useYtMusicEnabled();
   const list = kept.useValue();
   const current = reader.useValue();

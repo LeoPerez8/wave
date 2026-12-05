@@ -5,8 +5,9 @@ import type {
   PlaylistSuggestionsView,
 } from "../../shared/playlistSuggestions.ts";
 import { Icon } from "./Icon.tsx";
-import { albumName, artistName, text } from "./text.ts";
-import { Artwork, time } from "./VirtualTable.tsx";
+import { artistName, text } from "./text.ts";
+import { Artwork } from "./VirtualTable.tsx";
+import { YtRowCells } from "./YtLists.tsx";
 import "./playlistSuggestions.css";
 
 /** How often the section reads its view while something in it loads. */
@@ -201,18 +202,7 @@ function Slots({
           className="table-row table-columns yt-row"
           aria-label={[row.title, artistName(row.artist)].filter(Boolean).join(", ")}
         >
-          <span className="title-cell">
-            <span className="row-picture">
-              <Artwork hash={row.artworkHash} url={row.artworkUrl} />
-            </span>
-            <span className="truncate">{row.title}</span>
-          </span>
-          <span className="truncate secondary">{artistName(row.artist)}</span>
-          <span className="album-column truncate secondary">{albumName(row.album)}</span>
-          <span className="star-column" />
-          <span className="time-column secondary">
-            {row.durationMs > 0 ? time(row.durationMs) : ""}
-          </span>
+          <YtRowCells row={row} picture={<Artwork hash={row.artworkHash} url={row.artworkUrl} />} />
         </div>
         <button
           className="icon-button"

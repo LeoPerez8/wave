@@ -17,7 +17,7 @@ import { ArrangementEditor } from "@/components/ArrangementEditor";
  * [onDone] it's the card's, with Done, and without it Settings › Layout ›
  * Home's page.
  */
-export function HomeEditor({
+function HomeEditor({
   arrangement,
   edit,
   onDone,

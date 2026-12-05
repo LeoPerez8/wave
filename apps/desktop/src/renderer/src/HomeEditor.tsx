@@ -212,7 +212,7 @@ function ArrangementList<Id extends string>({
  * The editor itself, for Settings › Home and for Home's dialog. It re-reads the arrangement on
  * [revision] (an account pull) and calls [onChanged] after each change main kept.
  */
-export function HomeEditor({
+function HomeEditor({
   revision,
   onChanged,
   onError,

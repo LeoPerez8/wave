@@ -43,7 +43,7 @@ const OUTSIDE = 3;
  * selected artists in [graph]: 0 for a selected one, `OUTSIDE` for one the
  * graph doesn't reach within two hops.
  */
-export const djArtistHops = (
+const djArtistHops = (
   session: MagicSession,
   graph: ArtistGraph | null,
 ): ((artists: readonly string[]) => number) => artistHopsFrom(session.radioArtists, graph);

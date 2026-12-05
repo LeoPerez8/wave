@@ -40,7 +40,6 @@ import {
   startMagicQueue,
   startStreamedMagicQueue,
   wantsMagicBatch,
-  ytTrackId,
   type ArtistGraph,
   type MagicSeed,
   type MagicSession,
@@ -121,8 +120,6 @@ export interface MagicQueueDeps {
   readonly random?: () => number;
   readonly now?: () => number;
 }
-
-export type { MagicQueueStatus, MagicQueueView };
 
 export interface MagicQueueShape {
   /** Plays a Magic Queue of [input], replacing the queue; false when it has no song to play. */
@@ -607,6 +604,3 @@ export const createMagicQueue = (deps: MagicQueueDeps): MagicQueueShape => {
     },
   };
 };
-
-/** [videoId]'s queue id, for the bridge. */
-export const magicTrackId = ytTrackId;

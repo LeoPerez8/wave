@@ -172,7 +172,7 @@ export const readDiscoverMixLevel = (stored: string | null): DiscoverMixLevel =>
  * a new song: each place is new while the new songs so far are behind their
  * share of the places so far.
  */
-const interleave = <A, B>(fresh: readonly A[], familiar: readonly B[]): (A | B)[] => {
+export const interleave = <A, B>(fresh: readonly A[], familiar: readonly B[]): (A | B)[] => {
   const total = fresh.length + familiar.length;
   const newBy = (places: number): number => Math.ceil((places * fresh.length) / total);
   const songs: (A | B)[] = [];
