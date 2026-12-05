@@ -134,9 +134,12 @@ test("watching picks up nested file changes and a disconnected root returns with
     const id = scanner.songs(0, 20).items[0]!.id;
     await rename(music, join(folder, "Unplugged"));
     await until(() => scanner.songs(0, 20).items[0]?.unavailable === true);
-    // A mounted filesystem can return at the same path with different directory inodes.
-    await mkdir(join(music, "Album"), { recursive: true });
-    await writeFile(join(music, "Album", "One.flac"), "music");
+    // A mounted filesystem can return at the same path with different directory inodes. It
+    // returns whole: built in place, a scan between the folder and its file drops the song.
+    const back = join(folder, "Back");
+    await mkdir(join(back, "Album"), { recursive: true });
+    await writeFile(join(back, "Album", "One.flac"), "music");
+    await rename(back, music);
     await until(() => scanner.songs(0, 20).items[0]?.unavailable === false);
     assert.equal(scanner.songs(0, 20).items[0]!.id, id);
     await writeFile(join(music, "Album", "Two.flac"), "more music");

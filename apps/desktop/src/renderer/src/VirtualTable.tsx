@@ -300,12 +300,7 @@ export function VirtualTable({
         const results = await Promise.all(
           wanted.map(
             async (index) =>
-              [
-                index,
-                preview?.page ??
-                  cache.current.get(index) ??
-                  (await load(index)),
-              ] as const,
+              [index, preview?.page ?? cache.current.get(index) ?? (await load(index))] as const,
           ),
         );
         if (!current) return;
