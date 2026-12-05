@@ -119,6 +119,19 @@ describe("apkCacheKey", () => {
     assert.notEqual(key(dir), previous);
   });
 
+  // A pnpm patch can change a native module's sources, which Expo's fingerprint doesn't see.
+  it("changes when a dependency patch changes", () => {
+    const dir = app();
+    const previous = key(dir);
+    const patch = resolve(dir, "../../patches/expo-updates@58.0.20.patch");
+    mkdirSync(dirname(patch), { recursive: true });
+    writeFileSync(patch, "+ val identityRequestHeaders");
+    const added = key(dir);
+    assert.notEqual(added, previous);
+    writeFileSync(patch, "+ val identityRequestHeaders: Map<String, String>");
+    assert.notEqual(key(dir), added);
+  });
+
   it("changes when the Kotlin the phone shares with the desktop changes", () => {
     const dir = app();
     const shared = resolve(dir, "../../packages/kotlin-shared/src/main/kotlin/YtClient.kt");
