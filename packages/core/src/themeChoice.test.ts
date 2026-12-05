@@ -957,4 +957,22 @@ describe("backgroundPickerColour (#1778)", () => {
           }
     }
   });
+
+  test("a background row's preview of text that isn't a colour shows the current theme's grounds", () => {
+    const choice = readThemeChoice(JSON.stringify({ ...DEFAULT_THEME_CHOICE, light: "sand" }));
+    const theme = themeFor(choice);
+    for (const group of ["light", "dark"] as const) {
+      const { light, dark } = customInkPreview(choice, group, "not a colour");
+      assert.deepEqual(light, {
+        colour: theme.light.background,
+        ground: theme.light.background,
+        adjusted: false,
+      });
+      assert.deepEqual(dark, {
+        colour: theme.dark.background,
+        ground: theme.dark.background,
+        adjusted: false,
+      });
+    }
+  });
 });

@@ -401,7 +401,7 @@ const readRecord = (
     savedDark: dark.saved,
     savedPrimary: primary.saved,
     savedSecondary: secondary.saved,
-    unsavedLight: storedHex(record[UNSAVED_FIELD.light]),
+    unsavedLight: null,
     unsavedDark: null,
     unsavedPrimary: null,
     unsavedSecondary: null,
@@ -695,22 +695,31 @@ const markOn = (colour: string): string =>
   contrastRatio(BLACK, colour) >= contrastRatio(WHITE, colour) ? BLACK : WHITE;
 
 /**
+ * Whether `hex` can apply as `group`'s custom colour: any colour for Primary
+ * and Secondary, one in the picker's range for a background, or one the row
+ * already keeps (a former preset) even outside it. False for text that isn't
+ * a colour.
+ */
+export const customInkAllowed = (choice: ThemeChoice, group: InkGroup, hex: string): boolean => {
+  const colour = parseHexColour(hex);
+  if (colour === null) return false;
+  const allowed = BACKGROUND_ALLOWED[group as BackgroundGroup];
+  return (
+    allowed === undefined ||
+    allowed(colour) ||
+    choice[CUSTOM_FIELD[group]] === colour ||
+    choice[SAVED_FIELD[group]].includes(colour)
+  );
+};
+
+/**
  * `choice` with `hex` (`#rrggbb` or `#rgb`, as `parseHexColour` reads it) as
  * the group's custom colour, chosen (Done in the picker): it replaces the
  * custom swatch's colour. Unchanged when `hex` isn't a colour.
  */
 export const chooseCustomInk = (choice: ThemeChoice, group: InkGroup, hex: string): ThemeChoice => {
   const colour = parseHexColour(hex);
-  if (colour === null) return choice;
-  const allowed = BACKGROUND_ALLOWED[group as BackgroundGroup];
-  // A colour the row already keeps (a former preset) stays usable outside the range.
-  if (
-    allowed !== undefined &&
-    !allowed(colour) &&
-    choice[CUSTOM_FIELD[group]] !== colour &&
-    !choice[SAVED_FIELD[group]].includes(colour)
-  )
-    return choice;
+  if (colour === null || !customInkAllowed(choice, group, colour)) return choice;
   return {
     ...choice,
     [group]: CUSTOM_INK,
@@ -820,8 +829,16 @@ export const customInkPreview = (
           : { colour: theme.dark.foreground, ground: theme.dark.background, adjusted: false },
     };
   }
+  if (group === "light" || group === "dark") {
+    const ground = (scheme: Scheme): CustomInkPreview => ({
+      colour: theme[scheme].background,
+      ground: theme[scheme].background,
+      adjusted: false,
+    });
+    return { light: ground("light"), dark: ground("dark") };
+  }
   const preview = (scheme: Scheme): CustomInkPreview => {
-    const colour = theme[scheme][INK_TOKEN[group as AccentGroup]];
+    const colour = theme[scheme][INK_TOKEN[group]];
     return { colour, ground: theme[scheme].background, adjusted: pick !== null && colour !== pick };
   };
   return { light: preview("light"), dark: preview("dark") };

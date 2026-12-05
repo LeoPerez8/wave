@@ -6,6 +6,7 @@ import {
   readThemeChoice,
   editThemeChoice,
   readThemeEdit,
+  themeEditAllowed,
   themeFor,
   type ThemeChoice,
 } from "./index.ts";
@@ -77,8 +78,38 @@ describe("theme edits", () => {
     ])
       assert.equal(readThemeEdit(raw), null, JSON.stringify(raw));
     assert.equal(readThemeEdit({ kind: "custom", group: "light", hex: "#f2e9e7" })?.kind, "custom");
-    assert.equal(readThemeEdit({ kind: "custom", group: "light", hex: "#112233" }), null);
     assert.equal(readThemeEdit({ kind: "custom", group: "dark", hex: "#0a0f1f" })?.kind, "custom");
-    assert.equal(readThemeEdit({ kind: "custom", group: "dark", hex: "#abcdef" }), null);
+  });
+
+  test("a background colour outside the picker's range is allowed only when the row keeps it", () => {
+    const allowed = (choice: ThemeChoice, raw: unknown) => {
+      const edit = readThemeEdit(raw);
+      assert.notEqual(edit, null, `refused ${JSON.stringify(raw)}`);
+      return themeEditAllowed(choice, edit!);
+    };
+    for (const kind of ["custom", "save", "saved"]) {
+      assert.equal(allowed(DEFAULT_THEME_CHOICE, { kind, group: "light", hex: "#112233" }), false);
+      assert.equal(allowed(DEFAULT_THEME_CHOICE, { kind, group: "dark", hex: "#abcdef" }), false);
+    }
+    assert.equal(
+      allowed(DEFAULT_THEME_CHOICE, { kind: "custom", group: "light", hex: "#f2e9e7" }),
+      true,
+    );
+    assert.equal(
+      allowed(DEFAULT_THEME_CHOICE, { kind: "custom", group: "primary", hex: "#112233" }),
+      true,
+    );
+    // Paper, a former preset, is kept as a saved light colour and stays usable.
+    const paper = readThemeChoice(JSON.stringify({ ...DEFAULT_THEME_CHOICE, light: "paper" }));
+    assert.equal(paper.savedLight[0], "#f5f5f3");
+    const onDefault = edited(paper, {
+      kind: "swatch",
+      group: "light",
+      id: DEFAULT_THEME_CHOICE.light,
+    });
+    assert.equal(allowed(onDefault, { kind: "custom", group: "light", hex: "#f5f5f3" }), true);
+    const back = edited(onDefault, { kind: "custom", group: "light", hex: "#f5f5f3" });
+    assert.equal(themeFor(back).light.background, "#f5f5f3");
+    assert.equal(allowed(onDefault, { kind: "save", group: "light", hex: "#f5f5f3" }), true);
   });
 });

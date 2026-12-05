@@ -33,7 +33,8 @@ export interface AccountShape {
   readonly language: () => LanguageView;
   readonly setLanguage: (choice: LanguageChoice) => void;
   /** Makes [edit] to the account's theme and gives it as it is kept then. */
-  readonly editTheme: (edit: ThemeEdit) => string;
+  /** The theme as kept after `edit`; null when the theme doesn't allow it. */
+  readonly editTheme: (edit: ThemeEdit) => string | null;
   /** A synced setting was saved and stamped here: it goes up without waiting for the timed sync. */
   readonly settingsEdited: () => void;
   readonly view: () => AccountView;
@@ -165,6 +166,7 @@ export const accountLayer = (options: {
         },
         editTheme: (edit) => {
           const stored = editDesktopTheme(db, edit);
+          if (stored === null) return null;
           options.themeChanged?.(stored);
           sync.edited({ songs: false });
           return stored;

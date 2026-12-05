@@ -136,15 +136,18 @@ export const launchTheme = (
 ): LaunchTheme => {
   const pair = INK_PAIRS.find((candidate) => candidate.id === icon.id)!;
   // Android draws the splash before Wave runs, so a custom background opens on
-  // the default one; the app shows the custom colour once it loads.
+  // the default one; the app shows the custom colour once it loads. The splash
+  // never uses the backgrounds' kept colours, so they're left out too.
   const splashChoice: ThemeChoice = {
     ...choice,
-    ...(choice.light === CUSTOM_INK
-      ? { light: DEFAULT_THEME_CHOICE.light, customLight: null, unsavedLight: null }
-      : {}),
-    ...(choice.dark === CUSTOM_INK
-      ? { dark: DEFAULT_THEME_CHOICE.dark, customDark: null, unsavedDark: null }
-      : {}),
+    ...(choice.light === CUSTOM_INK ? { light: DEFAULT_THEME_CHOICE.light } : {}),
+    ...(choice.dark === CUSTOM_INK ? { dark: DEFAULT_THEME_CHOICE.dark } : {}),
+    customLight: null,
+    customDark: null,
+    unsavedLight: null,
+    unsavedDark: null,
+    savedLight: [],
+    savedDark: [],
   };
   return {
     splashTheme: paletteSplashThemeFor(splashChoice, pair)?.name ?? null,
