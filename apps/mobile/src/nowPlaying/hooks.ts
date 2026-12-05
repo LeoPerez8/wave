@@ -22,6 +22,7 @@ import {
   type QueueTrack,
 } from "@/playback/queueTracks";
 import { savedYtQueueTracks } from "@/playback/savedYtTracks";
+import { usePageGradient } from "@/settings/pageGradient";
 import { useThemeColor } from "@/theme/useThemeColor";
 import { usePlayingSongAnswer, usePlayingSongTarget } from "./playingSong";
 
@@ -132,12 +133,19 @@ export const useThemedGround = (
  * The ground for the playing artwork: its main colour at the top, through its
  * second, into the theme's ground (`useThemedGround`). On the player text is
  * kept readable from the title down; [textEverywhere] (Lyrics, the Queue)
- * keeps the whole height readable.
+ * keeps the whole height readable. With Colour at the Top of Pages off it's
+ * the plain ground, as on every other page.
  */
 export const useNowPlayingGradient = (
   palette: ArtworkPalette | null,
   textEverywhere: boolean,
-): GroundGradient => useThemedGround(palette, textEverywhere ? TEXT_EVERYWHERE : NOW_PLAYING_FADE);
+): GroundGradient => {
+  const tinted = usePageGradient() !== "off";
+  return useThemedGround(
+    tinted ? palette : null,
+    textEverywhere ? TEXT_EVERYWHERE : NOW_PLAYING_FADE,
+  );
+};
 
 /**
  * The queue's tracks by id, as the Queue service learned them with the

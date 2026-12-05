@@ -1,0 +1,168 @@
+import {
+  lookIconSwitch,
+  lookSnapshot,
+  lookStoredSettings,
+  readLookRows,
+  readLookSnapshot,
+  readThemeChoice,
+  writeLookRows,
+  writeLookSnapshot,
+  type LookRow,
+  type StoredAppearance,
+} from "@wave/core";
+import { useSyncExternalStore } from "react";
+
+import { currentLocalisation } from "@/localisation/localisation";
+import {
+  applySyncedSetting,
+  persistedSetting,
+  stampSyncedSetting,
+  syncedSettingValue,
+} from "@/lib/persistedSetting";
+
+// Each setting a Look holds registers itself on import; applying a Look writes through them.
+import "./appearance";
+import "./glass";
+import "./pageGradient";
+import { getLauncherIcon, LAUNCHER, setLauncherIcon, showLauncherIcon } from "./launcherIcon";
+import type { Confirm } from "./theme";
+import "./theme";
+
+/** The synced settings a Look holds, by its field. The launcher icon is this phone's own. */
+const KEYS = {
+  appearance: "settings.appearance",
+  theme: "settings.theme",
+  pageGradient: "settings.pageGradient",
+  glass: "settings.glass",
+} as const satisfies Record<Exclude<keyof StoredAppearance, "icon">, string>;
+
+const FIELDS = Object.keys(KEYS) as (keyof typeof KEYS)[];
+
+/** The Appearance as it is stored now. */
+const currentAppearance = (): StoredAppearance => {
+  const theme = syncedSettingValue(KEYS.theme);
+  return {
+    appearance: syncedSettingValue(KEYS.appearance),
+    theme,
+    pageGradient: syncedSettingValue(KEYS.pageGradient),
+    glass: syncedSettingValue(KEYS.glass),
+    icon: getLauncherIcon(readThemeChoice(theme)).id,
+  };
+};
+
+/**
+ * Writes each synced option given through its own setting, so the app,
+ * the launch splash and the notification follow as they do from Settings.
+ * [kept] also tells the Wave account, as a change made in Settings does.
+ */
+const write = (stored: Partial<StoredAppearance>, kept: boolean): void => {
+  for (const field of FIELDS) {
+    const value = stored[field];
+    if (value === undefined) continue;
+    applySyncedSetting(KEYS[field], value);
+    if (kept) stampSyncedSetting(KEYS[field]);
+  }
+};
+
+// Saved Looks stay on this phone, in the rows the Wave account will sync later.
+const rows = persistedSetting<readonly LookRow[]>({
+  key: "looks",
+  read: readLookRows,
+  write: (looks) => (looks.length === 0 ? null : writeLookRows(looks)),
+});
+
+/** The saved Looks, in the order saved; re-renders when one is saved or deleted. */
+export const useLooks = rows.useValue;
+
+/** A new row's id: unique on this phone and across the ones it will sync with. */
+const newId = (): string => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+
+/** Saves the Appearance as it is now as a Look called [name] (checked by Core's `checkLookName`). */
+export const saveLook = (name: string): LookRow => {
+  const look: LookRow = {
+    id: newId(),
+    name,
+    snapshot: writeLookSnapshot(lookSnapshot(currentAppearance())),
+    published: false,
+    updatedAt: Date.now(),
+  };
+  rows.set([...rows.get(), look]);
+  return look;
+};
+
+/** Deletes a saved Look; one being previewed is cancelled first. */
+export const deleteLook = (id: string): void => {
+  if (preview.get()?.look.id === id) cancelLookPreview();
+  rows.set(rows.get().filter((look) => look.id !== id));
+};
+
+/** The Look shown across the app before Apply or Cancel, and the Appearance from before it. */
+interface Preview {
+  readonly look: LookRow;
+  readonly before: StoredAppearance;
+}
+
+const preview = (() => {
+  let current: Preview | null = null;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => current,
+    set: (next: Preview | null) => {
+      current = next;
+      for (const listener of listeners) listener();
+    },
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+})();
+
+/** The Look being previewed, or null; re-renders when that changes. */
+export const usePreviewedLook = (): LookRow | null =>
+  useSyncExternalStore(preview.subscribe, () => preview.get()?.look ?? null);
+
+/**
+ * Shows [look] across the app without keeping it: its options apply, but the
+ * Wave account isn't told and the launcher icon waits for Apply. Tapping
+ * another Look while one is previewed swaps it; Cancel still goes back to the
+ * Appearance from before the first.
+ */
+export const previewLook = (look: LookRow): void => {
+  const before = preview.get()?.before ?? currentAppearance();
+  preview.set({ look, before });
+  write(lookStoredSettings(readLookSnapshot(look.snapshot)), false);
+};
+
+/** Puts back exactly the Appearance from before the preview. */
+export const cancelLookPreview = (): void => {
+  const shown = preview.get();
+  if (shown === null) return;
+  preview.set(null);
+  write(shown.before, false);
+};
+
+/**
+ * Keeps the previewed Look. When its app icon differs from this phone's, the
+ * launcher icon warning asks first: Yes switches the icon too, No keeps the
+ * icon and applies the rest, and dismissing it leaves the preview open.
+ */
+export const applyLook = async (confirm: Confirm): Promise<void> => {
+  const shown = preview.get();
+  if (shown === null) return;
+  const snapshot = readLookSnapshot(shown.look.snapshot);
+  const change = lookIconSwitch(
+    getLauncherIcon(readThemeChoice(syncedSettingValue(KEYS.theme))),
+    snapshot,
+    LAUNCHER,
+    currentLocalisation().strings,
+  );
+  const answer = change === null ? "alternative" : await confirm(change.warning);
+  if (answer === "dismiss" || preview.get() !== shown) return;
+  preview.set(null);
+  if (change !== null && answer === "action") {
+    setLauncherIcon(change.icon);
+    showLauncherIcon(change.icon);
+  }
+  write(lookStoredSettings(snapshot), true);
+};

@@ -1,0 +1,219 @@
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { registerHooks } from "node:module";
+import { test } from "node:test";
+import {
+  DEFAULT_THEME_CHOICE,
+  chooseCustomInk,
+  chooseThemeSwatch,
+  type LaunchTheme,
+} from "@wave/core";
+
+// Exercise the actual settings and persistence. Only Android, SQLite KV and
+// Uniwind are replaced at their platform boundaries.
+let fixtureId = 0;
+/**
+ * Loads the settings on a phone holding `stored`. `launchThemeSaved`: an
+ * earlier Wave ran here and saved its launch theme natively (an update).
+ * `appliedAlias`: the launcher alias an earlier Wave last left on.
+ */
+const loadLooks = async (
+  stored: Record<string, string> = {},
+  {
+    launchThemeSaved = false,
+    appliedAlias = null,
+  }: { launchThemeSaved?: boolean; appliedAlias?: string | null } = {},
+) => {
+  const id = ++fixtureId;
+  const boundary = `data:text/javascript,${encodeURIComponent(`
+    export const fixture = ${id};
+    const kept = new Map(Object.entries(${JSON.stringify(stored)}));
+    export const Storage = {
+      getItemSync: key => kept.get(key) ?? null,
+      setItemSync: (key, value) => kept.set(key, value),
+      removeItemSync: key => kept.delete(key),
+    };
+    export const device = { alias: null, recents: undefined, launch: null, css: {} };
+    export const Uniwind = {
+      setTheme: () => {},
+      updateCSSVariables: (mode, values) => { device.css[mode] = values; },
+    };
+    export const WaveNative = {
+      setAppearance: async () => {},
+      setLauncherIcon: async alias => { device.alias = alias; },
+      setRecentsIcon: async alias => { device.recents = alias; },
+      setLaunchTheme: async theme => { device.launch = theme; },
+      hasLaunchTheme: () => ${launchThemeSaved},
+      appliedLauncherAlias: () => ${JSON.stringify(appliedAlias)},
+    };
+    export const phoneLanguages = () => [];
+    export const subscribePhoneLanguages = () => () => {};
+    export const WavePlayer = { setNotificationAccent: async () => {} };
+    export const AppState = { addEventListener: () => ({ remove: () => {} }) };
+    export const useColorScheme = () => "dark";
+  `)}`;
+  const src = new URL("../", import.meta.url);
+  const hooks = registerHooks({
+    resolve(specifier, context, nextResolve) {
+      if (
+        [
+          "uniwind",
+          "react-native",
+          "expo-sqlite/kv-store",
+          "@/native/waveNative",
+          "@/native/wavePlayer",
+        ].includes(specifier)
+      )
+        return { url: boundary, shortCircuit: true };
+      if (specifier.startsWith("@/")) specifier = new URL(specifier.slice(2), src).href;
+      if (specifier.startsWith(".") || specifier.startsWith("file:")) {
+        const url = new URL(specifier, context.parentURL);
+        if (url.href.startsWith(src.href)) {
+          if (!url.pathname.endsWith(".ts") && existsSync(new URL(`${url.pathname}.ts`, url)))
+            url.pathname += ".ts";
+          url.search = `fixture=${id}`;
+          return nextResolve(url.href, context);
+        }
+      }
+      return nextResolve(specifier, context);
+    },
+  });
+  try {
+    const looks = (await import(`./looks.ts?fixture=${id}`)) as typeof import("./looks.ts");
+    const settings = (await import(
+      `../lib/persistedSetting.ts?fixture=${id}`
+    )) as typeof import("../lib/persistedSetting.ts");
+    const { device, Storage } = (await import(boundary)) as {
+      device: {
+        alias: string;
+        /** The alias Recents was last given; null for the manifest's icon, undefined before any. */
+        recents: string | null | undefined;
+        launch: LaunchTheme;
+        css: Record<string, Record<string, string>>;
+      };
+      Storage: {
+        getItemSync: (key: string) => string | null;
+        setItemSync: (key: string, value: string) => void;
+      };
+    };
+    return { looks, settings, device, Storage };
+  } finally {
+    hooks.deregister();
+  }
+};
+
+/** A tuned phone: Dark, a slate ground with a pink primary, Primary colour at the top, heavy glass. */
+const TUNED = {
+  "settings.appearance": "dark",
+  "settings.theme": JSON.stringify(
+    chooseCustomInk(chooseThemeSwatch(DEFAULT_THEME_CHOICE, "dark", "slate"), "primary", "#f08cb0"),
+  ),
+  "settings.pageGradient": "primary",
+  "settings.glass": JSON.stringify({ blur: 48, refraction: 0, tint: 50, rim: true, rimLevel: 200 }),
+};
+
+const KEYS = Object.keys(TUNED) as (keyof typeof TUNED)[];
+
+const unexpected = async (): Promise<never> => {
+  throw new Error("The icon is the same: Apply must not ask");
+};
+
+/** A Look saved on a tuned phone, and another phone as shipped (holding [stored]) to apply it on. */
+const savedTunedLook = async (stored: Record<string, string> = {}) => {
+  const tuned = await loadLooks(TUNED);
+  const look = tuned.looks.saveLook("Night");
+  return { ...(await loadLooks(stored)), look };
+};
+
+test("previewing a Look shows it without syncing it, and Cancel restores exactly what was there", async () => {
+  const phone = await loadLooks();
+  // What each setting holds, as it writes it (a default it never wrote reads the same).
+  const held = () => [
+    ...KEYS.map(phone.settings.syncedSettingValue),
+    phone.Storage.getItemSync("settings.launcherIcon"),
+  ];
+  const before = held();
+  const stamped: string[] = [];
+  phone.settings.onSyncedSettingChange((key) => stamped.push(key));
+  const { look } = await savedTunedLook();
+  phone.looks.previewLook(look);
+  assert.equal(phone.Storage.getItemSync("settings.appearance"), "dark");
+  assert.equal(phone.device.css.dark?.["--color-accent"], "#f08cb0");
+  phone.looks.cancelLookPreview();
+  assert.deepEqual(held(), before);
+  assert.deepEqual(stamped, []);
+});
+
+test("Apply keeps the previewed Look and tells the Wave account", async () => {
+  const { looks, settings, Storage, look } = await savedTunedLook();
+  const stamped: string[] = [];
+  settings.onSyncedSettingChange((key) => stamped.push(key));
+  looks.previewLook(look);
+  await looks.applyLook(async () => "alternative");
+  for (const key of KEYS) assert.equal(Storage.getItemSync(key), TUNED[key]);
+  assert.deepEqual(stamped.sort(), [...KEYS].sort());
+});
+
+test("a Look with another icon asks first; No applies the rest and keeps the icon", async () => {
+  const { looks, Storage, device, look } = await savedTunedLook({
+    "settings.launcherIcon": "teal_ember",
+  });
+  let asked = 0;
+  looks.previewLook(look);
+  await looks.applyLook(async () => {
+    asked += 1;
+    return "alternative";
+  });
+  assert.equal(asked, 1);
+  assert.equal(Storage.getItemSync("settings.appearance"), "dark");
+  assert.equal(Storage.getItemSync("settings.launcherIcon"), "teal_ember");
+  assert.equal(device.alias, "LauncherIcon_teal_ember");
+});
+
+test("Yes switches the icon too", async () => {
+  const { looks, Storage, device, look } = await savedTunedLook({
+    "settings.launcherIcon": "teal_ember",
+  });
+  const icon = JSON.parse(look.snapshot).icon as string;
+  looks.previewLook(look);
+  await looks.applyLook(async () => "action");
+  assert.equal(Storage.getItemSync("settings.launcherIcon"), icon);
+  assert.equal(device.alias, `LauncherIcon_${icon}`);
+});
+
+test("the same icon applies without asking, and dismissing the prompt keeps the preview open", async () => {
+  const tuned = await loadLooks(TUNED);
+  const same = { ...tuned, look: tuned.looks.saveLook("Night") };
+  same.looks.previewLook(same.look);
+  await same.looks.applyLook(unexpected);
+  assert.equal(same.Storage.getItemSync("settings.pageGradient"), "primary");
+
+  const other = await savedTunedLook({ "settings.launcherIcon": "teal_ember" });
+  other.looks.previewLook(other.look);
+  await other.looks.applyLook(async () => "dismiss");
+  other.looks.cancelLookPreview();
+  assert.equal(other.Storage.getItemSync("settings.appearance"), null);
+});
+
+test("Looks are kept on this phone in the rows the account will sync, and Delete removes one", async () => {
+  const { looks, Storage } = await loadLooks(TUNED);
+  const look = looks.saveLook("Night");
+  const second = looks.saveLook("Day");
+  const rows = JSON.parse(Storage.getItemSync("looks")!) as { id: string; name: string }[];
+  assert.deepEqual(
+    rows.map((row) => row.name),
+    ["Night", "Day"],
+  );
+  assert.deepEqual(Object.keys(rows[0]!).sort(), [
+    "id",
+    "name",
+    "published",
+    "snapshot",
+    "updatedAt",
+  ]);
+  looks.deleteLook(look.id);
+  assert.deepEqual(
+    (JSON.parse(Storage.getItemSync("looks")!) as { id: string }[]).map((row) => row.id),
+    [second.id],
+  );
+});

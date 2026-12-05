@@ -1,3 +1,4 @@
+import { looksEn } from "./catalogue/looksEn.ts";
 import { desktopShortcutsEn } from "./catalogue/desktopShortcutsEn.ts";
 import { desktopWindowEn } from "./catalogue/desktopWindowEn.ts";
 import { desktopOutputEn } from "./catalogue/desktopOutputEn.ts";
@@ -213,6 +214,7 @@ export const en = {
   /** Opening an invite link in Wave: the join screen and why it can't join. */
   inviteJoin: inviteJoinEn,
   settings: settingsEn,
+  looks: looksEn,
   downloadStatus: downloadStatusEn,
   alert: alertEn,
   fixSongs: fixSongsEn,
