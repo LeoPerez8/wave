@@ -146,6 +146,7 @@ export function Home({
   readonly onStreamedMenu: (row: BrowseRow, at: MenuPoint) => void;
 }) {
   const [view, setView] = useState<HomeView>();
+  const [discoverRevision, setDiscoverRevision] = useState(0);
   const page = useKeptScroll<HTMLDivElement>(entry, view !== undefined);
   const [readFailed, setReadFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -240,6 +241,8 @@ export function Home({
                   key={section.id}
                   row={section.id}
                   run={run}
+                  revision={discoverRevision}
+                  onChanged={() => setDiscoverRevision((value) => value + 1)}
                   onMix={(id) => go({ kind: "discoverMix", id })}
                 />
               )

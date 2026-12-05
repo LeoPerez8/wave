@@ -127,7 +127,7 @@ export function Shelf({
   title,
   items,
   artists = false,
-  nested = false,
+  hideTitle = false,
   onOpen,
   onMenu,
   onSeeAll,
@@ -136,8 +136,11 @@ export function Shelf({
   readonly title: string;
   readonly items: readonly TileItem[];
   readonly artists?: boolean;
-  /** Its title is a level lower: a row of a section with its own title (Home's Discover). */
-  readonly nested?: boolean;
+  /**
+   * The section around it already names the row with its heading (Home's Magic Queue and Artist
+   * mixes): the shelf shows no heading and isn't a region of its own.
+   */
+  readonly hideTitle?: boolean;
   readonly onOpen: (index: number) => void;
   readonly onMenu?: (index: number, at: { readonly x: number; readonly y: number }) => void;
   /** Its heading's See all, opening the whole list (Home's shelves). */
@@ -147,19 +150,18 @@ export function Shelf({
 }) {
   const states = useSongStates(items.flatMap((item) => (item.song ? [item.song.id] : [])));
   if (items.length === 0) return null;
-  const Heading = nested ? "h3" : "h2";
   const marks = items.map((item) =>
     item.song ? songRowMark(item.song, states.get(item.song.id)) : undefined,
   );
   return (
-    <section className="shelf" aria-label={title}>
-      {onSeeAll ? (
+    <section className="shelf" aria-label={hideTitle ? undefined : title}>
+      {hideTitle ? null : onSeeAll ? (
         <div className="stats-section-heading">
-          <Heading>{title}</Heading>
+          <h2>{title}</h2>
           <button onClick={onSeeAll}>{text.home.seeAll}</button>
         </div>
       ) : (
-        <Heading>{title}</Heading>
+        <h2>{title}</h2>
       )}
       <div className="shelf-row" role="list">
         {items.map((item, index) => (

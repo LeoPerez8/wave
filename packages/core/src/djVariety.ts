@@ -5,10 +5,11 @@
 import { artistNeighbourhoodSteps, type ArtistGraph } from "./artistGraph.ts";
 import { djRadioSongAllowed } from "./dj.ts";
 import { djMoodTurnsSteps, type DjMoodFit } from "./djMood.ts";
-import type { DjMood, DjVariety } from "./djSettings.ts";
+import { DJ_VARIETIES, type DjMood, type DjVariety } from "./djSettings.ts";
 import { isDisliked, NO_DISLIKES, type DislikedSongs } from "./dislikes.ts";
 import type { GenreProfileOf } from "./genreAffinity.ts";
 import { magicArtistKey, type MagicSession } from "./magicQueue.ts";
+import type { MixSliders } from "./mixSliders.ts";
 import { finishSteps, sortSteps } from "./buildSteps.ts";
 import {
   magicLearnedExtrasSteps,
@@ -72,6 +73,25 @@ export function* artistHopsFromSteps(
     }
   return (artists) => Math.min(OUTSIDE, ...artists.map((artist) => hops.get(artist) ?? OUTSIDE));
 }
+
+/**
+ * The session Artist variety measures [session] by: a DJ session's own, and any other at the step
+ * of Discover's Artist variety slider ([sliders]'s `faithfulness`), so a Magic Queue's batches
+ * keep to it as a DJ session's do (#1753). Both apps pass it to `djVarietyCandidates`.
+ */
+export const magicVarietySession = (session: MagicSession, sliders: MixSliders): MagicSession =>
+  session.dj !== undefined
+    ? session
+    : {
+        ...session,
+        dj: {
+          variety: DJ_VARIETIES[sliders.faithfulness - 1]!,
+          newMusic: 3,
+          faithfulness: sliders.faithfulness,
+          popularity: sliders.popularity,
+          mood: [],
+        },
+      };
 
 /**
  * The candidates a batch of [session] may hold, each pool in its ranked

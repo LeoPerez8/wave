@@ -25,6 +25,7 @@ import {
   randomMagicQueuePicks,
   type MagicQueueSeedId,
   rankedDiscoverMixes,
+  type ArtistGraph,
   type BlendedDiscoverMix,
   type DiscoverLibraryArtist,
   type DiscoverLibrarySong,
@@ -62,6 +63,11 @@ export interface DiscoverDeps {
   readonly entryVideoIds?: () => readonly string[];
   /** Whether the owner knows [song]: the Library has it. */
   readonly known: (song: YtSong) => boolean;
+  /**
+   * Which artists are close to which (`desktopArtistGraph`), which Artist variety orders Artist
+   * mixes by, as on the phone; absent or null, a mix keeps its radio's order.
+   */
+  readonly graph?: () => ArtistGraph | null;
   readonly pages: Pick<YtPagesShape, "findArtist" | "artistRadio">;
   /** Today's date, local time: a new day builds new mixes. */
   readonly today: () => string;
@@ -159,10 +165,12 @@ export const createDiscover = (deps: DiscoverDeps): DiscoverShape => {
     if (day?.date !== date) day = { date, seeds: new Map(), radios: new Map() };
     const today = day;
     const local = deps.library();
+    const graph = deps.graph?.() ?? null;
     const library = {
       artists: local.artists,
       songs: local.songs ?? [],
       ...(local.plays === undefined ? {} : { plays: local.plays }),
+      ...(graph === null ? {} : { graph }),
     };
     const { profileOf } = finishSteps(libraryMixProfilesSteps(library));
     const seedsOf = (row: MixRowId) =>

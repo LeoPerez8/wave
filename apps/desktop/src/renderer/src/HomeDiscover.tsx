@@ -1,11 +1,11 @@
 /**
  * One of Home's independent Magic Queue and Artist mixes sections (docs/spec.md, Editable Home;
- * story 74). Each keeps its title and opens Adjust recommendations from its header. A section with
+ * story 74). Each shows one heading, its own, with Adjust recommendations beside it; one change
+ * there reads both sections again (Home keeps their revision). A section with
  * nothing to show isn't drawn; Artist mixes shows still tiles while its first mixes build. With
  * YT Music off or offline the section is gone, with no error.
  */
 import type { MixRowId } from "@wave/core";
-import { useState } from "react";
 
 import type { DiscoverMixesView } from "../../shared/ytPages.ts";
 import { MagicQueueRow, mixTitle, playMix, useMagicQueuePicks, useMixes } from "./Discover.tsx";
@@ -18,10 +18,9 @@ import "./discover.css";
 type Run = (action: Promise<unknown>) => void;
 
 /** Still tiles in the shape of a mix row, while its first mixes build. */
-function MixRowSkeleton({ row }: { readonly row: MixRowId }) {
+function MixRowSkeleton() {
   return (
-    <section className="shelf" aria-label={text.discover.rows[row]} aria-busy="true">
-      <h3>{text.discover.rows[row]}</h3>
+    <section className="shelf" aria-busy="true">
       <div className="shelf-row" aria-hidden="true">
         {[0, 1, 2, 3].map((place) => (
           <div key={place} className="discover-skeleton" />
@@ -49,7 +48,7 @@ function MixRow({
   return (
     <Shelf
       title={text.discover.rows[row]}
-      nested
+      hideTitle
       items={mixes.map((mix) => {
         const title = mixTitle(mix);
         const line = text.discover.songs(mix.songs.total);
@@ -74,16 +73,21 @@ export function HomeDiscover({
   row,
   run,
   onMix,
+  revision,
+  onChanged,
 }: {
   readonly row: "magic-queue" | "artist-mixes";
   readonly run: Run;
+  /** Shared by Home's Discover sections so one settings change refreshes both. */
+  readonly revision: number;
+  readonly onChanged: () => void;
   /** Opens mix [id]'s page. */
   readonly onMix: (id: string) => void;
 }) {
   const online = useOnline();
-  const [revision, setRevision] = useState(0);
-  const mixes = useMixes(revision, online);
-  const picks = useMagicQueuePicks();
+  // Each section reads only its own row.
+  const mixes = useMixes(revision, online, row === "artist-mixes");
+  const picks = useMagicQueuePicks(revision, row === "magic-queue");
   if (!online) return null;
   const shown =
     row === "magic-queue"
@@ -94,12 +98,12 @@ export function HomeDiscover({
     <section className="home-discover-section" aria-label={text.discover.rows[row]}>
       <header className="home-discover-header">
         <h2>{text.discover.rows[row]}</h2>
-        <DiscoverSettingsButton onChanged={() => setRevision((value) => value + 1)} />
+        <DiscoverSettingsButton onChanged={onChanged} />
       </header>
       {row === "magic-queue" ? (
-        <MagicQueueRow picks={picks} run={run} />
+        <MagicQueueRow picks={picks} run={run} hideTitle />
       ) : mixes === undefined ? (
-        <MixRowSkeleton row={row} />
+        <MixRowSkeleton />
       ) : (
         <MixRow
           row={row}

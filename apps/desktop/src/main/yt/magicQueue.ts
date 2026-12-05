@@ -5,16 +5,19 @@
  * goes on as a Magic Queue of the list it came from (Continue Queue). Offline, or when YouTube
  * Music fails, a batch with nothing to add says so and Try Again picks again.
  *
- * What the phone also weighs (the taste profile, the artist graph, the chart, genre lookups,
- * Discover's sliders) isn't on the desktop yet: its ranking uses the seed's radio, the Library
- * and the session's own signals.
+ * Discover's Artist variety and Popularity rank its batches as on the phone, Artist variety by the
+ * computer's artist graph (`magicVarietySession`). What the phone also weighs (the taste profile,
+ * the chart, genre lookups, the New music share) isn't on the desktop yet: its ranking uses the
+ * seed's radio, the Library and the session's own signals.
  */
 import {
   DEFAULT_DISCOVER_MIX_LEVEL,
+  DEFAULT_MIX_SLIDERS,
   MAGIC_QUEUE_CONTEXT,
   availableMagicSongs,
   completeMagicRadioBatch,
   continueMagicQueue,
+  djVarietyCandidates,
   genreProfile,
   isMagicQueue,
   libraryFinder,
@@ -29,6 +32,7 @@ import {
   magicRadioExclusions,
   magicRadioReadPlan,
   magicSignal,
+  magicVarietySession,
   magicYtSong,
   parseMagicSession,
   queueContinuation,
@@ -37,10 +41,12 @@ import {
   startStreamedMagicQueue,
   wantsMagicBatch,
   ytTrackId,
+  type ArtistGraph,
   type MagicSeed,
   type MagicSession,
   type MagicSong,
   type MagicSongRadioSeed,
+  type MixSliders,
   type PlayEvent,
   type QueueCommand,
   type QueueContinuationSeed,
@@ -89,6 +95,10 @@ export interface MagicQueueDeps {
     YtPagesShape,
     "songRadio" | "artistRadio" | "radioMore" | "findSong" | "findArtist"
   >;
+  /** Discover's Artist variety and Popularity sliders; absent, their defaults. */
+  readonly sliders?: () => MixSliders;
+  /** Which artists are close to which (`keptArtistGraph`); absent or null, the seed artists only. */
+  readonly graph?: () => ArtistGraph | null;
   /** YT Music's setting. */
   readonly ytMusic: () => boolean;
   readonly online: () => boolean;
@@ -280,6 +290,8 @@ export const createMagicQueue = (deps: MagicQueueDeps): MagicQueueShape => {
     const mapLibrary = magicLibrarySongs(library.artists);
     const inLibrary = libraryFinder(library.songs);
     const connected = deps.ytMusic() && deps.online();
+    const sliders = deps.sliders?.() ?? DEFAULT_MIX_SLIDERS;
+    const graph = deps.graph?.() ?? null;
     const rank = (group: readonly MagicSongRadioSeed[], original: boolean): RankedRadioSong[] => {
       const live = current();
       const pages = group.flatMap((seed) => {
@@ -307,7 +319,9 @@ export const createMagicQueue = (deps: MagicQueueDeps): MagicQueueShape => {
             signals: live.radioSignals ?? [],
           },
           {
-            ...(live.faithful ? { faithfulness: 1, popularity: 3, excludeIncompatible: true } : {}),
+            ...(live.faithful
+              ? { faithfulness: 1, popularity: 3, excludeIncompatible: true }
+              : sliders),
             exclude: magicRadioExclusions(
               live,
               pages.flatMap((page) => page.songs),
@@ -318,12 +332,18 @@ export const createMagicQueue = (deps: MagicQueueDeps): MagicQueueShape => {
         { online: connected, ytMusic: deps.ytMusic(), cachedVideos: null },
       );
     };
-    const plan = magicRadioReadPlan(
-      current(),
-      rank(seeds, true),
-      rank(liked, false),
-      liked.length > 0,
-    );
+    // Artist variety limits who a batch may hold, as on the phone; a batch of [size] is filled
+    // from farther artists when too few are in reach.
+    const allowed = (size: number) =>
+      djVarietyCandidates(
+        magicVarietySession(current(), sliders),
+        graph,
+        { seed: rank(seeds, true), liked: rank(liked, false) },
+        size,
+      );
+    // Unfilled, so a radio short of allowed songs reads its continuations.
+    const before = allowed(0);
+    const plan = magicRadioReadPlan(current(), before.seed, before.liked, liked.length > 0);
     const original = new Set(seeds.map((seed) => seed.id));
     const status =
       deps.ytMusic() || current().continuation === true
@@ -334,7 +354,8 @@ export const createMagicQueue = (deps: MagicQueueDeps): MagicQueueShape => {
     const live = session;
     if (live?.id !== wanted.id || !wantsMagicBatch(live, deps.queue(), deps.sleepTimer()))
       return "appended";
-    const batch = completeMagicRadioBatch(live, rank(seeds, true), rank(liked, false));
+    const pools = allowed(plan.size);
+    const batch = completeMagicRadioBatch(live, pools.seed, pools.liked);
     if (batch.trackIds.length === 0)
       return status === "offline" || !connected
         ? "offline"

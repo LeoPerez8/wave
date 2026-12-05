@@ -1,9 +1,10 @@
 /**
  * The recommendations card (docs/spec.md, Editable Home): New music, Artist variety and
  * Popularity, one set for the Magic Queue and Artist mixes, kept on this computer.
- * A move applies at once: main re-blends and re-ranks the day's mixes from the radios it read.
+ * A move applies at once: main re-blends and re-ranks the day's mixes from the radios it read, and
+ * the Magic Queue's next batch ranks by it, Artist variety by the computer's artist graph.
  */
-import { discoverLevelLabel, discoverLevelStep, sliderStep } from "@wave/core";
+import { DJ_VARIETIES, discoverLevelLabel, discoverLevelStep, sliderStep } from "@wave/core";
 import {
   useCallback,
   useEffect,
@@ -41,7 +42,7 @@ const SLIDERS: readonly {
     label: () => text.dj.artistVariety,
     min: 1,
     snap: sliderStep,
-    step: (value) => text.dj.varietySteps[VARIETY[sliderStep(value) - 1]!],
+    step: (value) => text.dj.varietySteps[DJ_VARIETIES[sliderStep(value) - 1]!],
   },
   {
     key: "popularity",
@@ -51,9 +52,6 @@ const SLIDERS: readonly {
     step: (value) => text.discover.popularitySteps[sliderStep(value)],
   },
 ];
-
-/** Artist variety's five steps, left to right, as the catalogue names them. */
-const VARIETY = ["low", "close", "medium", "wide", "high"] as const;
 
 /** The card, beside [at]; Esc or a click outside closes it and focus goes back to the icon. */
 function DiscoverCard({
