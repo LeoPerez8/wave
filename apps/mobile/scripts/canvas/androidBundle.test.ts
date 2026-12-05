@@ -1,3 +1,4 @@
+// ci: heavy (minutes on its own; scripts/ci/run-tests.ts gives it about a CI shard of its own)
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { spawn } from "node:child_process";
