@@ -3889,3 +3889,17 @@ export {
   ytAlbumSongCountsToRead,
 } from "./ytAlbumSongCounts.ts";
 export type { KeptYtAlbumSongCounts, YtAlbumSongCount } from "./ytAlbumSongCounts.ts";
+export {
+  UPDATE_PASS_HEADER,
+  UPDATE_PASS_PLACEHOLDER,
+  WAVE_UPDATES_ORIGIN,
+  importUpdatePassPublicKeys,
+  importUpdatePassSigningKey,
+  issueUpdatePass,
+  readUpdatePass,
+  updatePassHeaders,
+  updatePassIsValid,
+  updatePassNeedsRenewal,
+  updateRequestHeaders,
+} from "./updatePass.ts";
+export type { UpdatePass } from "./updatePass.ts";
