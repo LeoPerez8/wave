@@ -276,7 +276,8 @@ Settled cases:
 - **Tiles are not lists.** A tile's caption is a Body 500 title over a Footnote line, 12dp under the artwork; The One Size Per List Rule is for rows.
 - **A day in Listening history is a label.** Its rows are songs to find, so the day is a catalog line 4dp above them, not a Title 3 heading.
 - **A reading page may use titles.** Where the sections are the text being read (Version history's releases), a section head may be Title 3 over Body.
-- **Share images keep their own scale.** The Skia share images size type from the image's own unit, so they are outside the token scale.
+- **Share images keep their own scale.** The Skia share images size type from the image's own unit, so they are outside the token scale; so does a Recap slide's artist initial, drawn in proportion to its circle.
+- **An artist's initial takes its circle's role.** An empty artist circle's initial is the largest of Body, Title 3, Title 2 and Title 1 no bigger than 42% of the circle (`src/catalog/monogramType.ts`): Body on a 40dp row, Title 3 on DJ's 52dp mark, Title 1 on tiles and the page head.
 - **Labels on cards are catalog lines too.** A card's section ("Sort by", "Import", "About · Genius") is a catalog line, not a Body or Footnote line in 500 over a hairline.
 
 ### Named Rules
