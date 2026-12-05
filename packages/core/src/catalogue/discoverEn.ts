@@ -13,7 +13,7 @@ export const discoverEn = {
     "artist-mixes": "Artist mixes",
     "genre-mixes": "Genre mixes",
   } satisfies Record<DiscoverRowId, string>,
-  /** A row's pull and its TalkBack action, for new mixes or other songs. */
+  /** A row's refresh button as TalkBack hears it, for new mixes. */
   refresh: {
     "artist-mixes": "Get new artist mixes",
     "genre-mixes": "Get new genre mixes",

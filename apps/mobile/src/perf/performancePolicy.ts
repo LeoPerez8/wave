@@ -1249,6 +1249,10 @@ export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
     bound:
       "one entry per variant, weight, tone and tabular choice the code names: at most a few hundred, fixed by the source",
   },
+  "home/homePull.ts#offers": {
+    bound:
+      "one entry per Home row that can refresh (Magic Queue, Artist mixes, Genre mixes), removed when the row leaves Home",
+  },
   "home/ytAlbumSongCounts.ts#asked": {
     bound:
       "the YT Music albums Home shows whose count is being read now, each removed when its read ends",

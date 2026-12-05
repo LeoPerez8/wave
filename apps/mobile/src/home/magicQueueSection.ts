@@ -50,9 +50,10 @@ export interface MagicQueueSection {
   readonly shown: MagicQueueShown;
   /**
    * Draws the page at [index] again (the mixes' songs, with an empty pool),
-   * with a "New songs" toast and Undo.
+   * with a "New songs" toast and Undo, or without them when [toast] is false
+   * (Home pulled down).
    */
-  readonly refresh: (index: number) => void;
+  readonly refresh: (index: number, toast?: boolean) => void;
 }
 
 /** The row's playlist entries, in one read on a free turn, for a draw Popularity weighs. */
@@ -174,13 +175,14 @@ export const useMagicQueueSection = (
   // Kept for the next render: the same mixes keep these songs.
   if (picks !== mixPicks) setMixPicks(picks);
   const refresh = useCallback(
-    (index: number) => {
+    (index: number, toast = true) => {
       const { strings } = currentLocalisation();
       if (row.kind === "mixes") {
         const { mixes } = row;
         const previous = videoIdsOf(picks?.songs ?? []);
         const next: MagicQueueMixPicks = { mixes, songs: magicQueueMixPicks(mixes, Math.random) };
         setMixPicks(next);
+        if (!toast) return;
         void showToast(strings.discover.newSongs, {
           label: strings.discover.undo,
           run: () =>
@@ -196,6 +198,7 @@ export const useMagicQueueSection = (
       const plan: MagicQueuePagesPlan = { kind: "redraw", pages: previous, index };
       const next = magicQueuePagesRead(Math.random, plan);
       setRead(next);
+      if (!toast) return;
       void showToast(strings.discover.newSongs, {
         label: strings.discover.undo,
         run: () => {

@@ -6,8 +6,6 @@ import {
   bounceOvershoot,
   bounceScale,
   bounceSpring,
-  MIX_PULL_THRESHOLD,
-  mixPull,
   readBounceAmount,
   resolveRowSwipe,
   RETURN_SPRINGS,
@@ -175,7 +173,7 @@ describe("bounceSpring", () => {
   });
 
   test("the overshoot is the amount's share of Wave's own", () => {
-    const base = RETURN_SPRINGS.pullRow;
+    const base = RETURN_SPRINGS.miniPlayer;
     const own = bounceOvershoot(base);
     for (const scale of [0.25, 0.5, 0.75, 1.2]) {
       assert.ok(
@@ -200,69 +198,6 @@ describe("bounceSpring", () => {
     assert.equal(bounceSpring(stiff, 1.2).damping, 40);
     assert.equal(bounceSpring(stiff, 0.5).damping, 40);
     assert.equal(bounceSpring(stiff, 0).overshootClamping, true);
-  });
-});
-
-/** A pull row's give at [amount] percent, reduce motion off. */
-const give = (amount: number) => bounceScale(amount, false);
-
-describe("pull to refresh at every bounce amount", () => {
-  test("at 100% the row gives as it always did", () => {
-    for (const drag of [0, 30, 72, 150, 400]) {
-      assert.deepEqual(mixPull(drag, 1), mixPull(drag));
-    }
-  });
-
-  test("at 0% the row holds still, yet the pull still arms and refreshes", () => {
-    for (const drag of [10, 72, 200]) assert.equal(mixPull(drag, give(0)).offset, 0);
-    assert.equal(mixPull(MIX_PULL_THRESHOLD - 1, give(0)).armed, false);
-    assert.equal(mixPull(MIX_PULL_THRESHOLD, give(0)).armed, true);
-    assert.equal(mixPull(MIX_PULL_THRESHOLD / 2, give(0)).progress, 0.5);
-  });
-
-  test("under reduce motion the row holds still and the pull still refreshes", () => {
-    const still = bounceScale(120, true);
-    assert.equal(mixPull(200, still).offset, 0);
-    assert.equal(mixPull(MIX_PULL_THRESHOLD, still).armed, true);
-  });
-
-  test("the threshold and the arrow's progress don't move with the amount", () => {
-    for (const drag of [0, 20, MIX_PULL_THRESHOLD - 1, MIX_PULL_THRESHOLD, 300]) {
-      const atDefault = mixPull(drag, 1);
-      for (const amount of AMOUNTS) {
-        const pull = mixPull(drag, give(amount));
-        assert.equal(pull.armed, atDefault.armed, `${amount}% at ${drag} dp`);
-        assert.equal(pull.progress, atDefault.progress, `${amount}% at ${drag} dp`);
-      }
-    }
-  });
-
-  test("the give grows with the amount at every pull", () => {
-    for (const drag of [5, 20, MIX_PULL_THRESHOLD, 300]) {
-      const offsets = AMOUNTS.map((amount) => mixPull(drag, give(amount)).offset);
-      for (let index = 1; index < offsets.length; index++) {
-        assert.ok(offsets[index]! >= offsets[index - 1]!, `${AMOUNTS[index]}% at ${drag} dp`);
-      }
-    }
-    // Past the first few dp, where the most give already follows the finger, it grows strictly.
-    for (const drag of [MIX_PULL_THRESHOLD, 300]) {
-      const offsets = AMOUNTS.map((amount) => mixPull(drag, give(amount)).offset);
-      for (let index = 1; index < offsets.length; index++) {
-        assert.ok(offsets[index]! > offsets[index - 1]!, `${AMOUNTS[index]}% at ${drag} dp`);
-      }
-    }
-  });
-
-  test("120% gives a fifth more and never runs ahead of the finger", () => {
-    for (const drag of [MIX_PULL_THRESHOLD, 300, 2000]) {
-      const more = mixPull(drag, give(120)).offset;
-      assert.ok(Math.abs(more - mixPull(drag).offset * 1.2) < 1e-9, `${drag} dp`);
-    }
-    for (const drag of [1, 5, 20, 24, 30, MIX_PULL_THRESHOLD, 300]) {
-      assert.ok(mixPull(drag, give(120)).offset <= drag, `${drag} dp`);
-    }
-    // However far the finger goes, the gap at the edge stays under 144 dp.
-    assert.ok(mixPull(100_000, give(120)).offset < 144);
   });
 });
 
