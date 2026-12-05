@@ -20,8 +20,8 @@ import { clearFailedDownloads, retryFailedDownloads } from "@/ytmusic/YtDownload
 /**
  * Settings › Downloads' failed songs are rows of the page's one virtualized list (Core's
  * `failedDownloadRows`), under the songs on their way: this header, then while it's expanded the
- * songs grouped by why they failed. None of these rows draws an SVG or carries an animated style
- * of its own: with hundreds of failed songs either froze the page (#446, #465).
+ * songs grouped by why they failed. These rows draw no SVG; their action buttons disable press
+ * motion so hundreds of failed songs don't register animated styles (#446, #465).
  */
 
 /**
@@ -43,15 +43,18 @@ export const FailedSectionHeader = memo(function FailedSectionHeader({
       <SettingsSectionHeading>{row.line}</SettingsSectionHeading>
       <View className="flex-row items-center" style={{ gap: CELL * 3 }}>
         <TextButton
+          motion="none"
           label={strings.settings.retryAll}
           onPress={() => retryFailedDownloads(failed)}
         />
         <TextButton
+          motion="none"
           label={strings.settings.clearAll}
           onPress={() => clearFailedDownloads(failed)}
         />
         <View className="flex-1" />
         <TextButton
+          motion="none"
           label={row.expanded ? strings.settings.hideSongs : strings.settings.showSongs}
           accessibilityLabel={
             row.expanded ? strings.settings.hideFailedSongs : strings.settings.showFailedSongs
@@ -86,11 +89,13 @@ export const FailedGroupHeader = memo(
             {row.line}
           </Text>
           <TextButton
+            motion="none"
             label={strings.settings.retry}
             accessibilityLabel={strings.settings.retryLine(row.line)}
             onPress={() => retryFailedDownloads(row.failed)}
           />
           <TextButton
+            motion="none"
             label={strings.settings.remove}
             accessibilityLabel={strings.settings.removeFailure(row.line)}
             onPress={() => clearFailedDownloads(row.failed)}
@@ -123,10 +128,12 @@ export const FailedDownloadRow = memo(
     return (
       <DownloadSongRow song={song} covers={covers} line={line} detail={detail}>
         <TextButton
+          motion="none"
           label={strings.settings.retry}
           onPress={() => retryFailedDownloads([failed])}
         />
         <TextButton
+          motion="none"
           label={strings.settings.remove}
           accessibilityLabel={strings.settings.removeFromFailedDownloads}
           onPress={() => clearFailedDownloads([failed])}

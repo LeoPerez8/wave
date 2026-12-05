@@ -70,6 +70,8 @@ type Props = Omit<PressableProps, "children" | "style"> & {
   haptic?: "selection" | "impact";
   /** How far the target sinks on press; large tiles sink less than small buttons. */
   depth?: number;
+  /** `none` keeps virtualized controls out of Reanimated's animated-style registry. */
+  motion?: "animated" | "none";
   /**
    * Its tap opens a card (a menu floats next to it, `pressedRect`), as a
    * long-press does: it stays highlighted while the card is open.
@@ -193,6 +195,7 @@ const pointOf = ({ nativeEvent }: GestureResponderEvent) =>
 export function Press({
   haptic,
   depth = 0.04,
+  motion: motionMode = "animated",
   style: staticStyle,
   onPressIn,
   onPressOut,
@@ -214,6 +217,7 @@ export function Press({
   onIntent,
   ...rest
 }: Props) {
+  const animate = motionMode === "animated";
   const longPressDelay = useLongPressDelayMs();
   // A handler marked as only opening a menu prepares it too (#1645).
   const preparesMenu = preparesMenuProp || opensOnlyMenu(onLongPress);
@@ -434,6 +438,7 @@ export function Press({
   };
 
   const animateTo = (value: number) => {
+    if (!animate) return;
     pressedTarget.current = value;
     if (motionRef.current === null) armMotion.current?.();
     else
@@ -457,7 +462,7 @@ export function Press({
       onLongPress={onLongPress == null ? undefined : longPress}
       delayLongPress={delay}
       onTouchStart={(event) => {
-        armMotion.current?.();
+        if (animate) armMotion.current?.();
         touchAt.current = performance.now();
         touchStamp.current = event.nativeEvent.timestamp;
         intent.begin(touchStamp.current, delay);
@@ -548,14 +553,16 @@ export function Press({
       }}
     >
       {children}
-      <PressMotionSlot
-        onArm={onArm}
-        pressedTarget={pressedTarget}
-        highlighted={highlighted}
-        depth={depth}
-        reduceMotion={reduceMotion}
-        onReady={onMotionReady}
-      />
+      {animate && (
+        <PressMotionSlot
+          onArm={onArm}
+          pressedTarget={pressedTarget}
+          highlighted={highlighted}
+          depth={depth}
+          reduceMotion={reduceMotion}
+          onReady={onMotionReady}
+        />
+      )}
     </AnimatedPressable>
   );
 }
