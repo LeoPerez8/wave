@@ -643,7 +643,11 @@ describe("a Magic Queue with a DJ seed", () => {
         session = { ...read.session, batches: session.batches + 1 };
       }
       assert.equal(new Set(turns.slice(0, count)).size, count, "first round has no repeats");
-      assert.equal(new Set(turns.slice(count, count * 2)).size, count, "second round has no repeats");
+      assert.equal(
+        new Set(turns.slice(count, count * 2)).size,
+        count,
+        "second round has no repeats",
+      );
     }
   });
 

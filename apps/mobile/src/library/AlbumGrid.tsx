@@ -12,8 +12,6 @@ import { LibraryAlbumCard } from "./LibraryAlbumCard";
 import type { AlbumRow } from "@wave/client";
 import { openAlbum, prefetchAlbum } from "./routes";
 
-/** Fixed height of a tile's caption block (catalog line, two title lines, furniture line). */
-const CAPTION = CELL * 12;
 /** Space between rows of tiles. */
 const ROW_GAP = CELL * 3;
 
@@ -22,9 +20,6 @@ export const useAlbumTileSize = (rightInset: number): number => {
   const { width } = useWindowDimensions();
   return Math.floor((width - grid.margin - rightInset - grid.gutter) / 2);
 };
-
-/** Height of a row of tiles, gap included, so grids lay out by index. */
-export const albumRowHeight = (tile: number): number => tile + CAPTION + ROW_GAP;
 
 /**
  * Height of a row of album cards (`AlbumCard`) at [fontScale], gap included, so

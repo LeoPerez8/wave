@@ -319,10 +319,7 @@ export default function ListeningHistoryScreen() {
                         <Text variant="body" tone="secondary">
                           {strings.listeningHistory.failed}
                         </Text>
-                        <TextButton
-                          label={strings.listeningHistory.tryAgain}
-                          onPress={refresh}
-                        />
+                        <TextButton label={strings.listeningHistory.tryAgain} onPress={refresh} />
                       </>
                     )}
                   </View>

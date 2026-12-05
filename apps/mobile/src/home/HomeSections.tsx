@@ -20,7 +20,7 @@ import {
   songSelection,
 } from "@/songs/mixedSongs";
 import { SongList, SongPreview } from "@/songs/SongList";
-import { librarySongEntry } from "@/songs/songListSources";
+import { librarySongEntry, type SongListEntry } from "@/songs/songListSources";
 import {
   albumItem,
   artistItem,
@@ -166,6 +166,23 @@ export function SongRows<A extends SongRow>({
 const mostPlayedItem = (row: MostPlayedRow): MixedItem =>
   row.source === "library" ? trackItem(row.track) : ytTrackItem(row.song);
 
+const mostPlayedSongProps = (
+  rows: readonly MostPlayedRow[],
+  context: QueueContext,
+  places: ReadonlyMap<MostPlayedRow, number>,
+  song: (row: MostPlayedRow) => SongListEntry | null,
+) => ({
+  data: rows,
+  keyExtractor: discoverTrackId,
+  song,
+  context,
+  onPlay: (row: MostPlayedRow) => void playPlaylist(rows, places.get(row), context),
+  onMenu: (row: MostPlayedRow, options: Parameters<typeof openMixedSongActions>[1]) =>
+    openMixedSongActions(row, options),
+  onSongSwipe: (row: MostPlayedRow, shown: Parameters<typeof runMixedSongSwipe>[1]) =>
+    runMixedSongSwipe(row, shown),
+});
+
 /**
  * Most played as song rows, like `SongRows`, each with its counted plays in
  * place of its length: Library songs and streamed ones (a plain streamed
@@ -193,16 +210,11 @@ export function MostPlayedRows({
       ),
     [strings],
   );
+  const songProps = mostPlayedSongProps(rows, context, places, entry);
   return (
     <SongPreview
-      data={rows}
-      keyExtractor={discoverTrackId}
-      song={entry}
-      context={context}
-      onPlay={(row) => void playPlaylist(rows, places.get(row), context)}
+      {...songProps}
       // The shared Home selection passes Select through this menu too.
-      onMenu={(row, options) => openMixedSongActions(row, options)}
-      onSongSwipe={(row, shown) => runMixedSongSwipe(row, shown)}
       selection={
         selection === undefined || !selection.enabled
           ? undefined
@@ -227,15 +239,10 @@ export function MostPlayedPageRows({ rows }: { rows: readonly MostPlayedRow[] })
     [strings],
   );
   const context = { kind: "home", id: "most-played" } as const;
+  const songProps = mostPlayedSongProps(rows, context, places, entry);
   return (
     <SongList
-      data={rows}
-      keyExtractor={discoverTrackId}
-      song={entry}
-      context={context}
-      onPlay={(row) => void playPlaylist(rows, places.get(row), context)}
-      onMenu={(row, options) => openMixedSongActions(row, options)}
-      onSongSwipe={(row, shown) => runMixedSongSwipe(row, shown)}
+      {...songProps}
       contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottomInset }}
     />
   );

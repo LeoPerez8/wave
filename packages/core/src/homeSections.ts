@@ -190,7 +190,11 @@ export const homeItems = (
   { sections: arrangement }: HomeArrangement,
   { nothingPlayed, empty = false }: { readonly nothingPlayed: boolean; readonly empty?: boolean },
 ): readonly HomeItem[] => {
-  if (empty) return listed(arrangement.filter((id) => NEEDS_NO_LIBRARY.has(id)), -1);
+  if (empty)
+    return listed(
+      arrangement.filter((id) => NEEDS_NO_LIBRARY.has(id)),
+      -1,
+    );
   if (arrangement.length === 0) return ["no-sections"];
   return listed(
     arrangement,

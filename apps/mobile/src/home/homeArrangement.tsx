@@ -96,7 +96,7 @@ function HomeMenuCard({
  * Settings, a card next to what was pressed. Home's title ⋯ and its long
  * press both open it; the card each entry opens takes the same place.
  */
-export const openHomeMenu = (strings: Catalogue): void => {
+const openHomeMenu = (strings: Catalogue): void => {
   const anchor = pressedRect();
   openOverlay({
     label: strings.home.options,

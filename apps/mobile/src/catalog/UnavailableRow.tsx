@@ -1,0 +1,76 @@
+import { DISABLED_COVER_OPACITY, disabledTone } from "@wave/core";
+import type { ReactNode } from "react";
+import { View } from "react-native";
+
+import { Text } from "@/components/Text";
+import { Press } from "@/motion/Press";
+
+import { CheckCell } from "./CheckCell";
+import { CELL, grid } from "./grid";
+import { RankNumber } from "./RankNumber";
+
+const UNAVAILABLE_PICTURE = { opacity: DISABLED_COVER_OPACITY } as const;
+
+type Props = {
+  title: string;
+  detail: string;
+  leading?: ReactNode;
+  onPress: () => void;
+  onLongPress?: (() => void) | undefined;
+  unavailable?: boolean | undefined;
+  rank?: { readonly number: number; readonly top: boolean } | undefined;
+  checked?: boolean | undefined;
+  centerText?: boolean | undefined;
+  tabularDetail?: boolean | undefined;
+};
+
+/** A selectable catalog row with shared disabled, ranking and two-line behavior. */
+export function UnavailableRow({
+  title,
+  detail,
+  leading,
+  onPress,
+  onLongPress,
+  unavailable,
+  rank,
+  checked,
+  centerText,
+  tabularDetail,
+}: Props) {
+  const selecting = checked !== undefined;
+  return (
+    <Press
+      accessibilityRole={selecting ? "checkbox" : "button"}
+      accessibilityLabel={`${title}, ${detail}`}
+      accessibilityState={
+        selecting ? { checked, disabled: unavailable } : { disabled: unavailable }
+      }
+      disabled={unavailable}
+      onPress={onPress}
+      onLongPress={onLongPress}
+      haptic="selection"
+      depth={0.015}
+    >
+      <View className="flex-row items-center" style={{ height: grid.row, gap: CELL * 1.5 }}>
+        {selecting && <CheckCell checked={checked} />}
+        {rank !== undefined && <RankNumber rank={rank.number} top={rank.top && !unavailable} />}
+        {leading !== undefined && (
+          <View style={unavailable ? UNAVAILABLE_PICTURE : undefined}>{leading}</View>
+        )}
+        <View className={`flex-1${centerText ? " justify-center" : ""}`}>
+          <Text
+            variant="body"
+            weight={500}
+            tone={unavailable ? disabledTone("text") : "foreground"}
+            numberOfLines={1}
+          >
+            {title}
+          </Text>
+          <Text variant="body" tone="secondary" tabular={tabularDetail} numberOfLines={1}>
+            {detail}
+          </Text>
+        </View>
+      </View>
+    </Press>
+  );
+}

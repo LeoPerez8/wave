@@ -1,8 +1,9 @@
+// The canvas runner loads this test by the WAVE_CANVAS_URL command below; Fallow can't see that runtime entry point.
+// fallow-ignore-file unused-file
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { canvasDevice } from "@wave/core";
 import { chromium, type Browser, type Locator, type Page } from "playwright";
-
 // Run against a canvas with a saved current song:
 // WAVE_CANVAS_URL=http://localhost:8099 node --test scripts/canvas/nowPlayingLayout.spec.ts
 const baseURL = process.env.WAVE_CANVAS_URL;

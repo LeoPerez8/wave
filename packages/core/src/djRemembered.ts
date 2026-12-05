@@ -147,7 +147,9 @@ export function* djReopenedSteps({
   remembered,
   artists = [],
 }: DjReopenedSources): Generator<void, DjState> {
-  const artistGrid = grid.filter((tile): tile is Extract<DjTile, { kind: "artist" }> => tile.kind === "artist");
+  const artistGrid = grid.filter(
+    (tile): tile is Extract<DjTile, { kind: "artist" }> => tile.kind === "artist",
+  );
   if (remembered.length === 0) return { ...djOpened([...artistGrid]), selected: [] };
   const fresh = new Set(artistGrid.map((tile) => tile.key));
   const library: Map<string, DjTile> = yield* djLibraryArtistTilesSteps(artists);
@@ -169,7 +171,9 @@ export function* djReopenedSteps({
 
 /** Reopens an already kept grid with a remembered selection, without rebuilding tiles or opening rows. */
 export const djRestoredGrid = (grid: readonly DjTile[], remembered: readonly DjTile[]): DjState => {
-  const artists = grid.filter((tile): tile is Extract<DjTile, { kind: "artist" }> => tile.kind === "artist");
+  const artists = grid.filter(
+    (tile): tile is Extract<DjTile, { kind: "artist" }> => tile.kind === "artist",
+  );
   const selectedTiles = new Map<DjTileKey, Extract<DjTile, { kind: "artist" }>>();
   for (const rememberedTile of remembered) {
     if (selectedTiles.size >= DJ_MAX_SELECTED) break;

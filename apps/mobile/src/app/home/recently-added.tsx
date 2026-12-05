@@ -11,7 +11,13 @@ import { EmptyState } from "@/components/EmptyState";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { useScreenContent } from "@/lib/screenTiming";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
-import { AlbumPair, albumCardRowHeight, albumPairs, useAlbumSelection, useAlbumTileSize } from "@/library/AlbumGrid";
+import {
+  AlbumPair,
+  albumCardRowHeight,
+  albumPairs,
+  useAlbumSelection,
+  useAlbumTileSize,
+} from "@/library/AlbumGrid";
 import { LibraryReadNote } from "@/library/LibraryReadFeedback";
 import { useRecentlyAddedPage } from "@/home/homePageData";
 import { useLocalisation } from "@/localisation/localisation";

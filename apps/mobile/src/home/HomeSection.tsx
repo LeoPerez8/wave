@@ -957,17 +957,15 @@ export function CommunityPlaylistTiles({
   const size = useTileSide(layout);
   const items = useMemo(
     () =>
-      playlists.map(
-        (playlist): MixedItem => ({
-          kind: "ytPlaylist",
-          item: {
-            playlistId: playlist.playlistId,
-            title: playlist.title,
-            author: playlist.author ?? "",
-            artworkUrl: playlist.artworkUrl,
-          },
-        }),
-      ),
+      playlists.map((playlist): MixedItem => ({
+        kind: "ytPlaylist",
+        item: {
+          playlistId: playlist.playlistId,
+          title: playlist.title,
+          author: playlist.author ?? "",
+          artworkUrl: playlist.artworkUrl,
+        },
+      })),
     [playlists],
   );
   useHomeTiles(selection, items);

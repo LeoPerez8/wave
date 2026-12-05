@@ -89,7 +89,10 @@ test("podium bars use the neutral theme ramp and keep rank numbers at AA in both
   ] as const) {
     const bars = statsGenrePodium(five, 358, 44, theme);
     const byRank = [...bars].sort((a, b) => a.rank - b.rank);
-    assert.deepEqual(byRank.map((bar) => bar.fill), expected);
+    assert.deepEqual(
+      byRank.map((bar) => bar.fill),
+      expected,
+    );
     assert.equal(new Set(bars.map((bar) => bar.fill)).size, 5);
     for (const bar of bars) assert.ok(contrastRatio(bar.ink, bar.fill) >= 4.5);
   }

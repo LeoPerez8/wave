@@ -462,10 +462,9 @@ describe("Home's arrangement", () => {
 
 describe("what Home lists", () => {
   test("once something is played, Home lists its sections as arranged", () => {
-    assert.deepEqual(
-      homeItems(["favorites", "most-played", "stats"], { nothingPlayed: false }),
-      [{ index: ["favorites", "most-played", "stats"] }],
-    );
+    assert.deepEqual(homeItems(["favorites", "most-played", "stats"], { nothingPlayed: false }), [
+      { index: ["favorites", "most-played", "stats"] },
+    ]);
   });
 
   test("with nothing played, the line asking for a play comes before the first section plays fill", () => {
@@ -550,7 +549,11 @@ describe("what Home lists", () => {
       homeItems(["stats", "discover", "favorites", "most-played-artists"], {
         nothingPlayed: false,
       }),
-      [{ index: ["stats"] }, { section: "discover" }, { index: ["favorites", "most-played-artists"] }],
+      [
+        { index: ["stats"] },
+        { section: "discover" },
+        { index: ["favorites", "most-played-artists"] },
+      ],
     );
   });
 
@@ -584,7 +587,11 @@ describe("what Home lists", () => {
   test("In your orbit, From your library and Community playlists show what their pages hold", () => {
     const ids = ["in-your-orbit", "from-your-library", "community-playlists"] as const;
     assert.deepEqual(
-      homeIndexEntries(ids, { "in-your-orbit": 9, "from-your-library": 4, "community-playlists": 12 }),
+      homeIndexEntries(ids, {
+        "in-your-orbit": 9,
+        "from-your-library": 4,
+        "community-playlists": 12,
+      }),
       [
         { id: "in-your-orbit", count: 9 },
         { id: "from-your-library", count: 4 },
@@ -599,10 +606,7 @@ describe("what Home lists", () => {
 
   test("Recently added and Most played are index rows; Recently added shows its count", () => {
     const ids = ["recently-added", "most-played"] as const;
-    assert.deepEqual(
-      ids.map(homeSectionForm),
-      ["index", "index"],
-    );
+    assert.deepEqual(ids.map(homeSectionForm), ["index", "index"]);
     assert.deepEqual(homeIndexEntries(ids, { "recently-added": 12, "most-played": 10 }), [
       { id: "recently-added", count: 12 },
       { id: "most-played", count: undefined },
