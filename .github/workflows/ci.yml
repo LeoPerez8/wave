@@ -592,7 +592,7 @@ jobs:
           ref: ${{ needs.source.outputs.sha }}
           persist-credentials: false
           # A PR's tests are picked against where it left its base.
-          fetch-depth: ${{ github.event_name == 'pull_request' && 0 || 1 }}
+          fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
 
       # Checks gives the gates one source for every job it waits on.
       - name: Check the checked-out source
