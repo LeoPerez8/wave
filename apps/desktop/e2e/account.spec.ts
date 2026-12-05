@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { _electron as electron, expect, test } from "@playwright/test";
+import type { WaveBridge } from "../src/shared/bridge.ts";
 
 const appFolder = join(import.meta.dirname, "..");
 
@@ -19,6 +20,19 @@ test("after the first scan Wave invites to sign in once, and Settings › Accoun
   let app = await electron.launch({ args: [appFolder, "--lang=en-US"], env });
   try {
     let page = await app.firstWindow();
+    // The suite's first launch: on a cold Windows runner the first scan can end past the 5 s an
+    // expect waits. The invitation follows the scan, so wait for the scan within the test's time.
+    await expect
+      .poll(
+        () =>
+          page.evaluate(() =>
+            (window as unknown as { wave: WaveBridge }).wave.library
+              .scanStatus()
+              .then((scan) => scan.status),
+          ),
+        { timeout: 30_000 },
+      )
+      .toBe("done");
     const invitation = page.getByTestId("invitation");
     await expect(invitation).toBeVisible();
     await invitation.getByRole("button", { name: "Not Now" }).click();

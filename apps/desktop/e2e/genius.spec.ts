@@ -70,7 +70,11 @@ const writeSong = (path: string) => {
 const play = async (page: Page, title: string) => {
   await page.getByRole("button", { name: "Songs", exact: true }).click();
   await page.getByRole("row", { name: new RegExp(title) }).dblclick();
-  await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeEnabled();
+  // The engine has started the song when Pause shows; on a busy Windows runner that once took
+  // past the 5 s an expect waits, with the new queue already set (#1744).
+  await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeEnabled({
+    timeout: 15_000,
+  });
   await page.evaluate(() => (window as unknown as { wave: WaveBridge }).wave.playback.pause());
 };
 

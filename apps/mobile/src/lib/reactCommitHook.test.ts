@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { basename } from "node:path";
 import { test } from "node:test";
 import { runInThisContext } from "node:vm";
 
@@ -49,5 +50,6 @@ test("Metro puts the polyfill before every module of a platform bundle", async (
     serializer: { getPolyfills: (options: { platform: string | null }) => string[] };
   };
   const polyfills = config.serializer.getPolyfills({ platform: "android" });
-  assert.ok(polyfills.at(-1)?.endsWith("/reactCommitHook.js"), polyfills.join("\n"));
+  // The path is this system's: Windows separates its folders with a backslash.
+  assert.equal(basename(polyfills.at(-1) ?? ""), "reactCommitHook.js", polyfills.join("\n"));
 });

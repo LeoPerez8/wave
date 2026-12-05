@@ -195,6 +195,15 @@ export function VirtualTable({
 }) {
   const viewport = useRef<HTMLDivElement>(null);
   const cache = useRef(new Map<number, BrowsePage>());
+  /** Pages asked for and not back yet, so a scroll waits on the read already under way. */
+  const loading = useRef(new Map<number, Promise<BrowsePage>>());
+  /** Counts the times the cached pages went stale (a new list, revision or sort). */
+  const generation = useRef(0);
+  const forgetPages = () => {
+    cache.current.clear();
+    loading.current.clear();
+    generation.current++;
+  };
   const [pages, setPages] = useState(new Map<number, BrowsePage>());
   const [total, setTotal] = useState(0);
   const [top, setTop] = useState(0);
@@ -268,23 +277,30 @@ export function VirtualTable({
     return () => observer.disconnect();
   }, []);
   useEffect(() => {
-    cache.current.clear();
+    forgetPages();
   }, [scope, revision]);
   useEffect(() => {
     if (changingSort) return;
     let current = true;
+    const at = generation.current;
+    const load = (index: number): Promise<BrowsePage> => {
+      const pending = loading.current.get(index);
+      if (pending) return pending;
+      const request = window.wave.library.browse(scope, index * SIZE, SIZE);
+      loading.current.set(index, request);
+      const settled = () => {
+        if (loading.current.get(index) === request) loading.current.delete(index);
+      };
+      request.then(settled, settled);
+      return request;
+    };
     const read = async () => {
       try {
         const wanted = Array.from({ length: lastPage - firstPage + 1 }, (_, i) => firstPage + i);
         const results = await Promise.all(
           wanted.map(
             async (index) =>
-              [
-                index,
-                preview?.page ??
-                  cache.current.get(index) ??
-                  (await window.wave.library.browse(scope, index * SIZE, SIZE)),
-              ] as const,
+              [index, preview?.page ?? cache.current.get(index) ?? (await load(index))] as const,
           ),
         );
         if (!current) return;
@@ -302,20 +318,23 @@ export function VirtualTable({
         onTotal?.({ scope, total: results[0]![1].total });
         setActive((index) => Math.max(0, Math.min(index, results[0]![1].total - 1)));
         onHero?.(results[0]![1].hero);
-        // Read both pages ahead so a quick scroll has time to fetch its next rows.
+        // Read both pages ahead so a quick scroll has time to fetch its next rows. Each page is
+        // kept as it arrives, even after the scroll moved on: the next read finds it cached or
+        // waits on it instead of asking again (#1744).
         const near = [firstPage - 1, lastPage + 1, lastPage + 2].filter(
           (index) => index >= 0 && index * SIZE < results[0]![1].total && !cache.current.has(index),
         );
-        if (near.length === 0) return;
-        const read = await Promise.all(
-          near.map(
-            async (index) =>
-              [index, await window.wave.library.browse(scope, index * SIZE, SIZE)] as const,
-          ),
-        );
-        if (!current) return;
-        for (const [index, page] of read) cache.current.set(index, page);
-        setPages(new Map(cache.current));
+        for (const index of near)
+          load(index).then(
+            (page) => {
+              if (generation.current !== at) return;
+              cache.current.set(index, page);
+              setPages(new Map(cache.current));
+            },
+            () => {
+              if (current) onError();
+            },
+          );
       } catch {
         if (current) onError();
       }
@@ -497,7 +516,7 @@ export function VirtualTable({
       onError();
     } finally {
       if (version === sortVersion.current && viewport.current) {
-        cache.current.clear();
+        forgetPages();
         setPages(new Map());
         setSort(undefined);
         viewport.current.scrollTop = 0;
