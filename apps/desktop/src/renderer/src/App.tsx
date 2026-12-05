@@ -988,7 +988,9 @@ export function App() {
     route.kind === "artist" && activeFind === undefined && artistSection.songs !== null
       ? () =>
           tableSelectionOf(
-            artistSection.songs!.songs.map((song) => song.id),
+            artistSection
+              .songs!.songs.filter((song) => song.videoId === undefined)
+              .map((song) => song.id),
             true,
           )
       : undefined;

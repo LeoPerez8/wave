@@ -285,6 +285,104 @@ test("the artist page selects only its five songs and keeps Songs and Find selec
   }
 });
 
+test("Online artist selection includes Library songs and ignores streamed songs", async () => {
+  const data = mkdtempSync(join(tmpdir(), "wave-artist-online-selection-"));
+  await seed(data, "on");
+  const app = await launch(data);
+  try {
+    const page = await app.firstWindow();
+    await app.evaluate(({ ipcMain }) => {
+      const streamed = (videoId: string, title: string) => ({
+        id: 0,
+        videoId,
+        title,
+        artist: "Nick Drake",
+        artists: ["Nick Drake"],
+        album: "Online",
+        albumId: null,
+        artworkHash: null,
+        artworkUrl: null,
+        durationMs: 180000,
+        count: 0,
+        year: null,
+        genre: null,
+        trackNumber: null,
+        favorite: false,
+        path: null,
+        unavailable: false,
+      });
+      const library = {
+        id: 1,
+        videoId: undefined,
+        title: "Pink Moon",
+        artist: "Nick Drake",
+        album: "Library Album",
+        artworkHash: null,
+        artworkUrl: null,
+        durationMs: 180000,
+      };
+      const libraryTwo = { ...library, id: 2, title: "Road" };
+      const libraryThree = { ...library, id: 3, title: "Hazey Jane II" };
+      ipcMain.removeHandler("artistPage.section");
+      ipcMain.handle("artistPage.section", (_event, _id, pick) => ({
+        toggle: pick === "online" ? "online" : "library",
+        note: null,
+        asks: false,
+        popular: pick === "online",
+        ranked: pick === "online" ? 1 : 0,
+        songs: {
+          items: pick === "online" ? [streamed("online001", "Stream One")] : [],
+          offset: 0,
+          total: pick === "online" ? 1 : 0,
+        },
+        albums: [],
+        singles: [],
+      }));
+      ipcMain.removeHandler("artistPage.songs");
+      ipcMain.handle("artistPage.songs", (_event, _id, pick) => ({
+        popular: pick === "online",
+        ranked: pick === "online" ? 1 : 0,
+        songs:
+          pick === "online"
+            ? [library, streamed("online001", "Stream One"), streamed("online002", "Stream Two")]
+            : [library, libraryTwo, libraryThree],
+        total: 3,
+      }));
+    });
+    await page.getByRole("button", { name: "Artists", exact: true }).click();
+    await page.getByRole("row", { name: /Nick Drake/ }).dblclick();
+    const artist = page.getByTestId("artist-page");
+    const bar = page.getByRole("toolbar", { name: text.library.selectionActions });
+    const librarySongs = artist.getByRole("list", { name: text.library.songs });
+    const libraryRow = (title: string) =>
+      librarySongs.getByRole("listitem", { name: new RegExp(title) });
+    await libraryRow("Pink Moon").click({ modifiers: ["Control"] });
+    await expect(bar).toBeHidden();
+    await libraryRow("Hazey Jane II").click({ modifiers: ["Shift"] });
+    await expect(bar.getByText(text.library.selected(3))).toBeVisible();
+    const online = page.getByRole("button", { name: text.library.online, exact: true });
+    await online.click();
+    const songs = artist.getByRole("list", { name: text.library.popular });
+    const onlineLibraryRow = songs.getByRole("listitem", { name: /Pink Moon/ });
+    const streamOne = songs.getByRole("listitem", { name: /Stream One/ });
+    const streamTwo = songs.getByRole("listitem", { name: /Stream Two/ });
+
+    await streamOne.click({ modifiers: ["Control"] });
+    await expect(bar.getByText(text.library.selected(3))).toBeVisible();
+    await expect(streamOne).toHaveAttribute("aria-selected", "true");
+    await expect(streamTwo).toHaveAttribute("aria-selected", "false");
+
+    await bar.getByRole("button", { name: text.library.selectAll, exact: true }).click();
+    await expect(bar.getByText(text.library.selected(1))).toBeVisible();
+    await expect(onlineLibraryRow.getByRole("checkbox")).toHaveCount(0);
+    await expect(streamOne.getByRole("checkbox")).toHaveCount(0);
+    await expect(streamTwo.getByRole("checkbox")).toHaveCount(0);
+  } finally {
+    await app.close();
+    rmSync(data, { recursive: true, force: true });
+  }
+});
+
 test("with YT Music on, an artist's page offers Online and shows what YouTube Music adds", async () => {
   test.setTimeout(180_000);
   const data = mkdtempSync(join(tmpdir(), "wave-artist-yt-"));

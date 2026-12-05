@@ -425,8 +425,9 @@ export function ArtistPage({
                 label={label}
                 onPlay={onPlay}
                 onMenu={onSongMenu}
-                selection={selection}
-                onSelection={onSelection}
+                {...(listed.songs.every((song) => song.videoId === undefined)
+                  ? { selection, onSelection }
+                  : {})}
                 onError={onError}
               />
               {listed.total > ARTIST_PAGE_SONGS && (
