@@ -251,7 +251,8 @@ export const ptBR: Catalogue = {
     empty: "Nenhum artista encontrado.",
   },
   tabBar: {
-    editHint: "Mantenha pressionado para abrir os ajustes, o histórico de versões e a barra de abas",
+    editHint:
+      "Mantenha pressionado para abrir os ajustes, o histórico de versões e a barra de abas",
     options: "Opções da barra de abas",
     edit: "Editar a barra de abas",
   },
