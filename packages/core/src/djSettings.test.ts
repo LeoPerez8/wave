@@ -8,6 +8,7 @@ import {
   DJ_VARIETIES,
   djMixSliders,
   djNewMusicShare,
+  djSettingsChanged,
   djSettingsSummary,
   djToggleMood,
   parseDjSettings,
@@ -150,6 +151,20 @@ describe("Adjust's mood filters", () => {
       ["relaxing", "upbeat"],
     );
     assert.deepEqual(parseDjSettings({ mood: "upbeat", moods: "relaxing" }).mood, ["upbeat"]);
+  });
+});
+
+describe("DJ's Adjust mark", () => {
+  test("is off with the defaults, and off for Genre faithfulness, which the summary leaves out", () => {
+    assert.equal(djSettingsChanged(DEFAULT_DJ_SETTINGS), false);
+    assert.equal(djSettingsChanged({ ...DEFAULT_DJ_SETTINGS, faithfulness: 1 }), false);
+  });
+
+  test("is on once any choice the summary names is off its default", () => {
+    assert.equal(djSettingsChanged({ ...DEFAULT_DJ_SETTINGS, variety: "high" }), true);
+    assert.equal(djSettingsChanged({ ...DEFAULT_DJ_SETTINGS, newMusic: 5 }), true);
+    assert.equal(djSettingsChanged({ ...DEFAULT_DJ_SETTINGS, popularity: 1 }), true);
+    assert.equal(djSettingsChanged({ ...DEFAULT_DJ_SETTINGS, mood: ["upbeat"] }), true);
   });
 });
 

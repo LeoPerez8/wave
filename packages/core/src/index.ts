@@ -2454,7 +2454,13 @@ export type {
 } from "./ytLibraryBatch.ts";
 export { discoverMixesSection, savedDiscoverMix } from "./discoverMixesSection.ts";
 export type { DiscoverMixesSection } from "./discoverMixesSection.ts";
-export { sizedCoverUrls, streamedCoverUrl, streamedCoverUrls } from "./streamedCover.ts";
+export {
+  hasArtworkUrl,
+  sizedCoverUrls,
+  streamedCoverUrl,
+  streamedCoverUrls,
+  streamedSongCover,
+} from "./streamedCover.ts";
 export { advisoryTag, explicitFromAdvisory, isExplicit, showsExplicitBadge } from "./explicit.ts";
 export type { ExplicitFlag } from "./explicit.ts";
 export {
@@ -3750,7 +3756,12 @@ export {
 } from "./djRemembered.ts";
 export type { DjRemembered } from "./djRemembered.ts";
 export { DJ_CARD_ARTISTS, djCardArtists, djCardSelection } from "./djCard.ts";
-export { DJ_MOOD_FILTERS, djSettingsSummary, djToggleMood } from "./djSettings.ts";
+export {
+  DJ_MOOD_FILTERS,
+  djSettingsChanged,
+  djSettingsSummary,
+  djToggleMood,
+} from "./djSettings.ts";
 export type { DjMood } from "./djSettings.ts";
 export {
   DJ_MOOD_HIGH_ENERGY,

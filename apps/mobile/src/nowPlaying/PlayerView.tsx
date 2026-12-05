@@ -19,6 +19,7 @@ import {
   largeCoverRadius,
   parseTrackId,
   playingStarSubject,
+  streamedSongCover,
 } from "@wave/core";
 import { Image } from "expo-image";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
@@ -341,7 +342,10 @@ const useStreamedCover = (itemKey: string): StreamedCover | null => {
     return queueTracks.get().get(trackId) ?? null;
   });
   const streamed = track !== null;
-  const thumb = track === null ? null : (track.thumbPath ?? track.ytSong?.artworkUrl ?? null);
+  const thumb =
+    track === null
+      ? null
+      : (track.thumbPath ?? (track.ytSong === undefined ? null : streamedSongCover(track.ytSong)));
   return useMemo(() => (streamed ? { key: itemKey, thumb } : null), [streamed, itemKey, thumb]);
 };
 

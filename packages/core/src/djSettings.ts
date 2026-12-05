@@ -205,7 +205,18 @@ export const storedDjSettings = (settings: DjSettings): string =>
   JSON.stringify(storedDjSettingsRecord(settings));
 
 /**
- * The line DJ's bottom bar sums Adjust up in: the Artist variety step and
+ * Whether any choice DJ's summary names is off its default: DJ's Adjust
+ * button then carries a dot in the primary colour. Genre faithfulness, which
+ * the summary leaves out, doesn't count.
+ */
+export const djSettingsChanged = (settings: DjSettings): boolean =>
+  settings.variety !== DEFAULT_DJ_SETTINGS.variety ||
+  settings.newMusic !== DEFAULT_DJ_SETTINGS.newMusic ||
+  settings.popularity !== DEFAULT_MIX_SLIDERS.popularity ||
+  settings.mood.length > 0;
+
+/**
+ * The line DJ's Adjust button is read by: the Artist variety step and
  * the New music level's name, then Popularity when it is off the middle, then the moods
  * that are on in the order they were picked ("Medium variety · Balanced ·
  * Deep cuts · Energetic + Relaxing").
