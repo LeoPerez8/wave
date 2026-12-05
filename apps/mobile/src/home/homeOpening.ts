@@ -138,7 +138,7 @@ export const SECTION_GAP = CELL * 5;
 
 /**
  * What sits over Home's sections in its scroll (`LargeTitleScreen`): 16 dp over the
- * large title, its line as tall as the ⋯'s 48 dp target, and 16 dp under it. The
+ * large title, 16 dp more for the ⋯'s 48 dp target, the title's 32 dp line, and 16 dp under it. The
  * first section is then pulled up to a cell under the title, where its estimate
  * counts a section's gap.
  */
