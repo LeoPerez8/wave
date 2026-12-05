@@ -143,7 +143,6 @@ test("previewing a Look shows it without syncing it, and Cancel restores exactly
   phone.settings.onSyncedSettingChange((key) => stamped.push(key));
   const { look } = await savedTunedLook();
   phone.looks.previewLook(look);
-  assert.equal(phone.Storage.getItemSync("settings.appearance"), "dark");
   assert.equal(phone.device.css.dark?.["--color-accent"], "#f08cb0");
   phone.looks.cancelLookPreview();
   assert.deepEqual(held(), before);
@@ -299,14 +298,14 @@ test("saving and deleting a Look tells the Wave account, and a Look from the acc
 });
 
 test("a Look being previewed that the account deletes is cancelled first", async () => {
-  const { looks, Storage, look } = await savedTunedLook();
+  const { looks, device, look } = await savedTunedLook();
   looks.syncedLooks.apply([
     { ...JSON.parse(JSON.stringify(look)), changedAt: 1, phoneId: "b", deleted: false },
   ]);
   looks.previewLook(look);
-  assert.equal(Storage.getItemSync("settings.appearance"), "dark");
+  assert.equal(device.css.dark?.["--color-accent"], "#f08cb0");
   looks.syncedLooks.apply([{ id: look.id, changedAt: 2, phoneId: "b", deleted: true }]);
-  assert.equal(Storage.getItemSync("settings.appearance"), null);
+  assert.notEqual(device.css.dark?.["--color-accent"], "#f08cb0");
   assert.deepEqual(looks.syncedLooks.look(look.id), null);
 });
 
@@ -417,4 +416,18 @@ test("Apply on a community Look tells who records applies; a preview, a cancel a
   looks.previewLook(communityLookRow(gallery));
   await looks.applyLook(async () => "alternative");
   assert.deepEqual(told, [gallery.id]);
+});
+
+/** What the key-value store holds for each option a Look holds. */
+const storedOptions = (Storage: { getItemSync: (key: string) => string | null }) =>
+  Object.fromEntries(
+    [...KEYS, "settings.launcherIcon"].map((key) => [key, Storage.getItemSync(key)]),
+  );
+
+test("a preview never reaches storage: Wave killed during one opens in the kept Appearance", async () => {
+  const { looks, Storage, device, look } = await savedTunedLook();
+  const kept = storedOptions(Storage);
+  looks.previewLook(look);
+  assert.equal(device.css.dark?.["--color-accent"], "#f08cb0");
+  assert.deepEqual(storedOptions(Storage), kept);
 });
