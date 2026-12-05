@@ -333,4 +333,26 @@ describe("launchTheme", () => {
       }
     }
   });
+
+  test("a custom background kept under Default opens on the shipped splash", () => {
+    const kept = chooseCustomInk(
+      chooseCustomInk(DEFAULT_THEME_CHOICE, "light", "#f2e9e7"),
+      "dark",
+      "#0a0f1f",
+    );
+    const onDefault = choose({
+      ...kept,
+      light: DEFAULT_THEME_CHOICE.light,
+      dark: DEFAULT_THEME_CHOICE.dark,
+    });
+    assert.equal(onDefault.customLight, "#f2e9e7");
+    assert.equal(onDefault.customDark, "#0a0f1f");
+    assert.equal(launchTheme(onDefault).splashTheme, null);
+    const saved = choose({
+      ...DEFAULT_THEME_CHOICE,
+      savedLight: ["#f2e9e7"],
+      savedDark: ["#0a0f1f"],
+    });
+    assert.equal(launchTheme(saved).splashTheme, null);
+  });
 });

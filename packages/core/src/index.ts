@@ -741,6 +741,7 @@ export {
   DARK_BACKGROUND_PICKER_RANGE,
   backgroundPickerColour,
   chooseCustomInk,
+  customInkAllowed,
   chooseSavedInk,
   chooseThemeSwatch,
   customInkPreview,
@@ -774,7 +775,7 @@ export type {
   ThemeSwatchOption,
   ThemeSwatchRow,
 } from "./themeChoice.ts";
-export { editThemeChoice, readThemeEdit } from "./themeEdit.ts";
+export { editThemeChoice, readThemeEdit, themeEditAllowed } from "./themeEdit.ts";
 export type { ThemeEdit } from "./themeEdit.ts";
 export {
   LAUNCHER_ICONS,
