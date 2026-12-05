@@ -152,34 +152,33 @@ export const DARK_BACKGROUND_PICKER_RANGE = {
   maxValue: 0.15,
 } as const;
 
-/** Whether a colour lies in the Light background picker's pale, lightly tinted range. */
-export const lightBackgroundColourAllowed = (hex: string): boolean => {
+interface PickerRange {
+  readonly minSaturation: number;
+  readonly maxSaturation: number;
+  readonly minValue: number;
+  readonly maxValue: number;
+}
+
+/** Whether a colour lies in a picker range, allowing one 8-bit channel's rounding at each edge. */
+const inPickerRange = (hex: string, range: PickerRange): boolean => {
   const colour = parseHexColour(hex);
   if (colour === null) return false;
   const { s, v } = hexToHsv(colour);
-  const { minSaturation, maxSaturation, minValue, maxValue } = LIGHT_BACKGROUND_PICKER_RANGE;
-  // Allow one 8-bit channel's rounding at each HSV boundary.
   return (
-    s >= minSaturation - 0.005 &&
-    s <= maxSaturation + 0.005 &&
-    v >= minValue - 1 / 255 &&
-    v <= maxValue
+    s >= range.minSaturation - 0.005 &&
+    s <= range.maxSaturation + 0.005 &&
+    v >= range.minValue - 1 / 255 &&
+    v <= range.maxValue + 1 / 255
   );
 };
 
+/** Whether a colour lies in the Light background picker's pale, lightly tinted range. */
+export const lightBackgroundColourAllowed = (hex: string): boolean =>
+  inPickerRange(hex, LIGHT_BACKGROUND_PICKER_RANGE);
+
 /** Whether a colour lies in the Dark background picker's deep, lightly tinted range. */
-export const darkBackgroundColourAllowed = (hex: string): boolean => {
-  const colour = parseHexColour(hex);
-  if (colour === null) return false;
-  const { s, v } = hexToHsv(colour);
-  const { minSaturation, maxSaturation, minValue, maxValue } = DARK_BACKGROUND_PICKER_RANGE;
-  return (
-    s >= minSaturation &&
-    s <= maxSaturation + 0.005 &&
-    v >= minValue - 1 / 255 &&
-    v <= maxValue + 1 / 255
-  );
-};
+export const darkBackgroundColourAllowed = (hex: string): boolean =>
+  inPickerRange(hex, DARK_BACKGROUND_PICKER_RANGE);
 
 export type BackgroundGroup = "light" | "dark";
 
