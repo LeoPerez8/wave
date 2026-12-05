@@ -9,11 +9,12 @@ import {
   type RecognizeSource,
   type RecognizeMatch,
   SPRINGS,
+  ICON,
 } from "@wave/core";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import IconStar from "@tabler/icons-react-native/IconStar";
 import IconStarFilled from "@tabler/icons-react-native/IconStarFilled";
-import { AppState, Linking, Text, View } from "react-native";
+import { AppState, Linking, View } from "react-native";
 import Animated, {
   ReduceMotion,
   useAnimatedStyle,
@@ -27,6 +28,7 @@ import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL } from "@/catalog/grid";
 import { IconButton } from "@/components/IconButton";
 import { SegmentedControl } from "@/components/SegmentedControl";
+import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { NativeWaveUnderline } from "@/glass/waveGlass";
 import type { SongRow } from "@wave/client";
@@ -336,18 +338,15 @@ function RecognizeCard({
             />
           )}
           <View className="flex-1" style={{ gap: CELL / 2 }}>
-            <Text
-              accessibilityLiveRegion="polite"
-              numberOfLines={2}
-              className="font-sans text-title3 font-normal text-foreground"
-            >
+            <Text accessibilityLiveRegion="polite" numberOfLines={2} variant="title3">
               {view.title}
             </Text>
             {view.lines.map((line) => (
               <Text
                 key={line}
                 numberOfLines={view.cover ? 1 : undefined}
-                className="font-sans text-subheadline text-secondary"
+                variant="subheadline"
+                tone="secondary"
               >
                 {line}
               </Text>
@@ -445,9 +444,9 @@ function RecognizedStar({
       {(highlight) => (
         <Animated.View style={popStyle}>
           {starred ? (
-            <IconStarFilled size={24} color={highlight} />
+            <IconStarFilled size={ICON.button.size} color={highlight} />
           ) : (
-            <IconStar size={24} color={highlight} strokeWidth={1.5} />
+            <IconStar size={ICON.button.size} color={highlight} strokeWidth={ICON.button.stroke} />
           )}
         </Animated.View>
       )}
