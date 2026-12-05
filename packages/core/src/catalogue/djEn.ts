@@ -45,11 +45,11 @@ export const djEn = {
   /** Adjust's filter: New releases leans the queue to recent records. */
   filterNames: { newReleases: "New releases" },
   /** The grid's search button, and what a screen reader calls its field. */
-  search: "Search artists and albums",
+  search: "Search artists",
   /** What the empty search field says. */
-  searchPlaceholder: "Artists, albums",
+  searchPlaceholder: "Artists",
   /** The search's line when nothing matches what's typed. */
-  searchNoMatches: "No artists or albums match.",
+  searchNoMatches: "No artists match.",
   /** Why no result can be added: the selection holds its most ([max]) tiles. */
   searchFull: (max: number) =>
     `You've picked ${max}, the most a queue can start from. Unselect one to add another.`,

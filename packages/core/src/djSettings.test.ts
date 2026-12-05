@@ -54,6 +54,22 @@ describe("DJ's ranking choices", () => {
     );
   });
 
+  test("new and previous builds can both read the saved controls", () => {
+    const chosen: DjSettings = {
+      ...DEFAULT_DJ_SETTINGS,
+      newMusic: 2,
+      popularity: 4,
+      mood: ["relaxing"],
+    };
+    const saved = JSON.parse(storedDjSettings(chosen)) as Record<string, unknown>;
+
+    assert.equal(saved["newMusic"], 2);
+    assert.equal(saved["discovery"], "familiar");
+    assert.equal(saved["popularityStep"], 4);
+    assert.equal(saved["popularity"], "lesserKnown");
+    assert.deepEqual(parseDjSettings(saved), chosen);
+  });
+
   test("choices saved before the controls keep where they stood", () => {
     const old = (discovery: string, popularity: string) =>
       parseDjSettings({ variety: "low", discovery, popularity });
