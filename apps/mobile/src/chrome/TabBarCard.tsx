@@ -35,7 +35,7 @@ import {
 } from "@/updates/appUpdates";
 import { RUNNING_VERSION } from "@/updates/runningVersion";
 
-import { openTabBarEditor } from "./TabBarEditor";
+import { openTabBarEditorAt } from "./TabBarEditor";
 
 const ICONS: Record<TabBarMenuId, ActionIcon> = {
   settings: IconSettings,
@@ -72,6 +72,7 @@ function UpdateMark({ upToDate }: { upToDate: boolean }) {
     return (
       <IconButton
         icon={IconRefresh}
+        size={grid.row}
         label={strings.appUpdates.checkForUpdates}
         onPress={pullToCheckForUpdates}
       />
@@ -96,25 +97,29 @@ function UpdateMark({ upToDate }: { upToDate: boolean }) {
  * updates on its right edge, and Edit tab bar, which opens the bar's editor in its place. While the
  * card is open, "Wave is up to date" from its check shows on its row instead of as a toast.
  */
-function TabBarCard({ anchor, close }: { anchor: OverlayRect | undefined; close: () => void }) {
+function TabBarCard({
+  anchor,
+  close,
+  onUpToDate,
+}: {
+  anchor: OverlayRect | undefined;
+  close: () => void;
+  /** Hands the card's way to show "up to date" to its opener, or null once it's gone. */
+  onUpToDate: (show: (() => void) | null) => void;
+}) {
   const { language, strings } = useLocalisation();
   const flow = useOverlayFlow();
   const look = useUpdateButtonLook();
   const [upToDate, setUpToDate] = useState(false);
-  useEffect(
-    () =>
-      takeUpdateNotices((notice) => {
-        if (notice !== "upToDate") return false;
-        setUpToDate(true);
-        return true;
-      }),
-    [],
-  );
+  useEffect(() => {
+    onUpToDate(() => setUpToDate(true));
+    return () => onUpToDate(null);
+  }, [onUpToDate]);
   const entries = tabBarMenu(strings);
   const run: Record<TabBarMenuId, () => void> = {
     settings: () => router.push("/settings"),
     versionHistory: () => router.push("/settings/version-history"),
-    editTabBar: () => openTabBarEditor(anchor),
+    editTabBar: () => openTabBarEditorAt(anchor),
   };
   const versionLine =
     tabCardVersionLine({ runningVersion: RUNNING_VERSION, look, upToDate, language }) ?? undefined;
@@ -139,12 +144,37 @@ function TabBarCard({ anchor, close }: { anchor: OverlayRect | undefined; close:
   );
 }
 
-/** Opens the tab card next to the pressed tab (call it from a tab's long press). */
+/**
+ * Opens the tab card next to the pressed tab (call it from a tab's long press). The card takes
+ * "up to date" in place of its toast only until it starts closing, so a check that ends during
+ * its fade-out still gets the toast.
+ */
 export const openTabBarCard = (): void => {
   const anchor = pressedRect();
+  // How the drawn card shows "up to date"; null until it's drawn and once it's gone.
+  let showUpToDate: (() => void) | null = null;
+  const onUpToDate = (show: (() => void) | null): void => {
+    showUpToDate = show;
+  };
+  const release = takeUpdateNotices((notice) => {
+    if (notice !== "upToDate" || showUpToDate === null) return false;
+    showUpToDate();
+    return true;
+  });
   openOverlay({
     label: currentLocalisation().strings.tabBar.options,
     anchor,
-    render: (close) => <TabBarCard anchor={anchor} close={close} />,
+    onDismiss: release,
+    onClosed: release,
+    render: (close) => (
+      <TabBarCard
+        anchor={anchor}
+        onUpToDate={onUpToDate}
+        close={() => {
+          release();
+          close();
+        }}
+      />
+    ),
   });
 };

@@ -80,11 +80,10 @@ function TabBarEditorCard({ initial, done }: { initial: TabBar; done: (bar: TabB
 }
 
 /**
- * Opens the tab bar's editor, a card next to the pressed tab (the tab card's Edit tab bar, or
- * Settings › Layout's request), or at [anchor] when given. Done saves the bar; Back or a tap
- * outside leaves it as it was.
+ * Opens the tab bar's editor, a card at [anchor] (the tab card's, so Edit tab bar opens it where
+ * the card was; centred with none). Done saves the bar; Back or a tap outside leaves it as it was.
  */
-export const openTabBarEditor = (anchor: OverlayRect | undefined = pressedRect()): void => {
+export const openTabBarEditorAt = (anchor: OverlayRect | undefined): void => {
   openOverlay({
     label: currentLocalisation().strings.arrangement.editTabBar,
     anchor,
@@ -99,3 +98,6 @@ export const openTabBarEditor = (anchor: OverlayRect | undefined = pressedRect()
     ),
   });
 };
+
+/** Opens the tab bar's editor next to the pressed tab (Settings › Layout's request, TalkBack). */
+export const openTabBarEditor = (): void => openTabBarEditorAt(pressedRect());
