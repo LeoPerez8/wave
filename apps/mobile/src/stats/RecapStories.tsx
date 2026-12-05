@@ -303,7 +303,7 @@ function TopArtistsSlide({ artists }: { artists: readonly Ranked<PlayedArtist>[]
       <Heading>{strings.recap.topArtists}</Heading>
       <Rise step={1}>
         <View style={{ gap: CELL * 1.5 }}>
-          <ArtistImage artist={artistShown(top.item, ytMusic)} size={CELL * 22} large />
+          <ArtistImage artist={artistShown(top.item, ytMusic)} size={CELL * 22} large shareScale />
           <View>
             <Text className="font-sans text-footnote font-semibold text-on-recap opacity-80">
               #1 · {strings.stats.plays(top.countedPlays)}
@@ -519,7 +519,7 @@ function SummarySlide({
       {top !== undefined && (
         <Rise step={0}>
           <View className="items-center">
-            <ArtistImage artist={artistShown(top.item, ytMusic)} size={CELL * 20} large />
+            <ArtistImage artist={artistShown(top.item, ytMusic)} size={CELL * 20} large shareScale />
           </View>
         </Rise>
       )}
