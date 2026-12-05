@@ -859,6 +859,12 @@ export {
   writeLookSnapshot,
   LOOKS_PUBLISHED_MAX,
   communityLookRow,
+  communityLookId,
+  isLookApplierId,
+  LOOK_GALLERY_SORTS,
+  lookApplierKey,
+  lookApplyCounts,
+  lookGallerySort,
   lookGalleryPath,
   lookPublishOffer,
   publishedLooks,
@@ -866,6 +872,7 @@ export {
 } from "./looks.ts";
 export type {
   GalleryLook,
+  LookApplier,
   LookGalleryPage,
   LookGallerySort,
   LookPublishOffer,

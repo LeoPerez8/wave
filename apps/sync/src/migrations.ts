@@ -400,6 +400,28 @@ const MIGRATIONS: readonly Migration[] = [
       `CREATE INDEX looks_change_idx ON looks (account_id, change_no)`,
     ],
   },
+  {
+    // Community Looks' applies (src/looksGallery.ts): which account's Look each gallery id is,
+    // kept as the gallery lists it, and one row per Look and applier (Core's `lookApplierKey`),
+    // whose count sorts Popular.
+    id: "0022_look_applies",
+    statements: [
+      `CREATE TABLE look_gallery_ids (
+        gallery_id TEXT PRIMARY KEY,
+        account_id TEXT NOT NULL,
+        look_id TEXT NOT NULL
+      )`,
+      `CREATE INDEX look_gallery_ids_account_idx ON look_gallery_ids (account_id, look_id)`,
+      `CREATE TABLE look_applies (
+        account_id TEXT NOT NULL,
+        look_id TEXT NOT NULL,
+        applier TEXT NOT NULL,
+        applied_at INTEGER NOT NULL,
+        PRIMARY KEY (account_id, look_id, applier)
+      )`,
+      `CREATE INDEX look_applies_applier_idx ON look_applies (applier)`,
+    ],
+  },
 ];
 
 /**

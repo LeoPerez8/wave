@@ -354,3 +354,67 @@ test("a publish the account refuses past its limit is undone here, and says so",
   assert.deepEqual(told, [night.id]);
   assert.match(toast.currentToast.get()?.text ?? "", /20 published Looks/);
 });
+
+/** A community Look as the gallery lists it, holding the tuned phone's Appearance. */
+const tunedCommunityLook = async () => {
+  const tuned = await loadLooks(TUNED);
+  const { snapshot } = tuned.looks.saveLook("Night");
+  return {
+    id: "5f0c1a2b3c4d5e6f708192a3b4c5d6e7",
+    name: "Night",
+    snapshot,
+    author: { name: "Ana Lima", photoUrl: null },
+  };
+};
+
+test("an applied community Look carries the check while the Appearance matches it, and Save offers only a new Look", async () => {
+  const gallery = await tunedCommunityLook();
+  const { looks, settings } = await loadLooks();
+  const { communityLookRow } = await import("@wave/core");
+  const row = communityLookRow(gallery);
+  looks.previewLook(row);
+  assert.equal(looks.checkedLookId(), null);
+  await looks.applyLook(async () => "action");
+  assert.equal(looks.checkedLookId(), row.id);
+  assert.equal(looks.saveOffer().kind, "new");
+  settings.applySyncedSetting("settings.appearance", "light");
+  assert.equal(looks.checkedLookId(), null);
+  assert.equal(looks.saveOffer().kind, "new");
+  settings.applySyncedSetting("settings.appearance", "dark");
+  assert.equal(looks.checkedLookId(), row.id);
+});
+
+test("the applied community Look keeps its check after the app restarts, with no gallery loaded", async () => {
+  const gallery = await tunedCommunityLook();
+  const first = await loadLooks();
+  const { communityLookRow } = await import("@wave/core");
+  const row = communityLookRow(gallery);
+  first.looks.previewLook(row);
+  await first.looks.applyLook(async () => "action");
+  const kept = Object.fromEntries(
+    [...KEYS, "settings.launcherIcon", "looks.applied", "looks.appliedCommunity"].map((key) => [
+      key,
+      first.Storage.getItemSync(key) ?? "",
+    ]),
+  );
+  const again = await loadLooks(kept);
+  assert.equal(again.looks.checkedLookId(), row.id);
+});
+
+test("Apply on a community Look tells who records applies; a preview, a cancel and one's own Looks don't", async () => {
+  const gallery = await tunedCommunityLook();
+  const { looks } = await loadLooks();
+  const { communityLookRow } = await import("@wave/core");
+  const told: string[] = [];
+  looks.onCommunityLookApplied((id) => told.push(id));
+  looks.previewLook(communityLookRow(gallery));
+  looks.cancelLookPreview();
+  assert.deepEqual(told, []);
+  const own = looks.saveLook("Mine");
+  looks.previewLook(own);
+  await looks.applyLook(async () => "alternative");
+  assert.deepEqual(told, []);
+  looks.previewLook(communityLookRow(gallery));
+  await looks.applyLook(async () => "alternative");
+  assert.deepEqual(told, [gallery.id]);
+});

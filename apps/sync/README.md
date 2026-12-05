@@ -612,11 +612,12 @@ answer (its over-quota error names the key), nothing cached, and a log line that
 `ticketmaster answered <status>`. A Worker without `TICKETMASTER_API_KEY` or
 `TICKETMASTER_LIMITER` answers `503 { "error": "unavailable" }`.
 
-### `GET /v1/looks?sort=new&cursor=<cursor>`
+### `GET /v1/looks?sort=<popular|new>&cursor=<cursor>`
 
 The community gallery (docs/spec.md, Looks), with no session: the published, live Looks of every
-account, newest change first, 24 a page. `sort` is `new` (the default; Popular comes later), and
-`cursor` is the `next` of the page before (none for the first).
+account, 24 a page. `sort` is `popular` (the default: most different appliers first, then the
+newest change) or `new` (newest change first), and `cursor` is the `next` of the page before
+(none for the first).
 
 ```json
 {
@@ -637,6 +638,23 @@ email or id. A Look's `id` is a hash of its account and its row, the same each t
 account's Looks are gone with its rows. Another sort or a cursor that isn't one answers
 `400 { "error": "bad_request" }`. Only the address's rate (`maxRequestsPerAddressPerMinute`)
 holds the route, and the page's fixed size bounds an answer. An answer may be cached for a minute.
+
+### `POST /v1/looks/apply`
+
+Someone tapped Apply on a gallery Look (a preview doesn't count). The body is
+`{ "look": "<gallery id>" }` with the session, or `{ "look": "<gallery id>", "applier": "<id>" }`
+without one, where `applier` is a random id (16 to 64 letters, digits, `_` or `-`) the phone
+keeps for this alone. Each Look counts each applier once, the account when a session is sent
+and the phone's id otherwise, and never its author's own account (Core's `lookApplyCounts`).
+Answers `204` whether or not the apply counted: the count is only Popular's sort key and no
+answer carries it. A Look the gallery hasn't listed, or that is unpublished or deleted, answers
+`404 { "error": "not_found" }`; a body without a gallery id, or signed out without a valid
+`applier`, answers `400`. A session that isn't one answers `401`, never counting as signed out.
+The address's rate and `maxBodyBytes` hold it, and a session's `maxRequestsPerMinute` too.
+
+Migration `0022_look_applies` adds `look_gallery_ids` (each gallery id's account and row, kept
+when the gallery first lists the Look) and `look_applies` (one row per Look and applier).
+Deleting an account removes its applies and the applies to its Looks.
 
 ### Errors
 

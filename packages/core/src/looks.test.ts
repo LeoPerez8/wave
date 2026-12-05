@@ -12,6 +12,11 @@ import {
   lookSaveOffer,
   checkedLook,
   communityLookRow,
+  communityLookId,
+  isLookApplierId,
+  lookApplierKey,
+  lookApplyCounts,
+  lookGallerySort,
   lookGalleryPath,
   lookPublishOffer,
   LOOKS_PUBLISHED_MAX,
@@ -336,6 +341,8 @@ describe("publishing a Look", () => {
 
 describe("the community gallery's pages", () => {
   test("ask the service for the newest first, and for the next page by its cursor", () => {
+    assert.equal(lookGalleryPath("popular", null), "/v1/looks?sort=popular");
+    assert.equal(lookGalleryPath("popular", "24"), "/v1/looks?sort=popular&cursor=24");
     assert.equal(lookGalleryPath("new", null), "/v1/looks?sort=new");
     assert.equal(lookGalleryPath("new", "24"), "/v1/looks?sort=new&cursor=24");
   });
@@ -384,5 +391,53 @@ describe("the community gallery's pages", () => {
       published: false,
       updatedAt: 0,
     });
+  });
+});
+
+describe("which applies of a community Look count", () => {
+  test("Popular is the gallery's sort when none is asked, and New the other", () => {
+    assert.equal(lookGallerySort(null), "popular");
+    assert.equal(lookGallerySort("popular"), "popular");
+    assert.equal(lookGallerySort("new"), "new");
+    assert.equal(lookGallerySort("random"), null);
+  });
+
+  test("Apply on a community Look records it by its gallery id; one's own Looks record nothing", () => {
+    assert.equal(communityLookId("community:a1"), "a1");
+    assert.equal(communityLookId("lx3k-9a8b7c6d"), null);
+    assert.equal(communityLookId("community:"), null);
+  });
+
+  test("an account applying counts, the Look's author applying doesn't", () => {
+    const bo = { kind: "account", id: "account-bo" } as const;
+    const ana = { kind: "account", id: "account-ana" } as const;
+    assert.equal(lookApplyCounts(bo, "account-ana"), true);
+    assert.equal(lookApplyCounts(ana, "account-ana"), false);
+  });
+
+  test("a signed-out phone counts by its own applier id, never as an account", () => {
+    const phone = { kind: "phone", id: "account-ana" } as const;
+    assert.equal(lookApplyCounts(phone, "account-ana"), true);
+    assert.notEqual(lookApplierKey(phone), lookApplierKey({ kind: "account", id: "account-ana" }));
+  });
+
+  test("the same applier keeps one key however often it applies, so it counts once", () => {
+    const keys = new Set(
+      [1, 2, 3].map(() => lookApplierKey({ kind: "phone", id: "Qm9vb3Bob25lLWFwcGxpZXI" })),
+    );
+    assert.equal(keys.size, 1);
+    assert.notEqual(
+      lookApplierKey({ kind: "phone", id: "Qm9vb3Bob25lLWFwcGxpZXI" }),
+      lookApplierKey({ kind: "phone", id: "QW5vdGhlcnBob25lLWFwcGxp" }),
+    );
+  });
+
+  test("a phone's applier id is 16 to 64 letters, digits, _ or -", () => {
+    assert.equal(isLookApplierId("Qm9vb3Bob25lLWFwcGxpZXI"), true);
+    assert.equal(isLookApplierId("a".repeat(64)), true);
+    assert.equal(isLookApplierId("short"), false);
+    assert.equal(isLookApplierId("a".repeat(65)), false);
+    assert.equal(isLookApplierId("has space in it, too long"), false);
+    assert.equal(isLookApplierId(42), false);
   });
 });

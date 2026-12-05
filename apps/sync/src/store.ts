@@ -24,6 +24,7 @@ import {
   readMembership,
 } from "./collaborations.ts";
 import type { SyncLimitName, SyncLimits } from "./limits.ts";
+import { forgetLookAppliesStatements } from "./looksGallery.ts";
 import {
   type IncomingRow,
   type SyncTable,
@@ -812,7 +813,8 @@ const moveCollaborativePlaylist = async (
 };
 
 /**
- * Deletes every row and session of [accountId], and the account. Each
+ * Deletes every row and session of [accountId], and the account, with its applies of
+ * community Looks and the applies to its own. Each
  * collaborative playlist it owns passes, with its rows, to the member who
  * joined first, or goes with the account when no other member is left; it
  * leaves the ones it is in.
@@ -833,6 +835,7 @@ export const deleteAccount = (db: Client, accountId: string): Promise<void> =>
       { sql: "DELETE FROM sessions WHERE account_id = ?", args: [accountId] },
       { sql: "DELETE FROM upstream_usage WHERE account_id = ?", args: [accountId] },
       ...forgetAccountStatements(accountId),
+      ...forgetLookAppliesStatements(accountId),
       {
         sql: `DELETE FROM sign_in_windows
               WHERE key = (SELECT 'sub:' || google_sub FROM accounts WHERE id = ?)`,

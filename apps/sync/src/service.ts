@@ -15,7 +15,9 @@ import {
   catalogueOf,
   geniusUpstreamUrl,
   importUpdatePassSigningKey,
+  isLookApplierId,
   issueUpdatePass,
+  type LookApplier,
   resolveAppLanguage,
   sha256Hex,
   ticketmasterUpstreamUrl,
@@ -53,7 +55,7 @@ import {
   keepAnswer,
   proxiedAnswer,
 } from "./proxy.ts";
-import { galleryOffset, gallerySort, listGallery } from "./looksGallery.ts";
+import { galleryOffset, gallerySort, listGallery, recordApply } from "./looksGallery.ts";
 import { SESSION_UNUSED_MS } from "./sessions.ts";
 import {
   type PushBatch,
@@ -1083,6 +1085,31 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
     });
   };
 
+  /**
+   * Records one tap of Apply on a gallery Look (`{ "look": <gallery id> }`): by the session's
+   * account when one is sent, else by the phone's own `applier` id. Answers 204 whether or not
+   * it counted, so the count never shows; 404 when no published Look has that id.
+   */
+  const applyLook: Route = async (context) => {
+    const session = context.request.headers.has("authorization")
+      ? await authenticate(context)
+      : null;
+    const body = await readJson(context.request);
+    const fields: Readonly<Record<string, unknown>> =
+      typeof body === "object" && body !== null ? (body as Record<string, unknown>) : {};
+    const look = fields.look;
+    if (typeof look !== "string" || !/^[0-9a-f]{32}$/.test(look)) throw failure(400, "bad_request");
+    let applier: LookApplier;
+    if (session !== null) applier = { kind: "account", id: session.accountId };
+    else {
+      const id = fields.applier;
+      if (!isLookApplierId(id)) throw failure(400, "bad_request");
+      applier = { kind: "phone", id };
+    }
+    if (!(await recordApply(db, look, applier, now()))) throw failure(404, "not_found");
+    return new Response(null, { status: 204 });
+  };
+
   /** Each route by method and path. */
   const routes: Readonly<Record<string, Route>> = {
     "POST /v1/session": createSession,
@@ -1115,6 +1142,7 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
     "GET /v1/ticketmaster/attractions": ticketmaster,
     "GET /v1/ticketmaster/events": ticketmaster,
     "GET /v1/looks": lookGallery,
+    "POST /v1/looks/apply": applyLook,
   };
 
   return async (request) => {

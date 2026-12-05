@@ -1,5 +1,6 @@
 import {
   checkedLook,
+  communityLookId,
   lookIconSwitch,
   lookPublishOffer,
   lookSaveOffer,
@@ -155,18 +156,46 @@ const applied = persistedSetting<string | null>({
   write: (id) => id,
 });
 
+/**
+ * The community Look last applied on this phone, so its card keeps the check with no gallery
+ * loaded; null after one's own Look is applied or saved.
+ */
+const appliedCommunity = persistedSetting<LookRow | null>({
+  key: "looks.appliedCommunity",
+  read: (stored) => readLookRows(`[${stored}]`)[0] ?? null,
+  write: (look) => (look === null ? null : JSON.stringify(look)),
+});
+
+/** The Looks the check can be on: one's own and the community Look last applied. */
+const checkable = (): readonly LookRow[] => {
+  const community = appliedCommunity.get();
+  return community === null ? rows.get() : [...rows.get(), community];
+};
+
+const communityApplied = new Set<(id: string) => void>();
+
+/**
+ * Calls [listener] with a community Look's gallery id each time Apply keeps one (never on a
+ * preview or Cancel), so the apply is recorded for Popular. Gives the unsubscribe.
+ */
+export const onCommunityLookApplied = (listener: (id: string) => void): (() => void) => {
+  communityApplied.add(listener);
+  return () => communityApplied.delete(listener);
+};
+
 /** What Save offers now: a new Look, or Update / Save as New after the applied Look changed. */
 export const saveOffer = (): LookSaveOffer =>
   lookSaveOffer(applied.get(), rows.get(), currentAppearance(), currentLocalisation().strings);
 
 /** The id of the Look carrying the check, or null. */
 export const checkedLookId = (): string | null =>
-  checkedLook(applied.get(), rows.get(), currentAppearance());
+  checkedLook(applied.get(), checkable(), currentAppearance());
 
 /** The Look carrying the check; re-renders when a Look or any Appearance option changes. */
 export const useCheckedLookId = (): string | null => {
   useLooks();
   applied.useValue();
+  appliedCommunity.useValue();
   useAppearance();
   useThemeState();
   usePageGradient();
@@ -210,6 +239,7 @@ export const saveLook = (name: string): LookRow => {
     updatedAt: Date.now(),
   };
   rows.set([...rows.get(), look]);
+  appliedCommunity.set(null);
   applied.set(look.id);
   return look;
 };
@@ -299,5 +329,8 @@ export const applyLook = async (confirm: Confirm): Promise<void> => {
     showLauncherIcon(change.icon);
   }
   write(lookStoredSettings(snapshot), true);
+  const community = communityLookId(shown.look.id);
+  appliedCommunity.set(community === null ? null : shown.look);
   applied.set(shown.look.id);
+  if (community !== null) for (const listener of communityApplied) listener(community);
 };

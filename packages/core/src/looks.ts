@@ -300,8 +300,18 @@ export const lookPublishOffer = (
   return { kind: "publish" };
 };
 
-/** How the community gallery is sorted; #1792 adds `popular`. */
-export type LookGallerySort = "new";
+/**
+ * How the community gallery is sorted: `popular` by how many different people applied each
+ * Look, then newest; `new` by the newest change.
+ */
+export type LookGallerySort = "popular" | "new";
+
+/** The gallery's sorts, Popular first. */
+export const LOOK_GALLERY_SORTS: readonly LookGallerySort[] = ["popular", "new"];
+
+/** The sort a gallery request asks for: Popular when it names none, null when it names one there isn't. */
+export const lookGallerySort = (asked: string | null): LookGallerySort | null =>
+  asked === null ? "popular" : (LOOK_GALLERY_SORTS.find((sort) => sort === asked) ?? null);
 
 /** The service's gallery route for one page: the first, or the one [cursor] names. */
 export const lookGalleryPath = (sort: LookGallerySort, cursor: string | null): string =>
@@ -373,3 +383,33 @@ export const communityLookRow = (look: GalleryLook): LookRow => ({
   published: false,
   updatedAt: 0,
 });
+
+const COMMUNITY_PREFIX = "community:";
+
+/** The gallery id of the community Look row [rowId] (`communityLookRow`); null for one's own Look. */
+export const communityLookId = (rowId: string): string | null =>
+  rowId.startsWith(COMMUNITY_PREFIX) && rowId.length > COMMUNITY_PREFIX.length
+    ? rowId.slice(COMMUNITY_PREFIX.length)
+    : null;
+
+/**
+ * Who tapped Apply on a community Look: the Wave account when signed in, else the random id
+ * this phone keeps for it alone (`isLookApplierId`).
+ */
+export type LookApplier =
+  | { readonly kind: "account"; readonly id: string }
+  | { readonly kind: "phone"; readonly id: string };
+
+/** Whether [id] can be a phone's applier id: 16 to 64 letters, digits, `_` or `-`. */
+export const isLookApplierId = (id: unknown): id is string =>
+  typeof id === "string" && /^[A-Za-z0-9_-]{16,64}$/.test(id);
+
+/**
+ * The key an applier's applies count under. A Look's popularity is how many different keys
+ * applied it, so one applier counts once however often it applies.
+ */
+export const lookApplierKey = (applier: LookApplier): string => `${applier.kind}:${applier.id}`;
+
+/** Whether an apply of a Look by the account [authorAccountId] counts: never the author's own. */
+export const lookApplyCounts = (applier: LookApplier, authorAccountId: string): boolean =>
+  !(applier.kind === "account" && applier.id === authorAccountId);
