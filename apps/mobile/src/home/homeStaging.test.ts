@@ -31,10 +31,11 @@ test("Home's first frame mounts the sections that start on screen: DJ and Discov
   assert.equal(later.at(-1), items.length);
 });
 
-test("with YT Music off DJ draws nothing, so In your orbit mounts in the first frame again", () => {
+test("with YT Music off DJ draws nothing, so In your orbit's row mounts in the first frame again", () => {
   const items = homeItems(parseHomeArrangement(null), { nothingPlayed: false });
   const [first] = firstFrame(items, 1, false);
-  assert.ok(named(items, first!).includes("in-your-orbit"));
+  // In your orbit is the first row of an index since #1699.
+  assert.ok(named(items, first!).some((name) => name.split("+").includes("in-your-orbit")));
 });
 
 test("DJ's estimate is its gap above the card, and no height with YT Music off", () => {
@@ -76,5 +77,7 @@ test("at a large text size fewer sections fit, and each later frame mounts about
   const items = homeItems(parseHomeArrangement(null), { nothingPlayed: false });
   const plan = firstFrame(items, 2);
   assert.ok(plan[0]! <= 4);
-  assert.ok(plan.length > 2);
+  // The rest takes later frames. Since #1699 Home is short: its index rows fit in one more.
+  assert.ok(plan.length > 1);
+  assert.equal(plan.at(-1), items.length);
 });

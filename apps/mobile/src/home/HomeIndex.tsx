@@ -11,6 +11,7 @@ import { useLocalisation } from "@/localisation/localisation";
 import { SECTION_GAP } from "./homeOpening";
 import { HOME_INDEX_PAGES } from "./homeIndexPages";
 import { useMostPlayedOfAllTime } from "./mostPlayedOfAllTime";
+import { usePlaylistIndexHolds } from "./playlistIndexHolds";
 import type { HomeContent } from "./homeOpening";
 
 /**
@@ -19,7 +20,8 @@ import type { HomeContent } from "./homeOpening";
  * first, one under each, each row's count on its right where Core gives one,
  * each opening its section's full page. Rows whose section holds nothing are
  * left out (Core's `homeIndexEntries`); with none left, the index draws nothing.
- * Both reads are kept ready from startup (`homeReady.ts`, the Library's counts).
+ * Its reads are kept ready from startup (`homeReady.ts`, the Library's counts,
+ * Community playlists' kept list).
  */
 export const HomeIndex = memo(function HomeIndex({
   ids,
@@ -31,7 +33,9 @@ export const HomeIndex = memo(function HomeIndex({
   const { strings } = useLocalisation();
   const ranking = useMostPlayedOfAllTime();
   const counts = useLibraryCounts();
+  const playlists = usePlaylistIndexHolds();
   const entries = homeIndexEntries(ids, {
+    ...playlists,
     ...(counts?.albums === undefined ? {} : { "recently-added": counts.albums }),
     ...(home.mostPlayed === undefined ? {} : { "most-played": home.mostPlayed.length }),
     ...(ranking === undefined
