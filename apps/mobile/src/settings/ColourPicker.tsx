@@ -18,6 +18,8 @@ import {
   hexToHsv,
   hsvToHex,
   inkSaveState,
+  darkBackgroundColourAllowed,
+  DARK_BACKGROUND_PICKER_RANGE,
   lightBackgroundColourAllowed,
   LIGHT_BACKGROUND_PICKER_RANGE,
   parseHexColour,
@@ -68,6 +70,7 @@ export const HUE_STOPS = [
 
 const TITLE: Record<InkGroup, (strings: Catalogue) => string> = {
   light: (strings) => strings.settings.lightBackground,
+  dark: (strings) => strings.settings.darkBackground,
   primary: (strings) => strings.settings.primaryColour,
   secondary: (strings) => strings.settings.secondaryColour,
 };
@@ -267,7 +270,11 @@ function ColourFields({
     setText(value);
     const parsed = parseHexColour(value);
     if (parsed === null) onColour(null);
-    else if (group === "light" && parsed !== initial && !lightBackgroundColourAllowed(parsed)) {
+    else if (
+      parsed !== initial &&
+      ((group === "light" && !lightBackgroundColourAllowed(parsed)) ||
+        (group === "dark" && !darkBackgroundColourAllowed(parsed)))
+    ) {
       onColour(null);
     } else if (parsed !== hex) {
       show(hexToHsv(parsed), parsed);
@@ -279,7 +286,13 @@ function ColourFields({
     <>
       <HueAndShade
         hsv={hsv}
-        range={group === "light" ? LIGHT_BACKGROUND_PICKER_RANGE : undefined}
+        range={
+          group === "light"
+            ? LIGHT_BACKGROUND_PICKER_RANGE
+            : group === "dark"
+              ? DARK_BACKGROUND_PICKER_RANGE
+              : undefined
+        }
         onDrag={drag}
         onLift={preview.lift}
         onStep={step}
@@ -349,8 +362,11 @@ function AppliedSamples({
         {!valid
           ? group === "light"
             ? strings.settings.lightBackgroundRangeError
-            : strings.settings.enterA3Or6digitHexColour
-          : applies.light.adjusted || (group !== "light" && applies.dark.adjusted)
+            : group === "dark"
+              ? strings.settings.darkBackgroundRangeError
+              : strings.settings.enterA3Or6digitHexColour
+          : applies.light.adjusted ||
+              (group !== "light" && group !== "dark" && applies.dark.adjusted)
             ? strings.settings.adjustedColour(applies.light.adjusted, applies.dark.adjusted)
             : ""}
       </Text>

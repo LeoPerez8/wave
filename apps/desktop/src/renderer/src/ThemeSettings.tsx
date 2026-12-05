@@ -253,8 +253,6 @@ function ThemeRow({
   readonly onEdit: (edit: ThemeEdit) => void;
 }) {
   const { group, custom } = row;
-  const colourGroup =
-    group === "light" || group === "primary" || group === "secondary" ? group : undefined;
   const ink = group === "primary" || group === "secondary" ? group : undefined;
   const customSwatch = useRef<HTMLDivElement>(null);
   const chosen = row.swatches.find((swatch) => swatch.selected);
@@ -298,7 +296,7 @@ function ThemeRow({
             onPick={() => onEdit({ kind: "swatch", group, id: swatch.id })}
           />
         ))}
-        {colourGroup !== undefined && custom !== null ? (
+        {custom !== null ? (
           <>
             {row.saved.map((swatch, index) => {
               const name = text.settings.savedColour(index + 1, swatch.hex);
@@ -310,14 +308,14 @@ function ThemeRow({
                     mark={swatch.mark}
                     selected={swatch.selected}
                     tabStop={swatch.selected}
-                    onPick={() => onEdit({ kind: "saved", group: colourGroup, hex: swatch.hex })}
+                    onPick={() => onEdit({ kind: "saved", group, hex: swatch.hex })}
                   />
                   <button
                     type="button"
                     className="theme-saved-remove"
                     aria-label={text.settings.removeSavedColour(name)}
                     title={text.settings.remove}
-                    onClick={() => onEdit({ kind: "remove", group: colourGroup, hex: swatch.hex })}
+                    onClick={() => onEdit({ kind: "remove", group, hex: swatch.hex })}
                   >
                     <Icon name="close" />
                   </button>

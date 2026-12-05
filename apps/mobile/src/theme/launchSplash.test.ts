@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { DEFAULT_THEME_CHOICE, launchSplashThemes, launchTheme } from "@wave/core";
+import { DEFAULT_THEME_CHOICE, INK_PAIRS, launchSplashThemes, launchTheme } from "@wave/core";
 
 import {
   addLaunchSplashColors,
@@ -121,13 +121,9 @@ describe("launch splash styles", () => {
     );
   });
 
-  test("white waves ship on the other grounds, and teal over ember gets a style of its own", () => {
-    // White over white on fog and Slate (positions 0 and 1; white is ink 24, "o").
-    assert.deepEqual(shows("Wl.0.1.o.o", "dark"), {
-      background: "#0a1113",
-      primary: "#ffffff",
-      secondary: "#ffffff",
-    });
+  test("no background preset gets a style, and teal over ember gets a style of its own", () => {
+    // White over white on fog and Slate (positions 0 and 1; white is ink 24, "o") is gone with Slate.
+    assert.equal(style("Wl.0.1.o.o"), undefined);
     // Teal over ember on fog and true black was the manifest's splash before white.
     assert.deepEqual(shows("Wl.0.0.0.6", "light"), {
       background: "#e0ecef",
@@ -144,15 +140,12 @@ describe("launch splash styles", () => {
 
   test("every style of the 25 earlier inks keeps its name; the oranges add the rest (#1005)", () => {
     const names = [...stylesByName.keys()].filter((name) => name.startsWith("Wl."));
-    // Light background has only fog left as a preset (#1776).
-    assert.equal(names.length, 6 * 27 * 27 - 1);
-    for (let light = 0; light < 1; light++)
-      for (let dark = 0; dark < 6; dark++)
-        for (let primary = 0; primary < 25; primary++)
-          for (let secondary = 0; secondary < 25; secondary++) {
-            const name = `Wl.${light}.${dark}.${primary.toString(36)}.${secondary.toString(36)}`;
-            if (name !== "Wl.0.0.o.o") assert.ok(stylesByName.has(name), name);
-          }
+    assert.equal(names.length, INK_PAIRS.length - 1);
+    for (let primary = 0; primary < 25; primary++)
+      for (let secondary = 0; secondary < 25; secondary++) {
+        const name = `Wl.0.0.${primary.toString(36)}.${secondary.toString(36)}`;
+        if (name !== "Wl.0.0.o.o") assert.ok(stylesByName.has(name), name);
+      }
     assert.ok(stylesByName.has("Wl.0.0.p.o"), "vivid39 over white");
   });
 

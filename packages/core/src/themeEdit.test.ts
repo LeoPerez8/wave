@@ -22,7 +22,7 @@ describe("theme edits", () => {
     const choice = readThemeChoice(JSON.stringify({ ...DEFAULT_THEME_CHOICE, light: "sand" }));
     assert.equal(themeFor(choice).light.background, "#ede6da");
     assert.equal(themeFor(choice).dark.background, themeFor(DEFAULT_THEME_CHOICE).dark.background);
-    const dark = edited(choice, { kind: "swatch", group: "dark", id: "navy" });
+    const dark = edited(choice, { kind: "custom", group: "dark", hex: "#0a0f1f" });
     assert.equal(themeFor(dark).dark.background, "#0a0f1f");
     assert.equal(themeFor(dark).light.background, "#ede6da");
   });
@@ -53,7 +53,7 @@ describe("theme edits", () => {
   test("Reset brings back the default theme and keeps the saved colours", () => {
     const choice = edited(
       DEFAULT_THEME_CHOICE,
-      { kind: "swatch", group: "dark", id: "plum" },
+      { kind: "custom", group: "dark", hex: "#140c17" },
       { kind: "save", group: "primary", hex: "#a99af0" },
       { kind: "custom", group: "primary", hex: "#112233" },
       { kind: "reset" },
@@ -78,5 +78,7 @@ describe("theme edits", () => {
       assert.equal(readThemeEdit(raw), null, JSON.stringify(raw));
     assert.equal(readThemeEdit({ kind: "custom", group: "light", hex: "#f2e9e7" })?.kind, "custom");
     assert.equal(readThemeEdit({ kind: "custom", group: "light", hex: "#112233" }), null);
+    assert.equal(readThemeEdit({ kind: "custom", group: "dark", hex: "#0a0f1f" })?.kind, "custom");
+    assert.equal(readThemeEdit({ kind: "custom", group: "dark", hex: "#abcdef" }), null);
   });
 });
