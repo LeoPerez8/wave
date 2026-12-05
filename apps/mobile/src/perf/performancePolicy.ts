@@ -1082,9 +1082,6 @@ export const OWN_PRESS: Record<string, Exception> = {
   "settings/SettingsPage.tsx#SettingsPageRow": {
     reason: "A Settings row opening a page, with its title and summary.",
   },
-  "settings/SwipeDirections.tsx#SwipeDirectionRow": {
-    reason: "A Settings row naming the action a swipe runs.",
-  },
   "components/SettingsSwitch.tsx#SettingsSwitch": {
     reason: "A Settings switch row: the whole row toggles it and reads as one switch (#1681).",
   },
@@ -1113,6 +1110,9 @@ export const OWN_PRESS: Record<string, Exception> = {
   },
   "app/library/album/[id].tsx#AlbumHead": {
     reason: "The album page's artist line is a link to the artist.",
+  },
+  "catalog/ChoiceRow.tsx#ChoiceRow": {
+    reason: "A card's Body choice row with its check cell, like a menu row (#1708).",
   },
   "nowPlaying/TrackHeader.tsx#TrackHeader": {
     reason: "The Queue's playing-song header (artwork, title, artist) returns to the player.",
