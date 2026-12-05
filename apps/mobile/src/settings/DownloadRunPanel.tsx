@@ -60,10 +60,12 @@ function RunControls({ ownerPaused }: { ownerPaused: boolean }) {
   return (
     <View className="flex-row items-center" style={{ gap: CELL * 3 }}>
       <TextButton
+        motion="none"
         label={ownerPaused ? strings.downloads.run.resume : strings.downloads.run.pause}
         onPress={ownerPaused ? resumeDownloads : pauseDownloads}
       />
       <TextButton
+        motion="none"
         tone="destructive"
         label={strings.downloads.run.cancelAll}
         onPress={() => void cancelAll()}

@@ -30,9 +30,9 @@ export const djPtBr: typeof djEn = {
   moodsJoiner: " + ",
   moodNames: { energetic: "Agitada", relaxing: "Relaxante", upbeat: "Animada" },
   filterNames: { newReleases: "Lançamentos" },
-  search: "Buscar artistas e álbuns",
-  searchPlaceholder: "Artistas, álbuns",
-  searchNoMatches: "Nenhum artista ou álbum encontrado.",
+  search: "Buscar artistas",
+  searchPlaceholder: "Artistas",
+  searchNoMatches: "Nenhum artista encontrado.",
   searchFull: (max: number) =>
     `Você escolheu ${max}, o máximo para iniciar uma fila. Desmarque um para adicionar outro.`,
   selection: (count: number) => `Sua seleção · ${count}`,

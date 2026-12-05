@@ -1357,6 +1357,17 @@ describe("the playing song's menu", () => {
       ],
     );
   });
+
+  test("desktop playing menus keep Favorite and Release Date instead of the phone Edit Song card", () => {
+    assert.deepEqual(
+      ytSongActions(undefined, {
+        playing: true,
+        favorite: false,
+        surface: "desktop",
+      }).map((entry) => entry.action),
+      ["sleepTimer", "addToPlaylist", "favorite", "releaseDate", "share"],
+    );
+  });
 });
 
 const offersSleepTimer = (entries: readonly { readonly action: string }[]) =>
