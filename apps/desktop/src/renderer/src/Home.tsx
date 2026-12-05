@@ -234,11 +234,11 @@ export function Home({
           {view.hint === "play" && <p className="home-hint secondary">{text.home.playHint}</p>}
           {view.hint === "none" && <p className="home-hint secondary">{text.home.noSections}</p>}
           {view.items.map((section) =>
-            section.id === "discover" ? (
+            section.id === "magic-queue" || section.id === "artist-mixes" ? (
               ytMusic && (
                 <HomeDiscover
                   key={section.id}
-                  rows={view.discoverRows}
+                  row={section.id}
                   run={run}
                   onMix={(id) => go({ kind: "discoverMix", id })}
                 />

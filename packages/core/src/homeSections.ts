@@ -15,6 +15,8 @@ export type HomeSectionId =
   | "upcoming-shows"
   | "dj"
   | "discover"
+  | "magic-queue"
+  | "artist-mixes"
   | "in-your-orbit"
   | "from-your-library"
   | "community-playlists"
@@ -45,26 +47,26 @@ export interface HomeSection {
 /**
  * Every section Home can show, in the default order. A section added here
  * shows on every Home by default, even one the owner arranged before it
- * existed (see `parseHomeArrangement`). Discover holds the Magic Queue,
- * Artist mixes and Genre mixes rows (`DISCOVER_ROWS`); it took the place of
- * their three sections, so it joins every Home arranged before it on top.
- * DJ now follows Upcoming Shows and precedes Discover. In your orbit follows
- * Discover, so it joins those Homes right after it,
+ * existed (see `parseHomeArrangement`). Magic Queue and Artist mixes used to
+ * be rows in Discover. Genre mixes stays out of Home for now. DJ now follows
+ * Upcoming Shows and precedes Magic Queue. In your orbit follows Artist
+ * mixes, so it joins those Homes right after it,
  * and From your library follows In your orbit the same way. Community
- * playlists follows From your library, or Discover on a Home without it.
+ * playlists follows From your library, or Artist mixes on a Home without it.
  */
 export const HOME_SECTIONS: readonly HomeSection[] = [
   { id: "new-releases", title: en.newReleases.title, fromPlays: false },
   { id: "upcoming-shows", title: en.upcomingShows.title, fromPlays: false },
-  { id: "dj", title: en.home.sections.dj, fromPlays: false, joinsBefore: ["discover"] },
-  { id: "discover", title: en.home.sections.discover, fromPlays: false },
+  { id: "dj", title: en.home.sections.dj, fromPlays: false, joinsBefore: ["magic-queue"] },
+  { id: "magic-queue", title: en.discover.rows["magic-queue"], fromPlays: false },
+  { id: "artist-mixes", title: en.discover.rows["artist-mixes"], fromPlays: false },
   { id: "in-your-orbit", title: en.home.sections["in-your-orbit"], fromPlays: true },
   { id: "from-your-library", title: en.home.sections["from-your-library"], fromPlays: true },
   {
     id: "community-playlists",
     title: en.playbackText.communityPlaylists,
     fromPlays: false,
-    joinsAfter: ["from-your-library", "discover"],
+    joinsAfter: ["from-your-library", "artist-mixes"],
   },
   { id: "recently-added", title: en.home.sections["recently-added"], fromPlays: false },
   { id: "recently-played", title: en.home.sections["recently-played"], fromPlays: true },
@@ -86,7 +88,9 @@ export const homeSectionTitle = (id: HomeSectionId, strings: Catalogue = en): st
       ? strings.upcomingShows.title
       : id === "community-playlists"
         ? strings.playbackText.communityPlaylists
-        : strings.home.sections[id];
+        : id === "magic-queue" || id === "artist-mixes"
+          ? strings.discover.rows[id]
+          : strings.home.sections[id];
 
 /** A row of Home's Discover section. */
 export type DiscoverRowId = "magic-queue" | "artist-mixes" | "genre-mixes";
@@ -117,7 +121,8 @@ export type HomeItem = { readonly section: HomeSectionId } | "play-hint" | "no-s
  * empty state and, under it, only the sections that need no Library (when
  * arranged): DJ, Discover, whose Artist mixes can grow from YouTube Music's
  * chart, the followed artists' New releases and Upcoming Shows, and the
- * account's Community playlists.
+ * account's Community playlists. Genre mixes has no Home section while it is
+ * hidden, though its build code remains available for a later return.
  */
 export const homeItems = (
   { sections: arrangement }: HomeArrangement,
@@ -150,7 +155,8 @@ const listed = (sections: readonly HomeSectionId[], hintAt: number): HomeItem[] 
 /** The sections an empty Library's Home still lists. */
 const NEEDS_NO_LIBRARY: ReadonlySet<HomeSectionId> = new Set([
   "dj",
-  "discover",
+  "magic-queue",
+  "artist-mixes",
   "new-releases",
   "upcoming-shows",
   "community-playlists",
@@ -165,7 +171,7 @@ export interface HomeArrangement {
 
 /** Home before the owner arranges it: the whole catalogue in its order. */
 const DEFAULT_SECTIONS = HOME_SECTIONS.map(({ id }) => id);
-const DEFAULT_DISCOVER_ROWS = DISCOVER_ROWS.map(({ id }) => id);
+const DEFAULT_DISCOVER_ROWS = ["magic-queue", "artist-mixes"] as const;
 const DEFAULT_HOME_ARRANGEMENT: HomeArrangement = {
   sections: DEFAULT_SECTIONS,
   discoverRows: DEFAULT_DISCOVER_ROWS,
@@ -210,8 +216,20 @@ export const parseHomeArrangement = (
   if (stored === null) return fallback;
   const { shown, hidden, discover } = readStoredRecord(stored);
   if (!Array.isArray(shown)) return fallback;
-  const arrangement = knownSections(shown).filter((id) => !skip.includes(id));
-  const known = new Set([...arrangement, ...knownSections(Array.isArray(hidden) ? hidden : [])]);
+  const legacyRows = parseDiscoverRows(discover).filter(
+    (id): id is "magic-queue" | "artist-mixes" => id !== "genre-mixes",
+  );
+  const migratedShown = shown.flatMap((id) => (id === "discover" ? legacyRows : [id]));
+  const storedHidden = Array.isArray(hidden) ? hidden : [];
+  const migratedHidden = storedHidden.flatMap((id) =>
+    id === "discover" ? ["magic-queue", "artist-mixes"] : [id],
+  );
+  const arrangement = knownSections(migratedShown).filter((id) => !skip.includes(id));
+  const known = new Set([
+    ...arrangement,
+    ...knownSections(migratedHidden),
+    ...(shown.includes("discover") ? ["magic-queue", "artist-mixes"] : []),
+  ]);
   const newer = HOME_SECTIONS.filter(({ id }) => !known.has(id) && !skip.includes(id));
   for (const { id, joinsAfter = [], joinsBefore = [] } of newer) {
     const place = DEFAULT_SECTIONS.indexOf(id);
@@ -229,7 +247,10 @@ export const parseHomeArrangement = (
       id,
     );
   }
-  return { sections: arrangement, discoverRows: parseDiscoverRows(discover) };
+  return {
+    sections: arrangement,
+    discoverRows: DEFAULT_DISCOVER_ROWS.filter((id) => arrangement.includes(id)),
+  };
 };
 
 const isSectionId = (value: unknown): value is HomeSectionId =>
@@ -237,6 +258,7 @@ const isSectionId = (value: unknown): value is HomeSectionId =>
 
 /** Ids of sections Discover's rows were, and Discover mixes (Artist mixes before it was renamed). */
 const DISCOVER_ONCE: ReadonlySet<string> = new Set([
+  "discover",
   "magic-queue",
   "artist-mixes",
   "genre-mixes",
@@ -250,8 +272,8 @@ const DISCOVER_ONCE: ReadonlySet<string> = new Set([
  * so Discover joins it on top.
  */
 export const storedHomeSectionId = (value: unknown): HomeSectionId | null => {
-  const id =
-    typeof value === "string" && DISCOVER_ONCE.has(value) ? "discover" : currentSectionId(value);
+  if (typeof value === "string" && DISCOVER_ONCE.has(value)) return "discover";
+  const id = currentSectionId(value);
   return isSectionId(id) ? id : null;
 };
 
@@ -273,26 +295,15 @@ export const storedHomeArrangement = (
   arrangement: HomeArrangement,
   skip: readonly HomeSectionId[] = NO_SECTIONS,
 ): string | null =>
-  sameOrder(arrangement.sections, defaultArrangement(skip).sections) &&
-  sameOrder(arrangement.discoverRows, DEFAULT_DISCOVER_ROWS)
+  sameOrder(arrangement.sections, defaultArrangement(skip).sections)
     ? null
     : JSON.stringify({
         shown: arrangement.sections,
         hidden: hiddenHomeSections(arrangement, skip),
-        discover: { shown: arrangement.discoverRows, hidden: hiddenDiscoverRows(arrangement) },
       });
 
 /** A change made in Home's editor. */
-export type DiscoverRowEdit =
-  | { readonly remove: DiscoverRowId }
-  | { readonly add: DiscoverRowId }
-  | { readonly move: { readonly from: number; readonly to: number } };
-
-export const hiddenDiscoverRows = (arrangement: HomeArrangement): DiscoverRowId[] =>
-  DEFAULT_DISCOVER_ROWS.filter((id) => !arrangement.discoverRows.includes(id));
-
 export type HomeArrangementEdit =
-  | { readonly discover: DiscoverRowEdit }
   | { readonly remove: HomeSectionId }
   | { readonly add: HomeSectionId }
   /** A section dragged from one place among those shown to another (0-based). */
@@ -306,29 +317,19 @@ export const editHomeArrangement = (
   arrangement: HomeArrangement,
   edit: HomeArrangementEdit,
 ): HomeArrangement => {
-  if ("discover" in edit) {
-    const change = edit.discover;
-    const rows = arrangement.discoverRows;
-    const discoverRows =
-      "remove" in change
-        ? rows.length > 1
-          ? rows.filter((id) => id !== change.remove)
-          : rows
-        : "add" in change
-          ? rows.includes(change.add)
-            ? rows
-            : [...rows, change.add]
-          : moveItem(rows, change.move.from, change.move.to);
-    return { ...arrangement, discoverRows };
-  }
   if ("remove" in edit)
-    return { ...arrangement, sections: arrangement.sections.filter((id) => id !== edit.remove) };
+    return withSections(arrangement.sections.filter((id) => id !== edit.remove));
   if ("add" in edit)
     return arrangement.sections.includes(edit.add)
       ? arrangement
-      : { ...arrangement, sections: [...arrangement.sections, edit.add] };
-  return { ...arrangement, sections: moveItem(arrangement.sections, edit.move.from, edit.move.to) };
+      : withSections([...arrangement.sections, edit.add]);
+  return withSections(moveItem(arrangement.sections, edit.move.from, edit.move.to));
 };
+
+const withSections = (sections: readonly HomeSectionId[]): HomeArrangement => ({
+  sections,
+  discoverRows: DEFAULT_DISCOVER_ROWS.filter((id) => sections.includes(id)),
+});
 
 /** The catalogue's sections [arrangement] doesn't show, in catalogue order, [skip] left out. */
 export const hiddenHomeSections = (
@@ -362,8 +363,8 @@ const parseDiscoverRows = (value: unknown): readonly DiscoverRowId[] => {
 };
 
 /**
- * Owner-shown mixes build and rerank. An empty Library's shown Magic Queue
- * also needs Artist mixes, even with their row removed. Order affects drawing only.
+ * Owner-shown mix rows build and rerank. An empty Library's shown Magic Queue
+ * also needs Artist mixes, even with that section hidden.
  */
 export const discoverMixRowsToBuild = (
   rows: readonly DiscoverRowId[],

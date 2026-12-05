@@ -18,7 +18,10 @@ export const homeEn = {
     favorites: "Favorites",
     stats: "Stats",
   } satisfies Record<
-    Exclude<HomeSectionId, "new-releases" | "upcoming-shows" | "community-playlists">,
+    Exclude<
+      HomeSectionId,
+      "new-releases" | "upcoming-shows" | "community-playlists" | "magic-queue" | "artist-mixes"
+    >,
     string
   >,
   /** Recently played's cards that name no song, album, artist or Library playlist. */
@@ -43,7 +46,7 @@ export const homeEn = {
   seeAll: "See all",
   emptyTitle: "Nothing here yet",
   emptyMessage:
-    "Home shows Discover and news from artists you follow. Add music, and what you play joins them: recently played, most played and Favorites.",
+    "Home shows Magic Queue and news from artists you follow. Add music, and what you play joins them: recently played, most played and Favorites.",
   noSections: "Long-press Home to add sections back.",
   playHint: "Play something, and what you listen to will show up here.",
   edit: "Edit Home",

@@ -135,16 +135,20 @@ function MostPlayedAlbums({ title, selection }: SectionProps) {
 }
 
 /**
- * Home's Discover section: no heading of its own (#1696; Home's menu has
- * Adjust recommendations, the card all three rows share), just the rows in
- * the owner's order, each under its label with its Refresh button. A row with nothing to show isn't drawn: a mix row shows placeholder tiles
+ * Home's Magic Queue or Artist mixes section, with its existing row label and
+ * refresh button. A section with nothing to show isn't drawn: Artist mixes
+ * shows placeholder tiles
  * while its first mixes build and is gone with YT Music off (Core's
  * `discoverMixesSection`), the Magic Queue row is gone while it has nothing
  * to show (Core's `magicQueueRow`: before its pages are first read, or with
  * an empty pool and no chart mix to take songs from). The section
  * is gone when every arranged row is gone and YT Music is off.
  */
-function Discover({ home, selection }: SectionProps) {
+function DiscoverRowSection({
+  home,
+  selection,
+  row,
+}: SectionProps & { readonly row: "magic-queue" | "artist-mixes" }) {
   const ytMusic = useYtMusicEnabled();
   const { played, empty } = homeOpeningState(home);
   const { discoverRows } = useHomeArrangement();
@@ -157,37 +161,33 @@ function Discover({ home, selection }: SectionProps) {
     builds.includes("artist-mixes"),
     discoverRows.includes("artist-mixes"),
   );
-  // An empty Library has no tagged songs: Genre mixes stay hidden, no skeleton.
-  const genreMixes = useDiscoverMixes("genre-mixes", empty, builds.includes("genre-mixes"));
   const magicQueueOn = ytMusic && discoverRows.includes("magic-queue");
   const magicQueue = useMagicQueueSection(magicQueueOn, artistMixes);
-  const rows = discoverRows.filter((id) =>
-    id === "magic-queue"
-      ? magicQueue.shown.kind !== "hidden"
-      : (id === "artist-mixes" ? artistMixes : genreMixes).kind !== "hidden",
-  );
-  if (rows.length === 0 && !ytMusic) return null;
+  if (
+    !ytMusic ||
+    (row === "magic-queue" && magicQueue.shown.kind === "hidden") ||
+    (row === "artist-mixes" && artistMixes.kind === "hidden")
+  )
+    return null;
   return (
-    <View style={DISCOVER}>
-      {rows.map((id) =>
-        id === "magic-queue" ? (
-          <MagicQueueRow key={id} section={magicQueue} selection={selection} />
-        ) : (
-          <MixRow
-            key={id}
-            id={id}
-            section={id === "artist-mixes" ? artistMixes : genreMixes}
-            selection={selection}
-          />
-        ),
+    <View style={{ marginTop: SECTION_GAP }}>
+      {row === "magic-queue" ? (
+        <MagicQueueRow section={magicQueue} selection={selection} />
+      ) : (
+        <MixRow id={row} section={artistMixes} selection={selection} />
       )}
     </View>
   );
 }
 
-/** Each Discover row sits a section's gap under what's above it, as a titled section does. */
-const DISCOVER = { marginTop: DISCOVER_ROW_HEAD.lead, gap: DISCOVER_ROW_HEAD.lead } as const;
+const MagicQueueHomeSection = (props: SectionProps) => (
+  <DiscoverRowSection {...props} row="magic-queue" />
+);
+const ArtistMixesHomeSection = (props: SectionProps) => (
+  <DiscoverRowSection {...props} row="artist-mixes" />
+);
 
+/** Each Discover row sits a section's gap under what's above it, as a titled section does. */
 /**
  * A Discover row's refresh at the label's right (#1696): "Refresh" in the
  * accent colour, named for screen readers as the row's own refresh.
@@ -961,7 +961,9 @@ const DJ_SECTION = { marginTop: SECTION_GAP } as const;
 
 const SECTIONS: Record<HomeSectionId, ComponentType<SectionProps>> = {
   dj: Dj,
-  discover: Discover,
+  discover: () => null,
+  "magic-queue": MagicQueueHomeSection,
+  "artist-mixes": ArtistMixesHomeSection,
   "in-your-orbit": InYourOrbit,
   "from-your-library": FromYourLibrary,
   "community-playlists": CommunityPlaylists,
