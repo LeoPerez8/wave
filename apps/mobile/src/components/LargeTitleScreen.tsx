@@ -26,7 +26,12 @@ import { useThemeColor } from "@/theme/useThemeColor";
 import { Text } from "./Text";
 import { WaveMark } from "./WaveMark";
 import { TitleMenuButton, TitlePress, type TitleLongPress } from "./TitleLongPress";
-import { titleLineControls } from "./titleMenu";
+import {
+  largeTitleLine,
+  TITLE_CONTROL,
+  TITLE_CONTROL_OUTDENT,
+  titleLineControls,
+} from "./titleMenu";
 
 type Props = {
   title: string;
@@ -46,9 +51,6 @@ type Props = {
  * for placing the waves; the title itself is the `largeTitle` variant.
  */
 const LARGE_TITLE = { fontSize: 26, lineHeight: 32 } as const;
-
-/** The width each of a title line's trailing controls takes: an `IconButton`'s 48dp target. */
-const ACTION_WIDTH = 48;
 
 /**
  * Wave's two waves before a large title's word, the top one in the primary and
@@ -129,20 +131,19 @@ export function LargeTitle({
   titleLongPress?: TitleLongPress | undefined;
 }) {
   const window = useWindowDimensions();
+  const controls = titleLineControls({ titleLongPress, action });
+  // The line's height follows the font scale, so the controls stay level with a larger title.
+  const line = largeTitleLine({ controls, lineHeight: LARGE_TITLE.lineHeight * window.fontScale });
   return (
     <View
-      className="flex-row items-end justify-between pb-4"
-      style={{ paddingHorizontal: grid.margin }}
+      className="flex-row items-center justify-between pb-4"
+      style={{ paddingHorizontal: grid.margin, paddingTop: line.paddingTop }}
     >
       <TitlePress titleLongPress={titleLongPress}>
         {waves ? (
           <WavesTitle
             title={title}
-            room={
-              window.width -
-              2 * grid.margin -
-              titleLineControls({ titleLongPress, action }) * ACTION_WIDTH
-            }
+            room={window.width - 2 * grid.margin - controls * TITLE_CONTROL}
           />
         ) : (
           <Text accessibilityRole="header" variant="largeTitle">
@@ -150,10 +151,11 @@ export function LargeTitle({
           </Text>
         )}
       </TitlePress>
-      {titleLongPress === undefined ? (
-        action
-      ) : (
-        <View className="flex-row items-center">
+      {controls > 0 && (
+        <View
+          className="flex-row items-center"
+          style={{ marginVertical: line.controlMargin, marginRight: -TITLE_CONTROL_OUTDENT }}
+        >
           <TitleMenuButton titleLongPress={titleLongPress} />
           {action}
         </View>
