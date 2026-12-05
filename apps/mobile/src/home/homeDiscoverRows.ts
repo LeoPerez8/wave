@@ -5,7 +5,7 @@ import { discoverMixRowsToBuild, type DiscoverMixesSection } from "@wave/core";
 
 import { useDiscoverMixes, useDiscoverMixesFocus } from "./discoverMixes.ts";
 import { homeOpeningState, type HomeContent } from "./homeOpening.ts";
-import { useHomeArrangement } from "./homeArrangement.ts";
+import { useHomeArrangement } from "./homeArrangementSetting.ts";
 import { useMagicQueueSection, type MagicQueueSection } from "./magicQueueSection.ts";
 
 export type HomeDiscoverRows = {

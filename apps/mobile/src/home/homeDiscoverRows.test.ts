@@ -42,7 +42,7 @@ const hooks = registerHooks({
         ),
         shortCircuit: true,
       };
-    if (specifier === "./homeArrangement.ts")
+    if (specifier === "./homeArrangementSetting.ts")
       return {
         url: stub(
           `const h = ${harness}; export const useHomeArrangement = () => ({ sections: h.sections, discoverRows: ["magic-queue", "artist-mixes"].filter((id) => h.sections.includes(id)) });`,
