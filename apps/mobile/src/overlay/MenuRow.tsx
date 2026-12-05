@@ -1,6 +1,7 @@
 import IconCheck from "@tabler/icons-react-native/IconCheck";
 import { ICON } from "@wave/core";
 import * as Haptics from "expo-haptics";
+import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
 
 import { EntryLine } from "@/catalog/EntryLine";
@@ -38,6 +39,11 @@ export type MenuRowProps = {
   lineShown?: boolean;
   /** How screen readers get [line]: as the hint (what a choice does), or with the label (where a choice already sits). */
   lineRead?: "hint" | "label";
+  /**
+   * Sits on the row's right edge, outside the row's own press, with its own touch and label
+   * (the tab card's update check on Version History, #1801).
+   */
+  trailing?: ReactNode;
 } & (
   | {
       /** What the row does: it picks the row's icon (`ACTION_ICONS`), the same in every menu. */
@@ -78,11 +84,12 @@ export function MenuRow({
   line,
   lineShown = true,
   lineRead = "hint",
+  trailing,
 }: MenuRowProps) {
   const Icon = icon ?? ACTION_ICONS[action!];
   const [tone, accent] = useThemeColor([destructive ? "destructive" : "foreground", "accent"]);
   const lineInLabel = lineRead === "label" && line !== undefined;
-  return (
+  const row = (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={lineInLabel ? `${label}, ${line}` : label}
@@ -93,6 +100,7 @@ export function MenuRow({
         onPress();
       }}
       style={({ pressed }) => ({
+        flex: trailing === undefined ? undefined : 1,
         minHeight: 48,
         justifyContent: "center",
         opacity: pressed || highlighted ? PRESSED_OPACITY : 1,
@@ -110,7 +118,17 @@ export function MenuRow({
           <IconCheck size={ICON.settings.size} color={accent} strokeWidth={ICON.menu.stroke} />
         )}
       </View>
-      {divider && <Hairline />}
+      {trailing === undefined && divider && <Hairline />}
     </Pressable>
+  );
+  if (trailing === undefined) return row;
+  return (
+    <View>
+      <View className="flex-row items-center" style={{ gap: CELL }}>
+        {row}
+        {trailing}
+      </View>
+      {divider && <Hairline />}
+    </View>
   );
 }

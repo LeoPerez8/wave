@@ -16,7 +16,6 @@ import { useRenderCount } from "@/perf/perf";
 import { SettingsPageRow } from "@/settings/SettingsPage";
 import { useSettingsSummaries } from "@/settings/settingsSummaries";
 import { InstallNowButton } from "@/updates/InstallNowButton";
-import { UpdateCheckRefreshControl } from "@/updates/UpdateCheckRefreshControl";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
 import { useListScroll } from "@/lib/useListScroll";
 import { useThemeColor } from "@/theme/useThemeColor";
@@ -94,7 +93,7 @@ function SettingsPageRows({ summaries }: { summaries: Record<SettingsPage, strin
 
 /**
  * Settings: its pages in Core's groups (`settingsGroups`), with a line on some, and About Wave
- * last. A pull checks for updates now and reads the version history again.
+ * last. Version History's pull checks for updates (#1799); this page has none.
  */
 export default function SettingsScreen() {
   const { strings } = useLocalisation();
@@ -112,7 +111,6 @@ export default function SettingsScreen() {
       <Animated.ScrollView
         ref={scrollRef}
         scrollEventThrottle={16}
-        refreshControl={<UpdateCheckRefreshControl />}
         contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: 48 }}
       >
         <SettingsPageRows summaries={summaries} />

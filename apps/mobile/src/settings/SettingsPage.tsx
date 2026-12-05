@@ -1,7 +1,7 @@
 import { useLocalisation } from "@/localisation/localisation";
 import { type Catalogue, type SettingsIcon, type SettingsPage } from "@wave/core";
-import { memo, type ReactNode } from "react";
-import { View } from "react-native";
+import { memo, type ReactElement, type ReactNode } from "react";
+import { View, type RefreshControlProps } from "react-native";
 
 import { CELL, grid } from "@/catalog/grid";
 import { CatalogLine } from "@/catalog/CatalogLine";
@@ -111,8 +111,14 @@ const pageTitle = (id: PageId, strings: Catalogue): string => {
 export function SettingsPageScreen({
   children,
   onTitlePress,
+  refreshControl,
   ...id
-}: PageId & { children: ReactNode; onTitlePress?: () => void }) {
+}: PageId & {
+  children: ReactNode;
+  onTitlePress?: () => void;
+  /** A pull's control (Version History's update check). */
+  refreshControl?: ReactElement<RefreshControlProps>;
+}) {
   const { strings } = useLocalisation();
   // Its scroll moves the page-top gradient.
   const { scrollRef } = useListScroll(0);
@@ -123,6 +129,7 @@ export function SettingsPageScreen({
       <HeldAnimatedScrollView
         ref={scrollRef}
         scrollEventThrottle={16}
+        refreshControl={refreshControl}
         contentContainerStyle={{
           paddingHorizontal: grid.margin,
           paddingBottom: SECTION_GAP,

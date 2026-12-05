@@ -4,6 +4,8 @@ import { test } from "node:test";
 import { createElement, Fragment, Suspense, useLayoutEffect, type ReactNode } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
+import { reactCompilerBuilds } from "../perf/reactCompilerBuilds.ts";
+
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 // Uniwind is the native boundary. Keep its values mutable to exercise theme changes.
@@ -199,5 +201,39 @@ test("a reader shown again without a theme change renders nothing and keeps its 
     assert.equal(colour, "#14b7a6");
   } finally {
     act(() => renderer?.unmount());
+  }
+});
+
+test("a mounted reader follows a theme change as the React Compiler builds it too (#1786)", async () => {
+  const builds = await reactCompilerBuilds<typeof import("./useThemeColor.ts")>(
+    import.meta.resolve("./useThemeColor.ts"),
+    { uniwind: boundary },
+    true,
+  );
+  for (const [name, build] of Object.entries(builds)) {
+    native.change({ "--color-accent": "#14b7a6" });
+    let colour = "";
+    function Source({ children }: { children?: ReactNode }) {
+      build.useThemeColorSource();
+      return createElement(Fragment, null, children);
+    }
+    function Probe() {
+      const current = build.useThemeColor("accent");
+      useLayoutEffect(() => {
+        colour = current;
+      });
+      return null;
+    }
+    let renderer: ReactTestRenderer | undefined;
+    try {
+      act(() => {
+        renderer = create(createElement(Source, null, createElement(Probe)));
+      });
+      assert.equal(colour, "#14b7a6", name);
+      act(() => native.change({ "--color-accent": "#11695f" }));
+      assert.equal(colour, "#11695f", name);
+    } finally {
+      act(() => renderer?.unmount());
+    }
   }
 });

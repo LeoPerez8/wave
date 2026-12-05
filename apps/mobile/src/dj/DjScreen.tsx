@@ -15,6 +15,7 @@ import {
   djSeedTiles,
   djSelectable,
   djSelected,
+  djSettingsChanged,
   djSettingsSummary,
   djNewToYou,
   type DjArtistTile,
@@ -103,6 +104,15 @@ import { startDj } from "./startDj";
 import { djGridMemory } from "./djGridMemory";
 import { DjSelectionRow, DjTilePicture } from "./DjSelection";
 import { readDjSimilar } from "./djSimilar";
+
+/** The bottom bar's height: Search and Adjust are circles this wide, Play a pill this tall. */
+const BAR = CELL * 8;
+
+/** The dot on Adjust's icon while a choice is off its default (Core's `djSettingsChanged`). */
+const CHANGED_DOT = 9;
+
+/** The height of Play's selection count badge. */
+const COUNT = CELL * 3;
 
 /** The Library's artists by id, for the tiles that show one's image. */
 type LibraryArtists = ReadonlyMap<number, ArtistRow>;
@@ -514,10 +524,13 @@ function PlaceholderTile({ size, fontScale }: { size: number; fontScale: number 
  * or unselects a tile, and a tile selected for the first time in an opening
  * opens up to 3 similar artist tiles right after it. The Your selection row under the title
  * shows the selected artists in selection order, a tap on one unselecting it
- * (`DjSelectionRow`). Play ("Play · 3", counting the selection) reads a new
+ * (`DjSelectionRow`). The bottom bar holds three shapes: Search and Adjust as
+ * glass circles, and Play as a filled pill in the primary colour, its count
+ * of the selection in a badge (read as "Play · 3"). Play reads a new
  * session's first batch and plays it, then opens Now Playing; Back leaves the queue as
- * it is. Beside Play, the summary of the Adjust choices (Core's
- * `djSettingsSummary`) and the adjustments icon open the Adjust sheet over
+ * it is. Adjust, read with the summary of its choices (Core's
+ * `djSettingsSummary`) and dotted while one is off its default
+ * (`djSettingsChanged`), opens the Adjust sheet over
  * the grid, dimmed behind a scrim (`DjAdjustSheet`): Android's Back, a tap
  * on the scrim or a swipe down on its handle closes it over the grid as it
  * was left, and the sheet's own Play starts the queue as the bar's does,
@@ -532,7 +545,12 @@ export function DjScreen() {
   const { strings } = useLocalisation();
   const insets = useSafeAreaInsets();
   const { width, fontScale } = useWindowDimensions();
-  const [accent] = useThemeColor(["accent"]);
+  const [accent, onAccent, secondary, tertiary] = useThemeColor([
+    "accent",
+    "on-accent",
+    "secondary",
+    "tertiary",
+  ]);
   const [available, setAvailable] = useState(width - grid.margin * 2);
   const { size } = magicQueueGrid(available, fontScale);
   const {
@@ -589,6 +607,9 @@ export function DjScreen() {
   const canStart = state !== undefined && djCanStart(state);
   const play = seed.length > 0 ? strings.dj.playCount(seed.length) : strings.dj.play;
   const summary = djSettingsSummary(settings, strings);
+  const changed = djSettingsChanged(settings);
+  // Play can't start and isn't starting: drawn disabled.
+  const idle = !canStart && !loading;
   // Play for this opening; leaving DJ (Back) cancels a start still loading,
   // so it never replaces the queue nor opens Now Playing over another screen.
   const doneRunner = useRef<DjDoneRunner | null>(null);
@@ -793,23 +814,23 @@ export function DjScreen() {
             left: grid.margin,
             right: grid.margin,
             bottom: insets.bottom + CELL,
-            height: CELL * 8,
-            borderRadius: fullRadius(CELL * 8),
-            paddingHorizontal: CELL,
-            gap: CELL / 2,
+            height: BAR,
+            gap: CELL,
           }}
         >
-          <Glass backdropId={BACKDROP.dj} cornerRadius={fullRadius(CELL * 8)} />
           {(state !== undefined || opening?.kind === "nothing") && (
-            <IconButton
-              icon={IconSearch}
-              label={strings.dj.search}
-              size={CELL * 6}
-              iconSize={ICON.button.size}
-              strokeWidth={ICON.button.stroke}
-              disabled={loading}
-              onPress={() => setSearching(true)}
-            />
+            <View style={{ width: BAR, height: BAR }} className="items-center justify-center">
+              <Glass backdropId={BACKDROP.dj} cornerRadius={fullRadius(BAR)} />
+              <IconButton
+                icon={IconSearch}
+                label={strings.dj.search}
+                size={BAR}
+                iconSize={ICON.button.size}
+                strokeWidth={ICON.button.stroke}
+                disabled={loading}
+                onPress={() => setSearching(true)}
+              />
+            </View>
           )}
           <Press
             accessibilityRole="button"
@@ -817,19 +838,70 @@ export function DjScreen() {
             accessibilityState={{ disabled: loading }}
             disabled={loading}
             onPress={() => setAdjusting(true)}
-            className="flex-1 flex-row items-center"
-            style={{ paddingLeft: CELL, opacity: loading ? 0.4 : 1 }}
+            className="items-center justify-center"
+            // Dimmed as Search is: its icon takes the disabled tone, its glass stays.
+            style={{ width: BAR, height: BAR }}
           >
-            <Text numberOfLines={1} variant="footnote" tone="secondary" className="flex-1">
-              {summary}
-            </Text>
-            <IconAdjustmentsHorizontal
-              size={ICON.button.size}
-              color={accent}
-              strokeWidth={ICON.button.stroke}
-            />
+            <Glass backdropId={BACKDROP.dj} cornerRadius={fullRadius(BAR)} />
+            <View>
+              <IconAdjustmentsHorizontal
+                size={ICON.button.size}
+                color={loading ? tertiary : accent}
+                strokeWidth={ICON.button.stroke}
+              />
+              {changed && (
+                <View
+                  pointerEvents="none"
+                  className={`absolute rounded-full ${loading ? "bg-tertiary" : "bg-accent"}`}
+                  style={{
+                    top: -CHANGED_DOT / 3,
+                    right: -CHANGED_DOT / 3,
+                    width: CHANGED_DOT,
+                    height: CHANGED_DOT,
+                  }}
+                />
+              )}
+            </View>
           </Press>
-          {playButton}
+          <Press
+            accessibilityRole="button"
+            accessibilityLabel={loading ? strings.dj.starting : play}
+            accessibilityState={{ disabled: !canStart || loading, busy: loading }}
+            disabled={!canStart || loading}
+            onPress={start}
+            haptic="impact"
+            // Disabled, an opaque fill with graphite ink, so the grid never shows through it.
+            className={`flex-1 flex-row items-center justify-center ${idle ? "bg-fill" : "bg-accent"}`}
+            style={{ height: BAR, borderRadius: fullRadius(BAR), gap: CELL }}
+          >
+            {loading ? (
+              <ActivityIndicator size="small" color={onAccent} />
+            ) : (
+              <IconPlayerPlay
+                size={ICON.button.size}
+                color={idle ? secondary : onAccent}
+                strokeWidth={ICON.button.stroke}
+              />
+            )}
+            <Text variant="body" weight={600} tone={idle ? "secondary" : "onAccent"}>
+              {strings.dj.play}
+            </Text>
+            {seed.length > 0 && (
+              <View
+                className={`items-center justify-center ${idle ? "bg-background" : "bg-on-accent"}`}
+                style={{
+                  minWidth: COUNT,
+                  minHeight: COUNT,
+                  borderRadius: fullRadius(COUNT),
+                  paddingHorizontal: CELL * 0.75,
+                }}
+              >
+                <Text variant="subheadline" weight={500} tone={idle ? "secondary" : "accent"}>
+                  {String(seed.length)}
+                </Text>
+              </View>
+            )}
+          </Press>
         </View>
         <DjAdjustScrim sheet={sheet} onClose={() => setAdjusting(false)} />
       </View>

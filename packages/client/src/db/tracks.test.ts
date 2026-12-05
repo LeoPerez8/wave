@@ -131,6 +131,7 @@ describe("selectLibraryLookupSongs", () => {
       trackNumber: 3,
       year: 1998,
       explicit: "clean",
+      artworkHash: "mezzanine",
     });
     addTrack(db, { title: "Airbag", artist: "Radiohead", album: "OK Computer" });
     assert.deepEqual(selectLibraryLookupSongs(db), [
@@ -145,6 +146,7 @@ describe("selectLibraryLookupSongs", () => {
         trackNumber: null,
         year: null,
         explicit: "unknown",
+        thumbPath: null,
       },
       {
         path: "/Music/Mezzanine/Teardrop.mp3",
@@ -157,6 +159,7 @@ describe("selectLibraryLookupSongs", () => {
         trackNumber: 3,
         year: 1998,
         explicit: "clean",
+        thumbPath: "/covers/mezzanine.thumb.jpg",
       },
     ]);
   });

@@ -62,7 +62,7 @@ const [{ TabBar }] = await loadWithStubs<[typeof import("./TabBar.tsx")]>(
     "@/catalog/grid": stubModule(`export const grid = { margin: 16 };`),
     "@/glass/Glass": stubModule(`export const Glass = () => null;`),
     "@/localisation/localisation": stubModule(
-      `const localisation = { strings: { tabBar: { edit: "Edit", editHint: "Hint" } } };
+      `const localisation = { strings: { tabBar: { edit: "Edit", editHint: "Hint" }, settings: { settings: "Settings", pages: { versionHistory: "Version History" } } } };
        export const useLocalisation = () => localisation;`,
     ),
     // Records each tab drawn, by its label, and its latest tap handler.
@@ -88,6 +88,8 @@ const [{ TabBar }] = await loadWithStubs<[typeof import("./TabBar.tsx")]>(
     ),
     "./onFloatingChrome": stubModule(`export const OnFloatingChrome = ({ children }) => children;`),
     "./TabBarEditor": stubModule(`export const openTabBarEditor = () => {};`),
+    "./TabBarCard": stubModule(`export const openTabBarCard = () => {};`),
+    "@/lib/timingRouter": stubModule(`export const router = { push: () => {} };`),
     "./tabs": stubModule(`export const tabLook = (name) => ({ label: name, icon: "Icon" });`),
     "./tabScreens": stubModule(`export const TAB_SCREENS = { uiSwitch: false };`),
     "@/settings/longPressDelay": stubModule(`export const useLongPressDelayMs = () => 400;`),

@@ -8,7 +8,7 @@ import { GlassSurface } from "@/glass/Glass";
 
 import { useGlassSettings } from "./glass";
 
-/** The sample's backdrop; nothing else on screen has it while Touch and motion is open. */
+/** The sample's backdrop; nothing else on screen has it while Appearance is open. */
 const BACKDROP_ID = "glass-sample-backdrop";
 
 /** The backdrop's stripes, the same in every theme so each level reads the same every time. */
@@ -47,9 +47,9 @@ const LINES = [
 ] as const;
 
 /**
- * Settings › Touch and motion › Glass's sample: a glass card over a fixed, busy
+ * Settings › Appearance › Glass's sample: a glass card over a fixed, busy
  * backdrop, drawn with the glass settings as they change, while the app's own
- * glass waits until Touch and motion is left (`holdAppliedGlass`). Below Android 12,
+ * glass waits until Appearance is left (`holdAppliedGlass`). Below Android 12,
  * and on a phone drawing the simple effects, the card is the opaque surface the
  * app's glass is there.
  */

@@ -72,8 +72,9 @@ const IMAGE = /\.(avif|bmp|gif|heic|heif|ico|jpe?g|ktx|png|psd|svg|tiff?|webp)$/
  * the Android project prebuild generated in `<appDir>/android` (it also catches what the
  * fingerprint misses, like files a config plugin imports), the Kotlin it shares with the desktop
  * (packages/kotlin-shared, a build Gradle includes, which the fingerprint doesn't see; its
- * `stdio/` is the desktop's JVM entry point, which no APK holds, so it stays out), the app's
- * image assets, and the assets Metro emitted for this bundle. Metro's assets are Android
+ * `stdio/` is the desktop's JVM entry point, which no APK holds, so it stays out), the pnpm
+ * patches in `patches/` (a patch can change a native module's sources, and the fingerprint only
+ * sees the module's version), the app's image assets, and the assets Metro emitted for this bundle. Metro's assets are Android
  * resources that Gradle compiles into the APK, and a JS-only change can add one (an image from
  * a package), so a repack is only safe when they match the kept build's exactly.
  * The phone's CI workflow (mobile.yml, which builds the APK) and the CI scripts are part of the
@@ -137,11 +138,22 @@ export const apkCacheKey = ({
         ),
       )
     : "";
+  const patchesDir = join(repo, "patches");
+  const patches = existsSync(patchesDir)
+    ? digest(
+        patchesDir,
+        files(
+          patchesDir,
+          () => false,
+          () => true,
+        ),
+      )
+    : "";
   const metro = sha256(JSON.stringify(Object.entries(metroAssets).sort()));
   // v2: kept from the first build the release key signs. A v1 build is signed with the public
   // debug key and kept beside it, so it never repacks, and the new runtime version sends phones
   // the first signed release as an APK.
-  return `apk-v2-${sha256(`${fingerprint}\n${project}\n${images}\n${config}\n${recipe}\n${shared}\n${metro}\n`)}`;
+  return `apk-v2-${sha256(`${fingerprint}\n${project}\n${images}\n${config}\n${recipe}\n${shared}\n${patches}\n${metro}\n`)}`;
 };
 
 /** The files Metro wrote to its assets folder (Android resources), by path, with their hashes. */

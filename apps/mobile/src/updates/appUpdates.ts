@@ -15,6 +15,7 @@ import {
   type NativeUpdate,
   type UpdateButtonLook,
   type UpdateNetwork,
+  type UpdateNotice,
   type UpdateState,
 } from "@wave/core";
 import * as Effect from "effect/Effect";
@@ -77,6 +78,20 @@ const network = (): UpdateNetwork => {
   const { online, onMobileData } = connectivityNow();
   if (!online) return "none";
   return onMobileData || meteredWifi ? "metered" : "unmetered";
+};
+
+/**
+ * Takes a notice in place of its toast while set: the tab card shows "up to date" on its own row
+ * (#1801). It returns whether it took the notice; one it leaves becomes a toast as usual.
+ */
+let noticeTaker: ((notice: UpdateNotice) => boolean) | null = null;
+
+/** Hands the update notices to [taker] until the returned function is called. */
+export const takeUpdateNotices = (taker: (notice: UpdateNotice) => boolean): (() => void) => {
+  noticeTaker = taker;
+  return () => {
+    if (noticeTaker === taker) noticeTaker = null;
+  };
 };
 
 /** What the last check found, which the download and the install act on. */
@@ -217,7 +232,10 @@ const runner = createUpdateRunner({
   lastCheckAt,
   lastApkAttempt,
   log: (level, message) => appLog(level, "WaveUpdates", message),
-  report: (notice) => void showToast(currentLocalisation().strings.appUpdates[notice]),
+  report: (notice) => {
+    if (noticeTaker?.(notice) === true) return;
+    void showToast(currentLocalisation().strings.appUpdates[notice]);
+  },
   answered: freeTurnEffect.pipe(namedWork("update check")),
 });
 
@@ -234,7 +252,7 @@ const reconsiderWithFreshAccess = (): void => {
 /**
  * A tap on the "Update the app" pill: installs the downloaded APK now, or opens Android's permission
  * screen first. Nothing installs but from a tap, this one or Install Now's (`tapInstallNow`), or
- * from a pull on Settings (`pullToCheckForUpdates`), whose check or download becomes one when it
+ * from a pull on Version History or the tab card's check (`pullToCheckForUpdates`), whose check or download becomes one when it
  * ends with Wave still in front.
  */
 export const installAppUpdate = (): void => {
@@ -243,7 +261,7 @@ export const installAppUpdate = (): void => {
 };
 
 /**
- * A pull on Settings: a check now, past the 15-minute wait, whose APK it downloads (asking first on
+ * A pull on Version History, or the tab card's check button: a check now, past the 15-minute wait, whose APK it downloads (asking first on
  * mobile data) and installs; or following the APK download under way. With an update ready it does
  * nothing, as Install Now takes that.
  */
@@ -253,7 +271,7 @@ export const pullToCheckForUpdates = (): void => {
 };
 
 /**
- * Install Now on Settings' Version History row: reloads Wave on a ready bundle at once, or does
+ * Install Now (Settings' About Wave row, Version History's strip, the tab card): reloads Wave on a ready bundle at once, or does
  * what the "Update the app" pill does for a downloaded APK.
  */
 export const tapInstallNow = (): void => {
@@ -264,6 +282,10 @@ export const tapInstallNow = (): void => {
 /** What the update action shows: a check running, a download's percentage, or Install Now. */
 export const useUpdateButtonLook = (): UpdateButtonLook =>
   useSyncExternalStore(runner.subscribe, runner.buttonLook);
+
+/** Whether the update action shows anything (a check, a download, Install Now), as one value. */
+export const useUpdateUnderWay = (): boolean =>
+  useSyncExternalStore(runner.subscribe, () => runner.buttonLook() !== "idle");
 
 /** Stops the pill offering the version on offer. A newer one offers itself again. */
 export const ignoreAppUpdate = (): void => {

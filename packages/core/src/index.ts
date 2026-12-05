@@ -247,6 +247,7 @@ export {
   PAGE_TOP_FADE,
   paletteGradient,
   sameGround,
+  topButtonInk,
 } from "./palette.ts";
 export type {
   ArtworkPalette,
@@ -317,8 +318,13 @@ export {
   storedKeepFindVisible,
 } from "./keepFindVisible.ts";
 export type { FindFieldPlacement } from "./keepFindVisible.ts";
-export { pageGradientPalette, readPageGradient, storedPageGradient } from "./pageGradient.ts";
-export type { PageCover } from "./pageGradient.ts";
+export {
+  PAGE_GRADIENT_MODES,
+  pageGradientPalette,
+  readPageGradient,
+  storedPageGradient,
+} from "./pageGradient.ts";
+export type { PageCover, PageGradientMode } from "./pageGradient.ts";
 export { createSearchCatalog } from "./searchCatalog.ts";
 export {
   compareSongReadOrder,
@@ -560,6 +566,18 @@ export {
   storedKnownRecaps,
 } from "./homeRecap.ts";
 export { homeMenu } from "./homeMenu.ts";
+export {
+  tabBarMenu,
+  tabCardUpdateMark,
+  tabCardVersionLine,
+  versionHistoryStrip,
+} from "./tabBarMenu.ts";
+export type {
+  TabBarMenuEntry,
+  TabBarMenuId,
+  TabCardUpdateMark,
+  VersionHistoryStrip,
+} from "./tabBarMenu.ts";
 export type { HomeMenuEntry, HomeMenuId } from "./homeMenu.ts";
 export type { HomeRecap, HomeRecapInput } from "./homeRecap.ts";
 export {
@@ -2455,7 +2473,13 @@ export type {
 } from "./ytLibraryBatch.ts";
 export { discoverMixesSection, savedDiscoverMix } from "./discoverMixesSection.ts";
 export type { DiscoverMixesSection } from "./discoverMixesSection.ts";
-export { sizedCoverUrls, streamedCoverUrl, streamedCoverUrls } from "./streamedCover.ts";
+export {
+  hasArtworkUrl,
+  sizedCoverUrls,
+  streamedCoverUrl,
+  streamedCoverUrls,
+  streamedSongCover,
+} from "./streamedCover.ts";
 export { advisoryTag, explicitFromAdvisory, isExplicit, showsExplicitBadge } from "./explicit.ts";
 export type { ExplicitFlag } from "./explicit.ts";
 export {
@@ -2683,17 +2707,14 @@ export { libraryLyrics, libraryLyricsSong } from "./libraryLyrics.ts";
 export type { LibraryLyrics, LibraryLyricsState, LibraryLyricsTrack } from "./libraryLyrics.ts";
 export type { SyncedStarDownloads } from "./starDownloads.ts";
 export {
-  MIX_PULL_THRESHOLD,
   mixesShown,
-  mixPull,
   mixRefreshAvoid,
   mixRefreshWaitNotice,
   parseMixesShown,
   storedMixesShown,
   undoneMixRefresh,
 } from "./mixRefresh.ts";
-export type { MixPull, MixRefreshAvoid, ShownMixes } from "./mixRefresh.ts";
-export { MIX_PULL_SLOP, mixPullCanStart } from "./mixRefresh.ts";
+export type { MixRefreshAvoid, ShownMixes } from "./mixRefresh.ts";
 export { searchRoomAt } from "./searchAllowance.ts";
 export { mixKnownSongs } from "./mixKnownSongs.ts";
 export type {
@@ -2998,8 +3019,6 @@ export type { DiscoverMixesBuild } from "./discoverMixes.ts";
 export { discoverMixesRerun, rerankedDiscoverMixes } from "./mixRerank.ts";
 export type { DiscoverMixesRerun } from "./mixRerank.ts";
 export { isSliderStep, sliderStep, sliderStepLabel } from "./mixSliders.ts";
-export { DOUBLE_TAP_MS, coverDoubleTap, createCoverTaps } from "./coverGestures.ts";
-export type { CoverDoubleTap, CoverTaps } from "./coverGestures.ts";
 export { createStarPop } from "./starPop.ts";
 export type { StarPop } from "./starPop.ts";
 export { playingStarSubject } from "./playingStar.ts";
@@ -3753,7 +3772,12 @@ export {
 } from "./djRemembered.ts";
 export type { DjRemembered } from "./djRemembered.ts";
 export { DJ_CARD_ARTISTS, djCardArtists, djCardSelection } from "./djCard.ts";
-export { DJ_MOOD_FILTERS, djSettingsSummary, djToggleMood } from "./djSettings.ts";
+export {
+  DJ_MOOD_FILTERS,
+  djSettingsChanged,
+  djSettingsSummary,
+  djToggleMood,
+} from "./djSettings.ts";
 export type { DjMood } from "./djSettings.ts";
 export {
   DJ_MOOD_HIGH_ENERGY,

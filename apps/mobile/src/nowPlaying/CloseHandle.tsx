@@ -27,7 +27,7 @@ const close = (event: GestureResponderEvent): void => {
  * The chevron at the top of Now Playing. A tap starts the sheet's closing spring on the UI
  * thread, before JS hears the press (#1604); it has no long press, so any hold is a tap.
  */
-export function CloseHandle({ label }: { label: string }) {
+export function CloseHandle({ label, ink }: { label: string; ink?: string | undefined }) {
   const tap = useUiTap({
     enabled: heldTouchFree,
     longPressMs: Number.POSITIVE_INFINITY,
@@ -36,7 +36,7 @@ export function CloseHandle({ label }: { label: string }) {
   });
   return (
     <GestureDetector gesture={tap}>
-      <IconButton icon={IconChevronDown} label={label} onPress={close} />
+      <IconButton icon={IconChevronDown} label={label} ink={ink} onPress={close} />
     </GestureDetector>
   );
 }

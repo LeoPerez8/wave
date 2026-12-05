@@ -1095,9 +1095,6 @@ export const OWN_PRESS: Record<string, Exception> = {
   "chrome/TabBar.tsx#TabFace": {
     reason: "A tab bar control: selected state and the long press that edits the tab bar.",
   },
-  "nowPlaying/CoverPress.tsx#CoverPress": {
-    reason: "Now Playing's cover: a tap plays or pauses, with its own press animation.",
-  },
   "nowPlaying/LyricsView.tsx#SyncedLine": {
     reason:
       "A synced lyric line is the target: a tap seeks to it, a long press opens its Genius annotations.",
@@ -1251,6 +1248,10 @@ export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
   "components/textVariants.ts#cache": {
     bound:
       "one entry per variant, weight, tone and tabular choice the code names: at most a few hundred, fixed by the source",
+  },
+  "home/homePull.ts#offers": {
+    bound:
+      "one entry per Home row that can refresh (Magic Queue, Artist mixes, Genre mixes), removed when the row leaves Home",
   },
   "home/ytAlbumSongCounts.ts#asked": {
     bound:

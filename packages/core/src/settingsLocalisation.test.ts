@@ -77,7 +77,6 @@ test("Settings' pages and Layout's pages read in Portuguese; Developer too", () 
     [
       pt.settings.layoutSearchHead,
       pt.settings.appearanceModeHead,
-      pt.settings.appearancePagesHead,
       pt.settings.ytMusicAccountHead,
       pt.settings.followSuggestionsHead,
       pt.settings.followedArtistsListHead,
@@ -93,7 +92,6 @@ test("Settings' pages and Layout's pages read in Portuguese; Developer too", () 
     [
       "Busca",
       "Modo",
-      "Telas",
       "Conta",
       "Sugestões",
       "Seguindo",
@@ -111,7 +109,6 @@ test("Settings' pages and Layout's pages read in Portuguese; Developer too", () 
     [
       en.settings.layoutSearchHead,
       en.settings.appearanceModeHead,
-      en.settings.appearancePagesHead,
       en.settings.ytMusicAccountHead,
       en.settings.followSuggestionsHead,
       en.settings.followedArtistsListHead,
@@ -127,7 +124,6 @@ test("Settings' pages and Layout's pages read in Portuguese; Developer too", () 
     [
       "Search",
       "Mode",
-      "Pages",
       "Account",
       "Suggestions",
       "Following",
@@ -307,7 +303,7 @@ test("Fix Song's summaries, toasts and progress read in Portuguese", () => {
     title: "Corrigir músicas parou",
     message: [
       "1 corrigida · 1 não encontrada · 0 falhou",
-      "2 músicas já tinham letra, gênero, número da faixa, ano e marcação de conteúdo explícito, então foram puladas.",
+      "2 músicas já tinham letra, gênero, número da faixa, ano, marcação de conteúdo explícito e capa, então foram puladas.",
       "Não foi possível acessar o LRCLIB e o Deezer, então 1 música não foi buscada.",
     ].join("\n\n"),
   });

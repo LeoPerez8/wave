@@ -1,6 +1,6 @@
 /**
  * Fix Songs on the desktop, as the phone's `fixEachSong`: for each song that lacks lyrics, a
- * genre, a track number, a year or a checked explicit flag (Core's `songsToFix`), what it lacks
+ * genre, a track number, a year, a checked explicit flag or a cover (Core's `songsToFix`), what it lacks
  * is looked up (LRCLIB and Deezer), only that is written into its file (the shared Kotlin's
  * `tags.writeSong`, jaudiotagger) and the Library rereads the file. A run stops when the
  * services can't be reached (Core's `lookupsUnreachable`).
@@ -34,6 +34,8 @@ export interface WriteSongParams {
   readonly discNumber: number | null;
   readonly year: number | null;
   readonly advisory: 0 | 1 | null;
+  /** Deezer's cover for a song without one, fetched and embedded by the writer. */
+  readonly coverUrl: string | null;
 }
 
 /** Writes into a file's tags: where each tag went, or the step that failed. */
@@ -81,11 +83,13 @@ export const fixableSongs = (db: LibraryDatabase, ids: readonly number[]): Fixab
       trackNumber: number | null;
       year: number | null;
       explicit: ExplicitFlag;
+      thumbPath: string | null;
     }>(
       sql`SELECT t.id, t.title, t.artist_credit AS artist, a.title AS album,
         t.duration_ms AS durationMs, t.path, t.has_lyrics AS hasLyrics, g.name AS genre,
-        t.track_number AS trackNumber, t.year, t.explicit
+        t.track_number AS trackNumber, t.year, t.explicit, w.thumb_path AS thumbPath
         FROM tracks t JOIN albums a ON a.id = t.album_id LEFT JOIN genres g ON g.id = t.genre_id
+        LEFT JOIN artwork w ON w.hash = t.artwork_hash
         WHERE t.id IN (${sql.join(
           part.map((id) => sql`${id}`),
           sql`, `,
@@ -104,12 +108,14 @@ const fixSong = async (ports: FixSongsPorts, song: FixableSong): Promise<SongTag
   if (looked === null) return { kind: "failed", reason: "lookup" };
   const found = missingTags(looked, song);
   const advisory = advisoryTag(found.explicit);
+  const coverUrl = found.coverUrl ?? null;
   if (
     found.lyrics === null &&
     found.genre === null &&
     found.trackNumber === null &&
     found.year === null &&
-    advisory === null
+    advisory === null &&
+    coverUrl === null
   )
     return songTagOutcome(found, null);
   let written: Awaited<ReturnType<WriteSong>>;
@@ -122,6 +128,7 @@ const fixSong = async (ports: FixSongsPorts, song: FixableSong): Promise<SongTag
       discNumber: found.trackNumber === null ? null : found.discNumber,
       year: found.year,
       advisory,
+      coverUrl,
     });
   } catch {
     return { kind: "failed", reason: "write" };
