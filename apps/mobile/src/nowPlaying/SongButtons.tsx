@@ -11,6 +11,7 @@ import Svg, { Circle } from "react-native-svg";
 
 import { CELL } from "@/catalog/grid";
 import { DislikedIcon } from "@/components/DislikedIcon";
+import { ACTION_ICONS } from "@/playback/actionIcons";
 import { useDislikedSongs } from "@/library/dislikes";
 import { openAddToPlaylist } from "@/library/PlaylistSheets";
 import { songHasFile } from "@wave/client";
@@ -249,6 +250,36 @@ export function DislikeButton({
       disabled={off || target === null}
       haptic="impact"
       onPress={press}
+    />
+  );
+}
+
+/** Delete the playing Library song through the same confirmation as its menu entry. */
+export function DeleteButton({
+  trackId,
+  ytSong,
+  off,
+  change,
+}: {
+  trackId: string | null;
+  ytSong: NativeYtSong | null;
+  /** Off when the playing song's menu has no Delete entry. */
+  off: boolean;
+  change?: SlotChange | undefined;
+}) {
+  const { strings } = useLocalisation();
+  const target = usePlayingSongTarget(trackId, ytSong);
+  return (
+    <IconButton
+      {...change}
+      icon={ACTION_ICONS.delete}
+      label={strings.itemActions.labels.delete}
+      tone="secondary"
+      disabledTone="tertiary"
+      disabled={off || target === null}
+      onPress={() => {
+        if (target !== null) void nowPlayingSongActions.delete(target).catch(songActionFailed);
+      }}
     />
   );
 }

@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  artistGraph,
   EMPTY_QUEUE,
   reduceQueue,
   ytTrackId,
+  type ArtistGraph,
+  type MixSliders,
   type QueueCommand,
   type QueueState,
   type SleepTimer,
@@ -50,7 +53,11 @@ const setup = ({
   findSong = async (): Promise<string | null> => null,
   online = true,
   continuation = (): MagicQueueInput | null => null,
+  sliders,
+  graph,
 }: {
+  readonly sliders?: MixSliders;
+  readonly graph?: ArtistGraph;
   readonly library?: readonly MagicQueueSong[];
   readonly songRadio?: (videoId: string) => Promise<YtRadioRead>;
   readonly findSong?: (song: SongSearchKey) => Promise<string | null>;
@@ -88,6 +95,8 @@ const setup = ({
       },
       findArtist: async () => ({ status: "ok", browseId: null }),
     },
+    ...(sliders === undefined ? {} : { sliders: () => sliders }),
+    ...(graph === undefined ? {} : { graph: () => graph }),
     ytMusic: () => true,
     online: () => world.online,
     continueQueue: () => world.continueQueue,
@@ -296,4 +305,46 @@ test("with the sleep timer at End of Queue no batch joins and no queue goes on, 
   magic.queueChanged();
   await magic.settled();
   assert.equal(queue().context?.kind, "magic");
+});
+
+test("Discover's Artist variety keeps a batch near the seed's artists by the artist graph (#1753)", async () => {
+  // Get Lucky's radio: Daft Punk's own songs, its neighbour Justice's, and strangers', in turn.
+  const by = ["Stranger", "Justice", "Daft Punk"];
+  const songs = Array.from({ length: 12 }, (_, n) => ({
+    ...radioSong(1000 + n),
+    artists: [by[n % 3] === "Stranger" ? `Stranger ${n}` : by[n % 3]!],
+  }));
+  const artistOf = new Map(songs.map((song) => [ytTrackId(song.videoId), song.artists[0]!]));
+  const graph = artistGraph({
+    catalog: [],
+    pages: [
+      { name: "Daft Punk", similar: [{ name: "Justice", browseId: "UCjustice", audience: null }] },
+    ],
+    plays: [],
+  });
+  const batch = async (faithfulness: 1 | 5) => {
+    const { magic, queue } = setup({
+      songRadio: async () => ({ status: "ok", songs, continuation: null }),
+      sliders: { faithfulness, popularity: 3 },
+      graph,
+    });
+    await magic.start({
+      seed: { kind: "track", id: "1", title: "Get Lucky" },
+      songs: [getLucky],
+      streamed: [],
+    });
+    await magic.settled();
+    return queue()
+      .entries.slice(1)
+      .flatMap((entry) => {
+        const artist = artistOf.get(entry.trackId);
+        return artist === undefined ? [] : [artist.split(" ")[0]!];
+      });
+  };
+  // Same artists: Daft Punk first, then its neighbour to fill the batch, no stranger.
+  const same = await batch(1);
+  assert.ok(!same.includes("Stranger"), same.join());
+  assert.ok(same.lastIndexOf("Daft") < same.indexOf("Justice"), same.join());
+  // Wander reaches past the graph's neighbours.
+  assert.ok((await batch(5)).includes("Stranger"));
 });

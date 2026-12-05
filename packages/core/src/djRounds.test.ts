@@ -6,6 +6,7 @@ import {
   DEFAULT_DJ_SETTINGS,
   djArtistTile,
   djRoundTurns,
+  DJ_ROUND_NEIGHBOURS,
   magicArtistKey,
   magicBatchRadios,
   magicDjFirstSong,
@@ -86,6 +87,29 @@ const play = (
 };
 
 describe("the DJ's rounds", () => {
+  test("Close and Wide add fractional neighbour turns between adjacent steps", () => {
+    assert.ok(DJ_ROUND_NEIGHBOURS.close > DJ_ROUND_NEIGHBOURS.low);
+    assert.ok(DJ_ROUND_NEIGHBOURS.close < DJ_ROUND_NEIGHBOURS.medium);
+    assert.ok(DJ_ROUND_NEIGHBOURS.wide > DJ_ROUND_NEIGHBOURS.medium);
+    assert.ok(DJ_ROUND_NEIGHBOURS.wide < DJ_ROUND_NEIGHBOURS.high);
+    const one = "picked";
+    assert.deepEqual(djRoundTurns([one], null, "close", 6, walk(0.5)).turns, [
+      one,
+      one,
+      null,
+      one,
+      one,
+      null,
+    ]);
+    assert.deepEqual(djRoundTurns([one], null, "wide", 5, walk(0.5)).turns, [
+      one,
+      null,
+      one,
+      null,
+      null,
+    ]);
+  });
+
   test("each round turns to every selected artist once, in a shuffled order", () => {
     const selected = keys(names(4));
     const first = djRoundTurns(selected, null, "low", 4, walk(0.9, 0.9, 0.9));
@@ -228,6 +252,12 @@ describe("a DJ session's batches", () => {
     const artists = names(5);
     const { session: after } = play(session(artists, "medium"), 1, artists);
     const drawn = magicBatchRadios(after, walk(0.5)).session;
+    assert.deepEqual(parseMagicSession(JSON.parse(JSON.stringify(drawn))), drawn);
+  });
+
+  test("Close's half a neighbour's turn survives a restart", () => {
+    const drawn = magicBatchRadios(session(names(3), "close"), walk(0.5)).session;
+    assert.equal(drawn.djRound?.neighbours, 0.5);
     assert.deepEqual(parseMagicSession(JSON.parse(JSON.stringify(drawn))), drawn);
   });
 });

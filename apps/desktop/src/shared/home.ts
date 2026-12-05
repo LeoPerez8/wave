@@ -28,7 +28,14 @@ export interface HomeRow extends BrowseRow {
   readonly playCount?: number;
 }
 export interface HomeSectionView {
-  readonly id: LocalHomeSectionId | "discover" | "new-releases" | "upcoming-shows" | "stats";
+  readonly id:
+    | LocalHomeSectionId
+    | "discover"
+    | "magic-queue"
+    | "artist-mixes"
+    | "new-releases"
+    | "upcoming-shows"
+    | "stats";
   readonly kind: "album" | "artist" | "song" | "discover" | "follow" | "stats";
   readonly rows: Page<HomeRow>;
 }

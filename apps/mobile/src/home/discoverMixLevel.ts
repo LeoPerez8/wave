@@ -15,6 +15,9 @@ let slidersListener: ((section: MixSectionId) => void) | null = null;
 /** Discover's New music level; re-renders when it changes. */
 export const useDiscoverLevel = (): DiscoverMixLevel => discoverLevel.useValue();
 
+/** Discover's New music level for builds and reranks. */
+export const discoverLevelNow = (): DiscoverMixLevel => discoverLevel.get();
+
 /**
  * Sets Discover's New music level: both mix rows re-blend their saved mixes
  * at once, offline, leaving out the new songs the owner has come to know

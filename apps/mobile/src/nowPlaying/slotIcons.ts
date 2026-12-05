@@ -27,4 +27,5 @@ export const SLOT_ICONS: Readonly<Record<Exclude<NowPlayingAction, "shuffle">, A
   magicQueue: ACTION_ICONS.magicQueue,
   goToArtist: ACTION_ICONS.goToArtist,
   goToAlbum: ACTION_ICONS.goToAlbum,
+  delete: ACTION_ICONS.delete,
 };

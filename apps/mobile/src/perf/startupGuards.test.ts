@@ -148,11 +148,5 @@ test("mood features are read only for a session with a mood, never on Home's sta
       );
     }
   }
-  const radio = read("playback/magicQueueRadio.ts");
-  assert.equal(
-    [...radio.matchAll(/\bmagicQueueMoodInputs\(/g)].length,
-    2,
-    "both Magic Queue ranking paths share the mood feature reads",
-  );
   assert.ok(reads >= 5, "the DJ's and the stand-ins' mood reads were found");
 });

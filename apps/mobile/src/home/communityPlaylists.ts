@@ -168,9 +168,9 @@ const focus = (enabled: boolean): void => {
  * What Home's Community playlists shows (Core's `homeCommunityPlaylistsShown`):
  * the kept list of the connected account, none while YT Music is off, signed
  * out or with nothing kept. Reading it asks YouTube Music nothing: the
- * section's page (#1699) draws it so.
+ * shelf draws it too.
  */
-export const useKeptCommunityPlaylists = (): readonly YtCommunityPlaylist[] => {
+const useKeptCommunityPlaylists = (): readonly YtCommunityPlaylist[] => {
   const enabled = useYtMusicEnabled();
   const list = kept.useValue();
   const current = reader.useValue();

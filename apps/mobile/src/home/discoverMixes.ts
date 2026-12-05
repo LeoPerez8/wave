@@ -71,6 +71,7 @@ import { knownGenreMixProfiles, lookedUpProfileOf } from "./artistGenres";
 import { artistMixPools } from "./artistMixPools";
 import {
   discoverSlidersNow,
+  discoverLevelNow,
   setMixSlidersListener,
   useDiscoverLevel,
   type MixSectionId,
@@ -142,6 +143,7 @@ const radioMixes = (
         },
         sliders,
         avoid,
+        discoverLevelNow(),
       ),
       recommendationTurnEffect,
     );

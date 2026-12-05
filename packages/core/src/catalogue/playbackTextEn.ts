@@ -107,6 +107,9 @@ export const playbackTextEn = {
   nowPlaying: "Now Playing",
   off: "Off",
   on: "On",
+  playingCardShuffle: (state: "on" | "off") => `Shuffle · ${state === "on" ? "On" : "Off"}`,
+  playingCardRepeat: (state: "off" | "all" | "one") =>
+    `Repeat · ${state === "off" ? "Off" : state === "all" ? "All" : "One song"}`,
   opensNowPlaying: "Opens Now Playing",
   opensTheAlbum: "Opens the album",
   opensTheArtist: "Opens the artist",
@@ -132,6 +135,8 @@ export const playbackTextEn = {
   recentSearches: "Recent searches",
   recognizeSong: "Recognize Song",
   related: "Related",
+  relatedArtists: "Related artists",
+  relatedSongs: "Related songs",
   removeFromUpNext: "Remove from Up Next",
   repeat: "Repeat",
   repeatOne: "Repeat One",

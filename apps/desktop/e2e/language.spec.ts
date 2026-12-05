@@ -31,11 +31,7 @@ test("Discover's sliders are named in the language chosen, and follow a change",
       );
       await page.getByRole("button", { name: text.discover.settings, exact: true }).click();
       const card = page.getByRole("dialog", { name: text.home.sections.discover });
-      for (const name of [
-        text.discover.newMusic,
-        text.discover.genreFaithfulness,
-        text.discover.popularity,
-      ])
+      for (const name of [text.discover.newMusic, text.dj.artistVariety, text.discover.popularity])
         await expect(card.getByRole("slider", { name, exact: true })).toBeVisible();
       await page.keyboard.press("Escape");
       await expect(card).toBeHidden();

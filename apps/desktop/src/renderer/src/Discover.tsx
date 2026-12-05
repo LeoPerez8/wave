@@ -28,10 +28,14 @@ const startFrom = (run: Run, id: number) =>
 const startFromStreamed = (run: Run, videoId: string) =>
   run(window.wave.magicQueue.startStreamed(videoId));
 
-/** Nine songs at random, Library songs and the playlists' YT Music entries, drawn each time the row shows. */
-export const useMagicQueuePicks = () => {
+/**
+ * Nine songs at random, Library songs and the playlists' YT Music entries, drawn each time the row
+ * shows and again when [revision] changes; none read while [enabled] is false.
+ */
+export const useMagicQueuePicks = (revision = 0, enabled = true) => {
   const [picks, setPicks] = useState<readonly BrowseRow[]>([]);
   useEffect(() => {
+    if (!enabled) return;
     let current = true;
     void window.wave.discover
       .picks()
@@ -42,23 +46,24 @@ export const useMagicQueuePicks = () => {
     return () => {
       current = false;
     };
-  }, []);
+  }, [revision, enabled]);
   return picks;
 };
 
 export function MagicQueueRow({
   picks,
   run,
-  nested,
+  hideTitle = false,
 }: {
   readonly picks: readonly BrowseRow[];
   readonly run: Run;
-  readonly nested?: boolean;
+  /** Home's section shows the row's heading, beside its settings button. */
+  readonly hideTitle?: boolean;
 }) {
   return (
     <Shelf
       title={text.discover.rows["magic-queue"]}
-      nested={nested}
+      hideTitle={hideTitle}
       items={picks.map((row) => ({
         key: row.videoId ?? String(row.id),
         title: row.title,
@@ -83,11 +88,12 @@ export function MagicQueueRow({
 
 /**
  * Today's mixes, read again when [revision] changes or the window comes back [online]; undefined
- * while they're first built.
+ * while they're first built, and while [enabled] is false.
  */
-export const useMixes = (revision = 0, online = true) => {
+export const useMixes = (revision = 0, online = true, enabled = true) => {
   const [mixes, setMixes] = useState<DiscoverMixesView>();
   useEffect(() => {
+    if (!enabled) return;
     let current = true;
     void window.wave.discover
       .mixes()
@@ -98,7 +104,7 @@ export const useMixes = (revision = 0, online = true) => {
     return () => {
       current = false;
     };
-  }, [revision, online]);
+  }, [revision, online, enabled]);
   return mixes;
 };
 

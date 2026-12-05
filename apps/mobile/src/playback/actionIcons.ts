@@ -23,6 +23,8 @@ import IconPlayerPlay from "@tabler/icons-react-native/IconPlayerPlay";
 import IconPlaylistAdd from "@tabler/icons-react-native/IconPlaylistAdd";
 import IconPlaylistX from "@tabler/icons-react-native/IconPlaylistX";
 import IconRefresh from "@tabler/icons-react-native/IconRefresh";
+import IconRepeat from "@tabler/icons-react-native/IconRepeat";
+import IconQuote from "@tabler/icons-react-native/IconQuote";
 import IconRowInsertBottom from "@tabler/icons-react-native/IconRowInsertBottom";
 import IconSearch from "@tabler/icons-react-native/IconSearch";
 import IconShare3 from "@tabler/icons-react-native/IconShare3";
@@ -83,7 +85,9 @@ export type MenuAction =
   | "downloaded"
   | "openInGenius"
   | "addedBy"
-  | "playlistStatus";
+  | "playlistStatus"
+  | "lyrics"
+  | "repeat";
 
 /**
  * Each action's one icon, the same in every menu that offers it and on the
@@ -103,6 +107,8 @@ export const ACTION_ICONS: { readonly [A in MenuAction]: ActionIcon } = {
   resumeDownloads: IconPlayerPlay,
   play: IconPlayerPlay,
   shuffle: IconArrowsShuffle,
+  lyrics: IconQuote,
+  repeat: IconRepeat,
   playNext: IconArrowForwardUp,
   addToQueue: IconRowInsertBottom,
   magicQueue: IconSparkles,

@@ -1,6 +1,6 @@
 /**
  * #1448: a Magic Queue batch's own ranking after the radios' (the batch's
- * completion, Artist variety, New releases and the mood filter) runs in background
+ * completion, Artist variety and the mood filter) runs in background
  * slices, a few candidates per step, and picks the same batch as in one go.
  */
 import assert from "node:assert/strict";
@@ -15,8 +15,6 @@ import {
   DEFAULT_DJ_SETTINGS,
   djMoodFiltered,
   djMoodFilteredSteps,
-  djNewReleasesRanked,
-  djNewReleasesRankedSteps,
   djVarietyCandidates,
   djVarietyCandidatesSteps,
   finishSteps,
@@ -31,7 +29,6 @@ import {
   startMagicQueue,
   ytTrackId,
   type DjAudioFeatures,
-  type DjReleasePage,
   type MagicSession,
   type RankedRadioSong,
   type YtAlbumSong,
@@ -39,7 +36,6 @@ import {
 
 /** The reference phone's seed: 3,000 Library songs. */
 const LIBRARY = 3000;
-const NOW = Date.UTC(2026, 10, 22);
 
 const stream = (i: number, pool: string): RankedRadioSong => ({
   trackId: ytTrackId(`${pool}${i}`),
@@ -104,7 +100,7 @@ const session: MagicSession = {
 const dj: MagicSession = {
   ...session,
   radioArtists: ["Artist 1", "Artist 2"],
-  dj: { ...DEFAULT_DJ_SETTINGS, variety: "high", mood: ["energetic"], newReleases: true },
+  dj: { ...DEFAULT_DJ_SETTINGS, variety: "high", mood: ["energetic"] },
 };
 
 const graph = artistGraph({
@@ -119,20 +115,6 @@ const graph = artistGraph({
   })),
   plays: [],
 });
-
-const pages: DjReleasePage[] = Array.from({ length: 20 }, (_, i) => ({
-  name: `Artist ${i}`,
-  albums: [
-    {
-      browseId: `MPRE${i}`,
-      title: `Album ${i}`,
-      year: 2026,
-      artworkUrl: null,
-      kind: "album",
-    } as DjReleasePage["albums"][number],
-  ],
-  singles: [],
-}));
 
 const features = new Map<string, DjAudioFeatures>(
   Array.from({ length: 150 }, (_, i) => [
@@ -160,9 +142,6 @@ const digest = (ids: readonly string[]): string => {
   return `${ids.length}:${hash.toString(16)}`;
 };
 const ids = (songs: readonly { readonly trackId: string }[]) => songs.map((song) => song.trackId);
-const scored = (songs: readonly RankedRadioSong[]) =>
-  songs.map((song) => `${song.trackId}=${song.score}`);
-
 /**
  * Runs [steps] one step at a time over candidates whose reads are counted,
  * and gives the most reads one step made: the work it held the thread for.
@@ -255,10 +234,6 @@ describe("the Magic Queue batch is the same as before slicing", () => {
     assert.equal(digest(ids(near.liked)), "6:2faab798");
   });
 
-  test("New releases ranks the same", () => {
-    assert.equal(digest(scored(djNewReleasesRanked(dj, seed, pages, NOW))), "3300:b909b70e");
-  });
-
   test("the exclusions are the same", () => {
     const songs = [...seed, ...liked].flatMap((song) => song.song ?? []);
     assert.equal(digest([...magicRadioExclusions(session, songs)]), "611:b1e56d6a");
@@ -267,7 +242,7 @@ describe("the Magic Queue batch is the same as before slicing", () => {
 
 /**
  * In one go, the batch's completion read its candidates 24,230 times in one
- * block, Artist variety 22,571, New releases 39,195 and mood 48,908 (the
+ * block, Artist variety 22,571, mood 48,908 (the
  * 3,000-song seed). In slices, a step reads one candidate, held against a
  * batch's ten songs at most (the Close fill's recordings): 64 reads at worst.
  */
@@ -319,13 +294,7 @@ describe("the Magic Queue batch's ranking runs a few candidates per step", () =>
     assert.ok(most <= MOST_READS_PER_STEP, `${most} reads in one step`);
   });
 
-  test("New releases and mood", () => {
-    const releases = mostReadsPerStep(
-      djNewReleasesRankedSteps(dj, countedSeed, pages, NOW),
-      counter,
-    );
-    assert.deepEqual(scored(releases.value), scored(djNewReleasesRanked(dj, seed, pages, NOW)));
-    assert.ok(releases.most <= MOST_READS_PER_STEP, `${releases.most} reads in one step`);
+  test("mood filtering", () => {
     const mood = mostReadsPerStep(
       djMoodFilteredSteps(countedSeed, "energetic", features, genres, libraryFeatures),
       counter,

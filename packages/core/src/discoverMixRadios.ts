@@ -7,7 +7,13 @@ import { finishSteps } from "./buildSteps.ts";
  * in the earlier seed's share, as when the seeds were read one after another.
  */
 
-import { discoverMixFamiliarPoolSteps, type DiscoverMixPoolSources } from "./discoverMixLevels.ts";
+import {
+  blendDiscoverMix,
+  DEFAULT_DISCOVER_MIX_LEVEL,
+  discoverMixFamiliarPoolSteps,
+  type DiscoverMixLevel,
+  type DiscoverMixPoolSources,
+} from "./discoverMixLevels.ts";
 import {
   discoverMix,
   discoverMixSongsSteps,
@@ -37,14 +43,18 @@ export interface DiscoverMixRead<S extends MixRadioSong> {
  * The mixes [reads] make, in seed order (a seed whose radio couldn't be read
  * is left out of [reads]): each seed's new songs (`discoverMixSongs`) less
  * those an earlier mix has, its familiar share (`discoverMixFamiliarPool`)
- * less what an earlier share has. A seed left with fewer than ten new songs
- * makes no mix, and takes nothing from the seeds after it. A refresh passes
+ * less what an earlier share keeps at the New music [level] (Balanced by
+ * default): a mix claims only the familiar songs it plays at that level, so
+ * the mixes after it still find theirs. A seed left with fewer than ten new
+ * songs makes no mix, and takes nothing from the seeds after it. A refresh passes
  * the new songs the section showed today as [avoid] (`mixRefreshAvoid`).
  */
 export const discoverMixesOfRadios = <S extends MixRadioSong, L extends DiscoverLibrarySong>(
   reads: readonly DiscoverMixRead<S>[],
   options: Pick<DiscoverMixPoolSources<L>, "known" | "library"> & {
     readonly avoid?: ReadonlySet<string>;
+    /** The New music level used to reserve each mix's familiar share. */
+    readonly level?: DiscoverMixLevel;
   },
 ): DiscoverMix[] => finishSteps(discoverMixesOfRadiosSteps(reads, options));
 
@@ -54,8 +64,10 @@ export function* discoverMixesOfRadiosSteps<S extends MixRadioSong, L extends Di
     known,
     library,
     avoid,
+    level = DEFAULT_DISCOVER_MIX_LEVEL,
   }: Pick<DiscoverMixPoolSources<L>, "known" | "library"> & {
     readonly avoid?: ReadonlySet<string>;
+    readonly level?: DiscoverMixLevel;
   },
 ): Generator<void, DiscoverMix[]> {
   const taken = new Set<string>();
@@ -85,9 +97,9 @@ export function* discoverMixesOfRadiosSteps<S extends MixRadioSong, L extends Di
     if (mix === null) continue;
     mixes.push(mix);
     for (const song of mix.songs) taken.add(song.videoId);
-    for (const song of familiar) {
+    for (const song of blendDiscoverMix(mix, { level }).songs) {
       if (song.source === "library") takenFamiliar.tracks.add(song.track.id);
-      else takenFamiliar.videos.add(song.song.videoId);
+      else if (song.familiar === true) takenFamiliar.videos.add(song.song.videoId);
     }
   }
   return mixes;

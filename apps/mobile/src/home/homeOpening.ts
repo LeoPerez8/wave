@@ -58,7 +58,7 @@ export const homeSectionWaiting = (id: HomeSectionId, home: HomeContent): boolea
 
 /**
  * The part of Home's lists the section [id] draws from: its own slice, or for
- * Discover only whether the Library is empty and anything was played. The
+ * Magic Queue and Artist mixes only whether the Library is empty and anything was played. The
  * other sections read their own queries, so none of Home.
  */
 const homeSectionReads = (id: HomeSectionId, home: HomeContent): readonly unknown[] => {
@@ -71,7 +71,9 @@ const homeSectionReads = (id: HomeSectionId, home: HomeContent): readonly unknow
       return [home.mostPlayed];
     case "favorites":
       return [home.favorites];
-    case "discover": {
+    case "discover":
+    case "magic-queue":
+    case "artist-mixes": {
       const { empty, played } = homeOpeningState(home);
       return [empty, played];
     }
@@ -182,7 +184,7 @@ const MAY_DRAW_NOTHING: ReadonlySet<HomeSectionId> = new Set([
  * How tall an item of Home is taken to be when its first frame decides what
  * to mount (`StagedSections`, Core's `stagedMounts`, #1380): erring short, so
  * the first frame never leaves the bottom of the screen empty. [width] is the
- * window's. An index counts the gap over it and Stats' row. Discover counts only the Magic Queue's grid under its label line;
+ * window's. Discover counts only the Magic Queue's grid under its label line;
  * DJ its card under the section gap, and nothing with YouTube Music off
  * ([ytMusic]), when it draws nothing. The lines between sections count nothing.
  */
@@ -193,13 +195,14 @@ export const homeItemEstimate = (
   ytMusic: boolean,
 ): number => {
   if (typeof item === "string") return 0;
-  // An index's rows go when their sections hold nothing, but for Stats' (Core's `homeIndexEntries`).
-  if ("index" in item) return item.index.includes("stats") ? SECTION_GAP + grid.row : 0;
   const { section } = item;
   if (MAY_DRAW_NOTHING.has(section)) return 0;
   const available = width - grid.margin * 2;
   if (section === "dj") return ytMusic ? SECTION_GAP + DJ_CARD : 0;
-  if (section === "discover") return DISCOVER_TOP + magicQueueGrid(available, fontScale).height;
+  if (section === "magic-queue")
+    return ytMusic ? DISCOVER_TOP + magicQueueGrid(available, fontScale).height : 0;
+  if (section === "artist-mixes")
+    return ytMusic ? SECTION_HEADING + CELL * 19 + CELL + 40 * Math.max(1, fontScale) : 0;
   return SECTION_HEADING + homePlaceholderHeight(section, fontScale, available);
 };
 

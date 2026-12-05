@@ -3965,7 +3965,12 @@ test("Home's editor reorders, removes and adds sections at once, and main refuse
     const wave = first.exposed.get("wave") as WaveBridge;
     try {
       const start = await wave.home.arrangement();
-      assert.deepEqual(start.sections.slice(0, 3), ["new-releases", "upcoming-shows", "discover"]);
+      assert.deepEqual(start.sections.slice(0, 4), [
+        "new-releases",
+        "upcoming-shows",
+        "magic-queue",
+        "artist-mixes",
+      ]);
       const removed = await wave.home.edit({ remove: "stats" });
       assert.ok(!removed.sections.includes("stats"));
       const moved = await wave.home.edit({
@@ -3976,18 +3981,20 @@ test("Home's editor reorders, removes and adds sections at once, and main refuse
       // Home reads the same arrangement: with no songs it lists the sections that need none.
       assert.deepEqual(
         (await wave.home.view()).items.map((section) => section.id),
-        ["new-releases", "upcoming-shows", "discover"],
+        ["new-releases", "upcoming-shows", "magic-queue", "artist-mixes"],
       );
-      await wave.home.edit({ remove: "discover" });
+      await wave.home.edit({ remove: "magic-queue" });
+      await wave.home.edit({ remove: "artist-mixes" });
       assert.deepEqual(
         (await wave.home.view()).items.map((section) => section.id),
         ["new-releases", "upcoming-shows"],
       );
-      const rows = await wave.home.edit({ discover: { remove: "genre-mixes" } });
-      assert.deepEqual(rows.discoverRows, ["magic-queue", "artist-mixes"]);
+      const hidden = await wave.home.arrangement();
+      assert.ok(!hidden.sections.includes("magic-queue"));
+      assert.ok(!hidden.sections.includes("artist-mixes"));
       for (const bad of [{ remove: "karaoke" }, { move: { from: -1, to: 0 } }, "stats", null])
         await assert.rejects(first.handlers.get("home.edit")!(trusted, bad), /refused/i);
-      assert.deepEqual(await wave.home.arrangement(), rows);
+      assert.deepEqual(await wave.home.arrangement(), hidden);
     } finally {
       await first.runtime.dispose();
     }

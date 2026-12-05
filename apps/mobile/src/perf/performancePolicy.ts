@@ -684,16 +684,6 @@ export const OPENING_REQUESTS: Record<string, Exception> = {
       tests: ["apps/mobile/src/ytmusic/detailOpening.test.ts"],
     },
   },
-  "playback/ytQueueTracks.ts#ytQueueTrack": {
-    kind: "gesture",
-    reason:
-      "A tap on a streamed song of In your orbit's page (#1699) starts its Magic Queue, which saves the streamed tracks and caches their artwork; drawing the page's grid never queues anything.",
-  },
-  "playback/ytQueueTracks.ts#cacheYtCoversInBackground": {
-    kind: "gesture",
-    reason:
-      "The same tap's Magic Queue caches the rest of its streamed covers in the background after it starts; drawing the page never does.",
-  },
   "playback/actions.ts#playPage": {
     kind: "gesture",
     reason:
@@ -1071,16 +1061,16 @@ export const OWN_PRESS: Record<string, Exception> = {
     reason:
       "DJ's bottom bar summary: the Adjust choices' line and the adjustments icon as one target that opens the Adjust sheet.",
   },
+  "home/DjCard.tsx#DjCard": {
+    reason:
+      "The Home card's open surface; Play and Edit remain separate shared text buttons above it.",
+  },
   "dj/DjSelection.tsx#SelectionMark": {
     reason:
       "A mark of DJ's Your selection row: the tile's picture with a remove badge, a tap unselects it.",
   },
   "dj/DjAdjust.tsx#DjAdjustScrim": {
     reason: "The scrim behind DJ's Adjust sheet: a tap anywhere on it closes the sheet.",
-  },
-  "dj/DjAdjust.tsx#OptionGroup": {
-    reason:
-      "One of the Adjust sheet's option groups: each option is a radio with an underline when chosen.",
   },
   "home/UpcomingShows.tsx#ShowCard": {
     reason:

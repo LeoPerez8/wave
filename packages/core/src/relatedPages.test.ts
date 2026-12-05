@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { relatedPages, relatedRowsThatFit } from "./index.ts";
+import { relatedHeadings, relatedPages, relatedRowsThatFit } from "./index.ts";
 
 /** "6×2" for two pages of six, as the ticket writes them. */
 const paged = (count: number, fit: number): string => {
@@ -147,6 +147,13 @@ describe("Related pages", () => {
 });
 
 describe("Related rows that fit", () => {
+  test("the measured section headings leave 4 to 6 full rows below them", () => {
+    // Five rows of space minus the two measured headings (24 dp each) leaves 4 rows.
+    assert.equal(relatedRowsThatFit(56 * 5 - 24 - 24, 56), 4);
+    // At a taller viewport, both headings still leave room for the six-row cap.
+    assert.equal(relatedRowsThatFit(56 * 8 - 24 - 24, 56), 6);
+  });
+
   test("as many whole rows as the space holds, 6 at most", () => {
     assert.equal(relatedRowsThatFit(56 * 5, 56), 5);
     assert.equal(relatedRowsThatFit(56 * 5 + 55, 56), 5);
@@ -161,5 +168,18 @@ describe("Related rows that fit", () => {
   test("4 for a space or a row not measured yet", () => {
     assert.equal(relatedRowsThatFit(Number.NaN, 56), 4);
     assert.equal(relatedRowsThatFit(400, 0), 4);
+  });
+});
+
+describe("Related section headings", () => {
+  test("loading shows the songs heading and an artists-only answer shows its heading", () => {
+    assert.deepEqual(relatedHeadings("loading", false, false), { songs: true, artists: false });
+    assert.deepEqual(relatedHeadings("failed", false, true), { songs: false, artists: false });
+    assert.deepEqual(relatedHeadings("loaded", false, true), { songs: false, artists: true });
+  });
+
+  test("a loaded songs section gets an artists heading only when artists are present", () => {
+    assert.deepEqual(relatedHeadings("loaded", true, false), { songs: true, artists: false });
+    assert.deepEqual(relatedHeadings("loaded", true, true), { songs: true, artists: true });
   });
 });

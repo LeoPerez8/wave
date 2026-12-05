@@ -1,16 +1,13 @@
 import {
-  DJ_FILTERS,
+  DJ_VARIETIES,
   DJ_MOOD_FILTERS,
-  djAdjustGroups,
   djAdjustSheetHeight,
   djAdjustSheetSwipeCloses,
   djAdjustSliders,
-  djFilterOn,
-  djToggleFilter,
+  discoverLevelStep,
   djToggleMood,
   sliderStep,
   withOpacity,
-  type DjAdjustGroup,
   type DjSettings,
   MOTION_MS,
   type SliderRange,
@@ -31,14 +28,12 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 
 import { CELL } from "@/catalog/grid";
-import { Hairline } from "@/catalog/Hairline";
 import { BACKDROP } from "@/chrome/chrome";
 import { SettingsSlider } from "@/components/SettingsSlider";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { Glass } from "@/glass/Glass";
 import { useLocalisation } from "@/localisation/localisation";
-import { Press } from "@/motion/Press";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 /** The sheet's corners, in dp. */
@@ -57,10 +52,10 @@ const DRAG_SLOP = CELL;
 const HANDLE = { width: CELL * 4.5, height: CELL / 2 } as const;
 
 /** An option's text and its 2dp underline, a touch target tall. */
-const OPTION = { paddingTop: CELL * 1.75, paddingBottom: CELL * 1.5, underline: 2 } as const;
 
 /** Each of the Magic Queue's controls: five steps, from its left end to its right one. */
 const STEPS: SliderRange = { min: 1, max: 5, step: 1 };
+const NEW_MUSIC_STEPS: SliderRange = { min: 0, max: 5, step: 1 };
 
 /** Ease-out exponential: fast to respond, quiet to settle. */
 const EASE = Easing.out(Easing.exp);
@@ -126,69 +121,6 @@ export function DjAdjustScrim({
   );
 }
 
-/**
- * One of Adjust's option groups: its name in Footnote 500 graphite, its three
- * options side by side on a hairline (the chosen one in the primary colour,
- * underlined 2dp), then the chosen one's note. Screen readers hear a radio
- * group with its name and each option's selected state.
- */
-function OptionGroup({
-  group,
-  disabled,
-  onChange,
-}: {
-  group: DjAdjustGroup;
-  disabled: boolean;
-  onChange: (settings: DjSettings) => void;
-}) {
-  return (
-    <View style={{ paddingTop: CELL * 2.5 }}>
-      <Text variant="footnote" weight={500} tone="secondary">
-        {group.name}
-      </Text>
-      <View
-        accessibilityRole="radiogroup"
-        accessibilityLabel={group.name}
-        className="flex-row"
-        style={{ marginTop: CELL, opacity: disabled ? 0.4 : 1 }}
-      >
-        <Hairline className="absolute bottom-0 left-0 right-0" />
-        {group.options.map((option) => (
-          <Press
-            key={option.label}
-            accessibilityRole="radio"
-            // The group's name comes first: TalkBack doesn't read a radio group's own label.
-            accessibilityLabel={`${group.name}, ${option.label}`}
-            accessibilityState={{ checked: option.selected, disabled }}
-            disabled={disabled}
-            onPress={() => {
-              if (!option.selected) onChange(option.settings);
-            }}
-            className={`flex-1 items-center ${option.selected ? "border-accent" : "border-transparent"}`}
-            style={{
-              paddingTop: OPTION.paddingTop,
-              paddingBottom: OPTION.paddingBottom,
-              borderBottomWidth: OPTION.underline,
-            }}
-          >
-            <Text
-              variant="subheadline"
-              weight={option.selected ? 500 : 400}
-              tone={option.selected ? "accent" : "secondary"}
-              numberOfLines={1}
-            >
-              {option.label}
-            </Text>
-          </Press>
-        ))}
-      </View>
-      <Text variant="footnote" tone="secondary" style={{ paddingTop: CELL }}>
-        {group.note}
-      </Text>
-    </View>
-  );
-}
-
 /** A group of Adjust's pills under its name, as the option groups are named. */
 function PillGroup({ name, children }: { name: string; children: ReactNode }) {
   return (
@@ -207,10 +139,8 @@ function PillGroup({ name, children }: { name: string; children: ReactNode }) {
  * DJ's Adjust sheet (docs/spec.md, DJ, Adjust): how the queue Play starts
  * should behave, over the grid it changes. A glass sheet a cell clear of the
  * screen's edges, with 32dp corners and a grab handle: the "Adjust" title,
- * Artist variety as three options (Core's `djAdjustGroups`) with its note,
- * the Magic Queue's three 5-step controls drawn as the recommendations card
- * draws them (New music, Genre faithfulness and Popularity, Core's
- * `djAdjustSliders`), the New releases pill, the Mood pills, and at its
+ * Artist variety as a five-step slider with its note, New music and
+ * Popularity, Mood pills, and at its
  * bottom [children], Play.
  * A choice applies at once; while [disabled] (the first batch is read) none
  * can change. Its content scrolls past about 85% of the screen
@@ -281,23 +211,6 @@ export function DjAdjustSheet({
   }));
 
   if (!sheet.shown) return null;
-  const pill = (filter: (typeof DJ_FILTERS)[number]) => {
-    const on = djFilterOn(settings, filter);
-    return (
-      <TextButton
-        key={filter}
-        variant="pill"
-        tone="secondary"
-        label={strings.dj.filterNames[filter]}
-        selected={on}
-        disabled={disabled}
-        accessibilityRole="checkbox"
-        accessibilityState={{ checked: on }}
-        onPress={() => onChange(djToggleFilter(settings, filter))}
-        style={{ paddingHorizontal: CELL * 2 }}
-      />
-    );
-  };
   return (
     <Animated.View
       accessibilityViewIsModal
@@ -340,9 +253,25 @@ export function DjAdjustSheet({
         <Text accessibilityRole="header" variant="title2">
           {strings.dj.adjust}
         </Text>
-        {djAdjustGroups(settings, strings).map((group) => (
-          <OptionGroup key={group.key} group={group} disabled={disabled} onChange={onChange} />
-        ))}
+        <SettingsSlider
+          compact
+          label={strings.dj.artistVariety}
+          value={DJ_VARIETIES.indexOf(settings.variety) + 1}
+          range={STEPS}
+          disabled={disabled}
+          format={(value) =>
+            strings.dj.varietySteps[DJ_VARIETIES[Math.round(value) - 1] ?? "medium"]
+          }
+          onChange={(value) => {
+            const step = sliderStep(value);
+            const variety = DJ_VARIETIES[step - 1];
+            if (variety !== undefined && variety !== settings.variety)
+              onChange({ ...settings, variety, faithfulness: step });
+          }}
+        />
+        <Text variant="footnote" tone="secondary" className="px-3 pb-2">
+          {strings.dj.varietyNotes}
+        </Text>
         <View style={{ paddingTop: CELL * 2 }}>
           {djAdjustSliders(settings, strings).map((slider) => (
             <SettingsSlider
@@ -350,17 +279,21 @@ export function DjAdjustSheet({
               compact
               label={slider.name}
               value={slider.value}
-              range={STEPS}
+              range={slider.key === "newMusic" ? NEW_MUSIC_STEPS : STEPS}
               disabled={disabled}
-              format={(value) => slider.label(sliderStep(value))}
+              format={(value) =>
+                slider.label(
+                  slider.key === "newMusic" ? discoverLevelStep(value) : sliderStep(value),
+                )
+              }
               onChange={(value) => {
-                const step = sliderStep(value);
+                const step =
+                  slider.key === "newMusic" ? discoverLevelStep(value) : sliderStep(value);
                 if (step !== slider.value) onChange(slider.with(step));
               }}
             />
           ))}
         </View>
-        <PillGroup name={strings.dj.filters}>{DJ_FILTERS.map(pill)}</PillGroup>
         <PillGroup name={strings.dj.mood}>
           {DJ_MOOD_FILTERS.map((mood) => {
             const on = settings.mood.includes(mood);

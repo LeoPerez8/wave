@@ -26,6 +26,33 @@ export const iconStubs = (icons: Readonly<Record<string, string>>): Record<strin
     ]),
   );
 
+type Hooks = Parameters<typeof registerHooks>[0];
+type ResolveHook = NonNullable<Hooks["resolve"]>;
+
+/** The app's `src/`, which `@/` imports resolve to. */
+export const appSrc = new URL("../", import.meta.url);
+
+/**
+ * Registers [resolve] and [load], with [stubs] replacing imports by specifier first and each
+ * `@/` import resolved to `src/` ([suffix] after its path) before [resolve] sees it.
+ */
+export const registerStubHooks = (
+  stubs: Readonly<Record<string, string>>,
+  suffix: string,
+  { resolve, load }: { readonly resolve: ResolveHook; readonly load: Hooks["load"] },
+) =>
+  registerHooks({
+    resolve: (specifier, context, nextResolve) => {
+      const stub = stubs[specifier];
+      if (stub !== undefined) return { url: stub, shortCircuit: true };
+      const aliased = specifier.startsWith("@/")
+        ? new URL(`${specifier.slice(2)}${suffix}`, appSrc).href
+        : specifier;
+      return resolve(aliased, context, nextResolve);
+    },
+    load,
+  });
+
 interface Babel {
   readonly transformSync: (
     code: string,
@@ -66,16 +93,14 @@ export const reactCompilerBuilds = async <M>(
   url: string,
   stubs: Readonly<Record<string, string>> = {},
 ): Promise<Readonly<Record<"as written" | "compiled", M>>> => {
-  const src = new URL("../", import.meta.url);
-  const hooks = registerHooks({
-    resolve(specifier, context, nextResolve) {
-      const stub = stubs[specifier];
-      if (stub !== undefined) return { url: stub, shortCircuit: true };
-      if (specifier.startsWith("@/")) specifier = new URL(`${specifier.slice(2)}.ts`, src).href;
-      if (specifier.startsWith(".") && existsSync(new URL(`${specifier}.ts`, context.parentURL)))
-        specifier += ".ts";
-      return nextResolve(specifier, context);
-    },
+  const hooks = registerStubHooks(stubs, ".ts", {
+    resolve: (specifier, context, nextResolve) =>
+      nextResolve(
+        specifier.startsWith(".") && existsSync(new URL(`${specifier}.ts`, context.parentURL))
+          ? `${specifier}.ts`
+          : specifier,
+        context,
+      ),
     load(loaded, context, nextLoad) {
       if (loaded !== `${url}?compiled`) return nextLoad(loaded, context);
       return {

@@ -57,6 +57,7 @@ export const discoverPtBr: typeof discoverEn = {
   mobileFaithfulnessNote:
     "Mesmos gêneros exclui gêneros diferentes dos Mixes de artistas e da Fila Mágica. Próximos, Equilibrado e Vizinhos dão menos prioridade a eles. Explorar ignora o gênero. Mixes de gêneros sempre ficam dentro do próprio gênero.",
   levels: {
+    0: "Só conhecidas",
     1: "Quase só conhecidas",
     2: "Mais conhecidas",
     3: "Equilibrado",
