@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
 
 import { Text } from "@/components/Text";
 
@@ -33,10 +33,12 @@ export function TitledSection({
   first?: boolean;
   children: ReactNode;
 }) {
+  const { fontScale } = useWindowDimensions();
+  const actionLineHeight = CELL * 2 * Math.max(1, fontScale);
   return (
     <View style={{ marginTop: first ? CELL : CELL * 5, gap: CELL * 1.5 }}>
-      <View className="flex-row items-end justify-between" style={{ minHeight: CELL * 6 }}>
-        <View className="flex-1 flex-row items-center" style={{ gap: CELL }}>
+      <View className="flex-row items-end justify-between" style={{ minHeight: CELL * 2 }}>
+        <View className="flex-1 flex-row items-end" style={{ gap: CELL }}>
           <CatalogLine className="shrink">{title}</CatalogLine>
           {status !== undefined && (
             <Text
@@ -50,7 +52,13 @@ export function TitledSection({
           )}
         </View>
         {action !== undefined && !selecting ? (
-          <TextButton label={action.label} onPress={action.onPress} />
+          <TextButton
+            label={action.label}
+            onPress={action.onPress}
+            hitSlop={{ top: CELL * 2, bottom: CELL * 2 }}
+            labelProps={{ style: { lineHeight: actionLineHeight } }}
+            style={{ minHeight: actionLineHeight, height: actionLineHeight, minWidth: CELL * 6 }}
+          />
         ) : selecting ? null : (
           control
         )}

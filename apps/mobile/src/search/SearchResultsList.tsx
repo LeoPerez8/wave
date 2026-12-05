@@ -14,7 +14,7 @@ import { artworkUri } from "@wave/client/artworkUri";
 import { AlbumCardRow } from "@/catalog/cards/AlbumCard";
 import { ArtistCardRow } from "@/catalog/cards/ArtistCard";
 import { PlaylistCardRow } from "@/catalog/cards/PlaylistCard";
-import { CatalogLine } from "@/catalog/CatalogLine";
+import { CatalogLine, SECTION_HEAD } from "@/catalog/CatalogLine";
 import { CELL, grid } from "@/catalog/grid";
 import { NameRow } from "@/catalog/NameRow";
 import { SKELETON_ROWS, TrackSkeletons } from "@/catalog/Skeletons";
@@ -53,7 +53,7 @@ import type { SongListEntry } from "@/songs/songListSources";
 const SEARCH_CONTEXT: QueueContext = { kind: "search", id: null };
 
 const HEIGHT: Readonly<Record<ResultRow["type"], number>> = {
-  heading: CELL * 6,
+  heading: SECTION_HEAD,
   lyric: LYRIC_ROW_HEIGHT,
   geniusLyric: LYRIC_ROW_HEIGHT,
   geniusState: CELL * 6,

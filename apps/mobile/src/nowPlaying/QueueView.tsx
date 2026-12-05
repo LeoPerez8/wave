@@ -171,7 +171,7 @@ const CLEAR_LOOK = { minHeight: 0, minWidth: 0 } as const;
 const CLEAR_SLOP = { top: CELL * 2, bottom: CELL, left: CELL, right: CELL } as const;
 
 /** The sticky bar's height: a hairline and the Up Next heading. */
-const BAR = CELL * 7;
+const BAR = SECTION_HEAD;
 /**
  * Song rows Up Next adds a frame as it first mounts (#1488): a screenful in one task blocked JS
  * for over 100 ms as the Queue showed.

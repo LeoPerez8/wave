@@ -135,7 +135,7 @@ export const homePlaceholderHeight = (
 export const SECTION_GAP = CELL * 5;
 
 /** A section's heading as `TitledSection` draws it: its top margin, its line and the gap under it. */
-const SECTION_HEADING = SECTION_GAP + CELL * 6 + CELL * 1.5;
+const SECTION_HEADING = SECTION_GAP + CELL * 2 + CELL * 1.5;
 
 /**
  * Discover has no heading (#1696): its gap, then its first row's label line,

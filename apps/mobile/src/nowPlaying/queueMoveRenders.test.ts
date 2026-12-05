@@ -175,7 +175,7 @@ const [{ UpNextList }, { useSelectedTarget }] = await loadWithStubs<
     `),
   "@/theme/useThemeColor": stubModule(`export const useThemeColor = () => "#888888";`),
   "@/catalog/CatalogLine": stubModule(
-    `${nothing("CatalogLine SectionHead")} export const SECTION_HEAD = 56;`,
+    `${nothing("CatalogLine SectionHead")} export const SECTION_HEAD = 68;`,
   ),
   "@/catalog/Hairline": stubModule(nothing("Hairline")),
   "@/catalog/Skeletons": stubModule(nothing("TrackSkeletons")),

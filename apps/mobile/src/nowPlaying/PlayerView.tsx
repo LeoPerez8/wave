@@ -271,7 +271,7 @@ function MetaLink({
       }}
       haptic="selection"
       depth={0.015}
-      hitSlop={{ top: CELL * 2, bottom: CELL * 2 }}
+      hitSlop={{ top: CELL / 2, bottom: CELL / 2 }}
       style={{ alignSelf: "flex-start", maxWidth: "100%" }}
     >
       {text}
