@@ -1555,13 +1555,17 @@ BEGIN
 END;`;
 
 // When each saved Look last changed (\`schema.ts\`'s \`lookChanges\`); the Looks stay in the key-value store.
+// Looks start to sync here, and a Wave from before read past the Looks other phones had sent:
+// the account is pulled from the start once, as in 0064.
 const m0074 = `CREATE TABLE look_changes (
   id text PRIMARY KEY NOT NULL,
   changed_at integer NOT NULL,
   phone_id text NOT NULL,
   deleted integer DEFAULT false NOT NULL,
   pushed integer DEFAULT false NOT NULL
-);`;
+);
+--> statement-breakpoint
+UPDATE sync_state SET cursor = NULL;`;
 
 const m0068 = `ALTER TABLE playlist_items ADD COLUMN added_by text;
 --> statement-breakpoint
