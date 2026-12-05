@@ -16,6 +16,7 @@ import {
   splitCredit,
   streamedCoverUrl,
   streamedCoverUrls,
+  streamedSongCover,
   trackRowDownloaded,
   UNKNOWN_ARTIST,
   unsearchedTrackId,
@@ -127,8 +128,7 @@ export const toYtQueueTrack = (song: QueuedYtSong, artwork: CachedArtwork | null
     durationMs: song.durationMs,
     artists: song.artists,
     album: song.album,
-    artworkPath:
-      artwork?.path ?? (song.artworkUrl === null ? null : streamedCoverUrl(song.artworkUrl)),
+    artworkPath: artwork?.path ?? streamedCoverUrl(streamedSongCover(song)),
     thumbPath: artwork?.thumbPath ?? null,
     palette: artwork?.palette ?? null,
     explicit: song.explicit,
@@ -317,8 +317,8 @@ export const cacheYtCoversLater = <E, R>(
       songs,
       (song) => {
         const id = ytTrackId(song.videoId);
-        if (song.artworkUrl === null || !queueTracks.get().has(id)) return Effect.void;
-        return cacheStreamedCover(song.artworkUrl, cacheArtwork).pipe(
+        if (!queueTracks.get().has(id)) return Effect.void;
+        return cacheStreamedCover(streamedSongCover(song), cacheArtwork).pipe(
           Effect.tap(({ path, thumbPath, palette }) =>
             Effect.sync(() => batcher.add(id, { artworkPath: path, thumbPath, palette })),
           ),
