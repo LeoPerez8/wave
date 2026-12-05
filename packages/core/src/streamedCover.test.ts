@@ -54,6 +54,10 @@ describe("a streamed song's cover", () => {
       streamedSongCover({ videoId: "0fllyJTBsRU", artworkUrl: null }),
       "https://i.ytimg.com/vi/0fllyJTBsRU/hqdefault.jpg",
     );
+    assert.equal(
+      streamedSongCover({ videoId: "0fllyJTBsRU", artworkUrl: "" }),
+      "https://i.ytimg.com/vi/0fllyJTBsRU/hqdefault.jpg",
+    );
   });
 });
 

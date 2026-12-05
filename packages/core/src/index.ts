@@ -2449,6 +2449,7 @@ export type {
 export { discoverMixesSection, savedDiscoverMix } from "./discoverMixesSection.ts";
 export type { DiscoverMixesSection } from "./discoverMixesSection.ts";
 export {
+  hasArtworkUrl,
   sizedCoverUrls,
   streamedCoverUrl,
   streamedCoverUrls,

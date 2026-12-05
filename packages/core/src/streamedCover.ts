@@ -40,10 +40,16 @@ export const videoCoverUrl = (videoId: string): string => videoThumbnail(videoId
  * queue rebuilt from what it showed, a playlist or history row stored
  * without a cover), and every video has a thumbnail.
  */
-export const streamedSongCover = (song: {
-  readonly videoId: string;
-  readonly artworkUrl: string | null;
-}): string => song.artworkUrl ?? videoCoverUrl(song.videoId);
+export const streamedSongCover = (song: StreamedSong): string =>
+  hasArtworkUrl(song) ? song.artworkUrl : videoCoverUrl(song.videoId);
+
+type StreamedSong = { readonly videoId: string; readonly artworkUrl: string | null };
+
+/** Whether YouTube Music gave [song] a cover (an empty address is none). */
+export const hasArtworkUrl = (
+  song: StreamedSong,
+): song is StreamedSong & { readonly artworkUrl: string } =>
+  song.artworkUrl !== null && song.artworkUrl !== "";
 
 /**
  * The addresses to ask for [url]'s cover at for playback, best first. YouTube
