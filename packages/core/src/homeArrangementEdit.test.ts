@@ -13,11 +13,30 @@ const read = (value: string | null): Record<string, unknown> =>
   JSON.parse(value ?? "null") as Record<string, unknown>;
 
 describe("editing the stored Home arrangement", () => {
+  test("is the edit the arrangement rules make", () => {
+    const edited = editStoredHomeArrangement(null, { remove: "favorites" });
+    assert.deepEqual(parseHomeArrangement(edited).sections, [
+      "new-releases",
+      "upcoming-shows",
+      "dj",
+      "magic-queue",
+      "artist-mixes",
+      "in-your-orbit",
+      "from-your-library",
+      "community-playlists",
+      "recently-added",
+      "recently-played",
+      "most-played",
+      "most-played-albums",
+      "most-played-artists",
+      "stats",
+    ]);
+    assert.deepEqual(read(edited).hidden, ["favorites"]);
+  });
+
   test("stores the section edit, and stores nothing when the default is restored", () => {
-    const hidden = editStoredHomeArrangement(null, { remove: "favorites" });
-    assert.deepEqual(read(hidden).hidden, ["favorites"]);
-    const restored = editStoredHomeArrangement(hidden, { add: "favorites" });
-    assert.equal(parseHomeArrangement(restored).sections.at(-1), "favorites");
+    const hidden = editStoredHomeArrangement(null, { remove: "stats" });
+    assert.equal(editStoredHomeArrangement(hidden, { add: "stats" }), null);
   });
 
   test("flattens the legacy Discover rows when the owner first edits the arrangement", () => {
@@ -54,6 +73,23 @@ describe("editing the stored Home arrangement", () => {
     assert.deepEqual(read(moved).shown, ["stats", "favorites", "karaoke", "most-played"]);
   });
 
+  test("keeps an unknown section where it was when the one before it is removed", () => {
+    const before = JSON.stringify({
+      shown: ["favorites", "karaoke", "stats"],
+      hidden: HOME_SECTIONS.map(({ id }) => id).filter(
+        (id) => !["favorites", "stats"].includes(id),
+      ),
+    });
+    assert.deepEqual(read(editStoredHomeArrangement(before, { remove: "favorites" })).shown, [
+      "karaoke",
+      "stats",
+    ]);
+    assert.deepEqual(read(editStoredHomeArrangement(before, { remove: "stats" })).shown, [
+      "favorites",
+      "karaoke",
+    ]);
+  });
+
   test("uses the free sections as anchors for an unknown section after an edit", () => {
     const before = JSON.stringify({
       shown: ["favorites", "magic-queue", "karaoke", "artist-mixes", "stats"],
@@ -72,7 +108,7 @@ describe("editing the stored Home arrangement", () => {
     ]);
   });
 
-  test("keeps unknown hidden sections and unrelated fields", () => {
+  test("keeps unknown hidden sections and unrelated fields while flattening old row metadata", () => {
     const before = JSON.stringify({
       shown: ["favorites"],
       hidden: [
@@ -81,10 +117,15 @@ describe("editing the stored Home arrangement", () => {
       ],
       density: "compact",
     });
-    const edited = read(editStoredHomeArrangement(before, { add: "stats" }));
+    const withLegacyRows = JSON.stringify({
+      ...JSON.parse(before),
+      discover: { shown: ["magic-queue", "mood-mixes", "genre-mixes"], hidden: ["artist-mixes"] },
+    });
+    const edited = read(editStoredHomeArrangement(withLegacyRows, { add: "stats" }));
     assert.deepEqual(edited.shown, ["favorites", "stats"]);
     assert.ok((edited.hidden as string[]).includes("karaoke"));
     assert.equal(edited.density, "compact");
+    assert.equal("discover" in edited, false);
   });
 
   test("a saved section order reads back as itself", () => {
@@ -93,6 +134,20 @@ describe("editing the stored Home arrangement", () => {
       discoverRows: ["magic-queue"],
     });
     assert.deepEqual(parseHomeArrangement(stored).sections, ["stats", "favorites", "magic-queue"]);
+  });
+
+  test("keeps an unknown section even when the edit leaves the known sections in default order", () => {
+    const base = parseHomeArrangement(null);
+    const before = JSON.stringify({
+      shown: [...base.sections.filter((id) => id !== "stats"), "karaoke"],
+      hidden: ["stats"],
+    });
+    const edited = editStoredHomeArrangement(before, { add: "stats" });
+    assert.deepEqual(read(edited).shown, [
+      ...base.sections.filter((id) => id !== "stats"),
+      "karaoke",
+      "stats",
+    ]);
   });
 });
 
