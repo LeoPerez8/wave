@@ -15,7 +15,6 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   addLyricsToThisSongsTagsOrPutAnLrcFileWithTheSameNameBesideIt:
     "Adicione a letra às tags da música ou coloque um arquivo .lrc com o mesmo nome ao lado dela.",
   addToPlaylist: "Adicionar à playlist",
-  addedToFavorites: "Adicionada às Favoritas",
   albums: "Álbuns",
   anyOrderEveryOneAsLikely: "Qualquer ordem, todas com a mesma chance",
   aroundMe: "Ao meu redor",
@@ -73,14 +72,12 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   evenShuffle: "Aleatório equilibrado",
   everythingFoundOnlineIsAlreadyInYourLibrary:
     "Tudo que foi encontrado online já está na sua Biblioteca.",
-  favorite: "Favoritar",
   findSongsAlbumsArtistsGenresAndPlaylists:
     "Encontre músicas, álbuns, artistas, gêneros e playlists.",
   genre: "Gênero · ",
   genres: "Gêneros",
   gettingYourLibraryReadyToSearch: "Preparando sua Biblioteca para a busca…",
   history: "Histórico",
-  inFavorites: "Nas Favoritas",
   instrumental: "Instrumental",
   karaoke: "Karaokê",
   loadingOnlineResults: "Carregando resultados online",
@@ -119,7 +116,6 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   pauseAfter: "Pausar após",
   pausePlaybackAfterAWhileOrWhenThisTrackEnds:
     "Pause a reprodução após um tempo ou ao fim desta música.",
-  pausesTheSong: "Pausa a música",
   pausesWhenThisTrackEnds: "Pausa ao fim desta música",
   play: "Reproduzir",
   playbackPosition: "Posição da reprodução",
@@ -127,7 +123,6 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   playsFromThisLine: "Reproduz a partir deste verso",
   playsFromThisLineLongPressForGeniussAnnotations:
     "Reproduz a partir deste verso. Mantenha pressionado para ver as anotações do Genius",
-  playsTheSong: "Reproduz a música",
   playsThisSongAgainLongPressForSongActions:
     "Reproduz esta música novamente. Mantenha pressionado para ver as ações da música",
   playsThisSongNowLongPressForSongActions:

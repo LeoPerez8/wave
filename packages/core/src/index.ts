@@ -247,6 +247,7 @@ export {
   PAGE_TOP_FADE,
   paletteGradient,
   sameGround,
+  topButtonInk,
 } from "./palette.ts";
 export type {
   ArtworkPalette,
@@ -317,8 +318,13 @@ export {
   storedKeepFindVisible,
 } from "./keepFindVisible.ts";
 export type { FindFieldPlacement } from "./keepFindVisible.ts";
-export { pageGradientPalette, readPageGradient, storedPageGradient } from "./pageGradient.ts";
-export type { PageCover } from "./pageGradient.ts";
+export {
+  PAGE_GRADIENT_MODES,
+  pageGradientPalette,
+  readPageGradient,
+  storedPageGradient,
+} from "./pageGradient.ts";
+export type { PageCover, PageGradientMode } from "./pageGradient.ts";
 export { createSearchCatalog } from "./searchCatalog.ts";
 export {
   compareSongReadOrder,
@@ -2991,8 +2997,6 @@ export type { DiscoverMixesBuild } from "./discoverMixes.ts";
 export { discoverMixesRerun, rerankedDiscoverMixes } from "./mixRerank.ts";
 export type { DiscoverMixesRerun } from "./mixRerank.ts";
 export { isSliderStep, sliderStep, sliderStepLabel } from "./mixSliders.ts";
-export { DOUBLE_TAP_MS, coverDoubleTap, createCoverTaps } from "./coverGestures.ts";
-export type { CoverDoubleTap, CoverTaps } from "./coverGestures.ts";
 export { createStarPop } from "./starPop.ts";
 export type { StarPop } from "./starPop.ts";
 export { playingStarSubject } from "./playingStar.ts";

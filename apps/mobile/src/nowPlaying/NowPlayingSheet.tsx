@@ -11,6 +11,7 @@ import {
   nowPlayingSlotRunsSongMenu,
   nowPlayingSlotShow,
   nowPlayingSongMenuShow,
+  topButtonInk,
   type NowPlayingSlotSong,
 } from "@wave/core";
 import type { ComponentRef, ReactNode } from "react";
@@ -50,6 +51,7 @@ import { shareNowPlaying } from "@/share/songShare";
 import { moveSavedNowPlayingButton, useNowPlayingButtons } from "@/settings/nowPlayingButtons";
 import { showNowPlayingEditHint } from "@/settings/nowPlayingEditHint";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
+import { useThemeColor } from "@/theme/useThemeColor";
 
 import { Background, useBackgroundColors, type GroundColors } from "./Background";
 import { CloseHandle } from "./CloseHandle";
@@ -152,16 +154,14 @@ const PLAYER_AREA = { flex: 1, paddingTop: CELL } as const;
 const PlayerPane = memo(function PlayerPane({
   item,
   details,
-  playing,
 }: {
   item: Item;
   details: TrackDetails | null;
-  playing: boolean;
 }) {
   return (
     <RelatedRiseArea style={{ flex: 1 }}>
       <DismissArea style={PLAYER_AREA}>
-        <PlayerView item={item} details={details} playing={playing} />
+        <PlayerView item={item} details={details} />
       </DismissArea>
     </RelatedRiseArea>
   );
@@ -240,10 +240,6 @@ export function NowPlayingSheet() {
   const songSharing = useSongShareShown();
   const lyricSharing = useLyricCardShown();
   const item = useSyncExternalStore(playbackState.subscribe, () => playbackState.get().item);
-  const playing = useSyncExternalStore(
-    playbackState.subscribe,
-    () => playbackState.get().playWhenReady,
-  );
   const trackId = useCurrentTrackId();
   const details = useTrackDetails(trackId);
   const ytSong = usePlayingYtSong(trackId);
@@ -261,6 +257,13 @@ export function NowPlayingSheet() {
   // Lyrics and the Queue set text all down the ground; the player only from its title.
   const gradient = useNowPlayingGradient(palette, view === "lyrics" || screen !== "player");
   const ground = useBackgroundColors(gradient, shown);
+  // The top buttons sit on the artwork's colour as it is: the text ink, or the ground's where
+  // that reads better (a light cover in dark mode), never the primary colour (#1770). While
+  // the ground crossfades they read on both the colour fading out and the one fading in.
+  const [textInk, groundInk] = useThemeColor(["foreground", "background"]);
+  const { base, incoming } = ground.layers;
+  const tops = [base[0]?.color, incoming?.[0]?.color].filter((top) => top !== undefined);
+  const topInk = topButtonInk(tops, [textInk, groundInk]);
   // Related needs YouTube Music: turned off, it goes in this render, ahead of
   // the effect that takes the screens back to the player.
   // Settled, Related covers the pages: what is under it rests until it moves.
@@ -487,11 +490,16 @@ export function NowPlayingSheet() {
           >
             <View className="flex-row items-center justify-between" style={{ height: CELL * 7 }}>
               {/* In edit mode the header holds only Done, at the right; a drag down still closes. */}
-              {editing ? <View /> : <CloseHandle label={strings.playbackText.closeNowPlaying} />}
+              {editing ? (
+                <View />
+              ) : (
+                <CloseHandle label={strings.playbackText.closeNowPlaying} ink={topInk} />
+              )}
               {editing && (
                 <TextButton
                   label={strings.playbackText.doneEditing}
                   onPress={() => void send({ type: "done" })}
+                  ink={topInk}
                   style={DONE}
                 />
               )}
@@ -499,6 +507,7 @@ export function NowPlayingSheet() {
               {!editing && songMenu !== "hidden" && (
                 <IconButton
                   icon={IconDotsVertical}
+                  ink={topInk}
                   label={strings.playbackText.songMenu}
                   disabled={songMenu === "off"}
                   opensMenu
@@ -563,7 +572,7 @@ export function NowPlayingSheet() {
                       mode={view === "player" && playerPageInSight ? "visible" : "hidden"}
                       name="Player"
                     >
-                      <PlayerPane item={item} details={details} playing={playing} />
+                      <PlayerPane item={item} details={details} />
                     </Activity>
                   </>
                 )}
