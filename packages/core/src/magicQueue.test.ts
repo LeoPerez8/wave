@@ -718,6 +718,29 @@ describe("A Magic Queue's YouTube Music share", () => {
     );
   });
 
+  test("at 0%, a Magic Queue batch keeps known songs and uses new songs only to fill", () => {
+    const ranked = (prefix: string, artist: string, source: "library" | "stream") =>
+      songsBy(prefix, artist, 20).map((candidate) => ({
+        ...candidate,
+        source,
+        song: null,
+        radio: null,
+        score: 1,
+      }));
+    const known = ranked("known", "Known", "library");
+    const newSongs = ranked("new", "New", "stream");
+    const atZero = { size: 10, newMusicShare: 0 };
+
+    const full = radioRankingBatch([...known, ...newSongs], atZero);
+    assert.equal(full.length, 10);
+    assert.ok(full.every((candidate) => candidate.source === "library"));
+
+    const short = radioRankingBatch([...known.slice(0, 4), ...newSongs], atZero);
+    assert.equal(short.length, 10);
+    assert.equal(short.filter((candidate) => candidate.source === "library").length, 4);
+    assert.equal(short.filter((candidate) => candidate.source === "stream").length, 6);
+  });
+
   test("a share outside 0-100% starts at the nearest bound", () => {
     const at = (ytShare: number) =>
       startMagicQueue(SONG_SEED, [seedSong], { id: "m1", random: first, ytShare })!.session;

@@ -53,6 +53,16 @@ describe("Adjust's option groups", () => {
     const [variety] = djAdjustGroups(settings);
     assert.deepEqual(variety!.options[0]!.settings, { ...settings, variety: "low" });
   });
+
+  test("are in Brazilian Portuguese too", () => {
+    assert.deepEqual(drawn(DEFAULT_DJ_SETTINGS, "pt-BR"), [
+      {
+        name: "Variedade de artistas",
+        options: ["Mesmos artistas", "Próximos", "[Equilibrado]", "Amplo", "Explorar"],
+        note: "O controle limita a distância das recomendações em relação aos artistas escolhidos.",
+      },
+    ]);
+  });
 });
 
 describe("Adjust's sliders", () => {
@@ -81,6 +91,13 @@ describe("Adjust's sliders", () => {
     const [newMusic, popularity] = djAdjustSliders(settings);
     assert.deepEqual(newMusic!.with(1), { ...settings, newMusic: 1 });
     assert.deepEqual(popularity!.with(2), { ...settings, popularity: 2 });
+  });
+
+  test("are in Brazilian Portuguese too", () => {
+    assert.deepEqual(sliders({ ...DEFAULT_DJ_SETTINGS, newMusic: 0, popularity: 5 }, "pt-BR"), [
+      ["Músicas novas", 0, "Só conhecidas · 0% novas"],
+      ["Popularidade", 5, "Lado B"],
+    ]);
   });
 });
 
