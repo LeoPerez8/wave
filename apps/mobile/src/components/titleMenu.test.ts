@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { titleLineControls, titleMenuButton } from "./titleMenu.ts";
+import { largeTitleLine, titleLineControls, titleMenuButton } from "./titleMenu.ts";
 
 test("a title with a long-press card gets a ⋯ named for what it opens and opening the same card", () => {
   let opened = 0;
@@ -20,4 +20,23 @@ test("the title line counts the ⋯ and the screen's own control", () => {
   assert.equal(titleLineControls({ titleLongPress: card, action: "gear" }), 2);
   assert.equal(titleLineControls({ titleLongPress: undefined, action: "gear" }), 1);
   assert.equal(titleLineControls({ titleLongPress: undefined, action: undefined }), 0);
+});
+
+test("a large title's controls sit centred on its line and leave the title where it was", () => {
+  // A 48 dp target on a 32 dp line: 16 dp over the title, the target overhanging 8 dp each way.
+  assert.deepEqual(largeTitleLine({ controls: 1, lineHeight: 32 }), {
+    paddingTop: 16,
+    controlMargin: -8,
+  });
+});
+
+test("a large title without controls, or taller than them, gets no extra room", () => {
+  assert.deepEqual(largeTitleLine({ controls: 0, lineHeight: 32 }), {
+    paddingTop: 0,
+    controlMargin: 0,
+  });
+  assert.deepEqual(largeTitleLine({ controls: 1, lineHeight: 56 }), {
+    paddingTop: 0,
+    controlMargin: 0,
+  });
 });
