@@ -3,6 +3,7 @@ import {
   movableTabs,
   tabBarFull,
   tabsOffBar,
+  type OverlayRect,
   type TabBar,
   type TabBarEdit,
   type TabBarTab,
@@ -79,14 +80,14 @@ function TabBarEditorCard({ initial, done }: { initial: TabBar; done: (bar: TabB
 }
 
 /**
- * Opens the tab bar's editor, a card next to the pressed tab (call it from a
- * long press on the bar). Done saves the bar; Back or a tap outside leaves it
- * as it was.
+ * Opens the tab bar's editor, a card next to the pressed tab (the tab card's Edit tab bar, or
+ * Settings › Layout's request), or at [anchor] when given. Done saves the bar; Back or a tap
+ * outside leaves it as it was.
  */
-export const openTabBarEditor = (): void => {
+export const openTabBarEditor = (anchor: OverlayRect | undefined = pressedRect()): void => {
   openOverlay({
     label: currentLocalisation().strings.arrangement.editTabBar,
-    anchor: pressedRect(),
+    anchor,
     render: (close) => (
       <TabBarEditorCard
         initial={getTabBar()}

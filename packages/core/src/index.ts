@@ -566,6 +566,18 @@ export {
   storedKnownRecaps,
 } from "./homeRecap.ts";
 export { homeMenu } from "./homeMenu.ts";
+export {
+  tabBarMenu,
+  tabCardUpdateMark,
+  tabCardVersionLine,
+  versionHistoryStrip,
+} from "./tabBarMenu.ts";
+export type {
+  TabBarMenuEntry,
+  TabBarMenuId,
+  TabCardUpdateMark,
+  VersionHistoryStrip,
+} from "./tabBarMenu.ts";
 export type { HomeMenuEntry, HomeMenuId } from "./homeMenu.ts";
 export type { HomeRecap, HomeRecapInput } from "./homeRecap.ts";
 export {
