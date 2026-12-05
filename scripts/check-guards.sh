@@ -14,7 +14,12 @@ if [ -d apps/mobile/node_modules ]; then
   (
     cd apps/mobile
     node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \
-      src/hermes.test.ts src/perf/memoDependencies.test.ts src/untranslatedText.test.ts >/dev/null
+      src/hermes.test.ts src/perf/memoDependencies.test.ts src/untranslatedText.test.ts \
+      src/home/handStyling.test.ts src/library/sharedStyling.test.ts \
+      src/nowPlaying/sharedTextAndTokens.test.ts src/settings/settingsAreaStyle.test.ts >/dev/null
+    node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \
+      --test-name-pattern='presses outside the shared buttons' \
+      src/perf/performanceGuards.test.ts >/dev/null
   )
 else
   echo "Skipping mobile guards; run scripts/install-for.sh mobile to run them."
