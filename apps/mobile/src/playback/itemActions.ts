@@ -65,6 +65,7 @@ import {
 } from "@/library/releaseSong";
 import { currentPath, openAlbum } from "@/library/routes";
 import { openRelated } from "@/nowPlaying/openRelated";
+import { closeNowPlayingForLink, isNowPlayingShown } from "@/nowPlaying/sheet";
 import { openSleepTimer } from "@/nowPlaying/SleepTimer";
 import { showError } from "@/overlay/alert";
 import {
@@ -746,6 +747,14 @@ export const itemActionPress = ({
   };
 
   /**
+   * Go to Artist and Go to Album open a page under Now Playing when the card is over it (the
+   * playing song's card, a Queue or Related row's), so the sheet leaves as the slots and the
+   * artist line make it leave; else the page opens out of sight.
+   */
+  const link = (navigate: () => void) =>
+    run(() => (isNowPlayingShown() ? closeNowPlayingForLink(navigate) : navigate()));
+
+  /**
    * An action that asks first ([ask] passes on what runs once confirmed): in
    * selection, selection mode ends only once confirmed, so Cancel keeps it.
    */
@@ -858,12 +867,12 @@ export const itemActionPress = ({
         );
       case "goToAlbum": {
         const { albumId } = entry;
-        return run(() => openAlbum(albumId, links.album));
+        return link(() => openAlbum(albumId, links.album));
       }
       case "goToArtist":
         return goToArtistPress(entry, {
           begin: () => beginTiming("goToArtist", "Artist"),
-          run,
+          run: link,
           follow: (artists) => followArtistLink(artists, links.artist),
           followStreamed: followStreamedArtistLink,
         });
