@@ -23,7 +23,16 @@ import {
 } from "@wave/core";
 import { router } from "@/lib/timingRouter";
 import { useStagedCount } from "@/lib/stagedCount";
-import { memo, useEffect, useMemo, useState, type ComponentType, type ReactNode } from "react";
+import {
+  createContext,
+  memo,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ComponentType,
+  type ReactNode,
+} from "react";
 import { AccessibilityInfo, View, useWindowDimensions } from "react-native";
 
 import { artworkUri } from "@wave/client/artworkUri";
@@ -74,6 +83,7 @@ import {
   useMagicQueueSection,
   type MagicQueueSection,
 } from "./magicQueueSection";
+import { useHomeDiscoverRows, type HomeDiscoverRows } from "./homeDiscoverRows";
 import { useCommunityPlaylists } from "./communityPlaylists";
 import { useFromYourLibrary } from "./fromYourLibrary";
 import { CarouselPageDots, MagicQueueCarousel } from "./MagicQueueCarousel";
@@ -144,7 +154,32 @@ function MostPlayedAlbums({ title, selection }: SectionProps) {
  * an empty pool and no chart mix to take songs from). The section
  * is gone when every arranged row is gone and YT Music is off.
  */
-function DiscoverRowSection({
+const DiscoverRowsContext = createContext<HomeDiscoverRows | null>(null);
+
+/** Home owns the mix work shared by its two independently shown sections. */
+export function HomeDiscoverRowsProvider({
+  home,
+  children,
+}: {
+  readonly home: HomeContent;
+  readonly children: ReactNode;
+}) {
+  const value = useHomeDiscoverRows(home);
+  return <DiscoverRowsContext.Provider value={value}>{children}</DiscoverRowsContext.Provider>;
+}
+
+function DiscoverRowSection(
+  props: SectionProps & { readonly row: "magic-queue" | "artist-mixes" },
+) {
+  const shared = useContext(DiscoverRowsContext);
+  return shared === null ? (
+    <StandaloneDiscoverRowSection {...props} />
+  ) : (
+    <SharedDiscoverRowSection {...props} rows={shared} />
+  );
+}
+
+function StandaloneDiscoverRowSection({
   home,
   selection,
   row,
@@ -165,6 +200,25 @@ function DiscoverRowSection({
   const magicQueue = useMagicQueueSection(magicQueueOn, artistMixes);
   if (
     !ytMusic ||
+    (row === "magic-queue" && magicQueue.shown.kind === "hidden") ||
+    (row === "artist-mixes" && artistMixes.kind === "hidden")
+  )
+    return null;
+  return (
+    <SharedDiscoverRowSection selection={selection} row={row} rows={{ artistMixes, magicQueue }} />
+  );
+}
+
+function SharedDiscoverRowSection({
+  selection,
+  row,
+  rows,
+}: Pick<SectionProps, "selection"> & {
+  readonly row: "magic-queue" | "artist-mixes";
+  readonly rows: HomeDiscoverRows;
+}) {
+  const { artistMixes, magicQueue } = rows;
+  if (
     (row === "magic-queue" && magicQueue.shown.kind === "hidden") ||
     (row === "artist-mixes" && artistMixes.kind === "hidden")
   )
