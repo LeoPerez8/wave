@@ -631,9 +631,11 @@ export { createDeveloperTitleTaps } from "./developerSettings.ts";
 export {
   LAYOUT_PAGES,
   SETTINGS_PAGES,
+  aboutWavePages,
   accountsSummary,
   dislikedSongsSummary,
   downloadsSummary,
+  settingsGroups,
   visibleSettingsPages,
 } from "./settingsPages.ts";
 export type {
@@ -641,6 +643,8 @@ export type {
   LayoutPageEntry,
   SettingsPage,
   SettingsPageEntry,
+  SettingsGroup,
+  SettingsGroupEntry,
   SettingsIcon,
 } from "./settingsPages.ts";
 export {

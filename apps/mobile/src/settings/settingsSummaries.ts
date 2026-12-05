@@ -56,5 +56,7 @@ export const useSettingsSummaries = (): Record<SettingsPage, string | null> => {
     accounts,
     developer: null,
     versionHistory,
+    // About Wave carries the running version too, and how far its update's download is.
+    about: versionHistory,
   };
 };

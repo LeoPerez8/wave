@@ -22,7 +22,10 @@ export const settingsEn = {
     accounts: "Accounts",
     developer: "Developer",
     versionHistory: "Version History",
+    about: "About Wave",
   },
+  /** The catalog lines over Settings' groups. */
+  groups: { listening: "Listening", appearance: "Appearance", account: "Account" },
   /** Settings › Layout's head over its editor rows (not "Pages": the tab bar isn't one). */
   layoutCustomizeHead: "Customize",
   /** Settings › Layout's editor rows, by `LayoutPage` id. */

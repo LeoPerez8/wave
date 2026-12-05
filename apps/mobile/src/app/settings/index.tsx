@@ -1,29 +1,18 @@
 import { useRenderCost } from "@/lib/renderCost";
 import { useScreenContent } from "@/lib/screenTiming";
 import { useLocalisation } from "@/localisation/localisation";
-import {
-  createDeveloperTitleTaps,
-  visibleSettingsPages,
-  type SettingsIcon,
-  type SettingsPage,
-} from "@wave/core";
-import { useFocusEffect } from "expo-router";
-import { memo, useCallback, useState } from "react";
+import { settingsGroups, type SettingsIcon, type SettingsPage } from "@wave/core";
+import { memo } from "react";
 import { router } from "@/lib/timingRouter";
 import { View } from "react-native";
 import Animated from "react-native-reanimated";
 
-import { grid } from "@/catalog/grid";
+import { CatalogLine } from "@/catalog/CatalogLine";
+import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { StagedSections } from "@/components/StagedSections";
 import { useRenderCount } from "@/perf/perf";
-import { showToast } from "@/overlay/toast";
-import {
-  developerSettingsVisible,
-  setDeveloperSettingsVisible,
-  useDeveloperSettingsVisible,
-} from "@/settings/developer";
 import { SettingsPageRow } from "@/settings/SettingsPage";
 import { useSettingsSummaries } from "@/settings/settingsSummaries";
 import { InstallNowButton } from "@/updates/InstallNowButton";
@@ -34,8 +23,8 @@ import { useThemeColor } from "@/theme/useThemeColor";
 
 /**
  * One page's row, from primitives so a summary that changes redraws only its
- * own row (#1355). Version History's carries Install Now on its right edge
- * while an update is ready.
+ * own row (#1355). About Wave's carries Install Now on its right edge while an
+ * update is ready.
  */
 const SettingsIndexRow = memo(function SettingsIndexRow({
   page,
@@ -58,46 +47,54 @@ const SettingsIndexRow = memo(function SettingsIndexRow({
       summary={summary}
       icon={icon}
       glyphColor={glyphColor}
-      trailing={page === "versionHistory" ? <InstallNowButton /> : undefined}
+      trailing={page === "about" ? <InstallNowButton /> : undefined}
       onPress={() => router.push(route)}
     />
   );
 });
 
+/** Room above each group, over its catalog line. */
+const GROUP_GAP = CELL * 3;
+
 /**
- * A row for each page, in Core's order; a handful, so a plain list, mounted
- * across frames from the top so the first frame holds only the rows on screen.
- * The glyphs' tone is read here once, not by each row (#1591).
+ * Core's groups, each under its catalog line, then About Wave on its own; a
+ * handful of rows, so plain views, mounted across frames from the top so the
+ * first frame holds only the groups on screen. The glyphs' tone is read here
+ * once, not by each row (#1591).
  */
-function SettingsPageRows({
-  summaries,
-  developerVisible,
-}: {
-  summaries: Record<SettingsPage, string | null>;
-  developerVisible: boolean;
-}) {
+function SettingsPageRows({ summaries }: { summaries: Record<SettingsPage, string | null> }) {
   const { strings } = useLocalisation();
   const glyphColor = useThemeColor("secondary");
   return (
-    <StagedSections name="SettingsRows" estimate={grid.row}>
-      {visibleSettingsPages(developerVisible, strings).map(({ page, title, route, icon }) => (
-        <SettingsIndexRow
-          key={page}
-          page={page}
-          title={title}
-          summary={summaries[page]}
-          icon={icon}
-          glyphColor={glyphColor}
-          route={route}
-        />
+    <StagedSections name="SettingsRows" estimate={grid.row * 3}>
+      {settingsGroups(strings).map(({ heading, pages }) => (
+        <View key={heading ?? "about"} style={{ paddingTop: GROUP_GAP }}>
+          {heading === null ? null : (
+            <View style={{ paddingBottom: CELL }}>
+              <CatalogLine>{heading}</CatalogLine>
+            </View>
+          )}
+          <Hairline />
+          {pages.map(({ page, title, route, icon }) => (
+            <SettingsIndexRow
+              key={page}
+              page={page}
+              title={title}
+              summary={summaries[page]}
+              icon={icon}
+              glyphColor={glyphColor}
+              route={route}
+            />
+          ))}
+        </View>
       ))}
     </StagedSections>
   );
 }
 
 /**
- * Settings: a row for each of its pages (Core's `SETTINGS_PAGES`), with a line on some. A pull
- * checks for updates now and reads the version history again.
+ * Settings: its pages in Core's groups (`settingsGroups`), with a line on some, and About Wave
+ * last. A pull checks for updates now and reads the version history again.
  */
 export default function SettingsScreen() {
   const { strings } = useLocalisation();
@@ -105,31 +102,20 @@ export default function SettingsScreen() {
   useRenderCount("SettingsScreen");
   useRenderCost("SettingsScreen");
   const summaries = useSettingsSummaries();
-  const developerVisible = useDeveloperSettingsVisible();
-  const [titleTaps] = useState(createDeveloperTitleTaps);
   // Its scroll moves the page-top gradient.
   const { scrollRef } = useListScroll(0);
-  useFocusEffect(useCallback(() => () => titleTaps.reset(), [titleTaps]));
-
-  const onTitlePress = (): void => {
-    const visible = titleTaps.tap(developerSettingsVisible(), performance.now());
-    if (visible === null) return;
-    setDeveloperSettingsVisible(visible);
-    void showToast(visible ? strings.settings.developerIsOn : strings.settings.developerHidden);
-  };
 
   return (
     <View className="flex-1 bg-background">
       <PageTopGradient />
-      <ScreenHeader title={strings.settings.settings} onTitlePress={onTitlePress} />
+      <ScreenHeader title={strings.settings.settings} />
       <Animated.ScrollView
         ref={scrollRef}
         scrollEventThrottle={16}
         refreshControl={<UpdateCheckRefreshControl />}
         contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: 48 }}
       >
-        <Hairline />
-        <SettingsPageRows summaries={summaries} developerVisible={developerVisible} />
+        <SettingsPageRows summaries={summaries} />
       </Animated.ScrollView>
     </View>
   );
