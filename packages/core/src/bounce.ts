@@ -1,13 +1,12 @@
 /**
  * Settings › Appearance › Motion › Bounce amount (docs/spec.md, "Visual
- * design", Bounce amount): how elastic Wave's pulls and swipes feel, from 0%
- * (no give and no overshoot) to 120%, 100% being how they always felt.
+ * design", Bounce amount): how elastic Wave's swipes feel, from 0% (no
+ * overshoot) to 120%, 100% being how they always felt.
  *
- * It scales only elasticity: the rubber-band give of a pull past an edge
- * (`mixPull`'s `give`) and the overshoot of the spring that puts a dragged
+ * It scales only elasticity: the overshoot of the spring that puts a dragged
  * row, pill or toast back when it's let go without acting (`bounceSpring`).
- * Thresholds stay where they are at every amount: what arms, refreshes or
- * runs an action is measured on the finger's travel, never on how far the
+ * Thresholds stay where they are at every amount: what arms or runs an
+ * action is measured on the finger's travel, never on how far the
  * content gave. Tap feedback, list scrolling and navigation (sheets opening
  * and closing) don't follow it. Android's reduce motion beats it: with
  * animations removed nothing bounces, whatever the slider says.
@@ -75,8 +74,6 @@ export interface BounceSpring {
  * little under critical damping, so it swings slightly past rest first.
  */
 export const RETURN_SPRINGS = {
-  /** Home's pull-to-refresh rows (Magic Queue, Artist mixes, Genre mixes) let go. */
-  pullRow: { damping: 20, stiffness: 240, mass: 1 },
   /** A song row's swipe let go before it armed, or flicked back. */
   swipeRow: { damping: 23, stiffness: 240, mass: 1 },
   /** The mini player's swipe to skip let go short. */

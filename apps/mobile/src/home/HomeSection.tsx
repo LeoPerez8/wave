@@ -38,9 +38,9 @@ import { AccessibilityInfo, View, useWindowDimensions } from "react-native";
 import { artworkUri } from "@wave/client/artworkUri";
 import { COVER_ROW_TILE, CoverRow } from "@/catalog/CoverRow";
 import { PlaylistCard } from "@/catalog/cards/PlaylistCard";
+import { CrossfadeCoverRow } from "@/catalog/CrossfadeCoverRow";
 import { SongCard } from "@/catalog/cards/SongCard";
 import { CELL, grid } from "@/catalog/grid";
-import { PullRefreshRow } from "@/catalog/PullRefreshRow";
 import { SkeletonGroup, SongCardSkeleton } from "@/catalog/Skeletons";
 import { TitledSection } from "@/catalog/TitledSection";
 import { Text } from "@/components/Text";
@@ -76,6 +76,7 @@ import {
 import { openDiscoverMixActions } from "./DiscoverMixActions";
 import { DiscoverMixesSkeleton } from "./DiscoverMixesSkeleton";
 import { DjCard } from "./DjCard";
+import { useHomeRefresh } from "./HomeRefreshControl";
 import { discoverRefreshAccessibility, type DiscoverRefresh } from "./discoverRefresh";
 import {
   startMagicQueueFrom,
@@ -364,10 +365,17 @@ function MixRow({
   selection: HomeSelection;
 }) {
   const { strings } = useLocalisation();
-  if (section.kind === "hidden") return null;
-  const label = discoverRowTitle(id, strings);
   const refresh = () => refreshMixes(id);
   const updating = section.kind === "skeleton" || (section.kind === "mixes" && section.updating);
+  // Pulling Home down refreshes the row as its refresh button does, without the toast.
+  useHomeRefresh(
+    id,
+    section.kind === "hidden" || selection.selecting
+      ? undefined
+      : { run: () => refreshMixes(id, false), busy: updating },
+  );
+  if (section.kind === "hidden") return null;
+  const label = discoverRowTitle(id, strings);
   return (
     <DiscoverRow
       label={label}
@@ -382,12 +390,7 @@ function MixRow({
       {section.kind === "skeleton" ? (
         <DiscoverMixesSkeleton />
       ) : section.kind === "mixes" ? (
-        <DiscoverMixRow
-          mixes={section.mixes}
-          onRefresh={refresh}
-          refreshing={section.updating}
-          selection={selection}
-        />
+        <DiscoverMixRow mixes={section.mixes} selection={selection} />
       ) : null}
       {section.failed && <RecommendationsFailed onRetry={refresh} />}
     </DiscoverRow>
@@ -399,25 +402,20 @@ function MixRow({
  * the row crossfades its tile when what it shows changes: the level
  * re-blending the mix, or a rebuild saving new mixes (a plain swap with
  * reduce motion). Keyed by place, not by mix, so a new set fades over the
- * old one tile by tile. Pulled right past its start, the row asks for new
- * mixes ([onRefresh], `refreshMixes`), except while [refreshing].
+ * old one tile by tile.
  */
 function DiscoverMixRow({
   mixes,
-  onRefresh,
-  refreshing,
   selection,
 }: {
   mixes: readonly BlendedDiscoverMix[];
-  onRefresh: () => void;
-  refreshing: boolean;
   selection: HomeSelection;
 }) {
   const { strings } = useLocalisation();
   const items = mixes.map(discoverMixItem);
   useHomeTiles(selection, items);
   return (
-    <PullRefreshRow onRefresh={onRefresh} enabled={!refreshing && !selection.selecting}>
+    <CrossfadeCoverRow>
       {mixes.map((mix, place) => {
         const caption = discoverMixCaption(mix, strings);
         const shows = [mix.id, caption.artworkUrl, caption.title, caption.artists, caption.line];
@@ -447,7 +445,7 @@ function DiscoverMixRow({
           </Crossfade>
         );
       })}
-    </PullRefreshRow>
+    </CrossfadeCoverRow>
   );
 }
 
@@ -481,8 +479,7 @@ type RowTile = { readonly key: string; readonly tile: ReactNode };
 /**
  * A page of the Magic Queue row in its grid, [width] wide: the pool's
  * [seeds], or the mixes' [songs] (an empty pool), or placeholder tiles while
- * [skeleton]. With [onRefresh] (one page, nothing to swipe), a pull past its
- * start refreshes it. Memoized: a swipe changes the dots and the page in
+ * [skeleton]. Memoized: a swipe changes the dots and the page in
  * sight, not the pages' songs, so their tiles aren't drawn again (#1380).
  */
 const MagicQueuePage = memo(function MagicQueuePage({
@@ -491,7 +488,6 @@ const MagicQueuePage = memo(function MagicQueuePage({
   skeleton,
   size,
   width,
-  onRefresh,
   selection,
 }: {
   seeds?: readonly MagicQueueSeed<PlayableSongRow>[] | undefined;
@@ -499,7 +495,6 @@ const MagicQueuePage = memo(function MagicQueuePage({
   skeleton: boolean;
   size: number;
   width: number;
-  onRefresh?: (() => void) | undefined;
   selection: HomeSelection;
 }) {
   const { strings } = useLocalisation();
@@ -521,7 +516,7 @@ const MagicQueuePage = memo(function MagicQueuePage({
           key: song.videoId,
           tile: <StreamedTile song={song} size={size} selection={selection} />,
         }));
-  const drawn = (
+  return (
     <MagicQueueGrid width={width}>
       {tiles.map(({ key, tile }, place) => (
         // oxlint-disable-next-line react/no-array-index-key -- a place crossfades between its previous and next song
@@ -530,13 +525,6 @@ const MagicQueuePage = memo(function MagicQueuePage({
         </Crossfade>
       ))}
     </MagicQueueGrid>
-  );
-  return onRefresh === undefined ? (
-    drawn
-  ) : (
-    <PullRefreshRow onRefresh={onRefresh} enabled={!selection.selecting}>
-      {drawn}
-    </PullRefreshRow>
   );
 });
 
@@ -549,8 +537,8 @@ const MagicQueuePage = memo(function MagicQueuePage({
  * the page's place as it changes and moves between pages by adjusting the
  * dots. The refresh icon beside them draws only the page in sight again,
  * with a "New songs" toast and Undo. The row comes back on the page it was
- * left on. With one page there are no dots and nothing to swipe, and a pull
- * past its start refreshes it too.
+ * left on. With one page there are no dots and nothing to swipe. Pulling
+ * Home down refreshes the page in sight, as the icon does.
  *
  * With an empty pool the row is one page of the Artist mixes' streamed
  * songs, with placeholder tiles while the first mixes build. Each place
@@ -577,6 +565,17 @@ function MagicQueueRow({
   const skeleton = shown.kind === "skeleton";
   const count =
     shown.kind === "pages" ? shown.pages.length : shown.kind === "mixes" || skeleton ? 1 : 0;
+  useHomeRefresh(
+    "magic-queue",
+    count === 0 || selection.selecting
+      ? undefined
+      : {
+          run: () => section.refresh(magicQueueCarouselPage(count, kept), false),
+          busy: skeleton,
+          // Drawn from Artist mixes' songs: their refresh draws it again.
+          follows: shown.kind === "pages" ? undefined : "artist-mixes",
+        },
+  );
   if (count === 0) return null;
   const index = magicQueueCarouselPage(count, kept);
   const paged = count > 1;
@@ -587,14 +586,13 @@ function MagicQueueRow({
   };
   const refresh = () => section.refresh(index);
   // The page's songs keep their arrays across a swipe, so its memoized grid isn't drawn again.
-  const page = (place: number, onRefresh?: () => void) => (
+  const page = (place: number) => (
     <MagicQueuePage
       seeds={shown.kind === "pages" ? shown.pages[place] : undefined}
       songs={shown.kind === "mixes" ? shown.songs : undefined}
       skeleton={skeleton}
       size={size}
       width={available}
-      onRefresh={onRefresh}
       selection={selection}
     />
   );
@@ -630,7 +628,7 @@ function MagicQueueRow({
             width={available}
           />
         ) : (
-          page(0, skeleton ? undefined : refresh)
+          page(0)
         )}
       </View>
     </DiscoverRow>

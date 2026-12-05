@@ -8,10 +8,6 @@ import {
   discoverMix,
   discoverMixesBuilt,
   discoverMixesDue,
-  MIX_PULL_SLOP,
-  MIX_PULL_THRESHOLD,
-  mixPull,
-  mixPullCanStart,
   mixRefreshWaitNotice,
   NO_SEARCHES,
   parseMixesShown,
@@ -346,37 +342,6 @@ describe("What a section showed today", () => {
     assert.deepEqual(parseMixesShown(null), []);
     assert.deepEqual(parseMixesShown("{"), []);
     assert.deepEqual(parseMixesShown('{"sets":[{"builtAt":"x"}]}'), []);
-  });
-});
-
-describe("Pulling a mixes carousel", () => {
-  test("moves the row less than the finger, more slowly the further it goes", () => {
-    assert.equal(mixPull(0).offset, 0);
-    assert.equal(mixPull(-40).offset, 0);
-    const near = mixPull(40).offset;
-    const far = mixPull(400).offset;
-    assert.ok(near > 0 && near < 40);
-    assert.ok(far > near && far < 200);
-  });
-
-  test("arms the refresh past the threshold, not before", () => {
-    assert.equal(mixPull(MIX_PULL_THRESHOLD - 1).armed, false);
-    assert.equal(mixPull(MIX_PULL_THRESHOLD).armed, true);
-    assert.equal(mixPull(MIX_PULL_THRESHOLD / 2).progress, 0.5);
-    assert.equal(mixPull(MIX_PULL_THRESHOLD * 3).progress, 1);
-  });
-
-  test("starts only with the row at its start, so a row scrolled along just scrolls back", () => {
-    assert.equal(mixPullCanStart(0), true);
-    assert.equal(mixPullCanStart(0.4), true);
-    assert.equal(mixPullCanStart(-3), true);
-    assert.equal(mixPullCanStart(1), false);
-    assert.equal(mixPullCanStart(240), false);
-  });
-
-  test("tells a pull from a scroll of Home before Android's 8 dp touch slop", () => {
-    // Home's scroll view and the row's own scrolling claim the touch past the touch slop.
-    assert.ok(MIX_PULL_SLOP > 0 && MIX_PULL_SLOP < 8);
   });
 });
 
