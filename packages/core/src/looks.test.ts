@@ -1,0 +1,186 @@
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+
+import {
+  LAUNCHER_ICONS,
+  checkLookName,
+  chooseCustomInk,
+  chooseThemeSwatch,
+  DEFAULT_THEME_CHOICE,
+  lookIconSwitch,
+  lookMatches,
+  lookSnapshot,
+  lookStoredSettings,
+  readAppearance,
+  readGlassSettings,
+  readLookRows,
+  readLookSnapshot,
+  readPageGradient,
+  readThemeChoice,
+  sameThemeChoice,
+  writeGlassSettings,
+  writeLookRows,
+  writeLookSnapshot,
+  type StoredAppearance,
+} from "./index.ts";
+import { ptBR as pt } from "./cataloguePtBr.ts";
+
+const tuned = chooseCustomInk(
+  chooseThemeSwatch(DEFAULT_THEME_CHOICE, "dark", "slate"),
+  "primary",
+  "#3366ff",
+);
+
+/** A phone with every Appearance option moved off its default, as the key-value store holds them. */
+const tunedPhone: StoredAppearance = {
+  appearance: "dark",
+  theme: JSON.stringify(tuned),
+  pageGradient: "primary",
+  glass: writeGlassSettings({ blur: 48, refraction: 0, tint: 50, rim: 200 }),
+  icon: LAUNCHER_ICONS[3]!.id,
+};
+
+/** A phone as shipped: nothing stored but the icon. */
+const shippedPhone: StoredAppearance = {
+  appearance: null,
+  theme: null,
+  pageGradient: null,
+  glass: null,
+  icon: LAUNCHER_ICONS[0]!.id,
+};
+
+describe("a Look's snapshot", () => {
+  test("keeps every Appearance option, which applies back as it was stored", () => {
+    const snapshot = readLookSnapshot(writeLookSnapshot(lookSnapshot(tunedPhone)));
+    const stored = lookStoredSettings(snapshot);
+    assert.equal(readAppearance(stored.appearance ?? null), "dark");
+    assert.ok(sameThemeChoice(readThemeChoice(stored.theme ?? null), tuned));
+    assert.equal(readPageGradient(stored.pageGradient ?? null), "primary");
+    assert.deepEqual(readGlassSettings(stored.glass ?? null), {
+      blur: 48,
+      refraction: 0,
+      tint: 50,
+      rim: 200,
+    });
+    assert.equal(stored.icon, LAUNCHER_ICONS[3]!.id);
+  });
+
+  test("of a phone as shipped holds the defaults, so applying it resets a tuned phone", () => {
+    const stored = lookStoredSettings(lookSnapshot(shippedPhone));
+    // System and Off are what nothing stored reads as.
+    assert.equal(stored.appearance, null);
+    assert.ok(sameThemeChoice(readThemeChoice(stored.theme ?? null), DEFAULT_THEME_CHOICE));
+    assert.equal(stored.pageGradient, null);
+    assert.ok(lookMatches(lookSnapshot(shippedPhone), shippedPhone));
+    assert.ok(!lookMatches(lookSnapshot(shippedPhone), tunedPhone));
+  });
+
+  test("missing a field leaves that option as it is", () => {
+    const snapshot = readLookSnapshot(JSON.stringify({ appearance: "light" }));
+    assert.deepEqual(lookStoredSettings(snapshot), { appearance: "light" });
+  });
+
+  test("ignores fields it doesn't know and values it can't read", () => {
+    const snapshot = readLookSnapshot(
+      JSON.stringify({
+        appearance: "purple",
+        pageGradient: "cover",
+        icon: "no_such_icon",
+        glass: "thick",
+        theme: 4,
+        wallpaper: "stars",
+      }),
+    );
+    assert.deepEqual(lookStoredSettings(snapshot), { pageGradient: "on" });
+  });
+
+  test("that isn't JSON holds nothing", () => {
+    assert.deepEqual(lookStoredSettings(readLookSnapshot("{oops")), {});
+  });
+
+  test("keeps theme fields a newer Wave added, for that Wave to read", () => {
+    const theme = JSON.stringify({ ...tuned, customLight: "#102030" });
+    const stored = lookStoredSettings(lookSnapshot({ ...tunedPhone, theme }));
+    assert.equal(JSON.parse(stored.theme ?? "{}").customLight, "#102030");
+  });
+});
+
+describe("whether the current Appearance matches a Look", () => {
+  test("matches the phone it was taken on", () => {
+    assert.ok(lookMatches(lookSnapshot(tunedPhone), tunedPhone));
+  });
+
+  test("stops matching once any option changes", () => {
+    const look = lookSnapshot(tunedPhone);
+    const changes: Partial<StoredAppearance>[] = [
+      { appearance: "light" },
+      { theme: JSON.stringify(chooseThemeSwatch(tuned, "light", "sand")) },
+      { pageGradient: null },
+      { glass: writeGlassSettings({ blur: 8, refraction: 0, tint: 50, rim: 200 }) },
+      { icon: LAUNCHER_ICONS[1]!.id },
+    ];
+    for (const change of changes) assert.ok(!lookMatches(look, { ...tunedPhone, ...change }));
+  });
+
+  test("leaves out the options a Look doesn't hold", () => {
+    const look = readLookSnapshot(JSON.stringify({ appearance: "dark" }));
+    assert.ok(lookMatches(look, tunedPhone));
+    assert.ok(!lookMatches(look, shippedPhone));
+  });
+});
+
+describe("a Look's name", () => {
+  test("is trimmed", () => {
+    assert.deepEqual(checkLookName("  Night drive \n"), { ok: true, name: "Night drive" });
+  });
+
+  test("is required", () => {
+    assert.deepEqual(checkLookName("   "), { ok: false, problem: "empty" });
+  });
+
+  test("takes at most 40 characters, an emoji counting as one", () => {
+    assert.equal(checkLookName("a".repeat(40)).ok, true);
+    assert.equal(checkLookName(`${"a".repeat(39)}🌊`).ok, true);
+    assert.deepEqual(checkLookName("a".repeat(41)), { ok: false, problem: "tooLong" });
+  });
+});
+
+describe("the app icon a Look asks for", () => {
+  const launcher = { dropsHomeScreenIcon: true };
+
+  test("asks first when it differs from this phone's icon", () => {
+    const change = lookIconSwitch(LAUNCHER_ICONS[0]!, lookSnapshot(tunedPhone), launcher, pt);
+    assert.equal(change?.icon.id, LAUNCHER_ICONS[3]!.id);
+    assert.equal(change?.warning.title, pt.settings.launcherIcon.title);
+    assert.equal(change?.warning.alternativeLabel, pt.settings.launcherIcon.no);
+  });
+
+  test("asks nothing when it's this phone's icon, or the Look holds none", () => {
+    assert.equal(lookIconSwitch(LAUNCHER_ICONS[3]!, lookSnapshot(tunedPhone), launcher), null);
+    assert.equal(lookIconSwitch(LAUNCHER_ICONS[3]!, readLookSnapshot("{}"), launcher), null);
+  });
+});
+
+describe("the Looks kept on this phone", () => {
+  test("read back as written", () => {
+    const rows = [
+      { id: "a", name: "Night", snapshot: "{}", published: false, updatedAt: 5 },
+      { id: "b", name: "Day", snapshot: '{"appearance":"light"}', published: true, updatedAt: 9 },
+    ];
+    assert.deepEqual(readLookRows(writeLookRows(rows)), rows);
+  });
+
+  test("skip rows they can't read", () => {
+    const stored = JSON.stringify([
+      { id: "a", name: "Night", snapshot: "{}", published: false, updatedAt: 5 },
+      { id: 7, name: "Broken" },
+      "junk",
+    ]);
+    assert.deepEqual(
+      readLookRows(stored).map((row) => row.id),
+      ["a"],
+    );
+    assert.deepEqual(readLookRows(null), []);
+    assert.deepEqual(readLookRows("nope"), []);
+  });
+});

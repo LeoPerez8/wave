@@ -1,0 +1,188 @@
+/**
+ * Looks (docs/spec.md, "Looks"): a named copy of every Settings › Appearance
+ * option, saved on this phone and applied later. A Look is a snapshot of the
+ * options as the key-value store holds them, so each one applies through its
+ * own setting. The theme choice is kept as its stored record, read only
+ * through the theme's own readers, so a newer theme's fields come through.
+ */
+
+import { en, type Catalogue } from "./catalogueEn.ts";
+import { APPEARANCES, readAppearance, storedAppearance } from "./appearance.ts";
+import { readGlassSettings, writeGlassSettings, type GlassSettings } from "./glassSettings.ts";
+import {
+  LAUNCHER_ICONS,
+  type LauncherBehaviour,
+  type LauncherIcon,
+  type LauncherIconSwitch,
+} from "./launcherIcon.ts";
+import { PAGE_GRADIENT_MODES, readPageGradient, storedPageGradient } from "./pageGradient.ts";
+import { isRecord, readStoredRecord } from "./storedJson.ts";
+import { pulledThemeChoice, readThemeChoice, sameThemeChoice } from "./themeChoice.ts";
+
+/**
+ * The Appearance options as this phone stores them: each setting's stored
+ * value (null when nothing is, its default) and the launcher icon's id.
+ */
+export interface StoredAppearance {
+  /** `settings.appearance`. */
+  readonly appearance: string | null;
+  /** `settings.theme`: the theme choice, opaque here. */
+  readonly theme: string | null;
+  /** `settings.pageGradient`: Colour at the Top of Pages. */
+  readonly pageGradient: string | null;
+  /** `settings.glass`. */
+  readonly glass: string | null;
+  /** This phone's launcher icon id (`settings.launcherIcon`). */
+  readonly icon: string | null;
+}
+
+/** A Look's options as JSON: the fields it holds, any it doesn't know kept as they came. */
+export type LookSnapshot = Readonly<Record<string, unknown>>;
+
+/** The snapshot of the Appearance as this phone stores it. */
+export const lookSnapshot = (current: StoredAppearance): LookSnapshot => {
+  const theme = readStoredRecord(current.theme);
+  const glass: GlassSettings = readGlassSettings(current.glass);
+  return {
+    appearance: readAppearance(current.appearance),
+    // The stored record as it is; nothing stored is the default choice.
+    theme: Object.keys(theme).length > 0 ? theme : { ...readThemeChoice(null) },
+    pageGradient: readPageGradient(current.pageGradient),
+    glass: readStoredRecord(writeGlassSettings(glass)),
+    ...(current.icon === null ? {} : { icon: current.icon }),
+  };
+};
+
+/** A snapshot from its stored JSON; anything but an object holds nothing. */
+export const readLookSnapshot = (stored: string): LookSnapshot => readStoredRecord(stored);
+
+/** A snapshot as stored in a Look's row. */
+export const writeLookSnapshot = (snapshot: LookSnapshot): string => JSON.stringify(snapshot);
+
+const iconById = (id: unknown): LauncherIcon | undefined =>
+  LAUNCHER_ICONS.find((icon) => icon.id === id);
+
+/**
+ * What applying the Look stores for each option it holds, as the settings
+ * store it. An option it doesn't hold, or holds as something this Wave can't
+ * read, is left out, so applying leaves it as it is.
+ */
+export const lookStoredSettings = (snapshot: LookSnapshot): Partial<StoredAppearance> => {
+  const stored: { -readonly [K in keyof StoredAppearance]?: StoredAppearance[K] } = {};
+  const appearance = APPEARANCES.find(({ id }) => id === snapshot.appearance)?.id;
+  if (appearance !== undefined) stored.appearance = storedAppearance(appearance);
+  if (isRecord(snapshot.theme)) stored.theme = JSON.stringify(snapshot.theme);
+  const gradient = PAGE_GRADIENT_MODES.find((mode) => mode === snapshot.pageGradient);
+  if (gradient !== undefined) stored.pageGradient = storedPageGradient(gradient);
+  if (isRecord(snapshot.glass))
+    stored.glass = writeGlassSettings(readGlassSettings(JSON.stringify(snapshot.glass)));
+  const icon = iconById(snapshot.icon);
+  if (icon !== undefined) stored.icon = icon.id;
+  return stored;
+};
+
+const sameGlass = (a: GlassSettings, b: GlassSettings): boolean =>
+  a.blur === b.blur && a.refraction === b.refraction && a.tint === b.tint && a.rim === b.rim;
+
+/**
+ * Whether the Appearance now is what applying the Look would give: every
+ * option it holds as it is now. The options it doesn't hold don't count.
+ */
+export const lookMatches = (snapshot: LookSnapshot, current: StoredAppearance): boolean => {
+  const look = lookStoredSettings(snapshot);
+  const theme = readThemeChoice(current.theme);
+  return (
+    (look.appearance === undefined ||
+      readAppearance(look.appearance) === readAppearance(current.appearance)) &&
+    (look.theme === undefined ||
+      sameThemeChoice(pulledThemeChoice(look.theme ?? null, theme), theme)) &&
+    (look.pageGradient === undefined ||
+      readPageGradient(look.pageGradient) === readPageGradient(current.pageGradient)) &&
+    (look.glass === undefined ||
+      sameGlass(readGlassSettings(look.glass), readGlassSettings(current.glass))) &&
+    (look.icon === undefined || look.icon === current.icon)
+  );
+};
+
+/**
+ * Whether applying the Look switches this phone's launcher icon, and the
+ * question to ask first (the theme's own: No keeps the icon and applies the
+ * rest, dismissal applies nothing). Null when the Look holds no icon or holds
+ * this one.
+ */
+export const lookIconSwitch = (
+  from: LauncherIcon,
+  snapshot: LookSnapshot,
+  launcher: LauncherBehaviour,
+  { settings: { launcherIcon: text } }: Catalogue = en,
+): LauncherIconSwitch | null => {
+  const icon = iconById(lookStoredSettings(snapshot).icon);
+  if (icon === undefined || icon.id === from.id) return null;
+  return {
+    icon,
+    warning: {
+      title: text.title,
+      message: launcher.dropsHomeScreenIcon ? text.dropsFromHomeScreen : text.message,
+      action: { label: text.yes },
+      alternativeLabel: text.no,
+    },
+  };
+};
+
+/** The longest Look name, in characters. */
+export const LOOK_NAME_MAX = 40;
+
+export type LookNameCheck =
+  | { readonly ok: true; readonly name: string }
+  | { readonly ok: false; readonly problem: "empty" | "tooLong" };
+
+/** Checks a Look name as typed: required and at most `LOOK_NAME_MAX` characters once trimmed. */
+export const checkLookName = (input: string): LookNameCheck => {
+  const name = input.trim();
+  if (name === "") return { ok: false, problem: "empty" };
+  if ([...name].length > LOOK_NAME_MAX) return { ok: false, problem: "tooLong" };
+  return { ok: true, name };
+};
+
+/** A saved Look, in the row shape the Wave account will sync. */
+export interface LookRow {
+  readonly id: string;
+  readonly name: string;
+  /** The snapshot's JSON (`writeLookSnapshot`). */
+  readonly snapshot: string;
+  readonly published: boolean;
+  /** Milliseconds since the epoch. */
+  readonly updatedAt: number;
+}
+
+const readLookRow = (value: unknown): LookRow | null =>
+  isRecord(value) &&
+  typeof value.id === "string" &&
+  typeof value.name === "string" &&
+  typeof value.snapshot === "string" &&
+  typeof value.published === "boolean" &&
+  typeof value.updatedAt === "number"
+    ? {
+        id: value.id,
+        name: value.name,
+        snapshot: value.snapshot,
+        published: value.published,
+        updatedAt: value.updatedAt,
+      }
+    : null;
+
+/** The Looks kept on this phone, in the order saved; a row that can't be read is skipped. */
+export const readLookRows = (stored: string | null): readonly LookRow[] => {
+  if (stored === null) return [];
+  let raw: unknown;
+  try {
+    raw = JSON.parse(stored);
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(raw)) return [];
+  return raw.map(readLookRow).filter((row) => row !== null);
+};
+
+/** The Looks as stored on this phone. */
+export const writeLookRows = (rows: readonly LookRow[]): string => JSON.stringify(rows);
