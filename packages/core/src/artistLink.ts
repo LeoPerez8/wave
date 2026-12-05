@@ -133,6 +133,7 @@ export const ytChannelLinkOpening = async (
   if (page.ok) return { artist: channelId, name: page.name };
   if (page.reason === "offline") return { play: "failed", failure: "artistOffline" };
   if (page.reason === "disabled") return { play: "failed", failure: "disabled" };
-  if (page.reason === "notFound") return { play: "failed", failure: { artistNotFound: { name: null } } };
+  if (page.reason === "notFound")
+    return { play: "failed", failure: { artistNotFound: { name: null } } };
   return { play: "failed", failure: "failed" };
 };

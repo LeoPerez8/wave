@@ -13,6 +13,7 @@ import { appLog } from "@/log/appLog";
 import { WaveAccount } from "@/native/waveAccount";
 import { askWaveService } from "@/sync/askWaveService";
 
+import { createRetryableReadiness } from "./updatePassReady";
 import { createUpdatePassRunner } from "./updatePassRunner";
 
 const kept = persistedSetting({
@@ -46,37 +47,37 @@ const runner = createUpdatePassRunner({
   warn: (message) => appLog("warn", "WaveUpdates", message),
 });
 
-let ready: Promise<void> | undefined;
-
-const followAccount = (): Promise<void> => {
-  if (ready === undefined) {
-    let heard = false;
-    const changed = (session: WaveSession) => {
-      heard = true;
-      runner.accountChanged(session.status === "signedIn" ? session.account.email : null);
-    };
-    WaveAccount.addListener("onSessionChanged", (session) => {
-      changed(session);
-      void runner.refresh();
-    });
-    ready = WaveAccount.session().then(
-      (session) => {
-        if (!heard) changed(session);
-      },
-      () => {
-        if (!heard && Updates.isEnabled) {
-          // Clear any override left by a previous JS runtime before making a public check.
-          try {
-            Updates.setUpdateRequestHeadersOverride(null);
-          } catch {
-            appLog("warn", "WaveUpdates", "Could not clear Expo update request headers");
-          }
-        }
-      },
-    );
-  }
-  return ready;
+let heard = false;
+let listening = false;
+const changed = (session: WaveSession) => {
+  heard = true;
+  runner.accountChanged(session.status === "signedIn" ? session.account.email : null);
 };
+
+const followAccount = createRetryableReadiness(
+  () => {
+    if (!listening) {
+      listening = true;
+      WaveAccount.addListener("onSessionChanged", (session) => {
+        changed(session);
+        void runner.refresh();
+      });
+    }
+    return WaveAccount.session().then((session) => {
+      if (!heard) changed(session);
+    });
+  },
+  () => {
+    if (Updates.isEnabled) {
+      // Clear any override left by a previous JS runtime before making a public check.
+      try {
+        Updates.setUpdateRequestHeadersOverride(null);
+      } catch {
+        appLog("warn", "WaveUpdates", "Could not clear Expo update request headers");
+      }
+    }
+  },
+);
 
 /** Let the first request use a pass if sync answers promptly. Renewal can finish in the background. */
 export const prepareUpdatePass = (): Promise<void> =>
