@@ -28,6 +28,17 @@ class YtFailureTest {
     assertEquals(YtFailure.FAILED, YtFailure.of(IllegalArgumentException("not JSON"), online = true))
   }
 
+  @Test
+  fun onlyA404AnswerMeansNotFound() {
+    val statusOf: (Throwable) -> Int? = { (it as? HttpAnswer)?.status }
+    assertEquals(YtFailure.NOT_FOUND, YtFailure.of(HttpAnswer(404), online = true, statusOf = statusOf))
+    assertEquals(YtFailure.NOT_FOUND, YtFailure.of(IOException("request failed", HttpAnswer(404)), online = true, statusOf = statusOf))
+    assertEquals(YtFailure.FAILED, YtFailure.of(HttpAnswer(429), online = true, statusOf = statusOf))
+    assertEquals(YtFailure.FAILED, YtFailure.of(HttpAnswer(503), online = true, statusOf = statusOf))
+    assertEquals(YtFailure.OFFLINE, YtFailure.of(HttpAnswer(404), online = false, statusOf = statusOf))
+    assertEquals("ERR_YT_NOT_FOUND", YtFailure.NOT_FOUND.code)
+  }
+
   /** Stands in for innertubex's HTTP exception, which is built for a newer Java than these tests run on. */
   private class HttpAnswer(val status: Int) : Exception("HTTP $status")
 

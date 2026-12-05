@@ -100,3 +100,4 @@ The closed Now Playing still follows a song change in the same synchronous commi
 PlayerView`, 81 blocks around song changes in the same window). It is outside this ticket. Letting
 the closed sheet follow the new song after the mini player's commit, at a lower priority, would
 remove that block too.
+Done in #1547 (`1547-closed-player-song-change.md`).
