@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { setTimeout as wait } from "node:timers/promises";
-import { test } from "node:test";
+import { beforeEach, mock, test } from "node:test";
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
@@ -18,8 +17,15 @@ const [{ Press }] = await loadWithStubs<[typeof import("./Press.tsx")]>(
   nativeStubs(),
 );
 
+// The rest is timed by a mocked clock that moves only when a test rests: on a busy machine a
+// real one could pass the rest between a touch and its slide (#1744).
+beforeEach((t) => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  t.after(() => mock.timers.reset());
+});
+
 const touch = (x: number, y: number) => ({ nativeEvent: { pageX: x, pageY: y, timestamp: 0 } });
-const rest = () => wait(PREFETCH_ON_REST.restMs + 20);
+const rest = () => act(() => mock.timers.tick(PREFETCH_ON_REST.restMs + 20));
 
 const mount = async (onIntent: () => (() => void) | void) => {
   let renderer: ReactTestRenderer | undefined;
