@@ -282,7 +282,6 @@ const mostPlayedSongs = (
   db: LibraryDatabase,
   scope: TrackScope,
   streams: readonly StreamedListeningTotal[],
-  limit = LIST,
 ): MostPlayedRow[] => {
   const { playTotals, tracks, artists, albums, artwork } = schema;
   const top = db
@@ -302,7 +301,7 @@ const mostPlayedSongs = (
       desc(playTotals.lastCountedAt),
       desc(playTotals.trackId),
     )
-    .limit(limit)
+    .limit(LIST)
     .all();
   const streamed = streams
     .filter((entry) => entry.countedPlays > 0)
@@ -339,7 +338,7 @@ const mostPlayedSongs = (
     streamed.filter(({ trackId }) =>
       trackId === null ? scope === "library" : inScopeIds.has(trackId),
     ),
-    limit,
+    LIST,
   );
   const rows = new Map<number, SongRow>(
     top.map(({ countedPlays: _plays, lastCountedAt: _at, ...row }) => [row.id, row]),
@@ -550,14 +549,10 @@ export function* homePlaysSteps(read: HomePlaysRead): Generator<void, HomePlays>
   return read.plays;
 }
 
-/** How many albums a Home shelf's See all lists. */
+/** How many albums a desktop shelf's See all list may hold. */
 const SEE_ALL = 1_000;
 
-/** Home's Most played page: the ranking, past the ten songs shown on Home. */
-export const mostPlayedList = (db: LibraryDatabase): MostPlayedRow[] =>
-  mostPlayedSongs(db, "library", streamedListeningTotals(db), SEE_ALL);
-
-/** Recently Added's See all: the shelf's order, past its 12 albums. */
+/** Recently added's See all: its shelf's order, past the 12 it shows. */
 export const recentlyAddedList = (db: LibraryDatabase): AlbumRow[] =>
   recentlyAddedAlbums(db, "library", SEE_ALL);
 

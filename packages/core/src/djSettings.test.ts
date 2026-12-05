@@ -4,13 +4,11 @@ import { describe, test } from "node:test";
 import { catalogueOf } from "./localisation.ts";
 import {
   DEFAULT_DJ_SETTINGS,
-  DJ_FILTERS,
   DJ_MOOD_FILTERS,
-  djFilterOn,
+  DJ_VARIETIES,
   djMixSliders,
   djNewMusicShare,
   djSettingsSummary,
-  djToggleFilter,
   djToggleMood,
   parseDjSettings,
   storedDjSettings,
@@ -19,14 +17,17 @@ import {
 
 describe("DJ's ranking choices", () => {
   test("New music sets the New music share a session starts at, on the Magic Queue's scale", () => {
-    const share = (newMusic: 1 | 2 | 3 | 4 | 5) =>
+    const share = (newMusic: 0 | 1 | 2 | 3 | 4 | 5) =>
       djNewMusicShare({ ...DEFAULT_DJ_SETTINGS, newMusic });
-    assert.deepEqual([share(1), share(2), share(3), share(4), share(5)], [0.2, 0.4, 0.6, 0.8, 1]);
+    assert.deepEqual(
+      [share(0), share(1), share(2), share(3), share(4), share(5)],
+      [0, 0.2, 0.4, 0.6, 0.8, 1],
+    );
   });
 
   test("Genre faithfulness and Popularity are the shared ranking's sliders", () => {
     assert.deepEqual(djMixSliders(DEFAULT_DJ_SETTINGS), { faithfulness: 3, popularity: 3 });
-    assert.deepEqual(djMixSliders({ ...DEFAULT_DJ_SETTINGS, faithfulness: 1, popularity: 5 }), {
+    assert.deepEqual(djMixSliders({ ...DEFAULT_DJ_SETTINGS, variety: "low", popularity: 5 }), {
       faithfulness: 1,
       popularity: 5,
     });
@@ -37,19 +38,34 @@ describe("DJ's ranking choices", () => {
     assert.deepEqual([newMusic, faithfulness, popularity], [3, 3, 3]);
   });
 
+  test("five Artist variety steps retain the old saved Low, Medium and High positions", () => {
+    assert.deepEqual(DJ_VARIETIES, ["low", "close", "medium", "wide", "high"]);
+    assert.deepEqual(
+      ["low", "medium", "high"].map((variety) => parseDjSettings({ variety }).variety),
+      ["low", "medium", "high"],
+    );
+    assert.equal(parseDjSettings({ variety: "not-a-step" }).variety, "medium");
+  });
+
+  test("zero and saved New music levels survive storage", () => {
+    const chosen: DjSettings = { ...DEFAULT_DJ_SETTINGS, newMusic: 0, variety: "wide" };
+    assert.deepEqual(parseDjSettings(JSON.parse(storedDjSettings(chosen))), chosen);
+    assert.equal(parseDjSettings({ newMusic: 4 }).newMusic, 4);
+    assert.equal(parseDjSettings({ newMusic: 5 }).newMusic, 5);
+  });
+
   test("saved choices read back, the default standing in for any that isn't one", () => {
     const chosen: DjSettings = {
       variety: "high",
       newMusic: 1,
       faithfulness: 2,
       popularity: 4,
-      newReleases: true,
       mood: ["energetic"],
     };
     assert.deepEqual(parseDjSettings(JSON.parse(storedDjSettings(chosen))), chosen);
     assert.deepEqual(parseDjSettings(null), DEFAULT_DJ_SETTINGS);
     assert.deepEqual(
-      parseDjSettings({ variety: "toString", newMusic: 7, faithfulness: "3", newReleases: "yes" }),
+      parseDjSettings({ variety: "toString", newMusic: 7, faithfulness: "3" }),
       DEFAULT_DJ_SETTINGS,
     );
   });
@@ -83,44 +99,6 @@ describe("DJ's ranking choices", () => {
         [5, 5, 3],
       ],
     );
-  });
-});
-
-describe("Adjust's filters", () => {
-  const on = (settings: DjSettings) => DJ_FILTERS.filter((filter) => djFilterOn(settings, filter));
-
-  test("offers New releases alone, off at first", () => {
-    assert.deepEqual(DJ_FILTERS, ["newReleases"]);
-    assert.deepEqual(on(DEFAULT_DJ_SETTINGS), []);
-  });
-
-  test("New releases turns on and off by itself, leaving the controls", () => {
-    const chosen: DjSettings = { ...DEFAULT_DJ_SETTINGS, variety: "high", newMusic: 5 };
-    const once = djToggleFilter(chosen, "newReleases");
-    assert.deepEqual(on(once), ["newReleases"]);
-    assert.deepEqual(on(djToggleFilter(once, "newReleases")), []);
-    assert.deepEqual([once.variety, once.newMusic], ["high", 5]);
-  });
-
-  test("their text is in both languages", () => {
-    const en = catalogueOf("en").dj;
-    assert.equal(en.filters, "Filters");
-    assert.deepEqual(en.filterNames, { newReleases: "New releases" });
-    const pt = catalogueOf("pt-BR").dj;
-    assert.equal(en.mood, "Mood");
-    assert.deepEqual(en.moodNames, {
-      energetic: "Energetic",
-      relaxing: "Relaxing",
-      upbeat: "Upbeat",
-    });
-    assert.equal(pt.mood, "Humor");
-    assert.deepEqual(pt.moodNames, {
-      energetic: "Agitada",
-      relaxing: "Relaxante",
-      upbeat: "Animada",
-    });
-    assert.equal(pt.filters, "Filtros");
-    assert.deepEqual(pt.filterNames, { newReleases: "Lançamentos" });
   });
 });
 
@@ -176,8 +154,8 @@ describe("Adjust's mood filters", () => {
 });
 
 describe("DJ's summary of its choices", () => {
-  test("with the defaults it names the variety and New music steps", () => {
-    assert.equal(djSettingsSummary(DEFAULT_DJ_SETTINGS), "Medium variety · Balanced");
+  test("with the defaults it says Default", () => {
+    assert.equal(djSettingsSummary(DEFAULT_DJ_SETTINGS), "Default");
   });
 
   test("Genre faithfulness and Popularity off the middle, a filter or a mood follow them", () => {
@@ -186,32 +164,28 @@ describe("DJ's summary of its choices", () => {
       newMusic: 5,
       faithfulness: 1,
       popularity: 5,
-      newReleases: true,
       mood: ["relaxing"],
     };
-    assert.equal(
-      djSettingsSummary(chosen),
-      "High variety · All new · Same genres · Deep cuts · New releases · Relaxing",
-    );
+    assert.equal(djSettingsSummary(chosen), "Wander · All new · Deep cuts · Relaxing");
     assert.equal(
       djSettingsSummary({ ...DEFAULT_DJ_SETTINGS, mood: ["energetic", "relaxing"] }),
-      "Medium variety · Balanced · Energetic + Relaxing",
+      "Energetic + Relaxing",
     );
     assert.equal(
       djSettingsSummary({ ...DEFAULT_DJ_SETTINGS, variety: "low", popularity: 1 }),
-      "Low variety · Balanced · Hits",
+      "Same artists · Hits",
     );
   });
 
   test("it reads in Brazilian Portuguese", () => {
     const pt = catalogueOf("pt-BR");
-    assert.equal(djSettingsSummary(DEFAULT_DJ_SETTINGS, pt), "Variedade média · Equilibrado");
+    assert.equal(djSettingsSummary(DEFAULT_DJ_SETTINGS, pt), "Padrão");
     assert.equal(
       djSettingsSummary(
         { ...DEFAULT_DJ_SETTINGS, variety: "low", newMusic: 1, mood: ["energetic", "relaxing"] },
         pt,
       ),
-      "Variedade baixa · Quase só conhecidas · Agitada + Relaxante",
+      "Mesmos artistas · Quase só conhecidas · Agitada + Relaxante",
     );
   });
 });

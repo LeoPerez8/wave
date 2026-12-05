@@ -86,7 +86,7 @@ const ids = (pool: readonly DiscoverMixSong[]) =>
   pool.map((entry) => (entry.source === "library" ? entry.track.id : entry.song.videoId));
 
 /**
- * An artist mix's share with no radio as it was before the index: its seed
+ * An artist mix's familiar pool with no radio: its seed
  * artist's Library songs, the most played and then the newest first, then
  * every non-D song crediting one of its seed artists, in the non-D order.
  */
@@ -95,7 +95,7 @@ const reference = (
   { artists, songs, plays, known }: ReturnType<typeof fixture>,
   length: number,
 ): (number | string)[] => {
-  const most = length - Math.round(length / 5);
+  const most = length;
   const playsOf = new Map(plays.map((entry) => [entry.id, entry.countedPlays]));
   const name = identityKey(seed.name);
   const ofSeed = new Set(artists.filter((a) => identityKey(a.name) === name).map((a) => a.id));

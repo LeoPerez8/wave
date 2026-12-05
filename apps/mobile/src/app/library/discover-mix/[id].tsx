@@ -2,7 +2,7 @@ import { useLocalisation } from "@/localisation/localisation";
 import { useScreenContent } from "@/lib/screenTiming";
 import IconCompass from "@tabler/icons-react-native/IconCompass";
 import { discoverMixCaption, placeDiscoverMixSongs } from "@wave/core";
-import { useLocalSearchParams } from "expo-router";
+import { Redirect, useLocalSearchParams } from "expo-router";
 import { useMemo } from "react";
 import { ScrollView, View } from "react-native";
 
@@ -13,6 +13,8 @@ import { newSongsOf, useDiscoverMix, useLibraryTracks } from "@/home/discoverMix
 import { useLibraryFinder } from "@/ytmusic/libraryFinder";
 import { YtSongList, type YtListLoad } from "@/ytmusic/YtSongList";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
+import { TAB_PATH } from "@wave/core";
+import { discoverMixDestination } from "@/ytmusic/discoverMixDestination";
 
 /**
  * One of Home's Discover mixes, as the owner's level blends it: its cover
@@ -21,11 +23,16 @@ import { PageTopGradient } from "@/pageGradient/PageGradient";
  * head) and its songs, as last built, the familiar ones among the new ones.
  * Songs downloaded since play their files.
  */
-export default function DiscoverMixScreen() {
-  const { strings } = useLocalisation();
-  useScreenContent(true);
+export default function DiscoverMixRoute() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const mixId = id ?? "";
+  if (discoverMixDestination(mixId) === TAB_PATH.index) return <Redirect href={TAB_PATH.index} />;
+  return <DiscoverMixScreen mixId={mixId} />;
+}
+
+function DiscoverMixScreen({ mixId }: { readonly mixId: string }) {
+  const { strings } = useLocalisation();
+  useScreenContent(true);
   const tracks = useLibraryTracks();
   const mix = useDiscoverMix(mixId, tracks);
   const find = useLibraryFinder();

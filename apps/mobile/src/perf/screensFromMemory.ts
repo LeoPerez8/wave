@@ -223,19 +223,6 @@ export const SCREENS_FROM_MEMORY: Record<string, ScreenFromMemory> = {
       "stats/hooks.ts#useTopArtists",
     ],
   },
-  // Home's index rows' pages (#1699), drawn from what Home draws them from.
-  "app/home/in-your-orbit.tsx": {
-    via: ["home/HomeSectionPages.tsx"],
-    draws: ["home/inYourOrbit.ts#useInYourOrbit"],
-  },
-  "app/home/from-your-library.tsx": {
-    via: ["home/HomeSectionPages.tsx"],
-    draws: ["home/fromYourLibrary.ts#useFromYourLibrary"],
-  },
-  "app/home/community-playlists.tsx": {
-    via: ["home/HomeSectionPages.tsx"],
-    draws: ["home/communityPlaylists.ts#useKeptCommunityPlaylists"],
-  },
   "app/dj.tsx": { via: ["dj/DjScreen.tsx"], draws: ["dj/DjScreen.tsx#useDjGrid"] },
   "app/music-folders.tsx": {
     draws: ["library/hooks.ts#useLoadedScanRoots", "library/hooks.ts#useLoadedExcludedFolders"],
@@ -281,10 +268,6 @@ export const SCREEN_PRESS_READS: Record<string, string> = {
 
 /** Route files that aren't #1352's local screens, each with its reason. */
 export const NOT_LOCAL_SCREENS: Record<string, string> = {
-  "app/home/recently-added.tsx":
-    "Home's full album list loads when opened; keeping all albums ready at startup would waste memory.",
-  "app/home/most-played.tsx":
-    "Home's full play ranking loads when opened; keeping it ready at startup would add a large launch read.",
   "app/(tabs)/search.tsx": "Search: its in-memory index is #1354's (searchIndex.ts).",
   "app/library/yt-album/[id].tsx": "An online YT Music album page: #1356 opens it from known data.",
   "app/library/yt-artist/[id].tsx":
@@ -294,8 +277,8 @@ export const NOT_LOCAL_SCREENS: Record<string, string> = {
   "app/library/yt-playlist/[id].tsx":
     "An online YT Music playlist page: #1356 opens it from known data.",
   "app/library/discover-mix/[id].tsx":
-    "A Home mix's page, drawn from the mixes saved on the phone; a mix's streamed songs are network.",
-  "app/library/discover.tsx": "A redirect to Home's Discover section, which draws nothing itself.",
+    "A saved Artist mix's page, drawn from the mixes saved on the phone; Genre mix links lead to Home.",
+  "app/library/discover.tsx": "A redirect to Home, which draws nothing itself.",
   "app/recap/[id].tsx":
     "A Recap's stories over everything, built from Stats; not one of the ticket's screens.",
   "app/access.tsx":

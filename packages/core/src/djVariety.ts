@@ -2,13 +2,14 @@
  * Artist variety (docs/spec.md, DJ): who a batch of a DJ session may hold,
  * by how far their artists are from the selected ones in the artist graph.
  */
-import { artistNeighbourhood, type ArtistGraph } from "./artistGraph.ts";
+import { artistNeighbourhoodSteps, type ArtistGraph } from "./artistGraph.ts";
 import { djRadioSongAllowed } from "./dj.ts";
 import { djMoodTurnsSteps, type DjMoodFit } from "./djMood.ts";
-import type { DjMood, DjVariety } from "./djSettings.ts";
+import { DJ_VARIETIES, type DjMood, type DjVariety } from "./djSettings.ts";
 import { isDisliked, NO_DISLIKES, type DislikedSongs } from "./dislikes.ts";
 import type { GenreProfileOf } from "./genreAffinity.ts";
 import { magicArtistKey, type MagicSession } from "./magicQueue.ts";
+import type { MixSliders } from "./mixSliders.ts";
 import { finishSteps, sortSteps } from "./buildSteps.ts";
 import {
   magicLearnedExtrasSteps,
@@ -26,7 +27,13 @@ export interface DjCandidatePools<S> {
 }
 
 /** How many hops from the selected artists each step allows. */
-export const REACH: { readonly [K in DjVariety]: number } = { low: 0, medium: 1, high: 2 };
+export const REACH: { readonly [K in DjVariety]: number } = {
+  low: 0,
+  close: 0.5,
+  medium: 1,
+  wide: 1.5,
+  high: 2,
+};
 
 /** Where an artist the graph doesn't reach within two hops stands. */
 const OUTSIDE = 3;
@@ -36,7 +43,7 @@ const OUTSIDE = 3;
  * selected artists in [graph]: 0 for a selected one, `OUTSIDE` for one the
  * graph doesn't reach within two hops.
  */
-export const djArtistHops = (
+const djArtistHops = (
   session: MagicSession,
   graph: ArtistGraph | null,
 ): ((artists: readonly string[]) => number) => artistHopsFrom(session.radioArtists, graph);
@@ -49,16 +56,42 @@ export const djArtistHops = (
 export const artistHopsFrom = (
   seeds: readonly string[],
   graph: ArtistGraph | null,
-): ((artists: readonly string[]) => number) => {
+): ((artists: readonly string[]) => number) => finishSteps(artistHopsFromSteps(seeds, graph));
+
+/** `artistHopsFrom`, a step per edge the walk follows and per artist it reaches. */
+export function* artistHopsFromSteps(
+  seeds: readonly string[],
+  graph: ArtistGraph | null,
+): Generator<void, (artists: readonly string[]) => number> {
   const hops = new Map<string, number>();
   for (const name of seeds) hops.set(magicArtistKey(name), 0);
   if (graph !== null)
-    for (const neighbour of artistNeighbourhood(graph, seeds)) {
+    for (const neighbour of yield* artistNeighbourhoodSteps(graph, seeds)) {
+      yield;
       const key = magicArtistKey(neighbour.name);
       if (!hops.has(key)) hops.set(key, neighbour.hops);
     }
   return (artists) => Math.min(OUTSIDE, ...artists.map((artist) => hops.get(artist) ?? OUTSIDE));
-};
+}
+
+/**
+ * The session Artist variety measures [session] by: a DJ session's own, and any other at the step
+ * of Discover's Artist variety slider ([sliders]'s `faithfulness`), so a Magic Queue's batches
+ * keep to it as a DJ session's do (#1753). Both apps pass it to `djVarietyCandidates`.
+ */
+export const magicVarietySession = (session: MagicSession, sliders: MixSliders): MagicSession =>
+  session.dj !== undefined
+    ? session
+    : {
+        ...session,
+        dj: {
+          variety: DJ_VARIETIES[sliders.faithfulness - 1]!,
+          newMusic: 3,
+          faithfulness: sliders.faithfulness,
+          popularity: sliders.popularity,
+          mood: [],
+        },
+      };
 
 /**
  * The candidates a batch of [session] may hold, each pool in its ranked
@@ -67,7 +100,9 @@ export const artistHopsFrom = (
  * ones (the session's radio artists) in [graph]:
  *
  * - Low: songs by a selected artist.
+ * - Close: those, and one direct neighbour's song after every two of theirs.
  * - Medium: those, and songs by their direct neighbours.
+ * - Wide: those, and one song two hops out after every two nearer ones.
  * - High: the two-hop neighbourhood, with no artist credited on two songs.
  *
  * A song counts by the closest artist it credits. With fewer allowed songs
@@ -173,7 +208,7 @@ function* varietySteps<S extends RankedRadioSong>(
   held: Set<string>,
 ): Generator<void, DjCandidatePools<S>> {
   if (session.dj === undefined) return pools;
-  const hopsOf = djArtistHops(session, graph);
+  const hopsOf = yield* artistHopsFromSteps(session.radioArtists, graph);
   const eligible = yield* magicRadioEligibleSteps(session, [...pools.seed, ...pools.liked]);
   const extras = new Set(yield* magicLearnedExtrasSteps(pools.seed, pools.liked));
   const reach = REACH[session.dj.variety];
@@ -195,22 +230,46 @@ function* varietySteps<S extends RankedRadioSong>(
   const liked = yield* pool(pools.liked, (song) => eligible(song) && extras.has(song));
   let pass = 0;
   let count = 0;
-  /** Takes the songs from [from] to [to] hops out, in ranked order, while fewer than [limit] usable ones are taken. */
-  function* take(from: number, to: number, limit: number, unique: boolean): Generator<void> {
+  /**
+   * Takes the songs from [from] to [to] hops out, in ranked order, while
+   * fewer than [limit] usable ones are taken. With [edge], the songs one hop
+   * past [to] come in too, one after each [edge] usable nearer ones at most.
+   */
+  function* take(
+    from: number,
+    to: number,
+    limit: number,
+    unique: boolean,
+    edge = 0,
+  ): Generator<void> {
     pass++;
+    let nearer = 0;
+    let past = 0;
     for (const each of [seed, liked])
       for (const [at, song] of each.songs.entries()) {
         if (count >= limit) return;
         yield;
-        if (each.taken.has(at) || each.distances[at]! < from || each.distances[at]! > to) continue;
+        const hops = each.distances[at]!;
+        if (each.taken.has(at) || hops < from) continue;
+        const isEdge = edge > 0 && hops === to + 1;
+        if (hops > to && !(isEdge && (past + 1) * edge <= nearer)) continue;
         if (unique && song.artists.some((artist) => held.has(artist))) continue;
         each.taken.set(at, pass);
-        if (each.usable[at]) count++;
+        if (each.usable[at]) {
+          count++;
+          if (isEdge) past++;
+          else nearer++;
+        }
         for (const artist of song.artists) held.add(artist);
       }
   }
-  yield* take(0, reach, Infinity, once);
-  for (let hop = reach + 1; hop <= OUTSIDE; hop++) yield* take(hop, hop, size, once);
+  // Close and Wide reach part of the next hop out, as Artist mixes do
+  // (`rankedDiscoverMixes`): one of its songs after every two nearer ones,
+  // ranked among them; the rest fill behind.
+  const fullReach = Math.floor(reach);
+  const fraction = reach - fullReach;
+  yield* take(0, fullReach, Infinity, once, fraction > 0 ? Math.round(1 / fraction) : 0);
+  for (let hop = fullReach + 1; hop <= OUTSIDE; hop++) yield* take(hop, hop, size, once);
   if (once) for (let hop = 0; hop <= OUTSIDE; hop++) yield* take(hop, hop, size, false);
   function* kept(each: VarietyPool<S>): Generator<void, S[]> {
     const order = yield* sortSteps(
@@ -266,10 +325,10 @@ export const djFirstRadioSong = <S extends YtAlbumSong & { readonly video?: bool
       continue;
     const fit = moodFit(song);
     if (fit === "off") continue;
-    const hops = Math.max(reach, hopsOf(song.artists.map(magicArtistKey)));
+    const hops = Math.max(Math.floor(reach), hopsOf(song.artists.map(magicArtistKey)));
     const held = best.get(fit);
     if (held === undefined || hops < held.hops) best.set(fit, { song, hops });
-    if (fit === "matched" && hops === reach) return song;
+    if (fit === "matched" && hops === Math.floor(reach)) return song;
   }
   return (best.get("matched") ?? best.get("unknown"))?.song ?? null;
 };

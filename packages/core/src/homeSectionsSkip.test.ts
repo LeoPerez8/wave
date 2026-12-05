@@ -13,7 +13,8 @@ const NO_DJ: readonly HomeSectionId[] = ["dj"];
 const REST = [
   "new-releases",
   "upcoming-shows",
-  "discover",
+  "magic-queue",
+  "artist-mixes",
   "in-your-orbit",
   "from-your-library",
   "community-playlists",
@@ -63,6 +64,6 @@ test("an edit made where a section is skipped keeps it in its place for the Wave
 test("a first edit where a section is skipped leaves it for the phone to place", () => {
   const stored = editStoredHomeArrangement(null, { remove: "stats" }, NO_DJ);
   const phone = parseHomeArrangement(stored);
-  assert.equal(phone.sections[phone.sections.indexOf("discover") - 1], "dj");
+  assert.equal(phone.sections[phone.sections.indexOf("magic-queue") - 1], "dj");
   assert.ok(!phone.sections.includes("stats"));
 });

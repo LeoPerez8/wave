@@ -30,6 +30,7 @@ import {
 import IconAdjustmentsHorizontal from "@tabler/icons-react-native/IconAdjustmentsHorizontal";
 import IconArrowLeft from "@tabler/icons-react-native/IconArrowLeft";
 import IconSearch from "@tabler/icons-react-native/IconSearch";
+import IconPlayerPlay from "@tabler/icons-react-native/IconPlayerPlay";
 import {
   type ComponentRef,
   type ReactNode,
@@ -78,7 +79,6 @@ import { useLocalisation } from "@/localisation/localisation";
 import { Press } from "@/motion/Press";
 import { addScreenBackHandler } from "@/overlay/back";
 import { online } from "@/native/waveNative";
-import { startDjMagicQueue } from "@/playback/MagicQueue";
 import { openNowPlaying } from "@/nowPlaying/sheet";
 import { latestTasteProfile } from "@/playback/TasteProfile";
 import { ytMusicEnabled } from "@/settings/ytMusic";
@@ -99,6 +99,7 @@ import { DjSearch } from "./DjSearch";
 import { createDjCandidateReader } from "./djCandidateRead";
 import { djDone, type DjDone, type DjDoneRunner } from "./djDone";
 import { djRemembered } from "./djRemembered";
+import { startDj } from "./startDj";
 import { djGridMemory } from "./djGridMemory";
 import { DjSelectionRow, DjTilePicture } from "./DjSelection";
 import { readDjSimilar } from "./djSimilar";
@@ -604,12 +605,7 @@ export function DjScreen() {
   }, []);
   const start = (): void =>
     void doneRunner.current?.run(async (closed) => {
-      const outcome = await appRuntime.runPromise(startDjMagicQueue(seed, settings, closed), {
-        signal: closed,
-      });
-      // The queue started: this DJ is the one the next opening shows.
-      if (outcome === "started") djRemembered.set({ tiles: seed, settings });
-      return outcome;
+      return startDj(seed, settings, closed);
     });
   // The failure line, over the Play that was tapped: the bar's, or the sheet's while it's up.
   const failed = (done === "failed" || done === "empty") && (
@@ -633,6 +629,13 @@ export function DjScreen() {
       {(color) => (
         <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
           {loading && <ActivityIndicator size="small" color={color} />}
+          {!loading && (
+            <IconPlayerPlay
+              size={ICON.button.size}
+              color={color}
+              strokeWidth={ICON.button.stroke}
+            />
+          )}
           <Text variant="body" weight={500} tone="none" style={{ color }}>
             {play}
           </Text>

@@ -6,16 +6,12 @@
  */
 
 import {
-  DISCOVER_ROWS,
   HOME_SECTIONS,
   editHomeArrangement,
-  hiddenDiscoverRows,
   hiddenHomeSections,
   parseHomeArrangement,
   storedHomeArrangement,
   storedHomeSectionId,
-  type DiscoverRowEdit,
-  type DiscoverRowId,
   type HomeArrangementEdit,
   type HomeSectionId,
 } from "./homeSections.ts";
@@ -34,9 +30,6 @@ const readMove = (value: unknown): { readonly from: number; readonly to: number 
 
 const isSection = (value: unknown): value is HomeSectionId =>
   HOME_SECTIONS.some(({ id }) => id === value);
-
-const isRow = (value: unknown): value is DiscoverRowId =>
-  DISCOVER_ROWS.some(({ id }) => id === value);
 
 /** One list's edit in `value`, its ids checked by `isId`; null when it holds none. */
 const readListEdit = <Id>(
@@ -59,11 +52,6 @@ const readListEdit = <Id>(
  */
 export const readHomeArrangementEdit = (value: unknown): HomeArrangementEdit | null => {
   if (!isRecord(value)) return null;
-  if ("discover" in value) {
-    if (!isRecord(value.discover)) return null;
-    const discover: DiscoverRowEdit | null = readListEdit(value.discover, isRow);
-    return discover === null ? null : { discover };
-  }
   return readListEdit(value, isSection);
 };
 
@@ -101,12 +89,10 @@ const without = (
 ): Record<string, unknown> =>
   Object.fromEntries(Object.entries(record).filter(([field]) => !fields.includes(field)));
 
-const rowId = (id: string): string | null => (isRow(id) ? id : null);
-
 /**
  * What to store for Home's arrangement after `edit` to what `stored` holds,
- * by the arrangement rules (`editHomeArrangement`). Sections and Discover
- * rows `stored` names that this Wave doesn't have (a newer Wave's) stay in
+ * by the arrangement rules (`editHomeArrangement`). Sections `stored`
+ * names that this Wave doesn't have (a newer Wave's) stay in
  * it, shown ones in their place, so an edit made here never takes them off
  * the Home of the Wave that draws them. With none of those it is what
  * `storedHomeArrangement` gives: null (nothing) for the default.
@@ -122,32 +108,22 @@ export const editStoredHomeArrangement = (
   if (!Array.isArray(record.shown)) return plain;
   // A section this Wave skips is kept as a newer Wave's would be: in its place, untouched.
   const sectionId = (id: string): string | null => {
+    const current = HOME_SECTIONS.find(({ id: section }) => section === id)?.id;
+    if (current !== undefined) return skip.includes(current) ? null : current;
     const known = storedHomeSectionId(id);
     return known !== null && skip.includes(known) ? null : known;
   };
-  const discover = isRecord(record.discover) ? record.discover : {};
   const shown = strings(record.shown);
   const hidden = unknownOf(strings(record.hidden), sectionId);
-  const rows = Array.isArray(discover.shown) ? strings(discover.shown) : [];
-  const hiddenRows = unknownOf(strings(discover.hidden), rowId);
   const others = without(record, ["shown", "hidden", "discover"]);
-  const otherRowFields = without(discover, ["shown", "hidden"]);
   const nothingUnknown =
     unknownOf(shown, sectionId).length === 0 &&
     hidden.length === 0 &&
-    unknownOf(rows, rowId).length === 0 &&
-    hiddenRows.length === 0 &&
-    Object.keys(others).length === 0 &&
-    Object.keys(otherRowFields).length === 0;
+    Object.keys(others).length === 0;
   if (nothingUnknown) return plain;
   return JSON.stringify({
     ...others,
     shown: withUnknown(shown, arrangement.sections, sectionId),
     hidden: [...hiddenHomeSections(arrangement, skip), ...hidden],
-    discover: {
-      ...otherRowFields,
-      shown: withUnknown(rows, arrangement.discoverRows, rowId),
-      hidden: [...hiddenDiscoverRows(arrangement), ...hiddenRows],
-    },
   });
 };

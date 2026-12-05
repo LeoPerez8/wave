@@ -1,11 +1,10 @@
 import { en, type Catalogue } from "./catalogueEn.ts";
 import { finishSteps, indexSteps, sortSteps } from "./buildSteps.ts";
 /**
- * How much of each mix is new music (docs/spec.md, "Artist mixes"): a level
- * from 1 (20% new songs, the rest familiar) to 5 (all new). A build stores
- * each mix's new songs (enough for level 5) and its familiar share; the
- * level only re-blends what's stored, so changing it needs no network and no
- * rebuild.
+ * How much of each mix is new music (docs/spec.md, "Artist mixes"): six
+ * levels from 0% new (all familiar) to 100% new. A build stores each mix's
+ * new songs and enough familiar songs to fill at 0%; the level only
+ * re-blends what's stored, so changing it needs no network or rebuild.
  */
 
 import type {
@@ -34,7 +33,7 @@ import type { MixedSong, YtAlbumSong } from "./ytDiscover.ts";
 import { NO_DISLIKES, withoutDisliked, type DislikedSongs, type SongIdentity } from "./dislikes.ts";
 
 /** How much of each mix is new: 1 = 20% new songs, up to 5 = all new. */
-export type DiscoverMixLevel = 1 | 2 | 3 | 4 | 5;
+export type DiscoverMixLevel = 0 | 1 | 2 | 3 | 4 | 5;
 
 /**
  * A song of a mix as it plays: one of the Library's, or one that streams: a
@@ -136,13 +135,17 @@ const LEVELS = 5;
 /** The level of a fresh install. */
 export const DEFAULT_DISCOVER_MIX_LEVEL: DiscoverMixLevel = 3;
 
+/** A level as the New music slider reads it: six steps, including no new songs. */
+export const discoverLevelStep = (value: number): DiscoverMixLevel =>
+  Math.max(0, Math.min(5, Math.round(value))) as DiscoverMixLevel;
+
 /** The levels Discover's New music slider offers, from mostly familiar to all new. */
 export const DISCOVER_MIX_LEVELS: readonly {
   readonly level: DiscoverMixLevel;
   readonly label: string;
   /** How much of what Discover plays is new at it ("60% new"). */
   readonly share: string;
-}[] = ([1, 2, 3, 4, 5] as const).map((level) => ({
+}[] = ([0, 1, 2, 3, 4, 5] as const).map((level) => ({
   level,
   label: en.discover.levels[level],
   share: en.discover.newShare((level * 100) / LEVELS),
@@ -169,7 +172,7 @@ export const readDiscoverMixLevel = (stored: string | null): DiscoverMixLevel =>
  * a new song: each place is new while the new songs so far are behind their
  * share of the places so far.
  */
-const interleave = <A, B>(fresh: readonly A[], familiar: readonly B[]): (A | B)[] => {
+export const interleave = <A, B>(fresh: readonly A[], familiar: readonly B[]): (A | B)[] => {
   const total = fresh.length + familiar.length;
   const newBy = (places: number): number => Math.ceil((places * fresh.length) / total);
   const songs: (A | B)[] = [];
@@ -259,7 +262,7 @@ export interface DiscoverMixPoolSources<L extends DiscoverLibrarySong> {
  * played and then the newest first; then the non-D songs the owner knows
  * (streamed or in a playlist) by its seed artists, the most streamed and
  * then the newest first. Never a song twice or one an earlier mix's share
- * has ([taken]); as many as level 1 takes at most.
+ * has ([taken]); enough for a fully familiar mix at 0% new.
  */
 export const discoverMixFamiliarPool = <L extends DiscoverLibrarySong>(
   seed: DiscoverMixSeed,
@@ -278,7 +281,7 @@ export function* discoverMixFamiliarPoolSteps<L extends DiscoverLibrarySong>(
     index: given,
   }: DiscoverMixPoolSources<L>,
 ): Generator<void, DiscoverMixFamiliarSong[]> {
-  const most = length - Math.round(length / LEVELS);
+  const most = length;
   const kept = given ?? library.pool?.index ?? undefined;
   // A Genre mix reads only the plays: it makes no index of the songs by artist.
   const index =

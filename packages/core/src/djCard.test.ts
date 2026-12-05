@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { djAlbumTile, djArtistTile, djCardArtists, djGenreTile, type DjTile } from "./index.ts";
+import {
+  djAlbumTile,
+  djArtistTile,
+  djCardArtists,
+  djCardSelection,
+  djGenreTile,
+  type DjTile,
+} from "./index.ts";
 
 const artist = (name: string): DjTile => {
   const made = djArtistTile(name);
@@ -75,5 +82,32 @@ describe("djCardArtists", () => {
         ["Joji", null],
       ],
     );
+  });
+});
+
+describe("djCardSelection", () => {
+  test("keeps the selected names in order and counts the rest, including albums and families", () => {
+    const album = djAlbumTile({ title: "Blonde", artist: "Frank Ocean" });
+    const genre = djGenreTile("Rock");
+    assert.ok(album && genre);
+
+    assert.deepEqual(djCardSelection([artist("Deftones"), album, genre, artist("SZA")], 3), {
+      names: ["Deftones", "Blonde", "Rock"],
+      more: 1,
+    });
+  });
+
+  test("shows every selected name when the line can hold them", () => {
+    assert.deepEqual(djCardSelection([artist("Deftones"), artist("SZA")]), {
+      names: ["Deftones", "SZA"],
+      more: 0,
+    });
+  });
+
+  test("can leave every selected name to the count when none fit the line", () => {
+    assert.deepEqual(djCardSelection([artist("A very long artist name")], 0), {
+      names: [],
+      more: 1,
+    });
   });
 });
