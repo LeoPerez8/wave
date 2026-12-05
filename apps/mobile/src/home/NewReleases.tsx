@@ -6,6 +6,7 @@ import { useState } from "react";
 import { View } from "react-native";
 import {
   homeCardsShown,
+  ICON,
   RADIUS,
   releaseCaptionLine,
   releaseDateLine,
@@ -268,8 +269,9 @@ function PlayReleases({ title, cards }: { title: string; cards: readonly FollowR
     <IconButton
       icon={IconPlayerPlay}
       label={strings.newReleases.playSection(title)}
-      size={16}
-      hitSlop={16}
+      size={CELL * 2}
+      iconSize={ICON.small.size}
+      hitSlop={CELL * 2}
       busy={busy}
       onPress={play}
     />
