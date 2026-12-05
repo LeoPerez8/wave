@@ -149,7 +149,11 @@ describe("Artist variety in a DJ session", () => {
   test("Wide reaches some artists two hops out, fewer than High", () => {
     const far = Array.from({ length: 10 }, (_, i) => `Far ${i}`);
     const wideGraph = graphOf({ Picked: ["Near A"], "Near A": far });
-    const candidates = far.flatMap((artist) => [songBy("Picked"), songBy("Near A"), songBy(artist)]);
+    const candidates = far.flatMap((artist) => [
+      songBy("Picked"),
+      songBy("Near A"),
+      songBy(artist),
+    ]);
     const twoHops = (variety: DjSettings["variety"]) =>
       batchArtists(variety, candidates, wideGraph).filter((artist) => far.includes(artist)).length;
     assert.equal(twoHops("medium"), 0);

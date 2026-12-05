@@ -2,7 +2,7 @@
  * Artist variety (docs/spec.md, DJ): who a batch of a DJ session may hold,
  * by how far their artists are from the selected ones in the artist graph.
  */
-import { artistNeighbourhood, type ArtistGraph } from "./artistGraph.ts";
+import { artistNeighbourhoodSteps, type ArtistGraph } from "./artistGraph.ts";
 import { djRadioSongAllowed } from "./dj.ts";
 import { djMoodTurnsSteps, type DjMoodFit } from "./djMood.ts";
 import type { DjMood, DjVariety } from "./djSettings.ts";
@@ -55,16 +55,23 @@ export const djArtistHops = (
 export const artistHopsFrom = (
   seeds: readonly string[],
   graph: ArtistGraph | null,
-): ((artists: readonly string[]) => number) => {
+): ((artists: readonly string[]) => number) => finishSteps(artistHopsFromSteps(seeds, graph));
+
+/** `artistHopsFrom`, a step per edge the walk follows and per artist it reaches. */
+export function* artistHopsFromSteps(
+  seeds: readonly string[],
+  graph: ArtistGraph | null,
+): Generator<void, (artists: readonly string[]) => number> {
   const hops = new Map<string, number>();
   for (const name of seeds) hops.set(magicArtistKey(name), 0);
   if (graph !== null)
-    for (const neighbour of artistNeighbourhood(graph, seeds)) {
+    for (const neighbour of yield* artistNeighbourhoodSteps(graph, seeds)) {
+      yield;
       const key = magicArtistKey(neighbour.name);
       if (!hops.has(key)) hops.set(key, neighbour.hops);
     }
   return (artists) => Math.min(OUTSIDE, ...artists.map((artist) => hops.get(artist) ?? OUTSIDE));
-};
+}
 
 /**
  * The candidates a batch of [session] may hold, each pool in its ranked
@@ -181,7 +188,7 @@ function* varietySteps<S extends RankedRadioSong>(
   held: Set<string>,
 ): Generator<void, DjCandidatePools<S>> {
   if (session.dj === undefined) return pools;
-  const hopsOf = djArtistHops(session, graph);
+  const hopsOf = yield* artistHopsFromSteps(session.radioArtists, graph);
   const eligible = yield* magicRadioEligibleSteps(session, [...pools.seed, ...pools.liked]);
   const extras = new Set(yield* magicLearnedExtrasSteps(pools.seed, pools.liked));
   const reach = REACH[session.dj.variety];
