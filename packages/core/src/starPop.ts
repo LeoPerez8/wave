@@ -1,12 +1,11 @@
 /**
  * When Now Playing's favorite star pops (docs/spec.md, Mini player and Now
- * Playing): it fills with a short pop when a tap on it or a double-tap on
- * the cover favorites the song, so the change registers where the state
- * lives. A song that loads as a favorite, or a star emptied, doesn't pop.
+ * Playing): it fills with a short pop when a tap on it favorites the song,
+ * so the change registers where the state lives. A song that loads as a favorite, or a star emptied, doesn't pop.
  */
 
 export interface StarPop {
-  /** A tap on the empty star or a double-tap on the cover asked to fill [song]'s star. */
+  /** A tap on the empty star asked to fill [song]'s star. */
   readonly ask: (song: string) => void;
   /**
    * The star shows [song], [filled] or not; says whether it pops now: the
