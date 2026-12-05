@@ -2988,13 +2988,8 @@ export type { StarPop } from "./starPop.ts";
 export { playingStarSubject } from "./playingStar.ts";
 export type { PlayingStarAnswer, PlayingStarSubject } from "./playingStar.ts";
 export { discoverLevelLabel } from "./discoverMixLevels.ts";
-export {
-  DISCOVER_ROWS,
-  discoverRowTitle,
-  hiddenDiscoverRows,
-  discoverMixRowsToBuild,
-} from "./homeSections.ts";
-export type { DiscoverRowId, DiscoverRowEdit, MixRowId } from "./homeSections.ts";
+export { DISCOVER_ROWS, discoverRowTitle, discoverMixRowsToBuild } from "./homeSections.ts";
+export type { DiscoverRowId, MixRowId } from "./homeSections.ts";
 export {
   appLyricsTranslationTarget,
   lyricsTranslationKey,

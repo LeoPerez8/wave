@@ -19,6 +19,7 @@ export const homeMixBuildsDue = (
   rows
     .filter(
       (row) =>
+        row.id !== "genre-mixes" &&
         (at.discover === undefined ||
           discoverMixRowsToBuild(at.discover.rows, at.discover).includes(row.id)) &&
         !row.building &&

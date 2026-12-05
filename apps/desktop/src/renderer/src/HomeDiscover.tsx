@@ -1,11 +1,10 @@
 /**
- * Home's Discover section (docs/spec.md, Editable Home; story 74): one header with the icon that
- * opens Discover's settings, then its rows in the owner's order (Core's `parseHomeArrangement`,
- * read by main), each under its label: the Magic Queue's songs, Artist mixes and Genre mixes as
- * tiles. A row with nothing to show isn't drawn and a mix row shows still tiles while its first
- * mixes build. With YT Music off or offline the section is gone, with no error.
+ * One of Home's independent Magic Queue and Artist mixes sections (docs/spec.md, Editable Home;
+ * story 74). Each keeps its title and opens Adjust recommendations from its header. A section with
+ * nothing to show isn't drawn; Artist mixes shows still tiles while its first mixes build. With
+ * YT Music off or offline the section is gone, with no error.
  */
-import type { DiscoverRowId, MixRowId } from "@wave/core";
+import type { MixRowId } from "@wave/core";
 import { useState } from "react";
 
 import type { DiscoverMixesView } from "../../shared/ytPages.ts";
@@ -72,11 +71,11 @@ function MixRow({
 
 /** Mounted only with YT Music on: Home leaves it out otherwise. */
 export function HomeDiscover({
-  rows,
+  row,
   run,
   onMix,
 }: {
-  readonly rows: readonly DiscoverRowId[];
+  readonly row: "magic-queue" | "artist-mixes";
   readonly run: Run;
   /** Opens mix [id]'s page. */
   readonly onMix: (id: string) => void;
@@ -86,32 +85,28 @@ export function HomeDiscover({
   const mixes = useMixes(revision, online);
   const picks = useMagicQueuePicks();
   if (!online) return null;
-  const shown = rows.filter((row) =>
+  const shown =
     row === "magic-queue"
       ? picks.length > 0
-      : mixes === undefined || mixes.mixes.some((mix) => mix.row === row),
-  );
-  if (shown.length === 0) return null;
+      : mixes === undefined || mixes.mixes.some((mix) => mix.row === row);
+  if (!shown) return null;
   return (
-    <section className="home-discover-section" aria-label={text.home.sections.discover}>
+    <section className="home-discover-section" aria-label={text.discover.rows[row]}>
       <header className="home-discover-header">
-        <h2>{text.home.sections.discover}</h2>
+        <h2>{text.discover.rows[row]}</h2>
         <DiscoverSettingsButton onChanged={() => setRevision((value) => value + 1)} />
       </header>
-      {shown.map((row) =>
-        row === "magic-queue" ? (
-          <MagicQueueRow key={row} picks={picks} run={run} nested />
-        ) : mixes === undefined ? (
-          <MixRowSkeleton key={row} row={row} />
-        ) : (
-          <MixRow
-            key={row}
-            row={row}
-            mixes={mixes.mixes.filter((mix) => mix.row === row)}
-            run={run}
-            onMix={onMix}
-          />
-        ),
+      {row === "magic-queue" ? (
+        <MagicQueueRow picks={picks} run={run} />
+      ) : mixes === undefined ? (
+        <MixRowSkeleton row={row} />
+      ) : (
+        <MixRow
+          row={row}
+          mixes={mixes.mixes.filter((mix) => mix.row === row)}
+          run={run}
+          onMix={onMix}
+        />
       )}
     </section>
   );

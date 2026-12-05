@@ -1,14 +1,12 @@
 /**
  * Home's editor (docs/spec.md, Editable Home): the sections Home shows, in order, each with
- * Move Up, Move Down and Remove, Discover's rows under Discover, then the sections it doesn't
- * show, each with Add. A row can also be dragged to its place. Every change is one
+ * Move Up, Move Down and Remove, then the sections it doesn't show, each with Add.
+ * Each section, including Magic Queue and Artist mixes, moves independently. Every change is one
  * `wave.home.edit` call, which main checks and applies to the synced arrangement by Core's
  * rules, so Home and the phone follow at once.
  */
 import {
-  discoverRowTitle,
   editHomeArrangement,
-  hiddenDiscoverRows,
   hiddenHomeSections,
   homeSectionTitle,
   type HomeArrangement,
@@ -110,7 +108,7 @@ function ArrangementList<Id extends string>({
         setOver(undefined);
       }}
       onDragOver={(event) => {
-        // A row dragged in another list (Discover's rows over Home's sections) isn't taken here.
+        // A row dragged from another list is handled by that list alone.
         if (dragging === undefined) return;
         event.preventDefault();
         event.stopPropagation();
@@ -282,20 +280,6 @@ export function HomeEditor({
         place={text.arrangement.home}
         hiddenHeading={text.home.notOnHome}
         edit={edit}
-        nested={(id) =>
-          id === "discover" ? (
-            <ArrangementList
-              name="row"
-              label={text.home.sections.discover}
-              shown={arrangement.discoverRows}
-              hidden={hiddenDiscoverRows(arrangement)}
-              title={(row) => discoverRowTitle(row, text)}
-              place={text.arrangement.discover}
-              canRemove={arrangement.discoverRows.length > 1}
-              edit={(discover, next) => edit({ discover }, next)}
-            />
-          ) : null
-        }
       />
     </div>
   );

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { homeMixBuildsDue, discoverMixRowsToBuild } from "./index.ts";
 
-test("a Home visit builds both due mix rows together", () => {
+test("a Home visit builds due Artist mixes without scheduling Genre mixes", () => {
   assert.deepEqual(
     homeMixBuildsDue(
       [
@@ -11,7 +11,7 @@ test("a Home visit builds both due mix rows together", () => {
       ],
       { now: new Date(2026, 9, 23, 12).getTime(), played: true },
     ),
-    ["artist-mixes", "genre-mixes"],
+    ["artist-mixes"],
   );
 });
 
@@ -53,7 +53,7 @@ test("Artist mixes seeded from the chart alone are due once the Library can seed
   ]);
 });
 
-test("removed mix rows do not build, including after the first counted plays", () => {
+test("mix rows can be requested explicitly; Home's catalogue omits Genre mixes", () => {
   assert.deepEqual(discoverMixRowsToBuild(["magic-queue", "genre-mixes"], { empty: false }), [
     "genre-mixes",
   ]);
@@ -71,36 +71,26 @@ test("an empty Library still builds chart Artist mixes for the shown Magic Queue
   assert.deepEqual(discoverMixRowsToBuild(["genre-mixes"], { empty: true }), ["genre-mixes"]);
 });
 
-test("daily and first-play scheduling skips removed rows and resumes on add-back", () => {
+test("cold start, first play and day change schedule Artist mixes without Genre mixes", () => {
   const now = new Date(2026, 9, 23, 12).getTime();
-  const saved = { builtAt: now - 1000, playSeeds: false };
   const rows = [
-    { id: "artist-mixes" as const, saved, building: false, retryAt: null },
-    { id: "genre-mixes" as const, saved, building: false, retryAt: null },
+    { id: "artist-mixes" as const, saved: null, building: false, retryAt: null },
+    { id: "genre-mixes" as const, saved: null, building: false, retryAt: null },
   ];
-  for (const played of [false, true]) {
-    assert.deepEqual(
-      homeMixBuildsDue(rows, {
-        now: now + 86_400_000,
-        played,
-        discover: { rows: ["magic-queue"], empty: false },
-      }),
-      [],
-    );
-  }
+  assert.deepEqual(homeMixBuildsDue(rows, { now, played: false }), ["artist-mixes"]);
   assert.deepEqual(
     homeMixBuildsDue(rows, {
-      now,
+      now: now + 86_400_000,
       played: true,
-      discover: { rows: ["magic-queue", "genre-mixes"], empty: false },
+      discover: { rows: ["magic-queue", "artist-mixes", "genre-mixes"], empty: false },
     }),
-    ["genre-mixes"],
+    ["artist-mixes"],
   );
   assert.deepEqual(
-    homeMixBuildsDue(rows, {
-      now,
-      played: false,
-      discover: { rows: ["artist-mixes", "genre-mixes"], empty: false },
+    homeMixBuildsDue([{ id: "genre-mixes", saved: null, building: false, retryAt: null }], {
+      now: now + 2 * 86_400_000,
+      played: true,
+      discover: { rows: ["genre-mixes"], empty: false },
     }),
     [],
   );
