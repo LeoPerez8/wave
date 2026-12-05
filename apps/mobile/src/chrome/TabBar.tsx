@@ -23,6 +23,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { grid } from "@/catalog/grid";
 import { Text } from "@/components/Text";
 import { Glass } from "@/glass/Glass";
+import { router } from "@/lib/timingRouter";
 import { useLocalisation } from "@/localisation/localisation";
 import { Press } from "@/motion/Press";
 import { useRenderCount } from "@/perf/perf";
@@ -33,6 +34,7 @@ import { useThemeColor } from "@/theme/useThemeColor";
 
 import { BACKDROP, chrome } from "./chrome";
 import { OnFloatingChrome } from "./onFloatingChrome";
+import { openTabBarCard } from "./TabBarCard";
 import { openTabBarEditor } from "./TabBarEditor";
 import { TAB_SCREENS } from "./tabScreens";
 import { tabLook } from "./tabs";
@@ -103,7 +105,8 @@ type TabFaceProps = Required<Pick<TabProps, "showLabel">> &
 
 /**
  * A tab as drawn: teal when it's the current tab, graphite otherwise. A long
- * press opens the tab bar's editor.
+ * press opens the tab card (Settings, Version History, Edit tab bar; #1800); Settings › Layout's
+ * request still opens the bar's editor here.
  *
  * Under `ui-switch` (#1601) both faces are drawn, stacked, and their opacity follows the tab the
  * UI thread shows (`seenTab`), so the highlight moves in the frame after the lift; a tap the
@@ -139,10 +142,16 @@ const TabFace = memo(function TabFace({
       accessibilityLabel={label}
       accessibilityHint={strings.tabBar.editHint}
       accessibilityState={{ selected: focused }}
-      accessibilityActions={[{ name: "editTabBar", label: strings.tabBar.edit }]}
+      accessibilityActions={[
+        { name: "settings", label: strings.settings.settings },
+        { name: "versionHistory", label: strings.settings.pages.versionHistory },
+        { name: "editTabBar", label: strings.tabBar.edit },
+      ]}
       menuRequestId="layout-tab-bar"
       onMenuRequest={openTabBarEditor}
       onAccessibilityAction={({ nativeEvent: { actionName } }) => {
+        if (actionName === "settings") router.push("/settings");
+        if (actionName === "versionHistory") router.push("/settings/version-history");
         if (actionName === "editTabBar") openTabBarEditor();
       }}
       onPress={(event) => {
@@ -156,7 +165,7 @@ const TabFace = memo(function TabFace({
           UI_SWITCH && uiSwitchingNow() && uiTapsAhead(),
         );
       }}
-      onLongPress={openTabBarEditor}
+      onLongPress={openTabBarCard}
       haptic="selection"
       depth={0.1}
       className="flex-1 items-center justify-center"

@@ -693,18 +693,19 @@ const refresh = (played: boolean, onlyEmpty = false): void => {
 /** The toast after a refresh saved new mixes; its Undo puts the previous ones back. */
 
 /**
- * Builds [id]'s mixes again now, for new ones (the owner pulled its
- * carousel past its start): only that section, whether or not a build is
+ * Builds [id]'s mixes again now, for new ones (the owner tapped its refresh
+ * or Try again, or pulled Home down): only that section, whether or not a build is
  * due, its new mixes avoiding the seeds and new songs it showed today where
  * others are left (Core's `mixRefreshAvoid`). Does nothing while the
  * section builds. Its saved mixes stay, "Updating…" in the header, until
  * the new ones are saved and crossfade in, counting as the section's build
- * for the day; a "New mixes" toast then offers Undo, which puts the
+ * for the day; a "New mixes" toast then offers Undo (no toast when [toast]
+ * is false, as for Home's pull), which puts the
  * previous set back while the toast shows. A refresh that makes no mixes
  * keeps the current mixes and says so. Mixes reuse fresh radios or
  * read their first pages with an eight-second network deadline.
  */
-export const refreshMixes = (id: MixSectionId): void => {
+export const refreshMixes = (id: MixSectionId, toast = true): void => {
   const mixSection = SECTIONS[id];
   if (!buildableRows().includes(id) || mixSection.building.get()) return;
   const { saved, shown, building } = mixSection;
@@ -728,7 +729,8 @@ export const refreshMixes = (id: MixSectionId): void => {
       mixSection.nothingToBuildFrom.set(false);
       saveBuilt(id, built);
       shown.set(mixesShown(memory, built, Date.now()));
-      if (previous === null || (id === "genre-mixes" && previous.mixes.length === 0)) return;
+      if (!toast || previous === null || (id === "genre-mixes" && previous.mixes.length === 0))
+        return;
       const { strings } = currentLocalisation();
       void showToast(strings.discover.newMixes, {
         label: strings.discover.undo,

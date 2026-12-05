@@ -6,6 +6,11 @@ export const appUpdatesEn = {
   installNow: "Install Now",
   downloading: (percent: number): string => `Downloading the update, ${percent}%`,
   upToDate: "Wave is up to date",
+  /** The tab card's button that checks now, and Version History's strip while a check runs. */
+  checkForUpdates: "Check for updates",
+  checking: "Checking for updates…",
+  /** Version History's strip while an update waits for Install Now. */
+  updateReady: "Update ready",
   bundleOnItsWay: "An update is on its way. It applies once Wave is in the background.",
   checkFailed: "Couldn't check for updates",
   downloadFailed: "Couldn't download the update",

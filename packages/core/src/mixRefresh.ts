@@ -1,14 +1,13 @@
 import { sortSteps } from "./buildSteps.ts";
 import { en, type Catalogue } from "./catalogueEn.ts";
 /**
- * Pulling a mixes carousel sideways for new mixes (docs/spec.md, "Artist
- * mixes", "Genre mixes"): a refresh rebuilds the pulled section at once, and
+ * Refreshing a mixes row for new mixes (docs/spec.md, "Artist mixes",
+ * "Genre mixes"): a refresh rebuilds the section at once, and
  * its new mixes try to be different from what the section showed today.
  * Core remembers the sets a section showed today (`mixesShown`), turns them
  * into what a refresh avoids (`mixRefreshAvoid`: seeds, seed artists and new
  * songs, the least recently shown coming back first when nothing else is
- * left), says how far a pull has gone (`mixPull`) and what Undo puts back
- * (`undoneMixRefresh`). The seeds a refresh picks are `artistMixSeeds`' and
+ * left) and says what Undo puts back (`undoneMixRefresh`). The seeds a refresh picks are `artistMixSeeds`' and
  * `genreMixSeeds`', given the avoid-list.
  */
 
@@ -121,60 +120,6 @@ const readShownMixes = (value: unknown): ShownMixes[] => {
 export const parseMixesShown = (stored: string | null): ShownMixes[] => {
   const { sets } = readStoredRecord(stored);
   return Array.isArray(sets) ? sets.flatMap(readShownMixes) : [];
-};
-
-/** How far a finger pulls a mixes carousel past its start before a release refreshes it, in dp. */
-export const MIX_PULL_THRESHOLD = 72;
-
-/** The finger travel over which the row's give halves, in dp: the further, the stiffer. */
-const PULL_GIVE = 120;
-
-/** Where a pull of a mixes carousel stands. */
-export interface MixPull {
-  /** How far the row moves right, in dp: less than the finger, more slowly the further it goes. */
-  readonly offset: number;
-  /** How near a release is to refreshing, from 0 to 1: the refresh arrow's show. */
-  readonly progress: number;
-  /** A release now refreshes the section (the arrow has turned into a spinner). */
-  readonly armed: boolean;
-}
-
-/**
- * A pull of a mixes carousel by [drag] dp past its start (rightwards, the
- * "wrong" way), the row giving [give] times as far as Wave's own rubber band
- * (the bounce amount's `bounceScale`: 0 holds the row still, 1.2 gives a
- * little more). How near it is to refreshing, and whether a release does, go
- * by the finger's travel alone, so the threshold is the same at every amount.
- * Runs on the UI thread while the finger moves.
- */
-export const mixPull = (drag: number, give = 1): MixPull => {
-  "worklet";
-  const pulled = Math.max(0, drag);
-  const scale = give > 0 ? give : 0;
-  return {
-    // Never further than the finger: more give tracks it for longer before resisting.
-    offset: Math.min(pulled, (scale * pulled) / (1 + pulled / PULL_GIVE)),
-    progress: Math.min(1, pulled / MIX_PULL_THRESHOLD),
-    armed: pulled >= MIX_PULL_THRESHOLD,
-  };
-};
-
-/**
- * The finger travel, in dp, over which a drag on a mixes carousel is told
- * apart: rightwards first, it's a pull; up or down first, it's Home's scroll.
- * It must stay under Android's touch slop (8 dp), where Home's scroll view and
- * the row's own scrolling claim the touch, so the pull is decided before them.
- */
-export const MIX_PULL_SLOP = 6;
-
-/**
- * Whether a pull can start on a mixes carousel scrolled [scrollX] dp along:
- * only at its start (an overscroll reads as the start). A row scrolled along
- * takes a rightward drag as its own scroll back.
- */
-export const mixPullCanStart = (scrollX: number): boolean => {
-  "worklet";
-  return scrollX <= 0.5;
 };
 
 /**

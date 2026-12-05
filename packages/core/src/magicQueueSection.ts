@@ -2,9 +2,9 @@
  * Home's Magic Queue section (docs/spec.md, Magic Queue): nine of the
  * Library's songs to start a Magic Queue from with one tap, picked at random
  * but leaning on the taste profile (favorites and most played likelier,
- * songs the owner skips less likely). A new list each day; pulling the
- * carousel past its start brings another, avoiding the songs it showed
- * today where others are left, with Undo.
+ * songs the owner skips less likely). A new list each day; a refresh
+ * brings another, avoiding the songs it showed today where others are
+ * left, with Undo.
  */
 
 import { localDay } from "./discoverMixes.ts";
@@ -142,7 +142,7 @@ export const magicQueuePicks = (
 };
 
 /**
- * What the section shows after a pull past its start at [now]: another list,
+ * What the section shows after a refresh at [now]: another list,
  * of songs it didn't show today first, those it did coming back only once
  * no others are left. [saved] is what it showed (`magicQueuePicks`).
  */

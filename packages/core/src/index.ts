@@ -566,6 +566,18 @@ export {
   storedKnownRecaps,
 } from "./homeRecap.ts";
 export { homeMenu } from "./homeMenu.ts";
+export {
+  tabBarMenu,
+  tabCardUpdateMark,
+  tabCardVersionLine,
+  versionHistoryStrip,
+} from "./tabBarMenu.ts";
+export type {
+  TabBarMenuEntry,
+  TabBarMenuId,
+  TabCardUpdateMark,
+  VersionHistoryStrip,
+} from "./tabBarMenu.ts";
 export type { HomeMenuEntry, HomeMenuId } from "./homeMenu.ts";
 export type { HomeRecap, HomeRecapInput } from "./homeRecap.ts";
 export {
@@ -2721,17 +2733,14 @@ export { libraryLyrics, libraryLyricsSong } from "./libraryLyrics.ts";
 export type { LibraryLyrics, LibraryLyricsState, LibraryLyricsTrack } from "./libraryLyrics.ts";
 export type { SyncedStarDownloads } from "./starDownloads.ts";
 export {
-  MIX_PULL_THRESHOLD,
   mixesShown,
-  mixPull,
   mixRefreshAvoid,
   mixRefreshWaitNotice,
   parseMixesShown,
   storedMixesShown,
   undoneMixRefresh,
 } from "./mixRefresh.ts";
-export type { MixPull, MixRefreshAvoid, ShownMixes } from "./mixRefresh.ts";
-export { MIX_PULL_SLOP, mixPullCanStart } from "./mixRefresh.ts";
+export type { MixRefreshAvoid, ShownMixes } from "./mixRefresh.ts";
 export { searchRoomAt } from "./searchAllowance.ts";
 export { mixKnownSongs } from "./mixKnownSongs.ts";
 export type {

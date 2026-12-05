@@ -7,6 +7,9 @@ export const appUpdatesPtBr: typeof appUpdatesEn = {
   installNow: "Instalar agora",
   downloading: (percent) => `Baixando a atualização, ${percent}%`,
   upToDate: "O Wave está atualizado",
+  checkForUpdates: "Procurar atualizações",
+  checking: "Procurando atualizações…",
+  updateReady: "Atualização pronta",
   bundleOnItsWay:
     "Uma atualização está a caminho. Ela é aplicada quando o Wave ficar em segundo plano.",
   checkFailed: "Não foi possível verificar atualizações",
