@@ -15,7 +15,7 @@ import { LargeTitleScreen } from "@/components/LargeTitleScreen";
 import { StagedSections } from "@/components/StagedSections";
 import { Text } from "@/components/Text";
 import { useHomeArrangement, homeTitleLongPress } from "@/home/homeArrangement";
-import { HomeSection } from "@/home/HomeSection";
+import { HomeDiscoverRowsProvider, HomeSection } from "@/home/HomeSection";
 import { useHomeScreenContent } from "@/home/homeContent";
 import {
   homeItemEstimate,
@@ -120,7 +120,7 @@ function HomeContent({
   const shown = homeItems(arrangement, { nothingPlayed });
 
   return (
-    <>
+    <HomeDiscoverRowsProvider home={home}>
       {empty && (
         <>
           <EmptyState
@@ -180,6 +180,6 @@ function HomeContent({
           )}
         </>
       )}
-    </>
+    </HomeDiscoverRowsProvider>
   );
 }
