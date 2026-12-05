@@ -30,6 +30,8 @@ export const SYNC_LIMITS = {
   maxNotifiedShows: 50_000,
   maxDismissedSuggestions: 50_000,
   maxDislikes: 50_000,
+  /** Saved Looks, deleted ones counted: a few each, renamed and replaced over the years. */
+  maxLooks: 2_000,
   /** Requests one session may make per minute. */
   maxRequestsPerMinute: 120,
   /**

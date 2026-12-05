@@ -18,6 +18,7 @@ import {
   type PullMembership,
   type SliceResult,
   type SyncPullPage,
+  type SyncLook,
   type SyncPushAnswer,
   type SyncTables,
 } from "@wave/core";
@@ -43,6 +44,7 @@ import {
   selectSyncCursor,
   selectUnpushedPlaylist,
   selectUnpushedSteps,
+  type SyncLookFields,
   type PulledChanges,
   type PushMark,
   type UnpushedRows,
@@ -66,6 +68,19 @@ export interface SyncPreferences {
   readonly apply: (key: string, value: string | null) => void;
 }
 
+export type { SyncLookFields };
+
+/**
+ * The saved Looks (docs/spec.md, Looks), which live outside the store (the key-value store);
+ * the store keeps when each changed (`stampLook`).
+ */
+export interface SyncLooks {
+  /** The saved Look [id] as this phone keeps it (null: not kept). */
+  readonly look: (id: string) => SyncLookFields | null;
+  /** Applies Looks from the account, a tombstone deleting: kept at once, not stamped as changes made here. */
+  readonly apply: (looks: readonly SyncLook[]) => void;
+}
+
 export interface SyncCycleInput {
   readonly db: LibraryDatabase;
   /** Called after a committed page adds listening, even if a later network request fails. */
@@ -74,6 +89,11 @@ export interface SyncCycleInput {
   readonly splits: CreditSplits;
   readonly transport: SyncTransport;
   readonly preferences: SyncPreferences;
+  /**
+   * The saved Looks, which the phone gives. Absent (the desktop, which has no Looks yet):
+   * none go up, and pulled ones are passed over, the cursor moving on.
+   */
+  readonly looks?: SyncLooks;
   /** The account signed in (its email): the Library is joined with it (`joinAccount`). */
   readonly account: string;
   readonly now: () => number;
@@ -209,6 +229,7 @@ interface Seen {
   dismissedSuggestions: boolean;
   dislikes: boolean;
   preferences: { key: string; value: string | null }[];
+  looks: SyncLook[];
 }
 
 const nothingSeen = (): Seen => ({
@@ -221,6 +242,7 @@ const nothingSeen = (): Seen => ({
   dismissedSuggestions: false,
   dislikes: false,
   preferences: [],
+  looks: [],
 });
 
 const take = (seen: Seen, changes: PulledChanges): void => {
@@ -232,6 +254,7 @@ const take = (seen: Seen, changes: PulledChanges): void => {
   seen.dismissedSuggestions ||= changes.dismissedSuggestions;
   seen.dislikes ||= changes.dislikes;
   seen.preferences.push(...changes.preferences);
+  seen.looks.push(...changes.looks);
 };
 
 /** The account's collaborative playlists as a pull page states them (`applyMembership`). */
@@ -242,7 +265,7 @@ const keepMembership = (input: SyncCycleInput, seen: Seen, membership: PullMembe
 /**
  * Runs the database steps [run] makes in turns (`inTurns`), taking what each of their pieces
  * changed into [seen]. Once they end, or stop part way, the history hears of new listening
- * once and the preferences the account changed are applied.
+ * once and the preferences and Looks the account changed are applied.
  */
 const applying = async (
   input: SyncCycleInput,
@@ -251,6 +274,7 @@ const applying = async (
 ): Promise<void> => {
   let plays = false;
   const preferences: { key: string; value: string | null }[] = [];
+  const looks: SyncLook[] = [];
   try {
     await inTurns(
       input,
@@ -258,11 +282,13 @@ const applying = async (
         take(seen, changes);
         plays ||= changes.plays;
         preferences.push(...changes.preferences);
+        looks.push(...changes.looks);
       }),
     );
   } finally {
     if (plays) input.historyChanged?.();
     for (const { key, value } of preferences) input.preferences.apply(key, value);
+    if (looks.length > 0) input.looks?.apply(looks);
   }
 };
 
@@ -290,8 +316,10 @@ const pullAll = async (input: SyncCycleInput, seen: Seen): Promise<boolean> => {
   for (let round = 0; round < MAX_ROUNDS; round++) {
     const since = encodeURIComponent(selectSyncCursor(db) ?? "0");
     const body = await send(input, "GET", `/v1/pull?since=${since}`, null);
-    const page = readPullPage(body);
-    if (page === null) throw new SyncRequestFailed(200, "not a pull page");
+    const read = readPullPage(body);
+    if (read === null) throw new SyncRequestFailed(200, "not a pull page");
+    // Without Looks, pulled ones are passed over and leave no stamp (docs/spec.md, Looks).
+    const page = input.looks === undefined ? { ...read, looks: [] } : read;
     await applying(input, seen, (applied) => pageSteps(input, seen, body, page, applied));
     pulledAny ||= Object.values(page).some((rows) => Array.isArray(rows) && rows.length > 0);
     if (!page.more) break;
@@ -365,7 +393,7 @@ const pushAll = async (input: SyncCycleInput): Promise<number> => {
   for (let round = 0; round < MAX_ROUNDS; round++) {
     const unpushed = await inTurns(
       input,
-      selectUnpushedSteps(db, READ_AT_ONCE, input.preferences.value),
+      selectUnpushedSteps(db, READ_AT_ONCE, input.preferences.value, input.looks?.look ?? null),
     );
     if (rowCount(unpushed.rows) === 0) break;
     for (const batch of pushBatches(unpushed.rows)) {

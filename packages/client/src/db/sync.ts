@@ -45,6 +45,30 @@ export const stampPreference = (db: LibraryDatabase, key: string, now: number): 
     .run();
 };
 
+/**
+ * Records that this phone saved, renamed, updated ([deleted] false) or deleted the Look [id] at
+ * [now]. The Look itself stays in the key-value store.
+ */
+export const stampLook = (db: LibraryDatabase, id: string, deleted: boolean, now: number): void => {
+  const { lookChanges } = schema;
+  db.insert(lookChanges)
+    .values({ id, changedAt: now, deleted })
+    .onConflictDoUpdate({ target: lookChanges.id, set: { ...stamped(lookChanges, now), deleted } })
+    .run();
+};
+
+/**
+ * Stamps, as saved at [now], the Looks of [ids] that have no stamp yet: ones kept before Looks
+ * synced. A Look stamped already keeps its stamp, so calling it at every start changes nothing.
+ */
+export const stampLooksKept = (db: LibraryDatabase, ids: readonly string[], now: number): void => {
+  if (ids.length === 0) return;
+  db.insert(schema.lookChanges)
+    .values(ids.map((id) => ({ id, changedAt: now, deleted: false })))
+    .onConflictDoNothing()
+    .run();
+};
+
 /** Track ids per statement, well under SQLite's limit on bound values. */
 const CHUNK = 500;
 

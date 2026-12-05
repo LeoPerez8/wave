@@ -1,5 +1,7 @@
 import { startReleaseDates } from "@/library/releaseDates";
+import { readLookRows } from "@wave/core";
 import * as Effect from "effect/Effect";
+import { Storage } from "expo-sqlite/kv-store";
 
 import { Auto } from "@/auto/Auto";
 import { startAutoLyrics } from "@/auto/autoLyrics";
@@ -7,6 +9,7 @@ import { startAutoResponder } from "@/auto/autoResponder";
 import { scheduleFollowCheck } from "@/home/followCheckTask";
 import { afterFirstSettled } from "@/lib/backgroundWork";
 import { onSyncedSettingChange } from "@/lib/persistedSetting";
+import { LOOKS_KEY, onLookChange } from "@/settings/lookChanges";
 import { startBackgroundFill } from "@/library/backgroundFill";
 import { LibraryStore } from "@/library/LibraryStore";
 
@@ -58,6 +61,34 @@ const stampPreference = (key: string): void => {
     .catch((error: unknown) => console.warn("[wave] Couldn't record a preference change", error));
 };
 
+/** Stamps a saved Look the owner saved, changed or deleted, for the Wave account. */
+const stampLookChange = (id: string, deleted: boolean): void => {
+  appRuntime
+    .runPromise(
+      Effect.gen(function* () {
+        const store = yield* LibraryStore;
+        yield* store.stampLook(id, deleted);
+        const sync = yield* WaveSync;
+        yield* sync.changed({ songs: false });
+      }),
+    )
+    .catch((error: unknown) => console.warn("[wave] Couldn't record a Look change", error));
+};
+
+/** Stamps the Looks this phone kept before Looks synced, so the account gets them too. */
+const stampLooksKeptHere = (): void => {
+  const ids = readLookRows(Storage.getItemSync(LOOKS_KEY)).map((look) => look.id);
+  if (ids.length === 0) return;
+  appRuntime
+    .runPromise(
+      Effect.gen(function* () {
+        const store = yield* LibraryStore;
+        yield* store.stampLooksKept(ids);
+      }),
+    )
+    .catch((error: unknown) => console.warn("[wave] Couldn't record the Looks kept", error));
+};
+
 /**
  * Starts the app services that work without UI: the library store, the queue
  * and player sync, playback persistence and play history (one `appRuntime`),
@@ -96,6 +127,9 @@ export const startServices = (by: ServicesStarter): void => {
   applyStreamBuffer();
   applyNormalizeVolume();
   onSyncedSettingChange(stampPreference);
+  onLookChange(stampLookChange);
+  if (by === "app") afterFirstSettled("lookStamps", stampLooksKeptHere);
+  else stampLooksKeptHere();
   startAutoResponder(answerAuto);
   startAutoLyrics();
   startRecognizeTile();

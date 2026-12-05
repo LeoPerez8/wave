@@ -608,6 +608,19 @@ export const preferenceChanges = sqliteTable("preference_changes", {
 });
 
 /**
+ * When each saved Look (by its id) last changed here or on the account, on which phone, and
+ * whether it was deleted: a deleted one stays as a tombstone. The Looks themselves stay in the
+ * key-value store, as the app keeps them.
+ */
+export const lookChanges = sqliteTable("look_changes", {
+  id: text("id").primaryKey(),
+  changedAt: integer("changed_at").notNull(),
+  phoneId: text("phone_id").notNull().$defaultFn(thisPhoneId),
+  deleted: integer("deleted", { mode: "boolean" }).notNull().default(false),
+  ...pushedFlag(),
+});
+
+/**
  * The Wave account's songs as this phone knows them (Core's `SyncSong`, by
  * recording key), the songs it has no Track for included: what was last
  * pulled or pushed, and what this phone's own song with the key was then

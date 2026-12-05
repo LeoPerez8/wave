@@ -71,6 +71,7 @@ const LIMIT_NAMES: Record<Table, string> = {
   notifiedShows: "maxNotifiedShows",
   dismissedSuggestions: "maxDismissedSuggestions",
   dislikes: "maxDislikes",
+  looks: "maxLooks",
 };
 
 export const testSyncService = (

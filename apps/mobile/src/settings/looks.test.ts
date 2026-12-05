@@ -259,3 +259,50 @@ test("Save as New checks the new Look", async () => {
   const look = looks.saveLook("Night");
   assert.equal(looks.checkedLookId(), look.id);
 });
+
+test("saving and deleting a Look tells the Wave account, and a Look from the account doesn't", async () => {
+  const { looks } = await loadLooks(TUNED);
+  const told: [string, boolean][] = [];
+  looks.onLookChange((id, deleted) => told.push([id, deleted]));
+  const night = looks.saveLook("Night");
+  looks.deleteLook(night.id);
+  assert.deepEqual(told, [
+    [night.id, false],
+    [night.id, true],
+  ]);
+
+  const pulled = {
+    id: "look-from-b",
+    changedAt: 5,
+    phoneId: "b",
+    deleted: false as const,
+    name: "Day",
+    snapshot: '{"appearance":"light"}',
+    published: false,
+    updatedAt: 5,
+  };
+  looks.syncedLooks.apply([pulled]);
+  assert.deepEqual(looks.syncedLooks.look("look-from-b"), {
+    name: "Day",
+    snapshot: '{"appearance":"light"}',
+    published: false,
+    updatedAt: 5,
+  });
+  looks.syncedLooks.apply([{ ...pulled, name: "Dawn", changedAt: 6 }]);
+  assert.equal(looks.syncedLooks.look("look-from-b")?.name, "Dawn");
+  looks.syncedLooks.apply([{ id: "look-from-b", changedAt: 7, phoneId: "b", deleted: true }]);
+  assert.equal(looks.syncedLooks.look("look-from-b"), null);
+  assert.deepEqual(told.length, 2);
+});
+
+test("a Look being previewed that the account deletes is cancelled first", async () => {
+  const { looks, Storage, look } = await savedTunedLook();
+  looks.syncedLooks.apply([
+    { ...JSON.parse(JSON.stringify(look)), changedAt: 1, phoneId: "b", deleted: false },
+  ]);
+  looks.previewLook(look);
+  assert.equal(Storage.getItemSync("settings.appearance"), "dark");
+  looks.syncedLooks.apply([{ id: look.id, changedAt: 2, phoneId: "b", deleted: true }]);
+  assert.equal(Storage.getItemSync("settings.appearance"), null);
+  assert.deepEqual(looks.syncedLooks.look(look.id), null);
+});

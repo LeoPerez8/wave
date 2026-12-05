@@ -78,6 +78,8 @@ export interface LibraryLookupSong {
   readonly year: number | null;
   /** Unknown (never checked) counts as missing: Fix Song fills it in from Deezer. */
   readonly explicit: ExplicitFlag;
+  /** Its cover's thumbnail; null without a cover, which Fix Song fills in from Deezer. */
+  readonly thumbPath: string | null;
 }
 
 /** One row of the Songs list. */

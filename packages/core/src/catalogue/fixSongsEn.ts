@@ -9,7 +9,7 @@ const songs = (n: number): string =>
 const listed = (items: readonly string[]): string =>
   items.length <= 1 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
 
-const EVERYTHING = "lyrics, a genre, a track number, a year and an explicit flag";
+const EVERYTHING = "lyrics, a genre, a track number, a year, an explicit flag and a cover";
 
 /**
  * Fix Song and Fix Songs on the whole Library: progress, the summary
@@ -25,6 +25,7 @@ export const fixSongsEn = {
     trackNumber: "track number",
     year: "year",
     explicit: "explicit flag",
+    cover: "cover",
   },
   lookupFailed: (title: string) => `Couldn't look up “${title}”`,
   lookupFailedMessage: "LRCLIB or Deezer couldn't be reached. The file wasn't changed.",
