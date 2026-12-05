@@ -33,6 +33,9 @@ export const looksPtBr: typeof looksEn = {
   publishRefused: (max: number) => `Não publicado: você já tem ${max} visuais publicados.`,
   communityLooks: "Visuais da comunidade",
   seeAll: "Ver tudo",
+  gallerySort: "Ordenar visuais da comunidade",
+  popular: "Populares",
+  newest: "Novos",
   by: (author: string) => `De ${author}`,
   communityLook: (name: string, author: string | null) =>
     author === null ? `Visual, ${name}` : `Visual, ${name}, de ${author}`,

@@ -49,4 +49,8 @@ export const looksEn = {
   loadMore: "Load More",
   retry: "Try Again",
   loading: "Loading…",
+  /** Community Looks' sort: by how many people applied each, or newest first. */
+  gallerySort: "Sort Community Looks",
+  popular: "Popular",
+  newest: "New",
 };

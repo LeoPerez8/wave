@@ -210,8 +210,19 @@ function LookCard({
   );
 }
 
-/** A Look someone published: its mini screen, its name, and its author's photo and name. A tap previews it. */
-export function CommunityLookCard({ look, previewed }: { look: GalleryLook; previewed: boolean }) {
+/**
+ * A Look someone published: its mini screen, its name, and its author's photo and name. A tap
+ * previews it. [checked]: the applied Look, still matching.
+ */
+export function CommunityLookCard({
+  look,
+  previewed,
+  checked,
+}: {
+  look: GalleryLook;
+  previewed: boolean;
+  checked: boolean;
+}) {
   const { strings } = useLocalisation();
   return (
     <IconButton
@@ -219,11 +230,12 @@ export function CommunityLookCard({ look, previewed }: { look: GalleryLook; prev
       accessibilityLabel={strings.looks.communityLook(look.name, look.author.name)}
       accessibilityHint={strings.looks.communityHint}
       accessibilityState={{ selected: previewed }}
+      accessibilityValue={checked ? { text: strings.looks.applied } : undefined}
       onPress={() => previewLook(communityLookRow(look))}
       depth={0.04}
       style={{ width: CARD.width }}
     >
-      <LookScreen snapshot={look.snapshot} previewed={previewed} checked={false} />
+      <LookScreen snapshot={look.snapshot} previewed={previewed} checked={checked} />
       <Text variant="footnote" numberOfLines={1} className="mt-1.5" style={{ width: CARD.width }}>
         {look.name}
       </Text>
@@ -482,7 +494,9 @@ export function LooksSettingsSection() {
             checked={checked === look.id}
           />
         ))}
-        {communityLooksAvailable ? <CarouselCommunity previewedId={previewed?.id ?? null} /> : null}
+        {communityLooksAvailable ? (
+          <CarouselCommunity previewedId={previewed?.id ?? null} checkedId={checked} />
+        ) : null}
         <SaveCard />
       </ScrollView>
       {previewed !== null ? <PreviewBar look={previewed} /> : null}
@@ -490,16 +504,24 @@ export function LooksSettingsSection() {
   );
 }
 
-/** The first community Looks, after yours in the carousel. */
-function CarouselCommunity({ previewedId }: { previewedId: string | null }) {
-  const { looks } = useCommunityLooks();
-  return looks
-    .slice(0, CAROUSEL_COMMUNITY)
-    .map((look) => (
+/** The first Popular community Looks, after yours in the carousel. */
+function CarouselCommunity({
+  previewedId,
+  checkedId,
+}: {
+  previewedId: string | null;
+  checkedId: string | null;
+}) {
+  const { looks } = useCommunityLooks("popular");
+  return looks.slice(0, CAROUSEL_COMMUNITY).map((look) => {
+    const id = communityLookRow(look).id;
+    return (
       <CommunityLookCard
         key={look.id}
         look={look}
-        previewed={previewedId === communityLookRow(look).id}
+        previewed={previewedId === id}
+        checked={checkedId === id}
       />
-    ));
+    );
+  });
 }
