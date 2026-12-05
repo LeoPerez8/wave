@@ -579,6 +579,8 @@ export interface YtSongActionOptions {
    * and Add to Queue, then Related with YT Music on.
    */
   readonly playing?: boolean | undefined;
+  /** Desktop keeps Release Date and Favorite in its playing menu; the phone groups them into Edit Song. */
+  readonly surface?: "phone" | "desktop" | undefined;
 }
 
 /**
@@ -610,30 +612,36 @@ export const ytSongActions = <A>(
     ytMusic = false,
     selectable = false,
     playing = false,
+    surface = "phone",
   }: YtSongActionOptions = {},
-): YtSongActionEntry<A>[] => [
-  ...(playing
-    ? [{ action: "sleepTimer" } as const, ...(ytMusic ? [{ action: "related" } as const] : [])]
-    : [{ action: "playNext" } as const, { action: "addToQueue" } as const]),
-  ...(ytMusic ? [{ action: "magicQueue" } as const] : []),
-  { action: "addToPlaylist" },
-  ...(playing || favorite === undefined
-    ? []
-    : [{ action: favorite ? "unfavorite" : "favorite" } as const]),
-  ...(disliked === undefined ? [] : [{ action: disliked ? "removeDislike" : "dislike" } as const]),
-  ...(inPlaylist ? [{ action: "removeFromPlaylist" } as const] : []),
-  ...(ytMusic && album !== undefined && album !== null && album !== "" && album !== ytAlbumHere
-    ? [{ action: "goToAlbum", album } as const]
-    : []),
-  ...(artists === undefined || artists.kind === "here"
-    ? []
-    : [{ action: "goToArtist", artists } as const]),
-  ...(playing
-    ? [{ action: "editSong", edits: ["releaseDate"] } as const]
-    : [{ action: "releaseDate" } as const]),
-  { action: "share" },
-  ...(selectable ? [{ action: "select" } as const] : []),
-];
+): YtSongActionEntry<A>[] => {
+  const playingCard = playing && surface === "phone";
+  return [
+    ...(playing
+      ? [{ action: "sleepTimer" } as const, ...(ytMusic ? [{ action: "related" } as const] : [])]
+      : [{ action: "playNext" } as const, { action: "addToQueue" } as const]),
+    ...(ytMusic ? [{ action: "magicQueue" } as const] : []),
+    { action: "addToPlaylist" },
+    ...(playingCard || favorite === undefined
+      ? []
+      : [{ action: favorite ? "unfavorite" : "favorite" } as const]),
+    ...(disliked === undefined
+      ? []
+      : [{ action: disliked ? "removeDislike" : "dislike" } as const]),
+    ...(inPlaylist ? [{ action: "removeFromPlaylist" } as const] : []),
+    ...(ytMusic && album !== undefined && album !== null && album !== "" && album !== ytAlbumHere
+      ? [{ action: "goToAlbum", album } as const]
+      : []),
+    ...(artists === undefined || artists.kind === "here"
+      ? []
+      : [{ action: "goToArtist", artists } as const]),
+    ...(playingCard
+      ? [{ action: "editSong", edits: ["releaseDate"] } as const]
+      : [{ action: "releaseDate" } as const]),
+    { action: "share" },
+    ...(selectable ? [{ action: "select" } as const] : []),
+  ];
+};
 
 /** A YT Music song menu's entry: one of its song entries, or where its download stands. */
 export type YtSongMenuEntry<A> = YtSongActionEntry<A> | { readonly action: YtDownloadAction };

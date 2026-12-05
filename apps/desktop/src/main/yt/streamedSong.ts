@@ -128,7 +128,13 @@ export const streamedSongMenu = (
     here: "/",
   });
   const entries: StreamedEntry[] = [
-    ...ytSongActions(artists, { favorite: starred, album: song.albumId, ytMusic, playing })
+    ...ytSongActions(artists, {
+      favorite: starred,
+      album: song.albumId,
+      ytMusic,
+      playing,
+      surface: "desktop",
+    })
       .filter((entry) => OFFERED.has(entry.action))
       .map((entry): StreamedEntry => {
         if (entry.action === "goToAlbum") return { action: "goToAlbum", album: entry.album };
