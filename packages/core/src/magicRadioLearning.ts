@@ -278,7 +278,7 @@ export function* completeMagicRadioBatchSteps(
     if (played.songs.length > 0) primary = played.songs;
   }
   const primaryIds = new Set(primary.map((song) => song.trackId));
-  const remaining = turns !== null && primary.length > 0 ? 0 : batchSize(session) - primary.length;
+  const remaining = batchSize(session) - primary.length;
   const isNewRecording = (song: RankedRadioSong): boolean =>
     !primary.some((chosen) => {
       if (chosen.trackId === song.trackId) return true;
