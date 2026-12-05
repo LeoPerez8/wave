@@ -285,24 +285,6 @@ The canvas is close, not exact. Judge these on a phone:
 - **Performance.** Speed on the canvas means nothing about the phones. Measure on the Xiaomi
   (`docs/agents/weak-phone.md`).
 
-### #1743 emulator check
-
-I checked the merged #1676 screens on the canvas on 4 December 2026. The `wave-marquee` x86_64
-AVD never finished booting its package service. With `-no-snapshot-load`, Android stayed on the
-boot animation and `adb install` returned `Can't find service: package`. The base4b JavaScript
-repack completed, but I could not install it. All five phone verdicts are unverified.
-
-| Candidate | Canvas result | Phone result |
-| --- | --- | --- |
-| Play and Shuffle captions | The labels truncate on Songs (`01-play-shuffle.png`). | Unverified on the emulator. |
-| Song menu choices | Several choice labels truncate in the open card (`02-menu-card.png`). | Unverified on the emulator. |
-| Disliked Songs and Downloads inset | The empty state and the Downloads header start flush at the left edge (`03a-disliked.png`, `03b-downloads.png`). | Unverified on the emulator. |
-| Search field and toggle | The current canvas shows a clear X and puts the Library/Online toggle below the field; the older overlap fault does not appear (`04-search.png`). | Unverified on the emulator. |
-| Album menu position | The card opens above the album tile and its top rows are clipped (`05-album-card.png`). | Unverified on the emulator. |
-
-Canvas captures are in `C:\Users\Administrator\.wave\spec-1676\1743-canvas-shots\`. I made no app
-changes because the emulator check could not establish which candidates reproduce on a phone.
-
 ## Text
 
 The canvas adds no UI text. Its stand-ins and scenarios have none, and their log lines take
