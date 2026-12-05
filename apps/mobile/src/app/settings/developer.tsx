@@ -94,7 +94,12 @@ export default function DeveloperSettingsScreen() {
           <SettingsSectionHeading>
             {strings.settings.developerDiagnosticsHead}
           </SettingsSectionHeading>
-          <SettingsPageRow title={text.crash} summary={null} onPress={() => WaveAppLog?.crash()} />
+          <SettingsPageRow
+            title={text.crash}
+            summary={null}
+            destructive
+            onPress={() => WaveAppLog?.crash()}
+          />
           <SettingsPageRow title={text.freezeJs} summary={null} onPress={stallJsThread} />
           <SettingsNote>{text.debugNote}</SettingsNote>
         </View>

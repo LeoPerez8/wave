@@ -3,7 +3,12 @@ import { View } from "react-native";
 
 import { SettingsSwitch } from "@/components/SettingsSwitch";
 import { Hairline } from "@/catalog/Hairline";
-import { SettingsPageRow, SettingsSectionHeading, SettingsNote } from "@/settings/SettingsPage";
+import {
+  SECTION_GAP,
+  SettingsPageRow,
+  SettingsSectionHeading,
+  SettingsNote,
+} from "@/settings/SettingsPage";
 import { WaveNative } from "@/native/waveNative";
 import { setOfferCopiedLinks, useOfferCopiedLinksSetting } from "./offerCopiedLinks";
 import { openAppLinkSettings, useSongLinkSetup } from "./songLinkHandling";
@@ -27,6 +32,7 @@ export function SongLinksSettingsSection() {
           key={step.service}
           title={step.button}
           summary={step.step}
+          wrapSummary
           onPress={() => openAppLinkSettings(step.packageName)}
         />
       ))}
@@ -47,8 +53,8 @@ function OfferCopiedLinks() {
   const on = useOfferCopiedLinksSetting();
   if (WaveNative.readClipHint === undefined) return null;
   return (
-    <View className="mt-4">
-      <Hairline />
+    <View style={{ marginTop: SECTION_GAP }}>
+      <SettingsSectionHeading>{strings.settings.copiedLinksHead}</SettingsSectionHeading>
       <SettingsSwitch
         label={strings.settings.offerCopiedLinks}
         value={on}

@@ -55,8 +55,10 @@ export function ArtistPhotosSettingsSection() {
       <Hairline />
       <SettingsNote>{strings.settings.waveLooksUpAPhotoOfEach}</SettingsNote>
       <View style={{ marginTop: SECTION_GAP }}>
+        <SettingsSectionHeading>{strings.settings.clearPhotosHead}</SettingsSectionHeading>
         <SettingsActionRow
           label={strings.settings.clearArtistPhotosText}
+          leadingHairline={false}
           disabled={count === 0}
           destructive
           onPress={() => void confirmClear(count)}

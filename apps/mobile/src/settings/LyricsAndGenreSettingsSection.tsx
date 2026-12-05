@@ -42,28 +42,30 @@ export function LyricsAndGenreSettingsSection() {
       />
       <Hairline />
       <SettingsNote>{strings.settings.fixSongInTheMenuOfA}</SettingsNote>
-      {run.status === "running" ? (
-        <View className="mt-4 flex-row items-center">
-          <Text
-            accessibilityLiveRegion="polite"
-            variant="footnote"
-            tone="secondary"
-            className="flex-1"
-          >
-            {libraryLookupProgress(run.done, run.total, strings).line}
-          </Text>
-          <TextButton label={strings.settings.cancel} onPress={cancelFixSongs} />
-        </View>
-      ) : (
-        <View style={{ marginTop: SECTION_GAP }}>
+      <View style={{ marginTop: SECTION_GAP }}>
+        <SettingsSectionHeading>{strings.settings.fixWholeLibraryHead}</SettingsSectionHeading>
+        {run.status === "running" ? (
+          <View className="flex-row items-center">
+            <Text
+              accessibilityLiveRegion="polite"
+              variant="footnote"
+              tone="secondary"
+              className="flex-1"
+            >
+              {libraryLookupProgress(run.done, run.total, strings).line}
+            </Text>
+            <TextButton label={strings.settings.cancel} onPress={cancelFixSongs} />
+          </View>
+        ) : (
           <SettingsActionRow
             label={strings.settings.fixSongsInTheWholeLibrary}
+            leadingHairline={false}
             disabled={!enabled}
             onPress={() => void startLibraryLookup()}
             note={strings.settings.fixSongsInTheWholeLibraryNote}
           />
-        </View>
-      )}
+        )}
+      </View>
     </View>
   );
 }

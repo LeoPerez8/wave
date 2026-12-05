@@ -133,6 +133,7 @@ export function GlassSettingsSection() {
       <Hairline />
       <SettingsActionRow
         label={strings.settings.resetToDefaults}
+        leadingHairline={false}
         disabled={isDefaultGlassSettings(glass)}
         onPress={resetGlassSettings}
         note={strings.settings.howTheTabBarMiniPlayerMenus}

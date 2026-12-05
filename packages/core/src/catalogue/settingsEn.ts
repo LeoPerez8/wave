@@ -49,6 +49,11 @@ export const settingsEn = {
   ytMusicAccountHead: "Account",
   followSuggestionsHead: "Suggestions",
   followedArtistsListHead: "Following",
+  followSettingsHead: "Follow settings",
+  fixWholeLibraryHead: "Fix whole library",
+  clearPhotosHead: "Clear photos",
+  exportHead: "Export",
+  missingSongsHead: "Missing songs",
   playbackTransitionsHead: "Transitions",
   playbackSongFiltersHead: "Song filters",
   playbackVolumeHead: "Volume",
@@ -392,6 +397,7 @@ export const settingsEn = {
   songLinksNone:
     "Off: links open in their own app or the browser. Tap to turn them on in Android's Open by default page.",
   offerCopiedLinks: "Offer copied links",
+  copiedLinksHead: "Copied links",
   offerCopiedLinksLine:
     "When you come back to Wave with a song link copied, it asks whether to open it.",
   wavePicksUpNewChangedAndRemoved:

@@ -22,8 +22,9 @@ import { showError } from "@/overlay/alert";
 import { showToast } from "@/overlay/toast";
 import { IconButton } from "@/components/IconButton";
 import { TextButton } from "@/components/TextButton";
+import { CELL } from "@/catalog/grid";
 import { usePlayedArtist } from "@/stats/PlayedEntityViews";
-import { SettingsSectionHeading } from "@/settings/SettingsPage";
+import { SECTION_GAP, SettingsSectionHeading } from "@/settings/SettingsPage";
 
 import { FollowArtistRow } from "./FollowLevelIcons";
 
@@ -109,7 +110,7 @@ export function FollowSuggestions({
   const { suggestions, more } = ranked;
   if (suggestions.length === 0) return null;
   return (
-    <View className="pb-3">
+    <View style={{ marginTop: SECTION_GAP, paddingBottom: CELL * 1.5 }}>
       <SettingsSectionHeading>{strings.settings.followSuggestionsHead}</SettingsSectionHeading>
       {suggestions.map((suggestion) => (
         <SuggestedArtistRow key={suggestion.key} suggestion={suggestion} />

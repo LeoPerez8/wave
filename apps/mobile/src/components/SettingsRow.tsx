@@ -23,6 +23,8 @@ type Props = {
   trailing?: ReactNode;
   /** The label in Core's disabled tone: an unavailable row. */
   dimmed?: boolean;
+  /** A destructive action label, such as Crash in Developer settings. */
+  destructive?: boolean;
   /** In a card: the label at body size and no row height of its own. */
   compact?: boolean;
   /** Top and bottom inset. */
@@ -47,6 +49,7 @@ export function SettingsRow({
   leading,
   trailing,
   dimmed = false,
+  destructive = false,
   compact = false,
   padding = 0,
   gap = 0,
@@ -59,7 +62,7 @@ export function SettingsRow({
     <Text
       variant="body"
       weight={400}
-      tone={dimmed ? disabledTone("text") : "foreground"}
+      tone={dimmed ? disabledTone("text") : destructive ? "destructive" : "foreground"}
       className={value === undefined ? undefined : "max-w-full"}
     >
       {label}

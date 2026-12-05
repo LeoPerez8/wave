@@ -41,6 +41,11 @@ export const settingsPtBr: typeof settingsEn = {
   ytMusicAccountHead: "Conta",
   followSuggestionsHead: "Sugestões",
   followedArtistsListHead: "Seguindo",
+  followSettingsHead: "Ajustes de acompanhamento",
+  fixWholeLibraryHead: "Corrigir toda a Biblioteca",
+  clearPhotosHead: "Limpar fotos",
+  exportHead: "Exportação",
+  missingSongsHead: "Músicas ausentes",
   playbackTransitionsHead: "Transições",
   playbackSongFiltersHead: "Filtros de músicas",
   playbackVolumeHead: "Volume",
@@ -376,6 +381,7 @@ export const settingsPtBr: typeof settingsEn = {
   songLinksNone:
     "Desativado: os links abrem no próprio app ou no navegador. Toque para ativá-los na página Abrir por padrão do Android.",
   offerCopiedLinks: "Oferecer links copiados",
+  copiedLinksHead: "Links copiados",
   offerCopiedLinksLine:
     "Quando você volta ao Wave com um link de música copiado, ele pergunta se quer abri-lo.",
   wavePicksUpNewChangedAndRemoved:

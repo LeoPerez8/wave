@@ -67,6 +67,7 @@ function ExportRows() {
   const line = useYtExportRunLine();
   return (
     <View style={{ marginTop: SECTION_GAP }}>
+      <SettingsSectionHeading>{strings.settings.exportHead}</SettingsSectionHeading>
       {line !== null && (
         <View className="justify-center" style={{ minHeight: grid.row }}>
           <Text accessibilityLiveRegion="polite" variant="body">
@@ -76,6 +77,7 @@ function ExportRows() {
       )}
       <SettingsActionRow
         label={strings.imports.exportToYtMusic}
+        leadingHairline={line !== null}
         onPress={() => void openYtExport()}
         note={strings.imports.exportSignInMessage}
       />
