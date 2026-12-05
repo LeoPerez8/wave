@@ -1,6 +1,17 @@
 /** The fewest and the most song rows a full page of Now Playing's Related carousel holds. */
 export const RELATED_PAGE_ROWS = { min: 4, max: 6 } as const;
 
+/** Which Related section labels belong with the currently visible answer. */
+export const relatedHeadings = (
+  status: "loading" | "loaded" | "failed",
+  hasSongs: boolean,
+  hasArtists: boolean,
+): { songs: boolean; artists: boolean } => {
+  if (status === "failed" || (status === "loaded" && !hasSongs))
+    return { songs: false, artists: false };
+  return { songs: true, artists: status === "loaded" && hasArtists };
+};
+
 /** How Related's songs are paged. */
 export interface RelatedPages {
   /** Rows on every page; 0 with no songs. */

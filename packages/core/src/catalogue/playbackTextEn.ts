@@ -132,6 +132,8 @@ export const playbackTextEn = {
   recentSearches: "Recent searches",
   recognizeSong: "Recognize Song",
   related: "Related",
+  relatedArtists: "Related artists",
+  relatedSongs: "Related songs",
   removeFromUpNext: "Remove from Up Next",
   repeat: "Repeat",
   repeatOne: "Repeat One",

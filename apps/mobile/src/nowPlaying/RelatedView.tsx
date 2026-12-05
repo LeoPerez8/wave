@@ -7,6 +7,7 @@ import {
   discoverTrackId,
   followArtistKey,
   relatedPages,
+  relatedHeadings,
   relatedRowsThatFit,
   relatedWithoutPlaying,
   type QueueContext,
@@ -25,6 +26,7 @@ import { ScrollView, View, type LayoutChangeEvent } from "react-native";
 
 import { ArtistCard } from "@/catalog/cards/ArtistCard";
 import { CoverRow } from "@/catalog/CoverRow";
+import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { TrackSkeletons } from "@/catalog/Skeletons";
@@ -98,8 +100,8 @@ const BOTTOM = CELL * 2;
  * answer is kept for the session.
  *
  * The songs sit in a carousel of full pages (`RelatedCarousel`), sized by Core's `relatedPages`
- * from the rows that fit between the header and the similar artists (`relatedRowsThatFit`), so
- * the artists row under them (left out with none) shows without scrolling. When even 4 rows
+ * from the rows that fit after both section headings and the similar artists (`relatedRowsThatFit`),
+ * so the artists row under them (left out with none) shows without scrolling. When even 4 rows
  * don't fit with it, pages have 4 and the screen scrolls. Loading shows one page of skeleton rows.
  */
 export function RelatedView({
@@ -137,6 +139,7 @@ export function RelatedView({
   const keyOf = useCallback((song: ListedSong) => keys.get(song) ?? discoverTrackId(song), [keys]);
   // The space under the header, and how much of it the artists row takes once it is laid out.
   const [space, setSpace] = useState<{ width: number; height: number } | null>(null);
+  const [songsHeadingHeight, setSongsHeadingHeight] = useState<number | null>(null);
   const [artistsHeight, setArtistsHeight] = useState<number | null>(null);
   const measureSpace = useCallback((event: LayoutChangeEvent) => {
     const { width, height } = event.nativeEvent.layout;
@@ -146,12 +149,24 @@ export function RelatedView({
     (event: LayoutChangeEvent) => setArtistsHeight(event.nativeEvent.layout.height),
     [],
   );
-  const under = artists.length === 0 ? 0 : artistsHeight;
+  const measureSongsHeading = useCallback(
+    (event: LayoutChangeEvent) => setSongsHeadingHeight(event.nativeEvent.layout.height),
+    [],
+  );
+  const headings = relatedHeadings(
+    shown.status,
+    shown.status === "loaded" && songs.length > 0,
+    artists.length > 0,
+  );
+  const under = headings.artists ? artistsHeight : 0;
   // Null until both are measured: the songs wait a frame for it, so they never change pages.
   const fit =
-    space === null || under === null
+    space === null || under === null || (headings.songs && songsHeadingHeight === null)
       ? null
-      : relatedRowsThatFit(space.height - under - RELATED_DOTS_HEIGHT - BOTTOM, grid.row);
+      : relatedRowsThatFit(
+          space.height - (songsHeadingHeight ?? 0) - under - RELATED_DOTS_HEIGHT - BOTTOM,
+          grid.row,
+        );
   const { pageSize, shown: songsShown } = relatedPages(songs.length, fit ?? 0);
   const paged = useMemo(() => songs.slice(0, songsShown), [songs, songsShown]);
   // Selection in Now Playing: the sheet shows its header and bar, and closing it ends it.
@@ -235,6 +250,14 @@ export function RelatedView({
             paddingBottom: selecting ? BOTTOM + chrome.selectionBar + chrome.gap : BOTTOM,
           }}
         >
+          {headings.songs && (
+            <View
+              onLayout={measureSongsHeading}
+              style={{ paddingTop: CELL * 2, paddingBottom: CELL }}
+            >
+              <CatalogLine header>{strings.playbackText.relatedSongs}</CatalogLine>
+            </View>
+          )}
           {fit === null || space === null ? null : shown.status === "loading" ? (
             <TrackSkeletons count={fit} />
           ) : (
@@ -255,6 +278,11 @@ export function RelatedView({
           )}
           {artists.length > 0 && (
             <View onLayout={measureArtists}>
+              {headings.artists && (
+                <View style={{ paddingTop: CELL * 2, paddingBottom: CELL }}>
+                  <CatalogLine header>{strings.playbackText.relatedArtists}</CatalogLine>
+                </View>
+              )}
               <RelatedArtists artists={artists} />
             </View>
           )}
