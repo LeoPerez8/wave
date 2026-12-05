@@ -61,6 +61,7 @@ import { YtMusic } from "@/ytmusic/YtMusic";
 import type { SongRadioSeed } from "./songRadioSession";
 import type { SongRadioRead } from "./songRadioReaders";
 import { createAppSongRadioReaders } from "./songRadioSetup";
+import { magicQueueMoodInputs } from "./magicQueueMood";
 
 let found: readonly MagicSong[] = [];
 
@@ -290,21 +291,11 @@ const rankMagicRadios = (
     savedPage = (name) => Effect.runPromise(store.ytArtist(identityKey(name)));
     const mood = (sessionNow?.() ?? session).dj?.mood ?? [];
     // The catalog's features by a join, not its thousands of video ids (#1584).
-    const moodFeatures =
-      mood.length === 0
-        ? new Map()
-        : yield* store.djCatalogMoodFeatures().pipe(Effect.orElseSucceed(() => new Map()));
-    const libraryMoodFeatures =
-      mood.length === 0
-        ? new Map()
-        : yield* store.djLibraryMoodFeatures().pipe(Effect.orElseSucceed(() => new Map()));
-    const genreRows =
-      mood.length === 0
-        ? []
-        : yield* store
-            .songGenres(catalog.map(({ song }) => song.videoId))
-            .pipe(Effect.orElseSucceed(() => []));
-    const moodGenres = new Map(genreRows.map(({ id, genre }) => [String(id), genre] as const));
+    const { moodFeatures, libraryMoodFeatures, moodGenres } = yield* magicQueueMoodInputs(
+      store,
+      catalog,
+      mood,
+    );
     const releases = yield* Effect.promise(() => releasePages(sessionNow?.() ?? session, graph));
     const artists = [...new Set(seeds.flatMap((seed) => seed.artists))];
     const readers = radioReaders(yt, context);
@@ -549,21 +540,11 @@ export const magicQueueDjLibraryRanking = (
     const store = yield* LibraryStore;
     const mood = session.dj?.mood ?? [];
     // The catalog's features by a join, not its thousands of video ids (#1584).
-    const moodFeatures =
-      mood.length === 0
-        ? new Map()
-        : yield* store.djCatalogMoodFeatures().pipe(Effect.orElseSucceed(() => new Map()));
-    const libraryMoodFeatures =
-      mood.length === 0
-        ? new Map()
-        : yield* store.djLibraryMoodFeatures().pipe(Effect.orElseSucceed(() => new Map()));
-    const genreRows =
-      mood.length === 0
-        ? []
-        : yield* store
-            .songGenres(catalog.map(({ song }) => song.videoId))
-            .pipe(Effect.orElseSucceed(() => []));
-    const moodGenres = new Map(genreRows.map(({ id, genre }) => [String(id), genre] as const));
+    const { moodFeatures, libraryMoodFeatures, moodGenres } = yield* magicQueueMoodInputs(
+      store,
+      catalog,
+      mood,
+    );
     savedPage = (name) => Effect.runPromise(store.ytArtist(identityKey(name)));
     const releases = yield* Effect.promise(() => releasePages(session, graph));
     yield* Effect.promise(loadDislikes);

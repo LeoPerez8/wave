@@ -65,13 +65,10 @@ describe("The candidate catalog", () => {
     assert.equal(entry?.song.title, "Roads");
     assert.equal(entry?.firstSeenAt, 10 * DAY);
     assert.equal(entry?.lastSeenAt, 13 * DAY);
-    assert.deepEqual(
-      entry?.radios.toSorted((x, y) => x.seed.localeCompare(y.seed)),
-      [
-        { seed: "massive attack", seedName: "Massive Attack", lastSeenAt: 11 * DAY },
-        { seed: "tricky", seedName: "Tricky", lastSeenAt: 12 * DAY },
-      ],
-    );
+    assert.deepEqual(entry?.radios, [
+      { seed: "massive attack", seedName: "Massive Attack", lastSeenAt: 11 * DAY },
+      { seed: "tricky", seedName: "Tricky", lastSeenAt: 12 * DAY },
+    ]);
   });
 
   test("a song unseen for 60 days leaves, and so does a radio that long gone", () => {
