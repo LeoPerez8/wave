@@ -77,6 +77,11 @@ export const nowPlayingSongActions = createNowPlayingSongActions(nowPlayingSongL
         break;
     }
   },
+  delete: (target, track) => {
+    void deletePlayingSong(target, track as SongRow & { readonly path: string }).catch(
+      songActionFailed,
+    );
+  },
   starred: (target, answer) =>
     scopedSongStarredNow(answer.track?.id ?? null, target.song?.videoId ?? null, answer),
   star: (target, answer, on) => {

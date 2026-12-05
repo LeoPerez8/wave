@@ -172,10 +172,10 @@ describe("Related rows that fit", () => {
 });
 
 describe("Related section headings", () => {
-  test("loading shows the songs heading, while failure and an empty answer show none", () => {
+  test("loading shows the songs heading and an artists-only answer shows its heading", () => {
     assert.deepEqual(relatedHeadings("loading", false, false), { songs: true, artists: false });
     assert.deepEqual(relatedHeadings("failed", false, true), { songs: false, artists: false });
-    assert.deepEqual(relatedHeadings("loaded", false, true), { songs: false, artists: false });
+    assert.deepEqual(relatedHeadings("loaded", false, true), { songs: false, artists: true });
   });
 
   test("a loaded songs section gets an artists heading only when artists are present", () => {

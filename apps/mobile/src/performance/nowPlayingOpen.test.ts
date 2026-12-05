@@ -98,6 +98,7 @@ test("actual early gestures choose the existing missing song, never create a dup
       download: (command) => {
         downloads.push(command);
       },
+      delete: () => {},
       starred: (_target, answer) => answer.favorite || answer.pendingFavorite,
       star: (_target, answer, on) => {
         Effect.runSync(store.setFavorites([answer.track!.id], on));

@@ -278,7 +278,7 @@ export function DeleteButton({
       disabledTone="tertiary"
       disabled={off || target === null}
       onPress={() => {
-        if (target !== null) void nowPlayingSongActions.download(target).catch(songActionFailed);
+        if (target !== null) void nowPlayingSongActions.delete(target).catch(songActionFailed);
       }}
     />
   );
