@@ -2702,6 +2702,13 @@ export type {
 export { starAskedAfter, starredHere, ytSongStarred } from "./starDownloads.ts";
 export type { StarAskedChange } from "./starDownloads.ts";
 export type { LyricsToSave } from "./onlineLyrics.ts";
+export { playingSongCard } from "./playingSongCard.ts";
+export type {
+  PlayingSongCardAction,
+  PlayingSongCardEntry,
+  PlayingSongCardOptions,
+  PlayingSongCardRepeat,
+} from "./playingSongCard.ts";
 export { collectionFixable, isCollectionKind } from "./itemActions.ts";
 export { downloadSlot, settleSlot } from "./collectionMenu.ts";
 export type { DownloadSlotAction, DownloadSlotFacts, SlotRow } from "./collectionMenu.ts";

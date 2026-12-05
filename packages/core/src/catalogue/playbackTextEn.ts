@@ -107,6 +107,9 @@ export const playbackTextEn = {
   nowPlaying: "Now Playing",
   off: "Off",
   on: "On",
+  playingCardShuffle: (state: "on" | "off") => `Shuffle · ${state === "on" ? "On" : "Off"}`,
+  playingCardRepeat: (state: "off" | "all" | "one") =>
+    `Repeat · ${state === "off" ? "Off" : state === "all" ? "All" : "One song"}`,
   opensNowPlaying: "Opens Now Playing",
   opensTheAlbum: "Opens the album",
   opensTheArtist: "Opens the artist",
