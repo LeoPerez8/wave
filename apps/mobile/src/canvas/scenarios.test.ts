@@ -86,6 +86,7 @@ test("the main screens and every Settings route have named scenarios", () => {
   for (const page of [
     "library",
     "appearance",
+    "touch-and-motion",
     "layout",
     "swipe-actions",
     "swipe-actions-left",

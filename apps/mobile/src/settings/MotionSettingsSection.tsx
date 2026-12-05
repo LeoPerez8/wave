@@ -54,7 +54,7 @@ function BounceSample({ demo }: { demo: number }) {
 }
 
 /**
- * Settings › Appearance › Motion: how elastic pulls and swipes are, with a
+ * Settings › Touch and motion › Motion: how elastic pulls and swipes are, with a
  * sample row under the slider that plays one demo swipe whenever the finger
  * leaves the slider (not under reduce motion, where a line says why nothing
  * bounces).
