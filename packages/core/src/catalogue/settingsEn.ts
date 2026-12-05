@@ -45,6 +45,7 @@ export const settingsEn = {
     nowPlaying: "Buttons and order",
   },
   layoutSearchHead: "Search",
+  appearanceModeHead: "Mode",
   appearancePagesHead: "Pages",
   ytMusicAccountHead: "Account",
   followSuggestionsHead: "Suggestions",

@@ -12,8 +12,8 @@ import { setPageGradient, usePageGradient } from "./pageGradient";
 
 /**
  * Settings › Appearance's first section: follow Android's light or dark setting, or keep to one,
- * and whether pages take a tint at their top. It opens without a heading, since the page's title
- * says Appearance already.
+ * and whether pages take a tint at their top. Its first section is headed Mode, so every section
+ * on the page has a heading and none repeats the page's title.
  */
 export function AppearanceSettingsSection() {
   const { strings } = useLocalisation();
@@ -21,6 +21,7 @@ export function AppearanceSettingsSection() {
   const pageGradient = usePageGradient();
   return (
     <View>
+      <SettingsSectionHeading>{strings.settings.appearanceModeHead}</SettingsSectionHeading>
       <View accessibilityRole="radiogroup" accessibilityLabel={strings.settings.appearance}>
         {APPEARANCES.map(({ id }) => (
           <ChoiceRow
