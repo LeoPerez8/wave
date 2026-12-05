@@ -173,7 +173,11 @@ test("the mini player opens from the player bar and the tray, controls playback 
         .setPosition(180, 140),
     );
     const closed = mini.waitForEvent("close");
-    await mini.getByRole("button", { name: "Close Mini Player", exact: true }).click();
+    // The button closes its own window, which can go while Playwright's click still waits on
+    // the page ("Target page closed"). Clicked from the page, the call returns first.
+    await mini
+      .getByRole("button", { name: "Close Mini Player", exact: true })
+      .evaluate((button: HTMLElement) => void setTimeout(() => button.click()));
     await closed;
     expect(await windowState(app, "Mini Player")).toBeNull();
     expect((await windowState(app, "Wave"))?.visible).toBe(true);
