@@ -53,7 +53,6 @@ import { useYtMusicEnabled } from "@/settings/ytMusic";
 
 import { Background, useBackgroundColors, type GroundColors } from "./Background";
 import { CloseHandle } from "./CloseHandle";
-import { useClosedFollow } from "./closedFollow";
 import { NowPlayingSelectionChrome } from "./NowPlayingSelectionChrome";
 import { DismissArea } from "./DismissArea";
 import {
@@ -89,6 +88,7 @@ import {
   useNowPlayingSettled,
 } from "./sheet";
 import { onRelatedOpened } from "./openRelated";
+import { onPlayingLyricsRequested, showPlayingLyrics } from "./openLyrics";
 import { EditSlot, SlotButton, SlotDragPreview, type SlotContext } from "./SlotButtons";
 import { useNowPlayingSlotDrag } from "./slotDrag";
 import { useWarmPanes } from "./useWarmPanes";
@@ -105,14 +105,6 @@ import {
 export type NowPlayingView = "player" | "lyrics";
 
 type Item = NonNullable<PlaybackState["item"]>;
-
-/** What the player view shows of the playing song. */
-type PlayerSong = {
-  item: Item;
-  details: TrackDetails | null;
-  playing: boolean;
-  trackId: string | null;
-};
 
 /**
  * The Queue screen: what's playing in the drag-to-dismiss area, then the
@@ -154,20 +146,22 @@ const PLAYER_AREA = { flex: 1, paddingTop: CELL } as const;
  * The player view. It stays mounted, hidden (`Activity`) while the Queue or
  * Lyrics shows or Related covers it, so coming back to it draws the artwork straight away; hidden,
  * it follows nothing (links, the route, the star). While Now Playing is
- * closed it shows (out of sight) and follows the playing track a render
- * behind (`useClosedFollow`), so a song change's own commit leaves it out
- * (#1547) and an open's first frame is still right.
+ * closed it shows (out of sight) and follows the playing track, so an open's
+ * first frame is right.
  */
-const PlayerPane = memo(function PlayerPane({ song }: { song: PlayerSong }) {
+const PlayerPane = memo(function PlayerPane({
+  item,
+  details,
+  playing,
+}: {
+  item: Item;
+  details: TrackDetails | null;
+  playing: boolean;
+}) {
   return (
     <RelatedRiseArea style={{ flex: 1 }}>
       <DismissArea style={PLAYER_AREA}>
-        <PlayerView
-          item={song.item}
-          details={song.details}
-          playing={song.playing}
-          trackId={song.trackId}
-        />
+        <PlayerView item={item} details={details} playing={playing} />
       </DismissArea>
     </RelatedRiseArea>
   );
@@ -257,12 +251,6 @@ export function NowPlayingSheet() {
   const settled = useNowPlayingSettled();
   usePreparePlayingSong(songTarget, shown, settled);
   const palette = useNowPlayingPalette(trackId, details);
-  // Closed, the player follows the song a render behind: a song change commits without it.
-  const liveSong = useMemo<PlayerSong | null>(
-    () => (item === null ? null : { item, details, playing, trackId }),
-    [item, details, playing, trackId],
-  );
-  const playerSong = useClosedFollow(liveSong, shown);
   const [view, setView] = useState<NowPlayingView>("player");
   const ytMusic = useYtMusicEnabled();
   const showPlayer = useCallback(() => setView("player"), []);
@@ -340,7 +328,7 @@ export function NowPlayingSheet() {
 
   useEffect(() => resizeNowPlaying(height), [height]);
 
-  // Every open starts on the player, unless the playing song's card asked for Related.
+  // Every open starts on the player, unless its playing-song card asked for Lyrics.
   useEffect(
     () =>
       onNowPlayingHidden(() => {
@@ -350,7 +338,7 @@ export function NowPlayingSheet() {
       }),
     [send],
   );
-  // The chevron, the playing song's card and the mini player's card ask for Related.
+  // Related controls ask the sheet to show its Related screen.
   useEffect(() => onRelatedOpened(() => void send({ type: "show", screen: "related" })), [send]);
   // Related needs YouTube Music: turned off, the player comes back.
   useEffect(() => {
@@ -383,11 +371,15 @@ export function NowPlayingSheet() {
     send({ type: "show", screen: "queue" });
   };
   const startEditing = useCallback(() => void send({ type: "edit" }), [send]);
-  const toggleLyrics = () => {
+  const toggleLyrics = useCallback(() => {
     if (view !== "lyrics" && songTarget !== null)
       void nowPlayingSongLookup.acquire(songTarget).catch(songActionFailed);
     setView((current) => (current === "lyrics" ? "player" : "lyrics"));
-  };
+  }, [songTarget, view]);
+  const openLyricsFromCard = useCallback(() => {
+    showPlayingLyrics(screen, () => send({ type: "show", screen: "player" }), toggleLyrics);
+  }, [screen, send, toggleLyrics]);
+  useEffect(() => onPlayingLyricsRequested(openLyricsFromCard), [openLyricsFromCard]);
   const share = () => {
     if (item === null) return;
     shareNowPlaying(
@@ -406,7 +398,10 @@ export function NowPlayingSheet() {
   const slotMenu = usePlayingSongMenu(
     trackId,
     ytSong,
-    shown && buttons.some((action) => action !== null && nowPlayingSlotRunsSongMenu(action)),
+    shown &&
+      buttons.some(
+        (action) => action !== null && (nowPlayingSlotRunsSongMenu(action) || action === "delete"),
+      ),
   );
   const slotContext: SlotContext = {
     trackId,
@@ -564,14 +559,12 @@ export function NowPlayingSheet() {
                         />
                       </Activity>
                     )}
-                    {playerSong !== null && (
-                      <Activity
-                        mode={view === "player" && playerPageInSight ? "visible" : "hidden"}
-                        name="Player"
-                      >
-                        <PlayerPane song={playerSong} />
-                      </Activity>
-                    )}
+                    <Activity
+                      mode={view === "player" && playerPageInSight ? "visible" : "hidden"}
+                      name="Player"
+                    >
+                      <PlayerPane item={item} details={details} playing={playing} />
+                    </Activity>
                   </>
                 )}
               </View>

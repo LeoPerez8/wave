@@ -47,6 +47,7 @@ import { openAlbum, useCurrentPath } from "@/library/routes";
 import { Press } from "@/motion/Press";
 import { IconButton } from "@/components/IconButton";
 import { useRenderCount } from "@/perf/perf";
+import { useCurrentTrackId } from "@/playback/hooks";
 import { useNetworkSignal } from "@/playback/networkSignal";
 import { playbackState, type PlaybackState } from "@/playback/Player";
 import { playerTrouble } from "@/playback/playbackStores";
@@ -98,8 +99,6 @@ let lastBox = { width: 0, height: 0 };
 
 type ArtworkProps = {
   uri: string | null;
-  /** The track the sheet hands the player (`useClosedFollow`), for its star. */
-  trackId: string | null;
   playing: boolean;
   /** The network signal: Offline and Slow keep the full size and take the colour away. */
   signal: NetworkSignal;
@@ -117,9 +116,9 @@ type ArtworkProps = {
  * paused. A tap plays or pauses, a double-tap adds the song to Favorites
  * (`CoverPress`).
  */
-function NowPlayingArtwork({ uri, trackId, playing, signal, streamed }: ArtworkProps) {
+function NowPlayingArtwork({ uri, playing, signal, streamed }: ArtworkProps) {
   const [box, setBox] = useState(lastBox);
-  const { favorite, disabled, star } = useNowPlayingStar(trackId);
+  const { favorite, disabled, star } = useNowPlayingStar();
   const reduceMotion = useReducedMotion();
   const [fill, tertiary] = useThemeColor(["fill", "tertiary"]);
   const heldUp = networkSignalHoldsUp(signal);
@@ -287,16 +286,15 @@ const starPop = createStarPop();
  * The star shows the song's stars as this phone holds them, on its first frame
  * too (Core's `playingStarSubject`); an early toggle acquires the actual saved
  * state. A star that fills here (a tap on the empty star, or the
- * cover's double-tap adding the song) asks for the star's pop. [trackId] is the
- * track the sheet hands the player, not the queue's, so a song change behind a
- * closed sheet doesn't render it (#1547).
+ * cover's double-tap adding the song) asks for the star's pop.
  */
-function useNowPlayingStar(trackId: string | null): {
+function useNowPlayingStar(): {
   song: string | null;
   favorite: boolean;
   disabled: boolean;
   star: (addOnly?: boolean) => void;
 } {
+  const trackId = useCurrentTrackId();
   const ytSong = usePlayingYtSong(trackId);
   const target = usePlayingSongTarget(trackId, ytSong);
   const subject = playingStarSubject(trackId, usePlayingStarAnswer(target));
@@ -317,10 +315,10 @@ const STAR_POP_FROM = 0.6;
  * colour either way: only its fill changes. Filling from a tap or the cover's
  * double-tap pops it; under reduce motion it just fills.
  */
-function FavoriteStar({ title, trackId }: { title: string; trackId: string | null }) {
+function FavoriteStar({ title }: { title: string }) {
   const { strings } = useLocalisation();
   const reduceMotion = useReducedMotion();
-  const { song, favorite, disabled, star } = useNowPlayingStar(trackId);
+  const { song, favorite, disabled, star } = useNowPlayingStar();
   const scale = useSharedValue(1);
   useEffect(() => {
     // Told every song and fill the star shows, so a fill asked for is forgotten with its song.
@@ -379,20 +377,20 @@ const useStreamedCover = (itemKey: string): StreamedCover | null => {
   return useMemo(() => (streamed ? { key: itemKey, thumb } : null), [streamed, itemKey, thumb]);
 };
 
-/** The queue's details of [trackId] when it's a YT Music song (streamed), else null. */
-const useStreamedTrack = (trackId: string | null): QueueTrack | null =>
-  useSyncExternalStore(queueTracks.subscribe, () =>
+/** The queue's details of the current track when it's a YT Music song (streamed), else null. */
+const useStreamedTrack = (): QueueTrack | null => {
+  const trackId = useCurrentTrackId();
+  return useSyncExternalStore(queueTracks.subscribe, () =>
     trackId !== null && parseTrackId(trackId)?.kind === "yt"
       ? (queueTracks.get().get(trackId) ?? null)
       : null,
   );
+};
 
 type Props = {
   item: NonNullable<PlaybackState["item"]>;
   details: TrackDetails | null;
   playing: boolean;
-  /** The queue's track for [item]. */
-  trackId: string | null;
 };
 
 /** The Related chevron's box: the title's line height, so the line is no taller for it. */
@@ -408,22 +406,16 @@ const CHEVRON_SLOP = (48 - CHEVRON) / 2;
  * space before it. Artist and album open
  * their screens; a streamed song's artist opens integrated (their Library
  * page, else the YouTube Music artist page) while YT Music is on.
- *
- * The song comes only from its props, which the sheet hands it a render behind while it is
- * closed (`useClosedFollow`): no store it reads changes with the playing song, so a song change
- * behind a closed Now Playing doesn't render it in that change's commit (#1547).
  */
-export function PlayerView({ item, details, playing, trackId }: Props) {
+export function PlayerView({ item, details, playing }: Props) {
   const { strings } = useLocalisation();
   useRenderCount("PlayerView");
   useRenderCost("PlayerView");
   const title = item.title ?? strings.playbackText.unknownTitle;
   const artist = details?.artist ?? item.artist ?? strings.playbackText.unknownArtist;
   const album = details?.album ?? item.album ?? strings.playbackText.unknownAlbum;
-  // Only the notice's text: the rest of the playback state changes with every song.
-  const notice = useSyncExternalStore(playbackState.subscribe, () =>
-    playerNotice(playerTrouble(playbackState.get()), strings),
-  );
+  const failure = useSyncExternalStore(playbackState.subscribe, playbackState.get);
+  const notice = playerNotice(playerTrouble(failure), strings);
   const { signal } = useNetworkSignal();
   const titleStyle = useHeldUpTitleStyle("foreground", networkSignalHoldsUp(signal));
   // Title, artist and album scroll together when too long (the notice in the album's place doesn't).
@@ -435,7 +427,8 @@ export function PlayerView({ item, details, playing, trackId }: Props) {
   // offers; on an artist's page, they're left out (Core's `artistLink`).
   // Followed only while shown: navigation under a closed Now Playing doesn't render it.
   const here = useCurrentPath(shown);
-  const parsedTrack = trackId === null ? null : parseTrackId(trackId);
+  const currentTrackId = useCurrentTrackId();
+  const parsedTrack = currentTrackId === null ? null : parseTrackId(currentTrackId);
   const artistTo = details === null ? undefined : artistLink(details.artistIds, here);
   const links = useLinkRows(
     shown ? details?.albumId : undefined,
@@ -443,7 +436,7 @@ export function PlayerView({ item, details, playing, trackId }: Props) {
   );
   // A streamed song's artists are names (Core's `streamedArtistLink`); saved before they
   // were kept, its credit stands for them.
-  const streamed = useStreamedTrack(trackId);
+  const streamed = useStreamedTrack();
   const streamedArtists = useMemo(
     () =>
       parsedTrack?.kind === "yt"
@@ -486,7 +479,6 @@ export function PlayerView({ item, details, playing, trackId }: Props) {
     <View className="flex-1" style={{ gap: CELL * 4 }}>
       <NowPlayingArtwork
         uri={item.artworkUri}
-        trackId={trackId}
         playing={playing}
         signal={signal}
         streamed={streamedCover}
@@ -520,7 +512,7 @@ export function PlayerView({ item, details, playing, trackId }: Props) {
               />
             )}
           </View>
-          <FavoriteStar title={title} trackId={trackId} />
+          <FavoriteStar title={title} />
         </View>
         <MetaLink
           label={artist}
