@@ -186,7 +186,7 @@ export function AlbumCardSkeleton({ size, fontScale = 1 }: { size: number; fontS
   return (
     <View style={{ width: size }}>
       <View className="bg-fill" style={{ width: size, height: size, borderRadius: CELL * 0.75 }} />
-      <View style={{ paddingTop: CELL }}>
+      <View style={{ paddingTop: CELL * 1.5 }}>
         <Line lineHeight={22 * Math.max(1, fontScale)} width="85%" />
         <Line lineHeight={18 * Math.max(1, fontScale)} width="50%" />
       </View>
@@ -213,7 +213,7 @@ export function SongCardSkeleton({ size, fontScale }: { size: number; fontScale:
           }}
         />
       </View>
-      <View style={{ paddingTop: CELL }}>
+      <View style={{ paddingTop: CELL * 1.5 }}>
         <Line lineHeight={22 * Math.max(1, fontScale)} width="85%" />
         <Line lineHeight={18 * Math.max(1, fontScale)} width="50%" />
       </View>

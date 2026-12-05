@@ -66,6 +66,10 @@ test("a section's estimate is no taller than its heading over its content's room
   assert.ok(shelf > 200 && shelf < 400, `a shelf's estimate ${shelf}`);
 });
 
+test("a Home shelf estimate follows the 40dp lead-in, 16dp head and 12dp group gap", () => {
+  assert.equal(homeItemEstimate({ section: "recently-added" }, 1, WIDTH, true), 268);
+});
+
 test("an index counts only the row that always shows, Stats', under the section gap", () => {
   const index = { index: ["most-played-albums", "favorites", "stats"] } as const;
   assert.equal(homeItemEstimate(index, 1, WIDTH, true), SECTION_GAP + catalogGrid.row);

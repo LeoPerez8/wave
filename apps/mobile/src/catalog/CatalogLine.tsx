@@ -24,8 +24,8 @@ export function CatalogLine({ children, tone = "secondary", className = "" }: Pr
   );
 }
 
-/** A section head's height in a list of artist sections (Albums, Songs…). */
-export const SECTION_HEAD = CELL * 6;
+/** A section head's 40dp lead-in, catalog line and 12dp gap to its group. */
+export const SECTION_HEAD = CELL * 8.5;
 
 /** A list's section head: its catalog line, sitting on the section below. */
 export function SectionHead({ label }: { label: string }) {
