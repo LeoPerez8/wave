@@ -182,7 +182,7 @@ const MAY_DRAW_NOTHING: ReadonlySet<HomeSectionId> = new Set([
  * How tall an item of Home is taken to be when its first frame decides what
  * to mount (`StagedSections`, Core's `stagedMounts`, #1380): erring short, so
  * the first frame never leaves the bottom of the screen empty. [width] is the
- * window's. An index counts the gap over it and Stats' row. Discover counts only the Magic Queue's grid under its label line;
+ * window's. Discover counts only the Magic Queue's grid under its label line;
  * DJ its card under the section gap, and nothing with YouTube Music off
  * ([ytMusic]), when it draws nothing. The lines between sections count nothing.
  */
@@ -193,8 +193,6 @@ export const homeItemEstimate = (
   ytMusic: boolean,
 ): number => {
   if (typeof item === "string") return 0;
-  // An index's rows go when their sections hold nothing, but for Stats' (Core's `homeIndexEntries`).
-  if ("index" in item) return item.index.includes("stats") ? SECTION_GAP + grid.row : 0;
   const { section } = item;
   if (MAY_DRAW_NOTHING.has(section)) return 0;
   const available = width - grid.margin * 2;

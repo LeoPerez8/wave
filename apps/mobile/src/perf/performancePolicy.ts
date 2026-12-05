@@ -677,16 +677,6 @@ export const OPENING_REQUESTS: Record<string, Exception> = {
       tests: ["apps/mobile/src/ytmusic/detailOpening.test.ts"],
     },
   },
-  "playback/ytQueueTracks.ts#ytQueueTrack": {
-    kind: "gesture",
-    reason:
-      "A tap on a streamed song of In your orbit's page (#1699) starts its Magic Queue, which saves the streamed tracks and caches their artwork; drawing the page's grid never queues anything.",
-  },
-  "playback/ytQueueTracks.ts#cacheYtCoversInBackground": {
-    kind: "gesture",
-    reason:
-      "The same tap's Magic Queue caches the rest of its streamed covers in the background after it starts; drawing the page never does.",
-  },
   "playback/actions.ts#playPage": {
     kind: "gesture",
     reason:
