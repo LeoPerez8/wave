@@ -37,23 +37,23 @@ player's Next three times with Now Playing closed; the seed's songs fail to play
 still changes the song. The mini player's Previous swipe changed no song, so Previous wasn't
 measured. Blocks over 50 ms within 7 s of each press:
 
-| build | presses with a `PlayerView` block | `PlayerView` blocks (ms) | also |
-|---|---:|---|---|
-| main r1 | 3 of 3 | 87, 69, 80, 109, 81, 246, 178 | – |
-| main r2 | 3 of 3 | 198, 73, 60, 172, 120, 145 | – |
-| branch r2 | 2 of 3 | 101, 70, 187, 505, 528, 339, 305, 87 | `rendering NowPlayingSheet` 559, 276 |
+| build     | presses with a `PlayerView` block | `PlayerView` blocks (ms)             | also                                 |
+| --------- | --------------------------------: | ------------------------------------ | ------------------------------------ |
+| main r1   |                            3 of 3 | 87, 69, 80, 109, 81, 246, 178        | –                                    |
+| main r2   |                            3 of 3 | 198, 73, 60, 172, 120, 145           | –                                    |
+| branch r2 |                            2 of 3 | 101, 70, 187, 505, 528, 339, 305, 87 | `rendering NowPlayingSheet` 559, 276 |
 
 Where the branch run's 3,911 ms of `rendering PlayerView` (15 blocks) came from, by the journey's
 step marks:
 
-| when | `PlayerView` | `NowPlayingSheet` |
-|---|---|---|
-| Library › Songs › Play (the first song, the player mounting behind the closed sheet) | 117, 412, 482, 83, 313, 200 = 1,607 ms | 314, 141 |
-| Next 1, closed | 101, 70, 187, 505, 528, 339, 305 = 2,035 ms | 559 |
-| Next 2, closed | 87 | 276 |
-| Next 3, closed | – | – |
-| Previous ×3 (no song change) | – | – |
-| the first of three opens and closes, later | 182 (the close) | 126, 97 (the open) |
+| when                                                                                 | `PlayerView`                                | `NowPlayingSheet`  |
+| ------------------------------------------------------------------------------------ | ------------------------------------------- | ------------------ |
+| Library › Songs › Play (the first song, the player mounting behind the closed sheet) | 117, 412, 482, 83, 313, 200 = 1,607 ms      | 314, 141           |
+| Next 1, closed                                                                       | 101, 70, 187, 505, 528, 339, 305 = 2,035 ms | 559                |
+| Next 2, closed                                                                       | 87                                          | 276                |
+| Next 3, closed                                                                       | –                                           | –                  |
+| Previous ×3 (no song change)                                                         | –                                           | –                  |
+| the first of three opens and closes, later                                           | 182 (the close)                             | 126, 97 (the open) |
 
 So the opens explain only 182 ms of it; most came from song changes with the sheet closed. Two
 things kept rendering it there:
