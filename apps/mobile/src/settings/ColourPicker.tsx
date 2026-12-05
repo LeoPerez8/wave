@@ -18,11 +18,8 @@ import {
   hexToHsv,
   hsvToHex,
   inkSaveState,
-  darkBackgroundColourAllowed,
   DARK_BACKGROUND_PICKER_RANGE,
-  lightBackgroundColourAllowed,
   LIGHT_BACKGROUND_PICKER_RANGE,
-  parseHexColour,
   pickColour,
   type ColourPickerPreview,
   type ColourPickerTarget,
@@ -53,6 +50,13 @@ import {
   setCustomInk,
   useThemeChoice,
 } from "./theme";
+import {
+  pickerColour,
+  pickerStart,
+  shadeOverlayEnd,
+  typedColour,
+  type TypedColourError,
+} from "./colourPickerColour";
 
 /** The hex field types in the Title 3 role, as the "#" before it. */
 const HEX_TEXT = textStyle("title3");
@@ -81,13 +85,16 @@ const MAX_SIZE = CELL * 32;
 const HUE_STEP = 15;
 
 /**
- * Opens the colour picker for Primary or Secondary on `initial` (`#rrggbb`).
+ * Opens the colour picker for Light background, Dark background, Primary or
+ * Secondary on `initial` (`#rrggbb`); a background row's picker opens on the
+ * nearest colour its range takes.
  * The picker follows the finger; the app recolours once it rests or lifts.
  * Save adds the colour to the row's saved colours and leaves the picker
  * open; Done keeps the colour (asking first when that switches the launcher
  * icon); Cancel, Back or a tap outside puts the colours back.
  */
-export const openColourPicker = (group: InkGroup, initial: string): void => {
+export const openColourPicker = (group: InkGroup, opened: string): void => {
+  const initial = pickerStart(group, opened);
   // The colour the app last took (at rest, on lift, typed or stepped): the samples show it.
   const applied = makeExternalStore(initial);
   const preview = previewCustomInk(group, applied.set);
@@ -127,13 +134,13 @@ function ColourPickerCard({
   finish: (hex: string | null) => void;
 }) {
   const { strings } = useLocalisation();
-  // What Done keeps: the fields' colour, null while the hex typed isn't one.
+  // What Done keeps: the fields' colour, null while the hex typed isn't one the row takes.
   const entered = useRef<string | null>(initial);
-  const [valid, setValid] = useState(true);
-  const onColour = (hex: string | null) => {
-    const was = entered.current !== null;
+  const [error, setError] = useState<TypedColourError | null>(null);
+  const valid = error === null;
+  const onColour = (hex: string | null, why: TypedColourError | null = null) => {
     entered.current = hex;
-    if (was !== (hex !== null)) setValid(hex !== null);
+    setError(hex === null ? why : null);
   };
 
   return (
@@ -141,7 +148,7 @@ function ColourPickerCard({
       <SettingsSectionHeading>{TITLE[group](strings)}</SettingsSectionHeading>
       <CardEntries>
         <ColourFields group={group} initial={initial} preview={preview} onColour={onColour} />
-        <AppliedSamples group={group} applied={applied} valid={valid} />
+        <AppliedSamples group={group} applied={applied} error={error} />
       </CardEntries>
       <View className="flex-row justify-end" style={{ gap: CELL * 3 }}>
         <TextButton label={strings.settings.cancel} onPress={() => finish(null)} />
@@ -229,7 +236,7 @@ function SaveNote({
 
 /**
  * The hue ring and shade square, and the hex field: what follows the finger.
- * Each colour shown goes to [onColour] (null for a hex that isn't one).
+ * Each colour shown goes to [onColour] (null, with why, for a hex the row doesn't take).
  */
 function ColourFields({
   group,
@@ -240,46 +247,34 @@ function ColourFields({
   group: InkGroup;
   initial: string;
   preview: ColourPickerPreview;
-  onColour: (hex: string | null) => void;
+  onColour: (hex: string | null, why?: TypedColourError) => void;
 }) {
   const { strings } = useLocalisation();
   const accent = useThemeColor("accent");
   const secondary = useThemeColor("secondary");
   const [hsv, setHsv] = useState<Hsv>(() => hexToHsv(initial));
   const [text, setText] = useState(initial.slice(1));
-  const hex = hsvToHex(hsv);
+  const hex = pickerColour(group, hsv);
 
   /** Shows `next` in the picker ([typed] when it came from the field); the app's recolour is up to `preview`. */
   const show = (next: Hsv, typed?: string) => {
+    const colour = typed ?? pickerColour(group, next);
     setHsv(next);
-    if (typed === undefined) setText(hsvToHex(next).slice(1));
-    onColour(typed ?? hsvToHex(next));
+    if (typed === undefined) setText(colour.slice(1));
+    onColour(colour);
+    return colour;
   };
 
-  const drag = (next: Hsv) => {
-    show(next);
-    preview.drag(hsvToHex(next));
-  };
+  const drag = (next: Hsv) => preview.drag(show(next));
 
-  const step = (next: Hsv) => {
-    show(next);
-    preview.pick(hsvToHex(next));
-  };
+  const step = (next: Hsv) => preview.pick(show(next));
 
   const typed = (value: string) => {
     setText(value);
-    const parsed = parseHexColour(value);
-    if (parsed === null) onColour(null);
-    else if (
-      parsed !== initial &&
-      ((group === "light" && !lightBackgroundColourAllowed(parsed)) ||
-        (group === "dark" && !darkBackgroundColourAllowed(parsed)))
-    ) {
-      onColour(null);
-    } else if (parsed !== hex) {
-      show(hexToHsv(parsed), parsed);
-      preview.pick(parsed);
-    } else onColour(parsed);
+    const entered = typedColour(group, value);
+    if (entered.hex === null) onColour(null, entered.error);
+    else if (entered.hex !== hex) preview.pick(show(hexToHsv(entered.hex), entered.hex));
+    else onColour(entered.hex);
   };
 
   return (
@@ -322,18 +317,19 @@ function ColourFields({
 }
 
 /**
- * The colour as the app took it ([applied]) in Light and Dark, and the note
- * under them: asking for a hex while the one typed isn't [valid], else
- * saying when the colour was adjusted to read on a background.
+ * The colour as the app took it ([applied]) in Light and Dark (a background
+ * row: in its own mode only), and the note under them: saying what's wrong
+ * while the hex typed has an [error], else saying when the colour was
+ * adjusted to read on a background.
  */
 function AppliedSamples({
   group,
   applied,
-  valid,
+  error,
 }: {
   group: InkGroup;
   applied: ExternalStore<string>;
-  valid: boolean;
+  error: TypedColourError | null;
 }) {
   const { strings } = useLocalisation();
   const choice = useThemeChoice();
@@ -344,6 +340,10 @@ function AppliedSamples({
       {group === "light" ? (
         <View className="flex-row flex-wrap" style={{ gap: CELL, paddingBottom: CELL }}>
           <AppliesAs label={strings.settings.lightBackground} preview={applies.light} />
+        </View>
+      ) : group === "dark" ? (
+        <View className="flex-row flex-wrap" style={{ gap: CELL, paddingBottom: CELL }}>
+          <AppliesAs label={strings.settings.darkBackground} preview={applies.dark} />
         </View>
       ) : (
         <View className="flex-row flex-wrap" style={{ gap: CELL, paddingBottom: CELL }}>
@@ -359,16 +359,16 @@ function AppliedSamples({
         tone="secondary"
         style={{ minHeight: CELL * 6, paddingTop: CELL * 1.5 }}
       >
-        {!valid
-          ? group === "light"
-            ? strings.settings.lightBackgroundRangeError
-            : group === "dark"
-              ? strings.settings.darkBackgroundRangeError
-              : strings.settings.enterA3Or6digitHexColour
-          : applies.light.adjusted ||
-              (group !== "light" && group !== "dark" && applies.dark.adjusted)
-            ? strings.settings.adjustedColour(applies.light.adjusted, applies.dark.adjusted)
-            : ""}
+        {error === "format"
+          ? strings.settings.enterA3Or6digitHexColour
+          : error === "range"
+            ? group === "light"
+              ? strings.settings.lightBackgroundRangeError
+              : strings.settings.darkBackgroundRangeError
+            : applies.light.adjusted ||
+                (group !== "light" && group !== "dark" && applies.dark.adjusted)
+              ? strings.settings.adjustedColour(applies.light.adjusted, applies.dark.adjusted)
+              : ""}
       </Text>
     </>
   );
@@ -455,9 +455,6 @@ function HueAndShade({
     s: range?.minSaturation ?? 0,
     v: range?.maxValue ?? 1,
   });
-  const darkAlpha = Math.round((1 - (range?.minValue ?? 0)) * 255)
-    .toString(16)
-    .padStart(2, "0");
   const marker = ringWidth / 2;
 
   return (
@@ -522,7 +519,7 @@ function HueAndShade({
                 <LinearGradient
                   start={vec(0, square.top)}
                   end={vec(0, square.top + square.side)}
-                  colors={["#00000000", range === undefined ? "#000000" : `#000000${darkAlpha}`]}
+                  colors={["#00000000", shadeOverlayEnd(range)]}
                 />
               </RoundedRect>
               <Marker x={markers.ring.x} y={markers.ring.y} r={marker} colour={hue} />
