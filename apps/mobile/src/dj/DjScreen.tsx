@@ -545,7 +545,12 @@ export function DjScreen() {
   const { strings } = useLocalisation();
   const insets = useSafeAreaInsets();
   const { width, fontScale } = useWindowDimensions();
-  const [accent, onAccent] = useThemeColor(["accent", "on-accent"]);
+  const [accent, onAccent, secondary, tertiary] = useThemeColor([
+    "accent",
+    "on-accent",
+    "secondary",
+    "tertiary",
+  ]);
   const [available, setAvailable] = useState(width - grid.margin * 2);
   const { size } = magicQueueGrid(available, fontScale);
   const {
@@ -603,6 +608,8 @@ export function DjScreen() {
   const play = seed.length > 0 ? strings.dj.playCount(seed.length) : strings.dj.play;
   const summary = djSettingsSummary(settings, strings);
   const changed = djSettingsChanged(settings);
+  // Play can't start and isn't starting: drawn disabled.
+  const idle = !canStart && !loading;
   // Play for this opening; leaving DJ (Back) cancels a start still loading,
   // so it never replaces the queue nor opens Now Playing over another screen.
   const doneRunner = useRef<DjDoneRunner | null>(null);
@@ -832,19 +839,20 @@ export function DjScreen() {
             disabled={loading}
             onPress={() => setAdjusting(true)}
             className="items-center justify-center"
-            style={{ width: BAR, height: BAR, opacity: loading ? 0.4 : 1 }}
+            // Dimmed as Search is: its icon takes the disabled tone, its glass stays.
+            style={{ width: BAR, height: BAR }}
           >
             <Glass backdropId={BACKDROP.dj} cornerRadius={fullRadius(BAR)} />
             <View>
               <IconAdjustmentsHorizontal
                 size={ICON.button.size}
-                color={accent}
+                color={loading ? tertiary : accent}
                 strokeWidth={ICON.button.stroke}
               />
               {changed && (
                 <View
                   pointerEvents="none"
-                  className="absolute rounded-full bg-accent"
+                  className={`absolute rounded-full ${loading ? "bg-tertiary" : "bg-accent"}`}
                   style={{
                     top: -CHANGED_DOT / 3,
                     right: -CHANGED_DOT / 3,
@@ -862,37 +870,33 @@ export function DjScreen() {
             disabled={!canStart || loading}
             onPress={start}
             haptic="impact"
-            className="flex-1 flex-row items-center justify-center bg-accent"
-            style={{
-              height: BAR,
-              borderRadius: fullRadius(BAR),
-              gap: CELL,
-              opacity: !canStart && !loading ? 0.4 : 1,
-            }}
+            // Disabled, an opaque fill with graphite ink, so the grid never shows through it.
+            className={`flex-1 flex-row items-center justify-center ${idle ? "bg-fill" : "bg-accent"}`}
+            style={{ height: BAR, borderRadius: fullRadius(BAR), gap: CELL }}
           >
             {loading ? (
               <ActivityIndicator size="small" color={onAccent} />
             ) : (
               <IconPlayerPlay
                 size={ICON.button.size}
-                color={onAccent}
+                color={idle ? secondary : onAccent}
                 strokeWidth={ICON.button.stroke}
               />
             )}
-            <Text variant="body" weight={600} tone="onAccent">
+            <Text variant="body" weight={600} tone={idle ? "secondary" : "onAccent"}>
               {strings.dj.play}
             </Text>
             {seed.length > 0 && (
               <View
-                className="items-center justify-center bg-on-accent"
+                className={`items-center justify-center ${idle ? "bg-background" : "bg-on-accent"}`}
                 style={{
                   minWidth: COUNT,
-                  height: COUNT,
+                  minHeight: COUNT,
                   borderRadius: fullRadius(COUNT),
                   paddingHorizontal: CELL * 0.75,
                 }}
               >
-                <Text variant="subheadline" weight={500} tone="accent">
+                <Text variant="subheadline" weight={500} tone={idle ? "secondary" : "accent"}>
                   {String(seed.length)}
                 </Text>
               </View>
