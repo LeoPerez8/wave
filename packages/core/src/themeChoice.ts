@@ -500,7 +500,7 @@ const background = (choice: ThemeChoice, scheme: Scheme): string => {
 };
 
 /** The token each ink group colours. */
-type AccentGroup = Exclude<InkGroup, "light">;
+type AccentGroup = Exclude<InkGroup, "light" | "dark">;
 const INK_TOKEN = { primary: "accent", secondary: "highlight" } as const satisfies Record<
   AccentGroup,
   keyof ThemeColors
