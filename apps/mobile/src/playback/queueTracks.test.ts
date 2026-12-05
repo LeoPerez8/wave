@@ -184,6 +184,11 @@ describe("queue tracks", () => {
     assert.equal(track.palette, null);
   });
 
+  test("a YT Music song queued without a cover shows its video's thumbnail", () => {
+    const track = toYtQueueTrack({ ...ytSong("0fllyJTBsRU"), artworkUrl: null }, null);
+    assert.equal(track.artworkPath, "https://i.ytimg.com/vi/0fllyJTBsRU/hqdefault.jpg");
+  });
+
   test("a YT Music song's queue track gives back the song it was queued from", () => {
     const despacito = {
       videoId: "kJQP7kiw5Fk",
@@ -262,6 +267,25 @@ describe("queue tracks", () => {
     assert.equal(most, YT_COVERS_AT_ONCE);
     assert.equal(queueTracks.get().get("yt:c")?.thumbPath, "https://covers/c.thumb.jpg");
     assert.equal(queueTracks.get().get("yt:e")?.artworkPath, "https://covers/e.jpg");
+  });
+
+  test("a queued YT Music song without a cover gets its video's thumbnail cached", async () => {
+    const bare = { ...ytSong("0fllyJTBsRU"), artworkUrl: null };
+    learnQueueTracks([toYtQueueTrack(bare, null)], { forgetOthers: true });
+    const asked: string[] = [];
+    const cache = (url: string) =>
+      Effect.sync(() => {
+        asked.push(url);
+        return cover("https://covers/0fllyJTBsRU");
+      });
+
+    await Effect.runPromise(cacheYtCoversLater([bare], cache));
+
+    assert.deepEqual(asked, ["https://i.ytimg.com/vi/0fllyJTBsRU/maxresdefault.jpg"]);
+    assert.equal(
+      queueTracks.get().get("yt:0fllyJTBsRU")?.artworkPath,
+      "https://covers/0fllyJTBsRU.jpg",
+    );
   });
 
   test("a cover cached after its song left the queue doesn't bring it back", async () => {

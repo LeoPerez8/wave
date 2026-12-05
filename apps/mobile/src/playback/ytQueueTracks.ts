@@ -1,4 +1,11 @@
-import { currentEntry, playerCoverUpdates, type QueueCover, type YtSong } from "@wave/core";
+import {
+  currentEntry,
+  hasArtworkUrl,
+  playerCoverUpdates,
+  streamedSongCover,
+  type QueueCover,
+  type YtSong,
+} from "@wave/core";
 import * as Effect from "effect/Effect";
 
 import { YtMusic } from "@/ytmusic/YtMusic";
@@ -23,9 +30,11 @@ const ARTWORK_WAIT_MS = 1500;
  */
 export const ytQueueTrack = (song: YtSong): Effect.Effect<QueueTrack, never, YtMusic> =>
   Effect.gen(function* () {
-    if (song.artworkUrl === null) return toYtQueueTrack(song, null);
+    // A song without YouTube Music's cover plays at once on its video's thumbnail (no wait for
+    // the larger ones, which often aren't there); the background caching fills it in.
+    if (!hasArtworkUrl(song)) return toYtQueueTrack(song, null);
     const ytMusic = yield* YtMusic;
-    const artwork = yield* cacheStreamedCover(song.artworkUrl, ytMusic.cacheArtwork).pipe(
+    const artwork = yield* cacheStreamedCover(streamedSongCover(song), ytMusic.cacheArtwork).pipe(
       Effect.timeout(ARTWORK_WAIT_MS),
       Effect.orElseSucceed(() => null),
     );
@@ -42,7 +51,7 @@ export const cacheYtCoversInBackground = (
   songs: readonly YtSong[],
 ): Effect.Effect<void, never, YtMusic | Player> =>
   Effect.gen(function* () {
-    if (songs.every((song) => song.artworkUrl === null)) return;
+    if (songs.length === 0) return;
     const ytMusic = yield* YtMusic;
     const player = yield* Player;
     const toPlayer = (covers: ReadonlyMap<string, QueueCover>): void => {
