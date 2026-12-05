@@ -36,6 +36,13 @@ export const homePtBr: typeof homeEn = {
   noSections: "Mantenha Início pressionado para adicionar as seções de volta.",
   playHint: "Reproduza algo, e o que você ouvir aparece aqui.",
   edit: "Editar Início",
+  djCard: {
+    edit: "Editar",
+    selection: (names: readonly string[], more: number) =>
+      names.length === 0 && more > 0
+        ? `${more} seleções`
+        : names.join(", ") + (more > 0 ? ` e mais ${more}` : ""),
+  },
   options: "Opções do Início",
   adjustRecommendations: "Ajustar recomendações",
   notOnHome: "Fora do Início",
