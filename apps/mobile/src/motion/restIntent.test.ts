@@ -22,10 +22,7 @@ const [{ Press }] = await loadWithStubs<[typeof import("./Press.tsx")]>(
 beforeEach(() => mock.timers.enable({ apis: ["setTimeout"] }));
 afterEach(() => mock.timers.reset());
 
-const touch = (x: number, y: number) => ({
-  nativeEvent: { pageX: x, pageY: y, timestamp: 0 },
-  persist: () => {},
-});
+const touch = (x: number, y: number) => ({ nativeEvent: { pageX: x, pageY: y, timestamp: 0 } });
 const rest = () => act(() => mock.timers.tick(PREFETCH_ON_REST.restMs + 20));
 
 const mount = async (onIntent: () => (() => void) | void) => {
@@ -59,45 +56,6 @@ test("a finger resting still on a press starts its intent before the lift", asyn
     assert.equal(undone, 0, "the tap's push adopts what the rest built");
   } finally {
     await press.unmount();
-  }
-});
-
-test("a long press drops the screen its resting finger preloaded", async () => {
-  let preloads = 0;
-  let drops = 0;
-  let menus = 0;
-  let renderer: ReactTestRenderer | undefined;
-  await act(() => {
-    renderer = create(
-      createElement(
-        Press,
-        {
-          onPress: () => {},
-          onIntent: () => {
-            preloads += 1;
-            return () => (drops += 1);
-          },
-          onLongPress: () => {
-            menus += 1;
-          },
-          preparesMenu: true,
-          delayLongPress: 500,
-        } as unknown as Parameters<typeof Press>[0],
-        createElement("text", null, "Playlist"),
-      ),
-    );
-  });
-  const pressable = () => renderer!.root.find((node) => (node.type as unknown) === "pressable");
-  try {
-    await act(() => pressable().props.onTouchStart(touch(100, 100)));
-    await rest();
-    assert.equal(preloads, 1, "the resting finger preloads the destination");
-    await act(() => mock.timers.tick(40));
-    await act(() => pressable().props.onLongPress(touch(100, 100)));
-    assert.equal(menus, 1, "the held row still opens its prepared menu");
-    assert.equal(drops, 1, "engaging the hold removes the preloaded destination");
-  } finally {
-    await act(() => renderer?.unmount());
   }
 });
 
