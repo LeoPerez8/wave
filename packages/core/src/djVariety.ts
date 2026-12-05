@@ -26,7 +26,13 @@ export interface DjCandidatePools<S> {
 }
 
 /** How many hops from the selected artists each step allows. */
-export const REACH: { readonly [K in DjVariety]: number } = { low: 0, medium: 1, high: 2 };
+export const REACH: { readonly [K in DjVariety]: number } = {
+  low: 0,
+  close: 0,
+  medium: 1,
+  wide: 1,
+  high: 2,
+};
 
 /** Where an artist the graph doesn't reach within two hops stands. */
 const OUTSIDE = 3;

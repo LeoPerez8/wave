@@ -34,7 +34,6 @@ const chosen: DjSettings = {
   newMusic: 1,
   faithfulness: 4,
   popularity: 1,
-  newReleases: true,
   mood: ["energetic", "relaxing"],
 };
 

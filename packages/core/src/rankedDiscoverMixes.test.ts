@@ -3,13 +3,16 @@ import { test } from "node:test";
 
 import {
   DEFAULT_MIX_SLIDERS,
+  artistGraph,
   discoverMixName,
   mixKnownSongs,
+  magicArtistKey,
   rankedDiscoverMixes,
   rankedDiscoverMixesSteps,
   type DiscoverMixSeed,
   type YtAlbumSong,
 } from "./index.ts";
+import { artistHopsFrom } from "./djVariety.ts";
 
 const song = (videoId: string, artist: string): YtAlbumSong => ({
   videoId,
@@ -79,6 +82,66 @@ test("both rows rank each seed's radio pages and leave out known songs and earli
   assert.ok(
     genre!.songs.every((found) => found.videoId.startsWith("d")),
     "the artist mix took the radios' shared songs",
+  );
+});
+
+test("Artist variety puts the artist mix seed's own songs before graph neighbours", () => {
+  const graph = artistGraph({
+    catalog: [],
+    pages: [
+      { name: "Portishead", similar: [{ name: "Tricky", browseId: "UC-tricky", audience: null }] },
+    ],
+    plays: [],
+  });
+  const hopsOf = artistHopsFrom(["Portishead"], graph);
+  assert.equal(hopsOf([magicArtistKey("Portishead")]), 0);
+  assert.equal(hopsOf([magicArtistKey("Tricky")]), 1);
+  const mixes = rankedDiscoverMixes(
+    [
+      {
+        seed: portishead,
+        pages: [
+          {
+            id: "Portishead",
+            artists: ["Portishead"],
+            songs: [...run("t", 12, "Tricky"), ...run("p", 12, "Portishead")],
+          },
+        ],
+      },
+    ],
+    { library: { ...library, graph }, known },
+    { faithfulness: 1, popularity: 3 },
+  );
+  assert.ok(mixes[0]!.songs.slice(0, 10).every((found) => found.artists.includes("Portishead")));
+});
+
+test("Close mixes in a neighbour between the seed's songs", () => {
+  const graph = artistGraph({
+    catalog: [],
+    pages: [
+      { name: "Portishead", similar: [{ name: "Tricky", browseId: "UC-tricky", audience: null }] },
+    ],
+    plays: [],
+  });
+  const mixes = rankedDiscoverMixes(
+    [
+      {
+        seed: portishead,
+        pages: [
+          {
+            id: "Portishead",
+            artists: ["Portishead"],
+            songs: [...run("t", 4, "Tricky"), ...run("p", 13, "Portishead")],
+          },
+        ],
+      },
+    ],
+    { library: { ...library, graph }, known },
+    { faithfulness: 2, popularity: 3 },
+  );
+  assert.deepEqual(
+    mixes[0]!.songs.slice(0, 10).map((found) => found.videoId),
+    ["p1", "t0", "p2", "p3", "t1", "p4", "p5", "t2", "p6", "p7"],
   );
 });
 

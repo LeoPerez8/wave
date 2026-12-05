@@ -3,18 +3,17 @@ import {
   catalogSeedKey,
   djFirstRadioSong,
   djRadioSongAllowed,
-  djNewReleasesRanked,
   djMoodFiltered,
   djMoodFilteredSteps,
   djFirstMoodFit,
-  djNewReleasesRankedSteps,
   djFirstSongPick,
   djVarietyMoodPools,
   djVarietyMoodPoolsSteps,
+  DJ_VARIETIES,
   DJ_FIRST_UNKNOWN_WAIT_MS,
-  identityKey,
   libraryFinderSteps,
   type MixKnownSongs,
+  type DiscoverMixLevel,
   magicLibraryMapperSteps,
   magicLibrarySongs,
   magicRadioExclusionsSteps,
@@ -37,7 +36,6 @@ import {
   type MagicSong,
   type MixSliders,
   type TasteProfile,
-  type YtArtistSaved,
   type YtAlbumSong,
   type RankedRadioSong,
   type RadioRankingLibrary,
@@ -49,7 +47,6 @@ import * as Fiber from "effect/Fiber";
 import { lookedUpProfileOf } from "@/home/artistGenres";
 import { freeTurnEffect } from "@/lib/backgroundWork";
 import { runSteps } from "@/lib/stepped";
-import { djReleasePagesReader } from "@/dj/djReleases";
 import { dislikedSongsNow, loadDislikes } from "@/library/dislikes";
 import { rankingPopularity } from "@/library/radioPopularity";
 import { LibraryStore } from "@/library/LibraryStore";
@@ -95,11 +92,6 @@ function* allowedRadioSongs(
   return radios;
 }
 const radioReaders = createAppSongRadioReaders("Magic Queue");
-
-/** What's saved for an artist's page, read from the Library's store once a batch has it. */
-let savedPage: (name: string) => Promise<YtArtistSaved | null> = () => Promise.resolve(null);
-/** The saved pages of a DJ session's artists, for its New releases filter. */
-const releasePages = djReleasePagesReader((name) => savedPage(name));
 
 /**
  * The radio an old session reads when it saved none (`magicBatchRadios`
@@ -285,9 +277,7 @@ const rankMagicRadios = (
   Effect.gen(function* () {
     const yt = yield* YtMusic;
     const context = yield* Effect.context<LibraryStore>();
-    // A DJ session's New releases ranks with its artists' saved pages; none is asked for.
     const store = yield* LibraryStore;
-    savedPage = (name) => Effect.runPromise(store.ytArtist(identityKey(name)));
     const mood = (sessionNow?.() ?? session).dj?.mood ?? [];
     // The catalog's features by a join, not its thousands of video ids (#1584).
     const moodFeatures =
@@ -305,7 +295,6 @@ const rankMagicRadios = (
             .songGenres(catalog.map(({ song }) => song.videoId))
             .pipe(Effect.orElseSucceed(() => []));
     const moodGenres = new Map(genreRows.map(({ id, genre }) => [String(id), genre] as const));
-    const releases = yield* Effect.promise(() => releasePages(sessionNow?.() ?? session, graph));
     const artists = [...new Set(seeds.flatMap((seed) => seed.artists))];
     const readers = radioReaders(yt, context);
     // Every Library song and artist, so in slices (#1448).
@@ -338,12 +327,8 @@ const rankMagicRadios = (
     ) =>
       Effect.gen(function* () {
         const ranked = yield* radioRanked(group, original, faithfulFallback, start);
-        const released = yield* runSteps(
-          djNewReleasesRankedSteps(sessionNow?.() ?? session, ranked, releases, Date.now()),
-          freeTurnEffect,
-        );
         return yield* runSteps(
-          djMoodFilteredSteps(released, mood, moodFeatures, moodGenres, libraryMoodFeatures),
+          djMoodFilteredSteps(ranked, mood, moodFeatures, moodGenres, libraryMoodFeatures),
           freeTurnEffect,
         );
       });
@@ -472,9 +457,23 @@ const rankMagicRadios = (
       Effect.gen(function* () {
         const seed = yield* rank(seeds, true, false, start);
         const likedRanked = yield* rank(liked, false, false, start);
+        const current = sessionNow?.() ?? session;
+        const varietySession =
+          current.dj === undefined
+            ? {
+                ...current,
+                dj: {
+                  variety: DJ_VARIETIES[sliders.faithfulness - 1]!,
+                  newMusic: 3 as DiscoverMixLevel,
+                  faithfulness: sliders.faithfulness,
+                  popularity: sliders.popularity,
+                  mood: [],
+                },
+              }
+            : current;
         const { matched, unknown } = yield* runSteps(
           djVarietyMoodPoolsSteps(
-            sessionNow?.() ?? session,
+            varietySession,
             graph,
             { seed: seed.matched, liked: likedRanked.matched },
             { seed: seed.unknown, liked: likedRanked.unknown },
@@ -564,8 +563,6 @@ export const magicQueueDjLibraryRanking = (
             .songGenres(catalog.map(({ song }) => song.videoId))
             .pipe(Effect.orElseSucceed(() => []));
     const moodGenres = new Map(genreRows.map(({ id, genre }) => [String(id), genre] as const));
-    savedPage = (name) => Effect.runPromise(store.ytArtist(identityKey(name)));
-    const releases = yield* Effect.promise(() => releasePages(session, graph));
     yield* Effect.promise(loadDislikes);
     const mapLibrary = magicLibrarySongs(library.artists);
     const playable = candidates.filter(songHasFile);
@@ -598,7 +595,7 @@ export const magicQueueDjLibraryRanking = (
       freeTurnEffect,
     );
     const { matched, unknown, fits } = djMoodFiltered(
-      djNewReleasesRanked(session, ranked, releases, Date.now()),
+      ranked,
       mood,
       moodFeatures,
       moodGenres,

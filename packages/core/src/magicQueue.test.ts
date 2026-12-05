@@ -705,7 +705,7 @@ describe("A Magic Queue's YouTube Music share", () => {
     }
   });
 
-  test("starts at the share its new-music level gives, from 20% to 100%", () => {
+  test("starts at the share its new-music level gives, from 0% to 100%", () => {
     const at = (level: DiscoverMixLevel) =>
       startMagicQueue(SONG_SEED, [seedSong], {
         id: "m1",
@@ -713,16 +713,39 @@ describe("A Magic Queue's YouTube Music share", () => {
         ytShare: magicQueueShare(level),
       })!.session;
     assert.deepEqual(
-      ([1, 2, 3, 4, 5] as const).map((level) => ytInBatch(at(level))),
-      [2, 4, 6, 8, 10],
+      ([0, 1, 2, 3, 4, 5] as const).map((level) => ytInBatch(at(level))),
+      [0, 2, 4, 6, 8, 10],
     );
   });
 
-  test("a share outside 20-100% starts at the nearest bound", () => {
+  test("at 0%, a Magic Queue batch keeps known songs and uses new songs only to fill", () => {
+    const ranked = (prefix: string, artist: string, source: "library" | "stream") =>
+      songsBy(prefix, artist, 20).map((candidate) => ({
+        ...candidate,
+        source,
+        song: null,
+        radio: null,
+        score: 1,
+      }));
+    const known = ranked("known", "Known", "library");
+    const newSongs = ranked("new", "New", "stream");
+    const atZero = { size: 10, newMusicShare: 0 };
+
+    const full = radioRankingBatch([...known, ...newSongs], atZero);
+    assert.equal(full.length, 10);
+    assert.ok(full.every((candidate) => candidate.source === "library"));
+
+    const short = radioRankingBatch([...known.slice(0, 4), ...newSongs], atZero);
+    assert.equal(short.length, 10);
+    assert.equal(short.filter((candidate) => candidate.source === "library").length, 4);
+    assert.equal(short.filter((candidate) => candidate.source === "stream").length, 6);
+  });
+
+  test("a share outside 0-100% starts at the nearest bound", () => {
     const at = (ytShare: number) =>
       startMagicQueue(SONG_SEED, [seedSong], { id: "m1", random: first, ytShare })!.session;
     assert.equal(ytInBatch(at(1.5)), 10);
-    assert.equal(ytInBatch(at(0)), 2);
+    assert.equal(ytInBatch(at(-0.1)), 0);
   });
 
   test("signals leave a level's share unchanged", () => {

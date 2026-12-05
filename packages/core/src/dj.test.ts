@@ -610,7 +610,6 @@ describe("a Magic Queue with a DJ seed", () => {
       newMusic: 3,
       faithfulness: 3,
       popularity: 3,
-      newReleases: false,
       mood: [],
     });
     assert.equal(session.faithful, undefined);

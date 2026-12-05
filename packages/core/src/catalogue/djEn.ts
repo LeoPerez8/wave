@@ -28,22 +28,21 @@ export const djEn = {
   backToGrid: "Back to DJ",
   artistVariety: "Artist variety",
   /** Artist variety's steps: how far the queue strays from the selected artists. */
-  varietySteps: { low: "Low", medium: "Medium", high: "High" },
-  /** Each Artist variety step as the bottom bar's summary of Adjust names it. */
-  varietySummary: { low: "Low variety", medium: "Medium variety", high: "High variety" },
-  varietyNotes: {
-    low: "Almost only the artists you picked.",
-    medium: "The artists you picked and those close to them.",
-    high: "A wider circle of artists, each showing up less often.",
+  varietySteps: {
+    low: "Same artists",
+    close: "Close",
+    medium: "Balanced",
+    wide: "Wide",
+    high: "Wander",
   },
-  /** The group of chips under Adjust's option groups. */
-  filters: "Filters",
+  /** Each Artist variety step as the bottom bar's summary of Adjust names it. */
+  defaultSettings: "Default",
+  varietyNotes: "The slider limits how far recommendations stray from the selected artists.",
   mood: "Mood",
   /** What joins the moods that are on in the bottom bar's summary: "Energetic + Relaxing". */
   moodsJoiner: " + ",
   moodNames: { energetic: "Energetic", relaxing: "Relaxing", upbeat: "Upbeat" },
   /** Adjust's filter: New releases leans the queue to recent records. */
-  filterNames: { newReleases: "New releases" },
   /** The grid's search button, and what a screen reader calls its field. */
   search: "Search artists",
   /** What the empty search field says. */
