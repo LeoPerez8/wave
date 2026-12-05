@@ -28,6 +28,7 @@ import { showToast } from "@/overlay/toast";
 import {
   applySyncedSetting,
   persistedSetting,
+  previewSyncedSetting,
   stampSyncedSetting,
   syncedSettingValue,
 } from "@/lib/persistedSetting";
@@ -52,7 +53,7 @@ const KEYS = {
 
 const FIELDS = Object.keys(KEYS) as (keyof typeof KEYS)[];
 
-/** The Appearance as it is stored now. */
+/** The Appearance as it is kept now: a preview isn't part of it. */
 const currentAppearance = (): StoredAppearance => {
   const theme = syncedSettingValue(KEYS.theme);
   return {
@@ -65,16 +66,16 @@ const currentAppearance = (): StoredAppearance => {
 };
 
 /**
- * Writes each synced option given through its own setting, so the app,
- * the launch splash and the notification follow as they do from Settings.
- * [kept] also tells the Wave account, as a change made in Settings does.
+ * Keeps each synced option given through its own setting, so the app, the
+ * launch splash and the notification follow as they do from Settings, and
+ * tells the Wave account, as a change made in Settings does.
  */
-const write = (stored: Partial<StoredAppearance>, kept: boolean): void => {
+const keep = (stored: Partial<StoredAppearance>): void => {
   for (const field of FIELDS) {
     const value = stored[field];
     if (value === undefined) continue;
     applySyncedSetting(KEYS[field], value);
-    if (kept) stampSyncedSetting(KEYS[field]);
+    stampSyncedSetting(KEYS[field]);
   }
 };
 
@@ -120,7 +121,7 @@ export const syncedLooks: SyncLooks = {
     const kept = new Map(rows.get().map((look) => [look.id, look]));
     for (const row of pulled) {
       if (row.deleted) {
-        if (preview.get()?.look.id === row.id) cancelLookPreview();
+        if (preview.get()?.id === row.id) cancelLookPreview();
         kept.delete(row.id);
       } else {
         const { id, name, snapshot, published, updatedAt } = row;
@@ -133,6 +134,10 @@ export const syncedLooks: SyncLooks = {
     } finally {
       fromAccount = false;
     }
+    // A Look being previewed that the account changed shows as it is now.
+    const shown = preview.get();
+    const now = shown === null ? undefined : kept.get(shown.id);
+    if (now !== undefined && now !== shown) previewLook(now);
   },
   publishRefused: (ids) => {
     let after = rows.get();
@@ -255,23 +260,22 @@ export const updateLook = (id: string): void => {
 
 /** Deletes a saved Look; one being previewed is cancelled first. */
 export const deleteLook = (id: string): void => {
-  if (preview.get()?.look.id === id) cancelLookPreview();
+  if (preview.get()?.id === id) cancelLookPreview();
   rows.set(rows.get().filter((look) => look.id !== id));
   if (applied.get() === id) applied.set(null);
 };
 
-/** The Look shown across the app before Apply or Cancel, and the Appearance from before it. */
-interface Preview {
-  readonly look: LookRow;
-  readonly before: StoredAppearance;
-}
-
+/**
+ * The Look shown across the app before Apply or Cancel. It lives only here and
+ * in each setting's preview (`previewSyncedSetting`): nothing is stored or
+ * synced, so Wave killed during one opens in the kept Appearance.
+ */
 const preview = (() => {
-  let current: Preview | null = null;
+  let current: LookRow | null = null;
   const listeners = new Set<() => void>();
   return {
     get: () => current,
-    set: (next: Preview | null) => {
+    set: (next: LookRow | null) => {
       current = next;
       for (const listener of listeners) listener();
     },
@@ -282,28 +286,31 @@ const preview = (() => {
   };
 })();
 
-/** The Look being previewed, or null; re-renders when that changes. */
-export const usePreviewedLook = (): LookRow | null =>
-  useSyncExternalStore(preview.subscribe, () => preview.get()?.look ?? null);
-
-/**
- * Shows [look] across the app without keeping it: its options apply, but the
- * Wave account isn't told and the launcher icon waits for Apply. Tapping
- * another Look while one is previewed swaps it; Cancel still goes back to the
- * Appearance from before the first.
- */
-export const previewLook = (look: LookRow): void => {
-  const before = preview.get()?.before ?? currentAppearance();
-  preview.set({ look, before });
-  write(lookStoredSettings(readLookSnapshot(look.snapshot)), false);
+/** Shows [stored]'s options over the kept ones; an option it leaves out shows the kept one. */
+const show = (stored: Partial<StoredAppearance> | null): void => {
+  for (const field of FIELDS) previewSyncedSetting(KEYS[field], stored?.[field]);
 };
 
-/** Puts back exactly the Appearance from before the preview. */
+/** The Look being previewed, or null; re-renders when that changes. */
+export const usePreviewedLook = (): LookRow | null =>
+  useSyncExternalStore(preview.subscribe, preview.get);
+
+/**
+ * Shows [look] across the app without keeping it: its options show, but
+ * nothing is stored, the Wave account isn't told and the launcher icon waits
+ * for Apply. Tapping another Look while one is previewed swaps it; an option
+ * the new one doesn't hold shows the kept one.
+ */
+export const previewLook = (look: LookRow): void => {
+  preview.set(look);
+  show(lookStoredSettings(readLookSnapshot(look.snapshot)));
+};
+
+/** Shows the kept Appearance again, with any change the Wave account made meanwhile. */
 export const cancelLookPreview = (): void => {
-  const shown = preview.get();
-  if (shown === null) return;
+  if (preview.get() === null) return;
   preview.set(null);
-  write(shown.before, false);
+  show(null);
 };
 
 /**
@@ -314,7 +321,7 @@ export const cancelLookPreview = (): void => {
 export const applyLook = async (confirm: Confirm): Promise<void> => {
   const shown = preview.get();
   if (shown === null) return;
-  const snapshot = readLookSnapshot(shown.look.snapshot);
+  const snapshot = readLookSnapshot(shown.snapshot);
   const change = lookIconSwitch(
     getLauncherIcon(readThemeChoice(syncedSettingValue(KEYS.theme))),
     snapshot,
@@ -328,9 +335,10 @@ export const applyLook = async (confirm: Confirm): Promise<void> => {
     setLauncherIcon(change.icon);
     showLauncherIcon(change.icon);
   }
-  write(lookStoredSettings(snapshot), true);
-  const community = communityLookId(shown.look.id);
-  appliedCommunity.set(community === null ? null : shown.look);
-  applied.set(shown.look.id);
+  keep(lookStoredSettings(snapshot));
+  show(null);
+  const community = communityLookId(shown.id);
+  appliedCommunity.set(community === null ? null : shown);
+  applied.set(shown.id);
   if (community !== null) for (const listener of communityApplied) listener(community);
 };
