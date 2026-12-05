@@ -25,13 +25,14 @@ import {
 } from "@wave/core";
 import * as Effect from "effect/Effect";
 import { Fragment, useEffect, useMemo, useState } from "react";
-import { Share, Text, View } from "react-native";
+import { Share, View } from "react-native";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { ChoiceRow } from "@/catalog/ChoiceRow";
 import { CELL, grid } from "@/catalog/grid";
 import { MemberCircle } from "@/catalog/MemberCircle";
 import { Hairline } from "@/catalog/Hairline";
+import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { libraryQuery, useLibraryQuery } from "@/library/hooks";
 import { LibraryStore, type LibraryStoreError } from "@/library/LibraryStore";
@@ -337,16 +338,14 @@ function InviteCard({ syncId, close }: { syncId: string; close: () => void }) {
             numberOfLines={1}
             ellipsizeMode="middle"
             selectable
-            className="font-sans text-footnote text-secondary"
+            variant="footnote"
+            tone="secondary"
           >
             {view.url}
           </Text>
         )}
         {line !== null && (
-          <Text
-            accessibilityLiveRegion="polite"
-            className="font-sans text-subheadline text-secondary"
-          >
+          <Text accessibilityLiveRegion="polite" variant="subheadline" tone="secondary">
             {line}
           </Text>
         )}
@@ -453,11 +452,11 @@ function MembersCard({
               >
                 <MemberCircle initial={row.initial} photoUrl={row.photoUrl} size="sheet" />
                 <View className="flex-1">
-                  <Text numberOfLines={1} className="font-sans text-body text-foreground">
+                  <Text numberOfLines={1} variant="body">
                     {row.name}
                   </Text>
                   {row.detail !== null && (
-                    <Text numberOfLines={1} className="font-sans text-footnote text-secondary">
+                    <Text numberOfLines={1} variant="footnote" tone="secondary">
                       {row.detail}
                     </Text>
                   )}

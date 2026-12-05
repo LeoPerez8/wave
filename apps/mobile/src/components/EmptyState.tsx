@@ -1,7 +1,9 @@
 import type { ComponentType, ReactNode } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { useThemeColor } from "@/theme/useThemeColor";
+
+import { Text } from "./Text";
 
 type IconProps = { size?: number; color?: string; strokeWidth?: number };
 
@@ -18,10 +20,12 @@ export function EmptyState({ icon: Icon, title, message, action }: Props) {
   return (
     <View className="items-center gap-2 pt-24" style={{ paddingHorizontal: 16 }}>
       <Icon size={40} color={tertiary} strokeWidth={1.25} />
-      <Text className="mt-3 text-center font-sans text-title3 font-normal text-foreground">
+      <Text variant="title3" className="mt-3 text-center">
         {title}
       </Text>
-      <Text className="text-center font-sans text-subheadline text-secondary">{message}</Text>
+      <Text variant="subheadline" tone="secondary" className="text-center">
+        {message}
+      </Text>
       {action}
     </View>
   );

@@ -1,3 +1,4 @@
+import { fullRadius } from "@wave/core";
 import type { ComponentProps, ReactNode } from "react";
 import { Text, type TextProps } from "react-native";
 
@@ -30,6 +31,12 @@ export type LabelVariant =
   | { variant: "subheadline"; weight?: 400 | 500 }
   | { variant: "footnote"; weight?: 400 | 500 };
 
+/** A text button's least size each way, the touch target; a pill is rounded to it. */
+const TARGET = 48;
+
+/** The label's role when left out: Body 500. */
+const BODY_LABEL = textStyle("body", { weight: 500, tone: "none" });
+
 const MENU_INSET = { paddingHorizontal: CELL * 1.5, marginHorizontal: -CELL * 1.5 } as const;
 
 /** Text actions and pills, every one pressing through Press. */
@@ -55,10 +62,10 @@ export function TextButton({
   const look = textButtonAppearance({ variant, tone, disabled, selected });
   const [color, background] = useThemeColor([look.color, look.background ?? "fill"]);
   const baseStyle = [
-    { minHeight: 48, minWidth: 48, justifyContent: "center" as const },
+    { minHeight: TARGET, minWidth: TARGET, justifyContent: "center" as const },
     opensMenu && MENU_INSET,
     variant === "pill" && {
-      borderRadius: 24,
+      borderRadius: fullRadius(TARGET),
       paddingHorizontal: CELL * 1.5,
       backgroundColor: background,
     },
@@ -74,7 +81,7 @@ export function TextButton({
       className={
         role !== undefined
           ? `${role.className} ${labelProps?.className ?? ""}`
-          : (labelProps?.className ?? "font-sans text-body font-medium")
+          : (labelProps?.className ?? BODY_LABEL.className)
       }
       style={[role?.style, { color }, labelProps?.style]}
     >

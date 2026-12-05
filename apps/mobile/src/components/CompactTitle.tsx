@@ -12,7 +12,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { Text, View, type LayoutChangeEvent } from "react-native";
+import { View, type LayoutChangeEvent } from "react-native";
 import Animated, {
   useAnimatedReaction,
   useAnimatedStyle,
@@ -28,6 +28,8 @@ import { afterPaint } from "@/lib/afterPaint";
 import { useListScroll } from "@/lib/useListScroll";
 import { useLocalisation } from "@/localisation/localisation";
 import { Press } from "@/motion/Press";
+
+import { Text } from "./Text";
 
 /** The compact title's fade. Like every `withTiming`, it jumps under reduce motion. */
 const FADE = { duration: 160 };
@@ -247,11 +249,7 @@ function CompactTitleLine({
         accessibilityHint={strings.library.compactTitleHint}
         onPress={goUp}
       >
-        <Text
-          numberOfLines={1}
-          ellipsizeMode="tail"
-          className="font-sans text-body font-medium text-foreground"
-        >
+        <Text numberOfLines={1} ellipsizeMode="tail" variant="body" weight={500}>
           {title}
         </Text>
       </Press>
