@@ -560,8 +560,10 @@ test("under ui-switch an attached tab shows as the UI thread says, before any co
   try {
     let looks = tabs.looks();
     assert.equal(looks.index!.opacity, 1);
+    assert.equal(looks.index!.elevation, 1, "the shown sibling draws above the hidden tabs");
     assert.equal(looks.index!.pointerEvents, "auto");
     assert.equal(looks.library!.opacity, 0);
+    assert.equal(looks.library!.elevation, 0);
     assert.equal(looks.library!.pointerEvents, "none");
     assert.equal(looks.library!.position, "absolute");
     assert.equal(looks.library!.a11y, "no-hide-descendants");
@@ -570,8 +572,10 @@ test("under ui-switch an attached tab shows as the UI thread says, before any co
     assert.equal(ui.seeTabOnUi("library"), true);
     looks = tabs.looks();
     assert.equal(looks.library!.opacity, 1);
+    assert.equal(looks.library!.elevation, 1);
     assert.equal(looks.library!.zIndex, undefined);
     assert.equal(looks.index!.opacity, 0);
+    assert.equal(looks.index!.elevation, 0);
     assert.equal(looks.index!.pointerEvents, "none");
     // Screen readers follow the commit, which then renders no tab.
     assert.equal(looks.library!.a11y, "no-hide-descendants");
@@ -591,6 +595,8 @@ test("under ui-switch an attached tab shows as the UI thread says, before any co
     ui.seeTabOnUi("index");
     looks = tabs.looks();
     assert.equal(looks.index!.opacity, 1);
+    assert.equal(looks.index!.elevation, 1);
+    assert.equal(looks.library!.elevation, 0);
     assert.equal(looks.albums!.opacity, 0);
     assert.equal(looks.albums!.pointerEvents, "none");
   } finally {

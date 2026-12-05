@@ -229,9 +229,13 @@ function UiSwitchedTab({
   // the re-attach this avoids. A tab not shown draws nothing (opacity 0) and takes no touch.
   const seen = useAnimatedStyle(() => {
     const shows = attached ? shownOnUi(name) : !coveredOnUi(name);
+    const front = attached ? shows : focused && shows;
     return {
       opacity: shows ? 1 : 0,
       pointerEvents: shows ? ("auto" as const) : ("none" as const),
+      // Android otherwise draws a later attached sibling over the tab this value shows. Elevation
+      // changes drawing order without Fabric removing and reattaching the tab views.
+      elevation: front ? 1 : 0,
     };
   });
   return (
