@@ -27,6 +27,11 @@
     "apps/mobile/bench/replayReads.ts",
     "apps/mobile/bench/scanEnd.ts",
     "scripts/perf/seed.ts",
+    // These manual measurements and trace builds are run directly by path, not package scripts.
+    "apps/mobile/bench/keptMixInputs.ts",
+    "apps/mobile/moduleInitTiming.js",
+    "packages/core/bench/creditPasses.ts",
+    "packages/core/bench/mixPools.ts",
     "scripts/**/*.test.ts",
     // electron-vite builds the desktop from these: main, the audio process, the preload and the window.
     "apps/desktop/src/main/index.ts",
