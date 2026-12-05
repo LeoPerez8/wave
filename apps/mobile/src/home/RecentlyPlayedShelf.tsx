@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { View } from "react-native";
 import {
   homeCardsShown,
   mixReplayContext,
@@ -10,7 +11,7 @@ import { artworkUri } from "@wave/client/artworkUri";
 import type { RecentlyPlayedEntry, RecentSong } from "@wave/client/db/recentlyPlayed";
 
 import { COVER_ROW_TILE, CoverRow } from "@/catalog/CoverRow";
-import { PlaylistCard } from "@/catalog/cards/PlaylistCard";
+import { PlaylistCard, SLEEVE_ROOM } from "@/catalog/cards/PlaylistCard";
 import { SongCard } from "@/catalog/cards/SongCard";
 import { LibraryStore } from "@/library/LibraryStore";
 import { openPlaylist, prefetchPlaylist } from "@/library/routes";
@@ -177,7 +178,11 @@ export function RecentlyPlayedShelf({
         const item = items[place];
         const key = entryKey(entry);
         if (card.kind === "song")
-          return <AlbumSongCard key={key} song={card.song} selection={active} />;
+          return (
+            <View key={key} style={{ paddingTop: SLEEVE_ROOM }}>
+              <AlbumSongCard song={card.song} selection={active} />
+            </View>
+          );
         switch (entry.kind) {
           case "playlist": {
             const { playlist } = entry;
@@ -227,87 +232,91 @@ export function RecentlyPlayedShelf({
             const { album } = entry;
             const onSelect = select(item);
             return (
-              <PlayedAlbumCard
-                key={key}
-                album={album}
-                size={COVER_ROW_TILE}
-                selecting={selecting}
-                checked={checked(item)}
-                onPress={selecting ? press(item, () => undefined) : undefined}
-                onLongPress={
-                  selecting
-                    ? undefined
-                    : "online" in album
-                      ? onSelect === undefined
-                        ? undefined
-                        : menuLongPress(() =>
-                            openSelectOnlyMenu(
-                              album.title,
-                              strings.itemActions.labels.select,
-                              onSelect,
-                            ),
-                          )
-                      : menuLongPress(() => openAlbumActions(album, { onSelect }))
-                }
-              />
+              <View key={key} style={{ paddingTop: SLEEVE_ROOM }}>
+                <PlayedAlbumCard
+                  album={album}
+                  size={COVER_ROW_TILE}
+                  selecting={selecting}
+                  checked={checked(item)}
+                  onPress={selecting ? press(item, () => undefined) : undefined}
+                  onLongPress={
+                    selecting
+                      ? undefined
+                      : "online" in album
+                        ? onSelect === undefined
+                          ? undefined
+                          : menuLongPress(() =>
+                              openSelectOnlyMenu(
+                                album.title,
+                                strings.itemActions.labels.select,
+                                onSelect,
+                              ),
+                            )
+                        : menuLongPress(() => openAlbumActions(album, { onSelect }))
+                  }
+                />
+              </View>
             );
           }
           case "artist": {
             const { artist } = entry;
             const onSelect = select(item);
             return (
-              <PlayedArtistCard
-                key={key}
-                artist={artist}
-                size={COVER_ROW_TILE}
-                selecting={selecting}
-                checked={checked(item)}
-                onPress={selecting ? press(item, () => undefined) : undefined}
-                onLongPress={
-                  selecting || "online" in artist || onSelect === undefined
-                    ? undefined
-                    : menuLongPress(() => openArtistActions(artist, { onSelect }))
-                }
-              />
+              <View key={key} style={{ paddingTop: SLEEVE_ROOM }}>
+                <PlayedArtistCard
+                  artist={artist}
+                  size={COVER_ROW_TILE}
+                  selecting={selecting}
+                  checked={checked(item)}
+                  onPress={selecting ? press(item, () => undefined) : undefined}
+                  onLongPress={
+                    selecting || "online" in artist || onSelect === undefined
+                      ? undefined
+                      : menuLongPress(() => openArtistActions(artist, { onSelect }))
+                  }
+                />
+              </View>
             );
           }
           case "song": {
             const { song } = entry;
             const context: PlayContext = { kind: SONG_PLAY_CONTEXT, id: entry.context.id };
             return (
-              <SongCard
-                key={key}
-                title={song.title}
-                artist={songArtist(song)}
-                artworkUri={songCover(song)}
-                size={COVER_ROW_TILE}
-                checked={checked(item)}
-                onPress={press(item, () => void playRecent([song], context))}
-                onLongPress={
-                  selecting
-                    ? undefined
-                    : streamed(song)
-                      ? () => openYtSongActions(song as NativeYtSong, { onSelect: select(item) })
-                      : () => openTrackActions(song, { onSelect: select(item) })
-                }
-              />
+              <View key={key} style={{ paddingTop: SLEEVE_ROOM }}>
+                <SongCard
+                  title={song.title}
+                  artist={songArtist(song)}
+                  artworkUri={songCover(song)}
+                  size={COVER_ROW_TILE}
+                  checked={checked(item)}
+                  onPress={press(item, () => void playRecent([song], context))}
+                  onLongPress={
+                    selecting
+                      ? undefined
+                      : streamed(song)
+                        ? () => openYtSongActions(song as NativeYtSong, { onSelect: select(item) })
+                        : () => openTrackActions(song, { onSelect: select(item) })
+                  }
+                />
+              </View>
             );
           }
           case "mix": {
             const name = words.mixes[entry.context.kind] ?? words.mixes.mix!;
             return (
-              <SongCard
-                key={key}
-                title={name}
-                artist={entry.song === null ? "" : entry.song.title}
-                artworkUri={songCover(entry.song)}
-                size={COVER_ROW_TILE}
-                label={words.playAgain(name)}
-                unavailable={selecting}
-                onPress={() => {
-                  if (!selecting) void playMixAgain(entry.context);
-                }}
-              />
+              <View key={key} style={{ paddingTop: SLEEVE_ROOM }}>
+                <SongCard
+                  title={name}
+                  artist={entry.song === null ? "" : entry.song.title}
+                  artworkUri={songCover(entry.song)}
+                  size={COVER_ROW_TILE}
+                  label={words.playAgain(name)}
+                  unavailable={selecting}
+                  onPress={() => {
+                    if (!selecting) void playMixAgain(entry.context);
+                  }}
+                />
+              </View>
             );
           }
         }

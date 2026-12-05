@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
 
 import { Text } from "@/components/Text";
 
@@ -33,30 +33,36 @@ export function TitledSection({
   first?: boolean;
   children: ReactNode;
 }) {
+  const { fontScale } = useWindowDimensions();
+  const actionLineHeight = CELL * 2 * Math.max(1, fontScale);
   return (
     <View style={{ marginTop: first ? CELL : CELL * 5, gap: CELL * 1.5 }}>
-      {/* The title sits on the section below; a button beside it centres on its line. */}
-      <View className="justify-end" style={{ minHeight: CELL * 6 }}>
-        <View className="flex-row items-center justify-between">
-          <View className="flex-1 flex-row items-center" style={{ gap: CELL }}>
-            <CatalogLine className="shrink">{title}</CatalogLine>
-            {status !== undefined && (
-              <Text
-                variant="footnote"
-                tone="secondary"
-                numberOfLines={1}
-                accessibilityLiveRegion="polite"
-              >
-                {status}
-              </Text>
-            )}
-          </View>
-          {action !== undefined && !selecting ? (
-            <TextButton label={action.label} onPress={action.onPress} />
-          ) : selecting ? null : (
-            control
+      {/* A button beside the title centres on its line, so a ▷ taller than the line doesn't rise above it. */}
+      <View className="flex-row items-center justify-between" style={{ minHeight: CELL * 2 }}>
+        <View className="flex-1 flex-row items-end" style={{ gap: CELL }}>
+          <CatalogLine className="shrink">{title}</CatalogLine>
+          {status !== undefined && (
+            <Text
+              variant="footnote"
+              tone="secondary"
+              numberOfLines={1}
+              accessibilityLiveRegion="polite"
+            >
+              {status}
+            </Text>
           )}
         </View>
+        {action !== undefined && !selecting ? (
+          <TextButton
+            label={action.label}
+            onPress={action.onPress}
+            hitSlop={{ top: CELL * 2, bottom: CELL * 2 }}
+            labelProps={{ style: { lineHeight: actionLineHeight } }}
+            style={{ minHeight: actionLineHeight, height: actionLineHeight, minWidth: CELL * 6 }}
+          />
+        ) : selecting ? null : (
+          control
+        )}
       </View>
       {children}
     </View>
