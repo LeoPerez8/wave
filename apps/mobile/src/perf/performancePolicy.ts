@@ -1121,7 +1121,7 @@ export const OWN_PRESS: Record<string, Exception> = {
   "app/library/album/[id].tsx#AlbumHead": {
     reason: "The album page's artist line is a link to the artist.",
   },
-  "catalog/ChoiceRow.tsx#ChoiceRow": {
+  "catalog/CardChoiceRow.tsx#CardChoiceRow": {
     reason: "A card's Body choice row with its check cell, like a menu row (#1708).",
   },
   "nowPlaying/TrackHeader.tsx#TrackHeader": {

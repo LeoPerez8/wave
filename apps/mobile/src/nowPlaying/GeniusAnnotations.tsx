@@ -53,29 +53,31 @@ function AnnotationCard({
     <>
       <CardEntries>
         <View style={{ gap: CELL / 2, paddingTop: CELL, paddingBottom: CELL * 2 }}>
-          <CatalogLine>{strings.playbackText.aboutGenius}</CatalogLine>
-          {referents.map((referent) => (
-            <View key={referent.id} style={{ gap: CELL }}>
-              <Text variant="subheadline" weight={500}>
-                {explained(referent.fragment)}
-              </Text>
-              {referent.annotations.map((annotation, at) => (
-                <View key={at} style={{ gap: CELL / 2, paddingTop: CELL }}>
-                  {annotation.state === "pending" && (
-                    <Text variant="footnote" weight={500} tone="secondary">
-                      {strings.playbackText.unreviewed}
-                    </Text>
-                  )}
-                  <Text variant="body">{annotation.text}</Text>
-                  {annotation.authors.length > 0 && (
-                    <Text variant="footnote" tone="secondary">
-                      {byLine(annotation.authors)}
-                    </Text>
-                  )}
-                </View>
-              ))}
-            </View>
-          ))}
+          <CatalogLine header>{strings.playbackText.annotations}</CatalogLine>
+          <View style={{ gap: CELL }}>
+            {referents.map((referent) => (
+              <View key={referent.id} style={{ gap: CELL }}>
+                <Text variant="subheadline" weight={500}>
+                  {explained(referent.fragment)}
+                </Text>
+                {referent.annotations.map((annotation, at) => (
+                  <View key={at} style={{ gap: CELL / 2, paddingTop: CELL }}>
+                    {annotation.state === "pending" && (
+                      <Text variant="footnote" weight={500} tone="secondary">
+                        {strings.playbackText.unreviewed}
+                      </Text>
+                    )}
+                    <Text variant="body">{annotation.text}</Text>
+                    {annotation.authors.length > 0 && (
+                      <Text variant="footnote" tone="secondary">
+                        {byLine(annotation.authors)}
+                      </Text>
+                    )}
+                  </View>
+                ))}
+              </View>
+            ))}
+          </View>
         </View>
       </CardEntries>
       <View className="flex-row items-center justify-end">

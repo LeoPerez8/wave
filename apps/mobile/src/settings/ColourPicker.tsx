@@ -324,7 +324,7 @@ function AppliedSamples({
         accessibilityLiveRegion="polite"
         variant="footnote"
         tone="secondary"
-        style={{ minHeight: CELL * 5, paddingTop: CELL * 1.5 }}
+        style={{ minHeight: CELL * 6, paddingTop: CELL * 1.5 }}
       >
         {!valid
           ? strings.settings.enterA3Or6digitHexColour

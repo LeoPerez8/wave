@@ -39,7 +39,7 @@ import {
 import * as Effect from "effect/Effect";
 import { Share } from "react-native";
 
-import { ChoiceRow } from "@/catalog/ChoiceRow";
+import { CardChoiceRow } from "@/catalog/CardChoiceRow";
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { LibraryStore } from "@/library/LibraryStore";
 
@@ -260,10 +260,12 @@ function ShareMenu({
   const flow = useOverlayFlow();
   return (
     <>
-      <CatalogLine className="mb-1">{strings.share.share}</CatalogLine>
+      <CatalogLine header className="mb-1">
+        {strings.share.share}
+      </CatalogLine>
       <CardEntries>
         {services.map((service, index) => (
-          <ChoiceRow
+          <CardChoiceRow
             key={service}
             label={PLAYLIST_SHARE_LABELS[service]}
             divider={entryDivider(index, services.length, flow)}
