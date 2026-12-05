@@ -43,7 +43,6 @@ const [{ DjCard }, { ran }, rememberedModule, startsModule] = await loadWithStub
   ...nativeStubs(),
   ...iconStubs({
     IconPlus: "IconPlus",
-    IconPencil: "IconPencil",
     IconPlayerPlay: "IconPlayerPlay",
   }),
   "@/catalog/ArtistImage": stubModule(`export const ArtistImage = "artistImage";`),
@@ -62,7 +61,7 @@ const [{ DjCard }, { ran }, rememberedModule, startsModule] = await loadWithStub
   "@/dj/startDj": starts,
   "@/library/runtime": runtime,
   "@/localisation/localisation": stubModule(
-    `export const useLocalisation = () => ({ strings: { dj: { title: "DJ", cardDetail: "A queue made from the artists you pick", cardAction: "Pick artists", play: "Play", playCount: (count) => "Play · " + count, starting: "Starting your queue", noSongsFound: "No songs found" }, home: { djCard: { edit: "Edit", selection: (names, more) => names.join(", ") + (more > 0 ? " and " + more + " more" : "") } } } });`,
+    `export const useLocalisation = () => ({ strings: { dj: { title: "DJ", cardDetail: "A queue made from the artists you pick", cardAction: "Pick artists", play: "Play", playCount: (count) => "Play · " + count, starting: "Starting your queue", noSongsFound: "No songs found" }, home: { djCard: { selection: (names, more) => names.join(", ") + (more > 0 ? " and " + more + " more" : "") } } } });`,
   ),
   "@/stats/PlayedEntityViews": stubModule(
     `export const usePlayedArtist = (artist) => ({ image: artist });`,
@@ -82,7 +81,7 @@ test("the DJ card reads its Library through Home's turns, opening no gate as it 
   act(() => renderer!.unmount());
 });
 
-test("a remembered selection gives Play and Edit their own actions and starts the remembered DJ queue", async () => {
+test("a remembered selection gives Play the only action and starts the remembered DJ queue", async () => {
   const { djArtistTile } = await import("@wave/core");
   const deftones = djArtistTile("Deftones");
   const linkinPark = djArtistTile("Linkin Park");
@@ -98,7 +97,7 @@ test("a remembered selection gives Play and Edit their own actions and starts th
   const buttons = renderer!.root.findAllByType("textButton" as never);
   assert.deepEqual(
     buttons.map((button) => button.props.label),
-    ["Play", "Edit"],
+    ["Play"],
   );
   assert.equal(
     renderer!.root.findByType("cardPress" as never).props.accessibilityLabel,

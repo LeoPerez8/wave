@@ -22,7 +22,7 @@ import {
   streamedSongCover,
 } from "@wave/core";
 import { Image } from "expo-image";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { View } from "react-native";
 import Animated, {
   ReduceMotion,
@@ -59,7 +59,6 @@ import { useThemeColor } from "@/theme/useThemeColor";
 import { useStreamedArtistLink } from "@/ytmusic/streamedArtist";
 
 import { nowPlayingLibraryArtistLink } from "./artistLink";
-import { CoverPress } from "./CoverPress";
 import { usePlayingYtSong } from "./hooks";
 import { MarqueeText, useMarqueeGroup, type MarqueeGroup } from "./Marquee";
 import { openRelated } from "./openRelated";
@@ -76,9 +75,6 @@ import {
   revealNowPlayingLink,
   useNowPlayingShown,
 } from "./sheet";
-
-/** How far the artwork steps back while paused. */
-const PAUSED_SCALE = 0.84;
 
 /**
  * How the artwork loses its colour while the network holds the song up (Ghost
@@ -100,7 +96,6 @@ let lastBox = { width: 0, height: 0 };
 
 type ArtworkProps = {
   uri: string | null;
-  playing: boolean;
   /** The network signal: Offline and Slow keep the full size and take the colour away. */
   signal: NetworkSignal;
   /**
@@ -113,38 +108,18 @@ type ArtworkProps = {
 };
 
 /**
- * Album art at the largest square the space allows; it shrinks back while
- * paused. A tap plays or pauses, a double-tap adds the song to Favorites
- * (`CoverPress`).
+ * Album art at the largest square the space allows, the same size playing or
+ * paused. It's only a picture: a tap does nothing, and a drag down closes Now
+ * Playing through the sheet.
  */
-function NowPlayingArtwork({ uri, playing, signal, streamed }: ArtworkProps) {
+function NowPlayingArtwork({ uri, signal, streamed }: ArtworkProps) {
+  const { strings } = useLocalisation();
   const [box, setBox] = useState(lastBox);
-  const { favorite, disabled, star } = useNowPlayingStar();
   const reduceMotion = useReducedMotion();
   const [fill, tertiary] = useThemeColor(["fill", "tertiary"]);
-  const heldUp = networkSignalHoldsUp(signal);
-  // Held up by the network, the song isn't paused: the artwork stays at its full size.
-  const fullSize = playing || heldUp;
-  const scale = useSharedValue(fullSize ? 1 : PAUSED_SCALE);
   const look = HELD_UP_LOOK[signal];
   const saturate = useSharedValue(look.saturate);
   const brightness = useSharedValue(look.brightness);
-  // Whether the artwork has been in sight since it last came back: a play or
-  // pause while the player was hidden doesn't spring once it shows again.
-  const inSight = useRef(false);
-  useLayoutEffect(
-    () => () => {
-      inSight.current = false;
-    },
-    [],
-  );
-
-  useEffect(() => {
-    const to = fullSize ? 1 : PAUSED_SCALE;
-    scale.set(reduceMotion || !inSight.current ? to : withSpring(to, SPRINGS.step));
-    inSight.current = true;
-  }, [fullSize, reduceMotion, scale]);
-
   useEffect(() => {
     const ease = (to: number) =>
       reduceMotion ? to : withTiming(to, { duration: HELD_UP_EASE_MS });
@@ -156,7 +131,6 @@ function NowPlayingArtwork({ uri, playing, signal, streamed }: ArtworkProps) {
     const s = saturate.get();
     const b = brightness.get();
     return {
-      transform: [{ scale: scale.get() }],
       // No filter at all while the colour is whole.
       filter: s === 1 && b === 1 ? [] : [{ saturate: s }, { brightness: b }],
     };
@@ -175,52 +149,47 @@ function NowPlayingArtwork({ uri, playing, signal, streamed }: ArtworkProps) {
         setBox(lastBox);
       }}
     >
-      <CoverPress
-        size={size}
-        playing={playing}
-        starred={favorite}
-        canStar={!disabled}
-        addFavorite={() => star(true)}
+      <Animated.View
+        accessible
+        accessibilityRole="image"
+        accessibilityLabel={strings.playbackText.cover}
+        style={[
+          {
+            width: size,
+            height: size,
+            backgroundColor: fill,
+            // A large cover's corner.
+            borderRadius: largeCoverRadius(size),
+            overflow: "hidden",
+          },
+          style,
+        ]}
       >
-        <Animated.View
-          style={[
-            {
-              width: size,
-              height: size,
-              backgroundColor: fill,
-              // A large cover's corner. The paused step-back scales the whole view, corner included.
-              borderRadius: largeCoverRadius(size),
-              overflow: "hidden",
-            },
-            style,
-          ]}
-        >
-          {streamed !== null && streamed.thumb !== null ? (
-            <Image
-              key={`thumb-${streamed.key}`}
-              source={{ uri: streamed.thumb }}
-              style={{ position: "absolute", width: size, height: size }}
-              contentFit="cover"
-              accessibilityIgnoresInvertColors
-            />
-          ) : uri === null || streamed !== null ? (
-            <View className="absolute inset-0 items-center justify-center">
-              <IconMusic size={size / 4} color={tertiary} strokeWidth={1.25} />
-            </View>
-          ) : null}
-          {uri === null ? null : (
-            <Image
-              // A new song's full-size cover starts over from its own thumbnail.
-              key={streamed?.key}
-              source={{ uri }}
-              style={{ width: size, height: size }}
-              contentFit="cover"
-              transition={240}
-              accessibilityIgnoresInvertColors
-            />
-          )}
-        </Animated.View>
-      </CoverPress>
+        {streamed !== null && streamed.thumb !== null ? (
+          <Image
+            key={`thumb-${streamed.key}`}
+            source={{ uri: streamed.thumb }}
+            style={{ position: "absolute", width: size, height: size }}
+            contentFit="cover"
+            accessibilityIgnoresInvertColors
+          />
+        ) : uri === null || streamed !== null ? (
+          <View className="absolute inset-0 items-center justify-center">
+            <IconMusic size={size / 4} color={tertiary} strokeWidth={1.25} />
+          </View>
+        ) : null}
+        {uri === null ? null : (
+          <Image
+            // A new song's full-size cover starts over from its own thumbnail.
+            key={streamed?.key}
+            source={{ uri }}
+            style={{ width: size, height: size }}
+            contentFit="cover"
+            transition={240}
+            accessibilityIgnoresInvertColors
+          />
+        )}
+      </Animated.View>
     </View>
   );
 }
@@ -286,24 +255,23 @@ const starPop = createStarPop();
 /**
  * The star shows the song's stars as this phone holds them, on its first frame
  * too (Core's `playingStarSubject`); an early toggle acquires the actual saved
- * state. A star that fills here (a tap on the empty star, or the
- * cover's double-tap adding the song) asks for the star's pop.
+ * state. A star that fills from a tap on the empty star asks for the star's pop.
  */
 function useNowPlayingStar(): {
   song: string | null;
   favorite: boolean;
   disabled: boolean;
-  star: (addOnly?: boolean) => void;
+  star: () => void;
 } {
   const trackId = useCurrentTrackId();
   const ytSong = usePlayingYtSong(trackId);
   const target = usePlayingSongTarget(trackId, ytSong);
   const subject = playingStarSubject(trackId, usePlayingStarAnswer(target));
   const favorite = useScopedSongStarred(subject.track, subject.video, subject.saved);
-  const star = (addOnly = false): void => {
+  const star = (): void => {
     if (target === null) return;
-    if (addOnly || !favorite) starPop.ask(target.trackId);
-    void nowPlayingSongActions.star(target, addOnly).catch(songActionFailed);
+    if (!favorite) starPop.ask(target.trackId);
+    void nowPlayingSongActions.star(target).catch(songActionFailed);
   };
   return { song: target?.trackId ?? null, favorite, disabled: target === null, star };
 }
@@ -313,8 +281,8 @@ const STAR_POP_FROM = 0.6;
 
 /**
  * Stars or unstars the current track (`useNowPlayingStar`), in the secondary
- * colour either way: only its fill changes. Filling from a tap or the cover's
- * double-tap pops it; under reduce motion it just fills.
+ * colour either way: only its fill changes. Filling from a tap pops it; under
+ * reduce motion it just fills.
  */
 function FavoriteStar({ title }: { title: string }) {
   const { strings } = useLocalisation();
@@ -394,7 +362,6 @@ const useStreamedTrack = (): QueueTrack | null => {
 type Props = {
   item: NonNullable<PlaybackState["item"]>;
   details: TrackDetails | null;
-  playing: boolean;
 };
 
 /** The Related chevron's box: the title's line height, so the line is no taller for it. */
@@ -411,7 +378,7 @@ const CHEVRON_SLOP = (48 - CHEVRON) / 2;
  * their screens; a streamed song's artist opens integrated (their Library
  * page, else the YouTube Music artist page) while YT Music is on.
  */
-export function PlayerView({ item, details, playing }: Props) {
+export function PlayerView({ item, details }: Props) {
   const { strings } = useLocalisation();
   useRenderCount("PlayerView");
   useRenderCost("PlayerView");
@@ -481,12 +448,7 @@ export function PlayerView({ item, details, playing }: Props) {
         };
   return (
     <View className="flex-1" style={{ gap: CELL * 4 }}>
-      <NowPlayingArtwork
-        uri={item.artworkUri}
-        playing={playing}
-        signal={signal}
-        streamed={streamedCover}
-      />
+      <NowPlayingArtwork uri={item.artworkUri} signal={signal} streamed={streamedCover} />
       <View style={{ gap: CELL }}>
         <View className="flex-row items-center" style={{ gap: CELL }}>
           <View className="min-w-0 flex-1 flex-row items-center">

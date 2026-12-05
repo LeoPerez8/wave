@@ -19,6 +19,7 @@ import { useThemedGround } from "@/nowPlaying/hooks";
 import { useCurrentTrackId } from "@/playback/hooks";
 import { queueTracks } from "@/playback/queueTracks";
 import { usePageGradient } from "@/settings/pageGradient";
+import { useThemeColor } from "@/theme/useThemeColor";
 
 import { PageScroll, usePageScroll } from "./pageScroll";
 
@@ -34,7 +35,7 @@ import { PageScroll, usePageScroll } from "./pageScroll";
  */
 export function PageGradientScope({ children }: { children: ReactNode }) {
   const scroll = useSharedValue(0);
-  const on = usePageGradient();
+  const on = usePageGradient() !== "off";
   return (
     <PageScroll value={scroll}>
       <ClearRowsContext value={on}>{children}</ClearRowsContext>
@@ -173,15 +174,42 @@ export function PageTopGradient({
   cover?: PageCoverSource;
   inScroll?: boolean;
 }) {
-  return usePageGradient() ? <PageTopGradientLayer cover={cover} inScroll={inScroll} /> : null;
+  const mode = usePageGradient();
+  if (mode === "off") return null;
+  return mode === "primary" ? (
+    <PrimaryPageTopGradient cover={cover} inScroll={inScroll} />
+  ) : (
+    <PageTopGradientLayer cover={cover} inScroll={inScroll} primary={undefined} />
+  );
 }
 
-function PageTopGradientLayer({ cover, inScroll }: { cover: PageCoverSource; inScroll: boolean }) {
+/** The layer in the Primary colour mode; only it follows the primary colour, so Cover's never re-renders on a colour change. */
+function PrimaryPageTopGradient({
+  cover,
+  inScroll,
+}: {
+  cover: PageCoverSource;
+  inScroll: boolean;
+}) {
+  const primary = useThemeColor("accent");
+  return <PageTopGradientLayer cover={cover} inScroll={inScroll} primary={primary} />;
+}
+
+function PageTopGradientLayer({
+  cover,
+  inScroll,
+  primary,
+}: {
+  cover: PageCoverSource;
+  inScroll: boolean;
+  /** The primary colour pages without a cover of their own take, in place of the playing song's. */
+  primary: string | undefined;
+}) {
   const { height } = useWindowDimensions();
   const scroll = usePageScroll();
   const pageCover = usePageCover(cover);
   const playing = usePlayingPalette();
-  const palette = pageGradientPalette(pageCover, playing);
+  const palette = pageGradientPalette(pageCover, playing, primary);
   const colors = useBackgroundColors(useThemedGround(palette, PAGE_TOP_FADE), true);
   const moves = !inScroll && scroll !== null;
   const style = useAnimatedStyle(() => ({

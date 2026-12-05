@@ -15,7 +15,6 @@ export const playbackTextEn = {
   addLyricsToThisSongsTagsOrPutAnLrcFileWithTheSameNameBesideIt:
     "Add lyrics to this song's tags, or put an .lrc file with the same name beside it.",
   addToPlaylist: "Add to Playlist",
-  addedToFavorites: "Added to Favorites",
   albums: "Albums",
   anyOrderEveryOneAsLikely: "Any order, every one as likely",
   aroundMe: "Around me",
@@ -75,13 +74,11 @@ export const playbackTextEn = {
   evenShuffle: "Even Shuffle",
   everythingFoundOnlineIsAlreadyInYourLibrary:
     "Everything found online is already in your library.",
-  favorite: "Favorite",
   findSongsAlbumsArtistsGenresAndPlaylists: "Find songs, albums, artists, genres and playlists.",
   genre: "Genre · ",
   genres: "Genres",
   gettingYourLibraryReadyToSearch: "Getting your library ready to search…",
   history: "History",
-  inFavorites: "In Favorites",
   instrumental: "Instrumental",
   karaoke: "Karaoke",
   loadingOnlineResults: "Loading online results",
@@ -117,7 +114,6 @@ export const playbackTextEn = {
   pauseAfter: "Pause After",
   pausePlaybackAfterAWhileOrWhenThisTrackEnds:
     "Pause playback after a while, or when this track ends.",
-  pausesTheSong: "Pauses the song",
   pausesWhenThisTrackEnds: "Pauses when this track ends",
   play: "Play",
   playbackPosition: "Playback position",
@@ -126,7 +122,6 @@ export const playbackTextEn = {
   /** A synced lyric line with Genius highlights: a tap seeks, a hold opens its annotations. */
   playsFromThisLineLongPressForGeniussAnnotations:
     "Plays from this line. Long press for Genius's annotations",
-  playsTheSong: "Plays the song",
   playsThisSongAgainLongPressForSongActions: "Plays this song again. Long press for song actions",
   playsThisSongNowLongPressForSongActions: "Plays this song now. Long press for song actions",
   previousTrack: "Previous track",

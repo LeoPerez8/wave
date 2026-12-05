@@ -46,7 +46,6 @@ export const settingsEn = {
   },
   layoutSearchHead: "Search",
   appearanceModeHead: "Mode",
-  appearancePagesHead: "Pages",
   ytMusicAccountHead: "Account",
   followSuggestionsHead: "Suggestions",
   followedArtistsListHead: "Following",
@@ -220,7 +219,7 @@ export const settingsEn = {
     slowsTabSwitches: "On this phone, Full glass slows tab switches.",
   },
   howTheTabBarMiniPlayerMenus:
-    "How the tab bar, mini player, menus and dialogs show what's behind them. Blur softens it, refraction bends it at the edges (off leaves blur, tint and rim), tint lays the surface colour over it so text stays legible, and the rim is the bright edge (off removes it). The sample shows each change; the app's glass takes it once you leave Touch and motion.",
+    "How the tab bar, mini player, menus and dialogs show what's behind them. Blur softens it, refraction bends it at the edges (off leaves blur, tint and rim), tint lays the surface colour over it so text stays legible, and the rim is the bright edge (off removes it). The sample shows each change; the app's glass takes it once you leave Appearance.",
   resetToDefaults: "Restore Defaults",
   sampleSong: "Sample song",
   sampleSongRow: "Sample song row",
@@ -543,8 +542,9 @@ export const settingsEn = {
   songRowsDontSwipeEveryActionIs:
     "Song rows don't swipe. Every action is still in a song's long-press menu.",
   colourAtTheTopOfPages: "Colour at the Top of Pages",
+  pageGradientModes: { off: "Off", cover: "Cover", primary: "Primary colour" },
   aSubtleTintFadesInAtTheTop:
-    "A subtle tint fades in at the top of every page: an album, playlist or artist takes its cover's colours, other pages take the playing song's.",
+    "A subtle tint fades in at the top of every page. With Cover, an album, playlist or artist takes its cover's colours and other pages take the playing song's. With Primary colour, pages without a cover of their own take your primary colour.",
   keepFindFieldVisible: "Keep Find Field Visible",
   theFindFieldStaysUnderThePages:
     "The Find field stays under the page's header while the list scrolls, instead of waiting above the list until it's pulled down.",

@@ -83,21 +83,27 @@ describe("the page-top gradient's look (Curto bem sutil)", () => {
 
 describe("the page-top gradient setting", () => {
   test("is off by default", () => {
-    assert.equal(readPageGradient(null), false);
+    assert.equal(readPageGradient(null), "off");
   });
 
-  test("reads back what was stored", () => {
-    assert.equal(readPageGradient(storedPageGradient(true)), true);
-    assert.equal(readPageGradient(storedPageGradient(false)), false);
+  test("reads back each mode it stored", () => {
+    for (const mode of ["off", "cover", "primary"] as const) {
+      assert.equal(readPageGradient(storedPageGradient(mode)), mode);
+    }
   });
 
   test("stores nothing when off, so it syncs as the default", () => {
-    assert.equal(storedPageGradient(false), null);
+    assert.equal(storedPageGradient("off"), null);
+  });
+
+  test("the switch's former on reads as Cover", () => {
+    assert.equal(storedPageGradient("cover"), "on");
+    assert.equal(readPageGradient("on"), "cover");
   });
 
   test("anything unknown reads as off", () => {
-    for (const stored of ["", "off", "true", "1", "ON"]) {
-      assert.equal(readPageGradient(stored), false, stored);
+    for (const stored of ["", "off", "true", "1", "ON", "PRIMARY"]) {
+      assert.equal(readPageGradient(stored), "off", stored);
     }
   });
 });
@@ -124,5 +130,32 @@ describe("which colours a page takes", () => {
 
   test("while its cover's colours load, the page shows none, not the playing song's", () => {
     assert.equal(pageGradientPalette("loading", playing), null);
+  });
+
+  test("with the primary colour, a page without a cover takes it, playing or not", () => {
+    assert.deepEqual(pageGradientPalette(null, playing, "#a99af0"), { vibrant: "#a99af0" });
+    assert.deepEqual(pageGradientPalette(null, null, "#a99af0"), { vibrant: "#a99af0" });
+  });
+
+  test("with the primary colour, an album, playlist or artist page keeps its cover's", () => {
+    assert.equal(pageGradientPalette({ palette: cover }, playing, "#a99af0"), cover);
+    assert.equal(pageGradientPalette("loading", playing, "#a99af0"), null);
+  });
+
+  test("with the primary colour, a cover with no colours known takes the primary colour", () => {
+    assert.deepEqual(pageGradientPalette({ palette: null }, playing, "#a99af0"), {
+      vibrant: "#a99af0",
+    });
+  });
+
+  test("the primary colour's tint keeps every ink at 4.5:1, in both themes", () => {
+    for (const theme of [dark, light]) {
+      const palette = pageGradientPalette(null, null, theme.ink[2]);
+      const gradient = groundGradient(palette, theme, PAGE_TOP_FADE);
+      assert.notEqual(gradient[0]!.color, theme.ground, theme.scheme);
+      for (const stop of gradient) {
+        for (const ink of theme.ink) assert.ok(contrastRatio(ink, stop.color) >= 4.5);
+      }
+    }
   });
 });

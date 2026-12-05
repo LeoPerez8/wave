@@ -294,6 +294,28 @@ export const groundGradient = (
 };
 
 /**
+ * The ink for Now Playing's top buttons (the Close chevron, More, edit mode's
+ * Done) over [tops], the ground's colours where they sit: one when settled,
+ * the colour fading out and the one fading in during a crossfade. That
+ * stretch shows the artwork's colour as it is, so the primary colour can fade
+ * into it; the buttons take the theme's text ink, or the other of [inks] (the
+ * ground's colour, the opposite lightness) when that reads better on the
+ * least readable of [tops]: the dark ink on a light cover in dark mode, the
+ * light one on a dark cover in light mode.
+ */
+export const topButtonInk = (
+  tops: readonly string[],
+  inks: readonly [text: string, other: string],
+): string => {
+  const [text, other] = inks;
+  if (tops.length === 0 || ![...tops, text, other].every((colour) => HEX.test(colour))) {
+    return text;
+  }
+  const worst = (ink: string) => Math.min(...tops.map((top) => contrastRatio(ink, top)));
+  return worst(other) > worst(text) ? other : text;
+};
+
+/**
  * The Now Playing ground as drawn: an opaque [base] gradient and, while the
  * colours change, the [incoming] one fading in over it (null once nothing is
  * fading). Two plain layers, so the fade costs an opacity, not a redraw.
