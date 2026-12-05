@@ -130,6 +130,7 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   previousTrack: "Música anterior",
   queue: "Fila",
   realShuffle: "Aleatório real",
+  shuffleKind: "Tipo de aleatório",
   recentSearches: "Buscas recentes",
   recognizeSong: "Reconhecer música",
   related: "Relacionadas",

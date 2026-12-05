@@ -41,7 +41,7 @@ beforeEach(() => {
   driver.timerCancelled = 0;
 });
 const [
-  { useShuffleControl },
+  { useShuffleControl, openShuffleMenu },
   { openChangeSlotMenu },
   { openSleepTimer },
   { savedNowPlayingButtons },
@@ -85,6 +85,7 @@ const [
       IconDownload: "DownloadIcon",
       IconShare3: "ShareIcon",
       IconCircleMinus: "DislikeIcon",
+      IconLayoutBottombar: "EditButtonsIcon",
     }),
     "@/playback/Player": stubModule(`
     import { driver } from ${JSON.stringify(driverUrl)};
@@ -249,6 +250,34 @@ test("Shuffle uses menu rows, keeps its checks and hints, and picks by tap or sl
       card?.unmount();
       button?.unmount();
     });
+  }
+});
+
+test("A Now Playing slot's shuffle card ends with Edit Buttons, by tap or slide", async () => {
+  let card: ReactTestRenderer | undefined;
+  let edits = 0;
+  try {
+    openShuffleMenu(() => edits++);
+    card = await drawOverlay();
+    assert.deepEqual(
+      rows(card).map((row) => row.props.accessibilityLabel),
+      ["Real Shuffle", "Smart Shuffle", "Even Shuffle", "Edit Buttons"],
+    );
+    assert.equal(card.root.findAllByType("EditButtonsIcon" as never).length, 1);
+    await act(() => rows(card!)[3]!.props.onPress());
+    assert.equal(edits, 1);
+    assert.equal(driver.closed, 1);
+    await act(() => driver.choose!(3));
+    assert.equal(edits, 2);
+    assert.deepEqual(driver.shuffled, []);
+    await act(() => card!.unmount());
+    openShuffleMenu();
+    card = await drawOverlay();
+    assert.equal(rows(card).length, 3);
+    await act(() => driver.choose!(3));
+    assert.equal(edits, 2);
+  } finally {
+    await act(() => card?.unmount());
   }
 });
 

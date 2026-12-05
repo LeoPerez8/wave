@@ -127,6 +127,8 @@ export const playbackTextEn = {
   previousTrack: "Previous track",
   queue: "Queue",
   realShuffle: "Real Shuffle",
+  /** The screen reader's action on Now Playing's Shuffle slot that opens the shuffle card. */
+  shuffleKind: "Shuffle Kind",
   recentSearches: "Recent searches",
   recognizeSong: "Recognize Song",
   related: "Related",
