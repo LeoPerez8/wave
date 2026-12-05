@@ -3719,6 +3719,7 @@ export {
   djVarietyCandidatesSteps,
   djVarietyMoodPools,
   djVarietyMoodPoolsSteps,
+  magicVarietySession,
 } from "./djVariety.ts";
 export type { DjVarietyMoodPools } from "./djVariety.ts";
 export type { DjCandidatePools } from "./djVariety.ts";

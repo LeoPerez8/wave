@@ -9,12 +9,11 @@ import {
   djFirstSongPick,
   djVarietyMoodPools,
   djVarietyMoodPoolsSteps,
-  DJ_VARIETIES,
   DJ_FIRST_UNKNOWN_WAIT_MS,
   libraryFinderSteps,
   type MixKnownSongs,
-  type DiscoverMixLevel,
   magicLibraryMapperSteps,
+  magicVarietySession,
   magicLibrarySongs,
   magicRadioExclusionsSteps,
   magicRadioReadPlan,
@@ -457,23 +456,9 @@ const rankMagicRadios = (
       Effect.gen(function* () {
         const seed = yield* rank(seeds, true, false, start);
         const likedRanked = yield* rank(liked, false, false, start);
-        const current = sessionNow?.() ?? session;
-        const varietySession =
-          current.dj === undefined
-            ? {
-                ...current,
-                dj: {
-                  variety: DJ_VARIETIES[sliders.faithfulness - 1]!,
-                  newMusic: 3 as DiscoverMixLevel,
-                  faithfulness: sliders.faithfulness,
-                  popularity: sliders.popularity,
-                  mood: [],
-                },
-              }
-            : current;
         const { matched, unknown } = yield* runSteps(
           djVarietyMoodPoolsSteps(
-            varietySession,
+            magicVarietySession(sessionNow?.() ?? session, sliders),
             graph,
             { seed: seed.matched, liked: likedRanked.matched },
             { seed: seed.unknown, liked: likedRanked.unknown },

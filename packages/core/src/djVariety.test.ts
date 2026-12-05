@@ -12,6 +12,7 @@ import {
   djVarietyCandidates,
   djVarietyMoodPools,
   magicDjFirstSong,
+  magicVarietySession,
   magicArtistKey,
   magicSignal,
   parseMagicSession,
@@ -605,5 +606,25 @@ describe("the first song of a DJ queue from a radio", () => {
       }),
       null,
     );
+  });
+});
+
+describe("a Magic Queue that isn't DJ's keeps to Discover's Artist variety (#1753)", () => {
+  const candidates = songsBy(2, "Picked", "Near A", "Far A", "Stranger");
+  const { dj: _dj, ...plain } = session();
+  const allowed = (from: Parameters<typeof magicVarietySession>[0], faithfulness: 1 | 3 | 5) =>
+    djVarietyCandidates(magicVarietySession(from, { faithfulness, popularity: 3 }), graph, {
+      seed: candidates,
+      liked: [],
+    }).seed.map((song) => song.song!.artists[0]);
+
+  test("its slider's step sets how far a batch may reach", () => {
+    assert.deepEqual(allowed(plain, 1), ["Picked", "Picked"]);
+    assert.deepEqual(allowed(plain, 3), ["Picked", "Near A", "Picked", "Near A"]);
+    assert.deepEqual(allowed(plain, 5), ["Picked", "Near A", "Far A"]);
+  });
+
+  test("a DJ session keeps its own Artist variety", () => {
+    assert.deepEqual(allowed(session({ variety: "low" }), 5), ["Picked", "Picked"]);
   });
 });
