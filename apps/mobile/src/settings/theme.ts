@@ -213,7 +213,7 @@ export const setCustomInk = async (
   confirm: Confirm,
 ): Promise<void> => {
   try {
-    if (group === "light") theme.set(chooseCustomInk(theme.get(), group, hex));
+    if (group === "light" || group === "dark") theme.set(chooseCustomInk(theme.get(), group, hex));
     else await changeTheme((choice) => chooseCustomInk(choice, group, hex), confirm);
   } finally {
     endPreview();
@@ -232,7 +232,7 @@ export const saveCustomInk = (group: InkGroup, hex: string): void =>
  * switches the icon. The custom swatch keeps its colour.
  */
 export const setSavedInk = (group: InkGroup, hex: string, confirm: Confirm): Promise<void> =>
-  group === "light"
+  group === "light" || group === "dark"
     ? Promise.resolve(theme.set(chooseSavedInk(theme.get(), group, hex)))
     : changeTheme((choice) => chooseSavedInk(choice, group, hex), confirm);
 

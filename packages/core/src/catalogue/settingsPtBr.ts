@@ -310,6 +310,7 @@ export const settingsPtBr: typeof settingsEn = {
   dark: "Escuro",
   enterA3Or6digitHexColour: "Digite uma cor hexadecimal de 3 ou 6 dígitos.",
   lightBackgroundRangeError: "Escolha uma cor clara com um tom suave.",
+  darkBackgroundRangeError: "Escolha uma cor escura com um tom suave.",
   hue: "Matiz",
   dragTheRingForTheHueAnd:
     "Arraste o anel para escolher o matiz e o quadrado para escolher o tom, ou digite uma cor hexadecimal",

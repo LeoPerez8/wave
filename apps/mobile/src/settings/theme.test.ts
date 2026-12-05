@@ -110,12 +110,12 @@ const unexpected = async (): Promise<never> => {
 test("custom background changes never ask about an icon left different by No", async () => {
   const { theme, device } = await loadTheme();
   await theme.setCustomInk("primary", "#f08cb0", async () => "alternative");
-  await theme.setThemeSwatch("dark", "forest", unexpected);
+  await theme.setCustomInk("dark", "#0a130d", unexpected);
   await theme.setCustomInk("light", "#f2e9e7", unexpected);
   assert.equal(device.css.dark?.["--color-background"], "#0a130d");
   assert.equal(device.css.light?.["--color-background"], "#f2e9e7");
   assert.equal(device.launch.light.background, "#e0ecef");
-  assert.equal(device.launch.dark.background, "#0a130d");
+  assert.equal(device.launch.dark.background, "#000000");
   assert.equal(device.alias, "LauncherIcon_white_white");
 });
 
@@ -140,6 +140,30 @@ test("cancel restores the kept Light background after a live picker preview", as
   assert.equal(device.css.light?.["--color-background"], "#f2e9e7");
   theme.cancelCustomInk();
   assert.equal(device.css.light?.["--color-background"], "#e0ecef");
+});
+
+test("a former Dark preset migrates to a saved custom background", async () => {
+  const { device, settings } = await loadTheme({
+    "settings.theme": JSON.stringify({ ...DEFAULT_THEME_CHOICE, dark: "plum" }),
+  });
+  const choice = JSON.parse(
+    settings.syncedSettingValue("settings.theme")!,
+  ) as typeof DEFAULT_THEME_CHOICE;
+  assert.equal(choice.dark, "custom");
+  assert.equal(choice.customDark, "#140c17");
+  assert.deepEqual(choice.savedDark, ["#140c17"]);
+  assert.equal(device.css.dark?.["--color-background"], "#140c17");
+  assert.equal(device.launch.dark.background, "#000000");
+  assert.equal(device.alias, "LauncherIcon_white_white");
+});
+
+test("cancel restores the kept Dark background after a live picker preview", async () => {
+  const { theme, device } = await loadTheme();
+  const preview = theme.previewCustomInk("dark");
+  preview.pick("#10131a");
+  assert.equal(device.css.dark?.["--color-background"], "#10131a");
+  theme.cancelCustomInk();
+  assert.equal(device.css.dark?.["--color-background"], "#000000");
 });
 
 test("a preset or custom install keeps its icon on migration and on a later start", async () => {
@@ -176,7 +200,7 @@ test("a pulled theme recolours the app but cannot change or sync this phone's ic
   assert.equal(device.css.dark?.["--color-accent"], "#f08cb0");
   assert.equal(device.alias, "LauncherIcon_violet_white");
   assert.equal(device.launch.dark.primary, "#a99af0");
-  assert.equal(device.launch.dark.background, "#0a130d");
+  assert.equal(device.launch.dark.background, "#000000");
   assert.equal(settings.applySyncedSetting("settings.launcherIcon", "rose_gold"), false);
   assert.equal(Storage.getItemSync("settings.launcherIcon"), "violet_white");
   assert.equal(JSON.parse(settings.syncedSettingValue("settings.theme")!).icon, undefined);
@@ -347,7 +371,7 @@ test("a preset install's colours become saved ones, its icon kept with no prompt
   const synced = JSON.parse(settings.syncedSettingValue("settings.theme")!);
   assert.deepEqual([synced.savedPrimary, synced.savedSecondary], [["#a99af0"], ["#7cc4ea"]]);
   // A background change and picking its own saved colour again leave the icon as it was.
-  await theme.setThemeSwatch("dark", "navy", unexpected);
+  await theme.setCustomInk("dark", "#0a0f1f", unexpected);
   await theme.setSavedInk("primary", "#a99af0", unexpected);
   assert.equal(device.alias, "LauncherIcon_violet_sky");
 });
@@ -447,12 +471,18 @@ test("an answer to the icon prompt keeps a theme pulled while it was open", asyn
   await theme.setCustomInk("primary", "#f08cb0", async () => {
     settings.applySyncedSetting(
       "settings.theme",
-      JSON.stringify({ ...DEFAULT_THEME_CHOICE, dark: "forest", savedSecondary: ["#7cc4ea"] }),
+      JSON.stringify({
+        ...DEFAULT_THEME_CHOICE,
+        dark: "custom",
+        customDark: "#0a130d",
+        savedSecondary: ["#7cc4ea"],
+      }),
     );
     return "alternative";
   });
   const stored = JSON.parse(Storage.getItemSync("settings.theme")!);
-  assert.equal(stored.dark, "forest");
+  assert.equal(stored.dark, "custom");
+  assert.equal(stored.customDark, "#0a130d");
   assert.deepEqual(stored.savedSecondary, ["#7cc4ea"]);
   assert.equal(stored.customPrimary, "#f08cb0");
   assert.equal(device.css.dark?.["--color-background"], "#0a130d");

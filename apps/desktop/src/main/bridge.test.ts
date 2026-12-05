@@ -2150,7 +2150,11 @@ test("a theme edit is validated, changes the theme at once and survives reopenin
     const wave = first.exposed.get("wave") as WaveBridge;
     try {
       assert.equal((await wave.account.view()).theme, null);
-      const stored = await wave.settings.editTheme({ kind: "swatch", group: "dark", id: "navy" });
+      const stored = await wave.settings.editTheme({
+        kind: "custom",
+        group: "dark",
+        hex: "#0a0f1f",
+      });
       assert.equal(themeFor(readThemeChoice(stored)).dark.background, "#0a0f1f");
       assert.equal((await wave.account.view()).theme, stored);
       assert.equal(first.themes.at(-1), stored);
@@ -2159,6 +2163,15 @@ test("a theme edit is validated, changes the theme at once and survives reopenin
           kind: "swatch",
           group: "dark",
           id: "sand",
+        }),
+        /refused/i,
+      );
+      // A dark background outside the picker's deep, lightly tinted range is refused too.
+      await assert.rejects(
+        first.handlers.get("settings.editTheme")!(trusted, {
+          kind: "custom",
+          group: "dark",
+          hex: "#abcdef",
         }),
         /refused/i,
       );

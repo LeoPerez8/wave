@@ -11,6 +11,7 @@ import {
   chooseCustomInk,
   chooseSavedInk,
   chooseThemeSwatch,
+  darkBackgroundColourAllowed,
   lightBackgroundColourAllowed,
   removeSavedInk,
   resetThemeChoice,
@@ -41,7 +42,7 @@ const isGroup = (value: unknown): value is ThemeGroup =>
   typeof value === "string" && Object.hasOwn(THEME_SWATCHES, value);
 
 const isInkGroup = (value: unknown): value is InkGroup =>
-  value === "light" || value === "primary" || value === "secondary";
+  value === "light" || value === "dark" || value === "primary" || value === "secondary";
 
 /**
  * The edit `value` holds, its colour as `#rrggbb`; null when it isn't one: an
@@ -58,10 +59,10 @@ export const readThemeEdit = (value: unknown): ThemeEdit | null => {
   if (!INK_EDITS.includes(kind) || !isInkGroup(group) || typeof hex !== "string") return null;
   const colour = parseHexColour(hex);
   if (
-    group === "light" &&
     (kind === "custom" || kind === "save") &&
     colour !== null &&
-    !lightBackgroundColourAllowed(colour)
+    ((group === "light" && !lightBackgroundColourAllowed(colour)) ||
+      (group === "dark" && !darkBackgroundColourAllowed(colour)))
   )
     return null;
   return colour === null ? null : { kind: kind as InkEditKind, group, hex: colour };

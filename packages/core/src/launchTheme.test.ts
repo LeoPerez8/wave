@@ -55,19 +55,27 @@ describe("launch splash list", () => {
     assert.equal(typeof core.launchSplashThemes, "function");
   });
 
-  test("the build ships Fog and each remaining Dark background", () => {
-    assert.equal(LAUNCH_SPLASH_THEMES.length, 6 * 729 - 1);
+  test("the build ships a style per ink pair on the default grounds, and none per background preset", () => {
+    assert.deepEqual(
+      [THEME_SWATCHES.light.length, THEME_SWATCHES.dark.length],
+      [1, 1],
+      "only Fog and True black remain as background swatches",
+    );
+    assert.equal(LAUNCH_SPLASH_THEMES.length, INK_PAIRS.length - 1);
     const names = new Set(LAUNCH_SPLASH_THEMES.map((theme) => theme.name));
-    for (const name of ["Wl.0.0.0.6", "Wl.0.0.4.7", "Wl.0.1.o.o", "Wl.0.0.i.c"])
-      assert.ok(names.has(name), name);
+    for (const name of ["Wl.0.0.0.6", "Wl.0.0.4.7", "Wl.0.0.i.c"]) assert.ok(names.has(name), name);
     assert.equal(names.has("Wl.0.0.o.o"), false, "the manifest's splash isn't a style of its own");
+    assert.equal(names.has("Wl.0.1.o.o"), false, "Slate's splash style is gone");
+    for (const theme of LAUNCH_SPLASH_THEMES) {
+      assert.equal(theme.light.background, "#e0ecef", theme.name);
+      assert.equal(theme.dark.background, "#000000", theme.name);
+    }
     // Every name from before the oranges (#1005): the first 25 inks, places 0–o.
-    for (let dark = 0; dark < 6; dark++)
-      for (let primary = 0; primary < 25; primary++)
-        for (let secondary = 0; secondary < 25; secondary++) {
-          const name = `Wl.0.${dark}.${primary.toString(36)}.${secondary.toString(36)}`;
-          if (name !== "Wl.0.0.o.o") assert.ok(names.has(name), name);
-        }
+    for (let primary = 0; primary < 25; primary++)
+      for (let secondary = 0; secondary < 25; secondary++) {
+        const name = `Wl.0.0.${primary.toString(36)}.${secondary.toString(36)}`;
+        if (name !== "Wl.0.0.o.o") assert.ok(names.has(name), name);
+      }
   });
 
   test("the splash styles fit in Android's generated style class (#1005)", () => {
@@ -82,7 +90,7 @@ describe("launch splash list", () => {
     const orange = chooseCustomInk(DEFAULT_THEME_CHOICE, "primary", "#ff5500");
     assert.equal(launchTheme(orange).splashTheme, "Wl.0.0.p.o");
     assert.equal(launchTheme(orange).dark.primary, "#ff5600");
-    assert.ok(LAUNCH_SPLASH_THEMES.some((theme) => theme.name === "Wl.0.5.q.q"));
+    assert.ok(LAUNCH_SPLASH_THEMES.some((theme) => theme.name === "Wl.0.0.q.q"));
   });
 });
 
@@ -97,7 +105,7 @@ describe("launchTheme", () => {
       secondary: "#a14f09",
     });
     assert.deepEqual(launch.dark, {
-      background: "#0a0f1f",
+      background: "#000000",
       primary: "#14b7a6",
       secondary: "#f5b83d",
     });
@@ -147,9 +155,9 @@ describe("launchTheme", () => {
     assert.equal(named({ primary: "rose", secondary: "gold" }), "Wl.0.0.4.7");
     assert.equal(
       named({ light: "sand", dark: "navy", primary: "teal", secondary: "ember" }),
-      "Wl.0.3.0.6",
+      "Wl.0.0.0.6",
     );
-    assert.equal(named({ dark: "slate" }), "Wl.0.1.o.o");
+    assert.equal(named({ dark: "slate" }), null);
     assert.equal(named({ primary: "teal" }), "Wl.0.0.0.o");
     assert.equal(named({ secondary: "sky" }), "Wl.0.0.o.a");
   });
@@ -169,12 +177,32 @@ describe("launchTheme", () => {
     });
   });
 
-  test("a custom Light background opens on Fog, while Dark keeps its chosen background", () => {
+  test("a custom Light background opens on Fog", () => {
     const custom = chooseCustomInk(DEFAULT_THEME_CHOICE, "light", "#f2e9e7");
     assert.equal(themeFor(custom).light.background, "#f2e9e7");
     assert.equal(launchTheme(custom).light.background, "#e0ecef");
-    assert.equal(splash(choose({ dark: "navy" }))?.light.background, "#e0ecef");
-    assert.equal(splash(choose({ dark: "navy" }))?.dark.background, "#0a0f1f");
+  });
+
+  test("a custom Dark background opens on black, with the icon's waves, and the app shows it once loaded", () => {
+    const custom = chooseCustomInk(
+      chooseCustomInk(DEFAULT_THEME_CHOICE, "primary", "#ff5500"),
+      "dark",
+      "#0a0f1f",
+    );
+    assert.equal(themeFor(custom).dark.background, "#0a0f1f");
+    const launch = launchTheme(custom);
+    assert.equal(launch.dark.background, "#000000");
+    assert.equal(launch.splashTheme, "Wl.0.0.p.o");
+    assert.deepEqual(splash(custom), { light: launch.light, dark: launch.dark });
+  });
+
+  test("a former Dark preset migrates to a custom colour and opens on black", () => {
+    const navy = readThemeChoice(
+      JSON.stringify({ dark: "navy", primary: "teal", secondary: "ember" }),
+    );
+    assert.equal(themeFor(navy).dark.background, "#0a0f1f");
+    assert.equal(launchTheme(navy).dark.background, "#000000");
+    assert.equal(launchTheme(navy).splashTheme, "Wl.0.0.0.6");
   });
 
   test("every background with Default or a former preset's colour has a splash theme Android can name", () => {
@@ -184,8 +212,8 @@ describe("launchTheme", () => {
       const name = launchTheme(choice).splashTheme;
       if (name !== null) assert.ok(names.has(name), `${JSON.stringify(choice)}: ${name}`);
     }
-    assert.equal(LAUNCH_SPLASH_THEMES.length, 6 * 729 - 1);
-    assert.equal(names.size, 6 * 729 - 1);
+    assert.equal(LAUNCH_SPLASH_THEMES.length, INK_PAIRS.length - 1);
+    assert.equal(names.size, INK_PAIRS.length - 1);
     for (const name of names) {
       assert.match(name, /^[A-Za-z][A-Za-z0-9_.]*$/);
       assert.ok(name.length <= 10, `compact Android style name: ${name}`);
@@ -194,7 +222,10 @@ describe("launchTheme", () => {
 
   test("every background pair and palette ink pair ships exactly once, except the manifest default", () => {
     const choices = new Set(LAUNCH_SPLASH_THEMES.map((theme) => choiceKey(theme.choice)));
-    assert.equal(choices.size, 6 * 729 - 1);
+    assert.equal(
+      choices.size,
+      THEME_SWATCHES.light.length * THEME_SWATCHES.dark.length * INK_PAIRS.length - 1,
+    );
     for (const light of THEME_SWATCHES.light) {
       for (const dark of THEME_SWATCHES.dark) {
         for (const pair of INK_PAIRS) {
@@ -229,7 +260,7 @@ describe("launchTheme", () => {
     assert.deepEqual(
       splash(choose({ light: "sand", dark: "navy", primary: "teal", secondary: "ember" }))?.dark,
       {
-        background: "#0a0f1f",
+        background: "#000000",
         primary: "#14b7a6",
         secondary: "#f5b83d",
       },
@@ -273,15 +304,17 @@ describe("launchTheme", () => {
     assert.equal(launchTheme(choose({ customSecondary: "#ff00aa" })).splashTheme, null);
   });
 
-  test("carries each mode's ground, primary and secondary as the app draws them", () => {
+  test("carries the default grounds, with the primary and secondary as the app draws them there", () => {
     const choice = choose({ light: "sage", dark: "plum", primary: "lime", secondary: "sky" });
     const theme = themeFor(choice);
     assert.equal(theme.light.background, "#e1eadc");
     assert.equal(launchTheme(choice).light.background, "#e0ecef");
+    assert.equal(theme.dark.background, "#140c17");
+    const onDefaults = themeFor(choose({ primary: "lime", secondary: "sky" }));
     assert.deepEqual(launchTheme(choice).dark, {
-      background: "#140c17",
-      primary: theme.dark.accent,
-      secondary: theme.dark.highlight,
+      background: "#000000",
+      primary: onDefaults.dark.accent,
+      secondary: onDefaults.dark.highlight,
     });
     // Lime is too pale to read on sage, so the launch screen gets the deepened tone too.
     assert.notEqual(launchTheme(choice).light.primary, "#8cc63f");
