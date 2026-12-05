@@ -40,7 +40,9 @@ test("a playing streamed song's desktop menu still offers Favorite and Release D
     changed: () => {},
   } as unknown as StreamedSongPorts;
 
-  const actions = streamedSongMenu(ports, song, true).entries.map((entry) => entry.action);
+  const actions = streamedSongMenu(ports, song, true).entries.map(
+    (entry) => entry.action as string,
+  );
   assert.ok(actions.includes("favorite"));
   assert.ok(actions.includes("releaseDate"));
   assert.ok(!actions.includes("editSong"));
