@@ -64,7 +64,7 @@ interface Babel {
 const expoRequire = createRequire(createRequire(import.meta.url).resolve("expo/package.json"));
 const presetRequire = createRequire(expoRequire.resolve("babel-preset-expo"));
 
-const compile = (path: string): string => {
+const compile = (path: string, mayOptOut: boolean): string => {
   const babel = presetRequire("@babel/core") as Babel;
   const output = babel.transformSync(readFileSync(path, "utf8"), {
     filename: path,
@@ -81,7 +81,7 @@ const compile = (path: string): string => {
     ],
   });
   const code = output?.code ?? "";
-  assert.ok(code.includes("react/compiler-runtime"), `the compiler built ${path}`);
+  if (!mayOptOut) assert.ok(code.includes("react/compiler-runtime"), `the compiler built ${path}`);
   return code;
 };
 
@@ -92,6 +92,8 @@ const compile = (path: string): string => {
 export const reactCompilerBuilds = async <M>(
   url: string,
   stubs: Readonly<Record<string, string>> = {},
+  /** True for a module whose functions all opt out ("use no memo"), which the compiler leaves as written. */
+  mayOptOut = false,
 ): Promise<Readonly<Record<"as written" | "compiled", M>>> => {
   const hooks = registerStubHooks(stubs, ".ts", {
     resolve: (specifier, context, nextResolve) =>
@@ -105,7 +107,7 @@ export const reactCompilerBuilds = async <M>(
       if (loaded !== `${url}?compiled`) return nextLoad(loaded, context);
       return {
         format: "module-typescript",
-        source: compile(fileURLToPath(url)),
+        source: compile(fileURLToPath(url), mayOptOut),
         shortCircuit: true,
       };
     },
