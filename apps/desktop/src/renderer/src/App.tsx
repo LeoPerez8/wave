@@ -913,7 +913,7 @@ export function App() {
   /** The album's release, once read with Online: its Download in the hero. */
   const albumRelease = albumTracklist === null ? null : (albumSection.view?.release ?? null);
   /** An artist's songs table, inside their page's shelves and YouTube Music section. */
-  const artistPage = (table: ReactNode) =>
+  const artistPage = (tableContent: ReactNode) =>
     route.kind === "album" && route.id !== undefined && albumSection.view !== null ? (
       <AlbumPage
         section={albumSection}
@@ -922,7 +922,7 @@ export function App() {
         }
         onSongMenu={ytSongMenu}
       >
-        {table}
+        {tableContent}
       </AlbumPage>
     ) : route.kind === "artist" && route.id !== undefined ? (
       <ArtistPage
@@ -962,8 +962,10 @@ export function App() {
             : actions.openMenu({ scope: { kind: "songs" }, ids: [row.id] }, row.title, at)
         }
         onError={failed}
+        selection={table.selection}
+        onSelection={table.onSelection}
       >
-        {table}
+        {tableContent}
       </ArtistPage>
     ) : route.kind === "artistSongs" ? (
       <div className="artist-page" data-testid="artist-songs">
@@ -976,12 +978,22 @@ export function App() {
           }
           onSongMenu={ytSongMenu}
         >
-          {table}
+          {tableContent}
         </ArtistSongs>
       </div>
     ) : (
-      table
+      tableContent
     );
+  const artistPageSelectAll =
+    route.kind === "artist" && activeFind === undefined && artistSection.songs !== null
+      ? () =>
+          tableSelectionOf(
+            artistSection
+              .songs!.songs.filter((song) => song.videoId === undefined)
+              .map((song) => song.id),
+            true,
+          )
+      : undefined;
   return (
     <main
       ref={shell}
@@ -1765,6 +1777,7 @@ export function App() {
                 actions={actions}
                 onChange={(selection) => setSelection(list, selection)}
                 onDone={() => setSelection(list, undefined)}
+                selectAll={artistPageSelectAll}
               />
             )}
             {route.kind === "playlists" && playlistList?.layout === "grid" && !picks ? (

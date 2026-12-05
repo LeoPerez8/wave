@@ -515,6 +515,7 @@ export {
   RECAP_TOP_SONGS,
   RECAP_YEAR_MINIMUM_MS,
   availableRecaps,
+  createKeptRecapAvailability,
   createRecapAvailability,
   parseOpenedRecaps,
   parseRecapId,
@@ -542,6 +543,7 @@ export type {
   Recap,
   RecapGenre,
   RecapHabits,
+  RecapHistoryPage,
   RecapInput,
   RecapMonth,
   RecapPeriod,
@@ -3879,3 +3881,17 @@ export {
   ytAlbumSongCountsToRead,
 } from "./ytAlbumSongCounts.ts";
 export type { KeptYtAlbumSongCounts, YtAlbumSongCount } from "./ytAlbumSongCounts.ts";
+export {
+  UPDATE_PASS_HEADER,
+  UPDATE_PASS_PLACEHOLDER,
+  WAVE_UPDATES_ORIGIN,
+  importUpdatePassPublicKeys,
+  importUpdatePassSigningKey,
+  issueUpdatePass,
+  readUpdatePass,
+  updatePassHeaders,
+  updatePassIsValid,
+  updatePassNeedsRenewal,
+  updateRequestHeaders,
+} from "./updatePass.ts";
+export type { UpdatePass } from "./updatePass.ts";

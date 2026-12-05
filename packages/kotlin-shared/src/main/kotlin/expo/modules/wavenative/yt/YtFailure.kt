@@ -8,21 +8,25 @@ import java.net.UnknownHostException
 
 /**
  * Why a YT Music request got no songs, as JS sees it (a rejection code): no
- * network, YouTube failed or answered with something unreadable, YT Music
- * is off in Settings, or a request that needs the account's session (the
+ * network, YouTube failed or answered with something unreadable, an artist
+ * page wasn't found, YT Music is off in Settings, or a request that needs the account's session (the
  * account's library) found none, or one YouTube no longer accepts. JS shows
  * the first two as a quiet line.
  */
 enum class YtFailure(val code: String) {
   OFFLINE("ERR_YT_OFFLINE"),
   FAILED("ERR_YT_FAILED"),
+  NOT_FOUND("ERR_YT_NOT_FOUND"),
   DISABLED("ERR_YT_DISABLED"),
   SIGNED_OUT("ERR_YT_SIGNED_OUT");
 
   companion object {
     /** What [error] means for the owner, given whether the phone was online ([expo.modules.wavenative.net.Connectivity.online]). */
-    fun of(error: Throwable, online: Boolean): YtFailure =
-      if (!online || generateSequence(error) { it.cause }.any(::isUnreachable)) OFFLINE else FAILED
+    fun of(error: Throwable, online: Boolean, statusOf: (Throwable) -> Int? = ::innerTubeStatus): YtFailure {
+      val causes = generateSequence(error) { it.cause }.toList()
+      if (!online || causes.any(::isUnreachable)) return OFFLINE
+      return if (causes.firstNotNullOfOrNull(statusOf) == 404) NOT_FOUND else FAILED
+    }
 
     private fun isUnreachable(error: Throwable): Boolean =
       error is UnknownHostException ||
@@ -32,7 +36,7 @@ enum class YtFailure(val code: String) {
 
     /**
      * The app log's line for [what] (`Songs search "…"`) that failed as [error]: the failure as JS
-     * names it (offline, YT Music off, failed), then what native code saw, the HTTP status
+     * names it (offline, not found, YT Music off or failed), then what native code saw, the HTTP status
      * YouTube answered or the exception's class and message. (Redacted as every line is.)
      * [statusOf] reads the HTTP status off a cause; JVM tests pass their own, since innertubex
      * is built for a newer Java than the unit tests run on.
@@ -49,6 +53,7 @@ enum class YtFailure(val code: String) {
         YtFailure.OFFLINE -> "no network"
         YtFailure.DISABLED -> "YT Music is off"
         YtFailure.FAILED -> "no cause given"
+        YtFailure.NOT_FOUND -> "not found"
         YtFailure.SIGNED_OUT -> "not signed in"
       }
       return listOfNotNull(root.javaClass.simpleName, root.message).joinToString(": ")
@@ -61,6 +66,7 @@ private val YtFailure.logName: String
   get() = when (this) {
     YtFailure.OFFLINE -> "offline"
     YtFailure.FAILED -> "failed"
+    YtFailure.NOT_FOUND -> "not found"
     YtFailure.DISABLED -> "YT Music off"
     YtFailure.SIGNED_OUT -> "signed out"
   }

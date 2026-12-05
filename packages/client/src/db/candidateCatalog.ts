@@ -22,15 +22,26 @@ import { sql } from "drizzle-orm";
 import type { LibraryDatabase } from "./database.ts";
 import * as schema from "./schema.ts";
 
+/** Adds one candidate radio to the song's grouped radio list. */
+const addRadio = (
+  radios: Map<string, CatalogRadio[]>,
+  row: {
+    readonly videoId: string;
+    readonly seedKey: string;
+    readonly seedName: string;
+    readonly lastSeenAt: number;
+  },
+): void => {
+  const radio = { seed: row.seedKey, seedName: row.seedName, lastSeenAt: row.lastSeenAt };
+  const of = radios.get(row.videoId);
+  if (of === undefined) radios.set(row.videoId, [radio]);
+  else of.push(radio);
+};
+
 /** Every catalog song's radios, by video id. */
 const allRadios = (db: LibraryDatabase): Map<string, CatalogRadio[]> => {
   const radios = new Map<string, CatalogRadio[]>();
-  for (const row of db.select().from(schema.candidateRadios).all()) {
-    const radio = { seed: row.seedKey, seedName: row.seedName, lastSeenAt: row.lastSeenAt };
-    const of = radios.get(row.videoId);
-    if (of === undefined) radios.set(row.videoId, [radio]);
-    else of.push(radio);
-  }
+  for (const row of db.select().from(schema.candidateRadios).all()) addRadio(radios, row);
   return radios;
 };
 
@@ -66,12 +77,7 @@ const knownCandidates = (
       WHERE video_id IN (SELECT value FROM json_each(${jsonRows(rows.map((row) => row.videoId))}))
       ORDER BY rowid`,
   );
-  for (const row of radioRows) {
-    const radio = { seed: row.seedKey, seedName: row.seedName, lastSeenAt: row.lastSeenAt };
-    const of = radios.get(row.videoId);
-    if (of === undefined) radios.set(row.videoId, [radio]);
-    else of.push(radio);
-  }
+  for (const row of radioRows) addRadio(radios, row);
   for (const row of rows) {
     const song = readPlaylistYtSong(row.song);
     if (song === null) continue;

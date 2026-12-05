@@ -1,4 +1,4 @@
-import { ARTIST_PAGE_SONGS, type YtPick } from "@wave/core";
+import { ARTIST_PAGE_SONGS, type TableSelection, type YtPick } from "@wave/core";
 import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import type {
   ArtistAlbums,
@@ -325,6 +325,8 @@ export function ArtistPage({
   onStatsPlay,
   onStatsMenu,
   onError,
+  selection,
+  onSelection,
   children,
 }: {
   readonly artistId: number;
@@ -348,6 +350,8 @@ export function ArtistPage({
     element: Element,
   ) => void;
   readonly onError: () => void;
+  readonly selection?: TableSelection;
+  readonly onSelection?: (selection: TableSelection | undefined) => void;
   readonly children: ReactNode;
 }) {
   const [albums, setAlbums] = useState<{ id: number; albums: ArtistAlbums }>();
@@ -421,6 +425,10 @@ export function ArtistPage({
                 label={label}
                 onPlay={onPlay}
                 onMenu={onSongMenu}
+                {...(listed.songs.every((song) => song.videoId === undefined)
+                  ? { selection, onSelection }
+                  : {})}
+                onError={onError}
               />
               {listed.total > ARTIST_PAGE_SONGS && (
                 <button className="artist-more" data-testid="artist-see-more" onClick={onSeeMore}>

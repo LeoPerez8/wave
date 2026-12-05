@@ -80,7 +80,7 @@ export interface NativeYtRelated {
  * accepts.
  */
 export type YtErrorCode =
-  "ERR_YT_OFFLINE" | "ERR_YT_FAILED" | "ERR_YT_DISABLED" | "ERR_YT_SIGNED_OUT";
+  "ERR_YT_OFFLINE" | "ERR_YT_FAILED" | "ERR_YT_NOT_FOUND" | "ERR_YT_DISABLED" | "ERR_YT_SIGNED_OUT";
 
 type WaveYtMusicEvents = {
   /** The session changed natively: YouTube ended it during a request, say. */
@@ -242,7 +242,10 @@ export const WaveYtMusic = requireNativeModule<WaveYtMusicModule>("WaveYtMusic")
 /** The reason a YT Music request failed, from its rejection. */
 export const ytErrorCode = (error: unknown): YtErrorCode => {
   const code = (error as { code?: unknown } | null)?.code;
-  return code === "ERR_YT_OFFLINE" || code === "ERR_YT_DISABLED" || code === "ERR_YT_SIGNED_OUT"
+  return code === "ERR_YT_OFFLINE" ||
+    code === "ERR_YT_NOT_FOUND" ||
+    code === "ERR_YT_DISABLED" ||
+    code === "ERR_YT_SIGNED_OUT"
     ? code
     : "ERR_YT_FAILED";
 };

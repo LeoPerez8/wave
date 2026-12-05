@@ -136,6 +136,12 @@ test("YT Music pages shuffle, an album downloads, a quiet line tries again and a
       .click();
     const artist = page.getByTestId("yt-artist");
     await expect(artist.locator("h1")).toHaveText("ABBA");
+    const streamedSongs = artist.getByRole("list", { name: text.library.songs });
+    const firstStream = streamedSongs.getByRole("listitem", { name: /Song 1/ });
+    const secondStream = streamedSongs.getByRole("listitem", { name: /Song 2/ });
+    await firstStream.click();
+    await expect(firstStream).toHaveAttribute("aria-selected", "true");
+    await expect(secondStream).toHaveAttribute("aria-selected", "false");
     await artist.getByRole("button", { name: "Shuffle", exact: true }).click();
     await expect.poll(async () => (await seen()).started).toEqual([[3, 0, true]]);
 

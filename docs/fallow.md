@@ -35,6 +35,9 @@ directly from the shell and their tests are declared as additional entry points.
 The Smart Shuffle design review's JavaScript and CSS are also entry points,
 loaded directly by its standalone HTML page rather than the mobile app.
 The Android WebView asset is loaded from Kotlin and is marked as dynamically loaded.
+The `keptMixInputs`, `creditPasses` and `mixPools` benchmarks and the
+`moduleInitTiming` trace polyfill are also entry points: performance investigations
+run or load them directly by path, outside package scripts.
 
 The configuration excludes generated native projects, builds, dependencies, caches,
 scratch directories, and local worktrees. It documents its dependency exceptions:

@@ -117,13 +117,13 @@ export const artistLinkOpening = async (
 /** A YT Music artist page read for its name, or why it wasn't. */
 export type YtArtistNameRead =
   | { readonly ok: true; readonly name: string }
-  | { readonly ok: false; readonly reason: YtQuietReason | "disabled" };
+  | { readonly ok: false; readonly reason: YtQuietReason | "disabled" | "notFound" };
 
 /**
  * The YT Music artist the channel [channelId] opens on: the channel itself,
- * once YouTube Music reads it as an artist page ([read]). A channel it can't
- * read as one (YouTube Music answers no artist page for it, `failed`) isn't
- * found; offline and YT Music off say so.
+ * once YouTube Music reads it as an artist page ([read]). Only an explicit
+ * not-found answer says the channel has no artist page; other read failures
+ * stay failures.
  */
 export const ytChannelLinkOpening = async (
   channelId: string,
@@ -133,5 +133,7 @@ export const ytChannelLinkOpening = async (
   if (page.ok) return { artist: channelId, name: page.name };
   if (page.reason === "offline") return { play: "failed", failure: "artistOffline" };
   if (page.reason === "disabled") return { play: "failed", failure: "disabled" };
-  return { play: "failed", failure: { artistNotFound: { name: null } } };
+  if (page.reason === "notFound")
+    return { play: "failed", failure: { artistNotFound: { name: null } } };
+  return { play: "failed", failure: "failed" };
 };

@@ -88,7 +88,7 @@ enum class YtStreamFailure(val code: String) {
       when (failure) {
         YtFailure.OFFLINE -> OFFLINE
         YtFailure.DISABLED -> DISABLED
-        YtFailure.FAILED -> if (resolveReason in UNSERVED) UNAVAILABLE else FAILED
+        YtFailure.FAILED, YtFailure.NOT_FOUND -> if (resolveReason in UNSERVED) UNAVAILABLE else FAILED
         // Streams never need the session; kept for completeness.
         YtFailure.SIGNED_OUT -> FAILED
       }
