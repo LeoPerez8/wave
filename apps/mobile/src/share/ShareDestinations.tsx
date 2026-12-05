@@ -104,12 +104,7 @@ export function ShareDestinations({
                 </Text>
               </View>
               {note !== null && (
-                <Text
-                  numberOfLines={1}
-                  variant="footnote"
-                  tone="secondary"
-                  className="text-center"
-                >
+                <Text numberOfLines={1} variant="footnote" tone="secondary" className="text-center">
                   {note}
                 </Text>
               )}

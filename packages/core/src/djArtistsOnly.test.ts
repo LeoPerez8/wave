@@ -39,7 +39,10 @@ describe("DJ is artists only", () => {
       albums: [{ title: "Dummy", artist: "Portishead" }],
     });
 
-    assert.deepEqual(tiles.map((tile) => tile.name), ["Portishead"]);
+    assert.deepEqual(
+      tiles.map((tile) => tile.name),
+      ["Portishead"],
+    );
     assert.ok(tiles.every((tile) => tile.kind === "artist"));
   });
 

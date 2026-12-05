@@ -519,7 +519,12 @@ function SummarySlide({
       {top !== undefined && (
         <Rise step={0}>
           <View className="items-center">
-            <ArtistImage artist={artistShown(top.item, ytMusic)} size={CELL * 20} large shareScale />
+            <ArtistImage
+              artist={artistShown(top.item, ytMusic)}
+              size={CELL * 20}
+              large
+              shareScale
+            />
           </View>
         </Rise>
       )}

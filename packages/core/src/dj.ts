@@ -324,7 +324,7 @@ export const djGenreTiles = (
  * `djGenreTiles` in steps (#1437): each family is scored first, and only the
  * first [limit] in that order work out the tiles they open.
  */
-export function* djGenreTilesSteps(
+function* djGenreTilesSteps(
   {
     artists,
     taste,
@@ -894,7 +894,8 @@ export const startDjQueue = (
   }
   const artists = new Map<string, DjArtistTile>();
   for (const tile of tiles) {
-    const artist = tile.kind === "genre" ? null : tile.kind === "album" ? djArtistTile(tile.artist) : tile;
+    const artist =
+      tile.kind === "genre" ? null : tile.kind === "album" ? djArtistTile(tile.artist) : tile;
     if (artist !== null && !artists.has(artist.key)) artists.set(artist.key, artist);
   }
   if (artists.size === 0) return null;

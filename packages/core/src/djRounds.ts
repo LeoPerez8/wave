@@ -34,7 +34,11 @@ export interface DjRound {
 }
 
 /** [items] in a random order ([random]), the first not [avoid] when another can lead. */
-const shuffled = (items: readonly string[], random: RandomSource, avoid: string | null): string[] => {
+const shuffled = (
+  items: readonly string[],
+  random: RandomSource,
+  avoid: string | null,
+): string[] => {
   const order = [...items];
   for (let at = order.length - 1; at > 0; at--) {
     const swap = Math.min(at, Math.floor(Math.max(0, random()) * (at + 1)));

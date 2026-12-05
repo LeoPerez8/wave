@@ -780,54 +780,54 @@ export function DjScreen() {
             </View>
           )}
         </View>
-          <View
-            accessibilityRole="toolbar"
-            accessibilityLabel={strings.dj.title}
-            pointerEvents="box-none"
-            className="absolute flex-row items-center"
-            style={{
-              display: searching ? "none" : "flex",
-              left: grid.margin,
-              right: grid.margin,
-              bottom: insets.bottom + CELL,
-              height: CELL * 8,
-              borderRadius: fullRadius(CELL * 8),
-              paddingHorizontal: CELL,
-              gap: CELL / 2,
-            }}
-          >
-            <Glass backdropId={BACKDROP.dj} cornerRadius={fullRadius(CELL * 8)} />
-            {(state !== undefined || opening?.kind === "nothing") && (
-              <IconButton
-                icon={IconSearch}
-                label={strings.dj.search}
-                size={CELL * 6}
-                iconSize={ICON.button.size}
-                strokeWidth={ICON.button.stroke}
-                disabled={loading}
-                onPress={() => setSearching(true)}
-              />
-            )}
-            <Press
-              accessibilityRole="button"
-              accessibilityLabel={strings.dj.adjustSummary(summary)}
-              accessibilityState={{ disabled: loading }}
+        <View
+          accessibilityRole="toolbar"
+          accessibilityLabel={strings.dj.title}
+          pointerEvents="box-none"
+          className="absolute flex-row items-center"
+          style={{
+            display: searching ? "none" : "flex",
+            left: grid.margin,
+            right: grid.margin,
+            bottom: insets.bottom + CELL,
+            height: CELL * 8,
+            borderRadius: fullRadius(CELL * 8),
+            paddingHorizontal: CELL,
+            gap: CELL / 2,
+          }}
+        >
+          <Glass backdropId={BACKDROP.dj} cornerRadius={fullRadius(CELL * 8)} />
+          {(state !== undefined || opening?.kind === "nothing") && (
+            <IconButton
+              icon={IconSearch}
+              label={strings.dj.search}
+              size={CELL * 6}
+              iconSize={ICON.button.size}
+              strokeWidth={ICON.button.stroke}
               disabled={loading}
-              onPress={() => setAdjusting(true)}
-              className="flex-1 flex-row items-center"
-              style={{ paddingLeft: CELL, opacity: loading ? 0.4 : 1 }}
-            >
-              <Text numberOfLines={1} variant="footnote" tone="secondary" className="flex-1">
-                {summary}
-              </Text>
-              <IconAdjustmentsHorizontal
-                size={ICON.button.size}
-                color={accent}
-                strokeWidth={ICON.button.stroke}
-              />
-            </Press>
-            {playButton}
-          </View>
+              onPress={() => setSearching(true)}
+            />
+          )}
+          <Press
+            accessibilityRole="button"
+            accessibilityLabel={strings.dj.adjustSummary(summary)}
+            accessibilityState={{ disabled: loading }}
+            disabled={loading}
+            onPress={() => setAdjusting(true)}
+            className="flex-1 flex-row items-center"
+            style={{ paddingLeft: CELL, opacity: loading ? 0.4 : 1 }}
+          >
+            <Text numberOfLines={1} variant="footnote" tone="secondary" className="flex-1">
+              {summary}
+            </Text>
+            <IconAdjustmentsHorizontal
+              size={ICON.button.size}
+              color={accent}
+              strokeWidth={ICON.button.stroke}
+            />
+          </Press>
+          {playButton}
+        </View>
         <DjAdjustScrim sheet={sheet} onClose={() => setAdjusting(false)} />
       </View>
       <DjAdjustSheet

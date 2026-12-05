@@ -42,10 +42,7 @@ test("a playlist shows only its highest-priority status", () => {
     }),
     "unavailableTryAgain",
   );
-  assert.equal(
-    playlistStatusLine({ releaseDates: true, privateCopyNotice: true }),
-    "releaseDates",
-  );
+  assert.equal(playlistStatusLine({ releaseDates: true, privateCopyNotice: true }), "releaseDates");
   assert.equal(playlistStatusLine({ privateCopyNotice: true }), "privateCopyNotice");
   assert.equal(playlistStatusLine({}), null);
 });

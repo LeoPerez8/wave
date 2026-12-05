@@ -141,10 +141,7 @@ test("a large Library's genre families, grid and candidates are the ones they we
   const grid = djGrid(sources);
   const reopened = djReopened({
     grid,
-    remembered: [
-    djArtistTile("Artist 5")!,
-    djArtistTile("Artist 6")!,
-    ],
+    remembered: [djArtistTile("Artist 5")!, djArtistTile("Artist 6")!],
     artists: fixture.artists,
     albums: fixture.albums,
     genreCandidates: families,
@@ -203,10 +200,7 @@ test("DJ reopens in steps with the selection it reopened with before", () => {
     genreCandidates: families,
     taste: fixture.taste,
   };
-  const remembered = [
-    djArtistTile("Artist 5")!,
-    djArtistTile("Artist 6")!,
-  ];
+  const remembered = [djArtistTile("Artist 5")!, djArtistTile("Artist 6")!];
   assert.deepEqual(
     finishSteps(djReopenedSteps({ ...at, remembered })),
     djReopened({ ...at, remembered }),

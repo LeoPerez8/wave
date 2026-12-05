@@ -98,10 +98,7 @@ export default function VersionHistoryScreen() {
           <Text variant="subheadline" tone="secondary">
             {strings.versionHistory.failed}
           </Text>
-          <TextButton
-            label={strings.versionHistory.tryAgain}
-            onPress={versionHistory.load}
-          />
+          <TextButton label={strings.versionHistory.tryAgain} onPress={versionHistory.load} />
         </View>
       ) : entries !== null && entries.length === 0 && status !== "loading" ? (
         <Text variant="subheadline" tone="secondary" style={{ paddingTop: CELL * 3 }}>

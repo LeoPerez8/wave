@@ -63,9 +63,7 @@ export const magicDjFirstSong = (
   return {
     ...session,
     djStartedArtists: [...started],
-    ...(at >= 0
-      ? { djTurns: { batch: 0, turns: turns.filter((_, index) => index !== at) } }
-      : {}),
+    ...(at >= 0 ? { djTurns: { batch: 0, turns: turns.filter((_, index) => index !== at) } } : {}),
     ...(fromRound >= 0 && round !== undefined
       ? { djRound: { ...round, left: round.left.filter((_, index) => index !== fromRound) } }
       : {}),
