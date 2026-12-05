@@ -2180,6 +2180,7 @@ export type {
   SyncFieldKind,
   SyncFollow,
   SyncHiddenRelease,
+  SyncLook,
   SyncNotifiedShow,
   PullPagePiece,
   SyncPullPage,

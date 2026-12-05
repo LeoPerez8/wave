@@ -38,6 +38,7 @@ import {
   type SyncDismissedSuggestion,
   type SyncFavorite,
   type SyncFollow,
+  type SyncLook,
   type SyncPlayRow,
   type SyncPlaylist,
   type SyncPlaylistEntry,
@@ -92,7 +93,7 @@ const state = (db: LibraryDatabase) =>
  * (the whole account is pulled again, what the phone knew of another
  * account's songs goes) and sends every playlist, entry, star, preference
  * play, follow, hidden release, notified show, dismissed follow
- * suggestion and dislike up again: the two Libraries are joined, never replaced.
+ * suggestion, dislike and saved Look up again: the two Libraries are joined, never replaced.
  */
 export const joinAccount = (db: LibraryDatabase, account: string): boolean => {
   if (state(db).account === account) return false;
@@ -116,6 +117,7 @@ export const joinAccount = (db: LibraryDatabase, account: string): boolean => {
       notifiedFollowShows,
       dismissedFollowSuggestions,
       schema.dislikes,
+      schema.lookChanges,
     ]) {
       tx.update(table).set({ pushed: false }).where(eq(table.pushed, true)).run();
     }
@@ -227,7 +229,8 @@ export type PushMark =
         | "hiddenReleases"
         | "notifiedShows"
         | "dismissedSuggestions"
-        | "dislikes";
+        | "dislikes"
+        | "looks";
       readonly key: string;
       readonly changedAt: number;
     }
@@ -251,6 +254,17 @@ export interface UnpushedRows {
 
 /** The key `UnpushedRows.marks` files a pushed row under. */
 export const pushMarkKey = (table: keyof SyncTables, id: string): string => `${table}:${id}`;
+
+/** A saved Look's fields as the app keeps it (Core's `SyncLook` without its stamp). */
+export interface SyncLookFields {
+  readonly name: string;
+  readonly snapshot: string;
+  readonly published: boolean;
+  readonly updatedAt: number;
+}
+
+/** A saved Look as the app keeps it, by id (null: gone), for a push to read. */
+export type LookFieldsReader = (id: string) => SyncLookFields | null;
 
 const stamp = (row: {
   readonly changedAt: number;
@@ -493,7 +507,8 @@ export const selectUnpushedPlaylist = (
  * account yet, as the service's rows: songs by recording key, entries,
  * stars and plays pointing at recording keys, preferences with the value
  * [preferenceValue] gives, follows by their name key, dislikes by recording
- * key or, for a YT Music song, as they're kept. A star or a dislike of two
+ * key or, for a YT Music song, as they're kept, saved Looks as [look] gives them (none
+ * without it). A star or a dislike of two
  * Tracks with one key goes up once, the later change. The play going on now
  * waits until it ends.
  */
@@ -501,7 +516,8 @@ export const selectUnpushed = (
   db: LibraryDatabase,
   limit: number,
   preferenceValue: (key: string) => string | null,
-): UnpushedRows => finishSteps(selectUnpushedSteps(db, limit, preferenceValue));
+  look: LookFieldsReader | null = null,
+): UnpushedRows => finishSteps(selectUnpushedSteps(db, limit, preferenceValue, look));
 
 /** Rows one step of a push's read reads (#1450). */
 const UNPUSHED_AT_ONCE = 250;
@@ -536,6 +552,7 @@ export function* selectUnpushedSteps(
   db: LibraryDatabase,
   limit: number,
   preferenceValue: (key: string) => string | null,
+  look: LookFieldsReader | null = null,
 ): Generator<void, UnpushedRows> {
   const { accountSongs, playlists, favorites, tracks } = schema;
   const { preferenceChanges } = schema;
@@ -857,6 +874,9 @@ export function* selectUnpushedSteps(
     });
 
   yield;
+  yield;
+  const looks = look === null ? [] : unpushedLooks(db, limit, look, mark);
+
   const entryRemovals = removals("playlistEntries");
   yield;
   const starRemovals = removals("favorites");
@@ -875,10 +895,42 @@ export function* selectUnpushedSteps(
       dismissedSuggestions,
       // As stars: two Tracks with one key are one song for the account.
       dislikes: mergeRows([], dislikeRows).rows,
+      looks,
     },
     marks,
   };
 }
+
+/**
+ * Up to [limit] saved Looks changed here, with their fields as [look] gives them. A Look whose
+ * stamp says it's kept but that the app no longer holds waits: only a deletion stamped here
+ * removes a Look from the account.
+ */
+const unpushedLooks = (
+  db: LibraryDatabase,
+  limit: number,
+  look: LookFieldsReader,
+  mark: Mark,
+): SyncLook[] => {
+  const { lookChanges } = schema;
+  return db
+    .select()
+    .from(lookChanges)
+    .where(eq(lookChanges.pushed, false))
+    .orderBy(asc(lookChanges.id))
+    .all()
+    .flatMap((row): SyncLook[] => {
+      const base = { id: row.id, changedAt: row.changedAt, phoneId: row.phoneId };
+      if (row.deleted) return [{ ...base, deleted: true }];
+      const fields = look(row.id);
+      return fields === null ? [] : [{ ...base, deleted: false, ...fields }];
+    })
+    .slice(0, limit)
+    .map((row) => {
+      mark("looks", row.id, { table: "looks", key: row.id, changedAt: row.changedAt });
+      return row;
+    });
+};
 
 /** The dislikes of YT Music songs, by how their key starts (Core's `ytTrackId`). */
 const YT_DISLIKES = "yt:%";
@@ -897,6 +949,7 @@ const followRows = {
     key: schema.dismissedFollowSuggestions.key,
   },
   dislikes: { table: schema.dislikes, key: schema.dislikes.songKey },
+  looks: { table: schema.lookChanges, key: schema.lookChanges.id },
 } as const;
 
 /**
@@ -997,7 +1050,8 @@ const markSome = (
         case "hiddenReleases":
         case "notifiedShows":
         case "dismissedSuggestions":
-        case "dislikes": {
+        case "dislikes":
+        case "looks": {
           const { table, key } = followRows[from.table];
           tx.update(table)
             .set(pushedAs(from))
@@ -1307,6 +1361,8 @@ export interface PulledChanges {
   readonly dislikes: boolean;
   /** The synced preferences whose value changed, with the value (null: none, its default). */
   readonly preferences: readonly { readonly key: string; readonly value: string | null }[];
+  /** The saved Looks the account changed, each as it now is (a deletion's tombstone). */
+  readonly looks: readonly SyncLook[];
 }
 
 interface Changed {
@@ -1318,6 +1374,7 @@ interface Changed {
   dismissedSuggestions: boolean;
   dislikes: boolean;
   preferences: { key: string; value: string | null }[];
+  looks: SyncLook[];
 }
 
 const nothingChanged = (): Changed => ({
@@ -1329,6 +1386,7 @@ const nothingChanged = (): Changed => ({
   dismissedSuggestions: false,
   dislikes: false,
   preferences: [],
+  looks: [],
 });
 
 /** A Track as Core's `collaborativeEntryMatcher` reads it, with its id here. */
@@ -1914,6 +1972,24 @@ const applyPreference = (
   return { key: row.id, value: row.deleted ? null : row.value };
 };
 
+/** A pulled saved Look, merged with this phone's stamp of it; the Look when it wins. */
+const applyLook = (tx: LibraryDatabase, row: SyncLook): SyncLook | null => {
+  const { lookChanges } = schema;
+  const held = tx.select().from(lookChanges).where(eq(lookChanges.id, row.id)).get();
+  if (held !== undefined && !wins(row, held)) return null;
+  const values = {
+    changedAt: row.changedAt,
+    phoneId: row.phoneId,
+    deleted: row.deleted,
+    pushed: true,
+  };
+  tx.insert(lookChanges)
+    .values({ id: row.id, ...values })
+    .onConflictDoUpdate({ target: lookChanges.id, set: values })
+    .run();
+  return row;
+};
+
 /**
  * A pulled playlist play's context on this phone. Playlist numbers differ
  * between phones, so the play names its playlist by sync id; one that names
@@ -2161,6 +2237,10 @@ const applyPulledRows = (
   for (const row of rows.preferences) {
     const applied = applyPreference(tx, row);
     if (applied !== null) changed.preferences.push(applied);
+  }
+  for (const row of rows.looks) {
+    const applied = applyLook(tx, row);
+    if (applied !== null) changed.looks.push(applied);
   }
   for (const row of rows.follows) {
     if (applyIdRow(tx, row, { table: schema.follows, field: "key" }, followFields(row))) {

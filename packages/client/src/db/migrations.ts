@@ -1554,6 +1554,15 @@ BEGIN
   UPDATE playlist_items SET match_title = NULL WHERE id = NEW.id;
 END;`;
 
+// When each saved Look last changed (\`schema.ts\`'s \`lookChanges\`); the Looks stay in the key-value store.
+const m0074 = `CREATE TABLE look_changes (
+  id text PRIMARY KEY NOT NULL,
+  changed_at integer NOT NULL,
+  phone_id text NOT NULL,
+  deleted integer DEFAULT false NOT NULL,
+  pushed integer DEFAULT false NOT NULL
+);`;
+
 const m0068 = `ALTER TABLE playlist_items ADD COLUMN added_by text;
 --> statement-breakpoint
 ALTER TABLE playlist_items ADD COLUMN library_entry text;
@@ -1685,6 +1694,7 @@ export default {
       { idx: 71, when: 1_797_940_800_000, tag: "0071_quiet_kept_triggers", breakpoints: true },
       { idx: 72, when: 1_798_027_200_000, tag: "0072_artist_follow_keys", breakpoints: true },
       { idx: 73, when: 1_798_113_600_000, tag: "0073_playlist_match_titles", breakpoints: true },
+      { idx: 74, when: 1_798_200_000_000, tag: "0074_look_changes", breakpoints: true },
     ],
   },
   migrations: {
@@ -1762,5 +1772,6 @@ export default {
     m0071: mQuietKeptTriggers,
     m0072,
     m0073,
+    m0074,
   },
 };

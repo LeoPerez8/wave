@@ -379,6 +379,27 @@ const MIGRATIONS: readonly Migration[] = [
       "ALTER TABLE accounts ADD COLUMN photo_from_sign_in INTEGER NOT NULL DEFAULT 0",
     ],
   },
+  {
+    // Saved Looks, by the id the phone that saved one made: its name, its settings as the JSON
+    // text the app sends, whether it's published, and when it was last saved.
+    id: "0021_looks",
+    statements: [
+      `CREATE TABLE looks (
+        account_id TEXT NOT NULL,
+        id TEXT NOT NULL,
+        change_no INTEGER NOT NULL,
+        changed_at INTEGER NOT NULL,
+        phone_id TEXT NOT NULL,
+        deleted INTEGER NOT NULL,
+        name TEXT,
+        snapshot TEXT,
+        published INTEGER,
+        updated_at INTEGER,
+        PRIMARY KEY (account_id, id)
+      )`,
+      `CREATE INDEX looks_change_idx ON looks (account_id, change_no)`,
+    ],
+  },
 ];
 
 /**

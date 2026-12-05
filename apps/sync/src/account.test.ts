@@ -225,6 +225,18 @@ describe("DELETE /v1/account", () => {
           dislikedAt: 1,
         },
       ],
+      looks: [
+        {
+          id: "look-1",
+          changedAt: 1,
+          phoneId: "phone-a",
+          deleted: false,
+          name: "Night",
+          snapshot: '{"appearance":"dark"}',
+          published: false,
+          updatedAt: 1,
+        },
+      ],
     };
     await push(service, ana, everything);
     await push(service, bo, everything);
@@ -306,8 +318,9 @@ describe("DELETE /v1/account", () => {
         pulled.favorites,
         pulled.preferences,
         pulled.plays,
+        pulled.looks,
       ],
-      [[], [], [], [], [], []],
+      [[], [], [], [], [], [], []],
     );
     const bosPull = await pull(service, bo);
     assert.equal(bosPull.plays.length, 1);

@@ -9,7 +9,9 @@ import {
   writeLookSnapshot,
   type LookRow,
   type StoredAppearance,
+  type SyncLook,
 } from "@wave/core";
+import type { SyncLooks } from "@wave/client/sync/syncCycle";
 import { useSyncExternalStore } from "react";
 
 import { currentLocalisation } from "@/localisation/localisation";
@@ -25,8 +27,11 @@ import "./appearance";
 import "./glass";
 import "./pageGradient";
 import { getLauncherIcon, LAUNCHER, setLauncherIcon, showLauncherIcon } from "./launcherIcon";
+import { LOOKS_KEY, lookChanged } from "./lookChanges";
 import type { Confirm } from "./theme";
 import "./theme";
+
+export { onLookChange } from "./lookChanges";
 
 /** The synced settings a Look holds, by its field. The launcher icon is this phone's own. */
 const KEYS = {
@@ -64,12 +69,63 @@ const write = (stored: Partial<StoredAppearance>, kept: boolean): void => {
   }
 };
 
-// Saved Looks stay on this phone, in the rows the Wave account will sync later.
+// Saved Looks stay on this phone; signed in, the Wave account syncs them (`syncedLooks`).
 const rows = persistedSetting<readonly LookRow[]>({
-  key: "looks",
+  key: LOOKS_KEY,
   read: readLookRows,
   write: (looks) => (looks.length === 0 ? null : writeLookRows(looks)),
 });
+
+/** Whether the change being made came from the Wave account, which isn't told back. */
+let fromAccount = false;
+/** The Looks as last seen, to tell which ones a change saved, changed or deleted. */
+let seen: readonly LookRow[] | null = null;
+
+// Every change here, however it's made, is told by id (`onLookChange`).
+rows.subscribe(() => {
+  const before = new Map((seen ?? []).map((look) => [look.id, look]));
+  const now = rows.get();
+  seen = now;
+  if (fromAccount) return;
+  for (const look of now) {
+    if (before.get(look.id) !== look) lookChanged(look.id, false);
+    before.delete(look.id);
+  }
+  for (const id of before.keys()) lookChanged(id, true);
+});
+seen = rows.get();
+
+/**
+ * The saved Looks as the Wave account reads and applies them (`syncCycle`'s `looks`): one
+ * from the account is kept at once and shown, and one deleted there goes, a preview of it
+ * cancelled first.
+ */
+export const syncedLooks: SyncLooks = {
+  look: (id) => {
+    const look = rows.get().find((each) => each.id === id);
+    if (look === undefined) return null;
+    const { name, snapshot, published, updatedAt } = look;
+    return { name, snapshot, published, updatedAt };
+  },
+  apply: (pulled: readonly SyncLook[]) => {
+    const kept = new Map(rows.get().map((look) => [look.id, look]));
+    for (const row of pulled) {
+      if (row.deleted) {
+        if (preview.get()?.look.id === row.id) cancelLookPreview();
+        kept.delete(row.id);
+      } else {
+        const { id, name, snapshot, published, updatedAt } = row;
+        kept.set(id, { id, name, snapshot, published, updatedAt });
+      }
+    }
+    fromAccount = true;
+    try {
+      rows.set([...kept.values()]);
+    } finally {
+      fromAccount = false;
+    }
+  },
+};
 
 /** The saved Looks, in the order saved; re-renders when one is saved or deleted. */
 export const useLooks = rows.useValue;

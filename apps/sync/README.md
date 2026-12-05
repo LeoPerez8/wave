@@ -158,7 +158,8 @@ Changed rows in, by table. Every table is optional.
   "hiddenReleases": [HiddenRelease],
   "notifiedShows": [NotifiedShow],
   "dismissedSuggestions": [DismissedSuggestion],
-  "dislikes": [Dislike]
+  "dislikes": [Dislike],
+  "looks": [Look]
 }
 ```
 
@@ -186,6 +187,7 @@ already held is ignored.
 | `notifiedShows`        | Ticketmaster event id            | none                                                                                                                                                                                                                                                                                                              |
 | `dismissedSuggestions` | artist name key                  | `dismissedAt` (when the follow suggestion was dismissed; Undo is a tombstone)                                                                                                                                                                                                                                     |
 | `dislikes`             | recording key, or `yt:<videoId>` | `title`, `artists` (a JSON array of names, as text), `durationMs?`, `dislikedAt` (the song as it was listed when disliked; removing the dislike is a tombstone)                                                                                                                                                   |
+| `looks`                | Look id (made on the phone)      | `name`, `snapshot` (the Look's settings as JSON text, Core's `writeLookSnapshot`), `published` (boolean), `updatedAt` (deleting the Look is a tombstone)                                                                                                                                                          |
 
 Times are ms since the epoch; numbers are integers. Ids and text are at most 16,384
 characters. The tables and their fields are Core's wire (`SYNC_TABLE_NAMES`, `SYNC_FIELDS` in
@@ -216,6 +218,11 @@ by the app (Core's `settleMarks`), which pushes the removal. Deploy it before an
 sends dislikes: an older service refuses a push naming them, so a phone with a dislike would
 push nothing until it's deployed.
 
+Migration `0021_looks` adds `looks`, the Looks the owner saved (docs/spec.md, Looks). The
+service keeps a Look's `snapshot` as the text the app sends, so a field a newer Wave adds to it
+passes through an older one. Deploy it before an app that sends Looks: an older service
+refuses a push naming them, so a phone with a saved Look would push nothing until it's deployed.
+
 `200`, how many rows of each table won (and were stored), and the rows stored with another
 change time than the one pushed:
 
@@ -232,7 +239,8 @@ change time than the one pushed:
     "hiddenReleases": 0,
     "notifiedShows": 0,
     "dismissedSuggestions": 0,
-    "dislikes": 0
+    "dislikes": 0,
+    "looks": 0
   },
   "corrected": {
     "playlists": [{ "id": "…", "changedAt": 1760443200000 }]
@@ -268,6 +276,7 @@ The rows changed after `since`, oldest change first, at most 1,000 a page. Leave
   "notifiedShows": [NotifiedShow],
   "dismissedSuggestions": [DismissedSuggestion],
   "dislikes": [Dislike],
+  "looks": [Look],
   "cursor": "1234",
   "more": false,
   "collaborations": [Collaboration],
@@ -650,6 +659,7 @@ answer (its over-quota error names the key), nothing cached, and a log line that
 | `maxNotifiedShows`                        | 50,000    |                                                      |
 | `maxDismissedSuggestions`                 | 50,000    |                                                      |
 | `maxDislikes`                             | 50,000    |                                                      |
+| `maxLooks`                                | 2,000     |                                                      |
 | `maxRequestsPerMinute`                    | 120       | per session                                          |
 | `maxSignInsPerMinute`                     | 10        | `POST /v1/session`, per address and per account      |
 | `maxSignInKeysPerMinute`                  | 1,000     | addresses and accounts counted in a minute, together |

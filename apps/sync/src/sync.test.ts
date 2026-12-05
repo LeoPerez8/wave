@@ -271,6 +271,7 @@ describe("POST /v1/push and GET /v1/pull", () => {
         notifiedShows: 0,
         dismissedSuggestions: 0,
         dislikes: 0,
+        looks: 0,
       },
       corrected: {},
     });
@@ -666,6 +667,87 @@ describe("POST /v1/push and GET /v1/pull", () => {
     assert.deepEqual(second.dislikes, [removal]);
   });
 
+  test("a saved Look reaches the other phone, renamed and updated, and so does its deletion", async () => {
+    const service = await harness();
+    const phoneA = await service.signIn();
+    const phoneB = await service.signIn();
+    const look = {
+      id: "look-1",
+      changedAt: 10,
+      phoneId: "phone-a",
+      deleted: false,
+      name: "Night",
+      snapshot: '{"appearance":"dark","glass":"{\\"blur\\":0.5}"}',
+      published: false,
+      updatedAt: 10,
+    };
+    await push(service, phoneA, { looks: [look] });
+    const first = await pull(service, phoneB);
+    assert.deepEqual(first.looks, [look]);
+
+    const renamed = { ...look, changedAt: 11, phoneId: "phone-b", name: "Midnight", updatedAt: 11 };
+    await push(service, phoneB, { looks: [renamed] });
+    const second = await pull(service, phoneA, first.cursor);
+    assert.deepEqual(second.looks, [renamed]);
+
+    // An older change arriving late doesn't bring it back.
+    const deletion = { id: "look-1", changedAt: 13, phoneId: "phone-a", deleted: true };
+    await push(service, phoneA, { looks: [deletion] });
+    await push(service, phoneB, { looks: [{ ...renamed, changedAt: 12 }] });
+    const third = await pull(service, phoneB, second.cursor);
+    assert.deepEqual(third.looks, [deletion]);
+  });
+
+  test("a Look's snapshot keeps the fields a newer Wave added, and a Wave from before Looks still pushes", async () => {
+    const service = await harness();
+    const newer = await service.signIn();
+    const older = await service.signIn();
+    const look = {
+      id: "look-1",
+      changedAt: 10,
+      phoneId: "phone-a",
+      deleted: false,
+      name: "Night",
+      snapshot: '{"appearance":"dark","someNewerOption":"on"}',
+      published: false,
+      updatedAt: 10,
+    };
+    await push(service, newer, { looks: [look] });
+    // A push naming no `looks` at all, as a Wave from before them sends.
+    await push(service, older, {
+      favorites: [{ id: "song-1", changedAt: 11, phoneId: "phone-b", deleted: false, addedAt: 11 }],
+    });
+    const pulled = await pull(service, newer);
+    assert.deepEqual(pulled.looks, [look]);
+    assert.equal(pulled.favorites.length, 1);
+  });
+
+  test("a Look without its snapshot is refused", async () => {
+    const service = await harness();
+    const session = await service.signIn();
+    const response = await service.request("POST", "/v1/push", {
+      session,
+      json: {
+        looks: [
+          {
+            id: "look-1",
+            changedAt: 1,
+            phoneId: "phone-a",
+            deleted: false,
+            name: "Night",
+            published: false,
+            updatedAt: 1,
+          },
+        ],
+      },
+    });
+    assert.equal(response.status, 400);
+    assert.deepEqual(await response.json(), {
+      error: "bad_request",
+      detail: "looks[0].snapshot is missing",
+    });
+  });
+
   test("a dislike without the song's title is refused", async () => {
     const service = await harness();
     const session = await service.signIn();
@@ -778,6 +860,19 @@ describe("POST /v1/push and GET /v1/pull", () => {
           durationMs: 330_000,
           dislikedAt: 10,
         },
+      ],
+      looks: [
+        {
+          id: "look-1",
+          changedAt: 10,
+          phoneId: "phone-a",
+          deleted: false,
+          name: "Night",
+          snapshot: '{"appearance":"dark"}',
+          published: true,
+          updatedAt: 10,
+        },
+        { id: "look-2", changedAt: 11, phoneId: "phone-a", deleted: true },
       ],
     };
     await push(service, session, rows);
