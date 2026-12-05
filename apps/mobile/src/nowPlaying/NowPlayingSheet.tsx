@@ -11,6 +11,7 @@ import {
   nowPlayingSlotRunsSongMenu,
   nowPlayingSlotShow,
   nowPlayingSongMenuShow,
+  topButtonInk,
   type NowPlayingSlotSong,
 } from "@wave/core";
 import type { ComponentRef, ReactNode } from "react";
@@ -50,6 +51,7 @@ import { shareNowPlaying } from "@/share/songShare";
 import { moveSavedNowPlayingButton, useNowPlayingButtons } from "@/settings/nowPlayingButtons";
 import { showNowPlayingEditHint } from "@/settings/nowPlayingEditHint";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
+import { useThemeColor } from "@/theme/useThemeColor";
 
 import { Background, useBackgroundColors, type GroundColors } from "./Background";
 import { CloseHandle } from "./CloseHandle";
@@ -261,6 +263,10 @@ export function NowPlayingSheet() {
   // Lyrics and the Queue set text all down the ground; the player only from its title.
   const gradient = useNowPlayingGradient(palette, view === "lyrics" || screen !== "player");
   const ground = useBackgroundColors(gradient, shown);
+  // The chevron and More sit on the artwork's colour as it is: the text ink, or the ground's
+  // where that reads better (a light cover in dark mode), never the primary colour (#1770).
+  const [textInk, groundInk] = useThemeColor(["foreground", "background"]);
+  const topInk = topButtonInk(gradient[0]?.color ?? groundInk, [textInk, groundInk]);
   // Related needs YouTube Music: turned off, it goes in this render, ahead of
   // the effect that takes the screens back to the player.
   // Settled, Related covers the pages: what is under it rests until it moves.
@@ -487,7 +493,11 @@ export function NowPlayingSheet() {
           >
             <View className="flex-row items-center justify-between" style={{ height: CELL * 7 }}>
               {/* In edit mode the header holds only Done, at the right; a drag down still closes. */}
-              {editing ? <View /> : <CloseHandle label={strings.playbackText.closeNowPlaying} />}
+              {editing ? (
+                <View />
+              ) : (
+                <CloseHandle label={strings.playbackText.closeNowPlaying} ink={topInk} />
+              )}
               {editing && (
                 <TextButton
                   label={strings.playbackText.doneEditing}
@@ -499,6 +509,7 @@ export function NowPlayingSheet() {
               {!editing && songMenu !== "hidden" && (
                 <IconButton
                   icon={IconDotsVertical}
+                  ink={topInk}
                   label={strings.playbackText.songMenu}
                   disabled={songMenu === "off"}
                   opensMenu

@@ -26,6 +26,8 @@ export type IconButtonProps = Omit<ComponentProps<typeof Press>, "children"> &
     layout?: "vertical" | "horizontal";
     /** A wash of the glyph ink, used by buttons inside glass cards. */
     fillOpacity?: number;
+    /** The glyph's ink in place of the tone's, for a ground the theme doesn't know (Now Playing's top). */
+    ink?: string | undefined;
     /** A custom face, such as a theme swatch or an animated glyph. */
     children?: ReactNode | ((color: string) => ReactNode);
   };
@@ -43,6 +45,7 @@ export function IconButton({
   captionVariant,
   layout = "vertical",
   fillOpacity,
+  ink,
   children,
   size,
   iconSize,
@@ -72,7 +75,8 @@ export function IconButton({
     haptic,
     depth,
   });
-  const color = useThemeColor(look.color);
+  const themed = useThemeColor(look.color);
+  const color = ink ?? themed;
   return (
     <Press
       {...press}

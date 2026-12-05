@@ -32,7 +32,7 @@ export function ScreenHeader({
 }) {
   const { strings } = useLocalisation();
   const insets = useSafeAreaInsets();
-  const clear = usePageGradient();
+  const clear = usePageGradient() !== "off";
   return (
     <View className={clear ? undefined : "bg-background"} style={{ paddingTop: insets.top + 4 }}>
       <View className="flex-row items-center" style={{ paddingHorizontal: grid.margin - 12 }}>
