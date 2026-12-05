@@ -109,8 +109,14 @@ export const discoverRowTitle = (id: DiscoverRowId, strings: Catalogue = en): st
  */
 export type HomeSectionForm = "shelf" | "index";
 
-/** The sections Home draws as entry rows of its index. */
+/**
+ * The sections Home draws as entry rows of its index: the history sections
+ * (#1697, #1698), and In your orbit, From your library and Community playlists (#1699).
+ */
 const INDEX_SECTIONS: ReadonlySet<HomeSectionId> = new Set([
+  "in-your-orbit",
+  "from-your-library",
+  "community-playlists",
   "recently-added",
   "most-played",
   "most-played-albums",
@@ -131,9 +137,13 @@ export interface HomeIndexEntry {
 
 /**
  * Index rows that show how many things their page holds. Most played albums
- * and artists don't: Home reads only the top of those rankings.
+ * and artists don't: Home reads only the top of those rankings. In your
+ * orbit, From your library and Community playlists' pages hold what Home reads.
  */
 const COUNTED_INDEX_SECTIONS: ReadonlySet<HomeSectionId> = new Set([
+  "in-your-orbit",
+  "from-your-library",
+  "community-playlists",
   "recently-added",
   "favorites",
 ]);
@@ -180,12 +190,21 @@ export const homeItems = (
   { sections: arrangement }: HomeArrangement,
   { nothingPlayed, empty = false }: { readonly nothingPlayed: boolean; readonly empty?: boolean },
 ): readonly HomeItem[] => {
-  if (empty)
-    return arrangement.filter((id) => NEEDS_NO_LIBRARY.has(id)).map((section) => ({ section }));
+  if (empty) return listed(arrangement.filter((id) => NEEDS_NO_LIBRARY.has(id)), -1);
   if (arrangement.length === 0) return ["no-sections"];
-  const hintAt = nothingPlayed ? arrangement.findIndex((id) => sectionOf(id)?.fromPlays) : -1;
+  return listed(
+    arrangement,
+    nothingPlayed ? arrangement.findIndex((id) => sectionOf(id)?.fromPlays) : -1,
+  );
+};
+
+/**
+ * [sections] as Home lists them: each shelf on its own, index rows next to
+ * each other as one index, and the line asking for a play before [hintAt].
+ */
+const listed = (sections: readonly HomeSectionId[], hintAt: number): HomeItem[] => {
   const items: HomeItem[] = [];
-  arrangement.forEach((id, place) => {
+  sections.forEach((id, place) => {
     if (place === hintAt) items.push("play-hint");
     if (homeSectionForm(id) === "shelf") return items.push({ section: id });
     const last = items.at(-1);

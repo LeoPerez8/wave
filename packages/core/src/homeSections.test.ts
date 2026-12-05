@@ -472,12 +472,7 @@ describe("what Home lists", () => {
     assert.deepEqual(homeItems(TODAYS_HOME as HomeArrangement, { nothingPlayed: true }), [
       ...sections("new-releases", "upcoming-shows", "dj", "discover"),
       "play-hint",
-      ...sections(
-        "in-your-orbit",
-        "from-your-library",
-        "community-playlists",
-      ),
-      { index: ["recently-added"] },
+      { index: ["in-your-orbit", "from-your-library", "community-playlists", "recently-added"] },
       { section: "recently-played" },
       {
         index: ["most-played", "most-played-albums", "most-played-artists", "favorites", "stats"],
@@ -491,10 +486,10 @@ describe("what Home lists", () => {
 
   test("with an empty Library, Home lists online sections under its empty state when arranged", () => {
     const empty = { nothingPlayed: true, empty: true };
-    assert.deepEqual(
-      homeItems(TODAYS_HOME as HomeArrangement, empty),
-      sections("new-releases", "upcoming-shows", "dj", "discover", "community-playlists"),
-    );
+    assert.deepEqual(homeItems(TODAYS_HOME as HomeArrangement, empty), [
+      ...sections("new-releases", "upcoming-shows", "dj", "discover"),
+      { index: ["community-playlists"] },
+    ]);
     assert.deepEqual(homeItems(["favorites", "stats"], empty), []);
     assert.deepEqual(homeItems([], empty), []);
   });
@@ -536,6 +531,20 @@ describe("what Home lists", () => {
     assert.equal(homeSectionForm("new-releases"), "shelf");
   });
 
+  test("In your orbit, From your library and Community playlists draw as index rows", () => {
+    for (const id of ["in-your-orbit", "from-your-library", "community-playlists"] as const)
+      assert.equal(homeSectionForm(id), "index", id);
+    assert.deepEqual(
+      homeItems(["discover", "in-your-orbit", "from-your-library", "community-playlists"], {
+        nothingPlayed: false,
+      }),
+      [
+        { section: "discover" },
+        { index: ["in-your-orbit", "from-your-library", "community-playlists"] },
+      ],
+    );
+  });
+
   test("index rows keep the owner's order: a shelf between them starts a new index", () => {
     assert.deepEqual(
       homeItems(["stats", "discover", "favorites", "most-played-artists"], {
@@ -570,6 +579,22 @@ describe("what Home lists", () => {
     );
     assert.deepEqual(homeIndexEntries(ids, {}), [{ id: "stats", count: undefined }]);
     assert.deepEqual(homeIndexEntries(["favorites"], {}), []);
+  });
+
+  test("In your orbit, From your library and Community playlists show what their pages hold", () => {
+    const ids = ["in-your-orbit", "from-your-library", "community-playlists"] as const;
+    assert.deepEqual(
+      homeIndexEntries(ids, { "in-your-orbit": 9, "from-your-library": 4, "community-playlists": 12 }),
+      [
+        { id: "in-your-orbit", count: 9 },
+        { id: "from-your-library", count: 4 },
+        { id: "community-playlists", count: 12 },
+      ],
+    );
+    // Nothing played from a playlist, signed out of YT Music, or not read yet: left out.
+    assert.deepEqual(homeIndexEntries(ids, { "in-your-orbit": 9, "from-your-library": 0 }), [
+      { id: "in-your-orbit", count: 9 },
+    ]);
   });
 
   test("Recently added and Most played are index rows; Recently added shows its count", () => {
