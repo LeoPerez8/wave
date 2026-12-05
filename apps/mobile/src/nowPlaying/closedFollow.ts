@@ -1,15 +1,28 @@
-import { useDeferredValue } from "react";
+import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
+
+type Subscribe = (listener: () => void) => () => void;
+
+/** Closed, the sheet listens to nothing. */
+const followNothing: Subscribe = () => () => {};
 
 /**
- * What the closed Now Playing follows, a render behind (#1547). Shown, it is [live]. Closed, a
- * change of [live] (a song change, a play or pause) first commits with the value as it was, so
- * the closed sheet's player doesn't render in the change's own commit; React then renders the new
- * value at a lower priority, interruptible, before the JS thread rests. Opening reads [live]
- * again, so the open's first JS commit shows the new song even if that render hadn't run.
- *
- * [live] must keep its identity while nothing in it changes (a `useMemo`), or it never settles.
+ * [read] of a store, followed only while Now Playing is [shown] (#1547). Closed, it doesn't
+ * subscribe to the store at all and keeps the value it last showed, so a song change, a play or
+ * a pause renders nothing of the closed sheet: rendering it in a song change, even deferred,
+ * held the weak emulator's JS thread for 100–560 ms at a time. Opening reads the store again,
+ * so the open's first commit shows what is playing.
  */
-export const useClosedFollow = <T>(live: T, shown: boolean): T => {
-  const behind = useDeferredValue(live);
-  return shown ? live : behind;
+export const useFollowWhileShown = <T>(subscribe: Subscribe, read: () => T, shown: boolean): T => {
+  const held = useRef<{ value: T } | null>(null);
+  // oxlint-disable-next-line react/refs -- a lazy first value, read once.
+  if (held.current === null) held.current = { value: read() };
+  const value = useSyncExternalStore(
+    shown ? subscribe : followNothing,
+    // oxlint-disable-next-line react/refs -- the held value is this store's snapshot while closed.
+    shown ? read : () => held.current!.value,
+  );
+  useLayoutEffect(() => {
+    held.current = { value };
+  });
+  return value;
 };

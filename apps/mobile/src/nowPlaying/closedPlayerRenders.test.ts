@@ -31,6 +31,8 @@ interface Store<T> {
 interface Scope {
   renders: Record<string, number>;
   shown: Record<string, unknown>;
+  /** Whether Now Playing is shown, as the sheet stub reports it. */
+  sheetShown: boolean;
   playback: Store<PlaybackState>;
   queue: Store<{ entries: { key: string; trackId: string }[]; current: number }>;
 }
@@ -51,6 +53,7 @@ const scope = (): Scope => {
   return (global[SCOPE_KEY] ??= {
     renders: {},
     shown: {},
+    sheetShown: false,
     playback: { state: idle, listeners: new Set() },
     queue: { state: { entries: [], current: -1 }, listeners: new Set() },
   });
@@ -156,7 +159,7 @@ const [{ PlayerView }] = await loadWithStubs<[typeof import("./PlayerView.tsx")]
     "./sheet": stubModule(`
       export const closeNowPlaying = () => {}, closeNowPlayingForLink = () => {};
       export const failNowPlayingLink = () => {}, revealNowPlayingLink = () => {};
-      export const useNowPlayingShown = () => false;
+      export const useNowPlayingShown = () => ${shared}.sheetShown;
     `),
   },
 );
@@ -195,6 +198,7 @@ const props = (id: string, trackId: string) => ({
 
 test("the closed player doesn't render in a song change's own commit (#1547)", async () => {
   const { playback, queue } = scope();
+  scope().sheetShown = false;
   playback.state = {
     ...idle,
     status: "ready",
@@ -224,8 +228,39 @@ test("the closed player doesn't render in a song change's own commit (#1547)", a
   }
 });
 
+test("closed, playback stopping renders nothing of the player (#1547)", async () => {
+  const { playback, queue } = scope();
+  scope().sheetShown = false;
+  playback.state = {
+    ...idle,
+    status: "ready",
+    isPlaying: true,
+    playWhenReady: true,
+    item: song("a"),
+  };
+  queue.state = { entries, current: 0 };
+  let renderer: ReactTestRenderer | undefined;
+  await act(() => {
+    renderer = create(createElement(PlayerView, props("a", "library:1")));
+  });
+  try {
+    scope().renders = {};
+    scope().shown = {};
+    await act(() => {
+      playback.state = { ...playback.state, status: "idle", error: "boom", errorCode: null };
+      for (const listener of playback.listeners) listener();
+    });
+    assert.equal(scope().renders.PlayerView, undefined);
+    assert.equal(playback.listeners.size, 0, "closed, the player follows no playback state");
+  } finally {
+    await act(() => renderer?.unmount());
+  }
+});
+
 test("the player still shows why playback stopped, in the album's place", async () => {
   const { playback, queue } = scope();
+  scope().sheetShown = true;
+  scope().shown = {};
   playback.state = {
     ...idle,
     status: "ready",

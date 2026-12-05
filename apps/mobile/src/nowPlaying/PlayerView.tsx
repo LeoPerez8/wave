@@ -57,6 +57,7 @@ import { useThemeColor } from "@/theme/useThemeColor";
 import { useStreamedArtistLink } from "@/ytmusic/streamedArtist";
 
 import { nowPlayingLibraryArtistLink } from "./artistLink";
+import { useFollowWhileShown } from "./closedFollow";
 import { CoverPress } from "./CoverPress";
 import { usePlayingYtSong } from "./hooks";
 import { MarqueeText, useMarqueeGroup, type MarqueeGroup } from "./Marquee";
@@ -98,7 +99,7 @@ let lastBox = { width: 0, height: 0 };
 
 type ArtworkProps = {
   uri: string | null;
-  /** The track the sheet hands the player (`useClosedFollow`), for its star. */
+  /** The track the sheet hands the player, for its star. */
   trackId: string | null;
   playing: boolean;
   /** The network signal: Offline and Slow keep the full size and take the colour away. */
@@ -409,9 +410,9 @@ const CHEVRON_SLOP = (48 - CHEVRON) / 2;
  * their screens; a streamed song's artist opens integrated (their Library
  * page, else the YouTube Music artist page) while YT Music is on.
  *
- * The song comes only from its props, which the sheet hands it a render behind while it is
- * closed (`useClosedFollow`): no store it reads changes with the playing song, so a song change
- * behind a closed Now Playing doesn't render it in that change's commit (#1547).
+ * The song comes only from its props, which the closed sheet doesn't change, and the notice
+ * follows the playback state only while Now Playing is shown (`useFollowWhileShown`): a song
+ * change behind a closed Now Playing renders none of it (#1547).
  */
 export function PlayerView({ item, details, playing, trackId }: Props) {
   const { strings } = useLocalisation();
@@ -420,9 +421,13 @@ export function PlayerView({ item, details, playing, trackId }: Props) {
   const title = item.title ?? strings.playbackText.unknownTitle;
   const artist = details?.artist ?? item.artist ?? strings.playbackText.unknownArtist;
   const album = details?.album ?? item.album ?? strings.playbackText.unknownAlbum;
-  // Only the notice's text: the rest of the playback state changes with every song.
-  const notice = useSyncExternalStore(playbackState.subscribe, () =>
-    playerNotice(playerTrouble(playbackState.get()), strings),
+  const shown = useNowPlayingShown();
+  // Only the notice's text: the rest of the playback state changes with every song. Closed, it
+  // follows nothing, as the sheet doesn't (#1547).
+  const notice = useFollowWhileShown(
+    playbackState.subscribe,
+    () => playerNotice(playerTrouble(playbackState.get()), strings),
+    shown,
   );
   const { signal } = useNetworkSignal();
   const titleStyle = useHeldUpTitleStyle("foreground", networkSignalHoldsUp(signal));
@@ -430,7 +435,6 @@ export function PlayerView({ item, details, playing, trackId }: Props) {
   const marquee = useMarqueeGroup([title, artist, notice === null ? album : null]);
   // Read ahead, so the screens open header-first; only while the sheet is
   // shown, so track changes behind a closed Now Playing don't pay for it.
-  const shown = useNowPlayingShown();
   // One artist opens straight away, several open the choice Go to Artist
   // offers; on an artist's page, they're left out (Core's `artistLink`).
   // Followed only while shown: navigation under a closed Now Playing doesn't render it.

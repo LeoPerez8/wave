@@ -3,6 +3,7 @@ import { useLocalisation } from "@/localisation/localisation";
 import { activeTiming, beginTiming, timingSurfaceCommitted } from "@/lib/timing";
 import IconDotsVertical from "@tabler/icons-react-native/IconDotsVertical";
 import {
+  currentEntry,
   NOW_PLAYING_FOOTER_SLOTS,
   NOW_PLAYING_TRANSPORT_SLOTS,
   isUnsearchedTrackId,
@@ -23,10 +24,9 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
 } from "react";
 import { StyleSheet, View, useWindowDimensions } from "react-native";
-import Animated, { useAnimatedStyle } from "react-native-reanimated";
+import Animated, { makeMutable, useAnimatedStyle } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CELL, grid } from "@/catalog/grid";
@@ -41,8 +41,8 @@ import { endSelectionIn } from "@/selection/selection";
 import { useRenderCount } from "@/perf/perf";
 import type { TrackDetails } from "@wave/client";
 import { openPlayingActions } from "@/playback/ActionsMenu";
-import { useCurrentTrackId } from "@/playback/hooks";
 import { playbackState, type PlaybackState } from "@/playback/Player";
+import { queueState } from "@/playback/Queue";
 import { LyricCardLayer } from "@/share/LyricCardLayer";
 import { useLyricCardShown } from "@/share/lyricCard";
 import { useSongShareShown } from "@/share/songShare";
@@ -53,7 +53,7 @@ import { useYtMusicEnabled } from "@/settings/ytMusic";
 
 import { Background, useBackgroundColors, type GroundColors } from "./Background";
 import { CloseHandle } from "./CloseHandle";
-import { useClosedFollow } from "./closedFollow";
+import { useFollowWhileShown } from "./closedFollow";
 import { NowPlayingSelectionChrome } from "./NowPlayingSelectionChrome";
 import { DismissArea } from "./DismissArea";
 import {
@@ -106,6 +106,19 @@ export type NowPlayingView = "player" | "lyrics";
 
 type Item = NonNullable<PlaybackState["item"]>;
 
+const readItem = () => playbackState.get().item;
+const readPlaying = () => playbackState.get().playWhenReady;
+const readTrackId = () => currentEntry(queueState.get())?.trackId ?? null;
+
+/**
+ * Whether the closed sheet's player shows a song that is no longer playing (#1547). The sheet
+ * follows nothing while closed, and an open's first frames are drawn on the UI thread before JS
+ * renders the new song (#1604): read there, it keeps the previous song's cover and title out of
+ * them. JS sets it from the stores as the song changes, without rendering, and clears it once
+ * an open's commit shows the playing song.
+ */
+const playerStale = makeMutable(false);
+
 /** What the player view shows of the playing song. */
 type PlayerSong = {
   item: Item;
@@ -150,13 +163,15 @@ const QueuePane = memo(function QueuePane({
 
 const PLAYER_AREA = { flex: 1, paddingTop: CELL } as const;
 
+const PLAYER_PAGE = { flex: 1 } as const;
+
 /**
  * The player view. It stays mounted, hidden (`Activity`) while the Queue or
  * Lyrics shows or Related covers it, so coming back to it draws the artwork straight away; hidden,
  * it follows nothing (links, the route, the star). While Now Playing is
- * closed it shows (out of sight) and follows the playing track a render
- * behind (`useClosedFollow`), so a song change's own commit leaves it out
- * (#1547) and an open's first frame is still right.
+ * closed it shows (out of sight) the song the sheet last read, and a song change renders none
+ * of it (#1547): opening hands it the playing one. Until then a song change leaves the player's
+ * page out of the frames the UI thread draws (`playerStale`).
  */
 const PlayerPane = memo(function PlayerPane({ song }: { song: PlayerSong }) {
   return (
@@ -231,9 +246,11 @@ export function UnderNowPlaying({ children }: { children: ReactNode }) {
  * (`EditSlot`), a tap on one opens the card that changes it, the rest of the
  * player dims and takes no touches, and the header shows Done.
  *
- * It stays mounted out of sight below the screen, following the playing track
- * (its colours, artwork and links) while closed, so opening it only starts the
- * spring and its first frame is already right.
+ * It stays mounted out of sight below the screen while closed, drawn with the song it last read,
+ * and follows nothing there (#1547): a song change while it is closed renders none of it.
+ * Opening reads the playing song in the open's first commit. A tap's or a release's spring
+ * starts on the UI thread before JS hears of it (#1604), so until that commit the player of a
+ * song no longer playing is left out of the sheet's frames (`playerStale`) rather than shown.
  */
 export function NowPlayingSheet() {
   const { strings } = useLocalisation();
@@ -245,24 +262,21 @@ export function NowPlayingSheet() {
   const shown = useNowPlayingShown();
   const songSharing = useSongShareShown();
   const lyricSharing = useLyricCardShown();
-  const item = useSyncExternalStore(playbackState.subscribe, () => playbackState.get().item);
-  const playing = useSyncExternalStore(
-    playbackState.subscribe,
-    () => playbackState.get().playWhenReady,
-  );
-  const trackId = useCurrentTrackId();
+  // Closed, the sheet follows nothing (#1547): a song change, a play or a pause renders none of
+  // it. Opening reads what's playing, in the open's first commit.
+  const item = useFollowWhileShown(playbackState.subscribe, readItem, shown);
+  const playing = useFollowWhileShown(playbackState.subscribe, readPlaying, shown);
+  const trackId = useFollowWhileShown(queueState.subscribe, readTrackId, shown);
   const details = useTrackDetails(trackId);
   const ytSong = usePlayingYtSong(trackId);
   const songTarget = usePlayingSongTarget(trackId, ytSong);
   const settled = useNowPlayingSettled();
   usePreparePlayingSong(songTarget, shown, settled);
   const palette = useNowPlayingPalette(trackId, details);
-  // Closed, the player follows the song a render behind: a song change commits without it.
-  const liveSong = useMemo<PlayerSong | null>(
+  const playerSong = useMemo<PlayerSong | null>(
     () => (item === null ? null : { item, details, playing, trackId }),
     [item, details, playing, trackId],
   );
-  const playerSong = useClosedFollow(liveSong, shown);
   const [view, setView] = useState<NowPlayingView>("player");
   const ytMusic = useYtMusicEnabled();
   const showPlayer = useCallback(() => setView("player"), []);
@@ -315,6 +329,28 @@ export function NowPlayingSheet() {
   useLayoutEffect(() => {
     if (shown) nowPlayingContentCommitted();
   }, [shown]);
+  // Closed, a song change marks the player stale on the UI thread, without a render; shown, the
+  // player follows the song, so it isn't.
+  useLayoutEffect(() => {
+    if (shown) {
+      playerStale.set(false);
+      return undefined;
+    }
+    let last: boolean | null = null;
+    const check = () => {
+      const stale = readItem() !== item || readTrackId() !== trackId;
+      if (stale === last) return;
+      last = stale;
+      playerStale.set(stale);
+    };
+    check();
+    const stopPlayback = playbackState.subscribe(check);
+    const stopQueue = queueState.subscribe(check);
+    return () => {
+      stopPlayback();
+      stopQueue();
+    };
+  }, [shown, item, trackId]);
   // The first open on this phone says the screen is editable.
   useEffect(() => showNowPlayingEditHint(shown), [shown]);
   useLayoutEffect(() => {
@@ -375,6 +411,7 @@ export function NowPlayingSheet() {
   const sheetStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: sheetOffset.get() }],
   }));
+  const playerPageStyle = useAnimatedStyle(() => ({ opacity: playerStale.get() ? 0 : 1 }));
 
   // The Queue slot's button and the edge mark open the Queue screen (a swipe times its own open).
   const openQueue = () => {
@@ -534,7 +571,8 @@ export function NowPlayingSheet() {
               swipes={pageSwipesEnabled && item !== null}
               rise={rise}
             >
-              <View className="flex-1" {...dimmed}>
+              {/* Its song, the cover and the lines under it, which a stale player leaves out. */}
+              <Animated.View {...dimmed} style={[PLAYER_PAGE, dimmed.style, playerPageStyle]}>
                 {item === null ? (
                   <DismissArea style={{ flex: 1 }}>
                     <View className="flex-1 items-center justify-center">
@@ -574,7 +612,7 @@ export function NowPlayingSheet() {
                     )}
                   </>
                 )}
-              </View>
+              </Animated.View>
 
               <RelatedRiseArea>
                 <DismissArea style={CONTROLS}>

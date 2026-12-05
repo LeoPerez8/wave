@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { createElement, memo, useLayoutEffect, useSyncExternalStore } from "react";
+import { createElement, memo, useLayoutEffect } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
-import { useClosedFollow } from "./closedFollow.ts";
+import { useFollowWhileShown } from "./closedFollow.ts";
 
-// The closed Now Playing hands its player a song change in a later, lower-priority commit than
-// the change's own (#1547); shown, in the same one.
+// Closed, Now Playing follows nothing: a song change renders neither the sheet nor its player
+// (#1547). It catches up when it opens.
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -24,84 +25,113 @@ const makeStore = <T>(initial: T) => {
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
+    listenerCount: () => listeners.size,
   };
 };
 
-/** What each commit held: the sheet's live song and the song its player showed. */
-type Commit = { live: string; player: string | null };
-
-const mount = async (shown: boolean) => {
-  const song = makeStore("a");
-  const commits: Commit[] = [];
+const mount = async (shownAtFirst: boolean) => {
+  const playing = makeStore("a");
+  const sheetRenders: string[] = [];
   const playerRenders: string[] = [];
-  let shownPlayer: string | null = null;
+  /** The song each commit put on screen. */
+  const committed: string[] = [];
   const Player = memo(function Player({ song }: { song: string }) {
     playerRenders.push(song);
-    useLayoutEffect(() => {
-      shownPlayer = song;
-    });
+    useLayoutEffect(() => void committed.push(song));
     return null;
   });
-  function Sheet({ shown }: { shown: boolean }) {
-    const live = useSyncExternalStore(song.subscribe, song.get);
-    const followed = useClosedFollow(live, shown);
-    useLayoutEffect(() => {
-      commits.push({ live, player: shownPlayer });
-    });
+  function Sheet({ open }: { open: boolean }) {
+    const followed = useFollowWhileShown(playing.subscribe, playing.get, open);
+    sheetRenders.push(followed);
     return createElement(Player, { song: followed });
   }
   let renderer: ReactTestRenderer | undefined;
   await act(() => {
-    renderer = create(createElement(Sheet, { shown }));
+    renderer = create(createElement(Sheet, { open: shownAtFirst }));
   });
-  commits.length = 0;
+  sheetRenders.length = 0;
   playerRenders.length = 0;
+  committed.length = 0;
   return {
-    song,
-    commits,
+    song: playing,
+    sheetRenders,
     playerRenders,
+    committed,
     /** Opens or closes the sheet, inside the caller's `act`. */
-    show: (next: boolean) => renderer!.update(createElement(Sheet, { shown: next })),
+    show: (next: boolean) => renderer!.update(createElement(Sheet, { open: next })),
     unmount: () => act(() => renderer!.unmount()),
   };
 };
 
-test("closed, a song change commits without the player, which follows in a later commit", async () => {
+test("closed, a song change renders neither the sheet nor its player", async () => {
   const sheet = await mount(false);
   try {
     await act(() => sheet.song.set("b"));
-    assert.deepEqual(sheet.commits, [
-      { live: "b", player: "a" },
-      { live: "b", player: "b" },
-    ]);
-    assert.deepEqual(sheet.playerRenders, ["b"], "the player renders once, with the new song");
+    await act(() => sheet.song.set("c"));
+    assert.deepEqual(sheet.sheetRenders, []);
+    assert.deepEqual(sheet.playerRenders, []);
+    assert.equal(sheet.song.listenerCount(), 0, "closed, it doesn't subscribe to the store");
   } finally {
     await sheet.unmount();
   }
 });
 
-test("shown, the player follows in the song change's own commit", async () => {
-  const sheet = await mount(true);
+test("opening after a song change shows the playing song in its first commit", async () => {
+  const sheet = await mount(false);
   try {
     await act(() => sheet.song.set("b"));
-    assert.deepEqual(sheet.commits[0], { live: "b", player: "b" });
+    await act(() => sheet.show(true));
+    assert.deepEqual(sheet.committed, ["b"]);
     assert.deepEqual(sheet.playerRenders, ["b"]);
   } finally {
     await sheet.unmount();
   }
 });
 
-test("opening shows the playing song in its first commit, even before the follow ran", async () => {
+test("a song change and an open in the same batch show the new song in the first commit", async () => {
   const sheet = await mount(false);
   try {
-    // The song changes and the sheet opens in the same batch: the low-priority follow hasn't run.
     await act(() => {
       sheet.song.set("b");
       sheet.show(true);
     });
-    assert.equal(sheet.commits[0]?.player, "b");
-    assert.ok(sheet.commits.every((commit) => commit.player === "b"));
+    assert.deepEqual(sheet.committed, ["b"]);
   } finally {
     await sheet.unmount();
+  }
+});
+
+test("shown, the sheet follows a song change in its own commit", async () => {
+  const sheet = await mount(true);
+  try {
+    await act(() => sheet.song.set("b"));
+    assert.deepEqual(sheet.committed, ["b"]);
+  } finally {
+    await sheet.unmount();
+  }
+});
+
+test("closing keeps the song shown last, and later changes wait for the next open", async () => {
+  const sheet = await mount(true);
+  try {
+    await act(() => sheet.song.set("b"));
+    await act(() => sheet.show(false));
+    sheet.sheetRenders.length = 0;
+    sheet.playerRenders.length = 0;
+    await act(() => sheet.song.set("c"));
+    assert.deepEqual(sheet.sheetRenders, []);
+    await act(() => sheet.show(true));
+    assert.deepEqual(sheet.playerRenders, ["c"]);
+  } finally {
+    await sheet.unmount();
+  }
+});
+
+test("the sheet and its player read the playing song only through the closed gate", () => {
+  for (const file of ["NowPlayingSheet.tsx", "PlayerView.tsx"]) {
+    const source = readFileSync(new URL(file, import.meta.url), "utf8");
+    assert.doesNotMatch(source, /useSyncExternalStore\(\s*playbackState\.subscribe/, file);
+    assert.doesNotMatch(source, /useCurrentTrackId\(/, file);
+    assert.doesNotMatch(source, /useClosedFollow|useDeferredValue/, file);
   }
 });
