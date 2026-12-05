@@ -41,7 +41,7 @@ export const settingsPtBr: typeof settingsEn = {
   ytMusicAccountHead: "Conta",
   followSuggestionsHead: "Sugestões",
   followedArtistsListHead: "Seguindo",
-  followSettingsHead: "Preferências de acompanhamento",
+  followSettingsHead: "Ajustes de acompanhamento",
   fixWholeLibraryHead: "Corrigir toda a Biblioteca",
   clearPhotosHead: "Limpar fotos",
   exportHead: "Exportação",
