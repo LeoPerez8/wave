@@ -7,7 +7,8 @@ import type { GestureResponderEvent } from "react-native";
  * stayed within the touch slop for Core's `PREFETCH_ON_REST.restMs` from touch start (a scroll's
  * finger leaves it sooner), and may return what undoes it, called if a scroll then takes the
  * touch (#1603). A lift keeps what it did: the tap's own handler follows. A long press that engages
- * ([held]) undoes it once the hold ends, so nothing changes the screens while its menu opens (#1675).
+ * ([held]) sets it aside to undo once its menu has entered ([release]), so nothing changes the
+ * screens while that menu opens (#1675).
  */
 export type RestIntent = () => (() => void) | void;
 
@@ -26,7 +27,7 @@ export const useRestIntent = (onIntent: RestIntent | undefined) => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let down: TouchPoint | undefined;
     let undo: (() => void) | null = null;
-    // What a long press set aside, undone as the hold ends.
+    // What a long press set aside, undone once its menu entered (or the press goes).
     let afterHold: (() => void) | null = null;
     const endHold = () => {
       const pending = afterHold;
@@ -54,13 +55,12 @@ export const useRestIntent = (onIntent: RestIntent | undefined) => {
         const point = pointOf(event);
         if (point !== undefined && !restingStill(down, point)) stop();
       },
-      /** The finger lifted: what the rest did stays for the tap, unless a long press held it. */
+      /** The finger lifted: what the rest did stays for the tap (a hold's waits for its menu). */
       lifted: (): void => {
         stop();
         undo = null;
-        endHold();
       },
-      /** A long press engaged: what the rest did is undone once the hold ends, not before its menu. */
+      /** A long press engaged: what the rest did is undone at [release], not before its menu. */
       held: (): void => {
         stop();
         if (undo !== null) afterHold = undo;
@@ -74,6 +74,8 @@ export const useRestIntent = (onIntent: RestIntent | undefined) => {
         pending?.();
         endHold();
       },
+      /** The held press's menu entered, or it opened none: what the rest did is undone now. */
+      release: endHold,
       stop,
       /** The press went away: a hold's undo still runs. */
       gone: (): void => {

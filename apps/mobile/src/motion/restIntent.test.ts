@@ -12,8 +12,14 @@ import { loadWithStubs, nativeStubs } from "../perf/renderHarness.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-const [{ Press }] = await loadWithStubs<[typeof import("./Press.tsx")]>(
-  [import.meta.resolve("./Press.tsx")],
+const [{ Press }, { heldMenuEntered, heldMenusWaiting }, { pressedElement }] = await loadWithStubs<
+  [typeof import("./Press.tsx"), typeof import("./heldMenu.ts"), typeof import("./pressedRect.ts")]
+>(
+  [
+    import.meta.resolve("./Press.tsx"),
+    import.meta.resolve("./heldMenu.ts"),
+    import.meta.resolve("./pressedRect.ts"),
+  ],
   nativeStubs(),
 );
 
@@ -62,7 +68,7 @@ test("a finger resting still on a press starts its intent before the lift", asyn
   }
 });
 
-test("a long press drops the screen its resting finger preloaded once the hold ends", async () => {
+test("a long press drops the screen its resting finger preloaded once its menu entered", async () => {
   let preloads = 0;
   let drops = 0;
   let menus = 0;
@@ -79,6 +85,8 @@ test("a long press drops the screen its resting finger preloaded once the hold e
           },
           onLongPress: () => {
             menus += 1;
+            // Opening a card reads where the press sits: this handler opens one.
+            pressedElement();
           },
           preparesMenu: true,
           delayLongPress: 500,
@@ -97,7 +105,10 @@ test("a long press drops the screen its resting finger preloaded once the hold e
     assert.equal(menus, 1, "the held row still opens its prepared menu");
     assert.equal(drops, 0, "nothing changes the screens while the menu opens");
     await act(() => pressable().props.onTouchEnd(touch(100, 100)));
-    assert.equal(drops, 1, "the hold's end drops the preloaded destination");
+    assert.equal(drops, 0, "a slow menu still drawing after the lift is left alone");
+    const [held] = heldMenusWaiting();
+    await act(() => heldMenuEntered(held));
+    assert.equal(drops, 1, "the menu's entrance done, the preloaded destination goes");
   } finally {
     await act(() => renderer?.unmount());
   }
@@ -113,7 +124,7 @@ test("a row that goes away mid-hold still drops the screen it preloaded", async 
         {
           onPress: () => {},
           onIntent: () => () => (drops += 1),
-          onLongPress: () => {},
+          onLongPress: () => void pressedElement(),
           delayLongPress: 500,
         } as unknown as Parameters<typeof Press>[0],
         createElement("text", null, "Album"),
@@ -127,6 +138,34 @@ test("a row that goes away mid-hold still drops the screen it preloaded", async 
   assert.equal(drops, 0);
   await act(() => renderer?.unmount());
   assert.equal(drops, 1, "unmounting ends the hold");
+});
+
+test("a long press that opens no menu drops the preloaded screen at once", async () => {
+  let drops = 0;
+  let renderer: ReactTestRenderer | undefined;
+  await act(() => {
+    renderer = create(
+      createElement(
+        Press,
+        {
+          onPress: () => {},
+          onIntent: () => () => (drops += 1),
+          onLongPress: () => {},
+          delayLongPress: 500,
+        } as unknown as Parameters<typeof Press>[0],
+        createElement("text", null, "Tab"),
+      ),
+    );
+  });
+  const pressable = () => renderer!.root.find((node) => (node.type as unknown) === "pressable");
+  try {
+    await act(() => pressable().props.onTouchStart(touch(100, 100)));
+    await rest();
+    await act(() => pressable().props.onLongPress(touch(100, 100)));
+    assert.equal(drops, 1, "no menu to wait for");
+  } finally {
+    await act(() => renderer?.unmount());
+  }
 });
 
 test("a finger that slides away, or lifts first, starts nothing", async () => {

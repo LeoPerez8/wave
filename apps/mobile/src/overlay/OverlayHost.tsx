@@ -46,6 +46,7 @@ import { Glass } from "@/glass/Glass";
 import { PerfProfiler, useRenderCost } from "@/lib/renderCost";
 import { useScreenReader } from "@/lib/screenReader";
 import { timingBackPressed, timingMenuEntered, timingMenuShown } from "@/lib/timing";
+import { heldMenuEntered } from "@/motion/heldMenu";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import {
@@ -309,6 +310,7 @@ function OverlayCard({
   const [entered] = useState(() => () => {
     overlayEntered(entry.id);
     timingMenuEntered(originKey);
+    heldMenuEntered(originKey);
   });
   useLayoutEffect(() => {
     if (measured && !hidden) timingMenuShown(originKey);
