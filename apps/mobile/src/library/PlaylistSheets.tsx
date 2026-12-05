@@ -143,7 +143,7 @@ function NameCard({
         variant="footnote"
         tone="secondary"
         accessibilityLiveRegion="polite"
-        style={{ minHeight: CELL * 3, paddingTop: CELL * 1.5 }}
+        style={{ minHeight: CELL * 4, paddingTop: CELL * 1.5 }}
       >
         {check.ok || check.problem === "empty" ? "" : problemText(check.problem, strings)}
       </Text>

@@ -8,15 +8,22 @@ type Props = {
   children: string;
   tone?: "secondary" | "accent" | "highlight";
   className?: string;
+  header?: boolean;
 };
 
 /** A label's catalog line: small, tracked caps. Section heads and cover captions. */
-export function CatalogLine({ children, tone = "secondary", className = "" }: Props) {
+export function CatalogLine({
+  children,
+  tone = "secondary",
+  className = "",
+  header = false,
+}: Props) {
   return (
     <Text
       variant="catalog"
       tone={tone}
       numberOfLines={1}
+      accessibilityRole={header ? "header" : undefined}
       className={className === "" ? undefined : className}
     >
       {children}

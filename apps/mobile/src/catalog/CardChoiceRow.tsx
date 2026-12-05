@@ -9,8 +9,8 @@ import { useThemeColor } from "@/theme/useThemeColor";
 import { CELL, grid } from "./grid";
 import { Hairline } from "./Hairline";
 
-/** A Body-sized choice row with a check cell reserved on every row. */
-export function ChoiceRow({
+/** A card or menu choice row with a check cell reserved on every row. */
+export function CardChoiceRow({
   label,
   onPress,
   selected = false,
@@ -46,7 +46,11 @@ export function ChoiceRow({
           )}
         </View>
       </View>
-      {divider && <Hairline />}
+      {divider && (
+        <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, bottom: 0 }}>
+          <Hairline />
+        </View>
+      )}
     </Press>
   );
 }
