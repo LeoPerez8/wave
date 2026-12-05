@@ -7,7 +7,6 @@ import {
   DJ_MAX_SELECTED,
   djAlbumTile,
   djArtistTile,
-  djGenreTilesSteps,
   djLibraryArtistTilesSteps,
   djGenreTile,
   djOpened,
@@ -54,7 +53,8 @@ const storedTile = (tile: DjTile): Readonly<Record<string, unknown>> =>
 
 const sameSettings = (a: DjSettings, b: DjSettings): boolean =>
   a.variety === b.variety &&
-  a.discovery === b.discovery &&
+  a.newMusic === b.newMusic &&
+  a.faithfulness === b.faithfulness &&
   a.popularity === b.popularity &&
   a.newReleases === b.newReleases &&
   a.mood.length === b.mood.length &&
@@ -146,50 +146,46 @@ export function* djReopenedSteps({
   grid,
   remembered,
   artists = [],
-  albums = [],
-  genreLibrary,
-  genreCandidates,
-  taste = null,
 }: DjReopenedSources): Generator<void, DjState> {
-  if (remembered.length === 0) return { ...djOpened([...grid]), selected: [] };
-  const fresh = new Set(grid.map((tile) => tile.key));
+  const artistGrid = grid.filter(
+    (tile): tile is Extract<DjTile, { kind: "artist" }> => tile.kind === "artist",
+  );
+  if (remembered.length === 0) return { ...djOpened([...artistGrid]), selected: [] };
+  const fresh = new Set(artistGrid.map((tile) => tile.key));
   const library: Map<string, DjTile> = yield* djLibraryArtistTilesSteps(artists);
-  for (const album of albums) {
-    const tile = djAlbumTile(album);
-    if (tile !== null && !library.has(tile.key)) library.set(tile.key, tile);
-    yield;
-  }
-  const genres = new Map<DjTileKey, DjTile>();
-  if (remembered.some((tile) => tile.kind === "genre"))
-    for (const tile of yield* djGenreTilesSteps(
-      {
-        artists,
-        albums,
-        taste,
-        genreLibrary: genreLibrary ?? null,
-        genreCandidates: genreCandidates ?? null,
-      },
-      { includeUnscored: true },
-    ))
-      genres.set(tile.key, tile);
   const selected = new Map<DjTileKey, DjTile>();
-  for (const tile of remembered) {
+  for (const rememberedTile of remembered) {
     if (selected.size >= DJ_MAX_SELECTED) break;
-    if (selected.has(tile.key)) continue;
-    if (tile.kind === "genre") {
-      const current = genres.get(tile.key);
-      if (current !== undefined) selected.set(tile.key, current);
-    } else selected.set(tile.key, library.get(tile.key) ?? tile);
+    const tile =
+      rememberedTile.kind === "genre"
+        ? null
+        : rememberedTile.kind === "album"
+          ? djArtistTile(rememberedTile.artist)
+          : rememberedTile;
+    if (tile === null || selected.has(tile.key)) continue;
+    selected.set(tile.key, library.get(tile.key) ?? tile);
   }
   const added = [...selected.values()].filter((tile) => !fresh.has(tile.key));
-  return { ...djOpened([...added, ...grid]), selected: [...selected.keys()] };
+  return { ...djOpened([...added, ...artistGrid]), selected: [...selected.keys()] };
 }
 
 /** Reopens an already kept grid with a remembered selection, without rebuilding tiles or opening rows. */
 export const djRestoredGrid = (grid: readonly DjTile[], remembered: readonly DjTile[]): DjState => {
-  const present = new Set(grid.map((tile) => tile.key));
-  const selected = [...new Set(remembered.map((tile) => tile.key))]
-    .filter((key) => present.has(key))
-    .slice(0, DJ_MAX_SELECTED);
-  return { ...djOpened(grid), selected };
+  const artists = grid.filter(
+    (tile): tile is Extract<DjTile, { kind: "artist" }> => tile.kind === "artist",
+  );
+  const selectedTiles = new Map<DjTileKey, Extract<DjTile, { kind: "artist" }>>();
+  for (const rememberedTile of remembered) {
+    if (selectedTiles.size >= DJ_MAX_SELECTED) break;
+    const tile =
+      rememberedTile.kind === "genre"
+        ? null
+        : rememberedTile.kind === "album"
+          ? djArtistTile(rememberedTile.artist)
+          : rememberedTile;
+    if (tile !== null && !selectedTiles.has(tile.key)) selectedTiles.set(tile.key, tile);
+  }
+  const fresh = new Set(artists.map((tile) => tile.key));
+  const added = [...selectedTiles.values()].filter((tile) => !fresh.has(tile.key));
+  return { ...djOpened([...added, ...artists]), selected: [...selectedTiles.keys()] };
 };

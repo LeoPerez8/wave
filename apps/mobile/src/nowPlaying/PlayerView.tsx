@@ -4,6 +4,8 @@ import {
   nowPlayingRelatedChevronShown,
   playerNotice,
   type NetworkSignal,
+  SPRINGS,
+  ICON,
 } from "@wave/core";
 import { useLocalisation } from "@/localisation/localisation";
 import { beginTiming, activeTiming, noteTimingLinkFailure } from "@/lib/timing";
@@ -11,10 +13,16 @@ import IconChevronRight from "@tabler/icons-react-native/IconChevronRight";
 import IconMusic from "@tabler/icons-react-native/IconMusic";
 import IconStar from "@tabler/icons-react-native/IconStar";
 import IconStarFilled from "@tabler/icons-react-native/IconStarFilled";
-import { artistLink, createStarPop, parseTrackId, playingStarSubject } from "@wave/core";
+import {
+  artistLink,
+  createStarPop,
+  largeCoverRadius,
+  parseTrackId,
+  playingStarSubject,
+} from "@wave/core";
 import { Image } from "expo-image";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 import Animated, {
   ReduceMotion,
   useAnimatedStyle,
@@ -26,6 +34,7 @@ import Animated, {
 
 import { CELL } from "@/catalog/grid";
 import { HELD_UP_EASE_MS, useHeldUpTitleStyle } from "@/catalog/WavyUnderline";
+import { Text } from "@/components/Text";
 import { subscribeAll } from "@wave/client/externalStore";
 import { followArtistLink, followStreamedArtistLink } from "@/library/ArtistChoice";
 import { useScopedSongStarred } from "@/library/favorites";
@@ -49,7 +58,7 @@ import { useThemeColor } from "@/theme/useThemeColor";
 import { useStreamedArtistLink } from "@/ytmusic/streamedArtist";
 
 import { nowPlayingLibraryArtistLink } from "./artistLink";
-import { CoverPress, STAR_POP } from "./CoverPress";
+import { CoverPress } from "./CoverPress";
 import { usePlayingYtSong } from "./hooks";
 import { MarqueeText, useMarqueeGroup, type MarqueeGroup } from "./Marquee";
 import { openRelated } from "./openRelated";
@@ -69,8 +78,6 @@ import {
 
 /** How far the artwork steps back while paused. */
 const PAUSED_SCALE = 0.84;
-
-const SPRING = { damping: 18, stiffness: 180, mass: 1 } as const;
 
 /**
  * How the artwork loses its colour while the network holds the song up (Ghost
@@ -133,7 +140,7 @@ function NowPlayingArtwork({ uri, playing, signal, streamed }: ArtworkProps) {
 
   useEffect(() => {
     const to = fullSize ? 1 : PAUSED_SCALE;
-    scale.set(reduceMotion || !inSight.current ? to : withSpring(to, SPRING));
+    scale.set(reduceMotion || !inSight.current ? to : withSpring(to, SPRINGS.step));
     inSight.current = true;
   }, [fullSize, reduceMotion, scale]);
 
@@ -157,7 +164,8 @@ function NowPlayingArtwork({ uri, playing, signal, streamed }: ArtworkProps) {
 
   return (
     <View
-      className="flex-1 items-center justify-center"
+      // The cover sits on the title block: spare height goes above it, not between the two.
+      className="flex-1 items-center justify-end"
       onLayout={(event) => {
         const { width, height } = event.nativeEvent.layout;
         // Hidden behind the Queue or Lyrics, the view may be laid out empty: keep the last size.
@@ -173,7 +181,19 @@ function NowPlayingArtwork({ uri, playing, signal, streamed }: ArtworkProps) {
         canStar={!disabled}
         addFavorite={() => star(true)}
       >
-        <Animated.View style={[{ width: size, height: size, backgroundColor: fill }, style]}>
+        <Animated.View
+          style={[
+            {
+              width: size,
+              height: size,
+              backgroundColor: fill,
+              // A large cover's corner. The paused step-back scales the whole view, corner included.
+              borderRadius: largeCoverRadius(size),
+              overflow: "hidden",
+            },
+            style,
+          ]}
+        >
           {streamed !== null && streamed.thumb !== null ? (
             <Image
               key={`thumb-${streamed.key}`}
@@ -211,7 +231,6 @@ type LinkProps = {
   hint: string;
   timingKind: "artistLink" | "albumLink";
   revealsCurrentScreen?: boolean;
-  className: string;
   /** The scrolling lines it belongs to, and its place among them. */
   marquee: MarqueeGroup;
   line: number;
@@ -222,7 +241,6 @@ function MetaLink({
   label,
   open,
   hint,
-  className,
   timingKind,
   revealsCurrentScreen,
   marquee,
@@ -233,11 +251,11 @@ function MetaLink({
       text={label}
       group={marquee}
       index={line}
-      className={className}
+      kind="detail"
       standalone={open === null}
     />
   );
-  if (open === null) return <View style={{ paddingVertical: CELL / 2 }}>{text}</View>;
+  if (open === null) return text;
   return (
     <Press
       accessibilityRole="link"
@@ -253,8 +271,8 @@ function MetaLink({
       }}
       haptic="selection"
       depth={0.015}
-      hitSlop={{ top: CELL, bottom: CELL }}
-      style={{ paddingVertical: CELL / 2, alignSelf: "flex-start", maxWidth: "100%" }}
+      hitSlop={{ top: CELL / 2, bottom: CELL / 2 }}
+      style={{ alignSelf: "flex-start", maxWidth: "100%" }}
     >
       {text}
     </Press>
@@ -306,7 +324,7 @@ function FavoriteStar({ title }: { title: string }) {
     // Told every song and fill the star shows, so a fill asked for is forgotten with its song.
     if (!starPop.show(song, favorite) || reduceMotion) return;
     scale.set(STAR_POP_FROM);
-    scale.set(withSpring(1, { ...STAR_POP, reduceMotion: ReduceMotion.Never }));
+    scale.set(withSpring(1, { ...SPRINGS.pop, reduceMotion: ReduceMotion.Never }));
   }, [song, favorite, reduceMotion, scale]);
   const popStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
   return (
@@ -319,6 +337,8 @@ function FavoriteStar({ title }: { title: string }) {
       accessibilityState={{ selected: favorite, disabled }}
       tone="highlight"
       disabledTone="highlight"
+      size={CHEVRON}
+      hitSlop={CHEVRON_SLOP}
       disabled={disabled}
       onPress={() => star()}
       haptic="impact"
@@ -326,9 +346,9 @@ function FavoriteStar({ title }: { title: string }) {
       {(highlight) => (
         <Animated.View style={popStyle}>
           {favorite ? (
-            <IconStarFilled size={24} color={highlight} />
+            <IconStarFilled size={ICON.button.size} color={highlight} />
           ) : (
-            <IconStar size={24} color={highlight} strokeWidth={1.5} />
+            <IconStar size={ICON.button.size} color={highlight} strokeWidth={ICON.button.stroke} />
           )}
         </Animated.View>
       )}
@@ -463,9 +483,9 @@ export function PlayerView({ item, details, playing }: Props) {
         signal={signal}
         streamed={streamedCover}
       />
-      <View className="flex-row items-center" style={{ gap: CELL }}>
-        <View className="flex-1">
-          <View className="flex-row items-center">
+      <View style={{ gap: CELL }}>
+        <View className="flex-row items-center" style={{ gap: CELL }}>
+          <View className="min-w-0 flex-1 flex-row items-center">
             {/* Shrinks to the space the chevron leaves: the title scrolls inside it. */}
             <View style={{ flexShrink: 1, minWidth: 0 }}>
               <MarqueeText
@@ -474,7 +494,7 @@ export function PlayerView({ item, details, playing }: Props) {
                 index={0}
                 standalone
                 role="header"
-                className="font-sans text-title3 font-medium"
+                kind="title"
                 // Held up by the network, the title eases back to the secondary colour.
                 textStyle={titleStyle}
               />
@@ -485,56 +505,56 @@ export function PlayerView({ item, details, playing }: Props) {
                 label={strings.playbackText.related}
                 tone="primary"
                 size={CHEVRON}
-                iconSize={20}
+                iconSize={ICON.small.size}
+                strokeWidth={ICON.small.stroke}
                 hitSlop={CHEVRON_SLOP}
                 onPress={openRelated}
               />
             )}
           </View>
-          <MetaLink
-            label={artist}
-            open={
-              openLocalArtist !== null
-                ? openLocalArtist
-                : streamedTo !== undefined
-                  ? () => followStreamedArtistLink(streamedTo)
-                  : null
-            }
-            hint={strings.playbackText.opensTheArtist}
-            timingKind="artistLink"
-            marquee={marquee}
-            line={1}
-            revealsCurrentScreen={
-              openLocalArtist !== null
-                ? details !== null && details.artistIds.length > 0 && artistTo === undefined
-                : streamedTo?.kind === "here"
-            }
-            className="font-sans text-body text-secondary"
-          />
-          {notice === null ? (
-            <MetaLink
-              label={album}
-              open={details === null ? null : () => openAlbum(details.albumId, links.album)}
-              hint={strings.playbackText.opensTheAlbum}
-              timingKind="albumLink"
-              marquee={marquee}
-              line={2}
-              className="font-sans text-body text-secondary"
-            />
-          ) : (
-            // Why playback stopped, in place of the album.
-            <View style={{ paddingVertical: CELL / 2 }}>
-              <Text
-                numberOfLines={2}
-                accessibilityLiveRegion="polite"
-                className="font-sans text-body text-secondary"
-              >
-                {notice}
-              </Text>
-            </View>
-          )}
+          <FavoriteStar title={title} />
         </View>
-        <FavoriteStar title={title} />
+        <MetaLink
+          label={artist}
+          open={
+            openLocalArtist !== null
+              ? openLocalArtist
+              : streamedTo !== undefined
+                ? () => followStreamedArtistLink(streamedTo)
+                : null
+          }
+          hint={strings.playbackText.opensTheArtist}
+          timingKind="artistLink"
+          marquee={marquee}
+          line={1}
+          revealsCurrentScreen={
+            openLocalArtist !== null
+              ? details !== null && details.artistIds.length > 0 && artistTo === undefined
+              : streamedTo?.kind === "here"
+          }
+        />
+        {notice === null ? (
+          <MetaLink
+            label={album}
+            open={details === null ? null : () => openAlbum(details.albumId, links.album)}
+            hint={strings.playbackText.opensTheAlbum}
+            timingKind="albumLink"
+            marquee={marquee}
+            line={2}
+          />
+        ) : (
+          // Why playback stopped, in place of the album.
+          <View>
+            <Text
+              numberOfLines={2}
+              accessibilityLiveRegion="polite"
+              variant="body"
+              tone="secondary"
+            >
+              {notice}
+            </Text>
+          </View>
+        )}
       </View>
     </View>
   );

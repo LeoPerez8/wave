@@ -21,7 +21,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import { ScrollView, Text, View, type LayoutChangeEvent } from "react-native";
+import { ScrollView, View, type LayoutChangeEvent } from "react-native";
 
 import { ArtistCard } from "@/catalog/cards/ArtistCard";
 import { CoverRow } from "@/catalog/CoverRow";
@@ -31,6 +31,7 @@ import { TrackSkeletons } from "@/catalog/Skeletons";
 import { IconButton } from "@/components/IconButton";
 import { RecommendationsFailed } from "@/components/RecommendationsFailed";
 import { chrome } from "@/chrome/chrome";
+import { Text } from "@/components/Text";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import { playListedNow } from "@/playback/actions";
 import type { PlaybackState } from "@/playback/Player";
@@ -216,7 +217,8 @@ export function RelatedView({
         <View>
           <Text
             accessibilityLiveRegion="polite"
-            className="font-sans text-subheadline text-secondary"
+            variant="subheadline"
+            tone="secondary"
             style={{ paddingTop: CELL * 2 }}
           >
             {strings.playbackText.couldntLoadTheRelatedSongs}

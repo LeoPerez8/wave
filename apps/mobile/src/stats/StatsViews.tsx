@@ -8,7 +8,9 @@ import { LegendList } from "@legendapp/list/react-native";
 import {
   statsPeriods,
   discoverTrackId,
+  RADIUS,
   recapId,
+  recapTileLines,
   recapTitle,
   type Catalogue,
   type QueueContext,
@@ -22,9 +24,9 @@ import { ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { CELL, grid } from "@/catalog/grid";
 import { useChromeInset } from "@/chrome/chrome";
 import { EmptyState } from "@/components/EmptyState";
+import { SegmentedControl } from "@/components/SegmentedControl";
 import { openRecap } from "@/library/routes";
 import { Press } from "@/motion/Press";
-import { TextButton } from "@/components/TextButton";
 import { openSelectOnlyMenu } from "@/overlay/selectOnlyMenu";
 import { playPlaylist } from "@/playback/actions";
 import { openAlbumActions, openArtistActions, type MenuOptions } from "@/playback/ActionsMenu";
@@ -50,7 +52,10 @@ export const statsSongsContext = (period: StatsPeriod): QueueContext => ({
   id: `songs-${period}`,
 });
 
-/** The period selector: text tabs, the selected one in ink with a teal underline. */
+/**
+ * The period selector: the one segmented control spanning the row, a tab per
+ * period, each named in full for TalkBack ("Last 7 days" for "7 days").
+ */
 export function PeriodTabs({
   period,
   onChange,
@@ -60,26 +65,20 @@ export function PeriodTabs({
 }) {
   const { strings } = useLocalisation();
   return (
-    // Wraps rather than clips at large font scales.
-    <View
-      accessibilityRole="tablist"
-      className="flex-row flex-wrap"
-      style={{ columnGap: CELL * 3 }}
-    >
-      {statsPeriods(strings).map((option) => {
-        const selected = option.id === period;
-        return (
-          <TextButton
-            key={option.id}
-            label={option.tab}
-            accessibilityLabel={option.label}
-            accessibilityRole="tab"
-            variant="segment"
-            selected={selected}
-            onPress={() => onChange(option.id)}
-          />
-        );
-      })}
+    // The control lays out at its drawn track's height; its targets reach a cell past it.
+    <View style={{ paddingVertical: CELL }}>
+      <SegmentedControl
+        role="tab"
+        fill
+        label={strings.stats.periodTabs}
+        selected={period}
+        onSelect={onChange}
+        segments={statsPeriods(strings).map((option) => ({
+          id: option.id,
+          label: option.tab,
+          accessibilityLabel: option.label,
+        }))}
+      />
     </View>
   );
 }
@@ -412,8 +411,13 @@ export function RecapCard({ period }: { period: RecapPeriod }) {
       accessibilityLabel={`${ready}: ${recapTitle(period, strings)}`}
       onPress={() => openRecap(period)}
       haptic="selection"
-      className={`rounded-2xl ${colour}`}
-      style={{ padding: CELL * 2, gap: CELL / 2, minHeight: recapCardHeight(fontScale) }}
+      className={colour}
+      style={{
+        borderRadius: RADIUS.recap,
+        padding: CELL * 2,
+        gap: CELL / 2,
+        minHeight: recapCardHeight(fontScale),
+      }}
     >
       <Text className="font-sans text-footnote font-semibold text-on-recap opacity-80">
         {ready}
@@ -452,14 +456,19 @@ export function RecapsRow({ recaps }: { recaps: readonly RecapPeriod[] }) {
           accessibilityLabel={strings.recap.tileLabel(period)}
           onPress={() => openRecap(period)}
           haptic="selection"
-          className={`justify-end rounded-2xl ${RECAP_COLOUR[period.kind]}`}
-          style={{ width: tileWidth, minHeight: RECAP_TILE.height, padding: CELL * 1.5 }}
+          className={`justify-end ${RECAP_COLOUR[period.kind]}`}
+          style={{
+            borderRadius: RADIUS.recap,
+            width: tileWidth,
+            minHeight: RECAP_TILE.height,
+            padding: CELL * 1.5,
+          }}
         >
           <Text className="font-sans text-footnote font-semibold text-on-recap opacity-80">
             {strings.recap.kinds[period.kind]}
           </Text>
           <Text className="font-sans text-title3 font-bold text-on-recap">
-            {recapTitle(period, strings).replace(" ", "\n")}
+            {recapTileLines(period, strings).join("\n")}
           </Text>
         </Press>
       ))}

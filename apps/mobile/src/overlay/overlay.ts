@@ -20,6 +20,8 @@ export interface OverlayRequest {
   readonly render: (close: () => void) => ReactNode;
   /** Runs when Back or a tap outside the card dismisses it (not when content calls `close`). */
   readonly onDismiss?: () => void;
+  /** Runs once the host removes the card after its exit, e.g. to start a picked import. */
+  readonly onClosed?: () => void;
   /**
    * Float next to this rect in the window (a menu next to its row: below it,
    * or above when there's no room) instead of centred. See `pressedRect`.
@@ -336,8 +338,10 @@ export const dismissAllOverlays = (): void => {
 
 /** Called by the host once a closing card has faded out. */
 export const removeOverlay = (id: number): void => {
+  const removed = entries.get().find((entry) => entry.id === id);
   enteredCards.delete(id);
   entries.update((list) => list.filter((entry) => entry.id !== id));
+  removed?.request.onClosed?.();
 };
 
 /** Cards whose entrance has ended: they stand where they stay (`overlayEntered`). */

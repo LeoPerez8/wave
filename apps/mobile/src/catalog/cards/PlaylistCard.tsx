@@ -1,5 +1,6 @@
+import { RADIUS } from "@wave/core";
 import IconUsers from "@tabler/icons-react-native/IconUsers";
-import type { ImportRing } from "@wave/core";
+import { ICON, type ImportRing } from "@wave/core";
 import { useColorScheme, View, type PressableProps } from "react-native";
 
 import { CoverRing } from "../CoverRing";
@@ -102,10 +103,13 @@ type Props = {
   sleeves?: boolean | undefined;
 };
 
+/** The people glyph's size beside each detail line's type: a tile's Footnote, a row's Body. */
+const PEOPLE_GLYPH = { footnote: 13, body: 15 } as const;
+
 /** A collaborative playlist's people glyph, in the detail line's colour. */
-function PeopleGlyph({ size }: { size: number }) {
+function PeopleGlyph({ line }: { line: keyof typeof PEOPLE_GLYPH }) {
   const secondary = useThemeColor("secondary");
-  return <IconUsers size={size} color={secondary} strokeWidth={1.75} />;
+  return <IconUsers size={PEOPLE_GLYPH[line]} color={secondary} strokeWidth={ICON.menu.stroke} />;
 }
 
 /**
@@ -147,7 +151,7 @@ export function PlaylistCard({
       <StackedMosaic
         paths={paths}
         size={size}
-        radius={CELL * 0.75}
+        radius={RADIUS.tile}
         sleeves={sleeves}
         checked={checked}
         ring={ring}
@@ -159,7 +163,10 @@ export function PlaylistCard({
           </View>
           {changed && <ChangedDot />}
         </View>
-        <CardDetail size="footnote" lead={collaborative ? <PeopleGlyph size={13} /> : undefined}>
+        <CardDetail
+          size="footnote"
+          lead={collaborative ? <PeopleGlyph line="footnote" /> : undefined}
+        >
           {detail}
         </CardDetail>
       </View>
@@ -194,7 +201,7 @@ export function PlaylistCardRow({
         <StackedMosaic
           paths={paths}
           size={THUMB}
-          radius={CELL * 0.375}
+          radius={RADIUS.badge}
           small
           sleeves={sleeves}
           ring={ring}
@@ -202,7 +209,7 @@ export function PlaylistCardRow({
       }
       title={name}
       detail={plainDetail ? detail : strings.library.playlistRow(detail)}
-      detailLead={collaborative ? <PeopleGlyph size={15} /> : undefined}
+      detailLead={collaborative ? <PeopleGlyph line="body" /> : undefined}
       trail={changed ? <ChangedDot /> : undefined}
       extraLabel={changed ? strings.collaborativePage.changed : undefined}
       onPress={onPress}

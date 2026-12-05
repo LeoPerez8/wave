@@ -677,6 +677,16 @@ export const OPENING_REQUESTS: Record<string, Exception> = {
       tests: ["apps/mobile/src/ytmusic/detailOpening.test.ts"],
     },
   },
+  "playback/ytQueueTracks.ts#ytQueueTrack": {
+    kind: "gesture",
+    reason:
+      "A tap on a streamed song of In your orbit's page (#1699) starts its Magic Queue, which saves the streamed tracks and caches their artwork; drawing the page's grid never queues anything.",
+  },
+  "playback/ytQueueTracks.ts#cacheYtCoversInBackground": {
+    kind: "gesture",
+    reason:
+      "The same tap's Magic Queue caches the rest of its streamed covers in the background after it starts; drawing the page never does.",
+  },
   "playback/actions.ts#playPage": {
     kind: "gesture",
     reason:
@@ -1020,7 +1030,7 @@ export const OWN_PRESS: Record<string, Exception> = {
     reason: "The shared icon button itself, which every icon target uses.",
   },
   "components/TextButton.tsx#TextButton": {
-    reason: "The shared text button itself; its plain variant is React Native's Pressable.",
+    reason: "The shared text button itself, on Press like every variant (#1682).",
   },
   "songs/SongRow.tsx#SongRow": {
     reason: "The one song row: row press, long-press menu, selection and swipe.",
@@ -1034,14 +1044,12 @@ export const OWN_PRESS: Record<string, Exception> = {
   "catalog/cards/CardParts.tsx#CardTile": {
     reason: "A card's whole tile is the target, with selection and its long-press menu.",
   },
-  "catalog/CoverTile.tsx#CoverTile": {
-    reason: "An album or playlist cover tile in a grid, with selection and its long-press menu.",
-  },
   "catalog/EntryRow.tsx#EntryRow": {
     reason: "A Library entry row (label, count, line), the whole row a target.",
   },
-  "catalog/NameRow.tsx#NameRow": {
-    reason: "An artist or genre row, with selection and its long-press menu.",
+  "catalog/UnavailableRow.tsx#UnavailableRow": {
+    reason:
+      "The shared artist, genre, album and search row with selection and its long-press menu.",
   },
   "catalog/PlaylistEntry.tsx#PlaylistEntry": {
     reason: "A playlist row, with selection and its long-press menu.",
@@ -1079,14 +1087,11 @@ export const OWN_PRESS: Record<string, Exception> = {
     reason:
       "Search's Lyrics row for a Genius match: a tap resolves and plays the song (busy meanwhile), a long press opens its menu.",
   },
-  "search/ArtworkRow.tsx#ArtworkRow": {
-    reason: "Search's album and artist result row.",
-  },
   "settings/SettingsPage.tsx#SettingsPageRow": {
     reason: "A Settings row opening a page, with its title and summary.",
   },
-  "settings/SwipeDirections.tsx#SwipeDirectionRow": {
-    reason: "A Settings row naming the action a swipe runs.",
+  "components/SettingsSwitch.tsx#SettingsSwitch": {
+    reason: "A Settings switch row: the whole row toggles it and reads as one switch (#1681).",
   },
   "stats/StatsViews.tsx#RecapCard": { reason: "A Recap's card on Stats opens that Recap." },
   "stats/StatsViews.tsx#RecapsRow": { reason: "The row of Recap cards on Stats, each a target." },
@@ -1113,6 +1118,9 @@ export const OWN_PRESS: Record<string, Exception> = {
   },
   "app/library/album/[id].tsx#AlbumHead": {
     reason: "The album page's artist line is a link to the artist.",
+  },
+  "catalog/CardChoiceRow.tsx#CardChoiceRow": {
+    reason: "A card's Body choice row with its check cell, like a menu row (#1708).",
   },
   "nowPlaying/TrackHeader.tsx#TrackHeader": {
     reason: "The Queue's playing-song header (artwork, title, artist) returns to the player.",
@@ -1152,8 +1160,9 @@ export const OWN_PRESS: Record<string, Exception> = {
     reason:
       "A share destination: a filled circle with its icon or a spinner, and its label and note below.",
   },
-  "ytmusic/OnlineToggle.tsx#Segment": {
-    reason: "A segment of the Online toggle: radio role, the pill's long-press highlight.",
+  "components/SegmentedControl.tsx#SegmentedControl": {
+    reason:
+      "The one segmented control (#1682): radio or tab roles, the track's long-press highlight.",
   },
   "log/ErrorScreen.tsx#Action": {
     reason: "The error screen draws outside the app's providers, with React Native's views only.",
@@ -1241,6 +1250,10 @@ export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
   },
   "canvas/kvStore.ts#items": {
     bound: "the app's declared setting keys in memory; discarded when the canvas page closes",
+  },
+  "components/textVariants.ts#cache": {
+    bound:
+      "one entry per variant, weight, tone and tabular choice the code names: at most a few hundred, fixed by the source",
   },
   "home/ytAlbumSongCounts.ts#asked": {
     bound:

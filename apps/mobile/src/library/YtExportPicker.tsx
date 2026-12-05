@@ -1,3 +1,4 @@
+import { RADIUS } from "@wave/core";
 /**
  * Library › Playlists › Import Playlists › Export to YT Music (docs/spec.md,
  * "Exporting to YT Music"): the picker sheet From YT Music rises in, listing
@@ -18,7 +19,9 @@ import {
 } from "@wave/core";
 import IconStar from "@tabler/icons-react-native/IconStar";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, FlatList, Text, View } from "react-native";
+import { ActivityIndicator, FlatList, View } from "react-native";
+
+import { Text } from "@/components/Text";
 
 import { CheckCell } from "@/catalog/CheckCell";
 import { CELL, grid } from "@/catalog/grid";
@@ -29,7 +32,7 @@ import { useThemeColor } from "@/theme/useThemeColor";
 
 import { FAVORITES_EXPORT_ID, useImportProgress } from "./importProgress";
 import type { PlaylistRow } from "@wave/client";
-import { PickerSheetFrame } from "./PickerSheetFrame";
+import { PickerSheetFrame, type PickerSheetClose } from "./PickerSheetFrame";
 import { useSortedPlaylists } from "./playlistSort";
 import { currentYtLibraryOrigins } from "./ytLibraryImport";
 import { exportToYtMusic } from "./ytExportRun";
@@ -37,7 +40,7 @@ import { exportToYtMusic } from "./ytExportRun";
 const COVER = CELL * 6;
 
 /** The Export to YT Music sheet (`YtLibraryPickerHost` mounts it while it's up). */
-export function ExportSheet({ onClosed }: { onClosed: () => void }) {
+export function ExportSheet({ onClosed }: { onClosed: PickerSheetClose }) {
   const { strings, language } = useLocalisation();
   const accent = useThemeColor("accent");
   const playlists = useSortedPlaylists();
@@ -149,7 +152,7 @@ function ExportRow({ row, toggle }: { row: YtExportRow<PlaylistRow>; toggle: () 
       >
         <CheckCell checked={row.ticked} />
         {row.kind === "playlist" ? (
-          <Mosaic paths={row.playlist.thumbPaths} size={COVER} radius={CELL / 2} />
+          <Mosaic paths={row.playlist.thumbPaths} size={COVER} radius={RADIUS.badge} />
         ) : (
           <View
             className="items-center justify-center bg-surface"
@@ -159,15 +162,15 @@ function ExportRow({ row, toggle }: { row: YtExportRow<PlaylistRow>; toggle: () 
           </View>
         )}
         <View className="flex-1" style={{ gap: CELL / 4 }}>
-          <Text numberOfLines={1} className="font-sans text-body text-foreground">
+          <Text variant="body" numberOfLines={1}>
             {name}
           </Text>
-          <Text numberOfLines={1} className="font-sans text-subheadline text-secondary">
+          <Text variant="subheadline" tone="secondary" numberOfLines={1}>
             {line}
           </Text>
         </View>
         {fromYtMusic && (
-          <Text className="font-sans text-subheadline text-secondary">
+          <Text variant="subheadline" tone="secondary">
             {strings.imports.fromYtMusic}
           </Text>
         )}

@@ -1,3 +1,4 @@
+import { ICON, fullRadius } from "@wave/core";
 import type { ReactNode } from "react";
 import { View } from "react-native";
 
@@ -34,6 +35,9 @@ const THUMB = CELL * 5;
 
 /** As `SongRow`'s gap between its cells. */
 const ROW_GAP = CELL * 1.5;
+
+/** The background disc that cuts a song card's corner (`leading` "card"). */
+const DISC = CELL * 2.5;
 
 /**
  * What ends a track row: `SongRow`'s favorite cell and length, or an Up Next
@@ -72,9 +76,9 @@ function TrackRowSkeleton({
               className="bg-background"
               style={{
                 position: "absolute",
-                width: 20,
-                height: 20,
-                borderRadius: 10,
+                width: DISC,
+                height: DISC,
+                borderRadius: fullRadius(DISC),
                 right: -4,
                 bottom: -4,
               }}
@@ -135,7 +139,14 @@ export function ControlledTrackRowSkeleton({ controls }: { controls: number }) {
           className="items-center justify-center"
           style={{ width: CONTROL, height: CONTROL }}
         >
-          <View className="bg-fill" style={{ width: 24, height: 24, borderRadius: 12 }} />
+          <View
+            className="bg-fill"
+            style={{
+              width: ICON.button.size,
+              height: ICON.button.size,
+              borderRadius: fullRadius(ICON.button.size),
+            }}
+          />
         </View>
       ))}
     </View>
@@ -175,7 +186,7 @@ export function AlbumCardSkeleton({ size, fontScale = 1 }: { size: number; fontS
   return (
     <View style={{ width: size }}>
       <View className="bg-fill" style={{ width: size, height: size, borderRadius: CELL * 0.75 }} />
-      <View style={{ paddingTop: CELL }}>
+      <View style={{ paddingTop: CELL * 1.5 }}>
         <Line lineHeight={22 * Math.max(1, fontScale)} width="85%" />
         <Line lineHeight={18 * Math.max(1, fontScale)} width="50%" />
       </View>
@@ -202,7 +213,7 @@ export function SongCardSkeleton({ size, fontScale }: { size: number; fontScale:
           }}
         />
       </View>
-      <View style={{ paddingTop: CELL }}>
+      <View style={{ paddingTop: CELL * 1.5 }}>
         <Line lineHeight={22 * Math.max(1, fontScale)} width="85%" />
         <Line lineHeight={18 * Math.max(1, fontScale)} width="50%" />
       </View>

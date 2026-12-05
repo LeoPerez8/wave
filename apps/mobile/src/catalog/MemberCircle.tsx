@@ -1,6 +1,9 @@
 import { Image } from "expo-image";
 import { useState } from "react";
-import { Text, View } from "react-native";
+import { fullRadius } from "@wave/core";
+import { View } from "react-native";
+
+import { Text } from "@/components/Text";
 
 import { CELL } from "./grid";
 
@@ -12,12 +15,12 @@ const SIZES = {
   row: {
     side: CELL * 2.75,
     circle: "border bg-surface",
-    letter: "text-caption",
+    letter: "caption",
   },
   sheet: {
     side: CELL * 4.5,
     circle: "bg-fill",
-    letter: "text-body",
+    letter: "body",
   },
 } as const;
 
@@ -53,7 +56,7 @@ export function MemberCircle({
       style={{
         width: side,
         height: side,
-        borderRadius: side / 2,
+        borderRadius: fullRadius(side),
         marginLeft: stacked ? -CELL * 0.75 : 0,
       }}
     >
@@ -61,7 +64,9 @@ export function MemberCircle({
         <Text
           numberOfLines={1}
           allowFontScaling={false}
-          className={`font-sans font-semibold text-secondary ${letter}`}
+          variant={letter}
+          weight={600}
+          tone="secondary"
         >
           {initial}
         </Text>

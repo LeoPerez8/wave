@@ -7,11 +7,9 @@ import {
   type SongListKind,
   type SongSort,
 } from "@wave/core";
-import { Text } from "react-native";
 
-import { EntryRow } from "@/catalog/EntryRow";
-import { CELL } from "@/catalog/grid";
-import { Hairline } from "@/catalog/Hairline";
+import { CardChoiceRow } from "@/catalog/CardChoiceRow";
+import { CatalogLine } from "@/catalog/CatalogLine";
 import { IconButton } from "@/components/IconButton";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import { pressedRect } from "@/motion/pressedRect";
@@ -36,17 +34,12 @@ function SortMenu({
   const label = songSortLabelFor(language);
   return (
     <>
-      <Text
-        accessibilityRole="header"
-        className="font-sans text-body font-medium text-foreground"
-        style={{ paddingBottom: CELL * 1.5 }}
-      >
+      <CatalogLine header className="mb-1">
         {strings.library.sortBy}
-      </Text>
-      <Hairline />
+      </CatalogLine>
       <CardEntries>
         {sorts.map((sort, index) => (
-          <EntryRow
+          <CardChoiceRow
             key={label(sort)}
             label={label(sort)}
             selected={sameSongSort(sort, current)}

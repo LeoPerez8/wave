@@ -1,0 +1,57 @@
+/**
+ * Wave's motion: the named durations and the shared springs (apps/mobile/DESIGN.md, Foundation
+ * contracts › Motion). Android's reduce motion always wins: what animates with these jumps to
+ * its end (or only fades) when Remove animations is on, as each call site already decides.
+ */
+import type { SpringShape } from "./bounce.ts";
+
+/** Named durations, in ms. */
+export const MOTION_MS = {
+  /** Now Playing's play or pause star showing over the cover as it's tapped. */
+  coverStar: 90,
+  /** The mini player's song leaving the way a skip swipe pushed it. */
+  skipOut: 120,
+  /** A press's sink and dim, a card or toast coming in, the A–Z spine's plate. */
+  tap: 140,
+  /**
+   * A row leaving its list (a swipe action that removes it, a reorder stepping aside), a toast
+   * swiped off the top, and a held skip's label showing.
+   */
+  rowRemoval: 160,
+  /** How long Now Playing's popped star stays before it fades. */
+  starHold: 700,
+  /** The popped star's fade. */
+  starFade: 220,
+  /** A synced lyric line easing to and from the sung tint. */
+  lyricHighlight: 240,
+  /** The mini player's next song sliding in after a skip swipe, and a held skip's label fading. */
+  skipIn: 240,
+  /** A tile's or cover's picture crossfading to the next. */
+  tileCrossfade: 300,
+  /** A Recap slide's line rising into place. */
+  recapLineRise: 520,
+  /** The wait before a Recap slide's next line rises after the one above it. */
+  recapLineStagger: 120,
+  /** The launch splash fading out over the first screen. */
+  splashExit: 400,
+  /** Now Playing's artwork ground crossfading on a track change. */
+  artworkCrossfade: 700,
+} as const;
+
+/**
+ * The shared springs. None of them follows Bounce amount: sheets settling are navigation and
+ * a pop or a cover stepping back is tap feedback (docs/spec.md, Bounce amount › Not affected).
+ * What a Bounce amount scales is a spring that puts something dragged back
+ * (`RETURN_SPRINGS`, through `bounceSpring`).
+ */
+export const SPRINGS = {
+  /**
+   * A sheet or page coming to rest where it was sent (Now Playing, its Queue page and the
+   * library pickers): a little under critical damping, so it lands without a wobble.
+   */
+  settle: { damping: 30, stiffness: 300, mass: 1 },
+  /** Something small popping in, like Now Playing's star: quick, with a lively overshoot. */
+  pop: { damping: 14, stiffness: 260, mass: 0.6 },
+  /** Now Playing's artwork stepping back while paused and forward on play: soft and slower. */
+  step: { damping: 18, stiffness: 180, mass: 1 },
+} as const satisfies Record<string, SpringShape>;

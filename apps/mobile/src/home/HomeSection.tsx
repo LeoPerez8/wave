@@ -20,12 +20,12 @@ import {
   type HomeSectionId,
   type MagicQueueSeed,
   type YtAlbumSong,
+  type YtCommunityPlaylist,
 } from "@wave/core";
 import { router } from "@/lib/timingRouter";
 import { useStagedCount } from "@/lib/stagedCount";
 import { memo, useEffect, useMemo, useState, type ComponentType, type ReactNode } from "react";
-import { AccessibilityInfo, Text, View, useWindowDimensions } from "react-native";
-import IconRefresh from "@tabler/icons-react-native/IconRefresh";
+import { AccessibilityInfo, View, useWindowDimensions } from "react-native";
 
 import { artworkUri } from "@wave/client/artworkUri";
 import { COVER_ROW_TILE, CoverRow } from "@/catalog/CoverRow";
@@ -35,11 +35,12 @@ import { CELL, grid } from "@/catalog/grid";
 import { PullRefreshRow } from "@/catalog/PullRefreshRow";
 import { SkeletonGroup, SongCardSkeleton } from "@/catalog/Skeletons";
 import { TitledSection } from "@/catalog/TitledSection";
-import { IconButton } from "@/components/IconButton";
+import { Text } from "@/components/Text";
+import { TextButton } from "@/components/TextButton";
 import { RecommendationsFailed } from "@/components/RecommendationsFailed";
 import { openPlaylist, openStatsSeeAll, prefetchPlaylist } from "@/library/routes";
 import { songCount } from "@/library/TrackList";
-import type { PlayableSongRow } from "@wave/client";
+import type { PlayableSongRow, PlaylistRow } from "@wave/client";
 import { Crossfade } from "@/motion/Crossfade";
 import { menuLongPress } from "@/motion/menuLongPress";
 import { openPlaylistActions, openTrackActions } from "@/playback/ActionsMenu";
@@ -66,7 +67,6 @@ import {
 } from "./discoverMixes";
 import { openDiscoverMixActions } from "./DiscoverMixActions";
 import { DiscoverMixesSkeleton } from "./DiscoverMixesSkeleton";
-import { DiscoverSettingsButton } from "./DiscoverSettings";
 import { DjCard } from "./DjCard";
 import { discoverRefreshAccessibility, type DiscoverRefresh } from "./discoverRefresh";
 import {
@@ -91,6 +91,7 @@ import {
   homeOpeningState,
   homeSectionWaiting,
   sameHomeSection,
+  DISCOVER_ROW_HEAD,
   magicQueueGrid,
   SECTION_GAP,
   type HomeContent,
@@ -135,16 +136,16 @@ function MostPlayedAlbums({ title, selection }: SectionProps) {
 }
 
 /**
- * Home's Discover section: one header, its adjustments icon opening the
- * settings card all three rows share (`DiscoverSettingsButton`), then the
- * rows in the owner's order, each under its label. A row with nothing to show isn't drawn: a mix row shows placeholder tiles
+ * Home's Discover section: no heading of its own (#1696; Home's menu has
+ * Adjust recommendations, the card all three rows share), just the rows in
+ * the owner's order, each under its label with its Refresh button. A row with nothing to show isn't drawn: a mix row shows placeholder tiles
  * while its first mixes build and is gone with YT Music off (Core's
  * `discoverMixesSection`), the Magic Queue row is gone while it has nothing
  * to show (Core's `magicQueueRow`: before its pages are first read, or with
  * an empty pool and no chart mix to take songs from). The section
  * is gone when every arranged row is gone and YT Music is off.
  */
-function Discover({ home, title, selection }: SectionProps) {
+function Discover({ home, selection }: SectionProps) {
   const ytMusic = useYtMusicEnabled();
   const { played, empty } = homeOpeningState(home);
   const { discoverRows } = useHomeArrangement();
@@ -168,26 +169,45 @@ function Discover({ home, title, selection }: SectionProps) {
   );
   if (rows.length === 0 && !ytMusic) return null;
   return (
-    <TitledSection
-      title={title}
-      control={<DiscoverSettingsButton ytMusic={ytMusic} />}
-      selecting={selection.selecting}
-    >
-      <View style={{ gap: CELL * 3 }}>
-        {rows.map((id) =>
-          id === "magic-queue" ? (
-            <MagicQueueRow key={id} section={magicQueue} selection={selection} />
-          ) : (
-            <MixRow
-              key={id}
-              id={id}
-              section={id === "artist-mixes" ? artistMixes : genreMixes}
-              selection={selection}
-            />
-          ),
-        )}
-      </View>
-    </TitledSection>
+    <View style={DISCOVER}>
+      {rows.map((id) =>
+        id === "magic-queue" ? (
+          <MagicQueueRow key={id} section={magicQueue} selection={selection} />
+        ) : (
+          <MixRow
+            key={id}
+            id={id}
+            section={id === "artist-mixes" ? artistMixes : genreMixes}
+            selection={selection}
+          />
+        ),
+      )}
+    </View>
+  );
+}
+
+/** Each Discover row sits a section's gap under what's above it, as a titled section does. */
+const DISCOVER = { marginTop: DISCOVER_ROW_HEAD.lead, gap: DISCOVER_ROW_HEAD.lead } as const;
+
+/**
+ * A Discover row's refresh at the label's right (#1696): "Refresh" in the
+ * accent colour, named for screen readers as the row's own refresh.
+ */
+function RefreshButton({ refresh }: { refresh: DiscoverRefresh }) {
+  const { strings } = useLocalisation();
+  const { fontScale } = useWindowDimensions();
+  // As `TitledSection`'s action: as tall as the head's line, its touch reaching past it.
+  const lineHeight = DISCOVER_ROW_HEAD.line * Math.max(1, fontScale);
+  return (
+    <TextButton
+      label={strings.discover.refreshShort}
+      accessibilityLabel={refresh.label}
+      disabled={!refresh.enabled}
+      onPress={refresh.run}
+      hitSlop={{ top: CELL * 2, bottom: CELL * 2 }}
+      labelProps={{ style: { lineHeight } }}
+      style={{ minHeight: lineHeight, height: lineHeight, minWidth: CELL * 6 }}
+    />
   );
 }
 
@@ -214,14 +234,18 @@ function DiscoverRowLabel({
         accessibilityRole="header"
         accessibilityState={{ busy }}
         {...discoverRefreshAccessibility(refresh)}
-        className="max-w-full font-sans text-footnote font-medium text-secondary"
+        variant="catalog"
+        tone="secondary"
+        className="max-w-full"
       >
         {children}
       </Text>
       {status !== undefined && (
         <Text
           accessibilityLiveRegion="polite"
-          className="max-w-full font-sans text-footnote text-secondary"
+          variant="footnote"
+          tone="secondary"
+          className="max-w-full"
         >
           {status}
         </Text>
@@ -230,37 +254,42 @@ function DiscoverRowLabel({
   );
 }
 
-/** A row of Discover: its label over its tiles, with what [trailing] puts at the label's right. */
+/**
+ * A row of Discover: its label over its tiles, its Refresh button at the
+ * label's right while [refresh] is given (not while Home's items are selected).
+ */
 function DiscoverRow({
   label,
   status,
   refresh,
   busy,
-  trailing,
+  afterLabel,
   children,
 }: {
   label: string;
   status?: string | undefined;
   refresh?: DiscoverRefresh | undefined;
   busy?: boolean | undefined;
-  trailing?: ReactNode;
+  /** What sits right after the label: the Magic Queue's page dots. */
+  afterLabel?: ReactNode;
   children: ReactNode;
 }) {
-  const heading = (
-    <DiscoverRowLabel status={status} refresh={refresh} busy={busy}>
-      {label}
-    </DiscoverRowLabel>
-  );
   return (
-    <View style={{ gap: CELL }}>
-      {trailing === undefined ? (
-        heading
-      ) : (
-        <View className="flex-row items-center justify-between" style={{ gap: CELL }}>
-          <View style={{ flexShrink: 1 }}>{heading}</View>
-          {trailing}
+    <View style={{ gap: DISCOVER_ROW_HEAD.gap }}>
+      <View
+        className="flex-row items-center justify-between"
+        style={{ minHeight: DISCOVER_ROW_HEAD.line, gap: CELL }}
+      >
+        <View className="flex-row items-center" style={{ flexShrink: 1, gap: CELL * 1.5 }}>
+          <View style={{ flexShrink: 1 }}>
+            <DiscoverRowLabel status={status} refresh={refresh} busy={busy}>
+              {label}
+            </DiscoverRowLabel>
+          </View>
+          {afterLabel}
         </View>
-      )}
+        {refresh !== undefined && <RefreshButton refresh={refresh} />}
+      </View>
       {children}
     </View>
   );
@@ -374,12 +403,6 @@ function DiscoverMixRow({
  * Home finds it there. A cold start opens on the snapshot's (#1353).
  */
 let keptPage: number | null = snapshotCarouselPage();
-
-/**
- * As tall as the refresh button, so the label line keeps its height; with
- * its hit slop the button takes a 48dp touch.
- */
-const CAROUSEL_CONTROLS = CELL * 4;
 
 /** A page's songs as the tiles of its grid, each under the key its place crossfades by. */
 const seedTiles = (
@@ -531,28 +554,15 @@ function MagicQueueRow({
           ? undefined
           : { label: strings.discover.otherSongs, run: refresh, enabled: !skeleton }
       }
-      trailing={
-        <View className="flex-row items-center" style={{ gap: CELL, minHeight: CAROUSEL_CONTROLS }}>
-          {!skeleton && !selection.selecting && (
-            <IconButton
-              icon={IconRefresh}
-              label={strings.discover.otherSongs}
-              size={CAROUSEL_CONTROLS}
-              iconSize={CELL * 2.5}
-              tone="secondary"
-              hitSlop={CELL}
-              onPress={refresh}
-            />
-          )}
-          {paged && (
-            <CarouselPageDots
-              count={count}
-              index={index}
-              label={magicQueueCarouselPageLabel(index, count, strings)}
-              onIndex={show}
-            />
-          )}
-        </View>
+      afterLabel={
+        paged ? (
+          <CarouselPageDots
+            count={count}
+            index={index}
+            label={magicQueueCarouselPageLabel(index, count, strings)}
+            onIndex={show}
+          />
+        ) : undefined
       }
     >
       <View onLayout={(event) => setAvailable(event.nativeEvent.layout.width)}>
@@ -754,88 +764,149 @@ function OrbitTile({
 }
 
 /**
- * Home's nine most played recent songs as a grid laid out as the Magic Queue's
- * is. Its tiles mount a row a frame (#1440), in a grid held as tall as all of them meanwhile.
+ * In your orbit's songs as a grid laid out as the Magic Queue's is, on the
+ * Library's shelf and on the section's page (#1699). Its tiles mount a row a
+ * frame (#1440), in a grid held as tall as all of them meanwhile.
  */
-function InYourOrbit({ title, selection }: SectionProps) {
-  const songs = useInYourOrbit();
+export function InYourOrbitGrid({
+  songs,
+  selection,
+}: {
+  songs: readonly MagicQueueSeed<PlayableSongRow>[];
+  selection: HomeSelection;
+}) {
   const ytMusic = useYtMusicEnabled();
   const { width, fontScale } = useWindowDimensions();
   const [available, setAvailable] = useState(width - grid.margin * 2);
-  const count = songs?.length ?? 0;
+  const count = songs.length;
   const { size, columns, height } = magicQueueGrid(available, fontScale, count);
   const shown = useStagedCount(listMounts({ count, perFrame: columns, screen: count }));
+  return (
+    <View onLayout={(event) => setAvailable(event.nativeEvent.layout.width)}>
+      <MagicQueueGrid width={available} minHeight={shown < count ? height : undefined}>
+        {songs.slice(0, shown).map((seed, index) => {
+          const key =
+            seed.source === "library" ? String(seed.song.id) : ytTrackId(seed.song.videoId);
+          return (
+            <Crossfade key={key} swapKey={key}>
+              <OrbitTile
+                seed={seed}
+                size={size}
+                ytMusic={ytMusic}
+                onPress={() => tapInYourOrbit(songs, index)}
+                selection={selection}
+              />
+            </Crossfade>
+          );
+        })}
+      </MagicQueueGrid>
+    </View>
+  );
+}
+
+/** Home's nine most played recent songs (`InYourOrbitGrid`) under their title: the Library's shelf. */
+function InYourOrbit({ title, selection }: SectionProps) {
+  const songs = useInYourOrbit();
   if (songs === undefined) return <HomeSectionSpace id="in-your-orbit" />;
   if (songs.length === 0) return null;
   return (
     <TitledSection title={title} selecting={selection.selecting}>
-      <View onLayout={(event) => setAvailable(event.nativeEvent.layout.width)}>
-        <MagicQueueGrid width={available} minHeight={shown < count ? height : undefined}>
-          {songs.slice(0, shown).map((seed, index) => {
-            const key =
-              seed.source === "library" ? String(seed.song.id) : ytTrackId(seed.song.videoId);
-            return (
-              <Crossfade key={key} swapKey={key}>
-                <OrbitTile
-                  seed={seed}
-                  size={size}
-                  ytMusic={ytMusic}
-                  onPress={() => tapInYourOrbit(songs, index)}
-                  selection={selection}
-                />
-              </Crossfade>
-            );
-          })}
-        </MagicQueueGrid>
-      </View>
+      <InYourOrbitGrid songs={songs} selection={selection} />
     </TitledSection>
   );
 }
 
 /**
+ * Where a section's tiles sit: in one row under its title (the Library's
+ * shelf), or as a grid of two columns on the section's own page (#1699).
+ */
+export type TilesLayout = "row" | "grid";
+
+/** The side of a tile in a two-column grid across a page of [width]. */
+const pageTile = (width: number): number => Math.floor((width - grid.margin * 2 - grid.gutter) / 2);
+
+/** [children] tiles laid out as [layout] says. */
+function Tiles({ layout, children }: { layout: TilesLayout; children: ReactNode }) {
+  return layout === "row" ? (
+    <CoverRow recycled>{children}</CoverRow>
+  ) : (
+    <View style={PAGE_GRID}>{children}</View>
+  );
+}
+
+const PAGE_GRID = {
+  flexDirection: "row",
+  flexWrap: "wrap",
+  columnGap: grid.gutter,
+  rowGap: CELL * 3,
+} as const;
+
+/** A tile's side in [layout]. */
+const useTileSide = (layout: TilesLayout): number => {
+  const { width } = useWindowDimensions();
+  return layout === "row" ? COVER_ROW_TILE : pageTile(width);
+};
+
+/**
+ * From your library's playlists as playlist cards, each with its name and
+ * song count, laid out as [layout]: a tap opens the playlist, a long press its menu.
+ */
+export function FromYourLibraryTiles({
+  playlists,
+  layout,
+  selection,
+}: {
+  playlists: readonly PlaylistRow[];
+  layout: TilesLayout;
+  selection: HomeSelection;
+}) {
+  const { strings } = useLocalisation();
+  const size = useTileSide(layout);
+  const items = useMemo(() => playlists.map(playlistItem), [playlists]);
+  useHomeTiles(selection, items);
+  return (
+    <Tiles layout={layout}>
+      {playlists.map((playlist, place) => {
+        const item = items[place]!;
+        return (
+          <PlaylistCard
+            key={playlist.id}
+            name={playlist.name}
+            detail={songCount(playlist.trackCount, strings)}
+            paths={playlist.thumbPaths}
+            size={size}
+            checked={selection.selecting ? selection.isChecked(item) : undefined}
+            onPress={() =>
+              selection.selecting ? selection.toggle(item) : openPlaylist(playlist.id, playlist)
+            }
+            onIntent={() => prefetchPlaylist(playlist.id, playlist)}
+            onLongPress={
+              selection.selecting
+                ? undefined
+                : menuLongPress(() =>
+                    openPlaylistActions(playlist, {
+                      onSelect: selection.enabled ? () => selection.start(item) : undefined,
+                    }),
+                  )
+            }
+          />
+        );
+      })}
+    </Tiles>
+  );
+}
+
+/**
  * From your library: the owner's most played playlists as cards in one row,
- * those played in the last 14 days first (Core's `fromYourLibrary`). A tap
- * opens the playlist, a long press its menu.
+ * those played in the last 14 days first (Core's `fromYourLibrary`).
  */
 function FromYourLibrary({ title, selection }: SectionProps) {
-  const { strings } = useLocalisation();
   const playlists = useFromYourLibrary();
-  const items = (playlists ?? []).map(playlistItem);
-  useHomeTiles(selection, items);
   if (playlists === undefined) return <HomeSectionSpace id="from-your-library" />;
   if (playlists.length === 0) return null;
   return (
     <TitledSection title={title} selecting={selection.selecting}>
-      <CoverRow recycled>
-        {playlists.map((playlist, place) =>
-          (() => {
-            const item = items[place]!;
-            return (
-              <PlaylistCard
-                key={playlist.id}
-                name={playlist.name}
-                detail={songCount(playlist.trackCount, strings)}
-                paths={playlist.thumbPaths}
-                size={COVER_ROW_TILE}
-                checked={selection.selecting ? selection.isChecked(item) : undefined}
-                onPress={() =>
-                  selection.selecting ? selection.toggle(item) : openPlaylist(playlist.id, playlist)
-                }
-                onIntent={() => prefetchPlaylist(playlist.id, playlist)}
-                onLongPress={
-                  selection.selecting
-                    ? undefined
-                    : menuLongPress(() =>
-                        openPlaylistActions(playlist, {
-                          onSelect: selection.enabled ? () => selection.start(item) : undefined,
-                        }),
-                      )
-                }
-              />
-            );
-          })(),
-        )}
-      </CoverRow>
+      <FromYourLibraryTiles playlists={playlists} layout="row" selection={selection} />
     </TitledSection>
   );
 }
@@ -869,65 +940,88 @@ const openHomePlaylistSelectMenu = (
 };
 
 /**
+ * The Community playlists [playlists] as playlist cards laid out as [layout],
+ * each with its author under its title. A tap opens the playlist's page; a
+ * long press offers Select.
+ */
+export function CommunityPlaylistTiles({
+  playlists,
+  layout,
+  selection,
+}: {
+  playlists: readonly YtCommunityPlaylist[];
+  layout: TilesLayout;
+  selection: HomeSelection;
+}) {
+  const { strings } = useLocalisation();
+  const size = useTileSide(layout);
+  const items = useMemo(
+    () =>
+      playlists.map((playlist): MixedItem => ({
+        kind: "ytPlaylist",
+        item: {
+          playlistId: playlist.playlistId,
+          title: playlist.title,
+          author: playlist.author ?? "",
+          artworkUrl: playlist.artworkUrl,
+        },
+      })),
+    [playlists],
+  );
+  useHomeTiles(selection, items);
+  return (
+    <Tiles layout={layout}>
+      {playlists.map((playlist, place) => {
+        const author = playlist.author ?? "";
+        const item = items[place]!;
+        return (
+          <PlaylistCard
+            key={playlist.playlistId}
+            name={playlist.title}
+            detail={author}
+            label={author === "" ? playlist.title : undefined}
+            paths={playlist.artworkUrl === null ? NO_COVERS : [playlist.artworkUrl]}
+            size={size}
+            checked={selection.selecting ? selection.isChecked(item) : undefined}
+            onPress={() =>
+              selection.selecting
+                ? selection.toggle(item)
+                : openYtPlaylist(playlist.playlistId, {
+                    title: playlist.title,
+                    line: author,
+                    artworkUrl: playlist.artworkUrl,
+                  })
+            }
+            onLongPress={
+              selection.selecting
+                ? undefined
+                : menuLongPress(() =>
+                    openHomePlaylistSelectMenu(
+                      playlist.title,
+                      strings.itemActions.labels.select,
+                      () => selection.start(item),
+                    ),
+                  )
+            }
+          />
+        );
+      })}
+    </Tiles>
+  );
+}
+
+/**
  * Community playlists: the playlists of the shelves YouTube Music shows on
  * the connected account's home, as playlist cards in one row (Core's
- * `homeCommunityPlaylistsShown`), each with its author under its title. A tap
- * opens the playlist's page. Left out signed out and with nothing kept; the
- * kept list shows at once, so there is no skeleton.
+ * `homeCommunityPlaylistsShown`). Left out signed out and with nothing kept;
+ * the kept list shows at once, so there is no skeleton.
  */
 function CommunityPlaylists({ title, selection }: SectionProps) {
-  const { strings } = useLocalisation();
   const playlists = useCommunityPlaylists();
-  const items = playlists.map((playlist): MixedItem => ({
-    kind: "ytPlaylist",
-    item: {
-      playlistId: playlist.playlistId,
-      title: playlist.title,
-      author: playlist.author ?? "",
-      artworkUrl: playlist.artworkUrl,
-    },
-  }));
-  useHomeTiles(selection, items);
   if (playlists.length === 0) return null;
   return (
     <TitledSection title={title} selecting={selection.selecting}>
-      <CoverRow recycled>
-        {playlists.map((playlist, place) => {
-          const author = playlist.author ?? "";
-          const item = items[place]!;
-          return (
-            <PlaylistCard
-              key={playlist.playlistId}
-              name={playlist.title}
-              detail={author}
-              label={author === "" ? playlist.title : undefined}
-              paths={playlist.artworkUrl === null ? NO_COVERS : [playlist.artworkUrl]}
-              size={COVER_ROW_TILE}
-              checked={selection.selecting ? selection.isChecked(item) : undefined}
-              onPress={() =>
-                selection.selecting
-                  ? selection.toggle(item)
-                  : openYtPlaylist(playlist.playlistId, {
-                      title: playlist.title,
-                      line: author,
-                      artworkUrl: playlist.artworkUrl,
-                    })
-              }
-              onLongPress={
-                selection.selecting
-                  ? undefined
-                  : menuLongPress(() =>
-                      openHomePlaylistSelectMenu(
-                        playlist.title,
-                        strings.itemActions.labels.select,
-                        () => selection.start(item),
-                      ),
-                    )
-              }
-            />
-          );
-        })}
-      </CoverRow>
+      <CommunityPlaylistTiles playlists={playlists} layout="row" selection={selection} />
     </TitledSection>
   );
 }

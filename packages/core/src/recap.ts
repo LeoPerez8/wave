@@ -106,6 +106,13 @@ export const recapTitle = (period: RecapPeriod, strings: Catalogue = en): string
   strings.recap.title(period);
 
 /**
+ * `period` as a Recap tile's title in [strings]' language, a line each: the month over its year
+ * ("September" over "2026", "Setembro" over "2026"), or the year alone.
+ */
+export const recapTileLines = (period: RecapPeriod, strings: Catalogue = en): readonly string[] =>
+  strings.recap.tileLines(period);
+
+/**
  * A shared slide's PNG's file name, the Recap [title]'s (`recapTitle`):
  * `Wave - Recap <title> - <yyyyMMdd-HHmmss>.png`, local time, as a lyrics card's.
  */

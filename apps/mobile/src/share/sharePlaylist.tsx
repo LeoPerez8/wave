@@ -37,11 +37,10 @@ import {
   type SpotifySong,
 } from "@wave/core";
 import * as Effect from "effect/Effect";
-import { Share, Text } from "react-native";
+import { Share } from "react-native";
 
-import { EntryRow } from "@/catalog/EntryRow";
-import { CELL } from "@/catalog/grid";
-import { Hairline } from "@/catalog/Hairline";
+import { CardChoiceRow } from "@/catalog/CardChoiceRow";
+import { CatalogLine } from "@/catalog/CatalogLine";
 import { LibraryStore } from "@/library/LibraryStore";
 
 import type { NamedPlaylist } from "@/library/PlaylistSheets";
@@ -261,17 +260,12 @@ function ShareMenu({
   const flow = useOverlayFlow();
   return (
     <>
-      <Text
-        accessibilityRole="header"
-        className="font-sans text-body font-medium text-foreground"
-        style={{ paddingBottom: CELL * 1.5 }}
-      >
+      <CatalogLine header className="mb-1">
         {strings.share.share}
-      </Text>
-      <Hairline />
+      </CatalogLine>
       <CardEntries>
         {services.map((service, index) => (
-          <EntryRow
+          <CardChoiceRow
             key={service}
             label={PLAYLIST_SHARE_LABELS[service]}
             divider={entryDivider(index, services.length, flow)}

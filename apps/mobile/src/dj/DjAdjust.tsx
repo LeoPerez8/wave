@@ -4,15 +4,20 @@ import {
   djAdjustGroups,
   djAdjustSheetHeight,
   djAdjustSheetSwipeCloses,
+  djAdjustSliders,
   djFilterOn,
   djToggleFilter,
   djToggleMood,
+  sliderStep,
   withOpacity,
   type DjAdjustGroup,
   type DjSettings,
+  MOTION_MS,
+  type SliderRange,
+  fullRadius,
 } from "@wave/core";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, {
   Easing,
@@ -28,11 +33,12 @@ import { scheduleOnRN } from "react-native-worklets";
 import { CELL } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { BACKDROP } from "@/chrome/chrome";
+import { SettingsSlider } from "@/components/SettingsSlider";
+import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { Glass } from "@/glass/Glass";
 import { useLocalisation } from "@/localisation/localisation";
 import { Press } from "@/motion/Press";
-import { TAP_ANIMATION_MS } from "@/motion/timing";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 /** The sheet's corners, in dp. */
@@ -52,6 +58,9 @@ const HANDLE = { width: CELL * 4.5, height: CELL / 2 } as const;
 
 /** An option's text and its 2dp underline, a touch target tall. */
 const OPTION = { paddingTop: CELL * 1.75, paddingBottom: CELL * 1.5, underline: 2 } as const;
+
+/** Each of the Magic Queue's controls: five steps, from its left end to its right one. */
+const STEPS: SliderRange = { min: 1, max: 5, step: 1 };
 
 /** Ease-out exponential: fast to respond, quiet to settle. */
 const EASE = Easing.out(Easing.exp);
@@ -78,7 +87,7 @@ export const useDjAdjustSheet = (open: boolean): DjAdjustSheetState => {
     if (!shown) return;
     const gone = () => setShown(false);
     progress.set(
-      withTiming(open ? 1 : 0, { duration: TAP_ANIMATION_MS, easing: EASE }, (finished) => {
+      withTiming(open ? 1 : 0, { duration: MOTION_MS.tap, easing: EASE }, (finished) => {
         if (finished && !open) scheduleOnRN(gone);
       }),
     );
@@ -134,7 +143,9 @@ function OptionGroup({
 }) {
   return (
     <View style={{ paddingTop: CELL * 2.5 }}>
-      <Text className="font-sans text-footnote font-medium text-secondary">{group.name}</Text>
+      <Text variant="footnote" weight={500} tone="secondary">
+        {group.name}
+      </Text>
       <View
         accessibilityRole="radiogroup"
         accessibilityLabel={group.name}
@@ -161,15 +172,17 @@ function OptionGroup({
             }}
           >
             <Text
+              variant="subheadline"
+              weight={option.selected ? 500 : 400}
+              tone={option.selected ? "accent" : "secondary"}
               numberOfLines={1}
-              className={`font-sans text-subheadline ${option.selected ? "font-medium text-accent" : "text-secondary"}`}
             >
               {option.label}
             </Text>
           </Press>
         ))}
       </View>
-      <Text className="font-sans text-footnote text-secondary" style={{ paddingTop: CELL }}>
+      <Text variant="footnote" tone="secondary" style={{ paddingTop: CELL }}>
         {group.note}
       </Text>
     </View>
@@ -180,10 +193,7 @@ function OptionGroup({
 function PillGroup({ name, children }: { name: string; children: ReactNode }) {
   return (
     <View style={{ paddingTop: CELL * 2.5 }}>
-      <Text
-        accessibilityRole="header"
-        className="font-sans text-footnote font-medium text-secondary"
-      >
+      <Text accessibilityRole="header" variant="footnote" weight={500} tone="secondary">
         {name}
       </Text>
       <View className="flex-row flex-wrap" style={{ gap: CELL, paddingTop: CELL * 1.5 }}>
@@ -197,10 +207,11 @@ function PillGroup({ name, children }: { name: string; children: ReactNode }) {
  * DJ's Adjust sheet (docs/spec.md, DJ, Adjust): how the queue Play starts
  * should behave, over the grid it changes. A glass sheet a cell clear of the
  * screen's edges, with 32dp corners and a grab handle: the "Adjust" title,
- * Artist variety and Music discovery as three options each (Core's
- * `djAdjustGroups`) with their notes, the Filters pills (Trending and
- * Lesser-known songs one at a time, Core's `djToggleFilter`, and New
- * releases), the Mood pills, and at its bottom [children], the Play pill.
+ * Artist variety as three options (Core's `djAdjustGroups`) with its note,
+ * the Magic Queue's three 5-step controls drawn as the recommendations card
+ * draws them (New music, Genre faithfulness and Popularity, Core's
+ * `djAdjustSliders`), the New releases pill, the Mood pills, and at its
+ * bottom [children], Play.
  * A choice applies at once; while [disabled] (the first batch is read) none
  * can change. Its content scrolls past about 85% of the screen
  * (`djAdjustSheetHeight`). A swipe down on the handle closes it
@@ -236,7 +247,7 @@ export function DjAdjustSheet({
   }, [open, offsetY]);
 
   const endDrag = (translationY: number, velocityY: number, canceled: boolean): void => {
-    const settle = { duration: TAP_ANIMATION_MS, easing: EASE };
+    const settle = { duration: MOTION_MS.tap, easing: EASE };
     if (
       canceled ||
       !djAdjustSheetSwipeCloses({ translationY, velocityY, height: height.current })
@@ -315,7 +326,10 @@ export function DjAdjustSheet({
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
         >
-          <View className="bg-tertiary" style={{ ...HANDLE, borderRadius: HANDLE.height / 2 }} />
+          <View
+            className="bg-tertiary"
+            style={{ ...HANDLE, borderRadius: fullRadius(HANDLE.width, HANDLE.height) }}
+          />
         </View>
       </GestureDetector>
       <ScrollView
@@ -323,15 +337,29 @@ export function DjAdjustSheet({
         contentContainerStyle={{ paddingHorizontal: CELL * 3 }}
         keyboardShouldPersistTaps="handled"
       >
-        <Text
-          accessibilityRole="header"
-          className="font-sans text-title2 font-normal text-foreground"
-        >
+        <Text accessibilityRole="header" variant="title2">
           {strings.dj.adjust}
         </Text>
         {djAdjustGroups(settings, strings).map((group) => (
           <OptionGroup key={group.key} group={group} disabled={disabled} onChange={onChange} />
         ))}
+        <View style={{ paddingTop: CELL * 2 }}>
+          {djAdjustSliders(settings, strings).map((slider) => (
+            <SettingsSlider
+              key={slider.key}
+              compact
+              label={slider.name}
+              value={slider.value}
+              range={STEPS}
+              disabled={disabled}
+              format={(value) => slider.label(sliderStep(value))}
+              onChange={(value) => {
+                const step = sliderStep(value);
+                if (step !== slider.value) onChange(slider.with(step));
+              }}
+            />
+          ))}
+        </View>
         <PillGroup name={strings.dj.filters}>{DJ_FILTERS.map(pill)}</PillGroup>
         <PillGroup name={strings.dj.mood}>
           {DJ_MOOD_FILTERS.map((mood) => {

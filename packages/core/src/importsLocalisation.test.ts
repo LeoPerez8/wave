@@ -150,10 +150,10 @@ describe("From YT Music and From Spotify in Portuguese", () => {
       undefined,
       PT,
     );
-    assert.equal(picker.rows[0]?.title, "Músicas Curtidas");
+    assert.equal(picker.rows[0]?.title, "Músicas curtidas");
     assert.equal(picker.rows[0]?.line, "Nenhuma música");
     const spotify = spotifyLibraryPicker([], undefined, PT);
-    assert.equal(spotify.rows[0]?.title, "Músicas Curtidas");
+    assert.equal(spotify.rows[0]?.title, "Músicas curtidas");
   });
 
   test("a library that wasn't read says why", () => {
@@ -179,7 +179,7 @@ describe("playlists from files in Portuguese", () => {
       message:
         "Você já tem uma playlist chamada Road Trip. Substitua as músicas dela pelas importadas ou mantenha as duas playlists.",
       action: { label: "Substituir", destructive: true },
-      dismissLabel: "Manter as Duas",
+      dismissLabel: "Manter as duas",
     });
   });
 
@@ -205,7 +205,7 @@ describe("playlists from files in Portuguese", () => {
         sections: [
           {
             heading: "Road Trip",
-            detail: "Substituída · 1 música · 2 fora da sua biblioteca",
+            detail: "Substituída · 1 música · 2 fora da sua Biblioteca",
             missing: ["a.mp3", "b.mp3"],
           },
           { heading: "x.m3u", detail: "Ela não lista nenhuma música", missing: [] },

@@ -1,5 +1,7 @@
 import { cancelGroupDownloadsAlert } from "@wave/core";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+
+import { Text } from "@/components/Text";
 
 import { CELL } from "@/catalog/grid";
 import { TextButton } from "@/components/TextButton";
@@ -44,13 +46,13 @@ export function DownloadGroupControls({ group }: { group: string }) {
     <View className="flex-row items-center" style={{ gap: CELL * 3 }}>
       {!pause.all && (
         <TextButton
-          variant="plain"
+          motion="none"
           label={paused ? run.resumeGroup : run.pauseGroup}
           onPress={() => toggleDownloadGroup(group, paused)}
         />
       )}
       <TextButton
-        variant="plain"
+        motion="none"
         tone="destructive"
         label={run.cancelGroup}
         onPress={() => void cancelDownloadGroup(group)}
@@ -71,10 +73,7 @@ export function DownloadProgressLine({
   if (progress === null) return null;
   return (
     <>
-      <Text
-        className="font-sans text-footnote text-accent"
-        style={{ fontVariant: ["tabular-nums"] }}
-      >
+      <Text variant="footnote" tone="accent" tabular>
         {progress}
       </Text>
       {group !== null && <DownloadGroupControls group={group} />}

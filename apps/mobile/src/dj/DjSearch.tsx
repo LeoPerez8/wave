@@ -6,17 +6,16 @@ import {
   ytSectionView,
   type DjState,
   type DjTile,
-  type YtArtistAlbum,
   type YtArtistCandidate,
 } from "@wave/core";
 import { useDeferredValue, useMemo, useState } from "react";
-import { Keyboard, ScrollView, Text, View } from "react-native";
+import { Keyboard, ScrollView, View } from "react-native";
 
-import { AlbumCardRow } from "@/catalog/cards/AlbumCard";
 import { ArtistCardRow } from "@/catalog/cards/ArtistCard";
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL, grid } from "@/catalog/grid";
 import { TrackSkeletons } from "@/catalog/Skeletons";
+import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
 import { SearchField } from "@/search/SearchField";
 import { useSearchIndex } from "@/search/searchIndex";
@@ -24,18 +23,17 @@ import { useYtMusicSection, type YtSearchScope } from "@/search/ytMusicSearch";
 
 import { djSearchResults, type DjSearchResult } from "./djSearchResults";
 
-/** The most Library results of one kind the search lists. */
+/** The most Library artists the search lists. */
 const LIBRARY_LIMIT = 20;
 
-/** DJ asks YouTube Music for artists and albums as the owner types, while the phone is online. */
-const SCOPE: YtSearchScope = { artistsAndAlbums: true };
+/** DJ asks YouTube Music for artists as the owner types, while the phone is online. */
+const SCOPE: YtSearchScope = { artistsOnly: true };
 
 const NO_YT_ARTISTS: readonly YtArtistCandidate[] = [];
-const NO_YT_ALBUMS: readonly YtArtistAlbum[] = [];
 
 /**
  * The search in DJ's grid (docs/spec.md, DJ): the Search tab's Library index
- * and YouTube Music search, limited to artists and albums. Results follow
+ * and YouTube Music search, limited to artists. Results follow
  * the field as it's typed in, the Library's at once and YouTube Music's once
  * typing pauses (never offline or with YouTube Music off), even while the
  * Library's index loads. A tap on a result hands its tile to [onPick], which
@@ -58,7 +56,7 @@ export function DjSearch({
     () =>
       library?.index.search(deferredQuery, {
         limit: LIBRARY_LIMIT,
-        skip: (hit) => hit.kind !== "artist" && hit.kind !== "album",
+        skip: (hit) => hit.kind !== "artist",
       }) ?? null,
     [library, deferredQuery],
   );
@@ -75,9 +73,9 @@ export function DjSearch({
         ? null
         : {
             artists: hits.flatMap((hit) => (hit.kind === "artist" ? [hit.artist] : [])),
-            albums: hits.flatMap((hit) => (hit.kind === "album" ? [hit.album] : [])),
+            albums: [],
           },
-      { artists: yt?.artists ?? NO_YT_ARTISTS, albums: yt?.albums ?? NO_YT_ALBUMS },
+      { artists: yt?.artists ?? NO_YT_ARTISTS, albums: [] },
     );
   }, [found, yt]);
   const addable = (tile: DjTile): boolean => state === undefined || djSelectable(state, tile.key);
@@ -108,7 +106,8 @@ export function DjSearch({
         {full && (
           <Text
             accessibilityLiveRegion="polite"
-            className="font-sans text-footnote text-secondary"
+            variant="footnote"
+            tone="secondary"
             style={{ paddingTop: CELL * 2 }}
           >
             {strings.dj.searchFull(DJ_MAX_SELECTED)}
@@ -117,7 +116,8 @@ export function DjSearch({
         {typed && library === null && (
           <Text
             accessibilityLiveRegion="polite"
-            className="font-sans text-subheadline text-secondary"
+            variant="subheadline"
+            tone="secondary"
             style={{ paddingTop: CELL * 3 }}
           >
             {strings.playbackText.gettingYourLibraryReadyToSearch}
@@ -127,13 +127,9 @@ export function DjSearch({
           const enabled = addable(tile);
           return (
             <View key={tile.key}>
-              {results[at - 1]?.tile.kind !== tile.kind && (
+              {at === 0 && (
                 <View className="justify-end" style={{ height: CELL * 6, paddingBottom: CELL }}>
-                  <CatalogLine>
-                    {tile.kind === "album"
-                      ? strings.playbackText.albums
-                      : strings.playbackText.artists}
-                  </CatalogLine>
+                  <CatalogLine>{strings.playbackText.artists}</CatalogLine>
                 </View>
               )}
               <View
@@ -141,20 +137,11 @@ export function DjSearch({
                 pointerEvents={enabled ? "auto" : "none"}
                 accessibilityState={{ disabled: !enabled }}
               >
-                {tile.kind === "album" ? (
-                  <AlbumCardRow
-                    title={tile.name}
-                    artist={tile.artist}
-                    artworkUri={tile.cover ?? undefined}
-                    onPress={() => pick(tile)}
-                  />
-                ) : (
-                  <ArtistCardRow
-                    name={tile.name}
-                    artist={image ?? { name: tile.name, thumbPath: null, artworkPath: null }}
-                    onPress={() => pick(tile)}
-                  />
-                )}
+                <ArtistCardRow
+                  name={tile.name}
+                  artist={image ?? { name: tile.name, thumbPath: null, artworkPath: null }}
+                  onPress={() => pick(tile)}
+                />
               </View>
             </View>
           );
@@ -169,7 +156,8 @@ export function DjSearch({
           !loading && (
             <Text
               accessibilityLiveRegion="polite"
-              className="font-sans text-subheadline text-secondary"
+              variant="subheadline"
+              tone="secondary"
               style={{ paddingTop: CELL * 3 }}
             >
               {strings.dj.searchNoMatches}

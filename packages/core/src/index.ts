@@ -528,6 +528,7 @@ export {
   recapId,
   recapSlides,
   recapStoryBackground,
+  recapTileLines,
   recapTitle,
   recapToAnnounce,
   recapWeekdayLabel,
@@ -556,6 +557,8 @@ export {
   startHomeRecap,
   storedKnownRecaps,
 } from "./homeRecap.ts";
+export { homeMenu } from "./homeMenu.ts";
+export type { HomeMenuEntry, HomeMenuId } from "./homeMenu.ts";
 export type { HomeRecap, HomeRecapInput } from "./homeRecap.ts";
 export {
   AUTO_ROOT,
@@ -628,9 +631,11 @@ export { createDeveloperTitleTaps } from "./developerSettings.ts";
 export {
   LAYOUT_PAGES,
   SETTINGS_PAGES,
+  aboutWavePages,
   accountsSummary,
   dislikedSongsSummary,
   downloadsSummary,
+  settingsGroups,
   visibleSettingsPages,
 } from "./settingsPages.ts";
 export type {
@@ -638,6 +643,8 @@ export type {
   LayoutPageEntry,
   SettingsPage,
   SettingsPageEntry,
+  SettingsGroup,
+  SettingsGroupEntry,
   SettingsIcon,
 } from "./settingsPages.ts";
 export {
@@ -704,6 +711,7 @@ export {
   themeContrastIssues,
   RECAP_COLOURS,
   RECAP_INK,
+  SWITCH_COLOURS,
 } from "./theme.ts";
 export { createThemeColourBook, THEME_COLOUR_NAMES } from "./themeColourBook.ts";
 export type { ThemeColourBook } from "./themeColourBook.ts";
@@ -795,6 +803,11 @@ export {
   storedBounceAmount,
 } from "./bounce.ts";
 export type { BounceSpring, SpringShape } from "./bounce.ts";
+export { DISABLED_COVER_OPACITY, disabledTone } from "./disabledTone.ts";
+export type { DisabledPart } from "./disabledTone.ts";
+export { ICON } from "./icons.ts";
+export type { IconRole } from "./icons.ts";
+export { MOTION_MS, SPRINGS } from "./motion.ts";
 export type { SliderRange } from "./slider.ts";
 export { LONG_PRESS_DELAY, readLongPressDelay, snapLongPressDelay } from "./longPress.ts";
 export {
@@ -925,6 +938,8 @@ export type {
   ArtistLink,
   ItemAction,
   ItemActionEntry,
+  SongEditAction,
+  SongEditEntry,
   LibraryArtistRef,
   StreamedArtists,
   YtSongActionEntry,
@@ -932,7 +947,7 @@ export type {
   YtSongMenuEntry,
   ItemKind,
 } from "./itemActions.ts";
-export { concentricRadius } from "./corners.ts";
+export { RADIUS, concentricRadius, fullRadius, largeCoverRadius } from "./corners.ts";
 export type { InsetSquare } from "./corners.ts";
 export { LOGO_WAVES, logoIconPaths, logoWaveY } from "./logo.ts";
 export type { LogoIconBox, LogoIconPaths, LogoWave } from "./logo.ts";
@@ -2186,7 +2201,9 @@ export {
   HOME_SECTIONS,
   editHomeArrangement,
   hiddenHomeSections,
+  homeIndexEntries,
   homeItems,
+  homeSectionForm,
   homeSectionTitle,
   parseHomeArrangement,
   storedHomeArrangement,
@@ -2197,8 +2214,10 @@ export type { HomeCardShape, HomeCardShown } from "./oneSongAlbums.ts";
 export type {
   HomeArrangement,
   HomeArrangementEdit,
+  HomeIndexEntry,
   HomeItem,
   HomeSection,
+  HomeSectionForm,
   HomeSectionId,
 } from "./homeSections.ts";
 export {
@@ -3480,6 +3499,8 @@ export {
   playlistSongSortLabelFor,
 } from "./playlistSongSort.ts";
 export type { PlaylistSongSort, PlaylistSortableSong } from "./playlistSongSort.ts";
+export { playlistStatusLine } from "./playlistStatusLine.ts";
+export type { PlaylistStatusLine, PlaylistStatusLineCandidates } from "./playlistStatusLine.ts";
 
 export {
   SYNCED_VALUE_MAX,
@@ -3663,6 +3684,7 @@ export {
   djGrid,
   djGridCandidates,
   djGridCandidatesSteps,
+  djClearSelection,
   djGridLoadMore,
   djGridPage,
   djGridRefresh,
@@ -3677,16 +3699,27 @@ export {
 } from "./dj.ts";
 export {
   DEFAULT_DJ_SETTINGS,
-  DJ_DISCOVERIES,
   DJ_VARIETIES,
   djMixSliders,
   djNewMusicShare,
   parseDjSettings,
   storedDjSettings,
 } from "./djSettings.ts";
-export type { DjDiscovery, DjPopularity, DjSettings, DjVariety } from "./djSettings.ts";
-export { djAdjustGroups, djAdjustSheetHeight, djAdjustSheetSwipeCloses } from "./djAdjust.ts";
-export type { DjAdjustGroup, DjAdjustOption, DjAdjustSheetSwipe } from "./djAdjust.ts";
+export type { DjSettings, DjVariety } from "./djSettings.ts";
+export {
+  djAdjustGroups,
+  djAdjustSheetHeight,
+  djAdjustSheetSwipeCloses,
+  djAdjustSliders,
+} from "./djAdjust.ts";
+export type {
+  DjAdjustGroup,
+  DjAdjustOption,
+  DjAdjustSheetSwipe,
+  DjAdjustSlider,
+} from "./djAdjust.ts";
+export { DJ_ROUND_NEIGHBOURS, djRoundTurns } from "./djRounds.ts";
+export type { DjBatchTurns, DjRound, DjTurn } from "./djRounds.ts";
 export {
   DJ_FIRST_UNKNOWN_WAIT_MS,
   djFirstRadioSong,
@@ -3778,7 +3811,7 @@ export { djAlbumTile, djTileArtist } from "./dj.ts";
 export type { DjAlbum, DjAlbumTile, DjGenreTile } from "./dj.ts";
 export type { DjCell, DjPageRead, DjRow, DjSavedPage } from "./dj.ts";
 export { djSearchTiles } from "./djSearch.ts";
-export { djSeedFull, djSessionWithAlbumSongs } from "./dj.ts";
+export { djSeedFull } from "./dj.ts";
 export type { DjSearchFound } from "./djSearch.ts";
 
 export {

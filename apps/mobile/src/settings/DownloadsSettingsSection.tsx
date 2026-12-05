@@ -1,7 +1,8 @@
+import { SECTION_GAP, SettingsNote, SettingsSectionHeading } from "@/settings/SettingsPage";
 import { qualityDirection, type QualityDirection } from "@wave/core";
 import * as Effect from "effect/Effect";
 import { useEffect, useState } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { Hairline } from "@/catalog/Hairline";
 import { SettingsSwitch } from "@/components/SettingsSwitch";
@@ -104,7 +105,7 @@ export function DownloadsSettingsSection() {
 
   return (
     <View>
-      <Hairline />
+      <SettingsSectionHeading>{strings.settings.downloadSourceHead}</SettingsSectionHeading>
       <SettingsSwitch
         label={strings.settings.downloadInBestQuality}
         value={asked ?? session.status !== "off"}
@@ -119,17 +120,8 @@ export function DownloadsSettingsSection() {
           onPress={() => offer(replacement.direction)}
         />
       )}
-      <Text className="mt-2 font-sans text-footnote text-secondary">
-        {strings.settings.bestQualityIsMP3320KbpsFrom}
-      </Text>
-      {message !== null && (
-        <Text
-          accessibilityLiveRegion="polite"
-          className="mt-2 font-sans text-footnote text-secondary"
-        >
-          {message}
-        </Text>
-      )}
+      <SettingsNote>{strings.settings.bestQualityIsMP3320KbpsFrom}</SettingsNote>
+      {message !== null && <SettingsNote accessibilityLiveRegion="polite">{message}</SettingsNote>}
       <WifiOnlySwitch />
     </View>
   );
@@ -143,17 +135,15 @@ function WifiOnlySwitch() {
   const { strings } = useLocalisation();
   const on = useDownloadWifiOnly();
   return (
-    <View className="mt-4">
-      <Hairline />
+    <View style={{ marginTop: SECTION_GAP }}>
+      <SettingsSectionHeading>{strings.settings.downloadNetworkHead}</SettingsSectionHeading>
       <SettingsSwitch
         label={strings.settings.downloadOnlyOnWifi}
         value={on}
         onValueChange={setDownloadWifiOnly}
       />
       <Hairline />
-      <Text className="mt-2 font-sans text-footnote text-secondary">
-        {strings.settings.downloadOnlyOnWifiFootnote}
-      </Text>
+      <SettingsNote>{strings.settings.downloadOnlyOnWifiFootnote}</SettingsNote>
     </View>
   );
 }

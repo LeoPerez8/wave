@@ -3297,7 +3297,7 @@ test("Copy Link puts a song's share link on the clipboard, and pasted text that 
         kind: "copied",
         message: "Link copiado",
       });
-      assert.equal(await wave.playlists.newName(), "Nova Playlist");
+      assert.equal(await wave.playlists.newName(), "Nova playlist");
     } finally {
       await runtime.dispose();
     }

@@ -1,9 +1,11 @@
+import { RADIUS } from "@wave/core";
 import { useLocalisation } from "@/localisation/localisation";
 import type { ReactNode } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { Artwork } from "@/catalog/Artwork";
 import { CELL, grid } from "@/catalog/grid";
+import { Text } from "@/components/Text";
 import { Press } from "@/motion/Press";
 import type { PlaybackState } from "@/playback/Player";
 
@@ -32,12 +34,12 @@ export function TrackHeader({
         className="min-w-0 flex-1 flex-row items-center"
         style={{ gap: CELL * 1.5 }}
       >
-        <Artwork uri={item.artworkUri ?? undefined} size={grid.row} />
+        <Artwork uri={item.artworkUri ?? undefined} size={grid.row} radius={RADIUS.row} />
         <View className="flex-1">
-          <Text numberOfLines={1} className="font-sans text-body font-medium text-foreground">
+          <Text numberOfLines={1} variant="body" weight={500}>
             {item.title ?? strings.playbackText.unknownTitle}
           </Text>
-          <Text numberOfLines={1} className="font-sans text-body text-secondary">
+          <Text numberOfLines={1} variant="body" tone="secondary">
             {item.artist ?? strings.playbackText.unknownArtist}
           </Text>
         </View>

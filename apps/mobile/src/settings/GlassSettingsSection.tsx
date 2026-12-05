@@ -1,3 +1,5 @@
+import { SettingsActionRow, SettingsSectionHeading } from "@/settings/SettingsPage";
+import { Text } from "@/components/Text";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import {
   fullGlassNotice,
@@ -7,13 +9,11 @@ import {
   isDefaultGlassSettings,
   type GlassLevelSetting,
 } from "@wave/core";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
-import { CatalogLine } from "@/catalog/CatalogLine";
 import { Hairline } from "@/catalog/Hairline";
 import { SettingsSlider } from "@/components/SettingsSlider";
 import { SettingsSwitch } from "@/components/SettingsSwitch";
-import { TextButton } from "@/components/TextButton";
 import { setFullGlass, usePhoneEffectsSession } from "@/glass/phoneEffects";
 import { confirmAction } from "@/overlay/alert";
 
@@ -63,7 +63,7 @@ const changeFullGlass = async (on: boolean): Promise<void> => {
 };
 
 /**
- * Settings › Appearance › Glass: tunes the glass of the tab bar, mini player,
+ * Settings › Touch and motion › Glass: tunes the glass of the tab bar, mini player,
  * menus and dialogs. On a phone Wave judged weak (#1538) it first says why the
  * glass is the plain surface, and since when, over the Full glass switch; while
  * that's off the sample is the plain surface and the sliders are dimmed; while
@@ -77,17 +77,21 @@ export function GlassSettingsSection() {
 
   return (
     <View>
-      <CatalogLine className="mb-2">{strings.settings.glass}</CatalogLine>
+      <SettingsSectionHeading>{strings.settings.glass}</SettingsSectionHeading>
       {notice === null ? null : (
         <View className="mb-3">
-          <Text className="font-sans text-subheadline text-secondary">{notice.text}</Text>
+          <Text variant="subheadline" tone="secondary">
+            {notice.text}
+          </Text>
           <SettingsSwitch
             label={strings.settings.fullGlass.label}
             value={notice.on}
             onValueChange={(on) => void changeFullGlass(on)}
           />
           {notice.tabSwitchNote === null ? null : (
-            <Text className="font-sans text-footnote text-secondary">{notice.tabSwitchNote}</Text>
+            <Text variant="footnote" tone="secondary">
+              {notice.tabSwitchNote}
+            </Text>
           )}
         </View>
       )}
@@ -127,16 +131,13 @@ export function GlassSettingsSection() {
         format={(value) => (value === 0 ? strings.settings.off : percent(value))}
       />
       <Hairline />
-      <Text className="mt-2 font-sans text-footnote text-secondary">
-        {strings.settings.howTheTabBarMiniPlayerMenus}
-      </Text>
-      <View className="mt-4 items-start">
-        <TextButton
-          label={strings.settings.resetToDefaults}
-          disabled={isDefaultGlassSettings(glass)}
-          onPress={resetGlassSettings}
-        />
-      </View>
+      <SettingsActionRow
+        label={strings.settings.resetToDefaults}
+        leadingHairline={false}
+        disabled={isDefaultGlassSettings(glass)}
+        onPress={resetGlassSettings}
+        note={strings.settings.howTheTabBarMiniPlayerMenus}
+      />
     </View>
   );
 }

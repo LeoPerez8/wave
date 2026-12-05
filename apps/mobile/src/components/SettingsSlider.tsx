@@ -1,7 +1,7 @@
 import { sliderFraction, sliderValueAt, stepSlider, type SliderRange } from "@wave/core";
 import * as Haptics from "expo-haptics";
 import { useEffect, useRef } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 import {
   GestureDetector,
   useExclusiveGestures,
@@ -12,6 +12,9 @@ import { useSharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
 import { grid } from "@/catalog/grid";
+import { DISABLED_MARK } from "@/theme/disabled";
+
+import { SettingsRow } from "./SettingsRow";
 
 type Props = {
   label: string;
@@ -122,21 +125,9 @@ export function SettingsSlider({
         if (disabled) return;
         onChange(stepSlider(value, event.nativeEvent.actionName === "increment" ? 1 : -1, range));
       }}
-      className={`${compact ? "pt-2" : "pb-1 pt-3"}${disabled ? " opacity-45" : ""}`}
+      className={compact ? "pt-2" : "pb-1 pt-3"}
     >
-      <View className="flex-row flex-wrap items-baseline justify-between gap-x-2">
-        <Text
-          className={`max-w-full font-sans font-normal text-foreground ${compact ? "text-body" : "text-title3"}`}
-        >
-          {label}
-        </Text>
-        <Text
-          className="max-w-full font-sans text-body font-medium text-secondary"
-          style={{ fontVariant: ["tabular-nums"] }}
-        >
-          {text}
-        </Text>
-      </View>
+      <SettingsRow label={label} value={text} dimmed={disabled} compact={compact} />
       <GestureDetector gesture={gesture}>
         <View
           onLayout={(event) => {
@@ -150,13 +141,13 @@ export function SettingsSlider({
             style={{ height: TRACK, marginHorizontal: THUMB / 2 }}
           >
             <View
-              className="rounded-full bg-accent"
+              className={`rounded-full ${disabled ? DISABLED_MARK : "bg-accent"}`}
               style={{ height: TRACK, width: `${fraction * 100}%` }}
             />
           </View>
           <View
             pointerEvents="none"
-            className="absolute rounded-full bg-accent"
+            className={`absolute rounded-full ${disabled ? DISABLED_MARK : "bg-accent"}`}
             style={{
               width: THUMB,
               height: THUMB,

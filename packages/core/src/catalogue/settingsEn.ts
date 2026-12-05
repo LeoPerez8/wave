@@ -11,6 +11,7 @@ export const settingsEn = {
   pages: {
     library: "Library",
     appearance: "Appearance",
+    touchAndMotion: "Touch and motion",
     layout: "Layout",
     swipeActions: "Swipe actions",
     playback: "Playback",
@@ -22,7 +23,10 @@ export const settingsEn = {
     accounts: "Accounts",
     developer: "Developer",
     versionHistory: "Version History",
+    about: "About Wave",
   },
+  /** The catalog lines over Settings' groups. */
+  groups: { listening: "Listening", appearance: "Appearance", account: "Account" },
   /** Settings › Layout's head over its editor rows (not "Pages": the tab bar isn't one). */
   layoutCustomizeHead: "Customize",
   /** Settings › Layout's editor rows, by `LayoutPage` id. */
@@ -33,6 +37,31 @@ export const settingsEn = {
     tabBar: "Tab bar",
     nowPlaying: "Now Playing",
   },
+  layoutPageSummaries: {
+    home: "Sections and order",
+    library: "Sections and order",
+    playlists: "Sections and order",
+    tabBar: "Buttons and order",
+    nowPlaying: "Buttons and order",
+  },
+  layoutSearchHead: "Search",
+  appearancePagesHead: "Pages",
+  ytMusicAccountHead: "Account",
+  followSuggestionsHead: "Suggestions",
+  followedArtistsListHead: "Following",
+  followSettingsHead: "Follow settings",
+  fixWholeLibraryHead: "Fix whole library",
+  clearPhotosHead: "Clear photos",
+  exportHead: "Export",
+  missingSongsHead: "Missing songs",
+  playbackTransitionsHead: "Transitions",
+  playbackSongFiltersHead: "Song filters",
+  playbackVolumeHead: "Volume",
+  playbackQueueHead: "Queue",
+  developerLogsHead: "Logs",
+  developerDiagnosticsHead: "Diagnostics",
+  downloadSourceHead: "Download source",
+  downloadNetworkHead: "Network",
   /** Settings › Appearance › Appearance, by `Appearance` id. */
   appearances: { system: "System", light: "Light", dark: "Dark" },
   /** The theme swatches' names, by swatch id (`white` is Default, the white or text-colour ink). */
@@ -190,8 +219,8 @@ export const settingsEn = {
     slowsTabSwitches: "On this phone, Full glass slows tab switches.",
   },
   howTheTabBarMiniPlayerMenus:
-    "How the tab bar, mini player, menus and dialogs show what's behind them. Blur softens it, refraction bends it at the edges (off leaves blur, tint and rim), tint lays the surface colour over it so text stays legible, and the rim is the bright edge (off removes it). The sample shows each change; the app's glass takes it once you leave Appearance.",
-  resetToDefaults: "Reset to defaults",
+    "How the tab bar, mini player, menus and dialogs show what's behind them. Blur softens it, refraction bends it at the edges (off leaves blur, tint and rim), tint lays the surface colour over it so text stays legible, and the rim is the bright edge (off removes it). The sample shows each change; the app's glass takes it once you leave Touch and motion.",
+  resetToDefaults: "Restore Defaults",
   sampleSong: "Sample song",
   sampleSongRow: "Sample song row",
   retryAll: "Retry All",
@@ -225,6 +254,8 @@ export const settingsEn = {
   waveLooksUpAPhotoOfEach:
     "Wave looks up a photo of each artist on Deezer, which means sending artist names to it, and keeps the photos on your phone. Off, artists show their album artwork and Wave makes no requests.",
   clearArtistPhotosText: "Clear artist photos",
+  clearArtistPhotosNote:
+    "Remove the photos Wave downloaded. Artists show their album artwork until photos are downloaded again.",
   swipeLeft: "Swipe left",
   swipeRight: "Swipe right",
   removeTakesASongOutOfThe:
@@ -266,7 +297,6 @@ export const settingsEn = {
   slotInFooter: "In the footer",
   slotBesidePrevious: "Beside Previous",
   slotBesideNext: "Beside Next",
-  resetToDefault: "Reset to Default",
   aButtonAnotherSlotHoldsSwapsPlaces: "A button another slot holds swaps places with this slot's.",
   signIn: "Sign In",
   /** The hint of a signed-out invitation's button (Genius About, shows): it opens Settings › Accounts. */
@@ -304,6 +334,8 @@ export const settingsEn = {
   fixSongInTheMenuOfA:
     "Fix Song, in the menu of a song missing lyrics, a genre, a year, a track number or an explicit flag, looks up only what it lacks: its lyrics on LRCLIB, and its album's genre, year and track number and whether it's explicit on Deezer, which means sending them its title, artist, album and length. It writes what it finds into the file and never replaces what's there. Off, Wave makes no lookups.",
   fixSongsInTheWholeLibrary: "Fix songs in the whole Library",
+  fixSongsInTheWholeLibraryNote:
+    "Look up lyrics and genre for each song in your Library. You can cancel while it runs.",
   couldntSignIn: "Couldn't sign in",
   demoItemItOnlyClosesTheMenu: "Demo item. It only closes the menu.",
   sampleMenu: "Sample menu",
@@ -365,6 +397,7 @@ export const settingsEn = {
   songLinksNone:
     "Off: links open in their own app or the browser. Tap to turn them on in Android's Open by default page.",
   offerCopiedLinks: "Offer copied links",
+  copiedLinksHead: "Copied links",
   offerCopiedLinksLine:
     "When you come back to Wave with a song link copied, it asks whether to open it.",
   wavePicksUpNewChangedAndRemoved:
@@ -465,6 +498,30 @@ export const settingsEn = {
   removeDislikeOf: (title: string) => `Remove dislike, ${title}`,
   developerIsOn: "Developer is on",
   developerHidden: "Developer hidden",
+  developer: {
+    exportLogs: "Export Logs",
+    couldntExportLogs: "Couldn't export the logs",
+    logsNote:
+      "Save what Wave noted on this phone to Downloads/Wave, or share it as a text file. It holds no passwords or sign-ins.",
+    hiddenTabs: "Hidden tabs",
+    appliesOnRestart: "Applies when Wave starts again.",
+    tabsNote:
+      "How Wave keeps the tabs you left, to compare them on this phone. Applies from the next start.",
+    tabScreens: {
+      default: { label: "Default", line: "As this phone's measured effects pick" },
+      freeze: { label: "Freeze", line: "Detached, display none, frozen" },
+      thaw: { label: "Thaw", line: "Detached, display none, not frozen" },
+      "keep-layout": { label: "Keep layout", line: "Detached, laid out, not frozen" },
+      attach: { label: "Attach", line: "In the window, display none" },
+      overlay: { label: "Overlay", line: "In the window, laid out, opacity 0" },
+      "home-overlay": { label: "Home overlay", line: "Home as Overlay, other tabs as Default" },
+      "ui-switch": { label: "UI switch", line: "Overlay; the tab bar switches Home and 2 tabs" },
+    },
+    crash: "Crash Wave (Kotlin)",
+    freezeJs: "Freeze the JS thread for 5 s",
+    debugNote:
+      "Debug builds only. The next export shows the crash, flagged at the next launch, or the freeze.",
+  },
   settings: "Settings",
   crossfade: "Crossfade",
   asASongEndsOnItsOwn:

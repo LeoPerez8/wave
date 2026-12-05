@@ -1,3 +1,4 @@
+import { largeCoverRadius } from "@wave/core";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import {
   LISTENING_WAVE,
@@ -7,11 +8,13 @@ import {
   type RecognizeCardAction,
   type RecognizeSource,
   type RecognizeMatch,
+  SPRINGS,
+  ICON,
 } from "@wave/core";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import IconStar from "@tabler/icons-react-native/IconStar";
 import IconStarFilled from "@tabler/icons-react-native/IconStarFilled";
-import { AppState, Linking, Text, View } from "react-native";
+import { AppState, Linking, View } from "react-native";
 import Animated, {
   ReduceMotion,
   useAnimatedStyle,
@@ -24,6 +27,8 @@ import { Artwork } from "@/catalog/Artwork";
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL } from "@/catalog/grid";
 import { IconButton } from "@/components/IconButton";
+import { SegmentedControl } from "@/components/SegmentedControl";
+import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { NativeWaveUnderline } from "@/glass/waveGlass";
 import type { SongRow } from "@wave/client";
@@ -40,7 +45,6 @@ import { useLoadedInLibrary } from "@/ytmusic/libraryFinder";
 import { cancelYtDownload, downloadYtSong, useYtDownloadStatus } from "@/ytmusic/YtDownloads";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import { openOverlay } from "@/overlay/overlay";
-import { STAR_POP } from "@/nowPlaying/CoverPress";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { resolveRecognitionSave } from "./resolveRecognitionSave";
@@ -309,49 +313,40 @@ function RecognizeCard({
     <>
       <View style={{ paddingTop: CELL, paddingBottom: CELL * 2, gap: CELL * 1.5 }}>
         <CatalogLine>{strings.playbackText.recognizeSong}</CatalogLine>
-        <View className="flex-row rounded-full bg-fill" accessibilityRole="radiogroup">
-          {(
+        <SegmentedControl
+          fill
+          label={strings.playbackText.recognizeSong}
+          selected={activeSource}
+          onSelect={pickSource}
+          segments={(
             [
               ["microphone", strings.playbackText.aroundMe],
               ["playback", strings.playbackText.thisPhone],
             ] as const
-          ).map(([pick, label]) => (
-            <TextButton
-              key={pick}
-              label={label}
-              variant="pill"
-              tone="secondary"
-              selected={activeSource === pick}
-              accessibilityRole="radio"
-              accessibilityLabel={label}
-              accessibilityState={{ checked: activeSource === pick }}
-              accessibilityHint={strings.playbackText.startsListeningAgainFromThisSource}
-              haptic="selection"
-              onPress={() => {
-                if (pick !== activeSource) pickSource(pick);
-              }}
-              className="flex-1 items-center"
-              labelProps={{ className: "font-sans text-subheadline font-semibold" }}
-            />
-          ))}
-        </View>
+          ).map(([id, label]) => ({
+            id,
+            label,
+            hint: strings.playbackText.startsListeningAgainFromThisSource,
+          }))}
+        />
         <View className="flex-row items-center" style={{ gap: CELL * 1.5 }}>
           {view.cover && (
-            <Artwork uri={view.coverUrl ?? undefined} size={COVER} radius={CELL / 2} />
+            <Artwork
+              uri={view.coverUrl ?? undefined}
+              size={COVER}
+              radius={largeCoverRadius(COVER)}
+            />
           )}
           <View className="flex-1" style={{ gap: CELL / 2 }}>
-            <Text
-              accessibilityLiveRegion="polite"
-              numberOfLines={2}
-              className="font-sans text-title3 font-normal text-foreground"
-            >
+            <Text accessibilityLiveRegion="polite" numberOfLines={2} variant="title3">
               {view.title}
             </Text>
             {view.lines.map((line) => (
               <Text
                 key={line}
                 numberOfLines={view.cover ? 1 : undefined}
-                className="font-sans text-subheadline text-secondary"
+                variant="subheadline"
+                tone="secondary"
               >
                 {line}
               </Text>
@@ -428,7 +423,7 @@ function RecognizedStar({
   const press = (): void => {
     if (!starred && !reduceMotion) {
       scale.set(STAR_POP_FROM);
-      scale.set(withSpring(1, { ...STAR_POP, reduceMotion: ReduceMotion.Never }));
+      scale.set(withSpring(1, { ...SPRINGS.pop, reduceMotion: ReduceMotion.Never }));
     }
     void starRecognized(song, !starred, "recognize").catch((error: unknown) =>
       showError(strings.playbackText.couldntUpdateTheSong, error),
@@ -449,9 +444,9 @@ function RecognizedStar({
       {(highlight) => (
         <Animated.View style={popStyle}>
           {starred ? (
-            <IconStarFilled size={24} color={highlight} />
+            <IconStarFilled size={ICON.button.size} color={highlight} />
           ) : (
-            <IconStar size={24} color={highlight} strokeWidth={1.5} />
+            <IconStar size={ICON.button.size} color={highlight} strokeWidth={ICON.button.stroke} />
           )}
         </Animated.View>
       )}

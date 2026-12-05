@@ -6,7 +6,10 @@ import {
   type TypedReleaseDateFields,
 } from "@wave/core";
 import { useState } from "react";
-import { Text, TextInput, View } from "react-native";
+import { TextInput, View } from "react-native";
+
+import { Text } from "@/components/Text";
+import { textStyle } from "@/components/textVariants";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL, grid } from "@/catalog/grid";
@@ -25,6 +28,9 @@ import { writeReleaseDateTag } from "./releaseDateTag";
 import { releaseSongDate, type ReleaseDateSong } from "./releaseSong";
 import { appRuntime } from "./runtime";
 import { setTypedReleaseDate, typedReleaseDates } from "./typedReleaseDates";
+
+/** The field's text: the title3 role in ink. */
+const FIELD = textStyle("title3").className;
 
 /** Release Date's menu entry for [song]: with the date it has, when it has one. */
 export const releaseDateMenuLabel = (song: ReleaseDateSong): string => {
@@ -71,7 +77,9 @@ function ReleaseDateCard({
   };
   const field = (name: keyof TypedReleaseDateFields, label: string, length: number) => (
     <View style={{ flex: length }}>
-      <Text className="font-sans text-footnote text-secondary">{label}</Text>
+      <Text variant="footnote" tone="secondary">
+        {label}
+      </Text>
       <TextInput
         value={fields[name]}
         onChangeText={(value) => setFields((before) => ({ ...before, [name]: value }))}
@@ -85,7 +93,7 @@ function ReleaseDateCard({
         placeholderTextColor={secondary}
         selectionColor={accent}
         cursorColor={accent}
-        className="font-sans text-title3 text-foreground"
+        className={FIELD}
         style={{ height: grid.row, padding: 0 }}
       />
       <Hairline />
@@ -101,8 +109,9 @@ function ReleaseDateCard({
       </View>
       {/* The line is reserved so the actions don't jump when a problem appears. */}
       <Text
+        variant="footnote"
+        tone="secondary"
         accessibilityLiveRegion="polite"
-        className="font-sans text-footnote text-secondary"
         style={{ minHeight: CELL * 3, paddingTop: CELL / 2 }}
       >
         {!read.ok && read.problem === "impossible"

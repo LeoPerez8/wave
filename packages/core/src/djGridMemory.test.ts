@@ -20,11 +20,11 @@ test("keeps the ordered DJ grid, including tile names and images", () => {
   assert.deepEqual(readDjGridMemory(stored), tiles);
 });
 
-test("restores the remembered selection without changing a kept grid or opening rows", () => {
+test("restores artists from the kept grid and drops a remembered genre selection", () => {
   const tiles = [djArtistTile("SZA")!, djGenreTile("Rock")!];
-  const state = djRestoredGrid(tiles, [tiles[1]!]);
-  assert.deepEqual(state.tiles, tiles);
-  assert.deepEqual(state.selected, [tiles[1]!.key]);
+  const state = djRestoredGrid(tiles, tiles);
+  assert.deepEqual(state.tiles, [tiles[0]]);
+  assert.deepEqual(state.selected, [tiles[0]!.key]);
   assert.equal(
     state.rows.some((row) => row.waiting > 0),
     false,

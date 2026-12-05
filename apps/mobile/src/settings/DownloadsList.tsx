@@ -1,3 +1,4 @@
+import { Text } from "@/components/Text";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import { LegendList, type LegendListRef } from "@legendapp/list/react-native";
 import {
@@ -29,11 +30,10 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import { Text, View, type AccessibilityActionEvent } from "react-native";
+import { View, type AccessibilityActionEvent } from "react-native";
 import type { usePanGesture } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle } from "react-native-reanimated";
 
-import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { REORDER_HANDLE_ROOM, ReorderHandle } from "@/components/RowReorder";
@@ -48,7 +48,7 @@ import {
   type DownloadDrag,
   type DownloadRowDrag,
 } from "@/settings/downloadsDrag";
-import { SECTION_GAP } from "@/settings/SettingsPage";
+import { SECTION_GAP, SettingsSectionHeading } from "@/settings/SettingsPage";
 import {
   FailedDownloadRow,
   FailedGroupHeader,
@@ -102,10 +102,7 @@ function WifiWaitLine() {
   const line = wifiWaitLine(jobs, strings);
   if (line === null) return null;
   return (
-    <Text
-      accessibilityLiveRegion="polite"
-      className="mb-1 font-sans text-subheadline text-secondary"
-    >
+    <Text accessibilityLiveRegion="polite" variant="subheadline" tone="secondary" className="mb-1">
       {line}
     </Text>
   );
@@ -162,7 +159,7 @@ const QueuedDownloadRow = memo(
       >
         {cancel !== null && (
           <TextButton
-            variant="plain"
+            motion="none"
             label={strings.settings.cancel}
             onPress={() => cancelQueuedDownload(queued)}
           />
@@ -217,16 +214,10 @@ function DownloadGroupHeader({
           accessibilityActions={moveActions(index, count)}
           onAccessibilityAction={onAccessibilityAction}
         >
-          <Text
-            numberOfLines={1}
-            className="flex-1 font-sans text-body font-semibold text-foreground"
-          >
+          <Text numberOfLines={1} variant="body" weight={600} className="flex-1">
             {group.name}
           </Text>
-          <Text
-            className="font-sans text-footnote text-secondary"
-            style={{ fontVariant: ["tabular-nums"] }}
-          >
+          <Text variant="footnote" tone="secondary" tabular>
             {line}
           </Text>
         </View>
@@ -544,7 +535,7 @@ export function DownloadsList({ header }: { header: ReactElement }) {
       {header}
       {summary !== null && (
         <View>
-          <CatalogLine className="mb-1">{strings.settings.downloading}</CatalogLine>
+          <SettingsSectionHeading>{strings.settings.downloading}</SettingsSectionHeading>
           <WifiWaitLine />
           <DownloadRunPanel run={run} summary={summary} pauseNotice={pauseNotice} />
           <Hairline />

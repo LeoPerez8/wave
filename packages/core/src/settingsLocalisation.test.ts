@@ -28,34 +28,115 @@ import {
 } from "./index.ts";
 
 const pt = catalogueOf("pt-BR");
+const en = catalogueOf("en");
 
-test("Settings' pages and Layout's pages read in Portuguese; Developer stays English", () => {
+test("Settings' pages and Layout's pages read in Portuguese; Developer too", () => {
   assert.deepEqual(
     visibleSettingsPages(true, pt).map(({ title }) => title),
     [
       "Biblioteca",
       "Aparência",
+      "Toque e movimento",
       "Layout",
       "Ações de deslizar",
       "Reprodução",
-      "Histórico de Ouvidas",
-      "Artistas Seguidos",
+      "Histórico de ouvidas",
+      "Artistas seguidos",
       "Músicas de que não gostei",
       "Letras e tags",
       "Downloads",
       "Contas",
-      "Developer",
-      "Histórico de Versões",
+      "Desenvolvedor",
+      "Histórico de versões",
+      "Sobre o Wave",
     ],
   );
-  assert.equal(visibleSettingsPages(false).at(-1)?.title, "Version History");
+  assert.equal(visibleSettingsPages(false).at(-1)?.title, "About Wave");
   assert.deepEqual(Object.values(pt.settings.layoutPages), [
     "Início",
     "Biblioteca",
     "Playlists",
     "Barra de abas",
-    "Tocando Agora",
+    "Tocando agora",
   ]);
+  assert.deepEqual(Object.values(pt.settings.layoutPageSummaries), [
+    "Seções e ordem",
+    "Seções e ordem",
+    "Seções e ordem",
+    "Botões e ordem",
+    "Botões e ordem",
+  ]);
+  assert.deepEqual(Object.values(en.settings.layoutPageSummaries), [
+    "Sections and order",
+    "Sections and order",
+    "Sections and order",
+    "Buttons and order",
+    "Buttons and order",
+  ]);
+  assert.deepEqual(
+    [
+      pt.settings.layoutSearchHead,
+      pt.settings.appearancePagesHead,
+      pt.settings.ytMusicAccountHead,
+      pt.settings.followSuggestionsHead,
+      pt.settings.followedArtistsListHead,
+      pt.settings.playbackTransitionsHead,
+      pt.settings.playbackSongFiltersHead,
+      pt.settings.playbackVolumeHead,
+      pt.settings.playbackQueueHead,
+      pt.settings.developerLogsHead,
+      pt.settings.developerDiagnosticsHead,
+      pt.settings.downloadSourceHead,
+      pt.settings.downloadNetworkHead,
+    ],
+    [
+      "Busca",
+      "Telas",
+      "Conta",
+      "Sugestões",
+      "Seguindo",
+      "Transições",
+      "Filtros de músicas",
+      "Volume",
+      "Fila",
+      "Logs",
+      "Diagnósticos",
+      "Fonte do download",
+      "Rede",
+    ],
+  );
+  assert.deepEqual(
+    [
+      en.settings.layoutSearchHead,
+      en.settings.appearancePagesHead,
+      en.settings.ytMusicAccountHead,
+      en.settings.followSuggestionsHead,
+      en.settings.followedArtistsListHead,
+      en.settings.playbackTransitionsHead,
+      en.settings.playbackSongFiltersHead,
+      en.settings.playbackVolumeHead,
+      en.settings.playbackQueueHead,
+      en.settings.developerLogsHead,
+      en.settings.developerDiagnosticsHead,
+      en.settings.downloadSourceHead,
+      en.settings.downloadNetworkHead,
+    ],
+    [
+      "Search",
+      "Pages",
+      "Account",
+      "Suggestions",
+      "Following",
+      "Transitions",
+      "Song filters",
+      "Volume",
+      "Queue",
+      "Logs",
+      "Diagnostics",
+      "Download source",
+      "Network",
+    ],
+  );
   assert.deepEqual(
     APPEARANCES.map(({ id }) => pt.settings.appearances[id]),
     ["Sistema", "Claro", "Escuro"],
@@ -111,15 +192,15 @@ test("account dialogs, sign-in failures and missing songs read in Portuguese", (
   assert.equal(confirmWaveAccountDeletion(pt).action.destructive, true);
   assert.deepEqual(
     planAlert(confirmSignOutEverywhere(pt), pt).buttons.map(({ label }) => label),
-    ["Cancelar", "Finalizar Sessão em Todos os Celulares"],
+    ["Cancelar", "Finalizar sessão em todos os celulares"],
   );
   assert.equal(
     spotifySignInFailureLines(pt).failed,
     "O Spotify não confirmou o início de sessão. Tente novamente.",
   );
   assert.deepEqual(missingSongsDownloadActionLabels(pt), {
-    downloadAll: "Baixar Tudo",
-    retryFailed: "Tentar Falhas Novamente",
+    downloadAll: "Baixar tudo",
+    retryFailed: "Tentar falhas novamente",
     cancel: "Cancelar",
   });
   const song = {
@@ -173,7 +254,7 @@ test("the BlackPlayer import summary reads in Portuguese", () => {
     summary.sections.map(({ heading, detail }) => [heading, detail]),
     [
       ["3 reproduções novas", "De 2 músicas, em 1 registro"],
-      ["1 música não está na sua biblioteca", "16 reproduções dela não foram importadas"],
+      ["1 música não está na sua Biblioteca", "16 reproduções dela não foram importadas"],
       ["notes.txt", "Não é um arquivo de estatísticas do BlackPlayer"],
     ],
   );
@@ -219,7 +300,7 @@ test("Fix Song's summaries, toasts and progress read in Portuguese", () => {
     { title: "Bloom", outcome: { kind: "notFound" } as const },
   ];
   assert.deepEqual(describeTagLookups(run, { stopped: "unreachable", left: 1 }, 2, pt), {
-    title: "Corrigir Músicas parou",
+    title: "Corrigir músicas parou",
     message: [
       "1 corrigida · 1 não encontrada · 0 falhou",
       "2 músicas já tinham letra, gênero, número da faixa, ano e marcação de conteúdo explícito, então foram puladas.",

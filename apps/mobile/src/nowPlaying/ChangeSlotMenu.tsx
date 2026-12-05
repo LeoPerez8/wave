@@ -1,9 +1,10 @@
 import { currentLocalisation } from "@/localisation/localisation";
+import IconCircleOff from "@tabler/icons-react-native/IconCircleOff";
 import { entryDivider, nowPlayingSlotChoices, type NowPlayingSlot } from "@wave/core";
 import * as Haptics from "expo-haptics";
 import type { ComponentProps } from "react";
 
-import { EntryRow } from "@/catalog/EntryRow";
+import { MenuRow } from "@/overlay/MenuRow";
 import type { Press } from "@/motion/Press";
 import { pressedRect } from "@/motion/pressedRect";
 import { CardEntries } from "@/overlay/CardEntries";
@@ -15,6 +16,9 @@ import {
   nowPlayingSlotCaption,
   useNowPlayingButtons,
 } from "@/settings/nowPlayingButtons";
+
+import { useShuffleControl } from "./ShuffleMenu";
+import { SLOT_ICONS } from "./slotIcons";
 
 /** What a slot's button takes so a long press, or the screen reader's action, starts edit mode. */
 export type SlotChange = Required<
@@ -39,13 +43,21 @@ function ChangeSlotMenu({ slot, close }: { slot: number; close: () => void }) {
   const buttons = useNowPlayingButtons();
   const held = buttons[slot];
   const flow = useOverlayFlow();
+  const shuffle = useShuffleControl();
   return (
     <CardEntries>
       {CHOICES.map((action, index) => {
         const caption = nowPlayingSlotCaption(buttons, slot, action);
         return (
-          <EntryRow
+          <MenuRow
             key={action ?? "none"}
+            icon={
+              action === null
+                ? IconCircleOff
+                : action === "shuffle"
+                  ? shuffle.icon
+                  : SLOT_ICONS[action]
+            }
             label={nowPlayingSlotLabel(action)}
             line={caption}
             lineShown={caption !== undefined}

@@ -19,7 +19,9 @@ import {
 import type { LegendListRef } from "@legendapp/list/react-native";
 import { useLocalSearchParams } from "expo-router";
 import { useCallback, useMemo, useRef } from "react";
-import { Text, useWindowDimensions, View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
+
+import { Text } from "@/components/Text";
 
 import { ArtistImage } from "@/catalog/ArtistImage";
 import { SECTION_HEAD, SectionHead } from "@/catalog/CatalogLine";
@@ -48,6 +50,7 @@ import {
 } from "@/playback/mixedItems";
 import { albumSelectionOf, ytAlbumSelectionOf } from "@/selection/mixedSelection";
 import { toAlbumSummary } from "@/library/AlbumGrid";
+import { artistSlotSize } from "@/library/artistSlotSize";
 import { ArtistAbout } from "@/library/ArtistAbout";
 import { DetailFrame } from "@/library/DetailFrame";
 import { entryText, FindFrame, FindHead, useFindInLegendList } from "@/library/FindInPlaylist";
@@ -120,7 +123,10 @@ const SHELF_GAP = CELL * 3;
  * line, global.css's body and footnote line heights, grown with the font) and the gap below.
  */
 const shelfRowHeight = (fontScale: number): number =>
-  COVER_ROW_TILE + CELL + Math.ceil(((22 + 18) * Math.max(1, fontScale)) / CELL) * CELL + SHELF_GAP;
+  COVER_ROW_TILE +
+  CELL * 1.5 +
+  Math.ceil(((22 + 18) * Math.max(1, fontScale)) / CELL) * CELL +
+  SHELF_GAP;
 
 /** What YouTube Music adds to the page once asked: the artist's releases and songs the Library lacks. */
 interface YtAdditions {
@@ -309,12 +315,7 @@ function ArtistSongsHead({ artist }: { artist: ArtistRow }) {
   return (
     <View style={{ paddingTop: CELL, paddingBottom: CELL }}>
       <CompactTitleMark>
-        <Text
-          accessibilityRole="header"
-          numberOfLines={2}
-          className="font-sans text-title1 font-light text-foreground"
-          style={{ letterSpacing: -0.4 }}
-        >
+        <Text variant="title1" accessibilityRole="header" numberOfLines={2}>
           {artist.name}
         </Text>
       </CompactTitleMark>
@@ -331,12 +332,7 @@ function ArtistHead({ artist }: { artist: ArtistRow }) {
     <View className="items-center" style={{ gap: CELL * 2, paddingBottom: CELL * 2 }}>
       <ArtistImage artist={artist} size={size} large />
       <CompactTitleMark>
-        <Text
-          accessibilityRole="header"
-          numberOfLines={2}
-          className="text-center font-sans text-title1 font-light text-foreground"
-          style={{ letterSpacing: -0.4 }}
-        >
+        <Text variant="title1" className="text-center" accessibilityRole="header" numberOfLines={2}>
           {artist.name}
         </Text>
       </CompactTitleMark>
@@ -510,7 +506,7 @@ function ArtistContent({
             ? { kind: "trackNumber" as const }
             : { kind: "rank" as const, number: rank }
           : rank === undefined
-            ? { kind: "playDisc" as const }
+            ? { kind: "cover" as const }
             : { kind: "rank" as const, number: rank };
       return mixedSongEntry(item.song, { leading, kindLine: true });
     },
@@ -557,15 +553,7 @@ function ArtistContent({
   // About's height follows its text, so the list measures it.
   const slotSize = useCallback(
     (item: Item): number | undefined =>
-      item.type === "section"
-        ? SECTION_HEAD
-        : item.type === "similar"
-          ? similarRow
-          : item.type === "about"
-            ? undefined
-            : item.type === "more"
-              ? SEE_MORE_ROW
-              : shelfHeight,
+      artistSlotSize(item.type, SECTION_HEAD, similarRow, SEE_MORE_ROW, shelfHeight),
     [shelfHeight, similarRow],
   );
 

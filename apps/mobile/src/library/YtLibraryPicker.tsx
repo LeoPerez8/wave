@@ -1,3 +1,4 @@
+import { RADIUS } from "@wave/core";
 /**
  * Library › Playlists › Import Playlists › From YT Music and From Spotify
  * (docs/spec.md, "Importing playlists from a link"): signed out, it signs in
@@ -25,10 +26,13 @@ import {
   type YtLibraryPicker as Picker,
   type YtLibraryPickerView,
   type YtLibraryRow,
+  disabledTone,
 } from "@wave/core";
 import * as Result from "effect/Result";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, FlatList, Switch, Text, View } from "react-native";
+import { ActivityIndicator, FlatList, Switch, View } from "react-native";
+
+import { Text } from "@/components/Text";
 
 import { Artwork } from "@/catalog/Artwork";
 import { CheckCell } from "@/catalog/CheckCell";
@@ -43,7 +47,7 @@ import { askSpotifyAccount } from "@/spotify/askSpotify";
 import { useThemeColor } from "@/theme/useThemeColor";
 import { askYtMusic } from "@/ytmusic/askYtMusic";
 
-import { PickerSheetFrame } from "./PickerSheetFrame";
+import { PickerSheetFrame, type PickerSheetClose } from "./PickerSheetFrame";
 import type { LibraryService } from "./YtLibraryPickerHost";
 import { currentYtLibraryOrigins, importYtLibrary } from "./ytLibraryImport";
 
@@ -123,7 +127,7 @@ export function PickerSheet({
 }: {
   service: LibraryService;
   /** The sheet has gone; [imported] settles true once an Import started, false otherwise. */
-  onClosed: (imported: Promise<boolean>) => void;
+  onClosed: PickerSheetClose;
 }) {
   const config = SERVICES[service];
   const { strings } = useLocalisation();
@@ -263,19 +267,19 @@ function PickerRow({ row, toggle }: { row: YtLibraryRow; toggle: () => void }) {
         }}
       >
         <CheckCell checked={row.ticked} />
-        <Artwork uri={row.artworkUrl ?? undefined} size={COVER} radius={CELL / 2} />
+        <Artwork uri={row.artworkUrl ?? undefined} size={COVER} radius={RADIUS.row} />
         <View className="flex-1" style={{ gap: CELL / 4 }}>
-          <Text numberOfLines={1} className="font-sans text-body text-foreground">
+          <Text variant="body" numberOfLines={1}>
             {row.title}
           </Text>
           {row.line !== null && (
-            <Text numberOfLines={1} className="font-sans text-subheadline text-secondary">
+            <Text variant="subheadline" tone="secondary" numberOfLines={1}>
               {row.line}
             </Text>
           )}
         </View>
         {row.imported && (
-          <Text className="font-sans text-subheadline text-secondary">
+          <Text variant="subheadline" tone="secondary">
             {strings.imports.imported}
           </Text>
         )}
@@ -309,7 +313,9 @@ function FavoritesSwitch({
       style={{ minHeight: grid.row, paddingLeft: TEXT_INSET, paddingRight: grid.margin }}
     >
       <Text
-        className={`flex-1 font-sans text-subheadline ${enabled ? "text-foreground" : "text-tertiary"}`}
+        variant="subheadline"
+        tone={enabled ? "foreground" : disabledTone("text")}
+        className="flex-1"
       >
         {favoritesLabel}
       </Text>
@@ -345,8 +351,10 @@ function Failure({
       style={{ padding: grid.margin, gap: CELL }}
     >
       <Text
+        variant="subheadline"
+        tone="secondary"
+        className="text-center"
         accessibilityLiveRegion="polite"
-        className="text-center font-sans text-subheadline text-secondary"
       >
         {line}
       </Text>

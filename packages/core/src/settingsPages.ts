@@ -15,6 +15,7 @@ import type { YtSession } from "./ytAccount.ts";
 export type SettingsPage =
   | "library"
   | "appearance"
+  | "touchAndMotion"
   | "layout"
   | "swipeActions"
   | "playback"
@@ -25,7 +26,8 @@ export type SettingsPage =
   | "downloads"
   | "accounts"
   | "developer"
-  | "versionHistory";
+  | "versionHistory"
+  | "about";
 
 /**
  * A Settings row's glyph, by name; the app draws each with a Tabler line icon
@@ -37,6 +39,7 @@ export type SettingsIcon =
   | "circleMinus"
   | "books"
   | "palette"
+  | "hand"
   | "layout"
   | "swipe"
   | "play"
@@ -44,7 +47,8 @@ export type SettingsIcon =
   | "download"
   | "user"
   | "code"
-  | "versions";
+  | "versions"
+  | "info";
 
 export interface SettingsPageEntry {
   readonly page: SettingsPage;
@@ -64,6 +68,12 @@ export const SETTINGS_PAGES = [
     title: en.settings.pages.appearance,
     route: "/settings/appearance",
     icon: "palette",
+  },
+  {
+    page: "touchAndMotion",
+    title: en.settings.pages.touchAndMotion,
+    route: "/settings/touch-and-motion",
+    icon: "hand",
   },
   { page: "layout", title: en.settings.pages.layout, route: "/settings/layout", icon: "layout" },
   {
@@ -120,13 +130,14 @@ export const SETTINGS_PAGES = [
     route: "/settings/developer",
     icon: "code",
   },
-  // Last; its row carries the running version.
   {
     page: "versionHistory",
     title: en.settings.pages.versionHistory,
     route: "/settings/version-history",
     icon: "versions",
   },
+  // Last; its row carries the running version.
+  { page: "about", title: en.settings.pages.about, route: "/settings/about", icon: "info" },
 ] as const satisfies readonly SettingsPageEntry[];
 
 /** Settings lists Developer only after this phone's title-tap toggle is on. */
@@ -138,6 +149,55 @@ export const visibleSettingsPages = (
     ...entry,
     title: catalogue.settings.pages[entry.page],
   }));
+
+/** A titled group of Settings' root, by id. */
+export type SettingsGroup = "listening" | "appearance" | "account";
+
+export interface SettingsGroupEntry {
+  /** Its catalog line; null for the untitled group that closes the list (About Wave). */
+  readonly heading: string | null;
+  readonly pages: readonly SettingsPageEntry[];
+}
+
+/**
+ * Settings' root, in order: each group and the pages it holds. Version History and Developer
+ * aren't here; About Wave lists them (`aboutWavePages`).
+ */
+const ROOT_GROUPS: readonly {
+  readonly group: SettingsGroup | null;
+  readonly pages: readonly SettingsPage[];
+}[] = [
+  {
+    group: "listening",
+    pages: ["playback", "lyricsAndTags", "downloads", "swipeActions", "dislikedSongs", "history"],
+  },
+  { group: "appearance", pages: ["appearance", "touchAndMotion", "layout"] },
+  { group: "account", pages: ["accounts", "library"] },
+  { group: null, pages: ["about"] },
+];
+
+const pageEntry = (page: SettingsPage, catalogue: Catalogue): SettingsPageEntry => {
+  const entry = SETTINGS_PAGES.find((candidate) => candidate.page === page);
+  if (entry === undefined) throw new Error(`No Settings page ${page}`);
+  return { ...entry, title: catalogue.settings.pages[page] };
+};
+
+/** Settings' root: Listening, Appearance and Account under their lines, then About Wave. */
+export const settingsGroups = (catalogue: Catalogue = en): readonly SettingsGroupEntry[] =>
+  ROOT_GROUPS.map(({ group, pages }) => ({
+    heading: group === null ? null : catalogue.settings.groups[group],
+    pages: pages.map((page) => pageEntry(page, catalogue)),
+  }));
+
+/** About Wave's rows: Version History, then Developer once this phone's title-tap toggle is on. */
+export const aboutWavePages = (
+  developerVisible = false,
+  catalogue: Catalogue = en,
+): readonly SettingsPageEntry[] =>
+  (developerVisible
+    ? (["versionHistory", "developer"] as const)
+    : (["versionHistory"] as const)
+  ).map((page) => pageEntry(page, catalogue));
 
 /**
  * What Settings › Layout opens, by id: a screen and its existing editor.

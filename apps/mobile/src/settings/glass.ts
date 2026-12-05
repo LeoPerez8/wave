@@ -42,7 +42,7 @@ export const useGlassSettings = glass.useValue;
 /**
  * Keeps the app's floating glass (tab bar, mini player, toast, cards and menus,
  * selection bar) as it is however the settings change, until released:
- * Settings › Appearance holds it while it's open, so a change redraws only the
+ * Settings › Touch and motion holds it while it's open, so a change redraws only the
  * sample card. Gives the release, which applies the latest settings.
  */
 export const holdAppliedGlass = appliedGlass.hold;

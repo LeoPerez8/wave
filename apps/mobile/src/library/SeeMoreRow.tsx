@@ -18,7 +18,6 @@ export function SeeMoreRow({ onPress }: { onPress: () => void }) {
       <TextButton
         label={strings.library.seeMore}
         onPress={onPress}
-        labelProps={{ className: "font-sans text-footnote font-medium" }}
         style={{ alignSelf: "flex-start" }}
       />
     </View>

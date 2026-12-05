@@ -9,7 +9,6 @@ import { useScrollToTop } from "expo-router";
 import { useRef, useState, type ReactElement, type ReactNode } from "react";
 import {
   type ScrollViewInstance,
-  Text,
   type TextLayoutEvent,
   View,
   type RefreshControlProps,
@@ -24,30 +23,31 @@ import { PageTopGradient } from "@/pageGradient/PageGradient";
 import { useRenderCount } from "@/perf/perf";
 import { useThemeColor } from "@/theme/useThemeColor";
 
+import { Text } from "./Text";
 import { WaveMark } from "./WaveMark";
-import { TitlePress, type TitleLongPress } from "./TitleLongPress";
+import { TitleMenuButton, TitlePress, type TitleLongPress } from "./TitleLongPress";
+import { titleLineControls } from "./titleMenu";
 
 type Props = {
   title: string;
   /** Draws Wave's two waves before the title (Home's). */
   waves?: boolean | undefined;
-  /** A single trailing control on the title line (e.g. Settings). */
+  /** A single trailing control on the title line, after the title's ⋯ when it has one. */
   action?: ReactNode;
-  /** What a long press on the title opens: the screen's options. */
+  /** What a long press on the title, and the ⋯ it brings, open: the screen's options. */
   titleLongPress?: TitleLongPress | undefined;
   children?: ReactNode;
   /** Pull to refresh (a `RefreshControl`). */
   refreshControl?: ReactElement<RefreshControlProps>;
 };
 
-/** The large title's type (`--text-large-title` in global.css), in dp at the standard font scale. */
+/**
+ * The large title's type (`--text-large-title` in global.css), in dp at the standard font scale,
+ * for placing the waves; the title itself is the `largeTitle` variant.
+ */
 const LARGE_TITLE = { fontSize: 26, lineHeight: 32 } as const;
 
-/** The large title's classes and tracking, the same with and without the waves. */
-const TITLE_CLASS = "font-sans text-large-title font-light text-foreground";
-const TITLE_STYLE = { letterSpacing: -0.6 } as const;
-
-/** The width a title line's trailing control takes: an `IconButton`'s 48dp target. */
+/** The width each of a title line's trailing controls takes: an `IconButton`'s 48dp target. */
 const ACTION_WIDTH = 48;
 
 /**
@@ -98,8 +98,7 @@ function WavesTitle({ title, room }: { title: string; room: number }) {
       {placement === undefined ? null : <TitleWaves placement={placement} />}
       <Text
         accessibilityRole="header"
-        className={TITLE_CLASS}
-        style={TITLE_STYLE}
+        variant="largeTitle"
         maxFontSizeMultiplier={titleMarkFontScale({
           fontScale,
           fontSize: LARGE_TITLE.fontSize,
@@ -116,7 +115,7 @@ function WavesTitle({ title, room }: { title: string; room: number }) {
 /**
  * A tab screen's quiet large title, with at most one trailing control on its
  * line. Given [titleLongPress], a long press on the title opens the screen's
- * options next to it. With [waves], Wave's two waves lead the title.
+ * options next to it, and a ⋯ before [action] opens them too. With [waves], Wave's two waves lead the title.
  */
 export function LargeTitle({
   title,
@@ -139,15 +138,26 @@ export function LargeTitle({
         {waves ? (
           <WavesTitle
             title={title}
-            room={window.width - 2 * grid.margin - (action === undefined ? 0 : ACTION_WIDTH)}
+            room={
+              window.width -
+              2 * grid.margin -
+              titleLineControls({ titleLongPress, action }) * ACTION_WIDTH
+            }
           />
         ) : (
-          <Text accessibilityRole="header" className={TITLE_CLASS} style={TITLE_STYLE}>
+          <Text accessibilityRole="header" variant="largeTitle">
             {title}
           </Text>
         )}
       </TitlePress>
-      {action}
+      {titleLongPress === undefined ? (
+        action
+      ) : (
+        <View className="flex-row items-center">
+          <TitleMenuButton titleLongPress={titleLongPress} />
+          {action}
+        </View>
+      )}
     </View>
   );
 }

@@ -1,3 +1,4 @@
+import { RADIUS } from "@wave/core";
 import { beginTiming } from "@/lib/timing";
 import { currentLocalisation } from "@/localisation/localisation";
 import {
@@ -16,9 +17,9 @@ import {
   type StreamedArtistLink,
   type YtDownloadAction,
   type YtSongActionOptions,
+  type SongEditEntry,
 } from "@wave/core";
 import * as Haptics from "expo-haptics";
-import { Text, View } from "react-native";
 
 import { Artwork } from "@/catalog/Artwork";
 import { CELL } from "@/catalog/grid";
@@ -27,6 +28,7 @@ import { ytSongStarredNow } from "@/library/favorites";
 import { dislikeFailed, dislikeSongs, ytSongDislikedNow } from "@/library/dislikeSongs";
 import { starSongs } from "@/library/starSongs";
 import { openReleaseDate, releaseDateMenuLabel } from "@/library/ReleaseDateSheet";
+import { openSongEdits } from "@/library/SongEdits";
 import { streamedReleaseSong } from "@/library/releaseSong";
 import type { ArtistRow } from "@wave/client";
 import { openAddToPlaylist } from "@/library/PlaylistSheets";
@@ -35,7 +37,7 @@ import { currentPath } from "@/library/routes";
 import { readSongStates, songStatesRead } from "@/library/songStates";
 import { pressedMenuAllowed, pressedRect } from "@/motion/pressedRect";
 import type { NativeYtSong } from "@/native/waveYtMusic";
-import { CardHeading } from "@/overlay/CardHeading";
+import { CardHeading, CardHeadingLines } from "@/overlay/CardHeading";
 import { MenuChoices, type MenuChoice, type PlayCardChoice } from "@/overlay/MenuChoices";
 import { followUp, openOverlay } from "@/overlay/overlay";
 import { entriesOnce } from "@/playback/menuOnce";
@@ -100,6 +102,7 @@ export const openYtSongActions = (song: NativeYtSong, options: YtSongMenuOptions
 
 /** One entry: joining the queue or a playlist, going to the album or artist, or a download entry. */
 type Entry =
+  | (SongEditEntry & { readonly kind: "edit" })
   | {
       readonly kind: "queue";
       readonly action:
@@ -132,6 +135,8 @@ const menuEntries = (
 ): Entry[] =>
   ytSongMenu(artists, options, download, inLibrary).map((entry): Entry => {
     switch (entry.action) {
+      case "editSong":
+        return { ...entry, kind: "edit" };
       case "goToAlbum":
         return { kind: "album", action: entry.action, album: entry.album };
       case "goToArtist":
@@ -315,6 +320,9 @@ const run = (
     return;
   }
   switch (entry.action) {
+    case "editSong":
+      openSongEdits(streamedReleaseSong(song, find(song)), entry.edits, nothing);
+      return;
     case "playNext":
       void playYtNext([song]);
       return;
@@ -383,15 +391,12 @@ function YtSongActionsMenu({
   return (
     <>
       <CardHeading>
-        <Artwork uri={menu.ytMusic ? (song.artworkUrl ?? undefined) : undefined} size={CELL * 5} />
-        <View className="flex-1">
-          <Text numberOfLines={1} className="font-sans text-body font-medium text-foreground">
-            {song.title}
-          </Text>
-          <Text numberOfLines={1} className="font-sans text-body text-secondary">
-            {ytSongCredit(song)}
-          </Text>
-        </View>
+        <Artwork
+          uri={menu.ytMusic ? (song.artworkUrl ?? undefined) : undefined}
+          size={CELL * 5}
+          radius={RADIUS.row}
+        />
+        <CardHeadingLines title={song.title} subtitle={ytSongCredit(song)} />
       </CardHeading>
       <MenuChoices
         cards={menu.cards}

@@ -6,20 +6,31 @@ const source = readFileSync(new URL("./DjScreen.tsx", import.meta.url), "utf8");
 const search = readFileSync(new URL("./DjSearch.tsx", import.meta.url), "utf8");
 
 test("DJ puts its search entry point in the bottom bar", () => {
-  const topBar = source.match(/className="flex-row justify-between"[\s\S]*?<\/View>/)?.[0];
-  const bottomBar = source.slice(source.lastIndexOf('className="bg-background"'));
+  const bottomBar = source.slice(source.indexOf('accessibilityRole="toolbar"'));
 
-  assert.ok(topBar);
   assert.ok(bottomBar);
-  assert.doesNotMatch(topBar, /IconSearch/);
   assert.match(bottomBar, /IconButton[\s\S]*?icon=\{IconSearch\}/);
   assert.match(
     bottomBar,
-    /size=\{CELL \* 6\}[\s\S]*?iconSize=\{CELL \* 3\}[\s\S]*?strokeWidth=\{1\.5\}/,
+    /size=\{CELL \* 6\}[\s\S]*?iconSize=\{ICON\.button\.size\}[\s\S]*?strokeWidth=\{ICON\.button\.stroke\}/,
   );
   assert.match(bottomBar, /label=\{strings\.dj\.search\}/);
   assert.match(bottomBar, /state !== undefined \|\| opening\?\.kind === "nothing"/);
   assert.match(bottomBar, /display: searching \? "none" : "flex"/);
-  assert.match(bottomBar, /className="flex-row items-center"/);
+  assert.match(bottomBar, /className="absolute flex-row items-center"/);
   assert.match(search, /autoFocus/);
+});
+
+test("DJ draws artists only, with a floating glass bar and a stacked header", () => {
+  assert.doesNotMatch(source, /AlbumTile|GenreTile/);
+  assert.match(source, /<ScreenHeader title=\{strings\.dj\.title\}/);
+  assert.match(source, /djClearSelection\(current\)/);
+  assert.match(source, /nativeID=\{BACKDROP\.dj\}[\s\S]*?<View\s+accessibilityRole="toolbar"/);
+  assert.match(source, /<Glass backdropId=\{BACKDROP\.dj\}/);
+  assert.match(source, /loading && <ActivityIndicator size="small" color=\{color\}/);
+  assert.match(source, /variant="text"[\s\S]*?labelVariant=\{\{ variant: "body"/);
+  assert.match(source, /router\.back\(\);[\s\S]*?openNowPlaying\(\)/);
+  assert.match(search, /const SCOPE: YtSearchScope = \{ artistsOnly: true \}/);
+  assert.match(search, /skip: \(hit\) => hit\.kind !== "artist"/);
+  assert.doesNotMatch(search, /AlbumCardRow|searchAlbums/);
 });

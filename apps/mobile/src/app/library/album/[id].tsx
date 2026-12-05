@@ -1,3 +1,4 @@
+import { largeCoverRadius } from "@wave/core";
 import { useScreenContent } from "@/lib/screenTiming";
 
 import {
@@ -15,7 +16,9 @@ import {
 } from "@wave/core";
 import { useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo } from "react";
-import { Text, useWindowDimensions, View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
+
+import { Text } from "@/components/Text";
 
 import { artworkUri } from "@wave/client/artworkUri";
 import { Artwork } from "@/catalog/Artwork";
@@ -192,14 +195,14 @@ function AlbumHead({
     .join(" · ");
   return (
     <View style={{ gap: CELL * 2, paddingBottom: CELL }}>
-      <Artwork uri={artworkUri(album, "original")} size={width - grid.margin * 2} />
+      <Artwork
+        uri={artworkUri(album, "original")}
+        size={width - grid.margin * 2}
+        radius={largeCoverRadius(width - grid.margin * 2)}
+      />
       <View style={{ gap: CELL / 2 }}>
         <CompactTitleMark>
-          <Text
-            accessibilityRole="header"
-            className="font-sans text-title1 font-light text-foreground"
-            style={{ letterSpacing: -0.4 }}
-          >
+          <Text variant="title1" accessibilityRole="header">
             {album.title}
           </Text>
         </CompactTitleMark>
@@ -209,14 +212,13 @@ function AlbumHead({
           onPress={() => artistTo !== undefined && followArtistLink(artistTo, artist)}
           haptic="selection"
           className="self-start justify-center"
-          style={{ minHeight: 48 }}
+          hitSlop={{ top: CELL * 2, bottom: CELL * 2 }}
         >
-          <Text className="font-sans text-body font-medium text-accent">{album.albumArtist}</Text>
+          <Text variant="body" weight={500} tone="accent">
+            {album.albumArtist}
+          </Text>
         </Press>
-        <Text
-          className="font-sans text-footnote text-secondary"
-          style={{ fontVariant: ["tabular-nums"] }}
-        >
+        <Text variant="catalog" tone="secondary" tabular>
           {furniture}
         </Text>
         <DownloadProgressLine download={download} />

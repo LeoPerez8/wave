@@ -1,7 +1,7 @@
+import { SettingsSectionHeading, SettingsNote } from "@/settings/SettingsPage";
 import { useLocalisation } from "@/localisation/localisation";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
-import { CatalogLine } from "@/catalog/CatalogLine";
 import { Hairline } from "@/catalog/Hairline";
 import { SettingsSwitch } from "@/components/SettingsSwitch";
 
@@ -14,17 +14,14 @@ export function GeniusSettingsSection() {
 
   return (
     <View>
-      <CatalogLine className="mb-2">Genius</CatalogLine>
-      <Hairline />
+      <SettingsSectionHeading>Genius</SettingsSectionHeading>
       <SettingsSwitch
         label={strings.settings.geniusInsights}
         value={enabled}
         onValueChange={setGeniusInsightsEnabled}
       />
       <Hairline />
-      <Text className="mt-2 font-sans text-footnote text-secondary">
-        {strings.settings.openingLyricsOnASongWithLyrics}
-      </Text>
+      <SettingsNote>{strings.settings.openingLyricsOnASongWithLyrics}</SettingsNote>
     </View>
   );
 }

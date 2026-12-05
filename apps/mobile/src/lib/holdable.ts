@@ -15,7 +15,7 @@ export interface Holdable<A> extends Observed<A> {
 
 /**
  * Shows [source]'s value, or, while held, the value it had when the hold began
- * (Settings › Appearance holds the app's glass while the owner tunes it).
+ * (Settings › Touch and motion holds the app's glass while the owner tunes it).
  */
 export const holdable = <A>(source: Observed<A>): Holdable<A> => {
   let holds = 0;

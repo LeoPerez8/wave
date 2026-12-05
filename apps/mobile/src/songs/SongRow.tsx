@@ -1,21 +1,23 @@
+import { RADIUS } from "@wave/core";
 import IconCircle from "@tabler/icons-react-native/IconCircle";
 import IconCircleArrowDownFilled from "@tabler/icons-react-native/IconCircleArrowDownFilled";
 import IconCircleCheckFilled from "@tabler/icons-react-native/IconCircleCheckFilled";
 import IconFileOff from "@tabler/icons-react-native/IconFileOff";
 import IconStarFilled from "@tabler/icons-react-native/IconStarFilled";
-import { swipeActionLabels, type RowMenuAction, type RowSwipeSide } from "@wave/core";
+import {
+  ICON,
+  swipeActionLabels,
+  type RowMenuAction,
+  type RowSwipeSide,
+  DISABLED_COVER_OPACITY,
+  disabledTone,
+} from "@wave/core";
 import * as Haptics from "expo-haptics";
 import { memo, useCallback, useMemo, type ReactNode } from "react";
-import Animated from "react-native-reanimated";
-import {
-  Text,
-  View,
-  type AccessibilityActionEvent,
-  type AccessibilityActionInfo,
-} from "react-native";
+import { View, type AccessibilityActionEvent, type AccessibilityActionInfo } from "react-native";
 
 import { Artwork } from "@/catalog/Artwork";
-import { SONG_ROW_COVER, SongCover } from "@/catalog/cards/SongCard";
+import { Text } from "@/components/Text";
 import { ExplicitBadge } from "@/catalog/ExplicitBadge";
 import { CELL, grid } from "@/catalog/grid";
 import { MemberCircle } from "@/catalog/MemberCircle";
@@ -59,12 +61,27 @@ export interface SongRowActions {
   readonly preparesMenu?: boolean | undefined;
 }
 
+/** A missing file's glyph, in the cell it takes from the title. */
+const FILE_MARK = 18;
+/** The downloaded and starred marks, sized to sit on the artist line's type. */
+const STATE_MARK = 14;
+
 const NO_ACTIONS: readonly AccessibilityActionInfo[] = [];
+/** The trailing column: the length's width, or a ranking's plays in a wider one. */
+const TRAILING = { width: CELL * 5, textAlign: "right" } as const;
+const WIDE_TRAILING = { minWidth: CELL * 9, textAlign: "right" } as const;
 
 /** One memoized song leaf. Its list owns all changing stores and menu planning. */
 export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRowActions) {
   useRenderCount("SongRow");
-  const [highlight, tertiary, accent] = useThemeColor(["highlight", "tertiary", "accent"]);
+  const [highlight, tertiary, accent, disabledGlyph] = useThemeColor([
+    "highlight",
+    "tertiary",
+    "accent",
+    disabledTone("glyph"),
+  ]);
+  // An unavailable row draws in the disabled tone (Core's `disabledTone`), not translucent.
+  const glyph = (colour: string) => (props.dimmed ? disabledGlyph : colour);
   const { rowKey, onPress, onLongPress, onSwipe, swipeRight, swipeLeft, removes } = props;
   const { extraActions = NO_ACTIONS, onExtraAction } = props;
   const { language } = useLocalisation();
@@ -111,10 +128,12 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
         className="flex-row items-center"
         style={{ height: grid.row }}
       >
-        <Artwork uri={undefined} size={CELL * 5} radius={CELL / 2} />
+        <Artwork uri={undefined} size={CELL * 5} radius={RADIUS.row} />
       </View>
     );
-  const fileIcon = <IconFileOff size={18} color={tertiary} strokeWidth={1.5} />;
+  const fileIcon = (
+    <IconFileOff size={FILE_MARK} color={tertiary} strokeWidth={ICON.button.stroke} />
+  );
   const row = (
     <Press
       accessibilityRole={props.accessibilityRole}
@@ -132,28 +151,27 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
       {...actions}
       depth={0.015}
     >
-      <View
-        className={`flex-row items-center ${props.dimmed ? "opacity-45" : ""}`}
-        style={{ height: grid.row, gap: CELL * 1.5 }}
-      >
+      <View className="flex-row items-center" style={{ height: grid.row, gap: CELL * 1.5 }}>
         {props.selecting && (
           <View className="items-center" style={{ width: grid.stateCell }}>
             {props.checked ? (
-              <IconCircleCheckFilled size={24} color={accent} />
+              <IconCircleCheckFilled size={ICON.button.size} color={accent} />
             ) : (
-              <IconCircle size={24} color={tertiary} strokeWidth={1.5} />
+              <IconCircle
+                size={ICON.button.size}
+                color={tertiary}
+                strokeWidth={ICON.button.stroke}
+              />
             )}
           </View>
         )}
-        {props.leading === "artwork" || props.leading === "playDisc" ? (
-          props.leading === "playDisc" ? (
-            <SongCover uri={props.artworkUri} size={CELL * 5} {...SONG_ROW_COVER} />
-          ) : props.fadedCover ? (
-            <View className="opacity-45">
-              <Artwork uri={props.artworkUri} size={CELL * 5} />
+        {props.leading === "artwork" || props.leading === "cover" ? (
+          props.fadedCover || props.dimmed ? (
+            <View style={{ opacity: DISABLED_COVER_OPACITY }}>
+              <Artwork uri={props.artworkUri} size={CELL * 5} radius={RADIUS.row} />
             </View>
           ) : (
-            <Artwork uri={props.artworkUri} size={CELL * 5} />
+            <Artwork uri={props.artworkUri} size={CELL * 5} radius={RADIUS.row} />
           )
         ) : !props.fileNotFound && props.number !== undefined ? (
           <RankNumber rank={props.number} top={props.top} />
@@ -169,8 +187,14 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
                 <PlayingTitle title={props.title} />
               ) : (
                 <Text
+                  variant="body"
+                  weight={500}
+                  tone={
+                    props.fileNotFound || props.fadedCover || props.dimmed
+                      ? "secondary"
+                      : "foreground"
+                  }
                   numberOfLines={1}
-                  className={`font-sans text-body font-medium ${props.fileNotFound || props.fadedCover ? "text-secondary" : "text-foreground"}`}
                 >
                   {props.title}
                 </Text>
@@ -180,8 +204,10 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
             {props.explicit && <ExplicitBadge />}
           </View>
           <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
-            {props.downloaded && <IconCircleArrowDownFilled size={14} color={accent} />}
-            <Text numberOfLines={1} className="flex-1 font-sans text-body text-secondary">
+            {props.downloaded && (
+              <IconCircleArrowDownFilled size={STATE_MARK} color={glyph(accent)} />
+            )}
+            <Text variant="body" tone="secondary" numberOfLines={1} className="flex-1">
               {props.secondLine}
             </Text>
           </View>
@@ -201,7 +227,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
         )}
         {props.trailing && (
           <View className="items-center" style={{ width: CELL * 3 }}>
-            {props.starred && <IconStarFilled size={14} color={highlight} />}
+            {props.starred && <IconStarFilled size={STATE_MARK} color={glyph(highlight)} />}
           </View>
         )}
         {props.addedByInitial !== undefined && (
@@ -209,13 +235,11 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
         )}
         {props.trailing && (
           <Text
+            variant="footnote"
+            tone="secondary"
+            tabular
             numberOfLines={1}
-            className="font-sans text-footnote text-secondary"
-            style={{
-              fontVariant: ["tabular-nums"],
-              ...(props.wideTrailing ? { minWidth: CELL * 9 } : { width: CELL * 5 }),
-              textAlign: "right",
-            }}
+            style={props.wideTrailing ? WIDE_TRAILING : TRAILING}
           >
             {props.trailingText}
           </Text>
@@ -244,12 +268,15 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
 /** The playing row's title: ember, easing to the secondary colour while the network holds it up. */
 function PlayingTitle({ title }: { title: string }) {
   return (
-    <Animated.Text
+    <Text
+      animated
+      variant="body"
+      weight={500}
+      tone="none"
       numberOfLines={1}
-      className="font-sans text-body font-medium"
       style={usePlayingTitleStyle()}
     >
       {title}
-    </Animated.Text>
+    </Text>
   );
 }

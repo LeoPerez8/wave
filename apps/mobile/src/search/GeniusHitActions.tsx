@@ -1,5 +1,6 @@
+import { RADIUS } from "@wave/core";
 import type { GeniusLyricsHit, RecognizeResult } from "@wave/core";
-import { Linking, Text, View } from "react-native";
+import { Linking } from "react-native";
 
 import { Artwork } from "@/catalog/Artwork";
 import { CELL } from "@/catalog/grid";
@@ -12,7 +13,7 @@ import { useLocalisation } from "@/localisation/localisation";
 import { pressedMenuAllowed, pressedRect } from "@/motion/pressedRect";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import { showError } from "@/overlay/alert";
-import { CardHeading } from "@/overlay/CardHeading";
+import { CardHeading, CardHeadingLines } from "@/overlay/CardHeading";
 import { MenuChoices, type MenuChoice } from "@/overlay/MenuChoices";
 import { followUp, openOverlay } from "@/overlay/overlay";
 import { playNext, playSongs, playYtNext, playYtSongs } from "@/playback/actions";
@@ -120,15 +121,8 @@ function GeniusHitActionsMenu({
   return (
     <>
       <CardHeading>
-        <Artwork uri={hit.artworkUrl ?? undefined} size={CELL * 5} />
-        <View className="flex-1">
-          <Text numberOfLines={1} className="font-sans text-body font-medium text-foreground">
-            {hit.title}
-          </Text>
-          <Text numberOfLines={1} className="font-sans text-body text-secondary">
-            {hit.artist}
-          </Text>
-        </View>
+        <Artwork uri={hit.artworkUrl ?? undefined} size={CELL * 5} radius={RADIUS.row} />
+        <CardHeadingLines title={hit.title} subtitle={hit.artist} />
       </CardHeading>
       <MenuChoices cards={[]} entries={entries} />
     </>

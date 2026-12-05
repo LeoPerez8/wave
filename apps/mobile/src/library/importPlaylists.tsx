@@ -11,7 +11,9 @@ import {
   type M3uImportSummary,
   type PlaylistSong,
 } from "@wave/core";
-import { ScrollView, Text, View } from "react-native";
+import { ScrollView, View } from "react-native";
+
+import { Text } from "@/components/Text";
 
 import { CELL } from "@/catalog/grid";
 import { TextButton } from "@/components/TextButton";
@@ -129,10 +131,7 @@ function ImportSummaryCard({ summary, finish }: { summary: M3uImportSummary; fin
   const { strings } = useLocalisation();
   return (
     <>
-      <Text
-        className="font-sans text-title3 font-normal text-foreground"
-        style={{ paddingTop: CELL, paddingBottom: CELL }}
-      >
+      <Text variant="title3" style={{ paddingTop: CELL, paddingBottom: CELL }}>
         {summary.title}
       </Text>
       <View style={{ flexShrink: 1 }}>
@@ -140,12 +139,14 @@ function ImportSummaryCard({ summary, finish }: { summary: M3uImportSummary; fin
           <View style={{ gap: CELL * 2, paddingBottom: CELL * 2 }}>
             {summary.sections.map((section, i) => (
               <View key={i} style={{ gap: CELL / 2 }}>
-                <Text className="font-sans text-body font-medium text-foreground">
+                <Text variant="body" weight={500}>
                   {section.heading}
                 </Text>
-                <Text className="font-sans text-subheadline text-secondary">{section.detail}</Text>
+                <Text variant="subheadline" tone="secondary">
+                  {section.detail}
+                </Text>
                 {section.missing.map((entry, j) => (
-                  <Text key={j} className="font-sans text-footnote text-secondary">
+                  <Text variant="footnote" tone="secondary" key={j}>
                     {entry}
                   </Text>
                 ))}

@@ -1,7 +1,9 @@
+import { ICON } from "@wave/core";
 import type { ComponentType } from "react";
-import { ActivityIndicator, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, ScrollView, useWindowDimensions, View } from "react-native";
 
 import { CELL } from "@/catalog/grid";
+import { Text } from "@/components/Text";
 import { Press } from "@/motion/Press";
 import { useThemeColor } from "@/theme/useThemeColor";
 
@@ -27,6 +29,9 @@ export interface ShareDestination {
 /** A destination's round button, its icon in ink on the fill. */
 const BUTTON = CELL * 7;
 
+/** Two Footnote lines (18dp each) at the standard font size: room for any label. */
+const LABEL_LINES = 36;
+
 /**
  * The row of destinations under a share preview, in the order given (the
  * caller puts app destinations first, as Spotify does), centred, scrolling
@@ -42,11 +47,19 @@ export function ShareDestinations({
 }) {
   const foreground = useThemeColor("foreground");
   const tertiary = useThemeColor("tertiary");
+  // The label box grows with the font size, so one-line and two-line labels start at the
+  // same top and a two-line label never spills over its note.
+  const { fontScale } = useWindowDimensions();
   return (
     <ScrollView
       horizontal
       showsHorizontalScrollIndicator={false}
-      contentContainerStyle={{ flexGrow: 1, justifyContent: "center", gap: CELL * 3 }}
+      contentContainerStyle={{
+        flexGrow: 1,
+        justifyContent: "center",
+        gap: CELL * 3,
+        paddingHorizontal: CELL * 3,
+      }}
     >
       {destinations.map(({ key, label, icon: Icon, onPress, ...own }) => {
         const loading = own.loading === true;
@@ -72,18 +85,26 @@ export function ShareDestinations({
               {loading ? (
                 <ActivityIndicator size="small" color={tertiary} />
               ) : (
-                <Icon size={26} color={off ? tertiary : foreground} strokeWidth={1.5} />
+                <Icon
+                  size={ICON.button.size}
+                  color={off ? tertiary : foreground}
+                  strokeWidth={ICON.button.stroke}
+                />
               )}
             </View>
-            <View>
-              <Text numberOfLines={2} className="text-center font-sans text-caption text-secondary">
-                {label}
-              </Text>
-              {note !== null && (
+            <View style={{ alignSelf: "stretch" }}>
+              <View style={{ minHeight: LABEL_LINES * fontScale }}>
                 <Text
-                  numberOfLines={1}
-                  className="text-center font-sans text-caption text-secondary"
+                  numberOfLines={2}
+                  variant="footnote"
+                  tone="foreground"
+                  className="text-center"
                 >
+                  {label}
+                </Text>
+              </View>
+              {note !== null && (
+                <Text numberOfLines={1} variant="footnote" tone="secondary" className="text-center">
                   {note}
                 </Text>
               )}

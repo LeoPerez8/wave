@@ -1,3 +1,4 @@
+import { RADIUS } from "@wave/core";
 import { currentLocalisation } from "@/localisation/localisation";
 import { useLocalisation } from "@/localisation/localisation";
 import {
@@ -8,9 +9,10 @@ import {
   type HeldFinger,
   type SampleTouch,
   type SampleTouchEvent,
+  MOTION_MS,
 } from "@wave/core";
 import { useEffect, useEffectEvent, useRef } from "react";
-import { Text, View, type GestureResponderEvent } from "react-native";
+import type { GestureResponderEvent } from "react-native";
 import Animated, {
   cancelAnimation,
   Easing,
@@ -24,8 +26,7 @@ import Animated, {
 import { Artwork } from "@/catalog/Artwork";
 import { CELL } from "@/catalog/grid";
 import { pressedRect } from "@/motion/pressedRect";
-import { TAP_ANIMATION_MS } from "@/motion/timing";
-import { CardHeading } from "@/overlay/CardHeading";
+import { CardHeading, CardHeadingLines } from "@/overlay/CardHeading";
 import { MenuChoices } from "@/overlay/MenuChoices";
 import { openOverlay } from "@/overlay/overlay";
 import { useThemeColor } from "@/theme/useThemeColor";
@@ -47,15 +48,8 @@ function SampleMenu({ close }: { close: () => void }) {
   return (
     <>
       <CardHeading>
-        <Artwork uri={undefined} size={CELL * 5} />
-        <View className="flex-1">
-          <Text numberOfLines={1} className="font-sans text-body font-medium text-foreground">
-            {strings.settings.sampleSong}
-          </Text>
-          <Text numberOfLines={1} className="font-sans text-body text-secondary">
-            Wave
-          </Text>
-        </View>
+        <Artwork uri={undefined} size={CELL * 5} radius={RADIUS.row} />
+        <CardHeadingLines title={strings.settings.sampleSong} subtitle="Wave" />
       </CardHeading>
       <MenuChoices
         cards={LONG_PRESS_SAMPLE_MENU.cards.map((action) => ({ action, onPress: close }))}
@@ -126,11 +120,11 @@ export function LongPressSample({ demo }: { demo: number }) {
     progress.set(0);
     shown.set(1);
     progress.set(withTiming(1, { duration: durationMs, easing: Easing.linear }));
-    if (fadeAtEnd) shown.set(withDelay(durationMs, withTiming(0, { duration: TAP_ANIMATION_MS })));
+    if (fadeAtEnd) shown.set(withDelay(durationMs, withTiming(0, { duration: MOTION_MS.tap })));
   };
   const fade = (): void => {
     cancelAnimation(progress);
-    shown.set(withTiming(0, { duration: TAP_ANIMATION_MS }));
+    shown.set(withTiming(0, { duration: MOTION_MS.tap }));
   };
   const follow = (kind: SampleTouchEvent["kind"], event: GestureResponderEvent): void => {
     const step = longPressHoldStep(hold.current, touchEventOf(kind, event));

@@ -1,4 +1,4 @@
-import { createLongPressIntent, longPressPrepareWaitMs } from "@wave/core";
+import { createLongPressIntent, longPressPrepareWaitMs, MOTION_MS } from "@wave/core";
 import * as Haptics from "expo-haptics";
 import {
   memo,
@@ -53,7 +53,6 @@ import {
   cardLongPressTiming,
   veilLongPressTiming,
 } from "./longPressTiming";
-import { TAP_ANIMATION_MS } from "./timing";
 
 const AnimatedPressable = withUniwind(createAnimatedComponent(Pressable));
 
@@ -71,6 +70,8 @@ type Props = Omit<PressableProps, "children" | "style"> & {
   haptic?: "selection" | "impact";
   /** How far the target sinks on press; large tiles sink less than small buttons. */
   depth?: number;
+  /** `none` keeps virtualized controls out of Reanimated's animated-style registry. */
+  motion?: "animated" | "none";
   /**
    * Its tap opens a card (a menu floats next to it, `pressedRect`), as a
    * long-press does: it stays highlighted while the card is open.
@@ -145,12 +146,12 @@ const PressMotion = memo(function PressMotion({
   // A finger already down when this mounted sinks it now.
   useLayoutEffect(() => {
     if (pressedTarget.current !== 0)
-      pressed.set(withTiming(pressedTarget.current, { duration: TAP_ANIMATION_MS, easing: EASE }));
+      pressed.set(withTiming(pressedTarget.current, { duration: MOTION_MS.tap, easing: EASE }));
   }, [pressed, pressedTarget]);
   // Highlighted sinks and dims just like a press, with the same timing.
   useEffect(() => {
     const value = highlighted ? 1 : 0;
-    lit.set(withTiming(value, { duration: TAP_ANIMATION_MS, easing: EASE }));
+    lit.set(withTiming(value, { duration: MOTION_MS.tap, easing: EASE }));
   }, [highlighted, lit]);
   return null;
 });
@@ -194,6 +195,7 @@ const pointOf = ({ nativeEvent }: GestureResponderEvent) =>
 export function Press({
   haptic,
   depth = 0.04,
+  motion: motionMode = "animated",
   style: staticStyle,
   onPressIn,
   onPressOut,
@@ -215,6 +217,7 @@ export function Press({
   onIntent,
   ...rest
 }: Props) {
+  const animate = motionMode === "animated";
   const longPressDelay = useLongPressDelayMs();
   // A handler marked as only opening a menu prepares it too (#1645).
   const preparesMenu = preparesMenuProp || opensOnlyMenu(onLongPress);
@@ -435,12 +438,11 @@ export function Press({
   };
 
   const animateTo = (value: number) => {
+    if (!animate) return;
     pressedTarget.current = value;
     if (motionRef.current === null) armMotion.current?.();
     else
-      motionRef.current.pressed.set(
-        withTiming(value, { duration: TAP_ANIMATION_MS, easing: EASE }),
-      );
+      motionRef.current.pressed.set(withTiming(value, { duration: MOTION_MS.tap, easing: EASE }));
   };
 
   return (
@@ -460,7 +462,7 @@ export function Press({
       onLongPress={onLongPress == null ? undefined : longPress}
       delayLongPress={delay}
       onTouchStart={(event) => {
-        armMotion.current?.();
+        if (animate) armMotion.current?.();
         touchAt.current = performance.now();
         touchStamp.current = event.nativeEvent.timestamp;
         intent.begin(touchStamp.current, delay);
@@ -551,14 +553,16 @@ export function Press({
       }}
     >
       {children}
-      <PressMotionSlot
-        onArm={onArm}
-        pressedTarget={pressedTarget}
-        highlighted={highlighted}
-        depth={depth}
-        reduceMotion={reduceMotion}
-        onReady={onMotionReady}
-      />
+      {animate && (
+        <PressMotionSlot
+          onArm={onArm}
+          pressedTarget={pressedTarget}
+          highlighted={highlighted}
+          depth={depth}
+          reduceMotion={reduceMotion}
+          onReady={onMotionReady}
+        />
+      )}
     </AnimatedPressable>
   );
 }

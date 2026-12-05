@@ -1,20 +1,20 @@
+import { MOTION_MS } from "@wave/core";
 import type { Icon } from "@tabler/icons-react-native";
 import { type ComponentProps, type ReactNode } from "react";
-import { Text } from "react-native";
+import { Text } from "@/components/Text";
 import Animated, { FadeIn, FadeOut, ReduceMotion, useReducedMotion } from "react-native-reanimated";
 
 import { CELL } from "@/catalog/grid";
 import { TextButton } from "@/components/TextButton";
 import { useListPillOnScreen } from "@/components/listPills";
-import { TAP_ANIMATION_MS } from "@/motion/timing";
 
 /** The pill's height. */
 const PILL = CELL * 6;
 /** The room a pill takes over a list's bottom, so the last row can scroll clear of it. */
 export const FLOATING_PILL_ROOM = PILL + CELL;
 
-const pillIn = FadeIn.duration(TAP_ANIMATION_MS).reduceMotion(ReduceMotion.Never);
-const pillOut = FadeOut.duration(TAP_ANIMATION_MS).reduceMotion(ReduceMotion.Never);
+const pillIn = FadeIn.duration(MOTION_MS.tap).reduceMotion(ReduceMotion.Never);
+const pillOut = FadeOut.duration(MOTION_MS.tap).reduceMotion(ReduceMotion.Never);
 
 type PillProps = {
   icon: Icon;
@@ -76,7 +76,7 @@ export function FloatingPillLook({
           {(color) => (
             <>
               <Arrow size={16} color={color} strokeWidth={2} />
-              <Text className="font-sans text-subheadline font-semibold" style={{ color }}>
+              <Text variant="subheadline" weight={500} tone="none" style={{ color }}>
                 {label}
               </Text>
             </>

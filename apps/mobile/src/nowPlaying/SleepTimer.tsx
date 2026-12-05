@@ -1,7 +1,12 @@
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
+import IconClockEdit from "@tabler/icons-react-native/IconClockEdit";
+import IconClockHour4 from "@tabler/icons-react-native/IconClockHour4";
+import IconListNumbers from "@tabler/icons-react-native/IconListNumbers";
 import IconMinus from "@tabler/icons-react-native/IconMinus";
+import IconMusic from "@tabler/icons-react-native/IconMusic";
 import IconPlus from "@tabler/icons-react-native/IconPlus";
 import IconZzz from "@tabler/icons-react-native/IconZzz";
+import IconZzzOff from "@tabler/icons-react-native/IconZzzOff";
 import {
   CUSTOM_SLEEP_MINUTES,
   SLEEP_TIMER_PRESETS,
@@ -15,9 +20,10 @@ import {
   stepSleepMinutes,
   type SleepTimer,
   type SleepTimerChoice,
+  ICON,
 } from "@wave/core";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { StyleSheet, Text, TextInput, View, type TextInputProps } from "react-native";
+import { StyleSheet, TextInput, View, type TextInputProps } from "react-native";
 import {
   createAnimatedComponent,
   useAnimatedProps,
@@ -28,16 +34,19 @@ import { scheduleOnRN } from "react-native-worklets";
 import { withUniwind } from "uniwind";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
-import { EntryRow } from "@/catalog/EntryRow";
 import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { IconButton } from "@/components/IconButton";
+import { Text } from "@/components/Text";
+import { textStyle } from "@/components/textVariants";
 import { TextButton } from "@/components/TextButton";
 import { Press } from "@/motion/Press";
 import { pressedRect } from "@/motion/pressedRect";
 import { CardEntries } from "@/overlay/CardEntries";
+import { MenuRow } from "@/overlay/MenuRow";
 import { useOverlayFlow } from "@/overlay/flow";
 import { openOverlay } from "@/overlay/overlay";
+import type { ActionIcon } from "@/playback/actionIcons";
 import { cancelSleepTimer, setSleepTimer } from "@/playback/actions";
 import { useRenderCount } from "@/perf/perf";
 import { positionState, sleepTimerState } from "@/playback/Player";
@@ -47,6 +56,9 @@ import type { SlotChange } from "./ChangeSlotMenu";
 import { isPlayheadLive, playhead } from "./playhead";
 
 const AnimatedTextInput = withUniwind(createAnimatedComponent(TextInput));
+
+/** The countdown is a text input, so it takes Subheadline's classes and style straight. */
+const COUNTDOWN = textStyle("subheadline", { tabular: true });
 
 const useSleepTimer = (): SleepTimer | null =>
   useSyncExternalStore(sleepTimerState.subscribe, sleepTimerState.get);
@@ -80,13 +92,14 @@ function ButtonLabel({ timer }: { timer: SleepTimer }) {
   return (
     <Text
       numberOfLines={1}
-      className="font-sans text-footnote text-accent"
+      variant="footnote"
+      tone="accent"
       style={{ fontVariant: ["tabular-nums"] }}
     >
       {timer.type === "endOfQueue"
-        ? strings.playbackText.endOfQueue2
+        ? strings.playbackText.endOfQueue
         : timer.type === "endOfTrack"
-          ? strings.playbackText.endOfTrack2
+          ? strings.playbackText.endOfTrack
           : formatSleepRemaining(remaining ?? 0)}
     </Text>
   );
@@ -97,18 +110,11 @@ function Status({ timer }: { timer: SleepTimer }) {
   const { strings } = useLocalisation();
   const remaining = useRemaining(timer);
   if (timer.type === "endOfQueue")
-    return (
-      <Text className="font-sans text-subheadline text-foreground">
-        {strings.playbackText.pausesWhenThisQueueEnds}
-      </Text>
-    );
+    return <Text variant="subheadline">{strings.playbackText.pausesWhenThisQueueEnds}</Text>;
   if (timer.type === "endOfTrack") return <EndOfTrackStatus />;
   const text = strings.playbackText.pausesInValue(formatSleepRemaining(remaining ?? 0));
   return (
-    <Text
-      className="font-sans text-subheadline text-foreground"
-      style={{ fontVariant: ["tabular-nums"] }}
-    >
+    <Text variant="subheadline" style={{ fontVariant: ["tabular-nums"] }}>
       {text}
     </Text>
   );
@@ -152,11 +158,7 @@ function EndOfTrackStatus() {
       : strings.playbackText.pausesWhenThisTrackEndsInValue(formatSleepRemaining(remaining));
   return (
     <View>
-      <Text
-        accessible={false}
-        className="font-sans text-subheadline text-foreground"
-        style={{ opacity: 0 }}
-      >
+      <Text accessible={false} variant="subheadline" style={{ opacity: 0 }}>
         {initial}
       </Text>
       <AnimatedTextInput
@@ -167,10 +169,11 @@ function EndOfTrackStatus() {
         underlineColorAndroid="transparent"
         defaultValue={initial}
         animatedProps={animatedProps}
-        className="font-sans text-subheadline text-foreground"
+        className={COUNTDOWN.className}
         style={[
+          COUNTDOWN.style,
           StyleSheet.absoluteFill,
-          { padding: 0, margin: 0, textAlignVertical: "top", fontVariant: ["tabular-nums"] },
+          { padding: 0, margin: 0, textAlignVertical: "top" },
         ]}
       />
     </View>
@@ -199,25 +202,38 @@ function SleepTimerMenu({ close }: { close: () => void }) {
     close();
   };
 
-  const entries: readonly { label: string; onPress: () => void }[] = [
+  // Each entry's icon says what it waits for: a clock, the song, the queue (the queue's own
+  // glyph); the Zzz stays on the button that opens the card, and Turn Off strikes it out.
+  const entries: readonly { label: string; icon: ActionIcon; onPress: () => void }[] = [
     ...SLEEP_TIMER_PRESETS.map((preset) => ({
       label: strings.playbackText.valueMinutes(preset),
+      icon: IconClockHour4,
       onPress: () => pick({ type: "minutes", minutes: preset }),
     })),
-    { label: strings.playbackText.custom, onPress: () => setCustom(true) },
-    { label: strings.playbackText.endOfTrack, onPress: () => pick({ type: "endOfTrack" }) },
-    { label: strings.playbackText.endOfQueue, onPress: () => pick({ type: "endOfQueue" }) },
-    ...(timer === null ? [] : [{ label: strings.playbackText.turnOffTimer, onPress: turnOff }]),
+    { label: strings.playbackText.custom, icon: IconClockEdit, onPress: () => setCustom(true) },
+    {
+      label: strings.playbackText.endOfTrack,
+      icon: IconMusic,
+      onPress: () => pick({ type: "endOfTrack" }),
+    },
+    {
+      label: strings.playbackText.endOfQueue,
+      icon: IconListNumbers,
+      onPress: () => pick({ type: "endOfQueue" }),
+    },
+    ...(timer === null
+      ? []
+      : [{ label: strings.playbackText.turnOffTimer, icon: IconZzzOff, onPress: turnOff }]),
   ];
 
   return (
     <>
       <View style={{ paddingBottom: CELL * 2, gap: CELL / 2 }}>
         <CatalogLine tone={timer === null ? "secondary" : "accent"}>
-          {strings.playbackText.sleepTimer2}
+          {strings.playbackText.sleepTimer}
         </CatalogLine>
         {timer === null ? (
-          <Text className="font-sans text-subheadline text-secondary">
+          <Text variant="subheadline" tone="secondary">
             {strings.playbackText.pausePlaybackAfterAWhileOrWhenThisTrackEnds}
           </Text>
         ) : (
@@ -228,9 +244,7 @@ function SleepTimerMenu({ close }: { close: () => void }) {
       {custom ? (
         <>
           <View style={{ paddingVertical: CELL }}>
-            <Text className="font-sans text-title3 font-normal text-foreground">
-              {strings.playbackText.pauseAfter}
-            </Text>
+            <Text variant="title3">{strings.playbackText.pauseAfter}</Text>
             <View className="flex-row items-center justify-center" style={{ minHeight: grid.row }}>
               <IconButton
                 icon={IconMinus}
@@ -240,7 +254,9 @@ function SleepTimerMenu({ close }: { close: () => void }) {
               />
               <Text
                 accessibilityLiveRegion="polite"
-                className="text-center font-sans text-body font-medium text-foreground"
+                variant="body"
+                weight={500}
+                className="text-center"
                 numberOfLines={1}
                 style={{ minWidth: CELL * 12, fontVariant: ["tabular-nums"] }}
               >
@@ -266,8 +282,9 @@ function SleepTimerMenu({ close }: { close: () => void }) {
       ) : (
         <CardEntries>
           {entries.map((entry, index) => (
-            <EntryRow
+            <MenuRow
               key={entry.label}
+              icon={entry.icon}
               label={entry.label}
               onPress={entry.onPress}
               divider={entryDivider(index, entries.length, flow)}
@@ -285,7 +302,7 @@ function SleepTimerMenu({ close }: { close: () => void }) {
  */
 export const openSleepTimer = (): void => {
   openOverlay({
-    label: currentLocalisation().strings.playbackText.sleepTimer2,
+    label: currentLocalisation().strings.playbackText.sleepTimer,
     anchor: pressedRect(),
     render: (close) => <SleepTimerMenu close={close} />,
   });
@@ -303,15 +320,15 @@ export function SleepTimerButton({ change }: { change?: SlotChange | undefined }
     <Press
       {...change}
       accessibilityRole="button"
-      accessibilityLabel={strings.playbackText.sleepTimer2}
+      accessibilityLabel={strings.playbackText.sleepTimer}
       accessibilityValue={{
         text:
           timer === null
             ? strings.playbackText.off
             : timer.type === "endOfQueue"
-              ? strings.playbackText.endOfQueue2
+              ? strings.playbackText.endOfQueue
               : timer.type === "endOfTrack"
-                ? strings.playbackText.endOfTrack2
+                ? strings.playbackText.endOfTrack
                 : strings.playbackText.on,
       }}
       onPress={openSleepTimer}
@@ -322,7 +339,11 @@ export function SleepTimerButton({ change }: { change?: SlotChange | undefined }
       style={{ height: CELL * 6, paddingRight: timer === null ? 0 : CELL }}
     >
       <View className="items-center justify-center" style={{ width: CELL * 6, height: CELL * 6 }}>
-        <IconZzz size={24} color={timer === null ? secondary : accent} strokeWidth={1.5} />
+        <IconZzz
+          size={ICON.button.size}
+          color={timer === null ? secondary : accent}
+          strokeWidth={ICON.button.stroke}
+        />
       </View>
       {timer !== null && (
         <ButtonLabel key={timer.type === "deadline" ? timer.endsAt : timer.type} timer={timer} />

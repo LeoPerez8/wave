@@ -1,5 +1,6 @@
 import { useLocalisation } from "@/localisation/localisation";
 import {
+  ICON,
   UNKNOWN_SONG_TITLE,
   catalogueOf,
   formatTime,
@@ -23,7 +24,8 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import { ActivityIndicator, Keyboard, Text, View } from "react-native";
+import { ActivityIndicator, Keyboard, View } from "react-native";
+import { Text } from "@/components/Text";
 
 import { grid, CELL } from "@/catalog/grid";
 import { BACKDROP, useChromeInset } from "@/chrome/chrome";
@@ -191,8 +193,8 @@ export default function ListeningHistoryScreen() {
           button = (
             <IconButton
               icon={IconClockPin}
-              iconSize={20}
-              strokeWidth={1.75}
+              iconSize={ICON.settings.size}
+              strokeWidth={ICON.settings.stroke}
               size={grid.upNextCell}
               tone="secondary"
               label={goToMoment}
@@ -267,8 +269,8 @@ export default function ListeningHistoryScreen() {
                   item.kind === "day" ? (
                     <Text
                       accessibilityRole="header"
-                      className="font-sans text-title3 font-semibold text-foreground"
-                      style={{ paddingTop: CELL * 3, paddingBottom: CELL }}
+                      variant="catalog"
+                      style={{ paddingTop: CELL * 3, paddingBottom: CELL / 2 }}
                     >
                       {item.title}
                     </Text>
@@ -302,10 +304,7 @@ export default function ListeningHistoryScreen() {
                 onStartReachedThreshold={0.5}
                 ListEmptyComponent={
                   !loading && !error ? (
-                    <Text
-                      className="font-sans text-body text-secondary"
-                      style={{ paddingTop: CELL * 3 }}
-                    >
+                    <Text variant="body" tone="secondary" style={{ paddingTop: CELL * 3 }}>
                       {hasFindQuery(find.query)
                         ? strings.library.noMatch.history
                         : strings.listeningHistory.empty}
@@ -317,14 +316,10 @@ export default function ListeningHistoryScreen() {
                     {loading && <ActivityIndicator />}
                     {error && (
                       <>
-                        <Text className="font-sans text-body text-secondary">
+                        <Text variant="body" tone="secondary">
                           {strings.listeningHistory.failed}
                         </Text>
-                        <TextButton
-                          variant="plain"
-                          label={strings.listeningHistory.tryAgain}
-                          onPress={refresh}
-                        />
+                        <TextButton label={strings.listeningHistory.tryAgain} onPress={refresh} />
                       </>
                     )}
                   </View>

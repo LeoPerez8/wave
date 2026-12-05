@@ -1,0 +1,104 @@
+/**
+ * The type roles of DESIGN.md › Typography as named variants: each sets its
+ * `global.css` size token, its weight and its tracking, and a tone sets one of
+ * the semantic text colours. `Text` (`./Text.tsx`) draws them; this module
+ * stays free of React Native so its table is tested against DESIGN.md.
+ */
+
+type Weight = 300 | 400 | 500 | 600;
+
+/** Each role's weights, the first its own; DESIGN.md's hierarchy table lists the rest. */
+const VARIANTS = {
+  index: { size: "text-index", weights: [300] },
+  largeTitle: { size: "text-large-title", weights: [300], tracking: -0.6 },
+  title1: { size: "text-title1", weights: [300], tracking: -0.4 },
+  title2: { size: "text-title2", weights: [400, 500] },
+  title3: { size: "text-title3", weights: [400, 500] },
+  body: { size: "text-body", weights: [400, 500, 600] },
+  subheadline: { size: "text-subheadline", weights: [400, 500] },
+  footnote: { size: "text-footnote", weights: [400, 500] },
+  caption: { size: "text-caption", weights: [600, 500] },
+  catalog: { size: "text-catalog uppercase", weights: [600], tracking: 1.4 },
+  spine: { size: "text-spine", weights: [600], tracking: 0.7 },
+} as const satisfies Record<
+  string,
+  { size: string; weights: readonly Weight[]; tracking?: number }
+>;
+
+type Variants = typeof VARIANTS;
+export type TextVariant = keyof Variants;
+/** The weights a variant may take. */
+export type TextWeight<V extends TextVariant> = Variants[V]["weights"][number];
+
+export const TEXT_VARIANTS = Object.keys(VARIANTS) as readonly TextVariant[];
+
+/** The semantic colours text may take; tertiary is too faint for words. `none` leaves it to the caller. */
+const TONES = {
+  foreground: "text-foreground",
+  secondary: "text-secondary",
+  accent: "text-accent",
+  highlight: "text-highlight",
+  destructive: "text-destructive",
+  onAccent: "text-on-accent",
+  onRecap: "text-on-recap",
+  none: "",
+} as const;
+export type TextTone = keyof typeof TONES;
+
+/** A tone's colour class alone, for a run inside a line that keeps the line's role. */
+export function toneClass(tone: TextTone): string {
+  if (!Object.hasOwn(TONES, tone)) throw new Error(`${tone} is not a text tone`);
+  return TONES[tone];
+}
+
+const WEIGHT_CLASS: Record<Weight, string> = {
+  300: "font-light",
+  400: "font-normal",
+  500: "font-medium",
+  600: "font-semibold",
+};
+
+export type TextOptions<V extends TextVariant> = {
+  weight?: TextWeight<V> | undefined;
+  tone?: TextTone | undefined;
+  /** Tabular figures, for numbers that line up (durations, counts, slider values). */
+  tabular?: boolean | undefined;
+};
+
+export type TextStyle = {
+  readonly className: string;
+  readonly style: {
+    readonly letterSpacing?: number;
+    readonly fontVariant?: readonly ["tabular-nums"];
+  };
+};
+
+const cache = new Map<string, TextStyle>();
+
+/** A variant's classes and style; the same choice always gets the same objects. */
+export function textStyle<V extends TextVariant>(
+  variant: V,
+  options: TextOptions<V> = {},
+): TextStyle {
+  const { size, weights } = VARIANTS[variant];
+  const tracking: number | undefined =
+    "tracking" in VARIANTS[variant] ? VARIANTS[variant].tracking : undefined;
+  const weight: Weight = options.weight ?? weights[0];
+  const tone = options.tone ?? "foreground";
+  const tabular = options.tabular === true;
+  const key = `${variant} ${weight} ${tone} ${tabular}`;
+  const known = cache.get(key);
+  if (known !== undefined) return known;
+  if (!(weights as readonly Weight[]).includes(weight))
+    throw new Error(`${variant} text has no weight ${weight}`);
+  if (!Object.hasOwn(TONES, tone)) throw new Error(`${tone} is not a text tone`);
+  const made: TextStyle = {
+    className: ["font-sans", size, WEIGHT_CLASS[weight], TONES[tone]].filter(Boolean).join(" "),
+    style: {
+      ...(tracking === undefined ? {} : { letterSpacing: tracking }),
+      ...(tabular ? { fontVariant: ["tabular-nums"] as const } : {}),
+    },
+  };
+  cache.set(key, made);
+  return made;
+}

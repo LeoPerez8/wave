@@ -1,12 +1,16 @@
 import { useLocalisation } from "@/localisation/localisation";
 import { type Catalogue, type SettingsIcon, type SettingsPage } from "@wave/core";
 import { memo, type ReactNode } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { CELL, grid } from "@/catalog/grid";
+import { CatalogLine } from "@/catalog/CatalogLine";
 import { HeldAnimatedScrollView } from "@/motion/HeldScrollLock";
 import { Hairline } from "@/catalog/Hairline";
 import { ScreenHeader } from "@/components/ScreenHeader";
+import { SettingsRow } from "@/components/SettingsRow";
+import { Text } from "@/components/Text";
+import { TextButton } from "@/components/TextButton";
 import { StagedSections } from "@/components/StagedSections";
 import { useListScroll } from "@/lib/useListScroll";
 import { Press } from "@/motion/Press";
@@ -15,13 +19,77 @@ import { SETTINGS_GLYPH_GAP, SettingsGlyph } from "./SettingsGlyph";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
 
 /** Room between a page's sections. */
-export const SECTION_GAP = 48;
+export const SECTION_GAP = CELL * 5;
+
+/** A Settings group's small catalog label, four dp above its rows. */
+export function SettingsSectionHeading({
+  children,
+  className,
+}: {
+  children: string;
+  className?: string;
+}) {
+  return <CatalogLine className={`mb-1 ${className ?? ""}`}>{children}</CatalogLine>;
+}
+
+/** Footnote copy below a Settings group's closing hairline. */
+export function SettingsNote({
+  children,
+  accessibilityLiveRegion,
+}: {
+  children: ReactNode;
+  accessibilityLiveRegion?: "none" | "polite" | "assertive";
+}) {
+  return (
+    <Text
+      accessibilityLiveRegion={accessibilityLiveRegion}
+      variant="footnote"
+      tone="secondary"
+      className="mt-3"
+    >
+      {children}
+    </Text>
+  );
+}
+
+/** A text action in a full Settings row, with its own top and bottom rules and note. */
+export function SettingsActionRow({
+  label,
+  note,
+  disabled,
+  onPress,
+  destructive = false,
+  leadingHairline = true,
+}: {
+  label: string;
+  note: ReactNode;
+  disabled?: boolean;
+  destructive?: boolean;
+  leadingHairline?: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <View>
+      {leadingHairline && <Hairline />}
+      <View className="items-start justify-center" style={{ minHeight: grid.row }}>
+        <TextButton
+          label={label}
+          disabled={disabled}
+          tone={destructive ? "destructive" : undefined}
+          onPress={onPress}
+        />
+      </View>
+      <Hairline />
+      <SettingsNote>{note}</SettingsNote>
+    </View>
+  );
+}
 
 /**
  * A short Settings section's height (a row and its note), for mounting a page's
  * sections across frames; short, so the first frame fills the screen.
  */
-const SECTION_ESTIMATE = grid.row + CELL * 4;
+const SECTION_ESTIMATE = grid.row + CELL * 6;
 
 /**
  * A Settings page, or a page it opens for one setting (a swipe direction's
@@ -37,16 +105,21 @@ const pageTitle = (id: PageId, strings: Catalogue): string => {
  * A Settings page: back, its title, then its sections (each one element) with
  * room between them, scrolling. The first frame mounts only the sections on
  * screen and the rest follow a frame later (#1355). It holds still while a long-pressed finger
- * slides on a menu (Touch's sample opens one).
+ * slides on a menu (Touch's sample opens one). [onTitlePress] takes taps on its title (About
+ * Wave's five taps).
  */
-export function SettingsPageScreen({ children, ...id }: PageId & { children: ReactNode }) {
+export function SettingsPageScreen({
+  children,
+  onTitlePress,
+  ...id
+}: PageId & { children: ReactNode; onTitlePress?: () => void }) {
   const { strings } = useLocalisation();
   // Its scroll moves the page-top gradient.
   const { scrollRef } = useListScroll(0);
   return (
     <View className="flex-1 bg-background">
       <PageTopGradient />
-      <ScreenHeader title={pageTitle(id, strings)} />
+      <ScreenHeader title={pageTitle(id, strings)} onTitlePress={onTitlePress} />
       <HeldAnimatedScrollView
         ref={scrollRef}
         scrollEventThrottle={16}
@@ -93,12 +166,23 @@ export const SettingsPageRow = memo(function SettingsPageRow({
   summary,
   icon,
   glyphColor,
+  leading,
+  disabled = false,
+  accessibilityHint,
   trailing,
+  wrapSummary = false,
+  destructive = false,
   onPress,
 }: {
   title: string;
   summary: string | null;
   trailing?: ReactNode;
+  /** The second line wraps instead of stopping at one line (steps to follow). */
+  wrapSummary?: boolean;
+  destructive?: boolean;
+  leading?: ReactNode;
+  disabled?: boolean;
+  accessibilityHint?: string;
   onPress: () => void;
 } & (
   | {
@@ -115,25 +199,27 @@ export const SettingsPageRow = memo(function SettingsPageRow({
           className="flex-1"
           accessibilityRole="button"
           accessibilityLabel={summary === null ? title : `${title}, ${summary}`}
+          accessibilityState={disabled ? { disabled: true } : undefined}
+          accessibilityHint={accessibilityHint}
+          disabled={disabled}
           onPress={onPress}
           haptic="selection"
         >
-          <View
-            className="flex-row items-center py-2"
-            style={{ minHeight: grid.row, gap: SETTINGS_GLYPH_GAP }}
-          >
-            {icon !== undefined && glyphColor !== undefined && (
-              <SettingsGlyph icon={icon} color={glyphColor} />
-            )}
-            <View className="flex-1 justify-center">
-              <Text className="font-sans text-title3 font-normal text-foreground">{title}</Text>
-              {summary !== null && (
-                <Text numberOfLines={1} className="font-sans text-subheadline text-secondary">
-                  {summary}
-                </Text>
-              )}
-            </View>
-          </View>
+          <SettingsRow
+            label={title}
+            line={summary}
+            lineLines={wrapSummary ? undefined : 1}
+            padding={CELL}
+            gap={SETTINGS_GLYPH_GAP}
+            dimmed={disabled}
+            destructive={destructive}
+            leading={
+              leading ??
+              (icon !== undefined && glyphColor !== undefined ? (
+                <SettingsGlyph icon={icon} color={glyphColor} />
+              ) : undefined)
+            }
+          />
         </Press>
         {trailing}
       </View>

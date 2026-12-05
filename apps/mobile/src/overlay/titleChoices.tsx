@@ -2,7 +2,7 @@ import { entryDivider } from "@wave/core";
 import { View } from "react-native";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
-import { EntryRow } from "@/catalog/EntryRow";
+import { CardChoiceRow } from "@/catalog/CardChoiceRow";
 import { CELL } from "@/catalog/grid";
 import { pressedRect } from "@/motion/pressedRect";
 
@@ -92,7 +92,7 @@ function ChoiceCard({ groups, close }: { groups: readonly CardGroup[]; close: ()
               ];
         const entries = group.entries.map((entry, index) => (
           <View key={entry.label} ref={trackEntry(start + index)} collapsable={false}>
-            <EntryRow
+            <CardChoiceRow
               label={entry.label}
               selected={entry.selected}
               divider={entryDivider(index, group.entries.length, flow)}

@@ -1,3 +1,9 @@
+import {
+  largeCoverRadius,
+  playlistStatusLine,
+  tryAgainSearches,
+  ytLibraryReadView,
+} from "@wave/core";
 import { playlistSongSetting, usePlaylistSongSort } from "@/library/playlistSongSetting";
 import { orderPlaylistEntries, PlaylistSongSortButton } from "@/library/playlistSongSort";
 import { releaseAnswers } from "@/library/releaseAnswers";
@@ -9,7 +15,10 @@ import IconDots from "@tabler/icons-react-native/IconDots";
 import { listDuration, playlistDownloadOrigin, playlistSongsLine } from "@wave/core";
 import { useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo } from "react";
-import { Text, useWindowDimensions, View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
+
+import { Text } from "@/components/Text";
+import { TextButton } from "@/components/TextButton";
 
 import { CELL, grid } from "@/catalog/grid";
 import { Mosaic } from "@/catalog/Mosaic";
@@ -35,14 +44,18 @@ import type { CollaborativePlaylist } from "@wave/client/db/collaborations";
 import { ImportCoverRing } from "@/library/ImportCoverRing";
 import { ImportProgressLine } from "@/library/ImportProgressLine";
 import { PlaylistImportLine } from "@/library/PlaylistImportLine";
+import { useImportProgress } from "@/library/importProgress";
 import { PlaylistItems, playPlaylistEntries } from "@/library/PlaylistItems";
 import { parseId, useKnownRow } from "@/library/routes";
 import { appRuntime } from "@/library/runtime";
 import { songCount } from "@/library/TrackList";
 import { UnavailableTryAgain } from "@/library/UnavailableEntry";
 import { YtLibraryReadLine } from "@/library/YtLibraryReadLine";
+import { useYtLibraryBatch } from "@/library/ytLibraryImport";
 import { DownloadProgressLine } from "@/ytmusic/DownloadGroupControls";
 import { useYtPlaylistDownloadButton } from "@/ytmusic/YtSongList";
+import { useYtMusicEnabled } from "@/settings/ytMusic";
+import { presentOverlay } from "@/overlay/overlay";
 
 const NO_ENTRIES: readonly PlaylistEntryRow[] = [];
 
@@ -94,11 +107,24 @@ function PlaylistHead({
     [playlist.id, playlist.name],
   );
   const download = useYtPlaylistDownloadButton(items ?? NO_ENTRIES, origin);
+  const importProgress = useImportProgress(playlist.id);
   const status = releaseStatus.useValue()[playlist.id];
   const releaseSort = usePlaylistSongSort(sortId);
   const release = releaseSort.key === "releaseDate" ? status : undefined;
   const count = items?.length ?? playlist.trackCount;
   const copyNotice = usePrivateCopyNotice(playlist.id);
+  const ytMusic = useYtMusicEnabled();
+  const ytRead = ytLibraryReadView(useYtLibraryBatch(), playlist.id, language);
+  const hasUnavailableTryAgain =
+    ytMusic && items !== undefined && tryAgainSearches(items).length > 0;
+  const statusKind = playlistStatusLine({
+    importProgress: importProgress !== null,
+    downloadProgress: download.progress !== null,
+    ytMusicRead: ytRead !== null,
+    unavailableTryAgain: hasUnavailableTryAgain,
+    releaseDates: release !== undefined,
+    privateCopyNotice: copyNotice,
+  });
   // Every entry counts, and the line says how many can't play (Core's `playlistSongsLine`).
   const furniture =
     count === 0
@@ -111,47 +137,69 @@ function PlaylistHead({
         icon={IconDots}
         label={strings.playlists.playlistActions}
         opensMenu
-        onPress={() => openPlaylistActions(playlist)}
+        onPress={() =>
+          openPlaylistActions(playlist, {
+            extraEntries: [
+              {
+                action: "playlistStatus",
+                label: strings.playlists.statusDetails,
+                onPress: () =>
+                  void presentOverlay<void>({
+                    label: strings.playlists.statusDetails,
+                    dismissed: undefined,
+                    render: (finish) => (
+                      <PlaylistStatusDetails
+                        playlistId={playlist.id}
+                        items={items}
+                        release={release}
+                        download={download}
+                        copyNotice={copyNotice}
+                        finish={() => finish(undefined)}
+                      />
+                    ),
+                  }),
+              },
+            ],
+          })
+        }
       />
     </View>
   );
   return (
     <View style={{ gap: CELL * 2, paddingBottom: CELL }}>
       <View>
-        <Mosaic paths={playlist.artworkPaths} size={cover} />
+        <Mosaic paths={playlist.artworkPaths} size={cover} radius={largeCoverRadius(cover)} />
         <ImportCoverRing playlistId={playlist.id} cover={cover} />
       </View>
       <View style={{ gap: CELL / 2 }}>
         <CompactTitleMark>
-          <Text
-            accessibilityRole="header"
-            className="font-sans text-title1 font-light text-foreground"
-            style={{ letterSpacing: -0.4 }}
-          >
+          <Text variant="title1" accessibilityRole="header">
             {playlist.name}
           </Text>
         </CompactTitleMark>
         {collaboration !== undefined && <CollaborativeMembers collaboration={collaboration} />}
-        <Text
-          className="font-sans text-footnote text-secondary"
-          style={{ fontVariant: ["tabular-nums"] }}
-        >
+        <Text variant="catalog" tone="secondary" tabular>
           {furniture}
         </Text>
-        {release && (
-          <Text className="font-sans text-footnote text-secondary">
+        {statusKind === "releaseDates" && release && (
+          <Text variant="footnote" tone="secondary">
             {release.offline
               ? strings.playlists.releaseOffline
               : strings.playlists.releaseProgress(release.done, release.total)}
           </Text>
         )}
-        <UnavailableTryAgain playlistId={playlist.id} items={items} />
-        <DownloadProgressLine download={download} />
-        <ImportProgressLine playlistId={playlist.id} />
-        <PlaylistImportLine playlistId={playlist.id} />
-        <YtLibraryReadLine playlistId={playlist.id} />
+        {statusKind === "unavailableTryAgain" && (
+          <UnavailableTryAgain playlistId={playlist.id} items={items} />
+        )}
+        {statusKind === "downloadProgress" && <DownloadProgressLine download={download} />}
+        {statusKind === "importProgress" && <ImportProgressLine playlistId={playlist.id} />}
+        {statusKind === "ytMusicRead" && <YtLibraryReadLine playlistId={playlist.id} />}
+        {statusKind === "privateCopyNotice" && (
+          <Text variant="footnote" tone="secondary">
+            {strings.collaborativePage.privateCopyTitle}
+          </Text>
+        )}
       </View>
-      {copyNotice && <PrivateCopyNotice playlistId={playlist.id} />}
       {count > 0 ? (
         <PlayShuffle
           onPlay={() => play(false)}
@@ -170,14 +218,51 @@ function PlaylistHead({
   );
 }
 
+/** All playlist statuses stay available from its three-dots card when one has the head line. */
+function PlaylistStatusDetails({
+  playlistId,
+  items,
+  release,
+  download,
+  copyNotice,
+  finish,
+}: {
+  playlistId: number;
+  items: readonly PlaylistEntryRow[] | undefined;
+  release: { readonly offline: boolean; readonly done: number; readonly total: number } | undefined;
+  download: { readonly progress: string | null; readonly group: string | null };
+  copyNotice: boolean;
+  finish: () => void;
+}) {
+  const { strings } = useLocalisation();
+  return (
+    <View style={{ gap: CELL * 2, paddingTop: CELL, paddingBottom: CELL }}>
+      {release && (
+        <Text variant="footnote" tone="secondary">
+          {release.offline
+            ? strings.playlists.releaseOffline
+            : strings.playlists.releaseProgress(release.done, release.total)}
+        </Text>
+      )}
+      <UnavailableTryAgain playlistId={playlistId} items={items} />
+      <DownloadProgressLine download={download} />
+      <ImportProgressLine playlistId={playlistId} />
+      <PlaylistImportLine playlistId={playlistId} />
+      <YtLibraryReadLine playlistId={playlistId} />
+      {copyNotice && <PrivateCopyNotice playlistId={playlistId} />}
+      <View className="flex-row justify-end">
+        <TextButton label={strings.imports.ok} onPress={finish} />
+      </View>
+    </View>
+  );
+}
+
 function NoSongs() {
   const { strings } = useLocalisation();
   return (
     <View style={{ paddingTop: CELL * 3, gap: CELL / 2 }}>
-      <Text className="font-sans text-title3 font-normal text-foreground">
-        {strings.playlists.noSongsYet}
-      </Text>
-      <Text className="font-sans text-subheadline text-secondary">
+      <Text variant="title3">{strings.playlists.noSongsYet}</Text>
+      <Text variant="subheadline" tone="secondary">
         {strings.playlists.addSongsHint}
       </Text>
     </View>

@@ -96,6 +96,7 @@ export const MEMORY_SOURCES: Record<string, InMemory> = {
   // Kept on the phone as last built or read, and read from storage in the first frame.
   "home/discoverMixes.ts#useDiscoverMixes": { kind: "store" },
   "home/communityPlaylists.ts#useCommunityPlaylists": { kind: "store" },
+  "home/communityPlaylists.ts#useKeptCommunityPlaylists": { kind: "store" },
   "home/useHomeFollow.ts#useHomeFollow": { kind: "store" },
 };
 
@@ -222,6 +223,19 @@ export const SCREENS_FROM_MEMORY: Record<string, ScreenFromMemory> = {
       "stats/hooks.ts#useTopArtists",
     ],
   },
+  // Home's index rows' pages (#1699), drawn from what Home draws them from.
+  "app/home/in-your-orbit.tsx": {
+    via: ["home/HomeSectionPages.tsx"],
+    draws: ["home/inYourOrbit.ts#useInYourOrbit"],
+  },
+  "app/home/from-your-library.tsx": {
+    via: ["home/HomeSectionPages.tsx"],
+    draws: ["home/fromYourLibrary.ts#useFromYourLibrary"],
+  },
+  "app/home/community-playlists.tsx": {
+    via: ["home/HomeSectionPages.tsx"],
+    draws: ["home/communityPlaylists.ts#useKeptCommunityPlaylists"],
+  },
   "app/dj.tsx": { via: ["dj/DjScreen.tsx"], draws: ["dj/DjScreen.tsx#useDjGrid"] },
   "app/music-folders.tsx": {
     draws: ["library/hooks.ts#useLoadedScanRoots", "library/hooks.ts#useLoadedExcludedFolders"],
@@ -241,8 +255,10 @@ export const SCREENS_FROM_MEMORY: Record<string, ScreenFromMemory> = {
     draws: ["library/useListeningHistory.ts#useListeningHistory"],
   },
   "app/settings/version-history.tsx": { draws: ["updates/versionHistory.ts#useVersionHistory"] },
+  "app/settings/about.tsx": SETTINGS_ONLY,
   "app/settings/accounts.tsx": SETTINGS_ONLY,
   "app/settings/appearance.tsx": SETTINGS_ONLY,
+  "app/settings/touch-and-motion.tsx": SETTINGS_ONLY,
   "app/settings/developer.tsx": SETTINGS_ONLY,
   "app/settings/downloads.tsx": SETTINGS_ONLY,
   "app/settings/followed-artists.tsx": SETTINGS_ONLY,
@@ -265,6 +281,10 @@ export const SCREEN_PRESS_READS: Record<string, string> = {
 
 /** Route files that aren't #1352's local screens, each with its reason. */
 export const NOT_LOCAL_SCREENS: Record<string, string> = {
+  "app/home/recently-added.tsx":
+    "Home's full album list loads when opened; keeping all albums ready at startup would waste memory.",
+  "app/home/most-played.tsx":
+    "Home's full play ranking loads when opened; keeping it ready at startup would add a large launch read.",
   "app/(tabs)/search.tsx": "Search: its in-memory index is #1354's (searchIndex.ts).",
   "app/library/yt-album/[id].tsx": "An online YT Music album page: #1356 opens it from known data.",
   "app/library/yt-artist/[id].tsx":

@@ -1,8 +1,8 @@
+import { SettingsSectionHeading, SettingsNote } from "@/settings/SettingsPage";
 import { useLocalisation } from "@/localisation/localisation";
 import { APPEARANCES } from "@wave/core";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
-import { CatalogLine } from "@/catalog/CatalogLine";
 import { Hairline } from "@/catalog/Hairline";
 import { SettingsSwitch } from "@/components/SettingsSwitch";
 
@@ -11,8 +11,9 @@ import { ChoiceRow } from "./ChoiceRow";
 import { setPageGradient, usePageGradient } from "./pageGradient";
 
 /**
- * Settings › Appearance › Appearance: follow Android's light or dark setting, or keep to one,
- * and whether pages take a tint at their top.
+ * Settings › Appearance's first section: follow Android's light or dark setting, or keep to one,
+ * and whether pages take a tint at their top. It opens without a heading, since the page's title
+ * says Appearance already.
  */
 export function AppearanceSettingsSection() {
   const { strings } = useLocalisation();
@@ -20,8 +21,6 @@ export function AppearanceSettingsSection() {
   const pageGradient = usePageGradient();
   return (
     <View>
-      <CatalogLine className="mb-2">{strings.settings.appearance}</CatalogLine>
-      <Hairline />
       <View accessibilityRole="radiogroup" accessibilityLabel={strings.settings.appearance}>
         {APPEARANCES.map(({ id }) => (
           <ChoiceRow
@@ -32,20 +31,16 @@ export function AppearanceSettingsSection() {
           />
         ))}
       </View>
-      <Text className="mt-2 font-sans text-footnote text-secondary">
-        {strings.settings.systemFollowsAndroidsLightOrDarkSetting}
-      </Text>
-      <View className="mt-6">
-        <Hairline />
+      <SettingsNote>{strings.settings.systemFollowsAndroidsLightOrDarkSetting}</SettingsNote>
+      <View className="mt-10">
+        <SettingsSectionHeading>{strings.settings.appearancePagesHead}</SettingsSectionHeading>
         <SettingsSwitch
           label={strings.settings.colourAtTheTopOfPages}
           value={pageGradient}
           onValueChange={setPageGradient}
         />
         <Hairline />
-        <Text className="mt-2 font-sans text-footnote text-secondary">
-          {strings.settings.aSubtleTintFadesInAtTheTop}
-        </Text>
+        <SettingsNote>{strings.settings.aSubtleTintFadesInAtTheTop}</SettingsNote>
       </View>
     </View>
   );

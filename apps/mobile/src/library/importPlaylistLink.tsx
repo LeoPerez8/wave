@@ -1,3 +1,4 @@
+import { RADIUS } from "@wave/core";
 import {
   entryDivider,
   linkImportView,
@@ -20,11 +21,14 @@ import {
 } from "@wave/core";
 import * as Result from "effect/Result";
 import { useEffect, useState } from "react";
-import { Text, TextInput, View } from "react-native";
+import { TextInput, View } from "react-native";
+
+import { Text } from "@/components/Text";
+import { textStyle } from "@/components/textVariants";
 
 import { Artwork } from "@/catalog/Artwork";
 import { CatalogLine } from "@/catalog/CatalogLine";
-import { EntryRow } from "@/catalog/EntryRow";
+import { CardChoiceRow } from "@/catalog/CardChoiceRow";
 import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { TextButton } from "@/components/TextButton";
@@ -47,6 +51,9 @@ import { spotifyTransport } from "@wave/client/serviceTransport";
 import { listLibrary, startLinkImport } from "./playlistImports";
 import { openSpotifyLibraryImport, openYtExport, openYtLibraryImport } from "./YtLibraryPickerHost";
 import { openPlaylist } from "./routes";
+
+/** The field's text: the body role in ink. */
+const FIELD = textStyle("body").className;
 
 // ---------------------------------------------------------------------------
 // Import service
@@ -252,17 +259,12 @@ function SourceMenu({
   const { strings } = useLocalisation();
   return (
     <>
-      <Text
-        accessibilityRole="header"
-        className="font-sans text-body font-medium text-foreground"
-        style={{ paddingBottom: CELL * 1.5 }}
-      >
+      <CatalogLine header className="mb-1">
         {strings.imports.import}
-      </Text>
-      <Hairline />
+      </CatalogLine>
       <CardEntries>
         {sources.map((source, index) => (
-          <EntryRow
+          <CardChoiceRow
             key={source}
             label={sourceLabel(source, strings)}
             divider={entryDivider(index, sources.length, flow)}
@@ -334,14 +336,15 @@ function LinkCard({
         selectionColor={accent}
         cursorColor={accent}
         numberOfLines={1}
-        className="font-sans text-body text-foreground"
+        className={FIELD}
         style={{ height: grid.row, padding: 0 }}
       />
       <Hairline />
       {/* The line is reserved so the actions don't jump when a reason appears. */}
       <Text
+        variant="footnote"
+        tone="secondary"
         accessibilityLiveRegion="polite"
-        className="font-sans text-footnote text-secondary"
         style={{ minHeight: CELL * 3, paddingTop: CELL / 2 }}
       >
         {check.ok || check.problem === "empty" ? "" : playlistLinkReason(check.problem, language)}
@@ -407,27 +410,28 @@ function ImportCard({ link, close }: { link: PlaylistLink; close: () => void }) 
         </CatalogLine>
         <View className="flex-row items-center" style={{ gap: CELL * 1.5 }}>
           {view.name !== null && (
-            <Artwork uri={view.artworkUrl ?? undefined} size={COVER} radius={CELL / 2} />
+            <Artwork uri={view.artworkUrl ?? undefined} size={COVER} radius={RADIUS.row} />
           )}
           <View className="flex-1" style={{ gap: CELL / 2 }}>
             {view.name !== null && (
-              <Text numberOfLines={2} className="font-sans text-title3 font-normal text-foreground">
+              <Text variant="title3" numberOfLines={2}>
                 {view.name}
               </Text>
             )}
-            <Text
-              accessibilityLiveRegion="polite"
-              className="font-sans text-subheadline text-secondary"
-            >
+            <Text variant="subheadline" tone="secondary" accessibilityLiveRegion="polite">
               {view.line}
             </Text>
             {view.source !== null && (
-              <Text className="font-sans text-footnote text-secondary">{view.source}</Text>
+              <Text variant="footnote" tone="secondary">
+                {view.source}
+              </Text>
             )}
           </View>
         </View>
         {view.note !== null && (
-          <Text className="font-sans text-footnote text-secondary">{view.note}</Text>
+          <Text variant="footnote" tone="secondary">
+            {view.note}
+          </Text>
         )}
       </View>
       <View className="flex-row items-center justify-end" style={{ gap: CELL * 3 }}>

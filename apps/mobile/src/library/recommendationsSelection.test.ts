@@ -101,9 +101,9 @@ const [{ PlaylistRecommendations, usePlaylistRecommendationsSelection }, selecti
         import { createElement } from ${react};
         export const IconButton = (props) => createElement("iconbutton", props);
       `),
+      "@/components/Text": stubModule('export const Text = "text";'),
       "@/components/TextButton": stubModule(nothing("TextButton")),
       "@/lib/screenSight": stubModule(`export const useScreenSight = () => null;`),
-      "@/motion/Crossfade": stubModule(`export const CROSSFADE_MS = 200;`),
       "@/playback/actions": stubModule(nothing("playTrackIds playYtSongs")),
       "@/songs/mixedSongs": stubModule(`
         export const mixedSongEntry = () => null;

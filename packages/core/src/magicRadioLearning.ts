@@ -1,7 +1,13 @@
 /** Magic Queue keeps its seed in the lead while learning from liked-song radios. */
 import { filterSteps, finishSteps } from "./buildSteps.ts";
 import { radioRankingBatchSteps, type RankedRadioSong } from "./radioRanking.ts";
-import { magicArtistKey, type MagicSession, type MagicSongRadioSeed } from "./magicQueue.ts";
+import { djRoundGivenBack, type DjTurn } from "./djRounds.ts";
+import {
+  magicArtistKey,
+  type MagicArtistKey,
+  type MagicSession,
+  type MagicSongRadioSeed,
+} from "./magicQueue.ts";
 import type { YtAlbumSong } from "./ytDiscover.ts";
 import { recordingMatches, recordingMatchTitle, ytTrackId } from "./ytMusic.ts";
 
@@ -257,58 +263,23 @@ export function* completeMagicRadioBatchSteps(
     size: batchSize(session),
     newMusicShare: session.ytShare,
   });
-  if (
-    session.seed.kind === "dj" &&
-    session.batches === 0 &&
-    (session.djArtistSeeds?.length ?? 0) > 1
-  ) {
-    const startedArtists = new Set(session.djStartedArtists ?? []);
-    const selectedArtists = (session.djArtistSeeds ?? []).filter(
-      (name) => !startedArtists.has(magicArtistKey(name)),
+  const turns = session.djTurns?.batch === session.batches ? session.djTurns.turns : null;
+  let round = session.djRound;
+  if (turns !== null) {
+    const played = yield* djTurnsPlayedSteps(
+      turns,
+      (session.djArtistSeeds ?? []).map(magicArtistKey),
+      [primary, eligibleSeed, eligibleLiked],
+      batchSize(session),
     );
-    const byArtist = new Map<string, RankedRadioSong[]>();
-    for (const song of both(eligibleSeed, eligibleLiked)) {
-      for (const artist of song.artists) {
-        if (!selectedArtists.some((name) => magicArtistKey(name) === artist)) continue;
-        const songs = byArtist.get(artist) ?? [];
-        if (!songs.some((candidate) => candidate.trackId === song.trackId)) songs.push(song);
-        byArtist.set(artist, songs);
-      }
-      yield;
-    }
-    const chosen: RankedRadioSong[] = [];
-    const limit = batchSize(session);
-    for (const name of selectedArtists) {
-      if (chosen.length >= limit) break;
-      const key = magicArtistKey(name);
-      const song = byArtist
-        .get(key)
-        ?.find((candidate) => !chosen.some((item) => item.trackId === candidate.trackId));
-      if (song !== undefined) {
-        chosen.push(song);
-      }
-    }
-    const remaining = primary;
-    while (chosen.length < limit) {
-      const lastArtists = new Set(chosen.at(-1)?.artists ?? []);
-      const at = remaining.findIndex(
-        (song) =>
-          !chosen.some((item) => item.trackId === song.trackId) &&
-          !song.artists.some((artist) => lastArtists.has(artist)),
-      );
-      const fallbackAt =
-        at < 0
-          ? remaining.findIndex((song) => !chosen.some((item) => item.trackId === song.trackId))
-          : at;
-      if (fallbackAt < 0) break;
-      chosen.push(remaining[fallbackAt]!);
-    }
-    primary = chosen;
+    // Turns past the batch's places wait for the next one; one with no song is let go.
+    if (round !== undefined) round = djRoundGivenBack(round, played.givenBack);
+    // A batch with no turn played still plays what it can, so the queue goes on.
+    if (played.songs.length > 0) primary = played.songs;
   }
-  const primaryIds = new Set(primary.map((song) => song.trackId));
-  const remaining = batchSize(session) - primary.length;
+  const selected = [...primary];
   const isNewRecording = (song: RankedRadioSong): boolean =>
-    !primary.some((chosen) => {
+    !selected.some((chosen) => {
       if (chosen.trackId === song.trackId) return true;
       if (chosen.song === null || song.song === null) return false;
       return (
@@ -323,20 +294,37 @@ export function* completeMagicRadioBatchSteps(
         )
       );
     });
-  const fills = remaining > 0 ? fallback?.() : undefined;
   const isFill = (song: RankedRadioSong) =>
-    eligible(song) && !primaryIds.has(song.trackId) && isNewRecording(song);
-  const fill =
-    fills === undefined
-      ? []
-      : yield* magicRadioBatchSteps(
-          yield* filterSteps(fills.seed, isFill),
-          yield* filterSteps(fills.liked, isFill),
-          { size: remaining, newMusicShare: session.ytShare },
-        );
-  const selected = [...primary, ...fill];
+    eligible(song) &&
+    !selected.some((chosen) => chosen.trackId === song.trackId) &&
+    isNewRecording(song);
+  let remaining = batchSize(session) - selected.length;
+  if (remaining > 0) {
+    selected.push(
+      ...(yield* magicRadioBatchSteps(
+        yield* filterSteps(eligibleSeed, isFill),
+        yield* filterSteps(eligibleLiked, isFill),
+        { size: remaining, newMusicShare: session.ytShare },
+      )),
+    );
+    remaining = batchSize(session) - selected.length;
+  }
+  const fills = remaining > 0 ? fallback?.() : undefined;
+  if (fills !== undefined && remaining > 0)
+    selected.push(
+      ...(yield* magicRadioBatchSteps(
+        yield* filterSteps(fills.seed, isFill),
+        yield* filterSteps(fills.liked, isFill),
+        { size: remaining, newMusicShare: session.ytShare },
+      )),
+    );
   const trackIds = selected.map((song) => song.trackId);
-  if (trackIds.length === 0) return { session, trackIds, songs: selected };
+  if (trackIds.length === 0)
+    return {
+      session: round === undefined ? session : { ...session, djRound: round },
+      trackIds,
+      songs: selected,
+    };
   const used = new Set<string>();
   for (const id of session.used) {
     used.add(id);
@@ -349,8 +337,68 @@ export function* completeMagicRadioBatchSteps(
   return {
     trackIds,
     songs: selected,
-    session: { ...session, used: [...used], batches: session.batches + 1 },
+    session: {
+      ...session,
+      ...(round === undefined ? {} : { djRound: round }),
+      used: [...used],
+      batches: session.batches + 1,
+    },
   };
+}
+
+/**
+ * A DJ batch's [turns] played from the ranked [pools], the first of them
+ * first: a selected artist's turn takes their best-ranked song, a
+ * neighbour's the best-ranked song by an artist nobody selected (of the
+ * [selected] keys), one no other neighbour of the batch credits while
+ * there is one. A song is
+ * played once. Turns past [size] places are given back; a turn with no song
+ * is let go.
+ */
+function* djTurnsPlayedSteps(
+  turns: readonly DjTurn[],
+  selected: readonly string[],
+  pools: readonly (readonly RankedRadioSong[])[],
+  size: number,
+): Generator<void, { songs: RankedRadioSong[]; givenBack: DjTurn[] }> {
+  const picked = new Set(selected);
+  const songs: RankedRadioSong[] = [];
+  const taken = new Set<string>();
+  const neighbours = new Set<string>();
+  const givenBack: DjTurn[] = [];
+  for (const turn of turns) {
+    if (songs.length >= size) {
+      givenBack.push(turn);
+      continue;
+    }
+    let found: RankedRadioSong | undefined;
+    // A neighbour the batch hasn't played first; one it has only when no other is left.
+    for (const fresh of turn === null ? [true, false] : [false]) {
+      for (const pool of pools) {
+        for (const song of pool) {
+          yield;
+          if (taken.has(song.trackId)) continue;
+          if (
+            turn === null
+              ? song.artists.some(
+                  (artist) => picked.has(artist) || (fresh && neighbours.has(artist)),
+                )
+              : !song.artists.includes(turn as MagicArtistKey)
+          )
+            continue;
+          found = song;
+          break;
+        }
+        if (found !== undefined) break;
+      }
+      if (found !== undefined) break;
+    }
+    if (found === undefined) continue;
+    songs.push(found);
+    taken.add(found.trackId);
+    if (turn === null) for (const artist of found.artists) neighbours.add(artist);
+  }
+  return { songs, givenBack };
 }
 
 /** [first]'s values, then [second]'s, without copying either. */

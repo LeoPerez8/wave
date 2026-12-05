@@ -1,3 +1,4 @@
+import { fullRadius, ICON, RADIUS } from "@wave/core";
 import IconPlayerPlay from "@tabler/icons-react-native/IconPlayerPlay";
 import { View } from "react-native";
 
@@ -11,26 +12,28 @@ import { useLocalisation } from "@/localisation/localisation";
 import { CardDetail, CardTile, CardTitle } from "./CardParts";
 
 /**
- * A song's cover with a play disc on its bottom-right corner: the disc is
+ * A song tile's cover with a play disc (song rows have none) on its bottom-right corner: the disc is
  * the ground at 82% opacity, with an outline play icon at half its size.
  * `disc` is its width; `inset` how far its right and bottom edges sit in from
- * the cover's (negative: they overhang it).
+ * the cover's (negative: they overhang it). `radius` is the cover's corner: a row's or a tile's.
  */
-export function SongCover({
+function SongCover({
   uri,
   size,
   disc,
   inset,
+  radius,
 }: {
   uri?: string | undefined;
   size: number;
   disc: number;
   inset: number;
+  radius: number;
 }) {
   const foreground = useThemeColor("foreground");
   return (
     <View style={{ width: size, height: size }}>
-      <Artwork uri={uri} size={size} radius={CELL / 2} />
+      <Artwork uri={uri} size={size} radius={radius} />
       <View
         className="items-center justify-center"
         style={{ position: "absolute", width: disc, height: disc, right: inset, bottom: inset }}
@@ -41,22 +44,15 @@ export function SongCover({
             position: "absolute",
             width: disc,
             height: disc,
-            borderRadius: disc / 2,
+            borderRadius: fullRadius(disc),
             opacity: 0.82,
           }}
         />
-        <IconPlayerPlay size={disc / 2} color={foreground} strokeWidth={1.5} />
+        <IconPlayerPlay size={disc / 2} color={foreground} strokeWidth={ICON.button.stroke} />
       </View>
     </View>
   );
 }
-
-/**
- * A song's disc in a list row: a 40dp cover, the disc 20dp and overhanging the
- * cover's corner by 4dp. A song row with a `playDisc` leading cell (`SongRow`)
- * takes these.
- */
-export const SONG_ROW_COVER = { disc: CELL * 2.5, inset: -CELL / 2 } as const;
 
 /** A song on a shelf: a 104dp cover (about two thirds of an album's), its disc 8dp in from the corner. */
 const TILE = { size: CELL * 13, disc: CELL * 3.5, inset: CELL } as const;
@@ -101,9 +97,15 @@ export function SongCard({
       onLongPress={onLongPress}
       checked={checked}
     >
-      <SongCover uri={artworkUri} size={size} disc={TILE.disc * scale} inset={TILE.inset * scale} />
+      <SongCover
+        uri={artworkUri}
+        size={size}
+        disc={TILE.disc * scale}
+        inset={TILE.inset * scale}
+        radius={RADIUS.tile}
+      />
       {checked !== undefined && <TileCheck checked={checked} />}
-      <View style={{ paddingTop: CELL }}>
+      <View style={{ paddingTop: CELL * 1.5 }}>
         <CardTitle>{title}</CardTitle>
         <CardDetail size="footnote">{artist}</CardDetail>
       </View>

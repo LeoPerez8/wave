@@ -3,6 +3,8 @@ import { formatNumber } from "../formatting.ts";
 export const playbackTextEn = {
   aboutGenius: "About · Genius",
   loadingGeniusInsights: "Loading Genius insights…",
+  /** The label over a lyric line's annotations card: the source's name. */
+  geniusAnnotations: "Genius",
   geniusHasNoInsightsForThisSong: "Genius has no insights for this song",
   couldntLoadGeniusInsights: "Couldn't load Genius insights",
   /** The About card's place while no Wave account is signed in (Genius is asked through it). */
@@ -68,9 +70,7 @@ export const playbackTextEn = {
   downloadedTapToDelete: "Downloaded, tap to delete",
   downloading: "Downloading",
   endOfTrack: "End of Track",
-  endOfTrack2: "End of track",
   endOfQueue: "End of Queue",
-  endOfQueue2: "End of queue",
   pausesWhenThisQueueEnds: "Pauses when this queue ends.",
   evenShuffle: "Even Shuffle",
   everythingFoundOnlineIsAlreadyInYourLibrary:
@@ -151,7 +151,6 @@ export const playbackTextEn = {
   showsLessOfIt: "Shows less of it",
   shuffle: "Shuffle",
   sleepTimer: "Sleep Timer",
-  sleepTimer2: "Sleep timer",
   smartShuffle: "Smart Shuffle",
   song: "Song",
   songMenu: "Song Menu",

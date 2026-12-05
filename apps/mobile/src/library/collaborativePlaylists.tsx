@@ -8,9 +8,12 @@ import type { CollaborativePlaylist } from "@wave/client/db/collaborations";
 import { collaborativePageMembers, collaborativePagePull, SYSTEM_SYNC_CLOCK } from "@wave/core";
 import type * as Effect from "effect/Effect";
 import { useEffect, useMemo } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+
+import { Text } from "@/components/Text";
 
 import { CELL } from "@/catalog/grid";
+import { Hairline } from "@/catalog/Hairline";
 import { MemberCircle } from "@/catalog/MemberCircle";
 import { useCollaborations } from "@/collaboration/collaborativePlaylists";
 import { TextButton } from "@/components/TextButton";
@@ -157,7 +160,7 @@ export function CollaborativeMembers({ collaboration }: { collaboration: Collabo
           />
         ))}
       </View>
-      <Text numberOfLines={1} className="flex-1 font-sans text-footnote text-secondary">
+      <Text variant="footnote" tone="secondary" className="flex-1" numberOfLines={1}>
         {names}
       </Text>
     </View>
@@ -172,16 +175,20 @@ export const usePrivateCopyNotice = (playlistId: number): boolean => {
 /**
  * Said once on the page of a playlist that became the member's own copy: it is no longer
  * collaborative and what changes here reaches no one. OK dismisses it for good, on this device.
+ * A flat section between hairlines, not a box (#1691).
  */
 export function PrivateCopyNotice({ playlistId }: { playlistId: number }) {
   const { strings } = useLocalisation();
   const page = strings.collaborativePage;
   return (
-    <View className="rounded-2xl bg-surface" style={{ padding: CELL * 1.75, gap: CELL / 2 }}>
-      <Text className="font-sans text-body font-semibold text-foreground">
+    <View style={{ gap: CELL / 2 }}>
+      <Hairline />
+      <Text variant="body" weight={600} style={{ paddingTop: CELL }}>
         {page.privateCopyTitle}
       </Text>
-      <Text className="font-sans text-footnote text-secondary">{page.privateCopyBody}</Text>
+      <Text variant="footnote" tone="secondary">
+        {page.privateCopyBody}
+      </Text>
       <View className="flex-row justify-end">
         <TextButton
           label={page.ok}
@@ -194,6 +201,7 @@ export function PrivateCopyNotice({ playlistId }: { playlistId: number }) {
           }
         />
       </View>
+      <Hairline />
     </View>
   );
 }

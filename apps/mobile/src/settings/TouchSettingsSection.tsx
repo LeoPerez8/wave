@@ -1,9 +1,9 @@
+import { SettingsSectionHeading, SettingsNote } from "@/settings/SettingsPage";
 import { useLocalisation } from "@/localisation/localisation";
 import { useState } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 
-import { CatalogLine } from "@/catalog/CatalogLine";
 import { Hairline } from "@/catalog/Hairline";
 import { SettingsSlider } from "@/components/SettingsSlider";
 
@@ -11,7 +11,7 @@ import { LongPressSample } from "./LongPressSample";
 import { LONG_PRESS_DELAY, setLongPressDelayMs, useLongPressDelayMs } from "./longPressDelay";
 
 /**
- * Settings › Appearance › Touch: how long a hold takes to open a menu, with
+ * Settings › Touch and motion › Touch: how long a hold takes to open a menu, with
  * a sample row under the slider to hold, whose fill sweeps once over the new
  * delay whenever the finger leaves the slider (not under reduce motion, where
  * a line says why nothing fills).
@@ -23,8 +23,7 @@ export function TouchSettingsSection() {
   const [demo, setDemo] = useState(0);
   return (
     <View>
-      <CatalogLine className="mb-2">{strings.settings.touch}</CatalogLine>
-      <Hairline />
+      <SettingsSectionHeading>{strings.settings.touch}</SettingsSectionHeading>
       <SettingsSlider
         label={strings.settings.longpressDelay}
         value={ms}
@@ -36,13 +35,9 @@ export function TouchSettingsSection() {
       <LongPressSample demo={demo} />
       <Hairline />
       {reduceMotion && (
-        <Text className="mt-2 font-sans text-footnote text-secondary">
-          {strings.settings.androidsRemoveAnimationsIsOnSoThe}
-        </Text>
+        <SettingsNote>{strings.settings.androidsRemoveAnimationsIsOnSoThe}</SettingsNote>
       )}
-      <Text className="mt-2 font-sans text-footnote text-secondary">
-        {strings.settings.longPressFootnote(LONG_PRESS_DELAY.default)}
-      </Text>
+      <SettingsNote>{strings.settings.longPressFootnote(LONG_PRESS_DELAY.default)}</SettingsNote>
     </View>
   );
 }

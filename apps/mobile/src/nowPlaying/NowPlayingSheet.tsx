@@ -25,13 +25,14 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { StyleSheet, View, useWindowDimensions } from "react-native";
 import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CELL, grid } from "@/catalog/grid";
 import { BACKDROP } from "@/chrome/chrome";
 import { IconButton } from "@/components/IconButton";
+import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { NativeCover } from "@/glass/waveGlass";
 import { CoveredByNowPlaying } from "@/lib/screenSight";
@@ -164,6 +165,12 @@ const PlayerPane = memo(function PlayerPane({
     </RelatedRiseArea>
   );
 });
+
+/**
+ * The scrubber, transport and footer. No margin over them: the scrubber's own touch box is the
+ * air over its bar, so the album line sits close to it (#1707).
+ */
+const CONTROLS = { gap: CELL * 2 } as const;
 
 /** Edit mode's look for everything but the slots and Done. */
 const DIMMED = { opacity: EDITING_OPACITY } as const;
@@ -518,7 +525,7 @@ export function NowPlayingSheet() {
                 {item === null ? (
                   <DismissArea style={{ flex: 1 }}>
                     <View className="flex-1 items-center justify-center">
-                      <Text className="font-sans text-subheadline text-secondary">
+                      <Text variant="subheadline" tone="secondary">
                         {strings.playbackText.nothingIsPlaying}
                       </Text>
                     </View>
@@ -555,7 +562,7 @@ export function NowPlayingSheet() {
               </View>
 
               <RelatedRiseArea>
-                <DismissArea style={{ paddingTop: CELL * 3, gap: CELL * 2 }}>
+                <DismissArea style={CONTROLS}>
                   <View {...dimmed}>
                     <Scrubber />
                   </View>
@@ -578,11 +585,7 @@ export function NowPlayingSheet() {
                     </View>
                     {/* Under the slots, in the sheet's bottom margin, so nothing above it moves. */}
                     {editing && (
-                      <Text
-                        className="font-sans text-caption text-secondary"
-                        style={EDIT_NOTE}
-                        numberOfLines={1}
-                      >
+                      <Text variant="caption" tone="secondary" style={EDIT_NOTE} numberOfLines={1}>
                         {strings.playbackText.tapASlotToChooseItsAction}
                       </Text>
                     )}

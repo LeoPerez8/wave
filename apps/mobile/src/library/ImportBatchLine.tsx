@@ -1,4 +1,6 @@
-import { ActivityIndicator, Text, View } from "react-native";
+import { ActivityIndicator, View } from "react-native";
+
+import { Text } from "@/components/Text";
 
 import { CELL } from "@/catalog/grid";
 import { useThemeColor } from "@/theme/useThemeColor";
@@ -20,10 +22,12 @@ export function ImportBatchLine() {
     <View className="flex-row items-center" style={{ columnGap: CELL, paddingBottom: CELL * 2 }}>
       {line.paused ? null : <ActivityIndicator size="small" color={secondary} />}
       <Text
+        variant="footnote"
+        tone="secondary"
+        tabular
         accessibilityLiveRegion="polite"
         numberOfLines={1}
-        className="font-sans text-footnote text-secondary"
-        style={{ flexShrink: 1, fontVariant: ["tabular-nums"] }}
+        style={{ flexShrink: 1 }}
       >
         {line.text}
       </Text>

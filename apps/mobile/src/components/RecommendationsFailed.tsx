@@ -1,8 +1,9 @@
 import { useLocalisation } from "@/localisation/localisation";
-import { Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { View, type StyleProp, type ViewStyle } from "react-native";
 
 import { CELL } from "@/catalog/grid";
 
+import { Text } from "./Text";
 import { TextButton } from "./TextButton";
 
 /**
@@ -24,7 +25,9 @@ export function RecommendationsFailed({
     <View className="flex-row items-center" style={[{ gap: CELL }, style]}>
       <Text
         accessibilityLiveRegion="polite"
-        className="flex-1 font-sans text-subheadline text-secondary"
+        variant="subheadline"
+        tone="secondary"
+        className="flex-1"
       >
         {message ?? strings.playbackText.couldntLoadRecommendations}
       </Text>

@@ -1,3 +1,4 @@
+import { SECTION_GAP, SettingsSectionHeading, SettingsNote } from "@/settings/SettingsPage";
 import {
   missingSongsDownloadActionLabels,
   waveAccountActionNotes,
@@ -8,11 +9,11 @@ import {
   type WaveAccount,
   type WaveAccountView,
 } from "@wave/core";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
-import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
+import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { useLocalisation } from "@/localisation/localisation";
 import { runMissingSongsDownloadAction, useMissingSongsDownload } from "@/ytmusic/YtDownloads";
@@ -56,11 +57,11 @@ function AccountRow({
       >
         <AccountPhoto name={name} photoUrl={account.photoUrl} />
         <View className="flex-1 justify-center">
-          <Text numberOfLines={1} className="font-sans text-body font-medium text-foreground">
+          <Text numberOfLines={1} variant="body" weight={500}>
             {name}
           </Text>
           {account.name !== null && (
-            <Text numberOfLines={1} className="font-sans text-body text-secondary">
+            <Text numberOfLines={1} variant="body" tone="secondary">
               {account.email}
             </Text>
           )}
@@ -89,7 +90,7 @@ function AccountRow({
           onPress={onDelete}
         />
       </View>
-      <Text accessibilityLiveRegion="polite" className="font-sans text-footnote text-secondary">
+      <Text accessibilityLiveRegion="polite" variant="footnote" tone="secondary">
         {note === null
           ? strings.settings.waveAccountSignOutNote
           : waveAccountActionNotes(strings)[note]}
@@ -108,11 +109,11 @@ function MissingSongsDownloadRows() {
   const { line, actions, summary } = useMissingSongsDownload();
   if (line === null && summary === null) return null;
   return (
-    <View className="mt-6">
-      <Hairline />
+    <View style={{ marginTop: SECTION_GAP }}>
+      <SettingsSectionHeading>{strings.settings.missingSongsHead}</SettingsSectionHeading>
       {line !== null && (
         <View className="justify-center" style={{ minHeight: grid.row }}>
-          <Text className="font-sans text-body text-foreground">{line}</Text>
+          <Text variant="body">{line}</Text>
         </View>
       )}
       {actions.length > 0 && (
@@ -127,14 +128,12 @@ function MissingSongsDownloadRows() {
         </View>
       )}
       {summary !== null && (
-        <View className="mt-2">
-          <Text className="font-sans text-footnote text-secondary">{summary.line}</Text>
+        <View className="mt-3">
+          <Text variant="footnote" tone="secondary">
+            {summary.line}
+          </Text>
           {summary.songs.map((song) => (
-            <Text
-              key={song.videoId}
-              numberOfLines={1}
-              className="font-sans text-footnote text-secondary"
-            >
+            <Text key={song.videoId} numberOfLines={1} variant="footnote" tone="secondary">
               {`${song.title} · ${ytSongArtist(song)}`}
             </Text>
           ))}
@@ -155,8 +154,7 @@ export function WaveAccountSettingsSection() {
 
   return (
     <View>
-      <CatalogLine className="mb-2">{strings.settings.waveAccount}</CatalogLine>
-      <Hairline />
+      <SettingsSectionHeading>{strings.settings.waveAccount}</SettingsSectionHeading>
       {view.kind === "account" ? (
         <>
           <AccountRow
@@ -179,17 +177,12 @@ export function WaveAccountSettingsSection() {
             />
           </View>
           <Hairline />
-          <Text
-            accessibilityLiveRegion="polite"
-            className="mt-2 font-sans text-footnote text-secondary"
-          >
+          <SettingsNote accessibilityLiveRegion="polite">
             {waveAccountNotes(strings)[view.note]}
-          </Text>
+          </SettingsNote>
         </>
       ) : (
-        <Text className="mt-2 font-sans text-footnote text-secondary">
-          {strings.settings.waveAccountsArentSetUpOnThis}
-        </Text>
+        <SettingsNote>{strings.settings.waveAccountsArentSetUpOnThis}</SettingsNote>
       )}
     </View>
   );

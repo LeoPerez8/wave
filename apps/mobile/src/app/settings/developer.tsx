@@ -1,36 +1,37 @@
 import { useScreenContent } from "@/lib/screenTiming";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
-import type { TabScreensChoice } from "@wave/core";
-
-import { CatalogLine } from "@/catalog/CatalogLine";
-import { EntryRow } from "@/catalog/EntryRow";
 import {
   setTabScreensChoice,
   TAB_SCREENS_CHOICES,
   tabScreensChoiceWaits,
   useTabScreensChoice,
 } from "@/chrome/tabScreensChoice";
-import { Hairline } from "@/catalog/Hairline";
 import { exportAppLog, saveAppLog } from "@/log/appLog";
 import { WaveAppLog } from "@/native/waveAppLog";
 import { showToast } from "@/overlay/toast";
 import { ChoiceRow } from "@/settings/ChoiceRow";
-import { SettingsPageScreen } from "@/settings/SettingsPage";
+import {
+  SettingsPageRow,
+  SettingsPageScreen,
+  SettingsSectionHeading,
+  SettingsNote,
+} from "@/settings/SettingsPage";
+import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 
 const exportLogs = (): void => {
   exportAppLog().catch((error: unknown) => {
     console.warn("[wave] Couldn't export the logs", error);
-    void showToast("Couldn't export the logs");
+    void showToast(currentLocalisation().strings.settings.developer.couldntExportLogs);
   });
 };
 
 const saveLogs = (): void => {
   saveAppLog().then(
-    () => void showToast("Saved to Downloads/Wave"),
+    () => void showToast(currentLocalisation().strings.settings.savedToDownloadsWave),
     (error: unknown) => {
       console.warn("[wave] Couldn't save the logs", error);
-      void showToast("Couldn't save the logs");
+      void showToast(currentLocalisation().strings.settings.couldntSaveTheLogs);
     },
   );
 };
@@ -45,43 +46,28 @@ const stallJsThread = (): void => {
   }, 0);
 };
 
-/** What each way of keeping hidden tabs is called here, and what it does (#1566). */
-const TAB_SCREENS_ROWS: Record<TabScreensChoice, { label: string; line: string }> = {
-  default: { label: "Default", line: "As this phone's measured effects pick" },
-  freeze: { label: "Freeze", line: "Detached, display none, frozen" },
-  thaw: { label: "Thaw", line: "Detached, display none, not frozen" },
-  "keep-layout": { label: "Keep layout", line: "Detached, laid out, not frozen" },
-  attach: { label: "Attach", line: "In the window, display none" },
-  overlay: { label: "Overlay", line: "In the window, laid out, opacity 0" },
-  "home-overlay": { label: "Home overlay", line: "Home as Overlay, other tabs as Default" },
-  "ui-switch": { label: "UI switch", line: "Overlay; the tab bar switches Home and 2 tabs" },
-};
-
-const HIDDEN_TABS = "Hidden tabs";
-
 /** How hidden tabs are kept from the next start, for comparing them on this phone (#1566). */
 function HiddenTabsSection() {
+  const { strings } = useLocalisation();
+  const text = strings.settings.developer;
   const choice = useTabScreensChoice();
   return (
     <View>
-      <CatalogLine className="mb-2">{HIDDEN_TABS}</CatalogLine>
-      <Hairline />
-      <View accessibilityRole="radiogroup" accessibilityLabel={HIDDEN_TABS}>
+      <SettingsSectionHeading>{text.hiddenTabs}</SettingsSectionHeading>
+      <View accessibilityRole="radiogroup" accessibilityLabel={text.hiddenTabs}>
         {TAB_SCREENS_CHOICES.map((each) => (
           <ChoiceRow
             key={each}
-            label={TAB_SCREENS_ROWS[each].label}
-            line={TAB_SCREENS_ROWS[each].line}
+            label={text.tabScreens[each].label}
+            line={text.tabScreens[each].line}
             chosen={each === choice}
             onPress={() => setTabScreensChoice(each)}
           />
         ))}
       </View>
-      <Text className="mt-2 font-sans text-footnote text-secondary">
-        {tabScreensChoiceWaits(choice)
-          ? "Applies when Wave starts again."
-          : "How Wave keeps the tabs you left, to compare them on this phone. Applies from the next start."}
-      </Text>
+      <SettingsNote>
+        {tabScreensChoiceWaits(choice) ? text.appliesOnRestart : text.tabsNote}
+      </SettingsNote>
     </View>
   );
 }
@@ -91,28 +77,31 @@ function HiddenTabsSection() {
  * the log's triggers.
  */
 export default function DeveloperSettingsScreen() {
+  const { strings } = useLocalisation();
+  const text = strings.settings.developer;
   useScreenContent(true);
   return (
     <SettingsPageScreen page="developer">
       <View>
-        <Hairline />
-        <EntryRow label="Save Logs" onPress={saveLogs} />
-        <EntryRow label="Export Logs" onPress={exportLogs} />
-        <Text className="mt-2 font-sans text-footnote text-secondary">
-          Save what Wave noted on this phone to Downloads/Wave, or share it as a text file. It holds
-          no passwords or sign-ins.
-        </Text>
+        <SettingsSectionHeading>{strings.settings.developerLogsHead}</SettingsSectionHeading>
+        <SettingsPageRow title={strings.settings.saveLogs} summary={null} onPress={saveLogs} />
+        <SettingsPageRow title={text.exportLogs} summary={null} onPress={exportLogs} />
+        <SettingsNote>{text.logsNote}</SettingsNote>
       </View>
       <HiddenTabsSection />
       {__DEV__ && WaveAppLog !== null && (
         <View>
-          <Hairline />
-          <EntryRow label="Crash Wave (Kotlin)" destructive onPress={() => WaveAppLog?.crash()} />
-          <EntryRow label="Freeze the JS thread for 5 s" onPress={stallJsThread} />
-          <Text className="mt-2 font-sans text-footnote text-secondary">
-            Debug builds only. The next export shows the crash, flagged at the next launch, or the
-            freeze.
-          </Text>
+          <SettingsSectionHeading>
+            {strings.settings.developerDiagnosticsHead}
+          </SettingsSectionHeading>
+          <SettingsPageRow
+            title={text.crash}
+            summary={null}
+            destructive
+            onPress={() => WaveAppLog?.crash()}
+          />
+          <SettingsPageRow title={text.freezeJs} summary={null} onPress={stallJsThread} />
+          <SettingsNote>{text.debugNote}</SettingsNote>
         </View>
       )}
     </SettingsPageScreen>

@@ -21,7 +21,9 @@ import {
   useRef,
   useState,
 } from "react";
-import { Text, useWindowDimensions, View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
+
+import { Text } from "@/components/Text";
 
 import { CELL, grid } from "@/catalog/grid";
 import { freeTurnEffect } from "@/lib/backgroundWork";
@@ -305,7 +307,9 @@ function NoMatch({ of }: { of: FindableListKind }) {
   const { language } = useLocalisation();
   return (
     <View style={{ paddingTop: CELL * 3 }}>
-      <Text className="font-sans text-subheadline text-secondary">{findNoMatch(of, language)}</Text>
+      <Text variant="subheadline" tone="secondary">
+        {findNoMatch(of, language)}
+      </Text>
     </View>
   );
 }

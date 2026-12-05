@@ -6,7 +6,7 @@ import {
   type FollowSuggestion,
 } from "@wave/core";
 import { useMemo, useState } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import type { PlayedArtist } from "@wave/client/db/playedEntities";
 import {
@@ -22,7 +22,9 @@ import { showError } from "@/overlay/alert";
 import { showToast } from "@/overlay/toast";
 import { IconButton } from "@/components/IconButton";
 import { TextButton } from "@/components/TextButton";
+import { CELL } from "@/catalog/grid";
 import { usePlayedArtist } from "@/stats/PlayedEntityViews";
+import { SECTION_GAP, SettingsSectionHeading } from "@/settings/SettingsPage";
 
 import { FollowArtistRow } from "./FollowLevelIcons";
 
@@ -68,7 +70,7 @@ function SuggestedArtistRow({ suggestion }: { suggestion: FollowSuggestion<Playe
 /**
  * Settings › Followed Artists' Suggested section: the artists the owner plays
  * and doesn't follow (Core's `followSuggestions`), 5 at first and 5 more per
- * Show More. Following or dismissing (×, with Undo) one takes it out and the
+ * Show More. Following or dismissing (× with Undo) one takes it out and the
  * next one fills its place; dismissed artists are never suggested again.
  * [follows] are the screen's followed artists. Plays are read while [enabled];
  * nothing shows while it's false, while [hidden] (a search on the page, which
@@ -108,19 +110,13 @@ export function FollowSuggestions({
   const { suggestions, more } = ranked;
   if (suggestions.length === 0) return null;
   return (
-    <View className="pb-3">
-      <Text
-        accessibilityRole="header"
-        className="pt-4 pb-1 font-sans text-title3 font-semibold text-foreground"
-      >
-        {strings.shows.suggested}
-      </Text>
+    <View style={{ marginTop: SECTION_GAP, paddingBottom: CELL * 1.5 }}>
+      <SettingsSectionHeading>{strings.settings.followSuggestionsHead}</SettingsSectionHeading>
       {suggestions.map((suggestion) => (
         <SuggestedArtistRow key={suggestion.key} suggestion={suggestion} />
       ))}
       {more && (
         <TextButton
-          variant="plain"
           label={strings.shows.showMore}
           className="self-start py-2"
           onPress={() => setShown((count) => count + FOLLOW_SUGGESTIONS_PAGE)}

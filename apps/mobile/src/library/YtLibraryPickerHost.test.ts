@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { createRequire, registerHooks } from "node:module";
+
 import { beforeEach, test } from "node:test";
-import { createElement } from "react";
+import { createElement, Fragment } from "react";
 import { act, create } from "react-test-renderer";
 
-import { stubModule } from "../perf/reactCompilerBuilds.ts";
+import { loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts";
 
 /**
  * Opening Export to YT Music: the account and the alert stubbed, each
@@ -24,6 +23,7 @@ Object.assign(globalThis, { openTest: shared, IS_REACT_ACT_ENVIRONMENT: true });
 const core = JSON.stringify(import.meta.resolve("@wave/core"));
 const store = JSON.stringify(import.meta.resolve("@wave/client/externalStore"));
 const stubs: Record<string, string> = {
+  ...nativeStubs(),
   "@wave/client/externalStore": stubModule(`export * from ${store};`),
   "@/localisation/localisation": stubModule(`
     import { catalogueOf } from ${core};
@@ -49,46 +49,33 @@ const stubs: Record<string, string> = {
   "./YtExportPicker": stubModule('export const ExportSheet = "export-sheet";'),
   "./YtLibraryPicker": stubModule('export const PickerSheet = "picker-sheet";'),
 };
-const expoRequire = createRequire(createRequire(import.meta.url).resolve("expo/package.json"));
-const presetRequire = createRequire(expoRequire.resolve("babel-preset-expo"));
-const babel = presetRequire("@babel/core");
-const hooks = registerHooks({
-  resolve(specifier, context, nextResolve) {
-    const stub = stubs[specifier];
-    if (stub !== undefined) return { url: stub, shortCircuit: true };
-    return nextResolve(specifier, context);
-  },
-  load(url, context, nextLoad) {
-    if (url.endsWith("/YtLibraryPickerHost.tsx")) {
-      return {
-        format: "module",
-        source: babel.transformSync(readFileSync(new URL(url), "utf8"), {
-          filename: new URL(url).pathname,
-          babelrc: false,
-          configFile: false,
-          plugins: [
-            [presetRequire.resolve("@babel/plugin-transform-typescript"), { isTSX: true }],
-            [presetRequire.resolve("@babel/plugin-transform-react-jsx"), { runtime: "automatic" }],
-          ],
-        }).code,
-        shortCircuit: true,
-      };
-    }
-    return nextLoad(url, context);
-  },
-});
-let host: typeof import("./YtLibraryPickerHost.tsx");
-try {
-  host = await import("./YtLibraryPickerHost.tsx");
-} finally {
-  hooks.deregister();
+const [host, overlay] = await loadWithStubs<
+  [typeof import("./YtLibraryPickerHost.tsx"), typeof import("../overlay/overlay.ts")]
+>(
+  [import.meta.resolve("./YtLibraryPickerHost.tsx"), import.meta.resolve("../overlay/overlay.ts")],
+  stubs,
+);
+
+function Cards() {
+  const entries = overlay.useOverlayEntries();
+  return entries
+    .filter((entry) => !entry.closing)
+    .map((entry) =>
+      createElement(
+        Fragment,
+        { key: entry.id },
+        entry.request.render(() => overlay.closeOverlay(entry.id)),
+      ),
+    );
 }
 
 /** The host, mounted at the root as the app mounts it. */
 let renderer: ReturnType<typeof create> | undefined;
 const mountHost = () => {
   act(() => {
-    renderer = create(createElement(host.YtLibraryPickerHost));
+    renderer = create(
+      createElement(Fragment, null, createElement(host.YtLibraryPickerHost), createElement(Cards)),
+    );
   });
 };
 mountHost();
@@ -103,8 +90,12 @@ const picker = async (): Promise<string | null> => {
 /** Closes whatever picker is up, as its sheet going down does, [imported] settling later. */
 const closePicker = async (imported: Promise<boolean> = Promise.resolve(false)) => {
   await act(async () => {});
-  const sheet = renderer?.root.findAll((node) => typeof node.props.onClosed === "function")[0];
-  act(() => sheet?.props.onClosed(imported));
+  const sheet = renderer?.root.findAll((node) => typeof node.props?.onClosed === "function")[0];
+  act(() => sheet?.props.onClosed(() => imported));
+  act(() => {
+    for (const entry of overlay.hostCards().entries)
+      if (entry.closing) overlay.removeOverlay(entry.id);
+  });
 };
 
 /** Lets the answers settled so far arrive. */
@@ -220,4 +211,42 @@ test("both library imports return after sign-in cancellation, or wait for the si
     await settled();
     assert.deepEqual(answers, [true]);
   }
+});
+
+for (const dismiss of ["Back", "outside"] as const) {
+  test(`${dismiss} closes a library picker through the overlay host without importing`, async () => {
+    shared.signedIn = true;
+    const answers: boolean[] = [];
+    await host.openYtLibraryImport((answer) => answers.push(answer));
+    assert.equal(await picker(), "picker-sheet");
+    act(() => {
+      if (dismiss === "Back") overlay.dismissTopOverlay();
+      else overlay.dismissOverlay(overlay.hostCards().entries.at(-1)!);
+    });
+    assert.equal(await picker(), null);
+    act(() => {
+      for (const entry of overlay.hostCards().entries)
+        if (entry.closing) overlay.removeOverlay(entry.id);
+    });
+    await settled();
+    assert.deepEqual(answers, [false]);
+  });
+}
+
+test("an import starts only once its glass card has finished leaving", async () => {
+  shared.signedIn = true;
+  await host.openYtLibraryImport();
+  assert.equal(await picker(), "picker-sheet");
+  let imports = 0;
+  const sheet = renderer!.root.findByType("picker-sheet" as never);
+  const entry = overlay.hostCards().entries.at(-1)!;
+  act(() =>
+    sheet.props.onClosed(async () => {
+      imports++;
+      return true;
+    }),
+  );
+  assert.equal(imports, 0);
+  act(() => overlay.removeOverlay(entry.id));
+  assert.equal(imports, 1);
 });

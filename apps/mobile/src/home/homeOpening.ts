@@ -134,8 +134,35 @@ export const homePlaceholderHeight = (
 /** Space above every section but the first on a screen: what `TitledSection` puts there. */
 export const SECTION_GAP = CELL * 5;
 
+/**
+ * What sits over Home's sections in its scroll (`LargeTitleScreen`): 16 dp over the
+ * large title, its line as tall as the ⋯'s 48 dp target, and 16 dp under it. The
+ * first section is then pulled up to a cell under the title, where its estimate
+ * counts a section's gap.
+ */
+const HOME_TITLE = CELL * 2 + CELL * 6 + CELL * 2 + (CELL - SECTION_GAP);
+
+/**
+ * The room Home's first frame has for its sections (`StagedSections`'s viewport,
+ * #1380): the window's [height] less the [statusBar] inset and Home's large title.
+ * Erring short with a Recap card, whose height it leaves out, as it does at a
+ * large text size, where the title grows.
+ */
+export const homeSectionsViewport = (height: number, statusBar: number): number =>
+  height - statusBar - HOME_TITLE;
+
 /** A section's heading as `TitledSection` draws it: its top margin, its line and the gap under it. */
-const SECTION_HEADING = SECTION_GAP + CELL * 6 + CELL * 1.5;
+const SECTION_HEADING = SECTION_GAP + CELL * 2 + CELL * 1.5;
+
+/**
+ * A Discover row's head (#1696) in the browsing rhythm (#1742), as `TitledSection`
+ * draws a section's: [lead] over it, its 16dp label line (Refresh fits it, its
+ * touch reaching past) and [gap] over the row's tiles.
+ */
+export const DISCOVER_ROW_HEAD = { lead: SECTION_GAP, line: CELL * 2, gap: CELL * 1.5 } as const;
+
+/** Discover has no heading (#1696): its first row's head over its tiles. */
+const DISCOVER_TOP = DISCOVER_ROW_HEAD.lead + DISCOVER_ROW_HEAD.line + DISCOVER_ROW_HEAD.gap;
 
 /** DJ's card on Home (`DjCard`): its least height. */
 const DJ_CARD = CELL * 21;
@@ -155,7 +182,7 @@ const MAY_DRAW_NOTHING: ReadonlySet<HomeSectionId> = new Set([
  * How tall an item of Home is taken to be when its first frame decides what
  * to mount (`StagedSections`, Core's `stagedMounts`, #1380): erring short, so
  * the first frame never leaves the bottom of the screen empty. [width] is the
- * window's. Discover counts only the Magic Queue's grid under its heading;
+ * window's. An index counts the gap over it and Stats' row. Discover counts only the Magic Queue's grid under its label line;
  * DJ its card under the section gap, and nothing with YouTube Music off
  * ([ytMusic]), when it draws nothing. The lines between sections count nothing.
  */
@@ -166,11 +193,13 @@ export const homeItemEstimate = (
   ytMusic: boolean,
 ): number => {
   if (typeof item === "string") return 0;
+  // An index's rows go when their sections hold nothing, but for Stats' (Core's `homeIndexEntries`).
+  if ("index" in item) return item.index.includes("stats") ? SECTION_GAP + grid.row : 0;
   const { section } = item;
   if (MAY_DRAW_NOTHING.has(section)) return 0;
   const available = width - grid.margin * 2;
   if (section === "dj") return ytMusic ? SECTION_GAP + DJ_CARD : 0;
-  if (section === "discover") return SECTION_HEADING + magicQueueGrid(available, fontScale).height;
+  if (section === "discover") return DISCOVER_TOP + magicQueueGrid(available, fontScale).height;
   return SECTION_HEADING + homePlaceholderHeight(section, fontScale, available);
 };
 

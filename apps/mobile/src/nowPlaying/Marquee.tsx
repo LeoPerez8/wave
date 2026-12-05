@@ -28,6 +28,7 @@ import Animated, {
   type SharedValue,
 } from "react-native-reanimated";
 
+import { Text } from "@/components/Text";
 import { NativeFadeEdges, WaveGlass } from "@/glass/waveGlass";
 import { playheadVisibility } from "./playhead";
 
@@ -127,7 +128,8 @@ type MarqueeTextProps = {
   group: MarqueeGroup;
   /** This line's place in the group's texts. */
   index: number;
-  className: string;
+  /** The song's title (Title 3 500, coloured by [textStyle]) or a line under it (Body graphite). */
+  kind: MarqueeKind;
   /**
    * Whether the line is its own screen-reader element (read as [text], with
    * [role]); false inside a control that labels it, as a link.
@@ -140,8 +142,16 @@ type MarqueeTextProps = {
    */
   fill?: boolean;
   /** An animated style for the text itself (its colour easing, as the title's does while held up). */
-  textStyle?: ComponentProps<typeof Animated.Text>["style"];
+  textStyle?: ComponentProps<typeof Text>["style"];
 };
+
+type MarqueeKind = "title" | "detail";
+
+/** Each line's type role. */
+const LOOKS = {
+  title: { variant: "title3", weight: 500, tone: "none" },
+  detail: { variant: "body", weight: 400, tone: "secondary" },
+} as const;
 
 /**
  * One of Now Playing's lines: when its text is too long for it, it rests at
@@ -151,17 +161,18 @@ type MarqueeTextProps = {
  * animations removed it holds still and ends in an ellipsis.
  */
 export function MarqueeText(props: MarqueeTextProps) {
-  const { text, group, className, standalone, role, textStyle } = props;
+  const { text, group, kind, standalone, role, textStyle } = props;
   if (group.still) {
     return (
-      <Animated.Text
+      <Text
+        {...LOOKS[kind]}
+        animated
         numberOfLines={1}
-        className={className}
         style={textStyle}
         accessibilityRole={standalone ? role : undefined}
       >
         {text}
-      </Animated.Text>
+      </Text>
     );
   }
   return <ScrollingLine {...props} />;
@@ -171,7 +182,7 @@ function ScrollingLine({
   text,
   group,
   index,
-  className,
+  kind,
   standalone,
   role,
   fill = false,
@@ -222,19 +233,20 @@ function ScrollingLine({
         accessibilityElementsHidden
         style={[{ width: STRIP_WIDTH, flexDirection: direction }, moveStyle]}
       >
-        <Animated.Text
+        <Text
+          {...LOOKS[kind]}
+          animated
           numberOfLines={1}
-          className={className}
           style={textStyle}
           onLayout={(event) => setTextWidth(event.nativeEvent.layout.width)}
         >
           {text}
-        </Animated.Text>
+        </Text>
         {overflows ? (
           <View style={rtl ? { marginRight: MARQUEE.gap } : { marginLeft: MARQUEE.gap }}>
-            <Animated.Text numberOfLines={1} className={className} style={textStyle}>
+            <Text {...LOOKS[kind]} animated numberOfLines={1} style={textStyle}>
               {text}
-            </Animated.Text>
+            </Text>
           </View>
         ) : null}
       </Animated.View>

@@ -11,6 +11,7 @@ import {
   djGrid,
   djGridCandidates,
   djGridCandidatesSteps,
+  djArtistTile,
   djOpeningGrid,
   djReopened,
   djReopenedSteps,
@@ -129,28 +130,24 @@ const sources = {
 
 test("a large Library's genre families, grid and candidates are the ones they were before (#1437)", () => {
   assert.equal(digest(JSON.stringify(families)), "6076edd3");
-  assert.equal(tilesDigest(djGrid(sources)), "2e11e57b");
-  assert.equal(tilesDigest(djGridCandidates(sources)), "e09dca74");
+  assert.equal(tilesDigest(djGrid(sources)), "4c57a676");
+  assert.equal(tilesDigest(djGridCandidates(sources)), "1ec7eb13");
   assert.equal(
     tilesDigest(
       djGrid({ ...sources, taste: null, played: [{ id: 3, name: "Artist 3", countedPlays: 4 }] }),
     ),
-    "d338cb9",
+    "2bfa2ad",
   );
   const grid = djGrid(sources);
   const reopened = djReopened({
     grid,
-    remembered: [
-      grid[5]!,
-      ...djGridCandidates(sources).slice(-2),
-      grid.find((t) => t.kind === "genre")!,
-    ],
+    remembered: [djArtistTile("Artist 5")!, djArtistTile("Artist 6")!],
     artists: fixture.artists,
     albums: fixture.albums,
     genreCandidates: families,
     taste: fixture.taste,
   });
-  assert.equal(digest(JSON.stringify(reopened)), "2550d11b");
+  assert.equal(digest(JSON.stringify(reopened)), "5f8dcb25");
 });
 
 test("DJ's opening page is the complete candidate list's first page", () => {
@@ -203,11 +200,7 @@ test("DJ reopens in steps with the selection it reopened with before", () => {
     genreCandidates: families,
     taste: fixture.taste,
   };
-  const remembered = [
-    grid[5]!,
-    ...djGridCandidates(sources).slice(-2),
-    grid.find((t) => t.kind === "genre")!,
-  ];
+  const remembered = [djArtistTile("Artist 5")!, djArtistTile("Artist 6")!];
   assert.deepEqual(
     finishSteps(djReopenedSteps({ ...at, remembered })),
     djReopened({ ...at, remembered }),

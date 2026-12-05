@@ -58,6 +58,8 @@ test("Search's field has its filled and focused states too", () => {
 test("the main screens and every Settings route have named scenarios", () => {
   const routes = {
     home: "/",
+    "home-recently-added": "/home/recently-added",
+    "home-most-played": "/home/most-played",
     "now-playing": "/",
     "now-playing-lyrics": "/",
     "up-next": "/",
@@ -84,6 +86,7 @@ test("the main screens and every Settings route have named scenarios", () => {
   for (const page of [
     "library",
     "appearance",
+    "touch-and-motion",
     "layout",
     "swipe-actions",
     "swipe-actions-left",
@@ -97,6 +100,7 @@ test("the main screens and every Settings route have named scenarios", () => {
     "accounts",
     "developer",
     "version-history",
+    "about",
   ]) {
     const route = `/settings/${page.replace("swipe-actions-", "swipe-actions/")}`;
     assert.equal(canvasScenario(`settings-${page}`)?.route, route, page);

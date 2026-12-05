@@ -82,18 +82,29 @@ test("bar heights follow the share relative to #1 above the floor", () => {
   ]);
 });
 
-test("podium fills step from the accent at #1 to quieter shades, rank numbers at AA in both modes", () => {
-  for (const theme of [
-    DEFAULT_THEME.light,
-    DEFAULT_THEME.dark,
-    { accent: "#777777", background: "#eeeedd" },
-  ]) {
+test("podium bars use the neutral theme ramp and keep rank numbers at AA in both modes", () => {
+  for (const [theme, expected] of [
+    [DEFAULT_THEME.light, ["#121b1d", "#2b3436", "#434d4f", "#5c6669", "#757f82"]],
+    [DEFAULT_THEME.dark, ["#e0ecef", "#c5d0d2", "#aab3b6", "#8f9799", "#747b7c"]],
+  ] as const) {
     const bars = statsGenrePodium(five, 358, 44, theme);
     const byRank = [...bars].sort((a, b) => a.rank - b.rank);
-    assert.equal(byRank[0]!.fill, theme.accent);
+    assert.deepEqual(
+      byRank.map((bar) => bar.fill),
+      expected,
+    );
     assert.equal(new Set(bars.map((bar) => bar.fill)).size, 5);
     for (const bar of bars) assert.ok(contrastRatio(bar.ink, bar.fill) >= 4.5);
   }
+
+  const colouredPrimary = {
+    ...DEFAULT_THEME.dark,
+    accent: "#d20a9c",
+  };
+  assert.deepEqual(
+    statsGenrePodium(five, 358, 44, colouredPrimary).map(({ rank, fill }) => [rank, fill]),
+    statsGenrePodium(five, 358, 44, DEFAULT_THEME.dark).map(({ rank, fill }) => [rank, fill]),
+  );
 });
 
 test("Stats genre percentages are localised and a tiny positive share never reads as zero", () => {

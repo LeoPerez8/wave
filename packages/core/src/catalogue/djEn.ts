@@ -1,5 +1,3 @@
-import { formatNumber } from "../formatting.ts";
-
 /** DJ: the screen where the owner picks the artists a Magic Queue starts from. */
 export const djEn = {
   title: "DJ",
@@ -11,6 +9,7 @@ export const djEn = {
   play: "Play",
   playCount: (count: number) => `Play · ${count}`,
   close: "Close",
+  clear: "Clear",
   /** Play's name for screen readers while the first batch is read. */
   starting: "Starting your queue",
   /** An artist tile's name for screen readers: its kind, then the artist. */
@@ -37,30 +36,20 @@ export const djEn = {
     medium: "The artists you picked and those close to them.",
     high: "A wider circle of artists, each showing up less often.",
   },
-  musicDiscovery: "Music discovery",
-  /** Music discovery's steps: how much of the queue is new to the owner. */
-  discoverySteps: { familiar: "Familiar", blend: "Blend", discover: "Discover" },
-  /** The note under Music discovery: the share of new songs the chosen step starts at. */
-  discoveryNote: (percent: number) =>
-    `${formatNumber("en", percent)}% of the songs are new to you.`,
   /** The group of chips under Adjust's option groups. */
   filters: "Filters",
   mood: "Mood",
   /** What joins the moods that are on in the bottom bar's summary: "Energetic + Relaxing". */
   moodsJoiner: " + ",
   moodNames: { energetic: "Energetic", relaxing: "Relaxing", upbeat: "Upbeat" },
-  /** Adjust's filters: Trending and Lesser-known songs lean the queue to hits or deep cuts, New releases to recent records. */
-  filterNames: {
-    trending: "Trending",
-    lesserKnown: "Lesser-known songs",
-    newReleases: "New releases",
-  },
+  /** Adjust's filter: New releases leans the queue to recent records. */
+  filterNames: { newReleases: "New releases" },
   /** The grid's search button, and what a screen reader calls its field. */
-  search: "Search artists and albums",
+  search: "Search artists",
   /** What the empty search field says. */
-  searchPlaceholder: "Artists, albums",
+  searchPlaceholder: "Artists",
   /** The search's line when nothing matches what's typed. */
-  searchNoMatches: "No artists or albums match.",
+  searchNoMatches: "No artists match.",
   /** Why no result can be added: the selection holds its most ([max]) tiles. */
   searchFull: (max: number) =>
     `You've picked ${max}, the most a queue can start from. Unselect one to add another.`,

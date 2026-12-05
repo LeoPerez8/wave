@@ -8,17 +8,18 @@ import {
   type YtArtistAlbum,
 } from "@wave/core";
 import { useCallback, useMemo } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { artworkUri } from "@wave/client/artworkUri";
 import { AlbumCardRow } from "@/catalog/cards/AlbumCard";
 import { ArtistCardRow } from "@/catalog/cards/ArtistCard";
 import { PlaylistCardRow } from "@/catalog/cards/PlaylistCard";
-import { CatalogLine } from "@/catalog/CatalogLine";
+import { CatalogLine, SECTION_HEAD } from "@/catalog/CatalogLine";
 import { CELL, grid } from "@/catalog/grid";
 import { NameRow } from "@/catalog/NameRow";
 import { SKELETON_ROWS, TrackSkeletons } from "@/catalog/Skeletons";
 import { useChromeInset } from "@/chrome/chrome";
+import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { WaveSignInButton } from "@/sync/WaveSignInButton";
 import { listedTrackItem, type TrackItem } from "@/playback/actionTargets";
@@ -52,7 +53,7 @@ import type { SongListEntry } from "@/songs/songListSources";
 const SEARCH_CONTEXT: QueueContext = { kind: "search", id: null };
 
 const HEIGHT: Readonly<Record<ResultRow["type"], number>> = {
-  heading: CELL * 6,
+  heading: SECTION_HEAD,
   lyric: LYRIC_ROW_HEIGHT,
   geniusLyric: LYRIC_ROW_HEIGHT,
   geniusState: CELL * 6,
@@ -89,8 +90,8 @@ const itemSize = (row: ResultRow): number | undefined =>
     ? undefined
     : HEIGHT[row.type];
 
-/** A song result as a song card's row: its play disc, "Song · " before its artist. */
-const SONG_CARD = { leading: { kind: "playDisc" }, kindLine: true } as const;
+/** A song result as a song card's row: its 4dp cover, "Song · " before its artist. */
+const SONG_CARD = { leading: { kind: "cover" }, kindLine: true } as const;
 
 /** The song a result row is, if it is one: what it plays, swipes and checks as. */
 const songOf = (row: ResultRow): ResultSong | null =>
@@ -224,7 +225,10 @@ export function SearchResultsList({
       switch (item.type) {
         case "heading":
           return (
-            <View className="justify-end" style={{ height: HEIGHT.heading, paddingBottom: CELL }}>
+            <View
+              className="justify-end"
+              style={{ height: HEIGHT.heading, paddingBottom: CELL * 1.5 }}
+            >
               <CatalogLine>{item.label}</CatalogLine>
             </View>
           );
@@ -250,17 +254,16 @@ export function SearchResultsList({
                   message={strings.playbackText.signInToWaveAccountToSearchLyricsOnline}
                 />
               ) : item.status === "offline" ? (
-                <Text
-                  accessibilityLiveRegion="polite"
-                  className="font-sans text-footnote text-secondary"
-                >
+                <Text accessibilityLiveRegion="polite" variant="footnote" tone="secondary">
                   {strings.playbackText.noConnection}
                 </Text>
               ) : (
                 <View className="flex-row items-center" style={{ gap: CELL * 2 }}>
                   <Text
                     accessibilityLiveRegion="polite"
-                    className="flex-1 font-sans text-footnote text-secondary"
+                    variant="footnote"
+                    tone="secondary"
+                    className="flex-1"
                   >
                     {strings.playbackText.couldntSearchLyricsOnline}
                   </Text>
@@ -303,7 +306,7 @@ export function SearchResultsList({
               className="justify-center"
               style={{ minHeight: HEIGHT.capped, paddingVertical: CELL }}
             >
-              <Text className="font-sans text-footnote text-secondary">
+              <Text variant="footnote" tone="secondary">
                 {strings.playbackText.theBestValueOfValueKeepTypingToNarrowThemDown(
                   formatNumber(language, item.shown),
                   formatNumber(language, item.total),
@@ -387,10 +390,7 @@ export function SearchResultsList({
               className="justify-center"
               style={{ minHeight: HEIGHT.note, paddingVertical: CELL }}
             >
-              <Text
-                accessibilityLiveRegion="polite"
-                className="font-sans text-footnote text-secondary"
-              >
+              <Text accessibilityLiveRegion="polite" variant="footnote" tone="secondary">
                 {item.text}
               </Text>
             </View>

@@ -1,4 +1,6 @@
-import { Text, View } from "react-native";
+import { View } from "react-native";
+
+import { Text } from "@/components/Text";
 
 /**
  * One line of totals, e.g. "2,500 songs · 600 albums · 800 artists". Each
@@ -14,14 +16,16 @@ export function TotalsLine({ totals }: { totals: readonly string[] }) {
         <View key={index} className="flex-row">
           {index > 0 && (
             <Text
-              className="font-sans text-subheadline text-secondary"
+              variant="subheadline"
+              tone="secondary"
+
               accessible={false}
               importantForAccessibility="no"
             >
               {" · "}
             </Text>
           )}
-          <Text className="font-sans text-subheadline text-secondary" accessibilityLabel={total}>
+          <Text variant="subheadline" tone="secondary" accessibilityLabel={total}>
             {total}
           </Text>
         </View>

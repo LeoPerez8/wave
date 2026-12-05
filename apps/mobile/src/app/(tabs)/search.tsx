@@ -19,16 +19,16 @@ import {
   useRef,
   useState,
 } from "react";
-import { ScrollView, Text, TextInput, View } from "react-native";
+import { ScrollView, TextInput, View } from "react-native";
 import Animated, { LayoutAnimationConfig, useReducedMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
-import { EntryRow } from "@/catalog/EntryRow";
+import { CardChoiceRow } from "@/catalog/CardChoiceRow";
 import { CELL, grid } from "@/catalog/grid";
-import { Hairline } from "@/catalog/Hairline";
 import { useChromeInset } from "@/chrome/chrome";
 import { EmptyState } from "@/components/EmptyState";
+import { Text } from "@/components/Text";
 import { showToast } from "@/overlay/toast";
 import { TextButton } from "@/components/TextButton";
 import { rise, riseReduced } from "@/motion/entry";
@@ -97,13 +97,18 @@ function RecentSearches({ onPick }: { onPick: (query: string) => void }) {
       keyboardDismissMode="on-drag"
       contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottom }}
     >
-      <View className="flex-row items-center justify-between" style={{ paddingTop: CELL }}>
-        <CatalogLine>{strings.playbackText.recentSearches}</CatalogLine>
-        <TextButton label={strings.playbackText.clear} onPress={clearRecentSearches} />
+      {/* The label sits 4dp over its first row; Clear shares its bottom edge and keeps a 48dp target through slop. */}
+      <View className="mb-1 flex-row items-end justify-between" style={{ paddingTop: CELL * 1.5 }}>
+        <CatalogLine header>{strings.playbackText.recentSearches}</CatalogLine>
+        <TextButton
+          label={strings.playbackText.clear}
+          onPress={clearRecentSearches}
+          style={{ minHeight: 0 }}
+          hitSlop={{ top: CELL * 3, bottom: CELL / 4 }}
+        />
       </View>
-      <Hairline />
       {recent.map((query) => (
-        <EntryRow key={query} label={query} onPress={() => onPick(query)} />
+        <CardChoiceRow key={query} label={query} onPress={() => onPick(query)} />
       ))}
     </ScrollView>
   );
@@ -351,12 +356,10 @@ export default function SearchScreen() {
   return (
     <View className="flex-1 bg-background">
       <PageTopGradient />
-      <View style={{ paddingTop: insets.top + 16, paddingHorizontal: grid.margin, gap: 16 }}>
-        <Text
-          accessibilityRole="header"
-          className="font-sans text-large-title font-light text-foreground"
-          style={{ letterSpacing: -0.6 }}
-        >
+      <View
+        style={{ paddingTop: insets.top + CELL * 2, paddingHorizontal: grid.margin, gap: CELL * 2 }}
+      >
+        <Text accessibilityRole="header" variant="largeTitle">
           {strings.playbackText.search}
         </Text>
         <SearchFieldRow
@@ -386,7 +389,8 @@ export default function SearchScreen() {
           ) : content === "preparing" ? (
             <Text
               accessibilityLiveRegion="polite"
-              className="font-sans text-subheadline text-secondary"
+              variant="subheadline"
+              tone="secondary"
               style={{ paddingHorizontal: grid.margin, paddingTop: CELL * 3 }}
             >
               {strings.playbackText.gettingYourLibraryReadyToSearch}

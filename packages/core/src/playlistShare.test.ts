@@ -338,10 +338,10 @@ describe("playlistShareServices", () => {
 
   test("asks to sign in in Portuguese", () => {
     assert.deepEqual(shareSignInAlert("spotify", catalogueOf("pt-BR")), {
-      title: "Iniciar Sessão no Spotify",
+      title: "Iniciar sessão no Spotify",
       message:
         "Compartilhar uma playlist cria uma cópia pública dela na sua conta do Spotify, com um link que qualquer pessoa pode abrir.",
-      action: { label: "Iniciar Sessão" },
+      action: { label: "Iniciar sessão" },
     });
   });
 

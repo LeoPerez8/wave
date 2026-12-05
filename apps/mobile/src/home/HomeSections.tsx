@@ -6,6 +6,8 @@ import { discoverTrackId, homeCardsShown, type QueueContext } from "@wave/core";
 import { useCallback, useMemo } from "react";
 
 import { COVER_ROW_TILE, CoverRow } from "@/catalog/CoverRow";
+import { grid } from "@/catalog/grid";
+import { useChromeInset } from "@/chrome/chrome";
 import { runTrackSwipe } from "@/playback/rowSwipe";
 import type { SongRow } from "@wave/client";
 import type { MostPlayedRow } from "@wave/client/db/playHistory";
@@ -17,8 +19,8 @@ import {
   runMixedSongSwipe,
   songSelection,
 } from "@/songs/mixedSongs";
-import { SongPreview } from "@/songs/SongList";
-import { librarySongEntry } from "@/songs/songListSources";
+import { SongList, SongPreview } from "@/songs/SongList";
+import { librarySongEntry, type SongListEntry } from "@/songs/songListSources";
 import {
   albumItem,
   artistItem,
@@ -112,14 +114,14 @@ export function AlbumShelf<A extends PlayedAlbum>({
   );
 }
 
-/** A Home song row: a song card's row, "Song · <artist>" under its title, the cover with its play disc. */
-const SONG_CARD = { leading: { kind: "playDisc" }, kindLine: true } as const;
+/** A Home song row: a song card's row, "Song · <artist>" under its title, its cover without a play disc. */
+const SONG_CARD = { leading: { kind: "cover" }, kindLine: true } as const;
 
 const songKey = (song: SongRow): string => String(song.id);
 
 /**
  * A short list of songs (Most Played, Favorites) as song rows: each a song
- * card's row, "Song · <artist>" under its title, the cover with its play disc.
+ * card's row, "Song · <artist>" under its title, its cover without a play disc.
  * Tapping one plays the list from it; long-press opens the track's menu.
  */
 export function SongRows<A extends SongRow>({
@@ -164,6 +166,23 @@ export function SongRows<A extends SongRow>({
 const mostPlayedItem = (row: MostPlayedRow): MixedItem =>
   row.source === "library" ? trackItem(row.track) : ytTrackItem(row.song);
 
+const mostPlayedSongProps = (
+  rows: readonly MostPlayedRow[],
+  context: QueueContext,
+  places: ReadonlyMap<MostPlayedRow, number>,
+  song: (row: MostPlayedRow) => SongListEntry | null,
+) => ({
+  data: rows,
+  keyExtractor: discoverTrackId,
+  song,
+  context,
+  onPlay: (row: MostPlayedRow) => void playPlaylist(rows, places.get(row), context),
+  onMenu: (row: MostPlayedRow, options: Parameters<typeof openMixedSongActions>[1]) =>
+    openMixedSongActions(row, options),
+  onSongSwipe: (row: MostPlayedRow, shown: Parameters<typeof runMixedSongSwipe>[1]) =>
+    runMixedSongSwipe(row, shown),
+});
+
 /**
  * Most played as song rows, like `SongRows`, each with its counted plays in
  * place of its length: Library songs and streamed ones (a plain streamed
@@ -191,21 +210,40 @@ export function MostPlayedRows({
       ),
     [strings],
   );
+  const songProps = mostPlayedSongProps(rows, context, places, entry);
   return (
     <SongPreview
-      data={rows}
-      keyExtractor={discoverTrackId}
-      song={entry}
-      context={context}
-      onPlay={(row) => void playPlaylist(rows, places.get(row), context)}
+      {...songProps}
       // The shared Home selection passes Select through this menu too.
-      onMenu={(row, options) => openMixedSongActions(row, options)}
-      onSongSwipe={(row, shown) => runMixedSongSwipe(row, shown)}
       selection={
         selection === undefined || !selection.enabled
           ? undefined
           : songSelection<MostPlayedRow, MixedItem>(selection, mostPlayedItem)
       }
+    />
+  );
+}
+
+/** The full Home ranking as virtualised rows, with the same play counts and actions as its shelf. */
+export function MostPlayedPageRows({ rows }: { rows: readonly MostPlayedRow[] }) {
+  const { strings } = useLocalisation();
+  const bottomInset = useChromeInset();
+  const places = usePositions(rows);
+  const entry = useCallback(
+    (row: MostPlayedRow) =>
+      mixedSongEntry(
+        row,
+        { ...SONG_CARD, trailingLabel: strings.stats.plays(row.playCount) },
+        true,
+      ),
+    [strings],
+  );
+  const context = { kind: "home", id: "most-played" } as const;
+  const songProps = mostPlayedSongProps(rows, context, places, entry);
+  return (
+    <SongList
+      {...songProps}
+      contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottomInset }}
     />
   );
 }

@@ -1,5 +1,7 @@
 import { useMemo } from "react";
-import { Linking, Text, View } from "react-native";
+import { Linking, View } from "react-native";
+
+import { Text } from "@/components/Text";
 import { formatDate } from "@wave/core";
 import { useFollow } from "./follows";
 import { useShowCards } from "@/home/upcomingShowCards";
@@ -20,15 +22,11 @@ export function ArtistShows({ name }: { name: string }) {
   if (!enabled || follow?.level !== "shows" || visible.length === 0) return null;
   return (
     <View className="py-3">
-      <Text className="font-sans text-title3 text-foreground">
-        {strings.shows.shelf(countryName)}
-      </Text>
+      <Text variant="title3">{strings.shows.shelf(countryName)}</Text>
       {visible.map((show) => (
         <View key={show.id} className="py-2">
-          <Text className="font-sans text-body text-foreground">
-            {formatDate(language, new Date(show.startsAt))}
-          </Text>
-          <Text className="font-sans text-footnote text-secondary">
+          <Text variant="body">{formatDate(language, new Date(show.startsAt))}</Text>
+          <Text variant="footnote" tone="secondary">
             {show.city}, {show.venue}
           </Text>
           <TextButton

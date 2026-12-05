@@ -1,7 +1,7 @@
 import { useLocalisation } from "@/localisation/localisation";
-import { RETURN_SPRINGS, toastDuration, toastSwipeDismisses } from "@wave/core";
+import { RETURN_SPRINGS, toastDuration, toastSwipeDismisses, RADIUS, MOTION_MS } from "@wave/core";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { AccessibilityInfo, Text, View } from "react-native";
+import { AccessibilityInfo, View } from "react-native";
 import {
   GestureDetector,
   useExclusiveGestures,
@@ -20,14 +20,12 @@ import { scheduleOnRN } from "react-native-worklets";
 
 import { CELL, grid } from "@/catalog/grid";
 import { BACKDROP, chrome } from "@/chrome/chrome";
+import { Text } from "@/components/Text";
 import { Glass } from "@/glass/Glass";
 import { useBounceSpring } from "@/motion/bounce";
 
 import { currentToast, dismissToast, removeToast, runToastAction, type Toast } from "./toast";
 import { useEnterAndLeave } from "./useEnterAndLeave";
-
-/** The pill's corners: fully round on one line, an overlay card's corners on more. */
-const MAX_RADIUS = CELL * 3;
 
 /** How far the toast drops as it comes in, in dp. */
 const DROP = CELL * 2;
@@ -124,7 +122,7 @@ function ToastPill({ toast }: { toast: Toast }) {
     }
     dragging.current = false;
     // It carries on up, off the top, as it fades.
-    offsetY.set(withTiming(-size.current.height * 2, { duration: 160 }));
+    offsetY.set(withTiming(-size.current.height * 2, { duration: MOTION_MS.rowRemoval }));
     dismissToast(id);
   };
 
@@ -159,7 +157,8 @@ function ToastPill({ toast }: { toast: Toast }) {
     };
   });
 
-  const radius = Math.min((height ?? 0) / 2, MAX_RADIUS);
+  // Fully round on one line, an overlay card's corners on more.
+  const radius = Math.min((height ?? 0) / 2, RADIUS.overlay);
 
   return (
     <View
@@ -214,7 +213,9 @@ function ToastPill({ toast }: { toast: Toast }) {
           )}
           <Text
             numberOfLines={MAX_LINES}
-            className="shrink text-center font-sans text-subheadline font-medium text-foreground"
+            variant="subheadline"
+            weight={500}
+            className="shrink text-center"
           >
             {text}
           </Text>
@@ -224,7 +225,9 @@ function ToastPill({ toast }: { toast: Toast }) {
               onLayout={({ nativeEvent: { layout } }) => {
                 actionStart.current = layout.x - ACTION_GAP / 2;
               }}
-              className="font-sans text-body font-medium text-accent"
+              variant="body"
+              weight={500}
+              tone="accent"
               style={{ marginLeft: ACTION_GAP }}
             >
               {action.label}

@@ -19,7 +19,9 @@ import { TextButton } from "@/components/TextButton";
 import { ChoiceRow } from "@/settings/ChoiceRow";
 import { showError } from "@/overlay/alert";
 import { followUp, openOverlay } from "@/overlay/overlay";
-import { View, Text } from "react-native";
+import { View } from "react-native";
+
+import { Text } from "@/components/Text";
 import type { FollowTarget } from "@wave/client/db/follows";
 import { setArtistFollow, useFollow } from "./follows";
 
@@ -45,7 +47,9 @@ function FollowCard({ artist, close }: { artist: FollowTarget; close: () => void
   }, []);
   return (
     <View>
-      <Text className="mb-2 font-sans text-title3 text-foreground">{artist.name}</Text>
+      <Text variant="title3" className="mb-2">
+        {artist.name}
+      </Text>
       {followLevelEntries(follow?.level ?? null, {
         showsAvailable: shows === "available",
         country,
@@ -129,7 +133,7 @@ function FollowActions({ artist, close }: { artist: FollowTarget; close: () => v
   return (
     <>
       <CardHeading>
-        <Text className="font-sans text-body text-foreground">{artist.name}</Text>
+        <Text variant="body">{artist.name}</Text>
       </CardHeading>
       <MenuChoices
         cards={[]}

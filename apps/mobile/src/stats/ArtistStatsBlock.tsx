@@ -1,9 +1,11 @@
 import { useLocalisation } from "@/localisation/localisation";
 import { useEffect, useMemo } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+
+import { Text } from "@/components/Text";
 
 import { CELL } from "@/catalog/grid";
-import { TitledSection } from "@/catalog/TitledSection";
+import { SectionHead } from "@/catalog/CatalogLine";
 import { TotalsLine } from "@/catalog/TotalsLine";
 import type { SongRow } from "@wave/client";
 import { perfMark, useRenderCount } from "@/perf/perf";
@@ -41,22 +43,26 @@ export function ArtistStatsBlock({
   if (stats === undefined) return null;
   return (
     <View>
-      <TitledSection title={strings.home.sections.stats}>
+      <View>
+        <SectionHead label={strings.home.sections.stats} />
         {stats.played ? (
           <View style={{ gap: CELL / 2 }}>
             <TotalsLine totals={[stats.plays, stats.minutesListened, stats.songsListened]} />
-            <Text className="font-sans text-subheadline text-secondary">{stats.lastPlayed}</Text>
+            <Text variant="subheadline" tone="secondary">
+              {stats.lastPlayed}
+            </Text>
           </View>
         ) : (
-          <Text className="font-sans text-subheadline text-secondary">
+          <Text variant="subheadline" tone="secondary">
             {strings.stats.notPlayedYet}
           </Text>
         )}
-      </TitledSection>
+      </View>
       {stats.played && stats.mostPlayed.length > 0 && (
-        <TitledSection title={strings.stats.mostPlayed}>
+        <View>
+          <SectionHead label={strings.stats.mostPlayed} />
           <RankedSongs ranking={stats.mostPlayed} context={context} />
-        </TitledSection>
+        </View>
       )}
     </View>
   );

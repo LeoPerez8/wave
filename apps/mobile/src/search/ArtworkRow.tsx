@@ -1,10 +1,8 @@
-import { Text, View } from "react-native";
+import { RADIUS } from "@wave/core";
 
 import { Artwork } from "@/catalog/Artwork";
-import { CheckCell } from "@/catalog/CheckCell";
-import { CELL, grid } from "@/catalog/grid";
-import { RankNumber } from "@/catalog/RankNumber";
-import { Press } from "@/motion/Press";
+import { CELL } from "@/catalog/grid";
+import { UnavailableRow } from "@/catalog/UnavailableRow";
 
 type Props = {
   title: string;
@@ -23,7 +21,6 @@ type Props = {
 };
 
 const THUMB = CELL * 5;
-
 /** An album in search results or a ranking: a track row's thumbnail and two lines, without track cells. */
 export function ArtworkRow({
   title,
@@ -35,36 +32,16 @@ export function ArtworkRow({
   unavailable,
   checked,
 }: Props) {
-  const selecting = checked !== undefined;
   return (
-    <Press
-      accessibilityRole={selecting ? "checkbox" : "button"}
-      accessibilityLabel={`${title}, ${detail}`}
-      accessibilityState={
-        selecting ? { checked, disabled: unavailable } : { disabled: unavailable }
-      }
-      disabled={unavailable}
+    <UnavailableRow
+      title={title}
+      detail={detail}
+      leading={<Artwork uri={artworkUri} size={THUMB} radius={RADIUS.row} />}
       onPress={onPress}
       onLongPress={onLongPress}
-      haptic="selection"
-      depth={0.015}
-    >
-      <View
-        className="flex-row items-center"
-        style={{ height: grid.row, gap: CELL * 1.5, opacity: unavailable ? 0.4 : 1 }}
-      >
-        {selecting && <CheckCell checked={checked} />}
-        {rank !== undefined && <RankNumber rank={rank.number} top={rank.top} />}
-        <Artwork uri={artworkUri} size={THUMB} />
-        <View className="flex-1">
-          <Text numberOfLines={1} className="font-sans text-body font-medium text-foreground">
-            {title}
-          </Text>
-          <Text numberOfLines={1} className="font-sans text-body text-secondary">
-            {detail}
-          </Text>
-        </View>
-      </View>
-    </Press>
+      unavailable={unavailable}
+      rank={rank}
+      checked={checked}
+    />
   );
 }

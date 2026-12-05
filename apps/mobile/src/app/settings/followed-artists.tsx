@@ -1,7 +1,8 @@
 import { LegendList } from "@legendapp/list/react-native";
 import { followSearchLine, listMounts, type FollowedArtist } from "@wave/core";
 import { memo, type ReactElement, useState } from "react";
-import { Text, useWindowDimensions, View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
+import { Text } from "@/components/Text";
 
 import { grid } from "@/catalog/grid";
 import { heldListScroll } from "@/motion/HeldScrollLock";
@@ -20,7 +21,7 @@ import { FollowCountryRow } from "@/settings/FollowCountryRow";
 import { FollowArtistRow, FollowIconLegend } from "@/settings/FollowLevelIcons";
 import { FollowSuggestions } from "@/settings/FollowSuggestions";
 import { setFollowedArtistsEnabled, useFollowedArtistsEnabled } from "@/settings/followedArtists";
-import { SECTION_GAP, SettingsEditorScreen } from "@/settings/SettingsPage";
+import { SECTION_GAP, SettingsEditorScreen, SettingsSectionHeading } from "@/settings/SettingsPage";
 
 const NO_FOLLOWS: readonly FollowedArtist[] = [];
 
@@ -110,7 +111,7 @@ export default function FollowedArtistsSettingsScreen() {
   const header = (
     <View style={{ gap: SECTION_GAP }}>
       <View>
-        <Hairline />
+        <SettingsSectionHeading>{strings.settings.followSettingsHead}</SettingsSectionHeading>
         <SettingsSwitch
           label={strings.settings.followedArtists}
           value={enabled}
@@ -145,15 +146,20 @@ export default function FollowedArtistsSettingsScreen() {
             />
           ))}
         {searchLine !== null && (
-          <Text className="py-3 font-sans text-footnote text-secondary">{searchLine}</Text>
+          <Text variant="footnote" tone="secondary" className="py-3">
+            {searchLine}
+          </Text>
         )}
         <FollowSuggestions enabled={enabled} hidden={searching} follows={follows} />
         {!searching && follows.length === 0 && (
-          <Text className="py-3 font-sans text-body text-secondary">
+          <Text variant="subheadline" tone="secondary" className="py-3">
             {strings.settings.youArentFollowingAnyArtistsYet}
           </Text>
         )}
       </View>
+      {follows.length > 0 && !searching && (
+        <SettingsSectionHeading>{strings.settings.followedArtistsListHead}</SettingsSectionHeading>
+      )}
     </View>
   );
   return (

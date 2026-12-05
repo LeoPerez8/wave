@@ -1,4 +1,6 @@
-import { Text, View } from "react-native";
+import { View } from "react-native";
+
+import { Text } from "@/components/Text";
 
 import { grid } from "./grid";
 
@@ -9,10 +11,7 @@ import { grid } from "./grid";
 export function RankNumber({ rank, top }: { rank: number; top: boolean }) {
   return (
     <View className="items-center" style={{ width: grid.stateCell }}>
-      <Text
-        className={`font-sans text-body ${top ? "font-medium text-highlight" : "text-secondary"}`}
-        style={{ fontVariant: ["tabular-nums"] }}
-      >
+      <Text variant="body" weight={top ? 500 : 400} tone={top ? "highlight" : "secondary"} tabular>
         {rank}
       </Text>
     </View>

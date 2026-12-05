@@ -1,16 +1,23 @@
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
+import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL } from "@/catalog/grid";
+import { Hairline } from "@/catalog/Hairline";
+import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { useLocalisation } from "@/localisation/localisation";
 
 import { openWaveAccount } from "./openWaveAccount";
 
+/** A section stands flat on the screen, closed by a hairline (#1691); a row sits in its card. */
+const SECTION = { paddingBottom: CELL * 2 };
+const ROW = { paddingVertical: CELL };
+
 /**
  * A signed-out invitation in place of what a Wave account brings (Genius
  * About, shows): [message] says what, and Sign In opens Settings › Accounts,
- * after [beforeOpen] (closing a card). As a `"card"` it stands on its own
- * surface under [heading]; as a `"row"` it sits inside another card.
+ * after [beforeOpen] (closing a card). As a `"section"` it stands flat on the
+ * screen under [heading]; as a `"row"` it sits inside another card.
  */
 export function WaveSignInButton({
   message,
@@ -20,12 +27,12 @@ export function WaveSignInButton({
 }: {
   readonly message: string;
   readonly heading?: string;
-  readonly look: "card" | "row";
+  readonly look: "section" | "row";
   readonly beforeOpen?: () => void;
 }) {
   const { strings } = useLocalisation();
-  const card = look === "card";
-  return (
+  const section = look === "section";
+  const button = (
     <TextButton
       label={message}
       tone="primary"
@@ -34,28 +41,33 @@ export function WaveSignInButton({
         beforeOpen?.();
         openWaveAccount();
       }}
-      className={card ? "rounded-2xl bg-surface" : ""}
-      style={card ? { padding: CELL * 2, marginBottom: CELL * 2 } : { paddingVertical: CELL }}
+      style={section ? SECTION : ROW}
     >
       <View>
-        {heading === undefined ? null : (
-          <Text className="font-sans text-footnote font-semibold text-secondary">{heading}</Text>
-        )}
+        {heading === undefined ? null : <CatalogLine>{heading}</CatalogLine>}
         <Text
-          className={
-            card ? "font-sans text-body text-foreground" : "font-sans text-footnote text-secondary"
-          }
+          variant={section ? "body" : "footnote"}
+          tone={section ? "foreground" : "secondary"}
           style={heading === undefined ? undefined : { marginTop: CELL / 2 }}
         >
           {message}
         </Text>
         <Text
-          className="font-sans text-footnote font-medium text-accent"
-          style={{ marginTop: card ? CELL : CELL / 2 }}
+          variant="body"
+          weight={500}
+          tone="accent"
+          style={{ marginTop: section ? CELL : CELL / 2 }}
         >
           {strings.settings.signIn}
         </Text>
       </View>
     </TextButton>
+  );
+  if (!section) return button;
+  return (
+    <View style={{ marginBottom: CELL * 2 }}>
+      {button}
+      <Hairline />
+    </View>
   );
 }

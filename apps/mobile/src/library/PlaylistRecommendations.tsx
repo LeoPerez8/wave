@@ -5,9 +5,12 @@ import {
   goToSuggestionsOffered,
   PLAYLIST_SHOWN_OFFERS,
   type PlaylistRecommendationSlot,
+  MOTION_MS,
 } from "@wave/core";
 import { useCallback, useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
-import { AccessibilityInfo, Text, View } from "react-native";
+import { AccessibilityInfo, View } from "react-native";
+
+import { Text } from "@/components/Text";
 import Animated, {
   FadeIn,
   LayoutAnimationConfig,
@@ -24,7 +27,6 @@ import { IconButton } from "@/components/IconButton";
 import { TextButton } from "@/components/TextButton";
 import { makeExternalStore, type ExternalStore } from "@wave/client/externalStore";
 import { useScreenSight } from "@/lib/screenSight";
-import { CROSSFADE_MS } from "@/motion/Crossfade";
 import { playTrackIds, playYtSongs } from "@/playback/actions";
 import { listedTrackItem, tracksTarget, type ActionItems } from "@/playback/actionTargets";
 import { useListSelection, type ListSelection } from "@/selection/useListSelection";
@@ -91,7 +93,7 @@ export const usePlaylistRecommendationsSelection = (
 };
 
 /** A replacement fades into its slot; with reduce motion on it just appears. */
-const arrive = FadeIn.duration(CROSSFADE_MS).reduceMotion(ReduceMotion.Never);
+const arrive = FadeIn.duration(MOTION_MS.tileCrossfade).reduceMotion(ReduceMotion.Never);
 
 /**
  * The section's height with its heading and five offers: what a list that never mounted it
@@ -324,8 +326,10 @@ export function PlaylistRecommendations({
             style={{ height: grid.row, gap: CELL * 2 }}
           >
             <Text
+              variant="subheadline"
+              tone="secondary"
+              className="flex-1"
               accessibilityLiveRegion="polite"
-              className="flex-1 font-sans text-subheadline text-secondary"
             >
               {text.savedButNoAnother}
             </Text>
@@ -375,15 +379,12 @@ export function PlaylistRecommendations({
         </LayoutAnimationConfig>
       )}
       {(state.error === "save" || state.error === "load") && (
-        <Text
-          accessibilityLiveRegion="polite"
-          className="font-sans text-subheadline text-secondary"
-        >
+        <Text variant="subheadline" tone="secondary" accessibilityLiveRegion="polite">
           {state.error === "save" ? text.couldntSaveChoice : text.couldntLoadRecommendations}
         </Text>
       )}
       {!state.loading && state.error === null && shownSlots.length === 0 && (
-        <Text className="font-sans text-subheadline text-secondary">
+        <Text variant="subheadline" tone="secondary">
           {items.length === 0 ? text.addSongsForRecommendations : text.noMoreMatching}
         </Text>
       )}

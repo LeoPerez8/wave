@@ -1,21 +1,19 @@
-import { genreFamilyName, type DjTile, type DjTileKey } from "@wave/core";
+import { type DjArtistTile, type DjTile, type DjTileKey, fullRadius } from "@wave/core";
 import IconCircleCheckFilled from "@tabler/icons-react-native/IconCircleCheckFilled";
 import IconX from "@tabler/icons-react-native/IconX";
 import type { ReactNode } from "react";
-import { ScrollView, Text, View } from "react-native";
+import { ScrollView, View } from "react-native";
 
 import { ArtistImage } from "@/catalog/ArtistImage";
-import { Artwork } from "@/catalog/Artwork";
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL, grid } from "@/catalog/grid";
+import { Text } from "@/components/Text";
+import { TextButton } from "@/components/TextButton";
 import { useLocalisation } from "@/localisation/localisation";
 import { Press } from "@/motion/Press";
 import { usePlayedArtist } from "@/stats/PlayedEntityViews";
 import { useThemeColor } from "@/theme/useThemeColor";
 import type { ArtistRow } from "@wave/client";
-
-/** The corners of DJ's square tiles (albums, genres), in the grid and in the selection row. */
-export const DJ_TILE_RADIUS = CELL * 0.75;
 
 /** A selected tile's ring, in the primary colour around its picture. */
 const RING = 2.5;
@@ -37,18 +35,15 @@ const BADGE_OVERLAP = CELL / 2;
 /**
  * A grid tile's picture, [size] square: as it is, or once selected inside a
  * ring in the primary colour, a little smaller, with a filled check in the
- * primary colour at its bottom-right corner. [round] is an artist's circle;
- * otherwise the square of an album or genre tile. [picture] draws the
+ * primary colour at its bottom-right corner. [picture] draws the artist's
  * picture at the size it's given.
  */
 export function DjTilePicture({
   size,
-  round,
   selected,
   picture,
 }: {
   size: number;
-  round: boolean;
   selected: boolean;
   picture: (size: number) => ReactNode;
 }) {
@@ -66,7 +61,7 @@ export function DjTilePicture({
             bottom: 0,
             left: 0,
             borderWidth: RING,
-            borderRadius: round ? size / 2 : DJ_TILE_RADIUS + RING_INSET,
+            borderRadius: fullRadius(size),
           }}
         />
       )}
@@ -78,8 +73,8 @@ export function DjTilePicture({
           pointerEvents="none"
           className="absolute items-center justify-center rounded-full bg-background"
           style={{
-            right: round ? 0 : -CELL / 2,
-            bottom: round ? 0 : -CELL / 2,
+            right: 0,
+            bottom: 0,
             width: CHECK_DISC,
             height: CHECK_DISC,
           }}
@@ -92,7 +87,7 @@ export function DjTilePicture({
 }
 
 /** An artist's mark: their image in a circle, the Library's one when it has them. */
-function ArtistMark({ tile, artist }: { tile: DjTile; artist: ArtistRow | undefined }) {
+function ArtistMark({ tile, artist }: { tile: DjArtistTile; artist: ArtistRow | undefined }) {
   const { image } = usePlayedArtist(
     artist ?? { id: tile.key, online: true, name: tile.name, thumbPath: null, artworkPath: null },
   );
@@ -106,40 +101,23 @@ function SelectionMark({
   disabled,
   onPress,
 }: {
-  tile: DjTile;
+  tile: DjArtistTile;
   artist: ArtistRow | undefined;
   disabled: boolean;
   onPress: () => void;
 }) {
   const { strings } = useLocalisation();
   const foreground = useThemeColor("foreground");
-  const name = tile.kind === "genre" ? genreFamilyName(tile.name, strings) : tile.name;
   return (
     <Press
       accessibilityRole="button"
-      accessibilityLabel={strings.dj.removeFromSelection(name)}
+      accessibilityLabel={strings.dj.removeFromSelection(tile.name)}
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
       style={{ width: MARK, height: MARK }}
     >
-      {tile.kind === "artist" ? (
-        <ArtistMark tile={tile} artist={artist} />
-      ) : tile.kind === "album" ? (
-        <Artwork uri={tile.cover ?? undefined} size={MARK} radius={DJ_TILE_RADIUS} />
-      ) : (
-        <View
-          className="bg-fill items-center justify-center"
-          style={{ width: MARK, height: MARK, borderRadius: DJ_TILE_RADIUS, padding: CELL / 2 }}
-        >
-          <Text
-            numberOfLines={2}
-            className="text-center font-sans text-caption font-medium text-foreground"
-          >
-            {name}
-          </Text>
-        </View>
-      )}
+      <ArtistMark tile={tile} artist={artist} />
       <View
         pointerEvents="none"
         className="absolute items-center justify-center rounded-full border-background bg-separator"
@@ -160,8 +138,8 @@ function SelectionMark({
 
 /**
  * DJ's Your selection row, under its title: a catalog line counting the
- * selected tiles, then their marks in selection order (artists as circles,
- * albums and genres as squares), each with a remove badge; a tap on one
+ * selected artists, then their circular marks in selection order, each with
+ * a remove badge; a tap on one
  * unselects it ([onRemove]). A dashed slot ends the row, with "Tap artists
  * to start" beside it while nothing is selected. It scrolls sideways when
  * it's longer than the screen, from edge to edge.
@@ -171,17 +149,31 @@ export function DjSelectionRow({
   artists,
   disabled,
   onRemove,
+  onClear,
 }: {
   tiles: readonly DjTile[];
   artists: ReadonlyMap<number, ArtistRow>;
   disabled: boolean;
   onRemove: (key: DjTileKey) => void;
+  onClear: () => void;
 }) {
   const { strings } = useLocalisation();
   return (
     <View style={{ marginHorizontal: -grid.margin }}>
-      <View style={{ paddingHorizontal: grid.margin }}>
+      <View
+        className="flex-row items-center justify-between"
+        style={{ paddingHorizontal: grid.margin }}
+      >
         <CatalogLine>{strings.dj.selection(tiles.length)}</CatalogLine>
+        {tiles.length > 0 && (
+          <TextButton
+            label={strings.dj.clear}
+            variant="text"
+            labelVariant={{ variant: "footnote", weight: 500 }}
+            disabled={disabled}
+            onPress={onClear}
+          />
+        )}
       </View>
       <ScrollView
         horizontal
@@ -194,19 +186,17 @@ export function DjSelectionRow({
           alignItems: "center",
         }}
       >
-        {tiles.map((tile) => (
-          <SelectionMark
-            key={tile.key}
-            tile={tile}
-            artist={
-              tile.kind === "artist" && tile.libraryId !== null
-                ? artists.get(tile.libraryId)
-                : undefined
-            }
-            disabled={disabled}
-            onPress={() => onRemove(tile.key)}
-          />
-        ))}
+        {tiles.map((tile) =>
+          tile.kind !== "artist" ? null : (
+            <SelectionMark
+              key={tile.key}
+              tile={tile}
+              artist={tile.libraryId === null ? undefined : artists.get(tile.libraryId)}
+              disabled={disabled}
+              onPress={() => onRemove(tile.key)}
+            />
+          ),
+        )}
         <View
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
@@ -214,13 +204,13 @@ export function DjSelectionRow({
           style={{
             width: MARK,
             height: MARK,
-            borderRadius: MARK / 2,
+            borderRadius: fullRadius(MARK),
             borderWidth: 1.5,
             borderStyle: "dashed",
           }}
         />
         {tiles.length === 0 && (
-          <Text className="font-sans text-footnote text-secondary">
+          <Text variant="footnote" tone="secondary">
             {strings.dj.selectionEmpty}
           </Text>
         )}

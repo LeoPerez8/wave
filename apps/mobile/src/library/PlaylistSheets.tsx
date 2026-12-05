@@ -1,5 +1,6 @@
 import IconPlus from "@tabler/icons-react-native/IconPlus";
 import {
+  ICON,
   checkPlaylistName,
   confirmPlaylistDeletion,
   describePlaylistAdd,
@@ -11,7 +12,10 @@ import {
   type PlaylistSong,
 } from "@wave/core";
 import { Fragment, useContext, useState } from "react";
-import { StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
+
+import { Text } from "@/components/Text";
+import { textStyle } from "@/components/textVariants";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL, grid } from "@/catalog/grid";
@@ -43,6 +47,9 @@ import {
   renamePlaylist,
 } from "./playlists";
 import { forgetDeletedYtLibraryPlaylists } from "./ytLibraryImport";
+
+/** The field's text: the title3 role in ink. */
+const FIELD = textStyle("title3").className;
 
 const toast = (message: string): void => void showToast(message);
 
@@ -114,7 +121,7 @@ function NameCard({
 
   return (
     <>
-      <CatalogLine>{request.title}</CatalogLine>
+      <CatalogLine className="mb-1">{request.title}</CatalogLine>
       <TextInput
         value={value}
         onChangeText={setValue}
@@ -127,15 +134,16 @@ function NameCard({
         placeholderTextColor={secondary}
         selectionColor={accent}
         cursorColor={accent}
-        className="font-sans text-title3 text-foreground"
+        className={FIELD}
         style={{ height: grid.row, padding: 0 }}
       />
       <Hairline />
       {/* The line is reserved so the actions don't jump when a problem appears. */}
       <Text
+        variant="footnote"
+        tone="secondary"
         accessibilityLiveRegion="polite"
-        className="font-sans text-footnote text-secondary"
-        style={{ minHeight: CELL * 3, paddingTop: CELL / 2 }}
+        style={{ minHeight: CELL * 4, paddingTop: CELL * 1.5 }}
       >
         {check.ok || check.problem === "empty" ? "" : problemText(check.problem, strings)}
       </Text>
@@ -221,9 +229,10 @@ function AddCard({ subject, close }: { subject: AddSubject; close: () => void })
   });
   const subjectLine = (
     <Text
+      variant="body"
+      weight={500}
       onLayout={({ nativeEvent: { layout } }) => setSubjectHeight(layout.height)}
       numberOfLines={1}
-      className="font-sans text-body font-medium text-foreground"
     >
       {subject.title}
     </Text>
@@ -243,9 +252,9 @@ function AddCard({ subject, close }: { subject: AddSubject; close: () => void })
       {(accent) => (
         <>
           <View className="items-center justify-center" style={{ width: CELL * 5 }}>
-            <IconPlus size={24} color={accent} strokeWidth={1.5} />
+            <IconPlus size={ICON.button.size} color={accent} strokeWidth={ICON.button.stroke} />
           </View>
-          <Text className="font-sans text-body font-medium text-accent">
+          <Text variant="body" weight={500} tone="accent">
             {strings.playlists.newPlaylist}
           </Text>
         </>
@@ -269,8 +278,9 @@ function AddCard({ subject, close }: { subject: AddSubject; close: () => void })
         {search.newPlaylistPlacement === "scroll" && creationRow}
         {search.noMatch && (
           <Text
+            variant="body"
+            tone="secondary"
             accessibilityLiveRegion="polite"
-            className="font-sans text-body text-secondary"
             style={{ paddingVertical: CELL * 2 }}
           >
             {strings.library.noMatch.playlists}

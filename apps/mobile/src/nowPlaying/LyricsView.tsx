@@ -26,6 +26,7 @@ import {
   type LyricLine,
   type LyricSelection,
   type LyricsFollowEvent,
+  MOTION_MS,
 } from "@wave/core";
 import * as Haptics from "expo-haptics";
 import {
@@ -38,7 +39,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { ActivityIndicator, Text, View } from "react-native";
+import { ActivityIndicator, View } from "react-native";
 import Animated, {
   interpolateColor,
   useAnimatedReaction,
@@ -58,6 +59,7 @@ import { CELL, grid } from "@/catalog/grid";
 import { SkeletonLine } from "@/catalog/SkeletonLine";
 import { EmptyState } from "@/components/EmptyState";
 import { IconButton } from "@/components/IconButton";
+import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { Press } from "@/motion/Press";
 import { addScreenBackHandler } from "@/overlay/back";
@@ -93,8 +95,6 @@ const ANCHOR = 0.3;
 const RESUME_FOLLOW_MS = 3000;
 /** After a pinch, how long the lines get to report where they now sit. */
 const SETTLE_AFTER_PINCH_MS = 100;
-/** The sung line's tint eases in over this long. */
-const HIGHLIGHT_MS = 240;
 
 /**
  * Room either side of a line for its selected backdrop, taken back by a
@@ -152,7 +152,8 @@ function TranslationNote({ shown, retry }: { shown: TranslationShown | null; ret
   if (shown?.kind === "sameLanguage") {
     return (
       <Text
-        className="font-sans text-footnote text-secondary"
+        variant="footnote"
+        tone="secondary"
         style={{ paddingBottom: CELL }}
         accessibilityLiveRegion="polite"
       >
@@ -164,7 +165,9 @@ function TranslationNote({ shown, retry }: { shown: TranslationShown | null; ret
     return (
       <View className="flex-row items-center justify-between" style={{ gap: CELL * 2 }}>
         <Text
-          className="flex-1 font-sans text-footnote text-secondary"
+          variant="footnote"
+          tone="secondary"
+          className="flex-1"
           accessibilityLiveRegion="polite"
         >
           {strings.playbackText.couldntTranslateTheLyrics}
@@ -189,7 +192,7 @@ function GeniusLoadingNote({ shown }: { shown: boolean }) {
       importantForAccessibility="no-hide-descendants"
     >
       <ActivityIndicator size="small" color={secondary} />
-      <Text className="font-sans text-footnote text-secondary">
+      <Text variant="footnote" tone="secondary">
         {strings.playbackText.loadingGeniusInsights}
       </Text>
     </View>
@@ -202,7 +205,8 @@ function GeniusNoInsightsNote({ shown }: { shown: boolean }) {
   if (!shown) return null;
   return (
     <Text
-      className="font-sans text-footnote text-secondary"
+      variant="footnote"
+      tone="secondary"
       style={{ paddingBottom: CELL }}
       accessibilityLiveRegion="polite"
     >
@@ -217,10 +221,7 @@ function GeniusFailureNote({ shown, retry }: { shown: boolean; retry: () => void
   if (!shown) return null;
   return (
     <View className="flex-row items-center justify-between" style={{ gap: CELL * 2 }}>
-      <Text
-        className="flex-1 font-sans text-footnote text-secondary"
-        accessibilityLiveRegion="polite"
-      >
+      <Text variant="footnote" tone="secondary" className="flex-1" accessibilityLiveRegion="polite">
         {strings.playbackText.couldntLoadGeniusInsights}
       </Text>
       <TextButton label={strings.playbackText.tryAgain} onPress={retry} />
@@ -299,8 +300,11 @@ function KaraokeText({
   );
   const wordStarts = useMemo(() => (line.words ?? []).map((word) => word.start), [line.words]);
   return (
-    <Animated.Text
-      className="font-sans text-title2 font-medium"
+    <Text
+      variant="title2"
+      weight={500}
+      tone="none"
+      animated
       style={[{ color: dimTone }, sizes.words]}
     >
       {/* Each word carries the spaces after it, so the line wraps as the plain one does. */}
@@ -310,7 +314,7 @@ function KaraokeText({
         wordStarts={wordStarts}
         lit={(word) => word >= 0 && word <= sung}
       />
-    </Animated.Text>
+    </Text>
   );
 }
 
@@ -351,7 +355,7 @@ const SyncedLine = memo(function SyncedLine({
 
   useEffect(() => {
     const to = on ? 1 : 0;
-    lit.set(reduceMotion ? to : withTiming(to, { duration: HIGHLIGHT_MS }));
+    lit.set(reduceMotion ? to : withTiming(to, { duration: MOTION_MS.lyricHighlight }));
   }, [on, reduceMotion, lit]);
 
   const tint = useAnimatedStyle(() => ({
@@ -397,20 +401,19 @@ const SyncedLine = memo(function SyncedLine({
           ) : karaoke && current && !picking ? (
             <KaraokeText line={line} highlights={highlights} dimTone={dimTone} sizes={sizes} />
           ) : (
-            <Animated.Text
-              className="font-sans text-title2 font-medium"
-              style={[sizes.words, tint]}
-            >
+            <Text variant="title2" weight={500} tone="none" animated style={[sizes.words, tint]}>
               <HighlightedLine text={line.text} highlights={highlights} />
-            </Animated.Text>
+            </Text>
           )}
           {translation !== null && (
-            <Animated.Text
-              className="font-sans text-body"
+            <Text
+              variant="body"
+              tone="none"
+              animated
               style={[sizes.translation, sizes.translationGap, translationTint]}
             >
               {translation}
-            </Animated.Text>
+            </Text>
           )}
           {translation === null && translating && <TranslationSkeleton at={index} />}
         </Animated.View>
@@ -777,19 +780,13 @@ function UnsyncedLyrics({
           const style = [LINE_INSET, under.translation !== null && { paddingBottom: CELL }];
           const shown = (
             <>
-              <Animated.Text
-                className="font-sans text-title2 font-medium text-foreground"
-                style={sizes.words}
-              >
+              <Text variant="title2" weight={500} animated style={sizes.words}>
                 <HighlightedLine text={line} highlights={highlights} />
-              </Animated.Text>
+              </Text>
               {under.translation !== null && (
-                <Animated.Text
-                  className="font-sans text-body text-secondary"
-                  style={sizes.translation}
-                >
+                <Text variant="body" tone="secondary" animated style={sizes.translation}>
                   {under.translation}
-                </Animated.Text>
+                </Text>
               )}
               {under.translation === null && under.translating && <TranslationSkeleton at={at} />}
             </>
@@ -834,19 +831,19 @@ function UnsyncedLyrics({
               selected && { backgroundColor: selectedFill },
             ]}
           >
-            <Animated.Text
-              className={`font-sans text-title2 font-medium ${selected ? "text-foreground" : "text-secondary"}`}
+            <Text
+              variant="title2"
+              weight={500}
+              tone={selected ? "foreground" : "secondary"}
+              animated
               style={sizes.words}
             >
               {line}
-            </Animated.Text>
+            </Text>
             {under.translation !== null && (
-              <Animated.Text
-                className="font-sans text-body text-secondary"
-                style={sizes.translation}
-              >
+              <Text variant="body" tone="secondary" animated style={sizes.translation}>
                 {under.translation}
-              </Animated.Text>
+              </Text>
             )}
           </Press>
         );
@@ -895,7 +892,9 @@ function PickingBar({
     >
       <TextButton label={strings.playbackText.cancel} onPress={onCancel} />
       <Text
-        className="flex-1 text-center font-sans text-subheadline text-secondary"
+        variant="subheadline"
+        tone="secondary"
+        className="flex-1 text-center"
         accessibilityLiveRegion="polite"
       >
         {count === 0

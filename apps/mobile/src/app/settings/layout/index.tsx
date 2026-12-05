@@ -2,13 +2,17 @@ import { useScreenContent } from "@/lib/screenTiming";
 import { useLocalisation } from "@/localisation/localisation";
 import { LAYOUT_PAGES } from "@wave/core";
 import { router } from "@/lib/timingRouter";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
-import { CatalogLine } from "@/catalog/CatalogLine";
 import { Hairline } from "@/catalog/Hairline";
 import { SettingsSwitch } from "@/components/SettingsSwitch";
 import { setKeepFindVisible, useKeepFindVisible } from "@/settings/keepFindVisible";
-import { SettingsPageRow, SettingsPageScreen } from "@/settings/SettingsPage";
+import {
+  SettingsPageRow,
+  SettingsPageScreen,
+  SettingsSectionHeading,
+  SettingsNote,
+} from "@/settings/SettingsPage";
 import { openNowPlayingForLayout } from "@/nowPlaying/sheet";
 import { armAnchoredMenu } from "@/motion/menuRequest";
 import { shuffleKindChoice } from "@/nowPlaying/ShuffleMenu";
@@ -50,13 +54,12 @@ export default function LayoutSettingsScreen() {
   return (
     <SettingsPageScreen page="layout">
       <View>
-        <CatalogLine className="mb-2">{strings.settings.layoutCustomizeHead}</CatalogLine>
-        <Hairline />
+        <SettingsSectionHeading>{strings.settings.layoutCustomizeHead}</SettingsSectionHeading>
         {LAYOUT_PAGES.map(({ page }) => (
           <SettingsPageRow
             key={page}
             title={strings.settings.layoutPages[page]}
-            summary={null}
+            summary={strings.settings.layoutPageSummaries[page]}
             onPress={layoutDestinations[page]}
           />
         ))}
@@ -67,16 +70,14 @@ export default function LayoutSettingsScreen() {
         note={strings.settings.everyShuffleUsesItALongPress}
       />
       <View>
-        <Hairline />
+        <SettingsSectionHeading>{strings.settings.layoutSearchHead}</SettingsSectionHeading>
         <SettingsSwitch
           label={strings.settings.keepFindFieldVisible}
           value={keepFindVisible}
           onValueChange={setKeepFindVisible}
         />
         <Hairline />
-        <Text className="mt-2 font-sans text-footnote text-secondary">
-          {strings.settings.theFindFieldStaysUnderThePages}
-        </Text>
+        <SettingsNote>{strings.settings.theFindFieldStaysUnderThePages}</SettingsNote>
       </View>
     </SettingsPageScreen>
   );

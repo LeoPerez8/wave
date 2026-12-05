@@ -1,10 +1,14 @@
 import { useLocalisation } from "@/localisation/localisation";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
-import { CatalogLine } from "@/catalog/CatalogLine";
 import { SettingsSwitch } from "@/components/SettingsSwitch";
-import { EntryRow } from "@/catalog/EntryRow";
 import { Hairline } from "@/catalog/Hairline";
+import {
+  SECTION_GAP,
+  SettingsPageRow,
+  SettingsSectionHeading,
+  SettingsNote,
+} from "@/settings/SettingsPage";
 import { WaveNative } from "@/native/waveNative";
 import { setOfferCopiedLinks, useOfferCopiedLinksSetting } from "./offerCopiedLinks";
 import { openAppLinkSettings, useSongLinkSetup } from "./songLinkHandling";
@@ -22,22 +26,22 @@ export function SongLinksSettingsSection() {
   if (setup === null) return null;
   return (
     <View>
-      <CatalogLine className="mb-2">{strings.settings.songLinks}</CatalogLine>
-      <Hairline />
+      <SettingsSectionHeading>{strings.settings.songLinks}</SettingsSectionHeading>
       {setup.turnOff.map((step) => (
-        <EntryRow
+        <SettingsPageRow
           key={step.service}
-          label={step.button}
-          line={step.step}
-          lineShown
+          title={step.button}
+          summary={step.step}
+          wrapSummary
           onPress={() => openAppLinkSettings(step.packageName)}
         />
       ))}
-      <EntryRow
-        label={strings.settings.openSongLinksInWave}
+      <SettingsPageRow
+        title={strings.settings.openSongLinksInWave}
+        summary={null}
         onPress={() => void WaveNative.openLinkSettings?.()}
       />
-      <Text className="mt-2 font-sans text-footnote text-secondary">{setup.line}</Text>
+      <SettingsNote>{setup.line}</SettingsNote>
       <OfferCopiedLinks />
     </View>
   );
@@ -49,17 +53,15 @@ function OfferCopiedLinks() {
   const on = useOfferCopiedLinksSetting();
   if (WaveNative.readClipHint === undefined) return null;
   return (
-    <View className="mt-4">
-      <Hairline />
+    <View style={{ marginTop: SECTION_GAP }}>
+      <SettingsSectionHeading>{strings.settings.copiedLinksHead}</SettingsSectionHeading>
       <SettingsSwitch
         label={strings.settings.offerCopiedLinks}
         value={on}
         onValueChange={setOfferCopiedLinks}
       />
       <Hairline />
-      <Text className="mt-2 font-sans text-footnote text-secondary">
-        {strings.settings.offerCopiedLinksLine}
-      </Text>
+      <SettingsNote>{strings.settings.offerCopiedLinksLine}</SettingsNote>
     </View>
   );
 }

@@ -13,6 +13,7 @@ import IconGripVertical from "@tabler/icons-react-native/IconGripVertical";
 import IconPlus from "@tabler/icons-react-native/IconPlus";
 import type { LegendListRef } from "@legendapp/list/react-native";
 import {
+  ICON,
   entryAdder,
   goToSuggestionsPillShown,
   goToSuggestionsScroll,
@@ -36,7 +37,9 @@ import {
   useState,
   type ReactElement,
 } from "react";
-import { Text, View, type AccessibilityActionInfo } from "react-native";
+import { View, type AccessibilityActionInfo } from "react-native";
+
+import { Text } from "@/components/Text";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   useAnimatedReaction,
@@ -166,7 +169,13 @@ function Grip({ shown, color }: { shown: boolean; color: string }) {
       style={{ width: GRIP_WIDTH, height: ROW, marginLeft: -CELL * 2 }}
     >
       {/* Hidden, not removed, while selecting or finding: the rows keep their width. */}
-      {shown && <IconGripVertical size={20} color={color} strokeWidth={1.5} />}
+      {shown && (
+        <IconGripVertical
+          size={ICON.settings.size}
+          color={color}
+          strokeWidth={ICON.button.stroke}
+        />
+      )}
     </View>
   );
 }
@@ -189,9 +198,9 @@ function AddSongsTile({ playlistId, from }: { playlistId: number; from: string }
           className="items-center justify-center bg-fill"
           style={{ width: CELL * 5, height: CELL * 5 }}
         >
-          <IconPlus size={24} color={secondary} strokeWidth={1.75} />
+          <IconPlus size={ICON.button.size} color={secondary} strokeWidth={ICON.button.stroke} />
         </View>
-        <Text className="flex-1 font-sans text-body text-foreground">
+        <Text variant="body" className="flex-1">
           {strings.playlists.addSongs}
         </Text>
       </View>

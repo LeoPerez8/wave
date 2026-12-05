@@ -1,11 +1,12 @@
-import { Text, View, useWindowDimensions } from "react-native";
+import { RADIUS } from "@wave/core";
+import { Text as BadgeLetter, View, useWindowDimensions } from "react-native";
 
 import { useLocalisation } from "@/localisation/localisation";
 
 /** The badge's side at font scale 1: a little under the body text's cap height plus its descent. */
 const SIZE = 14;
+/** The cut-out letter, drawn to the badge's size as part of the mark rather than in a type role. */
 const LETTER = 10;
-const CORNER = 3;
 
 /**
  * The E badge an explicit song's row shows beside its title (Core's
@@ -23,17 +24,17 @@ export function ExplicitBadge() {
   return (
     <View
       className="items-center justify-center bg-secondary"
-      style={{ width: size, height: size, borderRadius: CORNER * fontScale }}
+      style={{ width: size, height: size, borderRadius: RADIUS.badge * fontScale }}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      <Text
+      <BadgeLetter
         className="font-sans font-semibold text-background"
         style={{ fontSize: LETTER * fontScale, lineHeight: size }}
         allowFontScaling={false}
       >
         {strings.library.explicitBadge}
-      </Text>
+      </BadgeLetter>
     </View>
   );
 }

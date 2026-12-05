@@ -135,6 +135,8 @@ export class FakeDevice implements Device {
   /** The running sleep timer's menu entry, if any. */
   sleepTimer: string | null = null;
   private sleepMenu = false;
+  /** Home's menu (its ⋯): Edit Home and Settings (#1696). */
+  private homeMenu = false;
   /** The JS thread's voluntary context switches since the launch: how often it woke. */
   private jsSwitches = 0;
   /** When the screen went off, while it is. */
@@ -280,7 +282,13 @@ export class FakeDevice implements Device {
       for (const rule of APK_BASELINE) this.savedRules.add(rule);
     this.routes = ["/"];
     this.visited = new Set(["Home"]);
-    this.nowPlaying = this.queue = this.keyboard = this.importCard = this.sleepMenu = false;
+    this.nowPlaying =
+      this.queue =
+      this.keyboard =
+      this.importCard =
+      this.sleepMenu =
+      this.homeMenu =
+        false;
     this.nowPlayingView = "player";
     this.sleepTimer = null;
     this.jsSwitches = 0;
@@ -367,7 +375,13 @@ export class FakeDevice implements Device {
     } else if (label === "Clear search") {
       this.searchQuery = "";
       this.render(this.clock, 10);
-    } else if (label === "Settings") this.navigate("/settings");
+    } else if (label === "Home options") {
+      this.homeMenu = true;
+      this.render(this.clock, 12);
+    } else if (label === "Settings" && this.homeMenu) {
+      this.homeMenu = false;
+      this.navigate("/settings");
+    } else if (label === "About Wave") this.navigate("/settings/about");
     else if (label === "Developer") this.navigate("/settings/developer");
     else if (label === "Albums") this.navigate("/library/albums");
     else if (label === "Songs") {
@@ -496,6 +510,11 @@ export class FakeDevice implements Device {
   private nodes(): Node[] {
     if (!this.running) return [];
     if (this.importCard) return [{ text: "Import", bounds: [900, 2400, 1300, 2520] }];
+    if (this.homeMenu)
+      return [
+        { text: "Edit Home", desc: "Edit Home", bounds: [700, 330, 1400, 450] },
+        { text: "Settings", desc: "Settings", bounds: [700, 450, 1400, 570] },
+      ];
     if (this.nowPlaying && this.sleepMenu)
       return [{ text: "60 Minutes", desc: "60 Minutes", bounds: [800, 1800, 1300, 1900] }];
     if (this.nowPlaying)
@@ -514,7 +533,10 @@ export class FakeDevice implements Device {
       return [
         { desc: "Back", bounds: [40, 140, 180, 280] },
         ...(route === "/settings"
-          ? [{ text: "Developer", bounds: [80, 1500, 600, 1600] } as Node]
+          ? [{ text: "About Wave", bounds: [80, 1500, 600, 1600] } as Node]
+          : []),
+        ...(route === "/settings/about"
+          ? [{ text: "Developer", bounds: [80, 700, 600, 800] } as Node]
           : []),
         ...(route === "/library/artists"
           ? [{ text: this.artist, bounds: [80, 700, 900, 800] } as Node]
@@ -553,7 +575,7 @@ export class FakeDevice implements Device {
         ...tabs,
       ];
     return [
-      { desc: "Settings", bounds: [1260, 180, 1400, 320] },
+      { desc: "Home options", bounds: [1260, 180, 1400, 320] },
       { desc: "Next track", bounds: [1260, 2720, 1380, 2840] },
       mini,
       ...tabs,

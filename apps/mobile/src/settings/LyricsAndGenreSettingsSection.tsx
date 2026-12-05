@@ -1,9 +1,15 @@
+import {
+  SECTION_GAP,
+  SettingsActionRow,
+  SettingsSectionHeading,
+  SettingsNote,
+} from "@/settings/SettingsPage";
 import { libraryLookupProgress } from "@wave/core";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
-import { CatalogLine } from "@/catalog/CatalogLine";
 import { Hairline } from "@/catalog/Hairline";
 import { SettingsSwitch } from "@/components/SettingsSwitch";
+import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { useLocalisation } from "@/localisation/localisation";
 import { cancelFixSongs, startLibraryLookup, useFixSongsRun } from "@/library/findLyricsAndGenre";
@@ -28,36 +34,38 @@ export function LyricsAndGenreSettingsSection() {
 
   return (
     <View>
-      <CatalogLine className="mb-2">{strings.settings.lyricsAndGenre}</CatalogLine>
-      <Hairline />
+      <SettingsSectionHeading>{strings.settings.lyricsAndGenre}</SettingsSectionHeading>
       <SettingsSwitch
         label={strings.settings.fixSongsOnline}
         value={enabled}
         onValueChange={setLookups}
       />
       <Hairline />
-      <Text className="mt-2 font-sans text-footnote text-secondary">
-        {strings.settings.fixSongInTheMenuOfA}
-      </Text>
-      {run.status === "running" ? (
-        <View className="mt-4 flex-row items-center">
-          <Text
-            accessibilityLiveRegion="polite"
-            className="flex-1 font-sans text-footnote text-secondary"
-          >
-            {libraryLookupProgress(run.done, run.total, strings).line}
-          </Text>
-          <TextButton label={strings.settings.cancel} onPress={cancelFixSongs} />
-        </View>
-      ) : (
-        <View className="mt-4 items-start">
-          <TextButton
+      <SettingsNote>{strings.settings.fixSongInTheMenuOfA}</SettingsNote>
+      <View style={{ marginTop: SECTION_GAP }}>
+        <SettingsSectionHeading>{strings.settings.fixWholeLibraryHead}</SettingsSectionHeading>
+        {run.status === "running" ? (
+          <View className="flex-row items-center">
+            <Text
+              accessibilityLiveRegion="polite"
+              variant="footnote"
+              tone="secondary"
+              className="flex-1"
+            >
+              {libraryLookupProgress(run.done, run.total, strings).line}
+            </Text>
+            <TextButton label={strings.settings.cancel} onPress={cancelFixSongs} />
+          </View>
+        ) : (
+          <SettingsActionRow
             label={strings.settings.fixSongsInTheWholeLibrary}
+            leadingHairline={false}
             disabled={!enabled}
             onPress={() => void startLibraryLookup()}
+            note={strings.settings.fixSongsInTheWholeLibraryNote}
           />
-        </View>
-      )}
+        )}
+      </View>
     </View>
   );
 }

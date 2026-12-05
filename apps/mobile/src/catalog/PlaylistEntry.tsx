@@ -1,4 +1,7 @@
-import { Text, View, type PressableProps } from "react-native";
+import { RADIUS } from "@wave/core";
+import { View, type PressableProps } from "react-native";
+
+import { Text } from "@/components/Text";
 
 import { Press } from "@/motion/Press";
 
@@ -50,16 +53,12 @@ export function PlaylistEntry({
     >
       <View className="flex-row items-center" style={{ height: grid.row, gap: CELL * 1.5 }}>
         {selecting && <CheckCell checked={checked} />}
-        <Mosaic paths={paths} size={CELL * 5} />
+        <Mosaic paths={paths} size={CELL * 5} radius={RADIUS.badge} />
         <View className="flex-1">
-          <Text numberOfLines={1} className="font-sans text-body font-medium text-foreground">
+          <Text variant="body" weight={500} numberOfLines={1}>
             {name}
           </Text>
-          <Text
-            numberOfLines={1}
-            className="font-sans text-body text-secondary"
-            style={{ fontVariant: ["tabular-nums"] }}
-          >
+          <Text variant="body" tone="secondary" tabular numberOfLines={1}>
             {detail}
           </Text>
         </View>

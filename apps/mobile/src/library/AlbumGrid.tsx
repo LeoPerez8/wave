@@ -1,7 +1,6 @@
 import { useWindowDimensions, View } from "react-native";
 
 import { artworkUri } from "@wave/client/artworkUri";
-import type { AlbumSummary } from "@/catalog/AlbumTile";
 import { captionHeight } from "@/catalog/cards/CardParts";
 import { CELL, grid } from "@/catalog/grid";
 import { openAlbumActions } from "@/playback/ActionsMenu";
@@ -13,8 +12,6 @@ import { LibraryAlbumCard } from "./LibraryAlbumCard";
 import type { AlbumRow } from "@wave/client";
 import { openAlbum, prefetchAlbum } from "./routes";
 
-/** Fixed height of a tile's caption block (catalog line, two title lines, furniture line). */
-const CAPTION = CELL * 12;
 /** Space between rows of tiles. */
 const ROW_GAP = CELL * 3;
 
@@ -23,9 +20,6 @@ export const useAlbumTileSize = (rightInset: number): number => {
   const { width } = useWindowDimensions();
   return Math.floor((width - grid.margin - rightInset - grid.gutter) / 2);
 };
-
-/** Height of a row of tiles, gap included, so grids lay out by index. */
-export const albumRowHeight = (tile: number): number => tile + CAPTION + ROW_GAP;
 
 /**
  * Height of a row of album cards (`AlbumCard`) at [fontScale], gap included, so
@@ -39,6 +33,17 @@ export const albumPairs = (albums: readonly AlbumRow[]): (readonly AlbumRow[])[]
   const rows: (readonly AlbumRow[])[] = [];
   for (let i = 0; i < albums.length; i += 2) rows.push(albums.slice(i, i + 2));
   return rows;
+};
+
+/** What an album's card shows of it. */
+export type AlbumSummary = {
+  id: string;
+  title: string;
+  albumArtist: string;
+  year?: number | undefined;
+  trackCount: number;
+  durationMs: number;
+  artworkUri?: string | undefined;
 };
 
 export const toAlbumSummary = (album: AlbumRow): AlbumSummary => ({

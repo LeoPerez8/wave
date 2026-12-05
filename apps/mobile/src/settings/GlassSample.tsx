@@ -1,14 +1,15 @@
+import { RADIUS } from "@wave/core";
+import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
 import type { Catalogue } from "@wave/core";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import { GlassSurface } from "@/glass/Glass";
 
 import { useGlassSettings } from "./glass";
 
-/** The sample's backdrop; nothing else on screen has it while Appearance is open. */
+/** The sample's backdrop; nothing else on screen has it while Touch and motion is open. */
 const BACKDROP_ID = "glass-sample-backdrop";
-const CARD_RADIUS = 24;
 
 /** The backdrop's stripes, the same in every theme so each level reads the same every time. */
 const STRIPES = [
@@ -46,9 +47,9 @@ const LINES = [
 ] as const;
 
 /**
- * Settings › Appearance › Glass's sample: a glass card over a fixed, busy
+ * Settings › Touch and motion › Glass's sample: a glass card over a fixed, busy
  * backdrop, drawn with the glass settings as they change, while the app's own
- * glass waits until Appearance is left (`holdAppliedGlass`). Below Android 12,
+ * glass waits until Touch and motion is left (`holdAppliedGlass`). Below Android 12,
  * and on a phone drawing the simple effects, the card is the opaque surface the
  * app's glass is there.
  */
@@ -58,7 +59,8 @@ export function GlassSample() {
 
   return (
     <View
-      className="h-44 overflow-hidden rounded-2xl"
+      className="h-44 overflow-hidden"
+      style={{ borderRadius: RADIUS.overlay }}
       accessible
       accessibilityRole="image"
       accessibilityLabel={strings.settings.sampleGlassCardOverColouredStripesDrawn}
@@ -74,7 +76,9 @@ export function GlassSample() {
             <Text
               key={index}
               numberOfLines={1}
-              className={`font-sans ${bold ? "text-title3 font-bold" : "text-footnote"}`}
+              variant={bold ? "title3" : "footnote"}
+              weight={bold ? 500 : 400}
+              tone="none"
               style={{ color }}
             >
               {typeof text === "string" ? text : text(strings)}
@@ -83,8 +87,8 @@ export function GlassSample() {
         </View>
       </View>
       <View className="absolute inset-x-8 top-10 bottom-10 items-center justify-center">
-        <GlassSurface backdropId={BACKDROP_ID} cornerRadius={CARD_RADIUS} glass={glass} />
-        <Text className="font-sans text-body font-semibold text-foreground">
+        <GlassSurface backdropId={BACKDROP_ID} cornerRadius={RADIUS.overlay} glass={glass} />
+        <Text variant="body" weight={600}>
           {strings.settings.glass}
         </Text>
       </View>

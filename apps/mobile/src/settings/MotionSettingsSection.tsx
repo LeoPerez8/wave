@@ -1,3 +1,4 @@
+import { SettingsSectionHeading, SettingsNote } from "@/settings/SettingsPage";
 import { useLocalisation } from "@/localisation/localisation";
 import {
   BOUNCE_AMOUNT,
@@ -7,10 +8,9 @@ import {
   type RowMenuAction,
 } from "@wave/core";
 import { useMemo, useState } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 
-import { CatalogLine } from "@/catalog/CatalogLine";
 import { Hairline } from "@/catalog/Hairline";
 import { SwipeableRow, type RowSwipe, type SwipeSide } from "@/catalog/SwipeableRow";
 import { SettingsSlider } from "@/components/SettingsSlider";
@@ -54,7 +54,7 @@ function BounceSample({ demo }: { demo: number }) {
 }
 
 /**
- * Settings › Appearance › Motion: how elastic pulls and swipes are, with a
+ * Settings › Touch and motion › Motion: how elastic pulls and swipes are, with a
  * sample row under the slider that plays one demo swipe whenever the finger
  * leaves the slider (not under reduce motion, where a line says why nothing
  * bounces).
@@ -66,8 +66,7 @@ export function MotionSettingsSection() {
   const [demo, setDemo] = useState(0);
   return (
     <View>
-      <CatalogLine className="mb-2">{strings.settings.motion}</CatalogLine>
-      <Hairline />
+      <SettingsSectionHeading>{strings.settings.motion}</SettingsSectionHeading>
       <SettingsSlider
         label={strings.settings.bounceAmount}
         value={bounce}
@@ -79,13 +78,9 @@ export function MotionSettingsSection() {
       <BounceSample demo={demo} />
       <Hairline />
       {reduceMotion && (
-        <Text className="mt-2 font-sans text-footnote text-secondary">
-          {strings.settings.androidsRemoveAnimationsIsOnSoNothing}
-        </Text>
+        <SettingsNote>{strings.settings.androidsRemoveAnimationsIsOnSoNothing}</SettingsNote>
       )}
-      <Text className="mt-2 font-sans text-footnote text-secondary">
-        {strings.settings.bounceFootnote(BOUNCE_AMOUNT.default)}
-      </Text>
+      <SettingsNote>{strings.settings.bounceFootnote(BOUNCE_AMOUNT.default)}</SettingsNote>
     </View>
   );
 }

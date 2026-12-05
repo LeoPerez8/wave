@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
-import { Text, View, type PressableProps } from "react-native";
+import { View, type PressableProps } from "react-native";
+
+import { Text } from "@/components/Text";
 
 import { Press } from "@/motion/Press";
 import type { RestIntent } from "@/motion/restIntent";
@@ -8,7 +10,7 @@ import { CheckCell } from "../CheckCell";
 import { CELL, grid } from "../grid";
 
 /** Space between a card's cover and its caption. */
-export const CAPTION_TOP = CELL;
+export const CAPTION_TOP = CELL * 1.5;
 
 /** global.css's line heights for body and footnote, in dp. */
 const BODY_LINE = 22;
@@ -27,18 +29,18 @@ export const titleLineHeight = (fontScale: number): number => scaled(BODY_LINE, 
 export const captionHeight = (fontScale: number): number =>
   CAPTION_TOP + scaled(BODY_LINE, fontScale) + scaled(FOOTNOTE_LINE, fontScale);
 
+const CENTRED = { textAlign: "center" } as const;
+
 /** A card's title: one line, body medium, foreground. */
 export function CardTitle({ children, centred = false }: { children: string; centred?: boolean }) {
   return (
-    <Text
-      numberOfLines={1}
-      className="font-sans text-body font-medium text-foreground"
-      style={centred ? { textAlign: "center" } : undefined}
-    >
+    <Text variant="body" weight={500} numberOfLines={1} style={centred ? CENTRED : undefined}>
       {children}
     </Text>
   );
 }
+
+const SHRINKS = { flexShrink: 1 } as const;
 
 /**
  * A card's second line: one line of secondary text, footnote under a tile, body in a row,
@@ -54,11 +56,7 @@ export function CardDetail({
   lead?: ReactNode;
 }) {
   const text = (
-    <Text
-      numberOfLines={1}
-      className={`font-sans text-secondary ${size === "body" ? "text-body" : "text-footnote"}`}
-      style={{ fontVariant: ["tabular-nums"], flexShrink: 1 }}
-    >
+    <Text variant={size} tone="secondary" tabular numberOfLines={1} style={SHRINKS}>
       {children}
     </Text>
   );

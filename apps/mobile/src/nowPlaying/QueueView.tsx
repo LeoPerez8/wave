@@ -26,6 +26,7 @@ import {
   type RepeatMode,
   type SongListRowSource,
   type Catalogue,
+  ICON,
 } from "@wave/core";
 import {
   createContext,
@@ -38,7 +39,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Text, View, useWindowDimensions } from "react-native";
+import { View, useWindowDimensions } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   useAnimatedReaction,
@@ -52,6 +53,7 @@ import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 import { CatalogLine, SectionHead, SECTION_HEAD } from "@/catalog/CatalogLine";
 import { CELL, grid } from "@/catalog/grid";
 import { chrome } from "@/chrome/chrome";
+import { Text } from "@/components/Text";
 import { songsWithIds } from "@/library/sectionSongs";
 import {
   tracksTarget,
@@ -138,7 +140,6 @@ export function QueueHeader({
           <View className="flex-row">
             <IconButton
               icon={shuffle.icon}
-              iconSize={24}
               size={48}
               tone={queue.shuffle ? "accent" : "secondary"}
               label={shuffle.label}
@@ -150,7 +151,6 @@ export function QueueHeader({
             />
             <IconButton
               icon={queue.repeat === "one" ? IconRepeatOnce : IconRepeat}
-              iconSize={24}
               size={48}
               tone={queue.repeat !== "off" ? "accent" : "secondary"}
               label={repeatLabel(queue.repeat, strings)}
@@ -171,7 +171,7 @@ const CLEAR_LOOK = { minHeight: 0, minWidth: 0 } as const;
 const CLEAR_SLOP = { top: CELL * 2, bottom: CELL, left: CELL, right: CELL } as const;
 
 /** The sticky bar's height: a hairline and the Up Next heading. */
-const BAR = CELL * 7;
+const BAR = SECTION_HEAD;
 /**
  * Song rows Up Next adds a frame as it first mounts (#1488): a screenful in one task blocked JS
  * for over 100 ms as the Queue showed.
@@ -238,16 +238,16 @@ function UpNextBar() {
     <View className="overflow-hidden" style={{ height: BAR }}>
       {ground !== null && <BarGround {...ground} />}
       <Hairline />
-      <View className="flex-1 flex-row items-end justify-between" style={{ paddingBottom: CELL }}>
+      <View
+        className="flex-1 flex-row items-end justify-between"
+        style={{ paddingBottom: CELL * 1.5 }}
+      >
         <CatalogLine className="shrink">
           {magic ?? followQueueLabel(context, strings) ?? strings.playbackText.upNext}
         </CatalogLine>
         {count > 0 && (
           <View className="flex-row items-end" style={{ gap: CELL * 2 }}>
-            <Text
-              className="font-sans text-footnote text-secondary"
-              style={{ fontVariant: ["tabular-nums"] }}
-            >
+            <Text variant="subheadline" tone="secondary" tabular>
               {strings.playbackText.songCount(count)}
             </Text>
             {!selecting && (
@@ -257,7 +257,6 @@ function UpNextBar() {
                 onPress={() => void clearUpNext()}
                 hitSlop={CLEAR_SLOP}
                 style={CLEAR_LOOK}
-                labelProps={{ className: "font-sans text-footnote font-medium" }}
               />
             )}
           </View>
@@ -387,7 +386,8 @@ const UpNextRow = memo(function UpNextRow({
       <>
         <IconButton
           icon={IconX}
-          iconSize={20}
+          iconSize={ICON.small.size}
+          strokeWidth={ICON.small.stroke}
           size={grid.upNextCell}
           tone="secondary"
           label={strings.playbackText.removeValueFromUpNext(title)}
@@ -400,7 +400,7 @@ const UpNextRow = memo(function UpNextRow({
             className="items-center justify-center"
             style={{ width: grid.upNextCell, height: grid.upNextCell }}
           >
-            <IconMenu2 size={20} color={secondary} strokeWidth={1.5} />
+            <IconMenu2 size={ICON.small.size} color={secondary} strokeWidth={ICON.small.stroke} />
           </View>
         </GestureDetector>
       </>
@@ -928,7 +928,7 @@ export function UpNextList({
   ) : null;
 
   const footnoteLine = footnote ? (
-    <Text className="font-sans text-footnote text-secondary" style={{ paddingTop: CELL * 2 }}>
+    <Text variant="footnote" tone="secondary" style={{ paddingTop: CELL * 2 }}>
       {strings.playbackText.moreSongsArriveAsTheMagicQueueLearns}
     </Text>
   ) : null;
@@ -940,7 +940,7 @@ export function UpNextList({
   ) : (
     <View style={{ paddingTop: CELL * 2 }}>
       {failure ?? (
-        <Text className="font-sans text-subheadline text-secondary">
+        <Text variant="subheadline" tone="secondary">
           {playingKey === null
             ? strings.playbackText.nothingIsPlaying
             : strings.playbackText.nothingUpNext}

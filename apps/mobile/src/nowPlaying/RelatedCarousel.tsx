@@ -1,3 +1,4 @@
+import { fullRadius } from "@wave/core";
 import { Fragment, useCallback, useMemo, useRef, useState } from "react";
 import {
   View,
@@ -123,7 +124,7 @@ export function RelatedCarousel<T>({
               style={{
                 width: DOT,
                 height: DOT,
-                borderRadius: DOT / 2,
+                borderRadius: fullRadius(DOT),
                 opacity: index === page ? 1 : 0.3,
               }}
             />

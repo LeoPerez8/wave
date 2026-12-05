@@ -3,9 +3,12 @@ import { useLocalisation } from "@/localisation/localisation";
 import { openAlbumActions } from "@/playback/ActionsMenu";
 import IconPlayerPlay from "@tabler/icons-react-native/IconPlayerPlay";
 import { useState } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 import {
   homeCardsShown,
+  ICON,
+  RADIUS,
+  releaseCaptionLine,
   releaseDateLine,
   type HomeCardShape,
   type KeptYtAlbumSongCounts,
@@ -227,16 +230,13 @@ function ReleaseTile({
       onLongPress={selection.selecting ? undefined : menu}
     >
       <View>
-        <Artwork uri={release.artworkUrl ?? undefined} size={COVER_ROW_TILE} radius={CELL * 0.75} />
+        <Artwork uri={release.artworkUrl ?? undefined} size={COVER_ROW_TILE} radius={RADIUS.tile} />
         {selection.selecting && <TileCheck checked={selection.isChecked(item)} />}
-        <View className="absolute bottom-2 left-2 rounded bg-background px-2 py-1">
-          <Text className="font-sans text-caption text-foreground">{tag}</Text>
-        </View>
       </View>
-      <View style={{ paddingTop: CELL }}>
+      <View style={{ paddingTop: CELL * 1.5 }}>
         <CardTitle>{release.title}</CardTitle>
         <CardDetail size="footnote">{follow.name}</CardDetail>
-        <CardDetail size="footnote">{date}</CardDetail>
+        <CardDetail size="footnote">{releaseCaptionLine(release, now, strings)}</CardDetail>
       </View>
     </CardTile>
   );
@@ -269,6 +269,9 @@ function PlayReleases({ title, cards }: { title: string; cards: readonly FollowR
     <IconButton
       icon={IconPlayerPlay}
       label={strings.newReleases.playSection(title)}
+      size={CELL * 2}
+      iconSize={ICON.small.size}
+      hitSlop={CELL * 2}
       busy={busy}
       onPress={play}
     />

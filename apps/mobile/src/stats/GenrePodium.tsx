@@ -1,12 +1,13 @@
 import { useState } from "react";
-import { Text, View, useWindowDimensions } from "react-native";
+import { View, useWindowDimensions } from "react-native";
 import { useThemeColor } from "@/theme/useThemeColor";
-import { genreFamilyName, statsGenrePodium, type RecapGenre } from "@wave/core";
+import { RADIUS, genreFamilyName, statsGenrePodium, type RecapGenre } from "@wave/core";
 
 import { CELL } from "@/catalog/grid";
+import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
 
-/** The rank number's line (`text-title2`) and the edge in the background colour between bars. */
+/** The rank number's line (Title 2) and the edge in the background colour between bars. */
 const RANK_LINE = 28;
 const EDGE = 2;
 
@@ -14,11 +15,11 @@ const EDGE = 2;
 export function GenrePodium({ genres }: { genres: readonly RecapGenre[] }) {
   const { strings } = useLocalisation();
   const { fontScale } = useWindowDimensions();
-  const [accent, background] = useThemeColor(["accent", "background"]);
+  const [foreground, background] = useThemeColor(["foreground", "background"]);
   const [width, setWidth] = useState(0);
   // The smallest bar still holds its rank number between its top edge and padding.
   const floor = EDGE + CELL + RANK_LINE * fontScale + CELL;
-  const bars = statsGenrePodium(genres, width, floor, { accent, background });
+  const bars = statsGenrePodium(genres, width, floor, { foreground, background });
   const summary = [...bars]
     // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh copy; Hermes lacks toSorted
     .sort((a, b) => a.rank - b.rank)
@@ -62,13 +63,16 @@ export function GenrePodium({ genres }: { genres: readonly RecapGenre[] }) {
                     borderColor: background,
                     borderWidth: EDGE,
                     borderBottomWidth: 0,
-                    borderTopLeftRadius: CELL,
-                    borderTopRightRadius: CELL,
+                    borderTopLeftRadius: RADIUS.tile,
+                    borderTopRightRadius: RADIUS.tile,
                   }}
                 >
                   <Text
-                    className="font-sans text-title2 font-bold"
-                    style={{ color: bar.ink, fontVariant: ["tabular-nums"] }}
+                    variant="title2"
+                    weight={500}
+                    tone="none"
+                    tabular
+                    style={{ color: bar.ink }}
                   >
                     {bar.rank}
                   </Text>
@@ -89,14 +93,13 @@ export function GenrePodium({ genres }: { genres: readonly RecapGenre[] }) {
               >
                 <Text
                   android_hyphenationFrequency="normal"
-                  className="text-center font-sans text-footnote font-semibold text-foreground"
+                  variant="footnote"
+                  weight={500}
+                  className="text-center"
                 >
                   {genreFamilyName(bar.family.name, strings)}
                 </Text>
-                <Text
-                  className="font-sans text-caption text-secondary"
-                  style={{ fontVariant: ["tabular-nums"] }}
-                >
+                <Text variant="caption" weight={500} tone="secondary" tabular>
                   {strings.stats.genrePercent(bar.share)}
                 </Text>
               </View>

@@ -1,3 +1,4 @@
+import { SettingsSectionHeading } from "@/settings/SettingsPage";
 import {
   spotifyAccountView,
   spotifySignInFailureLines,
@@ -5,11 +6,11 @@ import {
   type SpotifyAccount,
   type SpotifyAccountNote,
 } from "@wave/core";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
-import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
+import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { useLocalisation } from "@/localisation/localisation";
 
@@ -35,7 +36,7 @@ function AccountRow({ account, onSignOut }: { account: SpotifyAccount; onSignOut
         style={{ minHeight: grid.row, gap: CELL * 1.5 }}
       >
         <AccountPhoto name={account.name} photoUrl={account.photoUrl} />
-        <Text numberOfLines={1} className="flex-1 font-sans text-body font-medium text-foreground">
+        <Text numberOfLines={1} variant="body" weight={500} className="flex-1">
           {account.name}
         </Text>
       </View>
@@ -43,7 +44,7 @@ function AccountRow({ account, onSignOut }: { account: SpotifyAccount; onSignOut
       <View className="mt-4 items-start">
         <TextButton label={strings.settings.signOut} onPress={onSignOut} />
       </View>
-      <Text className="font-sans text-footnote text-secondary">
+      <Text variant="footnote" tone="secondary">
         {strings.settings.signingOutForgetsThisAccountOnThis}
       </Text>
     </>
@@ -58,8 +59,7 @@ export function SpotifySettingsSection() {
 
   return (
     <View>
-      <CatalogLine className="mb-2">Spotify</CatalogLine>
-      <Hairline />
+      <SettingsSectionHeading>Spotify</SettingsSectionHeading>
       {view.kind === "account" ? (
         <AccountRow account={view.account} onSignOut={account.signOut} />
       ) : (

@@ -3,22 +3,27 @@ import { HomeFollowProvider } from "@/home/useHomeFollow";
 import { useLocalisation } from "@/localisation/localisation";
 import { useScreenContent } from "@/lib/screenTiming";
 import IconMusic from "@tabler/icons-react-native/IconMusic";
-import IconSettings from "@tabler/icons-react-native/IconSettings";
 import { homeItems, type RecapPeriod } from "@wave/core";
 import { Link, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
-import { router } from "@/lib/timingRouter";
-import { Pressable, Text, View, useWindowDimensions } from "react-native";
+import { Pressable, View, useWindowDimensions } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CELL } from "@/catalog/grid";
 import { EmptyState } from "@/components/EmptyState";
-import { IconButton } from "@/components/IconButton";
 import { LargeTitleScreen } from "@/components/LargeTitleScreen";
 import { StagedSections } from "@/components/StagedSections";
+import { Text } from "@/components/Text";
 import { useHomeArrangement, homeTitleLongPress } from "@/home/homeArrangement";
+import { HomeIndex } from "@/home/HomeIndex";
 import { HomeSection } from "@/home/HomeSection";
 import { useHomeScreenContent } from "@/home/homeContent";
-import { homeItemEstimate, homeOpeningState, SECTION_GAP } from "@/home/homeOpening";
+import {
+  homeItemEstimate,
+  homeOpeningState,
+  homeSectionsViewport,
+  SECTION_GAP,
+} from "@/home/homeOpening";
 import { useHomeContentDrawn } from "@/home/homeContentDrawn";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 import { startSavingHomeSnapshot } from "@/home/homeSnapshot";
@@ -49,7 +54,7 @@ function HomeRecap({ period }: { period: RecapPeriod | null }) {
 /** A quiet line in Home's flow (no sections, nothing played yet). */
 function HomeLine({ children, top }: { children: string; top: number }) {
   return (
-    <Text className="font-sans text-subheadline text-secondary" style={{ marginTop: top }}>
+    <Text variant="subheadline" tone="secondary" style={{ marginTop: top }}>
       {children}
     </Text>
   );
@@ -80,14 +85,8 @@ export default function HomeScreen() {
       <LargeTitleScreen
         title={strings.home.title}
         waves
+        // Its ⋯ and its long press open Home's menu (#1696, #1705).
         titleLongPress={homeTitleLongPress(strings)}
-        action={
-          <IconButton
-            icon={IconSettings}
-            label={strings.home.settings}
-            onPress={() => router.push("/settings")}
-          />
-        }
       >
         <HomeContent newRecap={newRecap} drawn={drawn} onDrawn={setDrawn} />
       </LargeTitleScreen>
@@ -114,7 +113,8 @@ function HomeContent({
   useScreenContent(ready);
   useHomeContentDrawn(ready, onDrawn);
   const arrangement = useHomeArrangement();
-  const { fontScale, width } = useWindowDimensions();
+  const { fontScale, width, height } = useWindowDimensions();
+  const statusBar = useSafeAreaInsets().top;
   const ytMusic = useYtMusicEnabled();
   // The first frame mounts the sections that start on screen; once they're drawn, each one
   // below takes a frame of its own, into room kept for it (#1380, #1487).
@@ -131,7 +131,9 @@ function HomeContent({
           />
           {/* Discover's Artist mixes grow from YouTube Music's chart while the Library is empty. */}
           {homeItems(arrangement, { nothingPlayed, empty }).map((item) =>
-            typeof item === "string" ? null : (
+            typeof item === "string" ? null : "index" in item ? (
+              <HomeIndex key={item.index.join()} ids={item.index} home={home} />
+            ) : (
               <HomeSection key={item.section} id={item.section} home={home} selection={selection} />
             ),
           )}
@@ -145,6 +147,7 @@ function HomeContent({
             <StagedSections
               name="HomeSections"
               estimate={(index) => homeItemEstimate(shown[index]!, fontScale, width, ytMusic)}
+              viewport={homeSectionsViewport(height, statusBar)}
               topDown
               waitFor={drawn}
             >
@@ -157,6 +160,8 @@ function HomeContent({
                   <HomeLine key={item} top={index === 0 ? SECTION_GAP : CELL * 3}>
                     {strings.home.playHint}
                   </HomeLine>
+                ) : "index" in item ? (
+                  <HomeIndex key={item.index.join()} ids={item.index} home={home} />
                 ) : (
                   <HomeSection
                     key={item.section}
@@ -172,7 +177,9 @@ function HomeContent({
           {__DEV__ && (
             <Link href="/dev/glass" asChild>
               <Pressable className="mt-12 self-center py-2">
-                <Text className="font-sans text-footnote text-tertiary">{DEV_GLASS_LABEL}</Text>
+                <Text variant="footnote" tone="secondary">
+                  {DEV_GLASS_LABEL}
+                </Text>
               </Pressable>
             </Link>
           )}

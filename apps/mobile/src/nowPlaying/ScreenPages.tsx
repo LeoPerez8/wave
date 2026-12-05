@@ -9,6 +9,8 @@ import {
   type NowPlayingPage,
   type NowPlayingScreen,
   type NowPlayingScreensEvent,
+  SPRINGS,
+  fullRadius,
 } from "@wave/core";
 import {
   createContext,
@@ -54,9 +56,6 @@ const SWIPE_SLOP = CELL * 1.5;
 
 /** The page's right end that Up Next's drag handles take: the side margin and the handle's cell. */
 const HANDLES = grid.margin + grid.upNextCell;
-
-/** The sheet's own spring: quick, with a little give and no wobble. */
-const SPRING = { damping: 30, stiffness: 300, mass: 1 } as const;
 
 export type ScreenPages = {
   /** The screen that shows, or the one a turn is heading to. */
@@ -121,7 +120,7 @@ export const useScreenPages = (): ScreenPages => {
       }
       setTurning(true);
       position.set(
-        withSpring(to, { ...SPRING, velocity }, (finished) => {
+        withSpring(to, { ...SPRINGS.settle, velocity }, (finished) => {
           if (finished === true) scheduleOnRN(setTurning, false);
         }),
       );
@@ -149,7 +148,7 @@ export const useScreenPages = (): ScreenPages => {
       }
       setRelatedMoving(true);
       related.set(
-        withSpring(to, { ...SPRING, velocity }, (finished) => {
+        withSpring(to, { ...SPRINGS.settle, velocity }, (finished) => {
           if (finished === true) scheduleOnRN(relatedRested, risen);
         }),
       );
@@ -489,8 +488,8 @@ export function QueueEdgeMark({ onPress }: { onPress: () => void }) {
             MARK,
             {
               backgroundColor: tertiary,
-              borderTopLeftRadius: MARK.width / 2,
-              borderBottomLeftRadius: MARK.width / 2,
+              borderTopLeftRadius: fullRadius(MARK.width, MARK.height),
+              borderBottomLeftRadius: fullRadius(MARK.width, MARK.height),
             },
           ]}
         />

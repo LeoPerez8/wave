@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   checkDue,
   releaseDateLine,
+  releaseCaptionLine,
   deezerArtistAlbumsUrl,
   deezerReleases,
   deezerReleasesNext,
@@ -59,6 +60,27 @@ test("date lines use calendar days and short absolute dates", () => {
   const now = new Date(2026, 9, 29, 12).getTime();
   assert.equal(releaseDateLine("2026-10-27", now), "2 days ago");
   assert.equal(releaseDateLine("2026-10-14", now), "Oct 14");
+});
+
+test("a release's caption line names its kind before its date", async () => {
+  const now = new Date(2026, 9, 29, 12).getTime();
+  assert.equal(
+    releaseCaptionLine({ type: "ep", releaseDate: "2026-10-26" }, now),
+    "EP · 3 days ago",
+  );
+  assert.equal(
+    releaseCaptionLine({ type: "single", releaseDate: "2026-10-29" }, now),
+    "Single · Today",
+  );
+  assert.equal(
+    releaseCaptionLine({ type: "album", releaseDate: "2026-10-14" }, now),
+    "Album · Oct 14",
+  );
+  const { catalogueOf } = await import("./index.ts");
+  assert.equal(
+    releaseCaptionLine({ type: "album", releaseDate: "2026-10-28" }, now, catalogueOf("pt-BR")),
+    "Álbum · Ontem",
+  );
 });
 
 test("release date lines and type names follow the Portuguese catalogue", async () => {

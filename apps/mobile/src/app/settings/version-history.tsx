@@ -1,6 +1,7 @@
 import { versionHistoryEntries, type VersionHistoryEntry } from "@wave/core";
 import { useEffect } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "@/components/Text";
 
 import { CELL } from "@/catalog/grid";
 import { TextButton } from "@/components/TextButton";
@@ -32,24 +33,28 @@ function Release({ entry }: { entry: VersionHistoryEntry }) {
           .join(", ")}
       >
         <View className="flex-row items-baseline" style={{ gap: CELL }}>
-          <Text className="font-sans text-title3 text-foreground" selectable>
+          <Text variant="title3" selectable>
             {version}
           </Text>
           {entry.current && (
-            <Text className="font-sans text-footnote font-semibold text-accent">
+            <Text variant="footnote" weight={500} tone="accent">
               {strings.versionHistory.current}
             </Text>
           )}
         </View>
         {entry.date !== null && (
-          <Text className="font-sans text-footnote text-secondary">{entry.date}</Text>
+          <Text variant="footnote" tone="secondary">
+            {entry.date}
+          </Text>
         )}
       </View>
       {entry.sections.map(({ title, lines }) => (
         <View key={title} style={{ gap: CELL / 2, paddingTop: CELL }}>
-          <Text className="font-sans text-footnote font-semibold text-secondary">{title}</Text>
+          <Text variant="footnote" weight={500} tone="secondary">
+            {title}
+          </Text>
           {lines.map((line) => (
-            <Text key={line} className="font-sans text-body text-foreground">
+            <Text key={line} variant="body">
               {line}
             </Text>
           ))}
@@ -90,17 +95,13 @@ export default function VersionHistoryScreen() {
     <SettingsPageScreen page="versionHistory">
       {failed ? (
         <View style={{ paddingTop: CELL * 3 }}>
-          <Text className="font-sans text-body text-secondary">
+          <Text variant="subheadline" tone="secondary">
             {strings.versionHistory.failed}
           </Text>
-          <TextButton
-            variant="plain"
-            label={strings.versionHistory.tryAgain}
-            onPress={versionHistory.load}
-          />
+          <TextButton label={strings.versionHistory.tryAgain} onPress={versionHistory.load} />
         </View>
       ) : entries !== null && entries.length === 0 && status !== "loading" ? (
-        <Text className="font-sans text-body text-secondary" style={{ paddingTop: CELL * 3 }}>
+        <Text variant="subheadline" tone="secondary" style={{ paddingTop: CELL * 3 }}>
           {strings.versionHistory.empty}
         </Text>
       ) : (

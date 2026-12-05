@@ -29,6 +29,37 @@ describe("scenarios on a phone set to Brazilian Portuguese (#1550)", () => {
   });
 });
 
+describe("Settings behind Home's menu (#1696)", () => {
+  const HOME_MENU = { kind: "tap", target: { desc: "Home options" } };
+  const SETTINGS = { kind: "tap", target: { desc: "Settings" } };
+
+  it("opens Home's menu, unmeasured, before each push of Settings", () => {
+    const scenario = findScenario("push-settings");
+    assert.deepEqual(
+      scenario?.steps(config).map((step) => [step.measure, step.before, step.action]),
+      [
+        ["push", [HOME_MENU], SETTINGS],
+        ["pop", undefined, { kind: "tap", target: { desc: "Back" } }],
+      ],
+    );
+  });
+
+  it("reaches Settings' pages through Home's menu, and Developer through About Wave (#1709)", () => {
+    assert.deepEqual(findScenario("push-appearance")?.setup, [HOME_MENU, SETTINGS]);
+    assert.deepEqual(findScenario("push-empty")?.setup, [
+      HOME_MENU,
+      SETTINGS,
+      { kind: "fling", direction: "up" },
+      { kind: "tap", target: { text: "About Wave" } },
+    ]);
+  });
+
+  it("finds Home's menu and About Wave by their pt-BR labels", () => {
+    assert.deepEqual(localTarget({ desc: "Home options" }, "pt-BR"), { desc: "Opções do Início" });
+    assert.deepEqual(localTarget({ text: "About Wave" }, "pt-BR"), { text: "Sobre o Wave" });
+  });
+});
+
 describe("the weak phone's read-only steps (#1550)", () => {
   it("pushes Settings › Appearance and back, from Settings", () => {
     const scenario = findScenario("push-appearance");

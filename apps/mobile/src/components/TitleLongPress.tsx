@@ -1,8 +1,12 @@
+import IconDots from "@tabler/icons-react-native/IconDots";
 import * as Haptics from "expo-haptics";
 import type { ReactNode } from "react";
 
 import { useLocalisation } from "@/localisation/localisation";
 import { Press } from "@/motion/Press";
+
+import { IconButton } from "./IconButton";
+import { titleMenuButton } from "./titleMenu";
 
 /**
  * What a long press on a screen's title opens: that screen's options. Give it
@@ -19,6 +23,11 @@ export interface TitleLongPress {
    * a choice card from `openTitleChoices` also takes slide to choose.
    */
   readonly open: () => void;
+  /**
+   * What a request by [requestId] opens, when it isn't [open]: Settings › Layout
+   * › Home asks for Home's editor, not for the menu the long press opens.
+   */
+  readonly request?: (() => void) | undefined;
 }
 
 /**
@@ -44,7 +53,7 @@ export function TitlePress({
         if (actionName === "activate") titleLongPress.open();
       }}
       menuRequestId={titleLongPress.requestId}
-      onMenuRequest={titleLongPress.open}
+      onMenuRequest={titleLongPress.request ?? titleLongPress.open}
       onLongPress={() => {
         void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
         titleLongPress.open();
@@ -53,5 +62,21 @@ export function TitlePress({
     >
       {children}
     </Press>
+  );
+}
+
+/**
+ * The ⋯ at the end of a title line: a tap opens what the title's long press
+ * opens, next to the ⋯, and TalkBack names it for that card (#1705). Nothing
+ * without [titleLongPress].
+ */
+export function TitleMenuButton({
+  titleLongPress,
+}: {
+  titleLongPress: TitleLongPress | undefined;
+}) {
+  const button = titleMenuButton(titleLongPress);
+  return button === undefined ? null : (
+    <IconButton icon={IconDots} label={button.label} opensMenu onPress={button.open} />
   );
 }

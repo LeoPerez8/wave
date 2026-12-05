@@ -1,15 +1,12 @@
 import { useLocalisation } from "@/localisation/localisation";
-import IconCircleMinus from "@tabler/icons-react-native/IconCircleMinus";
-import IconDownload from "@tabler/icons-react-native/IconDownload";
 import IconListNumbers from "@tabler/icons-react-native/IconListNumbers";
-import IconPlaylistAdd from "@tabler/icons-react-native/IconPlaylistAdd";
 import IconPlus from "@tabler/icons-react-native/IconPlus";
 import IconQuote from "@tabler/icons-react-native/IconQuote";
 import IconRepeat from "@tabler/icons-react-native/IconRepeat";
 import IconRepeatOnce from "@tabler/icons-react-native/IconRepeatOnce";
 import IconShare3 from "@tabler/icons-react-native/IconShare3";
-import IconZzz from "@tabler/icons-react-native/IconZzz";
 import type { NowPlayingAction, NowPlayingSlot } from "@wave/core";
+import { ICON, RADIUS } from "@wave/core";
 import { useCallback, type ComponentType } from "react";
 import { View, type AccessibilityActionEvent } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
@@ -28,6 +25,7 @@ import { useThemeColor } from "@/theme/useThemeColor";
 import { openChangeSlotMenu, slotEdit, type SlotChange } from "./ChangeSlotMenu";
 import { repeatLabel } from "./QueueView";
 import { useShuffleControl } from "./ShuffleMenu";
+import { SLOT_ICONS } from "./slotIcons";
 import { SleepTimerButton } from "./SleepTimer";
 import { AddToPlaylistButton, DislikeButton, DownloadButton } from "./SongButtons";
 import { useSlotDragGesture, type useNowPlayingSlotDrag } from "./slotDrag";
@@ -228,25 +226,6 @@ export function SlotButton({
   }
 }
 
-/**
- * Each action's glyph on its slot in edit mode; Shuffle's is the chosen
- * kind's, and the song menu's entries have the card's icons.
- */
-const EDIT_ICONS: Readonly<Record<Exclude<NowPlayingAction, "shuffle">, ComponentType<IconProps>>> =
-  {
-    lyrics: IconQuote,
-    queue: IconListNumbers,
-    sleepTimer: IconZzz,
-    addToPlaylist: IconPlaylistAdd,
-    download: IconDownload,
-    repeat: IconRepeat,
-    share: IconShare3,
-    dislike: IconCircleMinus,
-    magicQueue: ACTION_ICONS.magicQueue,
-    goToArtist: ACTION_ICONS.goToArtist,
-    goToAlbum: ACTION_ICONS.goToAlbum,
-  };
-
 /** A slot's place: the size of its button. */
 const SLOT = CELL * 6;
 
@@ -273,7 +252,7 @@ export function EditSlot({
   const gesture = useSlotDragGesture(drag, slot, action);
   const strings = useLocalisation().strings;
   const Icon =
-    action === null ? IconPlus : action === "shuffle" ? shuffle.icon : EDIT_ICONS[action];
+    action === null ? IconPlus : action === "shuffle" ? shuffle.icon : SLOT_ICONS[action];
   return (
     <GestureDetector gesture={gesture}>
       <Animated.View ref={place} style={{ opacity: drag.dragging === slot ? 0 : 1 }}>
@@ -305,13 +284,13 @@ export function EditSlot({
             borderWidth: 1.5,
             borderStyle: "dashed",
             borderColor: drag.dropTarget === slot ? accent : tertiary,
-            borderRadius: CELL * 1.25,
+            borderRadius: RADIUS.choice,
           }}
         >
           <Icon
-            size={action === null ? 20 : 24}
+            size={action === null ? ICON.small.size : ICON.button.size}
             color={action === null ? tertiary : foreground}
-            strokeWidth={1.5}
+            strokeWidth={ICON.button.stroke}
           />
         </IconButton>
       </Animated.View>
@@ -330,7 +309,7 @@ export function SlotDragPreview({
   const shuffle = useShuffleControl();
   const [foreground, ground] = useThemeColor(["foreground", "background"]);
   const Icon =
-    action === null ? IconPlus : action === "shuffle" ? shuffle.icon : EDIT_ICONS[action];
+    action === null ? IconPlus : action === "shuffle" ? shuffle.icon : SLOT_ICONS[action];
   const style = useAnimatedStyle(() => ({
     position: "absolute",
     left: 0,
@@ -345,17 +324,22 @@ export function SlotDragPreview({
   return (
     <Animated.View pointerEvents="none" style={[style, { zIndex: 20 }]}>
       <View
-        className="items-center justify-center rounded-xl"
+        className="items-center justify-center"
         style={{
           width: SLOT,
           height: SLOT,
+          borderRadius: RADIUS.choice,
           backgroundColor: ground,
           borderColor: foreground,
           borderWidth: 1.5,
           opacity: 0.9,
         }}
       >
-        <Icon size={action === null ? 20 : 24} color={foreground} strokeWidth={1.5} />
+        <Icon
+          size={action === null ? ICON.small.size : ICON.button.size}
+          color={foreground}
+          strokeWidth={ICON.button.stroke}
+        />
       </View>
     </Animated.View>
   );
