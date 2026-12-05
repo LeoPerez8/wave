@@ -35,6 +35,7 @@ import expo.modules.wavenative.artwork.ArtistPhotoStore
 import expo.modules.wavenative.artwork.ArtworkInfo
 import expo.modules.wavenative.artwork.ArtworkProvider
 import expo.modules.wavenative.artwork.ArtworkStore
+import expo.modules.wavenative.log.WaveLog
 import expo.modules.wavenative.artwork.MediumCoverBackfill
 import expo.modules.wavenative.download.AndroidMediaScans
 import expo.modules.wavenative.download.ThreadPriority
@@ -76,6 +77,7 @@ import expo.modules.wavenative.tags.AudioTagReader
 import expo.modules.wavenative.tags.JAudioTaggerReader
 import expo.modules.wavenative.tags.LyricsDestination
 import expo.modules.wavenative.tags.MediaRetrieverTagReader
+import expo.modules.wavenative.tags.CoverDownload
 import expo.modules.wavenative.tags.SongTagWriter
 import expo.modules.wavenative.tags.TagDestination
 import expo.modules.wavenative.tags.TagWriteFailure
@@ -527,9 +529,10 @@ class WaveNativeModule : Module() {
     /**
      * Writes found lyrics (LRC or plain text) and genre into a song's file,
      * replacing what is there, and fills in its track number (with the disc),
-     * year and advisory tag (1 explicit, 0 clean), keeping any the file has;
-     * null leaves that field alone (see [SongTagWriter]). Resolves
-     * `{ lyrics, genre, trackNumber, year, explicit }`, where
+     * year, advisory tag (1 explicit, 0 clean) and front cover (the image at
+     * [coverUrl], fetched here; one that can't be fetched counts as not found),
+     * keeping any the file has; null leaves that field alone (see [SongTagWriter]). Resolves
+     * `{ lyrics, genre, trackNumber, year, explicit, cover }`, where
      * each went (`tags`, `sidecar`, `notWritten` or `none`), and, when the tags
      * changed, the file read again as a scan reads it (`track`, `artwork`) so
      * the index can be updated. A failure resolves `{ failed }` instead
@@ -546,12 +549,19 @@ class WaveNativeModule : Module() {
         discNumber: Int?,
         year: Int?,
         advisory: Int?,
+        coverUrl: String?,
       ->
       val file = File(path)
       // The file as the write finds it: a failed write may cut it short or rename it.
       val before = TagWriteFile.of(file)
       try {
         ThreadPriority.during {
+          // A cover that can't be fetched is one not found: the rest is still written.
+          val cover = coverUrl?.let { url ->
+            runCatching { CoverDownload.fetch(url, timeoutMs = 10_000) }
+              .onFailure { WaveLog.w("WaveLookup", "Couldn't fetch a cover for Fix Song", it) }
+              .getOrNull()
+          }
           val report =
             SongTagWriter().write(
               file,
@@ -559,10 +569,11 @@ class WaveNativeModule : Module() {
               genre,
               AlbumPlace(trackNumber, discNumber, year),
               advisory?.takeIf { it == 0 || it == 1 },
+              cover = cover,
             )
           val tagsChanged =
             report.lyrics == LyricsDestination.TAGS ||
-              listOf(report.genre, report.trackNumber, report.year, report.explicit).any { it == TagDestination.TAGS }
+              listOf(report.genre, report.trackNumber, report.year, report.explicit, report.cover).any { it == TagDestination.TAGS }
           // A sidecar alone leaves the tags as they were, but the index learns the song has lyrics.
           val reindex = tagsChanged || report.lyrics == LyricsDestination.SIDECAR
           // The tags are on disk: a file that can't be read again is a re-index failure, not a

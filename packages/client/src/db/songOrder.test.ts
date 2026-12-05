@@ -132,7 +132,14 @@ describe("selectSongSummaries", () => {
 
   test("says Fix Song has nothing to do for a song with every tag it looks up", async () => {
     const db = await openTestDatabase();
-    const tagged = { title: "Airbag", hasLyrics: true, genre: "Rock", year: 1997, trackNumber: 1 };
+    const tagged = {
+      title: "Airbag",
+      hasLyrics: true,
+      genre: "Rock",
+      year: 1997,
+      trackNumber: 1,
+      artworkHash: "ok-computer",
+    };
     const complete = addTrack(db, { ...tagged, explicit: "clean" });
     const noGenre = addTrack(db, {
       ...tagged,
@@ -140,9 +147,15 @@ describe("selectSongSummaries", () => {
       genre: undefined,
       explicit: "clean",
     });
+    const noCover = addTrack(db, {
+      ...tagged,
+      title: "Let Down",
+      artworkHash: undefined,
+      explicit: "clean",
+    });
     assert.deepEqual(
-      selectSongSummaries(db, [complete, noGenre]).map((song) => song.fixable),
-      [false, true],
+      selectSongSummaries(db, [complete, noGenre, noCover]).map((song) => song.fixable),
+      [false, true, true],
     );
   });
 });

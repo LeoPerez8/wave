@@ -10,7 +10,7 @@ const songs = (n: number): string =>
 const listed = (items: readonly string[]): string =>
   items.length <= 1 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} e ${items.at(-1)}`;
 
-const EVERYTHING = "letra, gênero, número da faixa, ano e marcação de conteúdo explícito";
+const EVERYTHING = "letra, gênero, número da faixa, ano, marcação de conteúdo explícito e capa";
 
 export const fixSongsPtBr: typeof fixSongsEn = {
   progress: "Corrigindo músicas…",
@@ -21,6 +21,7 @@ export const fixSongsPtBr: typeof fixSongsEn = {
     trackNumber: "número da faixa",
     year: "ano",
     explicit: "marcação de conteúdo explícito",
+    cover: "capa",
   },
   lookupFailed: (title) => `Não foi possível buscar “${title}”`,
   lookupFailedMessage: "Não foi possível acessar o LRCLIB ou o Deezer. O arquivo não foi alterado.",
