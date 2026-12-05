@@ -8,6 +8,9 @@ import { useThemeColor } from "@/theme/useThemeColor";
 import { textStyle } from "./textVariants";
 import { iconButtonAppearance, type IconButtonAppearance } from "./buttonAppearance";
 
+/** A caption's role when left out: Body. */
+const BODY_CAPTION = textStyle("body", { tone: "none" });
+
 type IconProps = { size?: number; color?: string; strokeWidth?: number };
 export type IconButtonProps = Omit<ComponentProps<typeof Press>, "children"> &
   IconButtonAppearance & {
@@ -99,7 +102,7 @@ export function IconButton({
           className={
             captionVariant !== undefined
               ? `${textStyle(captionVariant, { tone: "none" }).className} ${captionProps?.className ?? ""}`
-              : (captionProps?.className ?? "font-sans text-body")
+              : (captionProps?.className ?? BODY_CAPTION.className)
           }
           style={[
             captionVariant !== undefined && textStyle(captionVariant, { tone: "none" }).style,

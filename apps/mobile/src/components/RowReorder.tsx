@@ -1,4 +1,4 @@
-import { reorderShift, reorderTarget } from "@wave/core";
+import { fullRadius, reorderShift, reorderTarget } from "@wave/core";
 import * as Haptics from "expo-haptics";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
@@ -237,7 +237,8 @@ export const useReorderRow = <Id,>({
 };
 
 /** The handle's three lines, as the 20dp menu icon draws them at stroke 1.5. */
-const LINE = { width: 14.6, height: 1.25, borderRadius: 0.625 } as const;
+const LINE_SIZE = { width: 14.6, height: 1.25 } as const;
+const LINE = { ...LINE_SIZE, borderRadius: fullRadius(LINE_SIZE.width, LINE_SIZE.height) } as const;
 
 /**
  * A drag handle's three lines, drawn with plain views rather than an SVG icon:

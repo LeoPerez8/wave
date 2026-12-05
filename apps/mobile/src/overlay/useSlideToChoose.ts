@@ -1,4 +1,4 @@
-import { MOTION_MS } from "@wave/core";
+import { MOTION_MS, RADIUS } from "@wave/core";
 import * as Haptics from "expo-haptics";
 import {
   createElement,
@@ -163,7 +163,7 @@ interface HighlightPlace {
   readonly radius: number;
 }
 
-const NOWHERE: HighlightPlace = { left: 0, top: 0, width: 0, height: 0, radius: 0 };
+const NOWHERE: HighlightPlace = { left: 0, top: 0, width: 0, height: 0, radius: RADIUS.none };
 
 /**
  * The entry under the sliding finger, washed with the menu's ink: one view in the list, moved

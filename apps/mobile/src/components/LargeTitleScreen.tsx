@@ -9,7 +9,6 @@ import { useScrollToTop } from "expo-router";
 import { useRef, useState, type ReactElement, type ReactNode } from "react";
 import {
   type ScrollViewInstance,
-  Text,
   type TextLayoutEvent,
   View,
   type RefreshControlProps,
@@ -24,6 +23,7 @@ import { PageTopGradient } from "@/pageGradient/PageGradient";
 import { useRenderCount } from "@/perf/perf";
 import { useThemeColor } from "@/theme/useThemeColor";
 
+import { Text } from "./Text";
 import { WaveMark } from "./WaveMark";
 import { TitleMenuButton, TitlePress, type TitleLongPress } from "./TitleLongPress";
 import { titleLineControls } from "./titleMenu";
@@ -41,12 +41,11 @@ type Props = {
   refreshControl?: ReactElement<RefreshControlProps>;
 };
 
-/** The large title's type (`--text-large-title` in global.css), in dp at the standard font scale. */
+/**
+ * The large title's type (`--text-large-title` in global.css), in dp at the standard font scale,
+ * for placing the waves; the title itself is the `largeTitle` variant.
+ */
 const LARGE_TITLE = { fontSize: 26, lineHeight: 32 } as const;
-
-/** The large title's classes and tracking, the same with and without the waves. */
-const TITLE_CLASS = "font-sans text-large-title font-light text-foreground";
-const TITLE_STYLE = { letterSpacing: -0.6 } as const;
 
 /** The width each of a title line's trailing controls takes: an `IconButton`'s 48dp target. */
 const ACTION_WIDTH = 48;
@@ -99,8 +98,7 @@ function WavesTitle({ title, room }: { title: string; room: number }) {
       {placement === undefined ? null : <TitleWaves placement={placement} />}
       <Text
         accessibilityRole="header"
-        className={TITLE_CLASS}
-        style={TITLE_STYLE}
+        variant="largeTitle"
         maxFontSizeMultiplier={titleMarkFontScale({
           fontScale,
           fontSize: LARGE_TITLE.fontSize,
@@ -147,7 +145,7 @@ export function LargeTitle({
             }
           />
         ) : (
-          <Text accessibilityRole="header" className={TITLE_CLASS} style={TITLE_STYLE}>
+          <Text accessibilityRole="header" variant="largeTitle">
             {title}
           </Text>
         )}

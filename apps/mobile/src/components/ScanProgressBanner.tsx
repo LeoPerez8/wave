@@ -1,10 +1,11 @@
 import { formatNumber } from "@wave/core";
 import { useLocalisation } from "@/localisation/localisation";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
+import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { useScanProgress } from "@/library/hooks";
 import { startRescan } from "@/library/runtime";
@@ -26,7 +27,9 @@ export function ScanProgressBanner() {
             Try again stays its own stop after it. */}
         <View accessibilityLiveRegion="polite" style={{ gap: CELL }}>
           <CatalogLine>{strings.settings.couldntScanYourMusic}</CatalogLine>
-          <Text className="font-sans text-footnote text-secondary">{scan.message}</Text>
+          <Text variant="footnote" tone="secondary">
+            {scan.message}
+          </Text>
         </View>
         <View className="items-start">
           <TextButton label={strings.settings.tryAgainText} onPress={() => void startRescan()} />
@@ -66,10 +69,7 @@ export function ScanProgressBanner() {
       style={{ gap: CELL, paddingBottom: CELL * 3 }}
     >
       <CatalogLine tone="accent">{title}</CatalogLine>
-      <Text
-        className="font-sans text-footnote text-secondary"
-        style={{ fontVariant: ["tabular-nums"] }}
-      >
+      <Text variant="footnote" tone="secondary" tabular>
         {detail}
       </Text>
       <View className="bg-separator" style={{ height: CELL / 4 }}>

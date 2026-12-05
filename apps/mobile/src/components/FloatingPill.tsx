@@ -1,7 +1,7 @@
 import { MOTION_MS } from "@wave/core";
 import type { Icon } from "@tabler/icons-react-native";
 import { type ComponentProps, type ReactNode } from "react";
-import { Text } from "react-native";
+import { Text } from "@/components/Text";
 import Animated, { FadeIn, FadeOut, ReduceMotion, useReducedMotion } from "react-native-reanimated";
 
 import { CELL } from "@/catalog/grid";
@@ -76,7 +76,7 @@ export function FloatingPillLook({
           {(color) => (
             <>
               <Arrow size={16} color={color} strokeWidth={2} />
-              <Text className="font-sans text-subheadline font-semibold" style={{ color }}>
+              <Text variant="subheadline" weight={500} tone="none" style={{ color }}>
                 {label}
               </Text>
             </>
