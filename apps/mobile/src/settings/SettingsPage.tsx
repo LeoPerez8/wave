@@ -170,14 +170,15 @@ export const SettingsPageRow = memo(function SettingsPageRow({
   disabled = false,
   accessibilityHint,
   trailing,
-  summaryLines = 1,
+  wrapSummary = false,
   destructive = false,
   onPress,
 }: {
   title: string;
   summary: string | null;
   trailing?: ReactNode;
-  summaryLines?: number;
+  /** The second line wraps instead of stopping at one line (steps to follow). */
+  wrapSummary?: boolean;
   destructive?: boolean;
   leading?: ReactNode;
   disabled?: boolean;
@@ -207,7 +208,7 @@ export const SettingsPageRow = memo(function SettingsPageRow({
           <SettingsRow
             label={title}
             line={summary}
-            lineLines={summaryLines}
+            lineLines={wrapSummary ? undefined : 1}
             padding={CELL}
             gap={SETTINGS_GLYPH_GAP}
             dimmed={disabled}

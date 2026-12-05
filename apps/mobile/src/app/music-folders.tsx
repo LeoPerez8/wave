@@ -154,7 +154,7 @@ function FolderLists({
       <SettingsActionRow
         label={strings.settings.addFolder}
         disabled={scanning}
-        leadingHairline={roots.length === 0}
+        leadingHairline={false}
         onPress={() => void promptForMusicFolder()}
         note={strings.settings.everyFolderInsideTheseIsIncludedWave}
       />
@@ -176,7 +176,7 @@ function FolderLists({
       <SettingsActionRow
         label={strings.settings.excludeFolder}
         disabled={scanning}
-        leadingHairline={excluded.length === 0}
+        leadingHairline={false}
         onPress={() => void promptForExcludedFolder()}
         note={strings.settings.songsInExcludedFoldersAndTheFolders}
       />

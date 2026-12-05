@@ -32,7 +32,7 @@ export function SongLinksSettingsSection() {
           key={step.service}
           title={step.button}
           summary={step.step}
-          summaryLines={2}
+          wrapSummary
           onPress={() => openAppLinkSettings(step.packageName)}
         />
       ))}
