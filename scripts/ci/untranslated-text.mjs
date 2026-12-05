@@ -36,6 +36,8 @@ const BRANDS = new Set([
 /** Only private tools belong here; production glass and performance code still gets scanned. */
 const TEXT_ALLOWLIST = [
   "apps/mobile/src/app/dev/",
+  // Settings â€º Developer exposes private diagnostic controls and tools.
+  "apps/mobile/src/app/settings/developer.tsx",
   "apps/mobile/src/dev/",
   "apps/mobile/src/perf/",
   // Seeds fixture tracks for the store tests; never part of the app.
