@@ -256,9 +256,9 @@ export interface CanvasSongRow {
   readonly hasLyrics?: boolean;
 }
 
-/** An album, playlist or artist as the canvas reads it from the database. */
+/** An album, playlist, artist or genre as the canvas reads it from the database. */
 export interface CanvasGroupRow {
-  readonly kind: "album" | "playlist" | "artist";
+  readonly kind: "album" | "playlist" | "artist" | "genre";
   readonly id: string;
   readonly title: string;
   readonly songCount: number;
@@ -277,10 +277,11 @@ export type CanvasTargetRule =
   | "longest-title-song"
   | "playing-song"
   | "favorite-song"
-  /** The album, playlist or artist with the most songs. */
+  /** The album, playlist, artist or genre with the most songs. */
   | "album"
   | "playlist"
-  | "artist";
+  | "artist"
+  | "genre";
 
 /** A title this long or shorter reads in full on a row. */
 const SHORT_TITLE = 24;
@@ -343,6 +344,7 @@ export const canvasTarget = (
     case "album":
     case "playlist":
     case "artist":
+    case "genre":
       return best(groups(rows, rule), (row) => row.songCount);
   }
 };

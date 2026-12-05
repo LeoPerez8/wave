@@ -268,7 +268,7 @@ describe("canvasTarget", () => {
     ...flags,
   });
   const group = (
-    kind: "album" | "playlist" | "artist",
+    kind: "album" | "playlist" | "artist" | "genre",
     id: string,
     songCount: number,
   ): CanvasRow => ({ kind, id, title: `${kind} ${id}`, songCount });
@@ -283,6 +283,7 @@ describe("canvasTarget", () => {
     "album",
     "playlist",
     "artist",
+    "genre",
   ];
 
   test("returns null on empty rows, for every rule", () => {
@@ -338,7 +339,7 @@ describe("canvasTarget", () => {
     assert.equal(canvasTarget("song", []), null);
   });
 
-  test("picks the album, playlist or artist with the most songs", () => {
+  test("picks the album, playlist, artist or genre with the most songs", () => {
     const rows = [
       group("album", "a", 3),
       group("album", "b", 12),
@@ -346,11 +347,14 @@ describe("canvasTarget", () => {
       group("playlist", "q", 40),
       group("artist", "x", 7),
       group("artist", "y", 2),
+      group("genre", "g", 9),
+      group("genre", "h", 30),
       song("1", "Blue"),
     ];
     assert.equal(canvasTarget("album", rows)?.id, "b");
     assert.equal(canvasTarget("playlist", rows)?.id, "q");
     assert.equal(canvasTarget("artist", rows)?.id, "x");
+    assert.equal(canvasTarget("genre", rows)?.id, "h");
   });
 
   test("gives the same pick for the same rows, whatever their order", () => {

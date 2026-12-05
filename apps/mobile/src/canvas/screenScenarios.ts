@@ -73,6 +73,46 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
       await press(currentLocalisation().strings.playbackText.queue);
     },
   },
+  {
+    ...screen(
+      "now-playing-menu",
+      "/",
+      "The playing song's menu, as Now Playing's title long-press opens it.",
+    ),
+    target: "playing-song",
+    open: async () => {
+      await nowPlaying();
+      const { openPlayingActions } = await import("@/playback/ActionsMenu");
+      openPlayingActions();
+    },
+  },
+  {
+    ...screen("sleep-timer-card", "/", "The Sleep timer card over Now Playing."),
+    target: "playing-song",
+    open: async () => {
+      await nowPlaying();
+      const { openSleepTimer } = await import("@/nowPlaying/SleepTimer");
+      openSleepTimer();
+    },
+  },
+  {
+    ...screen("shuffle-card", "/", "The Shuffle kind card over Now Playing."),
+    target: "playing-song",
+    open: async () => {
+      await nowPlaying();
+      const { openShuffleMenu } = await import("@/nowPlaying/ShuffleMenu");
+      openShuffleMenu();
+    },
+  },
+  {
+    ...screen("change-button-card", "/", "Now Playing's first slot's Change button card."),
+    target: "playing-song",
+    open: async () => {
+      await nowPlaying();
+      const { openChangeSlotMenu } = await import("@/nowPlaying/ChangeSlotMenu");
+      openChangeSlotMenu(0);
+    },
+  },
   screen("library", "/library", "The Library's sections."),
   ...["songs", "albums", "artists", "genres", "favorites"].map((section) =>
     screen(`library-${section}`, `/library/${section}`, `The Library's ${section} page.`),
@@ -123,6 +163,16 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
       openPlaylist(target.id, target);
     },
   },
+  {
+    ...screen("genre", "/library/genres", "The genre with the most songs, opened from Genres."),
+    target: "genre",
+    open: async (target) => {
+      const { openGenre } = await import("@/library/routes");
+      openGenre(target.id, target);
+    },
+  },
+  screen("stats", "/library/stats", "Stats with its period tabs, rankings and Recap tiles."),
+  screen("dj", "/dj", "The DJ's artist choice and Play bar."),
   screen("settings", "/settings", "Settings' page list."),
   ...SETTINGS_PAGES.map(({ route }) =>
     screen(

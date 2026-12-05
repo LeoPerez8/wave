@@ -145,7 +145,7 @@ function ShuffleMenu({ close, openedBefore }: { close: () => void; openedBefore:
 }
 
 /** Opens the shuffle card next to the shuffle button whose long press calls it. */
-const openShuffleMenu = (): void => {
+export const openShuffleMenu = (): void => {
   const openedBefore = countShuffleCardOpening();
   openOverlay({
     label: currentLocalisation().strings.playbackText.shuffle,
