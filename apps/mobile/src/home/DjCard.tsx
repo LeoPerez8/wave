@@ -12,7 +12,6 @@ import {
   type DjArtistTile,
 } from "@wave/core";
 import IconPlus from "@tabler/icons-react-native/IconPlus";
-import IconPencil from "@tabler/icons-react-native/IconPencil";
 import IconPlayerPlay from "@tabler/icons-react-native/IconPlayerPlay";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
@@ -131,7 +130,7 @@ function Face({
  * and "Pick artists" in the primary colour at its bottom-left, with up to 4
  * artist faces fanning out from its right edge (Core's `djCardArtists`: the
  * remembered DJ selection's artists, then the most played). A remembered
- * selection replaces the line and action with its names, Play and Edit.
+ * selection replaces the line and action with its names and Play.
  */
 export function DjCard() {
   const { strings } = useLocalisation();
@@ -274,25 +273,6 @@ export function DjCard() {
                 )}
                 <Text variant="body" weight={500} tone="none" style={{ color }}>
                   {playLabel}
-                </Text>
-              </View>
-            )}
-          </TextButton>
-          <TextButton
-            label={strings.home.djCard.edit}
-            onPress={openDj}
-            tone="secondary"
-            variant="text"
-          >
-            {(color) => (
-              <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
-                <IconPencil
-                  size={ICON.button.size}
-                  color={color}
-                  strokeWidth={ICON.button.stroke}
-                />
-                <Text variant="body" weight={500} tone="none" style={{ color }}>
-                  {strings.home.djCard.edit}
                 </Text>
               </View>
             )}

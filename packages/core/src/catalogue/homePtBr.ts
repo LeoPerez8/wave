@@ -38,7 +38,6 @@ export const homePtBr: typeof homeEn = {
   playHint: "Reproduza algo, e o que você ouvir aparece aqui.",
   edit: "Editar Início",
   djCard: {
-    edit: "Editar",
     selection: (names: readonly string[], more: number) =>
       names.length === 0 && more > 0
         ? `${more} ${plural("pt-BR", more, { one: "seleção", other: "seleções" })}`
