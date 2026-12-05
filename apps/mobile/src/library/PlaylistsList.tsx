@@ -270,7 +270,7 @@ function PlaylistsHeader({ count, children }: { count: number; children: ReactNo
   const { strings } = useLocalisation();
   return (
     <View
-      className="flex-row flex-wrap items-center"
+      className="flex-row flex-wrap items-start"
       style={{ paddingBottom: CELL, columnGap: CELL * 3 }}
     >
       <View style={{ flexGrow: 1 }}>
@@ -313,14 +313,20 @@ function PlaylistsButtons({
   return (
     <View
       className="flex-row flex-wrap items-center"
-      style={{ columnGap: CELL * 3, flexShrink: 1, maxWidth: "100%" }}
+      style={{ columnGap: CELL * 3, flexShrink: 0 }}
     >
       <TextButton
         label={strings.playlists.importPlaylists}
         opensMenu={importOpensMenu}
         onPress={onImport}
+        style={{ flexShrink: 0 }}
       />
-      <TextButton label={strings.playlists.newPlaylist} opensMenu onPress={onNewPlaylist} />
+      <TextButton
+        label={strings.playlists.newPlaylist}
+        opensMenu
+        onPress={onNewPlaylist}
+        style={{ flexShrink: 0 }}
+      />
     </View>
   );
 }
