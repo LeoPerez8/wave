@@ -37,6 +37,7 @@ export const settingsPtBr: typeof settingsEn = {
     nowPlaying: "Botões e ordem",
   },
   layoutSearchHead: "Busca",
+  appearanceModeHead: "Modo",
   appearancePagesHead: "Telas",
   ytMusicAccountHead: "Conta",
   followSuggestionsHead: "Sugestões",
