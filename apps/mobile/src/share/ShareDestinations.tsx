@@ -1,6 +1,6 @@
 import { ICON } from "@wave/core";
 import type { ComponentType } from "react";
-import { ActivityIndicator, ScrollView, View } from "react-native";
+import { ActivityIndicator, ScrollView, useWindowDimensions, View } from "react-native";
 
 import { CELL } from "@/catalog/grid";
 import { Text } from "@/components/Text";
@@ -29,6 +29,9 @@ export interface ShareDestination {
 /** A destination's round button, its icon in ink on the fill. */
 const BUTTON = CELL * 7;
 
+/** Two Footnote lines (18dp each) at the standard font size: room for any label. */
+const LABEL_LINES = 36;
+
 /**
  * The row of destinations under a share preview, in the order given (the
  * caller puts app destinations first, as Spotify does), centred, scrolling
@@ -44,6 +47,9 @@ export function ShareDestinations({
 }) {
   const foreground = useThemeColor("foreground");
   const tertiary = useThemeColor("tertiary");
+  // The label box grows with the font size, so one-line and two-line labels start at the
+  // same top and a two-line label never spills over its note.
+  const { fontScale } = useWindowDimensions();
   return (
     <ScrollView
       horizontal
@@ -87,12 +93,12 @@ export function ShareDestinations({
               )}
             </View>
             <View style={{ alignSelf: "stretch" }}>
-              <View style={{ height: 36 }}>
+              <View style={{ minHeight: LABEL_LINES * fontScale }}>
                 <Text
                   numberOfLines={2}
                   variant="footnote"
                   tone="foreground"
-                  className="text-left"
+                  className="text-center"
                 >
                   {label}
                 </Text>
@@ -102,7 +108,7 @@ export function ShareDestinations({
                   numberOfLines={1}
                   variant="footnote"
                   tone="secondary"
-                  className="text-left"
+                  className="text-center"
                 >
                   {note}
                 </Text>
