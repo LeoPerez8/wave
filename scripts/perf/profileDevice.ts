@@ -161,6 +161,8 @@ const journey = (tabs: readonly string[]): readonly JourneyStep[] => [
   { tap: { desc: "Queue" } },
   { tap: { desc: "Close Now Playing" } },
   { tap: { desc: tabs[0] ?? "Home" } },
+  // Settings is in Home's menu, behind its ⋯ (#1696).
+  { tap: { desc: "Home options" } },
   { tap: { desc: "Settings" } },
   { tap: { desc: "Back" } },
   { tap: { desc: "Search" } },
