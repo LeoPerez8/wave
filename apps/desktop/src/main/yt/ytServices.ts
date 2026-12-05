@@ -61,6 +61,7 @@ import { targetSongs } from "../library/songActions.ts";
 import { Playback } from "../playback/playback.ts";
 import { preference, savePreference } from "../preferences.ts";
 import { syncedPreference } from "../sync/desktopSync.ts";
+import { keptArtistGraph } from "./artistGraph.ts";
 import { createDiscover, type DiscoverShape, type PlacedMixSong } from "./discover.ts";
 import {
   createMagicQueue,
@@ -300,8 +301,11 @@ export const ytFeaturesLayer = (options: {
         keep: yt.keep,
         enabled: yt.enabled,
       });
+      // Artist variety orders Artist mixes and Magic Queue batches by it, as on the phone.
+      const graph = keptArtistGraph(db);
       const discover = createDiscover({
         played: () => playedArtists(db, current()),
+        graph,
         library: () => ({
           trackIds: current().songs.map((song) => song.id),
           ...mixLibrary(),
@@ -424,6 +428,11 @@ export const ytFeaturesLayer = (options: {
         dispatch: playback.dispatch,
         library: () => current(),
         pages,
+        sliders: () => {
+          const { faithfulness, popularity } = discover.settings();
+          return { faithfulness, popularity };
+        },
+        graph,
         ytMusic: yt.enabled,
         online: options.online,
         continueQueue: () => readContinueQueue(syncedPreference(db, CONTINUE_QUEUE)),
