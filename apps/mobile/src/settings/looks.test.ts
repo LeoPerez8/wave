@@ -475,7 +475,14 @@ test("a Look being previewed that the account changes shows as changed", async (
   looks.previewLook(look);
   const snapshot = JSON.stringify({ ...JSON.parse(look.snapshot), appearance: "light" });
   looks.syncedLooks.apply([
-    { ...look, snapshot, updatedAt: look.updatedAt + 1, changedAt: 9, phoneId: "b", deleted: false },
+    {
+      ...look,
+      snapshot,
+      updatedAt: look.updatedAt + 1,
+      changedAt: 9,
+      phoneId: "b",
+      deleted: false,
+    },
   ]);
   await looks.applyLook(async () => "alternative");
   assert.equal(settings.syncedSettingValue("settings.appearance"), "light");
