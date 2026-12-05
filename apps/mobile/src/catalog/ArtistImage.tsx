@@ -9,6 +9,8 @@ import { useArtistPhoto } from "@/library/artistPhotos";
 import { useCapturedImage, useInCapture } from "@/share/imageCapture";
 import { useThemeColor } from "@/theme/useThemeColor";
 
+import { MONOGRAM_SHARE, monogramVariant } from "./monogramType";
+
 /** What an artist image needs: the artist's name and image (see `ArtistRow`). */
 export interface ArtistImageSource {
   readonly name: string;
@@ -25,6 +27,11 @@ type Props = {
   size: number;
   /** Full-size image (the artist page); rows and menus use the thumbnail. */
   large?: boolean;
+  /**
+   * Part of a share image (a Recap slide), which keeps its own scale: an initial is drawn in
+   * proportion to the circle instead of in a type role.
+   */
+  shareScale?: boolean;
 };
 
 /**
@@ -32,7 +39,7 @@ type Props = {
  * apart from albums): their downloaded photo, else their album-artwork image,
  * else their initial on a tinted field.
  */
-export function ArtistImage({ artist, size, large = false }: Props) {
+export function ArtistImage({ artist, size, large = false, shareScale = false }: Props) {
   const fill = useThemeColor("fill");
   const photo = useArtistPhoto(artist.name);
   const inCapture = useInCapture();
@@ -72,27 +79,33 @@ export function ArtistImage({ artist, size, large = false }: Props) {
       />
     );
   }
-  return <ArtistMonogram name={artist.name} size={size} variant={large ? "title1" : "body"} />;
+  return <ArtistMonogram name={artist.name} size={size} shareScale={shareScale} />;
 }
 
 /** The person glyph's stroke on an empty circle: decorative art, finer than any icon role. */
 const MONOGRAM_STROKE = 1.25;
 
+/** A share image's initial: its line as a share of the circle, as its size is `MONOGRAM_SHARE`. */
+const MONOGRAM_LINE = 0.52;
+
 /**
- * An artist circle with no picture: their initial uses the circle's type role, or a person
- * glyph when the name has no letter. It doesn't follow the system font size.
+ * An artist circle with no picture: their initial in the type role the circle's size takes
+ * (`monogramVariant`: Body on a row, Title 1 on a tile or page head), or in proportion to the
+ * circle in a share image; a person glyph when the name has no letter. It doesn't follow the
+ * system font size.
  */
 export function ArtistMonogram({
   name,
   size,
-  variant = "body",
+  shareScale = false,
 }: {
   name: string;
   size: number;
-  variant?: "body" | "title1";
+  shareScale?: boolean;
 }) {
   const secondary = useThemeColor("secondary");
   const initial = artistInitial(name);
+  const variant = monogramVariant(size);
   return (
     <View
       className="items-center justify-center overflow-hidden bg-fill"
@@ -100,6 +113,16 @@ export function ArtistMonogram({
     >
       {initial === "" ? (
         <IconUser size={size / 3} color={secondary} strokeWidth={MONOGRAM_STROKE} />
+      ) : shareScale ? (
+        <Text
+          variant="title1"
+          tone="secondary"
+          allowFontScaling={false}
+          // A share image sizes type from its own unit (DESIGN.md › Typography).
+          style={{ fontSize: size * MONOGRAM_SHARE, lineHeight: size * MONOGRAM_LINE }}
+        >
+          {initial}
+        </Text>
       ) : (
         <Text
           variant={variant}
