@@ -3,7 +3,7 @@ import { readBounceAmount, storedBounceAmount } from "@wave/core";
 import { persistedSetting } from "@/lib/persistedSetting";
 
 /**
- * Settings › Appearance › Motion › Bounce amount, in percent (0–120, 100 by
+ * Settings › Touch and motion › Motion › Bounce amount, in percent (0–120, 100 by
  * default): how elastic pulls and swipes are. Core reads what's stored
  * (nothing or anything malformed is 100%, off-range values are clamped) and
  * stores nothing at the default, so it syncs as unset.

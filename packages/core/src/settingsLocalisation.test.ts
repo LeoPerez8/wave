@@ -36,6 +36,7 @@ test("Settings' pages and Layout's pages read in Portuguese; Developer too", () 
     [
       "Biblioteca",
       "Aparência",
+      "Toque e movimento",
       "Layout",
       "Ações de deslizar",
       "Reprodução",

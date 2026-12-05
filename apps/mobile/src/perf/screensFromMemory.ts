@@ -244,6 +244,7 @@ export const SCREENS_FROM_MEMORY: Record<string, ScreenFromMemory> = {
   "app/settings/about.tsx": SETTINGS_ONLY,
   "app/settings/accounts.tsx": SETTINGS_ONLY,
   "app/settings/appearance.tsx": SETTINGS_ONLY,
+  "app/settings/touch-and-motion.tsx": SETTINGS_ONLY,
   "app/settings/developer.tsx": SETTINGS_ONLY,
   "app/settings/downloads.tsx": SETTINGS_ONLY,
   "app/settings/followed-artists.tsx": SETTINGS_ONLY,

@@ -67,6 +67,7 @@ const names = [
   "Mixes de artistas",
   "Vidro completo",
   "Aparência",
+  "Toque e movimento",
   "Escuro",
   "Anterior",
   "Próxima",

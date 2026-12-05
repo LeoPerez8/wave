@@ -251,7 +251,7 @@ function Edges({
  * to choose in a menu. A swipe can't begin on the [handleWidth] dp at the
  * row's end, where its drag handle is.
  *
- * A [sample] row (Settings › Appearance › Motion's) swipes the same way but
+ * A [sample] row (Settings › Touch and motion › Motion's) swipes the same way but
  * runs nothing: it moves both ways, uncovering and arming only towards a
  * side with an action, and letting go always springs it back. Each change
  * of [demo] after the first render plays one short swipe and spring by

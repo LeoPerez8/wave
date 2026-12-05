@@ -1154,6 +1154,7 @@ Every translation ticket follows it, so one English term always gets the same Po
 | Settings                                                                        | Ajustes                                                                         |
 | Library                                                                         | Biblioteca                                                                      |
 | Appearance                                                                      | Aparência                                                                       |
+| Touch and motion                                                                | Toque e movimento                                                               |
 | Layout                                                                          | Layout                                                                          |
 | Swipe actions                                                                   | Ações de deslizar                                                               |
 | Playback                                                                        | Reprodução                                                                      |

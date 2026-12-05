@@ -4,6 +4,7 @@ import IconBooks from "@tabler/icons-react-native/IconBooks";
 import IconCircleMinus from "@tabler/icons-react-native/IconCircleMinus";
 import IconCode from "@tabler/icons-react-native/IconCode";
 import IconDownload from "@tabler/icons-react-native/IconDownload";
+import IconHandFinger from "@tabler/icons-react-native/IconHandFinger";
 import IconHistory from "@tabler/icons-react-native/IconHistory";
 import IconInfoCircle from "@tabler/icons-react-native/IconInfoCircle";
 import IconLayoutGrid from "@tabler/icons-react-native/IconLayoutGrid";
@@ -30,6 +31,7 @@ const GLYPHS: Readonly<Record<SettingsIcon, Icon>> = {
   circleMinus: IconCircleMinus,
   history: IconHistory,
   palette: IconPalette,
+  hand: IconHandFinger,
   layout: IconLayoutGrid,
   swipe: IconSwipe,
   play: IconPlayerPlay,
