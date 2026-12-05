@@ -13,7 +13,7 @@ export const looksEn = {
   delete: "Delete",
   /** A Look's card, as TalkBack reads it. */
   look: (name: string) => `Look, ${name}`,
-  lookHint: "Previews it. Long-press to delete it.",
+  lookHint: "Previews it. Long-press for more options.",
   /** The bar shown while a Look is previewed. */
   previewing: (name: string) => `Previewing ${name}`,
   saved: (name: string) => `Saved ${name}`,
