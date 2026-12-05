@@ -361,46 +361,116 @@ export const availableRecaps = (
   );
 };
 
-/** Incremental equivalent of availableRecaps; callers feed bounded listening pages. */
-export const createRecapAvailability = () => {
-  const sums = new Map<string, { period: RecapPeriod; listenedMs: number }>();
-  const addPeriod = (period: RecapPeriod, listenedMs: number): void => {
-    const id = recapId(period);
-    const held = sums.get(id);
-    sums.set(id, { period, listenedMs: (held?.listenedMs ?? 0) + listenedMs });
-  };
-  return {
-    add(entry: CountedListening): void {
-      const month = monthOf(entry.startedAt);
-      addPeriod(month, entry.listenedMs);
-      addPeriod({ kind: "year", year: month.year }, entry.listenedMs);
-    },
-    *finish(now: number): Generator<void, RecapPeriod[]> {
-      let periods: RecapPeriod[] = [];
-      for (const { period, listenedMs } of sums.values()) {
-        if (periodOut(period) <= now && listenedMs >= minimumMs(period)) periods.push(period);
+type PeriodSums = Map<string, { period: RecapPeriod; listenedMs: number }>;
+
+const addPeriod = (sums: PeriodSums, period: RecapPeriod, listenedMs: number): void => {
+  const id = recapId(period);
+  const held = sums.get(id);
+  sums.set(id, { period, listenedMs: (held?.listenedMs ?? 0) + listenedMs });
+};
+
+const addListening = (sums: PeriodSums, entry: CountedListening): void => {
+  const month = monthOf(entry.startedAt);
+  addPeriod(sums, month, entry.listenedMs);
+  addPeriod(sums, { kind: "year", year: month.year }, entry.listenedMs);
+};
+
+/** `availableRecaps`' answer from [sums], a step per period and per merge. */
+function* periodsOutSteps(sums: PeriodSums, now: number): Generator<void, RecapPeriod[]> {
+  let periods: RecapPeriod[] = [];
+  for (const { period, listenedMs } of sums.values()) {
+    if (periodOut(period) <= now && listenedMs >= minimumMs(period)) periods.push(period);
+    yield;
+  }
+  // Stable merge sort yields per comparison/copy, even with many years of imported history.
+  for (let width = 1; width < periods.length; width *= 2) {
+    const sorted: RecapPeriod[] = [];
+    for (let start = 0; start < periods.length; start += 2 * width) {
+      const middle = Math.min(start + width, periods.length);
+      const end = Math.min(start + 2 * width, periods.length);
+      let left = start;
+      let right = middle;
+      while (left < middle || right < end) {
+        sorted.push(
+          right >= end || (left < middle && newestFirst(periods[left]!, periods[right]!) <= 0)
+            ? periods[left++]!
+            : periods[right++]!,
+        );
         yield;
       }
-      // Stable merge sort yields per comparison/copy, even with many years of imported history.
-      for (let width = 1; width < periods.length; width *= 2) {
-        const sorted: RecapPeriod[] = [];
-        for (let start = 0; start < periods.length; start += 2 * width) {
-          const middle = Math.min(start + width, periods.length);
-          const end = Math.min(start + 2 * width, periods.length);
-          let left = start;
-          let right = middle;
-          while (left < middle || right < end) {
-            sorted.push(
-              right >= end || (left < middle && newestFirst(periods[left]!, periods[right]!) <= 0)
-                ? periods[left++]!
-                : periods[right++]!,
-            );
-            yield;
-          }
+    }
+    periods = sorted;
+  }
+  return periods;
+}
+
+/** Incremental equivalent of availableRecaps; callers feed bounded listening pages. */
+export const createRecapAvailability = () => {
+  const sums: PeriodSums = new Map();
+  return {
+    add(entry: CountedListening): void {
+      addListening(sums, entry);
+    },
+    finish(now: number): Generator<void, RecapPeriod[]> {
+      return periodsOutSteps(sums, now);
+    },
+  };
+};
+
+/**
+ * A page of the play history's counted listening, as read: the plays with an id above
+ * [after], up to [next], its last play's id when the page is full (null: the history's last
+ * page, which goes on with every play added after it).
+ */
+export interface RecapHistoryPage {
+  readonly after: number;
+  readonly rows: readonly CountedListening[];
+  readonly next: number | null;
+}
+
+/**
+ * `createRecapAvailability` that keeps the history's pages between reads (#1622): after a
+ * history write, only the pages from the lowest play it may have changed are read again, so a
+ * play kept up to date (every 15 s) costs one page, not the whole history. The answer is the
+ * one a full read gives: each page's listening is summed per period on its own, and the sums
+ * of every page add up to the whole history's.
+ */
+export const createKeptRecapAvailability = () => {
+  const pages: { readonly after: number; readonly next: number | null; readonly sums: PeriodSums }[] =
+    [];
+  return {
+    /**
+     * The plays from id [from] on may have changed since the pages kept were read (0: any
+     * play; `Number.MAX_SAFE_INTEGER`: only plays added after every play on record; null:
+     * none). Drops every page that may hold one: the history's last page always, as it goes on.
+     */
+    changed(from: number | null): void {
+      if (from === null) return;
+      const first = pages.findIndex((page) => page.next === null || page.next >= from);
+      if (first !== -1) pages.length = first;
+    },
+    /** Where the next page to read starts (`RecapHistoryPage.after`); null: every page is kept. */
+    readFrom(): number | null {
+      const last = pages.at(-1);
+      if (last === undefined) return 0;
+      return last.next;
+    },
+    /** Keeps [page], if it starts where `readFrom` says; another is a read gone stale. */
+    add(page: RecapHistoryPage): void {
+      if (page.after !== this.readFrom()) return;
+      const sums: PeriodSums = new Map();
+      for (const entry of page.rows) addListening(sums, entry);
+      pages.push({ after: page.after, next: page.next, sums });
+    },
+    /** The periods with a Recap at [now], from the pages kept, as `availableRecaps` orders them. */
+    *finish(now: number): Generator<void, RecapPeriod[]> {
+      const sums: PeriodSums = new Map();
+      for (const page of pages)
+        for (const { period, listenedMs } of page.sums.values()) {
+          addPeriod(sums, period, listenedMs);
+          yield;
         }
-        periods = sorted;
-      }
-      return periods;
+      return yield* periodsOutSteps(sums, now);
     },
   };
 };
