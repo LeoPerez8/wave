@@ -97,9 +97,15 @@ function RecentSearches({ onPick }: { onPick: (query: string) => void }) {
       keyboardDismissMode="on-drag"
       contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottom }}
     >
-      <View className="mb-1 flex-row items-center justify-between">
+      {/* The label sits 4dp over its first row; Clear shares its bottom edge and keeps a 48dp target through slop. */}
+      <View className="mb-1 flex-row items-end justify-between" style={{ paddingTop: CELL * 1.5 }}>
         <CatalogLine header>{strings.playbackText.recentSearches}</CatalogLine>
-        <TextButton label={strings.playbackText.clear} onPress={clearRecentSearches} />
+        <TextButton
+          label={strings.playbackText.clear}
+          onPress={clearRecentSearches}
+          style={{ minHeight: 0 }}
+          hitSlop={{ top: CELL * 3, bottom: CELL / 4 }}
+        />
       </View>
       {recent.map((query) => (
         <CardChoiceRow key={query} label={query} onPress={() => onPick(query)} />

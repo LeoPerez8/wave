@@ -4,7 +4,7 @@ import type { playbackTextEn } from "./playbackTextEn.ts";
 export const playbackTextPtBr: typeof playbackTextEn = {
   aboutGenius: "Sobre · Genius",
   loadingGeniusInsights: "Carregando informações do Genius…",
-  annotations: "Anotações",
+  geniusAnnotations: "Genius",
   geniusHasNoInsightsForThisSong: "O Genius não tem informações sobre esta música",
   couldntLoadGeniusInsights: "Não foi possível carregar as informações do Genius",
   signInToSeeWhatGeniusSaysAboutThisSong:
