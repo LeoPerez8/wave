@@ -178,6 +178,13 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
       "The sole listening source seam reads at most 512 raw events by indexed keyset per cancellable free turn, shared by availability and explicit Recap stories. Core retains all local calendar policy. recapAvailability.test.ts verifies real SQL bounds and semantic equality.",
     capabilities: ["library/LibraryStore.ts#countedListeningPage"],
   },
+  "stats/statsLive.ts#readRecapAvailability": {
+    howOften:
+      "Once per changed history/calendar version: every page on the first read, then only the pages a write may have touched (#1622), at most 512 events per free turn.",
+    reason:
+      "Recap availability keeps each history page's totals between reads and re-reads from the first page a write dropped, by the same indexed keyset per cancellable free turn. recapAvailabilityWrites.test.ts verifies the page reads per write and equality with a full read.",
+    capabilities: ["library/LibraryStore.ts#countedListeningPage"],
+  },
   "stats/recapAvailabilityLive.ts#getRecapAvailability": {
     howOften:
       "Once per changed history/calendar version requested by settled visible Home or Stats; unchanged returns reuse the cache.",
