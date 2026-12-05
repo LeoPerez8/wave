@@ -2,11 +2,20 @@ import type { CatalogSong, DjAudioFeatures } from "@wave/core";
 import * as Effect from "effect/Effect";
 
 interface MagicQueueMoodReader {
-  readonly djCatalogMoodFeatures: () => Effect.Effect<ReadonlyMap<string, DjAudioFeatures>, unknown>;
-  readonly djLibraryMoodFeatures: () => Effect.Effect<ReadonlyMap<string, DjAudioFeatures>, unknown>;
+  readonly djCatalogMoodFeatures: () => Effect.Effect<
+    ReadonlyMap<string, DjAudioFeatures>,
+    unknown
+  >;
+  readonly djLibraryMoodFeatures: () => Effect.Effect<
+    ReadonlyMap<string, DjAudioFeatures>,
+    unknown
+  >;
   readonly songGenres: (
     ids: readonly string[],
-  ) => Effect.Effect<readonly { readonly id: string | number; readonly genre: string | null }[], unknown>;
+  ) => Effect.Effect<
+    readonly { readonly id: string | number; readonly genre: string | null }[],
+    unknown
+  >;
 }
 
 /** The cached mood data Magic Queue's library and radio rankings use. */

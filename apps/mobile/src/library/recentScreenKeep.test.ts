@@ -10,16 +10,17 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const state: { focuses: (() => void)[]; reads: string[] } = { focuses: [], reads: [] };
 Object.assign(globalThis, { __recentScreenKeepTest: state });
 
-const [{ useRecentScreenKeep }] = await loadWithStubs<
-  [typeof import("./recentScreenKeep.ts")]
->([import.meta.resolve("./recentScreenKeep.ts")], {
-  "expo-router": stubModule(`
+const [{ useRecentScreenKeep }] = await loadWithStubs<[typeof import("./recentScreenKeep.ts")]>(
+  [import.meta.resolve("./recentScreenKeep.ts")],
+  {
+    "expo-router": stubModule(`
     export const useFocusEffect = focus => globalThis.__recentScreenKeepTest.focuses.push(focus);
   `),
-  "./sharedQueries": stubModule(`
+    "./sharedQueries": stubModule(`
     export const keepRecentlyOpened = query => globalThis.__recentScreenKeepTest.reads.push(query.key);
   `),
-});
+  },
+);
 
 test("a preloaded playlist starts no retained read until its route gets focus", async () => {
   state.focuses = [];
@@ -36,7 +37,11 @@ test("a preloaded playlist starts no retained read until its route gets focus", 
   try {
     assert.deepEqual(state.reads, [], "building the hidden route doesn't start its retained read");
     await act(() => state.focuses[0]!());
-    assert.deepEqual(state.reads, ["playlist:42"], "a tap that opens the route keeps its data ready");
+    assert.deepEqual(
+      state.reads,
+      ["playlist:42"],
+      "a tap that opens the route keeps its data ready",
+    );
   } finally {
     await act(() => renderer?.unmount());
   }

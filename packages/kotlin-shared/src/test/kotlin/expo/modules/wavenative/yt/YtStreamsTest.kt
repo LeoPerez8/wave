@@ -84,6 +84,9 @@ class YtStreamsTest {
     assertEquals(YtStreamFailure.UNAVAILABLE, YtStreamFailure.of(YtFailure.FAILED, "NO_PLAYABLE_STREAM"))
     assertEquals(YtStreamFailure.FAILED, YtStreamFailure.of(YtFailure.FAILED, "UNKNOWN"))
     assertEquals(YtStreamFailure.FAILED, YtStreamFailure.of(YtFailure.FAILED, null))
+    assertEquals(YtStreamFailure.UNAVAILABLE, YtStreamFailure.of(YtFailure.NOT_FOUND, "NO_MUSIC_VIDEO"))
+    assertEquals(YtStreamFailure.FAILED, YtStreamFailure.of(YtFailure.NOT_FOUND, null))
+    assertEquals(YtStreamFailure.FAILED, YtStreamFailure.of(YtFailure.NOT_FOUND, "UNKNOWN"))
     assertEquals(YtStreamFailure.OFFLINE, YtStreamFailure.of(YtFailure.OFFLINE, "NETWORK"))
     assertEquals(YtStreamFailure.DISABLED, YtStreamFailure.of(YtFailure.DISABLED, null))
   }

@@ -115,7 +115,7 @@ it("checks for updates on an older APK without giving Expo or the logs the pass"
   assert.deepEqual(runner.headersFor(APK), { "wave-update-pass": PASS.pass });
 });
 
-it("clears Expo headers when a download fails and replaces errors that could contain the pass", async () => {
+it("clears Expo headers and keeps a safe error code when a download fails", async () => {
   let expoHeaders: Readonly<Record<string, string>> | null = null;
   const runner = createUpdatePassRunner({
     now: () => NOW,
@@ -130,9 +130,20 @@ it("clears Expo headers when a download fails and replaces errors that could con
   await assert.rejects(
     runner.withExpoHeaders(async () => {
       assert.deepEqual(expoHeaders, { "expo-channel-name": "ti", "wave-update-pass": PASS.pass });
-      throw new Error(PASS.pass);
+      throw Object.assign(new Error(PASS.pass), { code: "ERR_DOWNLOAD" });
     }),
-    { message: "Expo update request failed" },
+    (error: unknown) => {
+      assert.equal(
+        error instanceof Error ? error.message : null,
+        "Expo update request failed (ERR_DOWNLOAD)",
+      );
+      assert.equal(
+        error && typeof error === "object" ? "code" in error && error.code : null,
+        "ERR_DOWNLOAD",
+      );
+      assert.equal(error instanceof Error && error.message.includes(PASS.pass), false);
+      return true;
+    },
   );
   assert.equal(expoHeaders, null);
 });

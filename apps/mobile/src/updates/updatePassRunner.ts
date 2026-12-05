@@ -122,8 +122,17 @@ export const createUpdatePassRunner = ({
     overrideOwner = owner;
     try {
       return await request();
-    } catch {
-      throw new Error("Expo update request failed");
+    } catch (error) {
+      const code =
+        error && typeof error === "object" && "code" in error && typeof error.code === "string"
+          ? error.code
+          : null;
+      const safeCode = code !== null && /^[A-Z0-9_.-]{1,64}$/.test(code) ? code : null;
+      const wrapped = new Error(
+        safeCode ? `Expo update request failed (${safeCode})` : "Expo update request failed",
+      );
+      if (safeCode !== null) Object.assign(wrapped, { code: safeCode });
+      throw wrapped;
     } finally {
       if (overrideOwner === owner) clearOverride();
     }
