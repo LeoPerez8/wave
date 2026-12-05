@@ -41,6 +41,19 @@ describe("the saved Now Playing slots", () => {
     assert.deepEqual(readNowPlayingButtons(storedNowPlayingButtons(empty)), empty);
   });
 
+  test("a saved row from before Delete existed loads unchanged", () => {
+    const oldSlots = [
+      "lyrics",
+      "addToPlaylist",
+      "download",
+      "shuffle",
+      "repeat",
+      null,
+      null,
+    ] as const;
+    assert.deepEqual(readNowPlayingButtons(JSON.stringify(oldSlots)), oldSlots);
+  });
+
   test("they are stored as a JSON list of seven actions or nulls: footer 1 to 5, then the transport's left and right", () => {
     assert.equal(
       storedNowPlayingButtons(["lyrics", "queue", null, "download", "share", "shuffle", "repeat"]),
@@ -199,13 +212,14 @@ describe("the choices a Now Playing slot offers", () => {
       "magicQueue",
       "goToArtist",
       "goToAlbum",
+      "delete",
     ];
     assert.deepEqual(nowPlayingSlotChoices(), choices);
     assert.deepEqual(NOW_PLAYING_ACTIONS, choices);
   });
 
   test("Dislike, Magic Queue, Go to Artist and Go to Album are offered, and the default slots hold none of them", () => {
-    for (const action of ["dislike", "magicQueue", "goToArtist", "goToAlbum"] as const) {
+    for (const action of ["dislike", "magicQueue", "goToArtist", "goToAlbum", "delete"] as const) {
       assert.equal(nowPlayingSlotChoices().includes(action), true, action);
       assert.equal(readNowPlayingButtons(null).includes(action), false, action);
     }
@@ -231,6 +245,11 @@ describe("the choices a Now Playing slot offers", () => {
     assert.deepEqual(readNowPlayingButtons(stored), slots);
   });
 
+  test("a slot holding Delete comes back as saved", () => {
+    const slots = ["lyrics", "delete", "download", "shuffle", "repeat", null, null] as const;
+    assert.deepEqual(readNowPlayingButtons(storedNowPlayingButtons(slots)), slots);
+  });
+
   test("picking one another slot holds swaps the two, as any action does", () => {
     assert.deepEqual(
       editNowPlayingButtons(["lyrics", "goToAlbum", null, null, null, "magicQueue", null], {
@@ -247,6 +266,17 @@ describe("the choices a Now Playing slot offers", () => {
       ),
       "next",
     );
+    const withDelete = ["lyrics", "delete", null, null, null, null, null] as const;
+    assert.equal(nowPlayingSlotChoiceHolder(withDelete, 0, "delete"), "footer");
+    assert.deepEqual(editNowPlayingButtons(withDelete, { slot: 0, action: "delete" }), [
+      "delete",
+      "lyrics",
+      null,
+      null,
+      null,
+      null,
+      null,
+    ]);
   });
 });
 
@@ -457,9 +487,11 @@ describe("setting the Now Playing slots", () => {
 describe("how a Now Playing slot shows", () => {
   const SONG_MENU = ["magicQueue", "goToArtist", "goToAlbum"] as const;
 
-  test("with a song on, every action's button shows, the song menu's three while its card offers them", () => {
-    for (const action of NOW_PLAYING_ACTIONS)
-      assert.equal(nowPlayingSlotShow(action, "song", ["addToPlaylist", ...SONG_MENU]), "on");
+  test("with a song on, every action's button shows while its card offers the needed entries", () => {
+    for (const action of NOW_PLAYING_ACTIONS) {
+      const menu = ["addToPlaylist", ...SONG_MENU, "delete"];
+      assert.equal(nowPlayingSlotShow(action, "song", menu), "on");
+    }
   });
 
   test("Magic Queue, Go to Artist and Go to Album show off when the playing song's card doesn't offer them", () => {
@@ -485,9 +517,15 @@ describe("how a Now Playing slot shows", () => {
 
   test("the other actions show whatever the card offers", () => {
     for (const action of NOW_PLAYING_ACTIONS.filter(
-      (other) => !SONG_MENU.some((menu) => menu === other),
+      (other) => other !== "delete" && !SONG_MENU.some((menu) => menu === other),
     ))
       assert.equal(nowPlayingSlotShow(action, "song", []), "on", action);
+  });
+
+  test("Delete is disabled when the playing song's card has no Delete entry", () => {
+    assert.equal(nowPlayingSlotShow("delete", "song", ["delete"]), "on");
+    assert.equal(nowPlayingSlotShow("delete", "song", []), "off");
+    assert.equal(nowPlayingSlotShow("delete", "song", ["goToAlbum"]), "off");
   });
 
   test("with nothing playing, the slots that need a song, Queue's and the song menu's included, stay empty and the others show", () => {
@@ -495,11 +533,12 @@ describe("how a Now Playing slot shows", () => {
       (action) => nowPlayingSlotShow(action, "nothing", SONG_MENU) !== "hidden",
     );
     assert.deepEqual(shown, ["lyrics", "sleepTimer", "shuffle", "repeat"]);
+    assert.equal(nowPlayingSlotShow("delete", "nothing"), "hidden");
   });
 
-  test("while an unsearched entry's search runs, Dislike and the song menu's three show off and every other button shows", () => {
+  test("while an unsearched entry's search runs, Dislike, Delete and the song menu's three show off", () => {
     // No song yet to keep a dislike under, and no card yet to run an entry of.
-    const off: readonly NowPlayingAction[] = ["dislike", ...SONG_MENU];
+    const off: readonly NowPlayingAction[] = ["dislike", "delete", ...SONG_MENU];
     for (const action of off)
       assert.equal(nowPlayingSlotShow(action, "unsearched", SONG_MENU), "off", action);
     for (const action of NOW_PLAYING_ACTIONS.filter((other) => !off.includes(other)))

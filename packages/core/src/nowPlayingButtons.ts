@@ -20,7 +20,8 @@ export type NowPlayingAction =
   | "dislike"
   | "magicQueue"
   | "goToArtist"
-  | "goToAlbum";
+  | "goToAlbum"
+  | "delete";
 
 /** A slot: an action, or null for None (no button). */
 export type NowPlayingSlot = NowPlayingAction | null;
@@ -67,6 +68,7 @@ export const NOW_PLAYING_ACTIONS: readonly NowPlayingAction[] = [
   "magicQueue",
   "goToArtist",
   "goToAlbum",
+  "delete",
 ];
 
 const isAction = (value: unknown): value is NowPlayingAction =>
@@ -288,6 +290,7 @@ const NEEDS_SONG: ReadonlySet<NowPlayingAction> = new Set([
   "download",
   "share",
   "dislike",
+  "delete",
   ...SONG_MENU_ACTIONS,
 ]);
 
@@ -308,6 +311,7 @@ export const nowPlayingSlotShow = (
   menu: readonly string[] = [],
 ): "hidden" | "off" | "on" => {
   if (song === "nothing") return NEEDS_SONG.has(action) ? "hidden" : "on";
+  if (action === "delete") return song === "song" && menu.includes("delete") ? "on" : "off";
   if (SONG_MENU_ACTIONS.has(action)) return song === "song" && menu.includes(action) ? "on" : "off";
   return song === "unsearched" && action === "dislike" ? "off" : "on";
 };

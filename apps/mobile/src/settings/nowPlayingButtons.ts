@@ -88,6 +88,9 @@ const ACTION_LABELS: Readonly<Record<NowPlayingAction, string>> = {
   get goToAlbum() {
     return currentLocalisation().strings.itemActions.labels.goToAlbum;
   },
+  get delete() {
+    return currentLocalisation().strings.itemActions.labels.delete;
+  },
 };
 
 /** A slot's name for what it holds: its action's, or None. */
