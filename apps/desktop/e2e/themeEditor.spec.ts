@@ -42,7 +42,7 @@ test("Appearance edits the theme: backgrounds, custom and saved colours, Reset, 
     // Dark background by keyboard: the arrows reach its custom swatch, Enter opens its picker.
     await appearance.selectOption("dark");
     const dark = row("Dark background");
-    await dark.getByRole("radio", { name: "Default", exact: true }).focus();
+    await dark.getByRole("radio", { name: "True black", exact: true }).focus();
     await page.keyboard.press("ArrowRight");
     await expect(dark.getByRole("radio", { name: "Custom colour" })).toBeFocused();
     await page.keyboard.press("Enter");
