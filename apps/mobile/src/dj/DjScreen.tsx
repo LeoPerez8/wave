@@ -30,6 +30,7 @@ import {
 import IconAdjustmentsHorizontal from "@tabler/icons-react-native/IconAdjustmentsHorizontal";
 import IconArrowLeft from "@tabler/icons-react-native/IconArrowLeft";
 import IconSearch from "@tabler/icons-react-native/IconSearch";
+import IconPlayerPlay from "@tabler/icons-react-native/IconPlayerPlay";
 import {
   type ComponentRef,
   type ReactNode,
@@ -633,6 +634,13 @@ export function DjScreen() {
       {(color) => (
         <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
           {loading && <ActivityIndicator size="small" color={color} />}
+          {!loading && (
+            <IconPlayerPlay
+              size={ICON.button.size}
+              color={color}
+              strokeWidth={ICON.button.stroke}
+            />
+          )}
           <Text variant="body" weight={500} tone="none" style={{ color }}>
             {play}
           </Text>

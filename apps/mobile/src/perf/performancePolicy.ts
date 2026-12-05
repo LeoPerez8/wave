@@ -1071,10 +1071,6 @@ export const OWN_PRESS: Record<string, Exception> = {
   "dj/DjAdjust.tsx#DjAdjustScrim": {
     reason: "The scrim behind DJ's Adjust sheet: a tap anywhere on it closes the sheet.",
   },
-  "dj/DjAdjust.tsx#OptionGroup": {
-    reason:
-      "One of the Adjust sheet's option groups: each option is a radio with an underline when chosen.",
-  },
   "home/UpcomingShows.tsx#ShowCard": {
     reason:
       "An Upcoming Shows ticket card: the whole card opens the tickets, its long press opens the show's menu.",

@@ -59,11 +59,12 @@ describe("A mix's level", () => {
 
   test("sets each level's share of new songs, the rest from the Library", () => {
     const mix = discoverMix(portishead, newSongs(25), familiar(librarySongs(25)))!;
-    const counts = ([1, 2, 3, 4, 5] as const).map((level) => {
+    const counts = ([0, 1, 2, 3, 4, 5] as const).map((level) => {
       const songs = blendDiscoverMix(mix, { level }).songs;
       return [songs.length, songs.filter((song) => song.source === "stream").length];
     });
     assert.deepEqual(counts, [
+      [25, 0],
       [25, 5],
       [25, 10],
       [25, 15],
@@ -371,7 +372,7 @@ describe("A mix's familiar share", () => {
     assert.deepEqual(parseDiscoverMixes(storedDiscoverMixes(saved))?.mixes[0]?.familiar, pool);
   });
 
-  test("holds as many songs as level 1 takes", () => {
+  test("keeps enough familiar songs to fill the whole mix at 0% new", () => {
     const pool = discoverMixFamiliarPool(tripHop, {
       radio: radio([
         ["Angel", "Massive Attack"],
@@ -380,9 +381,9 @@ describe("A mix's familiar share", () => {
       known: knownWith(),
       library,
       taken: none,
-      length: 4,
+      length: 10,
     });
-    assert.deepEqual(ids(pool), [21, 30, 12]);
+    assert.deepEqual(ids(pool), [21, 30, 12, 11, 20, 10]);
   });
 });
 
@@ -394,12 +395,13 @@ describe("The mixes' level setting", () => {
   });
 
   test("falls back to 3 for anything that isn't a level", () => {
-    for (const stored of ["0", "6", "2.5", "", "high"])
-      assert.equal(readDiscoverMixLevel(stored), 3);
+    assert.equal(readDiscoverMixLevel("0"), 0);
+    for (const stored of ["6", "2.5", "", "high"]) assert.equal(readDiscoverMixLevel(stored), 3);
   });
 
-  test("offers the five levels from mostly familiar to all new", () => {
+  test("offers six levels from all familiar to all new", () => {
     assert.deepEqual(DISCOVER_MIX_LEVELS, [
+      { level: 0, label: "All familiar", share: "0% new" },
       { level: 1, label: "Mostly familiar", share: "20% new" },
       { level: 2, label: "More familiar", share: "40% new" },
       { level: 3, label: "Balanced", share: "60% new" },

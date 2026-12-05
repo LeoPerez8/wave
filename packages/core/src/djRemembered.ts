@@ -56,7 +56,6 @@ const sameSettings = (a: DjSettings, b: DjSettings): boolean =>
   a.newMusic === b.newMusic &&
   a.faithfulness === b.faithfulness &&
   a.popularity === b.popularity &&
-  a.newReleases === b.newReleases &&
   a.mood.length === b.mood.length &&
   a.mood.every((mood, at) => mood === b.mood[at]);
 

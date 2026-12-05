@@ -2,6 +2,7 @@ import { plural } from "../plural.ts";
 import { formatNumber } from "../formatting.ts";
 import type { DiscoverRowId, MixRowId } from "../homeSections.ts";
 import type { MixSliderStep } from "../mixSliders.ts";
+import type { DiscoverMixLevel } from "../discoverMixLevels.ts";
 import type { DiscoverMixAction } from "../discoverMixActions.ts";
 
 /** Discover on Home: its rows, mixes, the Magic Queue row and the level card. */
@@ -66,12 +67,13 @@ export const discoverEn = {
     "Same genres leaves known unrelated genres out of Artist mixes and Magic Queue. Close, Balanced and Neighbours rank them lower. Wander ignores genre. Genre mixes always stay within their genre.",
   /** The new-music levels, 1 to 5, and the share of new songs each gives. */
   levels: {
+    0: "All familiar",
     1: "Mostly familiar",
     2: "More familiar",
     3: "Balanced",
     4: "Mostly new",
     5: "All new",
-  } satisfies Record<MixSliderStep, string>,
+  } satisfies Record<DiscoverMixLevel, string>,
   newShare: (percent: number) => `${formatNumber("en", percent)}% new`,
   faithfulnessSteps: {
     1: "Same genres",

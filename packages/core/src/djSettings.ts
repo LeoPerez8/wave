@@ -1,7 +1,7 @@
 /**
  * DJ's ranking choices (docs/spec.md, DJ): how far a DJ session strays from
- * the picked artists, the Magic Queue's three controls (New music, Genre
- * faithfulness, Popularity) and its filters. They are DJ's own: a session
+ * the picked artists, the Magic Queue controls (New music, Artist variety,
+ * Popularity and mood). They are DJ's own: a session
  * started from DJ carries them and ranks with them, whatever Discover's
  * sliders say, and changing them changes nothing of Discover's.
  */
@@ -13,9 +13,10 @@ import {
   type MixSliderStep,
 } from "./mixSliders.ts";
 import { isRecord } from "./storedJson.ts";
+import type { DiscoverMixLevel } from "./discoverMixLevels.ts";
 
 /** Artist variety: how far a batch may stray from the selected artists. */
-export type DjVariety = "low" | "medium" | "high";
+export type DjVariety = "low" | "close" | "medium" | "wide" | "high";
 
 /** A sound profile; a session with none leaves the radio order alone. */
 export type DjMood = "energetic" | "relaxing" | "upbeat";
@@ -24,17 +25,11 @@ export type DjMood = "energetic" | "relaxing" | "upbeat";
 export interface DjSettings {
   readonly variety: DjVariety;
   /** New music, on Discover's scale: level n starts a session with n fifths new. */
-  readonly newMusic: MixSliderStep;
+  readonly newMusic: DiscoverMixLevel;
   /** Genre faithfulness, as the shared radio ranking takes it. */
   readonly faithfulness: MixSliderStep;
   /** Popularity, from hits (1) to deep cuts (5). */
   readonly popularity: MixSliderStep;
-  /**
-   * Whether songs on a recent release are favoured: one whose year is the
-   * current or the previous one (`djNewReleasesRanked`; saved artist pages
-   * give a year and no date).
-   */
-  readonly newReleases: boolean;
   /**
    * The sound profiles a batch takes turns among, each once, in the order
    * they were picked; none leaves the radio order alone. Saved as
@@ -49,11 +44,10 @@ export const DEFAULT_DJ_SETTINGS: DjSettings = {
   newMusic: 3,
   faithfulness: DEFAULT_MIX_SLIDERS.faithfulness,
   popularity: DEFAULT_MIX_SLIDERS.popularity,
-  newReleases: false,
   mood: [],
 };
 
-const VARIETIES: { readonly [K in DjVariety]: true } = { low: true, medium: true, high: true };
+const VARIETIES = { low: true, close: true, medium: true, wide: true, high: true } as const;
 const MOODS: { readonly [K in DjMood]: true } = {
   energetic: true,
   relaxing: true,
@@ -62,33 +56,16 @@ const MOODS: { readonly [K in DjMood]: true } = {
 
 /** Mood chips in the order Adjust shows them. */
 export const DJ_MOOD_FILTERS: readonly DjMood[] = ["energetic", "relaxing", "upbeat"];
-
 /** Artist variety's steps as Adjust offers them, from its left end to its right one. */
-export const DJ_VARIETIES: readonly DjVariety[] = ["low", "medium", "high"];
+export const DJ_VARIETIES: readonly DjVariety[] = ["low", "close", "medium", "wide", "high"];
 
 /** The New music share a DJ session starts at, as `magicQueueShare` gives it; signals then move it. */
 export const djNewMusicShare = (settings: DjSettings): number => settings.newMusic / 5;
 
-/** The shared radio ranking's sliders for a DJ session: its own Genre faithfulness and Popularity. */
+/** The shared radio ranking's sliders for a DJ session: variety's genre rule and Popularity. */
 export const djMixSliders = (settings: DjSettings): MixSliders => ({
-  faithfulness: settings.faithfulness,
+  faithfulness: (DJ_VARIETIES.indexOf(settings.variety as DjVariety) + 1) as MixSliderStep,
   popularity: settings.popularity,
-});
-
-/** A filter of Adjust: a chip that is on or off. */
-export type DjFilter = "newReleases";
-
-/** Adjust's filters, in the order their chips stand. */
-export const DJ_FILTERS: readonly DjFilter[] = ["newReleases"];
-
-/** Whether [filter] is on in [settings]. */
-export const djFilterOn = (settings: DjSettings, _filter: DjFilter): boolean =>
-  settings.newReleases;
-
-/** [settings] after a tap on [filter]'s chip: it turns on and off by itself. */
-export const djToggleFilter = (settings: DjSettings, _filter: DjFilter): DjSettings => ({
-  ...settings,
-  newReleases: !settings.newReleases,
 });
 
 /**
@@ -122,8 +99,8 @@ const oneOf = <T extends string>(
   fallback: T,
 ): T => (typeof value === "string" && Object.hasOwn(choices, value) ? (value as T) : fallback);
 
-/** Where Music discovery's steps, saved by builds before the controls, stand on New music. */
-const OLD_DISCOVERY: Readonly<Record<string, MixSliderStep>> = {
+/** Where the old Music discovery choices stand on New music. */
+const OLD_DISCOVERY: Readonly<Record<string, DiscoverMixLevel>> = {
   familiar: 1,
   blend: 3,
   discover: 5,
@@ -136,8 +113,8 @@ const OLD_POPULARITY: Readonly<Record<string, MixSliderStep>> = {
   lesserKnown: 5,
 };
 
-/** The closest legacy Music discovery choice to a New music step. */
-const oldDiscovery = (step: MixSliderStep): keyof typeof OLD_DISCOVERY =>
+/** The closest old Music discovery choice to a New music step. */
+const oldDiscovery = (step: DiscoverMixLevel): keyof typeof OLD_DISCOVERY =>
   step <= 2 ? "familiar" : step === 3 ? "blend" : "discover";
 
 /** The closest legacy popularity filter to a Popularity step. */
@@ -157,19 +134,29 @@ const savedStep = (
       ? olds[old]!
       : fallback;
 
+const savedDiscoverStep = (
+  value: unknown,
+  old: unknown,
+  fallback: DiscoverMixLevel,
+): DiscoverMixLevel =>
+  value === 0 || value === 1 || value === 2 || value === 3 || value === 4 || value === 5
+    ? value
+    : typeof old === "string" && Object.hasOwn(OLD_DISCOVERY, old)
+      ? OLD_DISCOVERY[old]!
+      : fallback;
+
 /**
  * DJ's choices as saved ([value], `JSON.parse` of them): the default for any
- * that isn't one. Music discovery and the popularity filters an older build
+ * that isn't one. Old Music discovery and popularity filters
  * saved stand where they did on the 5-step controls.
  */
 export const parseDjSettings = (value: unknown): DjSettings => {
   const saved = isRecord(value) ? value : {};
   return {
     variety: oneOf(saved["variety"], VARIETIES, DEFAULT_DJ_SETTINGS.variety),
-    newMusic: savedStep(
+    newMusic: savedDiscoverStep(
       saved["newMusic"],
       saved["discovery"],
-      OLD_DISCOVERY,
       DEFAULT_DJ_SETTINGS.newMusic,
     ),
     faithfulness: savedStep(saved["faithfulness"], null, {}, DEFAULT_DJ_SETTINGS.faithfulness),
@@ -181,7 +168,6 @@ export const parseDjSettings = (value: unknown): DjSettings => {
           OLD_POPULARITY,
           DEFAULT_DJ_SETTINGS.popularity,
         ),
-    newReleases: saved["newReleases"] === true,
     mood: savedMoods(saved),
   };
 };
@@ -194,7 +180,15 @@ export const parseDjSettings = (value: unknown): DjSettings => {
  * (one mood at most), and `moods` the whole list when there are several.
  */
 export const storedDjSettingsRecord = (settings: DjSettings): Readonly<Record<string, unknown>> => {
-  const { mood, newMusic, popularity, ...rest } = settings;
+  const {
+    mood,
+    newMusic,
+    popularity,
+    newReleases: _legacyNewReleases,
+    ...rest
+  } = settings as DjSettings & {
+    readonly newReleases?: unknown;
+  };
   return {
     ...rest,
     newMusic,
@@ -212,25 +206,22 @@ export const storedDjSettings = (settings: DjSettings): string =>
 
 /**
  * The line DJ's bottom bar sums Adjust up in: the Artist variety step and
- * the New music level's name, then Genre faithfulness and Popularity when
- * they're off the middle, then New releases when it's on, then the moods
+ * the New music level's name, then Popularity when it is off the middle, then the moods
  * that are on in the order they were picked ("Medium variety · Balanced ·
  * Deep cuts · Energetic + Relaxing").
  */
 export const djSettingsSummary = (settings: DjSettings, strings: Catalogue = en): string =>
   [
-    strings.dj.varietySummary[settings.variety],
-    strings.discover.levels[settings.newMusic],
-    ...(settings.faithfulness === DEFAULT_MIX_SLIDERS.faithfulness
+    ...(settings.variety === DEFAULT_DJ_SETTINGS.variety
       ? []
-      : [strings.discover.faithfulnessSteps[settings.faithfulness]]),
+      : [strings.dj.varietySteps[settings.variety]]),
+    ...(settings.newMusic === DEFAULT_DJ_SETTINGS.newMusic
+      ? []
+      : [strings.discover.levels[settings.newMusic]]),
     ...(settings.popularity === DEFAULT_MIX_SLIDERS.popularity
       ? []
       : [strings.discover.popularitySteps[settings.popularity]]),
-    ...DJ_FILTERS.filter((filter) => djFilterOn(settings, filter)).map(
-      (filter) => strings.dj.filterNames[filter],
-    ),
     ...(settings.mood.length === 0
       ? []
       : [settings.mood.map((mood) => strings.dj.moodNames[mood]).join(strings.dj.moodsJoiner)]),
-  ].join(" · ");
+  ].join(" · ") || strings.dj.defaultSettings;

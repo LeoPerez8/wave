@@ -102,7 +102,7 @@ const count = (artists: readonly string[], name: string): number =>
 
 describe("Artist variety in a DJ session", () => {
   test("offers Low, Medium and High, in that order", () => {
-    assert.deepEqual(DJ_VARIETIES, ["low", "medium", "high"]);
+    assert.deepEqual(DJ_VARIETIES, ["low", "close", "medium", "wide", "high"]);
   });
 
   test("Low keeps a batch to the selected artists", () => {
@@ -463,7 +463,13 @@ describe("New music in a DJ session", () => {
     const pt = catalogueOf("pt-BR").dj;
     assert.equal(pt.adjust, "Ajustar");
     assert.equal(pt.artistVariety, "Variedade de artistas");
-    assert.deepEqual(pt.varietySteps, { low: "Baixa", medium: "Média", high: "Alta" });
+    assert.deepEqual(pt.varietySteps, {
+      low: "Mesmos artistas",
+      close: "Próximos",
+      medium: "Equilibrado",
+      wide: "Amplo",
+      high: "Explorar",
+    });
   });
 
   test("sets the New music share the session starts at", () => {

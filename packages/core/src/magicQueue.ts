@@ -1,7 +1,7 @@
 import { en, type Catalogue } from "./catalogueEn.ts";
 import { artistPhotoName } from "./artistPhoto.ts";
 import type { DislikedSongs } from "./dislikes.ts";
-import { DISCOVER_MIX_LEVELS, type DiscoverMixLevel } from "./discoverMixLevels.ts";
+import type { DiscoverMixLevel } from "./discoverMixLevels.ts";
 import type { DiscoverRadioSong } from "./discoverMixes.ts";
 import {
   djMixSliders,
@@ -368,8 +368,7 @@ const clampShare = (share: number): number => Math.min(YT_SHARE_MAX, Math.max(YT
  * to 100% at level 5 (All new), 60% at level 3 (the default). Signals then
  * move it within those bounds.
  */
-export const magicQueueShare = (level: DiscoverMixLevel): number =>
-  (level * YT_SHARE_MAX) / DISCOVER_MIX_LEVELS.length;
+export const magicQueueShare = (level: DiscoverMixLevel): number => (level * YT_SHARE_MAX) / 5;
 
 /**
  * Starts a Magic Queue from [seed], whose songs are [seedSongs] (the song

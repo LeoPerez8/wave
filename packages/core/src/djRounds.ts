@@ -12,7 +12,9 @@ import type { RandomSource } from "./weightedPick.ts";
 /** How many neighbours' turns follow each round, by Artist variety. */
 export const DJ_ROUND_NEIGHBOURS: { readonly [K in DjVariety]: number } = {
   low: 0,
+  close: 0,
   medium: 1,
+  wide: 1,
   high: 2,
 };
 
