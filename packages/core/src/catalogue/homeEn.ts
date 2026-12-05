@@ -52,7 +52,6 @@ export const homeEn = {
   playHint: "Play something, and what you listen to will show up here.",
   edit: "Edit Home",
   djCard: {
-    edit: "Edit",
     selection: (names: readonly string[], more: number) =>
       names.length === 0 && more > 0
         ? `${more} ${plural("en", more, { one: "selection", other: "selections" })}`
