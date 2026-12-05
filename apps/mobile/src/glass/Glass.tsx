@@ -13,7 +13,7 @@ import { NativeGlassView } from "./waveGlass";
  * docs/glass-spike.md): technique A, a live RenderEffect blur of the views
  * behind plus an AGSL edge refraction and specular rim, all on the RenderThread.
  * Blur, refraction, tint and rim come from Settings (`@/settings/glass`), as
- * applied: Settings › Touch and motion holds them while it's open, and its sample
+ * applied: Settings › Appearance holds them while it's open, and its sample
  * card draws the settings as they change (`GlassSurface`). Refraction 0 is the
  * blur + tint + rim fallback. Below API 33 the native view drops the
  * refraction shader by itself. A perf build launched with a glass probe drops
