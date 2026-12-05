@@ -7,8 +7,8 @@ import { fileURLToPath } from "node:url";
 
 /**
  * Home, Search, the chrome, selection and the tab routes set text through `Text` and take
- * radii, icon sizes, strokes and durations from the tokens (#1685). #1688 makes this
- * repo-wide; until then it holds for this area.
+ * radii, icon sizes, strokes and durations from the tokens (#1685). The text and radius rules
+ * hold app-wide too (`src/appStyling.test.ts`, #1688).
  */
 const src = fileURLToPath(new URL("..", import.meta.url));
 const AREA = ["home", "search", "chrome", "selection", "app/(tabs)"];

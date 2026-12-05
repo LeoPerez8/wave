@@ -3,7 +3,7 @@ import { useLocalisation } from "@/localisation/localisation";
 import IconMinus from "@tabler/icons-react-native/IconMinus";
 import IconPlus from "@tabler/icons-react-native/IconPlus";
 import { useEffect, useState, type ComponentType, type ReactNode } from "react";
-import { ScrollView, Text, View, type AccessibilityActionEvent } from "react-native";
+import { ScrollView, View, type AccessibilityActionEvent } from "react-native";
 import Animated from "react-native-reanimated";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
@@ -15,6 +15,7 @@ import {
   useRowReorder,
   type RowReorder,
 } from "@/components/RowReorder";
+import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { IconButton } from "@/components/IconButton";
 
@@ -64,8 +65,12 @@ function RowButton({
 function RowLabel({ title, detail = null }: { title: string; detail?: string | null }) {
   return (
     <View className="flex-1" style={{ paddingVertical: CELL / 2 }}>
-      <Text className="font-sans text-body text-foreground">{title}</Text>
-      {detail !== null && <Text className="font-sans text-footnote text-secondary">{detail}</Text>}
+      <Text variant="body">{title}</Text>
+      {detail !== null && (
+        <Text variant="footnote" tone="secondary">
+          {detail}
+        </Text>
+      )}
     </View>
   );
 }
@@ -362,7 +367,9 @@ export function ArrangementEditor<Id extends string>({
         ))}
       </View>
       {note !== undefined && (
-        <Text className="mt-2 font-sans text-footnote text-secondary">{note}</Text>
+        <Text variant="footnote" tone="secondary" className="mt-2">
+          {note}
+        </Text>
       )}
     </>
   );
