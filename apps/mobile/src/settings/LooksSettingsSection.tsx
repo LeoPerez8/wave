@@ -37,6 +37,9 @@ import {
   deleteLook,
   previewLook,
   saveLook,
+  saveOffer,
+  updateLook,
+  useCheckedLookId,
   useLooks,
   usePreviewedLook,
 } from "./looks";
@@ -52,8 +55,19 @@ const lookColours = (look: LookRow, shown: "light" | "dark") => {
   return themeFor(readThemeChoice(stored.theme ?? null))[scheme];
 };
 
-/** A Look's mini screen: its ground, a card, and its primary and secondary. */
-function LookCard({ look, previewed }: { look: LookRow; previewed: boolean }) {
+/**
+ * A Look's mini screen: its ground, a card, and its primary and secondary.
+ * [checked]: it is the applied Look and the Appearance still matches it.
+ */
+function LookCard({
+  look,
+  previewed,
+  checked,
+}: {
+  look: LookRow;
+  previewed: boolean;
+  checked: boolean;
+}) {
   const { strings } = useLocalisation();
   const shown = useColorScheme() === "dark" ? "dark" : "light";
   const colours = lookColours(look, shown);
@@ -64,6 +78,7 @@ function LookCard({ look, previewed }: { look: LookRow; previewed: boolean }) {
       accessibilityLabel={label}
       accessibilityHint={strings.looks.lookHint}
       accessibilityState={{ selected: previewed }}
+      accessibilityValue={checked ? { text: strings.looks.applied } : undefined}
       onPress={() => previewLook(look)}
       onLongPress={() =>
         openOverlay({
@@ -110,7 +125,7 @@ function LookCard({ look, previewed }: { look: LookRow; previewed: boolean }) {
             className="rounded-full"
             style={{ width: CELL * 3, height: CELL * 3, backgroundColor: colours.highlight }}
           />
-          {previewed ? (
+          {checked ? (
             <View className="ml-auto">
               <IconCheck
                 size={ICON.menu.size}
@@ -185,10 +200,23 @@ function SaveCard() {
 /** The field's text: the title3 role in ink. */
 const FIELD = textStyle("title3").className;
 
-/** Asks for a name, then saves the Look. */
+/**
+ * Saves the Appearance: after an option of the applied Look changed, asks
+ * Update <name> or Save as New first; a new Look asks for a name.
+ */
 const saveFlow = async (): Promise<void> => {
   // Saving takes what's kept, not a Look being previewed.
   cancelLookPreview();
+  const offer = saveOffer();
+  if (offer.kind === "updateOrNew") {
+    const answer = await showAlert(offer.question);
+    if (answer === "dismiss") return;
+    if (answer === "action") {
+      updateLook(offer.look.id);
+      void showToast(currentLocalisation().strings.looks.updated(offer.look.name));
+      return;
+    }
+  }
   const text = currentLocalisation().strings.looks;
   const name = await presentOverlay<string | null>({
     label: text.saveTitle,
@@ -273,6 +301,7 @@ export function LooksSettingsSection() {
   const { strings } = useLocalisation();
   const looks = useLooks();
   const previewed = usePreviewedLook();
+  const checked = useCheckedLookId();
   // Leaving Appearance with a Look still previewed cancels it.
   useEffect(() => cancelLookPreview, []);
   return (
@@ -285,7 +314,12 @@ export function LooksSettingsSection() {
         contentContainerStyle={{ paddingHorizontal: grid.margin, gap: CELL * 3 }}
       >
         {looks.map((look) => (
-          <LookCard key={look.id} look={look} previewed={previewed?.id === look.id} />
+          <LookCard
+            key={look.id}
+            look={look}
+            previewed={previewed?.id === look.id}
+            checked={checked === look.id}
+          />
         ))}
         <SaveCard />
       </ScrollView>

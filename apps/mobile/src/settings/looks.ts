@@ -1,13 +1,17 @@
 import {
+  checkedLook,
   lookIconSwitch,
+  lookSaveOffer,
   lookSnapshot,
   lookStoredSettings,
   readLookRows,
   readLookSnapshot,
   readThemeChoice,
+  updatedLook,
   writeLookRows,
   writeLookSnapshot,
   type LookRow,
+  type LookSaveOffer,
   type StoredAppearance,
 } from "@wave/core";
 import { useSyncExternalStore } from "react";
@@ -21,12 +25,11 @@ import {
 } from "@/lib/persistedSetting";
 
 // Each setting a Look holds registers itself on import; applying a Look writes through them.
-import "./appearance";
-import "./glass";
-import "./pageGradient";
+import { useAppearance } from "./appearance";
+import { useGlassSettings } from "./glass";
+import { usePageGradient } from "./pageGradient";
 import { getLauncherIcon, LAUNCHER, setLauncherIcon, showLauncherIcon } from "./launcherIcon";
-import type { Confirm } from "./theme";
-import "./theme";
+import { useThemeState, type Confirm } from "./theme";
 
 /** The synced settings a Look holds, by its field. The launcher icon is this phone's own. */
 const KEYS = {
@@ -74,6 +77,35 @@ const rows = persistedSetting<readonly LookRow[]>({
 /** The saved Looks, in the order saved; re-renders when one is saved or deleted. */
 export const useLooks = rows.useValue;
 
+/** The saved Looks, in the order saved. */
+export const lookRows = rows.get;
+
+/** The id of the Look last applied or saved on this phone, which the check and Update follow. */
+const applied = persistedSetting<string | null>({
+  key: "looks.applied",
+  read: (stored) => stored,
+  write: (id) => id,
+});
+
+/** What Save offers now: a new Look, or Update / Save as New after the applied Look changed. */
+export const saveOffer = (): LookSaveOffer =>
+  lookSaveOffer(applied.get(), rows.get(), currentAppearance(), currentLocalisation().strings);
+
+/** The id of the Look carrying the check, or null. */
+export const checkedLookId = (): string | null =>
+  checkedLook(applied.get(), rows.get(), currentAppearance());
+
+/** The Look carrying the check; re-renders when a Look or any Appearance option changes. */
+export const useCheckedLookId = (): string | null => {
+  useLooks();
+  applied.useValue();
+  useAppearance();
+  useThemeState();
+  usePageGradient();
+  useGlassSettings();
+  return checkedLookId();
+};
+
 /** A new row's id: unique on this phone and across the ones it will sync with. */
 const newId = (): string => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
@@ -87,13 +119,24 @@ export const saveLook = (name: string): LookRow => {
     updatedAt: Date.now(),
   };
   rows.set([...rows.get(), look]);
+  applied.set(look.id);
   return look;
+};
+
+/** Overwrites a saved Look with the Appearance as it is now, keeping its id and name. */
+export const updateLook = (id: string): void => {
+  rows.set(
+    rows
+      .get()
+      .map((look) => (look.id === id ? updatedLook(look, currentAppearance(), Date.now()) : look)),
+  );
 };
 
 /** Deletes a saved Look; one being previewed is cancelled first. */
 export const deleteLook = (id: string): void => {
   if (preview.get()?.look.id === id) cancelLookPreview();
   rows.set(rows.get().filter((look) => look.id !== id));
+  if (applied.get() === id) applied.set(null);
 };
 
 /** The Look shown across the app before Apply or Cancel, and the Appearance from before it. */
@@ -165,4 +208,5 @@ export const applyLook = async (confirm: Confirm): Promise<void> => {
     showLauncherIcon(change.icon);
   }
   write(lookStoredSettings(snapshot), true);
+  applied.set(shown.look.id);
 };

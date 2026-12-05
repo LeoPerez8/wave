@@ -118,11 +118,14 @@ const unexpected = async (): Promise<never> => {
   throw new Error("The icon is the same: Apply must not ask");
 };
 
-/** A Look saved on a tuned phone, and another phone as shipped (holding [stored]) to apply it on. */
+/**
+ * A Look saved on a tuned phone, and another phone as shipped (holding
+ * [stored]) to apply it on, which holds the Look too, as a synced one would be.
+ */
 const savedTunedLook = async (stored: Record<string, string> = {}) => {
   const tuned = await loadLooks(TUNED);
   const look = tuned.looks.saveLook("Night");
-  return { ...(await loadLooks(stored)), look };
+  return { ...(await loadLooks({ ...stored, looks: JSON.stringify([look]) })), look };
 };
 
 test("previewing a Look shows it without syncing it, and Cancel restores exactly what was there", async () => {
@@ -216,4 +219,43 @@ test("Looks are kept on this phone in the rows the account will sync, and Delete
     (JSON.parse(Storage.getItemSync("looks")!) as { id: string }[]).map((row) => row.id),
     [second.id],
   );
+});
+
+test("after changing an applied Look, Save offers Update, which keeps its id and name", async () => {
+  const { looks, settings, look } = await savedTunedLook();
+  assert.equal(looks.saveOffer().kind, "new");
+  looks.previewLook(look);
+  await looks.applyLook(async () => "action");
+  assert.equal(looks.saveOffer().kind, "new");
+  settings.applySyncedSetting("settings.pageGradient", null);
+  const offer = looks.saveOffer();
+  assert.ok(offer.kind === "updateOrNew");
+  assert.equal(offer.look.id, look.id);
+  looks.updateLook(look.id);
+  const [row] = looks.lookRows();
+  assert.deepEqual({ id: row!.id, name: row!.name }, { id: look.id, name: "Night" });
+  assert.notEqual(row!.snapshot, look.snapshot);
+  assert.equal(looks.saveOffer().kind, "new");
+  assert.equal(looks.checkedLookId(), look.id);
+});
+
+test("the check follows the applied Look while the Appearance matches it", async () => {
+  const { looks, settings, look } = await savedTunedLook();
+  assert.equal(looks.checkedLookId(), null);
+  looks.previewLook(look);
+  assert.equal(looks.checkedLookId(), null);
+  await looks.applyLook(async () => "action");
+  assert.equal(looks.checkedLookId(), look.id);
+  settings.applySyncedSetting("settings.appearance", "light");
+  assert.equal(looks.checkedLookId(), null);
+  settings.applySyncedSetting("settings.appearance", "dark");
+  assert.equal(looks.checkedLookId(), look.id);
+  looks.deleteLook(look.id);
+  assert.equal(looks.checkedLookId(), null);
+});
+
+test("Save as New checks the new Look", async () => {
+  const { looks } = await loadLooks(TUNED);
+  const look = looks.saveLook("Night");
+  assert.equal(looks.checkedLookId(), look.id);
 });

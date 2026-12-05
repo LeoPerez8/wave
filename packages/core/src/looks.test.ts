@@ -9,6 +9,9 @@ import {
   DEFAULT_THEME_CHOICE,
   lookIconSwitch,
   lookMatches,
+  lookSaveOffer,
+  checkedLook,
+  updatedLook,
   lookSnapshot,
   lookStoredSettings,
   readAppearance,
@@ -182,5 +185,73 @@ describe("the Looks kept on this phone", () => {
     );
     assert.deepEqual(readLookRows(null), []);
     assert.deepEqual(readLookRows("nope"), []);
+  });
+});
+
+/** The Look saved on the tuned phone, as a row. */
+const night = {
+  id: "night",
+  name: "Night",
+  snapshot: writeLookSnapshot(lookSnapshot(tunedPhone)),
+  published: true,
+  updatedAt: 5,
+};
+const day = {
+  id: "day",
+  name: "Day",
+  snapshot: writeLookSnapshot(lookSnapshot(shippedPhone)),
+  published: false,
+  updatedAt: 6,
+};
+
+describe("what Save offers", () => {
+  const changed: StoredAppearance = { ...tunedPhone, pageGradient: null };
+
+  test("after an option changes on an applied Look: Update it or Save as New", () => {
+    const offer = lookSaveOffer("night", [day, night], changed);
+    assert.equal(offer.kind, "updateOrNew");
+    assert.ok(offer.kind === "updateOrNew");
+    assert.equal(offer.look.id, "night");
+    assert.equal(offer.question.action.label, "Update Night");
+    assert.equal(offer.question.alternativeLabel, "Save as New");
+    const ptBR = lookSaveOffer("night", [night], changed, pt);
+    assert.ok(ptBR.kind === "updateOrNew");
+    assert.equal(ptBR.question.action.label, "Atualizar Night");
+    assert.equal(ptBR.question.alternativeLabel, "Salvar como novo");
+  });
+
+  test("a new Look when nothing changed since applying, nothing was applied, or the applied Look is gone", () => {
+    assert.equal(lookSaveOffer("night", [night], tunedPhone).kind, "new");
+    assert.equal(lookSaveOffer(null, [night], changed).kind, "new");
+    assert.equal(lookSaveOffer("gone", [night], changed).kind, "new");
+  });
+});
+
+describe("the check on the applied Look", () => {
+  test("shows while the Appearance matches it, goes after a change, and comes back when it matches again", () => {
+    assert.equal(checkedLook("night", [day, night], tunedPhone), "night");
+    assert.equal(checkedLook("night", [day, night], { ...tunedPhone, appearance: "light" }), null);
+    assert.equal(checkedLook("night", [day, night], tunedPhone), "night");
+  });
+
+  test("shows on no other Look, even one that matches, and on none when nothing was applied", () => {
+    const twin = { ...night, id: "twin", name: "Twin" };
+    assert.equal(checkedLook("night", [twin, night], tunedPhone), "night");
+    assert.equal(checkedLook(null, [night], tunedPhone), null);
+    assert.equal(checkedLook("gone", [night], tunedPhone), null);
+  });
+});
+
+describe("updating a Look", () => {
+  test("overwrites its snapshot and keeps its id, name and published", () => {
+    const changed: StoredAppearance = { ...tunedPhone, appearance: "light" };
+    const updated = updatedLook(night, changed, 42);
+    assert.deepEqual(
+      { id: updated.id, name: updated.name, published: updated.published },
+      { id: "night", name: "Night", published: true },
+    );
+    assert.equal(updated.updatedAt, 42);
+    assert.ok(lookMatches(readLookSnapshot(updated.snapshot), changed));
+    assert.ok(!lookMatches(readLookSnapshot(updated.snapshot), tunedPhone));
   });
 });

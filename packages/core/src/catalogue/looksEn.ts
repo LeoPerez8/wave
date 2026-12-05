@@ -17,5 +17,12 @@ export const looksEn = {
   /** The bar shown while a Look is previewed. */
   previewing: (name: string) => `Previewing ${name}`,
   saved: (name: string) => `Saved ${name}`,
+  /** Save after changing an option of the applied Look (#1789). */
+  update: (name: string) => `Update ${name}`,
+  saveAsNew: "Save as New",
+  updateQuestion: (name: string) => `Update ${name} with your changes, or save them as a new Look?`,
+  updated: (name: string) => `Updated ${name}`,
+  /** The applied Look's card, as TalkBack reads its check. */
+  applied: "Applied",
   deleted: (name: string) => `Deleted ${name}`,
 };
