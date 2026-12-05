@@ -587,6 +587,52 @@ describe("syncCycle", () => {
     );
   });
 
+  test("past the publishing limit, only the Looks a push would publish are unpublished, not ones published already", async () => {
+    const service = testSyncService();
+    service.publishedLooksLimit = 2;
+    const a = await phone(service);
+    const b = await phone(service);
+    a.saveLook("look-1", { name: "Night", snapshot: "{}", published: true });
+    await a.sync();
+    // Another phone published the account's last free one.
+    b.saveLook("look-b", { name: "Day", snapshot: "{}", published: true });
+    await b.sync();
+    // A rename of a published Look goes up in the same push as a new publish.
+    a.saveLook("look-1", { name: "Midnight", snapshot: "{}", published: true });
+    a.saveLook("look-2", { name: "Dusk", snapshot: "{}", published: true });
+    await assert.rejects(a.sync());
+    assert.deepEqual(a.refusedPublishes, [["look-2"]]);
+    assert.equal(a.looks.get("look-1")?.published, true);
+
+    await a.sync();
+    assert.deepEqual(
+      service
+        .rows()
+        .looks.map((row) => [row.id, !row.deleted && row.published])
+        .toSorted(),
+      [
+        ["look-1", true],
+        ["look-2", false],
+        ["look-b", true],
+      ],
+    );
+  });
+
+  test("a Look published from another phone stays published when a rename here meets the limit", async () => {
+    const service = testSyncService();
+    service.publishedLooksLimit = 1;
+    const a = await phone(service);
+    const b = await phone(service);
+    b.saveLook("look-b", { name: "Day", snapshot: "{}", published: true });
+    await b.sync();
+    await a.sync();
+    a.saveLook("look-b", { name: "Noon", snapshot: "{}", published: true });
+    a.saveLook("look-a", { name: "Dusk", snapshot: "{}", published: true });
+    await assert.rejects(a.sync());
+    assert.deepEqual(a.refusedPublishes, [["look-a"]]);
+    assert.equal(a.looks.get("look-b")?.published, true);
+  });
+
   test("Looks saved before the first sign-in reach the account, those saved before Looks synced too", async () => {
     const service = testSyncService();
     const a = await phone(service);

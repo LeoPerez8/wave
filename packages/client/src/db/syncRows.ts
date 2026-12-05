@@ -121,6 +121,11 @@ export const joinAccount = (db: LibraryDatabase, account: string): boolean => {
     ]) {
       tx.update(table).set({ pushed: false }).where(eq(table.pushed, true)).run();
     }
+    // The account joined has none of this phone's Looks published yet.
+    tx.update(schema.lookChanges)
+      .set({ published: false })
+      .where(eq(schema.lookChanges.published, true))
+      .run();
     tx.delete(schema.accountSongs).run();
     tx.delete(schema.syncPending).run();
     tx.delete(schema.syncRemovals).run();
@@ -229,10 +234,18 @@ export type PushMark =
         | "hiddenReleases"
         | "notifiedShows"
         | "dismissedSuggestions"
-        | "dislikes"
-        | "looks";
+        | "dislikes";
       readonly key: string;
       readonly changedAt: number;
+    }
+  | {
+      readonly table: "looks";
+      readonly key: string;
+      readonly changedAt: number;
+      /** Whether the pushed Look is published. */
+      readonly published: boolean;
+      /** Whether the account had it published before this push (`lookChanges.published`). */
+      readonly publishedOnAccount: boolean;
     }
   | { readonly table: "plays"; readonly id: number }
   | {
@@ -919,15 +932,24 @@ const unpushedLooks = (
     .where(eq(lookChanges.pushed, false))
     .orderBy(asc(lookChanges.id))
     .all()
-    .flatMap((row): SyncLook[] => {
+    .flatMap((row): { look: SyncLook; publishedOnAccount: boolean }[] => {
       const base = { id: row.id, changedAt: row.changedAt, phoneId: row.phoneId };
-      if (row.deleted) return [{ ...base, deleted: true }];
+      const publishedOnAccount = row.published;
+      if (row.deleted) return [{ look: { ...base, deleted: true }, publishedOnAccount }];
       const fields = look(row.id);
-      return fields === null ? [] : [{ ...base, deleted: false, ...fields }];
+      return fields === null
+        ? []
+        : [{ look: { ...base, deleted: false, ...fields }, publishedOnAccount }];
     })
     .slice(0, limit)
-    .map((row) => {
-      mark("looks", row.id, { table: "looks", key: row.id, changedAt: row.changedAt });
+    .map(({ look: row, publishedOnAccount }) => {
+      mark("looks", row.id, {
+        table: "looks",
+        key: row.id,
+        changedAt: row.changedAt,
+        published: !row.deleted && row.published,
+        publishedOnAccount,
+      });
       return row;
     });
 };
@@ -1057,6 +1079,13 @@ const markSome = (
             .set(pushedAs(from))
             .where(and(eq(key, from.key), eq(table.changedAt, from.changedAt)))
             .run();
+          // The account has the Look as pushed, even when it changed here again since.
+          if (from.table === "looks") {
+            tx.update(schema.lookChanges)
+              .set({ published: from.published })
+              .where(eq(schema.lookChanges.id, from.key))
+              .run();
+          }
           break;
         }
         case "plays":
@@ -1976,12 +2005,18 @@ const applyPreference = (
 const applyLook = (tx: LibraryDatabase, row: SyncLook): SyncLook | null => {
   const { lookChanges } = schema;
   const held = tx.select().from(lookChanges).where(eq(lookChanges.id, row.id)).get();
-  if (held !== undefined && !wins(row, held)) return null;
+  // The account has the pulled Look, whichever wins here.
+  const published = !row.deleted && row.published;
+  if (held !== undefined && !wins(row, held)) {
+    tx.update(lookChanges).set({ published }).where(eq(lookChanges.id, row.id)).run();
+    return null;
+  }
   const values = {
     changedAt: row.changedAt,
     phoneId: row.phoneId,
     deleted: row.deleted,
     pushed: true,
+    published,
   };
   tx.insert(lookChanges)
     .values({ id: row.id, ...values })

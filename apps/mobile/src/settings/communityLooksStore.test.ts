@@ -92,3 +92,17 @@ test("a page loads once at a time", async () => {
   await Promise.all([store.load(), store.load()]);
   assert.equal(calls, 1);
 });
+
+test("a Look the next page repeats, as the sort moved, is shown once", async () => {
+  const store = communityLooksStore({
+    // A Look published meanwhile pushed "b" down onto the next page.
+    fetchPage: async (cursor) => (cursor === null ? page(["a", "b"], "2") : page(["b", "c"], null)),
+    kept: keptValue(),
+  });
+  await store.load();
+  await store.loadMore();
+  assert.deepEqual(
+    store.get().looks.map((each) => each.id),
+    ["a", "b", "c"],
+  );
+});

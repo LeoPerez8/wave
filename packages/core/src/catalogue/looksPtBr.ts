@@ -11,7 +11,7 @@ export const looksPtBr: typeof looksEn = {
   apply: "Aplicar",
   delete: "Apagar",
   look: (name: string) => `Visual, ${name}`,
-  lookHint: "Mostra uma prévia. Toque e segure para apagar.",
+  lookHint: "Mostra uma prévia. Toque e segure para mais opções.",
   previewing: (name: string) => `Prévia de ${name}`,
   saved: (name: string) => `${name} salvo`,
   update: (name: string) => `Atualizar ${name}`,
