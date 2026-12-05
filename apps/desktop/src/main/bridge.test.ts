@@ -2176,6 +2176,30 @@ test("a theme edit is validated, changes the theme at once and survives reopenin
         /refused/i,
       );
       assert.equal((await wave.account.view()).theme, stored);
+      // A background's colours are saved, applied and removed as Primary's are.
+      await wave.settings.editTheme({ kind: "save", group: "light", hex: "#f0e8f5" });
+      const savedLight = readThemeChoice(
+        await wave.settings.editTheme({ kind: "saved", group: "light", hex: "#f0e8f5" }),
+      );
+      assert.deepEqual(savedLight.savedLight, ["#f0e8f5"]);
+      assert.equal(themeFor(savedLight).light.background, "#f0e8f5");
+      const removed = readThemeChoice(
+        await wave.settings.editTheme({ kind: "remove", group: "light", hex: "#f0e8f5" }),
+      );
+      assert.deepEqual(removed.savedLight, []);
+      assert.equal(themeFor(removed).light.background, "#f0e8f5");
+      await assert.rejects(
+        first.handlers.get("settings.editTheme")!(trusted, {
+          kind: "save",
+          group: "light",
+          hex: "#ff0000",
+        }),
+        /refused/i,
+      );
+      assert.equal(
+        themeFor(readThemeChoice((await wave.account.view()).theme)).dark.background,
+        "#0a0f1f",
+      );
     } finally {
       await first.runtime.dispose();
     }
@@ -2258,6 +2282,14 @@ test("the account's theme reaches the desktop on a pull, and a desktop edit reac
         return phoneTheme().dark.highlight === "#e8c454";
       });
       assert.equal(phoneTheme().light.background, "#e1eadc");
+      assert.equal(phoneTheme().dark.background, "#140c17");
+      // A light background picked on the desktop reaches the phone too.
+      await wave.settings.editTheme({ kind: "custom", group: "light", hex: "#f0e8f5" });
+      await pass(10_000);
+      await until(async () => {
+        await phoneSync();
+        return phoneTheme().light.background === "#f0e8f5";
+      });
       assert.equal(phoneTheme().dark.background, "#140c17");
     } finally {
       await runtime.dispose();

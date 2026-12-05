@@ -739,6 +739,7 @@ export {
   MAX_SAVED_INKS,
   LIGHT_BACKGROUND_PICKER_RANGE,
   DARK_BACKGROUND_PICKER_RANGE,
+  backgroundPickerColour,
   chooseCustomInk,
   chooseSavedInk,
   chooseThemeSwatch,
@@ -758,6 +759,7 @@ export {
   themeSwatchRows,
 } from "./themeChoice.ts";
 export type {
+  BackgroundGroup,
   BackgroundSwatch,
   CustomInkPreview,
   CustomSwatchOption,

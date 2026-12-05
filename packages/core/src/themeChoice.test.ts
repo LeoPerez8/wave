@@ -9,6 +9,8 @@ import {
   THEME_SWATCHES,
   contrastRatio,
   hsvToHex,
+  hexToHsv,
+  backgroundPickerColour,
   isDefaultThemeChoice,
   chooseCustomInk,
   chooseSavedInk,
@@ -920,5 +922,39 @@ describe("pulledThemeChoice", () => {
     });
     assert.deepEqual(pulledThemeChoice(one, local).savedSecondary, ["#ff00aa"]);
     assert.deepEqual(pulledThemeChoice(one, local).savedPrimary, ["#00aa55"]);
+  });
+});
+
+describe("backgroundPickerColour (#1778)", () => {
+  test("a colour inside the row's range comes back as it is", () => {
+    assert.equal(backgroundPickerColour("light", hexToHsv("#ede6da")), "#ede6da");
+    assert.equal(backgroundPickerColour("dark", hexToHsv("#0a0f1f")), "#0a0f1f");
+  });
+
+  test("a colour outside the row's range comes back inside it, keeping its hue", () => {
+    const light = backgroundPickerColour("light", hexToHsv("#ff0000"));
+    assert.equal(lightBackgroundColourAllowed(light), true);
+    assert.equal(light, "#ffe0e0");
+    const dark = backgroundPickerColour("dark", hexToHsv("#000000"));
+    assert.equal(darkBackgroundColourAllowed(dark), true);
+    const deepBlue = backgroundPickerColour("dark", { h: 240, s: 1, v: 1 });
+    assert.equal(darkBackgroundColourAllowed(deepBlue), true);
+    assert.equal(hexToHsv(deepBlue).h, 240);
+  });
+
+  test("every hue, tint and brightness the picker offers is a colour the row accepts", () => {
+    for (const [group, range, allowed] of [
+      ["light", LIGHT_BACKGROUND_PICKER_RANGE, lightBackgroundColourAllowed],
+      ["dark", DARK_BACKGROUND_PICKER_RANGE, darkBackgroundColourAllowed],
+    ] as const) {
+      for (let h = 0; h < 360; h += 7)
+        for (let i = 0; i <= 20; i++)
+          for (let j = 0; j <= 20; j++) {
+            const s = range.minSaturation + ((range.maxSaturation - range.minSaturation) * i) / 20;
+            const v = range.minValue + ((range.maxValue - range.minValue) * j) / 20;
+            const hex = backgroundPickerColour(group, { h, s, v });
+            assert.equal(allowed(hex), true, `${group} ${h} ${s} ${v} gave ${hex}`);
+          }
+    }
   });
 });

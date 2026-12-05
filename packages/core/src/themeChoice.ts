@@ -6,7 +6,16 @@
 
 import { en, type Catalogue } from "./catalogueEn.ts";
 import { readStoredRecord } from "./storedJson.ts";
-import { hexToHsv, luminance, mix, parseHexColour, toOklch, withLuminance } from "./colour.ts";
+import {
+  hexToHsv,
+  hsvToHex,
+  luminance,
+  mix,
+  parseHexColour,
+  toOklch,
+  withLuminance,
+  type Hsv,
+} from "./colour.ts";
 import { contrastRatio } from "./palette.ts";
 import {
   CONTRAST_REQUIREMENTS,
@@ -172,12 +181,45 @@ export const darkBackgroundColourAllowed = (hex: string): boolean => {
   );
 };
 
-type BackgroundGroup = "light" | "dark";
+export type BackgroundGroup = "light" | "dark";
 
 /** The range check of each background row's picker. */
 const BACKGROUND_ALLOWED: Readonly<Record<BackgroundGroup, (hex: string) => boolean>> = {
   light: (hex) => lightBackgroundColourAllowed(hex),
   dark: (hex) => darkBackgroundColourAllowed(hex),
+};
+
+const PICKER_RANGE: Readonly<
+  Record<
+    BackgroundGroup,
+    typeof LIGHT_BACKGROUND_PICKER_RANGE | typeof DARK_BACKGROUND_PICKER_RANGE
+  >
+> = {
+  light: LIGHT_BACKGROUND_PICKER_RANGE,
+  dark: DARK_BACKGROUND_PICKER_RANGE,
+};
+
+/** How many steps toward the range's middle a rounded colour may take to land inside it. */
+const PICKER_NUDGES = 20;
+
+/**
+ * The colour a background row's picker gives for `hsv`, `#rrggbb`: its hue,
+ * with saturation and brightness held to the row's range. Always a colour the
+ * row accepts, even where 8-bit rounding would step outside the range.
+ */
+export const backgroundPickerColour = (group: BackgroundGroup, hsv: Hsv): string => {
+  const { minSaturation, maxSaturation, minValue, maxValue } = PICKER_RANGE[group];
+  const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+  const s = clamp(hsv.s, minSaturation, maxSaturation);
+  const v = clamp(hsv.v, minValue, maxValue);
+  const midS = (minSaturation + maxSaturation) / 2;
+  const midV = (minValue + maxValue) / 2;
+  for (let step = 0; step <= PICKER_NUDGES; step++) {
+    const share = step / PICKER_NUDGES;
+    const hex = hsvToHex({ h: hsv.h, s: s + (midS - s) * share, v: v + (midV - v) * share });
+    if (BACKGROUND_ALLOWED[group](hex)) return hex;
+  }
+  return hsvToHex({ h: hsv.h, s: midS, v: midV });
 };
 
 /**
