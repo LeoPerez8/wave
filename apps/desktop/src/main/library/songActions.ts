@@ -4,6 +4,7 @@
  * selection stays in the window.
  */
 import type { LibraryDatabase } from "@wave/client/db/database";
+import { removeFavoritesWithoutFile } from "@wave/client/db/favoritesWithoutFile";
 import { chunks } from "@wave/client/db/chunks";
 import { setFavorites } from "@wave/client/db/playHistory";
 import { addToPlaylist } from "@wave/client/db/playlists";
@@ -27,7 +28,12 @@ import type {
   SongRunResult,
   SongTarget,
 } from "../../shared/songActions.ts";
-import { browseTrackIds, playlistSongs, type PlaylistSong as ListedSong } from "./browse.ts";
+import {
+  browseTrackIds,
+  favoriteSongs,
+  playlistSongs,
+  type PlaylistSong as ListedSong,
+} from "./browse.ts";
 import { lookupsEnabled } from "../lookupSettings.ts";
 import { streamedLibraryFacts, streamedPlaylistEntry } from "../yt/streamedSong.ts";
 
@@ -57,13 +63,18 @@ export interface SongActionPorts {
 
 const rowKey = (song: ListedSong) => ("trackId" in song ? song.trackId : -song.itemId);
 
-/** The target's entries in list order, including stored streamed songs on a playlist page. */
+/**
+ * The target's entries in list order, including stored streamed songs on a playlist page and
+ * favorites without a file in Favorites.
+ */
 export const targetEntries = (db: LibraryDatabase, target: SongTarget): ListedSong[] => {
   const { scope } = target;
   const mixed =
     scope.kind === "playlist" && scope.id !== undefined
       ? playlistSongs(db, scope.id, scope.find)
-      : undefined;
+      : scope.kind === "favorites"
+        ? favoriteSongs(db, scope.find)
+        : undefined;
   const named = new Set("all" in target ? target.except : target.ids);
   const seen = new Set<number>();
   return (mixed ?? browseTrackIds(db, scope).map((id) => ({ trackId: Number(id) }))).filter(
@@ -258,7 +269,14 @@ export const runSongAction = async (
     case "favorite":
     case "unfavorite": {
       const on = action === "favorite";
-      setFavorites(db, ids, on, Date.now());
+      const now = Date.now();
+      setFavorites(db, ids, on, now);
+      // A favorite without a file in Favorites comes off by its own id (a song that left the
+      // Library keeps its recording key's).
+      const withoutFile = entries.flatMap((entry) =>
+        "favoriteId" in entry && entry.favoriteId !== undefined ? [entry.favoriteId] : [],
+      );
+      if (!on) removeFavoritesWithoutFile(db, withoutFile, now);
       for (const song of streams) await ports.runStreamed(song, action);
       ports.changed();
       return { kind: "favorite", on, count: entries.length };
