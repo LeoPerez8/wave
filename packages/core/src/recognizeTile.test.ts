@@ -245,7 +245,16 @@ describe("Tapping the Listening notification", () => {
     });
     const resolved = {
       kind: "resolved",
-      result: { kind: "unsearched", song: { title: "Ain't It Fun" } },
+      result: {
+        kind: "unsearched",
+        song: {
+          title: "Ain't It Fun",
+          artists: ["Paramore"],
+          album: null,
+          durationMs: null,
+          artworkUrl: null,
+        },
+      },
     } as const;
     assert.deepEqual(recognizeTileHandover({ card: resolved, done: false }), {
       kind: "show",
