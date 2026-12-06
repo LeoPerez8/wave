@@ -209,6 +209,34 @@ class WaveAccountClientTest {
     }
   }
 
+  @Test fun `JS can list the community gallery with the session, so its own Looks are left out`() {
+    FakeWaveService { Reply(200, """{"looks":[],"next":null}""") }.use { service ->
+      val client = signedIn(service)
+      val allowed = listOf(
+        "/v1/looks",
+        "/v1/looks?sort=popular",
+        "/v1/looks?sort=new",
+        "/v1/looks?sort=popular&cursor=24",
+        "/v1/looks?cursor=48",
+      )
+      for (path in allowed) assertEquals(path, 200, client.request("GET", path, null).status)
+      assertEquals(allowed.map { "GET" to it }, service.received.map { it.method to it.path })
+      assertTrue(service.received.all { it.headers["authorization"] == "Bearer fixture-session-token" })
+      for (path in listOf(
+        "/v1/looks?",
+        "/v1/looks/",
+        "/v1/looks?sort=random",
+        "/v1/looks?sort=popular&cursor=x",
+        "/v1/looks?cursor=1234567",
+        "/v1/looks?cursor=24&sort=popular",
+        "/v1/looks?sort=popular&cursor=24#x",
+      ))
+        assertEquals(path, WaveAccountFailure.FORBIDDEN_REQUEST, failure { client.request("GET", path, null) })
+      assertEquals(WaveAccountFailure.FORBIDDEN_REQUEST, failure { client.request("GET", "/v1/looks", "{}") })
+      assertEquals(allowed.size, service.received.size)
+    }
+  }
+
   @Test fun `JS can record an apply of a community Look, with a body, and nothing else of the gallery`() {
     FakeWaveService { Reply(204, "") }.use { service ->
       val client = signedIn(service)
