@@ -55,3 +55,16 @@ test("the Listening notification's tap replaces an open card, as a match does", 
     "open",
   );
 });
+
+test("tapping Listening… again keeps the card already following that session", () => {
+  assert.equal(
+    recognizeEntryAction({
+      pending: true,
+      foreground: true,
+      cardOpen: true,
+      opening: "session",
+      cardFollowsSession: true,
+    }),
+    "keep",
+  );
+});

@@ -50,6 +50,8 @@ export const createRecognizeEntry = <S extends YtSong = YtSong>(deps: {
   readonly show: (source: RecognizeOpening<S>, closed: () => void) => void | (() => void);
 }) => {
   let cardOpen = false;
+  /** The tile tap whose session the open card follows, if it does. */
+  let followed: number | null = null;
   let dismiss: (() => void) | void;
   let generation = 0;
   let pending: RecognizeOpening<S> | null = null;
@@ -59,6 +61,7 @@ export const createRecognizeEntry = <S extends YtSong = YtSong>(deps: {
       opening: pending?.kind ?? "capture",
       foreground: deps.foreground(),
       cardOpen,
+      cardFollowsSession: pending?.kind === "session" && pending.tap === followed,
     });
     if (action === "wait") return;
     const source = pending!;
@@ -68,8 +71,11 @@ export const createRecognizeEntry = <S extends YtSong = YtSong>(deps: {
     const current = ++generation;
     if (typeof dismiss === "function") dismiss();
     cardOpen = true;
+    followed = source.kind === "session" ? source.tap : null;
     dismiss = deps.show(source, () => {
-      if (current === generation) cardOpen = false;
+      if (current !== generation) return;
+      cardOpen = false;
+      followed = null;
     });
   };
   return {
