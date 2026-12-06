@@ -153,7 +153,7 @@ describe("shareShortcutFiles", () => {
     );
   });
 
-  test("the app icon shortcut shows its mic on a coloured ground; the tile keeps the white glyph Android tints", () => {
+  test("the app icon shortcut shows the audio bars on a coloured ground; the tile keeps the white glyph Android tints", () => {
     const files = shareShortcutFiles("dev.leoperez.wave");
     /** The file a `@type/name` reference resolves to, whatever its qualifiers. */
     const resource = (reference: string): string => {
@@ -182,8 +182,13 @@ describe("shareShortcutFiles", () => {
     assert.ok(colour, "the background is a colour resource");
     assert.notEqual(colour.toUpperCase(), "#FFFFFF");
     const foreground = /<foreground android:drawable="([^"]*)"/.exec(adaptive)?.[1] ?? "";
-    assert.match(resource(foreground), /android:fillColor="#FFFFFFFF"/);
     assert.match(resource(foreground), /android:viewportWidth="108"/);
-    assert.match(resource(tileIcon), /android:fillColor="#FFFFFFFF"/);
+    // Recognize's glyph: five round-capped white bars, growing towards the middle.
+    for (const glyph of [resource(foreground), resource(tileIcon)]) {
+      assert.match(glyph, /android:pathData="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/);
+      assert.match(glyph, /android:strokeColor="#FFFFFFFF"/);
+      assert.match(glyph, /android:strokeWidth="2"/);
+      assert.match(glyph, /android:strokeLineCap="round"/);
+    }
   });
 });

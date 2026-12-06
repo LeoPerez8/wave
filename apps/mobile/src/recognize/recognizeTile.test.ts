@@ -15,7 +15,7 @@ import {
   type RecognizeTrack,
 } from "@wave/core";
 
-import { startRecognizeSession, type RecognizeNative } from "@wave/client/recognizeSession";
+import type { RecognizeNative } from "@wave/client/recognizeSession";
 import {
   followRecognizeTile,
   trackCardSessions,
@@ -56,9 +56,13 @@ const fakeTile = () => {
     listeningEnded: (tap: number) => void tile.calls.push(`ended ${tap}`),
     finished: () => void tile.calls.push("finished"),
     notify: (notice) => void tile.calls.push(`notify ${notice.kind} ${notice.title}`),
-    saved: [] as { line: string; match: string; favorite: RecognizeTileFavorite | null }[],
-    matchSaved: (line: string, match: string, favorite: RecognizeTileFavorite | null) =>
-      void tile.saved.push({ line, match, favorite }),
+    resolved: [] as { match: string; favorite: RecognizeTileFavorite | null }[],
+    /** The Play button each resolved match's update carried. */
+    plays: [] as (string | null)[],
+    matchResolved: (match: string, favorite: RecognizeTileFavorite | null, play: string | null) => {
+      tile.resolved.push({ match, favorite });
+      tile.plays.push(play);
+    },
     /** A tap reaches JS, which is already running. */
     tap: (id: number, microphone = false) => {
       taps.push({ tap: id, microphone });
@@ -75,8 +79,8 @@ const fakeTile = () => {
 const setup = (
   options: {
     resolve?: () => Promise<RecognizeResolution>;
-    save?: (result: RecognizeResult) => Promise<string>;
     favorite?: (result: RecognizeResult) => Promise<RecognizeTileFavorite | null>;
+    play?: (result: RecognizeResult) => string | null;
     library?: () => Promise<readonly RecognizeTrack[]>;
     otherPlaying?: boolean;
     offline?: boolean;
@@ -122,7 +126,6 @@ const setup = (
   let clock = 0;
   const logs: string[] = [];
   const held: string[] = [];
-  const saves: RecognizeResult[] = [];
   const logLevels: string[] = [];
   const deps: RecognizeTileDeps = {
     online: () => online,
@@ -144,12 +147,8 @@ const setup = (
       logLevels.push(level);
       logs.push(line);
     },
-    save: (result) => {
-      saves.push(result);
-      return options.save?.(result) ?? Promise.resolve("Added to Shazam");
-    },
-    couldntSave: () => "Couldn't add to Shazam",
     favorite: options.favorite ?? (async () => null),
+    play: options.play ?? (() => null),
     library: options.library ?? (async () => []),
   };
   return {
@@ -159,7 +158,6 @@ const setup = (
     logLevels,
     held,
     reconnect: () => void (online = true),
-    saves,
     /** Android's consent dialog is answered. */
     accept: async () => {
       consent?.accept();
@@ -323,23 +321,19 @@ const matched = async (
   await world.answer({ kind: "match", song });
 };
 
-test("a match goes to the Shazam playlist on its own, and the notification says so", async () => {
+test("a resolved match updates its notification with what it kept, and no star for a song Wave can't play", async () => {
   const world = setup();
   const tile = fakeTile();
   followRecognizeTile(tile, world.deps, recognizeTileNotice);
   await matched(world, tile, 1);
   await settle();
-  assert.deepEqual(world.saves, [resolved().result]);
-  assert.deepEqual(tile.saved, [
-    {
-      line: "Added to Shazam",
-      match: writeRecognizeMatch(SONG, resolved().result),
-      favorite: null,
-    },
+  assert.deepEqual(tile.resolved, [
+    { match: writeRecognizeMatch(SONG, resolved().result), favorite: null },
   ]);
+  assert.equal(tile.calls.at(-1), "finished");
 });
 
-test("the star button joins the notification with the save line, as the song's star reads", async () => {
+test("the star button joins the notification once the match resolves, as the song's star reads", async () => {
   const asked: RecognizeResult[] = [];
   const world = setup({
     favorite: async (result) => {
@@ -352,62 +346,71 @@ test("the star button joins the notification with the save line, as the song's s
   await matched(world, tile, 1);
   await settle();
   assert.deepEqual(asked, [resolved().result]);
-  assert.deepEqual(tile.saved, [
+  assert.deepEqual(tile.resolved, [
     {
-      line: "Added to Shazam",
       match: writeRecognizeMatch(SONG, resolved().result),
       favorite: { label: "Remove from Favorites", on: false },
     },
   ]);
 });
 
-test("a star that can't be read leaves the button out and still says what the save did", async () => {
+test("a star that can't be read leaves the button out and lets the tile go", async () => {
   const world = setup({ favorite: () => Promise.reject(new Error("closed")) });
   const tile = fakeTile();
   followRecognizeTile(tile, world.deps, recognizeTileNotice);
   await matched(world, tile, 1);
   await settle();
   assert.deepEqual(
-    tile.saved.map(({ line, favorite }) => ({ line, favorite })),
-    [{ line: "Added to Shazam", favorite: null }],
+    tile.resolved.map(({ favorite }) => favorite),
+    [null],
   );
   assert.equal(tile.calls.at(-1), "finished");
 });
 
-test("the notification says what the save said", async () => {
-  const world = setup({ save: async () => "Already in Shazam" });
-  const tile = fakeTile();
-  followRecognizeTile(tile, world.deps, recognizeTileNotice);
-  await matched(world, tile, 1);
-  await settle();
-  assert.equal(tile.saved[0]?.line, "Already in Shazam");
-});
-
-test("the tile lets go only after the save ends", async () => {
-  let finishSave!: (line: string) => void;
+test("Play joins the notification in the star's update, for a song the card can play", async () => {
+  const asked: RecognizeResult[] = [];
   const world = setup({
-    save: () => new Promise((resolve) => (finishSave = resolve)),
+    favorite: async () => ({ label: "Favorite", on: true }),
+    play: (result) => {
+      asked.push(result);
+      return "Play";
+    },
   });
   const tile = fakeTile();
   followRecognizeTile(tile, world.deps, recognizeTileNotice);
   await matched(world, tile, 1);
   await settle();
-  assert.equal(tile.calls.includes("finished"), false);
-  finishSave("Added to Shazam");
-  await settle();
-  assert.equal(tile.calls.at(-1), "finished");
+  assert.deepEqual(asked, [resolved().result]);
+  assert.deepEqual(tile.plays, ["Play"]);
+  assert.deepEqual(
+    tile.resolved.map(({ favorite }) => favorite),
+    [{ label: "Favorite", on: true }],
+  );
 });
 
-test("a save that fails says so, warns without the song, and lets the tile go", async () => {
-  const world = setup({ save: () => Promise.reject(new Error(`Disk full: ${SONG.title}`)) });
+test("a star that can't be read keeps Play", async () => {
+  const world = setup({
+    favorite: () => Promise.reject(new Error("closed")),
+    play: () => "Play",
+  });
   const tile = fakeTile();
   followRecognizeTile(tile, world.deps, recognizeTileNotice);
   await matched(world, tile, 1);
   await settle();
-  assert.equal(tile.saved[0]?.line, "Couldn't add to Shazam");
+  assert.deepEqual(tile.plays, ["Play"]);
+});
+
+test("the tile lets go only after the star is read", async () => {
+  let readStar!: (favorite: RecognizeTileFavorite | null) => void;
+  const world = setup({ favorite: () => new Promise((resolve) => (readStar = resolve)) });
+  const tile = fakeTile();
+  followRecognizeTile(tile, world.deps, recognizeTileNotice);
+  await matched(world, tile, 1);
+  await settle();
+  assert.equal(tile.calls.includes("finished"), false);
+  readStar(null);
+  await settle();
   assert.equal(tile.calls.at(-1), "finished");
-  assert.equal(world.logLevels.at(-1), "warn");
-  assert.equal(world.logs.join().includes(SONG.title), false);
 });
 
 test("the log line names the lookup and never the song", async () => {
@@ -422,7 +425,7 @@ test("the log line names the lookup and never the song", async () => {
     assert.equal(world.logs[0]!.includes(held), false);
 });
 
-test("a save that ends after a newer match leaves its notification alone", async () => {
+test("a lookup that ends after a newer match leaves its notification alone", async () => {
   const lookups: (() => void)[] = [];
   const world = setup({
     resolve: () => new Promise((resolve) => lookups.push(() => resolve(resolved()))),
@@ -433,15 +436,13 @@ test("a save that ends after a newer match leaves its notification alone", async
   await matched(world, tile, 2, { ...SONG, title: "Le Freak" });
   lookups.shift()!();
   await settle();
-  assert.equal(world.saves.length, 1);
-  assert.deepEqual(tile.saved, []);
+  assert.deepEqual(tile.resolved, []);
   lookups.shift()!();
   await settle();
-  assert.equal(world.saves.length, 2);
-  assert.equal(tile.saved.length, 1);
+  assert.equal(tile.resolved.length, 1);
 });
 
-test("a session cancelled while listening saves nothing", async () => {
+test("a session cancelled while listening updates no notification", async () => {
   const world = setup();
   const tile = fakeTile();
   followRecognizeTile(tile, world.deps, recognizeTileNotice);
@@ -449,27 +450,10 @@ test("a session cancelled while listening saves nothing", async () => {
   await settle();
   tile.cancel(1);
   await settle();
-  assert.deepEqual(world.saves, []);
-  assert.deepEqual(tile.saved, []);
+  assert.deepEqual(tile.resolved, []);
 });
 
-test("a session from the card saves nothing on its own", async () => {
-  const world = setup();
-  const run = startRecognizeSession(
-    world.deps,
-    "microphone",
-    () => undefined,
-    () => undefined,
-  );
-  await settle();
-  await world.hear(4);
-  await world.answer({ kind: "match", song: SONG });
-  await run.done;
-  await settle();
-  assert.deepEqual(world.saves, []);
-});
-
-test("a tap before the lookup ends gets its answer, with no second search or save", async () => {
+test("a tap before the lookup ends gets its answer, with no second search", async () => {
   let settleLookup!: () => void;
   let searches = 0;
   const world = setup({
@@ -487,10 +471,9 @@ test("a tap before the lookup ends gets its answer, with no second search or sav
   assert.deepEqual(await shown, resolved().result);
   await settle();
   assert.equal(searches, 1);
-  assert.equal(world.saves.length, 1);
 });
 
-test("a tap that arrives after the save, on what it kept before, still gets the answer", async () => {
+test("a tap that arrives after the lookup, on what it kept before, still gets the answer", async () => {
   const world = setup();
   const tile = fakeTile();
   const following = followRecognizeTile(tile, world.deps, recognizeTileNotice);
@@ -498,10 +481,9 @@ test("a tap that arrives after the save, on what it kept before, still gets the 
   await settle();
   const shown = await following.result(readRecognizeMatch(writeRecognizeMatch(SONG))!);
   assert.deepEqual(shown, resolved().result);
-  assert.equal(world.saves.length, 1);
 });
 
-test("a tap on a settled match reads the Library as it is now, and saves nothing", async () => {
+test("a tap on a settled match reads the Library as it is now", async () => {
   const track = {
     id: 9,
     title: SONG.title,
@@ -519,7 +501,6 @@ test("a tap on a settled match reads the Library as it is now, and saves nothing
   });
   const shown = await following.result(readRecognizeMatch(kept)!);
   assert.equal(shown.kind === "library" ? shown.track : null, track);
-  assert.deepEqual(world.saves, []);
 });
 
 test("a Library that can't be read still shows a kept match", async () => {
@@ -701,4 +682,113 @@ test("a card session counts until its last lookup ends", async () => {
   endSecond();
   await settle();
   assert.deepEqual(reports, [true, false]);
+});
+
+/** The card the Listening notification's tap opens, following a tile session. */
+const fakeCard = () => {
+  const card = {
+    shown: [] as string[],
+    closed: 0,
+    show: (state: { kind: string }) => void card.shown.push(state.kind),
+    close: () => void card.closed++,
+  };
+  return card;
+};
+
+test("the card follows the tile's session: what it heard counts, and the result shows on the card only", async () => {
+  const world = setup();
+  const tile = fakeTile();
+  const following = followRecognizeTile(tile, world.deps, recognizeTileNotice);
+  tile.tap(1);
+  await settle();
+  await world.hear(3);
+  const card = fakeCard();
+  const handover = following.follow(1, card);
+  assert.equal(handover.kind, "follow");
+  assert.equal(handover.kind === "follow" && handover.card.kind, "listening");
+  await world.hear(4);
+  await world.answer({ kind: "match", song: SONG });
+  await settle();
+  assert.deepEqual(world.native.sources, ["microphone"]);
+  assert.deepEqual(card.shown, ["resolving", "resolved"]);
+  assert.deepEqual(tile.calls, ["ended 1", "finished"]);
+  assert.deepEqual(tile.resolved, []);
+});
+
+test("Cancel on the card that follows a tile session ends it with no notification", async () => {
+  const world = setup();
+  const tile = fakeTile();
+  const following = followRecognizeTile(tile, world.deps, recognizeTileNotice);
+  tile.tap(1);
+  await settle();
+  const card = fakeCard();
+  const handover = following.follow(1, card);
+  assert.equal(handover.kind, "follow");
+  if (handover.kind === "follow") handover.run.cancel();
+  await settle();
+  assert.deepEqual(tile.calls, ["ended 1", "finished"]);
+  assert.deepEqual(card.shown, []);
+  assert.equal(card.closed, 0);
+});
+
+test("the tile or its notification cancelling a followed session closes the card", async () => {
+  const world = setup();
+  const tile = fakeTile();
+  const following = followRecognizeTile(tile, world.deps, recognizeTileNotice);
+  tile.tap(1);
+  await settle();
+  const card = fakeCard();
+  following.follow(1, card);
+  tile.cancel(1);
+  await settle();
+  assert.equal(card.closed, 1);
+  assert.deepEqual(tile.calls, ["ended 1", "finished"]);
+});
+
+test("a session that ended before the card opened shows its end rather than listening again", async () => {
+  const world = setup();
+  const tile = fakeTile();
+  const following = followRecognizeTile(tile, world.deps, recognizeTileNotice);
+  tile.tap(1);
+  await settle();
+  await world.hear(4);
+  await world.answer({ kind: "noMatch" });
+  await world.hear(8);
+  await world.answer({ kind: "noMatch" });
+  world.tick(80);
+  await settle();
+  const handover = following.follow(1, fakeCard());
+  assert.equal(handover.kind, "show");
+  assert.equal(handover.kind === "show" && handover.card.kind, "ended");
+  assert.deepEqual(world.native.sources, ["microphone"]);
+});
+
+test("a cancelled or unknown session opens no card", async () => {
+  const world = setup();
+  const tile = fakeTile();
+  const following = followRecognizeTile(tile, world.deps, recognizeTileNotice);
+  tile.tap(1);
+  await settle();
+  tile.cancel(1);
+  await settle();
+  assert.equal(following.opens(1), false);
+  assert.equal(following.opens(7), false);
+  assert.equal(following.follow(1, fakeCard()).kind, "none");
+  assert.equal(following.follow(7, fakeCard()).kind, "none");
+});
+
+test("a session still listening, or one that ended, opens the card", async () => {
+  const world = setup();
+  const tile = fakeTile();
+  const following = followRecognizeTile(tile, world.deps, recognizeTileNotice);
+  tile.tap(1);
+  await settle();
+  assert.equal(following.opens(1), true);
+  await world.hear(4);
+  await world.answer({ kind: "noMatch" });
+  await world.hear(8);
+  await world.answer({ kind: "noMatch" });
+  world.tick(80);
+  await settle();
+  assert.equal(following.opens(1), true);
 });

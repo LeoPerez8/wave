@@ -559,9 +559,9 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
   },
   "recognize/resolveRecognitionSave.ts#resolveRecognitionSave": {
     howOften:
-      "Once per streamed match saved: Add to Playlist or Add to Shazam on the card, or the tile's automatic save. Never while listening.",
+      "Once per streamed match saved: Add to Playlist on the card or the Genius result menu. Never while listening.",
     reason:
-      "Both paths recheck Library identity at save time, so a download completed during recognition is saved as the Library track and not as a stream.",
+      "It rechecks Library identity at save time, so a download completed during recognition is saved as the Library track and not as a stream.",
     capabilities: ["ytmusic/libraryFinder.ts#currentLibraryFinder"],
   },
   "recognize/startRecognizeTile.ts#startRecognizeTile": {
@@ -596,6 +596,13 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
       "Once per completed song swipe or Magic Queue slot tap in Now Playing; finder reads are shared per Library version.",
     reason:
       "Explicit song menus, completed swipes and the Magic Queue slot's tap on a streamed playing song resolve Library identity for their action.",
+    capabilities: ["ytmusic/libraryFinder.ts#currentLibraryFinder"],
+  },
+  "ytmusic/YtSongActions.tsx#runYtSongAction": {
+    howOften:
+      "Once per tap on a song entry of Recognize's result card or a Genius result's menu (#1845); finder reads are shared per Library version.",
+    reason:
+      "Those entries run a streamed song's menu entry as the menu does, so they resolve its Library identity at tap time, as the menu's own taps do.",
     capabilities: ["ytmusic/libraryFinder.ts#currentLibraryFinder"],
   },
   "ytmusic/YtSongActions.tsx#ytSongMenuOnce": {

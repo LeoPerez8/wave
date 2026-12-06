@@ -3479,6 +3479,7 @@ export { recognizeEntryAction } from "./recognizeEntry.ts";
 export {
   readRecognizeMatch,
   recognizeMatchResult,
+  recognizeTileHandover,
   recognizeTileNotice,
   writeRecognizeMatch,
 } from "./recognizeTile.ts";
@@ -3500,7 +3501,10 @@ export type {
 export {
   resolveRecognizedSong,
   recognizeResultActions,
+  recognizeSearchQuery,
+  recognizeResultActionLabels,
   recognizeTileFavorite,
+  recognizeTilePlay,
   geniusLyricsResultActions,
   geniusLyricsResultActionLabels,
   recognizePlaylistSong,
@@ -3516,7 +3520,6 @@ export type {
   RecognizeTrack,
   GeniusLyricsResultAction,
 } from "./recognition.ts";
-export { SHAZAM_PLAYLIST_SETTING, planShazamAdd } from "./shazamPlaylist.ts";
 export { bounceDemoSwipe, sampleSwipeActions } from "./motionSample.ts";
 export type { BounceDemoSwipe } from "./motionSample.ts";
 export {

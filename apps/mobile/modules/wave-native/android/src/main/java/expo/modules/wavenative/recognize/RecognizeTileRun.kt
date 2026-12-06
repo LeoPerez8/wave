@@ -31,6 +31,9 @@ class RecognizeTileRun {
 
   val listening: Boolean @Synchronized get() = current != 0
 
+  /** The latest tap, listening or not: the session the Listening notification is about. */
+  val latest: Int @Synchronized get() = last
+
   // Native decides before JS exists on cold start, because the tap must launch an activity.
   fun tap(microphone: Boolean, notifications: Boolean): RecognizeTileTap = when {
     listening -> RecognizeTileTap.CANCEL

@@ -1,12 +1,14 @@
 package expo.modules.wavenative.recognize
 
 import android.app.Notification
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.drawable.Icon
+import android.net.Uri
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -19,7 +21,7 @@ import expo.modules.wavenative.player.JsRuntime
 /**
  * Keeps a tile session alive without Wave's screen. In the foreground, with the
  * microphone type, while it listens: "Listening…" with Cancel, and the right to the
- * microphone. Then only started, so JS finishes the song's lookup. It holds the JS
+ * microphone; a tap on it opens the card, which follows the session. Then only started, so JS finishes the song's lookup. It holds the JS
  * runtime throughout (headless on a cold start), and JS opens the capture through
  * `RecognizeModule`. RecognizeTileActivity starts it, for a tap and for a failure
  * notification's action.
@@ -52,7 +54,11 @@ class RecognizeListeningService : Service() {
       stopSelf()
       return START_NOT_STICKY
     }
-    if (!run.listening) run.request(intent?.getBooleanExtra(EXTRA_MICROPHONE, false) == true)
+    if (!run.listening) {
+      run.request(intent?.getBooleanExtra(EXTRA_MICROPHONE, false) == true)
+      // Its tap now names the new session.
+      getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification(this))
+    }
     JsRuntime.ensureStarted(this, RUNTIME_OWNER)
     return START_NOT_STICKY
   }
@@ -77,7 +83,16 @@ class RecognizeListeningService : Service() {
     private const val LOG_TAG = "WaveRecognize"
 
 
-    fun notification(context: Context): Notification {
+    /** Opens Wave's card on tap [tap]'s session (`RecognizeInbox`), over the current screen. */
+    private fun follow(context: Context, tap: Int): PendingIntent {
+      val intent = recognizeIntent(context).setAction(RecognizeInbox.SESSION_ACTION)
+        .setData(Uri.parse("wave-recognize://session/$tap"))
+        .putExtra(RecognizeInbox.SESSION_EXTRA, tap)
+      return PendingIntent.getActivity(context, NOTIFICATION, intent,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    }
+
+    fun notification(context: Context, tap: Int = RecognizeTileRun.shared.latest): Notification {
       val cancel = PendingIntent.getService(
         context,
         0,
@@ -88,6 +103,7 @@ class RecognizeListeningService : Service() {
         .setSmallIcon(R.drawable.wave_notification)
         .setContentTitle(NativeText.get("listening"))
         .setOngoing(true)
+        .apply { if (tap != 0) setContentIntent(follow(context, tap)) }
         .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
         .addAction(
           Notification.Action.Builder(Icon.createWithResource(context, R.drawable.wave_notification), NativeText.get("cancel"), cancel)

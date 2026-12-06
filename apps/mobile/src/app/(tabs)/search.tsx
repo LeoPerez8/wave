@@ -356,7 +356,8 @@ export default function SearchScreen() {
     },
     [submitLyrics],
   );
-  // Opened with a query (an unavailable playlist entry's Search): it searches for it.
+  // Opened with a query (an unavailable playlist entry's Search, Recognize's Search in Wave):
+  // it searches for it.
   useSearchRequests(pickRecent);
   const showAll = useCallback(
     (kind: SearchKind) => setExpansion((current) => showAllOf(current, kind)),

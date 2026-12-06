@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createElement } from "react";
+import { createElement, useEffect, useState } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
 import { reactCompilerBuilds, stubModule } from "../perf/reactCompilerBuilds.ts";
@@ -124,6 +124,33 @@ for (const [build, { useYtMusicSection, useYtMusicSongsSection }] of Object.entr
     } finally {
       await act(() => renderer?.unmount());
       setOnline(true);
+    }
+  });
+
+  test(`${build}: Search opened with a query asks for it alone, not the query before it`, async () => {
+    asked.length = 0;
+    setOnline(true);
+    const handles: { setQuery?: (query: string) => void } = {};
+    function View() {
+      const [query, setQuery] = useState("daft");
+      useYtMusicSection(query, true);
+      useEffect(() => {
+        handles.setQuery = setQuery;
+      }, []);
+      return createElement("view");
+    }
+
+    let renderer: ReactTestRenderer | undefined;
+    try {
+      await act(async () => {
+        renderer = create(createElement(View));
+      });
+      // Recognize's Search in Wave lands its query before typing's pause ends.
+      await act(async () => handles.setQuery?.("around the world"));
+      await pause();
+      assert.equal(asked.length, 1);
+    } finally {
+      await act(() => renderer?.unmount());
     }
   });
 

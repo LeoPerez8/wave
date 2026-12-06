@@ -1,6 +1,5 @@
 import { ICON } from "@wave/core";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
-import IconMicrophone from "@tabler/icons-react-native/IconMicrophone";
 import IconSearch from "@tabler/icons-react-native/IconSearch";
 import IconX from "@tabler/icons-react-native/IconX";
 import { type ComponentRef, type Ref, useState } from "react";
@@ -8,6 +7,7 @@ import { StyleSheet, TextInput, View } from "react-native";
 
 import { CELL, grid } from "@/catalog/grid";
 import { IconButton } from "@/components/IconButton";
+import { RecognizeIcon } from "@/components/RecognizeIcon";
 import { textStyle } from "@/components/textVariants";
 import { useThemeColor } from "@/theme/useThemeColor";
 
@@ -118,7 +118,7 @@ export function SearchField({
           ) : (
             onRecognize !== undefined && (
               <IconButton
-                icon={IconMicrophone}
+                icon={RecognizeIcon}
                 label={strings.playbackText.recognizeSong}
                 onPress={onRecognize}
                 tone="secondary"

@@ -1,5 +1,5 @@
 /**
- * Recognize (docs/spec.md › Recognize): Search's microphone button opens this card, already
+ * Recognize (docs/spec.md › Recognize): Search's Recognize button opens this card, already
  * listening. Main runs the session; the card shows it, captures only the session main names
  * and runs the result's buttons through `window.wave.recognize`.
  */
@@ -23,11 +23,14 @@ import { songActionToast } from "./songActionToast.ts";
 import { text } from "./text.ts";
 import "./recognize.css";
 
-/** The result card's entries, in Core's order; the rest are the card's own buttons. */
+/**
+ * The result's entries the desktop runs, in Core's order; it drops the others Core offers
+ * (Magic Queue, Go to Artist, Related, Release Date, Share, Search in Wave, the star).
+ */
 const ENTRIES: ReadonlySet<RecognizeCardAction> = new Set<RecognizeCardAction>([
   "play",
   "playNext",
-  "addToShazam",
+  "addToQueue",
   "addToPlaylist",
   "goToAlbum",
   "download",
@@ -35,10 +38,21 @@ const ENTRIES: ReadonlySet<RecognizeCardAction> = new Set<RecognizeCardAction>([
   "cancelDownload",
 ]);
 
+/** The card's own buttons. */
+const BUTTONS: ReadonlySet<RecognizeCardAction> = new Set<RecognizeCardAction>([
+  "cancel",
+  "done",
+  "close",
+  "tryAgain",
+  "openSettings",
+  "useMicrophone",
+  "listenAgain",
+]);
+
 const RUN: ReadonlySet<string> = new Set<RecognizeRunAction>([
   "play",
   "playNext",
-  "addToShazam",
+  "addToQueue",
   "addToPlaylist",
   "download",
   "cancelDownload",
@@ -49,11 +63,10 @@ const RUN: ReadonlySet<string> = new Set<RecognizeRunAction>([
 /** What a failed button says. */
 const failure = (action: RecognizeRunAction): string => {
   switch (action) {
-    case "addToShazam":
-      return text.playbackText.couldntAddToShazam;
     case "play":
       return text.playbackText.couldntPlayTheSong;
     case "playNext":
+    case "addToQueue":
       return text.playbackText.couldntQueueTheSong;
     default:
       return text.desktopLibrary.actionFailed;
@@ -63,8 +76,6 @@ const failure = (action: RecognizeRunAction): string => {
 /** The toast a button's result shows, if any. */
 const toastOf = (result: RecognizeRunResult): string | null => {
   switch (result.kind) {
-    case "shazam":
-      return result.message;
     case "queued":
     case "playlist":
       return songActionToast(result, true, "menu", result.kind === "queued" ? result.count : 1);
@@ -202,7 +213,7 @@ export function Recognize({
   const shown = view?.card;
   const resolved = shown !== undefined && shown.actions.includes("listenAgain") && shown.cover;
   const entries = shown?.actions.filter((action) => ENTRIES.has(action)) ?? [];
-  const buttons = shown?.actions.filter((action) => !ENTRIES.has(action)) ?? ["cancel"];
+  const buttons = shown?.actions.filter((action) => BUTTONS.has(action)) ?? ["cancel"];
   return (
     <>
       <div className="dialog-backdrop" onClick={close}>

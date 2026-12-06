@@ -141,7 +141,6 @@ import {
 } from "@wave/client/db/recommendationPages";
 import { catalogPruneDue, djMoodFeaturesSteps } from "@wave/core";
 import type {
-  AppLanguage,
   FavoriteEntry,
   KeptSongs,
   QueueWrite,
@@ -382,7 +381,6 @@ import {
 import {
   addToPlaylist,
   createPlaylist,
-  addToShazam,
   deletePlaylist,
   movePlaylistItem,
   removePlaylistItems,
@@ -1099,12 +1097,6 @@ export class LibraryStore extends Context.Service<
       name: string,
       songs: readonly PlaylistSong[],
     ) => Effect.Effect<PlaylistAddResult, LibraryStoreError>;
-    /** Saves a Recognize result at the top of the playlist remembered by sync id. */
-    readonly addToShazam: (
-      rememberedId: string | null,
-      song: PlaylistSong,
-      language: AppLanguage,
-    ) => Effect.Effect<ReturnType<typeof addToShazam>, LibraryStoreError>;
     readonly renamePlaylist: (id: number, name: string) => Effect.Effect<void, LibraryStoreError>;
     readonly deletePlaylist: (id: number) => Effect.Effect<void, LibraryStoreError>;
     /**
@@ -2575,11 +2567,6 @@ const make = Effect.gen(function* () {
 
     addToPlaylist: (id, songs) =>
       writeAttempt("add to the playlist", () => addToPlaylist(db, id, songs, Date.now())),
-
-    addToShazam: (rememberedId, song, language) =>
-      writeAttempt("add to Shazam", () =>
-        addToShazam(db, rememberedId, song, Date.now(), language),
-      ),
 
     movePlaylistItem: (playlistId, itemId, toIndex) =>
       writeAttempt("reorder the playlist", () =>

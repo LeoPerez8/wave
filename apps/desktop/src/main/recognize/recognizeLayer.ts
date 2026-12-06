@@ -4,11 +4,10 @@
  */
 import { Database } from "@wave/client";
 import type { LibraryDatabase } from "@wave/client/db/database";
-import { addToPlaylist, addToShazam } from "@wave/client/db/playlists";
+import { addToPlaylist } from "@wave/client/db/playlists";
 import { trackQuery } from "@wave/client/db/tracks";
 import { resolveRecognition } from "@wave/client/resolveRecognition";
 import {
-  SHAZAM_PLAYLIST_SETTING,
   recognizeCardView,
   recognizePlaylistSong,
   ytTrackId,
@@ -35,7 +34,6 @@ import { Downloads } from "../downloads/downloadsLayer.ts";
 import { Kotlin } from "../kotlin/kotlin.ts";
 import type { KotlinEvent, KotlinMethod } from "../kotlin/protocol.ts";
 import { Playback } from "../playback/playback.ts";
-import { keepPreference, syncedPreference } from "../sync/desktopSync.ts";
 import {
   runStreamedAction,
   streamedLibraryFacts,
@@ -194,6 +192,8 @@ export const recognizeLayer = (options: RecognizeOptions) =>
               ytMusic: yt.enabled(),
               status: facts?.status ?? null,
               inLibrary: facts?.inLibrary ?? false,
+              // Go to Album opens the Library album the song has; it shows no Go to Artist.
+              album: result?.kind === "library" && result.track.albumId != null,
               denied:
                 options.openPrivacySettings === null ? ["tryAgain"] : ["openSettings", "tryAgain"],
             },
@@ -233,35 +233,17 @@ export const recognizeLayer = (options: RecognizeOptions) =>
             else throw new Error("The song has nothing to play");
             return { kind: "done" };
           case "playNext":
+          case "addToQueue":
             if (result.kind === "library") {
-              await playback.dispatch({ type: "playNext", trackIds: [String(result.track.id)] });
+              await playback.dispatch({ type: action, trackIds: [String(result.track.id)] });
               return { kind: "queued", count: 1 };
             }
             if (result.kind !== "stream") throw new Error("The song has nothing to play");
             return (await runStreamedAction(
               streamPorts(),
               result.song,
-              "playNext",
+              action,
             )) as RecognizeRunResult;
-          case "addToShazam": {
-            const saved = addToShazam(
-              db,
-              syncedPreference(db, SHAZAM_PLAYLIST_SETTING),
-              playlistSong(db, result),
-              Date.now(),
-              options.language(),
-            );
-            keepPreference(db, SHAZAM_PLAYLIST_SETTING, saved.syncId);
-            // The playlist and the setting naming it go up with the next sync, as any edit does.
-            playback.refresh();
-            // The desktop's playlists list the Library's songs: a streamed one comes into it.
-            if (result.kind === "stream") {
-              const facts = downloadFacts(result.song);
-              if (!facts.inLibrary && facts.status === null)
-                await runStreamedAction(streamPorts(), result.song, "download");
-            }
-            return { kind: "shazam", message: saved.toast };
-          }
           case "addToPlaylist": {
             if (playlistId === undefined) throw new Error("No playlist to add to");
             refuseCollaborative(db, playlistId);

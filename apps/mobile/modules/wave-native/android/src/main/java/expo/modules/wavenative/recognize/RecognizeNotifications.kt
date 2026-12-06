@@ -32,6 +32,8 @@ object RecognizeNotifications {
   private const val COVER_TIMEOUT_MS = 5_000
   /** The kept match a match notification is about, so its star button's answer finds it. */
   private const val KEPT_EXTRA = "expo.modules.wavenative.recognize.KEPT"
+  /** Marks the star button among the match notification's actions, so its answer swaps it alone. */
+  private const val STAR_EXTRA = "expo.modules.wavenative.recognize.STAR"
 
   private val main = Handler(Looper.getMainLooper())
   private var latestMatch = 0
@@ -45,6 +47,19 @@ object RecognizeNotifications {
     )
     return LISTENING_CHANNEL
   }
+
+  /**
+   * PlaybackService's foreground notification from a Play tap until the song plays and the media
+   * notification replaces it. Shown at once, so leaving the foreground always takes it away.
+   */
+  fun startingPlayback(context: Context): Notification =
+    Notification.Builder(context, listeningChannel(context))
+      .setSmallIcon(R.drawable.wave_notification)
+      .setContentTitle(NativeText.get("startingPlayback"))
+      .setCategory(Notification.CATEGORY_SERVICE)
+      .setOngoing(true)
+      .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+      .build()
 
   /** Whether a result would reach the user. A channel not made yet will be made open. */
   fun resultsShown(context: Context): Boolean {
@@ -80,23 +95,29 @@ object RecognizeNotifications {
   }
 
   /**
-   * Updating the same builder keeps a late cover from restoring the old tap or save line. The
-   * star button ([favoriteLabel], none when null) joins in the same silent update.
+   * The match resolved to [kept], which a tap now opens; its Play button ([playLabel]) and star
+   * button ([favoriteLabel]), each none when null, join in the same silent update. Updating the
+   * same builder keeps a late cover from restoring the old tap.
    */
-  fun saved(context: Context, line: String, kept: String, favoriteLabel: String?, favoriteOn: Boolean) {
+  fun resolved(context: Context, kept: String, favoriteLabel: String?, favoriteOn: Boolean, playLabel: String?) {
     main.post {
       val manager = context.getSystemService(NotificationManager::class.java)
       val builder = matchBuilder ?: return@post
       if (manager.activeNotifications.none { it.id == MATCH }) return@post
-      builder.setSubText(line).setContentIntent(openMatch(context, kept, latestMatch)).keep(kept)
-      builder.setActions(*listOfNotNull(favoriteLabel?.let { favorite(context, kept, it, favoriteOn) }).toTypedArray())
+      builder.setContentIntent(openMatch(context, kept, latestMatch)).keep(kept)
+      builder.setActions(
+        *listOfNotNull(
+          playLabel?.let { play(context, kept, it) },
+          favoriteLabel?.let { favorite(context, kept, it, favoriteOn) },
+        ).toTypedArray(),
+      )
       manager.notify(MATCH, builder.build())
     }
   }
 
   /**
    * The star button's tap on [kept] is done: it now reads [label], or stays as it was when
-   * null. Only while the match notification still shows that match; after Wave's process
+   * null; the Play button stays. Only while the match notification still shows that match; after Wave's process
    * went, the notification itself gives back its builder.
    */
   fun favorited(context: Context, kept: String, label: String?, on: Boolean) {
@@ -107,7 +128,8 @@ object RecognizeNotifications {
       val shown = manager.activeNotifications.firstOrNull { it.id == MATCH } ?: return@post
       if (shown.notification.extras.getString(KEPT_EXTRA) != kept) return@post
       val builder = matchBuilder ?: Notification.Builder.recoverBuilder(app, shown.notification).also { matchBuilder = it }
-      builder.setActions(favorite(app, kept, label, on))
+      val others = shown.notification.actions.orEmpty().filterNot { it.extras.getBoolean(STAR_EXTRA) }
+      builder.setActions(*others.toTypedArray(), favorite(app, kept, label, on))
       manager.notify(MATCH, builder.build())
     }
   }
@@ -123,7 +145,16 @@ object RecognizeNotifications {
       RecognizeFavoriteService.tap(context, kept, on, latestMatch),
     )
       .setAuthenticationRequired(true)
+      .addExtras(Bundle().apply { putBoolean(STAR_EXTRA, true) })
       .build()
+
+  /** Plays without opening Wave (through PlaybackService), from the lock screen too. */
+  private fun play(context: Context, kept: String, label: String): Notification.Action =
+    Notification.Action.Builder(
+      Icon.createWithResource(context, R.drawable.wave_notification),
+      label,
+      RecognizeFavoriteService.play(context, kept, latestMatch),
+    ).build()
 
   private fun openMatch(context: Context, kept: String, generation: Int): PendingIntent {
     val intent = recognizeIntent(context).setAction(RecognizeInbox.MATCH_ACTION)

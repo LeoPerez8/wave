@@ -74,8 +74,6 @@ export interface ActionItem {
    * owns it, or is another member.
    */
   readonly collaboration?: "owner" | "member" | undefined;
-  /** The Shazam playlist Recognize saves into: it can't be made collaborative. */
-  readonly shazam?: boolean | undefined;
   /**
    * A YT Music song checked beside the Library's (Search, a playlist's
    * entry…): streamed, not a file. It joins the queue and playlists, can be
@@ -473,7 +471,7 @@ export const itemActions = <A extends LibraryArtistRef = LibraryArtistRef>(
       // Shared as a playlist on another service, from its menu alone (#483): Spotify always can.
       entries.push({ action: "share" });
       if (collaboration !== undefined) entries.push(...collaborationEntries(collaboration));
-      else if (only?.shazam !== true) entries.push({ action: "makeCollaborative" });
+      else entries.push({ action: "makeCollaborative" });
     }
   }
   // Looks up online what the songs lack and writes it into their files; it

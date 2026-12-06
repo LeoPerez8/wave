@@ -39,6 +39,10 @@ describe("syncsPreference", () => {
     assert.equal(syncsPreference("settings.tapAnimationMs"), false);
   });
 
+  test("the retired Shazam playlist id stays on the phone instead of syncing", () => {
+    assert.equal(syncsPreference("settings.shazamPlaylistId"), false);
+  });
+
   test("other preferences keep syncing, including keys from a newer Wave", () => {
     for (const key of ["settings.bounceAmount", "settings.longPressDelayMs", "settings.future"]) {
       assert.equal(syncsPreference(key), true);

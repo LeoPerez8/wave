@@ -38,4 +38,5 @@ export const nativeEn = {
   tapToOpen: "Tap to open it",
   noInternet: "No internet",
   slowConnection: "Slow connection",
+  startingPlayback: "Starting playback…",
 };

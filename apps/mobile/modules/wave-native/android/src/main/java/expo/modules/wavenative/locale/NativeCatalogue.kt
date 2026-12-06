@@ -42,6 +42,7 @@ object NativeCatalogue {
     "tapToOpen" to "Tap to open it",
     "noInternet" to "No internet",
     "slowConnection" to "Slow connection",
+    "startingPlayback" to "Starting playback…",
   )
   val pt = mapOf(
     "recognize" to "Reconhecer música",
@@ -83,5 +84,6 @@ object NativeCatalogue {
     "tapToOpen" to "Toque para abrir",
     "noInternet" to "Sem internet",
     "slowConnection" to "Conexão lenta",
+    "startingPlayback" to "Iniciando a reprodução…",
   )
 }

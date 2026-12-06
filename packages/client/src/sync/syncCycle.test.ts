@@ -36,7 +36,6 @@ import {
 } from "../db/followSuggestionDismissals.ts";
 import {
   addToPlaylist,
-  addToShazam,
   createPlaylist,
   deletePlaylist,
   linkPlaylistEntries,
@@ -989,52 +988,31 @@ describe("syncCycle", () => {
     assert.equal((await a.sync()).pulled.dislikes, false);
   });
 
-  test("the synced Shazam id fills the same playlist on a second phone with different local ids", async () => {
+  test("a Shazam playlist id pulled from an older phone is ignored and never goes back up", async () => {
     const service = testSyncService();
-    const a = await phone(service);
-    const b = await phone(service);
-    createPlaylist(b.db, "On this phone", [], b.now());
-    const saved = addToShazam(
-      a.db,
-      null,
-      { source: "library", trackId: a.track("Airbag") },
-      a.now(),
+    await service.request(
+      "POST",
+      "/v1/push",
+      JSON.stringify({
+        preferences: [
+          {
+            id: "settings.shazamPlaylistId",
+            value: "older-shazam",
+            changedAt: 9_000,
+            phoneId: "older-wave",
+            deleted: false,
+          },
+        ],
+      }),
     );
-    a.setPreference("settings.shazamPlaylistId", saved.syncId);
-    await a.sync();
-    await b.sync();
-    assert.equal(b.stored.get("settings.shazamPlaylistId"), saved.syncId);
-    const target = selectPlaylists(b.db).find((playlist) => playlist.name === "Shazam")!;
-    assert.notEqual(target.id, saved.playlistId);
-    renamePlaylist(b.db, target.id, "Recognized songs", b.now());
-    const added = addToShazam(
-      b.db,
-      b.stored.get("settings.shazamPlaylistId") ?? null,
-      { source: "library", trackId: b.track("Lucky") },
-      b.now(),
-    );
-    assert.equal(added.syncId, saved.syncId);
-    await b.sync();
-    await a.sync();
-    const expected = [
-      { name: "On this phone", songs: [] },
-      { name: "Recognized songs", songs: ["Lucky", "Airbag"] },
-    ];
-    assert.deepEqual(
-      playlistTitles(a.db).toSorted((x, y) => x.name.localeCompare(y.name)),
-      expected,
-    );
-    assert.deepEqual(
-      playlistTitles(b.db).toSorted((x, y) => x.name.localeCompare(y.name)),
-      expected,
-    );
-    const duplicate = addToShazam(
-      b.db,
-      saved.syncId,
-      { source: "library", trackId: b.track("Airbag") },
-      b.now(),
-    );
-    assert.equal(duplicate.toast, "Already in Shazam");
+    const a = await phone(service, []);
+    a.setPreference("settings.shazamPlaylistId", "kept-here");
+
+    const result = await a.sync();
+
+    assert.equal(a.stored.get("settings.shazamPlaylistId"), "kept-here");
+    assert.deepEqual(result.pulled.preferences, []);
+    assert.equal(result.pushed, 0);
   });
 
   test("signing in on a phone with its own Library loses nothing from either side", async () => {

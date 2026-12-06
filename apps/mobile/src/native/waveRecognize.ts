@@ -14,11 +14,13 @@ type WaveRecognizeEvents = {
   /** A tile or launcher shortcut asks the foreground UI to open Recognize. */
   onRecognizeMatchRequested: () => void;
   onRecognizeRequested: () => void;
+  /** A tap on the tile's Listening notification is waiting for `takeSessionRequest`. */
+  onRecognizeSessionRequested: () => void;
   /** A tile tap is waiting for `takeTileRequest`. */
   onRecognizeTileRequested: () => void;
   /** The tile or its notification cancelled tap [tap]'s session. */
   onRecognizeTileCancelled: (event: { tap: number }) => void;
-  /** A tap on the match notification's star is waiting for `takeTileFavorite`. */
+  /** A tap on the match notification's star or Play is waiting for `takeTileFavorite`. */
   onRecognizeTileFavorite: () => void;
 };
 
@@ -32,6 +34,8 @@ declare class WaveRecognizeModule extends NativeModule<WaveRecognizeEvents> {
   stop(session: number): void;
   takeRequest(): boolean;
   takeMatchRequest(): string | null;
+  /** The tile tap whose session the Listening notification's tap names; null for none. */
+  takeSessionRequest(): number | null;
   /** The tile's capture, not ending with Wave's screen. */
   startDetached(source: RecognizeSource, request: number): Promise<number>;
   takeTileRequest(): { tap: number; microphone: boolean } | null;
@@ -40,13 +44,16 @@ declare class WaveRecognizeModule extends NativeModule<WaveRecognizeEvents> {
   tileFinished(): void;
   notifyTileMatch(title: string, text: string, coverUrl: string | null, match: string | null): void;
   /** [favoriteLabel]: the star button, null for none; [favoriteOn]: the star its tap asks for. */
-  tileMatchSaved(
-    line: string,
+  tileMatchResolved(match: string, favoriteLabel: string | null, favoriteOn: boolean): void;
+  /** `tileMatchResolved` with the Play button ([playLabel], null for none); null in an APK from before it. */
+  tileMatchButtons?(
     match: string,
-    favoriteLabel?: string | null,
-    favoriteOn?: boolean,
+    favoriteLabel: string | null,
+    favoriteOn: boolean,
+    playLabel: string | null,
   ): void;
-  takeTileFavorite(): { tap: number; match: string; on: boolean } | null;
+  /** [play]: a tap on Play rather than the star; absent in an APK from before it. */
+  takeTileFavorite(): { tap: number; match: string; on: boolean; play?: boolean } | null;
   /** Tap [tap] is answered; [label] null leaves the button as it is. */
   tileFavoriteDone(tap: number, match: string, label: string | null, on: boolean): void;
   /** [microphone]: the action is Use Microphone rather than Try Again. */
@@ -92,7 +99,7 @@ export const recognizeNative: RecognizeNative | null =
         },
       };
 
-/** The match notification's star button; null in an APK from before it. */
+/** The match notification's star and Play buttons; null in an APK from before the star. */
 export const recognizeTileFavorites: RecognizeTileFavoriteNative | null =
   WaveRecognize === null || typeof WaveRecognize.takeTileFavorite !== "function"
     ? null
@@ -130,16 +137,20 @@ export const recognizeTile: (RecognizeTileNative & { readonly capture: Recognize
         },
         listeningEnded: (tap) => WaveRecognize.tileListeningEnded(tap),
         finished: () => WaveRecognize.tileFinished(),
-        matchSaved: (line, match, favorite) => {
-          // An APK from before the star button takes the line and the match only.
-          if (recognizeTileFavorites === null) WaveRecognize.tileMatchSaved(line, match);
-          else
-            WaveRecognize.tileMatchSaved(
-              line,
+        matchResolved: (match, favorite, play) => {
+          if (typeof WaveRecognize.tileMatchButtons === "function") {
+            WaveRecognize.tileMatchButtons(
               match,
               favorite?.label ?? null,
               favorite?.on ?? true,
+              play,
             );
+            return;
+          }
+          // An older APK has no Play button, and one older still only knows the save update:
+          // its notification keeps the match as heard.
+          if (typeof WaveRecognize.tileMatchResolved !== "function") return;
+          WaveRecognize.tileMatchResolved(match, favorite?.label ?? null, favorite?.on ?? true);
         },
         notify: (notice) => {
           if (notice.kind === "match") {
@@ -167,6 +178,18 @@ export const recognizeMatches =
         take: () => WaveRecognize.takeMatchRequest(),
         subscribe: (listener: () => void) => {
           const subscription = WaveRecognize.addListener("onRecognizeMatchRequested", listener);
+          return () => subscription.remove();
+        },
+      };
+
+/** Null in an APK whose Listening notification opens nothing. */
+export const recognizeSessions =
+  WaveRecognize === null || typeof WaveRecognize.takeSessionRequest !== "function"
+    ? null
+    : {
+        take: () => WaveRecognize.takeSessionRequest(),
+        subscribe: (listener: () => void) => {
+          const subscription = WaveRecognize.addListener("onRecognizeSessionRequested", listener);
           return () => subscription.remove();
         },
       };
