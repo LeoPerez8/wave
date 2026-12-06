@@ -387,8 +387,8 @@ function ArtistContent({
   );
   // The artist's songs YouTube Music added that the page has shown keep their rows this visit.
   const holding = useHeldSongs();
-  // Asked once Online is picked on the page's toggle, or on its own when opened integrated
-  // (from a streamed song's artist); nothing shows until the page is read.
+  // Asked on its own while the page may go online (`useYtOnlineAllowed`); nothing shows until
+  // the page is read.
   const yt = useYtArtistSection(
     detail.artist.name,
     detail.artist.id,
@@ -580,7 +580,6 @@ function ArtistContent({
         mixed={loaded ? pageSongs : undefined}
         context={context}
         sortControl={<SongSortButton kind="artist" />}
-        toggle={loaded ? yt.toggle : null}
       />
     </>
   ) : (
@@ -592,7 +591,6 @@ function ArtistContent({
         songs={loaded ? songs : undefined}
         mixed={loaded ? pageSongs : undefined}
         context={context}
-        toggle={loaded ? yt.toggle : null}
       />
       <ArtistShows name={detail.artist.name} />
       {loaded && <ArtistStatsBlock artistId={detail.artist.id} songs={detail.songs} />}
@@ -660,17 +658,15 @@ function ArtistContent({
 
 /**
  * An artist: their albums, the albums they appear on (each shelf one row of
- * covers that scrolls sideways), their songs and, while YT Music is on, a
- * Library | Online toggle after Play and Shuffle (asked only once Online is
- * picked): then the releases and every song YouTube Music has of theirs that
- * the Library lacks join the albums and songs, and Play, Shuffle and taps
- * play the mixed list; Library hides them again. After the songs come Fans
+ * covers that scrolls sideways) and their songs. While YT Music is on and the
+ * page may go online (`useYtOnlineAllowed`), the releases and every song
+ * YouTube Music has of theirs that the Library lacks join the albums and
+ * songs by themselves, and Play, Shuffle and taps play the mixed list;
+ * otherwise the page shows the Library alone. After the songs come Fans
  * might also like and About, from the artist's YouTube Music page, found by
  * name once and kept (`useArtistKeptPage`); with no page kept there is neither.
  * Find in artist, over the
- * page, narrows the songs shown (the shelves, the head and those two step aside). Opened integrated
- * (`openArtist`'s `integrated`, from a streamed song's artist), it opens with
- * Online selected and asks on its own. Opened
+ * page, narrows the songs shown (the shelves, the head and those two step aside). Opened
  * from a list that knows the artist, the head is there on the first frame and
  * the rest follows once read.
  */
@@ -681,9 +677,9 @@ export default function ArtistScreen() {
 /**
  * An artist's Songs screen, which their page's See more opens on the same
  * stack (`openArtistSongs`): the artist's name over "Songs · 42", Play,
- * Shuffle, the sort, the Library | Online toggle and every song in the sort
- * chosen for artists, with Find in artist and selection. The sort and the
- * toggle are the page's own (`artistVisit`).
+ * Shuffle, the sort and every song in the sort chosen for artists, with Find
+ * in artist and selection. It shares the page's sort and online read
+ * (`artistVisit`).
  */
 export function ArtistSongsScreen() {
   return <ArtistScreenOf view="songs" />;

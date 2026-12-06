@@ -1,7 +1,7 @@
 /**
- * The Library | Online toggle at the top of an album page, an artist page
- * (in the Play and Shuffle row) and Search (at the end of the search field's
- * row). Online merges in what YouTube Music has; Library goes back to the
+ * The computer's Library | Online toggle on an album page, an artist page and
+ * Search, and the phone's rule for going online in their place (the phone has
+ * no toggle: `ytOnlineAllowed`, Use mobile data for YT Music). Online merges in what YouTube Music has; Library goes back to the
  * Library's own content, hiding it with no new request. What each place does
  * with a pick is its own (`stepYtSection`, `ytArtistSectionView`,
  * `ytLibraryAlbumView`); this holds what they share.
@@ -43,8 +43,40 @@ export const searchOnlineAlways = (
   { onMobileData }: { readonly onMobileData: boolean },
 ): boolean => preference === "always" || (preference === "wifi" && !onMobileData);
 
+/**
+ * Use mobile data for YT Music, the phone's switch in Settings › Accounts ›
+ * YT Music (on, the default, keeps nothing): whether Search, the album and
+ * artist pages' YT Music sections and the release-date lookup go online off
+ * Wi-Fi. It's kept where Search online was (`SEARCH_ONLINE_SETTING`), so the
+ * old choice reads as the switch: Always search online on, Always search on
+ * Wi-Fi and Only on demand off. Only on demand, the old default, kept
+ * nothing, so it can't be told from a phone that never chose and reads as
+ * the new default.
+ */
+export const readYtMobileData = (stored: string | null): boolean =>
+  stored !== "off" && stored !== "wifi" && stored !== "onDemand";
+
+/** What keeps [on] on the phone (`readYtMobileData`); off reads as Only on demand to `readSearchOnline`. */
+export const writeYtMobileData = (on: boolean): string | null => (on ? null : "off");
+
+/** Whether YT Music goes online on its own: off mobile data always, on it only with [mobileData] on. */
+export const ytOnlineAllowed = (
+  mobileData: boolean,
+  { onMobileData }: { readonly onMobileData: boolean },
+): boolean => !onMobileData || mobileData;
+
+/** Why Search shows nothing online while YT Music is on: no connection, or mobile data off for it. */
+export type YtOnlineBlock = "offline" | "mobileData";
+
+/** What keeps Search from asking YT Music now, or null when nothing does (`ytOnlineAllowed`). */
+export const ytOnlineBlock = (
+  mobileData: boolean,
+  network: { readonly online: boolean; readonly onMobileData: boolean },
+): YtOnlineBlock | null =>
+  !network.online ? "offline" : ytOnlineAllowed(mobileData, network) ? null : "mobileData";
+
 /** Whether the process may look up Library and playlist release dates automatically. */
 export const releaseBackgroundAllowed = (
-  preference: SearchOnline,
+  mobileData: boolean,
   network: { readonly onMobileData: boolean; readonly ytMusic: boolean },
-): boolean => network.ytMusic && searchOnlineAlways(preference, network);
+): boolean => network.ytMusic && ytOnlineAllowed(mobileData, network);

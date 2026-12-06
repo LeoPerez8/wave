@@ -24,6 +24,7 @@ import type {
   YtArtistAlbum,
   YtArtistCandidate,
   YtCommunityPlaylist,
+  YtOnlineBlock,
   YtSearchTop,
   YtSectionNote,
   YtSectionView,
@@ -506,13 +507,27 @@ export const noLibraryResultsRow = (query: string, language: AppLanguage = "en")
 const ytNotes = (language: AppLanguage): Readonly<Record<YtSectionNote, string>> => ({
   noMatches: catalogueOf(language).playbackText.nothingOnlineMatches,
   allInLibrary: catalogueOf(language).playbackText.everythingFoundOnlineIsAlreadyInYourLibrary,
-  offline: catalogueOf(language).playbackText.youreOfflineTapOnlineToTryAgainWhenYoureBackOnline,
-  failed: catalogueOf(language).playbackText.couldntSearchOnlineTapOnlineToTryAgain,
+  offline: catalogueOf(language).playbackText.youreOfflineSoOnlyYourLibraryShows,
+  failed: catalogueOf(language).playbackText.couldntSearchOnline,
 });
 
 /** Online's quiet line, if it has one. */
 const ytNoteRows = (view: YtSectionView<NativeYtSong>, language: AppLanguage): ResultRow[] =>
   view.note === null ? [] : [{ type: "note", key: "note:yt", text: ytNotes(language)[view.note] }];
+
+/** Why nothing online shows (Core's `ytOnlineBlock`): one quiet line at the end, if any. */
+export const ytBlockRows = (
+  block: YtOnlineBlock | null,
+  language: AppLanguage = "en",
+): ResultRow[] => {
+  if (block === null) return [];
+  const { playbackText } = catalogueOf(language);
+  const text =
+    block === "offline"
+      ? playbackText.youreOfflineSoOnlyYourLibraryShows
+      : playbackText.mobileDataIsOffForYtMusic;
+  return [{ type: "note", key: "note:ytBlock", text }];
+};
 
 /**
  * What follows the Library's results for Online: skeleton rows while the

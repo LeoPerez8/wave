@@ -221,8 +221,9 @@ export const settingsPtBr: typeof settingsEn = {
   useYTMusic: "Usar YT Music",
   searchAlsoFindsSongsOnYouTubeMusic:
     "Buscar também encontra músicas no YouTube Music e envia o que você digita ao YouTube. Nada da sua Biblioteca é enviado. Desativado, o Wave não faz solicitações ao YT Music.",
-  alwaysSearchOnlineOpensAlbumsAndArtists:
-    "Buscar sempre online abre álbuns e artistas com Online selecionado e busca online enquanto você digita. Buscar sempre no Wi-Fi faz isso apenas fora dos dados móveis. Só quando solicitado espera um toque em Online. As duas primeiras também buscam datas de lançamento para músicas da Biblioteca e músicas do YT Music em playlists. Mantenha Biblioteca | Online pressionado para alterar essa opção ali.",
+  useMobileDataForYtMusic: "Usar dados móveis no YT Music",
+  useMobileDataForYtMusicNote:
+    "No Wi-Fi, Buscar e as páginas de álbuns e artistas também procuram no YouTube Music, e o Wave busca datas de lançamento para músicas da Biblioteca e músicas do YT Music em playlists. Ativado, fazem isso também nos dados móveis.",
   findingReleaseDates: (done: number, total: number): string =>
     `Buscando datas de lançamento: ${formatNumber("pt-BR", done)} de ${formatNumber("pt-BR", total)}`,
   clearArtistPhotos: "Limpar fotos de artistas?",
@@ -246,7 +247,6 @@ export const settingsPtBr: typeof settingsEn = {
     "O Spotify encerrou sua sessão. Inicie sessão novamente para usar sua conta.",
   signingOutForgetsThisAccountOnThis: "Finalizar sessão esquece esta conta neste telefone.",
   alwaysSearchOnline: "Buscar sempre online",
-  alwaysSearchOnWiFi: "Buscar sempre no Wi-Fi",
   onlyOnDemand: "Só quando solicitado",
   searchOnline: "Buscar online",
   cancel: "Cancelar",

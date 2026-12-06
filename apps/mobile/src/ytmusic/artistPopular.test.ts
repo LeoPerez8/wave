@@ -209,7 +209,7 @@ test("a full allowance waits for its expiry without spending a request; Always o
   t.mock.timers.tick(SEARCH_WINDOW_MS);
   await flush();
   assert.equal(requests, 0, "an automatic Wi-Fi read must not follow the phone onto mobile data");
-  reader.pick("online");
+  reader.update({ ...context, settled: true, always: true, pick: "online" });
   await flush();
   assert.equal(requests, 1, "explicit Online has the toggle's on-demand consent on mobile data");
   reader.close();
@@ -343,7 +343,7 @@ test("real-store opening keeps local order offline, then saves one fake-YT answe
     reader.update({ ...context, settled: true, pick: "library" });
     await flush();
     assert.deepEqual(fakeYT.calls, []);
-    reader.pick("online");
+    reader.update({ ...context, settled: true, pick: "online" });
     reader.retry();
     await flush();
     assert.deepEqual(fakeYT.calls, [`search:${detail.artist.name}`, "artist"]);
@@ -485,8 +485,8 @@ test("a failed read is not repeated by rerenders, toggles or artist reuse; anoth
   await flush();
   assert.equal(requests, 1);
   reader.update({ ...context, settled: true });
-  reader.pick("library");
-  reader.pick("online");
+  reader.update({ ...context, settled: true, pick: "library" });
+  reader.update({ ...context, settled: true, pick: "online" });
   await flush();
   assert.equal(requests, 1);
   reader.open("Portishead");
@@ -561,7 +561,7 @@ test("canceling a fake-YT page interrupts the actual fetch/save workflow before 
     await flush();
     assert.equal(searches, 1);
     assert.equal(pages, 1);
-    reader.pick("library");
+    reader.update({ ...context, settled: true, pick: "library" });
     await flush();
     assert.equal(pageSignal?.aborted, true);
     release();

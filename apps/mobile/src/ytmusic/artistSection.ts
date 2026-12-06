@@ -21,7 +21,6 @@ import {
   type YtArtistSectionView,
   type YtArtistShelf,
   type YtArtistSongsRead,
-  type YtPick,
 } from "@wave/core";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
@@ -35,7 +34,6 @@ import {
   useSyncExternalStore,
 } from "react";
 
-import type { LineToggle } from "@/catalog/PlayShuffle";
 import { LibraryStore } from "@/library/LibraryStore";
 import { type AlbumRow, type SongRow } from "@wave/client";
 import { useSettledOnce } from "@/lib/screenTiming";
@@ -44,7 +42,7 @@ import { isScreenSettled } from "@/lib/timing";
 import { appRuntime } from "@/library/runtime";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import { online } from "@/native/waveNative";
-import { searchOnlineAlwaysNow, useSearchOnlineAlways } from "@/settings/searchOnline";
+import { useYtOnlineAllowed, ytOnlineAllowedNow } from "@/settings/ytMobileData";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 
 import { artistOpeningRequest, fetchArtistAnswer } from "@wave/client/ytArtistFetch";
@@ -53,7 +51,6 @@ import { createArtistOpeningRead } from "./artistOpeningRead";
 import { createArtistVisits, type VisitHold } from "./artistVisit";
 import { searchAllowanceSnapshot, withSearchTurn } from "./searchAllowance";
 import { libraryFinderForRows, useLoadedLibraryFinder, type FindInLibrary } from "./libraryFinder";
-import { useLineToggle } from "./OnlineToggle";
 import { YtMusic, YtMusicError } from "./YtMusic";
 import { keepYtArtist, keptYtArtist, ytArtistSectionStart } from "./knownYtArtists";
 
@@ -301,8 +298,6 @@ export interface YtArtistSectionShown {
    * Library albums open integrated too.
    */
   readonly integrated: boolean;
-  /** The page's Library | Online toggle, or null when it has none (YT Music off…). */
-  readonly toggle: LineToggle | null;
   /**
    * The header's album and song counts from the Library's [local] ones: with
    * Online and a match standing, what the page draws (Core's `ytArtistCounts`).
@@ -321,15 +316,13 @@ export interface YtArtistSectionShown {
 }
 
 /**
- * The YT Music section of [name]'s artist page and its Library | Online
- * toggle. It reads what was saved and hides with YT Music off (Core's
- * `stepYtArtistSection`). It asks YouTube Music only once Online is selected
- * with nothing standing for the artist: picked, or the page opened integrated
- * ([openedIntegrated], from a streamed song's artist) or with Search online
- * set to Always (Core's `ytArtistSectionAsks`); after a failure, picking
- * Online asks again. A long press on the toggle opens the Search online
- * card (`openSearchOnlineChoices`). Library
- * hides what YouTube Music added, with no request. Popular uses that same saved
+ * The YT Music section of [name]'s artist page. It reads what was saved and
+ * hides with YT Music off (Core's `stepYtArtistSection`). With nothing
+ * standing for the artist, it asks YouTube Music on its own while the page
+ * may go online (`useYtOnlineAllowed`: Wi-Fi, or mobile data with Use mobile
+ * data for YT Music on), opened integrated ([openedIntegrated], from a
+ * streamed song's artist) or not (Core's `ytArtistSectionAsks`, as Search
+ * online's Always did); otherwise the page shows the Library alone. Popular uses that same saved
  * answer and never starts a separate request. [artistId] and the page's
  * Library [albums] tell which of the artist's releases the Library already
  * has. The songs the page [held] in place this visit stay among the
@@ -343,11 +336,13 @@ export const useYtArtistSection = (
   held: HeldSongs<NativeYtSong>,
   contentReady: boolean,
 ): YtArtistSectionShown => {
-  const always = useSearchOnlineAlways();
-  const { state, enabled, openedAt, show, find, select, asking, pick } = useDeferredArtistSection(
+  const always = useYtOnlineAllowed();
+  // Opened from a streamed song or not, it goes online only where it may.
+  const integratedOpening = openedIntegrated && always;
+  const { state, enabled, openedAt, find, asking } = useDeferredArtistSection(
     name,
     contentReady,
-    openedIntegrated,
+    integratedOpening,
     always,
   );
   const popular = artistPopularSongs(state);
@@ -362,9 +357,9 @@ export const useYtArtistSection = (
       name,
       enabled,
       now: openedAt,
-      integrated: openedIntegrated,
+      integrated: integratedOpening,
       always,
-      pick,
+      pick: null,
       inLibrary: inLibraryUnlessHeld(held, (song) => find === null || find(song) !== null),
     });
     // The toggle and local rows never wait for the finder. Online rows and counts do.
@@ -373,25 +368,21 @@ export const useYtArtistSection = (
       (section.note === null || section.note === "allInLibrary" || section.note === "noSongs")
       ? { ...section, songs: [], note: "loading" as const }
       : section;
-  }, [find, state, name, enabled, openedAt, openedIntegrated, always, pick, held, connected]);
+  }, [find, state, name, enabled, openedAt, integratedOpening, always, held, connected]);
   const shelves = useMemo(
     () =>
       find === null
         ? []
-        : ytArtistShelves(state, { name, enabled, now: openedAt, libraryAlbum: findAlbum, pick }),
-    [find, state, name, enabled, openedAt, findAlbum, pick],
+        : ytArtistShelves(state, {
+            name,
+            enabled,
+            now: openedAt,
+            libraryAlbum: findAlbum,
+            pick: null,
+          }),
+    [find, state, name, enabled, openedAt, findAlbum],
   );
-  const integrated = ytArtistIntegrated(state, { name, enabled, now: openedAt, pick });
-  const retry = view?.retry === true;
-  const onPick = useCallback(
-    (next: YtPick) => {
-      select(next);
-      // Online after an ask that got no answer asks again.
-      if (next === "online" && retry) show();
-    },
-    [retry, show, select],
-  );
-  const toggle = useLineToggle(view?.toggle, onPick);
+  const integrated = ytArtistIntegrated(state, { name, enabled, now: openedAt, pick: null });
   // The Library's files of songs held in place count as the Library's, as the page draws them once.
   const counts = useCallback(
     (local: YtArtistCounts) =>
@@ -401,23 +392,23 @@ export const useYtArtistSection = (
             name,
             enabled,
             now: openedAt,
-            integrated: openedIntegrated,
+            integrated: integratedOpening,
             always,
-            pick,
+            pick: null,
             local,
             inLibrary: (song) => find(song) !== null,
             libraryRelease: (album) => findAlbum(album) !== null,
           }),
-    [find, state, name, enabled, openedAt, openedIntegrated, always, pick, findAlbum],
+    [find, state, name, enabled, openedAt, integratedOpening, always, findAlbum],
   );
   const saved = state.status === "reading" ? undefined : state.saved;
   const loading = state.status === "loading";
-  return { view, shelves, popular, integrated, toggle, counts, find, saved, asking, loading };
+  return { view, shelves, popular, integrated, counts, find, saved, asking, loading };
 };
 
 /**
- * Each Library artist's visit: their page and its Songs screen share one Online
- * read and one Library | Online pick (`artistVisit`). The read sees the visit
+ * Each Library artist's visit: their page and its Songs screen share one online
+ * read (`artistVisit`). The read sees the visit
  * while either screen is in sight.
  */
 const artistVisits = createArtistVisits<ReturnType<typeof createArtistOpeningRead<NativeYtSong>>>();
@@ -426,7 +417,7 @@ const artistVisits = createArtistVisits<ReturnType<typeof createArtistOpeningRea
  * Reviewed online boundary: wait for local content and screen settlement even
  * for Always/integrated openings and retries. A standing saved online page
  * needs the shared finder; Library mode and missing/partial/expired answers do not.
- * The artist page and its Songs screen share the read and the pick (`artistVisits`).
+ * The artist page and its Songs screen share the read (`artistVisits`).
  */
 const useDeferredArtistSection = (
   name: string,
@@ -462,15 +453,13 @@ const useDeferredArtistSection = (
           online,
           settled: () => visible() && isScreenSettled(),
           allowance: searchAllowanceSnapshot,
-          always: searchOnlineAlwaysNow,
+          always: ytOnlineAllowedNow,
         }),
       ),
     [artistKey],
   );
   const { reader } = visit;
   const snapshot = useSyncExternalStore(reader.subscribe, reader.snapshot);
-  // The toggle's segment picked on the page or its Songs screen this visit; null until one is.
-  const pick = useSyncExternalStore(visit.subscribe, visit.pick);
   const state = snapshot.key === artistKey ? snapshot.state : YT_ARTIST_SECTION_START;
   const openedAt = snapshot.openedAt;
   const hold = useRef<VisitHold | null>(null);
@@ -487,7 +476,7 @@ const useDeferredArtistSection = (
       release();
     };
   }, [visit, name]);
-  const context = { enabled, integrated, always, pick, settled, contentReady };
+  const context = { enabled, integrated, always, pick: null, settled, contentReady };
   useEffect(() => {
     if (hold.current !== null) visit.update(hold.current, context);
   });
@@ -503,9 +492,6 @@ const useDeferredArtistSection = (
     state,
     enabled,
     openedAt,
-    pick,
-    show: reader.retry,
-    select: visit.setPick,
     find: needsFinder ? loadedFind : null,
   };
 };
