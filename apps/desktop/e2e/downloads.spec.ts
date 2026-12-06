@@ -192,7 +192,9 @@ test("Play on a playlist of missing songs says so and offers to download them", 
   }
 });
 
-test("missing favorites queue at startup and when starred from Songs", async () => {
+// Favoriting never downloads (docs/spec-desktop.md): neither a missing song starred as Wave
+// starts nor one starred from Songs asks for a download; the owner's own Download still does.
+test("a missing favorite asks for no download, at startup or when starred from Songs", async () => {
   const data = mkdtempSync(join(tmpdir(), "wave-e2e-favorites-downloads-"));
   await Effect.runPromise(
     Effect.gen(function* () {
@@ -221,20 +223,23 @@ test("missing favorites queue at startup and when starred from Songs", async () 
         ),
       );
     await page.getByRole("button", { name: "Songs", exact: true }).click();
-    const row = page.getByRole("row", { name: /New Star/ });
-    await row.click({ button: "right" });
+    await page.getByRole("row", { name: /New Star/ }).click({ button: "right" });
     await page.getByRole("menuitem", { name: "Favorite", exact: true }).click();
     await page.getByRole("button", { name: "Favorites", exact: true }).click();
     await expect(page.getByRole("row", { name: /New Star/ })).toBeVisible();
-    await expect.poll(titles).toEqual(["Existing Star", "New Star"]);
-    await page.getByTestId("downloads-nav").click();
-    await expect(page.getByText("New Star", { exact: true })).toBeVisible();
-    await page.screenshot({ path: test.info().outputPath("starred-downloads.png") });
-
-    await page.getByRole("button", { name: "Favorites", exact: true }).click();
-    await row.click({ button: "right" });
-    await page.getByRole("menuitem", { name: "Remove from Favorites", exact: true }).click();
+    const existing = page.getByRole("row", { name: /Existing Star/ });
+    await expect(existing).toBeVisible();
+    expect(await titles()).toEqual([]);
+    // The owner's Download queues behind anything a star had asked for, so the list then holds
+    // only the song asked for.
+    await existing.click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Download", exact: true }).click();
     await expect.poll(titles).toEqual(["Existing Star"]);
+    await page.getByTestId("downloads-nav").click();
+    const list = page.getByTestId("downloads-page");
+    await expect(list.getByText("Existing Star", { exact: true })).toBeVisible();
+    await expect(list.getByText("New Star", { exact: true })).toHaveCount(0);
+    await page.screenshot({ path: test.info().outputPath("starred-downloads.png") });
   } finally {
     await app.close();
     rmSync(data, { recursive: true, force: true });

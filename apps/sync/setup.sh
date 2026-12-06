@@ -251,9 +251,9 @@ banner "Put Wave's sync service online"
 stage "Tools"
 say "Checking what the wizard needs on this machine."
 command -v curl >/dev/null 2>&1 || die "curl isn't installed."
-command -v node >/dev/null 2>&1 || die "Node isn't installed (Wave needs 22.18 or later)."
-node -e 'const [a,b]=process.versions.node.split(".").map(Number);process.exit(a>22||(a===22&&b>=18)?0:1)' ||
-  die "Node $(node --version) is too old: Wave needs 22.18 or later."
+command -v node >/dev/null 2>&1 || die "Node isn't installed (Wave needs 24 or later)."
+node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 24 ? 0 : 1)' ||
+  die "Node $(node --version) is too old: Wave needs 24 or later."
 ok "node $(node --version)"
 command -v pnpm >/dev/null 2>&1 || die "pnpm isn't installed (corepack enable, or npm i -g pnpm)."
 ok "pnpm $(pnpm --version)"

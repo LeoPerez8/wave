@@ -88,7 +88,7 @@ jobs:
 
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
-          node-version: 22
+          node-version-file: .node-version
           # Only node runs here; without this, setup-node looks for pnpm to cache.
           package-manager-cache: false
 
@@ -154,7 +154,7 @@ jobs:
       # For the report's step timings; the scan itself needs no Node.
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
-          node-version: 22
+          node-version-file: .node-version
           package-manager-cache: false
 
       - name: Scan for secrets
@@ -206,7 +206,7 @@ jobs:
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         if: env.IS_BUMP == 'true'
         with:
-          node-version: 22
+          node-version-file: .node-version
           package-manager-cache: false
 
       - name: Bump the version
@@ -257,7 +257,7 @@ jobs:
 
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
-          node-version: 22
+          node-version-file: .node-version
           package-manager-cache: false
 
       - name: Build the patch notes
@@ -314,7 +314,7 @@ jobs:
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         if: env.IS_SAME_REPO_PR == 'true'
         with:
-          node-version: 22
+          node-version-file: .node-version
           package-manager-cache: false
 
       - uses: ./.github/actions/pnpm-store
@@ -392,7 +392,7 @@ jobs:
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         if: env.PATCHED == 'true'
         with:
-          node-version: 22
+          node-version-file: .node-version
           package-manager-cache: false
 
       # The base's formatter: the root's tools alone, with no install scripts.
@@ -508,7 +508,7 @@ jobs:
 
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
-          node-version: 22
+          node-version-file: .node-version
           # The pnpm store is the workflows' own cache (.github/actions/pnpm-store).
           package-manager-cache: false
 
@@ -604,7 +604,7 @@ jobs:
 
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
-          node-version: 22
+          node-version-file: .node-version
           package-manager-cache: false
 
       - uses: ./.github/actions/pnpm-store
@@ -665,7 +665,7 @@ jobs:
 
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
-          node-version: 22
+          node-version-file: .node-version
           package-manager-cache: false
 
       - uses: ./.github/actions/pnpm-store

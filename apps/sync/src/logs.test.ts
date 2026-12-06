@@ -7,7 +7,11 @@ import { type Harness, fakeLogBucket, harness, requestAccountDeletion } from "./
 
 const GZIP = { "content-type": "application/gzip" };
 
-const upload = (service: Harness, session: string | undefined, body: Uint8Array): Promise<Response> =>
+const upload = (
+  service: Harness,
+  session: string | undefined,
+  body: Uint8Array,
+): Promise<Response> =>
   service.request("POST", "/v1/logs", {
     ...(session === undefined ? {} : { session }),
     body,
@@ -32,7 +36,9 @@ describe("POST /v1/logs", () => {
     const [key, stored] = [...service.logBucket.objects][0] ?? [];
     assert.match(
       key ?? "",
-      new RegExp(`^logs/${await accountId(service)}/2026-10-14/12-00-00\\.000-[0-9a-f]{8}\\.log\\.gz$`),
+      new RegExp(
+        `^logs/${await accountId(service)}/2026-10-14/12-00-00\\.000-[0-9a-f]{8}\\.log\\.gz$`,
+      ),
     );
     assert.deepEqual(stored?.bytes, new Uint8Array(body));
     assert.equal(stored?.contentType, "application/gzip");
