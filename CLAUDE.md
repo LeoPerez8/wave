@@ -73,6 +73,8 @@ Pick tickets whose blockers are closed.
 
 ## Agent runs
 
+- `pnpm test:affected` runs only the tests a change since `origin/main` can reach, in seconds for
+  most UI work; use it while working. `pnpm test` runs every package's tests at once, as CI does.
 - `scripts/check-guards.sh` runs the fast repo-wide checks; tests near a change miss what they catch.
   Enable its pre-commit hook once per clone with `git config core.hooksPath .githooks`.
 - Run `scripts/install-for.sh mobile` or `scripts/install-for.sh desktop` (or both) in a

@@ -62,7 +62,18 @@ describe("the split", () => {
   it("keeps only the shared jobs in ci.yml and calls one workflow per app", () => {
     assert.deepEqual(
       [...jobs["ci.yml"].keys()].toSorted(),
-      [...SHARED, "autofix", "autofix-apply", "desktop", "mobile", "report", "version"].toSorted(),
+      [
+        ...SHARED,
+        "autofix",
+        "autofix-apply",
+        "canvas",
+        "desktop",
+        "mobile",
+        "report",
+        "static",
+        "tests",
+        "version",
+      ].toSorted(),
     );
     assert.match(job("mobile"), /^ {4}uses: \.\/\.github\/workflows\/mobile\.yml$/m);
     assert.match(job("desktop"), /^ {4}uses: \.\/\.github\/workflows\/desktop\.yml$/m);
@@ -143,6 +154,27 @@ describe("the split", () => {
       "mobile",
       "secret-scan",
     ]);
+  });
+
+  it("makes Checks pass only when every job it stands for passed on the release source", () => {
+    assert.deepEqual(needsOf("checks").toSorted(), [
+      "canvas",
+      "changes",
+      "source",
+      "static",
+      "tests",
+      "version",
+    ]);
+    for (const name of ["static", "tests", "canvas"]) {
+      assert.ok(needsOf(name).includes("source"), `${name} doesn't wait`);
+      const checkout = stepsOf(name).find((step) => step.name === "actions/checkout")!;
+      assert.ok(checkout.text.includes(`ref: ${SOURCE}`), `${name} checks out another commit`);
+    }
+    for (const name of ["tests", "canvas"])
+      assert.match(job(name), /test "\$\(git rev-parse HEAD\)" = "\$SOURCE_SHA"/, name);
+    const verdict = step("checks", "Check every check passed");
+    for (const result of ["STATIC_RESULT", "TESTS_RESULT", "CANVAS_RESULT", "STATIC_SOURCE"])
+      assert.ok(verdict.includes(result), result);
   });
 });
 
