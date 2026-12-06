@@ -86,23 +86,56 @@ const sameGlass = (a: GlassSettings, b: GlassSettings): boolean =>
   a.blur === b.blur && a.refraction === b.refraction && a.tint === b.tint && a.rim === b.rim;
 
 /**
+ * A group of Appearance options a Look holds, as the Changed notice names it: Mode, Theme,
+ * Colour at the Top, Glass and Icon, in that order (`LOOK_GROUPS`).
+ */
+export type LookGroup = "mode" | "theme" | "pageGradient" | "glass" | "icon";
+
+/** The groups in the order the Changed notice names them. */
+export const LOOK_GROUPS: readonly LookGroup[] = ["mode", "theme", "pageGradient", "glass", "icon"];
+
+/** The groups the Look holds that the Appearance [current] holds differently, in `LOOK_GROUPS` order. */
+const differingGroups = (snapshot: LookSnapshot, current: StoredAppearance): LookGroup[] => {
+  const look = lookStoredSettings(snapshot);
+  const theme = readThemeChoice(current.theme);
+  const differs: Record<LookGroup, boolean> = {
+    mode:
+      look.appearance !== undefined &&
+      readAppearance(look.appearance) !== readAppearance(current.appearance),
+    theme:
+      look.theme !== undefined &&
+      !sameThemeChoice(pulledThemeChoice(look.theme ?? null, theme), theme),
+    pageGradient:
+      look.pageGradient !== undefined &&
+      readPageGradient(look.pageGradient) !== readPageGradient(current.pageGradient),
+    glass:
+      look.glass !== undefined &&
+      !sameGlass(readGlassSettings(look.glass), readGlassSettings(current.glass)),
+    icon: look.icon !== undefined && look.icon !== current.icon,
+  };
+  return LOOK_GROUPS.filter((group) => differs[group]);
+};
+
+/**
  * Whether the Appearance now is what applying the Look would give: every
  * option it holds as it is now. The options it doesn't hold don't count.
  */
-export const lookMatches = (snapshot: LookSnapshot, current: StoredAppearance): boolean => {
-  const look = lookStoredSettings(snapshot);
-  const theme = readThemeChoice(current.theme);
-  return (
-    (look.appearance === undefined ||
-      readAppearance(look.appearance) === readAppearance(current.appearance)) &&
-    (look.theme === undefined ||
-      sameThemeChoice(pulledThemeChoice(look.theme ?? null, theme), theme)) &&
-    (look.pageGradient === undefined ||
-      readPageGradient(look.pageGradient) === readPageGradient(current.pageGradient)) &&
-    (look.glass === undefined ||
-      sameGlass(readGlassSettings(look.glass), readGlassSettings(current.glass))) &&
-    (look.icon === undefined || look.icon === current.icon)
-  );
+export const lookMatches = (snapshot: LookSnapshot, current: StoredAppearance): boolean =>
+  differingGroups(snapshot, current).length === 0;
+
+/**
+ * What differs between a saved Look's snapshot and the snapshot of the Appearance [now], by
+ * group in `LOOK_GROUPS` order. A group the saved Look doesn't hold never differs.
+ */
+export const lookDifferences = (saved: LookSnapshot, now: LookSnapshot): readonly LookGroup[] => {
+  const stored = lookStoredSettings(now);
+  return differingGroups(saved, {
+    appearance: stored.appearance ?? null,
+    theme: stored.theme ?? null,
+    pageGradient: stored.pageGradient ?? null,
+    glass: stored.glass ?? null,
+    icon: stored.icon ?? null,
+  });
 };
 
 /**
@@ -143,6 +176,21 @@ export const checkLookName = (input: string): LookNameCheck => {
   if (name === "") return { ok: false, problem: "empty" };
   if ([...name].length > LOOK_NAME_MAX) return { ok: false, problem: "tooLong" };
   return { ok: true, name };
+};
+
+/**
+ * The name the Save sheet suggests: "Look N" (pt-BR "Visual N"), N one past how many Looks
+ * there are, counting on while a Look already has that name (ignoring case and the space
+ * around it).
+ */
+export const suggestedLookName = (
+  rows: readonly { readonly name: string }[],
+  { looks: text }: Catalogue = en,
+): string => {
+  const taken = new Set(rows.map((row) => row.name.trim().toLocaleLowerCase()));
+  let number = rows.length + 1;
+  while (taken.has(text.suggestedName(number).toLocaleLowerCase())) number += 1;
+  return text.suggestedName(number);
 };
 
 /** A saved Look, in the row shape the Wave account will sync. */
@@ -220,6 +268,39 @@ export const lookSaveOffer = (
       action: { label: text.update(look.name) },
       alternativeLabel: text.saveAsNew,
     },
+  };
+};
+
+/**
+ * The notice under Your Looks while this phone's applied Look of yours ([applied], one of [rows])
+ * no longer matches the Appearance (its card says Changed): its heading, the line naming what
+ * differs (`LOOK_GROUPS` order), Update's label, and for a published Look the footnote that
+ * Update changes it in Community Looks too. Null while there is none to show.
+ */
+export interface LookChangedNotice {
+  readonly look: LookRow;
+  readonly heading: string;
+  readonly differences: string;
+  readonly update: string;
+  readonly footnote: string | null;
+}
+
+export const lookChangedNotice = (
+  applied: string | null,
+  rows: readonly LookRow[],
+  current: StoredAppearance,
+  { looks: text }: Catalogue = en,
+): LookChangedNotice | null => {
+  const look = rows.find((row) => row.id === applied);
+  if (look === undefined) return null;
+  const groups = differingGroups(readLookSnapshot(look.snapshot), current);
+  if (groups.length === 0) return null;
+  return {
+    look,
+    heading: text.youChanged(look.name),
+    differences: text.differs(groups.map((group) => text.groups[group])),
+    update: text.update(look.name),
+    footnote: look.published ? text.alsoInCommunity : null,
   };
 };
 

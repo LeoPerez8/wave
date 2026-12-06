@@ -26,6 +26,9 @@ import {
   readLookGalleryPage,
   type LookRow,
   updatedLook,
+  suggestedLookName,
+  lookDifferences,
+  lookChangedNotice,
   lookSnapshot,
   lookStoredSettings,
   readAppearance,
@@ -529,5 +532,115 @@ describe("which applies of a community Look count", () => {
     assert.equal(isLookApplierId("a".repeat(65)), false);
     assert.equal(isLookApplierId("has space in it, too long"), false);
     assert.equal(isLookApplierId(42), false);
+  });
+});
+
+describe("the name the Save sheet suggests", () => {
+  const named = (...names: string[]): LookRow[] =>
+    names.map((name, index) => ({ ...day, id: `look-${index}`, name }));
+
+  test("is Look N, N one past how many Looks you have", () => {
+    assert.equal(suggestedLookName([]), "Look 1");
+    assert.equal(suggestedLookName(named("Night", "Mist", "Amber")), "Look 4");
+    assert.equal(suggestedLookName(named("Night", "Mist", "Amber"), pt), "Visual 4");
+  });
+
+  test("skips names in use, whatever their case or the space around them", () => {
+    assert.equal(suggestedLookName(named("Night", "look 3")), "Look 4");
+    assert.equal(suggestedLookName(named(" Look 2 ", "Look 3", "Look 4")), "Look 5");
+    assert.equal(suggestedLookName(named("Visual 2", "Visual 3"), pt), "Visual 4");
+  });
+});
+
+describe("what differs from a saved Look", () => {
+  const saved = lookSnapshot(tunedPhone);
+  const now = (changes: Partial<StoredAppearance>) => lookSnapshot({ ...tunedPhone, ...changes });
+
+  test("nothing, for the Appearance it was saved from", () => {
+    assert.deepEqual(lookDifferences(saved, now({})), []);
+  });
+
+  test("names each group that changed: Mode, Theme, Colour at the Top, Glass, then Icon", () => {
+    assert.deepEqual(
+      lookDifferences(
+        saved,
+        now({
+          icon: LAUNCHER_ICONS[0]!.id,
+          glass: writeGlassSettings({ blur: 12, refraction: 0, tint: 50, rim: 200 }),
+          pageGradient: "off",
+          theme: null,
+          appearance: "light",
+        }),
+      ),
+      ["mode", "theme", "pageGradient", "glass", "icon"],
+    );
+    assert.deepEqual(
+      lookDifferences(
+        saved,
+        now({ glass: writeGlassSettings({ blur: 48, refraction: 0, tint: 50, rim: 0 }) }),
+      ),
+      ["glass"],
+    );
+    assert.deepEqual(lookDifferences(saved, now({ appearance: "light", icon: null })), [
+      "mode",
+      "icon",
+    ]);
+  });
+
+  test("leaves out the groups the saved Look doesn't hold", () => {
+    const { glass: _glass, icon: _icon, ...older } = saved;
+    assert.deepEqual(lookDifferences(older, now({ glass: null, icon: null })), []);
+  });
+});
+
+describe("the Changed notice under Your Looks", () => {
+  const glassChanged: StoredAppearance = {
+    ...tunedPhone,
+    glass: writeGlassSettings({ blur: 12, refraction: 0, tint: 50, rim: 200 }),
+  };
+  const draft = { ...night, id: "draft", name: "Draft", published: false };
+
+  test("shows while this phone's applied Look of yours is Changed, naming what differs", () => {
+    const notice = lookChangedNotice("draft", [day, draft], glassChanged);
+    assert.ok(notice !== null);
+    assert.equal(notice.look.id, "draft");
+    assert.equal(notice.heading, "You changed Draft");
+    assert.equal(notice.differences, "Glass differs from the saved Look.");
+    assert.equal(notice.update, "Update Draft");
+    assert.equal(notice.footnote, null);
+  });
+
+  test("names several groups in order, in both languages", () => {
+    const changed = { ...glassChanged, appearance: "light", pageGradient: "off" };
+    assert.equal(
+      lookChangedNotice("draft", [draft], changed)?.differences,
+      "Mode, Colour at the Top and Glass differ from the saved Look.",
+    );
+    const ptBR = lookChangedNotice("draft", [draft], changed, pt);
+    assert.equal(ptBR?.heading, "Você mudou Draft");
+    assert.equal(ptBR?.differences, "Modo, cor no topo e vidro diferentes do salvo.");
+    assert.equal(ptBR?.update, "Atualizar Draft");
+    assert.equal(
+      lookChangedNotice("draft", [draft], glassChanged, pt)?.differences,
+      "Vidro diferente do salvo.",
+    );
+  });
+
+  test("a published Look's says Update changes it in Community Looks too", () => {
+    assert.equal(
+      lookChangedNotice("night", [night], glassChanged)?.footnote,
+      "Also updates it in Community Looks.",
+    );
+    assert.equal(
+      lookChangedNotice("night", [night], glassChanged, pt)?.footnote,
+      "Também atualiza nos visuais da comunidade.",
+    );
+  });
+
+  test("doesn't show while it matches, with nothing applied, or for a community Look", () => {
+    assert.equal(lookChangedNotice("night", [night], tunedPhone), null);
+    assert.equal(lookChangedNotice(null, [night], glassChanged), null);
+    assert.equal(lookChangedNotice("community:abc", [night], glassChanged), null);
+    assert.equal(lookChangedNotice("gone", [night], glassChanged), null);
   });
 });
