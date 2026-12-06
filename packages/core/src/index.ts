@@ -1005,9 +1005,15 @@ export {
 } from "./overlayOrigin.ts";
 export type { HighlightInput, NewCardInput, OriginCard, VeilRing } from "./overlayOrigin.ts";
 export { confirmSongDeletion, confirmSongRemoval, songDeletionFailure } from "./songDeletion.ts";
-export type { SongDeleteFailure, SongDeleteFailureReason } from "./songDeletion.ts";
-export { leavingSongEntry, songsLeaving } from "./songsLeaving.ts";
-export type { LeavingSong, LeavingTrack, SongsLeaving } from "./songsLeaving.ts";
+export type { SongDeleteFailure, SongDeleteFailureReason, SongsStay } from "./songDeletion.ts";
+export { keptStars, leavingSongEntry, songsLeaving } from "./songsLeaving.ts";
+export type {
+  KeptStars,
+  LeavingSong,
+  LeavingStar,
+  LeavingTrack,
+  SongsLeaving,
+} from "./songsLeaving.ts";
 export { artistArtwork, artistInitial } from "./artistImage.ts";
 export type { ArtistAlbumLink } from "./artistImage.ts";
 export { isRecent, RECENT_WINDOW_DAYS, recentWindowStart } from "./recentWindow.ts";

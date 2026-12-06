@@ -58,6 +58,48 @@ describe("confirmSongDeletion", () => {
       "The file is removed from your phone.",
     );
   });
+
+  test("a starred song is said to stay in Favorites, with its playlists when it's in one", () => {
+    assert.equal(
+      confirmSongDeletion([{ title: "Hey Jude" }], { inFavorites: true }).message,
+      "The file is removed from your phone.\nIt stays in your Favorites.",
+    );
+    assert.equal(
+      confirmSongDeletion([{ title: "A" }, { title: "B" }], {
+        signedIn: true,
+        inPlaylists: true,
+        inFavorites: true,
+      }).message,
+      "The files are removed from your phone, and the songs from your Wave account.\nThey stay in your Favorites and playlists.",
+    );
+    assert.equal(
+      confirmSongDeletion([{ title: "Hey Jude" }], { inFavorites: true }, pt).message,
+      "O arquivo é removido do seu celular.\nEla continua nos seus Favoritos.",
+    );
+    assert.equal(
+      confirmSongDeletion(
+        [{ title: "A" }, { title: "B" }],
+        { inPlaylists: true, inFavorites: true },
+        pt,
+      ).message,
+      "Os arquivos são removidos do seu celular.\nElas continuam nos seus Favoritos e nas suas playlists.",
+    );
+  });
+
+  test("never says a song leaves Favorites", () => {
+    for (const strings of [undefined, pt]) {
+      for (const signedIn of [false, true]) {
+        for (const titles of [["A"], ["A", "B"]]) {
+          const { message } = confirmSongDeletion(
+            titles.map((title) => ({ title })),
+            { signedIn },
+            strings,
+          );
+          assert.doesNotMatch(message, /Favorit/);
+        }
+      }
+    }
+  });
 });
 
 describe("confirmSongRemoval", () => {
@@ -77,6 +119,17 @@ describe("confirmSongRemoval", () => {
         "They leave your Wave account too. Your other phones lose them at their next sync, unless they have their files.",
       action: { label: "Remove", destructive: true },
     });
+  });
+
+  test("a starred song is said to stay in Favorites, on every phone", () => {
+    assert.equal(
+      confirmSongRemoval([{ title: "Hey Jude" }], { inFavorites: true }).message,
+      "It leaves your Wave account too. Your other phones lose it at their next sync, unless they have its file.\nIt stays in your Favorites.",
+    );
+    assert.equal(
+      confirmSongRemoval([{ title: "A" }, { title: "B" }], { inFavorites: true }, pt).message,
+      "Elas também saem da sua Conta Wave. Seus outros celulares as perdem na próxima sincronização, a menos que tenham os arquivos delas.\nElas continuam nos seus Favoritos.",
+    );
   });
 });
 
@@ -143,7 +196,7 @@ describe("in Portuguese", () => {
       message: "Os arquivos são removidos do seu celular, e as músicas, da sua Conta Wave.",
       action: { label: "Apagar", destructive: true },
     });
-    assert.deepEqual(confirmSongRemoval([{ title: "Hey Jude" }], pt), {
+    assert.deepEqual(confirmSongRemoval([{ title: "Hey Jude" }], {}, pt), {
       title: "Remover “Hey Jude” da sua Biblioteca?",
       message:
         "Ela também sai da sua Conta Wave. Seus outros celulares a perdem na próxima sincronização, a menos que tenham o arquivo dela.",
