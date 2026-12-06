@@ -592,6 +592,13 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
       "Explicit song menus, completed swipes and the Magic Queue slot's tap on a streamed playing song resolve Library identity for their action.",
     capabilities: ["ytmusic/libraryFinder.ts#currentLibraryFinder"],
   },
+  "ytmusic/YtSongActions.tsx#runYtSongAction": {
+    howOften:
+      "Once per tap on a song entry of Recognize's result card or a Genius result's menu (#1845); finder reads are shared per Library version.",
+    reason:
+      "Those entries run a streamed song's menu entry as the menu does, so they resolve its Library identity at tap time, as the menu's own taps do.",
+    capabilities: ["ytmusic/libraryFinder.ts#currentLibraryFinder"],
+  },
   "ytmusic/YtSongActions.tsx#ytSongMenuOnce": {
     howOften:
       "Once per explicit YT Music song menu open (#1643); finder reads are shared per Library version.",

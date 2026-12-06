@@ -75,7 +75,7 @@ const COVER = CELL * 9;
  * What isn't a menu row: the card's own buttons, Listen Again (a button under the rows) and the
  * star, which sits beside the title.
  */
-const NOT_ROWS = new Set<RecognizeCardAction>([
+const NOT_ROWS: ReadonlySet<RecognizeCardAction> = new Set<RecognizeCardAction>([
   "cancel",
   "done",
   "close",
