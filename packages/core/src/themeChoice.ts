@@ -1,12 +1,21 @@
 /**
  * Theme colours chosen in Settings: a background for each scheme, a primary
- * (accent) and a secondary (highlight), each from preset swatches. Every other
- * colour is derived from the background so contrast and spacing hold.
+ * (accent) and a secondary (highlight). Light, Primary and Secondary can save
+ * and apply custom colours; every other colour is derived so contrast holds.
  */
 
 import { en, type Catalogue } from "./catalogueEn.ts";
 import { readStoredRecord } from "./storedJson.ts";
-import { luminance, mix, parseHexColour, toOklch, withLuminance } from "./colour.ts";
+import {
+  hexToHsv,
+  hsvToHex,
+  luminance,
+  mix,
+  parseHexColour,
+  toOklch,
+  withLuminance,
+  type Hsv,
+} from "./colour.ts";
 import { contrastRatio } from "./palette.ts";
 import {
   CONTRAST_REQUIREMENTS,
@@ -57,25 +66,29 @@ export const THEME_SWATCHES: {
   readonly primary: readonly InkSwatch[];
   readonly secondary: readonly InkSwatch[];
 } = {
-  light: [
-    { id: "fog", label: en.settings.swatches.fog, colour: DEFAULT_THEME.light.background },
-    { id: "sand", label: en.settings.swatches.sand, colour: "#ede6da" },
-    { id: "sage", label: en.settings.swatches.sage, colour: "#e1eadc" },
-    { id: "blush", label: en.settings.swatches.blush, colour: "#f1e3e3" },
-    { id: "lilac", label: en.settings.swatches.lilac, colour: "#e6e3f1" },
-    { id: "paper", label: en.settings.swatches.paper, colour: "#f5f5f3" },
-  ],
-  dark: [
-    { id: "black", label: en.settings.swatches.black, colour: DEFAULT_THEME.dark.background },
-    { id: "slate", label: en.settings.swatches.slate, colour: NIGHT_SLATE.background },
-    { id: "graphite", label: en.settings.swatches.graphite, colour: "#141414" },
-    { id: "navy", label: en.settings.swatches.navy, colour: "#0a0f1f" },
-    { id: "forest", label: en.settings.swatches.forest, colour: "#0a130d" },
-    { id: "plum", label: en.settings.swatches.plum, colour: "#140c17" },
-  ],
+  light: [{ id: "fog", label: en.settings.swatches.fog, colour: DEFAULT_THEME.light.background }],
+  dark: [{ id: "black", label: en.settings.swatches.black, colour: DEFAULT_THEME.dark.background }],
   primary: [DEFAULT_INK],
   secondary: [DEFAULT_INK],
 };
+
+/** Light background presets retired when the row gained custom colours (#1776). */
+const FORMER_LIGHT_BACKGROUNDS: readonly BackgroundSwatch[] = [
+  { id: "sand", label: en.settings.swatches.sand, colour: "#ede6da" },
+  { id: "sage", label: en.settings.swatches.sage, colour: "#e1eadc" },
+  { id: "blush", label: en.settings.swatches.blush, colour: "#f1e3e3" },
+  { id: "lilac", label: en.settings.swatches.lilac, colour: "#e6e3f1" },
+  { id: "paper", label: en.settings.swatches.paper, colour: "#f5f5f3" },
+];
+
+/** Dark background presets retired when the row gained custom colours (#1777). */
+const FORMER_DARK_BACKGROUNDS: readonly BackgroundSwatch[] = [
+  { id: "slate", label: en.settings.swatches.slate, colour: NIGHT_SLATE.background },
+  { id: "graphite", label: en.settings.swatches.graphite, colour: "#141414" },
+  { id: "navy", label: en.settings.swatches.navy, colour: "#0a0f1f" },
+  { id: "forest", label: en.settings.swatches.forest, colour: "#0a130d" },
+  { id: "plum", label: en.settings.swatches.plum, colour: "#140c17" },
+];
 
 /**
  * The primary and secondary presets Settings offered before saved colours
@@ -117,15 +130,100 @@ export const FORMER_INK_SWATCHES: {
 /** A row of Settings › Theme. */
 export type ThemeGroup = "light" | "dark" | "primary" | "secondary";
 
-/** The rows that also take a custom colour. */
-export type InkGroup = "primary" | "secondary";
+/** The rows that take a custom colour. */
+export type InkGroup = ThemeGroup;
 
-/** The id a primary or secondary takes while its custom colour applies. */
+/** The id a custom-colour row takes while its colour applies. */
 export const CUSTOM_INK = "custom";
 
+/** The Light background picker's HSV limits; hue remains available around the ring. */
+export const LIGHT_BACKGROUND_PICKER_RANGE = {
+  minSaturation: 0.02,
+  maxSaturation: 0.12,
+  minValue: 0.92,
+  maxValue: 1,
+} as const;
+
+/** The Dark background picker's HSV limits; hue remains available around the ring. */
+export const DARK_BACKGROUND_PICKER_RANGE = {
+  minSaturation: 0,
+  maxSaturation: 0.72,
+  minValue: 0.04,
+  maxValue: 0.15,
+} as const;
+
+interface PickerRange {
+  readonly minSaturation: number;
+  readonly maxSaturation: number;
+  readonly minValue: number;
+  readonly maxValue: number;
+}
+
+/** Whether a colour lies in a picker range, allowing one 8-bit channel's rounding at each edge. */
+const inPickerRange = (hex: string, range: PickerRange): boolean => {
+  const colour = parseHexColour(hex);
+  if (colour === null) return false;
+  const { s, v } = hexToHsv(colour);
+  return (
+    s >= range.minSaturation - 0.005 &&
+    s <= range.maxSaturation + 0.005 &&
+    v >= range.minValue - 1 / 255 &&
+    v <= range.maxValue + 1 / 255
+  );
+};
+
+/** Whether a colour lies in the Light background picker's pale, lightly tinted range. */
+export const lightBackgroundColourAllowed = (hex: string): boolean =>
+  inPickerRange(hex, LIGHT_BACKGROUND_PICKER_RANGE);
+
+/** Whether a colour lies in the Dark background picker's deep, lightly tinted range. */
+export const darkBackgroundColourAllowed = (hex: string): boolean =>
+  inPickerRange(hex, DARK_BACKGROUND_PICKER_RANGE);
+
+export type BackgroundGroup = "light" | "dark";
+
+/** The range check of each background row's picker. */
+const BACKGROUND_ALLOWED: Readonly<Record<BackgroundGroup, (hex: string) => boolean>> = {
+  light: (hex) => lightBackgroundColourAllowed(hex),
+  dark: (hex) => darkBackgroundColourAllowed(hex),
+};
+
+const PICKER_RANGE: Readonly<
+  Record<
+    BackgroundGroup,
+    typeof LIGHT_BACKGROUND_PICKER_RANGE | typeof DARK_BACKGROUND_PICKER_RANGE
+  >
+> = {
+  light: LIGHT_BACKGROUND_PICKER_RANGE,
+  dark: DARK_BACKGROUND_PICKER_RANGE,
+};
+
+/** How many steps toward the range's middle a rounded colour may take to land inside it. */
+const PICKER_NUDGES = 20;
+
 /**
- * The chosen swatch id of each group, the custom primary and secondary
- * (`#rrggbb`, or null when none was picked), and each group's saved colours.
+ * The colour a background row's picker gives for `hsv`, `#rrggbb`: its hue,
+ * with saturation and brightness held to the row's range. Always a colour the
+ * row accepts, even where 8-bit rounding would step outside the range.
+ */
+export const backgroundPickerColour = (group: BackgroundGroup, hsv: Hsv): string => {
+  const { minSaturation, maxSaturation, minValue, maxValue } = PICKER_RANGE[group];
+  const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+  const s = clamp(hsv.s, minSaturation, maxSaturation);
+  const v = clamp(hsv.v, minValue, maxValue);
+  const midS = (minSaturation + maxSaturation) / 2;
+  const midV = (minValue + maxValue) / 2;
+  for (let step = 0; step <= PICKER_NUDGES; step++) {
+    const share = step / PICKER_NUDGES;
+    const hex = hsvToHex({ h: hsv.h, s: s + (midS - s) * share, v: v + (midV - v) * share });
+    if (BACKGROUND_ALLOWED[group](hex)) return hex;
+  }
+  return hsvToHex({ h: hsv.h, s: midS, v: midV });
+};
+
+/**
+ * The chosen swatch id of each group, the custom colours (`#rrggbb`, or null
+ * when none was picked), and each group's saved colours.
  * A custom colour is kept while Default or a saved colour is chosen, so its
  * swatch can be picked again. A saved colour applies as the custom colour,
  * which a Wave from before saved colours shows too, and the custom swatch's
@@ -140,10 +238,14 @@ export interface ThemeChoice {
   readonly secondary: string;
   readonly customPrimary: string | null;
   readonly customSecondary: string | null;
+  readonly customLight: string | null;
+  readonly customDark: string | null;
   /** Up to `MAX_SAVED_INKS` primaries, `#rrggbb`, in the order saved. */
   readonly savedPrimary: readonly string[];
   /** Up to `MAX_SAVED_INKS` secondaries, `#rrggbb`, in the order saved. */
   readonly savedSecondary: readonly string[];
+  readonly savedLight: readonly string[];
+  readonly savedDark: readonly string[];
   /**
    * The custom primary that isn't saved, kept for the custom swatch while a
    * saved colour applies (`customPrimary` holds that one); null otherwise.
@@ -151,21 +253,38 @@ export interface ThemeChoice {
   readonly unsavedPrimary: string | null;
   /** As `unsavedPrimary`, for the secondary. */
   readonly unsavedSecondary: string | null;
+  readonly unsavedLight: string | null;
+  readonly unsavedDark: string | null;
 }
 
-/** How many colours Primary and Secondary each keep. */
+/** How many colours each custom-colour row keeps. */
 export const MAX_SAVED_INKS = 4;
 
 const GROUPS: readonly ThemeGroup[] = ["light", "dark", "primary", "secondary"];
 
-/** Where each ink group keeps its custom colour. */
-const CUSTOM_FIELD = { primary: "customPrimary", secondary: "customSecondary" } as const;
+/** Where each custom-colour row keeps its custom colour. */
+const CUSTOM_FIELD = {
+  light: "customLight",
+  dark: "customDark",
+  primary: "customPrimary",
+  secondary: "customSecondary",
+} as const;
 
-/** Where each ink group keeps its saved colours. */
-const SAVED_FIELD = { primary: "savedPrimary", secondary: "savedSecondary" } as const;
+/** Where each custom-colour row keeps its saved colours. */
+const SAVED_FIELD = {
+  light: "savedLight",
+  dark: "savedDark",
+  primary: "savedPrimary",
+  secondary: "savedSecondary",
+} as const;
 
-/** Where each ink group keeps its custom colour while a saved one applies. */
-const UNSAVED_FIELD = { primary: "unsavedPrimary", secondary: "unsavedSecondary" } as const;
+/** Where each custom-colour row keeps its custom colour while a saved one applies. */
+const UNSAVED_FIELD = {
+  light: "unsavedLight",
+  dark: "unsavedDark",
+  primary: "unsavedPrimary",
+  secondary: "unsavedSecondary",
+} as const;
 
 const defaultId = (group: ThemeGroup): string => THEME_SWATCHES[group][0]?.id ?? "";
 
@@ -176,17 +295,20 @@ export const DEFAULT_THEME_CHOICE: ThemeChoice = {
   secondary: defaultId("secondary"),
   customPrimary: null,
   customSecondary: null,
+  customLight: null,
+  customDark: null,
   savedPrimary: [],
   savedSecondary: [],
+  savedLight: [],
+  savedDark: [],
   unsavedPrimary: null,
   unsavedSecondary: null,
+  unsavedLight: null,
+  unsavedDark: null,
 };
 
 const has = (group: ThemeGroup, id: unknown): id is string =>
   THEME_SWATCHES[group].some((swatch) => swatch.id === id);
-
-const isInk = (group: ThemeGroup): group is InkGroup =>
-  group === "primary" || group === "secondary";
 
 /** A stored colour as `#rrggbb`, or null when it isn't one. */
 const storedHex = (value: unknown): string | null =>
@@ -228,8 +350,8 @@ const storedSaved = (
 
 /**
  * The theme choice from a stored record, each group's saved colours from
- * `saved` (given the custom colour a former preset kept, else null). A former
- * preset (`FORMER_INK_SWATCHES`) reads as its dark tone, custom and saved first.
+ * `saved` (given the custom colour a former preset kept, else null). Retired
+ * presets read as their former colour, custom and saved first.
  */
 const readRecord = (
   record: Readonly<Record<string, unknown>>,
@@ -237,13 +359,23 @@ const readRecord = (
 ): ThemeChoice => {
   const read = (group: InkGroup) => {
     const kept = storedHex(record[CUSTOM_FIELD[group]]);
-    const former = FORMER_INK_SWATCHES[group].find((swatch) => swatch.id === record[group]);
-    if (former !== undefined)
+    const former =
+      group === "light"
+        ? FORMER_LIGHT_BACKGROUNDS.find((swatch) => swatch.id === record[group])
+        : group === "dark"
+          ? FORMER_DARK_BACKGROUNDS.find((swatch) => swatch.id === record[group])
+          : FORMER_INK_SWATCHES[group].find((swatch) => swatch.id === record[group]);
+    if (former !== undefined) {
+      const colour =
+        group === "light" || group === "dark"
+          ? (former as BackgroundSwatch).colour
+          : (former as InkSwatch).dark;
       return {
         id: CUSTOM_INK,
-        custom: former.dark,
-        saved: savedList([former.dark, ...saved(group, kept)]),
+        custom: colour,
+        saved: savedList([colour, ...saved(group, kept)]),
       };
+    }
     const id = record[group];
     const custom = id === CUSTOM_INK && kept !== null;
     return {
@@ -252,26 +384,38 @@ const readRecord = (
       saved: savedList(saved(group, null)),
     };
   };
-  const background = (group: "light" | "dark"): string => {
-    const id = record[group];
-    return has(group, id) ? id : DEFAULT_THEME_CHOICE[group];
-  };
+  const light = read("light");
+  const dark = read("dark");
   const primary = read("primary");
   const secondary = read("secondary");
   const choice: ThemeChoice = {
-    light: background("light"),
-    dark: background("dark"),
+    light: light.id,
+    dark: dark.id,
+    customLight: light.custom,
+    customDark: dark.custom,
     primary: primary.id,
     secondary: secondary.id,
     customPrimary: primary.custom,
     customSecondary: secondary.custom,
+    savedLight: light.saved,
+    savedDark: dark.saved,
     savedPrimary: primary.saved,
     savedSecondary: secondary.saved,
+    unsavedLight: null,
+    unsavedDark: null,
     unsavedPrimary: null,
     unsavedSecondary: null,
   };
   return withUnsaved(
-    withUnsaved(choice, "primary", storedHex(record[UNSAVED_FIELD.primary])),
+    withUnsaved(
+      withUnsaved(
+        withUnsaved(choice, "light", storedHex(record[UNSAVED_FIELD.light])),
+        "dark",
+        storedHex(record[UNSAVED_FIELD.dark]),
+      ),
+      "primary",
+      storedHex(record[UNSAVED_FIELD.primary]),
+    ),
     "secondary",
     storedHex(record[UNSAVED_FIELD.secondary]),
   );
@@ -340,14 +484,20 @@ export const isDefaultThemeChoice = (choice: ThemeChoice): boolean =>
   GROUPS.every((group) => choice[group] === DEFAULT_THEME_CHOICE[group]) &&
   choice.customPrimary === null &&
   choice.customSecondary === null &&
+  choice.customLight === null &&
+  choice.customDark === null &&
   choice.unsavedPrimary === null &&
-  choice.unsavedSecondary === null;
+  choice.unsavedSecondary === null &&
+  choice.unsavedLight === null &&
+  choice.unsavedDark === null;
 
 /** The shipped theme with `choice`'s saved colours (Reset to defaults). */
 export const resetThemeChoice = (choice: ThemeChoice): ThemeChoice => ({
   ...DEFAULT_THEME_CHOICE,
   savedPrimary: choice.savedPrimary,
   savedSecondary: choice.savedSecondary,
+  savedLight: choice.savedLight,
+  savedDark: choice.savedDark,
 });
 
 const sameList = (a: readonly string[], b: readonly string[]): boolean =>
@@ -358,10 +508,16 @@ export const sameThemeChoice = (a: ThemeChoice, b: ThemeChoice): boolean =>
   GROUPS.every((group) => a[group] === b[group]) &&
   a.customPrimary === b.customPrimary &&
   a.customSecondary === b.customSecondary &&
+  a.customLight === b.customLight &&
+  a.customDark === b.customDark &&
   a.unsavedPrimary === b.unsavedPrimary &&
   a.unsavedSecondary === b.unsavedSecondary &&
+  a.unsavedLight === b.unsavedLight &&
+  a.unsavedDark === b.unsavedDark &&
   sameList(a.savedPrimary, b.savedPrimary) &&
-  sameList(a.savedSecondary, b.savedSecondary);
+  sameList(a.savedSecondary, b.savedSecondary) &&
+  sameList(a.savedLight, b.savedLight) &&
+  sameList(a.savedDark, b.savedDark);
 
 /**
  * How close two colours look, in OKLCH. Hue counts in full; lightness and
@@ -373,13 +529,21 @@ export const inkDistance = (a: string, b: string): number => {
   return Math.hypot(0.5 * (x.l - y.l), 0.5 * (x.c - y.c), hue);
 };
 
-const background = (scheme: Scheme, id: string): string =>
-  THEME_SWATCHES[scheme].find((swatch) => swatch.id === id)?.colour ??
-  DEFAULT_THEME[scheme].background;
+const background = (choice: ThemeChoice, scheme: Scheme): string => {
+  if (scheme === "light" && choice.light === CUSTOM_INK && choice.customLight !== null)
+    return choice.customLight;
+  if (scheme === "dark" && choice.dark === CUSTOM_INK && choice.customDark !== null)
+    return choice.customDark;
+  return (
+    THEME_SWATCHES[scheme].find((swatch) => swatch.id === choice[scheme])?.colour ??
+    DEFAULT_THEME[scheme].background
+  );
+};
 
 /** The token each ink group colours. */
+type AccentGroup = Exclude<InkGroup, "light" | "dark">;
 const INK_TOKEN = { primary: "accent", secondary: "highlight" } as const satisfies Record<
-  InkGroup,
+  AccentGroup,
   keyof ThemeColors
 >;
 
@@ -399,7 +563,7 @@ const FORMER_LIGHT_TONE: ReadonlyMap<string, string> = new Map(
  * `scheme`; null for the Default swatch in light mode, which takes the
  * ground's text colour.
  */
-const ink = (choice: ThemeChoice, group: InkGroup, scheme: Scheme): string | null => {
+const ink = (choice: ThemeChoice, group: AccentGroup, scheme: Scheme): string | null => {
   const custom = choice[CUSTOM_FIELD[group]];
   if (choice[group] === CUSTOM_INK && custom !== null)
     return scheme === "light" ? (FORMER_LIGHT_TONE.get(custom) ?? custom) : custom;
@@ -520,7 +684,7 @@ export const themeFor = (choice: ThemeChoice): Theme => {
   const scheme = (name: Scheme): ThemeColors =>
     deriveScheme(
       name,
-      background(name, choice[name]),
+      background(choice, name),
       ink(choice, "primary", name),
       ink(choice, "secondary", name),
     );
@@ -531,13 +695,31 @@ const markOn = (colour: string): string =>
   contrastRatio(BLACK, colour) >= contrastRatio(WHITE, colour) ? BLACK : WHITE;
 
 /**
+ * Whether `hex` can apply as `group`'s custom colour: any colour for Primary
+ * and Secondary, one in the picker's range for a background, or one the row
+ * already keeps (a former preset) even outside it. False for text that isn't
+ * a colour.
+ */
+export const customInkAllowed = (choice: ThemeChoice, group: InkGroup, hex: string): boolean => {
+  const colour = parseHexColour(hex);
+  if (colour === null) return false;
+  const allowed = BACKGROUND_ALLOWED[group as BackgroundGroup];
+  return (
+    allowed === undefined ||
+    allowed(colour) ||
+    choice[CUSTOM_FIELD[group]] === colour ||
+    choice[SAVED_FIELD[group]].includes(colour)
+  );
+};
+
+/**
  * `choice` with `hex` (`#rrggbb` or `#rgb`, as `parseHexColour` reads it) as
  * the group's custom colour, chosen (Done in the picker): it replaces the
  * custom swatch's colour. Unchanged when `hex` isn't a colour.
  */
 export const chooseCustomInk = (choice: ThemeChoice, group: InkGroup, hex: string): ThemeChoice => {
   const colour = parseHexColour(hex);
-  if (colour === null) return choice;
+  if (colour === null || !customInkAllowed(choice, group, colour)) return choice;
   return {
     ...choice,
     [group]: CUSTOM_INK,
@@ -569,12 +751,10 @@ export const chooseThemeSwatch = (
   group: ThemeGroup,
   id: string,
 ): ThemeChoice => {
-  const kept = isInk(group)
-    ? {
-        [CUSTOM_FIELD[group]]: customSwatchColour(choice, group),
-        [UNSAVED_FIELD[group]]: null,
-      }
-    : {};
+  const kept = {
+    [CUSTOM_FIELD[group]]: customSwatchColour(choice, group),
+    [UNSAVED_FIELD[group]]: null,
+  };
   return readThemeChoice(JSON.stringify({ ...choice, ...kept, [group]: id }));
 };
 
@@ -587,6 +767,8 @@ export const inkSaveState = (choice: ThemeChoice, group: InkGroup, hex: string):
   const saved = choice[SAVED_FIELD[group]];
   if (colour === null) return "invalid";
   if (saved.includes(colour)) return "saved";
+  if (group === "light" && !lightBackgroundColourAllowed(colour)) return "invalid";
+  if (group === "dark" && !darkBackgroundColourAllowed(colour)) return "invalid";
   return saved.length >= MAX_SAVED_INKS ? "full" : "ready";
 };
 
@@ -635,6 +817,26 @@ export const customInkPreview = (
 ): { readonly light: CustomInkPreview; readonly dark: CustomInkPreview } => {
   const theme = themeFor(chooseCustomInk(choice, group, hex));
   const pick = parseHexColour(hex);
+  if ((group === "light" || group === "dark") && pick !== null) {
+    return {
+      light:
+        group === "light"
+          ? { colour: pick, ground: DEFAULT_THEME.light.background, adjusted: false }
+          : { colour: theme.light.foreground, ground: theme.light.background, adjusted: false },
+      dark:
+        group === "dark"
+          ? { colour: pick, ground: DEFAULT_THEME.dark.background, adjusted: false }
+          : { colour: theme.dark.foreground, ground: theme.dark.background, adjusted: false },
+    };
+  }
+  if (group === "light" || group === "dark") {
+    const ground = (scheme: Scheme): CustomInkPreview => ({
+      colour: theme[scheme].background,
+      ground: theme[scheme].background,
+      adjusted: false,
+    });
+    return { light: ground("light"), dark: ground("dark") };
+  }
   const preview = (scheme: Scheme): CustomInkPreview => {
     const colour = theme[scheme][INK_TOKEN[group]];
     return { colour, ground: theme[scheme].background, adjusted: pick !== null && colour !== pick };
@@ -652,7 +854,7 @@ export interface ThemeSwatchOption {
   readonly mark: string;
 }
 
-/** A saved colour in the Primary or Secondary row. */
+/** A saved colour in a background, Primary or Secondary row. */
 export interface SavedSwatchOption {
   /** The colour as saved, `#rrggbb`: what a tap applies and Remove takes out. */
   readonly hex: string;
@@ -664,7 +866,7 @@ export interface SavedSwatchOption {
   readonly mark: string;
 }
 
-/** The custom swatch that ends the Primary and Secondary rows. */
+/** The custom swatch that ends a background, Primary or Secondary row. */
 export interface CustomSwatchOption {
   /** The kept custom colour as picked, where the picker opens; null until one is picked. */
   readonly picked: string | null;
@@ -681,9 +883,9 @@ export interface CustomSwatchOption {
 export interface ThemeSwatchRow {
   readonly group: ThemeGroup;
   readonly swatches: readonly ThemeSwatchOption[];
-  /** The saved colours, after the swatches; none for the background rows. */
+  /** The saved colours, after the swatches. */
   readonly saved: readonly SavedSwatchOption[];
-  /** The custom swatch; null for the background rows. */
+  /** The custom swatch. */
   readonly custom: CustomSwatchOption | null;
 }
 
@@ -697,7 +899,10 @@ const savedSwatches = (
   scheme: Scheme,
 ): readonly SavedSwatchOption[] =>
   choice[SAVED_FIELD[group]].map((hex) => {
-    const colour = customInkPreview(choice, group, hex)[scheme].colour;
+    const colour =
+      group === "light" || group === "dark"
+        ? hex
+        : customInkPreview(choice, group, hex)[scheme].colour;
     return { hex, colour, selected: chosenCustom(choice, group) === hex, mark: markOn(colour) };
   });
 
@@ -705,7 +910,11 @@ const customSwatch = (choice: ThemeChoice, group: InkGroup, scheme: Scheme): Cus
   const kept = customSwatchColour(choice, group);
   const saved = kept !== null && choice[SAVED_FIELD[group]].includes(kept);
   const colour =
-    kept === null || saved ? null : customInkPreview(choice, group, kept)[scheme].colour;
+    kept === null || saved
+      ? null
+      : group === "light" || group === "dark"
+        ? kept
+        : customInkPreview(choice, group, kept)[scheme].colour;
   return {
     picked: kept,
     colour,
@@ -724,9 +933,8 @@ const swatchLabel = (
     : swatch.label;
 
 /**
- * The four swatch rows for Settings. Primary and Secondary show Default, the
- * saved colours and the custom swatch, each in the colour it would actually
- * take in `scheme`, readability adjustments included, named in [catalogue]'s language.
+ * The four swatch rows for Settings. Both backgrounds, Primary and Secondary
+ * show Default, saved colours and Custom.
  */
 export const themeSwatchRows = (
   choice: ThemeChoice,
@@ -737,7 +945,10 @@ export const themeSwatchRows = (
     group,
     swatches: THEME_SWATCHES[group].map((swatch) => {
       const theme = themeFor({ ...choice, [group]: swatch.id });
-      const colour = isInk(group) ? theme[scheme][INK_TOKEN[group]] : theme[group].background;
+      const colour =
+        group === "primary" || group === "secondary"
+          ? theme[scheme][INK_TOKEN[group]]
+          : theme[group].background;
       return {
         id: swatch.id,
         label: swatchLabel(swatch, catalogue),
@@ -746,6 +957,6 @@ export const themeSwatchRows = (
         mark: markOn(colour),
       };
     }),
-    saved: isInk(group) ? savedSwatches(choice, group, scheme) : [],
-    custom: isInk(group) ? customSwatch(choice, group, scheme) : null,
+    saved: savedSwatches(choice, group, scheme),
+    custom: customSwatch(choice, group, scheme),
   }));

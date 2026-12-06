@@ -1,6 +1,6 @@
 // The Android resources behind the launch splash: the moving logo on every
 // splash, and the splash themes Core picks (`launchSplashThemes`, built here at prebuild), one style
-// per background pair and palette ink pair. Its ground and logo colours use
+// per palette ink pair on the default grounds. Its ground and logo colours use
 // resources with the light value in `values/` and the dark one in
 // `values-night/`; the logo (`launchLogoDrawable.ts`) reads its colours from
 // the style through two theme attributes. Pure, so the app tests can check it

@@ -744,7 +744,7 @@ export {
   colourPickerTarget,
   pickColour,
 } from "./colourPicker.ts";
-export type { ColourPickerLayout, ColourPickerTarget } from "./colourPicker.ts";
+export type { ColourPickerLayout, ColourPickerRange, ColourPickerTarget } from "./colourPicker.ts";
 export { COLOUR_PICKER_REST_MS, createColourPickerPreview } from "./colourPickerPreview.ts";
 export type { ColourPickerPreview, ColourPickerPreviewDeps } from "./colourPickerPreview.ts";
 export { overlayDivider } from "./overlayDivider.ts";
@@ -755,12 +755,18 @@ export {
   THEME_SWATCHES,
   WHITE_INK,
   MAX_SAVED_INKS,
+  LIGHT_BACKGROUND_PICKER_RANGE,
+  DARK_BACKGROUND_PICKER_RANGE,
+  backgroundPickerColour,
   chooseCustomInk,
+  customInkAllowed,
   chooseSavedInk,
   chooseThemeSwatch,
   customInkPreview,
   inkSaveState,
+  darkBackgroundColourAllowed,
   isDefaultThemeChoice,
+  lightBackgroundColourAllowed,
   pulledThemeChoice,
   readThemeChoice,
   removeSavedInk,
@@ -772,6 +778,7 @@ export {
   themeSwatchRows,
 } from "./themeChoice.ts";
 export type {
+  BackgroundGroup,
   BackgroundSwatch,
   CustomInkPreview,
   CustomSwatchOption,
@@ -786,7 +793,7 @@ export type {
   ThemeSwatchOption,
   ThemeSwatchRow,
 } from "./themeChoice.ts";
-export { editThemeChoice, readThemeEdit } from "./themeEdit.ts";
+export { editThemeChoice, readThemeEdit, themeEditAllowed } from "./themeEdit.ts";
 export type { ThemeEdit } from "./themeEdit.ts";
 export {
   LAUNCHER_ICONS,

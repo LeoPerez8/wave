@@ -15,7 +15,6 @@ import {
   isDefaultThemeChoice,
   themeFor,
   type ThemeChoice,
-  type ThemeGroup,
   type Scheme,
 } from "./themeChoice.ts";
 
@@ -136,27 +135,37 @@ export const launchTheme = (
   icon: LauncherIcon = launcherIconFor(choice),
 ): LaunchTheme => {
   const pair = INK_PAIRS.find((candidate) => candidate.id === icon.id)!;
+  // Android draws the splash before Wave runs, so a custom background opens on
+  // the default one; the app shows the custom colour once it loads. The splash
+  // never uses the backgrounds' kept colours, so they're left out too.
+  const splashChoice: ThemeChoice = {
+    ...choice,
+    ...(choice.light === CUSTOM_INK ? { light: DEFAULT_THEME_CHOICE.light } : {}),
+    ...(choice.dark === CUSTOM_INK ? { dark: DEFAULT_THEME_CHOICE.dark } : {}),
+    customLight: null,
+    customDark: null,
+    unsavedLight: null,
+    unsavedDark: null,
+    savedLight: [],
+    savedDark: [],
+  };
   return {
-    splashTheme: paletteSplashThemeFor(choice, pair)?.name ?? null,
-    light: pairColours(choice, pair, "light"),
-    dark: pairColours(choice, pair, "dark"),
+    splashTheme: paletteSplashThemeFor(splashChoice, pair)?.name ?? null,
+    light: pairColours(splashChoice, pair, "light"),
+    dark: pairColours(splashChoice, pair, "dark"),
   };
 };
 
-const ids = (group: ThemeGroup): string[] => THEME_SWATCHES[group].map((swatch) => swatch.id);
-
 /**
- * One splash style per background pair and palette ink pair, bar the shipped
- * one (the manifest's splash). A style serves both modes. Only the build's
- * splash plugin needs the whole list, so it's built when asked for, never as
- * the app loads: at runtime `launchTheme` names a style without it.
+ * One splash style per palette ink pair on the default grounds, bar the
+ * shipped one (the manifest's splash): custom backgrounds open on the
+ * defaults, so no background takes a style of its own. A style serves both
+ * modes. Only the build's splash plugin needs the whole list, so it's built
+ * when asked for, never as the app loads: at runtime `launchTheme` names a
+ * style without it.
  */
 export const launchSplashThemes = (): LaunchSplashTheme[] =>
-  ids("light").flatMap((light) =>
-    ids("dark").flatMap((dark) =>
-      INK_PAIRS.flatMap((pair) => {
-        const theme = paletteSplashThemeFor({ ...DEFAULT_THEME_CHOICE, light, dark }, pair);
-        return theme === null ? [] : [theme];
-      }),
-    ),
-  );
+  INK_PAIRS.flatMap((pair) => {
+    const theme = paletteSplashThemeFor(DEFAULT_THEME_CHOICE, pair);
+    return theme === null ? [] : [theme];
+  });

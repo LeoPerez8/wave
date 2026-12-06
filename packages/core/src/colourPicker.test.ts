@@ -66,6 +66,31 @@ describe("pickColour", () => {
   test("a drag that leaves the square keeps to its edge", () => {
     assert.deepEqual(pickColour(layout, "square", -50, 500, hsv), { h: 200, s: 0, v: 0 });
   });
+
+  test("a limited range fills the square with only its allowed saturation and value", () => {
+    const range = { minSaturation: 0.02, maxSaturation: 0.12, minValue: 0.92, maxValue: 1 };
+    const topLeft = pickColour(layout, "square", layout.square.left, layout.square.top, hsv, range);
+    const bottomRight = pickColour(
+      layout,
+      "square",
+      layout.square.left + layout.square.side,
+      layout.square.top + layout.square.side,
+      hsv,
+      range,
+    );
+    assert.deepEqual(topLeft, { h: hsv.h, s: 0.02, v: 1 });
+    assert.deepEqual(bottomRight, { h: hsv.h, s: 0.12, v: 0.92 });
+    assert.deepEqual(pickColour(layout, "ring", 0, 0, { h: 0, s: 0, v: 0.5 }, range), {
+      h: 225,
+      s: 0.02,
+      v: 0.92,
+    });
+    const markers = colourPickerMarkers(layout, bottomRight, range);
+    assert.deepEqual(
+      pickColour(layout, "square", markers.square.x, markers.square.y, hsv, range),
+      bottomRight,
+    );
+  });
 });
 
 describe("colourPickerMarkers", () => {
