@@ -880,6 +880,7 @@ export const TASTE_SOURCE_SEEDS = [
   "tasteArtistsPage",
   "tastePlaysPage",
   "tasteFavoritesPage",
+  "tasteFavoritesWithoutFile",
   "tasteDownloadsPage",
   "tasteRevision",
 ].map((name) => `library/LibraryStore.ts#${name}`);
@@ -894,10 +895,11 @@ export const TASTE_SOURCES: Record<string, Exception> = {
   },
   "playback/tasteDerivation.ts#readTasteHistory": {
     reason:
-      "Shared background taste walks chronological plays and raw favorite/download cursors, including empty decoded pages, at most 128 rows per turn. Covered by tasteDerivation.test.ts and db/mixInputs.test.ts.",
+      "Shared background taste walks chronological plays and raw favorite/download cursors, including empty decoded pages, at most 128 rows per turn; the favorites without a file, bounded by the account's favorites limit, are one read on their own turn. Covered by tasteDerivation.test.ts and db/mixInputs.test.ts.",
     capabilities: [
       "library/LibraryStore.ts#tastePlaysPage",
       "library/LibraryStore.ts#tasteFavoritesPage",
+      "library/LibraryStore.ts#tasteFavoritesWithoutFile",
       "library/LibraryStore.ts#tasteDownloadsPage",
     ],
   },

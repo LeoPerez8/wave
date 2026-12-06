@@ -13,6 +13,7 @@ import {
   refreshedMagicQueuePicks,
   seededRandom,
   tasteLearned,
+  ytFavoriteWithoutFile,
   ytTrackId,
   type YtAlbumSong,
 } from "@wave/core";
@@ -409,4 +410,29 @@ test("a dislike counts against its song's artists, a song never played too, unti
   const removed = await derive(dislikedAt);
   assert.equal(removed.artists.get(magicArtistKey("Muse")), undefined);
   assert.equal(removed.artists.get(magicArtistKey("Radiohead")), -3);
+});
+
+test("a favorite without a file counts for its song and its artists, until it's unstarred", async () => {
+  const db = await openTestDatabase();
+  const store = await loadLibraryStore(root, db);
+  const song = {
+    videoId: "v-starred",
+    title: "Starred",
+    artists: ["Muse", "Guest"],
+    album: null,
+    durationMs: null,
+    artworkUrl: null,
+    explicit: false,
+  };
+  runTestSync(store.addFavoritesWithoutFile([ytFavoriteWithoutFile(song)]));
+  const starredAt = runTestSync(store.listFavoritesWithoutFile)[0]!.addedAt;
+  const derive = () =>
+    runTestPromise(deriveTaste(store, Effect.void, starredAt, undefined, undefined, streamedSong));
+  const fresh = await derive();
+  assert.equal(fresh.songs.get(ytTrackId("v-starred")), 3);
+  for (const artist of ["Muse", "Guest"])
+    assert.equal(fresh.artists.get(magicArtistKey(artist)), 3, artist);
+  runTestSync(store.removeFavoritesWithoutFile([ytTrackId("v-starred")]));
+  const unstarred = await derive();
+  assert.equal(unstarred.songs.get(ytTrackId("v-starred")), undefined);
 });

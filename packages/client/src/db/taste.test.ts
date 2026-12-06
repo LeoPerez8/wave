@@ -1,13 +1,14 @@
 /// <reference types="node" />
-import type { PlayEvent, YtAlbumSong } from "@wave/core";
+import { ytFavoriteWithoutFile, type PlayEvent, type YtAlbumSong } from "@wave/core";
 import { eq } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { beforeEach, describe, test } from "node:test";
 
+import { addFavoritesWithoutFile, removeFavoritesWithoutFile } from "./favoritesWithoutFile.ts";
 import { recordPlay, setFavorites } from "./playHistory.ts";
 import * as schema from "./schema.ts";
 import { tasteHistory } from "./taste.ts";
-import { tastePlaysPage } from "./tastePages.ts";
+import { tasteFavoritesWithoutFile, tastePlaysPage } from "./tastePages.ts";
 import { addTrack, openTestDatabase, type TestDatabase } from "./testDatabase.ts";
 
 let db: TestDatabase;
@@ -59,6 +60,25 @@ describe("What the taste profile is derived from", () => {
     setFavorites(db, [starred, unstarred], true, 5_000);
     setFavorites(db, [unstarred], false, 6_000);
     assert.deepEqual(tasteHistory(db).favorites, [{ trackId: String(starred), changedAt: 5_000 }]);
+  });
+
+  test("the favorites without a file, by their video's queue id, with their artists", () => {
+    const song = (videoId: string, title: string) => ({
+      videoId,
+      title,
+      artists: ["Daft Punk", "Julian Casablancas"],
+      album: null,
+      durationMs: 337_000,
+      artworkUrl: null,
+      explicit: false,
+    });
+    addFavoritesWithoutFile(db, [ytFavoriteWithoutFile(song("crush", "Instant Crush"))], 5_000);
+    addFavoritesWithoutFile(db, [ytFavoriteWithoutFile(song("gone", "Gone"))], 5_500);
+    removeFavoritesWithoutFile(db, ["yt:gone"], 6_000);
+    assert.deepEqual(tasteHistory(db).favorites, [{ trackId: "yt:crush", changedAt: 5_000 }]);
+    assert.deepEqual(tasteFavoritesWithoutFile(db), [
+      { trackId: "yt:crush", changedAt: 5_000, artists: ["Daft Punk", "Julian Casablancas"] },
+    ]);
   });
 
   test("the songs downloaded from YouTube Music, by their file's date", () => {

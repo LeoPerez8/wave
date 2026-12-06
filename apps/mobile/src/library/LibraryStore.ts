@@ -159,6 +159,7 @@ import {
 import {
   tastePlaysPage,
   tasteFavoritesPage,
+  tasteFavoritesWithoutFile,
   tasteDownloadsPage,
   tasteArtistsPage,
   tasteRevision,
@@ -1667,6 +1668,11 @@ export class LibraryStore extends Context.Service<
     readonly tasteFavoritesPage: (
       after: number,
     ) => Effect.Effect<ReturnType<typeof tasteFavoritesPage>, LibraryStoreError>;
+    /** The favorites without a file, with their songs' artists: bounded by the account's favorites. */
+    readonly tasteFavoritesWithoutFile: Effect.Effect<
+      ReturnType<typeof tasteFavoritesWithoutFile>,
+      LibraryStoreError
+    >;
     readonly tasteDownloadsPage: (
       after: number,
     ) => Effect.Effect<ReturnType<typeof tasteDownloadsPage>, LibraryStoreError>;
@@ -3013,6 +3019,9 @@ const make = Effect.gen(function* () {
     tastePlaysPage: (after) => attempt("read a taste play page", (db) => tastePlaysPage(db, after)),
     tasteFavoritesPage: (after) =>
       attempt("read a taste favorite page", (db) => tasteFavoritesPage(db, after)),
+    tasteFavoritesWithoutFile: attempt("read the taste favorites without a file", (db) =>
+      tasteFavoritesWithoutFile(db),
+    ),
     tasteDownloadsPage: (after) =>
       attempt("read a taste download page", (db) => tasteDownloadsPage(db, after)),
     mixSongsPage: (after, options) =>
