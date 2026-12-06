@@ -69,41 +69,61 @@ const seededLook = (
 
 /**
  * Appearance with Your Looks seeded (#1836): Night, Mist (published) and Amber. `applied` applies
- * Night; `changed` then moves Colour at the Top off it; `current` applies none, so the Appearance
+ * Night; `changed` then moves Colour at the Top off it, so the Changed notice shows (#1837);
+ * `publishedChanged` applies Mist and moves its Blur; `current` applies none, so the Appearance
  * matches no Look and the Current card leads.
  */
-const looksRows = (state: "applied" | "changed" | "current") => async (): Promise<void> => {
-  const { applyLook, previewLook, syncedLooks } = await import("@/settings/looks");
-  const looks = [
-    seededLook("canvas-night", "Night", false, "#9b70e8", "primary", {
-      blur: 24,
-      refraction: 12,
-      tint: 61,
-      rim: 100,
-    }),
-    seededLook("canvas-mist", "Mist", true, "#2a7f86", "off", {
-      blur: 8,
-      refraction: 12,
-      tint: 86,
-      rim: 0,
-    }),
-    seededLook("canvas-amber", "Amber", false, "#d9822b", "primary", {
-      blur: 48,
-      refraction: 12,
-      tint: 50,
-      rim: 200,
-    }),
-  ];
-  syncedLooks.apply(
-    looks.map((look) => ({ ...look, deleted: false as const, changedAt: 0, phoneId: "canvas" })),
-  );
-  if (state === "current") return;
-  previewLook(looks[0]!);
-  await applyLook(async () => "alternative");
-  if (state === "changed") {
-    const { setPageGradient } = await import("@/settings/pageGradient");
-    setPageGradient("off");
-  }
+const looksRows =
+  (state: "applied" | "changed" | "publishedChanged" | "current") => async (): Promise<void> => {
+    const { applyLook, previewLook, syncedLooks } = await import("@/settings/looks");
+    const looks = [
+      seededLook("canvas-night", "Night", false, "#9b70e8", "primary", {
+        blur: 24,
+        refraction: 12,
+        tint: 61,
+        rim: 100,
+      }),
+      seededLook("canvas-mist", "Mist", true, "#2a7f86", "off", {
+        blur: 8,
+        refraction: 12,
+        tint: 86,
+        rim: 0,
+      }),
+      seededLook("canvas-amber", "Amber", false, "#d9822b", "primary", {
+        blur: 48,
+        refraction: 12,
+        tint: 50,
+        rim: 200,
+      }),
+    ];
+    syncedLooks.apply(
+      looks.map((look) => ({ ...look, deleted: false as const, changedAt: 0, phoneId: "canvas" })),
+    );
+    if (state === "current") return;
+    previewLook(looks[state === "publishedChanged" ? 1 : 0]!);
+    await applyLook(async () => "alternative");
+    if (state === "changed") {
+      const { setPageGradient } = await import("@/settings/pageGradient");
+      setPageGradient("off");
+    }
+    if (state === "publishedChanged") {
+      const { setGlassSetting } = await import("@/settings/glass");
+      setGlassSetting("blur", 32);
+    }
+  };
+
+/** The Save sheet (#1837) over the seeded Looks, with Publish Too offered or not. */
+const lookSaveSheet = (publishToo: boolean) => async (): Promise<void> => {
+  await looksRows("current")();
+  const { currentSnapshot, suggestedName } = await import("@/settings/looks");
+  const { askLookName } = await import("@/settings/LookNameSheet");
+  const { currentLocalisation } = await import("@/localisation/localisation");
+  void askLookName({
+    heading: currentLocalisation().strings.looks.saveTitle,
+    name: suggestedName(),
+    snapshot: currentSnapshot(),
+    publishToo,
+  });
 };
 
 export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
@@ -245,7 +265,7 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
     ...screen(
       "looks-rows-changed",
       "/settings/appearance",
-      "Your Looks after an option of the applied Night changed: Night says Changed.",
+      "Your Looks after an option of the applied Night changed: Night says Changed, and the Changed notice offers Save as New, Update Night and Undo Changes.",
     ),
     open: looksRows("changed"),
   },
@@ -256,6 +276,30 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
       "Your Looks led by the Current card, as the Appearance matches none of them.",
     ),
     open: looksRows("current"),
+  },
+  {
+    ...screen(
+      "looks-notice-published",
+      "/settings/appearance",
+      "The Changed notice for the published Mist after its Blur moved, with the Community Looks footnote.",
+    ),
+    open: looksRows("publishedChanged"),
+  },
+  {
+    ...screen(
+      "looks-save-sheet",
+      "/settings/appearance",
+      "The Save sheet with Look 4 suggested and Publish Too offered (a build with a Wave account).",
+    ),
+    open: lookSaveSheet(true),
+  },
+  {
+    ...screen(
+      "looks-save-sheet-no-account",
+      "/settings/appearance",
+      "The Save sheet on a build without a Wave account: no Publish Too.",
+    ),
+    open: lookSaveSheet(false),
   },
   {
     ...screen(

@@ -7,6 +7,10 @@ export const looksPtBr: typeof looksEn = {
   saveTitle: "Salvar visual",
   name: "Nome do visual",
   nameTooLong: "Use até 40 caracteres.",
+  suggestedName: (number: number) => `Visual ${number}`,
+  nameLimit: "Até 40 caracteres",
+  publishToo: "Publicar também",
+  publishTooLine: "Qualquer pessoa no Wave poderá aplicar",
   cancel: "Cancelar",
   apply: "Aplicar",
   delete: "Apagar",
@@ -19,6 +23,23 @@ export const looksPtBr: typeof looksEn = {
   updateQuestion: (name: string) =>
     `Atualizar ${name} com suas mudanças ou salvá-las como um novo visual?`,
   updated: (name: string) => `${name} atualizado`,
+  youChanged: (name: string) => `Você mudou ${name}`,
+  groups: {
+    mode: "modo",
+    theme: "tema",
+    pageGradient: "cor no topo",
+    glass: "vidro",
+    icon: "ícone",
+  },
+  differs: (groups: readonly string[]) => {
+    const list =
+      groups.length === 1 ? `${groups[0]}` : `${groups.slice(0, -1).join(", ")} e ${groups.at(-1)}`;
+    const line = `${list} ${groups.length === 1 ? "diferente" : "diferentes"} do salvo.`;
+    return line.charAt(0).toLocaleUpperCase("pt-BR") + line.slice(1);
+  },
+  undoChanges: "Desfazer mudanças",
+  undoHint: "Aplica de novo o visual salvo",
+  alsoInCommunity: "Também atualiza nos visuais da comunidade.",
   applied: "Aplicado",
   changed: "Alterado",
   publishedState: "Publicado",

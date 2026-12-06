@@ -3,31 +3,29 @@ import IconPlus from "@tabler/icons-react-native/IconPlus";
 import IconWorld from "@tabler/icons-react-native/IconWorld";
 import {
   ICON,
-  checkLookName,
+  RADIUS,
   communityLookRow,
   lookCardSpoken,
   type GalleryLook,
   type LookCardState,
+  type LookChangedNotice,
   type LookRow,
   type YourLookCard,
 } from "@wave/core";
 import { router } from "expo-router";
-import { useEffect, useState, type ReactNode } from "react";
-import { ScrollView, TextInput, View } from "react-native";
+import { useEffect, type ReactNode } from "react";
+import { ScrollView, View } from "react-native";
 
-import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL, grid } from "@/catalog/grid";
-import { Hairline } from "@/catalog/Hairline";
 import { IconButton } from "@/components/IconButton";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
-import { textStyle } from "@/components/textVariants";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import { pressedRect } from "@/motion/pressedRect";
 import { showAlert } from "@/overlay/alert";
 import { CardHeading } from "@/overlay/CardHeading";
 import { MenuChoices } from "@/overlay/MenuChoices";
-import { openOverlay, presentOverlay } from "@/overlay/overlay";
+import { openOverlay } from "@/overlay/overlay";
 import { showToast } from "@/overlay/toast";
 import { SettingsSectionHeading } from "@/settings/SettingsPage";
 import { useThemeColor } from "@/theme/useThemeColor";
@@ -35,9 +33,11 @@ import { useThemeColor } from "@/theme/useThemeColor";
 import { AccountPhoto } from "./AccountPhoto";
 import { communityLooksAvailable, useCommunityLooks } from "./communityLooks";
 import { LOOK_SCREEN, LookScreen } from "./LookScreen";
+import { askLookName } from "./LookNameSheet";
 import {
   applyLook,
   cancelLookPreview,
+  currentSnapshot,
   deleteLook,
   previewLook,
   publishNoticeSeen,
@@ -45,8 +45,11 @@ import {
   saveLook,
   saveOffer,
   setLookPublished,
+  suggestedName,
+  undoLookChanges,
   updateLook,
   useCheckedLookId,
+  useLookChangedNotice,
   useLooks,
   usePreviewedLook,
   useYourLooksRow,
@@ -159,7 +162,7 @@ function CurrentCard({ snapshot }: { snapshot: string }) {
       accessibilityRole="button"
       accessibilityLabel={strings.looks.currentLook}
       accessibilityHint={strings.looks.saveHint}
-      onPress={() => void saveFlow()}
+      onPress={() => void saveNewFlow()}
       depth={0.04}
       style={CARD_BUTTON}
     >
@@ -300,12 +303,9 @@ function LookMenu({ look, close }: { look: LookRow; close: () => void }) {
   );
 }
 
-/** The field's text: the title3 role in ink. */
-const FIELD = textStyle("title3").className;
-
 /**
- * Saves the Appearance: after an option of the applied Look changed, asks
- * Update <name> or Save as New first; a new Look asks for a name.
+ * The heading's Save: while the applied Look is Changed, asks Update <name> or Save as New
+ * first (Core's `lookSaveOffer`), as the Changed notice offers; else the Save sheet.
  */
 const saveFlow = async (): Promise<void> => {
   // Saving takes what's kept, not a Look being previewed.
@@ -315,63 +315,103 @@ const saveFlow = async (): Promise<void> => {
     const answer = await showAlert(offer.question);
     if (answer === "dismiss") return;
     if (answer === "action") {
-      updateLook(offer.look.id);
-      void showToast(currentLocalisation().strings.looks.updated(offer.look.name));
+      updateFlow(offer.look);
       return;
     }
   }
-  const text = currentLocalisation().strings.looks;
-  const name = await presentOverlay<string | null>({
-    label: text.saveTitle,
-    align: "top",
-    dismissed: null,
-    render: (finish) => <NameCard finish={finish} />,
-  });
-  if (name === null) return;
-  saveLook(name);
-  void showToast(currentLocalisation().strings.looks.saved(name));
+  await saveNewFlow();
 };
 
-/** The name prompt: required, trimmed, at most 40 characters (Core's `checkLookName`). */
-function NameCard({ finish }: { finish: (name: string | null) => void }) {
-  const [accent, secondary] = useThemeColor(["accent", "secondary"]);
-  const [value, setValue] = useState("");
+/** Update <name>: the Look takes the Appearance as it is kept now. */
+const updateFlow = (look: LookRow): void => {
+  updateLook(look.id);
+  void showToast(lookText().updated(look.name));
+};
+
+/**
+ * The Save sheet (#1837) for a new Look: the kept Appearance's mini screen, the next free
+ * "Look N", and Publish Too on a build with a Wave account, which runs Publish once saved.
+ */
+const saveNewFlow = async (): Promise<void> => {
+  cancelLookPreview();
+  const answer = await askLookName({
+    heading: lookText().saveTitle,
+    name: suggestedName(),
+    snapshot: currentSnapshot(),
+    publishToo: waveAccountAvailable,
+  });
+  if (answer === null) return;
+  const look = saveLook(answer.name);
+  void showToast(lookText().saved(look.name));
+  if (answer.publish) await publishFlow(look);
+};
+
+/**
+ * Under Your Looks while this phone's applied Look of yours is Changed: what differs from it,
+ * Save as New and Update <name>, then Undo Changes; for a published one, that Update changes
+ * it in Community Looks too.
+ */
+export function ChangedNotice({ notice }: { notice: LookChangedNotice }) {
   const { strings } = useLocalisation();
-  const check = checkLookName(value);
-  const confirm = () => {
-    if (check.ok) finish(check.name);
-  };
+  const highlight = useThemeColor("highlight");
+  const { look } = notice;
   return (
-    <>
-      <CatalogLine className="mb-1">{strings.looks.saveTitle}</CatalogLine>
-      <TextInput
-        value={value}
-        onChangeText={setValue}
-        autoFocus
-        returnKeyType="done"
-        onSubmitEditing={confirm}
-        accessibilityLabel={strings.looks.name}
-        placeholder={strings.looks.name}
-        placeholderTextColor={secondary}
-        selectionColor={accent}
-        cursorColor={accent}
-        className={FIELD}
-        style={{ height: grid.row, padding: 0 }}
-      />
-      <Hairline />
-      <Text
-        variant="footnote"
-        tone="secondary"
-        accessibilityLiveRegion="polite"
-        style={{ minHeight: CELL * 4, paddingTop: CELL * 1.5 }}
-      >
-        {!check.ok && check.problem === "tooLong" ? strings.looks.nameTooLong : ""}
-      </Text>
-      <View className="flex-row justify-end" style={{ gap: CELL * 3 }}>
-        <TextButton label={strings.looks.cancel} onPress={() => finish(null)} />
-        <TextButton label={strings.looks.save} onPress={confirm} disabled={!check.ok} />
+    <View
+      className="mt-3 bg-fill"
+      style={{ borderRadius: RADIUS.overlay, padding: CELL * 1.5, paddingBottom: CELL }}
+      accessibilityLiveRegion="polite"
+    >
+      <View className="flex-row items-center" style={{ gap: CELL }}>
+        <View
+          className="rounded-full"
+          style={{ width: CELL, height: CELL, backgroundColor: highlight }}
+        />
+        <Text
+          variant="body"
+          weight={600}
+          numberOfLines={1}
+          className="flex-1"
+          accessibilityRole="header"
+        >
+          {notice.heading}
+        </Text>
       </View>
-    </>
+      <Text variant="footnote" tone="secondary" style={{ marginTop: CELL / 2 }}>
+        {notice.differences}
+      </Text>
+      <View className="flex-row" style={{ gap: CELL, marginTop: CELL * 1.5 }}>
+        <TextButton
+          label={strings.looks.saveAsNew}
+          variant="pill"
+          labelVariant={{ variant: "subheadline", weight: 500 }}
+          onPress={() => void saveNewFlow()}
+          className="items-center"
+          labelProps={{ numberOfLines: 1 }}
+        />
+        <TextButton
+          label={notice.update}
+          variant="pill"
+          selected
+          labelVariant={{ variant: "subheadline", weight: 500 }}
+          onPress={() => updateFlow(look)}
+          className="flex-1 items-center"
+          labelProps={{ numberOfLines: 1 }}
+        />
+      </View>
+      <TextButton
+        label={strings.looks.undoChanges}
+        accessibilityHint={strings.looks.undoHint}
+        tone="secondary"
+        labelVariant={{ variant: "subheadline" }}
+        onPress={() => void undoLookChanges(look.id, showAlert)}
+        className="items-center"
+      />
+      {notice.footnote !== null ? (
+        <Text variant="footnote" tone="secondary" className="text-center">
+          {notice.footnote}
+        </Text>
+      ) : null}
+    </View>
   );
 }
 
@@ -477,6 +517,7 @@ export function LooksSettingsSection() {
   const row = useYourLooksRow();
   const previewed = usePreviewedLook();
   const checked = useCheckedLookId();
+  const notice = useLookChangedNotice();
   // Leaving Appearance with a Look still previewed cancels it.
   useEffect(() => cancelLookPreview, []);
   return (
@@ -488,7 +529,11 @@ export function LooksSettingsSection() {
           <LookCard key={card.look.id} card={card} previewed={previewed?.id === card.look.id} />
         ))}
       </CardRow>
-      {previewed !== null ? <PreviewBar look={previewed} /> : null}
+      {previewed !== null ? (
+        <PreviewBar look={previewed} />
+      ) : notice !== null ? (
+        <ChangedNotice notice={notice} />
+      ) : null}
       {communityLooksAvailable ? (
         <>
           <View className="mt-4 flex-row items-center justify-between">

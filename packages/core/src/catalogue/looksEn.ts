@@ -8,6 +8,11 @@ export const looksEn = {
   saveTitle: "Save Look",
   name: "Look name",
   nameTooLong: "Use 40 characters or fewer.",
+  /** The Save sheet (#1837): the name it suggests (Core's `suggestedLookName`) and the field's limit. */
+  suggestedName: (number: number) => `Look ${number}`,
+  nameLimit: "Up to 40 characters",
+  publishToo: "Publish Too",
+  publishTooLine: "Anyone using Wave will be able to apply it",
   cancel: "Cancel",
   apply: "Apply",
   delete: "Delete",
@@ -22,6 +27,24 @@ export const looksEn = {
   saveAsNew: "Save as New",
   updateQuestion: (name: string) => `Update ${name} with your changes, or save them as a new Look?`,
   updated: (name: string) => `Updated ${name}`,
+  /** The Changed notice under Your Looks (#1837, Core's `lookChangedNotice`). */
+  youChanged: (name: string) => `You changed ${name}`,
+  /** The option groups it names, in order. */
+  groups: {
+    mode: "Mode",
+    theme: "Theme",
+    pageGradient: "Colour at the Top",
+    glass: "Glass",
+    icon: "Icon",
+  },
+  /** [groups]: the names above, in order, at least one. */
+  differs: (groups: readonly string[]) =>
+    groups.length === 1
+      ? `${groups[0]} differs from the saved Look.`
+      : `${groups.slice(0, -1).join(", ")} and ${groups.at(-1)} differ from the saved Look.`,
+  undoChanges: "Undo Changes",
+  undoHint: "Applies the saved Look again",
+  alsoInCommunity: "Also updates it in Community Looks.",
   /** A card's state line (#1836): it matches the Appearance now. */
   applied: "Applied",
   /** A card's state line: this phone's applied Look, changed since. */

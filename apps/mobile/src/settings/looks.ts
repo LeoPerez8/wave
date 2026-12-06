@@ -1,6 +1,7 @@
 import {
   checkedLook,
   communityLookId,
+  lookChangedNotice,
   lookIconSwitch,
   lookPublishOffer,
   lookSaveOffer,
@@ -11,12 +12,16 @@ import {
   readLookRows,
   readLookSnapshot,
   readThemeChoice,
+  suggestedLookName,
   updatedLook,
   writeLookRows,
   writeLookSnapshot,
+  type LookChangedNotice,
   type LookPublishOffer,
+  type LauncherIconSwitch,
   type LookRow,
   type LookSaveOffer,
+  type LookSnapshot,
   type StoredAppearance,
   type SyncLook,
   type YourLooksRow,
@@ -226,6 +231,29 @@ export const useYourLooksRow = (): YourLooksRow & { readonly snapshot: string } 
   };
 };
 
+/**
+ * The notice under Your Looks while this phone's applied Look of yours is Changed (Core's
+ * `lookChangedNotice`), or null; re-renders when a Look or any Appearance option changes.
+ */
+export const useLookChangedNotice = (): LookChangedNotice | null => {
+  // The stores are read outside React, so the React Compiler would keep the first answer.
+  "use no memo";
+  useLookStates();
+  return lookChangedNotice(
+    applied.get(),
+    rows.get(),
+    currentAppearance(),
+    currentLocalisation().strings,
+  );
+};
+
+/** The snapshot JSON of the Appearance as it is kept now, which the Save sheet draws. */
+export const currentSnapshot = (): string => writeLookSnapshot(lookSnapshot(currentAppearance()));
+
+/** The name the Save sheet suggests now (Core's `suggestedLookName`). */
+export const suggestedName = (): string =>
+  suggestedLookName(rows.get(), currentLocalisation().strings);
+
 /** Whether the note that a published Look shows the account's Google name and photo was shown. */
 const noticeSeen = persistedSetting<boolean>({
   key: "looks.publishNoticeSeen",
@@ -340,23 +368,54 @@ export const applyLook = async (confirm: Confirm): Promise<void> => {
   const shown = preview.get();
   if (shown === null) return;
   const snapshot = readLookSnapshot(shown.snapshot);
+  const answer = await askIcon(snapshot, confirm);
+  if (answer === null || preview.get() !== shown) return;
+  preview.set(null);
+  keepSnapshot(snapshot, answer);
+  show(null);
+  const community = communityLookId(shown.id);
+  appliedCommunity.set(community === null ? null : shown);
+  applied.set(shown.id);
+  if (community !== null) for (const listener of communityAppliedListeners) listener(community);
+};
+
+/**
+ * Undo Changes on the Changed notice: applies the saved Look [id]'s options again, through the
+ * launcher icon prompt when its icon differs from this phone's (dismissing it changes nothing).
+ * Gives whether it applied.
+ */
+export const undoLookChanges = async (id: string, confirm: Confirm): Promise<boolean> => {
+  cancelLookPreview();
+  const look = rows.get().find((each) => each.id === id);
+  if (look === undefined) return false;
+  const snapshot = readLookSnapshot(look.snapshot);
+  const answer = await askIcon(snapshot, confirm);
+  if (answer === null) return false;
+  keepSnapshot(snapshot, answer);
+  applied.set(id);
+  return true;
+};
+
+/** The icon switch applying [snapshot] asks about, if any, and the answer; null once dismissed. */
+type IconAnswer = { readonly change: LauncherIconSwitch | null; readonly switchIcon: boolean };
+
+const askIcon = async (snapshot: LookSnapshot, confirm: Confirm): Promise<IconAnswer | null> => {
   const change = lookIconSwitch(
     getLauncherIcon(readThemeChoice(syncedSettingValue(KEYS.theme))),
     snapshot,
     LAUNCHER,
     currentLocalisation().strings,
   );
-  const answer = change === null ? "alternative" : await confirm(change.warning);
-  if (answer === "dismiss" || preview.get() !== shown) return;
-  preview.set(null);
-  if (change !== null && answer === "action") {
+  if (change === null) return { change, switchIcon: false };
+  const answer = await confirm(change.warning);
+  return answer === "dismiss" ? null : { change, switchIcon: answer === "action" };
+};
+
+/** Keeps [snapshot]'s options, switching the launcher icon too when [answer] says so. */
+const keepSnapshot = (snapshot: LookSnapshot, { change, switchIcon }: IconAnswer): void => {
+  if (change !== null && switchIcon) {
     setLauncherIcon(change.icon);
     showLauncherIcon(change.icon);
   }
   keep(lookStoredSettings(snapshot));
-  show(null);
-  const community = communityLookId(shown.id);
-  appliedCommunity.set(community === null ? null : shown);
-  applied.set(shown.id);
-  if (community !== null) for (const listener of communityAppliedListeners) listener(community);
 };
