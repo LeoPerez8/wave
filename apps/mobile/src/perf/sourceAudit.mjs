@@ -75,18 +75,47 @@ const declarationOf = (node) => {
 // The compiler asks with forward slashes even when node:path uses Windows separators.
 const canonical = (path) => path.split(sep).join("/");
 
-export const auditSources = (files, options) => {
-  const root = resolve(import.meta.dirname, "..");
-  const absolute = new Map(
-    Object.entries(files).map(([path, text]) => [
-      canonical(
-        path.startsWith("@wave/client/")
-          ? resolve(root, "../../../packages/client/src", path.slice("@wave/client/".length))
-          : join(root, path),
-      ),
-      text,
-    ]),
+const root = resolve(import.meta.dirname, "..");
+const absolutePath = (path) =>
+  canonical(
+    path.startsWith("@wave/client/")
+      ? resolve(root, "../../../packages/client/src", path.slice("@wave/client/".length))
+      : join(root, path),
   );
+
+// Parsed files outlive a program, as the language service keeps them: every audit in a process
+// shares the parse (and binding) of each unchanged source and of every dependency's typings.
+const parsed = new Map();
+const parse = (path, text, languageVersion) => {
+  const key = `${languageVersion}:${path}`;
+  const kept = parsed.get(key);
+  if (kept?.text === text) return kept.source;
+  const source = ts.createSourceFile(path, text, languageVersion, true);
+  parsed.set(key, { text, source });
+  return source;
+};
+
+// What the disk holds outside the sources (dependencies' typings) doesn't change during a run,
+// so each program after the first skips those probes.
+const diskFiles = new Map();
+const diskDirectories = new Map();
+const diskTexts = new Map();
+const onDisk = (known, path, probe) => {
+  let found = known.get(path);
+  if (found === undefined) known.set(path, (found = probe(path)));
+  return found;
+};
+
+// One program and type checker per sources map, so audits of the same sources with other
+// seeds resolve each symbol once. The map must not change after its first audit.
+const programs = new WeakMap();
+
+const programOf = (files, only) => {
+  const absolute = new Map(Object.entries(files).map(([path, text]) => [absolutePath(path), text]));
+  const directories = new Set();
+  for (const file of absolute.keys())
+    for (let at = file.lastIndexOf("/"); at > 0; at = file.lastIndexOf("/", at - 1))
+      directories.add(file.slice(0, at));
   const compilerOptions = {
     target: ts.ScriptTarget.ESNext,
     module: ts.ModuleKind.ESNext,
@@ -100,30 +129,56 @@ export const auditSources = (files, options) => {
   const originalExists = host.fileExists;
   const originalRead = host.readFile;
   const originalDirectoryExists = host.directoryExists;
-  host.fileExists = (path) => absolute.has(canonical(path)) || originalExists(path);
-  host.readFile = (path) => absolute.get(canonical(path)) ?? originalRead(path);
+  host.fileExists = (path) =>
+    absolute.has(canonical(path)) || onDisk(diskFiles, path, originalExists);
+  host.readFile = (path) =>
+    absolute.get(canonical(path)) ??
+    onDisk(diskTexts, path, (file) => originalRead(file) ?? null) ??
+    undefined;
   host.directoryExists = (path) =>
-    [...absolute.keys()].some((file) => file.startsWith(`${canonical(path)}/`)) ||
-    (originalDirectoryExists?.(path) ?? false);
+    directories.has(canonical(path).replace(/\/$/, "")) ||
+    onDisk(diskDirectories, path, (dir) => originalDirectoryExists?.(dir) ?? false);
   host.getSourceFile = (path, languageVersion) => {
     const text = host.readFile(path);
-    return text === undefined ? undefined : ts.createSourceFile(path, text, languageVersion, true);
+    return text === undefined ? undefined : parse(path, text, languageVersion);
   };
-  const program = ts.createProgram([...absolute.keys()], compilerOptions, host);
-  const checker = program.getTypeChecker();
-  const pathOf = (node) => {
-    const path = relative(root, node.getSourceFile().fileName).split(sep).join("/");
-    return path.replace("../../../packages/client/src/", "@wave/client/");
-  };
-  // A dependency's declarations are named by its package (`react-native#Pressable`), wherever
-  // the package manager put its typings.
-  const moduleOf = (node) => {
-    const path = pathOf(node);
+  const rootNames = only ? only.map(absolutePath) : [...absolute.keys()];
+  const program = ts.createProgram(rootNames, compilerOptions, host);
+  return { absolute, program, checker: program.getTypeChecker(), audited: new Set(rootNames) };
+};
+
+// A source file's path and module, worked out once per file rather than per reference.
+const names = new WeakMap();
+const namesOf = (source) => {
+  let known = names.get(source);
+  if (!known) {
+    const path = relative(root, source.fileName)
+      .split(sep)
+      .join("/")
+      .replace("../../../packages/client/src/", "@wave/client/");
+    // A dependency's declarations are named by its package (`react-native#Pressable`), wherever
+    // the package manager put its typings.
     const at = path.lastIndexOf("node_modules/");
-    if (at === -1) return path;
-    const [scope, name] = path.slice(at + "node_modules/".length).split("/");
-    return scope.startsWith("@") ? `${scope}/${name}` : scope;
-  };
+    let module = path;
+    if (at !== -1) {
+      const [scope, name] = path.slice(at + "node_modules/".length).split("/");
+      module = scope.startsWith("@") ? `${scope}/${name}` : scope;
+    }
+    known = { path, module };
+    names.set(source, known);
+  }
+  return known;
+};
+
+export const auditSources = (files, options) => {
+  let built = options.only ? undefined : programs.get(files);
+  if (!built) {
+    built = programOf(files, options.only);
+    if (!options.only) programs.set(files, built);
+  }
+  const { absolute, program, checker, audited } = built;
+  const pathOf = (node) => namesOf(node.getSourceFile()).path;
+  const moduleOf = (node) => namesOf(node.getSourceFile()).module;
   const ownerOf = (node) => `${pathOf(node)}#${declarationOf(node)}`;
   const edges = new Map();
   const library = new Map();
@@ -292,7 +347,7 @@ export const auditSources = (files, options) => {
     }
     ts.forEachChild(node, visit);
   };
-  for (const source of program.getSourceFiles()) if (absolute.has(source.fileName)) visit(source);
+  for (const source of program.getSourceFiles()) if (audited.has(source.fileName)) visit(source);
   const network = [];
   const boundaries = new Set();
   const visited = new Set();

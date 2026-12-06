@@ -52,6 +52,28 @@ test("only an exact reviewed hook stops traversal, and it stays visible in the i
   assert.deepEqual(audit.boundaries, ["wrapper.ts#wrapped"]);
 });
 
+test("an audit of only a planted file reports its own uses, typed through what it imports", () => {
+  const audit = auditSources(
+    {
+      ...sources,
+      "planted.tsx": `import { renamed } from './wrapper';
+      import { service } from './network';
+      export const Planted = () => { renamed(); service.artist('Muse'); fetch('https://x'); };`,
+    },
+    { ...options, roots: ["planted.tsx"], only: ["planted.tsx"] },
+  );
+  assert.deepEqual(audit.missingSeeds, []);
+  assert.deepEqual(
+    audit.library.map((use) => `${use.owner} -> ${use.capability}`),
+    ["planted.tsx#Planted -> library.ts#useFinder"],
+    "the planted use is caught, and detail.tsx is not audited again",
+  );
+  assert.deepEqual(audit.network.map((use) => `${use.owner} -> ${use.capability}`).toSorted(), [
+    "planted.tsx#Planted -> global#fetch",
+    "planted.tsx#Planted -> network.ts#artist",
+  ]);
+});
+
 test("callbacks and object wrappers cannot hide requests, including fetch aliases", () => {
   const audit = auditSources(
     {
