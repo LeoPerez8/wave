@@ -1,6 +1,6 @@
 /**
  * The community gallery (docs/spec.md, Looks): the published, live Looks of every account,
- * for anyone, with no session. Each carries its name, its snapshot and its author's name and
+ * for anyone, with no session. Asked with a session, it leaves out that account's own Looks. Each carries its name, its snapshot and its author's name and
  * photo from `accounts`, never the email or the account id; a deleted account's rows are gone
  * with it. A Look's gallery id is a hash of its account and row id, the same each time.
  *
@@ -46,13 +46,16 @@ const ORDER: Readonly<Record<LookGallerySort, string>> = {
 };
 
 /**
- * One page of the gallery from [offset] in [sort]'s order, and the next page's cursor. A Look
- * listed for the first time keeps its gallery id in `look_gallery_ids`, so Apply can find it.
+ * One page of the gallery from [offset] in [sort]'s order, and the next page's cursor, leaving
+ * out the Looks of [excludedAccountId] when one is given (the asking session's account), so
+ * pages stay full. A Look listed for the first time keeps its gallery id in
+ * `look_gallery_ids`, so Apply can find it.
  */
 export const listGallery = async (
   db: Client,
   sort: LookGallerySort,
   offset: number,
+  excludedAccountId: string | null = null,
 ): Promise<{ readonly looks: readonly GalleryLook[]; readonly next: string | null }> => {
   const appliers =
     sort === "popular"
@@ -64,10 +67,14 @@ export const listGallery = async (
                  a.photo_url AS author_photo, g.gallery_id
           FROM looks l JOIN accounts a ON a.id = l.account_id
           LEFT JOIN look_gallery_ids g ON g.account_id = l.account_id AND g.look_id = l.id
-          WHERE l.deleted = 0 AND l.published = 1
+          WHERE l.deleted = 0 AND l.published = 1${excludedAccountId === null ? "" : " AND l.account_id <> ?"}
           ORDER BY ${ORDER[sort]}
           LIMIT ? OFFSET ?`,
-    args: [GALLERY_PAGE_SIZE + 1, offset],
+    args: [
+      ...(excludedAccountId === null ? [] : [excludedAccountId]),
+      GALLERY_PAGE_SIZE + 1,
+      offset,
+    ],
   });
   const rows = result.rows.slice(0, GALLERY_PAGE_SIZE);
   const unmapped: InStatement[] = [];

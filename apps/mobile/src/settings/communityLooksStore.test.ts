@@ -106,3 +106,103 @@ test("a Look the next page repeats, as the sort moved, is shown once", async () 
     ["a", "b", "c"],
   );
 });
+
+/** A page fetch that waits until the test lets it answer. */
+const held = () => {
+  const waiting: { readonly cursor: string | null; readonly answer: (text: string) => void }[] = [];
+  const fetchPage = (cursor: string | null) =>
+    new Promise<string>((answer) => waiting.push({ cursor, answer }));
+  return { fetchPage, waiting };
+};
+
+test("after the account changes, the first page is loaded again and the old one is forgotten", async () => {
+  let account = "ana";
+  const kept = keptValue();
+  const store = communityLooksStore({
+    fetchPage: async () => (account === "ana" ? page(["bo-1"], "24") : page(["ana-1"], null)),
+    kept,
+  });
+  await store.load();
+  account = "bo";
+  const restarted = store.restart();
+  // The old account's Looks are gone at once, before the new page answers.
+  assert.deepEqual(store.get().looks, []);
+  await restarted;
+  assert.deepEqual(
+    store.get().looks.map((each) => each.id),
+    ["ana-1"],
+  );
+  assert.equal(store.get().more, false);
+  assert.equal(kept.get(), page(["ana-1"], null));
+});
+
+test("a page on its way for the old account is dropped when the account changes", async () => {
+  const { fetchPage, waiting } = held();
+  const kept = keptValue();
+  const store = communityLooksStore({ fetchPage, kept });
+  const first = store.load();
+  const restarted = store.restart();
+  assert.equal(waiting.length, 2);
+  waiting[1]?.answer(page(["new"], null));
+  await restarted;
+  waiting[0]?.answer(page(["old"], "24"));
+  await first;
+  assert.deepEqual(
+    store.get().looks.map((each) => each.id),
+    ["new"],
+  );
+  assert.equal(store.get().more, false);
+  assert.equal(kept.get(), page(["new"], null));
+});
+
+test("a next page on its way for the old account is dropped too", async () => {
+  const { fetchPage, waiting } = held();
+  const store = communityLooksStore({ fetchPage, kept: keptValue() });
+  const first = store.load();
+  waiting[0]?.answer(page(["a"], "24"));
+  await first;
+  const more = store.loadMore();
+  const restarted = store.restart();
+  waiting[2]?.answer(page(["b"], null));
+  await restarted;
+  waiting[1]?.answer(page(["old-next"], null));
+  await more;
+  assert.deepEqual(
+    store.get().looks.map((each) => each.id),
+    ["b"],
+  );
+});
+
+test("offline after the account changes, the old account's kept page isn't shown", async () => {
+  let online = true;
+  const kept = keptValue();
+  const store = communityLooksStore({
+    fetchPage: async () => {
+      if (!online) throw new Error("offline");
+      return page(["a"], null);
+    },
+    kept,
+  });
+  await store.load();
+  online = false;
+  await store.restart();
+  assert.equal(store.get().status, "failed");
+  assert.deepEqual(store.get().looks, []);
+  assert.equal(kept.get(), null);
+});
+
+test("a gallery no screen has shown only forgets its kept page when the account changes", async () => {
+  let calls = 0;
+  const kept = keptValue(page(["old"], null));
+  const store = communityLooksStore({
+    fetchPage: async () => {
+      calls++;
+      return page(["a"], null);
+    },
+    kept,
+  });
+  await store.restart();
+  assert.equal(calls, 0);
+  assert.equal(store.get().status, "idle");
+  assert.equal(kept.get(), null);
+});
