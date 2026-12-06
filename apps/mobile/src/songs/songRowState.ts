@@ -20,6 +20,8 @@ export interface SongListSnapshot {
   readonly ytMusic: boolean;
   /** Videos that refused to play this session. */
   readonly unplayable: ReadonlySet<string>;
+  /** The phone is offline: a gated stream can't play. */
+  readonly offline?: boolean;
   /** The language rows read in; English unless given. */
   readonly language?: AppLanguage;
 }
@@ -33,7 +35,8 @@ const downloadJob = (entry: SongListEntry, trackId: string): string | null => {
 
 /**
  * One row's state from what its list follows: playing, starred, its download
- * and, for a ranked stream (`gated`), whether it can play now. What the entry
+ * and, for a gated stream (a ranking's, Favorites'), whether it can play now
+ * (YT Music on, the phone online, the video not refused). What the entry
  * states itself (a history row's no star) wins. [selection] is the row's
  * check state while its list selects.
  */
@@ -56,7 +59,7 @@ export const songRowState = (
   const blocked =
     entry.gated === true &&
     source.kind === "ytMusic" &&
-    (!list.ytMusic || list.unplayable.has(source.song.videoId));
+    (!list.ytMusic || list.offline === true || list.unplayable.has(source.song.videoId));
   return {
     state: {
       playing: plays && list.playing.has(trackId),

@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 import {
   favoriteEntries,
   favoriteEntryKey,
+  favoriteSpineKeys,
   readPlaylistEntrySong,
   sortFavoriteEntries,
   writePlaylistEntrySong,
@@ -127,5 +128,28 @@ describe("The Favorites list", () => {
       { key: "added", descending: true },
     );
     assert.deepEqual(titles(sorted), ["New", "Old"]);
+  });
+});
+
+describe("The Favorites list's A–Z spine", () => {
+  test("files a favorite without a file under its title as the Library's songs are", () => {
+    const entries = sortFavoriteEntries(
+      favoriteEntries(
+        [track(1, "aerodynamic", 100)],
+        [withoutFile(ytSong("game", "The Game"), 200)],
+      ),
+      { key: "title", descending: false },
+    );
+    assert.deepEqual(favoriteSpineKeys(entries, { key: "title", descending: false }), [
+      "aerodynamic",
+      "game",
+    ]);
+  });
+
+  test("has none in star order", () => {
+    assert.equal(
+      favoriteSpineKeys(favoriteEntries([], []), { key: "starred", descending: true }),
+      undefined,
+    );
   });
 });

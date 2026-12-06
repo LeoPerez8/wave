@@ -10,7 +10,7 @@
 import type { FavoriteWithoutFile } from "./favoritesWithoutFile.ts";
 import { sortKey } from "./library.ts";
 import type { StoredPlaylistSong } from "./playlistEntries.ts";
-import { sortSongs, type SongSort, type SortableSong } from "./songSort.ts";
+import { songSpineKeys, sortSongs, type SongSort, type SortableSong } from "./songSort.ts";
 
 /** A starred Library song as the list sorts it: its track and when it was starred. */
 export interface StarredSong extends SortableSong {
@@ -27,6 +27,16 @@ export type FavoriteWithoutFileEntry = StoredPlaylistSong & {
 /** One of the Favorites list's songs: a Library song, or a favorite without a file. */
 export type FavoriteEntry<L extends StarredSong = StarredSong> =
   { readonly source: "library"; readonly track: L } | FavoriteWithoutFileEntry;
+
+const withoutFileEntry = ({
+  id,
+  song,
+  addedAt,
+}: FavoriteWithoutFile): FavoriteWithoutFileEntry => ({
+  ...song,
+  favoriteId: id,
+  starredAt: addedAt,
+});
 
 /**
  * The Favorites list: [library]'s starred songs and the favorites without a
@@ -54,16 +64,6 @@ export const favoriteEntries = <L extends StarredSong>(
   return entries;
 };
 
-const withoutFileEntry = ({
-  id,
-  song,
-  addedAt,
-}: FavoriteWithoutFile): FavoriteWithoutFileEntry => ({
-  ...song,
-  favoriteId: id,
-  starredAt: addedAt,
-});
-
 /** The entry's key in the list: a Library song's track id, or a favorite without a file's id. */
 export const favoriteEntryKey = (entry: FavoriteEntry<StarredSong>): string =>
   entry.source === "library" ? String(entry.track.id) : entry.favoriteId;
@@ -88,15 +88,28 @@ const sortableWithoutFile = (entry: FavoriteWithoutFileEntry): SortableSong => (
   starredAt: entry.starredAt,
 });
 
-/** [entries] in [sort]'s order (Core's `sortSongs`), both kinds together. */
+/** The sort fields of [entry]: a Library song's own, or what a favorite without a file sorts as. */
+const sortable = <L extends StarredSong>(entry: FavoriteEntry<L>): SortableSong =>
+  entry.source === "library" ? entry.track : sortableWithoutFile(entry);
+
+/**
+ * [entries] in [sort]'s order (Core's `sortSongs`), both kinds together. A
+ * Library song sorts as its own row, uncopied: Favorites sorts on opening.
+ */
 export const sortFavoriteEntries = <L extends StarredSong>(
   entries: readonly FavoriteEntry<L>[],
   sort: SongSort,
-): FavoriteEntry<L>[] =>
-  sortSongs(
-    entries.map((entry) => ({
-      ...(entry.source === "library" ? entry.track : sortableWithoutFile(entry)),
-      entry,
-    })),
-    sort,
-  ).map(({ entry }) => entry);
+): FavoriteEntry<L>[] => {
+  const entryOf = new Map(entries.map((entry) => [sortable(entry), entry]));
+  return sortSongs([...entryOf.keys()], sort).flatMap((song) => entryOf.get(song) ?? []);
+};
+
+/**
+ * What each of [entries] (already in [sort]'s order) is filed under on the
+ * A–Z spine (Core's `songSpineKeys`), both kinds alike; undefined when the
+ * sort has no spine.
+ */
+export const favoriteSpineKeys = <L extends StarredSong>(
+  entries: readonly FavoriteEntry<L>[],
+  sort: SongSort,
+): readonly string[] | undefined => songSpineKeys(entries.map(sortable), sort);
