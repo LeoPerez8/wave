@@ -297,7 +297,7 @@ function ColourPicker({
       ? text.settings.primaryColour
       : group === "secondary"
         ? text.settings.secondaryColour
-        : rowLabel(group);
+        : rowLabel(group as ThemeGroup);
   return (
     <div
       className="theme-picker"
@@ -419,7 +419,9 @@ function ThemeRow({
   readonly onPicking: (open: boolean) => void;
   readonly onEdit: (edit: ThemeEdit) => void;
 }) {
-  const { group, custom } = row;
+  // Theme rows only: the page-top rows (#1866) are the phone's.
+  const group = row.group as ThemeGroup;
+  const { custom } = row;
   const customSwatch = useRef<HTMLDivElement>(null);
   const chosen = row.swatches.find((swatch) => swatch.selected);
   const saved = row.saved.find((swatch) => swatch.selected);
@@ -545,7 +547,7 @@ export function ThemeSettings({
           row={row}
           choice={choice}
           picking={picking === row.group}
-          onPicking={(open) => setPicking(open ? row.group : undefined)}
+          onPicking={(open) => setPicking(open ? (row.group as ThemeGroup) : undefined)}
           onEdit={edit}
         />
       ))}

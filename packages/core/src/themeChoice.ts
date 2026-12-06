@@ -16,7 +16,7 @@ import {
   withLuminance,
   type Hsv,
 } from "./colour.ts";
-import { contrastRatio } from "./palette.ts";
+import { contrastRatio, groundGradient, PAGE_TOP_FADE } from "./palette.ts";
 import {
   CONTRAST_REQUIREMENTS,
   DEFAULT_THEME,
@@ -130,8 +130,31 @@ export const FORMER_INK_SWATCHES: {
 /** A row of Settings › Theme. */
 export type ThemeGroup = "light" | "dark" | "primary" | "secondary";
 
+/**
+ * The colours at the top of pages without a cover of their own, one per mode
+ * (Colour at the Top of Pages › Custom colour, #1866). They live in the theme
+ * choice to share its saved and custom colours, but they're not part of the
+ * theme: they don't colour the app, its Reset or its icon.
+ */
+export type PageTopGroup = "topLight" | "topDark";
+
+/** The page-top rows in the order Settings lists them: Light mode, then Dark mode. */
+export const PAGE_TOP_GROUPS: readonly PageTopGroup[] = ["topLight", "topDark"];
+
+/** The mode each page-top row colours. */
+const PAGE_TOP_SCHEME: Readonly<Record<PageTopGroup, Scheme>> = {
+  topLight: "light",
+  topDark: "dark",
+};
+
+/** The id of the swatch that leads each page-top row: the theme's primary colour, followed. */
+export const PAGE_TOP_PRIMARY = "primary";
+
 /** The rows that take a custom colour. */
-export type InkGroup = ThemeGroup;
+export type InkGroup = ThemeGroup | PageTopGroup;
+
+const isPageTop = (group: InkGroup): group is PageTopGroup =>
+  group === "topLight" || group === "topDark";
 
 /** The id a custom-colour row takes while its colour applies. */
 export const CUSTOM_INK = "custom";
@@ -255,6 +278,16 @@ export interface ThemeChoice {
   readonly unsavedSecondary: string | null;
   readonly unsavedLight: string | null;
   readonly unsavedDark: string | null;
+  /** `PAGE_TOP_PRIMARY`, or `CUSTOM_INK` for `customTopLight`. */
+  readonly topLight: string;
+  /** `PAGE_TOP_PRIMARY`, or `CUSTOM_INK` for `customTopDark`. */
+  readonly topDark: string;
+  readonly customTopLight: string | null;
+  readonly customTopDark: string | null;
+  readonly savedTopLight: readonly string[];
+  readonly savedTopDark: readonly string[];
+  readonly unsavedTopLight: string | null;
+  readonly unsavedTopDark: string | null;
 }
 
 /** How many colours each custom-colour row keeps. */
@@ -262,13 +295,17 @@ export const MAX_SAVED_INKS = 4;
 
 const GROUPS: readonly ThemeGroup[] = ["light", "dark", "primary", "secondary"];
 
+const INK_GROUPS: readonly InkGroup[] = [...GROUPS, ...PAGE_TOP_GROUPS];
+
 /** Where each custom-colour row keeps its custom colour. */
 const CUSTOM_FIELD = {
   light: "customLight",
   dark: "customDark",
   primary: "customPrimary",
   secondary: "customSecondary",
-} as const;
+  topLight: "customTopLight",
+  topDark: "customTopDark",
+} as const satisfies Record<InkGroup, keyof ThemeChoice>;
 
 /** Where each custom-colour row keeps its saved colours. */
 const SAVED_FIELD = {
@@ -276,7 +313,9 @@ const SAVED_FIELD = {
   dark: "savedDark",
   primary: "savedPrimary",
   secondary: "savedSecondary",
-} as const;
+  topLight: "savedTopLight",
+  topDark: "savedTopDark",
+} as const satisfies Record<InkGroup, keyof ThemeChoice>;
 
 /** Where each custom-colour row keeps its custom colour while a saved one applies. */
 const UNSAVED_FIELD = {
@@ -284,9 +323,12 @@ const UNSAVED_FIELD = {
   dark: "unsavedDark",
   primary: "unsavedPrimary",
   secondary: "unsavedSecondary",
-} as const;
+  topLight: "unsavedTopLight",
+  topDark: "unsavedTopDark",
+} as const satisfies Record<InkGroup, keyof ThemeChoice>;
 
-const defaultId = (group: ThemeGroup): string => THEME_SWATCHES[group][0]?.id ?? "";
+const defaultId = (group: InkGroup): string =>
+  isPageTop(group) ? PAGE_TOP_PRIMARY : (THEME_SWATCHES[group][0]?.id ?? "");
 
 export const DEFAULT_THEME_CHOICE: ThemeChoice = {
   light: defaultId("light"),
@@ -305,10 +347,20 @@ export const DEFAULT_THEME_CHOICE: ThemeChoice = {
   unsavedSecondary: null,
   unsavedLight: null,
   unsavedDark: null,
+  topLight: PAGE_TOP_PRIMARY,
+  topDark: PAGE_TOP_PRIMARY,
+  customTopLight: null,
+  customTopDark: null,
+  savedTopLight: [],
+  savedTopDark: [],
+  unsavedTopLight: null,
+  unsavedTopDark: null,
 };
 
-const has = (group: ThemeGroup, id: unknown): id is string =>
-  THEME_SWATCHES[group].some((swatch) => swatch.id === id);
+const has = (group: InkGroup, id: unknown): id is string =>
+  isPageTop(group)
+    ? id === PAGE_TOP_PRIMARY
+    : THEME_SWATCHES[group].some((swatch) => swatch.id === id);
 
 /** A stored colour as `#rrggbb`, or null when it isn't one. */
 const storedHex = (value: unknown): string | null =>
@@ -359,8 +411,9 @@ const readRecord = (
 ): ThemeChoice => {
   const read = (group: InkGroup) => {
     const kept = storedHex(record[CUSTOM_FIELD[group]]);
-    const former =
-      group === "light"
+    const former = isPageTop(group)
+      ? undefined
+      : group === "light"
         ? FORMER_LIGHT_BACKGROUNDS.find((swatch) => swatch.id === record[group])
         : group === "dark"
           ? FORMER_DARK_BACKGROUNDS.find((swatch) => swatch.id === record[group])
@@ -388,6 +441,8 @@ const readRecord = (
   const dark = read("dark");
   const primary = read("primary");
   const secondary = read("secondary");
+  const topLight = read("topLight");
+  const topDark = read("topDark");
   const choice: ThemeChoice = {
     light: light.id,
     dark: dark.id,
@@ -405,20 +460,28 @@ const readRecord = (
     unsavedDark: null,
     unsavedPrimary: null,
     unsavedSecondary: null,
+    topLight: topLight.id,
+    topDark: topDark.id,
+    customTopLight: topLight.custom,
+    customTopDark: topDark.custom,
+    savedTopLight: topLight.saved,
+    savedTopDark: topDark.saved,
+    unsavedTopLight: null,
+    unsavedTopDark: null,
   };
-  return withUnsaved(
-    withUnsaved(
-      withUnsaved(
-        withUnsaved(choice, "light", storedHex(record[UNSAVED_FIELD.light])),
-        "dark",
-        storedHex(record[UNSAVED_FIELD.dark]),
-      ),
-      "primary",
-      storedHex(record[UNSAVED_FIELD.primary]),
-    ),
-    "secondary",
-    storedHex(record[UNSAVED_FIELD.secondary]),
+  return INK_GROUPS.reduce(
+    (kept, group) => withUnsaved(kept, group, storedHex(record[UNSAVED_FIELD[group]])),
+    choice,
   );
+};
+
+/** `choice` with `from`'s page-top colours, every field of both rows. */
+const withPageTopOf = (choice: ThemeChoice, from: ThemeChoice): ThemeChoice => {
+  const kept: Record<string, unknown> = { ...choice };
+  for (const group of PAGE_TOP_GROUPS)
+    for (const field of [group, CUSTOM_FIELD[group], SAVED_FIELD[group], UNSAVED_FIELD[group]])
+      kept[field] = from[field];
+  return kept as unknown as ThemeChoice;
 };
 
 /**
@@ -440,10 +503,14 @@ export const readThemeChoice = (stored: string | null): ThemeChoice => {
  */
 export const pulledThemeChoice = (stored: string | null, current: ThemeChoice): ThemeChoice => {
   const record = readStoredRecord(stored);
-  return readRecord(record, (group, kept) => {
+  const pulled = readRecord(record, (group, kept) => {
     const saved = storedSaved(record, group);
     return saved === null ? current[SAVED_FIELD[group]] : [kept, ...saved];
   });
+  // A Wave from before the page-top colours (or a Look saved then) holds none: this phone's stay.
+  return PAGE_TOP_GROUPS.some((group) => Object.hasOwn(record, group))
+    ? pulled
+    : withPageTopOf(pulled, current);
 };
 
 /**
@@ -455,12 +522,15 @@ export const lookThemeRecord = (
   stored: Readonly<Record<string, unknown>>,
   current: ThemeChoice,
 ): Readonly<Record<string, unknown>> => {
-  const look = readThemeChoice(JSON.stringify(stored));
-  const mine = GROUPS.reduce<ThemeChoice>(
+  // A Look saved before the page-top colours (#1866) holds none: this phone's stay as they are.
+  const look = PAGE_TOP_GROUPS.some((group) => Object.hasOwn(stored, group))
+    ? readThemeChoice(JSON.stringify(stored))
+    : withPageTopOf(readThemeChoice(JSON.stringify(stored)), current);
+  const mine = INK_GROUPS.reduce<ThemeChoice>(
     (choice, group) => ({ ...choice, [SAVED_FIELD[group]]: current[SAVED_FIELD[group]] }),
     look,
   );
-  const kept = GROUPS.reduce<ThemeChoice>(
+  const kept = INK_GROUPS.reduce<ThemeChoice>(
     (choice, group) => withUnsaved(choice, group, customSwatchColour(look, group)),
     mine,
   );
@@ -512,41 +582,49 @@ export const isDefaultThemeChoice = (choice: ThemeChoice): boolean =>
   choice.unsavedLight === null &&
   choice.unsavedDark === null;
 
-/** The shipped theme with `choice`'s saved colours (Reset to defaults). */
-export const resetThemeChoice = (choice: ThemeChoice): ThemeChoice => ({
-  ...DEFAULT_THEME_CHOICE,
-  savedPrimary: choice.savedPrimary,
-  savedSecondary: choice.savedSecondary,
-  savedLight: choice.savedLight,
-  savedDark: choice.savedDark,
-});
+/** The shipped theme with `choice`'s saved colours and page-top colours (Reset to defaults). */
+export const resetThemeChoice = (choice: ThemeChoice): ThemeChoice =>
+  withPageTopOf(
+    {
+      ...DEFAULT_THEME_CHOICE,
+      savedPrimary: choice.savedPrimary,
+      savedSecondary: choice.savedSecondary,
+      savedLight: choice.savedLight,
+      savedDark: choice.savedDark,
+    },
+    choice,
+  );
 
 const sameList = (a: readonly string[], b: readonly string[]): boolean =>
   a.length === b.length && a.every((entry, index) => entry === b[index]);
 
+/** Whether two choices keep [groups] the same: swatch, custom, unsaved and saved colours, in order. */
+const sameGroups = (a: ThemeChoice, b: ThemeChoice, groups: readonly InkGroup[]): boolean =>
+  groups.every(
+    (group) =>
+      a[group] === b[group] &&
+      a[CUSTOM_FIELD[group]] === b[CUSTOM_FIELD[group]] &&
+      a[UNSAVED_FIELD[group]] === b[UNSAVED_FIELD[group]] &&
+      sameList(a[SAVED_FIELD[group]], b[SAVED_FIELD[group]]),
+  );
+
 /** Whether two choices pick and keep the same swatches and colours and save the same colours, in order. */
 export const sameThemeChoice = (a: ThemeChoice, b: ThemeChoice): boolean =>
-  GROUPS.every((group) => a[group] === b[group]) &&
-  a.customPrimary === b.customPrimary &&
-  a.customSecondary === b.customSecondary &&
-  a.customLight === b.customLight &&
-  a.customDark === b.customDark &&
-  a.unsavedPrimary === b.unsavedPrimary &&
-  a.unsavedSecondary === b.unsavedSecondary &&
-  a.unsavedLight === b.unsavedLight &&
-  a.unsavedDark === b.unsavedDark &&
-  sameList(a.savedPrimary, b.savedPrimary) &&
-  sameList(a.savedSecondary, b.savedSecondary) &&
-  sameList(a.savedLight, b.savedLight) &&
-  sameList(a.savedDark, b.savedDark);
+  sameGroups(a, b, INK_GROUPS);
 
 /**
  * Whether two choices show the same colours: each row's swatch and custom colour. The saved
  * colours, and the custom colour kept aside while a saved one applies, don't count: they are
  * the phone's own, which a Look leaves as they are (`lookThemeRecord`).
  */
-export const sameThemeColours = (a: ThemeChoice, b: ThemeChoice): boolean =>
-  GROUPS.every(
+export const sameThemeColours = (a: ThemeChoice, b: ThemeChoice): boolean => showSame(a, b, GROUPS);
+
+/** As `sameThemeColours`, for the page-top colours of both modes (#1866) instead of the theme's rows. */
+export const samePageTopColours = (a: ThemeChoice, b: ThemeChoice): boolean =>
+  showSame(a, b, PAGE_TOP_GROUPS);
+
+const showSame = (a: ThemeChoice, b: ThemeChoice, groups: readonly InkGroup[]): boolean =>
+  groups.every(
     (group) => a[group] === b[group] && a[CUSTOM_FIELD[group]] === b[CUSTOM_FIELD[group]],
   );
 
@@ -572,7 +650,7 @@ const background = (choice: ThemeChoice, scheme: Scheme): string => {
 };
 
 /** The token each ink group colours. */
-type AccentGroup = Exclude<InkGroup, "light" | "dark">;
+type AccentGroup = "primary" | "secondary";
 const INK_TOKEN = { primary: "accent", secondary: "highlight" } as const satisfies Record<
   AccentGroup,
   keyof ThemeColors
@@ -779,7 +857,7 @@ export const chooseSavedInk = (choice: ThemeChoice, group: InkGroup, hex: string
  */
 export const chooseThemeSwatch = (
   choice: ThemeChoice,
-  group: ThemeGroup,
+  group: InkGroup,
   id: string,
 ): ThemeChoice => {
   const kept = {
@@ -848,6 +926,14 @@ export const customInkPreview = (
 ): { readonly light: CustomInkPreview; readonly dark: CustomInkPreview } => {
   const theme = themeFor(chooseCustomInk(choice, group, hex));
   const pick = parseHexColour(hex);
+  if (isPageTop(group)) {
+    const preview = (scheme: Scheme): CustomInkPreview => ({
+      colour: pick ?? theme[scheme].accent,
+      ground: theme[scheme].background,
+      adjusted: false,
+    });
+    return { light: preview("light"), dark: preview("dark") };
+  }
   if ((group === "light" || group === "dark") && pick !== null) {
     return {
       light:
@@ -912,7 +998,7 @@ export interface CustomSwatchOption {
 }
 
 export interface ThemeSwatchRow {
-  readonly group: ThemeGroup;
+  readonly group: InkGroup;
   readonly swatches: readonly ThemeSwatchOption[];
   /** The saved colours, after the swatches. */
   readonly saved: readonly SavedSwatchOption[];
@@ -931,7 +1017,7 @@ const savedSwatches = (
 ): readonly SavedSwatchOption[] =>
   choice[SAVED_FIELD[group]].map((hex) => {
     const colour =
-      group === "light" || group === "dark"
+      group === "light" || group === "dark" || isPageTop(group)
         ? hex
         : customInkPreview(choice, group, hex)[scheme].colour;
     return { hex, colour, selected: chosenCustom(choice, group) === hex, mark: markOn(colour) };
@@ -943,7 +1029,7 @@ const customSwatch = (choice: ThemeChoice, group: InkGroup, scheme: Scheme): Cus
   const colour =
     kept === null || saved
       ? null
-      : group === "light" || group === "dark"
+      : group === "light" || group === "dark" || isPageTop(group)
         ? kept
         : customInkPreview(choice, group, kept)[scheme].colour;
   return {
@@ -991,3 +1077,75 @@ export const themeSwatchRows = (
     saved: savedSwatches(choice, group, scheme),
     custom: customSwatch(choice, group, scheme),
   }));
+
+/**
+ * The colour the top of a page without a cover of its own takes in [scheme],
+ * with Custom colour chosen: the row's custom or saved colour, or null on the
+ * Primary colour swatch, where the theme's primary colour applies.
+ */
+export const pageTopCustomColour = (choice: ThemeChoice, scheme: Scheme): string | null => {
+  const group = scheme === "light" ? "topLight" : "topDark";
+  return chosenCustom(choice, group);
+};
+
+/**
+ * The Light mode and Dark mode rows under Custom colour: Primary colour (the
+ * theme's primary in that row's mode), the saved colours and the custom
+ * swatch, each colour as picked; the page toning it is the picker's to show.
+ */
+export const pageTopSwatchRows = (
+  choice: ThemeChoice,
+  catalogue: Catalogue = en,
+): readonly ThemeSwatchRow[] => {
+  const theme = themeFor(choice);
+  return PAGE_TOP_GROUPS.map((group) => {
+    const scheme = PAGE_TOP_SCHEME[group];
+    const colour = theme[scheme].accent;
+    return {
+      group,
+      swatches: [
+        {
+          id: PAGE_TOP_PRIMARY,
+          label: catalogue.settings.primaryColour,
+          colour,
+          selected: choice[group] === PAGE_TOP_PRIMARY,
+          mark: markOn(colour),
+        },
+      ],
+      saved: savedSwatches(choice, group, scheme),
+      custom: customSwatch(choice, group, scheme),
+    };
+  });
+};
+
+/** How a colour looks at the top of a page in one mode: the tint, the mode's ground and its text. */
+export interface PageTopTint {
+  readonly tint: string;
+  readonly ground: string;
+  readonly ink: string;
+}
+
+/**
+ * The tint [hex] gives at the very top of a page in [scheme] (the page-top
+ * gradient's first stop, toned as a cover's colour is), with that mode's
+ * ground and text, so the picker shows what Done gives.
+ */
+export const pageTopTint = (choice: ThemeChoice, scheme: Scheme, hex: string): PageTopTint => {
+  const colours = themeFor(choice)[scheme];
+  // As the app draws it (`useThemedGround`): the inks, and the primary colour at the fade's own contrast.
+  const [top] = groundGradient(
+    { vibrant: parseHexColour(hex) ?? colours.accent },
+    {
+      scheme,
+      ground: colours.background,
+      ink: [colours.foreground, colours.secondary],
+      primary: colours.accent,
+    },
+    PAGE_TOP_FADE,
+  );
+  return {
+    tint: top?.color ?? colours.background,
+    ground: colours.background,
+    ink: colours.foreground,
+  };
+};

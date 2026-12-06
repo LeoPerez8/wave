@@ -78,7 +78,7 @@ const looksRows =
   (state: "applied" | "changed" | "publishedChanged" | "current") => async (): Promise<void> => {
     const { applyLook, previewLook, syncedLooks } = await import("@/settings/looks");
     const looks = [
-      seededLook("canvas-night", "Night", false, "#9b70e8", "primary", {
+      seededLook("canvas-night", "Night", false, "#9b70e8", "custom", {
         blur: 24,
         refraction: 12,
         tint: 61,
@@ -90,7 +90,7 @@ const looksRows =
         tint: 86,
         rim: 0,
       }),
-      seededLook("canvas-amber", "Amber", false, "#d9822b", "primary", {
+      seededLook("canvas-amber", "Amber", false, "#d9822b", "custom", {
         blur: 48,
         refraction: 12,
         tint: 50,
@@ -144,7 +144,7 @@ const communityMenu = async (): Promise<void> => {
 
 /** Peach by Rafa, the community Look the canvas menus and previews show. */
 const canvasPeach = (): LookRow => {
-  const peach = seededLook("canvas-peach", "Peach", false, "#c0583d", "primary", {
+  const peach = seededLook("canvas-peach", "Peach", false, "#c0583d", "custom", {
     blur: 16,
     refraction: 12,
     tint: 86,

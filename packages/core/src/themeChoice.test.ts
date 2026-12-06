@@ -34,6 +34,18 @@ import {
   type ThemeChoice,
 } from "./index.ts";
 
+/** The page-top colours (#1866) a theme stored without them reads as. */
+const TOP_DEFAULTS = {
+  topLight: DEFAULT_THEME_CHOICE.topLight,
+  topDark: DEFAULT_THEME_CHOICE.topDark,
+  customTopLight: null,
+  customTopDark: null,
+  savedTopLight: [],
+  savedTopDark: [],
+  unsavedTopLight: null,
+  unsavedTopDark: null,
+};
+
 const choose = (change: Partial<ThemeChoice>): ThemeChoice => ({
   ...DEFAULT_THEME_CHOICE,
   ...change,
@@ -227,6 +239,7 @@ describe("readThemeChoice", () => {
       savedDark: [],
       unsavedLight: null,
       unsavedDark: null,
+      ...TOP_DEFAULTS,
     });
   });
 
@@ -246,6 +259,7 @@ describe("readThemeChoice", () => {
       savedSecondary: [],
       unsavedLight: null,
       unsavedDark: null,
+      ...TOP_DEFAULTS,
       unsavedPrimary: null,
       unsavedSecondary: null,
     });
@@ -281,6 +295,7 @@ describe("storedThemeOnStart", () => {
       savedSecondary: ["#ec9d53"],
       unsavedLight: null,
       unsavedDark: null,
+      ...TOP_DEFAULTS,
       unsavedPrimary: null,
       unsavedSecondary: null,
     });
@@ -655,6 +670,7 @@ describe("saved colours (#794)", () => {
       savedSecondary: ["#e8c454"],
       unsavedLight: null,
       unsavedDark: null,
+      ...TOP_DEFAULTS,
       unsavedPrimary: null,
       unsavedSecondary: null,
     });

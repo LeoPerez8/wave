@@ -18,6 +18,7 @@ import {
   hexToHsv,
   hsvToHex,
   inkSaveState,
+  pageTopTint,
   DARK_BACKGROUND_PICKER_RANGE,
   LIGHT_BACKGROUND_PICKER_RANGE,
   pickColour,
@@ -28,6 +29,8 @@ import {
   type Hsv,
   type InkGroup,
   type Catalogue,
+  type PageTopGroup,
+  type PageTopTint,
 } from "@wave/core";
 import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { TextInput, View } from "react-native";
@@ -77,6 +80,8 @@ const TITLE: Record<InkGroup, (strings: Catalogue) => string> = {
   dark: (strings) => strings.settings.darkBackground,
   primary: (strings) => strings.settings.primaryColour,
   secondary: (strings) => strings.settings.secondaryColour,
+  topLight: (strings) => strings.settings.pageTopPickerTitles.topLight,
+  topDark: (strings) => strings.settings.pageTopPickerTitles.topDark,
 };
 
 /** The picker never grows wider than this, however wide the card. */
@@ -335,9 +340,24 @@ function AppliedSamples({
   const choice = useThemeChoice();
   const hex = useSyncExternalStore(applied.subscribe, applied.get);
   const applies = useMemo(() => customInkPreview(choice, group, hex), [choice, group, hex]);
+  const top = useMemo(
+    () =>
+      group === "topLight" || group === "topDark"
+        ? pageTopTint(choice, group === "topLight" ? "light" : "dark", hex)
+        : null,
+    [choice, group, hex],
+  );
   return (
     <>
-      {group === "light" ? (
+      {top !== null ? (
+        <View className="flex-row flex-wrap" style={{ gap: CELL, paddingBottom: CELL }}>
+          <TopOfPageSample
+            label={strings.settings.pageTopRows[group as PageTopGroup]}
+            hex={hex}
+            tint={top}
+          />
+        </View>
+      ) : group === "light" ? (
         <View className="flex-row flex-wrap" style={{ gap: CELL, paddingBottom: CELL }}>
           <AppliesAs label={strings.settings.lightBackground} preview={applies.light} />
         </View>
@@ -365,12 +385,43 @@ function AppliedSamples({
             ? group === "light"
               ? strings.settings.lightBackgroundRangeError
               : strings.settings.darkBackgroundRangeError
-            : applies.light.adjusted ||
-                (group !== "light" && group !== "dark" && applies.dark.adjusted)
+            : top === null &&
+                (applies.light.adjusted ||
+                  (group !== "light" && group !== "dark" && applies.dark.adjusted))
               ? strings.settings.adjustedColour(applies.light.adjusted, applies.dark.adjusted)
               : ""}
       </Text>
     </>
+  );
+}
+
+/**
+ * A row under Custom colour (Colour at the Top of Pages): a pill in the tint the colour gives at
+ * the very top of a page in that mode (Core's `pageTopTint`), with a dot of the colour as picked
+ * and the mode named in that mode's text colour.
+ */
+function TopOfPageSample({ label, hex, tint }: { label: string; hex: string; tint: PageTopTint }) {
+  const { strings } = useLocalisation();
+  return (
+    <View
+      accessible
+      accessibilityLabel={strings.settings.colourMode(label, hex)}
+      className="flex-row items-center rounded-full border border-separator"
+      style={{
+        backgroundColor: tint.tint,
+        paddingHorizontal: CELL,
+        height: CELL * 4,
+        gap: CELL / 2,
+      }}
+    >
+      <View
+        className="rounded-full"
+        style={{ width: CELL * 1.5, height: CELL * 1.5, backgroundColor: hex }}
+      />
+      <Text variant="footnote" weight={500} tone="none" style={{ color: tint.ink }}>
+        {label}
+      </Text>
+    </View>
   );
 }
 

@@ -547,9 +547,13 @@ export const settingsEn = {
   songRowsDontSwipeEveryActionIs:
     "Song rows don't swipe. Every action is still in a song's long-press menu.",
   colourAtTheTopOfPages: "Colour at the Top of Pages",
-  pageGradientModes: { off: "Off", cover: "Cover", primary: "Primary colour" },
+  pageGradientModes: { off: "No colour", cover: "Album colour", custom: "Custom colour" },
   aSubtleTintFadesInAtTheTop:
-    "A subtle tint fades in at the top of every page. Off, Now Playing drops its cover's colours too. With Cover, an album, playlist or artist takes its cover's colours and other pages take the playing song's. With Primary colour, pages without a cover of their own take your primary colour.",
+    "A subtle tint fades in at the top of every page. With No colour, Now Playing drops its cover's colours too. With Album colour, an album, playlist or artist takes its cover's colours and other pages take the playing song's. With Custom colour, pages without a cover of their own take the colour you pick for each mode.",
+  /** The rows under Custom colour, by the mode each colours. */
+  pageTopRows: { topLight: "Light mode", topDark: "Dark mode" },
+  /** The colour picker's heading for a row under Custom colour. */
+  pageTopPickerTitles: { topLight: "Top Colour in Light Mode", topDark: "Top Colour in Dark Mode" },
   keepFindFieldVisible: "Keep Find Field Visible",
   theFindFieldStaysUnderThePages:
     "The Find field stays under the page's header while the list scrolls, instead of waiting above the list until it's pulled down.",

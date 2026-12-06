@@ -24,7 +24,6 @@ import {
   type Theme,
   type ThemeChoice,
   type ThemeColors,
-  type ThemeGroup,
   type ThemeState,
 } from "@wave/core";
 import { Storage } from "expo-sqlite/kv-store";
@@ -152,14 +151,23 @@ const changeTheme = async (
   if (unchanged) apply(result.choice);
 };
 
+/**
+ * Whether a change to `group` can't touch the launcher icon: a background, or a colour at the top
+ * of pages, which isn't part of the app's colours at all. Those apply without asking.
+ */
+const leavesIcon = (group: InkGroup): boolean => group !== "primary" && group !== "secondary";
+
+/** Whether `group` is a Custom colour row of Colour at the Top of Pages, which never recolours the app. */
+const isPageTop = (group: InkGroup): boolean => group === "topLight" || group === "topDark";
+
 /** Picks a swatch for one group. */
 export const setThemeSwatch = async (
-  group: ThemeGroup,
+  group: InkGroup,
   id: string,
   confirm: Confirm,
 ): Promise<void> => {
   const edit = (choice: ThemeChoice) => chooseThemeSwatch(choice, group, id);
-  if (group === "light" || group === "dark") theme.set(edit(theme.get()));
+  if (leavesIcon(group)) theme.set(edit(theme.get()));
   else await changeTheme(edit, confirm);
 };
 
@@ -179,8 +187,11 @@ export const previewCustomInk = (
   preview?.stop();
   preview = createColourPickerPreview({
     apply: (hex) => {
-      previewed = { group, hex };
-      recolour(themeFor(chooseCustomInk(theme.get(), group, hex)));
+      // A colour at the top of pages leaves the app's colours as they are: only the samples follow.
+      if (!isPageTop(group)) {
+        previewed = { group, hex };
+        recolour(themeFor(chooseCustomInk(theme.get(), group, hex)));
+      }
       applied(hex);
     },
     now: Date.now,
@@ -196,8 +207,10 @@ export const previewCustomInk = (
 const endPreview = (): void => {
   preview?.stop();
   preview = null;
+  const shown = previewed;
   previewed = null;
-  recolour(themeFor(theme.get()));
+  // Nothing to put back when the app never took a picked colour (a colour at the top of pages).
+  if (shown !== null) recolour(themeFor(theme.get()));
 };
 
 /** The picker closed without Done: the colours go back to what they were. */
@@ -213,7 +226,7 @@ export const setCustomInk = async (
   confirm: Confirm,
 ): Promise<void> => {
   try {
-    if (group === "light" || group === "dark") theme.set(chooseCustomInk(theme.get(), group, hex));
+    if (leavesIcon(group)) theme.set(chooseCustomInk(theme.get(), group, hex));
     else await changeTheme((choice) => chooseCustomInk(choice, group, hex), confirm);
   } finally {
     endPreview();
@@ -232,7 +245,7 @@ export const saveCustomInk = (group: InkGroup, hex: string): void =>
  * switches the icon. The custom swatch keeps its colour.
  */
 export const setSavedInk = (group: InkGroup, hex: string, confirm: Confirm): Promise<void> =>
-  group === "light" || group === "dark"
+  leavesIcon(group)
     ? Promise.resolve(theme.set(chooseSavedInk(theme.get(), group, hex)))
     : changeTheme((choice) => chooseSavedInk(choice, group, hex), confirm);
 

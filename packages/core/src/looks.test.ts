@@ -5,6 +5,7 @@ import {
   LAUNCHER_ICONS,
   checkLookName,
   chooseCustomInk,
+  pageTopCustomColour,
   chooseThemeSwatch,
   saveInk,
   chooseSavedInk,
@@ -85,7 +86,7 @@ describe("a Look's snapshot", () => {
     const stored = lookStoredSettings(snapshot, tunedPhone.theme);
     assert.equal(readAppearance(stored.appearance ?? null), "dark");
     assert.ok(sameThemeChoice(readThemeChoice(stored.theme ?? null), tuned));
-    assert.equal(readPageGradient(stored.pageGradient ?? null), "primary");
+    assert.equal(readPageGradient(stored.pageGradient ?? null), "custom");
     assert.deepEqual(readGlassSettings(stored.glass ?? null), {
       blur: 48,
       refraction: 0,
@@ -873,5 +874,49 @@ describe("a Look's author as the gallery shows it", () => {
     assert.deepEqual(lookAuthor(nameless), { name: null, photoUrl: null });
     assert.equal(lookAuthorLine(lookAuthor(nameless)), "");
     assert.equal(lookAuthorLine({ name: null, photoUrl: "https://photo/x" }), "");
+  });
+});
+
+describe("a Look and the custom colour at the top of pages (#1866)", () => {
+  const topped = chooseCustomInk(tuned, "topDark", "#ff8800");
+  const phone: StoredAppearance = { ...tunedPhone, theme: JSON.stringify(topped) };
+
+  test("keeps both modes' colours, and Custom colour as Primary colour for an older Wave", () => {
+    const snapshot = lookSnapshot(phone);
+    assert.equal(snapshot.pageGradient, "primary");
+    const stored = lookStoredSettings(snapshot, phone.theme);
+    assert.equal(stored.pageGradient, "primary");
+    assert.equal(pageTopCustomColour(readThemeChoice(stored.theme ?? null), "dark"), "#ff8800");
+    assert.ok(lookMatches(snapshot, phone));
+  });
+
+  test("reads Custom colour written as custom too", () => {
+    const snapshot = readLookSnapshot(JSON.stringify({ pageGradient: "custom" }));
+    assert.deepEqual(lookStoredSettings(snapshot, null), { pageGradient: "primary" });
+  });
+
+  test("a top colour that differs is Colour at the Top, not Theme", () => {
+    assert.deepEqual(lookDifferences(lookSnapshot(phone), lookSnapshot(tunedPhone)), [
+      "pageGradient",
+    ]);
+    assert.ok(!lookMatches(lookSnapshot(phone), tunedPhone));
+  });
+
+  test("a Look saved before them leaves this phone's top colours as they are", () => {
+    const older = { ...lookSnapshot(tunedPhone), theme: JSON.parse(JSON.stringify(tuned)) };
+    for (const field of [
+      "topLight",
+      "topDark",
+      "customTopLight",
+      "customTopDark",
+      "savedTopLight",
+      "savedTopDark",
+      "unsavedTopLight",
+      "unsavedTopDark",
+    ])
+      delete (older.theme as Record<string, unknown>)[field];
+    assert.ok(lookMatches(older, phone));
+    const applied = readThemeChoice(lookStoredSettings(older, phone.theme).theme ?? null);
+    assert.equal(pageTopCustomColour(applied, "dark"), "#ff8800");
   });
 });

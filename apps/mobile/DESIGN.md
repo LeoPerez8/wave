@@ -370,8 +370,11 @@ A song tile alone carries a play disc; song rows never do. Hairlines separate ro
 
 ## Page gradient
 
-Colour at the Top of Pages is off by default. It takes the page's own cover on an album,
-playlist or artist page, otherwise the playing song's palette. A page with no cover of its
+Colour at the Top of Pages is off by default (No colour). With Album colour it takes the
+page's own cover on an album, playlist or artist page, otherwise the playing song's palette.
+With Custom colour, pages without a cover of their own take one colour per mode, picked in
+Light mode and Dark mode rows that work like the theme's Primary row, led by a Primary colour
+swatch that follows the theme; the tint tones it exactly as it tones a cover. A page with no cover of its
 own remains plain rather than borrowing the playing song's colours. `PAGE_TOP_FADE`
 blends the main colour into the ground by 42% of window height, with every text stop at
 4.5:1. It scrolls away with content; song rows let it show through. Missing palettes leave

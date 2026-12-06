@@ -113,7 +113,7 @@ describe("the page-top gradient setting", () => {
   });
 
   test("reads back each mode it stored", () => {
-    for (const mode of ["off", "cover", "primary"] as const) {
+    for (const mode of ["off", "cover", "custom"] as const) {
       assert.equal(readPageGradient(storedPageGradient(mode)), mode);
     }
   });
