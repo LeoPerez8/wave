@@ -1427,19 +1427,27 @@ const requeueThrottledFailures = (): void => {
  * Once, on the first start after favoriting stopped downloading: cancels each download only a
  * star asked for that is still waiting or failed (Core's `starOnlyDownloadsToCancel`), lets the
  * ones downloading or saving finish, and clears what stars' downloads were kept under. A read
- * that fails leaves it for the next launch.
+ * that fails leaves it for the next launch. [then] runs after the cancels, failed or not, so
+ * resuming the journal can't start a download they cancel.
  */
-const cancelStarOnlyDownloads = (): void => {
+const cancelStarOnlyDownloads = (then: () => void): void => {
   const stored = Storage.getItemSync(STAR_ASKED_SETTING);
-  if (stored === null && Storage.getItemSync(SYNCED_STARS_SETTING) === null) return;
+  if (stored === null && Storage.getItemSync(SYNCED_STARS_SETTING) === null) {
+    then();
+    return;
+  }
   requests = requests
     .then(async () => {
-      const state = ytDownloadsFromJournal(await WaveSoulseek.jobsSnapshot());
-      const cancelled = starOnlyDownloadsToCancel(stored, (id) => ytDownloadStatus(state, id));
-      for (const id of cancelled) await WaveSoulseek.cancelJob(id);
-      Storage.removeItemSync(STAR_ASKED_SETTING);
-      Storage.removeItemSync(SYNCED_STARS_SETTING);
-      if (cancelled.length > 0) await refresh();
+      try {
+        const state = ytDownloadsFromJournal(await WaveSoulseek.jobsSnapshot());
+        const cancelled = starOnlyDownloadsToCancel(stored, (id) => ytDownloadStatus(state, id));
+        for (const id of cancelled) await WaveSoulseek.cancelJob(id);
+        Storage.removeItemSync(STAR_ASKED_SETTING);
+        Storage.removeItemSync(SYNCED_STARS_SETTING);
+        if (cancelled.length > 0) await refresh();
+      } finally {
+        then();
+      }
     })
     .catch(() => undefined);
 };
@@ -1462,8 +1470,7 @@ export const startDownloads = (resume = false): void => {
   // Replays anything that changed before the listener was attached, e.g. while JS was starting.
   refreshQuietly();
   if (resume) {
-    cancelStarOnlyDownloads();
-    void WaveSoulseek.resumeJobs().catch(() => undefined);
+    cancelStarOnlyDownloads(() => void WaveSoulseek.resumeJobs().catch(() => undefined));
     forgetSettledFailures();
     requeueThrottledFailures();
   }

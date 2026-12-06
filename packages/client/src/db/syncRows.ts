@@ -1880,31 +1880,31 @@ const keepOneEntryPerSong = (
  * stars that Track. A Library favorite stars the phone's Track of its key,
  * waiting in `sync_pending` until the phone has one, and takes the place of
  * a favorite without a file kept under the same key. A removal reaches both.
- * Returns the video of a favorite without a file kept, for `linkPulledFavorites`.
+ * Returns whether it kept a favorite without a file, for `linkPulledFavorites`.
  */
 const applyFavorite = (
   tx: LibraryDatabase,
   row: SyncFavorite,
   trackIds: ReadonlyMap<string, number>,
-): { readonly changed: boolean; readonly video: string | null } => {
-  const unchanged = { changed: false, video: null };
+): { readonly changed: boolean; readonly kept: boolean } => {
+  const unchanged = { changed: false, kept: false };
   if (!beatsPending(tx, "favorites", row)) return unchanged;
   const ref = parseTrackId(row.id);
   const yt = ref?.kind === "yt";
   if (row.deleted) {
     const gone = applyWithoutFile(tx, row);
     const unstarred = !yt && applyLibraryFavorite(tx, row, trackIds);
-    return { changed: gone || unstarred, video: null };
+    return { changed: gone || unstarred, kept: false };
   }
   const song = row.ytSong ?? null;
   if (song === null && yt) return unchanged;
   if (song === null || trackIds.has(row.id)) {
     const starred = applyLibraryFavorite(tx, row, trackIds);
     const replaced = trackIds.has(row.id) && leaveWithoutFile(tx, row.id);
-    return { changed: starred || replaced, video: null };
+    return { changed: starred || replaced, kept: false };
   }
   const kept = applyWithoutFile(tx, { ...row, ytSong: song });
-  return { changed: kept, video: kept && yt ? ref.videoId : null };
+  return { changed: kept, kept };
 };
 
 /** A Library favorite from the account, on the phone's Track of its recording key. */
@@ -1983,27 +1983,25 @@ const leaveWithoutFile = (tx: LibraryDatabase, key: string): boolean => {
 
 /**
  * Moves the stars of the favorites without a file just pulled to the Tracks
- * this phone has of their videos (`settleFavoritesWithoutFile`), as a save
- * would: the Library favorite stands for the song.
+ * this phone has of them (`settleFavoritesWithoutFile`) by the rules a save
+ * uses: its video, then its recording key, then the recording (title, a
+ * shared artist, length). The Library favorite stands for the song.
  */
-const linkPulledFavorites = (tx: LibraryDatabase, videos: readonly string[], now: number) => {
-  if (videos.length === 0) return false;
+const linkPulledFavorites = (tx: LibraryDatabase, kept: boolean, now: number) => {
+  if (!kept) return false;
   const { tracks } = schema;
-  const songs = chunks([...new Set(videos)]).flatMap((some) =>
-    tx
-      .select({
-        id: tracks.id,
-        title: tracks.title,
-        durationMs: tracks.durationMs,
-        videoId: tracks.videoId,
-        recordingKey: tracks.recordingKey,
-      })
-      .from(tracks)
-      .where(inArray(tracks.videoId, some))
-      .all()
-      // Matched by video, so the artist isn't needed.
-      .map((track) => ({ ...track, artist: "" })),
-  );
+  const songs = tx
+    .select({
+      id: tracks.id,
+      title: tracks.title,
+      artist: tracks.artistCredit,
+      durationMs: tracks.durationMs,
+      videoId: tracks.videoId,
+      recordingKey: tracks.recordingKey,
+    })
+    .from(tracks)
+    .where(hasFile)
+    .all();
   return settleFavoritesWithoutFile(tx, songs, now).length > 0;
 };
 
@@ -2355,13 +2353,13 @@ const applyRows = (
     if (applyEntry(tx, row, place, placed)) changed.playlists = true;
   }
   keepOneEntryPerSong(tx, placed, now);
-  const videos: string[] = [];
+  let kept = false;
   for (const row of rows.favorites) {
-    const { changed: starred, video } = applyFavorite(tx, row, trackIds);
-    if (starred) changed.favorites = true;
-    if (video !== null) videos.push(video);
+    const applied = applyFavorite(tx, row, trackIds);
+    if (applied.changed) changed.favorites = true;
+    kept ||= applied.kept;
   }
-  if (linkPulledFavorites(tx, videos, now)) changed.favorites = true;
+  if (linkPulledFavorites(tx, kept, now)) changed.favorites = true;
   for (const row of rows.dislikes) {
     if (applyDislike(tx, row, trackIds)) changed.dislikes = true;
   }
