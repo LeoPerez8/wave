@@ -1963,7 +1963,8 @@ const applyDislike = (
  * one device, a dislike on another): the later mark stays (Core's
  * `settleMarks`), and the other is removed with a stamp every device gives
  * it alike, which goes up with the next push. A YT Music song's dislike
- * meets the star of the Track downloaded from its video.
+ * meets the star of the Track downloaded from its video, and the favorite
+ * without a file of that video.
  */
 const settlePulledMarks = (tx: LibraryDatabase, changed: Changed): void => {
   if (!changed.favorites && !changed.dislikes) return;
@@ -2000,6 +2001,38 @@ const settlePulledMarks = (tx: LibraryDatabase, changed: Changed): void => {
     const values = { ...removal, deleted: true, pushed: false };
     if (removed === "favorite") {
       tx.update(favorites).set(values).where(eq(favorites.trackId, marks.trackId)).run();
+      changed.favorites = true;
+    } else {
+      tx.update(dislikes).set(values).where(eq(dislikes.songKey, marks.songKey)).run();
+      changed.dislikes = true;
+    }
+  }
+  // A favorite without a file meets the dislike of its video.
+  const withoutFile = schema.favoritesWithoutFile;
+  const bothWithoutFile = tx
+    .select({
+      songKey: dislikes.songKey,
+      favoriteId: withoutFile.favoriteId,
+      dislikedAt: dislikes.changedAt,
+      dislikedBy: dislikes.phoneId,
+      starredAt: withoutFile.changedAt,
+      starredBy: withoutFile.phoneId,
+    })
+    .from(withoutFile)
+    .innerJoin(
+      dislikes,
+      sql`${dislikes.songKey} = 'yt:' || json_extract(${withoutFile.song}, '$.videoId')`,
+    )
+    .where(and(eq(dislikes.deleted, false), eq(withoutFile.deleted, false)))
+    .all();
+  for (const marks of bothWithoutFile) {
+    const { removed, removal } = settleMarks(
+      { changedAt: marks.starredAt, phoneId: marks.starredBy },
+      { changedAt: marks.dislikedAt, phoneId: marks.dislikedBy },
+    );
+    const values = { ...removal, deleted: true, pushed: false };
+    if (removed === "favorite") {
+      tx.update(withoutFile).set(values).where(eq(withoutFile.favoriteId, marks.favoriteId)).run();
       changed.favorites = true;
     } else {
       tx.update(dislikes).set(values).where(eq(dislikes.songKey, marks.songKey)).run();
