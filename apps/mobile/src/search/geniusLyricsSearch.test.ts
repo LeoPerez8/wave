@@ -1,11 +1,19 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
 import { reactCompilerBuilds, stubModule } from "../perf/reactCompilerBuilds.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+// The search waits out typing on `setTimeout`: the test's clock steps past it instead of waiting.
+mock.timers.enable({ apis: ["setTimeout"] });
+const pause = () =>
+  act(async () => {
+    mock.timers.tick(360);
+    await Promise.resolve();
+  });
 
 const requestsModule = stubModule(
   "export const requests = []; export const worker = { reply: { meta: { status: 502 } } };",
@@ -67,7 +75,7 @@ for (const [build, { useGeniusLyricsSearch }] of Object.entries(builds)) {
       await act(async () => {
         renderer = create(createElement(View));
       });
-      await act(() => new Promise((resolve) => setTimeout(resolve, 360)));
+      await pause();
       assert.equal(seen.at(-1)?.state.status, "failed");
       assert.equal(requests.length, 1);
 
@@ -75,7 +83,7 @@ for (const [build, { useGeniusLyricsSearch }] of Object.entries(builds)) {
         seen.at(-1)?.retry();
       });
       assert.equal(seen.at(-1)?.state.status, "loading");
-      await act(() => new Promise((resolve) => setTimeout(resolve, 360)));
+      await pause();
       assert.equal(requests.length, 2);
       assert.equal(seen.at(-1)?.state.status, "failed");
     } finally {
@@ -100,7 +108,7 @@ for (const [build, { useGeniusLyricsSearch }] of Object.entries(builds)) {
       await act(async () => {
         renderer = create(createElement(View));
       });
-      await act(() => new Promise((resolve) => setTimeout(resolve, 360)));
+      await pause();
       assert.equal(requests.length, 1);
       assert.equal(seen.at(-1)?.state.status, "hits");
 
@@ -109,7 +117,7 @@ for (const [build, { useGeniusLyricsSearch }] of Object.entries(builds)) {
       await act(async () => {
         renderer?.update(createElement(View));
       });
-      await act(() => new Promise((resolve) => setTimeout(resolve, 360)));
+      await pause();
       assert.equal(requests.length, 1);
       const kept = seen.at(-1)?.state;
       assert.equal(kept?.status, "hits");
@@ -137,7 +145,7 @@ for (const [build, { useGeniusLyricsSearch }] of Object.entries(builds)) {
       await act(async () => {
         renderer = create(createElement(View));
       });
-      await act(() => new Promise((resolve) => setTimeout(resolve, 360)));
+      await pause();
       assert.equal(requests.length, 0);
       assert.equal(seen.at(-1)?.state.status, "idle");
     } finally {
