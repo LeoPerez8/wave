@@ -416,6 +416,25 @@ test("on the first start after the update, star-only downloads still waiting or 
   }
 });
 
+test("the update's cancels reach the journal before it starts, so no waiting star-only job begins", async () => {
+  const { journal, downloads } = keptSetup({
+    [STAR_ASKED_SETTING]: JSON.stringify(["missing:41"]),
+  });
+  try {
+    await downloads.missing([41]);
+    const before = journal.calls.length;
+    await downloads.start(true);
+    const methods = journal.calls.slice(before).map((call) => call.method);
+    assert.ok(methods.includes("downloads.cancel"));
+    assert.ok(
+      methods.indexOf("downloads.cancel") < methods.indexOf("downloads.start"),
+      methods.join(", "),
+    );
+  } finally {
+    downloads.dispose();
+  }
+});
+
 test("with nothing kept from the stars, a start cancels nothing", async () => {
   const { journal, downloads } = keptSetup({});
   try {
