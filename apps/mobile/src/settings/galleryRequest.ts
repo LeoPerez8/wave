@@ -34,11 +34,13 @@ export const waveAccountKey = (session: WaveSession): string | null =>
 /**
  * Calls [changed] each time the Wave account the gallery is asked for (`waveAccountKey`)
  * changes: a sign-in, a sign-out, an ended session or another account. [current] gives the
- * account at the start; a change heard before it answers wins over it.
+ * account at the start; a change heard before it answers wins over it. [known] hears the
+ * account as soon as it is known and at each change, before [changed].
  */
 export const watchWaveAccount = (ports: {
   readonly current: () => Promise<string | null>;
   readonly onChange: (listener: (key: string | null) => void) => unknown;
+  readonly known?: (key: string | null) => void;
   readonly changed: () => void;
 }): void => {
   let known: { readonly key: string | null } | null = null;
@@ -46,12 +48,15 @@ export const watchWaveAccount = (ports: {
     // Heard before the start was known, it counts: a page may have loaded for the old account.
     if (known !== null && known.key === key) return;
     known = { key };
+    ports.known?.(key);
     ports.changed();
   });
   void ports
     .current()
     .then((key) => {
-      known ??= { key };
+      if (known !== null) return;
+      known = { key };
+      ports.known?.(key);
     })
     .catch(() => {});
 };

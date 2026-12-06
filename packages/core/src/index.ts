@@ -880,6 +880,8 @@ export {
   lookPublishOffer,
   yourLookMenu,
   communityLookMenu,
+  lookAuthor,
+  lookAuthorLine,
   lookCopy,
   renamedLooks,
   restoredLooks,

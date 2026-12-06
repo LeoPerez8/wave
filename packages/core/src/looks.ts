@@ -19,6 +19,7 @@ import {
 import { PAGE_GRADIENT_MODES, readPageGradient, storedPageGradient } from "./pageGradient.ts";
 import { isRecord, readStoredRecord } from "./storedJson.ts";
 import { pulledThemeChoice, readThemeChoice, sameThemeChoice } from "./themeChoice.ts";
+import type { WaveAccount } from "./waveAccount.ts";
 
 /**
  * The Appearance options as this phone stores them: each setting's stored
@@ -599,6 +600,15 @@ export interface GalleryLook {
   readonly snapshot: string;
   readonly author: { readonly name: string | null; readonly photoUrl: string | null };
 }
+
+/** The author a Look published by [account] shows in the gallery: its name and photo, never its email. */
+export const lookAuthor = (account: WaveAccount): GalleryLook["author"] => ({
+  name: account.name,
+  photoUrl: account.photoUrl,
+});
+
+/** The author line under a gallery card: the author's name, empty when it has none. */
+export const lookAuthorLine = (author: GalleryLook["author"]): string => author.name ?? "";
 
 /** One page of the gallery, and the cursor of the next (null on the last). */
 export interface LookGalleryPage {

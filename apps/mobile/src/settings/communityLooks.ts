@@ -6,15 +6,22 @@ import { WaveAccount } from "@/native/waveAccount";
 import { fetchGalleryPage, sendSignedOutApply } from "./communityLooksRequests.ts";
 import { communityLooksStore, type CommunityLooks } from "./communityLooksStore";
 import { waveAccountKey, watchWaveAccount } from "./galleryRequest.ts";
+import { accountKeptPage } from "./keptGalleryPage.ts";
 import { lookApplyRecorder } from "./lookApplies";
 import { onCommunityLookApplied } from "./looks";
 import { waveSyncUrl } from "./waveAccount";
 
-/** The gallery's first page as last loaded, shown offline. */
-const keptPage = persistedSetting<string | null>({
-  key: "looks.community",
-  read: (stored) => stored,
-  write: (page) => page,
+/** The Wave account the gallery is asked for (`waveAccountKey`); undefined until the phone says. */
+let galleryAccount: string | null | undefined;
+
+/** The gallery's first page as last loaded, shown offline only to the account it was asked for. */
+const keptPage = accountKeptPage({
+  stored: persistedSetting<string | null>({
+    key: "looks.community",
+    read: (stored) => stored,
+    write: (page) => page,
+  }),
+  account: () => galleryAccount,
 });
 
 // The gallery has one order since #1836: the New page an older Wave kept goes.
@@ -38,6 +45,9 @@ if (communityLooksAvailable) {
     current: async () => waveAccountKey(await WaveAccount.session()),
     onChange: (listener) =>
       WaveAccount.addListener("onSessionChanged", (session) => listener(waveAccountKey(session))),
+    known: (key) => {
+      galleryAccount = key;
+    },
     changed: () => void gallery.restart(),
   });
 }

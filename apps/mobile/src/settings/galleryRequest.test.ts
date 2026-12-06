@@ -69,6 +69,7 @@ test("the gallery's account is the signed-in one; signed out or ended, none", ()
 const account = (initial: string | null) => {
   let listener: ((key: string | null) => void) | null = null;
   let changes = 0;
+  const known: (string | null)[] = [];
   let answer: (key: string | null) => void = () => {};
   const current = new Promise<string | null>((resolve) => (answer = resolve));
   watchWaveAccount({
@@ -76,7 +77,12 @@ const account = (initial: string | null) => {
     onChange: (heard) => {
       listener = heard;
     },
-    changed: () => changes++,
+    known: (key) => known.push(key),
+    changed: () => {
+      // The account is known before the gallery restarts, so the page it keeps is tied to it.
+      assert.equal(known.length > 0, true);
+      changes++;
+    },
   });
   return {
     start: async () => {
@@ -86,6 +92,7 @@ const account = (initial: string | null) => {
     },
     become: (key: string | null) => listener?.(key),
     changes: () => changes,
+    known: () => known,
   };
 };
 
@@ -120,4 +127,21 @@ test("a change heard before the phone said which account it had still counts onc
   assert.equal(phone.changes(), 1);
   phone.become("ana@example.com");
   assert.equal(phone.changes(), 1);
+});
+
+test("the account is told as soon as it is known, and again at each change", async () => {
+  const phone = account("ana@example.com");
+  assert.deepEqual(phone.known(), []);
+  await phone.start();
+  assert.deepEqual(phone.known(), ["ana@example.com"]);
+  phone.become("ana@example.com");
+  phone.become(null);
+  assert.deepEqual(phone.known(), ["ana@example.com", null]);
+});
+
+test("a change heard before the start is the account known; the late start doesn't undo it", async () => {
+  const phone = account(null);
+  phone.become("ana@example.com");
+  await phone.start();
+  assert.deepEqual(phone.known(), ["ana@example.com"]);
 });
