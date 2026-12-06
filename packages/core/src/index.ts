@@ -1008,6 +1008,7 @@ export { confirmSongDeletion, confirmSongRemoval, songDeletionFailure } from "./
 export type { SongDeleteFailure, SongDeleteFailureReason, SongsStay } from "./songDeletion.ts";
 export { keptStars, leavingSongEntry, songsLeaving } from "./songsLeaving.ts";
 export type {
+  KeptFavorite,
   KeptStars,
   LeavingSong,
   LeavingStar,

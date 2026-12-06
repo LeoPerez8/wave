@@ -144,10 +144,17 @@ export interface LeavingStar {
   readonly song: LeavingSong;
 }
 
+/** A favorite without a file kept for Tracks leaving the Library (`keptStars`). */
+export interface KeptFavorite extends NewFavoriteWithoutFile {
+  readonly addedAt: number;
+  /** The leaving Tracks whose star it keeps. */
+  readonly trackIds: readonly number[];
+}
+
 /** What becomes of the stars of Tracks leaving the Library (`keptStars`). */
 export interface KeptStars {
-  /** Favorites without a file to keep, each starred when its Track was. */
-  readonly withoutFile: readonly (NewFavoriteWithoutFile & { readonly addedAt: number })[];
+  /** Favorites without a file to keep, each starred when its Track was, with the Tracks it stands for. */
+  readonly withoutFile: readonly KeptFavorite[];
   /** Tracks staying that take a leaving Track's star, with its date. */
   readonly star: readonly { readonly trackId: number; readonly addedAt: number }[];
 }
@@ -179,7 +186,7 @@ export const keptStars = (input: {
       staying.set(track.recordingKey, track);
     }
   }
-  const withoutFile = new Map<string, NewFavoriteWithoutFile & { addedAt: number }>();
+  const withoutFile = new Map<string, KeptFavorite>();
   const star = new Map<number, number>();
   for (const track of input.leaving) {
     const stays = track.recordingKey === null ? undefined : staying.get(track.recordingKey);
@@ -193,8 +200,13 @@ export const keptStars = (input: {
       track.recordingKey ?? (track.song.videoId === null ? null : ytTrackId(track.song.videoId));
     if (id === null) continue;
     const held = withoutFile.get(id);
-    if (held !== undefined && held.addedAt <= track.addedAt) continue;
-    withoutFile.set(id, { id, song: leavingSongEntry(track.song), addedAt: track.addedAt });
+    const trackIds = [...(held?.trackIds ?? []), track.trackId];
+    withoutFile.set(
+      id,
+      held !== undefined && held.addedAt <= track.addedAt
+        ? { ...held, trackIds }
+        : { id, song: leavingSongEntry(track.song), addedAt: track.addedAt, trackIds },
+    );
   }
   return {
     withoutFile: [...withoutFile.values()],

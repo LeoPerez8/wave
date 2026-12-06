@@ -129,6 +129,7 @@ describe("keptStars", () => {
         {
           id: "lucky",
           addedAt: 40,
+          trackIds: [1],
           song: {
             source: "stream",
             song: {
@@ -145,6 +146,7 @@ describe("keptStars", () => {
         {
           id: "airbag",
           addedAt: 70,
+          trackIds: [2],
           song: {
             source: "unsearched",
             song: {
@@ -171,8 +173,8 @@ describe("keptStars", () => {
     });
 
     assert.deepEqual(
-      kept.withoutFile.map(({ id, addedAt }) => ({ id, addedAt })),
-      [{ id: "lucky", addedAt: 30 }],
+      kept.withoutFile.map(({ id, addedAt, trackIds }) => ({ id, addedAt, trackIds })),
+      [{ id: "lucky", addedAt: 30, trackIds: [1, 2] }],
     );
   });
 

@@ -9,6 +9,7 @@
 import {
   compareAlbumTracks,
   finishSteps,
+  keptStars,
   leavingSongEntry,
   missingSongYtSong,
   planMissingSongsSteps,
@@ -28,6 +29,7 @@ import { leavingSong, leavingSongColumns } from "./leavingSong.ts";
 import { storedMatchTitle } from "./playlistMatchTitles.ts";
 import { pruneOrphans, saveMissingSongs } from "./save.ts";
 import * as schema from "./schema.ts";
+import { setFavorites } from "./playHistory.ts";
 import { stamped } from "./sync.ts";
 import { leaveAccount, leaveKeys, selectJoinedAccount } from "./syncRows.ts";
 import { deleteTracks, deleteTracksById } from "./tracks.ts";
@@ -201,6 +203,7 @@ export function* syncMissingSongsSteps(
         .where(and(inArray(tracks.id, piece), isNull(tracks.path)))
         .all()
         .map((row) => row.id);
+      keepStars(tx, leaving, "carry");
       deleteTracksById(tx, leaving);
     });
   }
@@ -338,6 +341,7 @@ export const leaveFiles = (tx: LibraryDatabase, paths: readonly string[], now: n
         .all()
         .map((row) => row.id);
       keepPlaylistEntries(tx, ids, now);
+      keepStars(tx, ids, now);
     }
     deleteTracks(tx, paths);
     return;
@@ -390,14 +394,108 @@ const keepPlaylistEntries = (
 };
 
 /**
+ * Keeps the stars of the Tracks [trackIds], about to leave the Library, in
+ * Favorites (Core's `keptStars`): each starred song becomes a favorite
+ * without a file under its recording key, starred when it was, or stays
+ * starred on another Track with its key. Only Remove from Favorites
+ * unstars. A leave this phone chose (Delete, Remove from Library, a scan)
+ * stamps each at [now] for the Wave account, which then has the song with
+ * the star, so other phones keep it too; one that came from the account
+ * (a missing song it no longer has) or goes nowhere (signing out) passes
+ * "carry": each keeps its star's own stamp, the account having it already.
+ * Run it in the transaction that removes the Tracks, before they go.
+ */
+const keepStars = (
+  tx: LibraryDatabase,
+  trackIds: readonly number[],
+  now: number | "carry",
+): void => {
+  const { tracks, albums, favorites, favoritesWithoutFile: t } = schema;
+  const leaving = chunks(trackIds).flatMap((ids) =>
+    tx
+      .select({
+        trackId: tracks.id,
+        recordingKey: tracks.recordingKey,
+        addedAt: favorites.addedAt,
+        changedAt: favorites.changedAt,
+        phoneId: favorites.phoneId,
+        pushed: favorites.pushed,
+        ...leavingSongColumns,
+      })
+      .from(tracks)
+      .innerJoin(albums, eq(tracks.albumId, albums.id))
+      .innerJoin(favorites, eq(favorites.trackId, tracks.id))
+      .where(and(inArray(tracks.id, ids), eq(favorites.deleted, false)))
+      .all(),
+  );
+  if (leaving.length === 0) return;
+  const leavingIds = new Set(trackIds);
+  const keys = [...new Set(leaving.flatMap((track) => track.recordingKey ?? []))];
+  const staying = chunks(keys).flatMap((some) =>
+    tx
+      .select({
+        trackId: tracks.id,
+        recordingKey: sql<string>`${tracks.recordingKey}`,
+        starred: sql<number>`coalesce(${favorites.deleted} = 0, 0)`,
+      })
+      .from(tracks)
+      .leftJoin(favorites, eq(favorites.trackId, tracks.id))
+      .where(inArray(tracks.recordingKey, some))
+      .all()
+      .filter((track) => !leavingIds.has(track.trackId))
+      .map((track) => ({ ...track, starred: track.starred === 1 })),
+  );
+  const kept = keptStars({
+    leaving: leaving.map((track) => ({
+      trackId: track.trackId,
+      recordingKey: track.recordingKey,
+      addedAt: track.addedAt,
+      song: leavingSong(track),
+    })),
+    staying,
+  });
+  const byTrack = new Map(leaving.map((track) => [track.trackId, track]));
+  for (const favorite of kept.withoutFile) {
+    const stars = favorite.trackIds.flatMap((id) => byTrack.get(id) ?? []);
+    const latest = stars.reduce((a, b) => (b.changedAt > a.changedAt ? b : a));
+    const song = writePlaylistEntrySong(favorite.song);
+    const held = tx
+      .select({ changedAt: t.changedAt })
+      .from(t)
+      .where(eq(t.favoriteId, favorite.id))
+      .get();
+    const stamp =
+      now !== "carry"
+        ? {
+            changedAt: Math.max(now, latest.changedAt + 1, (held?.changedAt ?? 0) + 1),
+            phoneId: schema.thisPhoneId(),
+            pushed: false,
+          }
+        : {
+            changedAt: Math.max(latest.changedAt, held?.changedAt ?? 0),
+            phoneId: latest.phoneId,
+            pushed: stars.every((star) => star.pushed),
+          };
+    const values = { song, addedAt: favorite.addedAt, deleted: false, ...stamp };
+    tx.insert(t)
+      .values({ favoriteId: favorite.id, ...values })
+      .onConflictDoUpdate({ target: t.favoriteId, set: values })
+      .run();
+  }
+  for (const { trackId, addedAt } of kept.star) {
+    setFavorites(tx, [trackId], true, now === "carry" ? addedAt : now, addedAt);
+  }
+};
+
+/**
  * Takes songs out of the Library and, signed in, out of the Wave account:
  * Remove from Library on missing songs, and Delete once their files are
  * gone. Their playlist entries stay, as songs without a file
- * (`keepPlaylistEntries`); their favorites go; their plays stay. Each song
- * whose recording key no other Track has leaves the account with its star,
- * as removals (tombstones) the next push sends (`leaveKeys`): other phones
- * lose them at their next pull, and the song too where it's a missing song
- * (`syncMissingSongs`).
+ * (`keepPlaylistEntries`); their stars stay, as favorites without a file
+ * (`keepStars`); their plays stay. Each song whose recording key no other
+ * Track has leaves the account, as a removal (tombstone) the next push
+ * sends (`leaveKeys`): other phones lose it at their next pull, and the
+ * song too where it's a missing song (`syncMissingSongs`), keeping its star.
  */
 export const removeSongs = (
   db: LibraryDatabase,
@@ -423,6 +521,7 @@ export const removeTracks = (
 ): void => {
   if (trackIds.length === 0) return;
   if (entries === "stay") keepPlaylistEntries(tx, trackIds, now);
+  keepStars(tx, trackIds, now);
   const { tracks } = schema;
   const leaving = chunks(trackIds).flatMap((ids) =>
     tx
@@ -441,7 +540,8 @@ export const removeTracks = (
  * the account (the next sign-in joins anew), and its missing songs go, since
  * the phone has nothing of them. A playlist entry of one downloaded from
  * YouTube Music becomes a YT Music entry of its video; any other leaves its
- * playlist, as a deleted file's does. Everything else stays.
+ * playlist, as a deleted file's does. A starred one stays in Favorites, as a
+ * favorite without a file (`keepStars`). Everything else stays.
  */
 export const signOut = (db: LibraryDatabase, splits: CreditSplits): void => {
   leaveAccount(db);
@@ -468,7 +568,12 @@ export const signOut = (db: LibraryDatabase, splits: CreditSplits): void => {
         .where(eq(playlistItems.id, entry.id))
         .run();
     }
-    // The entries that leave go with their songs, as a deleted file's do.
+    // Their stars stay, as favorites without a file; the entries that leave go with their songs.
+    keepStars(
+      tx,
+      plan.remove.map((song) => song.id),
+      "carry",
+    );
     deleteTracksById(
       tx,
       plan.remove.map((song) => song.id),
