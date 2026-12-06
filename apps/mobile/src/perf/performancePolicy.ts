@@ -341,6 +341,12 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
       "ytmusic/libraryFinder.ts#useLoadedLibraryFinder",
     ],
   },
+  "playback/ActionsMenu.tsx#useFavoritesDownloadEntries": {
+    howOften: FOLLOWED_FINDER,
+    reason:
+      "Visible Favorites entry menu checks which favorites without a file the Library already has; created for a user action.",
+    capabilities: ["ytmusic/libraryFinder.ts#useLoadedInLibrary"],
+  },
   "playback/itemActions.ts#useStreamedSongFinder": {
     howOften: FOLLOWED_FINDER,
     reason: "A visible selection/menu resolves streamed items for user actions.",
@@ -614,6 +620,12 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
       "Visible online lists and their download buttons resolve local files between frames, once per list read; they are not the hidden Now Playing subtree.",
     capabilities: ["ytmusic/libraryFinder.ts#useInLibraryBetweenFrames"],
   },
+  "ytmusic/YtSongList.tsx#useFavoritesDownloadButton": {
+    howOften: FOLLOWED_FINDER,
+    reason:
+      "Favorites' download button resolves its favorites without a file between frames, once per list read, as a playlist's does.",
+    capabilities: ["ytmusic/libraryFinder.ts#useInLibraryBetweenFrames"],
+  },
   "ytmusic/YtSongList.tsx#YtSongListPage": {
     howOften: FOLLOWED_FINDER,
     reason:
@@ -712,6 +724,11 @@ export const OPENING_REQUESTS: Record<string, Exception> = {
     kind: "gesture",
     reason:
       "The playlist Download/Retry/Cancel button invokes this action after a press, not while its page mounts.",
+  },
+  "ytmusic/YtDownloads.ts#runFavoritesDownloadAction": {
+    kind: "gesture",
+    reason:
+      "The Favorites Download/Retry/Cancel button and menu entries invoke this action after a press, not while the screen mounts.",
   },
   "ytmusic/DownloadGroupControls.tsx#cancelDownloadGroup": {
     kind: "gesture",
