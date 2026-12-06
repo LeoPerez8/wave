@@ -73,6 +73,7 @@ describe("retained sync rows", () => {
         maxNotifiedShows: SYNC_LIMITS.maxNotifiedShows,
         maxDismissedSuggestions: SYNC_LIMITS.maxDismissedSuggestions,
         maxDislikes: SYNC_LIMITS.maxDislikes,
+        maxLooks: SYNC_LIMITS.maxLooks,
       },
       {
         maxSongs: 100_000,
@@ -86,6 +87,7 @@ describe("retained sync rows", () => {
         maxNotifiedShows: 50_000,
         maxDismissedSuggestions: 50_000,
         maxDislikes: 50_000,
+        maxLooks: 2_000,
       },
     );
   });
@@ -104,6 +106,7 @@ describe("retained sync rows", () => {
         maxNotifiedShows: 2,
         maxDismissedSuggestions: 2,
         maxDislikes: 2,
+        maxLooks: 2,
       },
     });
     const session = await service.signIn();
@@ -118,6 +121,7 @@ describe("retained sync rows", () => {
       ["notifiedShows", "maxNotifiedShows"],
       ["dismissedSuggestions", "maxDismissedSuggestions"],
       ["dislikes", "maxDislikes"],
+      ["looks", "maxLooks"],
     ] as const) {
       await push(service, session, { [table]: [tombstone(`${table}-1`), tombstone(`${table}-2`)] });
       await refusedPush(service, session, { [table]: [tombstone(`${table}-3`)] }, limit);

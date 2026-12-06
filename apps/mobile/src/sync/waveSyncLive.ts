@@ -38,11 +38,12 @@ export const make = Effect.gen(function* () {
   const runCycle = async (songs: boolean): Promise<boolean> => {
     if (account === null || ports === null) return false;
     perfCount("sync.run");
-    const { preferences, pulled, soulseek } = ports;
+    const { preferences, looks, pulled, soulseek } = ports;
     const finished = await Effect.runPromise(
       store.syncWithAccount({
         transport: WaveAccount,
         preferences,
+        looks,
         account,
         now: Date.now,
         songsChanged: songs,
@@ -81,12 +82,13 @@ export const make = Effect.gen(function* () {
   const syncPlaylist = (playlistId: number): Promise<void> =>
     inTurn(async () => {
       if (account === null || ports === null) return;
-      const { preferences, pulled } = ports;
+      const { preferences, looks, pulled } = ports;
       const result = await Effect.runPromise(
         store.syncCollaborativePlaylist(
           {
             transport: WaveAccount,
             preferences,
+            looks,
             account,
             now: Date.now,
             songsChanged: false,
@@ -140,11 +142,12 @@ export const make = Effect.gen(function* () {
           playlists: true,
           favorites: true,
           plays: false,
-          // Follows, dismissed suggestions and dislikes stay on the phone as they are.
+          // Follows, dismissed suggestions, dislikes and Looks stay on the phone as they are.
           follows: false,
           dismissedSuggestions: false,
           dislikes: false,
           preferences: [],
+          looks: [],
         }),
       (error: unknown) => console.warn("[wave] Couldn't leave the Wave account", error),
     );

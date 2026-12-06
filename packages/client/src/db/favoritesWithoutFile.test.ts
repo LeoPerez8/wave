@@ -207,9 +207,9 @@ describe("a favorite without a file meeting its song", () => {
   });
 });
 
-describe("migration 0074", () => {
+describe("migration 0075", () => {
   test("pending favorites become favorites without a file that wait to go up", async () => {
-    const old = await openTestDatabase({ through: "0073_playlist_match_titles" });
+    const old = await openTestDatabase({ through: "0074_look_changes" });
     old.run(sql`INSERT INTO pending_favorites (video_id, title, artists, duration_ms, added_at)
       VALUES ('crush', 'Instant Crush', '["Daft Punk","Julian Casablancas"]', 337000, 100),
              ('touch', 'Touch', 'not json', NULL, 200)`);

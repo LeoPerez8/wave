@@ -35,7 +35,7 @@ export const MEMORY_SOURCES: Record<string, InMemory> = {
   "library/hooks.ts#useArtists": { kind: "kept", name: "listArtists" },
   "library/hooks.ts#useGenres": { kind: "kept", name: "listGenres" },
   "library/hooks.ts#usePlaylists": { kind: "kept", name: "listPlaylists" },
-  "library/hooks.ts#useFavoriteSongs": { kind: "kept", name: "listFavorites" },
+  "library/hooks.ts#useFavoriteEntries": { kind: "kept", name: "favoriteEntriesQuery" },
   "library/playlistSort.ts#useSortedPlaylists": { kind: "kept", name: "playlistsLastPlayedQuery" },
   "library/dislikes.ts#useDislikeCount": { kind: "store" },
   "library/hooks.ts#useLibraryCounts": { kind: "kept", name: "countLibrary" },
@@ -123,7 +123,7 @@ const SECTION_LISTS: ScreenFromMemory = {
     "library/hooks.ts#useGenres",
     "library/hooks.ts#usePlaylists",
     "library/playlistSort.ts#useSortedPlaylists",
-    "library/hooks.ts#useFavoriteSongs",
+    "library/hooks.ts#useFavoriteEntries",
     "library/pagedSongs.ts#useSongOrder",
     "library/pagedSongs.ts#usePagedSongs",
   ],
@@ -283,6 +283,8 @@ export const NOT_LOCAL_SCREENS: Record<string, string> = {
     "A Recap's stories over everything, built from Stats; not one of the ticket's screens.",
   "app/access.tsx":
     "The all-files access prompt before any Library exists; it reads no Library data.",
+  "app/settings/community-looks.tsx":
+    "Community Looks: other accounts' published Looks from the sync service, shown from the last page loaded until it answers.",
   "app/dev/glass.tsx": "A developer glass test screen that draws no Library data at all.",
   "app/+native-intent.tsx": "Routes a link from outside the app into a screen; it draws nothing.",
 };

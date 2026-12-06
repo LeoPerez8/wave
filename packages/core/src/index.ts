@@ -851,6 +851,45 @@ export {
 } from "./glassSettings.ts";
 export type { GlassLevelSetting, GlassSettings } from "./glassSettings.ts";
 export {
+  LOOK_NAME_MAX,
+  checkLookName,
+  checkedLook,
+  lookIconSwitch,
+  lookMatches,
+  lookSaveOffer,
+  lookSnapshot,
+  lookStoredSettings,
+  readLookRows,
+  readLookSnapshot,
+  updatedLook,
+  writeLookRows,
+  writeLookSnapshot,
+  LOOKS_PUBLISHED_MAX,
+  communityLookRow,
+  communityLookId,
+  isLookApplierId,
+  LOOK_GALLERY_SORTS,
+  lookApplierKey,
+  lookApplyCounts,
+  lookGallerySort,
+  lookGalleryPath,
+  lookPublishOffer,
+  publishedLooks,
+  readLookGalleryPage,
+} from "./looks.ts";
+export type {
+  GalleryLook,
+  LookApplier,
+  LookGalleryPage,
+  LookGallerySort,
+  LookPublishOffer,
+  LookNameCheck,
+  LookRow,
+  LookSaveOffer,
+  LookSnapshot,
+  StoredAppearance,
+} from "./looks.ts";
+export {
   GLASS_PROBES,
   GLASS_PROBE_EXTRA,
   GLASS_PROBE_SUMMARY,
@@ -2186,6 +2225,7 @@ export type {
   SyncFieldKind,
   SyncFollow,
   SyncHiddenRelease,
+  SyncLook,
   SyncNotifiedShow,
   PullPagePiece,
   SyncPullPage,
@@ -2558,6 +2598,13 @@ export type {
   SettledFavorites,
   SettledStar,
 } from "./favoritesWithoutFile.ts";
+export {
+  favoriteEntries,
+  favoriteEntryKey,
+  favoriteSpineKeys,
+  sortFavoriteEntries,
+} from "./favoritesList.ts";
+export type { FavoriteEntry, FavoriteWithoutFileEntry, StarredSong } from "./favoritesList.ts";
 export { applyJournalChanges } from "./journalChanges.ts";
 export type { JournalChanges } from "./journalChanges.ts";
 export { PLAY_ACTION_LABELS, menuLayout } from "./menuLayout.ts";

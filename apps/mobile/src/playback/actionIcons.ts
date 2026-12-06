@@ -38,6 +38,8 @@ import IconUser from "@tabler/icons-react-native/IconUser";
 import IconUserPlus from "@tabler/icons-react-native/IconUserPlus";
 import IconUsers from "@tabler/icons-react-native/IconUsers";
 import IconUsersGroup from "@tabler/icons-react-native/IconUsersGroup";
+import IconWorldOff from "@tabler/icons-react-native/IconWorldOff";
+import IconWorldUpload from "@tabler/icons-react-native/IconWorldUpload";
 import IconUsersMinus from "@tabler/icons-react-native/IconUsersMinus";
 import IconX from "@tabler/icons-react-native/IconX";
 import IconZzz from "@tabler/icons-react-native/IconZzz";
@@ -63,7 +65,8 @@ export type ActionIcon = ComponentType<ActionIconProps>;
  * Every entry a long-press menu or the selection bar can offer: the Library's
  * item actions, a YT Music album's, a playlist's and a Discover mix's
  * entries, an unavailable entry's, the play cards and Shuffle row, a
- * saved theme colour's Remove, and a Genius result's Open in Genius.
+ * saved theme colour's Remove, a Look's Publish or Unpublish, and a Genius result's Open in
+ * Genius.
  */
 export type MenuAction =
   | ItemAction
@@ -74,6 +77,8 @@ export type MenuAction =
   | UnavailableEntryAction
   | "addToShazam"
   | "removeColour"
+  | "publishLook"
+  | "unpublishLook"
   | "follow"
   | "pauseDownloads"
   | "resumeDownloads"
@@ -96,6 +101,8 @@ export type MenuAction =
  */
 export const ACTION_ICONS: { readonly [A in MenuAction]: ActionIcon } = {
   addedBy: IconUser,
+  publishLook: IconWorldUpload,
+  unpublishLook: IconWorldOff,
   playlistStatus: IconInfoCircle,
   restoreGraveyard: IconArrowForwardUp,
   forgetGraveyard: IconTrashX,

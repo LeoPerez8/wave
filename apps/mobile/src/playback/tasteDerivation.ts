@@ -204,7 +204,9 @@ export const readTasteHistory = (store: LibraryStore["Service"], turn: Turn) =>
       if (page.next === null) break;
       cursor = page.next;
     }
-    const favorites: TasteHistory["favorites"][number][] = [];
+    const favorites: (TasteHistory["favorites"][number] & {
+      readonly artists?: readonly string[];
+    })[] = [];
     let after = 0;
     for (;;) {
       yield* turn;
@@ -218,6 +220,9 @@ export const readTasteHistory = (store: LibraryStore["Service"], turn: Turn) =>
       if (page.next === null) break;
       after = page.next;
     }
+    yield* turn;
+    // After the Library's stars; each keeps its song's artists, which no Library song tells.
+    for (const star of yield* store.tasteFavoritesWithoutFile) favorites.push(star);
     const downloads: TasteHistory["downloads"][number][] = [];
     after = 0;
     for (;;) {
@@ -263,7 +268,8 @@ const STREAMED_PAGE = 128;
  * weighs them: each as its latest play had it (`streamedSongsByIds`), read
  * a page at a time on free turns. One the store has no song for is left out.
  * A disliked song no play tells is weighed by the artists its dislike keeps,
- * so a dislike counts for a song never played, or gone from the Library.
+ * so a dislike counts for a song never played, or gone from the Library; a
+ * favorite without a file by the artists its song credits.
  */
 const readStreamedSongs = (
   store: LibraryStore["Service"],
@@ -289,8 +295,9 @@ const readStreamedSongs = (
         songs.set(id, streamedSong({ id, artists: song.artists }));
       }
     }
-    for (const { trackId, artists } of history.dislikes)
-      if (!songs.has(trackId)) songs.set(trackId, streamedSong({ id: trackId, artists }));
+    for (const { trackId, artists } of [...history.favorites, ...history.dislikes])
+      if (artists !== undefined && !songs.has(trackId))
+        songs.set(trackId, streamedSong({ id: trackId, artists }));
     return songs;
   });
 

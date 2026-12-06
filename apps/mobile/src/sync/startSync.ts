@@ -12,6 +12,7 @@ import { WaveAccount } from "@/native/waveAccount";
 import { WaveSoulseek } from "@/native/waveSoulseek";
 import { onPlaysRecorded, playHistoryChanged, type PlaysRecorded } from "@/playback/PlayHistory";
 import { followPulledBestQuality } from "@/settings/bestQuality";
+import { syncedLooks } from "@/settings/looks";
 
 import type { SyncedChanges } from "@wave/client/sync/syncCycle";
 import { syncedPreferences } from "./syncedPreferences";
@@ -102,6 +103,7 @@ const startSyncing = (): void => {
       WaveSync.use((sync) =>
         sync.start({
           preferences: syncedPreferences,
+          looks: syncedLooks,
           pulled: showPulled,
           soulseek: () => WaveSoulseek.followWaveAccount().finally(followPulledBestQuality),
         }),

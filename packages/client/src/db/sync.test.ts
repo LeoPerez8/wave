@@ -338,6 +338,25 @@ describe("migration 0064", () => {
   });
 });
 
+describe("migration 0074", () => {
+  test("a Library joined with an account pulls it from the start again, so other phones' Looks arrive", async () => {
+    const db = await openTestDatabase({ through: "0073_playlist_match_titles" });
+    // Joined where a Wave from before Looks sync left it, past Looks it never read.
+    db.insert(schema.syncState)
+      .values({ id: 1, account: "ana@example.com", cursor: "42" })
+      .onConflictDoUpdate({
+        target: schema.syncState.id,
+        set: { account: "ana@example.com", cursor: "42" },
+      })
+      .run();
+
+    await migrateTestDatabase(db);
+
+    assert.equal(selectSyncCursor(db), null);
+    assert.equal(selectJoinedAccount(db), "ana@example.com");
+  });
+});
+
 describe("migration 0019", () => {
   test("every play with a song goes up once, imported ones by BlackPlayer's ids; the latest goes on", async () => {
     const { db, airbag, lucky, gone } = await before();

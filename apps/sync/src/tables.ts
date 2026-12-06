@@ -99,6 +99,9 @@ const STORAGE: { readonly [K in TableName]: TableStorage } = {
   // The id is the song's recording key, or `yt:<video>` for a YT Music song; `artists` is
   // a JSON array of names, kept as the text the app sends.
   dislikes: { limit: "maxDislikes" },
+  // The id is made on the phone that saved the Look; `snapshot` is its settings' JSON as the
+  // app sends it, so fields a newer Wave adds pass through.
+  looks: { limit: "maxLooks" },
 };
 
 export const column = (field: string): string =>

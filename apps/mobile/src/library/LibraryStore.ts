@@ -142,6 +142,7 @@ import {
 import { catalogPruneDue, djMoodFeaturesSteps } from "@wave/core";
 import type {
   AppLanguage,
+  FavoriteEntry,
   KeptSongs,
   QueueWrite,
   ShuffleSong,
@@ -159,6 +160,7 @@ import {
 import {
   tastePlaysPage,
   tasteFavoritesPage,
+  tasteFavoritesWithoutFile,
   tasteDownloadsPage,
   tasteArtistsPage,
   tasteRevision,
@@ -426,6 +428,7 @@ import {
   removeFavoritesWithoutFile,
   selectFavoritesWithoutFile,
 } from "@wave/client/db/favoritesWithoutFile";
+import { listFavoriteEntries } from "@wave/client/db/favoritesList";
 import {
   removeDislikes,
   selectDislikedTracks,
@@ -522,7 +525,7 @@ import {
   type ArtistPlays,
 } from "@wave/client/db/stats";
 import { streamedSongsRead, streamedSongsSteps } from "@wave/client/db/streamedSongs";
-import { keyRecordings, stampPreference } from "@wave/client/db/sync";
+import { keyRecordings, stampLook, stampLooksKept, stampPreference } from "@wave/client/db/sync";
 import {
   filesGone,
   removeSongs,
@@ -1225,6 +1228,14 @@ export class LibraryStore extends Context.Service<
     /** Starred tracks, most recently starred first, for Library › Favorites. */
     readonly listFavorites: Effect.Effect<readonly FavoriteRow[], LibraryStoreError>;
     /**
+     * Library › Favorites: starred tracks and favorites without a file in one list,
+     * most recently starred first (Core's `favoriteEntries`).
+     */
+    readonly listFavoriteEntries: Effect.Effect<
+      readonly FavoriteEntry<FavoriteRow>[],
+      LibraryStoreError
+    >;
+    /**
      * Stars songs the Library hasn't as favorites without a file (Core's
      * `NewFavoriteWithoutFile`), synced with the Wave account; each star moves
      * to the Library song once a download or scan brings it in (`saveBatch`).
@@ -1525,6 +1536,10 @@ export class LibraryStore extends Context.Service<
     ) => Effect.Effect<void, LibraryStoreError>;
     /** Records that the owner changed the synced preference [key] on this phone, now. */
     readonly stampPreference: (key: string) => Effect.Effect<void, LibraryStoreError>;
+    /** Records that the owner saved, changed or deleted ([deleted]) the Look [id] on this phone, now. */
+    readonly stampLook: (id: string, deleted: boolean) => Effect.Effect<void, LibraryStoreError>;
+    /** Stamps the saved Looks of [ids] that have no stamp yet (kept before Looks synced). */
+    readonly stampLooksKept: (ids: readonly string[]) => Effect.Effect<void, LibraryStoreError>;
     /**
      * Syncs the Library with the Wave account signed in (`syncCycle`): pulls,
      * pushes what changed here, and pulls again after a push. Fails where a
@@ -1667,6 +1682,11 @@ export class LibraryStore extends Context.Service<
     readonly tasteFavoritesPage: (
       after: number,
     ) => Effect.Effect<ReturnType<typeof tasteFavoritesPage>, LibraryStoreError>;
+    /** The favorites without a file, with their songs' artists: bounded by the account's favorites. */
+    readonly tasteFavoritesWithoutFile: Effect.Effect<
+      ReturnType<typeof tasteFavoritesWithoutFile>,
+      LibraryStoreError
+    >;
     readonly tasteDownloadsPage: (
       after: number,
     ) => Effect.Effect<ReturnType<typeof tasteDownloadsPage>, LibraryStoreError>;
@@ -2645,6 +2665,8 @@ const make = Effect.gen(function* () {
 
     listFavorites: attempt("list favorites", (db) => listFavorites(db)),
 
+    listFavoriteEntries: attempt("list favorites", (db) => listFavoriteEntries(db)),
+
     addFavoritesWithoutFile: (favorites) =>
       writeAttempt("keep favorites without a file", () =>
         addFavoritesWithoutFile(db, favorites, Date.now()),
@@ -2889,6 +2911,12 @@ const make = Effect.gen(function* () {
     stampPreference: (key) =>
       writeAttempt("record a preference change", () => stampPreference(db, key, Date.now())),
 
+    stampLook: (id, deleted) =>
+      writeAttempt("record a Look change", () => stampLook(db, id, deleted, Date.now())),
+
+    stampLooksKept: (ids) =>
+      writeAttempt("record the Looks kept", () => stampLooksKept(db, ids, Date.now())),
+
     syncWithAccount: (input) =>
       Effect.tryPromise({
         try: () => syncCycle({ ...input, db, splits, historyChanged: () => historyChanged() }),
@@ -3013,6 +3041,9 @@ const make = Effect.gen(function* () {
     tastePlaysPage: (after) => attempt("read a taste play page", (db) => tastePlaysPage(db, after)),
     tasteFavoritesPage: (after) =>
       attempt("read a taste favorite page", (db) => tasteFavoritesPage(db, after)),
+    tasteFavoritesWithoutFile: attempt("read the taste favorites without a file", (db) =>
+      tasteFavoritesWithoutFile(db),
+    ),
     tasteDownloadsPage: (after) =>
       attempt("read a taste download page", (db) => tasteDownloadsPage(db, after)),
     mixSongsPage: (after, options) =>
