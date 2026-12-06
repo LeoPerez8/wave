@@ -15,7 +15,11 @@ const idToken = (claims: Record<string, unknown>) =>
 const google = (answer: (params: URLSearchParams) => Record<string, string>) => {
   const tokenCalls: URLSearchParams[] = [];
   let challenge = "";
-  let page = "";
+  // The page the browser shows after the redirect, once it has read it.
+  let showPage = (_page: string) => {};
+  const page = new Promise<string>((resolve) => {
+    showPage = resolve;
+  });
   const options: BrowserSignInOptions = {
     authUrl: "https://accounts.test/auth",
     tokenUrl: "https://oauth.test/token",
@@ -31,9 +35,7 @@ const google = (answer: (params: URLSearchParams) => Record<string, string>) => 
         redirect.searchParams.set(key, value);
       // The browser follows the redirect a moment later, as a real one would.
       setTimeout(() => {
-        void fetch(redirect).then(async (response) => {
-          page = await response.text();
-        });
+        void fetch(redirect).then(async (response) => showPage(await response.text()));
       }, 5);
     },
     fetch: async (input, init) => {
@@ -48,7 +50,7 @@ const google = (answer: (params: URLSearchParams) => Record<string, string>) => 
       });
     },
   };
-  return { options, tokenCalls, page: () => page };
+  return { options, tokenCalls, page };
 };
 
 const approve = (params: URLSearchParams) => ({
@@ -76,8 +78,7 @@ test("Sign In opens Google with PKCE on a loopback address and comes back with t
   assert.equal(result.name, "Ana");
   assert.equal(result.photoUrl, "https://p.test/a");
   assert.match(result.idToken, /\.sig$/);
-  await new Promise((resolve) => setTimeout(resolve, 20));
-  assert.match(fake.page(), /Back to Wave/);
+  assert.match(await fake.page, /Back to Wave/);
 });
 
 test("a desktop client secret goes with the code when the build has one", async () => {
