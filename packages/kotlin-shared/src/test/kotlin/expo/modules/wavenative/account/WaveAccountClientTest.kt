@@ -209,6 +209,30 @@ class WaveAccountClientTest {
     }
   }
 
+  @Test fun `JS can record an apply of a community Look, with a body, and nothing else of the gallery`() {
+    FakeWaveService { Reply(204, "") }.use { service ->
+      val client = signedIn(service)
+      val body = """{"look":"5f0c1a2b3c4d5e6f708192a3b4c5d6e7"}"""
+      assertEquals(204, client.request("POST", "/v1/looks/apply", body).status)
+      val request = service.received.single()
+      assertEquals("POST" to "/v1/looks/apply", request.method to request.path)
+      assertEquals("Bearer fixture-session-token", request.headers["authorization"])
+      assertEquals(body, request.body)
+      for ((method, path) in listOf(
+        "GET" to "/v1/looks/apply",
+        "DELETE" to "/v1/looks/apply",
+        "POST" to "/v1/looks/apply/",
+        "POST" to "/v1/looks/apply?x=1",
+        "POST" to "/v1/looks",
+        "GET" to "/v1/looks",
+      )) {
+        assertEquals("$method $path", WaveAccountFailure.FORBIDDEN_REQUEST, failure { client.request(method, path, body) })
+      }
+      assertEquals(WaveAccountFailure.FORBIDDEN_REQUEST, failure { client.request("POST", "/v1/looks/apply", null) })
+      assertEquals(1, service.received.size)
+    }
+  }
+
   @Test fun `JS can ask for an update pass with exactly a bodyless GET`() {
     FakeWaveService { Reply(200, """{"pass":null}""") }.use { service ->
       val client = signedIn(service)

@@ -158,7 +158,8 @@ Changed rows in, by table. Every table is optional.
   "hiddenReleases": [HiddenRelease],
   "notifiedShows": [NotifiedShow],
   "dismissedSuggestions": [DismissedSuggestion],
-  "dislikes": [Dislike]
+  "dislikes": [Dislike],
+  "looks": [Look]
 }
 ```
 
@@ -186,6 +187,7 @@ already held is ignored.
 | `notifiedShows`        | Ticketmaster event id            | none                                                                                                                                                                                                                                                                                                              |
 | `dismissedSuggestions` | artist name key                  | `dismissedAt` (when the follow suggestion was dismissed; Undo is a tombstone)                                                                                                                                                                                                                                     |
 | `dislikes`             | recording key, or `yt:<videoId>` | `title`, `artists` (a JSON array of names, as text), `durationMs?`, `dislikedAt` (the song as it was listed when disliked; removing the dislike is a tombstone)                                                                                                                                                   |
+| `looks`                | Look id (made on the phone)      | `name`, `snapshot` (the Look's settings as JSON text, Core's `writeLookSnapshot`), `published` (boolean), `updatedAt` (deleting the Look is a tombstone)                                                                                                                                                          |
 
 Times are ms since the epoch; numbers are integers. Ids and text are at most 16,384
 characters. The tables and their fields are Core's wire (`SYNC_TABLE_NAMES`, `SYNC_FIELDS` in
@@ -216,7 +218,15 @@ by the app (Core's `settleMarks`), which pushes the removal. Deploy it before an
 sends dislikes: an older service refuses a push naming them, so a phone with a dislike would
 push nothing until it's deployed.
 
-Migration `0021_favorites_without_file` adds the `ytSong` field to `favorites`: a favorite
+Migration `0021_looks` adds `looks`, the Looks the owner saved (docs/spec.md, Looks). The
+service keeps a Look's `snapshot` as the text the app sends, so a field a newer Wave adds to it
+passes through an older one. Deploy it before an app that sends Looks: an older service
+refuses a push naming them, so a phone with a saved Look would push nothing until it's deployed.
+An account may have `maxPublishedLooks` (20) Looks published at once: a push that takes it past
+that answers `413 { "error": "limit", "limit": "maxPublishedLooks" }` and stores nothing, while
+one that doesn't raise the count (a rename, an unpublish) is taken.
+
+Migration `0023_favorites_without_file` adds the `ytSong` field to `favorites`: a favorite
 of a song the Library has no file of carries its song, under `yt:<videoId>` for a YT Music song
 starred or the recording key of a song that left the Library. A push from a Wave from before it
 sends no `ytSong`, and the stored one stays (`keptWhenOmitted`); such a Wave parks a `yt:`
@@ -240,7 +250,8 @@ change time than the one pushed:
     "hiddenReleases": 0,
     "notifiedShows": 0,
     "dismissedSuggestions": 0,
-    "dislikes": 0
+    "dislikes": 0,
+    "looks": 0
   },
   "corrected": {
     "playlists": [{ "id": "…", "changedAt": 1760443200000 }]
@@ -276,6 +287,7 @@ The rows changed after `since`, oldest change first, at most 1,000 a page. Leave
   "notifiedShows": [NotifiedShow],
   "dismissedSuggestions": [DismissedSuggestion],
   "dislikes": [Dislike],
+  "looks": [Look],
   "cursor": "1234",
   "more": false,
   "collaborations": [Collaboration],
@@ -608,6 +620,50 @@ answer (its over-quota error names the key), nothing cached, and a log line that
 `ticketmaster answered <status>`. A Worker without `TICKETMASTER_API_KEY` or
 `TICKETMASTER_LIMITER` answers `503 { "error": "unavailable" }`.
 
+### `GET /v1/looks?sort=<popular|new>&cursor=<cursor>`
+
+The community gallery (docs/spec.md, Looks), with no session: the published, live Looks of every
+account, 24 a page. `sort` is `popular` (the default: most different appliers first, then the
+newest change) or `new` (newest change first), and `cursor` is the `next` of the page before
+(none for the first).
+
+```json
+{
+  "looks": [
+    {
+      "id": "3f0c…",
+      "name": "Night",
+      "snapshot": "{\"appearance\":\"dark\",…}",
+      "author": { "name": "Ana Lima", "photoUrl": "https://lh3.googleusercontent.com/…" }
+    }
+  ],
+  "next": "24"
+}
+```
+
+The author is the account's name and photo, either null when the account has none; never its
+email or id. A Look's `id` is a hash of its account and its row, the same each time. A deleted
+account's Looks are gone with its rows. Another sort or a cursor that isn't one answers
+`400 { "error": "bad_request" }`. Only the address's rate (`maxRequestsPerAddressPerMinute`)
+holds the route, and the page's fixed size bounds an answer. An answer may be cached for a minute.
+
+### `POST /v1/looks/apply`
+
+Someone tapped Apply on a gallery Look (a preview doesn't count). The body is
+`{ "look": "<gallery id>" }` with the session, or `{ "look": "<gallery id>", "applier": "<id>" }`
+without one, where `applier` is a random id (16 to 64 letters, digits, `_` or `-`) the phone
+keeps for this alone. Each Look counts each applier once, the account when a session is sent
+and the phone's id otherwise, and never its author's own account (Core's `lookApplyCounts`).
+Answers `204` whether or not the apply counted: the count is only Popular's sort key and no
+answer carries it. A Look the gallery hasn't listed, or that is unpublished or deleted, answers
+`404 { "error": "not_found" }`; a body without a gallery id, or signed out without a valid
+`applier`, answers `400`. A session that isn't one answers `401`, never counting as signed out.
+The address's rate and `maxBodyBytes` hold it, and a session's `maxRequestsPerMinute` too.
+
+Migration `0022_look_applies` adds `look_gallery_ids` (each gallery id's account and row, kept
+when the gallery first lists the Look) and `look_applies` (one row per Look and applier).
+Deleting an account removes its applies and the applies to its Looks.
+
 ### Errors
 
 | Status | Body                                                                                           |
@@ -658,6 +714,8 @@ answer (its over-quota error names the key), nothing cached, and a log line that
 | `maxNotifiedShows`                        | 50,000    |                                                      |
 | `maxDismissedSuggestions`                 | 50,000    |                                                      |
 | `maxDislikes`                             | 50,000    |                                                      |
+| `maxLooks`                                | 2,000     |                                                      |
+| `maxPublishedLooks`                       | 20        | published at once                                    |
 | `maxRequestsPerMinute`                    | 120       | per session                                          |
 | `maxSignInsPerMinute`                     | 10        | `POST /v1/session`, per address and per account      |
 | `maxSignInKeysPerMinute`                  | 1,000     | addresses and accounts counted in a minute, together |

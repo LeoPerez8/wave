@@ -15,11 +15,11 @@ type Phone = {
 const phone: Phone = { stored: new Map(), appState: [], syncWrites: 0 };
 Object.assign(globalThis, { __persistedSettingTest: phone });
 
-const [{ persistedSetting }] = await loadWithStubs<[typeof import("./persistedSetting.ts")]>(
-  [import.meta.resolve("./persistedSetting.ts")],
-  {
-    "expo-sqlite/kv-store": stubModule(
-      `const phone = globalThis.__persistedSettingTest;
+const [{ persistedSetting, previewSyncedSetting }] = await loadWithStubs<
+  [typeof import("./persistedSetting.ts")]
+>([import.meta.resolve("./persistedSetting.ts")], {
+  "expo-sqlite/kv-store": stubModule(
+    `const phone = globalThis.__persistedSettingTest;
        export const Storage = {
          getItemSync: key => phone.stored.get(key) ?? null,
          setItemSync: (key, value) => { phone.syncWrites++; phone.stored.set(key, value); },
@@ -27,18 +27,17 @@ const [{ persistedSetting }] = await loadWithStubs<[typeof import("./persistedSe
          setItem: async (key, value) => { phone.stored.set(key, value); },
          removeItem: async key => { phone.stored.delete(key); },
        };`,
-    ),
-    "react-native": stubModule(
-      `const phone = globalThis.__persistedSettingTest;
+  ),
+  "react-native": stubModule(
+    `const phone = globalThis.__persistedSettingTest;
        export const AppState = {
          addEventListener: (_event, listener) => {
            phone.appState.push(listener);
            return { remove: () => {} };
          },
        };`,
-    ),
-  },
-);
+  ),
+});
 
 const leaveWave = () => {
   for (const listener of phone.appState) listener("background");
@@ -102,4 +101,21 @@ test("a setting written off the thread is shown at once and stored after, never 
   assert.equal(stringified, 1, "changes in one turn are written once");
   assert.equal(phone.stored.get("test.mixes"), "second");
   assert.equal(phone.syncWrites, syncWrites);
+});
+
+test("a change made here during a preview ends it and is kept", () => {
+  const gradient = persistedSetting<string>({
+    key: "test.gradient",
+    synced: true,
+    read: (stored) => stored ?? "off",
+    write: (value) => value,
+  });
+  previewSyncedSetting("test.gradient", "primary");
+  assert.equal(gradient.get(), "primary");
+  assert.equal(phone.stored.get("test.gradient"), undefined);
+  gradient.set("on");
+  assert.equal(gradient.get(), "on");
+  assert.equal(phone.stored.get("test.gradient"), "on");
+  previewSyncedSetting("test.gradient", undefined);
+  assert.equal(gradient.get(), "on");
 });

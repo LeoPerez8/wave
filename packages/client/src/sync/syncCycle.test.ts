@@ -25,7 +25,7 @@ import {
   setFavorites,
 } from "../db/playHistory.ts";
 import { removeDislikes, selectDislikes, setDislikes } from "../db/dislikes.ts";
-import { stampPreference } from "../db/sync.ts";
+import { stampLook, stampLooksKept, stampPreference } from "../db/sync.ts";
 import { countFollows, removeFollow, saveFollow, selectFollow } from "../db/follows.ts";
 import { hideFollowRelease, readFollowReleases } from "../db/followReleases.ts";
 import { markShowNotified, readFollowShows } from "../db/followShows.ts";
@@ -58,7 +58,13 @@ import {
   type TestDatabase,
 } from "../db/testDatabase.ts";
 import { selectJoinedAccount } from "../db/syncRows.ts";
-import { syncCycle, type SyncPreferences, type SyncTransport } from "./syncCycle.ts";
+import {
+  syncCycle,
+  type SyncLookFields,
+  type SyncLooks,
+  type SyncPreferences,
+  type SyncTransport,
+} from "./syncCycle.ts";
 import { testSyncService, type TestSyncService } from "./testSyncService.ts";
 
 const OK_COMPUTER: readonly FixtureTrack[] = [
@@ -132,6 +138,31 @@ const phone = async (service: TestSyncService, songs: readonly Song[] = OK_COMPU
       else stored.set(key, value);
     },
   };
+  /** The saved Looks this phone keeps, by id, as the app keeps them outside the store. */
+  const looks = new Map<string, SyncLookFields>();
+  /** The Looks the account refused to publish, as the phone heard. */
+  const refusedPublishes: string[][] = [];
+  const lookSync: SyncLooks = {
+    look: (id) => looks.get(id) ?? null,
+    publishRefused: (ids) => {
+      refusedPublishes.push([...ids]);
+      for (const id of ids) {
+        const look = looks.get(id);
+        if (look === undefined) continue;
+        looks.set(id, { ...look, published: false });
+        stampLook(db, id, false, now());
+      }
+    },
+    apply: (rows) => {
+      for (const row of rows) {
+        if (row.deleted) looks.delete(row.id);
+        else {
+          const { name, snapshot, published, updatedAt } = row;
+          looks.set(row.id, { name, snapshot, published, updatedAt });
+        }
+      }
+    },
+  };
   const now = () => (clock += 1_000);
   /** The phone's Track of a song, by title. */
   const track = (title: string): number => {
@@ -148,7 +179,20 @@ const phone = async (service: TestSyncService, songs: readonly Song[] = OK_COMPU
   return {
     db,
     stored,
+    looks,
+    refusedPublishes,
     now,
+    /** Saves, renames or updates the Look [id] here, as Appearance does. */
+    saveLook: (id: string, look: Omit<SyncLookFields, "updatedAt">) => {
+      const at = now();
+      looks.set(id, { ...look, updatedAt: at });
+      stampLook(db, id, false, at);
+    },
+    /** Deletes the Look [id] here. */
+    deleteLook: (id: string) => {
+      looks.delete(id);
+      stampLook(db, id, true, now());
+    },
     track,
     /** Copies a file to the phone (as Syncthing would), and a scan saves it. */
     addFile: (song: Song): number => {
@@ -221,6 +265,8 @@ const phone = async (service: TestSyncService, songs: readonly Song[] = OK_COMPU
         readonly to?: SyncTransport;
         readonly account?: string;
         readonly turn?: () => Promise<void>;
+        /** False for a Wave that keeps no Looks (the desktop). */
+        readonly looks?: boolean;
       } = {},
     ) =>
       syncCycle({
@@ -228,6 +274,7 @@ const phone = async (service: TestSyncService, songs: readonly Song[] = OK_COMPU
         splits,
         transport: options.to ?? service,
         preferences,
+        ...(options.looks === false ? {} : { looks: lookSync }),
         account: options.account ?? "ana@example.com",
         now,
         songsChanged: options.songsChanged ?? false,
@@ -479,6 +526,164 @@ describe("syncCycle", () => {
     await b.sync();
     await a.sync();
     assert.equal(a.stored.get("settings.theme"), '{"primary":"teal"}');
+  });
+
+  test("a Look saved, renamed, updated or deleted on one phone shows on the other", async () => {
+    const service = testSyncService();
+    const a = await phone(service);
+    const b = await phone(service);
+    a.saveLook("look-1", { name: "Night", snapshot: '{"appearance":"dark"}', published: false });
+    await a.sync();
+    const pulled = await b.sync();
+    assert.deepEqual([...b.looks.keys()], ["look-1"]);
+    assert.equal(b.looks.get("look-1")?.name, "Night");
+    assert.deepEqual(
+      pulled.pulled.looks.map((look) => look.id),
+      ["look-1"],
+    );
+    // Applied, not changed on b: nothing goes back up.
+    assert.equal((await b.sync()).pushed, 0);
+
+    b.saveLook("look-1", {
+      name: "Midnight",
+      snapshot: '{"appearance":"light"}',
+      published: false,
+    });
+    await b.sync();
+    await a.sync();
+    assert.deepEqual(
+      [a.looks.get("look-1")?.name, a.looks.get("look-1")?.snapshot],
+      ["Midnight", '{"appearance":"light"}'],
+    );
+
+    a.deleteLook("look-1");
+    await a.sync();
+    await b.sync();
+    assert.deepEqual([...b.looks.keys()], []);
+    assert.deepEqual(service.rows().looks, [
+      {
+        id: "look-1",
+        changedAt: service.rows().looks[0]?.changedAt,
+        phoneId: service.rows().looks[0]?.phoneId,
+        deleted: true,
+      },
+    ]);
+  });
+
+  test("a Look the account refuses to publish, past its limit, is unpublished here and goes up so", async () => {
+    const service = testSyncService();
+    // Another phone published the account's last free one first.
+    service.publishedLooksLimit = 1;
+    const a = await phone(service);
+    const b = await phone(service);
+    b.saveLook("look-b", { name: "Day", snapshot: "{}", published: true });
+    await b.sync();
+    a.saveLook("look-a", { name: "Night", snapshot: "{}", published: false });
+    a.saveLook("look-a2", { name: "Dusk", snapshot: "{}", published: true });
+    await assert.rejects(a.sync());
+    assert.deepEqual(a.refusedPublishes, [["look-a2"]]);
+    assert.equal(a.looks.get("look-a2")?.published, false);
+
+    await a.sync();
+    assert.deepEqual(
+      service
+        .rows()
+        .looks.map((row) => [row.id, !row.deleted && row.published])
+        .toSorted(),
+      [
+        ["look-a", false],
+        ["look-a2", false],
+        ["look-b", true],
+      ],
+    );
+  });
+
+  test("past the publishing limit, only the Looks a push would publish are unpublished, not ones published already", async () => {
+    const service = testSyncService();
+    service.publishedLooksLimit = 2;
+    const a = await phone(service);
+    const b = await phone(service);
+    a.saveLook("look-1", { name: "Night", snapshot: "{}", published: true });
+    await a.sync();
+    // Another phone published the account's last free one.
+    b.saveLook("look-b", { name: "Day", snapshot: "{}", published: true });
+    await b.sync();
+    // A rename of a published Look goes up in the same push as a new publish.
+    a.saveLook("look-1", { name: "Midnight", snapshot: "{}", published: true });
+    a.saveLook("look-2", { name: "Dusk", snapshot: "{}", published: true });
+    await assert.rejects(a.sync());
+    assert.deepEqual(a.refusedPublishes, [["look-2"]]);
+    assert.equal(a.looks.get("look-1")?.published, true);
+
+    await a.sync();
+    assert.deepEqual(
+      service
+        .rows()
+        .looks.map((row) => [row.id, !row.deleted && row.published])
+        .toSorted(),
+      [
+        ["look-1", true],
+        ["look-2", false],
+        ["look-b", true],
+      ],
+    );
+  });
+
+  test("a Look published from another phone stays published when a rename here meets the limit", async () => {
+    const service = testSyncService();
+    service.publishedLooksLimit = 1;
+    const a = await phone(service);
+    const b = await phone(service);
+    b.saveLook("look-b", { name: "Day", snapshot: "{}", published: true });
+    await b.sync();
+    await a.sync();
+    a.saveLook("look-b", { name: "Noon", snapshot: "{}", published: true });
+    a.saveLook("look-a", { name: "Dusk", snapshot: "{}", published: true });
+    await assert.rejects(a.sync());
+    assert.deepEqual(a.refusedPublishes, [["look-a"]]);
+    assert.equal(a.looks.get("look-b")?.published, true);
+  });
+
+  test("Looks saved before the first sign-in reach the account, those saved before Looks synced too", async () => {
+    const service = testSyncService();
+    const a = await phone(service);
+    a.saveLook("look-1", { name: "Night", snapshot: "{}", published: false });
+    // A Look the phone kept before its Looks were stamped for the account.
+    a.looks.set("look-2", { name: "Day", snapshot: "{}", published: false, updatedAt: 5 });
+    stampLooksKept(a.db, [...a.looks.keys()], a.now());
+    stampLooksKept(a.db, [...a.looks.keys()], a.now());
+    await a.sync();
+    assert.deepEqual(
+      service
+        .rows()
+        .looks.map((row) => [row.id, row.deleted ? null : row.name])
+        .toSorted(),
+      [
+        ["look-1", "Night"],
+        ["look-2", "Day"],
+      ],
+    );
+    // The second stamp changed nothing: look-1 went up with its own save time.
+    assert.equal((await a.sync()).pushed, 0);
+
+    const other = testSyncService();
+    await a.sync({ to: other, account: "bea@example.com" });
+    assert.equal(other.rows().looks.length, 2);
+  });
+
+  test("a Wave that keeps no Looks neither sends nor takes them", async () => {
+    const service = testSyncService();
+    const a = await phone(service);
+    const desktop = await phone(service);
+    a.saveLook("look-1", { name: "Night", snapshot: "{}", published: false });
+    await a.sync();
+    desktop.saveLook("look-2", { name: "Day", snapshot: "{}", published: false });
+    await desktop.sync({ looks: false });
+    assert.deepEqual(
+      service.rows().looks.map((row) => row.id),
+      ["look-1"],
+    );
+    assert.deepEqual([...desktop.looks.keys()], ["look-2"]);
   });
 
   test("a follow made on one phone shows on the other with its level, and an unfollow removes it there", async () => {
@@ -767,6 +972,7 @@ describe("syncCycle", () => {
       dismissedSuggestions: false,
       dislikes: true,
       preferences: [],
+      looks: [],
     });
     assert.equal(again.pushed, 0);
     assert.deepEqual(held(), before);
