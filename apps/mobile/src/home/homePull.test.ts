@@ -103,3 +103,39 @@ test("listeners hear only when Home turns pullable or stops being", () => {
   assert.equal(heard, 2);
   stop();
 });
+
+test("a pull says what it did with each row", () => {
+  offer("magic-queue", { run: () => {}, busy: false, follows: "artist-mixes" });
+  offer("artist-mixes", { run: () => {}, busy: false });
+  offer("genre-mixes", { run: () => {}, busy: true });
+  assert.deepEqual(pullHome(), [
+    { id: "magic-queue", outcome: "follows", copies: 1 },
+    { id: "artist-mixes", outcome: "ran", copies: 1 },
+    { id: "genre-mixes", outcome: "busy", copies: 1 },
+  ]);
+});
+
+test("a row whose refresh throws is reported, and the rows after it still refresh", () => {
+  const runs: string[] = [];
+  offer("magic-queue", {
+    run: () => {
+      throw new Error("boom");
+    },
+    busy: false,
+  });
+  offer("artist-mixes", { run: () => runs.push("artist-mixes"), busy: false });
+  assert.deepEqual(pullHome(), [
+    { id: "magic-queue", outcome: "failed", copies: 1, error: "Error: boom" },
+    { id: "artist-mixes", outcome: "ran", copies: 1 },
+  ]);
+  assert.deepEqual(runs, ["artist-mixes"]);
+});
+
+test("a pull counts the drawn copies of a row offering under one id", () => {
+  const first = offer("magic-queue", { run: () => {}, busy: false });
+  offer("magic-queue", { run: () => {}, busy: false });
+  assert.deepEqual(pullHome(), [{ id: "magic-queue", outcome: "ran", copies: 2 }]);
+  first();
+  first();
+  assert.deepEqual(pullHome(), [{ id: "magic-queue", outcome: "ran", copies: 1 }]);
+});
