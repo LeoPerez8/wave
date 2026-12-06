@@ -52,6 +52,8 @@ export interface RecognizeTileDeps<
   /** The match notification's Play button for [result], or null for none. */
   readonly play: (result: RecognizeResult<L, S>) => string | null;
   readonly library: () => Promise<readonly L[]>;
+  /** A line for the app log saying JS took a tile tap. */
+  readonly logTap?: (line: string) => void;
 }
 
 /** The card following a tile session after a tap on its Listening notification. */
@@ -96,9 +98,12 @@ export const followRecognizeTile = <L extends RecognizeTrack, S extends YtSong>(
   readonly result: (match: RecognizeMatch<S>) => Promise<RecognizeResult<L, S>>;
   readonly follow: (tap: number, view: RecognizeTileView<L, S>) => RecognizeTileFollow<L, S>;
   readonly opens: (tap: number) => boolean;
+  /** Why tap [tap]'s session opens no card, for the log. */
+  readonly explain: (tap: number) => string;
 } => {
   let listening: { readonly tap: number; readonly cancel: () => void } | null = null;
   let running = 0;
+  let lastTaken = 0;
   let latest: { key: string; result: Promise<RecognizeResult<L, S>> } | null = null;
   const sessions = new Map<
     number,
@@ -123,6 +128,8 @@ export const followRecognizeTile = <L extends RecognizeTrack, S extends YtSong>(
     let deliver!: (result: RecognizeResult<L, S>) => void;
     let match: typeof latest = null;
     running++;
+    lastTaken = Math.max(lastTaken, tap);
+    deps.logTap?.(`JS took tile tap ${tap}`);
     const session: {
       card: RecognizeCard<L, S>;
       done: boolean;
@@ -204,6 +211,12 @@ export const followRecognizeTile = <L extends RecognizeTrack, S extends YtSong>(
       const session = sessions.get(tap);
       const handover = recognizeTileHandover(session ?? null);
       return handover.kind === "show" || (handover.kind === "follow" && session?.run != null);
+    },
+    explain: (tap) => {
+      if (tap > lastTaken)
+        return `JS never took tile tap ${tap} (the last it took: ${lastTaken === 0 ? "none" : lastTaken})`;
+      if (!sessions.has(tap)) return `Tile tap ${tap}'s session is no longer kept`;
+      return `Tile tap ${tap}'s session was cancelled or had ended`;
     },
     follow: (tap, view) => {
       const session = sessions.get(tap);

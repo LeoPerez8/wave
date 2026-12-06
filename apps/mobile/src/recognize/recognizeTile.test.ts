@@ -792,3 +792,22 @@ test("a session still listening, or one that ended, opens the card", async () =>
   await settle();
   assert.equal(following.opens(1), true);
 });
+
+test("says why a Listening notification's session opens no card, for the log", async () => {
+  const world = setup();
+  const tile = fakeTile();
+  const lines: string[] = [];
+  const following = followRecognizeTile(
+    tile,
+    { ...world.deps, logTap: (line) => void lines.push(line) },
+    recognizeTileNotice,
+  );
+  assert.equal(following.explain(7), "JS never took tile tap 7 (the last it took: none)");
+  tile.tap(1);
+  await settle();
+  assert.deepEqual(lines, ["JS took tile tap 1"]);
+  assert.equal(following.explain(7), "JS never took tile tap 7 (the last it took: 1)");
+  tile.cancel(1);
+  await settle();
+  assert.equal(following.explain(1), "Tile tap 1's session was cancelled or had ended");
+});

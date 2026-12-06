@@ -64,6 +64,7 @@ import {
 import {
   cancelRecognizeTile,
   recognizeTileSessionOpens,
+  logRecognizeTileDrop,
   followRecognizeTileSession,
   trackCardSession,
   recognizeTileResult,
@@ -113,6 +114,7 @@ const entry = createRecognizeEntry<NativeYtSong>({
   cancelTile: cancelRecognizeTile,
   // A cancelled or forgotten session opens no card, rather than one that closes at once.
   sessionOpens: recognizeTileSessionOpens,
+  dropped: logRecognizeTileDrop,
   show: (opening, closed) => {
     const match = opening.kind === "match" ? opening.match : null;
     const tileTap = opening.kind === "session" ? opening.tap : null;
