@@ -1,7 +1,6 @@
 import {
   YT_SECTION_HIDDEN,
   stepYtSection,
-  ytSearchAsksVideos,
   type YtCommunityPlaylist,
   type YtOnlineBlock,
   type YtSection,
@@ -43,9 +42,9 @@ const searchMaySend = () => online() && ytOnlineAllowedNow();
 type YtSectionStep = Parameters<typeof stepYtSection<NativeYtSong>>[1];
 
 /**
- * YT Music's songs (unless [songless]), artists and albums unless [artistsOnly], for [query], and
- * its matching official music videos when no song matches (Core's
- * `ytSearchAsksVideos`), handed to [step] as soon as they are in; then the
+ * YT Music's songs and videos (unless [songless]), artists and albums unless [artistsOnly], for
+ * [query], asked together; Core picks the official music videos that show among the songs
+ * (`stepYtSection`). They're handed to [step] as soon as they are in; then the
  * Community playlists shelf (none when [songless]), which the answer carries.
  * Kept out of the hook, so the React Compiler builds the hook.
  */
@@ -70,16 +69,17 @@ const searchAll = (
               albums: artistsOnly
                 ? Effect.succeed([] as readonly YtArtistAlbum[])
                 : inTurn(query, ytMusic.searchAlbums(query), canSend),
+              // A failed Videos search shows no video and leaves the rest.
+              videos: songless
+                ? Effect.succeed(undefined)
+                : inTurn(query, ytMusic.searchVideos(query), canSend).pipe(
+                    Effect.map((page): readonly NativeYtSong[] | undefined => page.songs),
+                    Effect.orElseSucceed(() => []),
+                  ),
             },
             { concurrency: "unbounded" },
           );
-          const videos =
-            !songless && ytSearchAsksVideos(query, found.songs.songs)
-              ? yield* inTurn(query, ytMusic.searchVideos(query), canSend).pipe(
-                  Effect.map((page) => page.songs),
-                  Effect.orElseSucceed(() => []),
-                )
-              : undefined;
+          const { videos } = found;
           // Shown as soon as they are in, without waiting for the shelf.
           step({
             type: "found",
@@ -213,10 +213,9 @@ export interface YtSearchScope {
  * query is asked once typing pauses, the Library's results or not, each
  * search taking its turn in the shared search allowance (`withSearchTurn`);
  * a reconnect asks again for what's typed. Answers to older queries are
- * dropped (Core's `stepYtSection`). When no song result matches the query
- * (Core's `ytSearchAsksVideos`), one Videos search follows, and its matching
- * official music videos show among the songs; a failed one shows none, as a
- * failed Community playlists search does. Off in Settings, it stays hidden,
+ * dropped (Core's `stepYtSection`). A Videos search goes with the others, and
+ * the official music videos Core picks from it show among the songs; a failed
+ * one shows none, as a failed Community playlists search does. Off in Settings, it stays hidden,
  * nothing is asked and nothing says why. A [scope] narrows it for a search
  * embedded in another flow (DJ's: `YtSearchScope`), which asks for no songs,
  * videos or community playlists, whatever the mobile data switch says.

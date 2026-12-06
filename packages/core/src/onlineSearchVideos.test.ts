@@ -96,7 +96,7 @@ test("Skyfall Adele asks for and shows the OMV despite karaoke, cover and tribut
     const imitation = song("imitation", title, ["Studio Singers"], "MUSIC_VIDEO_TYPE_ATV");
     assert.equal(ytSearchAsksVideos("Skyfall Adele", [imitation]), true, title);
     assert.deepEqual(shown("Skyfall Adele", [imitation], [upload, official])?.songs, [
-      official,
+      { ...official, title: "Skyfall" },
       imitation,
     ]);
   }
@@ -129,4 +129,66 @@ test("a query naming an original song asks for no video", () => {
   const audio = song("audio", "Skyfall", ["Adele"], "MUSIC_VIDEO_TYPE_ATV");
   const karaoke = song("karaoke", "Skyfall - Adele (Piano Karaoke)", ["KaraoKeysPH"]);
   assert.equal(ytSearchAsksVideos("skyfall adele", [karaoke, audio]), false);
+});
+
+test("Skyfall: an official video whose artist has no audio of that title stands in, first and on top", () => {
+  // YT Music's Songs for "skyfall" in Brazil: others' Skyfalls, none of Adele's.
+  const songs = [
+    song("night", "Night Vibe", ["skyfall beats"], "MUSIC_VIDEO_TYPE_ATV"),
+    song("nada", "Skyfall", ["Nada Semesta Official"], "MUSIC_VIDEO_TYPE_ATV"),
+    song("brass", "Skyfall", ["Brass Band Regensburg"], "MUSIC_VIDEO_TYPE_ATV"),
+  ];
+  const another = song("another", "Skyfall", ["Adele"], "MUSIC_VIDEO_TYPE_OMV");
+  const tribute = song(
+    "tribute",
+    "Avengers Tribute - Skyfall",
+    ["Chumbo Lad"],
+    "MUSIC_VIDEO_TYPE_UGC",
+  );
+  assert.equal(ytSearchAsksVideos("skyfall", songs), false);
+  const view = shown("skyfall", songs, [official, tribute, another]);
+  // One per artist and title, with its music video note set aside, as the album lists it.
+  assert.deepEqual(
+    view?.songs.map((s) => [s.videoId, s.title]),
+    [
+      ["DeumyOzKqgI", "Skyfall"],
+      ["night", "Night Vibe"],
+      ["nada", "Skyfall"],
+      ["brass", "Skyfall"],
+    ],
+  );
+  assert.equal(view?.top?.kind === "song" && view.top.song.videoId, "DeumyOzKqgI");
+});
+
+test("an official video whose artist has the song's audio doesn't stand in", () => {
+  const audio = song("audio", "Skyfall", ["Adele"], "MUSIC_VIDEO_TYPE_ATV");
+  const view = shown("skyfall", [audio], [official]);
+  assert.deepEqual(
+    view?.songs.map((s) => s.videoId),
+    ["audio"],
+  );
+});
+
+test("an official video the query doesn't name by its title doesn't stand in", () => {
+  const hello = song("hello", "Hello (Official Video)", ["Adele"], "MUSIC_VIDEO_TYPE_OMV");
+  const audio = song("rumour", "Rumour Has It", ["Adele"], "MUSIC_VIDEO_TYPE_ATV");
+  assert.deepEqual(
+    shown("adele", [audio], [hello])?.songs.map((s) => s.videoId),
+    ["rumour"],
+  );
+});
+
+test("only the first official video the query names may stand in, so covers' videos stay out", () => {
+  const adele = song(
+    "adele",
+    "Rolling in the Deep (Official Music Video)",
+    ["Adele"],
+    "MUSIC_VIDEO_TYPE_OMV",
+  );
+  const cover = song("cover", "Rolling in the Deep", ["Boyce Avenue"], "MUSIC_VIDEO_TYPE_OMV");
+  const audio = song("audio", "Rolling in the Deep", ["Adele"], "MUSIC_VIDEO_TYPE_ATV");
+  assert.deepEqual(
+    shown("rolling in the deep", [audio], [adele, cover])?.songs.map((s) => s.videoId),
+    ["audio"],
+  );
 });

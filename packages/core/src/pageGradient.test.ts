@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 import {
   contrastRatio,
   groundGradient,
+  NOW_PLAYING_FADE,
   PAGE_TOP_FADE,
   pageGradientPalette,
   readPageGradient,
@@ -72,6 +73,31 @@ describe("the page-top gradient's look (Curto bem sutil)", () => {
           }
         }
       }
+    }
+  });
+
+  // Paper with a mid-tone primary colour, as an owner may pick: the primary
+  // colour has little room above 4.5:1 on the ground itself.
+  const paper = (primary: string) =>
+    ({ scheme: "light", ground: "#f5f5f3", ink: ["#222221", "#545452"], primary }) as const;
+  const magenta = { vibrant: "#b12393" };
+
+  test("the primary colour keeps 3:1, not 4.5:1, so a mid-tone primary still leaves a tint", () => {
+    const theme = paper("#147389");
+    const gradient = groundGradient(magenta, theme, PAGE_TOP_FADE);
+    // 4.5:1 for the primary colour too toned it to #f2e7ee, hardly off the ground.
+    assert.equal(gradient[0]!.color, "#e8bddf");
+    for (const stop of gradient) {
+      for (const ink of theme.ink) assert.ok(contrastRatio(ink, stop.color) >= 4.5);
+      assert.ok(contrastRatio(theme.primary, stop.color) >= 3);
+    }
+  });
+
+  test("Now Playing still keeps the primary colour at 4.5:1 from the title down", () => {
+    const theme = paper("#147389");
+    const gradient = groundGradient(magenta, theme, NOW_PLAYING_FADE);
+    for (const stop of gradient.filter((s) => s.at >= NOW_PLAYING_FADE.legibleFrom)) {
+      assert.ok(contrastRatio(theme.primary, stop.color) >= 4.5, stop.color);
     }
   });
 
