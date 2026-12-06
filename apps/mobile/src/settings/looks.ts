@@ -68,9 +68,12 @@ const KEYS = {
 
 const FIELDS = Object.keys(KEYS) as (keyof typeof KEYS)[];
 
+/** The theme as it is kept now, whose saved colours a Look applies over. */
+const keptTheme = (): string | null => syncedSettingValue(KEYS.theme);
+
 /** The Appearance as it is kept now: a preview isn't part of it. */
 const currentAppearance = (): StoredAppearance => {
-  const theme = syncedSettingValue(KEYS.theme);
+  const theme = keptTheme();
   return {
     appearance: syncedSettingValue(KEYS.appearance),
     theme,
@@ -405,7 +408,11 @@ const step = (event: LookPreviewEvent, quiet = false): LookRow | null => {
   const next = lookPreviewStep(preview.get(), event, currentLocalisation().strings);
   preview.set(next.preview);
   if (next.show !== undefined && next.keep === null) {
-    show(next.show === null ? null : lookStoredSettings(readLookSnapshot(next.show.snapshot)));
+    show(
+      next.show === null
+        ? null
+        : lookStoredSettings(readLookSnapshot(next.show.snapshot), keptTheme()),
+    );
   }
   if (next.announce !== null && !quiet) {
     for (const listener of announceListeners) listener(next.announce);
@@ -426,7 +433,7 @@ onBeforeSyncedSettingChange((key) => {
   if (preview.get() === null || !LOOK_KEYS.has(key)) return;
   const kept = step({ kind: "optionChanged" });
   if (kept === null) return;
-  keep(lookStoredSettings(readLookSnapshot(kept.snapshot)));
+  keep(lookStoredSettings(readLookSnapshot(kept.snapshot), keptTheme()));
   show(null);
   remember(kept);
 });
@@ -554,5 +561,5 @@ const keepSnapshot = (snapshot: LookSnapshot, { change, switchIcon }: IconAnswer
     setLauncherIcon(change.icon);
     showLauncherIcon(change.icon);
   }
-  keep(lookStoredSettings(snapshot));
+  keep(lookStoredSettings(snapshot, keptTheme()));
 };

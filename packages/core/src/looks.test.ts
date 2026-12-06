@@ -6,8 +6,10 @@ import {
   checkLookName,
   chooseCustomInk,
   pageTopCustomColour,
-  pulledThemeChoice,
   chooseThemeSwatch,
+  saveInk,
+  chooseSavedInk,
+  removeSavedInk,
   DEFAULT_THEME_CHOICE,
   lookIconSwitch,
   lookMatches,
@@ -81,7 +83,7 @@ const shippedPhone: StoredAppearance = {
 describe("a Look's snapshot", () => {
   test("keeps every Appearance option, which applies back as it was stored", () => {
     const snapshot = readLookSnapshot(writeLookSnapshot(lookSnapshot(tunedPhone)));
-    const stored = lookStoredSettings(snapshot);
+    const stored = lookStoredSettings(snapshot, tunedPhone.theme);
     assert.equal(readAppearance(stored.appearance ?? null), "dark");
     assert.ok(sameThemeChoice(readThemeChoice(stored.theme ?? null), tuned));
     assert.equal(readPageGradient(stored.pageGradient ?? null), "custom");
@@ -95,7 +97,7 @@ describe("a Look's snapshot", () => {
   });
 
   test("of a phone as shipped holds the defaults, so applying it resets a tuned phone", () => {
-    const stored = lookStoredSettings(lookSnapshot(shippedPhone));
+    const stored = lookStoredSettings(lookSnapshot(shippedPhone), shippedPhone.theme);
     // System and Off are what nothing stored reads as.
     assert.equal(stored.appearance, null);
     assert.ok(sameThemeChoice(readThemeChoice(stored.theme ?? null), DEFAULT_THEME_CHOICE));
@@ -106,7 +108,7 @@ describe("a Look's snapshot", () => {
 
   test("missing a field leaves that option as it is", () => {
     const snapshot = readLookSnapshot(JSON.stringify({ appearance: "light" }));
-    assert.deepEqual(lookStoredSettings(snapshot), { appearance: "light" });
+    assert.deepEqual(lookStoredSettings(snapshot, null), { appearance: "light" });
   });
 
   test("ignores fields it doesn't know and values it can't read", () => {
@@ -120,16 +122,16 @@ describe("a Look's snapshot", () => {
         wallpaper: "stars",
       }),
     );
-    assert.deepEqual(lookStoredSettings(snapshot), { pageGradient: "on" });
+    assert.deepEqual(lookStoredSettings(snapshot, null), { pageGradient: "on" });
   });
 
   test("that isn't JSON holds nothing", () => {
-    assert.deepEqual(lookStoredSettings(readLookSnapshot("{oops")), {});
+    assert.deepEqual(lookStoredSettings(readLookSnapshot("{oops"), null), {});
   });
 
   test("keeps theme fields a newer Wave added, for that Wave to read", () => {
     const theme = JSON.stringify({ ...tuned, customLight: "#102030" });
-    const stored = lookStoredSettings(lookSnapshot({ ...tunedPhone, theme }));
+    const stored = lookStoredSettings(lookSnapshot({ ...tunedPhone, theme }), theme);
     assert.equal(JSON.parse(stored.theme ?? "{}").customLight, "#102030");
   });
 });
@@ -155,6 +157,80 @@ describe("whether the current Appearance matches a Look", () => {
     const look = readLookSnapshot(JSON.stringify({ appearance: "dark" }));
     assert.ok(lookMatches(look, tunedPhone));
     assert.ok(!lookMatches(look, shippedPhone));
+  });
+});
+
+describe("a Look over this phone's saved colours", () => {
+  /** Someone else's phone: a custom primary and secondary, each among its saved colours. */
+  const theirs = saveInk(
+    saveInk(
+      chooseCustomInk(
+        chooseCustomInk(DEFAULT_THEME_CHOICE, "primary", "#3366ff"),
+        "secondary",
+        "#ff8800",
+      ),
+      "primary",
+      "#3366ff",
+    ),
+    "secondary",
+    "#ff8800",
+  );
+  const theirLook = lookSnapshot({ ...tunedPhone, theme: JSON.stringify(theirs) });
+  /** This phone: its own saved colours in every row. */
+  const mine = saveInk(
+    saveInk(
+      saveInk(saveInk(DEFAULT_THEME_CHOICE, "primary", "#e8c454"), "secondary", "#00e5ff"),
+      "light",
+      "#e1eadc",
+    ),
+    "dark",
+    "#0a1113",
+  );
+  const myPhone: StoredAppearance = { ...shippedPhone, theme: JSON.stringify(mine) };
+
+  test("applies the Look's colours and keeps this phone's saved colours", () => {
+    const applied = readThemeChoice(lookStoredSettings(theirLook, myPhone.theme).theme ?? null);
+    assert.equal(applied.primary, "custom");
+    assert.equal(applied.customPrimary, "#3366ff");
+    assert.equal(applied.customSecondary, "#ff8800");
+    assert.deepEqual(applied.savedPrimary, ["#e8c454"]);
+    assert.deepEqual(applied.savedSecondary, ["#00e5ff"]);
+    assert.deepEqual(applied.savedLight, ["#e1eadc"]);
+    assert.deepEqual(applied.savedDark, ["#0a1113"]);
+  });
+
+  test("matches once applied, though it was saved with other colours", () => {
+    const applied = { ...myPhone, ...lookStoredSettings(theirLook, myPhone.theme) };
+    assert.ok(lookMatches(theirLook, applied));
+  });
+
+  test("still matches after a colour is saved or removed", () => {
+    const appliedTheme = readThemeChoice(
+      lookStoredSettings(theirLook, myPhone.theme).theme ?? null,
+    );
+    const applied = { ...myPhone, ...lookStoredSettings(theirLook, myPhone.theme) };
+    for (const theme of [
+      saveInk(appliedTheme, "primary", "#123456"),
+      removeSavedInk(appliedTheme, "secondary", "#00e5ff"),
+    ])
+      assert.ok(lookMatches(theirLook, { ...applied, theme: JSON.stringify(theme) }));
+  });
+});
+
+describe("a Look whose colour was saved on its author's phone", () => {
+  // Their primary is a saved colour, X, while the custom swatch kept U.
+  const theirs = chooseSavedInk(
+    saveInk(chooseCustomInk(DEFAULT_THEME_CHOICE, "primary", "#3366ff"), "primary", "#3366ff"),
+    "primary",
+    "#3366ff",
+  );
+  const withU = { ...theirs, unsavedPrimary: "#22aa44" };
+  const look = lookSnapshot({ ...shippedPhone, theme: JSON.stringify(withU) });
+
+  test("still matches after this phone saves its colour", () => {
+    const applied = lookStoredSettings(look, null).theme ?? null;
+    const saved = saveInk(readThemeChoice(applied), "primary", "#3366ff");
+    assert.ok(lookMatches(look, { ...shippedPhone, theme: JSON.stringify(saved) }));
   });
 });
 
@@ -808,7 +884,7 @@ describe("a Look and the custom colour at the top of pages (#1866)", () => {
   test("keeps both modes' colours, and Custom colour as Primary colour for an older Wave", () => {
     const snapshot = lookSnapshot(phone);
     assert.equal(snapshot.pageGradient, "primary");
-    const stored = lookStoredSettings(snapshot);
+    const stored = lookStoredSettings(snapshot, phone.theme);
     assert.equal(stored.pageGradient, "primary");
     assert.equal(pageTopCustomColour(readThemeChoice(stored.theme ?? null), "dark"), "#ff8800");
     assert.ok(lookMatches(snapshot, phone));
@@ -816,7 +892,7 @@ describe("a Look and the custom colour at the top of pages (#1866)", () => {
 
   test("reads Custom colour written as custom too", () => {
     const snapshot = readLookSnapshot(JSON.stringify({ pageGradient: "custom" }));
-    assert.deepEqual(lookStoredSettings(snapshot), { pageGradient: "primary" });
+    assert.deepEqual(lookStoredSettings(snapshot, null), { pageGradient: "primary" });
   });
 
   test("a top colour that differs is Colour at the Top, not Theme", () => {
@@ -840,7 +916,7 @@ describe("a Look and the custom colour at the top of pages (#1866)", () => {
     ])
       delete (older.theme as Record<string, unknown>)[field];
     assert.ok(lookMatches(older, phone));
-    const applied = pulledThemeChoice(lookStoredSettings(older).theme ?? null, topped);
+    const applied = readThemeChoice(lookStoredSettings(older, phone.theme).theme ?? null);
     assert.equal(pageTopCustomColour(applied, "dark"), "#ff8800");
   });
 });

@@ -513,6 +513,30 @@ export const pulledThemeChoice = (stored: string | null, current: ThemeChoice): 
     : withPageTopOf(pulled, current);
 };
 
+/**
+ * A Look's stored theme choice as it applies over this phone's `current` one: the Look's
+ * colours with this phone's saved colours, which a Look never changes. The custom swatch keeps
+ * the Look's colour where it still has a place. Fields this Wave doesn't know are kept.
+ */
+export const lookThemeRecord = (
+  stored: Readonly<Record<string, unknown>>,
+  current: ThemeChoice,
+): Readonly<Record<string, unknown>> => {
+  // A Look saved before the page-top colours (#1866) holds none: this phone's stay as they are.
+  const look = PAGE_TOP_GROUPS.some((group) => Object.hasOwn(stored, group))
+    ? readThemeChoice(JSON.stringify(stored))
+    : withPageTopOf(readThemeChoice(JSON.stringify(stored)), current);
+  const mine = INK_GROUPS.reduce<ThemeChoice>(
+    (choice, group) => ({ ...choice, [SAVED_FIELD[group]]: current[SAVED_FIELD[group]] }),
+    look,
+  );
+  const kept = INK_GROUPS.reduce<ThemeChoice>(
+    (choice, group) => withUnsaved(choice, group, customSwatchColour(look, group)),
+    mine,
+  );
+  return { ...stored, ...kept };
+};
+
 /** What this phone holds when Wave starts, for `storedThemeOnStart`. */
 export interface StartingThemeState {
   /** The stored theme choice (`settings.theme`); null when none was ever stored. */
@@ -584,17 +608,25 @@ const sameGroups = (a: ThemeChoice, b: ThemeChoice, groups: readonly InkGroup[])
       sameList(a[SAVED_FIELD[group]], b[SAVED_FIELD[group]]),
   );
 
-/** Whether two choices give the same theme rows: backgrounds, Primary and Secondary, page-top colours aside. */
-export const sameThemeColours = (a: ThemeChoice, b: ThemeChoice): boolean =>
-  sameGroups(a, b, GROUPS);
-
-/** Whether two choices keep the same page-top colours in both modes. */
-export const samePageTopColours = (a: ThemeChoice, b: ThemeChoice): boolean =>
-  sameGroups(a, b, PAGE_TOP_GROUPS);
-
 /** Whether two choices pick and keep the same swatches and colours and save the same colours, in order. */
 export const sameThemeChoice = (a: ThemeChoice, b: ThemeChoice): boolean =>
   sameGroups(a, b, INK_GROUPS);
+
+/**
+ * Whether two choices show the same colours: each row's swatch and custom colour. The saved
+ * colours, and the custom colour kept aside while a saved one applies, don't count: they are
+ * the phone's own, which a Look leaves as they are (`lookThemeRecord`).
+ */
+export const sameThemeColours = (a: ThemeChoice, b: ThemeChoice): boolean => showSame(a, b, GROUPS);
+
+/** As `sameThemeColours`, for the page-top colours of both modes (#1866) instead of the theme's rows. */
+export const samePageTopColours = (a: ThemeChoice, b: ThemeChoice): boolean =>
+  showSame(a, b, PAGE_TOP_GROUPS);
+
+const showSame = (a: ThemeChoice, b: ThemeChoice, groups: readonly InkGroup[]): boolean =>
+  groups.every(
+    (group) => a[group] === b[group] && a[CUSTOM_FIELD[group]] === b[CUSTOM_FIELD[group]],
+  );
 
 /**
  * How close two colours look, in OKLCH. Hue counts in full; lightness and

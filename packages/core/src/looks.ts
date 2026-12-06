@@ -19,7 +19,7 @@ import {
 import { readPageGradient, storedPageGradient, type PageGradientMode } from "./pageGradient.ts";
 import { isRecord, readStoredRecord } from "./storedJson.ts";
 import {
-  pulledThemeChoice,
+  lookThemeRecord,
   readThemeChoice,
   samePageTopColours,
   sameThemeColours,
@@ -86,14 +86,19 @@ const iconById = (id: unknown): LauncherIcon | undefined =>
 
 /**
  * What applying the Look stores for each option it holds, as the settings
- * store it. An option it doesn't hold, or holds as something this Wave can't
- * read, is left out, so applying leaves it as it is.
+ * store it, over this phone's stored theme [currentTheme]: the saved colours
+ * stay this phone's, whoever's Look it is. An option it doesn't hold, or holds
+ * as something this Wave can't read, is left out, so applying leaves it as it is.
  */
-export const lookStoredSettings = (snapshot: LookSnapshot): Partial<StoredAppearance> => {
+export const lookStoredSettings = (
+  snapshot: LookSnapshot,
+  currentTheme: string | null,
+): Partial<StoredAppearance> => {
   const stored: { -readonly [K in keyof StoredAppearance]?: StoredAppearance[K] } = {};
   const appearance = APPEARANCES.find(({ id }) => id === snapshot.appearance)?.id;
   if (appearance !== undefined) stored.appearance = storedAppearance(appearance);
-  if (isRecord(snapshot.theme)) stored.theme = JSON.stringify(snapshot.theme);
+  if (isRecord(snapshot.theme))
+    stored.theme = JSON.stringify(lookThemeRecord(snapshot.theme, readThemeChoice(currentTheme)));
   const gradient = readSnapshotPageGradient(snapshot.pageGradient);
   if (gradient !== undefined) stored.pageGradient = storedPageGradient(gradient);
   if (isRecord(snapshot.glass))
@@ -117,19 +122,19 @@ export const LOOK_GROUPS: readonly LookGroup[] = ["mode", "theme", "pageGradient
 
 /** The groups the Look holds that the Appearance [current] holds differently, in `LOOK_GROUPS` order. */
 const differingGroups = (snapshot: LookSnapshot, current: StoredAppearance): LookGroup[] => {
-  const look = lookStoredSettings(snapshot);
+  const look = lookStoredSettings(snapshot, current.theme);
   const theme = readThemeChoice(current.theme);
-  const pulled = look.theme === undefined ? null : pulledThemeChoice(look.theme, theme);
+  const shown = look.theme === undefined ? null : readThemeChoice(look.theme);
   const differs: Record<LookGroup, boolean> = {
     mode:
       look.appearance !== undefined &&
       readAppearance(look.appearance) !== readAppearance(current.appearance),
-    theme: pulled !== null && !sameThemeColours(pulled, theme),
+    theme: shown !== null && !sameThemeColours(shown, theme),
     // The mode, and the colours Custom colour takes, which the theme record holds.
     pageGradient:
       (look.pageGradient !== undefined &&
         readPageGradient(look.pageGradient) !== readPageGradient(current.pageGradient)) ||
-      (pulled !== null && !samePageTopColours(pulled, theme)),
+      (shown !== null && !samePageTopColours(shown, theme)),
     glass:
       look.glass !== undefined &&
       !sameGlass(readGlassSettings(look.glass), readGlassSettings(current.glass)),
@@ -150,7 +155,7 @@ export const lookMatches = (snapshot: LookSnapshot, current: StoredAppearance): 
  * group in `LOOK_GROUPS` order. A group the saved Look doesn't hold never differs.
  */
 export const lookDifferences = (saved: LookSnapshot, now: LookSnapshot): readonly LookGroup[] => {
-  const stored = lookStoredSettings(now);
+  const stored = lookStoredSettings(now, isRecord(now.theme) ? JSON.stringify(now.theme) : null);
   return differingGroups(saved, {
     appearance: stored.appearance ?? null,
     theme: stored.theme ?? null,
@@ -172,7 +177,7 @@ export const lookIconSwitch = (
   launcher: LauncherBehaviour,
   { settings: { launcherIcon: text } }: Catalogue = en,
 ): LauncherIconSwitch | null => {
-  const icon = iconById(lookStoredSettings(snapshot).icon);
+  const icon = iconById(lookStoredSettings(snapshot, null).icon);
   if (icon === undefined || icon.id === from.id) return null;
   return {
     icon,
