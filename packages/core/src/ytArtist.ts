@@ -481,7 +481,8 @@ export interface YtArtistToggleContext {
    */
   readonly integrated?: boolean;
   /**
-   * Whether Search online acts as Always (`searchOnlineAlways`): the page opens
+   * Whether Search online acts as Always (`searchOnlineAlways`; on the phone,
+   * whether it may go online, `ytOnlineAllowed`): the page opens
    * with Online selected and asks as an integrated opening does, though an
    * ask on its own that got no answer leaves Library selected, with the
    * quiet line. Undefined: Only on demand.
@@ -888,7 +889,8 @@ export interface YtLibraryAlbumContext<S extends YtSong, L> {
    */
   readonly integrated: boolean;
   /**
-   * Whether Search online acts as Always (`searchOnlineAlways`): the album opens
+   * Whether Search online acts as Always (`searchOnlineAlways`; on the phone,
+   * whether it may go online, `ytOnlineAllowed`): the album opens
    * with Online selected wherever it's opened from, though an ask on its own
    * that got no answer leaves Library selected, with the quiet line.
    */

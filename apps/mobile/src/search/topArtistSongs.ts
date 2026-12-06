@@ -47,12 +47,11 @@ export interface TopArtistSongs {
 
 /**
  * The song count for Search's top hit when it's a Library [artist] (null: it
- * isn't): with Online, once YouTube Music's answer to the query shows, it
- * reads the artist's online page as their page does (reusing the saved answer
- * while it stands) and counts the Library's songs plus those it lacks
- * ([inLibrary]). Null while the Library's count stands: until then, on no
- * match, and with Library selected. A failed read isn't tried again this
- * visit until Online is tapped ([onlineTaps] moves). Core decides what's read
+ * isn't): once YouTube Music's answer to the query shows, it reads the
+ * artist's online page as their page does (reusing the saved answer while it
+ * stands) and counts the Library's songs plus those it lacks ([inLibrary]).
+ * Null while the Library's count stands: until then, on no match, and with
+ * nothing online. A failed read isn't tried again this visit. Core decides what's read
  * and what counts (`ytSearchArtistToRead`, `ytSearchTopArtistSongs`). Leaving
  * the tab's screen stops the read.
  */
@@ -60,7 +59,6 @@ export const useTopArtistSongs = (
   section: YtSection<NativeYtSong>,
   artist: ArtistRow | null,
   inLibrary: ((song: YtSong) => boolean) | null,
-  onlineTaps: number,
 ): TopArtistSongs | null => {
   const [known, tell] = useReducer(
     (prev: Known, event: YtSearchArtistsEvent<NativeYtSong>) =>
@@ -69,11 +67,6 @@ export const useTopArtistSongs = (
   );
   const name = artist?.name ?? null;
   const wanted = ytSearchArtistToRead(section, name, known);
-
-  // Tapping Online tries a failed read again.
-  useEffect(() => {
-    if (onlineTaps > 0) tell({ kind: "onlineTapped" });
-  }, [onlineTaps]);
 
   // The read under way: another artist on top replaces it; a query refined keeps it going.
   const flight = useRef<{ readonly key: string; readonly controller: AbortController } | null>(

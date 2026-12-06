@@ -33,16 +33,17 @@ test("stopping during a host wait keeps answers and resumes only songs still due
   const { RELEASE_LOOKUP_VERSION, lookUpReleaseDates, releaseBackgroundAllowed } =
     await import("@wave/core");
   const { releaseLookupClient } = await import("./releaseLookupClient.ts");
-  for (const stop of ["mobile", "onDemand", "ytOff"] as const) {
+  for (const stop of ["mobile", "switchOff", "ytOff"] as const) {
     for (const playlist of [false, true]) {
-      let mobile = false;
-      let preference: "wifi" | "onDemand" = "wifi";
+      // "mobile" leaves Wi-Fi with the switch off; "switchOff" turns it off on mobile data.
+      let mobile = stop === "switchOff";
+      let mobileData = stop !== "mobile";
       let ytMusic = true;
       let waits = 0;
       const calls: string[] = [];
       const saved = new Map<string, ReleaseAnswer>();
       const going = () =>
-        playlist || releaseBackgroundAllowed(preference, { onMobileData: mobile, ytMusic });
+        playlist || releaseBackgroundAllowed(mobileData, { onMobileData: mobile, ytMusic });
       const client = releaseLookupClient(
         async (url) => {
           calls.push(url);
@@ -51,7 +52,7 @@ test("stopping during a host wait keeps answers and resumes only songs still due
         async () => {
           if (++waits === 2) {
             if (stop === "mobile") mobile = true;
-            if (stop === "onDemand") preference = "onDemand";
+            if (stop === "switchOff") mobileData = false;
             if (stop === "ytOff") ytMusic = false;
           }
         },
@@ -89,7 +90,7 @@ test("stopping during a host wait keeps answers and resumes only songs still due
       // A playlist goes on: two Deezer searches with no match, then MusicBrainz's by title.
       assert.equal(calls.length, playlist ? 4 : 1);
       mobile = false;
-      preference = "wifi";
+      mobileData = true;
       ytMusic = true;
       assert.equal(await run(), "done");
       const completedCalls = calls.length;

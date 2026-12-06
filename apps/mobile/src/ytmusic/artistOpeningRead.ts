@@ -35,7 +35,7 @@ export const createArtistOpeningRead = <S extends YtSong>(ports: {
   /** Live screen state closes the gap before React delivers its next effect. */
   readonly settled?: () => boolean;
   readonly allowance: () => SearchAllowance;
-  /** Recheck Always on Wi-Fi at execution; explicit Online/integrated consent still stands. */
+  /** Rechecks Use mobile data for YT Music at execution (`ytOnlineAllowedNow`). */
   readonly always: () => boolean;
 }) => {
   let name = "";
@@ -176,9 +176,6 @@ export const createArtistOpeningRead = <S extends YtSong>(ports: {
       void ports.restore(snapshot.key, restoring.signal).then(restored, () => restored(null));
     },
     update,
-    pick: (pick: YtPick) => {
-      if (context !== null) update({ ...context, pick });
-    },
     retry: () => {
       if (!active || snapshot.state.status === "loading") return;
       retry = true;

@@ -6,8 +6,6 @@ import {
   heldTracks,
   inLibraryUnlessHeld,
   type SearchKind,
-  type YtPick,
-  ytSectionToggle,
   ytSectionView,
 } from "@wave/core";
 import {
@@ -49,6 +47,7 @@ import {
   RESULT_LIMIT,
   resultRows,
   songResults,
+  ytBlockRows,
   ytFooterRows,
 } from "@/search/rows";
 import { useLocalLyricsSearch } from "@/search/lyricsSearch";
@@ -62,12 +61,10 @@ import { useSearchRequests } from "@/search/queryRequest";
 import { useYtMusicSection } from "@/search/ytMusicSearch";
 import { useSearchFieldFocus } from "@/search/fieldFocus";
 import { SearchField } from "@/search/SearchField";
-import { SearchFieldRow } from "@/search/SearchFieldRow";
 import { useSearchIndex } from "@/search/searchIndex";
 import { useTopArtistSongs } from "@/search/topArtistSongs";
 import { SearchResultsList } from "@/search/SearchResultsList";
 import { useListSelection } from "@/selection/useListSelection";
-import { useLineToggle } from "@/ytmusic/OnlineToggle";
 import { useHeldSongs, useSongsInPlace } from "@/ytmusic/songsInPlace";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
 
@@ -119,10 +116,10 @@ const recognizeSong = recognizeAvailable ? () => openRecognize() : undefined;
 
 /**
  * The Search tab: results update as you type, grouped by type under a top
- * result. Typing searches the library only; Online on the Library | Online
- * toggle at the end of the field's row (or a query the library has nothing
- * for) merges YT Music's songs, artists and albums in, and Library hides them
- * again. With nothing typed it shows the recent searches.
+ * result. While YT Music is on and it may go online, YT Music's songs,
+ * artists and albums join the library's as you type; offline, or on mobile
+ * data with Use mobile data for YT Music off, a quiet line at the end says
+ * why they don't. With nothing typed it shows the recent searches.
  * Tapping the tab raises the keyboard; leaving it puts the keyboard away.
  * Switching between recents and results rises the new content in.
  */
@@ -166,22 +163,10 @@ export default function SearchScreen() {
     return found === undefined ? null : namedSongOnTop(found, deferredQuery);
   }, [index, deferredQuery, downloads]);
   const libraryEmpty = results !== null && results.groups.length === 0;
-  // YT Music is asked once Online is picked on the toggle beside the field, or on
-  // its own when the library has nothing, or as you type with Search online set to
-  // Always (the toggle's long press chooses it); it answers on its own time, and its
-  // songs, artists and albums the library doesn't have join the library's.
-  // Until the library is ready, nothing is asked.
-  const [ytSection, pickYtSection] = useYtMusicSection(deferredQuery, !libraryEmpty);
-  // Each tap on Online, so a top artist whose page couldn't be read is tried again.
-  const [onlineTaps, setOnlineTaps] = useState(0);
-  const pickYt = useCallback(
-    (pick: YtPick) => {
-      if (pick === "online") setOnlineTaps((taps) => taps + 1);
-      pickYtSection(pick);
-    },
-    [pickYtSection],
-  );
-  const toggle = useLineToggle(ytSectionToggle(ytSection), pickYt);
+  // YT Music is asked as you type while it may go online; it answers on its own time, and
+  // its songs, artists and albums the library doesn't have join the library's. Offline, or
+  // on mobile data with Use mobile data for YT Music off, one quiet line says why it isn't.
+  const [ytSection, ytBlock] = useYtMusicSection(deferredQuery, !libraryEmpty);
   const inLibrary = library?.library;
   const ytView = useMemo(
     () =>
@@ -221,7 +206,6 @@ export default function SearchScreen() {
     ytSection,
     topArtist,
     inLibrary?.hasSong ?? null,
-    onlineTaps,
   );
   const { language } = useLocalisation();
   const rows = useMemo(() => {
@@ -262,7 +246,7 @@ export default function SearchScreen() {
             ...(onlineLyricsStatus === null ? [] : found()),
           ]
         : found();
-    return [...ours, ...ytFooterRows(ytView, language)];
+    return [...ours, ...ytFooterRows(ytView, language), ...ytBlockRows(ytBlock, language)];
   }, [
     results,
     libraryEmpty,
@@ -274,6 +258,7 @@ export default function SearchScreen() {
     language,
     lyricHits,
     geniusLyrics,
+    ytBlock,
   ]);
 
   // Song results can be selected. The selection lives here, not in the list,
@@ -347,6 +332,7 @@ export default function SearchScreen() {
   const noResults =
     libraryEmpty &&
     ytView === null &&
+    ytBlock === null &&
     lyricHits.length === 0 &&
     !(geniusLyrics.status === "hits" && geniusLyrics.hits.length > 0) &&
     geniusLyrics.status !== "signedOut" &&
@@ -362,19 +348,14 @@ export default function SearchScreen() {
         <Text accessibilityRole="header" variant="largeTitle">
           {strings.playbackText.search}
         </Text>
-        <SearchFieldRow
-          toggle={toggle}
-          field={
-            <SearchField
-              ref={field}
-              value={query}
-              onChange={changeQuery}
-              onSubmit={submit}
-              onLayout={focus.onLayout}
-              onFocusChange={focus.onFocusChange}
-              onRecognize={recognizeSong}
-            />
-          }
+        <SearchField
+          ref={field}
+          value={query}
+          onChange={changeQuery}
+          onSubmit={submit}
+          onLayout={focus.onLayout}
+          onFocusChange={focus.onFocusChange}
+          onRecognize={recognizeSong}
         />
       </View>
       {/* Only a change of kind rises in; the screen's first content doesn't. */}
