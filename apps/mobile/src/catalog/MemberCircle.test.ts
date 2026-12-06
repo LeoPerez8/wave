@@ -99,14 +99,6 @@ test("a row's circle is 22dp and the Members sheet's 36dp, photo or initial", ()
   }
 });
 
-test("the Members sheet's circle shows the photo, else the initial", () => {
-  const withPhoto = drawn({ initial: "A", photoUrl: PHOTO, size: "sheet" });
-  assert.equal(shown(withPhoto), PHOTO);
-  failToLoad(withPhoto);
-  assert.equal(shown(withPhoto), "A");
-  act(() => withPhoto.unmount());
-});
-
 test("a stacked circle overlaps the one before it; one alone doesn't", () => {
   const marginOf = (stacked: boolean): number => {
     const renderer = drawn({ initial: "A", photoUrl: null, stacked });

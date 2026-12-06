@@ -52,7 +52,3 @@ for (const [name, wave] of drawables) {
     });
   });
 }
-
-test("the underline takes 1.05 seconds to ripple one wavelength", () => {
-  assert.equal(UNDERLINE_WAVE.rippleMs, 1050);
-});

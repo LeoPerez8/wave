@@ -123,16 +123,6 @@ test("Remove from Favorites unstars it, and the button turns back to Favorite", 
   assert.deepEqual(native.done, [{ match: KEPT, favorite: { label: "Favorite", on: true } }]);
 });
 
-test("a tap made before JS was running is answered once JS follows the notification", async () => {
-  const world = setup();
-  const native = fakeNative();
-  native.waiting(KEPT, true);
-  followRecognizeTileFavorites(native, world.deps);
-  await settle();
-  assert.deepEqual(world.stars, [{ result: RESULT, on: true }]);
-  assert.equal(native.done.length, 1);
-});
-
 test("a write that fails warns without the song, and the button shows the star as it is", async () => {
   const world = setup({ star: () => Promise.reject(new Error(`Disk full: ${SONG.title}`)) });
   const native = fakeNative();

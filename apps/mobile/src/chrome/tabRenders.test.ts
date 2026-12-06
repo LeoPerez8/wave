@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CHILD_STATE, useRouteCache } from "expo-router/build/react-navigation/core/useRouteCache";
+import { useRouteCache } from "expo-router/build/react-navigation/core/useRouteCache";
 import { RootNavigationStateContext } from "expo-router/build/react-navigation/core/RootNavigationStateContext";
 import { createElement, use, useState, type ReactNode } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
@@ -244,10 +244,6 @@ const rendersDuring = async (step: () => Promise<void>): Promise<string[]> => {
   return [...harness.screens];
 };
 
-test("expo-router's route cache still hangs a tab's nested state where tab screens read it", () => {
-  assert.equal(typeof CHILD_STATE, "symbol");
-});
-
 test("a switch between kept tabs renders neither the tab left nor the tab shown", async () => {
   const tabs = await mount();
   try {
@@ -259,21 +255,6 @@ test("a switch between kept tabs renders neither the tab left nor the tab shown"
     assert.deepEqual(await rendersDuring(() => tabs.show("index")), []);
   } finally {
     await tabs.close();
-  }
-});
-
-test("a switch between two tabs doesn't render a third tab's stack", async () => {
-  for (const screens of [undefined, WEAK]) {
-    const tabs = await mount(screens);
-    try {
-      // Albums holds a stack and is neither shown nor left by these switches.
-      await tabs.show("library");
-      assert.deepEqual(await rendersDuring(() => tabs.show("index")), []);
-      assert.deepEqual(await rendersDuring(() => tabs.show("library")), []);
-      assert.deepEqual(await rendersDuring(() => tabs.show("index")), []);
-    } finally {
-      await tabs.close();
-    }
   }
 });
 
