@@ -526,7 +526,7 @@ export const favorite = (
 });
 
 /** A request [fakeTurso] received: its URL, `authorization` header and Hrana body. */
-export interface TursoCall {
+interface TursoCall {
   readonly url: string;
   readonly authorization: string | null;
   readonly body: {
