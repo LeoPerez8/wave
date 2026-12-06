@@ -231,6 +231,8 @@ export const reloadFavorites = (): void => {
       publishLibraryChange({ kind: "favorites" });
     })
     .catch(() => {});
+  // The account may have sent favorites without a file too.
+  if (favoritesWithoutFile.get().loaded) void readFavoritesWithoutFile();
 };
 
 /**
@@ -332,10 +334,26 @@ export const setFavoritesWithoutFile = (
             : store.removeFavoritesWithoutFile(starred.map((favorite) => favorite.id)),
         ),
       )
+      // Lists over favorites (Library › Favorites) read what the store now holds.
+      .then(() => publishLibraryChange({ kind: "favorites" }))
       // The store holds what was asked; on failure, its stars as they are show again.
       .catch(readFavoritesWithoutFile)
   );
 };
+
+/**
+ * Unstars the favorites without a file [ids] that stream no video (an
+ * unsearched or unavailable song, which `setFavoritesWithoutFile` doesn't
+ * take): the store keeps each as a tombstone for the Wave account, and lists
+ * over favorites read again.
+ */
+export const unstarFavoritesWithoutFile = (ids: readonly string[]): Promise<void> =>
+  ids.length === 0
+    ? Promise.resolve()
+    : appRuntime
+        // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
+        .runPromise(LibraryStore.use((store) => store.removeFavoritesWithoutFile(ids)))
+        .then(() => publishLibraryChange({ kind: "favorites" }));
 
 /** The videos of the favorites without a file as held now, unfollowed: none before they're read. */
 export const withoutFileVideosNow = (): ReadonlySet<string> => favoritesWithoutFile.get().videos;

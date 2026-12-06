@@ -1,5 +1,10 @@
 /** Bounded, historical taste inputs. Raw cursors advance even when no row decodes. */
-import { ytTrackId, type TasteHistory } from "@wave/core";
+import {
+  favoriteWithoutFileVideo,
+  readPlaylistEntrySong,
+  ytTrackId,
+  type TasteHistory,
+} from "@wave/core";
 import { sql } from "drizzle-orm";
 import type { LibraryDatabase } from "./database.ts";
 import { streamedTrack } from "./stats.ts";
@@ -66,6 +71,38 @@ export const tasteFavoritesPage = (
   };
 };
 
+/** A favorite without a file as the taste profile weighs it: a star, with the artists its song credits. */
+export interface TasteFavoriteWithoutFile {
+  readonly trackId: string;
+  readonly changedAt: number;
+  readonly artists: readonly string[];
+}
+
+/**
+ * The favorites without a file starred, each by its queue id (its video's,
+ * or its own id for an unsearched song), with when its star changed and its
+ * song's artists: the Library has no song to tell them. At most the
+ * account's favorites, so one read.
+ */
+export const tasteFavoritesWithoutFile = (db: LibraryDatabase): TasteFavoriteWithoutFile[] =>
+  db
+    .all<{ id: string; song: string; changedAt: number }>(
+      sql`SELECT favorite_id AS id, song, changed_at AS changedAt
+        FROM favorites_without_file WHERE NOT deleted ORDER BY rowid`,
+    )
+    .flatMap(({ id, song: stored, changedAt }) => {
+      const song = readPlaylistEntrySong(stored);
+      if (song === null) return [];
+      const videoId = favoriteWithoutFileVideo({ id, song });
+      return [
+        {
+          trackId: videoId === null ? id : ytTrackId(videoId),
+          changedAt,
+          artists: song.song.artists,
+        },
+      ];
+    });
+
 export const tasteDownloadsPage = (
   db: LibraryDatabase,
   after: number,
@@ -119,6 +156,9 @@ const TASTE_WRITES: readonly string[] = [
     OLD.track_id IS NEW.track_id AND OLD.video_id IS NEW.video_id
     AND OLD.recording_key IS NEW.recording_key AND OLD.started_at = NEW.started_at
     AND ${SAYS_NOTHING("OLD")} AND ${SAYS_NOTHING("NEW")})`,
+  "INSERT ON favorites_without_file",
+  "DELETE ON favorites_without_file",
+  "UPDATE OF song, changed_at, deleted ON favorites_without_file",
 ];
 
 /**

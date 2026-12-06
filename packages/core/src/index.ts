@@ -2598,6 +2598,13 @@ export type {
   SettledFavorites,
   SettledStar,
 } from "./favoritesWithoutFile.ts";
+export {
+  favoriteEntries,
+  favoriteEntryKey,
+  favoriteSpineKeys,
+  sortFavoriteEntries,
+} from "./favoritesList.ts";
+export type { FavoriteEntry, FavoriteWithoutFileEntry, StarredSong } from "./favoritesList.ts";
 export { applyJournalChanges } from "./journalChanges.ts";
 export type { JournalChanges } from "./journalChanges.ts";
 export { PLAY_ACTION_LABELS, menuLayout } from "./menuLayout.ts";

@@ -36,6 +36,7 @@ import { knownLibraryFinder } from "@/ytmusic/libraryFinder";
 import { ytAlbumPageHere } from "@/ytmusic/routes";
 import { streamedArtistContextNow } from "@/ytmusic/streamedArtist";
 import { useSongListDownloads } from "@/ytmusic/YtDownloads";
+import { online, subscribeConnectivity } from "@/native/waveNative";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 
 import { SongRow } from "./SongRow";
@@ -127,6 +128,7 @@ export function useSongRows<T>({
     unavailableStreamedVideos.subscribe,
     unavailableStreamedVideos.get,
   );
+  const offline = !useSightedStore(subscribeConnectivity, online);
   const [model] = useState(createSongListModel);
   const [elements] = useState(() => new Map<string, Kept>());
   const [interned] = useState(() => new Map<string, readonly AccessibilityActionInfo[]>());
@@ -142,9 +144,10 @@ export function useSongRows<T>({
       download: (job) => ytDownloadStatus(downloads, job),
       ytMusic,
       unplayable,
+      offline,
       language,
     }),
-    [currentIds, favorites, pending, downloads, ytMusic, unplayable, language],
+    [currentIds, favorites, pending, downloads, ytMusic, unplayable, offline, language],
   );
   const latest = useRef({
     items,
@@ -179,11 +182,13 @@ export function useSongRows<T>({
       return;
     }
     const entry = current.song(item);
-    // A ranked stream that can't play now does nothing (it reads the stores as they are now).
+    // A gated stream that can't play now does nothing (it reads the stores as they are now).
     if (
       entry?.gated === true &&
       entry.source.kind === "ytMusic" &&
-      (!ytMusicEnabled() || unavailableStreamedVideos.get().has(entry.source.song.videoId))
+      (!ytMusicEnabled() ||
+        !online() ||
+        unavailableStreamedVideos.get().has(entry.source.song.videoId))
     )
       return;
     current.onPlay(item, current.context);

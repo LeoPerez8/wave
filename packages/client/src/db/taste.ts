@@ -10,11 +10,12 @@ import { and, eq, isNotNull, sql } from "drizzle-orm";
 import type { LibraryDatabase } from "./database.ts";
 import { selectDislikes } from "./dislikes.ts";
 import * as schema from "./schema.ts";
-import { tasteSong } from "./tastePages.ts";
+import { tasteFavoritesWithoutFile, tasteSong } from "./tastePages.ts";
 
 /**
  * Every play of a song still in the Library (one gone has no artist or
- * genre left to weigh) or streamed (`tasteSong`), every song starred with when its star changed, and
+ * genre left to weigh) or streamed (`tasteSong`), every song starred with when its star changed
+ * (the favorites without a file after the Library's, by their queue id), and
  * every song downloaded from YouTube Music, dated by its file: when it
  * entered the Library, or the file's own date when that's older (a Library
  * scanned afresh), so editing its tags later doesn't make it new. Every
@@ -46,7 +47,10 @@ export const tasteHistory = (db: LibraryDatabase): TasteHistory => {
     .from(favorites)
     .where(eq(favorites.deleted, false))
     .all()
-    .map((star) => ({ ...star, trackId: String(star.trackId) }));
+    .map((star) => ({ ...star, trackId: String(star.trackId) }))
+    .concat(
+      tasteFavoritesWithoutFile(db).map(({ trackId, changedAt }) => ({ trackId, changedAt })),
+    );
   const downloads = db
     .select({
       trackId: tracks.id,
