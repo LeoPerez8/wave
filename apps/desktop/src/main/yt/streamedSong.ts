@@ -93,12 +93,21 @@ export const streamedArtistTarget = (
 export const streamedStarred = (db: LibraryDatabase, song: YtAlbumSong): boolean =>
   streamedLibraryFacts(db, song).starred;
 
+/**
+ * The favorites without a file that stream [videoId]: its own `yt:` one, and one kept under a
+ * recording key when a song that left the Library streams it.
+ */
+const favoritesStreaming = (db: LibraryDatabase, videoId: string): string[] =>
+  db
+    .all<{ id: string }>(
+      sql`SELECT favorite_id AS id FROM favorites_without_file WHERE deleted = 0 AND (favorite_id = ${ytTrackId(videoId)} OR (CASE WHEN json_valid(song) THEN json_extract(song, '$.videoId') END) = ${videoId})`,
+    )
+    .map((row) => row.id);
+
 export const streamedLibraryFacts = (db: LibraryDatabase, song: YtAlbumSong) => {
-  const { track, favorite, favoriteWithoutFile } = selectNowPlayingSong(db, {
-    trackId: ytTrackId(song.videoId),
-    song,
-  });
-  return { track, starred: favorite || favoriteWithoutFile, hasFile: track?.path != null };
+  const { track, favorite } = selectNowPlayingSong(db, { trackId: ytTrackId(song.videoId), song });
+  const starredWithoutFile = favoritesStreaming(db, song.videoId).length > 0;
+  return { track, starred: favorite || starredWithoutFile, hasFile: track?.path != null };
 };
 
 export const streamedPlaylistEntry = (db: LibraryDatabase, song: YtAlbumSong): PlaylistSong => {
@@ -182,9 +191,13 @@ export const runStreamedAction = async (
       const on = action === "favorite";
       const now = Date.now();
       if (track !== null) setFavorites(db, [track.id], on, now);
-      // Only a star: nothing downloads (docs/spec.md, Favorites without a file).
-      if (on && track === null) addFavoritesWithoutFile(db, [ytFavoriteWithoutFile(song)], now);
-      if (!on) removeFavoritesWithoutFile(db, [ytTrackId(song.videoId)], now);
+      const kept = favoritesStreaming(db, song.videoId);
+      // Only a star: nothing downloads (docs/spec.md, Favorites without a file). A song kept
+      // under its recording key is starred already.
+      if (on && track === null && kept.length === 0)
+        addFavoritesWithoutFile(db, [ytFavoriteWithoutFile(song)], now);
+      // Whatever id it's kept under.
+      if (!on) removeFavoritesWithoutFile(db, kept, now);
       ports.changed();
       return { kind: "favorite", on, count: 1 };
     }
