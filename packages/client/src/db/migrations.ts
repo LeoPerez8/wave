@@ -1554,9 +1554,23 @@ BEGIN
   UPDATE playlist_items SET match_title = NULL WHERE id = NEW.id;
 END;`;
 
+// When each saved Look last changed (\`schema.ts\`'s \`lookChanges\`); the Looks stay in the key-value store.
+// Looks start to sync here, and a Wave from before read past the Looks other phones had sent:
+// the account is pulled from the start once, as in 0064.
+const m0074 = `CREATE TABLE look_changes (
+  id text PRIMARY KEY NOT NULL,
+  changed_at integer NOT NULL,
+  phone_id text NOT NULL,
+  deleted integer DEFAULT false NOT NULL,
+  pushed integer DEFAULT false NOT NULL,
+  published integer DEFAULT false NOT NULL
+);
+--> statement-breakpoint
+UPDATE sync_state SET cursor = NULL;`;
+
 // Favorites without a file (\`schema.ts\`'s \`favoritesWithoutFile\`) replace the
 // pending favorites: each becomes one under its video, waiting to go up to the Wave account.
-const m0074 = `CREATE TABLE \`favorites_without_file\` (
+const m0075 = `CREATE TABLE \`favorites_without_file\` (
 	\`favorite_id\` text PRIMARY KEY NOT NULL,
 	\`song\` text NOT NULL,
 	\`added_at\` integer NOT NULL,
@@ -1719,7 +1733,8 @@ export default {
       { idx: 71, when: 1_797_940_800_000, tag: "0071_quiet_kept_triggers", breakpoints: true },
       { idx: 72, when: 1_798_027_200_000, tag: "0072_artist_follow_keys", breakpoints: true },
       { idx: 73, when: 1_798_113_600_000, tag: "0073_playlist_match_titles", breakpoints: true },
-      { idx: 74, when: 1_798_200_000_000, tag: "0074_favorites_without_file", breakpoints: true },
+      { idx: 74, when: 1_798_200_000_000, tag: "0074_look_changes", breakpoints: true },
+      { idx: 75, when: 1_798_286_400_000, tag: "0075_favorites_without_file", breakpoints: true },
     ],
   },
   migrations: {
@@ -1798,5 +1813,6 @@ export default {
     m0072,
     m0073,
     m0074,
+    m0075,
   },
 };

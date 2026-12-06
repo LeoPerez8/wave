@@ -1,0 +1,415 @@
+/**
+ * Looks (docs/spec.md, "Looks"): a named copy of every Settings › Appearance
+ * option, saved on this phone and applied later. A Look is a snapshot of the
+ * options as the key-value store holds them, so each one applies through its
+ * own setting. The theme choice is kept as its stored record, read only
+ * through the theme's own readers, so a newer theme's fields come through.
+ */
+
+import type { AlertSpec } from "./alert.ts";
+import { en, type Catalogue } from "./catalogueEn.ts";
+import { APPEARANCES, readAppearance, storedAppearance } from "./appearance.ts";
+import { readGlassSettings, writeGlassSettings, type GlassSettings } from "./glassSettings.ts";
+import {
+  LAUNCHER_ICONS,
+  type LauncherBehaviour,
+  type LauncherIcon,
+  type LauncherIconSwitch,
+} from "./launcherIcon.ts";
+import { PAGE_GRADIENT_MODES, readPageGradient, storedPageGradient } from "./pageGradient.ts";
+import { isRecord, readStoredRecord } from "./storedJson.ts";
+import { pulledThemeChoice, readThemeChoice, sameThemeChoice } from "./themeChoice.ts";
+
+/**
+ * The Appearance options as this phone stores them: each setting's stored
+ * value (null when nothing is, its default) and the launcher icon's id.
+ */
+export interface StoredAppearance {
+  /** `settings.appearance`. */
+  readonly appearance: string | null;
+  /** `settings.theme`: the theme choice, opaque here. */
+  readonly theme: string | null;
+  /** `settings.pageGradient`: Colour at the Top of Pages. */
+  readonly pageGradient: string | null;
+  /** `settings.glass`. */
+  readonly glass: string | null;
+  /** This phone's launcher icon id (`settings.launcherIcon`). */
+  readonly icon: string | null;
+}
+
+/** A Look's options as JSON: the fields it holds, any it doesn't know kept as they came. */
+export type LookSnapshot = Readonly<Record<string, unknown>>;
+
+/** The snapshot of the Appearance as this phone stores it. */
+export const lookSnapshot = (current: StoredAppearance): LookSnapshot => {
+  const theme = readStoredRecord(current.theme);
+  const glass: GlassSettings = readGlassSettings(current.glass);
+  return {
+    appearance: readAppearance(current.appearance),
+    // The stored record as it is; nothing stored is the default choice.
+    theme: Object.keys(theme).length > 0 ? theme : { ...readThemeChoice(null) },
+    pageGradient: readPageGradient(current.pageGradient),
+    glass: readStoredRecord(writeGlassSettings(glass)),
+    ...(current.icon === null ? {} : { icon: current.icon }),
+  };
+};
+
+/** A snapshot from its stored JSON; anything but an object holds nothing. */
+export const readLookSnapshot = (stored: string): LookSnapshot => readStoredRecord(stored);
+
+/** A snapshot as stored in a Look's row. */
+export const writeLookSnapshot = (snapshot: LookSnapshot): string => JSON.stringify(snapshot);
+
+const iconById = (id: unknown): LauncherIcon | undefined =>
+  LAUNCHER_ICONS.find((icon) => icon.id === id);
+
+/**
+ * What applying the Look stores for each option it holds, as the settings
+ * store it. An option it doesn't hold, or holds as something this Wave can't
+ * read, is left out, so applying leaves it as it is.
+ */
+export const lookStoredSettings = (snapshot: LookSnapshot): Partial<StoredAppearance> => {
+  const stored: { -readonly [K in keyof StoredAppearance]?: StoredAppearance[K] } = {};
+  const appearance = APPEARANCES.find(({ id }) => id === snapshot.appearance)?.id;
+  if (appearance !== undefined) stored.appearance = storedAppearance(appearance);
+  if (isRecord(snapshot.theme)) stored.theme = JSON.stringify(snapshot.theme);
+  const gradient = PAGE_GRADIENT_MODES.find((mode) => mode === snapshot.pageGradient);
+  if (gradient !== undefined) stored.pageGradient = storedPageGradient(gradient);
+  if (isRecord(snapshot.glass))
+    stored.glass = writeGlassSettings(readGlassSettings(JSON.stringify(snapshot.glass)));
+  const icon = iconById(snapshot.icon);
+  if (icon !== undefined) stored.icon = icon.id;
+  return stored;
+};
+
+const sameGlass = (a: GlassSettings, b: GlassSettings): boolean =>
+  a.blur === b.blur && a.refraction === b.refraction && a.tint === b.tint && a.rim === b.rim;
+
+/**
+ * Whether the Appearance now is what applying the Look would give: every
+ * option it holds as it is now. The options it doesn't hold don't count.
+ */
+export const lookMatches = (snapshot: LookSnapshot, current: StoredAppearance): boolean => {
+  const look = lookStoredSettings(snapshot);
+  const theme = readThemeChoice(current.theme);
+  return (
+    (look.appearance === undefined ||
+      readAppearance(look.appearance) === readAppearance(current.appearance)) &&
+    (look.theme === undefined ||
+      sameThemeChoice(pulledThemeChoice(look.theme ?? null, theme), theme)) &&
+    (look.pageGradient === undefined ||
+      readPageGradient(look.pageGradient) === readPageGradient(current.pageGradient)) &&
+    (look.glass === undefined ||
+      sameGlass(readGlassSettings(look.glass), readGlassSettings(current.glass))) &&
+    (look.icon === undefined || look.icon === current.icon)
+  );
+};
+
+/**
+ * Whether applying the Look switches this phone's launcher icon, and the
+ * question to ask first (the theme's own: No keeps the icon and applies the
+ * rest, dismissal applies nothing). Null when the Look holds no icon or holds
+ * this one.
+ */
+export const lookIconSwitch = (
+  from: LauncherIcon,
+  snapshot: LookSnapshot,
+  launcher: LauncherBehaviour,
+  { settings: { launcherIcon: text } }: Catalogue = en,
+): LauncherIconSwitch | null => {
+  const icon = iconById(lookStoredSettings(snapshot).icon);
+  if (icon === undefined || icon.id === from.id) return null;
+  return {
+    icon,
+    warning: {
+      title: text.title,
+      message: launcher.dropsHomeScreenIcon ? text.dropsFromHomeScreen : text.message,
+      action: { label: text.yes },
+      alternativeLabel: text.no,
+    },
+  };
+};
+
+/** The longest Look name, in characters. */
+export const LOOK_NAME_MAX = 40;
+
+export type LookNameCheck =
+  | { readonly ok: true; readonly name: string }
+  | { readonly ok: false; readonly problem: "empty" | "tooLong" };
+
+/** Checks a Look name as typed: required and at most `LOOK_NAME_MAX` characters once trimmed. */
+export const checkLookName = (input: string): LookNameCheck => {
+  const name = input.trim();
+  if (name === "") return { ok: false, problem: "empty" };
+  if ([...name].length > LOOK_NAME_MAX) return { ok: false, problem: "tooLong" };
+  return { ok: true, name };
+};
+
+/** A saved Look, in the row shape the Wave account will sync. */
+export interface LookRow {
+  readonly id: string;
+  readonly name: string;
+  /** The snapshot's JSON (`writeLookSnapshot`). */
+  readonly snapshot: string;
+  readonly published: boolean;
+  /** Milliseconds since the epoch. */
+  readonly updatedAt: number;
+}
+
+const readLookRow = (value: unknown): LookRow | null =>
+  isRecord(value) &&
+  typeof value.id === "string" &&
+  typeof value.name === "string" &&
+  typeof value.snapshot === "string" &&
+  typeof value.published === "boolean" &&
+  typeof value.updatedAt === "number"
+    ? {
+        id: value.id,
+        name: value.name,
+        snapshot: value.snapshot,
+        published: value.published,
+        updatedAt: value.updatedAt,
+      }
+    : null;
+
+/** The Looks kept on this phone, in the order saved; a row that can't be read is skipped. */
+export const readLookRows = (stored: string | null): readonly LookRow[] => {
+  if (stored === null) return [];
+  let raw: unknown;
+  try {
+    raw = JSON.parse(stored);
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(raw)) return [];
+  return raw.map(readLookRow).filter((row) => row !== null);
+};
+
+/** The Looks as stored on this phone. */
+export const writeLookRows = (rows: readonly LookRow[]): string => JSON.stringify(rows);
+
+/**
+ * What Save offers: a new Look, or, once an option has changed since one of
+ * your own Looks was applied, the question "Update <name>" (the action) or
+ * "Save as New" (the alternative; it asks for a name). [applied] is the id of
+ * the Look last applied or saved on this phone.
+ */
+export type LookSaveOffer =
+  | { readonly kind: "new" }
+  | {
+      readonly kind: "updateOrNew";
+      readonly look: LookRow;
+      readonly question: AlertSpec & { readonly action: NonNullable<AlertSpec["action"]> };
+    };
+
+export const lookSaveOffer = (
+  applied: string | null,
+  rows: readonly LookRow[],
+  current: StoredAppearance,
+  { looks: text }: Catalogue = en,
+): LookSaveOffer => {
+  const look = rows.find((row) => row.id === applied);
+  if (look === undefined || lookMatches(readLookSnapshot(look.snapshot), current))
+    return { kind: "new" };
+  return {
+    kind: "updateOrNew",
+    look,
+    question: {
+      title: text.saveTitle,
+      message: text.updateQuestion(look.name),
+      action: { label: text.update(look.name) },
+      alternativeLabel: text.saveAsNew,
+    },
+  };
+};
+
+/**
+ * The id of the Look that carries the check: the one last applied or saved
+ * on this phone, while the Appearance still matches it. A change takes the
+ * check away and changing back brings it back.
+ */
+export const checkedLook = (
+  applied: string | null,
+  rows: readonly LookRow[],
+  current: StoredAppearance,
+): string | null => {
+  const look = rows.find((row) => row.id === applied);
+  return look !== undefined && lookMatches(readLookSnapshot(look.snapshot), current)
+    ? look.id
+    : null;
+};
+
+/** [look] holding the Appearance as it is now: same id, name and published, a new snapshot. */
+export const updatedLook = (look: LookRow, current: StoredAppearance, now: number): LookRow => ({
+  ...look,
+  snapshot: writeLookSnapshot(lookSnapshot(current)),
+  updatedAt: now,
+});
+
+/** The most Looks one Wave account may have published at once; the service refuses past it too. */
+export const LOOKS_PUBLISHED_MAX = 20;
+
+/** [rows] with the Look [id] published or not; the same rows when it already is. */
+export const publishedLooks = (
+  rows: readonly LookRow[],
+  id: string,
+  published: boolean,
+): readonly LookRow[] =>
+  rows.some((row) => row.id === id && row.published !== published)
+    ? rows.map((row) => (row.id === id ? { ...row, published } : row))
+    : rows;
+
+/**
+ * What Publish does for the Look [id]: Unpublish when it is published; else signed out, a
+ * sign-in first; at `LOOKS_PUBLISHED_MAX` published, the alert saying so; before the first
+ * publish ([noticeSeen] false), the question saying the Look will show the account's Google
+ * name and photo, whose action publishes; else publish.
+ */
+export type LookPublishOffer =
+  | { readonly kind: "unpublish" }
+  | { readonly kind: "signIn" }
+  | { readonly kind: "limit"; readonly alert: AlertSpec }
+  | {
+      readonly kind: "notice";
+      readonly question: AlertSpec & { readonly action: NonNullable<AlertSpec["action"]> };
+    }
+  | { readonly kind: "publish" };
+
+export const lookPublishOffer = (
+  rows: readonly LookRow[],
+  id: string,
+  { signedIn, noticeSeen }: { readonly signedIn: boolean; readonly noticeSeen: boolean },
+  { looks: text }: Catalogue = en,
+): LookPublishOffer => {
+  if (rows.some((row) => row.id === id && row.published)) return { kind: "unpublish" };
+  if (!signedIn) return { kind: "signIn" };
+  if (rows.filter((row) => row.published).length >= LOOKS_PUBLISHED_MAX)
+    return {
+      kind: "limit",
+      alert: { title: text.publishLimitTitle, message: text.publishLimit(LOOKS_PUBLISHED_MAX) },
+    };
+  if (!noticeSeen)
+    return {
+      kind: "notice",
+      question: {
+        title: text.publishTitle,
+        message: text.publishNotice,
+        action: { label: text.publish },
+      },
+    };
+  return { kind: "publish" };
+};
+
+/**
+ * How the community gallery is sorted: `popular` by how many different people applied each
+ * Look, then newest; `new` by the newest change.
+ */
+export type LookGallerySort = "popular" | "new";
+
+/** The gallery's sorts, Popular first. */
+export const LOOK_GALLERY_SORTS: readonly LookGallerySort[] = ["popular", "new"];
+
+/** The sort a gallery request asks for: Popular when it names none, null when it names one there isn't. */
+export const lookGallerySort = (asked: string | null): LookGallerySort | null =>
+  asked === null ? "popular" : (LOOK_GALLERY_SORTS.find((sort) => sort === asked) ?? null);
+
+/** The service's gallery route for one page: the first, or the one [cursor] names. */
+export const lookGalleryPath = (sort: LookGallerySort, cursor: string | null): string =>
+  `/v1/looks?sort=${sort}${cursor === null ? "" : `&cursor=${encodeURIComponent(cursor)}`}`;
+
+/** A published Look as the gallery lists it: never its author's email or account. */
+export interface GalleryLook {
+  /** The gallery's own id for it, opaque. */
+  readonly id: string;
+  readonly name: string;
+  /** The snapshot's JSON (`readLookSnapshot`). */
+  readonly snapshot: string;
+  readonly author: { readonly name: string | null; readonly photoUrl: string | null };
+}
+
+/** One page of the gallery, and the cursor of the next (null on the last). */
+export interface LookGalleryPage {
+  readonly looks: readonly GalleryLook[];
+  readonly next: string | null;
+}
+
+const textOrNull = (value: unknown): string | null | undefined =>
+  value === null ? null : typeof value === "string" ? value : undefined;
+
+const readGalleryLook = (value: unknown): GalleryLook | null => {
+  if (
+    !isRecord(value) ||
+    typeof value.id !== "string" ||
+    typeof value.name !== "string" ||
+    typeof value.snapshot !== "string" ||
+    !isRecord(value.author)
+  )
+    return null;
+  const name = textOrNull(value.author.name);
+  const photoUrl = textOrNull(value.author.photoUrl);
+  if (name === undefined || photoUrl === undefined) return null;
+  return {
+    id: value.id,
+    name: value.name,
+    snapshot: value.snapshot,
+    author: { name, photoUrl },
+  };
+};
+
+/** A gallery page from the service's answer; null when it isn't one. A Look it can't read is skipped. */
+export const readLookGalleryPage = (body: string): LookGalleryPage | null => {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(body);
+  } catch {
+    return null;
+  }
+  if (!isRecord(raw) || !Array.isArray(raw.looks)) return null;
+  const next = textOrNull(raw.next);
+  return {
+    looks: raw.looks.map(readGalleryLook).filter((look) => look !== null),
+    next: next ?? null,
+  };
+};
+
+/**
+ * A community Look as a row to preview and apply like one's own: applying copies its options,
+ * so the author's later changes never reach this phone. It is never saved or published here.
+ */
+export const communityLookRow = (look: GalleryLook): LookRow => ({
+  id: `community:${look.id}`,
+  name: look.name,
+  snapshot: look.snapshot,
+  published: false,
+  updatedAt: 0,
+});
+
+const COMMUNITY_PREFIX = "community:";
+
+/** The gallery id of the community Look row [rowId] (`communityLookRow`); null for one's own Look. */
+export const communityLookId = (rowId: string): string | null =>
+  rowId.startsWith(COMMUNITY_PREFIX) && rowId.length > COMMUNITY_PREFIX.length
+    ? rowId.slice(COMMUNITY_PREFIX.length)
+    : null;
+
+/**
+ * Who tapped Apply on a community Look: the Wave account when signed in, else the random id
+ * this phone keeps for it alone (`isLookApplierId`).
+ */
+export type LookApplier =
+  | { readonly kind: "account"; readonly id: string }
+  | { readonly kind: "phone"; readonly id: string };
+
+/** Whether [id] can be a phone's applier id: 16 to 64 letters, digits, `_` or `-`. */
+export const isLookApplierId = (id: unknown): id is string =>
+  typeof id === "string" && /^[A-Za-z0-9_-]{16,64}$/.test(id);
+
+/**
+ * The key an applier's applies count under. A Look's popularity is how many different keys
+ * applied it, so one applier counts once however often it applies.
+ */
+export const lookApplierKey = (applier: LookApplier): string => `${applier.kind}:${applier.id}`;
+
+/** Whether an apply of a Look by the account [authorAccountId] counts: never the author's own. */
+export const lookApplyCounts = (applier: LookApplier, authorAccountId: string): boolean =>
+  !(applier.kind === "account" && applier.id === authorAccountId);

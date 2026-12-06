@@ -525,7 +525,7 @@ import {
   type ArtistPlays,
 } from "@wave/client/db/stats";
 import { streamedSongsRead, streamedSongsSteps } from "@wave/client/db/streamedSongs";
-import { keyRecordings, stampPreference } from "@wave/client/db/sync";
+import { keyRecordings, stampLook, stampLooksKept, stampPreference } from "@wave/client/db/sync";
 import {
   filesGone,
   removeSongs,
@@ -1536,6 +1536,10 @@ export class LibraryStore extends Context.Service<
     ) => Effect.Effect<void, LibraryStoreError>;
     /** Records that the owner changed the synced preference [key] on this phone, now. */
     readonly stampPreference: (key: string) => Effect.Effect<void, LibraryStoreError>;
+    /** Records that the owner saved, changed or deleted ([deleted]) the Look [id] on this phone, now. */
+    readonly stampLook: (id: string, deleted: boolean) => Effect.Effect<void, LibraryStoreError>;
+    /** Stamps the saved Looks of [ids] that have no stamp yet (kept before Looks synced). */
+    readonly stampLooksKept: (ids: readonly string[]) => Effect.Effect<void, LibraryStoreError>;
     /**
      * Syncs the Library with the Wave account signed in (`syncCycle`): pulls,
      * pushes what changed here, and pulls again after a push. Fails where a
@@ -2906,6 +2910,12 @@ const make = Effect.gen(function* () {
 
     stampPreference: (key) =>
       writeAttempt("record a preference change", () => stampPreference(db, key, Date.now())),
+
+    stampLook: (id, deleted) =>
+      writeAttempt("record a Look change", () => stampLook(db, id, deleted, Date.now())),
+
+    stampLooksKept: (ids) =>
+      writeAttempt("record the Looks kept", () => stampLooksKept(db, ids, Date.now())),
 
     syncWithAccount: (input) =>
       Effect.tryPromise({
