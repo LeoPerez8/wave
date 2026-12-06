@@ -33,9 +33,7 @@ export const looksPtBr: typeof looksEn = {
   },
   differs: (groups: readonly string[]) => {
     const list =
-      groups.length === 1
-        ? `${groups[0]}`
-        : `${groups.slice(0, -1).join(", ")} e ${groups.at(-1)}`;
+      groups.length === 1 ? `${groups[0]}` : `${groups.slice(0, -1).join(", ")} e ${groups.at(-1)}`;
     const line = `${list} ${groups.length === 1 ? "diferente" : "diferentes"} do salvo.`;
     return line.charAt(0).toLocaleUpperCase("pt-BR") + line.slice(1);
   },
