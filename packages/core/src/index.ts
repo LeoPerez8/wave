@@ -909,6 +909,14 @@ export type {
   YourLookCard,
   YourLooksRow,
 } from "./looks.ts";
+export { lookPreviewBar, lookPreviewStep } from "./lookPreview.ts";
+export type {
+  LookPreview,
+  LookPreviewBar,
+  LookPreviewEvent,
+  LookPreviewOrigin,
+  LookPreviewStep,
+} from "./lookPreview.ts";
 export {
   GLASS_PROBES,
   GLASS_PROBE_EXTRA,
