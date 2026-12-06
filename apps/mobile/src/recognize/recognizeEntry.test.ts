@@ -209,3 +209,22 @@ test("the Listening notification's tap keeps a card following its session and re
   assert.deepEqual(shown, ["match", "dismissed", "session 2", "dismissed", "session 3"]);
   assert.equal(cancelledTile, 0);
 });
+
+test("the Listening notification's tap for a session that opens no card mounts nothing", () => {
+  const shown: string[] = [];
+  const entry = createRecognizeEntry({
+    cancelTile: () => {},
+    foreground: () => true,
+    sessionOpens: (tap) => tap !== 4,
+    show: (opening) => {
+      shown.push(opening.kind === "session" ? `session ${opening.tap}` : opening.kind);
+      return () => void shown.push("dismissed");
+    },
+  });
+  entry.request({ kind: "session", tap: 4 });
+  assert.deepEqual(shown, []);
+  entry.request({ kind: "match", match: MATCH });
+  entry.request({ kind: "session", tap: 4 });
+  entry.request({ kind: "session", tap: 5 });
+  assert.deepEqual(shown, ["match", "dismissed", "session 5"]);
+});
