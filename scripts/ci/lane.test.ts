@@ -154,8 +154,11 @@ describe("lane.sh take, again", () => {
     const started = Date.now();
     const { status, stdout, stderr } = run("take", "feat/2-b");
     assert.equal(status, 0, stderr);
-    assert.equal(stdout, `${root}/lane-1
-`);
+    assert.equal(
+      stdout,
+      `${root}/lane-1
+`,
+    );
     assert.deepEqual(installs(), []);
     assert.ok(Date.now() - started < 60_000);
   });
@@ -167,12 +170,18 @@ describe("lane.sh take, again", () => {
     run("release", `${root}/lane-1`);
     installs();
     changeLockfile();
-    assert.equal(run("take", "feat/3-c").stdout, `${root}/lane-1
-`);
+    assert.equal(
+      run("take", "feat/3-c").stdout,
+      `${root}/lane-1
+`,
+    );
     assert.deepEqual(installs(), ["lane-1 install --frozen-lockfile --offline"]);
     run("release", "1");
-    assert.equal(run("take", "feat/4-d").stdout, `${root}/lane-1
-`);
+    assert.equal(
+      run("take", "feat/4-d").stdout,
+      `${root}/lane-1
+`,
+    );
     assert.deepEqual(installs(), []);
   });
 
