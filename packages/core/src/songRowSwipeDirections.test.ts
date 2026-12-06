@@ -173,6 +173,7 @@ test("every configured direction agrees with itemActions across Library, missing
     { disliked: true },
     { artistIds: [] },
     { unsearched: true, streamed: true },
+    { unsearched: true, streamed: true, favorite: true },
     { streamed: true, downloaded: true },
     { missing: true, streamed: true },
   ] as const) {
@@ -204,4 +205,12 @@ test("a row set to Dislike shows Dislike, Remove dislike on a disliked song, and
     right: null,
     left: null,
   });
+});
+
+test("a row set to Favorite shows Remove from Favorites on a starred unsearched song, nothing on one not starred", () => {
+  const favorite: SwipeSettings = { enabled: true, right: "favorite", left: "favorite" };
+  const track = (item: ActionItem) =>
+    songRowSwipeDirections({ kind: "track", item, here: "/favorites" }, favorite).left;
+  assert.equal(track({ streamed: true, unsearched: true, favorite: true }), "unfavorite");
+  assert.equal(track({ streamed: true, unsearched: true }), null);
 });

@@ -79,8 +79,18 @@ interface SyncPlaylistEntryFields {
   readonly addedBy?: string | null;
 }
 
-/** A star; its id is the song's recording key. */
-export type SyncFavorite = SyncedRow<{ readonly addedAt: number }>;
+/**
+ * A star. A Library favorite's id is the song's recording key, and it has no
+ * [ytSong]. A favorite without a file (Core's `FavoriteWithoutFile`) carries
+ * its song as a playlist entry stores one (`writePlaylistEntrySong`), under
+ * `yt:<videoId>` for a YT Music song starred, or under the recording key of
+ * a song that left the Library. An app from before favorites without a file
+ * sends no [ytSong]; the service then keeps the one it holds.
+ */
+export type SyncFavorite = SyncedRow<{
+  readonly addedAt: number;
+  readonly ytSong?: string | null;
+}>;
 
 /**
  * A synced preference; its id is its key-value store key, and its value is
@@ -257,7 +267,7 @@ export const SYNC_FIELDS: {
     videoId: "text?",
     addedBy: "text?",
   },
-  favorites: { addedAt: "int" },
+  favorites: { addedAt: "int", ytSong: "text?" },
   preferences: { value: "text?" },
   plays: {
     songId: "text",

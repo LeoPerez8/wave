@@ -23,7 +23,6 @@ import {
   ytThrottleNotice,
   ytThrottleRead,
   ytThrottleRestored,
-  FAVORITES_DOWNLOAD_ORIGIN,
   downloadRunProgress,
   downloadSource,
   followDownloadRun,
@@ -32,17 +31,10 @@ import {
   missingSongTrackId,
   missingSongsDownload,
   NO_DOWNLOAD_RUN,
-  readStarDownloads,
-  readSyncedStars,
   soulseekRecording,
-  starAskedAfter,
-  STAR_ASKED_SETTING as STAR_ASKED,
-  starredDownload,
-  SYNCED_STARS_SETTING as SEEN_STARS,
-  syncedStarDownloads,
-  unstarredDownload,
-  writeStarDownloads,
-  writeSyncedStars,
+  STAR_ASKED_SETTING,
+  starOnlyDownloadsToCancel,
+  SYNCED_STARS_SETTING,
   ytAlbumDownload,
   ytAlbumDownloadButton,
   ytDownloadAwaitsAnswer,
@@ -109,10 +101,11 @@ export interface DownloadsDeps {
   readonly catalogue: Catalogue;
   /** [catalogue]'s language, for the lines Core words by language; English by default. */
   readonly language?: () => AppLanguage;
-  /** The Library's starred songs, by Track id; none by default. */
-  readonly favorites?: () => ReadonlySet<number>;
-  /** Where what the stars asked for is kept on this computer, never synced. */
-  readonly store?: StarStore;
+  /**
+   * This computer's settings, where a Wave from before favoriting stopped downloading kept what
+   * the stars asked for (cleared on the first start after the update); none by default.
+   */
+  readonly store?: KeptSettings;
   readonly now?: () => number;
   /** The re-read while songs are on their way, in case an event was missed. */
   readonly pollMs?: number;
@@ -130,11 +123,16 @@ export interface YtListSongs {
   readonly origin: DownloadOrigin;
 }
 
-/** Who asked for a download besides the owner: a star, or Add to Playlist bringing the song in. */
-export type AskedBy = "star" | "playlist";
+/** Who asked for a download besides the owner: Add to Playlist bringing the song in. */
+export type AskedBy = "playlist";
 
 export interface DownloadsShape {
-  /** Reads the journal and starts it when online; call once the JVM is up (and after a restart). */
+  /**
+   * Reads the journal and starts it when online; call once the JVM is up (and after a restart).
+   * The first start after favoriting stopped downloading cancels each download only a star asked
+   * for that still waits or failed (Core's `starOnlyDownloadsToCancel`) and clears what the stars
+   * asked was kept under.
+   */
   readonly start: (online: boolean) => Promise<void>;
   /** The journal changed (`downloadsChanged`): reads what changed and answers what waits. */
   readonly refresh: () => Promise<void>;
@@ -165,15 +163,12 @@ export interface DownloadsShape {
    */
   readonly ytListAction: (action: YtSongsDownloadAction, list: YtListSongs) => Promise<void>;
   /**
-   * Downloads YT Music songs a search found. With [by] `star`, a star asked rather than the
-   * owner, so [unstarred] takes the download back; with `playlist`, Add to Playlist asked, and
-   * its toast stays the only word of it.
+   * Downloads YT Music songs a search found. With [by] `playlist`, Add to Playlist asked, and its
+   * toast stays the only word of it.
    */
   readonly yt: (videoIds: readonly string[], by?: AskedBy) => Promise<void>;
   /** Downloads missing songs, each into its Track (a missing song's click, or [by]'s). */
   readonly missing: (trackIds: readonly number[], by?: AskedBy) => Promise<void>;
-  /** The stars of the jobs [ids] came off: each download only its star asked for is taken back. */
-  readonly unstarred: (ids: readonly string[]) => Promise<void>;
   /** Download All, Retry Failed or Cancel on every missing song, or [list]'s, in its order. */
   readonly missingAction: (
     action: MissingSongsDownloadAction,
@@ -189,18 +184,11 @@ export interface DownloadsShape {
   /** Download in best quality: Soulseek's session is on. */
   readonly bestQuality: () => Promise<boolean>;
   readonly setBestQuality: (on: boolean) => Promise<boolean>;
-  /**
-   * A star means downloaded (docs/spec.md, "A star means downloaded"): each starred missing song
-   * the stars haven't asked for yet joins the queue under Favorites, and a star taken off, here
-   * or on another device, takes back the download only it asked for. Run after a star changed,
-   * a sync pulled stars or missing songs, and once the journal starts.
-   */
-  readonly syncStars: () => Promise<void>;
   readonly dispose: () => void;
 }
 
 /** A small key-value store on this computer. */
-export interface StarStore {
+export interface KeptSettings {
   readonly read: (key: string) => string | null;
   /** Null forgets [key]. */
   readonly write: (key: string, value: string | null) => void;
@@ -379,8 +367,8 @@ export const createDownloads = (deps: DownloadsDeps): DownloadsShape => {
     return next;
   };
   /**
-   * [told]: the window says the downloads started. A star's and a playlist's say nothing: the
-   * star or the playlist's toast says it, and the notice would take that toast's place.
+   * [told]: the window says the downloads started. A playlist's says nothing: the playlist's
+   * toast says it, and the notice would take that toast's place.
    */
   const enqueue = async (asked: readonly JobRequest[], told = true) => {
     if (asked.length === 0) return;
@@ -398,20 +386,19 @@ export const createDownloads = (deps: DownloadsDeps): DownloadsShape => {
     return ids.flatMap((id) => byTrack.get(id) ?? []);
   };
 
-  const store: StarStore = deps.store ?? { read: () => null, write: () => {} };
-  /** The owner asked for [ids] themselves: they carry on whatever happens to the stars. */
-  const ownerAsked = (ids: readonly string[]) => {
-    const asked = readStarDownloads(store.read(STAR_ASKED));
-    const after = starAskedAfter(asked, { kind: "ownerAsked", ids });
-    if (after !== asked) store.write(STAR_ASKED, writeStarDownloads(after));
-  };
-
-  /** A star asked for [ids], or with no [by] the owner did. */
-  const askedBy = (by: AskedBy | undefined, ids: readonly string[]) => {
-    if (by !== "star") return ownerAsked(ids);
-    const asked = readStarDownloads(store.read(STAR_ASKED));
-    const after = starAskedAfter(asked, { kind: "starred", queued: ids });
-    if (after !== asked) store.write(STAR_ASKED, writeStarDownloads(after));
+  const store: KeptSettings = deps.store ?? { read: () => null, write: () => {} };
+  /**
+   * Once, after favoriting stopped downloading: the downloads only a star asked for that still
+   * wait or failed are cancelled, the ones downloading or saving finish.
+   */
+  const cancelStarOnlyDownloads = async () => {
+    const stored = store.read(STAR_ASKED_SETTING);
+    if (stored === null && store.read(SYNCED_STARS_SETTING) === null) return;
+    const cancelled = starOnlyDownloadsToCancel(stored, (id) => statuses.get(id) ?? null);
+    for (const id of cancelled) await deps.call("downloads.cancel", { id });
+    store.write(STAR_ASKED_SETTING, null);
+    store.write(SYNCED_STARS_SETTING, null);
+    if (cancelled.length > 0) await refresh();
   };
 
   const failedJobs = () =>
@@ -615,6 +602,9 @@ export const createDownloads = (deps: DownloadsDeps): DownloadsShape => {
       started = false;
       // A restarted JVM read its pause back from disk.
       throttle = null;
+      // The update's cancels go first: once the journal starts, a waiting job may begin.
+      await refresh();
+      await queued(cancelStarOnlyDownloads);
       await setOnline(isOnline);
       await refresh();
     },
@@ -686,12 +676,10 @@ export const createDownloads = (deps: DownloadsDeps): DownloadsShape => {
         const download = ytAlbumDownload(songs, { inLibrary, jobs: followed });
         if (action === "cancel") {
           for (const id of download.toCancel) await deps.call("downloads.cancel", { id });
-          ownerAsked(download.toCancel);
           await refresh();
           return;
         }
         const current = await session();
-        if (action === "download") ownerAsked(songs.map((song) => song.videoId));
         const asked = action === "download" ? download.toDownload : download.toRetry;
         await enqueue(
           asked.map(({ song, sharedJob }) => ({
@@ -706,7 +694,6 @@ export const createDownloads = (deps: DownloadsDeps): DownloadsShape => {
     yt: (videoIds, by) =>
       queued(async () => {
         const current = await session();
-        askedBy(by, videoIds);
         const asked = videoIds.flatMap((videoId): JobRequest[] => {
           const song = deps.ytSong(videoId);
           return song === undefined
@@ -726,7 +713,6 @@ export const createDownloads = (deps: DownloadsDeps): DownloadsShape => {
     missing: (trackIds, by) =>
       queued(async () => {
         const current = await session();
-        askedBy(by, trackIds.map(missingSongJobId));
         await enqueue(
           missingJobs(trackIds).map((job) => missingSongRequest(job, current)),
           by !== "playlist",
@@ -746,30 +732,12 @@ export const createDownloads = (deps: DownloadsDeps): DownloadsShape => {
         }
         const current = await session();
         const songs = action === "downloadAll" ? download.toDownload : download.toRetry;
-        if (action === "downloadAll") ownerAsked(missing.map((job) => job.videoId));
         await enqueue(songs.map((job) => missingSongRequest(job, current, origin)));
       }),
     retry: (ids) => queued(() => retryFailed(ids)),
     cancel: (ids) =>
       queued(async () => {
         for (const id of ids) await deps.call("downloads.cancel", { id });
-        // Cancelled by the owner: no star has a download left to take back.
-        ownerAsked(ids);
-        await refresh();
-      }),
-    unstarred: (ids) =>
-      queued(async () => {
-        const asked = readStarDownloads(store.read(STAR_ASKED));
-        const theirs = ids.filter((id) => asked.has(id));
-        if (theirs.length === 0) return;
-        await refresh();
-        for (const id of theirs)
-          if (unstarredDownload(statuses.get(id) ?? null, { starAsked: true }) === "cancel")
-            await deps.call("downloads.cancel", { id });
-        store.write(
-          STAR_ASKED,
-          writeStarDownloads(starAskedAfter(asked, { kind: "unstarred", ids: theirs })),
-        );
         await refresh();
       }),
     clearFailed: () =>
@@ -784,41 +752,6 @@ export const createDownloads = (deps: DownloadsDeps): DownloadsShape => {
     bestQuality: async () => (await session()).status !== "off",
     setBestQuality: async (on) =>
       (await deps.call(on ? "soulseek.turnOn" : "soulseek.turnOff", {})).status !== "off",
-    syncStars: () =>
-      queued(async () => {
-        if (deps.favorites === undefined) return;
-        await refresh();
-        const starred = deps.favorites();
-        const missing = deps.missingSongs().map((track) => track.id);
-        const { download, cancel, seen } = syncedStarDownloads(
-          { starred, missing },
-          readSyncedStars(store.read(SEEN_STARS)),
-        );
-        let asked = readStarDownloads(store.read(STAR_ASKED));
-        const cancelled = cancel.map(missingSongJobId);
-        for (const id of cancelled)
-          if (
-            unstarredDownload(statuses.get(id) ?? null, { starAsked: asked.has(id) }) === "cancel"
-          )
-            await deps.call("downloads.cancel", { id });
-        const current = await session();
-        const requests: JobRequest[] = [];
-        const queuedIds: string[] = [];
-        for (const job of missingJobs(download)) {
-          const step = starredDownload(statuses.get(job.videoId) ?? null);
-          if (step === "keep") continue;
-          requests.push(
-            missingSongRequest(job, current, step === "queue" ? FAVORITES_DOWNLOAD_ORIGIN : null),
-          );
-          if (step === "queue") queuedIds.push(job.videoId);
-        }
-        asked = starAskedAfter(asked, { kind: "unstarred", ids: cancelled });
-        asked = starAskedAfter(asked, { kind: "starred", queued: queuedIds });
-        store.write(STAR_ASKED, writeStarDownloads(asked));
-        store.write(SEEN_STARS, writeSyncedStars(seen));
-        if (requests.length > 0) await enqueue(requests, false);
-        else if (cancelled.length > 0) await refresh();
-      }),
     dispose: () => {
       disposed = true;
       clearInterval(poll);

@@ -19,6 +19,9 @@ import {
   playlistDownloadOrigin,
   queuePlaylistPlace,
   ytPlaylistMenuDownloads,
+  FAVORITES_ORIGIN,
+  favoritesMenuDownloads,
+  type FavoriteEntry,
 } from "@wave/core";
 import { toggleShuffle, cycleRepeat } from "./actions";
 import { useContext, useEffect, useState, type ReactNode } from "react";
@@ -28,11 +31,17 @@ import { CELL } from "@/catalog/grid";
 import { Mosaic } from "@/catalog/Mosaic";
 import type { LibrarySection } from "@/catalog/sections";
 import type { LibraryCounts } from "@wave/client/db/counts";
-import { playlistQuery, readCollectionSongs, useSectionSongCounts } from "@/library/hooks";
+import {
+  favoriteEntriesQuery,
+  playlistQuery,
+  readCollectionSongs,
+  useSectionSongCounts,
+} from "@/library/hooks";
 import type {
   AlbumRow,
   ArtistRow,
   GenreRow,
+  FavoriteRow,
   PlaylistEntryRow,
   PlaylistRow,
   SongRow,
@@ -51,7 +60,9 @@ import { useLoadedInLibrary, useLoadedLibraryFinder } from "@/ytmusic/libraryFin
 import { useDownloadGroupMenuEntries } from "@/ytmusic/DownloadGroupControls";
 import {
   downloadGroupControlsNow,
+  runFavoritesDownloadAction,
   runYtPlaylistDownloadAction,
+  useFavoritesDownload,
   useYtPlaylistDownload,
 } from "@/ytmusic/YtDownloads";
 
@@ -79,6 +90,7 @@ import { useMissingSongDownloadStatus, useYtDownloadStatus } from "@/ytmusic/YtD
 import { usePlayingSongAnswer } from "@/nowPlaying/playingSong";
 
 const NO_ENTRIES: readonly PlaylistEntryRow[] = [];
+const NO_FAVORITES: readonly FavoriteEntry<FavoriteRow>[] = [];
 const NO_SONGS: readonly SongRow[] = [];
 const NO_DOWNLOADS: readonly MenuChoice[] = [];
 const NO_SLOT: readonly DownloadSlotAction[] = [];
@@ -92,6 +104,8 @@ interface OpenedWith {
   readonly downloadSlot?: readonly DownloadSlotAction[] | undefined;
   /** An album's missing songs, one indexed read: its download entries show from the first frame. */
   readonly albumMissingSongs?: readonly (readonly number[])[] | undefined;
+  /** Favorites' songs, read as its Library entry's menu opened: its download entries. */
+  readonly favorites?: readonly FavoriteEntry<FavoriteRow>[] | undefined;
 }
 const OPENED_WITH_NOTHING: OpenedWith = {};
 
@@ -142,7 +156,7 @@ const openActions = (
         target,
         (close) =>
           target.kind === "section" ? (
-            <SectionActionsMenu target={target} close={close} />
+            <SectionActionsMenu target={target} close={close} opened={opened} />
           ) : (
             <ActionsMenu
               target={target}
@@ -385,16 +399,83 @@ export const openArtistActions = (artist: ArtistRow, options?: MenuOptions): voi
 export const openGenreActions = (genre: GenreRow, options?: MenuOptions): void =>
   openCollectionActions({ kind: "genre", items: [genre] }, options);
 
-/** Opens the menu for a Library entry (Songs, Albums…): every song it holds, in its order. */
-export const openLibrarySectionActions = (section: LibrarySection): void =>
-  openActions({ kind: "section", items: [section] });
+/**
+ * Opens the menu for a Library entry (Songs, Albums…): every song it holds, in its order.
+ * Favorites' also has its Download (Core's `favoritesDownload`), in a slot (Core's
+ * `downloadSlot`) from its songs, read as it opens: the screen's own query, kept ready.
+ */
+export const openLibrarySectionActions = (section: LibrarySection): void => {
+  const target: ActionItems = { kind: "section", items: [section] };
+  if (section.slug !== "favorites") {
+    openActions(target);
+    return;
+  }
+  const anchor = pressedRect();
+  const allowed = pressedMenuAllowed();
+  void followUp(async () => {
+    const favorites = (await libraryQueryResult(favoriteEntriesQuery)) ?? NO_FAVORITES;
+    if (!allowed()) return;
+    const downloadable = favorites.some((entry) =>
+      entry.source === "library" ? !songHasFile(entry.track) : entry.source !== "unavailable",
+    );
+    const onItsWay = downloadGroupControlsNow(downloadGroupKey(FAVORITES_ORIGIN)) !== null;
+    openActions(target, {}, anchor, {
+      downloadSlot: downloadSlot({ downloadable, onItsWay }),
+      favorites,
+    });
+  });
+};
 
 /** A Library entry's menu, which says how many songs it acts on: the only menu that counts. */
-function SectionActionsMenu({ target, close }: { target: ActionItems; close: () => void }) {
+function SectionActionsMenu({
+  target,
+  close,
+  opened,
+}: {
+  target: ActionItems;
+  close: () => void;
+  opened: OpenedWith;
+}) {
   const sectionSongs = useSectionSongCounts();
   return (
-    <ActionsMenu target={target} close={close} onSelect={undefined} sectionSongs={sectionSongs} />
+    <ActionsMenu
+      target={target}
+      close={close}
+      onSelect={undefined}
+      sectionSongs={sectionSongs}
+      opened={opened}
+    />
   );
+}
+
+/**
+ * Favorites' download entries (Core's `favoritesMenuDownloads`): Download Favorites, or Cancel
+ * Favorites Download while its songs are on their way, then Retry Failed; none once every
+ * favorite has a file. Pause Downloads or Resume Downloads comes first while they're on their
+ * way.
+ */
+function useFavoritesDownloadEntries(
+  entries: readonly FavoriteEntry<FavoriteRow>[],
+  close: () => void,
+): MenuChoice[] {
+  const { strings } = useLocalisation();
+  const inLibrary = useLoadedInLibrary();
+  const download = useFavoritesDownload(entries, inLibrary);
+  const pauseEntries = useDownloadGroupMenuEntries(
+    downloadGroupKey(FAVORITES_ORIGIN),
+    download.line !== null,
+    close,
+  );
+  const entryChoices = favoritesMenuDownloads(download).map((action): MenuChoice => ({
+    action,
+    label: strings.downloads.favoritesActions[action],
+    onPress: () => {
+      close();
+      runFavoritesDownloadAction(action, entries, inLibrary);
+    },
+    destructive: false,
+  }));
+  return [...pauseEntries, ...entryChoices];
 }
 
 /**
@@ -515,19 +596,26 @@ function useDownloadSlotRows(
   slot: readonly DownloadSlotAction[],
   entries: readonly PlaylistEntryRow[] | null,
   origin: DownloadOrigin | null,
+  favorites: readonly FavoriteEntry<FavoriteRow>[] | undefined,
   close: () => void,
 ): MenuChoice[] {
   const { strings } = useLocalisation();
-  const settled = usePlaylistDownloadEntries(entries ?? NO_ENTRIES, origin, close);
-  return settleSlot(slot, entries === null ? null : settled).map((row): MenuChoice =>
+  const playlistSettled = usePlaylistDownloadEntries(entries ?? NO_ENTRIES, origin, close);
+  // Favorites' songs were read as its menu opened: its rows settle at once.
+  const favoritesSettled = useFavoritesDownloadEntries(favorites ?? NO_FAVORITES, close);
+  const labels =
+    favorites === undefined
+      ? strings.downloads.playlistActions
+      : strings.downloads.favoritesActions;
+  const settled =
+    favorites !== undefined ? favoritesSettled : entries === null ? null : playlistSettled;
+  return settleSlot(slot, settled).map((row): MenuChoice =>
     row.kind === "settled"
       ? row.entry
       : {
           action: row.action,
           label:
-            row.action === "pauseDownloads"
-              ? strings.downloads.run.pauseGroup
-              : strings.downloads.playlistActions[row.action],
+            row.action === "pauseDownloads" ? strings.downloads.run.pauseGroup : labels[row.action],
           onPress: waiting,
           waiting: true,
         },
@@ -677,6 +765,7 @@ function ActionsMenu({
     slot,
     read.entries,
     playlist === undefined ? null : playlistDownloadOrigin(playlist),
+    opened.favorites,
     close,
   );
   return (

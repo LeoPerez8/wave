@@ -37,7 +37,8 @@ import "./playlists.css";
 import { copyLink } from "./copyLink.ts";
 import { shareToSpotify } from "./shareToSpotify.ts";
 import type { MenuItem, MenuPoint } from "./Menu.tsx";
-import { ConfirmDialog, trapTab, useMenuAndToast } from "./SongActions.tsx";
+import { ConfirmDialog, useMenuAndToast } from "./SongActions.tsx";
+import { trapTab } from "./trapTab.ts";
 import { SpotifyImportDialog } from "./SpotifyImport.tsx";
 import { language, text } from "./text.ts";
 

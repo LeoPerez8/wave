@@ -2,13 +2,18 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { normalizeTrack, type PlayEvent } from "@wave/core";
+import { normalizeTrack, ytFavoriteWithoutFile, type PlayEvent } from "@wave/core";
 import { eq, inArray } from "drizzle-orm";
 
 import type { IndexedTrack } from "../index.ts";
 import { selectAlbumDetail, selectAlbums } from "../db/albums.ts";
 import { creditSplits } from "../db/credits.ts";
 import { filesGone, removeSongs, signOut } from "../db/missingSongs.ts";
+import {
+  addFavoritesWithoutFile,
+  removeFavoritesWithoutFile,
+  selectFavoritesWithoutFile,
+} from "../db/favoritesWithoutFile.ts";
 import { saveBatch } from "../db/save.ts";
 import { selectSkippedFiles, skipFiles } from "../db/skippedFiles.ts";
 import * as schema from "../db/schema.ts";
@@ -287,7 +292,22 @@ const EXIT_MUSIC: FixtureTrack = {
   durationMs: 264_000,
 };
 
+/** Lucky from a later release of the album: the same recording under another recording key. */
+const LUCKY_REMASTERED: FixtureTrack = {
+  title: "Lucky",
+  album: "OK Computer OKNOTOK 1997 2017",
+  artist: "Radiohead",
+  trackNumber: 11,
+  durationMs: 260_000,
+};
+
 const favoriteTitles = (db: TestDatabase) => listFavorites(db).map((row) => row.title);
+
+/** The titles of the favorites without a file, in title order. */
+const withoutFileTitles = (db: TestDatabase) =>
+  selectFavoritesWithoutFile(db)
+    .map((favorite) => favorite.song.song.title)
+    .toSorted();
 
 /** A song as its dislike keeps it, under [key] (a Track id as text, or a YT Music song's `yt:` video). */
 const disliked = (key: string | number, title: string) => ({
@@ -1246,7 +1266,7 @@ describe("syncCycle", () => {
     );
   });
 
-  test("a file a scan skips as a voice note leaves the Library and the account with its star and entries, and never comes back as a missing song", async () => {
+  test("a file a scan skips as a voice note leaves the Library and the account with its entries, keeps its star, and never comes back as a missing song", async () => {
     const service = testSyncService();
     const voiceNote: Song = {
       title: "PTT-20260412-WA0017",
@@ -1281,6 +1301,8 @@ describe("syncCycle", () => {
         ["Airbag", "Paranoid Android", "Lucky"],
       );
       assert.deepEqual(favoriteTitles(db), []);
+      // Only Remove from Favorites unstars: the star stays, as a favorite without a file.
+      assert.deepEqual(withoutFileTitles(db), [voiceNote.title]);
       assert.deepEqual(playlistTitles(db), [{ name: "Night", songs: ["Airbag"] }]);
     }
     assert.deepEqual(
@@ -1289,7 +1311,7 @@ describe("syncCycle", () => {
     );
   });
 
-  test("a removed song's star leaves the account with it, and its entries stay as the song without a file, or the file's song on a phone that has it", async () => {
+  test("a removed song keeps its star on every phone, and its entries stay as the song without a file, or the file's song on a phone that has it", async () => {
     const service = testSyncService();
     const a = await phone(service, [...OK_COMPUTER, EXIT_MUSIC]);
     const exit = a.track("Exit Music");
@@ -1306,8 +1328,12 @@ describe("syncCycle", () => {
     );
     setFavorites(a.db, [lucky, exit], true, a.now());
     await a.sync();
+    const starredAt = listFavorites(a.db).map((row) => [row.title, row.starredAt]);
     const b = await phone(service);
     await b.sync();
+    // d has neither file: both are missing songs there.
+    const d = await phone(service, []);
+    await d.sync();
     assert.deepEqual(favoriteTitles(b.db).toSorted(), ["Exit Music", "Lucky"]);
 
     // a deletes Lucky, which b has the file of; b removes Exit Music, which it lacks.
@@ -1317,9 +1343,29 @@ describe("syncCycle", () => {
     await b.sync();
     await a.sync();
 
-    assert.deepEqual(favoriteTitles(a.db), []);
-    assert.deepEqual(favoriteTitles(b.db), []);
-    assert.ok(service.rows().favorites.every((star) => star.deleted));
+    // A phone with the file keeps it starred; one without keeps a favorite without a file.
+    assert.deepEqual(favoriteTitles(a.db), ["Exit Music"]);
+    assert.deepEqual(withoutFileTitles(a.db), ["Lucky"]);
+    assert.deepEqual(favoriteTitles(b.db), ["Lucky"]);
+    assert.deepEqual(withoutFileTitles(b.db), ["Exit Music"]);
+    // Each keeps the date it was starred.
+    assert.deepEqual(
+      [
+        ...listFavorites(b.db).map((row) => [row.title, row.starredAt]),
+        ...selectFavoritesWithoutFile(b.db).map((row) => [row.song.song.title, row.addedAt]),
+      ].toSorted(),
+      starredAt.toSorted(),
+    );
+    // No star tombstone went up.
+    assert.ok(service.rows().favorites.every((star) => !star.deleted));
+    // A phone whose missing songs leave keeps their stars, and has nothing to send.
+    await d.sync();
+    assert.deepEqual(
+      files(d.db).map(([title]) => title),
+      ["Airbag", "Paranoid Android"],
+    );
+    assert.deepEqual(withoutFileTitles(d.db), ["Exit Music", "Lucky"]);
+    assert.equal((await d.sync()).pushed, 0);
     // Each entry stays in its place, as the song without a file.
     for (const db of [a.db, b.db]) {
       assert.deepEqual(playlistTitles(db), [
@@ -1345,13 +1391,66 @@ describe("syncCycle", () => {
     // The changes went up once.
     assert.equal((await a.sync()).pushed, 0);
     assert.equal((await b.sync()).pushed, 0);
-    // A phone signing in later gets the entries, not the star.
+    // A phone signing in later gets the entries, and the stars as favorites without a file.
     const c = await phone(service, []);
     await c.sync();
     assert.deepEqual(favoriteTitles(c.db), []);
+    assert.deepEqual(withoutFileTitles(c.db), ["Exit Music", "Lucky"]);
     assert.deepEqual(playlistTitles(c.db), [
       { name: "Night", songs: ["Airbag", "yt:Lucky", "yt:Exit Music"] },
     ]);
+  });
+
+  test("a song unstarred and then deleted before the next push leaves Favorites on every phone", async () => {
+    const service = testSyncService();
+    const a = await phone(service);
+    setFavorites(a.db, [a.track("Lucky")], true, a.now());
+    await a.sync();
+    const b = await phone(service);
+    await b.sync();
+    assert.deepEqual(favoriteTitles(b.db), ["Lucky"]);
+
+    // Offline on a: Remove from Favorites, then Delete, with no push between.
+    setFavorites(a.db, [a.track("Lucky")], false, a.now());
+    a.remove("Lucky");
+    await a.sync({ songsChanged: true });
+    await b.sync();
+
+    assert.deepEqual(withoutFileTitles(a.db), []);
+    assert.deepEqual(favoriteTitles(b.db), []);
+    assert.deepEqual(withoutFileTitles(b.db), []);
+    // A phone signing in later doesn't get it back.
+    const c = await phone(service, []);
+    await c.sync();
+    assert.deepEqual(withoutFileTitles(c.db), []);
+  });
+
+  test("a favorite without a file that a download of another version takes keeps the star on a phone with the file", async () => {
+    const service = testSyncService();
+    const a = await phone(service);
+    setFavorites(a.db, [a.track("Lucky")], true, a.now());
+    await a.sync();
+    const b = await phone(service);
+    await b.sync();
+    // b deletes its file of Lucky: the star stays there, as a favorite without a file.
+    b.remove("Lucky");
+    await b.sync({ songsChanged: true });
+    await a.sync();
+    assert.deepEqual(withoutFileTitles(b.db), ["Lucky"]);
+    assert.deepEqual(favoriteTitles(a.db), ["Lucky"]);
+
+    // b downloads Lucky again, tagged as another release: another recording key, the same recording.
+    b.addFile(LUCKY_REMASTERED);
+    assert.deepEqual(favoriteTitles(b.db), ["Lucky"]);
+    assert.deepEqual(withoutFileTitles(b.db), []);
+    await b.sync({ songsChanged: true });
+    await a.sync();
+
+    // a's file keeps its star.
+    assert.ok(favoriteTitles(a.db).includes("Lucky"));
+    assert.ok(service.rows().favorites.every((star) => !star.deleted));
+    // b's settled favorite went up as nothing more.
+    assert.equal((await b.sync()).pushed, 0);
   });
 
   test("a file retagged to another recording key takes its star and entries along, and its old version leaves the account", async () => {
@@ -1424,6 +1523,54 @@ describe("syncCycle", () => {
     ]);
     assert.equal((await a.sync()).pushed, 0);
     assert.equal((await b.sync()).pushed, 0);
+  });
+
+  test("a deleted song's file coming back meets its star again, as the Library favorite starred when it was", async () => {
+    const service = testSyncService();
+    const a = await phone(service);
+    const starredAt = a.now();
+    setFavorites(a.db, [a.track("Lucky")], true, starredAt);
+    await a.sync();
+    a.remove("Lucky");
+    await a.sync({ songsChanged: true });
+    assert.deepEqual(withoutFileTitles(a.db), ["Lucky"]);
+
+    a.addFile(OK_COMPUTER.find((song) => song.title === "Lucky") as Song);
+    await a.sync({ songsChanged: true });
+
+    assert.deepEqual(withoutFileTitles(a.db), []);
+    assert.deepEqual(
+      listFavorites(a.db).map((row) => [row.title, row.starredAt]),
+      [["Lucky", starredAt]],
+    );
+    const b = await phone(service, []);
+    await b.sync();
+    assert.deepEqual(
+      listFavorites(b.db).map((row) => [row.title, row.starredAt]),
+      [["Lucky", starredAt]],
+    );
+    assert.deepEqual(withoutFileTitles(b.db), []);
+  });
+
+  test("signing out keeps favorites without a file, and the stars of the missing songs that leave", async () => {
+    const service = testSyncService();
+    const a = await phone(service, [...OK_COMPUTER, EXIT_MUSIC]);
+    setFavorites(a.db, [a.track("Lucky"), a.track("Exit Music")], true, a.now());
+    a.remove("Exit Music");
+    await a.sync({ songsChanged: true });
+    const b = await phone(service, [OK_COMPUTER[0] as FixtureTrack]);
+    await b.sync();
+    assert.deepEqual(withoutFileTitles(b.db), ["Exit Music"]);
+
+    b.signOut();
+
+    assert.deepEqual(files(b.db), [["Airbag", true]]);
+    assert.deepEqual(withoutFileTitles(b.db), ["Exit Music", "Lucky"]);
+    // Signing in again joins anew, and the stars come back where the songs do.
+    await b.sync();
+    assert.deepEqual(favoriteTitles(b.db), ["Lucky"]);
+    assert.deepEqual(withoutFileTitles(b.db), ["Exit Music"]);
+    assert.ok(service.rows().favorites.every((star) => !star.deleted));
   });
 
   test("signing out leaves no missing song, and a playlist entry of one becomes a YT Music entry or leaves", async () => {
@@ -1964,5 +2111,170 @@ describe("a playlist keeps one entry per song", () => {
     const expected = ["Lucky", "yt:Airbag", "yt:Airbag", "yt:Airbag (Live)"];
     assert.deepEqual(songs(a)?.toSorted(), expected);
     assert.deepEqual(songs(b)?.toSorted(), expected);
+  });
+});
+
+describe("favorites without a file", () => {
+  const TEARDROP = {
+    videoId: "u7K72X4eo_s",
+    title: "Teardrop",
+    artists: ["Massive Attack"],
+    album: "Mezzanine",
+    durationMs: 330_000,
+    artworkUrl: null,
+    explicit: false,
+  };
+  const EXIT_STREAMED = {
+    videoId: "4D7u5KF7SP8",
+    title: "Exit Music",
+    artists: ["Radiohead"],
+    album: "OK Computer",
+    durationMs: 264_000,
+    artworkUrl: null,
+    explicit: false,
+  };
+  const withoutFile = (db: TestDatabase) =>
+    selectFavoritesWithoutFile(db).map((favorite) => ({
+      id: favorite.id,
+      title: favorite.song.song.title,
+      addedAt: favorite.addedAt,
+    }));
+
+  test("one starred on a phone and its song disliked on another keeps the later mark on both, never both", async () => {
+    const service = testSyncService();
+    const a = await phone(service);
+    const b = await phone(service);
+    // Disliked on a, then starred on b: the star stays.
+    setDislikes(a.db, [disliked("yt:u7K72X4eo_s", "Teardrop")], a.now());
+    addFavoritesWithoutFile(b.db, [ytFavoriteWithoutFile(TEARDROP)], b.now() + 5_000);
+    // Starred on a, then disliked on b: the dislike stays.
+    addFavoritesWithoutFile(a.db, [ytFavoriteWithoutFile(EXIT_STREAMED)], a.now());
+    setDislikes(b.db, [disliked("yt:4D7u5KF7SP8", "Exit Music")], b.now() + 5_000);
+    await a.sync();
+    await b.sync();
+    await a.sync();
+    await b.sync();
+
+    for (const each of [a, b]) {
+      assert.deepEqual(
+        withoutFile(each.db).map((favorite) => favorite.title),
+        ["Teardrop"],
+      );
+      assert.deepEqual(dislikedTitles(each.db), ["Exit Music"]);
+    }
+    // Settled: nothing more goes up from either.
+    assert.deepEqual([(await a.sync()).pushed, (await b.sync()).pushed], [0, 0]);
+  });
+
+  test("one starred on a phone shows on the other with its song, star date and id, and so does its unstarring", async () => {
+    const service = testSyncService();
+    const a = await phone(service);
+    const b = await phone(service, OK_COMPUTER.toReversed());
+    const starredAt = a.now();
+    addFavoritesWithoutFile(a.db, [ytFavoriteWithoutFile(TEARDROP)], starredAt);
+    await a.sync();
+    const pulled = await b.sync();
+
+    assert.equal(pulled.pulled.favorites, true);
+    assert.deepEqual(withoutFile(b.db), [
+      { id: "yt:u7K72X4eo_s", title: "Teardrop", addedAt: starredAt },
+    ]);
+    assert.deepEqual(selectFavoritesWithoutFile(b.db), selectFavoritesWithoutFile(a.db));
+    // Applied, not changed on b: nothing goes back up.
+    assert.equal((await b.sync()).pushed, 0);
+
+    removeFavoritesWithoutFile(b.db, ["yt:u7K72X4eo_s"], b.now());
+    await b.sync();
+    assert.equal((await a.sync()).pulled.favorites, true);
+    assert.deepEqual(withoutFile(a.db), []);
+    assert.equal(
+      service.rows().favorites.find((row) => row.id === "yt:u7K72X4eo_s")?.deleted,
+      true,
+    );
+  });
+
+  test("on a phone with the song's file it's the Library favorite, with its star date, on every phone", async () => {
+    const service = testSyncService();
+    const a = await phone(service);
+    const b = await phone(service, [...OK_COMPUTER, { ...EXIT_MUSIC, videoId: "4D7u5KF7SP8" }]);
+    await b.sync({ songsChanged: true });
+    await a.sync();
+    const starredAt = a.now();
+    addFavoritesWithoutFile(a.db, [ytFavoriteWithoutFile(EXIT_STREAMED)], starredAt);
+    await a.sync();
+    await b.sync();
+
+    assert.deepEqual(withoutFile(b.db), []);
+    assert.deepEqual(
+      listFavorites(b.db).map((row) => [row.title, row.starredAt]),
+      [["Exit Music", starredAt]],
+    );
+    // b moved the star: a's favorite without a file becomes the Library favorite of its missing song.
+    await b.sync();
+    await a.sync();
+    assert.deepEqual(withoutFile(a.db), []);
+    assert.deepEqual(
+      listFavorites(a.db).map((row) => [row.title, row.starredAt]),
+      [["Exit Music", starredAt]],
+    );
+    assert.deepEqual(
+      service
+        .rows()
+        .favorites.map((row) => [row.id, row.deleted])
+        .toSorted(),
+      [
+        ["yt:4D7u5KF7SP8", true],
+        [
+          b.db.select().from(schema.tracks).where(eq(schema.tracks.title, "Exit Music")).get()
+            ?.recordingKey,
+          false,
+        ],
+      ].toSorted(),
+    );
+    assert.deepEqual([(await a.sync()).pushed, (await b.sync()).pushed], [0, 0]);
+  });
+
+  test("one kept under a recording key is the Library favorite on a phone with a file of that key", async () => {
+    const service = testSyncService();
+    const a = await phone(service, []);
+    const b = await phone(service);
+    const key = b.db
+      .select({ key: schema.tracks.recordingKey })
+      .from(schema.tracks)
+      .where(eq(schema.tracks.id, b.track("Lucky")))
+      .get()?.key;
+    assert.ok(key != null);
+    const starredAt = a.now();
+    addFavoritesWithoutFile(
+      a.db,
+      [
+        {
+          id: key,
+          song: {
+            source: "unsearched",
+            song: {
+              title: "Lucky",
+              artists: ["Radiohead"],
+              album: "OK Computer",
+              durationMs: 259_000,
+              artworkUrl: null,
+            },
+          },
+        },
+      ],
+      starredAt,
+    );
+    await a.sync();
+    await b.sync();
+
+    assert.deepEqual(withoutFile(b.db), []);
+    assert.deepEqual(
+      listFavorites(b.db).map((row) => [row.title, row.starredAt]),
+      [["Lucky", starredAt]],
+    );
+    assert.equal((await b.sync()).pushed, 0);
+    // a, without the file, keeps it as a favorite without a file.
+    await a.sync();
+    assert.deepEqual(withoutFile(a.db), [{ id: key, title: "Lucky", addedAt: starredAt }]);
   });
 });

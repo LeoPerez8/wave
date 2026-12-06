@@ -39,7 +39,7 @@ export type StreamedEntry =
 export interface StreamedSongMenu {
   readonly title: string;
   readonly entries: readonly StreamedEntry[];
-  /** Starred: a pending favorite, or the Library's song for it starred. */
+  /** Starred: a favorite without a file, or the Library's song for it starred. */
   readonly favorite: boolean;
   /** Now Playing's Download button (Core's `nowPlayingDownload`). */
   readonly download: NowPlayingDownload;

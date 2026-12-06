@@ -3,7 +3,7 @@ import { Database } from "@wave/client";
 import type { TypedReleaseDateFields } from "@wave/core";
 import * as Effect from "effect/Effect";
 import type { BridgeContract } from "../../shared/bridge.ts";
-import type { RELEASE_DATE_CALLS } from "../../shared/releaseDates.ts";
+import { releaseDateToday, type RELEASE_DATE_CALLS } from "../../shared/releaseDates.ts";
 import type { SongTarget } from "../../shared/songActions.ts";
 import { Account } from "../account/accountLayer.ts";
 import { Playback } from "../playback/playback.ts";
@@ -31,13 +31,6 @@ const typedFields = (value: unknown): value is TypedReleaseDateFields => {
   if (typeof value !== "object" || value === null) return false;
   const { year, month, day } = value as TypedReleaseDateFields;
   return [year, month, day].every((field) => typeof field === "string" && field.length <= 8);
-};
-
-const pad = (n: number) => String(n).padStart(2, "0");
-/** The computer's date today, `YYYY-MM-DD`: a date still to come is refused. */
-const today = () => {
-  const now = new Date();
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 };
 
 export const releaseDateHandlers = (validTarget: (value: unknown) => value is SongTarget) => {
@@ -79,7 +72,7 @@ export const releaseDateHandlers = (validTarget: (value: unknown) => value is So
               db,
               yield* songOf(song as SongTarget | string),
               fields,
-              today(),
+              releaseDateToday(),
               Date.now(),
             );
             if (saved.ok) {

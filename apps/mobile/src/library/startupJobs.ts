@@ -14,7 +14,7 @@ import {
   type ScanReconcileInput,
   type DuplicateKind,
   type DuplicateOutcome,
-  type PendingFavorite,
+  type NewFavoriteWithoutFile,
   type ReplacementDuplicate,
   type PlaylistImport,
   type YtAlbumSong,
@@ -87,19 +87,17 @@ export const finishLinkImport = (
   });
 
 /**
- * Liked Songs' stars, then (after the synced stars' downloads) its pending
- * favorites, a 100-row write per turn, then its downloads in one request, in
- * ti's order. False when [current] says the read left the batch meanwhile.
+ * Liked Songs' stars, then its favorites without a file, a 100-row write per turn.
+ * Favoriting never downloads: nothing is queued. False when [current] says the
+ * read left the batch meanwhile.
  */
-export const dispatchLibraryFavorites = async <S extends YtSong>(
-  favorites: YtLibraryFavorites<S>,
+export const dispatchLibraryFavorites = async (
+  favorites: YtLibraryFavorites,
   ports: {
     readonly turn: () => Promise<void>;
     readonly current: () => boolean;
     readonly star: (trackIds: readonly number[]) => Promise<void>;
-    readonly syncedStars: () => void;
-    readonly pend: (favorites: readonly PendingFavorite[]) => Promise<void>;
-    readonly download: (songs: readonly S[]) => void;
+    readonly starWithoutFile: (favorites: readonly NewFavoriteWithoutFile[]) => Promise<void>;
   },
 ): Promise<boolean> => {
   for (const ids of slices(favorites.star)) {
@@ -107,19 +105,10 @@ export const dispatchLibraryFavorites = async <S extends YtSong>(
     if (!ports.current()) return false;
     await ports.star(ids);
   }
-  // A liked song the Library has only as a missing song downloads, as any new star does.
-  ports.syncedStars();
-  // Before any download is queued, so each one's landing finds its pending favorite.
-  for (const pending of slices(favorites.pending)) {
+  for (const withoutFile of slices(favorites.withoutFile)) {
     await ports.turn();
     if (!ports.current()) return false;
-    await ports.pend(pending);
-  }
-  if (favorites.download.length > 0) {
-    await ports.turn();
-    if (!ports.current()) return false;
-    // One request: the download service reads its journal once for the whole list.
-    ports.download(favorites.download);
+    await ports.starWithoutFile(withoutFile);
   }
   return true;
 };

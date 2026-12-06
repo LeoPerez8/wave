@@ -1,17 +1,25 @@
 import { sql, type SQL } from "drizzle-orm";
 import type { LibraryDatabase } from "@wave/client/db/database";
+import { listFavoriteEntries } from "@wave/client/db/favoritesList";
+import type { FavoriteRow } from "@wave/client/db/playHistory";
 import { selectYtArtist } from "@wave/client/db/ytArtists";
 import {
   albumDiscHeads,
   artistPopularSongs,
   artistSongOrder,
   createFindMatcher,
+  defaultSongSort,
+  favoriteSpineKeys,
+  hasFindQuery,
   identityKey,
   joinArtists,
   readPlaylistYtSong,
+  sortFavoriteEntries,
+  sortKey,
   sortPlaylistSongs,
   stepYtArtistSection,
   YT_ARTIST_SECTION_START,
+  type FavoriteEntry,
   type PlaylistSongSort,
   type YtAlbumSong,
   type YtSong,
@@ -26,11 +34,19 @@ import { releaseSongDate, typedReleaseDates } from "./releaseDates.ts";
 import { playlistSongSort, readBrowseSort, songBrowseSpine } from "./browseSort.ts";
 
 export type PlaylistSong = (
-  { readonly trackId: number } | { readonly itemId: number; readonly song: YtAlbumSong }
+  | { readonly trackId: number }
+  | {
+      readonly itemId: number;
+      readonly song: YtAlbumSong;
+      /** In Favorites, the favorite without a file this song is. */
+      readonly favoriteId?: string;
+    }
 ) & {
   /** When the entry joined the playlist, and its place (from 1) in the playlist's own order. */
   readonly addedAt?: number;
   readonly order?: number;
+  /** In Favorites, when the song was starred. */
+  readonly starredAt?: number;
 };
 
 const hasStoredEntries = (db: LibraryDatabase, id: number) =>
@@ -205,6 +221,56 @@ export const playlistSongs = (
     findOf({ kind: "playlist", id, ...(find === undefined ? {} : { find }) }),
   ) ?? (hasStoredEntries(db, id) ? orderedEntries(db, listableEntries(id)) : undefined);
 
+const hasFavoritesWithoutFile = (db: LibraryDatabase) =>
+  db.get(sql`SELECT 1 FROM favorites_without_file WHERE deleted=0 LIMIT 1`) !== undefined;
+
+/**
+ * Favorites with favorites without a file among its songs (docs/spec.md, Favorites without a
+ * file): both kinds in the list's sort (Core's `sortFavoriteEntries`), each with when it was
+ * starred; with [find], only the songs it finds. A favorite without a file lists as a playlist's
+ * YT Music entry, its row id its row negated; one with no video to stream (an unsearched song)
+ * isn't listed, as a playlist's isn't. Undefined when the Library's starred songs are all there
+ * is, which SQLite pages in its own order.
+ */
+const favoriteListing = (db: LibraryDatabase, find?: string) => {
+  if (!hasFavoritesWithoutFile(db)) return undefined;
+  const sort = readBrowseSort(db, "favorites") ?? defaultSongSort("favorites");
+  const finds = find === undefined ? null : createFindMatcher(find);
+  const rows = new Map(
+    db
+      .all<{ row: number; id: string }>(
+        sql`SELECT rowid AS row, favorite_id AS id FROM favorites_without_file WHERE deleted=0`,
+      )
+      .map(({ row, id }) => [id, row]),
+  );
+  const entries: FavoriteEntry<FavoriteRow>[] = [];
+  const songs: PlaylistSong[] = [];
+  for (const entry of sortFavoriteEntries(listFavoriteEntries(db), sort)) {
+    if (entry.source === "library") {
+      const { track } = entry;
+      if (finds !== null && !finds(track)) continue;
+      entries.push(entry);
+      songs.push({ trackId: track.id, starredAt: track.starredAt });
+      continue;
+    }
+    const itemId = rows.get(entry.favoriteId);
+    if (entry.source !== "stream" || itemId === undefined) continue;
+    const { song } = entry;
+    if (finds !== null && !finds({ ...song, artist: joinArtists(song.artists) })) continue;
+    entries.push(entry);
+    songs.push({ itemId, song, favoriteId: entry.favoriteId, starredAt: entry.starredAt });
+  }
+  return { sort, entries, songs };
+};
+
+/**
+ * Favorites' songs as its page shows them, favorites without a file in their places, for
+ * starting playback and its menus; with [find], the ones its Find field finds. Undefined when
+ * `browseTrackIds` gives the same (no favorite without a file).
+ */
+export const favoriteSongs = (db: LibraryDatabase, find?: string): PlaylistSong[] | undefined =>
+  favoriteListing(db, find === undefined || !hasFindQuery(find) ? undefined : find)?.songs;
+
 /**
  * The Playlists list's ids in its chosen order (`sortedPlaylistIds`); with a Find, only the
  * playlists it finds, each in its place.
@@ -267,6 +333,7 @@ const playlistRows = (
         ...found,
         ...(song.addedAt === undefined ? {} : { addedAt: song.addedAt }),
         ...(song.order === undefined ? {} : { order: song.order }),
+        ...(song.starredAt === undefined ? {} : { starredAt: song.starredAt, favorite: true }),
       },
     ];
   });
@@ -293,7 +360,11 @@ export const browseLibrary = (
   let total: number;
   let items: BrowseRow[];
   const arranged =
-    playlist === undefined ? undefined : arrangedEntries(db, playlist, findOf(scope));
+    playlist !== undefined
+      ? arrangedEntries(db, playlist, findOf(scope))
+      : scope.kind === "favorites"
+        ? favoriteSongs(db, findOf(scope))
+        : undefined;
   if (scope.kind === "playlists") {
     // The Playlists list's order is Core's (`sortPlaylists`), not one SQLite has.
     const ids = playlistListIds(db, scope);
@@ -402,6 +473,16 @@ export const browseLetter = (
         ? undefined
         : sql`sort`;
   if (spine === undefined) return null;
+  const favorites = scope.kind === "favorites" ? favoriteListing(db, findOf(scope)) : undefined;
+  if (favorites !== undefined) {
+    const keys = favoriteSpineKeys(favorites.entries, favorites.sort);
+    if (keys === undefined) return null;
+    const wanted = sortKey(letter).slice(0, 1);
+    const at = keys.findIndex((key) =>
+      favorites.sort.descending ? key.slice(0, 1) <= wanted : key.slice(0, 1) >= wanted,
+    );
+    return at === -1 ? 0 : at;
+  }
   const { source, order } = listing(scope, sort);
   const comparison = sort?.descending ? sql`<=` : sql`>=`;
   return (
@@ -443,11 +524,15 @@ export const browseRowIds = (
 
 /**
  * The row ids of a page whose order SQLite can't give (a sorted playlist, an artist's Popular,
- * the Playlists list), as the page shows them: a streamed entry's is its entry id negated.
+ * the Playlists list, Favorites with favorites without a file), as the page shows them: a streamed entry's is its entry id negated.
  * Undefined when the list's own query orders it.
  */
 export const arrangedRowIds = (db: LibraryDatabase, scope: BrowseScope): number[] | undefined => {
   if (scope.kind === "playlists") return playlistListIds(db, scope);
+  if (scope.kind === "favorites")
+    return favoriteSongs(db, findOf(scope))?.map((entry) =>
+      "trackId" in entry ? entry.trackId : -entry.itemId,
+    );
   if (scope.id === undefined) return undefined;
   if (scope.kind === "playlist")
     return arrangedEntries(db, scope.id, findOf(scope))?.map((entry) =>

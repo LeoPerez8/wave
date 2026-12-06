@@ -1,7 +1,8 @@
 import { sharedTextImport, confirmImportReplace } from "@wave/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { OpenLinkResult, CopyLinkResult } from "../../shared/links.ts";
-import { ConfirmDialog, Toast, trapTab } from "./SongActions.tsx";
+import { ConfirmDialog, Toast } from "./SongActions.tsx";
+import { trapTab } from "./trapTab.ts";
 import { language, text } from "./text.ts";
 
 import { COPIED, OPENED } from "./copyLink.ts";

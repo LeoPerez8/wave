@@ -15,7 +15,7 @@ const target: PlayingSongTarget = {
     explicit: false,
   },
 };
-const answer = { track: null, favorite: false, pendingFavorite: false };
+const answer = { track: null, favorite: false, favoriteWithoutFile: false };
 
 test("opening and several consumers acquire no data until settled, then share one answer", async () => {
   let reads = 0;
@@ -53,7 +53,9 @@ test("closing before the scheduled read cancels it; reopening does not publish t
   const lookup = createNowPlayingSongLookup({
     read: async () => {
       reads++;
-      return reads === 1 ? first.promise : { ...answer, favorite: true, pendingFavorite: false };
+      return reads === 1
+        ? first.promise
+        : { ...answer, favorite: true, favoriteWithoutFile: false };
     },
   });
   lookup.update(target, true, true);
@@ -79,7 +81,9 @@ test("a relevant edit during acquisition discards its stale answer and unrelated
   const lookup = createNowPlayingSongLookup({
     read: async () => {
       reads++;
-      return reads === 1 ? first.promise : { ...answer, favorite: true, pendingFavorite: false };
+      return reads === 1
+        ? first.promise
+        : { ...answer, favorite: true, favoriteWithoutFile: false };
     },
   });
   lookup.update(local, true, true);

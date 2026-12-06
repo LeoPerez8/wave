@@ -17,6 +17,7 @@ import {
   ytPrivacyChange,
   ytShareMatch,
   ytShareSong,
+  type FavoriteEntry,
   type PlaylistShareService,
   type SharedPlaylistService,
   type SharedSongs,
@@ -30,7 +31,7 @@ import * as Result from "effect/Result";
 import { Storage } from "expo-sqlite/kv-store";
 
 import { LibraryStore } from "@/library/LibraryStore";
-import { type SongRow, type PlaylistEntryRow } from "@wave/client";
+import { type FavoriteRow, type PlaylistEntryRow } from "@wave/client";
 import { appRuntime } from "@/library/runtime";
 import { settleUnsearchedSong } from "@/library/unsearchedEntries";
 import { currentLocalisation } from "@/localisation/localisation";
@@ -65,7 +66,7 @@ const ytMatches = ytMatchMemory(Storage);
  * downloaded from and the matches remembered for them.
  */
 const ytShareItem = (
-  item: PlaylistEntryRow | { readonly source: "library"; readonly track: SongRow },
+  item: PlaylistEntryRow | FavoriteEntry<FavoriteRow>,
   videoIds: ReadonlyMap<number, string>,
   matches: ReadonlyMap<number, string>,
 ): YtShareItem =>
@@ -246,7 +247,11 @@ export const ytMusicFailureMessage = (error: unknown): string => {
   return error instanceof Error ? error.message : String(error);
 };
 
-/** Favorites use the same stored ids, match memory and Songs search as playlists. */
+/**
+ * Favorites use the same stored ids, match memory and Songs search as
+ * playlists: the Library's starred songs and the favorites without a file
+ * alike (their YT Music songs liked as they are, an unsearched one searched).
+ */
 export const likeFavoritesOnYtMusic = async (
   progress: (done: number, total: number) => void,
 ): Promise<SharedSongs> => {
@@ -254,19 +259,20 @@ export const likeFavoritesOnYtMusic = async (
     // oxlint-disable-next-line react/rules-of-hooks -- Effect service lookup, not a React Hook.
     LibraryStore.use((store) =>
       Effect.gen(function* () {
-        const favorites = yield* store.listFavorites;
-        const videoIds = yield* store.videoIds(favorites.map((track) => track.id));
-        return { favorites, videoIds };
+        const favorites = yield* store.listFavoriteEntries;
+        const tracks = favorites.flatMap((entry) =>
+          entry.source === "library" ? [entry.track.id] : [],
+        );
+        const videoIds = yield* store.videoIds(tracks);
+        return { favorites, tracks, videoIds };
       }),
     ),
   );
-  const matches = await ytMatches.recall(
-    read.favorites.filter((track) => !read.videoIds.has(track.id)).map((track) => track.id),
-  );
+  const matches = await ytMatches.recall(read.tracks.filter((id) => !read.videoIds.has(id)));
   return exportYtFavorites(
-    read.favorites.map((track) => ({
-      starredAt: track.starredAt,
-      song: ytShareSong(ytShareItem({ source: "library", track }, read.videoIds, matches)),
+    read.favorites.map((entry) => ({
+      starredAt: entry.source === "library" ? entry.track.starredAt : entry.starredAt,
+      song: ytShareSong(ytShareItem(entry, read.videoIds, matches)),
     })),
     (song) => searchVideoId(song, false),
     (videoId) => ask((ytMusic) => ytMusic.like(videoId)),

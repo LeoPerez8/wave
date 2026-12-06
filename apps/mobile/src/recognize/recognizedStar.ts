@@ -3,9 +3,9 @@ import type { SongRow } from "@wave/client";
 
 import {
   currentFavoriteIds,
-  currentPendingFavoriteVideos,
+  currentFavoriteWithoutFileVideos,
   useLiveFavoriteIds,
-  useLivePendingFavoriteVideos,
+  useLiveFavoriteWithoutFileVideos,
 } from "@/library/favorites";
 import { starSongs } from "@/library/starSongs";
 import type { NativeYtSong } from "@/native/waveYtMusic";
@@ -31,12 +31,12 @@ export const recognizedSong = (
 
 /**
  * Whether [song] shows starred, following its star: the Library track's, or for a YT Music
- * song its pending favorite or the star of the Library song it is by now (`ytSongStarred`).
+ * song its favorite without a file or the star of the Library song it is by now (`ytSongStarred`).
  */
 export const useRecognizedStarred = (song: RecognizedSong | null): boolean => {
   const streamed = song?.source === "stream";
   const favoriteIds = useLiveFavoriteIds(song !== null);
-  const pending = useLivePendingFavoriteVideos(streamed);
+  const pending = useLiveFavoriteWithoutFileVideos(streamed);
   const find = useLibraryFinder(streamed);
   if (song === null) return false;
   if (song.source === "library") return favoriteIds.has(song.track.id);
@@ -48,7 +48,7 @@ export const currentRecognizedStarred = async (song: RecognizedSong): Promise<bo
   if (song.source === "library") return (await currentFavoriteIds()).has(song.track.id);
   const [favoriteIds, pending, find] = await Promise.all([
     currentFavoriteIds(),
-    currentPendingFavoriteVideos(),
+    currentFavoriteWithoutFileVideos(),
     currentLibraryFinder(),
   ]);
   return ytSongStarred(song.song.videoId, find(song.song), favoriteIds, pending);
@@ -56,7 +56,7 @@ export const currentRecognizedStarred = async (song: RecognizedSong): Promise<bo
 
 /**
  * Stars ([on]) or unstars [song] (`starSongs`): a YT Music song the Library doesn't have
- * becomes a pending favorite and its download joins the queue. Never adds it to Shazam.
+ * becomes a favorite without a file, and nothing downloads. Never adds it to Shazam.
  */
 export const starRecognized = async (
   song: RecognizedSong,

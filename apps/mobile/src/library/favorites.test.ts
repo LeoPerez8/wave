@@ -3,9 +3,10 @@ import { registerHooks } from "node:module";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import * as Effect from "effect/Effect";
-import { normalizeTrack, playingStarSubject } from "@wave/core";
+import { normalizeTrack, playingStarSubject, ytFavoriteWithoutFile } from "@wave/core";
 import { loadLibraryStore, loadWorktreeModule } from "../../bench/fastAgain/store.ts";
 import { closeTestDatabase, openTestDatabase } from "@wave/client/testing";
+import { sql } from "drizzle-orm";
 import type { LibraryStore } from "./LibraryStore.ts";
 
 /**
@@ -85,7 +86,16 @@ const openFavorites = async () => {
       root,
       "apps/mobile/src/library/favorites.ts",
     );
-    return { root, store, LibraryStoreError, track, provide: runtime.provide, favorites, close };
+    return {
+      root,
+      db,
+      store,
+      LibraryStoreError,
+      track,
+      provide: runtime.provide,
+      favorites,
+      close,
+    };
   } catch (error) {
     close();
     throw error;
@@ -109,9 +119,9 @@ test("cold scoped stars follow optimistic gestures and restore the saved star af
         globalReads++;
         return store.favoriteTrackIds;
       }),
-      listPendingFavorites: Effect.suspend(() => {
+      listFavoritesWithoutFile: Effect.suspend(() => {
         globalReads++;
-        return store.listPendingFavorites;
+        return store.listFavoritesWithoutFile;
       }),
       setFavorites: (ids, on) =>
         Effect.promise(() => gate).pipe(
@@ -122,7 +132,7 @@ test("cold scoped stars follow optimistic gestures and restore the saved star af
           ),
         ),
     });
-    const saved = { favorite: true, pendingFavorite: false };
+    const saved = { favorite: true, favoriteWithoutFile: false };
     favorites.rememberSongFavorite(track.id, saved.favorite);
     const unstar = favorites.setFavorites([track.id], false);
     assert.equal(favorites.scopedSongStarredNow(track.id, null, saved), false);
@@ -143,19 +153,27 @@ test("cold scoped stars follow optimistic gestures and restore the saved star af
       false,
     );
 
-    const song = { videoId: "pending", title: "Absent", artists: ["Artist"], durationMs: 180000 };
-    const pendingSaved = { favorite: false, pendingFavorite: true };
-    Effect.runSync(store.addPendingFavorites([song]));
-    const pending = favorites.setPendingFavorites([song], false);
+    const song = {
+      videoId: "pending",
+      title: "Absent",
+      artists: ["Artist"],
+      album: null,
+      durationMs: 180000,
+      artworkUrl: null,
+      explicit: false,
+    };
+    const pendingSaved = { favorite: false, favoriteWithoutFile: true };
+    Effect.runSync(store.addFavoritesWithoutFile([ytFavoriteWithoutFile(song)]));
+    const pending = favorites.setFavoritesWithoutFile([ytFavoriteWithoutFile(song)], false);
     assert.equal(favorites.scopedSongStarredNow(null, song.videoId, pendingSaved), false);
     await pending;
     assert.equal(
       Effect.runSync(
         store.nowPlayingSong({
           trackId: "yt:pending",
-          song: { ...song, album: null, artworkUrl: null, explicit: false },
+          song,
         }),
-      ).pendingFavorite,
+      ).favoriteWithoutFile,
       false,
     );
     assert.equal(globalReads, 0);
@@ -181,7 +199,7 @@ test("cold scoped stars follow optimistic gestures and restore the saved star af
     assert.deepEqual([...dislikes.dislikedSongsNow()], []);
     assert.deepEqual(undisliked, [String(track.id)]);
     assert.deepEqual(Effect.runSync(store.listDislikes), []);
-    assert.equal(favorites.isFavorite(track.id), true);
+    assert.equal(favorites.favoriteIdsNow().has(track.id), true);
   } finally {
     close();
   }
@@ -195,7 +213,7 @@ test("Now Playing's star is on for a favorite Library song before the song is re
     // The notification's star reads the stars into memory as the app starts.
     const loaded = new Promise<void>((resolve) => {
       const stop = favorites.subscribeSongStars(() => {
-        if (!favorites.isFavorite(track.id)) return;
+        if (!favorites.favoriteIdsNow().has(track.id)) return;
         stop();
         resolve();
       });
@@ -207,6 +225,28 @@ test("Now Playing's star is on for a favorite Library song before the song is re
     assert.equal(favorites.scopedSongStarredNow(first.track, first.video, first.saved), true);
     await favorites.setFavorites([track.id], false);
     assert.equal(favorites.scopedSongStarredNow(first.track, first.video, first.saved), false);
+  } finally {
+    close();
+  }
+});
+
+test("a deleted favorite stays starred, as a favorite without a file of its video", async () => {
+  const { db, store, track, provide, favorites, close } = await openFavorites();
+  try {
+    db.run(sql`UPDATE tracks SET video_id = 'one-video' WHERE id = ${track.id}`);
+    provide(store);
+    await favorites.setFavorites([track.id], true);
+    await favorites.loadStars();
+
+    Effect.runSync(store.removeSongs([track.id]));
+    await favorites.starsLeftLibrary([track.id]);
+
+    assert.equal(favorites.favoriteIdsNow().has(track.id), false);
+    assert.equal(favorites.ytSongStarredNow("one-video", null), true);
+    assert.deepEqual(
+      Effect.runSync(store.listFavoritesWithoutFile).map((favorite) => favorite.song.song.title),
+      ["One"],
+    );
   } finally {
     close();
   }

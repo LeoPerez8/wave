@@ -8,7 +8,6 @@ import {
   playlistSongSortLabelFor,
   songSortHasSpine,
   songSortLabelFor,
-  streamedCoverUrls,
   type AppLanguage,
   type DiscHead,
   type PlaylistSongSort,
@@ -39,6 +38,7 @@ import { tableColumns } from "../../shared/tableColumns.ts";
 import { useTableSelection, type TableSelectionProps } from "./useTableSelection.ts";
 import { TableSortHeader } from "./TableSortHeader.tsx";
 import { findNoMatchFor } from "./FindField.tsx";
+import { largestCover } from "./largestCover.ts";
 import { rowDrag } from "./SongActions.tsx";
 import { songDragProps } from "./songDrag.ts";
 import type { SongTarget } from "../../shared/songActions.ts";
@@ -62,14 +62,6 @@ const rowDate = (date: number | undefined) => {
 /** A song's or a list's length, "3:07" or "36:43:09": Core's, as the phone's. */
 export const time = formatDuration;
 const images = new Map<string, Promise<string | null>>();
-/** A streamed cover at the largest size YouTube has (Core's `streamedCoverUrls`), else [url] itself. */
-export const largestCover = async (url: string): Promise<string | null> => {
-  for (const asked of [...streamedCoverUrls(url), url]) {
-    const image = await window.wave.yt.artwork(asked).catch(() => null);
-    if (image !== null) return image;
-  }
-  return null;
-};
 /**
  * A Library cover by its hash, a YouTube Music cover by its address (`url`), or a playlist's own
  * image ([playlist] with its [image] key, which changes whenever the image does). A [full] cover

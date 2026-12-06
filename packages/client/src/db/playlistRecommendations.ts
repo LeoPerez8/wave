@@ -1,8 +1,9 @@
 import { and, eq, or, sql, type SQL } from "drizzle-orm";
 import { matchingSongWhere } from "./matchingSong.ts";
-import { selectPendingFavorites } from "./pendingFavorites.ts";
+import { selectFavoritesWithoutFile } from "./favoritesWithoutFile.ts";
 /** The editable playlist's recommendation inputs, read through the Library store. */
 import {
+  favoriteWithoutFileVideo,
   playlistRecordingMatch,
   type PlaylistRecommendationTrack,
   type PlaylistRecommendationSlot,
@@ -139,7 +140,9 @@ const selectPlaylistRecommendationTracks = (
 
 export const selectPlaylistRecommendationInput = (db: LibraryDatabase, playlistId: number) => {
   const tracks = selectPlaylistRecommendationTracks(db, playlistId);
-  const favoriteVideos = new Set(selectPendingFavorites(db).map((song) => song.videoId));
+  const favoriteVideos = new Set(
+    selectFavoritesWithoutFile(db).flatMap((favorite) => favoriteWithoutFileVideo(favorite) ?? []),
+  );
   const feedback = db
     .select({
       track: schema.playlistRecommendationFeedback.track,

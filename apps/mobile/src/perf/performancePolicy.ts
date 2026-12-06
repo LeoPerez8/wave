@@ -341,6 +341,12 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
       "ytmusic/libraryFinder.ts#useLoadedLibraryFinder",
     ],
   },
+  "playback/ActionsMenu.tsx#useFavoritesDownloadEntries": {
+    howOften: FOLLOWED_FINDER,
+    reason:
+      "Visible Favorites entry menu checks which favorites without a file the Library already has; created for a user action.",
+    capabilities: ["ytmusic/libraryFinder.ts#useLoadedInLibrary"],
+  },
   "playback/itemActions.ts#useStreamedSongFinder": {
     howOften: FOLLOWED_FINDER,
     reason: "A visible selection/menu resolves streamed items for user actions.",
@@ -614,6 +620,12 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
       "Visible online lists and their download buttons resolve local files between frames, once per list read; they are not the hidden Now Playing subtree.",
     capabilities: ["ytmusic/libraryFinder.ts#useInLibraryBetweenFrames"],
   },
+  "ytmusic/YtSongList.tsx#useFavoritesDownloadButton": {
+    howOften: FOLLOWED_FINDER,
+    reason:
+      "Favorites' download button resolves its favorites without a file between frames, once per list read, as a playlist's does.",
+    capabilities: ["ytmusic/libraryFinder.ts#useInLibraryBetweenFrames"],
+  },
   "ytmusic/YtSongList.tsx#YtSongListPage": {
     howOften: FOLLOWED_FINDER,
     reason:
@@ -698,11 +710,6 @@ export const OPENING_REQUESTS: Record<string, Exception> = {
     kind: "gesture",
     reason: "Try Again for unavailable playlist entries searches only after its button is pressed.",
   },
-  "library/starSongs.ts#starSongs": {
-    kind: "gesture",
-    reason:
-      "A Favorite/Unfavorite press may queue the starred download; merely displaying the star reads state only.",
-  },
   "ytmusic/YtDownloads.ts#runYtDownloadAction": {
     kind: "gesture",
     reason:
@@ -712,6 +719,11 @@ export const OPENING_REQUESTS: Record<string, Exception> = {
     kind: "gesture",
     reason:
       "The playlist Download/Retry/Cancel button invokes this action after a press, not while its page mounts.",
+  },
+  "ytmusic/YtDownloads.ts#runFavoritesDownloadAction": {
+    kind: "gesture",
+    reason:
+      "The Favorites Download/Retry/Cancel button and menu entries invoke this action after a press, not while the screen mounts.",
   },
   "ytmusic/DownloadGroupControls.tsx#cancelDownloadGroup": {
     kind: "gesture",
@@ -880,6 +892,7 @@ export const TASTE_SOURCE_SEEDS = [
   "tasteArtistsPage",
   "tastePlaysPage",
   "tasteFavoritesPage",
+  "tasteFavoritesWithoutFile",
   "tasteDownloadsPage",
   "tasteRevision",
 ].map((name) => `library/LibraryStore.ts#${name}`);
@@ -894,10 +907,11 @@ export const TASTE_SOURCES: Record<string, Exception> = {
   },
   "playback/tasteDerivation.ts#readTasteHistory": {
     reason:
-      "Shared background taste walks chronological plays and raw favorite/download cursors, including empty decoded pages, at most 128 rows per turn. Covered by tasteDerivation.test.ts and db/mixInputs.test.ts.",
+      "Shared background taste walks chronological plays and raw favorite/download cursors, including empty decoded pages, at most 128 rows per turn; the favorites without a file, bounded by the account's favorites limit, are one read on their own turn. Covered by tasteDerivation.test.ts and db/mixInputs.test.ts.",
     capabilities: [
       "library/LibraryStore.ts#tastePlaysPage",
       "library/LibraryStore.ts#tasteFavoritesPage",
+      "library/LibraryStore.ts#tasteFavoritesWithoutFile",
       "library/LibraryStore.ts#tasteDownloadsPage",
     ],
   },
@@ -975,8 +989,8 @@ export const WHOLE_SET_HOOKS = [
   ...[
     "useFavoriteIds",
     "useLiveFavoriteIds",
-    "usePendingFavoriteVideos",
-    "useLivePendingFavoriteVideos",
+    "useFavoriteWithoutFileVideos",
+    "useLiveFavoriteWithoutFileVideos",
   ].map((name) => `library/favorites.ts#${name}`),
   ...["useSongListDownloads", "useMissingSongDownloadStatuses", "useFailedDownloads"].map(
     (name) => `ytmusic/YtDownloads.ts#${name}`,
@@ -1316,8 +1330,8 @@ export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
   "library/favorites.ts#knownStars": {
     bound: "a boolean per song starred or unstarred this run, at most the Library's songs",
   },
-  "library/favorites.ts#knownPending": {
-    bound: "a boolean per pending song starred this run, at most the songs touched",
+  "library/favorites.ts#knownWithoutFile": {
+    bound: "a boolean per song starred without a file this run, at most the songs touched",
   },
   "library/follows.ts#artists": {
     bound: "a store of one follow row per artist page opened this run, tiny each",

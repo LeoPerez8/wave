@@ -8,7 +8,7 @@ import { loadStars, starsReadNow } from "./favorites";
  */
 export const songStatesRead = (): boolean => starsReadNow() && dislikesReadNow();
 
-/** Reads the stars, the pending favorites and the dislikes a song's menu plans from. */
+/** Reads the stars, the favorites without a file and the dislikes a song's menu plans from. */
 export const readSongStates = (): Promise<void> =>
   // One that fails to read plans as none: the menu still opens.
   Promise.all([loadStars(), loadDislikes()]).then(

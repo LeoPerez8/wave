@@ -40,7 +40,7 @@ test("early actions share the captured song: a missing entry downloads into its 
     star: (captured, answer, on) => {
       stars.push([captured.trackId, answer.track?.id, on]);
     },
-    starred: (_target, answer) => answer.favorite || answer.pendingFavorite,
+    starred: (_target, answer) => answer.favorite || answer.favoriteWithoutFile,
     dislike: async () => {},
   });
   lookup.update(target, true, false);
@@ -53,7 +53,7 @@ test("early actions share the captured song: a missing entry downloads into its 
     true,
     false,
   );
-  finish({ track: missing, favorite: true, pendingFavorite: false });
+  finish({ track: missing, favorite: true, favoriteWithoutFile: false });
   assert.deepEqual(await playlist, [{ source: "library", trackId: 7 }]);
   await Promise.all([download, star]);
   assert.equal(reads, 1);
@@ -63,7 +63,7 @@ test("early actions share the captured song: a missing entry downloads into its 
 
 test("rapid early toggles stay ordered and a separate artwork double tap only adds a star", async () => {
   const lookup = createNowPlayingSongLookup({
-    read: async () => ({ track: null, favorite: false, pendingFavorite: true }),
+    read: async () => ({ track: null, favorite: false, favoriteWithoutFile: true }),
   });
   lookup.update(target, true, false);
   let starred = true;
@@ -88,7 +88,7 @@ test("a downloaded song asks to be deleted, and an absent streamed one downloads
     read: async (captured) => ({
       track: captured.trackId === target.trackId ? file : null,
       favorite: false,
-      pendingFavorite: false,
+      favoriteWithoutFile: false,
     }),
   });
   const downloads: unknown[] = [];
@@ -120,7 +120,7 @@ test("Delete acts only on the captured song when it still has a file", async () 
   const file = { ...missing, path: "/Music/one.m4a" };
   let track: SongRow | null = file;
   const lookup = createNowPlayingSongLookup({
-    read: async () => ({ track, favorite: false, pendingFavorite: false }),
+    read: async () => ({ track, favorite: false, favoriteWithoutFile: false }),
   });
   const downloads: unknown[] = [];
   const deletions: unknown[] = [];
@@ -144,7 +144,7 @@ test("Delete acts only on the captured song when it still has a file", async () 
 
 test("Dislike acts on the captured song, as the Library's when the Library has it, and settles once it is saved", async () => {
   const lookup = createNowPlayingSongLookup({
-    read: async () => ({ track: missing, favorite: false, pendingFavorite: false }),
+    read: async () => ({ track: missing, favorite: false, favoriteWithoutFile: false }),
   });
   const dislikes: unknown[] = [];
   let saved!: () => void;
@@ -180,7 +180,7 @@ test("Dislike acts on the captured song, as the Library's when the Library has i
 
 test("an entry with no song to dislike by, neither the Library's nor a video, is left alone", async () => {
   const lookup = createNowPlayingSongLookup({
-    read: async () => ({ track: null, favorite: false, pendingFavorite: false }),
+    read: async () => ({ track: null, favorite: false, favoriteWithoutFile: false }),
   });
   let dislikes = 0;
   const actions = createNowPlayingSongActions(lookup, {

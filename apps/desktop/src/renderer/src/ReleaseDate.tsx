@@ -5,22 +5,15 @@
  */
 import { formatReleaseDate, readTypedReleaseDate, type TypedReleaseDateFields } from "@wave/core";
 import { useEffect, useRef, useState } from "react";
-import type { ReleaseDateView } from "../../shared/releaseDates.ts";
+import { releaseDateToday, type ReleaseDateView } from "../../shared/releaseDates.ts";
 import type { SongTarget } from "../../shared/songActions.ts";
-import { trapTab } from "./SongActions.tsx";
+import { trapTab } from "./trapTab.ts";
 import { language, text } from "./text.ts";
 import "./playlists.css";
 import "./releaseDate.css";
 
 /** A Library song's one-song target, or a streamed song's video id. */
 export type ReleaseDateSong = SongTarget | string;
-
-const pad = (n: number) => String(n).padStart(2, "0");
-/** The computer's date today, `YYYY-MM-DD`. */
-const today = () => {
-  const now = new Date();
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-};
 
 /** The fields filled with [date] (`1985`, `1985-06` or `1985-06-21`), else empty. */
 const fieldsOf = (date: string | null): TypedReleaseDateFields => {
@@ -66,7 +59,7 @@ export function ReleaseDateDialog({
     };
   }, [song]);
   const playlists = text.playlists;
-  const read = readTypedReleaseDate(fields, today());
+  const read = readTypedReleaseDate(fields, releaseDateToday());
   const keep = (typed: TypedReleaseDateFields | null) => {
     void window.wave.releaseDates
       .save(song, typed)

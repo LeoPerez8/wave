@@ -26,7 +26,7 @@ import {
   type CreditSplits,
 } from "./credits.ts";
 import type { LibraryDatabase } from "./database.ts";
-import { settlePendingFavorites } from "./pendingFavorites.ts";
+import { settleFavoritesWithoutFile } from "./favoritesWithoutFile.ts";
 import { linkPlaylistEntries } from "./playlists.ts";
 import * as schema from "./schema.ts";
 import { leaveKeys, selectJoinedAccount } from "./syncRows.ts";
@@ -321,9 +321,9 @@ const selectKeysByPath = (
  * with the store's [splits]. Playlists' YT Music entries that the saved
  * tracks positively are become those tracks (`linkPlaylistEntries`), so a
  * download brings them in; a scan passes [linkEntries] false and links once
- * against the whole Library when it ends. The saved tracks that are pending
- * favorites (a liked song Also add to Favorites couldn't star yet) get their
- * star, and those favorites are settled (`settlePendingFavorites`): what's
+ * against the whole Library when it ends. The saved tracks that are
+ * favorites without a file take their star, with its date, and those rows
+ * become tombstones, in the same write (`settleFavoritesWithoutFile`): what's
  * returned as [SavedBatch.starred].
  */
 export const saveBatch = (
@@ -461,7 +461,7 @@ export const saveBatch = (
     );
     // A song a playlist streamed from YT Music becomes this Library song there.
     if (linkEntries) linkPlaylistEntries(tx, now, [...trackIds.values()]);
-    const starred = settlePendingFavorites(
+    const starred = settleFavoritesWithoutFile(
       tx,
       tracks.map((track) => ({
         id: requireId(trackIds, track.path, "track"),
@@ -469,6 +469,7 @@ export const saveBatch = (
         artist: track.artist,
         durationMs: track.durationMs,
         videoId: track.videoId ?? null,
+        recordingKey: keys.get(track.path) ?? null,
       })),
       now,
     );
@@ -478,7 +479,7 @@ export const saveBatch = (
 
 /** What a saved batch did besides saving its tracks. */
 export interface SavedBatch {
-  /** The saved tracks starred as pending favorites (`settlePendingFavorites`). */
+  /** The saved tracks that took the star of a favorite without a file (`settleFavoritesWithoutFile`). */
   readonly starred: readonly number[];
   /** The saved tracks' ids, in the batch's order (a download's landing names them). */
   readonly trackIds: readonly number[];

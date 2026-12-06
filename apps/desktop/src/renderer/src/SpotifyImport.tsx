@@ -13,7 +13,7 @@ import {
 } from "@wave/core";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { MissingImportSongs, SpotifyImportResult } from "../../shared/spotifyImport.ts";
-import { trapTab } from "./SongActions.tsx";
+import { trapTab } from "./trapTab.ts";
 import { text } from "./text.ts";
 
 type State =

@@ -1040,9 +1040,16 @@ export {
 } from "./overlayOrigin.ts";
 export type { HighlightInput, NewCardInput, OriginCard, VeilRing } from "./overlayOrigin.ts";
 export { confirmSongDeletion, confirmSongRemoval, songDeletionFailure } from "./songDeletion.ts";
-export type { SongDeleteFailure, SongDeleteFailureReason } from "./songDeletion.ts";
-export { leavingSongEntry, songsLeaving } from "./songsLeaving.ts";
-export type { LeavingSong, LeavingTrack, SongsLeaving } from "./songsLeaving.ts";
+export type { SongDeleteFailure, SongDeleteFailureReason, SongsStay } from "./songDeletion.ts";
+export { keptStars, leavingSongEntry, songsLeaving } from "./songsLeaving.ts";
+export type {
+  KeptFavorite,
+  KeptStars,
+  LeavingSong,
+  LeavingStar,
+  LeavingTrack,
+  SongsLeaving,
+} from "./songsLeaving.ts";
 export { artistArtwork, artistInitial } from "./artistImage.ts";
 export type { ArtistAlbumLink } from "./artistImage.ts";
 export { isRecent, RECENT_WINDOW_DAYS, recentWindowStart } from "./recentWindow.ts";
@@ -1676,6 +1683,17 @@ export type {
   YtSongsDownloadAction,
   YtSongsDownloadRequest,
 } from "./ytSongsDownload.ts";
+export {
+  FAVORITES_ORIGIN,
+  favoritesDownload,
+  favoritesDownloadButton,
+  favoritesMenuDownloads,
+} from "./favoritesDownload.ts";
+export type {
+  FavoritesDownload,
+  FavoritesDownloadEntry,
+  FavoritesDownloadInput,
+} from "./favoritesDownload.ts";
 export {
   failedDownloadCount,
   failedDownloadRows,
@@ -2581,8 +2599,26 @@ export type {
   SpotifyTrackState,
 } from "./songLinks.ts";
 export type { YtLibraryFavorites } from "./ytLibraryBatch.ts";
-export { pendingFavorite, settlePendingFavorites } from "./pendingFavorites.ts";
-export type { EnteringSong, PendingFavorite, SettledFavorites } from "./pendingFavorites.ts";
+export {
+  favoriteWithoutFileVideo,
+  settleFavoritesWithoutFile,
+  ytFavoriteWithoutFile,
+} from "./favoritesWithoutFile.ts";
+export type {
+  EnteringSong,
+  FavoriteWithoutFile,
+  FavoriteWithoutFileSong,
+  NewFavoriteWithoutFile,
+  SettledFavorites,
+  SettledStar,
+} from "./favoritesWithoutFile.ts";
+export {
+  favoriteEntries,
+  favoriteEntryKey,
+  favoriteSpineKeys,
+  sortFavoriteEntries,
+} from "./favoritesList.ts";
+export type { FavoriteEntry, FavoriteWithoutFileEntry, StarredSong } from "./favoritesList.ts";
 export { applyJournalChanges } from "./journalChanges.ts";
 export type { JournalChanges } from "./journalChanges.ts";
 export { PLAY_ACTION_LABELS, menuLayout } from "./menuLayout.ts";
@@ -2621,19 +2657,7 @@ export type {
   NonDLyricsState,
   SavedLyrics,
 } from "./onlineLyrics.ts";
-export {
-  FAVORITES_DOWNLOAD_ORIGIN,
-  STAR_ASKED_SETTING,
-  SYNCED_STARS_SETTING,
-  readStarDownloads,
-  starredDownload,
-  unstarredDownload,
-  writeStarDownloads,
-  syncedStarDownloads,
-  readSyncedStars,
-  writeSyncedStars,
-} from "./starDownloads.ts";
-export type { StarredDownload, UnstarredDownload } from "./starDownloads.ts";
+export { STAR_ASKED_SETTING, SYNCED_STARS_SETTING } from "./starDownloads.ts";
 export { pickWeighted, playsWeight } from "./weightedPick.ts";
 export { drawSeedSongs, SEED_SONG_DRAW } from "./seedSongDraw.ts";
 export type { SeedSong } from "./seedSongDraw.ts";
@@ -2745,7 +2769,6 @@ export type {
 } from "./qualityReplacement.ts";
 export { libraryLyrics, libraryLyricsSong } from "./libraryLyrics.ts";
 export type { LibraryLyrics, LibraryLyricsState, LibraryLyricsTrack } from "./libraryLyrics.ts";
-export type { SyncedStarDownloads } from "./starDownloads.ts";
 export {
   mixesShown,
   mixRefreshAvoid,
@@ -2765,8 +2788,7 @@ export type {
   StreamedPlays,
   StreamedSong,
 } from "./mixKnownSongs.ts";
-export { starAskedAfter, starredHere, ytSongStarred } from "./starDownloads.ts";
-export type { StarAskedChange } from "./starDownloads.ts";
+export { starOnlyDownloadsToCancel, ytSongStarred } from "./starDownloads.ts";
 export type { LyricsToSave } from "./onlineLyrics.ts";
 export { playingSongCard } from "./playingSongCard.ts";
 export type {
