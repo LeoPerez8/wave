@@ -994,7 +994,9 @@ describe("review fixes for Search's pills (#1812)", () => {
       groups: [{ kind: "song", items: [hello], total: 1 }],
     };
     const kept = { id: 5, title: "Hello", artist: "Lionel Richie" } as SongRow;
-    const placed = [{ source: "library" as const, track: kept }];
+    const placed = [
+      { source: "library" as const, song: streamed("kept", "Hello", "Lionel Richie"), track: kept },
+    ];
     assert.deepEqual([...lyricsSkipIds(found, placed, [])].sort(), [1, 5]);
     // With only Lyrics on, Songs isn't shown: "Hello" must stay among the lyric hits.
     assert.deepEqual([...lyricsSkipIds(found, placed, ["lyrics"])], []);

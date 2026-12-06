@@ -5,7 +5,7 @@ import {
   isAskedVersion,
   isLyricPhraseQuery,
   joinArtists,
-  libraryFinder,
+  recordingMatches,
   namedTopSource,
   searchKindOrder,
   searchSongParts,
@@ -285,8 +285,8 @@ const topNamedBy = (
 ): "library" | "yt" | null => {
   const top = results.top?.kind === "song" ? results.top.song : null;
   const namedInLibrary = yt?.namedInLibrary ?? null;
-  // The Library's copy of it on top (`libraryFinder`, as YT Music's song was found there).
-  if (top !== null && namedInLibrary !== null && libraryFinder([top])(namedInLibrary) !== null)
+  // The Library's copy of it on top (`recordingMatches`, as the Library's finder found it).
+  if (top !== null && namedInLibrary !== null && recordingMatches(top, namedInLibrary))
     return "library";
   const ytTop = yt?.top?.kind === "song" ? yt.top.song : null;
   const source = namedTopSource(query, top === null ? null : namedLibrarySong(top), ytTop);
