@@ -14,6 +14,7 @@ import * as ManagedRuntime from "effect/ManagedRuntime";
 
 import type { PlaylistSuggestionsView } from "../../shared/playlistSuggestions.ts";
 import { libraryLayer } from "../database.ts";
+import { migratedLibraryFile } from "../testLibrary.ts";
 import { createPlaylistSuggestions, type PlaylistSuggestionsDeps } from "./playlistSuggestions.ts";
 import type { YtRadioRead } from "./ytPages.ts";
 
@@ -45,7 +46,7 @@ const setUp = async (
   }) => Promise<void>,
 ) => {
   const folder = mkdtempSync(join(tmpdir(), "wave-suggestions-"));
-  const runtime = ManagedRuntime.make(libraryLayer(join(folder, "wave.db")));
+  const runtime = ManagedRuntime.make(libraryLayer(await migratedLibraryFile(folder)));
   try {
     const db = (await runtime.runPromise(
       Effect.gen(function* () {

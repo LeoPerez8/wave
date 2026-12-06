@@ -11,6 +11,7 @@ import type { LibraryDatabase } from "@wave/client/db/database";
 import * as Effect from "effect/Effect";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import { libraryLayer } from "../database.ts";
+import { migratedLibraryFile } from "../testLibrary.ts";
 import { browseLibrary, browseLetter, browseRowIds } from "./browse.ts";
 import {
   movePlaylistInList,
@@ -24,7 +25,7 @@ const DAY = 86_400_000;
 /** A Library in a real SQLite file, as main opens it. */
 const withLibrary = async (run: (db: LibraryDatabase) => void | Promise<void>) => {
   const folder = mkdtempSync(join(tmpdir(), "wave-playlist-list-"));
-  const runtime = ManagedRuntime.make(libraryLayer(join(folder, "wave.db")));
+  const runtime = ManagedRuntime.make(libraryLayer(await migratedLibraryFile(folder)));
   try {
     const db = (await runtime.runPromise(
       Effect.gen(function* () {

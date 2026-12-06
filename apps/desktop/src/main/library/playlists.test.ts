@@ -12,6 +12,7 @@ import { sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import { libraryLayer } from "../database.ts";
+import { migratedLibraryFile } from "../testLibrary.ts";
 import { browseLibrary } from "./browse.ts";
 import { togglePlaylistSort } from "./browseSort.ts";
 import { createPlaylists, type PlaylistImageCodec } from "./playlists.ts";
@@ -44,7 +45,7 @@ const setUp = async (
   platform = "win32",
 ) => {
   const folder = mkdtempSync(join(tmpdir(), "wave-playlists-"));
-  const runtime = ManagedRuntime.make(libraryLayer(join(folder, "wave.db")));
+  const runtime = ManagedRuntime.make(libraryLayer(await migratedLibraryFile(folder)));
   try {
     const db = (await runtime.runPromise(
       Effect.gen(function* () {

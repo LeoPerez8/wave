@@ -7,6 +7,7 @@ import { Database } from "@wave/client";
 import { addTrack, type TestDatabase } from "@wave/client/testing";
 import * as Effect from "effect/Effect";
 import { libraryLayer } from "../database.ts";
+import { migratedLibraryFile } from "../testLibrary.ts";
 import { createPlaylist, renamePlaylist } from "@wave/client/db/playlists";
 import { keepLyricsSearchText } from "@wave/client/db/lyricsSearchIndex";
 import { sql } from "drizzle-orm";
@@ -19,7 +20,7 @@ const inLibrary = async (use: (db: TestDatabase) => void): Promise<void> => {
     await Effect.runPromise(
       Effect.gen(function* () {
         use((yield* Database) as unknown as TestDatabase);
-      }).pipe(Effect.provide(libraryLayer(join(folder, "wave.db")))),
+      }).pipe(Effect.provide(libraryLayer(await migratedLibraryFile(folder)))),
     );
   } finally {
     rmSync(folder, { recursive: true, force: true });
