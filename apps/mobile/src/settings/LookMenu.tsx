@@ -27,7 +27,7 @@ import {
   saveCopyFlow,
   updateFlow,
 } from "./lookActions";
-import { currentLookPreview, lookMenu, useLookMenu } from "./looks";
+import { lookMenu, useLookMenu } from "./looks";
 import { LookScreen } from "./LookScreen";
 import { waveAccountAvailable } from "./waveAccount";
 
@@ -128,7 +128,7 @@ function YourLookMenuCard({
   const run = (action: LookMenuAction): void => {
     switch (action) {
       case "apply":
-        void applyFlow(look, currentLookPreview());
+        void applyFlow(look, null);
         return;
       case "update":
         updateFlow(look);
@@ -186,7 +186,7 @@ function CommunityLookMenuCard({
   const { strings } = useLocalisation();
   const menu = communityLookMenu(look.name, author, strings);
   const run = (action: LookMenuAction): void => {
-    if (action === "apply") void applyFlow(look, currentLookPreview());
+    if (action === "apply") void applyFlow(look, author);
     else if (action === "saveCopy") saveCopyFlow(look);
   };
   return (

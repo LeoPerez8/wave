@@ -15,11 +15,12 @@ type Phone = {
 const phone: Phone = { stored: new Map(), appState: [], syncWrites: 0 };
 Object.assign(globalThis, { __persistedSettingTest: phone });
 
-const [{ onBeforeSyncedSettingChange, persistedSetting, previewSyncedSetting }] = await loadWithStubs<
-  [typeof import("./persistedSetting.ts")]
->([import.meta.resolve("./persistedSetting.ts")], {
-  "expo-sqlite/kv-store": stubModule(
-    `const phone = globalThis.__persistedSettingTest;
+const [{ onBeforeSyncedSettingChange, persistedSetting, previewSyncedSetting }] =
+  await loadWithStubs<[typeof import("./persistedSetting.ts")]>(
+    [import.meta.resolve("./persistedSetting.ts")],
+    {
+      "expo-sqlite/kv-store": stubModule(
+        `const phone = globalThis.__persistedSettingTest;
        export const Storage = {
          getItemSync: key => phone.stored.get(key) ?? null,
          setItemSync: (key, value) => { phone.syncWrites++; phone.stored.set(key, value); },
@@ -27,17 +28,18 @@ const [{ onBeforeSyncedSettingChange, persistedSetting, previewSyncedSetting }] 
          setItem: async (key, value) => { phone.stored.set(key, value); },
          removeItem: async key => { phone.stored.delete(key); },
        };`,
-  ),
-  "react-native": stubModule(
-    `const phone = globalThis.__persistedSettingTest;
+      ),
+      "react-native": stubModule(
+        `const phone = globalThis.__persistedSettingTest;
        export const AppState = {
          addEventListener: (_event, listener) => {
            phone.appState.push(listener);
            return { remove: () => {} };
          },
        };`,
-  ),
-});
+      ),
+    },
+  );
 
 const leaveWave = () => {
   for (const listener of phone.appState) listener("background");

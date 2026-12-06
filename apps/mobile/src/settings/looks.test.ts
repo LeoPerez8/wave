@@ -641,3 +641,31 @@ test("TalkBack hears a preview start and a swap", async () => {
   looks.previewLook({ ...look, id: "other", name: "Day" });
   assert.deepEqual(heard, ["Previewing Night", "Previewing Day"]);
 });
+
+test("Apply from a community Look's menu shows its author while the icon prompt asks, and TalkBack hears no preview", async () => {
+  const { looks, look } = await savedTunedLook({ "settings.launcherIcon": "teal_ember" });
+  const heard: string[] = [];
+  looks.onLookPreviewAnnounced((text) => heard.push(text));
+  let during = null as ReturnType<typeof looks.currentLookPreview>;
+  await looks.applyLookFromMenu(look, "Rafa", async () => {
+    during = looks.currentLookPreview();
+    return "dismiss";
+  });
+  assert.equal(during?.author, "Rafa");
+  assert.equal(looks.currentLookPreview(), null, "dismissed with nothing previewed before");
+  assert.deepEqual(heard, []);
+});
+
+test("a dismissed Apply from a menu shows again the earlier preview, with its author and origin, unheard", async () => {
+  const { looks, look } = await savedTunedLook({ "settings.launcherIcon": "teal_ember" });
+  const other = { ...look, id: "other", name: "Day" };
+  looks.previewLook(other, { author: "Rafa", origin: "community" });
+  const heard: string[] = [];
+  looks.onLookPreviewAnnounced((text) => heard.push(text));
+  await looks.applyLookFromMenu(look, null, async () => "dismiss");
+  const shown = looks.currentLookPreview();
+  assert.equal(shown?.look.id, "other");
+  assert.equal(shown?.author, "Rafa");
+  assert.equal(shown?.origin, "community");
+  assert.deepEqual(heard, []);
+});
