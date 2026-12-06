@@ -142,7 +142,16 @@ export function OverlayHost({
       >
         {children}
       </View>
-      {floating}
+      {floating === null ? null : (
+        // Hidden from a screen reader with the screens while a card is open.
+        <View
+          pointerEvents="box-none"
+          style={StyleSheet.absoluteFill}
+          importantForAccessibility={open && screenReader ? "no-hide-descendants" : "auto"}
+        >
+          {floating}
+        </View>
+      )}
       {/* One list, so a prepared card keeps its mount (and its rendered content) as it opens. */}
       {[...entries, ...(prepared === null ? [] : [prepared])].map((entry) => (
         <OverlayCard

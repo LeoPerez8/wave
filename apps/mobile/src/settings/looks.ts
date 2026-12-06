@@ -397,14 +397,19 @@ const show = (stored: Partial<StoredAppearance> | null): void => {
   retakeAppliedGlass();
 };
 
-/** Moves the preview on by Core's rules; gives the Look whose options to keep now, if any. */
-const step = (event: LookPreviewEvent): LookRow | null => {
+/**
+ * Moves the preview on by Core's rules; gives the Look whose options to keep now, if any.
+ * [quiet]: an internal start (Apply from a menu) that TalkBack doesn't hear as a preview.
+ */
+const step = (event: LookPreviewEvent, quiet = false): LookRow | null => {
   const next = lookPreviewStep(preview.get(), event, currentLocalisation().strings);
   preview.set(next.preview);
   if (next.show !== undefined && next.keep === null) {
     show(next.show === null ? null : lookStoredSettings(readLookSnapshot(next.show.snapshot)));
   }
-  if (next.announce !== null) for (const listener of announceListeners) listener(next.announce);
+  if (next.announce !== null && !quiet) {
+    for (const listener of announceListeners) listener(next.announce);
+  }
   return next.keep;
 };
 
@@ -486,6 +491,28 @@ export const applyLook = async (confirm: Confirm): Promise<void> => {
   remember(shown.look);
   const community = communityLookId(shown.look.id);
   if (community !== null) for (const listener of communityAppliedListeners) listener(community);
+};
+
+/**
+ * Apply from a Look's menu: keeps [look] at once, through the launcher icon prompt when its icon
+ * differs. While the prompt asks, the bar shows [look] with [author] (a community Look's). TalkBack
+ * hears the Apply, not a preview. Dismissing the prompt shows again the preview that was showing
+ * before, if any, and else the kept Appearance.
+ */
+export const applyLookFromMenu = async (
+  look: LookRow,
+  author: string | null,
+  confirm: Confirm,
+): Promise<void> => {
+  const before = preview.get();
+  if (before?.look.id !== look.id) step({ kind: "start", look, author }, true);
+  await applyLook(confirm);
+  if (preview.get()?.look.id !== look.id) return;
+  // Dismissed: the preview showing before the menu shows again, or none.
+  if (before === null) cancelLookPreview();
+  else if (before.look.id !== look.id) {
+    step({ kind: "start", look: before.look, author: before.author, origin: before.origin }, true);
+  }
 };
 
 /**

@@ -1,4 +1,4 @@
-import type { LookPreview, LookRow } from "@wave/core";
+import type { LookRow } from "@wave/core";
 
 import { currentLocalisation } from "@/localisation/localisation";
 import { WaveAccount } from "@/native/waveAccount";
@@ -7,11 +7,8 @@ import { showToast } from "@/overlay/toast";
 
 import { askLookName } from "./LookNameSheet";
 import {
-  applyLook,
-  cancelLookPreview,
+  applyLookFromMenu,
   deleteLook,
-  previewLook,
-  previewedLook,
   publishOffer,
   renameLook,
   restoreLook,
@@ -92,17 +89,6 @@ export const saveCopyFlow = (look: LookRow): void => {
   void showToast(lookText().savedCopy(copy.name));
 };
 
-/**
- * Apply from a menu: keeps [look] at once, through the launcher icon prompt when its icon differs.
- * Dismissing the prompt keeps the Appearance as it was and shows again the preview [previewed]
- * that was showing before, if any.
- */
-export const applyFlow = async (look: LookRow, previewed: LookPreview | null): Promise<void> => {
-  // A community Look keeps its author while it shows (the bar's ••• applies the one previewed).
-  previewLook(look, previewed?.look.id === look.id ? previewed : {});
-  await applyLook(showAlert);
-  if (previewedLook()?.id !== look.id) return;
-  // Dismissed: the preview showing before the menu shows again, or none.
-  if (previewed === null) cancelLookPreview();
-  else if (previewed.look.id !== look.id) previewLook(previewed.look, previewed);
-};
+/** Apply from a menu, with the launcher icon prompt as an alert (`applyLookFromMenu`). */
+export const applyFlow = (look: LookRow, author: string | null): Promise<void> =>
+  applyLookFromMenu(look, author, showAlert);

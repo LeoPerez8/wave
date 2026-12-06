@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 
 import { CELL, grid } from "@/catalog/grid";
+import { usePreviewBarRoom } from "@/chrome/previewBarRoom";
 import { heldTouchFree } from "@/motion/heldTouchFree";
 
 import { Background, type GroundColors } from "./Background";
@@ -31,6 +32,7 @@ export function RelatedPanel({
   children: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
+  const previewBarRoom = usePreviewBarRoom();
   const { height } = useWindowDimensions();
   const { related } = pages;
   const style = useAnimatedStyle(() => ({
@@ -49,7 +51,7 @@ export function RelatedPanel({
         className="flex-1"
         style={{
           paddingTop: insets.top,
-          paddingBottom: insets.bottom + CELL * 2,
+          paddingBottom: insets.bottom + CELL * 2 + previewBarRoom,
           paddingHorizontal: grid.margin,
         }}
       >

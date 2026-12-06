@@ -4,6 +4,7 @@ import { memo, type ReactElement, type ReactNode } from "react";
 import { View, type RefreshControlProps } from "react-native";
 
 import { CELL, grid } from "@/catalog/grid";
+import { usePreviewBarRoom } from "@/chrome/previewBarRoom";
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { HeldAnimatedScrollView } from "@/motion/HeldScrollLock";
 import { Hairline } from "@/catalog/Hairline";
@@ -120,6 +121,8 @@ export function SettingsPageScreen({
   refreshControl?: ReactElement<RefreshControlProps>;
 }) {
   const { strings } = useLocalisation();
+  // The Look preview bar floats at the bottom: the last row scrolls clear of it.
+  const previewBarRoom = usePreviewBarRoom();
   // Its scroll moves the page-top gradient.
   const { scrollRef } = useListScroll(0);
   return (
@@ -132,7 +135,7 @@ export function SettingsPageScreen({
         refreshControl={refreshControl}
         contentContainerStyle={{
           paddingHorizontal: grid.margin,
-          paddingBottom: SECTION_GAP,
+          paddingBottom: SECTION_GAP + previewBarRoom,
           gap: SECTION_GAP,
         }}
       >
