@@ -1,8 +1,17 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import type { Client, InStatement } from "@libsql/client";
+import type { InStatement } from "@libsql/client";
 import { runMaintenance } from "./maintenance.ts";
-import { type Harness, favorite, harness, pull, push, sessionCount } from "./testing.ts";
+import {
+  type Harness,
+  fakeTurso,
+  favorite,
+  harness,
+  pull,
+  push,
+  sessionCount,
+} from "./testing.ts";
+import { type Statements, tursoStatements } from "./turso.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -29,7 +38,7 @@ const maintain = async (
   options: {
     readonly secrets?: typeof ANALYTICS | Record<string, never>;
     readonly fetch?: typeof fetch;
-    readonly db?: Client;
+    readonly db?: Statements;
   } = {},
 ) => {
   const warnings: string[] = [];
@@ -61,6 +70,24 @@ describe("the hourly maintenance", () => {
       pulled.favorites.map((row) => row.id),
       ["k1"],
     );
+  });
+
+  test("does the same through Turso's HTTP pipeline, as the Worker runs it, one request a statement", async () => {
+    const { service, ana } = await accountsWithStaleSessions();
+    await service.db.execute(
+      "INSERT INTO usage_warnings (name, period, warned_at) VALUES ('old', '2026-01-01', 0)",
+    );
+    const turso = fakeTurso(service.db);
+    const db = tursoStatements({ url: "libsql://wave.turso.io", fetch: turso.fetch });
+
+    const { warnings } = await maintain(service, { db });
+
+    assert.deepEqual(warnings, []);
+    assert.equal(await sessionCount(service), 2);
+    assert.equal((await service.request("GET", "/v1/pull", { session: ana })).status, 200);
+    const kept = await service.db.execute("SELECT count(*) AS n FROM usage_warnings");
+    assert.equal(Number(kept.rows[0]?.["n"]), 0);
+    assert.equal(turso.calls.length, 2);
   });
 
   test("deletes them when Cloudflare's analytics can't be read", async () => {

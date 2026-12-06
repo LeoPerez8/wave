@@ -13,6 +13,7 @@ import {
   serviceMemory,
 } from "./service.ts";
 import { runMaintenance } from "./maintenance.ts";
+import { tursoStatements } from "./turso.ts";
 import type { UsageSecrets } from "./usage.ts";
 
 export interface Env extends UsageSecrets {
@@ -128,7 +129,8 @@ export default {
       console.error("maintenance: TURSO_DATABASE_URL isn't set");
       return;
     }
-    const db = createClient({ url, ...(authToken === undefined ? {} : { authToken }) });
+    // Raw Hrana requests, not the libSQL client: its first query would cost most of the cron's CPU.
+    const db = tursoStatements({ url, authToken });
     context.waitUntil(runMaintenance({ db, secrets: env }));
   },
 };

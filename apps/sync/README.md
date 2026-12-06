@@ -22,6 +22,7 @@ account and sync", "Genius About" and "Followed artists" in `docs/spec.md`.
 | `src/sessions.ts`       | Session expiry and the hourly deletion of expired sessions              |
 | `src/maintenance.ts`    | The hourly maintenance (the Cron Trigger): expired sessions, usage      |
 | `src/usage.ts`          | The hourly usage watch                                                  |
+| `src/turso.ts`          | The maintenance's statements, one Turso HTTP request each               |
 | `src/compatibility.ts`  | The compatibility report: current use against the selected limits       |
 | `scripts/migrate.ts`    | Runs pending migrations against `TURSO_DATABASE_URL`                    |
 
@@ -763,6 +764,10 @@ missing analytics secrets or a failed Cloudflare request don't stop the session 
 failed cleanup logs `maintenance: couldn't delete expired sessions` and still runs the watch.
 It deletes nothing else: no valid session, synced row or tombstone.
 
+The run has Workers Free's 10 ms of CPU, like a request. It reaches Turso through
+`src/turso.ts`, one HTTP request per statement, rather than the libSQL client, whose first query
+on a fresh isolate costs most of that.
+
 ### Every session lost while the account is full
 
 If an account holds 10 valid sessions and none of those phones still has its token (all reset,
@@ -775,9 +780,9 @@ The account's data stays, and the holder signs in again.
 
 ## Usage watch
 
-Every hour, as part of the hourly maintenance, the Worker reads today's requests to every Worker
-on the Cloudflare account (Workers Free stops all of them at 100,000 a day, from midnight UTC)
-and compares them with `USAGE_WARNINGS` in `src/limits.ts`:
+Every hour but the first of the UTC day, as part of the hourly maintenance, the Worker reads
+today's requests to every Worker on the Cloudflare account (Workers Free stops all of them at
+100,000 a day, from midnight UTC) and compares them with `USAGE_WARNINGS` in `src/limits.ts`:
 
 | Threshold              | Value  |                                 |
 | ---------------------- | ------ | ------------------------------- |
@@ -787,7 +792,9 @@ Past it, it logs a line starting `wave usage warning:` with `console.error`, onc
 (the `usage_warnings` table remembers which went out). When it can't read the figures it logs
 the same kind of line, once a day. Search the Worker's logs for `wave usage warning` to see
 them; a Cloudflare notification on that line emails the owner. Without its secrets the watch
-is skipped. Change the threshold in `src/limits.ts` and deploy.
+is skipped. The 00:00 UTC run doesn't read them: today has barely begun, and Cloudflare's
+analytics have held that run until the 15-second timeout, then warned that they couldn't be
+read. Change the threshold in `src/limits.ts` and deploy.
 
 Each run first deletes the `usage_warnings` rows older than today and the 29 UTC days before
 it, so with today's two kinds of line the table holds at most 60 rows. That cleanup runs with

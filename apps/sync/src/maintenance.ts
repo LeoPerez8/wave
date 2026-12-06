@@ -5,12 +5,13 @@
  * the session cleanup. No line it writes carries a token or an account.
  */
 
-import type { Client } from "@libsql/client";
 import { removeExpiredSessions } from "./sessions.ts";
+import type { Statements } from "./turso.ts";
 import { type UsageSecrets, type UsageWatchOptions, watchUsage } from "./usage.ts";
 
 export interface MaintenanceOptions {
-  readonly db: Client;
+  /** In the Worker, `tursoStatements` (src/turso.ts). */
+  readonly db: Statements;
   readonly secrets: UsageSecrets;
   readonly fetch?: typeof fetch;
   readonly now?: () => number;
