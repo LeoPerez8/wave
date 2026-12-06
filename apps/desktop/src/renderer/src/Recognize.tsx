@@ -1,5 +1,5 @@
 /**
- * Recognize (docs/spec.md › Recognize): Search's microphone button opens this card, already
+ * Recognize (docs/spec.md › Recognize): Search's Recognize button opens this card, already
  * listening. Main runs the session; the card shows it, captures only the session main names
  * and runs the result's buttons through `window.wave.recognize`.
  */
