@@ -55,8 +55,13 @@ const row = (onLongPress: (() => void) | undefined) =>
     onLongPress,
   });
 
+// Press counts the hold from the touch's timestamp against performance.now(), so the test's clock
+// moves with the mocked timers: a loaded runner's real time can't shorten the hold.
+let clock = 0;
 beforeEach(() => {
   mock.timers.enable({ apis: ["setTimeout"] });
+  clock = 1_000;
+  mock.method(performance, "now", () => clock);
   menus = 0;
   opens = 0;
 });
@@ -64,6 +69,7 @@ afterEach(async () => {
   await act(() => renderer?.unmount());
   await act(() => overlay.dismissAllOverlays());
   mock.timers.reset();
+  mock.restoreAll();
 });
 
 const press = (): ReactTestInstance =>
@@ -74,6 +80,7 @@ const touch = (x: number, y: number, timestamp = performance.now()) => ({
 });
 const wait = async (ms: number) => {
   await act(async () => {
+    clock += ms;
     mock.timers.tick(ms);
     await Promise.resolve();
     await Promise.resolve();

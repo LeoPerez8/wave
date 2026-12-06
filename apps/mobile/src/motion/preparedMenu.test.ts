@@ -38,8 +38,13 @@ const openMenu = () => {
   overlay.openOverlay({ label: "Song", render: () => null });
 };
 
+// Press counts the hold from the touch's timestamp against performance.now(), so the test's clock
+// moves with the mocked timers: a loaded runner's real time can't shorten the hold.
+let clock = 0;
 beforeEach(async () => {
   mock.timers.enable({ apis: ["setTimeout"] });
+  clock = 1_000;
+  mock.method(performance, "now", () => clock);
   menus = 0;
   await act(() => {
     renderer = create(
@@ -52,6 +57,7 @@ afterEach(async () => {
   await act(() => renderer?.unmount());
   await act(() => overlay.dismissAllOverlays());
   mock.timers.reset();
+  mock.restoreAll();
 });
 
 const press = (): ReactTestInstance =>
@@ -63,6 +69,7 @@ const touch = (x: number, y: number, timestamp = performance.now()) => ({
 /** Time passes on JS's timers; the anchor's measurement answers. */
 const wait = async (ms: number) => {
   await act(async () => {
+    clock += ms;
     mock.timers.tick(ms);
     await Promise.resolve();
     await Promise.resolve();
