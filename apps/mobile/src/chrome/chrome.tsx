@@ -3,6 +3,8 @@ import { usePathname } from "expo-router";
 import { createContext, useContext, useSyncExternalStore, type ReactNode } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { makeExternalStore } from "@wave/client/externalStore";
+
 import { CELL } from "@/catalog/grid";
 import { useNowPlayingShown } from "@/nowPlaying/sheet";
 import { playbackState } from "@/playback/Player";
@@ -20,9 +22,23 @@ export const chrome = {
   miniPlayer: CELL * 7,
   /** Height of the selection bar, which stands in for the tab bar and mini player while selecting. */
   selectionBar: CELL * 8,
+  /** Height of the Look preview bar (#1839): the mini player's, so the two read as one stack. */
+  previewBar: CELL * 7,
   /** Gap between the pills, and between the lowest pill and the system inset. */
   gap: CELL,
 } as const;
+
+/** Whether the Look preview bar floats over the screens now (src/settings/LookPreviewBar.tsx). */
+export const previewBarUp = makeExternalStore(false);
+
+/**
+ * The room the Look preview bar takes above the floating chrome while it shows, or 0. Screens
+ * with a bottom bar of their own (Now Playing, DJ) lift their content and bar by it.
+ */
+export const usePreviewBarRoom = (): number =>
+  useSyncExternalStore(previewBarUp.subscribe, previewBarUp.get)
+    ? chrome.previewBar + chrome.gap
+    : 0;
 
 /** `nativeID`s of the views the glass shows through (siblings of the chrome, never its parents). */
 export const BACKDROP = {
@@ -64,13 +80,26 @@ export const useTabBarTop = (): number => {
 /**
  * How far the floating chrome on the current screen reaches above the system
  * inset, for things drawn at the root (outside `ChromeProvider`), like menus.
- * Nothing while Now Playing covers it.
+ * Only the Look preview bar while Now Playing covers it. [previewBar] false leaves the
+ * preview bar out: where the bar itself sits.
  */
-export const useFloatingChromeHeight = (): number => {
+export const useFloatingChromeHeight = ({ previewBar = true } = {}): number => {
   const pathname = usePathname();
   const playing = useHasNowPlaying();
   const selecting = useIsSelecting();
   const nowPlaying = useNowPlayingShown();
+  const room = usePreviewBarRoom();
+  return (previewBar ? room : 0) + chromeUnder(pathname, { playing, selecting, nowPlaying });
+};
+
+const chromeUnder = (
+  pathname: string,
+  {
+    playing,
+    selecting,
+    nowPlaying,
+  }: { readonly playing: boolean; readonly selecting: boolean; readonly nowPlaying: boolean },
+): number => {
   if (nowPlaying) return 0;
   if (selecting) return chrome.gap + chrome.selectionBar;
   // Tab screens, and screens opened inside a section tab, are drawn under the floating tab bar.
@@ -87,6 +116,7 @@ export const useChromeInset = (): number => {
   const tabBarTop = useTabBarTop();
   const playing = useHasNowPlaying();
   const selecting = useIsSelecting();
-  if (selecting) return insets.bottom + chrome.gap + chrome.selectionBar + CELL * 3;
-  return tabBarTop + (playing ? chrome.miniPlayer + chrome.gap : 0) + CELL * 3;
+  const room = usePreviewBarRoom();
+  if (selecting) return insets.bottom + chrome.gap + chrome.selectionBar + room + CELL * 3;
+  return tabBarTop + (playing ? chrome.miniPlayer + chrome.gap : 0) + room + CELL * 3;
 };

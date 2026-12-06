@@ -7,7 +7,7 @@ import { AccessibilityInfo, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CELL, grid } from "@/catalog/grid";
-import { BACKDROP, chrome, useFloatingChromeHeight } from "@/chrome/chrome";
+import { BACKDROP, chrome, previewBarUp, useFloatingChromeHeight } from "@/chrome/chrome";
 import { IconButton } from "@/components/IconButton";
 import { listPillsUp } from "@/components/listPills";
 import { Text } from "@/components/Text";
@@ -30,7 +30,7 @@ import {
 } from "./looks";
 
 /** The bar's height: the mini player's, so the two read as one stack. */
-const HEIGHT = chrome.miniPlayer;
+const HEIGHT = chrome.previewBar;
 const RADIUS = HEIGHT / 2;
 /** The Look's mini screen in the bar (the mock's 32 dp thumbnail). */
 const THUMB = CELL * 4;
@@ -73,11 +73,16 @@ const returnTo = (preview: LookPreview): void => {
 function LookPreviewBar({ preview }: { preview: LookPreview }) {
   const { strings } = useLocalisation();
   const insets = useSafeAreaInsets();
-  const chromeHeight = useFloatingChromeHeight();
-  // The update pill waits while the bar shows, as it does for a list's pill.
+  const chromeHeight = useFloatingChromeHeight({ previewBar: false });
+  // The update pill waits while the bar shows, as it does for a list's pill, and lists, root
+  // menus and the bottom bars of Now Playing and DJ make room for it.
   useEffect(() => {
     listPillsUp.update((up) => up + 1);
-    return () => listPillsUp.update((up) => up - 1);
+    previewBarUp.set(true);
+    return () => {
+      listPillsUp.update((up) => up - 1);
+      previewBarUp.set(false);
+    };
   }, []);
   const text = lookPreviewBar(preview, strings);
   return (

@@ -31,7 +31,7 @@ import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CELL, grid } from "@/catalog/grid";
-import { BACKDROP } from "@/chrome/chrome";
+import { BACKDROP, usePreviewBarRoom } from "@/chrome/chrome";
 import { IconButton } from "@/components/IconButton";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
@@ -235,6 +235,8 @@ export function NowPlayingSheet() {
   useRenderCost("NowPlayingSheet");
   usePlayheadSource();
   const insets = useSafeAreaInsets();
+  // The Look preview bar floats at the bottom: the action row sits above it.
+  const previewBarRoom = usePreviewBarRoom();
   const { height } = useWindowDimensions();
   const shown = useNowPlayingShown();
   const songSharing = useSongShareShown();
@@ -481,7 +483,7 @@ export function NowPlayingSheet() {
           accessibilityElementsHidden={screen === "related"}
           style={{
             paddingTop: insets.top,
-            paddingBottom: insets.bottom + CELL * 2,
+            paddingBottom: insets.bottom + CELL * 2 + previewBarRoom,
             paddingHorizontal: grid.margin,
           }}
         >

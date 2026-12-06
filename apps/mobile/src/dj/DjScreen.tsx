@@ -58,7 +58,7 @@ import { CardDetail, CardTile, CardTitle, titleLineHeight } from "@/catalog/card
 import { CELL, grid, widthOf } from "@/catalog/grid";
 import { SkeletonGroup } from "@/catalog/Skeletons";
 import { SkeletonLine } from "@/catalog/SkeletonLine";
-import { BACKDROP } from "@/chrome/chrome";
+import { BACKDROP, usePreviewBarRoom } from "@/chrome/chrome";
 import { IconButton } from "@/components/IconButton";
 import { RecommendationsFailed } from "@/components/RecommendationsFailed";
 import { ScreenHeader } from "@/components/ScreenHeader";
@@ -544,6 +544,8 @@ export function DjScreen() {
   useRenderCost("DjScreen");
   const { strings } = useLocalisation();
   const insets = useSafeAreaInsets();
+  // The Look preview bar floats at the bottom: DJ's bar and grid sit above it.
+  const previewBarRoom = usePreviewBarRoom();
   const { width, fontScale } = useWindowDimensions();
   const [accent, onAccent, secondary, tertiary] = useThemeColor([
     "accent",
@@ -725,7 +727,7 @@ export function DjScreen() {
             style={searching ? { display: "none" } : undefined}
             contentContainerStyle={{
               paddingHorizontal: grid.margin,
-              paddingBottom: insets.bottom + CELL * 11,
+              paddingBottom: insets.bottom + CELL * 11 + previewBarRoom,
             }}
           >
             {state !== undefined && (
@@ -798,7 +800,11 @@ export function DjScreen() {
           {!adjusting && failed && (
             <View
               className="absolute"
-              style={{ left: grid.margin, right: grid.margin, bottom: insets.bottom + CELL * 10 }}
+              style={{
+                left: grid.margin,
+                right: grid.margin,
+                bottom: insets.bottom + CELL * 10 + previewBarRoom,
+              }}
             >
               {failed}
             </View>
@@ -813,7 +819,7 @@ export function DjScreen() {
             display: searching ? "none" : "flex",
             left: grid.margin,
             right: grid.margin,
-            bottom: insets.bottom + CELL,
+            bottom: insets.bottom + CELL + previewBarRoom,
             height: BAR,
             gap: CELL,
           }}
