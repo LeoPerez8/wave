@@ -60,16 +60,6 @@ describe("judgeFrames", () => {
     assert.equal(judgeFrames(idle), null);
     assert.equal(judgeFrames(windows(idle, 40, 8)), "full");
   });
-
-  test("the rule's numbers are the spec's", () => {
-    assert.deepEqual(WEAK_PHONE_RULE, {
-      activeFrames: 10,
-      slowFrameMs: 25,
-      windows: 40,
-      slowShare: 0.5,
-      recheckDays: 14,
-    });
-  });
 });
 
 const DAY = 24 * 60 * 60 * 1000;

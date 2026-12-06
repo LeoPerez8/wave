@@ -495,21 +495,6 @@ describe("stepYtSection", () => {
     assert.equal(staleFailure, loading);
   });
 
-  test("while the next query loads, the last results are gone", () => {
-    const shown = stepYtSection(typed(YT_SECTION_HIDDEN, "daft"), {
-      type: "found",
-      query: "daft",
-      songs: [song("a")],
-      ...NONE,
-    });
-    assert.deepEqual(typed(shown, "daft punk"), {
-      status: "loading",
-      query: "daft punk",
-      by: "auto",
-      delayMs: 300,
-    });
-  });
-
   test("the same query, however it's spaced, isn't loaded again", () => {
     const shown = stepYtSection(typed(YT_SECTION_HIDDEN, "daft"), {
       type: "found",

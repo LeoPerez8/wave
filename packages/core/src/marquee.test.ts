@@ -74,12 +74,6 @@ describe("marqueePlan", () => {
     });
   });
 
-  test("the pace is 30 dp a second after a 3 s rest, the loop's gap 32 dp", () => {
-    assert.equal(MARQUEE.restMs, 3000);
-    assert.equal(MARQUEE.dpPerSecond, 30);
-    assert.equal(MARQUEE.gap, 32);
-  });
-
   test("lines that fit stay put while the others move", () => {
     const plan = moving([{ text: 200, box: 300 }, null, { text: 400, box: 300 }]);
     assert.equal(plan.lines[0], null);

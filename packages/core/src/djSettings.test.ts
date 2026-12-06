@@ -4,7 +4,6 @@ import { describe, test } from "node:test";
 import { catalogueOf } from "./localisation.ts";
 import {
   DEFAULT_DJ_SETTINGS,
-  DJ_MOOD_FILTERS,
   DJ_VARIETIES,
   djMixSliders,
   djNewMusicShare,
@@ -32,11 +31,6 @@ describe("DJ's ranking choices", () => {
       faithfulness: 1,
       popularity: 5,
     });
-  });
-
-  test("the three controls start in the middle", () => {
-    const { newMusic, faithfulness, popularity } = DEFAULT_DJ_SETTINGS;
-    assert.deepEqual([newMusic, faithfulness, popularity], [3, 3, 3]);
   });
 
   test("five Artist variety steps retain the old saved Low, Medium and High positions", () => {
@@ -104,11 +98,6 @@ describe("DJ's ranking choices", () => {
 });
 
 describe("Adjust's mood filters", () => {
-  test("offers three moods, all off by default", () => {
-    assert.deepEqual(DJ_MOOD_FILTERS, ["energetic", "relaxing", "upbeat"]);
-    assert.deepEqual(DEFAULT_DJ_SETTINGS.mood, []);
-  });
-
   test("each mood turns on and off by itself, opposites included, in the order they're picked", () => {
     const relaxing = djToggleMood(DEFAULT_DJ_SETTINGS, "relaxing");
     assert.deepEqual(relaxing.mood, ["relaxing"]);

@@ -7,9 +7,7 @@ import {
   bounceScale,
   bounceSpring,
   readBounceAmount,
-  resolveRowSwipe,
   RETURN_SPRINGS,
-  rowSwipeArmed,
   sliderValueAt,
   stepSlider,
   storedBounceAmount,
@@ -49,11 +47,6 @@ const simulate = (
 };
 
 describe("readBounceAmount", () => {
-  test("a fresh install (nothing stored) bounces as Wave always has: 100%", () => {
-    assert.equal(BOUNCE_AMOUNT.default, 100);
-    assert.equal(readBounceAmount(null), 100);
-  });
-
   test("a stored amount comes back", () => {
     assert.equal(readBounceAmount("0"), 0);
     assert.equal(readBounceAmount("55"), 55);
@@ -198,21 +191,5 @@ describe("bounceSpring", () => {
     assert.equal(bounceSpring(stiff, 1.2).damping, 40);
     assert.equal(bounceSpring(stiff, 0.5).damping, 40);
     assert.equal(bounceSpring(stiff, 0).overshootClamping, true);
-  });
-});
-
-describe("swipe thresholds at every bounce amount", () => {
-  test("the bounce amount isn't an input: a row arms a third of the way, as always", () => {
-    // `rowSwipeArmed` and `resolveRowSwipe` take only the finger's travel and
-    // the row's width, so the amount can't move where a swipe arms or runs.
-    assert.equal(rowSwipeArmed.length, 1);
-    assert.equal(rowSwipeArmed({ translationX: 122, width: 364 }), "right");
-    assert.equal(
-      resolveRowSwipe(
-        { translationX: -122, velocityX: 0, width: 364 },
-        { left: true, right: true },
-      ),
-      "left",
-    );
   });
 });

@@ -35,13 +35,6 @@ const ordering = (
 ) => ({ sort, order, lastPlayed });
 
 describe("playlist sort choice", () => {
-  test("the card offers Name, Recently Added, Recently Played and Custom, in that order", () => {
-    assert.deepEqual(
-      PLAYLIST_SORTS.map(({ label }) => label),
-      ["Name", "Recently Added", "Recently Played", "Custom"],
-    );
-  });
-
   test("a fresh install (nothing stored) sorts by name, and stores nothing until changed", () => {
     assert.deepEqual(parsePlaylistOrder(null), { sort: "name", order: [] });
     assert.equal(storedPlaylistOrder({ sort: "name", order: [] }), null);

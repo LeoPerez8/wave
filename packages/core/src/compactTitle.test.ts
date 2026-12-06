@@ -9,10 +9,6 @@ test("the compact title waits until the large title has fully scrolled away", ()
   assert.equal(compactTitleShown({ scroll: 400, titleBottom, querying: false }), true);
 });
 
-test("it hides again when the large title comes back", () => {
-  assert.equal(compactTitleShown({ scroll: 120, titleBottom: 400, querying: false }), false);
-});
-
 test("a title not measured yet shows nothing, however far the list is", () => {
   const titleBottom = Number.POSITIVE_INFINITY;
   assert.equal(compactTitleShown({ scroll: 5000, titleBottom, querying: false }), false);

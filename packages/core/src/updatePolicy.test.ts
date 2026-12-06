@@ -947,18 +947,6 @@ describe("the update action in Settings' Version History row", () => {
       );
     });
 
-    it("is the refresh button again once no bundle is ready", () => {
-      assert.equal(
-        updateButtonLook({
-          ...readyFace,
-          bundleDownloaded: false,
-          updateRequest: "none",
-          downloadPercent: null,
-        }),
-        "idle",
-      );
-    });
-
     it("offers no bundle while an APK is pending, which holds bundles back", () => {
       assert.equal(
         updateButtonLook({

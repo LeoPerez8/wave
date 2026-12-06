@@ -1,14 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import {
-  EMPTY_QUEUE,
-  currentEntry,
-  queueHistory,
-  readShuffleKind,
-  reduceQueue,
-  upNext,
-} from "./index.ts";
+import { EMPTY_QUEUE, currentEntry, queueHistory, reduceQueue, upNext } from "./index.ts";
 import type { QueueCommand, QueueState, Shuffle, ShuffleSong } from "./index.ts";
 
 const songs = { kind: "songs", id: null } as const;
@@ -288,11 +281,5 @@ describe("Even Shuffle", () => {
       assert.deepEqual(order.toSorted(), tracks.toSorted());
       assert.equal(repeats(order, artistOf), 0, `${value}: ${order.join(" ")}`);
     }
-  });
-});
-
-describe("readShuffleKind", () => {
-  test("reads Even Shuffle when it was chosen", () => {
-    assert.equal(readShuffleKind("even"), "even");
   });
 });

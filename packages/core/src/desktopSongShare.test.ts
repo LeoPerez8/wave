@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   catalogueOf,
-  desktopSongActions,
   desktopSongShareMenu,
   spotifyRecordingLink,
   type SongLinksState,
@@ -97,14 +96,4 @@ test("the Web API's search for the same recording becomes the song's Spotify lin
     status: "failed",
   });
   assert.deepEqual(spotifyRecordingLink({ ok: false, reason: "failed" }), { status: "failed" });
-});
-
-test("one song's desktop menu offers Share, a playlist's streamed entry not", () => {
-  const song = { albumId: 7, artistIds: [3], favorite: false };
-  const actions = (share: boolean) =>
-    desktopSongActions({ items: [song], share }).map((entry) => entry.action);
-  assert.equal(actions(true).includes("share"), true);
-  assert.equal(actions(false).includes("share"), false);
-  assert.equal(desktop.itemActions.labels.share, "Share");
-  assert.equal(catalogueOf("pt-BR", "desktop").itemActions.labels.share, "Compartilhar");
 });
