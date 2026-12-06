@@ -2790,7 +2790,7 @@ export type {
   StreamedPlays,
   StreamedSong,
 } from "./mixKnownSongs.ts";
-export { starAskedAfter, starredHere, ytSongStarred } from "./starDownloads.ts";
+export { starAskedAfter, starOnlyDownloadsToCancel, ytSongStarred } from "./starDownloads.ts";
 export type { StarAskedChange } from "./starDownloads.ts";
 export type { LyricsToSave } from "./onlineLyrics.ts";
 export { playingSongCard } from "./playingSongCard.ts";

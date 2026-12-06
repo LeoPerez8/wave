@@ -8,7 +8,7 @@ import {
   readSyncedStars,
   starAskedAfter,
   starredDownload,
-  starredHere,
+  starOnlyDownloadsToCancel,
   syncedStarDownloads,
   unstarredDownload,
   writeStarDownloads,
@@ -149,28 +149,6 @@ describe("syncedStarDownloads", () => {
   });
 });
 
-describe("starredHere", () => {
-  const missing = [3, 1, 2];
-
-  test("a missing song starred here has asked already: the next sync doesn't ask again", () => {
-    const seen = starredHere(new Set(), [1], true);
-    const { download } = syncedStarDownloads({ starred: new Set([1]), missing }, seen);
-    assert.deepEqual(download, []);
-  });
-
-  test("starred here, then unstarred on another phone before the file arrives: the sync takes the download back", () => {
-    const seen = starredHere(new Set([3]), [1], true);
-    const { cancel } = syncedStarDownloads({ starred: new Set([3]), missing }, seen);
-    assert.deepEqual(cancel, [1]);
-  });
-
-  test("unstarred here, the unstar took the download back already: the sync has nothing to cancel", () => {
-    const seen = starredHere(new Set([1, 3]), [1], false);
-    const { cancel } = syncedStarDownloads({ starred: new Set([3]), missing }, seen);
-    assert.deepEqual(cancel, []);
-  });
-});
-
 describe("starAskedAfter", () => {
   test("the downloads a star queued are the star's", () => {
     const asked = starAskedAfter(new Set(["a"]), { kind: "starred", queued: ["b", "missing:4"] });
@@ -222,5 +200,40 @@ describe("readSyncedStars / writeSyncedStars", () => {
     assert.deepEqual([...readSyncedStars(null)], []);
     assert.deepEqual([...readSyncedStars("{oops")], []);
     assert.deepEqual([...readSyncedStars('[3, "1", null, 2.5]')], [3]);
+  });
+});
+
+describe("starOnlyDownloadsToCancel", () => {
+  const statuses = new Map<string, YtDownloadStatus>([
+    ["waiting", waiting],
+    ["transferring", transferring],
+    ["saving", saving],
+    ["failed", failed],
+    ["done", done],
+    ["missing:7", waiting],
+  ]);
+  const statusOf = (id: string): YtDownloadStatus | null => statuses.get(id) ?? null;
+
+  test("cancels each download only a star asked for that is waiting or failed: favoriting no longer downloads", () => {
+    const stored = JSON.stringify(["waiting", "failed", "missing:7"]);
+    assert.deepEqual(starOnlyDownloadsToCancel(stored, statusOf), [
+      "waiting",
+      "failed",
+      "missing:7",
+    ]);
+  });
+
+  test("lets one already downloading or saving finish, and leaves one done or gone", () => {
+    const stored = JSON.stringify(["transferring", "saving", "done", "gone"]);
+    assert.deepEqual(starOnlyDownloadsToCancel(stored, statusOf), []);
+  });
+
+  test("leaves downloads the owner asked for: only the stored star-asked ones are cancelled", () => {
+    assert.deepEqual(starOnlyDownloadsToCancel(JSON.stringify(["failed"]), statusOf), ["failed"]);
+  });
+
+  test("cancels nothing when nothing, or nothing readable, is stored", () => {
+    assert.deepEqual(starOnlyDownloadsToCancel(null, statusOf), []);
+    assert.deepEqual(starOnlyDownloadsToCancel("not json", statusOf), []);
   });
 });

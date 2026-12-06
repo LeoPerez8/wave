@@ -2079,6 +2079,32 @@ describe("favorites without a file", () => {
       addedAt: favorite.addedAt,
     }));
 
+  test("one starred on a phone and its song disliked on another keeps the later mark on both, never both", async () => {
+    const service = testSyncService();
+    const a = await phone(service);
+    const b = await phone(service);
+    // Disliked on a, then starred on b: the star stays.
+    setDislikes(a.db, [disliked("yt:u7K72X4eo_s", "Teardrop")], a.now());
+    addFavoritesWithoutFile(b.db, [ytFavoriteWithoutFile(TEARDROP)], b.now() + 5_000);
+    // Starred on a, then disliked on b: the dislike stays.
+    addFavoritesWithoutFile(a.db, [ytFavoriteWithoutFile(EXIT_STREAMED)], a.now());
+    setDislikes(b.db, [disliked("yt:4D7u5KF7SP8", "Exit Music")], b.now() + 5_000);
+    await a.sync();
+    await b.sync();
+    await a.sync();
+    await b.sync();
+
+    for (const each of [a, b]) {
+      assert.deepEqual(
+        withoutFile(each.db).map((favorite) => favorite.title),
+        ["Teardrop"],
+      );
+      assert.deepEqual(dislikedTitles(each.db), ["Exit Music"]);
+    }
+    // Settled: nothing more goes up from either.
+    assert.deepEqual([(await a.sync()).pushed, (await b.sync()).pushed], [0, 0]);
+  });
+
   test("one starred on a phone shows on the other with its song, star date and id, and so does its unstarring", async () => {
     const service = testSyncService();
     const a = await phone(service);

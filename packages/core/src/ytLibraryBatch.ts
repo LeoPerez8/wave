@@ -255,7 +255,7 @@ export const ytLibraryReadFailed = (
 };
 
 /** What Also add to Favorites does once Liked Songs is read (`ytLibraryFavorites`). */
-export interface YtLibraryFavorites<S extends YtSong = YtSong> {
+export interface YtLibraryFavorites {
   /** The Library tracks starred at once. */
   readonly star: readonly number[];
   /**
@@ -263,13 +263,6 @@ export interface YtLibraryFavorites<S extends YtSong = YtSong> {
    * star moves to the Library song once it enters the Library.
    */
   readonly withoutFile: readonly NewFavoriteWithoutFile[];
-  /**
-   * The favorites without a file's songs, as YT Music found them: their stars ask for
-   * their downloads (a star means downloaded), which join the queue under
-   * Favorites. None for Import & Download's read, whose playlist Download
-   * asks for them all itself.
-   */
-  readonly download: readonly S[];
 }
 
 /**
@@ -278,14 +271,13 @@ export interface YtLibraryFavorites<S extends YtSong = YtSong> {
  * `planLinkImport` matched it) at once, and each that goes in as a YT Music
  * entry becomes a favorite without a file (`ytFavoriteWithoutFile`), its star
  * moved to the Library song once a download or a scan brings it in
- * (`settleFavoritesWithoutFile`),
- * its download asked for as any star's is. Each once. Only stars: the import
- * never takes one away.
+ * (`settleFavoritesWithoutFile`). Each once. Only stars: favoriting never
+ * downloads, and the import never takes a star away.
  */
 export const ytLibraryFavorites = <S extends YtSong>(
   read: YtLibraryRead,
   plan: Pick<LinkImportPlan<S>, "finds">,
-): YtLibraryFavorites<S> => finishSteps(ytLibraryFavoritesSteps(read, plan));
+): YtLibraryFavorites => finishSteps(ytLibraryFavoritesSteps(read, plan));
 
 /** What a playlist's page shows when its read failed: the line, and the read Try Again makes. */
 export interface YtLibraryReadView {
@@ -402,18 +394,14 @@ export const readYtLibraryBatch = (stored: string | null): YtLibraryBatch => {
 export function* ytLibraryFavoritesSteps<S extends YtSong>(
   read: YtLibraryRead,
   plan: Pick<LinkImportPlan<S>, "finds">,
-): Generator<void, YtLibraryFavorites<S>> {
+): Generator<void, YtLibraryFavorites> {
   const star: number[] = [];
   const withoutFile: NewFavoriteWithoutFile[] = [];
-  const download: S[] = [];
-  if (!read.favorites) return { star, withoutFile, download };
+  if (!read.favorites) return { star, withoutFile };
   for (const found of plan.finds) {
     if (found.kind === "library") star.push(found.trackId);
-    else if (found.kind === "ytMusic") {
-      withoutFile.push(ytFavoriteWithoutFile(found.song));
-      if (!read.download) download.push(found.song);
-    }
+    else if (found.kind === "ytMusic") withoutFile.push(ytFavoriteWithoutFile(found.song));
     yield;
   }
-  return { star, withoutFile, download };
+  return { star, withoutFile };
 }
