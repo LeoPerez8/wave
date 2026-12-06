@@ -58,6 +58,25 @@ export const recognizeTileNotice = (
   };
 };
 
+/**
+ * What the card does with the tile session the Listening notification named, as JS last
+ * saw it ([card], the last state it showed; [done] once it has ended, log line written):
+ * follow it while it listens or looks up, so the audio already heard counts; show how it
+ * ended when that came first; nothing once it was cancelled, or for a session Wave no
+ * longer knows (null).
+ */
+export const recognizeTileHandover = <L extends RecognizeTrack, S extends YtSong>(
+  session: { readonly card: RecognizeCard<L, S>; readonly done: boolean } | null,
+):
+  | { readonly kind: "follow" }
+  | { readonly kind: "show"; readonly card: RecognizeCard<L, S> }
+  | { readonly kind: "none" } => {
+  if (session === null) return { kind: "none" };
+  const { card } = session;
+  if (card.kind !== "listening" && card.kind !== "resolving") return { kind: "show", card };
+  return session.done ? { kind: "none" } : { kind: "follow" };
+};
+
 /** A result as a notification keeps it: a Library song is read again, as it may have changed. */
 type KeptRecognizeResult<S extends YtSong> =
   | { readonly kind: "library"; readonly trackId: number; readonly song: UnsearchedSong }

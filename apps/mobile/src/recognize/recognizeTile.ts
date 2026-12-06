@@ -1,5 +1,6 @@
 import {
   recognizeMatchResult,
+  recognizeTileHandover,
   writeRecognizeMatch,
   type RecognizeMatch,
   type RecognizeResult,
@@ -11,7 +12,11 @@ import {
   type YtSong,
 } from "@wave/core";
 
-import { startRecognizeSession, type RecognizeDeps } from "@wave/client/recognizeSession";
+import {
+  startRecognizeSession,
+  type RecognizeDeps,
+  type RecognizeRun,
+} from "@wave/client/recognizeSession";
 
 /** The tile's half of native (`recognize/RecognizeTileRun.kt`, `RecognizeListeningService.kt`). */
 export interface RecognizeTileNative {
@@ -49,13 +54,36 @@ export interface RecognizeTileDeps<
   readonly library: () => Promise<readonly L[]>;
 }
 
+/** The card following a tile session after a tap on its Listening notification. */
+export interface RecognizeTileView<L extends RecognizeTrack, S extends YtSong> {
+  readonly show: (card: RecognizeCard<L, S>) => void;
+  /** The session ended as Cancel without the card asking: from the tile, or Wave hidden. */
+  readonly close: () => void;
+}
+
+/** What the card does with the session it names (Core's `recognizeTileHandover`). */
+export type RecognizeTileFollow<L extends RecognizeTrack, S extends YtSong> =
+  | {
+      readonly kind: "follow";
+      /** The session's state now; [view] gets each one after. */
+      readonly card: RecognizeCard<L, S>;
+      readonly run: RecognizeRun;
+    }
+  | { readonly kind: "show"; readonly card: RecognizeCard<L, S> }
+  | { readonly kind: "none" };
+
+/** How many recent sessions a Listening notification's tap can still find. */
+const KEPT_SESSIONS = 4;
+
 /**
  * Follows the tile's taps, and the notification's Try Again and Use Microphone, which
  * reach it as taps. Each runs the card's session (Core decides everything in it)
  * with no card: its capture doesn't depend on Wave's screen, so Wave always counts as
  * foreground for Core's clock, and what it ends on goes to [notice]'s notification.
  * Returns the cancel of a session still listening, for a card session taking over the
- * capture, and the unsubscribe.
+ * capture, the unsubscribe, and [follow], which hands a session to the card the Listening
+ * notification opens: from then on it runs as a card session, with Wave's real foreground
+ * for Core's clock, its states on the card, and no notification.
  */
 export const followRecognizeTile = <L extends RecognizeTrack, S extends YtSong>(
   tile: RecognizeTileNative,
@@ -65,10 +93,20 @@ export const followRecognizeTile = <L extends RecognizeTrack, S extends YtSong>(
   readonly cancel: () => void;
   readonly stop: () => void;
   readonly result: (match: RecognizeMatch<S>) => Promise<RecognizeResult<L, S>>;
+  readonly follow: (tap: number, view: RecognizeTileView<L, S>) => RecognizeTileFollow<L, S>;
 } => {
   let listening: { readonly tap: number; readonly cancel: () => void } | null = null;
   let running = 0;
   let latest: { key: string; result: Promise<RecognizeResult<L, S>> } | null = null;
+  const sessions = new Map<
+    number,
+    {
+      card: RecognizeCard<L, S>;
+      done: boolean;
+      view: RecognizeTileView<L, S> | null;
+      run: RecognizeRun | null;
+    }
+  >();
 
   const start = (tap: number, source: RecognizeSource | "auto"): void => {
     let ended = false;
@@ -83,10 +121,20 @@ export const followRecognizeTile = <L extends RecognizeTrack, S extends YtSong>(
     let deliver!: (result: RecognizeResult<L, S>) => void;
     let match: typeof latest = null;
     running++;
+    const session: {
+      card: RecognizeCard<L, S>;
+      done: boolean;
+      view: RecognizeTileView<L, S> | null;
+      run: RecognizeRun | null;
+    } = { card: { kind: "listening" }, done: false, view: null, run: null };
+    sessions.set(tap, session);
+    for (const old of sessions.keys()) if (sessions.size > KEPT_SESSIONS) sessions.delete(old);
     const run = startRecognizeSession(
-      { ...deps, foreground: () => true },
+      { ...deps, foreground: () => session.view === null || deps.foreground() },
       source,
       (card) => {
+        session.card = card;
+        session.view?.show(card);
         if (card.kind === "listening") return;
         end();
         if (card.kind === "resolving") {
@@ -107,16 +155,22 @@ export const followRecognizeTile = <L extends RecognizeTrack, S extends YtSong>(
             .then(() => deps.favorite(card.result))
             .catch(() => null)
             .then((star) => {
-              if (latest === match) tile.matchResolved(kept, star, deps.play(card.result));
+              if (latest === match && session.view === null)
+                tile.matchResolved(kept, star, deps.play(card.result));
             });
         }
+        if (session.view !== null) return;
         const shown = notice(card);
         if (shown !== null) tile.notify(shown);
       },
-      () => undefined,
+      () => session.view?.close(),
     );
+    session.run = run;
     listening = { tap, cancel: run.cancel };
     void run.done
+      .then(() => {
+        session.done = true;
+      })
       .then(() => starred)
       .then(() => {
         end();
@@ -132,7 +186,9 @@ export const followRecognizeTile = <L extends RecognizeTrack, S extends YtSong>(
   const stops = [
     tile.onRequested(receive),
     tile.onCancelled((tap) => {
-      if (listening?.tap === tap) listening.cancel();
+      if (listening?.tap !== tap) return;
+      listening.cancel();
+      sessions.get(tap)?.view?.close();
     }),
   ];
   receive();
@@ -141,6 +197,14 @@ export const followRecognizeTile = <L extends RecognizeTrack, S extends YtSong>(
       if (match.result === null && latest?.key === writeRecognizeMatch(match.song))
         return latest.result;
       return recognizeMatchResult(match, await deps.library().catch(() => []));
+    },
+    follow: (tap, view) => {
+      const session = sessions.get(tap);
+      const handover = recognizeTileHandover(session ?? null);
+      if (handover.kind === "show") return handover;
+      if (handover.kind === "none" || session?.run == null) return { kind: "none" };
+      session.view = view;
+      return { kind: "follow", card: session.card, run: session.run };
     },
     cancel: () => listening?.cancel(),
     stop: () => {

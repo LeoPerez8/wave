@@ -22,7 +22,12 @@ import { ytMusicEnabled } from "@/settings/ytMusic";
 import { hasMicrophone } from "./microphone";
 import { recognizeDeps } from "./recognizeDeps";
 import { currentRecognizedStarred, recognizedSong, starRecognized } from "./recognizedStar";
-import { followRecognizeTile, trackCardSessions } from "./recognizeTile";
+import {
+  followRecognizeTile,
+  trackCardSessions,
+  type RecognizeTileFollow,
+  type RecognizeTileView,
+} from "./recognizeTile";
 import { followRecognizeTileFavorites } from "./recognizeTileFavorite";
 
 let following: ReturnType<typeof followRecognizeTile<SongRow, NativeYtSong>> | null = null;
@@ -89,6 +94,12 @@ const startRecognizeTileFavorites = (): void => {
     log: (level, line) => appLog(level, "WaveRecognize", line),
   });
 };
+
+/** Hands tap [tap]'s tile session to the card the Listening notification opens. */
+export const followRecognizeTileSession = (
+  tap: number,
+  view: RecognizeTileView<SongRow, NativeYtSong>,
+): RecognizeTileFollow<SongRow, NativeYtSong> => following?.follow(tap, view) ?? { kind: "none" };
 
 /** Ends a tile session still listening, with no result. */
 export const cancelRecognizeTile = (): void => following?.cancel();

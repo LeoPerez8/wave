@@ -683,3 +683,94 @@ test("a card session counts until its last lookup ends", async () => {
   await settle();
   assert.deepEqual(reports, [true, false]);
 });
+
+/** The card the Listening notification's tap opens, following a tile session. */
+const fakeCard = () => {
+  const card = {
+    shown: [] as string[],
+    closed: 0,
+    show: (state: { kind: string }) => void card.shown.push(state.kind),
+    close: () => void card.closed++,
+  };
+  return card;
+};
+
+test("the card follows the tile's session: what it heard counts, and the result shows on the card only", async () => {
+  const world = setup();
+  const tile = fakeTile();
+  const following = followRecognizeTile(tile, world.deps, recognizeTileNotice);
+  tile.tap(1);
+  await settle();
+  await world.hear(3);
+  const card = fakeCard();
+  const handover = following.follow(1, card);
+  assert.equal(handover.kind, "follow");
+  assert.equal(handover.kind === "follow" && handover.card.kind, "listening");
+  await world.hear(4);
+  await world.answer({ kind: "match", song: SONG });
+  await settle();
+  assert.deepEqual(world.native.sources, ["microphone"]);
+  assert.deepEqual(card.shown, ["resolving", "resolved"]);
+  assert.deepEqual(tile.calls, ["ended 1", "finished"]);
+  assert.deepEqual(tile.resolved, []);
+});
+
+test("Cancel on the card that follows a tile session ends it with no notification", async () => {
+  const world = setup();
+  const tile = fakeTile();
+  const following = followRecognizeTile(tile, world.deps, recognizeTileNotice);
+  tile.tap(1);
+  await settle();
+  const card = fakeCard();
+  const handover = following.follow(1, card);
+  assert.equal(handover.kind, "follow");
+  if (handover.kind === "follow") handover.run.cancel();
+  await settle();
+  assert.deepEqual(tile.calls, ["ended 1", "finished"]);
+  assert.deepEqual(card.shown, []);
+  assert.equal(card.closed, 0);
+});
+
+test("the tile or its notification cancelling a followed session closes the card", async () => {
+  const world = setup();
+  const tile = fakeTile();
+  const following = followRecognizeTile(tile, world.deps, recognizeTileNotice);
+  tile.tap(1);
+  await settle();
+  const card = fakeCard();
+  following.follow(1, card);
+  tile.cancel(1);
+  await settle();
+  assert.equal(card.closed, 1);
+  assert.deepEqual(tile.calls, ["ended 1", "finished"]);
+});
+
+test("a session that ended before the card opened shows its end rather than listening again", async () => {
+  const world = setup();
+  const tile = fakeTile();
+  const following = followRecognizeTile(tile, world.deps, recognizeTileNotice);
+  tile.tap(1);
+  await settle();
+  await world.hear(4);
+  await world.answer({ kind: "noMatch" });
+  await world.hear(8);
+  await world.answer({ kind: "noMatch" });
+  world.tick(80);
+  await settle();
+  const handover = following.follow(1, fakeCard());
+  assert.equal(handover.kind, "show");
+  assert.equal(handover.kind === "show" && handover.card.kind, "ended");
+  assert.deepEqual(world.native.sources, ["microphone"]);
+});
+
+test("a cancelled or unknown session opens no card", async () => {
+  const world = setup();
+  const tile = fakeTile();
+  const following = followRecognizeTile(tile, world.deps, recognizeTileNotice);
+  tile.tap(1);
+  await settle();
+  tile.cancel(1);
+  await settle();
+  assert.equal(following.follow(1, fakeCard()).kind, "none");
+  assert.equal(following.follow(7, fakeCard()).kind, "none");
+});

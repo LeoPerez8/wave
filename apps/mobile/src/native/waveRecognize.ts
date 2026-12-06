@@ -14,6 +14,8 @@ type WaveRecognizeEvents = {
   /** A tile or launcher shortcut asks the foreground UI to open Recognize. */
   onRecognizeMatchRequested: () => void;
   onRecognizeRequested: () => void;
+  /** A tap on the tile's Listening notification is waiting for `takeSessionRequest`. */
+  onRecognizeSessionRequested: () => void;
   /** A tile tap is waiting for `takeTileRequest`. */
   onRecognizeTileRequested: () => void;
   /** The tile or its notification cancelled tap [tap]'s session. */
@@ -32,6 +34,8 @@ declare class WaveRecognizeModule extends NativeModule<WaveRecognizeEvents> {
   stop(session: number): void;
   takeRequest(): boolean;
   takeMatchRequest(): string | null;
+  /** The tile tap whose session the Listening notification's tap names; null for none. */
+  takeSessionRequest(): number | null;
   /** The tile's capture, not ending with Wave's screen. */
   startDetached(source: RecognizeSource, request: number): Promise<number>;
   takeTileRequest(): { tap: number; microphone: boolean } | null;
@@ -174,6 +178,18 @@ export const recognizeMatches =
         take: () => WaveRecognize.takeMatchRequest(),
         subscribe: (listener: () => void) => {
           const subscription = WaveRecognize.addListener("onRecognizeMatchRequested", listener);
+          return () => subscription.remove();
+        },
+      };
+
+/** Null in an APK whose Listening notification opens nothing. */
+export const recognizeSessions =
+  WaveRecognize === null || typeof WaveRecognize.takeSessionRequest !== "function"
+    ? null
+    : {
+        take: () => WaveRecognize.takeSessionRequest(),
+        subscribe: (listener: () => void) => {
+          const subscription = WaveRecognize.addListener("onRecognizeSessionRequested", listener);
           return () => subscription.remove();
         },
       };
