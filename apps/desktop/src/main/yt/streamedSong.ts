@@ -1,7 +1,7 @@
 /**
  * A streamed YouTube Music song's menu on main's side, as the phone's (docs/spec.md, stories 46a
- * and 77): Core's `ytSongActions` and `ytDownloadActions`, starring it (a star means downloaded:
- * a favorite without a file until the file comes, or the Library's song when the Library has it),
+ * and 77): Core's `ytSongActions` and `ytDownloadActions`, starring it (favoriting never
+ * downloads: a favorite without a file, or the Library's song when the Library has it),
  * adding it to a playlist (the Library's song, else a YT Music entry) and downloading it.
  */
 import type { LibraryDatabase } from "@wave/client/db/database";
@@ -41,7 +41,7 @@ export interface StreamedSongPorts {
   readonly ytMusic: () => boolean;
   readonly downloads: Pick<
     DownloadsShape,
-    "yt" | "missing" | "cancel" | "retry" | "status" | "ytStatus" | "unstarred"
+    "yt" | "missing" | "cancel" | "retry" | "status" | "ytStatus"
   >;
   readonly queue: (type: "playNext" | "addToQueue", videoId: string) => Promise<void>;
   /** The rows changed (a star, a playlist): the window reads them again and the account hears. */
@@ -167,10 +167,7 @@ export const runStreamedAction = async (
 ): Promise<StreamedRunResult> => {
   const { db, downloads } = ports;
   const { track, hasFile, jobId, status } = libraryFacts(ports, song);
-  /**
-   * Asks for the song; [by] a star, taking the star back takes the download back too, or Add to
-   * Playlist, whose toast is the only word of it.
-   */
+  /** Asks for the song; [by] Add to Playlist, whose toast is the only word of it. */
   const download = (by?: AskedBy) =>
     track !== null && !hasFile
       ? downloads.missing([track.id], by)
@@ -185,12 +182,10 @@ export const runStreamedAction = async (
       const on = action === "favorite";
       const now = Date.now();
       if (track !== null) setFavorites(db, [track.id], on, now);
-      // Kept before its download is asked, so the file's landing finds it and stars the song.
+      // Only a star: nothing downloads (docs/spec.md, Favorites without a file).
       if (on && track === null) addFavoritesWithoutFile(db, [ytFavoriteWithoutFile(song)], now);
       if (!on) removeFavoritesWithoutFile(db, [ytTrackId(song.videoId)], now);
       ports.changed();
-      if (on && !hasFile && status === null) await download("star");
-      if (!on) await downloads.unstarred([jobId]);
       return { kind: "favorite", on, count: 1 };
     }
     case "addToPlaylist": {
