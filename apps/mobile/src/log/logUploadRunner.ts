@@ -53,7 +53,7 @@ export const createLogUploadRunner = (deps: LogUploadDeps): LogUploadRunner => {
       if (onlyAfterCrash) {
         let ahead = cursor;
         let crashed = false;
-        for (let upload = nextLogUpload(text, ahead, header); upload !== null; ) {
+        for (let upload = nextLogUpload(text, ahead, header); upload !== null;) {
           if (upload.fatal) crashed = true;
           ahead = upload.cursor;
           upload = upload.more ? nextLogUpload(text, ahead, header) : null;
