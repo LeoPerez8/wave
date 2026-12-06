@@ -68,10 +68,6 @@ describe("a playlist's menu", () => {
     assert.ok(entries.includes("changeImage"));
   });
 
-  test("the Shazam playlist has no Make Collaborative", () => {
-    assert.deepEqual(afterShare(menu({ shazam: true })), ["deletePlaylist"]);
-  });
-
   test("Fix Songs still comes just before Delete Playlist or Leave Playlist", () => {
     const songs = [{ fixable: true }];
     const subject = (collaboration?: "owner" | "member") =>

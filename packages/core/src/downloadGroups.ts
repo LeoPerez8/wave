@@ -21,8 +21,8 @@ import type { YtDownloadJournalJob } from "./ytDownloads.ts";
 
 /**
  * Where a download was asked from: the playlist, album or Discover mix whose
- * Download queued it, Favorites for a song only its star asked for
- * (`FAVORITES_DOWNLOAD_ORIGIN`), or a quality replacement run
+ * Download queued it, Favorites for a song the Favorites Download asked for
+ * (`FAVORITES_ORIGIN`), or a quality replacement run
  * (`QUALITY_ORIGINS`), with the name its group shows. The journal keeps it on
  * the job, so it survives a restart; a song a second source asks for keeps
  * the first one's.

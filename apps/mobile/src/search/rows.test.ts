@@ -16,7 +16,11 @@ import type { SearchHit } from "./searchIndex.ts";
 import {
   namedSongOnTop,
   namesTopSong,
+  lyricsSkipIds,
   resultRows,
+  searchFilterCounts,
+  songParts,
+  songResults,
   ytFooterRows,
   type PlacedYtSongs,
 } from "./rows.ts";
@@ -496,6 +500,7 @@ describe("Search groups", () => {
     albums: [],
     playlists: [],
     top: songs[0] === undefined ? null : { kind: "song", song: songs[0] },
+    namedInLibrary: null,
     note: null,
     loading: false,
     integrated: true,
@@ -574,6 +579,7 @@ describe("Search's Community playlists shelf", () => {
     albums: [],
     playlists,
     top: { kind: "song", song },
+    namedInLibrary: null,
     note: null,
     loading: false,
     integrated: true,
@@ -684,7 +690,8 @@ describe("a query naming a song by its title and artist (#1470)", () => {
       assert.equal(ranked.top, luck);
       assert.equal(ranked.groups, found.groups);
     }
-    assert.equal(namedSongOnTop(found, "try my luck"), found);
+    // The title alone names both: the Library's first is on top (#1813).
+    assert.equal(namedSongOnTop(found, "try my luck").top, cover);
     assert.equal(namedSongOnTop(found, "wayv"), found);
   });
 
@@ -726,6 +733,7 @@ describe("a query naming a song by its title and artist (#1470)", () => {
       albums: [],
       playlists: [],
       top: { kind: "song", song: streamed },
+      namedInLibrary: null,
       note: null,
       loading: false,
       integrated: true,
@@ -768,5 +776,319 @@ describe("a query naming a song by its title and artist (#1470)", () => {
       "under a pink moon",
     );
     assert.equal(rows[0]?.key, "heading:lyrics");
+  });
+});
+
+describe("the song a query names is the top result (#1813)", () => {
+  const librarySong = (id: number, title: string, artist: string): SearchHit => {
+    const song = { id, title, artist, album: "Album" } as SongRow;
+    return { kind: "song", name: title, also: [artist, "Album"], song };
+  };
+  const streamed = (videoId: string, title: string, artist: string): NativeYtSong => ({
+    videoId,
+    title,
+    artists: [artist],
+    album: null,
+    albumId: null,
+    durationMs: 200_000,
+    artworkUrl: null,
+    explicit: false,
+  });
+  const ytView = (
+    songs: NativeYtSong[],
+    namedInLibrary: NativeYtSong | null = null,
+  ): YtSectionView<NativeYtSong> => ({
+    songs,
+    artists: [],
+    albums: [],
+    playlists: [],
+    top: songs[0] === undefined ? null : { kind: "song", song: songs[0] },
+    namedInLibrary,
+    note: null,
+    loading: false,
+    integrated: true,
+  });
+  const placedOf = (songs: NativeYtSong[]): PlacedYtSongs => ({
+    songs: songs.map((song) => ({ source: "stream" as const, song })),
+    rowOf: new Map(songs.map((song, at) => [song.videoId, at])),
+  });
+  const keys = (rows: ReturnType<typeof resultRows>): string[] => rows.map((row) => row.key);
+  const lovers: SearchHit = {
+    kind: "artist",
+    name: "Love Is Blind",
+    artist: { id: 9, name: "Love Is Blind" },
+  } as SearchHit;
+
+  test(`"love is blind": YT Music's song is on top, above the Library's artist, and Lyrics follow Songs`, () => {
+    const library: SearchResults<SearchHit> = {
+      top: lovers,
+      groups: [{ kind: "artist", items: [lovers], total: 1 }],
+    };
+    const blind = streamed("blind", "Love Is Blind", "Eve");
+    const yt = ytView([blind]);
+    assert.equal(namesTopSong(library, yt, "love is blind"), true);
+    const rows = resultRows(
+      library,
+      new Set(),
+      yt,
+      placedOf([blind]),
+      null,
+      "en",
+      lyricHits(1),
+      false,
+      "love is blind",
+    );
+    assert.deepEqual(keys(rows).slice(0, 2), ["heading:top", "top:yt:blind"]);
+    const songs = keys(rows).indexOf("heading:song");
+    assert.ok(songs >= 0 && keys(rows).indexOf("heading:lyrics") > songs);
+  });
+
+  test("the Library's lyric video gives way to YouTube Music's original", () => {
+    const lyricVideo = librarySong(1, "Skyfall (Official Lyric Video)", "Adele");
+    const library: SearchResults<SearchHit> = {
+      top: lyricVideo,
+      groups: [{ kind: "song", items: [lyricVideo], total: 1 }],
+    };
+    const original = streamed("skyfall", "Skyfall", "Adele");
+    const rows = resultRows(
+      library,
+      new Set(),
+      ytView([original]),
+      placedOf([original]),
+      null,
+      "en",
+      [],
+      false,
+      "skyfall adele",
+    );
+    assert.deepEqual(keys(rows).slice(0, 2), ["heading:top", "top:yt:skyfall"]);
+  });
+
+  test("YT Music's named song the Library has puts the Library's copy on top", () => {
+    const fans: SearchHit = {
+      kind: "artist",
+      name: "Skyfall Adele Fans",
+      artist: { id: 3, name: "Skyfall Adele Fans" },
+    } as SearchHit;
+    const found: SearchResults<SearchHit> = {
+      top: fans,
+      groups: [{ kind: "artist", items: [fans], total: 1 }],
+    };
+    const copy = {
+      id: 7,
+      title: "Skyfall (From 007)",
+      artist: "ADELE",
+      album: "Skyfall",
+    } as SongRow;
+    const ranked = namedSongOnTop(found, "skyfall adele", copy);
+    assert.equal(ranked.top?.kind, "song");
+    assert.equal(ranked.top?.kind === "song" ? ranked.top.song : null, copy);
+    const yt = { ...ytView([]), namedInLibrary: streamed("mine", "Skyfall", "Adele") };
+    assert.equal(namesTopSong(ranked, yt, "skyfall adele"), true);
+    const rows = resultRows(
+      ranked,
+      new Set(),
+      yt,
+      noPlaced,
+      null,
+      "en",
+      [],
+      false,
+      "skyfall adele",
+    );
+    assert.deepEqual(keys(rows).slice(0, 2), ["heading:top", "top:song:7"]);
+    // The Library's own original stays on top.
+    const own = librarySong(8, "Skyfall", "Adele");
+    const withOwn: SearchResults<SearchHit> = {
+      top: own,
+      groups: [{ kind: "song", items: [own], total: 1 }],
+    };
+    assert.equal(namedSongOnTop(withOwn, "skyfall adele", copy).top, own);
+  });
+});
+
+describe("review fixes for Search's pills (#1812)", () => {
+  const librarySong = (id: number, title: string, artist: string): SearchHit => {
+    const song = { id, title, artist, album: "Album", durationMs: 200_000 } as SongRow;
+    return { kind: "song", name: title, also: [artist, "Album"], song };
+  };
+  const streamed = (videoId: string, title: string, artist: string): NativeYtSong => ({
+    videoId,
+    title,
+    artists: [artist],
+    album: null,
+    albumId: null,
+    durationMs: 200_000,
+    artworkUrl: null,
+    explicit: false,
+  });
+  const ytNaming = (named: NativeYtSong): YtSectionView<NativeYtSong> => ({
+    songs: [],
+    artists: [],
+    albums: [],
+    playlists: [],
+    top: null,
+    namedInLibrary: named,
+    note: null,
+    loading: false,
+    integrated: true,
+  });
+
+  test("a top result that isn't the Library's copy of YT Music's named song names no song", () => {
+    // The copy isn't on top yet (the finder isn't ready): the query stays a lyric phrase.
+    const other = librarySong(1, "Set Fire to the Rain", "Adele");
+    const found: SearchResults<SearchHit> = {
+      top: other,
+      groups: [{ kind: "song", items: [other], total: 1 }],
+    };
+    const yt = ytNaming(streamed("hello", "Hello", "Adele"));
+    assert.equal(namesTopSong(found, yt, "hello from the other side"), false);
+  });
+
+  test("the Library's copy on top names the song even when its title differs", () => {
+    const copy = librarySong(2, "Hello [Live at the Royal Albert Hall]", "ADELE");
+    const found: SearchResults<SearchHit> = {
+      top: copy,
+      groups: [{ kind: "song", items: [copy], total: 1 }],
+    };
+    const yt = ytNaming(streamed("hello", "Hello (Live at the Royal Albert Hall)", "Adele"));
+    assert.equal(namesTopSong(found, yt, "hello live at royal albert hall"), true);
+  });
+
+  test("the Library's copy put on top joins the Songs group and its count", () => {
+    const copy = { id: 7, title: "Skyfall", artist: "Adele", album: "Skyfall" } as SongRow;
+    const fans: SearchHit = {
+      kind: "artist",
+      name: "Skyfall Adele Fans",
+      artist: { id: 3, name: "Skyfall Adele Fans" },
+    } as SearchHit;
+    const noSongs: SearchResults<SearchHit> = {
+      top: fans,
+      groups: [{ kind: "artist", items: [fans], total: 1 }],
+    };
+    const ranked = namedSongOnTop(noSongs, "skyfall adele", copy);
+    assert.deepEqual(
+      songResults(ranked).map((song) => song.id),
+      [7],
+    );
+    assert.equal(ranked.groups.find((group) => group.kind === "song")?.total, 1);
+    const other = librarySong(1, "Skyfall Adele Fans Choir", "Choir");
+    const withSongs: SearchResults<SearchHit> = {
+      top: fans,
+      groups: [{ kind: "song", items: [other], total: 1 }],
+    };
+    const withCopy = namedSongOnTop(withSongs, "skyfall adele", copy);
+    assert.deepEqual(
+      songResults(withCopy).map((song) => song.id),
+      [1, 7],
+    );
+    assert.equal(withCopy.groups.find((group) => group.kind === "song")?.total, 2);
+    const parts = songParts(withCopy, [], "skyfall adele");
+    assert.equal(searchFilterCounts(withCopy, null, parts).songs, 2);
+  });
+
+  test("Lyrics leave out the songs Songs shows, and none while pills are on", () => {
+    const hello = librarySong(1, "Hello", "Adele");
+    const found: SearchResults<SearchHit> = {
+      top: hello,
+      groups: [{ kind: "song", items: [hello], total: 1 }],
+    };
+    const kept = { id: 5, title: "Hello", artist: "Lionel Richie" } as SongRow;
+    const placed = [
+      { source: "library" as const, song: streamed("kept", "Hello", "Lionel Richie"), track: kept },
+    ];
+    assert.deepEqual([...lyricsSkipIds(found, placed, [])].sort(), [1, 5]);
+    // With only Lyrics on, Songs isn't shown: "Hello" must stay among the lyric hits.
+    assert.deepEqual([...lyricsSkipIds(found, placed, ["lyrics"])], []);
+  });
+});
+
+describe("Search's filter pills (#1815)", () => {
+  const librarySong = (id: number, title: string, artist: string): SearchHit => {
+    const song = { id, title, artist, album: "Album" } as SongRow;
+    return { kind: "song", name: title, also: [artist, "Album"], song };
+  };
+  const streamed = (videoId: string, title: string, artist: string): NativeYtSong => ({
+    videoId,
+    title,
+    artists: [artist],
+    album: null,
+    albumId: null,
+    durationMs: 200_000,
+    artworkUrl: null,
+    explicit: false,
+  });
+  const placedOf = (songs: NativeYtSong[]): PlacedYtSongs => ({
+    songs: songs.map((song) => ({ source: "stream" as const, song })),
+    rowOf: new Map(songs.map((song, at) => [song.videoId, at])),
+  });
+  const ytView = (songs: NativeYtSong[]): YtSectionView<NativeYtSong> => ({
+    songs,
+    artists: [{ browseId: "adele", name: "Adele" } as YtArtistCandidate],
+    albums: [],
+    playlists: [],
+    top: songs[0] === undefined ? null : { kind: "song", song: songs[0] },
+    namedInLibrary: null,
+    note: null,
+    loading: false,
+    integrated: true,
+  });
+  const keys = (rows: ReturnType<typeof resultRows>): string[] => rows.map((row) => row.key);
+  const original = streamed("orig", "Skyfall", "Adele");
+  const lyricVideo = streamed("lyric", "Skyfall (Official Lyric Video)", "Adele");
+  const karaoke = streamed("karaoke", "Skyfall (Karaoke)", "Sing King");
+  const slowed = librarySong(1, "Skyfall (Slowed)", "Elivator");
+  const library: SearchResults<SearchHit> = {
+    top: slowed,
+    groups: [{ kind: "song", items: [slowed], total: 1 }],
+  };
+  const found = [lyricVideo, original, karaoke];
+  const yt = ytView(found);
+  const placed = placedOf(found);
+  const rows = (query: string, sections: Parameters<typeof resultRows>[11] = []) =>
+    keys(
+      resultRows(library, new Set(), yt, placed, null, "en", [], false, query, [], null, sections),
+    );
+
+  test("without pills, YT Music's covers & remixes are hidden; the Library's show", () => {
+    const shown = rows("skyfall");
+    assert.ok(shown.includes("song:1"));
+    assert.ok(shown.includes("yt:orig"));
+    assert.ok(!shown.includes("yt:lyric"));
+    assert.ok(!shown.includes("yt:karaoke"));
+    // A query asking for a version shows them.
+    assert.ok(rows("skyfall karaoke").includes("yt:karaoke"));
+  });
+
+  test("YT Music's hidden cover isn't the top result", () => {
+    const shown = rows("skyfall adele");
+    assert.ok(!shown.includes("top:yt:lyric"));
+  });
+
+  test("pills count each section's results", () => {
+    const parts = songParts(library, placed.songs, "skyfall");
+    assert.deepEqual(searchFilterCounts(library, yt, parts), {
+      songs: 2,
+      coversAndRemixes: 3,
+      albums: 0,
+      artists: 1,
+      lyrics: 0,
+    });
+  });
+
+  test("pills on give their sections in order, in full, with no top result", () => {
+    assert.deepEqual(rows("skyfall", ["songs", "artists"]), [
+      "heading:song",
+      "song:1",
+      "yt:orig",
+      "heading:artist",
+      "yt-artist:adele",
+    ]);
+    assert.deepEqual(rows("skyfall", ["coversAndRemixes"]), [
+      "heading:coversAndRemixes",
+      "covers:song:1",
+      "covers:yt:lyric",
+      "covers:yt:karaoke",
+    ]);
   });
 });

@@ -7,7 +7,6 @@ import { CELL } from "@/catalog/grid";
 import { libraryListQueries } from "@/library/hooks";
 import type { SongRow } from "@wave/client";
 import { openAddToPlaylist } from "@/library/PlaylistSheets";
-import { openAlbum } from "@/library/routes";
 import { appRuntime } from "@/library/runtime";
 import { useLocalisation } from "@/localisation/localisation";
 import { pressedMenuAllowed, pressedRect } from "@/motion/pressedRect";
@@ -19,6 +18,11 @@ import { followUp, openOverlay } from "@/overlay/overlay";
 import { playNext, playSongs, playYtNext, playYtSongs } from "@/playback/actions";
 import type { RecognitionLookup } from "@wave/client/resolveRecognition";
 import { recognizedSong, starRecognized, useRecognizedStarred } from "@/recognize/recognizedStar";
+import {
+  recognizedActionLabel,
+  recognizedGoTo,
+  runRecognizedSongAction,
+} from "@/recognize/recognizedSongActions";
 import { resolveRecognitionSave } from "@/recognize/resolveRecognitionSave";
 import { useYtMusicEnabled, ytMusicEnabled } from "@/settings/ytMusic";
 import { searchRecordingInTurn } from "@/ytmusic/askYtMusic";
@@ -71,7 +75,8 @@ function GeniusHitActionsMenu({
   result: Result;
   close: () => void;
 }) {
-  const { strings } = useLocalisation();
+  const localisation = useLocalisation();
+  const { strings } = localisation;
   const ytMusic = useYtMusicEnabled();
   const streamed = result.kind === "stream";
   const status = useYtDownloadStatus(streamed ? result.song.videoId : "");
@@ -95,7 +100,7 @@ function GeniusHitActionsMenu({
         title: picked.song.title,
         songs: async () => [await resolveRecognitionSave(picked)],
       }),
-    goToAlbum: (track) => openAlbum(track.albumId),
+    songAction: runRecognizedSongAction,
     favorite: (song, on) =>
       void starRecognized(song, on, "menu").catch((error: unknown) =>
         showError(text.couldntUpdateTheSong, error),
@@ -107,12 +112,22 @@ function GeniusHitActionsMenu({
   const entries = geniusHitMenu(
     hit,
     result,
-    { ytMusic, status, inLibrary: streamed && inLibrary(result.song), starred },
+    {
+      ytMusic,
+      status,
+      inLibrary: streamed && inLibrary(result.song),
+      starred,
+      ...recognizedGoTo(result),
+    },
     strings,
     effects,
   ).map((entry): MenuChoice => ({
     action: entry.action,
-    label: entry.label,
+    // Release Date says the song's date, as the song menu's entry does.
+    label:
+      entry.action === "releaseDate"
+        ? recognizedActionLabel("releaseDate", result, localisation)
+        : entry.label,
     onPress: () => {
       close();
       entry.run();

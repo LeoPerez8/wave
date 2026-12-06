@@ -7,7 +7,6 @@ import {
   LYRIC_CARD_FALLBACK,
   LYRIC_CARD_LAYOUT,
   MAX_SHARED_LYRIC_LINES,
-  logoIconPaths,
   lyricCardFileName,
   lyricCardInk,
   lyricCardLayout,
@@ -23,6 +22,7 @@ import { CardImageActions } from "./CardImageActions.tsx";
 import { Icon } from "./Icon.tsx";
 import { text } from "./text.ts";
 import { Artwork } from "./VirtualTable.tsx";
+import { WaveMark } from "./WaveMark.tsx";
 import "./lyricsShare.css";
 
 /** What a lyrics card shows. */
@@ -69,25 +69,6 @@ export function PickingBar({
         {words.next}
       </button>
     </div>
-  );
-}
-
-/** Wave's logo, its two waves stroked in [colour], in a [size] square. */
-function WaveMark({ size, colour }: { readonly size: number; readonly colour: string }) {
-  const paths = logoIconPaths({ size, inset: 0 });
-  return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
-      {[paths.top, paths.bottom].map((d) => (
-        <path
-          key={d}
-          d={d}
-          stroke={colour}
-          strokeWidth={paths.stroke}
-          strokeLinecap="round"
-          fill="none"
-        />
-      ))}
-    </svg>
   );
 }
 

@@ -318,7 +318,7 @@ const run = (
     return;
   }
   if (entry.kind === "star") {
-    // A star means downloaded: the song joins the download queue with it.
+    // Favoriting never downloads: the song becomes a favorite without a file.
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     void starSongs({ tracks: [], ytSongs: [song] }, entry.action === "favorite", find, source);
     return;
@@ -426,6 +426,57 @@ function YtSongActionsMenu({
     </>
   );
 }
+
+/**
+ * Whether [song]'s menu, planned now, has Go to Album and Go to Artist: Recognize's card and a
+ * Genius result's menu offer them only then, so neither runs into nothing (#1845). Neither
+ * depends on the Library, so this plans without reading it.
+ */
+export const ytSongGoToNow = (song: NativeYtSong): { album: boolean; artist: boolean } => {
+  const artists = streamedArtistLink(song.artists ?? [], streamedArtistContextNow());
+  const entries = ytSongPlanNow(
+    song,
+    {
+      playlistItem: undefined,
+      selectable: false,
+      ytMusic: ytMusicEnabled(),
+      artists,
+      downloads: false,
+    },
+    () => null,
+    currentPath(),
+    false,
+  );
+  return {
+    album: entries.some(({ action }) => action === "goToAlbum"),
+    artist: entries.some(({ action }) => action === "goToArtist"),
+  };
+};
+
+/**
+ * Runs [song]'s menu entry for [action] as its long-press menu would, planned now with the
+ * Library read and its artists' link: Recognize's card and a Genius result's menu run a YT
+ * Music song's entries this way (#1845). Nothing when the menu has no such entry now.
+ */
+export const runYtSongAction = (song: NativeYtSong, action: RowMenuAction): void => {
+  const ytMusic = ytMusicEnabled();
+  const artists = streamedArtistLink(song.artists ?? [], streamedArtistContextNow());
+  currentLibraryFinder()
+    .then((find) => {
+      const entry = ytSongPlanNow(
+        song,
+        { playlistItem: undefined, selectable: false, ytMusic, artists, downloads: true },
+        find,
+        currentPath(),
+        find(song) !== null,
+      ).find((planned) => planned.action === action);
+      if (entry !== undefined)
+        run(entry, song, { find, playlistItem: undefined, onSelect: undefined }, "menu");
+    })
+    .catch((error: unknown) =>
+      showError(currentLocalisation().strings.playbackText.couldntLoadTheSong, error),
+    );
+};
 
 /**
  * Runs the swipe a shared song-list row showed ([shown]): the menu is planned

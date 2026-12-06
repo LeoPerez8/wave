@@ -2,14 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { releaseBackgroundAllowed } from "./index.ts";
 
-test("background release lookup follows Search online only while YT Music is on", () => {
+test("background release lookup goes on Wi-Fi, and on mobile data with the switch on, while YT Music is on", () => {
   for (const ytMusic of [true, false]) {
-    assert.equal(releaseBackgroundAllowed("always", { onMobileData: true, ytMusic }), ytMusic);
-    assert.equal(releaseBackgroundAllowed("always", { onMobileData: false, ytMusic }), ytMusic);
-    assert.equal(releaseBackgroundAllowed("wifi", { onMobileData: false, ytMusic }), ytMusic);
-    assert.equal(releaseBackgroundAllowed("wifi", { onMobileData: true, ytMusic }), false);
-    assert.equal(releaseBackgroundAllowed("onDemand", { onMobileData: false, ytMusic }), false);
-    assert.equal(releaseBackgroundAllowed("onDemand", { onMobileData: true, ytMusic }), false);
+    assert.equal(releaseBackgroundAllowed(true, { onMobileData: true, ytMusic }), ytMusic);
+    assert.equal(releaseBackgroundAllowed(true, { onMobileData: false, ytMusic }), ytMusic);
+    assert.equal(releaseBackgroundAllowed(false, { onMobileData: false, ytMusic }), ytMusic);
+    assert.equal(releaseBackgroundAllowed(false, { onMobileData: true, ytMusic }), false);
   }
 });
 

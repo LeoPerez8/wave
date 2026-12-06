@@ -1,6 +1,7 @@
 import {
   recognizeTileFavorite,
   recognizeTileNotice,
+  recognizeTilePlay,
   recognizeMatchResult,
   type RecognizeMatch,
   type RecognizeResult,
@@ -14,15 +15,19 @@ import { libraryListQueries } from "@/library/hooks";
 import { appRuntime } from "@/library/runtime";
 import type { SongRow } from "@wave/client";
 import type { NativeYtSong } from "@/native/waveYtMusic";
-import { saveToShazam } from "@/library/playlists";
 import { appLog } from "@/log/appLog";
+import { playSongs, playYtSongs } from "@/playback/actions";
 import { ytMusicEnabled } from "@/settings/ytMusic";
-import { resolveRecognitionSave } from "./resolveRecognitionSave";
 
 import { hasMicrophone } from "./microphone";
 import { recognizeDeps } from "./recognizeDeps";
 import { currentRecognizedStarred, recognizedSong, starRecognized } from "./recognizedStar";
-import { followRecognizeTile, trackCardSessions } from "./recognizeTile";
+import {
+  followRecognizeTile,
+  trackCardSessions,
+  type RecognizeTileFollow,
+  type RecognizeTileView,
+} from "./recognizeTile";
 import { followRecognizeTileFavorites } from "./recognizeTileFavorite";
 
 let following: ReturnType<typeof followRecognizeTile<SongRow, NativeYtSong>> | null = null;
@@ -40,6 +45,18 @@ const tileFavorite = async (result: Result): Promise<RecognizeTileFavorite | nul
   );
 };
 
+/** The match notification's Play button for [result], while the card would offer Play. */
+const tilePlay = (result: Result): string | null =>
+  recognizeTilePlay(result, { ytMusic: ytMusicEnabled() }, currentLocalisation().strings);
+
+/** Plays [result]'s song as the card's Play does: only that song, in Search context. */
+const playRecognized = async (result: Result): Promise<void> => {
+  if (tilePlay(result) === null) return;
+  if (result.kind === "library") await playSongs([result.track], 0, { kind: "search", id: null });
+  else if (result.kind === "stream")
+    await playYtSongs([result.song], 0, { kind: "search", id: null });
+};
+
 /**
  * Follows the tile from the app services, so a tap finds JS however it started. There's
  * no screen to ask for the microphone on: without it the session ends as denied.
@@ -51,17 +68,16 @@ export const startRecognizeTile = (): void => {
     {
       ...recognizeDeps(recognizeTile.capture),
       library: () => appRuntime.runPromise(libraryListQueries.songs.read),
-      couldntSave: () => currentLocalisation().strings.playbackText.couldntAddToShazam,
-      save: async (result) => saveToShazam(await resolveRecognitionSave(result)),
       microphone: async () => ((await hasMicrophone()) ? "granted" : "denied"),
       favorite: tileFavorite,
+      play: tilePlay,
     },
     (card) => recognizeTileNotice(card, currentLocalisation().strings),
   );
   startRecognizeTileFavorites();
 };
 
-/** Follows the match notification's star button, so a tap stars without opening Wave. */
+/** Follows the match notification's star and Play buttons, so a tap acts without opening Wave. */
 const startRecognizeTileFavorites = (): void => {
   if (recognizeTileFavorites === null || followingFavorites) return;
   followingFavorites = true;
@@ -73,10 +89,20 @@ const startRecognizeTileFavorites = (): void => {
       const offered = recognizeTileFavorite(result, { ytMusic: ytMusicEnabled(), starred: false });
       if (song !== null && offered !== null) await starRecognized(song, on, "notification");
     },
+    play: playRecognized,
     favorite: tileFavorite,
     log: (level, line) => appLog(level, "WaveRecognize", line),
   });
 };
+
+/** Hands tap [tap]'s tile session to the card the Listening notification opens. */
+export const followRecognizeTileSession = (
+  tap: number,
+  view: RecognizeTileView<SongRow, NativeYtSong>,
+): RecognizeTileFollow<SongRow, NativeYtSong> => following?.follow(tap, view) ?? { kind: "none" };
+
+/** Whether the card the Listening notification's tap [tap] opens would have a session to show. */
+export const recognizeTileSessionOpens = (tap: number): boolean => following?.opens(tap) ?? false;
 
 /** Ends a tile session still listening, with no result. */
 export const cancelRecognizeTile = (): void => following?.cancel();

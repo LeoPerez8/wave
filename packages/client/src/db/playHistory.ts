@@ -427,16 +427,17 @@ export const writeFavorites = (
   trackIds: readonly number[],
   on: boolean,
   now: number,
+  addedAt: number = now,
 ): void => {
   const { favorites } = schema;
   for (let start = 0; start < trackIds.length; start += BATCH) {
     const batch = trackIds.slice(start, start + BATCH);
     if (on)
       tx.insert(favorites)
-        .values(batch.map((trackId) => ({ trackId, addedAt: now, changedAt: now })))
+        .values(batch.map((trackId) => ({ trackId, addedAt, changedAt: now })))
         .onConflictDoUpdate({
           target: favorites.trackId,
-          set: { addedAt: now, deleted: false, ...stamped(favorites, now) },
+          set: { addedAt, deleted: false, ...stamped(favorites, now) },
           setWhere: eq(favorites.deleted, true),
         })
         .run();
@@ -497,17 +498,20 @@ const removeStarredDislikes = (
  * that changes (`changeStamp`). Tracks starred already keep when they were
  * starred; unstarring leaves the star as a tombstone, and starring again
  * brings it back. A star removes its song's dislike, whoever sets it (a menu,
- * an import, a download settling a pending favorite); unstarring leaves the
- * dislikes alone. Returns the keys of the dislikes removed.
+ * an import, a download meeting a favorite without a file); unstarring leaves the
+ * dislikes alone. Returns the keys of the dislikes removed. A star set takes
+ * [addedAt] as its star date (a favorite without a file's moving to its
+ * Library song keeps its own).
  */
 export const setFavorites = (
   db: LibraryDatabase,
   trackIds: readonly number[],
   on: boolean,
   now: number,
+  addedAt: number = now,
 ): string[] =>
   db.transaction((tx) => {
-    writeFavorites(tx, trackIds, on, now);
+    writeFavorites(tx, trackIds, on, now, addedAt);
     return on ? removeStarredDislikes(tx, trackIds, now) : [];
   });
 

@@ -159,7 +159,17 @@ test("a ranked stream that can't play is dimmed and its tap is blocked", () => {
   assert.equal(plain.blocked, false);
 });
 
-test("a YT Music song stars as its pending favorite", () => {
+test("a gated stream can't play while the phone is offline", () => {
+  const entry: SongListEntry = { source: { kind: "ytMusic", song: yt("v") }, gated: true };
+  const offline = songRowState(entry, "yt:v", snapshot({ offline: true }));
+  assert.equal(offline.blocked, true);
+  assert.equal(offline.state.unavailable, true);
+  // A Library song plays from its file.
+  const library: SongListEntry = { source: { kind: "library", song: librarySong }, gated: true };
+  assert.equal(songRowState(library, "7", snapshot({ offline: true })).blocked, false);
+});
+
+test("a YT Music song stars as its favorite without a file", () => {
   const entry: SongListEntry = { source: { kind: "ytMusic", song: yt("v") } };
   assert.equal(
     songRowState(entry, "yt:v", snapshot({ pending: new Set(["v"]) })).state.starred,

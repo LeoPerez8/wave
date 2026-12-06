@@ -7,13 +7,20 @@ import {
   type YtSong,
 } from "@wave/core";
 
-/** The match notification's star button, native's half (`recognize/RecognizeFavoriteService.kt`). */
+/**
+ * The match notification's star and Play buttons, native's half
+ * (`recognize/RecognizeFavoriteService.kt`).
+ */
 export interface RecognizeTileFavoriteNative {
-  /** Takes the tap waiting for JS, if one is: its id, the kept match, and the star it asks for. */
+  /**
+   * Takes the tap waiting for JS, if one is: its id, the kept match, and the star it asks for,
+   * or [play] for a tap on Play (absent in an APK from before Play).
+   */
   readonly take: () => {
     readonly tap: number;
     readonly match: string;
     readonly on: boolean;
+    readonly play?: boolean;
   } | null;
   /** A tap is waiting; returns the unsubscribe. */
   readonly onRequested: (listener: () => void) => () => void;
@@ -33,16 +40,18 @@ export interface RecognizeTileFavoriteDeps<L extends RecognizeTrack, S extends Y
   readonly result: (match: RecognizeMatch<S>) => Promise<RecognizeResult<L, S>>;
   /** Stars ([on]) or unstars the result's song, silently. */
   readonly star: (result: RecognizeResult<L, S>, on: boolean) => Promise<void>;
+  /** Plays the result's song as the card's Play does. */
+  readonly play: (result: RecognizeResult<L, S>) => Promise<void>;
   /** The button for the result, as its star reads now. */
   readonly favorite: (result: RecognizeResult<L, S>) => Promise<RecognizeTileFavorite | null>;
   readonly log: (level: "warn" | "info", line: string) => void;
 }
 
 /**
- * Follows the star button of the tile's match notification: a tap stars or unstars the kept
- * match's song without opening Wave, then the button shows the star as it reads afterwards, so a
- * write that failed shows the star as it was. Taps are taken one after another. Returns the
- * unsubscribe.
+ * Follows the star and Play buttons of the tile's match notification: a star tap stars or
+ * unstars the kept match's song without opening Wave, then the button shows the star as it reads
+ * afterwards, so a write that failed shows the star as it was. A Play tap plays the song and
+ * leaves the buttons as they are. Taps are taken one after another. Returns the unsubscribe.
  */
 export const followRecognizeTileFavorites = <L extends RecognizeTrack, S extends YtSong>(
   native: RecognizeTileFavoriteNative,
@@ -60,11 +69,20 @@ export const followRecognizeTileFavorites = <L extends RecognizeTrack, S extends
     return deps.favorite(result);
   };
 
+  const play = async (kept: string): Promise<null> => {
+    const match = readRecognizeMatch<S>(kept);
+    if (match === null) return null;
+    await deps.play(await deps.result(match)).catch(() => {
+      deps.log("warn", "Recognize tile: play failed");
+    });
+    return null;
+  };
+
   const receive = (): void => {
     for (let request = native.take(); request !== null; request = native.take()) {
-      const { tap, match, on } = request;
+      const { tap, match, on, play: playing = false } = request;
       turn = turn
-        .then(() => answer(match, on))
+        .then(() => (playing ? play(match) : answer(match, on)))
         .catch(() => null)
         .then((favorite) => native.favoriteDone(tap, match, favorite));
     }

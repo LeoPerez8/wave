@@ -50,17 +50,19 @@ class RecognizeModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("WaveRecognize")
-    Events("onRecognizeMatchRequested", HEARD, CAPTURE_FAILED, "onRecognizeRequested", TILE_REQUESTED, TILE_CANCELLED, TILE_FAVORITE)
+    Events("onRecognizeMatchRequested", "onRecognizeSessionRequested", HEARD, CAPTURE_FAILED, "onRecognizeRequested", TILE_REQUESTED, TILE_CANCELLED, TILE_FAVORITE)
 
     OnCreate {
       RecognizeInbox.onMatchReceived = { sendEvent("onRecognizeMatchRequested") }
       RecognizeInbox.onReceived = { sendEvent("onRecognizeRequested") }
+      RecognizeInbox.onSessionReceived = { sendEvent("onRecognizeSessionRequested") }
       tile.onRequested = { sendEvent(TILE_REQUESTED) }
       tile.onCancelled = { tap -> sendEvent(TILE_CANCELLED, mapOf("tap" to tap)) }
       favorites.onRequested = { sendEvent(TILE_FAVORITE) }
     }
     Function("takeMatchRequest") { RecognizeInbox.takeMatch() }
     Function("takeRequest") { RecognizeInbox.take() }
+    Function("takeSessionRequest") { RecognizeInbox.takeSession() }
 
     Function("takeTileRequest") {
       tile.take()?.let { mapOf<String, Any>("tap" to it.tap, "microphone" to it.microphone) }
@@ -72,12 +74,16 @@ class RecognizeModule : Module() {
     Function("notifyTileMatch") { title: String, text: String, coverUrl: String?, match: String? ->
       RecognizeNotifications.postMatch(context, title, text, coverUrl, match)
     }
-    // An older JS bundle passes the line and the match only: no star button.
-    Function("tileMatchSaved") { line: String, match: String, favoriteLabel: String?, favoriteOn: Boolean? ->
-      RecognizeNotifications.saved(context, line, match, favoriteLabel, favoriteOn ?: true)
+    Function("tileMatchResolved") { match: String, favoriteLabel: String?, favoriteOn: Boolean ->
+      RecognizeNotifications.resolved(context, match, favoriteLabel, favoriteOn, playLabel = null)
+    }
+    Function("tileMatchButtons") { match: String, favoriteLabel: String?, favoriteOn: Boolean, playLabel: String? ->
+      RecognizeNotifications.resolved(context, match, favoriteLabel, favoriteOn, playLabel)
     }
     Function("takeTileFavorite") {
-      favorites.take()?.let { mapOf<String, Any>("tap" to it.id, "match" to it.match, "on" to it.on) }
+      favorites.take()?.let {
+        mapOf<String, Any>("tap" to it.id, "match" to it.match, "on" to it.on, "play" to it.play)
+      }
     }
     Function("tileFavoriteDone") { tap: Int, match: String, label: String?, on: Boolean ->
       RecognizeNotifications.favorited(context, match, label, on)
@@ -150,6 +156,7 @@ class RecognizeModule : Module() {
     OnDestroy {
       RecognizeInbox.onMatchReceived = null
       RecognizeInbox.onReceived = null
+      RecognizeInbox.onSessionReceived = null
       tile.onRequested = null
       tile.onCancelled = null
       favorites.onRequested = null

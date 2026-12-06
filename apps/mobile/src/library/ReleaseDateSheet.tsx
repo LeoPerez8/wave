@@ -15,7 +15,11 @@ import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { TextButton } from "@/components/TextButton";
-import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
+import {
+  currentLocalisation,
+  useLocalisation,
+  type Localisation,
+} from "@/localisation/localisation";
 import { presentOverlay } from "@/overlay/overlay";
 import { showToast } from "@/overlay/toast";
 import { useThemeColor } from "@/theme/useThemeColor";
@@ -33,8 +37,10 @@ import { setTypedReleaseDate, typedReleaseDates } from "./typedReleaseDates";
 const FIELD = textStyle("title3").className;
 
 /** Release Date's menu entry for [song]: with the date it has, when it has one. */
-export const releaseDateMenuLabel = (song: ReleaseDateSong): string => {
-  const { language, strings } = currentLocalisation();
+export const releaseDateMenuLabel = (
+  song: ReleaseDateSong,
+  { language, strings }: Localisation = currentLocalisation(),
+): string => {
   const date = releaseSongDate(song);
   return date === null
     ? strings.itemActions.labels.releaseDate

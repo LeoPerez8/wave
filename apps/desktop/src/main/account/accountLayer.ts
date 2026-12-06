@@ -16,7 +16,6 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type { AccountView } from "../../shared/account.ts";
-import { Downloads } from "../downloads/downloadsLayer.ts";
 import { DesktopLibrary } from "../library/library.ts";
 import { Playback } from "../playback/playback.ts";
 import { changesPlaybackSettings } from "../playback/playbackSettings.ts";
@@ -29,7 +28,7 @@ import { editDesktopTheme, THEME_PREFERENCE } from "../theme.ts";
 import { geniusInsightsEnabled } from "../library/lyricsAndTags.ts";
 import { createDesktopGenius, type DesktopGenius } from "../lyrics/genius.ts";
 
-export interface AccountShape {
+interface AccountShape {
   readonly language: () => LanguageView;
   readonly setLanguage: (choice: LanguageChoice) => void;
   /** Makes [edit] to the account's theme and gives it as it is kept then. */
@@ -77,12 +76,6 @@ export const accountLayer = (options: {
       const db = yield* Database;
       const library = yield* DesktopLibrary;
       const playback = yield* Playback;
-      const downloads = yield* Downloads;
-      // A star means downloaded: a missing song's star, set here or pulled, asks for its file.
-      const syncStars = () =>
-        void downloads
-          .syncStars()
-          .catch((error: unknown) => console.warn("[wave] The stars' downloads failed", error));
       const { account } = options;
       const language = () => readDesktopLanguage(db, options.preferredLanguages?.() ?? []);
       const genius = createDesktopGenius({
@@ -116,7 +109,6 @@ export const accountLayer = (options: {
                 console.warn("[wave] The account's playback settings didn't apply", error),
               );
         },
-        starsPulled: syncStars,
         ...(options.clock === undefined ? {} : { clock: options.clock }),
       });
       // A scan that ended before this layer was built counts as the first.
@@ -127,10 +119,7 @@ export const accountLayer = (options: {
       });
       const stopPlayback = playback.subscribe((change) => {
         if (change === "played") sync.played("ended");
-        else {
-          sync.edited({ songs: false });
-          syncStars();
-        }
+        else sync.edited({ songs: false });
       });
       sync.start();
       yield* Effect.addFinalizer(() =>

@@ -3,33 +3,41 @@ import {
   stepYtSection,
   ytSearchAsksVideos,
   type YtCommunityPlaylist,
-  type YtPick,
+  type YtOnlineBlock,
   type YtSection,
   type YtArtistAlbum,
 } from "@wave/core";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
-import { useCallback, useEffect, useLayoutEffect, useReducer, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useReducer, useSyncExternalStore } from "react";
 
 import { online, subscribeConnectivity } from "@/native/waveNative";
 import type { NativeYtSong } from "@/native/waveYtMusic";
-import { useSearchOnlineAlways } from "@/settings/searchOnline";
+import { useYtOnlineBlock, ytOnlineAllowedNow } from "@/settings/ytMobileData";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 import { askYtMusic } from "@/ytmusic/askYtMusic";
 import { withSearchTurn } from "@/ytmusic/searchAllowance";
+import { artistOpeningRequest } from "@wave/client/ytArtistFetch";
 import type { YtMusicError } from "@/ytmusic/YtMusic";
 
 import { keepYtSearch, keptYtSearch } from "./knownYtSearches";
 
 /**
- * [search] for [query]: asked as you type ([always], Search online set to
- * Always), it waits its turn in the shared search allowance; otherwise at once.
+ * [search] for [query], asked as you type: it waits its turn in the shared
+ * search allowance, then goes only if [canSend] still says so, so a search
+ * that waited isn't sent once Wi-Fi dropped to mobile data with the switch off.
  */
 const inTurn = <A, R>(
-  always: boolean,
   query: string,
   search: Effect.Effect<A, YtMusicError, R>,
-): Effect.Effect<A, YtMusicError, R> => (always ? withSearchTurn("search", query, search) : search);
+  canSend: () => boolean = sendAlways,
+): Effect.Effect<A, YtMusicError | { readonly reason: "offline" }, R> =>
+  withSearchTurn("search", query, artistOpeningRequest(canSend, search));
+
+const sendAlways = () => true;
+
+/** Whether Search may still send now: online, and Wi-Fi or Use mobile data for YT Music on. */
+const searchMaySend = () => online() && ytOnlineAllowedNow();
 
 /** What `useYtMusicSection` steps its section with (Core's `stepYtSection`). */
 type YtSectionStep = Parameters<typeof stepYtSection<NativeYtSong>>[1];
@@ -43,10 +51,10 @@ type YtSectionStep = Parameters<typeof stepYtSection<NativeYtSong>>[1];
  */
 const searchAll = (
   query: string,
-  always: boolean,
   songless: boolean,
   step: (event: YtSectionStep) => void,
   artistsOnly = false,
+  canSend: () => boolean = sendAlways,
 ) =>
   // Only the query is sent. A failed requested section search fails the answer with one quiet line.
   askYtMusic((ytMusic) =>
@@ -57,17 +65,17 @@ const searchAll = (
             {
               songs: songless
                 ? Effect.succeed({ songs: [] as NativeYtSong[] })
-                : inTurn(always, query, ytMusic.searchSongs(query)),
-              artists: inTurn(always, query, ytMusic.searchArtists(query)),
+                : inTurn(query, ytMusic.searchSongs(query), canSend),
+              artists: inTurn(query, ytMusic.searchArtists(query), canSend),
               albums: artistsOnly
                 ? Effect.succeed([] as readonly YtArtistAlbum[])
-                : inTurn(always, query, ytMusic.searchAlbums(query)),
+                : inTurn(query, ytMusic.searchAlbums(query), canSend),
             },
             { concurrency: "unbounded" },
           );
           const videos =
             !songless && ytSearchAsksVideos(query, found.songs.songs)
-              ? yield* inTurn(always, query, ytMusic.searchVideos(query)).pipe(
+              ? yield* inTurn(query, ytMusic.searchVideos(query), canSend).pipe(
                   Effect.map((page) => page.songs),
                   Effect.orElseSucceed(() => []),
                 )
@@ -85,7 +93,7 @@ const searchAll = (
         // The shelf is an extra, asked alongside: a failed read shows none and leaves the rest.
         playlists: songless
           ? Effect.succeed([] as readonly YtCommunityPlaylist[])
-          : inTurn(always, query, ytMusic.searchCommunityPlaylists(query)).pipe(
+          : inTurn(query, ytMusic.searchCommunityPlaylists(query), canSend).pipe(
               Effect.orElseSucceed((): readonly YtCommunityPlaylist[] => []),
             ),
       },
@@ -96,7 +104,7 @@ const searchAll = (
 /** Add Songs has no category picker: after the shared section settles, ask only Songs. */
 const searchSongsOnly = (query: string, step: (event: YtSectionStep) => void) =>
   askYtMusic((ytMusic) =>
-    inTurn(true, query, ytMusic.searchSongs(query)).pipe(
+    inTurn(query, ytMusic.searchSongs(query)).pipe(
       Effect.map((found) => {
         step({
           type: "found",
@@ -111,92 +119,69 @@ const searchSongsOnly = (query: string, step: (event: YtSectionStep) => void) =>
     ),
   );
 
-/**
- * What a search embedded in another flow asks YT Music for, in place of the
- * Search tab's. It asks only while the phone is online (offline, the
- * Library's results stand alone), and asks again for what's typed once the
- * phone is back online.
- */
-export interface YtSearchScope {
-  /** Artists alone, every query asked once typing pauses; DJ has no Library | Online toggle. */
-  readonly artistsOnly: true;
-}
+/** Which kept answers a section reads and writes (`keptYtSearch`): what it asks YT Music for. */
+type YtSearchKind = Parameters<typeof keptYtSearch>[1];
 
-/**
- * What Search has asked YT Music for [query] (its songs, artists, albums and
- * community playlists, asked together; the first three show as soon as they
- * are in, and the Community playlists shelf joins them when it arrives), and
- * what picking a segment of the Library | Online toggle does. Typing alone asks only when the Library has nothing for the query
- * ([libraryHasResults] false) and Library wasn't picked, once typing pauses;
- * Online asks at once (or shows again what it already has for the query),
- * and the view then follows the query until the field is cleared. Library
- * hides YT Music's results with no request. Answers to older queries are
- * dropped (Core's `stepYtSection`). With Search online set to Always, Online
- * is selected until Library is tapped (and again once the field is cleared),
- * so every query is asked once typing pauses, each search taking its turn in
- * the shared search allowance (`withSearchTurn`). When no song result matches
- * the query (Core's `ytSearchAsksVideos`), one Videos search follows, and its
- * matching official music videos show among the songs; a failed one shows none,
- * as a failed Community playlists search does.
- * Off in Settings, it stays hidden and nothing is asked. A [scope] narrows
- * it for a search embedded in another flow (DJ's: `YtSearchScope`), which
- * asks for no songs, videos or community playlists.
- */
-export const useYtMusicSection = (
+/** DJ's artists and albums, sent whatever the network. */
+const searchArtistsAlbums = (
   query: string,
-  libraryHasResults: boolean,
-  scope?: YtSearchScope,
-): readonly [YtSection<NativeYtSong>, (pick: YtPick) => void] => {
-  const on = useYtMusicEnabled();
-  // Followed, so a reconnect asks again for what's typed.
-  const isOnline = useSyncExternalStore(subscribeConnectivity, online);
-  const enabled = on && (scope === undefined || isOnline);
-  // A search visit lasts until the field is cleared.
-  const preferred = useSearchOnlineAlways(query === "");
-  const always = scope === undefined ? preferred : true;
-  const songless = scope !== undefined;
-  const artistsOnly = scope?.artistsOnly === true;
-  const searchKind = songless ? "artistsAlbums" : "all";
-  const [section, dispatch] = useReducer(stepYtSection<NativeYtSong>, YT_SECTION_HIDDEN);
+  step: (event: YtSectionStep) => void,
+  artistsOnly: boolean,
+) => searchAll(query, true, step, artistsOnly, sendAlways);
 
-  // Choosing Always asks for what's typed now; On demand leaves what shows until the field is cleared.
-  useEffect(
-    () => dispatch({ type: "typed", query, enabled, libraryHasResults, always }),
-    [query, enabled, libraryHasResults, always],
-  );
+/** Search's everything, rechecking the network as each search goes. */
+const searchEverything = (
+  query: string,
+  step: (event: YtSectionStep) => void,
+  artistsOnly: boolean,
+) => searchAll(query, false, step, artistsOnly, searchMaySend);
 
+/**
+ * How a section asks YT Music. Each hook hands its own in, so Add Songs' hook reaches only the
+ * Songs endpoint (`performanceGuards.test.ts` follows these calls).
+ */
+type YtSearch = (
+  query: string,
+  step: (event: YtSectionStep) => void,
+  artistsOnly: boolean,
+) => ReturnType<typeof searchSongsOnly>;
+
+/**
+ * Answers [section]'s loading query: from this session's kept answers in the first frame when
+ * it has one, else by asking YT Music once its delay passes, then keeps the whole answer.
+ */
+const useYtSearchAnswers = (
+  section: YtSection<NativeYtSong>,
+  dispatch: (event: YtSectionStep) => void,
+  kind: YtSearchKind,
+  search: YtSearch,
+  artistsOnly: boolean,
+): void => {
   const loading = section.status === "loading" ? section.query : null;
   const delayMs = section.status === "loading" ? section.delayMs : 0;
   // A query answered this session shows its answer before the frame is drawn, with no request.
   useLayoutEffect(() => {
     if (loading === null) return;
-    const kept = keptYtSearch(loading, searchKind);
-    if (kept === undefined) return;
-    dispatch({ type: "found", query: loading, ...kept });
-  }, [loading, searchKind]);
+    const kept = keptYtSearch(loading, kind);
+    if (kept !== undefined) dispatch({ type: "found", query: loading, ...kept });
+  }, [loading, kind, dispatch]);
   useEffect(() => {
-    if (loading === null || keptYtSearch(loading, searchKind) !== undefined) return undefined;
+    if (loading === null || keptYtSearch(loading, kind) !== undefined) return undefined;
     const timer = setTimeout(() => {
       let found: Extract<YtSectionStep, { type: "found" }> | null = null;
       const step = (event: YtSectionStep) => {
         if (event.type === "found") found = event;
         dispatch(event);
       };
-      const search = searchAll(loading, always, songless, step, artistsOnly);
-      void search.then((result) => {
+      void search(loading, step, artistsOnly).then((result) => {
         // The shelf joins the answer shown, if it is still this query's (Core's `stepYtSection`).
         if (Result.isSuccess(result)) {
+          const { playlists } = result.success;
           if (found !== null) {
             const { songs, artists, albums, videos } = found;
-            keepYtSearch(loading, searchKind, {
-              songs,
-              artists,
-              albums,
-              videos,
-              playlists: result.success.playlists,
-            });
+            keepYtSearch(loading, kind, { songs, artists, albums, videos, playlists });
           }
-          dispatch({ type: "playlistsFound", query: loading, playlists: result.success.playlists });
+          dispatch({ type: "playlistsFound", query: loading, playlists });
         }
         // Turned off meanwhile: the section is already hidden.
         else if (result.failure.reason !== "disabled")
@@ -204,10 +189,69 @@ export const useYtMusicSection = (
       });
     }, delayMs);
     return () => clearTimeout(timer);
-  }, [loading, delayMs, always, songless, artistsOnly, searchKind]);
+  }, [loading, delayMs, kind, search, artistsOnly, dispatch]);
+};
 
-  const pick = useCallback((picked: YtPick) => dispatch({ type: "picked", pick: picked }), []);
-  return [section, pick] as const;
+/**
+ * What a search embedded in another flow asks YT Music for, in place of the
+ * Search tab's. It asks only while the phone is online (offline, the
+ * Library's results stand alone), and asks again for what's typed once the
+ * phone is back online.
+ */
+export interface YtSearchScope {
+  /** Artists alone, every query asked once typing pauses, whatever the network. */
+  readonly artistsOnly: true;
+}
+
+/**
+ * What Search has asked YT Music for [query] (its songs, artists, albums and
+ * community playlists, asked together; the first three show as soon as they
+ * are in, and the Community playlists shelf joins them when it arrives), and
+ * why it asks nothing, if something stops it. While YT Music is on, the
+ * phone is online and it may go online (Wi-Fi, or mobile data with Use
+ * mobile data for YT Music on, read once a visit: `useYtOnlineBlock`), every
+ * query is asked once typing pauses, the Library's results or not, each
+ * search taking its turn in the shared search allowance (`withSearchTurn`);
+ * a reconnect asks again for what's typed. Answers to older queries are
+ * dropped (Core's `stepYtSection`). When no song result matches the query
+ * (Core's `ytSearchAsksVideos`), one Videos search follows, and its matching
+ * official music videos show among the songs; a failed one shows none, as a
+ * failed Community playlists search does. Off in Settings, it stays hidden,
+ * nothing is asked and nothing says why. A [scope] narrows it for a search
+ * embedded in another flow (DJ's: `YtSearchScope`), which asks for no songs,
+ * videos or community playlists, whatever the mobile data switch says.
+ * [libraryHasResults] says whether the Library has results for the query.
+ */
+export const useYtMusicSection = (
+  query: string,
+  libraryHasResults: boolean,
+  scope?: YtSearchScope,
+): readonly [YtSection<NativeYtSong>, YtOnlineBlock | null] => {
+  const on = useYtMusicEnabled();
+  // Followed, so a reconnect asks again for what's typed.
+  const isOnline = useSyncExternalStore(subscribeConnectivity, online);
+  // A search visit lasts until the field is cleared.
+  const block = useYtOnlineBlock(query === "", isOnline);
+  const enabled = on && (scope === undefined ? block === null : isOnline);
+  const songless = scope !== undefined;
+  const artistsOnly = scope?.artistsOnly === true;
+  const searchKind = songless ? "artistsAlbums" : "all";
+  const [section, dispatch] = useReducer(stepYtSection<NativeYtSong>, YT_SECTION_HIDDEN);
+
+  useEffect(
+    () => dispatch({ type: "typed", query, enabled, libraryHasResults, always: true }),
+    [query, enabled, libraryHasResults],
+  );
+
+  useYtSearchAnswers(
+    section,
+    dispatch,
+    searchKind,
+    songless ? searchArtistsAlbums : searchEverything,
+    artistsOnly,
+  );
+
+  return [section, on && scope === undefined ? block : null] as const;
 };
 
 /**
@@ -226,40 +270,7 @@ export const useYtMusicSongsSection = (query: string): YtSection<NativeYtSong> =
     [query, enabled],
   );
 
-  const loading = section.status === "loading" ? section.query : null;
-  const delayMs = section.status === "loading" ? section.delayMs : 0;
-  useLayoutEffect(() => {
-    if (loading === null) return;
-    const kept = keptYtSearch(loading, "songs");
-    if (kept !== undefined) dispatch({ type: "found", query: loading, ...kept });
-  }, [loading]);
-  useEffect(() => {
-    if (loading === null || keptYtSearch(loading, "songs") !== undefined) return undefined;
-    const timer = setTimeout(() => {
-      let found: Extract<YtSectionStep, { type: "found" }> | null = null;
-      const step = (event: YtSectionStep) => {
-        if (event.type === "found") found = event;
-        dispatch(event);
-      };
-      void searchSongsOnly(loading, step).then((result) => {
-        if (Result.isSuccess(result)) {
-          if (found !== null) {
-            const { songs, artists, albums, videos } = found;
-            keepYtSearch(loading, "songs", {
-              songs,
-              artists,
-              albums,
-              videos,
-              playlists: [],
-            });
-          }
-          dispatch({ type: "playlistsFound", query: loading, playlists: [] });
-        } else if (result.failure.reason !== "disabled")
-          dispatch({ type: "failed", query: loading, reason: result.failure.reason });
-      });
-    }, delayMs);
-    return () => clearTimeout(timer);
-  }, [loading, delayMs]);
+  useYtSearchAnswers(section, dispatch, "songs", searchSongsOnly, false);
 
   return section;
 };

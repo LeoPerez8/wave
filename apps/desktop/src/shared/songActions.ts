@@ -23,6 +23,8 @@ export interface SongMenu {
   readonly count: number;
   /** The first song's title, for the menu's name and Remove from Library's question. */
   readonly title: string | null;
+  /** Whether any of the songs is starred: Remove from Library's question says it stays in Favorites. */
+  readonly starred: boolean;
   /** The artists Go to Artist leads to, named. */
   readonly artists: readonly { readonly id: number; readonly name: string }[];
 }

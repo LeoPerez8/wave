@@ -9,7 +9,6 @@
 import {
   readSearchAllowance,
   searchFailedLine,
-  searchRoomAt,
   searchTurnWanted,
   searchTurnWithdrawn,
   searchTurns,
@@ -73,7 +72,7 @@ const decide = (): void => {
  * Waits for [asker]'s turn in the allowance; true once it comes (the
  * search then counts as asked), false when [signal] gave it up first.
  */
-export const searchTurn = (asker: SearchAsker, signal?: AbortSignal): Promise<boolean> => {
+const searchTurn = (asker: SearchAsker, signal?: AbortSignal): Promise<boolean> => {
   if (signal?.aborted === true) return Promise.resolve(false);
   lastId += 1;
   const id = lastId;
@@ -94,15 +93,8 @@ export const searchTurn = (asker: SearchAsker, signal?: AbortSignal): Promise<bo
   });
 };
 
-/**
- * When the allowance has room for a search of [asker]'s again (ms since the
- * epoch), or null when it has room now (Core's `searchRoomAt`).
- */
-export const searchAllowanceFreeAt = (asker: SearchAsker): number | null =>
-  searchRoomAt(current(), asker, Date.now());
-
 /** Notes in the app log that [asker]'s search [query] failed ([reason]); native code logs what it saw. */
-export const logSearchFailure = (
+const logSearchFailure = (
   asker: SearchAsker,
   query: string,
   reason: YtMusicError["reason"],
@@ -112,11 +104,11 @@ export const logSearchFailure = (
  * [search] for [query] once [asker]'s turn in the allowance comes; its
  * failure is logged. Interrupted while it waits, the turn is given up.
  */
-export const withSearchTurn = <A, R>(
+export const withSearchTurn = <A, E extends { readonly reason: YtMusicError["reason"] }, R>(
   asker: SearchAsker,
   query: string,
-  search: Effect.Effect<A, YtMusicError, R>,
-): Effect.Effect<A, YtMusicError, R> =>
+  search: Effect.Effect<A, E, R>,
+): Effect.Effect<A, E, R> =>
   Effect.promise((signal) => searchTurn(asker, signal)).pipe(
     Effect.andThen(search),
     Effect.tapError((error) => Effect.sync(() => logSearchFailure(asker, query, error.reason))),

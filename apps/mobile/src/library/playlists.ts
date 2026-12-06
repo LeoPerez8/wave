@@ -20,7 +20,6 @@ import { WaveNative, type PlaylistPhoto } from "@/native/waveNative";
 import { showError } from "@/overlay/alert";
 import { showToast } from "@/overlay/toast";
 import { markQueuedPlaylistItems } from "@/playback/actions";
-import { shazamPlaylistId, setShazamPlaylistId } from "@/settings/shazamPlaylist";
 
 import { countNotified } from "@wave/client/db/playlistWork";
 import { LibraryStore, type LibraryStoreError } from "./LibraryStore";
@@ -136,31 +135,6 @@ export const createPlaylist = (
   name: string,
   songs: readonly PlaylistSong[] = [],
 ): Promise<PlaylistAddResult> => edit((store) => store.createPlaylist(name, songs));
-
-// Read the preference after the previous save finishes, including rapid first taps.
-let shazamSave: Promise<void> = Promise.resolve();
-
-/** One-tap Recognize save; the ordinary playlist and preference use normal sync. */
-export const saveToShazam = (song: PlaylistSong): Promise<string> => {
-  const save = shazamSave.then(async () => {
-    const result = await edit((store) =>
-      store.addToShazam(shazamPlaylistId(), song, currentLocalisation().language),
-    );
-    setShazamPlaylistId(result.syncId);
-    return result.toast;
-  });
-  shazamSave = save.then(
-    () => {},
-    () => {},
-  );
-  return save;
-};
-
-/** The card's manual save gives feedback in the foreground. */
-export const addToShazam = (song: PlaylistSong): Promise<void> =>
-  saveToShazam(song).then((line) => {
-    showToast(line);
-  });
 
 /** A playlist just created empty, as Library › Playlists will list it: for its screen's first frame. */
 export const emptyPlaylistRow = (id: number, name: string): PlaylistRow => ({

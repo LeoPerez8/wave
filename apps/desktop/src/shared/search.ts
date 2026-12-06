@@ -8,7 +8,7 @@ export type { SearchKind };
 export const SEARCH_RESULT_LIMIT = 200;
 
 /** Rows a group shows before "Show all", as on the phone. */
-export const SEARCH_PREVIEW: Readonly<Record<SearchKind, number>> = {
+const SEARCH_PREVIEW: Readonly<Record<SearchKind, number>> = {
   artist: 4,
   album: 4,
   song: 8,
@@ -17,7 +17,7 @@ export const SEARCH_PREVIEW: Readonly<Record<SearchKind, number>> = {
 };
 
 /** Lyrics hits shown before "Show all". */
-export const LYRICS_PREVIEW = 5;
+const LYRICS_PREVIEW = 5;
 
 export interface SearchResult {
   readonly kind: SearchKind;
@@ -51,8 +51,8 @@ export interface LibrarySearchView {
   /** A lyric phrase (Core's `isLyricPhraseQuery`) puts Lyrics before everything else. */
   readonly lyricsFirst: boolean;
   /**
-   * The query names the top result's song by its title and artist (Core's `queryNamesSong`):
-   * it isn't a lyric phrase, and Genius isn't asked (#1470).
+   * The query names the top result's song by its title, with or without its artist (Core's
+   * `topNamedSong`): it isn't a lyric phrase, and Genius isn't asked (#1470, #1813).
    */
   readonly namesSong: boolean;
 }

@@ -6,6 +6,7 @@ import { sql } from "drizzle-orm";
 
 import { creditSplits } from "./credits.ts";
 import { selectLeavingSong } from "./leavingSong.ts";
+import { selectFavoritesWithoutFile } from "./favoritesWithoutFile.ts";
 import { filesGone, removeSongs } from "./missingSongs.ts";
 import { selectFavoriteTrackIds, setFavorites } from "./playHistory.ts";
 import {
@@ -155,8 +156,12 @@ describe("a song leaving the Library", () => {
         { source: "library", title: "Airbag", addedAt: 200 },
         { source: "unsearched", song: luckyEntry, addedAt: 200 },
       ]);
-      // Favorites only holds Library songs.
+      // Its star stays, as a favorite without a file.
       assert.deepEqual(selectFavoriteTrackIds(db), []);
+      assert.deepEqual(
+        selectFavoritesWithoutFile(db).map((favorite) => favorite.song),
+        [{ source: "unsearched", song: luckyEntry }],
+      );
     } finally {
       closeTestDatabase(db);
     }
@@ -263,6 +268,125 @@ describe("every way a song leaves the Library keeps its entries", () => {
       assert.deepEqual(entriesOf(db, night.playlistId), [
         { source: "library", title: "Lucky", addedAt: 100 },
       ]);
+    } finally {
+      closeTestDatabase(db);
+    }
+  });
+});
+
+describe("a starred song leaving the Library stays in Favorites", () => {
+  const keyOf = (db: TestDatabase, id: number): string | null =>
+    db.get<{ key: string | null }>(sql`SELECT recording_key AS key FROM tracks WHERE id = ${id}`)
+      ?.key ?? null;
+  const pathOf = (db: TestDatabase, id: number): string =>
+    db.get<{ path: string }>(sql`SELECT path FROM tracks WHERE id = ${id}`)?.path ?? "";
+  const kept = (db: TestDatabase) =>
+    selectFavoritesWithoutFile(db).map((favorite) => ({
+      id: favorite.id,
+      title: favorite.song.song.title,
+      addedAt: favorite.addedAt,
+    }));
+
+  test("Delete keeps the star under the song's recording key, starred when it was; an unstarred song keeps none", async () => {
+    const db = await openTestDatabase();
+    try {
+      const lucky = addTrack(db, LUCKY);
+      const airbag = addTrack(db, AIRBAG);
+      const key = keyOf(db, lucky);
+      setFavorites(db, [lucky], true, 300);
+
+      removeSongs(db, creditSplits(), [lucky, airbag], 1_000);
+
+      assert.deepEqual(kept(db), [{ id: key, title: "Lucky", addedAt: 300 }]);
+    } finally {
+      closeTestDatabase(db);
+    }
+  });
+
+  test("a song downloaded from YouTube Music keeps its video, so it streams from Favorites", async () => {
+    const db = await openTestDatabase();
+    try {
+      const lucky = addTrack(db, LUCKY);
+      db.run(sql`UPDATE tracks SET video_id = 'lucky-video' WHERE id = ${lucky}`);
+      setFavorites(db, [lucky], true, 300);
+
+      removeSongs(db, creditSplits(), [lucky], 1_000);
+
+      const [favorite] = selectFavoritesWithoutFile(db);
+      assert.equal(favorite?.song.source, "stream");
+      assert.equal(favorite?.song.source === "stream" && favorite.song.song.videoId, "lucky-video");
+    } finally {
+      closeTestDatabase(db);
+    }
+  });
+
+  test("a signed-out scan that no longer finds the file keeps the star the same way", async () => {
+    const db = await openTestDatabase();
+    try {
+      const lucky = addTrack(db, LUCKY);
+      const key = keyOf(db, lucky);
+      setFavorites(db, [lucky], true, 300);
+
+      filesGone(db, creditSplits(), [pathOf(db, lucky)], 1_000);
+
+      assert.deepEqual(kept(db), [{ id: key, title: "Lucky", addedAt: 300 }]);
+    } finally {
+      closeTestDatabase(db);
+    }
+  });
+
+  test("a signed-out scan losing more files than one statement takes keeps a star whose other copy goes too", async () => {
+    const db = await openTestDatabase();
+    try {
+      const copy = addTrack(db, { ...LUCKY, album: "Lucky (single)" });
+      const lucky = addTrack(db, LUCKY);
+      const key = keyOf(db, lucky);
+      db.run(sql`UPDATE tracks SET recording_key = ${key} WHERE id = ${copy}`);
+      setFavorites(db, [lucky], true, 300);
+      // The unstarred copy is in the first statement's paths, the starred file in the next.
+      const gone = Array.from({ length: 499 }, (_, i) => `/Music/gone/${i}.mp3`);
+
+      filesGone(db, creditSplits(), [pathOf(db, copy), ...gone, pathOf(db, lucky)], 1_000);
+
+      assert.deepEqual(kept(db), [{ id: key, title: "Lucky", addedAt: 300 }]);
+    } finally {
+      closeTestDatabase(db);
+    }
+  });
+
+  test("a song another Track of the Library still is keeps its star on that Track", async () => {
+    const db = await openTestDatabase();
+    try {
+      const lucky = addTrack(db, LUCKY);
+      const copy = addTrack(db, { ...LUCKY, album: "Lucky (single)" });
+      db.run(sql`UPDATE tracks SET recording_key = ${keyOf(db, lucky)} WHERE id = ${copy}`);
+      setFavorites(db, [lucky], true, 300);
+
+      removeSongs(db, creditSplits(), [lucky], 1_000);
+
+      assert.deepEqual(kept(db), []);
+      assert.deepEqual(selectFavoriteTrackIds(db), [copy]);
+    } finally {
+      closeTestDatabase(db);
+    }
+  });
+
+  test("a song starred again after leaving once is kept again", async () => {
+    const db = await openTestDatabase();
+    try {
+      const first = addTrack(db, LUCKY);
+      setFavorites(db, [first], true, 300);
+      removeSongs(db, creditSplits(), [first], 1_000);
+      const second = addTrack(db, LUCKY);
+      const key = keyOf(db, second);
+      assert.ok(key !== null);
+      // The file came back and took the star (`settleFavoritesWithoutFile` in a save).
+      db.run(sql`UPDATE favorites_without_file SET deleted = 1 WHERE favorite_id = ${key}`);
+      setFavorites(db, [second], true, 2_000, 300);
+
+      removeSongs(db, creditSplits(), [second], 3_000);
+
+      assert.deepEqual(kept(db), [{ id: key, title: "Lucky", addedAt: 300 }]);
     } finally {
       closeTestDatabase(db);
     }

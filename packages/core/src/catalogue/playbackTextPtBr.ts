@@ -35,13 +35,7 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   /** Search's shelf of community playlists (docs/spec.md, Language). */
   communityPlaylists: "Playlists da comunidade",
   closeNowPlaying: "Fechar Tocando agora",
-  /** Shared by manual saves and the tile notification's silent save update. */
-  couldntAddToShazam: "Não foi possível adicionar ao Shazam",
-  /** Also shown by tile notifications after an automatic save. */
-  addedToShazam: "Adicionada ao Shazam",
   thisSong: "Esta música",
-  /** Also shown by tile notifications when the entry is already saved. */
-  alreadyInShazam: "Já está no Shazam",
   couldntDownloadTheSong: "Não foi possível baixar a música",
   couldntFindThisSong: "Não encontrei essa música",
   couldntOpenTheArtist: "Não foi possível abrir o artista",
@@ -49,8 +43,7 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   couldntPlayThisFile: "Não foi possível reproduzir este arquivo",
   couldntQueueTheSong: "Não foi possível adicionar a música à fila",
   couldntSearchForLyrics: "Não foi possível buscar a letra",
-  couldntSearchOnlineTapOnlineToTryAgain:
-    "Não foi possível buscar online. Toque em Online para tentar novamente.",
+  couldntSearchOnline: "Não foi possível buscar online.",
   couldntTranslateTheLyrics: "Não foi possível traduzir a letra.",
   couldntUpdateTheSong: "Não foi possível atualizar a música",
   couldntLoadTheSong: "Não foi possível carregar a música",
@@ -80,6 +73,10 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   history: "Histórico",
   instrumental: "Instrumental",
   karaoke: "Karaokê",
+  /** The pill over the lyrics while a pinch resizes them. */
+  lyricsSizePercent: (percent: number) => `${percent}%`,
+  /** Said by screen readers once a pinch ends. */
+  lyricsSizeAnnouncement: (percent: number) => `Tamanho da letra ${percent}%`,
   loadingOnlineResults: "Carregando resultados online",
   longPressForGeniussAnnotations: "Mantenha pressionado para ver as anotações do Genius",
   longer: "Mais tempo",
@@ -160,6 +157,8 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   songMenu: "Menu da música",
   songActions: "Ações da música",
   songs: "Músicas",
+  coversAndRemixes: "Covers e remixes",
+  searchFilters: "Filtros da busca",
   songsAlbumsArtistsGenres: "Músicas, álbuns, artistas, gêneros",
   startTimer: "Iniciar timer",
   startsListeningAgainFromThisSource: "Volta a ouvir a partir desta fonte",
@@ -179,15 +178,16 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   upNext: "A seguir",
   waitingToDownload: "Aguardando download",
   waveCouldntFindLyricsForThisSongOnline: "O Wave não encontrou a letra desta música online.",
-  youreOfflineTapOnlineToTryAgainWhenYoureBackOnline:
-    "Você está offline. Toque em Online para tentar novamente quando se conectar.",
+  youreOfflineSoOnlyYourLibraryShows: "Você está offline, então só a sua Biblioteca aparece.",
+  mobileDataIsOffForYtMusic:
+    "Os dados móveis estão desativados para o YT Music, então só a sua Biblioteca aparece.",
   yourMostPlayedSpreadAmongTheRest: "Suas mais tocadas, distribuídas entre as demais",
   playNext: "Reproduzir a seguir",
-  addToShazam: "Adicionar ao Shazam",
   goToAlbum: "Ir para o álbum",
   cancelDownload: "Cancelar download",
   retryDownload: "Tentar baixar novamente",
   listenAgain: "Ouvir novamente",
+  searchInWave: "Buscar no Wave",
   close: "Fechar",
   openSettings: "Abrir Ajustes",
   useMicrophone: "Usar microfone",

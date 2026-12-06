@@ -38,6 +38,8 @@ export const BACKDROP = {
   dj: "wave-backdrop-dj",
   /** Now Playing's ground and content, under its selection bar (src/nowPlaying/NowPlayingSelectionChrome.tsx). */
   nowPlaying: "wave-backdrop-now-playing",
+  /** The Lyrics view's lines, under the size pill a pinch shows (src/nowPlaying/LyricsSizePill.tsx). */
+  lyrics: "wave-backdrop-lyrics",
   /** A Settings page's content, under its selection bar (src/app/settings/history.tsx). */
   settings: "wave-backdrop-settings",
 } as const;

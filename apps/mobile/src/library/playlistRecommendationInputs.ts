@@ -66,12 +66,19 @@ const collect = <A, E, C = number>(
 
 /** The stars part's read, as the recommendation snapshot keeps it. */
 export const readRecommendationFavorites = (
-  store: Pick<LibraryStore["Service"], "recommendationFlagsPage" | "recommendationPendingPage">,
+  store: Pick<
+    LibraryStore["Service"],
+    "recommendationFlagsPage" | "recommendationFavoritesWithoutFilePage"
+  >,
   between: Turn,
 ) =>
   Effect.gen(function* () {
     const flags = yield* collect(store.recommendationFlagsPage, (row) => row.id, between);
-    const rows = yield* collect(store.recommendationPendingPage, (row) => row.cursor, between);
+    const rows = yield* collect(
+      store.recommendationFavoritesWithoutFilePage,
+      (row) => row.cursor,
+      between,
+    );
     const pending = new Set<string>();
     yield* runSteps(
       mapSteps(rows, (row) => {

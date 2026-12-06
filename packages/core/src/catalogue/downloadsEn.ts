@@ -23,6 +23,12 @@ export const downloadsEn = {
     retryFailed: "Retry Failed",
     cancelPlaylistDownload: "Cancel Playlist Download",
   },
+  /** The Favorites screen's Download, as its button names it and its Library entry's menu. */
+  favoritesActions: {
+    downloadPlaylist: "Download Favorites",
+    retryFailed: "Retry Failed",
+    cancelPlaylistDownload: "Cancel Favorites Download",
+  },
   /** The same entries as the page's button beside Play and Shuffle, where room is short. */
   buttons: {
     download: "Download",

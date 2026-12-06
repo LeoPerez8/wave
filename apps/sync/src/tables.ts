@@ -79,8 +79,10 @@ const STORAGE: { readonly [K in TableName]: TableStorage } = {
     check: (row) =>
       (row.songId === null) === (row.ytSong === null) ? "needs songId or ytSong, not both" : null,
   },
-  // The id is the song's recording key.
-  favorites: { limit: "maxFavorites" },
+  // A Library favorite's id is the song's recording key. A favorite without a file carries
+  // its song (`ytSong`, as a playlist entry stores one) under `yt:<video>` or a recording key;
+  // a Wave from before them sends no song, and the one stored stays.
+  favorites: { limit: "maxFavorites", keptWhenOmitted: ["ytSong"] },
   // The id is the preference's key. Its value was any JSON before Core's wire made it text,
   // so the column still holds it JSON-encoded.
   preferences: { limit: "maxPreferences", json: ["value"] },

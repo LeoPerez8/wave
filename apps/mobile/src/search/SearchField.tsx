@@ -1,6 +1,5 @@
 import { ICON } from "@wave/core";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
-import IconMicrophone from "@tabler/icons-react-native/IconMicrophone";
 import IconSearch from "@tabler/icons-react-native/IconSearch";
 import IconX from "@tabler/icons-react-native/IconX";
 import { type ComponentRef, type Ref, useState } from "react";
@@ -8,6 +7,7 @@ import { StyleSheet, TextInput, View } from "react-native";
 
 import { CELL, grid } from "@/catalog/grid";
 import { IconButton } from "@/components/IconButton";
+import { RecognizeIcon } from "@/components/RecognizeIcon";
 import { textStyle } from "@/components/textVariants";
 import { useThemeColor } from "@/theme/useThemeColor";
 
@@ -40,6 +40,8 @@ type Props = {
   onFocusChange?: (focused: boolean) => void;
   /** Search's own field: a Recognize Song button holds the clear button's cell while the field is empty. */
   onRecognize?: () => void;
+  /** The clear button was tapped, after the field was emptied (Search turns its filter pills off). */
+  onClear?: () => void;
 };
 
 /**
@@ -61,6 +63,7 @@ export function SearchField({
   onLayout,
   onFocusChange,
   onRecognize,
+  onClear,
 }: Props) {
   const { strings } = useLocalisation();
   const secondary = useThemeColor("secondary");
@@ -104,7 +107,10 @@ export function SearchField({
             <IconButton
               icon={IconX}
               label={strings.playbackText.clearSearch}
-              onPress={() => onChange("")}
+              onPress={() => {
+                onChange("");
+                onClear?.();
+              }}
               tone="secondary"
               size={TARGET}
               iconSize={ICON.button.size}
@@ -112,7 +118,7 @@ export function SearchField({
           ) : (
             onRecognize !== undefined && (
               <IconButton
-                icon={IconMicrophone}
+                icon={RecognizeIcon}
                 label={strings.playbackText.recognizeSong}
                 onPress={onRecognize}
                 tone="secondary"

@@ -49,8 +49,8 @@ export interface ActionItem {
    */
   readonly artistIds?: readonly number[] | undefined;
   /**
-   * A starred track, or a starred streamed song (a pending favorite, its
-   * download asked for: a star means downloaded).
+   * A starred track, or a starred streamed song (a favorite without a
+   * file).
    */
   readonly favorite?: boolean | undefined;
   /** A disliked song (Core's `dislikes.ts`): its entry reads Remove dislike. */
@@ -74,8 +74,6 @@ export interface ActionItem {
    * owns it, or is another member.
    */
   readonly collaboration?: "owner" | "member" | undefined;
-  /** The Shazam playlist Recognize saves into: it can't be made collaborative. */
-  readonly shazam?: boolean | undefined;
   /**
    * A YT Music song checked beside the Library's (Search, a playlist's
    * entry…): streamed, not a file. It joins the queue and playlists, can be
@@ -91,7 +89,8 @@ export interface ActionItem {
    * A playlist's unsearched entry (a song a Spotify import listed, not
    * searched yet), streamed as a YT Music entry is: it queues, joins
    * playlists and downloads (its download searches it first). It has no
-   * video to star yet, so songs checked with it offer no Favorite.
+   * video to star yet, so songs checked with it offer no Favorite, only
+   * Remove from Favorites when all are starred (a favorite without a file).
    */
   readonly unsearched?: boolean | undefined;
   /**
@@ -438,20 +437,14 @@ export const itemActions = <A extends LibraryArtistRef = LibraryArtistRef>(
       ),
     );
   if (kind === "track") {
-    // An unsearched entry has no video yet: nothing to star or dislike it by.
-    if (!items.some((item) => item.unsearched === true))
-      entries.push(
-        ...(!playingMenu
-          ? [
-              {
-                action: items.every((item) => item.favorite)
-                  ? ("unfavorite" as const)
-                  : ("favorite" as const),
-              },
-            ]
-          : []),
-        { action: items.every((item) => item.disliked) ? "removeDislike" : "dislike" },
-      );
+    // An unsearched entry has no video yet: nothing to star or dislike it by. One that is a
+    // favorite already (Favorites' rows) can still be unstarred.
+    const unsearched = items.some((item) => item.unsearched === true);
+    const starred = items.every((item) => item.favorite);
+    if (!playingMenu && (!unsearched || starred))
+      entries.push({ action: starred ? ("unfavorite" as const) : ("favorite" as const) });
+    if (!unsearched)
+      entries.push({ action: items.every((item) => item.disliked) ? "removeDislike" : "dislike" });
     if (items.every((item) => item.inPlaylist)) entries.push({ action: "removeFromPlaylist" });
   }
   // In selection, Download fetches the checked songs that aren't the Library's files yet.
@@ -478,7 +471,7 @@ export const itemActions = <A extends LibraryArtistRef = LibraryArtistRef>(
       // Shared as a playlist on another service, from its menu alone (#483): Spotify always can.
       entries.push({ action: "share" });
       if (collaboration !== undefined) entries.push(...collaborationEntries(collaboration));
-      else if (only?.shazam !== true) entries.push({ action: "makeCollaborative" });
+      else entries.push({ action: "makeCollaborative" });
     }
   }
   // Looks up online what the songs lack and writes it into their files; it

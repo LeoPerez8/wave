@@ -52,7 +52,7 @@ const harness = () => {
     }),
     onMobileData: () => false,
     ytMusicEnabled: () => eligible,
-    searchOnline: { get: () => "always", subscribe: subscribe("preference") },
+    ytMobileData: { get: () => true, subscribe: subscribe("preference") },
     subscribeConnectivity: subscribe("connectivity"),
     subscribeYtMusicEnabled: subscribe("yt"),
     onPlaylistSongSortChanged: subscribe("sort"),

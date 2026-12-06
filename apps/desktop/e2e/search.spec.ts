@@ -159,10 +159,11 @@ test("Search finds, plays and remembers as on the phone", async () => {
       text.playbackText.searchYourLibrary,
     );
 
-    // The top result, Songs, the lyrics hit and the shelves, in Core's order.
+    // The top result, Songs, the lyrics hit and the shelves, in Core's order. The query is both a
+    // song's and an album's title, so the song is on top (Core's `topNamedSong`, #1813).
     await field.fill("pink moon");
     await expect(page.getByTestId("search-top")).toHaveAccessibleName(
-      `Pink Moon, ${text.desktopLayout.album}`,
+      `Pink Moon, ${text.playbackText.song}`,
     );
     await expect(page.getByTestId("search-song")).toHaveText([
       /^Pink Moon/,

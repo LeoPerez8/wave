@@ -58,11 +58,12 @@ import type { OutputSettings, PlaybackSettings } from "../../shared/playbackSett
 import { Player } from "../audio/player.ts";
 import { Kotlin } from "../kotlin/kotlin.ts";
 import {
-  browseSongs,
   browseTrackIds,
+  favoriteSongs,
   playlistSongs,
   type PlaylistSong,
 } from "../library/browse.ts";
+import { browseSongs } from "../library/browseListing.ts";
 import { DesktopLibrary } from "../library/library.ts";
 import { preference, savePreference } from "../preferences.ts";
 import { YtMusic } from "../yt/ytMusic.ts";
@@ -679,11 +680,14 @@ export const playbackLayer = Layer.effect(
       },
       start: async (scope, index, shuffle) => {
         error = null;
-        // A playlist with YT Music songs plays them in their places, as its page lists them.
+        // A playlist with YT Music songs, and Favorites with favorites without a file, play them
+        // in their places, as the page lists them.
         const mixed =
           scope.kind === "playlist" && scope.id !== undefined
             ? playlistSongs(db, scope.id, scope.find)
-            : undefined;
+            : scope.kind === "favorites"
+              ? favoriteSongs(db, scope.find)
+              : undefined;
         const ids =
           mixed?.map((song) =>
             "song" in song ? ytTrackId(song.song.videoId) : String(song.trackId),

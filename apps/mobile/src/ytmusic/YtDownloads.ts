@@ -8,16 +8,12 @@ import { recordingSearch } from "./recordingSearch";
  * (`downloadFailurePlan`).
  */
 import {
-  FAVORITES_DOWNLOAD_ORIGIN,
   YT_DOWNLOADS_NONE,
   qualityDirection,
   applyJournalChanges,
-  readStarDownloads,
   STAR_ASKED_SETTING,
-  starAskedAfter,
-  starredDownload,
-  unstarredDownload,
-  writeStarDownloads,
+  SYNCED_STARS_SETTING,
+  starOnlyDownloadsToCancel,
   downloadFailureAnswer,
   downloadJobKind,
   downloadTagWriteOrigin,
@@ -105,6 +101,11 @@ import {
   downloadGroupControls,
   type DownloadGroupControls,
   type DownloadRequest,
+  downloadGroupKey,
+  favoritesDownload,
+  FAVORITES_ORIGIN,
+  type FavoritesDownload,
+  type FavoritesDownloadEntry,
 } from "@wave/core";
 import * as Cause from "effect/Cause";
 import * as Data from "effect/Data";
@@ -119,7 +120,6 @@ import { askForNotifications } from "@/lib/askForNotifications";
 import { freeTurn } from "@/lib/backgroundWork";
 import { namedWork } from "@/lib/stepped";
 import { useLocalisation } from "@/localisation/localisation";
-import { persistedSetting } from "@/lib/persistedSetting";
 import {
   downloadEntriesLinked,
   libraryEditsVersion,
@@ -186,7 +186,7 @@ import { createOwnerPauseRequests } from "./ownerPauseRequests";
 import { followYoutubeThrottle } from "./youtubeThrottle";
 import type { YtMusicError } from "./YtMusic";
 
-export class DownloadFailed extends Data.TaggedError("DownloadFailed")<{
+class DownloadFailed extends Data.TaggedError("DownloadFailed")<{
   readonly reason: YtDownloadFailure;
   readonly cause?: unknown;
 }> {}
@@ -336,7 +336,7 @@ const requestedSource = async (): Promise<DownloadSource | null> =>
  * a Soulseek job also YouTube Music's fallback while YT Music is on, with its answer or with
  * Soulseek's failure, so the journal can hand it over when Soulseek can't deliver the song.
  */
-export const prepareDownload = (song: NativeYtSong) =>
+const prepareDownload = (song: NativeYtSong) =>
   Effect.gen(function* () {
     const store = yield* LibraryStore;
     const [roots, excludedFolders] = yield* Effect.all([
@@ -771,7 +771,7 @@ const prepareQualityDowngrade = (track: ReplacedTrack) =>
   });
 
 /** Recheck current folders both before publication and before recovered completion import. */
-export const downloadPathIncluded = (path: string) =>
+const downloadPathIncluded = (path: string) =>
   Effect.gen(function* () {
     const store = yield* LibraryStore;
     const [roots, excluded] = yield* Effect.all([store.listRoots, store.excludedFolders]).pipe(
@@ -843,11 +843,11 @@ const downloadLibraryVersion = (): string => `${libraryVersion.get()}:${landedCo
  * repeated delivery. A song downloaded from YouTube Music keeps its
  * [videoId] on its Track; a Soulseek download has none. A missing song's
  * download fills in its Track ([fills]), so its places, star and plays stay.
- * Any download of a liked song a pending favorite waits for stars it
+ * Any download of a liked song a favorite without a file waits for stars it
  * (`saveBatch` settles it). The song lands with the run's others
  * (`songsLanded`), at once when it's the run's [last].
  */
-export const importDownload = (
+const importDownload = (
   saved: NativeSavedDownload,
   videoId: string | null,
   fills: number | null = null,
@@ -872,7 +872,7 @@ export const importDownload = (
       .pipe(Effect.mapError(libraryFailure));
     countAndLand(saved.path, trackIds, last);
     publishDownloadedRecording(toIndexedTrack(saved.track));
-    // A liked song a pending favorite was waiting for has its star.
+    // A liked song a favorite without a file was waiting for has its star.
     publishSavedStars(starred);
     // The import is answered once playlists' YT Music entries the song is have become it: a
     // process gone before then has the journal ask again, and the link runs again.
@@ -888,7 +888,7 @@ export const importDownload = (
  * meanwhile takes its new file with it. YouTube Music's copy carries its [videoId]. The Track
  * lands as an import does (`songsLanded`).
  */
-export const importQualityReplacement = (
+const importQualityReplacement = (
   saved: NativeSavedDownload,
   trackId: number,
   videoId: string | null = null,
@@ -1337,26 +1337,6 @@ const ownerPauses = createOwnerPauseRequests({
 });
 
 /**
- * The downloads only a star asked for, by job id (Core's `readStarDownloads`): unstarring the
- * song before its file arrives cancels them (`cancelUnstarredDownloads`). Kept on this phone,
- * so it survives Wave closing; the owner asking for one of them (`ownerAsked`) takes it out.
- */
-const starAsked = persistedSetting<ReadonlySet<string>>({
-  key: STAR_ASKED_SETTING,
-  read: readStarDownloads,
-  write: writeStarDownloads,
-});
-
-/**
- * The owner asked for the downloads [jobIds] themselves (Download, an album's, a playlist's,
- * Download All): they carry on whatever happens to the songs' stars. Run inside the request
- * that queues them, on the `requests` chain, so a star's request queued before it has claimed
- * its downloads by then, and none queued after it claims them back.
- */
-const ownerAsked = (jobIds: readonly string[]): void =>
-  starAsked.set(starAskedAfter(starAsked.get(), { kind: "ownerAsked", ids: jobIds }));
-
-/**
  * The resume's own work after `startup downloads` (#1453): each step starts on a free turn of
  * its own and builds the Library finder in slices, so none holds the thread at startup.
  */
@@ -1443,6 +1423,35 @@ const requeueThrottledFailures = (): void => {
     .catch(() => undefined);
 };
 
+/**
+ * Once, on the first start after favoriting stopped downloading: cancels each download only a
+ * star asked for that is still waiting or failed (Core's `starOnlyDownloadsToCancel`), lets the
+ * ones downloading or saving finish, and clears what stars' downloads were kept under. A read
+ * that fails leaves it for the next launch. [then] runs after the cancels, failed or not, so
+ * resuming the journal can't start a download they cancel.
+ */
+const cancelStarOnlyDownloads = (then: () => void): void => {
+  const stored = Storage.getItemSync(STAR_ASKED_SETTING);
+  if (stored === null && Storage.getItemSync(SYNCED_STARS_SETTING) === null) {
+    then();
+    return;
+  }
+  requests = requests
+    .then(async () => {
+      try {
+        const state = ytDownloadsFromJournal(await WaveSoulseek.jobsSnapshot());
+        const cancelled = starOnlyDownloadsToCancel(stored, (id) => ytDownloadStatus(state, id));
+        for (const id of cancelled) await WaveSoulseek.cancelJob(id);
+        Storage.removeItemSync(STAR_ASKED_SETTING);
+        Storage.removeItemSync(SYNCED_STARS_SETTING);
+        if (cancelled.length > 0) await refresh();
+      } finally {
+        then();
+      }
+    })
+    .catch(() => undefined);
+};
+
 let attached = false;
 /**
  * Follows the native journal. The app and the headless task (started by the
@@ -1461,7 +1470,7 @@ export const startDownloads = (resume = false): void => {
   // Replays anything that changed before the listener was attached, e.g. while JS was starting.
   refreshQuietly();
   if (resume) {
-    void WaveSoulseek.resumeJobs().catch(() => undefined);
+    cancelStarOnlyDownloads(() => void WaveSoulseek.resumeJobs().catch(() => undefined));
     forgetSettledFailures();
     requeueThrottledFailures();
   }
@@ -1494,7 +1503,6 @@ export const downloadYtSong = (song: NativeYtSong): void => {
   // One at a time, so a second tap sees the first one's job in the journal.
   requests = requests
     .then(async () => {
-      ownerAsked([song.videoId]);
       const shared = ytDownloadSharedJob(await WaveSoulseek.jobsSnapshot(), song);
       await enqueueJobs(
         askedBy([songRequest(song, shared, await requestedSource(), null)], "song"),
@@ -1538,7 +1546,6 @@ const downloadYtSongs = (
   startDownloads();
   requests = requests
     .then(async () => {
-      ownerAsked(songs.map((song) => song.videoId));
       const jobs = await WaveSoulseek.jobsSnapshot();
       const source = await requestedSource();
       await enqueueJobs(
@@ -1633,7 +1640,7 @@ export const useOwnerPause = (): OwnerPause =>
  * Whether the group [key] (Core's `downloadGroupKey`; null: none) is paused, on its own or by
  * the global Pause (#1475), as its progress line says.
  */
-export const useDownloadGroupPaused = (key: string | null): boolean => {
+const useDownloadGroupPaused = (key: string | null): boolean => {
   const pause = useOwnerPause();
   return key !== null && (pause.all || pause.groups.includes(key));
 };
@@ -1723,6 +1730,71 @@ export const useYtPlaylistDownload = (
 };
 
 /**
+ * The Favorites screen's Download, Retry Failed and Cancel on the favorites [entries], decided on
+ * a fresh snapshot of the journal (Core's `favoritesDownload`): the favorites without a file join
+ * the queue as a playlist's YT Music and unsearched entries do, then the starred missing songs as
+ * missing songs, filling in their Tracks; all under the Favorites group.
+ */
+export const runFavoritesDownloadAction = (
+  action: YtPlaylistDownloadAction,
+  entries: readonly FavoritesDownloadEntry<NativeYtSong>[],
+  inLibrary: InLibrary,
+): void => {
+  if (action !== "cancelPlaylistDownload") {
+    askForNotifications();
+    startDownloads();
+  }
+  requests = requests
+    .then(async () => {
+      const jobs = await WaveSoulseek.jobsSnapshot();
+      const download = favoritesDownload(entries, { inLibrary, jobs });
+      if (action === "cancelPlaylistDownload") {
+        for (const id of download.toCancel) await WaveSoulseek.cancelJob(id);
+      } else {
+        const retry = action === "retryFailed";
+        const source = await requestedSource();
+        const asked = retry ? download.toRetry : download.toDownload;
+        await enqueueJobs(
+          askedBy(
+            asked.map(({ song, sharedJob }) =>
+              songRequest(song, sharedJob, source, FAVORITES_ORIGIN),
+            ),
+            retry ? "retry" : "list",
+          ),
+        );
+        const trackIds = retry ? download.missingToRetry : download.missingToDownload;
+        if (trackIds.length > 0)
+          await enqueueMissingSongs(
+            inOrder(await missingSongJobs(trackIds), trackIds),
+            retry ? "retry" : "list",
+            FAVORITES_ORIGIN,
+          );
+      }
+      await refresh();
+    })
+    .catch(() => undefined);
+};
+
+/**
+ * Where the Favorites Download stands (Core's `favoritesDownload`), from the favorites
+ * [entries], the Library ([inLibrary]) and the journal, following both. Its line says Paused
+ * while the Favorites group is paused.
+ */
+export const useFavoritesDownload = (
+  entries: readonly FavoritesDownloadEntry<NativeYtSong>[],
+  inLibrary: InLibrary,
+): FavoritesDownload<NativeYtSong> => {
+  const { language } = useLocalisation();
+  const paused = useDownloadGroupPaused(downloadGroupKey(FAVORITES_ORIGIN));
+  const select = useCallback(
+    (jobs: readonly NativeDownloadJob[]) =>
+      favoritesDownload(entries, { inLibrary, jobs, language, paused }),
+    [entries, inLibrary, language, paused],
+  );
+  return useStoreSelector(journal, select, sameListDownload);
+};
+
+/**
  * What the journal holds of missing song [job]: a YT Music song named after its Track. Its
  * Track's tags stay in the Library, read again when the job is prepared.
  */
@@ -1786,7 +1858,6 @@ export const downloadMissingSongs = (trackIds: readonly number[]): void => {
   startDownloads();
   requests = requests
     .then(async () => {
-      ownerAsked(trackIds.map(missingSongJobId));
       await enqueueMissingSongs(await missingSongJobs(trackIds), "song");
       await refresh();
     })
@@ -1859,7 +1930,6 @@ export const runMissingSongsDownloadAction = (
       ]);
       const missing = trackIds === undefined ? found : inOrder(found, trackIds);
       const download = missingSongsDownload(missing, jobs);
-      if (action === "downloadAll") ownerAsked(missing.map((job) => job.videoId));
       switch (action) {
         case "downloadAll":
           await enqueueMissingSongs(download.toDownload, "list", origin);
@@ -2166,96 +2236,6 @@ export const clearFailedDownloads = (failed: readonly FailedDownload<NativeYtSon
     .then(async () => {
       for (const { clear } of failed)
         for (const videoId of clear) await WaveSoulseek.cancelJob(videoId);
-      await refresh();
-    })
-    .catch(() => undefined);
-};
-
-/**
- * A star means downloaded: starring YT Music [songs] and missing songs [trackIds] (Core's
- * `starredDownload`) queues each one never asked for under Favorites, the star the only one
- * that asked; asks again for a failed one, keeping where it was asked from; and leaves one
- * already on its way as it is. A song sharing a job on its way (another result id of the same
- * recording) leaves that job be too: its pending favorite settles when the job's file arrives.
- */
-export const downloadStarredSongs = (
-  songs: readonly NativeYtSong[],
-  trackIds: readonly number[] = [],
-): void => {
-  if (songs.length === 0 && trackIds.length === 0) return;
-  askForNotifications();
-  startDownloads();
-  requests = requests
-    .then(async () => {
-      const [jobs, missing] = await Promise.all([
-        WaveSoulseek.jobsSnapshot(),
-        trackIds.length === 0 ? Promise.resolve([]) : missingSongJobs(trackIds),
-      ]);
-      const state = ytDownloadsFromJournal(jobs);
-      const queued: string[] = [];
-      const session = await sessionNow();
-      const ytMusicOn = ytMusicEnabled();
-      const asked: JobRequest[] = [];
-      for (const song of songs) {
-        const shared = ytDownloadSharedJob(jobs, song);
-        const step = starredDownload(
-          ytDownloadStatus(state, song.videoId) ??
-            (shared === null ? null : ytDownloadStatus(state, shared)),
-        );
-        if (step === "keep") continue;
-        asked.push(
-          songRequest(
-            song,
-            shared,
-            currentSource(session, ytMusicOn),
-            step === "queue" ? FAVORITES_DOWNLOAD_ORIGIN : null,
-          ),
-        );
-        if (step === "queue") queued.push(song.videoId);
-      }
-      for (const job of inOrder(missing, trackIds)) {
-        const step = starredDownload(ytDownloadStatus(state, job.videoId));
-        if (step === "keep") continue;
-        asked.push(
-          missingSongRequest(
-            job,
-            session,
-            ytMusicOn,
-            step === "queue" ? FAVORITES_DOWNLOAD_ORIGIN : null,
-          ),
-        );
-        if (step === "queue") queued.push(job.videoId);
-      }
-      await enqueueJobs(askedBy(asked, "star"));
-      starAsked.set(starAskedAfter(starAsked.get(), { kind: "starred", queued }));
-      await refresh();
-    })
-    .catch(() => undefined);
-};
-
-/**
- * Unstarring YT Music songs (by video, [videoIds]) and missing songs [trackIds] before their
- * files arrive (Core's `unstarredDownload`): a download only the star asked for is cancelled,
- * waiting, downloading or failed; one the owner asked for separately carries on, as does one
- * already saving to the Library.
- */
-export const cancelUnstarredDownloads = (
-  videoIds: readonly string[],
-  trackIds: readonly number[] = [],
-): void => {
-  const ids = [...videoIds, ...trackIds.map(missingSongJobId)];
-  if (ids.length === 0) return;
-  // In turn after the stars before it, so a star taken straight back finds its download.
-  requests = requests
-    .then(async () => {
-      if (!ids.some((id) => starAsked.get().has(id))) return;
-      const state = ytDownloadsFromJournal(await WaveSoulseek.jobsSnapshot());
-      const asked = starAsked.get();
-      for (const id of ids) {
-        const step = unstarredDownload(ytDownloadStatus(state, id), { starAsked: asked.has(id) });
-        if (step === "cancel") await WaveSoulseek.cancelJob(id);
-      }
-      starAsked.set(starAskedAfter(starAsked.get(), { kind: "unstarred", ids }));
       await refresh();
     })
     .catch(() => undefined);

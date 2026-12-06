@@ -2,9 +2,10 @@ import {
   favoriteStar,
   starWriteSettled,
   starWriteStarted,
+  favoriteWithoutFileVideo,
   ytSongStarred,
   type FavoriteStar,
-  type PendingFavorite,
+  type NewFavoriteWithoutFile,
 } from "@wave/core";
 import { useEffect, useSyncExternalStore } from "react";
 
@@ -70,7 +71,7 @@ const loadFavorites = (): Promise<void> => {
 const writing = new Map<number, FavoriteStar>();
 /** Individually known stars do not mark the whole favorites list loaded. */
 const knownStars = new Map<number, boolean>();
-const knownPending = new Map<string, boolean>();
+const knownWithoutFile = new Map<string, boolean>();
 
 /** Records the stars' new states and shows them, in one update however many there are. */
 const showStars = (stars: ReadonlyMap<number, FavoriteStar>, saved: boolean): void => {
@@ -137,15 +138,14 @@ export const setFavorites = (
   );
 };
 
-/** Stars or unstars a track. Accepts a queue track id (a string) as well. */
-const setFavorite = (trackId: number | string, on: boolean): Promise<void> =>
-  setFavorites([trackId], on);
-
 /**
- * Unstars tracks that left the library (their files were deleted; the store
- * dropped their stars with them), so no star or Favorites list shows them.
+ * Tracks [trackIds] left the Library (Delete, Remove from Library): the
+ * store kept their stars as favorites without a file, or on another Track of
+ * the song, since only Remove from Favorites unstars. Their ids leave the
+ * stars at once, and both kinds of star are read again. Resolves once the
+ * favorites without a file are read, or the read failed.
  */
-export const forgetFavorites = (trackIds: readonly number[]): void => {
+export const starsLeftLibrary = (trackIds: readonly number[]): Promise<void> => {
   const gone = new Set(trackIds);
   for (const id of trackIds) {
     writing.delete(id);
@@ -158,10 +158,9 @@ export const forgetFavorites = (trackIds: readonly number[]): void => {
     saved: state.saved + 1,
   }));
   publishLibraryChange({ kind: "favorites", ids: trackIds });
+  reloadFavorites();
+  return readFavoritesWithoutFile();
 };
-
-export const isFavorite = (trackId: number | string): boolean =>
-  favorites.get().ids.has(Number(trackId));
 
 /**
  * The ids of every starred track as the store holds them now, unfollowed: for
@@ -169,10 +168,6 @@ export const isFavorite = (trackId: number | string): boolean =>
  * following the stars (`useFavoriteIds` follows them).
  */
 export const favoriteIdsNow = (): ReadonlySet<number> => favorites.get().ids;
-
-/** Flips a track's star. */
-export const toggleFavorite = (trackId: number | string): Promise<void> =>
-  setFavorite(trackId, !isFavorite(trackId));
 
 const useLoadedFavorites = (active: boolean): void => {
   useEffect(() => {
@@ -213,11 +208,13 @@ export const currentFavoriteIds = (): Promise<ReadonlySet<number>> =>
     });
 
 /**
- * Reads the stars again after they changed outside this phone's own toggles
- * (the Wave account sent some): stars with a write in flight keep showing
+ * Reads the stars and the favorites without a file again after they changed
+ * outside this phone's own toggles (the Wave account sent some, songs left
+ * the Library keeping theirs): stars with a write in flight keep showing
  * what was asked, and lists over favorites re-run.
  */
 export const reloadFavorites = (): void => {
+  void readFavoritesWithoutFile();
   void currentFavoriteIds()
     .then((shown) => {
       favorites.update((state) => ({
@@ -230,85 +227,92 @@ export const reloadFavorites = (): void => {
       publishLibraryChange({ kind: "favorites" });
     })
     .catch(() => {});
+  // The account may have sent favorites without a file too.
+  if (favoritesWithoutFile.get().loaded) void readFavoritesWithoutFile();
 };
 
 /**
- * Pending favorites (a star means downloaded, docs/spec.md): starred YT
- * Music songs this phone has no file for yet, by video, held in memory so
- * their stars flip at once everywhere (Now Playing, menus, the selection
- * bar). The store keeps them (`pending_favorites`, this phone only); the
- * save that brings a song in settles its pending favorite into the Library
- * track's star.
+ * Favorites without a file (docs/spec.md, Language): starred songs this
+ * phone's Library has no file of, by video, held in memory so their stars
+ * flip at once everywhere (Now Playing, menus, the selection bar). The store
+ * keeps them (`favorites_without_file`, synced with the Wave account); the
+ * save that brings a song in moves its star to the Library track.
  */
-interface PendingFavoritesState {
+interface FavoritesWithoutFileState {
   readonly videos: ReadonlySet<string>;
   readonly loaded: boolean;
   /** Bumped when stars are set, so a read that raced them reads again. */
   readonly edits: number;
 }
 
-const pendingFavorites = makeExternalStore<PendingFavoritesState>({
+const favoritesWithoutFile = makeExternalStore<FavoritesWithoutFileState>({
   videos: new Set(),
   loaded: false,
   edits: 0,
 });
 
-let readingPending: Promise<void> | null = null;
+let readingWithoutFile: Promise<void> | null = null;
+
+/** The videos [kept] favorites without a file stream (an unsearched song has none). */
+const videosOf = (kept: readonly Parameters<typeof favoriteWithoutFileVideo>[0][]): Set<string> =>
+  new Set(kept.flatMap((favorite) => favoriteWithoutFileVideo(favorite) ?? []));
 
 /**
- * Reads the pending favorites from the store: at first use, and after a save settled some.
+ * Reads the favorites without a file from the store: at first use, and after a save moved some.
  * Resolves when they're read, or the read failed.
  */
-const readPendingFavorites = (): Promise<void> => {
-  if (readingPending !== null) return readingPending;
-  const edits = pendingFavorites.get().edits;
-  readingPending = appRuntime
+const readFavoritesWithoutFile = (): Promise<void> => {
+  if (readingWithoutFile !== null) return readingWithoutFile;
+  const edits = favoritesWithoutFile.get().edits;
+  readingWithoutFile = appRuntime
     // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
-    .runPromise(LibraryStore.use((store) => store.listPendingFavorites))
-    .then((songs) => {
-      readingPending = null;
+    .runPromise(LibraryStore.use((store) => store.listFavoritesWithoutFile))
+    .then((kept) => {
+      readingWithoutFile = null;
       // A star set while reading may not be in the result; read again.
-      if (pendingFavorites.get().edits !== edits) return readPendingFavorites();
-      pendingFavorites.update((state) => ({
+      if (favoritesWithoutFile.get().edits !== edits) return readFavoritesWithoutFile();
+      favoritesWithoutFile.update((state) => ({
         ...state,
-        videos: new Set(songs.map((song) => song.videoId)),
+        videos: videosOf(kept),
         loaded: true,
       }));
     })
     .catch(() => {
-      readingPending = null;
+      readingWithoutFile = null;
     });
-  return readingPending;
+  return readingWithoutFile;
 };
 
-const loadPendingFavorites = (): Promise<void> =>
-  pendingFavorites.get().loaded ? Promise.resolve() : readPendingFavorites();
+const loadFavoritesWithoutFile = (): Promise<void> =>
+  favoritesWithoutFile.get().loaded ? Promise.resolve() : readFavoritesWithoutFile();
 
 /**
- * Reads the stars and pending favorites, outside any screen (the notification's star, a song's
+ * Reads the stars and favorites without a file, outside any screen (the notification's star, a song's
  * menu about to open); once read, a call changes nothing, and after a failed read it tries
  * again. Resolves when both are read, or a read failed.
  */
 export const loadStars = (): Promise<void> =>
-  Promise.all([loadFavorites(), loadPendingFavorites()]).then(() => undefined);
+  Promise.all([loadFavorites(), loadFavoritesWithoutFile()]).then(() => undefined);
 
-/** Whether the stars and the pending favorites have been read: a song's menu plans from them. */
-export const starsReadNow = (): boolean => favorites.get().loaded && pendingFavorites.get().loaded;
+/** Whether the stars and the favorites without a file have been read: a song's menu plans from them. */
+export const starsReadNow = (): boolean =>
+  favorites.get().loaded && favoritesWithoutFile.get().loaded;
 
 /**
- * Stars ([on]) YT Music [songs] as pending favorites, or unstars them: their
- * stars flip at once, and the store keeps them until their files arrive.
- * Should the write fail, the stars go back to what the store holds. Their
- * downloads are `starSongs`'s.
+ * Stars ([on]) [starred] as favorites without a file (Core's
+ * `ytFavoriteWithoutFile` for a YT Music song), or unstars them: their stars
+ * flip at once, and the store keeps them, synced with the Wave account, until
+ * their songs come into the Library. Should the write fail, the stars go back
+ * to what the store holds. Their downloads are `starSongs`'s.
  */
-export const setPendingFavorites = (
-  songs: readonly PendingFavorite[],
+export const setFavoritesWithoutFile = (
+  starred: readonly NewFavoriteWithoutFile[],
   on: boolean,
 ): Promise<void> => {
-  if (songs.length === 0) return Promise.resolve();
-  const videoIds = songs.map((song) => song.videoId);
-  for (const id of videoIds) knownPending.set(id, on);
-  pendingFavorites.update((state) => {
+  if (starred.length === 0) return Promise.resolve();
+  const videoIds = [...videosOf(starred)];
+  for (const id of videoIds) knownWithoutFile.set(id, on);
+  favoritesWithoutFile.update((state) => {
     const videos = new Set(state.videos);
     for (const id of videoIds) {
       if (on) videos.add(id);
@@ -321,62 +325,77 @@ export const setPendingFavorites = (
       .runPromise(
         // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
         LibraryStore.use((store) =>
-          on ? store.addPendingFavorites(songs) : store.removePendingFavorites(videoIds),
+          on
+            ? store.addFavoritesWithoutFile(starred)
+            : store.removeFavoritesWithoutFile(starred.map((favorite) => favorite.id)),
         ),
       )
+      // Lists over favorites (Library › Favorites) read what the store now holds.
+      .then(() => publishLibraryChange({ kind: "favorites" }))
       // The store holds what was asked; on failure, its stars as they are show again.
-      .catch(readPendingFavorites)
+      .catch(readFavoritesWithoutFile)
   );
 };
 
-/** The pending favorites' videos as held now, unfollowed: none before they're read. */
-export const pendingVideosNow = (): ReadonlySet<string> => pendingFavorites.get().videos;
+/**
+ * Unstars the favorites without a file [ids] that stream no video (an
+ * unsearched or unavailable song, which `setFavoritesWithoutFile` doesn't
+ * take): the store keeps each as a tombstone for the Wave account, and lists
+ * over favorites read again.
+ */
+export const unstarFavoritesWithoutFile = (ids: readonly string[]): Promise<void> =>
+  ids.length === 0
+    ? Promise.resolve()
+    : appRuntime
+        // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
+        .runPromise(LibraryStore.use((store) => store.removeFavoritesWithoutFile(ids)))
+        .then(() => publishLibraryChange({ kind: "favorites" }));
 
-const useLoadedPendingFavorites = (active: boolean): void => {
+/** The videos of the favorites without a file as held now, unfollowed: none before they're read. */
+export const withoutFileVideosNow = (): ReadonlySet<string> => favoritesWithoutFile.get().videos;
+
+const useLoadedFavoritesWithoutFile = (active: boolean): void => {
   useEffect(() => {
-    if (active) void loadPendingFavorites();
+    if (active) void loadFavoritesWithoutFile();
   }, [active]);
 };
 
 /**
- * The videos of every pending favorite (for marking YT Music songs starred in
+ * The videos of every favorite without a file (for marking YT Music songs starred in
  * a list). A screen out of sight doesn't follow them (`useSightedStore`).
  */
-export const usePendingFavoriteVideos = (active = true): ReadonlySet<string> => {
-  useLoadedPendingFavorites(active);
-  return useSightedStore(pendingFavorites.subscribe, pendingVideosNow);
+export const useFavoriteWithoutFileVideos = (active = true): ReadonlySet<string> => {
+  useLoadedFavoritesWithoutFile(active);
+  return useSightedStore(favoritesWithoutFile.subscribe, withoutFileVideosNow);
 };
 
-/** `usePendingFavoriteVideos` followed whether or not a screen is in sight: for menus and Now Playing. */
-export const useLivePendingFavoriteVideos = (active = true): ReadonlySet<string> => {
-  useLoadedPendingFavorites(active);
-  return useSyncExternalStore(pendingFavorites.subscribe, pendingVideosNow);
+/** `useFavoriteWithoutFileVideos` followed whether or not a screen is in sight: for menus and Now Playing. */
+export const useLiveFavoriteWithoutFileVideos = (active = true): ReadonlySet<string> => {
+  useLoadedFavoritesWithoutFile(active);
+  return useSyncExternalStore(favoritesWithoutFile.subscribe, withoutFileVideosNow);
 };
 
 /**
- * The pending favorites' videos: as held in memory once read, else as the store holds them
+ * The videos of the favorites without a file: as held in memory once read, else as the store holds them
  * now (for a star read outside any screen, the match notification's).
  */
-export const currentPendingFavoriteVideos = (): Promise<ReadonlySet<string>> =>
-  pendingFavorites.get().loaded
-    ? Promise.resolve(pendingVideosNow())
+export const currentFavoriteWithoutFileVideos = (): Promise<ReadonlySet<string>> =>
+  favoritesWithoutFile.get().loaded
+    ? Promise.resolve(withoutFileVideosNow())
     : appRuntime
         // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
-        .runPromise(LibraryStore.use((store) => store.listPendingFavorites))
-        .then((songs) => new Set(songs.map((song) => song.videoId)));
+        .runPromise(LibraryStore.use((store) => store.listFavoritesWithoutFile))
+        .then(videosOf);
 
 /**
  * Whether YT Music song [videoId] shows starred (Core's `ytSongStarred`) as the stores hold it
- * now, unfollowed: its pending favorite, or [track]'s star, the Library song it is by now.
+ * now, unfollowed: its favorite without a file, or [track]'s star, the Library song it is by now.
  */
 export const ytSongStarredNow = (videoId: string, track: { id: number } | null): boolean =>
-  ytSongStarred(videoId, track, favorites.get().ids, pendingFavorites.get().videos);
+  ytSongStarred(videoId, track, favorites.get().ids, favoritesWithoutFile.get().videos);
 
-// A download or scan that brought in a pending favorite starred it as it saved the song.
-onSavedStars(() => {
-  reloadFavorites();
-  void readPendingFavorites();
-});
+// A download or scan that brought in a favorite without a file moved its star as it saved the song.
+onSavedStars(reloadFavorites);
 
 /** Calls [listener] whenever a star has been saved; returns how to stop. */
 export const onFavoritesSaved = (listener: () => void): (() => void) => {
@@ -389,11 +408,11 @@ export const onFavoritesSaved = (listener: () => void): (() => void) => {
 };
 
 /** The scoped Now Playing star follows optimistic edits without loading global lists. */
-export const subscribeSongStars = subscribeAll(favorites, pendingFavorites);
+export const subscribeSongStars = subscribeAll(favorites, favoritesWithoutFile);
 export const scopedSongStarredNow = (
   id: number | null,
   video: string | null,
-  saved: { readonly favorite: boolean; readonly pendingFavorite: boolean },
+  saved: { readonly favorite: boolean; readonly favoriteWithoutFile: boolean },
 ): boolean => {
   const favorite =
     id === null
@@ -404,15 +423,15 @@ export const scopedSongStarredNow = (
   const pending =
     video === null
       ? false
-      : ((pendingFavorites.get().loaded
-          ? pendingFavorites.get().videos.has(video)
-          : knownPending.get(video)) ?? saved.pendingFavorite);
+      : ((favoritesWithoutFile.get().loaded
+          ? favoritesWithoutFile.get().videos.has(video)
+          : knownWithoutFile.get(video)) ?? saved.favoriteWithoutFile);
   return favorite || pending;
 };
 export const useScopedSongStarred = (
   id: number | null,
   video: string | null,
-  saved: { readonly favorite: boolean; readonly pendingFavorite: boolean },
+  saved: { readonly favorite: boolean; readonly favoriteWithoutFile: boolean },
 ): boolean =>
   useSyncExternalStore(subscribeSongStars, () => scopedSongStarredNow(id, video, saved));
 

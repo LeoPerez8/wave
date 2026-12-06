@@ -1,5 +1,6 @@
 import {
   recognizeMatchResult,
+  recognizeTileHandover,
   writeRecognizeMatch,
   type RecognizeMatch,
   type RecognizeResult,
@@ -11,7 +12,11 @@ import {
   type YtSong,
 } from "@wave/core";
 
-import { startRecognizeSession, type RecognizeDeps } from "@wave/client/recognizeSession";
+import {
+  startRecognizeSession,
+  type RecognizeDeps,
+  type RecognizeRun,
+} from "@wave/client/recognizeSession";
 
 /** The tile's half of native (`recognize/RecognizeTileRun.kt`, `RecognizeListeningService.kt`). */
 export interface RecognizeTileNative {
@@ -26,13 +31,14 @@ export interface RecognizeTileNative {
   /** No session has work left, so native lets go of the service holding JS. */
   readonly finished: () => void;
   /**
-   * The match [match] was saved, as [line] says; [favorite] is its star button, or null for
-   * a song Wave can't play. Both join the match's notification in one silent update.
+   * The match resolved to [match], which a tap on its notification opens; [favorite] is its
+   * star button and [play] its Play button's label, each null for a song Wave can't play. All
+   * join the notification in one silent update.
    */
-  readonly matchSaved: (
-    line: string,
+  readonly matchResolved: (
     match: string,
     favorite: RecognizeTileFavorite | null,
+    play: string | null,
   ) => void;
   readonly notify: (notice: RecognizeTileNotice) => void;
 }
@@ -41,12 +47,33 @@ export interface RecognizeTileDeps<
   L extends RecognizeTrack = RecognizeTrack,
   S extends YtSong = YtSong,
 > extends RecognizeDeps<L, S> {
-  readonly save: (result: RecognizeResult<L, S>) => Promise<string>;
-  readonly couldntSave: () => string;
   /** The match notification's star button for [result], as the song's star reads now. */
   readonly favorite: (result: RecognizeResult<L, S>) => Promise<RecognizeTileFavorite | null>;
+  /** The match notification's Play button for [result], or null for none. */
+  readonly play: (result: RecognizeResult<L, S>) => string | null;
   readonly library: () => Promise<readonly L[]>;
 }
+
+/** The card following a tile session after a tap on its Listening notification. */
+export interface RecognizeTileView<L extends RecognizeTrack, S extends YtSong> {
+  readonly show: (card: RecognizeCard<L, S>) => void;
+  /** The session ended as Cancel without the card asking: from the tile, or Wave hidden. */
+  readonly close: () => void;
+}
+
+/** What the card does with the session it names (Core's `recognizeTileHandover`). */
+export type RecognizeTileFollow<L extends RecognizeTrack, S extends YtSong> =
+  | {
+      readonly kind: "follow";
+      /** The session's state now; [view] gets each one after. */
+      readonly card: RecognizeCard<L, S>;
+      readonly run: RecognizeRun;
+    }
+  | { readonly kind: "show"; readonly card: RecognizeCard<L, S> }
+  | { readonly kind: "none" };
+
+/** How many recent sessions a Listening notification's tap can still find. */
+const KEPT_SESSIONS = 4;
 
 /**
  * Follows the tile's taps, and the notification's Try Again and Use Microphone, which
@@ -54,7 +81,10 @@ export interface RecognizeTileDeps<
  * with no card: its capture doesn't depend on Wave's screen, so Wave always counts as
  * foreground for Core's clock, and what it ends on goes to [notice]'s notification.
  * Returns the cancel of a session still listening, for a card session taking over the
- * capture, and the unsubscribe.
+ * capture, the unsubscribe, and [follow], which hands a session to the card the Listening
+ * notification opens: from then on it runs as a card session, with Wave's real foreground
+ * for Core's clock, its states on the card, and no notification. [opens] says, before
+ * any card mounts, whether [follow] would give that card anything.
  */
 export const followRecognizeTile = <L extends RecognizeTrack, S extends YtSong>(
   tile: RecognizeTileNative,
@@ -64,10 +94,21 @@ export const followRecognizeTile = <L extends RecognizeTrack, S extends YtSong>(
   readonly cancel: () => void;
   readonly stop: () => void;
   readonly result: (match: RecognizeMatch<S>) => Promise<RecognizeResult<L, S>>;
+  readonly follow: (tap: number, view: RecognizeTileView<L, S>) => RecognizeTileFollow<L, S>;
+  readonly opens: (tap: number) => boolean;
 } => {
   let listening: { readonly tap: number; readonly cancel: () => void } | null = null;
   let running = 0;
   let latest: { key: string; result: Promise<RecognizeResult<L, S>> } | null = null;
+  const sessions = new Map<
+    number,
+    {
+      card: RecognizeCard<L, S>;
+      done: boolean;
+      view: RecognizeTileView<L, S> | null;
+      run: RecognizeRun | null;
+    }
+  >();
 
   const start = (tap: number, source: RecognizeSource | "auto"): void => {
     let ended = false;
@@ -78,14 +119,24 @@ export const followRecognizeTile = <L extends RecognizeTrack, S extends YtSong>(
       tile.listeningEnded(tap);
     };
     let song: RecognizeMatch<S>["song"] | null = null;
-    let saved: Promise<void> = Promise.resolve();
+    let starred: Promise<void> = Promise.resolve();
     let deliver!: (result: RecognizeResult<L, S>) => void;
     let match: typeof latest = null;
     running++;
+    const session: {
+      card: RecognizeCard<L, S>;
+      done: boolean;
+      view: RecognizeTileView<L, S> | null;
+      run: RecognizeRun | null;
+    } = { card: { kind: "listening" }, done: false, view: null, run: null };
+    sessions.set(tap, session);
+    for (const old of sessions.keys()) if (sessions.size > KEPT_SESSIONS) sessions.delete(old);
     const run = startRecognizeSession(
-      { ...deps, foreground: () => true },
+      { ...deps, foreground: () => session.view === null || deps.foreground() },
       source,
       (card) => {
+        session.card = card;
+        session.view?.show(card);
         if (card.kind === "listening") return;
         end();
         if (card.kind === "resolving") {
@@ -101,28 +152,28 @@ export const followRecognizeTile = <L extends RecognizeTrack, S extends YtSong>(
         if (card.kind === "resolved" && song !== null) {
           deliver(card.result);
           const kept = writeRecognizeMatch(song, card.result);
-          const line = Promise.resolve()
-            .then(() => deps.save(card.result))
-            .catch(() => {
-              deps.log("warn", "Recognize tile: playlist save failed");
-              return deps.couldntSave();
-            });
-          // A star that can't be read leaves the button out; the save line still shows.
-          const favorite = Promise.resolve()
+          // A star that can't be read leaves the button out.
+          starred = Promise.resolve()
             .then(() => deps.favorite(card.result))
-            .catch(() => null);
-          saved = Promise.all([line, favorite]).then(([said, star]) => {
-            if (latest === match) tile.matchSaved(said, kept, star);
-          });
+            .catch(() => null)
+            .then((star) => {
+              if (latest === match && session.view === null)
+                tile.matchResolved(kept, star, deps.play(card.result));
+            });
         }
+        if (session.view !== null) return;
         const shown = notice(card);
         if (shown !== null) tile.notify(shown);
       },
-      () => undefined,
+      () => session.view?.close(),
     );
+    session.run = run;
     listening = { tap, cancel: run.cancel };
     void run.done
-      .then(() => saved)
+      .then(() => {
+        session.done = true;
+      })
+      .then(() => starred)
       .then(() => {
         end();
         if (--running === 0) tile.finished();
@@ -137,7 +188,9 @@ export const followRecognizeTile = <L extends RecognizeTrack, S extends YtSong>(
   const stops = [
     tile.onRequested(receive),
     tile.onCancelled((tap) => {
-      if (listening?.tap === tap) listening.cancel();
+      if (listening?.tap !== tap) return;
+      listening.cancel();
+      sessions.get(tap)?.view?.close();
     }),
   ];
   receive();
@@ -146,6 +199,19 @@ export const followRecognizeTile = <L extends RecognizeTrack, S extends YtSong>(
       if (match.result === null && latest?.key === writeRecognizeMatch(match.song))
         return latest.result;
       return recognizeMatchResult(match, await deps.library().catch(() => []));
+    },
+    opens: (tap) => {
+      const session = sessions.get(tap);
+      const handover = recognizeTileHandover(session ?? null);
+      return handover.kind === "show" || (handover.kind === "follow" && session?.run != null);
+    },
+    follow: (tap, view) => {
+      const session = sessions.get(tap);
+      const handover = recognizeTileHandover(session ?? null);
+      if (handover.kind === "show") return handover;
+      if (handover.kind === "none" || session?.run == null) return { kind: "none" };
+      session.view = view;
+      return { kind: "follow", card: session.card, run: session.run };
     },
     cancel: () => listening?.cancel(),
     stop: () => {

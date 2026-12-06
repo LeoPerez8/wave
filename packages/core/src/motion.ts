@@ -20,6 +20,8 @@ export const MOTION_MS = {
   rowRemoval: 160,
   /** How long Now Playing's popped star stays before it fades. */
   starHold: 700,
+  /** How long the lyrics size pill stays once a pinch's fingers leave, before it fades as the star does. */
+  lyricsSizeHold: 1000,
   /** The popped star's fade. */
   starFade: 220,
   /** A synced lyric line easing to and from the sung tint. */

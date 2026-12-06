@@ -6,6 +6,7 @@ import {
   recognizeCardView,
   type RecognizeCard as RecognizeCardState,
   type RecognizeCardAction,
+  type RecognizeResultAction,
   type RecognizeSource,
   type RecognizeMatch,
   SPRINGS,
@@ -33,8 +34,6 @@ import { TextButton } from "@/components/TextButton";
 import { NativeWaveUnderline } from "@/glass/waveGlass";
 import type { SongRow } from "@wave/client";
 import { openAddToPlaylist } from "@/library/PlaylistSheets";
-import { addToShazam } from "@/library/playlists";
-import { openAlbum } from "@/library/routes";
 import { recognizeNative } from "@/native/waveRecognize";
 import { showError } from "@/overlay/alert";
 import { CardEntries } from "@/overlay/CardEntries";
@@ -62,9 +61,42 @@ import {
   useRecognizedStarred,
   type RecognizedSong,
 } from "./recognizedStar";
-import { cancelRecognizeTile, trackCardSession, recognizeTileResult } from "./startRecognizeTile";
+import {
+  cancelRecognizeTile,
+  recognizeTileSessionOpens,
+  followRecognizeTileSession,
+  trackCardSession,
+  recognizeTileResult,
+} from "./startRecognizeTile";
+import {
+  isRecognizedSongAction,
+  keepsCardOpen,
+  recognizedActionLabel,
+  recognizedGoTo,
+  runRecognizedSongAction,
+} from "./recognizedSongActions";
 
 const COVER = CELL * 9;
+
+/**
+ * What isn't a menu row: the card's own buttons, Listen Again (a button under the rows) and the
+ * star, which sits beside the title.
+ */
+const NOT_ROWS: ReadonlySet<RecognizeCardAction> = new Set<RecognizeCardAction>([
+  "cancel",
+  "done",
+  "close",
+  "tryAgain",
+  "openSettings",
+  "useMicrophone",
+  "listenAgain",
+  "favorite",
+  "unfavorite",
+]);
+
+/** The result's actions shown as menu rows, in Core's order. */
+type RowAction = Exclude<RecognizeResultAction, "listenAgain" | "favorite" | "unfavorite">;
+const isRowAction = (action: RecognizeCardAction): action is RowAction => !NOT_ROWS.has(action);
 const WAVE_HEIGHT = LISTENING_WAVE.amplitude * 2 + LISTENING_WAVE.stroke;
 
 /** Whether this build can recognize (its APK has the native half). */
@@ -79,8 +111,11 @@ export const recognizeAvailable = recognizeNative !== null;
 const entry = createRecognizeEntry<NativeYtSong>({
   foreground: () => AppState.currentState === "active",
   cancelTile: cancelRecognizeTile,
+  // A cancelled or forgotten session opens no card, rather than one that closes at once.
+  sessionOpens: recognizeTileSessionOpens,
   show: (opening, closed) => {
     const match = opening.kind === "match" ? opening.match : null;
+    const tileTap = opening.kind === "session" ? opening.tap : null;
     const source = opening.kind === "capture" ? opening.source : "auto";
     const native = recognizeNative;
     if (native === null) return closed();
@@ -91,6 +126,7 @@ const entry = createRecognizeEntry<NativeYtSong>({
           native={native}
           source={source}
           match={match}
+          tileTap={tileTap}
           close={close}
           onClosed={closed}
         />
@@ -114,16 +150,20 @@ function RecognizeCard({
   native,
   source: initialSource,
   match,
+  tileTap,
   close,
   onClosed,
 }: {
   native: RecognizeNative;
   source: RecognizeSource | "auto";
   match: RecognizeMatch<NativeYtSong> | null;
+  /** The tile session the Listening notification handed over, which the card follows. */
+  tileTap: number | null;
   close: () => void;
   onClosed: () => void;
 }) {
-  const { strings } = useLocalisation();
+  const localisation = useLocalisation();
+  const { strings } = localisation;
   const [attempt, setAttempt] = useState(0);
   const [source, setSource] = useState(initialSource);
   const [activeSource, setActiveSource] = useState<RecognizeSource | null>(
@@ -156,6 +196,32 @@ function RecognizeCard({
         current = false;
       };
     }
+    if (attempt === 0 && tileTap !== null) {
+      let current = true;
+      const showCard = (card: RecognizeCardState<SongRow, NativeYtSong>): void => {
+        if (!current) return;
+        if (card.kind === "listening" && card.source !== undefined) setActiveSource(card.source);
+        setShown({ attempt, card });
+      };
+      const handover = followRecognizeTileSession(tileTap, {
+        show: showCard,
+        close: () => {
+          if (current) closeFromEffect();
+        },
+      });
+      if (handover.kind === "none") {
+        closeFromEffect();
+        return;
+      }
+      showCard(handover.card);
+      if (handover.kind === "show") return;
+      run.current = handover.run;
+      trackCardSession(handover.run);
+      return () => {
+        current = false;
+        handover.run.cancel();
+      };
+    }
     // Listen Again and source changes on a result card also replace tile capture.
     if (attempt > 0) cancelRecognizeTile();
     const session = startRecognizeSession(
@@ -171,7 +237,7 @@ function RecognizeCard({
     run.current = session;
     trackCardSession(session);
     return () => session.cancel();
-  }, [native, source, attempt, match]);
+  }, [native, source, attempt, match, tileTap]);
 
   const card: RecognizeCardState<SongRow, NativeYtSong> =
     shown.attempt === attempt ? shown.card : { kind: "listening" };
@@ -227,6 +293,7 @@ function RecognizeCard({
       status,
       inLibrary: result?.kind === "stream" && inLibrary(result.song),
       starred,
+      ...(result === null ? {} : recognizedGoTo(result)),
     },
     strings,
   );
@@ -258,12 +325,13 @@ function RecognizeCard({
         return;
       default:
         if (result === null || !view.actions.includes(action)) return;
+        // The song menu's own entries, as that kind of song's menu runs them.
+        if (isRecognizedSongAction(action)) {
+          if (!keepsCardOpen(action)) close();
+          runRecognizedSongAction(action, result);
+          return;
+        }
         switch (action) {
-          case "addToShazam":
-            void resolveRecognitionSave(result)
-              .then(addToShazam)
-              .catch((error: unknown) => showError(strings.playbackText.couldntAddToShazam, error));
-            return;
           case "addToPlaylist":
             openAddToPlaylist({
               title: result.song.title,
@@ -292,12 +360,6 @@ function RecognizeCard({
               void playYtNext([result.song]).catch((error: unknown) =>
                 showError(strings.playbackText.couldntQueueTheSong, error),
               );
-            return;
-          case "goToAlbum":
-            if (result.kind === "library") {
-              close();
-              openAlbum(result.track.albumId);
-            }
             return;
           case "download":
           case "retryDownload":
@@ -359,28 +421,16 @@ function RecognizeCard({
       {card.kind === "resolved" ? (
         <>
           <CardEntries>
-            {view.actions.map((action) => {
-              switch (action) {
-                case "play":
-                case "playNext":
-                case "addToShazam":
-                case "addToPlaylist":
-                case "goToAlbum":
-                case "download":
-                case "retryDownload":
-                case "cancelDownload":
-                  return (
-                    <MenuRow
-                      key={action}
-                      action={action}
-                      label={labels[action]}
-                      onPress={() => press(action)}
-                    />
-                  );
-                default:
-                  return null;
-              }
-            })}
+            {view.actions.map((action) =>
+              result === null || !isRowAction(action) ? null : (
+                <MenuRow
+                  key={action}
+                  action={action}
+                  label={recognizedActionLabel(action, result, localisation)}
+                  onPress={() => press(action)}
+                />
+              ),
+            )}
           </CardEntries>
           <TextButton
             label={labels.listenAgain}

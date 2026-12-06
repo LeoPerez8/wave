@@ -35,6 +35,16 @@ export const lyricsScale = (
   return { scale, haptic: reachedLimit || passedNormal };
 };
 
+/**
+ * What the pill shows while a pinch is held: the scale as a percentage of
+ * the normal size, to the nearest 5% so the label doesn't flicker as the
+ * fingers move (the lyrics themselves keep following them smoothly).
+ */
+export const lyricsScalePercent = (scale: number): number => {
+  "worklet";
+  return Math.round((clamp(scale) * 100) / 5) * 5;
+};
+
 const NUMBER = /^-?\d+(\.\d+)?$/;
 
 /** The size from what's stored: the normal size when nothing (or nothing readable) is. */

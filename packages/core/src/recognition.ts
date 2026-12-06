@@ -8,6 +8,7 @@ import { spotifyYtMatch, type YtSongSearch } from "./spotifyImport.ts";
 import {
   libraryFinder,
   recordingMatches,
+  recordingNearlyMatches,
   joinArtists,
   type YtSong,
   type LibrarySongKey,
@@ -61,19 +62,24 @@ export const resolveRecognizedSong = <L extends RecognizeTrack, S extends YtSong
   const track = libraryFinder(library)(song);
   if (track === null) {
     if (answer !== undefined && answer !== "disabled" && answer.ok) {
-      const found = answer.songs.find((candidate) =>
-        candidate.videoType === "MUSIC_VIDEO_TYPE_OMV"
-          ? spotifyYtMatch(song, [candidate], true) !== null
-          : candidate.videoType !== "MUSIC_VIDEO_TYPE_UGC" &&
-            recordingMatches(
-              {
-                title: candidate.title,
-                artist: joinArtists(candidate.artists),
-                durationMs: candidate.durationMs ?? 0,
-              },
-              song,
-            ),
-      );
+      const asLibrary = (candidate: S) => ({
+        title: candidate.title,
+        artist: joinArtists(candidate.artists),
+        durationMs: candidate.durationMs ?? 0,
+      });
+      // A title a letter off (Shazam's "The Way I Ware") counts only once no result matches exactly.
+      const found =
+        answer.songs.find((candidate) =>
+          candidate.videoType === "MUSIC_VIDEO_TYPE_OMV"
+            ? spotifyYtMatch(song, [candidate], true) !== null
+            : candidate.videoType !== "MUSIC_VIDEO_TYPE_UGC" &&
+              recordingMatches(asLibrary(candidate), song),
+        ) ??
+        answer.songs.find(
+          (candidate) =>
+            candidate.videoType !== "MUSIC_VIDEO_TYPE_UGC" &&
+            recordingNearlyMatches(asLibrary(candidate), song),
+        );
       if (found)
         return { kind: "resolved", lookup: "match", result: { kind: "stream", song: found } };
       return {
@@ -110,15 +116,24 @@ export const resolveRecognizedSong = <L extends RecognizeTrack, S extends YtSong
   };
 };
 
-/** Actions shared by the result card and any other Recognize entry point. */
+/**
+ * Actions shared by the result card and any other Recognize entry point: a song's menu
+ * entries of the same name, then Search in Wave and Listen Again.
+ */
 export type RecognizeResultAction =
   | "play"
   | "playNext"
-  | "addToShazam"
+  | "addToQueue"
+  | "magicQueue"
   | "addToPlaylist"
   | "favorite"
   | "unfavorite"
   | "goToAlbum"
+  | "goToArtist"
+  | "related"
+  | "releaseDate"
+  | "share"
+  | "searchInWave"
   | YtDownloadAction
   | "listenAgain";
 
@@ -128,23 +143,62 @@ export interface RecognizeResultOptions {
   readonly inLibrary?: boolean;
   /** The song has its star, so the result offers taking it off. */
   readonly starred?: boolean;
+  /**
+   * The song's menu has Go to Album now: it has an album (a YT Music song's opens on YouTube
+   * Music), and it isn't the page you're on. Left out, no Go to Album.
+   */
+  readonly album?: boolean;
+  /**
+   * The song's menu has Go to Artist now: its artists lead somewhere other than the page
+   * you're on. Left out, no Go to Artist.
+   */
+  readonly artist?: boolean;
 }
 
+/**
+ * What a recognized song offers, in its menu's order. A song Wave can play (the Library's,
+ * or YT Music's while it's on) offers the menu's song actions, with Magic Queue and Related
+ * only while YT Music is on, and Go to Album and Go to Artist only where its menu has them now
+ * ([album], [artist]); a YT Music song with YT Music off keeps what needs no YouTube
+ * Music. Download and its Cancel / Retry stay for a YT Music song, which isn't on the phone
+ * yet. A song not found online, or unsearched, offers only Search in Wave and Listen Again.
+ */
 export const recognizeResultActions = (
   result: RecognizeResult,
-  { ytMusic, status = null, inLibrary = false, starred = false }: RecognizeResultOptions,
+  {
+    ytMusic,
+    status = null,
+    inLibrary = false,
+    starred = false,
+    album = false,
+    artist = false,
+  }: RecognizeResultOptions,
 ): readonly RecognizeResultAction[] => {
-  const playable = result.kind === "library" || (result.kind === "stream" && ytMusic);
-  const play: RecognizeResultAction[] = playable ? ["play", "playNext"] : [];
-  const more: RecognizeResultAction[] =
-    result.kind === "library"
-      ? ["goToAlbum"]
-      : result.kind === "stream" && ytMusic
-        ? ytDownloadActions(status, { inLibrary })
-        : [];
+  if (result.kind === "unavailable" || result.kind === "unsearched")
+    return ["searchInWave", "listenAgain"];
+  const library = result.kind === "library";
+  const playable = library || ytMusic;
+  const actions: RecognizeResultAction[] = [];
+  if (playable) actions.push("play", "playNext", "addToQueue");
+  if (playable && ytMusic) actions.push("magicQueue");
+  actions.push("addToPlaylist");
   // A star needs a song Wave can play: the Library's, or YT Music's while it's on.
-  const star: RecognizeResultAction[] = playable ? [starred ? "unfavorite" : "favorite"] : [];
-  return [...play, "addToShazam", "addToPlaylist", ...star, ...more, "listenAgain"];
+  if (playable) actions.push(starred ? "unfavorite" : "favorite");
+  // Each Go to shows only where the song's menu has it ([album], [artist]), so it never does nothing.
+  if (album && playable) actions.push("goToAlbum");
+  if (artist && playable) actions.push("goToArtist");
+  if (playable && ytMusic) actions.push("related");
+  actions.push("releaseDate", "share", "searchInWave");
+  if (!library && ytMusic) actions.push(...ytDownloadActions(status, { inLibrary }));
+  actions.push("listenAgain");
+  return actions;
+};
+
+/** What Search in Wave types into Search's field: the song's title and its main artist. */
+export const recognizeSearchQuery = (result: RecognizeResult): string => {
+  const { title, artists } = result.song;
+  const main = artists.flatMap((credit) => splitCredit(credit))[0];
+  return main === undefined ? title : `${title} ${main}`;
 };
 
 /** The star button of the tile's match notification: its label, and the star a tap asks for. */
@@ -170,43 +224,81 @@ export const recognizeTileFavorite = (
   return null;
 };
 
+/**
+ * The match notification's Play button: its label, or null for a result the card can't play
+ * (`recognizeResultActions`). A tap plays the song as the card's Play does.
+ */
+export const recognizeTilePlay = (
+  result: RecognizeResult,
+  options: Pick<RecognizeResultOptions, "ytMusic">,
+  catalogue: Catalogue = en,
+): string | null =>
+  recognizeResultActions(result, options).includes("play") ? catalogue.playbackText.play : null;
+
+/** What only Recognize's card offers: a Genius result is already in Search, and heard nothing. */
+type RecognizeOnlyAction = "listenAgain" | "searchInWave";
+
 /** Actions for a Genius Lyrics result's long-press menu. */
 export type GeniusLyricsResultAction =
-  Exclude<RecognizeResultAction, "addToShazam" | "listenAgain"> | "openInGenius";
+  Exclude<RecognizeResultAction, RecognizeOnlyAction> | "openInGenius";
 
 /**
- * A Genius hit uses Recognize's resolved-song actions, without the recognition-only
- * Shazam and Listen Again entries, and keeps its source page available at the end.
+ * A Genius hit uses Recognize's resolved-song actions, without Listen Again (nothing was
+ * heard) and Search in Wave (the menu is already in Search), and keeps its source page
+ * available at the end.
  */
 export const geniusLyricsResultActions = (
   result: RecognizeResult,
   options: RecognizeResultOptions,
 ): readonly GeniusLyricsResultAction[] => [
   ...recognizeResultActions(result, options).filter(
-    (action): action is Exclude<RecognizeResultAction, "addToShazam" | "listenAgain"> =>
-      action !== "addToShazam" && action !== "listenAgain",
+    (action): action is Exclude<RecognizeResultAction, RecognizeOnlyAction> =>
+      action !== "listenAgain" && action !== "searchInWave",
   ),
   "openInGenius",
 ];
 
-/** A Genius Lyrics result menu's entry labels in [catalogue]'s language. */
-export const geniusLyricsResultActionLabels = (
-  catalogue: Catalogue = en,
-): Readonly<Record<GeniusLyricsResultAction, string>> => {
+/** The song entries' labels, the song menu's own, in [catalogue]'s language. */
+const songActionLabels = (
+  catalogue: Catalogue,
+): Readonly<Record<Exclude<RecognizeResultAction, RecognizeOnlyAction>, string>> => {
   const text = catalogue.playbackText;
+  const labels = catalogue.itemActions.labels;
   return {
     play: text.play,
     playNext: text.playNext,
+    addToQueue: labels.addToQueue,
+    magicQueue: labels.magicQueue,
     addToPlaylist: text.addToPlaylist,
-    favorite: catalogue.itemActions.labels.favorite,
-    unfavorite: catalogue.itemActions.labels.unfavorite,
+    favorite: labels.favorite,
+    unfavorite: labels.unfavorite,
     goToAlbum: text.goToAlbum,
+    goToArtist: labels.goToArtist,
+    related: labels.related,
+    releaseDate: labels.releaseDate,
+    share: labels.share,
     download: text.download,
     cancelDownload: text.cancelDownload,
     retryDownload: text.retryDownload,
-    openInGenius: text.openInGenius,
   };
 };
+
+/** A Recognize result's entry labels in [catalogue]'s language. */
+export const recognizeResultActionLabels = (
+  catalogue: Catalogue = en,
+): Readonly<Record<RecognizeResultAction, string>> => ({
+  ...songActionLabels(catalogue),
+  searchInWave: catalogue.playbackText.searchInWave,
+  listenAgain: catalogue.playbackText.listenAgain,
+});
+
+/** A Genius Lyrics result menu's entry labels in [catalogue]'s language. */
+export const geniusLyricsResultActionLabels = (
+  catalogue: Catalogue = en,
+): Readonly<Record<GeniusLyricsResultAction, string>> => ({
+  ...songActionLabels(catalogue),
+  openInGenius: catalogue.playbackText.openInGenius,
+});
 
 /** The picker and one-tap saves both take the existing playlist entry union. */
 export const recognizePlaylistSong = <L extends RecognizeTrack, S extends YtSong>(

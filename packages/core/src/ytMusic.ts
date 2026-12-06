@@ -178,6 +178,65 @@ export const recordingMatches = (
   );
 };
 
+/** Whether [a] becomes [b] by inserting, removing or changing one character. */
+const oneEditApart = (a: string, b: string): boolean => {
+  if (Math.abs(a.length - b.length) > 1 || a === b) return false;
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  const rest = (x: string, skip: number) => x.slice(i + skip);
+  return a.length === b.length
+    ? rest(a, 1) === rest(b, 1)
+    : a.length > b.length
+      ? rest(a, 1) === rest(b, 0)
+      : rest(a, 0) === rest(b, 1);
+};
+
+/** A word a near title may misspell: letters only, long enough that one letter can't make another word. */
+const NEAR_WORD = /^\p{L}{3,}$/u;
+
+/** Whether [plural] is [word] with an "s" added ("girls", "dances"): another word, not a misspelling. */
+const pluralOf = (plural: string, word: string): boolean => plural === `${word}s`;
+
+/**
+ * Whether two titles, as recordings match them (`recordingMatchTitle`), are the same
+ * words but one, and that one is a letter off ("The Way I Ware" and "The Way I Are").
+ * A title of fewer than two words, a word with a digit, or a word and its plural ("Bad
+ * Girls" and "Bad Girl") never nearly matches.
+ */
+const nearlySameTitle = (a: string, b: string): boolean => {
+  const wordsA = a.split(" ").filter((w) => w !== "");
+  const wordsB = b.split(" ").filter((w) => w !== "");
+  if (wordsA.length < 2 || wordsA.length !== wordsB.length) return false;
+  const differing = wordsA.flatMap((word, i) => (word === wordsB[i] ? [] : [[word, wordsB[i]!]]));
+  if (differing.length !== 1) return false;
+  const [x, y] = differing[0]!;
+  return (
+    NEAR_WORD.test(x!) &&
+    NEAR_WORD.test(y!) &&
+    oneEditApart(x!, y!) &&
+    !pluralOf(x!, y!) &&
+    !pluralOf(y!, x!)
+  );
+};
+
+/**
+ * [recordingMatches] with a title a letter off in one word (`nearlySameTitle`), for a
+ * credit that may misspell it (Shazam's "The Way I Ware"). An exact match should win.
+ */
+export const recordingNearlyMatches = (
+  library: LibrarySongKey,
+  song: Pick<YtSong, "title" | "artists" | "durationMs">,
+): boolean =>
+  nearlySameTitle(recordingMatchTitle(library.title), recordingMatchTitle(song.title)) &&
+  candidateMatches(
+    {
+      artists: new Set(artistNames(library.artist)),
+      durationMs: knownLength(library.durationMs),
+    },
+    song.artists.flatMap(artistNames),
+    knownLength(song.durationMs),
+  );
+
 /** Words that make a dashed note a version of the song ("- Live", "- 2011 Remaster") rather than its title's. */
 const VERSION_NOTE =
   /\b(?:remaster(?:ed)?|live|edit|mix|remix|demo|acoustic|instrumental|session|take|karaoke|version|mono|stereo|unplugged|single|radio|recorded)\b/iu;

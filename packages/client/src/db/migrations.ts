@@ -841,7 +841,7 @@ UPDATE \`tracks\` SET \`modified_at\` = 0;
 `;
 
 // The liked songs Also add to Favorites stars once they enter the Library
-// (\`schema.ts\`'s \`pendingFavorites\`).
+// (pending favorites; 0074 makes them favorites without a file).
 const mPendingFavorites = `
 CREATE TABLE \`pending_favorites\` (
 	\`video_id\` text PRIMARY KEY NOT NULL,
@@ -1568,6 +1568,40 @@ const m0074 = `CREATE TABLE look_changes (
 --> statement-breakpoint
 UPDATE sync_state SET cursor = NULL;`;
 
+// Favorites without a file (\`schema.ts\`'s \`favoritesWithoutFile\`) replace the
+// pending favorites: each becomes one under its video, waiting to go up to the Wave account.
+const m0075 = `CREATE TABLE \`favorites_without_file\` (
+	\`favorite_id\` text PRIMARY KEY NOT NULL,
+	\`song\` text NOT NULL,
+	\`added_at\` integer NOT NULL,
+	\`changed_at\` integer NOT NULL,
+	\`phone_id\` text NOT NULL,
+	\`deleted\` integer DEFAULT false NOT NULL,
+	\`pushed\` integer DEFAULT false NOT NULL
+);
+--> statement-breakpoint
+CREATE INDEX \`favorites_without_file_added_at_idx\` ON \`favorites_without_file\` (\`added_at\`);
+--> statement-breakpoint
+CREATE INDEX \`favorites_without_file_pushed_idx\` ON \`favorites_without_file\` (\`pushed\`);
+--> statement-breakpoint
+INSERT INTO \`favorites_without_file\` (\`favorite_id\`, \`song\`, \`added_at\`, \`changed_at\`, \`phone_id\`)
+SELECT 'yt:' || \`video_id\`,
+	json_object(
+		'videoId', \`video_id\`,
+		'title', \`title\`,
+		'artists', CASE WHEN json_valid(\`artists\`) AND json_type(\`artists\`) = 'array'
+			THEN json(\`artists\`) ELSE json_array() END,
+		'album', NULL,
+		'albumId', NULL,
+		'durationMs', \`duration_ms\`,
+		'artworkUrl', NULL,
+		'explicit', json('false')
+	),
+	\`added_at\`, \`added_at\`, (SELECT \`phone_id\` FROM \`phone\`)
+FROM \`pending_favorites\`;
+--> statement-breakpoint
+DROP TABLE \`pending_favorites\`;`;
+
 const m0068 = `ALTER TABLE playlist_items ADD COLUMN added_by text;
 --> statement-breakpoint
 ALTER TABLE playlist_items ADD COLUMN library_entry text;
@@ -1700,6 +1734,7 @@ export default {
       { idx: 72, when: 1_798_027_200_000, tag: "0072_artist_follow_keys", breakpoints: true },
       { idx: 73, when: 1_798_113_600_000, tag: "0073_playlist_match_titles", breakpoints: true },
       { idx: 74, when: 1_798_200_000_000, tag: "0074_look_changes", breakpoints: true },
+      { idx: 75, when: 1_798_286_400_000, tag: "0075_favorites_without_file", breakpoints: true },
     ],
   },
   migrations: {
@@ -1778,5 +1813,6 @@ export default {
     m0072,
     m0073,
     m0074,
+    m0075,
   },
 };

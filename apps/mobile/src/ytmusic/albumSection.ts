@@ -4,27 +4,24 @@ import {
   type LibraryAlbumKey,
   type YtArtistAlbum,
   type YtLibraryAlbumView,
-  type YtPick,
   type YtReleaseLoad,
 } from "@wave/core";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
-import type { LineToggle } from "@/catalog/PlayShuffle";
 import type { SongRow } from "@wave/client";
 import { useScreenSettled } from "@/lib/screenTiming";
 import { useVisitState } from "@/lib/useVisitState";
-import { online } from "@/native/waveNative";
+import { online, subscribeConnectivity } from "@/native/waveNative";
 import type { NativeYtSong } from "@/native/waveYtMusic";
-import { useSearchOnlineAlways } from "@/settings/searchOnline";
+import { useYtOnlineAllowed, ytOnlineAllowedNow } from "@/settings/ytMobileData";
 
 import { useYtArtistAnswer } from "./artistSection";
-import { albumOpening } from "./albumOpening";
+import { albumAskAgainWhenBack, albumOpening, type AlbumAskAgain } from "./albumOpening";
 import { artistOpeningRequest } from "@wave/client/ytArtistFetch";
 import { askYtMusic } from "./askYtMusic";
 import { useLoadedLibraryFinder } from "./libraryFinder";
-import { useLineToggle } from "./OnlineToggle";
 
 type Load = YtReleaseLoad<NativeYtSong>;
 
@@ -46,24 +43,22 @@ const RELEASES_ONLY = { allSongs: false } as const;
 export interface YtAlbumSection {
   /** What the album's page shows from YouTube Music, or null: nothing (Core's `ytLibraryAlbumView`). */
   readonly view: YtLibraryAlbumView<NativeYtSong, SongRow> | null;
-  /** The page's Library | Online toggle, or null when it has none (YT Music off…). */
-  readonly toggle: LineToggle | null;
 }
 
 /**
  * What a Library [album]'s page shows from YouTube Music, through its album
- * artist [name] ([artistId]), and its Library | Online toggle. Opened from an
- * integrated view ([openedIntegrated]), or with Search online set to Always,
- * it opens with Online selected (Always: Library again after an ask on its
- * own that got no answer, with the quiet line); with
- * Online, the album is integrated: it asks for the artist's page if nothing
+ * artist [name] ([artistId]). While the page may go online
+ * (`useYtOnlineAllowed`: Wi-Fi, or mobile data with Use mobile data for YT
+ * Music on), opened from an integrated view ([openedIntegrated]) or not, the
+ * album is integrated on its own: it asks for the artist's page if nothing
  * stands for them (the page only, not every song of theirs: saved, it
  * doesn't stand on their artist page, and it never replaces an answer that
  * does), finds its release among their releases and reads it, its songs
- * joining the album's [tracks]. With Library nothing is asked and the album
- * shows as it is; Online again reuses what was read. After an ask that got
- * no answer, picking Online asks again. With [keepTracklist] (the page showed
- * the joined tracklist this visit), it stays once every song is downloaded.
+ * joining the album's [tracks]; an ask that gets no answer leaves the quiet
+ * line until the phone is back online and may go online, which asks again
+ * (`albumAskAgainWhenBack`). Otherwise nothing is asked and the album shows as it is. With
+ * [keepTracklist] (the page showed the joined tracklist this visit), it stays
+ * once every song is downloaded.
  */
 export const useYtAlbumSection = (
   name: string,
@@ -76,11 +71,9 @@ export const useYtAlbumSection = (
 ): YtAlbumSection => {
   const { state, enabled, openedAt, show: askArtist } = useYtArtistAnswer(name, RELEASES_ONLY);
   const settled = useScreenSettled();
-  const connected = online();
-  const [retryArtist, setRetryArtist] = useState(0);
-  const always = useSearchOnlineAlways();
-  // The toggle's segment picked while the page is open; null until one is.
-  const [pick, setPick] = useState<YtPick | null>(null);
+  // Followed, so a reconnect draws the page online again.
+  const connected = useSyncExternalStore(subscribeConnectivity, online);
+  const always = useYtOnlineAllowed();
   // Bumped to read the release's page again after it got no answer.
   const [attempt, setAttempt] = useState(0);
   // The last answer, for the release and attempt it was read for; another is still loading.
@@ -99,15 +92,16 @@ export const useYtAlbumSection = (
     elsewhere: () => null,
     enabled,
     now: openedAt,
-    integrated: openedIntegrated,
+    // Opened from an integrated view or not, it goes online only where it may.
+    integrated: openedIntegrated && always,
     always,
-    pick,
+    pick: null,
     releasePage,
     keepTracklist,
     contentReady,
     settled,
     online: connected,
-    retryArtist: retryArtist > 0,
+    retryArtist: false,
   };
   const work = albumOpening(state, context);
   const find = useLoadedLibraryFinder(work.finder);
@@ -121,15 +115,38 @@ export const useYtAlbumSection = (
     if (entries !== null && entries !== held) hold(entries);
   }, [entries, held, hold]);
 
-  // The artist is asked for on its own once; after a failure it waits for Online again.
+  // The artist is asked for on its own once a visit.
   const askedOnItsOwn = useRef(false);
   const askNow = work.askArtist;
   useEffect(() => {
     if (!askNow || askedOnItsOwn.current) return;
     askedOnItsOwn.current = true;
-    setRetryArtist(0);
     askArtist();
   }, [askNow, askArtist]);
+
+  // A connection that comes back asks again for what got no answer.
+  const pending = useRef<{
+    readonly retry: AlbumAskAgain | null;
+    readonly artistFailed: boolean;
+    readonly askArtist: () => void;
+  }>({ retry: null, artistFailed: false, askArtist });
+  const retry = view?.retry ?? null;
+  const artistFailed = state.status === "ready" && state.failure !== null;
+  useEffect(() => {
+    pending.current = { retry, artistFailed, askArtist };
+  }, [retry, artistFailed, askArtist]);
+  useEffect(
+    () =>
+      albumAskAgainWhenBack(
+        { subscribe: subscribeConnectivity, online, allowed: ytOnlineAllowedNow },
+        () => pending.current,
+        (what) => {
+          if (what === "release") setAttempt((count) => count + 1);
+          else pending.current.askArtist();
+        },
+      ),
+    [],
+  );
 
   const browseId = work.readRelease;
   useEffect(() => {
@@ -160,20 +177,5 @@ export const useYtAlbumSection = (
     };
   }, [browseId, attempt]);
 
-  const retry = view?.retry ?? null;
-  const onPick = useCallback(
-    (next: YtPick) => {
-      setPick(next);
-      if (next !== "online") return;
-      // Online after an ask that got no answer asks again: the release's page, or the artist.
-      if (retry === "release") setAttempt((count) => count + 1);
-      else if (retry === "artist") {
-        askedOnItsOwn.current = false;
-        setRetryArtist((count) => count + 1);
-      }
-    },
-    [retry, setPick, setAttempt, setRetryArtist],
-  );
-  const toggle = useLineToggle(view?.toggle, onPick);
-  return { view, toggle };
+  return { view };
 };

@@ -39,4 +39,5 @@ export const nativePtBr: typeof nativeEn = {
   tapToOpen: "Toque para abrir",
   noInternet: "Sem internet",
   slowConnection: "Conexão lenta",
+  startingPlayback: "Iniciando a reprodução…",
 };

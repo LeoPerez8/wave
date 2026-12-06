@@ -24,7 +24,7 @@ import { artworkUri } from "@wave/client/artworkUri";
 import { Artwork } from "@/catalog/Artwork";
 
 import { CELL, grid } from "@/catalog/grid";
-import { PlayShuffle, type LineToggle } from "@/catalog/PlayShuffle";
+import { PlayShuffle } from "@/catalog/PlayShuffle";
 import { TrackSkeletons } from "@/catalog/Skeletons";
 import {
   CompactTitleHead,
@@ -132,8 +132,8 @@ const ytNote = (note: Exclude<YtLibraryAlbumNote, "loading">, { library }: Catal
   note === "notFound"
     ? library.notFoundOnline
     : note === "offline"
-      ? library.offlineTapOnline
-      : library.noAnswerTapOnline;
+      ? library.offlineLibraryOnly
+      : library.noAnswerTryLater;
 
 /** The entries as playback takes them: the Library's files, the rest streamed. */
 const mixedSongs = (entries: readonly Entry[]): MixedSong<YtSong, SongRow>[] =>
@@ -147,7 +147,6 @@ function AlbumHead({
   shown,
   mixed,
   ytSongs,
-  toggle,
   songs: songTotal,
 }: {
   shown: Shown;
@@ -155,8 +154,6 @@ function AlbumHead({
   mixed: readonly MixedSong<YtSong, SongRow>[] | null;
   /** The album's release on YouTube Music, once read: Download beside Play and Shuffle. */
   ytSongs: readonly NativeYtSong[];
-  /** The Library | Online toggle ending the Play and Shuffle line, YT Music on. */
-  toggle: LineToggle | null;
   /** How many songs the page lists: with YouTube Music's joined in, the whole tracklist. */
   songs: number;
 }) {
@@ -227,7 +224,6 @@ function AlbumHead({
         onPlay={() => play(false)}
         onShuffle={() => play(true)}
         last={listDownloadAction(download.button)}
-        toggle={toggle}
       />
     </View>
   );
@@ -350,7 +346,6 @@ function AlbumTracks({ shown, openedIntegrated }: { shown: Shown; openedIntegrat
             shown={shown}
             mixed={mixed}
             ytSongs={ytView?.songs ?? NO_SONGS}
-            toggle={ytView === null ? null : yt.toggle}
             songs={ytAlbumSongCount(shown.album.trackCount, ytView)}
           />
         </CompactTitleHead>
@@ -371,10 +366,9 @@ function AlbumTracks({ shown, openedIntegrated }: { shown: Shown; openedIntegrat
  * An album: large cover, title, album artist, furniture, Play / Shuffle,
  * tracks by disc and number. Opened from a list that knows the album, the
  * header is there on the first frame and the tracks follow once read. While
- * YT Music is on a Library | Online toggle ends the Play and Shuffle line;
- * opened from an integrated view (`openAlbum`'s `integrated`) it opens with
- * Online selected. With Online, the album's songs on YouTube Music that the
- * Library lacks join the tracks, streamed; Library shows the album as it is again.
+ * YT Music is on and it may go online (`useYtOnlineAllowed`), the album's
+ * songs on YouTube Music that the Library lacks join the tracks by
+ * themselves, streamed; otherwise the album shows as it is.
  */
 export default function AlbumScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();

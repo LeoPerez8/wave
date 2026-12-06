@@ -655,7 +655,7 @@ export function App() {
             : actions.itemFor(
                 { action: "addToPlaylist" },
                 target,
-                { entries: [], count: 1, title: playingSong.title, artists: [] },
+                { entries: [], count: 1, title: playingSong.title, starred: false, artists: [] },
                 "menu",
                 () => {},
               ).open!(),
@@ -1039,7 +1039,7 @@ export function App() {
                 setRecognizing(true);
               }}
             >
-              <Icon name="microphone" size={16} />
+              <Icon name="recognize" size={16} />
             </button>
           )}
         </label>

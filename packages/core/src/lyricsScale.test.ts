@@ -1,6 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { lyricsPinchScroll, lyricsScale, readLyricsScale, storedLyricsScale } from "./index.ts";
+import {
+  lyricsPinchScroll,
+  lyricsScale,
+  lyricsScalePercent,
+  readLyricsScale,
+  storedLyricsScale,
+} from "./index.ts";
 
 /** The scales a pinch reaches from [start] through [raws], and how many haptics fired. */
 const pinch = (start: number, ...raws: readonly number[]) => {
@@ -83,4 +89,19 @@ test("a point above the lines (the About card, the notes) doesn't move with the 
 
 test("the lyrics never scroll above their top", () => {
   assert.equal(lyricsPinchScroll(hold, { at: 200, laidScale: 0.7, scale: 0.7 }), 0);
+});
+
+test("the size shows as a percentage of normal, to the nearest 5%", () => {
+  assert.equal(lyricsScalePercent(1), 100);
+  assert.equal(lyricsScalePercent(1.23), 125);
+  assert.equal(lyricsScalePercent(1.21), 120);
+  assert.equal(lyricsScalePercent(0.98), 100);
+  assert.equal(lyricsScalePercent(0.7), 70);
+  assert.equal(lyricsScalePercent(2), 200);
+});
+
+test("the percentage stays on the 70% to 200% range", () => {
+  assert.equal(lyricsScalePercent(0.5), 70);
+  assert.equal(lyricsScalePercent(3), 200);
+  assert.equal(lyricsScalePercent(Number.NaN), 100);
 });

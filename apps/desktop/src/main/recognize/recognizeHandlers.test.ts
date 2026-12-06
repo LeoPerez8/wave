@@ -40,7 +40,7 @@ test("main hears only well-formed Recognize calls", async () => {
   await assert.rejects(call("recognize.audio", 0, new Uint8Array(2)));
   await call("recognize.captureEnded", 3, "denied");
   await assert.rejects(call("recognize.captureEnded", 3, "bored"));
-  await call("recognize.run", "addToShazam");
+  await assert.rejects(call("recognize.run", "addToShazam"));
   await call("recognize.run", "addToPlaylist", 9);
   await assert.rejects(call("recognize.run", "addToPlaylist"));
   await assert.rejects(call("recognize.run", "play", 9));
@@ -50,7 +50,6 @@ test("main hears only well-formed Recognize calls", async () => {
     "start playback",
     "audio 3 4",
     "ended 3 denied",
-    "run addToShazam undefined",
     "run addToPlaylist 9",
   ]);
 });

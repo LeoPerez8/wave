@@ -4,8 +4,9 @@ import { useEffect } from "react";
 
 /**
  * Search opened with a query from elsewhere (an unavailable playlist entry's
- * Search). The query waits for the screen when opening Search is what brings
- * it up, and reaches it straight away when it's already mounted (a kept tab).
+ * Search, Recognize's Search in Wave). The query waits for the screen when
+ * opening Search is what brings it up, and reaches it straight away when it's
+ * already mounted (a kept tab).
  */
 
 /** A query no screen has taken yet, or null. */

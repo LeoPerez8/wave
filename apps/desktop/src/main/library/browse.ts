@@ -1,5 +1,7 @@
-import { asc, desc, sql, type SQL } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 import type { LibraryDatabase } from "@wave/client/db/database";
+import { listFavoriteEntries } from "@wave/client/db/favoritesList";
+import type { FavoriteRow } from "@wave/client/db/playHistory";
 import { selectYtArtist } from "@wave/client/db/ytArtists";
 import {
   albumDiscHeads,
@@ -7,15 +9,18 @@ import {
   artistSongOrder,
   createFindMatcher,
   defaultSongSort,
+  favoriteSpineKeys,
   hasFindQuery,
   identityKey,
   joinArtists,
   readPlaylistYtSong,
+  sortFavoriteEntries,
+  sortKey,
   sortPlaylistSongs,
   stepYtArtistSection,
   YT_ARTIST_SECTION_START,
+  type FavoriteEntry,
   type PlaylistSongSort,
-  type SongSort,
   type YtAlbumSong,
   type YtSong,
 } from "@wave/core";
@@ -23,143 +28,25 @@ import type { Page } from "../../shared/bridge.ts";
 import type { BrowsePage, BrowseRow, BrowseScope } from "../../shared/browse.ts";
 import { ytRow } from "../../shared/yt.ts";
 import { searchSongIds } from "./search.ts";
+import { browseSongs, findOf, listing, row, rowsById } from "./browseListing.ts";
 import { playlistListSort, sortedPlaylistIds } from "./playlistList.ts";
 import { releaseSongDate, typedReleaseDates } from "./releaseDates.ts";
-import {
-  playlistSongSort,
-  readBrowseSort,
-  songBrowseOrder,
-  songBrowseSpine,
-} from "./browseSort.ts";
-
-const SONGS = sql`SELECT t.id, t.title, t.artist_credit AS artist, a.title AS album,
-  t.artwork_hash AS artworkHash, t.duration_ms AS durationMs, 1 AS count,
-  t.year, g.name AS genre, t.track_number AS trackNumber, t.path,
-  EXISTS(SELECT 1 FROM favorites f WHERE f.track_id=t.id AND f.deleted=0) AS favorite,
-  t.title_sort AS sort, p.sort AS artistSort, a.title_sort AS albumSort, t.added_at AS addedAt,
-  t.disc_number AS disc, t.album_id AS albumId, t.release_date AS releaseDate
-  FROM tracks t JOIN artists p ON p.id=t.artist_id JOIN albums a ON a.id=t.album_id LEFT JOIN genres g ON g.id=t.genre_id`;
-
-/** What [scope]'s Find field finds by, when it has anything to find by. */
-const findOf = (scope: BrowseScope): string | undefined =>
-  scope.find !== undefined && hasFindQuery(scope.find) ? scope.find : undefined;
-
-/**
- * [scope]'s rows and their order; with a Find, only the rows it finds (`wave_finds`, over each
- * row's title, artist and album: a list of lists names its rows in `title`).
- */
-const listing = (scope: BrowseScope, sort?: SongSort): { source: SQL; order: SQL } => {
-  const listed = wholeListing(scope, sort);
-  const find = findOf(scope);
-  return find === undefined
-    ? listed
-    : {
-        source: sql`SELECT * FROM (${listed.source}) WHERE wave_finds(${find}, title, artist, album)`,
-        order: listed.order,
-      };
-};
-
-const wholeListing = (scope: BrowseScope, sort?: SongSort): { source: SQL; order: SQL } => {
-  const name = sort?.descending ? desc(sql`sort`) : asc(sql`sort`);
-  const order = sql`${name}, id`;
-  switch (scope.kind) {
-    case "albums":
-      return {
-        source: sql`SELECT a.id, a.title, a.album_artist_credit AS artist,
-      '' AS album, a.title_sort AS sort, ar.sort AS artistSort, a.artwork_hash AS artworkHash, coalesce(sum(t.duration_ms),0) AS durationMs,
-      count(t.id) AS count, a.year,
-      (SELECT g.name FROM tracks gt JOIN genres g ON g.id=gt.genre_id WHERE gt.album_id=a.id GROUP BY g.id ORDER BY count(*) DESC, g.sort LIMIT 1) AS genre
-      FROM albums a JOIN tracks t ON t.album_id=a.id JOIN artists ar ON ar.id=a.album_artist_id
-      GROUP BY a.id`,
-        order: sql`${name}, artistSort, id`,
-      };
-    case "artists":
-      return {
-        source: sql`SELECT a.id, a.name AS title, '' AS artist, '' AS album,
-      a.artwork_hash AS artworkHash, coalesce(sum(t.duration_ms),0) AS durationMs,
-      count(t.id) AS count, a.sort FROM artists a JOIN track_artists ta ON ta.artist_id=a.id
-      JOIN tracks t ON t.id=ta.track_id GROUP BY a.id`,
-        order,
-      };
-    case "genres":
-      return {
-        source: sql`SELECT g.id, g.name AS title, '' AS artist, '' AS album,
-      min(t.artwork_hash) AS artworkHash, sum(t.duration_ms) AS durationMs, count(t.id) AS count, g.sort
-      FROM genres g JOIN tracks t ON t.genre_id=g.id GROUP BY g.id`,
-        order,
-      };
-    case "playlists":
-      return {
-        source: sql`SELECT p.id, p.name AS title, wave_sort_key(p.name) AS sort, '' AS artist, '' AS album,
-      p.image_thumb_path AS imageKey,
-      EXISTS(SELECT 1 FROM collaborations c WHERE c.playlist_sync_id=p.sync_id) AS collaborative,
-      (SELECT t.artwork_hash FROM playlist_items i JOIN tracks t ON t.id=i.track_id
-        WHERE i.playlist_id=p.id AND i.deleted=0 AND t.artwork_hash IS NOT NULL ORDER BY i.order_key LIMIT 1) AS artworkHash,
-      coalesce(sum(t.duration_ms),0) AS durationMs, count(i.id) AS count FROM playlists p
-      LEFT JOIN playlist_items i ON i.playlist_id=p.id AND i.deleted=0
-      LEFT JOIN tracks t ON t.id=i.track_id WHERE p.deleted=0 GROUP BY p.id`,
-        order,
-      };
-    case "album":
-      return {
-        source: sql`${SONGS} WHERE t.album_id=${scope.id}`,
-        order: sql`coalesce(disc,1), coalesce(trackNumber,9007199254740991), sort, coalesce(path,''), id`,
-      };
-    case "artist":
-      return {
-        source: sql`${SONGS} WHERE EXISTS(SELECT 1 FROM track_artists ta WHERE ta.track_id=t.id AND ta.artist_id=${scope.id})`,
-        order: songBrowseOrder(sort ?? defaultSongSort("artist")),
-      };
-    case "genre":
-      return {
-        source: sql`${SONGS} WHERE t.genre_id=${scope.id}`,
-        order: songBrowseOrder(sort ?? defaultSongSort("genre")),
-      };
-    case "playlist":
-      return {
-        source: sql`SELECT songs.*, i.order_key AS position, i.added_at AS entryAddedAt FROM (${SONGS}) songs
-      JOIN playlist_items i ON i.track_id=songs.id WHERE i.playlist_id=${scope.id} AND i.deleted=0`,
-        order: sql`position, id`,
-      };
-    case "favorites":
-      return {
-        source: sql`SELECT songs.*, f.added_at AS starredAt FROM (${SONGS}) songs
-          JOIN favorites f ON f.track_id=songs.id WHERE f.deleted=0`,
-        order: songBrowseOrder(sort ?? defaultSongSort("favorites")),
-      };
-    case "songs":
-      return {
-        source: SONGS,
-        order: songBrowseOrder(sort ?? defaultSongSort("songs")),
-      };
-    default:
-      return { source: SONGS, order: sql`sort, artistSort, coalesce(path,''), id` };
-  }
-};
-
-const row = (value: Partial<BrowseRow> & Pick<BrowseRow, "id" | "title">): BrowseRow => ({
-  artist: "",
-  album: "",
-  artworkHash: null,
-  durationMs: 0,
-  count: 0,
-  year: null,
-  genre: null,
-  trackNumber: null,
-  path: null,
-  unavailable: false,
-  ...value,
-  favorite: Boolean(value.favorite),
-  // SQLite answers 0 or 1; only a playlist's row has it.
-  ...(value.collaborative === undefined ? {} : { collaborative: Boolean(value.collaborative) }),
-});
+import { playlistSongSort, readBrowseSort, songBrowseSpine } from "./browseSort.ts";
 
 export type PlaylistSong = (
-  { readonly trackId: number } | { readonly itemId: number; readonly song: YtAlbumSong }
+  | { readonly trackId: number }
+  | {
+      readonly itemId: number;
+      readonly song: YtAlbumSong;
+      /** In Favorites, the favorite without a file this song is. */
+      readonly favoriteId?: string;
+    }
 ) & {
   /** When the entry joined the playlist, and its place (from 1) in the playlist's own order. */
   readonly addedAt?: number;
   readonly order?: number;
+  /** In Favorites, when the song was starred. */
+  readonly starredAt?: number;
 };
 
 const hasStoredEntries = (db: LibraryDatabase, id: number) =>
@@ -334,6 +221,56 @@ export const playlistSongs = (
     findOf({ kind: "playlist", id, ...(find === undefined ? {} : { find }) }),
   ) ?? (hasStoredEntries(db, id) ? orderedEntries(db, listableEntries(id)) : undefined);
 
+const hasFavoritesWithoutFile = (db: LibraryDatabase) =>
+  db.get(sql`SELECT 1 FROM favorites_without_file WHERE deleted=0 LIMIT 1`) !== undefined;
+
+/**
+ * Favorites with favorites without a file among its songs (docs/spec.md, Favorites without a
+ * file): both kinds in the list's sort (Core's `sortFavoriteEntries`), each with when it was
+ * starred; with [find], only the songs it finds. A favorite without a file lists as a playlist's
+ * YT Music entry, its row id its row negated; one with no video to stream (an unsearched song)
+ * isn't listed, as a playlist's isn't. Undefined when the Library's starred songs are all there
+ * is, which SQLite pages in its own order.
+ */
+const favoriteListing = (db: LibraryDatabase, find?: string) => {
+  if (!hasFavoritesWithoutFile(db)) return undefined;
+  const sort = readBrowseSort(db, "favorites") ?? defaultSongSort("favorites");
+  const finds = find === undefined ? null : createFindMatcher(find);
+  const rows = new Map(
+    db
+      .all<{ row: number; id: string }>(
+        sql`SELECT rowid AS row, favorite_id AS id FROM favorites_without_file WHERE deleted=0`,
+      )
+      .map(({ row, id }) => [id, row]),
+  );
+  const entries: FavoriteEntry<FavoriteRow>[] = [];
+  const songs: PlaylistSong[] = [];
+  for (const entry of sortFavoriteEntries(listFavoriteEntries(db), sort)) {
+    if (entry.source === "library") {
+      const { track } = entry;
+      if (finds !== null && !finds(track)) continue;
+      entries.push(entry);
+      songs.push({ trackId: track.id, starredAt: track.starredAt });
+      continue;
+    }
+    const itemId = rows.get(entry.favoriteId);
+    if (entry.source !== "stream" || itemId === undefined) continue;
+    const { song } = entry;
+    if (finds !== null && !finds({ ...song, artist: joinArtists(song.artists) })) continue;
+    entries.push(entry);
+    songs.push({ itemId, song, favoriteId: entry.favoriteId, starredAt: entry.starredAt });
+  }
+  return { sort, entries, songs };
+};
+
+/**
+ * Favorites' songs as its page shows them, favorites without a file in their places, for
+ * starting playback and its menus; with [find], the ones its Find field finds. Undefined when
+ * `browseTrackIds` gives the same (no favorite without a file).
+ */
+export const favoriteSongs = (db: LibraryDatabase, find?: string): PlaylistSong[] | undefined =>
+  favoriteListing(db, find === undefined || !hasFindQuery(find) ? undefined : find)?.songs;
+
 /**
  * The Playlists list's ids in its chosen order (`sortedPlaylistIds`); with a Find, only the
  * playlists it finds, each in its place.
@@ -396,6 +333,7 @@ const playlistRows = (
         ...found,
         ...(song.addedAt === undefined ? {} : { addedAt: song.addedAt }),
         ...(song.order === undefined ? {} : { order: song.order }),
+        ...(song.starredAt === undefined ? {} : { starredAt: song.starredAt, favorite: true }),
       },
     ];
   });
@@ -422,7 +360,11 @@ export const browseLibrary = (
   let total: number;
   let items: BrowseRow[];
   const arranged =
-    playlist === undefined ? undefined : arrangedEntries(db, playlist, findOf(scope));
+    playlist !== undefined
+      ? arrangedEntries(db, playlist, findOf(scope))
+      : scope.kind === "favorites"
+        ? favoriteSongs(db, findOf(scope))
+        : undefined;
   if (scope.kind === "playlists") {
     // The Playlists list's order is Core's (`sortPlaylists`), not one SQLite has.
     const ids = playlistListIds(db, scope);
@@ -531,6 +473,16 @@ export const browseLetter = (
         ? undefined
         : sql`sort`;
   if (spine === undefined) return null;
+  const favorites = scope.kind === "favorites" ? favoriteListing(db, findOf(scope)) : undefined;
+  if (favorites !== undefined) {
+    const keys = favoriteSpineKeys(favorites.entries, favorites.sort);
+    if (keys === undefined) return null;
+    const wanted = sortKey(letter).slice(0, 1);
+    const at = keys.findIndex((key) =>
+      favorites.sort.descending ? key.slice(0, 1) <= wanted : key.slice(0, 1) >= wanted,
+    );
+    return at === -1 ? 0 : at;
+  }
   const { source, order } = listing(scope, sort);
   const comparison = sort?.descending ? sql`<=` : sql`>=`;
   return (
@@ -572,11 +524,15 @@ export const browseRowIds = (
 
 /**
  * The row ids of a page whose order SQLite can't give (a sorted playlist, an artist's Popular,
- * the Playlists list), as the page shows them: a streamed entry's is its entry id negated.
+ * the Playlists list, Favorites with favorites without a file), as the page shows them: a streamed entry's is its entry id negated.
  * Undefined when the list's own query orders it.
  */
 export const arrangedRowIds = (db: LibraryDatabase, scope: BrowseScope): number[] | undefined => {
   if (scope.kind === "playlists") return playlistListIds(db, scope);
+  if (scope.kind === "favorites")
+    return favoriteSongs(db, findOf(scope))?.map((entry) =>
+      "trackId" in entry ? entry.trackId : -entry.itemId,
+    );
   if (scope.id === undefined) return undefined;
   if (scope.kind === "playlist")
     return arrangedEntries(db, scope.id, findOf(scope))?.map((entry) =>
@@ -609,22 +565,6 @@ export const browseTrackIds = (db: LibraryDatabase, scope: BrowseScope): string[
     .map((song) => String(song.id));
 };
 
-/** [source]'s rows [ids], in the order given; an id it lacks is left out. */
-const rowsById = (db: LibraryDatabase, source: SQL, ids: readonly number[]): BrowseRow[] => {
-  if (ids.length === 0) return [];
-  const found = new Map<number, BrowseRow>();
-  // SQLite takes a bounded number of values per statement; a whole Library's Play reads them all.
-  for (let at = 0; at < ids.length; at += 1000)
-    for (const value of db.all<BrowseRow>(
-      sql`SELECT * FROM (${source}) WHERE id IN (${sql.join(
-        ids.slice(at, at + 1000).map((id) => sql`${id}`),
-        sql`, `,
-      )})`,
-    ))
-      found.set(value.id, row(value));
-  return ids.flatMap((id) => found.get(id) ?? []);
-};
-
 /**
  * An artist's Library songs in the order their Popular sort starts from, whatever sort their
  * table shows: the artist page ranks them so (docs/spec.md, "Artist songs").
@@ -634,14 +574,3 @@ export const artistSongsForPopular = (db: LibraryDatabase, artistId: number): Br
   const { source, order } = listing({ kind: "artist", id: artistId });
   return db.all<BrowseRow>(sql`SELECT * FROM (${source}) ORDER BY ${order}`).map(row);
 };
-
-/** The songs [ids] as rows, in the order given; an id with no song is left out. */
-export const browseSongs = (db: LibraryDatabase, ids: readonly number[]): BrowseRow[] =>
-  rowsById(db, SONGS, ids);
-
-/** The albums, artists, playlists or genres [ids] as their lists show them, in the order given. */
-export const browseRows = (
-  db: LibraryDatabase,
-  kind: "albums" | "artists" | "playlists" | "genres",
-  ids: readonly number[],
-): BrowseRow[] => rowsById(db, listing({ kind }).source, ids);
