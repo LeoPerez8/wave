@@ -614,7 +614,7 @@ answer (its over-quota error names the key), nothing cached, and a log line that
 
 ### `GET /v1/looks?sort=<popular|new>&cursor=<cursor>`
 
-The community gallery (docs/spec.md, Looks), with no session: the published, live Looks of every
+The community gallery (docs/spec.md, Looks), for anyone: the published, live Looks of every
 account, 24 a page. `sort` is `popular` (the default: most different appliers first, then the
 newest change) or `new` (newest change first), and `cursor` is the `next` of the page before
 (none for the first).
@@ -638,6 +638,12 @@ email or id. A Look's `id` is a hash of its account and its row, the same each t
 account's Looks are gone with its rows. Another sort or a cursor that isn't one answers
 `400 { "error": "bad_request" }`. Only the address's rate (`maxRequestsPerAddressPerMinute`)
 holds the route, and the page's fixed size bounds an answer. An answer may be cached for a minute.
+
+A session is optional. Sent with one, the listing leaves out that account's own Looks (the phone
+shows them in Your Looks), so the pages stay 24 long and no account id reaches the phone; the
+answer is then `private, no-store`, and the session's `maxRequestsPerMinute` holds it too. A
+session that isn't one answers `401`, never listing as signed out. Deploy this before an app that
+sends the session: an older service ignores it and lists the account's own Looks.
 
 ### `POST /v1/looks/apply`
 
