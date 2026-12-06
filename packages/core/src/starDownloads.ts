@@ -1,9 +1,9 @@
 /**
- * A star means downloaded (docs/spec.md, "Favorites of songs this phone has
- * no file for"): starring a non-D song (a YT Music song, or a missing song)
- * asks for its download, and unstarring it before the file arrives takes
- * back what only the star asked for. These decide what happens to the
- * song's download; the star itself flips at once either way.
+ * Favoriting never downloads (docs/spec.md, "Favorites without a file"). The
+ * phone keeps the update's clean-up of what stars asked for before
+ * (`starOnlyDownloadsToCancel`), `ytSongStarred`, and the Favorites download
+ * group. The rest, from when a star meant downloaded, stays only until
+ * desktop stops using it (#1822).
  */
 
 import type { DownloadOrigin } from "./downloadGroups.ts";
@@ -115,10 +115,10 @@ export const starAskedAfter = (
 };
 
 /**
- * Whether a YT Music song (by [videoId]) shows starred: its pending favorite,
- * or the Library song's star once the Library has it ([track]). Either, so the
- * star stays lit while the arriving file settles its pending favorite into the
- * Library song's star.
+ * Whether a YT Music song (by [videoId]) shows starred: its favorite without
+ * a file ([pending], by video), or the Library song's star once the Library
+ * has it ([track]). Either, so the star stays lit while an arriving file moves
+ * the favorite without a file's star to the Library song.
  */
 export const ytSongStarred = (
   videoId: string,
@@ -164,29 +164,25 @@ export const syncedStarDownloads = (
   };
 };
 
+/**
+ * The downloads to cancel on the first start after favoriting stopped
+ * downloading: each one only a star asked for ([stored], as kept under
+ * `STAR_ASKED_SETTING`) that is still waiting or failed, as [statusOf] gives
+ * its job. One already downloading or saving finishes; what can't be read
+ * cancels nothing. The app then clears `STAR_ASKED_SETTING` and
+ * `SYNCED_STARS_SETTING`.
+ */
+export const starOnlyDownloadsToCancel = (
+  stored: string | null,
+  statusOf: (id: string) => YtDownloadStatus | null,
+): string[] =>
+  [...readStarDownloads(stored)].filter((id) => {
+    const kind = statusOf(id)?.kind;
+    return kind === "queued" || kind === "failed";
+  });
+
 /** [ids] as `readStarDownloads` reads them back; null (nothing stored) for none. */
 export const writeStarDownloads = (ids: ReadonlySet<string>): string | null => writeStoredSet(ids);
-
-/**
- * The starred missing songs this phone has seen ([seen], `syncedStarDownloads`'s), after
- * missing songs [trackIds] were starred ([on]) or unstarred here. A star set here has asked for
- * its download already, so it counts as seen: should another phone take it off before the file
- * arrives, the next sync takes the download back. An unstar here took its download back
- * itself, so the song is seen no more.
- */
-export const starredHere = (
-  seen: ReadonlySet<number>,
-  trackIds: readonly number[],
-  on: boolean,
-): ReadonlySet<number> => {
-  if (trackIds.every((id) => seen.has(id) === on)) return seen;
-  const next = new Set(seen);
-  for (const id of trackIds) {
-    if (on) next.add(id);
-    else next.delete(id);
-  }
-  return next;
-};
 
 /** Where the starred missing songs seen are kept (`readSyncedStars`); each device keeps its own. */
 export const SYNCED_STARS_SETTING = "downloads.syncedStars";

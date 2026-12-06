@@ -6,7 +6,6 @@ import { onFavoritesSaved, reloadFavorites } from "@/library/favorites";
 import { reloadFollowSuggestionDismissals } from "@/library/followSuggestionDismissals";
 import { reloadFollows } from "@/library/follows";
 import { followsSaved } from "@/library/followsSaved";
-import { downloadSyncedStars } from "@/library/starSongs";
 import { onPlaylistsEdited, playlistsChanged } from "@/library/playlists";
 import { appRuntime } from "@/library/runtime";
 import { WaveAccount } from "@/native/waveAccount";
@@ -40,8 +39,8 @@ const recorded = (what: PlaysRecorded): void => {
 /**
  * Shows what the Wave account changed: lists over playlists, stars, plays,
  * follows, dismissed follow suggestions and dislikes re-read, and every list once
- * missing songs came in or left. Missing songs with a star download
- * (`downloadSyncedStars`).
+ * missing songs came in or left. A starred missing song doesn't download: favoriting
+ * never does.
  */
 const showPulled = (changes: SyncedChanges): void => {
   if (changes.library) libraryEdited();
@@ -51,7 +50,6 @@ const showPulled = (changes: SyncedChanges): void => {
   if (changes.follows) reloadFollows().catch(() => {});
   if (changes.dismissedSuggestions) reloadFollowSuggestionDismissals().catch(() => {});
   if (changes.dislikes) void reloadDislikes();
-  if (changes.favorites || changes.library) void downloadSyncedStars();
 };
 
 /**
@@ -60,8 +58,7 @@ const showPulled = (changes: SyncedChanges): void => {
  * stars, dislikes, follows, plays (Wave's own in batches, imported ones as edits) and the song
  * list (scans, downloads, deletions). Plays pulled from the account aren't
  * changes made here, so they start no sync. Synced preferences tell it as they're stamped
- * (`startServices`). Missing songs with a star download, those starred
- * before Wave started too. Signed out, `WaveSync` isn't built: the first
+ * (`startServices`). Signed out, `WaveSync` isn't built: the first
  * signed-in session builds it. The app's root layout calls it; a headless
  * start (Android Auto) doesn't sync. Safe to call repeatedly.
  */
@@ -73,8 +70,6 @@ export const startSync = (): void => {
   };
   WaveAccount.addListener("onSessionChanged", signedIn);
   WaveAccount.session().then(signedIn, () => {});
-  // Stars already here (pulled by an older Wave, or by a run that didn't finish) download too.
-  void downloadSyncedStars();
   onPlaylistsEdited(changed(false));
   onFavoritesSaved(changed(false));
   onDislikesSaved(changed(false));

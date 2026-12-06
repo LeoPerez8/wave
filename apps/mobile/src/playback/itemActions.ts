@@ -785,7 +785,7 @@ export const itemActionPress = ({
   const star = (on: boolean) =>
     run(() => {
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      // A star means downloaded: songs with no file here join the download queue with it.
+      // Favoriting never downloads: songs with no file here are only starred.
       void starSongs(
         {
           tracks: tracks.map(({ song }) => song),
