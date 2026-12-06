@@ -252,8 +252,8 @@ export default function SearchScreen() {
     [results, ytView, parts, lyricHits, geniusLyrics],
   );
   const pills = useMemo(
-    () => (filterCounts === null ? NO_FILTERS : searchFilterPills(filterCounts)),
-    [filterCounts],
+    () => (filterCounts === null ? filters : searchFilterPills(filterCounts, filters)),
+    [filterCounts, filters],
   );
   const sections = useMemo(
     () => (filterCounts === null ? NO_FILTERS : searchFilterSections(filters, filterCounts)),
