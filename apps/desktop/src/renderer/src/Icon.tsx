@@ -52,9 +52,8 @@ const paths: Record<string, string> = {
   showMain: "M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7",
   up: "m5 15 7-7 7 7",
   down: "m5 9 7 7 7-7",
-  /** Search's Recognize button, as the phone's. */
-  microphone:
-    "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8",
+  /** Search's Recognize button, as the phone's: five audio bars, growing towards the middle. */
+  recognize: "M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4",
   /** Tabler's share 3, as the phone's Share Lyrics button has. */
   share: "M13 4v4C6.4 9 4 14.8 3 20c0 .2 5.4-6 10-6v4l8-7Z",
   /** Four squares: the Playlists page's grid of covers. */
