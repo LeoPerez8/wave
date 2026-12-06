@@ -5,6 +5,7 @@ import {
   catalogueOf,
   readRecognizeMatch,
   recognizeMatchResult,
+  recognizeTileHandover,
   recognizeTileNotice,
   resolveRecognizedSong,
   writeRecognizeMatch,
@@ -220,4 +221,45 @@ it("rejects malformed kept results before they reach result actions", () => {
   ]) {
     assert.equal(readRecognizeMatch(JSON.stringify({ song, result })), null);
   }
+});
+
+describe("Tapping the Listening notification", () => {
+  it("follows the tile's session while it listens or looks the song up", () => {
+    assert.deepEqual(recognizeTileHandover({ card: { kind: "listening" }, done: false }), {
+      kind: "follow",
+    });
+    assert.deepEqual(recognizeTileHandover({ card: { kind: "resolving", song }, done: false }), {
+      kind: "follow",
+    });
+  });
+
+  it("shows how a session that ended before the card opened ended, rather than listening again", () => {
+    const noMatch = { kind: "ended", end: { kind: "noMatch" } } as const;
+    assert.deepEqual(recognizeTileHandover({ card: noMatch, done: true }), {
+      kind: "show",
+      card: noMatch,
+    });
+    assert.deepEqual(recognizeTileHandover({ card: { kind: "offline" }, done: true }), {
+      kind: "show",
+      card: { kind: "offline" },
+    });
+    const resolved = {
+      kind: "resolved",
+      result: { kind: "unsearched", song: { title: "Ain't It Fun" } },
+    } as const;
+    assert.deepEqual(recognizeTileHandover({ card: resolved, done: false }), {
+      kind: "show",
+      card: resolved,
+    });
+  });
+
+  it("opens no card for a session that was cancelled or that Wave no longer knows", () => {
+    assert.deepEqual(recognizeTileHandover({ card: { kind: "listening" }, done: true }), {
+      kind: "none",
+    });
+    assert.deepEqual(recognizeTileHandover({ card: { kind: "resolving", song }, done: true }), {
+      kind: "none",
+    });
+    assert.deepEqual(recognizeTileHandover(null), { kind: "none" });
+  });
 });

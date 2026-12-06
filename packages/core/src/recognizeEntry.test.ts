@@ -48,3 +48,10 @@ test("a notification match replaces an open card once Wave is foreground", () =>
     "wait",
   );
 });
+
+test("the Listening notification's tap replaces an open card, as a match does", () => {
+  assert.equal(
+    recognizeEntryAction({ pending: true, foreground: true, cardOpen: true, opening: "session" }),
+    "open",
+  );
+});
