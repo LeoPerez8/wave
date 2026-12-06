@@ -20,6 +20,11 @@ export const looksPtBr: typeof looksEn = {
     `Atualizar ${name} com suas mudanças ou salvá-las como um novo visual?`,
   updated: (name: string) => `${name} atualizado`,
   applied: "Aplicado",
+  changed: "Alterado",
+  publishedState: "Publicado",
+  current: "Atual",
+  notSaved: "Não salvo",
+  currentLook: "Aparência atual, não salva",
   deleted: (name: string) => `${name} apagado`,
   publish: "Publicar",
   unpublish: "Despublicar",
@@ -33,9 +38,6 @@ export const looksPtBr: typeof looksEn = {
   publishRefused: (max: number) => `Não publicado: você já tem ${max} visuais publicados.`,
   communityLooks: "Visuais da comunidade",
   seeAll: "Ver tudo",
-  gallerySort: "Ordenar visuais da comunidade",
-  popular: "Populares",
-  newest: "Novos",
   by: (author: string) => `De ${author}`,
   communityLook: (name: string, author: string | null) =>
     author === null ? `Visual, ${name}` : `Visual, ${name}, de ${author}`,
@@ -45,4 +47,5 @@ export const looksPtBr: typeof looksEn = {
   loadMore: "Carregar mais",
   retry: "Tentar de novo",
   loading: "Carregando…",
+  mostApplied: "Os mais aplicados primeiro",
 };

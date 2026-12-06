@@ -876,6 +876,7 @@ export {
   lookPublishOffer,
   publishedLooks,
   readLookGalleryPage,
+  yourLooksRow,
 } from "./looks.ts";
 export type {
   GalleryLook,
@@ -887,7 +888,10 @@ export type {
   LookRow,
   LookSaveOffer,
   LookSnapshot,
+  LookCardState,
   StoredAppearance,
+  YourLookCard,
+  YourLooksRow,
 } from "./looks.ts";
 export {
   GLASS_PROBES,
