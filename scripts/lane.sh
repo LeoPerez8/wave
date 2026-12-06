@@ -58,7 +58,9 @@ install_if_changed() {
   shift
   lockfile_changed "$dir" || return 0
   [ -e "$(stamp_file "$dir")" ] || set --
-  (cd "$dir" && pnpm install --frozen-lockfile "$@") >&2
+  # Offline fails when the store lacks a package the new lockfile names; then fetch it.
+  (cd "$dir" && pnpm install --frozen-lockfile "$@") >&2 ||
+    (cd "$dir" && pnpm install --frozen-lockfile) >&2
   lockfile_hash "$dir" >"$(stamp_file "$dir")"
 }
 
