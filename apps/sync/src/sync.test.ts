@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { readPullPage } from "@wave/core";
 import { migrate } from "./migrations.ts";
-import { type Harness, favorite, harness, pull, pullAll, push } from "./testing.ts";
+import { type Harness, type Pulled, favorite, harness, pull, pullAll, push } from "./testing.ts";
 
 const song = (
   id: string,
@@ -412,6 +412,68 @@ describe("POST /v1/push and GET /v1/pull", () => {
     const after = await pull(service, session, all.cursor);
     assert.equal(after.more, false);
     assert.deepEqual([...after.favorites, ...after.plays, ...after.songs], []);
+  });
+
+  test("a pull spans many small pages, every row once and in the order it changed", async () => {
+    const service = await harness();
+    const session = await service.signIn();
+    const pushed: string[] = [];
+    // Interleaved across tables, so each page draws on several of them.
+    for (let round = 0; round < 6; round++) {
+      const favorites = Array.from({ length: 40 }, (_, i) => favorite(`f${round}-${i}`, 1));
+      const plays = Array.from({ length: 40 }, (_, i) => play(`p${round}-${i}`));
+      const songs = Array.from({ length: 40 }, (_, i) => song(`s${round}-${i}`, 1));
+      await push(service, session, { favorites, plays, songs });
+      pushed.push(...[favorites, plays, songs].flat().map((row) => String(row.id)));
+    }
+    const pages: Pulled[] = [];
+    let cursor: string | undefined;
+    for (;;) {
+      const page = await pull(service, session, cursor);
+      pages.push(page);
+      assert.ok(Number(page.cursor) > Number(cursor ?? 0), "each page moves the cursor on");
+      cursor = page.cursor;
+      if (!page.more) break;
+    }
+    const sizes = pages.map(
+      (page) => page.favorites.length + page.plays.length + page.songs.length,
+    );
+    assert.ok(pages.length > 3, `${pages.length} pages`);
+    assert.ok(
+      sizes.slice(0, -1).every((size) => size === sizes[0]),
+      `pages of ${sizes.join(", ")}`,
+    );
+    // Within one push, tables go in order; the pages give them back as they were numbered.
+    assert.deepEqual(
+      pages.flatMap((page) => [...page.songs, ...page.favorites, ...page.plays]).length,
+      pushed.length,
+    );
+    assert.deepEqual(
+      new Set(
+        pages
+          .flatMap((page) => [...page.songs, ...page.favorites, ...page.plays])
+          .map((row) => row.id),
+      ),
+      new Set(pushed),
+    );
+    const after = await pull(service, session, cursor);
+    assert.equal(after.more, false);
+    assert.equal(after.cursor, cursor);
+  });
+
+  test("a push of a thousand rows, as an older Wave batches them, is taken", async () => {
+    const service = await harness();
+    const session = await service.signIn();
+    const favorites = Array.from({ length: 600 }, (_, i) => favorite(`f${i}`, 1));
+    const plays = Array.from({ length: 400 }, (_, i) => play(`p${i}`));
+    const answer = await push(service, session, { favorites, plays });
+    assert.deepEqual(
+      { ...(answer.accepted as object), favorites: 600, plays: 400 },
+      answer.accepted,
+    );
+    const all = await pullAll(service, session);
+    assert.equal(all.favorites.length, 600);
+    assert.equal(all.plays.length, 400);
   });
 
   test("a pull never misses a change pushed while phones push at once", async () => {

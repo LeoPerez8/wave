@@ -181,7 +181,7 @@ class SyncSignedOut extends Error {
 
 /**
  * Rows read per table at a time, so a first push of a large history never sits in memory whole:
- * about a push's worth (`SYNC_PUSH_BATCH`), so cutting them into pushes stays short too.
+ * a few pushes' worth (`SYNC_PUSH_BATCH`), so cutting them into pushes stays short too.
  */
 const READ_AT_ONCE = 1_000;
 /** How long to wait when the service refuses for the request rate (its window is a minute). */

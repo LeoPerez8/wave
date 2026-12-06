@@ -274,7 +274,7 @@ for a row that isn't valid or a table that doesn't exist.
 
 ### `GET /v1/pull?since=<cursor>`
 
-The rows changed after `since`, oldest change first, at most 1,000 a page. Leave `since` out
+The rows changed after `since`, oldest change first, at most 200 a page. Leave `since` out
 (or send `0`) for everything.
 
 ```json

@@ -675,7 +675,12 @@ export interface PulledPage extends Membership {
   readonly more: boolean;
 }
 
-/** Up to [pageSize] of [accountId]'s rows changed after change number [since], oldest change first. */
+/**
+ * Up to [pageSize] of [accountId]'s rows changed after change number [since], oldest change first.
+ * It first reads the change numbers of the page (and one more, to tell whether more follow), from
+ * each table's change index, then only the rows of the page, from the tables that hold them: a
+ * Worker's CPU goes on the rows it decodes, so it decodes no row the page leaves out.
+ */
 export const pullRows = async (
   db: Client,
   accountId: string,
@@ -683,35 +688,46 @@ export const pullRows = async (
   pageSize: number,
 ): Promise<PulledPage> => {
   // One read transaction: every table is read in the same snapshot.
-  const results = await db.batch(
-    [
-      ...SYNC_TABLES.map((table) => ({
+  const tx = await db.transaction("read");
+  try {
+    const numbers = await tx.execute({
+      sql: `SELECT t, change_no FROM (${SYNC_TABLES.map(
+        (table, i) => `SELECT * FROM (SELECT ${i} AS t, change_no FROM ${table.sqlName}
+                 WHERE account_id = ? AND change_no > ? ORDER BY change_no LIMIT ?)`,
+      ).join(" UNION ALL ")})
+            ORDER BY change_no LIMIT ?`,
+      args: [...SYNC_TABLES.flatMap(() => [accountId, since, pageSize + 1]), pageSize + 1],
+    });
+    const page = numbers.rows.slice(0, pageSize);
+    const last = page.at(-1);
+    const cursor = last === undefined ? since : Number(last.change_no);
+    const holding = SYNC_TABLES.filter((_, i) => page.some((row) => Number(row.t) === i));
+    const results = await tx.batch([
+      ...holding.map((table) => ({
         sql: `SELECT * FROM ${table.sqlName}
-              WHERE account_id = ? AND change_no > ? ORDER BY change_no LIMIT ?`,
-        args: [accountId, since, pageSize + 1],
+              WHERE account_id = ? AND change_no > ? AND change_no <= ? ORDER BY change_no`,
+        args: [accountId, since, cursor],
       })),
       ...membershipStatements(accountId),
-    ],
-    "read",
-  );
-  const changed = SYNC_TABLES.flatMap((table, i) =>
-    (results[i]?.rows ?? []).map((row) => ({ table, row, changeNo: Number(row.change_no) })),
-  );
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array
-  changed.sort((a, b) => a.changeNo - b.changeNo);
-  const page = changed.slice(0, pageSize);
-  const rows = Object.fromEntries(
-    SYNC_TABLES.map((table) => [
-      table.name,
-      page.filter((change) => change.table === table).map((change) => wireRow(table, change.row)),
-    ]),
-  );
-  return {
-    rows,
-    cursor: page.at(-1)?.changeNo ?? since,
-    more: changed.length > pageSize,
-    ...readMembership(results.slice(SYNC_TABLES.length), accountId),
-  };
+    ]);
+    const rows = Object.fromEntries(
+      SYNC_TABLES.map((table) => {
+        const i = holding.indexOf(table);
+        return [
+          table.name,
+          i === -1 ? [] : (results[i]?.rows ?? []).map((row) => wireRow(table, row)),
+        ];
+      }),
+    );
+    return {
+      rows,
+      cursor,
+      more: numbers.rows.length > pageSize,
+      ...readMembership(results.slice(holding.length), accountId),
+    };
+  } finally {
+    tx.close();
+  }
 };
 
 /** A page of one collaborative playlist's rows: its row and its entries. */
