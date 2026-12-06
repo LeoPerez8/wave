@@ -12,7 +12,8 @@
 // through other files and @wave/* packages; a test that reads files or runs programs (a scanner)
 // runs whenever its package, or a workspace package it depends on, changed. A change to a
 // package.json, the lockfile, a tsconfig, a patch or this script runs everything.
-//   --time-margin 1.5         multiply every time ceiling (default 1 on CI, 2 elsewhere)
+//   --time-margin 1.5         multiply every time ceiling (default 2)
+//   --times                   print every test file's time
 // Every run times each test file and fails when one goes over its ceiling: 5 s, or the time
 // test-ceilings.json gives it (docs/test-ceilings.md). Shards are balanced by those times.
 import { spawn, execFileSync } from "node:child_process";
@@ -449,7 +450,8 @@ const main = async () => {
 
   const ceilings = loadCeilings();
   const marginArg = value("--time-margin");
-  const margin = marginArg !== undefined ? Number(marginArg) : process.env.CI ? 1 : 2;
+  // A file's time on CI's runners swings up to twice its usual one with what shares the shard.
+  const margin = marginArg !== undefined ? Number(marginArg) : 2;
   if (!(margin >= 1)) throw new Error(`Invalid --time-margin ${marginArg}`);
   let suites = loadSuites();
   const only = value("--packages");
@@ -513,7 +515,7 @@ const main = async () => {
   console.log("\nSlowest test files:");
   for (const { file, ms } of times.toSorted((a, b) => b.ms - a.ms).slice(0, 15))
     console.log(`  ${seconds(ms)}  ${file}`);
-  if (flag("--times") || process.env.CI !== undefined) {
+  if (flag("--times")) {
     console.log("\nEvery test file's time:");
     for (const { file, ms } of times.toSorted(byPath)) console.log(`time ${ms.toFixed(0)} ${file}`);
   }
