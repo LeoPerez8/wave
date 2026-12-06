@@ -1,6 +1,6 @@
 import IconDots from "@tabler/icons-react-native/IconDots";
 import IconX from "@tabler/icons-react-native/IconX";
-import { lookPreviewBar, type LookPreview } from "@wave/core";
+import { fullRadius, lookPreviewBar, type LookPreview } from "@wave/core";
 import { router } from "expo-router";
 import { useEffect } from "react";
 import { AccessibilityInfo, View } from "react-native";
@@ -121,7 +121,9 @@ function LookPreviewBar({ preview }: { preview: LookPreview }) {
           icon={IconX}
           label={text.cancel}
           size={CANCEL}
+          tone="primary"
           fillOpacity={0.1}
+          style={{ borderRadius: fullRadius(CANCEL) }}
           onPress={cancelLookPreview}
         />
         <TextButton
