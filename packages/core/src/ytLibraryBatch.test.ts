@@ -454,15 +454,15 @@ describe("ytLibraryFavorites", () => {
     assert.deepEqual(ytLibraryFavorites(likedRead(true), plan).star, [2, 1]);
   });
 
-  test("each liked song the Library hasn't becomes a pending favorite, by its song and recording", () => {
-    const { star, pending } = ytLibraryFavorites(likedRead(true), plan);
+  test("each liked song the Library hasn't becomes a favorite without a file, under its video", () => {
+    const { star, withoutFile } = ytLibraryFavorites(likedRead(true), plan);
     assert.ok(!star.includes(3), "Contact isn't liked");
-    assert.deepEqual(pending, [
-      { videoId: "x", title: "Instant Crush", artists: ["Daft Punk"], durationMs: 337_000 },
+    assert.deepEqual(withoutFile, [
+      { id: "yt:x", song: { source: "stream", song: likedSong("x", "Instant Crush", 337_000) } },
     ]);
   });
 
-  test("each pending favorite's download is asked for as a star asks, the song as YT Music found it", () => {
+  test("each favorite without a file's download is asked for as a star asks, the song as YT Music found it", () => {
     assert.deepEqual(ytLibraryFavorites(likedRead(true), plan).download, [
       likedSong("x", "Instant Crush", 337_000),
     ]);
@@ -482,15 +482,15 @@ describe("ytLibraryFavorites", () => {
       ]),
       40,
     );
-    const { pending, download } = ytLibraryFavorites(downloading, plan);
-    assert.equal(pending.length, 1, "the liked song the Library hasn't is still pending");
+    const { withoutFile, download } = ytLibraryFavorites(downloading, plan);
+    assert.equal(withoutFile.length, 1, "the liked song the Library hasn't is still starred");
     assert.deepEqual(download, []);
   });
 
-  test("with it off, stars nothing and keeps nothing pending", () => {
+  test("with it off, stars nothing", () => {
     assert.deepEqual(ytLibraryFavorites(likedRead(false), plan), {
       star: [],
-      pending: [],
+      withoutFile: [],
       download: [],
     });
   });

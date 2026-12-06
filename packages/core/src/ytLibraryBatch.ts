@@ -9,7 +9,7 @@
 import { finishSteps } from "./buildSteps.ts";
 import { importPausedLogLine, importReadFailedLogLine } from "./importLog.ts";
 import { catalogueOf, type AppLanguage } from "./localisation.ts";
-import { pendingFavorite, type PendingFavorite } from "./pendingFavorites.ts";
+import { ytFavoriteWithoutFile, type NewFavoriteWithoutFile } from "./favoritesWithoutFile.ts";
 import type { LinkImportPlan } from "./playlistImport.ts";
 import { isSpotifyLibrarySource } from "./spotifyLibrary.ts";
 import { readStoredRecord } from "./storedJson.ts";
@@ -258,10 +258,13 @@ export const ytLibraryReadFailed = (
 export interface YtLibraryFavorites<S extends YtSong = YtSong> {
   /** The Library tracks starred at once. */
   readonly star: readonly number[];
-  /** The liked songs the Library hasn't: each starred once it enters the Library. */
-  readonly pending: readonly PendingFavorite[];
   /**
-   * The pending favorites' songs, as YT Music found them: their stars ask for
+   * The liked songs the Library hasn't, as favorites without a file: each
+   * star moves to the Library song once it enters the Library.
+   */
+  readonly withoutFile: readonly NewFavoriteWithoutFile[];
+  /**
+   * The favorites without a file's songs, as YT Music found them: their stars ask for
    * their downloads (a star means downloaded), which join the queue under
    * Favorites. None for Import & Download's read, whose playlist Download
    * asks for them all itself.
@@ -273,8 +276,9 @@ export interface YtLibraryFavorites<S extends YtSong = YtSong> {
  * What [read]'s playlist, read as [plan], stars: with Also add to Favorites
  * on, each of its songs that goes in as a Library track (`libraryFinder`, as
  * `planLinkImport` matched it) at once, and each that goes in as a YT Music
- * entry becomes a pending favorite (`pendingFavorite`), starred once a
- * download or a scan brings it into the Library (`settlePendingFavorites`),
+ * entry becomes a favorite without a file (`ytFavoriteWithoutFile`), its star
+ * moved to the Library song once a download or a scan brings it in
+ * (`settleFavoritesWithoutFile`),
  * its download asked for as any star's is. Each once. Only stars: the import
  * never takes one away.
  */
@@ -400,16 +404,16 @@ export function* ytLibraryFavoritesSteps<S extends YtSong>(
   plan: Pick<LinkImportPlan<S>, "finds">,
 ): Generator<void, YtLibraryFavorites<S>> {
   const star: number[] = [];
-  const pending: PendingFavorite[] = [];
+  const withoutFile: NewFavoriteWithoutFile[] = [];
   const download: S[] = [];
-  if (!read.favorites) return { star, pending, download };
+  if (!read.favorites) return { star, withoutFile, download };
   for (const found of plan.finds) {
     if (found.kind === "library") star.push(found.trackId);
     else if (found.kind === "ytMusic") {
-      pending.push(pendingFavorite(found.song));
+      withoutFile.push(ytFavoriteWithoutFile(found.song));
       if (!read.download) download.push(found.song);
     }
     yield;
   }
-  return { star, pending, download };
+  return { star, withoutFile, download };
 }

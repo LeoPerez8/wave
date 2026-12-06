@@ -2545,8 +2545,19 @@ export type {
   SpotifyTrackState,
 } from "./songLinks.ts";
 export type { YtLibraryFavorites } from "./ytLibraryBatch.ts";
-export { pendingFavorite, settlePendingFavorites } from "./pendingFavorites.ts";
-export type { EnteringSong, PendingFavorite, SettledFavorites } from "./pendingFavorites.ts";
+export {
+  favoriteWithoutFileVideo,
+  settleFavoritesWithoutFile,
+  ytFavoriteWithoutFile,
+} from "./favoritesWithoutFile.ts";
+export type {
+  EnteringSong,
+  FavoriteWithoutFile,
+  FavoriteWithoutFileSong,
+  NewFavoriteWithoutFile,
+  SettledFavorites,
+  SettledStar,
+} from "./favoritesWithoutFile.ts";
 export { applyJournalChanges } from "./journalChanges.ts";
 export type { JournalChanges } from "./journalChanges.ts";
 export { PLAY_ACTION_LABELS, menuLayout } from "./menuLayout.ts";
