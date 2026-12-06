@@ -1,13 +1,15 @@
 /**
  * Prints the id of the Wave account whose Google email is the argument, from the sync database
- * at TURSO_DATABASE_URL (with TURSO_AUTH_TOKEN). It only reads. `scripts/fetch-logs.sh` uses it
- * to find an account's app logs.
+ * at TURSO_DATABASE_URL (with TURSO_AUTH_TOKEN, a database token). It only reads.
+ * `scripts/fetch-logs.sh` uses it to find an account's app logs.
  *
  *   node scripts/account-id.ts ana@example.com
  *
  * Each credential comes from the shell's environment, else from Windows' Credential Manager
  * through the owner's helper (`~/.wave/credential.ps1`, or WAVE_CREDENTIAL_SCRIPT; target
- * `wave-sync/<NAME>`), never from a command line. Exits 1 when no account has that email.
+ * `wave-sync/<NAME>`), never from a command line. The stored token is `wave-sync/TURSO_DB_TOKEN`:
+ * `wave-sync/TURSO_AUTH_TOKEN` there is the owner's Turso platform token, which the database
+ * refuses. Exits 1 when no account has that email.
  */
 
 import { execFileSync } from "node:child_process";
@@ -17,7 +19,7 @@ import { join } from "node:path";
 import { createClient } from "@libsql/client";
 
 /** A sync database credential: the shell's, else the owner's Credential Manager helper's. */
-const credential = (name: string): string | undefined => {
+const credential = (name: string, target = name): string | undefined => {
   const value = process.env[name];
   if (value !== undefined && value !== "") return value;
   const helper = process.env.WAVE_CREDENTIAL_SCRIPT ?? join(homedir(), ".wave", "credential.ps1");
@@ -25,7 +27,7 @@ const credential = (name: string): string | undefined => {
   try {
     const stored = execFileSync(
       "powershell",
-      ["-NoProfile", "-NonInteractive", "-File", helper, "get", `wave-sync/${name}`],
+      ["-NoProfile", "-NonInteractive", "-File", helper, "get", `wave-sync/${target}`],
       { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], windowsHide: true },
     ).trim();
     return stored === "" ? undefined : stored;
@@ -44,7 +46,7 @@ if (url === undefined) {
   console.error("Set TURSO_DATABASE_URL (and TURSO_AUTH_TOKEN) to find an account by email.");
   process.exit(64);
 }
-const authToken = credential("TURSO_AUTH_TOKEN");
+const authToken = credential("TURSO_AUTH_TOKEN", "TURSO_DB_TOKEN");
 const db = createClient({ url, ...(authToken === undefined ? {} : { authToken }) });
 try {
   const result = await db.execute({
