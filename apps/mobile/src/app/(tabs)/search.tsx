@@ -146,8 +146,8 @@ export default function SearchScreen() {
     () => (find === null ? NO_TRACKS : heldTracks(holding.held, find, trackId)),
     [holding.held, find],
   );
-  // A query naming a Library song by its title and artist has that song on top (#1470).
-  const results = useMemo(() => {
+  // A query naming a Library song by its title has that song on top (#1470, #1813).
+  const libraryResults = useMemo(() => {
     const found = index?.search(deferredQuery, {
       limit: RESULT_LIMIT,
       skip:
@@ -157,7 +157,7 @@ export default function SearchScreen() {
     });
     return found === undefined ? null : namedSongOnTop(found, deferredQuery);
   }, [index, deferredQuery, downloads]);
-  const libraryEmpty = results !== null && results.groups.length === 0;
+  const libraryEmpty = libraryResults !== null && libraryResults.groups.length === 0;
   // YT Music is asked as you type while it may go online; it answers on its own time, and
   // its songs, artists and albums the library doesn't have join the library's. Offline, or
   // on mobile data with Use mobile data for YT Music off, one quiet line says why it isn't.
@@ -172,6 +172,16 @@ export default function SearchScreen() {
             hasSong: inLibraryUnlessHeld(holding.held, inLibrary.hasSong),
           }),
     [ytSection, inLibrary, holding.held],
+  );
+  // YT Music's song the query names, left out because the Library has it: the Library's copy is
+  // the top result, never another online result (#1813).
+  const namedInLibrary = ytView?.namedInLibrary ?? null;
+  const results = useMemo(
+    () =>
+      libraryResults === null || namedInLibrary === null || find === null
+        ? libraryResults
+        : namedSongOnTop(libraryResults, deferredQuery, find(namedInLibrary)),
+    [libraryResults, namedInLibrary, find, deferredQuery],
   );
   const placed = useSongsInPlace(holding, ytView?.songs ?? NO_YT_SONGS, find);
   const lyricsSkipIds = useMemo(
@@ -188,7 +198,7 @@ export default function SearchScreen() {
     library?.songs ?? NO_SONG_ROWS,
     lyricsSkipIds,
   );
-  // Genius isn't asked for a query that names the song on top by its title and artist.
+  // Genius isn't asked for a query that names the song on top by its title.
   const namesSong = results !== null && namesTopSong(results, ytView, deferredQuery);
   const { state: geniusLyrics, retry: retryGeniusLyrics } = useGeniusLyricsSearch(
     deferredQuery,

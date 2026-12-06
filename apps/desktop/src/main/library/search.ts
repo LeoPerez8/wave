@@ -7,7 +7,7 @@ import {
   findLyricMatch,
   isLyricPhraseQuery,
   normalizeSearchText,
-  songNamedByQuery,
+  topNamedSong,
   type SearchCatalog,
   type SearchIndex,
   type SearchKind,
@@ -181,8 +181,9 @@ export const searchLibrary = (db: LibraryDatabase, query: string): LibrarySearch
     items: rowsOf(db, group.kind, group.items),
     total: group.total,
   }));
-  // A query naming a song by its title and artist has that song on top (#1470).
-  const named = songNamedByQuery(
+  // A query naming a song by its title has that song on top: its original track, unless the
+  // query asks for a version (#1470, #1813).
+  const named = topNamedSong(
     trimmed,
     results.groups.find((group) => group.kind === "song")?.items ?? [],
     (hit) => ({ title: hit.name, artists: hit.also?.slice(0, 1) ?? [] }),
