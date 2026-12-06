@@ -194,10 +194,14 @@ const oneEditApart = (a: string, b: string): boolean => {
 /** A word a near title may misspell: letters only, long enough that one letter can't make another word. */
 const NEAR_WORD = /^\p{L}{3,}$/u;
 
+/** Whether [plural] is [word] with an "s" added ("girls", "dances"): another word, not a misspelling. */
+const pluralOf = (plural: string, word: string): boolean => plural === `${word}s`;
+
 /**
  * Whether two titles, as recordings match them (`recordingMatchTitle`), are the same
  * words but one, and that one is a letter off ("The Way I Ware" and "The Way I Are").
- * A title of fewer than two words, or a word with a digit, never nearly matches.
+ * A title of fewer than two words, a word with a digit, or a word and its plural ("Bad
+ * Girls" and "Bad Girl") never nearly matches.
  */
 const nearlySameTitle = (a: string, b: string): boolean => {
   const wordsA = a.split(" ").filter((w) => w !== "");
@@ -206,7 +210,13 @@ const nearlySameTitle = (a: string, b: string): boolean => {
   const differing = wordsA.flatMap((word, i) => (word === wordsB[i] ? [] : [[word, wordsB[i]!]]));
   if (differing.length !== 1) return false;
   const [x, y] = differing[0]!;
-  return NEAR_WORD.test(x!) && NEAR_WORD.test(y!) && oneEditApart(x!, y!);
+  return (
+    NEAR_WORD.test(x!) &&
+    NEAR_WORD.test(y!) &&
+    oneEditApart(x!, y!) &&
+    !pluralOf(x!, y!) &&
+    !pluralOf(y!, x!)
+  );
 };
 
 /**

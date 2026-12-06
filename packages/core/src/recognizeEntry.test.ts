@@ -68,3 +68,27 @@ test("tapping Listening… again keeps the card already following that session",
     "keep",
   );
 });
+
+test("the Listening notification's tap for a cancelled or unknown session opens no card", () => {
+  for (const cardOpen of [false, true])
+    assert.equal(
+      recognizeEntryAction({
+        pending: true,
+        foreground: true,
+        cardOpen,
+        opening: "session",
+        sessionGone: true,
+      }),
+      "drop",
+    );
+  assert.equal(
+    recognizeEntryAction({
+      pending: true,
+      foreground: false,
+      cardOpen: false,
+      opening: "session",
+      sessionGone: true,
+    }),
+    "wait",
+  );
+});

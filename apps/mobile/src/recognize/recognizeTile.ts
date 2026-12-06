@@ -83,7 +83,8 @@ const KEPT_SESSIONS = 4;
  * Returns the cancel of a session still listening, for a card session taking over the
  * capture, the unsubscribe, and [follow], which hands a session to the card the Listening
  * notification opens: from then on it runs as a card session, with Wave's real foreground
- * for Core's clock, its states on the card, and no notification.
+ * for Core's clock, its states on the card, and no notification. [opens] says, before
+ * any card mounts, whether [follow] would give that card anything.
  */
 export const followRecognizeTile = <L extends RecognizeTrack, S extends YtSong>(
   tile: RecognizeTileNative,
@@ -94,6 +95,7 @@ export const followRecognizeTile = <L extends RecognizeTrack, S extends YtSong>(
   readonly stop: () => void;
   readonly result: (match: RecognizeMatch<S>) => Promise<RecognizeResult<L, S>>;
   readonly follow: (tap: number, view: RecognizeTileView<L, S>) => RecognizeTileFollow<L, S>;
+  readonly opens: (tap: number) => boolean;
 } => {
   let listening: { readonly tap: number; readonly cancel: () => void } | null = null;
   let running = 0;
@@ -197,6 +199,11 @@ export const followRecognizeTile = <L extends RecognizeTrack, S extends YtSong>(
       if (match.result === null && latest?.key === writeRecognizeMatch(match.song))
         return latest.result;
       return recognizeMatchResult(match, await deps.library().catch(() => []));
+    },
+    opens: (tap) => {
+      const session = sessions.get(tap);
+      const handover = recognizeTileHandover(session ?? null);
+      return handover.kind === "show" || (handover.kind === "follow" && session?.run != null);
     },
     follow: (tap, view) => {
       const session = sessions.get(tap);
