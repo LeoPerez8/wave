@@ -198,7 +198,7 @@ export const timeViolations = (
     .toSorted(byPath);
 
 // What a file off the list weighs: about what most of them take on CI.
-const defaultWeight = 1000;
+const defaultWeight = 2500;
 
 /** A file's shard weight: its listed time in ms, else a small default. A file marked
  *  "// ci: heavy" takes a shard of its own. */
