@@ -37,6 +37,11 @@ export const createArtistOpeningRead = <S extends YtSong>(ports: {
   readonly allowance: () => SearchAllowance;
   /** Rechecks Use mobile data for YT Music at execution (`ytOnlineAllowedNow`). */
   readonly always: () => boolean;
+  /**
+   * Hears connectivity changes (`subscribeConnectivity`): after an ask that got
+   * no answer, the open read asks again once the phone is online and may go online.
+   */
+  readonly subscribeConnectivity?: (listener: () => void) => () => void;
 }) => {
   let name = "";
   let snapshot: {
@@ -67,6 +72,7 @@ export const createArtistOpeningRead = <S extends YtSong>(ports: {
   let retry = false;
   let controller: AbortController | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let unfollow: (() => void) | null = null;
   const cancel = () => {
     clearTimeout(timer);
     timer = undefined;
@@ -142,6 +148,16 @@ export const createArtistOpeningRead = <S extends YtSong>(ports: {
         },
       );
   };
+  // The phone has no Online to tap again: a connection that comes back asks again.
+  const reconnected = () => {
+    const state = snapshot.state;
+    if (!active || state.status !== "ready" || state.failure === null) return;
+    if (!ports.online() || !ports.always()) return;
+    // The failure is set aside, so the page under Always selects Online again and asks.
+    retry = true;
+    publish({ status: "ready", saved: state.saved, failure: null });
+    drive();
+  };
   const update = (next: ArtistOpeningContext) => {
     if (!active) return;
     context = next;
@@ -163,6 +179,7 @@ export const createArtistOpeningRead = <S extends YtSong>(ports: {
       cancel();
       if (!active) asked.clear();
       active = true;
+      unfollow ??= ports.subscribeConnectivity?.(reconnected) ?? null;
       retry = false;
       name = nextName;
       snapshot = { key: identityKey(name), state: { status: "reading" }, openedAt: Date.now() };
@@ -185,6 +202,8 @@ export const createArtistOpeningRead = <S extends YtSong>(ports: {
       active = false;
       context = null;
       retry = false;
+      unfollow?.();
+      unfollow = null;
       cancel();
     },
   };

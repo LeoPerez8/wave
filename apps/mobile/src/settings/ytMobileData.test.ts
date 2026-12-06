@@ -17,7 +17,16 @@ const externalStore = JSON.stringify(import.meta.resolve("@wave/client/externalS
 const device = stubModule(
   `import { makeExternalStore } from ${externalStore};
    export const preference = makeExternalStore(false);
-   export const network = { onMobileData: true, reads: 0 };`,
+   export const network = { onMobileData: true, reads: 0 };
+   const listeners = new Set();
+   export const moveTo = (onMobileData) => {
+     network.onMobileData = onMobileData;
+     for (const listener of listeners) listener();
+   };
+   export const subscribe = (listener) => {
+     listeners.add(listener);
+     return () => listeners.delete(listener);
+   };`,
 );
 const builds = await reactCompilerBuilds<typeof import("./ytMobileData.ts")>(
   new URL("./ytMobileData.ts", import.meta.url).href,
@@ -32,17 +41,51 @@ const builds = await reactCompilerBuilds<typeof import("./ytMobileData.ts")>(
        });`,
     ),
     "@/native/waveNative": stubModule(
-      `import { network } from ${JSON.stringify(device)};
-       export const onMobileData = () => { network.reads += 1; return network.onMobileData; };`,
+      `import { network, subscribe } from ${JSON.stringify(device)};
+       export const onMobileData = () => { network.reads += 1; return network.onMobileData; };
+       export const subscribeConnectivity = subscribe;`,
     ),
   },
 );
-const { preference, network } = (await import(device)) as {
+const { preference, network, moveTo } = (await import(device)) as {
   preference: ExternalStore<boolean>;
   network: { onMobileData: boolean; reads: number };
+  moveTo: (onMobileData: boolean) => void;
 };
 
-for (const [build, { useYtOnlineAllowed }] of Object.entries(builds)) {
+for (const [build, { useYtOnlineAllowed, useYtOnlineBlock }] of Object.entries(builds)) {
+  test(`${build}: Search stops at once when Wi-Fi drops to mobile data with the switch off`, async () => {
+    preference.set(false);
+    network.onMobileData = false;
+    const shown: (string | null)[] = [];
+    function View({ visit }: { visit: unknown }) {
+      shown.push(useYtOnlineBlock(visit, true));
+      return createElement("view");
+    }
+    let renderer: ReactTestRenderer | undefined;
+    try {
+      await act(() => {
+        renderer = create(createElement(View, { visit: true }));
+      });
+      assert.equal(shown.at(-1), null, "on Wi-Fi it asks");
+
+      await act(() => moveTo(true));
+      assert.equal(shown.at(-1), "mobileData", "on mobile data mid-visit it asks nothing more");
+
+      await act(() => moveTo(false));
+      assert.equal(shown.at(-1), "mobileData", "back on Wi-Fi it waits for the next visit");
+
+      await act(() => renderer!.update(createElement(View, { visit: false })));
+      assert.equal(shown.at(-1), null);
+
+      await act(() => preference.set(true));
+      await act(() => moveTo(true));
+      assert.equal(shown.at(-1), null, "with the switch on, mobile data changes nothing");
+    } finally {
+      await act(() => renderer?.unmount());
+    }
+  });
+
   test(`${build}: the network is read as the view opens, when the switch changes and on a new visit`, async () => {
     preference.set(false);
     network.onMobileData = true;

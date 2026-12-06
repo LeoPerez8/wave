@@ -6,10 +6,10 @@ import {
   ytOnlineBlock,
   type YtOnlineBlock,
 } from "@wave/core";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 
 import { persistedSetting } from "@/lib/persistedSetting";
-import { onMobileData } from "@/native/waveNative";
+import { onMobileData, subscribeConnectivity } from "@/native/waveNative";
 
 /**
  * Use mobile data for YT Music (Core's `readYtMobileData`), on by default
@@ -38,15 +38,21 @@ export const useYtOnlineAllowed = (visit: unknown = null): boolean => {
 /**
  * Why Search shows nothing online while YT Music is on (Core's
  * `ytOnlineBlock`): [online] as the phone says now, mobile data read once a
- * visit as `useYtOnlineAllowed` reads it. Null when it may go online.
+ * visit as `useYtOnlineAllowed` reads it, except that a move onto mobile data
+ * counts at once and for the rest of the visit: with the switch off, Search
+ * stops asking as Wi-Fi drops. Null when it may go online.
  */
 export const useYtOnlineBlock = (visit: unknown, online: boolean): YtOnlineBlock | null => {
-  const { mobileData, onMobileData } = useVisitNetwork(visit);
-  return ytOnlineBlock(mobileData, { online, onMobileData });
+  const nowOnMobileData = useSyncExternalStore(subscribeConnectivity, onMobileData);
+  const { mobileData, onMobileData: visitOnMobileData } = useVisitNetwork(visit, nowOnMobileData);
+  return ytOnlineBlock(mobileData, { online, onMobileData: visitOnMobileData });
 };
 
-/** The switch, and whether the phone is on mobile data as read once a visit. */
-const useVisitNetwork = (visit: unknown) => {
+/**
+ * The switch, and whether the phone is on mobile data as read once a visit;
+ * with [nowOnMobileData] true, a visit read off mobile data turns to it.
+ */
+const useVisitNetwork = (visit: unknown, nowOnMobileData = false) => {
   const mobileData = ytMobileData.useValue();
   const [reading, setReading] = useState(() => readNetwork(mobileData, visit));
   // Read again during the render that brings a new switch or visit. The
@@ -54,6 +60,11 @@ const useVisitNetwork = (visit: unknown) => {
   // the network past them.
   if (reading.mobileData !== mobileData || reading.visit !== visit) {
     const next = readNetwork(mobileData, visit);
+    setReading(next);
+    return next;
+  }
+  if (nowOnMobileData && !reading.onMobileData) {
+    const next = { ...reading, onMobileData: true };
     setReading(next);
     return next;
   }

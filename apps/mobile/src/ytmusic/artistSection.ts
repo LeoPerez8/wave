@@ -41,7 +41,7 @@ import { useScreenSight } from "@/lib/screenSight";
 import { isScreenSettled } from "@/lib/timing";
 import { appRuntime } from "@/library/runtime";
 import type { NativeYtSong } from "@/native/waveYtMusic";
-import { online } from "@/native/waveNative";
+import { online, subscribeConnectivity } from "@/native/waveNative";
 import { useYtOnlineAllowed, ytOnlineAllowedNow } from "@/settings/ytMobileData";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 
@@ -322,7 +322,9 @@ export interface YtArtistSectionShown {
  * may go online (`useYtOnlineAllowed`: Wi-Fi, or mobile data with Use mobile
  * data for YT Music on), opened integrated ([openedIntegrated], from a
  * streamed song's artist) or not (Core's `ytArtistSectionAsks`, as Search
- * online's Always did); otherwise the page shows the Library alone. Popular uses that same saved
+ * online's Always did); otherwise the page shows the Library alone. An ask
+ * that got no answer is asked again once the phone is back online and may go
+ * online (`createArtistOpeningRead`'s `subscribeConnectivity`). Popular uses that same saved
  * answer and never starts a separate request. [artistId] and the page's
  * Library [albums] tell which of the artist's releases the Library already
  * has. The songs the page [held] in place this visit stay among the
@@ -454,6 +456,8 @@ const useDeferredArtistSection = (
           settled: () => visible() && isScreenSettled(),
           allowance: searchAllowanceSnapshot,
           always: ytOnlineAllowedNow,
+          // After an ask that got no answer, a connection that comes back asks again.
+          subscribeConnectivity,
         }),
       ),
     [artistKey],

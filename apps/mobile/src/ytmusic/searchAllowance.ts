@@ -112,11 +112,11 @@ export const logSearchFailure = (
  * [search] for [query] once [asker]'s turn in the allowance comes; its
  * failure is logged. Interrupted while it waits, the turn is given up.
  */
-export const withSearchTurn = <A, R>(
+export const withSearchTurn = <A, E extends { readonly reason: YtMusicError["reason"] }, R>(
   asker: SearchAsker,
   query: string,
-  search: Effect.Effect<A, YtMusicError, R>,
-): Effect.Effect<A, YtMusicError, R> =>
+  search: Effect.Effect<A, E, R>,
+): Effect.Effect<A, E, R> =>
   Effect.promise((signal) => searchTurn(asker, signal)).pipe(
     Effect.andThen(search),
     Effect.tapError((error) => Effect.sync(() => logSearchFailure(asker, query, error.reason))),

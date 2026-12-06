@@ -8,17 +8,17 @@ import {
 } from "@wave/core";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import type { SongRow } from "@wave/client";
 import { useScreenSettled } from "@/lib/screenTiming";
 import { useVisitState } from "@/lib/useVisitState";
-import { online } from "@/native/waveNative";
+import { online, subscribeConnectivity } from "@/native/waveNative";
 import type { NativeYtSong } from "@/native/waveYtMusic";
-import { useYtOnlineAllowed } from "@/settings/ytMobileData";
+import { useYtOnlineAllowed, ytOnlineAllowedNow } from "@/settings/ytMobileData";
 
 import { useYtArtistAnswer } from "./artistSection";
-import { albumOpening } from "./albumOpening";
+import { albumAskAgainWhenBack, albumOpening, type AlbumAskAgain } from "./albumOpening";
 import { artistOpeningRequest } from "@wave/client/ytArtistFetch";
 import { askYtMusic } from "./askYtMusic";
 import { useLoadedLibraryFinder } from "./libraryFinder";
@@ -34,6 +34,8 @@ const readRelease = (browseId: string, signal: AbortSignal) =>
       ),
     signal,
   );
+
+const pageKey = (browseId: string, attempt: number): string => `${browseId}#${attempt}`;
 
 /** The album only needs the artist's releases: their page, not every song of theirs. */
 const RELEASES_ONLY = { allSongs: false } as const;
@@ -53,7 +55,8 @@ export interface YtAlbumSection {
  * doesn't stand on their artist page, and it never replaces an answer that
  * does), finds its release among their releases and reads it, its songs
  * joining the album's [tracks]; an ask that gets no answer leaves the quiet
- * line. Otherwise nothing is asked and the album shows as it is. With
+ * line until the phone is back online and may go online, which asks again
+ * (`albumAskAgainWhenBack`). Otherwise nothing is asked and the album shows as it is. With
  * [keepTracklist] (the page showed the joined tracklist this visit), it stays
  * once every song is downloaded.
  */
@@ -68,15 +71,18 @@ export const useYtAlbumSection = (
 ): YtAlbumSection => {
   const { state, enabled, openedAt, show: askArtist } = useYtArtistAnswer(name, RELEASES_ONLY);
   const settled = useScreenSettled();
-  const connected = online();
+  // Followed, so a reconnect draws the page online again.
+  const connected = useSyncExternalStore(subscribeConnectivity, online);
   const always = useYtOnlineAllowed();
-  // The last answer, for the release it was read for; another is still loading.
+  // Bumped to read the release's page again after it got no answer.
+  const [attempt, setAttempt] = useState(0);
+  // The last answer, for the release and attempt it was read for; another is still loading.
   const [page, setPage] = useState<{ readonly key: string; readonly load: Load } | null>(null);
 
   const releasePage = useCallback(
     (release: YtArtistAlbum): Load | undefined =>
-      page?.key === release.browseId ? page.load : undefined,
-    [page],
+      page?.key === pageKey(release.browseId, attempt) ? page.load : undefined,
+    [page, attempt],
   );
   const context = {
     name,
@@ -118,6 +124,30 @@ export const useYtAlbumSection = (
     askArtist();
   }, [askNow, askArtist]);
 
+  // A connection that comes back asks again for what got no answer.
+  const pending = useRef<{
+    readonly retry: AlbumAskAgain | null;
+    readonly artistFailed: boolean;
+    readonly askArtist: () => void;
+  }>({ retry: null, artistFailed: false, askArtist });
+  const retry = view?.retry ?? null;
+  const artistFailed = state.status === "ready" && state.failure !== null;
+  useEffect(() => {
+    pending.current = { retry, artistFailed, askArtist };
+  }, [retry, artistFailed, askArtist]);
+  useEffect(
+    () =>
+      albumAskAgainWhenBack(
+        { subscribe: subscribeConnectivity, online, allowed: ytOnlineAllowedNow },
+        () => pending.current,
+        (what) => {
+          if (what === "release") setAttempt((count) => count + 1);
+          else pending.current.askArtist();
+        },
+      ),
+    [],
+  );
+
   const browseId = work.readRelease;
   useEffect(() => {
     if (browseId === null) return;
@@ -127,7 +157,7 @@ export const useYtAlbumSection = (
       (result) => {
         if (!current) return;
         setPage({
-          key: browseId,
+          key: pageKey(browseId, attempt),
           load: Result.isSuccess(result)
             ? { status: "loaded", songs: result.success }
             : {
@@ -137,14 +167,15 @@ export const useYtAlbumSection = (
         });
       },
       () => {
-        if (current) setPage({ key: browseId, load: { status: "quiet", reason: "failed" } });
+        if (current)
+          setPage({ key: pageKey(browseId, attempt), load: { status: "quiet", reason: "failed" } });
       },
     );
     return () => {
       current = false;
       cancel.abort();
     };
-  }, [browseId]);
+  }, [browseId, attempt]);
 
   return { view };
 };
