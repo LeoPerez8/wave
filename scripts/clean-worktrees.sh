@@ -41,7 +41,8 @@ done | sort -u > "$donors"
 # empty the donor). `git worktree prune` at the end unregisters it.
 remove_tree() {
   if command -v cmd >/dev/null 2>&1; then
-    cmd //c "rd /s /q \"$(cygpath -w "$1")\"" 2>/dev/null
+    # Separate arguments: Git Bash mangles quotes embedded in one cmd string.
+    cmd //c rd //s //q "$(cygpath -w "$1")" 2>/dev/null
   else
     rm -rf "$1" # rm doesn't follow symlinks
   fi
