@@ -13,7 +13,8 @@ const SLOP = (48 - PILL_HEIGHT) / 2;
 
 /**
  * Search's filter pills (#1815), a carousel under the field that runs edge to edge to show it
- * scrolls: [pills] in the carousel's order (those with results, Core's `searchFilterPills`).
+ * scrolls: [pills] in the carousel's order (those with results and those on, Core's
+ * `searchFilterPills`).
  * An on pill is filled in the accent with a check mark, so it doesn't rely on colour alone,
  * and each is a button announced with its selected state. Tapping one turns it on or off.
  */

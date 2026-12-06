@@ -60,6 +60,12 @@ test("a pill with no results for the query doesn't show", () => {
   assert.deepEqual(searchFilterPills(counts({})), []);
 });
 
+test("a pill on shows with no results, so it can be turned off", () => {
+  const found = counts({ songs: 8 });
+  assert.deepEqual(searchFilterPills(found, ["lyrics", "albums"]), ["songs", "albums", "lyrics"]);
+  assert.deepEqual(searchFilterPills(counts({}), ["artists"]), ["artists"]);
+});
+
 test("pills on give one section each, in the carousel's order", () => {
   const found = counts({ songs: 8, coversAndRemixes: 13, albums: 3, artists: 2, lyrics: 4 });
   assert.deepEqual(searchFilterSections(["albums", "songs"], found), ["songs", "albums"]);

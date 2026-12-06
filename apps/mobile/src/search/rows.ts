@@ -5,6 +5,7 @@ import {
   isAskedVersion,
   isLyricPhraseQuery,
   joinArtists,
+  recordingMatches,
   namedTopSource,
   searchKindOrder,
   searchSongParts,
@@ -208,6 +209,24 @@ const songsOf = (hits: readonly SearchHit[]): SongRow[] =>
 export const songResults = (results: SearchResults<SearchHit>): SongRow[] =>
   songsOf(results.groups.find((group) => group.kind === "song")?.items ?? []);
 
+/**
+ * The Library songs a lyric search leaves out: those Songs shows, whose lyric hits would only
+ * repeat them (the song results and the Library's files among YT Music's [placed]). None while
+ * filter pills are on ([filters]): Songs may not show, and `resultRows` leaves out of Lyrics
+ * the songs the sections on show.
+ */
+export const lyricsSkipIds = (
+  results: SearchResults<SearchHit> | null,
+  placed: readonly PlacedYtSong[],
+  filters: readonly SearchFilter[],
+): ReadonlySet<number> =>
+  filters.length > 0
+    ? new Set()
+    : new Set([
+        ...(results === null ? [] : songResults(results).map((song) => song.id)),
+        ...placed.flatMap((row) => (row.source === "library" ? [row.track.id] : [])),
+      ]);
+
 /** A Library song as naming it by its title compares it (Core's `queryNamesTitle`). */
 const namedLibrarySong = (song: SongRow): NamedSong => ({
   title: song.title,
@@ -218,8 +237,9 @@ const namedLibrarySong = (song: SongRow): NamedSong => ({
  * [results] with the Library song [query] names by its title as the top result (Core's
  * `topNamedSong`: the first original track, unless the query asks for a version; #1470, #1813).
  * [libraryCopy] is the Library's copy of the song YT Music found that the query names (its
- * `namedInLibrary`): on top when the Library's own songs have no original the query names.
- * Unchanged when the query names none.
+ * `namedInLibrary`): on top when the Library's own songs have no original the query names, and
+ * in the Songs group (and its count) when search didn't list it there. Unchanged when the query
+ * names none.
  */
 export const namedSongOnTop = (
   results: SearchResults<SearchHit>,
@@ -230,18 +250,33 @@ export const namedSongOnTop = (
   const describe = (hit: SearchHit): NamedSong =>
     hit.kind === "song" ? namedLibrarySong(hit.song) : { title: "", artists: [] };
   const named = topNamedSong(query, songs, describe);
-  let top = named;
-  if (libraryCopy !== null && (named === null || !isAskedVersion(query, describe(named))))
-    top =
-      songs.find((hit) => hit.kind === "song" && hit.song.id === libraryCopy.id) ??
-      songHit(libraryCopy);
-  return top === null || top === results.top ? results : { ...results, top };
+  if (libraryCopy !== null && (named === null || !isAskedVersion(query, describe(named)))) {
+    const listed = songs.find((hit) => hit.kind === "song" && hit.song.id === libraryCopy.id);
+    if (listed !== undefined) return listed === results.top ? results : { ...results, top: listed };
+    // Past the results' limit or not matched: it joins the group, counted unless it's capped.
+    const top = songHit(libraryCopy);
+    const group = results.groups.find((each) => each.kind === "song");
+    const groups =
+      group === undefined
+        ? [...results.groups, { kind: "song" as const, items: [top], total: 1 }]
+        : results.groups.map((each) =>
+            each === group
+              ? {
+                  ...each,
+                  items: [...each.items, top],
+                  total: each.items.length < each.total ? each.total : each.total + 1,
+                }
+              : each,
+          );
+    return { top, groups };
+  }
+  return named === null || named === results.top ? results : { ...results, top: named };
 };
 
 /**
  * Whose song the query names is on top (Core's `namedTopSource`): the Library's song on top,
- * else YT Music's; the Library's too when it holds YT Music's named song, which
- * `namedSongOnTop` put on top. Null when the top result names no song.
+ * else YT Music's; the Library's too when the song on top is its copy of YT Music's named song,
+ * which `namedSongOnTop` puts there. Null when the top result names no song.
  */
 const topNamedBy = (
   results: SearchResults<SearchHit>,
@@ -249,7 +284,10 @@ const topNamedBy = (
   query: string,
 ): "library" | "yt" | null => {
   const top = results.top?.kind === "song" ? results.top.song : null;
-  if (top !== null && (yt?.namedInLibrary ?? null) !== null) return "library";
+  const namedInLibrary = yt?.namedInLibrary ?? null;
+  // The Library's copy of it on top (`recordingMatches`, as the Library's finder found it).
+  if (top !== null && namedInLibrary !== null && recordingMatches(top, namedInLibrary))
+    return "library";
   const ytTop = yt?.top?.kind === "song" ? yt.top.song : null;
   const source = namedTopSource(query, top === null ? null : namedLibrarySong(top), ytTop);
   return source === "online" ? "yt" : source;

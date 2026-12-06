@@ -29,9 +29,14 @@ export const toggleSearchFilter = (
 ): SearchFilter[] =>
   SEARCH_FILTERS.filter((each) => (each === filter ? !on.includes(each) : on.includes(each)));
 
-/** The pills the carousel shows: those with results for the query, in its order. */
-export const searchFilterPills = (counts: SearchFilterCounts): SearchFilter[] =>
-  SEARCH_FILTERS.filter((each) => counts[each] > 0);
+/**
+ * The pills the carousel shows, in its order: those with results for the query, and those [on]
+ * even with none, so a pill on can always be turned off.
+ */
+export const searchFilterPills = (
+  counts: SearchFilterCounts,
+  on: readonly SearchFilter[] = [],
+): SearchFilter[] => SEARCH_FILTERS.filter((each) => counts[each] > 0 || on.includes(each));
 
 /**
  * The sections Search shows for the pills [on]: one per pill on that has results, in the
@@ -41,7 +46,7 @@ export const searchFilterPills = (counts: SearchFilterCounts): SearchFilter[] =>
 export const searchFilterSections = (
   on: readonly SearchFilter[],
   counts: SearchFilterCounts,
-): SearchFilter[] => searchFilterPills(counts).filter((each) => on.includes(each));
+): SearchFilter[] => SEARCH_FILTERS.filter((each) => counts[each] > 0 && on.includes(each));
 
 /** What Search's Songs section and its Covers & remixes section list, each in the order given. */
 export interface SearchSongParts<S> {

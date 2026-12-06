@@ -23,14 +23,17 @@ export type SongVersion =
   | "live";
 
 /**
- * The words that mark each version, as Search normalizes text. [anywhere] words mark it wherever
- * the title has them; [notes] words only in a title's note ("(Live)", "- Lyrics") or an artist's
- * name, since titles use them too ("Live and Let Die", "Cover Me Up"). [artist] says whether an
- * artist's name marks it ("Sing King Karaoke", "Nightcore Kitty").
+ * The words that mark each version, as Search normalizes text. [anywhere] phrases mark it wherever
+ * the title has them; [trailing] words in a title's note ("(Live)", "- Lyrics") or ending its main
+ * title after other words ("Skyfall slowed"), since a title may be the word alone or start with it
+ * ("Karaoke", "Remix to Ignition"); [notes] words only in a note, since titles use them too
+ * ("Live and Let Die", "Cover Me Up"). [artist] says whether an artist's name marks it ("Sing King
+ * Karaoke", "Nightcore Kitty"); names use the other words too ("Lyrics Born", "The Cover Girls").
  */
 interface VersionWords {
   readonly version: SongVersion;
   readonly anywhere: readonly string[];
+  readonly trailing: readonly string[];
   readonly notes: readonly string[];
   readonly artist: boolean;
 }
@@ -39,28 +42,51 @@ const VERSIONS: readonly VersionWords[] = [
   {
     version: "cover",
     anywhere: ["in the style of", "originally performed", "made famous"],
+    trailing: [],
     notes: ["cover", "covers", "covered", "tribute"],
-    artist: true,
+    artist: false,
   },
-  { version: "karaoke", anywhere: ["karaoke"], notes: [], artist: true },
-  { version: "instrumental", anywhere: ["instrumental", "backing track"], notes: [], artist: true },
+  { version: "karaoke", anywhere: [], trailing: ["karaoke"], notes: [], artist: true },
+  {
+    version: "instrumental",
+    anywhere: [],
+    trailing: ["instrumental", "backing track"],
+    notes: [],
+    artist: false,
+  },
   {
     version: "lyricVideo",
     anywhere: [],
+    trailing: [],
     notes: ["lyric", "lyrics", "letra", "legendado", "legendada", "traducao"],
-    artist: true,
+    artist: false,
   },
-  { version: "slowed", anywhere: ["slowed"], notes: [], artist: true },
-  { version: "spedUp", anywhere: ["sped up", "speed up"], notes: [], artist: true },
-  { version: "reverb", anywhere: ["reverb"], notes: [], artist: true },
-  { version: "nightcore", anywhere: ["nightcore"], notes: [], artist: true },
-  { version: "8d", anywhere: ["8d"], notes: [], artist: true },
-  { version: "remix", anywhere: ["remix", "rmx", "mashup", "bootleg"], notes: [], artist: false },
-  { version: "live", anywhere: [], notes: ["live", "ao vivo", "en vivo"], artist: false },
+  { version: "slowed", anywhere: [], trailing: ["slowed"], notes: [], artist: false },
+  { version: "spedUp", anywhere: [], trailing: ["sped up", "speed up"], notes: [], artist: false },
+  { version: "reverb", anywhere: [], trailing: ["reverb"], notes: [], artist: false },
+  { version: "nightcore", anywhere: [], trailing: ["nightcore"], notes: [], artist: true },
+  { version: "8d", anywhere: [], trailing: ["8d"], notes: [], artist: false },
+  {
+    version: "remix",
+    anywhere: [],
+    trailing: ["remix", "rmx", "mashup", "bootleg"],
+    notes: [],
+    artist: false,
+  },
+  {
+    version: "live",
+    anywhere: [],
+    trailing: [],
+    notes: ["live", "ao vivo", "en vivo"],
+    artist: false,
+  },
 ];
 
 /** Words a query may add to a title that ask for nothing ("skyfall official video"). */
 const FILLER = new Set(["official", "video", "audio", "version", "versao", "song", "music"]);
+
+/** Words that join version words at the end of a title ("Skyfall Slowed and Reverb"). */
+const JOINERS = new Set(["and", "e", "y", "x", ...FILLER]);
 
 /** Whether normalized [text] has [phrase] as whole words. */
 const hasPhrase = (text: string, phrase: string): boolean => ` ${text} `.includes(` ${phrase} `);
@@ -77,34 +103,15 @@ const notesOf = (title: string): string => {
   return normalizeSearchText([...bracketed, ...afterDash].join(" "));
 };
 
+/** A title's main title: without its brackets and what follows a dash or bar, normalized. */
+const mainTitleOf = (title: string): string =>
+  normalizeSearchText(title.replace(/\([^)]*\)|\[[^\]]*\]/g, " ").split(/\s[-–—|]\s/)[0] ?? "");
+
 /** A song as telling an original from its versions reads it: its title and its artists. */
 export interface VersionedSong {
   readonly title: string;
   readonly artists: readonly string[];
 }
-
-/**
- * The versions [song]'s title notes and artists mark it as, in a fixed order; empty for an
- * original track ("Skyfall (Official Lyric Video)" is a lyric video, "Skyfall" by "Sing King
- * Karaoke" karaoke, "Skyfall - Remastered" the original).
- */
-export const songVersionsOf = (song: VersionedSong): SongVersion[] => {
-  const title = normalizeSearchText(song.title);
-  const notes = notesOf(song.title);
-  const artists = song.artists.map(normalizeSearchText);
-  return VERSIONS.filter(
-    ({ anywhere, notes: noteWords, artist }) =>
-      anywhere.some((phrase) => hasPhrase(title, phrase)) ||
-      noteWords.some((phrase) => hasPhrase(notes, phrase)) ||
-      (artist &&
-        artists.some((name) =>
-          [...anywhere, ...noteWords].some((phrase) => hasPhrase(name, phrase)),
-        )),
-  ).map(({ version }) => version);
-};
-
-/** Whether [song] is an original track: its title and artists mark no version. */
-export const isOriginalTrack = (song: VersionedSong): boolean => songVersionsOf(song).length === 0;
 
 type Phrases = readonly { readonly words: readonly string[]; readonly version: SongVersion }[];
 
@@ -116,36 +123,68 @@ const phrasesOf = (pick: (words: VersionWords) => readonly string[]): Phrases =>
     .sort((a, b) => b.words.length - a.words.length);
 
 /** Every word phrase that asks for a version in a query, longest first, with its version. */
-const QUERY_PHRASES = phrasesOf(({ anywhere, notes }) => [...anywhere, ...notes]);
+const QUERY_PHRASES = phrasesOf(({ anywhere, trailing, notes }) => [
+  ...anywhere,
+  ...trailing,
+  ...notes,
+]);
 
-/** The phrases that mark a version wherever a title has them ("Skyfall slowed"). */
-const TITLE_PHRASES = phrasesOf(({ anywhere }) => anywhere);
+/** The phrases that mark a version at the end of a main title ("Skyfall slowed"). */
+const TRAILING_PHRASES = phrasesOf(({ trailing }) => trailing);
 
-/** [words] without [phrases] and, for a query, filler; and the versions the phrases name. */
-const stripPhrases = (
-  words: readonly string[],
-  phrases: Phrases,
-  filler: ReadonlySet<string>,
-): { readonly rest: string[]; readonly versions: ReadonlySet<SongVersion> } => {
-  const rest: string[] = [];
+/**
+ * Normalized main title [title] without the version words that end it after other words, and the
+ * versions they mark ("skyfall slowed reverb" is "skyfall", slowed and reverb). A title that is
+ * only version words keeps them and marks nothing ("karaoke").
+ */
+const withoutTrailingVersions = (
+  title: string,
+): { readonly name: string; readonly versions: ReadonlySet<SongVersion> } => {
+  const words = title.split(" ").filter(Boolean);
   const versions = new Set<SongVersion>();
-  for (let at = 0; at < words.length;) {
-    const phrase = phrases.find((each) =>
-      each.words.every((word, offset) => words[at + offset] === word),
+  let end = words.length;
+  while (end > 0) {
+    const phrase = TRAILING_PHRASES.find(
+      ({ words: phraseWords }) =>
+        phraseWords.length <= end &&
+        phraseWords.every((word, at) => words[end - phraseWords.length + at] === word),
     );
     if (phrase !== undefined) {
       versions.add(phrase.version);
-      at += phrase.words.length;
-    } else {
-      const word = words[at]!;
-      if (!filler.has(word)) rest.push(word);
-      at++;
-    }
+      end -= phrase.words.length;
+    } else if (versions.size > 0 && JOINERS.has(words[end - 1]!)) end--;
+    else break;
   }
-  return { rest, versions };
+  if (end === 0) return { name: words.join(" "), versions: new Set() };
+  return { name: words.slice(0, end).join(" "), versions };
 };
 
-const NO_FILLER: ReadonlySet<string> = new Set();
+/**
+ * The versions [song]'s title notes and artists mark it as, in a fixed order; empty for an
+ * original track ("Skyfall (Official Lyric Video)" is a lyric video, "Skyfall" by "Sing King
+ * Karaoke" karaoke, "Skyfall - Remastered" the original). Version words that are the title itself
+ * or start it ("Karaoke", "Remix to Ignition"), or part of an artist's name other than karaoke and
+ * nightcore ("Lyrics Born", "The Cover Girls"), mark nothing.
+ */
+export const songVersionsOf = (song: VersionedSong): SongVersion[] => {
+  const title = normalizeSearchText(song.title);
+  const notes = notesOf(song.title);
+  const ending = withoutTrailingVersions(mainTitleOf(song.title)).versions;
+  const artists = song.artists.map(normalizeSearchText);
+  return VERSIONS.filter(
+    ({ version, anywhere, trailing, notes: noteWords, artist }) =>
+      anywhere.some((phrase) => hasPhrase(title, phrase)) ||
+      [...trailing, ...noteWords].some((phrase) => hasPhrase(notes, phrase)) ||
+      ending.has(version) ||
+      (artist &&
+        artists.some((name) =>
+          [...anywhere, ...trailing].some((phrase) => hasPhrase(name, phrase)),
+        )),
+  ).map(({ version }) => version);
+};
+
+/** Whether [song] is an original track: its title and artists mark no version. */
+export const isOriginalTrack = (song: VersionedSong): boolean => songVersionsOf(song).length === 0;
 
 /**
  * [words] without the version phrases and filler words in them, and the versions those phrases
@@ -153,24 +192,55 @@ const NO_FILLER: ReadonlySet<string> = new Set();
  */
 export const withoutVersionWords = (
   words: readonly string[],
-): { readonly rest: string[]; readonly versions: ReadonlySet<SongVersion> } =>
-  stripPhrases(words, QUERY_PHRASES, FILLER);
-
-/**
- * The versions [query] asks [song] to be ("skyfall slowed" asks slowed): its version words that
- * aren't words of the song's own title ("live and let die" asks nothing of "Live and Let Die").
- */
-export const askedVersions = (query: string, song: VersionedSong): ReadonlySet<SongVersion> => {
-  const own = stripPhrases(
-    normalizeSearchText(titleName(song.title)).split(" "),
-    TITLE_PHRASES,
-    NO_FILLER,
-  ).rest.join(" ");
-  const words = normalizeSearchText(query).split(" ").filter(Boolean);
-  const { versions } = withoutVersionWords(words.filter((word) => !hasPhrase(own, word)));
-  return versions;
+): { readonly rest: string[]; readonly versions: ReadonlySet<SongVersion> } => {
+  const rest: string[] = [];
+  const versions = new Set<SongVersion>();
+  for (let at = 0; at < words.length;) {
+    const phrase = QUERY_PHRASES.find((each) =>
+      each.words.every((word, offset) => words[at + offset] === word),
+    );
+    if (phrase !== undefined) {
+      versions.add(phrase.version);
+      at += phrase.words.length;
+    } else {
+      const word = words[at]!;
+      if (!FILLER.has(word)) rest.push(word);
+      at++;
+    }
+  }
+  return { rest, versions };
 };
 
+const LEADING_ARTICLE = /^(?:the|a|an) (?=\S)/;
+
+/**
+ * [words] without the longest run of them that is [song]'s own title, without its notes and the
+ * version words ending it (maybe without a leading article or its spaces); all of [words] when
+ * none is.
+ */
+const withoutOwnTitle = (words: readonly string[], song: VersionedSong): readonly string[] => {
+  const name = withoutTrailingVersions(normalizeSearchText(titleName(song.title))).name;
+  if (name === "") return words;
+  const spellings = new Set([name, name.replace(LEADING_ARTICLE, ""), name.replaceAll(" ", "")]);
+  let best: { start: number; end: number } | null = null;
+  for (let start = 0; start < words.length; start++) {
+    for (let end = start + 1; end <= words.length; end++) {
+      if (!spellings.has(words.slice(start, end).join(" "))) continue;
+      if (best === null || end - start > best.end - best.start) best = { start, end };
+    }
+  }
+  return best === null ? words : [...words.slice(0, best.start), ...words.slice(best.end)];
+};
+
+/**
+ * The versions [query] asks [song] to be ("skyfall slowed" asks slowed): the version words of the
+ * query once the song's own title is taken out of it as a whole ("live and let die" asks nothing of
+ * "Live and Let Die"; "live forever live" asks live of "Live Forever").
+ */
+export const askedVersions = (query: string, song: VersionedSong): ReadonlySet<SongVersion> => {
+  const words = normalizeSearchText(query).split(" ").filter(Boolean);
+  return withoutVersionWords(withoutOwnTitle(words, song)).versions;
+};
 /**
  * Whether [song] is what [query] asks for: the original track when the query asks for no version,
  * else a song marked with every version it asks for ("skyfall slowed" wants a slowed one).
