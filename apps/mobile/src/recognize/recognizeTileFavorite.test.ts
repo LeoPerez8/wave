@@ -32,7 +32,7 @@ const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 /** Android's half: taps on the notification's star waiting in native, and what JS answers. */
 const fakeNative = () => {
-  const taps: { tap: number; match: string; on: boolean }[] = [];
+  const taps: { tap: number; match: string; on: boolean; play?: boolean }[] = [];
   let next = 0;
   let requested: (() => void) | null = null;
   const native = {
@@ -55,6 +55,11 @@ const fakeNative = () => {
     },
     /** A tap made before JS was running. */
     waiting: (match: string, on: boolean) => void taps.push({ tap: ++next, match, on }),
+    /** A tap on the Play button reaches JS; [running] false: made before JS was running. */
+    play: (match: string, running = true) => {
+      taps.push({ tap: ++next, match, on: true, play: true });
+      if (running) requested?.();
+    },
   } satisfies RecognizeTileFavoriteNative & Record<string, unknown>;
   return native;
 };
@@ -62,10 +67,12 @@ const fakeNative = () => {
 const setup = (
   options: {
     star?: (result: RecognizeResult, on: boolean) => Promise<void>;
+    play?: (result: RecognizeResult) => Promise<void>;
     favorite?: (result: RecognizeResult) => Promise<RecognizeTileFavorite | null>;
   } = {},
 ) => {
   const stars: { result: RecognizeResult; on: boolean }[] = [];
+  const played: RecognizeResult[] = [];
   const read: RecognizeMatch[] = [];
   const logs: { level: string; line: string }[] = [];
   let starred = false;
@@ -80,13 +87,14 @@ const setup = (
         stars.push({ result, on });
         starred = on;
       }),
+    play: options.play ?? (async (result: RecognizeResult) => void played.push(result)),
     favorite:
       options.favorite ??
       (async () =>
         starred ? { label: "Remove from Favorites", on: false } : { label: "Favorite", on: true }),
     log: (level: "warn" | "info", line: string) => void logs.push({ level, line }),
   };
-  return { deps, stars, read, logs };
+  return { deps, stars, played, read, logs };
 };
 
 test("Favorite on the notification stars the kept match's song, and the button turns to Remove", async () => {
@@ -181,4 +189,39 @@ test("each answer names its own tap, so native lets go of that tap alone", async
   native.tap(KEPT, false);
   await settle();
   assert.deepEqual(native.answered, [1, 2]);
+});
+
+test("Play on the notification plays the kept match's song, stars nothing, and leaves the buttons", async () => {
+  const world = setup();
+  const native = fakeNative();
+  followRecognizeTileFavorites(native, world.deps);
+  native.play(KEPT);
+  await settle();
+  assert.deepEqual(world.played, [RESULT]);
+  assert.deepEqual(world.stars, []);
+  assert.deepEqual(native.done, [{ match: KEPT, favorite: null }]);
+});
+
+test("a Play tap made before JS was running plays once JS follows the notification", async () => {
+  const world = setup();
+  const native = fakeNative();
+  native.play(KEPT, false);
+  followRecognizeTileFavorites(native, world.deps);
+  await settle();
+  assert.deepEqual(world.played, [RESULT]);
+  assert.deepEqual(native.answered, [1]);
+});
+
+test("a Play that fails warns without the song, and its tap is still answered", async () => {
+  const world = setup({ play: () => Promise.reject(new Error(`No file: ${SONG.title}`)) });
+  const native = fakeNative();
+  followRecognizeTileFavorites(native, world.deps);
+  native.play(KEPT);
+  await settle();
+  assert.deepEqual(native.done, [{ match: KEPT, favorite: null }]);
+  assert.deepEqual(
+    world.logs.map(({ level }) => level),
+    ["warn"],
+  );
+  assert.equal(world.logs[0]!.line.includes(SONG.title), false);
 });

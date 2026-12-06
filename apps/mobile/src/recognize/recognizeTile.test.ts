@@ -57,8 +57,12 @@ const fakeTile = () => {
     finished: () => void tile.calls.push("finished"),
     notify: (notice) => void tile.calls.push(`notify ${notice.kind} ${notice.title}`),
     resolved: [] as { match: string; favorite: RecognizeTileFavorite | null }[],
-    matchResolved: (match: string, favorite: RecognizeTileFavorite | null) =>
-      void tile.resolved.push({ match, favorite }),
+    /** The Play button each resolved match's update carried. */
+    plays: [] as (string | null)[],
+    matchResolved: (match: string, favorite: RecognizeTileFavorite | null, play: string | null) => {
+      tile.resolved.push({ match, favorite });
+      tile.plays.push(play);
+    },
     /** A tap reaches JS, which is already running. */
     tap: (id: number, microphone = false) => {
       taps.push({ tap: id, microphone });
@@ -76,6 +80,7 @@ const setup = (
   options: {
     resolve?: () => Promise<RecognizeResolution>;
     favorite?: (result: RecognizeResult) => Promise<RecognizeTileFavorite | null>;
+    play?: (result: RecognizeResult) => string | null;
     library?: () => Promise<readonly RecognizeTrack[]>;
     otherPlaying?: boolean;
     offline?: boolean;
@@ -143,6 +148,7 @@ const setup = (
       logs.push(line);
     },
     favorite: options.favorite ?? (async () => null),
+    play: options.play ?? (() => null),
     library: options.library ?? (async () => []),
   };
   return {
@@ -359,6 +365,39 @@ test("a star that can't be read leaves the button out and lets the tile go", asy
     [null],
   );
   assert.equal(tile.calls.at(-1), "finished");
+});
+
+test("Play joins the notification in the star's update, for a song the card can play", async () => {
+  const asked: RecognizeResult[] = [];
+  const world = setup({
+    favorite: async () => ({ label: "Favorite", on: true }),
+    play: (result) => {
+      asked.push(result);
+      return "Play";
+    },
+  });
+  const tile = fakeTile();
+  followRecognizeTile(tile, world.deps, recognizeTileNotice);
+  await matched(world, tile, 1);
+  await settle();
+  assert.deepEqual(asked, [resolved().result]);
+  assert.deepEqual(tile.plays, ["Play"]);
+  assert.deepEqual(
+    tile.resolved.map(({ favorite }) => favorite),
+    [{ label: "Favorite", on: true }],
+  );
+});
+
+test("a star that can't be read keeps Play", async () => {
+  const world = setup({
+    favorite: () => Promise.reject(new Error("closed")),
+    play: () => "Play",
+  });
+  const tile = fakeTile();
+  followRecognizeTile(tile, world.deps, recognizeTileNotice);
+  await matched(world, tile, 1);
+  await settle();
+  assert.deepEqual(tile.plays, ["Play"]);
 });
 
 test("the tile lets go only after the star is read", async () => {

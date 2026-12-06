@@ -18,7 +18,7 @@ type WaveRecognizeEvents = {
   onRecognizeTileRequested: () => void;
   /** The tile or its notification cancelled tap [tap]'s session. */
   onRecognizeTileCancelled: (event: { tap: number }) => void;
-  /** A tap on the match notification's star is waiting for `takeTileFavorite`. */
+  /** A tap on the match notification's star or Play is waiting for `takeTileFavorite`. */
   onRecognizeTileFavorite: () => void;
 };
 
@@ -41,7 +41,15 @@ declare class WaveRecognizeModule extends NativeModule<WaveRecognizeEvents> {
   notifyTileMatch(title: string, text: string, coverUrl: string | null, match: string | null): void;
   /** [favoriteLabel]: the star button, null for none; [favoriteOn]: the star its tap asks for. */
   tileMatchResolved(match: string, favoriteLabel: string | null, favoriteOn: boolean): void;
-  takeTileFavorite(): { tap: number; match: string; on: boolean } | null;
+  /** `tileMatchResolved` with the Play button ([playLabel], null for none); null in an APK from before it. */
+  tileMatchButtons?(
+    match: string,
+    favoriteLabel: string | null,
+    favoriteOn: boolean,
+    playLabel: string | null,
+  ): void;
+  /** [play]: a tap on Play rather than the star; absent in an APK from before it. */
+  takeTileFavorite(): { tap: number; match: string; on: boolean; play?: boolean } | null;
   /** Tap [tap] is answered; [label] null leaves the button as it is. */
   tileFavoriteDone(tap: number, match: string, label: string | null, on: boolean): void;
   /** [microphone]: the action is Use Microphone rather than Try Again. */
@@ -87,7 +95,7 @@ export const recognizeNative: RecognizeNative | null =
         },
       };
 
-/** The match notification's star button; null in an APK from before it. */
+/** The match notification's star and Play buttons; null in an APK from before the star. */
 export const recognizeTileFavorites: RecognizeTileFavoriteNative | null =
   WaveRecognize === null || typeof WaveRecognize.takeTileFavorite !== "function"
     ? null
@@ -125,8 +133,18 @@ export const recognizeTile: (RecognizeTileNative & { readonly capture: Recognize
         },
         listeningEnded: (tap) => WaveRecognize.tileListeningEnded(tap),
         finished: () => WaveRecognize.tileFinished(),
-        matchResolved: (match, favorite) => {
-          // An older APK only knows the save update: its notification keeps the match as heard.
+        matchResolved: (match, favorite, play) => {
+          if (typeof WaveRecognize.tileMatchButtons === "function") {
+            WaveRecognize.tileMatchButtons(
+              match,
+              favorite?.label ?? null,
+              favorite?.on ?? true,
+              play,
+            );
+            return;
+          }
+          // An older APK has no Play button, and one older still only knows the save update:
+          // its notification keeps the match as heard.
           if (typeof WaveRecognize.tileMatchResolved !== "function") return;
           WaveRecognize.tileMatchResolved(match, favorite?.label ?? null, favorite?.on ?? true);
         },
