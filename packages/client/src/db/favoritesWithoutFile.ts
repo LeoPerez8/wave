@@ -9,6 +9,7 @@
  * Kept free of Expo for the store tests.
  */
 import {
+  parseTrackId,
   readPlaylistEntrySong,
   settleFavoritesWithoutFile as settle,
   writePlaylistEntrySong,
@@ -139,6 +140,11 @@ export const selectFavoriteWithoutFile = (
  * songs, with the same star date, and leaves each settled favorite as a
  * tombstone, in [db]'s transaction. A song starred already keeps its star.
  * Returns the tracks that hold the moved stars.
+ *
+ * A tombstone under a recording key stays on this phone: the account keeps a
+ * Library favorite and a favorite without a file of one song under the same
+ * key, so sending it would unstar the file other phones have starred, when
+ * the song came in under another key (a download tagged as another release).
  */
 export const settleFavoritesWithoutFile = (
   db: LibraryDatabase,
@@ -158,5 +164,12 @@ export const settleFavoritesWithoutFile = (
     byDate.set(addedAt, [...(byDate.get(addedAt) ?? []), trackId]);
   for (const [addedAt, trackIds] of byDate) setFavorites(db, trackIds, true, now, addedAt);
   removeFavoritesWithoutFile(db, settled, now);
+  const keys = settled.filter((id) => parseTrackId(id)?.kind !== "yt");
+  for (let start = 0; start < keys.length; start += BATCH) {
+    db.update(t)
+      .set({ pushed: true })
+      .where(and(inArray(t.favoriteId, keys.slice(start, start + BATCH)), eq(t.deleted, true)))
+      .run();
+  }
   return star.map(({ trackId }) => trackId);
 };
