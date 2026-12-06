@@ -258,6 +258,15 @@ describe("GET /v1/looks with a session", () => {
     assert.equal(signedOut.headers.get("cache-control"), "public, max-age=60");
   });
 
+  test("the public answer varies by Authorization, so a cache never hands it to a session", async () => {
+    const service = await harness();
+    const ana = await service.signIn(ANA);
+    const signedOut = await service.request("GET", "/v1/looks");
+    assert.equal(signedOut.headers.get("vary"), "authorization");
+    const signedIn = await service.request("GET", "/v1/looks", { session: ana });
+    assert.equal(signedIn.headers.get("vary"), "authorization");
+  });
+
   test("a session that isn't one is refused, not listed as signed out", async () => {
     const service = await harness();
     const response = await service.request("GET", "/v1/looks", {

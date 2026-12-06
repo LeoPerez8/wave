@@ -1,5 +1,12 @@
 import IconWorldUpload from "@tabler/icons-react-native/IconWorldUpload";
-import { ICON, type LookPublishOffer, type LookRow, type WaveAccount } from "@wave/core";
+import {
+  ICON,
+  lookAuthor,
+  lookAuthorLine,
+  type LookPublishOffer,
+  type LookRow,
+  type WaveAccount,
+} from "@wave/core";
 import { View } from "react-native";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
@@ -35,7 +42,7 @@ export const askPublish = (request: PublishRequest): Promise<boolean> =>
 
 /**
  * The Publish sheet: its heading; the card as others will see it (the mini screen, the name, the
- * account's Google photo and name) beside the note that anyone using Wave can find and apply it,
+ * account's Google photo and name, as the gallery lists it) beside the note that anyone using Wave can find and apply it,
  * and how many are published; then Cancel and Publish.
  */
 export function PublishSheet({
@@ -46,7 +53,9 @@ export function PublishSheet({
   finish: (publish: boolean) => void;
 }) {
   const { strings } = useLocalisation();
-  const author = account.name ?? account.email;
+  // As the gallery will list it: the name and photo, never the email.
+  const author = lookAuthor(account);
+  const line = lookAuthorLine(author);
   return (
     <>
       <CatalogLine>{offer.heading}</CatalogLine>
@@ -61,9 +70,9 @@ export function PublishSheet({
             {look.name}
           </Text>
           <View className="mt-0.5 flex-row items-center" style={{ gap: CELL / 2 }}>
-            <AccountPhoto name={author} photoUrl={account.photoUrl} size={CELL * 2} />
+            <AccountPhoto name={line} photoUrl={author.photoUrl} size={CELL * 2} />
             <Text variant="caption" tone="secondary" numberOfLines={1} className="flex-1">
-              {author}
+              {line}
             </Text>
           </View>
         </View>

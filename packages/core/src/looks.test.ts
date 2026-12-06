@@ -23,6 +23,8 @@ import {
   lookPublishOffer,
   yourLookMenu,
   communityLookMenu,
+  lookAuthor,
+  lookAuthorLine,
   lookCopy,
   renamedLooks,
   restoredLooks,
@@ -779,5 +781,20 @@ describe("renaming and deleting a Look", () => {
     // Past the end, at the end; already back, unchanged.
     assert.deepEqual(restoredLooks(deleted, rows[1]!, 9).at(-1), rows[1]);
     assert.equal(restoredLooks(rows, rows[1]!, 1), rows);
+  });
+});
+
+describe("a Look's author as the gallery shows it", () => {
+  test("the Publish card draws the account as the gallery will: its name and photo, never its email", () => {
+    const named = { email: "ana@example.com", name: "Ana", photoUrl: "https://photo/ana" };
+    assert.deepEqual(lookAuthor(named), { name: "Ana", photoUrl: "https://photo/ana" });
+    assert.equal(lookAuthorLine(lookAuthor(named)), "Ana");
+  });
+
+  test("a nameless account shows no name, as a nameless author's card in Community Looks does", () => {
+    const nameless = { email: "ana@example.com", name: null, photoUrl: null };
+    assert.deepEqual(lookAuthor(nameless), { name: null, photoUrl: null });
+    assert.equal(lookAuthorLine(lookAuthor(nameless)), "");
+    assert.equal(lookAuthorLine({ name: null, photoUrl: "https://photo/x" }), "");
   });
 });
