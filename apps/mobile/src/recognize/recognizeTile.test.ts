@@ -771,6 +771,24 @@ test("a cancelled or unknown session opens no card", async () => {
   await settle();
   tile.cancel(1);
   await settle();
+  assert.equal(following.opens(1), false);
+  assert.equal(following.opens(7), false);
   assert.equal(following.follow(1, fakeCard()).kind, "none");
   assert.equal(following.follow(7, fakeCard()).kind, "none");
+});
+
+test("a session still listening, or one that ended, opens the card", async () => {
+  const world = setup();
+  const tile = fakeTile();
+  const following = followRecognizeTile(tile, world.deps, recognizeTileNotice);
+  tile.tap(1);
+  await settle();
+  assert.equal(following.opens(1), true);
+  await world.hear(4);
+  await world.answer({ kind: "noMatch" });
+  await world.hear(8);
+  await world.answer({ kind: "noMatch" });
+  world.tick(80);
+  await settle();
+  assert.equal(following.opens(1), true);
 });

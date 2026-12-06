@@ -47,6 +47,8 @@ export type RecognizeOpening<S extends YtSong = YtSong> =
 export const createRecognizeEntry = <S extends YtSong = YtSong>(deps: {
   readonly foreground: () => boolean;
   readonly cancelTile: () => void;
+  /** Whether the tile session a Listening notification's tap names would open a card. */
+  readonly sessionOpens?: (tap: number) => boolean;
   readonly show: (source: RecognizeOpening<S>, closed: () => void) => void | (() => void);
 }) => {
   let cardOpen = false;
@@ -62,11 +64,12 @@ export const createRecognizeEntry = <S extends YtSong = YtSong>(deps: {
       foreground: deps.foreground(),
       cardOpen,
       cardFollowsSession: pending?.kind === "session" && pending.tap === followed,
+      sessionGone: pending?.kind === "session" && deps.sessionOpens?.(pending.tap) === false,
     });
     if (action === "wait") return;
     const source = pending!;
     pending = null;
-    if (action === "keep") return;
+    if (action === "keep" || action === "drop") return;
     if (source.kind === "capture") deps.cancelTile();
     const current = ++generation;
     if (typeof dismiss === "function") dismiss();

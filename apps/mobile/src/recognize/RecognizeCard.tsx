@@ -63,6 +63,7 @@ import {
 } from "./recognizedStar";
 import {
   cancelRecognizeTile,
+  recognizeTileSessionOpens,
   followRecognizeTileSession,
   trackCardSession,
   recognizeTileResult,
@@ -109,6 +110,8 @@ export const recognizeAvailable = recognizeNative !== null;
 const entry = createRecognizeEntry<NativeYtSong>({
   foreground: () => AppState.currentState === "active",
   cancelTile: cancelRecognizeTile,
+  // A cancelled or forgotten session opens no card, rather than one that closes at once.
+  sessionOpens: recognizeTileSessionOpens,
   show: (opening, closed) => {
     const match = opening.kind === "match" ? opening.match : null;
     const tileTap = opening.kind === "session" ? opening.tap : null;
