@@ -70,7 +70,7 @@ import { ToastHost } from "./ToastHost";
 import { useEnterAndLeave } from "./useEnterAndLeave";
 
 /** Inner padding of a dialog card; content lays out inside it. */
-export const OVERLAY_PADDING = { horizontal: CELL * 3, vertical: CELL * 2 } as const;
+const OVERLAY_PADDING = { horizontal: CELL * 3, vertical: CELL * 2 } as const;
 
 /** Cards never grow wider than this (landscape, tablets). */
 const MAX_WIDTH = CELL * 56;
@@ -197,7 +197,7 @@ const EASE = Easing.out(Easing.exp);
  * The name a card's render goes by in Wave's log (#1641): a JS block spent rendering a menu says
  * "by rendering OverlayCard", and perf profiler builds count its commits under it.
  */
-export const CARD_RENDER_COST = "OverlayCard";
+const CARD_RENDER_COST = "OverlayCard";
 
 type Size = { readonly width: number; readonly height: number };
 const sameSize = (known: Size | null, next: Size): boolean =>

@@ -159,7 +159,7 @@ export const syncedLooks: SyncLooks = {
 };
 
 /** The saved Looks, in the order saved; re-renders when one is saved or deleted. */
-export const useLooks = rows.useValue;
+const useLooks = rows.useValue;
 
 /** The id of the Look last applied or saved on this phone, which the check and Update follow. */
 const applied = persistedSetting<string | null>({
@@ -438,6 +438,7 @@ const remember = (look: LookRow): void => {
 };
 
 /** The Look being previewed now, or null. */
+// fallow-ignore-next-line unused-export
 export const previewedLook = (): LookRow | null => preview.get()?.look ?? null;
 
 /** The preview now (the Look, its author, where it started), or null. */

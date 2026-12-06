@@ -56,7 +56,7 @@ export const askLookName = (request: LookNameRequest): Promise<LookNameAnswer | 
  * "Up to 40 characters" (or why the name can't be saved); then Publish Too when offered, and
  * Cancel and Save.
  */
-export function LookNameSheet({
+function LookNameSheet({
   request,
   finish,
 }: {

@@ -260,7 +260,7 @@ const saveNewFlow = async (): Promise<void> => {
  * Save as New and Update <name>, then Undo Changes; for a published one, that Update changes
  * it in Community Looks too.
  */
-export function ChangedNotice({ notice }: { notice: LookChangedNotice }) {
+function ChangedNotice({ notice }: { notice: LookChangedNotice }) {
   const { strings } = useLocalisation();
   const highlight = useThemeColor("highlight");
   const { look } = notice;

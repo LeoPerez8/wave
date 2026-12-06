@@ -45,7 +45,7 @@ export const askPublish = (request: PublishRequest): Promise<boolean> =>
  * account's Google photo and name, as the gallery lists it) beside the note that anyone using Wave can find and apply it,
  * and how many are published; then Cancel and Publish.
  */
-export function PublishSheet({
+function PublishSheet({
   request: { look, offer, account },
   finish,
 }: {

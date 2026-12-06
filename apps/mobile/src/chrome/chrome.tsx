@@ -57,7 +57,7 @@ export function ChromeProvider({ tabBar, children }: { tabBar: boolean; children
 }
 
 /** Whether a track is loaded, so the mini player is showing. Ignores position ticks. */
-export const useHasNowPlaying = (): boolean =>
+const useHasNowPlaying = (): boolean =>
   useSyncExternalStore(playbackState.subscribe, () => playbackState.get().item !== null);
 
 /** Distance from the bottom of the screen to the top of the tab bar, or to the inset without one. */

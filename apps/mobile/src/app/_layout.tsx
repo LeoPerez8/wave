@@ -183,53 +183,34 @@ export default function RootLayout() {
   }, [granted]);
 
   const genreLookups = useLyricsAndGenreLookupsEnabled();
+  // While "Fix songs online" is on: streamed songs' genres; mood lookups, which send candidate
+  // titles and artists to Deezer and ReccoBeats; and Library songs' mood features, by their
+  // file's ISRC tag. Each starts after the first screen settles, in this order.
   useEffect(() => {
     if (!granted || !genreLookups) return;
     let disposed = false;
-    let stop: (() => void) | undefined;
-    const cancel = afterFirstSettled("streamedGenres", () => {
-      void import("@/library/streamedGenres").then(({ startStreamedGenres }) => {
-        if (!disposed) stop = startStreamedGenres();
+    const stops: (() => void)[] = [];
+    const lookup = (name: string, load: () => Promise<() => () => void>) =>
+      afterFirstSettled(name, () => {
+        void load().then((start) => {
+          if (!disposed) stops.push(start());
+        });
       });
-    });
+    const cancels = [
+      lookup("streamedGenres", () =>
+        import("@/library/streamedGenres").then((module) => module.startStreamedGenres),
+      ),
+      lookup("djMoodFeatures", () =>
+        import("@/dj/djMoodLookup").then((module) => module.startDjMoodLookup),
+      ),
+      lookup("djLibraryMoodFeatures", () =>
+        import("@/dj/djLibraryMoodLookup").then((module) => module.startDjLibraryMoodLookup),
+      ),
+    ];
     return () => {
       disposed = true;
-      cancel();
-      stop?.();
-    };
-  }, [granted, genreLookups]);
-
-  // Mood lookups send candidate titles and artists to Deezer and ReccoBeats: "Fix songs online".
-  useEffect(() => {
-    if (!granted || !genreLookups) return;
-    let disposed = false;
-    let stop: (() => void) | undefined;
-    const cancel = afterFirstSettled("djMoodFeatures", () => {
-      void import("@/dj/djMoodLookup").then(({ startDjMoodLookup }) => {
-        if (!disposed) stop = startDjMoodLookup();
-      });
-    });
-    return () => {
-      disposed = true;
-      cancel();
-      stop?.();
-    };
-  }, [granted, genreLookups]);
-
-  // Library songs' mood features, by their file's ISRC tag, while Fix songs online is on.
-  useEffect(() => {
-    if (!granted || !genreLookups) return;
-    let disposed = false;
-    let stop: (() => void) | undefined;
-    const cancel = afterFirstSettled("djLibraryMoodFeatures", () => {
-      void import("@/dj/djLibraryMoodLookup").then(({ startDjLibraryMoodLookup }) => {
-        if (!disposed) stop = startDjLibraryMoodLookup();
-      });
-    });
-    return () => {
-      disposed = true;
-      cancel();
-      stop?.();
+      for (const cancel of cancels) cancel();
+      for (const stop of stops) stop();
     };
   }, [granted, genreLookups]);
 

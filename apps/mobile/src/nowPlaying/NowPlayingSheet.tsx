@@ -105,7 +105,7 @@ import {
 } from "./playingSong";
 
 /** What fills the player's space above the controls. The Queue and Related are screens of their own. */
-export type NowPlayingView = "player" | "lyrics";
+type NowPlayingView = "player" | "lyrics";
 
 type Item = NonNullable<PlaybackState["item"]>;
 
