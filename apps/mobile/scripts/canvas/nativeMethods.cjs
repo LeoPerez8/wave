@@ -10,32 +10,39 @@ const files = [
     .map((file) => `src/native/${file}`),
   "src/glass/waveGlass.ts",
 ];
-const sync = [];
-for (const file of files) {
-  const tree = ts.createSourceFile(
-    file,
-    readFileSync(path.join(root, file), "utf8"),
-    ts.ScriptTarget.Latest,
-    true,
-  );
-  for (const node of tree.statements) {
-    if (
-      !ts.isClassDeclaration(node) ||
-      !node.name ||
-      !node.name.text.startsWith("Wave") ||
-      !node.modifiers?.some((m) => m.kind === ts.SyntaxKind.DeclareKeyword)
-    )
-      continue;
-    const moduleName = node.name.text.replace(/Module$/, "");
-    for (const method of node.members) {
-      if (!ts.isMethodDeclaration(method) || !method.type || !ts.isIdentifier(method.name))
+const syncMethods = () => {
+  const sync = [];
+  for (const file of files) {
+    const tree = ts.createSourceFile(
+      file,
+      readFileSync(path.join(root, file), "utf8"),
+      ts.ScriptTarget.Latest,
+      true,
+    );
+    for (const node of tree.statements) {
+      if (
+        !ts.isClassDeclaration(node) ||
+        !node.name ||
+        !node.name.text.startsWith("Wave") ||
+        !node.modifiers?.some((m) => m.kind === ts.SyntaxKind.DeclareKeyword)
+      )
         continue;
-      if (!method.type.getText(tree).startsWith("Promise<"))
-        sync.push(`${moduleName}.${method.name.text}`);
+      const moduleName = node.name.text.replace(/Module$/, "");
+      for (const method of node.members) {
+        if (!ts.isMethodDeclaration(method) || !method.type || !ts.isIdentifier(method.name))
+          continue;
+        if (!method.type.getText(tree).startsWith("Promise<"))
+          sync.push(`${moduleName}.${method.name.text}`);
+      }
     }
   }
-}
-writeFileSync(
-  path.join(root, "src/canvas/syncMethods.json"),
-  JSON.stringify(sync.sort(), null, 2) + "\n",
-);
+  return sync.sort();
+};
+
+module.exports = { syncMethods };
+
+if (require.main === module)
+  writeFileSync(
+    path.join(root, "src/canvas/syncMethods.json"),
+    JSON.stringify(syncMethods(), null, 2) + "\n",
+  );
