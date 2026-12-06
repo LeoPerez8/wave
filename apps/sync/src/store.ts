@@ -177,11 +177,14 @@ const upsert = (
   };
 };
 
-/** How many of [accountId]'s rows [table] retains, deletion records included. */
+/**
+ * How many of [accountId]'s rows [table] retains, deletion records included: the count the
+ * database keeps (migration 0024_row_counts), one row read instead of the account's table.
+ */
 const retainedRowCount = async (tx: Transaction, table: SyncTable, accountId: string) => {
   const result = await tx.execute({
-    sql: `SELECT count(*) AS n FROM ${table.sqlName} WHERE account_id = ?`,
-    args: [accountId],
+    sql: "SELECT n FROM row_counts WHERE account_id = ? AND table_name = ?",
+    args: [accountId, table.sqlName],
   });
   return Number(result.rows[0]?.n ?? 0);
 };
@@ -821,12 +824,22 @@ const moveCollaborativePlaylist = async (
             WHERE playlist_entries.account_id = ? AND playlist_entries.id = ranked.id`,
       args: [first + playlists, from, playlistId, from],
     },
+    // The rows [to] held under the same ids give way, deleted so `row_counts` counts it.
     {
-      sql: "UPDATE OR REPLACE playlists SET account_id = ? WHERE account_id = ? AND id = ?",
+      sql: "DELETE FROM playlists WHERE account_id = ? AND id = ?",
+      args: [to, playlistId],
+    },
+    {
+      sql: `DELETE FROM playlist_entries WHERE account_id = ? AND id IN
+            (SELECT id FROM playlist_entries WHERE account_id = ? AND playlist_id = ?)`,
       args: [to, from, playlistId],
     },
     {
-      sql: `UPDATE OR REPLACE playlist_entries SET account_id = ?
+      sql: "UPDATE playlists SET account_id = ? WHERE account_id = ? AND id = ?",
+      args: [to, from, playlistId],
+    },
+    {
+      sql: `UPDATE playlist_entries SET account_id = ?
             WHERE account_id = ? AND playlist_id = ?`,
       args: [to, from, playlistId],
     },
@@ -862,6 +875,7 @@ export const deleteAccount = (db: Client, accountId: string): Promise<void> =>
               WHERE key = (SELECT 'sub:' || google_sub FROM accounts WHERE id = ?)`,
         args: [accountId],
       },
+      { sql: "DELETE FROM row_counts WHERE account_id = ?", args: [accountId] },
       { sql: "DELETE FROM accounts WHERE id = ?", args: [accountId] },
     ]);
   });
