@@ -3493,7 +3493,8 @@ test("Search ranks the Library as the phone does, plays a result alone and keeps
         }),
       );
       const view = await wave.search.library("pink moon");
-      assert.deepEqual([view.top?.kind, view.top?.row.title], ["album", "Pink Moon"]);
+      // The song named as the query comes before the album of that name (#1813).
+      assert.deepEqual([view.top?.kind, view.top?.row.title], ["song", "Pink Moon"]);
       const songs = view.groups.find((group) => group.kind === "song")!;
       assert.equal(songs.items[0]?.title, "Pink Moon", "its title beats an album match");
       await wave.playback.start({ kind: "search", query: "pink moon" }, 1);
