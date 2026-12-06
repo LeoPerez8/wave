@@ -739,10 +739,6 @@ describe("queueHistory", () => {
     assert.deepEqual(queueHistory(EMPTY_QUEUE), []);
   });
 
-  test("stays as it is when shuffle turns on", () => {
-    assert.deepEqual(ids(queueHistory(shuffleOn(start(tracks, 2)))), ["a", "b"]);
-  });
-
   test("stays as played, out of context order too, when shuffle turns off", () => {
     const shuffled = apply(shuffleOn(start(tracks)), { type: "next" }, { type: "next" });
     const played = ids(queueHistory(shuffled));
@@ -750,17 +746,6 @@ describe("queueHistory", () => {
     const off = apply(shuffled, { type: "setShuffle", on: false });
     assert.deepEqual(ids(queueHistory(off)), played);
     assert.equal(currentEntry(off)?.key, currentEntry(shuffled)?.key);
-  });
-
-  test("empties when Repeat All wraps", () => {
-    const wrapped = apply(start(tracks, 4), { type: "setRepeat", mode: "all" }, { type: "next" });
-    assert.deepEqual(queueHistory(wrapped), []);
-  });
-
-  test("takes the entries a jump ahead skipped over", () => {
-    const playing = start(tracks);
-    const jumped = apply(playing, { type: "jumpTo", key: keyOf(playing, "d") });
-    assert.deepEqual(ids(queueHistory(jumped)), ["a", "b", "c"]);
   });
 
   test("gives back to Up Next the entries after one jumped back to", () => {

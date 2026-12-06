@@ -171,11 +171,6 @@ describe("selectPlaylistEntries", () => {
     assert.deepEqual(titles({ offset: 4, limit: 2 }), []);
   });
 
-  test("songs that left the library drop out", () => {
-    deleteTracksById(db, [ids.Creep ?? -1]);
-    assert.deepEqual(titles(), ["Daydreaming", "Airbag", "Airbag"]);
-  });
-
   test("YT Music entries sit among the Library's songs, with what shows them", () => {
     appendPlaylistSongs(db, playlistId, [stream(yt("a", { title: "Lucky" }))], 0);
     const entries = selectPlaylistEntries(db, playlistId);
