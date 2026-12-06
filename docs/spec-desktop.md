@@ -246,11 +246,18 @@ ADR: `docs/adr/0004-kotlin-on-a-bundled-jvm.md`.
   downloads it through Core's `downloadSource`, with Download All and Download Missing Songs on
   album, artist, genre and playlist pages, with how many are missing (an album's in album order
   and under the album, a playlist's in playlist order and under the playlist).
-- A star means downloaded, as on the phone (`docs/spec.md`, A star means downloaded): a missing
-  song with a star downloads on its own under Favorites, when it is starred here, after a sync
-  that brought stars or songs, and as Wave starts. Unstarring it before the file arrives cancels
-  the download only the star asked for. What the stars asked is kept on this computer
-  (`downloads.syncedStars`, `downloads.starAsked`), never synced.
+- Favoriting never downloads, as on the phone (`docs/spec.md`, Favorites without a file). A
+  streamed song starred here becomes a favorite without a file, a missing song's star is the
+  Library's, and neither asks for a download; a star pulled from the account, or there as Wave
+  starts, asks for none either. Favorites lists the Library's starred songs and the favorites
+  without a file together in its sort, a favorite without a file as a playlist's YT Music song:
+  it streams in its place, its menu and the selection act on it, and Remove from Favorites takes
+  it off. Home's Favorites lists the latest of both. A favorite without a file with no video to
+  stream (an unsearched song) isn't listed, as a playlist's isn't. On updating from a Wave whose
+  star asked for a download, the first start cancels each download only a star asked for that
+  still waits or failed (Core's `starOnlyDownloadsToCancel`), lets one downloading or saving
+  finish, and clears `downloads.starAsked` and `downloads.syncedStars` from the desktop's
+  settings.
 - The Downloads page is the phone's (`docs/spec.md`, Downloads): the line counting the songs
   downloading and waiting, the run's panel with the paused line while YouTube limits downloads,
   the waiting songs under their source's header, and the failed section folded until shown,

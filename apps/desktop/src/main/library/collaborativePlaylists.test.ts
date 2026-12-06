@@ -183,7 +183,6 @@ test("a YouTube Music song's Add to Playlist is refused", async () => {
             retry: async () => {},
             status: () => null,
             ytStatus: () => null,
-            unstarred: async () => {},
           } as never,
           queue: async () => {},
           changed: () => {},

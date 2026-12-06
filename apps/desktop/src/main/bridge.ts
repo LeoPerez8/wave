@@ -145,7 +145,10 @@ const validTarget = (value: unknown): value is SongTarget => {
   if (!(keys instanceof Float64Array) && !(Array.isArray(keys) && keys.length <= MAX_TARGET_IDS))
     return false;
   const validId = (id: unknown) =>
-    songId(id) || (scope.kind === "playlist" && typeof id === "number" && songId(-id));
+    songId(id) ||
+    ((scope.kind === "playlist" || scope.kind === "favorites") &&
+      typeof id === "number" &&
+      songId(-id));
   return (all === true || (all === undefined && keys.length > 0)) && keys.every(validId);
 };
 

@@ -1,6 +1,7 @@
 /** Desktop presentation of the phone's Home queries. Rankings and arrangement stay shared. */
 import type { LibraryDatabase } from "@wave/client/db/database";
 import { libraryCounts } from "@wave/client/db/counts";
+import { listFavoriteEntries } from "@wave/client/db/favoritesList";
 import { homeSections, recentlyPlayedAlbumShelf } from "@wave/client/db/playHistory";
 import { playedArtistTotals, playedEntityTotals } from "@wave/client/db/playedEntities";
 import { listeningSums } from "@wave/client/db/playTotals";
@@ -19,10 +20,44 @@ import {
   type HomeView,
   type LocalHomeSectionId,
 } from "../../shared/home.ts";
+import { sql } from "drizzle-orm";
 import { ytRow } from "../../shared/yt.ts";
 import { browseRows, browseSongs } from "./browse.ts";
 
 const page = <T>(items: readonly T[]) => ({ items, offset: 0, total: items.length });
+
+/** How many songs Home's Favorites shows, as the phone's. */
+const FAVORITES_SHOWN = 10;
+
+/**
+ * Home's Favorites: the latest starred, favorites without a file among them as YT Music rows (one
+ * with no video to stream isn't listed, as in Favorites). [library] is the phone's read, the
+ * Library's starred songs alone, used as is when there's no favorite without a file.
+ */
+const favoriteRows = (db: LibraryDatabase, library: readonly { readonly id: number }[]) => {
+  const hasWithoutFile =
+    db.get(sql`SELECT 1 FROM favorites_without_file WHERE deleted=0 LIMIT 1`) !== undefined;
+  if (!hasWithoutFile)
+    return browseSongs(
+      db,
+      library.map((r) => r.id),
+    );
+  const shown = listFavoriteEntries(db)
+    .filter((entry) => entry.source === "library" || entry.source === "stream")
+    .slice(0, FAVORITES_SHOWN);
+  const files = new Map(
+    browseSongs(
+      db,
+      shown.flatMap((entry) => (entry.source === "library" ? [entry.track.id] : [])),
+    ).map((row) => [row.id, row]),
+  );
+  return shown.flatMap((entry): HomeRow[] => {
+    if (entry.source === "stream") return [{ ...ytRow(entry.song), favorite: true }];
+    if (entry.source !== "library") return [];
+    const row = files.get(entry.track.id);
+    return row === undefined ? [] : [row];
+  });
+};
 
 /** A bounded Home read: the same 12-album shelves and 10-song previews as the phone. */
 export const readHome = (db: LibraryDatabase, stored: string | null): Omit<HomeView, "recap"> => {
@@ -77,10 +112,7 @@ export const readHome = (db: LibraryDatabase, stored: string | null): Omit<HomeV
     "most-played": mostPlayed,
     "most-played-albums": ranked("albums", STATS_TOP),
     "most-played-artists": ranked("artists", 5),
-    favorites: browseSongs(
-      db,
-      home.favorites.map((r) => r.id),
-    ),
+    favorites: favoriteRows(db, home.favorites),
   };
   const kinds = {
     "in-your-orbit": "artist",
