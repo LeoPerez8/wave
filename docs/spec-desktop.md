@@ -650,7 +650,9 @@ The prototype was approved on 2026-11-18 after an Impeccable critique; its decis
 - Roll back an update (`app=desktop`) republishes the previous version for the channel with
   downgrade allowed. It checks the release's desktop record and installers, needs no APK, and
   writes only the desktop's files in R2 (`desktop/<channel>/…`), so the phone's update and
-  metadata stay as they are; `app=mobile` leaves the desktop's alone the same way.
+  metadata stay as they are; `app=mobile` leaves the desktop's alone the same way. It goes back
+  only to one of the channel's 5 newest versions: R2 keeps the installers of those alone
+  (`apps/updates/README.md`, What R2 holds).
 - Windows code signing: SignPath Foundation, free for OSI-licensed projects, once the GPL-3.0-only
   licence is in the repo (#1122). The key stays in SignPath's HSM and the Sign the Windows
   release job asks for the signature. Until then `ti` builds are unsigned and Windows warns on each new version.
