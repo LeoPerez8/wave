@@ -3,6 +3,7 @@ import {
   SETTINGS_PAGES,
   canvasDevice,
   chooseCustomInk,
+  communityLookRow,
   lookSnapshot,
   lyricCardColours,
   writeGlassSettings,
@@ -123,6 +124,66 @@ const lookSaveSheet = (publishToo: boolean) => async (): Promise<void> => {
     name: suggestedName(),
     snapshot: currentSnapshot(),
     publishToo,
+  });
+};
+
+/** Your Look's menu (#1838) over the seeded Looks: Night (applied) or Mist (published). */
+const yourLookMenu = (id: "canvas-night" | "canvas-mist") => async (): Promise<void> => {
+  await looksRows("applied")();
+  const { lookMenu } = await import("@/settings/looks");
+  const { openLookMenu } = await import("@/settings/LookMenu");
+  openLookMenu(lookMenu(id, true)!.look, { publishing: true });
+};
+
+/** A community Look's menu (#1838): Peach, by Rafa. */
+const communityMenu = async (): Promise<void> => {
+  await looksRows("applied")();
+  const { openLookMenu } = await import("@/settings/LookMenu");
+  const peach = seededLook("canvas-peach", "Peach", false, "#c0583d", "primary", {
+    blur: 16,
+    refraction: 12,
+    tint: 86,
+    rim: 0,
+  });
+  openLookMenu(
+    communityLookRow({
+      id: peach.id,
+      name: peach.name,
+      snapshot: peach.snapshot,
+      author: { name: "Rafa", photoUrl: null },
+    }),
+    { author: "Rafa" },
+  );
+};
+
+/**
+ * The Publish sheet (#1838) for Amber, signed in as a made-up account: below the limit (Mist the
+ * one published), or at it (twenty more published Looks seeded), where Publish is off.
+ */
+const publishSheet = (atLimit: boolean) => async (): Promise<void> => {
+  await looksRows("applied")();
+  const { lookMenu, publishOffer, syncedLooks } = await import("@/settings/looks");
+  if (atLimit)
+    syncedLooks.apply(
+      Array.from({ length: 19 }, (_, i) => ({
+        ...seededLook(`canvas-published-${i}`, `Look ${i + 1}`, true, "#5b8def", "off", {
+          blur: 24,
+          refraction: 12,
+          tint: 61,
+          rim: 100,
+        }),
+        deleted: false as const,
+        changedAt: 0,
+        phoneId: "canvas",
+      })),
+    );
+  const { askPublish } = await import("@/settings/PublishSheet");
+  const offer = publishOffer("canvas-amber", true);
+  if (offer.kind !== "sheet") throw new Error(`Publish offered ${offer.kind}`);
+  void askPublish({
+    look: lookMenu("canvas-amber", true)!.look,
+    offer,
+    account: { email: "alex@example.com", name: "Alex", photoUrl: null },
   });
 };
 
@@ -300,6 +361,46 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
       "The Save sheet on a build without a Wave account: no Publish Too.",
     ),
     open: lookSaveSheet(false),
+  },
+  {
+    ...screen(
+      "looks-menu",
+      "/settings/appearance",
+      "Night's menu (applied, not published): Apply, Rename, Publish with 1 of 20 published, Delete.",
+    ),
+    open: yourLookMenu("canvas-night"),
+  },
+  {
+    ...screen(
+      "looks-menu-published",
+      "/settings/appearance",
+      "Mist's menu (published): Apply, Update with Current Appearance, Rename, Unpublish with the count, Delete.",
+    ),
+    open: yourLookMenu("canvas-mist"),
+  },
+  {
+    ...screen(
+      "looks-community-menu",
+      "/settings/appearance",
+      "A community Look's menu: Peach by Rafa, with Apply and Save to My Looks.",
+    ),
+    open: communityMenu,
+  },
+  {
+    ...screen(
+      "looks-publish-sheet",
+      "/settings/appearance",
+      "The Publish sheet for Amber: the card as others see it, the note, and 1 of 20 published.",
+    ),
+    open: publishSheet(false),
+  },
+  {
+    ...screen(
+      "looks-publish-sheet-limit",
+      "/settings/appearance",
+      "The Publish sheet at 20 published: the line says to unpublish one first and Publish is off.",
+    ),
+    open: publishSheet(true),
   },
   {
     ...screen(

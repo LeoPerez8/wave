@@ -461,13 +461,7 @@ const publishedCount = (rows: readonly LookRow[]): number =>
 
 /** What a Look's menu can do (#1838); a community Look's offers `apply` and `saveCopy`. */
 export type LookMenuAction =
-  | "apply"
-  | "update"
-  | "rename"
-  | "publish"
-  | "unpublish"
-  | "delete"
-  | "saveCopy";
+  "apply" | "update" | "rename" | "publish" | "unpublish" | "delete" | "saveCopy";
 
 /** One entry of a Look's menu: its label, a short detail on its right, and whether it deletes. */
 export interface LookMenuEntry {

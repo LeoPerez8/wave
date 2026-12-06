@@ -21,6 +21,8 @@ export interface MenuChoice {
   readonly onPress: () => void;
   /** Deletes something for good: drawn in the destructive colour. */
   readonly destructive?: boolean | undefined;
+  /** A short word on the row's right, after the label (a Look's "4 of 20 published"). */
+  readonly detail?: string | undefined;
   /**
    * A reserved slot's row still waiting for its read, or left empty by it (#1644): it keeps
    * its place, faded, and a finger on it chooses nothing.
@@ -166,6 +168,7 @@ export function MenuChoices({
                 onPress={entry.onPress}
                 divider={entryDivider(index, entries.length, flow)}
                 destructive={entry.destructive === true}
+                detail={entry.detail}
                 accessibilityHint={accessibilityHint}
               />
             )}
