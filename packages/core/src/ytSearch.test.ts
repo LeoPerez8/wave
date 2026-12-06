@@ -88,7 +88,14 @@ const results = (
 ): YtSection => ({ status: "results", query, songs, artists, albums, playlists: [], by: "user" });
 
 /** Nothing shown: what a section with no results of its own shows. */
-const EMPTY = { songs: [], artists: [], albums: [], playlists: [], top: null };
+const EMPTY = {
+  songs: [],
+  artists: [],
+  albums: [],
+  playlists: [],
+  top: null,
+  namedInLibrary: null,
+};
 
 describe("ytSectionView", () => {
   test("shows the songs that aren't in the Library, in YT Music's order", () => {
@@ -222,10 +229,72 @@ describe("ytSectionView", () => {
       );
     for (const query of ["try my luck wayV", "wayV try my luck"])
       assert.deepEqual(ytSectionView(answer(query), library)?.top, { kind: "song", song: luck });
+    // The title alone: the first song with that title, in YT Music's order (#1813).
     assert.deepEqual(ytSectionView(answer("try my luck"), library)?.top, {
-      kind: "album",
-      album: album("Try My Luck", "WayV"),
+      kind: "song",
+      song: { ...song("cover"), title: "Try My Luck", artists: ["Someone"] },
     });
+  });
+
+  test(`"skyfall adele": Adele's original is on top, not her lyric video or a karaoke`, () => {
+    const lyricVideo = {
+      ...song("lyric"),
+      title: "Skyfall (Official Lyric Video)",
+      artists: ["Adele"],
+    };
+    const karaoke = { ...song("karaoke"), title: "Skyfall", artists: ["Sing King Karaoke"] };
+    const original = { ...song("skyfall"), title: "Skyfall", artists: ["Adele"] };
+    const answer = (query: string) =>
+      results([lyricVideo, karaoke, original], [artist("Adele")], [], query);
+    for (const query of ["skyfall adele", "adele skyfall", "skyfall"])
+      assert.deepEqual(ytSectionView(answer(query), library)?.top, {
+        kind: "song",
+        song: original,
+      });
+    assert.deepEqual(ytSectionView(answer("skyfall karaoke"), library)?.top, {
+      kind: "song",
+      song: karaoke,
+    });
+  });
+
+  test('"love is blind": the song is on top, before the artist and the album of that name', () => {
+    const blind = { ...song("blind"), title: "Love Is Blind", artists: ["Eve"] };
+    const view = ytSectionView(
+      results(
+        [{ ...song("remix"), title: "Love Is Blind (Remix)", artists: ["Eve"] }, blind],
+        [artist("Love Is Blind")],
+        [album("Love Is Blind", "Love Is Blind")],
+        "love is blind",
+      ),
+      library,
+    );
+    assert.deepEqual(view?.top, { kind: "song", song: blind });
+    // A query naming only an artist keeps the artist on top.
+    const adele = ytSectionView(
+      results(
+        [{ ...song("hello"), title: "Hello", artists: ["Adele"] }],
+        [artist("Adele")],
+        [],
+        "adele",
+      ),
+      library,
+    );
+    assert.deepEqual(adele?.top, { kind: "artist", artist: artist("Adele") });
+  });
+
+  test("a named song the Library has is left for the Library's copy, not another result", () => {
+    const mine = { ...song("mine"), title: "Skyfall", artists: ["Adele"] };
+    const view = ytSectionView(
+      results(
+        [mine, { ...song("other"), title: "Skyfall", artists: ["Boyce Avenue"] }],
+        [artist("Skyfall Beats")],
+        [],
+        "skyfall adele",
+      ),
+      library,
+    );
+    assert.deepEqual(view?.namedInLibrary, mine);
+    assert.equal(ytSectionView(results([song("x")], [], [], "x"), library)?.namedInLibrary, null);
   });
 
   test("YT Music's best is never something the Library has", () => {
@@ -245,10 +314,7 @@ describe("ytSectionView", () => {
       artists: [artist("Dafto")],
       albums: [album("Dafto", "Dafto")],
     });
-    assert.deepEqual(ytSectionView(shown, library)?.top, {
-      kind: "artist",
-      artist: artist("Dafto"),
-    });
+    assert.deepEqual(ytSectionView(shown, library)?.top, { kind: "song", song: dafto });
     assert.deepEqual(ytSectionView(typed(shown, "daft punk"), library), {
       ...EMPTY,
       note: null,

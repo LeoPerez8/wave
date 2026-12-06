@@ -11,7 +11,7 @@ import {
 } from "@wave/core";
 
 import { onMobileData, subscribeConnectivity } from "@/native/waveNative";
-import { searchOnline } from "@/settings/searchOnline";
+import { ytMobileData } from "@/settings/ytMobileData";
 import { subscribeYtMusicEnabled, ytMusicEnabled } from "@/settings/ytMusic";
 
 import { persistedSetting } from "@/lib/persistedSetting";
@@ -99,7 +99,7 @@ let wake: ReturnType<typeof setTimeout> | undefined;
 // Only a sorted playlist request interrupts the general run.
 let playlistRequested = false;
 const backgroundAllowed = (): boolean =>
-  releaseBackgroundAllowed(searchOnline.get(), {
+  releaseBackgroundAllowed(ytMobileData.get(), {
     onMobileData: onMobileData(),
     ytMusic: ytMusicEnabled(),
   });
@@ -361,7 +361,7 @@ export const startReleaseDates = (): void => {
   });
   onPlaylistsEdited(() => changed());
   followReleaseEligibility(backgroundAllowed, () => void run().catch(() => {}), [
-    searchOnline.subscribe,
+    ytMobileData.subscribe,
     subscribeConnectivity,
     subscribeYtMusicEnabled,
   ]);

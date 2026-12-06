@@ -18,10 +18,9 @@ import { openYtExport } from "@/library/YtLibraryPickerHost";
 import { useLocalisation } from "@/localisation/localisation";
 
 import { AccountPhoto } from "./AccountPhoto";
-import { ChoiceSection } from "./ChoiceRow";
-import { searchOnlineChoice } from "./searchOnline";
 import { SignInRows } from "./SignInRows";
 import { useYtAccount } from "./ytAccount";
+import { ytMobileData } from "./ytMobileData";
 import { useYtMusicEnabled } from "./ytMusic";
 import { switchYtMusic } from "./ytMusicSwitch";
 
@@ -85,11 +84,14 @@ function ExportRows() {
   );
 }
 
-/** Settings › Accounts › YT Music: whether Search also looks on YouTube Music, and the account it uses. */
+/**
+ * Settings › Accounts › YT Music: whether Search also looks on YouTube Music,
+ * whether it does so on mobile data, and the account it uses.
+ */
 export function YtMusicSettingsSection() {
   const { strings } = useLocalisation();
   const enabled = useYtMusicEnabled();
-  const searchOnline = searchOnlineChoice.setting.useValue();
+  const mobileData = ytMobileData.useValue();
   const releaseLine = releaseBackgroundLine(backgroundReleaseStatus.useValue());
   const account = useYtAccount();
   const view = ytAccountView(account.state, enabled);
@@ -113,11 +115,13 @@ export function YtMusicSettingsSection() {
 
       {enabled && (
         <View style={{ marginTop: SECTION_GAP }}>
-          <ChoiceSection
-            choice={searchOnlineChoice}
-            current={searchOnline}
-            note={strings.settings.alwaysSearchOnlineOpensAlbumsAndArtists}
+          <SettingsSwitch
+            label={strings.settings.useMobileDataForYtMusic}
+            value={mobileData}
+            onValueChange={ytMobileData.set}
           />
+          <Hairline />
+          <SettingsNote>{strings.settings.useMobileDataForYtMusicNote}</SettingsNote>
           {releaseLine !== null && (
             <SettingsNote>
               {strings.settings.findingReleaseDates(releaseLine.done, releaseLine.total)}

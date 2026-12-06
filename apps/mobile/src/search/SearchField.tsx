@@ -40,6 +40,8 @@ type Props = {
   onFocusChange?: (focused: boolean) => void;
   /** Search's own field: a Recognize Song button holds the clear button's cell while the field is empty. */
   onRecognize?: () => void;
+  /** The clear button was tapped, after the field was emptied (Search turns its filter pills off). */
+  onClear?: () => void;
 };
 
 /**
@@ -61,6 +63,7 @@ export function SearchField({
   onLayout,
   onFocusChange,
   onRecognize,
+  onClear,
 }: Props) {
   const { strings } = useLocalisation();
   const secondary = useThemeColor("secondary");
@@ -104,7 +107,10 @@ export function SearchField({
             <IconButton
               icon={IconX}
               label={strings.playbackText.clearSearch}
-              onPress={() => onChange("")}
+              onPress={() => {
+                onChange("");
+                onClear?.();
+              }}
               tone="secondary"
               size={TARGET}
               iconSize={ICON.button.size}
