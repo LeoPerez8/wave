@@ -22,7 +22,7 @@ import {
 } from "../../shared/home.ts";
 import { sql } from "drizzle-orm";
 import { ytRow } from "../../shared/yt.ts";
-import { browseRows, browseSongs } from "./browseListing.ts";
+import { browseRows, browseSongs, browseSongsById } from "./browseListing.ts";
 
 const page = <T>(items: readonly T[]) => ({ items, offset: 0, total: items.length });
 
@@ -45,11 +45,9 @@ const favoriteRows = (db: LibraryDatabase, library: readonly { readonly id: numb
   const shown = listFavoriteEntries(db)
     .filter((entry) => entry.source === "library" || entry.source === "stream")
     .slice(0, FAVORITES_SHOWN);
-  const files = new Map(
-    browseSongs(
-      db,
-      shown.flatMap((entry) => (entry.source === "library" ? [entry.track.id] : [])),
-    ).map((row) => [row.id, row]),
+  const files = browseSongsById(
+    db,
+    shown.flatMap((entry) => (entry.source === "library" ? [entry.track.id] : [])),
   );
   return shown.flatMap((entry): HomeRow[] => {
     if (entry.source === "stream") return [{ ...ytRow(entry.song), favorite: true }];
