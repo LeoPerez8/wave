@@ -15,7 +15,7 @@ test("Settings shows no line when no background lookup runs", () => {
   assert.equal(releaseBackgroundLine({ done: 12, total: 2000, offline: true }), null);
 });
 
-test("the line and Search online's help come in English and Brazilian Portuguese", () => {
+test("the line and the mobile data switch's help come in English and Brazilian Portuguese", () => {
   assert.equal(
     catalogueOf("en").settings.findingReleaseDates(340, 2000),
     "Finding release dates: 340 of 2,000",
@@ -24,9 +24,6 @@ test("the line and Search online's help come in English and Brazilian Portuguese
     catalogueOf("pt-BR").settings.findingReleaseDates(340, 2000),
     "Buscando datas de lançamento: 340 de 2.000",
   );
-  assert.match(catalogueOf("en").settings.alwaysSearchOnlineOpensAlbumsAndArtists, /release dates/);
-  assert.match(
-    catalogueOf("pt-BR").settings.alwaysSearchOnlineOpensAlbumsAndArtists,
-    /datas de lançamento/,
-  );
+  assert.match(catalogueOf("en").settings.useMobileDataForYtMusicNote, /release dates/);
+  assert.match(catalogueOf("pt-BR").settings.useMobileDataForYtMusicNote, /datas de lançamento/);
 });

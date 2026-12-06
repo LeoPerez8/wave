@@ -114,13 +114,8 @@ export type {
   SongRowLibrarySong,
   SongRowArtwork,
 } from "./songRowView.ts";
-export { lastListActionForm, listActionsForms } from "./listActions.ts";
-export type {
-  ListActionForm,
-  ListActionsForms,
-  ListActionsRoom,
-  OnlineToggleForm,
-} from "./listActions.ts";
+export { lastListActionForm } from "./listActions.ts";
+export type { ListActionForm, ListActionsRoom } from "./listActions.ts";
 export { describeFolder, filesLeavingWithRoot, isWithin, planAddRoot } from "./scanRoots.ts";
 export type { AddRootPlan, FolderLabel, ScanRootState } from "./scanRoots.ts";
 export { resolveSkipSwipe, settleScreenSwipe } from "./swipe.ts";
@@ -2659,13 +2654,17 @@ export type {
   GenreProfileOf,
   GenreTagged,
 } from "./genreAffinity.ts";
-export type { SearchOnline, YtPick } from "./onlineToggle.ts";
+export type { SearchOnline, YtOnlineBlock, YtPick } from "./onlineToggle.ts";
 export {
   SEARCH_ONLINE_SETTING,
   releaseBackgroundAllowed,
   readSearchOnline,
+  readYtMobileData,
   searchOnlineAlways,
   writeSearchOnline,
+  writeYtMobileData,
+  ytOnlineAllowed,
+  ytOnlineBlock,
 } from "./onlineToggle.ts";
 export {
   BEST_QUALITY_KBPS,
