@@ -3466,6 +3466,7 @@ export {
   recognizeSearchQuery,
   recognizeResultActionLabels,
   recognizeTileFavorite,
+  recognizeTilePlay,
   geniusLyricsResultActions,
   geniusLyricsResultActionLabels,
   recognizePlaylistSong,

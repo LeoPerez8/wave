@@ -1,6 +1,7 @@
 import {
   recognizeTileFavorite,
   recognizeTileNotice,
+  recognizeTilePlay,
   recognizeMatchResult,
   type RecognizeMatch,
   type RecognizeResult,
@@ -15,6 +16,7 @@ import { appRuntime } from "@/library/runtime";
 import type { SongRow } from "@wave/client";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import { appLog } from "@/log/appLog";
+import { playSongs, playYtSongs } from "@/playback/actions";
 import { ytMusicEnabled } from "@/settings/ytMusic";
 
 import { hasMicrophone } from "./microphone";
@@ -43,6 +45,18 @@ const tileFavorite = async (result: Result): Promise<RecognizeTileFavorite | nul
   );
 };
 
+/** The match notification's Play button for [result], while the card would offer Play. */
+const tilePlay = (result: Result): string | null =>
+  recognizeTilePlay(result, { ytMusic: ytMusicEnabled() }, currentLocalisation().strings);
+
+/** Plays [result]'s song as the card's Play does: only that song, in Search context. */
+const playRecognized = async (result: Result): Promise<void> => {
+  if (tilePlay(result) === null) return;
+  if (result.kind === "library") await playSongs([result.track], 0, { kind: "search", id: null });
+  else if (result.kind === "stream")
+    await playYtSongs([result.song], 0, { kind: "search", id: null });
+};
+
 /**
  * Follows the tile from the app services, so a tap finds JS however it started. There's
  * no screen to ask for the microphone on: without it the session ends as denied.
@@ -56,13 +70,14 @@ export const startRecognizeTile = (): void => {
       library: () => appRuntime.runPromise(libraryListQueries.songs.read),
       microphone: async () => ((await hasMicrophone()) ? "granted" : "denied"),
       favorite: tileFavorite,
+      play: tilePlay,
     },
     (card) => recognizeTileNotice(card, currentLocalisation().strings),
   );
   startRecognizeTileFavorites();
 };
 
-/** Follows the match notification's star button, so a tap stars without opening Wave. */
+/** Follows the match notification's star and Play buttons, so a tap acts without opening Wave. */
 const startRecognizeTileFavorites = (): void => {
   if (recognizeTileFavorites === null || followingFavorites) return;
   followingFavorites = true;
@@ -74,6 +89,7 @@ const startRecognizeTileFavorites = (): void => {
       const offered = recognizeTileFavorite(result, { ytMusic: ytMusicEnabled(), starred: false });
       if (song !== null && offered !== null) await starRecognized(song, on, "notification");
     },
+    play: playRecognized,
     favorite: tileFavorite,
     log: (level, line) => appLog(level, "WaveRecognize", line),
   });

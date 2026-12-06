@@ -1,12 +1,13 @@
 package expo.modules.wavenative.recognize
 
 /**
- * Taps on the match notification's star button, kept in memory until JS takes them, and which
+ * Taps on the match notification's star and Play buttons, kept in memory until JS takes them, and which
  * are still unanswered: RecognizeFavoriteService holds JS until none is. Each tap has its own
  * id, so a late answer can only close its own tap.
  */
 class RecognizeFavoriteInbox {
-  class Tap(val id: Int, val match: String, val on: Boolean)
+  /** [play]: a tap on Play, which plays the song; else [on] is the star the tap asks for. */
+  class Tap(val id: Int, val match: String, val on: Boolean, val play: Boolean = false)
 
   private val waiting = ArrayDeque<Tap>()
   /** Taps added and not answered yet, taken or not. */
@@ -14,9 +15,9 @@ class RecognizeFavoriteInbox {
   private var next = 0
   @Volatile var onRequested: (() -> Unit)? = null
 
-  fun add(match: String, on: Boolean) {
+  fun add(match: String, on: Boolean, play: Boolean = false) {
     synchronized(this) {
-      val tap = Tap(++next, match, on)
+      val tap = Tap(++next, match, on, play)
       waiting.addLast(tap)
       open.add(tap.id)
     }

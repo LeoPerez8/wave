@@ -213,6 +213,17 @@ export const recognizeTileFavorite = (
   return null;
 };
 
+/**
+ * The match notification's Play button: its label, or null for a result the card can't play
+ * (`recognizeResultActions`). A tap plays the song as the card's Play does.
+ */
+export const recognizeTilePlay = (
+  result: RecognizeResult,
+  options: Pick<RecognizeResultOptions, "ytMusic">,
+  catalogue: Catalogue = en,
+): string | null =>
+  recognizeResultActions(result, options).includes("play") ? catalogue.playbackText.play : null;
+
 /** What only Recognize's card offers: a Genius result is already in Search, and heard nothing. */
 type RecognizeOnlyAction = "listenAgain" | "searchInWave";
 
