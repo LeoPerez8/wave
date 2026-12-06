@@ -3,6 +3,7 @@ import type { NativeYtSong } from "@/native/waveYtMusic";
 import { useEffect } from "react";
 import { AppState } from "react-native";
 
+import { appLog } from "@/log/appLog";
 import { recognizeRequests, recognizeMatches, recognizeSessions } from "@/native/waveRecognize";
 
 import { openRecognize, resumeRecognizeEntry } from "./RecognizeCard";
@@ -26,9 +27,10 @@ export const useRecognizeRequests = (ready: boolean): void => {
     const stopSessions =
       recognizeSessions === null
         ? () => {}
-        : followRecognizeMatches(recognizeSessions, (tap) =>
-            openRecognize({ kind: "session", tap }),
-          );
+        : followRecognizeMatches(recognizeSessions, (tap) => {
+            appLog("info", "WaveRecognize", `Listening… tap asks for tile tap ${tap}'s session`);
+            openRecognize({ kind: "session", tap });
+          });
     resumeRecognizeEntry();
     return () => {
       stop();

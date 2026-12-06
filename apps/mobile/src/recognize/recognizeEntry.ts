@@ -49,6 +49,8 @@ export const createRecognizeEntry = <S extends YtSong = YtSong>(deps: {
   readonly cancelTile: () => void;
   /** Whether the tile session a Listening notification's tap names would open a card. */
   readonly sessionOpens?: (tap: number) => boolean;
+  /** A Listening notification's tap [tap] opened no card. */
+  readonly dropped?: (tap: number) => void;
   readonly show: (source: RecognizeOpening<S>, closed: () => void) => void | (() => void);
 }) => {
   let cardOpen = false;
@@ -69,6 +71,7 @@ export const createRecognizeEntry = <S extends YtSong = YtSong>(deps: {
     if (action === "wait") return;
     const source = pending!;
     pending = null;
+    if (action === "drop" && source.kind === "session") deps.dropped?.(source.tap);
     if (action === "keep" || action === "drop") return;
     if (source.kind === "capture") deps.cancelTile();
     const current = ++generation;

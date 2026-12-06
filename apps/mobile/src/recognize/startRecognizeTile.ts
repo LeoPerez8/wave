@@ -71,6 +71,7 @@ export const startRecognizeTile = (): void => {
       microphone: async () => ((await hasMicrophone()) ? "granted" : "denied"),
       favorite: tileFavorite,
       play: tilePlay,
+      logTap: (line) => appLog("info", "WaveRecognize", line),
     },
     (card) => recognizeTileNotice(card, currentLocalisation().strings),
   );
@@ -103,6 +104,14 @@ export const followRecognizeTileSession = (
 
 /** Whether the card the Listening notification's tap [tap] opens would have a session to show. */
 export const recognizeTileSessionOpens = (tap: number): boolean => following?.opens(tap) ?? false;
+
+/** Logs why the Listening notification's tap [tap] opened no card. */
+export const logRecognizeTileDrop = (tap: number): void =>
+  appLog(
+    "warn",
+    "WaveRecognize",
+    `Listening… tap opened no card: ${following?.explain(tap) ?? "the tile follower hasn't started"}`,
+  );
 
 /** Ends a tile session still listening, with no result. */
 export const cancelRecognizeTile = (): void => following?.cancel();
