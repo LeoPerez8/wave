@@ -79,6 +79,10 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   history: "Histórico",
   instrumental: "Instrumental",
   karaoke: "Karaokê",
+  /** The pill over the lyrics while a pinch resizes them. */
+  lyricsSizePercent: (percent: number) => `${percent}%`,
+  /** Said by screen readers once a pinch ends. */
+  lyricsSizeAnnouncement: (percent: number) => `Tamanho da letra ${percent}%`,
   loadingOnlineResults: "Carregando resultados online",
   longPressForGeniussAnnotations: "Mantenha pressionado para ver as anotações do Genius",
   longer: "Mais tempo",

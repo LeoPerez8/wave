@@ -366,6 +366,7 @@ export {
   LYRICS_SCALE,
   lyricsPinchScroll,
   lyricsScale,
+  lyricsScalePercent,
   readLyricsScale,
   storedLyricsScale,
   type LyricsPinchHold,

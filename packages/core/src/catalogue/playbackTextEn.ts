@@ -81,6 +81,10 @@ export const playbackTextEn = {
   history: "History",
   instrumental: "Instrumental",
   karaoke: "Karaoke",
+  /** The pill over the lyrics while a pinch resizes them. */
+  lyricsSizePercent: (percent: number) => `${percent}%`,
+  /** Said by screen readers once a pinch ends. */
+  lyricsSizeAnnouncement: (percent: number) => `Lyrics size ${percent}%`,
   loadingOnlineResults: "Loading online results",
   /** An unsynced lyric line with Genius highlights: a hold opens its annotations. */
   longPressForGeniussAnnotations: "Long press for Genius's annotations",
