@@ -1039,7 +1039,7 @@ export function App() {
                 setRecognizing(true);
               }}
             >
-              <Icon name="microphone" size={16} />
+              <Icon name="recognize" size={16} />
             </button>
           )}
         </label>

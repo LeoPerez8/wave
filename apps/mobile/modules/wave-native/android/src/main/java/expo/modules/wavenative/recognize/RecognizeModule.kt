@@ -50,17 +50,19 @@ class RecognizeModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("WaveRecognize")
-    Events("onRecognizeMatchRequested", HEARD, CAPTURE_FAILED, "onRecognizeRequested", TILE_REQUESTED, TILE_CANCELLED, TILE_FAVORITE)
+    Events("onRecognizeMatchRequested", "onRecognizeSessionRequested", HEARD, CAPTURE_FAILED, "onRecognizeRequested", TILE_REQUESTED, TILE_CANCELLED, TILE_FAVORITE)
 
     OnCreate {
       RecognizeInbox.onMatchReceived = { sendEvent("onRecognizeMatchRequested") }
       RecognizeInbox.onReceived = { sendEvent("onRecognizeRequested") }
+      RecognizeInbox.onSessionReceived = { sendEvent("onRecognizeSessionRequested") }
       tile.onRequested = { sendEvent(TILE_REQUESTED) }
       tile.onCancelled = { tap -> sendEvent(TILE_CANCELLED, mapOf("tap" to tap)) }
       favorites.onRequested = { sendEvent(TILE_FAVORITE) }
     }
     Function("takeMatchRequest") { RecognizeInbox.takeMatch() }
     Function("takeRequest") { RecognizeInbox.take() }
+    Function("takeSessionRequest") { RecognizeInbox.takeSession() }
 
     Function("takeTileRequest") {
       tile.take()?.let { mapOf<String, Any>("tap" to it.tap, "microphone" to it.microphone) }
@@ -149,6 +151,7 @@ class RecognizeModule : Module() {
     OnDestroy {
       RecognizeInbox.onMatchReceived = null
       RecognizeInbox.onReceived = null
+      RecognizeInbox.onSessionReceived = null
       tile.onRequested = null
       tile.onCancelled = null
       favorites.onRequested = null

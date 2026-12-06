@@ -3441,6 +3441,7 @@ export { recognizeEntryAction } from "./recognizeEntry.ts";
 export {
   readRecognizeMatch,
   recognizeMatchResult,
+  recognizeTileHandover,
   recognizeTileNotice,
   writeRecognizeMatch,
 } from "./recognizeTile.ts";

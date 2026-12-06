@@ -61,7 +61,12 @@ import {
   useRecognizedStarred,
   type RecognizedSong,
 } from "./recognizedStar";
-import { cancelRecognizeTile, trackCardSession, recognizeTileResult } from "./startRecognizeTile";
+import {
+  cancelRecognizeTile,
+  followRecognizeTileSession,
+  trackCardSession,
+  recognizeTileResult,
+} from "./startRecognizeTile";
 import {
   isRecognizedSongAction,
   keepsCardOpen,
@@ -106,6 +111,7 @@ const entry = createRecognizeEntry<NativeYtSong>({
   cancelTile: cancelRecognizeTile,
   show: (opening, closed) => {
     const match = opening.kind === "match" ? opening.match : null;
+    const tileTap = opening.kind === "session" ? opening.tap : null;
     const source = opening.kind === "capture" ? opening.source : "auto";
     const native = recognizeNative;
     if (native === null) return closed();
@@ -116,6 +122,7 @@ const entry = createRecognizeEntry<NativeYtSong>({
           native={native}
           source={source}
           match={match}
+          tileTap={tileTap}
           close={close}
           onClosed={closed}
         />
@@ -139,12 +146,15 @@ function RecognizeCard({
   native,
   source: initialSource,
   match,
+  tileTap,
   close,
   onClosed,
 }: {
   native: RecognizeNative;
   source: RecognizeSource | "auto";
   match: RecognizeMatch<NativeYtSong> | null;
+  /** The tile session the Listening notification handed over, which the card follows. */
+  tileTap: number | null;
   close: () => void;
   onClosed: () => void;
 }) {
@@ -181,6 +191,32 @@ function RecognizeCard({
         current = false;
       };
     }
+    if (attempt === 0 && tileTap !== null) {
+      let current = true;
+      const showCard = (card: RecognizeCardState<SongRow, NativeYtSong>): void => {
+        if (!current) return;
+        if (card.kind === "listening" && card.source !== undefined) setActiveSource(card.source);
+        setShown({ attempt, card });
+      };
+      const handover = followRecognizeTileSession(tileTap, {
+        show: showCard,
+        close: () => {
+          if (current) closeFromEffect();
+        },
+      });
+      if (handover.kind === "none") {
+        closeFromEffect();
+        return;
+      }
+      showCard(handover.card);
+      if (handover.kind === "show") return;
+      run.current = handover.run;
+      trackCardSession(handover.run);
+      return () => {
+        current = false;
+        handover.run.cancel();
+      };
+    }
     // Listen Again and source changes on a result card also replace tile capture.
     if (attempt > 0) cancelRecognizeTile();
     const session = startRecognizeSession(
@@ -196,7 +232,7 @@ function RecognizeCard({
     run.current = session;
     trackCardSession(session);
     return () => session.cancel();
-  }, [native, source, attempt, match]);
+  }, [native, source, attempt, match, tileTap]);
 
   const card: RecognizeCardState<SongRow, NativeYtSong> =
     shown.attempt === attempt ? shown.card : { kind: "listening" };

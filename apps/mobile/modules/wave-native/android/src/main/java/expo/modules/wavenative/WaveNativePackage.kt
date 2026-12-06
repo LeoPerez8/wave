@@ -81,6 +81,7 @@ class WaveNativePackage : Package {
     RecognizeInbox.receive(
       intent?.action,
       match = intent?.getStringExtra(RecognizeInbox.MATCH_EXTRA),
+      session = intent?.getIntExtra(RecognizeInbox.SESSION_EXTRA, 0) ?: 0,
       fromHistory = ((intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0,
     )
   }
