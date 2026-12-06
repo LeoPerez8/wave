@@ -122,21 +122,29 @@ const searchSongsOnly = (query: string, step: (event: YtSectionStep) => void) =>
 /** Which kept answers a section reads and writes (`keptYtSearch`): what it asks YT Music for. */
 type YtSearchKind = Parameters<typeof keptYtSearch>[1];
 
-/**
- * [kind]'s search for [query]: Add Songs' songs alone, DJ's artists and albums (sent whatever
- * the network), or Search's everything, rechecking the network as each search goes.
- */
-const searchFor = (
-  kind: YtSearchKind,
+/** DJ's artists and albums, sent whatever the network. */
+const searchArtistsAlbums = (
   query: string,
   step: (event: YtSectionStep) => void,
   artistsOnly: boolean,
-) =>
-  kind === "songs"
-    ? searchSongsOnly(query, step)
-    : kind === "artistsAlbums"
-      ? searchAll(query, true, step, artistsOnly, sendAlways)
-      : searchAll(query, false, step, artistsOnly, searchMaySend);
+) => searchAll(query, true, step, artistsOnly, sendAlways);
+
+/** Search's everything, rechecking the network as each search goes. */
+const searchEverything = (
+  query: string,
+  step: (event: YtSectionStep) => void,
+  artistsOnly: boolean,
+) => searchAll(query, false, step, artistsOnly, searchMaySend);
+
+/**
+ * How a section asks YT Music. Each hook hands its own in, so Add Songs' hook reaches only the
+ * Songs endpoint (`performanceGuards.test.ts` follows these calls).
+ */
+type YtSearch = (
+  query: string,
+  step: (event: YtSectionStep) => void,
+  artistsOnly: boolean,
+) => ReturnType<typeof searchSongsOnly>;
 
 /**
  * Answers [section]'s loading query: from this session's kept answers in the first frame when
@@ -146,6 +154,7 @@ const useYtSearchAnswers = (
   section: YtSection<NativeYtSong>,
   dispatch: (event: YtSectionStep) => void,
   kind: YtSearchKind,
+  search: YtSearch,
   artistsOnly: boolean,
 ): void => {
   const loading = section.status === "loading" ? section.query : null;
@@ -164,7 +173,7 @@ const useYtSearchAnswers = (
         if (event.type === "found") found = event;
         dispatch(event);
       };
-      void searchFor(kind, loading, step, artistsOnly).then((result) => {
+      void search(loading, step, artistsOnly).then((result) => {
         // The shelf joins the answer shown, if it is still this query's (Core's `stepYtSection`).
         if (Result.isSuccess(result)) {
           const { playlists } = result.success;
@@ -180,7 +189,7 @@ const useYtSearchAnswers = (
       });
     }, delayMs);
     return () => clearTimeout(timer);
-  }, [loading, delayMs, kind, artistsOnly, dispatch]);
+  }, [loading, delayMs, kind, search, artistsOnly, dispatch]);
 };
 
 /**
@@ -234,7 +243,13 @@ export const useYtMusicSection = (
     [query, enabled, libraryHasResults],
   );
 
-  useYtSearchAnswers(section, dispatch, searchKind, artistsOnly);
+  useYtSearchAnswers(
+    section,
+    dispatch,
+    searchKind,
+    songless ? searchArtistsAlbums : searchEverything,
+    artistsOnly,
+  );
 
   return [section, on && scope === undefined ? block : null] as const;
 };
@@ -255,7 +270,7 @@ export const useYtMusicSongsSection = (query: string): YtSection<NativeYtSong> =
     [query, enabled],
   );
 
-  useYtSearchAnswers(section, dispatch, "songs", false);
+  useYtSearchAnswers(section, dispatch, "songs", searchSongsOnly, false);
 
   return section;
 };
