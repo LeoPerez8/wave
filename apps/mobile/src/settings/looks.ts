@@ -19,6 +19,8 @@ import {
   type LookSaveOffer,
   type StoredAppearance,
   type SyncLook,
+  type YourLooksRow,
+  yourLooksRow,
 } from "@wave/core";
 import type { SyncLooks } from "@wave/client/sync/syncCycle";
 import { useSyncExternalStore } from "react";
@@ -191,8 +193,8 @@ export const saveOffer = (): LookSaveOffer =>
 const checkedLookId = (): string | null =>
   checkedLook(applied.get(), checkable(), currentAppearance());
 
-/** The Look carrying the check; re-renders when a Look or any Appearance option changes. */
-export const useCheckedLookId = (): string | null => {
+/** Re-renders when a Look, the applied one or any Appearance option changes. */
+const useLookStates = (): void => {
   useLooks();
   applied.useValue();
   appliedCommunity.useValue();
@@ -200,7 +202,28 @@ export const useCheckedLookId = (): string | null => {
   useThemeState();
   usePageGradient();
   useGlassSettings();
+};
+
+/** The Look carrying the check; re-renders when a Look or any Appearance option changes. */
+export const useCheckedLookId = (): string | null => {
+  useLookStates();
   return checkedLookId();
+};
+
+/**
+ * Your Looks as the row shows them (Core's `yourLooksRow`): each card's state line and badge,
+ * whether the Current card leads, and the kept Appearance's snapshot it draws; re-renders when a Look or any Appearance option changes.
+ */
+export const useYourLooksRow = (): YourLooksRow & { readonly snapshot: string } => {
+  // The stores are read outside React, so the React Compiler would keep the first answer.
+  "use no memo";
+  useLookStates();
+  const current = currentAppearance();
+  return {
+    ...yourLooksRow(applied.get(), rows.get(), current),
+    // The Current card's mini screen: the Appearance as it is kept now.
+    snapshot: writeLookSnapshot(lookSnapshot(current)),
+  };
 };
 
 /** Whether the note that a published Look shows the account's Google name and photo was shown. */

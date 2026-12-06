@@ -12,6 +12,7 @@ import {
   lookSaveOffer,
   checkedLook,
   yourLooksRow,
+  lookCardSpoken,
   communityLookRow,
   communityLookId,
   isLookApplierId,
@@ -322,6 +323,16 @@ describe("the Your Looks row", () => {
     assert.equal(yourLooksRow(null, [], shippedPhone).current, true);
     assert.equal(yourLooksRow(null, [day], shippedPhone).current, false);
     assert.equal(yourLooksRow("night", [day, night], tunedPhone).current, false);
+  });
+
+  test("TalkBack reads each card's state, and Published when only the badge shows it", () => {
+    assert.equal(lookCardSpoken("applied", false), "Applied");
+    assert.equal(lookCardSpoken("applied", true), "Applied, Published");
+    assert.equal(lookCardSpoken("changed", true), "Changed, Published");
+    assert.equal(lookCardSpoken("published", true), "Published");
+    assert.equal(lookCardSpoken("none", false), null);
+    assert.equal(lookCardSpoken("changed", false, pt), "Alterado");
+    assert.equal(lookCardSpoken("applied", true, pt), "Aplicado, Publicado");
   });
 
   test("keeps your Looks in the order saved", () => {

@@ -217,6 +217,7 @@ registry. Open them with `?state=<name>`:
 | `settings-swipe-actions-left`, `settings-swipe-actions-right`                               | `/settings/swipe-actions/left`, `/settings/swipe-actions/right` | Each swipe editor                                            |
 | `share-lyrics`, `share-song`                                                                | `/`                                                             | Skia share previews using indexed lyrics or a Library song   |
 | `colour-picker`                                                                             | `/settings/appearance`                                          | The primary colour picker                                    |
+| `looks-rows`, `looks-rows-changed`, `looks-rows-current`                                    | `/settings/appearance`                                          | Your Looks seeded: Night applied, changed, or none matching  |
 
 Settings page names follow their route slugs: `library`, `appearance`, `layout`, `swipe-actions`,
 `playback`, `history`, `followed-artists`, `disliked-songs`, `lyrics-and-tags`, `downloads`,

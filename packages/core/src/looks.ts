@@ -290,6 +290,26 @@ export const yourLooksRow = (
   };
 };
 
+/** What TalkBack reads after a card's name: its state line, then Published when only the badge shows it; null for neither. */
+export const lookCardSpoken = (
+  state: LookCardState,
+  badge: boolean,
+  { looks: text }: Catalogue = en,
+): string | null => {
+  const line =
+    state === "applied"
+      ? text.applied
+      : state === "changed"
+        ? text.changed
+        : state === "published"
+          ? text.publishedState
+          : null;
+  const parts = [line, badge && state !== "published" ? text.publishedState : null].filter(
+    (part) => part !== null,
+  );
+  return parts.length === 0 ? null : parts.join(", ");
+};
+
 /** [look] holding the Appearance as it is now: same id, name and published, a new snapshot. */
 export const updatedLook = (look: LookRow, current: StoredAppearance, now: number): LookRow => ({
   ...look,
