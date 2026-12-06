@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  askedVersions,
   isLyricPhraseQuery,
   isOriginalTrack,
   namedTopSource,
@@ -165,4 +166,36 @@ test("covers and remixes split from the originals, keeping their order", () => {
 test("a query that is a song's title isn't a lyric phrase", () => {
   assert.equal(isLyricPhraseQuery("love is blind", true), false);
   assert.equal(isLyricPhraseQuery("love is blind", false), true);
+});
+
+test("a query's version words after the whole title ask for that version", () => {
+  const rick = song("Never Gonna Give You Up", "Rick Astley");
+  assert.deepEqual([...askedVersions("never gonna give you up sped up", rick)], ["spedUp"]);
+  const oasis = song("Live Forever", "Oasis");
+  assert.deepEqual([...askedVersions("live forever live", oasis)], ["live"]);
+  assert.deepEqual([...askedVersions("live forever", oasis)], []);
+  const found = [rick, song("Never Gonna Give You Up (Sped Up)", "Rick Astley")];
+  assert.equal(
+    topNamedSong("never gonna give you up sped up", found, (each) => each)?.title,
+    "Never Gonna Give You Up (Sped Up)",
+  );
+  const live = [oasis, song("Live Forever (Live)", "Oasis")];
+  assert.equal(
+    topNamedSong("live forever live", live, (each) => each)?.title,
+    "Live Forever (Live)",
+  );
+  assert.equal(topNamedSong("live forever", live, (each) => each)?.title, "Live Forever");
+});
+
+test("version words that name a song or an artist mark no version", () => {
+  assert.equal(isOriginalTrack(song("Karaoke", "Drake")), true);
+  assert.equal(isOriginalTrack(song("Remix to Ignition", "R. Kelly")), true);
+  assert.equal(isOriginalTrack(song("Instrumental", "Someone")), true);
+  assert.equal(isOriginalTrack(song("Stop That Train", "Lyrics Born")), true);
+  assert.equal(isOriginalTrack(song("Because of You", "The Cover Girls")), true);
+  // A note or a clear marker in an artist's name still does.
+  assert.deepEqual(songVersionsOf(song("Karaoke (Karaoke Version)", "Sing King")), ["karaoke"]);
+  assert.deepEqual(songVersionsOf(song("Remix to Ignition (Remix)", "DJ X")), ["remix"]);
+  assert.deepEqual(songVersionsOf(song("Stop That Train (Live)", "Lyrics Born")), ["live"]);
+  assert.deepEqual(songVersionsOf(song("Skyfall Slowed Reverb", "Adele")), ["slowed", "reverb"]);
 });
