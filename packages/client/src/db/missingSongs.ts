@@ -333,16 +333,17 @@ export const leaveFiles = (tx: LibraryDatabase, paths: readonly string[], now: n
   const signedIn = selectJoinedAccount(tx) !== null;
   const { tracks } = schema;
   if (vanishedFile({ signedIn }) === "remove") {
-    for (const some of chunks(paths)) {
-      const ids = tx
+    // Every leaving Track at once: one in a later chunk isn't a Track staying (`keepStars`).
+    const ids = chunks(paths).flatMap((some) =>
+      tx
         .select({ id: tracks.id })
         .from(tracks)
         .where(inArray(tracks.path, some))
         .all()
-        .map((row) => row.id);
-      keepPlaylistEntries(tx, ids, now);
-      keepStars(tx, ids, now);
-    }
+        .map((row) => row.id),
+    );
+    keepPlaylistEntries(tx, ids, now);
+    keepStars(tx, ids, now);
     deleteTracks(tx, paths);
     return;
   }

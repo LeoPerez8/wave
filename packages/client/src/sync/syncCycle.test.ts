@@ -292,6 +292,15 @@ const EXIT_MUSIC: FixtureTrack = {
   durationMs: 264_000,
 };
 
+/** Lucky from a later release of the album: the same recording under another recording key. */
+const LUCKY_REMASTERED: FixtureTrack = {
+  title: "Lucky",
+  album: "OK Computer OKNOTOK 1997 2017",
+  artist: "Radiohead",
+  trackNumber: 11,
+  durationMs: 260_000,
+};
+
 const favoriteTitles = (db: TestDatabase) => listFavorites(db).map((row) => row.title);
 
 /** The titles of the favorites without a file, in title order. */
@@ -1390,6 +1399,58 @@ describe("syncCycle", () => {
     assert.deepEqual(playlistTitles(c.db), [
       { name: "Night", songs: ["Airbag", "yt:Lucky", "yt:Exit Music"] },
     ]);
+  });
+
+  test("a song unstarred and then deleted before the next push leaves Favorites on every phone", async () => {
+    const service = testSyncService();
+    const a = await phone(service);
+    setFavorites(a.db, [a.track("Lucky")], true, a.now());
+    await a.sync();
+    const b = await phone(service);
+    await b.sync();
+    assert.deepEqual(favoriteTitles(b.db), ["Lucky"]);
+
+    // Offline on a: Remove from Favorites, then Delete, with no push between.
+    setFavorites(a.db, [a.track("Lucky")], false, a.now());
+    a.remove("Lucky");
+    await a.sync({ songsChanged: true });
+    await b.sync();
+
+    assert.deepEqual(withoutFileTitles(a.db), []);
+    assert.deepEqual(favoriteTitles(b.db), []);
+    assert.deepEqual(withoutFileTitles(b.db), []);
+    // A phone signing in later doesn't get it back.
+    const c = await phone(service, []);
+    await c.sync();
+    assert.deepEqual(withoutFileTitles(c.db), []);
+  });
+
+  test("a favorite without a file that a download of another version takes keeps the star on a phone with the file", async () => {
+    const service = testSyncService();
+    const a = await phone(service);
+    setFavorites(a.db, [a.track("Lucky")], true, a.now());
+    await a.sync();
+    const b = await phone(service);
+    await b.sync();
+    // b deletes its file of Lucky: the star stays there, as a favorite without a file.
+    b.remove("Lucky");
+    await b.sync({ songsChanged: true });
+    await a.sync();
+    assert.deepEqual(withoutFileTitles(b.db), ["Lucky"]);
+    assert.deepEqual(favoriteTitles(a.db), ["Lucky"]);
+
+    // b downloads Lucky again, tagged as another release: another recording key, the same recording.
+    b.addFile(LUCKY_REMASTERED);
+    assert.deepEqual(favoriteTitles(b.db), ["Lucky"]);
+    assert.deepEqual(withoutFileTitles(b.db), []);
+    await b.sync({ songsChanged: true });
+    await a.sync();
+
+    // a's file keeps its star.
+    assert.ok(favoriteTitles(a.db).includes("Lucky"));
+    assert.ok(service.rows().favorites.every((star) => !star.deleted));
+    // b's settled favorite went up as nothing more.
+    assert.equal((await b.sync()).pushed, 0);
   });
 
   test("a file retagged to another recording key takes its star and entries along, and its old version leaves the account", async () => {

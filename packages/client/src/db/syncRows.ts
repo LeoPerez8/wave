@@ -1326,11 +1326,15 @@ export const leaveKeys = (
   const stars = new Map(
     chunks(ids).flatMap((some) =>
       tx
-        .select({ trackId: favorites.trackId, changedAt: favorites.changedAt })
+        .select({
+          trackId: favorites.trackId,
+          changedAt: favorites.changedAt,
+          deleted: favorites.deleted,
+        })
         .from(favorites)
         .where(and(inArray(favorites.trackId, some), onAccount(favorites)))
         .all()
-        .map((row) => [row.trackId, { changedAt: row.changedAt }] as const),
+        .map((row) => [row.trackId, { changedAt: row.changedAt, deleted: row.deleted }] as const),
     ),
   );
   const entries = new Map<number, { id: string; changedAt: number }[]>();

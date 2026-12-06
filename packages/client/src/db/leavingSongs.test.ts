@@ -335,6 +335,25 @@ describe("a starred song leaving the Library stays in Favorites", () => {
     }
   });
 
+  test("a signed-out scan losing more files than one statement takes keeps a star whose other copy goes too", async () => {
+    const db = await openTestDatabase();
+    try {
+      const copy = addTrack(db, { ...LUCKY, album: "Lucky (single)" });
+      const lucky = addTrack(db, LUCKY);
+      const key = keyOf(db, lucky);
+      db.run(sql`UPDATE tracks SET recording_key = ${key} WHERE id = ${copy}`);
+      setFavorites(db, [lucky], true, 300);
+      // The unstarred copy is in the first statement's paths, the starred file in the next.
+      const gone = Array.from({ length: 499 }, (_, i) => `/Music/gone/${i}.mp3`);
+
+      filesGone(db, creditSplits(), [pathOf(db, copy), ...gone, pathOf(db, lucky)], 1_000);
+
+      assert.deepEqual(kept(db), [{ id: key, title: "Lucky", addedAt: 300 }]);
+    } finally {
+      closeTestDatabase(db);
+    }
+  });
+
   test("a song another Track of the Library still is keeps its star on that Track", async () => {
     const db = await openTestDatabase();
     try {

@@ -19,11 +19,11 @@ import { ytTrackId, type YtSong } from "./ytMusic.ts";
 export interface LeavingTrack {
   readonly recordingKey: string;
   /**
-   * Its star, when the account may hold one (starred, or unstarred since the
-   * last push). Only a retagged Track's star leaves its old key: a removed
-   * Track's stays (`keptStars`).
+   * Its star, when the account may hold one: starred, or unstarred since the
+   * last push ([deleted]). A retagged Track's star leaves its old key; a
+   * removed Track's stays (`keptStars`), and only its unstar goes up.
    */
-  readonly star: { readonly changedAt: number } | null;
+  readonly star: { readonly changedAt: number; readonly deleted: boolean } | null;
   /**
    * The playlist entries that leave with it, by sync id: those the account
    * may hold of a removed Track whose entries leave too (a voice note a scan
@@ -49,7 +49,9 @@ export interface SongsLeaving {
  * [removed] from the Library: it stays in Favorites (`keptStars`). A
  * retagged Track's star leaves its old key, going up under the new one, when
  * no Track staying with the old key is starred (two Tracks with one key are
- * one song, with one star). The entries that leave with a Track always
+ * one song, with one star). A removed Track unstarred since the last push
+ * still sends that unstar, unless another Track of its song, staying or
+ * leaving, is starred. The entries that leave with a Track always
  * leave: they were that Track's alone.
  */
 export const songsLeaving = (input: {
@@ -78,6 +80,12 @@ export const songsLeaving = (input: {
     input.staying.filter((track) => track.starred).map((track) => track.recordingKey),
   );
   const account = new Map(input.account.map((song) => [song.recordingKey, song]));
+  // A removed Track's live star stays with its song (`keptStars`), so the song keeps one.
+  if (input.removed) {
+    for (const track of input.leaving) {
+      if (track.star?.deleted === false) starred.add(track.recordingKey);
+    }
+  }
 
   const songs = new Map<string, SyncSong>();
   const favorites = new Map<string, SyncFavorite>();
@@ -88,10 +96,11 @@ export const songsLeaving = (input: {
     if (!held.has(key) && song !== undefined && !song.deleted && !songs.has(key)) {
       songs.set(key, tombstone(key, song.changedAt));
     }
-    if (!input.removed && track.star !== null && !starred.has(key)) {
+    const star = track.star;
+    if (star !== null && (!input.removed || star.deleted) && !starred.has(key)) {
       const later = favorites.get(key);
-      if (later === undefined || later.changedAt <= track.star.changedAt) {
-        favorites.set(key, tombstone(key, track.star.changedAt));
+      if (later === undefined || later.changedAt <= star.changedAt) {
+        favorites.set(key, tombstone(key, star.changedAt));
       }
     }
     for (const entry of track.entries) playlistEntries.push(tombstone(entry.id, entry.changedAt));
