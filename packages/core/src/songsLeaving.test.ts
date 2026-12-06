@@ -36,7 +36,11 @@ describe("songsLeaving", () => {
 
   test("a song another Track still has stays, as does a retagged Track's star while a staying Track is starred", () => {
     const leaving = [
-      { recordingKey: "intro", star: { changedAt: 50, deleted: false }, entries: [{ id: "e1", changedAt: 10 }] },
+      {
+        recordingKey: "intro",
+        star: { changedAt: 50, deleted: false },
+        entries: [{ id: "e1", changedAt: 10 }],
+      },
     ];
     const account = [{ recordingKey: "intro", changedAt: 20, deleted: false }];
     const base = { removed: false, leaving, account, now: 100, phoneId: "me" };
@@ -89,7 +93,9 @@ describe("songsLeaving", () => {
     ]);
   });
   test("a removed Track never takes its star off the account, starred Track staying or not", () => {
-    const leaving = [{ recordingKey: "intro", star: { changedAt: 50, deleted: false }, entries: [] }];
+    const leaving = [
+      { recordingKey: "intro", star: { changedAt: 50, deleted: false }, entries: [] },
+    ];
     for (const staying of [[], [{ recordingKey: "intro", starred: false }]]) {
       const removal = songsLeaving({
         removed: true,
@@ -104,7 +110,11 @@ describe("songsLeaving", () => {
   });
 
   test("a removed Track unstarred since the last push takes the star off the account, unless its song stays starred", () => {
-    const unstarred = { recordingKey: "intro", star: { changedAt: 50, deleted: true }, entries: [] };
+    const unstarred = {
+      recordingKey: "intro",
+      star: { changedAt: 50, deleted: true },
+      entries: [],
+    };
     const base = {
       removed: true,
       account: [{ recordingKey: "intro", changedAt: 20, deleted: false }],
