@@ -147,7 +147,6 @@ test("each result offers its useful actions and Listen Again, with online action
     assert.deepEqual(recognizeResultActions(library, { ytMusic }), [
       "play",
       "playNext",
-      "addToShazam",
       "addToPlaylist",
       "favorite",
       "goToAlbum",
@@ -156,20 +155,11 @@ test("each result offers its useful actions and Listen Again, with online action
     assert.deepEqual(
       recognizeResultActions(stream, { ytMusic }),
       ytMusic
-        ? [
-            "play",
-            "playNext",
-            "addToShazam",
-            "addToPlaylist",
-            "favorite",
-            "download",
-            "listenAgain",
-          ]
-        : ["addToShazam", "addToPlaylist", "listenAgain"],
+        ? ["play", "playNext", "addToPlaylist", "favorite", "download", "listenAgain"]
+        : ["addToPlaylist", "listenAgain"],
     );
     for (const result of [unavailable, unsearched]) {
       assert.deepEqual(recognizeResultActions(result, { ytMusic }), [
-        "addToShazam",
         "addToPlaylist",
         "listenAgain",
       ]);
@@ -189,7 +179,6 @@ test("recognized downloads offer cancel or retry from the existing queue status 
     assert.deepEqual(recognizeResultActions(result, { ytMusic: true, status }), [
       "play",
       "playNext",
-      "addToShazam",
       "addToPlaylist",
       "favorite",
       ...(action === null ? [] : [action]),
@@ -343,15 +332,7 @@ test("the result card shows the resolved song without a source label and every r
     cover: true,
     coverUrl: "https://youtube/cover",
     listening: false,
-    actions: [
-      "play",
-      "playNext",
-      "addToShazam",
-      "addToPlaylist",
-      "favorite",
-      "download",
-      "listenAgain",
-    ],
+    actions: ["play", "playNext", "addToPlaylist", "favorite", "download", "listenAgain"],
   });
   assert.equal(RECOGNIZE_CARD_ACTION_LABELS.listenAgain, "Listen Again");
 });
@@ -384,6 +365,6 @@ test("a finished download stops offering Download once its song is in the Librar
       status: { kind: "done", path: "/music/song.m4a" },
       inLibrary: true,
     }),
-    ["play", "playNext", "addToShazam", "addToPlaylist", "favorite", "listenAgain"],
+    ["play", "playNext", "addToPlaylist", "favorite", "listenAgain"],
   );
 });

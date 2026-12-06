@@ -336,7 +336,6 @@ export const recognizeCardActionLabels = (
   return {
     play: text.play,
     playNext: text.playNext,
-    addToShazam: text.addToShazam,
     addToPlaylist: text.addToPlaylist,
     favorite: catalogue.itemActions.labels.favorite,
     unfavorite: catalogue.itemActions.labels.unfavorite,

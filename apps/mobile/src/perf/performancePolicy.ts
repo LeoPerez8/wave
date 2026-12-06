@@ -553,9 +553,9 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
   },
   "recognize/resolveRecognitionSave.ts#resolveRecognitionSave": {
     howOften:
-      "Once per streamed match saved: Add to Playlist or Add to Shazam on the card, or the tile's automatic save. Never while listening.",
+      "Once per streamed match saved: Add to Playlist on the card or the Genius result menu. Never while listening.",
     reason:
-      "Both paths recheck Library identity at save time, so a download completed during recognition is saved as the Library track and not as a stream.",
+      "It rechecks Library identity at save time, so a download completed during recognition is saved as the Library track and not as a stream.",
     capabilities: ["ytmusic/libraryFinder.ts#currentLibraryFinder"],
   },
   "recognize/startRecognizeTile.ts#startRecognizeTile": {

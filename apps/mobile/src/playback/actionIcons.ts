@@ -75,7 +75,6 @@ export type MenuAction =
   | YtPlaylistDownloadAction
   | DiscoverMixAction
   | UnavailableEntryAction
-  | "addToShazam"
   | "removeColour"
   | "publishLook"
   | "unpublishLook"
@@ -120,7 +119,6 @@ export const ACTION_ICONS: { readonly [A in MenuAction]: ActionIcon } = {
   addToQueue: IconRowInsertBottom,
   magicQueue: IconSparkles,
   addToPlaylist: IconPlaylistAdd,
-  addToShazam: IconPlaylistAdd,
   releaseDate: IconCalendarEvent,
   editSong: IconPencil,
   favorite: IconStar,

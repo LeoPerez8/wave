@@ -74,7 +74,6 @@ import {
 } from "@/settings/lyricsAndGenre";
 import { ytMusicEnabled, useYtMusicEnabled } from "@/settings/ytMusic";
 import { openSharePlaylist } from "@/share/sharePlaylist";
-import { shazamPlaylistId } from "@/settings/shazamPlaylist";
 import {
   endCollaborationFlow,
   leavePlaylistFlow,
@@ -401,7 +400,7 @@ const goToTargets = (
 
 /**
  * [facts] of a playlist target with what its collaborative entries need: whether the account
- * owns each playlist or is another member, and which one is the Shazam playlist.
+ * owns each playlist or is another member.
  */
 const playlistCollaborationFacts = (
   target: ActionItems,
@@ -409,7 +408,6 @@ const playlistCollaborationFacts = (
   collaborations: ReadonlyMap<number, CollaborativePlaylist>,
 ): readonly ActionItem[] => {
   if (target.kind !== "playlist") return facts;
-  const shazam = shazamPlaylistId();
   return facts.map((item, index) => {
     const playlist = target.items[index];
     if (playlist === undefined) return item;
@@ -419,7 +417,6 @@ const playlistCollaborationFacts = (
       ...(collaboration === undefined
         ? {}
         : { collaboration: collaboration.owned ? "owner" : "member" }),
-      ...(shazam !== null && playlist.syncId === shazam ? { shazam: true } : {}),
     };
   });
 };

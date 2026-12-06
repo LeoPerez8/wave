@@ -114,7 +114,6 @@ export const resolveRecognizedSong = <L extends RecognizeTrack, S extends YtSong
 export type RecognizeResultAction =
   | "play"
   | "playNext"
-  | "addToShazam"
   | "addToPlaylist"
   | "favorite"
   | "unfavorite"
@@ -144,7 +143,7 @@ export const recognizeResultActions = (
         : [];
   // A star needs a song Wave can play: the Library's, or YT Music's while it's on.
   const star: RecognizeResultAction[] = playable ? [starred ? "unfavorite" : "favorite"] : [];
-  return [...play, "addToShazam", "addToPlaylist", ...star, ...more, "listenAgain"];
+  return [...play, "addToPlaylist", ...star, ...more, "listenAgain"];
 };
 
 /** The star button of the tile's match notification: its label, and the star a tap asks for. */
@@ -172,19 +171,18 @@ export const recognizeTileFavorite = (
 
 /** Actions for a Genius Lyrics result's long-press menu. */
 export type GeniusLyricsResultAction =
-  Exclude<RecognizeResultAction, "addToShazam" | "listenAgain"> | "openInGenius";
+  Exclude<RecognizeResultAction, "listenAgain"> | "openInGenius";
 
 /**
  * A Genius hit uses Recognize's resolved-song actions, without the recognition-only
- * Shazam and Listen Again entries, and keeps its source page available at the end.
+ * Listen Again entry, and keeps its source page available at the end.
  */
 export const geniusLyricsResultActions = (
   result: RecognizeResult,
   options: RecognizeResultOptions,
 ): readonly GeniusLyricsResultAction[] => [
   ...recognizeResultActions(result, options).filter(
-    (action): action is Exclude<RecognizeResultAction, "addToShazam" | "listenAgain"> =>
-      action !== "addToShazam" && action !== "listenAgain",
+    (action): action is Exclude<RecognizeResultAction, "listenAgain"> => action !== "listenAgain",
   ),
   "openInGenius",
 ];

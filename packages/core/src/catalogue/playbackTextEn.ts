@@ -36,14 +36,8 @@ export const playbackTextEn = {
   /** Search's shelf of community playlists (docs/spec.md, Language). */
   communityPlaylists: "Community playlists",
   closeNowPlaying: "Close Now Playing",
-  /** Shared by manual saves and the tile notification's silent save update. */
-  couldntAddToShazam: "Couldn't add to Shazam",
-  /** Also shown by tile notifications after an automatic save. */
-  addedToShazam: "Added to Shazam",
   /** A notice's name for a song the queue knows no title of. */
   thisSong: "This song",
-  /** Also shown by tile notifications when the entry is already saved. */
-  alreadyInShazam: "Already in Shazam",
   couldntDownloadTheSong: "Couldn't download the song",
   /** A tapped Genius result in Search that is neither in the Library nor on YT Music. */
   couldntFindThisSong: "Couldn't find this song",
@@ -187,7 +181,6 @@ export const playbackTextEn = {
     "You're offline. Tap Online to try again when you're back online.",
   yourMostPlayedSpreadAmongTheRest: "Your most played, spread among the rest",
   playNext: "Play Next",
-  addToShazam: "Add to Shazam",
   goToAlbum: "Go to Album",
   cancelDownload: "Cancel Download",
   retryDownload: "Retry Download",
