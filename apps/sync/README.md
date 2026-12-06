@@ -641,7 +641,8 @@ holds the route, and the page's fixed size bounds an answer. An answer may be ca
 
 A session is optional. Sent with one, the listing leaves out that account's own Looks (the phone
 shows them in Your Looks), so the pages stay 24 long and no account id reaches the phone; the
-answer is then `private, no-store`, and the session's `maxRequestsPerMinute` holds it too. A
+answer is then `private, no-store`, and the session's `maxRequestsPerMinute` holds it too. Both
+answers carry `Vary: Authorization`, so a cache never serves the public page to a session. A
 session that isn't one answers `401`, never listing as signed out. Deploy this before an app that
 sends the session: an older service ignores it and lists the account's own Looks.
 
