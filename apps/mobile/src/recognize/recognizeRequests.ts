@@ -3,7 +3,7 @@ import type { NativeYtSong } from "@/native/waveYtMusic";
 import { useEffect } from "react";
 import { AppState } from "react-native";
 
-import { recognizeRequests, recognizeMatches } from "@/native/waveRecognize";
+import { recognizeRequests, recognizeMatches, recognizeSessions } from "@/native/waveRecognize";
 
 import { openRecognize, resumeRecognizeEntry } from "./RecognizeCard";
 import { followRecognizeRequests, followRecognizeMatches } from "./recognizeEntry";
@@ -23,10 +23,17 @@ export const useRecognizeRequests = (ready: boolean): void => {
             const match = readRecognizeMatch<NativeYtSong>(text);
             if (match !== null) openRecognize({ kind: "match", match });
           });
+    const stopSessions =
+      recognizeSessions === null
+        ? () => {}
+        : followRecognizeMatches(recognizeSessions, (tap) =>
+            openRecognize({ kind: "session", tap }),
+          );
     resumeRecognizeEntry();
     return () => {
       stop();
       stopMatches();
+      stopSessions();
       foreground.remove();
     };
   }, [ready]);

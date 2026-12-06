@@ -39,7 +39,9 @@ export const followRecognizeMatches = <T>(
 
 export type RecognizeOpening<S extends YtSong = YtSong> =
   | { readonly kind: "capture"; readonly source: RecognizeSource | "auto" }
-  | { readonly kind: "match"; readonly match: RecognizeMatch<S> };
+  | { readonly kind: "match"; readonly match: RecognizeMatch<S> }
+  /** The tile tap whose session the Listening notification's tap hands to the card. */
+  | { readonly kind: "session"; readonly tap: number };
 
 /** All entry points share this card lifetime, including before React mounts it. */
 export const createRecognizeEntry = <S extends YtSong = YtSong>(deps: {
