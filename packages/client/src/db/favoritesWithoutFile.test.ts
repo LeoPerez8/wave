@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { beforeEach, describe, test } from "node:test";
 
 import {
+  EMPTY_SYNC_TABLES,
   normalizeTrack,
   writePlaylistEntrySong,
   ytFavoriteWithoutFile,
@@ -20,7 +21,7 @@ import {
 } from "./favoritesWithoutFile.ts";
 import { listFavorites, selectFavoriteTrackIds, setFavorites } from "./playHistory.ts";
 import { saveBatch } from "./save.ts";
-import { selectUnpushed } from "./syncRows.ts";
+import { applyPulledPage, selectUnpushed } from "./syncRows.ts";
 import { migrateTestDatabase, openTestDatabase, type TestDatabase } from "./testDatabase.ts";
 
 let db: TestDatabase;
@@ -204,6 +205,51 @@ describe("a favorite without a file meeting its song", () => {
     assert.deepEqual(save([file("Instant Crush", 337_000, "crush")]).starred, tracks);
     assert.deepEqual(libraryFavorites(), [{ title: "Instant Crush", starredAt: 50 }]);
     assert.deepEqual(selectFavoritesWithoutFile(db), []);
+  });
+});
+
+describe("a favorite without a file pulled from another phone", () => {
+  const pull = (id: string, song: YtSong, into: TestDatabase = db) =>
+    applyPulledPage(
+      into,
+      {
+        ...EMPTY_SYNC_TABLES,
+        favorites: [
+          {
+            id,
+            changedAt: 100,
+            phoneId: "other",
+            deleted: false,
+            addedAt: 100,
+            ytSong: writePlaylistEntrySong({ source: "stream", song }),
+          },
+        ],
+        cursor: "c",
+        more: false,
+      },
+      new Map(),
+      1_000,
+    );
+
+  test("one streamed there stars this phone's scanned file of its recording", () => {
+    save([file("Instant Crush", 337_000)]);
+    assert.equal(pull("yt:crush", crush).favorites, true);
+    assert.deepEqual(libraryFavorites(), [{ title: "Instant Crush", starredAt: 100 }]);
+    assert.deepEqual(selectFavoritesWithoutFile(db), []);
+  });
+
+  test("one kept under a recording key stars this phone's file of its recording", () => {
+    save([file("Instant Crush", 337_000)]);
+    pull("instant crush|daft punk", crush);
+    assert.deepEqual(libraryFavorites(), [{ title: "Instant Crush", starredAt: 100 }]);
+    assert.deepEqual(selectFavoritesWithoutFile(db), []);
+  });
+
+  test("another take stays a favorite without a file", () => {
+    save([file("Instant Crush (Live)", 410_000)]);
+    pull("yt:crush", crush);
+    assert.deepEqual(libraryFavorites(), []);
+    assert.equal(selectFavoritesWithoutFile(db).length, 1);
   });
 });
 

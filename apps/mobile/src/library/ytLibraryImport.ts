@@ -22,8 +22,8 @@ import { registerTimingBackground, timingBackgroundChanged } from "@/lib/timing"
  * read stars its songs the Library has (Core's `ytLibraryFavorites`), kept
  * in the batch so a resumed read or Try Again still stars; the others are
  * kept as favorites without a file, each star moved to the Library song once
- * a download or scan brings it in, and their downloads join the queue under Favorites as any star's do
- * (Import & Download queues them as the playlist's instead). The star syncs
+ * a download or scan brings it in. A star downloads nothing (Import & Download
+ * queues the songs as the playlist's). The star syncs
  * like any other, and the import never takes one away.
  *
  * Each playlist's origin (the YouTube Music playlist it came from) is kept
