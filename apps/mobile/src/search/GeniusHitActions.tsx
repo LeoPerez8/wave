@@ -18,7 +18,11 @@ import { followUp, openOverlay } from "@/overlay/overlay";
 import { playNext, playSongs, playYtNext, playYtSongs } from "@/playback/actions";
 import type { RecognitionLookup } from "@wave/client/resolveRecognition";
 import { recognizedSong, starRecognized, useRecognizedStarred } from "@/recognize/recognizedStar";
-import { recognizedActionLabel, runRecognizedSongAction } from "@/recognize/recognizedSongActions";
+import {
+  recognizedActionLabel,
+  recognizedGoTo,
+  runRecognizedSongAction,
+} from "@/recognize/recognizedSongActions";
 import { resolveRecognitionSave } from "@/recognize/resolveRecognitionSave";
 import { useYtMusicEnabled, ytMusicEnabled } from "@/settings/ytMusic";
 import { searchRecordingInTurn } from "@/ytmusic/askYtMusic";
@@ -71,7 +75,8 @@ function GeniusHitActionsMenu({
   result: Result;
   close: () => void;
 }) {
-  const { strings } = useLocalisation();
+  const localisation = useLocalisation();
+  const { strings } = localisation;
   const ytMusic = useYtMusicEnabled();
   const streamed = result.kind === "stream";
   const status = useYtDownloadStatus(streamed ? result.song.videoId : "");
@@ -112,14 +117,17 @@ function GeniusHitActionsMenu({
       status,
       inLibrary: streamed && inLibrary(result.song),
       starred,
-      ytAlbum: streamed && Boolean(result.song.albumId),
+      ...recognizedGoTo(result),
     },
     strings,
     effects,
   ).map((entry): MenuChoice => ({
     action: entry.action,
     // Release Date says the song's date, as the song menu's entry does.
-    label: entry.action === "releaseDate" ? recognizedActionLabel("releaseDate", result) : entry.label,
+    label:
+      entry.action === "releaseDate"
+        ? recognizedActionLabel("releaseDate", result, localisation)
+        : entry.label,
     onPress: () => {
       close();
       entry.run();
