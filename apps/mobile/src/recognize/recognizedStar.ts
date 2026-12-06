@@ -56,7 +56,7 @@ export const currentRecognizedStarred = async (song: RecognizedSong): Promise<bo
 
 /**
  * Stars ([on]) or unstars [song] (`starSongs`): a YT Music song the Library doesn't have
- * becomes a favorite without a file and its download joins the queue. Never adds it to Shazam.
+ * becomes a favorite without a file, and nothing downloads. Never adds it to Shazam.
  */
 export const starRecognized = async (
   song: RecognizedSong,

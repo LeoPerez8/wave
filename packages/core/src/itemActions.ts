@@ -49,8 +49,8 @@ export interface ActionItem {
    */
   readonly artistIds?: readonly number[] | undefined;
   /**
-   * A starred track, or a starred streamed song (a pending favorite, its
-   * download asked for: a star means downloaded).
+   * A starred track, or a starred streamed song (a favorite without a
+   * file).
    */
   readonly favorite?: boolean | undefined;
   /** A disliked song (Core's `dislikes.ts`): its entry reads Remove dislike. */

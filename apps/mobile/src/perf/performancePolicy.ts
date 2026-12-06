@@ -710,11 +710,6 @@ export const OPENING_REQUESTS: Record<string, Exception> = {
     kind: "gesture",
     reason: "Try Again for unavailable playlist entries searches only after its button is pressed.",
   },
-  "library/starSongs.ts#starSongs": {
-    kind: "gesture",
-    reason:
-      "A Favorite/Unfavorite press may queue the starred download; merely displaying the star reads state only.",
-  },
   "ytmusic/YtDownloads.ts#runYtDownloadAction": {
     kind: "gesture",
     reason:
