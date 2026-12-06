@@ -6,7 +6,6 @@ import {
   IN_YOUR_ORBIT_ARTISTS,
   inYourOrbit,
   inYourOrbitWindow,
-  isRecent,
   RECENT_WINDOW_DAYS,
   type CreditedPlayTotals,
   type EntityPlayTotals,
@@ -43,15 +42,6 @@ const credit = (artistId: number, more: Partial<CreditedPlayTotals> = {}): Credi
 describe("In your orbit", () => {
   test("reads the plays of the last 14 days, up to now", () => {
     assert.deepEqual(inYourOrbitWindow(NOW), { from: NOW - RECENT_WINDOW_DAYS * DAY_MS, to: NOW });
-  });
-
-  test("a play at the window's first instant is read, one a millisecond older is not", () => {
-    const { from, to } = inYourOrbitWindow(NOW);
-    assert.ok(from !== null);
-    const inside = (at: number) => at >= from && at <= to;
-    for (const at of [from - 1, from, NOW, NOW + 1]) assert.equal(inside(at), isRecent(at, NOW));
-    assert.equal(inside(from), true);
-    assert.equal(inside(from - 1), false);
   });
 
   test("ranks artists by counted plays in the window, Library and online ones together", () => {

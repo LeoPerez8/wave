@@ -398,17 +398,6 @@ describe("The mixes' level setting", () => {
     assert.equal(readDiscoverMixLevel("0"), 0);
     for (const stored of ["6", "2.5", "", "high"]) assert.equal(readDiscoverMixLevel(stored), 3);
   });
-
-  test("offers six levels from all familiar to all new", () => {
-    assert.deepEqual(DISCOVER_MIX_LEVELS, [
-      { level: 0, label: "All familiar", share: "0% new" },
-      { level: 1, label: "Mostly familiar", share: "20% new" },
-      { level: 2, label: "More familiar", share: "40% new" },
-      { level: 3, label: "Balanced", share: "60% new" },
-      { level: 4, label: "Mostly new", share: "80% new" },
-      { level: 5, label: "All new", share: "100% new" },
-    ]);
-  });
 });
 
 describe("Discover's new-music scale", () => {

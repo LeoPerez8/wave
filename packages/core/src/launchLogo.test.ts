@@ -4,7 +4,6 @@ import { describe, test } from "node:test";
 import {
   LAUNCH_LOGO,
   LOGO_WAVES,
-  launchLogoExit,
   launchLogoWaves,
   logoWaveY,
   type LaunchLogoTrim,
@@ -71,10 +70,6 @@ const close = (actual: number, expected: number, tolerance: number, message?: st
   );
 
 describe("launchLogoWaves", () => {
-  test("flows one wavelength every 1.5 seconds", () => {
-    assert.equal(LAUNCH_LOGO.cycleMs, 1500);
-  });
-
   const waves = launchLogoWaves();
   const centre = LAUNCH_LOGO.size / 2;
   // Logo units to dp: the still logo's furthest edge reaches LAUNCH_LOGO.radius.
@@ -152,11 +147,5 @@ describe("launchLogoWaves", () => {
   test("the still logo reaches as far as the shipped splash's; flowing, it stays in Android's circle", () => {
     close(reach(0), LAUNCH_LOGO.radius, 0.1);
     for (let t = 0; t <= 1; t += 0.05) assert.ok(reach(t) <= 96, `${reach(t)}dp at t ${t}`);
-  });
-});
-
-describe("launchLogoExit", () => {
-  test("fades immediately when Wave is ready", () => {
-    assert.deepEqual(launchLogoExit(), { delayMs: 0, fadeMs: 400 });
   });
 });

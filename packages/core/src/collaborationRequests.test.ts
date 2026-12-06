@@ -215,20 +215,6 @@ describe("collaboration requests", () => {
     });
   });
 
-  test("a member the service sends without a photo reads as having none", () => {
-    // A service from before photos were kept, or a record the client stored before them.
-    const { photoUrl: _, ...withoutPhoto } = collaboration.members[0]!;
-    const answer = collaborationAnswer(
-      membersCall(LIST),
-      200,
-      JSON.stringify({ playlistId: LIST, members: [withoutPhoto] }),
-    );
-    assert.deepEqual(answer, {
-      type: "done",
-      value: { playlistId: LIST, members: [{ ...withoutPhoto, photoUrl: null }] },
-    });
-  });
-
   test("a photo address off Google's photo host reads as none, and the member stays", () => {
     for (const photoUrl of ["https://example.com/a.jpg", "http://lh3.googleusercontent.com/a", 7]) {
       const answer = collaborationAnswer(

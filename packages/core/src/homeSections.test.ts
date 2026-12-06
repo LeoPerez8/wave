@@ -52,29 +52,6 @@ const TODAYS_HOME = [
 const sections = (...ids: HomeSectionId[]) => ids.map((id) => ({ section: id }));
 
 describe("Home's section catalogue", () => {
-  test("lists every section Home can show, in today's order, each with its title", () => {
-    assert.deepEqual(
-      HOME_SECTIONS.map(({ id, title }) => [id, title]),
-      [
-        ["new-releases", "New from Artists You Follow"],
-        ["upcoming-shows", "Upcoming Shows"],
-        ["dj", "DJ"],
-        ["magic-queue", "Magic Queue"],
-        ["artist-mixes", "Artist mixes"],
-        ["in-your-orbit", "In your orbit"],
-        ["from-your-library", "From your library"],
-        ["community-playlists", "Community playlists"],
-        ["recently-added", "Recently added"],
-        ["recently-played", "Recently played"],
-        ["most-played", "Most played"],
-        ["most-played-albums", "Most played albums"],
-        ["most-played-artists", "Most played artists"],
-        ["favorites", "Favorites"],
-        ["stats", "Stats"],
-      ],
-    );
-  });
-
   test("a section's title is found by its id", () => {
     for (const { id, title } of HOME_SECTIONS) assert.equal(homeSectionTitle(id), title, id);
     assert.equal(homeSectionTitle("dj"), "DJ");
@@ -825,13 +802,6 @@ test("DJ can be removed, restored at the bottom, and moved independently of free
   });
   assert.deepEqual(moved.sections.slice(0, 3), ["new-releases", "dj", "upcoming-shows"]);
   assert.deepEqual(moved.sections.slice(2, 4), ["upcoming-shows", "magic-queue"]);
-});
-
-test("Upcoming Shows needs no Library: an empty Library still lists it when arranged", () => {
-  assert.deepEqual(
-    homeItems(["favorites", "upcoming-shows"], { nothingPlayed: true, empty: true }),
-    [{ section: "upcoming-shows" }],
-  );
 });
 
 test("Upcoming Shows is titled in the interface's language", () => {

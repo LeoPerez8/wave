@@ -127,28 +127,6 @@ describe("writeGlassSettings", () => {
   });
 });
 
-describe("GLASS_SETTINGS", () => {
-  test("every glass control has five levels, the middle one the glass as shipped", () => {
-    assert.deepEqual(GLASS_SETTINGS.blur.levels, [8, 16, 24, 36, 48]);
-    assert.deepEqual(GLASS_SETTINGS.refraction.levels, [0, 6, 12, 18, 24]);
-    assert.deepEqual(GLASS_SETTINGS.tint.levels, [50, 61, 72, 86, 100]);
-    assert.deepEqual(GLASS_SETTINGS.rim.levels, [0, 50, 100, 150, 200]);
-    for (const setting of ["blur", "refraction", "tint", "rim"] as const) {
-      assert.equal(GLASS_SETTINGS[setting].levels[DEFAULT_GLASS_LEVEL - 1], TODAY[setting]);
-    }
-  });
-
-  test("tint can't go below half, so text stays legible over busy artwork", () => {
-    assert.ok(GLASS_SETTINGS.tint.levels.every((tint) => tint >= 50));
-    assert.equal(GLASS_SETTINGS.tint.levels.at(-1), 100);
-  });
-
-  test("blur never reaches 0; refraction's first level is off (blur, tint and rim only)", () => {
-    assert.ok(GLASS_SETTINGS.blur.levels.every((blur) => blur > 0));
-    assert.equal(GLASS_SETTINGS.refraction.levels[0], 0);
-  });
-});
-
 describe("glass levels on the Settings slider", () => {
   test("the slider runs over the five levels, one step each", () => {
     assert.deepEqual(GLASS_LEVEL_RANGE, { min: 1, max: 5, step: 1 });

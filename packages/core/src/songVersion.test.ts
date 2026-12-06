@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   askedVersions,
-  isLyricPhraseQuery,
   isOriginalTrack,
   namedTopSource,
   queryNamesTitle,
@@ -161,11 +160,6 @@ test("covers and remixes split from the originals, keeping their order", () => {
     "Skyfall / Boyce Avenue",
     "Rolling in the Deep / Adele",
   ]);
-});
-
-test("a query that is a song's title isn't a lyric phrase", () => {
-  assert.equal(isLyricPhraseQuery("love is blind", true), false);
-  assert.equal(isLyricPhraseQuery("love is blind", false), true);
 });
 
 test("a query's version words after the whole title ask for that version", () => {

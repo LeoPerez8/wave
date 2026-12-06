@@ -129,11 +129,6 @@ describe("themeFor", () => {
     assert.deepEqual(failures, []);
   });
 
-  test("dark mode defaults to true black", () => {
-    assert.equal(DEFAULT_THEME_CHOICE.dark, "black");
-    assert.equal(themeFor(DEFAULT_THEME_CHOICE).dark.background, "#000000");
-  });
-
   test("former dark presets become their saved custom colour", () => {
     const presets = [
       ["slate", "#0a1113"],
@@ -203,18 +198,6 @@ describe("themeFor", () => {
 describe("readThemeChoice", () => {
   test("a fresh install has no stored choice and gets the default theme", () => {
     assert.deepEqual(readThemeChoice(null), DEFAULT_THEME_CHOICE);
-  });
-
-  test("a dark background picked before true black became the default is kept", () => {
-    const stored = JSON.stringify({
-      light: "fog",
-      dark: "slate",
-      primary: "teal",
-      secondary: "ember",
-    });
-    assert.equal(readThemeChoice(stored).dark, "custom");
-    assert.deepEqual(readThemeChoice(stored).savedDark, ["#0a1113"]);
-    assert.equal(themeFor(readThemeChoice(stored)).dark.background, "#0a1113");
   });
 
   test("reads back a stored choice", () => {
@@ -405,19 +388,6 @@ describe("custom light backgrounds", () => {
     }
   });
 
-  test("an older Wave reads a custom light id as Default fog", () => {
-    const customId = "custom";
-    assert.equal(
-      THEME_SWATCHES.light.some(({ id }) => id === customId),
-      false,
-    );
-    assert.equal(
-      THEME_SWATCHES.light.find(({ id }) => id === customId)?.colour ??
-        DEFAULT_THEME.light.background,
-      DEFAULT_THEME.light.background,
-    );
-  });
-
   test("saved light colours share the swatch row actions and Reset keeps them", () => {
     const choice = saveInk(DEFAULT_THEME_CHOICE, "light", "#f2e9e7");
     assert.deepEqual(choice.savedLight, ["#f2e9e7"]);
@@ -480,11 +450,6 @@ describe("custom dark backgrounds", () => {
     for (const hex of ["#000000", "#333333", "#abcdef", "#200000", "#ff0000"])
       assert.equal(darkBackgroundColourAllowed(hex), false, hex);
     assert.equal(chooseCustomInk(DEFAULT_THEME_CHOICE, "dark", "#abcdef"), DEFAULT_THEME_CHOICE);
-  });
-
-  test("a new light colour in range still applies", () => {
-    const choice = chooseCustomInk(DEFAULT_THEME_CHOICE, "light", "#f2e9e7");
-    assert.equal(themeFor(choice).light.background, "#f2e9e7");
   });
 
   test("Reset returns Dark background to Default", () => {

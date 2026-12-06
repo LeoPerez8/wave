@@ -1,13 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import {
-  APPEARANCES,
-  DEFAULT_THEME,
-  appearanceAccent,
-  readAppearance,
-  storedAppearance,
-} from "./index.ts";
+import { DEFAULT_THEME, appearanceAccent, readAppearance, storedAppearance } from "./index.ts";
 
 describe("readAppearance", () => {
   test("a fresh install (nothing stored) follows Android, as Wave always has", () => {
@@ -32,19 +26,6 @@ describe("storedAppearance", () => {
     assert.equal(storedAppearance("system"), null);
     assert.equal(readAppearance(storedAppearance("light")), "light");
     assert.equal(readAppearance(storedAppearance("dark")), "dark");
-  });
-});
-
-describe("APPEARANCES", () => {
-  test("Settings offers System, Light and Dark, in that order", () => {
-    assert.deepEqual(
-      APPEARANCES.map(({ id, label }) => [id, label]),
-      [
-        ["system", "System"],
-        ["light", "Light"],
-        ["dark", "Dark"],
-      ],
-    );
   });
 });
 

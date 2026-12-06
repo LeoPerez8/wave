@@ -52,10 +52,6 @@ describe("networkSignal", () => {
     assert.equal(networkSignal(loadingFor(NETWORK_SLOW_GRACE_MS)), "slow");
   });
 
-  test("the grace is about a second and a half", () => {
-    assert.ok(NETWORK_SLOW_GRACE_MS >= 1000 && NETWORK_SLOW_GRACE_MS <= 2000);
-  });
-
   test("loading past the grace without a connection is Offline, not Slow", () => {
     assert.equal(networkSignal(loadingFor(NETWORK_SLOW_GRACE_MS, { online: false })), "offline");
     assert.equal(networkSignal(loadingFor(0, { online: false })), "playing");

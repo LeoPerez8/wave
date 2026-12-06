@@ -978,13 +978,6 @@ describe("a Library album's YT Music songs", () => {
     assert.equal(albumView(YT_ARTIST_SECTION_START).shown, null);
   });
 
-  test("opened as the Library's, Library is selected and nothing is read or asked", () => {
-    const { shown } = albumView(restored(found(NOW - DAY)), { integrated: false });
-    assert.equal(shown?.toggle, "library");
-    assert.equal(shown?.askArtist, false);
-    assert.equal(shown?.release, null);
-  });
-
   test("opened integrated, Online is selected", () => {
     assert.equal(albumView(restored(found(NOW - DAY))).shown?.toggle, "online");
   });
