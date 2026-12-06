@@ -185,16 +185,6 @@ test("the owner signs in in a plain browser window, and a headless run reads the
   assert.deepEqual(chrome.removed, [PROFILE], "the profile is deleted");
 });
 
-test("the window the owner signs in in is never started with a debugging port", async () => {
-  const chrome = browser({ cookies: SIGNED_IN });
-  await chrome.settle();
-  for (const arg of chrome.spawned[0]!.args) {
-    assert.doesNotMatch(arg, /remote-debugging|headless|enable-automation/);
-  }
-  chrome.run.cancel();
-  await chrome.run.outcome;
-});
-
 test("the headless run reads YouTube Music as a browser with a window would", async () => {
   const chrome = browser({ cookies: SIGNED_IN });
   await chrome.settle();

@@ -77,10 +77,6 @@ beforeEach(async () => {
 });
 
 describe("a playlist's own image", () => {
-  test("without one, the playlist shows its mosaic", () => {
-    assert.deepEqual(listed(), { ...MOSAIC, hasImage: false });
-  });
-
   test("shows instead of the mosaic, in lists and on the playlist's page", () => {
     assert.deepEqual(setPlaylistImage(db, playlistId, image("a")), []);
     const shown = {

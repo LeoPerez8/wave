@@ -177,10 +177,12 @@ const titles = (db: LibraryDatabase) => {
   );
 };
 
-test("a member's desktop shows the playlist after a sync, marked collaborative, and follows later changes", async () => {
-  const { phone, phoneSync, now, karma, made, beaDesk } = await shared();
+test("a member's desktop shows the playlist after a sync, marked collaborative, and follows later changes; the owner's desktop marks it too", async () => {
+  const { phone, phoneSync, now, karma, made, beaDesk, anaDesk } = await shared();
   assert.equal(playlistRow(beaDesk.db).title, "Drive");
   assert.equal(playlistRow(beaDesk.db).collaborative, true);
+  assert.equal(playlistRow(anaDesk.db).title, "Drive");
+  assert.equal(playlistRow(anaDesk.db).collaborative, true);
   assert.deepEqual(titles(beaDesk.db), ["Airbag", "Lucky"]);
 
   renamePlaylist(phone, made.playlistId, "Drive Home", now());
@@ -210,10 +212,4 @@ test("a member's desktop pushes nothing of the playlist, even a change in its st
     ),
     ["Airbag", "Lucky"],
   );
-});
-
-test("the owner's desktop marks its own collaborative playlist", async () => {
-  const { anaDesk } = await shared();
-  assert.equal(playlistRow(anaDesk.db).title, "Drive");
-  assert.equal(playlistRow(anaDesk.db).collaborative, true);
 });

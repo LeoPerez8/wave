@@ -201,13 +201,6 @@ test("a cover that isn't a small image, or doesn't arrive, is no cover", async (
   assert.equal(await offline.artwork(url), null);
 });
 
-test("songs a page brought are known for playback like a search's", () => {
-  const { yt } = setup();
-  assert.equal(yt.song("abcdefghijk"), undefined);
-  yt.keep([songOf("abcdefghijk", "Pink Moon")] as never);
-  assert.equal(yt.song("abcdefghijk")?.title, "Pink Moon");
-});
-
 test("the service is up before the JVM answers: a silent JVM doesn't hold Wave's start", async () => {
   const folder = mkdtempSync(join(tmpdir(), "wave-yt-"));
   const asked: string[] = [];

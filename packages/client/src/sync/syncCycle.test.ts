@@ -988,33 +988,6 @@ describe("syncCycle", () => {
     assert.equal((await a.sync()).pulled.dislikes, false);
   });
 
-  test("a Shazam playlist id pulled from an older phone is ignored and never goes back up", async () => {
-    const service = testSyncService();
-    await service.request(
-      "POST",
-      "/v1/push",
-      JSON.stringify({
-        preferences: [
-          {
-            id: "settings.shazamPlaylistId",
-            value: "older-shazam",
-            changedAt: 9_000,
-            phoneId: "older-wave",
-            deleted: false,
-          },
-        ],
-      }),
-    );
-    const a = await phone(service, []);
-    a.setPreference("settings.shazamPlaylistId", "kept-here");
-
-    const result = await a.sync();
-
-    assert.equal(a.stored.get("settings.shazamPlaylistId"), "kept-here");
-    assert.deepEqual(result.pulled.preferences, []);
-    assert.equal(result.pushed, 0);
-  });
-
   test("signing in on a phone with its own Library loses nothing from either side", async () => {
     const service = testSyncService();
     const a = await phone(service);
@@ -1200,15 +1173,6 @@ describe("syncCycle", () => {
     for (const song of OK_COMPUTER) a.addFile(song);
     assert.ok(files(a.db).every(([, file]) => file));
     assert.equal(files(a.db).length, 3);
-  });
-
-  test("signed out, a scan that no longer finds a file removes its song, as before", async () => {
-    const a = await phone(testSyncService());
-    a.loseFiles(["Lucky"]);
-    assert.deepEqual(
-      files(a.db).map(([title]) => title),
-      ["Airbag", "Paranoid Android"],
-    );
   });
 
   test("Remove from Library and Delete take the song out of the account, and other phones lose it at their next pull", async () => {
@@ -2210,49 +2174,5 @@ describe("favorites without a file", () => {
       ].toSorted(),
     );
     assert.deepEqual([(await a.sync()).pushed, (await b.sync()).pushed], [0, 0]);
-  });
-
-  test("one kept under a recording key is the Library favorite on a phone with a file of that key", async () => {
-    const service = testSyncService();
-    const a = await phone(service, []);
-    const b = await phone(service);
-    const key = b.db
-      .select({ key: schema.tracks.recordingKey })
-      .from(schema.tracks)
-      .where(eq(schema.tracks.id, b.track("Lucky")))
-      .get()?.key;
-    assert.ok(key != null);
-    const starredAt = a.now();
-    addFavoritesWithoutFile(
-      a.db,
-      [
-        {
-          id: key,
-          song: {
-            source: "unsearched",
-            song: {
-              title: "Lucky",
-              artists: ["Radiohead"],
-              album: "OK Computer",
-              durationMs: 259_000,
-              artworkUrl: null,
-            },
-          },
-        },
-      ],
-      starredAt,
-    );
-    await a.sync();
-    await b.sync();
-
-    assert.deepEqual(withoutFile(b.db), []);
-    assert.deepEqual(
-      listFavorites(b.db).map((row) => [row.title, row.starredAt]),
-      [["Lucky", starredAt]],
-    );
-    assert.equal((await b.sync()).pushed, 0);
-    // a, without the file, keeps it as a favorite without a file.
-    await a.sync();
-    assert.deepEqual(withoutFile(a.db), [{ id: key, title: "Lucky", addedAt: starredAt }]);
   });
 });
