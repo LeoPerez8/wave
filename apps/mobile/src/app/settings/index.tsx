@@ -9,7 +9,7 @@ import Animated from "react-native-reanimated";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL, grid } from "@/catalog/grid";
-import { usePreviewBarRoom } from "@/chrome/chrome";
+import { usePreviewBarRoom } from "@/chrome/previewBarRoom";
 import { Hairline } from "@/catalog/Hairline";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { StagedSections } from "@/components/StagedSections";

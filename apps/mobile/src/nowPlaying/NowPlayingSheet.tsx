@@ -31,7 +31,8 @@ import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CELL, grid } from "@/catalog/grid";
-import { BACKDROP, usePreviewBarRoom } from "@/chrome/chrome";
+import { BACKDROP } from "@/chrome/chrome";
+import { usePreviewBarRoom } from "@/chrome/previewBarRoom";
 import { IconButton } from "@/components/IconButton";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";

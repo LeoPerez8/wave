@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 
 import { CELL, grid } from "@/catalog/grid";
-import { usePreviewBarRoom } from "@/chrome/chrome";
+import { usePreviewBarRoom } from "@/chrome/previewBarRoom";
 import { heldTouchFree } from "@/motion/heldTouchFree";
 
 import { Background, type GroundColors } from "./Background";

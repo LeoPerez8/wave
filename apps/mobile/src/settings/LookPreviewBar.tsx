@@ -7,7 +7,8 @@ import { AccessibilityInfo, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CELL, grid } from "@/catalog/grid";
-import { BACKDROP, chrome, previewBarUp, useFloatingChromeHeight } from "@/chrome/chrome";
+import { BACKDROP, chrome, useFloatingChromeHeight } from "@/chrome/chrome";
+import { previewBarUp } from "@/chrome/previewBarRoom";
 import { IconButton } from "@/components/IconButton";
 import { listPillsUp } from "@/components/listPills";
 import { Text } from "@/components/Text";

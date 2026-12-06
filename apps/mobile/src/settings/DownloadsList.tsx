@@ -35,7 +35,7 @@ import type { usePanGesture } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle } from "react-native-reanimated";
 
 import { CELL, grid } from "@/catalog/grid";
-import { usePreviewBarRoom } from "@/chrome/chrome";
+import { usePreviewBarRoom } from "@/chrome/previewBarRoom";
 import { Hairline } from "@/catalog/Hairline";
 import { REORDER_HANDLE_ROOM, ReorderHandle } from "@/components/RowReorder";
 import { TextButton } from "@/components/TextButton";

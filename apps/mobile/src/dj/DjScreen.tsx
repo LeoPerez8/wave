@@ -58,7 +58,8 @@ import { CardDetail, CardTile, CardTitle, titleLineHeight } from "@/catalog/card
 import { CELL, grid, widthOf } from "@/catalog/grid";
 import { SkeletonGroup } from "@/catalog/Skeletons";
 import { SkeletonLine } from "@/catalog/SkeletonLine";
-import { BACKDROP, usePreviewBarRoom } from "@/chrome/chrome";
+import { BACKDROP } from "@/chrome/chrome";
+import { usePreviewBarRoom } from "@/chrome/previewBarRoom";
 import { IconButton } from "@/components/IconButton";
 import { RecommendationsFailed } from "@/components/RecommendationsFailed";
 import { ScreenHeader } from "@/components/ScreenHeader";

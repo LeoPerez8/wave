@@ -5,7 +5,7 @@ import { View } from "react-native";
 import { Text } from "@/components/Text";
 
 import { grid } from "@/catalog/grid";
-import { usePreviewBarRoom } from "@/chrome/chrome";
+import { usePreviewBarRoom } from "@/chrome/previewBarRoom";
 import { Hairline } from "@/catalog/Hairline";
 import { TextButton } from "@/components/TextButton";
 import { useScreenContent } from "@/lib/screenTiming";

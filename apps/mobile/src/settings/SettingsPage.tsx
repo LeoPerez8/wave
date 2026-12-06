@@ -4,7 +4,7 @@ import { memo, type ReactElement, type ReactNode } from "react";
 import { View, type RefreshControlProps } from "react-native";
 
 import { CELL, grid } from "@/catalog/grid";
-import { usePreviewBarRoom } from "@/chrome/chrome";
+import { usePreviewBarRoom } from "@/chrome/previewBarRoom";
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { HeldAnimatedScrollView } from "@/motion/HeldScrollLock";
 import { Hairline } from "@/catalog/Hairline";

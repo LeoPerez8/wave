@@ -11,9 +11,9 @@ import { loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-const [{ chrome, previewBarUp, useChromeInset, useFloatingChromeHeight }] = await loadWithStubs<
-  [typeof import("./chrome.tsx")]
->([import.meta.resolve("./chrome.tsx")], {
+const [{ chrome, useChromeInset, useFloatingChromeHeight }, { previewBarUp }] = await loadWithStubs<
+  [typeof import("./chrome.tsx"), typeof import("./previewBarRoom.ts")]
+>([import.meta.resolve("./chrome.tsx"), import.meta.resolve("./previewBarRoom.ts")], {
   ...nativeStubs(),
   "expo-router": stubModule(`export const usePathname = () => "/";`),
   "react-native-safe-area-context": stubModule(
