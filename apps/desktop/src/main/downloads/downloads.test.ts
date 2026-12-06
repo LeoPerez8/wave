@@ -402,7 +402,10 @@ test("on the first start after the update, star-only downloads still waiting or 
     journal.set(song.videoId, { phase: "downloading" });
     await downloads.start(true);
     // The waiting and the failed one go; the one downloading finishes.
-    assert.deepEqual(journal.asked("downloads.cancel"), [{ id: "missing:41" }, { id: "missing:42" }]);
+    assert.deepEqual(journal.asked("downloads.cancel"), [
+      { id: "missing:41" },
+      { id: "missing:42" },
+    ]);
     assert.equal(kept.has(STAR_ASKED_SETTING), false);
     assert.equal(kept.has(SYNCED_STARS_SETTING), false);
     // Once: the next start cancels nothing more.
