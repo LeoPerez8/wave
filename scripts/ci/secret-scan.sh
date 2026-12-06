@@ -29,14 +29,24 @@ fi
 scan() { "$gitleaks" git --no-banner --redact --config "$config" --gitleaks-ignore-path "$ignore" "$@"; }
 
 # The self-check: a scan that misses a planted secret, or can't read its config, proves nothing.
-planted="$work/planted"
-git init -q "$planted"
-fake="$(head -c 64 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 32)"
-printf 'export const apiKey = "%s";\n' "$fake" > "$planted/config.ts"
-git -C "$planted" add config.ts
-git -C "$planted" -c user.name=ci -c user.email=ci@localhost commit -q -m planted
-scan "$planted" --exit-code 0 --report-format json --report-path "$work/planted.json" > /dev/null 2>&1 || true
-if ! grep -qs '"generic-api-key"' "$work/planted.json"; then
+# gitleaks' generic rule skips a value holding one of its stopwords, which a random draw now and
+# then does (#1830), so the check fails only when three fresh draws are all missed.
+caught=false
+for attempt in 1 2 3; do
+  planted="$work/planted-$attempt"
+  git init -q "$planted"
+  fake="$(head -c 64 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 32)"
+  printf 'export const apiKey = "%s";\n' "$fake" > "$planted/config.ts"
+  git -C "$planted" add config.ts
+  git -C "$planted" -c user.name=ci -c user.email=ci@localhost commit -q -m planted
+  report="$work/planted-$attempt.json"
+  scan "$planted" --exit-code 0 --report-format json --report-path "$report" > /dev/null 2>&1 || true
+  if grep -qs '"generic-api-key"' "$report"; then
+    caught=true
+    break
+  fi
+done
+if [ "$caught" != true ]; then
   echo "The secret scan missed a planted fake secret: check .gitleaks.toml." >&2
   exit 1
 fi
