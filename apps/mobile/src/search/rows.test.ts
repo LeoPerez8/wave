@@ -17,6 +17,8 @@ import {
   namedSongOnTop,
   namesTopSong,
   resultRows,
+  searchFilterCounts,
+  songParts,
   ytFooterRows,
   type PlacedYtSongs,
 } from "./rows.ts";
@@ -900,5 +902,95 @@ describe("the song a query names is the top result (#1813)", () => {
       groups: [{ kind: "song", items: [own], total: 1 }],
     };
     assert.equal(namedSongOnTop(withOwn, "skyfall adele", copy).top, own);
+  });
+});
+
+describe("Search's filter pills (#1815)", () => {
+  const librarySong = (id: number, title: string, artist: string): SearchHit => {
+    const song = { id, title, artist, album: "Album" } as SongRow;
+    return { kind: "song", name: title, also: [artist, "Album"], song };
+  };
+  const streamed = (videoId: string, title: string, artist: string): NativeYtSong => ({
+    videoId,
+    title,
+    artists: [artist],
+    album: null,
+    albumId: null,
+    durationMs: 200_000,
+    artworkUrl: null,
+    explicit: false,
+  });
+  const placedOf = (songs: NativeYtSong[]): PlacedYtSongs => ({
+    songs: songs.map((song) => ({ source: "stream" as const, song })),
+    rowOf: new Map(songs.map((song, at) => [song.videoId, at])),
+  });
+  const ytView = (songs: NativeYtSong[]): YtSectionView<NativeYtSong> => ({
+    songs,
+    artists: [{ browseId: "adele", name: "Adele" } as YtArtistCandidate],
+    albums: [],
+    playlists: [],
+    top: songs[0] === undefined ? null : { kind: "song", song: songs[0] },
+    namedInLibrary: null,
+    note: null,
+    loading: false,
+    integrated: true,
+  });
+  const keys = (rows: ReturnType<typeof resultRows>): string[] => rows.map((row) => row.key);
+  const original = streamed("orig", "Skyfall", "Adele");
+  const lyricVideo = streamed("lyric", "Skyfall (Official Lyric Video)", "Adele");
+  const karaoke = streamed("karaoke", "Skyfall (Karaoke)", "Sing King");
+  const slowed = librarySong(1, "Skyfall (Slowed)", "Elivator");
+  const library: SearchResults<SearchHit> = {
+    top: slowed,
+    groups: [{ kind: "song", items: [slowed], total: 1 }],
+  };
+  const found = [lyricVideo, original, karaoke];
+  const yt = ytView(found);
+  const placed = placedOf(found);
+  const rows = (query: string, sections: Parameters<typeof resultRows>[11] = []) =>
+    keys(
+      resultRows(library, new Set(), yt, placed, null, "en", [], false, query, [], null, sections),
+    );
+
+  test("without pills, YT Music's covers & remixes are hidden; the Library's show", () => {
+    const shown = rows("skyfall");
+    assert.ok(shown.includes("song:1"));
+    assert.ok(shown.includes("yt:orig"));
+    assert.ok(!shown.includes("yt:lyric"));
+    assert.ok(!shown.includes("yt:karaoke"));
+    // A query asking for a version shows them.
+    assert.ok(rows("skyfall karaoke").includes("yt:karaoke"));
+  });
+
+  test("YT Music's hidden cover isn't the top result", () => {
+    const shown = rows("skyfall adele");
+    assert.ok(!shown.includes("top:yt:lyric"));
+  });
+
+  test("pills count each section's results", () => {
+    const parts = songParts(library, placed.songs, "skyfall");
+    assert.deepEqual(searchFilterCounts(library, yt, parts), {
+      songs: 2,
+      coversAndRemixes: 3,
+      albums: 0,
+      artists: 1,
+      lyrics: 0,
+    });
+  });
+
+  test("pills on give their sections in order, in full, with no top result", () => {
+    assert.deepEqual(rows("skyfall", ["songs", "artists"]), [
+      "heading:song",
+      "song:1",
+      "yt:orig",
+      "heading:artist",
+      "yt-artist:adele",
+    ]);
+    assert.deepEqual(rows("skyfall", ["coversAndRemixes"]), [
+      "heading:coversAndRemixes",
+      "covers:song:1",
+      "covers:yt:lyric",
+      "covers:yt:karaoke",
+    ]);
   });
 });

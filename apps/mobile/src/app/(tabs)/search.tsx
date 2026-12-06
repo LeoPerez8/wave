@@ -2,7 +2,17 @@ import { useRenderCost } from "@/lib/renderCost";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import { useScreenContent } from "@/lib/screenTiming";
 import IconSearch from "@tabler/icons-react-native/IconSearch";
-import { heldTracks, inLibraryUnlessHeld, type SearchKind, ytSectionView } from "@wave/core";
+import {
+  heldTracks,
+  inLibraryUnlessHeld,
+  searchFilterPills,
+  searchFilterSections,
+  toggleSearchFilter,
+  type SearchFilter,
+  type SearchKind,
+  ytSectionView,
+} from "@wave/core";
+import { useFocusEffect } from "expo-router";
 import {
   type ComponentRef,
   useCallback,
@@ -41,6 +51,8 @@ import {
   noLibraryResultsRow,
   RESULT_LIMIT,
   resultRows,
+  searchFilterCounts,
+  songParts,
   songResults,
   ytBlockRows,
   ytFooterRows,
@@ -56,6 +68,7 @@ import { useSearchRequests } from "@/search/queryRequest";
 import { useYtMusicSection } from "@/search/ytMusicSearch";
 import { useSearchFieldFocus } from "@/search/fieldFocus";
 import { SearchField } from "@/search/SearchField";
+import { SearchFilterPills } from "@/search/SearchFilterPills";
 import { useSearchIndex } from "@/search/searchIndex";
 import { useTopArtistSongs } from "@/search/topArtistSongs";
 import { SearchResultsList } from "@/search/SearchResultsList";
@@ -66,6 +79,7 @@ import { PageTopGradient } from "@/pageGradient/PageGradient";
 const NO_YT_SONGS: readonly NativeYtSong[] = [];
 const NO_TRACKS: ReadonlySet<number> = new Set();
 const NO_SONG_ROWS: readonly SongRow[] = [];
+const NO_FILTERS: readonly SearchFilter[] = [];
 
 const trackId = (song: SongRow): number => song.id;
 
@@ -126,6 +140,15 @@ export default function SearchScreen() {
   const insets = useSafeAreaInsets();
   const [query, setQuery] = useState("");
   const [expansion, setExpansion] = useState(NO_EXPANSION);
+  // The filter pills on stay while the query changes; clearing it with X or leaving Search
+  // turns them all off (#1815).
+  const [filters, setFilters] = useState(NO_FILTERS);
+  const clearFilters = useCallback(() => setFilters(NO_FILTERS), []);
+  useFocusEffect(useCallback(() => clearFilters, [clearFilters]));
+  const toggleFilter = useCallback(
+    (filter: SearchFilter) => setFilters((on) => toggleSearchFilter(on, filter)),
+    [],
+  );
   const field = useRef<ComponentRef<typeof TextInput>>(null);
   const reduceMotion = useReducedMotion();
   // The tab's tap raises the keyboard; the Library is read only once it has.
@@ -209,8 +232,35 @@ export default function SearchScreen() {
   const topArtist = results?.top?.kind === "artist" ? results.top.artist : null;
   const topArtistSongs = useTopArtistSongs(ytSection, topArtist, inLibrary?.hasSong ?? null);
   const { language } = useLocalisation();
+  // Songs lists originals and the Library's songs; Covers & remixes every version (#1812).
+  const parts = useMemo(
+    () => (results === null ? null : songParts(results, placed.songs, deferredQuery)),
+    [results, placed.songs, deferredQuery],
+  );
+  // The pills with results for the query, and the sections the pills on give (Core decides).
+  const filterCounts = useMemo(
+    () =>
+      results === null || parts === null
+        ? null
+        : searchFilterCounts(
+            results,
+            ytView,
+            parts,
+            lyricHits,
+            geniusLyrics.status === "hits" ? geniusLyrics.hits : [],
+          ),
+    [results, ytView, parts, lyricHits, geniusLyrics],
+  );
+  const pills = useMemo(
+    () => (filterCounts === null ? NO_FILTERS : searchFilterPills(filterCounts)),
+    [filterCounts],
+  );
+  const sections = useMemo(
+    () => (filterCounts === null ? NO_FILTERS : searchFilterSections(filters, filterCounts)),
+    [filterCounts, filters],
+  );
   const rows = useMemo(() => {
-    if (results === null) return [];
+    if (results === null || parts === null) return [];
     const ytFound =
       ytView === null
         ? 0
@@ -238,6 +288,8 @@ export default function SearchScreen() {
         deferredQuery,
         onlineLyrics,
         onlineLyricsStatus,
+        sections,
+        parts,
       );
     // With nothing found, the library's line stays and Lyrics says why it has nothing online.
     const ours =
@@ -260,18 +312,39 @@ export default function SearchScreen() {
     lyricHits,
     geniusLyrics,
     ytBlock,
+    sections,
+    parts,
   ]);
 
   // Song results can be selected. The selection lives here, not in the list,
   // so a new query (or none matching) keeps it: checked songs that drop out of
   // the results stay checked, found again among every song shown since.
-  const songs = useMemo(
-    (): TrackItem[] => [
-      ...(results === null ? [] : songResults(results).map((song) => ({ song }))),
-      ...placed.songs.map(listedTrackItem),
-    ],
-    [results, placed.songs],
-  );
+  // The songs shown, in their order: Songs' without filters, else those of the sections on.
+  const songs = useMemo((): TrackItem[] => {
+    if (results === null || parts === null) return [];
+    const songsShown = (): TrackItem[] => [
+      ...songResults(results).map((song) => ({ song })),
+      ...parts.placed.map(listedTrackItem),
+    ];
+    if (sections.length === 0) return songsShown();
+    const shown = new Map<string, TrackItem>();
+    for (const section of sections) {
+      const items =
+        section === "songs"
+          ? songsShown()
+          : section === "coversAndRemixes"
+            ? parts.coversAndRemixes.flatMap((song): TrackItem[] =>
+                song.from === "yt"
+                  ? [listedTrackItem(song.row)]
+                  : song.hit.kind === "song"
+                    ? [{ song: song.hit.song }]
+                    : [],
+              )
+            : [];
+      for (const item of items) shown.set(trackItemKey(item), item);
+    }
+    return [...shown.values()];
+  }, [results, parts, sections]);
   const [seen] = useState(() => new Map<string, TrackItem>());
   for (const song of songs) seen.set(trackItemKey(song), song);
   const lookup = useCallback((key: string) => seen.get(key), [seen]);
@@ -357,8 +430,12 @@ export default function SearchScreen() {
           onLayout={focus.onLayout}
           onFocusChange={focus.onFocusChange}
           onRecognize={recognizeSong}
+          onClear={clearFilters}
         />
       </View>
+      {content === "results" && (
+        <SearchFilterPills pills={pills} on={filters} onToggle={toggleFilter} />
+      )}
       {/* Only a change of kind rises in; the screen's first content doesn't. */}
       <LayoutAnimationConfig skipEntering>
         <Animated.View

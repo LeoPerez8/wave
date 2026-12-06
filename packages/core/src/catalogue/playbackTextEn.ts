@@ -158,6 +158,10 @@ export const playbackTextEn = {
   songMenu: "Song Menu",
   songActions: "Song actions",
   songs: "Songs",
+  /** Search's filter pill and section for every result that isn't the original track. */
+  coversAndRemixes: "Covers & remixes",
+  /** The carousel of Search's filter pills, for screen readers. */
+  searchFilters: "Search filters",
   lyrics: "Lyrics",
   lyricsSearchSection: "Lyrics",
   /** A Genius result in Search's Lyrics section, for screen readers. */
