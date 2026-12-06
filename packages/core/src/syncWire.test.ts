@@ -301,6 +301,24 @@ describe("pushBatches", () => {
     );
   });
 
+  test("a push carries at most a hundred rows, across tables, so the service merges it in a few milliseconds", () => {
+    const favorites = Array.from({ length: 500 }, (_, n) => ({
+      id: `fav-${n}`,
+      changedAt: n,
+      phoneId: "a",
+      deleted: false as const,
+      addedAt: n,
+    }));
+    const plays = Array.from({ length: 500 }, (_, n) => play(n));
+    const batches = pushBatches({ ...EMPTY_SYNC_TABLES, favorites, plays });
+
+    for (const batch of batches) {
+      const rows = Object.values(batch).reduce((sum, table) => sum + table.length, 0);
+      assert.ok(rows <= 100, `a push of ${rows} rows`);
+    }
+    assert.equal(batches.length, 10);
+  });
+
   test("a few changes go up in one push, and nothing to push is no push", () => {
     const changes: SyncTables = {
       ...EMPTY_SYNC_TABLES,
@@ -502,7 +520,7 @@ describe("pushBatches", () => {
     const batches = pushBatches({ ...EMPTY_SYNC_TABLES, plays, playlists });
 
     assert.deepEqual(batches[0]?.playlists, playlists);
-    assert.equal(batches.length, 2);
+    assert.equal(batches.length, Math.ceil((plays.length + 1) / SYNC_PUSH_BATCH.maxRows));
   });
 });
 

@@ -175,8 +175,11 @@ const REAUTHENTICATION_MAX_AGE_MS = 5 * 60_000;
 /** The window `maxNewAccountsPerDay` counts in. */
 const DAY_MS = 86_400_000;
 
-/** How many rows a pull answers at most, by default. */
-const PULL_PAGE_SIZE = 1_000;
+/**
+ * How many rows a pull answers at most, by default: a page this size keeps a pull of a large
+ * account to a few milliseconds of CPU (#1889). Apps pull while `more` is set, whatever the size.
+ */
+const PULL_PAGE_SIZE = 200;
 
 /** How long a Genius answer is kept for other phones. */
 const GENIUS_TTL_SECONDS = 24 * 60 * 60;
