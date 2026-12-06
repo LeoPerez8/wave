@@ -39,12 +39,12 @@ describe("the page-top gradient's look (Curto bem sutil)", () => {
     assert.equal(gradient[0]!.at, 0);
   });
 
-  test("in light mode, toned 12% toward white, then into the ground as far as the inks need", () => {
-    // #e8573a 12% to white is #eb6b52, and 60% of the way on to #e0ecef #e4b8b0.
-    // Teal on Fog has little room above 4.5:1, so the guard takes it further
-    // toward the ground, still warm.
+  test("in light mode, toned 70% toward white and not mixed into the ground, so it shows", () => {
+    // #e8573a 70% to white is #f8cdc4, already 4.5:1 for every ink: a clear warm
+    // tint on Fog. Mixing it toward Fog's grey-blue instead, as Wave once did,
+    // left #e2d5d3, which hardly showed.
     const top = groundGradient(sunset, light, PAGE_TOP_FADE)[0]!.color;
-    assert.equal(top, "#e2d5d3");
+    assert.equal(top, "#f8cdc4");
     for (const ink of light.ink) assert.ok(contrastRatio(ink, top) >= 4.5);
   });
 
