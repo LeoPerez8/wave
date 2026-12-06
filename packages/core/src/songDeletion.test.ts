@@ -74,7 +74,7 @@ describe("confirmSongDeletion", () => {
     );
     assert.equal(
       confirmSongDeletion([{ title: "Hey Jude" }], { inFavorites: true }, pt).message,
-      "O arquivo é removido do seu celular.\nEla continua nos seus Favoritos.",
+      "O arquivo é removido do seu celular.\nEla continua nas Favoritas.",
     );
     assert.equal(
       confirmSongDeletion(
@@ -82,7 +82,7 @@ describe("confirmSongDeletion", () => {
         { inPlaylists: true, inFavorites: true },
         pt,
       ).message,
-      "Os arquivos são removidos do seu celular.\nElas continuam nos seus Favoritos e nas suas playlists.",
+      "Os arquivos são removidos do seu celular.\nElas continuam nas Favoritas e nas suas playlists.",
     );
   });
 
@@ -128,7 +128,7 @@ describe("confirmSongRemoval", () => {
     );
     assert.equal(
       confirmSongRemoval([{ title: "A" }, { title: "B" }], { inFavorites: true }, pt).message,
-      "Elas também saem da sua Conta Wave. Seus outros celulares as perdem na próxima sincronização, a menos que tenham os arquivos delas.\nElas continuam nos seus Favoritos.",
+      "Elas também saem da sua Conta Wave. Seus outros celulares as perdem na próxima sincronização, a menos que tenham os arquivos delas.\nElas continuam nas Favoritas.",
     );
   });
 });

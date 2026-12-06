@@ -18,12 +18,12 @@ export const songDeletionPtBr: typeof songDeletionEn = {
       several: "Elas continuam nas suas playlists.",
     },
     favorites: {
-      one: "Ela continua nos seus Favoritos.",
-      several: "Elas continuam nos seus Favoritos.",
+      one: "Ela continua nas Favoritas.",
+      several: "Elas continuam nas Favoritas.",
     },
     both: {
-      one: "Ela continua nos seus Favoritos e nas suas playlists.",
-      several: "Elas continuam nos seus Favoritos e nas suas playlists.",
+      one: "Ela continua nas Favoritas e nas suas playlists.",
+      several: "Elas continuam nas Favoritas e nas suas playlists.",
     },
   },
   delete: "Apagar",
