@@ -510,10 +510,11 @@ Karaoke mode lights each word of the sung line as it's sung, the way Apple Music
 
 ### Lyrics size
 
-Pinching the Lyrics view makes its lyrics bigger or smaller (#1614).
+Pinching the Lyrics view makes its lyrics bigger or smaller (#1614), and shows the size while it does (#1840).
 
 - **What grows.** The lyric lines and their translations, together, with the space between them. The Genius About card, the header and its buttons keep their size, and so do the share card and Search's lyric lines.
-- **Range.** 70% to 200% of the normal size. Normal already follows Android's font size, and the two multiply. The text follows the fingers smoothly, with no steps and no label. A light haptic marks reaching 70% or 200%, and passing 100% on the way, which is how to get back to normal. There's no reset gesture and no setting.
+- **Range.** 70% to 200% of the normal size. Normal already follows Android's font size, and the two multiply. The text follows the fingers smoothly, with no steps. A light haptic marks reaching 70% or 200%, and passing 100% on the way, which is how to get back to normal. There's no reset gesture and no setting.
+- **Percentage** (#1840). While the fingers are down, a glass pill centred over the lyrics shows the size as a percentage of normal (Android's font size left out, so 100% is where the haptic fires), to the nearest 5% (Core's `lyricsScalePercent`) while the text itself keeps following the fingers. It shows as the pinch starts and fades 1 s after the fingers leave (no fade under reduce motion); a new pinch before then keeps it. Screen readers hear the size once as the fingers leave, when the pinch changed it ("Lyrics size 120%"). A size another phone sends resizes the lyrics without the pill.
 - **Where.** Whenever the view shows lyrics: synced or plain, Karaoke on or off, and while Share picks lines. A pinch never seeks or picks a line, and one finger still scrolls.
 - **What holds still.** The sung line, when it's on screen; otherwise the line between the fingers. With Karaoke on, a pinch held on the sung line doesn't stop the follow; one held on another line stops it as scrolling by hand does, until 3 s after the fingers leave.
 - **Kept.** One size for every song, saved when the fingers leave (`settings.lyricsScale`, 1 on a fresh install), and synced as a preference (Wave account and sync, What syncs). No hint shows: pinching is what one tries on text.
