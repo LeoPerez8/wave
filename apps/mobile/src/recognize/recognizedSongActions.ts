@@ -18,7 +18,7 @@ import type { ArtistRow, SongRow } from "@wave/client";
 import { libraryReleaseSong, streamedReleaseSong } from "@/library/releaseSong";
 import { releaseDateMenuLabel } from "@/library/ReleaseDateSheet";
 import { currentPath } from "@/library/routes";
-import { currentLocalisation } from "@/localisation/localisation";
+import { currentLocalisation, type Localisation } from "@/localisation/localisation";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import { openRelated } from "@/nowPlaying/openRelated";
 import { showError } from "@/overlay/alert";
@@ -28,7 +28,7 @@ import { playSearchSong } from "@/search/playSearchSong";
 import type { ResultSong } from "@/search/rows";
 import { lastSearchTab, openSearch } from "@/search/queryRequest";
 import { ytMusicEnabled } from "@/settings/ytMusic";
-import { runYtSongAction } from "@/ytmusic/YtSongActions";
+import { runYtSongAction, ytSongGoToNow } from "@/ytmusic/YtSongActions";
 
 type Result = RecognizeResult<SongRow, NativeYtSong>;
 
@@ -66,20 +66,44 @@ export const keepsCardOpen = (action: RecognizedSongAction): boolean => action =
 const NO_FAVORITES: ReadonlySet<number> = new Set();
 const nothing = (): void => undefined;
 
-/** A Library song's menu entry for [action], planned now as its long-press menu plans it. */
-const runLibraryAction = (track: SongRow, action: ItemAction): void => {
+const find = () => null;
+
+/** A Library song's long-press menu, planned now as it plans it. */
+const libraryMenuNow = (track: SongRow) => {
   const target = tracksTarget([{ song: track }]);
   const here = currentPath();
-  const find = () => null;
-  const entry = itemActions<ArtistRow>({
+  const entries = itemActions<ArtistRow>({
     kind: "track",
     items: targetFacts(target, NO_FAVORITES, find),
     surface: "menu",
     here,
     ytMusic: ytMusicEnabled(),
-  }).find((planned) => planned.action === action);
+  });
+  return { target, here, entries };
+};
+
+/** A Library song's menu entry for [action], planned now as its long-press menu plans it. */
+const runLibraryAction = (track: SongRow, action: ItemAction): void => {
+  const { target, here, entries } = libraryMenuNow(track);
+  const entry = entries.find((planned) => planned.action === action);
   if (entry !== undefined)
     itemActionPress({ target, surface: "menu", finish: nothing, here, find })(entry)();
+};
+
+/**
+ * Whether [result]'s song menu, planned now, has Go to Album and Go to Artist (Core's
+ * `recognizeResultActions` options): the card and the Genius menu offer them only then, as
+ * those entries run through that menu (none for the album or artist page you're on, a song
+ * with no album, or artists with nowhere to lead).
+ */
+export const recognizedGoTo = (result: Result): { album: boolean; artist: boolean } => {
+  if (result.kind === "stream") return ytSongGoToNow(result.song);
+  if (result.kind !== "library") return { album: false, artist: false };
+  const { entries } = libraryMenuNow(result.track);
+  return {
+    album: entries.some(({ action }) => action === "goToAlbum"),
+    artist: entries.some(({ action }) => action === "goToArtist"),
+  };
 };
 
 /** Runs [action] for [result]; whoever offered it has closed what needs closing. */
@@ -109,13 +133,18 @@ export const runRecognizedSongAction = (action: RecognizedSongAction, result: Re
 };
 
 /**
- * [action]'s label for [result] in the app's language: the song menu's, so Release Date says
- * the date the song has, as the menu's entry does.
+ * [action]'s label for [result] in [localisation]'s language (the screen's `useLocalisation`,
+ * so a row follows a language change): the song menu's, so Release Date says the date the song
+ * has, as the menu's entry does.
  */
-export const recognizedActionLabel = (action: RecognizeResultAction, result: Result): string => {
+export const recognizedActionLabel = (
+  action: RecognizeResultAction,
+  result: Result,
+  localisation: Localisation,
+): string => {
   if (action === "releaseDate" && result.kind === "library")
-    return releaseDateMenuLabel(libraryReleaseSong(result.track));
+    return releaseDateMenuLabel(libraryReleaseSong(result.track), localisation);
   if (action === "releaseDate" && result.kind === "stream")
-    return releaseDateMenuLabel(streamedReleaseSong(result.song));
-  return recognizeResultActionLabels(currentLocalisation().strings)[action];
+    return releaseDateMenuLabel(streamedReleaseSong(result.song), localisation);
+  return recognizeResultActionLabels(localisation.strings)[action];
 };

@@ -428,6 +428,32 @@ function YtSongActionsMenu({
 }
 
 /**
+ * Whether [song]'s menu, planned now, has Go to Album and Go to Artist: Recognize's card and a
+ * Genius result's menu offer them only then, so neither runs into nothing (#1845). Neither
+ * depends on the Library, so this plans without reading it.
+ */
+export const ytSongGoToNow = (song: NativeYtSong): { album: boolean; artist: boolean } => {
+  const artists = streamedArtistLink(song.artists ?? [], streamedArtistContextNow());
+  const entries = ytSongPlanNow(
+    song,
+    {
+      playlistItem: undefined,
+      selectable: false,
+      ytMusic: ytMusicEnabled(),
+      artists,
+      downloads: false,
+    },
+    () => null,
+    currentPath(),
+    false,
+  );
+  return {
+    album: entries.some(({ action }) => action === "goToAlbum"),
+    artist: entries.some(({ action }) => action === "goToArtist"),
+  };
+};
+
+/**
  * Runs [song]'s menu entry for [action] as its long-press menu would, planned now with the
  * Library read and its artists' link: Recognize's card and a Genius result's menu run a YT
  * Music song's entries this way (#1845). Nothing when the menu has no such entry now.

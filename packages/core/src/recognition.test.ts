@@ -144,7 +144,7 @@ const resolved = (
 test("a Library or playable YT Music result offers every song action in the menu's order, online ones only with YT Music on", () => {
   const library = resolved(undefined, [track]);
   const stream = resolved({ ok: true, songs: [onlineSong] });
-  assert.deepEqual(recognizeResultActions(library, { ytMusic: true }), [
+  assert.deepEqual(recognizeResultActions(library, { ytMusic: true, album: true, artist: true }), [
     "play",
     "playNext",
     "addToQueue",
@@ -159,7 +159,7 @@ test("a Library or playable YT Music result offers every song action in the menu
     "searchInWave",
     "listenAgain",
   ]);
-  assert.deepEqual(recognizeResultActions(library, { ytMusic: false }), [
+  assert.deepEqual(recognizeResultActions(library, { ytMusic: false, album: true, artist: true }), [
     "play",
     "playNext",
     "addToQueue",
@@ -172,7 +172,7 @@ test("a Library or playable YT Music result offers every song action in the menu
     "searchInWave",
     "listenAgain",
   ]);
-  assert.deepEqual(recognizeResultActions(stream, { ytMusic: true, ytAlbum: true }), [
+  assert.deepEqual(recognizeResultActions(stream, { ytMusic: true, album: true, artist: true }), [
     "play",
     "playNext",
     "addToQueue",
@@ -190,13 +190,30 @@ test("a Library or playable YT Music result offers every song action in the menu
   ]);
   // A YT Music song with no album page has no Go to Album.
   assert.equal(recognizeResultActions(stream, { ytMusic: true }).includes("goToAlbum"), false);
-  assert.deepEqual(recognizeResultActions(stream, { ytMusic: false, ytAlbum: true }), [
+  assert.deepEqual(recognizeResultActions(stream, { ytMusic: false, album: true, artist: true }), [
     "addToPlaylist",
     "releaseDate",
     "share",
     "searchInWave",
     "listenAgain",
   ]);
+});
+
+test("Go to Album and Go to Artist show only where the song's menu has them now", () => {
+  const library = resolved(undefined, [track]);
+  const stream = resolved({ ok: true, songs: [onlineSong] });
+  for (const result of [library, stream]) {
+    const actions = recognizeResultActions(result, { ytMusic: true });
+    // No album (or its page is the one you're on), and no artist page to open but this one.
+    assert.equal(actions.includes("goToAlbum"), false);
+    assert.equal(actions.includes("goToArtist"), false);
+    const album = recognizeResultActions(result, { ytMusic: true, album: true });
+    assert.equal(album.includes("goToAlbum"), true);
+    assert.equal(album.includes("goToArtist"), false);
+    const artist = recognizeResultActions(result, { ytMusic: true, artist: true });
+    assert.equal(artist.includes("goToAlbum"), false);
+    assert.equal(artist.includes("goToArtist"), true);
+  }
 });
 
 test("a song not found online, or unsearched, offers only Search in Wave and Listen Again", () => {
@@ -229,7 +246,7 @@ test("recognized downloads offer cancel or retry from the existing queue status 
     [{ kind: "done", path: "/music/song.mp3" }, "download"],
     [{ kind: "saving" }, null],
   ] as const) {
-    assert.deepEqual(recognizeResultActions(result, { ytMusic: true, status }), [
+    assert.deepEqual(recognizeResultActions(result, { ytMusic: true, artist: true, status }), [
       "play",
       "playNext",
       "addToQueue",
@@ -252,34 +269,40 @@ test("a Genius result menu uses the resolved song actions, without Search in Wav
   const stream = resolved({ ok: true, songs: [onlineSong] });
   const unavailable = resolved({ ok: true, songs: [] });
 
-  assert.deepEqual(geniusLyricsResultActions(library, { ytMusic: true }), [
-    "play",
-    "playNext",
-    "addToQueue",
-    "magicQueue",
-    "addToPlaylist",
-    "favorite",
-    "goToAlbum",
-    "goToArtist",
-    "related",
-    "releaseDate",
-    "share",
-    "openInGenius",
-  ]);
-  assert.deepEqual(geniusLyricsResultActions(stream, { ytMusic: true, starred: true }), [
-    "play",
-    "playNext",
-    "addToQueue",
-    "magicQueue",
-    "addToPlaylist",
-    "unfavorite",
-    "goToArtist",
-    "related",
-    "releaseDate",
-    "share",
-    "download",
-    "openInGenius",
-  ]);
+  assert.deepEqual(
+    geniusLyricsResultActions(library, { ytMusic: true, album: true, artist: true }),
+    [
+      "play",
+      "playNext",
+      "addToQueue",
+      "magicQueue",
+      "addToPlaylist",
+      "favorite",
+      "goToAlbum",
+      "goToArtist",
+      "related",
+      "releaseDate",
+      "share",
+      "openInGenius",
+    ],
+  );
+  assert.deepEqual(
+    geniusLyricsResultActions(stream, { ytMusic: true, artist: true, starred: true }),
+    [
+      "play",
+      "playNext",
+      "addToQueue",
+      "magicQueue",
+      "addToPlaylist",
+      "unfavorite",
+      "goToArtist",
+      "related",
+      "releaseDate",
+      "share",
+      "download",
+      "openInGenius",
+    ],
+  );
   assert.deepEqual(geniusLyricsResultActions(stream, { ytMusic: false }), [
     "addToPlaylist",
     "releaseDate",
@@ -408,28 +431,31 @@ test("each recognized kind saves as its existing playlist entry and round-trips 
 
 test("the result card shows the resolved song without a source label and every result's actions", () => {
   const result = resolved({ ok: true, songs: [onlineSong] });
-  assert.deepEqual(recognizeCardView({ kind: "resolved", result }), {
-    title: "DÉJÀ VU",
-    lines: ["Beyoncé", "Online album"],
-    cover: true,
-    coverUrl: "https://youtube/cover",
-    listening: false,
-    actions: [
-      "play",
-      "playNext",
-      "addToQueue",
-      "magicQueue",
-      "addToPlaylist",
-      "favorite",
-      "goToArtist",
-      "related",
-      "releaseDate",
-      "share",
-      "searchInWave",
-      "download",
-      "listenAgain",
-    ],
-  });
+  assert.deepEqual(
+    recognizeCardView({ kind: "resolved", result }, { ytMusic: true, artist: true }),
+    {
+      title: "DÉJÀ VU",
+      lines: ["Beyoncé", "Online album"],
+      cover: true,
+      coverUrl: "https://youtube/cover",
+      listening: false,
+      actions: [
+        "play",
+        "playNext",
+        "addToQueue",
+        "magicQueue",
+        "addToPlaylist",
+        "favorite",
+        "goToArtist",
+        "related",
+        "releaseDate",
+        "share",
+        "searchInWave",
+        "download",
+        "listenAgain",
+      ],
+    },
+  );
   assert.equal(RECOGNIZE_CARD_ACTION_LABELS.listenAgain, "Listen Again");
   assert.equal(RECOGNIZE_CARD_ACTION_LABELS.searchInWave, "Search in Wave");
   assert.equal(RECOGNIZE_CARD_ACTION_LABELS.addToQueue, "Add to Queue");
@@ -463,6 +489,7 @@ test("a finished download stops offering Download once its song is in the Librar
       ytMusic: true,
       status: { kind: "done", path: "/music/song.m4a" },
       inLibrary: true,
+      artist: true,
     }),
     [
       "play",

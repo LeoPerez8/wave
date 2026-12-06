@@ -127,6 +127,12 @@ export type YtSectionEvent<S extends YtSong = YtSong> =
        * is asked once typing pauses. Undefined: Only on demand.
        */
       readonly always?: boolean;
+      /**
+       * The segment this query was opened on (Search opened with a query, such as Recognize's
+       * Search in Wave), applied to it as a tap would be: Online asks for it at once. Never
+       * applied to the query before it, which would ask for that one too.
+       */
+      readonly pick?: YtPick | undefined;
     }
   /** A segment of the Library | Online toggle was tapped. */
   | { readonly type: "picked"; readonly pick: YtPick }
@@ -456,12 +462,19 @@ export const stepYtSection = <S extends YtSong>(
       if (!event.enabled) return YT_SECTION_HIDDEN;
       // Clearing the field puts the toggle back (on Online under Always); a pick holds until then.
       const pick =
+        event.pick ??
         (event.query.trim() === "" ? null : pickOf(state)) ??
         (event.always === true ? "online" : null);
       const query = ytSearchQuery(event.query);
       if (query === null)
         return state.status === "idle" && state.pick === pick ? state : { status: "idle", pick };
       if (pick === "library") return offered(state, query, true);
+      if (event.pick === "online") {
+        const kept = keptOf(state);
+        return kept !== null && kept.query === query
+          ? { status: "results", ...kept, by: "user" }
+          : askedNow(query);
+      }
       // Picked Online, it follows the query; on its own, only while the Library has nothing.
       const by = pick === "online" ? "user" : event.libraryHasResults === false ? "auto" : null;
       if (by === null) return offered(state, query, false);

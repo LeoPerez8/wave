@@ -143,14 +143,23 @@ export interface RecognizeResultOptions {
   readonly inLibrary?: boolean;
   /** The song has its star, so the result offers taking it off. */
   readonly starred?: boolean;
-  /** A YT Music song with an album page on YouTube Music, which Go to Album opens. */
-  readonly ytAlbum?: boolean;
+  /**
+   * The song's menu has Go to Album now: it has an album (a YT Music song's opens on YouTube
+   * Music), and it isn't the page you're on. Left out, no Go to Album.
+   */
+  readonly album?: boolean;
+  /**
+   * The song's menu has Go to Artist now: its artists lead somewhere other than the page
+   * you're on. Left out, no Go to Artist.
+   */
+  readonly artist?: boolean;
 }
 
 /**
  * What a recognized song offers, in its menu's order. A song Wave can play (the Library's,
  * or YT Music's while it's on) offers the menu's song actions, with Magic Queue and Related
- * only while YT Music is on; a YT Music song with YT Music off keeps what needs no YouTube
+ * only while YT Music is on, and Go to Album and Go to Artist only where its menu has them now
+ * ([album], [artist]); a YT Music song with YT Music off keeps what needs no YouTube
  * Music. Download and its Cancel / Retry stay for a YT Music song, which isn't on the phone
  * yet. A song not found online, or unsearched, offers only Search in Wave and Listen Again.
  */
@@ -161,7 +170,8 @@ export const recognizeResultActions = (
     status = null,
     inLibrary = false,
     starred = false,
-    ytAlbum = false,
+    album = false,
+    artist = false,
   }: RecognizeResultOptions,
 ): readonly RecognizeResultAction[] => {
   if (result.kind === "unavailable" || result.kind === "unsearched")
@@ -174,8 +184,9 @@ export const recognizeResultActions = (
   actions.push("addToPlaylist");
   // A star needs a song Wave can play: the Library's, or YT Music's while it's on.
   if (playable) actions.push(starred ? "unfavorite" : "favorite");
-  if (library || (ytMusic && ytAlbum)) actions.push("goToAlbum");
-  if (playable) actions.push("goToArtist");
+  // Each Go to shows only where the song's menu has it ([album], [artist]), so it never does nothing.
+  if (album && playable) actions.push("goToAlbum");
+  if (artist && playable) actions.push("goToArtist");
   if (playable && ytMusic) actions.push("related");
   actions.push("releaseDate", "share", "searchInWave");
   if (!library && ytMusic) actions.push(...ytDownloadActions(status, { inLibrary }));

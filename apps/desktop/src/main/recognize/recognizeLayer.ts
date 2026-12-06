@@ -192,6 +192,8 @@ export const recognizeLayer = (options: RecognizeOptions) =>
               ytMusic: yt.enabled(),
               status: facts?.status ?? null,
               inLibrary: facts?.inLibrary ?? false,
+              // Go to Album opens the Library album the song has; it shows no Go to Artist.
+              album: result?.kind === "library" && result.track.albumId != null,
               denied:
                 options.openPrivacySettings === null ? ["tryAgain"] : ["openSettings", "tryAgain"],
             },

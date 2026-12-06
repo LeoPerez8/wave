@@ -315,13 +315,14 @@ export default function SearchScreen() {
     [submitLyrics],
   );
   // Opened with a query (an unavailable playlist entry's Search, Recognize's Search in Wave):
-  // it searches for it, on the Library | Online segment the request names.
+  // it searches for it, on the Library | Online segment the request names. The segment applies
+  // to that query once it lands, so the query before it is never asked for.
   const openRequest = useCallback(
     (request: SearchRequest) => {
       pickRecent(request.query);
-      if (request.tab !== null) pickYt(request.tab);
+      if (request.tab !== null) pickYtSection(request.tab, request.query);
     },
-    [pickRecent, pickYt],
+    [pickRecent, pickYtSection],
   );
   useSearchRequests(openRequest);
   // The segment a query's results show on, for Search in Wave's "last open" tab.

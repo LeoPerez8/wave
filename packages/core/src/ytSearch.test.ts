@@ -292,6 +292,30 @@ describe("stepYtSection", () => {
     );
   });
 
+  test("a query opened on a segment is asked on it, and the query before it never is", () => {
+    const before = typedFound(YT_SECTION_HIDDEN, "daft");
+    const opened = {
+      type: "typed",
+      query: "around the world",
+      enabled: true,
+      libraryHasResults: true,
+      pick: "online",
+    } as const;
+    assert.deepEqual(stepYtSection(before, opened), {
+      status: "loading",
+      query: "around the world",
+      by: "user",
+      delayMs: 0,
+    });
+    const asked = stepYtSection(before, ONLINE);
+    assert.deepEqual(stepYtSection(asked, { ...opened, pick: "library" }), {
+      status: "offered",
+      query: "around the world",
+      picked: true,
+      kept: null,
+    });
+  });
+
   test("typing a query the Library has results for asks nothing", () => {
     assert.deepEqual(typedFound(YT_SECTION_HIDDEN, "daft"), {
       status: "offered",

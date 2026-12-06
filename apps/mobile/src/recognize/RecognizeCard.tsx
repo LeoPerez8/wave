@@ -72,6 +72,7 @@ import {
   isRecognizedSongAction,
   keepsCardOpen,
   recognizedActionLabel,
+  recognizedGoTo,
   runRecognizedSongAction,
 } from "./recognizedSongActions";
 
@@ -161,7 +162,8 @@ function RecognizeCard({
   close: () => void;
   onClosed: () => void;
 }) {
-  const { strings } = useLocalisation();
+  const localisation = useLocalisation();
+  const { strings } = localisation;
   const [attempt, setAttempt] = useState(0);
   const [source, setSource] = useState(initialSource);
   const [activeSource, setActiveSource] = useState<RecognizeSource | null>(
@@ -291,7 +293,7 @@ function RecognizeCard({
       status,
       inLibrary: result?.kind === "stream" && inLibrary(result.song),
       starred,
-      ytAlbum: result?.kind === "stream" && Boolean(result.song.albumId),
+      ...(result === null ? {} : recognizedGoTo(result)),
     },
     strings,
   );
@@ -424,7 +426,7 @@ function RecognizeCard({
                 <MenuRow
                   key={action}
                   action={action}
-                  label={recognizedActionLabel(action, result)}
+                  label={recognizedActionLabel(action, result, localisation)}
                   onPress={() => press(action)}
                 />
               ),
