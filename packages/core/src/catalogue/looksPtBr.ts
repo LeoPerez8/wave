@@ -20,7 +20,7 @@ export const looksPtBr: typeof looksEn = {
   preview: "Prévia",
   previewBy: (author: string) => `Prévia · de ${author}`,
   returnToAppearance: "Volta para Aparência",
-  returnToCommunity: "Volta para Visuais da comunidade",
+  returnToCommunity: "Volta para os visuais da comunidade",
   cancelPreview: "Cancelar prévia",
   moreActions: "Mais ações",
   saved: (name: string) => `${name} salvo`,

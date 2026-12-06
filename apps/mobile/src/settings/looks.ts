@@ -382,12 +382,12 @@ const preview = (() => {
   };
 })();
 
-const announced = new Set<(text: string) => void>();
+const announceListeners = new Set<(text: string) => void>();
 
 /** Calls [listener] with what TalkBack says as a preview starts or swaps. Gives the unsubscribe. */
 export const onLookPreviewAnnounced = (listener: (text: string) => void): (() => void) => {
-  announced.add(listener);
-  return () => announced.delete(listener);
+  announceListeners.add(listener);
+  return () => announceListeners.delete(listener);
 };
 
 /** Shows [stored]'s options over the kept ones; an option it leaves out shows the kept one. */
@@ -404,7 +404,7 @@ const step = (event: LookPreviewEvent): LookRow | null => {
   if (next.show !== undefined && next.keep === null) {
     show(next.show === null ? null : lookStoredSettings(readLookSnapshot(next.show.snapshot)));
   }
-  if (next.announce !== null) for (const listener of announced) listener(next.announce);
+  if (next.announce !== null) for (const listener of announceListeners) listener(next.announce);
   return next.keep;
 };
 
@@ -416,7 +416,7 @@ rows.subscribe(() => {
 
 // An Appearance option changed during a preview keeps the Look first (its icon waits for
 // Apply), so the change lands on it: one of yours then reads Changed.
-const LOOK_KEYS = new Set<string>(Object.values(KEYS));
+const LOOK_KEYS: ReadonlySet<string> = new Set<string>(Object.values(KEYS));
 onBeforeSyncedSettingChange((key) => {
   if (preview.get() === null || !LOOK_KEYS.has(key)) return;
   const kept = step({ kind: "optionChanged" });

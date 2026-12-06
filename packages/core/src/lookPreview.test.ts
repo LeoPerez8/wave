@@ -183,7 +183,7 @@ describe("the preview bar's texts", () => {
   test("in Portuguese", () => {
     const bar = lookPreviewBar({ look: peach, author: "Rafa", origin: "community" }, pt);
     assert.equal(bar.kicker, "Prévia · de Rafa");
-    assert.equal(bar.returnHint, "Volta para Visuais da comunidade");
+    assert.equal(bar.returnHint, "Volta para os visuais da comunidade");
     assert.equal(bar.cancel, "Cancelar prévia");
     assert.equal(bar.apply, "Aplicar");
     assert.equal(lookPreviewBar(previewing(night), pt).returnHint, "Volta para Aparência");
