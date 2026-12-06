@@ -7,7 +7,6 @@ import { Database } from "@wave/client";
 import { desktopRoots } from "@wave/client/db/desktopFolders";
 import { excludedFolders } from "@wave/client/db/libraryQueries";
 import { selectAlbumsMissingSongs, selectMissingSongs } from "@wave/client/db/missingSongs";
-import { selectFavoriteTrackIds } from "@wave/client/db/playHistory";
 import {
   albumDownloadOrigin,
   playlistDownloadOrigin,
@@ -154,7 +153,6 @@ export const downloadsLayer = (options: DownloadsLayerOptions) =>
           return options.catalogue;
         },
         ...(options.language === undefined ? {} : { language: options.language }),
-        favorites: () => new Set(selectFavoriteTrackIds(db)),
         store: {
           read: (key) => preference(db, key) ?? null,
           write: (key, value) => {
@@ -168,8 +166,6 @@ export const downloadsLayer = (options: DownloadsLayerOptions) =>
         void policy()
           .catch(() => null)
           .then(() => downloads.start(options.online()))
-          // Stars kept while Wave was closed, or pulled before the journal was up, ask now.
-          .then(() => downloads.syncStars())
           .catch((error) => options.log?.("warn", `Downloads didn't start: ${String(error)}`));
       };
       // A restarted JVM says it's ready again; its journal was read back from disk.

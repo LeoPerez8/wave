@@ -8,12 +8,13 @@ import { creditSplits } from "@wave/client/db/credits";
 import type { LibraryDatabase } from "@wave/client/db/database";
 import { listeningHistory } from "@wave/client/db/listeningHistory";
 import { endPlay, recordPlay } from "@wave/client/db/playHistory";
+import { addFavoritesWithoutFile } from "@wave/client/db/favoritesWithoutFile";
 import { createPlaylist } from "@wave/client/db/playlists";
 import { countedListening } from "@wave/client/db/stats";
 import { stampPreference } from "@wave/client/db/sync";
 import { syncCycle, type SyncTransport } from "@wave/client/sync/syncCycle";
 import { addTrack, openTestDatabase, star, type TestDatabase } from "@wave/client/testing";
-import { DESKTOP_SYNC_PERIOD_MS, type PlayEvent } from "@wave/core";
+import { DESKTOP_SYNC_PERIOD_MS, ytFavoriteWithoutFile, type PlayEvent } from "@wave/core";
 import { sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import * as ManagedRuntime from "effect/ManagedRuntime";
@@ -71,7 +72,7 @@ const phoneOn = async (transport: SyncTransport) => {
 };
 
 /** The desktop app (its Library, account and sync) and a phone on the same account. */
-const desktopApp = async (deps: { readonly starsPulled?: () => void } = {}) => {
+const desktopApp = async () => {
   const app = await desktop();
   const signedIn = app.open();
   let requests = 0;
@@ -90,7 +91,6 @@ const desktopApp = async (deps: { readonly starsPulled?: () => void } = {}) => {
     clock,
     focused: () => true,
     wait: async () => {},
-    ...deps,
   });
   after(() => sync.dispose());
   const phoneSession = await app.service.signIn();
@@ -163,16 +163,38 @@ test("a phone's playlist shows on the desktop, its songs matched by recording ke
   assert.equal(syncedPreference(desktop.db, "settings.tabBar"), null);
 });
 
-test("a star pulled from the account tells the desktop, so a missing song's star can download", async () => {
-  let told = 0;
-  const desktop = await desktopApp({ starsPulled: () => void told++ });
+test("a favorite without a file starred on the phone shows in the desktop's Favorites", async () => {
+  const desktop = await desktopApp();
   const { phone } = desktop;
-  star(phone.db, addTrack(phone.db, { title: "Lucky", ...OK_COMPUTER }), Date.now());
+  star(phone.db, addTrack(phone.db, { title: "Lucky", ...OK_COMPUTER }), 1_000);
+  addFavoritesWithoutFile(
+    phone.db,
+    [
+      ytFavoriteWithoutFile({
+        videoId: "abcdefghijk",
+        title: "Águas de Março",
+        artists: ["Elis Regina", "Tom Jobim"],
+        album: "Elis & Tom",
+        durationMs: 212_000,
+        artworkUrl: null,
+        explicit: false,
+      }),
+    ],
+    2_000,
+  );
   await phone.sync();
   desktop.sync.start();
   await desktop.account.signIn();
   await desktop.sync.idle();
-  assert.ok(told > 0, "a pull with stars tells");
+  const page = browseLibrary(desktop.db, { kind: "favorites" }, 0, 10);
+  assert.equal(page.total, 2);
+  assert.deepEqual(
+    page.items.map((row) => [row.title, row.videoId ?? null, row.favorite]),
+    [
+      ["Águas de Março", "abcdefghijk", true],
+      ["Lucky", null, true],
+    ],
+  );
 });
 
 test("a play on the desktop goes up with source desktop and shows in the phone's history and stats", async () => {

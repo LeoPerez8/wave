@@ -1,5 +1,6 @@
 import { Database } from "@wave/client";
 import type { LibraryDatabase } from "@wave/client/db/database";
+import { selectFavoritesWithoutFile } from "@wave/client/db/favoritesWithoutFile";
 import { homePlays } from "@wave/client/db/playHistory";
 import {
   HOME_ARRANGEMENT_SETTING,
@@ -23,14 +24,20 @@ import { YtMusic } from "./yt/ytMusic.ts";
 const queueKey = (row: HomeRow) =>
   row.videoId === undefined ? String(row.id) : ytTrackId(row.videoId);
 
-/** The streamed songs among [rows], as Most played read them, for the player. */
+/**
+ * The streamed songs among [rows], as Most played and the favorites without a file read them, for
+ * the player.
+ */
 const streamedSongs = (db: LibraryDatabase, rows: readonly HomeRow[]): YtAlbumSong[] => {
   const ids = new Set(rows.flatMap((row) => (row.videoId === undefined ? [] : [row.videoId])));
-  return ids.size === 0
-    ? []
-    : homePlays(db).mostPlayed.flatMap((row) =>
-        row.source === "stream" && ids.has(row.song.videoId) ? [row.song] : [],
-      );
+  if (ids.size === 0) return [];
+  const found = new Map<string, YtAlbumSong>();
+  for (const row of homePlays(db).mostPlayed)
+    if (row.source === "stream" && ids.has(row.song.videoId)) found.set(row.song.videoId, row.song);
+  for (const { song } of selectFavoritesWithoutFile(db))
+    if (song.source === "stream" && ids.has(song.song.videoId) && !found.has(song.song.videoId))
+      found.set(song.song.videoId, song.song);
+  return [...found.values()];
 };
 
 const view = Effect.gen(function* () {
@@ -39,7 +46,9 @@ const view = Effect.gen(function* () {
   const yt = yield* YtMusic;
   const ytEnabled = yt.enabled();
   const home = readHome(db, syncedPreference(db, HOME_ARRANGEMENT_SETTING));
-  const streamed = home.items.flatMap((s) => (s.id === "most-played" ? s.rows.items : []));
+  const streamed = home.items.flatMap((s) =>
+    s.id === "most-played" || s.id === "favorites" ? s.rows.items : [],
+  );
   // Kept so their menu and a play can name them; with YouTube Music off they stay offline.
   if (ytEnabled) yt.keep(streamedSongs(db, streamed));
   return {
