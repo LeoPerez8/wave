@@ -2,8 +2,11 @@ package expo.modules.wavenative.player
 
 import expo.modules.wavenative.locale.NativeText
 import android.app.ActivityManager
+import android.app.Notification
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
@@ -34,6 +37,7 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.CacheBitmapLoader
+import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
@@ -47,6 +51,9 @@ import com.google.common.util.concurrent.ListenableFuture
 import expo.modules.wavenative.launcher.LauncherIconSwitcher
 import expo.modules.wavenative.log.WaveLog
 import expo.modules.wavenative.net.AndroidConnectivity
+import expo.modules.wavenative.recognize.RecognizeFavoriteService
+import expo.modules.wavenative.recognize.RecognizeNotifications
+import expo.modules.wavenative.recognize.RecognizePlayForeground
 import expo.modules.wavenative.yt.YtAudioCache
 import expo.modules.wavenative.yt.AndroidYtClient
 import expo.modules.wavenative.yt.YtDataSource
@@ -882,6 +889,112 @@ class PlaybackService : MediaLibraryService() {
 
   override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
 
+  /** The match notification's Play taps hold the foreground until JS has played. */
+  private val recognizePlay = RecognizePlayForeground()
+  private val recognizePlayGiveUp = Runnable { settleRecognizePlay() }
+
+  /** The tap settled with the placeholder perhaps still posted ([dropLeftPlaceholder]). */
+  private var placeholderLeft = false
+
+  /**
+   * A Play tap on Recognize's match notification starts this service in the foreground
+   * (`RecognizeFavoriteService.play`). Android allows that only around the tap, and JS may need
+   * many seconds (a headless start, the match's lookup) before it plays, so the service goes
+   * foreground now and hands the tap on; the media notification takes the foreground over once
+   * the song plays. Every other start is Media3's.
+   */
+  override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+    if (intent?.action != RecognizeFavoriteService.PLAY_ACTION) {
+      return super.onStartCommand(intent, flags, startId)
+    }
+    try {
+      holdForRecognizePlay()
+      RecognizeFavoriteService.forward(this, intent)
+    } catch (e: IllegalStateException) {
+      // ForegroundServiceStartNotAllowedException among them: the tap's play is lost.
+      WaveLog.w(JsRuntime.LOG_TAG, "Recognize Play: couldn't start: $e")
+      settleRecognizePlay()
+    }
+    return START_STICKY
+  }
+
+  @OptIn(UnstableApi::class)
+  private fun holdForRecognizePlay() {
+    val media = getSystemService(NotificationManager::class.java).activeNotifications.firstOrNull {
+      it.id == DefaultMediaNotificationProvider.DEFAULT_NOTIFICATION_ID &&
+        it.notification.flags and Notification.FLAG_FOREGROUND_SERVICE != 0
+    }
+    when (recognizePlay.tap(foreground = media != null)) {
+      RecognizePlayForeground.Start.KeepCurrent -> startForeground(
+        media!!.id,
+        media.notification,
+        ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
+      )
+      RecognizePlayForeground.Start.Placeholder -> startForeground(
+        RECOGNIZE_PLAY_NOTIFICATION,
+        RecognizeNotifications.startingPlayback(this),
+        ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
+      )
+    }
+    RecognizeFavoriteService.onSettled = ::settleRecognizePlay
+    main.removeCallbacks(recognizePlayGiveUp)
+    main.postDelayed(recognizePlayGiveUp, RECOGNIZE_PLAY_TIMEOUT_MS)
+  }
+
+  /**
+   * Media3 leaves the foreground on any update while nothing plays yet, which would drop the
+   * placeholder before JS has played. While it holds, Media3's updates wait until the player
+   * buffers or plays, and then take the foreground over with the media notification.
+   */
+  @OptIn(UnstableApi::class)
+  override fun onUpdateNotificationAsync(
+    session: MediaSession,
+    startInForegroundRequired: Boolean,
+  ): ListenableFuture<Void> {
+    if (!recognizePlay.holding) {
+      val update = super.onUpdateNotificationAsync(session, startInForegroundRequired)
+      if (placeholderLeft) update.addListener(::dropLeftPlaceholder) { main.post(it) }
+      return update
+    }
+    val state = session.player.playbackState
+    if (state != Player.STATE_READY && state != Player.STATE_BUFFERING) return Futures.immediateVoidFuture()
+    return super.onUpdateNotificationAsync(session, true)
+  }
+
+  /**
+   * Media3 replacing the foreground's notification takes the placeholder away; leaving the
+   * foreground instead would leave it posted, so it goes once it no longer holds the foreground.
+   */
+  private fun dropLeftPlaceholder() {
+    val manager = getSystemService(NotificationManager::class.java)
+    val left = manager.activeNotifications.firstOrNull { it.id == RECOGNIZE_PLAY_NOTIFICATION }
+    if (left != null && left.notification.flags and Notification.FLAG_FOREGROUND_SERVICE != 0) return
+    placeholderLeft = false
+    manager.cancel(RECOGNIZE_PLAY_NOTIFICATION)
+  }
+
+  /** Every Play tap is answered: the placeholder goes, and the foreground too unless it plays. */
+  private fun settleRecognizePlay() {
+    main.removeCallbacks(recognizePlayGiveUp)
+    val playing = session?.player?.let(::playsOrWantsTo) == true
+    val manager = getSystemService(NotificationManager::class.java)
+    when (recognizePlay.settled(playing)) {
+      RecognizePlayForeground.Settle.Nothing -> return
+      RecognizePlayForeground.Settle.LeaveForeground -> {
+        // Only while the placeholder is what holds the foreground, never the media notification.
+        val holding = manager.activeNotifications.any {
+          it.id == RECOGNIZE_PLAY_NOTIFICATION && it.notification.flags and Notification.FLAG_FOREGROUND_SERVICE != 0
+        }
+        if (holding) stopForeground(STOP_FOREGROUND_REMOVE)
+      }
+      RecognizePlayForeground.Settle.ClearPlaceholder -> Unit
+    }
+    placeholderLeft = true
+    dropLeftPlaceholder()
+    // Media3's updates waited while the placeholder held.
+    triggerNotificationUpdate()
+  }
+
   /** Logs bind times for the Auto spike's measurements (docs/auto-spike.md). */
   override fun onBind(intent: Intent?): IBinder? {
     Log.i(
@@ -915,6 +1028,8 @@ class PlaybackService : MediaLibraryService() {
 
   override fun onDestroy() {
     screenOffProbe.stop()
+    main.removeCallbacks(recognizePlayGiveUp)
+    RecognizeFavoriteService.onSettled = null
     stopConnectivity?.invoke()
     stopConnectivity = null
     StreamReconnectLink.onOwnerCommand = null
@@ -1291,6 +1406,10 @@ class PlaybackService : MediaLibraryService() {
   private companion object {
     /** Holds JS for a resume, whoever asked for it, as long as the service runs. */
     const val RESUME_JS_OWNER = "resume"
+    /** The placeholder's id, apart from Recognize's own (771 to 774) and Media3's. */
+    const val RECOGNIZE_PLAY_NOTIFICATION = 775
+    /** RecognizeFavoriteService gives up after a minute; this is the backstop if it never ran. */
+    const val RECOGNIZE_PLAY_TIMEOUT_MS = 75_000L
 
     /** Player changes that move the snapshot's current item or position. */
     val RESUME_EVENTS = intArrayOf(

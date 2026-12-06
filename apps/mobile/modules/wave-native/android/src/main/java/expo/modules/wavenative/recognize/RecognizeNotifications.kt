@@ -48,6 +48,19 @@ object RecognizeNotifications {
     return LISTENING_CHANNEL
   }
 
+  /**
+   * PlaybackService's foreground notification from a Play tap until the song plays and the media
+   * notification replaces it. Shown at once, so leaving the foreground always takes it away.
+   */
+  fun startingPlayback(context: Context): Notification =
+    Notification.Builder(context, listeningChannel(context))
+      .setSmallIcon(R.drawable.wave_notification)
+      .setContentTitle(NativeText.get("startingPlayback"))
+      .setCategory(Notification.CATEGORY_SERVICE)
+      .setOngoing(true)
+      .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+      .build()
+
   /** Whether a result would reach the user. A channel not made yet will be made open. */
   fun resultsShown(context: Context): Boolean {
     val manager = context.getSystemService(NotificationManager::class.java)
@@ -135,7 +148,7 @@ object RecognizeNotifications {
       .addExtras(Bundle().apply { putBoolean(STAR_EXTRA, true) })
       .build()
 
-  /** Plays without opening Wave (RecognizeFavoriteService), from the lock screen too. */
+  /** Plays without opening Wave (through PlaybackService), from the lock screen too. */
   private fun play(context: Context, kept: String, label: String): Notification.Action =
     Notification.Action.Builder(
       Icon.createWithResource(context, R.drawable.wave_notification),

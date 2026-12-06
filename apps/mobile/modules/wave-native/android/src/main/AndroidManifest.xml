@@ -90,7 +90,7 @@
       android:name="expo.modules.wavenative.recognize.RecognizeListeningService"
       android:exported="false"
       android:foregroundServiceType="microphone" />
-    <!-- The match notification's star button: holds JS while it stars, without opening Wave. -->
+    <!-- The match notification's star and Play buttons: holds JS while it stars or plays, without opening Wave. -->
     <service
       android:name="expo.modules.wavenative.recognize.RecognizeFavoriteService"
       android:exported="false" />
