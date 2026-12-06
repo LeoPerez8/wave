@@ -71,7 +71,13 @@ test("a long-pressed Library song offers its Recognize actions and Open in Geniu
   const { ports, searched } = lookup([track], []);
   const result = await resolveGeniusHit(ports, hit, new AbortController().signal);
   const { done, effects } = recorder();
-  const menu = geniusHitMenu(hit, result, { ytMusic: true }, catalogueOf("en"), effects);
+  const menu = geniusHitMenu(
+    hit,
+    result,
+    { ytMusic: true, album: true, artist: true },
+    catalogueOf("en"),
+    effects,
+  );
   assert.deepEqual(searched, []);
   assert.deepEqual(
     menu.map((entry) => entry.label),
@@ -114,7 +120,7 @@ test("a long-pressed song found online plays and downloads its stream", async ()
   const menu = geniusHitMenu(
     hit,
     result,
-    { ytMusic: true, starred: true },
+    { ytMusic: true, artist: true, starred: true },
     catalogueOf("pt-BR"),
     effects,
   );
