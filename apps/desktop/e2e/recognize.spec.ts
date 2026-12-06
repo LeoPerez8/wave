@@ -15,8 +15,8 @@ import type { WaveBridge } from "../src/shared/bridge.ts";
 /**
  * Recognize over the built app: Chromium's fake microphone feeds the real capture and the JVM's
  * signature, and a fake Shazam answers. The card listens with Cancel, names a Library song with
- * its actions, adds it to a Shazam playlist it creates, says No match and No connection with
- * Try Again, and pauses playback while the microphone listens.
+ * its actions, says No match and No connection with Try Again, and pauses playback while the
+ * microphone listens.
  */
 const appFolder = join(import.meta.dirname, "..");
 const text = catalogueOf("en", "desktop");
@@ -140,27 +140,12 @@ test("Recognize names a song from the microphone, with its actions and failures"
       await expect(card.locator(".recognize-entries button")).toHaveText([
         "Play",
         "Play Next",
-        "Add to Shazam",
         "Add to Playlist",
         "Go to Album",
       ]);
       await expect.poll(() => state(page)).toBe("playing");
       expect(shazam.asks).toBe(1);
       await page.screenshot({ path: test.info().outputPath("recognize-result.png") });
-
-      // Add to Shazam creates the Shazam playlist with the song at its top.
-      await card.getByRole("button", { name: "Add to Shazam" }).click();
-      await expect(page.getByRole("status")).toContainText("Added to Shazam");
-      const shazamPlaylist = () =>
-        page.evaluate(async () => {
-          const wave = (window as unknown as { wave: WaveBridge }).wave;
-          const lists = await wave.library.browse({ kind: "playlists" }, 0, 50);
-          const row = lists.items.find((item) => item.title === "Shazam");
-          if (row === undefined) return null;
-          const songs = await wave.library.browse({ kind: "playlist", id: row.id }, 0, 50);
-          return songs.items.map((song) => song.title);
-        });
-      await expect.poll(shazamPlaylist).toEqual(["I Will Survive"]);
 
       // No match, after every ask, says so with Try Again.
       shazam.answer = NO_MATCH;

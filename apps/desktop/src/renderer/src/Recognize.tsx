@@ -26,7 +26,6 @@ import "./recognize.css";
 const ENTRIES: ReadonlySet<RecognizeCardAction> = new Set<RecognizeCardAction>([
   "play",
   "playNext",
-  "addToShazam",
   "addToPlaylist",
   "goToAlbum",
   "download",
@@ -37,7 +36,6 @@ const ENTRIES: ReadonlySet<RecognizeCardAction> = new Set<RecognizeCardAction>([
 const RUN: ReadonlySet<string> = new Set<RecognizeRunAction>([
   "play",
   "playNext",
-  "addToShazam",
   "addToPlaylist",
   "download",
   "cancelDownload",
@@ -48,8 +46,6 @@ const RUN: ReadonlySet<string> = new Set<RecognizeRunAction>([
 /** What a failed button says. */
 const failure = (action: RecognizeRunAction): string => {
   switch (action) {
-    case "addToShazam":
-      return text.playbackText.couldntAddToShazam;
     case "play":
       return text.playbackText.couldntPlayTheSong;
     case "playNext":
@@ -62,8 +58,6 @@ const failure = (action: RecognizeRunAction): string => {
 /** The toast a button's result shows, if any. */
 const toastOf = (result: RecognizeRunResult): string | null => {
   switch (result.kind) {
-    case "shazam":
-      return result.message;
     case "queued":
     case "playlist":
       return songActionToast(result, true, "menu", result.kind === "queued" ? result.count : 1);

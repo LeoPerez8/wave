@@ -40,12 +40,7 @@ declare class WaveRecognizeModule extends NativeModule<WaveRecognizeEvents> {
   tileFinished(): void;
   notifyTileMatch(title: string, text: string, coverUrl: string | null, match: string | null): void;
   /** [favoriteLabel]: the star button, null for none; [favoriteOn]: the star its tap asks for. */
-  tileMatchSaved(
-    line: string,
-    match: string,
-    favoriteLabel?: string | null,
-    favoriteOn?: boolean,
-  ): void;
+  tileMatchResolved(match: string, favoriteLabel: string | null, favoriteOn: boolean): void;
   takeTileFavorite(): { tap: number; match: string; on: boolean } | null;
   /** Tap [tap] is answered; [label] null leaves the button as it is. */
   tileFavoriteDone(tap: number, match: string, label: string | null, on: boolean): void;
@@ -130,16 +125,10 @@ export const recognizeTile: (RecognizeTileNative & { readonly capture: Recognize
         },
         listeningEnded: (tap) => WaveRecognize.tileListeningEnded(tap),
         finished: () => WaveRecognize.tileFinished(),
-        matchSaved: (line, match, favorite) => {
-          // An APK from before the star button takes the line and the match only.
-          if (recognizeTileFavorites === null) WaveRecognize.tileMatchSaved(line, match);
-          else
-            WaveRecognize.tileMatchSaved(
-              line,
-              match,
-              favorite?.label ?? null,
-              favorite?.on ?? true,
-            );
+        matchResolved: (match, favorite) => {
+          // An older APK only knows the save update: its notification keeps the match as heard.
+          if (typeof WaveRecognize.tileMatchResolved !== "function") return;
+          WaveRecognize.tileMatchResolved(match, favorite?.label ?? null, favorite?.on ?? true);
         },
         notify: (notice) => {
           if (notice.kind === "match") {

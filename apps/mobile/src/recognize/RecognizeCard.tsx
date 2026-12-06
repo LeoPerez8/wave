@@ -33,7 +33,6 @@ import { TextButton } from "@/components/TextButton";
 import { NativeWaveUnderline } from "@/glass/waveGlass";
 import type { SongRow } from "@wave/client";
 import { openAddToPlaylist } from "@/library/PlaylistSheets";
-import { addToShazam } from "@/library/playlists";
 import { openAlbum } from "@/library/routes";
 import { recognizeNative } from "@/native/waveRecognize";
 import { showError } from "@/overlay/alert";
@@ -259,11 +258,6 @@ function RecognizeCard({
       default:
         if (result === null || !view.actions.includes(action)) return;
         switch (action) {
-          case "addToShazam":
-            void resolveRecognitionSave(result)
-              .then(addToShazam)
-              .catch((error: unknown) => showError(strings.playbackText.couldntAddToShazam, error));
-            return;
           case "addToPlaylist":
             openAddToPlaylist({
               title: result.song.title,
@@ -363,7 +357,6 @@ function RecognizeCard({
               switch (action) {
                 case "play":
                 case "playNext":
-                case "addToShazam":
                 case "addToPlaylist":
                 case "goToAlbum":
                 case "download":

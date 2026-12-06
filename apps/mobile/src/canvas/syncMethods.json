@@ -48,7 +48,7 @@
   "WaveRecognize.tileFavoriteDone",
   "WaveRecognize.tileFinished",
   "WaveRecognize.tileListeningEnded",
-  "WaveRecognize.tileMatchSaved",
+  "WaveRecognize.tileMatchResolved",
   "WaveSelfInstall.openPermissionScreen",
   "WaveSoulseek.downloadsPaused",
   "WaveSoulseek.pausedDownloadGroups",

@@ -25,7 +25,6 @@ import "@/settings/lyricsAndGenre";
 import "@/settings/lyricsScale";
 import "@/settings/nowPlayingButtons";
 import "@/settings/shuffleKind";
-import "@/settings/shazamPlaylist";
 import "@/settings/swipeActions";
 import "@/settings/tabBar";
 import "@/settings/theme";
