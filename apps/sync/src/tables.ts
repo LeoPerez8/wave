@@ -231,6 +231,32 @@ export const withFields = (
   return values.every((value, i) => value === row.values?.[i]) ? row : { ...row, values };
 };
 
+/** How [wireRow] reads each of a table's fields: its wire name, its column and how it's kept. */
+interface WireField {
+  readonly name: string;
+  readonly column: string;
+  readonly as: "json" | "int" | "bool" | "as is";
+}
+
+/** Each table's [WireField]s, worked out once: a pull reads every field of every row. */
+const WIRE_FIELDS = new Map<SyncTable, readonly WireField[]>(
+  SYNC_TABLES.map((table) => [
+    table,
+    Object.entries(table.fields).map(([name, kind]) => ({
+      name,
+      column: column(name),
+      as:
+        table.json?.includes(name) === true
+          ? "json"
+          : kind === "int" || kind === "int?"
+            ? "int"
+            : kind === "bool"
+              ? "bool"
+              : "as is",
+    })),
+  ]),
+);
+
 /** A stored row on the wire; Graveyard tombstones keep their song fields. */
 export const wireRow = (
   table: SyncTable,
@@ -247,13 +273,13 @@ export const wireRow = (
     )
       return out;
   }
-  for (const [name, kind] of Object.entries(table.fields)) {
-    const value = row[column(name)] ?? null;
-    if (value === null) out[name] = null;
-    else if (table.json?.includes(name) === true) out[name] = JSON.parse(String(value));
-    else if (kind === "int" || kind === "int?") out[name] = Number(value);
-    else if (kind === "bool") out[name] = Number(value) === 1;
-    else out[name] = value;
+  for (const field of WIRE_FIELDS.get(table) ?? []) {
+    const value = row[field.column] ?? null;
+    if (value === null) out[field.name] = null;
+    else if (field.as === "json") out[field.name] = JSON.parse(String(value));
+    else if (field.as === "int") out[field.name] = Number(value);
+    else if (field.as === "bool") out[field.name] = Number(value) === 1;
+    else out[field.name] = value;
   }
   return out;
 };

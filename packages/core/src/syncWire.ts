@@ -480,10 +480,11 @@ export const readPushAnswer = (body: string): SyncPushAnswer => {
 
 /**
  * How big one push gets. The service takes bodies up to 2 MiB; a batch stays
- * well under it, and under a thousand rows, so the service merges each in a
- * few queries.
+ * well under it, and at a hundred rows, so the service merges each in a few
+ * milliseconds of CPU (#1889). It still takes the thousand-row pushes of older
+ * apps.
  */
-export const SYNC_PUSH_BATCH = { maxBytes: 1_500_000, maxRows: 1_000 } as const;
+export const SYNC_PUSH_BATCH = { maxBytes: 1_500_000, maxRows: 100 } as const;
 
 /** The length of [text] in UTF-8, as a request body counts it. */
 const utf8Length = (text: string): number => {
