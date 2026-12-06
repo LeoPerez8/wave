@@ -46,6 +46,7 @@ import {
   type TrackItem,
 } from "@/playback/actionTargets";
 import {
+  lyricsSkipIds,
   namedSongOnTop,
   namesTopSong,
   noLibraryResultsRow,
@@ -207,19 +208,16 @@ export default function SearchScreen() {
     [libraryResults, namedInLibrary, find, deferredQuery],
   );
   const placed = useSongsInPlace(holding, ytView?.songs ?? NO_YT_SONGS, find);
-  const lyricsSkipIds = useMemo(
-    () =>
-      new Set([
-        ...(results === null ? [] : songResults(results).map((song) => song.id)),
-        ...placed.songs.flatMap((row) => (row.source === "library" ? [row.track.id] : [])),
-      ]),
-    [results, placed.songs],
+  // Lyrics leave out the songs Songs shows; none while pills are on (`lyricsSkipIds`).
+  const skipIds = useMemo(
+    () => lyricsSkipIds(results, placed.songs, filters),
+    [results, placed.songs, filters],
   );
   // Lyrics read their word index once typing pauses, or on submit; the rest answers from memory.
   const { hits: lyricHits, submit: submitLyrics } = useLocalLyricsSearch(
     deferredQuery,
     library?.songs ?? NO_SONG_ROWS,
-    lyricsSkipIds,
+    skipIds,
   );
   // Genius isn't asked for a query that names the song on top by its title.
   const namesSong = results !== null && namesTopSong(results, ytView, deferredQuery);
@@ -252,8 +250,8 @@ export default function SearchScreen() {
     [results, ytView, parts, lyricHits, geniusLyrics],
   );
   const pills = useMemo(
-    () => (filterCounts === null ? NO_FILTERS : searchFilterPills(filterCounts)),
-    [filterCounts],
+    () => (filterCounts === null ? filters : searchFilterPills(filterCounts, filters)),
+    [filterCounts, filters],
   );
   const sections = useMemo(
     () => (filterCounts === null ? NO_FILTERS : searchFilterSections(filters, filterCounts)),
