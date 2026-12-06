@@ -5,6 +5,7 @@ import { View } from "react-native";
 import { Text } from "@/components/Text";
 
 import { grid } from "@/catalog/grid";
+import { usePreviewBarRoom } from "@/chrome/chrome";
 import { Hairline } from "@/catalog/Hairline";
 import { TextButton } from "@/components/TextButton";
 import { useScreenContent } from "@/lib/screenTiming";
@@ -60,6 +61,8 @@ const renderItem = ({ item }: { item: DislikedSongRow }) => <DislikedSongItem so
 export default function DislikedSongsSettingsScreen() {
   const { strings } = useLocalisation();
   const songs = useDislikedSongList();
+  // The Look preview bar floats at the bottom: the last row scrolls clear of it.
+  const previewBarRoom = usePreviewBarRoom();
   useScreenContent(songs !== null);
   return (
     <SettingsEditorScreen page="dislikedSongs">
@@ -70,7 +73,10 @@ export default function DislikedSongsSettingsScreen() {
         renderItem={renderItem}
         estimatedItemSize={ROW_ESTIMATE}
         recycleItems={false}
-        contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: SECTION_GAP }}
+        contentContainerStyle={{
+          paddingHorizontal: grid.margin,
+          paddingBottom: SECTION_GAP + previewBarRoom,
+        }}
         ListHeaderComponent={
           <View>
             <Text variant="footnote" tone="secondary" className="pb-3">

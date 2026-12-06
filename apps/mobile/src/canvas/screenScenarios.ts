@@ -423,7 +423,7 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
     ...screen(
       "looks-preview",
       "/settings/appearance",
-      "Amber previewed: the page in Amber, and the floating preview bar with Preview, ×, Apply and •••.",
+      "Amber previewed: the page in Amber, and the floating preview bar with Preview, ×, Apply and •••; the page's last rows scroll clear of the bar.",
     ),
     open: lookPreview("amber"),
   },
@@ -460,10 +460,18 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
     ...screen(
       "looks-preview-now-playing",
       "/",
-      "Amber previewed over Now Playing: the bar sits at the bottom, over the sheet.",
+      "Amber previewed over Now Playing: the bar sits at the bottom, and the action row above it.",
     ),
     target: "playing-song",
     open: lookPreview("amber", nowPlaying),
+  },
+  {
+    ...screen(
+      "looks-preview-dj",
+      "/dj",
+      "Amber previewed on DJ: the bar sits at the bottom, and DJ's bar above it.",
+    ),
+    open: lookPreview("amber"),
   },
   {
     ...screen(

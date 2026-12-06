@@ -5,6 +5,7 @@ import { useWindowDimensions, View } from "react-native";
 import { Text } from "@/components/Text";
 
 import { grid } from "@/catalog/grid";
+import { usePreviewBarRoom } from "@/chrome/chrome";
 import { heldListScroll } from "@/motion/HeldScrollLock";
 import { Hairline } from "@/catalog/Hairline";
 import { SettingsSwitch } from "@/components/SettingsSwitch";
@@ -65,6 +66,8 @@ function FollowList({
   header: ReactElement;
 }) {
   const { height } = useWindowDimensions();
+  // The Look preview bar floats at the bottom: the last row scrolls clear of it.
+  const previewBarRoom = usePreviewBarRoom();
   const mounted = useStagedCount(
     listMounts({
       count: follows.length,
@@ -81,7 +84,10 @@ function FollowList({
       estimatedItemSize={grid.row}
       recycleItems
       renderScrollComponent={heldListScroll}
-      contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: SECTION_GAP }}
+      contentContainerStyle={{
+        paddingHorizontal: grid.margin,
+        paddingBottom: SECTION_GAP + previewBarRoom,
+      }}
       ListHeaderComponent={header}
     />
   );

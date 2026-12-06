@@ -9,6 +9,7 @@ import Animated from "react-native-reanimated";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL, grid } from "@/catalog/grid";
+import { usePreviewBarRoom } from "@/chrome/chrome";
 import { Hairline } from "@/catalog/Hairline";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { StagedSections } from "@/components/StagedSections";
@@ -97,6 +98,8 @@ function SettingsPageRows({ summaries }: { summaries: Record<SettingsPage, strin
  */
 export default function SettingsScreen() {
   const { strings } = useLocalisation();
+  // The Look preview bar floats at the bottom: the last row scrolls clear of it.
+  const previewBarRoom = usePreviewBarRoom();
   useScreenContent(true);
   useRenderCount("SettingsScreen");
   useRenderCost("SettingsScreen");
@@ -111,7 +114,10 @@ export default function SettingsScreen() {
       <Animated.ScrollView
         ref={scrollRef}
         scrollEventThrottle={16}
-        contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: 48 }}
+        contentContainerStyle={{
+          paddingHorizontal: grid.margin,
+          paddingBottom: 48 + previewBarRoom,
+        }}
       >
         <SettingsPageRows summaries={summaries} />
       </Animated.ScrollView>

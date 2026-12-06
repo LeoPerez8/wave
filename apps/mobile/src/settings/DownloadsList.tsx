@@ -35,6 +35,7 @@ import type { usePanGesture } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle } from "react-native-reanimated";
 
 import { CELL, grid } from "@/catalog/grid";
+import { usePreviewBarRoom } from "@/chrome/chrome";
 import { Hairline } from "@/catalog/Hairline";
 import { REORDER_HANDLE_ROOM, ReorderHandle } from "@/components/RowReorder";
 import { TextButton } from "@/components/TextButton";
@@ -453,6 +454,8 @@ export function DownloadsList({ header }: { header: ReactElement }) {
   const { strings } = useLocalisation();
   const list = useDownloadingList();
   const run = useDownloadRun();
+  // The Look preview bar floats at the bottom: the last row scrolls clear of it.
+  const previewBarRoom = usePreviewBarRoom();
   const groupProgress = run.progress.groups;
   const failed = useFailedDownloads();
   const [failedShown, setFailedShown] = useState(false);
@@ -566,7 +569,10 @@ export function DownloadsList({ header }: { header: ReactElement }) {
         alwaysRender={drag === null ? undefined : { keys: [drag.key] }}
         scrollEnabled={drag === null}
         scrollEventThrottle={16}
-        contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: SECTION_GAP }}
+        contentContainerStyle={{
+          paddingHorizontal: grid.margin,
+          paddingBottom: SECTION_GAP + previewBarRoom,
+        }}
         ListHeaderComponent={listHeader}
       />
       {drag !== null && (
