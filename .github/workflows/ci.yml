@@ -483,8 +483,9 @@ jobs:
           fi
           echo "sha=$SOURCE_SHA" | tee -a "$GITHUB_OUTPUT"
 
-  checks:
-    name: Checks
+  # Typecheck, lint, format and the repo's own rules. It keeps Linux's pnpm store.
+  static:
+    name: Static checks
     needs: [version, source, changes]
     runs-on: ubuntu-latest
     permissions:
@@ -492,20 +493,13 @@ jobs:
       actions: read
       pull-requests: read
     outputs:
-      # The release source, which the rest of the run checks out.
-      sha: ${{ needs.source.outputs.sha }}
       source: ${{ steps.checked.outputs.source }}
-      # The versioned release this run publishes, or empty: the version bump's on main
-      # (scripts/ci/next-version.ts), or a promoted or hand-pushed tag, which "Check release tag"
-      # checked.
-      release_tag: ${{ needs.version.outputs.tag || (startsWith(github.ref, 'refs/tags/v') && github.ref_name) || '' }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           ref: ${{ needs.source.outputs.sha }}
           persist-credentials: false
 
-      # The release gate's evidence: the commit this job actually checked out.
       - name: Record the checked-out source
         id: checked
         run: echo "source=$(git rev-parse HEAD)" | tee -a "$GITHUB_OUTPUT"
@@ -523,7 +517,7 @@ jobs:
       - name: Install
         run: scripts/ci/step.sh "Install" pnpm install --frozen-lockfile
 
-      # Checks keeps Linux's store: its install is the whole workspace's.
+      # This job keeps Linux's store: its install is the whole workspace's.
       - uses: ./.github/actions/pnpm-store
         with:
           save: true
@@ -561,24 +555,132 @@ jobs:
       - name: Untrusted code
         run: scripts/ci/step.sh "Untrusted code" node scripts/ci/untrusted-code.ts
 
+      - name: Report
+        if: always() && env.IS_SAME_REPO_PR == 'true' && job.status != 'cancelled'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ needs.source.outputs.sha }}
+        run: scripts/ci/report.sh "${{ job.status }}" "Static checks"
+
+      - name: Keep the report
+        if: always() && env.IS_SAME_REPO_PR == 'true' && job.status != 'cancelled'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ci-report-static
+          path: ${{ runner.temp }}/ci-report
+          if-no-files-found: ignore
+          retention-days: 1
+
+  # Every package's node:test suites, split into shards that run side by side
+  # (scripts/ci/run-tests.ts). Pushes to main and tags run every test, which the mobile tests'
+  # real Android bundle guard (#1722) is one of; a PR runs the tests its change can reach.
+  tests:
+    name: Tests ${{ matrix.shard }}/5
+    needs: [version, source, changes]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5]
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ needs.source.outputs.sha }}
+          persist-credentials: false
+          # A PR's tests are picked against where it left its base.
+          fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
+
+      # Checks gives the gates one source for every job it waits on.
+      - name: Check the checked-out source
+        env:
+          SOURCE_SHA: ${{ needs.source.outputs.sha }}
+        run: test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - uses: ./.github/actions/pnpm-store
+
+      - name: Install
+        run: scripts/ci/step.sh "Install" pnpm install --frozen-lockfile
+
       - name: Test
         env:
-          PACKAGES_FILTER: ${{ steps.packages.outputs.filter }}
-        run: scripts/ci/step.sh "Test" scripts/ci/packages.sh test
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          SHARD: ${{ matrix.shard }}/5
+        run: |
+          if [ -n "$BASE_REF" ]; then
+            git fetch --quiet --no-tags origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"
+            scripts/ci/step.sh "Test" node scripts/ci/run-tests.ts --affected "origin/$BASE_REF" --shard "$SHARD"
+          else
+            scripts/ci/step.sh "Test" node scripts/ci/run-tests.ts --shard "$SHARD"
+          fi
 
-      # The mobile tests above include the real Android bundle guard (#1722).
-      # Canvas checks follow the phone's inputs, including the shared theme, never desktop/Workers alone.
+      - name: Report
+        if: always() && env.IS_SAME_REPO_PR == 'true' && job.status != 'cancelled'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ needs.source.outputs.sha }}
+        run: scripts/ci/report.sh "${{ job.status }}" "Tests ${{ matrix.shard }}/5"
+
+      - name: Keep the report
+        if: always() && env.IS_SAME_REPO_PR == 'true' && job.status != 'cancelled'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ci-report-tests-${{ matrix.shard }}
+          path: ${{ runner.temp }}/ci-report
+          if-no-files-found: ignore
+          retention-days: 1
+
+  # Canvas checks follow the phone's inputs, including the shared theme, never desktop/Workers alone.
+  canvas:
+    name: Canvas
+    needs: [version, source, changes]
+    if: needs.changes.outputs.canvasChecks == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ needs.source.outputs.sha }}
+          persist-credentials: false
+
+      - name: Check the checked-out source
+        env:
+          SOURCE_SHA: ${{ needs.source.outputs.sha }}
+        run: test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - uses: ./.github/actions/pnpm-store
+
+      - name: Install
+        run: scripts/ci/step.sh "Install" pnpm install --frozen-lockfile
+
       - name: Export the canvas
-        if: needs.changes.outputs.canvasChecks == 'true'
         run: scripts/ci/step.sh "Export the canvas" pnpm --filter @wave/mobile canvas:export
 
       # Download only Chromium's headless shell. No Actions cache entry: it cannot evict build caches.
       - name: Install the canvas browser
-        if: needs.changes.outputs.canvasChecks == 'true'
         run: scripts/ci/step.sh "Install the canvas browser" pnpm --filter @wave/mobile exec playwright install --with-deps --only-shell chromium
 
       - name: Smoke every canvas scenario
-        if: needs.changes.outputs.canvasChecks == 'true'
         run: |
           scripts/ci/step.sh "Test canvas smoke failures" pnpm --filter @wave/mobile canvas:smoke:test
           scripts/ci/step.sh "Smoke every canvas scenario" pnpm --filter @wave/mobile canvas:smoke
@@ -588,16 +690,65 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ needs.source.outputs.sha }}
-        run: scripts/ci/report.sh "${{ job.status }}" "Checks"
+        run: scripts/ci/report.sh "${{ job.status }}" "Canvas"
 
       - name: Keep the report
         if: always() && env.IS_SAME_REPO_PR == 'true' && job.status != 'cancelled'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: ci-report-checks
+          name: ci-report-canvas
           path: ${{ runner.temp }}/ci-report
           if-no-files-found: ignore
           retention-days: 1
+
+  # The gates' one piece of evidence for the checks above: it succeeds only when Static checks,
+  # every Tests shard and, where it applies, Canvas passed on the release source, which each of
+  # them checked out.
+  checks:
+    name: Checks
+    needs: [version, source, changes, static, tests, canvas]
+    if: ${{ !cancelled() && needs.source.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      # The release source, which the rest of the run checks out.
+      sha: ${{ needs.source.outputs.sha }}
+      source: ${{ steps.checked.outputs.source }}
+      # The versioned release this run publishes, or empty: the version bump's on main
+      # (scripts/ci/next-version.ts), or a promoted or hand-pushed tag, which "Check release tag"
+      # checked.
+      release_tag: ${{ needs.version.outputs.tag || (startsWith(github.ref, 'refs/tags/v') && github.ref_name) || '' }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ needs.source.outputs.sha }}
+          persist-credentials: false
+          sparse-checkout: scripts/ci
+
+      # The release gate's evidence: the commit this job actually checked out.
+      - name: Record the checked-out source
+        id: checked
+        run: echo "source=$(git rev-parse HEAD)" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Check every check passed
+        env:
+          SOURCE_SHA: ${{ needs.source.outputs.sha }}
+          STATIC_RESULT: ${{ needs.static.result }}
+          STATIC_SOURCE: ${{ needs.static.outputs.source }}
+          TESTS_RESULT: ${{ needs.tests.result }}
+          CANVAS_RESULT: ${{ needs.canvas.result }}
+          CANVAS_CHECKS: ${{ needs.changes.outputs.canvasChecks }}
+        run: |
+          canvas_wanted=success
+          [ "$CANVAS_CHECKS" = true ] || canvas_wanted=skipped
+          ok=true
+          [ "$STATIC_RESULT" = success ] || { echo "::error::Static checks: $STATIC_RESULT"; ok=false; }
+          [ "$STATIC_SOURCE" = "$SOURCE_SHA" ] || { echo "::error::Static checks checked out $STATIC_SOURCE"; ok=false; }
+          [ "$TESTS_RESULT" = success ] || { echo "::error::Tests: $TESTS_RESULT"; ok=false; }
+          [ "$CANVAS_RESULT" = "$canvas_wanted" ] || { echo "::error::Canvas: $CANVAS_RESULT"; ok=false; }
+          [ "$(git rev-parse HEAD)" = "$SOURCE_SHA" ] || { echo "::error::Checks checked out another commit"; ok=false; }
+          $ok
 
   # The phone's jobs (mobile.yml): Native unit tests, Android APK, the phone's release gate and
   # its release. A PR calls it when its native tests apply; main and tags call it when the phone
@@ -664,6 +815,7 @@ jobs:
   # PR's code with read-only tokens; this one runs none of it, using the base branch's scripts.
   report:
     name: Report
+    # Checks waits for Static checks, Tests and Canvas, so their reports are in by then.
     needs: [changes, secret-scan, autofix, autofix-apply, checks, mobile, desktop]
     if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-latest
