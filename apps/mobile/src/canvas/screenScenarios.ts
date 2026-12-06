@@ -1,4 +1,16 @@
-import { SETTINGS_PAGES, canvasDevice, lyricCardColours } from "@wave/core";
+import {
+  DEFAULT_THEME_CHOICE,
+  SETTINGS_PAGES,
+  canvasDevice,
+  chooseCustomInk,
+  lookSnapshot,
+  lyricCardColours,
+  writeGlassSettings,
+  writeLookSnapshot,
+  type GlassSettings,
+  type LookRow,
+  type PageGradientMode,
+} from "@wave/core";
 import { getCanvasParams } from "./params";
 import type { CanvasScenario, UntargetedScenario } from "./scenarios";
 import { waitForControl } from "./waitFor";
@@ -34,6 +46,64 @@ const press = async (label: string): Promise<void> => {
 const nowPlaying = async (): Promise<void> => {
   const { openNowPlaying } = await import("@/nowPlaying/sheet");
   openNowPlaying();
+};
+
+/** A seeded Look of yours: its primary, Colour at the Top and glass; it leaves the mode as it is. */
+const seededLook = (
+  id: string,
+  name: string,
+  published: boolean,
+  primary: string,
+  pageGradient: PageGradientMode,
+  glass: GlassSettings,
+): LookRow => {
+  const { appearance: _mode, ...snapshot } = lookSnapshot({
+    appearance: null,
+    theme: JSON.stringify(chooseCustomInk(DEFAULT_THEME_CHOICE, "primary", primary)),
+    pageGradient,
+    glass: writeGlassSettings(glass),
+    icon: null,
+  });
+  return { id, name, snapshot: writeLookSnapshot(snapshot), published, updatedAt: 0 };
+};
+
+/**
+ * Appearance with Your Looks seeded (#1836): Night, Mist (published) and Amber. `applied` applies
+ * Night; `changed` then moves Colour at the Top off it; `current` applies none, so the Appearance
+ * matches no Look and the Current card leads.
+ */
+const looksRows = (state: "applied" | "changed" | "current") => async (): Promise<void> => {
+  const { applyLook, previewLook, syncedLooks } = await import("@/settings/looks");
+  const looks = [
+    seededLook("canvas-night", "Night", false, "#9b70e8", "primary", {
+      blur: 24,
+      refraction: 12,
+      tint: 61,
+      rim: 100,
+    }),
+    seededLook("canvas-mist", "Mist", true, "#2a7f86", "off", {
+      blur: 8,
+      refraction: 12,
+      tint: 86,
+      rim: 0,
+    }),
+    seededLook("canvas-amber", "Amber", false, "#d9822b", "primary", {
+      blur: 48,
+      refraction: 12,
+      tint: 50,
+      rim: 200,
+    }),
+  ];
+  syncedLooks.apply(
+    looks.map((look) => ({ ...look, deleted: false as const, changedAt: 0, phoneId: "canvas" })),
+  );
+  if (state === "current") return;
+  previewLook(looks[0]!);
+  await applyLook(async () => "alternative");
+  if (state === "changed") {
+    const { setPageGradient } = await import("@/settings/pageGradient");
+    setPageGradient("off");
+  }
 };
 
 export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
@@ -162,6 +232,30 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
         colours: lyricCardColours(null),
       });
     },
+  },
+  {
+    ...screen(
+      "looks-rows",
+      "/settings/appearance",
+      "Your Looks (Night applied, Mist published, Amber) and Community Looks, each mini screen with its glass.",
+    ),
+    open: looksRows("applied"),
+  },
+  {
+    ...screen(
+      "looks-rows-changed",
+      "/settings/appearance",
+      "Your Looks after an option of the applied Night changed: Night says Changed.",
+    ),
+    open: looksRows("changed"),
+  },
+  {
+    ...screen(
+      "looks-rows-current",
+      "/settings/appearance",
+      "Your Looks led by the Current card, as the Appearance matches none of them.",
+    ),
+    open: looksRows("current"),
   },
   {
     ...screen(

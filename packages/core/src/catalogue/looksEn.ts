@@ -1,7 +1,7 @@
 /** Looks in Settings › Appearance: saving, previewing, applying and deleting them (#1788). */
 export const looksEn = {
   yourLooks: "Your Looks",
-  /** The card that ends the carousel and saves the current Appearance. */
+  /** Your Looks' heading button, and the Current card's action: saves the current Appearance. */
   save: "Save",
   saveHint: "Saves your Appearance as a Look",
   /** The name prompt. */
@@ -22,8 +22,17 @@ export const looksEn = {
   saveAsNew: "Save as New",
   updateQuestion: (name: string) => `Update ${name} with your changes, or save them as a new Look?`,
   updated: (name: string) => `Updated ${name}`,
-  /** The applied Look's card, as TalkBack reads its check. */
+  /** A card's state line (#1836): it matches the Appearance now. */
   applied: "Applied",
+  /** A card's state line: this phone's applied Look, changed since. */
+  changed: "Changed",
+  /** A card's state line: published, neither applied nor changed. */
+  publishedState: "Published",
+  /** The first card of Your Looks when the Appearance matches none of them. */
+  current: "Current",
+  notSaved: "Not saved",
+  /** The Current card, as TalkBack reads it. */
+  currentLook: "Current Appearance, not saved",
   deleted: (name: string) => `Deleted ${name}`,
   /** Publishing (#1791). */
   publish: "Publish",
@@ -49,8 +58,6 @@ export const looksEn = {
   loadMore: "Load More",
   retry: "Try Again",
   loading: "Loading…",
-  /** Community Looks' sort: by how many people applied each, or newest first. */
-  gallerySort: "Sort Community Looks",
-  popular: "Popular",
-  newest: "New",
+  /** See All's one order (#1836). */
+  mostApplied: "Most applied first",
 };

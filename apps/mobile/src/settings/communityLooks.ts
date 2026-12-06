@@ -1,4 +1,3 @@
-import type { LookGallerySort } from "@wave/core";
 import { useEffect, useSyncExternalStore } from "react";
 
 import { persistedSetting } from "@/lib/persistedSetting";
@@ -11,22 +10,23 @@ import { lookApplyRecorder } from "./lookApplies";
 import { onCommunityLookApplied } from "./looks";
 import { waveSyncUrl } from "./waveAccount";
 
-/** The gallery's first page in [sort] as last loaded, shown offline. Popular keeps the old key. */
-const keptPage = (sort: LookGallerySort) =>
-  persistedSetting<string | null>({
-    key: sort === "popular" ? "looks.community" : `looks.community.${sort}`,
-    read: (stored) => stored,
-    write: (page) => page,
-  });
+/** The gallery's first page as last loaded, shown offline. */
+const keptPage = persistedSetting<string | null>({
+  key: "looks.community",
+  read: (stored) => stored,
+  write: (page) => page,
+});
 
-/** The community gallery in [sort] from the sync service's public route. */
-const galleryIn = (sort: LookGallerySort) =>
-  communityLooksStore({
-    fetchPage: (cursor) => fetchGalleryPage(sort, cursor),
-    kept: keptPage(sort),
-  });
+// The gallery has one order since #1836: the New page an older Wave kept goes.
+const keptNewPage = persistedSetting<string | null>({
+  key: "looks.community.new",
+  read: (stored) => stored,
+  write: (page) => page,
+});
+if (keptNewPage.get() !== null) keptNewPage.set(null);
 
-const galleries = { popular: galleryIn("popular"), new: galleryIn("new") } as const;
+/** The community gallery, most applied first, from the sync service's public route. */
+const gallery = communityLooksStore({ fetchPage: fetchGalleryPage, kept: keptPage });
 
 /** Whether this build can show Community Looks at all. */
 export const communityLooksAvailable = waveSyncUrl !== null;
@@ -38,9 +38,7 @@ if (communityLooksAvailable) {
     current: async () => waveAccountKey(await WaveAccount.session()),
     onChange: (listener) =>
       WaveAccount.addListener("onSessionChanged", (session) => listener(waveAccountKey(session))),
-    changed: () => {
-      for (const gallery of Object.values(galleries)) void gallery.restart();
-    },
+    changed: () => void gallery.restart(),
   });
 }
 
@@ -62,20 +60,17 @@ onCommunityLookApplied((id) => {
   if (communityLooksAvailable) void recordApply(id);
 });
 
-/** Loads the gallery's first page in [sort] again (Popular unless said). */
-export const reloadCommunityLooks = (sort: LookGallerySort = "popular"): Promise<void> =>
-  galleries[sort].load();
+/** Loads the gallery's first page again. */
+export const reloadCommunityLooks = (): Promise<void> => gallery.load();
 
-/** Loads the gallery's next page in [sort], when one waits. */
-export const loadMoreCommunityLooks = (sort: LookGallerySort = "popular"): Promise<void> =>
-  galleries[sort].loadMore();
+/** Loads the gallery's next page, when one waits. */
+export const loadMoreCommunityLooks = (): Promise<void> => gallery.loadMore();
 
-/** The community gallery in [sort] (Popular unless said); the first screen that shows it loads it. */
-export const useCommunityLooks = (sort: LookGallerySort = "popular"): CommunityLooks => {
-  const gallery = galleries[sort];
+/** The community gallery, most applied first; the first screen that shows it loads it. */
+export const useCommunityLooks = (): CommunityLooks => {
   const shown = useSyncExternalStore(gallery.subscribe, gallery.get);
   useEffect(() => {
     if (communityLooksAvailable && gallery.get().status === "idle") void gallery.load();
-  }, [gallery]);
+  }, []);
   return shown;
 };

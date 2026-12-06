@@ -11,6 +11,8 @@ import {
   lookMatches,
   lookSaveOffer,
   checkedLook,
+  yourLooksRow,
+  lookCardSpoken,
   communityLookRow,
   communityLookId,
   isLookApplierId,
@@ -251,6 +253,94 @@ describe("the check on the applied Look", () => {
     assert.equal(checkedLook("night", [twin, night], tunedPhone), "night");
     assert.equal(checkedLook(null, [night], tunedPhone), null);
     assert.equal(checkedLook("gone", [night], tunedPhone), null);
+  });
+});
+
+describe("the Your Looks row", () => {
+  const draft = { ...day, id: "draft", name: "Draft", published: false };
+  const states = (row: ReturnType<typeof yourLooksRow>) =>
+    row.cards.map(({ look, state, badge }) => [look.id, state, badge]);
+
+  test("the applied Look says Applied while the Appearance matches it", () => {
+    const row = yourLooksRow("night", [day, night], tunedPhone);
+    assert.deepEqual(states(row), [
+      ["day", "none", false],
+      ["night", "applied", true],
+    ]);
+    assert.equal(row.current, false);
+  });
+
+  test("the applied Look says Changed once it no longer matches, keeping its published badge", () => {
+    const changed: StoredAppearance = { ...tunedPhone, pageGradient: "off" };
+    const row = yourLooksRow("night", [day, night], changed);
+    assert.deepEqual(states(row), [
+      ["day", "none", false],
+      ["night", "changed", true],
+    ]);
+  });
+
+  test("a published Look that isn't applied says Published", () => {
+    const row = yourLooksRow("day", [day, night], shippedPhone);
+    assert.deepEqual(states(row), [
+      ["day", "applied", false],
+      ["night", "published", true],
+    ]);
+  });
+
+  test("a Look never applied that matches says Applied when no other one is", () => {
+    assert.deepEqual(states(yourLooksRow(null, [day, night], tunedPhone)), [
+      ["day", "none", false],
+      ["night", "applied", true],
+    ]);
+    assert.deepEqual(states(yourLooksRow("community:abc", [night], tunedPhone)), [
+      ["night", "applied", true],
+    ]);
+  });
+
+  test("only one card says Applied: the applied Look over a twin, else the first that matches", () => {
+    const twin = { ...night, id: "twin", name: "Twin", published: false };
+    assert.deepEqual(states(yourLooksRow("night", [twin, night], tunedPhone)), [
+      ["twin", "none", false],
+      ["night", "applied", true],
+    ]);
+    assert.deepEqual(states(yourLooksRow(null, [twin, night], tunedPhone)), [
+      ["twin", "applied", false],
+      ["night", "published", true],
+    ]);
+  });
+
+  test("Changed shows only on this phone's applied Look", () => {
+    const changed: StoredAppearance = { ...tunedPhone, appearance: "light" };
+    assert.deepEqual(states(yourLooksRow(null, [draft, night], changed)), [
+      ["draft", "none", false],
+      ["night", "published", true],
+    ]);
+  });
+
+  test("the Current card shows when the Appearance matches none of your Looks", () => {
+    const changed: StoredAppearance = { ...tunedPhone, appearance: "light" };
+    assert.equal(yourLooksRow("night", [night], changed).current, true);
+    assert.equal(yourLooksRow(null, [], shippedPhone).current, true);
+    assert.equal(yourLooksRow(null, [day], shippedPhone).current, false);
+    assert.equal(yourLooksRow("night", [day, night], tunedPhone).current, false);
+  });
+
+  test("TalkBack reads each card's state, and Published when only the badge shows it", () => {
+    assert.equal(lookCardSpoken("applied", false), "Applied");
+    assert.equal(lookCardSpoken("applied", true), "Applied, Published");
+    assert.equal(lookCardSpoken("changed", true), "Changed, Published");
+    assert.equal(lookCardSpoken("published", true), "Published");
+    assert.equal(lookCardSpoken("none", false), null);
+    assert.equal(lookCardSpoken("changed", false, pt), "Alterado");
+    assert.equal(lookCardSpoken("applied", true, pt), "Aplicado, Publicado");
+  });
+
+  test("keeps your Looks in the order saved", () => {
+    const row = yourLooksRow(null, [night, draft, day], shippedPhone);
+    assert.deepEqual(
+      row.cards.map(({ look }) => look.id),
+      ["night", "draft", "day"],
+    );
   });
 });
 

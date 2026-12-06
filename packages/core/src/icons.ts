@@ -18,6 +18,8 @@ export const ICON = {
    * Up Next's remove and drag handle, Now Playing's Related chevron and its empty slot's plus.
    */
   small: { size: 20, stroke: 1.5 },
+  /** A glyph leading a Caption line: a Look card's state, and the published badge on its mini screen. */
+  caption: { size: 12, stroke: 2 },
 } as const;
 
 export type IconRole = keyof typeof ICON;

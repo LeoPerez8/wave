@@ -239,6 +239,77 @@ export const checkedLook = (
     : null;
 };
 
+/**
+ * What a card of yours says under its name: `applied` (the check) while the Appearance matches
+ * it, `changed` when it is this phone's applied Look and no longer matches, `published` when
+ * neither and it is published, else `none`.
+ */
+export type LookCardState = "applied" | "changed" | "published" | "none";
+
+/** One card of Your Looks: the Look, its line, and whether it wears the published badge. */
+export interface YourLookCard {
+  readonly look: LookRow;
+  readonly state: LookCardState;
+  /** Published: a globe on the mini screen, whatever the line says. */
+  readonly badge: boolean;
+}
+
+/** The Your Looks row: whether the Current card leads it, then your Looks in the order saved. */
+export interface YourLooksRow {
+  /** The Appearance matches none of your Looks: a Current card offers to save it. */
+  readonly current: boolean;
+  readonly cards: readonly YourLookCard[];
+}
+
+/**
+ * The Your Looks row for the Appearance kept now. [applied] is the id of the Look last applied or
+ * saved on this phone (`looks.applied`). At most one card says Applied: the applied Look while it
+ * matches, else the first of yours that matches.
+ */
+export const yourLooksRow = (
+  applied: string | null,
+  rows: readonly LookRow[],
+  current: StoredAppearance,
+): YourLooksRow => {
+  const matching = rows.filter((row) => lookMatches(readLookSnapshot(row.snapshot), current));
+  const shown = matching.find((row) => row.id === applied) ?? matching[0];
+  return {
+    current: shown === undefined,
+    cards: rows.map((look) => ({
+      look,
+      state:
+        look === shown
+          ? "applied"
+          : look.id === applied && !matching.includes(look)
+            ? "changed"
+            : look.published
+              ? "published"
+              : "none",
+      badge: look.published,
+    })),
+  };
+};
+
+/** What TalkBack reads after a card's name: its state line, then Published when only the badge shows it; null for neither. */
+export const lookCardSpoken = (
+  state: LookCardState,
+  badge: boolean,
+  { looks: text }: Catalogue = en,
+): string | null => {
+  const line =
+    state === "applied"
+      ? text.applied
+      : state === "changed"
+        ? text.changed
+        : state === "published"
+          ? text.publishedState
+          : null;
+  const parts = [line, badge && state !== "published" ? text.publishedState : null].filter(
+    (part) => part !== null,
+  );
+  return parts.length === 0 ? null : parts.join(", ");
+};
+
 /** [look] holding the Appearance as it is now: same id, name and published, a new snapshot. */
 export const updatedLook = (look: LookRow, current: StoredAppearance, now: number): LookRow => ({
   ...look,
