@@ -10,7 +10,7 @@ describe("songsLeaving", () => {
       leaving: [
         {
           recordingKey: "lucky",
-          star: { changedAt: 50 },
+          star: { changedAt: 50, deleted: false },
           entries: [
             { id: "night-1", changedAt: 40 },
             { id: "drive-3", changedAt: 900 },
@@ -36,7 +36,7 @@ describe("songsLeaving", () => {
 
   test("a song another Track still has stays, as does a retagged Track's star while a staying Track is starred", () => {
     const leaving = [
-      { recordingKey: "intro", star: { changedAt: 50 }, entries: [{ id: "e1", changedAt: 10 }] },
+      { recordingKey: "intro", star: { changedAt: 50, deleted: false }, entries: [{ id: "e1", changedAt: 10 }] },
     ];
     const account = [{ recordingKey: "intro", changedAt: 20, deleted: false }];
     const base = { removed: false, leaving, account, now: 100, phoneId: "me" };
@@ -72,8 +72,8 @@ describe("songsLeaving", () => {
     const removal = songsLeaving({
       removed: false,
       leaving: [
-        { recordingKey: "intro", star: { changedAt: 300 }, entries: [] },
-        { recordingKey: "intro", star: { changedAt: 50 }, entries: [] },
+        { recordingKey: "intro", star: { changedAt: 300, deleted: false }, entries: [] },
+        { recordingKey: "intro", star: { changedAt: 50, deleted: false }, entries: [] },
       ],
       staying: [],
       account: [{ recordingKey: "intro", changedAt: 20, deleted: false }],
@@ -89,7 +89,7 @@ describe("songsLeaving", () => {
     ]);
   });
   test("a removed Track never takes its star off the account, starred Track staying or not", () => {
-    const leaving = [{ recordingKey: "intro", star: { changedAt: 50 }, entries: [] }];
+    const leaving = [{ recordingKey: "intro", star: { changedAt: 50, deleted: false }, entries: [] }];
     for (const staying of [[], [{ recordingKey: "intro", starred: false }]]) {
       const removal = songsLeaving({
         removed: true,
@@ -101,6 +101,40 @@ describe("songsLeaving", () => {
       });
       assert.deepEqual(removal.favorites, []);
     }
+  });
+
+  test("a removed Track unstarred since the last push takes the star off the account, unless its song stays starred", () => {
+    const unstarred = { recordingKey: "intro", star: { changedAt: 50, deleted: true }, entries: [] };
+    const base = {
+      removed: true,
+      account: [{ recordingKey: "intro", changedAt: 20, deleted: false }],
+      now: 100,
+      phoneId: "me",
+    };
+
+    assert.deepEqual(songsLeaving({ ...base, leaving: [unstarred], staying: [] }).favorites, [
+      { id: "intro", changedAt: 100, phoneId: "me", deleted: true },
+    ]);
+    // Another Track of the song is starred, staying or leaving (`keptStars` keeps that one).
+    assert.deepEqual(
+      songsLeaving({
+        ...base,
+        leaving: [unstarred],
+        staying: [{ recordingKey: "intro", starred: true }],
+      }).favorites,
+      [],
+    );
+    assert.deepEqual(
+      songsLeaving({
+        ...base,
+        leaving: [
+          unstarred,
+          { recordingKey: "intro", star: { changedAt: 30, deleted: false }, entries: [] },
+        ],
+        staying: [],
+      }).favorites,
+      [],
+    );
   });
 });
 
