@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { test } from "node:test";
 import type { PlaybackStatus } from "../../shared/playback.ts";
 import type { ResolveEvent, ResolvedStream, StreamState, StreamingEngine } from "./protocol.ts";
@@ -291,4 +292,29 @@ test("the Buffer doesn't wait for a song being loaded, nor hold one up", async (
   assert.deepEqual([...calls].sort(), ["open aaaaaaaaaaa", "open abcdefghijk"]);
   await stream.handle({ id: 9, call: "buffer", args: [[]] });
   assert.equal((await load).ok, false);
+});
+
+test("a Buffer song that never arrives doesn't keep the audio process alive by itself", async () => {
+  // The engine says the song is still on its way, for ever; nothing else holds the process.
+  const script = `
+    import { streaming } from ${JSON.stringify(new URL("./streaming.ts", import.meta.url).href)};
+    const engine = { status: () => ({ state: "idle", positionMs: 0 }), streamState: () => "loading" };
+    const stream = streaming(engine, () => {}, undefined, { pollMs: 2 });
+    await stream.handle({ id: 1, call: "buffer", args: [["aaaaaaaaaaa"]] });
+  `;
+  const child = spawn(process.execPath, ["--input-type=module", "-e", script], {
+    stdio: "ignore",
+    windowsHide: true,
+  });
+  const exited = await new Promise<boolean>((resolve) => {
+    const timer = setTimeout(() => {
+      child.kill();
+      resolve(false);
+    }, 10_000);
+    child.on("exit", () => {
+      clearTimeout(timer);
+      resolve(true);
+    });
+  });
+  assert.ok(exited, "the Buffer's wait held the process open");
 });
