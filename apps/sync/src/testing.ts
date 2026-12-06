@@ -524,3 +524,62 @@ export const favorite = (
   addedAt: changedAt,
   ...overrides,
 });
+
+/** A request [fakeTurso] received: its URL, `authorization` header and Hrana body. */
+export interface TursoCall {
+  readonly url: string;
+  readonly authorization: string | null;
+  readonly body: {
+    readonly requests: readonly {
+      readonly type: string;
+      readonly stmt?: { readonly sql: string; readonly args: readonly HranaArg[] };
+    }[];
+  };
+}
+
+type HranaArg = { readonly type: string; readonly value?: unknown };
+
+/**
+ * Turso's Hrana over HTTP pipeline (`POST <url>/v2/pipeline`) in front of [db], as a `fetch`.
+ * It runs `execute` requests and answers `close`, decoding integer, float and text arguments.
+ */
+export const fakeTurso = (db: Client) => {
+  const calls: TursoCall[] = [];
+  const decode = (arg: HranaArg): string | number | bigint => {
+    if (arg.type === "integer") return BigInt(String(arg.value));
+    if (arg.type === "float") return Number(arg.value);
+    if (arg.type === "text") return String(arg.value);
+    throw new Error(`a value of type ${arg.type}`);
+  };
+  const fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const request = new Request(input, init);
+    const body = (await request.json()) as TursoCall["body"];
+    calls.push({ url: request.url, authorization: request.headers.get("authorization"), body });
+    if (request.method !== "POST" || !request.url.endsWith("/v2/pipeline")) {
+      return new Response("not found", { status: 404 });
+    }
+    const results = [];
+    for (const step of body.requests) {
+      if (step.type === "close") {
+        results.push({ type: "ok", response: { type: "close" } });
+      } else if (step.type === "execute" && step.stmt !== undefined) {
+        try {
+          const result = await db.execute({ sql: step.stmt.sql, args: step.stmt.args.map(decode) });
+          results.push({
+            type: "ok",
+            response: {
+              type: "execute",
+              result: { cols: [], rows: [], affected_row_count: result.rowsAffected },
+            },
+          });
+        } catch (error) {
+          results.push({ type: "error", error: { message: String(error) } });
+        }
+      } else {
+        results.push({ type: "error", error: { message: `unknown request ${step.type}` } });
+      }
+    }
+    return Response.json({ baton: null, base_url: null, results });
+  };
+  return { fetch: fetch as typeof globalThis.fetch, calls };
+};
