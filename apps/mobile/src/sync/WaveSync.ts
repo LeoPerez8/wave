@@ -3,13 +3,15 @@ import type * as Effect from "effect/Effect";
 
 import { lazyService } from "@/lib/lazyService";
 
-import type { SyncedChanges, SyncPreferences } from "@wave/client/sync/syncCycle";
+import type { SyncedChanges, SyncLooks, SyncPreferences } from "@wave/client/sync/syncCycle";
 import { make } from "./waveSyncLive";
 
 /** What syncing needs from the app that only the app (not a headless start) has. */
 export interface WaveSyncPorts {
   /** The synced preferences' values (`syncedPreferences`). */
   readonly preferences: SyncPreferences;
+  /** The saved Looks (`syncedLooks`). */
+  readonly looks: SyncLooks;
   /** Hears what each sync changed on the phone, to show it. */
   readonly pulled: (changes: SyncedChanges) => void;
   /**

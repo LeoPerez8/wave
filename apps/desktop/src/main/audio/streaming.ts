@@ -57,6 +57,12 @@ const superseded = () =>
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/**
+ * Like `sleep`, but the wait alone doesn't keep the process running. The Buffer waits this way:
+ * a song can stay on its way with no end, and fetching ahead is never a reason to stay open.
+ */
+const idle = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms).unref());
+
 export interface Streaming {
   /** Runs `request`, fetching a YT Music song first when it names one. Never rejects. */
   readonly handle: (request: AudioRequest) => Promise<AudioResponse>;
@@ -169,7 +175,7 @@ export const streaming = (
               passedOver.add(videoId);
               break;
             }
-            await sleep(pollMs);
+            await idle(pollMs);
           }
         } catch {
           passedOver.add(videoId);

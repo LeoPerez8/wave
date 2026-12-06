@@ -225,6 +225,18 @@ describe("DELETE /v1/account", () => {
           dislikedAt: 1,
         },
       ],
+      looks: [
+        {
+          id: "look-1",
+          changedAt: 1,
+          phoneId: "phone-a",
+          deleted: false,
+          name: "Night",
+          snapshot: '{"appearance":"dark"}',
+          published: false,
+          updatedAt: 1,
+        },
+      ],
     };
     await push(service, ana, everything);
     await push(service, bo, everything);
@@ -267,6 +279,42 @@ describe("DELETE /v1/account", () => {
         args: [String(session === ana ? anaId : boId)],
       });
     }
+    // Each publishes a Look to the gallery, which the other account and a signed-out phone apply.
+    for (const [session, name] of [
+      [ana, "Ana's Look"],
+      [bo, "Bo's Look"],
+    ] as const) {
+      await push(service, session, {
+        looks: [
+          {
+            id: "published-look",
+            changedAt: 2,
+            phoneId: "phone-a",
+            deleted: false,
+            name,
+            snapshot: '{"appearance":"dark"}',
+            published: true,
+            updatedAt: 2,
+          },
+        ],
+      });
+    }
+    const listed = (await (await service.request("GET", "/v1/looks")).json()) as {
+      readonly looks: readonly { readonly id: string; readonly name: string }[];
+    };
+    for (const [session, name] of [
+      [bo, "Ana's Look"],
+      [ana, "Bo's Look"],
+    ] as const) {
+      const look = listed.looks.find((each) => each.name === name)?.id;
+      for (const json of [{ look }, { look, applier: "phone-applier-0000000001" }]) {
+        const applied = await service.request("POST", "/v1/looks/apply", {
+          ...(json.applier === undefined ? { session } : {}),
+          json,
+        });
+        assert.equal(applied.status, 204);
+      }
+    }
     const deleted = await requestAccountDeletion(service, ana);
     assert.equal(deleted.status, 204);
 
@@ -295,6 +343,11 @@ describe("DELETE /v1/account", () => {
         );
       }
     }
+    const anasApplies = await service.db.execute({
+      sql: "SELECT 1 FROM look_applies WHERE applier = ?",
+      args: [`account:${String(anaId)}`],
+    });
+    assert.equal(anasApplies.rows.length, 0, "look_applies kept Ana's applies");
 
     const fresh = await service.signIn();
     const pulled = await pull(service, fresh);
@@ -306,8 +359,9 @@ describe("DELETE /v1/account", () => {
         pulled.favorites,
         pulled.preferences,
         pulled.plays,
+        pulled.looks,
       ],
-      [[], [], [], [], [], []],
+      [[], [], [], [], [], [], []],
     );
     const bosPull = await pull(service, bo);
     assert.equal(bosPull.plays.length, 1);

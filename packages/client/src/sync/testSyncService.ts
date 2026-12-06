@@ -45,6 +45,11 @@ export interface TestSyncService extends SyncTransport {
    * add an id past it is refused whole (413), as the service refuses it.
    */
   rowLimits: Partial<Record<Table, number>>;
+  /**
+   * The most Looks published at once: a push that raises the count past it is refused whole
+   * (413 `maxPublishedLooks`), as the service refuses it.
+   */
+  publishedLooksLimit: number | undefined;
   /** Stores a push of [body] as `POST /v1/push` does: the answer, or the limit it passed. */
   readonly pushTables: (
     body: Partial<SyncTables>,
@@ -71,6 +76,7 @@ const LIMIT_NAMES: Record<Table, string> = {
   notifiedShows: "maxNotifiedShows",
   dismissedSuggestions: "maxDismissedSuggestions",
   dislikes: "maxDislikes",
+  looks: "maxLooks",
 };
 
 export const testSyncService = (
@@ -126,6 +132,19 @@ export const testSyncService = (
       }
       won.set(table, merged);
     }
+    if (service.publishedLooksLimit !== undefined && won.has("looks")) {
+      const published = (rows: readonly SyncTables["looks"][number][]) =>
+        rows.filter((row) => !row.deleted && row.published).length;
+      const before = rowsOf("looks") as SyncTables["looks"][number][];
+      const pushedIds = new Set((won.get("looks") ?? []).map((row) => row.id));
+      const after = [
+        ...before.filter((row) => !pushedIds.has(row.id)),
+        ...(won.get("looks") as SyncTables["looks"][number][]),
+      ];
+      if (published(after) > service.publishedLooksLimit && published(after) > published(before)) {
+        return { limit: "maxPublishedLooks" };
+      }
+    }
     for (const [table, rows] of won) {
       for (const row of rows) {
         held.set(`${table}:${row.id}`, { table, row, changeNo: ++changeSeq });
@@ -173,6 +192,7 @@ export const testSyncService = (
     offline: false,
     refuse: 0,
     rowLimits: {},
+    publishedLooksLimit: undefined,
     requests: [],
     pushTables: push,
     pullTables: pull,
