@@ -154,7 +154,7 @@ interface KindInfo<T> {
   /**
    * What Core's `itemActions` needs to know about it; [find] tells whether a
    * YT Music song is the Library's file by now, and [pending] which YT Music
-   * songs are starred, waiting for their files (pending favorites, by video).
+   * songs are starred, waiting for their files (favorites without a file, by video).
    */
   readonly facts: (
     item: T,
@@ -176,7 +176,7 @@ const NO_FACTS: ActionItem = {};
 
 /**
  * A YT Music song's facts: starred as the Library's song ([track]) once the
- * Library has it, else as a pending favorite ([pending]).
+ * Library has it, else as a favorite without a file ([pending]).
  */
 const ytFacts = (
   item: YtTrackItem,

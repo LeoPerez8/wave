@@ -3,11 +3,11 @@ import {
   dislikeKeys,
   favoriteSongs,
   isDisliked,
-  pendingFavorite,
   readSyncedStars,
   starredHere,
   syncedStarDownloads,
   writeSyncedStars,
+  ytFavoriteWithoutFile,
   ytTrackId,
   type FavoriteSource,
 } from "@wave/core";
@@ -19,7 +19,7 @@ import type { FindInLibrary } from "@/ytmusic/libraryFinder";
 import { cancelUnstarredDownloads, downloadStarredSongs } from "@/ytmusic/YtDownloads";
 
 import { dislikedSongsNow, forgetDislikes, loadDislikes } from "./dislikes";
-import { currentFavoriteIds, setFavorites, setPendingFavorites } from "./favorites";
+import { currentFavoriteIds, setFavorites, setFavoritesWithoutFile } from "./favorites";
 import { publishUnstarred, publishYtSongSignal } from "./libraryChanges";
 import { LibraryStore } from "./LibraryStore";
 import { songHasFile, type SongRow } from "@wave/client";
@@ -34,9 +34,9 @@ import { appRuntime } from "./runtime";
  * - A Library song with a file is starred as ever.
  * - A missing song (a Track with no file here) is starred as the Library's
  *   song, which syncs, and its download joins the queue under Favorites.
- * - A YT Music song the Library doesn't have becomes a pending favorite
- *   (this phone only) and joins the queue under Favorites; the save that
- *   brings its file in stars the Library track (`settlePendingFavorites`).
+ * - A YT Music song the Library doesn't have becomes a favorite without a
+ *   file (synced) and joins the queue under Favorites; the save that brings
+ *   its file in moves the star to the Library track (`settleFavoritesWithoutFile`).
  *
  * Unstarring one before its file arrives takes the star back and cancels the
  * download when only the star asked for it (Core's `unstarredDownload`).
@@ -110,11 +110,14 @@ export const starSongs = (
     return forgetDislikes(changes.removeDislike.flatMap(dislikeKeys));
   });
   const stars = setFavorites([...library.keys()], on);
-  // Unstarring takes back the songs' pending favorites too, the ones the Library has by now
+  // Unstarring takes back the songs' favorites without a file too, the ones the Library has by now
   // included, so none stars them later.
-  const pending = setPendingFavorites((on ? streamed : ytSongs).map(pendingFavorite), on);
+  const pending = setFavoritesWithoutFile(
+    (on ? streamed : ytSongs).map((song) => ytFavoriteWithoutFile(song)),
+    on,
+  );
   showFavoriteToast(source, on, library.size + new Set(streamed.map((song) => song.videoId)).size);
-  // Downloads follow once the pending favorites are kept, so each download's landing finds its
+  // Downloads follow once the favorites without a file are kept, so each download's landing finds its
   // own; in the order the stars were set, so a star taken straight back cancels what it asked.
   downloads = downloads
     .then(() => pending)

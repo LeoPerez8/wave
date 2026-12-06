@@ -159,7 +159,7 @@ test("a ranked stream that can't play is dimmed and its tap is blocked", () => {
   assert.equal(plain.blocked, false);
 });
 
-test("a YT Music song stars as its pending favorite", () => {
+test("a YT Music song stars as its favorite without a file", () => {
   const entry: SongListEntry = { source: { kind: "ytMusic", song: yt("v") } };
   assert.equal(
     songRowState(entry, "yt:v", snapshot({ pending: new Set(["v"]) })).state.starred,

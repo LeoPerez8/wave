@@ -59,7 +59,7 @@ test("a YT Music song is read, and its star shows once the answer is in", () => 
   star.follow(target);
   assert.deepEqual(settled, [target]);
   assert.deepEqual(shown, [false]);
-  answers.set("yt:one", { track: null, favorite: true, pendingFavorite: false });
+  answers.set("yt:one", { track: null, favorite: true, favoriteWithoutFile: false });
   star.refresh();
   assert.deepEqual(shown, [false, true]);
 });

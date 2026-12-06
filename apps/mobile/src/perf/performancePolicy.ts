@@ -975,8 +975,8 @@ export const WHOLE_SET_HOOKS = [
   ...[
     "useFavoriteIds",
     "useLiveFavoriteIds",
-    "usePendingFavoriteVideos",
-    "useLivePendingFavoriteVideos",
+    "useFavoriteWithoutFileVideos",
+    "useLiveFavoriteWithoutFileVideos",
   ].map((name) => `library/favorites.ts#${name}`),
   ...["useSongListDownloads", "useMissingSongDownloadStatuses", "useFailedDownloads"].map(
     (name) => `ytmusic/YtDownloads.ts#${name}`,
@@ -1313,8 +1313,8 @@ export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
   "library/favorites.ts#knownStars": {
     bound: "a boolean per song starred or unstarred this run, at most the Library's songs",
   },
-  "library/favorites.ts#knownPending": {
-    bound: "a boolean per pending song starred this run, at most the songs touched",
+  "library/favorites.ts#knownWithoutFile": {
+    bound: "a boolean per song starred without a file this run, at most the songs touched",
   },
   "library/follows.ts#artists": {
     bound: "a store of one follow row per artist page opened this run, tiny each",

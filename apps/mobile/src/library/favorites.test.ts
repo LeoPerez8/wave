@@ -3,7 +3,7 @@ import { registerHooks } from "node:module";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import * as Effect from "effect/Effect";
-import { normalizeTrack, playingStarSubject } from "@wave/core";
+import { normalizeTrack, playingStarSubject, ytFavoriteWithoutFile } from "@wave/core";
 import { loadLibraryStore, loadWorktreeModule } from "../../bench/fastAgain/store.ts";
 import { closeTestDatabase, openTestDatabase } from "@wave/client/testing";
 import type { LibraryStore } from "./LibraryStore.ts";
@@ -109,9 +109,9 @@ test("cold scoped stars follow optimistic gestures and restore the saved star af
         globalReads++;
         return store.favoriteTrackIds;
       }),
-      listPendingFavorites: Effect.suspend(() => {
+      listFavoritesWithoutFile: Effect.suspend(() => {
         globalReads++;
-        return store.listPendingFavorites;
+        return store.listFavoritesWithoutFile;
       }),
       setFavorites: (ids, on) =>
         Effect.promise(() => gate).pipe(
@@ -122,7 +122,7 @@ test("cold scoped stars follow optimistic gestures and restore the saved star af
           ),
         ),
     });
-    const saved = { favorite: true, pendingFavorite: false };
+    const saved = { favorite: true, favoriteWithoutFile: false };
     favorites.rememberSongFavorite(track.id, saved.favorite);
     const unstar = favorites.setFavorites([track.id], false);
     assert.equal(favorites.scopedSongStarredNow(track.id, null, saved), false);
@@ -143,19 +143,27 @@ test("cold scoped stars follow optimistic gestures and restore the saved star af
       false,
     );
 
-    const song = { videoId: "pending", title: "Absent", artists: ["Artist"], durationMs: 180000 };
-    const pendingSaved = { favorite: false, pendingFavorite: true };
-    Effect.runSync(store.addPendingFavorites([song]));
-    const pending = favorites.setPendingFavorites([song], false);
+    const song = {
+      videoId: "pending",
+      title: "Absent",
+      artists: ["Artist"],
+      album: null,
+      durationMs: 180000,
+      artworkUrl: null,
+      explicit: false,
+    };
+    const pendingSaved = { favorite: false, favoriteWithoutFile: true };
+    Effect.runSync(store.addFavoritesWithoutFile([ytFavoriteWithoutFile(song)]));
+    const pending = favorites.setFavoritesWithoutFile([ytFavoriteWithoutFile(song)], false);
     assert.equal(favorites.scopedSongStarredNow(null, song.videoId, pendingSaved), false);
     await pending;
     assert.equal(
       Effect.runSync(
         store.nowPlayingSong({
           trackId: "yt:pending",
-          song: { ...song, album: null, artworkUrl: null, explicit: false },
+          song,
         }),
-      ).pendingFavorite,
+      ).favoriteWithoutFile,
       false,
     );
     assert.equal(globalReads, 0);
