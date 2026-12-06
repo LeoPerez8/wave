@@ -146,7 +146,8 @@ export const selectAffected = (input: {
 const byPath = (a: { file: string }, b: { file: string }) => a.file.localeCompare(b.file);
 
 /** Splits weighted files into n shards, heaviest first onto the lightest shard. Each heavy file
- *  takes a shard of its own, which gets nothing else, while shards are left for the rest. */
+ *  starts a shard of its own, which no other heavy file joins; light files then fill it up to
+ *  the other shards' level, since they run on the CPUs the heavy file leaves free. */
 export const shardFiles = (
   files: { file: string; weight: number; heavy?: boolean }[],
   index: number,
@@ -163,13 +164,17 @@ export const shardFiles = (
   const loads = Array.from({ length: count }, () => ({ weight: 0, files: [] as string[] }));
   const heavy = files.filter((f) => f.heavy === true).toSorted(byPath);
   const alone = heavy.length < count ? heavy : [];
-  alone.forEach((f, i) => loads[i]?.files.push(f.file));
-  const open = loads.slice(alone.length);
+  alone.forEach((f, i) => {
+    const load = loads[i];
+    if (load === undefined) return;
+    load.weight += f.weight;
+    load.files.push(f.file);
+  });
   const ordered = files
     .filter((f) => !alone.includes(f))
     .toSorted((a, b) => b.weight - a.weight || byPath(a, b));
   for (const { file, weight } of ordered) {
-    const lightest = open.reduce((min, load) => (load.weight < min.weight ? load : min));
+    const lightest = loads.reduce((min, load) => (load.weight < min.weight ? load : min));
     lightest.weight += weight;
     lightest.files.push(file);
   }
@@ -202,7 +207,7 @@ export const timeViolations = (
 const defaultWeight = 2500;
 
 /** A file's shard weight: its listed time in ms, else a small default. A file marked
- *  "// ci: heavy" takes a shard of its own. */
+ *  "// ci: heavy" starts a shard no other heavy file joins. */
 export const weightOf = (file: string, source: string, ceilings: Ceilings) => {
   const listed = ceilings[file];
   return {

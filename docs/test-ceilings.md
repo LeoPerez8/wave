@@ -41,7 +41,8 @@ before it is listed.
 ## Shards
 
 CI balances its five Tests shards by the same list: a listed file weighs its listed time, any other
-file a small default. A file with a `// ci: heavy` line gets a shard of its own, for a file that
-must not share one (the Android bundle export in `apps/mobile/scripts/canvas/androidBundle.test.ts`).
+file a small default. A file with a `// ci: heavy` line starts a shard no other heavy file joins
+(the Android bundle export in `apps/mobile/scripts/canvas/androidBundle.test.ts`); light files then
+fill that shard up to the others' level, on the CPUs the heavy file leaves free.
 
 After a run, the runner prints the slowest files; `--times` prints every file's time.

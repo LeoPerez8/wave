@@ -188,17 +188,27 @@ describe("CI shards", () => {
     assert.ok(Math.max(...weights) - Math.min(...weights) <= 140, weights.join());
   });
 
-  it("give each heavy file a shard of its own, and the rest to the other shards", () => {
-    const heavy = [
+  it("keep heavy files apart, and fill a heavy file's shard with light files to the others' level", () => {
+    const withHeavy = [
       ...files,
-      { file: "heavy.test.ts", weight: 50, heavy: true },
-      { file: "heavier.test.ts", weight: 60, heavy: true },
+      { file: "heavy.test.ts", weight: 500, heavy: true },
+      { file: "heavier.test.ts", weight: 600, heavy: true },
     ];
-    const shards = [1, 2, 3, 4].map((i) => [...shardFiles(heavy, i, 4)]);
-    assert.deepEqual(shards[0], ["heavier.test.ts"]);
-    assert.deepEqual(shards[1], ["heavy.test.ts"]);
-    assert.equal((shards[2]?.length ?? 0) + (shards[3]?.length ?? 0), files.length);
-    assert.ok(Math.abs((shards[2]?.length ?? 0) - (shards[3]?.length ?? 0)) <= 1);
+    const shards = [1, 2, 3, 4].map((i) => [...shardFiles(withHeavy, i, 4)]);
+    assert.equal(shards[0]?.[0], "heavier.test.ts");
+    assert.equal(shards[1]?.[0], "heavy.test.ts");
+    for (const [i, shard] of shards.entries()) {
+      const heavyHere = shard.filter((f) => f.startsWith("heav"));
+      assert.equal(heavyHere.length, i < 2 ? 1 : 0, shard.join());
+      assert.ok(shard.length > 1, `shard ${i + 1} has light files too`);
+    }
+    const all = shards.flat();
+    assert.equal(new Set(all).size, withHeavy.length);
+    assert.equal(all.length, withHeavy.length);
+    const weightOfShard = (shard: string[]) =>
+      withHeavy.filter((f) => shard.includes(f.file)).reduce((s, f) => s + f.weight, 0);
+    const weights = shards.map(weightOfShard);
+    assert.ok(Math.max(...weights) - Math.min(...weights) <= 140, weights.join());
   });
 
   it("refuse a shard outside the count", () => {
