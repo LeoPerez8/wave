@@ -3342,6 +3342,14 @@ export {
   topNamedSong,
 } from "./titleArtistQuery.ts";
 export type { NamedSong, SplitSongs } from "./titleArtistQuery.ts";
+export {
+  SEARCH_FILTERS,
+  searchFilterPills,
+  searchFilterSections,
+  searchSongParts,
+  toggleSearchFilter,
+} from "./searchFilters.ts";
+export type { SearchFilter, SearchFilterCounts, SearchSongParts } from "./searchFilters.ts";
 export { askedVersions, isAskedVersion, isOriginalTrack, songVersionsOf } from "./songVersion.ts";
 export type { SongVersion, VersionedSong } from "./songVersion.ts";
 export { GENIUS_LOADING_NOTE_DELAY_MS, geniusLoadingNote } from "./geniusLoading.ts";
