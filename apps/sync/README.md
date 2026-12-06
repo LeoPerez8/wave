@@ -838,7 +838,7 @@ The rows the service keeps for itself, apart from the synced Library, and what b
 | ----------------------- | ------------------------------------------------------------------------------------------ |
 | `usage_warnings`        | today and the 29 UTC days before, deleted by the usage watch                               |
 | `upstream_usage`        | one row per account and provider count (three today), reset by the next UTC day's request  |
-| `log_usage`             | one row per account, overwritten by the next UTC day's upload; deleted with the account   |
+| `log_usage`             | one row per account, overwritten by the next UTC day's upload; deleted with the account    |
 | `sign_in_windows`       | `maxSignInKeysPerMinute` keys of the current minute; a sign-in deletes older minutes' rows |
 | `sessions`              | ended by sign-out, 90 idle days or account deletion (`POST /v1/session`)                   |
 | `accounts`              | `maxAccounts`                                                                              |

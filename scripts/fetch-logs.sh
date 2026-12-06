@@ -24,24 +24,9 @@ sync="$root/apps/sync"
 wrangler="$sync/node_modules/.bin/wrangler"
 [ -x "$wrangler" ] || { echo "Run pnpm install first (apps/sync has no wrangler)." >&2; exit 1; }
 
-# A secret for the sync database: the shell's, else Windows' Credential Manager through the
-# owner's helper (target wave-sync/<NAME>), never passed on a command line.
-turso_secret() {
-  local name="$1" value="${!1:-}"
-  if [ -z "$value" ]; then
-    local helper="${WAVE_CREDENTIAL_SCRIPT:-$HOME/.wave/credential.ps1}"
-    if [ -f "$helper" ] && command -v powershell >/dev/null 2>&1; then
-      value="$(powershell -NoProfile -NonInteractive -File "$helper" get "wave-sync/$name" 2>/dev/null || true)"
-    fi
-  fi
-  printf '%s' "$value"
-}
-
 if [[ "$who" == *@* ]]; then
-  url="$(turso_secret TURSO_DATABASE_URL)"
-  [ -n "$url" ] || { echo "Set TURSO_DATABASE_URL (and TURSO_AUTH_TOKEN) to find an account by email." >&2; exit 1; }
-  account="$(cd "$sync" && TURSO_DATABASE_URL="$url" TURSO_AUTH_TOKEN="$(turso_secret TURSO_AUTH_TOKEN)" \
-    node scripts/account-id.ts "$who")"
+  # The sync package reads its own database credentials (apps/sync/scripts/account-id.ts).
+  account="$(cd "$sync" && node scripts/account-id.ts "$who")"
 else
   account="$who"
 fi

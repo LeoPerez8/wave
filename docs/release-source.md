@@ -80,7 +80,7 @@ You need none of Wave's credentials. The Android build in CI runs with no secret
 environments test checks that only the release job reads one). Everything below uses a fresh
 clone and your own keys.
 
-Tools: Node 22.18 or later, pnpm 10.28.0 (`packageManager` in `package.json`; `corepack enable`
+Tools: Node 24 (`.node-version`), pnpm 10.28.0 (`packageManager` in `package.json`; `corepack enable`
 picks it), JDK 17, and the Android SDK with the NDK that prebuild asks for.
 
 ```sh

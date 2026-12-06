@@ -27,7 +27,7 @@ share a signing key, so each one updates the previous install in place.
 
 ## Local development
 
-Requirements: Node ≥ 22.18, pnpm 10, JDK 17 and the Android SDK.
+Requirements: Node 24 (`.node-version`), pnpm 10, JDK 17 and the Android SDK.
 
 ```bash
 pnpm install
