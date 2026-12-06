@@ -14,7 +14,7 @@ import {
   type ScanReconcileInput,
   type DuplicateKind,
   type DuplicateOutcome,
-  type PendingFavorite,
+  type NewFavoriteWithoutFile,
   type ReplacementDuplicate,
   type PlaylistImport,
   type YtAlbumSong,
@@ -87,8 +87,8 @@ export const finishLinkImport = (
   });
 
 /**
- * Liked Songs' stars, then (after the synced stars' downloads) its pending
- * favorites, a 100-row write per turn, then its downloads in one request, in
+ * Liked Songs' stars, then (after the synced stars' downloads) its favorites
+ * without a file, a 100-row write per turn, then its downloads in one request, in
  * ti's order. False when [current] says the read left the batch meanwhile.
  */
 export const dispatchLibraryFavorites = async <S extends YtSong>(
@@ -98,7 +98,7 @@ export const dispatchLibraryFavorites = async <S extends YtSong>(
     readonly current: () => boolean;
     readonly star: (trackIds: readonly number[]) => Promise<void>;
     readonly syncedStars: () => void;
-    readonly pend: (favorites: readonly PendingFavorite[]) => Promise<void>;
+    readonly starWithoutFile: (favorites: readonly NewFavoriteWithoutFile[]) => Promise<void>;
     readonly download: (songs: readonly S[]) => void;
   },
 ): Promise<boolean> => {
@@ -109,11 +109,11 @@ export const dispatchLibraryFavorites = async <S extends YtSong>(
   }
   // A liked song the Library has only as a missing song downloads, as any new star does.
   ports.syncedStars();
-  // Before any download is queued, so each one's landing finds its pending favorite.
-  for (const pending of slices(favorites.pending)) {
+  // Before any download is queued, so each one's landing finds its favorite without a file.
+  for (const withoutFile of slices(favorites.withoutFile)) {
     await ports.turn();
     if (!ports.current()) return false;
-    await ports.pend(pending);
+    await ports.starWithoutFile(withoutFile);
   }
   if (favorites.download.length > 0) {
     await ports.turn();

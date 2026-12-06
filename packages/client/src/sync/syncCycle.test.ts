@@ -2,13 +2,18 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { normalizeTrack, type PlayEvent } from "@wave/core";
+import { normalizeTrack, ytFavoriteWithoutFile, type PlayEvent } from "@wave/core";
 import { eq, inArray } from "drizzle-orm";
 
 import type { IndexedTrack } from "../index.ts";
 import { selectAlbumDetail, selectAlbums } from "../db/albums.ts";
 import { creditSplits } from "../db/credits.ts";
 import { filesGone, removeSongs, signOut } from "../db/missingSongs.ts";
+import {
+  addFavoritesWithoutFile,
+  removeFavoritesWithoutFile,
+  selectFavoritesWithoutFile,
+} from "../db/favoritesWithoutFile.ts";
 import { saveBatch } from "../db/save.ts";
 import { selectSkippedFiles, skipFiles } from "../db/skippedFiles.ts";
 import * as schema from "../db/schema.ts";
@@ -1758,5 +1763,144 @@ describe("a playlist keeps one entry per song", () => {
     const expected = ["Lucky", "yt:Airbag", "yt:Airbag", "yt:Airbag (Live)"];
     assert.deepEqual(songs(a)?.toSorted(), expected);
     assert.deepEqual(songs(b)?.toSorted(), expected);
+  });
+});
+
+describe("favorites without a file", () => {
+  const TEARDROP = {
+    videoId: "u7K72X4eo_s",
+    title: "Teardrop",
+    artists: ["Massive Attack"],
+    album: "Mezzanine",
+    durationMs: 330_000,
+    artworkUrl: null,
+    explicit: false,
+  };
+  const EXIT_STREAMED = {
+    videoId: "4D7u5KF7SP8",
+    title: "Exit Music",
+    artists: ["Radiohead"],
+    album: "OK Computer",
+    durationMs: 264_000,
+    artworkUrl: null,
+    explicit: false,
+  };
+  const withoutFile = (db: TestDatabase) =>
+    selectFavoritesWithoutFile(db).map((favorite) => ({
+      id: favorite.id,
+      title: favorite.song.song.title,
+      addedAt: favorite.addedAt,
+    }));
+
+  test("one starred on a phone shows on the other with its song, star date and id, and so does its unstarring", async () => {
+    const service = testSyncService();
+    const a = await phone(service);
+    const b = await phone(service, OK_COMPUTER.toReversed());
+    const starredAt = a.now();
+    addFavoritesWithoutFile(a.db, [ytFavoriteWithoutFile(TEARDROP)], starredAt);
+    await a.sync();
+    const pulled = await b.sync();
+
+    assert.equal(pulled.pulled.favorites, true);
+    assert.deepEqual(withoutFile(b.db), [
+      { id: "yt:u7K72X4eo_s", title: "Teardrop", addedAt: starredAt },
+    ]);
+    assert.deepEqual(selectFavoritesWithoutFile(b.db), selectFavoritesWithoutFile(a.db));
+    // Applied, not changed on b: nothing goes back up.
+    assert.equal((await b.sync()).pushed, 0);
+
+    removeFavoritesWithoutFile(b.db, ["yt:u7K72X4eo_s"], b.now());
+    await b.sync();
+    assert.equal((await a.sync()).pulled.favorites, true);
+    assert.deepEqual(withoutFile(a.db), []);
+    assert.equal(
+      service.rows().favorites.find((row) => row.id === "yt:u7K72X4eo_s")?.deleted,
+      true,
+    );
+  });
+
+  test("on a phone with the song's file it's the Library favorite, with its star date, on every phone", async () => {
+    const service = testSyncService();
+    const a = await phone(service);
+    const b = await phone(service, [...OK_COMPUTER, { ...EXIT_MUSIC, videoId: "4D7u5KF7SP8" }]);
+    await b.sync({ songsChanged: true });
+    await a.sync();
+    const starredAt = a.now();
+    addFavoritesWithoutFile(a.db, [ytFavoriteWithoutFile(EXIT_STREAMED)], starredAt);
+    await a.sync();
+    await b.sync();
+
+    assert.deepEqual(withoutFile(b.db), []);
+    assert.deepEqual(
+      listFavorites(b.db).map((row) => [row.title, row.starredAt]),
+      [["Exit Music", starredAt]],
+    );
+    // b moved the star: a's favorite without a file becomes the Library favorite of its missing song.
+    await b.sync();
+    await a.sync();
+    assert.deepEqual(withoutFile(a.db), []);
+    assert.deepEqual(
+      listFavorites(a.db).map((row) => [row.title, row.starredAt]),
+      [["Exit Music", starredAt]],
+    );
+    assert.deepEqual(
+      service
+        .rows()
+        .favorites.map((row) => [row.id, row.deleted])
+        .toSorted(),
+      [
+        ["yt:4D7u5KF7SP8", true],
+        [
+          b.db.select().from(schema.tracks).where(eq(schema.tracks.title, "Exit Music")).get()
+            ?.recordingKey,
+          false,
+        ],
+      ].toSorted(),
+    );
+    assert.deepEqual([(await a.sync()).pushed, (await b.sync()).pushed], [0, 0]);
+  });
+
+  test("one kept under a recording key is the Library favorite on a phone with a file of that key", async () => {
+    const service = testSyncService();
+    const a = await phone(service, []);
+    const b = await phone(service);
+    const key = b.db
+      .select({ key: schema.tracks.recordingKey })
+      .from(schema.tracks)
+      .where(eq(schema.tracks.id, b.track("Lucky")))
+      .get()?.key;
+    assert.ok(key != null);
+    const starredAt = a.now();
+    addFavoritesWithoutFile(
+      a.db,
+      [
+        {
+          id: key,
+          song: {
+            source: "unsearched",
+            song: {
+              title: "Lucky",
+              artists: ["Radiohead"],
+              album: "OK Computer",
+              durationMs: 259_000,
+              artworkUrl: null,
+            },
+          },
+        },
+      ],
+      starredAt,
+    );
+    await a.sync();
+    await b.sync();
+
+    assert.deepEqual(withoutFile(b.db), []);
+    assert.deepEqual(
+      listFavorites(b.db).map((row) => [row.title, row.starredAt]),
+      [["Lucky", starredAt]],
+    );
+    assert.equal((await b.sync()).pushed, 0);
+    // a, without the file, keeps it as a favorite without a file.
+    await a.sync();
+    assert.deepEqual(withoutFile(a.db), [{ id: key, title: "Lucky", addedAt: starredAt }]);
   });
 });

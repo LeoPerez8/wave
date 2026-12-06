@@ -72,6 +72,7 @@ import { chunks } from "./chunks.ts";
 import { dropMemberPlaylists } from "./collaborations.ts";
 import type { LibraryDatabase } from "./database.ts";
 import { leavingSong, leavingSongColumns } from "./leavingSong.ts";
+import { settleFavoritesWithoutFile } from "./favoritesWithoutFile.ts";
 import { storedMatchTitle } from "./playlistMatchTitles.ts";
 import * as schema from "./schema.ts";
 import { selectPhoneId, selectTrackIdentities, stamped } from "./sync.ts";
@@ -116,6 +117,7 @@ export const joinAccount = (db: LibraryDatabase, account: string): boolean => {
       notifiedFollowShows,
       dismissedFollowSuggestions,
       schema.dislikes,
+      schema.favoritesWithoutFile,
     ]) {
       tx.update(table).set({ pushed: false }).where(eq(table.pushed, true)).run();
     }
@@ -227,7 +229,8 @@ export type PushMark =
         | "hiddenReleases"
         | "notifiedShows"
         | "dismissedSuggestions"
-        | "dislikes";
+        | "dislikes"
+        | "favoritesWithoutFile";
       readonly key: string;
       readonly changedAt: number;
     }
@@ -638,10 +641,20 @@ export function* selectUnpushedSteps(
         });
         const star: SyncFavorite = row.deleted
           ? { id: row.recordingKey, ...stamp(row), deleted: true }
-          : { id: row.recordingKey, ...stamp(row), deleted: false, addedAt: row.addedAt };
+          : // A Library favorite clears the song the account may hold for it.
+            {
+              id: row.recordingKey,
+              ...stamp(row),
+              deleted: false,
+              addedAt: row.addedAt,
+              ytSong: null,
+            };
         return { after: row.trackId, row: star };
       }),
   );
+
+  yield;
+  const withoutFile = selectUnpushedWithoutFile(db, limit, mark);
 
   yield;
   const preferences = db
@@ -866,7 +879,7 @@ export function* selectUnpushedSteps(
       playlists: playlistRows,
       playlistEntries: [...entries, ...entryRemovals],
       // Two Tracks with one key are one song for the account: one star, the later change.
-      favorites: mergeRows([], [...stars, ...starRemovals]).rows,
+      favorites: mergeRows([], [...stars, ...starRemovals, ...withoutFile]).rows,
       preferences,
       plays,
       follows: followRows,
@@ -897,7 +910,52 @@ const followRows = {
     key: schema.dismissedFollowSuggestions.key,
   },
   dislikes: { table: schema.dislikes, key: schema.dislikes.songKey },
+  favoritesWithoutFile: {
+    table: schema.favoritesWithoutFile,
+    key: schema.favoritesWithoutFile.favoriteId,
+  },
 } as const;
+
+/**
+ * Up to [limit] favorites without a file waiting to go up, each filed under
+ * its id with the stars. One whose id is the recording key of a Track with a
+ * star (its song came into the Library) is filed but not sent: the Library
+ * favorite speaks for the song, so it goes up as pushed with it.
+ */
+const selectUnpushedWithoutFile = (
+  db: LibraryDatabase,
+  limit: number,
+  mark: Mark,
+): SyncFavorite[] => {
+  const { favoritesWithoutFile: t, tracks, favorites } = schema;
+  return db
+    .select({
+      id: t.favoriteId,
+      song: t.song,
+      addedAt: t.addedAt,
+      changedAt: t.changedAt,
+      phoneId: t.phoneId,
+      deleted: t.deleted,
+      inLibrary: sql<number>`EXISTS (SELECT 1 FROM ${tracks} INNER JOIN ${favorites}
+        ON ${favorites.trackId} = ${tracks.id} WHERE ${tracks.recordingKey} = ${t.favoriteId})`,
+    })
+    .from(t)
+    .where(eq(t.pushed, false))
+    .orderBy(asc(t.favoriteId))
+    .limit(limit)
+    .all()
+    .flatMap((row): SyncFavorite[] => {
+      mark("favorites", row.id, {
+        table: "favoritesWithoutFile",
+        key: row.id,
+        changedAt: row.changedAt,
+      });
+      if (row.inLibrary === 1) return [];
+      return row.deleted
+        ? [{ id: row.id, ...stamp(row), deleted: true }]
+        : [{ id: row.id, ...stamp(row), deleted: false, addedAt: row.addedAt, ytSong: row.song }];
+    });
+};
 
 /**
  * Records that the account has the changes behind [marks] (`selectUnpushed`).
@@ -997,7 +1055,8 @@ const markSome = (
         case "hiddenReleases":
         case "notifiedShows":
         case "dismissedSuggestions":
-        case "dislikes": {
+        case "dislikes":
+        case "favoritesWithoutFile": {
           const { table, key } = followRows[from.table];
           tx.update(table)
             .set(pushedAs(from))
@@ -1721,13 +1780,47 @@ const keepOneEntryPerSong = (
   }
 };
 
+/**
+ * A star from the account. A favorite without a file (one carrying its song,
+ * or any under a `yt:` id) is kept in `favorites_without_file`, unless this
+ * phone has a Track of its recording key: then, as a Library favorite, it
+ * stars that Track. A Library favorite stars the phone's Track of its key,
+ * waiting in `sync_pending` until the phone has one, and takes the place of
+ * a favorite without a file kept under the same key. A removal reaches both.
+ * Returns the video of a favorite without a file kept, for `linkPulledFavorites`.
+ */
 const applyFavorite = (
+  tx: LibraryDatabase,
+  row: SyncFavorite,
+  trackIds: ReadonlyMap<string, number>,
+): { readonly changed: boolean; readonly video: string | null } => {
+  const unchanged = { changed: false, video: null };
+  if (!beatsPending(tx, "favorites", row)) return unchanged;
+  const ref = parseTrackId(row.id);
+  const yt = ref?.kind === "yt";
+  if (row.deleted) {
+    const gone = applyWithoutFile(tx, row);
+    const unstarred = !yt && applyLibraryFavorite(tx, row, trackIds);
+    return { changed: gone || unstarred, video: null };
+  }
+  const song = row.ytSong ?? null;
+  if (song === null && yt) return unchanged;
+  if (song === null || trackIds.has(row.id)) {
+    const starred = applyLibraryFavorite(tx, row, trackIds);
+    const replaced = trackIds.has(row.id) && leaveWithoutFile(tx, row.id);
+    return { changed: starred || replaced, video: null };
+  }
+  const kept = applyWithoutFile(tx, { ...row, ytSong: song });
+  return { changed: kept, video: kept && yt ? ref.videoId : null };
+};
+
+/** A Library favorite from the account, on the phone's Track of its recording key. */
+const applyLibraryFavorite = (
   tx: LibraryDatabase,
   row: SyncFavorite,
   trackIds: ReadonlyMap<string, number>,
 ): boolean => {
   const { favorites } = schema;
-  if (!beatsPending(tx, "favorites", row)) return false;
   const trackId = trackIds.get(row.id);
   if (trackId === undefined) {
     pend(tx, "favorites", row, { songKey: row.id });
@@ -1752,6 +1845,73 @@ const applyFavorite = (
       .run();
   }
   return true;
+};
+
+/**
+ * A favorite without a file from the account, or its removal, kept as it
+ * comes when it's newer than the one held. A removal of one this phone never
+ * had has nothing to remove.
+ */
+const applyWithoutFile = (
+  tx: LibraryDatabase,
+  row: SyncFavorite & ({ readonly deleted: true } | { readonly ytSong: string }),
+): boolean => {
+  const t = schema.favoritesWithoutFile;
+  const held = tx.select().from(t).where(eq(t.favoriteId, row.id)).get();
+  if (held !== undefined && !wins(row, held)) return false;
+  if (row.deleted) {
+    if (held === undefined) return false;
+    tx.update(t)
+      .set({ ...stamp(row), pushed: true })
+      .where(eq(t.favoriteId, row.id))
+      .run();
+    return true;
+  }
+  const values = { song: row.ytSong, addedAt: row.addedAt, ...stamp(row), pushed: true };
+  tx.insert(t)
+    .values({ favoriteId: row.id, ...values })
+    .onConflictDoUpdate({ target: t.favoriteId, set: values })
+    .run();
+  return true;
+};
+
+/**
+ * Takes the favorite without a file kept under recording key [key] out of
+ * Favorites, the Library favorite of the same key standing for it now: the
+ * account holds one row for both, so nothing goes up.
+ */
+const leaveWithoutFile = (tx: LibraryDatabase, key: string): boolean => {
+  const t = schema.favoritesWithoutFile;
+  const held = and(eq(t.favoriteId, key), eq(t.deleted, false));
+  if (tx.select({ id: t.favoriteId }).from(t).where(held).get() === undefined) return false;
+  tx.update(t).set({ deleted: true, pushed: true }).where(held).run();
+  return true;
+};
+
+/**
+ * Moves the stars of the favorites without a file just pulled to the Tracks
+ * this phone has of their videos (`settleFavoritesWithoutFile`), as a save
+ * would: the Library favorite stands for the song.
+ */
+const linkPulledFavorites = (tx: LibraryDatabase, videos: readonly string[], now: number) => {
+  if (videos.length === 0) return false;
+  const { tracks } = schema;
+  const songs = chunks([...new Set(videos)]).flatMap((some) =>
+    tx
+      .select({
+        id: tracks.id,
+        title: tracks.title,
+        durationMs: tracks.durationMs,
+        videoId: tracks.videoId,
+        recordingKey: tracks.recordingKey,
+      })
+      .from(tracks)
+      .where(inArray(tracks.videoId, some))
+      .all()
+      // Matched by video, so the artist isn't needed.
+      .map((track) => ({ ...track, artist: "" })),
+  );
+  return settleFavoritesWithoutFile(tx, songs, now).length > 0;
 };
 
 /**
@@ -2045,9 +2205,13 @@ const applyRows = (
     if (applyEntry(tx, row, place, placed)) changed.playlists = true;
   }
   keepOneEntryPerSong(tx, placed, now);
+  const videos: string[] = [];
   for (const row of rows.favorites) {
-    if (applyFavorite(tx, row, trackIds)) changed.favorites = true;
+    const { changed: starred, video } = applyFavorite(tx, row, trackIds);
+    if (starred) changed.favorites = true;
+    if (video !== null) videos.push(video);
   }
+  if (linkPulledFavorites(tx, videos, now)) changed.favorites = true;
   for (const row of rows.dislikes) {
     if (applyDislike(tx, row, trackIds)) changed.dislikes = true;
   }

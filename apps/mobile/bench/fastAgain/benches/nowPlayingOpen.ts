@@ -66,13 +66,15 @@ export const bench: FastAgainBench = {
       const find = core.libraryFinder(Effect.runSync(store.listSongs));
       const ids = new Set(Effect.runSync(store.favoriteTrackIds));
       const pending = new Set(
-        Effect.runSync(store.listPendingFavorites).map((pendingSong) => pendingSong.videoId),
+        Effect.runSync(store.listFavoritesWithoutFile).flatMap(
+          (favorite) => core.favoriteWithoutFileVideo(favorite) ?? [],
+        ),
       );
       const track = find(song);
       return {
         track: canonical(track),
         favorite: track !== null && ids.has(track.id),
-        pendingFavorite: pending.has(song.videoId),
+        favoriteWithoutFile: pending.has(song.videoId),
       };
     };
     const targeted = () => {

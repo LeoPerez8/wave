@@ -345,7 +345,7 @@ describe("POST /v1/push and GET /v1/pull", () => {
 
     await push(service, session, { favorites: [favorite("song-1", 300)] });
     const back = await pull(service, session, removed.cursor);
-    assert.deepEqual(back.favorites, [favorite("song-1", 300)]);
+    assert.deepEqual(back.favorites, [{ ...favorite("song-1", 300), ytSong: null }]);
   });
 
   test("a play is added once, however often it's pushed", async () => {
@@ -735,8 +735,8 @@ describe("POST /v1/push and GET /v1/pull", () => {
         },
       ],
       favorites: [
-        favorite("song-1", 10),
         { id: "song-2", changedAt: 11, phoneId: "phone-a", deleted: true },
+        favorite("yt:u7K72X4eo_s", 10, { ytSong: '{"videoId":"u7K72X4eo_s"}' }),
       ],
       preferences: [preference(10, "on")],
       plays: [
@@ -1076,4 +1076,54 @@ describe("a change time ahead of the service's clock", () => {
     assert.deepEqual(answer.corrected, {});
     assert.equal((await pullAll(service, session)).playlists[0]?.name, "Held");
   });
+});
+
+test("a favorite without a file keeps its song when an older Wave pushes the star, and a Library favorite's null clears it", async () => {
+  const service = await harness();
+  const session = await service.signIn();
+  const ytSong = JSON.stringify({ videoId: "u7K72X4eo_s", title: "Teardrop" });
+  await push(service, session, { favorites: [favorite("yt:u7K72X4eo_s", 10, { ytSong })] });
+  await push(service, session, { favorites: [favorite("song-key", 10, { ytSong })] });
+  // A Wave from before favorites without a file sends none at all.
+  await push(service, session, { favorites: [favorite("song-key", 20)] });
+  const byId = async () =>
+    new Map((await pullAll(service, session)).favorites.map((row) => [row.id, row]));
+  assert.equal((await byId()).get("song-key")?.ytSong, ytSong);
+  assert.equal((await byId()).get("song-key")?.addedAt, 20);
+  // The song came into a Library: its favorite sends null, and every phone loses the song.
+  await push(service, session, { favorites: [favorite("song-key", 30, { ytSong: null })] });
+  assert.equal((await byId()).get("song-key")?.ytSong, null);
+  // An older Wave reads a page holding a `yt:` favorite: only the fields it knows matter to it.
+  const pulled = readPullPage(JSON.stringify(await pullAll(service, session)));
+  assert.deepEqual(
+    pulled?.favorites.map((row) => [row.id, row.deleted ? null : row.ytSong]).toSorted(),
+    [
+      ["song-key", null],
+      ["yt:u7K72X4eo_s", ytSong],
+    ],
+  );
+  // Unstarring it leaves a tombstone, which an older Wave's push can't bring back.
+  await push(service, session, {
+    favorites: [{ id: "yt:u7K72X4eo_s", changedAt: 40, phoneId: "phone-a", deleted: true }],
+  });
+  await push(service, session, { favorites: [favorite("yt:u7K72X4eo_s", 35)] });
+  assert.equal((await byId()).get("yt:u7K72X4eo_s")?.deleted, true);
+});
+
+test("upgrading an existing database keeps its favorites, as Library favorites", async () => {
+  const service = await harness();
+  const session = await service.signIn();
+  await push(service, session, { favorites: [favorite("before-upgrade", 10)] });
+  await service.db.batch(
+    [
+      "ALTER TABLE favorites DROP COLUMN yt_song",
+      "DELETE FROM migrations WHERE id = '0021_favorites_without_file'",
+    ],
+    "write",
+  );
+
+  assert.deepEqual(await migrate(service.db), ["0021_favorites_without_file"]);
+  assert.deepEqual((await pull(service, session)).favorites, [
+    { ...favorite("before-upgrade", 10), ytSong: null },
+  ]);
 });

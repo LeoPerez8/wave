@@ -21,8 +21,8 @@ import { registerTimingBackground, timingBackgroundChanged } from "@/lib/timing"
  * playlist empty, with a line and Try Again on its page. With Also add to Favorites on, Liked Songs'
  * read stars its songs the Library has (Core's `ytLibraryFavorites`), kept
  * in the batch so a resumed read or Try Again still stars; the others are
- * kept as pending favorites, each starred once a download or scan brings
- * it in, and their downloads join the queue under Favorites as any star's do
+ * kept as favorites without a file, each star moved to the Library song once
+ * a download or scan brings it in, and their downloads join the queue under Favorites as any star's do
  * (Import & Download queues them as the playlist's instead). The star syncs
  * like any other, and the import never takes one away.
  *
@@ -86,7 +86,7 @@ import { askSpotifyAccount } from "@/spotify/askSpotify";
 import { askYtMusic } from "@/ytmusic/askYtMusic";
 import { downloadStarredSongs, runYtPlaylistDownloadAction } from "@/ytmusic/YtDownloads";
 
-import { setFavorites, setPendingFavorites } from "./favorites";
+import { setFavorites, setFavoritesWithoutFile } from "./favorites";
 import { makeImportIndexCache } from "./importIndexCache";
 import { endImportProgress, showImportProgress } from "./importProgress";
 import { libraryVersion } from "./LibraryScan";
@@ -317,14 +317,14 @@ const fill = async (read: YtLibraryRead): Promise<YtLibraryPauseReason | null> =
       );
       await startupTurn("YT Music library import");
       if (!isYtLibraryReadQueued(ytLibraryBatch.get(), read)) return null;
-      // The pending favorites' stars then ask for their downloads, under Favorites (a star
+      // The favorites without a file's stars then ask for their downloads, under Favorites (a star
       // means downloaded).
       const dispatched = await dispatchLibraryFavorites(favorites, {
         turn: () => startupTurn("YT Music library import"),
         current: () => isYtLibraryReadQueued(ytLibraryBatch.get(), read),
         star: (ids) => setFavorites(ids, true),
         syncedStars: () => void downloadSyncedStars(),
-        pend: (pending) => setPendingFavorites(pending, true),
+        starWithoutFile: (starred) => setFavoritesWithoutFile(starred, true),
         download: (songs) => downloadStarredSongs(songs),
       });
       if (!dispatched) return null;

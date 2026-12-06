@@ -23,7 +23,7 @@ import {
 import type { AccessibilityActionInfo } from "react-native";
 
 import { useDislikedSongs } from "@/library/dislikes";
-import { useFavoriteIds, usePendingFavoriteVideos } from "@/library/favorites";
+import { useFavoriteIds, useFavoriteWithoutFileVideos } from "@/library/favorites";
 import { useCurrentPath } from "@/library/routes";
 import { useSightedStore } from "@/lib/screenSight";
 import type { MenuOptions } from "@/playback/ActionsMenu";
@@ -113,7 +113,7 @@ export function useSongRows<T>({
   // Followed only while the list's screen is in sight (#722): a hidden tab renders nothing here.
   const currentIds = useCurrentPlayingIds();
   const favorites = useFavoriteIds();
-  const pending = usePendingFavoriteVideos();
+  const pending = useFavoriteWithoutFileVideos();
   const downloads = useSongListDownloads();
   const settings = useSwipeSettings();
   // Only a direction set to Dislike shows whether a song is disliked: unfollowed otherwise.

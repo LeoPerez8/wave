@@ -135,7 +135,7 @@ import {
 import {
   type RecommendationEntryCursor,
   recommendationFlagsPage,
-  recommendationPendingPage,
+  recommendationFavoritesWithoutFilePage,
   recommendationEntriesPage,
   recommendationFeedbackPage,
 } from "@wave/client/db/recommendationPages";
@@ -238,7 +238,8 @@ import {
   type PlaylistPlays,
   type PlaylistSong,
   type MissingTrack,
-  type PendingFavorite,
+  type FavoriteWithoutFile,
+  type NewFavoriteWithoutFile,
   type DislikedSong,
   type CountedListening,
   type RecapSongGenre,
@@ -421,10 +422,10 @@ import {
   type UnsearchedEntriesSettled,
 } from "@wave/client/db/playlists";
 import {
-  addPendingFavorites,
-  removePendingFavorites,
-  selectPendingFavorites,
-} from "@wave/client/db/pendingFavorites";
+  addFavoritesWithoutFile,
+  removeFavoritesWithoutFile,
+  selectFavoritesWithoutFile,
+} from "@wave/client/db/favoritesWithoutFile";
 import {
   removeDislikes,
   selectDislikedTracks,
@@ -631,7 +632,7 @@ export class LibraryStore extends Context.Service<
      * found under, so they keep their id (and with it history and favorites).
      * Playlists' YT Music entries the saved tracks are become them, unless
      * [linkEntries] is false (a scan's batches: `linkPlaylistEntries` once it ends).
-     * The saved tracks that are pending favorites get their star
+     * The saved tracks that are favorites without a file get their star
      * (`SavedBatch.starred`; `showSavedStars` shows them).
      */
     readonly saveBatch: (
@@ -706,9 +707,12 @@ export class LibraryStore extends Context.Service<
     readonly recommendationFlagsPage: (
       after: number,
     ) => Effect.Effect<ReturnType<typeof recommendationFlagsPage>, LibraryStoreError>;
-    readonly recommendationPendingPage: (
+    readonly recommendationFavoritesWithoutFilePage: (
       after: number,
-    ) => Effect.Effect<ReturnType<typeof recommendationPendingPage>, LibraryStoreError>;
+    ) => Effect.Effect<
+      ReturnType<typeof recommendationFavoritesWithoutFilePage>,
+      LibraryStoreError
+    >;
     readonly recommendationEntriesPage: (
       id: number,
       after: RecommendationEntryCursor,
@@ -1221,18 +1225,21 @@ export class LibraryStore extends Context.Service<
     /** Starred tracks, most recently starred first, for Library › Favorites. */
     readonly listFavorites: Effect.Effect<readonly FavoriteRow[], LibraryStoreError>;
     /**
-     * Keeps liked songs the Library hasn't as pending favorites (Core's
-     * `PendingFavorite`), each starred once a download or scan brings it in
-     * (`saveBatch`). This phone only.
+     * Stars songs the Library hasn't as favorites without a file (Core's
+     * `NewFavoriteWithoutFile`), synced with the Wave account; each star moves
+     * to the Library song once a download or scan brings it in (`saveBatch`).
      */
-    readonly addPendingFavorites: (
-      songs: readonly PendingFavorite[],
+    readonly addFavoritesWithoutFile: (
+      favorites: readonly NewFavoriteWithoutFile[],
     ) => Effect.Effect<void, LibraryStoreError>;
-    /** Every pending favorite kept, starred songs waiting for their files. */
-    readonly listPendingFavorites: Effect.Effect<readonly PendingFavorite[], LibraryStoreError>;
-    /** Forgets the pending favorites of videos [videoIds]: unstarred before their files arrived. */
-    readonly removePendingFavorites: (
-      videoIds: readonly string[],
+    /** Every favorite without a file starred, newest star first. */
+    readonly listFavoritesWithoutFile: Effect.Effect<
+      readonly FavoriteWithoutFile[],
+      LibraryStoreError
+    >;
+    /** Unstars the favorites without a file [ids] (`yt:<videoId>` or a recording key). */
+    readonly removeFavoritesWithoutFile: (
+      ids: readonly string[],
     ) => Effect.Effect<void, LibraryStoreError>;
     /**
      * Keeps [songs] as disliked (Core's `DislikedSong`), each by its
@@ -2249,8 +2256,10 @@ const make = Effect.gen(function* () {
       ),
     recommendationFlagsPage: (after) =>
       attempt("read recommendation page", (db) => recommendationFlagsPage(db, after)),
-    recommendationPendingPage: (after) =>
-      attempt("read recommendation page", (db) => recommendationPendingPage(db, after)),
+    recommendationFavoritesWithoutFilePage: (after) =>
+      attempt("read recommendation page", (db) =>
+        recommendationFavoritesWithoutFilePage(db, after),
+      ),
     recommendationEntriesPage: (id, after, includeTracks) =>
       attempt("read recommendation page", (db) =>
         recommendationEntriesPage(db, id, after, includeTracks),
@@ -2636,13 +2645,19 @@ const make = Effect.gen(function* () {
 
     listFavorites: attempt("list favorites", (db) => listFavorites(db)),
 
-    addPendingFavorites: (songs) =>
-      writeAttempt("keep pending favorites", () => addPendingFavorites(db, songs, Date.now())),
+    addFavoritesWithoutFile: (favorites) =>
+      writeAttempt("keep favorites without a file", () =>
+        addFavoritesWithoutFile(db, favorites, Date.now()),
+      ),
 
-    listPendingFavorites: attempt("read pending favorites", (db) => selectPendingFavorites(db)),
+    listFavoritesWithoutFile: attempt("read favorites without a file", (db) =>
+      selectFavoritesWithoutFile(db),
+    ),
 
-    removePendingFavorites: (videoIds) =>
-      writeAttempt("forget pending favorites", () => removePendingFavorites(db, videoIds)),
+    removeFavoritesWithoutFile: (ids) =>
+      writeAttempt("unstar favorites without a file", () =>
+        removeFavoritesWithoutFile(db, ids, Date.now()),
+      ),
 
     setDislikes: (songs) => writeAttempt("keep dislikes", () => setDislikes(db, songs, Date.now())),
 

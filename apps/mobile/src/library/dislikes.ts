@@ -74,7 +74,7 @@ export const dislikesRemovedByStars = (keys: readonly string[]): void => {
   if (keys.length > 0) publishUndisliked(keys);
 };
 
-// A download or scan that stars a pending favorite as it saves the song changes the marks in
+// A download or scan that stars a favorite without a file as it saves the song changes the marks in
 // the store: the set is read again.
 onSavedStars(() => void dislikes.reload());
 

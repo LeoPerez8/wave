@@ -843,7 +843,7 @@ const downloadLibraryVersion = (): string => `${libraryVersion.get()}:${landedCo
  * repeated delivery. A song downloaded from YouTube Music keeps its
  * [videoId] on its Track; a Soulseek download has none. A missing song's
  * download fills in its Track ([fills]), so its places, star and plays stay.
- * Any download of a liked song a pending favorite waits for stars it
+ * Any download of a liked song a favorite without a file waits for stars it
  * (`saveBatch` settles it). The song lands with the run's others
  * (`songsLanded`), at once when it's the run's [last].
  */
@@ -872,7 +872,7 @@ export const importDownload = (
       .pipe(Effect.mapError(libraryFailure));
     countAndLand(saved.path, trackIds, last);
     publishDownloadedRecording(toIndexedTrack(saved.track));
-    // A liked song a pending favorite was waiting for has its star.
+    // A liked song a favorite without a file was waiting for has its star.
     publishSavedStars(starred);
     // The import is answered once playlists' YT Music entries the song is have become it: a
     // process gone before then has the journal ask again, and the link runs again.
@@ -2176,7 +2176,7 @@ export const clearFailedDownloads = (failed: readonly FailedDownload<NativeYtSon
  * `starredDownload`) queues each one never asked for under Favorites, the star the only one
  * that asked; asks again for a failed one, keeping where it was asked from; and leaves one
  * already on its way as it is. A song sharing a job on its way (another result id of the same
- * recording) leaves that job be too: its pending favorite settles when the job's file arrives.
+ * recording) leaves that job be too: its favorite without a file settles when the job's file arrives.
  */
 export const downloadStarredSongs = (
   songs: readonly NativeYtSong[],

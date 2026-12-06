@@ -989,21 +989,30 @@ export const keptTotalsState = sqliteTable("kept_totals_state", {
 });
 
 /**
- * Pending favorites (Core's `PendingFavorite`): liked songs Also add to
- * Favorites couldn't star because the Library didn't have them, and YT Music
- * songs starred anywhere (a star means downloaded), each by its
- * YouTube Music video and its recording (title, artists, length). A download
- * or scan that brings one in stars it and deletes its row (`saveBatch`).
- * This phone only, never synced, and never listed in Favorites.
+ * Favorites without a file (Core's `FavoriteWithoutFile`): favorites of songs
+ * this phone's Library doesn't have, by their id on the Wave account
+ * (`yt:<videoId>` for a YT Music song starred, the recording key of a song
+ * that left the Library), each with the song as a playlist entry keeps a
+ * song without a file (`writePlaylistEntrySong`). When a download or scan
+ * brings the song in, the star moves to the Library song (`saveBatch`) and
+ * the row becomes a tombstone (`deleted`). They sync with the Wave account
+ * as favorites carrying their song (`db/syncRows.ts`).
  */
-export const pendingFavorites = sqliteTable("pending_favorites", {
-  videoId: text("video_id").primaryKey(),
-  title: text("title").notNull(),
-  /** The song's artists, a JSON array of names. */
-  artists: text("artists").notNull(),
-  durationMs: integer("duration_ms"),
-  addedAt: integer("added_at").notNull(),
-});
+export const favoritesWithoutFile = sqliteTable(
+  "favorites_without_file",
+  {
+    favoriteId: text("favorite_id").primaryKey(),
+    /** The song, as Core's `writePlaylistEntrySong` writes it. */
+    song: text("song").notNull(),
+    /** When it was starred (the Favorites list is newest first). */
+    addedAt: integer("added_at").notNull(),
+    ...changeStamp(),
+  },
+  (t) => [
+    index("favorites_without_file_added_at_idx").on(t.addedAt),
+    index("favorites_without_file_pushed_idx").on(t.pushed),
+  ],
+);
 
 /**
  * Disliked songs (Core's `DislikedSong`, `dislikes.ts`): each by the identity

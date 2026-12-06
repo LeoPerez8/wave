@@ -379,6 +379,13 @@ const MIGRATIONS: readonly Migration[] = [
       "ALTER TABLE accounts ADD COLUMN photo_from_sign_in INTEGER NOT NULL DEFAULT 0",
     ],
   },
+  {
+    // Favorites without a file (Core's `SyncFavorite.ytSong`): a favorite's song, as a
+    // playlist entry stores one, for a song the Library has no file of. Null for a Library
+    // favorite, so every favorite stored before it stays one.
+    id: "0021_favorites_without_file",
+    statements: ["ALTER TABLE favorites ADD COLUMN yt_song TEXT"],
+  },
 ];
 
 /**

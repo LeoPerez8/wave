@@ -159,15 +159,24 @@ test("a link import tells how many of its songs have landed, before the first sl
   }
 });
 
-test("Liked Songs' stars and pending favorites go in 100-row writes per turn, and the downloads in one request, as on ti", async () => {
+test("Liked Songs' stars and favorites without a file go in 100-row writes per turn, and the downloads in one request, as on ti", async () => {
   const { dispatchLibraryFavorites } = await import("./startupJobs.ts");
   const favorites = {
     star: Array.from({ length: 250 }, (_, i) => i + 1),
-    pending: Array.from({ length: 230 }, (_, i) => ({
-      videoId: `v${i}`,
-      title: `Liked ${i}`,
-      artists: ["A"],
-      durationMs: 1000,
+    withoutFile: Array.from({ length: 230 }, (_, i) => ({
+      id: `yt:v${i}`,
+      song: {
+        source: "stream" as const,
+        song: {
+          videoId: `v${i}`,
+          title: `Liked ${i}`,
+          artists: ["A"],
+          album: null,
+          durationMs: 1000,
+          artworkUrl: null,
+          explicit: false,
+        },
+      },
     })),
     download: Array.from({ length: 230 }, (_, i) => ({
       title: `Liked ${i}`,
@@ -193,8 +202,8 @@ test("Liked Songs' stars and pending favorites go in 100-row writes per turn, an
       syncedStars: () => {
         events.push("synced stars");
       },
-      pend: async (list) => {
-        events.push(`pend ${list.length} from ${list[0]!.videoId}`);
+      starWithoutFile: async (list) => {
+        events.push(`pend ${list.length} from ${list[0]!.id.slice(3)}`);
       },
       download: (songs) => {
         events.push(`download ${songs.length}`);

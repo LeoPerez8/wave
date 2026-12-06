@@ -1841,7 +1841,7 @@ test("a streamed song has the phone's menu: star, playlist, download, its album 
       const playing = await wave.streamed.menu("abcdefghijk", true);
       assert.ok(!playing.entries.some((entry) => entry.action === "playNext"));
 
-      // A star means downloaded: it waits as a pending favorite while the file comes.
+      // A star means downloaded: it waits as a favorite without a file while the file comes.
       assert.deepEqual(await wave.streamed.run("abcdefghijk", "favorite"), {
         kind: "favorite",
         on: true,
@@ -1850,10 +1850,12 @@ test("a streamed song has the phone's menu: star, playlist, download, its album 
       const pending = () =>
         runtime.runPromise(
           Effect.map(Database, (db) =>
-            db.all<{ videoId: string }>(sql`SELECT video_id AS videoId FROM pending_favorites`),
+            db.all<{ id: string }>(
+              sql`SELECT favorite_id AS id FROM favorites_without_file WHERE NOT deleted`,
+            ),
           ),
         );
-      assert.deepEqual(await pending(), [{ videoId: "abcdefghijk" }]);
+      assert.deepEqual(await pending(), [{ id: "yt:abcdefghijk" }]);
       assert.ok(
         downloads.some((call) => call.includes('"abcdefghijk"')),
         downloads.join(", "),

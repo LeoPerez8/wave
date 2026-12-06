@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import * as Effect from "effect/Effect";
-import { libraryFinder, normalizeTrack, type YtSong } from "@wave/core";
+import { libraryFinder, normalizeTrack, ytFavoriteWithoutFile, type YtSong } from "@wave/core";
 import { sql } from "drizzle-orm";
 import { loadLibraryStore } from "../../bench/fastAgain/store.ts";
 import {
@@ -68,7 +68,7 @@ test("actual store: opening starts zero reads; settlement shares one targeted id
       lookup.acquire(target),
       lookup.acquire(target),
     ]);
-    assert.deepEqual(answers[0], { track: expected, favorite: true, pendingFavorite: false });
+    assert.deepEqual(answers[0], { track: expected, favorite: true, favoriteWithoutFile: false });
     assert.equal(answers[0], answers[1]);
     assert.equal(queries.length, 1);
     assert.equal(queries[0]!.rows, 1);
@@ -99,7 +99,7 @@ test("actual early gestures choose the existing missing song, never create a dup
         downloads.push(command);
       },
       delete: () => {},
-      starred: (_target, answer) => answer.favorite || answer.pendingFavorite,
+      starred: (_target, answer) => answer.favorite || answer.favoriteWithoutFile,
       star: (_target, answer, on) => {
         Effect.runSync(store.setFavorites([answer.track!.id], on));
       },
@@ -117,7 +117,7 @@ test("actual early gestures choose the existing missing song, never create a dup
   }
 });
 
-test("targeted state matches the old finder across title variants, duplicate lengths, pending favorites and local/deleted files", async () => {
+test("targeted state matches the old finder across title variants, duplicate lengths, favorites without a file and local/deleted files", async () => {
   const db = await openTestDatabase();
   try {
     const store = await loadLibraryStore(root, db);
@@ -135,13 +135,13 @@ test("targeted state matches the old finder across title variants, duplicate len
     const expected = libraryFinder(Effect.runSync(store.listSongs))(song)!;
     assert.equal(expected.path, "/Music/matched.m4a");
     const streamed = Effect.runSync(store.nowPlayingSong(target));
-    assert.deepEqual(streamed, { track: expected, favorite: false, pendingFavorite: false });
+    assert.deepEqual(streamed, { track: expected, favorite: false, favoriteWithoutFile: false });
     const local = { trackId: String(expected.id), song: null };
     assert.deepEqual(Effect.runSync(store.nowPlayingSong(local)), streamed);
     const absent = { trackId: "yt:absent", song: { ...song, title: "Absent", videoId: "absent" } };
-    Effect.runSync(store.addPendingFavorites([absent.song]));
+    Effect.runSync(store.addFavoritesWithoutFile([ytFavoriteWithoutFile(absent.song)]));
     const measured = traceQueries(db, () => Effect.runSync(store.nowPlayingSong(absent)));
-    assert.deepEqual(measured.result, { track: null, favorite: false, pendingFavorite: true });
+    assert.deepEqual(measured.result, { track: null, favorite: false, favoriteWithoutFile: true });
     assert.equal(measured.queries.length, 1);
     Effect.runSync(store.removeSongs([expected.id]));
     assert.equal(Effect.runSync(store.nowPlayingSong(local)).track, null);

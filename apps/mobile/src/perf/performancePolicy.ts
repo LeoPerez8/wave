@@ -975,8 +975,8 @@ export const WHOLE_SET_HOOKS = [
   ...[
     "useFavoriteIds",
     "useLiveFavoriteIds",
-    "usePendingFavoriteVideos",
-    "useLivePendingFavoriteVideos",
+    "useFavoriteWithoutFileVideos",
+    "useLiveFavoriteWithoutFileVideos",
   ].map((name) => `library/favorites.ts#${name}`),
   ...["useSongListDownloads", "useMissingSongDownloadStatuses", "useFailedDownloads"].map(
     (name) => `ytmusic/YtDownloads.ts#${name}`,
@@ -1253,6 +1253,10 @@ export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
     bound:
       "one entry per Home row that can refresh (Magic Queue, Artist mixes, Genre mixes), removed when the row leaves Home",
   },
+  "home/homePull.ts#live": {
+    bound:
+      "a count per Home row offering a refresh, the same rows as offers, removed when its last copy withdraws",
+  },
   "home/ytAlbumSongCounts.ts#asked": {
     bound:
       "the YT Music albums Home shows whose count is being read now, each removed when its read ends",
@@ -1313,8 +1317,8 @@ export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
   "library/favorites.ts#knownStars": {
     bound: "a boolean per song starred or unstarred this run, at most the Library's songs",
   },
-  "library/favorites.ts#knownPending": {
-    bound: "a boolean per pending song starred this run, at most the songs touched",
+  "library/favorites.ts#knownWithoutFile": {
+    bound: "a boolean per song starred without a file this run, at most the songs touched",
   },
   "library/follows.ts#artists": {
     bound: "a store of one follow row per artist page opened this run, tiny each",
