@@ -2659,13 +2659,17 @@ export type {
   GenreProfileOf,
   GenreTagged,
 } from "./genreAffinity.ts";
-export type { SearchOnline, YtPick } from "./onlineToggle.ts";
+export type { SearchOnline, YtOnlineBlock, YtPick } from "./onlineToggle.ts";
 export {
   SEARCH_ONLINE_SETTING,
   releaseBackgroundAllowed,
   readSearchOnline,
+  readYtMobileData,
   searchOnlineAlways,
   writeSearchOnline,
+  writeYtMobileData,
+  ytOnlineAllowed,
+  ytOnlineBlock,
 } from "./onlineToggle.ts";
 export {
   BEST_QUALITY_KBPS,
