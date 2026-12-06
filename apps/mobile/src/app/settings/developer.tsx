@@ -7,6 +7,8 @@ import {
   tabScreensChoiceWaits,
   useTabScreensChoice,
 } from "@/chrome/tabScreensChoice";
+import { Hairline } from "@/catalog/Hairline";
+import { SettingsSwitch } from "@/components/SettingsSwitch";
 import { exportAppLog, saveAppLog } from "@/log/appLog";
 import { WaveAppLog } from "@/native/waveAppLog";
 import { showToast } from "@/overlay/toast";
@@ -18,6 +20,7 @@ import {
   SettingsNote,
 } from "@/settings/SettingsPage";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
+import { setSendLogs, useSendLogs } from "@/settings/sendLogs";
 
 const exportLogs = (): void => {
   exportAppLog().catch((error: unknown) => {
@@ -73,12 +76,13 @@ function HiddenTabsSection() {
 }
 
 /**
- * Settings › Developer: logs, how hidden tabs are kept and, in a debug build,
+ * Settings › Developer: logs and whether they upload, how hidden tabs are kept and, in a debug build,
  * the log's triggers.
  */
 export default function DeveloperSettingsScreen() {
   const { strings } = useLocalisation();
   const text = strings.settings.developer;
+  const sendLogs = useSendLogs();
   useScreenContent(true);
   return (
     <SettingsPageScreen page="developer">
@@ -87,6 +91,11 @@ export default function DeveloperSettingsScreen() {
         <SettingsPageRow title={strings.settings.saveLogs} summary={null} onPress={saveLogs} />
         <SettingsPageRow title={text.exportLogs} summary={null} onPress={exportLogs} />
         <SettingsNote>{text.logsNote}</SettingsNote>
+      </View>
+      <View>
+        <SettingsSwitch label={text.sendLogs} value={sendLogs} onValueChange={setSendLogs} />
+        <Hairline />
+        <SettingsNote>{text.sendLogsNote}</SettingsNote>
       </View>
       <HiddenTabsSection />
       {__DEV__ && WaveAppLog !== null && (

@@ -2484,6 +2484,15 @@ export {
 } from "./appLog.ts";
 export type { LogDevice, LogEntry, LogLevel, LogLimits, LogTrim } from "./appLog.ts";
 export {
+  LOG_UPLOAD_MAX_BYTES,
+  nextLogUpload,
+  readLogUploadCursor,
+  readSendLogs,
+  storedLogUploadCursor,
+  storedSendLogs,
+} from "./appLogUpload.ts";
+export type { LogUpload, LogUploadCursor } from "./appLogUpload.ts";
+export {
   liveYtLibraryOrigins,
   planYtLibraryImport,
   pressYtLibrarySelectAll,

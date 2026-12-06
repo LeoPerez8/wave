@@ -56,6 +56,7 @@ import { SongShareLayer } from "@/share/SongShareLayer";
 import { useNavigationBarScheme } from "@/settings/appearance";
 import { settleFirstRun, startFirstRun } from "@/sync/signInInvitation";
 import { startSync } from "@/sync/startSync";
+import { startLogUploads } from "@/log/logUpload";
 import { startWhatsNew } from "@/updates/whatsNew";
 import { useThemeColor, useThemeColorSource } from "@/theme/useThemeColor";
 import { logTabScreens, useStackScreenOptions } from "@/chrome/tabScreens";
@@ -238,6 +239,18 @@ export default function RootLayout() {
 
   // While signed in to a Wave account, the Library syncs with it (src/sync/WaveSync.ts).
   useEffect(() => afterFirstSettled("sync", startSync), []);
+
+  // While signed in, with Send logs to Leo on, the app log uploads (src/log/logUpload.ts).
+  useEffect(() => {
+    let stop: (() => void) | undefined;
+    const cancel = afterFirstSettled("logUpload", () => {
+      stop = startLogUploads();
+    });
+    return () => {
+      cancel();
+      stop?.();
+    };
+  }, []);
 
   useEffect(() => {
     // Playlists live in the database already: read ahead for the first Add to Playlist card.

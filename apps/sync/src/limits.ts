@@ -119,6 +119,16 @@ export const SYNC_LIMITS = {
    */
   maxTicketmasterAttractionSearchesPerDay: 200,
   maxTicketmasterEventLookupsPerDay: 200,
+  /**
+   * The largest app log upload (`POST /v1/logs`), in bytes of the gzip body as sent: Core's
+   * `LOG_UPLOAD_MAX_BYTES` caps the text before it's compressed, so a phone stays under it.
+   */
+  maxLogBytesPerRequest: 512 * 1024,
+  /**
+   * App log bytes one account may upload in a UTC day, counted as received. A phone stuck
+   * logging in a loop stops here, about 150 MB a month.
+   */
+  maxLogBytesPerDay: 5 * 1024 * 1024,
 } as const;
 
 export type SyncLimits = { readonly [K in keyof typeof SYNC_LIMITS]: number };

@@ -16,6 +16,7 @@ import { type SyncLimits, SYNC_LIMITS } from "./limits.ts";
 import { migrate } from "./migrations.ts";
 import type { ProxyCache, Upstream } from "./proxy.ts";
 import {
+  type LogBucket,
   type RateLimiter,
   type ServiceMemory,
   type SyncServiceOptions,
@@ -289,12 +290,59 @@ export interface Harness {
   readonly request: (method: string, path: string, init?: RequestOptions) => Promise<Response>;
   /** Signs in with an ID token for [claims] and gives the session token. */
   readonly signIn: (claims?: TokenClaims) => Promise<string>;
+  /** What stands for the `wave-logs` R2 bucket. */
+  readonly logBucket: FakeLogBucket;
 }
+
+/** An object the fake log bucket holds. */
+export interface StoredLog {
+  readonly bytes: Uint8Array;
+  readonly contentType: string | undefined;
+}
+
+/** The `wave-logs` bucket in memory, with R2's `put`, `list` (pages of [pageSize]) and `delete`. */
+export interface FakeLogBucket extends LogBucket {
+  readonly objects: Map<string, StoredLog>;
+  /** How many times it was listed: a Class A operation. */
+  readonly lists: () => number;
+}
+
+export const fakeLogBucket = (pageSize = 1_000): FakeLogBucket => {
+  const objects = new Map<string, StoredLog>();
+  let lists = 0;
+  return {
+    objects,
+    lists: () => lists,
+    put: async (key, value, options) => {
+      const bytes = value instanceof Uint8Array ? value : new Uint8Array(value);
+      objects.set(key, {
+        bytes: new Uint8Array(bytes),
+        contentType: options?.httpMetadata?.contentType,
+      });
+      return {};
+    },
+    list: async ({ prefix, cursor }) => {
+      lists++;
+      const keys = [...objects.keys()].filter((key) => key.startsWith(prefix)).sort();
+      const from = cursor === undefined ? 0 : Number(cursor);
+      const page = keys.slice(from, from + pageSize);
+      const truncated = from + pageSize < keys.length;
+      return {
+        objects: page.map((key) => ({ key })),
+        truncated,
+        ...(truncated ? { cursor: String(from + pageSize) } : {}),
+      };
+    },
+    delete: async (keys) => {
+      for (const key of keys) objects.delete(key);
+    },
+  };
+};
 
 export interface RequestOptions {
   readonly session?: string;
   readonly json?: unknown;
-  readonly body?: string;
+  readonly body?: string | Uint8Array;
   readonly headers?: Readonly<Record<string, string>>;
 }
 
@@ -314,6 +362,8 @@ export interface HarnessOptions {
   readonly geniusToken?: string | null;
   /** Ticketmaster's key; `TICKETMASTER_KEY` by default, null for a Worker without it. */
   readonly ticketmasterKey?: string | null;
+  /** The log bucket; a fresh fake by default, null for a Worker without the binding. */
+  readonly logBucket?: FakeLogBucket | null;
 }
 
 export const harness = async (options: HarnessOptions = {}, db?: Client): Promise<Harness> => {
@@ -325,6 +375,7 @@ export const harness = async (options: HarnessOptions = {}, db?: Client): Promis
   const logs: string[] = [];
   const limits = { ...SYNC_LIMITS, ...options.limits };
   const upstream = fakeUpstream(clock);
+  const logBucket = options.logBucket === undefined ? fakeLogBucket() : options.logBucket;
   const geniusToken = options.geniusToken === undefined ? GENIUS_TOKEN : options.geniusToken;
   const ticketmasterKey =
     options.ticketmasterKey === undefined ? TICKETMASTER_KEY : options.ticketmasterKey;
@@ -368,6 +419,7 @@ export const harness = async (options: HarnessOptions = {}, db?: Client): Promis
             limiter: minuteLimiter(limits.maxGeniusRequestsPerMinute, clock),
           },
         }),
+    ...(logBucket === null ? {} : { logBucket }),
     ...(options.memory === undefined ? {} : { memory: options.memory }),
     ...(options.allowedEmails === undefined ? {} : { allowedEmails: options.allowedEmails }),
     ...(options.pullPageSize === undefined ? {} : { pullPageSize: options.pullPageSize }),
@@ -382,7 +434,7 @@ export const harness = async (options: HarnessOptions = {}, db?: Client): Promis
   const request = (method: string, path: string, init: RequestOptions = {}): Promise<Response> => {
     const headers = new Headers(init.headers);
     if (init.session !== undefined) headers.set("authorization", `Bearer ${init.session}`);
-    let body: string | undefined = init.body;
+    let body: string | Uint8Array | undefined = init.body;
     if (init.json !== undefined) {
       body = JSON.stringify(init.json);
       headers.set("content-type", "application/json");
@@ -391,7 +443,8 @@ export const harness = async (options: HarnessOptions = {}, db?: Client): Promis
       new Request(`https://sync.wave.test${path}`, {
         method,
         headers,
-        ...(body === undefined ? {} : { body }),
+        // A stream body (a log upload's test) needs `duplex`, which the DOM's types don't know.
+        ...(body === undefined ? {} : ({ body, duplex: "half" } as RequestInit)),
       }),
     );
   };
@@ -425,6 +478,7 @@ export const harness = async (options: HarnessOptions = {}, db?: Client): Promis
     },
     request,
     signIn,
+    logBucket: logBucket ?? fakeLogBucket(),
   };
 };
 

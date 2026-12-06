@@ -484,6 +484,19 @@ const MIGRATIONS: readonly Migration[] = [
       ].flatMap(rowCountTriggers),
     ],
   },
+  {
+    // App log bytes each account uploaded on one UTC day (`POST /v1/logs`,
+    // `maxLogBytesPerDay`): one row per account, its day's count only. The hourly
+    // maintenance deletes past days' rows.
+    id: "0025_log_usage",
+    statements: [
+      `CREATE TABLE log_usage (
+        account_id TEXT PRIMARY KEY,
+        day INTEGER NOT NULL,
+        bytes INTEGER NOT NULL
+      )`,
+    ],
+  },
 ];
 
 /**

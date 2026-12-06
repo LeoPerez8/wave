@@ -54,6 +54,13 @@ declare class WaveAppLogModule extends NativeModule<WaveAppLogEvents> {
   /** Appends at once, on the JS thread, for a fatal error; returns the log's size in bytes. */
   appendNow(text: string): number;
   read(): Promise<string>;
+  /**
+   * Gzips [body] (Core's `nextLogUpload`) and sends it with the Wave account's session
+   * (`POST /v1/logs`), off the JS thread; resolves the service's status. Rejects with the
+   * account's `ERR_WAVE_*` code offline, signed out or when the session ended. Missing in older
+   * builds.
+   */
+  upload?(body: string): Promise<number>;
   /** Drops the oldest `bytes` bytes of the log (Core's `trimLog`). */
   dropHead(bytes: number): Promise<void>;
   /** The phone and Wave build, for the exported file's header. */
