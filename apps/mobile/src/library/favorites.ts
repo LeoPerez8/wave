@@ -143,10 +143,13 @@ const setFavorite = (trackId: number | string, on: boolean): Promise<void> =>
   setFavorites([trackId], on);
 
 /**
- * Unstars tracks that left the library (their files were deleted; the store
- * dropped their stars with them), so no star or Favorites list shows them.
+ * Tracks [trackIds] left the Library (Delete, Remove from Library): the
+ * store kept their stars as favorites without a file, or on another Track of
+ * the song, since only Remove from Favorites unstars. Their ids leave the
+ * stars at once, and both kinds of star are read again. Resolves once the
+ * favorites without a file are read, or the read failed.
  */
-export const forgetFavorites = (trackIds: readonly number[]): void => {
+export const starsLeftLibrary = (trackIds: readonly number[]): Promise<void> => {
   const gone = new Set(trackIds);
   for (const id of trackIds) {
     writing.delete(id);
@@ -159,6 +162,8 @@ export const forgetFavorites = (trackIds: readonly number[]): void => {
     saved: state.saved + 1,
   }));
   publishLibraryChange({ kind: "favorites", ids: trackIds });
+  reloadFavorites();
+  return readFavoritesWithoutFile();
 };
 
 export const isFavorite = (trackId: number | string): boolean =>
@@ -214,11 +219,13 @@ export const currentFavoriteIds = (): Promise<ReadonlySet<number>> =>
     });
 
 /**
- * Reads the stars again after they changed outside this phone's own toggles
- * (the Wave account sent some): stars with a write in flight keep showing
+ * Reads the stars and the favorites without a file again after they changed
+ * outside this phone's own toggles (the Wave account sent some, songs left
+ * the Library keeping theirs): stars with a write in flight keep showing
  * what was asked, and lists over favorites re-run.
  */
 export const reloadFavorites = (): void => {
+  void readFavoritesWithoutFile();
   void currentFavoriteIds()
     .then((shown) => {
       favorites.update((state) => ({
@@ -381,10 +388,7 @@ export const ytSongStarredNow = (videoId: string, track: { id: number } | null):
   ytSongStarred(videoId, track, favorites.get().ids, favoritesWithoutFile.get().videos);
 
 // A download or scan that brought in a favorite without a file moved its star as it saved the song.
-onSavedStars(() => {
-  reloadFavorites();
-  void readFavoritesWithoutFile();
-});
+onSavedStars(reloadFavorites);
 
 /** Calls [listener] whenever a star has been saved; returns how to stop. */
 export const onFavoritesSaved = (listener: () => void): (() => void) => {

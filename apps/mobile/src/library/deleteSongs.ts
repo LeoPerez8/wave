@@ -11,7 +11,7 @@ import { WaveAccount } from "@/native/waveAccount";
 import { confirmAction, showMessage } from "@/overlay/alert";
 import { Queue } from "@/playback/Queue";
 
-import { forgetFavorites } from "./favorites";
+import { currentFavoriteIds, starsLeftLibrary } from "./favorites";
 import { deleteFilesOrFailed } from "./fileDeletions";
 import { libraryEdited } from "./LibraryScan";
 import { LibraryStore } from "./LibraryStore";
@@ -73,16 +73,17 @@ export const deleteSongs = <S extends DeletableSong>(
 
 /**
  * Takes the songs [ids] out of the Library and, signed in, out of the Wave
- * account: every playlist, Favorites and the queue lose them too (the
- * playing one moves on to the next); their play history stays.
+ * account: the queue loses them (the playing one moves on to the next); they
+ * stay in their playlists and in Favorites as songs without a file; their
+ * play history stays.
  */
 const leaveLibrary = (ids: readonly number[]) =>
   Effect.gen(function* () {
     const store = yield* LibraryStore;
     const queue = yield* Queue;
-    // Stars go with the tracks; playlist entries stay, as songs without a file; history stays.
+    // Stars and playlist entries stay, as songs without a file; history stays.
     yield* store.removeSongs(ids).pipe(Effect.ensuring(Effect.sync(() => libraryEdited(ids))));
-    forgetFavorites(ids);
+    void starsLeftLibrary(ids);
     yield* queue.dispatch({ type: "removeTracks", trackIds: ids.map(String) });
   });
 
@@ -99,8 +100,16 @@ const inPlaylists = (ids: readonly number[]): Promise<boolean> =>
     .runPromise(Effect.flatMap(LibraryStore, (store) => store.inPlaylists(ids)))
     .catch(() => false);
 
+/** Whether any of the songs [ids] is starred, where it stays when it leaves the Library; false when that can't be read. */
+const inFavorites = (ids: readonly number[]): Promise<boolean> =>
+  currentFavoriteIds().then(
+    (starred) => ids.some((id) => starred.has(id)),
+    () => false,
+  );
+
 /**
- * Asks first ("Remove "Song" from your Library?"), then takes missing songs
+ * Asks first ("Remove "Song" from your Library?", saying they stay in
+ * Favorites when one is starred), then takes missing songs
  * (no file on this phone) out of the Library and the Wave account. [onConfirm]
  * runs once the user confirms (the selection bar ends selection mode there).
  */
@@ -109,8 +118,9 @@ export const confirmRemoveSongs = async (
   { onConfirm }: { readonly onConfirm?: (() => void) | undefined } = {},
 ): Promise<void> => {
   if (songs.length === 0) return;
+  const starred = await inFavorites(songs.map((song) => song.id));
   const { strings } = currentLocalisation();
-  if (!(await confirmAction(confirmSongRemoval(songs, strings)))) return;
+  if (!(await confirmAction(confirmSongRemoval(songs, { inFavorites: starred }, strings)))) return;
   onConfirm?.();
   try {
     await appRuntime.runPromise(leaveLibrary(songs.map((song) => song.id)));
@@ -124,7 +134,7 @@ export const confirmRemoveSongs = async (
 
 /**
  * Asks first ("Delete "Song"?", "Delete 12 songs?", saying they stay in their
- * playlists when one is in a playlist), then deletes the songs
+ * playlists and Favorites when one is in a playlist or starred), then deletes the songs
  * (`deleteSongs`) and says how many couldn't be deleted, in one error.
  * [onConfirm] runs once the user confirms, before the files go (the selection
  * bar ends selection mode there, so Cancel keeps it); [filesGone] once the
@@ -142,14 +152,16 @@ export const confirmDeleteSongs = async <S extends DeletableSong>(
   } = {},
 ): Promise<readonly S[]> => {
   if (songs.length === 0) return [];
-  const [signedInNow, inPlaylistsNow] = await Promise.all([
+  const ids = songs.map((song) => song.id);
+  const [signedInNow, inPlaylistsNow, inFavoritesNow] = await Promise.all([
     signedIn(),
-    inPlaylists(songs.map((song) => song.id)),
+    inPlaylists(ids),
+    inFavorites(ids),
   ]);
   const { strings } = currentLocalisation();
   const confirmation = confirmSongDeletion(
     songs,
-    { signedIn: signedInNow, inPlaylists: inPlaylistsNow },
+    { signedIn: signedInNow, inPlaylists: inPlaylistsNow, inFavorites: inFavoritesNow },
     strings,
   );
   if (!(await confirmAction(confirmation))) return [];

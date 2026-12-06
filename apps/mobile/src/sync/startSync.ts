@@ -46,7 +46,8 @@ const recorded = (what: PlaysRecorded): void => {
 const showPulled = (changes: SyncedChanges): void => {
   if (changes.library) libraryEdited();
   if (changes.playlists) playlistsChanged();
-  if (changes.favorites) reloadFavorites();
+  // Missing songs that left keep their stars, as favorites without a file.
+  if (changes.favorites || changes.library) reloadFavorites();
   if (changes.plays) playHistoryChanged();
   if (changes.follows) reloadFollows().catch(() => {});
   if (changes.dismissedSuggestions) reloadFollowSuggestionDismissals().catch(() => {});
