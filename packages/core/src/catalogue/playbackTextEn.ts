@@ -52,7 +52,7 @@ export const playbackTextEn = {
   couldntPlayThisFile: "Couldn't play this file",
   couldntQueueTheSong: "Couldn't queue the song",
   couldntSearchForLyrics: "Couldn't search for lyrics",
-  couldntSearchOnlineTapOnlineToTryAgain: "Couldn't search online. Tap Online to try again.",
+  couldntSearchOnline: "Couldn't search online.",
   couldntTranslateTheLyrics: "Couldn't translate the lyrics.",
   couldntUpdateTheSong: "Couldn't update the song",
   couldntLoadTheSong: "Couldn't load the song",
@@ -162,6 +162,10 @@ export const playbackTextEn = {
   songMenu: "Song Menu",
   songActions: "Song actions",
   songs: "Songs",
+  /** Search's filter pill and section for every result that isn't the original track. */
+  coversAndRemixes: "Covers & remixes",
+  /** The carousel of Search's filter pills, for screen readers. */
+  searchFilters: "Search filters",
   lyrics: "Lyrics",
   lyricsSearchSection: "Lyrics",
   /** A Genius result in Search's Lyrics section, for screen readers. */
@@ -187,8 +191,8 @@ export const playbackTextEn = {
   upNext: "Up next",
   waitingToDownload: "Waiting to download",
   waveCouldntFindLyricsForThisSongOnline: "Wave couldn't find lyrics for this song online.",
-  youreOfflineTapOnlineToTryAgainWhenYoureBackOnline:
-    "You're offline. Tap Online to try again when you're back online.",
+  youreOfflineSoOnlyYourLibraryShows: "You're offline, so only your Library shows.",
+  mobileDataIsOffForYtMusic: "Mobile data is off for YT Music, so only your Library shows.",
   yourMostPlayedSpreadAmongTheRest: "Your most played, spread among the rest",
   playNext: "Play Next",
   addToShazam: "Add to Shazam",

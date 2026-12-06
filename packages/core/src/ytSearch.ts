@@ -17,7 +17,7 @@
 import type { YtPick } from "./onlineToggle.ts";
 import { identityKey } from "./library.ts";
 import { createSearchIndex, type SearchEntry } from "./search.ts";
-import { songNamedByQuery } from "./titleArtistQuery.ts";
+import { topNamedSong } from "./titleArtistQuery.ts";
 import {
   ytArtistMergedSongCount,
   ytArtistQuery,
@@ -249,6 +249,12 @@ export interface YtSectionView<S extends YtSong> extends YtSearchAnswer<S> {
    * has nothing for the query. Null while the query loads.
    */
   readonly top: YtSearchTop<S> | null;
+  /**
+   * The song YT Music found that is Search's top result for the query (`topNamedSong`) when the
+   * Library has it, so it isn't shown: the top result is the Library's copy, and [top] is null
+   * rather than another result (#1813). Null otherwise.
+   */
+  readonly namedInLibrary: S | null;
   readonly note: YtSectionNote | null;
   /**
    * The query is being asked: skeleton rows stand where YT Music's results
@@ -263,9 +269,10 @@ export interface YtSectionView<S extends YtSong> extends YtSearchAnswer<S> {
 }
 
 /**
- * YT Music's best of [shown] for [query]: a song the query names by its title and artist
- * (`queryNamesSong`), else the result that matches it best as
- * Search ranks the Library's (artists, then albums, then songs among equals);
+ * YT Music's best of [shown] for [query]: the song the query names by its title (`topNamedSong`:
+ * the original track unless the query asks for a version), else the result that matches it best
+ * as Search ranks the Library's (artists, then albums, then songs among equals; names that are the
+ * query: songs, then albums, then artists);
  * with nothing matching word for word, its first song, else album, else artist.
  */
 const ytTop = <S extends YtSong>(
@@ -292,7 +299,7 @@ const ytTop = <S extends YtSong>(
       top: { kind: "song", song },
     })),
   ];
-  const named = songNamedByQuery(query, shown.songs, (song) => song);
+  const named = topNamedSong(query, shown.songs, (song) => song);
   if (named !== null) return { kind: "song", song: named };
   const best = createSearchIndex(entries).search(query).top;
   if (best !== null) return best.top;
@@ -304,7 +311,7 @@ const ytTop = <S extends YtSong>(
   return artist === undefined ? null : { kind: "artist", artist };
 };
 
-const QUIET = { ...NO_ANSWER, top: null };
+const QUIET = { ...NO_ANSWER, top: null, namedInLibrary: null };
 
 /**
  * The segment the Library | Online toggle shows selected, or null with YT
@@ -351,7 +358,10 @@ export const ytSectionView = <S extends YtSong>(
         albums: section.albums.filter((album) => !library.hasAlbum(album)),
         playlists: section.playlists,
       };
-      const top = ytTop(section.query, shown);
+      // The song the query names may be one the Library has: its copy is the top result then.
+      const named = topNamedSong(section.query, section.songs, (song) => song);
+      const namedInLibrary = named !== null && library.hasSong(named) ? named : null;
+      const top = namedInLibrary === null ? ytTop(section.query, shown) : null;
       // The line is about songs, artists and albums; the shelf shows either way.
       const note = !lacksMusic(shown)
         ? null
@@ -360,7 +370,7 @@ export const ytSectionView = <S extends YtSong>(
           : shown.playlists.length === 0
             ? "noMatches"
             : null;
-      return { ...shown, top, note, loading: false, integrated: true };
+      return { ...shown, top, namedInLibrary, note, loading: false, integrated: true };
     }
   }
 };

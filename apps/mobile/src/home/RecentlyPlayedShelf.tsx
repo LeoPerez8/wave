@@ -4,6 +4,7 @@ import {
   homeCardsShown,
   mixReplayContext,
   SONG_PLAY_CONTEXT,
+  streamedSongCover,
   type HomeCardShape,
   type PlayContext,
 } from "@wave/core";
@@ -61,11 +62,7 @@ const songArtist = (song: RecentSong): string =>
   streamed(song) ? song.artists.join(", ") : song.artist;
 
 const songCover = (song: RecentSong | null): string | undefined =>
-  song === null
-    ? undefined
-    : streamed(song)
-      ? (song.artworkUrl ?? undefined)
-      : artworkUri(song, "medium");
+  song === null ? undefined : streamed(song) ? streamedSongCover(song) : artworkUri(song, "medium");
 
 const songItem = (song: RecentSong): MixedItem =>
   streamed(song) ? ytTrackItem(song as NativeYtSong) : trackItem(song);

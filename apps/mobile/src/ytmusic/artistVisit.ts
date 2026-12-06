@@ -1,12 +1,9 @@
 /**
  * One visit of a Library artist: their page and the Songs screen its See more
- * opens share one Online read and one Library | Online pick, so a change on
- * either screen shows on the other and YouTube Music is asked once for both
+ * opens share one online read, so YouTube Music is asked once for both
  * (docs/spec.md › Artist songs). The visit ends when the last of its screens
- * leaves; the artist's next visit starts with nothing picked.
+ * leaves.
  */
-import type { YtPick } from "@wave/core";
-
 import type { ArtistOpeningContext } from "./artistOpeningRead.ts";
 
 /** What a visit asks of its read: `createArtistOpeningRead`'s lifecycle. */
@@ -22,11 +19,6 @@ export type VisitHold = () => void;
 export interface ArtistVisit<R extends VisitReader> {
   /** The visit's one read, which sees the visit while any of its screens is in sight. */
   readonly reader: R;
-  /** Library | Online as picked on either screen this visit; null until one is. */
-  readonly pick: () => YtPick | null;
-  readonly setPick: (pick: YtPick) => void;
-  /** Hears a new pick. */
-  readonly subscribe: (listener: () => void) => () => void;
   /**
    * Holds the visit while a screen of it is mounted, in sight while [sight]
    * says so; the first opens the read and the last one leaving closes it.
@@ -34,8 +26,7 @@ export interface ArtistVisit<R extends VisitReader> {
   readonly hold: (name: string, sight: () => boolean) => VisitHold;
   /**
    * A screen's context for the read: the read gets what any of the visit's
-   * screens has (one still loading doesn't stop the other's request), with
-   * the visit's pick.
+   * screens has (one still loading doesn't stop the other's request).
    */
   readonly update: (holder: VisitHold, context: ArtistOpeningContext) => void;
 }
@@ -51,8 +42,6 @@ export const createArtistVisits = <R extends VisitReader>() => {
     const sights = new Set<() => boolean>();
     const holds = new Set<VisitHold>();
     const contexts = new Map<VisitHold, ArtistOpeningContext>();
-    const listeners = new Set<() => void>();
-    let pick: YtPick | null = null;
     const reader = make(() => [...sights].some((sight) => sight()));
     const drive = () => {
       const all = [...contexts.values()];
@@ -65,23 +54,12 @@ export const createArtistVisits = <R extends VisitReader>() => {
         contentReady: any("contentReady"),
         integrated: any("integrated"),
         always: any("always"),
-        pick,
+        // The phone has no Library | Online toggle to pick from.
+        pick: null,
       });
     };
     const visit: ArtistVisit<R> = {
       reader,
-      pick: () => pick,
-      setPick: (next) => {
-        pick = next;
-        for (const listener of listeners) listener();
-        drive();
-      },
-      subscribe: (listener) => {
-        listeners.add(listener);
-        return () => {
-          listeners.delete(listener);
-        };
-      },
       hold: (name, sight) => {
         // A visit read during render and held again after its last screen left (a remount).
         if (!visits.has(key)) visits.set(key, visit);
@@ -98,7 +76,6 @@ export const createArtistVisits = <R extends VisitReader>() => {
             return;
           }
           reader.close();
-          pick = null;
           if (visits.get(key) === visit) visits.delete(key);
         };
         holds.add(release);

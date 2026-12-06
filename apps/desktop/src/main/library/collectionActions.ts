@@ -39,7 +39,8 @@ import type { PlaybackShape } from "../playback/playback.ts";
 import type { YtMusicShape } from "../yt/ytMusic.ts";
 import { albumArtists } from "./artistPage.ts";
 import { streamedLibraryFacts } from "../yt/streamedSong.ts";
-import { browseRowIds, browseRows, browseSongs, browseTrackIds } from "./browse.ts";
+import { browseRowIds, browseTrackIds } from "./browse.ts";
+import { browseRows, browseSongs } from "./browseListing.ts";
 import { refuseCollaborative } from "./collaborativePlaylists.ts";
 import { songFacts, targetEntries } from "./songActions.ts";
 

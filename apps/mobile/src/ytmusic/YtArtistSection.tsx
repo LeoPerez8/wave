@@ -28,9 +28,9 @@ export const ytArtistNote = (
     case "notFound":
       return library.notFoundOnline;
     case "offline":
-      return library.offlineTapOnline;
+      return library.offlineLibraryOnly;
     case "failed":
-      return library.noAnswerTapOnline;
+      return library.noAnswerTryLater;
   }
 };
 

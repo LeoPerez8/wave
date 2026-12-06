@@ -27,7 +27,8 @@ import { sql } from "drizzle-orm";
 import type { AlbumSectionView } from "../../shared/artistPage.ts";
 import type { BrowseRow } from "../../shared/browse.ts";
 import { ytRow } from "../../shared/yt.ts";
-import { browseSongs, browseTrackIds } from "../library/browse.ts";
+import { browseTrackIds } from "../library/browse.ts";
+import { browseSongs } from "../library/browseListing.ts";
 import type { ArtistSectionShape } from "./artistSection.ts";
 import type { YtAlbumRead } from "./ytPages.ts";
 

@@ -36,7 +36,8 @@ import * as Result from "effect/Result";
 
 import type { ArtistPageSongs, ArtistSectionView } from "../../shared/artistPage.ts";
 import { ytRow } from "../../shared/yt.ts";
-import { artistSongsForPopular, browseSongs, browseTrackIds } from "../library/browse.ts";
+import { artistSongsForPopular, browseTrackIds } from "../library/browse.ts";
+import { browseSongs } from "../library/browseListing.ts";
 import { readBrowseSort } from "../library/browseSort.ts";
 
 export interface ArtistSectionDeps {

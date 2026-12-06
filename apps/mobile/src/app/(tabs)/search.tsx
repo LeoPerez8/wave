@@ -4,12 +4,13 @@ import { useScreenContent } from "@/lib/screenTiming";
 import IconSearch from "@tabler/icons-react-native/IconSearch";
 import {
   heldTracks,
-  inLibraryUnlessHeld,
+  searchFilterPills,
+  searchFilterSections,
+  toggleSearchFilter,
+  type SearchFilter,
   type SearchKind,
-  type YtPick,
-  ytSectionToggle,
-  ytSectionView,
 } from "@wave/core";
+import { useFocusEffect } from "expo-router";
 import {
   type ComponentRef,
   useCallback,
@@ -43,12 +44,16 @@ import {
   type TrackItem,
 } from "@/playback/actionTargets";
 import {
+  lyricsSkipIds,
   namedSongOnTop,
   namesTopSong,
   noLibraryResultsRow,
   RESULT_LIMIT,
   resultRows,
+  searchFilterCounts,
+  songParts,
   songResults,
+  ytBlockRows,
   ytFooterRows,
 } from "@/search/rows";
 import { useLocalLyricsSearch } from "@/search/lyricsSearch";
@@ -62,18 +67,18 @@ import { useSearchRequests } from "@/search/queryRequest";
 import { useYtMusicSection } from "@/search/ytMusicSearch";
 import { useSearchFieldFocus } from "@/search/fieldFocus";
 import { SearchField } from "@/search/SearchField";
-import { SearchFieldRow } from "@/search/SearchFieldRow";
+import { SearchFilterPills } from "@/search/SearchFilterPills";
 import { useSearchIndex } from "@/search/searchIndex";
 import { useTopArtistSongs } from "@/search/topArtistSongs";
 import { SearchResultsList } from "@/search/SearchResultsList";
 import { useListSelection } from "@/selection/useListSelection";
-import { useLineToggle } from "@/ytmusic/OnlineToggle";
-import { useHeldSongs, useSongsInPlace } from "@/ytmusic/songsInPlace";
+import { useHeldSongs, useHeldYtSectionView, useSongsInPlace } from "@/ytmusic/songsInPlace";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
 
 const NO_YT_SONGS: readonly NativeYtSong[] = [];
 const NO_TRACKS: ReadonlySet<number> = new Set();
 const NO_SONG_ROWS: readonly SongRow[] = [];
+const NO_FILTERS: readonly SearchFilter[] = [];
 
 const trackId = (song: SongRow): number => song.id;
 
@@ -119,10 +124,10 @@ const recognizeSong = recognizeAvailable ? () => openRecognize() : undefined;
 
 /**
  * The Search tab: results update as you type, grouped by type under a top
- * result. Typing searches the library only; Online on the Library | Online
- * toggle at the end of the field's row (or a query the library has nothing
- * for) merges YT Music's songs, artists and albums in, and Library hides them
- * again. With nothing typed it shows the recent searches.
+ * result. While YT Music is on and it may go online, YT Music's songs,
+ * artists and albums join the library's as you type; offline, or on mobile
+ * data with Use mobile data for YT Music off, a quiet line at the end says
+ * why they don't. With nothing typed it shows the recent searches.
  * Tapping the tab raises the keyboard; leaving it puts the keyboard away.
  * Switching between recents and results rises the new content in.
  */
@@ -134,6 +139,15 @@ export default function SearchScreen() {
   const insets = useSafeAreaInsets();
   const [query, setQuery] = useState("");
   const [expansion, setExpansion] = useState(NO_EXPANSION);
+  // The filter pills on stay while the query changes; clearing it with X or leaving Search
+  // turns them all off (#1815).
+  const [filters, setFilters] = useState(NO_FILTERS);
+  const clearFilters = useCallback(() => setFilters(NO_FILTERS), []);
+  useFocusEffect(useCallback(() => clearFilters, [clearFilters]));
+  const toggleFilter = useCallback(
+    (filter: SearchFilter) => setFilters((on) => toggleSearchFilter(on, filter)),
+    [],
+  );
   const field = useRef<ComponentRef<typeof TextInput>>(null);
   const reduceMotion = useReducedMotion();
   // The tab's tap raises the keyboard; the Library is read only once it has.
@@ -154,8 +168,8 @@ export default function SearchScreen() {
     () => (find === null ? NO_TRACKS : heldTracks(holding.held, find, trackId)),
     [holding.held, find],
   );
-  // A query naming a Library song by its title and artist has that song on top (#1470).
-  const results = useMemo(() => {
+  // A query naming a Library song by its title has that song on top (#1470, #1813).
+  const libraryResults = useMemo(() => {
     const found = index?.search(deferredQuery, {
       limit: RESULT_LIMIT,
       skip:
@@ -165,50 +179,36 @@ export default function SearchScreen() {
     });
     return found === undefined ? null : namedSongOnTop(found, deferredQuery);
   }, [index, deferredQuery, downloads]);
-  const libraryEmpty = results !== null && results.groups.length === 0;
-  // YT Music is asked once Online is picked on the toggle beside the field, or on
-  // its own when the library has nothing, or as you type with Search online set to
-  // Always (the toggle's long press chooses it); it answers on its own time, and its
-  // songs, artists and albums the library doesn't have join the library's.
-  // Until the library is ready, nothing is asked.
-  const [ytSection, pickYtSection] = useYtMusicSection(deferredQuery, !libraryEmpty);
-  // Each tap on Online, so a top artist whose page couldn't be read is tried again.
-  const [onlineTaps, setOnlineTaps] = useState(0);
-  const pickYt = useCallback(
-    (pick: YtPick) => {
-      if (pick === "online") setOnlineTaps((taps) => taps + 1);
-      pickYtSection(pick);
-    },
-    [pickYtSection],
-  );
-  const toggle = useLineToggle(ytSectionToggle(ytSection), pickYt);
+  const libraryEmpty = libraryResults !== null && libraryResults.groups.length === 0;
+  // YT Music is asked as you type while it may go online; it answers on its own time, and
+  // its songs, artists and albums the library doesn't have join the library's. Offline, or
+  // on mobile data with Use mobile data for YT Music off, one quiet line says why it isn't.
+  const [ytSection, ytBlock] = useYtMusicSection(deferredQuery, !libraryEmpty);
   const inLibrary = library?.library;
-  const ytView = useMemo(
+  const ytView = useHeldYtSectionView(ytSection, inLibrary, holding.held);
+  // YT Music's song the query names, left out because the Library has it: the Library's copy is
+  // the top result, never another online result (#1813).
+  const namedInLibrary = ytView?.namedInLibrary ?? null;
+  const results = useMemo(
     () =>
-      inLibrary === undefined
-        ? null
-        : ytSectionView(ytSection, {
-            ...inLibrary,
-            hasSong: inLibraryUnlessHeld(holding.held, inLibrary.hasSong),
-          }),
-    [ytSection, inLibrary, holding.held],
+      libraryResults === null || namedInLibrary === null || find === null
+        ? libraryResults
+        : namedSongOnTop(libraryResults, deferredQuery, find(namedInLibrary)),
+    [libraryResults, namedInLibrary, find, deferredQuery],
   );
   const placed = useSongsInPlace(holding, ytView?.songs ?? NO_YT_SONGS, find);
-  const lyricsSkipIds = useMemo(
-    () =>
-      new Set([
-        ...(results === null ? [] : songResults(results).map((song) => song.id)),
-        ...placed.songs.flatMap((row) => (row.source === "library" ? [row.track.id] : [])),
-      ]),
-    [results, placed.songs],
+  // Lyrics leave out the songs Songs shows; none while pills are on (`lyricsSkipIds`).
+  const skipIds = useMemo(
+    () => lyricsSkipIds(results, placed.songs, filters),
+    [results, placed.songs, filters],
   );
   // Lyrics read their word index once typing pauses, or on submit; the rest answers from memory.
   const { hits: lyricHits, submit: submitLyrics } = useLocalLyricsSearch(
     deferredQuery,
     library?.songs ?? NO_SONG_ROWS,
-    lyricsSkipIds,
+    skipIds,
   );
-  // Genius isn't asked for a query that names the song on top by its title and artist.
+  // Genius isn't asked for a query that names the song on top by its title.
   const namesSong = results !== null && namesTopSong(results, ytView, deferredQuery);
   const { state: geniusLyrics, retry: retryGeniusLyrics } = useGeniusLyricsSearch(
     deferredQuery,
@@ -217,15 +217,37 @@ export default function SearchScreen() {
   );
   // A Library artist on top, with Online, counts the songs their online page adds.
   const topArtist = results?.top?.kind === "artist" ? results.top.artist : null;
-  const topArtistSongs = useTopArtistSongs(
-    ytSection,
-    topArtist,
-    inLibrary?.hasSong ?? null,
-    onlineTaps,
-  );
+  const topArtistSongs = useTopArtistSongs(ytSection, topArtist, inLibrary?.hasSong ?? null);
   const { language } = useLocalisation();
+  // Songs lists originals and the Library's songs; Covers & remixes every version (#1812).
+  const parts = useMemo(
+    () => (results === null ? null : songParts(results, placed.songs, deferredQuery)),
+    [results, placed.songs, deferredQuery],
+  );
+  // The pills with results for the query, and the sections the pills on give (Core decides).
+  const filterCounts = useMemo(
+    () =>
+      results === null || parts === null
+        ? null
+        : searchFilterCounts(
+            results,
+            ytView,
+            parts,
+            lyricHits,
+            geniusLyrics.status === "hits" ? geniusLyrics.hits : [],
+          ),
+    [results, ytView, parts, lyricHits, geniusLyrics],
+  );
+  const pills = useMemo(
+    () => (filterCounts === null ? filters : searchFilterPills(filterCounts, filters)),
+    [filterCounts, filters],
+  );
+  const sections = useMemo(
+    () => (filterCounts === null ? NO_FILTERS : searchFilterSections(filters, filterCounts)),
+    [filterCounts, filters],
+  );
   const rows = useMemo(() => {
-    if (results === null) return [];
+    if (results === null || parts === null) return [];
     const ytFound =
       ytView === null
         ? 0
@@ -253,6 +275,8 @@ export default function SearchScreen() {
         deferredQuery,
         onlineLyrics,
         onlineLyricsStatus,
+        sections,
+        parts,
       );
     // With nothing found, the library's line stays and Lyrics says why it has nothing online.
     const ours =
@@ -262,7 +286,7 @@ export default function SearchScreen() {
             ...(onlineLyricsStatus === null ? [] : found()),
           ]
         : found();
-    return [...ours, ...ytFooterRows(ytView, language)];
+    return [...ours, ...ytFooterRows(ytView, language), ...ytBlockRows(ytBlock, language)];
   }, [
     results,
     libraryEmpty,
@@ -274,18 +298,40 @@ export default function SearchScreen() {
     language,
     lyricHits,
     geniusLyrics,
+    ytBlock,
+    sections,
+    parts,
   ]);
 
   // Song results can be selected. The selection lives here, not in the list,
   // so a new query (or none matching) keeps it: checked songs that drop out of
   // the results stay checked, found again among every song shown since.
-  const songs = useMemo(
-    (): TrackItem[] => [
-      ...(results === null ? [] : songResults(results).map((song) => ({ song }))),
-      ...placed.songs.map(listedTrackItem),
-    ],
-    [results, placed.songs],
-  );
+  // The songs shown, in their order: Songs' without filters, else those of the sections on.
+  const songs = useMemo((): TrackItem[] => {
+    if (results === null || parts === null) return [];
+    const songsShown = (): TrackItem[] => [
+      ...songResults(results).map((song) => ({ song })),
+      ...parts.placed.map(listedTrackItem),
+    ];
+    if (sections.length === 0) return songsShown();
+    const shown = new Map<string, TrackItem>();
+    for (const section of sections) {
+      const items =
+        section === "songs"
+          ? songsShown()
+          : section === "coversAndRemixes"
+            ? parts.coversAndRemixes.flatMap((song): TrackItem[] =>
+                song.from === "yt"
+                  ? [listedTrackItem(song.row)]
+                  : song.hit.kind === "song"
+                    ? [{ song: song.hit.song }]
+                    : [],
+              )
+            : [];
+      for (const item of items) shown.set(trackItemKey(item), item);
+    }
+    return [...shown.values()];
+  }, [results, parts, sections]);
   const [seen] = useState(() => new Map<string, TrackItem>());
   for (const song of songs) seen.set(trackItemKey(song), song);
   const lookup = useCallback((key: string) => seen.get(key), [seen]);
@@ -347,6 +393,7 @@ export default function SearchScreen() {
   const noResults =
     libraryEmpty &&
     ytView === null &&
+    ytBlock === null &&
     lyricHits.length === 0 &&
     !(geniusLyrics.status === "hits" && geniusLyrics.hits.length > 0) &&
     geniusLyrics.status !== "signedOut" &&
@@ -362,21 +409,20 @@ export default function SearchScreen() {
         <Text accessibilityRole="header" variant="largeTitle">
           {strings.playbackText.search}
         </Text>
-        <SearchFieldRow
-          toggle={toggle}
-          field={
-            <SearchField
-              ref={field}
-              value={query}
-              onChange={changeQuery}
-              onSubmit={submit}
-              onLayout={focus.onLayout}
-              onFocusChange={focus.onFocusChange}
-              onRecognize={recognizeSong}
-            />
-          }
+        <SearchField
+          ref={field}
+          value={query}
+          onChange={changeQuery}
+          onSubmit={submit}
+          onLayout={focus.onLayout}
+          onFocusChange={focus.onFocusChange}
+          onRecognize={recognizeSong}
+          onClear={clearFilters}
         />
       </View>
+      {content === "results" && (
+        <SearchFilterPills pills={pills} on={filters} onToggle={toggleFilter} />
+      )}
       {/* Only a change of kind rises in; the screen's first content doesn't. */}
       <LayoutAnimationConfig skipEntering>
         <Animated.View
