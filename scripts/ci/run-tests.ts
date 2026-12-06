@@ -206,15 +206,20 @@ export const timeViolations = (
 // What a file off the list weighs: about what most of them take on CI.
 const defaultWeight = 2500;
 
+// A heavy file (a Metro export) keeps the runner's CPUs busy for its whole run, so the light
+// files in its shard wait on it instead of running beside it, while listed times were measured
+// with a shard's files running side by side. Its time counts this many times over. Measured on
+// CI: at 1x its shard took 183 s against 92-109 s for the others.
+export const HEAVY_FACTOR = 12;
+
 /** A file's shard weight: its listed time in ms, else a small default. A file marked
- *  "// ci: heavy" starts a shard no other heavy file joins. */
+ *  "// ci: heavy" starts a shard no other heavy file joins, and weighs HEAVY_FACTOR times its
+ *  time. */
 export const weightOf = (file: string, source: string, ceilings: Ceilings) => {
   const listed = ceilings[file];
-  return {
-    file,
-    weight: listed === undefined ? defaultWeight : listed * 1000,
-    heavy: /^\/\/ ci: heavy\b/m.test(source),
-  };
+  const heavy = /^\/\/ ci: heavy\b/m.test(source);
+  const time = listed === undefined ? defaultWeight : listed * 1000;
+  return { file, weight: heavy ? time * HEAVY_FACTOR : time, heavy };
 };
 
 // --- The repository -------------------------------------------------------------------------

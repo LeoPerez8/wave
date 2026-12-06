@@ -7,6 +7,7 @@ import { describe, it } from "node:test";
 import {
   importSpecifiers,
   isGlobalChange,
+  HEAVY_FACTOR,
   isScanner,
   loadSuites,
   parseTestCommand,
@@ -288,6 +289,12 @@ describe("a file's shard weight", () => {
   it("keeps the heavy marker for a file that needs a shard of its own", () => {
     assert.equal(weightOf("a.test.ts", "// ci: heavy\n", {}).heavy, true);
     assert.equal(weightOf("a.test.ts", "const x = 1;", {}).heavy, false);
+  });
+
+  it("weighs a heavy file several times its time, since it keeps the runner busy", () => {
+    const ceilings = { "a.test.ts": 10 };
+    assert.equal(weightOf("a.test.ts", "// ci: heavy\n", ceilings).weight, 10_000 * HEAVY_FACTOR);
+    assert.equal(weightOf("a.test.ts", "const x = 1;", ceilings).weight, 10_000);
   });
 });
 
