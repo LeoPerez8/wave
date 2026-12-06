@@ -6,6 +6,8 @@ import {
   addLibrary,
   closeTestDatabase,
   openTestDatabase,
+  openTestDatabaseImage,
+  testDatabaseImage,
   type TestDatabase,
 } from "./testDatabase.ts";
 
@@ -40,10 +42,60 @@ export interface FastAgainFixture {
  * is missing its file, as in #306. The history is deterministic, includes
  * skips, and spans 90 days. Seeding and migrations are outside measurements.
  */
-export const createFastAgainFixture = async (
-  size: FastAgainSize = 1000,
-): Promise<FastAgainFixture> => {
+export const createFastAgainFixture = (size: FastAgainSize = 1000): Promise<FastAgainFixture> =>
+  seededFastAgainFixture(size, unseeded);
+
+const unseeded = (): undefined => undefined;
+
+/** What a seeded fixture's copies share: its image, and the fixture and seed's own values. */
+interface Template<R> {
+  readonly image: Uint8Array;
+  readonly fixture: Omit<FastAgainFixture, "db" | "close">;
+  readonly seeded: R;
+}
+
+/** The templates made in this process, by seed and size. */
+const templates = new Map<(fixture: FastAgainFixture) => unknown, Map<number, Promise<unknown>>>();
+
+/**
+ * A copy of the `size` fixture after [seed] ran on it, with what [seed] returned as `seeded`.
+ * The fixture is built and seeded once per process for each seed (by identity) and size;
+ * each call opens its own copy of that database, so a test may write to it. [seed]'s value
+ * is shared by the copies: keep it plain data.
+ */
+export const seededFastAgainFixture = async <R>(
+  size: FastAgainSize,
+  seed: (fixture: FastAgainFixture) => R,
+): Promise<FastAgainFixture & { readonly seeded: R }> => {
   if (!FAST_AGAIN_SIZES.includes(size)) throw new Error(`unsupported Library size: ${size}`);
+  let bySize = templates.get(seed);
+  if (bySize === undefined) templates.set(seed, (bySize = new Map()));
+  let made = bySize.get(size) as Promise<Template<R>> | undefined;
+  if (made === undefined) {
+    made = makeTemplate(size, seed);
+    bySize.set(size, made);
+    // A failed build isn't kept: the next call tries again and sees the error itself.
+    made.catch(() => bySize.delete(size));
+  }
+  const template = await made;
+  const db = await openTestDatabaseImage(template.image);
+  return { ...template.fixture, seeded: template.seeded, db, close: () => closeTestDatabase(db) };
+};
+
+const makeTemplate = async <R>(
+  size: FastAgainSize,
+  seed: (fixture: FastAgainFixture) => R,
+): Promise<Template<R>> => {
+  const { db, close, ...fixture } = await buildFixture(size);
+  try {
+    const seeded = seed({ ...fixture, db, close });
+    return { image: testDatabaseImage(db), fixture, seeded };
+  } finally {
+    close();
+  }
+};
+
+const buildFixture = async (size: FastAgainSize): Promise<FastAgainFixture> => {
   const db = await openTestDatabase();
   try {
     addLibrary(db, { tracks: size, artists: size / 25, albums: size / 10 });

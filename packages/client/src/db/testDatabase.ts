@@ -86,14 +86,48 @@ const takeBackLaterColumns = (db: TestDatabase): void => {
  * then upgrades it as an app update does.
  */
 export const openTestDatabase = async (options: { readonly through?: string } = {}) => {
+  if (options.through === undefined) {
+    const db = await openTestDatabaseImage(await migratedImage());
+    // Each database is a phone of its own, as its migration made it.
+    db.run(sql`UPDATE phone SET phone_id = lower(hex(randomblob(16)))`);
+    return db;
+  }
   const { client, db } = await openSqlJsDatabase();
   clients.set(db, client);
-  migrateDatabase(
-    db,
-    options.through === undefined ? migrations : migrationsThrough(options.through),
-  );
-  if (options.through !== undefined) lendLaterColumns(db);
+  migrateDatabase(db, migrationsThrough(options.through));
+  lendLaterColumns(db);
   return db;
+};
+
+/** The image of a database with every migration applied, made once per process. */
+let migrated: Promise<Uint8Array> | undefined;
+
+const migratedImage = (): Promise<Uint8Array> =>
+  (migrated ??= (async () => {
+    const { client, db } = await openSqlJsDatabase();
+    try {
+      migrateDatabase(db, migrations);
+      return client.export();
+    } finally {
+      client.close();
+    }
+  })());
+
+/**
+ * A new test database holding a copy of [image] (from `testDatabaseImage`), set up as a
+ * connection is: for a fixture seeded once per process and copied for each test.
+ */
+export const openTestDatabaseImage = async (image: Uint8Array) => {
+  const { client, db } = await openSqlJsDatabase(image);
+  clients.set(db, client);
+  return db;
+};
+
+/** [db]'s whole SQLite image, for `openTestDatabaseImage`. */
+export const testDatabaseImage = (db: TestDatabase): Uint8Array => {
+  const client = clients.get(db);
+  if (client === undefined) throw new Error("not an open test database");
+  return client.export();
 };
 
 /** Closes and reopens the persisted SQLite image, dropping all connection-local state. */
@@ -119,6 +153,27 @@ export const migrateTestDatabase = async (db: TestDatabase): Promise<void> => {
   migrateDatabase(db, migrations);
   relinkCreditsIfUnlinked(db, creditSplits());
   keyRecordings(db);
+};
+
+/**
+ * Runs [write] with the kept totals' settling held off: a play's write then leaves its song's
+ * credits owed, as before the totals' seed ends, instead of crediting a few owed songs itself
+ * (milliseconds a play on a fixture whose history was inserted raw, where every song owes).
+ * For seeding a fixture whose test reads the history or the totals the triggers keep, not
+ * the credits a write settles.
+ */
+export const withSettlingHeld = <A>(db: TestDatabase, write: () => A): A => {
+  const state = db.get<{ seedUntil: number } | undefined>(
+    sql`SELECT seed_until AS "seedUntil" FROM kept_totals_state WHERE id = 1`,
+  );
+  if (state === undefined) return write();
+  // A write settles nothing while the totals' seed is unfinished (`settlePlayWrite`).
+  db.run(sql`UPDATE kept_totals_state SET seed_until = seeded_through + 1 WHERE id = 1`);
+  try {
+    return write();
+  } finally {
+    db.run(sql`UPDATE kept_totals_state SET seed_until = ${state.seedUntil} WHERE id = 1`);
+  }
 };
 
 /** A statement a read ran, with how SQLite planned it and the rows it returned. */
