@@ -950,7 +950,7 @@ class PlaybackService : MediaLibraryService() {
   override fun onUpdateNotificationAsync(
     session: MediaSession,
     startInForegroundRequired: Boolean,
-  ): ListenableFuture<Void> {
+  ): ListenableFuture<Void?> {
     if (!recognizePlay.holding) {
       val update = super.onUpdateNotificationAsync(session, startInForegroundRequired)
       if (placeholderLeft) update.addListener(::dropLeftPlaceholder) { main.post(it) }
