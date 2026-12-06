@@ -65,4 +65,15 @@ class RecognizeFavoriteInboxTest {
     assertNull(inbox.take())
     assertTrue(inbox.idle())
   }
+
+  @Test fun `a Play tap waits with the star taps, marked as Play`() {
+    val inbox = RecognizeFavoriteInbox()
+    inbox.add("kept", on = true)
+    inbox.add("kept", on = true, play = true)
+    assertFalse(inbox.take()!!.play)
+    val play = inbox.take()!!
+    assertTrue(play.play)
+    assertEquals("kept", play.match)
+    assertFalse(inbox.done(play.id))
+  }
 }

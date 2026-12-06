@@ -11,8 +11,8 @@ import android.os.Looper
 import expo.modules.wavenative.player.JsRuntime
 
 /**
- * Stars or unstars a recognized song from the match notification's star button, without
- * opening Wave. The button's PendingIntent starts it (a notification action may start a
+ * Stars or unstars a recognized song from the match notification's star button, or plays it
+ * from its Play button, without opening Wave. The button's PendingIntent starts it (a notification action may start a
  * service from the background); it holds the JS runtime (headless on a cold start) until JS
  * has answered every tap (`RecognizeModule`'s `tileFavoriteDone`), or a minute has gone by.
  */
@@ -36,7 +36,11 @@ class RecognizeFavoriteService : Service() {
       return START_NOT_STICKY
     }
     JsRuntime.ensureStarted(this, RUNTIME_OWNER)
-    RecognizeFavoriteInbox.shared.add(match, intent.getBooleanExtra(EXTRA_ON, true))
+    RecognizeFavoriteInbox.shared.add(
+      match,
+      intent.getBooleanExtra(EXTRA_ON, true),
+      intent.getBooleanExtra(EXTRA_PLAY, false),
+    )
     main.removeCallbacks(giveUp)
     main.postDelayed(giveUp, TIMEOUT_MS)
     return START_NOT_STICKY
@@ -53,6 +57,7 @@ class RecognizeFavoriteService : Service() {
   companion object {
     private const val EXTRA_MATCH = "expo.modules.wavenative.recognize.FAVORITE_MATCH"
     private const val EXTRA_ON = "expo.modules.wavenative.recognize.FAVORITE_ON"
+    private const val EXTRA_PLAY = "expo.modules.wavenative.recognize.FAVORITE_PLAY"
     private const val RUNTIME_OWNER = "recognizeFavorite"
     private const val TIMEOUT_MS = 60_000L
     private val main = Handler(Looper.getMainLooper())
@@ -68,6 +73,18 @@ class RecognizeFavoriteService : Service() {
           .setData(Uri.parse("wave-recognize://favorite/$generation"))
           .putExtra(EXTRA_MATCH, kept)
           .putExtra(EXTRA_ON, on),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+      )
+
+    /** The Play button's tap: plays the kept match's song through Wave's playback service. */
+    fun play(context: Context, kept: String, generation: Int): PendingIntent =
+      PendingIntent.getService(
+        context,
+        0,
+        Intent(context, RecognizeFavoriteService::class.java)
+          .setData(Uri.parse("wave-recognize://play/$generation"))
+          .putExtra(EXTRA_MATCH, kept)
+          .putExtra(EXTRA_PLAY, true),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
       )
 
