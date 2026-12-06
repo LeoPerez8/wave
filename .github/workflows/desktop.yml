@@ -200,7 +200,7 @@ jobs:
           scripts/ci/step.sh "Build the JVM" bash -c 'cat "$1"; exit "$2"' _ "$jvm_log" "$jvm_status"
 
       - name: Save the audio engine's build
-        if: github.ref == 'refs/heads/main' && matrix.part != 'package' && steps.native_cache.outputs.cache-hit != 'true'
+        if: (github.ref == 'refs/heads/main' || github.event_name == 'pull_request') && matrix.part != 'package' && steps.native_cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
@@ -210,7 +210,7 @@ jobs:
           key: ${{ steps.native_cache.outputs.cache-primary-key }}
 
       - name: Save Gradle's caches
-        if: github.ref == 'refs/heads/main' && matrix.part == 'app' && steps.gradle_cache.outputs.cache-hit != 'true'
+        if: (github.ref == 'refs/heads/main' || github.event_name == 'pull_request') && matrix.part == 'app' && steps.gradle_cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
