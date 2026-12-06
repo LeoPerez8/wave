@@ -2,12 +2,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   RECOGNIZE_CARD_ACTION_LABELS,
+  recognizeCardActionLabels,
   recognizeCardView,
   recognizeLogLine,
   readPlaylistEntrySong,
   writePlaylistEntrySong,
   recognizePlaylistSong,
   recognizeResultActions,
+  recognizeSearchQuery,
   recognizeTileFavorite,
   geniusLyricsResultActions,
   geniusLyricsResultActionLabels,
@@ -138,33 +140,79 @@ const resolved = (
   return resolution.result;
 };
 
-test("each result offers its useful actions and Listen Again, with online actions following the YT Music switch", () => {
+test("a Library or playable YT Music result offers every song action in the menu's order, online ones only with YT Music on", () => {
   const library = resolved(undefined, [track]);
   const stream = resolved({ ok: true, songs: [onlineSong] });
-  const unavailable = resolved({ ok: true, songs: [] });
-  const unsearched = resolved("disabled");
-  for (const ytMusic of [true, false]) {
-    assert.deepEqual(recognizeResultActions(library, { ytMusic }), [
-      "play",
-      "playNext",
-      "addToPlaylist",
-      "favorite",
-      "goToAlbum",
-      "listenAgain",
-    ]);
-    assert.deepEqual(
-      recognizeResultActions(stream, { ytMusic }),
-      ytMusic
-        ? ["play", "playNext", "addToPlaylist", "favorite", "download", "listenAgain"]
-        : ["addToPlaylist", "listenAgain"],
-    );
-    for (const result of [unavailable, unsearched]) {
+  assert.deepEqual(recognizeResultActions(library, { ytMusic: true }), [
+    "play",
+    "playNext",
+    "addToQueue",
+    "magicQueue",
+    "addToPlaylist",
+    "favorite",
+    "goToAlbum",
+    "goToArtist",
+    "related",
+    "releaseDate",
+    "share",
+    "searchInWave",
+    "listenAgain",
+  ]);
+  assert.deepEqual(recognizeResultActions(library, { ytMusic: false }), [
+    "play",
+    "playNext",
+    "addToQueue",
+    "addToPlaylist",
+    "favorite",
+    "goToAlbum",
+    "goToArtist",
+    "releaseDate",
+    "share",
+    "searchInWave",
+    "listenAgain",
+  ]);
+  assert.deepEqual(recognizeResultActions(stream, { ytMusic: true, ytAlbum: true }), [
+    "play",
+    "playNext",
+    "addToQueue",
+    "magicQueue",
+    "addToPlaylist",
+    "favorite",
+    "goToAlbum",
+    "goToArtist",
+    "related",
+    "releaseDate",
+    "share",
+    "searchInWave",
+    "download",
+    "listenAgain",
+  ]);
+  // A YT Music song with no album page has no Go to Album.
+  assert.equal(recognizeResultActions(stream, { ytMusic: true }).includes("goToAlbum"), false);
+  assert.deepEqual(recognizeResultActions(stream, { ytMusic: false, ytAlbum: true }), [
+    "addToPlaylist",
+    "releaseDate",
+    "share",
+    "searchInWave",
+    "listenAgain",
+  ]);
+});
+
+test("a song not found online, or unsearched, offers only Search in Wave and Listen Again", () => {
+  for (const result of [resolved({ ok: true, songs: [] }), resolved("disabled")])
+    for (const ytMusic of [true, false])
       assert.deepEqual(recognizeResultActions(result, { ytMusic }), [
-        "addToPlaylist",
+        "searchInWave",
         "listenAgain",
       ]);
-    }
-  }
+});
+
+test("Search in Wave searches for the song's title and main artist", () => {
+  assert.equal(recognizeSearchQuery(resolved(undefined, [track])), "Déjà Vu BEYONCÉ");
+  assert.equal(recognizeSearchQuery(resolved({ ok: true, songs: [onlineSong] })), "DÉJÀ VU Beyoncé");
+  assert.equal(recognizeSearchQuery(resolved({ ok: true, songs: [] })),
+    "Deja Vu (feat. Guest) Beyonce",
+  );
 });
 
 test("recognized downloads offer cancel or retry from the existing queue status and hide actions while saving", () => {
@@ -179,15 +227,22 @@ test("recognized downloads offer cancel or retry from the existing queue status 
     assert.deepEqual(recognizeResultActions(result, { ytMusic: true, status }), [
       "play",
       "playNext",
+      "addToQueue",
+      "magicQueue",
       "addToPlaylist",
       "favorite",
+      "goToArtist",
+      "related",
+      "releaseDate",
+      "share",
+      "searchInWave",
       ...(action === null ? [] : [action]),
       "listenAgain",
     ]);
   }
 });
 
-test("a Genius result menu uses the resolved song actions and always ends with Open in Genius", () => {
+test("a Genius result menu uses the resolved song actions, without Search in Wave or Listen Again, and ends with Open in Genius", () => {
   const library = resolved(undefined, [track]);
   const stream = resolved({ ok: true, songs: [onlineSong] });
   const unavailable = resolved({ ok: true, songs: [] });
@@ -195,27 +250,38 @@ test("a Genius result menu uses the resolved song actions and always ends with O
   assert.deepEqual(geniusLyricsResultActions(library, { ytMusic: true }), [
     "play",
     "playNext",
+    "addToQueue",
+    "magicQueue",
     "addToPlaylist",
     "favorite",
     "goToAlbum",
+    "goToArtist",
+    "related",
+    "releaseDate",
+    "share",
     "openInGenius",
   ]);
   assert.deepEqual(geniusLyricsResultActions(stream, { ytMusic: true, starred: true }), [
     "play",
     "playNext",
+    "addToQueue",
+    "magicQueue",
     "addToPlaylist",
     "unfavorite",
+    "goToArtist",
+    "related",
+    "releaseDate",
+    "share",
     "download",
     "openInGenius",
   ]);
   assert.deepEqual(geniusLyricsResultActions(stream, { ytMusic: false }), [
     "addToPlaylist",
+    "releaseDate",
+    "share",
     "openInGenius",
   ]);
-  assert.deepEqual(geniusLyricsResultActions(unavailable, { ytMusic: true }), [
-    "addToPlaylist",
-    "openInGenius",
-  ]);
+  assert.deepEqual(geniusLyricsResultActions(unavailable, { ytMusic: true }), ["openInGenius"]);
 });
 
 test("a Genius result menu reads its entries in the app language", () => {
@@ -332,9 +398,26 @@ test("the result card shows the resolved song without a source label and every r
     cover: true,
     coverUrl: "https://youtube/cover",
     listening: false,
-    actions: ["play", "playNext", "addToPlaylist", "favorite", "download", "listenAgain"],
+    actions: [
+      "play",
+      "playNext",
+      "addToQueue",
+      "magicQueue",
+      "addToPlaylist",
+      "favorite",
+      "goToArtist",
+      "related",
+      "releaseDate",
+      "share",
+      "searchInWave",
+      "download",
+      "listenAgain",
+    ],
   });
   assert.equal(RECOGNIZE_CARD_ACTION_LABELS.listenAgain, "Listen Again");
+  assert.equal(RECOGNIZE_CARD_ACTION_LABELS.searchInWave, "Search in Wave");
+  assert.equal(RECOGNIZE_CARD_ACTION_LABELS.addToQueue, "Add to Queue");
+  assert.equal(recognizeCardActionLabels(catalogueOf("pt-BR")).searchInWave, "Buscar no Wave");
 });
 
 test("a recognition log includes the lookup outcome without song metadata", () => {
@@ -365,7 +448,20 @@ test("a finished download stops offering Download once its song is in the Librar
       status: { kind: "done", path: "/music/song.m4a" },
       inLibrary: true,
     }),
-    ["play", "playNext", "addToPlaylist", "favorite", "listenAgain"],
+    [
+      "play",
+      "playNext",
+      "addToQueue",
+      "magicQueue",
+      "addToPlaylist",
+      "favorite",
+      "goToArtist",
+      "related",
+      "releaseDate",
+      "share",
+      "searchInWave",
+      "listenAgain",
+    ],
   );
 });
 

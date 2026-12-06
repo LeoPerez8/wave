@@ -3462,6 +3462,8 @@ export type {
 export {
   resolveRecognizedSong,
   recognizeResultActions,
+  recognizeSearchQuery,
+  recognizeResultActionLabels,
   recognizeTileFavorite,
   geniusLyricsResultActions,
   geniusLyricsResultActionLabels,
