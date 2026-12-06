@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createElement } from "react";
+import { createElement, useEffect, useState } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
 import { reactCompilerBuilds, stubModule } from "../perf/reactCompilerBuilds.ts";
@@ -118,6 +118,41 @@ for (const [build, { useYtMusicSection, useYtMusicSongsSection }] of Object.entr
     } finally {
       await act(() => renderer?.unmount());
       setOnline(true);
+    }
+  });
+
+  test(`${build}: a query opened on Online is asked, and the query before it isn't`, async () => {
+    asked.length = 0;
+    setOnline(true);
+    const handles: {
+      pick?: (pick: "library" | "online", query?: string) => void;
+      setQuery?: (query: string) => void;
+    } = {};
+    function View() {
+      const [query, setQuery] = useState("daft");
+      const [, pick] = useYtMusicSection(query, true);
+      useEffect(() => {
+        handles.pick = pick;
+        handles.setQuery = setQuery;
+      }, [pick]);
+      return createElement("view");
+    }
+
+    let renderer: ReactTestRenderer | undefined;
+    try {
+      await act(async () => {
+        renderer = create(createElement(View));
+      });
+      await pause();
+      assert.equal(asked.length, 0);
+      // Search opened with a query on Online: the tab comes before the query lands.
+      await act(async () => handles.pick?.("online", "around the world"));
+      await pause();
+      await act(async () => handles.setQuery?.("around the world"));
+      await pause();
+      assert.equal(asked.length, 1);
+    } finally {
+      await act(() => renderer?.unmount());
     }
   });
 

@@ -9,7 +9,14 @@ import {
 } from "@wave/core";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
-import { useCallback, useEffect, useLayoutEffect, useReducer, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useReducer,
+  useRef,
+  useSyncExternalStore,
+} from "react";
 
 import { online, subscribeConnectivity } from "@/native/waveNative";
 import type { NativeYtSong } from "@/native/waveYtMusic";
@@ -140,13 +147,14 @@ export interface YtSearchScope {
  * as a failed Community playlists search does.
  * Off in Settings, it stays hidden and nothing is asked. A [scope] narrows
  * it for a search embedded in another flow (DJ's: `YtSearchScope`), which
- * asks for no songs, videos or community playlists.
+ * asks for no songs, videos or community playlists. A pick given with the query it's for (Search
+ * opened with a query and a segment) waits for that query, so the one before it isn't asked.
  */
 export const useYtMusicSection = (
   query: string,
   libraryHasResults: boolean,
   scope?: YtSearchScope,
-): readonly [YtSection<NativeYtSong>, (pick: YtPick) => void] => {
+): readonly [YtSection<NativeYtSong>, (pick: YtPick, forQuery?: string) => void] => {
   const on = useYtMusicEnabled();
   // Followed, so a reconnect asks again for what's typed.
   const isOnline = useSyncExternalStore(subscribeConnectivity, online);
@@ -158,12 +166,17 @@ export const useYtMusicSection = (
   const artistsOnly = scope?.artistsOnly === true;
   const searchKind = songless ? "artistsAlbums" : "all";
   const [section, dispatch] = useReducer(stepYtSection<NativeYtSong>, YT_SECTION_HIDDEN);
+  // The query now, and a pick waiting for the query it was given with.
+  const current = useRef(query);
+  const waiting = useRef<{ readonly query: string; readonly pick: YtPick } | null>(null);
 
   // Choosing Always asks for what's typed now; On demand leaves what shows until the field is cleared.
-  useEffect(
-    () => dispatch({ type: "typed", query, enabled, libraryHasResults, always }),
-    [query, enabled, libraryHasResults, always],
-  );
+  useEffect(() => {
+    current.current = query;
+    const opened = waiting.current?.query === query ? waiting.current.pick : undefined;
+    if (opened !== undefined) waiting.current = null;
+    dispatch({ type: "typed", query, enabled, libraryHasResults, always, pick: opened });
+  }, [query, enabled, libraryHasResults, always]);
 
   const loading = section.status === "loading" ? section.query : null;
   const delayMs = section.status === "loading" ? section.delayMs : 0;
@@ -206,7 +219,12 @@ export const useYtMusicSection = (
     return () => clearTimeout(timer);
   }, [loading, delayMs, always, songless, artistsOnly, searchKind]);
 
-  const pick = useCallback((picked: YtPick) => dispatch({ type: "picked", pick: picked }), []);
+  const pick = useCallback((picked: YtPick, forQuery?: string) => {
+    if (forQuery === undefined || forQuery === current.current) {
+      waiting.current = null;
+      dispatch({ type: "picked", pick: picked });
+    } else waiting.current = { query: forQuery, pick: picked };
+  }, []);
   return [section, pick] as const;
 };
 
