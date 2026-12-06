@@ -1254,8 +1254,7 @@ export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
       "one entry per Home row that can refresh (Magic Queue, Artist mixes, Genre mixes), removed when the row leaves Home",
   },
   "home/homePull.ts#live": {
-    bound:
-      "one count per Home row that can refresh, deleted when its last drawn copy leaves Home",
+    bound: "one count per Home row that can refresh, deleted when its last drawn copy leaves Home",
   },
   "home/ytAlbumSongCounts.ts#asked": {
     bound:
