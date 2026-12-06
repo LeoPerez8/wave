@@ -30,6 +30,7 @@ import * as Effect from "effect/Effect";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import { fakeClock } from "../../../../../packages/core/src/testSyncClock.ts";
 import { libraryLayer } from "../database.ts";
+import { migratedLibraryFile } from "../testLibrary.ts";
 import { browseLibrary } from "../library/browse.ts";
 import type { BrowserSignInPurpose } from "../account/account.ts";
 import { sessionStore, type SessionFiles } from "../account/sessionStore.ts";
@@ -40,7 +41,7 @@ const OK_COMPUTER = { artist: "Radiohead", album: "OK Computer" };
 
 const desktopLibrary = async (): Promise<TestDatabase> => {
   const folder = mkdtempSync(join(tmpdir(), "wave-desktop-collab-"));
-  const runtime = ManagedRuntime.make(libraryLayer(join(folder, "wave.db")));
+  const runtime = ManagedRuntime.make(libraryLayer(await migratedLibraryFile(folder)));
   after(async () => {
     await runtime.dispose();
     rmSync(folder, { recursive: true, force: true });

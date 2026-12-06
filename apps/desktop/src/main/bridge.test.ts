@@ -1,6 +1,5 @@
 ﻿import assert from "node:assert/strict";
 import {
-  copyFileSync,
   mkdtempSync,
   realpathSync,
   rmSync,
@@ -9,7 +8,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import { Database } from "@wave/client";
 import {
   addLibrary,
@@ -50,6 +49,7 @@ import { kotlinLayer } from "./kotlin/kotlin.ts";
 import type { KotlinEvents } from "./kotlin/supervisor.ts";
 import type { SongTags } from "../shared/tags.ts";
 import { libraryLayer } from "./database.ts";
+import { migratedLibraryFile } from "./testLibrary.ts";
 import { Playback, playbackLayer } from "./playback/playback.ts";
 import { registerBridge, type IpcHandler } from "./bridge.ts";
 import { DesktopLibrary, desktopLibraryLayer } from "./library/library.ts";
@@ -758,29 +758,10 @@ const connect = (
   };
 };
 
-// Migrating a Library costs most of a short test, so the file migrates one and every test starts
-// from a copy of it, as an app opening a Library it already migrated.
-let migrated: Promise<string> | undefined;
-let templateFolder: string | undefined;
-after(() => {
-  if (templateFolder !== undefined) rmSync(templateFolder, { recursive: true, force: true });
-});
-const migratedLibrary = () =>
-  (migrated ??= (async () => {
-    templateFolder = mkdtempSync(join(tmpdir(), "wave-bridge-template-"));
-    const file = join(templateFolder, "wave.db");
-    const runtime = ManagedRuntime.make(libraryLayer(file));
-    await runtime.runPromise(Effect.void);
-    await runtime.dispose();
-    return file;
-  })());
-
 const withFile = async (run: (file: string) => Promise<void>): Promise<void> => {
-  const template = await migratedLibrary();
   const folder = mkdtempSync(join(tmpdir(), "wave-bridge-"));
   try {
-    copyFileSync(template, join(folder, "wave.db"));
-    await run(join(folder, "wave.db"));
+    await run(await migratedLibraryFile(folder));
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }

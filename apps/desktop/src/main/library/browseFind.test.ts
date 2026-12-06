@@ -11,6 +11,7 @@ import * as Effect from "effect/Effect";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import type { BrowseScope } from "../../shared/browse.ts";
 import { libraryLayer } from "../database.ts";
+import { migratedLibraryFile } from "../testLibrary.ts";
 import {
   browseLetter,
   browseLibrary,
@@ -24,7 +25,7 @@ import { targetSongs } from "./songActions.ts";
 
 const withLibrary = async (run: (db: LibraryDatabase) => void) => {
   const folder = mkdtempSync(join(tmpdir(), "wave-browse-find-"));
-  const runtime = ManagedRuntime.make(libraryLayer(join(folder, "wave.db")));
+  const runtime = ManagedRuntime.make(libraryLayer(await migratedLibraryFile(folder)));
   try {
     run(
       (await runtime.runPromise(
