@@ -6,6 +6,7 @@ import { WaveAccount } from "@/native/waveAccount";
 
 import { fetchGalleryPage, sendSignedOutApply } from "./communityLooksRequests.ts";
 import { communityLooksStore, type CommunityLooks } from "./communityLooksStore";
+import { waveAccountKey, watchWaveAccount } from "./galleryRequest.ts";
 import { lookApplyRecorder } from "./lookApplies";
 import { onCommunityLookApplied } from "./looks";
 import { waveSyncUrl } from "./waveAccount";
@@ -29,6 +30,19 @@ const galleries = { popular: galleryIn("popular"), new: galleryIn("new") } as co
 
 /** Whether this build can show Community Looks at all. */
 export const communityLooksAvailable = waveSyncUrl !== null;
+
+// Each account's gallery leaves out its own Looks: when the Wave account changes, the pages
+// shown and kept are another account's, so they load again.
+if (communityLooksAvailable) {
+  watchWaveAccount({
+    current: async () => waveAccountKey(await WaveAccount.session()),
+    onChange: (listener) =>
+      WaveAccount.addListener("onSessionChanged", (session) => listener(waveAccountKey(session))),
+    changed: () => {
+      for (const gallery of Object.values(galleries)) void gallery.restart();
+    },
+  });
+}
 
 /** The random id this phone records applies by while signed out; sent nowhere else. */
 const applierId = persistedSetting<string | null>({

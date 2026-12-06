@@ -45,7 +45,8 @@ declare class WaveAccountModule extends NativeModule<{
   /**
    * Sends `POST /v1/push`, `GET /v1/pull?since=…`, a Genius or Ticketmaster
    * request, a collaborative playlist's (Core's `isCollaborationRequest`) or
-   * the update pass (`GET /v1/update-pass`) with the session; any other route rejects with
+   * the update pass (`GET /v1/update-pass`), a gallery page (Core's `lookGalleryPath`) or an
+   * apply of a community Look (`POST /v1/looks/apply`) with the session; any other route rejects with
    * `ERR_WAVE_FORBIDDEN_REQUEST`. Signed out, rejects with
    * `ERR_WAVE_SIGNED_OUT` and sends nothing; a 401 ends the session and
    * rejects with `ERR_WAVE_SESSION_ENDED`.
