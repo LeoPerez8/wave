@@ -23,7 +23,7 @@ import {
 } from "react";
 import { DESKTOP_SKIPPED_SECTIONS } from "../../shared/home.ts";
 import { Icon } from "./Icon.tsx";
-import { trapTab } from "./SongActions.tsx";
+import { trapTab } from "./trapTab.ts";
 import { labels, text } from "./text.ts";
 import "./homeEditor.css";
 

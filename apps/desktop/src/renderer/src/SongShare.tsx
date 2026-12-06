@@ -3,7 +3,7 @@
  * YT Music Link as main found them (`window.wave.links.songShare`), then Save Image and Copy
  * Image, which draw the song's card (the phone's, 1080 px wide) into a PNG.
  */
-import { logoIconPaths, songCardColours, songCardFileName, withOpacity } from "@wave/core";
+import { songCardColours, songCardFileName, withOpacity } from "@wave/core";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import type { SongShareCover, SongShareView } from "../../shared/links.ts";
@@ -14,34 +14,16 @@ import { copyLink } from "./copyLink.ts";
 import type { MenuItem } from "./Menu.tsx";
 import { paletteOf } from "./useSongPalette.ts";
 import { text } from "./text.ts";
-import { largestCover } from "./VirtualTable.tsx";
+import { largestCover } from "./largestCover.ts";
+import { WaveMark } from "./WaveMark.tsx";
 
 /** The card's width in pixels, its image's; its height is [SONG_CARD_ASPECT] times it. */
-export const SONG_CARD_WIDTH = 1080;
+const SONG_CARD_WIDTH = 1080;
 /** The phone's card: the square cover, the title, artist and mark under it. */
 const SONG_CARD_ASPECT = 1.4;
 
-/** Wave's logo, its two waves stroked in [colour], in a [size] square. */
-function WaveMark({ size, colour }: { readonly size: number; readonly colour: string }) {
-  const paths = logoIconPaths({ size, inset: 0 });
-  return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
-      {[paths.top, paths.bottom].map((d) => (
-        <path
-          key={d}
-          d={d}
-          stroke={colour}
-          strokeWidth={paths.stroke}
-          strokeLinecap="round"
-          fill="none"
-        />
-      ))}
-    </svg>
-  );
-}
-
 /** What a song's card shows: its title and artist, and its cover as a `data:` address. */
-export interface SongCardContent {
+interface SongCardContent {
   readonly title: string;
   readonly artist: string;
   readonly cover: string | null;
@@ -51,7 +33,7 @@ export interface SongCardContent {
  * A song's card as the phone draws it: the cover large, the title and artist under it and a
  * discreet Wave mark, on the colour Core takes from the cover ([colours]).
  */
-export function SongCard({
+function SongCard({
   content,
   colours,
 }: {
@@ -158,7 +140,7 @@ const coverImage = (cover: SongShareCover | null): Promise<string | null> =>
       ).catch(() => null);
 
 /** [view]'s card drawn into a PNG, in base64: laid out out of sight, drawn, and taken away. */
-export const songCardPng = async (view: SongShareView): Promise<string> => {
+const songCardPng = async (view: SongShareView): Promise<string> => {
   const cover = await coverImage(view.cover);
   const palette = cover === null ? null : await paletteOf(cover);
   const host = document.createElement("div");
