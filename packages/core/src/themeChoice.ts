@@ -446,6 +446,27 @@ export const pulledThemeChoice = (stored: string | null, current: ThemeChoice): 
   });
 };
 
+/**
+ * A Look's stored theme choice as it applies over this phone's `current` one: the Look's
+ * colours with this phone's saved colours, which a Look never changes. The custom swatch keeps
+ * the Look's colour where it still has a place. Fields this Wave doesn't know are kept.
+ */
+export const lookThemeRecord = (
+  stored: Readonly<Record<string, unknown>>,
+  current: ThemeChoice,
+): Readonly<Record<string, unknown>> => {
+  const look = readThemeChoice(JSON.stringify(stored));
+  const mine = GROUPS.reduce<ThemeChoice>(
+    (choice, group) => ({ ...choice, [SAVED_FIELD[group]]: current[SAVED_FIELD[group]] }),
+    look,
+  );
+  const kept = GROUPS.reduce<ThemeChoice>(
+    (choice, group) => withUnsaved(choice, group, customSwatchColour(look, group)),
+    mine,
+  );
+  return { ...stored, ...kept };
+};
+
 /** What this phone holds when Wave starts, for `storedThemeOnStart`. */
 export interface StartingThemeState {
   /** The stored theme choice (`settings.theme`); null when none was ever stored. */
@@ -518,6 +539,16 @@ export const sameThemeChoice = (a: ThemeChoice, b: ThemeChoice): boolean =>
   sameList(a.savedSecondary, b.savedSecondary) &&
   sameList(a.savedLight, b.savedLight) &&
   sameList(a.savedDark, b.savedDark);
+
+/**
+ * Whether two choices show the same colours: each row's swatch and custom colour. The saved
+ * colours, and the custom colour kept aside while a saved one applies, don't count: they are
+ * the phone's own, which a Look leaves as they are (`lookThemeRecord`).
+ */
+export const sameThemeColours = (a: ThemeChoice, b: ThemeChoice): boolean =>
+  GROUPS.every(
+    (group) => a[group] === b[group] && a[CUSTOM_FIELD[group]] === b[CUSTOM_FIELD[group]],
+  );
 
 /**
  * How close two colours look, in OKLCH. Hue counts in full; lightness and
