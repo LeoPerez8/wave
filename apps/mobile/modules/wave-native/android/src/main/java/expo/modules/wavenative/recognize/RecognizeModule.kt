@@ -75,10 +75,15 @@ class RecognizeModule : Module() {
       RecognizeNotifications.postMatch(context, title, text, coverUrl, match)
     }
     Function("tileMatchResolved") { match: String, favoriteLabel: String?, favoriteOn: Boolean ->
-      RecognizeNotifications.resolved(context, match, favoriteLabel, favoriteOn)
+      RecognizeNotifications.resolved(context, match, favoriteLabel, favoriteOn, playLabel = null)
+    }
+    Function("tileMatchButtons") { match: String, favoriteLabel: String?, favoriteOn: Boolean, playLabel: String? ->
+      RecognizeNotifications.resolved(context, match, favoriteLabel, favoriteOn, playLabel)
     }
     Function("takeTileFavorite") {
-      favorites.take()?.let { mapOf<String, Any>("tap" to it.id, "match" to it.match, "on" to it.on) }
+      favorites.take()?.let {
+        mapOf<String, Any>("tap" to it.id, "match" to it.match, "on" to it.on, "play" to it.play)
+      }
     }
     Function("tileFavoriteDone") { tap: Int, match: String, label: String?, on: Boolean ->
       RecognizeNotifications.favorited(context, match, label, on)

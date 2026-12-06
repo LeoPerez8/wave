@@ -32,10 +32,14 @@ export interface RecognizeTileNative {
   readonly finished: () => void;
   /**
    * The match resolved to [match], which a tap on its notification opens; [favorite] is its
-   * star button, or null for a song Wave can't play. Both join the notification in one
-   * silent update.
+   * star button and [play] its Play button's label, each null for a song Wave can't play. All
+   * join the notification in one silent update.
    */
-  readonly matchResolved: (match: string, favorite: RecognizeTileFavorite | null) => void;
+  readonly matchResolved: (
+    match: string,
+    favorite: RecognizeTileFavorite | null,
+    play: string | null,
+  ) => void;
   readonly notify: (notice: RecognizeTileNotice) => void;
 }
 
@@ -45,6 +49,8 @@ export interface RecognizeTileDeps<
 > extends RecognizeDeps<L, S> {
   /** The match notification's star button for [result], as the song's star reads now. */
   readonly favorite: (result: RecognizeResult<L, S>) => Promise<RecognizeTileFavorite | null>;
+  /** The match notification's Play button for [result], or null for none. */
+  readonly play: (result: RecognizeResult<L, S>) => string | null;
   readonly library: () => Promise<readonly L[]>;
 }
 
@@ -149,7 +155,8 @@ export const followRecognizeTile = <L extends RecognizeTrack, S extends YtSong>(
             .then(() => deps.favorite(card.result))
             .catch(() => null)
             .then((star) => {
-              if (latest === match && session.view === null) tile.matchResolved(kept, star);
+              if (latest === match && session.view === null)
+                tile.matchResolved(kept, star, deps.play(card.result));
             });
         }
         if (session.view !== null) return;
