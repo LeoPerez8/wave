@@ -7,6 +7,7 @@ import {
   chooseCustomInk,
   chooseThemeSwatch,
   saveInk,
+  chooseSavedInk,
   removeSavedInk,
   DEFAULT_THEME_CHOICE,
   lookIconSwitch,
@@ -212,6 +213,23 @@ describe("a Look over this phone's saved colours", () => {
       removeSavedInk(appliedTheme, "secondary", "#00e5ff"),
     ])
       assert.ok(lookMatches(theirLook, { ...applied, theme: JSON.stringify(theme) }));
+  });
+});
+
+describe("a Look whose colour was saved on its author's phone", () => {
+  // Their primary is a saved colour, X, while the custom swatch kept U.
+  const theirs = chooseSavedInk(
+    saveInk(chooseCustomInk(DEFAULT_THEME_CHOICE, "primary", "#3366ff"), "primary", "#3366ff"),
+    "primary",
+    "#3366ff",
+  );
+  const withU = { ...theirs, unsavedPrimary: "#22aa44" };
+  const look = lookSnapshot({ ...shippedPhone, theme: JSON.stringify(withU) });
+
+  test("still matches after this phone saves its colour", () => {
+    const applied = lookStoredSettings(look, null).theme ?? null;
+    const saved = saveInk(readThemeChoice(applied), "primary", "#3366ff");
+    assert.ok(lookMatches(look, { ...shippedPhone, theme: JSON.stringify(saved) }));
   });
 });
 

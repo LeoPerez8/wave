@@ -541,6 +541,16 @@ export const sameThemeChoice = (a: ThemeChoice, b: ThemeChoice): boolean =>
   sameList(a.savedDark, b.savedDark);
 
 /**
+ * Whether two choices show the same colours: each row's swatch and custom colour. The saved
+ * colours, and the custom colour kept aside while a saved one applies, don't count: they are
+ * the phone's own, which a Look leaves as they are (`lookThemeRecord`).
+ */
+export const sameThemeColours = (a: ThemeChoice, b: ThemeChoice): boolean =>
+  GROUPS.every(
+    (group) => a[group] === b[group] && a[CUSTOM_FIELD[group]] === b[CUSTOM_FIELD[group]],
+  );
+
+/**
  * How close two colours look, in OKLCH. Hue counts in full; lightness and
  * chroma count for half. Used by the launcher and splash ink palette.
  */

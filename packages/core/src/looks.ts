@@ -18,7 +18,7 @@ import {
 } from "./launcherIcon.ts";
 import { PAGE_GRADIENT_MODES, readPageGradient, storedPageGradient } from "./pageGradient.ts";
 import { isRecord, readStoredRecord } from "./storedJson.ts";
-import { lookThemeRecord, readThemeChoice, sameThemeChoice } from "./themeChoice.ts";
+import { lookThemeRecord, readThemeChoice, sameThemeColours } from "./themeChoice.ts";
 import type { WaveAccount } from "./waveAccount.ts";
 
 /**
@@ -108,7 +108,8 @@ const differingGroups = (snapshot: LookSnapshot, current: StoredAppearance): Loo
     mode:
       look.appearance !== undefined &&
       readAppearance(look.appearance) !== readAppearance(current.appearance),
-    theme: look.theme !== undefined && !sameThemeChoice(readThemeChoice(look.theme ?? null), theme),
+    theme:
+      look.theme !== undefined && !sameThemeColours(readThemeChoice(look.theme ?? null), theme),
     pageGradient:
       look.pageGradient !== undefined &&
       readPageGradient(look.pageGradient) !== readPageGradient(current.pageGradient),
