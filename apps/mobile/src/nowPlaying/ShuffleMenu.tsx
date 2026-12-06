@@ -1,5 +1,6 @@
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import IconArrowsShuffle from "@tabler/icons-react-native/IconArrowsShuffle";
+import IconLayoutBottombar from "@tabler/icons-react-native/IconLayoutBottombar";
 import { entryDivider, shuffleLineShows, type ShuffleKind } from "@wave/core";
 import { View } from "react-native";
 
@@ -100,7 +101,7 @@ export const useShuffleControl = () => {
   return {
     icon: SHUFFLES[kind].icon,
     label: SHUFFLES[kind].buttonLabel,
-    onLongPress: openShuffleMenu,
+    onLongPress: openPlainShuffleMenu,
     accessibilityHint: strings.playbackText.longPressShuffle,
   };
 };
@@ -111,16 +112,28 @@ export const useShuffleControl = () => {
  * finger can slide onto an entry and lift to pick it. Each entry's line says
  * what it does: on every entry for the card's first openings
  * ([openedBefore], Core's `shuffleLineShows`), then only on the entry under
- * the sliding finger.
+ * the sliding finger. Opened from a Now Playing slot, it ends with Edit
+ * Buttons, which starts that screen's edit mode ([edit], #1809).
  */
-function ShuffleMenu({ close, openedBefore }: { close: () => void; openedBefore: number }) {
+function ShuffleMenu({
+  close,
+  openedBefore,
+  edit,
+}: {
+  close: () => void;
+  openedBefore: number;
+  edit: (() => void) | undefined;
+}) {
+  const { strings } = useLocalisation();
   const chosen = useShuffleKind();
   const flow = useOverlayFlow();
+  const count = KINDS.length + (edit === undefined ? 0 : 1);
   const choose = (index: number) => {
     const kind = KINDS[index];
-    if (kind === undefined) return;
+    if (kind === undefined && (index !== KINDS.length || edit === undefined)) return;
     close();
-    void chooseShuffleKind(kind);
+    if (kind === undefined) edit?.();
+    else void chooseShuffleKind(kind);
   };
   const { underFinger, trackEntry, trackList } = useSlideToChoose(choose);
   return (
@@ -134,22 +147,39 @@ function ShuffleMenu({ close, openedBefore }: { close: () => void; openedBefore:
             line={SHUFFLES[kind].line}
             lineShown={shuffleLineShows({ openedBefore, underFinger, index })}
             selected={kind === chosen}
-            divider={entryDivider(index, KINDS.length, flow)}
+            divider={entryDivider(index, count, flow)}
             highlighted={index === underFinger}
             onPress={() => choose(index)}
           />
         </View>
       ))}
+      {edit === undefined ? null : (
+        <View ref={trackEntry(KINDS.length)} collapsable={false}>
+          <MenuRow
+            icon={IconLayoutBottombar}
+            label={strings.playbackText.editButtons}
+            divider={entryDivider(KINDS.length, count, flow)}
+            highlighted={KINDS.length === underFinger}
+            onPress={() => choose(KINDS.length)}
+          />
+        </View>
+      )}
     </CardEntries>
   );
 }
 
-/** Opens the shuffle card next to the shuffle button whose long press calls it. */
-const openShuffleMenu = (): void => {
+/**
+ * Opens the shuffle card next to the shuffle button whose long press calls it;
+ * with [edit], a Now Playing slot's, it ends with Edit Buttons.
+ */
+export const openShuffleMenu = (edit?: () => void): void => {
   const openedBefore = countShuffleCardOpening();
   openOverlay({
     label: currentLocalisation().strings.playbackText.shuffle,
     anchor: pressedRect(),
-    render: (close) => <ShuffleMenu close={close} openedBefore={openedBefore} />,
+    render: (close) => <ShuffleMenu close={close} openedBefore={openedBefore} edit={edit} />,
   });
 };
+
+/** A shuffle button's long press outside Now Playing's slots: the three kinds alone. */
+const openPlainShuffleMenu = (): void => openShuffleMenu();

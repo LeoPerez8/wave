@@ -1,10 +1,21 @@
 import {
+  DARK_BACKGROUND_PICKER_RANGE,
+  LIGHT_BACKGROUND_PICKER_RANGE,
+  backgroundPickerColour,
+  chooseCustomInk,
   customInkPreview,
+  darkBackgroundColourAllowed,
+  hexToHsv,
+  hsvToHex,
   inkSaveState,
   isDefaultThemeChoice,
+  lightBackgroundColourAllowed,
   parseHexColour,
   readThemeChoice,
+  themeFor,
   themeSwatchRows,
+  type BackgroundGroup,
+  type Hsv,
   type InkGroup,
   type Scheme,
   type ThemeChoice,
@@ -116,10 +127,115 @@ function Swatch({
   );
 }
 
+/** Each background row's picker range and its check. */
+const BACKGROUND_PICKER = {
+  light: { range: LIGHT_BACKGROUND_PICKER_RANGE, allowed: lightBackgroundColourAllowed },
+  dark: { range: DARK_BACKGROUND_PICKER_RANGE, allowed: darkBackgroundColourAllowed },
+} as const;
+
+const backgroundGroup = (group: InkGroup): BackgroundGroup | undefined =>
+  group === "light" || group === "dark" ? group : undefined;
+
+/** Where a background row's picker opens: `start`, or the nearest colour in the row's range. */
+const backgroundStart = (group: BackgroundGroup, start: string): string => {
+  const hex = parseHexColour(start);
+  return hex !== null && BACKGROUND_PICKER[group].allowed(hex)
+    ? hex
+    : backgroundPickerColour(group, hexToHsv(hex ?? "#000000"));
+};
+
+/** A slider of the background picker, its track painted with the colours it runs through. */
+function PickerSlider({
+  label,
+  value,
+  min,
+  max,
+  step,
+  track,
+  autoFocus = false,
+  onChange,
+}: {
+  readonly label: string;
+  readonly value: number;
+  readonly min: number;
+  readonly max: number;
+  readonly step: number;
+  readonly track: readonly string[];
+  readonly autoFocus?: boolean;
+  readonly onChange: (value: number) => void;
+}) {
+  return (
+    <label className="theme-picker-slider">
+      <span>{label}</span>
+      <input
+        type="range"
+        autoFocus={autoFocus}
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        style={{ "--track": `linear-gradient(to right, ${track.join(", ")})` } as CSSProperties}
+        onChange={(event) => onChange(Number(event.target.value))}
+      />
+    </label>
+  );
+}
+
 /**
- * The colour picker of Primary or Secondary: the system's colour well or a typed hex, shown as
- * it would apply in each mode. Save keeps the colour in the row without applying it; Done
- * applies it.
+ * A background row's hue, tint and brightness, held to the row's range (Core's
+ * `backgroundPickerColour`), so every colour they offer is one the row accepts.
+ */
+function BackgroundSliders({
+  group,
+  hsv,
+  onChange,
+}: {
+  readonly group: BackgroundGroup;
+  readonly hsv: Hsv;
+  readonly onChange: (hsv: Hsv) => void;
+}) {
+  const { minSaturation, maxSaturation, minValue, maxValue } = BACKGROUND_PICKER[group].range;
+  const at = (change: Partial<Hsv>) => backgroundPickerColour(group, { ...hsv, ...change });
+  return (
+    <div className="theme-picker-sliders">
+      <PickerSlider
+        label={text.settings.hue}
+        autoFocus
+        value={Math.round(hsv.h)}
+        min={0}
+        max={359}
+        step={1}
+        track={[0, 60, 120, 180, 240, 300, 360].map((h) =>
+          hsvToHex({ h, s: maxSaturation, v: maxValue }),
+        )}
+        onChange={(h) => onChange({ ...hsv, h })}
+      />
+      <PickerSlider
+        label={text.settings.pickerTint}
+        value={hsv.s}
+        min={minSaturation}
+        max={maxSaturation}
+        step={(maxSaturation - minSaturation) / 100}
+        track={[at({ s: minSaturation }), at({ s: maxSaturation })]}
+        onChange={(s) => onChange({ ...hsv, s })}
+      />
+      <PickerSlider
+        label={text.settings.pickerBrightness}
+        value={hsv.v}
+        min={minValue}
+        max={maxValue}
+        step={(maxValue - minValue) / 100}
+        track={[at({ v: minValue }), at({ v: maxValue })]}
+        onChange={(v) => onChange({ ...hsv, v })}
+      />
+    </div>
+  );
+}
+
+/**
+ * The colour picker of a row: for Primary or Secondary the system's colour well, for a background
+ * hue, tint and brightness sliders held to its range, and a typed hex; shown as it would apply.
+ * Save keeps the colour in the row without applying it; Done applies it.
  */
 function ColourPicker({
   group,
@@ -134,27 +250,54 @@ function ColourPicker({
   readonly onEdit: (edit: ThemeEdit) => void;
   readonly onClose: () => void;
 }) {
-  const [typed, setTyped] = useState(start.replace("#", ""));
-  const hex = parseHexColour(typed);
-  /** The colour well keeps the last colour while the typed text isn't one. */
-  const [well, setWell] = useState(parseHexColour(start) ?? "#000000");
+  const background = backgroundGroup(group);
+  const opening = background === undefined ? start : backgroundStart(background, start);
+  const [typed, setTyped] = useState(opening.replace("#", ""));
+  const parsed = parseHexColour(typed);
+  const inRange =
+    parsed !== null && (background === undefined || BACKGROUND_PICKER[background].allowed(parsed));
+  /** The colour picked: a hex that isn't a colour, or not one the row accepts, is none. */
+  const hex = inRange ? parsed : null;
+  /** The colour well and the sliders keep the last colour while the typed text isn't one. */
+  const [well, setWell] = useState(parseHexColour(opening) ?? "#000000");
+  const [hsv, setHsv] = useState<Hsv>(() => hexToHsv(parseHexColour(opening) ?? "#000000"));
   const type = (value: string) => {
     setTyped(value.replace("#", ""));
-    setWell((last) => parseHexColour(value) ?? last);
+    const colour = parseHexColour(value);
+    if (colour === null) return;
+    setWell(colour);
+    if (background !== undefined && BACKGROUND_PICKER[background].allowed(colour))
+      setHsv(hexToHsv(colour));
+  };
+  const slide = (next: Hsv) => {
+    if (background === undefined) return;
+    // The sliders keep their own place; the hex is the colour in range nearest to it.
+    setHsv(next);
+    setTyped(backgroundPickerColour(background, next).replace("#", ""));
   };
   const preview = customInkPreview(choice, group, hex ?? "");
+  const applied = themeFor(chooseCustomInk(choice, group, hex ?? ""));
   const saving = inkSaveState(choice, group, typed);
   const note =
-    hex === null
+    parsed === null
       ? text.settings.enterA3Or6digitHexColour
-      : saving === "saved"
-        ? text.settings.thisColourIsSaved
-        : saving === "full"
-          ? text.settings.fourColoursAreSavedToSaveThis
-          : preview.light.adjusted || preview.dark.adjusted
-            ? text.settings.adjustedColour(preview.light.adjusted, preview.dark.adjusted)
-            : undefined;
-  const title = group === "primary" ? text.settings.primaryColour : text.settings.secondaryColour;
+      : !inRange
+        ? background === "light"
+          ? text.settings.lightBackgroundRangeError
+          : text.settings.darkBackgroundRangeError
+        : saving === "saved"
+          ? text.settings.thisColourIsSaved
+          : saving === "full"
+            ? text.settings.fourColoursAreSavedToSaveThis
+            : background === undefined && (preview.light.adjusted || preview.dark.adjusted)
+              ? text.settings.adjustedColour(preview.light.adjusted, preview.dark.adjusted)
+              : undefined;
+  const title =
+    group === "primary"
+      ? text.settings.primaryColour
+      : group === "secondary"
+        ? text.settings.secondaryColour
+        : rowLabel(group);
   return (
     <div
       className="theme-picker"
@@ -166,14 +309,19 @@ function ColourPicker({
         onClose();
       }}
     >
+      {background !== undefined ? (
+        <BackgroundSliders group={background} hsv={hsv} onChange={slide} />
+      ) : null}
       <div className="theme-picker-fields">
-        <input
-          type="color"
-          aria-label={text.settings.customColour}
-          autoFocus
-          value={well}
-          onChange={(event) => type(event.target.value)}
-        />
+        {background === undefined ? (
+          <input
+            type="color"
+            aria-label={text.settings.customColour}
+            autoFocus
+            value={well}
+            onChange={(event) => type(event.target.value)}
+          />
+        ) : null}
         <label className="theme-picker-hex">
           <span aria-hidden="true">#</span>
           <input
@@ -194,18 +342,37 @@ function ColourPicker({
             }}
           />
         </label>
-        {(["light", "dark"] as const).map((scheme) => (
+        {background !== undefined ? (
+          // The mode's look with this background: its text and primary on it.
           <span
-            key={scheme}
             className="theme-picker-preview"
             role="img"
-            aria-label={text.settings.colourMode(text.settings[scheme], preview[scheme].colour)}
-            style={{ background: preview[scheme].ground, color: preview[scheme].colour }}
+            aria-label={text.settings.colourMode(
+              text.settings[background],
+              applied[background].background,
+            )}
+            style={{
+              background: applied[background].background,
+              color: applied[background].foreground,
+            }}
           >
-            <span className="theme-picker-ink" />
-            {text.settings[scheme]}
+            <span className="theme-picker-ink" style={{ background: applied[background].accent }} />
+            {text.settings[background]}
           </span>
-        ))}
+        ) : (
+          (["light", "dark"] as const).map((scheme) => (
+            <span
+              key={scheme}
+              className="theme-picker-preview"
+              role="img"
+              aria-label={text.settings.colourMode(text.settings[scheme], preview[scheme].colour)}
+              style={{ background: preview[scheme].ground, color: preview[scheme].colour }}
+            >
+              <span className="theme-picker-ink" />
+              {text.settings[scheme]}
+            </span>
+          ))
+        )}
       </div>
       <p className="theme-picker-note" role="status">
         {note}
@@ -253,14 +420,12 @@ function ThemeRow({
   readonly onEdit: (edit: ThemeEdit) => void;
 }) {
   const { group, custom } = row;
-  const ink = group === "primary" || group === "secondary" ? group : undefined;
   const customSwatch = useRef<HTMLDivElement>(null);
   const chosen = row.swatches.find((swatch) => swatch.selected);
   const saved = row.saved.find((swatch) => swatch.selected);
   const label = rowLabel(group);
   /** The checked swatch takes the row's tab stop, or its first with none checked. */
-  const anyChecked =
-    chosen !== undefined || saved !== undefined || (custom !== null && custom.selected);
+  const anyChecked = chosen !== undefined || saved !== undefined || custom?.selected === true;
   const close = () => {
     onPicking(false);
     customSwatch.current?.querySelector("button")?.focus();
@@ -294,7 +459,7 @@ function ThemeRow({
             onPick={() => onEdit({ kind: "swatch", group, id: swatch.id })}
           />
         ))}
-        {ink !== undefined && custom !== null ? (
+        {custom !== null ? (
           <>
             {row.saved.map((swatch, index) => {
               const name = text.settings.savedColour(index + 1, swatch.hex);
@@ -306,14 +471,14 @@ function ThemeRow({
                     mark={swatch.mark}
                     selected={swatch.selected}
                     tabStop={swatch.selected}
-                    onPick={() => onEdit({ kind: "saved", group: ink, hex: swatch.hex })}
+                    onPick={() => onEdit({ kind: "saved", group, hex: swatch.hex })}
                   />
                   <button
                     type="button"
                     className="theme-saved-remove"
                     aria-label={text.settings.removeSavedColour(name)}
                     title={text.settings.remove}
-                    onClick={() => onEdit({ kind: "remove", group: ink, hex: swatch.hex })}
+                    onClick={() => onEdit({ kind: "remove", group, hex: swatch.hex })}
                   >
                     <Icon name="close" />
                   </button>
@@ -335,9 +500,9 @@ function ThemeRow({
           </>
         ) : null}
       </div>
-      {ink !== undefined && custom !== null && picking ? (
+      {custom !== null && picking ? (
         <ColourPicker
-          group={ink}
+          group={group}
           choice={choice}
           start={custom.picked ?? saved?.hex ?? chosen?.colour ?? "#000000"}
           onEdit={onEdit}
@@ -349,8 +514,8 @@ function ThemeRow({
 }
 
 /**
- * Settings › Appearance's Theme: a background for each mode from its swatches, and Primary and
- * Secondary from Default, their saved colours and a custom one. Core's theme choice rules give
+ * Settings › Appearance's Theme: a background for each mode, Primary and Secondary, each from
+ * Default, its saved colours and a custom one. Core's theme choice rules give
  * the rows; main makes each change to the account's theme, and [onChange] gets the theme as it
  * is kept then so the window follows at once.
  */

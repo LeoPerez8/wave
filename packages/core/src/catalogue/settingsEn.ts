@@ -326,7 +326,12 @@ export const settingsEn = {
   light: "Light",
   dark: "Dark",
   enterA3Or6digitHexColour: "Enter a 3- or 6-digit hex colour.",
+  lightBackgroundRangeError: "Choose a pale colour with a light tint.",
+  darkBackgroundRangeError: "Choose a deep colour with a light tint.",
   hue: "Hue",
+  /** Desktop's background picker: how strongly the hue tints the colour, and how bright it is. */
+  pickerTint: "Tint",
+  pickerBrightness: "Brightness",
   dragTheRingForTheHueAnd:
     "Drag the ring for the hue and the square for the shade, or type a hex colour",
   fixSongsOnline: "Fix songs online",

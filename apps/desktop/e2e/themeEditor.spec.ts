@@ -2,7 +2,13 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { _electron as electron, expect, test, type Page } from "@playwright/test";
-import { DEFAULT_THEME_CHOICE, readThemeChoice, themeFor } from "@wave/core";
+import {
+  DEFAULT_THEME_CHOICE,
+  darkBackgroundColourAllowed,
+  lightBackgroundColourAllowed,
+  readThemeChoice,
+  themeFor,
+} from "@wave/core";
 import type { WaveBridge } from "../src/shared/bridge.ts";
 
 /** The colour the window gives a theme token now. */
@@ -33,14 +39,54 @@ test("Appearance edits the theme: backgrounds, custom and saved colours, Reset, 
     await expect(reset).toBeDisabled();
 
     // A background applies at once in the mode it belongs to, and stays out of the other.
+    // Dark background by keyboard: the arrows reach its custom swatch, Enter opens its picker.
     await appearance.selectOption("dark");
-    await row("Dark background").getByRole("radio", { name: "Navy", exact: true }).click();
+    const dark = row("Dark background");
+    await dark.getByRole("radio", { name: "True black", exact: true }).focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(dark.getByRole("radio", { name: "Custom colour" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    const darkPicker = page.getByRole("group", { name: "Dark background", exact: true });
+    const hue = darkPicker.getByRole("slider", { name: "Hue" });
+    await expect(hue).toBeFocused();
+    // The sliders only offer deep colours with a light tint.
+    for (const key of ["ArrowRight", "ArrowRight", "End"]) {
+      await page.keyboard.press(key);
+      const shown = await darkPicker.getByRole("textbox", { name: "Hex colour" }).inputValue();
+      expect(darkBackgroundColourAllowed(`#${shown}`)).toBe(true);
+    }
+    await darkPicker.getByRole("textbox", { name: "Hex colour" }).fill("abcdef");
+    await expect(darkPicker.getByRole("status")).toHaveText(
+      "Choose a deep colour with a light tint.",
+    );
+    await expect(darkPicker.getByRole("button", { name: "Done", exact: true })).toBeDisabled();
+    await darkPicker.getByRole("textbox", { name: "Hex colour" }).fill("0a0f1f");
+    await darkPicker.getByRole("button", { name: "Done", exact: true }).click();
     await expect.poll(() => token(page, "background")).toBe("#0a0f1f");
-    await expect(row("Dark background").getByRole("radio", { name: "Navy" })).toBeChecked();
+    await expect(dark.getByRole("radio", { name: "Custom colour" })).toBeChecked();
     await appearance.selectOption("light");
     await expect.poll(() => token(page, "background")).toBe(shipped.light.background);
-    await row("Light background").getByRole("radio", { name: "Sand", exact: true }).click();
+    // Light background: a colour saved from its picker, then applied from its saved swatch.
+    const light = row("Light background");
+    await light.getByRole("radio", { name: "Custom colour" }).click();
+    const lightPicker = page.getByRole("group", { name: "Light background", exact: true });
+    await lightPicker.getByRole("slider", { name: "Tint" }).press("End");
+    expect(
+      lightBackgroundColourAllowed(
+        `#${await lightPicker.getByRole("textbox", { name: "Hex colour" }).inputValue()}`,
+      ),
+    ).toBe(true);
+    await lightPicker.getByRole("textbox", { name: "Hex colour" }).fill("ff0000");
+    await expect(lightPicker.getByRole("status")).toHaveText(
+      "Choose a pale colour with a light tint.",
+    );
+    await lightPicker.getByRole("textbox", { name: "Hex colour" }).fill("ede6da");
+    await lightPicker.getByRole("button", { name: "Save", exact: true }).click();
+    await lightPicker.getByRole("button", { name: "Cancel", exact: true }).click();
+    const sand = light.getByRole("radio", { name: "Saved colour 1, #ede6da", exact: true });
+    await sand.click();
     await expect.poll(() => token(page, "background")).toBe("#ede6da");
+    await expect(sand).toBeChecked();
     await page.screenshot({ path: test.info().outputPath("theme-editor-light.png") });
     await appearance.selectOption("dark");
     await expect.poll(() => token(page, "background")).toBe("#0a0f1f");
@@ -49,7 +95,7 @@ test("Appearance edits the theme: backgrounds, custom and saved colours, Reset, 
     const names = await page
       .locator(".theme-settings [role=radio]")
       .evaluateAll((swatches) => swatches.map((swatch) => swatch.getAttribute("aria-label")));
-    expect(names.length).toBe(16);
+    expect(names.length).toBe(9);
     expect(names.every((name) => name !== null && name.length > 0)).toBe(true);
 
     // Primary by keyboard alone: the arrows reach the custom swatch, Enter opens the picker.

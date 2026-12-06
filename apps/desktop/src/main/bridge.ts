@@ -575,7 +575,12 @@ const createHandlers = (
       const edit = readThemeEdit(raw);
       return edit === null
         ? refuse("settings.editTheme", "invalid theme edit")
-        : Effect.map(Account, (it) => it.editTheme(edit));
+        : Effect.flatMap(Account, (it) => {
+            const stored = it.editTheme(edit);
+            return stored === null
+              ? refuse("settings.editTheme", "colour out of range")
+              : Effect.succeed(stored);
+          });
     },
     "settings.playback": () => playbackCall((p) => p.settings()),
     "settings.setPlayback": ([change]) =>

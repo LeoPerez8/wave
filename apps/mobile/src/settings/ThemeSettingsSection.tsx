@@ -154,10 +154,11 @@ function SavedSwatch({
 const RIM = 4;
 
 /**
- * The swatch that ends Primary and Secondary: a hue wheel until a colour is
- * picked (and while a saved swatch shows it), then that colour (as it
- * applies) inside a rainbow rim. It opens the colour picker on the picked
- * colour, or else on the row's current one.
+ * The swatch that ends Light background, Dark background, Primary and
+ * Secondary: a hue wheel until a colour is picked (and while a saved swatch
+ * shows it), then that colour (as it applies) inside a rainbow rim. It opens
+ * the colour picker on the picked colour, or else on the row's current one
+ * (a background row's picker moves that into the row's range).
  */
 function CustomSwatch({
   custom,
@@ -209,8 +210,8 @@ function CustomSwatch({
 }
 
 /**
- * Settings › Appearance › Theme: a background per scheme from swatches, and
- * Primary and Secondary from Default, their saved colours and Custom.
+ * Settings › Appearance › Theme: Light background, Dark background, Primary
+ * and Secondary, each from its swatches, saved colours and Custom.
  */
 export function ThemeSettingsSection() {
   const { strings } = useLocalisation();
@@ -249,7 +250,7 @@ export function ThemeSettingsSection() {
                 {row.swatches.map((swatch) => (
                   <Swatch key={swatch.id} swatch={swatch} group={row.group} />
                 ))}
-                {custom !== null && (group === "primary" || group === "secondary") ? (
+                {custom !== null ? (
                   <>
                     {row.saved.map((swatch, index) => (
                       <SavedSwatch key={swatch.hex} swatch={swatch} group={group} index={index} />

@@ -11,6 +11,8 @@ import {
   chooseCustomInk,
   chooseSavedInk,
   chooseThemeSwatch,
+  customInkAllowed,
+  inkSaveState,
   removeSavedInk,
   resetThemeChoice,
   saveInk,
@@ -19,14 +21,14 @@ import {
   type ThemeGroup,
 } from "./themeChoice.ts";
 
-/** What an edit does with a colour of Primary or Secondary. */
+/** What an edit does with a saved or custom colour row. */
 type InkEditKind = "saved" | "custom" | "save" | "remove";
 
 export type ThemeEdit =
   /** A preset swatch of any row is chosen. */
   | { readonly kind: "swatch"; readonly group: ThemeGroup; readonly id: string }
   /**
-   * A colour of Primary or Secondary, `#rrggbb`: a saved one is chosen
+   * A colour of Light background, Dark background, Primary or Secondary, `#rrggbb`: a saved one is chosen
    * (`saved`), the picker's is chosen (`custom`) or saved without applying
    * (`save`), or a saved one is removed (`remove`).
    */
@@ -40,11 +42,13 @@ const isGroup = (value: unknown): value is ThemeGroup =>
   typeof value === "string" && Object.hasOwn(THEME_SWATCHES, value);
 
 const isInkGroup = (value: unknown): value is InkGroup =>
-  value === "primary" || value === "secondary";
+  value === "light" || value === "dark" || value === "primary" || value === "secondary";
 
 /**
  * The edit `value` holds, its colour as `#rrggbb`; null when it isn't one: an
  * unknown kind or row, a swatch the row doesn't have, or text that isn't a colour.
+ * Whether a background colour is in range depends on the colours the row keeps,
+ * so `themeEditAllowed` checks it against the choice.
  */
 export const readThemeEdit = (value: unknown): ThemeEdit | null => {
   if (typeof value !== "object" || value === null) return null;
@@ -57,6 +61,23 @@ export const readThemeEdit = (value: unknown): ThemeEdit | null => {
   if (!INK_EDITS.includes(kind) || !isInkGroup(group) || typeof hex !== "string") return null;
   const colour = parseHexColour(hex);
   return colour === null ? null : { kind: kind as InkEditKind, group, hex: colour };
+};
+
+/**
+ * Whether `edit` may apply to `choice`: false for a background colour outside
+ * the picker's range that the row doesn't already keep, the one edit the
+ * picker never sends. Other edits the rules can't apply leave the choice as it is.
+ */
+export const themeEditAllowed = (choice: ThemeChoice, edit: ThemeEdit): boolean => {
+  switch (edit.kind) {
+    case "custom":
+    case "saved":
+      return customInkAllowed(choice, edit.group, edit.hex);
+    case "save":
+      return inkSaveState(choice, edit.group, edit.hex) !== "invalid";
+    default:
+      return true;
+  }
 };
 
 /** `choice` after `edit`, by the theme choice rules. */

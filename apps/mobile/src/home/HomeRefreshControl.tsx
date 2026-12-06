@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react"
 import { RefreshControl, type RefreshControlProps } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { appLog } from "@/log/appLog";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import {
@@ -13,6 +14,23 @@ import {
 } from "./homePull";
 
 type Props = Omit<RefreshControlProps, "refreshing" | "onRefresh" | "enabled">;
+
+/** Pulls Home and logs what each row did, so a pull that changed nothing can be told apart. */
+const pullAndLog = (): void => {
+  const outcomes = pullHome();
+  appLog(
+    "info",
+    "WaveHome",
+    `Home pulled: ${
+      outcomes
+        .map(
+          ({ id, outcome, copies, error }) =>
+            `${id} ${outcome}${copies === 1 ? "" : ` (${copies} copies)`}${error === undefined ? "" : `: ${error}`}`,
+        )
+        .join(", ") || "no row offered"
+    }`,
+  );
+};
 
 /**
  * Home's pull to refresh, Android's own spinner as in the Library and
@@ -32,7 +50,7 @@ export function HomeRefreshControl(props: Props) {
       enabled={pullable}
       // Never held: RefreshControl puts the native spinner back to this as soon as it fires.
       refreshing={false}
-      onRefresh={pullHome}
+      onRefresh={pullAndLog}
       colors={[accent]}
       tintColor={accent}
       progressBackgroundColor={surface}

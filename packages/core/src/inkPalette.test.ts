@@ -338,5 +338,8 @@ test("palette splash resources cover every background and ink pair with readable
       }
     }
   }
-  assert.equal(names.size, 36 * 729 - 1);
+  assert.equal(
+    names.size,
+    THEME_SWATCHES.light.length * THEME_SWATCHES.dark.length * INK_PAIRS.length - 1,
+  );
 });
