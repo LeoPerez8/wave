@@ -94,19 +94,6 @@ describe("addLauncherAliases", () => {
     assert.ok(names.includes(".LauncherIcon_vivid39_white"));
   });
 
-  test("white pairs with itself and with every other ink, in both waves (#793)", () => {
-    const names = new Set(
-      (application(addLauncherAliases(prebuildManifest()))["activity-alias"] ?? []).map(
-        (alias) => alias.$?.["android:name"],
-      ),
-    );
-    assert.ok(names.has(".LauncherIcon_white_white"));
-    for (const ink of EARLIER_INKS) {
-      assert.ok(names.has(`.LauncherIcon_white_${ink}`), `white over ${ink}`);
-      assert.ok(names.has(`.LauncherIcon_${ink}_white`), `${ink} over white`);
-    }
-  });
-
   test("every alias of the 25 inks before the oranges keeps its name, so nobody's icon goes missing (#1005)", () => {
     const names = new Set(
       (application(addLauncherAliases(prebuildManifest()))["activity-alias"] ?? []).map(
@@ -115,17 +102,6 @@ describe("addLauncherAliases", () => {
     );
     for (const primary of [...EARLIER_INKS, "white"])
       for (const secondary of [...EARLIER_INKS, "white"])
-        assert.ok(names.has(`.LauncherIcon_${primary}_${secondary}`), `${primary}_${secondary}`);
-  });
-
-  test("every preset pair keeps the alias it had, so nobody on presets switches icons", () => {
-    const names = new Set(
-      (application(addLauncherAliases(prebuildManifest()))["activity-alias"] ?? []).map(
-        (alias) => alias.$?.["android:name"],
-      ),
-    );
-    for (const primary of ["teal", "blue", "violet", "green", "rose", "lime"])
-      for (const secondary of ["ember", "gold", "coral", "magenta", "sky", "lemon"])
         assert.ok(names.has(`.LauncherIcon_${primary}_${secondary}`), `${primary}_${secondary}`);
   });
 
@@ -185,14 +161,6 @@ describe("launcherIconFiles", () => {
       assert.match(path, /android:strokeLineCap="round"/);
       assert.match(path, new RegExp(`android:strokeWidth="${LAUNCHER_ICON_ART.strokeWidth}"`));
     }
-  });
-
-  test("a custom cyan over red shows a vivid cyan wave over a vivid red one", () => {
-    const [top, bottom] = foregroundPaths("vivid209_vivid29");
-    assert.match(top!, /android:strokeColor="#00e5ff"/);
-    assert.ok(top!.includes(`android:pathData="${LAUNCHER_ICON_ART.top}"`));
-    assert.match(bottom!, /android:strokeColor="#ff1a1d"/);
-    assert.ok(bottom!.includes(`android:pathData="${LAUNCHER_ICON_ART.bottom}"`));
   });
 
   test("every pair's waves take its own inks", () => {

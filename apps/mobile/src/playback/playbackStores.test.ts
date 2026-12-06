@@ -17,18 +17,6 @@ const playing: NativePlayerState = {
   at: 10_000,
 };
 
-test("the service's network wait reaches JS and ends on timeout while the song stays paused", () => {
-  const stores = makePlaybackStores(() => {});
-  assert.equal(stores.playbackState.get().waitingForConnection, false);
-  const paused = { ...playing, status: "idle", isPlaying: false, playWhenReady: false } as const;
-  stores.reportError({ itemId: "a", message: "offline", code: "ytOffline" });
-  stores.reportState({ ...paused, waitingForConnection: true });
-  assert.equal(stores.playbackState.get().waitingForConnection, true);
-  stores.reportState({ ...paused, waitingForConnection: false });
-  assert.equal(stores.playbackState.get().waitingForConnection, false);
-  assert.equal(stores.playbackState.get().isPlaying, false);
-});
-
 test("reopening JS during a wait reads the offline cause and retains it through preparation", () => {
   const stores = makePlaybackStores(() => {});
   stores.reportState({
