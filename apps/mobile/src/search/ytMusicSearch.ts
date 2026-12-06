@@ -119,6 +119,70 @@ const searchSongsOnly = (query: string, step: (event: YtSectionStep) => void) =>
     ),
   );
 
+/** Which kept answers a section reads and writes (`keptYtSearch`): what it asks YT Music for. */
+type YtSearchKind = Parameters<typeof keptYtSearch>[1];
+
+/**
+ * [kind]'s search for [query]: Add Songs' songs alone, DJ's artists and albums (sent whatever
+ * the network), or Search's everything, rechecking the network as each search goes.
+ */
+const searchFor = (
+  kind: YtSearchKind,
+  query: string,
+  step: (event: YtSectionStep) => void,
+  artistsOnly: boolean,
+) =>
+  kind === "songs"
+    ? searchSongsOnly(query, step)
+    : kind === "artistsAlbums"
+      ? searchAll(query, true, step, artistsOnly, sendAlways)
+      : searchAll(query, false, step, artistsOnly, searchMaySend);
+
+/**
+ * Answers [section]'s loading query: from this session's kept answers in the first frame when
+ * it has one, else by asking YT Music once its delay passes, then keeps the whole answer.
+ */
+const useYtSearchAnswers = (
+  section: YtSection<NativeYtSong>,
+  dispatch: (event: YtSectionStep) => void,
+  kind: YtSearchKind,
+  artistsOnly: boolean,
+): void => {
+  const loading = section.status === "loading" ? section.query : null;
+  const delayMs = section.status === "loading" ? section.delayMs : 0;
+  // A query answered this session shows its answer before the frame is drawn, with no request.
+  useLayoutEffect(() => {
+    if (loading === null) return;
+    const kept = keptYtSearch(loading, kind);
+    if (kept !== undefined) dispatch({ type: "found", query: loading, ...kept });
+  }, [loading, kind, dispatch]);
+  useEffect(() => {
+    if (loading === null || keptYtSearch(loading, kind) !== undefined) return undefined;
+    const timer = setTimeout(() => {
+      let found: Extract<YtSectionStep, { type: "found" }> | null = null;
+      const step = (event: YtSectionStep) => {
+        if (event.type === "found") found = event;
+        dispatch(event);
+      };
+      void searchFor(kind, loading, step, artistsOnly).then((result) => {
+        // The shelf joins the answer shown, if it is still this query's (Core's `stepYtSection`).
+        if (Result.isSuccess(result)) {
+          const { playlists } = result.success;
+          if (found !== null) {
+            const { songs, artists, albums, videos } = found;
+            keepYtSearch(loading, kind, { songs, artists, albums, videos, playlists });
+          }
+          dispatch({ type: "playlistsFound", query: loading, playlists });
+        }
+        // Turned off meanwhile: the section is already hidden.
+        else if (result.failure.reason !== "disabled")
+          dispatch({ type: "failed", query: loading, reason: result.failure.reason });
+      });
+    }, delayMs);
+    return () => clearTimeout(timer);
+  }, [loading, delayMs, kind, artistsOnly, dispatch]);
+};
+
 /**
  * What a search embedded in another flow asks YT Music for, in place of the
  * Search tab's. It asks only while the phone is online (offline, the
@@ -170,48 +234,7 @@ export const useYtMusicSection = (
     [query, enabled, libraryHasResults],
   );
 
-  const loading = section.status === "loading" ? section.query : null;
-  const delayMs = section.status === "loading" ? section.delayMs : 0;
-  // A query answered this session shows its answer before the frame is drawn, with no request.
-  useLayoutEffect(() => {
-    if (loading === null) return;
-    const kept = keptYtSearch(loading, searchKind);
-    if (kept === undefined) return;
-    dispatch({ type: "found", query: loading, ...kept });
-  }, [loading, searchKind]);
-  useEffect(() => {
-    if (loading === null || keptYtSearch(loading, searchKind) !== undefined) return undefined;
-    const timer = setTimeout(() => {
-      let found: Extract<YtSectionStep, { type: "found" }> | null = null;
-      const step = (event: YtSectionStep) => {
-        if (event.type === "found") found = event;
-        dispatch(event);
-      };
-      // Search proper rechecks the network as each search goes; DJ's asks whatever it is.
-      const canSend = songless ? sendAlways : searchMaySend;
-      const search = searchAll(loading, songless, step, artistsOnly, canSend);
-      void search.then((result) => {
-        // The shelf joins the answer shown, if it is still this query's (Core's `stepYtSection`).
-        if (Result.isSuccess(result)) {
-          if (found !== null) {
-            const { songs, artists, albums, videos } = found;
-            keepYtSearch(loading, searchKind, {
-              songs,
-              artists,
-              albums,
-              videos,
-              playlists: result.success.playlists,
-            });
-          }
-          dispatch({ type: "playlistsFound", query: loading, playlists: result.success.playlists });
-        }
-        // Turned off meanwhile: the section is already hidden.
-        else if (result.failure.reason !== "disabled")
-          dispatch({ type: "failed", query: loading, reason: result.failure.reason });
-      });
-    }, delayMs);
-    return () => clearTimeout(timer);
-  }, [loading, delayMs, songless, artistsOnly, searchKind]);
+  useYtSearchAnswers(section, dispatch, searchKind, artistsOnly);
 
   return [section, on && scope === undefined ? block : null] as const;
 };
@@ -232,40 +255,7 @@ export const useYtMusicSongsSection = (query: string): YtSection<NativeYtSong> =
     [query, enabled],
   );
 
-  const loading = section.status === "loading" ? section.query : null;
-  const delayMs = section.status === "loading" ? section.delayMs : 0;
-  useLayoutEffect(() => {
-    if (loading === null) return;
-    const kept = keptYtSearch(loading, "songs");
-    if (kept !== undefined) dispatch({ type: "found", query: loading, ...kept });
-  }, [loading]);
-  useEffect(() => {
-    if (loading === null || keptYtSearch(loading, "songs") !== undefined) return undefined;
-    const timer = setTimeout(() => {
-      let found: Extract<YtSectionStep, { type: "found" }> | null = null;
-      const step = (event: YtSectionStep) => {
-        if (event.type === "found") found = event;
-        dispatch(event);
-      };
-      void searchSongsOnly(loading, step).then((result) => {
-        if (Result.isSuccess(result)) {
-          if (found !== null) {
-            const { songs, artists, albums, videos } = found;
-            keepYtSearch(loading, "songs", {
-              songs,
-              artists,
-              albums,
-              videos,
-              playlists: [],
-            });
-          }
-          dispatch({ type: "playlistsFound", query: loading, playlists: [] });
-        } else if (result.failure.reason !== "disabled")
-          dispatch({ type: "failed", query: loading, reason: result.failure.reason });
-      });
-    }, delayMs);
-    return () => clearTimeout(timer);
-  }, [loading, delayMs]);
+  useYtSearchAnswers(section, dispatch, "songs", false);
 
   return section;
 };

@@ -4,13 +4,11 @@ import { useScreenContent } from "@/lib/screenTiming";
 import IconSearch from "@tabler/icons-react-native/IconSearch";
 import {
   heldTracks,
-  inLibraryUnlessHeld,
   searchFilterPills,
   searchFilterSections,
   toggleSearchFilter,
   type SearchFilter,
   type SearchKind,
-  ytSectionView,
 } from "@wave/core";
 import { useFocusEffect } from "expo-router";
 import {
@@ -74,7 +72,7 @@ import { useSearchIndex } from "@/search/searchIndex";
 import { useTopArtistSongs } from "@/search/topArtistSongs";
 import { SearchResultsList } from "@/search/SearchResultsList";
 import { useListSelection } from "@/selection/useListSelection";
-import { useHeldSongs, useSongsInPlace } from "@/ytmusic/songsInPlace";
+import { useHeldSongs, useHeldYtSectionView, useSongsInPlace } from "@/ytmusic/songsInPlace";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
 
 const NO_YT_SONGS: readonly NativeYtSong[] = [];
@@ -187,16 +185,7 @@ export default function SearchScreen() {
   // on mobile data with Use mobile data for YT Music off, one quiet line says why it isn't.
   const [ytSection, ytBlock] = useYtMusicSection(deferredQuery, !libraryEmpty);
   const inLibrary = library?.library;
-  const ytView = useMemo(
-    () =>
-      inLibrary === undefined
-        ? null
-        : ytSectionView(ytSection, {
-            ...inLibrary,
-            hasSong: inLibraryUnlessHeld(holding.held, inLibrary.hasSong),
-          }),
-    [ytSection, inLibrary, holding.held],
-  );
+  const ytView = useHeldYtSectionView(ytSection, inLibrary, holding.held);
   // YT Music's song the query names, left out because the Library has it: the Library's copy is
   // the top result, never another online result (#1813).
   const namedInLibrary = ytView?.namedInLibrary ?? null;

@@ -41,7 +41,7 @@ import type {
   PlaylistSuggestionsView,
 } from "../../shared/playlistSuggestions.ts";
 import { ytRow } from "../../shared/yt.ts";
-import { browseSongs } from "../library/browse.ts";
+import { browseSongs } from "../library/browseListing.ts";
 import { preference, savePreference } from "../preferences.ts";
 import { radioFirstPage } from "./magicQueue.ts";
 import type { YtPagesShape } from "./ytPages.ts";

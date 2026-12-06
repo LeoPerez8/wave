@@ -10,7 +10,7 @@
 
 import type { ArtistPageAbout } from "./artistPage.ts";
 import type { YtPick } from "./onlineToggle.ts";
-import { artistPhotoName, artistPhotoQuery } from "./artistPhoto.ts";
+import { artistPhotoName, artistPhotoQuery, mostFollowedNamesake } from "./artistPhoto.ts";
 import { finishSteps } from "./buildSteps.ts";
 import { normalizeSearchText } from "./search.ts";
 import { discoverSongs, type DiscoverSong, type YtShelfItem } from "./ytDiscover.ts";
@@ -45,14 +45,10 @@ export const pickYtArtist = (
   name: string,
   candidates: readonly YtArtistCandidate[],
 ): string | null => {
-  if (ytArtistQuery(name) === null) return null;
-  const wanted = artistPhotoName(name);
-  let best: YtArtistCandidate | undefined;
-  for (const candidate of candidates) {
-    if (artistPhotoName(candidate.name) !== wanted) continue;
-    if (best === undefined || (candidate.audience ?? -1) > (best.audience ?? -1)) best = candidate;
-  }
-  return best?.browseId ?? null;
+  return (
+    mostFollowedNamesake(name, candidates, (candidate) => candidate.audience ?? -1)?.browseId ??
+    null
+  );
 };
 
 /**

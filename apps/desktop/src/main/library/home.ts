@@ -20,7 +20,7 @@ import {
   type LocalHomeSectionId,
 } from "../../shared/home.ts";
 import { ytRow } from "../../shared/yt.ts";
-import { browseRows, browseSongs } from "./browse.ts";
+import { browseRows, browseSongs } from "./browseListing.ts";
 
 const page = <T>(items: readonly T[]) => ({ items, offset: 0, total: items.length });
 

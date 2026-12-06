@@ -30,7 +30,7 @@ import {
   type LyricsHitView,
   type SearchResult,
 } from "../../shared/search.ts";
-import { browseRows, browseSongs } from "./browse.ts";
+import { browseRows, browseSongs } from "./browseListing.ts";
 
 /** What search found: its kind, its Library id, and what finds it (the phone's `SearchHit`). */
 interface Hit {

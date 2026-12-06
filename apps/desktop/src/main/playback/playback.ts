@@ -57,12 +57,8 @@ import { PLAYABLE_EXTENSIONS } from "../../shared/playback.ts";
 import type { OutputSettings, PlaybackSettings } from "../../shared/playbackSettings.ts";
 import { Player } from "../audio/player.ts";
 import { Kotlin } from "../kotlin/kotlin.ts";
-import {
-  browseSongs,
-  browseTrackIds,
-  playlistSongs,
-  type PlaylistSong,
-} from "../library/browse.ts";
+import { browseTrackIds, playlistSongs, type PlaylistSong } from "../library/browse.ts";
+import { browseSongs } from "../library/browseListing.ts";
 import { DesktopLibrary } from "../library/library.ts";
 import { preference, savePreference } from "../preferences.ts";
 import { YtMusic } from "../yt/ytMusic.ts";

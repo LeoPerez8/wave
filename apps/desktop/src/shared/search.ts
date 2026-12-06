@@ -8,7 +8,7 @@ export type { SearchKind };
 export const SEARCH_RESULT_LIMIT = 200;
 
 /** Rows a group shows before "Show all", as on the phone. */
-export const SEARCH_PREVIEW: Readonly<Record<SearchKind, number>> = {
+const SEARCH_PREVIEW: Readonly<Record<SearchKind, number>> = {
   artist: 4,
   album: 4,
   song: 8,
@@ -17,7 +17,7 @@ export const SEARCH_PREVIEW: Readonly<Record<SearchKind, number>> = {
 };
 
 /** Lyrics hits shown before "Show all". */
-export const LYRICS_PREVIEW = 5;
+const LYRICS_PREVIEW = 5;
 
 export interface SearchResult {
   readonly kind: SearchKind;

@@ -1,4 +1,14 @@
-import { NO_HELD_SONGS, songsInPlace, type HeldSongs, type SongsInPlace } from "@wave/core";
+import {
+  inLibraryUnlessHeld,
+  NO_HELD_SONGS,
+  songsInPlace,
+  ytSectionView,
+  type HeldSongs,
+  type SongsInPlace,
+  type YtSearchLibrary,
+  type YtSection,
+  type YtSong,
+} from "@wave/core";
 import { useEffect, useMemo } from "react";
 
 import type { SongRow } from "@wave/client";
@@ -26,6 +36,26 @@ export const useHeldSongs = (list?: string): HeldInPlace => {
   const [held, hold] = useVisitState<HeldSongs<NativeYtSong>>(NO_HELD_SONGS, list);
   return useMemo(() => ({ held, hold }), [held, hold]);
 };
+
+/**
+ * What a mixed list shows of YT Music's [section] (Core's `ytSectionView`), where a song it
+ * [held] streamed this visit still counts as not in the Library; null until [library] is read.
+ */
+export const useHeldYtSectionView = (
+  section: YtSection<NativeYtSong>,
+  library: YtSearchLibrary<YtSong> | undefined,
+  held: HeldSongs<NativeYtSong>,
+) =>
+  useMemo(
+    () =>
+      library === undefined
+        ? null
+        : ytSectionView(section, {
+            ...library,
+            hasSong: inLibraryUnlessHeld(held, library.hasSong),
+          }),
+    [section, library, held],
+  );
 
 const trackId = (track: SongRow): number => track.id;
 
