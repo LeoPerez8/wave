@@ -208,6 +208,7 @@ export const songMenu = (
     entries,
     count: items.length,
     title: items[0]?.title ?? null,
+    starred: items.some((item) => item.favorite),
     artists: artistIds.flatMap((id) => {
       const name = names.get(id);
       return name === undefined ? [] : [{ id, name }];

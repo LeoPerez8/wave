@@ -266,6 +266,7 @@ export function useSongActions({ go, select, failed, changed, newPlaylist }: Opt
               setConfirm({
                 spec: confirmSongRemoval(
                   Array.from({ length: about.count }, () => ({ title: about.title ?? "" })),
+                  { inFavorites: about.starred },
                   text,
                 ),
                 // In selection, selection ends only once the question is answered yes.

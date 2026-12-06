@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { leavingSongEntry, songsLeaving } from "./index.ts";
+import { keptStars, leavingSongEntry, songsLeaving } from "./index.ts";
 
 describe("songsLeaving", () => {
-  test("a removed song leaves the account with its star and its playlist entries, each a tombstone", () => {
+  test("a removed song leaves the account with its playlist entries, each a tombstone, and keeps its star", () => {
     const removal = songsLeaving({
+      removed: true,
       leaving: [
         {
           recordingKey: "lucky",
@@ -24,7 +25,8 @@ describe("songsLeaving", () => {
 
     assert.deepEqual(removal, {
       songs: [{ id: "lucky", changedAt: 701, phoneId: "me", deleted: true }],
-      favorites: [{ id: "lucky", changedAt: 100, phoneId: "me", deleted: true }],
+      // The star stays, as a favorite without a file (`keptStars`).
+      favorites: [],
       playlistEntries: [
         { id: "night-1", changedAt: 100, phoneId: "me", deleted: true },
         { id: "drive-3", changedAt: 901, phoneId: "me", deleted: true },
@@ -32,12 +34,12 @@ describe("songsLeaving", () => {
     });
   });
 
-  test("a song another Track still has stays, as does its star while a staying Track is starred", () => {
+  test("a song another Track still has stays, as does a retagged Track's star while a staying Track is starred", () => {
     const leaving = [
       { recordingKey: "intro", star: { changedAt: 50 }, entries: [{ id: "e1", changedAt: 10 }] },
     ];
     const account = [{ recordingKey: "intro", changedAt: 20, deleted: false }];
-    const base = { leaving, account, now: 100, phoneId: "me" };
+    const base = { removed: false, leaving, account, now: 100, phoneId: "me" };
 
     assert.deepEqual(
       songsLeaving({ ...base, staying: [{ recordingKey: "intro", starred: true }] }),
@@ -56,7 +58,7 @@ describe("songsLeaving", () => {
 
   test("a song the account doesn't have, or has removed already, sends no tombstone", () => {
     const leaving = [{ recordingKey: "new", star: null, entries: [] }];
-    const base = { leaving, staying: [], now: 100, phoneId: "me" };
+    const base = { removed: true, leaving, staying: [], now: 100, phoneId: "me" };
 
     assert.deepEqual(songsLeaving({ ...base, account: [] }).songs, []);
     assert.deepEqual(
@@ -66,8 +68,9 @@ describe("songsLeaving", () => {
     );
   });
 
-  test("two Tracks with one key leaving send one song and one star", () => {
+  test("two Tracks retagged off one key send one song and one star", () => {
     const removal = songsLeaving({
+      removed: false,
       leaving: [
         { recordingKey: "intro", star: { changedAt: 300 }, entries: [] },
         { recordingKey: "intro", star: { changedAt: 50 }, entries: [] },
@@ -84,6 +87,124 @@ describe("songsLeaving", () => {
     assert.deepEqual(removal.favorites, [
       { id: "intro", changedAt: 301, phoneId: "me", deleted: true },
     ]);
+  });
+  test("a removed Track never takes its star off the account, starred Track staying or not", () => {
+    const leaving = [{ recordingKey: "intro", star: { changedAt: 50 }, entries: [] }];
+    for (const staying of [[], [{ recordingKey: "intro", starred: false }]]) {
+      const removal = songsLeaving({
+        removed: true,
+        leaving,
+        staying,
+        account: [{ recordingKey: "intro", changedAt: 20, deleted: false }],
+        now: 100,
+        phoneId: "me",
+      });
+      assert.deepEqual(removal.favorites, []);
+    }
+  });
+});
+
+describe("keptStars", () => {
+  const song = (title: string, videoId: string | null = null) => ({
+    videoId,
+    title,
+    artist: "Radiohead",
+    artists: ["Radiohead"],
+    album: "OK Computer",
+    durationMs: 259_000,
+    explicit: false,
+  });
+
+  test("a starred song leaving the Library stays in Favorites under its recording key, starred when it was", () => {
+    const kept = keptStars({
+      leaving: [
+        { trackId: 1, recordingKey: "lucky", addedAt: 40, song: song("Lucky", "lucky-video") },
+        { trackId: 2, recordingKey: "airbag", addedAt: 70, song: song("Airbag") },
+      ],
+      staying: [],
+    });
+
+    assert.deepEqual(kept, {
+      withoutFile: [
+        {
+          id: "lucky",
+          addedAt: 40,
+          trackIds: [1],
+          song: {
+            source: "stream",
+            song: {
+              videoId: "lucky-video",
+              title: "Lucky",
+              artists: ["Radiohead"],
+              album: "OK Computer",
+              durationMs: 259_000,
+              artworkUrl: null,
+              explicit: false,
+            },
+          },
+        },
+        {
+          id: "airbag",
+          addedAt: 70,
+          trackIds: [2],
+          song: {
+            source: "unsearched",
+            song: {
+              title: "Airbag",
+              artists: ["Radiohead"],
+              album: "OK Computer",
+              durationMs: 259_000,
+              artworkUrl: null,
+            },
+          },
+        },
+      ],
+      star: [],
+    });
+  });
+
+  test("two Tracks of one song leaving keep one favorite, at the earlier star", () => {
+    const kept = keptStars({
+      leaving: [
+        { trackId: 1, recordingKey: "lucky", addedAt: 90, song: song("Lucky") },
+        { trackId: 2, recordingKey: "lucky", addedAt: 30, song: song("Lucky") },
+      ],
+      staying: [],
+    });
+
+    assert.deepEqual(
+      kept.withoutFile.map(({ id, addedAt, trackIds }) => ({ id, addedAt, trackIds })),
+      [{ id: "lucky", addedAt: 30, trackIds: [1, 2] }],
+    );
+  });
+
+  test("a song another Track of the Library still is keeps its star there", () => {
+    const leaving = [{ trackId: 1, recordingKey: "lucky", addedAt: 40, song: song("Lucky") }];
+
+    assert.deepEqual(
+      keptStars({ leaving, staying: [{ trackId: 7, recordingKey: "lucky", starred: false }] }),
+      { withoutFile: [], star: [{ trackId: 7, addedAt: 40 }] },
+    );
+    // Starred already: it stands for the song.
+    assert.deepEqual(
+      keptStars({ leaving, staying: [{ trackId: 7, recordingKey: "lucky", starred: true }] }),
+      { withoutFile: [], star: [] },
+    );
+  });
+
+  test("a Track without a recording key is kept under its video, or not at all without one", () => {
+    const kept = keptStars({
+      leaving: [
+        { trackId: 1, recordingKey: null, addedAt: 40, song: song("Lucky", "lucky-video") },
+        { trackId: 2, recordingKey: null, addedAt: 50, song: song("Airbag") },
+      ],
+      staying: [],
+    });
+
+    assert.deepEqual(
+      kept.withoutFile.map(({ id }) => id),
+      ["yt:lucky-video"],
+    );
   });
 });
 

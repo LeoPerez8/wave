@@ -1303,7 +1303,8 @@ export function* planSongsSteps(db: LibraryDatabase, now: number): Generator<voi
 /**
  * Tracks [leaving] their recording keys while the Library is joined with an
  * account (Core's `songsLeaving`): a song no Track keeps leaves the account,
- * its star with it, as tombstones the next push sends. [removed] Tracks
+ * as a tombstone the next push sends; a retagged Track's star leaves its old
+ * key, and a removed one's stays (`keepStars` keeps it). [removed] Tracks
  * leave the Library, with the playlist entries still holding them (kept
  * ones, `keepPlaylistEntries`, hold none by then), except those of another
  * account's collaborative playlist, which stay; retagged ones keep
@@ -1384,6 +1385,7 @@ export const leaveKeys = (
       .all(),
   );
   const removal = songsLeaving({
+    removed,
     leaving: leaving.map((track) => ({
       recordingKey: track.recordingKey,
       star: stars.get(track.trackId) ?? null,
