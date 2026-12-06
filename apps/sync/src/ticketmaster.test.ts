@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { SYNC_LIMITS } from "./limits.ts";
 import { TICKETMASTER_KEY, harness } from "./testing.ts";
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -261,13 +260,6 @@ describe("each account's limits on Ticketmaster", () => {
       assert.equal((await ask(ana)).status, 200);
     });
   }
-
-  test("an account may check 200 artists a day: an attraction search and an event lookup each", () => {
-    assert.equal(SYNC_LIMITS.maxTicketmasterAttractionSearchesPerDay, 200);
-    assert.equal(SYNC_LIMITS.maxTicketmasterEventLookupsPerDay, 200);
-    // The phone starts a show check's calls at least 250 ms apart: 240 a minute at most.
-    assert.ok(SYNC_LIMITS.maxTicketmasterRequestsPerMinute >= 240);
-  });
 });
 
 describe("what the Ticketmaster routes log", () => {

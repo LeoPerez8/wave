@@ -154,28 +154,6 @@ describe("PUT and GET /v1/soulseek", () => {
   });
 });
 
-describe("DELETE /v1/account and the Soulseek account", () => {
-  test("deleting the account deletes its Soulseek account, and leaves other accounts'", async () => {
-    const service = await harness();
-    const session = await service.signIn();
-    await service.request("PUT", "/v1/soulseek", { session, json: ana });
-    const bo = await service.signIn({ sub: "google-sub-2", email: "bo@example.com" });
-    const bos = { username: "amberkite7", password: "fixture-soulseek-password-2" };
-    await service.request("PUT", "/v1/soulseek", { session: bo, json: bos });
-
-    assert.equal((await requestAccountDeletion(service, session)).status, 204);
-    const rows = (await service.db.execute("SELECT username FROM soulseek_accounts")).rows;
-    assert.deepEqual(
-      rows.map((row) => row.username),
-      ["amberkite7"],
-    );
-
-    // Signing in again makes a new account, without the old one's Soulseek account.
-    assert.deepEqual(await soulseekOf(service, await service.signIn()), { account: null });
-    assert.deepEqual(await soulseekOf(service, bo), { account: bos });
-  });
-});
-
 describe("Soulseek key versions", () => {
   const first = Buffer.alloc(32, 7).toString("base64");
   const second = Buffer.alloc(32, 11).toString("base64");

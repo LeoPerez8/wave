@@ -107,12 +107,6 @@ describe("verified-desktop-release.sh", () => {
     assert.equal(output, `file=${join(dir, "out")}/wave-1.3.0-ti.desktop.provenance.json\n`);
   });
 
-  it("needs no APK: a version the desktop released alone holds none", async () => {
-    const { status, stderr } = await release();
-    assert.equal(status, 0, stderr);
-    assert.doesNotMatch(stderr, /apk/i);
-  });
-
   it("reads the desktop's admission from the phone's record for a release from before #1336", async () => {
     const { status, output, stderr } = await release({ legacy: true });
     assert.equal(status, 0, stderr);

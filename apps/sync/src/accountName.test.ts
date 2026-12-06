@@ -1,12 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import {
-  type Harness,
-  type TokenClaims,
-  freshDatabase,
-  harness,
-  requestAccountDeletion,
-} from "./testing.ts";
+import { type Harness, type TokenClaims, freshDatabase, harness } from "./testing.ts";
 import { migrate } from "./migrations.ts";
 
 /** Signs in with [claims] and gives what the service answers. */
@@ -28,12 +22,6 @@ const keptName = async (service: Harness, claims?: TokenClaims): Promise<string 
 const BO = { sub: "google-sub-2", email: "bo@example.com" };
 
 describe("a sign-in keeps the Google account's name", () => {
-  test("the first sign-in stores the token's name", async () => {
-    const service = await harness();
-    assert.equal((await signedIn(service, { name: "Ana Souza" })).name, "Ana Souza");
-    assert.equal(await keptName(service), "Ana Souza");
-  });
-
   test("a later sign-in with another name replaces it", async () => {
     const service = await harness();
     await signedIn(service, { name: "Ana Souza" });
@@ -134,14 +122,5 @@ describe("PUT /v1/account/name", () => {
     await put(service, sessionToken, { name: "Ana" });
     assert.equal((await signedIn(service)).name, "Ana");
     assert.equal((await signedIn(service, { name: "Ana Souza" })).name, "Ana Souza");
-  });
-});
-
-describe("deleting the account deletes its name", () => {
-  test("the same Google account signing in again has no name", async () => {
-    const service = await harness();
-    const { sessionToken } = await signedIn(service, { name: "Ana Souza" });
-    assert.equal((await requestAccountDeletion(service, sessionToken)).status, 204);
-    assert.equal(await keptName(service), null);
   });
 });

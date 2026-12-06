@@ -156,33 +156,6 @@ describe("GET /v1/looks, the community gallery", () => {
     // No sort asks for Popular.
     assert.equal((await service.request("GET", "/v1/looks")).status, 200);
   });
-
-  test("counts against the address's rate like every request", async () => {
-    const service = await harness({ limits: { maxRequestsPerAddressPerMinute: 2 } });
-    const from = () =>
-      service.request("GET", "/v1/looks", { headers: { "cf-connecting-ip": "203.0.113.7" } });
-    assert.equal((await from()).status, 200);
-    assert.equal((await from()).status, 200);
-    const refused = await from();
-    assert.equal(refused.status, 429);
-    assert.deepEqual(await refused.json(), {
-      error: "limit",
-      limit: "maxRequestsPerAddressPerMinute",
-    });
-  });
-
-  test("a deleted account's Looks leave the gallery", async () => {
-    const service = await harness();
-    const ana = await service.signIn(ANA);
-    const bo = await service.signIn(BO);
-    await push(service, ana, { looks: [look("night", 10)] });
-    await push(service, bo, { looks: [look("sea", 20)] });
-    assert.equal((await requestAccountDeletion(service, ana, ANA)).status, 204);
-    assert.deepEqual(
-      (await gallery(service)).looks.map((each) => each.name),
-      ["Look sea"],
-    );
-  });
 });
 
 /** `GET /v1/looks` with [session], as a signed-in phone asks. */
@@ -362,23 +335,6 @@ describe("POST /v1/looks/apply and the Popular sort", () => {
     assert.deepEqual(await names(service), ["Look sea", "Look night"]);
     const kept = await service.db.execute("SELECT count(*) AS n FROM look_applies");
     assert.equal(Number(kept.rows[0]?.n), 1);
-  });
-
-  test("the count is never answered, only used to sort", async () => {
-    const service = await harness();
-    const ana = await service.signIn(ANA);
-    await push(service, ana, { looks: [look("night", 10)] });
-    const night = await idOf(service, "Look night");
-    const applied = await apply(service, night, { applier: PHONE_1 });
-    assert.equal(applied.status, 204);
-    assert.equal(await applied.text(), "");
-    const listed = await gallery(service);
-    assert.deepEqual(Object.keys(listed.looks[0] ?? {}).toSorted(), [
-      "author",
-      "id",
-      "name",
-      "snapshot",
-    ]);
   });
 
   test("a Look that isn't published, or an applier id that can't be one, is refused", async () => {

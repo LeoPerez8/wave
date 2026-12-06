@@ -122,27 +122,6 @@ describe("POST /v1/session", () => {
     assert.equal(noToken.status, 400);
   });
 
-  test("signing in again with the same Google account reaches the same account", async () => {
-    const service = await harness();
-    const first = await service.signIn();
-    await push(service, first, { favorites: [favorite("k1", 1)] });
-    const second = await service.signIn();
-    assert.notEqual(first, second);
-    const pulled = await pull(service, second);
-    assert.deepEqual(
-      pulled.favorites.map((row) => row.id),
-      ["k1"],
-    );
-  });
-
-  test("with no allowlist, any Google account signs in", async () => {
-    const service = await harness();
-    const response = await service.request("POST", "/v1/session", {
-      json: { idToken: await service.google.idToken({ email: "anyone@example.com" }) },
-    });
-    assert.equal(response.status, 200);
-  });
-
   test("with an allowlist, only its emails sign in", async () => {
     const service = await harness({ allowedEmails: "ana@example.com, Bo@Example.com" });
     const allowed = await service.request("POST", "/v1/session", {

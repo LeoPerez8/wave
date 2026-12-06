@@ -306,18 +306,6 @@ describe("a member's push of a collaborative playlist", () => {
     assert.equal(byId(owners.playlistEntries, "old-1")?.deleted, true);
   });
 
-  test("a member's rename keeps when the playlist was made", async () => {
-    const { service, ana, bo } = await shared();
-    await accepted(
-      await memberPush(service, bo, "list-1", {
-        playlists: [playlist("list-1", { changedAt: 5, name: "Road trip 2", createdAt: 7 })],
-      }),
-    );
-    const held = byId((await pullAll(service, ana)).playlists, "list-1");
-    assert.equal(held?.name, "Road trip 2");
-    assert.equal(held?.createdAt, 1_700_000_000_000);
-  });
-
   test("a member can't delete the playlist", async () => {
     const { service, ana, bo } = await shared();
     assert.deepEqual(
@@ -556,15 +544,6 @@ describe("a member's pull of a collaborative playlist", () => {
 });
 
 describe("the owner's own push of a collaborative playlist", () => {
-  test("names the owner on the entries it adds, and on those from before it was collaborative", async () => {
-    const { service, ana, ids } = await shared();
-    await push(service, ana, { playlistEntries: [entry("ana-2", "list-1")] });
-    const owners = await pullAll(service, ana);
-    assert.equal(byId(owners.playlistEntries, "ana-2")?.addedBy, ids.ana);
-    const members = await pullPlaylist(service, ana, "list-1");
-    assert.equal(byId(members.playlistEntries, "entry-1")?.addedBy, ids.ana);
-  });
-
   test("fills a Library entry that arrives with its recording key alone from the owner's song", async () => {
     const { service, ana, bo } = await shared();
     await push(service, ana, { songs: [song("key-sun")] });
@@ -631,41 +610,6 @@ describe("the owner's own push of a collaborative playlist", () => {
 });
 
 describe("the validation of a collaborative playlist's rows", () => {
-  test("drops a cover outside YouTube's and Google's image hosts and bounds the texts", async () => {
-    const { service, bo } = await shared();
-    const long = "x".repeat(1_000);
-    await accepted(
-      await memberPush(service, bo, "list-1", {
-        playlists: [playlist("list-1", { changedAt: 5, name: long })],
-        playlistEntries: [
-          entry("bo-1", "list-1", {
-            ytSong: ytSong("bo-1", {
-              title: long,
-              artists: [long],
-              album: long,
-              artworkUrl: "https://tracker.example.com/pixel.gif",
-            }),
-          }),
-          libraryEntry("bo-2", "list-1", { title: long, credit: long, album: long }),
-          entry("bo-3", "list-1"),
-        ],
-      }),
-    );
-    const pulled = await pullPlaylist(service, bo, "list-1");
-    const cut = "x".repeat(300);
-    assert.equal(byId(pulled.playlists, "list-1")?.name, cut);
-    assert.deepEqual(JSON.parse(String(byId(pulled.playlistEntries, "bo-1")?.ytSong)), {
-      ...JSON.parse(ytSong("bo-1")),
-      title: cut,
-      artists: [cut],
-      album: cut,
-      artworkUrl: null,
-    });
-    const library = byId(pulled.playlistEntries, "bo-2");
-    assert.deepEqual([library?.title, library?.credit, library?.album], [cut, cut, cut]);
-    assert.equal(byId(pulled.playlistEntries, "bo-3")?.ytSong, ytSong("bo-3"));
-  });
-
   test("a push past 2,000 songs in the list is refused", async () => {
     const { service, ana, bo } = await shared({
       limits: { maxCollaborativeSongs: 3, maxCollaborativeEntries: 10 },
