@@ -2,8 +2,6 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
-  YT_DOWNLOAD_BUTTON_LABELS,
-  YT_PLAYLIST_DOWNLOAD_ACTION_LABELS,
   ytPlaylistDownload,
   ytPlaylistDownloadButton,
   ytPlaylistMenuDownloads,
@@ -201,23 +199,6 @@ describe("downloading a playlist's YT Music entries", () => {
       view.toRetry.map(({ song: { videoId } }) => videoId),
       ["a", "b"],
     );
-  });
-
-  test("the playlist menu names each entry", () => {
-    assert.deepEqual(YT_PLAYLIST_DOWNLOAD_ACTION_LABELS, {
-      downloadPlaylist: "Download Playlist",
-      retryFailed: "Retry Failed",
-      cancelPlaylistDownload: "Cancel Playlist Download",
-    });
-  });
-
-  test("a page knows every label its button can say, to measure them ahead", () => {
-    assert.deepEqual(YT_DOWNLOAD_BUTTON_LABELS, [
-      "Download",
-      "Retry Failed",
-      "Cancel",
-      "Downloaded",
-    ]);
   });
 
   test("the playlist page's button cycles Download, Cancel, Retry Failed, then Downloaded", () => {

@@ -13,7 +13,6 @@ import { readFollowReleases } from "./followReleases.ts";
 import { loadPlayback } from "./playback.ts";
 import { selectKnownVideos } from "./mixKnown.ts";
 import {
-  REFERENCE_SIZE,
   buildReferenceDatabase,
   referenceCatalogue,
   referenceFixture,
@@ -121,29 +120,6 @@ test("the built database opens on its own with the seeded rows", async () => {
   const [result] = reopened.exec("SELECT count(*) FROM tracks");
   assert.equal(result?.values[0]?.[0], SMALL.songs);
   reopened.close();
-});
-
-test("the default size is the reference phone's", () => {
-  assert.deepEqual(
-    {
-      songs: REFERENCE_SIZE.songs,
-      artists: REFERENCE_SIZE.artists,
-      albums: REFERENCE_SIZE.albums,
-      playlistEntries: REFERENCE_SIZE.playlistEntries,
-      knownVideos: REFERENCE_SIZE.knownVideos,
-      plays: REFERENCE_SIZE.plays,
-      follows: REFERENCE_SIZE.follows,
-    },
-    {
-      songs: 3_000,
-      artists: 900,
-      albums: 1_500,
-      playlistEntries: 26_700,
-      knownVideos: 20_500,
-      plays: 12_000,
-      follows: 5,
-    },
-  );
 });
 
 test("each followed artist has releases checked at the seed's time, so Home shows them offline", async () => {

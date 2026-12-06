@@ -1,4 +1,3 @@
-// ci: heavy (its scan banner test alone takes minutes: scripts/ci/run-tests.ts gives it a CI shard of its own)
 import assert from "node:assert/strict";
 import { join, resolve } from "node:path";
 import { existsSync } from "node:fs";
@@ -34,9 +33,12 @@ import {
   TASTE_SOURCES,
 } from "./performancePolicy.ts";
 
+// The real sources are audited once per process (auditSources keeps one program per sources
+// map), and a planted file is audited on its own against the real sources it imports.
 const sources = mobileSources(join(import.meta.dirname, ".."));
-const scan = (files: Record<string, string>) =>
+const scan = (files: Record<string, string>, only?: string[]) =>
   auditSources(files, {
+    only,
     librarySeeds: LIBRARY_SEEDS,
     networkSeeds: NETWORK_SEEDS,
     roots: Object.keys(files).filter(
@@ -147,9 +149,10 @@ test("detail screens and Now Playing reach network only through reviewed opening
 
 test("new Library followers and network asks in a tab's detail route are rejected using the real APIs", () => {
   const owner = "app/(tabs)/songs/artist/[id].tsx";
-  const changed = scan({
-    ...sources,
-    [owner]: `
+  const changed = scan(
+    {
+      ...sources,
+      [owner]: `
   import { libraryFinder } from '@wave/core';
   import { libraryListQueries as queries } from '@/library/hooks';
   import { LibraryStore } from '@/library/LibraryStore';
@@ -172,7 +175,9 @@ test("new Library followers and network asks in a tab's detail route are rejecte
     fetch('https://lrclib.net/api/get');
     return null;
   }`,
-  });
+    },
+    [owner],
+  );
   assert.deepEqual(changed.network.map((use) => `${use.owner} -> ${use.capability}`).toSorted(), [
     `${owner}#Screen -> global#fetch`,
     `${owner}#Screen -> ytmusic/YtMusic.ts#artist`,
@@ -216,9 +221,10 @@ test("bounded taste sources retain exact deferred owners without whole-source ex
 
 test("encapsulated playlist recommendation inputs are guarded on opening paths", () => {
   const path = "app/(tabs)/songs/playlist/[id].tsx";
-  const changed = scan({
-    ...sources,
-    [path]: `
+  const changed = scan(
+    {
+      ...sources,
+      [path]: `
     import { playlistRecommendationInput } from '@/library/playlistRecommendationSource';
     import { LibraryStore } from '@/library/LibraryStore';
     export default function Screen() {
@@ -226,7 +232,9 @@ test("encapsulated playlist recommendation inputs are guarded on opening paths",
       LibraryStore.use(store => store.playlistRecommendationInput(7));
       return null;
     }`,
-  });
+    },
+    [path],
+  );
   assert.deepEqual(
     changed.library
       .filter((use) => use.owner === `${path}#Screen`)
@@ -239,28 +247,34 @@ test("encapsulated playlist recommendation inputs are guarded on opening paths",
   );
 });
 
-const scanProgress = (files: Record<string, string>) =>
+const scanProgress = (files: Record<string, string>, only?: string[]) =>
   auditSources(files, {
     librarySeeds: ["library/hooks.ts#useScanProgress"],
     networkSeeds: [],
     roots: [],
+    only,
   });
 
 test("only the scan banner follows scan progress; everything else reads its status (#722)", () => {
-  const followers = (files: Record<string, string>) =>
-    scanProgress(files).library.map((use) => use.owner);
-  assert.deepEqual(scanProgress(sources).missingSeeds, []);
-  assert.deepEqual(followers(sources), ["components/ScanProgressBanner.tsx#ScanProgressBanner"]);
+  const real = scanProgress(sources);
+  assert.deepEqual(real.missingSeeds, []);
+  assert.deepEqual(
+    real.library.map((use) => use.owner),
+    ["components/ScanProgressBanner.tsx#ScanProgressBanner"],
+  );
 
   const path = "library/ScanCount.tsx";
-  const added = followers({
-    ...sources,
-    [path]: `
+  const added = scanProgress(
+    {
+      ...sources,
+      [path]: `
     import { useScanProgress } from './hooks';
     export function ScanCount() {
       return useScanProgress().status;
     }`,
-  });
+    },
+    [path],
+  ).library.map((use) => use.owner);
   assert.ok(added.includes(`${path}#ScanCount`), "a new follower of the progress is caught");
 
   // The store itself is subscribed only by the hooks that select from it.

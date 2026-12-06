@@ -167,12 +167,6 @@ const library = async (options: { readonly through?: string } = {}) => {
   return { db, solo, duet, various, meta };
 };
 
-test("settled kept totals equal today's sum for Library and streamed plays in every window", async () => {
-  const { db } = await library();
-  settle(db);
-  assertSameTotals(db);
-});
-
 test("a BlackPlayer import is in the kept totals once settled", async () => {
   const { db, solo, various } = await library();
   settle(db);

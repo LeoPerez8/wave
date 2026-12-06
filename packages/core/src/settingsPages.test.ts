@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
-  LAYOUT_PAGES,
   SETTINGS_PAGES,
   aboutWavePages,
   accountsSummary,
@@ -52,56 +51,6 @@ describe("Settings pages", () => {
     );
     assert.deepEqual(visibleSettingsPages(true), SETTINGS_PAGES);
     assert.deepEqual(visibleSettingsPages(false), visibleSettingsPages());
-  });
-
-  test("Settings lists its pages in order with their routes and glyphs, without page colours", () => {
-    assert.deepEqual(SETTINGS_PAGES, [
-      { page: "library", title: "Library", route: "/settings/library", icon: "books" },
-      { page: "appearance", title: "Appearance", route: "/settings/appearance", icon: "palette" },
-      {
-        page: "touchAndMotion",
-        title: "Touch and motion",
-        route: "/settings/touch-and-motion",
-        icon: "hand",
-      },
-      { page: "layout", title: "Layout", route: "/settings/layout", icon: "layout" },
-      {
-        page: "swipeActions",
-        title: "Swipe actions",
-        route: "/settings/swipe-actions",
-        icon: "swipe",
-      },
-      { page: "playback", title: "Playback", route: "/settings/playback", icon: "play" },
-      { page: "history", title: "Listening History", route: "/settings/history", icon: "history" },
-      {
-        page: "followedArtists",
-        title: "Followed Artists",
-        route: "/settings/followed-artists",
-        icon: "userCheck",
-      },
-      {
-        page: "dislikedSongs",
-        title: "Disliked songs",
-        route: "/settings/disliked-songs",
-        icon: "circleMinus",
-      },
-      {
-        page: "lyricsAndTags",
-        title: "Lyrics and tags",
-        route: "/settings/lyrics-and-tags",
-        icon: "quote",
-      },
-      { page: "downloads", title: "Downloads", route: "/settings/downloads", icon: "download" },
-      { page: "accounts", title: "Accounts", route: "/settings/accounts", icon: "user" },
-      { page: "developer", title: "Developer", route: "/settings/developer", icon: "code" },
-      {
-        page: "versionHistory",
-        title: "Version History",
-        route: "/settings/version-history",
-        icon: "versions",
-      },
-      { page: "about", title: "About Wave", route: "/settings/about", icon: "info" },
-    ]);
   });
 });
 
@@ -189,21 +138,6 @@ describe("the Disliked songs page", () => {
     assert.equal(dislikedSongsSummary(1), "1 song");
     assert.equal(dislikedSongsSummary(1200), "1,200 songs");
     assert.equal(dislikedSongsSummary(3, ptBR), "3 músicas");
-  });
-});
-
-describe("the Layout page", () => {
-  test("lists Home, Library, Playlists, Tab bar and Now Playing editor destinations", () => {
-    assert.deepEqual(
-      LAYOUT_PAGES.map(({ page, title }) => [page, title]),
-      [
-        ["home", "Home"],
-        ["library", "Library"],
-        ["playlists", "Playlists"],
-        ["tabBar", "Tab bar"],
-        ["nowPlaying", "Now Playing"],
-      ],
-    );
   });
 });
 

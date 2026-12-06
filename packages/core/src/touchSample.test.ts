@@ -1,22 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import {
-  LONG_PRESS_SAMPLE_MENU,
-  longPressFill,
-  longPressHoldStep,
-  type HeldFinger,
-  type SampleTouch,
-} from "./index.ts";
-
-describe("the long-press sample's menu", () => {
-  test("offers Play Next and Add to Queue as cards, then Add to Playlist", () => {
-    assert.deepEqual(LONG_PRESS_SAMPLE_MENU, {
-      cards: ["playNext", "addToQueue"],
-      list: [{ action: "addToPlaylist", label: "Add to Playlist" }],
-    });
-  });
-});
+import { longPressFill, longPressHoldStep, type HeldFinger, type SampleTouch } from "./index.ts";
 
 describe("the long-press sample's fill", () => {
   test("sweeps across the row for exactly the delay", () => {

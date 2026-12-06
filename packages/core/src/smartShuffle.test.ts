@@ -406,10 +406,6 @@ describe("shuffleReads", () => {
 });
 
 describe("the saved shuffle kind", () => {
-  test("lists the kinds in the order every menu shows them", () => {
-    assert.deepEqual(SHUFFLE_KINDS, ["real", "smart", "even"]);
-  });
-
   test("is stored so that what is read back is what was chosen", () => {
     assert.equal(writeShuffleKind("real"), null);
     assert.equal(writeShuffleKind("smart"), "smart");

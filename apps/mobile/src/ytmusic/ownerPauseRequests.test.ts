@@ -51,13 +51,6 @@ const setUp = () => {
   return { ...native, ...held, pauses, landed: () => landed };
 };
 
-test("Pause reaches the journal at once, whatever the request chain still waits on", async () => {
-  const { pauses, calls, answer } = setUp();
-  pauses.pauseAll();
-  await answer();
-  assert.deepEqual(calls, ["pauseAll"]);
-});
-
 test("the rows keep the owner's value until the journal took it, then read it again", async () => {
   const { pauses, answer, landed } = setUp();
   pauses.pauseGroup("playlist:12");

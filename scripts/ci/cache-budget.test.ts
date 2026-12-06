@@ -254,7 +254,7 @@ describe("the workflows' caches", () => {
   });
 
   // A call whose save is false restores the store, so one after the install would restore it again.
-  it("save the desktop's pnpm store on Windows alone, with no second restore on Linux", () => {
+  it("save the desktop's pnpm store from Windows' Desktop job alone, with no second restore on Linux", () => {
     const [saver, ...others] = steps.filter(
       ({ file, step }) =>
         file === "workflows/desktop.yml" &&
@@ -262,6 +262,6 @@ describe("the workflows' caches", () => {
         /\n\s*save: /.test(step),
     );
     assert.equal(others.length, 0);
-    assert.match(saver!.step, /\n\s*if: runner\.os == 'Windows'\n/);
+    assert.match(saver!.step, /\n\s*if: runner\.os == 'Windows' && matrix\.part == 'app'\n/);
   });
 });

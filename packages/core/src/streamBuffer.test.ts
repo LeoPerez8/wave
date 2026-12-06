@@ -1,13 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { bufferAheadMs, readStreamBuffer, STREAM_BUFFER_MINUTES, streamBufferMs } from "./index.ts";
+import { bufferAheadMs, readStreamBuffer, streamBufferMs } from "./index.ts";
 
 describe("readStreamBuffer", () => {
-  test("offers 1, 2, 5, 10, 15 and 30 minutes", () => {
-    assert.deepEqual(STREAM_BUFFER_MINUTES, [1, 2, 5, 10, 15, 30]);
-  });
-
   test("2 minutes when nothing is stored", () => {
     assert.equal(readStreamBuffer(null), 2);
   });

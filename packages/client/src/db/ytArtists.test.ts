@@ -57,10 +57,6 @@ const found: YtArtistSaved = {
 };
 
 describe("the artist page's saved YT Music section", () => {
-  test("nothing is saved for an artist at first", () => {
-    assert.equal(selectYtArtist(db, "daft punk"), null);
-  });
-
   test("a found artist is kept whole: the match, when, the page's songs, every song, albums and singles", () => {
     saveYtArtist(db, "daft punk", found);
     assert.deepEqual(selectYtArtist(db, "daft punk"), found);

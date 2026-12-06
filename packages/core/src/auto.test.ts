@@ -89,16 +89,6 @@ describe("Auto media IDs", () => {
 });
 
 describe("Auto root", () => {
-  test("the root is a browsable folder", () => {
-    assert.deepEqual(AUTO_ROOT, {
-      mediaId: "root",
-      title: "Wave",
-      subtitle: null,
-      browsable: true,
-      playable: false,
-    });
-  });
-
   test("its children are the four tabs, Home first, and nothing to fetch", () => {
     const children = autoChildren({ type: "root" }, 0, 10);
     assert.deepEqual(

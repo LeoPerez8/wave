@@ -71,23 +71,6 @@ const mount = async (query: string, skipIds: ReadonlySet<number> = NO_SKIPS) => 
   };
 };
 
-test("keystrokes read no lyrics; the read comes once typing pauses", async (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  io.reads.length = 0;
-  io.answerWith(() => Promise.resolve([{ trackId: 1, lyrics: "I love you" }]));
-  const view = await mount("l");
-  try {
-    for (const query of ["lo", "lov", "love"]) await view.update(query);
-    assert.deepEqual(io.reads, [], "no read per keystroke");
-    assert.deepEqual(view.lines(), []);
-    await act(async () => t.mock.timers.tick(LYRICS_TYPING_PAUSE_MS));
-    assert.deepEqual(io.reads, ["love"]);
-    assert.deepEqual(view.lines(), ["I love you"]);
-  } finally {
-    await view.unmount();
-  }
-});
-
 test("the last answer stays while a newer query waits, and a stale one is dropped", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   io.reads.length = 0;

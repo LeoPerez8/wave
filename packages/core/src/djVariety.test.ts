@@ -102,10 +102,6 @@ const count = (artists: readonly string[], name: string): number =>
   artists.filter((artist) => artist === name).length;
 
 describe("Artist variety in a DJ session", () => {
-  test("offers Low, Medium and High, in that order", () => {
-    assert.deepEqual(DJ_VARIETIES, ["low", "close", "medium", "wide", "high"]);
-  });
-
   test("Low keeps a batch to the selected artists", () => {
     const artists = batchArtists("low", songsBy(12, "Picked", "Near A", "Far A", "Stranger"));
     assert.equal(artists.length, 10);

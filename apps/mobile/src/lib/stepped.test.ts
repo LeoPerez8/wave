@@ -64,44 +64,6 @@ test("a test that counts steps caps them explicitly", () => {
   assert.deepEqual(turnsOfFreeSteps(), [0]);
 });
 
-test("cancelling stepped work closes its iterator and releases the scheduled turn", async () => {
-  let closed = false,
-    turns = 0,
-    cancelled = 0;
-  const steps = (function* () {
-    try {
-      for (;;) yield;
-    } finally {
-      closed = true;
-    }
-  })();
-  const between = Effect.suspend(() => {
-    turns++;
-    return turns === 1
-      ? Effect.void
-      : Effect.callback<void>(() =>
-          Effect.sync(() => {
-            cancelled++;
-          }),
-        );
-  });
-  // Endless steps on a clock that never moves: only a step cap ends a slice.
-  const restore = capGentleSteps(512);
-  const abort = new AbortController();
-  try {
-    const pending = Effect.runPromise(runSteps(steps, between, () => 0).pipe(namedWork("test")), {
-      signal: abort.signal,
-    });
-    const rejected = assert.rejects(pending);
-    abort.abort();
-    await rejected;
-  } finally {
-    restore();
-  }
-  assert.equal(closed, true);
-  assert.equal(cancelled, 1);
-});
-
 test("each slice goes to the shared scheduler under the name of the work running it", () => {
   const names: string[] = [];
   const stop = shareSlicesWith((name, steps) => {

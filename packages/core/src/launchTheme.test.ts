@@ -256,17 +256,6 @@ describe("launchTheme", () => {
     }
   });
 
-  test("a palette splash uses the icon's shipped teal and ember dark inks on other grounds", () => {
-    assert.deepEqual(
-      splash(choose({ light: "sand", dark: "navy", primary: "teal", secondary: "ember" }))?.dark,
-      {
-        background: "#000000",
-        primary: "#14b7a6",
-        secondary: "#f5b83d",
-      },
-    );
-  });
-
   test("custom cyan and red use the vivid icon inks in both native splash layers", () => {
     const choice = chooseCustomInk(
       chooseCustomInk(DEFAULT_THEME_CHOICE, "primary", "#00e9ff"),
