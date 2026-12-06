@@ -348,21 +348,82 @@ test("publishing and unpublishing a Look changes only its published, and tells t
   ]);
 });
 
-test("the note before the first publish shows once", async () => {
-  const { looks, Storage } = await loadLooks(TUNED);
+test("Publish shows the sheet every time, and the note an older Wave remembered goes", async () => {
+  const { looks, Storage } = await loadLooks({ ...TUNED, "looks.publishNoticeSeen": "seen" });
+  assert.equal(Storage.getItemSync("looks.publishNoticeSeen"), null);
   const night = looks.saveLook("Night");
-  const offer = (signedIn: boolean) => looks.publishOffer(night.id, signedIn).kind;
-  assert.equal(offer(false), "signIn");
-  assert.equal(offer(true), "notice");
-  looks.publishNoticeSeen();
-  assert.equal(offer(true), "publish");
+  const offer = (signedIn: boolean) => looks.publishOffer(night.id, signedIn);
+  assert.equal(offer(false).kind, "signIn");
+  const sheet = offer(true);
+  assert.equal(sheet.kind === "sheet" && sheet.line, "0 of 20 published");
+  looks.setLookPublished(night.id, true);
+  assert.equal(offer(true).kind, "unpublish");
+});
 
-  const other = await loadLooks({
-    ...TUNED,
-    looks: Storage.getItemSync("looks") ?? "",
-    "looks.publishNoticeSeen": Storage.getItemSync("looks.publishNoticeSeen") ?? "",
+test("renaming a Look keeps its options and tells the Wave account", async () => {
+  const { looks, onLookChange } = await loadLooks(TUNED);
+  const night = looks.saveLook("Night");
+  looks.setLookPublished(night.id, true);
+  const told: [string, boolean][] = [];
+  onLookChange((id, deleted) => told.push([id, deleted]));
+  looks.renameLook(night.id, "Midnight");
+  const renamed = looks.syncedLooks.look(night.id);
+  assert.equal(renamed?.name, "Midnight");
+  assert.equal(renamed?.snapshot, night.snapshot);
+  assert.equal(renamed?.published, true);
+  assert.deepEqual(told, [[night.id, false]]);
+});
+
+test("Undo after Delete puts the Look back where it was, published and applied as it was", async () => {
+  const { looks, onLookChange } = await loadLooks(TUNED);
+  const night = looks.saveLook("Night");
+  const mist = looks.saveLook("Mist");
+  looks.setLookPublished(night.id, true);
+  const told: [string, boolean][] = [];
+  onLookChange((id, deleted) => told.push([id, deleted]));
+  const nightGone = looks.deleteLook(night.id);
+  assert.ok(nightGone !== null);
+  looks.restoreLook(nightGone);
+  const { id: _, ...kept } = nightGone.look;
+  assert.equal(kept.published, true);
+  assert.deepEqual(looks.syncedLooks.look(night.id), kept);
+  // Mist, the applied Look, comes back applied.
+  assert.equal(checkedLookId(looks), mist.id);
+  const mistGone = looks.deleteLook(mist.id);
+  assert.ok(mistGone !== null);
+  assert.equal(checkedLookId(looks), null);
+  looks.restoreLook(mistGone);
+  assert.equal(checkedLookId(looks), mist.id);
+  assert.deepEqual(told, [
+    [night.id, true],
+    [night.id, false],
+    [mist.id, true],
+    [mist.id, false],
+  ]);
+  assert.equal(looks.deleteLook("gone"), null);
+});
+
+test("Save to My Looks keeps an unpublished copy of a community Look, applied nowhere", async () => {
+  const { looks } = await loadLooks(TUNED);
+  const peach = {
+    id: "community:g1",
+    name: "Peach",
+    snapshot: '{"appearance":"light"}',
+    published: false,
+    updatedAt: 0,
+  };
+  const copy = looks.saveLookCopy(peach);
+  assert.notEqual(copy.id, peach.id);
+  assert.deepEqual(looks.syncedLooks.look(copy.id), {
+    name: "Peach",
+    snapshot: peach.snapshot,
+    published: false,
+    updatedAt: copy.updatedAt,
   });
-  assert.equal(other.looks.publishOffer(night.id, true).kind, "publish");
+  assert.deepEqual(
+    looks.lookMenu(copy.id, true)?.entries.map((entry) => entry.action),
+    ["apply", "update", "rename", "publish", "delete"],
+  );
 });
 
 test("a publish the account refuses past its limit is undone here, and says so", async () => {

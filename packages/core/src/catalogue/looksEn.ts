@@ -56,17 +56,28 @@ export const looksEn = {
   notSaved: "Not saved",
   /** The Current card, as TalkBack reads it. */
   currentLook: "Current Appearance, not saved",
-  deleted: (name: string) => `Deleted ${name}`,
+  deleted: (name: string) => `${name} deleted`,
   /** Publishing (#1791). */
   publish: "Publish",
   unpublish: "Unpublish",
-  publishTitle: "Publish Look",
   publishNotice:
     "Anyone using Wave can find and apply this Look in Community Looks. It shows your Google name and photo.",
   published: (name: string) => `Published ${name}`,
   unpublished: (name: string) => `Unpublished ${name}`,
-  publishLimitTitle: "Too many published Looks",
   publishLimit: (max: number) => `You can have ${max} published Looks. Unpublish one first.`,
+  /** The Publish sheet (#1838): its heading, and how many of the account's Looks are published. */
+  publishLook: (name: string) => `Publish ${name}`,
+  publishedCount: (count: number, max: number) => `${count} of ${max} published`,
+  /** A Look's menu (#1838). */
+  updateWithCurrent: "Update with Current Appearance",
+  rename: "Rename",
+  renameTitle: "Rename Look",
+  renamed: (name: string) => `Renamed ${name}`,
+  undo: "Undo",
+  /** A community Look's menu. */
+  byAuthor: (author: string) => `by ${author}`,
+  saveCopy: "Save to My Looks",
+  savedCopy: (name: string) => `${name} saved to your Looks`,
   /** The service refused a publish: another phone published the last one first. */
   publishRefused: (max: number) => `Not published: you already have ${max} published Looks.`,
   /** The gallery. */

@@ -3,6 +3,7 @@ import {
   communityLookId,
   lookChangedNotice,
   lookIconSwitch,
+  lookCopy,
   lookPublishOffer,
   lookSaveOffer,
   publishedLooks,
@@ -12,6 +13,8 @@ import {
   readLookRows,
   readLookSnapshot,
   readThemeChoice,
+  renamedLooks,
+  restoredLooks,
   suggestedLookName,
   updatedLook,
   writeLookRows,
@@ -24,7 +27,9 @@ import {
   type LookSnapshot,
   type StoredAppearance,
   type SyncLook,
+  type YourLookMenu,
   type YourLooksRow,
+  yourLookMenu,
   yourLooksRow,
 } from "@wave/core";
 import type { SyncLooks } from "@wave/client/sync/syncCycle";
@@ -254,24 +259,39 @@ export const currentSnapshot = (): string => writeLookSnapshot(lookSnapshot(curr
 export const suggestedName = (): string =>
   suggestedLookName(rows.get(), currentLocalisation().strings);
 
-/** Whether the note that a published Look shows the account's Google name and photo was shown. */
-const noticeSeen = persistedSetting<boolean>({
+// The Publish sheet shows every time since #1838: the note an older Wave remembered goes.
+const noticeSeen = persistedSetting<string | null>({
   key: "looks.publishNoticeSeen",
-  read: (stored) => stored === "seen",
-  write: (shown) => (shown ? "seen" : null),
+  read: (stored) => stored,
+  write: (stored) => stored,
 });
+if (noticeSeen.get() !== null) noticeSeen.set(null);
 
-/** What Publish does for the Look [id] now (Core's `lookPublishOffer`). */
+/** What Publish does for the Look [id] now (Core's `lookPublishOffer`): Unpublish, sign-in, or the Publish sheet. */
 export const publishOffer = (id: string, signedIn: boolean): LookPublishOffer =>
-  lookPublishOffer(
-    rows.get(),
+  lookPublishOffer(rows.get(), id, { signedIn }, currentLocalisation().strings);
+
+/**
+ * Your Look [id]'s menu as it stands now (Core's `yourLookMenu`): [publishing] on a build with a
+ * Wave account. Null when it isn't one of yours (a community Look, or one deleted meanwhile).
+ */
+export const lookMenu = (id: string, publishing: boolean): YourLookMenu | null =>
+  yourLookMenu(
     id,
-    { signedIn, noticeSeen: noticeSeen.get() },
+    applied.get(),
+    rows.get(),
+    currentAppearance(),
+    { publishing },
     currentLocalisation().strings,
   );
 
-/** The note before the first publish was shown and accepted: it doesn't show again. */
-export const publishNoticeSeen = (): void => noticeSeen.set(true);
+/** [lookMenu], re-rendered when a Look or any Appearance option changes. */
+export const useLookMenu = (id: string, publishing: boolean): YourLookMenu | null => {
+  // The stores are read outside React, so the React Compiler would keep the first answer.
+  "use no memo";
+  useLookStates();
+  return lookMenu(id, publishing);
+};
 
 /** Publishes or unpublishes the saved Look [id]; the Wave account hears of it as of any change. */
 export const setLookPublished = (id: string, published: boolean): void =>
@@ -304,11 +324,40 @@ export const updateLook = (id: string): void => {
   );
 };
 
-/** Deletes a saved Look; one being previewed is cancelled first. */
-export const deleteLook = (id: string): void => {
+/** Renames the saved Look [id] (checked by Core's `checkLookName`), stamped so it syncs. */
+export const renameLook = (id: string, name: string): void =>
+  rows.set(renamedLooks(rows.get(), id, name, Date.now()));
+
+/** A deleted Look as it was, where it was, and whether it was the applied one: what Undo restores. */
+export interface DeletedLook {
+  readonly look: LookRow;
+  readonly index: number;
+  readonly wasApplied: boolean;
+}
+
+/** Deletes a saved Look; one being previewed is cancelled first. Gives what Undo needs, or null. */
+export const deleteLook = (id: string): DeletedLook | null => {
+  const index = rows.get().findIndex((look) => look.id === id);
+  const look = rows.get()[index];
+  if (look === undefined) return null;
   if (preview.get()?.id === id) cancelLookPreview();
-  rows.set(rows.get().filter((look) => look.id !== id));
-  if (applied.get() === id) applied.set(null);
+  rows.set(rows.get().filter((each) => each.id !== id));
+  const wasApplied = applied.get() === id;
+  if (wasApplied) applied.set(null);
+  return { look, index, wasApplied };
+};
+
+/** Undo after Delete: the Look comes back as it was, published included, and applied if it was. */
+export const restoreLook = ({ look, index, wasApplied }: DeletedLook): void => {
+  rows.set(restoredLooks(rows.get(), look, index));
+  if (wasApplied && applied.get() === null) applied.set(look.id);
+};
+
+/** Save to My Looks: an unpublished copy of [look] (a community Look) among yours, last. */
+export const saveLookCopy = (look: LookRow): LookRow => {
+  const copy = lookCopy(look, newId(), Date.now());
+  rows.set([...rows.get(), copy]);
+  return copy;
 };
 
 /**
@@ -336,6 +385,9 @@ const preview = (() => {
 const show = (stored: Partial<StoredAppearance> | null): void => {
   for (const field of FIELDS) previewSyncedSetting(KEYS[field], stored?.[field]);
 };
+
+/** The Look being previewed now, or null. */
+export const previewedLook = (): LookRow | null => preview.get();
 
 /** The Look being previewed, or null; re-renders when that changes. */
 export const usePreviewedLook = (): LookRow | null =>

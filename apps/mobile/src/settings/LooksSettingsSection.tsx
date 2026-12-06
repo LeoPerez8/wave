@@ -23,9 +23,6 @@ import { TextButton } from "@/components/TextButton";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import { pressedRect } from "@/motion/pressedRect";
 import { showAlert } from "@/overlay/alert";
-import { CardHeading } from "@/overlay/CardHeading";
-import { MenuChoices } from "@/overlay/MenuChoices";
-import { openOverlay } from "@/overlay/overlay";
 import { showToast } from "@/overlay/toast";
 import { SettingsSectionHeading } from "@/settings/SettingsPage";
 import { useThemeColor } from "@/theme/useThemeColor";
@@ -33,29 +30,25 @@ import { useThemeColor } from "@/theme/useThemeColor";
 import { AccountPhoto } from "./AccountPhoto";
 import { communityLooksAvailable, useCommunityLooks } from "./communityLooks";
 import { LOOK_SCREEN, LookScreen } from "./LookScreen";
+import { publishFlow, updateFlow } from "./lookActions";
+import { openLookMenu } from "./LookMenu";
 import { askLookName } from "./LookNameSheet";
 import {
   applyLook,
   cancelLookPreview,
   currentSnapshot,
-  deleteLook,
   previewLook,
-  publishNoticeSeen,
-  publishOffer,
   saveLook,
   saveOffer,
-  setLookPublished,
   suggestedName,
   undoLookChanges,
-  updateLook,
   useCheckedLookId,
   useLookChangedNotice,
   useLooks,
   usePreviewedLook,
   useYourLooksRow,
 } from "./looks";
-import { WaveAccount } from "@/native/waveAccount";
-import { signInWaveAccount, waveAccountAvailable } from "./waveAccount";
+import { waveAccountAvailable } from "./waveAccount";
 
 /** A card's button: as wide as its screen, and tall enough for the screen and its lines (IconButton is square otherwise). */
 const CARD_BUTTON = {
@@ -122,7 +115,7 @@ function StateLine({ state }: { state: LookCardState }) {
 
 /**
  * One of your Looks: its mini screen, its name and its state line (Core's `yourLooksRow`). A tap
- * previews it; a long press offers Publish (or Unpublish) and Delete.
+ * previews it; a long press opens its menu (`openLookMenu`).
  */
 function LookCard({ card, previewed }: { card: YourLookCard; previewed: boolean }) {
   const { strings } = useLocalisation();
@@ -137,13 +130,7 @@ function LookCard({ card, previewed }: { card: YourLookCard; previewed: boolean 
       accessibilityState={{ selected: previewed }}
       accessibilityValue={value === null ? undefined : { text: value }}
       onPress={() => previewLook(look)}
-      onLongPress={() =>
-        openOverlay({
-          label,
-          anchor: pressedRect(),
-          render: (close) => <LookMenu look={look} close={close} />,
-        })
-      }
+      onLongPress={() => openLookMenu(look, { anchor: pressedRect() })}
       depth={0.04}
       style={CARD_BUTTON}
     >
@@ -179,7 +166,7 @@ function CurrentCard({ snapshot }: { snapshot: string }) {
 
 /**
  * A Look someone published: its mini screen, its name, and its author's photo and name. A tap
- * previews it. [checked]: the applied Look, still matching, which ends the author line with the check.
+ * previews it; a long press opens its menu (Apply, Save to My Looks). [checked]: the applied Look, still matching, which ends the author line with the check.
  */
 export function CommunityLookCard({
   look,
@@ -200,6 +187,9 @@ export function CommunityLookCard({
       accessibilityState={{ selected: previewed }}
       accessibilityValue={checked ? { text: strings.looks.applied } : undefined}
       onPress={() => previewLook(communityLookRow(look))}
+      onLongPress={() =>
+        openLookMenu(communityLookRow(look), { anchor: pressedRect(), author: look.author.name })
+      }
       depth={0.04}
       style={CARD_BUTTON}
     >
@@ -226,83 +216,6 @@ export function CommunityLookCard({
   );
 }
 
-/** The Looks texts in the language shown now. */
-const lookText = () => currentLocalisation().strings.looks;
-
-/**
- * Publish for the Look [id]: signed out, sign in first; before the first publish, the note that
- * it shows the account's Google name and photo; at 20 published, the alert saying so. A
- * published Look is unpublished.
- */
-const publishFlow = async (look: LookRow, signInAsked = false): Promise<void> => {
-  const session = await WaveAccount.session().catch(() => null);
-  const offer = publishOffer(look.id, session?.status === "signedIn");
-  switch (offer.kind) {
-    case "unpublish":
-      setLookPublished(look.id, false);
-      void showToast(lookText().unpublished(look.name));
-      return;
-    case "signIn": {
-      if (signInAsked) return;
-      const outcome = await signInWaveAccount();
-      if (outcome.type === "signedIn") await publishFlow(look, true);
-      return;
-    }
-    case "limit":
-      await showAlert(offer.alert);
-      return;
-    case "notice":
-      if ((await showAlert(offer.question)) !== "action") return;
-      publishNoticeSeen();
-      break;
-    case "publish":
-      break;
-  }
-  setLookPublished(look.id, true);
-  void showToast(lookText().published(look.name));
-};
-
-/** A Look's long-press menu: Publish or Unpublish (on a build with a Wave account), and Delete. */
-function LookMenu({ look, close }: { look: LookRow; close: () => void }) {
-  const { strings } = useLocalisation();
-  const publishing = waveAccountAvailable
-    ? [
-        {
-          action: look.published ? ("unpublishLook" as const) : ("publishLook" as const),
-          label: look.published ? strings.looks.unpublish : strings.looks.publish,
-          onPress: () => {
-            close();
-            void publishFlow(look);
-          },
-        },
-      ]
-    : [];
-  return (
-    <>
-      <CardHeading>
-        <Text numberOfLines={1} variant="body" weight={500} className="flex-1">
-          {look.name}
-        </Text>
-      </CardHeading>
-      <MenuChoices
-        cards={[]}
-        entries={[
-          ...publishing,
-          {
-            action: "delete",
-            label: strings.looks.delete,
-            onPress: () => {
-              close();
-              deleteLook(look.id);
-              void showToast(currentLocalisation().strings.looks.deleted(look.name));
-            },
-          },
-        ]}
-      />
-    </>
-  );
-}
-
 /**
  * The heading's Save: while the applied Look is Changed, asks Update <name> or Save as New
  * first (Core's `lookSaveOffer`), as the Changed notice offers; else the Save sheet.
@@ -322,12 +235,6 @@ const saveFlow = async (): Promise<void> => {
   await saveNewFlow();
 };
 
-/** Update <name>: the Look takes the Appearance as it is kept now. */
-const updateFlow = (look: LookRow): void => {
-  updateLook(look.id);
-  void showToast(lookText().updated(look.name));
-};
-
 /**
  * The Save sheet (#1837) for a new Look: the kept Appearance's mini screen, the next free
  * "Look N", and Publish Too on a build with a Wave account, which runs Publish once saved.
@@ -335,14 +242,14 @@ const updateFlow = (look: LookRow): void => {
 const saveNewFlow = async (): Promise<void> => {
   cancelLookPreview();
   const answer = await askLookName({
-    heading: lookText().saveTitle,
+    heading: currentLocalisation().strings.looks.saveTitle,
     name: suggestedName(),
     snapshot: currentSnapshot(),
     publishToo: waveAccountAvailable,
   });
   if (answer === null) return;
   const look = saveLook(answer.name);
-  void showToast(lookText().saved(look.name));
+  void showToast(currentLocalisation().strings.looks.saved(look.name));
   if (answer.publish) await publishFlow(look);
 };
 

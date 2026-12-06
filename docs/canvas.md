@@ -219,6 +219,8 @@ registry. Open them with `?state=<name>`:
 | `colour-picker`                                                                             | `/settings/appearance`                                          | The primary colour picker                                              |
 | `looks-rows`, `looks-rows-changed`, `looks-rows-current`                                    | `/settings/appearance`                                          | Your Looks seeded: Night applied, changed, or none matching            |
 | `looks-notice-published`, `looks-save-sheet`, `looks-save-sheet-no-account`                 | `/settings/appearance`                                          | Changed notice for published Mist; Save sheet with/without Publish Too |
+| `looks-menu`, `looks-menu-published`, `looks-community-menu`                                | `/settings/appearance`                                          | Night's and published Mist's menus; community Peach's menu             |
+| `looks-publish-sheet`, `looks-publish-sheet-limit`                                          | `/settings/appearance`                                          | Publish sheet for Amber below and at 20 published                      |
 
 Settings page names follow their route slugs: `library`, `appearance`, `layout`, `swipe-actions`,
 `playback`, `history`, `followed-artists`, `disliked-songs`, `lyrics-and-tags`, `downloads`,

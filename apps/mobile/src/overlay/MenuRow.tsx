@@ -21,6 +21,8 @@ export type MenuRowProps = {
   divider?: boolean;
   /** Deletes something for good: the icon and label in the destructive colour. */
   destructive?: boolean;
+  /** A short word on the row's right, in Footnote graphite, read after the label. */
+  detail?: string | undefined;
   /** What screen readers add after the label (a sample menu's "only closes the menu"). */
   accessibilityHint?: string | undefined;
   /**
@@ -78,6 +80,7 @@ export function MenuRow({
   onPress,
   divider = true,
   destructive = false,
+  detail,
   accessibilityHint,
   highlighted = false,
   selected,
@@ -89,10 +92,11 @@ export function MenuRow({
   const Icon = icon ?? ACTION_ICONS[action!];
   const [tone, accent] = useThemeColor([destructive ? "destructive" : "foreground", "accent"]);
   const lineInLabel = lineRead === "label" && line !== undefined;
+  const spoken = detail === undefined ? label : `${label}, ${detail}`;
   const row = (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={lineInLabel ? `${label}, ${line}` : label}
+      accessibilityLabel={lineInLabel ? `${spoken}, ${line}` : spoken}
       accessibilityHint={lineInLabel ? accessibilityHint : (accessibilityHint ?? line)}
       accessibilityState={selected === undefined ? undefined : { selected }}
       onPress={() => {
@@ -114,6 +118,11 @@ export function MenuRow({
           </Text>
           {line !== undefined && <EntryLine text={line} shown={lineShown} size="footnote" />}
         </View>
+        {detail !== undefined && (
+          <Text variant="footnote" tone="secondary" numberOfLines={1}>
+            {detail}
+          </Text>
+        )}
         {selected === true && (
           <IconCheck size={ICON.settings.size} color={accent} strokeWidth={ICON.menu.stroke} />
         )}
