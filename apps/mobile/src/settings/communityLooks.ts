@@ -1,9 +1,10 @@
-import { lookGalleryPath, type LookGallerySort } from "@wave/core";
+import type { LookGallerySort } from "@wave/core";
 import { useEffect, useSyncExternalStore } from "react";
 
 import { persistedSetting } from "@/lib/persistedSetting";
 import { WaveAccount } from "@/native/waveAccount";
 
+import { fetchGalleryPage, sendSignedOutApply } from "./communityLooksRequests.ts";
 import { communityLooksStore, type CommunityLooks } from "./communityLooksStore";
 import { lookApplyRecorder } from "./lookApplies";
 import { onCommunityLookApplied } from "./looks";
@@ -17,15 +18,10 @@ const keptPage = (sort: LookGallerySort) =>
     write: (page) => page,
   });
 
-/** The community gallery in [sort] from the sync service's public route; no session is sent. */
+/** The community gallery in [sort] from the sync service's public route. */
 const galleryIn = (sort: LookGallerySort) =>
   communityLooksStore({
-    fetchPage: async (cursor) => {
-      if (waveSyncUrl === null) throw new Error("This build has no sync service");
-      const response = await fetch(`${waveSyncUrl}${lookGalleryPath(sort, cursor)}`);
-      if (!response.ok) throw new Error(`The gallery answered ${response.status}`);
-      return response.text();
-    },
+    fetchPage: (cursor) => fetchGalleryPage(sort, cursor),
     kept: keptPage(sort),
   });
 
@@ -45,14 +41,7 @@ const applierId = persistedSetting<string | null>({
 const recordApply = lookApplyRecorder({
   signedIn: async () => (await WaveAccount.session()).status === "signedIn",
   sendWithSession: (path, body) => WaveAccount.request("POST", path, body),
-  sendSignedOut: async (path, body) => {
-    if (waveSyncUrl === null) return;
-    await fetch(`${waveSyncUrl}${path}`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body,
-    });
-  },
+  sendSignedOut: sendSignedOutApply,
   applierId,
 });
 onCommunityLookApplied((id) => {
