@@ -79,7 +79,7 @@ const lookPicture = (snapshot: string, shown: "light" | "dark") => {
  * A Look's mini screen: its ground with Colour at the Top over it, a card with its ink and
  * secondary, and a glass bar holding its primary and highlight. [checked]: the applied Look.
  */
-export function LookScreen({
+function LookScreen({
   snapshot,
   previewed,
   checked,

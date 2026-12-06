@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { test } from "node:test";
+import { createElement } from "react";
+import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import {
   DEFAULT_THEME_CHOICE,
   chooseCustomInk,
@@ -80,6 +82,9 @@ const loadLooks = async (
   });
   try {
     const looks = (await import(`./looks.ts?fixture=${id}`)) as typeof import("./looks.ts");
+    const { onLookChange } = (await import(
+      `./lookChanges.ts?fixture=${id}`
+    )) as typeof import("./lookChanges.ts");
     const settings = (await import(
       `../lib/persistedSetting.ts?fixture=${id}`
     )) as typeof import("../lib/persistedSetting.ts");
@@ -99,10 +104,27 @@ const loadLooks = async (
     const toast = (await import(
       `../overlay/toast.ts?fixture=${id}`
     )) as typeof import("../overlay/toast.ts");
-    return { looks, settings, device, Storage, toast };
+    return { looks, onLookChange, settings, device, Storage, toast };
   } finally {
     hooks.deregister();
   }
+};
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+/** The id of the Look carrying the check, as the Looks screens read it (`useCheckedLookId`). */
+const checkedLookId = (looks: typeof import("./looks.ts")): string | null => {
+  let checked: string | null = null;
+  const Probe = () => {
+    checked = looks.useCheckedLookId();
+    return null;
+  };
+  let shown: ReactTestRenderer | undefined;
+  act(() => {
+    shown = create(createElement(Probe));
+  });
+  act(() => shown?.unmount());
+  return checked;
 };
 
 /** A tuned phone: Dark, a slate ground with a pink primary, Primary colour at the top, heavy glass. */
@@ -234,38 +256,38 @@ test("after changing an applied Look, Save offers Update, which keeps its id and
   assert.ok(offer.kind === "updateOrNew");
   assert.equal(offer.look.id, look.id);
   looks.updateLook(look.id);
-  const [row] = looks.lookRows();
-  assert.deepEqual({ id: row!.id, name: row!.name }, { id: look.id, name: "Night" });
-  assert.notEqual(row!.snapshot, look.snapshot);
+  const row = looks.syncedLooks.look(look.id);
+  assert.equal(row?.name, "Night");
+  assert.notEqual(row?.snapshot, look.snapshot);
   assert.equal(looks.saveOffer().kind, "new");
-  assert.equal(looks.checkedLookId(), look.id);
+  assert.equal(checkedLookId(looks), look.id);
 });
 
 test("the check follows the applied Look while the Appearance matches it", async () => {
   const { looks, settings, look } = await savedTunedLook();
-  assert.equal(looks.checkedLookId(), null);
+  assert.equal(checkedLookId(looks), null);
   looks.previewLook(look);
-  assert.equal(looks.checkedLookId(), null);
+  assert.equal(checkedLookId(looks), null);
   await looks.applyLook(async () => "action");
-  assert.equal(looks.checkedLookId(), look.id);
+  assert.equal(checkedLookId(looks), look.id);
   settings.applySyncedSetting("settings.appearance", "light");
-  assert.equal(looks.checkedLookId(), null);
+  assert.equal(checkedLookId(looks), null);
   settings.applySyncedSetting("settings.appearance", "dark");
-  assert.equal(looks.checkedLookId(), look.id);
+  assert.equal(checkedLookId(looks), look.id);
   looks.deleteLook(look.id);
-  assert.equal(looks.checkedLookId(), null);
+  assert.equal(checkedLookId(looks), null);
 });
 
 test("Save as New checks the new Look", async () => {
   const { looks } = await loadLooks(TUNED);
   const look = looks.saveLook("Night");
-  assert.equal(looks.checkedLookId(), look.id);
+  assert.equal(checkedLookId(looks), look.id);
 });
 
 test("saving and deleting a Look tells the Wave account, and a Look from the account doesn't", async () => {
-  const { looks } = await loadLooks(TUNED);
+  const { looks, onLookChange } = await loadLooks(TUNED);
   const told: [string, boolean][] = [];
-  looks.onLookChange((id, deleted) => told.push([id, deleted]));
+  onLookChange((id, deleted) => told.push([id, deleted]));
   const night = looks.saveLook("Night");
   looks.deleteLook(night.id);
   assert.deepEqual(told, [
@@ -310,14 +332,15 @@ test("a Look being previewed that the account deletes is cancelled first", async
 });
 
 test("publishing and unpublishing a Look changes only its published, and tells the Wave account", async () => {
-  const { looks } = await loadLooks(TUNED);
+  const { looks, onLookChange } = await loadLooks(TUNED);
   const told: [string, boolean][] = [];
-  looks.onLookChange((id, deleted) => told.push([id, deleted]));
+  onLookChange((id, deleted) => told.push([id, deleted]));
   const night = looks.saveLook("Night");
   looks.setLookPublished(night.id, true);
-  assert.deepEqual(looks.lookRows()[0], { ...night, published: true });
+  const { id: _, ...saved } = night;
+  assert.deepEqual(looks.syncedLooks.look(night.id), { ...saved, published: true });
   looks.setLookPublished(night.id, false);
-  assert.equal(looks.lookRows()[0]?.published, false);
+  assert.equal(looks.syncedLooks.look(night.id)?.published, false);
   assert.deepEqual(told, [
     [night.id, false],
     [night.id, false],
@@ -343,13 +366,13 @@ test("the note before the first publish shows once", async () => {
 });
 
 test("a publish the account refuses past its limit is undone here, and says so", async () => {
-  const { looks, toast } = await loadLooks(TUNED);
+  const { looks, onLookChange, toast } = await loadLooks(TUNED);
   const night = looks.saveLook("Night");
   looks.setLookPublished(night.id, true);
   const told: string[] = [];
-  looks.onLookChange((id) => told.push(id));
+  onLookChange((id) => told.push(id));
   looks.syncedLooks.publishRefused?.([night.id]);
-  assert.equal(looks.lookRows()[0]?.published, false);
+  assert.equal(looks.syncedLooks.look(night.id)?.published, false);
   assert.deepEqual(told, [night.id]);
   assert.match(toast.currentToast.get()?.text ?? "", /20 published Looks/);
 });
@@ -372,15 +395,15 @@ test("an applied community Look carries the check while the Appearance matches i
   const { communityLookRow } = await import("@wave/core");
   const row = communityLookRow(gallery);
   looks.previewLook(row);
-  assert.equal(looks.checkedLookId(), null);
+  assert.equal(checkedLookId(looks), null);
   await looks.applyLook(async () => "action");
-  assert.equal(looks.checkedLookId(), row.id);
+  assert.equal(checkedLookId(looks), row.id);
   assert.equal(looks.saveOffer().kind, "new");
   settings.applySyncedSetting("settings.appearance", "light");
-  assert.equal(looks.checkedLookId(), null);
+  assert.equal(checkedLookId(looks), null);
   assert.equal(looks.saveOffer().kind, "new");
   settings.applySyncedSetting("settings.appearance", "dark");
-  assert.equal(looks.checkedLookId(), row.id);
+  assert.equal(checkedLookId(looks), row.id);
 });
 
 test("the applied community Look keeps its check after the app restarts, with no gallery loaded", async () => {
@@ -397,7 +420,7 @@ test("the applied community Look keeps its check after the app restarts, with no
     ]),
   );
   const again = await loadLooks(kept);
-  assert.equal(again.looks.checkedLookId(), row.id);
+  assert.equal(checkedLookId(again.looks), row.id);
 });
 
 test("Apply on a community Look tells who records applies; a preview, a cancel and one's own Looks don't", async () => {

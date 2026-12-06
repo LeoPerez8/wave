@@ -41,8 +41,6 @@ import { getLauncherIcon, LAUNCHER, setLauncherIcon, showLauncherIcon } from "./
 import { LOOKS_KEY, lookChanged } from "./lookChanges";
 import { useThemeState, type Confirm } from "./theme";
 
-export { onLookChange } from "./lookChanges";
-
 /** The synced settings a Look holds, by its field. The launcher icon is this phone's own. */
 const KEYS = {
   appearance: "settings.appearance",
@@ -151,9 +149,6 @@ export const syncedLooks: SyncLooks = {
 /** The saved Looks, in the order saved; re-renders when one is saved or deleted. */
 export const useLooks = rows.useValue;
 
-/** The saved Looks, in the order saved. */
-export const lookRows = rows.get;
-
 /** The id of the Look last applied or saved on this phone, which the check and Update follow. */
 const applied = persistedSetting<string | null>({
   key: "looks.applied",
@@ -177,15 +172,15 @@ const checkable = (): readonly LookRow[] => {
   return community === null ? rows.get() : [...rows.get(), community];
 };
 
-const communityApplied = new Set<(id: string) => void>();
+const communityAppliedListeners = new Set<(id: string) => void>();
 
 /**
  * Calls [listener] with a community Look's gallery id each time Apply keeps one (never on a
  * preview or Cancel), so the apply is recorded for Popular. Gives the unsubscribe.
  */
 export const onCommunityLookApplied = (listener: (id: string) => void): (() => void) => {
-  communityApplied.add(listener);
-  return () => communityApplied.delete(listener);
+  communityAppliedListeners.add(listener);
+  return () => communityAppliedListeners.delete(listener);
 };
 
 /** What Save offers now: a new Look, or Update / Save as New after the applied Look changed. */
@@ -193,7 +188,7 @@ export const saveOffer = (): LookSaveOffer =>
   lookSaveOffer(applied.get(), rows.get(), currentAppearance(), currentLocalisation().strings);
 
 /** The id of the Look carrying the check, or null. */
-export const checkedLookId = (): string | null =>
+const checkedLookId = (): string | null =>
   checkedLook(applied.get(), checkable(), currentAppearance());
 
 /** The Look carrying the check; re-renders when a Look or any Appearance option changes. */
@@ -340,5 +335,5 @@ export const applyLook = async (confirm: Confirm): Promise<void> => {
   const community = communityLookId(shown.id);
   appliedCommunity.set(community === null ? null : shown);
   applied.set(shown.id);
-  if (community !== null) for (const listener of communityApplied) listener(community);
+  if (community !== null) for (const listener of communityAppliedListeners) listener(community);
 };
