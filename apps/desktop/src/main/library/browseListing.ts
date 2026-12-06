@@ -150,6 +150,12 @@ export const rowsById = (db: LibraryDatabase, source: SQL, ids: readonly number[
 export const browseSongs = (db: LibraryDatabase, ids: readonly number[]): BrowseRow[] =>
   rowsById(db, SONGS, ids);
 
+/** The songs [ids] as lists show them, by Track id: a list mixing them with streams picks from it. */
+export const browseSongsById = (
+  db: LibraryDatabase,
+  ids: readonly number[],
+): ReadonlyMap<number, BrowseRow> => new Map(browseSongs(db, ids).map((row) => [row.id, row]));
+
 /** The albums, artists, playlists or genres [ids] as their lists show them, in the order given. */
 export const browseRows = (
   db: LibraryDatabase,

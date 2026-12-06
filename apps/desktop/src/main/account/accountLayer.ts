@@ -28,7 +28,7 @@ import { editDesktopTheme, THEME_PREFERENCE } from "../theme.ts";
 import { geniusInsightsEnabled } from "../library/lyricsAndTags.ts";
 import { createDesktopGenius, type DesktopGenius } from "../lyrics/genius.ts";
 
-export interface AccountShape {
+interface AccountShape {
   readonly language: () => LanguageView;
   readonly setLanguage: (choice: LanguageChoice) => void;
   /** Makes [edit] to the account's theme and gives it as it is kept then. */

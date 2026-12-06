@@ -26,7 +26,7 @@ export interface DeletableSong {
 }
 
 /** What `deleteSongs` did: the songs whose files are gone, and those it couldn't delete. */
-export interface SongsDeleted<S extends DeletableSong> {
+interface SongsDeleted<S extends DeletableSong> {
   readonly deleted: readonly S[];
   readonly failed: readonly { readonly song: S; readonly reason: SongDeleteFailureReason }[];
 }
@@ -44,7 +44,7 @@ export type FilesGone<S> = (deleted: readonly S[]) => Promise<void>;
  * signed in, the Wave account (`leaveLibrary`), once [filesGone] is done.
  * Songs whose files couldn't be deleted stay as they were.
  */
-export const deleteSongs = <S extends DeletableSong>(
+const deleteSongs = <S extends DeletableSong>(
   songs: readonly S[],
   { filesGone }: { readonly filesGone?: FilesGone<S> | undefined } = {},
 ): Promise<SongsDeleted<S>> =>

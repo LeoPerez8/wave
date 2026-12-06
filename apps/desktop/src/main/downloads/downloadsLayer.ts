@@ -36,7 +36,7 @@ import { createLookups } from "@wave/client/downloads/lookups";
 import { lookupsEnabled } from "../lookupSettings.ts";
 
 /** The folder new downloads go to (Settings › Downloads); a scan root. */
-export const DOWNLOADS_FOLDER = "downloads.folder";
+const DOWNLOADS_FOLDER = "downloads.folder";
 const ONLINE_EVERY_MS = 3_000;
 
 export interface DesktopDownloadsShape extends DownloadsShape {

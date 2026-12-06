@@ -72,7 +72,7 @@ import {
 import { chunks } from "./chunks.ts";
 import { dropMemberPlaylists } from "./collaborations.ts";
 import type { LibraryDatabase } from "./database.ts";
-import { leavingSong, leavingSongColumns } from "./leavingSong.ts";
+import { leavingSong, leavingSongColumns, stayingTracks } from "./leavingSong.ts";
 import { settleFavoritesWithoutFile } from "./favoritesWithoutFile.ts";
 import { storedMatchTitle } from "./playlistMatchTitles.ts";
 import * as schema from "./schema.ts";
@@ -1317,7 +1317,7 @@ export const leaveKeys = (
   { removed, now }: { readonly removed: boolean; readonly now: number },
 ): void => {
   if (leaving.length === 0 || selectJoinedAccount(tx) === null) return;
-  const { tracks, favorites, playlistItems, accountSongs, syncRemovals } = schema;
+  const { favorites, playlistItems, accountSongs, syncRemovals } = schema;
   const ids = leaving.map((track) => track.trackId);
   const keys = [...new Set(leaving.map((track) => track.recordingKey))];
   // A star or an entry the account may hold: live, or removed here since the last push.
@@ -1362,21 +1362,7 @@ export const leaveKeys = (
       else held.push(entry);
     }
   }
-  const leavingIds = new Set(ids);
-  const staying = chunks(keys).flatMap((some) =>
-    tx
-      .select({
-        id: tracks.id,
-        recordingKey: sql<string>`${tracks.recordingKey}`,
-        starred: sql<number | null>`${favorites.deleted} = 0`,
-      })
-      .from(tracks)
-      .leftJoin(favorites, eq(favorites.trackId, tracks.id))
-      .where(inArray(tracks.recordingKey, some))
-      .all()
-      .filter((track) => !leavingIds.has(track.id))
-      .map((track) => ({ recordingKey: track.recordingKey, starred: track.starred === 1 })),
-  );
+  const staying = stayingTracks(tx, keys, new Set(ids));
   const account = chunks(keys).flatMap((some) =>
     tx
       .select({
@@ -2054,6 +2040,9 @@ const applyDislike = (
   return true;
 };
 
+/** What `settleMarks` stamps on the mark it removes, deleted until the next push. */
+type Removed = ReturnType<typeof settleMarks>["removal"] & { deleted: boolean; pushed: boolean };
+
 /**
  * Settles the songs a pull left both starred and disliked (a star set on
  * one device, a dislike on another): the later mark stays (Core's
@@ -2089,19 +2078,28 @@ const settlePulledMarks = (tx: LibraryDatabase, changed: Changed): void => {
       .where(and(bothLive, isNotNull(tracks.videoId)))
       .all(),
   ];
-  for (const marks of both) {
+  /** Keeps the later of [marks]' star and dislike; [unstar] removes the star with [values]. */
+  const settle = (
+    marks: Omit<(typeof both)[number], "trackId">,
+    unstar: (values: Removed) => void,
+  ): void => {
     const { removed, removal } = settleMarks(
       { changedAt: marks.starredAt, phoneId: marks.starredBy },
       { changedAt: marks.dislikedAt, phoneId: marks.dislikedBy },
     );
     const values = { ...removal, deleted: true, pushed: false };
     if (removed === "favorite") {
-      tx.update(favorites).set(values).where(eq(favorites.trackId, marks.trackId)).run();
+      unstar(values);
       changed.favorites = true;
     } else {
       tx.update(dislikes).set(values).where(eq(dislikes.songKey, marks.songKey)).run();
       changed.dislikes = true;
     }
+  };
+  for (const marks of both) {
+    settle(marks, (values) =>
+      tx.update(favorites).set(values).where(eq(favorites.trackId, marks.trackId)).run(),
+    );
   }
   // A favorite without a file meets the dislike of its video.
   const withoutFile = schema.favoritesWithoutFile;
@@ -2122,18 +2120,9 @@ const settlePulledMarks = (tx: LibraryDatabase, changed: Changed): void => {
     .where(and(eq(dislikes.deleted, false), eq(withoutFile.deleted, false)))
     .all();
   for (const marks of bothWithoutFile) {
-    const { removed, removal } = settleMarks(
-      { changedAt: marks.starredAt, phoneId: marks.starredBy },
-      { changedAt: marks.dislikedAt, phoneId: marks.dislikedBy },
+    settle(marks, (values) =>
+      tx.update(withoutFile).set(values).where(eq(withoutFile.favoriteId, marks.favoriteId)).run(),
     );
-    const values = { ...removal, deleted: true, pushed: false };
-    if (removed === "favorite") {
-      tx.update(withoutFile).set(values).where(eq(withoutFile.favoriteId, marks.favoriteId)).run();
-      changed.favorites = true;
-    } else {
-      tx.update(dislikes).set(values).where(eq(dislikes.songKey, marks.songKey)).run();
-      changed.dislikes = true;
-    }
   }
 };
 

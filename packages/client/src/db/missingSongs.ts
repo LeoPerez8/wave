@@ -25,7 +25,7 @@ import { and, asc, eq, gt, inArray, isNotNull, isNull, sql, type SQL } from "dri
 import { chunks } from "./chunks.ts";
 import { readCredits, type CreditSplits } from "./credits.ts";
 import type { LibraryDatabase } from "./database.ts";
-import { leavingSong, leavingSongColumns } from "./leavingSong.ts";
+import { leavingSong, leavingSongColumns, stayingTracks } from "./leavingSong.ts";
 import { storedMatchTitle } from "./playlistMatchTitles.ts";
 import { pruneOrphans, saveMissingSongs } from "./save.ts";
 import * as schema from "./schema.ts";
@@ -430,22 +430,8 @@ const keepStars = (
       .all(),
   );
   if (leaving.length === 0) return;
-  const leavingIds = new Set(trackIds);
   const keys = [...new Set(leaving.flatMap((track) => track.recordingKey ?? []))];
-  const staying = chunks(keys).flatMap((some) =>
-    tx
-      .select({
-        trackId: tracks.id,
-        recordingKey: sql<string>`${tracks.recordingKey}`,
-        starred: sql<number>`coalesce(${favorites.deleted} = 0, 0)`,
-      })
-      .from(tracks)
-      .leftJoin(favorites, eq(favorites.trackId, tracks.id))
-      .where(inArray(tracks.recordingKey, some))
-      .all()
-      .filter((track) => !leavingIds.has(track.trackId))
-      .map((track) => ({ ...track, starred: track.starred === 1 })),
-  );
+  const staying = stayingTracks(tx, keys, new Set(trackIds));
   const kept = keptStars({
     leaving: leaving.map((track) => ({
       trackId: track.trackId,

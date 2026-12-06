@@ -199,7 +199,7 @@ test("cold scoped stars follow optimistic gestures and restore the saved star af
     assert.deepEqual([...dislikes.dislikedSongsNow()], []);
     assert.deepEqual(undisliked, [String(track.id)]);
     assert.deepEqual(Effect.runSync(store.listDislikes), []);
-    assert.equal(favorites.isFavorite(track.id), true);
+    assert.equal(favorites.favoriteIdsNow().has(track.id), true);
   } finally {
     close();
   }
@@ -213,7 +213,7 @@ test("Now Playing's star is on for a favorite Library song before the song is re
     // The notification's star reads the stars into memory as the app starts.
     const loaded = new Promise<void>((resolve) => {
       const stop = favorites.subscribeSongStars(() => {
-        if (!favorites.isFavorite(track.id)) return;
+        if (!favorites.favoriteIdsNow().has(track.id)) return;
         stop();
         resolve();
       });
@@ -241,7 +241,7 @@ test("a deleted favorite stays starred, as a favorite without a file of its vide
     Effect.runSync(store.removeSongs([track.id]));
     await favorites.starsLeftLibrary([track.id]);
 
-    assert.equal(favorites.isFavorite(track.id), false);
+    assert.equal(favorites.favoriteIdsNow().has(track.id), false);
     assert.equal(favorites.ytSongStarredNow("one-video", null), true);
     assert.deepEqual(
       Effect.runSync(store.listFavoritesWithoutFile).map((favorite) => favorite.song.song.title),
