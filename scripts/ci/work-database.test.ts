@@ -49,3 +49,9 @@ test("rejects an abstract or inaccessible implementation", () => {
   ])
     assert.throws(() => checkWorkDatabase(dex(constructor(publicConstructor), attributes)));
 });
+
+test("reads a whole release APK's dexdump, tens of MB, without overflowing the stack", () => {
+  const filler = `<class name="C" abstract="false" visibility="public">${'<method name="m"></method>'.repeat(20)}</class>`;
+  const other = `<package name="other">${filler.repeat(40_000)}</package>`;
+  checkWorkDatabase(`<api>${other}${dex(constructor(publicConstructor)).replace("<api>", "")}`);
+});

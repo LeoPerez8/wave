@@ -435,7 +435,8 @@ jobs:
           built="${BUILT_APK:?}"
           dexdump="$(find "$ANDROID_HOME/build-tools" -name dexdump -type f | sort -V | tail -n 1)"
           test -n "$dexdump"
-          "$dexdump" -l xml "$built" | node scripts/ci/work-database.ts
+          "$dexdump" -l xml "$built" > "$RUNNER_TEMP/dex.xml"
+          node scripts/ci/work-database.ts "$RUNNER_TEMP/dex.xml"
 
       # The APK must ship an ART profile, and once apps/mobile/profiles/ has Wave's own, nearly
       # all of it (#317). A repack keeps the kept build's dex and profile, so only full builds check.
