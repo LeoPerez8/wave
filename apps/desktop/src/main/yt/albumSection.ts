@@ -27,7 +27,8 @@ import { sql } from "drizzle-orm";
 import type { AlbumSectionView } from "../../shared/artistPage.ts";
 import type { BrowseRow } from "../../shared/browse.ts";
 import { ytRow } from "../../shared/yt.ts";
-import { browseSongs, browseTrackIds } from "../library/browse.ts";
+import { browseTrackIds } from "../library/browse.ts";
+import { browseSongsById } from "../library/browseListing.ts";
 import type { ArtistSectionShape } from "./artistSection.ts";
 import type { YtAlbumRead } from "./ytPages.ts";
 
@@ -107,11 +108,9 @@ export const createAlbumSection = (deps: AlbumSectionDeps): AlbumSectionShape =>
   };
 
   const rows = (entries: readonly Entry[]): BrowseRow[] => {
-    const library = new Map(
-      browseSongs(
-        db,
-        entries.flatMap((entry) => (entry.source === "library" ? [entry.track.id] : [])),
-      ).map((row) => [row.id, row]),
+    const library = browseSongsById(
+      db,
+      entries.flatMap((entry) => (entry.source === "library" ? [entry.track.id] : [])),
     );
     return entries.flatMap((entry): BrowseRow[] => {
       const row = entry.source === "library" ? library.get(entry.track.id) : ytRow(entry.song);

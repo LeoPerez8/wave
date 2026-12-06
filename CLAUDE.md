@@ -18,7 +18,8 @@ Pick tickets whose blockers are closed.
   Brazilian Portuguese as `pt-BR: …`; without it CI comments a warning, never blocks, and the
   Portuguese notes use the English title. Merge the PR without waiting for its
   checks (wait only for CI's lockfile autofix when a `package.json` changed); the push run on
-  `main` is the build that counts.
+  `main` is the build that counts. Don't watch that build or send its APK link; end with a
+  one-line summary.
 - Every push to `main` that changes the app gets a bot commit "Release Wave <version>" that CI
   tags and publishes as a prerelease on the `ti` channel. Its version in
   `apps/mobile/package.json` ends in `-ti` (for example `0.5.6-ti`), and nobody bumps or tags a
@@ -37,14 +38,21 @@ Pick tickets whose blockers are closed.
   To try a change before merging, build it locally (`pnpm android`, or `scripts/emulator-apk.sh`
   for the emulator); a local debug build is signed with the debug key and needs an uninstall to
   replace a release build, which deletes Wave's data on that phone.
-- A change made for speed, or one that touches how screens mount, freeze or render (tabs, stacks,
-  Home, lists), is measured on the weak reference phone, the Xiaomi, with the perf runner before
-  its PR merges (`docs/agents/weak-phone.md`). A strong phone can get faster while the Xiaomi gets
-  slower: #1535 did. When the phone can't be reached, measure on the weak emulator profile
-  (`docs/agents/emulator-checks.md`) and mark the Xiaomi criterion unverified. The PR body gives
-  the Xiaomi's numbers next to the S24+'s or the emulator's. It merges only if no step is slower
-  on the weak phone than in 0.93.0, the last release that was fast there. Before building something
-  new for speed, find what made the weak phone slower since 0.93.0 and undo it (#1574).
+- A change made for speed, or one that could slow something (a new read or computation on a hot
+  path, a list, navigation, a gesture, how screens mount, freeze or render), is measured once per
+  branch before its PR merges: the weak emulator profile (`docs/agents/emulator-checks.md`)
+  against `main`, and the weak reference phone, the Xiaomi (`docs/agents/weak-phone.md`), when
+  it can be reached; it can't since 30 November 2026 until the owner says so, so mark its
+  criterion unverified. It merges only if no step is slower than on `main`. 0.93.0, the last
+  release that was fast on the Xiaomi, is a milestone check before a promotion, framestats on
+  both sides. A branch of text, labels, menu entries or cheap decisions isn't measured, and its
+  PR body says so and why. Speed work makes the computation itself cheaper: moving it to a cache,
+  off the thread or behind a gate counts only when it lowers the total work or takes it off the
+  tap-to-pixel path. Navigation shows the new screen within 50 ms of the finger's lift (#1599).
+  Work in a loop: before building something new, find what made the weak phone slower and undo
+  it (#1574); then a Hermes profile names the biggest cost, one change attacks it, one emulator
+  session with nothing else measuring on the PC compares it with `main`, it lands, and the next
+  starts. A UI-thread or native change that shows no gain on the emulator stays out.
 - Releases also reach phones over the air (`docs/spec.md`, Build and CI). Channels are `ti` and
   `main`, fixed in the APK by the run that built it (a push to `main` follows `ti`, a promotion follows `main`); local builds have updates off. A JS
   change arrives as a bundle, and a change to the runtime version (the kept APK's key) as an APK
@@ -86,6 +94,10 @@ Pick tickets whose blockers are closed.
 - `scripts/merge-ticket.sh` merges a ticket into an integration branch; an agent only resolves its
   conflicts. Keep the integration branch out of every checkout so worktrees can use it.
 - `docs/agents/emulator-checks.md` is how to check a ticket without a phone.
+- Read the app's code on `origin/main` after `git fetch`, in a detached worktree
+  (`git worktree add --detach .worktrees/<name> origin/main`), before reviewing it, critiquing it or
+  asking the owner how the app behaves. The main checkout can sit on an old detached HEAD holding
+  the owner's uncommitted work: leave it as it is.
 - `scripts/clean-worktrees.sh` removes merged, idle worktrees when the disk runs low.
 
 ## Skills

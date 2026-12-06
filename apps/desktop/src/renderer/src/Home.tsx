@@ -271,9 +271,11 @@ export function Home({
                     title={homeSectionTitle(section.id, text)}
                     artists={section.kind === "artist"}
                     items={section.rows.items.map((row) => ({
-                      key: String(row.id),
+                      // A favorite without a file has no Library id: its video names it.
+                      key: row.videoId ?? String(row.id),
                       title: tagTitle(row.title, section.kind),
                       artworkHash: row.artworkHash,
+                      artworkUrl: row.artworkUrl ?? null,
                       artworkKind:
                         section.kind === "artist"
                           ? "artist"
@@ -296,8 +298,10 @@ export function Home({
                     onSeeAll={() => seeAll(section.id)}
                     onMenu={(index, at) => {
                       const row = section.rows.items[index]!;
-                      if (section.kind === "song") onMenu(row, at);
-                      else if (section.kind === "album" || section.kind === "artist")
+                      if (section.kind === "song") {
+                        if (row.videoId === undefined) onMenu(row, at);
+                        else if (!row.unavailable) onStreamedMenu(row, at);
+                      } else if (section.kind === "album" || section.kind === "artist")
                         onCollectionMenu({ kind: section.kind, id: row.id }, row.title, at);
                     }}
                   />

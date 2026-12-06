@@ -211,8 +211,8 @@ describe("search results", () => {
         group.total,
       ]),
       [
-        ["artist", ["Love"], 1],
         ["song", ["Love", "Love Story"], 4],
+        ["artist", ["Love"], 1],
       ],
     );
   });
@@ -329,7 +329,7 @@ describe("searchKindOrder", () => {
     );
   });
 
-  test("equally good matches keep the order search gives them: artists, albums, songs, playlists, genres", () => {
+  test("names that are the query: songs, albums, artists, playlists, genres (#1813)", () => {
     assert.deepEqual(
       searchKindOrder("halo", [
         entry("genre", "Halo"),
@@ -338,7 +338,39 @@ describe("searchKindOrder", () => {
         entry("album", "Halo", ["Beyoncé"]),
         entry("artist", "Halo"),
       ]),
+      ["song", "album", "artist", "playlist", "genre"],
+    );
+  });
+
+  test("other equally good matches keep the order search gives them: artists, albums, songs, playlists, genres", () => {
+    assert.deepEqual(
+      searchKindOrder("hal", [
+        entry("genre", "Halo"),
+        entry("song", "Halo", ["Beyoncé", "I Am... Sasha Fierce"]),
+        entry("playlist", "Halo"),
+        entry("album", "Halo", ["Beyoncé"]),
+        entry("artist", "Halo"),
+      ]),
       ["artist", "album", "song", "playlist", "genre"],
+    );
+  });
+
+  test('"love is blind": the song of that title is the top result, not the artist', () => {
+    const results = createSearchIndex([
+      entry("artist", "Love Is Blind"),
+      entry("album", "Love Is Blind", ["Love Is Blind"]),
+      entry("song", "Love Is Blind", ["Eve", "Scorpion"]),
+    ]).search("love is blind");
+    assert.equal(results.top?.kind, "song");
+    assert.deepEqual(
+      results.groups.map((group) => group.kind),
+      ["song", "album", "artist"],
+    );
+    assert.equal(
+      createSearchIndex([entry("artist", "Adele"), entry("song", "Hello", ["Adele"])]).search(
+        "adele",
+      ).top?.kind,
+      "artist",
     );
   });
 

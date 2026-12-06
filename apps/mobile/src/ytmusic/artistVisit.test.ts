@@ -55,19 +55,6 @@ test("the read sees the visit while either screen is in sight", () => {
   assert.equal(visit.reader.visible(), true);
 });
 
-test("Library | Online picked on either screen is the other's too, and tells the read", () => {
-  const visits = createArtistVisits<ReturnType<typeof fakeReader>>();
-  const visit = visits.visit("air", fakeReader);
-  const heard: string[] = [];
-  visit.subscribe(() => heard.push(String(visit.pick())));
-  const screen = visit.hold("Air", () => true);
-  visit.update(screen, CONTEXT);
-  visit.setPick("online");
-  assert.equal(visits.visit("air", fakeReader).pick(), "online");
-  assert.deepEqual(heard, ["online"]);
-  assert.equal(visit.reader.updates.at(-1)?.pick, "online");
-});
-
 test("the read gets what any screen of the visit has: one still loading doesn't stop it", () => {
   const visits = createArtistVisits<ReturnType<typeof fakeReader>>();
   const visit = visits.visit("air", fakeReader);
@@ -92,14 +79,13 @@ test("a screen leaving takes its context out of the read's", () => {
   assert.equal(visit.reader.updates.at(-1)?.integrated, false);
 });
 
-test("the next visit of the artist starts over with nothing picked", () => {
+test("the next visit of the artist starts over with a read of its own", () => {
   const visits = createArtistVisits<ReturnType<typeof fakeReader>>();
   const first = visits.visit("air", fakeReader);
   const release = first.hold("Air", () => true);
-  first.setPick("online");
   release();
   const next = visits.visit("air", fakeReader);
-  assert.equal(next.pick(), null);
+  assert.notEqual(next, first);
   next.hold("Air", () => true);
   assert.equal(next.reader.calls.at(-1), "open Air");
 });

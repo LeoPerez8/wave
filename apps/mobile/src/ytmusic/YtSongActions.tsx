@@ -318,7 +318,7 @@ const run = (
     return;
   }
   if (entry.kind === "star") {
-    // A star means downloaded: the song joins the download queue with it.
+    // Favoriting never downloads: the song becomes a favorite without a file.
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     void starSongs({ tracks: [], ytSongs: [song] }, entry.action === "favorite", find, source);
     return;

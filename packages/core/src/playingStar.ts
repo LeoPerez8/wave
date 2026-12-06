@@ -4,17 +4,17 @@ import { parseTrackId } from "./ytMusic.ts";
 export interface PlayingStarAnswer {
   readonly track: { readonly id: number } | null;
   readonly favorite: boolean;
-  readonly pendingFavorite: boolean;
+  readonly favoriteWithoutFile: boolean;
 }
 
 /** The stars Now Playing's favorite star follows for the song playing. */
 export interface PlayingStarSubject {
   /** The Library track whose star it shows, if any. */
   readonly track: number | null;
-  /** The video whose pending favorite it shows, if any. */
+  /** The video whose favorite without a file it shows, if any. */
   readonly video: string | null;
   /** The stars as the store answered them, for when this phone holds none in memory. */
-  readonly saved: { readonly favorite: boolean; readonly pendingFavorite: boolean };
+  readonly saved: { readonly favorite: boolean; readonly favoriteWithoutFile: boolean };
 }
 
 /**
@@ -35,7 +35,7 @@ export const playingStarSubject = (
     video: ref?.kind === "yt" ? ref.videoId : null,
     saved: {
       favorite: answer?.favorite ?? false,
-      pendingFavorite: answer?.pendingFavorite ?? false,
+      favoriteWithoutFile: answer?.favoriteWithoutFile ?? false,
     },
   };
 };

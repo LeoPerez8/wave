@@ -52,7 +52,7 @@ export const bench: FastAgainBench = {
     const reads: readonly [read: string, method: string, args?: readonly unknown[]][] = [
       ...[
         "playlistLinkRevisions",
-        "listPendingFavorites",
+        "listFavoritesWithoutFile",
         "pendingFileDeletions",
         "countTracks",
         "countLibrary",

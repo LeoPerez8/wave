@@ -6,8 +6,9 @@
  * Kept free of Expo so the store tests run it against a real SQLite.
  */
 import type { LeavingSong } from "@wave/core";
-import { eq } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 
+import { chunks } from "./chunks.ts";
 import { readCredits } from "./credits.ts";
 import type { LibraryDatabase } from "./database.ts";
 import * as schema from "./schema.ts";
@@ -54,4 +55,31 @@ export const selectLeavingSong = (db: LibraryDatabase, id: number): LeavingSong 
     .where(eq(schema.tracks.id, id))
     .get();
   return row === undefined ? null : leavingSong(row);
+};
+
+/**
+ * The Tracks that stay under [keys] (recording keys) once the Tracks in
+ * [leavingIds] go, each starred when it holds a live favorite: what a leave
+ * weighs to know whether a song, or its star, stays in the Library.
+ */
+export const stayingTracks = (
+  tx: LibraryDatabase,
+  keys: readonly string[],
+  leavingIds: ReadonlySet<number>,
+): { trackId: number; recordingKey: string; starred: boolean }[] => {
+  const { tracks, favorites } = schema;
+  return chunks(keys).flatMap((some) =>
+    tx
+      .select({
+        trackId: tracks.id,
+        recordingKey: sql<string>`${tracks.recordingKey}`,
+        starred: sql<number | null>`${favorites.deleted} = 0`,
+      })
+      .from(tracks)
+      .leftJoin(favorites, eq(favorites.trackId, tracks.id))
+      .where(inArray(tracks.recordingKey, some))
+      .all()
+      .filter((track) => !leavingIds.has(track.trackId))
+      .map((track) => ({ ...track, starred: track.starred === 1 })),
+  );
 };

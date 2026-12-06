@@ -30,6 +30,13 @@ export interface ReleaseDateContract {
   };
 }
 
+const pad = (n: number) => String(n).padStart(2, "0");
+/** The computer's date today, `YYYY-MM-DD`: a typed date still to come is refused. */
+export const releaseDateToday = (): string => {
+  const now = new Date();
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+};
+
 export const RELEASE_DATE_CALLS = ["releaseDates.view", "releaseDates.save"] as const;
 
 export const releaseDateBridge = (invoke: Invoke) => ({

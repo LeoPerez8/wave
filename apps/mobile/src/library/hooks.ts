@@ -4,6 +4,7 @@ import {
   statsFacts,
   summedListeningTotals,
   type CollectionKind,
+  type FavoriteEntry,
   type LibraryReads,
   type StatsFacts,
   type ListeningSums,
@@ -452,15 +453,22 @@ export const playlistQuery = (id: number): LibraryQuery<PlaylistDetail | null> =
     },
   );
 
-const listFavorites = storeQuery(
+/** Library › Favorites' query: re-read when a star or a song changes. */
+export const favoriteEntriesQuery = storeQuery(
   "favorites",
   { favorites: true, tracks: true },
-  (store) => store.listFavorites,
+  (store) => store.listFavoriteEntries,
 );
 
-/** Library › Favorites: starred songs, most recently starred first. */
-export const useFavoriteSongs = (): readonly FavoriteRow[] | undefined =>
-  useLibraryQuery<readonly FavoriteRow[] | undefined>(listFavorites, undefined);
+/**
+ * Library › Favorites: the Library's starred songs and the favorites without
+ * a file in one list, most recently starred first; undefined while it loads.
+ */
+export const useFavoriteEntries = (): readonly FavoriteEntry<FavoriteRow>[] | undefined =>
+  useLibraryQuery<readonly FavoriteEntry<FavoriteRow>[] | undefined>(
+    favoriteEntriesQuery,
+    undefined,
+  );
 
 // Home's sections by what they read, so a play doesn't re-read Recently Added
 // or Favorites, and a star doesn't re-read what plays change.
@@ -567,7 +575,7 @@ export const readyLibraryQueries: readonly LibraryQuery<unknown>[] = [
   countLibrary,
   countSectionSongs,
   listPlaylists,
-  listFavorites,
+  favoriteEntriesQuery,
   listAlbums,
   listArtists,
   listGenres,

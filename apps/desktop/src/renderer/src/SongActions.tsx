@@ -19,7 +19,7 @@ import {
   type TableSelection,
   type UpNextPlace,
 } from "@wave/core";
-import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { BrowseRow, BrowseScope } from "../../shared/browse.ts";
 import {
   MAX_TARGET_IDS,
@@ -30,6 +30,7 @@ import {
 import { Menu, type MenuItem, type OpenMenu } from "./Menu.tsx";
 import { ReleaseDateDialog, type ReleaseDateSong } from "./ReleaseDate.tsx";
 import { songShareItems } from "./SongShare.tsx";
+import { trapTab } from "./trapTab.ts";
 import { songActionToast } from "./songActionToast.ts";
 import { language, text } from "./text.ts";
 import type { DraggedSongs } from "./songDrag.ts";
@@ -266,6 +267,7 @@ export function useSongActions({ go, select, failed, changed, newPlaylist }: Opt
               setConfirm({
                 spec: confirmSongRemoval(
                   Array.from({ length: about.count }, () => ({ title: about.title ?? "" })),
+                  { inFavorites: about.starred },
                   text,
                 ),
                 // In selection, selection ends only once the question is answered yes.
@@ -482,16 +484,6 @@ export function Toast({
     </div>
   );
 }
-
-/** Keeps Tab inside [element]'s buttons. */
-export const trapTab = (event: KeyboardEvent<HTMLElement>) => {
-  if (event.key !== "Tab") return;
-  const buttons = [...event.currentTarget.querySelectorAll<HTMLElement>("button, input")];
-  const at = buttons.indexOf(document.activeElement as HTMLElement);
-  const next = (at + (event.shiftKey ? -1 : 1) + buttons.length) % buttons.length;
-  event.preventDefault();
-  buttons[next]?.focus();
-};
 
 /**
  * Wave's alert (Core's `planAlert`): Cancel, or the spec's dismiss label, then the action, the

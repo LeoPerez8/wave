@@ -1,12 +1,15 @@
 /**
  * A streamed YouTube Music song's menu on main's side, as the phone's (docs/spec.md, stories 46a
- * and 77): Core's `ytSongActions` and `ytDownloadActions`, starring it (a star means downloaded:
- * a pending favorite until the file comes, or the Library's song when the Library has it),
+ * and 77): Core's `ytSongActions` and `ytDownloadActions`, starring it (favoriting never
+ * downloads: a favorite without a file, or the Library's song when the Library has it),
  * adding it to a playlist (the Library's song, else a YT Music entry) and downloading it.
  */
 import type { LibraryDatabase } from "@wave/client/db/database";
 import { selectNowPlayingSong } from "@wave/client/db/nowPlayingSong";
-import { addPendingFavorites, removePendingFavorites } from "@wave/client/db/pendingFavorites";
+import {
+  addFavoritesWithoutFile,
+  removeFavoritesWithoutFile,
+} from "@wave/client/db/favoritesWithoutFile";
 import { setFavorites } from "@wave/client/db/playHistory";
 import { addToPlaylist } from "@wave/client/db/playlists";
 import { refuseCollaborative } from "../library/collaborativePlaylists.ts";
@@ -14,10 +17,10 @@ import {
   artistPhotoName,
   missingSongJobId,
   nowPlayingDownload,
-  pendingFavorite,
   streamedArtistLink,
   ytDownloadActions,
   ytSongActions,
+  ytFavoriteWithoutFile,
   ytTrackId,
   type PlaylistSong,
   type StreamedArtistTarget,
@@ -38,7 +41,7 @@ export interface StreamedSongPorts {
   readonly ytMusic: () => boolean;
   readonly downloads: Pick<
     DownloadsShape,
-    "yt" | "missing" | "cancel" | "retry" | "status" | "ytStatus" | "unstarred"
+    "yt" | "missing" | "cancel" | "retry" | "status" | "ytStatus"
   >;
   readonly queue: (type: "playNext" | "addToQueue", videoId: string) => Promise<void>;
   /** The rows changed (a star, a playlist): the window reads them again and the account hears. */
@@ -86,16 +89,25 @@ export const streamedArtistTarget = (
   return link?.kind === "open" ? link.target : { kind: "yt", name };
 };
 
-/** Whether [song] is starred: a pending favorite, or the Library's song for it starred. */
+/** Whether [song] is starred: a favorite without a file, or the Library's song for it starred. */
 export const streamedStarred = (db: LibraryDatabase, song: YtAlbumSong): boolean =>
   streamedLibraryFacts(db, song).starred;
 
+/**
+ * The favorites without a file that stream [videoId]: its own `yt:` one, and one kept under a
+ * recording key when a song that left the Library streams it.
+ */
+const favoritesStreaming = (db: LibraryDatabase, videoId: string): string[] =>
+  db
+    .all<{ id: string }>(
+      sql`SELECT favorite_id AS id FROM favorites_without_file WHERE deleted = 0 AND (favorite_id = ${ytTrackId(videoId)} OR (CASE WHEN json_valid(song) THEN json_extract(song, '$.videoId') END) = ${videoId})`,
+    )
+    .map((row) => row.id);
+
 export const streamedLibraryFacts = (db: LibraryDatabase, song: YtAlbumSong) => {
-  const { track, favorite, pendingFavorite } = selectNowPlayingSong(db, {
-    trackId: ytTrackId(song.videoId),
-    song,
-  });
-  return { track, starred: favorite || pendingFavorite, hasFile: track?.path != null };
+  const { track, favorite } = selectNowPlayingSong(db, { trackId: ytTrackId(song.videoId), song });
+  const starredWithoutFile = favoritesStreaming(db, song.videoId).length > 0;
+  return { track, starred: favorite || starredWithoutFile, hasFile: track?.path != null };
 };
 
 export const streamedPlaylistEntry = (db: LibraryDatabase, song: YtAlbumSong): PlaylistSong => {
@@ -164,10 +176,7 @@ export const runStreamedAction = async (
 ): Promise<StreamedRunResult> => {
   const { db, downloads } = ports;
   const { track, hasFile, jobId, status } = libraryFacts(ports, song);
-  /**
-   * Asks for the song; [by] a star, taking the star back takes the download back too, or Add to
-   * Playlist, whose toast is the only word of it.
-   */
+  /** Asks for the song; [by] Add to Playlist, whose toast is the only word of it. */
   const download = (by?: AskedBy) =>
     track !== null && !hasFile
       ? downloads.missing([track.id], by)
@@ -182,12 +191,14 @@ export const runStreamedAction = async (
       const on = action === "favorite";
       const now = Date.now();
       if (track !== null) setFavorites(db, [track.id], on, now);
-      // Kept before its download is asked, so the file's landing finds it and stars the song.
-      if (on && track === null) addPendingFavorites(db, [pendingFavorite(song)], now);
-      if (!on) removePendingFavorites(db, [song.videoId]);
+      const kept = favoritesStreaming(db, song.videoId);
+      // Only a star: nothing downloads (docs/spec.md, Favorites without a file). A song kept
+      // under its recording key is starred already.
+      if (on && track === null && kept.length === 0)
+        addFavoritesWithoutFile(db, [ytFavoriteWithoutFile(song)], now);
+      // Whatever id it's kept under.
+      if (!on) removeFavoritesWithoutFile(db, kept, now);
       ports.changed();
-      if (on && !hasFile && status === null) await download("star");
-      if (!on) await downloads.unstarred([jobId]);
       return { kind: "favorite", on, count: 1 };
     }
     case "addToPlaylist": {

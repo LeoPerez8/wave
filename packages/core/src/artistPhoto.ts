@@ -48,6 +48,26 @@ export interface ArtistPhotoCandidate {
   readonly largeUrl: string | null;
 }
 
+/**
+ * The most followed of [candidates] whose name matches [name] (as `artistPhotoName` compares
+ * names; the first of equally followed ones), or undefined when none does or [name] isn't an
+ * artist's (`artistPhotoQuery`).
+ */
+export const mostFollowedNamesake = <C extends { readonly name: string }>(
+  name: string,
+  candidates: readonly C[],
+  following: (candidate: C) => number,
+): C | undefined => {
+  if (artistPhotoQuery(name) === null) return undefined;
+  const wanted = artistPhotoName(name);
+  let best: C | undefined;
+  for (const candidate of candidates) {
+    if (artistPhotoName(candidate.name) !== wanted) continue;
+    if (best === undefined || following(candidate) > following(best)) best = candidate;
+  }
+  return best;
+};
+
 /** A photo to download, in both sizes. */
 export interface ArtistPhotoUrls {
   readonly thumbUrl: string;
@@ -64,13 +84,7 @@ export const pickArtistPhoto = (
   name: string,
   candidates: readonly ArtistPhotoCandidate[],
 ): ArtistPhotoUrls | null => {
-  if (artistPhotoQuery(name) === null) return null;
-  const wanted = artistPhotoName(name);
-  let best: ArtistPhotoCandidate | undefined;
-  for (const candidate of candidates) {
-    if (artistPhotoName(candidate.name) !== wanted) continue;
-    if (best === undefined || candidate.fans > best.fans) best = candidate;
-  }
+  const best = mostFollowedNamesake(name, candidates, (candidate) => candidate.fans);
   const thumbUrl = best?.thumbUrl ?? best?.largeUrl ?? null;
   const largeUrl = best?.largeUrl ?? best?.thumbUrl ?? null;
   return thumbUrl === null || largeUrl === null ? null : { thumbUrl, largeUrl };

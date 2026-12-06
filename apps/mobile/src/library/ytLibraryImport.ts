@@ -21,9 +21,9 @@ import { registerTimingBackground, timingBackgroundChanged } from "@/lib/timing"
  * playlist empty, with a line and Try Again on its page. With Also add to Favorites on, Liked Songs'
  * read stars its songs the Library has (Core's `ytLibraryFavorites`), kept
  * in the batch so a resumed read or Try Again still stars; the others are
- * kept as pending favorites, each starred once a download or scan brings
- * it in, and their downloads join the queue under Favorites as any star's do
- * (Import & Download queues them as the playlist's instead). The star syncs
+ * kept as favorites without a file, each star moved to the Library song once
+ * a download or scan brings it in. A star downloads nothing (Import & Download
+ * queues the songs as the playlist's). The star syncs
  * like any other, and the import never takes one away.
  *
  * Each playlist's origin (the YouTube Music playlist it came from) is kept
@@ -84,9 +84,9 @@ import { appLog } from "@/log/appLog";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import { askSpotifyAccount } from "@/spotify/askSpotify";
 import { askYtMusic } from "@/ytmusic/askYtMusic";
-import { downloadStarredSongs, runYtPlaylistDownloadAction } from "@/ytmusic/YtDownloads";
+import { runYtPlaylistDownloadAction } from "@/ytmusic/YtDownloads";
 
-import { setFavorites, setPendingFavorites } from "./favorites";
+import { setFavorites, setFavoritesWithoutFile } from "./favorites";
 import { makeImportIndexCache } from "./importIndexCache";
 import { endImportProgress, showImportProgress } from "./importProgress";
 import { libraryVersion } from "./LibraryScan";
@@ -96,7 +96,6 @@ import { listLibrary } from "./playlistImports";
 import { cancelPlaylistImport, settlePlaylistImport, startLinkImport } from "./playlistImports";
 import { createPlaylist, currentPlaylists, replacePlaylistSongs } from "./playlists";
 import { appRuntime } from "./runtime";
-import { downloadSyncedStars } from "./starSongs";
 import { ytLibraryBatch, ytLibraryBatchPause } from "./ytLibraryBatchStore";
 
 const LOG_TAG = "WaveImport";
@@ -317,15 +316,12 @@ const fill = async (read: YtLibraryRead): Promise<YtLibraryPauseReason | null> =
       );
       await startupTurn("YT Music library import");
       if (!isYtLibraryReadQueued(ytLibraryBatch.get(), read)) return null;
-      // The pending favorites' stars then ask for their downloads, under Favorites (a star
-      // means downloaded).
+      // Favoriting never downloads: the liked songs are only starred.
       const dispatched = await dispatchLibraryFavorites(favorites, {
         turn: () => startupTurn("YT Music library import"),
         current: () => isYtLibraryReadQueued(ytLibraryBatch.get(), read),
         star: (ids) => setFavorites(ids, true),
-        syncedStars: () => void downloadSyncedStars(),
-        pend: (pending) => setPendingFavorites(pending, true),
-        download: (songs) => downloadStarredSongs(songs),
+        starWithoutFile: (starred) => setFavoritesWithoutFile(starred, true),
       });
       if (!dispatched) return null;
       // Checked again with no wait before the link import starts: a refresh from here on

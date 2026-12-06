@@ -28,6 +28,8 @@ interface Scope {
   measured: Record<string, Measured | null>;
   offset: number;
   scrolls: number[];
+  /** What the size pill was handed to show. */
+  pill: { get: () => { percent: number; holding: boolean; from: number } | null } | null;
 }
 const SCOPE_KEY = "__waveLyricsPinch";
 const scope = (): Scope => {
@@ -39,6 +41,7 @@ const scope = (): Scope => {
     measured: {},
     offset: 0,
     scrolls: [],
+    pill: null,
   });
 };
 scope();
@@ -75,6 +78,10 @@ const [{ PinchableLyrics, useLyricsScaleValue }] = await loadWithStubs<
     export const GestureDetector = ({ gesture, children }) => createElement("detector", { gesture }, children);
   `),
   "@/catalog/grid": stubModule(`export const CELL = 8;`),
+  "@/chrome/chrome": stubModule(`export const BACKDROP = { lyrics: "wave-backdrop-lyrics" };`),
+  "./LyricsSizePill": stubModule(`
+    export const LyricsSizePill = ({ state }) => { ${shared}.pill = state; return null; };
+  `),
   "@/settings/lyricsScale": stubModule(`
     import { useSyncExternalStore } from ${react};
     let kept = 1;
@@ -154,6 +161,37 @@ test("a size arriving mid-pinch doesn't move the lyrics; the pinch's size is kep
 
     await act(() => pinch.onFinalize());
     assert.equal(scale(), pinched, "the pinch's size is the one kept");
+  } finally {
+    await act(() => renderer.unmount());
+  }
+});
+
+test("the size pill shows the pinch's percentage to the nearest 5% while the fingers are down", async () => {
+  await act(() => scope().setKept!(1));
+  const { renderer } = await render();
+  try {
+    const pinch = scope().pinch!;
+    const pill = () => scope().pill!.get();
+    assert.equal(pill(), null, "no pill before a pinch");
+
+    pinch.onUpdate({ scale: 1, focalY: 10 });
+    assert.deepEqual(pill(), { percent: 100, holding: true, from: 100 });
+    pinch.onUpdate({ scale: 1.23, focalY: 10 });
+    assert.deepEqual(pill(), { percent: 125, holding: true, from: 100 });
+
+    await act(() => pinch.onFinalize());
+    assert.deepEqual(pill(), { percent: 125, holding: false, from: 100 }, "the fingers left");
+  } finally {
+    await act(() => renderer.unmount());
+  }
+});
+
+test("a size arriving from another phone shows no pill", async () => {
+  await act(() => scope().setKept!(1));
+  const { renderer } = await render();
+  try {
+    await act(() => scope().setKept!(1.5));
+    assert.equal(scope().pill!.get(), null);
   } finally {
     await act(() => renderer.unmount());
   }

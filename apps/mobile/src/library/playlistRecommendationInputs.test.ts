@@ -266,7 +266,7 @@ test("recommendation pages use indexed seeks at nonzero cursors and stay bounded
     const cursor = entries[9]!;
     for (const read of [
       store.recommendationFlagsPage(10),
-      store.recommendationPendingPage(10),
+      store.recommendationFavoritesWithoutFilePage(10),
       store.recommendationEntriesPage(fixture.playlistId, [cursor.orderKey, cursor.syncId]),
       store.recommendationFeedbackPage(fixture.playlistId, "offer-10"),
     ]) {

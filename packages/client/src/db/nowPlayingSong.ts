@@ -5,7 +5,7 @@ import type { PlayingSongAnswer, PlayingSongTarget } from "../types.ts";
 import type { LibraryDatabase } from "./database.ts";
 import type { SongRow } from "../types.ts";
 import { matchingSongWhere } from "./matchingSong.ts";
-import { albums, artists, artwork, favorites, pendingFavorites, tracks } from "./schema.ts";
+import { albums, artists, artwork, favorites, favoritesWithoutFile, tracks } from "./schema.ts";
 import { BY_TITLE, songColumns } from "./tracks.ts";
 
 export const selectNowPlayingSong = (
@@ -26,12 +26,12 @@ export const selectNowPlayingSong = (
         sql<boolean>`EXISTS(SELECT 1 FROM ${favorites} WHERE ${favorites.trackId} = ${tracks.id} AND ${favorites.deleted} = 0)`.mapWith(
           Boolean,
         ),
-      pendingFavorite:
-        sql<boolean>`EXISTS(SELECT 1 FROM ${pendingFavorites} WHERE ${pendingFavorites.videoId} = ${ref?.kind === "yt" ? ref.videoId : ""})`.mapWith(
+      favoriteWithoutFile:
+        sql<boolean>`EXISTS(SELECT 1 FROM ${favoritesWithoutFile} WHERE ${favoritesWithoutFile.favoriteId} = ${ref?.kind === "yt" ? target.trackId : ""} AND ${favoritesWithoutFile.deleted} = 0)`.mapWith(
           Boolean,
         ),
     })
-    // Keep a row even without a matching song: a streamed song can have a pending star.
+    // Keep a row even without a matching song: a streamed song can be a favorite without a file.
     .from(sql`(SELECT 1) AS requested_song`)
     .leftJoin(tracks, where)
     .leftJoin(artists, eq(tracks.artistId, artists.id))
@@ -46,7 +46,7 @@ export const selectNowPlayingSong = (
       releaseDate: string | null;
       artistIds: number[];
       favorite: boolean;
-      pendingFavorite: boolean;
+      favoriteWithoutFile: boolean;
     } => row.id !== null,
   );
   const match =
@@ -56,7 +56,11 @@ export const selectNowPlayingSong = (
         ? undefined
         : candidates.find((candidate) => recordingMatches(candidate, target.song!));
   if (match === undefined)
-    return { track: null, favorite: false, pendingFavorite: rows[0]?.pendingFavorite ?? false };
-  const { favorite, pendingFavorite, ...track } = match;
-  return { track, favorite, pendingFavorite };
+    return {
+      track: null,
+      favorite: false,
+      favoriteWithoutFile: rows[0]?.favoriteWithoutFile ?? false,
+    };
+  const { favorite, favoriteWithoutFile, ...track } = match;
+  return { track, favorite, favoriteWithoutFile };
 };

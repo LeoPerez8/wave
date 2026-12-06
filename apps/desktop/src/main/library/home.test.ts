@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { addTrack, openTestDatabase, star } from "@wave/client/testing";
+import { addFavoritesWithoutFile } from "@wave/client/db/favoritesWithoutFile";
 import { recordPlay } from "@wave/client/db/playHistory";
 import { readHome } from "./home.ts";
 import { readHomeSeeAll } from "./homeSeeAll.ts";
 import { sql } from "drizzle-orm";
-import { parseHomeArrangement, storedHomeArrangement } from "@wave/core";
+import { parseHomeArrangement, storedHomeArrangement, ytFavoriteWithoutFile } from "@wave/core";
 
 test("Home lists local shelves and counted rankings in the phone's order", async () => {
   const db = await openTestDatabase();
@@ -274,4 +275,33 @@ test("In your orbit holds ten Library artists though online artists were played 
       ?.rows.items.map((row) => row.title),
     expected,
   );
+});
+
+test("Home's Favorites lists favorites without a file beside the Library's, newest star first", async () => {
+  const db = await openTestDatabase();
+  star(db, addTrack(db, { title: "Harvest", album: "Harvest", artist: "Neil Young" }), 1_000);
+  addFavoritesWithoutFile(
+    db,
+    [
+      ytFavoriteWithoutFile({
+        videoId: "abcdefghijk",
+        title: "Pink Moon",
+        artists: ["Nick Drake"],
+        album: "Pink Moon",
+        durationMs: 124_000,
+        artworkUrl: "https://lh3.googleusercontent.com/pink=w120-h120",
+        explicit: false,
+      }),
+    ],
+    2_000,
+  );
+  const favorites = readHome(db, null).items.find((s) => s.id === "favorites")!.rows.items;
+  assert.deepEqual(
+    favorites.map((row) => [row.title, row.videoId ?? null, row.favorite]),
+    [
+      ["Pink Moon", "abcdefghijk", true],
+      ["Harvest", null, true],
+    ],
+  );
+  assert.equal(favorites[0]?.artworkUrl, "https://lh3.googleusercontent.com/pink=w120-h120");
 });

@@ -17,7 +17,8 @@ import type {
 } from "../../shared/recognize.ts";
 import { Icon } from "./Icon.tsx";
 import { CaptureError, startCapture } from "./recognizeCapture.ts";
-import { Toast, trapTab } from "./SongActions.tsx";
+import { Toast } from "./SongActions.tsx";
+import { trapTab } from "./trapTab.ts";
 import { songActionToast } from "./songActionToast.ts";
 import { text } from "./text.ts";
 import "./recognize.css";

@@ -150,7 +150,9 @@ describe("readPullPage", () => {
           addedBy: "account-2",
         },
       ],
-      favorites: [{ id: KEY, changedAt: 13, phoneId: "b", deleted: false, addedAt: 13 }],
+      favorites: [
+        { id: KEY, changedAt: 13, phoneId: "b", deleted: false, addedAt: 13, ytSong: null },
+      ],
       preferences: [
         { id: "settings.theme", changedAt: 14, phoneId: "b", deleted: false, value: '{"a":"b"}' },
       ],
@@ -268,7 +270,9 @@ describe("readPullPage", () => {
 
     assert.deepEqual(readPullPage(JSON.stringify(body)), {
       ...EMPTY_SYNC_TABLES,
-      favorites: [{ id: "other", changedAt: 13, phoneId: "b", deleted: false, addedAt: 13 }],
+      favorites: [
+        { id: "other", changedAt: 13, phoneId: "b", deleted: false, addedAt: 13, ytSong: null },
+      ],
       cursor: "7",
       more: false,
     });
@@ -328,6 +332,39 @@ describe("pushBatches", () => {
 
     assert.ok(batch !== undefined);
     assert.deepEqual(JSON.parse(pushBody(batch)), { dismissedSuggestions });
+  });
+
+  test("reads favorites without a file with their entry song, and an old service's stars as Library favorites", () => {
+    const ytSong = JSON.stringify({ videoId: "4D7u5KF7SP8", title: "Something" });
+    const withoutFile = {
+      id: "yt:4D7u5KF7SP8",
+      changedAt: 50,
+      phoneId: "b",
+      deleted: false,
+      addedAt: 20,
+      ytSong,
+    };
+    const body = {
+      favorites: [
+        withoutFile,
+        { id: KEY, changedAt: 51, phoneId: "b", deleted: false, addedAt: 21 },
+        { id: "yt:gone", changedAt: 52, phoneId: "b", deleted: true },
+        { ...withoutFile, id: "yt:unreadable", ytSong: { videoId: "x" } },
+      ],
+      cursor: "52",
+      more: false,
+    };
+
+    assert.deepEqual(readPullPage(JSON.stringify(body)), {
+      ...EMPTY_SYNC_TABLES,
+      favorites: [
+        withoutFile,
+        { id: KEY, changedAt: 51, phoneId: "b", deleted: false, addedAt: 21, ytSong: null },
+        { id: "yt:gone", changedAt: 52, phoneId: "b", deleted: true },
+      ],
+      cursor: "52",
+      more: false,
+    });
   });
 
   test("reads saved Looks and their deletions, and a Look goes up in a push body", () => {

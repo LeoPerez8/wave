@@ -8,7 +8,8 @@
  * - Best match first: the exact name, then names that start with the query,
  *   then names with the query's words elsewhere, then entries found by their
  *   artist or album. Equally good matches: artists, albums, songs, playlists,
- *   genres in that order, then the shorter name, then A–Z.
+ *   genres in that order (names that are the query: songs, albums, artists,
+ *   #1813), then the shorter name, then A–Z.
  */
 
 import { compareStrings, foldAccentsAndCase } from "./library.ts";
@@ -199,9 +200,22 @@ const KIND_ORDER: Readonly<Record<SearchKind, number>> = {
   genre: 4,
 };
 
+/**
+ * Which type wins between names that are the query: a song's title before an album's and an
+ * artist's name ("love is blind" is the song before the artist, #1813).
+ */
+const EXACT_KIND_ORDER: Readonly<Record<SearchKind, number>> = {
+  song: 0,
+  album: 1,
+  artist: 2,
+  playlist: 3,
+  genre: 4,
+};
+
 const compareHits = <E extends SearchEntry>(a: Hit<E>, b: Hit<E>): number =>
   a.tier - b.tier ||
-  KIND_ORDER[a.item.entry.kind] - KIND_ORDER[b.item.entry.kind] ||
+  (a.tier === Tier.exact ? EXACT_KIND_ORDER : KIND_ORDER)[a.item.entry.kind] -
+    (a.tier === Tier.exact ? EXACT_KIND_ORDER : KIND_ORDER)[b.item.entry.kind] ||
   a.item.name.length - b.item.name.length ||
   compareStrings(a.item.name, b.item.name) ||
   a.item.group - b.item.group ||

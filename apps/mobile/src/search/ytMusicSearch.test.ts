@@ -12,7 +12,7 @@ const phone = stubModule(
   `export const asked = [];
    export const endpoints = [];
    const listeners = new Set();
-   export const network = { online: true };
+   export const network = { online: true, mobileDataOff: false };
    export const setOnline = (next) => {
      network.online = next;
      for (const listener of listeners) listener();
@@ -30,7 +30,12 @@ const builds = await reactCompilerBuilds<typeof import("./ytMusicSearch.ts")>(
        export const online = () => network.online;
        export const subscribeConnectivity = subscribe;`,
     ),
-    "@/settings/searchOnline": stubModule("export const useSearchOnlineAlways = () => false;"),
+    "@/settings/ytMobileData": stubModule(
+      `import { network } from ${JSON.stringify(phone)};
+       export const useYtOnlineBlock = (_visit, online) =>
+         !online ? "offline" : network.mobileDataOff ? "mobileData" : null;
+       export const ytOnlineAllowedNow = () => !network.mobileDataOff;`,
+    ),
     "@/settings/ytMusic": stubModule("export const useYtMusicEnabled = () => true;"),
     // Asked, never answered: the test counts requests without resolving them.
     "@/ytmusic/askYtMusic": stubModule(
@@ -55,9 +60,10 @@ const builds = await reactCompilerBuilds<typeof import("./ytMusicSearch.ts")>(
     ),
   },
 );
-const { asked, endpoints, setOnline } = (await import(phone)) as {
+const { asked, endpoints, network, setOnline } = (await import(phone)) as {
   asked: number[];
   endpoints: string[];
+  network: { mobileDataOff: boolean };
   setOnline: (next: boolean) => void;
 };
 
@@ -121,20 +127,40 @@ for (const [build, { useYtMusicSection, useYtMusicSongsSection }] of Object.entr
     }
   });
 
-  test(`${build}: a query opened on Online is asked, and the query before it isn't`, async () => {
+  test(`${build}: Search opened with a query asks for it alone, not the query before it`, async () => {
     asked.length = 0;
     setOnline(true);
-    const handles: {
-      pick?: (pick: "library" | "online", query?: string) => void;
-      setQuery?: (query: string) => void;
-    } = {};
+    const handles: { setQuery?: (query: string) => void } = {};
     function View() {
       const [query, setQuery] = useState("daft");
-      const [, pick] = useYtMusicSection(query, true);
+      useYtMusicSection(query, true);
       useEffect(() => {
-        handles.pick = pick;
         handles.setQuery = setQuery;
-      }, [pick]);
+      }, []);
+      return createElement("view");
+    }
+
+    let renderer: ReactTestRenderer | undefined;
+    try {
+      await act(async () => {
+        renderer = create(createElement(View));
+      });
+      // Recognize's Search in Wave lands its query before typing's pause ends.
+      await act(async () => handles.setQuery?.("around the world"));
+      await pause();
+      assert.equal(asked.length, 1);
+    } finally {
+      await act(() => renderer?.unmount());
+    }
+  });
+
+  test(`${build}: the Search tab asks for every query, the Library's results or not, once online`, async () => {
+    asked.length = 0;
+    setOnline(false);
+    const blocks: (string | null)[] = [];
+    function View() {
+      const [, block] = useYtMusicSection("daft punk", true);
+      blocks.push(block);
       return createElement("view");
     }
 
@@ -145,22 +171,24 @@ for (const [build, { useYtMusicSection, useYtMusicSongsSection }] of Object.entr
       });
       await pause();
       assert.equal(asked.length, 0);
-      // Search opened with a query on Online: the tab comes before the query lands.
-      await act(async () => handles.pick?.("online", "around the world"));
-      await pause();
-      await act(async () => handles.setQuery?.("around the world"));
+      assert.equal(blocks.at(-1), "offline");
+      await act(async () => setOnline(true));
       await pause();
       assert.equal(asked.length, 1);
+      assert.equal(blocks.at(-1), null);
     } finally {
       await act(() => renderer?.unmount());
+      setOnline(true);
     }
   });
 
-  test(`${build}: the Search tab asks whatever the phone's connectivity says`, async () => {
+  test(`${build}: on mobile data with the switch off, the Search tab asks nothing and says why`, async () => {
     asked.length = 0;
-    setOnline(false);
+    network.mobileDataOff = true;
+    const blocks: (string | null)[] = [];
     function View() {
-      useYtMusicSection("daft punk", false);
+      const [, block] = useYtMusicSection("daft punk", false);
+      blocks.push(block);
       return createElement("view");
     }
 
@@ -170,13 +198,11 @@ for (const [build, { useYtMusicSection, useYtMusicSongsSection }] of Object.entr
         renderer = create(createElement(View));
       });
       await pause();
-      assert.equal(asked.length, 1);
-      await act(async () => setOnline(true));
-      await pause();
-      assert.equal(asked.length, 1);
+      assert.equal(asked.length, 0);
+      assert.equal(blocks.at(-1), "mobileData");
     } finally {
       await act(() => renderer?.unmount());
-      setOnline(true);
+      network.mobileDataOff = false;
     }
   });
 }

@@ -32,9 +32,9 @@ import type { LinkRows } from "@wave/client/db/links";
 import { songHasFile, type ArtistRow, type SongRow } from "@wave/client";
 import {
   favoriteIdsNow,
-  pendingVideosNow,
+  withoutFileVideosNow,
   useLiveFavoriteIds,
-  useLivePendingFavoriteVideos,
+  useLiveFavoriteWithoutFileVideos,
 } from "@/library/favorites";
 import { dislikedSongsNow, useDislikedSongs } from "@/library/dislikes";
 import { dislikeFailed, dislikeSongs } from "@/library/dislikeSongs";
@@ -318,7 +318,7 @@ function usePlan(
     return statuses.slice(start, start + (perAlbum[index]?.length ?? 0));
   };
   // Starred YT Music songs waiting for their files: their Favorite reads Remove from Favorites.
-  const pending = useLivePendingFavoriteVideos(!deferred);
+  const pending = useLiveFavoriteWithoutFileVideos(!deferred);
   // Disliked songs: their Dislike reads Remove dislike. A YT Music song the Library has is its song.
   const disliked = useDislikedSongs(!deferred && target.kind === "track");
   const markedFacts = withDislikes(
@@ -597,7 +597,7 @@ export const songMenuActions = (
     ytMusic: ytMusicEnabled(),
     downloads: true,
     streamedArtists: true,
-    pending: pendingVideosNow(),
+    pending: withoutFileVideosNow(),
   });
   // A streamed song is the Library's song once the Library is read; until then it's none.
   const known = streams ? knownLibraryFinder() : null;
@@ -782,11 +782,15 @@ export const itemActionPress = ({
   const star = (on: boolean) =>
     run(() => {
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      // A star means downloaded: songs with no file here join the download queue with it.
+      // Favoriting never downloads: songs with no file here are only starred.
       void starSongs(
         {
           tracks: tracks.map(({ song }) => song),
           ytSongs: allTracks.flatMap((item) => ("ytSong" in item ? [item.ytSong] : [])),
+          // Favorites' unsearched rows, which only unstar.
+          withoutFile: allTracks.flatMap((item) =>
+            isUnsearchedTrack(item) && item.favoriteId !== undefined ? [item.favoriteId] : [],
+          ),
         },
         on,
         find,

@@ -17,7 +17,7 @@ import type { BrowseRow, BrowseScope } from "../../shared/browse.ts";
 import type { SongTarget } from "../../shared/songActions.ts";
 import type { DiscoverSettings } from "../../shared/ytPages.ts";
 import { ytRow } from "../../shared/yt.ts";
-import { browseSongs } from "../library/browse.ts";
+import { browseSongs } from "../library/browseListing.ts";
 import { Database } from "@wave/client";
 import { selectPlaylistEntrySongs } from "@wave/client/db/playlists";
 import { Playback } from "../playback/playback.ts";

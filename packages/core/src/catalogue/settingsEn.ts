@@ -242,8 +242,9 @@ export const settingsEn = {
   useYTMusic: "Use YT Music",
   searchAlsoFindsSongsOnYouTubeMusic:
     "Search also finds songs on YouTube Music, which means sending what you type to YouTube. Nothing from your library is sent. Off, Wave makes no YT Music requests.",
-  alwaysSearchOnlineOpensAlbumsAndArtists:
-    "Always search online opens albums and artists with Online selected and has Search look online as you type. Always search on Wi-Fi does so only off mobile data. Only on demand waits for Online to be tapped. The first two also find release dates for Library songs and YT Music songs in playlists. Long-press the Library | Online toggle to change it there.",
+  useMobileDataForYtMusic: "Use mobile data for YT Music",
+  useMobileDataForYtMusicNote:
+    "On Wi-Fi, Search and album and artist pages also look on YouTube Music, and Wave finds release dates for Library songs and YT Music songs in playlists. On, they do so on mobile data too.",
   findingReleaseDates: (done: number, total: number): string =>
     `Finding release dates: ${formatNumber("en", done)} of ${formatNumber("en", total)}`,
   clearArtistPhotos: "Clear artist photos?",
@@ -267,7 +268,6 @@ export const settingsEn = {
     "Spotify ended your session, so Wave is signed out. Sign in again to use your account.",
   signingOutForgetsThisAccountOnThis: "Signing out forgets this account on this phone.",
   alwaysSearchOnline: "Always search online",
-  alwaysSearchOnWiFi: "Always search on Wi-Fi",
   onlyOnDemand: "Only on demand",
   searchOnline: "Search online",
   cancel: "Cancel",

@@ -26,7 +26,7 @@ import { targetFacts, tracksTarget } from "@/playback/actionTargets";
 import { itemActionPress } from "@/playback/itemActions";
 import { playSearchSong } from "@/search/playSearchSong";
 import type { ResultSong } from "@/search/rows";
-import { lastSearchTab, openSearch } from "@/search/queryRequest";
+import { openSearch } from "@/search/queryRequest";
 import { ytMusicEnabled } from "@/settings/ytMusic";
 import { runYtSongAction, ytSongGoToNow } from "@/ytmusic/YtSongActions";
 
@@ -109,7 +109,7 @@ export const recognizedGoTo = (result: Result): { album: boolean; artist: boolea
 /** Runs [action] for [result]; whoever offered it has closed what needs closing. */
 export const runRecognizedSongAction = (action: RecognizedSongAction, result: Result): void => {
   if (action === "searchInWave") {
-    openSearch(recognizeSearchQuery(result), lastSearchTab());
+    openSearch(recognizeSearchQuery(result));
     return;
   }
   const song: ResultSong | null =

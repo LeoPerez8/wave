@@ -23,7 +23,7 @@ import {
 import type { AccessibilityActionInfo } from "react-native";
 
 import { useDislikedSongs } from "@/library/dislikes";
-import { useFavoriteIds, usePendingFavoriteVideos } from "@/library/favorites";
+import { useFavoriteIds, useFavoriteWithoutFileVideos } from "@/library/favorites";
 import { useCurrentPath } from "@/library/routes";
 import { useSightedStore } from "@/lib/screenSight";
 import type { MenuOptions } from "@/playback/ActionsMenu";
@@ -36,6 +36,7 @@ import { knownLibraryFinder } from "@/ytmusic/libraryFinder";
 import { ytAlbumPageHere } from "@/ytmusic/routes";
 import { streamedArtistContextNow } from "@/ytmusic/streamedArtist";
 import { useSongListDownloads } from "@/ytmusic/YtDownloads";
+import { online, subscribeConnectivity } from "@/native/waveNative";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 
 import { SongRow } from "./SongRow";
@@ -113,7 +114,7 @@ export function useSongRows<T>({
   // Followed only while the list's screen is in sight (#722): a hidden tab renders nothing here.
   const currentIds = useCurrentPlayingIds();
   const favorites = useFavoriteIds();
-  const pending = usePendingFavoriteVideos();
+  const pending = useFavoriteWithoutFileVideos();
   const downloads = useSongListDownloads();
   const settings = useSwipeSettings();
   // Only a direction set to Dislike shows whether a song is disliked: unfollowed otherwise.
@@ -127,6 +128,7 @@ export function useSongRows<T>({
     unavailableStreamedVideos.subscribe,
     unavailableStreamedVideos.get,
   );
+  const offline = !useSightedStore(subscribeConnectivity, online);
   const [model] = useState(createSongListModel);
   const [elements] = useState(() => new Map<string, Kept>());
   const [interned] = useState(() => new Map<string, readonly AccessibilityActionInfo[]>());
@@ -142,9 +144,10 @@ export function useSongRows<T>({
       download: (job) => ytDownloadStatus(downloads, job),
       ytMusic,
       unplayable,
+      offline,
       language,
     }),
-    [currentIds, favorites, pending, downloads, ytMusic, unplayable, language],
+    [currentIds, favorites, pending, downloads, ytMusic, unplayable, offline, language],
   );
   const latest = useRef({
     items,
@@ -179,11 +182,13 @@ export function useSongRows<T>({
       return;
     }
     const entry = current.song(item);
-    // A ranked stream that can't play now does nothing (it reads the stores as they are now).
+    // A gated stream that can't play now does nothing (it reads the stores as they are now).
     if (
       entry?.gated === true &&
       entry.source.kind === "ytMusic" &&
-      (!ytMusicEnabled() || unavailableStreamedVideos.get().has(entry.source.song.videoId))
+      (!ytMusicEnabled() ||
+        !online() ||
+        unavailableStreamedVideos.get().has(entry.source.song.videoId))
     )
       return;
     current.onPlay(item, current.context);

@@ -8,7 +8,7 @@ import type { LibraryDatabase } from "@wave/client/db/database";
 import { selectArtistAlbums } from "@wave/client/db/artists";
 import type { BrowseRow } from "../../shared/browse.ts";
 import type { ArtistAlbums, CreditedArtist } from "../../shared/artistPage.ts";
-import { browseRows } from "./browse.ts";
+import { browseRows } from "./browseListing.ts";
 
 /** The artist [artistId]'s Albums and Appears on, each newest first, as album rows. */
 export const artistAlbums = (db: LibraryDatabase, artistId: number): ArtistAlbums => {
