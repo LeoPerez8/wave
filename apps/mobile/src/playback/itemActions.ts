@@ -790,6 +790,10 @@ export const itemActionPress = ({
         {
           tracks: tracks.map(({ song }) => song),
           ytSongs: allTracks.flatMap((item) => ("ytSong" in item ? [item.ytSong] : [])),
+          // Favorites' unsearched rows, which only unstar.
+          withoutFile: allTracks.flatMap((item) =>
+            isUnsearchedTrack(item) && item.favoriteId !== undefined ? [item.favoriteId] : [],
+          ),
         },
         on,
         find,

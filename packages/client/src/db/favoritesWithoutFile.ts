@@ -9,6 +9,7 @@
  * Kept free of Expo for the store tests.
  */
 import {
+  favoriteWithoutFileVideo,
   parseTrackId,
   readPlaylistEntrySong,
   settleFavoritesWithoutFile as settle,
@@ -17,7 +18,7 @@ import {
   type FavoriteWithoutFile,
   type NewFavoriteWithoutFile,
 } from "@wave/core";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 
 import type { LibraryDatabase } from "./database.ts";
 import { setFavorites } from "./playHistory.ts";
@@ -27,11 +28,18 @@ import { stamped } from "./sync.ts";
 /** SQLite caps the variables in one statement; batches stay well under it. */
 const BATCH = 200;
 
+/** The video a kept favorite's song streams (null for an unsearched song), as SQL. */
+const keptVideo = sql<
+  string | null
+>`json_extract(${schema.favoritesWithoutFile.song}, '$.videoId')`;
+
 /**
  * Stars [favorites] as favorites without a file, each once by its id. One
  * starred already keeps its star date and takes the song as given now; one
- * unstarred before is starred again at [now]. Each change waits to go up to
- * the Wave account.
+ * unstarred before is starred again at [now]. A video another starred one
+ * streams already (a song that left the Library, kept under its recording
+ * key) stays that one's: it isn't starred twice. Each change waits to go up
+ * to the Wave account.
  */
 export const addFavoritesWithoutFile = (
   db: LibraryDatabase,
@@ -53,6 +61,9 @@ export const addFavoritesWithoutFile = (
     ).values(),
   ];
   if (rows.length === 0) return;
+  const videos = new Map(
+    favorites.map((favorite) => [favorite.id, favoriteWithoutFileVideo(favorite)]),
+  );
   db.transaction((tx) => {
     for (const row of rows) {
       const held = tx
@@ -61,6 +72,16 @@ export const addFavoritesWithoutFile = (
         .where(eq(t.favoriteId, row.favoriteId))
         .get();
       if (held !== undefined && !held.deleted && held.song === row.song) continue;
+      const video = videos.get(row.favoriteId);
+      if (
+        video != null &&
+        tx
+          .select({ id: t.favoriteId })
+          .from(t)
+          .where(and(eq(keptVideo, video), ne(t.favoriteId, row.favoriteId), eq(t.deleted, false)))
+          .get() !== undefined
+      )
+        continue;
       tx.insert(t)
         .values(row)
         .onConflictDoUpdate({
@@ -78,7 +99,9 @@ export const addFavoritesWithoutFile = (
 
 /**
  * Unstars the favorites without a file [ids]: each stays as a tombstone that
- * goes up to the Wave account. Ids not starred are left alone.
+ * goes up to the Wave account. A YT Music song's id (`yt:<videoId>`) also
+ * unstars any other that streams its video, such as a song that left the
+ * Library, kept under its recording key. Ids not starred are left alone.
  */
 export const removeFavoritesWithoutFile = (
   db: LibraryDatabase,
@@ -88,11 +111,21 @@ export const removeFavoritesWithoutFile = (
   const t = schema.favoritesWithoutFile;
   const unique = [...new Set(ids)];
   if (unique.length === 0) return;
+  const videos = unique.flatMap((id) => {
+    const ref = parseTrackId(id);
+    return ref?.kind === "yt" ? [ref.videoId] : [];
+  });
   db.transaction((tx) => {
     for (let start = 0; start < unique.length; start += BATCH) {
       tx.update(t)
         .set({ deleted: true, ...stamped(t, now) })
         .where(and(inArray(t.favoriteId, unique.slice(start, start + BATCH)), eq(t.deleted, false)))
+        .run();
+    }
+    for (let start = 0; start < videos.length; start += BATCH) {
+      tx.update(t)
+        .set({ deleted: true, ...stamped(t, now) })
+        .where(and(inArray(keptVideo, videos.slice(start, start + BATCH)), eq(t.deleted, false)))
         .run();
     }
   });

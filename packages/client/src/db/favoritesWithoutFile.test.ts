@@ -308,3 +308,83 @@ describe("migration 0075", () => {
     assert.equal(save([file("Instant Crush", 337_000, "crush")], old).starred.length, 1);
   });
 });
+
+describe("a favorite kept under a recording key", () => {
+  // A starred song that left the Library: kept under its recording key, streaming its video.
+  const keep = (now: number) =>
+    addFavoritesWithoutFile(db, [{ id: "rk:crush", song: { source: "stream", song: crush } }], now);
+
+  test("unstarring its video takes it too, and the tombstone goes up", () => {
+    keep(100);
+    removeFavoritesWithoutFile(db, ["yt:crush"], 300);
+    assert.deepEqual(selectFavoritesWithoutFile(db), []);
+    const { favorites } = selectUnpushed(db, 100, () => null).rows;
+    assert.deepEqual(
+      favorites.map((row) => ({ id: row.id, deleted: row.deleted })),
+      [{ id: "rk:crush", deleted: true }],
+    );
+  });
+
+  test("starring its video again adds no second favorite", () => {
+    keep(100);
+    star([crush], 200);
+    assert.deepEqual(
+      selectFavoritesWithoutFile(db).map((favorite) => ({ id: favorite.id, at: favorite.addedAt })),
+      [{ id: "rk:crush", at: 100 }],
+    );
+  });
+});
+
+describe("a favorite kept under a recording key meeting a pulled dislike of that key", () => {
+  const keep = (now: number) =>
+    addFavoritesWithoutFile(db, [{ id: "rk:crush", song: { source: "stream", song: crush } }], now);
+  const pullDislike = (changedAt: number) =>
+    applyPulledPage(
+      db,
+      {
+        ...EMPTY_SYNC_TABLES,
+        dislikes: [
+          {
+            id: "rk:crush",
+            changedAt,
+            phoneId: "other",
+            deleted: false,
+            title: "Instant Crush",
+            artists: JSON.stringify(["Daft Punk"]),
+            durationMs: 337_000,
+            dislikedAt: changedAt,
+          },
+        ],
+        cursor: "c",
+        more: false,
+      },
+      new Map(),
+      changedAt,
+    );
+  const pendingDislike = () =>
+    db.all<{ row: string }>(sql`SELECT row FROM sync_pending WHERE kind = 'dislikes'`);
+
+  test("a later dislike unstars it, and the unstar goes up", () => {
+    keep(100);
+    pullDislike(200);
+    assert.deepEqual(selectFavoritesWithoutFile(db), []);
+    const { favorites } = selectUnpushed(db, 100, () => null).rows;
+    assert.deepEqual(
+      favorites.map((row) => ({ id: row.id, deleted: row.deleted })),
+      [{ id: "rk:crush", deleted: true }],
+    );
+  });
+
+  test("an earlier dislike gives way: the star stays and the waiting dislike is removed", () => {
+    keep(300);
+    pullDislike(200);
+    assert.deepEqual(
+      selectFavoritesWithoutFile(db).map((favorite) => favorite.id),
+      ["rk:crush"],
+    );
+    assert.deepEqual(
+      pendingDislike().map(({ row }) => (JSON.parse(row) as { deleted: boolean }).deleted),
+      [true],
+    );
+  });
+});

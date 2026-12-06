@@ -2132,6 +2132,52 @@ const settlePulledMarks = (tx: LibraryDatabase, changed: Changed): void => {
   }
 };
 
+/**
+ * Settles a favorite without a file kept under a recording key (a starred
+ * song that left the Library) against a Library song's dislike of that key,
+ * which waits in `sync_pending` while the phone has no Track of it: the later
+ * mark stays (`settleMarks`). A removed star goes up with the next push; a
+ * removed dislike waits as a removal, so a Track of the key brought back
+ * isn't disliked. The phone with the file pushes the dislike's removal.
+ */
+const settleWaitingDislikes = (tx: LibraryDatabase, changed: Changed): void => {
+  const { syncPending } = schema;
+  const withoutFile = schema.favoritesWithoutFile;
+  const both = tx
+    .select({
+      favoriteId: withoutFile.favoriteId,
+      starredAt: withoutFile.changedAt,
+      starredBy: withoutFile.phoneId,
+      row: syncPending.row,
+    })
+    .from(withoutFile)
+    .innerJoin(
+      syncPending,
+      and(eq(syncPending.kind, "dislikes"), eq(syncPending.id, withoutFile.favoriteId)),
+    )
+    .where(
+      and(eq(withoutFile.deleted, false), sql`json_extract(${syncPending.row}, '$.deleted') = 0`),
+    )
+    .all();
+  for (const marks of both) {
+    const dislike = JSON.parse(marks.row) as SyncDislike;
+    const { removed, removal } = settleMarks(
+      { changedAt: marks.starredAt, phoneId: marks.starredBy },
+      { changedAt: dislike.changedAt, phoneId: dislike.phoneId },
+    );
+    if (removed === "favorite") {
+      tx.update(withoutFile)
+        .set({ ...removal, deleted: true, pushed: false })
+        .where(eq(withoutFile.favoriteId, marks.favoriteId))
+        .run();
+      changed.favorites = true;
+    } else {
+      const removed: SyncDislike = { ...dislike, ...removal, deleted: true };
+      pend(tx, "dislikes", removed, { songKey: dislike.id });
+    }
+  }
+};
+
 /** The tables whose synced rows are kept by their id alone, and that id's column. */
 type IdTable =
   | { readonly table: typeof schema.follows; readonly field: "key" }
@@ -2364,6 +2410,7 @@ const applyRows = (
     if (applyDislike(tx, row, trackIds)) changed.dislikes = true;
   }
   settlePulledMarks(tx, changed);
+  if (changed.favorites || rows.dislikes.length > 0) settleWaitingDislikes(tx, changed);
   if (rows.plays.length > 0) {
     const split = splitter();
     for (const row of rows.plays) {

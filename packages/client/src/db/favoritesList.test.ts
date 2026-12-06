@@ -65,3 +65,16 @@ describe("Library › Favorites", () => {
     );
   });
 });
+
+test("two favorites without a file of one video (one kept under a recording key) show once", () => {
+  addFavoritesWithoutFile(
+    db,
+    [{ id: "rk:crush", song: { source: "stream", song: ytSong("crush", "Instant Crush") } }],
+    100,
+  );
+  // As the Wave account can send it: another phone starred the video.
+  db.run(sql`INSERT INTO favorites_without_file (favorite_id, song, added_at, changed_at, phone_id, deleted, pushed)
+    SELECT 'yt:crush', song, 200, 200, phone_id, 0, 1 FROM favorites_without_file WHERE favorite_id = 'rk:crush'`);
+  addFavoritesWithoutFile(db, [ytFavoriteWithoutFile(ytSong("touch", "Touch"))], 300);
+  assert.deepEqual(titles(listFavoriteEntries(db)), ["Touch", "Instant Crush"]);
+});

@@ -922,6 +922,17 @@ describe("itemActions on YT Music songs checked with the Library's", () => {
       "select",
     ]);
   });
+
+  test("starred unsearched songs (Favorites' rows) offer Remove from Favorites, still no Dislike", () => {
+    const starred = { ...streamed("Justice"), unsearched: true, favorite: true };
+    const bar = names(itemActions(tracks([starred, { favorite: true }], { surface: "selection" })));
+    assert.ok(bar.includes("unfavorite"));
+    assert.ok(!bar.includes("favorite"));
+    assert.ok(!bar.includes("dislike"));
+    const unstarred = { ...streamed("Justice"), unsearched: true };
+    const mixed = names(itemActions(tracks([starred, unstarred], { surface: "selection" })));
+    assert.ok(!mixed.includes("unfavorite") && !mixed.includes("favorite"));
+  });
 });
 
 describe("Go to Artist on YT Music songs checked with the Library's", () => {

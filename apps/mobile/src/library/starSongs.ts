@@ -12,7 +12,7 @@ import { showFavoriteToast } from "@/overlay/favoriteToast";
 import type { FindInLibrary } from "@/ytmusic/libraryFinder";
 
 import { dislikedSongsNow, forgetDislikes, loadDislikes } from "./dislikes";
-import { setFavorites, setFavoritesWithoutFile } from "./favorites";
+import { setFavorites, setFavoritesWithoutFile, unstarFavoritesWithoutFile } from "./favorites";
 import { publishUnstarred, publishYtSongSignal } from "./libraryChanges";
 import type { SongRow } from "@wave/client";
 
@@ -34,6 +34,11 @@ export interface SongsToStar {
   readonly tracks: readonly SongRow[];
   /** YT Music songs, streamed: each the Library's song when [find] says the Library has it. */
   readonly ytSongs: readonly NativeYtSong[];
+  /**
+   * Favorites without a file by id, for those with no video to unstar by (Favorites'
+   * unsearched rows): unstarring only.
+   */
+  readonly withoutFile?: readonly string[];
 }
 
 /**
@@ -41,7 +46,7 @@ export interface SongsToStar {
  * Menus, swipes and selection pass their source for a confirmation toast; Now Playing is silent.
  */
 export const starSongs = (
-  { tracks, ytSongs }: SongsToStar,
+  { tracks, ytSongs, withoutFile: ids = [] }: SongsToStar,
   on: boolean,
   find: FindInLibrary,
   source: FavoriteSource,
@@ -80,11 +85,17 @@ export const starSongs = (
   });
   const stars = setFavorites([...library.keys()], on);
   // Unstarring takes back the songs' favorites without a file too, the ones the Library has by now
-  // included, so none stars them later.
+  // included, so none stars them later; one by video takes any kept under a recording key that
+  // streams it (a song that left the Library).
   const withoutFile = setFavoritesWithoutFile(
     (on ? streamed : ytSongs).map((song) => ytFavoriteWithoutFile(song)),
     on,
   );
-  showFavoriteToast(source, on, library.size + new Set(streamed.map((song) => song.videoId)).size);
-  return Promise.all([stars, withoutFile, undisliked]).then(() => undefined);
+  const byId = on ? undefined : unstarFavoritesWithoutFile(ids);
+  showFavoriteToast(
+    source,
+    on,
+    library.size + new Set(streamed.map((song) => song.videoId)).size + (on ? 0 : ids.length),
+  );
+  return Promise.all([stars, withoutFile, byId, undisliked]).then(() => undefined);
 };
