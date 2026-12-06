@@ -29,7 +29,6 @@ in_use() {
 # A worktree can borrow another's install: its node_modules entries are links into the donor's
 # (Windows junctions from link-modules). Removing a donor breaks every borrower, so donors stay.
 donors="$(mktemp)"
-trap 'rm -f "$donors"' EXIT
 git worktree list --porcelain | sed -n 's/^worktree //p' | while read -r path; do
   pnpm_dir="$(unix_path "$path")/node_modules/.pnpm"
   [ -L "$pnpm_dir" ] || continue
@@ -37,26 +36,24 @@ git worktree list --porcelain | sed -n 's/^worktree //p' | while read -r path; d
   printf '%s\n' "$(unix_path "${target%/node_modules/.pnpm}")"
 done | sort -u > "$donors"
 
-# Drops the links in a worktree's node_modules dirs without following them, so removing the
-# worktree can't reach into a donor's files.
-drop_links() {
-  local dir
-  for dir in "$1/node_modules" "$1"/apps/*/node_modules "$1"/packages/*/node_modules; do
-    [ -d "$dir" ] || continue
-    if command -v powershell.exe >/dev/null 2>&1; then
-      # Windows: walk the real dirs and delete each junction itself, never what it points at.
-      powershell.exe -NoProfile -Command "
-        \$stack = New-Object System.Collections.Stack; \$stack.Push('$(cygpath -w "$dir")')
-        while (\$stack.Count) { \$p = \$stack.Pop()
-          foreach (\$e in [System.IO.Directory]::EnumerateFileSystemEntries(\$p)) {
-            \$a = [System.IO.File]::GetAttributes(\$e)
-            if (\$a -band [System.IO.FileAttributes]::ReparsePoint) { [System.IO.Directory]::Delete(\$e, \$false) }
-            elseif (\$a -band [System.IO.FileAttributes]::Directory) { \$stack.Push(\$e) } } }" >/dev/null
-    else
-      find "$dir" -type l -delete
-    fi
-  done
+# Deletes a worktree's folder without following links: on Windows `rd /s /q` removes a junction
+# itself and never what it points at (robocopy /MIR and some recursive deletes go through it and
+# empty the donor). `git worktree prune` at the end unregisters it.
+remove_tree() {
+  if command -v cmd >/dev/null 2>&1; then
+    cmd //c "rd /s /q \"$(cygpath -w "$1")\"" 2>/dev/null
+  else
+    rm -rf "$1" # rm doesn't follow symlinks
+  fi
+  [ -e "$1" ] && { echo "could not remove $1" >&2; return 1; }
+  echo "removed $1"
 }
+export -f remove_tree
+
+# Deleting a big node_modules takes minutes on Windows, so several go at once.
+jobs="${CLEAN_WORKTREES_JOBS:-6}"
+removable="$(mktemp)"
+trap 'rm -f "$donors" "$removable"' EXIT
 
 git worktree prune
 git worktree list --porcelain | sed -n 's/^worktree //p' | while read -r path; do
@@ -76,10 +73,12 @@ git worktree list --porcelain | sed -n 's/^worktree //p' | while read -r path; d
   if [ -n "$reason" ]; then
     echo "keep   $path ($reason)"
   elif $apply; then
-    # Only a borrower's links lead outside it; a real install's stay inside the worktree.
-    [ -L "$(unix_path "$path")/node_modules/.pnpm" ] && drop_links "$(unix_path "$path")"
-    git worktree remove --force "$path" && echo "removed $path"
+    printf '%s\n' "$path" >> "$removable"
   else
     echo "remove $path"
   fi
 done
+if $apply && [ -s "$removable" ]; then
+  tr '\n' '\0' < "$removable" | xargs -0 -P "$jobs" -I{} bash -c 'remove_tree "$1"' _ {}
+  git worktree prune
+fi
