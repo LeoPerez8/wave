@@ -9,6 +9,7 @@ import {
   favoriteWithoutFileVideo,
   ytTrackId,
   type FavoriteEntry,
+  type FavoriteWithoutFile,
 } from "@wave/core";
 import { eq } from "drizzle-orm";
 
@@ -17,15 +18,32 @@ import { selectFavoritesWithoutFile } from "./favoritesWithoutFile.ts";
 import { listFavorites, type FavoriteRow } from "./playHistory.ts";
 import * as schema from "./schema.ts";
 
+/** [favorites], newest first, with only the first-starred of those streaming one video. */
+const oncePerVideo = (favorites: readonly FavoriteWithoutFile[]): FavoriteWithoutFile[] => {
+  const seen = new Set<string>();
+  return favorites
+    .toReversed()
+    .filter((favorite) => {
+      const videoId = favoriteWithoutFileVideo(favorite);
+      if (videoId === null) return true;
+      if (seen.has(videoId)) return false;
+      seen.add(videoId);
+      return true;
+    })
+    .toReversed();
+};
+
 /**
  * Every favorite, newest star first. A favorite without a file whose song a
  * starred Library song already is (by its video or recording key) shows
  * once, as the Library song: the save that brought the song in moves its
- * star, and this covers a star the Wave account sent before that.
+ * star, and this covers a star the Wave account sent before that. Two
+ * favorites without a file of one video (one kept under a recording key,
+ * one starred on another phone) show once, as the one starred first.
  */
 export const listFavoriteEntries = (db: LibraryDatabase): FavoriteEntry<FavoriteRow>[] => {
   const library = listFavorites(db);
-  const withoutFile = selectFavoritesWithoutFile(db);
+  const withoutFile = oncePerVideo(selectFavoritesWithoutFile(db));
   if (withoutFile.length === 0) return favoriteEntries(library, withoutFile);
   const { favorites, tracks } = schema;
   const starred = db
