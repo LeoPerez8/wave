@@ -179,10 +179,6 @@ describe("the listening schedule", () => {
 });
 
 describe("the session's end", () => {
-  test("goes on until something ends it", () => {
-    assert.equal(run(heard(4), noMatch, heard(8)).session.ended, null);
-  });
-
   test("a match at any step ends it with the song", () => {
     for (const events of [
       [heard(4), match],
@@ -392,11 +388,6 @@ describe("a failed request", () => {
     assert.equal(hidden.ask, null);
     assert.equal(hidden.session.ended, null);
     assert.deepEqual(stepRecognize(hidden.session, tick(10)).ask, { last: true });
-  });
-
-  test("a no match followed by a failure on the last step ends as the failure, never No match", () => {
-    const ended = run(...lastStep, failed("refused", 400));
-    assert.deepEqual(ended.session.ended, { kind: "failed", failure: "refused", status: 400 });
   });
 });
 

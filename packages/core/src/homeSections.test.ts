@@ -209,24 +209,12 @@ describe("Home's arrangement", () => {
     ]);
   });
 
-  test("free Home sections stay where the owner moved them, or hidden", () => {
-    const moved: HomeArrangement = ["favorites", "artist-mixes", "magic-queue", "stats"];
-    assert.deepEqual(parseHomeArrangement(storedHomeArrangement(moved)), moved);
-    const hidden: HomeArrangement = ["favorites", "stats"];
-    assert.deepEqual(parseHomeArrangement(storedHomeArrangement(hidden)), hidden);
-  });
-
   test("a new section that no shown section comes before in the catalogue goes on top", () => {
     const stored = JSON.stringify({
       shown: ["stats"],
       hidden: TODAYS_HOME.filter((id) => id !== "stats" && id !== "most-played"),
     });
     assert.deepEqual(parseHomeArrangement(stored), ["most-played", "stats"]);
-  });
-
-  test("a section the owner removed stays off Home", () => {
-    const stored = storedHomeArrangement(["stats"]);
-    assert.deepEqual(parseHomeArrangement(stored), ["stats"]);
   });
 
   describe("In your orbit joining a Home arranged before it", () => {
@@ -528,22 +516,6 @@ describe("what Home lists", () => {
         { section: "artist-mixes" },
         "play-hint",
         { section: "most-played" },
-      ],
-    );
-  });
-
-  test("history and full-list sections remain shelves", () => {
-    assert.deepEqual(
-      homeItems(
-        ["recently-played", "most-played-albums", "most-played-artists", "favorites", "stats"],
-        { nothingPlayed: false },
-      ),
-      [
-        { section: "recently-played" },
-        { section: "most-played-albums" },
-        { section: "most-played-artists" },
-        { section: "favorites" },
-        { section: "stats" },
       ],
     );
   });

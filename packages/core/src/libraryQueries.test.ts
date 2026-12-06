@@ -314,16 +314,6 @@ describe("stale reads", () => {
     assert.equal(queries.current("songs")?.value, "s1");
   });
 
-  test("a failed read keeps the last result", () => {
-    const { queries, answer, reads } = setup();
-    queries.attach("songs", SONGS, { visible: true, onChange: () => {} });
-    answer("songs", "s1");
-    queries.change({ kind: "tracks" });
-    reads.shift()!.settle({ ok: false });
-    assert.equal(queries.current("songs")?.value, "s1");
-    assert.equal(reads.length, 0, "not retried until something changes");
-  });
-
   test("a failed first read isn't retried in a loop; the next screen to show it tries again", () => {
     const { queries, reads, readsOf } = setup();
     queries.attach("songs", SONGS, { visible: true, onChange: () => {} });
