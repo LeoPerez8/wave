@@ -35,13 +35,7 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   /** Search's shelf of community playlists (docs/spec.md, Language). */
   communityPlaylists: "Playlists da comunidade",
   closeNowPlaying: "Fechar Tocando agora",
-  /** Shared by manual saves and the tile notification's silent save update. */
-  couldntAddToShazam: "Não foi possível adicionar ao Shazam",
-  /** Also shown by tile notifications after an automatic save. */
-  addedToShazam: "Adicionada ao Shazam",
   thisSong: "Esta música",
-  /** Also shown by tile notifications when the entry is already saved. */
-  alreadyInShazam: "Já está no Shazam",
   couldntDownloadTheSong: "Não foi possível baixar a música",
   couldntFindThisSong: "Não encontrei essa música",
   couldntOpenTheArtist: "Não foi possível abrir o artista",
@@ -183,7 +177,6 @@ export const playbackTextPtBr: typeof playbackTextEn = {
     "Você está offline. Toque em Online para tentar novamente quando se conectar.",
   yourMostPlayedSpreadAmongTheRest: "Suas mais tocadas, distribuídas entre as demais",
   playNext: "Reproduzir a seguir",
-  addToShazam: "Adicionar ao Shazam",
   goToAlbum: "Ir para o álbum",
   cancelDownload: "Cancelar download",
   retryDownload: "Tentar baixar novamente",

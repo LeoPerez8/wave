@@ -406,9 +406,8 @@ Kotlin change, or point `WAVE_KOTLIN_JAR` at a build that has it.
 
 `e2e/recognize.spec.ts` runs with Chromium's fake microphone
 (`--use-fake-device-for-media-stream`) against a fake Shazam: the card listening with Cancel,
-playback paused and resumed, a Library match with its actions, Add to Shazam creating the
-playlist, No match and No connection with Try Again, and no microphone for the page outside a
-session. A refused microphone, a capture failure and a YT Music match are tested in
+playback paused and resumed, a Library match with its actions, No match and No connection with
+Try Again, and no microphone for the page outside a session. A refused microphone, a capture failure and a YT Music match are tested in
 `src/main/recognize/desktopRecognize.test.ts` and Core. Recognizing a real song from the
 microphone and from what the computer plays is an owner check.
 

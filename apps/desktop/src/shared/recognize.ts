@@ -37,7 +37,6 @@ export interface RecognizeView {
 export const RECOGNIZE_RUN_ACTIONS = [
   "play",
   "playNext",
-  "addToShazam",
   "addToPlaylist",
   "download",
   "cancelDownload",
@@ -55,9 +54,7 @@ export type RecognizeRunResult =
       readonly name: string;
       readonly added: number;
       readonly alreadyIn: number;
-    }
-  /** Add to Shazam's line ("Added to Shazam"), from Core. */
-  | { readonly kind: "shazam"; readonly message: string };
+    };
 
 /** Why the window's capture ended before main stopped it. */
 export type RecognizeCaptureEnd = "denied" | "failed";

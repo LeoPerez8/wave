@@ -986,7 +986,6 @@ test("a permission fallback card asks before capturing and offers a manual save 
   assert.equal(card?.kind, "resolved");
   if (card?.kind !== "resolved") throw new Error("Expected the card's result");
   assert.deepEqual(recognizeResultActions(card.result, { ytMusic: false }), [
-    "addToShazam",
     "addToPlaylist",
     "listenAgain",
   ]);

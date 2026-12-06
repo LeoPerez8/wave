@@ -26,14 +26,11 @@ export interface RecognizeTileNative {
   /** No session has work left, so native lets go of the service holding JS. */
   readonly finished: () => void;
   /**
-   * The match [match] was saved, as [line] says; [favorite] is its star button, or null for
-   * a song Wave can't play. Both join the match's notification in one silent update.
+   * The match resolved to [match], which a tap on its notification opens; [favorite] is its
+   * star button, or null for a song Wave can't play. Both join the notification in one
+   * silent update.
    */
-  readonly matchSaved: (
-    line: string,
-    match: string,
-    favorite: RecognizeTileFavorite | null,
-  ) => void;
+  readonly matchResolved: (match: string, favorite: RecognizeTileFavorite | null) => void;
   readonly notify: (notice: RecognizeTileNotice) => void;
 }
 
@@ -41,8 +38,6 @@ export interface RecognizeTileDeps<
   L extends RecognizeTrack = RecognizeTrack,
   S extends YtSong = YtSong,
 > extends RecognizeDeps<L, S> {
-  readonly save: (result: RecognizeResult<L, S>) => Promise<string>;
-  readonly couldntSave: () => string;
   /** The match notification's star button for [result], as the song's star reads now. */
   readonly favorite: (result: RecognizeResult<L, S>) => Promise<RecognizeTileFavorite | null>;
   readonly library: () => Promise<readonly L[]>;
@@ -78,7 +73,7 @@ export const followRecognizeTile = <L extends RecognizeTrack, S extends YtSong>(
       tile.listeningEnded(tap);
     };
     let song: RecognizeMatch<S>["song"] | null = null;
-    let saved: Promise<void> = Promise.resolve();
+    let starred: Promise<void> = Promise.resolve();
     let deliver!: (result: RecognizeResult<L, S>) => void;
     let match: typeof latest = null;
     running++;
@@ -101,19 +96,13 @@ export const followRecognizeTile = <L extends RecognizeTrack, S extends YtSong>(
         if (card.kind === "resolved" && song !== null) {
           deliver(card.result);
           const kept = writeRecognizeMatch(song, card.result);
-          const line = Promise.resolve()
-            .then(() => deps.save(card.result))
-            .catch(() => {
-              deps.log("warn", "Recognize tile: playlist save failed");
-              return deps.couldntSave();
-            });
-          // A star that can't be read leaves the button out; the save line still shows.
-          const favorite = Promise.resolve()
+          // A star that can't be read leaves the button out.
+          starred = Promise.resolve()
             .then(() => deps.favorite(card.result))
-            .catch(() => null);
-          saved = Promise.all([line, favorite]).then(([said, star]) => {
-            if (latest === match) tile.matchSaved(said, kept, star);
-          });
+            .catch(() => null)
+            .then((star) => {
+              if (latest === match) tile.matchResolved(kept, star);
+            });
         }
         const shown = notice(card);
         if (shown !== null) tile.notify(shown);
@@ -122,7 +111,7 @@ export const followRecognizeTile = <L extends RecognizeTrack, S extends YtSong>(
     );
     listening = { tap, cancel: run.cancel };
     void run.done
-      .then(() => saved)
+      .then(() => starred)
       .then(() => {
         end();
         if (--running === 0) tile.finished();

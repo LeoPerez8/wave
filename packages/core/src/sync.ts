@@ -7,8 +7,16 @@
 import { UNKNOWN_ALBUM, albumKey } from "./library.ts";
 import { normalizeSearchText } from "./search.ts";
 
-/** Retired preferences stay stored locally but no longer go up or apply on a pull. */
-export const syncsPreference = (key: string): boolean => key !== "settings.tapAnimationMs";
+/**
+ * Retired preferences: the tap duration, and the Shazam playlist's id from before Recognize
+ * stopped saving (#1843). Stored locally, they no longer go up or apply on a pull.
+ */
+const RETIRED_PREFERENCES: ReadonlySet<string> = new Set([
+  "settings.tapAnimationMs",
+  "settings.shazamPlaylistId",
+]);
+
+export const syncsPreference = (key: string): boolean => !RETIRED_PREFERENCES.has(key);
 
 /**
  * The phone's own UI settings (docs/spec-desktop.md, "Wave account and sync"):

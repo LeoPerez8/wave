@@ -72,9 +72,8 @@ class RecognizeModule : Module() {
     Function("notifyTileMatch") { title: String, text: String, coverUrl: String?, match: String? ->
       RecognizeNotifications.postMatch(context, title, text, coverUrl, match)
     }
-    // An older JS bundle passes the line and the match only: no star button.
-    Function("tileMatchSaved") { line: String, match: String, favoriteLabel: String?, favoriteOn: Boolean? ->
-      RecognizeNotifications.saved(context, line, match, favoriteLabel, favoriteOn ?: true)
+    Function("tileMatchResolved") { match: String, favoriteLabel: String?, favoriteOn: Boolean ->
+      RecognizeNotifications.resolved(context, match, favoriteLabel, favoriteOn)
     }
     Function("takeTileFavorite") {
       favorites.take()?.let { mapOf<String, Any>("tap" to it.id, "match" to it.match, "on" to it.on) }
