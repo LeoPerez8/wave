@@ -387,3 +387,64 @@ test("a finished download stops offering Download once its song is in the Librar
     ["play", "playNext", "addToShazam", "addToPlaylist", "favorite", "listenAgain"],
   );
 });
+
+test("a Songs result by Shazam's artist with a title one letter off is the match once no exact one is", () => {
+  const ware: RecognizedSong = {
+    title: "The Way I Ware",
+    artist: "Timbaland",
+    album: "",
+    coverUrl: null,
+    isrc: null,
+    releaseYear: null,
+  };
+  const are = {
+    videoId: "are",
+    title: "The Way I Are",
+    artists: ["Timbaland (feat. Keri Hilson & D.O.E.)"],
+    album: "Shock Value",
+    durationMs: 179_000,
+    artworkUrl: null,
+    explicit: false,
+  };
+  const match = (songs: (typeof are & { videoType?: string })[]) =>
+    resolveRecognizedSong(ware, [], { ok: true, songs });
+  assert.deepEqual(
+    match([{ ...are, videoId: "other", title: "Apologize" }, are, { ...are, videoId: "later" }]),
+    {
+      kind: "resolved",
+      lookup: "match",
+      result: { kind: "stream", song: are },
+    },
+  );
+  const exact = { ...are, videoId: "exact", title: "The Way I Ware" };
+  assert.deepEqual(match([are, exact]), {
+    kind: "resolved",
+    lookup: "match",
+    result: { kind: "stream", song: exact },
+  });
+  for (const songs of [
+    [{ ...are, videoType: "MUSIC_VIDEO_TYPE_UGC" }],
+    [{ ...are, artists: ["Someone else"] }],
+    [{ ...are, title: "The Way I Was" }],
+    [{ ...are, title: "Way I Are" }],
+  ]) {
+    const resolution = match(songs);
+    assert.equal(resolution.kind === "resolved" && resolution.lookup, "notFound");
+  }
+});
+
+test("a near title needs one word one letter off, not a short or numbered title", () => {
+  const heardAs = (title: string, ytTitle: string) =>
+    resolveRecognizedSong({ ...heard, title, artist: "Band" }, [], {
+      ok: true,
+      songs: [{ ...onlineSong, title: ytTitle, artists: ["Band"] }],
+    });
+  const lookup = (title: string, ytTitle: string) => {
+    const r = heardAs(title, ytTitle);
+    return r.kind === "resolved" ? r.lookup : r.kind;
+  };
+  assert.equal(lookup("Fun", "Run"), "notFound");
+  assert.equal(lookup("Song Part 2", "Song Part 3"), "notFound");
+  assert.equal(lookup("Midnight Citty", "Midnight City"), "match");
+  assert.equal(lookup("Midnight Cty Lights", "Midnight City Light"), "notFound");
+});
