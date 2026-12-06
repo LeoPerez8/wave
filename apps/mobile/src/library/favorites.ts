@@ -138,10 +138,6 @@ export const setFavorites = (
   );
 };
 
-/** Stars or unstars a track. Accepts a queue track id (a string) as well. */
-const setFavorite = (trackId: number | string, on: boolean): Promise<void> =>
-  setFavorites([trackId], on);
-
 /**
  * Tracks [trackIds] left the Library (Delete, Remove from Library): the
  * store kept their stars as favorites without a file, or on another Track of
@@ -166,19 +162,12 @@ export const starsLeftLibrary = (trackIds: readonly number[]): Promise<void> => 
   return readFavoritesWithoutFile();
 };
 
-export const isFavorite = (trackId: number | string): boolean =>
-  favorites.get().ids.has(Number(trackId));
-
 /**
  * The ids of every starred track as the store holds them now, unfollowed: for
  * what a row works out as it renders or as a swipe runs, without every row
  * following the stars (`useFavoriteIds` follows them).
  */
 export const favoriteIdsNow = (): ReadonlySet<number> => favorites.get().ids;
-
-/** Flips a track's star. */
-export const toggleFavorite = (trackId: number | string): Promise<void> =>
-  setFavorite(trackId, !isFavorite(trackId));
 
 const useLoadedFavorites = (active: boolean): void => {
   useEffect(() => {

@@ -186,7 +186,7 @@ import { createOwnerPauseRequests } from "./ownerPauseRequests";
 import { followYoutubeThrottle } from "./youtubeThrottle";
 import type { YtMusicError } from "./YtMusic";
 
-export class DownloadFailed extends Data.TaggedError("DownloadFailed")<{
+class DownloadFailed extends Data.TaggedError("DownloadFailed")<{
   readonly reason: YtDownloadFailure;
   readonly cause?: unknown;
 }> {}
@@ -336,7 +336,7 @@ const requestedSource = async (): Promise<DownloadSource | null> =>
  * a Soulseek job also YouTube Music's fallback while YT Music is on, with its answer or with
  * Soulseek's failure, so the journal can hand it over when Soulseek can't deliver the song.
  */
-export const prepareDownload = (song: NativeYtSong) =>
+const prepareDownload = (song: NativeYtSong) =>
   Effect.gen(function* () {
     const store = yield* LibraryStore;
     const [roots, excludedFolders] = yield* Effect.all([
@@ -771,7 +771,7 @@ const prepareQualityDowngrade = (track: ReplacedTrack) =>
   });
 
 /** Recheck current folders both before publication and before recovered completion import. */
-export const downloadPathIncluded = (path: string) =>
+const downloadPathIncluded = (path: string) =>
   Effect.gen(function* () {
     const store = yield* LibraryStore;
     const [roots, excluded] = yield* Effect.all([store.listRoots, store.excludedFolders]).pipe(
@@ -847,7 +847,7 @@ const downloadLibraryVersion = (): string => `${libraryVersion.get()}:${landedCo
  * (`saveBatch` settles it). The song lands with the run's others
  * (`songsLanded`), at once when it's the run's [last].
  */
-export const importDownload = (
+const importDownload = (
   saved: NativeSavedDownload,
   videoId: string | null,
   fills: number | null = null,
@@ -888,7 +888,7 @@ export const importDownload = (
  * meanwhile takes its new file with it. YouTube Music's copy carries its [videoId]. The Track
  * lands as an import does (`songsLanded`).
  */
-export const importQualityReplacement = (
+const importQualityReplacement = (
   saved: NativeSavedDownload,
   trackId: number,
   videoId: string | null = null,
@@ -1640,7 +1640,7 @@ export const useOwnerPause = (): OwnerPause =>
  * Whether the group [key] (Core's `downloadGroupKey`; null: none) is paused, on its own or by
  * the global Pause (#1475), as its progress line says.
  */
-export const useDownloadGroupPaused = (key: string | null): boolean => {
+const useDownloadGroupPaused = (key: string | null): boolean => {
   const pause = useOwnerPause();
   return key !== null && (pause.all || pause.groups.includes(key));
 };
