@@ -177,15 +177,15 @@ const checkable = (): readonly LookRow[] => {
   return community === null ? rows.get() : [...rows.get(), community];
 };
 
-const communityApplied = new Set<(id: string) => void>();
+const communityAppliedListeners = new Set<(id: string) => void>();
 
 /**
  * Calls [listener] with a community Look's gallery id each time Apply keeps one (never on a
  * preview or Cancel), so the apply is recorded for Popular. Gives the unsubscribe.
  */
 export const onCommunityLookApplied = (listener: (id: string) => void): (() => void) => {
-  communityApplied.add(listener);
-  return () => communityApplied.delete(listener);
+  communityAppliedListeners.add(listener);
+  return () => communityAppliedListeners.delete(listener);
 };
 
 /** What Save offers now: a new Look, or Update / Save as New after the applied Look changed. */
@@ -340,5 +340,5 @@ export const applyLook = async (confirm: Confirm): Promise<void> => {
   const community = communityLookId(shown.id);
   appliedCommunity.set(community === null ? null : shown);
   applied.set(shown.id);
-  if (community !== null) for (const listener of communityApplied) listener(community);
+  if (community !== null) for (const listener of communityAppliedListeners) listener(community);
 };
