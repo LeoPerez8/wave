@@ -53,7 +53,9 @@ const startsEntry = (text: string, index: number): boolean =>
 
 /** Whether an entry ends at [index]: after a newline, at the log's end or before another entry. */
 const endsEntry = (text: string, index: number): boolean =>
-  index > 0 && text.charCodeAt(index - 1) === 10 && (index === text.length || startsEntry(text, index));
+  index > 0 &&
+  text.charCodeAt(index - 1) === 10 &&
+  (index === text.length || startsEntry(text, index));
 
 /** Where the entries after [cursor] start in [text]: 0 when its last entry is gone. */
 const resumeAt = (text: string, cursor: LogUploadCursor | null): number => {
