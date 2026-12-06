@@ -487,9 +487,6 @@ export const settingsPtBr: typeof settingsEn = {
     couldntExportLogs: "Não foi possível exportar os logs",
     logsNote:
       "Salve o que o Wave registrou neste celular em Downloads/Wave ou compartilhe como arquivo de texto. O registro não contém senhas nem dados de início de sessão.",
-    sendLogs: "Enviar logs para o Leo",
-    sendLogsNote:
-      "Com a sessão iniciada em uma Conta Wave, o Wave envia o log do app para o Leo sempre que você sai dele, sem senhas nem dados de início de sessão. O Leo pode lê-lo por 30 dias.",
     hiddenTabs: "Abas ocultas",
     appliesOnRestart: "Vale quando o Wave iniciar novamente.",
     tabsNote:

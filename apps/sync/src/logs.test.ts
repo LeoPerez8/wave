@@ -29,7 +29,7 @@ describe("POST /v1/logs", () => {
     const body = gzipSync("Wave 0.9.0-ti (build 1)\n\n2026-10-14T12:00:00.000Z I app: started\n");
     const response = await upload(service, session, body);
     assert.equal(response.status, 204);
-    const [[key, stored]] = [...service.logBucket.objects];
+    const [key, stored] = [...service.logBucket.objects][0] ?? [];
     assert.match(
       key ?? "",
       new RegExp(`^logs/${await accountId(service)}/2026-10-14/12-00-00\\.000-[0-9a-f]{8}\\.log\\.gz$`),
@@ -69,13 +69,17 @@ describe("POST /v1/logs", () => {
     const service = await harness();
     const session = await service.signIn();
     let read = false;
-    const body = new ReadableStream<Uint8Array>({
-      pull: (controller) => {
-        read = true;
-        controller.enqueue(new Uint8Array(1));
-        controller.close();
+    // A stream that's read only when asked, so the test sees whether the route asked.
+    const body = new ReadableStream<Uint8Array>(
+      {
+        pull: (controller) => {
+          read = true;
+          controller.enqueue(new Uint8Array(1));
+          controller.close();
+        },
       },
-    });
+      { highWaterMark: 0 },
+    );
     const response = await service.request("POST", "/v1/logs", {
       session,
       body: body as unknown as Uint8Array,

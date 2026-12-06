@@ -508,9 +508,6 @@ export const settingsEn = {
     couldntExportLogs: "Couldn't export the logs",
     logsNote:
       "Save what Wave noted on this phone to Downloads/Wave, or share it as a text file. It holds no passwords or sign-ins.",
-    sendLogs: "Send logs to Leo",
-    sendLogsNote:
-      "While you're signed in to a Wave account, Wave sends Leo its app log each time you leave it, with passwords and sign-ins removed. Leo can read it for 30 days.",
     hiddenTabs: "Hidden tabs",
     appliesOnRestart: "Applies when Wave starts again.",
     tabsNote:

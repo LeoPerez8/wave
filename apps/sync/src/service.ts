@@ -719,20 +719,19 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
     });
   });
 
-  /** Deletes every app log [accountId] uploaded, a page of the listing at a time. */
+  /**
+   * Deletes every app log [accountId] uploaded: lists the first page, deletes it and lists again
+   * until none is left, so no deletion moves a cursor past objects not yet listed.
+   */
   const deleteLogs = async (accountId: string): Promise<void> => {
     const bucket = options.logBucket;
     if (bucket === undefined) return;
-    let cursor: string | undefined;
-    do {
-      const page = await bucket.list({
-        prefix: logPrefix(accountId),
-        ...(cursor === undefined ? {} : { cursor }),
-      });
+    for (;;) {
+      const page = await bucket.list({ prefix: logPrefix(accountId) });
       const keys = page.objects.map((object) => object.key);
-      if (keys.length > 0) await bucket.delete(keys);
-      cursor = page.truncated ? page.cursor : undefined;
-    } while (cursor !== undefined);
+      if (keys.length === 0) return;
+      await bucket.delete(keys);
+    }
   };
 
   /**

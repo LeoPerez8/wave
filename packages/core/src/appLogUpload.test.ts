@@ -189,15 +189,12 @@ describe("the upload cursor as stored", () => {
 });
 
 describe("Send logs to Leo", () => {
-  test("is on by default in ti builds, off in main and local ones", () => {
-    assert.equal(readSendLogs(null, "ti"), true);
-    assert.equal(readSendLogs(null, "main"), false);
-    assert.equal(readSendLogs(null, null), false);
+  test("is on by default", () => {
+    assert.equal(readSendLogs(null), true);
   });
 
-  test("a choice made stays, whatever the channel", () => {
-    assert.equal(readSendLogs(storedSendLogs(false), "ti"), false);
-    assert.equal(readSendLogs(storedSendLogs(true), "main"), true);
-    assert.equal(readSendLogs(storedSendLogs(true), null), true);
+  test("a choice made stays", () => {
+    assert.equal(readSendLogs(storedSendLogs(false)), false);
+    assert.equal(readSendLogs(storedSendLogs(true)), true);
   });
 });

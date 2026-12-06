@@ -164,10 +164,9 @@ export const readLogUploadCursor = (stored: string | null): LogUploadCursor | nu
 };
 
 /**
- * Send logs to Leo (Settings › Developer): what the owner chose, else on in
- * the `ti` channel's builds and off in `main`'s and local ones ([channel] null).
+ * Send logs to Leo (Settings › Version History): on unless turned off, in every build (`ti`,
+ * `main` and local).
  */
-export const readSendLogs = (stored: string | null, channel: string | null): boolean =>
-  stored === "on" ? true : stored === "off" ? false : channel === "ti";
+export const readSendLogs = (stored: string | null): boolean => stored !== "off";
 
 export const storedSendLogs = (on: boolean): string => (on ? "on" : "off");
