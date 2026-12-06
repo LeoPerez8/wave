@@ -142,6 +142,7 @@ import {
 import { catalogPruneDue, djMoodFeaturesSteps } from "@wave/core";
 import type {
   AppLanguage,
+  FavoriteEntry,
   KeptSongs,
   QueueWrite,
   ShuffleSong,
@@ -427,6 +428,7 @@ import {
   removeFavoritesWithoutFile,
   selectFavoritesWithoutFile,
 } from "@wave/client/db/favoritesWithoutFile";
+import { listFavoriteEntries } from "@wave/client/db/favoritesList";
 import {
   removeDislikes,
   selectDislikedTracks,
@@ -1225,6 +1227,14 @@ export class LibraryStore extends Context.Service<
     ) => Effect.Effect<readonly string[], LibraryStoreError>;
     /** Starred tracks, most recently starred first, for Library › Favorites. */
     readonly listFavorites: Effect.Effect<readonly FavoriteRow[], LibraryStoreError>;
+    /**
+     * Library › Favorites: starred tracks and favorites without a file in one list,
+     * most recently starred first (Core's `favoriteEntries`).
+     */
+    readonly listFavoriteEntries: Effect.Effect<
+      readonly FavoriteEntry<FavoriteRow>[],
+      LibraryStoreError
+    >;
     /**
      * Stars songs the Library hasn't as favorites without a file (Core's
      * `NewFavoriteWithoutFile`), synced with the Wave account; each star moves
@@ -2650,6 +2660,8 @@ const make = Effect.gen(function* () {
       ),
 
     listFavorites: attempt("list favorites", (db) => listFavorites(db)),
+
+    listFavoriteEntries: attempt("list favorites", (db) => listFavoriteEntries(db)),
 
     addFavoritesWithoutFile: (favorites) =>
       writeAttempt("keep favorites without a file", () =>
