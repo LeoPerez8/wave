@@ -1,5 +1,5 @@
 // Runs the workspace's node:test suites: every package's at once instead of one after another,
-// one CI shard of them, or only the tests a change can reach.
+// one CI shard of them, or only the tests a change can reach. (Measuring #1876: before.)
 //   node scripts/ci/run-tests.ts                    every test, all packages in parallel
 //   node scripts/ci/run-tests.ts --affected [base]  the tests a change since base can reach
 //                                                   (default: its merge-base with origin/main,
