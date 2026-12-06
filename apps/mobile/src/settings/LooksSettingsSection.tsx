@@ -5,6 +5,7 @@ import {
   ICON,
   RADIUS,
   communityLookRow,
+  lookAuthorLine,
   lookCardSpoken,
   type GalleryLook,
   type LookCardState,
@@ -202,12 +203,12 @@ export function CommunityLookCard({
         importantForAccessibility="no-hide-descendants"
       >
         <AccountPhoto
-          name={look.author.name ?? ""}
+          name={lookAuthorLine(look.author)}
           photoUrl={look.author.photoUrl}
           size={CELL * 2}
         />
         <Text variant="caption" tone="secondary" numberOfLines={1} className="flex-1">
-          {look.author.name ?? ""}
+          {lookAuthorLine(look.author)}
         </Text>
         {checked ? (
           <IconCheck size={ICON.caption.size} strokeWidth={ICON.caption.stroke} color={accent} />
