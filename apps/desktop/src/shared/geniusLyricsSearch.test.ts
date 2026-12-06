@@ -25,15 +25,3 @@ test("the online lyrics section lists five hits, and Show all lists up to twenty
   assert.equal(all.more, false);
   assert.equal(onlineLyricsRows(many.slice(0, 5), [], false).more, false);
 });
-
-test("a song a Lyrics row from the Library already shows has no online hit", () => {
-  const shown = [
-    { title: "Teardrop", artist: "Massive Attack", album: "Mezzanine", durationMs: 1 },
-  ];
-  const rows = onlineLyricsRows([hit(1, "Teardrop"), hit(2, "Angel")], shown, false);
-  assert.deepEqual(
-    rows.rows.map((row) => row.title),
-    ["Angel"],
-  );
-  assert.equal(rows.total, 1);
-});

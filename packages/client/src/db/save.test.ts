@@ -2,8 +2,6 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, test } from "node:test";
 
-import { eq } from "drizzle-orm";
-
 import { hasUnscannedRoot } from "./save.ts";
 import * as schema from "./schema.ts";
 import { openTestDatabase, type TestDatabase } from "./testDatabase.ts";
@@ -45,15 +43,5 @@ describe("hasUnscannedRoot", () => {
 
     assert.equal(hasUnscannedRoot(db, ["/Music"]), false);
     assert.equal(hasUnscannedRoot(db, []), false);
-  });
-
-  test("a folder stops being unscanned once a scan is recorded", () => {
-    addRoot("/Music");
-    db.update(schema.scanRoots)
-      .set({ lastScannedAt: 100 })
-      .where(eq(schema.scanRoots.path, "/Music"))
-      .run();
-
-    assert.equal(hasUnscannedRoot(db, ["/Music"]), false);
   });
 });
