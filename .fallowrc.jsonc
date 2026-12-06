@@ -15,6 +15,8 @@
     "scripts/ci/apk-version.ts",
     "scripts/ci/update-config.ts",
     "apps/updates/scripts/publish.ts",
+    // The one-off desktop cleanup runs by path (apps/updates/README.md, What R2 holds).
+    "apps/updates/scripts/desktop-retention.ts",
     "scripts/ci/previous-tag.ts",
     "scripts/ci/merged-prs.ts",
     "scripts/music-folder/organize.ts",
