@@ -210,8 +210,12 @@ test("a song not found online, or unsearched, offers only Search in Wave and Lis
 
 test("Search in Wave searches for the song's title and main artist", () => {
   assert.equal(recognizeSearchQuery(resolved(undefined, [track])), "Déjà Vu BEYONCÉ");
-  assert.equal(recognizeSearchQuery(resolved({ ok: true, songs: [onlineSong] })), "DÉJÀ VU Beyoncé");
-  assert.equal(recognizeSearchQuery(resolved({ ok: true, songs: [] })),
+  assert.equal(
+    recognizeSearchQuery(resolved({ ok: true, songs: [onlineSong] })),
+    "DÉJÀ VU Beyoncé",
+  );
+  assert.equal(
+    recognizeSearchQuery(resolved({ ok: true, songs: [] })),
     "Deja Vu (feat. Guest) Beyonce",
   );
 });
@@ -536,4 +540,19 @@ test("a near title needs one word one letter off, not a short or numbered title"
   assert.equal(lookup("Song Part 2", "Song Part 3"), "notFound");
   assert.equal(lookup("Midnight Citty", "Midnight City"), "match");
   assert.equal(lookup("Midnight Cty Lights", "Midnight City Light"), "notFound");
+});
+
+test("a near title isn't a singular and plural of one word", () => {
+  const lookup = (title: string, ytTitle: string) => {
+    const r = resolveRecognizedSong({ ...heard, title, artist: "Band" }, [], {
+      ok: true,
+      songs: [{ ...onlineSong, title: ytTitle, artists: ["Band"] }],
+    });
+    return r.kind === "resolved" ? r.lookup : r.kind;
+  };
+  assert.equal(lookup("Bad Girls", "Bad Girl"), "notFound");
+  assert.equal(lookup("Bad Girl", "Bad Girls"), "notFound");
+  assert.equal(lookup("Slow Dances", "Slow Dance"), "notFound");
+  assert.equal(lookup("The Way I Ware", "The Way I Are"), "match");
+  assert.equal(lookup("Bad Gurls", "Bad Girls"), "match");
 });
