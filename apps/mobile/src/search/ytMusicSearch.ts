@@ -13,19 +13,31 @@ import { useEffect, useLayoutEffect, useReducer, useSyncExternalStore } from "re
 
 import { online, subscribeConnectivity } from "@/native/waveNative";
 import type { NativeYtSong } from "@/native/waveYtMusic";
-import { useYtOnlineBlock } from "@/settings/ytMobileData";
+import { useYtOnlineBlock, ytOnlineAllowedNow } from "@/settings/ytMobileData";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 import { askYtMusic } from "@/ytmusic/askYtMusic";
 import { withSearchTurn } from "@/ytmusic/searchAllowance";
+import { artistOpeningRequest } from "@wave/client/ytArtistFetch";
 import type { YtMusicError } from "@/ytmusic/YtMusic";
 
 import { keepYtSearch, keptYtSearch } from "./knownYtSearches";
 
-/** [search] for [query], asked as you type: it waits its turn in the shared search allowance. */
+/**
+ * [search] for [query], asked as you type: it waits its turn in the shared
+ * search allowance, then goes only if [canSend] still says so, so a search
+ * that waited isn't sent once Wi-Fi dropped to mobile data with the switch off.
+ */
 const inTurn = <A, R>(
   query: string,
   search: Effect.Effect<A, YtMusicError, R>,
-): Effect.Effect<A, YtMusicError, R> => withSearchTurn("search", query, search);
+  canSend: () => boolean = sendAlways,
+): Effect.Effect<A, YtMusicError | { readonly reason: "offline" }, R> =>
+  withSearchTurn("search", query, artistOpeningRequest(canSend, search));
+
+const sendAlways = () => true;
+
+/** Whether Search may still send now: online, and Wi-Fi or Use mobile data for YT Music on. */
+const searchMaySend = () => online() && ytOnlineAllowedNow();
 
 /** What `useYtMusicSection` steps its section with (Core's `stepYtSection`). */
 type YtSectionStep = Parameters<typeof stepYtSection<NativeYtSong>>[1];
@@ -42,6 +54,7 @@ const searchAll = (
   songless: boolean,
   step: (event: YtSectionStep) => void,
   artistsOnly = false,
+  canSend: () => boolean = sendAlways,
 ) =>
   // Only the query is sent. A failed requested section search fails the answer with one quiet line.
   askYtMusic((ytMusic) =>
@@ -52,17 +65,17 @@ const searchAll = (
             {
               songs: songless
                 ? Effect.succeed({ songs: [] as NativeYtSong[] })
-                : inTurn(query, ytMusic.searchSongs(query)),
-              artists: inTurn(query, ytMusic.searchArtists(query)),
+                : inTurn(query, ytMusic.searchSongs(query), canSend),
+              artists: inTurn(query, ytMusic.searchArtists(query), canSend),
               albums: artistsOnly
                 ? Effect.succeed([] as readonly YtArtistAlbum[])
-                : inTurn(query, ytMusic.searchAlbums(query)),
+                : inTurn(query, ytMusic.searchAlbums(query), canSend),
             },
             { concurrency: "unbounded" },
           );
           const videos =
             !songless && ytSearchAsksVideos(query, found.songs.songs)
-              ? yield* inTurn(query, ytMusic.searchVideos(query)).pipe(
+              ? yield* inTurn(query, ytMusic.searchVideos(query), canSend).pipe(
                   Effect.map((page) => page.songs),
                   Effect.orElseSucceed(() => []),
                 )
@@ -80,7 +93,7 @@ const searchAll = (
         // The shelf is an extra, asked alongside: a failed read shows none and leaves the rest.
         playlists: songless
           ? Effect.succeed([] as readonly YtCommunityPlaylist[])
-          : inTurn(query, ytMusic.searchCommunityPlaylists(query)).pipe(
+          : inTurn(query, ytMusic.searchCommunityPlaylists(query), canSend).pipe(
               Effect.orElseSucceed((): readonly YtCommunityPlaylist[] => []),
             ),
       },
@@ -174,7 +187,9 @@ export const useYtMusicSection = (
         if (event.type === "found") found = event;
         dispatch(event);
       };
-      const search = searchAll(loading, songless, step, artistsOnly);
+      // Search proper rechecks the network as each search goes; DJ's asks whatever it is.
+      const canSend = songless ? sendAlways : searchMaySend;
+      const search = searchAll(loading, songless, step, artistsOnly, canSend);
       void search.then((result) => {
         // The shelf joins the answer shown, if it is still this query's (Core's `stepYtSection`).
         if (Result.isSuccess(result)) {

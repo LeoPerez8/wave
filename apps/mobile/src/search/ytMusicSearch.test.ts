@@ -33,7 +33,8 @@ const builds = await reactCompilerBuilds<typeof import("./ytMusicSearch.ts")>(
     "@/settings/ytMobileData": stubModule(
       `import { network } from ${JSON.stringify(phone)};
        export const useYtOnlineBlock = (_visit, online) =>
-         !online ? "offline" : network.mobileDataOff ? "mobileData" : null;`,
+         !online ? "offline" : network.mobileDataOff ? "mobileData" : null;
+       export const ytOnlineAllowedNow = () => !network.mobileDataOff;`,
     ),
     "@/settings/ytMusic": stubModule("export const useYtMusicEnabled = () => true;"),
     // Asked, never answered: the test counts requests without resolving them.

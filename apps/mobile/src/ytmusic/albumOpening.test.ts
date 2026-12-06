@@ -173,7 +173,11 @@ test("an album page asks again for what got no answer once the phone is back and
     artistFailed: false,
   };
   const asked: string[] = [];
-  const stop = albumAskAgainWhenBack(ports, () => pending, (what) => asked.push(what));
+  const stop = albumAskAgainWhenBack(
+    ports,
+    () => pending,
+    (what) => asked.push(what),
+  );
 
   network.connected = false;
   changed();
