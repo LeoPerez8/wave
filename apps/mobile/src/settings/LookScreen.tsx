@@ -34,7 +34,8 @@ const CAN_BLUR = Platform.OS !== "android" || Number(Platform.Version) >= 31;
 
 /** What a Look's mini screen draws, from its snapshot alone: its mode's colours (else the scheme shown), Colour at the Top and glass. */
 const lookPicture = (snapshot: string, shown: "light" | "dark") => {
-  const stored = lookStoredSettings(readLookSnapshot(snapshot));
+  // Saved colours are left out of the picture, so whose they are doesn't matter.
+  const stored = lookStoredSettings(readLookSnapshot(snapshot), null);
   const appearance = stored.appearance === undefined ? "system" : readAppearance(stored.appearance);
   const scheme = appearance === "system" ? shown : appearance;
   return {

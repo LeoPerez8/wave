@@ -8,6 +8,8 @@ import {
   DEFAULT_THEME_CHOICE,
   chooseCustomInk,
   chooseThemeSwatch,
+  readThemeChoice,
+  saveInk,
   type LaunchTheme,
 } from "@wave/core";
 
@@ -181,8 +183,33 @@ test("Apply keeps the previewed Look and tells the Wave account", async () => {
   settings.onSyncedSettingChange((key) => stamped.push(key));
   looks.previewLook(look);
   await looks.applyLook(async () => "alternative");
-  for (const key of KEYS) assert.equal(Storage.getItemSync(key), TUNED[key]);
+  for (const key of KEYS)
+    if (key !== "settings.theme") assert.equal(Storage.getItemSync(key), TUNED[key]);
+  // The Look's colours, with this phone's saved colours (none) in place of the tuned phone's.
+  assert.equal(
+    Storage.getItemSync("settings.theme"),
+    JSON.stringify({ ...JSON.parse(TUNED["settings.theme"]), savedDark: [] }),
+  );
   assert.deepEqual(stamped.sort(), [...KEYS].sort());
+});
+
+test("a Look shows and applies over this phone's saved colours, which it leaves as they are", async () => {
+  const mine = saveInk(saveInk(DEFAULT_THEME_CHOICE, "primary", "#e8c454"), "secondary", "#00e5ff");
+  const { looks, device, Storage, look } = await savedTunedLook({
+    "settings.theme": JSON.stringify(mine),
+  });
+  looks.previewLook(look);
+  assert.equal(device.css.dark?.["--color-accent"], "#f08cb0");
+  looks.cancelLookPreview();
+  assert.equal(Storage.getItemSync("settings.theme"), JSON.stringify(mine));
+  looks.previewLook(look);
+  await looks.applyLook(async () => "action");
+  const applied = readThemeChoice(Storage.getItemSync("settings.theme"));
+  assert.equal(applied.customPrimary, "#f08cb0");
+  assert.deepEqual(applied.savedPrimary, ["#e8c454"]);
+  assert.deepEqual(applied.savedSecondary, ["#00e5ff"]);
+  assert.deepEqual(applied.savedDark, []);
+  assert.equal(checkedLookId(looks), look.id);
 });
 
 test("a Look with another icon asks first; No applies the rest and keeps the icon", async () => {

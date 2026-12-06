@@ -446,6 +446,27 @@ export const pulledThemeChoice = (stored: string | null, current: ThemeChoice): 
   });
 };
 
+/**
+ * A Look's stored theme choice as it applies over this phone's `current` one: the Look's
+ * colours with this phone's saved colours, which a Look never changes. The custom swatch keeps
+ * the Look's colour where it still has a place. Fields this Wave doesn't know are kept.
+ */
+export const lookThemeRecord = (
+  stored: Readonly<Record<string, unknown>>,
+  current: ThemeChoice,
+): Readonly<Record<string, unknown>> => {
+  const look = readThemeChoice(JSON.stringify(stored));
+  const mine = GROUPS.reduce<ThemeChoice>(
+    (choice, group) => ({ ...choice, [SAVED_FIELD[group]]: current[SAVED_FIELD[group]] }),
+    look,
+  );
+  const kept = GROUPS.reduce<ThemeChoice>(
+    (choice, group) => withUnsaved(choice, group, customSwatchColour(look, group)),
+    mine,
+  );
+  return { ...stored, ...kept };
+};
+
 /** What this phone holds when Wave starts, for `storedThemeOnStart`. */
 export interface StartingThemeState {
   /** The stored theme choice (`settings.theme`); null when none was ever stored. */
