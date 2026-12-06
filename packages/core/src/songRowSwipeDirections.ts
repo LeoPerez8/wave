@@ -69,8 +69,9 @@ const trackDirection = <A extends LibraryArtistRef>(
     case "share":
       return choice;
     case "favorite":
-      // The playing song's menu leaves starring to Now Playing's star.
-      return item.unsearched === true || facts.playing === true
+      // The playing song's menu leaves starring to Now Playing's star. An unsearched song
+      // can only be unstarred (a favorite without a file).
+      return (item.unsearched === true && item.favorite !== true) || facts.playing === true
         ? null
         : item.favorite
           ? "unfavorite"

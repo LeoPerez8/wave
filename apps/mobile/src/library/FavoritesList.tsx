@@ -68,7 +68,12 @@ const favoriteRow = (entry: Entry): SongListEntry => {
       return {
         source: { kind: "unsearched", song: entry.song },
         state: CARD,
-        facts: { streamed: true, unsearched: true, artistNames: entry.song.artists },
+        facts: {
+          streamed: true,
+          unsearched: true,
+          artistNames: entry.song.artists,
+          favorite: true,
+        },
       };
     case "unavailable":
       return { source: { kind: "unavailable", song: entry.song }, state: CARD };
@@ -99,7 +104,7 @@ const tracksOf = (selected: readonly Entry[]): ActionItems => ({
       : entry.source === "stream"
         ? [{ ytSong: entry.song }]
         : entry.source === "unsearched"
-          ? [{ unsearched: entry.song }]
+          ? [{ unsearched: entry.song, favoriteId: entry.favoriteId }]
           : [],
   ),
 });
@@ -156,7 +161,10 @@ const swipeFavorite = (entry: Entry, shown: RowMenuAction): void => {
     runTrackSwipe({ kind: "track", items: [{ song: entry.track }] }, shown);
   else if (entry.source === "stream") runYtSongSwipe(entry.song, shown);
   else if (entry.source === "unsearched")
-    runTrackSwipe({ kind: "track", items: [{ unsearched: entry.song }] }, shown);
+    runTrackSwipe(
+      { kind: "track", items: [{ unsearched: entry.song, favoriteId: entry.favoriteId }] },
+      shown,
+    );
 };
 
 /**

@@ -71,6 +71,8 @@ export interface YtTrackItem {
  */
 export interface UnsearchedTrackItem {
   readonly unsearched: UnsearchedSong;
+  /** Set in Favorites: the favorite without a file it is, which Remove from Favorites unstars. */
+  readonly favoriteId?: string | undefined;
   /** Set in a playlist: offers Remove from Playlist. */
   readonly playlistItem?: PlaylistPlace | undefined;
   /** Its Up Next entry's key, set when checked in Up Next: offers Remove from Queue. */
@@ -221,6 +223,7 @@ const KIND_TRACK: KindInfo<TrackItem> = {
             streamed: true,
             unsearched: true,
             artistNames: item.unsearched.artists,
+            favorite: item.favoriteId !== undefined,
             inPlaylist: item.playlistItem !== undefined,
             upNext: item.queueKey !== undefined,
           }
