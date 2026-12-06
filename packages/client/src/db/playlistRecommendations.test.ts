@@ -1,7 +1,7 @@
 import { eq, sql } from "drizzle-orm";
 import * as schema from "./schema.ts";
 import { setFavorites, writeFavorites } from "./playHistory.ts";
-import { addPendingFavorites } from "./pendingFavorites.ts";
+import { addFavoritesWithoutFile } from "./favoritesWithoutFile.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
@@ -9,6 +9,7 @@ import {
   playlistRecommendationSession,
   artistGraph,
   rankRadioSongs,
+  ytFavoriteWithoutFile,
   type PlaylistRecommendationTrack,
   type YtAlbumSong,
 } from "@wave/core";
@@ -569,7 +570,7 @@ test("the stored playlist ranks its seeds' radios with Library recordings, recor
   );
 });
 
-test("renewals read changed favorites and download status, including a radio's pending favorite", async () => {
+test("renewals read changed favorites and download status, including a radio's favorite without a file", async () => {
   const db = await openTestDatabase();
   const seed = addTrack(db, { title: "Seed", artist: "Radiohead", genre: "Alternative Rock" });
   const ordinary = addTrack(db, {
@@ -603,7 +604,7 @@ test("renewals read changed favorites and download status, including a radio's p
     artworkUrl: null,
     explicit: false,
   };
-  addPendingFavorites(db, [song], 100);
+  addFavoritesWithoutFile(db, [ytFavoriteWithoutFile(song)], 100);
   const read = () => {
     const input = selectPlaylistRecommendationInput(db, playlistId);
     return playlistRecommendations(input.playlist, {

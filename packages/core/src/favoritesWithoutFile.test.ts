@@ -98,12 +98,21 @@ describe("settleFavoritesWithoutFile", () => {
       id: "touch-key",
       song: {
         source: "unsearched",
-        song: { title: "Touch", artists: ["Daft Punk"], album: null, durationMs: null, artworkUrl: null },
+        song: {
+          title: "Touch",
+          artists: ["Daft Punk"],
+          album: null,
+          durationMs: null,
+          artworkUrl: null,
+        },
       },
       addedAt: 300,
     };
     assert.deepEqual(
-      settleFavoritesWithoutFile([left], [song(9, "Touch (Remix)", 620_000, null, "X", "touch-key")]),
+      settleFavoritesWithoutFile(
+        [left],
+        [song(9, "Touch (Remix)", 620_000, null, "X", "touch-key")],
+      ),
       { star: [{ trackId: 9, addedAt: 300 }], settled: ["touch-key"] },
     );
   });

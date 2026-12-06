@@ -278,5 +278,5 @@ export interface PlayingSongTarget {
 export interface PlayingSongAnswer {
   readonly track: SongRow | null;
   readonly favorite: boolean;
-  readonly pendingFavorite: boolean;
+  readonly favoriteWithoutFile: boolean;
 }

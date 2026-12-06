@@ -1,0 +1,264 @@
+/// <reference types="node" />
+import assert from "node:assert/strict";
+import { beforeEach, describe, test } from "node:test";
+
+import {
+  normalizeTrack,
+  writePlaylistEntrySong,
+  ytFavoriteWithoutFile,
+  type YtSong,
+} from "@wave/core";
+import { sql } from "drizzle-orm";
+
+import type { IndexedTrack } from "../types.ts";
+import { creditSplits } from "./credits.ts";
+import {
+  addFavoritesWithoutFile,
+  removeFavoritesWithoutFile,
+  selectFavoriteWithoutFile,
+  selectFavoritesWithoutFile,
+} from "./favoritesWithoutFile.ts";
+import { listFavorites, selectFavoriteTrackIds, setFavorites } from "./playHistory.ts";
+import { saveBatch } from "./save.ts";
+import { selectUnpushed } from "./syncRows.ts";
+import { migrateTestDatabase, openTestDatabase, type TestDatabase } from "./testDatabase.ts";
+
+let db: TestDatabase;
+
+beforeEach(async () => {
+  db = await openTestDatabase();
+});
+
+const ytSong = (videoId: string, title: string, durationMs: number): YtSong => ({
+  videoId,
+  title,
+  artists: ["Daft Punk"],
+  album: "Random Access Memories",
+  durationMs,
+  artworkUrl: "https://lh3.googleusercontent.com/cover",
+  explicit: false,
+});
+
+const crush = ytSong("crush", "Instant Crush", 337_000);
+const touch = ytSong("touch", "Touch", 498_000);
+
+const file = (title: string, durationMs: number, videoId: string | null = null): IndexedTrack => ({
+  ...normalizeTrack({
+    path: `/Music/Daft Punk/${title}.m4a`,
+    title,
+    artist: "Daft Punk",
+    album: "Random Access Memories",
+    durationMs,
+  }),
+  sizeBytes: 1_000,
+  modifiedAt: 0,
+  sampleRate: null,
+  bitrateKbps: null,
+  artworkHash: null,
+  hasLyrics: false,
+  explicit: "unknown",
+  videoId,
+});
+
+const save = (tracks: readonly IndexedTrack[], into: TestDatabase = db) =>
+  saveBatch(into, creditSplits(), tracks, [], [], 1_000);
+
+/** The Library's favorites as Favorites lists them: title and star date. */
+const libraryFavorites = (from: TestDatabase = db) =>
+  listFavorites(from).map((row) => ({ title: row.title, starredAt: row.starredAt }));
+
+const star = (songs: readonly YtSong[], now: number, into: TestDatabase = db) =>
+  addFavoritesWithoutFile(into, songs.map(ytFavoriteWithoutFile), now);
+
+describe("favorites without a file", () => {
+  test("a YT Music song starred is listed with its song, star date and id, newest first", () => {
+    star([crush], 100);
+    star([touch], 200);
+    assert.deepEqual(selectFavoritesWithoutFile(db), [
+      {
+        id: "yt:touch",
+        song: { source: "stream", song: { ...touch, albumId: null } },
+        addedAt: 200,
+      },
+      {
+        id: "yt:crush",
+        song: { source: "stream", song: { ...crush, albumId: null } },
+        addedAt: 100,
+      },
+    ]);
+    assert.deepEqual(selectFavoriteWithoutFile(db, "yt:crush")?.addedAt, 100);
+    assert.equal(selectFavoriteWithoutFile(db, "yt:nothing"), null);
+  });
+
+  test("starring it again keeps its star date and takes the song as now listed", () => {
+    star([crush], 100);
+    star([{ ...crush, title: "Instant Crush (feat. Julian Casablancas)" }], 500);
+    const [kept] = selectFavoritesWithoutFile(db);
+    assert.equal(kept?.addedAt, 100);
+    assert.equal(kept?.song.song.title, "Instant Crush (feat. Julian Casablancas)");
+  });
+
+  test("unstarring takes it out of the list, and starring again brings it back at the new date", () => {
+    star([crush, touch], 100);
+    removeFavoritesWithoutFile(db, ["yt:crush"], 300);
+    assert.deepEqual(
+      selectFavoritesWithoutFile(db).map((favorite) => favorite.id),
+      ["yt:touch"],
+    );
+    assert.equal(selectFavoriteWithoutFile(db, "yt:crush"), null);
+    star([crush], 400);
+    assert.equal(selectFavoriteWithoutFile(db, "yt:crush")?.addedAt, 400);
+  });
+
+  test("a song starred and unstarred waits to go up to the Wave account, the removal as a tombstone", () => {
+    star([crush, touch], 100);
+    removeFavoritesWithoutFile(db, ["yt:crush"], 300);
+    const { favorites } = selectUnpushed(db, 100, () => null).rows;
+    assert.deepEqual(
+      favorites.map((row) => ({
+        id: row.id,
+        deleted: row.deleted,
+        changedAt: row.changedAt,
+        ytSong: row.deleted ? undefined : row.ytSong,
+      })),
+      [
+        { id: "yt:crush", deleted: true, changedAt: 300, ytSong: undefined },
+        {
+          id: "yt:touch",
+          deleted: false,
+          changedAt: 100,
+          // As a playlist entry keeps the song.
+          ytSong: writePlaylistEntrySong({ source: "stream", song: touch }),
+        },
+      ],
+    );
+  });
+});
+
+describe("a favorite without a file meeting its song", () => {
+  test("a download of its video stars the Library song with its star date, and the row goes", () => {
+    star([crush], 100);
+    const { starred } = save([file("Instant Crush (feat. Julian Casablancas)", 338_500, "crush")]);
+    assert.equal(starred.length, 1);
+    assert.deepEqual(selectFavoriteTrackIds(db), starred);
+    assert.deepEqual(libraryFavorites(), [
+      { title: "Instant Crush (feat. Julian Casablancas)", starredAt: 100 },
+    ]);
+    assert.deepEqual(selectFavoritesWithoutFile(db), []);
+  });
+
+  test("the move goes up as the Library star and the favorite without a file's tombstone", () => {
+    star([crush], 100);
+    save([file("Instant Crush", 337_000, "crush")]);
+    const { favorites } = selectUnpushed(db, 100, () => null).rows;
+    assert.deepEqual(
+      favorites.map((row) => ({
+        library: !row.id.startsWith("yt:"),
+        deleted: row.deleted,
+        addedAt: row.deleted ? null : row.addedAt,
+        ytSong: row.deleted ? undefined : row.ytSong,
+      })),
+      [
+        { library: true, deleted: false, addedAt: 100, ytSong: null },
+        { library: false, deleted: true, addedAt: null, ytSong: undefined },
+      ].sort((a, b) => Number(b.library) - Number(a.library)),
+    );
+  });
+
+  test("a scan finding a file of its recording stars it, in a scan's batch too", () => {
+    star([crush], 100);
+    const { starred } = saveBatch(db, creditSplits(), [file("Instant Crush", 337_000)], [], [], 0, {
+      linkEntries: false,
+    });
+    assert.deepEqual(selectFavoriteTrackIds(db), starred);
+    assert.equal(starred.length, 1);
+  });
+
+  test("a song that isn't one stars nothing, and the favorite without a file stays", () => {
+    star([crush], 100);
+    assert.deepEqual(save([file("Touch", 498_000)]).starred, []);
+    assert.deepEqual(selectFavoriteTrackIds(db), []);
+    assert.equal(selectFavoritesWithoutFile(db).length, 1);
+    assert.equal(save([file("Instant Crush", 337_000)]).starred.length, 1);
+  });
+
+  test("once moved, a star taken off by hand stays off when the file is saved again", () => {
+    star([crush], 100);
+    const { starred } = save([file("Instant Crush", 337_000, "crush")]);
+    setFavorites(db, starred, false, 2_000);
+    assert.deepEqual(save([file("Instant Crush", 337_000, "crush")]).starred, []);
+    assert.deepEqual(selectFavoriteTrackIds(db), []);
+  });
+
+  test("one unstarred before its file arrives stars nothing when it does", () => {
+    star([crush, touch], 100);
+    removeFavoritesWithoutFile(db, ["yt:crush"], 200);
+    assert.deepEqual(save([file("Instant Crush", 337_000, "crush")]).starred, []);
+    assert.deepEqual(selectFavoriteTrackIds(db), []);
+  });
+
+  test("a Library song starred already keeps its own star date", () => {
+    const { trackIds: tracks } = save([file("Instant Crush", 337_000)]);
+    setFavorites(db, tracks, true, 50);
+    star([crush], 100);
+    assert.deepEqual(save([file("Instant Crush", 337_000, "crush")]).starred, tracks);
+    assert.deepEqual(libraryFavorites(), [{ title: "Instant Crush", starredAt: 50 }]);
+    assert.deepEqual(selectFavoritesWithoutFile(db), []);
+  });
+});
+
+describe("migration 0074", () => {
+  test("pending favorites become favorites without a file that wait to go up", async () => {
+    const old = await openTestDatabase({ through: "0073_playlist_match_titles" });
+    old.run(sql`INSERT INTO pending_favorites (video_id, title, artists, duration_ms, added_at)
+      VALUES ('crush', 'Instant Crush', '["Daft Punk","Julian Casablancas"]', 337000, 100),
+             ('touch', 'Touch', 'not json', NULL, 200)`);
+
+    await migrateTestDatabase(old);
+
+    assert.deepEqual(selectFavoritesWithoutFile(old), [
+      {
+        id: "yt:touch",
+        song: {
+          source: "stream",
+          song: {
+            videoId: "touch",
+            title: "Touch",
+            artists: [],
+            album: null,
+            albumId: null,
+            durationMs: null,
+            artworkUrl: null,
+            explicit: false,
+          },
+        },
+        addedAt: 200,
+      },
+      {
+        id: "yt:crush",
+        song: {
+          source: "stream",
+          song: {
+            videoId: "crush",
+            title: "Instant Crush",
+            artists: ["Daft Punk", "Julian Casablancas"],
+            album: null,
+            albumId: null,
+            durationMs: 337_000,
+            artworkUrl: null,
+            explicit: false,
+          },
+        },
+        addedAt: 100,
+      },
+    ]);
+    assert.deepEqual(
+      selectUnpushed(old, 100, () => null)
+        .rows.favorites.map((row) => row.id)
+        .sort(),
+      ["yt:crush", "yt:touch"],
+    );
+    // And they still meet their songs.
+    assert.equal(save([file("Instant Crush", 337_000, "crush")], old).starred.length, 1);
+  });
+});
