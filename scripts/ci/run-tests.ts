@@ -513,7 +513,7 @@ const main = async () => {
   console.log("\nSlowest test files:");
   for (const { file, ms } of times.toSorted((a, b) => b.ms - a.ms).slice(0, 15))
     console.log(`  ${seconds(ms)}  ${file}`);
-  if (flag("--times")) {
+  if (flag("--times") || process.env.CI !== undefined) {
     console.log("\nEvery test file's time:");
     for (const { file, ms } of times.toSorted(byPath)) console.log(`time ${ms.toFixed(0)} ${file}`);
   }
