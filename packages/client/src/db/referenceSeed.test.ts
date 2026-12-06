@@ -21,7 +21,7 @@ import {
   type ReferenceSize,
 } from "./referenceSeed.ts";
 import { saveBatch } from "./save.ts";
-import { openTestDatabase, type TestDatabase } from "./testDatabase.ts";
+import { openTestDatabase, snapshotTestDatabase, type TestDatabase } from "./testDatabase.ts";
 
 const SMALL: ReferenceSize = {
   songs: 120,
@@ -44,11 +44,16 @@ const NOW = 1_760_000_000_000;
 const count = (db: TestDatabase, table: string, where = ""): number =>
   db.get<{ n: number }>(sql.raw(`SELECT count(*) AS n FROM ${table} ${where}`))!.n;
 
-const seeded = async (size = SMALL) => {
-  const catalogue = referenceCatalogue(size);
-  const db = await openTestDatabase();
-  seedReferenceLibrary(db, catalogue, { root: ROOT, facts: () => facts, now: NOW });
-  return { db, catalogue };
+/** The seeded Library, built once per file; each test gets its own copy. */
+let seed: Promise<() => Promise<TestDatabase>> | undefined;
+
+const seeded = async () => {
+  const catalogue = referenceCatalogue(SMALL);
+  seed ??= openTestDatabase().then((db) => {
+    seedReferenceLibrary(db, catalogue, { root: ROOT, facts: () => facts, now: NOW });
+    return snapshotTestDatabase(db);
+  });
+  return { db: await (await seed)(), catalogue };
 };
 
 test("the catalogue is the same every time and every file has a path of its own", () => {

@@ -9,6 +9,7 @@ import { eq, sql } from "drizzle-orm";
 import { migrateDatabase } from "../database.ts";
 
 import type { AsyncSqlite } from "./offThreadReads.ts";
+import { configureConnection } from "./connection.ts";
 import { creditSplits, relinkCreditsIfUnlinked } from "./credits.ts";
 import migrations from "./migrations.ts";
 import { setFavorites, writeFavorites, type MostPlayedRow } from "./playHistory.ts";
@@ -86,32 +87,55 @@ const takeBackLaterColumns = (db: TestDatabase): void => {
  * then upgrades it as an app update does.
  */
 export const openTestDatabase = async (options: { readonly through?: string } = {}) => {
-  if (options.through === undefined) {
-    const db = await openTestDatabaseImage(await migratedImage());
-    // Each database is a phone of its own, as its migration made it.
-    db.run(sql`UPDATE phone SET phone_id = lower(hex(randomblob(16)))`);
-    return db;
-  }
-  const { client, db } = await openSqlJsDatabase();
+  const { client, db } = await openSqlJsDatabase(await migratedImage(options.through));
   clients.set(db, client);
-  migrateDatabase(db, migrationsThrough(options.through));
-  lendLaterColumns(db);
+  // Migrating draws the install's phone id at random; each copy is an install of its own.
+  const phone = client.exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'phone'");
+  if (phone.length > 0) client.exec("UPDATE phone SET phone_id = lower(hex(randomblob(16)))");
+  if (options.through !== undefined) lendLaterColumns(db);
   return db;
 };
 
-/** The image of a database with every migration applied, made once per process. */
-let migrated: Promise<Uint8Array> | undefined;
+/**
+ * Each schema's migrated image, keyed by `through` ("" for every migration): migrating
+ * takes a few hundred milliseconds, opening a copy of its image a few, so a test process
+ * migrates once per schema and every test database starts as a copy.
+ */
+const migratedImages = new Map<string, Promise<Uint8Array>>();
 
-const migratedImage = (): Promise<Uint8Array> =>
-  (migrated ??= (async () => {
-    const { client, db } = await openSqlJsDatabase();
-    try {
-      migrateDatabase(db, migrations);
-      return client.export();
-    } finally {
+const migratedImage = (through: string | undefined): Promise<Uint8Array> => {
+  const key = through ?? "";
+  let image = migratedImages.get(key);
+  if (image === undefined) {
+    image = openSqlJsDatabase().then(({ client, db }) => {
+      migrateDatabase(db, through === undefined ? migrations : migrationsThrough(through));
+      const exported = client.export();
       client.close();
-    }
-  })());
+      return exported;
+    });
+    migratedImages.set(key, image);
+  }
+  return image;
+};
+
+/**
+ * Freezes [db] as it stands and returns an opener of copies of it, each its own database, so a
+ * file builds an expensive fixture once and every test starts from a copy. Exporting closes and
+ * reopens [db]'s connection, so its settings are applied again; it stays usable.
+ */
+export const snapshotTestDatabase = (db: TestDatabase): (() => Promise<TestDatabase>) => {
+  const client = clients.get(db);
+  if (client === undefined) throw new Error("not a test database");
+  const image = client.export();
+  configureConnection((statements) => client.exec(statements));
+  const lentColumns = lent.get(db);
+  return async () => {
+    const { client: copied, db: copy } = await openSqlJsDatabase(image);
+    clients.set(copy, copied);
+    if (lentColumns !== undefined) lent.set(copy, lentColumns);
+    return copy;
+  };
+};
 
 /**
  * A new test database holding a copy of [image] (from `testDatabaseImage`), set up as a
@@ -123,11 +147,14 @@ export const openTestDatabaseImage = async (image: Uint8Array) => {
   return db;
 };
 
-/** [db]'s whole SQLite image, for `openTestDatabaseImage`. */
+/** [db]'s whole SQLite image, for `openTestDatabaseImage`. Exporting closes and reopens [db]'s
+ *  connection, so its settings are applied again; it stays usable. */
 export const testDatabaseImage = (db: TestDatabase): Uint8Array => {
   const client = clients.get(db);
   if (client === undefined) throw new Error("not an open test database");
-  return client.export();
+  const image = client.export();
+  configureConnection((statements) => client.exec(statements));
+  return image;
 };
 
 /** Closes and reopens the persisted SQLite image, dropping all connection-local state. */
@@ -743,11 +770,14 @@ const hasColumn = (db: TestDatabase, table: string, column: string): boolean =>
     sql`SELECT count(*) AS n FROM pragma_table_info(${table}) WHERE name = ${column}`,
   ).n > 0;
 
-/** Whether the database has credit links (migration 0012). */
-const hasCredits = (db: TestDatabase): boolean =>
+/** Whether [table] is in the database's schema. */
+const hasTable = (db: TestDatabase, table: string): boolean =>
   db.get<{ n: number }>(
-    sql`SELECT count(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'track_artists'`,
+    sql`SELECT count(*) AS n FROM sqlite_master WHERE type = 'table' AND name = ${table}`,
   ).n > 0;
+
+/** Whether the database has credit links (migration 0012). */
+const hasCredits = (db: TestDatabase): boolean => hasTable(db, "track_artists");
 
 /** A Most Played row of a Library song as a song row with its plays; fails for a streamed song. */
 export const libraryRow = (row: MostPlayedRow) => {

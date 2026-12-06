@@ -183,8 +183,29 @@ const held = (db: TestDatabase) =>
     (SELECT count(*) FROM sync_pending) AS pending,
     (SELECT cursor FROM sync_state WHERE id = 1) AS cursor`);
 
+/**
+ * The first sync and a new phone's, whole: where the sliced ones must end. A new phone's first
+ * sync pulls the same rows here as after the second phone's sync, which pushes the same plays,
+ * songs and stars again, so the sliced run below syncs the new phone before the second phone.
+ */
+const wholeSyncEnd = async () => {
+  const service = testSyncService();
+  const a = await seeded();
+  const fresh = await openTestDatabase();
+  try {
+    const first = await measuredSync(a, service, { songsChanged: false, sliced: false });
+    const newPhone = await measuredSync(fresh, service, { songsChanged: false, sliced: false });
+    report("first sync, whole", first.stretches);
+    report("a new phone's first sync, whole", newPhone.stretches);
+    return { a: held(a), fresh: held(fresh), pushed: first.result.pushed };
+  } finally {
+    closeTestDatabase(a);
+    closeTestDatabase(fresh);
+  }
+};
+
 describe("a sync of the 3,000-song seed in slices", { timeout: 600_000 }, () => {
-  test("no stretch of the first syncs, a new phone's or a sync after a scan runs long", async () => {
+  test("no stretch of the first syncs, a new phone's or a sync after a scan runs long, and they end where syncs with no slices end", async () => {
     const service = testSyncService();
     const a = await seeded();
     const b = await seeded();
@@ -192,8 +213,9 @@ describe("a sync of the 3,000-song seed in slices", { timeout: 600_000 }, () => 
     try {
       const first = await measuredSync(a, service, { songsChanged: false, sliced: true });
       assert.equal(first.result.pushed > PLAYS, true);
-      const second = await measuredSync(b, service, { songsChanged: false, sliced: true });
       const newPhone = await measuredSync(fresh, service, { songsChanged: false, sliced: true });
+      const slicedEnd = { a: held(a), fresh: held(fresh), pushed: first.result.pushed };
+      const second = await measuredSync(b, service, { songsChanged: false, sliced: true });
       const afterScan = await measuredSync(a, service, { songsChanged: true, sliced: true });
 
       assert.equal(held(fresh).plays, service.rows().plays.length);
@@ -202,28 +224,10 @@ describe("a sync of the 3,000-song seed in slices", { timeout: 600_000 }, () => 
       assertBounded("second phone's first sync", second.stretches);
       assertBounded("a new phone's first sync", newPhone.stretches);
       assertBounded("a sync after a scan", afterScan.stretches);
+
+      assert.deepEqual(slicedEnd, await wholeSyncEnd());
     } finally {
       for (const db of [a, b, fresh]) closeTestDatabase(db);
     }
-  });
-
-  test("ends where a sync with no slices ends", async () => {
-    const run = async (sliced: boolean) => {
-      const service = testSyncService();
-      const a = await seeded();
-      const fresh = await openTestDatabase();
-      try {
-        const first = await measuredSync(a, service, { songsChanged: false, sliced });
-        const newPhone = await measuredSync(fresh, service, { songsChanged: false, sliced });
-        if (!sliced) report("first sync, whole", first.stretches);
-        if (!sliced) report("a new phone's first sync, whole", newPhone.stretches);
-        return { a: held(a), fresh: held(fresh), pushed: first.result.pushed };
-      } finally {
-        closeTestDatabase(a);
-        closeTestDatabase(fresh);
-      }
-    };
-
-    assert.deepEqual(await run(true), await run(false));
   });
 });
