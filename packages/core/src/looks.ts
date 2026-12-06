@@ -371,20 +371,23 @@ export const yourLooksRow = (
   };
 };
 
+/** A card's state line in words, or null for none. */
+const cardStateText = (state: LookCardState, text: Catalogue["looks"]): string | null =>
+  state === "applied"
+    ? text.applied
+    : state === "changed"
+      ? text.changed
+      : state === "published"
+        ? text.publishedState
+        : null;
+
 /** What TalkBack reads after a card's name: its state line, then Published when only the badge shows it; null for neither. */
 export const lookCardSpoken = (
   state: LookCardState,
   badge: boolean,
   { looks: text }: Catalogue = en,
 ): string | null => {
-  const line =
-    state === "applied"
-      ? text.applied
-      : state === "changed"
-        ? text.changed
-        : state === "published"
-          ? text.publishedState
-          : null;
+  const line = cardStateText(state, text);
   const parts = [line, badge && state !== "published" ? text.publishedState : null].filter(
     (part) => part !== null,
   );
@@ -413,44 +416,168 @@ export const publishedLooks = (
 
 /**
  * What Publish does for the Look [id]: Unpublish when it is published; else signed out, a
- * sign-in first; at `LOOKS_PUBLISHED_MAX` published, the alert saying so; before the first
- * publish ([noticeSeen] false), the question saying the Look will show the account's Google
- * name and photo, whose action publishes; else publish.
+ * sign-in first; else the Publish sheet (#1838): its heading, the note that anyone using Wave
+ * can find and apply it with the account's Google name and photo, and how many of the account's
+ * Looks are published. At `LOOKS_PUBLISHED_MAX` it refuses ([allowed] false) and its line says
+ * to unpublish one first.
  */
 export type LookPublishOffer =
   | { readonly kind: "unpublish" }
   | { readonly kind: "signIn" }
-  | { readonly kind: "limit"; readonly alert: AlertSpec }
   | {
-      readonly kind: "notice";
-      readonly question: AlertSpec & { readonly action: NonNullable<AlertSpec["action"]> };
-    }
-  | { readonly kind: "publish" };
+      readonly kind: "sheet";
+      readonly heading: string;
+      readonly notice: string;
+      readonly published: number;
+      readonly line: string;
+      readonly allowed: boolean;
+    };
 
 export const lookPublishOffer = (
   rows: readonly LookRow[],
   id: string,
-  { signedIn, noticeSeen }: { readonly signedIn: boolean; readonly noticeSeen: boolean },
+  { signedIn }: { readonly signedIn: boolean },
   { looks: text }: Catalogue = en,
 ): LookPublishOffer => {
-  if (rows.some((row) => row.id === id && row.published)) return { kind: "unpublish" };
+  const look = rows.find((row) => row.id === id);
+  if (look?.published === true) return { kind: "unpublish" };
   if (!signedIn) return { kind: "signIn" };
-  if (rows.filter((row) => row.published).length >= LOOKS_PUBLISHED_MAX)
-    return {
-      kind: "limit",
-      alert: { title: text.publishLimitTitle, message: text.publishLimit(LOOKS_PUBLISHED_MAX) },
-    };
-  if (!noticeSeen)
-    return {
-      kind: "notice",
-      question: {
-        title: text.publishTitle,
-        message: text.publishNotice,
-        action: { label: text.publish },
-      },
-    };
-  return { kind: "publish" };
+  const published = publishedCount(rows);
+  const allowed = published < LOOKS_PUBLISHED_MAX;
+  return {
+    kind: "sheet",
+    heading: text.publishLook(look?.name ?? ""),
+    notice: text.publishNotice,
+    published,
+    line: allowed
+      ? text.publishedCount(published, LOOKS_PUBLISHED_MAX)
+      : text.publishLimit(LOOKS_PUBLISHED_MAX),
+    allowed,
+  };
 };
+
+const publishedCount = (rows: readonly LookRow[]): number =>
+  rows.filter((row) => row.published).length;
+
+/** What a Look's menu can do (#1838); a community Look's offers `apply` and `saveCopy`. */
+export type LookMenuAction =
+  | "apply"
+  | "update"
+  | "rename"
+  | "publish"
+  | "unpublish"
+  | "delete"
+  | "saveCopy";
+
+/** One entry of a Look's menu: its label, a short detail on its right, and whether it deletes. */
+export interface LookMenuEntry {
+  readonly action: LookMenuAction;
+  readonly label: string;
+  readonly detail: string | null;
+  readonly destructive: boolean;
+}
+
+/** Your Look's menu: the Look, its card state for the heading, and its entries in order. */
+export interface YourLookMenu {
+  readonly look: LookRow;
+  readonly state: LookCardState;
+  /** The heading's state word (Applied, Changed, Published), or null for none. */
+  readonly stateText: string | null;
+  readonly badge: boolean;
+  readonly entries: readonly LookMenuEntry[];
+}
+
+const entry = (
+  action: LookMenuAction,
+  label: string,
+  detail: string | null = null,
+): LookMenuEntry => ({ action, label, detail, destructive: action === "delete" });
+
+/**
+ * The menu of your Look [id] (long-press its card, or the preview bar's •••): Apply; Update with
+ * Current Appearance only while the Appearance differs from it; Rename; Publish or Unpublish with
+ * "N of 20 published" when [publishing] (a build with a Wave account); then Delete. Null when [id]
+ * isn't one of yours.
+ */
+export const yourLookMenu = (
+  id: string,
+  applied: string | null,
+  rows: readonly LookRow[],
+  current: StoredAppearance,
+  { publishing }: { readonly publishing: boolean },
+  catalogue: Catalogue = en,
+): YourLookMenu | null => {
+  const card = yourLooksRow(applied, rows, current).cards.find((each) => each.look.id === id);
+  if (card === undefined) return null;
+  const { look, state, badge } = card;
+  const text = catalogue.looks;
+  const differs = !lookMatches(readLookSnapshot(look.snapshot), current);
+  const count = text.publishedCount(publishedCount(rows), LOOKS_PUBLISHED_MAX);
+  return {
+    look,
+    state,
+    stateText: cardStateText(state, text),
+    badge,
+    entries: [
+      entry("apply", text.apply),
+      ...(differs ? [entry("update", text.updateWithCurrent)] : []),
+      entry("rename", text.rename),
+      ...(publishing
+        ? [
+            look.published
+              ? entry("unpublish", text.unpublish, count)
+              : entry("publish", text.publish, count),
+          ]
+        : []),
+      entry("delete", text.delete),
+    ],
+  };
+};
+
+/** A community Look's menu: its name, "by <author>" (null without one), Apply and Save to My Looks. */
+export interface CommunityLookMenu {
+  readonly name: string;
+  readonly byline: string | null;
+  readonly entries: readonly LookMenuEntry[];
+}
+
+export const communityLookMenu = (
+  name: string,
+  author: string | null,
+  { looks: text }: Catalogue = en,
+): CommunityLookMenu => ({
+  name,
+  byline: author === null ? null : text.byAuthor(author),
+  entries: [entry("apply", text.apply), entry("saveCopy", text.saveCopy)],
+});
+
+/** Save to My Looks: a Look of yours, [id], holding [look]'s name and options, never published. */
+export const lookCopy = (look: LookRow, id: string, now: number): LookRow => ({
+  id,
+  name: look.name,
+  snapshot: look.snapshot,
+  published: false,
+  updatedAt: now,
+});
+
+/** [rows] with the Look [id] called [name], stamped [now] so it syncs. */
+export const renamedLooks = (
+  rows: readonly LookRow[],
+  id: string,
+  name: string,
+  now: number,
+): readonly LookRow[] =>
+  rows.map((row) => (row.id === id ? { ...row, name, updatedAt: now } : row));
+
+/** Undo after Delete: [rows] with [look] back at [index] as it was; the same rows when it's there. */
+export const restoredLooks = (
+  rows: readonly LookRow[],
+  look: LookRow,
+  index: number,
+): readonly LookRow[] =>
+  rows.some((row) => row.id === look.id)
+    ? rows
+    : [...rows.slice(0, index), look, ...rows.slice(index)];
 
 /**
  * How the community gallery is sorted: `popular` by how many different people applied each
