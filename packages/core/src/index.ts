@@ -2661,19 +2661,7 @@ export type {
   NonDLyricsState,
   SavedLyrics,
 } from "./onlineLyrics.ts";
-export {
-  FAVORITES_DOWNLOAD_ORIGIN,
-  STAR_ASKED_SETTING,
-  SYNCED_STARS_SETTING,
-  readStarDownloads,
-  starredDownload,
-  unstarredDownload,
-  writeStarDownloads,
-  syncedStarDownloads,
-  readSyncedStars,
-  writeSyncedStars,
-} from "./starDownloads.ts";
-export type { StarredDownload, UnstarredDownload } from "./starDownloads.ts";
+export { STAR_ASKED_SETTING, SYNCED_STARS_SETTING } from "./starDownloads.ts";
 export { pickWeighted, playsWeight } from "./weightedPick.ts";
 export { drawSeedSongs, SEED_SONG_DRAW } from "./seedSongDraw.ts";
 export type { SeedSong } from "./seedSongDraw.ts";
@@ -2781,7 +2769,6 @@ export type {
 } from "./qualityReplacement.ts";
 export { libraryLyrics, libraryLyricsSong } from "./libraryLyrics.ts";
 export type { LibraryLyrics, LibraryLyricsState, LibraryLyricsTrack } from "./libraryLyrics.ts";
-export type { SyncedStarDownloads } from "./starDownloads.ts";
 export {
   mixesShown,
   mixRefreshAvoid,
@@ -2801,8 +2788,7 @@ export type {
   StreamedPlays,
   StreamedSong,
 } from "./mixKnownSongs.ts";
-export { starAskedAfter, starOnlyDownloadsToCancel, ytSongStarred } from "./starDownloads.ts";
-export type { StarAskedChange } from "./starDownloads.ts";
+export { starOnlyDownloadsToCancel, ytSongStarred } from "./starDownloads.ts";
 export type { LyricsToSave } from "./onlineLyrics.ts";
 export { playingSongCard } from "./playingSongCard.ts";
 export type {

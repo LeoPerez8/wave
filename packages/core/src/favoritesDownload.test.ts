@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { favoritesDownload, favoritesDownloadButton, favoritesMenuDownloads } from "./index.ts";
+import {
+  downloadingList,
+  FAVORITES_ORIGIN,
+  favoritesDownload,
+  favoritesDownloadButton,
+  favoritesMenuDownloads,
+} from "./index.ts";
 import type { FavoritesDownloadEntry, YtDownloadJournalJob, YtSong } from "./index.ts";
 
 const song = (videoId: string): YtSong & { readonly albumId: null } => ({
@@ -120,5 +126,29 @@ describe("the Favorites screen's Download", () => {
       jobs: [],
     });
     assert.deepEqual(view.actions, []);
+  });
+});
+
+describe("FAVORITES_ORIGIN", () => {
+  test("songs the Favorites Download queued wait under Favorites in Downloading", () => {
+    const job = (id: string): YtDownloadJournalJob => ({
+      id,
+      song: {
+        videoId: id,
+        title: id,
+        artists: ["Daft Punk"],
+        album: null,
+        durationMs: null,
+        artworkUrl: null,
+        explicit: false,
+      },
+      phase: "queued",
+      origin: FAVORITES_ORIGIN,
+    });
+    const { groups } = downloadingList([job("touch"), job("crush")]);
+    assert.deepEqual(
+      groups.map((group) => [group.name, group.line]),
+      [["Favorites", "2 songs left"]],
+    );
   });
 });
