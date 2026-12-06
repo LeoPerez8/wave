@@ -60,6 +60,9 @@ import { signInWaveAccount, waveAccountAvailable } from "./waveAccount";
 /** A card's mini screen. */
 const CARD = { width: CELL * 14, height: CELL * 20 } as const;
 
+/** A card's button: as wide as its screen, and tall enough for the screen and its lines (IconButton is square otherwise). */
+const CARD_BUTTON = { width: CARD.width, height: "auto", justifyContent: "flex-start" } as const;
+
 /** How many community Looks the carousel shows after yours; See All shows them all. */
 const CAROUSEL_COMMUNITY = 8;
 
@@ -200,7 +203,7 @@ function LookCard({
         })
       }
       depth={0.04}
-      style={{ width: CARD.width }}
+      style={CARD_BUTTON}
     >
       <LookScreen snapshot={look.snapshot} previewed={previewed} checked={checked} />
       <Text variant="footnote" numberOfLines={1} className="mt-1.5" style={{ width: CARD.width }}>
@@ -233,7 +236,7 @@ export function CommunityLookCard({
       accessibilityValue={checked ? { text: strings.looks.applied } : undefined}
       onPress={() => previewLook(communityLookRow(look))}
       depth={0.04}
-      style={{ width: CARD.width }}
+      style={CARD_BUTTON}
     >
       <LookScreen snapshot={look.snapshot} previewed={previewed} checked={checked} />
       <Text variant="footnote" numberOfLines={1} className="mt-1.5" style={{ width: CARD.width }}>
@@ -345,7 +348,7 @@ function SaveCard() {
       accessibilityHint={strings.looks.saveHint}
       onPress={() => void saveFlow()}
       depth={0.04}
-      style={{ width: CARD.width }}
+      style={CARD_BUTTON}
     >
       <View
         className="items-center justify-center border border-dashed border-separator"
@@ -435,22 +438,32 @@ function NameCard({ finish }: { finish: (name: string | null) => void }) {
   );
 }
 
-/** While a Look is previewed: its name, Cancel and Apply. */
+/** While a Look is previewed: its name, then Publish (for one of yours, on a build with a Wave account), Cancel and Apply. */
 export function PreviewBar({ look }: { look: LookRow }) {
   const { strings } = useLocalisation();
+  // Yours, as it is now (published may have changed since the preview started).
+  const own = useLooks().find((row) => row.id === look.id) ?? null;
   return (
-    <View className="mt-2 flex-row items-center" style={{ gap: CELL * 3 }}>
+    <View className="mt-2">
       <Text
         variant="subheadline"
         tone="secondary"
         numberOfLines={1}
-        className="flex-1"
         accessibilityLiveRegion="polite"
       >
         {strings.looks.previewing(look.name)}
       </Text>
-      <TextButton label={strings.looks.cancel} onPress={cancelLookPreview} />
-      <TextButton label={strings.looks.apply} onPress={() => void applyLook(showAlert)} />
+      <View className="mt-1 flex-row items-center" style={{ gap: CELL * 3 }}>
+        {own !== null && waveAccountAvailable ? (
+          <TextButton
+            label={own.published ? strings.looks.unpublish : strings.looks.publish}
+            onPress={() => void publishFlow(own)}
+          />
+        ) : null}
+        <View className="flex-1" />
+        <TextButton label={strings.looks.cancel} onPress={cancelLookPreview} />
+        <TextButton label={strings.looks.apply} onPress={() => void applyLook(showAlert)} />
+      </View>
     </View>
   );
 }
