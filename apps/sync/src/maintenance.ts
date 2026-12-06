@@ -1,7 +1,6 @@
 /**
  * The hourly maintenance (the Worker's Cron Trigger): it deletes sessions
- * unused for 90 days and past days' app log counts (`log_usage`), and runs the usage watch
- * (src/usage.ts). Each task runs
+ * unused for 90 days and runs the usage watch (src/usage.ts). Each task runs
  * whatever happens to the other, so missing or failing analytics never stops
  * the session cleanup. No line it writes carries a token or an account.
  */
@@ -22,14 +21,6 @@ export interface MaintenanceOptions {
   readonly note?: (message: string) => void;
 }
 
-/** Deletes the app log counts (`log_usage`) of UTC days before [at]'s. */
-const removePastLogUsage = async (db: Client, at: number): Promise<void> => {
-  await db.execute({
-    sql: "DELETE FROM log_usage WHERE day < ?",
-    args: [Math.floor(at / 86_400_000)],
-  });
-};
-
 export const runMaintenance = async (options: MaintenanceOptions): Promise<void> => {
   const now = options.now ?? Date.now;
   const warn = options.warn ?? ((message: string) => console.error(message));
@@ -41,13 +32,11 @@ export const runMaintenance = async (options: MaintenanceOptions): Promise<void>
     ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
     ...(options.note === undefined ? {} : { note: options.note }),
   };
-  const [sessions, usage, logUsage] = await Promise.allSettled([
+  const [sessions, usage] = await Promise.allSettled([
     removeExpiredSessions(options.db, now()),
     watchUsage(watch),
-    removePastLogUsage(options.db, now()),
   ]);
   // The reason only by its kind: a database error can quote the statement.
   if (sessions.status === "rejected") warn("maintenance: couldn't delete expired sessions");
   if (usage.status === "rejected") warn("maintenance: the usage watch failed");
-  if (logUsage.status === "rejected") warn("maintenance: couldn't delete past log counts");
 };

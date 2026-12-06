@@ -787,11 +787,11 @@ A push that would take a table past its limit is refused whole.
 
 Every hour (`[triggers]` in `wrangler.toml`) the Worker runs `src/maintenance.ts`. It deletes
 every session that went 90 days without a request, so a phone that never comes back doesn't
-keep its place, deletes `log_usage` rows of past UTC days, and runs the usage watch below. Each task runs whatever happens to the other:
+keep its place, and runs the usage watch below. Each task runs whatever happens to the other:
 missing analytics secrets or a failed Cloudflare request don't stop the session cleanup, and a
 failed cleanup logs `maintenance: couldn't delete expired sessions` and still runs the watch.
 It deletes nothing else: no valid session, synced row, tombstone or app log (the bucket's
-lifecycle rule expires those).
+lifecycle rule expires app logs).
 
 The run has Workers Free's 10 ms of CPU, like a request. It reaches Turso through
 `src/turso.ts`, one HTTP request per statement, rather than the libSQL client, whose first query
@@ -838,7 +838,7 @@ The rows the service keeps for itself, apart from the synced Library, and what b
 | ----------------------- | ------------------------------------------------------------------------------------------ |
 | `usage_warnings`        | today and the 29 UTC days before, deleted by the usage watch                               |
 | `upstream_usage`        | one row per account and provider count (three today), reset by the next UTC day's request  |
-| `log_usage`             | one row per account, overwritten by the next UTC day's upload; past days deleted hourly   |
+| `log_usage`             | one row per account, overwritten by the next UTC day's upload; deleted with the account   |
 | `sign_in_windows`       | `maxSignInKeysPerMinute` keys of the current minute; a sign-in deletes older minutes' rows |
 | `sessions`              | ended by sign-out, 90 idle days or account deletion (`POST /v1/session`)                   |
 | `accounts`              | `maxAccounts`                                                                              |

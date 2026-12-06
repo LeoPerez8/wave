@@ -124,28 +124,6 @@ describe("the hourly maintenance", () => {
   });
 });
 
-describe("the hourly maintenance: app log counts", () => {
-  test("deletes past UTC days' counts and keeps today's", async () => {
-    const service = await harness();
-    const today = Math.floor(service.now / DAY);
-    for (const [account, day] of [
-      ["account-old", today - 1],
-      ["account-today", today],
-    ] as const) {
-      await service.db.execute({
-        sql: "INSERT INTO log_usage (account_id, day, bytes) VALUES (?, ?, 10)",
-        args: [account, day],
-      });
-    }
-    await maintain(service);
-    const { rows } = await service.db.execute("SELECT account_id FROM log_usage");
-    assert.deepEqual(
-      rows.map((row) => row.account_id),
-      ["account-today"],
-    );
-  });
-});
-
 describe("the hourly maintenance: usage warnings by month", () => {
   /** The periods of the warnings [service] still holds, after one run at [at]. */
   const keptAfterRun = async (at: number, periods: readonly string[]) => {

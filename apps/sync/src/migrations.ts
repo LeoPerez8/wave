@@ -486,8 +486,8 @@ const MIGRATIONS: readonly Migration[] = [
   },
   {
     // App log bytes each account uploaded on one UTC day (`POST /v1/logs`,
-    // `maxLogBytesPerDay`): one row per account, its day's count only. The hourly
-    // maintenance deletes past days' rows.
+    // `maxLogBytesPerDay`): one row per account, its day's count only, so `maxAccounts` rows
+    // at most; the next day's upload overwrites it and deleting the account deletes it.
     id: "0025_log_usage",
     statements: [
       `CREATE TABLE log_usage (
