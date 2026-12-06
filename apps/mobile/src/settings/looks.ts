@@ -41,8 +41,6 @@ import { getLauncherIcon, LAUNCHER, setLauncherIcon, showLauncherIcon } from "./
 import { LOOKS_KEY, lookChanged } from "./lookChanges";
 import { useThemeState, type Confirm } from "./theme";
 
-export { onLookChange } from "./lookChanges";
-
 /** The synced settings a Look holds, by its field. The launcher icon is this phone's own. */
 const KEYS = {
   appearance: "settings.appearance",
@@ -151,9 +149,6 @@ export const syncedLooks: SyncLooks = {
 /** The saved Looks, in the order saved; re-renders when one is saved or deleted. */
 export const useLooks = rows.useValue;
 
-/** The saved Looks, in the order saved. */
-export const lookRows = rows.get;
-
 /** The id of the Look last applied or saved on this phone, which the check and Update follow. */
 const applied = persistedSetting<string | null>({
   key: "looks.applied",
@@ -193,7 +188,7 @@ export const saveOffer = (): LookSaveOffer =>
   lookSaveOffer(applied.get(), rows.get(), currentAppearance(), currentLocalisation().strings);
 
 /** The id of the Look carrying the check, or null. */
-export const checkedLookId = (): string | null =>
+const checkedLookId = (): string | null =>
   checkedLook(applied.get(), checkable(), currentAppearance());
 
 /** The Look carrying the check; re-renders when a Look or any Appearance option changes. */

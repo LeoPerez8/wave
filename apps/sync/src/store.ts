@@ -6,7 +6,7 @@
  * never misses a change pushed while it runs.
  */
 
-import type { Client, InStatement, InValue, Transaction } from "@libsql/client";
+import type { Client, InStatement, InValue, Row, Transaction } from "@libsql/client";
 import {
   collaborativeRow,
   memberPlaylistFields,
@@ -61,6 +61,27 @@ const chunks = <T>(items: readonly T[], size: number): T[][] => {
   return out;
 };
 
+/**
+ * The rows [query] reads for the account [accountId] and [ids], asked [IDS_PER_QUERY] ids at a
+ * time: [query] takes the `IN (…)` list's placeholders, after the account's.
+ */
+const rowsForIds = async (
+  tx: Transaction,
+  accountId: string,
+  ids: readonly string[],
+  query: (placeholders: string) => string,
+): Promise<Row[]> => {
+  const rows: Row[] = [];
+  for (const chunk of chunks(ids, IDS_PER_QUERY)) {
+    const result = await tx.execute({
+      sql: query(chunk.map(() => "?").join(", ")),
+      args: [accountId, ...chunk],
+    });
+    rows.push(...result.rows);
+  }
+  return rows;
+};
+
 /** The merge fields of [table]'s rows held for [ids]. */
 const heldRows = async (
   tx: Transaction,
@@ -74,24 +95,24 @@ const heldRows = async (
     table.kind === "rows"
       ? `id, changed_at, phone_id, deleted${restores ? ", restored_at" : ""}`
       : "id";
-  for (const chunk of chunks(ids, IDS_PER_QUERY)) {
-    const result = await tx.execute({
-      sql: `SELECT ${merged} FROM ${table.sqlName}
-            WHERE account_id = ? AND id IN (${chunk.map(() => "?").join(", ")})`,
-      args: [accountId, ...chunk],
+  const rows = await rowsForIds(
+    tx,
+    accountId,
+    ids,
+    (placeholders) => `SELECT ${merged} FROM ${table.sqlName}
+            WHERE account_id = ? AND id IN (${placeholders})`,
+  );
+  for (const row of rows) {
+    held.push({
+      id: String(row.id),
+      changedAt: Number(row.changed_at ?? 0),
+      phoneId: String(row.phone_id ?? ""),
+      deleted: Number(row.deleted ?? 0) === 1,
+      ...(restores && row.restored_at !== null && row.restored_at !== undefined
+        ? { restoredAt: Number(row.restored_at) }
+        : {}),
+      values: null,
     });
-    for (const row of result.rows) {
-      held.push({
-        id: String(row.id),
-        changedAt: Number(row.changed_at ?? 0),
-        phoneId: String(row.phone_id ?? ""),
-        deleted: Number(row.deleted ?? 0) === 1,
-        ...(restores && row.restored_at !== null && row.restored_at !== undefined
-          ? { restoredAt: Number(row.restored_at) }
-          : {}),
-        values: null,
-      });
-    }
   }
   return held;
 };
@@ -234,16 +255,14 @@ const deletedPlaylists = async (
   accountId: string,
   ids: readonly string[],
 ): Promise<Set<string>> => {
-  const deleted = new Set<string>();
-  for (const chunk of chunks(ids, IDS_PER_QUERY)) {
-    const result = await tx.execute({
-      sql: `SELECT id FROM playlists WHERE account_id = ? AND deleted = 1
-              AND id IN (${chunk.map(() => "?").join(", ")})`,
-      args: [accountId, ...chunk],
-    });
-    for (const row of result.rows) deleted.add(String(row.id));
-  }
-  return deleted;
+  const rows = await rowsForIds(
+    tx,
+    accountId,
+    ids,
+    (placeholders) => `SELECT id FROM playlists WHERE account_id = ? AND deleted = 1
+              AND id IN (${placeholders})`,
+  );
+  return new Set(rows.map((row) => String(row.id)));
 };
 
 /** The playlist a pushed entry names, when it carries its fields. */
@@ -290,21 +309,21 @@ const asCollaborative = async (
   };
   const songIds = [...new Set(rows.filter(inPlaylist).flatMap((row) => bare(row) ?? []))];
   const songs = new Map<string, Readonly<Record<string, unknown>>>();
-  for (const chunk of chunks(songIds, IDS_PER_QUERY)) {
-    const result = await tx.execute({
-      sql: `SELECT id, title, credit, album, duration_ms, video_id FROM songs
-            WHERE account_id = ? AND deleted = 0 AND id IN (${chunk.map(() => "?").join(", ")})`,
-      args: [accountId, ...chunk],
+  const found = await rowsForIds(
+    tx,
+    accountId,
+    songIds,
+    (placeholders) => `SELECT id, title, credit, album, duration_ms, video_id FROM songs
+            WHERE account_id = ? AND deleted = 0 AND id IN (${placeholders})`,
+  );
+  for (const song of found) {
+    songs.set(String(song.id), {
+      title: song.title,
+      credit: song.credit,
+      album: song.album,
+      durationMs: song.duration_ms === null ? null : Number(song.duration_ms),
+      videoId: song.video_id,
     });
-    for (const song of result.rows) {
-      songs.set(String(song.id), {
-        title: song.title,
-        credit: song.credit,
-        album: song.album,
-        durationMs: song.duration_ms === null ? null : Number(song.duration_ms),
-        videoId: song.video_id,
-      });
-    }
   }
   return rows.map((row) => {
     if (!inPlaylist(row)) return row;
@@ -330,19 +349,20 @@ const entryCounts = async (
   accountId: string,
   playlistIds: readonly string[],
 ): Promise<Map<string, EntryCount>> => {
-  const counts = new Map<string, EntryCount>();
-  for (const chunk of chunks(playlistIds, IDS_PER_QUERY)) {
-    const result = await tx.execute({
-      sql: `SELECT playlist_id, sum(deleted = 0) AS live, count(*) AS n FROM playlist_entries
-            WHERE account_id = ? AND playlist_id IN (${chunk.map(() => "?").join(", ")})
+  const rows = await rowsForIds(
+    tx,
+    accountId,
+    playlistIds,
+    (placeholders) => `SELECT playlist_id, sum(deleted = 0) AS live, count(*) AS n
+            FROM playlist_entries WHERE account_id = ? AND playlist_id IN (${placeholders})
             GROUP BY playlist_id`,
-      args: [accountId, ...chunk],
-    });
-    for (const row of result.rows) {
-      counts.set(String(row.playlist_id), { live: Number(row.live ?? 0), all: Number(row.n) });
-    }
-  }
-  return counts;
+  );
+  return new Map(
+    rows.map((row) => [
+      String(row.playlist_id),
+      { live: Number(row.live ?? 0), all: Number(row.n) },
+    ]),
+  );
 };
 
 /** The limit of a collaborative playlist that going from [was] to [now] breaks, if any. */
@@ -530,18 +550,19 @@ const entryPlaces = async (
   ownerId: string,
   ids: readonly string[],
 ): Promise<Map<string, string | null>> => {
-  const places = new Map<string, string | null>();
-  for (const chunk of chunks(ids, IDS_PER_QUERY)) {
-    const result = await tx.execute({
-      sql: `SELECT id, playlist_id FROM playlist_entries
-            WHERE account_id = ? AND id IN (${chunk.map(() => "?").join(", ")})`,
-      args: [ownerId, ...chunk],
-    });
-    for (const row of result.rows) {
-      places.set(String(row.id), typeof row.playlist_id === "string" ? row.playlist_id : null);
-    }
-  }
-  return places;
+  const rows = await rowsForIds(
+    tx,
+    ownerId,
+    ids,
+    (placeholders) => `SELECT id, playlist_id FROM playlist_entries
+            WHERE account_id = ? AND id IN (${placeholders})`,
+  );
+  return new Map(
+    rows.map((row) => [
+      String(row.id),
+      typeof row.playlist_id === "string" ? row.playlist_id : null,
+    ]),
+  );
 };
 
 /** What in [batch] isn't collaborative playlist [playlistId]'s to push for a member, if anything. */

@@ -20,10 +20,10 @@ import {
 } from "@wave/core";
 
 /** Looks on one page of the gallery. */
-export const GALLERY_PAGE_SIZE = 24;
+const GALLERY_PAGE_SIZE = 24;
 
 /** The furthest a cursor may reach into the gallery. */
-export const GALLERY_MAX_OFFSET = 10_000;
+const GALLERY_MAX_OFFSET = 10_000;
 
 /** The query's sort (Popular when none is given), or null when it names one the gallery doesn't have. */
 export const gallerySort = lookGallerySort;

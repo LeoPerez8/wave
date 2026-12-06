@@ -728,6 +728,17 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
     return playlistId;
   };
 
+  /** The playlist id a request's JSON body names as `playlistId`; a 400 without one. */
+  const playlistInBody = async (request: Request): Promise<string> => {
+    const body = await readJson(request);
+    const playlistId =
+      typeof body === "object" && body !== null && "playlistId" in body
+        ? body.playlistId
+        : undefined;
+    if (typeof playlistId !== "string" || playlistId === "") throw failure(400, "bad_request");
+    return playlistId;
+  };
+
   /** A 204, or what a refusal answers: 403, and 404 for an account to remove that isn't in the playlist. */
   const settled = (refusal: CollaborationRefusal | null): Response => {
     if (refusal === null) return new Response(null, { status: 204 });
@@ -736,12 +747,7 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
 
   /** Makes a playlist of the session's account collaborative; the account is its owner. */
   const makeCollaborative = withSession(async ({ request }, session) => {
-    const body = await readJson(request);
-    const playlistId =
-      typeof body === "object" && body !== null && "playlistId" in body
-        ? body.playlistId
-        : undefined;
-    if (typeof playlistId !== "string" || playlistId === "") throw failure(400, "bad_request");
+    const playlistId = await playlistInBody(request);
     const made = await makeCollaboration(db, playlistId, session.accountId, now());
     if (made === "no_playlist") throw failure(404, "not_found");
     if (made === "taken") throw failure(409, "taken");
@@ -817,12 +823,7 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
    * browser never sends it), and its expiry.
    */
   const createInviteLink = withSession(async ({ request, url }, session) => {
-    const body = await readJson(request);
-    const playlistId =
-      typeof body === "object" && body !== null && "playlistId" in body
-        ? body.playlistId
-        : undefined;
-    if (typeof playlistId !== "string" || playlistId === "") throw failure(400, "bad_request");
+    const playlistId = await playlistInBody(request);
     const token = base64url(crypto.getRandomValues(new Uint8Array(32)));
     const made = await createInvite(
       db,
