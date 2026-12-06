@@ -8,13 +8,13 @@ import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
 
 /** A pill's drawn height; its touch target reaches 48dp through slop. */
-const PILL_HEIGHT = CELL * 4.5;
+const PILL_HEIGHT = CELL * 4;
 const SLOP = (48 - PILL_HEIGHT) / 2;
 
 /**
  * Search's filter pills (#1815), a carousel under the field that runs edge to edge to show it
- * scrolls: [pills] in the carousel's order (those with results and those on, Core's
- * `searchFilterPills`).
+ * scrolls: [pills] in the carousel's order (Core's `SEARCH_FILTERS`), shown before anything is
+ * typed too.
  * An on pill is filled in the accent with a check mark, so it doesn't rely on colour alone,
  * and each is a button announced with its selected state. Tapping one turns it on or off.
  */
@@ -61,14 +61,14 @@ export function SearchFilterPills({
             selected={selected}
             onPress={() => onToggle(filter)}
             hitSlop={{ top: SLOP, bottom: SLOP }}
-            style={{ minHeight: PILL_HEIGHT, paddingHorizontal: CELL * 2 }}
+            style={{ minHeight: PILL_HEIGHT, paddingHorizontal: CELL * 1.5 }}
           >
             {(color) => (
               <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
                 {selected && (
                   <IconCheck size={ICON.small.size} color={color} strokeWidth={ICON.small.stroke} />
                 )}
-                <Text variant="subheadline" weight={500} tone="none" style={{ color }}>
+                <Text variant="footnote" weight={500} tone="none" style={{ color }}>
                   {labels[filter]}
                 </Text>
               </View>

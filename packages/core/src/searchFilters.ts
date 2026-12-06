@@ -10,7 +10,10 @@ import { queryNamesTitle, splitCoversAndRemixes, type NamedSong } from "./titleA
 /** One of Search's filter pills. */
 export type SearchFilter = "songs" | "coversAndRemixes" | "albums" | "artists" | "lyrics";
 
-/** The pills in the carousel's order, which is also their sections' order. There's no "All". */
+/**
+ * The pills in the carousel's order, which is also their sections' order. There's no "All". Every
+ * pill always shows, before anything is typed too, so one can be picked before searching.
+ */
 export const SEARCH_FILTERS: readonly SearchFilter[] = [
   "songs",
   "coversAndRemixes",
@@ -28,15 +31,6 @@ export const toggleSearchFilter = (
   filter: SearchFilter,
 ): SearchFilter[] =>
   SEARCH_FILTERS.filter((each) => (each === filter ? !on.includes(each) : on.includes(each)));
-
-/**
- * The pills the carousel shows, in its order: those with results for the query, and those [on]
- * even with none, so a pill on can always be turned off.
- */
-export const searchFilterPills = (
-  counts: SearchFilterCounts,
-  on: readonly SearchFilter[] = [],
-): SearchFilter[] => SEARCH_FILTERS.filter((each) => counts[each] > 0 || on.includes(each));
 
 /**
  * The sections Search shows for the pills [on]: one per pill on that has results, in the

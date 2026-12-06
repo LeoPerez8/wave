@@ -101,3 +101,32 @@ test("Skyfall Adele asks for and shows the OMV despite karaoke, cover and tribut
     ]);
   }
 });
+
+test("Skyfall Adele asks for the OMV when the songs it names are all karaoke, whatever else matches", () => {
+  // YT Music's Songs for "skyfall adele" in Brazil: Adele's recording isn't among them.
+  const onAlbum = (videoId: string, title: string, artists: string[], album: string): YtSong => ({
+    ...song(videoId, title, artists, "MUSIC_VIDEO_TYPE_ATV"),
+    album,
+  });
+  const songs = [
+    onAlbum("groban", "Skyfall", ["Josh Groban"], "Skyfall"),
+    onAlbum("karaoke", "Skyfall - Adele (Piano Karaoke)", ["KaraoKeysPH"], "Skyfall - Adele"),
+    onAlbum("rumour", "Rumour Has It", ["Adele"], "21"),
+    onAlbum("bossa", "Skyfall", ["Natalie Renoir", "Sixth Finger"], "Bossa N' Adele"),
+    onAlbum("tribute", "Skyfall", ["Skyfall"], "Tribute to Adele"),
+  ];
+  assert.equal(ytSearchAsksVideos("skyfall adele", songs), true);
+  const cover = song("sherlock", "Skyfall Adele Allie Sherlock Cover", ["Allie Sherlock"]);
+  const view = shown("skyfall adele", songs, [
+    official,
+    { ...cover, videoType: "MUSIC_VIDEO_TYPE_OMV" },
+  ]);
+  assert.equal(view?.songs[0]?.videoId, "DeumyOzKqgI");
+  assert.equal(view?.top?.kind === "song" && view.top.song.videoId, "DeumyOzKqgI");
+});
+
+test("a query naming an original song asks for no video", () => {
+  const audio = song("audio", "Skyfall", ["Adele"], "MUSIC_VIDEO_TYPE_ATV");
+  const karaoke = song("karaoke", "Skyfall - Adele (Piano Karaoke)", ["KaraoKeysPH"]);
+  assert.equal(ytSearchAsksVideos("skyfall adele", [karaoke, audio]), false);
+});

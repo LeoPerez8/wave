@@ -4,7 +4,7 @@ import { useScreenContent } from "@/lib/screenTiming";
 import IconSearch from "@tabler/icons-react-native/IconSearch";
 import {
   heldTracks,
-  searchFilterPills,
+  SEARCH_FILTERS,
   searchFilterSections,
   toggleSearchFilter,
   type SearchFilter,
@@ -139,8 +139,8 @@ export default function SearchScreen() {
   const insets = useSafeAreaInsets();
   const [query, setQuery] = useState("");
   const [expansion, setExpansion] = useState(NO_EXPANSION);
-  // The filter pills on stay while the query changes; clearing it with X or leaving Search
-  // turns them all off (#1815).
+  // The filter pills show before anything is typed, so one can be picked first; those on stay
+  // while the query changes or is cleared with X, and leaving Search turns them all off (#1815).
   const [filters, setFilters] = useState(NO_FILTERS);
   const clearFilters = useCallback(() => setFilters(NO_FILTERS), []);
   useFocusEffect(useCallback(() => clearFilters, [clearFilters]));
@@ -224,7 +224,7 @@ export default function SearchScreen() {
     () => (results === null ? null : songParts(results, placed.songs, deferredQuery)),
     [results, placed.songs, deferredQuery],
   );
-  // The pills with results for the query, and the sections the pills on give (Core decides).
+  // How many results each pill has, and the sections the pills on give (Core decides).
   const filterCounts = useMemo(
     () =>
       results === null || parts === null
@@ -237,10 +237,6 @@ export default function SearchScreen() {
             geniusLyrics.status === "hits" ? geniusLyrics.hits : [],
           ),
     [results, ytView, parts, lyricHits, geniusLyrics],
-  );
-  const pills = useMemo(
-    () => (filterCounts === null ? filters : searchFilterPills(filterCounts, filters)),
-    [filterCounts, filters],
   );
   const sections = useMemo(
     () => (filterCounts === null ? NO_FILTERS : searchFilterSections(filters, filterCounts)),
@@ -417,12 +413,9 @@ export default function SearchScreen() {
           onLayout={focus.onLayout}
           onFocusChange={focus.onFocusChange}
           onRecognize={recognizeSong}
-          onClear={clearFilters}
         />
       </View>
-      {content === "results" && (
-        <SearchFilterPills pills={pills} on={filters} onToggle={toggleFilter} />
-      )}
+      <SearchFilterPills pills={SEARCH_FILTERS} on={filters} onToggle={toggleFilter} />
       {/* Only a change of kind rises in; the screen's first content doesn't. */}
       <LayoutAnimationConfig skipEntering>
         <Animated.View
