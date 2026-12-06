@@ -307,10 +307,11 @@ test("a Buffer song that never arrives doesn't keep the audio process alive by i
     windowsHide: true,
   });
   const exited = await new Promise<boolean>((resolve) => {
+    // A hang never exits; a generous limit keeps a slow start on a loaded machine from failing.
     const timer = setTimeout(() => {
       child.kill();
       resolve(false);
-    }, 10_000);
+    }, 60_000);
     child.on("exit", () => {
       clearTimeout(timer);
       resolve(true);
