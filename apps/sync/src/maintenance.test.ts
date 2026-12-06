@@ -2,15 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { InStatement } from "@libsql/client";
 import { runMaintenance } from "./maintenance.ts";
-import {
-  type Harness,
-  fakeTurso,
-  favorite,
-  harness,
-  pull,
-  push,
-  sessionCount,
-} from "./testing.ts";
+import { type Harness, fakeTurso, favorite, harness, pull, push, sessionCount } from "./testing.ts";
 import { type Statements, tursoStatements } from "./turso.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
