@@ -101,6 +101,12 @@ export const geniusHitOpener = <L extends RecognizeTrack, S extends YtSong>(
   };
 };
 
+/** The entries the app runs as the song's own menu does. */
+export type GeniusHitSongAction = Extract<
+  GeniusLyricsResultAction,
+  "addToQueue" | "magicQueue" | "goToAlbum" | "goToArtist" | "related" | "releaseDate" | "share"
+>;
+
 /** What the menu's entries do. */
 export interface GeniusHitEffects<L extends RecognizeTrack, S extends YtSong> {
   readonly play: (song: GeniusHitPlayable<L, S>) => void;
@@ -108,7 +114,8 @@ export interface GeniusHitEffects<L extends RecognizeTrack, S extends YtSong> {
   readonly addToPlaylist: (result: RecognizeResult<L, S>) => void;
   /** Stars ([on]) or unstars the song, with the toast a menu's star shows. */
   readonly favorite: (song: GeniusHitPlayable<L, S>, on: boolean) => void;
-  readonly goToAlbum: (track: L) => void;
+  /** Runs a song menu entry of the same name for [result], as that kind of song's menu does. */
+  readonly songAction: (action: GeniusHitSongAction, result: RecognizeResult<L, S>) => void;
   readonly download: (song: S) => void;
   readonly cancelDownload: (song: S) => void;
   readonly openUrl: (url: string) => void;
@@ -145,8 +152,14 @@ export const geniusHitMenu = <L extends RecognizeTrack, S extends YtSong>(
       case "unfavorite":
         if (playable !== null) effects.favorite(playable, action === "favorite");
         return;
+      case "addToQueue":
+      case "magicQueue":
       case "goToAlbum":
-        if (result.kind === "library") effects.goToAlbum(result.track);
+      case "goToArtist":
+      case "related":
+      case "releaseDate":
+      case "share":
+        effects.songAction(action, result);
         return;
       case "download":
       case "retryDownload":

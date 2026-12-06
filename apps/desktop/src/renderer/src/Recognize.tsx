@@ -22,10 +22,14 @@ import { songActionToast } from "./songActionToast.ts";
 import { text } from "./text.ts";
 import "./recognize.css";
 
-/** The result card's entries, in Core's order; the rest are the card's own buttons. */
+/**
+ * The result's entries the desktop runs, in Core's order; it drops the others Core offers
+ * (Magic Queue, Go to Artist, Related, Release Date, Share, Search in Wave, the star).
+ */
 const ENTRIES: ReadonlySet<RecognizeCardAction> = new Set<RecognizeCardAction>([
   "play",
   "playNext",
+  "addToQueue",
   "addToPlaylist",
   "goToAlbum",
   "download",
@@ -33,9 +37,21 @@ const ENTRIES: ReadonlySet<RecognizeCardAction> = new Set<RecognizeCardAction>([
   "cancelDownload",
 ]);
 
+/** The card's own buttons. */
+const BUTTONS: ReadonlySet<RecognizeCardAction> = new Set<RecognizeCardAction>([
+  "cancel",
+  "done",
+  "close",
+  "tryAgain",
+  "openSettings",
+  "useMicrophone",
+  "listenAgain",
+]);
+
 const RUN: ReadonlySet<string> = new Set<RecognizeRunAction>([
   "play",
   "playNext",
+  "addToQueue",
   "addToPlaylist",
   "download",
   "cancelDownload",
@@ -49,6 +65,7 @@ const failure = (action: RecognizeRunAction): string => {
     case "play":
       return text.playbackText.couldntPlayTheSong;
     case "playNext":
+    case "addToQueue":
       return text.playbackText.couldntQueueTheSong;
     default:
       return text.desktopLibrary.actionFailed;
@@ -195,7 +212,7 @@ export function Recognize({
   const shown = view?.card;
   const resolved = shown !== undefined && shown.actions.includes("listenAgain") && shown.cover;
   const entries = shown?.actions.filter((action) => ENTRIES.has(action)) ?? [];
-  const buttons = shown?.actions.filter((action) => !ENTRIES.has(action)) ?? ["cancel"];
+  const buttons = shown?.actions.filter((action) => BUTTONS.has(action)) ?? ["cancel"];
   return (
     <>
       <div className="dialog-backdrop" onClick={close}>

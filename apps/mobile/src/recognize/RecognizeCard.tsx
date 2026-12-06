@@ -6,6 +6,7 @@ import {
   recognizeCardView,
   type RecognizeCard as RecognizeCardState,
   type RecognizeCardAction,
+  type RecognizeResultAction,
   type RecognizeSource,
   type RecognizeMatch,
   SPRINGS,
@@ -33,7 +34,6 @@ import { TextButton } from "@/components/TextButton";
 import { NativeWaveUnderline } from "@/glass/waveGlass";
 import type { SongRow } from "@wave/client";
 import { openAddToPlaylist } from "@/library/PlaylistSheets";
-import { openAlbum } from "@/library/routes";
 import { recognizeNative } from "@/native/waveRecognize";
 import { showError } from "@/overlay/alert";
 import { CardEntries } from "@/overlay/CardEntries";
@@ -67,8 +67,34 @@ import {
   trackCardSession,
   recognizeTileResult,
 } from "./startRecognizeTile";
+import {
+  isRecognizedSongAction,
+  keepsCardOpen,
+  recognizedActionLabel,
+  runRecognizedSongAction,
+} from "./recognizedSongActions";
 
 const COVER = CELL * 9;
+
+/**
+ * What isn't a menu row: the card's own buttons, Listen Again (a button under the rows) and the
+ * star, which sits beside the title.
+ */
+const NOT_ROWS: ReadonlySet<RecognizeCardAction> = new Set<RecognizeCardAction>([
+  "cancel",
+  "done",
+  "close",
+  "tryAgain",
+  "openSettings",
+  "useMicrophone",
+  "listenAgain",
+  "favorite",
+  "unfavorite",
+]);
+
+/** The result's actions shown as menu rows, in Core's order. */
+type RowAction = Exclude<RecognizeResultAction, "listenAgain" | "favorite" | "unfavorite">;
+const isRowAction = (action: RecognizeCardAction): action is RowAction => !NOT_ROWS.has(action);
 const WAVE_HEIGHT = LISTENING_WAVE.amplitude * 2 + LISTENING_WAVE.stroke;
 
 /** Whether this build can recognize (its APK has the native half). */
@@ -262,6 +288,7 @@ function RecognizeCard({
       status,
       inLibrary: result?.kind === "stream" && inLibrary(result.song),
       starred,
+      ytAlbum: result?.kind === "stream" && Boolean(result.song.albumId),
     },
     strings,
   );
@@ -293,6 +320,12 @@ function RecognizeCard({
         return;
       default:
         if (result === null || !view.actions.includes(action)) return;
+        // The song menu's own entries, as that kind of song's menu runs them.
+        if (isRecognizedSongAction(action)) {
+          if (!keepsCardOpen(action)) close();
+          runRecognizedSongAction(action, result);
+          return;
+        }
         switch (action) {
           case "addToPlaylist":
             openAddToPlaylist({
@@ -322,12 +355,6 @@ function RecognizeCard({
               void playYtNext([result.song]).catch((error: unknown) =>
                 showError(strings.playbackText.couldntQueueTheSong, error),
               );
-            return;
-          case "goToAlbum":
-            if (result.kind === "library") {
-              close();
-              openAlbum(result.track.albumId);
-            }
             return;
           case "download":
           case "retryDownload":
@@ -389,27 +416,16 @@ function RecognizeCard({
       {card.kind === "resolved" ? (
         <>
           <CardEntries>
-            {view.actions.map((action) => {
-              switch (action) {
-                case "play":
-                case "playNext":
-                case "addToPlaylist":
-                case "goToAlbum":
-                case "download":
-                case "retryDownload":
-                case "cancelDownload":
-                  return (
-                    <MenuRow
-                      key={action}
-                      action={action}
-                      label={labels[action]}
-                      onPress={() => press(action)}
-                    />
-                  );
-                default:
-                  return null;
-              }
-            })}
+            {view.actions.map((action) =>
+              result === null || !isRowAction(action) ? null : (
+                <MenuRow
+                  key={action}
+                  action={action}
+                  label={recognizedActionLabel(action, result)}
+                  onPress={() => press(action)}
+                />
+              ),
+            )}
           </CardEntries>
           <TextButton
             label={labels.listenAgain}

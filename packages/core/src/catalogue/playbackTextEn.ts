@@ -185,6 +185,7 @@ export const playbackTextEn = {
   cancelDownload: "Cancel Download",
   retryDownload: "Retry Download",
   listenAgain: "Listen Again",
+  searchInWave: "Search in Wave",
   close: "Close",
   openSettings: "Open Settings",
   useMicrophone: "Use Microphone",

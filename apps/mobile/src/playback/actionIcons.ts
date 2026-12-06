@@ -65,8 +65,8 @@ export type ActionIcon = ComponentType<ActionIconProps>;
  * Every entry a long-press menu or the selection bar can offer: the Library's
  * item actions, a YT Music album's, a playlist's and a Discover mix's
  * entries, an unavailable entry's, the play cards and Shuffle row, a
- * saved theme colour's Remove, a Look's Publish or Unpublish, and a Genius result's Open in
- * Genius.
+ * saved theme colour's Remove, a Look's Publish or Unpublish, a Genius result's Open in
+ * Genius, and Recognize's Search in Wave.
  */
 export type MenuAction =
   | ItemAction
@@ -88,6 +88,7 @@ export type MenuAction =
   | "graveyard"
   | "downloaded"
   | "openInGenius"
+  | "searchInWave"
   | "addedBy"
   | "playlistStatus"
   | "lyrics"
@@ -161,6 +162,7 @@ export const ACTION_ICONS: { readonly [A in MenuAction]: ActionIcon } = {
   cancelPlaylistDownload: IconX,
   saveAsPlaylist: IconDeviceFloppy,
   search: IconSearch,
+  searchInWave: IconSearch,
   removeColour: IconTrash,
   openInGenius: IconExternalLink,
 };

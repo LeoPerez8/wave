@@ -3463,6 +3463,8 @@ export type {
 export {
   resolveRecognizedSong,
   recognizeResultActions,
+  recognizeSearchQuery,
+  recognizeResultActionLabels,
   recognizeTileFavorite,
   recognizeTilePlay,
   geniusLyricsResultActions,

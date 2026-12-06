@@ -44,7 +44,7 @@ const recorder = () => {
       playNext: record("playNext"),
       addToPlaylist: record("addToPlaylist"),
       favorite: record("favorite"),
-      goToAlbum: record("goToAlbum"),
+      songAction: record("songAction"),
       download: record("download"),
       cancelDownload: record("cancelDownload"),
       openUrl: record("openUrl"),
@@ -75,15 +75,34 @@ test("a long-pressed Library song offers its Recognize actions and Open in Geniu
   assert.deepEqual(searched, []);
   assert.deepEqual(
     menu.map((entry) => entry.label),
-    ["Play", "Play Next", "Add to Playlist", "Favorite", "Go to Album", "Open in Genius"],
+    [
+      "Play",
+      "Play Next",
+      "Add to Queue",
+      "Magic Queue",
+      "Add to Playlist",
+      "Favorite",
+      "Go to Album",
+      "Go to Artist",
+      "Related",
+      "Release Date",
+      "Share",
+      "Open in Genius",
+    ],
   );
   for (const entry of menu) entry.run();
   assert.deepEqual(done, [
     ["play", { source: "library", track }],
     ["playNext", { source: "library", track }],
+    ["songAction", "addToQueue", result],
+    ["songAction", "magicQueue", result],
     ["addToPlaylist", result],
     ["favorite", { source: "library", track }, true],
-    ["goToAlbum", track],
+    ["songAction", "goToAlbum", result],
+    ["songAction", "goToArtist", result],
+    ["songAction", "related", result],
+    ["songAction", "releaseDate", result],
+    ["songAction", "share", result],
     ["openUrl", hit.url],
   ]);
 });
@@ -102,22 +121,41 @@ test("a long-pressed song found online plays and downloads its stream", async ()
   assert.deepEqual(searched, ["Teardrop Massive Attack"]);
   assert.deepEqual(
     menu.map((entry) => entry.action),
-    ["play", "playNext", "addToPlaylist", "unfavorite", "download", "openInGenius"],
+    [
+      "play",
+      "playNext",
+      "addToQueue",
+      "magicQueue",
+      "addToPlaylist",
+      "unfavorite",
+      "goToArtist",
+      "related",
+      "releaseDate",
+      "share",
+      "download",
+      "openInGenius",
+    ],
   );
-  assert.equal(menu[3]?.label, "Remover das Favoritas");
+  assert.equal(menu[5]?.label, "Remover das Favoritas");
   assert.equal(menu.at(-1)?.label, "Abrir no Genius");
   for (const entry of menu) entry.run();
   assert.deepEqual(done, [
     ["play", { source: "stream", song: online }],
     ["playNext", { source: "stream", song: online }],
+    ["songAction", "addToQueue", result],
+    ["songAction", "magicQueue", result],
     ["addToPlaylist", result],
     ["favorite", { source: "stream", song: online }, false],
+    ["songAction", "goToArtist", result],
+    ["songAction", "related", result],
+    ["songAction", "releaseDate", result],
+    ["songAction", "share", result],
     ["download", online],
     ["openUrl", hit.url],
   ]);
 });
 
-test("a song not found online still offers Add to Playlist and Open in Genius", async () => {
+test("a song not found online offers only Open in Genius", async () => {
   const { ports } = lookup([], []);
   const result = await resolveGeniusHit(ports, hit, new AbortController().signal);
   assert.equal(result.kind, "unavailable");
@@ -126,11 +164,11 @@ test("a song not found online still offers Add to Playlist and Open in Genius", 
     geniusHitMenu(hit, result, { ytMusic: true }, catalogueOf("en"), effects).map(
       (entry) => entry.action,
     ),
-    ["addToPlaylist", "openInGenius"],
+    ["openInGenius"],
   );
 });
 
-test("with YT Music off nothing is searched and online playback and downloads are hidden", async () => {
+test("with YT Music off nothing is searched and the unsearched hit offers only Open in Genius", async () => {
   const { ports, searched } = lookup([], [online], false);
   const result = await resolveGeniusHit(ports, hit, new AbortController().signal);
   const { effects } = recorder();
@@ -139,11 +177,11 @@ test("with YT Music off nothing is searched and online playback and downloads ar
     geniusHitMenu(hit, result, { ytMusic: false }, catalogueOf("en"), effects).map(
       (entry) => entry.action,
     ),
-    ["addToPlaylist", "openInGenius"],
+    ["openInGenius"],
   );
 });
 
-test("a lookup that fails still opens the menu with Add to Playlist and Open in Genius", async () => {
+test("a lookup that fails still opens the menu with Open in Genius", async () => {
   const result = await resolveGeniusHit(
     {
       library: async () => {
@@ -162,7 +200,7 @@ test("a lookup that fails still opens the menu with Add to Playlist and Open in 
     geniusHitMenu(hit, result, { ytMusic: true }, catalogueOf("en"), effects).map(
       (entry) => entry.action,
     ),
-    ["addToPlaylist", "openInGenius"],
+    ["openInGenius"],
   );
 });
 

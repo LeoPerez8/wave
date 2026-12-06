@@ -58,7 +58,7 @@ import { playSearchSong } from "@/search/playSearchSong";
 import { geniusHitLookup } from "@/search/GeniusHitActions";
 import { geniusHitOpener } from "@wave/client/geniusHitMenu";
 import { openRecognize, recognizeAvailable } from "@/recognize/RecognizeCard";
-import { useSearchRequests } from "@/search/queryRequest";
+import { noteSearchTab, useSearchRequests, type SearchRequest } from "@/search/queryRequest";
 import { useYtMusicSection } from "@/search/ytMusicSearch";
 import { useSearchFieldFocus } from "@/search/fieldFocus";
 import { SearchField } from "@/search/SearchField";
@@ -314,8 +314,21 @@ export default function SearchScreen() {
     },
     [submitLyrics],
   );
-  // Opened with a query (an unavailable playlist entry's Search): it searches for it.
-  useSearchRequests(pickRecent);
+  // Opened with a query (an unavailable playlist entry's Search, Recognize's Search in Wave):
+  // it searches for it, on the Library | Online segment the request names.
+  const openRequest = useCallback(
+    (request: SearchRequest) => {
+      pickRecent(request.query);
+      if (request.tab !== null) pickYt(request.tab);
+    },
+    [pickRecent, pickYt],
+  );
+  useSearchRequests(openRequest);
+  // The segment a query's results show on, for Search in Wave's "last open" tab.
+  const shownTab = query.trim() === "" ? null : ytSectionToggle(ytSection);
+  useEffect(() => {
+    if (shownTab !== null) noteSearchTab(shownTab);
+  }, [shownTab]);
   const showAll = useCallback(
     (kind: SearchKind) => setExpansion((current) => showAllOf(current, kind)),
     [],

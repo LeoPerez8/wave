@@ -181,6 +181,7 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   cancelDownload: "Cancelar download",
   retryDownload: "Tentar baixar novamente",
   listenAgain: "Ouvir novamente",
+  searchInWave: "Buscar no Wave",
   close: "Fechar",
   openSettings: "Abrir Ajustes",
   useMicrophone: "Usar microfone",

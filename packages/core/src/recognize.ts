@@ -1,6 +1,7 @@
 import { en, type Catalogue } from "./catalogueEn.ts";
 import {
   recognizeResultActions,
+  recognizeResultActionLabels,
   type RecognizeResult,
   type RecognizeTrack,
   type RecognizeResultAction,
@@ -334,16 +335,7 @@ export const recognizeCardActionLabels = (
 ): Readonly<Record<RecognizeCardAction, string>> => {
   const text = catalogue.playbackText;
   return {
-    play: text.play,
-    playNext: text.playNext,
-    addToPlaylist: text.addToPlaylist,
-    favorite: catalogue.itemActions.labels.favorite,
-    unfavorite: catalogue.itemActions.labels.unfavorite,
-    goToAlbum: text.goToAlbum,
-    download: text.download,
-    cancelDownload: text.cancelDownload,
-    retryDownload: text.retryDownload,
-    listenAgain: text.listenAgain,
+    ...recognizeResultActionLabels(catalogue),
     cancel: text.cancel,
     done: text.done,
     close: text.close,
