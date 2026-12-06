@@ -84,7 +84,7 @@ import { appLog } from "@/log/appLog";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import { askSpotifyAccount } from "@/spotify/askSpotify";
 import { askYtMusic } from "@/ytmusic/askYtMusic";
-import { downloadStarredSongs, runYtPlaylistDownloadAction } from "@/ytmusic/YtDownloads";
+import { runYtPlaylistDownloadAction } from "@/ytmusic/YtDownloads";
 
 import { setFavorites, setFavoritesWithoutFile } from "./favorites";
 import { makeImportIndexCache } from "./importIndexCache";
@@ -96,7 +96,6 @@ import { listLibrary } from "./playlistImports";
 import { cancelPlaylistImport, settlePlaylistImport, startLinkImport } from "./playlistImports";
 import { createPlaylist, currentPlaylists, replacePlaylistSongs } from "./playlists";
 import { appRuntime } from "./runtime";
-import { downloadSyncedStars } from "./starSongs";
 import { ytLibraryBatch, ytLibraryBatchPause } from "./ytLibraryBatchStore";
 
 const LOG_TAG = "WaveImport";
@@ -317,15 +316,12 @@ const fill = async (read: YtLibraryRead): Promise<YtLibraryPauseReason | null> =
       );
       await startupTurn("YT Music library import");
       if (!isYtLibraryReadQueued(ytLibraryBatch.get(), read)) return null;
-      // The favorites without a file's stars then ask for their downloads, under Favorites (a star
-      // means downloaded).
+      // Favoriting never downloads: the liked songs are only starred.
       const dispatched = await dispatchLibraryFavorites(favorites, {
         turn: () => startupTurn("YT Music library import"),
         current: () => isYtLibraryReadQueued(ytLibraryBatch.get(), read),
         star: (ids) => setFavorites(ids, true),
-        syncedStars: () => void downloadSyncedStars(),
         starWithoutFile: (starred) => setFavoritesWithoutFile(starred, true),
-        download: (songs) => downloadStarredSongs(songs),
       });
       if (!dispatched) return null;
       // Checked again with no wait before the link import starts: a refresh from here on

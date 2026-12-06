@@ -462,13 +462,7 @@ describe("ytLibraryFavorites", () => {
     ]);
   });
 
-  test("each favorite without a file's download is asked for as a star asks, the song as YT Music found it", () => {
-    assert.deepEqual(ytLibraryFavorites(likedRead(true), plan).download, [
-      likedSong("x", "Instant Crush", 337_000),
-    ]);
-  });
-
-  test("Import & Download asks for no star downloads: the playlist's own Download queues the songs", () => {
+  test("asks for no download: favoriting never downloads, with or without Import & Download", () => {
     const downloading = readOf(
       queueYtLibraryReads(NO_YT_LIBRARY_READS, [
         {
@@ -482,16 +476,16 @@ describe("ytLibraryFavorites", () => {
       ]),
       40,
     );
-    const { withoutFile, download } = ytLibraryFavorites(downloading, plan);
-    assert.equal(withoutFile.length, 1, "the liked song the Library hasn't is still starred");
-    assert.deepEqual(download, []);
+    for (const read of [likedRead(true), downloading]) {
+      assert.deepEqual(Object.keys(ytLibraryFavorites(read, plan)).sort(), ["star", "withoutFile"]);
+      assert.equal(ytLibraryFavorites(read, plan).withoutFile.length, 1);
+    }
   });
 
   test("with it off, stars nothing", () => {
     assert.deepEqual(ytLibraryFavorites(likedRead(false), plan), {
       star: [],
       withoutFile: [],
-      download: [],
     });
   });
 });
