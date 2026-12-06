@@ -20,13 +20,18 @@ import {
  * `key` columns hold Core identity keys.
  */
 
+/** A row named by a Core identity key: its id, key, display name and sort key. */
+const keyedNameColumns = () => ({
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  key: text("key").notNull().unique(),
+  name: text("name").notNull(),
+  sort: text("sort").notNull(),
+});
+
 export const artists = sqliteTable(
   "artists",
   {
-    id: integer("id").primaryKey({ autoIncrement: true }),
-    key: text("key").notNull().unique(),
-    name: text("name").notNull(),
-    sort: text("sort").notNull(),
+    ...keyedNameColumns(),
     /**
      * The artist's image, an album cover picked by Core's `artistArtwork`;
      * null for none (the initial placeholder). Re-picked after every scan.
@@ -45,10 +50,7 @@ export const artists = sqliteTable(
 export const genres = sqliteTable(
   "genres",
   {
-    id: integer("id").primaryKey({ autoIncrement: true }),
-    key: text("key").notNull().unique(),
-    name: text("name").notNull(),
-    sort: text("sort").notNull(),
+    ...keyedNameColumns(),
   },
   (t) => [index("genres_sort_idx").on(t.sort)],
 );
@@ -225,6 +227,14 @@ export const tracks = sqliteTable(
   ],
 );
 
+/** One artist of a credit, at its place in credit order (0 is the primary artist). */
+const creditArtistColumns = () => ({
+  artistId: integer("artist_id")
+    .notNull()
+    .references(() => artists.id),
+  position: integer("position").notNull(),
+});
+
 /**
  * Every artist a track's credit names (Core's `creditSplitter`), in credit
  * order: position 0 is the primary artist (`tracks.artist_id`).
@@ -235,10 +245,7 @@ export const trackArtists = sqliteTable(
     trackId: integer("track_id")
       .notNull()
       .references(() => tracks.id, { onDelete: "cascade" }),
-    artistId: integer("artist_id")
-      .notNull()
-      .references(() => artists.id),
-    position: integer("position").notNull(),
+    ...creditArtistColumns(),
   },
   (t) => [
     primaryKey({ columns: [t.trackId, t.position] }),
@@ -279,10 +286,7 @@ export const albumArtists = sqliteTable(
     albumId: integer("album_id")
       .notNull()
       .references(() => albums.id, { onDelete: "cascade" }),
-    artistId: integer("artist_id")
-      .notNull()
-      .references(() => artists.id),
-    position: integer("position").notNull(),
+    ...creditArtistColumns(),
   },
   (t) => [
     primaryKey({ columns: [t.albumId, t.position] }),
@@ -608,6 +612,22 @@ export const preferenceChanges = sqliteTable("preference_changes", {
 });
 
 /**
+ * When each saved Look (by its id) last changed here or on the account, on which phone, and
+ * whether it was deleted: a deleted one stays as a tombstone. The Looks themselves stay in the
+ * key-value store, as the app keeps them. `published`: whether the account has the Look
+ * published, as last pushed or pulled; a push that the publishing limit refuses unpublishes only
+ * the Looks it would have published.
+ */
+export const lookChanges = sqliteTable("look_changes", {
+  id: text("id").primaryKey(),
+  changedAt: integer("changed_at").notNull(),
+  phoneId: text("phone_id").notNull().$defaultFn(thisPhoneId),
+  deleted: integer("deleted", { mode: "boolean" }).notNull().default(false),
+  ...pushedFlag(),
+  published: integer("published", { mode: "boolean" }).notNull().default(false),
+});
+
+/**
  * The Wave account's songs as this phone knows them (Core's `SyncSong`, by
  * recording key), the songs it has no Track for included: what was last
  * pulled or pushed, and what this phone's own song with the key was then
@@ -807,6 +827,21 @@ export const playEvents = sqliteTable(
   ],
 );
 
+/** Listening totals over a whole history, as `play_totals` and `streamed_totals` keep them. */
+const listeningTotalsColumns = () => ({
+  /** Every play event, counted or not. */
+  plays: integer("plays").notNull(),
+  countedPlays: integer("counted_plays").notNull(),
+  /** Time listened over every play, skipped and uncounted ones included. */
+  listenedMs: integer("listened_ms").notNull(),
+  /** Time listened over the counted plays (what Stats ranks by). */
+  countedListenedMs: integer("counted_listened_ms").notNull(),
+  /** When the latest play, counted or not, started. */
+  lastPlayedAt: integer("last_played_at").notNull(),
+  /** When the latest counted play started; null without one. */
+  lastCountedAt: integer("last_counted_at"),
+});
+
 /**
  * Each played track's listening over its whole history, kept by SQLite
  * triggers on `play_events` (migration `0023_play_totals`) as plays are
@@ -820,17 +855,7 @@ export const playTotals = sqliteTable(
   "play_totals",
   {
     trackId: integer("track_id").primaryKey(),
-    /** Every play event, counted or not. */
-    plays: integer("plays").notNull(),
-    countedPlays: integer("counted_plays").notNull(),
-    /** Time listened over every play, skipped and uncounted ones included. */
-    listenedMs: integer("listened_ms").notNull(),
-    /** Time listened over the counted plays (what Stats ranks by). */
-    countedListenedMs: integer("counted_listened_ms").notNull(),
-    /** When the latest play, counted or not, started. */
-    lastPlayedAt: integer("last_played_at").notNull(),
-    /** When the latest counted play started; null without one. */
-    lastCountedAt: integer("last_counted_at"),
+    ...listeningTotalsColumns(),
     /** The highest `play_events.album_id` of the counted plays: the album of a deleted track. */
     albumId: integer("album_id"),
   },
@@ -854,12 +879,7 @@ export const streamedTotals = sqliteTable(
     videoId: text("video_id").notNull(),
     /** The plays' recording key; empty for plays without one. */
     recordingKey: text("recording_key").notNull(),
-    plays: integer("plays").notNull(),
-    countedPlays: integer("counted_plays").notNull(),
-    listenedMs: integer("listened_ms").notNull(),
-    countedListenedMs: integer("counted_listened_ms").notNull(),
-    lastPlayedAt: integer("last_played_at").notNull(),
-    lastCountedAt: integer("last_counted_at"),
+    ...listeningTotalsColumns(),
   },
   (t) => [primaryKey({ columns: [t.videoId, t.recordingKey] })],
 );

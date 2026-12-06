@@ -15,7 +15,9 @@ import {
   catalogueOf,
   geniusUpstreamUrl,
   importUpdatePassSigningKey,
+  isLookApplierId,
   issueUpdatePass,
+  type LookApplier,
   resolveAppLanguage,
   sha256Hex,
   ticketmasterUpstreamUrl,
@@ -53,6 +55,7 @@ import {
   keepAnswer,
   proxiedAnswer,
 } from "./proxy.ts";
+import { galleryOffset, gallerySort, listGallery, recordApply } from "./looksGallery.ts";
 import { SESSION_UNUSED_MS } from "./sessions.ts";
 import {
   type PushBatch,
@@ -725,6 +728,17 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
     return playlistId;
   };
 
+  /** The playlist id a request's JSON body names as `playlistId`; a 400 without one. */
+  const playlistInBody = async (request: Request): Promise<string> => {
+    const body = await readJson(request);
+    const playlistId =
+      typeof body === "object" && body !== null && "playlistId" in body
+        ? body.playlistId
+        : undefined;
+    if (typeof playlistId !== "string" || playlistId === "") throw failure(400, "bad_request");
+    return playlistId;
+  };
+
   /** A 204, or what a refusal answers: 403, and 404 for an account to remove that isn't in the playlist. */
   const settled = (refusal: CollaborationRefusal | null): Response => {
     if (refusal === null) return new Response(null, { status: 204 });
@@ -733,12 +747,7 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
 
   /** Makes a playlist of the session's account collaborative; the account is its owner. */
   const makeCollaborative = withSession(async ({ request }, session) => {
-    const body = await readJson(request);
-    const playlistId =
-      typeof body === "object" && body !== null && "playlistId" in body
-        ? body.playlistId
-        : undefined;
-    if (typeof playlistId !== "string" || playlistId === "") throw failure(400, "bad_request");
+    const playlistId = await playlistInBody(request);
     const made = await makeCollaboration(db, playlistId, session.accountId, now());
     if (made === "no_playlist") throw failure(404, "not_found");
     if (made === "taken") throw failure(409, "taken");
@@ -814,12 +823,7 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
    * browser never sends it), and its expiry.
    */
   const createInviteLink = withSession(async ({ request, url }, session) => {
-    const body = await readJson(request);
-    const playlistId =
-      typeof body === "object" && body !== null && "playlistId" in body
-        ? body.playlistId
-        : undefined;
-    if (typeof playlistId !== "string" || playlistId === "") throw failure(400, "bad_request");
+    const playlistId = await playlistInBody(request);
     const token = base64url(crypto.getRandomValues(new Uint8Array(32)));
     const made = await createInvite(
       db,
@@ -1069,6 +1073,44 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
     },
   });
 
+  /**
+   * The community gallery's page: no session, so it is held only by the address's rate, like
+   * every request, and a page's fixed size.
+   */
+  const lookGallery: Route = async ({ url }) => {
+    const sort = gallerySort(url.searchParams.get("sort"));
+    const offset = galleryOffset(url.searchParams.get("cursor"));
+    if (sort === null || offset === null) throw failure(400, "bad_request");
+    return json(await listGallery(db, sort, offset), 200, {
+      "cache-control": "public, max-age=60",
+    });
+  };
+
+  /**
+   * Records one tap of Apply on a gallery Look (`{ "look": <gallery id> }`): by the session's
+   * account when one is sent, else by the phone's own `applier` id. Answers 204 whether or not
+   * it counted, so the count never shows; 404 when no published Look has that id.
+   */
+  const applyLook: Route = async (context) => {
+    const session = context.request.headers.has("authorization")
+      ? await authenticate(context)
+      : null;
+    const body = await readJson(context.request);
+    const fields: Readonly<Record<string, unknown>> =
+      typeof body === "object" && body !== null ? (body as Record<string, unknown>) : {};
+    const look = fields.look;
+    if (typeof look !== "string" || !/^[0-9a-f]{32}$/.test(look)) throw failure(400, "bad_request");
+    let applier: LookApplier;
+    if (session !== null) applier = { kind: "account", id: session.accountId };
+    else {
+      const id = fields.applier;
+      if (!isLookApplierId(id)) throw failure(400, "bad_request");
+      applier = { kind: "phone", id };
+    }
+    if (!(await recordApply(db, look, applier, now()))) throw failure(404, "not_found");
+    return new Response(null, { status: 204 });
+  };
+
   /** Each route by method and path. */
   const routes: Readonly<Record<string, Route>> = {
     "POST /v1/session": createSession,
@@ -1100,6 +1142,8 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
     "GET /v1/genius/referents": genius,
     "GET /v1/ticketmaster/attractions": ticketmaster,
     "GET /v1/ticketmaster/events": ticketmaster,
+    "GET /v1/looks": lookGallery,
+    "POST /v1/looks/apply": applyLook,
   };
 
   return async (request) => {
