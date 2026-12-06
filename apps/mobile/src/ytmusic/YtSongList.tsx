@@ -27,7 +27,13 @@ import {
   listDuration,
 } from "@wave/core";
 import { useLocalisation } from "@/localisation/localisation";
-import { downloadGroupKey, type DownloadOrigin } from "@wave/core";
+import {
+  downloadGroupKey,
+  FAVORITES_ORIGIN,
+  favoritesDownloadButton,
+  type DownloadOrigin,
+  type FavoritesDownloadEntry,
+} from "@wave/core";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -88,7 +94,9 @@ import {
 import type { YtListHead, YtListScreen } from "./routes";
 import {
   runYtDownloadAction,
+  runFavoritesDownloadAction,
   runYtPlaylistDownloadAction,
+  useFavoritesDownload,
   useYtAlbumDownload,
   useYtPlaylistDownload,
   type YtListDownloadAction,
@@ -301,13 +309,14 @@ const pageButton = <A extends YtListDownloadAction>(
   loaded: boolean,
   language: AppLanguage,
   run: (action: A) => void,
+  name: (action: YtListDownloadButtonAction, language: AppLanguage) => string = downloadName,
 ): YtListDownloadButton | null => {
   if (button === null) return null;
   const { action, label } = button;
   const named = {
     action,
     label,
-    accessibilityLabel: downloadName(action, language),
+    accessibilityLabel: name(action, language),
     labels: ytDownloadButtonLabels(language),
   };
   if (action === "downloaded")
@@ -388,6 +397,41 @@ export const useYtPlaylistDownloadButton = (
     group: download.line === null ? null : group,
     button: pageButton(button, loaded, language, (action) =>
       runYtPlaylistDownloadAction(action, entries, inLibrary, origin),
+    ),
+  };
+};
+
+/** The full name of the Favorites Download's button in [language]. */
+const favoritesDownloadName = (
+  action: YtListDownloadButtonAction,
+  language: AppLanguage,
+): string => {
+  const { favoritesActions, downloaded } = catalogueOf(language).downloads;
+  return action in favoritesActions
+    ? favoritesActions[action as keyof typeof favoritesActions]
+    : downloaded;
+};
+
+/**
+ * The Favorites screen's Download (Core's `favoritesDownload`): its progress line, the
+ * Favorites group its Pause and Cancel act on while it shows, and its button beside Play and
+ * Shuffle, there only while some favorite has no file.
+ */
+export const useFavoritesDownloadButton = (
+  entries: readonly FavoritesDownloadEntry<NativeYtSong>[],
+): YtListDownload => {
+  const { inLibrary, loaded } = useInLibraryBetweenFrames(entries);
+  const download = useFavoritesDownload(entries, inLibrary);
+  const { language } = useLocalisation();
+  return {
+    progress: download.line,
+    group: download.line === null ? null : downloadGroupKey(FAVORITES_ORIGIN),
+    button: pageButton(
+      favoritesDownloadButton(download, language),
+      loaded,
+      language,
+      (action) => runFavoritesDownloadAction(action, entries, inLibrary),
+      favoritesDownloadName,
     ),
   };
 };

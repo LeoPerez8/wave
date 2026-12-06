@@ -105,6 +105,11 @@ import {
   downloadGroupControls,
   type DownloadGroupControls,
   type DownloadRequest,
+  downloadGroupKey,
+  favoritesDownload,
+  FAVORITES_ORIGIN,
+  type FavoritesDownload,
+  type FavoritesDownloadEntry,
 } from "@wave/core";
 import * as Cause from "effect/Cause";
 import * as Data from "effect/Data";
@@ -1717,6 +1722,71 @@ export const useYtPlaylistDownload = (
   const select = useCallback(
     (jobs: readonly NativeDownloadJob[]) =>
       ytPlaylistDownload(entries, { inLibrary, jobs, language, paused }),
+    [entries, inLibrary, language, paused],
+  );
+  return useStoreSelector(journal, select, sameListDownload);
+};
+
+/**
+ * The Favorites screen's Download, Retry Failed and Cancel on the favorites [entries], decided on
+ * a fresh snapshot of the journal (Core's `favoritesDownload`): the favorites without a file join
+ * the queue as a playlist's YT Music and unsearched entries do, then the starred missing songs as
+ * missing songs, filling in their Tracks; all under the Favorites group.
+ */
+export const runFavoritesDownloadAction = (
+  action: YtPlaylistDownloadAction,
+  entries: readonly FavoritesDownloadEntry<NativeYtSong>[],
+  inLibrary: InLibrary,
+): void => {
+  if (action !== "cancelPlaylistDownload") {
+    askForNotifications();
+    startDownloads();
+  }
+  requests = requests
+    .then(async () => {
+      const jobs = await WaveSoulseek.jobsSnapshot();
+      const download = favoritesDownload(entries, { inLibrary, jobs });
+      if (action === "cancelPlaylistDownload") {
+        for (const id of download.toCancel) await WaveSoulseek.cancelJob(id);
+      } else {
+        const retry = action === "retryFailed";
+        const source = await requestedSource();
+        const asked = retry ? download.toRetry : download.toDownload;
+        await enqueueJobs(
+          askedBy(
+            asked.map(({ song, sharedJob }) =>
+              songRequest(song, sharedJob, source, FAVORITES_ORIGIN),
+            ),
+            retry ? "retry" : "list",
+          ),
+        );
+        const trackIds = retry ? download.missingToRetry : download.missingToDownload;
+        if (trackIds.length > 0)
+          await enqueueMissingSongs(
+            inOrder(await missingSongJobs(trackIds), trackIds),
+            retry ? "retry" : "list",
+            FAVORITES_ORIGIN,
+          );
+      }
+      await refresh();
+    })
+    .catch(() => undefined);
+};
+
+/**
+ * Where the Favorites Download stands (Core's `favoritesDownload`), from the favorites
+ * [entries], the Library ([inLibrary]) and the journal, following both. Its line says Paused
+ * while the Favorites group is paused.
+ */
+export const useFavoritesDownload = (
+  entries: readonly FavoritesDownloadEntry<NativeYtSong>[],
+  inLibrary: InLibrary,
+): FavoritesDownload<NativeYtSong> => {
+  const { language } = useLocalisation();
+  const paused = useDownloadGroupPaused(downloadGroupKey(FAVORITES_ORIGIN));
+  const select = useCallback(
+    (jobs: readonly NativeDownloadJob[]) =>
+      favoritesDownload(entries, { inLibrary, jobs, language, paused }),
     [entries, inLibrary, language, paused],
   );
   return useStoreSelector(journal, select, sameListDownload);
