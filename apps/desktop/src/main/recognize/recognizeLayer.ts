@@ -231,15 +231,16 @@ export const recognizeLayer = (options: RecognizeOptions) =>
             else throw new Error("The song has nothing to play");
             return { kind: "done" };
           case "playNext":
+          case "addToQueue":
             if (result.kind === "library") {
-              await playback.dispatch({ type: "playNext", trackIds: [String(result.track.id)] });
+              await playback.dispatch({ type: action, trackIds: [String(result.track.id)] });
               return { kind: "queued", count: 1 };
             }
             if (result.kind !== "stream") throw new Error("The song has nothing to play");
             return (await runStreamedAction(
               streamPorts(),
               result.song,
-              "playNext",
+              action,
             )) as RecognizeRunResult;
           case "addToPlaylist": {
             if (playlistId === undefined) throw new Error("No playlist to add to");

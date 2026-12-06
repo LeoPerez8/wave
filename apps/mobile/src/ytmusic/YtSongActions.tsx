@@ -428,6 +428,31 @@ function YtSongActionsMenu({
 }
 
 /**
+ * Runs [song]'s menu entry for [action] as its long-press menu would, planned now with the
+ * Library read and its artists' link: Recognize's card and a Genius result's menu run a YT
+ * Music song's entries this way (#1845). Nothing when the menu has no such entry now.
+ */
+export const runYtSongAction = (song: NativeYtSong, action: RowMenuAction): void => {
+  const ytMusic = ytMusicEnabled();
+  const artists = streamedArtistLink(song.artists ?? [], streamedArtistContextNow());
+  currentLibraryFinder()
+    .then((find) => {
+      const entry = ytSongPlanNow(
+        song,
+        { playlistItem: undefined, selectable: false, ytMusic, artists, downloads: true },
+        find,
+        currentPath(),
+        find(song) !== null,
+      ).find((planned) => planned.action === action);
+      if (entry !== undefined)
+        run(entry, song, { find, playlistItem: undefined, onSelect: undefined }, "menu");
+    })
+    .catch((error: unknown) =>
+      showError(currentLocalisation().strings.playbackText.couldntLoadTheSong, error),
+    );
+};
+
+/**
  * Runs the swipe a shared song-list row showed ([shown]): the menu is planned
  * again with the current route and stars, and its entry for [shown] runs.
  * Now Playing's Magic Queue slot runs the playing streamed song's entry here too.

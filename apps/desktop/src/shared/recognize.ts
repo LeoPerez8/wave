@@ -37,6 +37,7 @@ export interface RecognizeView {
 export const RECOGNIZE_RUN_ACTIONS = [
   "play",
   "playNext",
+  "addToQueue",
   "addToPlaylist",
   "download",
   "cancelDownload",
