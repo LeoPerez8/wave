@@ -21,7 +21,7 @@ import {
 } from "./favoritesWithoutFile.ts";
 import { listFavorites, selectFavoriteTrackIds, setFavorites } from "./playHistory.ts";
 import { saveBatch } from "./save.ts";
-import { applyPulledPage, selectUnpushed } from "./syncRows.ts";
+import { applyPulledPage, applyPulledPageSteps, selectUnpushed } from "./syncRows.ts";
 import { migrateTestDatabase, openTestDatabase, type TestDatabase } from "./testDatabase.ts";
 
 let db: TestDatabase;
@@ -250,6 +250,39 @@ describe("a favorite without a file pulled from another phone", () => {
     pull("yt:crush", crush);
     assert.deepEqual(libraryFavorites(), []);
     assert.equal(selectFavoritesWithoutFile(db).length, 1);
+  });
+
+  test("in a page pulled in pieces, one from the first piece stars the file once the page is in", () => {
+    save([file("Instant Crush", 337_000)]);
+    const others = Array.from({ length: 30 }, (_, i) =>
+      ytSong(`other${i}`, `Other ${i}`, 200_000 + i),
+    );
+    const row = (song: YtSong, changedAt: number) => ({
+      id: `yt:${song.videoId}`,
+      changedAt,
+      phoneId: "other",
+      deleted: false,
+      addedAt: 100,
+      ytSong: writePlaylistEntrySong({ source: "stream", song }),
+    });
+    const changes: boolean[] = [];
+    const steps = applyPulledPageSteps(
+      db,
+      {
+        ...EMPTY_SYNC_TABLES,
+        favorites: [row(crush, 100), ...others.map((song, i) => row(song, 101 + i))],
+        cursor: "c",
+        more: false,
+      },
+      1_000,
+      (applied) => changes.push(applied.favorites),
+    );
+    for (let step = steps.next(); step.done !== true; step = steps.next());
+
+    assert.ok(changes.length > 1, "the page went in more than one piece");
+    assert.deepEqual(libraryFavorites(), [{ title: "Instant Crush", starredAt: 100 }]);
+    assert.equal(selectFavoriteWithoutFile(db, "yt:crush"), null);
+    assert.equal(selectFavoritesWithoutFile(db).length, 30);
   });
 });
 

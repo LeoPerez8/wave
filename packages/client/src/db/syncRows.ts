@@ -1987,6 +1987,11 @@ const leaveWithoutFile = (tx: LibraryDatabase, key: string): boolean => {
  * uses: its video, then its recording key, then the recording (title, a
  * shared artist, length). The Library favorite stands for the song.
  */
+/** Whether a sliced page's pieces kept a favorite without a file its last piece links. */
+interface DeferredLink {
+  kept: boolean;
+}
+
 const linkPulledFavorites = (tx: LibraryDatabase, kept: boolean, now: number) => {
   if (!kept) return false;
   const { tracks } = schema;
@@ -2392,6 +2397,7 @@ const applyRows = (
   changed: Changed,
   now: number,
   splitter: () => Splitter,
+  deferredLink?: DeferredLink,
 ): void => {
   const { trackIds } = place;
   const placed = new Set<number>();
@@ -2405,7 +2411,8 @@ const applyRows = (
     if (applied.changed) changed.favorites = true;
     kept ||= applied.kept;
   }
-  if (linkPulledFavorites(tx, kept, now)) changed.favorites = true;
+  if (deferredLink !== undefined) deferredLink.kept ||= kept;
+  else if (linkPulledFavorites(tx, kept, now)) changed.favorites = true;
   for (const row of rows.dislikes) {
     if (applyDislike(tx, row, trackIds)) changed.dislikes = true;
   }
@@ -2474,6 +2481,8 @@ export function* applyPulledPageSteps(
     yield;
     split = yield* creditSplitterSteps(names);
   }
+  // Linking reads every Track with a file, so it runs once, with the page's last piece.
+  const deferredLink: DeferredLink = { kept: false };
   for (const piece of pullPagePieces(page, PULLED_AT_ONCE)) {
     yield;
     const keys = songKeys(piece.rows);
@@ -2486,8 +2495,16 @@ export function* applyPulledPageSteps(
         trackIds,
         now,
         () => split ?? splitterOf(tx)(),
+        deferredLink,
       );
-      if (piece.cursor !== null) keepCursor(tx, piece.cursor);
+      if (piece.cursor !== null) {
+        if (linkPulledFavorites(tx, deferredLink.kept, now)) {
+          changed.favorites = true;
+          settlePulledMarks(tx, changed);
+          settleWaitingDislikes(tx, changed);
+        }
+        keepCursor(tx, piece.cursor);
+      }
       return changed;
     });
     applied(changes);
@@ -2506,6 +2523,7 @@ const applyPulledRows = (
   trackIds: ReadonlyMap<string, number>,
   now: number,
   splitter: () => Splitter,
+  deferredLink?: DeferredLink,
 ): Changed => {
   const changed = nothingChanged();
   const place = placing(tx, trackIds, rows.playlistEntries);
@@ -2515,7 +2533,7 @@ const applyPulledRows = (
   for (const row of rows.playlists) {
     if (applyPlaylist(tx, row, now, place)) changed.playlists = true;
   }
-  applyRows(tx, rows, place, changed, now, splitter);
+  applyRows(tx, rows, place, changed, now, splitter, deferredLink);
   markUnseen(tx, place);
   for (const row of rows.preferences) {
     const applied = applyPreference(tx, row);
