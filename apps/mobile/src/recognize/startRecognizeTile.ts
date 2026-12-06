@@ -101,6 +101,9 @@ export const followRecognizeTileSession = (
   view: RecognizeTileView<SongRow, NativeYtSong>,
 ): RecognizeTileFollow<SongRow, NativeYtSong> => following?.follow(tap, view) ?? { kind: "none" };
 
+/** Whether the card the Listening notification's tap [tap] opens would have a session to show. */
+export const recognizeTileSessionOpens = (tap: number): boolean => following?.opens(tap) ?? false;
+
 /** Ends a tile session still listening, with no result. */
 export const cancelRecognizeTile = (): void => following?.cancel();
 

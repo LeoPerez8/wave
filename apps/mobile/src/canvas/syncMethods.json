@@ -43,6 +43,7 @@
   "WaveRecognize.stop",
   "WaveRecognize.takeMatchRequest",
   "WaveRecognize.takeRequest",
+  "WaveRecognize.takeSessionRequest",
   "WaveRecognize.takeTileFavorite",
   "WaveRecognize.takeTileRequest",
   "WaveRecognize.tileFavoriteDone",
