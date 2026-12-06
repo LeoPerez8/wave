@@ -2153,7 +2153,9 @@ const settleWaitingDislikes = (tx: LibraryDatabase, changed: Changed): void => {
       syncPending,
       and(eq(syncPending.kind, "dislikes"), eq(syncPending.id, withoutFile.favoriteId)),
     )
-    .where(and(eq(withoutFile.deleted, false), sql`json_extract(${syncPending.row}, '$.deleted') = 0`))
+    .where(
+      and(eq(withoutFile.deleted, false), sql`json_extract(${syncPending.row}, '$.deleted') = 0`),
+    )
     .all();
   for (const marks of both) {
     const dislike = JSON.parse(marks.row) as SyncDislike;
@@ -2167,7 +2169,10 @@ const settleWaitingDislikes = (tx: LibraryDatabase, changed: Changed): void => {
         .where(eq(withoutFile.favoriteId, marks.favoriteId))
         .run();
       changed.favorites = true;
-    } else pend(tx, "dislikes", { ...dislike, ...removal, deleted: true }, { songKey: dislike.id });
+    } else {
+      const removed: SyncDislike = { ...dislike, ...removal, deleted: true };
+      pend(tx, "dislikes", removed, { songKey: dislike.id });
+    }
   }
 };
 

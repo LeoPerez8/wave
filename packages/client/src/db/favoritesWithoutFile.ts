@@ -29,7 +29,9 @@ import { stamped } from "./sync.ts";
 const BATCH = 200;
 
 /** The video a kept favorite's song streams (null for an unsearched song), as SQL. */
-const keptVideo = sql<string | null>`json_extract(${schema.favoritesWithoutFile.song}, '$.videoId')`;
+const keptVideo = sql<
+  string | null
+>`json_extract(${schema.favoritesWithoutFile.song}, '$.videoId')`;
 
 /**
  * Stars [favorites] as favorites without a file, each once by its id. One
