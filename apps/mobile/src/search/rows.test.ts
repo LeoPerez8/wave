@@ -16,9 +16,11 @@ import type { SearchHit } from "./searchIndex.ts";
 import {
   namedSongOnTop,
   namesTopSong,
+  lyricsSkipIds,
   resultRows,
   searchFilterCounts,
   songParts,
+  songResults,
   ytFooterRows,
   type PlacedYtSongs,
 } from "./rows.ts";
@@ -902,6 +904,100 @@ describe("the song a query names is the top result (#1813)", () => {
       groups: [{ kind: "song", items: [own], total: 1 }],
     };
     assert.equal(namedSongOnTop(withOwn, "skyfall adele", copy).top, own);
+  });
+});
+
+describe("review fixes for Search's pills (#1812)", () => {
+  const librarySong = (id: number, title: string, artist: string): SearchHit => {
+    const song = { id, title, artist, album: "Album", durationMs: 200_000 } as SongRow;
+    return { kind: "song", name: title, also: [artist, "Album"], song };
+  };
+  const streamed = (videoId: string, title: string, artist: string): NativeYtSong => ({
+    videoId,
+    title,
+    artists: [artist],
+    album: null,
+    albumId: null,
+    durationMs: 200_000,
+    artworkUrl: null,
+    explicit: false,
+  });
+  const ytNaming = (named: NativeYtSong): YtSectionView<NativeYtSong> => ({
+    songs: [],
+    artists: [],
+    albums: [],
+    playlists: [],
+    top: null,
+    namedInLibrary: named,
+    note: null,
+    loading: false,
+    integrated: true,
+  });
+
+  test("a top result that isn't the Library's copy of YT Music's named song names no song", () => {
+    // The copy isn't on top yet (the finder isn't ready): the query stays a lyric phrase.
+    const other = librarySong(1, "Set Fire to the Rain", "Adele");
+    const found: SearchResults<SearchHit> = {
+      top: other,
+      groups: [{ kind: "song", items: [other], total: 1 }],
+    };
+    const yt = ytNaming(streamed("hello", "Hello", "Adele"));
+    assert.equal(namesTopSong(found, yt, "hello from the other side"), false);
+  });
+
+  test("the Library's copy on top names the song even when its title differs", () => {
+    const copy = librarySong(2, "Hello [Live at the Royal Albert Hall]", "ADELE");
+    const found: SearchResults<SearchHit> = {
+      top: copy,
+      groups: [{ kind: "song", items: [copy], total: 1 }],
+    };
+    const yt = ytNaming(streamed("hello", "Hello (Live at the Royal Albert Hall)", "Adele"));
+    assert.equal(namesTopSong(found, yt, "hello live at royal albert hall"), true);
+  });
+
+  test("the Library's copy put on top joins the Songs group and its count", () => {
+    const copy = { id: 7, title: "Skyfall", artist: "Adele", album: "Skyfall" } as SongRow;
+    const fans: SearchHit = {
+      kind: "artist",
+      name: "Skyfall Adele Fans",
+      artist: { id: 3, name: "Skyfall Adele Fans" },
+    } as SearchHit;
+    const noSongs: SearchResults<SearchHit> = {
+      top: fans,
+      groups: [{ kind: "artist", items: [fans], total: 1 }],
+    };
+    const ranked = namedSongOnTop(noSongs, "skyfall adele", copy);
+    assert.deepEqual(
+      songResults(ranked).map((song) => song.id),
+      [7],
+    );
+    assert.equal(ranked.groups.find((group) => group.kind === "song")?.total, 1);
+    const other = librarySong(1, "Skyfall Adele Fans Choir", "Choir");
+    const withSongs: SearchResults<SearchHit> = {
+      top: fans,
+      groups: [{ kind: "song", items: [other], total: 1 }],
+    };
+    const withCopy = namedSongOnTop(withSongs, "skyfall adele", copy);
+    assert.deepEqual(
+      songResults(withCopy).map((song) => song.id),
+      [1, 7],
+    );
+    assert.equal(withCopy.groups.find((group) => group.kind === "song")?.total, 2);
+    const parts = songParts(withCopy, [], "skyfall adele");
+    assert.equal(searchFilterCounts(withCopy, null, parts).songs, 2);
+  });
+
+  test("Lyrics leave out the songs Songs shows, and none while pills are on", () => {
+    const hello = librarySong(1, "Hello", "Adele");
+    const found: SearchResults<SearchHit> = {
+      top: hello,
+      groups: [{ kind: "song", items: [hello], total: 1 }],
+    };
+    const kept = { id: 5, title: "Hello", artist: "Lionel Richie" } as SongRow;
+    const placed = [{ source: "library" as const, track: kept }];
+    assert.deepEqual([...lyricsSkipIds(found, placed, [])].sort(), [1, 5]);
+    // With only Lyrics on, Songs isn't shown: "Hello" must stay among the lyric hits.
+    assert.deepEqual([...lyricsSkipIds(found, placed, ["lyrics"])], []);
   });
 });
 
