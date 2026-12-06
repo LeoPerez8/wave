@@ -1,4 +1,4 @@
-// ci: heavy (a Metro export, minutes on its own: scripts/ci/run-tests.ts gives it a CI shard of its own)
+// ci: heavy (a Metro export, minutes on its own: scripts/ci/run-tests.ts keeps other heavy files off its CI shard)
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { spawn } from "node:child_process";

@@ -34,12 +34,10 @@ const manifest = fileURLToPath(
   new URL("./fixtures/AndroidManifest-0.5.3-ti.axml", import.meta.url),
 );
 
-// Each test's keys and APKs, removed once the tests end.
-const scratch = (prefix: string) => {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
-  after(() => rmSync(dir, { recursive: true, force: true }));
-  return dir;
-};
+// The file's keys and every test's APKs, removed once the tests end.
+const root = mkdtempSync(join(tmpdir(), "wave-apk-signing-"));
+after(() => rmSync(root, { recursive: true, force: true }));
+const scratch = () => mkdtempSync(join(root, "test-"));
 
 const apksigner = (...args: string[]) =>
   execFileSync(join(buildTools || "", "apksigner"), args, { encoding: "utf8" });
@@ -158,13 +156,20 @@ const sign = (
   return { ...run, output, keysLeft: readdirSync(keys) };
 };
 
+// Each key and proof starts a JVM or two, so the file makes them once, on first use, and every
+// test signs with them in a directory of its own.
+let shared: { previous: Key; release: Key; other: Key; proof: string } | undefined;
+const keys = () => {
+  if (shared) return shared;
+  const previous = key(root, "previous", "previous-pass");
+  const release = key(root, "wave", "release-pass");
+  const other = key(root, "other", "other-pass");
+  shared = { previous, release, other, proof: lineage(root, previous, release) };
+  return shared;
+};
+
 describe("sign-apk.sh", { skip }, () => {
-  const setup = () => {
-    const dir = scratch("wave-sign-");
-    const previous = key(dir, "previous", "previous-pass");
-    const release = key(dir, "wave", "release-pass");
-    return { dir, previous, release, proof: lineage(dir, previous, release) };
-  };
+  const setup = () => ({ dir: scratch(), ...keys() });
 
   it("signs with the release key alone and carries the rotation proof", () => {
     const { dir, previous, release, proof } = setup();
@@ -195,8 +200,7 @@ describe("sign-apk.sh", { skip }, () => {
   });
 
   it("refuses a keystore that isn't the release key, and leaves no APK", () => {
-    const { dir, previous, release, proof } = setup();
-    const other = key(dir, "other", "other-pass");
+    const { dir, previous, release, proof, other } = setup();
     const run = sign(dir, unsignedApk(dir), {
       release,
       proof,
@@ -210,13 +214,11 @@ describe("sign-apk.sh", { skip }, () => {
   });
 
   it("refuses a rotation proof that doesn't start at the previous key", () => {
-    const { dir, release } = setup();
-    const stranger = key(dir, "stranger", "stranger-pass");
-    const actualPrevious = key(dir, "actual", "actual-pass");
+    const { dir, previous, release, other: stranger } = setup();
     const run = sign(dir, unsignedApk(dir), {
       release,
       proof: lineage(dir, stranger, release),
-      expectedPrevious: actualPrevious.sha256,
+      expectedPrevious: previous.sha256,
     });
     assert.notEqual(run.status, 0);
     assert.match(run.stderr, /rotation proof doesn't go from the previous key to the release key/);
@@ -259,8 +261,9 @@ describe("sign-apk.sh", { skip }, () => {
 
 describe("unsigned-apk.sh", { skip }, () => {
   it("drops a build's signature, so only sign-apk.sh can make the APK installable", () => {
-    const dir = scratch("wave-unsign-");
-    const debug = key(dir, "androiddebugkey", "android");
+    const dir = scratch();
+    // Stands in for the debug key: any key that isn't the release key.
+    const debug = keys().other;
     // Gradle's release output: signed with the debug key, v1 to v3.
     const built = join(dir, "app-release.apk");
     apksigner(
@@ -274,7 +277,7 @@ describe("unsigned-apk.sh", { skip }, () => {
       "--ks-key-alias",
       debug.alias,
       "--ks-pass",
-      "pass:android",
+      `pass:${debug.password}`,
       "--out",
       built,
       unsignedApk(dir),
