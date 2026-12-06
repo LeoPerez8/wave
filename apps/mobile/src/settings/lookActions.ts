@@ -1,4 +1,4 @@
-import type { LookRow } from "@wave/core";
+import type { LookPreview, LookRow } from "@wave/core";
 
 import { currentLocalisation } from "@/localisation/localisation";
 import { WaveAccount } from "@/native/waveAccount";
@@ -97,11 +97,12 @@ export const saveCopyFlow = (look: LookRow): void => {
  * Dismissing the prompt keeps the Appearance as it was and shows again the preview [previewed]
  * that was showing before, if any.
  */
-export const applyFlow = async (look: LookRow, previewed: LookRow | null): Promise<void> => {
-  previewLook(look);
+export const applyFlow = async (look: LookRow, previewed: LookPreview | null): Promise<void> => {
+  // A community Look keeps its author while it shows (the bar's ••• applies the one previewed).
+  previewLook(look, previewed?.look.id === look.id ? previewed : {});
   await applyLook(showAlert);
   if (previewedLook()?.id !== look.id) return;
   // Dismissed: the preview showing before the menu shows again, or none.
   if (previewed === null) cancelLookPreview();
-  else if (previewed.id !== look.id) previewLook(previewed);
+  else if (previewed.look.id !== look.id) previewLook(previewed.look, previewed);
 };

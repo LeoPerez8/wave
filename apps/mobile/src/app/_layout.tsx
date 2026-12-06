@@ -37,6 +37,7 @@ import { resumeYtLibraryImport } from "@/library/ytLibraryImport";
 import { primePlaylists } from "@/library/playlists";
 import { LocalisationProvider } from "@/localisation/localisation";
 import { OverlayHost } from "@/overlay/OverlayHost";
+import { LookPreviewHost } from "@/settings/LookPreviewBar";
 import { AndroidBack } from "@/overlay/AndroidBack";
 import { FollowCurrentRoute } from "@/library/routes";
 import { useCopiedLinkToasts } from "@/library/copiedLinkOffer";
@@ -302,7 +303,8 @@ export default function RootLayout() {
       <LocalisationProvider>
         <SafeAreaProvider>
           <StatusBar style="auto" />
-          <OverlayHost>
+          {/* A Look's preview floats over every screen, Now Playing included (#1839). */}
+          <OverlayHost floating={granted ? <LookPreviewHost /> : null}>
             <UnderNowPlaying>
               <Stack
                 screenListeners={timingStackListeners}

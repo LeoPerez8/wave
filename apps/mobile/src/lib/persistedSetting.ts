@@ -77,6 +77,17 @@ export const onSyncedSettingChange = (listener: (key: string) => void): void => 
  */
 export const stampSyncedSetting = (key: string): void => syncedChange?.(key);
 
+let beforeSyncedChange: ((key: string) => void) | null = null;
+
+/**
+ * Calls [listener] with a synced setting's key just before the owner changes it here, ahead
+ * of anything the change does: a Look's preview keeps the Look first, so the change lands on
+ * it (#1839). One listener; a later call replaces it.
+ */
+export const onBeforeSyncedSettingChange = (listener: (key: string) => void): void => {
+  beforeSyncedChange = listener;
+};
+
 /** A synced setting as the Wave account reads and writes it: what's stored for it. */
 interface SyncedSetting {
   readonly stored: () => string | null;
@@ -193,6 +204,7 @@ export function persistedSetting<A>({
   };
 
   const change = (value: A, here: boolean): void => {
+    if (synced && here) beforeSyncedChange?.(key);
     // A change made here ends a preview: what's chosen is shown.
     if (here && shown !== null) {
       const previewed = shown.value;

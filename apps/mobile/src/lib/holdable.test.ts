@@ -56,3 +56,20 @@ test("a stopped listener hears nothing more", () => {
   shown.hold()();
   assert.equal(heard, 0);
 });
+
+test("retaking a hold shows the source's value now and keeps it; unheld, it does nothing", () => {
+  const source = makeExternalStore(1);
+  const shown = holdable(source);
+  const heard: number[] = [];
+  shown.subscribe(() => heard.push(shown.get()));
+  shown.retake();
+  assert.deepEqual(heard, []);
+  const release = shown.hold();
+  source.set(2);
+  shown.retake();
+  assert.equal(shown.get(), 2);
+  source.set(3);
+  assert.equal(shown.get(), 2);
+  release();
+  assert.equal(shown.get(), 3);
+});

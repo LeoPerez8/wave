@@ -21,6 +21,13 @@ export const looksEn = {
   lookHint: "Previews it. Long-press for more options.",
   /** The bar shown while a Look is previewed. */
   previewing: (name: string) => `Previewing ${name}`,
+  /** The floating preview bar (#1839, Core's `lookPreviewBar`). */
+  preview: "Preview",
+  previewBy: (author: string) => `Preview · by ${author}`,
+  returnToAppearance: "Returns to Appearance",
+  returnToCommunity: "Returns to Community Looks",
+  cancelPreview: "Cancel Preview",
+  moreActions: "More Actions",
   saved: (name: string) => `Saved ${name}`,
   /** Save after changing an option of the applied Look (#1789). */
   update: (name: string) => `Update ${name}`,

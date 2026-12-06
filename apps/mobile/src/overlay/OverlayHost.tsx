@@ -103,7 +103,17 @@ const ORIGIN_RADIUS = CELL;
  * the navigator becomes the backdrop the glass shows through, and the cards
  * and toast float above it in the same window. Android Back dismisses the top card.
  */
-export function OverlayHost({ children }: { children: ReactNode }) {
+export function OverlayHost({
+  children,
+  floating = null,
+}: {
+  children: ReactNode;
+  /**
+   * Drawn over the screens, outside the backdrop so its glass shows them, and under the cards
+   * and the toast: the floating preview bar while a Look is previewed (#1839).
+   */
+  floating?: ReactNode;
+}) {
   const { entries, prepared } = useHostCards();
   const open = entries.some((entry) => !entry.closing);
   // Hiding the screens behind a card is for a screen reader only: without one, opening a menu
@@ -132,6 +142,7 @@ export function OverlayHost({ children }: { children: ReactNode }) {
       >
         {children}
       </View>
+      {floating}
       {/* One list, so a prepared card keeps its mount (and its rendered content) as it opens. */}
       {[...entries, ...(prepared === null ? [] : [prepared])].map((entry) => (
         <OverlayCard
