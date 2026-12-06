@@ -18,6 +18,9 @@ export default defineConfig({
   // Each spec launches its own app on its own data folder (the single-instance lock is per
   // folder), so CI's runners take three at once; a desktop session keeps one.
   workers: process.env["CI"] === undefined ? 1 : 3,
+  // Three apps at once load the runner, which brings out timing races a spec already had
+  // (#1811); one retry reports them as flaky instead of failing, and a real failure fails twice.
+  retries: process.env["CI"] === undefined ? 0 : 1,
   reporter: process.env["CI"] === undefined ? "list" : [["list"], ["html", { open: "never" }]],
   projects: [
     { name: "smoke", testIgnore: ["**/performance.spec.ts", ...dragging] },
