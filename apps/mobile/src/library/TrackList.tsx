@@ -94,6 +94,7 @@ export function ListIntroLayout({
   sortControl,
   toggle,
   last,
+  status,
 }: {
   line: string;
   onPlay: () => void;
@@ -101,10 +102,13 @@ export function ListIntroLayout({
   sortControl?: ReactNode;
   toggle?: LineToggle | null;
   last?: LastListAction | null;
+  /** A status under the count line (Favorites' download progress). */
+  status?: ReactNode;
 }) {
   return (
     <View style={{ gap: CELL, paddingBottom: CELL }}>
       <CatalogLine>{line}</CatalogLine>
+      {status}
       <View className="flex-row items-center justify-between">
         <PlayShuffle onPlay={onPlay} onShuffle={onShuffle} toggle={toggle} last={last} />
         {sortControl !== undefined && (

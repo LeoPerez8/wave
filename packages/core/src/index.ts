@@ -1688,6 +1688,17 @@ export type {
   YtSongsDownloadRequest,
 } from "./ytSongsDownload.ts";
 export {
+  FAVORITES_ORIGIN,
+  favoritesDownload,
+  favoritesDownloadButton,
+  favoritesMenuDownloads,
+} from "./favoritesDownload.ts";
+export type {
+  FavoritesDownload,
+  FavoritesDownloadEntry,
+  FavoritesDownloadInput,
+} from "./favoritesDownload.ts";
+export {
   failedDownloadCount,
   failedDownloadRows,
   failedDownloads,

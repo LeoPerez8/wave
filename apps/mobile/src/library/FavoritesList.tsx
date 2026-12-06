@@ -26,7 +26,9 @@ import { runTrackSwipe } from "@/playback/rowSwipe";
 import { useListSelection } from "@/selection/useListSelection";
 import { SongList, type SongListSelection } from "@/songs/SongList";
 import { librarySongEntry, type SongListEntry } from "@/songs/songListSources";
+import { DownloadProgressLine } from "@/ytmusic/DownloadGroupControls";
 import { openYtSongActions, runYtSongSwipe } from "@/ytmusic/YtSongActions";
+import { listDownloadAction, useFavoritesDownloadButton } from "@/ytmusic/YtSongList";
 
 import { unstarFavoritesWithoutFile } from "./favorites";
 import { FavoritesExportLine } from "./FavoritesExportLine";
@@ -45,6 +47,7 @@ const FAVORITES_CONTEXT = { kind: "favorites", id: null } as const;
 type Entry = FavoriteEntry<FavoriteRow>;
 
 const NO_KEYS: readonly string[] = [];
+const NO_ENTRIES: readonly Entry[] = [];
 
 /** Rows are song cards: a 4dp cover with no play disc, and "Song · " before each artist. */
 const CARD = { leading: { kind: "cover" }, kindLine: true } as const;
@@ -170,6 +173,9 @@ export function FavoritesList({ empty }: { empty: string }) {
     () => (starred === undefined ? undefined : sortFavoriteEntries(starred, sort)),
     [starred, sort],
   );
+  // Download (Core's `favoritesDownload`): every favorite without a file and every starred
+  // missing song, under the Favorites group; there only while some favorite has no file.
+  const download = useFavoritesDownloadButton(entries ?? NO_ENTRIES);
   useScreenContent(entries !== undefined);
   if (entries === undefined) return <LibraryReadFeedback queryKey="favorites" list="favorites" />;
 
@@ -193,6 +199,8 @@ export function FavoritesList({ empty }: { empty: string }) {
             onPlay={() => playFavorites(entries, undefined)}
             onShuffle={() => playFavorites(entries, undefined, true)}
             sortControl={<SongSortButton kind="favorites" />}
+            last={listDownloadAction(download.button)}
+            status={<DownloadProgressLine download={download} />}
           />
         </>
       }
