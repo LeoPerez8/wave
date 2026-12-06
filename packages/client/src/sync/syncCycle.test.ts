@@ -1145,7 +1145,10 @@ describe("syncCycle", () => {
     assert.ok(service.rows().favorites.every((star) => !star.deleted));
     // A phone whose missing songs leave keeps their stars, and has nothing to send.
     await d.sync();
-    assert.deepEqual(files(d.db).map(([title]) => title), ["Airbag", "Paranoid Android"]);
+    assert.deepEqual(
+      files(d.db).map(([title]) => title),
+      ["Airbag", "Paranoid Android"],
+    );
     assert.deepEqual(withoutFileTitles(d.db), ["Exit Music", "Lucky"]);
     assert.equal((await d.sync()).pushed, 0);
     // Each entry stays in its place, as the song without a file.
