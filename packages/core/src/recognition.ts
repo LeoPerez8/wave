@@ -8,6 +8,7 @@ import { spotifyYtMatch, type YtSongSearch } from "./spotifyImport.ts";
 import {
   libraryFinder,
   recordingMatches,
+  recordingNearlyMatches,
   joinArtists,
   type YtSong,
   type LibrarySongKey,
@@ -61,19 +62,24 @@ export const resolveRecognizedSong = <L extends RecognizeTrack, S extends YtSong
   const track = libraryFinder(library)(song);
   if (track === null) {
     if (answer !== undefined && answer !== "disabled" && answer.ok) {
-      const found = answer.songs.find((candidate) =>
-        candidate.videoType === "MUSIC_VIDEO_TYPE_OMV"
-          ? spotifyYtMatch(song, [candidate], true) !== null
-          : candidate.videoType !== "MUSIC_VIDEO_TYPE_UGC" &&
-            recordingMatches(
-              {
-                title: candidate.title,
-                artist: joinArtists(candidate.artists),
-                durationMs: candidate.durationMs ?? 0,
-              },
-              song,
-            ),
-      );
+      const asLibrary = (candidate: S) => ({
+        title: candidate.title,
+        artist: joinArtists(candidate.artists),
+        durationMs: candidate.durationMs ?? 0,
+      });
+      // A title a letter off (Shazam's "The Way I Ware") counts only once no result matches exactly.
+      const found =
+        answer.songs.find((candidate) =>
+          candidate.videoType === "MUSIC_VIDEO_TYPE_OMV"
+            ? spotifyYtMatch(song, [candidate], true) !== null
+            : candidate.videoType !== "MUSIC_VIDEO_TYPE_UGC" &&
+              recordingMatches(asLibrary(candidate), song),
+        ) ??
+        answer.songs.find(
+          (candidate) =>
+            candidate.videoType !== "MUSIC_VIDEO_TYPE_UGC" &&
+            recordingNearlyMatches(asLibrary(candidate), song),
+        );
       if (found)
         return { kind: "resolved", lookup: "match", result: { kind: "stream", song: found } };
       return {
