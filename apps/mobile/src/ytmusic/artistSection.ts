@@ -373,7 +373,13 @@ export const useYtArtistSection = (
     () =>
       find === null
         ? []
-        : ytArtistShelves(state, { name, enabled, now: openedAt, libraryAlbum: findAlbum, pick: null }),
+        : ytArtistShelves(state, {
+            name,
+            enabled,
+            now: openedAt,
+            libraryAlbum: findAlbum,
+            pick: null,
+          }),
     [find, state, name, enabled, openedAt, findAlbum],
   );
   const integrated = ytArtistIntegrated(state, { name, enabled, now: openedAt, pick: null });

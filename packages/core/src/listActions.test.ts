@@ -50,4 +50,3 @@ describe("lastListActionForm", () => {
     assert.equal(lastListActionForm({ ...room, line: 351.7 }, "Download"), "labelled");
   });
 });
-

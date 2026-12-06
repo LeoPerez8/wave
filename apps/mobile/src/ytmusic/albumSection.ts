@@ -137,8 +137,7 @@ export const useYtAlbumSection = (
         });
       },
       () => {
-        if (current)
-          setPage({ key: browseId, load: { status: "quiet", reason: "failed" } });
+        if (current) setPage({ key: browseId, load: { status: "quiet", reason: "failed" } });
       },
     );
     return () => {

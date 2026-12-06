@@ -2,12 +2,7 @@ import { useRenderCost } from "@/lib/renderCost";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import { useScreenContent } from "@/lib/screenTiming";
 import IconSearch from "@tabler/icons-react-native/IconSearch";
-import {
-  heldTracks,
-  inLibraryUnlessHeld,
-  type SearchKind,
-  ytSectionView,
-} from "@wave/core";
+import { heldTracks, inLibraryUnlessHeld, type SearchKind, ytSectionView } from "@wave/core";
 import {
   type ComponentRef,
   useCallback,
@@ -202,11 +197,7 @@ export default function SearchScreen() {
   );
   // A Library artist on top, with Online, counts the songs their online page adds.
   const topArtist = results?.top?.kind === "artist" ? results.top.artist : null;
-  const topArtistSongs = useTopArtistSongs(
-    ytSection,
-    topArtist,
-    inLibrary?.hasSong ?? null,
-  );
+  const topArtistSongs = useTopArtistSongs(ytSection, topArtist, inLibrary?.hasSong ?? null);
   const { language } = useLocalisation();
   const rows = useMemo(() => {
     if (results === null) return [];

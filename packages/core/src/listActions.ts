@@ -37,4 +37,3 @@ export const lastListActionForm = (room: ListActionsRoom, label: string): ListAc
     widths.reduce((sum: number, width) => sum + (width ?? 0), 0) + room.gap * (widths.length - 1);
   return total <= room.line + ROUNDING ? "labelled" : "icon";
 };
-
