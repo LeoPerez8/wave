@@ -2,9 +2,13 @@
  * What the route tests share: a fresh libSQL database file with the
  * migrations run, a fake Google that signs ID tokens with a generated key and
  * serves it as a JWKS, and helpers to call the service as a phone would.
+ *
+ * Setup is paid once per test process: the migrations run once into a template
+ * file that each test gets its own copy of, and the fake Google's keys are
+ * generated once and shared by every harness.
  */
 
-import { mkdtempSync, rmSync } from "node:fs";
+import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after } from "node:test";
@@ -69,10 +73,25 @@ export interface FakeGoogle {
 
 const KID = "test-key-1";
 
-const fakeGoogle = async (now: () => number): Promise<FakeGoogle> => {
-  const key = await generateKey();
-  const forger = await generateKey();
-  const jwk = await crypto.subtle.exportKey("jwk", key.publicKey);
+/** Google's signing key, the forger's key and the public half Google serves. */
+interface GoogleKeys {
+  readonly key: CryptoKeyPair;
+  readonly forger: CryptoKeyPair;
+  readonly jwk: JsonWebKey;
+}
+
+const generateGoogleKeys = async (): Promise<GoogleKeys> => {
+  const [key, forger] = await Promise.all([generateKey(), generateKey()]);
+  return { key, forger, jwk: await crypto.subtle.exportKey("jwk", key.publicKey) };
+};
+
+/** The keys every harness in this process shares; RSA key generation is slow. */
+let sharedGoogleKeys: Promise<GoogleKeys> | undefined;
+
+const fakeGoogle = async (now: () => number, ownKeys: boolean): Promise<FakeGoogle> => {
+  const { key, forger, jwk } = ownKeys
+    ? await generateGoogleKeys()
+    : await (sharedGoogleKeys ??= generateGoogleKeys());
   let fetches = 0;
 
   const sign = async (privateKey: CryptoKey, claims: TokenClaims = {}): Promise<string> => {
@@ -114,22 +133,96 @@ const fakeGoogle = async (now: () => number): Promise<FakeGoogle> => {
   };
 };
 
+const fileUrl = (path: string): string => `file:${path.replaceAll("\\", "/")}`;
+
 /**
- * A fresh database file, deleted when the test file ends. With [until], only
- * the migrations up to that one have run, to stand for an older database.
+ * Tells [db]'s idle connection, the one every call borrows unless calls overlap,
+ * to keep its journal in memory and not wait for the disk after a write. A test's
+ * database is thrown away, and those waits were most of the suite's time.
  */
-export const freshDatabase = async (options: { readonly until?: string } = {}): Promise<Client> => {
+export const skipDurability = async (db: Client): Promise<void> => {
+  await db.execute("PRAGMA journal_mode = MEMORY");
+  await db.execute("PRAGMA synchronous = OFF");
+};
+
+/** Where this process keeps its templates; removed when the process exits. */
+let templateDir: string | undefined;
+
+/** A migrated database file per `until` (`""` for every migration), made on first use. */
+const templates = new Map<string, Promise<string>>();
+
+const makeTemplate = async (until: string | undefined): Promise<string> => {
+  if (templateDir === undefined) {
+    const dir = mkdtempSync(join(tmpdir(), "wave-sync-template-"));
+    templateDir = dir;
+    process.once("exit", () => {
+      try {
+        rmSync(dir, { recursive: true, force: true });
+      } catch {
+        // A temp dir; Windows may still hold a file a moment.
+      }
+    });
+  }
+  const path = join(templateDir, `${until ?? "all"}.db`);
+  // One connection, so the pragmas hold for every migration: the template is
+  // only copied, so it needs no journal and no fsync after each statement.
+  const db = createClient({ url: fileUrl(path), concurrency: 1 });
+  try {
+    await db.execute("PRAGMA journal_mode = OFF");
+    await db.execute("PRAGMA synchronous = OFF");
+    await migrate(db, until === undefined ? {} : { until });
+  } finally {
+    db.close();
+  }
+  return path;
+};
+
+/** A copy of the template for [until] in a new temp folder. */
+const copyTemplate = async (until: string | undefined): Promise<{ dir: string; url: string }> => {
+  const key = until ?? "";
+  let template = templates.get(key);
+  if (template === undefined) {
+    template = makeTemplate(until);
+    templates.set(key, template);
+  }
+  const source = await template;
   const dir = mkdtempSync(join(tmpdir(), "wave-sync-"));
-  const db = createClient({ url: `file:${join(dir, "sync.db").replaceAll("\\", "/")}` });
+  const path = join(dir, "sync.db");
+  copyFileSync(source, path);
+  return { dir, url: fileUrl(path) };
+};
+
+const removeDir = (dir: string): void => {
+  try {
+    rmSync(dir, { recursive: true, force: true });
+  } catch {
+    // Windows can hold the file a moment after closing; it's a temp dir.
+  }
+};
+
+/**
+ * The URL of a fresh database file, deleted when the test file ends. With
+ * [until], only the migrations up to that one have run, to stand for an older
+ * database. Each is a copy of a template migrated once per process, so no test
+ * sees another's rows.
+ */
+export const freshDatabaseFile = async (
+  options: { readonly until?: string } = {},
+): Promise<string> => {
+  const { dir, url } = await copyTemplate(options.until);
+  after(() => removeDir(dir));
+  return url;
+};
+
+/** A client on a fresh database file, as `freshDatabaseFile` makes, closed and deleted when the test file ends. */
+export const freshDatabase = async (options: { readonly until?: string } = {}): Promise<Client> => {
+  const { dir, url } = await copyTemplate(options.until);
+  const db = createClient({ url });
   after(() => {
     db.close();
-    try {
-      rmSync(dir, { recursive: true, force: true });
-    } catch {
-      // Windows can hold the file a moment after closing; it's a temp dir.
-    }
+    removeDir(dir);
   });
-  await migrate(db, options);
+  await skipDurability(db);
   return db;
 };
 
@@ -314,13 +407,15 @@ export interface HarnessOptions {
   readonly geniusToken?: string | null;
   /** Ticketmaster's key; `TICKETMASTER_KEY` by default, null for a Worker without it. */
   readonly ticketmasterKey?: string | null;
+  /** Gives this harness's fake Google keys of its own instead of the ones the process shares. */
+  readonly ownGoogleKeys?: boolean;
 }
 
 export const harness = async (options: HarnessOptions = {}, db?: Client): Promise<Harness> => {
   db ??= await freshDatabase();
   const state = { now: Date.UTC(2026, 9, 14, 12) };
   const clock = (): number => state.now;
-  const google = await fakeGoogle(clock);
+  const google = await fakeGoogle(clock, options.ownGoogleKeys === true);
   let queries = 0;
   const logs: string[] = [];
   const limits = { ...SYNC_LIMITS, ...options.limits };
