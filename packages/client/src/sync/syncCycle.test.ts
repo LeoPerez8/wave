@@ -462,12 +462,14 @@ describe("syncCycle", () => {
     );
   });
 
-  test("18,000 BlackPlayer plays go up in batches the service takes, once, from either phone", async () => {
+  test("5,000 BlackPlayer plays go up in batches the service takes, once, from either phone", async () => {
+    // About 480 bytes a play: 5,000 in one push would pass the service's 2 MiB body limit.
+    const IMPORTED = 5_000;
     const service = testSyncService();
     const a = await phone(service);
     const b = await phone(service);
     const history = (p: Awaited<ReturnType<typeof phone>>) =>
-      Array.from({ length: 18_000 }, (_, n) => ({
+      Array.from({ length: IMPORTED }, (_, n) => ({
         trackId: p.track(OK_COMPUTER[n % 3]?.title ?? ""),
         startedAt: 1_500_000_000_000 + n * 60_000,
       }));
@@ -477,12 +479,12 @@ describe("syncCycle", () => {
     await a.sync();
     const pushes = service.requests.filter((request) => request.startsWith("POST")).length;
     assert.ok(pushes > 1, `${pushes} pushes`);
-    assert.equal(service.rows().plays.length, 18_000);
+    assert.equal(service.rows().plays.length, IMPORTED);
 
     // The other phone imported the same stats: they're the same plays, and needn't go up.
     const before = service.requests.length;
     await b.sync();
-    assert.equal(service.rows().plays.length, 18_000);
+    assert.equal(service.rows().plays.length, IMPORTED);
     assert.ok(!service.requests.slice(before).some((request) => request.startsWith("POST")));
     assert.deepEqual(playCounts(b.db), playCounts(a.db));
   });
