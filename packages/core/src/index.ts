@@ -3407,7 +3407,6 @@ export {
 export type { NamedSong, SplitSongs } from "./titleArtistQuery.ts";
 export {
   SEARCH_FILTERS,
-  searchFilterPills,
   searchFilterSections,
   searchSongParts,
   toggleSearchFilter,

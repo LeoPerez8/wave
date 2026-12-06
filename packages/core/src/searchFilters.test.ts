@@ -3,7 +3,6 @@ import { test } from "node:test";
 
 import {
   SEARCH_FILTERS,
-  searchFilterPills,
   searchFilterSections,
   searchSongParts,
   toggleSearchFilter,
@@ -49,21 +48,6 @@ test("several pills can be on, kept in the carousel's order; tapping an on pill 
   assert.deepEqual(both, ["songs", "albums"]);
   assert.deepEqual(toggleSearchFilter(both, "albums"), ["songs"]);
   assert.deepEqual(toggleSearchFilter(["songs"], "songs"), []);
-});
-
-test("a pill with no results for the query doesn't show", () => {
-  assert.deepEqual(searchFilterPills(counts({ songs: 8, albums: 3, lyrics: 1 })), [
-    "songs",
-    "albums",
-    "lyrics",
-  ]);
-  assert.deepEqual(searchFilterPills(counts({})), []);
-});
-
-test("a pill on shows with no results, so it can be turned off", () => {
-  const found = counts({ songs: 8 });
-  assert.deepEqual(searchFilterPills(found, ["lyrics", "albums"]), ["songs", "albums", "lyrics"]);
-  assert.deepEqual(searchFilterPills(counts({}), ["artists"]), ["artists"]);
 });
 
 test("pills on give one section each, in the carousel's order", () => {

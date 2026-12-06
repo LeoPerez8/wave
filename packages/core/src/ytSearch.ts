@@ -17,7 +17,7 @@
 import type { YtPick } from "./onlineToggle.ts";
 import { identityKey } from "./library.ts";
 import { createSearchIndex, type SearchEntry } from "./search.ts";
-import { topNamedSong } from "./titleArtistQuery.ts";
+import { queryNamesTitle, splitCoversAndRemixes, topNamedSong } from "./titleArtistQuery.ts";
 import {
   ytArtistMergedSongCount,
   ytArtistQuery,
@@ -182,15 +182,23 @@ const matchesQuery = (query: string, songs: readonly YtSong[]): readonly YtSong[
 };
 
 /**
- * Whether Online also asks YT Music's Videos search for [query]: only when no
- * song result is found by it, so an official music video can stand in.
- * Karaoke, in-the-style-of, cover and tribute titles do not count as that recording.
+ * Whether Online also asks YT Music's Videos search for [query], so an official music video can
+ * stand in for a recording its Songs lack: when no song result is found by it, or when the songs
+ * the query names by their title are all covers & remixes (`splitCoversAndRemixes`). For
+ * "skyfall adele" YT Music's Songs hold only others' Skyfalls, karaoke and albums named after
+ * Adele. Karaoke, in-the-style-of, cover and tribute titles do not count as that recording.
  */
-export const ytSearchAsksVideos = (query: string, songs: readonly YtSong[]): boolean =>
-  matchesQuery(
-    query,
-    songs.filter((song) => !/\b(?:karaoke|in the style of|cover|tribute)\b/iu.test(song.title)),
-  ).length === 0;
+export const ytSearchAsksVideos = (query: string, songs: readonly YtSong[]): boolean => {
+  const named = (song: YtSong): boolean => queryNamesTitle(query, song);
+  const { originals, coversAndRemixes } = splitCoversAndRemixes(query, songs, (song) => song);
+  if (coversAndRemixes.some(named) && !originals.some(named)) return true;
+  return (
+    matchesQuery(
+      query,
+      songs.filter((song) => !/\b(?:karaoke|in the style of|cover|tribute)\b/iu.test(song.title)),
+    ).length === 0
+  );
+};
 
 /**
  * [songs], with the official music videos (`MUSIC_VIDEO_TYPE_OMV`) of [videos]

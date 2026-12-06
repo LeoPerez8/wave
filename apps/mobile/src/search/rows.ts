@@ -417,8 +417,8 @@ const lyricSongsOf = (hits: readonly LocalLyricsHit[]) =>
   );
 
 /**
- * How many results each filter pill's section has for the query (Core's `searchFilterPills`
- * shows those with some): Songs and Covers & remixes as [parts] split them, the Library's and YT
+ * How many results each filter pill's section has for the query (Core's `searchFilterSections`
+ * gives a section to those on with some): Songs and Covers & remixes as [parts] split them, the Library's and YT
  * Music's albums and artists, and every lyric hit, Genius's that no local one repeats.
  */
 export const searchFilterCounts = (
