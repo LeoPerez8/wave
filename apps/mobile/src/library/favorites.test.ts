@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import { normalizeTrack, playingStarSubject, ytFavoriteWithoutFile } from "@wave/core";
 import { loadLibraryStore, loadWorktreeModule } from "../../bench/fastAgain/store.ts";
 import { closeTestDatabase, openTestDatabase } from "@wave/client/testing";
+import { sql } from "drizzle-orm";
 import type { LibraryStore } from "./LibraryStore.ts";
 
 /**
@@ -85,7 +86,16 @@ const openFavorites = async () => {
       root,
       "apps/mobile/src/library/favorites.ts",
     );
-    return { root, store, LibraryStoreError, track, provide: runtime.provide, favorites, close };
+    return {
+      root,
+      db,
+      store,
+      LibraryStoreError,
+      track,
+      provide: runtime.provide,
+      favorites,
+      close,
+    };
   } catch (error) {
     close();
     throw error;
@@ -215,6 +225,28 @@ test("Now Playing's star is on for a favorite Library song before the song is re
     assert.equal(favorites.scopedSongStarredNow(first.track, first.video, first.saved), true);
     await favorites.setFavorites([track.id], false);
     assert.equal(favorites.scopedSongStarredNow(first.track, first.video, first.saved), false);
+  } finally {
+    close();
+  }
+});
+
+test("a deleted favorite stays starred, as a favorite without a file of its video", async () => {
+  const { db, store, track, provide, favorites, close } = await openFavorites();
+  try {
+    db.run(sql`UPDATE tracks SET video_id = 'one-video' WHERE id = ${track.id}`);
+    provide(store);
+    await favorites.setFavorites([track.id], true);
+    await favorites.loadStars();
+
+    Effect.runSync(store.removeSongs([track.id]));
+    await favorites.starsLeftLibrary([track.id]);
+
+    assert.equal(favorites.isFavorite(track.id), false);
+    assert.equal(favorites.ytSongStarredNow("one-video", null), true);
+    assert.deepEqual(
+      Effect.runSync(store.listFavoritesWithoutFile).map((favorite) => favorite.song.song.title),
+      ["One"],
+    );
   } finally {
     close();
   }

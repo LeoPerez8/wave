@@ -22,18 +22,41 @@ export interface SongDeleteFailure {
   readonly reason: SongDeleteFailureReason;
 }
 
+/** Where songs leaving the Library stay: their playlists, their Favorites. */
+export interface SongsStay {
+  /** A song is in a playlist: its entries stay, as songs without a file (`leavingSongEntry`). */
+  readonly inPlaylists?: boolean;
+  /** A song is starred: its star stays, as a favorite without a file. */
+  readonly inFavorites?: boolean;
+}
+
+/** [leaves], with a line under it saying where the songs stay, when they stay anywhere. */
+const withStays = (
+  leaves: string,
+  several: boolean,
+  { inPlaylists = false, inFavorites = false }: SongsStay,
+  strings: Catalogue,
+): string => {
+  const stays = strings.songDeletion.stays;
+  const where = inFavorites
+    ? inPlaylists
+      ? stays.both
+      : stays.favorites
+    : inPlaylists
+      ? stays.playlists
+      : null;
+  return where === null ? leaves : `${leaves}\n${several ? where.several : where.one}`;
+};
+
 /**
  * The alert that asks first, `Delete "Song"?`, with a destructive Delete.
- * [signedIn] to a Wave account, the songs leave the account too. When a song
- * is [inPlaylists], a line under it says the songs stay there: their entries
- * are kept as songs without a file (Core's `leavingSongEntry`).
+ * [signedIn] to a Wave account, the songs leave the account too. A line
+ * under it says where they stay: their playlists when one is in a playlist,
+ * and Favorites when one is starred, since a star outlives the file.
  */
 export const confirmSongDeletion = (
   songs: readonly { readonly title: string }[],
-  {
-    signedIn = false,
-    inPlaylists = false,
-  }: { readonly signedIn?: boolean; readonly inPlaylists?: boolean } = {},
+  { signedIn = false, ...stay }: { readonly signedIn?: boolean } & SongsStay = {},
   strings: Catalogue = en,
 ): AlertSpec & { readonly action: NonNullable<AlertSpec["action"]> } => {
   const text = strings.songDeletion;
@@ -47,10 +70,9 @@ export const confirmSongDeletion = (
       : signedIn
         ? message.oneSignedIn
         : message.one;
-  const stays = only === undefined ? text.staysInPlaylists.several : text.staysInPlaylists.one;
   return {
     title: only === undefined ? text.deleteSongs(songs.length) : text.deleteSong(only.title),
-    message: inPlaylists ? `${leaves}\n${stays}` : leaves,
+    message: withStays(leaves, only === undefined, stay, strings),
     action: { label: text.delete, destructive: true },
   };
 };
@@ -59,17 +81,20 @@ export const confirmSongDeletion = (
  * The alert that asks before missing songs (no file on this phone) leave the
  * Library, `Remove "Song" from your Library?`: they leave the Wave account
  * too, and the other phones at their next pull, except a phone that has the
- * file, as a pull never takes a file's song away.
+ * file, as a pull never takes a file's song away. When one is starred, a
+ * line under it says the songs stay in Favorites.
  */
 export const confirmSongRemoval = (
   songs: readonly { readonly title: string }[],
+  { inFavorites = false }: Pick<SongsStay, "inFavorites"> = {},
   strings: Catalogue = en,
 ): AlertSpec & { readonly action: NonNullable<AlertSpec["action"]> } => {
   const text = strings.songDeletion;
   const only = songs.length === 1 ? songs[0] : undefined;
+  const leaves = only === undefined ? text.removeMessage.several : text.removeMessage.one;
   return {
     title: only === undefined ? text.removeSongs(songs.length) : text.removeSong(only.title),
-    message: only === undefined ? text.removeMessage.several : text.removeMessage.one,
+    message: withStays(leaves, only === undefined, { inFavorites }, strings),
     action: { label: text.remove, destructive: true },
   };
 };

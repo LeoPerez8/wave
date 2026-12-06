@@ -13,10 +13,14 @@ export const songDeletionEn = {
     oneSignedIn: "The file is removed from your phone, and the song from your Wave account.",
     severalSignedIn: "The files are removed from your phone, and the songs from your Wave account.",
   },
-  /** Said under it when a song is in a playlist: its entries stay there. */
-  staysInPlaylists: {
-    one: "It stays in your playlists.",
-    several: "They stay in your playlists.",
+  /** Said under it when a song is in a playlist (its entries stay there), or starred (its star stays). */
+  stays: {
+    playlists: { one: "It stays in your playlists.", several: "They stay in your playlists." },
+    favorites: { one: "It stays in your Favorites.", several: "They stay in your Favorites." },
+    both: {
+      one: "It stays in your Favorites and playlists.",
+      several: "They stay in your Favorites and playlists.",
+    },
   },
   delete: "Delete",
   removeSongs: (count: number): string => `Remove ${n(count)} songs from your Library?`,
