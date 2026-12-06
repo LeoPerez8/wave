@@ -37,6 +37,11 @@ export interface GradientTheme {
   readonly ground: string;
   /** Text and control colours that must stay readable on both stops. */
   readonly ink: readonly string[];
+  /**
+   * The theme's primary colour (links, buttons), when set apart from [ink]: a
+   * ground's fade says how much contrast it keeps (`GroundFade.primaryContrast`).
+   */
+  readonly primary?: string | undefined;
 }
 
 export interface Gradient {
@@ -161,6 +166,11 @@ export interface GroundFade {
    * 0 guards the whole height, 1 none of it.
    */
   readonly legibleFrom: number;
+  /**
+   * The contrast the theme's primary colour keeps from [legibleFrom] down,
+   * where the inks keep 4.5:1.
+   */
+  readonly primaryContrast: number;
   /** How many eased steps the fade takes: enough that no band shows. */
   readonly steps: number;
 }
@@ -178,6 +188,7 @@ export const NOW_PLAYING_FADE: GroundFade = {
   second: { tone: { dark: 0.2, light: 0.15 }, strength: 0.35 },
   // The title's top on the shortest phones, with room to spare.
   legibleFrom: 0.45,
+  primaryContrast: MIN_CONTRAST,
   steps: 12,
 };
 
@@ -188,7 +199,9 @@ export const NOW_PLAYING_FADE: GroundFade = {
  * mode it is toned 70% toward white and kept: the inks leave little room above
  * Fog, and mixing toward Fog's grey-blue greyed most covers out, where a pale
  * tint of their own colour still shows. Text sits all over a page, so the whole
- * height keeps 4.5:1.
+ * height keeps the inks at 4.5:1 and the primary colour at 3:1, WCAG's floor for
+ * large text and controls: a mid-tone primary colour has little room above
+ * 4.5:1 on a light ground, and holding it there toned every tint into the ground.
  */
 export const PAGE_TOP_FADE: GroundFade = {
   tone: { dark: 0.2, light: 0.7 },
@@ -197,6 +210,7 @@ export const PAGE_TOP_FADE: GroundFade = {
   reach: 0.42,
   second: null,
   legibleFrom: 0,
+  primaryContrast: 3,
   steps: 12,
 };
 
@@ -233,10 +247,23 @@ const colourAt = (gradient: GroundGradient, at: number): string => {
   return span === 0 ? next.color : mix(before.color, next.color, (at - before.at) / span);
 };
 
-/** Every ink reads at 4.5:1 on [gradient] from [from] down. */
-const legibleBelow = (gradient: GroundGradient, theme: GradientTheme, from: number): boolean =>
+/** The contrast each of [theme]'s colours keeps on [fade]: 4.5:1 for the inks, the fade's own for the primary colour. */
+const contrastNeeds = (
+  theme: GradientTheme,
+  fade: GroundFade,
+): readonly { readonly colour: string; readonly ratio: number }[] => [
+  ...theme.ink.map((colour) => ({ colour, ratio: MIN_CONTRAST })),
+  ...(theme.primary === undefined ? [] : [{ colour: theme.primary, ratio: fade.primaryContrast }]),
+];
+
+/** Every colour keeps its contrast need on [gradient] from [from] down. */
+const legibleBelow = (
+  gradient: GroundGradient,
+  needs: readonly { readonly colour: string; readonly ratio: number }[],
+  from: number,
+): boolean =>
   [colourAt(gradient, from), ...gradient.filter((s) => s.at >= from).map((s) => s.color)].every(
-    (colour) => theme.ink.every((ink) => contrastRatio(ink, colour) >= MIN_CONTRAST),
+    (stop) => needs.every(({ colour, ratio }) => contrastRatio(colour, stop) >= ratio),
   );
 
 /**
@@ -282,13 +309,14 @@ export const groundGradient = (
   // How much of the toning each stop takes: none at the top, all of it where text sits.
   const weight = (at: number): number =>
     fade.legibleFrom <= 0 || at >= fade.legibleFrom ? 1 : smoothstep(at / fade.legibleFrom);
+  const needs = contrastNeeds(theme, fade);
   for (let step = 0; step <= TONE_STEPS; step++) {
     const amount = step / TONE_STEPS;
     const toned = raw.map((stop) => ({
       color: mix(stop.color, theme.ground, amount * weight(stop.at)),
       at: stop.at,
     }));
-    if (legibleBelow(toned, theme, fade.legibleFrom)) return toned;
+    if (legibleBelow(toned, needs, fade.legibleFrom)) return toned;
   }
   return raw.map((stop) => ({
     color: weight(stop.at) === 1 ? theme.ground : stop.color,
