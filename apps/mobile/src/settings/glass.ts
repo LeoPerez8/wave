@@ -47,6 +47,12 @@ export const useGlassSettings = glass.useValue;
  */
 export const holdAppliedGlass = appliedGlass.hold;
 
+/**
+ * While held, makes the app's floating glass draw the settings as they show now: a Look's preview
+ * changes the glass at once, even on Appearance (#1839).
+ */
+export const retakeAppliedGlass = appliedGlass.retake;
+
 /** The glass the app's floating surfaces draw: the settings, or what they were when held. */
 export const useAppliedGlassSettings = (): GlassSettings =>
   useSyncExternalStore(appliedGlass.subscribe, appliedGlass.get);

@@ -19,6 +19,7 @@ import {
 import { PAGE_GRADIENT_MODES, readPageGradient, storedPageGradient } from "./pageGradient.ts";
 import { isRecord, readStoredRecord } from "./storedJson.ts";
 import { pulledThemeChoice, readThemeChoice, sameThemeChoice } from "./themeChoice.ts";
+import type { WaveAccount } from "./waveAccount.ts";
 
 /**
  * The Appearance options as this phone stores them: each setting's stored
@@ -86,23 +87,56 @@ const sameGlass = (a: GlassSettings, b: GlassSettings): boolean =>
   a.blur === b.blur && a.refraction === b.refraction && a.tint === b.tint && a.rim === b.rim;
 
 /**
+ * A group of Appearance options a Look holds, as the Changed notice names it: Mode, Theme,
+ * Colour at the Top, Glass and Icon, in that order (`LOOK_GROUPS`).
+ */
+export type LookGroup = "mode" | "theme" | "pageGradient" | "glass" | "icon";
+
+/** The groups in the order the Changed notice names them. */
+export const LOOK_GROUPS: readonly LookGroup[] = ["mode", "theme", "pageGradient", "glass", "icon"];
+
+/** The groups the Look holds that the Appearance [current] holds differently, in `LOOK_GROUPS` order. */
+const differingGroups = (snapshot: LookSnapshot, current: StoredAppearance): LookGroup[] => {
+  const look = lookStoredSettings(snapshot);
+  const theme = readThemeChoice(current.theme);
+  const differs: Record<LookGroup, boolean> = {
+    mode:
+      look.appearance !== undefined &&
+      readAppearance(look.appearance) !== readAppearance(current.appearance),
+    theme:
+      look.theme !== undefined &&
+      !sameThemeChoice(pulledThemeChoice(look.theme ?? null, theme), theme),
+    pageGradient:
+      look.pageGradient !== undefined &&
+      readPageGradient(look.pageGradient) !== readPageGradient(current.pageGradient),
+    glass:
+      look.glass !== undefined &&
+      !sameGlass(readGlassSettings(look.glass), readGlassSettings(current.glass)),
+    icon: look.icon !== undefined && look.icon !== current.icon,
+  };
+  return LOOK_GROUPS.filter((group) => differs[group]);
+};
+
+/**
  * Whether the Appearance now is what applying the Look would give: every
  * option it holds as it is now. The options it doesn't hold don't count.
  */
-export const lookMatches = (snapshot: LookSnapshot, current: StoredAppearance): boolean => {
-  const look = lookStoredSettings(snapshot);
-  const theme = readThemeChoice(current.theme);
-  return (
-    (look.appearance === undefined ||
-      readAppearance(look.appearance) === readAppearance(current.appearance)) &&
-    (look.theme === undefined ||
-      sameThemeChoice(pulledThemeChoice(look.theme ?? null, theme), theme)) &&
-    (look.pageGradient === undefined ||
-      readPageGradient(look.pageGradient) === readPageGradient(current.pageGradient)) &&
-    (look.glass === undefined ||
-      sameGlass(readGlassSettings(look.glass), readGlassSettings(current.glass))) &&
-    (look.icon === undefined || look.icon === current.icon)
-  );
+export const lookMatches = (snapshot: LookSnapshot, current: StoredAppearance): boolean =>
+  differingGroups(snapshot, current).length === 0;
+
+/**
+ * What differs between a saved Look's snapshot and the snapshot of the Appearance [now], by
+ * group in `LOOK_GROUPS` order. A group the saved Look doesn't hold never differs.
+ */
+export const lookDifferences = (saved: LookSnapshot, now: LookSnapshot): readonly LookGroup[] => {
+  const stored = lookStoredSettings(now);
+  return differingGroups(saved, {
+    appearance: stored.appearance ?? null,
+    theme: stored.theme ?? null,
+    pageGradient: stored.pageGradient ?? null,
+    glass: stored.glass ?? null,
+    icon: stored.icon ?? null,
+  });
 };
 
 /**
@@ -143,6 +177,21 @@ export const checkLookName = (input: string): LookNameCheck => {
   if (name === "") return { ok: false, problem: "empty" };
   if ([...name].length > LOOK_NAME_MAX) return { ok: false, problem: "tooLong" };
   return { ok: true, name };
+};
+
+/**
+ * The name the Save sheet suggests: "Look N" (pt-BR "Visual N"), N one past how many Looks
+ * there are, counting on while a Look already has that name (ignoring case and the space
+ * around it).
+ */
+export const suggestedLookName = (
+  rows: readonly { readonly name: string }[],
+  { looks: text }: Catalogue = en,
+): string => {
+  const taken = new Set(rows.map((row) => row.name.trim().toLocaleLowerCase()));
+  let number = rows.length + 1;
+  while (taken.has(text.suggestedName(number).toLocaleLowerCase())) number += 1;
+  return text.suggestedName(number);
 };
 
 /** A saved Look, in the row shape the Wave account will sync. */
@@ -224,6 +273,39 @@ export const lookSaveOffer = (
 };
 
 /**
+ * The notice under Your Looks while this phone's applied Look of yours ([applied], one of [rows])
+ * no longer matches the Appearance (its card says Changed): its heading, the line naming what
+ * differs (`LOOK_GROUPS` order), Update's label, and for a published Look the footnote that
+ * Update changes it in Community Looks too. Null while there is none to show.
+ */
+export interface LookChangedNotice {
+  readonly look: LookRow;
+  readonly heading: string;
+  readonly differences: string;
+  readonly update: string;
+  readonly footnote: string | null;
+}
+
+export const lookChangedNotice = (
+  applied: string | null,
+  rows: readonly LookRow[],
+  current: StoredAppearance,
+  { looks: text }: Catalogue = en,
+): LookChangedNotice | null => {
+  const look = rows.find((row) => row.id === applied);
+  if (look === undefined) return null;
+  const groups = differingGroups(readLookSnapshot(look.snapshot), current);
+  if (groups.length === 0) return null;
+  return {
+    look,
+    heading: text.youChanged(look.name),
+    differences: text.differs(groups.map((group) => text.groups[group])),
+    update: text.update(look.name),
+    footnote: look.published ? text.alsoInCommunity : null,
+  };
+};
+
+/**
  * The id of the Look that carries the check: the one last applied or saved
  * on this phone, while the Appearance still matches it. A change takes the
  * check away and changing back brings it back.
@@ -237,6 +319,80 @@ export const checkedLook = (
   return look !== undefined && lookMatches(readLookSnapshot(look.snapshot), current)
     ? look.id
     : null;
+};
+
+/**
+ * What a card of yours says under its name: `applied` (the check) while the Appearance matches
+ * it, `changed` when it is this phone's applied Look and no longer matches, `published` when
+ * neither and it is published, else `none`.
+ */
+export type LookCardState = "applied" | "changed" | "published" | "none";
+
+/** One card of Your Looks: the Look, its line, and whether it wears the published badge. */
+export interface YourLookCard {
+  readonly look: LookRow;
+  readonly state: LookCardState;
+  /** Published: a globe on the mini screen, whatever the line says. */
+  readonly badge: boolean;
+}
+
+/** The Your Looks row: whether the Current card leads it, then your Looks in the order saved. */
+export interface YourLooksRow {
+  /** The Appearance matches none of your Looks: a Current card offers to save it. */
+  readonly current: boolean;
+  readonly cards: readonly YourLookCard[];
+}
+
+/**
+ * The Your Looks row for the Appearance kept now. [applied] is the id of the Look last applied or
+ * saved on this phone (`looks.applied`). At most one card says Applied: the applied Look while it
+ * matches, else the first of yours that matches.
+ */
+export const yourLooksRow = (
+  applied: string | null,
+  rows: readonly LookRow[],
+  current: StoredAppearance,
+): YourLooksRow => {
+  const matching = rows.filter((row) => lookMatches(readLookSnapshot(row.snapshot), current));
+  const shown = matching.find((row) => row.id === applied) ?? matching[0];
+  return {
+    current: shown === undefined,
+    cards: rows.map((look) => ({
+      look,
+      state:
+        look === shown
+          ? "applied"
+          : look.id === applied && !matching.includes(look)
+            ? "changed"
+            : look.published
+              ? "published"
+              : "none",
+      badge: look.published,
+    })),
+  };
+};
+
+/** A card's state line in words, or null for none. */
+const cardStateText = (state: LookCardState, text: Catalogue["looks"]): string | null =>
+  state === "applied"
+    ? text.applied
+    : state === "changed"
+      ? text.changed
+      : state === "published"
+        ? text.publishedState
+        : null;
+
+/** What TalkBack reads after a card's name: its state line, then Published when only the badge shows it; null for neither. */
+export const lookCardSpoken = (
+  state: LookCardState,
+  badge: boolean,
+  { looks: text }: Catalogue = en,
+): string | null => {
+  const line = cardStateText(state, text);
+  const parts = [line, badge && state !== "published" ? text.publishedState : null].filter(
+    (part) => part !== null,
+  );
+  return parts.length === 0 ? null : parts.join(", ");
 };
 
 /** [look] holding the Appearance as it is now: same id, name and published, a new snapshot. */
@@ -261,44 +417,162 @@ export const publishedLooks = (
 
 /**
  * What Publish does for the Look [id]: Unpublish when it is published; else signed out, a
- * sign-in first; at `LOOKS_PUBLISHED_MAX` published, the alert saying so; before the first
- * publish ([noticeSeen] false), the question saying the Look will show the account's Google
- * name and photo, whose action publishes; else publish.
+ * sign-in first; else the Publish sheet (#1838): its heading, the note that anyone using Wave
+ * can find and apply it with the account's Google name and photo, and how many of the account's
+ * Looks are published. At `LOOKS_PUBLISHED_MAX` it refuses ([allowed] false) and its line says
+ * to unpublish one first.
  */
 export type LookPublishOffer =
   | { readonly kind: "unpublish" }
   | { readonly kind: "signIn" }
-  | { readonly kind: "limit"; readonly alert: AlertSpec }
   | {
-      readonly kind: "notice";
-      readonly question: AlertSpec & { readonly action: NonNullable<AlertSpec["action"]> };
-    }
-  | { readonly kind: "publish" };
+      readonly kind: "sheet";
+      readonly heading: string;
+      readonly notice: string;
+      readonly published: number;
+      readonly line: string;
+      readonly allowed: boolean;
+    };
 
 export const lookPublishOffer = (
   rows: readonly LookRow[],
   id: string,
-  { signedIn, noticeSeen }: { readonly signedIn: boolean; readonly noticeSeen: boolean },
+  { signedIn }: { readonly signedIn: boolean },
   { looks: text }: Catalogue = en,
 ): LookPublishOffer => {
-  if (rows.some((row) => row.id === id && row.published)) return { kind: "unpublish" };
+  const look = rows.find((row) => row.id === id);
+  if (look?.published === true) return { kind: "unpublish" };
   if (!signedIn) return { kind: "signIn" };
-  if (rows.filter((row) => row.published).length >= LOOKS_PUBLISHED_MAX)
-    return {
-      kind: "limit",
-      alert: { title: text.publishLimitTitle, message: text.publishLimit(LOOKS_PUBLISHED_MAX) },
-    };
-  if (!noticeSeen)
-    return {
-      kind: "notice",
-      question: {
-        title: text.publishTitle,
-        message: text.publishNotice,
-        action: { label: text.publish },
-      },
-    };
-  return { kind: "publish" };
+  const published = publishedCount(rows);
+  const allowed = published < LOOKS_PUBLISHED_MAX;
+  return {
+    kind: "sheet",
+    heading: text.publishLook(look?.name ?? ""),
+    notice: text.publishNotice,
+    published,
+    line: allowed
+      ? text.publishedCount(published, LOOKS_PUBLISHED_MAX)
+      : text.publishLimit(LOOKS_PUBLISHED_MAX),
+    allowed,
+  };
 };
+
+const publishedCount = (rows: readonly LookRow[]): number =>
+  rows.filter((row) => row.published).length;
+
+/** What a Look's menu can do (#1838); a community Look's offers `apply` and `saveCopy`. */
+export type LookMenuAction =
+  "apply" | "update" | "rename" | "publish" | "unpublish" | "delete" | "saveCopy";
+
+/** One entry of a Look's menu: its label, a short detail on its right, and whether it deletes. */
+export interface LookMenuEntry {
+  readonly action: LookMenuAction;
+  readonly label: string;
+  readonly detail: string | null;
+  readonly destructive: boolean;
+}
+
+/** Your Look's menu: the Look, its card state for the heading, and its entries in order. */
+export interface YourLookMenu {
+  readonly look: LookRow;
+  readonly state: LookCardState;
+  /** The heading's state word (Applied, Changed, Published), or null for none. */
+  readonly stateText: string | null;
+  readonly badge: boolean;
+  readonly entries: readonly LookMenuEntry[];
+}
+
+const entry = (
+  action: LookMenuAction,
+  label: string,
+  detail: string | null = null,
+): LookMenuEntry => ({ action, label, detail, destructive: action === "delete" });
+
+/**
+ * The menu of your Look [id] (long-press its card, or the preview bar's •••): Apply; Update with
+ * Current Appearance only while the Appearance differs from it; Rename; Publish or Unpublish with
+ * "N of 20 published" when [publishing] (a build with a Wave account); then Delete. Null when [id]
+ * isn't one of yours.
+ */
+export const yourLookMenu = (
+  id: string,
+  applied: string | null,
+  rows: readonly LookRow[],
+  current: StoredAppearance,
+  { publishing }: { readonly publishing: boolean },
+  catalogue: Catalogue = en,
+): YourLookMenu | null => {
+  const card = yourLooksRow(applied, rows, current).cards.find((each) => each.look.id === id);
+  if (card === undefined) return null;
+  const { look, state, badge } = card;
+  const text = catalogue.looks;
+  const differs = !lookMatches(readLookSnapshot(look.snapshot), current);
+  const count = text.publishedCount(publishedCount(rows), LOOKS_PUBLISHED_MAX);
+  return {
+    look,
+    state,
+    stateText: cardStateText(state, text),
+    badge,
+    entries: [
+      entry("apply", text.apply),
+      ...(differs ? [entry("update", text.updateWithCurrent)] : []),
+      entry("rename", text.rename),
+      ...(publishing
+        ? [
+            look.published
+              ? entry("unpublish", text.unpublish, count)
+              : entry("publish", text.publish, count),
+          ]
+        : []),
+      entry("delete", text.delete),
+    ],
+  };
+};
+
+/** A community Look's menu: its name, "by <author>" (null without one), Apply and Save to My Looks. */
+export interface CommunityLookMenu {
+  readonly name: string;
+  readonly byline: string | null;
+  readonly entries: readonly LookMenuEntry[];
+}
+
+export const communityLookMenu = (
+  name: string,
+  author: string | null,
+  { looks: text }: Catalogue = en,
+): CommunityLookMenu => ({
+  name,
+  byline: author === null ? null : text.byAuthor(author),
+  entries: [entry("apply", text.apply), entry("saveCopy", text.saveCopy)],
+});
+
+/** Save to My Looks: a Look of yours, [id], holding [look]'s name and options, never published. */
+export const lookCopy = (look: LookRow, id: string, now: number): LookRow => ({
+  id,
+  name: look.name,
+  snapshot: look.snapshot,
+  published: false,
+  updatedAt: now,
+});
+
+/** [rows] with the Look [id] called [name], stamped [now] so it syncs. */
+export const renamedLooks = (
+  rows: readonly LookRow[],
+  id: string,
+  name: string,
+  now: number,
+): readonly LookRow[] =>
+  rows.map((row) => (row.id === id ? { ...row, name, updatedAt: now } : row));
+
+/** Undo after Delete: [rows] with [look] back at [index] as it was; the same rows when it's there. */
+export const restoredLooks = (
+  rows: readonly LookRow[],
+  look: LookRow,
+  index: number,
+): readonly LookRow[] =>
+  rows.some((row) => row.id === look.id)
+    ? rows
+    : [...rows.slice(0, index), look, ...rows.slice(index)];
 
 /**
  * How the community gallery is sorted: `popular` by how many different people applied each
@@ -326,6 +600,15 @@ export interface GalleryLook {
   readonly snapshot: string;
   readonly author: { readonly name: string | null; readonly photoUrl: string | null };
 }
+
+/** The author a Look published by [account] shows in the gallery: its name and photo, never its email. */
+export const lookAuthor = (account: WaveAccount): GalleryLook["author"] => ({
+  name: account.name,
+  photoUrl: account.photoUrl,
+});
+
+/** The author line under a gallery card: the author's name, empty when it has none. */
+export const lookAuthorLine = (author: GalleryLook["author"]): string => author.name ?? "";
 
 /** One page of the gallery, and the cursor of the next (null on the last). */
 export interface LookGalleryPage {

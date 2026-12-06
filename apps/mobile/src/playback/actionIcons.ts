@@ -4,6 +4,8 @@ import IconCalendarEvent from "@tabler/icons-react-native/IconCalendarEvent";
 import IconCircleCheck from "@tabler/icons-react-native/IconCircleCheck";
 import IconCircleMinus from "@tabler/icons-react-native/IconCircleMinus";
 import IconCirclesRelation from "@tabler/icons-react-native/IconCirclesRelation";
+import IconCheck from "@tabler/icons-react-native/IconCheck";
+import IconCopy from "@tabler/icons-react-native/IconCopy";
 import IconCrop from "@tabler/icons-react-native/IconCrop";
 import IconDeviceFloppy from "@tabler/icons-react-native/IconDeviceFloppy";
 import IconDisc from "@tabler/icons-react-native/IconDisc";
@@ -65,7 +67,7 @@ export type ActionIcon = ComponentType<ActionIconProps>;
  * Every entry a long-press menu or the selection bar can offer: the Library's
  * item actions, a YT Music album's, a playlist's and a Discover mix's
  * entries, an unavailable entry's, the play cards and Shuffle row, a
- * saved theme colour's Remove, a Look's Publish or Unpublish, a Genius result's Open in
+ * saved theme colour's Remove, a Look's menu (#1838), a Genius result's Open in
  * Genius, and Recognize's Search in Wave.
  */
 export type MenuAction =
@@ -76,8 +78,12 @@ export type MenuAction =
   | DiscoverMixAction
   | UnavailableEntryAction
   | "removeColour"
+  | "applyLook"
+  | "updateLook"
+  | "renameLook"
   | "publishLook"
   | "unpublishLook"
+  | "saveLookCopy"
   | "follow"
   | "pauseDownloads"
   | "resumeDownloads"
@@ -101,8 +107,12 @@ export type MenuAction =
  */
 export const ACTION_ICONS: { readonly [A in MenuAction]: ActionIcon } = {
   addedBy: IconUser,
+  applyLook: IconCheck,
+  updateLook: IconRefresh,
+  renameLook: IconPencil,
   publishLook: IconWorldUpload,
   unpublishLook: IconWorldOff,
+  saveLookCopy: IconCopy,
   playlistStatus: IconInfoCircle,
   restoreGraveyard: IconArrowForwardUp,
   forgetGraveyard: IconTrashX,

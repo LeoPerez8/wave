@@ -70,7 +70,7 @@ import { ToastHost } from "./ToastHost";
 import { useEnterAndLeave } from "./useEnterAndLeave";
 
 /** Inner padding of a dialog card; content lays out inside it. */
-export const OVERLAY_PADDING = { horizontal: CELL * 3, vertical: CELL * 2 } as const;
+const OVERLAY_PADDING = { horizontal: CELL * 3, vertical: CELL * 2 } as const;
 
 /** Cards never grow wider than this (landscape, tablets). */
 const MAX_WIDTH = CELL * 56;
@@ -103,7 +103,17 @@ const ORIGIN_RADIUS = CELL;
  * the navigator becomes the backdrop the glass shows through, and the cards
  * and toast float above it in the same window. Android Back dismisses the top card.
  */
-export function OverlayHost({ children }: { children: ReactNode }) {
+export function OverlayHost({
+  children,
+  floating = null,
+}: {
+  children: ReactNode;
+  /**
+   * Drawn over the screens, outside the backdrop so its glass shows them, and under the cards
+   * and the toast: the floating preview bar while a Look is previewed (#1839).
+   */
+  floating?: ReactNode;
+}) {
   const { entries, prepared } = useHostCards();
   const open = entries.some((entry) => !entry.closing);
   // Hiding the screens behind a card is for a screen reader only: without one, opening a menu
@@ -132,6 +142,16 @@ export function OverlayHost({ children }: { children: ReactNode }) {
       >
         {children}
       </View>
+      {floating === null ? null : (
+        // Hidden from a screen reader with the screens while a card is open.
+        <View
+          pointerEvents="box-none"
+          style={StyleSheet.absoluteFill}
+          importantForAccessibility={open && screenReader ? "no-hide-descendants" : "auto"}
+        >
+          {floating}
+        </View>
+      )}
       {/* One list, so a prepared card keeps its mount (and its rendered content) as it opens. */}
       {[...entries, ...(prepared === null ? [] : [prepared])].map((entry) => (
         <OverlayCard
@@ -177,7 +197,7 @@ const EASE = Easing.out(Easing.exp);
  * The name a card's render goes by in Wave's log (#1641): a JS block spent rendering a menu says
  * "by rendering OverlayCard", and perf profiler builds count its commits under it.
  */
-export const CARD_RENDER_COST = "OverlayCard";
+const CARD_RENDER_COST = "OverlayCard";
 
 type Size = { readonly width: number; readonly height: number };
 const sameSize = (known: Size | null, next: Size): boolean =>

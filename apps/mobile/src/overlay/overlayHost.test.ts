@@ -602,3 +602,35 @@ test("with a screen reader on a menu takes its focus and hides the screens behin
   assert.equal(probe().focused, 1);
   assert.equal(rootOf(host).props.importantForAccessibility, "no-hide-descendants");
 });
+
+test("with a screen reader on a menu hides the floating preview bar too, and shows it again once closed (#1839)", async () => {
+  probe().reader = true;
+  await act(() => {
+    renderer = create(
+      createElement(
+        OverlayHost,
+        { floating: createElement("view", { testID: "preview-bar" }) } as Parameters<
+          typeof OverlayHost
+        >[0],
+        createElement("view"),
+      ),
+      { createNodeMock },
+    );
+  });
+  const host = renderer as ReactTestRenderer;
+  const hidden = (): boolean => {
+    for (
+      let node = host.root.findByProps({ testID: "preview-bar" }).parent;
+      node;
+      node = node.parent
+    ) {
+      if (node.props.importantForAccessibility === "no-hide-descendants") return true;
+    }
+    return false;
+  };
+  assert.equal(hidden(), false);
+  await openFromRow();
+  assert.equal(hidden(), true);
+  await act(() => overlay.dismissAllOverlays());
+  assert.equal(hidden(), false);
+});

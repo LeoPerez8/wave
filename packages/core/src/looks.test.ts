@@ -11,6 +11,8 @@ import {
   lookMatches,
   lookSaveOffer,
   checkedLook,
+  yourLooksRow,
+  lookCardSpoken,
   communityLookRow,
   communityLookId,
   isLookApplierId,
@@ -19,11 +21,21 @@ import {
   lookGallerySort,
   lookGalleryPath,
   lookPublishOffer,
+  yourLookMenu,
+  communityLookMenu,
+  lookAuthor,
+  lookAuthorLine,
+  lookCopy,
+  renamedLooks,
+  restoredLooks,
   LOOKS_PUBLISHED_MAX,
   publishedLooks,
   readLookGalleryPage,
   type LookRow,
   updatedLook,
+  suggestedLookName,
+  lookDifferences,
+  lookChangedNotice,
   lookSnapshot,
   lookStoredSettings,
   readAppearance,
@@ -254,6 +266,94 @@ describe("the check on the applied Look", () => {
   });
 });
 
+describe("the Your Looks row", () => {
+  const draft = { ...day, id: "draft", name: "Draft", published: false };
+  const states = (row: ReturnType<typeof yourLooksRow>) =>
+    row.cards.map(({ look, state, badge }) => [look.id, state, badge]);
+
+  test("the applied Look says Applied while the Appearance matches it", () => {
+    const row = yourLooksRow("night", [day, night], tunedPhone);
+    assert.deepEqual(states(row), [
+      ["day", "none", false],
+      ["night", "applied", true],
+    ]);
+    assert.equal(row.current, false);
+  });
+
+  test("the applied Look says Changed once it no longer matches, keeping its published badge", () => {
+    const changed: StoredAppearance = { ...tunedPhone, pageGradient: "off" };
+    const row = yourLooksRow("night", [day, night], changed);
+    assert.deepEqual(states(row), [
+      ["day", "none", false],
+      ["night", "changed", true],
+    ]);
+  });
+
+  test("a published Look that isn't applied says Published", () => {
+    const row = yourLooksRow("day", [day, night], shippedPhone);
+    assert.deepEqual(states(row), [
+      ["day", "applied", false],
+      ["night", "published", true],
+    ]);
+  });
+
+  test("a Look never applied that matches says Applied when no other one is", () => {
+    assert.deepEqual(states(yourLooksRow(null, [day, night], tunedPhone)), [
+      ["day", "none", false],
+      ["night", "applied", true],
+    ]);
+    assert.deepEqual(states(yourLooksRow("community:abc", [night], tunedPhone)), [
+      ["night", "applied", true],
+    ]);
+  });
+
+  test("only one card says Applied: the applied Look over a twin, else the first that matches", () => {
+    const twin = { ...night, id: "twin", name: "Twin", published: false };
+    assert.deepEqual(states(yourLooksRow("night", [twin, night], tunedPhone)), [
+      ["twin", "none", false],
+      ["night", "applied", true],
+    ]);
+    assert.deepEqual(states(yourLooksRow(null, [twin, night], tunedPhone)), [
+      ["twin", "applied", false],
+      ["night", "published", true],
+    ]);
+  });
+
+  test("Changed shows only on this phone's applied Look", () => {
+    const changed: StoredAppearance = { ...tunedPhone, appearance: "light" };
+    assert.deepEqual(states(yourLooksRow(null, [draft, night], changed)), [
+      ["draft", "none", false],
+      ["night", "published", true],
+    ]);
+  });
+
+  test("the Current card shows when the Appearance matches none of your Looks", () => {
+    const changed: StoredAppearance = { ...tunedPhone, appearance: "light" };
+    assert.equal(yourLooksRow("night", [night], changed).current, true);
+    assert.equal(yourLooksRow(null, [], shippedPhone).current, true);
+    assert.equal(yourLooksRow(null, [day], shippedPhone).current, false);
+    assert.equal(yourLooksRow("night", [day, night], tunedPhone).current, false);
+  });
+
+  test("TalkBack reads each card's state, and Published when only the badge shows it", () => {
+    assert.equal(lookCardSpoken("applied", false), "Applied");
+    assert.equal(lookCardSpoken("applied", true), "Applied, Published");
+    assert.equal(lookCardSpoken("changed", true), "Changed, Published");
+    assert.equal(lookCardSpoken("published", true), "Published");
+    assert.equal(lookCardSpoken("none", false), null);
+    assert.equal(lookCardSpoken("changed", false, pt), "Alterado");
+    assert.equal(lookCardSpoken("applied", true, pt), "Aplicado, Publicado");
+  });
+
+  test("keeps your Looks in the order saved", () => {
+    const row = yourLooksRow(null, [night, draft, day], shippedPhone);
+    assert.deepEqual(
+      row.cards.map(({ look }) => look.id),
+      ["night", "draft", "day"],
+    );
+  });
+});
+
 describe("updating a Look", () => {
   test("overwrites its snapshot and keeps its id, name and published", () => {
     const changed: StoredAppearance = { ...tunedPhone, appearance: "light" };
@@ -280,52 +380,47 @@ const looksOf = (published: number, total = published): LookRow[] =>
 describe("publishing a Look", () => {
   test("signed out, Publish leads to sign-in and publishes nothing", () => {
     const rows = looksOf(0, 1);
-    assert.deepEqual(lookPublishOffer(rows, "look-0", { signedIn: false, noticeSeen: true }), {
+    assert.deepEqual(lookPublishOffer(rows, "look-0", { signedIn: false }), {
       kind: "signIn",
     });
   });
 
-  test("before the first publish, it says the Look shows the account's Google name and photo", () => {
-    const rows = looksOf(0, 1);
-    const offer = lookPublishOffer(rows, "look-0", { signedIn: true, noticeSeen: false });
-    assert.equal(offer.kind, "notice");
-    if (offer.kind !== "notice") return;
-    assert.match(offer.question.message, /Google name and photo/);
-    assert.equal(offer.question.action.label, "Publish");
-    const inPortuguese = lookPublishOffer(
-      rows,
-      "look-0",
-      { signedIn: true, noticeSeen: false },
-      pt,
-    );
-    assert.equal(inPortuguese.kind === "notice" && inPortuguese.question.action.label, "Publicar");
-    assert.deepEqual(lookPublishOffer(rows, "look-0", { signedIn: true, noticeSeen: true }), {
-      kind: "publish",
-    });
+  test("signed in, the Publish sheet says who will see it and how many are published", () => {
+    const rows = looksOf(4, 6);
+    const offer = lookPublishOffer(rows, "look-5", { signedIn: true });
+    assert.equal(offer.kind, "sheet");
+    if (offer.kind !== "sheet") return;
+    assert.equal(offer.heading, "Publish Look 5");
+    assert.match(offer.notice, /Google name and photo/);
+    assert.equal(offer.published, 4);
+    assert.equal(offer.line, "4 of 20 published");
+    assert.equal(offer.allowed, true);
+    const inPortuguese = lookPublishOffer(rows, "look-5", { signedIn: true }, pt);
+    assert.equal(inPortuguese.kind === "sheet" && inPortuguese.heading, "Publicar Look 5");
+    assert.equal(inPortuguese.kind === "sheet" && inPortuguese.line, "4 de 20 publicados");
   });
 
-  test(`at most ${LOOKS_PUBLISHED_MAX} per account: the 21st says so`, () => {
+  test(`at ${LOOKS_PUBLISHED_MAX} published, the sheet refuses and says to unpublish one first`, () => {
     assert.equal(LOOKS_PUBLISHED_MAX, 20);
     const nineteen = looksOf(19, 21);
-    assert.deepEqual(lookPublishOffer(nineteen, "look-19", { signedIn: true, noticeSeen: true }), {
-      kind: "publish",
-    });
+    const offer = lookPublishOffer(nineteen, "look-19", { signedIn: true });
+    assert.equal(offer.kind === "sheet" && offer.allowed, true);
     const twenty = publishedLooks(nineteen, "look-19", true);
-    const refused = lookPublishOffer(twenty, "look-20", { signedIn: true, noticeSeen: true });
-    assert.equal(refused.kind, "limit");
-    if (refused.kind !== "limit") return;
-    assert.match(refused.alert.message, /20 published Looks/);
+    const refused = lookPublishOffer(twenty, "look-20", { signedIn: true });
+    assert.equal(refused.kind, "sheet");
+    if (refused.kind !== "sheet") return;
+    assert.equal(refused.allowed, false);
+    assert.equal(refused.published, 20);
+    assert.match(refused.line, /Unpublish one first/);
     // Unpublishing one makes room.
     const nineteenAgain = publishedLooks(twenty, "look-0", false);
-    assert.equal(
-      lookPublishOffer(nineteenAgain, "look-20", { signedIn: true, noticeSeen: true }).kind,
-      "publish",
-    );
+    const again = lookPublishOffer(nineteenAgain, "look-20", { signedIn: true });
+    assert.equal(again.kind === "sheet" && again.allowed, true);
   });
 
   test("a published Look offers Unpublish, even past the limit or signed out", () => {
     const rows = looksOf(21, 21);
-    assert.deepEqual(lookPublishOffer(rows, "look-20", { signedIn: false, noticeSeen: false }), {
+    assert.deepEqual(lookPublishOffer(rows, "look-20", { signedIn: false }), {
       kind: "unpublish",
     });
   });
@@ -439,5 +534,267 @@ describe("which applies of a community Look count", () => {
     assert.equal(isLookApplierId("a".repeat(65)), false);
     assert.equal(isLookApplierId("has space in it, too long"), false);
     assert.equal(isLookApplierId(42), false);
+  });
+});
+
+describe("the name the Save sheet suggests", () => {
+  const named = (...names: string[]): LookRow[] =>
+    names.map((name, index) => ({ ...day, id: `look-${index}`, name }));
+
+  test("is Look N, N one past how many Looks you have", () => {
+    assert.equal(suggestedLookName([]), "Look 1");
+    assert.equal(suggestedLookName(named("Night", "Mist", "Amber")), "Look 4");
+    assert.equal(suggestedLookName(named("Night", "Mist", "Amber"), pt), "Visual 4");
+  });
+
+  test("skips names in use, whatever their case or the space around them", () => {
+    assert.equal(suggestedLookName(named("Night", "look 3")), "Look 4");
+    assert.equal(suggestedLookName(named(" Look 2 ", "Look 3", "Look 4")), "Look 5");
+    assert.equal(suggestedLookName(named("Visual 2", "Visual 3"), pt), "Visual 4");
+  });
+});
+
+describe("what differs from a saved Look", () => {
+  const saved = lookSnapshot(tunedPhone);
+  const now = (changes: Partial<StoredAppearance>) => lookSnapshot({ ...tunedPhone, ...changes });
+
+  test("nothing, for the Appearance it was saved from", () => {
+    assert.deepEqual(lookDifferences(saved, now({})), []);
+  });
+
+  test("names each group that changed: Mode, Theme, Colour at the Top, Glass, then Icon", () => {
+    assert.deepEqual(
+      lookDifferences(
+        saved,
+        now({
+          icon: LAUNCHER_ICONS[0]!.id,
+          glass: writeGlassSettings({ blur: 12, refraction: 0, tint: 50, rim: 200 }),
+          pageGradient: "off",
+          theme: null,
+          appearance: "light",
+        }),
+      ),
+      ["mode", "theme", "pageGradient", "glass", "icon"],
+    );
+    assert.deepEqual(
+      lookDifferences(
+        saved,
+        now({ glass: writeGlassSettings({ blur: 48, refraction: 0, tint: 50, rim: 0 }) }),
+      ),
+      ["glass"],
+    );
+    assert.deepEqual(lookDifferences(saved, now({ appearance: "light", icon: null })), [
+      "mode",
+      "icon",
+    ]);
+  });
+
+  test("leaves out the groups the saved Look doesn't hold", () => {
+    const { glass: _glass, icon: _icon, ...older } = saved;
+    assert.deepEqual(lookDifferences(older, now({ glass: null, icon: null })), []);
+  });
+});
+
+describe("the Changed notice under Your Looks", () => {
+  const glassChanged: StoredAppearance = {
+    ...tunedPhone,
+    glass: writeGlassSettings({ blur: 12, refraction: 0, tint: 50, rim: 200 }),
+  };
+  const draft = { ...night, id: "draft", name: "Draft", published: false };
+
+  test("shows while this phone's applied Look of yours is Changed, naming what differs", () => {
+    const notice = lookChangedNotice("draft", [day, draft], glassChanged);
+    assert.ok(notice !== null);
+    assert.equal(notice.look.id, "draft");
+    assert.equal(notice.heading, "You changed Draft");
+    assert.equal(notice.differences, "Glass differs from the saved Look.");
+    assert.equal(notice.update, "Update Draft");
+    assert.equal(notice.footnote, null);
+  });
+
+  test("names several groups in order, in both languages", () => {
+    const changed = { ...glassChanged, appearance: "light", pageGradient: "off" };
+    assert.equal(
+      lookChangedNotice("draft", [draft], changed)?.differences,
+      "Mode, Colour at the Top and Glass differ from the saved Look.",
+    );
+    const ptBR = lookChangedNotice("draft", [draft], changed, pt);
+    assert.equal(ptBR?.heading, "Você mudou Draft");
+    assert.equal(ptBR?.differences, "Modo, cor no topo e vidro diferentes do salvo.");
+    assert.equal(ptBR?.update, "Atualizar Draft");
+    assert.equal(
+      lookChangedNotice("draft", [draft], glassChanged, pt)?.differences,
+      "Vidro diferente do salvo.",
+    );
+  });
+
+  test("a published Look's says Update changes it in Community Looks too", () => {
+    assert.equal(
+      lookChangedNotice("night", [night], glassChanged)?.footnote,
+      "Also updates it in Community Looks.",
+    );
+    assert.equal(
+      lookChangedNotice("night", [night], glassChanged, pt)?.footnote,
+      "Também atualiza nos visuais da comunidade.",
+    );
+  });
+
+  test("doesn't show while it matches, with nothing applied, or for a community Look", () => {
+    assert.equal(lookChangedNotice("night", [night], tunedPhone), null);
+    assert.equal(lookChangedNotice(null, [night], glassChanged), null);
+    assert.equal(lookChangedNotice("community:abc", [night], glassChanged), null);
+    assert.equal(lookChangedNotice("gone", [night], glassChanged), null);
+  });
+});
+
+describe("your Look's menu", () => {
+  const night: LookRow = {
+    id: "night",
+    name: "Night",
+    snapshot: writeLookSnapshot(lookSnapshot(tunedPhone)),
+    published: false,
+    updatedAt: 1,
+  };
+  const mist: LookRow = { ...night, id: "mist", name: "Mist", published: true };
+  const glassChanged: StoredAppearance = {
+    ...tunedPhone,
+    glass: writeGlassSettings({ blur: 10, refraction: 0, tint: 50, rim: 200 }),
+  };
+  const actions = (menu: ReturnType<typeof yourLookMenu>) => menu?.entries.map((e) => e.action);
+
+  test("offers Apply, Rename, Publish with the count, then Delete in the destructive colour", () => {
+    const menu = yourLookMenu("night", "night", [night, mist], tunedPhone, { publishing: true });
+    assert.ok(menu !== null);
+    assert.equal(menu.look, night);
+    assert.equal(menu.state, "applied");
+    assert.equal(menu.stateText, "Applied");
+    assert.deepEqual(actions(menu), ["apply", "rename", "publish", "delete"]);
+    assert.deepEqual(
+      menu.entries.map((e) => e.label),
+      ["Apply", "Rename", "Publish", "Delete"],
+    );
+    assert.equal(menu.entries[2]?.detail, "1 of 20 published");
+    assert.deepEqual(
+      menu.entries.map((e) => e.destructive),
+      [false, false, false, true],
+    );
+  });
+
+  test("offers Update with Current Appearance only when the Appearance differs from it", () => {
+    const menu = yourLookMenu("night", "night", [night], glassChanged, { publishing: true });
+    assert.equal(menu?.state, "changed");
+    assert.equal(menu?.stateText, "Changed");
+    assert.deepEqual(actions(menu), ["apply", "update", "rename", "publish", "delete"]);
+    assert.equal(menu?.entries[1]?.label, "Update with Current Appearance");
+  });
+
+  test("a published Look offers Unpublish with the count, and says Published", () => {
+    const menu = yourLookMenu("mist", "night", [night, mist], tunedPhone, { publishing: true });
+    assert.equal(menu?.stateText, "Published");
+    assert.equal(menu?.badge, true);
+    const unpublish = menu?.entries.find((e) => e.action === "unpublish");
+    assert.equal(unpublish?.label, "Unpublish");
+    assert.equal(unpublish?.detail, "1 of 20 published");
+  });
+
+  test("a build without a Wave account offers no Publish", () => {
+    const menu = yourLookMenu("night", null, [night], glassChanged, { publishing: false });
+    assert.deepEqual(actions(menu), ["apply", "update", "rename", "delete"]);
+    assert.equal(menu?.stateText, null);
+  });
+
+  test("in Portuguese", () => {
+    const menu = yourLookMenu("mist", "mist", [mist], glassChanged, { publishing: true }, pt);
+    assert.deepEqual(
+      menu?.entries.map((e) => [e.label, e.detail]),
+      [
+        ["Aplicar", null],
+        ["Atualizar com a aparência atual", null],
+        ["Renomear", null],
+        ["Despublicar", "1 de 20 publicados"],
+        ["Apagar", null],
+      ],
+    );
+    assert.equal(menu?.stateText, "Alterado");
+  });
+
+  test("a Look that isn't yours has none", () => {
+    assert.equal(yourLookMenu("gone", null, [night], tunedPhone, { publishing: true }), null);
+  });
+});
+
+describe("a community Look's menu", () => {
+  test("offers Apply and Save to My Looks, under its name and author", () => {
+    const menu = communityLookMenu("Peach", "Rafa");
+    assert.equal(menu.name, "Peach");
+    assert.equal(menu.byline, "by Rafa");
+    assert.deepEqual(
+      menu.entries.map((e) => [e.action, e.label]),
+      [
+        ["apply", "Apply"],
+        ["saveCopy", "Save to My Looks"],
+      ],
+    );
+    const pt_ = communityLookMenu("Pêssego", "Rafa", pt);
+    assert.equal(pt_.byline, "de Rafa");
+    assert.equal(pt_.entries[1]?.label, "Salvar nos meus visuais");
+    assert.equal(communityLookMenu("Peach", null).byline, null);
+  });
+
+  test("Save to My Looks keeps an unpublished copy under its name, with an id of its own", () => {
+    const row = communityLookRow({
+      id: "g1",
+      name: "Peach",
+      snapshot: writeLookSnapshot(lookSnapshot(tunedPhone)),
+      author: { name: "Rafa", photoUrl: null },
+    });
+    const copy = lookCopy(row, "mine-1", 99);
+    assert.deepEqual(copy, {
+      id: "mine-1",
+      name: "Peach",
+      snapshot: row.snapshot,
+      published: false,
+      updatedAt: 99,
+    });
+  });
+});
+
+describe("renaming and deleting a Look", () => {
+  const rows: LookRow[] = ["a", "b", "c"].map((id, i) => ({
+    id,
+    name: id.toUpperCase(),
+    snapshot: writeLookSnapshot(lookSnapshot(tunedPhone)),
+    published: i === 1,
+    updatedAt: i,
+  }));
+
+  test("renaming changes only its name and stamps it", () => {
+    const after = renamedLooks(rows, "b", "Bee", 50);
+    assert.deepEqual(after[1], { ...rows[1], name: "Bee", updatedAt: 50 });
+    assert.equal(after[0], rows[0]);
+    assert.equal(after[2], rows[2]);
+  });
+
+  test("Undo after Delete puts the row back where it was, published included", () => {
+    const deleted = rows.filter((row) => row.id !== "b");
+    assert.deepEqual(restoredLooks(deleted, rows[1]!, 1), rows);
+    // Past the end, at the end; already back, unchanged.
+    assert.deepEqual(restoredLooks(deleted, rows[1]!, 9).at(-1), rows[1]);
+    assert.equal(restoredLooks(rows, rows[1]!, 1), rows);
+  });
+});
+
+describe("a Look's author as the gallery shows it", () => {
+  test("the Publish card draws the account as the gallery will: its name and photo, never its email", () => {
+    const named = { email: "ana@example.com", name: "Ana", photoUrl: "https://photo/ana" };
+    assert.deepEqual(lookAuthor(named), { name: "Ana", photoUrl: "https://photo/ana" });
+    assert.equal(lookAuthorLine(lookAuthor(named)), "Ana");
+  });
+
+  test("a nameless account shows no name, as a nameless author's card in Community Looks does", () => {
+    const nameless = { email: "ana@example.com", name: null, photoUrl: null };
+    assert.deepEqual(lookAuthor(nameless), { name: null, photoUrl: null });
+    assert.equal(lookAuthorLine(lookAuthor(nameless)), "");
+    assert.equal(lookAuthorLine({ name: null, photoUrl: "https://photo/x" }), "");
   });
 });

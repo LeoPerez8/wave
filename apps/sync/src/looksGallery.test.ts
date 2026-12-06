@@ -185,6 +185,97 @@ describe("GET /v1/looks, the community gallery", () => {
   });
 });
 
+/** `GET /v1/looks` with [session], as a signed-in phone asks. */
+const galleryAs = async (service: Harness, session: string, query = ""): Promise<Listed> => {
+  const response = await service.request("GET", `/v1/looks${query}`, { session });
+  assert.equal(response.status, 200);
+  return (await response.json()) as Listed;
+};
+
+describe("GET /v1/looks with a session", () => {
+  test("leaves out the session account's Looks; without a session they are listed", async () => {
+    const service = await harness();
+    const ana = await service.signIn(ANA);
+    const bo = await service.signIn(BO);
+    await push(service, ana, { looks: [look("night", 10), look("dawn", 30)] });
+    await push(service, bo, { looks: [look("sea", 20)] });
+
+    for (const query of ["", "?sort=popular", "?sort=new"]) {
+      assert.deepEqual(
+        (await galleryAs(service, ana, query)).looks.map((each) => each.name),
+        ["Look sea"],
+        query,
+      );
+      assert.deepEqual(
+        (await galleryAs(service, bo, query)).looks.map((each) => each.name).toSorted(),
+        ["Look dawn", "Look night"],
+        query,
+      );
+    }
+    assert.deepEqual((await gallery(service, "")).looks.map((each) => each.name).toSorted(), [
+      "Look dawn",
+      "Look night",
+      "Look sea",
+    ]);
+  });
+
+  test("pages stay full: the account's own Looks don't take a place on any page", async () => {
+    const service = await harness({ limits: { maxPublishedLooks: 40 } });
+    const ana = await service.signIn(ANA);
+    const bo = await service.signIn(BO);
+    // Ana's are the newest, so without the filter they would fill the first page.
+    await push(service, bo, {
+      looks: Array.from({ length: 30 }, (_, i) => look(`b${i}`, 100 + i)),
+    });
+    await push(service, ana, {
+      looks: Array.from({ length: 30 }, (_, i) => look(`a${i}`, 500 + i)),
+    });
+    for (const sort of ["popular", "new"]) {
+      const first = await galleryAs(service, ana, `?sort=${sort}`);
+      assert.equal(first.looks.length, 24, sort);
+      assert.ok(
+        first.looks.every((each) => each.name.startsWith("Look b")),
+        sort,
+      );
+      assert.notEqual(first.next, null, sort);
+      const second = await galleryAs(service, ana, `?sort=${sort}&cursor=${first.next}`);
+      assert.equal(second.looks.length, 6, sort);
+      assert.ok(
+        second.looks.every((each) => each.name.startsWith("Look b")),
+        sort,
+      );
+      assert.equal(second.next, null, sort);
+      assert.equal(new Set([...first.looks, ...second.looks].map((each) => each.id)).size, 30);
+    }
+  });
+
+  test("an answer for a session is private, one with none stays public", async () => {
+    const service = await harness();
+    const ana = await service.signIn(ANA);
+    const signedIn = await service.request("GET", "/v1/looks", { session: ana });
+    assert.equal(signedIn.headers.get("cache-control"), "private, no-store");
+    const signedOut = await service.request("GET", "/v1/looks");
+    assert.equal(signedOut.headers.get("cache-control"), "public, max-age=60");
+  });
+
+  test("the public answer varies by Authorization, so a cache never hands it to a session", async () => {
+    const service = await harness();
+    const ana = await service.signIn(ANA);
+    const signedOut = await service.request("GET", "/v1/looks");
+    assert.equal(signedOut.headers.get("vary"), "authorization");
+    const signedIn = await service.request("GET", "/v1/looks", { session: ana });
+    assert.equal(signedIn.headers.get("vary"), "authorization");
+  });
+
+  test("a session that isn't one is refused, not listed as signed out", async () => {
+    const service = await harness();
+    const response = await service.request("GET", "/v1/looks", {
+      headers: { authorization: `Bearer ${"x".repeat(43)}` },
+    });
+    assert.equal(response.status, 401);
+  });
+});
+
 /** `POST /v1/looks/apply` for the gallery Look [id]: by [session]'s account, or by [applier] signed out. */
 const apply = (
   service: Harness,

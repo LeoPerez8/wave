@@ -1074,15 +1074,22 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
   });
 
   /**
-   * The community gallery's page: no session, so it is held only by the address's rate, like
-   * every request, and a page's fixed size.
+   * The community gallery's page: held by the address's rate, like every request, and a page's
+   * fixed size. A session is optional: with one, the page leaves out that account's own Looks
+   * (they show in its Your Looks), and the answer is private to it. Both vary by Authorization,
+   * so a shared cache never serves the public page to a request with a session.
    */
-  const lookGallery: Route = async ({ url }) => {
+  const lookGallery: Route = async (context) => {
+    const { url } = context;
     const sort = gallerySort(url.searchParams.get("sort"));
     const offset = galleryOffset(url.searchParams.get("cursor"));
     if (sort === null || offset === null) throw failure(400, "bad_request");
-    return json(await listGallery(db, sort, offset), 200, {
-      "cache-control": "public, max-age=60",
+    const session = context.request.headers.has("authorization")
+      ? await authenticate(context)
+      : null;
+    return json(await listGallery(db, sort, offset, session?.accountId ?? null), 200, {
+      "cache-control": session === null ? "public, max-age=60" : "private, no-store",
+      vary: "authorization",
     });
   };
 

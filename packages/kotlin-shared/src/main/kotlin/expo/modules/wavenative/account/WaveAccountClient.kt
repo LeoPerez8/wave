@@ -139,15 +139,16 @@ class WaveAccountClient(
    * Core's `geniusProxy.ts`), or one of a show check's Ticketmaster requests
    * (`GET /v1/ticketmaster/…`, Core's `ticketmasterProxy.ts`), one of the collaborative
    * playlists' requests (Core's `isCollaborationRequest`, the same patterns as [COLLABORATION]),
-   * the update pass (a bodyless `GET /v1/update-pass`), or an apply of a community Look
-   * (`POST /v1/looks/apply` with its body). The Soulseek account and sessions go between native
-   * code and the service.
+   * the update pass (a bodyless `GET /v1/update-pass`), a page of the community gallery (a
+   * bodyless `GET /v1/looks`, so the service leaves out the account's own Looks), or an apply of
+   * a community Look (`POST /v1/looks/apply` with its body). The Soulseek account and sessions
+   * go between native code and the service.
    */
   fun request(method: String, path: String, body: String?): WaveResponse {
     val allowed = (method == "POST" && path == "/v1/push") ||
       (method == "POST" && path == LOOK_APPLY_PATH && body != null) ||
       (method == "GET" && (
-        (path == UPDATE_PASS_PATH && body == null) ||
+        (body == null && (path == UPDATE_PASS_PATH || LOOK_GALLERY.matches(path))) ||
           PULL.matches(path) || (GENIUS + TICKETMASTER).any { it.matches(path) }
       )) ||
       COLLABORATION.any { (allowedMethod, pattern) -> allowedMethod == method && pattern.matches(path) }
@@ -233,6 +234,8 @@ class WaveAccountClient(
     const val LOOK_APPLY_PATH = "/v1/looks/apply"
     val ID_TOKEN_REFUSALS = setOf("invalid_id_token", "id_token_required")
     val PULL = Regex("""^/v1/pull(\?since=[0-9A-Za-z_-]*)?$""")
+    /** Core's `lookGalleryPath`: a sort, a cursor (an offset), both or neither. */
+    val LOOK_GALLERY = Regex("""^/v1/looks(\?sort=(popular|new)(&cursor=[0-9]{1,6})?|\?cursor=[0-9]{1,6})?$""")
     /** Core's `geniusSearchPath` (its text as `encodeURIComponent` writes it), `geniusSongPath` and `geniusReferentsPath`. */
     val GENIUS = listOf(
       Regex("""^/v1/genius/search\?q=[A-Za-z0-9%._~!*'()-]{1,6000}$"""),

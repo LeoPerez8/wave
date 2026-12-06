@@ -14,11 +14,14 @@ import { SettingsRow } from "./SettingsRow";
  */
 export function SettingsSwitch({
   label,
+  line,
   value,
   onValueChange,
   disabled = false,
 }: {
   label: string;
+  /** Under the label, in the secondary tone; screen readers hear it as the switch's hint. */
+  line?: string;
   value: boolean;
   onValueChange: (value: boolean) => void;
   disabled?: boolean;
@@ -33,6 +36,7 @@ export function SettingsSwitch({
     <Press
       accessibilityRole="switch"
       accessibilityLabel={label}
+      accessibilityHint={line}
       accessibilityState={{ checked: value, disabled }}
       disabled={disabled}
       onPress={() => onValueChange(!value)}
@@ -40,6 +44,8 @@ export function SettingsSwitch({
     >
       <SettingsRow
         label={label}
+        line={line}
+        lineHidden
         gap={CELL * 2}
         trailing={
           <Switch

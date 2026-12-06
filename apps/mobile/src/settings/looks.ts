@@ -1,7 +1,10 @@
 import {
   checkedLook,
   communityLookId,
+  lookChangedNotice,
   lookIconSwitch,
+  lookCopy,
+  lookPreviewStep,
   lookPublishOffer,
   lookSaveOffer,
   publishedLooks,
@@ -11,14 +14,27 @@ import {
   readLookRows,
   readLookSnapshot,
   readThemeChoice,
+  renamedLooks,
+  restoredLooks,
+  suggestedLookName,
   updatedLook,
   writeLookRows,
   writeLookSnapshot,
+  type LookChangedNotice,
+  type LookPreview,
+  type LookPreviewEvent,
+  type LookPreviewOrigin,
   type LookPublishOffer,
+  type LauncherIconSwitch,
   type LookRow,
   type LookSaveOffer,
+  type LookSnapshot,
   type StoredAppearance,
   type SyncLook,
+  type YourLookMenu,
+  type YourLooksRow,
+  yourLookMenu,
+  yourLooksRow,
 } from "@wave/core";
 import type { SyncLooks } from "@wave/client/sync/syncCycle";
 import { useSyncExternalStore } from "react";
@@ -27,6 +43,7 @@ import { currentLocalisation } from "@/localisation/localisation";
 import { showToast } from "@/overlay/toast";
 import {
   applySyncedSetting,
+  onBeforeSyncedSettingChange,
   persistedSetting,
   previewSyncedSetting,
   stampSyncedSetting,
@@ -35,7 +52,7 @@ import {
 
 // Each setting a Look holds registers itself on import; applying a Look writes through them.
 import { useAppearance } from "./appearance";
-import { useGlassSettings } from "./glass";
+import { retakeAppliedGlass, useGlassSettings } from "./glass";
 import { usePageGradient } from "./pageGradient";
 import { getLauncherIcon, LAUNCHER, setLauncherIcon, showLauncherIcon } from "./launcherIcon";
 import { LOOKS_KEY, lookChanged } from "./lookChanges";
@@ -119,7 +136,6 @@ export const syncedLooks: SyncLooks = {
     const kept = new Map(rows.get().map((look) => [look.id, look]));
     for (const row of pulled) {
       if (row.deleted) {
-        if (preview.get()?.id === row.id) cancelLookPreview();
         kept.delete(row.id);
       } else {
         const { id, name, snapshot, published, updatedAt } = row;
@@ -132,10 +148,6 @@ export const syncedLooks: SyncLooks = {
     } finally {
       fromAccount = false;
     }
-    // A Look being previewed that the account changed shows as it is now.
-    const shown = preview.get();
-    const now = shown === null ? undefined : kept.get(shown.id);
-    if (now !== undefined && now !== shown) previewLook(now);
   },
   publishRefused: (ids) => {
     let after = rows.get();
@@ -147,7 +159,7 @@ export const syncedLooks: SyncLooks = {
 };
 
 /** The saved Looks, in the order saved; re-renders when one is saved or deleted. */
-export const useLooks = rows.useValue;
+const useLooks = rows.useValue;
 
 /** The id of the Look last applied or saved on this phone, which the check and Update follow. */
 const applied = persistedSetting<string | null>({
@@ -191,8 +203,8 @@ export const saveOffer = (): LookSaveOffer =>
 const checkedLookId = (): string | null =>
   checkedLook(applied.get(), checkable(), currentAppearance());
 
-/** The Look carrying the check; re-renders when a Look or any Appearance option changes. */
-export const useCheckedLookId = (): string | null => {
+/** Re-renders when a Look, the applied one or any Appearance option changes. */
+const useLookStates = (): void => {
   useLooks();
   applied.useValue();
   appliedCommunity.useValue();
@@ -200,27 +212,86 @@ export const useCheckedLookId = (): string | null => {
   useThemeState();
   usePageGradient();
   useGlassSettings();
+};
+
+/** The Look carrying the check; re-renders when a Look or any Appearance option changes. */
+export const useCheckedLookId = (): string | null => {
+  useLookStates();
   return checkedLookId();
 };
 
-/** Whether the note that a published Look shows the account's Google name and photo was shown. */
-const noticeSeen = persistedSetting<boolean>({
-  key: "looks.publishNoticeSeen",
-  read: (stored) => stored === "seen",
-  write: (shown) => (shown ? "seen" : null),
-});
+/**
+ * Your Looks as the row shows them (Core's `yourLooksRow`): each card's state line and badge,
+ * whether the Current card leads, and the kept Appearance's snapshot it draws; re-renders when a Look or any Appearance option changes.
+ */
+export const useYourLooksRow = (): YourLooksRow & { readonly snapshot: string } => {
+  // The stores are read outside React, so the React Compiler would keep the first answer.
+  "use no memo";
+  useLookStates();
+  const current = currentAppearance();
+  return {
+    ...yourLooksRow(applied.get(), rows.get(), current),
+    // The Current card's mini screen: the Appearance as it is kept now.
+    snapshot: writeLookSnapshot(lookSnapshot(current)),
+  };
+};
 
-/** What Publish does for the Look [id] now (Core's `lookPublishOffer`). */
-export const publishOffer = (id: string, signedIn: boolean): LookPublishOffer =>
-  lookPublishOffer(
+/**
+ * The notice under Your Looks while this phone's applied Look of yours is Changed (Core's
+ * `lookChangedNotice`), or null; re-renders when a Look or any Appearance option changes.
+ */
+export const useLookChangedNotice = (): LookChangedNotice | null => {
+  // The stores are read outside React, so the React Compiler would keep the first answer.
+  "use no memo";
+  useLookStates();
+  return lookChangedNotice(
+    applied.get(),
     rows.get(),
+    currentAppearance(),
+    currentLocalisation().strings,
+  );
+};
+
+/** The snapshot JSON of the Appearance as it is kept now, which the Save sheet draws. */
+export const currentSnapshot = (): string => writeLookSnapshot(lookSnapshot(currentAppearance()));
+
+/** The name the Save sheet suggests now (Core's `suggestedLookName`). */
+export const suggestedName = (): string =>
+  suggestedLookName(rows.get(), currentLocalisation().strings);
+
+// The Publish sheet shows every time since #1838: the note an older Wave remembered goes.
+const noticeSeen = persistedSetting<string | null>({
+  key: "looks.publishNoticeSeen",
+  read: (stored) => stored,
+  write: (stored) => stored,
+});
+if (noticeSeen.get() !== null) noticeSeen.set(null);
+
+/** What Publish does for the Look [id] now (Core's `lookPublishOffer`): Unpublish, sign-in, or the Publish sheet. */
+export const publishOffer = (id: string, signedIn: boolean): LookPublishOffer =>
+  lookPublishOffer(rows.get(), id, { signedIn }, currentLocalisation().strings);
+
+/**
+ * Your Look [id]'s menu as it stands now (Core's `yourLookMenu`): [publishing] on a build with a
+ * Wave account. Null when it isn't one of yours (a community Look, or one deleted meanwhile).
+ */
+export const lookMenu = (id: string, publishing: boolean): YourLookMenu | null =>
+  yourLookMenu(
     id,
-    { signedIn, noticeSeen: noticeSeen.get() },
+    applied.get(),
+    rows.get(),
+    currentAppearance(),
+    { publishing },
     currentLocalisation().strings,
   );
 
-/** The note before the first publish was shown and accepted: it doesn't show again. */
-export const publishNoticeSeen = (): void => noticeSeen.set(true);
+/** [lookMenu], re-rendered when a Look or any Appearance option changes. */
+export const useLookMenu = (id: string, publishing: boolean): YourLookMenu | null => {
+  // The stores are read outside React, so the React Compiler would keep the first answer.
+  "use no memo";
+  useLookStates();
+  return lookMenu(id, publishing);
+};
 
 /** Publishes or unpublishes the saved Look [id]; the Wave account hears of it as of any change. */
 export const setLookPublished = (id: string, published: boolean): void =>
@@ -253,24 +324,54 @@ export const updateLook = (id: string): void => {
   );
 };
 
-/** Deletes a saved Look; one being previewed is cancelled first. */
-export const deleteLook = (id: string): void => {
-  if (preview.get()?.id === id) cancelLookPreview();
-  rows.set(rows.get().filter((look) => look.id !== id));
-  if (applied.get() === id) applied.set(null);
+/** Renames the saved Look [id] (checked by Core's `checkLookName`), stamped so it syncs. */
+export const renameLook = (id: string, name: string): void =>
+  rows.set(renamedLooks(rows.get(), id, name, Date.now()));
+
+/** A deleted Look as it was, where it was, and whether it was the applied one: what Undo restores. */
+export interface DeletedLook {
+  readonly look: LookRow;
+  readonly index: number;
+  readonly wasApplied: boolean;
+}
+
+/** Deletes a saved Look; one being previewed is cancelled first. Gives what Undo needs, or null. */
+export const deleteLook = (id: string): DeletedLook | null => {
+  const index = rows.get().findIndex((look) => look.id === id);
+  const look = rows.get()[index];
+  if (look === undefined) return null;
+  rows.set(rows.get().filter((each) => each.id !== id));
+  const wasApplied = applied.get() === id;
+  if (wasApplied) applied.set(null);
+  return { look, index, wasApplied };
+};
+
+/** Undo after Delete: the Look comes back as it was, published included, and applied if it was. */
+export const restoreLook = ({ look, index, wasApplied }: DeletedLook): void => {
+  rows.set(restoredLooks(rows.get(), look, index));
+  if (wasApplied && applied.get() === null) applied.set(look.id);
+};
+
+/** Save to My Looks: an unpublished copy of [look] (a community Look) among yours, last. */
+export const saveLookCopy = (look: LookRow): LookRow => {
+  const copy = lookCopy(look, newId(), Date.now());
+  rows.set([...rows.get(), copy]);
+  return copy;
 };
 
 /**
- * The Look shown across the app before Apply or Cancel. It lives only here and
- * in each setting's preview (`previewSyncedSetting`): nothing is stored or
- * synced, so Wave killed during one opens in the kept Appearance.
+ * The Look shown across the app before Apply or Cancel (#1839), with its author and where it
+ * was picked. It lives only here and in each setting's preview (`previewSyncedSetting`):
+ * nothing is stored or synced, so Wave killed during one opens in the kept Appearance. Core's
+ * `lookPreviewStep` decides what starts, swaps and ends it.
  */
 const preview = (() => {
-  let current: LookRow | null = null;
+  let current: LookPreview | null = null;
   const listeners = new Set<() => void>();
   return {
     get: () => current,
-    set: (next: LookRow | null) => {
+    set: (next: LookPreview | null) => {
+      if (next === current) return;
       current = next;
       for (const listener of listeners) listener();
     },
@@ -281,31 +382,97 @@ const preview = (() => {
   };
 })();
 
+const announceListeners = new Set<(text: string) => void>();
+
+/** Calls [listener] with what TalkBack says as a preview starts or swaps. Gives the unsubscribe. */
+export const onLookPreviewAnnounced = (listener: (text: string) => void): (() => void) => {
+  announceListeners.add(listener);
+  return () => announceListeners.delete(listener);
+};
+
 /** Shows [stored]'s options over the kept ones; an option it leaves out shows the kept one. */
 const show = (stored: Partial<StoredAppearance> | null): void => {
   for (const field of FIELDS) previewSyncedSetting(KEYS[field], stored?.[field]);
+  // The app's glass changes at once, even while Appearance holds it.
+  retakeAppliedGlass();
 };
+
+/**
+ * Moves the preview on by Core's rules; gives the Look whose options to keep now, if any.
+ * [quiet]: an internal start (Apply from a menu) that TalkBack doesn't hear as a preview.
+ */
+const step = (event: LookPreviewEvent, quiet = false): LookRow | null => {
+  const next = lookPreviewStep(preview.get(), event, currentLocalisation().strings);
+  preview.set(next.preview);
+  if (next.show !== undefined && next.keep === null) {
+    show(next.show === null ? null : lookStoredSettings(readLookSnapshot(next.show.snapshot)));
+  }
+  if (next.announce !== null && !quiet) {
+    for (const listener of announceListeners) listener(next.announce);
+  }
+  return next.keep;
+};
+
+// Your Looks changing (here or by the account) ends a preview of one deleted, and shows one
+// changed as it is now.
+rows.subscribe(() => {
+  if (preview.get() !== null) step({ kind: "looksChanged", rows: rows.get() });
+});
+
+// An Appearance option changed during a preview keeps the Look first (its icon waits for
+// Apply), so the change lands on it: one of yours then reads Changed.
+const LOOK_KEYS: ReadonlySet<string> = new Set<string>(Object.values(KEYS));
+onBeforeSyncedSettingChange((key) => {
+  if (preview.get() === null || !LOOK_KEYS.has(key)) return;
+  const kept = step({ kind: "optionChanged" });
+  if (kept === null) return;
+  keep(lookStoredSettings(readLookSnapshot(kept.snapshot)));
+  show(null);
+  remember(kept);
+});
+
+/** Remembers [look] as the one applied here: the check, Update and the Changed notice follow it. */
+const remember = (look: LookRow): void => {
+  appliedCommunity.set(communityLookId(look.id) === null ? null : look);
+  applied.set(look.id);
+};
+
+/** The Look being previewed now, or null. */
+// fallow-ignore-next-line unused-export
+export const previewedLook = (): LookRow | null => preview.get()?.look ?? null;
+
+/** The preview now (the Look, its author, where it started), or null. */
+export const currentLookPreview = (): LookPreview | null => preview.get();
 
 /** The Look being previewed, or null; re-renders when that changes. */
 export const usePreviewedLook = (): LookRow | null =>
+  useSyncExternalStore(preview.subscribe, previewedLook);
+
+/** The preview (the Look, its author, where it started), or null; re-renders when that changes. */
+export const useLookPreview = (): LookPreview | null =>
   useSyncExternalStore(preview.subscribe, preview.get);
 
 /**
- * Shows [look] across the app without keeping it: its options show, but
- * nothing is stored, the Wave account isn't told and the launcher icon waits
- * for Apply. Tapping another Look while one is previewed swaps it; an option
- * the new one doesn't hold shows the kept one.
+ * Shows [look] across the app without keeping it: its options show, but nothing is stored, the
+ * Wave account isn't told and the launcher icon waits for Apply. [author] names a community
+ * Look's; [origin] is where a tap on the preview bar returns (by default where the preview
+ * already started, else Appearance). Tapping another Look while one is previewed swaps it; an
+ * option the new one doesn't hold shows the kept one. Leaving the screen doesn't end it.
  */
-export const previewLook = (look: LookRow): void => {
-  preview.set(look);
-  show(lookStoredSettings(readLookSnapshot(look.snapshot)));
+export const previewLook = (
+  look: LookRow,
+  { author = null, origin }: { author?: string | null; origin?: LookPreviewOrigin } = {},
+): void => {
+  step(
+    origin === undefined
+      ? { kind: "start", look, author }
+      : { kind: "start", look, author, origin },
+  );
 };
 
 /** Shows the kept Appearance again, with any change the Wave account made meanwhile. */
 export const cancelLookPreview = (): void => {
-  if (preview.get() === null) return;
-  preview.set(null);
-  show(null);
+  step({ kind: "cancel" });
 };
 
 /**
@@ -316,24 +483,76 @@ export const cancelLookPreview = (): void => {
 export const applyLook = async (confirm: Confirm): Promise<void> => {
   const shown = preview.get();
   if (shown === null) return;
-  const snapshot = readLookSnapshot(shown.snapshot);
+  const snapshot = readLookSnapshot(shown.look.snapshot);
+  const answer = await askIcon(snapshot, confirm);
+  if (answer === null || preview.get() !== shown) return;
+  if (step({ kind: "apply", id: shown.look.id }) === null) return;
+  keepSnapshot(snapshot, answer);
+  show(null);
+  remember(shown.look);
+  const community = communityLookId(shown.look.id);
+  if (community !== null) for (const listener of communityAppliedListeners) listener(community);
+};
+
+/**
+ * Apply from a Look's menu: keeps [look] at once, through the launcher icon prompt when its icon
+ * differs. While the prompt asks, the bar shows [look] with [author] (a community Look's). TalkBack
+ * hears the Apply, not a preview. Dismissing the prompt shows again the preview that was showing
+ * before, if any, and else the kept Appearance.
+ */
+export const applyLookFromMenu = async (
+  look: LookRow,
+  author: string | null,
+  confirm: Confirm,
+): Promise<void> => {
+  const before = preview.get();
+  if (before?.look.id !== look.id) step({ kind: "start", look, author }, true);
+  await applyLook(confirm);
+  if (preview.get()?.look.id !== look.id) return;
+  // Dismissed: the preview showing before the menu shows again, or none.
+  if (before === null) cancelLookPreview();
+  else if (before.look.id !== look.id) {
+    step({ kind: "start", look: before.look, author: before.author, origin: before.origin }, true);
+  }
+};
+
+/**
+ * Undo Changes on the Changed notice: applies the saved Look [id]'s options again, through the
+ * launcher icon prompt when its icon differs from this phone's (dismissing it changes nothing).
+ * Gives whether it applied.
+ */
+export const undoLookChanges = async (id: string, confirm: Confirm): Promise<boolean> => {
+  cancelLookPreview();
+  const look = rows.get().find((each) => each.id === id);
+  if (look === undefined) return false;
+  const snapshot = readLookSnapshot(look.snapshot);
+  const answer = await askIcon(snapshot, confirm);
+  if (answer === null) return false;
+  keepSnapshot(snapshot, answer);
+  applied.set(id);
+  return true;
+};
+
+/** The icon switch applying [snapshot] asks about, if any, and the answer; null once dismissed. */
+type IconAnswer = { readonly change: LauncherIconSwitch | null; readonly switchIcon: boolean };
+
+const askIcon = async (snapshot: LookSnapshot, confirm: Confirm): Promise<IconAnswer | null> => {
   const change = lookIconSwitch(
     getLauncherIcon(readThemeChoice(syncedSettingValue(KEYS.theme))),
     snapshot,
     LAUNCHER,
     currentLocalisation().strings,
   );
-  const answer = change === null ? "alternative" : await confirm(change.warning);
-  if (answer === "dismiss" || preview.get() !== shown) return;
-  preview.set(null);
-  if (change !== null && answer === "action") {
+  if (change === null) return { change, switchIcon: false };
+  const answer = await confirm(change.warning);
+  return answer === "dismiss" ? null : { change, switchIcon: answer === "action" };
+};
+
+/** Keeps [snapshot]'s options, switching the launcher icon too when [answer] says so. */
+const keepSnapshot = (snapshot: LookSnapshot, { change, switchIcon }: IconAnswer): void => {
+  if (change !== null && switchIcon) {
     setLauncherIcon(change.icon);
     showLauncherIcon(change.icon);
   }
   keep(lookStoredSettings(snapshot));
-  show(null);
-  const community = communityLookId(shown.id);
-  appliedCommunity.set(community === null ? null : shown);
-  applied.set(shown.id);
-  if (community !== null) for (const listener of communityAppliedListeners) listener(community);
 };

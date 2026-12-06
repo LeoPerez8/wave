@@ -1,4 +1,17 @@
-import { SETTINGS_PAGES, canvasDevice, lyricCardColours } from "@wave/core";
+import {
+  DEFAULT_THEME_CHOICE,
+  SETTINGS_PAGES,
+  canvasDevice,
+  chooseCustomInk,
+  communityLookRow,
+  lookSnapshot,
+  lyricCardColours,
+  writeGlassSettings,
+  writeLookSnapshot,
+  type GlassSettings,
+  type LookRow,
+  type PageGradientMode,
+} from "@wave/core";
 import { getCanvasParams } from "./params";
 import type { CanvasScenario, UntargetedScenario } from "./scenarios";
 import { waitForControl } from "./waitFor";
@@ -34,6 +47,161 @@ const press = async (label: string): Promise<void> => {
 const nowPlaying = async (): Promise<void> => {
   const { openNowPlaying } = await import("@/nowPlaying/sheet");
   openNowPlaying();
+};
+
+/** A seeded Look of yours: its primary, Colour at the Top and glass; it leaves the mode as it is. */
+const seededLook = (
+  id: string,
+  name: string,
+  published: boolean,
+  primary: string,
+  pageGradient: PageGradientMode,
+  glass: GlassSettings,
+): LookRow => {
+  const { appearance: _mode, ...snapshot } = lookSnapshot({
+    appearance: null,
+    theme: JSON.stringify(chooseCustomInk(DEFAULT_THEME_CHOICE, "primary", primary)),
+    pageGradient,
+    glass: writeGlassSettings(glass),
+    icon: null,
+  });
+  return { id, name, snapshot: writeLookSnapshot(snapshot), published, updatedAt: 0 };
+};
+
+/**
+ * Appearance with Your Looks seeded (#1836): Night, Mist (published) and Amber. `applied` applies
+ * Night; `changed` then moves Colour at the Top off it, so the Changed notice shows (#1837);
+ * `publishedChanged` applies Mist and moves its Blur; `current` applies none, so the Appearance
+ * matches no Look and the Current card leads.
+ */
+const looksRows =
+  (state: "applied" | "changed" | "publishedChanged" | "current") => async (): Promise<void> => {
+    const { applyLook, previewLook, syncedLooks } = await import("@/settings/looks");
+    const looks = [
+      seededLook("canvas-night", "Night", false, "#9b70e8", "primary", {
+        blur: 24,
+        refraction: 12,
+        tint: 61,
+        rim: 100,
+      }),
+      seededLook("canvas-mist", "Mist", true, "#2a7f86", "off", {
+        blur: 8,
+        refraction: 12,
+        tint: 86,
+        rim: 0,
+      }),
+      seededLook("canvas-amber", "Amber", false, "#d9822b", "primary", {
+        blur: 48,
+        refraction: 12,
+        tint: 50,
+        rim: 200,
+      }),
+    ];
+    syncedLooks.apply(
+      looks.map((look) => ({ ...look, deleted: false as const, changedAt: 0, phoneId: "canvas" })),
+    );
+    if (state === "current") return;
+    previewLook(looks[state === "publishedChanged" ? 1 : 0]!);
+    await applyLook(async () => "alternative");
+    if (state === "changed") {
+      const { setPageGradient } = await import("@/settings/pageGradient");
+      setPageGradient("off");
+    }
+    if (state === "publishedChanged") {
+      const { setGlassSetting } = await import("@/settings/glass");
+      setGlassSetting("blur", 32);
+    }
+  };
+
+/** The Save sheet (#1837) over the seeded Looks, with Publish Too offered or not. */
+const lookSaveSheet = (publishToo: boolean) => async (): Promise<void> => {
+  await looksRows("current")();
+  const { currentSnapshot, suggestedName } = await import("@/settings/looks");
+  const { askLookName } = await import("@/settings/LookNameSheet");
+  const { currentLocalisation } = await import("@/localisation/localisation");
+  void askLookName({
+    heading: currentLocalisation().strings.looks.saveTitle,
+    name: suggestedName(),
+    snapshot: currentSnapshot(),
+    publishToo,
+  });
+};
+
+/** Your Look's menu (#1838) over the seeded Looks: Night (applied) or Mist (published). */
+const yourLookMenu = (id: "canvas-night" | "canvas-mist") => async (): Promise<void> => {
+  await looksRows("applied")();
+  const { lookMenu } = await import("@/settings/looks");
+  const { openLookMenu } = await import("@/settings/LookMenu");
+  openLookMenu(lookMenu(id, true)!.look, { publishing: true });
+};
+
+/** A community Look's menu (#1838): Peach, by Rafa. */
+const communityMenu = async (): Promise<void> => {
+  await looksRows("applied")();
+  const { openLookMenu } = await import("@/settings/LookMenu");
+  openLookMenu(canvasPeach(), { author: "Rafa" });
+};
+
+/** Peach by Rafa, the community Look the canvas menus and previews show. */
+const canvasPeach = (): LookRow => {
+  const peach = seededLook("canvas-peach", "Peach", false, "#c0583d", "primary", {
+    blur: 16,
+    refraction: 12,
+    tint: 86,
+    rim: 0,
+  });
+  return communityLookRow({
+    id: peach.id,
+    name: peach.name,
+    snapshot: peach.snapshot,
+    author: { name: "Rafa", photoUrl: null },
+  });
+};
+
+/**
+ * A Look previewed across the app (#1839), with the floating preview bar: Amber (one of yours,
+ * picked on Appearance) or Peach by Rafa (picked in Community Looks). [then] opens a screen.
+ */
+const lookPreview =
+  (which: "amber" | "peach", then: () => Promise<void> = async () => {}) =>
+  async (): Promise<void> => {
+    await looksRows("applied")();
+    const { lookMenu, previewLook } = await import("@/settings/looks");
+    if (which === "amber")
+      previewLook(lookMenu("canvas-amber", true)!.look, { origin: "appearance" });
+    else previewLook(canvasPeach(), { author: "Rafa", origin: "community" });
+    await then();
+  };
+
+/**
+ * The Publish sheet (#1838) for Amber, signed in as a made-up account: below the limit (Mist the
+ * one published), or at it (twenty more published Looks seeded), where Publish is off.
+ */
+const publishSheet = (atLimit: boolean) => async (): Promise<void> => {
+  await looksRows("applied")();
+  const { lookMenu, publishOffer, syncedLooks } = await import("@/settings/looks");
+  if (atLimit)
+    syncedLooks.apply(
+      Array.from({ length: 19 }, (_, i) => ({
+        ...seededLook(`canvas-published-${i}`, `Look ${i + 1}`, true, "#5b8def", "off", {
+          blur: 24,
+          refraction: 12,
+          tint: 61,
+          rim: 100,
+        }),
+        deleted: false as const,
+        changedAt: 0,
+        phoneId: "canvas",
+      })),
+    );
+  const { askPublish } = await import("@/settings/PublishSheet");
+  const offer = publishOffer("canvas-amber", true);
+  if (offer.kind !== "sheet") throw new Error(`Publish offered ${offer.kind}`);
+  void askPublish({
+    look: lookMenu("canvas-amber", true)!.look,
+    offer,
+    account: { email: "alex@example.com", name: "Alex", photoUrl: null },
+  });
 };
 
 export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
@@ -162,6 +330,148 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
         colours: lyricCardColours(null),
       });
     },
+  },
+  {
+    ...screen(
+      "looks-rows",
+      "/settings/appearance",
+      "Your Looks (Night applied, Mist published, Amber) and Community Looks, each mini screen with its glass.",
+    ),
+    open: looksRows("applied"),
+  },
+  {
+    ...screen(
+      "looks-rows-changed",
+      "/settings/appearance",
+      "Your Looks after an option of the applied Night changed: Night says Changed, and the Changed notice offers Save as New, Update Night and Undo Changes.",
+    ),
+    open: looksRows("changed"),
+  },
+  {
+    ...screen(
+      "looks-rows-current",
+      "/settings/appearance",
+      "Your Looks led by the Current card, as the Appearance matches none of them.",
+    ),
+    open: looksRows("current"),
+  },
+  {
+    ...screen(
+      "looks-notice-published",
+      "/settings/appearance",
+      "The Changed notice for the published Mist after its Blur moved, with the Community Looks footnote.",
+    ),
+    open: looksRows("publishedChanged"),
+  },
+  {
+    ...screen(
+      "looks-save-sheet",
+      "/settings/appearance",
+      "The Save sheet with Look 4 suggested and Publish Too offered (a build with a Wave account).",
+    ),
+    open: lookSaveSheet(true),
+  },
+  {
+    ...screen(
+      "looks-save-sheet-no-account",
+      "/settings/appearance",
+      "The Save sheet on a build without a Wave account: no Publish Too.",
+    ),
+    open: lookSaveSheet(false),
+  },
+  {
+    ...screen(
+      "looks-menu",
+      "/settings/appearance",
+      "Night's menu (applied, not published): Apply, Rename, Publish with 1 of 20 published, Delete.",
+    ),
+    open: yourLookMenu("canvas-night"),
+  },
+  {
+    ...screen(
+      "looks-menu-published",
+      "/settings/appearance",
+      "Mist's menu (published): Apply, Update with Current Appearance, Rename, Unpublish with the count, Delete.",
+    ),
+    open: yourLookMenu("canvas-mist"),
+  },
+  {
+    ...screen(
+      "looks-community-menu",
+      "/settings/appearance",
+      "A community Look's menu: Peach by Rafa, with Apply and Save to My Looks.",
+    ),
+    open: communityMenu,
+  },
+  {
+    ...screen(
+      "looks-publish-sheet",
+      "/settings/appearance",
+      "The Publish sheet for Amber: the card as others see it, the note, and 1 of 20 published.",
+    ),
+    open: publishSheet(false),
+  },
+  {
+    ...screen(
+      "looks-publish-sheet-limit",
+      "/settings/appearance",
+      "The Publish sheet at 20 published: the line says to unpublish one first and Publish is off.",
+    ),
+    open: publishSheet(true),
+  },
+  {
+    ...screen(
+      "looks-preview",
+      "/settings/appearance",
+      "Amber previewed: the page in Amber, and the floating preview bar with Preview, ×, Apply and •••; the page's last rows scroll clear of the bar.",
+    ),
+    open: lookPreview("amber"),
+  },
+  {
+    ...screen(
+      "looks-preview-community",
+      "/settings/community-looks",
+      "Peach by Rafa previewed from See All: the bar says Preview · by Rafa.",
+    ),
+    open: lookPreview("peach"),
+  },
+  {
+    ...screen(
+      "looks-preview-home",
+      "/",
+      "Amber previewed on Home: the bar floats above the mini player and tab bar, whose glass is Amber's.",
+    ),
+    open: lookPreview("amber"),
+  },
+  {
+    ...screen(
+      "looks-preview-album",
+      "/library/albums",
+      "Amber previewed on the album with the most songs, Colour at the Top in Amber's.",
+    ),
+    target: "album",
+    open: async (target) => {
+      await lookPreview("amber")();
+      const { openAlbum } = await import("@/library/routes");
+      openAlbum(target.id, target);
+    },
+  },
+  {
+    ...screen(
+      "looks-preview-now-playing",
+      "/",
+      "Amber previewed over Now Playing: the bar sits at the bottom, and the action row above it.",
+    ),
+    target: "playing-song",
+    open: lookPreview("amber", nowPlaying),
+  },
+  {
+    ...screen(
+      "looks-preview-dj",
+      "/dj",
+      "Amber previewed on DJ: the bar sits at the bottom, and DJ's bar above it.",
+    ),
+    open: lookPreview("amber"),
   },
   {
     ...screen(

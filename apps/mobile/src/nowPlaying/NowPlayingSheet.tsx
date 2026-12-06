@@ -32,6 +32,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CELL, grid } from "@/catalog/grid";
 import { BACKDROP } from "@/chrome/chrome";
+import { usePreviewBarRoom } from "@/chrome/previewBarRoom";
 import { IconButton } from "@/components/IconButton";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
@@ -104,7 +105,7 @@ import {
 } from "./playingSong";
 
 /** What fills the player's space above the controls. The Queue and Related are screens of their own. */
-export type NowPlayingView = "player" | "lyrics";
+type NowPlayingView = "player" | "lyrics";
 
 type Item = NonNullable<PlaybackState["item"]>;
 
@@ -235,6 +236,8 @@ export function NowPlayingSheet() {
   useRenderCost("NowPlayingSheet");
   usePlayheadSource();
   const insets = useSafeAreaInsets();
+  // The Look preview bar floats at the bottom: the action row sits above it.
+  const previewBarRoom = usePreviewBarRoom();
   const { height } = useWindowDimensions();
   const shown = useNowPlayingShown();
   const songSharing = useSongShareShown();
@@ -481,7 +484,7 @@ export function NowPlayingSheet() {
           accessibilityElementsHidden={screen === "related"}
           style={{
             paddingTop: insets.top,
-            paddingBottom: insets.bottom + CELL * 2,
+            paddingBottom: insets.bottom + CELL * 2 + previewBarRoom,
             paddingHorizontal: grid.margin,
           }}
         >
