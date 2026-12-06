@@ -1,4 +1,4 @@
-import { checkLookName } from "@wave/core";
+import { checkLookName, withOpacity } from "@wave/core";
 import { useState } from "react";
 import { TextInput, View } from "react-native";
 
@@ -89,7 +89,9 @@ export function LookNameSheet({
             accessibilityLabel={strings.looks.name}
             placeholder={strings.looks.name}
             placeholderTextColor={secondary}
-            selectionColor={accent}
+            // The name starts selected: a translucent primary keeps it readable behind the highlight.
+            selectionColor={withOpacity(accent, 0.35)}
+            selectionHandleColor={accent}
             cursorColor={accent}
             className={FIELD}
             style={{ height: grid.row, padding: 0 }}
