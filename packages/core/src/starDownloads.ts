@@ -2,22 +2,11 @@
  * Favoriting never downloads (docs/spec.md, "Favorites without a file"). What
  * stays from when a star meant downloaded: the update's clean-up of what stars
  * asked for before (`starOnlyDownloadsToCancel`), on the phone and the
- * desktop; `ytSongStarred`; and the Favorites download group.
+ * desktop; and `ytSongStarred`.
  */
 
-import type { DownloadOrigin } from "./downloadGroups.ts";
 import { readStoredSet } from "./storedJson.ts";
 import type { YtDownloadStatus } from "./ytDownloads.ts";
-
-/**
- * Where the downloads a star asked for wait in Settings › Downloads ›
- * Downloading: a group of their own, "Favorites".
- */
-export const FAVORITES_DOWNLOAD_ORIGIN: DownloadOrigin = {
-  kind: "favorites",
-  id: "favorites",
-  name: "Favorites",
-};
 
 /**
  * Where a Wave from before favoriting stopped downloading kept the downloads

@@ -2661,11 +2661,7 @@ export type {
   NonDLyricsState,
   SavedLyrics,
 } from "./onlineLyrics.ts";
-export {
-  FAVORITES_DOWNLOAD_ORIGIN,
-  STAR_ASKED_SETTING,
-  SYNCED_STARS_SETTING,
-} from "./starDownloads.ts";
+export { STAR_ASKED_SETTING, SYNCED_STARS_SETTING } from "./starDownloads.ts";
 export { pickWeighted, playsWeight } from "./weightedPick.ts";
 export { drawSeedSongs, SEED_SONG_DRAW } from "./seedSongDraw.ts";
 export type { SeedSong } from "./seedSongDraw.ts";

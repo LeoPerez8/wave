@@ -1,14 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import {
-  FAVORITES_DOWNLOAD_ORIGIN,
-  downloadingList,
-  starOnlyDownloadsToCancel,
-  ytSongStarred,
-  type YtDownloadJournalJob,
-  type YtDownloadStatus,
-} from "./index.ts";
+import { starOnlyDownloadsToCancel, ytSongStarred, type YtDownloadStatus } from "./index.ts";
 
 const waiting: YtDownloadStatus = { kind: "queued" };
 const transferring: YtDownloadStatus = {
@@ -20,30 +13,6 @@ const transferring: YtDownloadStatus = {
 const saving: YtDownloadStatus = { kind: "saving" };
 const failed: YtDownloadStatus = { kind: "failed", reason: "offline" };
 const done: YtDownloadStatus = { kind: "done", path: "/music/Daft Punk/Touch.m4a" };
-
-describe("FAVORITES_DOWNLOAD_ORIGIN", () => {
-  test("songs a star queued wait under Favorites in Downloading", () => {
-    const job = (id: string): YtDownloadJournalJob => ({
-      id,
-      song: {
-        videoId: id,
-        title: id,
-        artists: ["Daft Punk"],
-        album: null,
-        durationMs: null,
-        artworkUrl: null,
-        explicit: false,
-      },
-      phase: "queued",
-      origin: FAVORITES_DOWNLOAD_ORIGIN,
-    });
-    const { groups } = downloadingList([job("touch"), job("crush")]);
-    assert.deepEqual(
-      groups.map((group) => [group.name, group.line]),
-      [["Favorites", "2 songs left"]],
-    );
-  });
-});
 
 describe("ytSongStarred", () => {
   test("a YT Music song is starred as its pending favorite", () => {
