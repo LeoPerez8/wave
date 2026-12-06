@@ -9,6 +9,7 @@ import {
   recognizePlaylistSong,
   recognizeResultActions,
   recognizeTileFavorite,
+  recognizeTilePlay,
   geniusLyricsResultActions,
   geniusLyricsResultActionLabels,
   catalogueOf,
@@ -275,6 +276,17 @@ test("the tile's match notification offers the star of a song Wave can play, lab
   assert.equal(recognizeTileFavorite(stream, { ytMusic: false }), null);
   assert.equal(recognizeTileFavorite(resolved({ ok: true, songs: [] }), { ytMusic: true }), null);
   assert.equal(recognizeTileFavorite(resolved("disabled"), { ytMusic: true }), null);
+});
+
+test("the tile's match notification offers Play for a song the card can play", () => {
+  const library = resolved(undefined, [track]);
+  const stream = resolved({ ok: true, songs: [onlineSong] });
+  assert.equal(recognizeTilePlay(library, { ytMusic: false }), "Play");
+  assert.equal(recognizeTilePlay(stream, { ytMusic: true }), "Play");
+  assert.equal(recognizeTilePlay(library, { ytMusic: true }, catalogueOf("pt-BR")), "Reproduzir");
+  assert.equal(recognizeTilePlay(stream, { ytMusic: false }), null);
+  assert.equal(recognizeTilePlay(resolved({ ok: true, songs: [] }), { ytMusic: true }), null);
+  assert.equal(recognizeTilePlay(resolved("disabled"), { ytMusic: true }), null);
 });
 
 test("each recognized kind saves as its existing playlist entry and round-trips without new columns", () => {

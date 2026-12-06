@@ -175,6 +175,17 @@ export const recognizeTileFavorite = (
   return null;
 };
 
+/**
+ * The match notification's Play button: its label, or null for a result the card can't play
+ * (`recognizeResultActions`). A tap plays the song as the card's Play does.
+ */
+export const recognizeTilePlay = (
+  result: RecognizeResult,
+  options: Pick<RecognizeResultOptions, "ytMusic">,
+  catalogue: Catalogue = en,
+): string | null =>
+  recognizeResultActions(result, options).includes("play") ? catalogue.playbackText.play : null;
+
 /** Actions for a Genius Lyrics result's long-press menu. */
 export type GeniusLyricsResultAction =
   Exclude<RecognizeResultAction, "listenAgain"> | "openInGenius";
