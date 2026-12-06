@@ -15,7 +15,7 @@ type Phone = {
 const phone: Phone = { stored: new Map(), appState: [], syncWrites: 0 };
 Object.assign(globalThis, { __persistedSettingTest: phone });
 
-const [{ persistedSetting, previewSyncedSetting }] = await loadWithStubs<
+const [{ onBeforeSyncedSettingChange, persistedSetting, previewSyncedSetting }] = await loadWithStubs<
   [typeof import("./persistedSetting.ts")]
 >([import.meta.resolve("./persistedSetting.ts")], {
   "expo-sqlite/kv-store": stubModule(
@@ -118,4 +118,23 @@ test("a change made here during a preview ends it and is kept", () => {
   assert.equal(phone.stored.get("test.gradient"), "on");
   previewSyncedSetting("test.gradient", undefined);
   assert.equal(gradient.get(), "on");
+});
+
+test("setting the value a preview already shows changes nothing and keeps the preview", () => {
+  const glow = persistedSetting<string>({
+    key: "test.glow",
+    synced: true,
+    read: (stored) => stored ?? "off",
+    write: (value) => value,
+  });
+  const before: string[] = [];
+  onBeforeSyncedSettingChange((key) => before.push(key));
+  previewSyncedSetting("test.glow", "on");
+  glow.set("on");
+  assert.deepEqual(before, [], "no option changed, so the previewed Look isn't kept");
+  assert.equal(phone.stored.get("test.glow"), undefined);
+  previewSyncedSetting("test.glow", undefined);
+  assert.equal(glow.get(), "off");
+  glow.set("on");
+  assert.deepEqual(before, ["test.glow"]);
 });

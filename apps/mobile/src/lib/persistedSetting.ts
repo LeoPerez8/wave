@@ -204,6 +204,8 @@ export function persistedSetting<A>({
   };
 
   const change = (value: A, here: boolean): void => {
+    // Choosing what's already shown changes nothing: a preview stays a preview.
+    if (here && equals(value, visible())) return;
     if (synced && here) beforeSyncedChange?.(key);
     // A change made here ends a preview: what's chosen is shown.
     if (here && shown !== null) {
