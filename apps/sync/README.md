@@ -178,7 +178,7 @@ already held is ignored.
 | `songs`                | recording key                    | `title`, `credit`, `album?`, `albumArtist`, `discNumber?`, `trackNumber?`, `durationMs`, `year?`, `genre?`, `videoId?`, `addedAt`                                                                                                                                                                                 |
 | `playlists`            | playlist id                      | `name`, `createdAt`                                                                                                                                                                                                                                                                                               |
 | `playlistEntries`      | entry id                         | `playlistId`, `orderKey` (Core's `orderKeyBetween`), `songId?` (recording key), `ytSong?` (the YT Music song as the app stores it, text), `addedAt`, `title?`, `credit?`, `album?`, `durationMs?`, `videoId?` (a Library song's own fields), `addedBy?` (see below). Exactly one of `songId` and `ytSong` is set. |
-| `favorites`            | recording key                    | `addedAt`                                                                                                                                                                                                                                                                                                         |
+| `favorites`            | recording key, or `yt:<videoId>` | `addedAt`, `ytSong?` (a favorite without a file: its song as a playlist entry stores it, text; `null` for a Library favorite, whose id is a recording key)                                                                                                                                                        |
 | `preferences`          | preference key                   | `value?` (text: what the app's key-value store holds, `null` for nothing)                                                                                                                                                                                                                                         |
 | `plays`                | play id (made on the device)     | `songId` (recording key), `startedAt`, `listenedMs`, `durationMs?`, `endReason` (`completed`, `skipped`, `stopped`, `interrupted`), `counted` (boolean), `contextType?`, `contextId?`, `source` (`phone`, `auto`, `desktop`), `importedFrom?` (`blackplayer`)                                                     |
 | `follows`              | artist name key                  | `name`, `level` (`releases`, `shows`), `followedAt`, `deezerId?`, `ytBrowseId?`                                                                                                                                                                                                                                   |
@@ -215,6 +215,14 @@ The service merges dislikes and favorites each on their own; a song left with bo
 by the app (Core's `settleMarks`), which pushes the removal. Deploy it before an app that
 sends dislikes: an older service refuses a push naming them, so a phone with a dislike would
 push nothing until it's deployed.
+
+Migration `0021_favorites_without_file` adds the `ytSong` field to `favorites`: a favorite
+of a song the Library has no file of carries its song, under `yt:<videoId>` for a YT Music song
+starred or the recording key of a song that left the Library. A push from a Wave from before it
+sends no `ytSong`, and the stored one stays (`keptWhenOmitted`); such a Wave parks a `yt:`
+favorite with the rows waiting for a song it lacks, and keeps working. Deploy it before an app
+that sends `ytSong`: an older service drops the field, so its favorites without a file would
+come back as Library favorites.
 
 `200`, how many rows of each table won (and were stored), and the rows stored with another
 change time than the one pushed:
