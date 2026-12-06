@@ -4,7 +4,7 @@ import {
   geniusLyricsSearchRequest,
   isLyricPhraseQuery,
   queryNamesSong,
-  songNamedByQuery,
+  topNamedSong,
 } from "./index.ts";
 
 const tryMyLuck = { title: "Try My Luck", artists: ["WayV"] };
@@ -67,7 +67,7 @@ test("a title's featuring or version note and a leading article may be left out"
   );
 });
 
-test("songNamedByQuery picks the first song the query names", () => {
+test("topNamedSong picks the first song the query names", () => {
   const songs = [
     { id: 1, title: "Luck", artist: "WayV" },
     { id: 2, title: "Try My Luck", artist: "Other" },
@@ -78,8 +78,8 @@ test("songNamedByQuery picks the first song the query names", () => {
     title: song.title,
     artists: [song.artist],
   });
-  assert.equal(songNamedByQuery("try my luck wayv", songs, describe)?.id, 3);
-  assert.equal(songNamedByQuery("under a pink moon", songs, describe), null);
+  assert.equal(topNamedSong("try my luck wayv", songs, describe)?.id, 3);
+  assert.equal(topNamedSong("under a pink moon", songs, describe), null);
 });
 
 test("three or more words are a lyric phrase unless the query names a song", () => {

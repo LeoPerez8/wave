@@ -2,11 +2,12 @@ import {
   catalogueOf,
   formatNumber,
   GENIUS_LYRICS_SEARCH_PREVIEW,
+  isAskedVersion,
   isLyricPhraseQuery,
   joinArtists,
-  queryNamesSong,
+  namedTopSource,
   searchKindOrder,
-  songNamedByQuery,
+  topNamedSong,
   uniqueGeniusLyricsHits,
   type AppLanguage,
   type NamedSong,
@@ -203,42 +204,57 @@ const songsOf = (hits: readonly SearchHit[]): SongRow[] =>
 export const songResults = (results: SearchResults<SearchHit>): SongRow[] =>
   songsOf(results.groups.find((group) => group.kind === "song")?.items ?? []);
 
-/** A Library song as naming it by title and artist compares it (Core's `queryNamesSong`). */
+/** A Library song as naming it by its title compares it (Core's `queryNamesTitle`). */
 const namedLibrarySong = (song: SongRow): NamedSong => ({
   title: song.title,
   artists: [song.artist],
 });
 
 /**
- * [results] with the Library song [query] names by its title and artist ("try my luck wayV",
- * Core's `queryNamesSong`) as the top result; unchanged when it names none (#1470).
+ * [results] with the Library song [query] names by its title as the top result (Core's
+ * `topNamedSong`: the first original track, unless the query asks for a version; #1470, #1813).
+ * [libraryCopy] is the Library's copy of the song YT Music found that the query names (its
+ * `namedInLibrary`): on top when the Library's own songs have no original the query names.
+ * Unchanged when the query names none.
  */
 export const namedSongOnTop = (
   results: SearchResults<SearchHit>,
   query: string,
+  libraryCopy: SongRow | null = null,
 ): SearchResults<SearchHit> => {
   const songs = results.groups.find((group) => group.kind === "song")?.items ?? [];
-  const named = songNamedByQuery(query, songs, (hit) =>
-    hit.kind === "song" ? namedLibrarySong(hit.song) : { title: "", artists: [] },
-  );
-  return named === null || named === results.top ? results : { ...results, top: named };
+  const describe = (hit: SearchHit): NamedSong =>
+    hit.kind === "song" ? namedLibrarySong(hit.song) : { title: "", artists: [] };
+  const named = topNamedSong(query, songs, describe);
+  let top = named;
+  if (libraryCopy !== null && (named === null || !isAskedVersion(query, describe(named))))
+    top =
+      songs.find((hit) => hit.kind === "song" && hit.song.id === libraryCopy.id) ??
+      songHit(libraryCopy);
+  return top === null || top === results.top ? results : { ...results, top };
 };
 
-/** Whether the top result is a song [query] names: the Library's song on top, else YT Music's. */
+/**
+ * Whose song the query names is on top (Core's `namedTopSource`): the Library's song on top,
+ * else YT Music's; the Library's too when it holds YT Music's named song, which
+ * `namedSongOnTop` put on top. Null when the top result names no song.
+ */
 const topNamedBy = (
   results: SearchResults<SearchHit>,
   yt: YtSectionView<NativeYtSong> | null,
   query: string,
 ): "library" | "yt" | null => {
-  const top = results.top;
-  if (top?.kind === "song" && queryNamesSong(query, namedLibrarySong(top.song))) return "library";
-  const ytTop = yt?.top;
-  return ytTop?.kind === "song" && queryNamesSong(query, ytTop.song) ? "yt" : null;
+  const top = results.top?.kind === "song" ? results.top.song : null;
+  if (top !== null && (yt?.namedInLibrary ?? null) !== null) return "library";
+  const ytTop = yt?.top?.kind === "song" ? yt.top.song : null;
+  const source = namedTopSource(query, top === null ? null : namedLibrarySong(top), ytTop);
+  return source === "online" ? "yt" : source;
 };
 
 /**
- * Whether Search's top result is a song [query] names by its title and artist (#1470): then the
- * query isn't a lyric phrase, so Lyrics follow Songs and Genius isn't asked.
+ * Whether Search's top result is a song [query] names by its title, with or without its artist
+ * (#1470, #1813): then the query isn't a lyric phrase, so Lyrics follow Songs and Genius isn't
+ * asked.
  */
 export const namesTopSong = (
   results: SearchResults<SearchHit>,
@@ -300,8 +316,9 @@ const communityPlaylistRows = (
  * group nothing in which matches the query (YT Music's artists for a song
  * title) comes after those that match. The
  * top result is the Library's best match, else YT Music's best; YT Music's song
- * the query names by its title and artist (`namesTopSong`) comes before a Library
- * top result that isn't one, and such a query puts Lyrics after Songs. [placed] are
+ * the query names by its title (`namesTopSong`) comes before a Library top result
+ * that isn't one, or is a version the query didn't ask for, and such a query puts
+ * Lyrics after Songs. [placed] are
  * YT Music's songs kept in place for the visit: one whose download finished
  * shows as the Library's song in its row (and [results] leave it out), and
  * one shown as an earlier row's Library file plays from that row.
@@ -358,7 +375,7 @@ export const resultRows = (
         },
   );
   const visibleGenius = uniqueGeniusLyricsHits(geniusLyrics, lyricSongs);
-  // A query naming the song on top by its title and artist isn't a lyric phrase (#1470).
+  // A query naming the song on top by its title isn't a lyric phrase (#1470, #1813).
   const named = topNamedBy(results, yt, query);
   const lyricsFirst = isLyricPhraseQuery(query, named !== null);
   const lyricSection = (): ResultRow[] =>

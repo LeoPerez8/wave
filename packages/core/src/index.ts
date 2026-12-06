@@ -3334,8 +3334,17 @@ export {
   uniqueGeniusLyricsHits,
 } from "./geniusLyricsSearch.ts";
 export type { GeniusLyricsSearchRequest, GeniusLyricsSearchState } from "./geniusLyricsSearch.ts";
-export { isLyricPhraseQuery, queryNamesSong, songNamedByQuery } from "./titleArtistQuery.ts";
-export type { NamedSong } from "./titleArtistQuery.ts";
+export {
+  isLyricPhraseQuery,
+  namedTopSource,
+  queryNamesSong,
+  queryNamesTitle,
+  splitCoversAndRemixes,
+  topNamedSong,
+} from "./titleArtistQuery.ts";
+export type { NamedSong, SplitSongs } from "./titleArtistQuery.ts";
+export { askedVersions, isAskedVersion, isOriginalTrack, songVersionsOf } from "./songVersion.ts";
+export type { SongVersion, VersionedSong } from "./songVersion.ts";
 export { GENIUS_LOADING_NOTE_DELAY_MS, geniusLoadingNote } from "./geniusLoading.ts";
 export type { GeniusInsightState } from "./geniusLoading.ts";
 export {

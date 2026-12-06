@@ -51,8 +51,8 @@ export interface LibrarySearchView {
   /** A lyric phrase (Core's `isLyricPhraseQuery`) puts Lyrics before everything else. */
   readonly lyricsFirst: boolean;
   /**
-   * The query names the top result's song by its title and artist (Core's `queryNamesSong`):
-   * it isn't a lyric phrase, and Genius isn't asked (#1470).
+   * The query names the top result's song by its title, with or without its artist (Core's
+   * `topNamedSong`): it isn't a lyric phrase, and Genius isn't asked (#1470, #1813).
    */
   readonly namesSong: boolean;
 }
