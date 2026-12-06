@@ -17,6 +17,11 @@ export const downloadsPtBr: typeof downloadsEn = {
     retryFailed: "Tentar falhas novamente",
     cancelPlaylistDownload: "Cancelar download da playlist",
   },
+  favoritesActions: {
+    downloadPlaylist: "Baixar favoritas",
+    retryFailed: "Tentar falhas novamente",
+    cancelPlaylistDownload: "Cancelar download das favoritas",
+  },
   buttons: {
     download: "Baixar",
     retryFailed: "Tentar falhas novamente",
