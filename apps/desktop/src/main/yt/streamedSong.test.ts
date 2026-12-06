@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { recordingMatchTitle } from "@wave/core";
 import { sql } from "drizzle-orm";
-import { selectFavoritesWithoutFile } from "@wave/client/db/favoritesWithoutFile";
+import {
+  addFavoritesWithoutFile,
+  selectFavoritesWithoutFile,
+} from "@wave/client/db/favoritesWithoutFile";
 import { selectFavoriteTrackIds } from "@wave/client/db/playHistory";
 import { addMissingSong, openTestDatabase } from "@wave/client/testing";
 import {
@@ -110,4 +113,31 @@ test("starring a missing song stars the Library's song and asks for no download"
   assert.deepEqual(selectFavoriteTrackIds(db), [id]);
   assert.deepEqual(selectFavoritesWithoutFile(db), []);
   assert.deepEqual(asked, []);
+});
+
+/** A song that left the Library: its star kept under its recording key, streaming its video. */
+const keptUnderRecordingKey = (db: Awaited<ReturnType<typeof openTestDatabase>>) =>
+  addFavoritesWithoutFile(db, [{ id: "artist|song", song: { source: "stream", song } }], 1_000);
+
+test("a favorite kept under a recording key is starred in the streamed song's menu and unstars from it", async () => {
+  const { db, asked, ports } = await realPorts();
+  keptUnderRecordingKey(db);
+  assert.equal(streamedStarred(db, song), true);
+  const actions = streamedSongMenu(ports, song, false).entries.map((entry) => entry.action);
+  assert.ok(actions.includes("unfavorite"));
+  assert.ok(!actions.includes("favorite"));
+  await runStreamedAction(ports, song, "unfavorite");
+  assert.deepEqual(selectFavoritesWithoutFile(db), []);
+  assert.equal(streamedStarred(db, song), false);
+  assert.deepEqual(asked, []);
+});
+
+test("starring a song already kept under a recording key adds no second favorite", async () => {
+  const { db, ports } = await realPorts();
+  keptUnderRecordingKey(db);
+  await runStreamedAction(ports, song, "favorite");
+  assert.deepEqual(
+    selectFavoritesWithoutFile(db).map((favorite) => favorite.id),
+    ["artist|song"],
+  );
 });

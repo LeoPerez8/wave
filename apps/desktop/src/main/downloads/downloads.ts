@@ -602,9 +602,11 @@ export const createDownloads = (deps: DownloadsDeps): DownloadsShape => {
       started = false;
       // A restarted JVM read its pause back from disk.
       throttle = null;
-      await setOnline(isOnline);
+      // The update's cancels go first: once the journal starts, a waiting job may begin.
       await refresh();
       await queued(cancelStarOnlyDownloads);
+      await setOnline(isOnline);
+      await refresh();
     },
     refresh,
     status: (trackId) => statuses.get(missingSongJobId(trackId)) ?? null,
