@@ -1,13 +1,14 @@
 import {
   PAGE_TOP_FADE,
   pageGradientPalette,
+  pageTopCustomColour,
   parseTrackId,
   type ArtworkPalette,
   type PageCover,
 } from "@wave/core";
 import * as Effect from "effect/Effect";
 import { useEffect, useSyncExternalStore, type ReactElement, type ReactNode } from "react";
-import { StyleSheet, useWindowDimensions } from "react-native";
+import { StyleSheet, useColorScheme, useWindowDimensions } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 
 import { ClearRowsContext } from "@/catalog/SwipeableRow";
@@ -19,6 +20,7 @@ import { useThemedGround } from "@/nowPlaying/hooks";
 import { useCurrentTrackId } from "@/playback/hooks";
 import { queueTracks } from "@/playback/queueTracks";
 import { usePageGradient } from "@/settings/pageGradient";
+import { useThemeChoice } from "@/settings/theme";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { PageScroll, usePageScroll } from "./pageScroll";
@@ -176,23 +178,23 @@ export function PageTopGradient({
 }) {
   const mode = usePageGradient();
   if (mode === "off") return null;
-  return mode === "primary" ? (
-    <PrimaryPageTopGradient cover={cover} inScroll={inScroll} />
+  return mode === "custom" ? (
+    <CustomPageTopGradient cover={cover} inScroll={inScroll} />
   ) : (
     <PageTopGradientLayer cover={cover} inScroll={inScroll} primary={undefined} />
   );
 }
 
-/** The layer in the Primary colour mode; only it follows the primary colour, so Cover's never re-renders on a colour change. */
-function PrimaryPageTopGradient({
-  cover,
-  inScroll,
-}: {
-  cover: PageCoverSource;
-  inScroll: boolean;
-}) {
+/**
+ * The layer with Custom colour chosen: the colour picked for the mode on screen, or the primary
+ * colour on its Primary colour swatch. Only it follows those, so Album colour's layer never
+ * re-renders on a colour change.
+ */
+function CustomPageTopGradient({ cover, inScroll }: { cover: PageCoverSource; inScroll: boolean }) {
   const primary = useThemeColor("accent");
-  return <PageTopGradientLayer cover={cover} inScroll={inScroll} primary={primary} />;
+  const scheme = useColorScheme() === "dark" ? "dark" : "light";
+  const custom = pageTopCustomColour(useThemeChoice(), scheme);
+  return <PageTopGradientLayer cover={cover} inScroll={inScroll} primary={custom ?? primary} />;
 }
 
 function PageTopGradientLayer({
@@ -202,7 +204,7 @@ function PageTopGradientLayer({
 }: {
   cover: PageCoverSource;
   inScroll: boolean;
-  /** The primary colour pages without a cover of their own take, in place of the playing song's. */
+  /** The colour pages without a cover of their own take (Custom colour), in place of the playing song's. */
   primary: string | undefined;
 }) {
   const { height } = useWindowDimensions();

@@ -6,6 +6,7 @@ import {
   glassLayers,
   glassTintAlpha,
   lookStoredSettings,
+  pageTopCustomColour,
   readAppearance,
   readGlassSettings,
   readLookSnapshot,
@@ -37,9 +38,11 @@ const lookPicture = (snapshot: string, shown: "light" | "dark") => {
   const stored = lookStoredSettings(readLookSnapshot(snapshot));
   const appearance = stored.appearance === undefined ? "system" : readAppearance(stored.appearance);
   const scheme = appearance === "system" ? shown : appearance;
+  const choice = readThemeChoice(stored.theme ?? null);
   return {
-    colours: themeFor(readThemeChoice(stored.theme ?? null))[scheme],
+    colours: themeFor(choice)[scheme],
     gradient: readPageGradient(stored.pageGradient ?? null),
+    topColour: pageTopCustomColour(choice, scheme),
     glass: readGlassSettings(stored.glass ?? null),
   };
 };
@@ -72,7 +75,7 @@ export function LookScreen({
   plus?: boolean;
 }) {
   const shown = useColorScheme() === "dark" ? "dark" : "light";
-  const { colours, gradient, glass } = lookPicture(snapshot, shown);
+  const { colours, gradient, glass, topColour } = lookPicture(snapshot, shown);
   const [accent, onAccent] = useThemeColor(["accent", "on-accent"]);
   const layers = glassLayers(glass, glassProbe(), usePhoneEffects());
   const backdrop = `look-screen-${useId()}`;
@@ -80,7 +83,12 @@ export function LookScreen({
   const height = LOOK_SCREEN.height * k;
   const blur = Math.round(layers.blur * (LOOK_SCREEN.width / PHONE_WIDTH) * k);
   // Cover colours come from the song playing: drawn as the primary into the highlight.
-  const top = gradient === "off" ? null : gradient === "cover" ? colours.highlight : colours.accent;
+  const top =
+    gradient === "off"
+      ? null
+      : gradient === "cover"
+        ? colours.highlight
+        : (topColour ?? colours.accent);
   const bar = { left: 10 * k, right: 34 * k, bottom: 10 * k, height: 34 * k };
   const tint = withAlpha(colours.surface, glassTintAlpha(glass.tint));
   return (

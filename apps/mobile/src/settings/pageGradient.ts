@@ -3,10 +3,11 @@ import { readPageGradient, storedPageGradient, type PageGradientMode } from "@wa
 import { persistedSetting } from "@/lib/persistedSetting";
 
 /**
- * Colour at the Top of Pages (Settings › Appearance), off unless the owner
- * picked Cover or Primary colour: a subtle tint fades into the ground at the
- * top of every page (Core's `PAGE_TOP_FADE`), from the page's cover or the
- * playing song's, or from the theme's primary colour on pages without a cover.
+ * Colour at the Top of Pages (Settings › Appearance), No colour unless the
+ * owner picked Album colour or Custom colour: a subtle tint fades into the
+ * ground at the top of every page (Core's `PAGE_TOP_FADE`), from the page's
+ * cover or the playing song's, or on pages without a cover from the colour
+ * picked for the mode (the theme choice's page-top rows, #1866).
  * Synced with the Wave account.
  */
 const pageGradient = persistedSetting<PageGradientMode>({

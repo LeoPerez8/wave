@@ -533,9 +533,14 @@ export const settingsPtBr: typeof settingsEn = {
   songRowsDontSwipeEveryActionIs:
     "As linhas de músicas não deslizam. Todas as ações continuam no menu de toque longo.",
   colourAtTheTopOfPages: "Cor no topo das páginas",
-  pageGradientModes: { off: "Desativado", cover: "Capa", primary: "Cor primária" },
+  pageGradientModes: { off: "Nenhuma cor", cover: "Cor do álbum", custom: "Cor personalizada" },
   aSubtleTintFadesInAtTheTop:
-    "Um leve tom de cor aparece no topo de cada página. Desativado, o Tocando agora também deixa de usar as cores da capa. Pela capa, álbum, playlist e artista usam as cores da capa, e as outras páginas usam as da música que está tocando. Pela cor primária, as páginas sem capa própria usam a sua cor primária.",
+    "Um leve tom de cor aparece no topo de cada página. Sem cor no topo, o Tocando agora também deixa de usar as cores da capa. Com a cor do álbum, álbum, playlist e artista usam as cores da capa, e as outras páginas usam as da música que está tocando. Com uma cor personalizada, as páginas sem capa própria usam a cor que você escolher para cada modo.",
+  pageTopRows: { topLight: "Modo claro", topDark: "Modo escuro" },
+  pageTopPickerTitles: {
+    topLight: "Cor do topo no modo claro",
+    topDark: "Cor do topo no modo escuro",
+  },
   keepFindFieldVisible: "Manter campo de busca visível",
   theFindFieldStaysUnderThePages:
     "O campo de busca fica sob o cabeçalho enquanto a lista rola, em vez de aparecer apenas ao puxar a lista para baixo.",

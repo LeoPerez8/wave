@@ -11,6 +11,7 @@ import {
   type SavedSwatchOption,
   type ThemeGroup,
   type ThemeSwatchOption,
+  type ThemeSwatchRow,
   type Catalogue,
 } from "@wave/core";
 import { useColorScheme, View } from "react-native";
@@ -55,7 +56,7 @@ function SwatchDot({ swatch }: { swatch: { colour: string; mark: string; selecte
   );
 }
 
-function Swatch({ swatch, group }: { swatch: ThemeSwatchOption; group: ThemeGroup }) {
+function Swatch({ swatch, group }: { swatch: ThemeSwatchOption; group: InkGroup }) {
   return (
     <IconButton
       accessibilityRole="radio"
@@ -210,6 +211,53 @@ function CustomSwatch({
 }
 
 /**
+ * One row of colours (`themeSwatchRows`, `pageTopSwatchRows`), [label] over its swatches with
+ * what's chosen on the right, then its saved colours and the custom swatch, ruled off below.
+ */
+export function ColourRow({ row, label }: { row: ThemeSwatchRow; label: string }) {
+  const { strings } = useLocalisation();
+  const chosen = row.swatches.find((swatch) => swatch.selected);
+  const saved = row.saved.find((swatch) => swatch.selected);
+  const { custom, group } = row;
+  return (
+    <View>
+      <View className="pt-3" accessibilityRole="radiogroup" accessibilityLabel={label}>
+        <View className="flex-row items-baseline">
+          <Text variant="body" weight={400} className="flex-1">
+            {label}
+          </Text>
+          <Text variant="body" weight={400} tone="secondary" tabular>
+            {custom?.selected
+              ? strings.settings.custom
+              : saved !== undefined
+                ? strings.settings.saved
+                : chosen?.label}
+          </Text>
+        </View>
+        <View className="-mx-1.5 flex-row flex-wrap py-1">
+          {row.swatches.map((swatch) => (
+            <Swatch key={swatch.id} swatch={swatch} group={group} />
+          ))}
+          {custom !== null ? (
+            <>
+              {row.saved.map((swatch, index) => (
+                <SavedSwatch key={swatch.hex} swatch={swatch} group={group} index={index} />
+              ))}
+              <CustomSwatch
+                custom={custom}
+                group={group}
+                current={custom.colour ?? saved?.hex ?? chosen?.colour ?? "#000000"}
+              />
+            </>
+          ) : null}
+        </View>
+      </View>
+      <Hairline />
+    </View>
+  );
+}
+
+/**
  * Settings › Appearance › Theme: Light background, Dark background, Primary
  * and Secondary, each from its swatches, saved colours and Custom.
  */
@@ -223,51 +271,9 @@ export function ThemeSettingsSection() {
   return (
     <View>
       <SettingsSectionHeading>{strings.settings.theme}</SettingsSectionHeading>
-      {rows.map((row) => {
-        const chosen = row.swatches.find((swatch) => swatch.selected);
-        const saved = row.saved.find((swatch) => swatch.selected);
-        const { custom, group } = row;
-        return (
-          <View key={row.group}>
-            <View
-              className="pt-3"
-              accessibilityRole="radiogroup"
-              accessibilityLabel={ROW_LABEL[row.group](strings)}
-            >
-              <View className="flex-row items-baseline">
-                <Text variant="body" weight={400} className="flex-1">
-                  {ROW_LABEL[row.group](strings)}
-                </Text>
-                <Text variant="body" weight={400} tone="secondary" tabular>
-                  {custom?.selected
-                    ? strings.settings.custom
-                    : saved !== undefined
-                      ? strings.settings.saved
-                      : chosen?.label}
-                </Text>
-              </View>
-              <View className="-mx-1.5 flex-row flex-wrap py-1">
-                {row.swatches.map((swatch) => (
-                  <Swatch key={swatch.id} swatch={swatch} group={row.group} />
-                ))}
-                {custom !== null ? (
-                  <>
-                    {row.saved.map((swatch, index) => (
-                      <SavedSwatch key={swatch.hex} swatch={swatch} group={group} index={index} />
-                    ))}
-                    <CustomSwatch
-                      custom={custom}
-                      group={group}
-                      current={custom.colour ?? saved?.hex ?? chosen?.colour ?? "#000000"}
-                    />
-                  </>
-                ) : null}
-              </View>
-            </View>
-            <Hairline />
-          </View>
-        );
-      })}
+      {rows.map((row) => (
+        <ColourRow key={row.group} row={row} label={ROW_LABEL[row.group as ThemeGroup](strings)} />
+      ))}
       <SettingsActionRow
         label={strings.settings.resetToDefaults}
         leadingHairline={false}

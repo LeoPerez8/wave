@@ -16,9 +16,14 @@ import {
   type LauncherIcon,
   type LauncherIconSwitch,
 } from "./launcherIcon.ts";
-import { PAGE_GRADIENT_MODES, readPageGradient, storedPageGradient } from "./pageGradient.ts";
+import { readPageGradient, storedPageGradient, type PageGradientMode } from "./pageGradient.ts";
 import { isRecord, readStoredRecord } from "./storedJson.ts";
-import { pulledThemeChoice, readThemeChoice, sameThemeChoice } from "./themeChoice.ts";
+import {
+  pulledThemeChoice,
+  readThemeChoice,
+  samePageTopColours,
+  sameThemeColours,
+} from "./themeChoice.ts";
 import type { WaveAccount } from "./waveAccount.ts";
 
 /**
@@ -49,11 +54,26 @@ export const lookSnapshot = (current: StoredAppearance): LookSnapshot => {
     appearance: readAppearance(current.appearance),
     // The stored record as it is; nothing stored is the default choice.
     theme: Object.keys(theme).length > 0 ? theme : { ...readThemeChoice(null) },
-    pageGradient: readPageGradient(current.pageGradient),
+    pageGradient: snapshotPageGradient(readPageGradient(current.pageGradient)),
     glass: readStoredRecord(writeGlassSettings(glass)),
     ...(current.icon === null ? {} : { icon: current.icon }),
   };
 };
+
+/**
+ * Colour at the Top of Pages as a snapshot holds it: the mode's id, but "primary" for Custom
+ * colour, as Primary colour was before #1866, so a Wave from before it applies the nearest it knows.
+ */
+const snapshotPageGradient = (mode: PageGradientMode): string =>
+  mode === "custom" ? "primary" : mode;
+
+/** The mode a snapshot holds ("custom" read too), or undefined for none it can read. */
+const readSnapshotPageGradient = (value: unknown): PageGradientMode | undefined =>
+  value === "off"
+    ? "off"
+    : value === "cover" || value === "custom" || value === "primary"
+      ? readPageGradient(value)
+      : undefined;
 
 /** A snapshot from its stored JSON; anything but an object holds nothing. */
 export const readLookSnapshot = (stored: string): LookSnapshot => readStoredRecord(stored);
@@ -74,7 +94,7 @@ export const lookStoredSettings = (snapshot: LookSnapshot): Partial<StoredAppear
   const appearance = APPEARANCES.find(({ id }) => id === snapshot.appearance)?.id;
   if (appearance !== undefined) stored.appearance = storedAppearance(appearance);
   if (isRecord(snapshot.theme)) stored.theme = JSON.stringify(snapshot.theme);
-  const gradient = PAGE_GRADIENT_MODES.find((mode) => mode === snapshot.pageGradient);
+  const gradient = readSnapshotPageGradient(snapshot.pageGradient);
   if (gradient !== undefined) stored.pageGradient = storedPageGradient(gradient);
   if (isRecord(snapshot.glass))
     stored.glass = writeGlassSettings(readGlassSettings(JSON.stringify(snapshot.glass)));
@@ -99,16 +119,17 @@ export const LOOK_GROUPS: readonly LookGroup[] = ["mode", "theme", "pageGradient
 const differingGroups = (snapshot: LookSnapshot, current: StoredAppearance): LookGroup[] => {
   const look = lookStoredSettings(snapshot);
   const theme = readThemeChoice(current.theme);
+  const pulled = look.theme === undefined ? null : pulledThemeChoice(look.theme, theme);
   const differs: Record<LookGroup, boolean> = {
     mode:
       look.appearance !== undefined &&
       readAppearance(look.appearance) !== readAppearance(current.appearance),
-    theme:
-      look.theme !== undefined &&
-      !sameThemeChoice(pulledThemeChoice(look.theme ?? null, theme), theme),
+    theme: pulled !== null && !sameThemeColours(pulled, theme),
+    // The mode, and the colours Custom colour takes, which the theme record holds.
     pageGradient:
-      look.pageGradient !== undefined &&
-      readPageGradient(look.pageGradient) !== readPageGradient(current.pageGradient),
+      (look.pageGradient !== undefined &&
+        readPageGradient(look.pageGradient) !== readPageGradient(current.pageGradient)) ||
+      (pulled !== null && !samePageTopColours(pulled, theme)),
     glass:
       look.glass !== undefined &&
       !sameGlass(readGlassSettings(look.glass), readGlassSettings(current.glass)),

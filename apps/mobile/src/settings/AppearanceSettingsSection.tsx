@@ -1,15 +1,18 @@
 import { SettingsSectionHeading, SettingsNote } from "@/settings/SettingsPage";
 import { useLocalisation } from "@/localisation/localisation";
-import { APPEARANCES, PAGE_GRADIENT_MODES } from "@wave/core";
+import { APPEARANCES, PAGE_GRADIENT_MODES, pageTopSwatchRows, type PageTopGroup } from "@wave/core";
 import { View } from "react-native";
 
 import { setAppearance, useAppearance } from "./appearance";
 import { ChoiceRow } from "./ChoiceRow";
 import { setPageGradient, usePageGradient } from "./pageGradient";
+import { useThemeChoice } from "./theme";
+import { ColourRow } from "./ThemeSettingsSection";
 
 /**
  * Settings › Appearance's first section: follow Android's light or dark setting, or keep to one,
- * and where pages take a tint at their top from, if anywhere. Its first section is headed Mode, so every section
+ * and where pages take a tint at their top from, if anywhere: with Custom colour, a Light mode and
+ * a Dark mode row of colours under the choices (#1866). Its first section is headed Mode, so every section
  * on the page has a heading and none repeats the page's title.
  */
 export function AppearanceSettingsSection() {
@@ -45,8 +48,26 @@ export function AppearanceSettingsSection() {
             />
           ))}
         </View>
+        {pageGradient === "custom" ? <PageTopColourRows /> : null}
         <SettingsNote>{strings.settings.aSubtleTintFadesInAtTheTop}</SettingsNote>
       </View>
+    </View>
+  );
+}
+
+/** The colour pages without a cover of their own take in each mode, with Custom colour chosen. */
+function PageTopColourRows() {
+  const { strings } = useLocalisation();
+  const choice = useThemeChoice();
+  return (
+    <View>
+      {pageTopSwatchRows(choice, strings).map((row) => (
+        <ColourRow
+          key={row.group}
+          row={row}
+          label={strings.settings.pageTopRows[row.group as PageTopGroup]}
+        />
+      ))}
     </View>
   );
 }
