@@ -1841,7 +1841,7 @@ test("a streamed song has the phone's menu: star, playlist, download, its album 
       const playing = await wave.streamed.menu("abcdefghijk", true);
       assert.ok(!playing.entries.some((entry) => entry.action === "playNext"));
 
-      // A star means downloaded: it waits as a favorite without a file while the file comes.
+      // Favoriting never downloads: the song becomes a favorite without a file.
       assert.deepEqual(await wave.streamed.run("abcdefghijk", "favorite"), {
         kind: "favorite",
         on: true,
@@ -1856,19 +1856,40 @@ test("a streamed song has the phone's menu: star, playlist, download, its album 
           ),
         );
       assert.deepEqual(await pending(), [{ id: "yt:abcdefghijk" }]);
-      assert.ok(
-        downloads.some((call) => call.includes('"abcdefghijk"')),
-        downloads.join(", "),
-      );
+      assert.ok(!downloads.some((call) => call.includes('"abcdefghijk"')), downloads.join(", "));
       const starred = await wave.streamed.menu("abcdefghijk");
       assert.equal(starred.favorite, true);
       assert.ok(starred.entries.some((entry) => entry.action === "unfavorite"));
       await wave.playback.startYt(["abcdefghijk"], 0);
       assert.equal((await wave.playback.view()).current?.favorite, true);
       assert.equal((await wave.playback.queue(0, 10)).items[0]?.favorite, true);
-      await wave.streamed.run("abcdefghijk", "unfavorite");
+
+      // Favorites lists it as a YT Music row, plays it by streaming, and its menu unstars it.
+      const favorites = { kind: "favorites" } as const;
+      const listed = await wave.library.browse(favorites, 0, 10);
+      assert.deepEqual(
+        listed.items.map((row) => [row.title, row.videoId, row.favorite]),
+        [["Pink Moon", "abcdefghijk", true]],
+      );
+      const row = listed.items[0]!;
+      assert.ok(row.id < 0);
+      assert.deepEqual((await wave.library.rowIds(favorites, 0, 10)).items, [row.id]);
+      await wave.playback.start(favorites, 0);
+      assert.equal((await wave.playback.view()).current?.videoId, "abcdefghijk");
+      const target = { scope: favorites, ids: [row.id] };
+      assert.ok(
+        (await wave.songs.actions(target, "menu")).entries.some(
+          (entry) => entry.action === "unfavorite",
+        ),
+      );
+      assert.deepEqual(await wave.songs.run(target, "unfavorite"), {
+        kind: "favorite",
+        on: false,
+        count: 1,
+      });
       assert.deepEqual(await pending(), []);
       assert.equal((await wave.streamed.menu("abcdefghijk")).favorite, false);
+      assert.equal((await wave.library.browse(favorites, 0, 10)).total, 0);
 
       // Add to Playlist keeps a YT Music entry, which becomes the Library's song once it's here.
       const made = await wave.playlists.create("Evening");
