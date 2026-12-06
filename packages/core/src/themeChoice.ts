@@ -1100,10 +1100,15 @@ export interface PageTopTint {
  */
 export const pageTopTint = (choice: ThemeChoice, scheme: Scheme, hex: string): PageTopTint => {
   const colours = themeFor(choice)[scheme];
-  const ink = [colours.foreground, colours.secondary, colours.accent];
+  // As the app draws it (`useThemedGround`): the inks, and the primary colour at the fade's own contrast.
   const [top] = groundGradient(
     { vibrant: parseHexColour(hex) ?? colours.accent },
-    { scheme, ground: colours.background, ink },
+    {
+      scheme,
+      ground: colours.background,
+      ink: [colours.foreground, colours.secondary],
+      primary: colours.accent,
+    },
     PAGE_TOP_FADE,
   );
   return {

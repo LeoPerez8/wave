@@ -182,7 +182,8 @@ describe("pageTopTint (#1866)", () => {
         {
           scheme,
           ground: colours.background,
-          ink: [colours.foreground, colours.secondary, colours.accent],
+          ink: [colours.foreground, colours.secondary],
+          primary: colours.accent,
         },
         PAGE_TOP_FADE,
       )[0]!.color;

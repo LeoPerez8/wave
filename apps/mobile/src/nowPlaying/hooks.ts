@@ -105,7 +105,8 @@ const TEXT_EVERYWHERE = { ...NOW_PLAYING_FADE, legibleFrom: 0 };
 
 /**
  * The ground for [palette] along [fade] (Core's `groundGradient`), toned so
- * Wave's ink, graphite and teal stay readable where [fade] keeps text. The
+ * Wave's ink and graphite keep 4.5:1, and the primary colour [fade]'s own
+ * contrast, where [fade] keeps text. The
  * plain ground without a palette, or while the theme's colours aren't plain hex.
  */
 export const useThemedGround = (
@@ -118,14 +119,14 @@ export const useThemedGround = (
   const secondary = useThemeColor("secondary");
   const accent = useThemeColor("accent");
   return useMemo(() => {
-    const ink = [foreground, secondary, accent];
-    if (!isHex(ground) || !ink.every(isHex)) {
+    const ink = [foreground, secondary];
+    if (!isHex(ground) || !isHex(accent) || !ink.every(isHex)) {
       return [
         { color: ground, at: 0 },
         { color: ground, at: 1 },
       ];
     }
-    return groundGradient(palette, { scheme, ground, ink }, fade);
+    return groundGradient(palette, { scheme, ground, ink, primary: accent }, fade);
   }, [palette, fade, scheme, ground, foreground, secondary, accent]);
 };
 

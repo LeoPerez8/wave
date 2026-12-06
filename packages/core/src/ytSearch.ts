@@ -16,7 +16,10 @@
 
 import type { YtPick } from "./onlineToggle.ts";
 import { identityKey } from "./library.ts";
-import { createSearchIndex, type SearchEntry } from "./search.ts";
+import { titleName } from "./lyricsAndGenre.ts";
+import { createSearchIndex, normalizeSearchText, type SearchEntry } from "./search.ts";
+import { songVersionsOf } from "./songVersion.ts";
+import { MUSIC_VIDEO_NOTE } from "./spotifyImport.ts";
 import { queryNamesTitle, splitCoversAndRemixes, topNamedSong } from "./titleArtistQuery.ts";
 import {
   ytArtistMergedSongCount,
@@ -182,8 +185,9 @@ const matchesQuery = (query: string, songs: readonly YtSong[]): readonly YtSong[
 };
 
 /**
- * Whether Online also asks YT Music's Videos search for [query], so an official music video can
- * stand in for a recording its Songs lack: when no song result is found by it, or when the songs
+ * Whether every official music video of YT Music's Videos search the query finds shows among
+ * the songs for [query], standing in for a recording its Songs lack (else only one that
+ * `withVideos` picks may): when no song result is found by it, or when the songs
  * the query names by their title are all covers & remixes (`splitCoversAndRemixes`). For
  * "skyfall adele" YT Music's Songs hold only others' Skyfalls, karaoke and albums named after
  * Adele. Karaoke, in-the-style-of, cover and tribute titles do not count as that recording.
@@ -201,23 +205,59 @@ export const ytSearchAsksVideos = (query: string, songs: readonly YtSong[]): boo
 };
 
 /**
- * [songs], with the official music videos (`MUSIC_VIDEO_TYPE_OMV`) of [videos]
- * the query finds first when none of [songs] is found by it. User uploads and
- * other videos never show.
+ * [title] without its music video notes ("Skyfall (Official Lyric Video)" is "Skyfall", as its
+ * album lists it), or as it is when nothing else would be left.
+ */
+const videoTitle = (title: string): string =>
+  title
+    .replace(/\s*[([]([^()[\]]*)[)\]]/gu, (note, inside: string) =>
+      MUSIC_VIDEO_NOTE.test(inside.trim()) ? "" : note,
+    )
+    .trim() || title;
+
+/** A song's title as songs that are the same song share it, without its notes. */
+const baseTitle = (song: YtSong): string => normalizeSearchText(titleName(song.title));
+
+/** Whether [a] and [b] credit an artist in common. */
+const shareArtist = (a: YtSong, b: YtSong): boolean => {
+  const own = new Set(a.artists.map(normalizeSearchText));
+  return b.artists.some((artist) => own.has(normalizeSearchText(artist)));
+};
+
+/**
+ * [songs], with official music videos (`MUSIC_VIDEO_TYPE_OMV`) of [videos] first, each with its
+ * music video notes set aside and once per artist and title. When `ytSearchAsksVideos` says so,
+ * those the query finds; otherwise the first the query names by its title, standing in for a
+ * recording [songs] lack, when it marks no version and no song of that title credits its artist
+ * ("skyfall" shows Adele's, whose recording YT Music's Songs don't hold; "rolling in the deep"
+ * none, since its first is Adele's and her audio is among the songs, so covers' videos stay out). User uploads and other videos
+ * never show.
  */
 const withVideos = <S extends YtSong>(
   query: string,
   songs: readonly S[],
   videos: readonly S[] | undefined,
 ): readonly S[] => {
-  if (videos === undefined || !ytSearchAsksVideos(query, songs)) return songs;
-  const found = new Set(
-    matchesQuery(
-      query,
-      videos.filter((video) => video.videoType === "MUSIC_VIDEO_TYPE_OMV"),
-    ),
-  );
-  const shown = videos.filter((video) => found.has(video));
+  if (videos === undefined) return songs;
+  const official = videos
+    .filter((video) => video.videoType === "MUSIC_VIDEO_TYPE_OMV")
+    .map((video) => ({ ...video, title: videoTitle(video.title) }));
+  const named = official.find((video) => queryNamesTitle(query, video));
+  const candidates = ytSearchAsksVideos(query, songs)
+    ? matchesQuery(query, official)
+    : named !== undefined &&
+        songVersionsOf(named).length === 0 &&
+        !songs.some((song) => baseTitle(song) === baseTitle(named) && shareArtist(song, named))
+      ? [named]
+      : [];
+  const found = new Set(candidates);
+  const shown: S[] = [];
+  for (const video of official)
+    if (
+      found.has(video) &&
+      !shown.some((each) => baseTitle(each) === baseTitle(video) && shareArtist(each, video))
+    )
+      shown.push(video);
   return shown.length === 0 ? songs : [...shown, ...songs];
 };
 

@@ -64,7 +64,7 @@ interface Reading {
 }
 
 /** Presentation notes on an OMV do not change the recording. */
-const MUSIC_VIDEO_NOTE =
+export const MUSIC_VIDEO_NOTE =
   /^(?:official )?(?:(?:hd|4k) )?(?:(?:music |lyric )?video|lyrics?|visualizer|audio)(?: (?:hd|4k))?$/iu;
 
 /**
