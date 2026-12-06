@@ -4,20 +4,22 @@
 [`expo-updates` protocol](https://docs.expo.dev/technical-specs/expo-updates-1/) from an R2
 bucket. It verifies update passes locally with a public key. See "Build and CI" in `docs/spec.md`.
 
-| File                       | What it holds                                                    |
-| -------------------------- | ---------------------------------------------------------------- |
-| `src/worker.ts`            | The Worker entry: the service over the bucket in `wrangler.toml` |
-| `src/service.ts`           | The routes                                                       |
-| `src/limits.ts`            | Each address's daily answers, and the Durable Object that counts |
-| `src/layout.ts`            | What R2 holds, which the service and the publish script share    |
-| `src/publish.ts`           | Turns `expo export`'s output into a published update             |
-| `src/promote.ts`           | Republishes an earlier version as a channel's newest update      |
-| `src/release.ts`           | Where both end: signs the update, moves phones, trims R2         |
-| `scripts/publish.ts`       | CI's entry to publishing                                         |
-| `scripts/publish-notes.ts` | CI's entry for a release's notes                                 |
-| `scripts/publish-apk.ts`   | CI's entry for a release's APK                                   |
-| `scripts/promote.ts`       | The rollback workflow's entry to promoting                       |
-| `scripts/bucket.ts`        | R2 through wrangler, with the signing key kept from its env      |
+| File                           | What it holds                                                    |
+| ------------------------------ | ---------------------------------------------------------------- |
+| `src/worker.ts`                | The Worker entry: the service over the bucket in `wrangler.toml` |
+| `src/service.ts`               | The routes                                                       |
+| `src/limits.ts`                | Each address's daily answers, and the Durable Object that counts |
+| `src/layout.ts`                | What R2 holds, which the service and the publish script share    |
+| `src/publish.ts`               | Turns `expo export`'s output into a published update             |
+| `src/promote.ts`               | Republishes an earlier version as a channel's newest update      |
+| `src/release.ts`               | Where both end: signs the update, moves phones, trims R2         |
+| `scripts/publish.ts`           | CI's entry to publishing                                         |
+| `scripts/publish-notes.ts`     | CI's entry for a release's notes                                 |
+| `scripts/publish-apk.ts`       | CI's entry for a release's APK                                   |
+| `scripts/promote.ts`           | The rollback workflow's entry to promoting                       |
+| `scripts/bucket.ts`            | R2 through wrangler, with the signing key kept from its env      |
+| `src/desktopRetention.ts`      | Which desktop installers R2 keeps                                |
+| `scripts/desktop-retention.ts` | Applies that to what R2 holds, once, with a dry run first        |
 
 ## Routes
 
@@ -207,6 +209,10 @@ notes/<channel>/<version>.json            a release's notes, as `notes` above
 notes/<channel>.json                      every release's notes on the channel, with its date
 updates/<channel>/history.json            what the channel keeps, newest first
 apks/<channel>/latest.json                the channel's newest APK, as `apk` above
+desktop/<channel>/latest.json             the desktop's signed update for each platform
+desktop/<channel>/history.json            every desktop release's notes, newest first
+desktop/<channel>/versions/<version>.json a desktop version's signed publication
+desktop/<channel>/files/<version>/…       its installers and the Windows blockmap
 ```
 
 A failed upload leaves phones on the previous update: `latest.json` moves after everything the
@@ -216,6 +222,19 @@ retention read.
 Each channel keeps its last 10 updates, promotions included, and a release removes the older
 ones. A file stays while an update of either channel names it. An APK whose runtime version has
 no update left finds nothing new and stays on the JS it has.
+
+Desktop installers are kept for each channel's 5 newest versions (`KEPT_DESKTOP_VERSIONS` in
+`src/desktopRetention.ts`). After a publish, the installers and blockmap of the versions that fell
+out are deleted; it looks at the 5 versions past the kept ones, so a deletion that failed is tried
+again by the next publishes. Every version keeps its `versions/<version>.json` and its
+`history.json` entry, so What's New and the history keep its notes. A desktop rollback goes back
+only to one of the 5 kept versions and refuses an older one.
+
+Files from before this rule, or older than what a publish looks at, go with
+`node scripts/desktop-retention.ts` from `apps/updates`, wrangler logged in. It prints each key it
+would delete and the total bytes and deletes nothing; with `--delete` it deletes exactly those.
+With `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` it also lists the bucket, for the
+blockmaps' sizes, and leaves out keys that are already gone.
 
 ## Rolling back
 
