@@ -144,7 +144,7 @@ export interface GroundFade {
   /** How far the main colour is toned toward black in dark mode, white in light. */
   readonly tone: SchemeAmount;
   /** How far the toned main colour is then mixed toward the ground: 0 keeps it. */
-  readonly soft: number;
+  readonly soft: SchemeAmount;
   /** Where the fade starts: the main colour lies flat above it. */
   readonly hold: number;
   /** Where the fade reaches the ground, which lies flat below it. */
@@ -172,7 +172,7 @@ export interface GroundFade {
  */
 export const NOW_PLAYING_FADE: GroundFade = {
   tone: { dark: 0.15, light: 0.1 },
-  soft: 0,
+  soft: { dark: 0, light: 0 },
   hold: 0.02,
   reach: 0.75,
   second: { tone: { dark: 0.2, light: 0.15 }, strength: 0.35 },
@@ -182,14 +182,17 @@ export const NOW_PLAYING_FADE: GroundFade = {
 };
 
 /**
- * The page-top gradient's look ("Curto bem sutil"): the main colour toned a
- * little, then taken 60% of the way into the theme's ground, fading into it
- * 42% of the screen down with no second colour. Text sits all over a page, so
- * the whole height keeps 4.5:1.
+ * The page-top gradient's look ("Curto bem sutil"), fading into the theme's
+ * ground 42% of the screen down with no second colour. In dark mode the main
+ * colour is toned a little, then taken 60% of the way into the ground. In light
+ * mode it is toned 70% toward white and kept: the inks leave little room above
+ * Fog, and mixing toward Fog's grey-blue greyed most covers out, where a pale
+ * tint of their own colour still shows. Text sits all over a page, so the whole
+ * height keeps 4.5:1.
  */
 export const PAGE_TOP_FADE: GroundFade = {
-  tone: { dark: 0.2, light: 0.12 },
-  soft: 0.6,
+  tone: { dark: 0.2, light: 0.7 },
+  soft: { dark: 0.6, light: 0 },
   hold: 0,
   reach: 0.42,
   second: null,
@@ -257,7 +260,7 @@ export const groundGradient = (
   const top =
     main === undefined
       ? theme.ground
-      : mix(toward(main, theme.scheme, fade.tone), theme.ground, fade.soft);
+      : mix(toward(main, theme.scheme, fade.tone), theme.ground, fade.soft[theme.scheme]);
   const middle =
     second === undefined || fade.second === null
       ? undefined

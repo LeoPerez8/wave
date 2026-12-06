@@ -1,4 +1,9 @@
-import { lyricsPinchScroll, lyricsScale, type LyricsPinchHold } from "@wave/core";
+import {
+  lyricsPinchScroll,
+  lyricsScale,
+  lyricsScalePercent,
+  type LyricsPinchHold,
+} from "@wave/core";
 import * as Haptics from "expo-haptics";
 import { useEffect, useMemo, type ReactNode } from "react";
 import { View } from "react-native";
@@ -17,7 +22,10 @@ import Animated, {
 import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 
 import { CELL } from "@/catalog/grid";
+import { BACKDROP } from "@/chrome/chrome";
 import { setLyricsScale, useLyricsScale } from "@/settings/lyricsScale";
+
+import { LyricsSizePill, type LyricsSizePillState } from "./LyricsSizePill";
 
 /** Title2 and Body (global.css): a lyric line's size and its translation's, before the pinch. */
 const LINE_FONT = { fontSize: 22, lineHeight: 28 } as const;
@@ -131,6 +139,11 @@ const light = (): void => {
  * down past the touch slop, which cancels the pinch (#1659); as a native
  * gesture, a pinch that starts takes the touch from it instead, so the
  * lyrics resize whichever way the fingers move and don't scroll meanwhile.
+ *
+ * While a pinch is held, a pill over the lyrics shows the size as a
+ * percentage (Core's `lyricsScalePercent`, re-rendered only when it changes),
+ * and screen readers hear it once the fingers leave, when it changed. A size another phone
+ * sends shows no pill.
  */
 export function PinchableLyrics({
   scale,
@@ -155,6 +168,8 @@ export function PinchableLyrics({
   const offset = useScrollOffset(scroll);
   const viewHeight = useSharedValue(0);
   const anchor = useSharedValue<Anchor | null>(null);
+  /** What the size pill shows; set on the UI thread, read by the pill alone. */
+  const pill = useSharedValue<LyricsSizePillState | null>(null);
 
   // Taps don't stop a scroll; a pinch, a continuous gesture, does.
   const drag = useNativeGesture({
@@ -230,12 +245,17 @@ export function PinchableLyrics({
         anchor.set(held);
         released.set(-1);
         pinchHeld.set(true);
+        const from = lyricsScalePercent(held.from);
+        pill.set({ percent: from, holding: true, from });
         if (fresh) requestAnimationFrame(follow);
         if (onPinchStart !== undefined) scheduleOnRN(onPinchStart, held.sung);
       }
       const step = lyricsScale(scale.get(), held.from * event.scale);
       if (step.scale !== scale.get()) scale.set(step.scale);
       if (step.haptic) scheduleOnRN(light);
+      const shown = pill.get();
+      const percent = lyricsScalePercent(step.scale);
+      if (shown !== null && percent !== shown.percent) pill.set({ ...shown, percent });
       keepHeld(held);
     },
     onFinalize: () => {
@@ -245,6 +265,8 @@ export function PinchableLyrics({
       released.set(0);
       pinchHeld.set(false);
       scheduleOnRN(setLyricsScale, scale.get());
+      const shown = pill.get();
+      if (shown !== null) pill.set({ ...shown, holding: false });
       if (onPinchEnd !== undefined) scheduleOnRN(onPinchEnd, held.sung);
     },
   });
@@ -255,17 +277,21 @@ export function PinchableLyrics({
         className="flex-1"
         onLayout={(event) => viewHeight.set(event.nativeEvent.layout.height)}
       >
-        <GestureDetector gesture={drag}>
-          <Animated.ScrollView ref={scroll} {...scrollProps}>
-            <Animated.View
-              ref={laid}
-              collapsable={false}
-              pointerEvents="none"
-              style={[MARK_STYLE, laidStyle]}
-            />
-            {children}
-          </Animated.ScrollView>
-        </GestureDetector>
+        {/* The lines: what the size pill's glass shows through. */}
+        <View nativeID={BACKDROP.lyrics} collapsable={false} className="flex-1">
+          <GestureDetector gesture={drag}>
+            <Animated.ScrollView ref={scroll} {...scrollProps}>
+              <Animated.View
+                ref={laid}
+                collapsable={false}
+                pointerEvents="none"
+                style={[MARK_STYLE, laidStyle]}
+              />
+              {children}
+            </Animated.ScrollView>
+          </GestureDetector>
+        </View>
+        <LyricsSizePill state={pill} />
       </View>
     </GestureDetector>
   );

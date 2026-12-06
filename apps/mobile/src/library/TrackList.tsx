@@ -14,7 +14,7 @@ import { View } from "react-native";
 import { usePositions } from "@/lib/usePositions";
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL, grid } from "@/catalog/grid";
-import { PlayShuffle, type LastListAction, type LineToggle } from "@/catalog/PlayShuffle";
+import { PlayShuffle, type LastListAction } from "@/catalog/PlayShuffle";
 import { useChromeInset } from "@/chrome/chrome";
 import { useRenderCount } from "@/perf/perf";
 import { playSongs } from "@/playback/actions";
@@ -35,9 +35,8 @@ export const songCount = (count: number, strings: Catalogue): string =>
   strings.library.songCount(count);
 
 /**
- * A list's opening: a catalog line (the count, a path…) over Play and Shuffle
- * (and the Library | Online toggle, if any), with the list's sort control (if
- * any) on the right.
+ * A list's opening: a catalog line (the count, a path…) over Play and
+ * Shuffle, with the list's sort control (if any) on the right.
  */
 export function ListIntro({
   line,
@@ -45,7 +44,6 @@ export function ListIntro({
   mixed,
   context,
   sortControl,
-  toggle,
   last,
 }: {
   line: string;
@@ -62,8 +60,6 @@ export function ListIntro({
   mixed?: readonly MixedSong<YtSong, SongRow>[] | undefined;
   context: QueueContext;
   sortControl?: ReactNode;
-  /** The Library | Online toggle after Play and Shuffle (an artist's page, YT Music on). */
-  toggle?: LineToggle | null;
   last?: LastListAction | null;
 }) {
   const library = useMemo(
@@ -77,22 +73,20 @@ export function ListIntro({
       onPlay={() => play(false)}
       onShuffle={() => play(true)}
       sortControl={sortControl}
-      toggle={toggle}
       last={last}
     />
   );
 }
 
 /**
- * What `ListIntro` draws: [line] over Play and Shuffle (and the Library |
- * Online toggle, if any), [sortControl] (if any) on the right.
+ * What `ListIntro` draws: [line] over Play and Shuffle, [sortControl] (if
+ * any) on the right.
  */
 export function ListIntroLayout({
   line,
   onPlay,
   onShuffle,
   sortControl,
-  toggle,
   last,
   status,
 }: {
@@ -100,7 +94,6 @@ export function ListIntroLayout({
   onPlay: () => void;
   onShuffle: () => void;
   sortControl?: ReactNode;
-  toggle?: LineToggle | null;
   last?: LastListAction | null;
   /** A status under the count line (Favorites' download progress). */
   status?: ReactNode;
@@ -110,7 +103,7 @@ export function ListIntroLayout({
       <CatalogLine>{line}</CatalogLine>
       {status}
       <View className="flex-row items-center justify-between">
-        <PlayShuffle onPlay={onPlay} onShuffle={onShuffle} toggle={toggle} last={last} />
+        <PlayShuffle onPlay={onPlay} onShuffle={onShuffle} last={last} />
         {sortControl !== undefined && (
           // Its glyph sits on the right margin, like Back on the left.
           <View className="-mr-3">{sortControl}</View>

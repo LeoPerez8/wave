@@ -2,7 +2,7 @@
 import type { LibraryDatabase } from "@wave/client/db/database";
 import { recentlyAddedList, recentlyPlayedList } from "@wave/client/db/playHistory";
 import type { HomeRow, HomeSeeAllSection } from "../../shared/home.ts";
-import { browseRows } from "./browse.ts";
+import { browseRows } from "./browseListing.ts";
 
 /** The section's albums in the shelf's order: the Library's, as the shelf shows them. */
 export const readHomeSeeAll = (db: LibraryDatabase, section: HomeSeeAllSection): HomeRow[] =>

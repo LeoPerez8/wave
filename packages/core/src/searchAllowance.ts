@@ -2,10 +2,10 @@
  * The allowance every automatic YouTube Music search shares (docs/spec.md,
  * YT Music, "Search allowance"): at most `SEARCH_ALLOWANCE` searches in any
  * `SEARCH_WINDOW_MS`, kept while Wave is closed, who goes next when several
- * wait for it, and what the app log says about a wait. A search typed in
- * Search is outside it, unless Search online acts as Always
- * (`searchOnlineAlways`): then Search asks as you type, on its own, and takes
- * its turn too.
+ * wait for it, and what the app log says about a wait. Search on the phone
+ * asks as you type, on its own, and takes its turn too; on the computer, a
+ * search typed in Search is outside it unless Search online acts as Always
+ * (`searchOnlineAlways`).
  */
 
 /** Who asks an automatic YouTube Music search. */

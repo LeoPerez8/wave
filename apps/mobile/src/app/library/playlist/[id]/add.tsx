@@ -1,12 +1,10 @@
 import { useLocalisation } from "@/localisation/localisation";
 import {
   heldTracks,
-  inLibraryUnlessHeld,
   playlistAddVisit,
   playlistSongKey,
   settlePlaylistAddVisit,
   stepPlaylistAddVisit,
-  ytSectionView,
   type PlaylistAddVisit,
   type PlaylistSong,
   type QueueContext,
@@ -25,7 +23,7 @@ import { SearchField } from "@/search/SearchField";
 import { songResults } from "@/search/rows";
 import { useSearchIndex } from "@/search/searchIndex";
 import { useYtMusicSongsSection } from "@/search/ytMusicSearch";
-import { useHeldSongs, useSongsInPlace } from "@/ytmusic/songsInPlace";
+import { useHeldSongs, useHeldYtSectionView, useSongsInPlace } from "@/ytmusic/songsInPlace";
 import { usePlaylist } from "@/library/hooks";
 import { parseId } from "@/library/routes";
 import { addToPlaylist, undoAddToPlaylist } from "@/library/playlists";
@@ -89,17 +87,7 @@ export default function AddPlaylistSongsScreen() {
     [index, query, downloads],
   );
   const ytSection = useYtMusicSongsSection(query);
-  const inLibrary = library?.library;
-  const ytView = useMemo(
-    () =>
-      inLibrary === undefined
-        ? null
-        : ytSectionView(ytSection, {
-            ...inLibrary,
-            hasSong: inLibraryUnlessHeld(holding.held, inLibrary.hasSong),
-          }),
-    [ytSection, inLibrary, holding.held],
-  );
+  const ytView = useHeldYtSectionView(ytSection, library?.library, holding.held);
   const placed = useSongsInPlace(holding, ytView?.songs ?? NO_YT_SONGS, find);
   const songs = useMemo<readonly AddSong[]>(
     () => [

@@ -58,12 +58,12 @@ import type { OutputSettings, PlaybackSettings } from "../../shared/playbackSett
 import { Player } from "../audio/player.ts";
 import { Kotlin } from "../kotlin/kotlin.ts";
 import {
-  browseSongs,
   browseTrackIds,
   favoriteSongs,
   playlistSongs,
   type PlaylistSong,
 } from "../library/browse.ts";
+import { browseSongs } from "../library/browseListing.ts";
 import { DesktopLibrary } from "../library/library.ts";
 import { preference, savePreference } from "../preferences.ts";
 import { YtMusic } from "../yt/ytMusic.ts";

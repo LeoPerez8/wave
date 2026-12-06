@@ -34,7 +34,7 @@ import type {
   StatsRow,
 } from "../shared/stats.ts";
 import { ytRow } from "../shared/yt.ts";
-import { browseSongs } from "./library/browse.ts";
+import { browseSongs } from "./library/browseListing.ts";
 import { DesktopLibrary } from "./library/library.ts";
 import { recapOpened, recapsNow } from "./library/recaps.ts";
 import { lookupsEnabled } from "./lookupSettings.ts";

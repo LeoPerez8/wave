@@ -110,7 +110,7 @@ test("songs found by their lyrics follow, leaving out those Songs shows, and lea
     assert.deepEqual(searchSongIds(db, "pink moon").at(-1), ids.get("Harvest"));
   }));
 
-test("a song's title with its artist puts that song on top and isn't a lyric phrase", () =>
+test("a song's title, with or without its artist, puts that song on top and isn't a lyric phrase", () =>
   inLibrary((db) => {
     seed(db);
     for (const query of ["pink moon nick drake", "nick drake pink moon"]) {
@@ -119,7 +119,8 @@ test("a song's title with its artist puts that song on top and isn't a lyric phr
       assert.equal(view.lyricsFirst, false);
       assert.equal(view.namesSong, true);
     }
-    assert.equal(searchLibrary(db, "pink moon").namesSong, false);
+    // The title alone names the song too (#1813).
+    assert.equal(searchLibrary(db, "pink moon").namesSong, true);
     const phrase = searchLibrary(db, "under a pink moon");
     assert.equal(phrase.namesSong, false);
     assert.equal(phrase.lyricsFirst, true);

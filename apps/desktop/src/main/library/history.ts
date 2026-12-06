@@ -18,7 +18,7 @@ import {
 import type { BrowseRow } from "../../shared/browse.ts";
 import type { HistoryPage } from "../../shared/history.ts";
 import { ytRow } from "../../shared/yt.ts";
-import { browseSongs } from "./browse.ts";
+import { browseSongs } from "./browseListing.ts";
 
 /** What the rows need from the rest of main. */
 export interface HistoryHost {

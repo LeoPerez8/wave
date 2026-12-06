@@ -22,7 +22,7 @@ import {
 } from "../../shared/home.ts";
 import { sql } from "drizzle-orm";
 import { ytRow } from "../../shared/yt.ts";
-import { browseRows, browseSongs } from "./browse.ts";
+import { browseRows, browseSongs } from "./browseListing.ts";
 
 const page = <T>(items: readonly T[]) => ({ items, offset: 0, total: items.length });
 

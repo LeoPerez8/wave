@@ -13,6 +13,7 @@ import {
   MAGIC_QUEUE_PICKS,
   magicQueueCarouselPage,
   magicQueueCarouselPageLabel,
+  streamedSongCover,
   ytSongArtist,
   ytTrackId,
   type BlendedDiscoverMix,
@@ -80,7 +81,6 @@ import { useHomeRefresh } from "./HomeRefreshControl";
 import { discoverRefreshAccessibility, type DiscoverRefresh } from "./discoverRefresh";
 import {
   startMagicQueueFrom,
-  startStreamedMagicQueueFrom,
   useMagicQueueSection,
   type MagicQueueSection,
 } from "./magicQueueSection";
@@ -95,6 +95,7 @@ import { useMostPlayedOfAllTime } from "./mostPlayedOfAllTime";
 import { AlbumShelf, ArtistShelf, MostPlayedRows, SongRows } from "./HomeSections";
 import { HomeStats } from "./HomeStats";
 import { RecentlyPlayedShelf } from "./RecentlyPlayedShelf";
+import { StreamedTile } from "./StreamedTile";
 import { HomeSectionSpace } from "./HomeSectionSpace";
 import { noteCarouselPage, snapshotCarouselPage } from "./homeSnapshot";
 import {
@@ -686,43 +687,6 @@ function LibraryTile({
   );
 }
 
-/** A streamed song (a mix's or a playlist's) as a song card; a tap starts the Magic Queue from its radio. */
-function StreamedTile({
-  song,
-  size,
-  selection,
-}: {
-  song: YtAlbumSong;
-  size: number;
-  selection: HomeSelection;
-}) {
-  const { strings } = useLocalisation();
-  const artist = ytSongArtist(song);
-  const item = ytTrackItem(song as import("@/native/waveYtMusic").NativeYtSong);
-  useHomeTiles(selection, [item]);
-  return (
-    <SongCard
-      title={song.title}
-      artist={artist}
-      artworkUri={song.artworkUrl ?? undefined}
-      size={size}
-      label={strings.discover.startMagicQueue(song.title, artist, song.album)}
-      checked={selection.selecting ? selection.isChecked(item) : undefined}
-      onPress={() =>
-        selection.selecting ? selection.toggle(item) : startStreamedMagicQueueFrom(song)
-      }
-      onLongPress={
-        selection.selecting
-          ? undefined
-          : () =>
-              openYtSongActions(song, {
-                onSelect: selection.enabled ? () => selection.start(item) : undefined,
-              })
-      }
-    />
-  );
-}
-
 function Favorites({ home, title, selection }: SectionProps) {
   const { strings } = useLocalisation();
   if (home.favorites === undefined || home.favorites.length === 0) return null;
@@ -790,7 +754,7 @@ function OrbitTile({
         seed.source === "library"
           ? artworkUri(seed.song, "medium")
           : ytMusic
-            ? (seed.song.artworkUrl ?? undefined)
+            ? streamedSongCover(seed.song)
             : undefined
       }
       size={size}

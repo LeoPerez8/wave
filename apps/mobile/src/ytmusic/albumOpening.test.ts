@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { albumRowsInPlace } from "./albumOpening.ts";
+import { albumAskAgainWhenBack, albumRowsInPlace } from "./albumOpening.ts";
 
 const localRow = (id: number) => ({ source: "library" as const, track: { id }, number: id });
 const streamRow = (videoId: string) => ({
@@ -144,4 +144,63 @@ test("joining online rows keeps the disc headers that already separate local tra
     albumJoinedItems(oneDisc, entries).map((item) => item.type),
     ["entry", "entry"],
   );
+});
+
+/** A phone whose connectivity and mobile data a test changes. */
+const albumPhone = () => {
+  const listeners = new Set<() => void>();
+  const network = { connected: true, allowed: true };
+  const ports = {
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    online: () => network.connected,
+    allowed: () => network.allowed,
+  };
+  const changed = () => {
+    for (const listener of listeners) listener();
+  };
+  return { ports, network, changed, listeners };
+};
+
+test("an album page asks again for what got no answer once the phone is back and may go online", () => {
+  const { ports, network, changed, listeners } = albumPhone();
+  let pending: { retry: "artist" | "release" | null; artistFailed: boolean } = {
+    retry: "release",
+    artistFailed: false,
+  };
+  const asked: string[] = [];
+  const stop = albumAskAgainWhenBack(
+    ports,
+    () => pending,
+    (what) => asked.push(what),
+  );
+
+  network.connected = false;
+  changed();
+  assert.deepEqual(asked, [], "still offline");
+  network.connected = true;
+  network.allowed = false;
+  changed();
+  assert.deepEqual(asked, [], "mobile data with Use mobile data for YT Music off");
+  network.allowed = true;
+  changed();
+  assert.deepEqual(asked, ["release"]);
+
+  pending = { retry: "artist", artistFailed: true };
+  changed();
+  assert.deepEqual(asked, ["release", "artist"]);
+
+  // Only shown offline as the page last drew: the artist's answer itself stands.
+  pending = { retry: "artist", artistFailed: false };
+  changed();
+  pending = { retry: null, artistFailed: false };
+  changed();
+  assert.deepEqual(asked, ["release", "artist"]);
+
+  stop();
+  assert.equal(listeners.size, 0);
 });
