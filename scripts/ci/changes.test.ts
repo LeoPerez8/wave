@@ -22,7 +22,7 @@ describe("changes", () => {
       "tsconfig.base.json",
       ".github/workflows/ci.yml",
     ])
-      assert.match(run([], path), /^canvasChecks=true$/m, path);
+      assert.equal(changes([path]).canvasChecks, true, path);
     for (const path of [
       "apps/desktop/src/main/index.ts",
       "packages/kotlin-shared/stdio/build.gradle.kts",
@@ -31,7 +31,7 @@ describe("changes", () => {
       "docs/canvas.md",
       "packages/theme/README.md",
     ])
-      assert.match(run([], path), /^canvasChecks=false$/m, path);
+      assert.equal(changes([path]).canvasChecks, false, path);
   });
   it("releases phone changes to the shared client and checks its dependents", () => {
     const paths = ["packages/client/src/db/tracks.ts"];

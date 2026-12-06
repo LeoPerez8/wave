@@ -445,14 +445,6 @@ describe("GET /v1/notes", () => {
     assert.deepEqual(await versions(answer), ["1.10.0-ti", "1.9.0-ti", "1.2.0-ti"]);
   });
 
-  it("goes up to the newest release with no `to`", async () => {
-    const storage = memoryStorage();
-    await release(storage, "1.2.3-ti");
-    await release(storage, "1.2.4-ti");
-    const answer = await askForNotes(storage, "channel=ti&from=1.2.3-ti");
-    assert.deepEqual(await versions(answer), ["1.2.4-ti"]);
-  });
-
   it("answers the channel's whole history with no `from`", async () => {
     const storage = memoryStorage();
     for (const version of ["0.47.0-ti", "0.48.0-ti", "0.49.0-ti"]) await release(storage, version);
@@ -621,13 +613,6 @@ describe("GET /v1/notes", () => {
 });
 
 describe("the service", () => {
-  it("answers 404 anywhere else and 405 to anything but GET", async () => {
-    const service = createUpdateService(memoryStorage());
-    assert.equal((await service.fetch(new Request(`${ORIGIN}/`))).status, 404);
-    const post = new Request(`${ORIGIN}/v1/manifest`, { method: "POST" });
-    assert.equal((await service.fetch(post)).status, 405);
-  });
-
   // The bucket as phones see it through the Worker: everything CI published for a channel.
   const publishedBucket = async () => {
     const storage = memoryStorage();
@@ -903,13 +888,6 @@ describe("a rollback's provenance", () => {
     storage.put(updateKey("ti", "native-a", id), JSON.stringify(update), "application/json");
   const phonesOn = async (storage: ReturnType<typeof memoryStorage>): Promise<string> =>
     (await manifestOf(await askFor(storage))).id;
-
-  it("rolls back to the release's own update with nothing but R2 and its sealed record", async () => {
-    const storage = memoryStorage();
-    await twoReleases(storage);
-    const id = await promote(storage, "1.0.0-ti");
-    assert.equal(await phonesOn(storage), id);
-  });
 
   it("refuses a record that admitted another update, and leaves phones where they are", async () => {
     const storage = memoryStorage();

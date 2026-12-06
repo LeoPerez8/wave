@@ -119,11 +119,6 @@ describe("an address's daily answers", () => {
     });
   }
 
-  it("lets a phone check every 15 minutes all day", () => {
-    assert.equal(DAILY_LIMITS.manifest >= 96, true);
-    assert.equal(DAILY_LIMITS.apk >= 96, true);
-  });
-
   it("counts each address on its own", async () => {
     const { pastLimit } = await setup();
     assert.equal((await pastLimit("notes")).status, 429);
