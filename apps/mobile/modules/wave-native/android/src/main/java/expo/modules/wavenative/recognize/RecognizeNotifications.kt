@@ -80,15 +80,16 @@ object RecognizeNotifications {
   }
 
   /**
-   * Updating the same builder keeps a late cover from restoring the old tap or save line. The
-   * star button ([favoriteLabel], none when null) joins in the same silent update.
+   * The match resolved to [kept], which a tap now opens; its star button ([favoriteLabel], none
+   * when null) joins in the same silent update. Updating the same builder keeps a late cover
+   * from restoring the old tap.
    */
-  fun saved(context: Context, line: String, kept: String, favoriteLabel: String?, favoriteOn: Boolean) {
+  fun resolved(context: Context, kept: String, favoriteLabel: String?, favoriteOn: Boolean) {
     main.post {
       val manager = context.getSystemService(NotificationManager::class.java)
       val builder = matchBuilder ?: return@post
       if (manager.activeNotifications.none { it.id == MATCH }) return@post
-      builder.setSubText(line).setContentIntent(openMatch(context, kept, latestMatch)).keep(kept)
+      builder.setContentIntent(openMatch(context, kept, latestMatch)).keep(kept)
       builder.setActions(*listOfNotNull(favoriteLabel?.let { favorite(context, kept, it, favoriteOn) }).toTypedArray())
       manager.notify(MATCH, builder.build())
     }

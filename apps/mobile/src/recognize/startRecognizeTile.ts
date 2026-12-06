@@ -14,10 +14,8 @@ import { libraryListQueries } from "@/library/hooks";
 import { appRuntime } from "@/library/runtime";
 import type { SongRow } from "@wave/client";
 import type { NativeYtSong } from "@/native/waveYtMusic";
-import { saveToShazam } from "@/library/playlists";
 import { appLog } from "@/log/appLog";
 import { ytMusicEnabled } from "@/settings/ytMusic";
-import { resolveRecognitionSave } from "./resolveRecognitionSave";
 
 import { hasMicrophone } from "./microphone";
 import { recognizeDeps } from "./recognizeDeps";
@@ -51,8 +49,6 @@ export const startRecognizeTile = (): void => {
     {
       ...recognizeDeps(recognizeTile.capture),
       library: () => appRuntime.runPromise(libraryListQueries.songs.read),
-      couldntSave: () => currentLocalisation().strings.playbackText.couldntAddToShazam,
-      save: async (result) => saveToShazam(await resolveRecognitionSave(result)),
       microphone: async () => ((await hasMicrophone()) ? "granted" : "denied"),
       favorite: tileFavorite,
     },
