@@ -1061,6 +1061,10 @@ export const OWN_PRESS: Record<string, Exception> = {
     reason:
       "DJ's bottom bar summary: the Adjust choices' line and the adjustments icon as one target that opens the Adjust sheet.",
   },
+  "settings/LookPreviewBar.tsx#LookPreviewBar": {
+    reason:
+      "The preview bar's Look: its mini screen over Preview and the name as one target that returns to where the preview started.",
+  },
   "home/DjCard.tsx#DjCard": {
     reason:
       "The Home card's open surface; Play and Edit remain separate shared text buttons above it.",

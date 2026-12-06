@@ -9,11 +9,11 @@ import {
   type GalleryLook,
   type LookCardState,
   type LookChangedNotice,
-  type LookRow,
+  type LookPreviewOrigin,
   type YourLookCard,
 } from "@wave/core";
 import { router } from "expo-router";
-import { useEffect, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { ScrollView, View } from "react-native";
 
 import { CELL, grid } from "@/catalog/grid";
@@ -34,7 +34,6 @@ import { publishFlow, updateFlow } from "./lookActions";
 import { openLookMenu } from "./LookMenu";
 import { askLookName } from "./LookNameSheet";
 import {
-  applyLook,
   cancelLookPreview,
   currentSnapshot,
   previewLook,
@@ -44,7 +43,6 @@ import {
   undoLookChanges,
   useCheckedLookId,
   useLookChangedNotice,
-  useLooks,
   usePreviewedLook,
   useYourLooksRow,
 } from "./looks";
@@ -129,7 +127,7 @@ function LookCard({ card, previewed }: { card: YourLookCard; previewed: boolean 
       accessibilityHint={strings.looks.lookHint}
       accessibilityState={{ selected: previewed }}
       accessibilityValue={value === null ? undefined : { text: value }}
-      onPress={() => previewLook(look)}
+      onPress={() => previewLook(look, { origin: "appearance" })}
       onLongPress={() => openLookMenu(look, { anchor: pressedRect() })}
       depth={0.04}
       style={CARD_BUTTON}
@@ -172,10 +170,13 @@ export function CommunityLookCard({
   look,
   previewed,
   checked,
+  origin = "appearance",
 }: {
   look: GalleryLook;
   previewed: boolean;
   checked: boolean;
+  /** Where the preview bar's Look returns to: Appearance's row, or See All. */
+  origin?: LookPreviewOrigin;
 }) {
   const { strings } = useLocalisation();
   const accent = useThemeColor("accent");
@@ -186,7 +187,7 @@ export function CommunityLookCard({
       accessibilityHint={strings.looks.communityHint}
       accessibilityState={{ selected: previewed }}
       accessibilityValue={checked ? { text: strings.looks.applied } : undefined}
-      onPress={() => previewLook(communityLookRow(look))}
+      onPress={() => previewLook(communityLookRow(look), { author: look.author.name, origin })}
       onLongPress={() =>
         openLookMenu(communityLookRow(look), { anchor: pressedRect(), author: look.author.name })
       }
@@ -322,36 +323,6 @@ export function ChangedNotice({ notice }: { notice: LookChangedNotice }) {
   );
 }
 
-/** While a Look is previewed: its name, then Publish (for one of yours, on a build with a Wave account), Cancel and Apply. */
-export function PreviewBar({ look }: { look: LookRow }) {
-  const { strings } = useLocalisation();
-  // Yours, as it is now (published may have changed since the preview started).
-  const own = useLooks().find((row) => row.id === look.id) ?? null;
-  return (
-    <View className="mt-2">
-      <Text
-        variant="subheadline"
-        tone="secondary"
-        numberOfLines={1}
-        accessibilityLiveRegion="polite"
-      >
-        {strings.looks.previewing(look.name)}
-      </Text>
-      <View className="mt-1 flex-row items-center" style={{ gap: CELL * 3 }}>
-        {own !== null && waveAccountAvailable ? (
-          <TextButton
-            label={own.published ? strings.looks.unpublish : strings.looks.publish}
-            onPress={() => void publishFlow(own)}
-          />
-        ) : null}
-        <View className="flex-1" />
-        <TextButton label={strings.looks.cancel} onPress={cancelLookPreview} />
-        <TextButton label={strings.looks.apply} onPress={() => void applyLook(showAlert)} />
-      </View>
-    </View>
-  );
-}
-
 /** A row of cards that scrolls sideways, edge to edge. */
 function CardRow({ children }: { children: ReactNode }) {
   return (
@@ -417,7 +388,8 @@ function CommunityRow({
  * Settings › Appearance's first section: Your Looks (a Current card first while the Appearance
  * matches none of them, then yours in the order saved, each with its state), then Community Looks
  * (the first most applied, with See All opening the whole gallery). A tap previews a Look across
- * the app; Apply keeps it, Cancel (or leaving the page) restores the Appearance from before.
+ * the app with the floating preview bar (`LookPreviewHost`): Apply keeps it, Cancel restores the
+ * Appearance from before, and leaving the page keeps it showing.
  */
 export function LooksSettingsSection() {
   const { strings } = useLocalisation();
@@ -425,8 +397,6 @@ export function LooksSettingsSection() {
   const previewed = usePreviewedLook();
   const checked = useCheckedLookId();
   const notice = useLookChangedNotice();
-  // Leaving Appearance with a Look still previewed cancels it.
-  useEffect(() => cancelLookPreview, []);
   return (
     <View className="mb-10">
       <YourLooksHeading />
@@ -436,11 +406,8 @@ export function LooksSettingsSection() {
           <LookCard key={card.look.id} card={card} previewed={previewed?.id === card.look.id} />
         ))}
       </CardRow>
-      {previewed !== null ? (
-        <PreviewBar look={previewed} />
-      ) : notice !== null ? (
-        <ChangedNotice notice={notice} />
-      ) : null}
+      {/* While a Look is previewed the floating bar (`LookPreviewHost`) speaks for it. */}
+      {previewed === null && notice !== null ? <ChangedNotice notice={notice} /> : null}
       {communityLooksAvailable ? (
         <>
           <View className="mt-4 flex-row items-center justify-between">

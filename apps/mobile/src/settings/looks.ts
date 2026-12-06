@@ -4,6 +4,7 @@ import {
   lookChangedNotice,
   lookIconSwitch,
   lookCopy,
+  lookPreviewStep,
   lookPublishOffer,
   lookSaveOffer,
   publishedLooks,
@@ -20,6 +21,9 @@ import {
   writeLookRows,
   writeLookSnapshot,
   type LookChangedNotice,
+  type LookPreview,
+  type LookPreviewEvent,
+  type LookPreviewOrigin,
   type LookPublishOffer,
   type LauncherIconSwitch,
   type LookRow,
@@ -39,6 +43,7 @@ import { currentLocalisation } from "@/localisation/localisation";
 import { showToast } from "@/overlay/toast";
 import {
   applySyncedSetting,
+  onBeforeSyncedSettingChange,
   persistedSetting,
   previewSyncedSetting,
   stampSyncedSetting,
@@ -47,7 +52,7 @@ import {
 
 // Each setting a Look holds registers itself on import; applying a Look writes through them.
 import { useAppearance } from "./appearance";
-import { useGlassSettings } from "./glass";
+import { retakeAppliedGlass, useGlassSettings } from "./glass";
 import { usePageGradient } from "./pageGradient";
 import { getLauncherIcon, LAUNCHER, setLauncherIcon, showLauncherIcon } from "./launcherIcon";
 import { LOOKS_KEY, lookChanged } from "./lookChanges";
@@ -131,7 +136,6 @@ export const syncedLooks: SyncLooks = {
     const kept = new Map(rows.get().map((look) => [look.id, look]));
     for (const row of pulled) {
       if (row.deleted) {
-        if (preview.get()?.id === row.id) cancelLookPreview();
         kept.delete(row.id);
       } else {
         const { id, name, snapshot, published, updatedAt } = row;
@@ -144,10 +148,6 @@ export const syncedLooks: SyncLooks = {
     } finally {
       fromAccount = false;
     }
-    // A Look being previewed that the account changed shows as it is now.
-    const shown = preview.get();
-    const now = shown === null ? undefined : kept.get(shown.id);
-    if (now !== undefined && now !== shown) previewLook(now);
   },
   publishRefused: (ids) => {
     let after = rows.get();
@@ -340,7 +340,6 @@ export const deleteLook = (id: string): DeletedLook | null => {
   const index = rows.get().findIndex((look) => look.id === id);
   const look = rows.get()[index];
   if (look === undefined) return null;
-  if (preview.get()?.id === id) cancelLookPreview();
   rows.set(rows.get().filter((each) => each.id !== id));
   const wasApplied = applied.get() === id;
   if (wasApplied) applied.set(null);
@@ -361,16 +360,18 @@ export const saveLookCopy = (look: LookRow): LookRow => {
 };
 
 /**
- * The Look shown across the app before Apply or Cancel. It lives only here and
- * in each setting's preview (`previewSyncedSetting`): nothing is stored or
- * synced, so Wave killed during one opens in the kept Appearance.
+ * The Look shown across the app before Apply or Cancel (#1839), with its author and where it
+ * was picked. It lives only here and in each setting's preview (`previewSyncedSetting`):
+ * nothing is stored or synced, so Wave killed during one opens in the kept Appearance. Core's
+ * `lookPreviewStep` decides what starts, swaps and ends it.
  */
 const preview = (() => {
-  let current: LookRow | null = null;
+  let current: LookPreview | null = null;
   const listeners = new Set<() => void>();
   return {
     get: () => current,
-    set: (next: LookRow | null) => {
+    set: (next: LookPreview | null) => {
+      if (next === current) return;
       current = next;
       for (const listener of listeners) listener();
     },
@@ -381,34 +382,91 @@ const preview = (() => {
   };
 })();
 
+const announced = new Set<(text: string) => void>();
+
+/** Calls [listener] with what TalkBack says as a preview starts or swaps. Gives the unsubscribe. */
+export const onLookPreviewAnnounced = (listener: (text: string) => void): (() => void) => {
+  announced.add(listener);
+  return () => announced.delete(listener);
+};
+
 /** Shows [stored]'s options over the kept ones; an option it leaves out shows the kept one. */
 const show = (stored: Partial<StoredAppearance> | null): void => {
   for (const field of FIELDS) previewSyncedSetting(KEYS[field], stored?.[field]);
+  // The app's glass changes at once, even while Appearance holds it.
+  retakeAppliedGlass();
+};
+
+/** Moves the preview on by Core's rules; gives the Look whose options to keep now, if any. */
+const step = (event: LookPreviewEvent): LookRow | null => {
+  const next = lookPreviewStep(preview.get(), event, currentLocalisation().strings);
+  preview.set(next.preview);
+  if (next.show !== undefined && next.keep === null) {
+    show(next.show === null ? null : lookStoredSettings(readLookSnapshot(next.show.snapshot)));
+  }
+  if (next.announce !== null) for (const listener of announced) listener(next.announce);
+  return next.keep;
+};
+
+// Your Looks changing (here or by the account) ends a preview of one deleted, and shows one
+// changed as it is now.
+rows.subscribe(() => {
+  if (preview.get() !== null) step({ kind: "looksChanged", rows: rows.get() });
+});
+
+// An Appearance option changed during a preview keeps the Look first (its icon waits for
+// Apply), so the change lands on it: one of yours then reads Changed.
+const LOOK_KEYS = new Set<string>(Object.values(KEYS));
+onBeforeSyncedSettingChange((key) => {
+  if (preview.get() === null || !LOOK_KEYS.has(key)) return;
+  const kept = step({ kind: "optionChanged" });
+  if (kept === null) return;
+  keep(lookStoredSettings(readLookSnapshot(kept.snapshot)));
+  show(null);
+  remember(kept);
+});
+
+/** Remembers [look] as the one applied here: the check, Update and the Changed notice follow it. */
+const remember = (look: LookRow): void => {
+  appliedCommunity.set(communityLookId(look.id) === null ? null : look);
+  applied.set(look.id);
 };
 
 /** The Look being previewed now, or null. */
-export const previewedLook = (): LookRow | null => preview.get();
+export const previewedLook = (): LookRow | null => preview.get()?.look ?? null;
+
+/** The preview now (the Look, its author, where it started), or null. */
+export const currentLookPreview = (): LookPreview | null => preview.get();
 
 /** The Look being previewed, or null; re-renders when that changes. */
 export const usePreviewedLook = (): LookRow | null =>
+  useSyncExternalStore(preview.subscribe, previewedLook);
+
+/** The preview (the Look, its author, where it started), or null; re-renders when that changes. */
+export const useLookPreview = (): LookPreview | null =>
   useSyncExternalStore(preview.subscribe, preview.get);
 
 /**
- * Shows [look] across the app without keeping it: its options show, but
- * nothing is stored, the Wave account isn't told and the launcher icon waits
- * for Apply. Tapping another Look while one is previewed swaps it; an option
- * the new one doesn't hold shows the kept one.
+ * Shows [look] across the app without keeping it: its options show, but nothing is stored, the
+ * Wave account isn't told and the launcher icon waits for Apply. [author] names a community
+ * Look's; [origin] is where a tap on the preview bar returns (by default where the preview
+ * already started, else Appearance). Tapping another Look while one is previewed swaps it; an
+ * option the new one doesn't hold shows the kept one. Leaving the screen doesn't end it.
  */
-export const previewLook = (look: LookRow): void => {
-  preview.set(look);
-  show(lookStoredSettings(readLookSnapshot(look.snapshot)));
+export const previewLook = (
+  look: LookRow,
+  { author = null, origin }: { author?: string | null; origin?: LookPreviewOrigin } = {},
+): void => {
+  step(
+    origin === undefined
+      ? { kind: "start", look, author }
+      : { kind: "start", look, author, origin },
+  );
 };
 
 /** Shows the kept Appearance again, with any change the Wave account made meanwhile. */
 export const cancelLookPreview = (): void => {
-  if (preview.get() === null) return;
-  preview.set(null);
-  show(null);
+  step({ kind: "cancel" });
 };
 
 /**
@@ -419,15 +477,14 @@ export const cancelLookPreview = (): void => {
 export const applyLook = async (confirm: Confirm): Promise<void> => {
   const shown = preview.get();
   if (shown === null) return;
-  const snapshot = readLookSnapshot(shown.snapshot);
+  const snapshot = readLookSnapshot(shown.look.snapshot);
   const answer = await askIcon(snapshot, confirm);
   if (answer === null || preview.get() !== shown) return;
-  preview.set(null);
+  if (step({ kind: "apply", id: shown.look.id }) === null) return;
   keepSnapshot(snapshot, answer);
   show(null);
-  const community = communityLookId(shown.id);
-  appliedCommunity.set(community === null ? null : shown);
-  applied.set(shown.id);
+  remember(shown.look);
+  const community = communityLookId(shown.look.id);
   if (community !== null) for (const listener of communityAppliedListeners) listener(community);
 };
 

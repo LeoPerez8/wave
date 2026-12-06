@@ -104,7 +104,11 @@ const loadLooks = async (
     const toast = (await import(
       `../overlay/toast.ts?fixture=${id}`
     )) as typeof import("../overlay/toast.ts");
-    return { looks, onLookChange, settings, device, Storage, toast };
+    const glass = (await import(`./glass.ts?fixture=${id}`)) as typeof import("./glass.ts");
+    const appearance = (await import(
+      `./appearance.ts?fixture=${id}`
+    )) as typeof import("./appearance.ts");
+    return { looks, onLookChange, settings, device, Storage, toast, glass, appearance };
   } finally {
     hooks.deregister();
   }
@@ -570,4 +574,70 @@ test("a Look being previewed that the account changes shows as changed", async (
   ]);
   await looks.applyLook(async () => "alternative");
   assert.equal(settings.syncedSettingValue("settings.appearance"), "light");
+});
+
+/** The glass the app's floating surfaces draw now (`useAppliedGlassSettings`). */
+const appliedGlass = (glass: typeof import("./glass.ts")) => {
+  let seen: unknown = null;
+  const Probe = () => {
+    seen = glass.useAppliedGlassSettings();
+    return null;
+  };
+  let renderer: ReactTestRenderer | undefined;
+  act(() => {
+    renderer = create(createElement(Probe));
+  });
+  act(() => renderer?.unmount());
+  return seen as { blur: number };
+};
+
+test("an option changed during a preview keeps the Look first, then the change, and the Look reads Changed", async () => {
+  const { looks, appearance, Storage, look } = await savedTunedLook();
+  looks.previewLook(look);
+  appearance.setAppearance("light");
+  assert.equal(looks.previewedLook(), null);
+  assert.equal(Storage.getItemSync("settings.pageGradient"), TUNED["settings.pageGradient"]);
+  assert.equal(Storage.getItemSync("settings.glass"), TUNED["settings.glass"]);
+  assert.equal(Storage.getItemSync("settings.appearance"), "light");
+  const offer = looks.saveOffer();
+  assert.ok(offer.kind === "updateOrNew");
+  assert.equal(offer.look.id, look.id);
+});
+
+test("an option changed during a preview leaves the launcher icon for Apply", async () => {
+  const { looks, appearance, Storage, look } = await savedTunedLook({
+    "settings.launcherIcon": "teal_ember",
+  });
+  looks.previewLook(look);
+  appearance.setAppearance("light");
+  assert.equal(Storage.getItemSync("settings.launcherIcon"), "teal_ember");
+});
+
+test("leaving the preview open across screens keeps it until Cancel", async () => {
+  const { looks, look } = await savedTunedLook();
+  looks.previewLook(look, { origin: "community", author: null });
+  assert.equal(looks.currentLookPreview()?.origin, "community");
+  looks.cancelLookPreview();
+  assert.equal(looks.currentLookPreview(), null);
+});
+
+test("the app's glass, held on Appearance, follows a preview at once and goes back on Cancel", async () => {
+  const { looks, glass, look } = await savedTunedLook();
+  const before = appliedGlass(glass).blur;
+  const release = glass.holdAppliedGlass();
+  looks.previewLook(look);
+  assert.equal(appliedGlass(glass).blur, 48);
+  looks.cancelLookPreview();
+  assert.equal(appliedGlass(glass).blur, before);
+  release();
+});
+
+test("TalkBack hears a preview start and a swap", async () => {
+  const { looks, look } = await savedTunedLook();
+  const heard: string[] = [];
+  looks.onLookPreviewAnnounced((text) => heard.push(text));
+  looks.previewLook(look);
+  looks.previewLook(look);
+  looks.previewLook({ ...look, id: "other", name: "Day" });
+  assert.deepEqual(heard, ["Previewing Night", "Previewing Day"]);
 });

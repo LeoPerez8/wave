@@ -11,6 +11,8 @@ export interface Holdable<A> extends Observed<A> {
    * every hold is released; gives the release (a second call does nothing).
    */
   readonly hold: () => () => void;
+  /** While held, shows [source]'s value now and keeps that instead (a Look's preview showing or ending). */
+  readonly retake: () => void;
 }
 
 /**
@@ -47,6 +49,11 @@ export const holdable = <A>(source: Observed<A>): Holdable<A> => {
         held = null;
         tell();
       };
+    },
+    retake: () => {
+      if (held === null || Object.is(held.value, source.get())) return;
+      held = { value: source.get() };
+      tell();
     },
   };
 };

@@ -139,22 +139,39 @@ const yourLookMenu = (id: "canvas-night" | "canvas-mist") => async (): Promise<v
 const communityMenu = async (): Promise<void> => {
   await looksRows("applied")();
   const { openLookMenu } = await import("@/settings/LookMenu");
+  openLookMenu(canvasPeach(), { author: "Rafa" });
+};
+
+/** Peach by Rafa, the community Look the canvas menus and previews show. */
+const canvasPeach = (): LookRow => {
   const peach = seededLook("canvas-peach", "Peach", false, "#c0583d", "primary", {
     blur: 16,
     refraction: 12,
     tint: 86,
     rim: 0,
   });
-  openLookMenu(
-    communityLookRow({
-      id: peach.id,
-      name: peach.name,
-      snapshot: peach.snapshot,
-      author: { name: "Rafa", photoUrl: null },
-    }),
-    { author: "Rafa" },
-  );
+  return communityLookRow({
+    id: peach.id,
+    name: peach.name,
+    snapshot: peach.snapshot,
+    author: { name: "Rafa", photoUrl: null },
+  });
 };
+
+/**
+ * A Look previewed across the app (#1839), with the floating preview bar: Amber (one of yours,
+ * picked on Appearance) or Peach by Rafa (picked in Community Looks). [then] opens a screen.
+ */
+const lookPreview =
+  (which: "amber" | "peach", then: () => Promise<void> = async () => {}) =>
+  async (): Promise<void> => {
+    await looksRows("applied")();
+    const { lookMenu, previewLook } = await import("@/settings/looks");
+    if (which === "amber")
+      previewLook(lookMenu("canvas-amber", true)!.look, { origin: "appearance" });
+    else previewLook(canvasPeach(), { author: "Rafa", origin: "community" });
+    await then();
+  };
 
 /**
  * The Publish sheet (#1838) for Amber, signed in as a made-up account: below the limit (Mist the
@@ -401,6 +418,52 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
       "The Publish sheet at 20 published: the line says to unpublish one first and Publish is off.",
     ),
     open: publishSheet(true),
+  },
+  {
+    ...screen(
+      "looks-preview",
+      "/settings/appearance",
+      "Amber previewed: the page in Amber, and the floating preview bar with Preview, ×, Apply and •••.",
+    ),
+    open: lookPreview("amber"),
+  },
+  {
+    ...screen(
+      "looks-preview-community",
+      "/settings/community-looks",
+      "Peach by Rafa previewed from See All: the bar says Preview · by Rafa.",
+    ),
+    open: lookPreview("peach"),
+  },
+  {
+    ...screen(
+      "looks-preview-home",
+      "/",
+      "Amber previewed on Home: the bar floats above the mini player and tab bar, whose glass is Amber's.",
+    ),
+    open: lookPreview("amber"),
+  },
+  {
+    ...screen(
+      "looks-preview-album",
+      "/library/albums",
+      "Amber previewed on the album with the most songs, Colour at the Top in Amber's.",
+    ),
+    target: "album",
+    open: async (target) => {
+      await lookPreview("amber")();
+      const { openAlbum } = await import("@/library/routes");
+      openAlbum(target.id, target);
+    },
+  },
+  {
+    ...screen(
+      "looks-preview-now-playing",
+      "/",
+      "Amber previewed over Now Playing: the bar sits at the bottom, over the sheet.",
+    ),
+    target: "playing-song",
+    open: lookPreview("amber", nowPlaying),
   },
   {
     ...screen(

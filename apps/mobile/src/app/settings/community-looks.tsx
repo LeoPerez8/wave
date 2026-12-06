@@ -12,14 +12,15 @@ import {
   reloadCommunityLooks,
   useCommunityLooks,
 } from "@/settings/communityLooks";
-import { cancelLookPreview, useCheckedLookId, usePreviewedLook } from "@/settings/looks";
-import { CommunityLookCard, PreviewBar } from "@/settings/LooksSettingsSection";
+import { useCheckedLookId, usePreviewedLook } from "@/settings/looks";
+import { CommunityLookCard } from "@/settings/LooksSettingsSection";
 import { SettingsNote, SettingsPageScreen } from "@/settings/SettingsPage";
 
 /**
  * Settings › Appearance › See All: every published Look, a page at a time, most applied first
- * (by how many different people applied it), then newest. A tap previews one across the app; Apply keeps it,
- * Cancel (or leaving) restores what was there. Offline, it shows what it last loaded, or says
+ * (by how many different people applied it), then newest. A tap previews one across the app (the floating
+ * preview bar, `LookPreviewHost`): Apply keeps it, Cancel restores what was there, and leaving
+ * the page keeps it showing. Offline, it shows what it last loaded, or says
  * it can't load.
  */
 export default function CommunityLooksScreen() {
@@ -28,8 +29,6 @@ export default function CommunityLooksScreen() {
   const gallery = useCommunityLooks();
   const previewed = usePreviewedLook();
   const checked = useCheckedLookId();
-  // Leaving the page with a Look previewed cancels it.
-  useEffect(() => cancelLookPreview, []);
   // Opening the page asks for the first page again.
   useEffect(() => {
     void reloadCommunityLooks();
@@ -46,7 +45,6 @@ export default function CommunityLooksScreen() {
         <Text variant="footnote" tone="secondary">
           {strings.looks.mostApplied}
         </Text>
-        {previewed !== null ? <PreviewBar look={previewed} /> : null}
         <View className="mt-2 flex-row flex-wrap" style={{ columnGap: CELL * 3, rowGap: CELL * 5 }}>
           {gallery.looks.map((look) => {
             const id = communityLookRow(look).id;
@@ -56,6 +54,7 @@ export default function CommunityLooksScreen() {
                 look={look}
                 previewed={previewed?.id === id}
                 checked={checked === id}
+                origin="community"
               />
             );
           })}
