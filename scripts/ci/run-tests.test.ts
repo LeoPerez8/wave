@@ -1,4 +1,8 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import {
   importSpecifiers,
@@ -8,6 +12,8 @@ import {
   parseTestCommand,
   selectAffected,
   shardFiles,
+  timeViolations,
+  weightOf,
   type Suite,
 } from "./run-tests.ts";
 
@@ -198,6 +204,80 @@ describe("CI shards", () => {
   it("refuse a shard outside the count", () => {
     assert.throws(() => shardFiles(files, 0, 4));
     assert.throws(() => shardFiles(files, 5, 4));
+  });
+});
+
+describe("a test file's time", () => {
+  const ceilings = { "slow.test.ts": 40 };
+
+  it("fails a file off the list that takes over 5 s", () => {
+    assert.deepEqual(timeViolations([{ file: "new.test.ts", ms: 5200 }], ceilings), [
+      { file: "new.test.ts", ms: 5200, ceilingMs: 5000 },
+    ]);
+    assert.deepEqual(timeViolations([{ file: "new.test.ts", ms: 4900 }], ceilings), []);
+  });
+
+  it("passes a listed file under its listed time", () => {
+    assert.deepEqual(timeViolations([{ file: "slow.test.ts", ms: 39_000 }], ceilings), []);
+  });
+
+  it("fails a listed file over its listed time", () => {
+    assert.deepEqual(timeViolations([{ file: "slow.test.ts", ms: 41_000 }], ceilings), [
+      { file: "slow.test.ts", ms: 41_000, ceilingMs: 40_000 },
+    ]);
+  });
+
+  it("stretches every ceiling by an explicit margin, leaving the list as it is", () => {
+    const times = [
+      { file: "new.test.ts", ms: 9000 },
+      { file: "slow.test.ts", ms: 70_000 },
+    ];
+    assert.deepEqual(timeViolations(times, ceilings, 2), []);
+    assert.deepEqual(timeViolations(times, ceilings, 1.5), [
+      { file: "new.test.ts", ms: 9000, ceilingMs: 7500 },
+      { file: "slow.test.ts", ms: 70_000, ceilingMs: 60_000 },
+    ]);
+  });
+});
+
+describe("the file times reporter", () => {
+  it("writes each file's whole time, its loading included", () => {
+    const dir = mkdtempSync(join(tmpdir(), "wave-reporter-"));
+    try {
+      writeFileSync(
+        join(dir, "slow.test.mjs"),
+        'import { test } from "node:test";\nawait new Promise((r) => setTimeout(r, 300));\ntest("quick", () => {});\n',
+      );
+      const out = join(dir, "times.jsonl");
+      const reporter = new URL("./file-times-reporter.mjs", import.meta.url).href;
+      const reporterArgs = [`--test-reporter=${reporter}`, `--test-reporter-destination=${out}`];
+      execFileSync(process.execPath, ["--test", ...reporterArgs, "slow.test.mjs"], {
+        cwd: dir,
+        // Under node --test, a nested runner would report to this one instead.
+        env: { ...process.env, NODE_TEST_CONTEXT: undefined },
+      });
+      const lines = readFileSync(out, "utf8").trim().split("\n");
+      assert.equal(lines.length, 1);
+      const { file, ms } = JSON.parse(lines[0] ?? "") as { file: string; ms: number };
+      assert.equal(file, join(dir, "slow.test.mjs"));
+      assert.ok(ms >= 300, String(ms));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("a file's shard weight", () => {
+  it("is its listed time when it's on the list, else a small default", () => {
+    const ceilings = { "slow.test.ts": 40 };
+    assert.equal(weightOf("slow.test.ts", "", ceilings).weight, 40_000);
+    const other = weightOf("quick.test.ts", "x".repeat(100_000), ceilings).weight;
+    assert.ok(other > 0 && other < 5000, String(other));
+  });
+
+  it("keeps the heavy marker for a file that needs a shard of its own", () => {
+    assert.equal(weightOf("a.test.ts", "// ci: heavy\n", {}).heavy, true);
+    assert.equal(weightOf("a.test.ts", "const x = 1;", {}).heavy, false);
   });
 });
 
