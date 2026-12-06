@@ -21,9 +21,12 @@ export type ManifestEntry = (
  */
 export const SHARE_TARGET_CATEGORY = "dev.leoperez.wave.category.IMPORT_SHARED_LINK";
 
-/** A microphone in a 24-unit box. */
-const MIC_PATH =
-  "M12,14a3,3 0,0 0,3 -3V5a3,3 0,0 0,-6 0v6a3,3 0,0 0,3 3zM17,11a5,5 0,0 1,-10 0H5a7,7 0,0 0,6 6.93V21H8v2h8v-2h-3v-3.07A7,7 0,0 0,19 11z";
+/** Recognize's glyph in a 24-unit box: five audio bars, as `RecognizeIcon.tsx` draws them. */
+const BARS_PATH = "M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4";
+
+/** The bars as an Android path: white, round-capped strokes on Tabler's stroke 2. */
+const BARS = `<path android:pathData="${BARS_PATH}" android:fillColor="#00000000"
+    android:strokeColor="#FFFFFFFF" android:strokeWidth="2" android:strokeLineCap="round" />`;
 
 /** Light mode's accent (`--color-accent` in `global.css`), which white reads on. */
 const SHORTCUT_GROUND = "#006A5F";
@@ -32,8 +35,8 @@ const SHORTCUT_GROUND = "#006A5F";
  * The resources, by path under `android/app/src/main/res`: the shortcuts file with a
  * share target for Import to Wave and the static Recognize Song launcher shortcut.
  * The tile's icon is a white glyph, which Quick Settings tints; launchers draw a
- * shortcut's icon as given, so the shortcut has an adaptive icon of its own, the mic
- * in white on the accent.
+ * shortcut's icon as given, so the shortcut has an adaptive icon of its own, the
+ * bars in white on the accent.
  */
 export const shareShortcutFiles = (packageName: string): Readonly<Record<string, string>> => ({
   "xml/shortcuts.xml": `<?xml version="1.0" encoding="utf-8"?>
@@ -59,15 +62,15 @@ export const shareShortcutFiles = (packageName: string): Readonly<Record<string,
   "drawable/ic_recognize.xml": `<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
   android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-  <path android:fillColor="#FFFFFFFF" android:pathData="${MIC_PATH}" />
+  ${BARS}
 </vector>
 `,
-  // The mic at twice its size, centred in the 72 dp an adaptive icon's mask keeps.
+  // The bars at twice its size, centred in the 72 dp an adaptive icon's mask keeps.
   "drawable/ic_recognize_shortcut_foreground.xml": `<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
   android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
   <group android:scaleX="2" android:scaleY="2" android:translateX="30" android:translateY="30">
-    <path android:fillColor="#FFFFFFFF" android:pathData="${MIC_PATH}" />
+    ${BARS}
   </group>
 </vector>
 `,
