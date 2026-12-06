@@ -9,7 +9,7 @@ import { SettingsSwitch } from "@/components/SettingsSwitch";
 import { TextButton } from "@/components/TextButton";
 import { useScreenContent, useSettledOnce } from "@/lib/screenTiming";
 import { useLocalisation } from "@/localisation/localisation";
-import { SettingsNote, SettingsPageScreen } from "@/settings/SettingsPage";
+import { SettingsNote, SettingsPageScreen, SettingsSectionHeading } from "@/settings/SettingsPage";
 import { setSendLogs, useSendLogs } from "@/settings/sendLogs";
 import { useUpdateUnderWay } from "@/updates/appUpdates";
 import { RUNNING_VERSION } from "@/updates/runningVersion";
@@ -70,13 +70,18 @@ function Release({ entry }: { entry: VersionHistoryEntry }) {
   );
 }
 
-/** Send logs to Leo and the line saying what goes and how long it's kept (docs/spec.md, App log). */
-function SendLogsSwitch() {
+/** The Logs section: Send logs to Leo and its note (docs/spec.md, App log, Uploads). */
+function LogsSection() {
   const { strings } = useLocalisation();
   const on = useSendLogs();
   return (
     <View>
-      <SettingsSwitch label={strings.versionHistory.sendLogs} value={on} onValueChange={setSendLogs} />
+      <SettingsSectionHeading>{strings.versionHistory.logsHead}</SettingsSectionHeading>
+      <SettingsSwitch
+        label={strings.versionHistory.sendLogs}
+        value={on}
+        onValueChange={setSendLogs}
+      />
       <Hairline />
       <SettingsNote>{strings.versionHistory.sendLogsNote}</SettingsNote>
     </View>
@@ -84,7 +89,7 @@ function SendLogsSwitch() {
 }
 
 /**
- * Settings › Version History: Send logs to Leo, then the channel's releases newest first, as Core's
+ * Settings › Version History: the Logs section (Send logs to Leo), then the channel's releases newest first, as Core's
  * `versionHistoryEntries` lays them out. It opens with the last list read,
  * kept on the phone, and reads the history again; that list stays while it
  * does and when the read fails, so "Couldn't load" shows only with nothing kept. The read
@@ -117,7 +122,7 @@ export default function VersionHistoryScreen() {
   return (
     <SettingsPageScreen page="versionHistory" refreshControl={<UpdateCheckRefreshControl />}>
       {stripShown && <VersionHistoryStrip />}
-      <SendLogsSwitch />
+      <LogsSection />
       {failed ? (
         <View style={{ paddingTop: CELL * 3 }}>
           <Text variant="subheadline" tone="secondary">

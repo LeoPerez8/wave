@@ -5,8 +5,10 @@ export const versionHistoryEn = {
   empty: "No versions to show yet.",
   failed: "Couldn't load the version history.",
   tryAgain: "Try Again",
+  /** The heading of the section that holds Send logs to Leo, at the top of the page. */
+  logsHead: "Logs",
   sendLogs: "Send logs to Leo",
-  /** The line under Send logs to Leo: what's sent, and for how long it's kept. */
+  /** The note under Send logs to Leo. */
   sendLogsNote:
-    "While you're signed in to a Wave account, Wave sends Leo its app log each time you leave it, with passwords and sign-ins removed. Leo can read it for 30 days.",
+    "With this on, error logs reach Leo over the internet, so you don't have to send him the file.",
 };
