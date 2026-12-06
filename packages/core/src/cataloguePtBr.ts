@@ -1,3 +1,4 @@
+import { looksPtBr } from "./catalogue/looksPtBr.ts";
 import { desktopShortcutsPtBr } from "./catalogue/desktopShortcutsPtBr.ts";
 import { desktopWindowPtBr } from "./catalogue/desktopWindowPtBr.ts";
 import { desktopOutputPtBr } from "./catalogue/desktopOutputPtBr.ts";
@@ -203,6 +204,7 @@ export const ptBR: Catalogue = {
   /** Opening an invite link in Wave: the join screen and why it can't join. */
   inviteJoin: inviteJoinPtBr,
   settings: settingsPtBr,
+  looks: looksPtBr,
   downloadStatus: downloadStatusPtBr,
   alert: alertPtBr,
   fixSongs: fixSongsPtBr,

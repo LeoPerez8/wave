@@ -176,6 +176,7 @@ describe("readPullPage", () => {
         { id: "massive attack", changedAt: 18, phoneId: "b", deleted: false, dismissedAt: 18 },
       ],
       dislikes: [{ id: "yt:4D7u5KF7SP8", changedAt: 19, phoneId: "b", deleted: true }],
+      looks: [{ id: "look-1", changedAt: 20, phoneId: "b", deleted: true }],
       cursor: "42",
       more: true,
     };
@@ -364,6 +365,38 @@ describe("pushBatches", () => {
       cursor: "52",
       more: false,
     });
+  });
+
+  test("reads saved Looks and their deletions, and a Look goes up in a push body", () => {
+    const look = {
+      id: "look-1",
+      changedAt: 50,
+      phoneId: "b",
+      deleted: false as const,
+      name: "Night",
+      snapshot: '{"appearance":"dark","future":1}',
+      published: false,
+      updatedAt: 50,
+    };
+    const body = {
+      looks: [
+        look,
+        { id: "look-2", changedAt: 51, phoneId: "b", deleted: true },
+        { ...look, id: "look-3", snapshot: { appearance: "dark" } },
+      ],
+      cursor: "51",
+      more: false,
+    };
+
+    assert.deepEqual(readPullPage(JSON.stringify(body)), {
+      ...EMPTY_SYNC_TABLES,
+      looks: [look, { id: "look-2", changedAt: 51, phoneId: "b", deleted: true }],
+      cursor: "51",
+      more: false,
+    });
+    const [batch] = pushBatches({ ...EMPTY_SYNC_TABLES, looks: [look] });
+    assert.ok(batch !== undefined);
+    assert.deepEqual(JSON.parse(pushBody(batch)), { looks: [look] });
   });
 
   test("reads dislikes of Library and YT Music songs, and their removals", () => {

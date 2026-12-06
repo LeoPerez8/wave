@@ -81,6 +81,7 @@ export const stampSyncedSetting = (key: string): void => syncedChange?.(key);
 interface SyncedSetting {
   readonly stored: () => string | null;
   readonly apply: (stored: string | null) => void;
+  readonly preview: (stored: string | null | undefined) => void;
 }
 
 /** Every synced setting made so far, by key. */
@@ -104,6 +105,16 @@ export const applySyncedSetting = (key: string, stored: string | null): boolean 
   setting?.apply(stored);
   return setting !== undefined;
 };
+
+/**
+ * Shows [stored] for the synced setting [key] across the app without keeping
+ * it (a Look's preview): readers get it, but nothing is written, the Wave
+ * account pushes and pulls the kept value underneath, and Wave opens in the
+ * kept value if killed. Undefined ends it and shows the kept value again, as it
+ * is then. A change made here ends it too.
+ */
+export const previewSyncedSetting = (key: string, stored: string | null | undefined): void =>
+  syncedSettings.get(key)?.preview(stored);
 
 /** Equality for settings stored as flat records: every field the same. */
 export const sameFields = <A extends object>(a: A, b: A): boolean =>
@@ -138,7 +149,10 @@ export function persistedSetting<A>({
   readonly subscribe: (listener: () => void) => () => void;
 } {
   let loaded = false;
+  /** The kept value: what's stored, pushed and pulled. */
   let current: A;
+  /** What a preview shows instead of it (`previewSyncedSetting`), never stored. */
+  let shown: { readonly value: A } | null = null;
   let pending: ReturnType<typeof setTimeout> | undefined;
   /** When the first change not yet written was made. */
   let firstChangeAt = 0;
@@ -153,6 +167,13 @@ export function persistedSetting<A>({
       onValue?.(current);
     }
     return current;
+  };
+
+  /** What readers see: the preview's value while there is one, else the kept value. */
+  const visible = (): A => (shown === null ? get() : shown.value);
+
+  const tell = (): void => {
+    for (const listener of listeners) listener();
   };
 
   const persist = (): void => {
@@ -172,6 +193,18 @@ export function persistedSetting<A>({
   };
 
   const change = (value: A, here: boolean): void => {
+    // A change made here ends a preview: what's chosen is shown.
+    if (here && shown !== null) {
+      const previewed = shown.value;
+      shown = null;
+      if (equals(value, get())) {
+        if (!equals(previewed, value)) {
+          onValue?.(value);
+          tell();
+        }
+        return;
+      }
+    }
     if (equals(value, get())) return;
     current = value;
     const now = Date.now();
@@ -193,9 +226,11 @@ export function persistedSetting<A>({
       pendingWrites.add(persist);
       followLeaving();
     }
-    onValue?.(value);
     if (synced && here) syncedChange?.(key);
-    for (const listener of listeners) listener();
+    // Under a preview, the kept value changes unseen until it ends.
+    if (shown !== null) return;
+    onValue?.(value);
+    tell();
   };
 
   const set = (value: A): void => change(value, true);
@@ -208,6 +243,14 @@ export function persistedSetting<A>({
         onApplied?.(value);
         change(value, false);
       },
+      preview: (stored) => {
+        const before = visible();
+        shown = stored === undefined ? null : { value: readPulled(stored, get()) };
+        const after = visible();
+        if (equals(after, before)) return;
+        onValue?.(after);
+        tell();
+      },
     });
   }
 
@@ -216,5 +259,10 @@ export function persistedSetting<A>({
     return () => listeners.delete(listener);
   };
 
-  return { get, set, subscribe, useValue: () => useSyncExternalStore(subscribe, get) };
+  return {
+    get: visible,
+    set,
+    subscribe,
+    useValue: () => useSyncExternalStore(subscribe, visible),
+  };
 }

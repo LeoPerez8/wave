@@ -380,10 +380,53 @@ const MIGRATIONS: readonly Migration[] = [
     ],
   },
   {
+    // Saved Looks, by the id the phone that saved one made: its name, its settings as the JSON
+    // text the app sends, whether it's published, and when it was last saved.
+    id: "0021_looks",
+    statements: [
+      `CREATE TABLE looks (
+        account_id TEXT NOT NULL,
+        id TEXT NOT NULL,
+        change_no INTEGER NOT NULL,
+        changed_at INTEGER NOT NULL,
+        phone_id TEXT NOT NULL,
+        deleted INTEGER NOT NULL,
+        name TEXT,
+        snapshot TEXT,
+        published INTEGER,
+        updated_at INTEGER,
+        PRIMARY KEY (account_id, id)
+      )`,
+      `CREATE INDEX looks_change_idx ON looks (account_id, change_no)`,
+    ],
+  },
+  {
+    // Community Looks' applies (src/looksGallery.ts): which account's Look each gallery id is,
+    // kept as the gallery lists it, and one row per Look and applier (Core's `lookApplierKey`),
+    // whose count sorts Popular.
+    id: "0022_look_applies",
+    statements: [
+      `CREATE TABLE look_gallery_ids (
+        gallery_id TEXT PRIMARY KEY,
+        account_id TEXT NOT NULL,
+        look_id TEXT NOT NULL
+      )`,
+      `CREATE INDEX look_gallery_ids_account_idx ON look_gallery_ids (account_id, look_id)`,
+      `CREATE TABLE look_applies (
+        account_id TEXT NOT NULL,
+        look_id TEXT NOT NULL,
+        applier TEXT NOT NULL,
+        applied_at INTEGER NOT NULL,
+        PRIMARY KEY (account_id, look_id, applier)
+      )`,
+      `CREATE INDEX look_applies_applier_idx ON look_applies (applier)`,
+    ],
+  },
+  {
     // Favorites without a file (Core's `SyncFavorite.ytSong`): a favorite's song, as a
     // playlist entry stores one, for a song the Library has no file of. Null for a Library
     // favorite, so every favorite stored before it stays one.
-    id: "0021_favorites_without_file",
+    id: "0023_favorites_without_file",
     statements: ["ALTER TABLE favorites ADD COLUMN yt_song TEXT"],
   },
 ];

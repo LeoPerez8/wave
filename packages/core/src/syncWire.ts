@@ -162,6 +162,18 @@ export interface SyncPlayRow {
   readonly videoId?: string | null;
 }
 
+/**
+ * A saved Look (docs/spec.md, Looks); its id is made on the phone that saved it. Its snapshot
+ * is the Look's settings as JSON (Core's `writeLookSnapshot`), kept as text so an older Wave
+ * passes on the fields it doesn't know.
+ */
+export type SyncLook = SyncedRow<{
+  readonly name: string;
+  readonly snapshot: string;
+  readonly published: boolean;
+  readonly updatedAt: number;
+}>;
+
 /** Rows by table, as a push sends them and a pull answers them. */
 export interface SyncTables {
   readonly songs: readonly SyncSong[];
@@ -175,6 +187,7 @@ export interface SyncTables {
   readonly notifiedShows: readonly SyncNotifiedShow[];
   readonly dismissedSuggestions: readonly SyncDismissedSuggestion[];
   readonly dislikes: readonly SyncDislike[];
+  readonly looks: readonly SyncLook[];
 }
 
 export const EMPTY_SYNC_TABLES: SyncTables = {
@@ -189,6 +202,7 @@ export const EMPTY_SYNC_TABLES: SyncTables = {
   notifiedShows: [],
   dismissedSuggestions: [],
   dislikes: [],
+  looks: [],
 };
 
 /**
@@ -207,6 +221,7 @@ export const SYNC_TABLE_NAMES = [
   "notifiedShows",
   "dismissedSuggestions",
   "dislikes",
+  "looks",
 ] as const satisfies readonly (keyof SyncTables)[];
 
 /** What one field holds: text, a whole number, a boolean, or one of a few values; `?` allows null. */
@@ -281,6 +296,8 @@ export const SYNC_FIELDS: {
   dismissedSuggestions: { dismissedAt: "int" },
   // not UI text: wire field kinds
   dislikes: { title: "text", artists: "text", durationMs: "int?", dislikedAt: "int" },
+  // not UI text: wire field kinds
+  looks: { name: "text", snapshot: "text", published: "bool", updatedAt: "int" },
 };
 
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
@@ -383,6 +400,7 @@ const PULL_APPLY_ORDER = [
   "hiddenReleases",
   "notifiedShows",
   "dismissedSuggestions",
+  "looks",
 ] as const satisfies readonly (keyof SyncTables)[];
 
 /** A piece of a pulled page, and the cursor to keep once it's applied (null: keep the one held). */

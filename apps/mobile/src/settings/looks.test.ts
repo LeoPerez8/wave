@@ -1,0 +1,512 @@
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { registerHooks } from "node:module";
+import { test } from "node:test";
+import { createElement } from "react";
+import { act, create, type ReactTestRenderer } from "react-test-renderer";
+import {
+  DEFAULT_THEME_CHOICE,
+  chooseCustomInk,
+  chooseThemeSwatch,
+  type LaunchTheme,
+} from "@wave/core";
+
+// Exercise the actual settings and persistence. Only Android, SQLite KV and
+// Uniwind are replaced at their platform boundaries.
+let fixtureId = 0;
+/**
+ * Loads the settings on a phone holding `stored`. `launchThemeSaved`: an
+ * earlier Wave ran here and saved its launch theme natively (an update).
+ * `appliedAlias`: the launcher alias an earlier Wave last left on.
+ */
+const loadLooks = async (
+  stored: Record<string, string> = {},
+  {
+    launchThemeSaved = false,
+    appliedAlias = null,
+  }: { launchThemeSaved?: boolean; appliedAlias?: string | null } = {},
+) => {
+  const id = ++fixtureId;
+  const boundary = `data:text/javascript,${encodeURIComponent(`
+    export const fixture = ${id};
+    const kept = new Map(Object.entries(${JSON.stringify(stored)}));
+    export const Storage = {
+      getItemSync: key => kept.get(key) ?? null,
+      setItemSync: (key, value) => kept.set(key, value),
+      removeItemSync: key => kept.delete(key),
+    };
+    export const device = { alias: null, recents: undefined, launch: null, css: {} };
+    export const Uniwind = {
+      setTheme: () => {},
+      updateCSSVariables: (mode, values) => { device.css[mode] = values; },
+    };
+    export const WaveNative = {
+      setAppearance: async () => {},
+      setLauncherIcon: async alias => { device.alias = alias; },
+      setRecentsIcon: async alias => { device.recents = alias; },
+      setLaunchTheme: async theme => { device.launch = theme; },
+      hasLaunchTheme: () => ${launchThemeSaved},
+      appliedLauncherAlias: () => ${JSON.stringify(appliedAlias)},
+    };
+    export const phoneLanguages = () => [];
+    export const subscribePhoneLanguages = () => () => {};
+    export const WavePlayer = { setNotificationAccent: async () => {} };
+    export const AppState = { addEventListener: () => ({ remove: () => {} }) };
+    export const useColorScheme = () => "dark";
+  `)}`;
+  const src = new URL("../", import.meta.url);
+  const hooks = registerHooks({
+    resolve(specifier, context, nextResolve) {
+      if (
+        [
+          "uniwind",
+          "react-native",
+          "expo-sqlite/kv-store",
+          "@/native/waveNative",
+          "@/native/wavePlayer",
+        ].includes(specifier)
+      )
+        return { url: boundary, shortCircuit: true };
+      if (specifier.startsWith("@/")) specifier = new URL(specifier.slice(2), src).href;
+      if (specifier.startsWith(".") || specifier.startsWith("file:")) {
+        const url = new URL(specifier, context.parentURL);
+        if (url.href.startsWith(src.href)) {
+          if (!url.pathname.endsWith(".ts") && existsSync(new URL(`${url.pathname}.ts`, url)))
+            url.pathname += ".ts";
+          url.search = `fixture=${id}`;
+          return nextResolve(url.href, context);
+        }
+      }
+      return nextResolve(specifier, context);
+    },
+  });
+  try {
+    const looks = (await import(`./looks.ts?fixture=${id}`)) as typeof import("./looks.ts");
+    const { onLookChange } = (await import(
+      `./lookChanges.ts?fixture=${id}`
+    )) as typeof import("./lookChanges.ts");
+    const settings = (await import(
+      `../lib/persistedSetting.ts?fixture=${id}`
+    )) as typeof import("../lib/persistedSetting.ts");
+    const { device, Storage } = (await import(boundary)) as {
+      device: {
+        alias: string;
+        /** The alias Recents was last given; null for the manifest's icon, undefined before any. */
+        recents: string | null | undefined;
+        launch: LaunchTheme;
+        css: Record<string, Record<string, string>>;
+      };
+      Storage: {
+        getItemSync: (key: string) => string | null;
+        setItemSync: (key: string, value: string) => void;
+      };
+    };
+    const toast = (await import(
+      `../overlay/toast.ts?fixture=${id}`
+    )) as typeof import("../overlay/toast.ts");
+    return { looks, onLookChange, settings, device, Storage, toast };
+  } finally {
+    hooks.deregister();
+  }
+};
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+/** The id of the Look carrying the check, as the Looks screens read it (`useCheckedLookId`). */
+const checkedLookId = (looks: typeof import("./looks.ts")): string | null => {
+  let checked: string | null = null;
+  const Probe = () => {
+    checked = looks.useCheckedLookId();
+    return null;
+  };
+  let shown: ReactTestRenderer | undefined;
+  act(() => {
+    shown = create(createElement(Probe));
+  });
+  act(() => shown?.unmount());
+  return checked;
+};
+
+/** A tuned phone: Dark, a slate ground with a pink primary, Primary colour at the top, heavy glass. */
+const TUNED = {
+  "settings.appearance": "dark",
+  "settings.theme": JSON.stringify(
+    chooseCustomInk(chooseThemeSwatch(DEFAULT_THEME_CHOICE, "dark", "slate"), "primary", "#f08cb0"),
+  ),
+  "settings.pageGradient": "primary",
+  "settings.glass": JSON.stringify({ blur: 48, refraction: 0, tint: 50, rim: true, rimLevel: 200 }),
+};
+
+const KEYS = Object.keys(TUNED) as (keyof typeof TUNED)[];
+
+const unexpected = async (): Promise<never> => {
+  throw new Error("The icon is the same: Apply must not ask");
+};
+
+/**
+ * A Look saved on a tuned phone, and another phone as shipped (holding
+ * [stored]) to apply it on, which holds the Look too, as a synced one would be.
+ */
+const savedTunedLook = async (stored: Record<string, string> = {}) => {
+  const tuned = await loadLooks(TUNED);
+  const look = tuned.looks.saveLook("Night");
+  return { ...(await loadLooks({ ...stored, looks: JSON.stringify([look]) })), look };
+};
+
+test("previewing a Look shows it without syncing it, and Cancel restores exactly what was there", async () => {
+  const phone = await loadLooks();
+  // What each setting holds, as it writes it (a default it never wrote reads the same).
+  const held = () => [
+    ...KEYS.map(phone.settings.syncedSettingValue),
+    phone.Storage.getItemSync("settings.launcherIcon"),
+  ];
+  const before = held();
+  const stamped: string[] = [];
+  phone.settings.onSyncedSettingChange((key) => stamped.push(key));
+  const { look } = await savedTunedLook();
+  phone.looks.previewLook(look);
+  assert.equal(phone.device.css.dark?.["--color-accent"], "#f08cb0");
+  phone.looks.cancelLookPreview();
+  assert.deepEqual(held(), before);
+  assert.deepEqual(stamped, []);
+});
+
+test("Apply keeps the previewed Look and tells the Wave account", async () => {
+  const { looks, settings, Storage, look } = await savedTunedLook();
+  const stamped: string[] = [];
+  settings.onSyncedSettingChange((key) => stamped.push(key));
+  looks.previewLook(look);
+  await looks.applyLook(async () => "alternative");
+  for (const key of KEYS) assert.equal(Storage.getItemSync(key), TUNED[key]);
+  assert.deepEqual(stamped.sort(), [...KEYS].sort());
+});
+
+test("a Look with another icon asks first; No applies the rest and keeps the icon", async () => {
+  const { looks, Storage, device, look } = await savedTunedLook({
+    "settings.launcherIcon": "teal_ember",
+  });
+  let asked = 0;
+  looks.previewLook(look);
+  await looks.applyLook(async () => {
+    asked += 1;
+    return "alternative";
+  });
+  assert.equal(asked, 1);
+  assert.equal(Storage.getItemSync("settings.appearance"), "dark");
+  assert.equal(Storage.getItemSync("settings.launcherIcon"), "teal_ember");
+  assert.equal(device.alias, "LauncherIcon_teal_ember");
+});
+
+test("Yes switches the icon too", async () => {
+  const { looks, Storage, device, look } = await savedTunedLook({
+    "settings.launcherIcon": "teal_ember",
+  });
+  const icon = JSON.parse(look.snapshot).icon as string;
+  looks.previewLook(look);
+  await looks.applyLook(async () => "action");
+  assert.equal(Storage.getItemSync("settings.launcherIcon"), icon);
+  assert.equal(device.alias, `LauncherIcon_${icon}`);
+});
+
+test("the same icon applies without asking, and dismissing the prompt keeps the preview open", async () => {
+  const tuned = await loadLooks(TUNED);
+  const same = { ...tuned, look: tuned.looks.saveLook("Night") };
+  same.looks.previewLook(same.look);
+  await same.looks.applyLook(unexpected);
+  assert.equal(same.Storage.getItemSync("settings.pageGradient"), "primary");
+
+  const other = await savedTunedLook({ "settings.launcherIcon": "teal_ember" });
+  other.looks.previewLook(other.look);
+  await other.looks.applyLook(async () => "dismiss");
+  other.looks.cancelLookPreview();
+  assert.equal(other.Storage.getItemSync("settings.appearance"), null);
+});
+
+test("Looks are kept on this phone in the rows the account will sync, and Delete removes one", async () => {
+  const { looks, Storage } = await loadLooks(TUNED);
+  const look = looks.saveLook("Night");
+  const second = looks.saveLook("Day");
+  const rows = JSON.parse(Storage.getItemSync("looks")!) as { id: string; name: string }[];
+  assert.deepEqual(
+    rows.map((row) => row.name),
+    ["Night", "Day"],
+  );
+  assert.deepEqual(Object.keys(rows[0]!).sort(), [
+    "id",
+    "name",
+    "published",
+    "snapshot",
+    "updatedAt",
+  ]);
+  looks.deleteLook(look.id);
+  assert.deepEqual(
+    (JSON.parse(Storage.getItemSync("looks")!) as { id: string }[]).map((row) => row.id),
+    [second.id],
+  );
+});
+
+test("after changing an applied Look, Save offers Update, which keeps its id and name", async () => {
+  const { looks, settings, look } = await savedTunedLook();
+  assert.equal(looks.saveOffer().kind, "new");
+  looks.previewLook(look);
+  await looks.applyLook(async () => "action");
+  assert.equal(looks.saveOffer().kind, "new");
+  settings.applySyncedSetting("settings.pageGradient", null);
+  const offer = looks.saveOffer();
+  assert.ok(offer.kind === "updateOrNew");
+  assert.equal(offer.look.id, look.id);
+  looks.updateLook(look.id);
+  const row = looks.syncedLooks.look(look.id);
+  assert.equal(row?.name, "Night");
+  assert.notEqual(row?.snapshot, look.snapshot);
+  assert.equal(looks.saveOffer().kind, "new");
+  assert.equal(checkedLookId(looks), look.id);
+});
+
+test("the check follows the applied Look while the Appearance matches it", async () => {
+  const { looks, settings, look } = await savedTunedLook();
+  assert.equal(checkedLookId(looks), null);
+  looks.previewLook(look);
+  assert.equal(checkedLookId(looks), null);
+  await looks.applyLook(async () => "action");
+  assert.equal(checkedLookId(looks), look.id);
+  settings.applySyncedSetting("settings.appearance", "light");
+  assert.equal(checkedLookId(looks), null);
+  settings.applySyncedSetting("settings.appearance", "dark");
+  assert.equal(checkedLookId(looks), look.id);
+  looks.deleteLook(look.id);
+  assert.equal(checkedLookId(looks), null);
+});
+
+test("Save as New checks the new Look", async () => {
+  const { looks } = await loadLooks(TUNED);
+  const look = looks.saveLook("Night");
+  assert.equal(checkedLookId(looks), look.id);
+});
+
+test("saving and deleting a Look tells the Wave account, and a Look from the account doesn't", async () => {
+  const { looks, onLookChange } = await loadLooks(TUNED);
+  const told: [string, boolean][] = [];
+  onLookChange((id, deleted) => told.push([id, deleted]));
+  const night = looks.saveLook("Night");
+  looks.deleteLook(night.id);
+  assert.deepEqual(told, [
+    [night.id, false],
+    [night.id, true],
+  ]);
+
+  const pulled = {
+    id: "look-from-b",
+    changedAt: 5,
+    phoneId: "b",
+    deleted: false as const,
+    name: "Day",
+    snapshot: '{"appearance":"light"}',
+    published: false,
+    updatedAt: 5,
+  };
+  looks.syncedLooks.apply([pulled]);
+  assert.deepEqual(looks.syncedLooks.look("look-from-b"), {
+    name: "Day",
+    snapshot: '{"appearance":"light"}',
+    published: false,
+    updatedAt: 5,
+  });
+  looks.syncedLooks.apply([{ ...pulled, name: "Dawn", changedAt: 6 }]);
+  assert.equal(looks.syncedLooks.look("look-from-b")?.name, "Dawn");
+  looks.syncedLooks.apply([{ id: "look-from-b", changedAt: 7, phoneId: "b", deleted: true }]);
+  assert.equal(looks.syncedLooks.look("look-from-b"), null);
+  assert.deepEqual(told.length, 2);
+});
+
+test("a Look being previewed that the account deletes is cancelled first", async () => {
+  const { looks, device, look } = await savedTunedLook();
+  looks.syncedLooks.apply([
+    { ...JSON.parse(JSON.stringify(look)), changedAt: 1, phoneId: "b", deleted: false },
+  ]);
+  looks.previewLook(look);
+  assert.equal(device.css.dark?.["--color-accent"], "#f08cb0");
+  looks.syncedLooks.apply([{ id: look.id, changedAt: 2, phoneId: "b", deleted: true }]);
+  assert.notEqual(device.css.dark?.["--color-accent"], "#f08cb0");
+  assert.deepEqual(looks.syncedLooks.look(look.id), null);
+});
+
+test("publishing and unpublishing a Look changes only its published, and tells the Wave account", async () => {
+  const { looks, onLookChange } = await loadLooks(TUNED);
+  const told: [string, boolean][] = [];
+  onLookChange((id, deleted) => told.push([id, deleted]));
+  const night = looks.saveLook("Night");
+  looks.setLookPublished(night.id, true);
+  const { id: _, ...saved } = night;
+  assert.deepEqual(looks.syncedLooks.look(night.id), { ...saved, published: true });
+  looks.setLookPublished(night.id, false);
+  assert.equal(looks.syncedLooks.look(night.id)?.published, false);
+  assert.deepEqual(told, [
+    [night.id, false],
+    [night.id, false],
+    [night.id, false],
+  ]);
+});
+
+test("the note before the first publish shows once", async () => {
+  const { looks, Storage } = await loadLooks(TUNED);
+  const night = looks.saveLook("Night");
+  const offer = (signedIn: boolean) => looks.publishOffer(night.id, signedIn).kind;
+  assert.equal(offer(false), "signIn");
+  assert.equal(offer(true), "notice");
+  looks.publishNoticeSeen();
+  assert.equal(offer(true), "publish");
+
+  const other = await loadLooks({
+    ...TUNED,
+    looks: Storage.getItemSync("looks") ?? "",
+    "looks.publishNoticeSeen": Storage.getItemSync("looks.publishNoticeSeen") ?? "",
+  });
+  assert.equal(other.looks.publishOffer(night.id, true).kind, "publish");
+});
+
+test("a publish the account refuses past its limit is undone here, and says so", async () => {
+  const { looks, onLookChange, toast } = await loadLooks(TUNED);
+  const night = looks.saveLook("Night");
+  looks.setLookPublished(night.id, true);
+  const told: string[] = [];
+  onLookChange((id) => told.push(id));
+  looks.syncedLooks.publishRefused?.([night.id]);
+  assert.equal(looks.syncedLooks.look(night.id)?.published, false);
+  assert.deepEqual(told, [night.id]);
+  assert.match(toast.currentToast.get()?.text ?? "", /20 published Looks/);
+});
+
+/** A community Look as the gallery lists it, holding the tuned phone's Appearance. */
+const tunedCommunityLook = async () => {
+  const tuned = await loadLooks(TUNED);
+  const { snapshot } = tuned.looks.saveLook("Night");
+  return {
+    id: "5f0c1a2b3c4d5e6f708192a3b4c5d6e7",
+    name: "Night",
+    snapshot,
+    author: { name: "Ana Lima", photoUrl: null },
+  };
+};
+
+test("an applied community Look carries the check while the Appearance matches it, and Save offers only a new Look", async () => {
+  const gallery = await tunedCommunityLook();
+  const { looks, settings } = await loadLooks();
+  const { communityLookRow } = await import("@wave/core");
+  const row = communityLookRow(gallery);
+  looks.previewLook(row);
+  assert.equal(checkedLookId(looks), null);
+  await looks.applyLook(async () => "action");
+  assert.equal(checkedLookId(looks), row.id);
+  assert.equal(looks.saveOffer().kind, "new");
+  settings.applySyncedSetting("settings.appearance", "light");
+  assert.equal(checkedLookId(looks), null);
+  assert.equal(looks.saveOffer().kind, "new");
+  settings.applySyncedSetting("settings.appearance", "dark");
+  assert.equal(checkedLookId(looks), row.id);
+});
+
+test("the applied community Look keeps its check after the app restarts, with no gallery loaded", async () => {
+  const gallery = await tunedCommunityLook();
+  const first = await loadLooks();
+  const { communityLookRow } = await import("@wave/core");
+  const row = communityLookRow(gallery);
+  first.looks.previewLook(row);
+  await first.looks.applyLook(async () => "action");
+  const kept = Object.fromEntries(
+    [...KEYS, "settings.launcherIcon", "looks.applied", "looks.appliedCommunity"].map((key) => [
+      key,
+      first.Storage.getItemSync(key) ?? "",
+    ]),
+  );
+  const again = await loadLooks(kept);
+  assert.equal(checkedLookId(again.looks), row.id);
+});
+
+test("Apply on a community Look tells who records applies; a preview, a cancel and one's own Looks don't", async () => {
+  const gallery = await tunedCommunityLook();
+  const { looks } = await loadLooks();
+  const { communityLookRow } = await import("@wave/core");
+  const told: string[] = [];
+  looks.onCommunityLookApplied((id) => told.push(id));
+  looks.previewLook(communityLookRow(gallery));
+  looks.cancelLookPreview();
+  assert.deepEqual(told, []);
+  const own = looks.saveLook("Mine");
+  looks.previewLook(own);
+  await looks.applyLook(async () => "alternative");
+  assert.deepEqual(told, []);
+  looks.previewLook(communityLookRow(gallery));
+  await looks.applyLook(async () => "alternative");
+  assert.deepEqual(told, [gallery.id]);
+});
+
+/** What the key-value store holds for each option a Look holds. */
+const storedOptions = (Storage: { getItemSync: (key: string) => string | null }) =>
+  Object.fromEntries(
+    [...KEYS, "settings.launcherIcon"].map((key) => [key, Storage.getItemSync(key)]),
+  );
+
+test("a preview never reaches storage: Wave killed during one opens in the kept Appearance", async () => {
+  const { looks, Storage, device, look } = await savedTunedLook();
+  const kept = storedOptions(Storage);
+  looks.previewLook(look);
+  assert.equal(device.css.dark?.["--color-accent"], "#f08cb0");
+  assert.deepEqual(storedOptions(Storage), kept);
+});
+
+test("a sync during a preview pushes the kept Appearance, and Cancel keeps what it pulled", async () => {
+  const { looks, settings, device, look } = await savedTunedLook();
+  const stamped: string[] = [];
+  settings.onSyncedSettingChange((key) => stamped.push(key));
+  const kept = KEYS.map(settings.syncedSettingValue);
+  looks.previewLook(look);
+  // What a push reads now is the kept Appearance, not the preview.
+  assert.deepEqual(KEYS.map(settings.syncedSettingValue), kept);
+  // A pull changes what's kept, under the preview, which still shows.
+  settings.applySyncedSetting("settings.pageGradient", "on");
+  assert.equal(settings.syncedSettingValue("settings.pageGradient"), "on");
+  assert.equal(device.css.dark?.["--color-accent"], "#f08cb0");
+  looks.cancelLookPreview();
+  assert.equal(settings.syncedSettingValue("settings.pageGradient"), "on");
+  assert.deepEqual(
+    KEYS.filter((key) => key !== "settings.pageGradient").map(settings.syncedSettingValue),
+    kept.filter((_, index) => KEYS[index] !== "settings.pageGradient"),
+  );
+  assert.deepEqual(stamped, []);
+});
+
+test("previewing a second Look shows the kept option for one it leaves out, not the first Look's", async () => {
+  const { looks, settings, look } = await savedTunedLook();
+  const kept = settings.syncedSettingValue("settings.pageGradient");
+  const keptTheme = settings.syncedSettingValue("settings.theme");
+  looks.previewLook(look);
+  // Holds only the appearance, and a page gradient this Wave can't read.
+  looks.previewLook({
+    ...look,
+    id: "light-only",
+    snapshot: JSON.stringify({ appearance: "light", pageGradient: "sideways" }),
+  });
+  await looks.applyLook(unexpected);
+  assert.equal(settings.syncedSettingValue("settings.appearance"), "light");
+  assert.equal(settings.syncedSettingValue("settings.pageGradient"), kept);
+  assert.equal(settings.syncedSettingValue("settings.theme"), keptTheme);
+});
+
+test("a Look being previewed that the account changes shows as changed", async () => {
+  const { looks, settings, look } = await savedTunedLook();
+  looks.previewLook(look);
+  const snapshot = JSON.stringify({ ...JSON.parse(look.snapshot), appearance: "light" });
+  looks.syncedLooks.apply([
+    {
+      ...look,
+      snapshot,
+      updatedAt: look.updatedAt + 1,
+      changedAt: 9,
+      phoneId: "b",
+      deleted: false,
+    },
+  ]);
+  await looks.applyLook(async () => "alternative");
+  assert.equal(settings.syncedSettingValue("settings.appearance"), "light");
+});
