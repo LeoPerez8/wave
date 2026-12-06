@@ -9,7 +9,10 @@ import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.concurrent.thread
 
 /** A request the fake service received. */
-data class Received(val method: String, val path: String, val headers: Map<String, String>, val body: String)
+data class Received(val method: String, val path: String, val headers: Map<String, String>, val body: String) {
+  /** The body's bytes as sent (a log upload's gzip); [body] is them read as UTF-8. */
+  var bytes: ByteArray = body.encodeToByteArray()
+}
 
 /** What the fake service answers. */
 data class Reply(val status: Int, val body: String = "")
@@ -31,7 +34,7 @@ class FakeWaveService(var respond: (Received) -> Reply = { Reply(404, """{"error
             .associate { header -> header.substringBefore(":").trim().lowercase() to header.substringAfter(":").trim() }
           val length = headers["content-length"]?.toInt() ?: 0
           val body = ByteArray(length).also { bytes -> var read = 0; while (read < length) read += input.read(bytes, read, length - read) }
-          val request = Received(method, path, headers, body.decodeToString())
+          val request = Received(method, path, headers, body.decodeToString()).also { received -> received.bytes = body }
           received.add(request)
           val reply = respond(request)
           val payload = reply.body.encodeToByteArray()

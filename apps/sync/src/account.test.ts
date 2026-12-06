@@ -315,9 +315,21 @@ describe("DELETE /v1/account", () => {
         assert.equal(applied.status, 204);
       }
     }
+    for (const session of [ana, bo]) {
+      const uploaded = await service.request("POST", "/v1/logs", {
+        session,
+        body: new Uint8Array([0x1f, 0x8b, 8, 0]),
+        headers: { "content-type": "application/gzip" },
+      });
+      assert.equal(uploaded.status, 204);
+    }
     const deleted = await requestAccountDeletion(service, ana);
     assert.equal(deleted.status, 204);
 
+    assert.ok(
+      [...service.logBucket.objects.keys()].every((key) => !key.startsWith(`logs/${anaId}/`)),
+      "the bucket kept Ana's logs",
+    );
     for (const session of [ana, anaOtherPhone]) {
       assert.equal((await service.request("GET", "/v1/pull", { session })).status, 401);
     }

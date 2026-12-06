@@ -35,6 +35,12 @@ name = "TICKETMASTER_LIMITER"
 namespace_id = "61004"
 simple = { limit = 300, period = 60 }
 
+# App logs phones upload (`POST /v1/logs`, src/service.ts), under `logs/<account id>/`. The
+# bucket's lifecycle rule `expire-logs-30d` deletes them after 30 days (README.md, App logs).
+[[r2_buckets]]
+binding = "LOGS"
+bucket_name = "wave-logs"
+
 # The hourly usage watch (src/usage.ts): warns in the logs before a free plan's limit.
 [triggers]
 crons = ["0 * * * *"]

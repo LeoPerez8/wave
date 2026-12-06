@@ -365,6 +365,33 @@ class WaveAccountClientTest {
     }
   }
 
+  @Test fun `a log upload goes as gzip bytes with the session, and nothing inflates it`() {
+    FakeWaveService { Reply(204) }.use { service ->
+      val gzip = byteArrayOf(0x1f, 0x8b.toByte(), 8, 0, 0xff.toByte(), 0x80.toByte())
+      assertEquals(204, signedIn(service).sendLog(gzip).status)
+      val sent = service.received.single()
+      assertEquals("POST" to "/v1/logs", sent.method to sent.path)
+      assertEquals("application/gzip", sent.headers["content-type"])
+      assertEquals(null, sent.headers["content-encoding"])
+      assertEquals("Bearer fixture-session-token", sent.headers["authorization"])
+      assertTrue(gzip.contentEquals(sent.bytes))
+    }
+  }
+
+  @Test fun `signed out, a log upload sends nothing`() {
+    FakeWaveService { Reply(204) }.use { service ->
+      assertEquals(WaveAccountFailure.SIGNED_OUT, failure { client().sendLog(byteArrayOf(1)) })
+      assertTrue(service.received.isEmpty())
+    }
+  }
+
+  @Test fun `JS can't send a log upload as a request of its own`() {
+    FakeWaveService { Reply(204) }.use { service ->
+      assertEquals(WaveAccountFailure.FORBIDDEN_REQUEST, failure { signedIn(service).request("POST", "/v1/logs", "{}") })
+      assertTrue(service.received.isEmpty())
+    }
+  }
+
   @Test fun `a session the service ended signs the app out, says so, and sends nothing more`() {
     FakeWaveService { Reply(401, """{"error":"unauthorized"}""") }.use { service ->
       val client = signedIn(service)

@@ -82,6 +82,24 @@ export interface ProviderAccess {
   readonly limiter: RateLimiter;
 }
 
+/**
+ * The R2 bucket the app logs go in (`wave-logs`, bound as `LOGS`): only what the service uses
+ * of R2's binding.
+ */
+export interface LogBucket {
+  readonly put: (
+    key: string,
+    value: Uint8Array,
+    options?: { readonly httpMetadata?: { readonly contentType?: string } },
+  ) => Promise<unknown>;
+  readonly list: (options: { readonly prefix: string; readonly cursor?: string }) => Promise<{
+    readonly objects: readonly { readonly key: string }[];
+    readonly truncated: boolean;
+    readonly cursor?: string;
+  }>;
+  readonly delete: (keys: string[]) => Promise<void>;
+}
+
 export interface SyncServiceOptions {
   readonly db: Client;
   /** The sync Worker's Ed25519 private key for update passes. */
@@ -126,6 +144,8 @@ export interface SyncServiceOptions {
   readonly ticketmaster?: ProviderAccess;
   /** Waits [ms] for a provider's turn (`setTimeout` by default). */
   readonly wait?: (ms: number) => Promise<void>;
+  /** Where app logs go (`LOGS`); without it `POST /v1/logs` answers 503. */
+  readonly logBucket?: LogBucket;
 }
 
 /**
@@ -255,6 +275,47 @@ const REFUSALS = [
 ] as const;
 
 type Refusal = (typeof REFUSALS)[number];
+
+/** Where an account's app logs start in the log bucket: `logs/<account id>/`. */
+const logPrefix = (accountId: string): string => `logs/${accountId}/`;
+
+/** An upload's key: `logs/<account id>/<UTC date>/<UTC time>-<random>.log.gz`, in time order. */
+const logKey = (accountId: string, at: number): string => {
+  const iso = new Date(at).toISOString();
+  const random = Array.from(crypto.getRandomValues(new Uint8Array(4)), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+  return `${logPrefix(accountId)}${iso.slice(0, 10)}/${iso.slice(11, 23).replaceAll(":", "-")}-${random}.log.gz`;
+};
+
+/**
+ * The request's body, read only until it passes [max] bytes (then null, and the rest is left
+ * unread). Nothing of it is decoded.
+ */
+const readCapped = async (request: Request, max: number): Promise<Uint8Array | null> => {
+  if (request.body === null) return new Uint8Array(0);
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  if (chunks.length === 1 && chunks[0] !== undefined) return chunks[0];
+  const bytes = new Uint8Array(size);
+  let at = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, at);
+    at += chunk.byteLength;
+  }
+  return bytes;
+};
 
 /** What `POST /v1/session` gives: base64url of 32 random bytes. */
 const SESSION_TOKEN = /^[A-Za-z0-9_-]{43}$/;
@@ -659,6 +720,71 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
   });
 
   /**
+   * Deletes every app log [accountId] uploaded: lists the first page, deletes it and lists again
+   * until none is left, so no deletion moves a cursor past objects not yet listed.
+   */
+  const deleteLogs = async (accountId: string): Promise<void> => {
+    const bucket = options.logBucket;
+    if (bucket === undefined) return;
+    for (;;) {
+      const page = await bucket.list({ prefix: logPrefix(accountId) });
+      const keys = page.objects.map((object) => object.key);
+      if (keys.length === 0) return;
+      await bucket.delete(keys);
+    }
+  };
+
+  /**
+   * Counts [bytes] of app log toward [accountId]'s UTC day (`log_usage`, one upsert), refusing
+   * with 429 past `maxLogBytesPerDay` without counting them, until the next day.
+   */
+  const countLogBytes = async (accountId: string, bytes: number): Promise<void> => {
+    const at = now();
+    const day = Math.floor(at / DAY_MS);
+    const result = await db.execute({
+      sql: `INSERT INTO log_usage (account_id, day, bytes) VALUES (?, ?, ?)
+            ON CONFLICT (account_id) DO UPDATE SET
+              bytes = CASE WHEN day = excluded.day THEN bytes + excluded.bytes ELSE excluded.bytes END,
+              day = excluded.day
+            WHERE day <> excluded.day OR bytes + excluded.bytes <= ?
+            RETURNING bytes`,
+      args: [accountId, day, bytes, limits.maxLogBytesPerDay],
+    });
+    if (result.rows.length === 0 || bytes > limits.maxLogBytesPerDay) {
+      throw new Answer(
+        json({ error: "limit", limit: "maxLogBytesPerDay" }, 429, {
+          "retry-after": String(Math.ceil(((day + 1) * DAY_MS - at) / 1000)),
+        }),
+      );
+    }
+  };
+
+  /**
+   * `POST /v1/logs`: a gzip of the app log's newest entries (`application/gzip`, no
+   * `Content-Encoding`, so nothing in front of the Worker inflates it). The body is measured and
+   * stored as it came, never decompressed or parsed: the route costs the Worker a session
+   * lookup, one upsert and one R2 write.
+   */
+  const uploadLog = withSession(async ({ request }, session) => {
+    const bucket = options.logBucket;
+    if (bucket === undefined) throw failure(503, "unavailable");
+    const type = request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
+    if (type !== "application/gzip" || request.headers.has("content-encoding")) {
+      throw failure(400, "bad_request");
+    }
+    const declared = Number(request.headers.get("content-length") ?? "0");
+    if (declared > limits.maxLogBytesPerRequest) throw overLimit("maxLogBytesPerRequest");
+    const body = await readCapped(request, limits.maxLogBytesPerRequest);
+    if (body === null) throw overLimit("maxLogBytesPerRequest");
+    if (body.byteLength === 0) throw failure(400, "bad_request");
+    await countLogBytes(session.accountId, body.byteLength);
+    await bucket.put(logKey(session.accountId, now()), body, {
+      httpMetadata: { contentType: "application/gzip" },
+    });
+    return new Response(null, { status: 204 });
+  });
+
+  /**
    * Deleting the account needs, besides the session, a Google ID token issued
    * in the last 5 minutes for the account's own Google subject.
    */
@@ -689,6 +815,8 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
     ) {
       throw failure(401, "invalid_id_token");
     }
+    // The logs go first: a failure leaves the account, so deleting it again finishes the job.
+    await deleteLogs(session.accountId);
     await deleteAccount(db, session.accountId);
     return new Response(null, { status: 204 });
   });
@@ -1151,6 +1279,7 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
     "GET /v1/ticketmaster/events": ticketmaster,
     "GET /v1/looks": lookGallery,
     "POST /v1/looks/apply": applyLook,
+    "POST /v1/logs": uploadLog,
   };
 
   return async (request) => {

@@ -17,6 +17,9 @@ import com.facebook.react.bridge.UIManagerListener
 import com.facebook.react.common.annotations.UnstableReactNativeAPI
 import com.facebook.react.uimanager.UIManagerHelper
 import com.facebook.react.uimanager.common.UIManagerType
+import expo.modules.wavenative.account.AndroidWaveAccount
+import expo.modules.wavenative.account.WaveAccountException
+import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -141,6 +144,20 @@ class AppLogModule : Module() {
 
     /** Drops the oldest [bytes] bytes (Core's `trimLog`). */
     AsyncFunction("dropHead") { bytes: Double -> log.dropHead(bytes.toLong()) }
+
+    /**
+     * Compresses [body] (Core's `nextLogUpload`: the header, then the entries) and sends it to
+     * the sync service with the Wave account's session (`POST /v1/logs`), off the JS thread.
+     * Resolves the service's status; offline, signed out or a session it ended rejects with the
+     * account's `ERR_WAVE_*` code.
+     */
+    AsyncFunction("upload") { body: String ->
+      try {
+        AndroidWaveAccount.get(context).client.sendLog(AppLogUpload.gzip(body)).status
+      } catch (e: WaveAccountException) {
+        throw CodedException(e.failure.code, e.failure.notice, null)
+      }
+    }
 
     /** Wave's version and build, Android's version, the phone and its font scale. */
     Function("device") {

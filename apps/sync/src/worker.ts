@@ -7,6 +7,7 @@ import { createClient } from "@libsql/client/web";
 import { googleKeys } from "./google.ts";
 import type { Upstream } from "./proxy.ts";
 import {
+  type LogBucket,
   type ProviderAccess,
   type RateLimiter,
   createSyncService,
@@ -41,6 +42,8 @@ export interface Env extends UsageSecrets {
   readonly FAILED_LOOKUP_LIMITER?: RateLimiter;
   readonly GENIUS_LIMITER?: RateLimiter;
   readonly TICKETMASTER_LIMITER?: RateLimiter;
+  /** The `wave-logs` R2 bucket (`[[r2_buckets]]` in `wrangler.toml`), where app logs go. */
+  readonly LOGS?: LogBucket;
 }
 
 /** What a Cron Trigger run gets as its context (only what the Worker uses). */
@@ -117,6 +120,7 @@ export default {
       ...(geniusAccess === undefined ? {} : { genius: geniusAccess }),
       ...(ticketmasterAccess === undefined ? {} : { ticketmaster: ticketmasterAccess }),
       ...(env.ALLOWED_EMAILS === undefined ? {} : { allowedEmails: env.ALLOWED_EMAILS }),
+      ...(env.LOGS === undefined ? {} : { logBucket: env.LOGS }),
       soulseekKeys: soulseekKeys(env),
     });
     return service(request);
