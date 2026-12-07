@@ -11,6 +11,8 @@ import {
   isScanner,
   loadSuites,
   parseTestCommand,
+  parseTimes,
+  timesFail,
   selectAffected,
   shardFiles,
   timeViolations,
@@ -248,6 +250,46 @@ describe("a test file's time", () => {
       { file: "new.test.ts", ms: 9000, ceilingMs: 7500 },
       { file: "slow.test.ts", ms: 70_000, ceilingMs: 60_000 },
     ]);
+  });
+});
+
+describe("when a time ceiling fails the run", () => {
+  it("fails a run on CI, where the ceilings were measured", () => {
+    assert.equal(timesFail({ ci: "true", shard: undefined }), true);
+  });
+
+  it("fails a CI shard, wherever it runs", () => {
+    assert.equal(timesFail({ ci: undefined, shard: "2/5" }), true);
+  });
+
+  it("only warns on a local run: a busy PC is no CI runner", () => {
+    assert.equal(timesFail({ ci: undefined, shard: undefined }), false);
+    assert.equal(timesFail({ ci: "", shard: undefined }), false);
+  });
+});
+
+describe("reading the file times", () => {
+  const root = join(tmpdir(), "repo");
+
+  it("reads each line's file, relative to the repository, and its time", () => {
+    const text = [
+      JSON.stringify({ file: join(root, "apps", "a.test.ts"), ms: 120 }),
+      JSON.stringify({ file: join(root, "b.test.ts"), ms: 30 }),
+      "",
+    ].join("\n");
+    assert.deepEqual(parseTimes(text, root), [
+      { file: "apps/a.test.ts", ms: 120 },
+      { file: "b.test.ts", ms: 30 },
+    ]);
+  });
+
+  it("skips a half-written line from a suite that was killed", () => {
+    const text = `${JSON.stringify({ file: join(root, "a.test.ts"), ms: 120 })}\n{"file":"a.te`;
+    assert.deepEqual(parseTimes(text, root), [{ file: "a.test.ts", ms: 120 }]);
+  });
+
+  it("skips a line that parses but isn't a file's time", () => {
+    assert.deepEqual(parseTimes('null\n{"file":3}\n[]\n', root), []);
   });
 });
 

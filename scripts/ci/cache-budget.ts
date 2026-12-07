@@ -31,8 +31,14 @@ export const BUDGET_BYTES: Record<App, number> = {
 };
 const TOTAL_BYTES = 9.5 * GB;
 
-/** Caches CI wrote before #1341 (setup-gradle's, setup-node's, and the old ccache and Metro). */
-const RETIRED = /^(?:gradle-|ccache-android-|metro-|node-cache-)/;
+/**
+ * Caches CI no longer writes: those from before #1341 (setup-gradle's, setup-node's, and the old
+ * ccache and Metro), the audio engine's build before it had one entry per profile
+ * (`desktop-native-<system>-…`), and Desktop's Gradle caches from `~/.gradle` before they followed
+ * setup-gradle's Gradle home (`desktop-gradle-<system>-…`).
+ */
+const RETIRED =
+  /^(?:gradle-|ccache-android-|metro-|node-cache-|desktop-(?:native|gradle)-(?:Linux|Windows|macOS)-)/;
 
 export const appOf = (key: string): App | undefined =>
   key.startsWith("apk-v2-")

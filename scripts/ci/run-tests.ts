@@ -14,8 +14,9 @@
 // package.json, the lockfile, a tsconfig, a patch or this script runs everything.
 //   --time-margin 1.5         multiply every time ceiling (default 2)
 //   --times                   print every test file's time
-// Every run times each test file and fails when one goes over its ceiling: 5 s, or the time
-// test-ceilings.json gives it (docs/test-ceilings.md). Shards are balanced by those times.
+// Every run times each test file against its ceiling: 5 s, or the time test-ceilings.json gives
+// it (docs/test-ceilings.md). On CI (CI set) or with --shard a file over its ceiling fails the
+// run; a local run prints it as a warning. Shards are balanced by those times.
 import { spawn, execFileSync } from "node:child_process";
 import { globSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { cpus, tmpdir } from "node:os";
@@ -397,7 +398,23 @@ const loadCeilings = (): Ceilings =>
 
 const reporter = pathToFileURL(join(root, "scripts", "ci", "file-times-reporter.mjs")).href;
 
-/** Each file's time, from the lines file-times-reporter.mjs wrote. */
+/** Each file's time, from the lines file-times-reporter.mjs wrote, relative to `repo`. A line
+ *  that isn't a whole time, such as the last one of a suite that was killed mid-write, is
+ *  skipped. */
+export const parseTimes = (text: string, repo: string): { file: string; ms: number }[] =>
+  text.split("\n").flatMap((line) => {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(line);
+    } catch {
+      return [];
+    }
+    if (typeof parsed !== "object" || parsed === null) return [];
+    const { file, ms } = parsed as { file?: unknown; ms?: unknown };
+    if (typeof file !== "string" || typeof ms !== "number") return [];
+    return [{ file: toPosix(relative(repo, file)), ms }];
+  });
+
 const readTimes = (out: string): { file: string; ms: number }[] => {
   let text = "";
   try {
@@ -405,14 +422,18 @@ const readTimes = (out: string): { file: string; ms: number }[] => {
   } catch {
     return [];
   }
-  return text
-    .split("\n")
-    .filter(Boolean)
-    .map((line) => {
-      const { file, ms } = JSON.parse(line) as { file: string; ms: number };
-      return { file: toPosix(relative(root, file)), ms };
-    });
+  return parseTimes(text, root);
 };
+
+/** Whether a file over its time ceiling fails the run: on CI, and in a CI shard, where the
+ *  ceilings were measured. A local run only warns, since a busy PC can run twice as slow. */
+export const timesFail = ({
+  ci,
+  shard,
+}: {
+  ci: string | undefined;
+  shard: string | undefined;
+}): boolean => Boolean(ci) || shard !== undefined;
 
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 
@@ -532,14 +553,15 @@ const main = async () => {
   const failed = plan.filter((_, i) => codes[i] !== 0).map((p) => p.suite.dir);
   if (failed.length > 0) console.error(`Failed: ${failed.join(", ")}`);
   const over = timeViolations(times, ceilings, margin);
+  const overFails = timesFail({ ci: process.env.CI, shard });
   if (over.length > 0) {
     console.error(
-      `\nOver their time ceiling${margin === 1 ? "" : ` (margin ×${margin})`}, see docs/test-ceilings.md:`,
+      `\n${overFails ? "Over" : "Warning, not a failure off CI: over"} their time ceiling${margin === 1 ? "" : ` (margin ×${margin})`}, see docs/test-ceilings.md:`,
     );
     for (const { file, ms, ceilingMs } of over)
       console.error(`  ${file}: took ${seconds(ms)}, ceiling ${seconds(ceilingMs)}`);
   }
-  if (failed.length > 0 || over.length > 0) process.exitCode = 1;
+  if (failed.length > 0 || (overFails && over.length > 0)) process.exitCode = 1;
 };
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) await main();

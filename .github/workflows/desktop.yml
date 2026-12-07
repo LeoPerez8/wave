@@ -162,7 +162,8 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      # It moves GRADLE_USER_HOME to a faster drive on Windows, so the cache steps name that folder.
+      # It moves GRADLE_USER_HOME to a faster drive on Windows, so the cache steps name that folder;
+      # elsewhere it leaves the variable unset and Gradle keeps ~/.gradle.
       - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
         if: matrix.part != 'checks'
         with:
@@ -176,10 +177,10 @@ jobs:
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
-            ${{ env.GRADLE_USER_HOME }}/caches
-            ${{ env.GRADLE_USER_HOME }}/wrapper
-          key: desktop-gradle-${{ runner.os }}-${{ hashFiles('packages/kotlin-shared/**/*.gradle*', 'packages/kotlin-shared/**/gradle*.properties') }}
-          restore-keys: desktop-gradle-${{ runner.os }}-
+            ${{ env.GRADLE_USER_HOME || '~/.gradle' }}/caches
+            ${{ env.GRADLE_USER_HOME || '~/.gradle' }}/wrapper
+          key: desktop-gradle-home-${{ runner.os }}-${{ hashFiles('packages/kotlin-shared/**/*.gradle*', 'packages/kotlin-shared/**/gradle*.properties') }}
+          restore-keys: desktop-gradle-home-${{ runner.os }}-
 
       # Side by side: cargo keeps the cores busy while Gradle and jlink mostly wait. The JVM's
       # output follows the addon's, and a failure reports the build that failed.
@@ -220,8 +221,8 @@ jobs:
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
-            ${{ env.GRADLE_USER_HOME }}/caches
-            ${{ env.GRADLE_USER_HOME }}/wrapper
+            ${{ env.GRADLE_USER_HOME || '~/.gradle' }}/caches
+            ${{ env.GRADLE_USER_HOME || '~/.gradle' }}/wrapper
           key: ${{ steps.gradle_cache.outputs.cache-primary-key }}
 
       - name: Package the desktop release
