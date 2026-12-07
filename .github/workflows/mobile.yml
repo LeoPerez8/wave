@@ -109,33 +109,15 @@ jobs:
           key: mobile-gradle-tests-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/app.config.ts', 'apps/mobile/plugins/**', 'apps/mobile/modules/*/android/**/*.gradle*', 'packages/kotlin-shared/**/*.gradle*', 'packages/kotlin-shared/**/gradle*.properties', 'scripts/ci/prebuilt-bundle.gradle') }}
           restore-keys: mobile-gradle-tests-
 
-      # The Kotlin the phone shares with the desktop builds and tests on its own, with no Android
-      # dependency (#1144), and so does the desktop's JVM entry point in it.
-      - name: Shared Kotlin
-        working-directory: packages/kotlin-shared
-        run: ../../scripts/ci/step.sh "Shared Kotlin" ./gradlew build --no-daemon --console=plain
-
       - name: Install
         run: scripts/ci/step.sh "Install" pnpm install --frozen-lockfile
 
-      # The module builds inside the generated Android project.
-      - name: Prebuild native project
-        working-directory: apps/mobile
-        env:
-          EXPO_NO_GIT_STATUS: "1"
-        run: ../../scripts/ci/step.sh "Prebuild" pnpm exec expo prebuild --platform android --no-install
-
-      # AGP 9 only creates unit-test tasks for the tested build type (debug) in libraries.
-      - name: Native unit tests
-        working-directory: apps/mobile/android
-        run: ../../../scripts/ci/step.sh "Native unit tests" ./gradlew :wave-native:testDebugUnitTest :wave-glass:testDebugUnitTest --no-daemon --console=plain
-
-      # PRs build no APK, so this is where their native code compiles: the app's Kotlin and Java
-      # and every native module's. The debug variant needs no JS bundle and no signing key.
-      - name: Compile the app's native code
-        if: github.event_name == 'pull_request'
-        working-directory: apps/mobile/android
-        run: ../../../scripts/ci/step.sh "Compile the app's native code" ./gradlew :app:compileDebugJavaWithJavac --no-daemon --console=plain
+      # The Kotlin the phone shares with the desktop builds and tests on its own, with no Android
+      # dependency (#1144), and so does the desktop's JVM entry point in it. The modules build
+      # inside the generated Android project. PRs build no APK, so this is where their native
+      # code compiles: the app's Kotlin and Java and every native module's.
+      - name: check.sh native-tests
+        run: scripts/ci/check.sh native-tests
 
       - name: Save Gradle's caches
         if: github.ref == 'refs/heads/main' && steps.gradle_cache.outputs.cache-hit != 'true'
@@ -241,12 +223,6 @@ jobs:
           sed -i -E 's/^(\s*"version":\s*)"[^"]*"/\1"'"${GITHUB_REF_NAME#v}"'"/' apps/mobile/package.json
           grep -F "\"version\": \"${GITHUB_REF_NAME#v}\"" apps/mobile/package.json
 
-      - name: Prebuild native project
-        working-directory: apps/mobile
-        env:
-          EXPO_NO_GIT_STATUS: "1"
-        run: ../../scripts/ci/step.sh "Prebuild" pnpm exec expo prebuild --platform android --no-install
-
       # Main saves Metro's cache; tags only read it. Its input is the JS, so each push's entry
       # replaces the one before (scripts/ci/cache-budget.ts), and the key starts over when
       # dependencies change. The path is uniwind's cache store (os.tmpdir()), which replaces
@@ -267,10 +243,10 @@ jobs:
           label="$(node scripts/ci/build-label.ts)"
           echo "$label" | tee -a "$GITHUB_ENV"
 
-      # Expo + Hermes run once in either mode, before the key: Metro's assets are part of it.
-      # The Gradle init script verifies its handoff below.
-      - name: Bundle JavaScript
-        run: scripts/ci/step.sh "Bundle JavaScript" scripts/ci/bundle.sh
+      # Prebuild, then Expo + Hermes once in either mode, before the key: Metro's assets are part
+      # of it. The Gradle init script verifies its handoff below.
+      - name: check.sh android-bundle
+        run: scripts/ci/check.sh android-bundle
 
       # Each full build keeps its APK under a key for its native side and Metro's assets
       # (scripts/ci/repack.ts). A push to main or a -ti tag whose key finds one swaps its JS
@@ -428,21 +404,12 @@ jobs:
           scripts/ci/unsigned-apk.sh apps/mobile/android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/unsigned.apk"
           echo "BUILT_APK=$RUNNER_TEMP/unsigned.apk" >> "$GITHUB_ENV"
 
-      # Room creates WorkManager's database reflectively before JS starts. Check the
-      # minified artifact on full builds and repacks; a debug/unit test misses this.
-      - name: Check WorkManager's startup constructor
-        run: |
-          built="${BUILT_APK:?}"
-          dexdump="$(find "$ANDROID_HOME/build-tools" -name dexdump -type f | sort -V | tail -n 1)"
-          test -n "$dexdump"
-          "$dexdump" -l xml "$built" > "$RUNNER_TEMP/dex.xml"
-          node scripts/ci/work-database.ts "$RUNNER_TEMP/dex.xml"
-
-      # The APK must ship an ART profile, and once apps/mobile/profiles/ has Wave's own, nearly
-      # all of it (#317). A repack keeps the kept build's dex and profile, so only full builds check.
-      - name: Check the APK's ART profile
-        if: env.APK_BUILD == 'full'
-        run: scripts/ci/step.sh "ART profile check" node scripts/perf/perf.ts profile check-apk apps/mobile/android/app/build/outputs/apk/release/app-release.apk --mapping apps/mobile/android/app/build/outputs/mapping/release/mapping.txt
+      # Room creates WorkManager's database reflectively before JS starts: check the minified
+      # artifact on full builds and repacks, as a debug build or a unit test misses this. The APK
+      # must ship an ART profile, and once apps/mobile/profiles/ has Wave's own, nearly all of it
+      # (#317); a repack keeps the kept build's dex and profile, so only full builds check that.
+      - name: check.sh android-apk
+        run: scripts/ci/check.sh android-apk
 
       - name: CMake task times
         if: always() && env.APK_BUILD == 'full'

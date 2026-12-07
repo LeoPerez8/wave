@@ -157,12 +157,12 @@ jobs:
           node-version-file: .node-version
           package-manager-cache: false
 
-      - name: Scan for secrets
+      - name: check.sh secret-scan
         id: scan
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           SOURCE_SHA: ${{ needs.source.outputs.sha }}
-        run: scripts/ci/step.sh "Scan for secrets" scripts/ci/secret-scan.sh
+        run: scripts/ci/check.sh secret-scan
 
       - name: Report
         if: always() && env.IS_SAME_REPO_PR == 'true' && job.status != 'cancelled'
@@ -483,7 +483,8 @@ jobs:
           fi
           echo "sha=$SOURCE_SHA" | tee -a "$GITHUB_OUTPUT"
 
-  # Typecheck, lint, format and the repo's own rules. It keeps Linux's pnpm store.
+  # Typecheck, lint, format, the repo's own rules and Fallow's new findings
+  # (scripts/ci/check.sh static). It keeps Linux's pnpm store.
   static:
     name: Static checks
     needs: [version, source, changes]
@@ -498,6 +499,8 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           ref: ${{ needs.source.outputs.sha }}
+          # Fallow compares with the PR's base, or the commit before a push.
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Record the checked-out source
@@ -522,38 +525,26 @@ jobs:
         with:
           save: true
 
-      # Fails a tag that isn't v<app version> before the APK job starts. A promotion's tag may
-      # name a newer version than the ti release it builds (promoted_from).
-      - name: Check release tag
-        if: env.IS_RELEASE == 'true'
+      # On a release run it first fails a tag that isn't v<app version>, before the APK job
+      # starts; a promotion's tag may name a newer version than the ti release it builds
+      # (promoted_from). On PRs it typechecks the packages the PR changed and their dependents,
+      # by the rule in scripts/ci/changes.ts. Fallow's gate counts the findings new since the
+      # PR's base, or on main since the commit before the push; tags and promotions skip it.
+      - name: check.sh static
         env:
           PROMOTED_FROM: ${{ inputs.promoted_from }}
-        run: scripts/ci/step.sh "Check release tag" scripts/ci/check-release-tag.sh "$GITHUB_REF_NAME"
-
-      # On PRs, by the rule in scripts/ci/changes.ts: the packages the PR changed and their
-      # dependents, or all of them. Pushes to main and release tags always check every package.
-      - name: Pick the packages to check
-        id: packages
-        env:
           BASE_REF: ${{ github.event.pull_request.base.ref }}
-        run: scripts/ci/affected-packages.sh
+          FALLOW_BASE: ${{ github.event.pull_request.base.sha || (github.ref == 'refs/heads/main' && github.event.before) || '' }}
+        run: scripts/ci/check.sh static
 
-      - name: Typecheck
-        env:
-          PACKAGES_FILTER: ${{ steps.packages.outputs.filter }}
-        run: scripts/ci/step.sh "Typecheck" scripts/ci/packages.sh typecheck
-
-      - name: Lint
-        run: scripts/ci/step.sh "Lint" pnpm lint
-
-      - name: Format check
-        run: scripts/ci/step.sh "Format check" pnpm fmt:check
-
-      - name: Action pins
-        run: scripts/ci/step.sh "Action pins" node scripts/ci/action-pins.ts
-
-      - name: Untrusted code
-        run: scripts/ci/step.sh "Untrusted code" node scripts/ci/untrusted-code.ts
+      # Dead code and duplication, the whole backlog (docs/fallow.md).
+      - name: Keep Fallow's full report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: fallow-full-report
+          path: ${{ runner.temp }}/fallow-full.json
+          if-no-files-found: ignore
 
       - name: Report
         if: always() && env.IS_SAME_REPO_PR == 'true' && job.status != 'cancelled'
@@ -612,17 +603,11 @@ jobs:
       - name: Install
         run: scripts/ci/step.sh "Install" pnpm install --frozen-lockfile
 
-      - name: Test
+      - name: check.sh tests
         env:
           BASE_REF: ${{ github.event.pull_request.base.ref }}
           SHARD: ${{ matrix.shard }}/5
-        run: |
-          if [ -n "$BASE_REF" ]; then
-            git fetch --quiet --no-tags origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"
-            scripts/ci/step.sh "Test" node scripts/ci/run-tests.ts --affected "origin/$BASE_REF" --shard "$SHARD"
-          else
-            scripts/ci/step.sh "Test" node scripts/ci/run-tests.ts --shard "$SHARD"
-          fi
+        run: scripts/ci/check.sh tests
 
       - name: Report
         if: always() && env.IS_SAME_REPO_PR == 'true' && job.status != 'cancelled'
@@ -673,17 +658,12 @@ jobs:
       - name: Install
         run: scripts/ci/step.sh "Install" pnpm install --frozen-lockfile
 
-      - name: Export the canvas
-        run: scripts/ci/step.sh "Export the canvas" pnpm --filter @wave/mobile canvas:export
-
       # Download only Chromium's headless shell. No Actions cache entry: it cannot evict build caches.
       - name: Install the canvas browser
         run: scripts/ci/step.sh "Install the canvas browser" pnpm --filter @wave/mobile exec playwright install --with-deps --only-shell chromium
 
-      - name: Smoke every canvas scenario
-        run: |
-          scripts/ci/step.sh "Test canvas smoke failures" pnpm --filter @wave/mobile canvas:smoke:test
-          scripts/ci/step.sh "Smoke every canvas scenario" pnpm --filter @wave/mobile canvas:smoke
+      - name: check.sh canvas
+        run: scripts/ci/check.sh canvas
 
       - name: Report
         if: always() && env.IS_SAME_REPO_PR == 'true' && job.status != 'cancelled'

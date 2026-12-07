@@ -44,20 +44,14 @@ jobs:
       - name: Install
         run: scripts/ci/step.sh "Install" pnpm install --frozen-lockfile
 
-      - name: Test report validation
-        run: scripts/ci/step.sh "React Doctor report tests" pnpm test:react-doctor
-
-      # Keep legacy findings visible, while scanner failures still fail the job.
-      - name: Full mobile diagnostics
-        run: scripts/ci/step.sh "React Doctor full diagnostics" pnpm react-doctor
-
-      - name: Check new React errors
-        if: github.event_name == 'pull_request'
+      # The report's own tests, then the full diagnostics, which keep legacy findings visible while
+      # scanner failures still fail the job. On PRs, new React errors since the base fail it too:
+      # the project CLI keeps checkout's full history and validates the native comparison report
+      # (the upstream action fetches the base at depth 1).
+      - name: check.sh react-doctor
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        # The project CLI keeps checkout's full history and validates the native
-        # comparison report. The upstream action fetches the base at depth 1.
-        run: scripts/ci/step.sh "React Doctor regressions" pnpm react-doctor:check --base "$BASE_SHA"
+        run: scripts/ci/check.sh react-doctor
 
       - name: Upload diagnostic reports
         if: always()

@@ -110,18 +110,6 @@ jobs:
         with:
           save: true
 
-      - name: Typecheck
-        if: matrix.part == 'checks'
-        run: scripts/ci/step.sh "Typecheck" pnpm --filter @wave/desktop typecheck
-
-      - name: Test
-        if: matrix.part == 'checks'
-        run: scripts/ci/step.sh "Test" pnpm --filter @wave/desktop test
-
-      - name: Lint
-        if: matrix.part == 'checks'
-        run: scripts/ci/step.sh "Lint" pnpm --filter @wave/desktop lint
-
       # cpal reads ALSA's headers on Linux and the media controls' addon D-Bus's; playerctl checks
       # those controls, and the AppImage needs FUSE. Windows needs nothing more than the runner's
       # MSVC.
@@ -149,10 +137,10 @@ jobs:
           key: desktop-native-${{ matrix.part == 'checks' && 'test' || 'release' }}-${{ runner.os }}-${{ steps.rust.outputs.hash }}-${{ hashFiles('apps/desktop/native/Cargo.lock') }}
           restore-keys: desktop-native-${{ matrix.part == 'checks' && 'test' || 'release' }}-${{ runner.os }}-${{ steps.rust.outputs.hash }}-
 
-      # Decoding and seeking against PCM golden files, and playback with no output device.
-      - name: Audio engine tests
+      # Typecheck, unit tests, lint and the audio engine's cargo test.
+      - name: check.sh desktop-checks
         if: matrix.part == 'checks'
-        run: scripts/ci/step.sh "Audio engine tests" cargo test --locked --manifest-path apps/desktop/native/Cargo.toml
+        run: scripts/ci/check.sh desktop-checks
 
       # The shared Kotlin runs in a JVM the app ships: its JAR and a runtime jlink trims from
       # this JDK (#1147).
@@ -182,23 +170,10 @@ jobs:
           key: desktop-gradle-home-${{ runner.os }}-${{ hashFiles('packages/kotlin-shared/**/*.gradle*', 'packages/kotlin-shared/**/gradle*.properties') }}
           restore-keys: desktop-gradle-home-${{ runner.os }}-
 
-      # Side by side: cargo keeps the cores busy while Gradle and jlink mostly wait. The JVM's
-      # output follows the addon's, and a failure reports the build that failed.
-      - name: Build the audio addon and the JVM
+      # The audio addon and the JVM, side by side.
+      - name: check.sh desktop-build
         if: matrix.part != 'checks'
-        run: |
-          jvm_log="$RUNNER_TEMP/build-jvm.log"
-          pnpm --filter @wave/desktop build:jvm > "$jvm_log" 2>&1 &
-          jvm=$!
-          native_status=0
-          scripts/ci/step.sh "Build the audio addon" pnpm --filter @wave/desktop build:native || native_status=$?
-          jvm_status=0
-          wait "$jvm" || jvm_status=$?
-          if [ "$native_status" -ne 0 ]; then
-            cat "$jvm_log"
-            exit "$native_status"
-          fi
-          scripts/ci/step.sh "Build the JVM" bash -c 'cat "$1"; exit "$2"' _ "$jvm_log" "$jvm_status"
+        run: scripts/ci/check.sh desktop-build
 
       - name: Save the audio engine's build
         if: github.ref == 'refs/heads/main' && matrix.part != 'package' && steps.native_cache.outputs.cache-hit != 'true'
@@ -272,33 +247,17 @@ jobs:
             Set-ItemProperty -Path $key -Name Value -Value Allow
           }
 
+      # The smoke test, then the performance run: one window, no retries, real native services.
       # Linux runners have no display, so the window opens on a virtual one.
-      - name: Smoke test
+      - name: check.sh desktop-app
+        id: app_checks
         if: matrix.part == 'app'
-        run: |
-          if [ "$RUNNER_OS" = "Linux" ]; then
-            scripts/ci/step.sh "Smoke test" xvfb-run -a pnpm --filter @wave/desktop test:e2e
-            # MPRIS needs a session bus, which only this check gets: playerctl drives Wave.
-            scripts/ci/step.sh "System media controls" env WAVE_PLAYERCTL=1 dbus-run-session -- xvfb-run -a pnpm --filter @wave/desktop exec playwright test e2e/system.spec.ts
-          else
-            scripts/ci/step.sh "Smoke test" pnpm --filter @wave/desktop test:e2e
-          fi
-
-      # Separate from the smoke suite: one window, no retries, real native services.
-      - name: Performance
-        id: performance
-        if: matrix.part == 'app'
-        run: |
-          if [ "$RUNNER_OS" = "Linux" ]; then
-            scripts/ci/step.sh "Performance" xvfb-run -a pnpm --filter @wave/desktop test:perf
-          else
-            scripts/ci/step.sh "Performance" pnpm --filter @wave/desktop test:perf
-          fi
+        run: scripts/ci/check.sh desktop-app
 
       # Main and release-tag runs always include both desktop jobs, so each release's run
       # holds its memory at rest. The measurements are kept even when a target fails.
       - name: Keep desktop performance and memory
-        if: always() && (steps.performance.outcome == 'success' || steps.performance.outcome == 'failure')
+        if: always() && (steps.app_checks.outcome == 'success' || (steps.app_checks.outcome == 'failure' && hashFiles('apps/desktop/perf-results/**') != ''))
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: desktop-performance-${{ matrix.report }}
