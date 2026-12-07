@@ -902,7 +902,7 @@ describe("a Look and the custom colour at the top of pages (#1866)", () => {
     assert.ok(!lookMatches(lookSnapshot(phone), tunedPhone));
   });
 
-  test("a Look saved before them leaves this phone's top colours as they are", () => {
+  test("a Look saved before them shows its primary colour at the top, as its mini screen does", () => {
     const older = { ...lookSnapshot(tunedPhone), theme: JSON.parse(JSON.stringify(tuned)) };
     for (const field of [
       "topLight",
@@ -915,8 +915,12 @@ describe("a Look and the custom colour at the top of pages (#1866)", () => {
       "unsavedTopDark",
     ])
       delete (older.theme as Record<string, unknown>)[field];
-    assert.ok(lookMatches(older, phone));
+    assert.ok(!lookMatches(older, phone));
     const applied = readThemeChoice(lookStoredSettings(older, phone.theme).theme ?? null);
-    assert.equal(pageTopCustomColour(applied, "dark"), "#ff8800");
+    assert.equal(pageTopCustomColour(applied, "dark"), null);
+    assert.equal(pageTopCustomColour(applied, "light"), null);
+    // This phone's own colour stays on the custom swatch, to pick again.
+    assert.equal(applied.customTopDark, "#ff8800");
+    assert.ok(lookMatches(older, { ...phone, theme: JSON.stringify(applied) }));
   });
 });
