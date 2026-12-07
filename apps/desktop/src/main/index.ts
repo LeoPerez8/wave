@@ -212,6 +212,10 @@ const createWindow = (
 let playOpenedFiles: (paths: readonly string[]) => void = () => {};
 const openedFiles = createOpenedFiles({ play: (paths) => playOpenedFiles(paths) });
 
+// Tests and the gate run with WAVE_SILENT_AUDIO=1: the engine opens no device (output.rs), and
+// Chromium's own sound, such as the media session's silent element, is muted too (#1927).
+if (process.env["WAVE_SILENT_AUDIO"] === "1") app.commandLine.appendSwitch("mute-audio");
+
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   // A launch while Wave runs hands its files to this window, which comes forward either way.

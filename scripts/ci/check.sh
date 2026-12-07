@@ -15,6 +15,9 @@ set -uo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 cd "$here/../.."
+# No check plays on a speaker (#1927): the desktop audio engine keeps time without an output
+# device, as on CI's runners, which have none, and the app mutes Chromium.
+export WAVE_SILENT_AUDIO=1
 
 # Each job, the systems it runs on, and android-sdk when it needs the Android SDK. desktop-app
 # runs on what desktop-build built.

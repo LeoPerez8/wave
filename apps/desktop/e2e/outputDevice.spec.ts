@@ -1,7 +1,8 @@
 /**
  * Settings › Playback › Output in the real window, on the system's real outputs: the list,
  * moving a song to another output where it is, and the choice after a restart. A machine with
- * no output (CI) shows only System default; unplugging is covered against a fake in
+ * no output (CI), or a silent engine (WAVE_SILENT_AUDIO, which playwright.config.ts sets), shows
+ * only System default; unplugging is covered against a fake in
  * `src/main/bridge.test.ts` and by the owner.
  */
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
@@ -48,7 +49,12 @@ test("an output picked in Settings takes the song where it is and is kept", asyn
 
     // The list is the system's own, in the engine's order, after System default.
     await expect
-      .poll(async () => (await status(page)).device !== undefined || process.env.CI !== undefined)
+      .poll(
+        async () =>
+          (await status(page)).device !== undefined ||
+          process.env.CI !== undefined ||
+          process.env["WAVE_SILENT_AUDIO"] === "1",
+      )
       .toBe(true);
     const { outputs } = await page.evaluate(() =>
       (window as unknown as { wave: WaveBridge }).wave.settings.outputs(),

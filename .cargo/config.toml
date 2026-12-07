@@ -1,0 +1,4 @@
+# Every engine a cargo test makes keeps time without an output device, so no test reaches the
+# PC's speakers (#1927; apps/desktop/native/engine/src/output.rs).
+[env]
+WAVE_SILENT_AUDIO = "1"
