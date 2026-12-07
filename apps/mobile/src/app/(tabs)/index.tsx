@@ -3,6 +3,7 @@ import { HomeFollowProvider } from "@/home/useHomeFollow";
 import { useLocalisation } from "@/localisation/localisation";
 import { useScreenContent } from "@/lib/screenTiming";
 import IconMusic from "@tabler/icons-react-native/IconMusic";
+import IconSettings from "@tabler/icons-react-native/IconSettings";
 import { homeItems, type RecapPeriod } from "@wave/core";
 import { Link, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
@@ -11,6 +12,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CELL } from "@/catalog/grid";
 import { EmptyState } from "@/components/EmptyState";
+import { IconButton } from "@/components/IconButton";
 import { LargeTitleScreen } from "@/components/LargeTitleScreen";
 import { StagedSections } from "@/components/StagedSections";
 import { Text } from "@/components/Text";
@@ -33,6 +35,7 @@ import { useRenderCount } from "@/perf/perf";
 import { useRecapToAnnounce } from "@/stats/hooks";
 import { RecapCard } from "@/stats/StatsViews";
 import { openArmedAnchoredMenu } from "@/motion/menuRequest";
+import { router } from "@/lib/timingRouter";
 
 /** The first section sits a cell under the large title, not a section's gap. */
 const FIRST_SECTION = { marginTop: CELL - SECTION_GAP } as const;
@@ -85,8 +88,15 @@ export default function HomeScreen() {
       <LargeTitleScreen
         title={strings.home.title}
         waves
-        // Its ⋯ and its long press open Home's menu (#1696, #1705).
+        // Its long press opens Home's menu (#1696); its line holds the Settings gear (#1932).
         titleLongPress={homeTitleLongPress(strings)}
+        action={
+          <IconButton
+            icon={IconSettings}
+            label={strings.settings.settings}
+            onPress={() => router.push("/settings")}
+          />
+        }
         // Pulled down, it refreshes the Magic Queue and the mixes Home shows.
         refreshControl={<HomeRefreshControl />}
       >

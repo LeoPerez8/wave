@@ -3,7 +3,7 @@ import type { UpdateButtonLook } from "./updatePolicy.ts";
 import { versionHistoryRowLine } from "./versionHistory.ts";
 
 /** What an entry of the tab card does. */
-export type TabBarMenuId = "settings" | "versionHistory" | "editTabBar";
+export type TabBarMenuId = "versionHistory" | "editTabBar";
 
 export interface TabBarMenuEntry {
   readonly id: TabBarMenuId;
@@ -11,11 +11,10 @@ export interface TabBarMenuEntry {
 }
 
 /**
- * The card a long press on any tab opens (#1800): Settings, Version History and the tab bar's
- * editor, so both pages are a press away from any screen.
+ * The card a long press on any tab opens (#1800): Version History and the tab bar's editor.
+ * Settings is the gear on Home's title line, and Home is always in the bar (#1932).
  */
 export const tabBarMenu = (strings: Catalogue): readonly TabBarMenuEntry[] => [
-  { id: "settings", label: strings.settings.settings },
   { id: "versionHistory", label: strings.settings.pages.versionHistory },
   { id: "editTabBar", label: strings.arrangement.editTabBar },
 ];

@@ -143,14 +143,12 @@ const TabFace = memo(function TabFace({
       accessibilityHint={strings.tabBar.editHint}
       accessibilityState={{ selected: focused }}
       accessibilityActions={[
-        { name: "settings", label: strings.settings.settings },
         { name: "versionHistory", label: strings.settings.pages.versionHistory },
         { name: "editTabBar", label: strings.tabBar.edit },
       ]}
       menuRequestId="layout-tab-bar"
       onMenuRequest={openTabBarEditor}
       onAccessibilityAction={({ nativeEvent: { actionName } }) => {
-        if (actionName === "settings") router.push("/settings");
         if (actionName === "versionHistory") router.push("/settings/version-history");
         if (actionName === "editTabBar") openTabBarEditor();
       }}

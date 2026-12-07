@@ -5,13 +5,12 @@ import { catalogueOf, homeMenu } from "./index.ts";
 const en = catalogueOf("en");
 const ptBr = catalogueOf("pt-BR");
 
-test("Home's menu offers Edit Home, Adjust recommendations and Settings, in that order", () => {
+test("Home's menu offers Edit Home, then Adjust recommendations", () => {
   assert.deepEqual(
     homeMenu({ ytMusic: true }, en).map((entry) => [entry.id, entry.label]),
     [
       ["edit", "Edit Home"],
       ["adjustRecommendations", "Adjust recommendations"],
-      ["settings", "Settings"],
     ],
   );
 });
@@ -19,13 +18,13 @@ test("Home's menu offers Edit Home, Adjust recommendations and Settings, in that
 test("Home's menu reads in Brazilian Portuguese", () => {
   assert.deepEqual(
     homeMenu({ ytMusic: true }, ptBr).map((entry) => entry.label),
-    ["Editar Início", "Ajustar recomendações", "Ajustes"],
+    ["Editar Início", "Ajustar recomendações"],
   );
 });
 
 test("with YT Music off, Home's menu leaves out Adjust recommendations", () => {
   assert.deepEqual(
     homeMenu({ ytMusic: false }, en).map((entry) => entry.id),
-    ["edit", "settings"],
+    ["edit"],
   );
 });

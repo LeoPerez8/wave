@@ -14,12 +14,21 @@ test("a title without a long-press card gets no ⋯", () => {
   assert.equal(titleMenuButton(undefined), undefined);
 });
 
+test("a long-press card can go without its ⋯", () => {
+  assert.equal(
+    titleMenuButton({ label: "Home options", open: () => {}, menuButton: false }),
+    undefined,
+  );
+});
+
 test("the title line counts the ⋯ and the screen's own control", () => {
   const card = { label: "Options", open: () => {} };
   assert.equal(titleLineControls({ titleLongPress: card, action: undefined }), 1);
   assert.equal(titleLineControls({ titleLongPress: card, action: "gear" }), 2);
   assert.equal(titleLineControls({ titleLongPress: undefined, action: "gear" }), 1);
   assert.equal(titleLineControls({ titleLongPress: undefined, action: undefined }), 0);
+  const home = { ...card, menuButton: false };
+  assert.equal(titleLineControls({ titleLongPress: home, action: "gear" }), 1);
 });
 
 test("a large title's controls sit centred on its line and leave the title where it was", () => {
