@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import {
+  chmodSync,
   cpSync,
   mkdtempSync,
   readdirSync,
@@ -86,13 +87,17 @@ export const copyTree = (from: string, to: string) => {
       const path = `${dir}/${entry.name}`;
       if (entry.isDirectory()) {
         if (entry.name !== "objects" && entry.name !== "node_modules") visit(path);
-      } else if (entry.isFile() && statSync(path).size < 65_536) {
-        const text = readFileSync(path, "latin1");
-        if (!text.includes(from)) continue;
-        // Windows can't open a hidden file (a worktree's .git) for writing, but can replace it.
-        rmSync(path);
-        writeFileSync(path, text.replaceAll(from, to), "latin1");
+        continue;
       }
+      const { size, mode } = statSync(path);
+      if (!entry.isFile() || size >= 65_536) continue;
+      const text = readFileSync(path, "latin1");
+      if (!text.includes(from)) continue;
+      // Windows can't open a hidden file (a worktree's .git) for writing, but can replace it. The
+      // copy keeps the mode: a stub that lost its execute bit would let the real program run.
+      rmSync(path);
+      writeFileSync(path, text.replaceAll(from, to), "latin1");
+      chmodSync(path, mode);
     }
   };
   visit(to);
