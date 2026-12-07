@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { SYNC_LIMITS } from "./limits.ts";
 import { type Harness, harness, requestAccountDeletion, sessionCount } from "./testing.ts";
 
 const HOUR = 3_600_000;
@@ -17,9 +16,13 @@ const signInAs = async (service: Harness, n: number): Promise<Response> =>
   });
 
 describe("account limits", () => {
-  test("start at 100 accounts and 10 new accounts a day", () => {
-    assert.equal(SYNC_LIMITS.maxAccounts, 100);
-    assert.equal(SYNC_LIMITS.maxNewAccountsPerDay, 10);
+  test("admits ten simultaneous Google subjects and refuses the eleventh even on a later day", async () => {
+    const service = await harness();
+    for (let n = 1; n <= 10; n++) assert.equal((await signInAs(service, n)).status, 200);
+    service.now += 24 * HOUR;
+    const refused = await signInAs(service, 11);
+    assert.equal(refused.status, 403);
+    assert.deepEqual(await refused.json(), { error: "limit", limit: "maxAccounts" });
   });
 
   test("past maxAccounts, a new Google account is refused and nothing is made", async () => {
