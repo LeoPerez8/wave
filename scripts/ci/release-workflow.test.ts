@@ -209,7 +209,7 @@ describe("the release source", () => {
   });
 
   it("is what the secret scan scans up to", () => {
-    assert.ok(step("secret-scan", "Scan for secrets").includes(`SOURCE_SHA: ${SOURCE}`));
+    assert.ok(step("secret-scan", "check.sh secret-scan").includes(`SOURCE_SHA: ${SOURCE}`));
     assert.match(job("secret-scan"), /fetch-depth: 0/);
   });
 });

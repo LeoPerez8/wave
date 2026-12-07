@@ -11,7 +11,7 @@ export PATH="$ANDROID_HOME/platform-tools:$PATH"
 needed_gb=12
 free_gb="$(df -BG --output=avail . | tail -1 | tr -dc 0-9)"
 if [ "$free_gb" -lt "$needed_gb" ]; then
-  echo "Only $free_gb GB free; a build needs about $needed_gb GB. Try scripts/clean-worktrees.sh." >&2
+  echo "Only $free_gb GB free; a build needs about $needed_gb GB." >&2
   exit 1
 fi
 

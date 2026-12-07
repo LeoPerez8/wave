@@ -20,11 +20,36 @@ export function reachedStep(job: Job, name: string): boolean {
   );
 }
 
-export function formatStepDurations(job: Job, now: Date): string {
+/** A step scripts/ci/check.sh ran inside one workflow step, as step.sh timed it. */
+export interface CheckStep {
+  job: string;
+  name: string;
+  seconds: number;
+  failed: boolean;
+}
+
+/** The lines step.sh appends for check.sh: `<job>\t<step>\t<seconds>\t<success|failure>`. */
+export function parseCheckSteps(text: string): CheckStep[] {
+  return text.split("\n").flatMap((line) => {
+    const [job, name, seconds, status] = line.split("\t");
+    if (!job || !name || !/^\d+$/.test(seconds ?? "")) return [];
+    return [{ job, name, seconds: Number(seconds), failed: status !== "success" }];
+  });
+}
+
+/** A workflow step named `check.sh <job>` shows as the steps that job timed, when it timed any. */
+export function formatStepDurations(job: Job, now: Date, checks: CheckStep[] = []): string {
   const total = formatDuration(now.getTime() - Date.parse(job.started_at));
   const rows = (job.steps ?? [])
     .filter((step) => step.status === "completed")
-    .map((step) => `| ${step.name} | ${stepTime(step)} |`);
+    .flatMap((step) => {
+      const ran = checks.filter((check) => `check.sh ${check.job}` === step.name);
+      if (ran.length === 0) return [`| ${step.name} | ${stepTime(step)} |`];
+      return ran.map(
+        (check) =>
+          `| ${check.name} | ${formatDuration(check.seconds * 1000)}${check.failed ? " ❌" : ""} |`,
+      );
+    });
   return [
     "<details>",
     `<summary>⏱️ Job took ${total} up to this report</summary>`,

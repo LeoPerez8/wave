@@ -4,6 +4,8 @@
 #                                           (made from <base>, default origin/main), print its path
 #   scripts/lane.sh release <lane>          reset a lane (number, name or path) and free it,
 #                                           keeping node_modules
+#   scripts/lane.sh sync <lane>             install in a lane (offline, frozen) only when its
+#                                           lockfile changed since its last install
 #   scripts/lane.sh list                    each lane with its branch and owner, or free
 #   scripts/lane.sh main                    put the main checkout on the newest origin/main
 # WAVE_LANE_ROOT (default C:/w) and WAVE_LANES (default 8) say where the lanes live and how many;
@@ -12,7 +14,8 @@ set -euo pipefail
 
 lane_root="${WAVE_LANE_ROOT:-C:/w}"
 lane_count="${WAVE_LANES:-8}"
-owner="${WAVE_LANE_OWNER:-taken $(date '+%F %H:%M')}"
+printf -v taken_at '%(%F %H:%M)T' -1
+owner="${WAVE_LANE_OWNER:-taken $taken_at}"
 
 die() {
   echo "lane.sh: $*" >&2
@@ -21,9 +24,25 @@ die() {
 
 lane_path() { echo "$lane_root/lane-$1"; }
 
+# A checkout's own git dir, read without running git: the main checkout's .git folder, or the
+# folder a worktree's .git file names.
+git_dir() {
+  local line
+  if [ -d "$1/.git" ]; then
+    echo "$1/.git"
+    return
+  fi
+  read -r line <"$1/.git"
+  line="${line#gitdir: }"
+  case "$line" in
+    /* | [A-Za-z]:*) echo "$line" ;;
+    *) echo "$1/$line" ;;
+  esac
+}
+
 # The lane's own git dir holds its owner and its lockfile stamp, out of the tree.
-owner_file() { echo "$(git -C "$1" rev-parse --absolute-git-dir)/wave-lane-owner"; }
-stamp_file() { echo "$(git -C "$1" rev-parse --absolute-git-dir)/wave-lane-lockfile"; }
+owner_file() { echo "$(git_dir "$1")/wave-lane-owner"; }
+stamp_file() { echo "$(git_dir "$1")/wave-lane-lockfile"; }
 
 # Free: not made yet, or a worktree with no owner. Any other folder there is left alone.
 lane_is_free() { [ ! -e "$1" ] || { [ -e "$1/.git" ] && [ ! -e "$(owner_file "$1")" ]; }; }
@@ -34,7 +53,7 @@ claim() { (set -o noclobber && echo "$owner" >"$(owner_file "$1")") 2>/dev/null;
 # Claims the first free lane, making it on first use, and prints its path.
 claim_free_lane() {
   local n lane
-  for n in $(seq 1 "$lane_count"); do
+  for ((n = 1; n <= lane_count; n++)); do
     lane="$(lane_path "$n")"
     lane_is_free "$lane" || continue
     [ -e "$lane" ] || git worktree add -q --detach "$lane" "$1" || continue
@@ -119,7 +138,7 @@ release() {
 
 list() {
   local n lane
-  for n in $(seq 1 "$lane_count"); do
+  for ((n = 1; n <= lane_count; n++)); do
     lane="$(lane_path "$n")"
     if lane_is_free "$lane"; then
       echo "lane-$n  free"
@@ -143,7 +162,11 @@ main_checkout() {
 case "${1:-}" in
   take) [ "$#" -ge 2 ] || die "usage: lane.sh take <branch> [<base>]"; take "$2" "${3:-}" ;;
   release) [ "$#" -eq 2 ] || die "usage: lane.sh release <lane>"; release "$2" ;;
+  sync)
+    [ "$#" -eq 2 ] || die "usage: lane.sh sync <lane>"
+    install_if_changed "$(lane_named "$2")" --offline
+    ;;
   list) list ;;
   main) main_checkout ;;
-  *) sed -n 3,10p "$0" >&2; exit 64 ;;
+  *) sed -n 3,12p "$0" >&2; exit 64 ;;
 esac

@@ -31,10 +31,10 @@ worktree after.
 
 ### A JS-only repack needs a base of the same native version
 
-When only JS changed, a repack (the PC's `~/.wave/repack-js.sh`) puts a fresh bundle into a kept
-x86_64 release APK in about 2 minutes. The kept APK must have the same native code as the
+When only JS changed, a repack (as `scripts/ci/repack.sh` does in CI) puts a fresh bundle into a
+kept x86_64 release APK in about 2 minutes. The kept APK must have the same native code as the
 checkout: the same runtime version, or at least every native module and method the JS calls. On
-29 November `~/.wave/base-apk` was still a 0.85.2 build (21 November), whose native module lacks
+29 November the kept base was still a 0.85.2 build (21 November), whose native module lacks
 `WaveSoulseek.setDownloadWifiOnly` (0.93.0). Current JS repacked onto it threw
 `TypeError: undefined is not a function` at startup and React Native tore the screen down: a
 blank screen, about 10 s after start with the tabs frozen and about 70 s without (#1566). Before
@@ -173,11 +173,10 @@ criterion that names the Xiaomi unverified until the phone measures it (#1550).
 
 Between phone runs, this catches a JS block over 50 ms or a tap kind gone past its budget. Run it
 on demand, and before a `ti` release is promoted to `main`. No CI job runs it and it never blocks
-a PR. Install the build to check (`scripts/emulator-apk.sh`, or `--apk`), then, through the
-heavy queue since it holds the emulator for a while:
+a PR. Install the build to check (`scripts/emulator-apk.sh`, or `--apk`), then:
 
 ```sh
-bash ~/.wave/heavy.sh node scripts/perf/perf.ts emulator-check --serial <adb-serial> \
+node scripts/perf/perf.ts emulator-check --serial <adb-serial> \
   --artist "Amber Ainsley" --playlist "Archive"
 ```
 
@@ -222,7 +221,6 @@ installed Wave and Library and writes nothing back. Shut it down when done.
 ## Limits
 
 - `wave-run-903` needs about 7.4 GB free on `/` to create its data partition.
-  `scripts/clean-worktrees.sh` frees space.
 - The `alarm-api*` and `autosync-*` AVDs belong to other projects, so leave them alone.
 - T3 starts emulators with `-no-audio`, so a real song match is unlikely. Mark that criterion
   unverified. The seed's songs are silent, so they can't be matched either.

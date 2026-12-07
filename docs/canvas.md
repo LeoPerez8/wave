@@ -128,9 +128,8 @@ fake provider.
 ### Metro's cache
 
 `pnpm canvas` keeps Metro's cache in `apps/mobile/.canvas-metro-cache/` (ignored by git), not in
-the system temp folder that uniwind uses for every other run. Worktrees whose `node_modules` are
-junctions into one install share expo-router's files, so a shared cache can hand one worktree
-another's routes and its raw `global.css`. No uniwind class applies then: every `flex-1` measures
+the system temp folder that uniwind uses for every other run. A cache shared between worktrees has
+handed one worktree another's routes and its raw `global.css`. No uniwind class applies then: every `flex-1` measures
 zero, Now Playing's cover is empty, and the playlist page logged a ResizeObserver notice. If the
 canvas still shows another worktree's code, delete that folder.
 

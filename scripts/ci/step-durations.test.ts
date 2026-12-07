@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { formatStepDurations, reachedStep } from "./step-durations.ts";
+import { formatStepDurations, parseCheckSteps, reachedStep } from "./step-durations.ts";
 
 const now = new Date("2026-10-14T12:20:00Z");
 
@@ -156,4 +156,55 @@ test("has reached the report step once the API shows it running", () => {
   };
 
   assert.equal(reachedStep(job, "Report"), true);
+});
+
+test("shows a check.sh step as the steps that job of the script timed", () => {
+  // scripts/ci/check.sh runs a job's checks in one workflow step; step.sh times each of them.
+  const job = {
+    started_at: "2026-10-14T12:00:00Z",
+    steps: [
+      {
+        name: "Install",
+        status: "completed",
+        conclusion: "success",
+        started_at: "2026-10-14T12:00:00Z",
+        completed_at: "2026-10-14T12:00:42Z",
+      },
+      {
+        name: "check.sh static",
+        status: "completed",
+        conclusion: "failure",
+        started_at: "2026-10-14T12:01:00Z",
+        completed_at: "2026-10-14T12:02:20Z",
+      },
+    ],
+  };
+  const checks = parseCheckSteps(
+    "static\tTypecheck\t70\tsuccess\nstatic\tLint\t5\tfailure\ntests\tTest\t9\tsuccess\n",
+  );
+
+  const table = formatStepDurations(job, now, checks);
+
+  assert.match(table, /\| Install \| 42s \|\n\| Typecheck \| 1m 10s \|\n\| Lint \| 5s ❌ \|\n/);
+  assert.doesNotMatch(table, /check\.sh static|\| Test \|/);
+});
+
+test("keeps a check.sh step's own row when the script timed nothing for its job", () => {
+  const job = {
+    started_at: "2026-10-14T12:00:00Z",
+    steps: [
+      {
+        name: "check.sh canvas",
+        status: "completed",
+        conclusion: "skipped",
+        started_at: "2026-10-14T12:00:00Z",
+        completed_at: "2026-10-14T12:00:00Z",
+      },
+    ],
+  };
+
+  assert.match(
+    formatStepDurations(job, now, parseCheckSteps("")),
+    /\| check\.sh canvas \| skipped \|/,
+  );
 });

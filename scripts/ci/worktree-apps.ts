@@ -1,5 +1,4 @@
-// Which apps a worktree's changes reach, so scripts/install-for.sh installs, and
-// scripts/merge-ticket.sh typechecks, each of them:
+// Which apps a worktree's changes reach, so scripts/install-for.sh installs each of them:
 //   <paths, one per line> | node scripts/ci/worktree-apps.ts   # prints mobile and/or desktop
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
