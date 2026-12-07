@@ -96,6 +96,45 @@ describe("the usage watch: Worker requests", () => {
 });
 
 describe("the usage watch: once a period", () => {
+  test("retains both warning categories for exactly 30 UTC days", async () => {
+    const db = await freshDatabase();
+    // Both categories occur each day, including the day just outside the window.
+    for (let day = 1; day <= 31; day++) {
+      for (const requests of [403, { "wave-sync": 80_000 }]) {
+        await watch({ db, upstreams: { requests }, now: Date.UTC(2026, 9, day, 23, 59, 59) });
+      }
+    }
+
+    const kept = await db.execute("SELECT name, period FROM usage_warnings ORDER BY period, name");
+    assert.equal(kept.rows.length, 60);
+    assert.deepEqual(
+      kept.rows.slice(0, 2).map((row) => [row.name, row.period]),
+      [["cloudflareUnreadable", "2026-10-02"], ["workerRequestsPerDay", "2026-10-02"]],
+    );
+    assert.deepEqual(
+      kept.rows.slice(-2).map((row) => [row.name, row.period]),
+      [["cloudflareUnreadable", "2026-10-31"], ["workerRequestsPerDay", "2026-10-31"]],
+    );
+    const later = await watch({
+      db,
+      upstreams: { requests: { "wave-sync": 80_000 } },
+      now: Date.UTC(2026, 9, 31, 23, 59, 59, 999),
+    });
+    assert.deepEqual(later.warnings, []);
+
+    const nextDay = await watch({
+      db,
+      upstreams: { requests: { "wave-sync": 80_000 } },
+      now: Date.UTC(2026, 10, 1),
+    });
+    assert.equal(nextDay.warnings.length, 1);
+    assert.equal(Number((await db.execute("SELECT count(*) AS n FROM usage_warnings")).rows[0]?.n), 59);
+    assert.equal(
+      (await db.execute("SELECT min(period) AS oldest FROM usage_warnings")).rows[0]?.oldest,
+      "2026-10-03",
+    );
+  });
+
   test("a threshold passed warns once a UTC day, and again the next day", async () => {
     const upstreams = { requests: { "wave-sync": 80_000 } };
     const first = await watch({ upstreams, now: Date.UTC(2026, 10, 6, 15) });
