@@ -643,11 +643,9 @@ export { acceptedLanguages, catalogueOf, resolveAppLanguage } from "./localisati
 export type { AppLanguage, Catalogue, CatalogueVariants, Device } from "./localisation.ts";
 export { plural } from "./plural.ts";
 export type { PluralForms } from "./plural.ts";
-export { createDeveloperTitleTaps } from "./developerSettings.ts";
 export {
   LAYOUT_PAGES,
   SETTINGS_PAGES,
-  aboutWavePages,
   accountsSummary,
   dislikedSongsSummary,
   downloadsSummary,
@@ -1156,17 +1154,14 @@ export {
   keepTabs,
   overlaidTab,
   parseTabScreens,
-  readTabScreensChoice,
   sameKeptTabs,
   switchedTabs,
-  TAB_SCREENS_CHOICES,
   tabScreensEffects,
   tabScreensLine,
   tabScreensOf,
   warmTab,
-  writeTabScreensChoice,
 } from "./tabScreens.ts";
-export type { TabScreens, TabScreensChoice } from "./tabScreens.ts";
+export type { TabScreens } from "./tabScreens.ts";
 export { rememberPathStates } from "./pathStates.ts";
 export {
   LIBRARY_QUERY_LIMITS,

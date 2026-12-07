@@ -1,7 +1,7 @@
 /**
  * Wave's app log (docs/spec.md, "App log"): what a line looks like, what never
  * reaches it, which lines go when it's full, and the header and name of the
- * file Settings › Developer › Export Logs shares. The app only writes and
+ * file Settings › Version History › Export Logs shares. The app only writes and
  * shares the file.
  */
 

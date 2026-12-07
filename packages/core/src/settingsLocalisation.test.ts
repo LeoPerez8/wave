@@ -30,9 +30,9 @@ import {
 const pt = catalogueOf("pt-BR");
 const en = catalogueOf("en");
 
-test("Settings' pages and Layout's pages read in Portuguese; Developer too", () => {
+test("Settings' pages and Layout's pages read in Portuguese", () => {
   assert.deepEqual(
-    visibleSettingsPages(true, pt).map(({ title }) => title),
+    visibleSettingsPages(pt).map(({ title }) => title),
     [
       "Biblioteca",
       "Aparência",
@@ -46,12 +46,11 @@ test("Settings' pages and Layout's pages read in Portuguese; Developer too", () 
       "Letras e tags",
       "Downloads",
       "Contas",
-      "Desenvolvedor",
       "Histórico de versões",
       "Sobre o Wave",
     ],
   );
-  assert.equal(visibleSettingsPages(false).at(-1)?.title, "About Wave");
+  assert.equal(visibleSettingsPages().at(-1)?.title, "About Wave");
   assert.deepEqual(Object.values(pt.settings.layoutPages), [
     "Início",
     "Biblioteca",
@@ -84,8 +83,6 @@ test("Settings' pages and Layout's pages read in Portuguese; Developer too", () 
       pt.settings.playbackSongFiltersHead,
       pt.settings.playbackVolumeHead,
       pt.settings.playbackQueueHead,
-      pt.settings.developerLogsHead,
-      pt.settings.developerDiagnosticsHead,
       pt.settings.downloadSourceHead,
       pt.settings.downloadNetworkHead,
     ],
@@ -99,8 +96,6 @@ test("Settings' pages and Layout's pages read in Portuguese; Developer too", () 
       "Filtros de músicas",
       "Volume",
       "Fila",
-      "Logs",
-      "Diagnósticos",
       "Fonte do download",
       "Rede",
     ],
@@ -116,8 +111,6 @@ test("Settings' pages and Layout's pages read in Portuguese; Developer too", () 
       en.settings.playbackSongFiltersHead,
       en.settings.playbackVolumeHead,
       en.settings.playbackQueueHead,
-      en.settings.developerLogsHead,
-      en.settings.developerDiagnosticsHead,
       en.settings.downloadSourceHead,
       en.settings.downloadNetworkHead,
     ],
@@ -131,8 +124,6 @@ test("Settings' pages and Layout's pages read in Portuguese; Developer too", () 
       "Song filters",
       "Volume",
       "Queue",
-      "Logs",
-      "Diagnostics",
       "Download source",
       "Network",
     ],

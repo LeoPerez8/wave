@@ -284,7 +284,8 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
     },
   },
   screen("settings", "/settings", "Settings' page list."),
-  ...SETTINGS_PAGES.map(({ route }) =>
+  // About Wave's row opens Version History's route: one scenario each route.
+  ...[...new Set(SETTINGS_PAGES.map(({ route }) => route))].map((route) =>
     screen(
       `settings-${route.slice("/settings/".length)}`,
       route,

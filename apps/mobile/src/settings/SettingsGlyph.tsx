@@ -2,7 +2,6 @@ import { ICON } from "@wave/core";
 import type { Icon } from "@tabler/icons-react-native";
 import IconBooks from "@tabler/icons-react-native/IconBooks";
 import IconCircleMinus from "@tabler/icons-react-native/IconCircleMinus";
-import IconCode from "@tabler/icons-react-native/IconCode";
 import IconDownload from "@tabler/icons-react-native/IconDownload";
 import IconHandFinger from "@tabler/icons-react-native/IconHandFinger";
 import IconHistory from "@tabler/icons-react-native/IconHistory";
@@ -38,7 +37,6 @@ const GLYPHS: Readonly<Record<SettingsIcon, Icon>> = {
   quote: IconQuote,
   download: IconDownload,
   user: IconUser,
-  code: IconCode,
   versions: IconVersions,
   info: IconInfoCircle,
 };

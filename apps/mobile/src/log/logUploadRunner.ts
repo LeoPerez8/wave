@@ -7,7 +7,7 @@ import { type LogUploadCursor, nextLogUpload } from "@wave/core";
  * a loop: a failure waits for the next background or launch.
  */
 export interface LogUploadDeps {
-  /** Send logs to Leo (Settings › Developer). */
+  /** Send logs to Leo (Settings › Version History). */
   readonly enabled: () => boolean;
   /** Whether a Wave account is signed in on this phone. */
   readonly signedIn: () => Promise<boolean>;

@@ -23,7 +23,7 @@ type Props = {
   trailing?: ReactNode;
   /** The label in Core's disabled tone: an unavailable row. */
   dimmed?: boolean;
-  /** A destructive action label, such as Crash in Developer settings. */
+  /** A destructive action label, such as Version History's Crash in a debug build. */
   destructive?: boolean;
   /** In a card: the label at body size and no row height of its own. */
   compact?: boolean;

@@ -34,7 +34,6 @@ import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import { Screen } from "react-native-screens";
 
 import { measuredVerdict, usePhoneEffects } from "@/glass/phoneEffects";
-import { storedTabScreensChoice } from "@/chrome/tabScreensChoice";
 import { RenderCost } from "@/lib/renderCost";
 import { ScreenKey } from "@/lib/screenKey";
 import { appLog } from "@/log/appLog";
@@ -59,16 +58,13 @@ import { attachedOnUi, coveredOnUi, shownOnUi } from "./uiTabSwitch";
  * - Verdict simple: frozen (#1557: on the Xiaomi, an unfrozen Home's return took one UI frame of
  *   about 430 to 530 ms, frozen 150 to 180 ms). A new verdict changes this from the next start.
  *
- * Settings › Developer's choice (`storedTabScreensChoice`, #1566) picks another from the next
- * start, so an installed release can compare them on the phone itself; `overlay` keeps a hidden
- * tab attached and laid out under the shown one at opacity 0, so its return neither attaches nor
- * redraws its views, and `home-overlay` keeps only Home that way (#1572). A bundle built with `EXPO_PUBLIC_WAVE_TABS` (e.g. `keep-layout`, `attach`,
- * `freeze`, `retain=3`) picks another over both, for the comparisons in docs/performance/1535-tabs-mode.md
- * and 1557-weak-hidden-tabs.md. `perf/memoryGuards.test.ts` keeps both defaults.
+ * A bundle built with `EXPO_PUBLIC_WAVE_TABS` (e.g. `keep-layout`, `attach`, `freeze`, `overlay`,
+ * `home-overlay`, `retain=3`) picks another way, for the comparisons in
+ * docs/performance/1535-tabs-mode.md and 1557-weak-hidden-tabs.md; installed releases always keep
+ * the default (#1893). `perf/memoryGuards.test.ts` keeps both defaults.
  */
 export const TAB_SCREENS = tabScreensOf(
   process.env.EXPO_PUBLIC_WAVE_TABS,
-  storedTabScreensChoice(),
   tabScreensEffects(measuredVerdict()),
 );
 
@@ -81,12 +77,7 @@ export const logTabScreens = (): void => {
   appLog(
     "info",
     "WaveTabs",
-    tabScreensLine(
-      TAB_SCREENS,
-      measuredVerdict(),
-      process.env.EXPO_PUBLIC_WAVE_TABS,
-      storedTabScreensChoice(),
-    ),
+    tabScreensLine(TAB_SCREENS, measuredVerdict(), process.env.EXPO_PUBLIC_WAVE_TABS),
   );
 };
 

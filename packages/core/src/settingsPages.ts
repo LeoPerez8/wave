@@ -25,7 +25,6 @@ export type SettingsPage =
   | "lyricsAndTags"
   | "downloads"
   | "accounts"
-  | "developer"
   | "versionHistory"
   | "about";
 
@@ -46,7 +45,6 @@ export type SettingsIcon =
   | "quote"
   | "download"
   | "user"
-  | "code"
   | "versions"
   | "info";
 
@@ -125,30 +123,23 @@ export const SETTINGS_PAGES = [
     icon: "user",
   },
   {
-    page: "developer",
-    title: en.settings.pages.developer,
-    route: "/settings/developer",
-    icon: "code",
-  },
-  {
     page: "versionHistory",
     title: en.settings.pages.versionHistory,
     route: "/settings/version-history",
     icon: "versions",
   },
-  // Last; its row carries the running version.
-  { page: "about", title: en.settings.pages.about, route: "/settings/about", icon: "info" },
+  // Last; its row carries the running version and opens Version History (#1893).
+  {
+    page: "about",
+    title: en.settings.pages.about,
+    route: "/settings/version-history",
+    icon: "info",
+  },
 ] as const satisfies readonly SettingsPageEntry[];
 
-/** Settings lists Developer only after this phone's title-tap toggle is on. */
-export const visibleSettingsPages = (
-  developerVisible = false,
-  catalogue: Catalogue = en,
-): readonly SettingsPageEntry[] =>
-  SETTINGS_PAGES.filter(({ page }) => page !== "developer" || developerVisible).map((entry) => ({
-    ...entry,
-    title: catalogue.settings.pages[entry.page],
-  }));
+/** Every Settings page, titled in [catalogue]'s language. */
+export const visibleSettingsPages = (catalogue: Catalogue = en): readonly SettingsPageEntry[] =>
+  SETTINGS_PAGES.map((entry) => ({ ...entry, title: catalogue.settings.pages[entry.page] }));
 
 /** A titled group of Settings' root, by id. */
 export type SettingsGroup = "listening" | "appearance" | "account";
@@ -160,8 +151,8 @@ export interface SettingsGroupEntry {
 }
 
 /**
- * Settings' root, in order: each group and the pages it holds. Version History and Developer
- * aren't here; About Wave lists them (`aboutWavePages`).
+ * Settings' root, in order: each group and the pages it holds. Version History isn't here: the
+ * About Wave row opens it.
  */
 const ROOT_GROUPS: readonly {
   readonly group: SettingsGroup | null;
@@ -188,16 +179,6 @@ export const settingsGroups = (catalogue: Catalogue = en): readonly SettingsGrou
     heading: group === null ? null : catalogue.settings.groups[group],
     pages: pages.map((page) => pageEntry(page, catalogue)),
   }));
-
-/** About Wave's rows: Version History, then Developer once this phone's title-tap toggle is on. */
-export const aboutWavePages = (
-  developerVisible = false,
-  catalogue: Catalogue = en,
-): readonly SettingsPageEntry[] =>
-  (developerVisible
-    ? (["versionHistory", "developer"] as const)
-    : (["versionHistory"] as const)
-  ).map((page) => pageEntry(page, catalogue));
 
 /**
  * What Settings › Layout opens, by id: a screen and its existing editor.

@@ -166,59 +166,14 @@ export const switchedTabs = <T extends string>(
 export const overlaidTab = (screens: TabScreens, tab: TabBarTab): boolean =>
   (screens.keepLayout && !screens.detach) || (screens.overlayHome && tab === "index");
 
-/**
- * How Settings › Developer can keep hidden tabs from the next start, over the phone's default
- * (#1566), so the ways `docs/performance/1535-tabs-mode.md` compares can be measured on an
- * installed release, which can't be swapped for another build without losing its data.
- */
-export const TAB_SCREENS_CHOICES = [
-  "default",
-  "freeze",
-  "thaw",
-  "keep-layout",
-  "attach",
-  "overlay",
-  "home-overlay",
-  "ui-switch",
-] as const;
-export type TabScreensChoice = (typeof TAB_SCREENS_CHOICES)[number];
-
-/** The choices each developer setting names, read by `parseTabScreens`. */
-const CHOICE_TOKENS: Record<TabScreensChoice, string> = {
-  default: "",
-  freeze: "detach,display-none,freeze",
-  thaw: "detach,display-none,thaw",
-  "keep-layout": "detach,keep-layout,thaw",
-  attach: "attach,display-none",
-  overlay: "attach,keep-layout",
-  // Home alone; the other tabs as the phone keeps them (#1572).
-  "home-overlay": "home-overlay",
-  // Every tab overlaid, Home and the two latest attached, switched from the bar's worklet (#1601).
-  "ui-switch": "ui-switch",
-};
-
-const isChoice = (value: string | null): value is TabScreensChoice =>
-  TAB_SCREENS_CHOICES.some((choice) => choice === value);
-
-/** The developer setting kept as [stored]; anything else is the default. */
-export const readTabScreensChoice = (stored: string | null): TabScreensChoice =>
-  isChoice(stored) ? stored : "default";
-
-/** What to keep for [choice]: its name, or null (nothing kept) for the default. */
-export const writeTabScreensChoice = (choice: TabScreensChoice): string | null =>
-  choice === "default" ? null : choice;
-
 const names = (value: string | undefined): boolean => (value ?? "").trim() !== "";
 
 /**
  * How this session keeps hidden tabs: a bundle's [bundle] (`EXPO_PUBLIC_WAVE_TABS`) when it names
- * something, else the developer [choice], else the default of a phone drawing [effects].
+ * something, else the default of a phone drawing [effects].
  */
-export const tabScreensOf = (
-  bundle: string | undefined,
-  choice: TabScreensChoice,
-  effects: PhoneEffects,
-): TabScreens => parseTabScreens(names(bundle) ? bundle : CHOICE_TOKENS[choice], effects);
+export const tabScreensOf = (bundle: string | undefined, effects: PhoneEffects): TabScreens =>
+  parseTabScreens(bundle, effects);
 
 /** [screens] as `parseTabScreens` reads it, every choice named: for the perf build's metadata. */
 export const describeTabScreens = (screens: TabScreens): string =>
@@ -236,13 +191,12 @@ export const describeTabScreens = (screens: TabScreens): string =>
 /**
  * The app log's startup line for [screens], kept on a phone with the measured [verdict] (null
  * before one) from a bundle built with [picked] (`EXPO_PUBLIC_WAVE_TABS`; empty or undefined when
- * it names nothing) and the developer [choice].
+ * it names nothing).
  */
 export const tabScreensLine = (
   screens: TabScreens,
   verdict: EffectsVerdict | null,
   picked: string | undefined,
-  choice: TabScreensChoice = "default",
 ): string => {
   // not UI text: the app log's line
   const why =
@@ -250,11 +204,7 @@ export const tabScreensLine = (
       ? "the full effects' default: no verdict measured yet"
       : `the default for the measured verdict: ${verdict.effects}`;
   // not UI text: the app log's line
-  const source = names(picked)
-    ? `this bundle's EXPO_PUBLIC_WAVE_TABS over ${why}`
-    : choice === "default"
-      ? why
-      : `Settings › Developer's "${choice}" over ${why}`;
+  const source = names(picked) ? `this bundle's EXPO_PUBLIC_WAVE_TABS over ${why}` : why;
   // not UI text: the app log's line
   return `Hidden tabs: ${describeTabScreens(screens)} (${source})`;
 };

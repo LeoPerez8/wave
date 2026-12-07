@@ -381,8 +381,8 @@ export class FakeDevice implements Device {
     } else if (label === "Settings" && this.homeMenu) {
       this.homeMenu = false;
       this.navigate("/settings");
-    } else if (label === "About Wave") this.navigate("/settings/about");
-    else if (label === "Developer") this.navigate("/settings/developer");
+    } else if (label === "About Wave") this.navigate("/settings/version-history");
+    else if (label === "Layout") this.navigate("/settings/layout");
     else if (label === "Albums") this.navigate("/library/albums");
     else if (label === "Songs") {
       this.navigate("/library/songs");
@@ -533,10 +533,10 @@ export class FakeDevice implements Device {
       return [
         { desc: "Back", bounds: [40, 140, 180, 280] },
         ...(route === "/settings"
-          ? [{ text: "About Wave", bounds: [80, 1500, 600, 1600] } as Node]
-          : []),
-        ...(route === "/settings/about"
-          ? [{ text: "Developer", bounds: [80, 700, 600, 800] } as Node]
+          ? [
+              { text: "Layout", bounds: [80, 700, 600, 800] } as Node,
+              { text: "About Wave", bounds: [80, 1500, 600, 1600] } as Node,
+            ]
           : []),
         ...(route === "/library/artists"
           ? [{ text: this.artist, bounds: [80, 700, 900, 800] } as Node]

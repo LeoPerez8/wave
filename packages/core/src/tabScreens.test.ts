@@ -8,16 +8,13 @@ import {
   keepTabs,
   overlaidTab,
   parseTabScreens,
-  readTabScreensChoice,
   sameKeptTabs,
   sessionEffects,
   switchedTabs,
-  TAB_SCREENS_CHOICES,
   tabScreensOf,
   tabScreensEffects,
   tabScreensLine,
   warmTab,
-  writeTabScreensChoice,
   type EffectsVerdict,
 } from "./index.ts";
 
@@ -266,55 +263,21 @@ describe("a weak phone keeps its hidden tabs its own way (#1557)", () => {
   });
 });
 
-describe("the hidden tabs' developer setting (#1566)", () => {
+describe("how a session keeps hidden tabs (#1893)", () => {
   const weak: EffectsVerdict = { effects: "simple", counted: 40, slow: 40, judgedAt: 0 };
 
-  test("each choice is kept as its name and read back; the default is kept as nothing", () => {
-    for (const choice of TAB_SCREENS_CHOICES)
-      assert.equal(readTabScreensChoice(writeTabScreensChoice(choice)), choice);
-    assert.equal(writeTabScreensChoice("default"), null);
-    assert.equal(readTabScreensChoice(null), "default");
-    assert.equal(readTabScreensChoice("something else"), "default");
+  test("without a bundle's way, it follows the phone's effects", () => {
+    for (const effects of ["simple", "full"] as const) {
+      assert.deepEqual(tabScreensOf(undefined, effects), parseTabScreens(undefined, effects));
+      assert.deepEqual(tabScreensOf(" ", effects), parseTabScreens(undefined, effects));
+    }
   });
 
-  test("the default follows the phone's effects, as without the setting", () => {
-    assert.deepEqual(
-      tabScreensOf(undefined, "default", "simple"),
-      parseTabScreens(undefined, "simple"),
-    );
-    assert.deepEqual(
-      tabScreensOf(undefined, "default", "full"),
-      parseTabScreens(undefined, "full"),
-    );
-  });
-
-  test("a choice overrides the phone's default", () => {
-    assert.equal(tabScreensOf(undefined, "thaw", "simple").freeze, false);
-    assert.equal(tabScreensOf(undefined, "freeze", "full").freeze, true);
-    assert.equal(tabScreensOf(undefined, "keep-layout", "full").keepLayout, true);
-    // Its row says "not frozen", which a weak phone's freezing default mustn't override.
-    assert.equal(tabScreensOf(undefined, "keep-layout", "simple").keepLayout, true);
-    assert.equal(tabScreensOf(undefined, "keep-layout", "simple").freeze, false);
-    assert.equal(tabScreensOf(undefined, "attach", "simple").detach, false);
-    assert.equal(tabScreensOf(undefined, "attach", "simple").keepLayout, false);
-    assert.deepEqual(
-      tabScreensOf(undefined, "overlay", "simple"),
-      parseTabScreens("attach,keep-layout"),
-    );
-  });
-
-  test("a bundle's EXPO_PUBLIC_WAVE_TABS still wins over the setting", () => {
-    assert.equal(tabScreensOf("freeze", "thaw", "full").freeze, true);
-    assert.equal(tabScreensOf(" ", "thaw", "simple").freeze, false);
-  });
-
-  test("the startup line says when the setting picked", () => {
+  test("a bundle's EXPO_PUBLIC_WAVE_TABS picks another way", () => {
+    assert.equal(tabScreensOf("thaw", "simple").freeze, false);
+    assert.deepEqual(tabScreensOf("overlay", "simple"), parseTabScreens("overlay", "simple"));
     assert.equal(
-      tabScreensLine(tabScreensOf(undefined, "overlay", "simple"), weak, undefined, "overlay"),
-      `Hidden tabs: attach,keep-layout,retain=5 (Settings › Developer's "overlay" over the default for the measured verdict: simple)`,
-    );
-    assert.equal(
-      tabScreensLine(tabScreensOf("freeze", "overlay", "simple"), weak, "freeze", "overlay"),
+      tabScreensLine(tabScreensOf("freeze", "simple"), weak, "freeze"),
       "Hidden tabs: detach,display-none,freeze,retain=5 (this bundle's EXPO_PUBLIC_WAVE_TABS over the default for the measured verdict: simple)",
     );
   });
@@ -358,29 +321,6 @@ describe("Home alone kept in the window while another tab shows (#1572)", () => 
     assert.equal(describeTabScreens(strong), "detach,display-none,thaw,home-overlay,retain=5");
     assert.deepEqual(parseTabScreens(describeTabScreens(strong), "simple"), strong);
   });
-
-  test("Settings › Developer offers it, over the phone's own way for the other tabs", () => {
-    assert.ok(TAB_SCREENS_CHOICES.includes("home-overlay"));
-    assert.equal(readTabScreensChoice(writeTabScreensChoice("home-overlay")), "home-overlay");
-    assert.deepEqual(
-      tabScreensOf(undefined, "home-overlay", "simple"),
-      parseTabScreens("home-overlay", "simple"),
-    );
-    assert.deepEqual(
-      tabScreensOf(undefined, "home-overlay", "full"),
-      parseTabScreens("home-overlay", "full"),
-    );
-    const weak: EffectsVerdict = { effects: "simple", counted: 40, slow: 40, judgedAt: 0 };
-    assert.equal(
-      tabScreensLine(
-        tabScreensOf(undefined, "home-overlay", "simple"),
-        weak,
-        undefined,
-        "home-overlay",
-      ),
-      `Hidden tabs: detach,display-none,freeze,home-overlay,retain=5 (Settings › Developer's "home-overlay" over the default for the measured verdict: simple)`,
-    );
-  });
 });
 
 describe("kept tabs the UI thread switches (#1601)", () => {
@@ -398,15 +338,6 @@ describe("kept tabs the UI thread switches (#1601)", () => {
     assert.equal(parseTabScreens("ui-switch js-switch").uiSwitch, false);
     assert.equal(parseTabScreens("ui-switch detach").uiSwitch, false);
     assert.equal(parseTabScreens("ui-switch display-none").uiSwitch, false);
-  });
-
-  test("Settings › Developer offers it", () => {
-    assert.ok(TAB_SCREENS_CHOICES.includes("ui-switch"));
-    assert.equal(readTabScreensChoice(writeTabScreensChoice("ui-switch")), "ui-switch");
-    assert.deepEqual(
-      tabScreensOf(undefined, "ui-switch", "simple"),
-      parseTabScreens("ui-switch", "simple"),
-    );
   });
 
   test("Home and the two latest other kept tabs stay attached; the rest are kept out of sight", () => {
