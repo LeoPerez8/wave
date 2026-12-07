@@ -1,2 +1,4 @@
 # Keep text checkouts consistent with Prettier on Windows and Unix.
 * text=auto eol=lf
+# cmd.exe misreads labels and goto in LF batch files.
+*.cmd text eol=crlf

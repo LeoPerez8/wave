@@ -25,6 +25,8 @@ out/
 # Local work that never ships: notes and agent worktrees
 .scratch/
 .claude/worktrees/
+# The impeccable skill fetches its engine on first use (checked against engine-checksums.txt)
+.claude/skills/impeccable/scripts/bin/
 
 # Logs
 logs/

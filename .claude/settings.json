@@ -3,13 +3,9 @@
   "extraKnownMarketplaces": {
     "mattpocock": {
       "source": { "source": "github", "repo": "mattpocock/skills" }
-    },
-    "impeccable": {
-      "source": { "source": "github", "repo": "pbakaus/impeccable" }
     }
   },
   "enabledPlugins": {
-    "mattpocock-skills@mattpocock": true,
-    "impeccable@impeccable": true
+    "mattpocock-skills@mattpocock": true
   }
 }
