@@ -145,7 +145,10 @@ main_checkout() {
 case "${1:-}" in
   take) [ "$#" -ge 2 ] || die "usage: lane.sh take <branch> [<base>]"; take "$2" "${3:-}" ;;
   release) [ "$#" -eq 2 ] || die "usage: lane.sh release <lane>"; release "$2" ;;
-  sync) [ "$#" -eq 2 ] || die "usage: lane.sh sync <lane>"; install_if_changed "$(lane_named "$2")" --offline ;;
+  sync)
+    [ "$#" -eq 2 ] || die "usage: lane.sh sync <lane>"
+    install_if_changed "$(lane_named "$2")" --offline
+    ;;
   list) list ;;
   main) main_checkout ;;
   *) sed -n 3,12p "$0" >&2; exit 64 ;;

@@ -18,8 +18,8 @@ integration="$2"
 message="$3"
 here="$(cd "$(dirname "$0")" && pwd)"
 
-lane="$(git worktree list --porcelain |
-  awk -v ref="branch refs/heads/$integration" '/^worktree /{path=substr($0, 10)} $0==ref{print path}')"
+lane="$(git worktree list --porcelain | awk -v ref="branch refs/heads/$integration" \
+  '/^worktree /{path=substr($0, 10)} $0==ref{print path}')"
 if [ -z "$lane" ]; then
   echo "No lane has $integration checked out; run scripts/lane.sh take $integration first." >&2
   exit 64
@@ -60,8 +60,8 @@ trap '[ "$?" -eq 0 ] || git reset -q --hard "$before"' EXIT
 
 "$here/lane.sh" sync "$lane"
 
-# The packages the merge touched and their dependents, by CI's rule (scripts/ci/affected-packages.sh);
-# a change that can reach every package typechecks them all, with the CI and perf scripts.
+# The packages the merge touched and their dependents, by CI's rule (ci/affected-packages.sh); a
+# change that can reach every package typechecks them all, with the CI and perf scripts.
 if git diff --name-only --no-renames "$before" HEAD | node "$here/ci/changes.ts" |
   grep -qx "allPackages=true"; then
   pnpm -s typecheck
