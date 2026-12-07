@@ -130,7 +130,19 @@ const landings = createLandings({
 export const songsLanded = (
   trackIds: readonly number[],
   options?: { readonly last?: boolean; readonly fillIn?: boolean },
-): void => landings.land(trackIds, options);
+): void => {
+  landings.land(trackIds, options);
+  if (trackIds.length > 0) for (const listener of landingListeners) listener();
+};
+
+/** Who hears that a download landed Tracks (the duplicate check, `downloadLanded`). */
+const landingListeners = new Set<() => void>();
+
+/** Calls [listener] whenever a download lands Tracks in the Library; returns how to stop. */
+export const onSongsLanded = (listener: () => void): (() => void) => {
+  landingListeners.add(listener);
+  return () => landingListeners.delete(listener);
+};
 
 /** The fill-in of downloaded Tracks [trackIds] is done; [wrote]: it changed them (Core's `Landings.filled`). */
 export const songsFilledIn = (trackIds: readonly number[], options: { readonly wrote: boolean }) =>

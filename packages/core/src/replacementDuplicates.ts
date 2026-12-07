@@ -435,6 +435,10 @@ export function* replacementDuplicateLinesSteps(
   return result;
 }
 
+/** The Tracks [taken]'s pairs hold: a later kind of pair leaves them to theirs. */
+const takenIds = (taken: readonly ReplacementDuplicate[]): Set<number> =>
+  new Set(taken.flatMap((pair) => [pair.old.id, pair.new.id]));
+
 const playableKey = (file: DuplicateCheckFile): string =>
   `${normalizeSearchText(file.title)}|${file.artists.map(normalizeSearchText).join("|")}`;
 
@@ -459,11 +463,7 @@ export function* downloadDuplicatesSteps<F extends DuplicateCheckFile>(
   files: readonly F[],
   taken: readonly ReplacementDuplicate<F>[] = [],
 ): Generator<void, ReplacementDuplicate<F>[]> {
-  const skip = new Set<number>();
-  for (const pair of taken) {
-    skip.add(pair.old.id);
-    skip.add(pair.new.id);
-  }
+  const skip = takenIds(taken);
   // Each file under its recording key and under its title and artists: a pair shares either.
   const byKey = new Map<string, F[]>();
   const byName = new Map<string, F[]>();
@@ -539,11 +539,7 @@ export function* albumVersionDuplicatesSteps<F extends DuplicateCheckFile>(
   files: readonly F[],
   taken: readonly ReplacementDuplicate<F>[] = [],
 ): Generator<void, ReplacementDuplicate<F>[]> {
-  const skip = new Set<number>();
-  for (const pair of taken) {
-    skip.add(pair.old.id);
-    skip.add(pair.new.id);
-  }
+  const skip = takenIds(taken);
   // Album Tracks under their main artist: a video's recording credits it.
   const byArtist = new Map<string, ReturnType<typeof asSong<F>>[]>();
   for (const file of files) {

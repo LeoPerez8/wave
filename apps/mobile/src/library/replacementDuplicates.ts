@@ -21,7 +21,7 @@ import { WaveNative } from "@/native/waveNative";
 import { WaveSoulseek } from "@/native/waveSoulseek";
 
 import { finishFileDeletions } from "./fileDeletions";
-import { libraryEdited } from "./LibraryScan";
+import { libraryEdited, onSongsLanded } from "./LibraryScan";
 import { LibraryStore } from "./LibraryStore";
 
 import { appRuntime } from "./runtime";
@@ -116,8 +116,12 @@ const run = async (when: DuplicateCheckWhen): Promise<void> => {
   }
 };
 
-/** A download landed in the Library: the check is due at the next launch (Core's `duplicateCheckStep`). */
-export const downloadLanded = (): void => tell({ kind: "downloadLanded" });
+/**
+ * A download landed in the Library: the check is due at the next launch (Core's
+ * `duplicateCheckStep`), so a music video the Library has on an album, or its album's song, goes
+ * back to one song (Core's `albumVersionDuplicates`).
+ */
+onSongsLanded(() => tell({ kind: "downloadLanded" }));
 
 /** The launch scan finished: the check runs now if it's due. */
 export const launchScanDone = (): void => tell({ kind: "scanDone" });

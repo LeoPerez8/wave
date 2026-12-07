@@ -129,7 +129,6 @@ import {
   toIndexedArtwork,
   toIndexedTrack,
 } from "@/library/LibraryScan";
-import { downloadLanded } from "@/library/replacementDuplicates";
 import {
   publishDownloadedRecording,
   publishSavedStars,
@@ -801,9 +800,6 @@ const countAndLand = (path: string, trackIds: readonly number[], last: boolean):
   landedCount++;
   awaitingFillIn.set(path, trackIds);
   songsLanded(trackIds, { last, fillIn: true });
-  // A music video the Library has on an album, or its album's song, goes back to one song at the
-  // next launch (Core's `albumVersionDuplicates`).
-  downloadLanded();
 };
 
 /** Landed Tracks whose playlist entries the next link takes, and that link's end. */
