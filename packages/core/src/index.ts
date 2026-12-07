@@ -2896,6 +2896,8 @@ export {
   replacementDuplicates,
   downloadDuplicates,
   downloadDuplicatesSteps,
+  albumVersionDuplicates,
+  albumVersionDuplicatesSteps,
   replacementsUnderway,
   storedDuplicateCheck,
   duplicateCheckOpened,

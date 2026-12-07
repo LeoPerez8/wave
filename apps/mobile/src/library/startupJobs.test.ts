@@ -313,7 +313,12 @@ test("actual startup jobs cannot read before global settlement; navigation pause
     const done = await result;
     assert.equal(done.index.known.length, 980);
     assert.equal(done.index.indexed.size, 980);
-    assert.deepEqual(done.duplicates, { outcomes: [], downloads: [], changed: [] });
+    assert.deepEqual(done.duplicates, {
+      outcomes: [],
+      downloads: [],
+      albumVersions: [],
+      changed: [],
+    });
     assert.equal(tasks.size, 0);
     assert.equal(frames.size, 0);
     work.dispose();
@@ -512,7 +517,44 @@ test("duplicate jobs read audio pair by pair, retain the older track and recover
     assert.ok(turns >= 5);
     assert.deepEqual(
       runTestSync(checkDuplicateFiles(store, Effect.void, () => Effect.die("unexpected read"))),
-      { outcomes: [], downloads: [], changed: [] },
+      { outcomes: [], downloads: [], albumVersions: [], changed: [] },
+    );
+  } finally {
+    fixture.close();
+  }
+});
+
+test("a downloaded music video the Library has on an album gives way to the album's Track", async () => {
+  const { checkDuplicateFiles } = await import("./startupJobs.ts");
+  const fixture = await createFastAgainFixture();
+  try {
+    const store = await loadLibraryStore(root, fixture.db);
+    // A tester's "Jumpsuit": Trench's track, then a download of the official video, no album.
+    const tags = { artist: "twenty one pilots" };
+    const album = {
+      ...(await scanned("/Music/Trench/01 Jumpsuit.m4a", "Jumpsuit", { ...tags, album: "Trench" })),
+      durationMs: 238_655,
+    };
+    const video = {
+      ...(await scanned("/Music/Wave/Jumpsuit.m4a", "Jumpsuit", { ...tags, album: "" })),
+      durationMs: 298_609,
+      videoId: "UOUBW8bkjQ4",
+    };
+    const saved = runTestSync(store.saveBatch([album, video], [], [], { linkEntries: false }));
+    const read: (readonly string[])[] = [];
+    const checked = runTestSync(
+      checkDuplicateFiles(store, Effect.void, (pair) => {
+        read.push(pair);
+        return Effect.succeed([298_609, 238_655]);
+      }),
+    );
+    assert.deepEqual(read, [["/Music/Wave/Jumpsuit.m4a", "/Music/Trench/01 Jumpsuit.m4a"]]);
+    assert.deepEqual([checked.outcomes, checked.downloads], [[], []]);
+    assert.equal(checked.albumVersions[0]?.outcome.kind, "fix");
+    const left = runTestSync(store.songsByIds(saved.trackIds));
+    assert.deepEqual(
+      left.map((song) => [song.path, song.album]),
+      [["/Music/Trench/01 Jumpsuit.m4a", "Trench"]],
     );
   } finally {
     fixture.close();

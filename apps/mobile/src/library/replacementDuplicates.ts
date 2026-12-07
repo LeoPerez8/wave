@@ -27,14 +27,15 @@ import { LibraryStore } from "./LibraryStore";
 import { appRuntime } from "./runtime";
 
 /**
- * The check for songs an interrupted quality replacement left twice, and for songs downloaded
- * again though the Library had them (docs/spec.md, "YT Music" › Download quality › Left twice,
- * Downloaded again): due once after the update that brings it, and again after a replacement run
- * that was interrupted, kept on this phone. When it runs is Core's (`duplicateCheckStep`); this
- * module only keeps the phone's copy and runs it. The key changed when the check learned the
- * downloaded-again pairs, so every phone runs it once more.
+ * The check for songs an interrupted quality replacement left twice, for songs downloaded again
+ * though the Library had them, and for music videos the Library has on an album (docs/spec.md,
+ * "YT Music" › Download quality › Left twice, Downloaded again, On an album): due once after the
+ * update that brings it, again after a replacement run that was interrupted, and at the launch
+ * after a download landed, kept on this phone. When it runs is Core's (`duplicateCheckStep`); this
+ * module only keeps the phone's copy and runs it. The key changes whenever the check learns a kind
+ * of pair (the downloaded-again pairs, then the album versions), so every phone runs it once more.
  */
-const KEY = "downloads.duplicatesCheck";
+const KEY = "downloads.duplicatesCheck.albumVersions";
 
 /** The check's log lines go with the download service's own. */
 const TAG = "WaveDownloads";
@@ -49,7 +50,7 @@ const TAG = "WaveDownloads";
 const checkReplacementDuplicates = (when: DuplicateCheckWhen) =>
   Effect.gen(function* () {
     const store = yield* LibraryStore;
-    const { outcomes, downloads, changed } = yield* checkDuplicateFiles(
+    const { outcomes, downloads, albumVersions, changed } = yield* checkDuplicateFiles(
       store,
       startupTurnEffect,
       (paths) => Effect.tryPromise(() => WaveNative.readAudioLengths(paths)),
@@ -60,6 +61,7 @@ const checkReplacementDuplicates = (when: DuplicateCheckWhen) =>
     }
     yield* writeLines(when, outcomes, "replacement");
     yield* writeLines(when, downloads, "download");
+    yield* writeLines(when, albumVersions, "albumVersion");
   });
 
 /** One block of the check's log: its summary, then a line per song it changed or left. */
@@ -113,6 +115,9 @@ const run = async (when: DuplicateCheckWhen): Promise<void> => {
     tell({ kind: "ran", ok: false });
   }
 };
+
+/** A download landed in the Library: the check is due at the next launch (Core's `duplicateCheckStep`). */
+export const downloadLanded = (): void => tell({ kind: "downloadLanded" });
 
 /** The launch scan finished: the check runs now if it's due. */
 export const launchScanDone = (): void => tell({ kind: "scanDone" });

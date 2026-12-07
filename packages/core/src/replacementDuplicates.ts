@@ -10,6 +10,7 @@
 import { finishSteps } from "./buildSteps.ts";
 import { qualityJobOf, qualityReplacementTarget } from "./qualityReplacement.ts";
 import { normalizeSearchText } from "./search.ts";
+import { musicVideoAudioTrack } from "./spotifyImport.ts";
 import { RECORDING_LENGTH_TOLERANCE_MS } from "./sync.ts";
 import type { YtDownloadJournalJob } from "./ytDownloads.ts";
 import { ytDownloadsFromJournal } from "./ytDownloads.ts";
@@ -33,6 +34,8 @@ export interface DuplicateCheckFile {
   readonly playlists: readonly number[];
   /** Whether Wave downloaded its file (its Track has a YouTube Music video); absent is no. */
   readonly downloaded?: boolean;
+  /** Its album tag; null or absent when it has none (a music video's download). */
+  readonly album?: string | null;
 }
 
 /**
@@ -154,8 +157,11 @@ export const replacementDuplicateFix = <F extends DuplicateCheckFile>(
   kind: DuplicateKind = "replacement",
 ): DuplicateFix<F> => finishSteps(replacementDuplicateFixSteps(pair, lengths, kind));
 
-/** Why the check ran: once after the update that brought it, or after an interrupted run. */
-export type DuplicateCheckWhen = "update" | "interruptedRun";
+/**
+ * Why the check ran: once after the update that brought it, after an interrupted run, or at the
+ * launch after a download landed.
+ */
+export type DuplicateCheckWhen = "update" | "interruptedRun" | "download";
 
 const CHECKED = "done";
 
@@ -165,7 +171,11 @@ const CHECKED = "done";
  * replacement run is interrupted.
  */
 export const duplicateCheckDue = (stored: string | null): DuplicateCheckWhen | null =>
-  stored === CHECKED ? null : stored === "interruptedRun" ? "interruptedRun" : "update";
+  stored === CHECKED
+    ? null
+    : stored === "interruptedRun" || stored === "download"
+      ? stored
+      : "update";
 
 /** What the phone keeps for [due] (`duplicateCheckDue`): null once the check ran. */
 export const storedDuplicateCheck = (due: DuplicateCheckWhen | null): string => due ?? CHECKED;
@@ -196,9 +206,13 @@ export interface DuplicateCheck {
   readonly checked: boolean;
 }
 
-/** What the app tells the check: the launch scan finished, the journal was read, or it ran. */
+/**
+ * What the app tells the check: the launch scan finished, the journal was read, it ran, or a
+ * download landed in the Library.
+ */
 export type DuplicateCheckEvent =
   | { readonly kind: "scanDone" }
+  | { readonly kind: "downloadLanded" }
   | { readonly kind: "journalRead"; readonly underway: boolean }
   | { readonly kind: "ran"; readonly ok: boolean };
 
@@ -229,7 +243,8 @@ export const duplicateCheckOpened = (stored: string | null): DuplicateCheck => (
  * (unless the update's is). It runs when it's due, the launch scan is through,
  * no replacement is on its way and it hasn't run this launch; once it ran
  * without failing, it's due no more until another run is interrupted, however
- * many pairs it left alone.
+ * many pairs it left alone. A download landing makes a check that isn't due due at the next
+ * launch, never this one: the downloads still running may land more.
  */
 export const duplicateCheckStep = (
   check: DuplicateCheck,
@@ -247,6 +262,12 @@ export const duplicateCheckStep = (
         store = storedDuplicateCheck("interruptedRun");
       }
       next = { ...next, underway: event.underway };
+      break;
+    case "downloadLanded":
+      if (check.due === null) {
+        next = { ...check, due: "download", checked: true };
+        store = storedDuplicateCheck("download");
+      }
       break;
     case "ran":
       next = { ...check, running: null };
@@ -276,6 +297,7 @@ export type DuplicateOutcome =
 const WHEN: Record<DuplicateCheckWhen, string> = {
   update: "after the update",
   interruptedRun: "after an interrupted replacement run",
+  download: "after a download",
 };
 
 // not UI text: the app log's line
@@ -292,13 +314,17 @@ const outcomeLine = (pair: ReplacementDuplicate, outcome: DuplicateOutcome): str
   }
 };
 
-/** Which pairs a log block is about: those a replacement left, or songs downloaded again. */
-export type DuplicateKind = "replacement" | "download";
+/**
+ * Which pairs a log block is about: those a replacement left, songs downloaded again, or music
+ * videos the Library has on an album.
+ */
+export type DuplicateKind = "replacement" | "download" | "albumVersion";
 
 // not UI text: the app log's lines
 const HEADING: Record<DuplicateKind, string> = {
   replacement: "Songs a replacement left twice",
   download: "Songs downloaded again though the Library had them",
+  albumVersion: "Music videos the Library has on an album",
 };
 
 /**
@@ -342,13 +368,17 @@ export function* replacementDuplicateFixSteps<F extends DuplicateCheckFile>(
   lengths: DuplicateLengths,
   kind: DuplicateKind = "replacement",
 ): Generator<void, DuplicateFix<F>> {
+  // A music video gives way to its album's Track only when that plays complete: the video's file
+  // is another take (its intro, its edit), so it never stands in for the album's.
+  if (kind === "albumVersion" && !complete(pair.new, lengths.new))
+    return { kind: "leave", reason: "incomplete", incomplete: [pair.new.path] };
   const oldComplete = complete(pair.old, lengths.old);
   const songLength = oldComplete ? (lengths.old ?? 0) : pair.old.durationMs;
-  // A song downloaded again stays on the owner's file whenever that is complete: a download that
-  // plays longer or shorter is never a reason to delete the owner's own copy.
+  // A song downloaded again stays on the owner's file whenever that is complete, and a music video's
+  // album Track on its own: a download that plays longer or shorter is never a reason to delete it.
   const onNew =
     complete(pair.new, lengths.new) &&
-    (kind === "download" || songLength <= 0 || within(lengths.new ?? 0, songLength));
+    (kind !== "replacement" || songLength <= 0 || within(lengths.new ?? 0, songLength));
   if (!onNew && !oldComplete)
     return { kind: "leave", reason: "incomplete", incomplete: [pair.old.path, pair.new.path] };
   let merge: DuplicateMerge | null = null;
@@ -470,6 +500,79 @@ export function* downloadDuplicatesSteps<F extends DuplicateCheckFile>(
         pairs.push({ old: download, new: original });
         skip.add(original.id);
         skip.add(download.id);
+      }
+    }
+    yield;
+  }
+  return pairs;
+}
+
+const hasAlbum = (file: DuplicateCheckFile): boolean => (file.album ?? "").trim() !== "";
+
+/** [file] as `musicVideoAudioTrack` reads a song: its title, artists, length and album. */
+const asSong = <F extends DuplicateCheckFile>(file: F) => ({
+  file,
+  title: file.title,
+  artists: file.artists,
+  durationMs: file.durationMs > 0 ? file.durationMs : null,
+  album: file.album ?? null,
+});
+
+/**
+ * The music videos Wave downloaded that the Library also has on an album (docs/spec.md, "YT
+ * Music" › Download quality › On an album): a download with no album is a video's (a song's
+ * download takes its album page's), and its pair is the one Track with an album that is its
+ * recording by the rules a music video's audio track is found by (Core's `musicVideoAudioTrack`:
+ * its music video note set aside, the video up to 3 seconds shorter or 60 seconds longer, the
+ * same edition notes). Each pair is the video's Track ([old]) and the album's ([new]), whichever
+ * is newer; a video two album Tracks could be is left alone, and so is a Track in one of
+ * [taken]'s pairs. The album's Track stays on its own file (`replacementDuplicateFix` with the
+ * `albumVersion` kind).
+ */
+export const albumVersionDuplicates = <F extends DuplicateCheckFile>(
+  files: readonly F[],
+  taken: readonly ReplacementDuplicate<F>[] = [],
+): ReplacementDuplicate<F>[] => finishSteps(albumVersionDuplicatesSteps(files, taken));
+
+/** [albumVersionDuplicates], giving up the thread between every file. */
+export function* albumVersionDuplicatesSteps<F extends DuplicateCheckFile>(
+  files: readonly F[],
+  taken: readonly ReplacementDuplicate<F>[] = [],
+): Generator<void, ReplacementDuplicate<F>[]> {
+  const skip = new Set<number>();
+  for (const pair of taken) {
+    skip.add(pair.old.id);
+    skip.add(pair.new.id);
+  }
+  // Album Tracks under their main artist: a video's recording credits it.
+  const byArtist = new Map<string, ReturnType<typeof asSong<F>>[]>();
+  for (const file of files) {
+    if (hasAlbum(file) && !skip.has(file.id))
+      for (const artist of file.artists) {
+        const key = normalizeSearchText(artist);
+        const list = byArtist.get(key);
+        if (list === undefined) byArtist.set(key, [asSong(file)]);
+        else list.push(asSong(file));
+      }
+    yield;
+  }
+  const pairs: ReplacementDuplicate<F>[] = [];
+  for (const video of files) {
+    if (video.downloaded === true && !hasAlbum(video) && !skip.has(video.id)) {
+      const candidates = new Map<number, ReturnType<typeof asSong<F>>>();
+      for (const artist of video.artists)
+        for (const song of byArtist.get(normalizeSearchText(artist)) ?? [])
+          if (song.file.path !== video.path && !skip.has(song.file.id))
+            candidates.set(song.file.id, song);
+      const seen = asSong(video);
+      const matches = [...candidates.values()].filter(
+        (song) => musicVideoAudioTrack(seen, [song]) !== null,
+      );
+      const album = matches[0]?.file;
+      if (matches.length === 1 && album !== undefined) {
+        pairs.push({ old: video, new: album });
+        skip.add(video.id);
+        skip.add(album.id);
       }
     }
     yield;
