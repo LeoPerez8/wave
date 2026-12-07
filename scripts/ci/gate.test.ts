@@ -350,7 +350,14 @@ describe("gate.sh", { concurrency: true }, () => {
       const apt = (first.stdout + first.stderr).match(/^ *(sudo apt-get .*)$/m)?.[1];
       assert.ok(apt, first.stdout + first.stderr);
       // The Linux jobs' own packages, then the ones Playwright's install-deps names.
-      for (const name of ["libasound2-dev", "libdbus-1-dev", "libfuse2t64", "playerctl", "xvfb"])
+      for (const name of [
+        "libasound2-dev",
+        "libdbus-1-dev",
+        "libfuse2t64",
+        "playerctl",
+        "xvfb",
+        "zip",
+      ])
         assert.match(apt, new RegExp(` ${name}( |$)`));
       for (const name of ["libnss3", "libgbm1"]) assert.match(apt, new RegExp(` ${name}( |$)`));
       assert.ok(existsSync(`${home}/wave-gate/.git`));

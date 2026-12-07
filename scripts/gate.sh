@@ -234,7 +234,7 @@ setup_packages() {
   apt-cache show libfuse2t64 >/dev/null 2>&1 || fuse=libfuse2
   browser="$(pnpm --filter @wave/mobile exec playwright install-deps --dry-run chromium 2>/dev/null |
     grep 'apt-get install' | sed 's/.*--no-install-recommends//; s/["'\''].*//' || true)"
-  wanted="build-essential pkg-config ca-certificates curl git unzip xz-utils xvfb dbus playerctl"
+  wanted="build-essential pkg-config ca-certificates curl git unzip zip xz-utils xvfb dbus playerctl"
   wanted="$wanted libasound2-dev libdbus-1-dev $fuse $browser"
   for name in $(printf '%s\n' $wanted | awk '!seen[$0]++'); do
     dpkg-query -W -f='${Status}' "$name" 2>/dev/null | grep -q 'ok installed' ||
