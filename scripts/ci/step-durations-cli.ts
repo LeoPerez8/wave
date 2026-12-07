@@ -2,10 +2,17 @@
 // as `gh api --jq` prints it; the first is used). Prints nothing when stdin is empty.
 // Exits 3 when the API hasn't caught up to <reporting step> yet, so the caller can retry.
 //   gh api .../jobs --jq '.jobs[] | select(.name == "Checks")' \
-//     | node scripts/ci/step-durations-cli.ts "<reporting step>"
-import { readFileSync } from "node:fs";
+//     | node scripts/ci/step-durations-cli.ts "<reporting step>" [<check.sh step times>]
+// The times file is the one step.sh keeps for scripts/ci/check.sh; a missing one reads as empty.
+import { existsSync, readFileSync } from "node:fs";
 
-import { formatStepDurations, reachedStep, type Job, type Step } from "./step-durations.ts";
+import {
+  formatStepDurations,
+  parseCheckSteps,
+  reachedStep,
+  type Job,
+  type Step,
+} from "./step-durations.ts";
 
 const isTimestamp = (value: unknown): value is string =>
   typeof value === "string" && Number.isFinite(Date.parse(value));
@@ -46,9 +53,12 @@ const parseJob = (line: string): Job => {
 };
 
 const reportingStep = process.argv[2] ?? "Report";
+const timesFile = process.argv[3];
+const checks =
+  timesFile && existsSync(timesFile) ? parseCheckSteps(readFileSync(timesFile, "utf8")) : [];
 const [line] = readFileSync(0, "utf8").trim().split("\n");
 if (line) {
   const job = parseJob(line);
-  process.stdout.write(`${formatStepDurations(job, new Date())}\n`);
+  process.stdout.write(`${formatStepDurations(job, new Date(), checks)}\n`);
   if (!reachedStep(job, reportingStep)) process.exitCode = 3;
 }

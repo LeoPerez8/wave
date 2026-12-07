@@ -48,14 +48,14 @@ such as Effect's `layer` produce advisory duplicate-export findings.
 
 ## Pull requests
 
-The Fallow workflow checks out the PR head with full Git history and passes the
-event's actual base SHA to `fallow:check`. Pushes to main compare with the previous
-commit from the event. Setup or comparison errors fail the job.
+CI's Static checks job runs both as steps of `scripts/ci/check.sh static`, with full Git
+history, passing the PR's base SHA to `fallow:check`. Pushes to main compare with the
+previous commit from the event; tags and promotions skip the gate. Locally the script
+compares with where the branch left `origin/main`. Setup or comparison errors fail the job.
 
 The job summary contains the regression report. The `fallow-full-report` artifact
-contains the full backlog, including duplication. Same-repository PRs also receive
-the usual sticky CI status comment. Fork PRs receive the check, summary, and artifact
-without requiring a write token for comments.
+contains the full backlog, including duplication. A failure shows in Static checks'
+sticky comment.
 
 Sources: [audit and new-only attribution](https://fallow.tools/docs/cli/audit/),
 [duplication thresholds](https://fallow.tools/docs/analysis/duplication/),
