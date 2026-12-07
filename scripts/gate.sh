@@ -90,6 +90,10 @@ wsl_env() {
   PATH="$state/node/bin:$state/jdk/bin:$HOME/.cargo/bin:$(printf %s "$PATH" | tr : '\n' |
     grep -v '^/mnt/' | paste -sd: -)"
   export PATH CI=true
+  # WSLg would carry the desktop app's windows and sound to the owner's screen and speakers:
+  # no display but xvfb-run's, and a sound server that doesn't exist.
+  unset DISPLAY WAYLAND_DISPLAY
+  export PULSE_SERVER=unix:/nonexistent/pulse SDL_AUDIODRIVER=dummy
   if [ -d "$state/jdk" ]; then export JAVA_HOME="$state/jdk"; fi
   if [ -d "$state/android-sdk" ]; then export ANDROID_HOME="$state/android-sdk"; fi
   mkdir -p "$state"
