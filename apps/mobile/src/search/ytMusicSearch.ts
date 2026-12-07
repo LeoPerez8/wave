@@ -1,6 +1,13 @@
 import {
   YT_SECTION_HIDDEN,
+  localeRegion,
   stepYtSection,
+  ytAlbumLogItem,
+  ytArtistLogItem,
+  ytPlaylistLogItem,
+  ytSearchLogLine,
+  ytSongLogItem,
+  type YtSearchLogContext,
   type YtCommunityPlaylist,
   type YtOnlineBlock,
   type YtSection,
@@ -10,8 +17,10 @@ import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import { useEffect, useLayoutEffect, useReducer, useSyncExternalStore } from "react";
 
-import { online, subscribeConnectivity } from "@/native/waveNative";
+import { appLog } from "@/log/appLog";
+import { online, phoneLanguages, subscribeConnectivity } from "@/native/waveNative";
 import type { NativeYtSong } from "@/native/waveYtMusic";
+import { ytMusicSignedIn } from "@/settings/ytAccount";
 import { useYtOnlineBlock, ytOnlineAllowedNow } from "@/settings/ytMobileData";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 import { askYtMusic } from "@/ytmusic/askYtMusic";
@@ -19,7 +28,7 @@ import { withSearchTurn } from "@/ytmusic/searchAllowance";
 import { artistOpeningRequest } from "@wave/client/ytArtistFetch";
 import type { YtMusicError } from "@/ytmusic/YtMusic";
 
-import { keepYtSearch, keptYtSearch } from "./knownYtSearches";
+import { keepYtSearch, keptYtSearch, type KeptYtSearch } from "./knownYtSearches";
 
 /**
  * [search] for [query], asked as you type: it waits its turn in the shared
@@ -147,6 +156,34 @@ type YtSearch = (
 ) => ReturnType<typeof searchSongsOnly>;
 
 /**
+ * Writes what YT Music answered [query] to the app log, one line per search [kind] asked
+ * (Core's `ytSearchLogLine`, #1914): the country YouTube was told, as the native client reads
+ * it from the phone's language (`gl`, "US" for a language with no country), and whether the
+ * account's session went with it. Kept answers aren't logged again.
+ */
+const logYtSearch = async (
+  query: string,
+  kind: YtSearchKind,
+  artistsOnly: boolean,
+  answer: KeptYtSearch,
+): Promise<void> => {
+  const language = phoneLanguages()[0];
+  const context: YtSearchLogContext = {
+    query,
+    region: language === undefined ? null : (localeRegion(language) ?? "US"),
+    signedIn: await ytMusicSignedIn().catch(() => null),
+  };
+  const line = (...args: Parameters<typeof ytSearchLogLine>) =>
+    appLog("info", "WaveYtMusic", ytSearchLogLine(...args));
+  if (kind !== "artistsAlbums") line("songs", context, answer.songs.map(ytSongLogItem));
+  if (kind === "songs") return;
+  if (answer.videos !== undefined) line("videos", context, answer.videos.map(ytSongLogItem));
+  line("artists", context, answer.artists.map(ytArtistLogItem));
+  if (!artistsOnly) line("albums", context, answer.albums.map(ytAlbumLogItem));
+  if (kind === "all") line("communityPlaylists", context, answer.playlists.map(ytPlaylistLogItem));
+};
+
+/**
  * Answers [section]'s loading query: from this session's kept answers in the first frame when
  * it has one, else by asking YT Music once its delay passes, then keeps the whole answer.
  */
@@ -179,7 +216,9 @@ const useYtSearchAnswers = (
           const { playlists } = result.success;
           if (found !== null) {
             const { songs, artists, albums, videos } = found;
-            keepYtSearch(loading, kind, { songs, artists, albums, videos, playlists });
+            const answer = { songs, artists, albums, videos, playlists };
+            keepYtSearch(loading, kind, answer);
+            void logYtSearch(loading, kind, artistsOnly, answer);
           }
           dispatch({ type: "playlistsFound", query: loading, playlists });
         }
