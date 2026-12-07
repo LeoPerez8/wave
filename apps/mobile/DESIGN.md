@@ -502,7 +502,7 @@ Small tracked caps (Catalog) in graphite by default, with teal and ember tones a
 
 ### Navigation
 
-- **Tab screens** open on a light large title at top-left, with at most one trailing icon button on the title line.
+- **Tab screens** open on a light large title at top-left, with at most one trailing icon button on the title line: the ⋯ of a title with a long-press card, or Home's Settings gear, whose title opens its card from the long press alone (#1932).
 - **Pushed screens** show a Back icon button aligned so its glyph sits on the 24dp margin, then the title in Title 1. System and predictive Back both work.
 - **In-screen switches** (Stats' periods, Library | Online) are the one segmented control (Foundation contracts › Headers and controls): the selected segment a teal pill with on-accent ink on a fill-tone track; each segment is at least 48dp tall to touch.
 - **Tab bar** floats a cell above the system inset with 24dp side margins: Home and the tabs the owner put after it (Library, Library sections with their section's icon) share one 64dp glass pill (24dp line icon over a one-line Caption 600 label, teal when current, graphite otherwise), and Search, when it's on, sits beside it, a cell apart, in its own 64dp round glass pill with the icon only. Up to five tabs. Tabs press with `selection` haptics; a long press on any of them opens the bar's editor, the same card as Home's editor with Home pinned on top and Search pinned at the bottom.

@@ -2,7 +2,6 @@ import IconCheck from "@tabler/icons-react-native/IconCheck";
 import IconHistory from "@tabler/icons-react-native/IconHistory";
 import IconLayoutBottombar from "@tabler/icons-react-native/IconLayoutBottombar";
 import IconRefresh from "@tabler/icons-react-native/IconRefresh";
-import IconSettings from "@tabler/icons-react-native/IconSettings";
 import {
   entryDivider,
   ICON,
@@ -38,7 +37,6 @@ import { RUNNING_VERSION } from "@/updates/runningVersion";
 import { openTabBarEditorAt } from "./TabBarEditor";
 
 const ICONS: Record<TabBarMenuId, ActionIcon> = {
-  settings: IconSettings,
   versionHistory: IconHistory,
   editTabBar: IconLayoutBottombar,
 };
@@ -93,7 +91,7 @@ function UpdateMark({ upToDate }: { upToDate: boolean }) {
 }
 
 /**
- * The card a long press on any tab opens (#1800): Settings, Version History, whose row checks for
+ * The card a long press on any tab opens (#1800): Version History, whose row checks for
  * updates on its right edge, and Edit tab bar, which opens the bar's editor in its place. While the
  * card is open, "Wave is up to date" from its check shows on its row instead of as a toast.
  */
@@ -117,7 +115,6 @@ function TabBarCard({
   }, [onUpToDate]);
   const entries = tabBarMenu(strings);
   const run: Record<TabBarMenuId, () => void> = {
-    settings: () => router.push("/settings"),
     versionHistory: () => router.push("/settings/version-history"),
     editTabBar: () => openTabBarEditorAt(anchor),
   };

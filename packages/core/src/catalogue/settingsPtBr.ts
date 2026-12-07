@@ -49,6 +49,7 @@ export const settingsPtBr: typeof settingsEn = {
   playbackSongFiltersHead: "Filtros de músicas",
   playbackVolumeHead: "Volume",
   playbackQueueHead: "Fila",
+  playbackRecommendationsHead: "Recomendações",
   downloadSourceHead: "Fonte do download",
   downloadNetworkHead: "Rede",
   appearances: { system: "Sistema", light: "Claro", dark: "Escuro" },
@@ -490,6 +491,9 @@ export const settingsPtBr: typeof settingsEn = {
   continueWithMagicQueue: "Continuar com a Fila Mágica",
   whenAQueueRunsOutWaveContinues:
     "Quando a fila acaba, o Wave continua tocando com uma Fila Mágica baseada no que estava tocando. Desativado, a fila para na última música.",
+  adjustRecommendationsSummary: "Músicas novas, variedade de artistas e popularidade",
+  howWaveChoosesForYou:
+    "Como a Fila Mágica e os Mixes de artistas escolhem músicas para você. Um toque longo no título do Início também abre esses ajustes.",
   howMuchOfAStreamedSongWave:
     "Quanto de uma música online o Wave carrega com antecedência, incluindo as próximas músicas em A seguir, para continuar tocando sem sinal. Períodos maiores usam mais memória: cerca de 50 MB para 30 minutos. Músicas baixadas tocam do telefone.",
   swipeActions: "Ações de deslizar",

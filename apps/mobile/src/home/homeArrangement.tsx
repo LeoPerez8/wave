@@ -9,10 +9,8 @@ import {
 } from "@wave/core";
 import IconAdjustmentsHorizontal from "@tabler/icons-react-native/IconAdjustmentsHorizontal";
 import IconLayoutDashboard from "@tabler/icons-react-native/IconLayoutDashboard";
-import IconSettings from "@tabler/icons-react-native/IconSettings";
 
 import type { TitleLongPress } from "@/components/TitleLongPress";
-import { router } from "@/lib/timingRouter";
 import { pressedRect } from "@/motion/pressedRect";
 import { CardEntries } from "@/overlay/CardEntries";
 import { useOverlayFlow } from "@/overlay/flow";
@@ -54,7 +52,6 @@ const openHomeEditor = (strings: Catalogue, anchor: OverlayRect | undefined): vo
 const MENU_ICONS: Record<HomeMenuId, ActionIcon> = {
   edit: IconLayoutDashboard,
   adjustRecommendations: IconAdjustmentsHorizontal,
-  settings: IconSettings,
 };
 
 function HomeMenuCard({
@@ -71,7 +68,6 @@ function HomeMenuCard({
   const run: Record<HomeMenuId, () => void> = {
     edit: () => openHomeEditor(strings, anchor),
     adjustRecommendations: () => openDiscoverSettings(anchor),
-    settings: () => router.push("/settings"),
   };
   return (
     <CardEntries>
@@ -92,9 +88,9 @@ function HomeMenuCard({
 }
 
 /**
- * Home's menu (Core's `homeMenu`): Edit Home, Adjust recommendations and
- * Settings, a card next to what was pressed. Home's title ⋯ and its long
- * press both open it; the card each entry opens takes the same place.
+ * Home's menu (Core's `homeMenu`): Edit Home and Adjust recommendations, a
+ * card next to the title its long press opens it from; the card each entry
+ * opens takes the same place.
  */
 const openHomeMenu = (strings: Catalogue): void => {
   const anchor = pressedRect();
@@ -106,12 +102,14 @@ const openHomeMenu = (strings: Catalogue): void => {
 };
 
 /**
- * The Home title's long press: Home's menu. Settings › Layout › Home asks for
- * Home's editor itself, so its request opens the editor at the title.
+ * The Home title's long press: Home's menu, with no ⋯ on the line, which holds
+ * the Settings gear (#1932). Settings › Layout › Home asks for Home's editor
+ * itself, so its request opens the editor at the title.
  */
 export const homeTitleLongPress = (strings: Catalogue): TitleLongPress => ({
   label: strings.home.options,
   requestId: "layout-home",
   open: () => openHomeMenu(strings),
   request: () => openHomeEditor(strings, pressedRect()),
+  menuButton: false,
 });

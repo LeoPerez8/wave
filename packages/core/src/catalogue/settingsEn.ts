@@ -57,6 +57,7 @@ export const settingsEn = {
   playbackSongFiltersHead: "Song filters",
   playbackVolumeHead: "Volume",
   playbackQueueHead: "Queue",
+  playbackRecommendationsHead: "Recommendations",
   downloadSourceHead: "Download source",
   downloadNetworkHead: "Network",
   /** Settings › Appearance › Appearance, by `Appearance` id. */
@@ -510,6 +511,9 @@ export const settingsEn = {
   continueWithMagicQueue: "Continue with Magic Queue",
   whenAQueueRunsOutWaveContinues:
     "When a queue runs out, Wave keeps the music going with a Magic Queue based on what was playing. Off, the queue stops at its last song.",
+  adjustRecommendationsSummary: "New music, artist variety and popularity",
+  howWaveChoosesForYou:
+    "How the Magic Queue and Artist mixes choose songs for you. A long press on Home's title opens them too.",
   howMuchOfAStreamedSongWave:
     "How much of a streamed song Wave loads ahead, carrying on into the next songs in Up Next, so playback keeps going through a dead zone. Longer uses more memory: about 50 MB at 30 minutes. Downloaded songs play from the phone either way.",
   swipeActions: "Swipe actions",

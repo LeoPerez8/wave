@@ -28,6 +28,8 @@ export interface TitleLongPress {
    * › Home asks for Home's editor, not for the menu the long press opens.
    */
   readonly request?: (() => void) | undefined;
+  /** False when no ⋯ joins the title line for it (Home's, which has the Settings gear, #1932). */
+  readonly menuButton?: boolean | undefined;
 }
 
 /**

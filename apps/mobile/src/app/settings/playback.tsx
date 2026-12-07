@@ -5,18 +5,27 @@ import { View } from "react-native";
 import { Hairline } from "@/catalog/Hairline";
 import { SettingsSlider } from "@/components/SettingsSlider";
 import { SettingsSwitch } from "@/components/SettingsSwitch";
+import { openDiscoverSettings } from "@/home/DiscoverSettings";
+import { pressedRect } from "@/motion/pressedRect";
 import { ChoiceSection } from "@/settings/ChoiceRow";
 import { setContinueQueue, useContinueQueue } from "@/settings/continueQueue";
 import { CROSSFADE, setCrossfadeSeconds, useCrossfadeSeconds } from "@/settings/crossfade";
 import { setDontPlayExplicit, useDontPlayExplicit } from "@/settings/dontPlayExplicit";
 import { setNormalizeVolume, useNormalizeVolume } from "@/settings/normalizeVolume";
-import { SettingsPageScreen, SettingsSectionHeading, SettingsNote } from "@/settings/SettingsPage";
+import {
+  SettingsPageRow,
+  SettingsPageScreen,
+  SettingsSectionHeading,
+  SettingsNote,
+} from "@/settings/SettingsPage";
 import { streamBufferChoice } from "@/settings/streamBuffer";
+import { useYtMusicEnabled } from "@/settings/ytMusic";
 
 /**
  * Settings › Playback: how one song gives way to the next, which songs play,
- * how loud each plays, whether a queue that runs out continues, and how much
- * streamed audio is loaded ahead.
+ * how loud each plays, whether a queue that runs out continues, how the Magic
+ * Queue and Artist mixes choose (with YT Music on; the card a long press on
+ * Home's title opens too, #1932), and how much streamed audio is loaded ahead.
  */
 export default function PlaybackSettingsScreen() {
   const { strings } = useLocalisation();
@@ -26,6 +35,7 @@ export default function PlaybackSettingsScreen() {
   const normalize = useNormalizeVolume();
   const continueQueue = useContinueQueue();
   const bufferMinutes = streamBufferChoice.setting.useValue();
+  const ytMusic = useYtMusicEnabled();
   return (
     <SettingsPageScreen page="playback">
       <View>
@@ -70,6 +80,19 @@ export default function PlaybackSettingsScreen() {
         <Hairline />
         <SettingsNote>{strings.settings.whenAQueueRunsOutWaveContinues}</SettingsNote>
       </View>
+      {ytMusic && (
+        <View>
+          <SettingsSectionHeading>
+            {strings.settings.playbackRecommendationsHead}
+          </SettingsSectionHeading>
+          <SettingsPageRow
+            title={strings.home.adjustRecommendations}
+            summary={strings.settings.adjustRecommendationsSummary}
+            onPress={() => openDiscoverSettings(pressedRect())}
+          />
+          <SettingsNote>{strings.settings.howWaveChoosesForYou}</SettingsNote>
+        </View>
+      )}
       <ChoiceSection
         choice={streamBufferChoice}
         current={bufferMinutes}

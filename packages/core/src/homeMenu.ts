@@ -1,7 +1,7 @@
 import type { Catalogue } from "./localisation.ts";
 
 /** What an entry of Home's menu does. */
-export type HomeMenuId = "edit" | "adjustRecommendations" | "settings";
+export type HomeMenuId = "edit" | "adjustRecommendations";
 
 export interface HomeMenuEntry {
   readonly id: HomeMenuId;
@@ -9,10 +9,10 @@ export interface HomeMenuEntry {
 }
 
 /**
- * Home's menu, opened by the title's ⋯ and its long press (#1696): Edit Home,
- * Adjust recommendations (Discover's sliders) and Settings. Discover's rows
- * need YT Music, so with it off there is nothing to adjust and the entry is
- * left out.
+ * Home's menu, opened by a long press on its title (#1696): Edit Home and
+ * Adjust recommendations (Discover's sliders). Settings is the gear on Home's
+ * title line instead (#1932). Discover's rows need YT Music, so with it off
+ * there is nothing to adjust and the entry is left out.
  */
 export const homeMenu = (
   { ytMusic }: { readonly ytMusic: boolean },
@@ -22,5 +22,4 @@ export const homeMenu = (
   ...(ytMusic
     ? [{ id: "adjustRecommendations" as const, label: strings.home.adjustRecommendations }]
     : []),
-  { id: "settings", label: strings.home.settings },
 ];

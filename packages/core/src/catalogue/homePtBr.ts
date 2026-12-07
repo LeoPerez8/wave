@@ -29,7 +29,6 @@ export const homePtBr: typeof homeEn = {
     playAgain: (mix: string) => `Tocar ${mix} de novo`,
     playAgainFailed: "Não foi possível tocar o mix de novo",
   },
-  settings: "Ajustes",
   seeAll: "Ver tudo",
   emptyTitle: "Nada por aqui ainda",
   emptyMessage:

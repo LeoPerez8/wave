@@ -11,11 +11,10 @@ import {
 const en = catalogueOf("en");
 const ptBr = catalogueOf("pt-BR");
 
-test("a tab's long press offers Settings, Version History and Edit tab bar, in that order", () => {
+test("a tab's long press offers Version History, then Edit tab bar", () => {
   assert.deepEqual(
     tabBarMenu(en).map((entry) => [entry.id, entry.label]),
     [
-      ["settings", "Settings"],
       ["versionHistory", "Version History"],
       ["editTabBar", "Edit tab bar"],
     ],
@@ -25,7 +24,7 @@ test("a tab's long press offers Settings, Version History and Edit tab bar, in t
 test("the tab card reads in Brazilian Portuguese", () => {
   assert.deepEqual(
     tabBarMenu(ptBr).map((entry) => entry.label),
-    [ptBr.settings.settings, "Histórico de versões", "Editar barra de abas"],
+    ["Histórico de versões", "Editar barra de abas"],
   );
 });
 

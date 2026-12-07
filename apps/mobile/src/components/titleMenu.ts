@@ -3,13 +3,21 @@ export interface TitleCard {
   /** What the card is for, e.g. "Choose how playlists show"; TalkBack names the ⋯ with it. */
   readonly label: string;
   readonly open: () => void;
+  /**
+   * False when the card opens from the long press alone, with no ⋯ on the line: Home's, whose
+   * line holds the Settings gear instead (#1932).
+   */
+  readonly menuButton?: boolean | undefined;
 }
 
-/** The ⋯ on a title line: there only when the title has a long-press card, opening that card (#1705). */
+/**
+ * The ⋯ on a title line: there when the title has a long-press card that doesn't opt out of it,
+ * opening that card (#1705).
+ */
 export const titleMenuButton = (
   titleLongPress: TitleCard | undefined,
 ): { readonly label: string; readonly open: () => void } | undefined =>
-  titleLongPress === undefined
+  titleLongPress === undefined || titleLongPress.menuButton === false
     ? undefined
     : { label: titleLongPress.label, open: () => titleLongPress.open() };
 
@@ -20,7 +28,8 @@ export const titleLineControls = ({
 }: {
   titleLongPress: TitleCard | undefined;
   action: unknown;
-}): number => (titleLongPress === undefined ? 0 : 1) + (action === undefined ? 0 : 1);
+}): number =>
+  (titleMenuButton(titleLongPress) === undefined ? 0 : 1) + (action === undefined ? 0 : 1);
 
 /** The side of a title line's controls: an `IconButton`'s target. */
 export const TITLE_CONTROL = 48;
