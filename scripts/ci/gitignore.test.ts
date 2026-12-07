@@ -25,6 +25,7 @@ describe(".gitignore", () => {
     assert.ok(ignored(".scratch/notes.md"));
     assert.ok(ignored(".scratch/plan/issues/01.md"));
     assert.ok(ignored(".claude/worktrees/agent-1/package.json"));
+    assert.ok(ignored(".claude/skills/impeccable/scripts/bin/windows-x64/impeccable.exe"));
   });
 
   it("keeps key and keystore files out, anywhere in the tree", () => {
@@ -47,5 +48,6 @@ describe(".gitignore", () => {
   it("still tracks the public update certificate and Claude's shared settings", () => {
     assert.equal(ignored("apps/mobile/certs/certificate.pem"), false);
     assert.equal(ignored(".claude/settings.json"), false);
+    assert.equal(ignored(".claude/skills/impeccable/SKILL.md"), false);
   });
 });

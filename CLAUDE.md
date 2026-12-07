@@ -54,7 +54,8 @@ with the `implement-spec` skill (`.claude/skills/implement-spec/SKILL.md`).
   only the staged files' formatting.
 - Every process an agent starts is hidden and silent.
 - Plan and engineer with the `mattpocock-skills` flow (grill, spec, tickets, TDD); critique UI
-  against the spec's Apple Music direction with `impeccable`.
+  against the spec's Apple Music direction with `/impeccable` (`.claude/skills/impeccable`, in the
+  repo for every account; `pnpm impeccable:update` refreshes it, without its edit hooks).
 - Never hand-edit `pnpm-lock.yaml`: change `package.json` and push, and CI commits the lockfile
   and `pnpm fmt` back to the PR's branch.
 - CI reports each job as a sticky PR comment (`<!-- wave-ci:… -->`) with the failing step's log
