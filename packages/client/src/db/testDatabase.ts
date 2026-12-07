@@ -89,11 +89,32 @@ const takeBackLaterColumns = (db: TestDatabase): void => {
 export const openTestDatabase = async (options: { readonly through?: string } = {}) => {
   const { client, db } = await openSqlJsDatabase(await migratedImage(options.through));
   clients.set(db, client);
-  // Migrating draws the install's phone id at random; each copy is an install of its own.
-  const phone = client.exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'phone'");
-  if (phone.length > 0) client.exec("UPDATE phone SET phone_id = lower(hex(randomblob(16)))");
+  asNewInstall(client);
   if (options.through !== undefined) lendLaterColumns(db);
   return db;
+};
+
+/**
+ * Makes a copied database an install of its own, as sync tells installs apart: it draws a new
+ * phone id (migrating drew the image's at random, once) and moves every row stamped with the old
+ * one (a `phone_id` column) to it. Rows stamped by another install keep their id.
+ */
+const asNewInstall = (client: SqlJsClient): void => {
+  // A schema older than the phone table has no install id (`openTestDatabase({ through })`).
+  const hasPhone = client.exec(
+    "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'phone'",
+  );
+  if (hasPhone.length === 0) return;
+  const old = client.exec("SELECT phone_id FROM phone")[0]?.values[0]?.[0];
+  if (typeof old !== "string") return;
+  const fresh = client.exec("SELECT lower(hex(randomblob(16)))")[0]!.values[0]![0] as string;
+  const stamped = client.exec(
+    `SELECT m.name FROM sqlite_master m JOIN pragma_table_info(m.name) c
+     WHERE m.type = 'table' AND c.name = 'phone_id'`,
+  );
+  for (const [table] of stamped[0]?.values ?? []) {
+    client.run(`UPDATE "${String(table)}" SET phone_id = ? WHERE phone_id = ?`, [fresh, old]);
+  }
 };
 
 /**
@@ -120,7 +141,8 @@ const migratedImage = (through: string | undefined): Promise<Uint8Array> => {
 
 /**
  * Freezes [db] as it stands and returns an opener of copies of it, each its own database, so a
- * file builds an expensive fixture once and every test starts from a copy. Exporting closes and
+ * file builds an expensive fixture once and every test starts from a copy, a new install
+ * (`asNewInstall`). Exporting closes and
  * reopens [db]'s connection, so its settings are applied again; it stays usable.
  */
 export const snapshotTestDatabase = (db: TestDatabase): (() => Promise<TestDatabase>) => {
@@ -132,6 +154,7 @@ export const snapshotTestDatabase = (db: TestDatabase): (() => Promise<TestDatab
   return async () => {
     const { client: copied, db: copy } = await openSqlJsDatabase(image);
     clients.set(copy, copied);
+    asNewInstall(copied);
     if (lentColumns !== undefined) lent.set(copy, lentColumns);
     return copy;
   };
@@ -139,11 +162,13 @@ export const snapshotTestDatabase = (db: TestDatabase): (() => Promise<TestDatab
 
 /**
  * A new test database holding a copy of [image] (from `testDatabaseImage`), set up as a
- * connection is: for a fixture seeded once per process and copied for each test.
+ * connection is: for a fixture seeded once per process and copied for each test. The copy is a
+ * new install (`asNewInstall`).
  */
 export const openTestDatabaseImage = async (image: Uint8Array) => {
   const { client, db } = await openSqlJsDatabase(image);
   clients.set(db, client);
+  asNewInstall(client);
   return db;
 };
 
