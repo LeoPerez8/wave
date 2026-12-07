@@ -14,11 +14,11 @@ export const collaborativeMenuPtBr: typeof collaborativeMenuEn = {
   makeTitle: (name) => `Tornar “${name}” colaborativa?`,
   makeMessage:
     "Quem entrar pelo seu convite poderá adicionar, remover e reordenar músicas e mudar o nome. Só você convida, remove membros e apaga a playlist.",
-  makeAction: "Tornar Colaborativa",
+  makeAction: "Tornar colaborativa",
   signInTitle: "Inicie sessão na conta Wave",
   signInMessage:
     "Playlists colaborativas usam a conta Wave. Inicie sessão e depois torne a playlist colaborativa.",
-  signIn: "Iniciar Sessão",
+  signIn: "Iniciar sessão",
 
   leaveTitle: (name) => `Sair de “${name}”?`,
   leaveMessage:
@@ -41,10 +41,10 @@ export const collaborativeMenuPtBr: typeof collaborativeMenuEn = {
   madeElsewhere: (date) =>
     `Um link de convite criado em outro aparelho vale até ${date}. Crie um novo para compartilhar daqui; o atual deixa de valer.`,
   noLink: "Não há link de convite ativo. Crie um para convidar pessoas para a playlist.",
-  shareLink: "Compartilhar Link",
-  copyLink: "Copiar Link",
-  turnOffLink: "Desativar Link",
-  createLink: "Criar Link de Convite",
+  shareLink: "Compartilhar link",
+  copyLink: "Copiar link",
+  turnOffLink: "Desativar link",
+  createLink: "Criar link de convite",
   inviteLink: "Link de convite",
   linkCopied: "Link copiado",
   linkTurnedOff: "Link de convite desativado",
@@ -54,7 +54,7 @@ export const collaborativeMenuPtBr: typeof collaborativeMenuEn = {
   members: "Membros",
   owner: "Dono",
   you: "Você",
-  ownerAndYou: "Dono · Você",
+  ownerAndYou: "Dono · você",
   noName: "Sem nome",
   inviteSection: "Convite",
 

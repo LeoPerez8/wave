@@ -333,10 +333,8 @@ function InviteCard({ syncId, close }: { syncId: string; close: () => void }) {
       <View style={{ paddingTop: CELL, paddingBottom: CELL * 1.5, gap: CELL }}>
         <CatalogLine>{t.invite}</CatalogLine>
         {view?.kind === "link" && (
-          <View
-            className="rounded-lg bg-fill"
-            style={{ paddingHorizontal: CELL * 1.5, paddingVertical: CELL }}
-          >
+          // Prototype for #1691: the link as plain text, no filled box.
+          <View>
             <Text
               numberOfLines={1}
               ellipsizeMode="middle"

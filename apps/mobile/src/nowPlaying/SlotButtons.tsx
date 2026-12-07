@@ -232,7 +232,7 @@ export function SlotButton({
  * Each action's glyph on its slot in edit mode; Shuffle's is the chosen
  * kind's, and the song menu's entries have the card's icons.
  */
-const EDIT_ICONS: Readonly<Record<Exclude<NowPlayingAction, "shuffle">, ComponentType<IconProps>>> =
+export const EDIT_ICONS: Readonly<Record<Exclude<NowPlayingAction, "shuffle">, ComponentType<IconProps>>> =
   {
     lyrics: IconQuote,
     queue: IconListNumbers,

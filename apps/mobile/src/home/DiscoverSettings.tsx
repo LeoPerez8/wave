@@ -1,4 +1,4 @@
-import { useLocalisation } from "@/localisation/localisation";
+import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import IconAdjustmentsHorizontal from "@tabler/icons-react-native/IconAdjustmentsHorizontal";
 import { discoverLevelLabel, sliderStep, type SliderRange } from "@wave/core";
 import { ScrollView, Text, View } from "react-native";
@@ -89,6 +89,15 @@ function DiscoverCard() {
  * batch. With YT Music off it's dimmed and opens nothing, and TalkBack
  * says it needs YT Music.
  */
+/** Opens Discover's settings card at [anchor] (Home's options menu, prototype for the 4 Dec mock). */
+export const openDiscoverSettings = (anchor: ReturnType<typeof pressedRect>): void => {
+  openOverlay({
+    label: currentLocalisation().strings.home.adjustRecommendations,
+    anchor,
+    render: () => <DiscoverCard />,
+  });
+};
+
 export function DiscoverSettingsButton({ ytMusic }: { ytMusic: boolean }) {
   const { strings } = useLocalisation();
   return (

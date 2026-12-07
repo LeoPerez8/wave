@@ -29,26 +29,28 @@ import {
 
 const pt = catalogueOf("pt-BR");
 
-test("Settings' pages and Layout's pages read in Portuguese; Developer stays English", () => {
+test("Settings' pages and Layout's pages read in Portuguese", () => {
   assert.deepEqual(
     visibleSettingsPages(true, pt).map(({ title }) => title),
     [
       "Biblioteca",
       "Aparência",
+      "Toque e movimento",
       "Layout",
       "Ações de deslizar",
       "Reprodução",
-      "Histórico de Ouvidas",
-      "Artistas Seguidos",
+      "Histórico de ouvidas",
+      "Artistas seguidos",
       "Músicas de que não gostei",
       "Letras e tags",
       "Downloads",
       "Contas",
-      "Developer",
-      "Histórico de Versões",
+      "Desenvolvedor",
+      "Histórico de versões",
+      "Sobre o Wave",
     ],
   );
-  assert.equal(visibleSettingsPages(false).at(-1)?.title, "Version History");
+  assert.equal(visibleSettingsPages(false).at(-1)?.title, "About Wave");
   assert.deepEqual(Object.values(pt.settings.layoutPages), [
     "Início",
     "Biblioteca",

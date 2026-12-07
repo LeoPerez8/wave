@@ -45,6 +45,30 @@ const nowPlaying = async (): Promise<void> => {
 export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
   screen("home", "/", "Home with the snapshot's listening history and recommendations."),
   {
+    ...screen("home-options", "/", "Home's options menu, opened from the title's ⋯ (mock of 4 Dec)."),
+    // The web can't measure a pressed button in its handler, so the scenario measures the ⋯
+    // and opens the menu anchored to it, as a tap on the phone does.
+    open: async () => {
+      const { currentLocalisation } = await import("@/localisation/localisation");
+      const { runPressedAt } = await import("@/motion/pressedRect");
+      const { homeTitleLongPress } = await import("@/home/homeArrangement");
+      const { strings } = currentLocalisation();
+      const element = await waitFor(() =>
+        [...document.querySelectorAll<HTMLElement>('[role="button"]')].find(
+          (node) => node.getAttribute("aria-label") === strings.home.options,
+        ),
+      );
+      const { x, y, width, height } = element.getBoundingClientRect();
+      runPressedAt({ left: x, top: y, right: x + width, bottom: y + height }, () =>
+        homeTitleLongPress(strings).open(),
+      );
+    },
+  },
+  ...(["in-your-orbit", "from-your-library", "recently-added", "most-played"] as const).map(
+    (section) =>
+      screen(`home-${section}`, `/library/home/${section}`, `The page Home's ${section} row opens.`),
+  ),
+  {
     ...screen("now-playing", "/", "Now Playing on the saved queue's current song."),
     target: "playing-song",
     open: nowPlaying,

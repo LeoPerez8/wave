@@ -1,4 +1,4 @@
-import { Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 
 import { CELL } from "@/catalog/grid";
 import { TextButton } from "@/components/TextButton";
@@ -34,8 +34,13 @@ export function WaveSignInButton({
         beforeOpen?.();
         openWaveAccount();
       }}
-      className={card ? "rounded-2xl bg-surface" : ""}
-      style={card ? { padding: CELL * 2, marginBottom: CELL * 2 } : { paddingVertical: CELL }}
+      // Prototype for #1691: the card look is a flat section closed by a hairline, not a box.
+      className={card ? "border-separator" : ""}
+      style={
+        card
+          ? { paddingBottom: CELL * 2, marginBottom: CELL * 2, borderBottomWidth: StyleSheet.hairlineWidth }
+          : { paddingVertical: CELL }
+      }
     >
       <View>
         {heading === undefined ? null : (

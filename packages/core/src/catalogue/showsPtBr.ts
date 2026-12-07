@@ -19,7 +19,7 @@ export const showsPtBr: typeof showsEn = {
   unfollowed: (artist) => `Você deixou de seguir ${artist}`,
   undo: "Desfazer",
   suggested: "Sugestões",
-  showMore: "Mostrar Mais",
+  showMore: "Mostrar mais",
   dismissSuggestion: (artist) => `Dispensar a sugestão ${artist}`,
   suggestionDismissed: "Sugestão dispensada",
   playsInLast90Days: (count) =>

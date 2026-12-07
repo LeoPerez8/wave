@@ -24,7 +24,7 @@ import { useChromeInset } from "@/chrome/chrome";
 import { EmptyState } from "@/components/EmptyState";
 import { openRecap } from "@/library/routes";
 import { Press } from "@/motion/Press";
-import { TextButton } from "@/components/TextButton";
+import { SegmentedControl } from "@/components/SegmentedControl";
 import { openSelectOnlyMenu } from "@/overlay/selectOnlyMenu";
 import { playPlaylist } from "@/playback/actions";
 import { openAlbumActions, openArtistActions, type MenuOptions } from "@/playback/ActionsMenu";
@@ -60,26 +60,21 @@ export function PeriodTabs({
 }) {
   const { strings } = useLocalisation();
   return (
-    // Wraps rather than clips at large font scales.
-    <View
-      accessibilityRole="tablist"
-      className="flex-row flex-wrap"
-      style={{ columnGap: CELL * 3 }}
-    >
-      {statsPeriods(strings).map((option) => {
-        const selected = option.id === period;
-        return (
-          <TextButton
-            key={option.id}
-            label={option.tab}
-            accessibilityLabel={option.label}
-            accessibilityRole="tab"
-            variant="segment"
-            selected={selected}
-            onPress={() => onChange(option.id)}
-          />
-        );
-      })}
+    // Prototype for #1682 (and #1693's one line): the shared segmented control, its four
+    // periods sharing the row; "All time" is short in pt-BR ("Tudo").
+    <View style={{ paddingTop: CELL * 2, paddingBottom: CELL }}>
+      <SegmentedControl
+        role="tab"
+        fill
+        label={strings.stats.periodSelector}
+        selected={period}
+        onSelect={onChange}
+        segments={statsPeriods(strings).map((option) => ({
+          id: option.id,
+          label: option.tab,
+          accessibilityLabel: option.label,
+        }))}
+      />
     </View>
   );
 }
@@ -459,7 +454,7 @@ export function RecapsRow({ recaps }: { recaps: readonly RecapPeriod[] }) {
             {strings.recap.kinds[period.kind]}
           </Text>
           <Text className="font-sans text-title3 font-bold text-on-recap">
-            {recapTitle(period, strings).replace(" ", "\n")}
+            {strings.recap.tileLines(period).join("\n")}
           </Text>
         </Press>
       ))}

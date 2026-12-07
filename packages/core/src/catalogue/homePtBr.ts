@@ -36,5 +36,7 @@ export const homePtBr: typeof homeEn = {
   noSections: "Mantenha Início pressionado para adicionar as seções de volta.",
   playHint: "Reproduza algo, e o que você ouvir aparece aqui.",
   edit: "Editar Início",
+  options: "Opções do Início",
+  adjustRecommendations: "Ajustar recomendações",
   notOnHome: "Fora do Início",
 };

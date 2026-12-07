@@ -40,6 +40,10 @@ const hour = (value: number) => `${value}h`;
 
 export const recapPtBr: typeof recapEn = {
   title,
+  tileLines: (period: RecapPeriod) =>
+    period.kind === "month"
+      ? [MONTHS[period.month - 1]!.replace(/^./, (c) => c.toUpperCase()), String(period.year)]
+      : [String(period.year)],
   kinds: { month: "Retrospectiva", year: "Ano na música" },
   tileLabel: (period: RecapPeriod) =>
     period.kind === "month"

@@ -2,6 +2,7 @@ import { useRenderCost } from "@/lib/renderCost";
 import { useScreenContent } from "@/lib/screenTiming";
 import { useLocalisation } from "@/localisation/localisation";
 import {
+  SETTINGS_GROUPS,
   createDeveloperTitleTaps,
   visibleSettingsPages,
   type SettingsIcon,
@@ -13,7 +14,8 @@ import { router } from "@/lib/timingRouter";
 import { View } from "react-native";
 import Animated from "react-native-reanimated";
 
-import { grid } from "@/catalog/grid";
+import { CatalogLine } from "@/catalog/CatalogLine";
+import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { StagedSections } from "@/components/StagedSections";
@@ -58,7 +60,7 @@ const SettingsIndexRow = memo(function SettingsIndexRow({
       summary={summary}
       icon={icon}
       glyphColor={glyphColor}
-      trailing={page === "versionHistory" ? <InstallNowButton /> : undefined}
+      trailing={page === "versionHistory" || page === "about" ? <InstallNowButton /> : undefined}
       onPress={() => router.push(route)}
     />
   );
@@ -78,18 +80,30 @@ function SettingsPageRows({
 }) {
   const { strings } = useLocalisation();
   const glyphColor = useThemeColor("secondary");
+  // Prototype for #1709: the pages in Core's groups, each under its catalog line.
+  const visible = visibleSettingsPages(developerVisible, strings);
   return (
     <StagedSections name="SettingsRows" estimate={grid.row}>
-      {visibleSettingsPages(developerVisible, strings).map(({ page, title, route, icon }) => (
-        <SettingsIndexRow
-          key={page}
-          page={page}
-          title={title}
-          summary={summaries[page]}
-          icon={icon}
-          glyphColor={glyphColor}
-          route={route}
-        />
+      {SETTINGS_GROUPS.map(({ group, pages }) => (
+        <View key={group ?? "end"} style={{ paddingTop: CELL * 3 }}>
+          {group === null ? null : <CatalogLine>{strings.settings.groups[group]}</CatalogLine>}
+          <Hairline />
+          {pages.flatMap((wanted) =>
+            visible
+              .filter(({ page }) => page === wanted)
+              .map(({ page, title, route, icon }) => (
+                <SettingsIndexRow
+                  key={page}
+                  page={page}
+                  title={title}
+                  summary={summaries[page]}
+                  icon={icon}
+                  glyphColor={glyphColor}
+                  route={route}
+                />
+              )),
+          )}
+        </View>
       ))}
     </StagedSections>
   );
@@ -128,7 +142,6 @@ export default function SettingsScreen() {
         refreshControl={<UpdateCheckRefreshControl />}
         contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: 48 }}
       >
-        <Hairline />
         <SettingsPageRows summaries={summaries} developerVisible={developerVisible} />
       </Animated.ScrollView>
     </View>

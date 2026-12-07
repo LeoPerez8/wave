@@ -9,7 +9,7 @@ import {
   type YtSong,
 } from "@wave/core";
 import { useCallback, useMemo, useRef, type ReactElement, type ReactNode } from "react";
-import { View } from "react-native";
+import { Text, View } from "react-native";
 
 import { usePositions } from "@/lib/usePositions";
 import { CatalogLine } from "@/catalog/CatalogLine";
@@ -48,7 +48,8 @@ export function ListIntro({
   toggle,
   last,
 }: {
-  line: string;
+  /** The catalog line over Play and Shuffle; none where the head shows its own count line. */
+  line?: string;
   /**
    * In the order the list shows them: Play and Shuffle play them so.
    * Undefined while they load: a press then plays them once read.
@@ -87,6 +88,21 @@ export function ListIntro({
  * What `ListIntro` draws: [line] over Play and Shuffle (and the Library |
  * Online toggle, if any), [sortControl] (if any) on the right.
  */
+/**
+ * Prototype for #1704: a detail page's count line under its title, the same on an album, an
+ * artist, a playlist and a genre ("17 songs · 56 min"): footnote, secondary, tabular figures.
+ */
+export function CountLine({ children }: { children: string }) {
+  return (
+    <Text
+      className="font-sans text-footnote text-secondary"
+      style={{ fontVariant: ["tabular-nums"] }}
+    >
+      {children}
+    </Text>
+  );
+}
+
 export function ListIntroLayout({
   line,
   onPlay,
@@ -95,7 +111,7 @@ export function ListIntroLayout({
   toggle,
   last,
 }: {
-  line: string;
+  line?: string;
   onPlay: () => void;
   onShuffle: () => void;
   sortControl?: ReactNode;
@@ -104,7 +120,7 @@ export function ListIntroLayout({
 }) {
   return (
     <View style={{ gap: CELL, paddingBottom: CELL }}>
-      <CatalogLine>{line}</CatalogLine>
+      {line !== undefined && <CatalogLine>{line}</CatalogLine>}
       <View className="flex-row items-center justify-between">
         <PlayShuffle onPlay={onPlay} onShuffle={onShuffle} toggle={toggle} last={last} />
         {sortControl !== undefined && (

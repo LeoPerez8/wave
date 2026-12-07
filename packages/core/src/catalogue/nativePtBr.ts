@@ -1,10 +1,10 @@
 import type { nativeEn } from "./nativeEn.ts";
 export const nativePtBr: typeof nativeEn = {
-  recognize: "Reconhecer Música",
+  recognize: "Reconhecer música",
   listeningToPhone: "Ouvindo o áudio deste celular",
   listening: "Ouvindo…",
   recognizedSongs: "Músicas reconhecidas",
-  fixSongs: "Corrigir Músicas",
+  fixSongs: "Corrigir músicas",
   fixSongsDescription: "Corrigindo músicas da Biblioteca inteira",
   fixingSongs: "Corrigindo músicas…",
   importWave: "Importar para o Wave",
@@ -18,7 +18,7 @@ export const nativePtBr: typeof nativeEn = {
   cancel: "Cancelar",
   pause: "Pausar",
   resume: "Retomar",
-  cancelAll: "Cancelar Tudo",
+  cancelAll: "Cancelar tudo",
   paused: "Pausado",
   shuffleOn: "Aleatório ativado",
   shuffleOff: "Aleatório desativado",

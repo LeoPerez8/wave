@@ -41,6 +41,9 @@ const KINDS = { month: "Recap", year: "Year in music" } satisfies Record<
 export const recapEn = {
   /** A Recap's title: "September 2026", or "2026" for the year. */
   title,
+  /** A Recap tile's title lines on Stats: the month over its year, or the year alone (#1692). */
+  tileLines: (period: RecapPeriod): readonly string[] =>
+    period.kind === "month" ? [MONTHS[period.month - 1]!, String(period.year)] : [String(period.year)],
   /** What a Recap of each kind is called, over its title on Stats. */
   kinds: KINDS,
   /** A Recap's tile on Stats, for TalkBack: "October 2026 Recap". */

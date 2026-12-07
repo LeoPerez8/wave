@@ -21,6 +21,11 @@ export const discoverEn = {
   pageOf: (name: string, page: number, pages: number) =>
     `${name}, page ${formatNumber("en", page)} of ${formatNumber("en", pages)}`,
   otherSongs: "Get other songs",
+  /** The Discover rows' visible refresh buttons (#1696). */
+  otherSongsShort: "Other songs",
+  /** The Magic Queue's cover of the day (#1695): its title, and the song it starts from. */
+  coverOfTheDay: "Today's Magic Queue",
+  coverStartsWith: (title: string, artist: string) => `Starts with ${title} · ${artist}`,
   updating: "Updating…",
   buildingMixes: "Building your mixes",
   findingSongs: "Finding songs",
@@ -36,6 +41,7 @@ export const discoverEn = {
   startMagicQueue: (title: string, artist: string, album: string | null) =>
     `${title} by ${artist}${album ? `, ${album}` : ""}, start Magic Queue`,
   newMixes: "New mixes",
+  refreshShort: "Refresh",
   newSongs: "New songs",
   undo: "Undo",
   searchLimit: (minutes: number) =>

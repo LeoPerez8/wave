@@ -211,6 +211,11 @@ export const libraryEn = {
   noShelf: "None",
   /** Following an artist from their page. */
   follow: "Follow",
+  /** Prototype for #1700 and #1701: the section ending an album or artist page. */
+  ytMusicSection: "YT Music",
+  seeOnYtMusic: "See on YT Music",
+  ytSectionOffline: "You're offline.",
+  ytSectionNoAnswer: "YouTube Music didn't answer.",
   following: "Following",
   followArtist: (name: string): string => `Follow ${name}`,
   /** The follow button's TalkBack label: the artist, then Follow or Following and its level. */

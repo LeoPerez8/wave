@@ -15,7 +15,6 @@ import {
 } from "react-native";
 
 import { Artwork } from "@/catalog/Artwork";
-import { SONG_ROW_COVER, SongCover } from "@/catalog/cards/SongCard";
 import { ExplicitBadge } from "@/catalog/ExplicitBadge";
 import { CELL, grid } from "@/catalog/grid";
 import { MemberCircle } from "@/catalog/MemberCircle";
@@ -133,7 +132,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
       depth={0.015}
     >
       <View
-        className={`flex-row items-center ${props.dimmed ? "opacity-45" : ""}`}
+        className="flex-row items-center"
         style={{ height: grid.row, gap: CELL * 1.5 }}
       >
         {props.selecting && (
@@ -146,14 +145,15 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
           </View>
         )}
         {props.leading === "artwork" || props.leading === "playDisc" ? (
-          props.leading === "playDisc" ? (
-            <SongCover uri={props.artworkUri} size={CELL * 5} {...SONG_ROW_COVER} />
-          ) : props.fadedCover ? (
+          // Prototype for #1690 and #1689: rows drop the play disc and round their cover at 4dp.
+          // Prototype for #1679: an unavailable row keeps only its cover faded; its text takes
+          // the tertiary tone instead of the whole row going translucent.
+          props.fadedCover || props.dimmed ? (
             <View className="opacity-45">
-              <Artwork uri={props.artworkUri} size={CELL * 5} />
+              <Artwork uri={props.artworkUri} size={CELL * 5} radius={CELL / 2} />
             </View>
           ) : (
-            <Artwork uri={props.artworkUri} size={CELL * 5} />
+            <Artwork uri={props.artworkUri} size={CELL * 5} radius={CELL / 2} />
           )
         ) : !props.fileNotFound && props.number !== undefined ? (
           <RankNumber rank={props.number} top={props.top} />
@@ -170,7 +170,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
               ) : (
                 <Text
                   numberOfLines={1}
-                  className={`font-sans text-body font-medium ${props.fileNotFound || props.fadedCover ? "text-secondary" : "text-foreground"}`}
+                  className={`font-sans text-body font-medium ${props.dimmed ? "text-tertiary" : props.fileNotFound || props.fadedCover ? "text-secondary" : "text-foreground"}`}
                 >
                   {props.title}
                 </Text>
@@ -181,7 +181,10 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
           </View>
           <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
             {props.downloaded && <IconCircleArrowDownFilled size={14} color={accent} />}
-            <Text numberOfLines={1} className="flex-1 font-sans text-body text-secondary">
+            <Text
+              numberOfLines={1}
+              className={`flex-1 font-sans text-body ${props.dimmed ? "text-tertiary" : "text-secondary"}`}
+            >
               {props.secondLine}
             </Text>
           </View>
@@ -210,7 +213,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
         {props.trailing && (
           <Text
             numberOfLines={1}
-            className="font-sans text-footnote text-secondary"
+            className={`font-sans text-footnote ${props.dimmed ? "text-tertiary" : "text-secondary"}`}
             style={{
               fontVariant: ["tabular-nums"],
               ...(props.wideTrailing ? { minWidth: CELL * 9 } : { width: CELL * 5 }),

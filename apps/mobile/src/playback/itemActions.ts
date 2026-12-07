@@ -926,7 +926,10 @@ export const itemActionPress = ({
               target.kind === "track" ? withFiles : collectionSongs.filter(songHasFile),
             ),
         );
+      case "editSong":
       case "releaseDate":
+        // Prototype for #1706: Edit Song opens the Release Date card; the card offering Fix Song
+        // beside it isn't built in the prototype.
         return run(() => {
           const [only] = allTracks;
           if (only !== undefined) openReleaseDate(releaseSongOf(only, find));

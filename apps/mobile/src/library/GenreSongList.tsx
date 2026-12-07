@@ -3,13 +3,15 @@ import type { IndexEntry, LibrarySongSort } from "@wave/core";
 import * as Effect from "effect/Effect";
 import { useScrollToTop } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { View } from "react-native";
+import { Text, View } from "react-native";
 
 import { SongList } from "@/songs/SongList";
 import { summarySongEntry } from "@/songs/songListSources";
 import { openTrackActionsById } from "@/playback/ActionsMenu";
 import { runSummarySwipe } from "@/playback/rowSwipe";
-import { grid } from "@/catalog/grid";
+import { CELL, grid } from "@/catalog/grid";
+import { CompactTitleHead, CompactTitleMark, useCompactTitleList } from "@/components/CompactTitle";
+import { useListScroll } from "@/lib/useListScroll";
 import { useChromeInset } from "@/chrome/chrome";
 import { freeTurnEffect, settledTurnEffect } from "@/lib/backgroundWork";
 import { namedWork } from "@/lib/stepped";
@@ -40,7 +42,7 @@ import { appRuntime } from "./runtime";
 import { genreOpeningQuery } from "./genreOpening";
 import { keepRecentlyOpened, useLibraryQuery } from "./sharedQueries";
 import { SongSortButton } from "./SongSortButton";
-import { ListIntroLayout, songCount } from "./TrackList";
+import { CountLine, ListIntroLayout, songCount } from "./TrackList";
 import { useLocalisation } from "@/localisation/localisation";
 import { useSpineEntries } from "./useSpine";
 
@@ -142,6 +144,10 @@ export function GenreSongList({
   useRenderCount("GenreSongList");
   const list = useRef<LegendListRef>(null);
   useScrollToTop(list);
+  // Prototype for #1704: the genre's title sits in the body like an album's, and goes beside
+  // Back once it scrolls away.
+  const { scroll, listProps } = useListScroll(0);
+  useCompactTitleList({ list, find: null, scroll });
   const bottomInset = useChromeInset();
   const context = useMemo(() => ({ kind: "genre", id: String(genre.id) }) as const, [genre.id]);
 
@@ -280,6 +286,7 @@ export function GenreSongList({
   return (
     <View className="flex-1">
       <SongList
+        {...listProps}
         ref={list}
         className="flex-1"
         data={ids}
@@ -300,12 +307,28 @@ export function GenreSongList({
           paddingBottom: bottomInset,
         }}
         ListHeaderComponent={
-          <ListIntroLayout
-            line={songCount(opening?.genre.trackCount ?? genre.trackCount, strings)}
-            onPlay={() => play(undefined)}
-            onShuffle={() => play(undefined, { shuffle: true })}
-            sortControl={<SongSortButton kind="genre" />}
-          />
+          <CompactTitleHead>
+            <View style={{ gap: CELL / 2, paddingTop: CELL, paddingBottom: CELL * 2 }}>
+              <CompactTitleMark>
+                <Text
+                  accessibilityRole="header"
+                  numberOfLines={2}
+                  className="font-sans text-title1 font-light text-foreground"
+                  style={{ letterSpacing: -0.4 }}
+                >
+                  {genre.name}
+                </Text>
+              </CompactTitleMark>
+              <CountLine>
+                {songCount(opening?.genre.trackCount ?? genre.trackCount, strings)}
+              </CountLine>
+            </View>
+            <ListIntroLayout
+              onPlay={() => play(undefined)}
+              onShuffle={() => play(undefined, { shuffle: true })}
+              sortControl={<SongSortButton kind="genre" />}
+            />
+          </CompactTitleHead>
         }
       />
     </View>

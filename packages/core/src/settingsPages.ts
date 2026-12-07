@@ -15,6 +15,7 @@ import type { YtSession } from "./ytAccount.ts";
 export type SettingsPage =
   | "library"
   | "appearance"
+  | "touchAndMotion"
   | "layout"
   | "swipeActions"
   | "playback"
@@ -25,7 +26,8 @@ export type SettingsPage =
   | "downloads"
   | "accounts"
   | "developer"
-  | "versionHistory";
+  | "versionHistory"
+  | "about";
 
 /**
  * A Settings row's glyph, by name; the app draws each with a Tabler line icon
@@ -44,7 +46,9 @@ export type SettingsIcon =
   | "download"
   | "user"
   | "code"
-  | "versions";
+  | "versions"
+  | "hand"
+  | "info";
 
 export interface SettingsPageEntry {
   readonly page: SettingsPage;
@@ -64,6 +68,12 @@ export const SETTINGS_PAGES = [
     title: en.settings.pages.appearance,
     route: "/settings/appearance",
     icon: "palette",
+  },
+  {
+    page: "touchAndMotion",
+    title: en.settings.pages.touchAndMotion,
+    route: "/settings/touch-and-motion",
+    icon: "hand",
   },
   { page: "layout", title: en.settings.pages.layout, route: "/settings/layout", icon: "layout" },
   {
@@ -127,6 +137,8 @@ export const SETTINGS_PAGES = [
     route: "/settings/version-history",
     icon: "versions",
   },
+  // Prototype for #1709: About Wave holds Version History, Developer and Install Now.
+  { page: "about", title: en.settings.pages.about, route: "/settings/about", icon: "info" },
 ] as const satisfies readonly SettingsPageEntry[];
 
 /** Settings lists Developer only after this phone's title-tap toggle is on. */
@@ -198,3 +210,26 @@ export const downloadsSummary = (
   ].filter((part) => part !== null);
   return parts.length === 0 ? null : parts.join(" · ");
 };
+
+/**
+ * Prototype for #1709–#1712: Settings' groups, in order, and the pages each holds. A group
+ * without a heading closes the list (About Wave). Listening History lives in Stats (#1710) and
+ * Followed Artists in the Library (#1711), so neither is here; their routes still open.
+ */
+export type SettingsGroup = "listening" | "appearance" | "account";
+
+export const SETTINGS_GROUPS: readonly {
+  readonly group: SettingsGroup | null;
+  readonly pages: readonly SettingsPage[];
+}[] = [
+  {
+    group: "listening",
+    pages: ["playback", "lyricsAndTags", "downloads", "swipeActions", "dislikedSongs"],
+  },
+  { group: "appearance", pages: ["appearance", "touchAndMotion", "layout"] },
+  { group: "account", pages: ["accounts", "library"] },
+  { group: null, pages: ["about"] },
+];
+
+/** Prototype for #1709: what About Wave lists, in order. */
+export const ABOUT_PAGES: readonly SettingsPage[] = ["versionHistory", "developer"];

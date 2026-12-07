@@ -15,6 +15,9 @@ export const discoverPtBr: typeof discoverEn = {
   pageOf: (name: string, page: number, pages: number) =>
     `${name}, página ${formatNumber("pt-BR", page)} de ${formatNumber("pt-BR", pages)}`,
   otherSongs: "Mostrar outras músicas",
+  otherSongsShort: "Outras músicas",
+  coverOfTheDay: "Fila Mágica de hoje",
+  coverStartsWith: (title: string, artist: string) => `Começa com ${title} · ${artist}`,
   updating: "Atualizando…",
   buildingMixes: "Criando seus mixes",
   findingSongs: "Procurando músicas",
@@ -29,6 +32,7 @@ export const discoverPtBr: typeof discoverEn = {
   startMagicQueue: (title: string, artist: string, album: string | null) =>
     `${title}, de ${artist}${album ? `, ${album}` : ""}, iniciar Fila Mágica`,
   newMixes: "Novos mixes",
+  refreshShort: "Atualizar",
   newSongs: "Novas músicas",
   undo: "Desfazer",
   searchLimit: (minutes: number) =>
@@ -37,12 +41,12 @@ export const discoverPtBr: typeof discoverEn = {
   saveMixFailed: "Não foi possível salvar o mix como playlist",
   saved: (name: string) => `${name} salvo`,
   actions: {
-    playNext: "Reproduzir a Seguir",
-    addToQueue: "Adicionar à Fila",
-    saveAsPlaylist: "Salvar como Playlist",
-    downloadAlbum: "Baixar Mix",
-    cancelAlbumDownload: "Cancelar Download",
-    retryFailed: "Tentar Falhas Novamente",
+    playNext: "Reproduzir a seguir",
+    addToQueue: "Adicionar à fila",
+    saveAsPlaylist: "Salvar como playlist",
+    downloadAlbum: "Baixar mix",
+    cancelAlbumDownload: "Cancelar download",
+    retryFailed: "Tentar falhas novamente",
   },
   goneTitle: "Este mix não existe mais",
   goneMessage: "O Início tem os mixes de hoje enquanto o YT Music estiver ativado.",

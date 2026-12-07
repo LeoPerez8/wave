@@ -31,7 +31,7 @@ const OPEN_WITHIN_MS = 60_000;
 
 /** Mock screen 7: who invited, to which playlist, what joining allows, Join, Cancel, and who joins. */
 function JoinCard({ view, finish }: { view: InviteJoinView; finish: (join: boolean) => void }) {
-  const [fill, secondary] = useThemeColor(["fill", "secondary"]);
+  const secondary = useThemeColor("secondary");
   return (
     <>
       <CardEntries>
@@ -41,8 +41,7 @@ function JoinCard({ view, finish }: { view: InviteJoinView; finish: (join: boole
             style={{
               width: 120,
               height: 120,
-              borderRadius: 10,
-              backgroundColor: fill,
+              // Prototype for #1691: the placeholder's glyph alone, no filled box.
               marginBottom: CELL,
             }}
           >

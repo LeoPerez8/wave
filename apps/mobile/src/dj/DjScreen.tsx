@@ -31,7 +31,6 @@ import IconAdjustmentsHorizontal from "@tabler/icons-react-native/IconAdjustment
 import IconArrowLeft from "@tabler/icons-react-native/IconArrowLeft";
 import IconPlayerPlayFilled from "@tabler/icons-react-native/IconPlayerPlayFilled";
 import IconSearch from "@tabler/icons-react-native/IconSearch";
-import IconX from "@tabler/icons-react-native/IconX";
 import {
   type ComponentRef,
   type ReactNode,
@@ -60,7 +59,10 @@ import { CardDetail, CardTile, CardTitle, titleLineHeight } from "@/catalog/card
 import { CELL, grid, widthOf } from "@/catalog/grid";
 import { SkeletonGroup } from "@/catalog/Skeletons";
 import { SkeletonLine } from "@/catalog/SkeletonLine";
-import { BACKDROP } from "@/chrome/chrome";
+import { BACKDROP, chrome } from "@/chrome/chrome";
+import { ScreenHeader } from "@/components/ScreenHeader";
+import { Glass } from "@/glass/Glass";
+import { openNowPlaying } from "@/nowPlaying/sheet";
 import { IconButton } from "@/components/IconButton";
 import { RecommendationsFailed } from "@/components/RecommendationsFailed";
 import { StagedSections } from "@/components/StagedSections";
@@ -667,7 +669,11 @@ export function DjScreen() {
   // still loading, so it never replaces the queue nor closes another screen.
   const doneRunner = useRef<DjDoneRunner | null>(null);
   useEffect(() => {
-    const runner = djDone(setDone, () => router.back());
+    // Prototype for #1694: a started DJ opens Now Playing as it closes.
+    const runner = djDone(setDone, () => {
+      router.back();
+      openNowPlaying();
+    });
     doneRunner.current = runner;
     return () => {
       runner.cancel();
@@ -690,10 +696,10 @@ export function DjScreen() {
       {...(done === "empty" ? { message: strings.dj.noSongsFound } : {})}
     />
   );
-  // The bar's Play and the sheet's: one pill, one start.
-  const playPill = (
+  // The sheet's Play: a pill. The bar's (prototype for #1694) is a text button on glass.
+  const playButton = (variant: "pill" | "text") => (
     <TextButton
-      variant="pill"
+      variant={variant}
       label={play}
       accessibilityLabel={loading ? strings.dj.starting : play}
       accessibilityState={{ selected: false, busy: loading }}
@@ -720,6 +726,7 @@ export function DjScreen() {
       )}
     </TextButton>
   );
+  const playPill = playButton("pill");
   const changeSettings = (next: DjSettings): void => {
     // The choices can't change while their first batch is read.
     if (loading) return;
@@ -733,7 +740,7 @@ export function DjScreen() {
         nativeID={BACKDROP.dj}
         collapsable={false}
         className="flex-1 bg-background"
-        style={{ paddingTop: insets.top + 4 }}
+        style={{ paddingTop: searching ? insets.top + 4 : 0 }}
       >
         <View
           className="flex-1"
@@ -741,20 +748,21 @@ export function DjScreen() {
           importantForAccessibility={adjusting ? "no-hide-descendants" : "auto"}
           accessibilityElementsHidden={adjusting}
         >
-          <View
-            className="flex-row justify-between"
-            style={{ paddingHorizontal: grid.margin - 12 }}
-          >
-            {searching ? (
+          {/* Prototype for #1694/#1680: the app's header for a pushed screen; search keeps its own back. */}
+          {searching ? (
+            <View
+              className="flex-row justify-between"
+              style={{ paddingHorizontal: grid.margin - 12 }}
+            >
               <IconButton
                 icon={IconArrowLeft}
                 label={strings.dj.backToGrid}
                 onPress={() => setSearching(false)}
               />
-            ) : (
-              <IconButton icon={IconX} label={strings.dj.close} onPress={() => router.back()} />
-            )}
-          </View>
+            </View>
+          ) : (
+            <ScreenHeader title={strings.dj.title} />
+          )}
           {searching && (
             <DjSearch
               state={state}
@@ -785,15 +793,12 @@ export function DjScreen() {
             }
             // Kept under the search, so the grid is where it was left on the way back.
             style={searching ? { display: "none" } : undefined}
-            contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: CELL * 3 }}
+            contentContainerStyle={{
+              paddingHorizontal: grid.margin,
+              // Room to scroll the last tiles out from under the glass bar.
+              paddingBottom: chrome.miniPlayer + insets.bottom + CELL * 6,
+            }}
           >
-            <Text
-              accessibilityRole="header"
-              className="font-sans text-title1 font-light text-foreground"
-              style={{ paddingBottom: CELL * 2 }}
-            >
-              {strings.dj.title}
-            </Text>
             {state !== undefined && (
               <View style={{ paddingBottom: CELL * 3 }}>
                 <DjSelectionRow
@@ -860,55 +865,61 @@ export function DjScreen() {
               )}
             </View>
           </ScrollView>
-          <View
-            className="bg-background"
-            style={{
-              // The search has the screen to itself, above the keyboard.
-              display: searching ? "none" : "flex",
-              paddingHorizontal: grid.margin,
-              paddingTop: CELL,
-              paddingBottom: insets.bottom + CELL * 2,
-              gap: CELL,
-            }}
-          >
-            {!adjusting && failed}
-            <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
-              {/* With the grid, or over one with nothing to pick; not while placeholders stand for it. */}
-              {(state !== undefined || opening?.kind === "nothing") && (
-                <IconButton
-                  icon={IconSearch}
-                  label={strings.dj.search}
-                  size={CELL * 6}
-                  iconSize={CELL * 3}
-                  strokeWidth={1.5}
-                  disabled={loading}
-                  onPress={() => setSearching(true)}
-                />
-              )}
-              <Press
-                accessibilityRole="button"
-                accessibilityLabel={strings.dj.adjustSummary(summary)}
-                accessibilityState={{ disabled: loading }}
-                disabled={loading}
-                onPress={() => setAdjusting(true)}
-                className="flex-1 flex-row items-center justify-between"
-                style={{ paddingLeft: CELL, marginRight: -CELL * 1.5, opacity: loading ? 0.4 : 1 }}
-              >
-                <Text numberOfLines={1} className="flex-1 font-sans text-footnote text-secondary">
-                  {summary}
-                </Text>
-                <View
-                  className="items-center justify-center"
-                  style={{ width: CELL * 6, height: CELL * 6 }}
-                >
-                  <IconAdjustmentsHorizontal size={CELL * 3} color={accent} strokeWidth={1.5} />
-                </View>
-              </Press>
-            </View>
-            {playPill}
-          </View>
         </View>
         <DjAdjustScrim sheet={sheet} onClose={() => setAdjusting(false)} />
+      </View>
+      {/* Prototype for #1694: the bar floats on glass over the grid, outside the backdrop it shows. */}
+      <View
+        pointerEvents="box-none"
+        className="absolute"
+        style={{
+          // The search has the screen to itself, above the keyboard; the sheet has its own Play.
+          display: searching || adjusting ? "none" : "flex",
+          left: grid.margin,
+          right: grid.margin,
+          bottom: insets.bottom + CELL * 2,
+          gap: CELL,
+        }}
+      >
+        {failed}
+        <View style={{ height: chrome.miniPlayer }}>
+          <Glass backdropId={BACKDROP.dj} cornerRadius={chrome.miniPlayer / 2} />
+          <View
+            className="flex-1 flex-row items-center"
+            style={{ paddingHorizontal: CELL, gap: CELL / 2 }}
+          >
+            {(state !== undefined || opening?.kind === "nothing") && (
+              <IconButton
+                icon={IconSearch}
+                label={strings.dj.search}
+                size={CELL * 6}
+                iconSize={CELL * 3}
+                strokeWidth={1.5}
+                disabled={loading}
+                onPress={() => setSearching(true)}
+              />
+            )}
+            <Press
+              accessibilityRole="button"
+              accessibilityLabel={strings.dj.adjustSummary(summary)}
+              accessibilityState={{ disabled: loading }}
+              disabled={loading}
+              onPress={() => setAdjusting(true)}
+              className="flex-1 flex-row items-center"
+              style={{ opacity: loading ? 0.4 : 1 }}
+            >
+              <IconAdjustmentsHorizontal size={CELL * 3} color={accent} strokeWidth={1.5} />
+              <Text
+                numberOfLines={1}
+                className="flex-1 font-sans text-footnote text-secondary"
+                style={{ paddingLeft: CELL }}
+              >
+                {summary}
+              </Text>
+            </Press>
+            {playButton("text")}
+          </View>
+        </View>
       </View>
       <DjAdjustSheet
         sheet={sheet}

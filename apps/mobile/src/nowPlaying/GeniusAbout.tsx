@@ -2,7 +2,9 @@ import { useLocalisation } from "@/localisation/localisation";
 import { useState } from "react";
 import { Text, View } from "react-native";
 
+import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL } from "@/catalog/grid";
+import { Hairline } from "@/catalog/Hairline";
 import { TextButton } from "@/components/TextButton";
 import { WaveSignInButton } from "@/sync/WaveSignInButton";
 
@@ -31,36 +33,37 @@ export function GeniusAbout({ about }: { about: GeniusAboutCard | null }) {
       />
     );
   const description = about.shown;
+  // Prototype for #1691: a flat section under a catalog line, closed by a hairline, not a box.
   return (
-    <TextButton
-      label={strings.playbackText.aboutThisSongFromGeniusValue(description)}
-      tone="primary"
-      accessibilityState={{ expanded }}
-      accessibilityHint={
-        expanded ? strings.playbackText.showsLessOfIt : strings.playbackText.showsAllOfIt
-      }
-      onPress={() => setExpanded((was) => !was)}
-      className="rounded-2xl bg-surface"
-      style={{ padding: CELL * 2, marginBottom: CELL * 2 }}
-    >
-      <View>
-        <Text className="font-sans text-footnote font-semibold text-secondary">
-          {strings.playbackText.aboutGenius}
-        </Text>
-        <Text
-          numberOfLines={expanded ? undefined : FOLDED_LINES}
-          className="font-sans text-body text-foreground"
-          style={{ marginTop: CELL / 2 }}
-        >
-          {description}
-        </Text>
-        <Text
-          className="font-sans text-footnote font-medium text-accent"
-          style={{ marginTop: CELL }}
-        >
-          {expanded ? strings.playbackText.showLess : strings.playbackText.more}
-        </Text>
-      </View>
-    </TextButton>
+    <View style={{ marginBottom: CELL * 2 }}>
+      <TextButton
+        label={strings.playbackText.aboutThisSongFromGeniusValue(description)}
+        tone="primary"
+        accessibilityState={{ expanded }}
+        accessibilityHint={
+          expanded ? strings.playbackText.showsLessOfIt : strings.playbackText.showsAllOfIt
+        }
+        onPress={() => setExpanded((was) => !was)}
+        style={{ paddingBottom: CELL * 2 }}
+      >
+        <View>
+          <CatalogLine>{strings.playbackText.aboutGenius}</CatalogLine>
+          <Text
+            numberOfLines={expanded ? undefined : FOLDED_LINES}
+            className="font-sans text-body text-foreground"
+            style={{ marginTop: CELL / 2 }}
+          >
+            {description}
+          </Text>
+          <Text
+            className="font-sans text-footnote font-medium text-accent"
+            style={{ marginTop: CELL }}
+          >
+            {expanded ? strings.playbackText.showLess : strings.playbackText.more}
+          </Text>
+        </View>
+      </TextButton>
+      <Hairline />
+    </View>
   );
 }

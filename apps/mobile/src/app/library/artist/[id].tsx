@@ -18,7 +18,7 @@ import {
 } from "@wave/core";
 import type { LegendListRef } from "@legendapp/list/react-native";
 import { useLocalSearchParams } from "expo-router";
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { Text, useWindowDimensions, View } from "react-native";
 
 import { ArtistImage } from "@/catalog/ArtistImage";
@@ -66,7 +66,8 @@ import { SEE_MORE_ROW, SeeMoreRow } from "@/library/SeeMoreRow";
 import { SimilarArtistsRow, similarArtistsRowHeight } from "@/library/SimilarArtistsRow";
 import { SongSortButton } from "@/library/SongSortButton";
 import { useSongSort } from "@/library/songSort";
-import { ListIntro, songCount } from "@/library/TrackList";
+import { CountLine, ListIntro, songCount } from "@/library/TrackList";
+import { TextButton } from "@/components/TextButton";
 import { useLocalisation } from "@/localisation/localisation";
 import { SongList } from "@/songs/SongList";
 import type { SongListEntry } from "@/songs/songListSources";
@@ -80,6 +81,8 @@ import { useArtistSongsFinder, useYtArtistSection } from "@/ytmusic/artistSectio
 import { useHeldSongs, useSongsInPlace } from "@/ytmusic/songsInPlace";
 import { ytArtistNote, YtReleaseCard } from "@/ytmusic/YtArtistSection";
 import { YtLookupFooter } from "@/ytmusic/YtLookupFooter";
+import { YtPageSection } from "@/ytmusic/YtPageSection";
+import { useSearchOnlineAlways } from "@/settings/searchOnline";
 
 /** A cover on one of the page's album shelves: a Library album, or a release only YouTube Music has. */
 type AlbumCell =
@@ -322,8 +325,11 @@ function ArtistSongsHead({ artist }: { artist: ArtistRow }) {
   );
 }
 
-/** The artist page's head: their image as a large circle, then their name. */
-function ArtistHead({ artist }: { artist: ArtistRow }) {
+/**
+ * The artist page's head: their image as a large circle, then their name. Prototype for
+ * #1704 and #1702: the count line and Follow sit under the name.
+ */
+function ArtistHead({ artist, line }: { artist: ArtistRow; line: string }) {
   const { width } = useWindowDimensions();
   // Three fifths of the content width, on the cell grid.
   const size = Math.floor(((width - grid.margin * 2) * 0.6) / CELL) * CELL;
@@ -340,7 +346,23 @@ function ArtistHead({ artist }: { artist: ArtistRow }) {
           {artist.name}
         </Text>
       </CompactTitleMark>
+      <View className="items-center" style={{ marginTop: -CELL * 1.5 }}>
+        <CountLine>{line}</CountLine>
+        <FollowTextButton artist={artist} />
+      </View>
     </View>
+  );
+}
+
+/** Prototype for #1702: Follow or Following as a text button under the artist's name. */
+function FollowTextButton({ artist }: { artist: ArtistRow }) {
+  const follow = useFollowAction(artist);
+  return (
+    <TextButton
+      label={follow.label}
+      accessibilityLabel={follow.accessibilityLabel}
+      onPress={follow.onPress}
+    />
   );
 }
 
@@ -402,6 +424,13 @@ function ArtistContent({
     loaded,
   );
   const ytView = loaded ? yt.view : null;
+  const askByItself = useSearchOnlineAlways();
+  const [askedYt, setAskedYt] = useState(false);
+  const ytToggle = yt.toggle;
+  const askYt = useCallback(() => {
+    setAskedYt(true);
+    ytToggle?.onPick("online");
+  }, [ytToggle]);
   const ytShelves = loaded ? yt.shelves : null;
   const integrated = loaded && yt.integrated;
   // The page lists the artist's songs by popularity whatever the sort chosen for artists; the
@@ -597,14 +626,13 @@ function ArtistContent({
     </>
   ) : (
     <>
-      <ArtistHead artist={detail.artist} />
-      <FollowArtistIntro
-        artist={detail.artist}
-        line={line}
+      <ArtistHead artist={detail.artist} line={line} />
+      {/* Prototype for #1700 and #1702: the action line keeps Play and Shuffle; YouTube
+          Music's part comes in its own section at the end, asked on its own. */}
+      <ListIntro
         songs={loaded ? songs : undefined}
         mixed={loaded ? pageSongs : undefined}
         context={context}
-        toggle={loaded ? yt.toggle : null}
       />
       <ArtistShows name={detail.artist.name} />
       {loaded && <ArtistStatsBlock artistId={detail.artist.id} songs={detail.songs} />}
@@ -655,13 +683,25 @@ function ArtistContent({
           </CompactTitleHead>
         }
         ListFooterComponent={
-          ytView === null ? null : ytView.note === "loading" ? (
-            songSkeletons ? (
-              <TrackSkeletons leading="card" />
-            ) : null
-          ) : (
-            <YtLookupFooter
-              note={ytView.note === null ? null : ytArtistNote(ytView.note, strings)}
+          songsView ? (
+            ytView === null ? null : ytView.note === "loading" ? (
+              songSkeletons ? (
+                <TrackSkeletons leading="card" />
+              ) : null
+            ) : (
+              <YtLookupFooter
+                note={ytView.note === null ? null : ytArtistNote(ytView.note, strings)}
+              />
+            )
+          ) : !loaded || yt.toggle === null ? null : (
+            // Prototype for #1700: the YT Music section after the Library's content, in place
+            // of the toggle. Its releases and songs still join the page's own shelves and list.
+            <YtPageSection
+              asks={askByItself}
+              asked={askedYt || yt.toggle.selected === "online"}
+              note={ytView?.note ?? null}
+              onAsk={askYt}
+              leading="card"
             />
           )
         }
@@ -726,12 +766,4 @@ function ArtistScreenOf({ view }: { view: ArtistView }) {
       {(artist) => <ArtistContent shown={artist} openedIntegrated={openedIntegrated} view={view} />}
     </DetailFrame>
   );
-}
-
-function FollowArtistIntro({
-  artist,
-  ...props
-}: React.ComponentProps<typeof ListIntro> & { artist: ArtistRow }) {
-  const last = useFollowAction(artist);
-  return <ListIntro {...props} last={last} />;
 }

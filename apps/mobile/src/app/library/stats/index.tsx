@@ -5,12 +5,15 @@ import type { StatsPeriod } from "@wave/core";
 import { useState } from "react";
 import { View } from "react-native";
 
-import { grid } from "@/catalog/grid";
+import { EntryRow } from "@/catalog/EntryRow";
+import { CELL, grid } from "@/catalog/grid";
+import { Hairline } from "@/catalog/Hairline";
 import { TitledSection } from "@/catalog/TitledSection";
 import { useChromeInset } from "@/chrome/chrome";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { StagedSections } from "@/components/StagedSections";
 import { openStatsSeeAll } from "@/library/routes";
+import { router } from "@/lib/timingRouter";
 import {
   STATS_OPENING_PERIOD,
   useRecaps,
@@ -102,6 +105,14 @@ export default function StatsScreen() {
               <GenrePodium genres={topGenres} />
             </TitledSection>
           )}
+          {/* Prototype for #1710: listening history lives here, at the end of Stats. */}
+          <View style={{ paddingTop: CELL * 6 }}>
+            <Hairline />
+            <EntryRow
+              label={strings.settings.pages.history}
+              onPress={() => router.push("/settings/history")}
+            />
+          </View>
         </StagedSections>
       </HeldScrollView>
     </View>

@@ -48,7 +48,7 @@ function GenreContent({ genreId }: { readonly genreId: number }) {
       ? { genre: known, opening: undefined, sort }
       : opened;
   return (
-    <DetailFrame detail={shown} noun="genre" title={({ genre }) => genre.name}>
+    <DetailFrame detail={shown} noun="genre" compactTitle={({ genre }) => genre.name}>
       {({ genre, opening, sort: openedSort }) => (
         <GenreSongList genre={genre} opening={opening} sort={openedSort} />
       )}

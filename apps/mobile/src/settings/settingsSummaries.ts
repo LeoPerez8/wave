@@ -42,6 +42,7 @@ export const useSettingsSummaries = (): Record<SettingsPage, string | null> => {
         ? null
         : strings.settings.musicFolderCount(roots.length),
     appearance: null,
+    touchAndMotion: null,
     layout: null,
     swipeActions: swipes ? null : strings.settings.off,
     playback: null,
@@ -56,5 +57,6 @@ export const useSettingsSummaries = (): Record<SettingsPage, string | null> => {
     accounts,
     developer: null,
     versionHistory,
+    about: versionHistory,
   };
 };

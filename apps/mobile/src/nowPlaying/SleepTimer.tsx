@@ -28,7 +28,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { withUniwind } from "uniwind";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
-import { EntryRow } from "@/catalog/EntryRow";
+import { MenuRow } from "@/overlay/MenuRow";
 import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { IconButton } from "@/components/IconButton";
@@ -266,8 +266,10 @@ function SleepTimerMenu({ close }: { close: () => void }) {
       ) : (
         <CardEntries>
           {entries.map((entry, index) => (
-            <EntryRow
+            // Prototype for #1708: the menu's row, icon and Body label.
+            <MenuRow
               key={entry.label}
+              icon={IconZzz}
               label={entry.label}
               onPress={entry.onPress}
               divider={entryDivider(index, entries.length, flow)}

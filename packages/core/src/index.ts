@@ -627,6 +627,8 @@ export type { PluralForms } from "./plural.ts";
 export { createDeveloperTitleTaps } from "./developerSettings.ts";
 export {
   LAYOUT_PAGES,
+  SETTINGS_GROUPS,
+  ABOUT_PAGES,
   SETTINGS_PAGES,
   accountsSummary,
   dislikedSongsSummary,
@@ -636,6 +638,7 @@ export {
 export type {
   LayoutPage,
   LayoutPageEntry,
+  SettingsGroup,
   SettingsPage,
   SettingsPageEntry,
   SettingsIcon,
@@ -2612,6 +2615,8 @@ export type {
   GenreTagged,
 } from "./genreAffinity.ts";
 export type { SearchOnline, YtPick } from "./onlineToggle.ts";
+export { ytPageSectionFace } from "./ytPageSection.ts";
+export type { YtPageSectionFace, YtPageSectionNote } from "./ytPageSection.ts";
 export {
   SEARCH_ONLINE_SETTING,
   releaseBackgroundAllowed,
@@ -3856,3 +3861,4 @@ export {
   ytAlbumSongCountsToRead,
 } from "./ytAlbumSongCounts.ts";
 export type { KeptYtAlbumSongCounts, YtAlbumSongCount } from "./ytAlbumSongCounts.ts";
+export { HOME_INDEX_SECTIONS, discoverCoverPick, homeIndexJoins, homeIndexSection } from "./homeIndex.ts";

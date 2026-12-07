@@ -24,6 +24,9 @@ import { PageTopGradient } from "@/pageGradient/PageGradient";
 import { useRenderCount } from "@/perf/perf";
 import { useThemeColor } from "@/theme/useThemeColor";
 
+import IconDots from "@tabler/icons-react-native/IconDots";
+
+import { IconButton } from "./IconButton";
 import { WaveMark } from "./WaveMark";
 import { TitlePress, type TitleLongPress } from "./TitleLongPress";
 
@@ -139,7 +142,12 @@ export function LargeTitle({
         {waves ? (
           <WavesTitle
             title={title}
-            room={window.width - 2 * grid.margin - (action === undefined ? 0 : ACTION_WIDTH)}
+            room={
+              window.width -
+              2 * grid.margin -
+              (action === undefined ? 0 : ACTION_WIDTH) -
+              (titleLongPress === undefined ? 0 : ACTION_WIDTH)
+            }
           />
         ) : (
           <Text accessibilityRole="header" className={TITLE_CLASS} style={TITLE_STYLE}>
@@ -147,7 +155,20 @@ export function LargeTitle({
           </Text>
         )}
       </TitlePress>
-      {action}
+      {/* The title's long press, reachable by a tap and named for TalkBack (#1705). */}
+      {titleLongPress === undefined && action === undefined ? null : (
+        <View className="flex-row items-center">
+          {titleLongPress !== undefined && (
+            <IconButton
+              icon={IconDots}
+              label={titleLongPress.label}
+              opensMenu
+              onPress={titleLongPress.open}
+            />
+          )}
+          {action}
+        </View>
+      )}
     </View>
   );
 }

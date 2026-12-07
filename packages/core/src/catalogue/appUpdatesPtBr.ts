@@ -2,9 +2,9 @@ import type { appUpdatesEn } from "./appUpdatesEn.ts";
 
 export const appUpdatesPtBr: typeof appUpdatesEn = {
   updateTheApp: "Atualizar o app",
-  ignoreThisUpdate: "Ignorar Esta Atualização",
+  ignoreThisUpdate: "Ignorar esta atualização",
   version: (version) => `Versão ${version}`,
-  installNow: "Instalar Agora",
+  installNow: "Instalar agora",
   downloading: (percent) => `Baixando a atualização, ${percent}%`,
   upToDate: "O Wave está atualizado",
   bundleOnItsWay:

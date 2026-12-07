@@ -4,9 +4,11 @@ import { useLocalisation } from "@/localisation/localisation";
 import { NewReleases } from "./NewReleases";
 import { UpcomingShows } from "./UpcomingShows";
 import {
+  discoverCoverPick,
   discoverMixCaption,
   discoverMixRowsToBuild,
   discoverRowTitle,
+  homeIndexSection,
   homeSectionTitle,
   inYourOrbitTileUnavailable,
   listMounts,
@@ -23,7 +25,25 @@ import {
 } from "@wave/core";
 import { router } from "@/lib/timingRouter";
 import { useStagedCount } from "@/lib/stagedCount";
-import { memo, useEffect, useMemo, useState, type ComponentType, type ReactNode } from "react";
+import {
+  createContext,
+  memo,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ComponentProps,
+  type ComponentType,
+  type ReactNode,
+} from "react";
+import { EntryRow } from "@/catalog/EntryRow";
+import { Hairline } from "@/catalog/Hairline";
+import { TextButton } from "@/components/TextButton";
+import { openDj } from "@/dj/routes";
+import { useLibraryCounts } from "@/library/hooks";
+import { useLocalDay } from "./useLocalDay";
+import { PlayedAlbumCard } from "@/stats/PlayedEntityViews";
+import type { Href } from "expo-router";
 import { AccessibilityInfo, Text, View, useWindowDimensions } from "react-native";
 import IconRefresh from "@tabler/icons-react-native/IconRefresh";
 
@@ -111,14 +131,81 @@ type SectionProps = {
   title: string;
   /** One checked set shared by every Home section. */
   selection: HomeSelection;
+  /** An index row right under another one: no gap, no hairline above it (Core's `homeIndexJoins`). */
+  joined?: boolean;
 };
 
-function MostPlayedAlbums({ title, selection }: SectionProps) {
+/**
+ * Whether a section draws on a page of its own (`HomeSectionPage`): its whole
+ * content without its title, instead of Home's index row.
+ */
+const OnPage = createContext(false);
+
+/** A section's title and content on Home; on its own page, the content alone. */
+function Titled(props: ComponentProps<typeof TitledSection>) {
+  return useContext(OnPage) ? (
+    <View style={{ gap: CELL * 1.5, marginTop: CELL }}>{props.children}</View>
+  ) : (
+    <TitledSection {...props} />
+  );
+}
+
+/**
+ * A history section of Home as an index row (#1697, #1698, #1699): its title
+ * and count, opening its page. The first of a run leaves a section's gap and a
+ * hairline above it; the rows under it join it as one list.
+ */
+function IndexRow({
+  title,
+  count,
+  joined,
+  onPress,
+}: {
+  title: string;
+  count?: number | undefined;
+  joined: boolean | undefined;
+  onPress: () => void;
+}) {
+  return (
+    <View style={joined ? undefined : { marginTop: SECTION_GAP }}>
+      {!joined && <Hairline />}
+      <EntryRow label={title} count={count} onPress={onPress} />
+    </View>
+  );
+}
+
+/** The page of a Home section that opens one of its own. */
+const homePage = (id: HomeSectionId): Href => `/library/home/${id}` as Href;
+
+/** A two-column grid of tiles on a section's page, and the tiles' size. */
+function usePageGrid() {
+  const { width } = useWindowDimensions();
+  return Math.floor((width - grid.margin * 2 - CELL * 2) / 2);
+}
+
+function PageGrid({ children }: { children: ReactNode; recycled?: boolean }) {
+  return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: CELL * 2, rowGap: CELL * 3 }}>
+      {children}
+    </View>
+  );
+}
+
+function MostPlayedAlbums({ title, selection, joined }: SectionProps) {
   const { strings } = useLocalisation();
   const ranking = useMostPlayedOfAllTime();
+  const onPage = useContext(OnPage);
   if (ranking === undefined) return <HomeSectionSpace id="most-played-albums" />;
   const albums = withPlays(ranking.albums);
   if (albums.length === 0) return null;
+  if (!onPage)
+    return (
+      <IndexRow
+        title={title}
+        joined={joined}
+        onPress={() => openStatsSeeAll("albums", "all")}
+      />
+    );
   return (
     <TitledSection
       title={title}
@@ -168,15 +255,13 @@ function Discover({ home, title, selection }: SectionProps) {
   );
   if (rows.length === 0 && !ytMusic) return null;
   return (
-    <TitledSection
-      title={title}
-      control={<DiscoverSettingsButton ytMusic={ytMusic} />}
-      selecting={selection.selecting}
-    >
+    // Mock of 4 Dec: no "Discover" heading and no adjust icon (Home's options menu has
+    // Adjust recommendations); the Magic Queue is its 3x3 carousel again; DJ is the card at the top.
+    <View accessibilityLabel={title} style={{ marginTop: CELL * 5 }}>
       <View style={{ gap: CELL * 3 }}>
         {rows.map((id) =>
           id === "magic-queue" ? (
-            <MagicQueueRow key={id} section={magicQueue} selection={selection} />
+            <MagicQueueCarouselRow key={id} section={magicQueue} selection={selection} />
           ) : (
             <MixRow
               key={id}
@@ -187,7 +272,22 @@ function Discover({ home, title, selection }: SectionProps) {
           ),
         )}
       </View>
-    </TitledSection>
+    </View>
+  );
+}
+
+/** Discover's DJ row: its label, what it does, and the button that opens DJ. */
+function DjRow({ selecting }: { selecting: boolean }) {
+  const { strings } = useLocalisation();
+  return (
+    <DiscoverRow
+      label={strings.dj.title}
+      trailing={
+        selecting ? undefined : <TextButton label={strings.dj.cardAction} onPress={openDj} />
+      }
+    >
+      <Text className="font-sans text-body text-foreground">{strings.dj.cardDetail}</Text>
+    </DiscoverRow>
   );
 }
 
@@ -236,6 +336,7 @@ function DiscoverRow({
   status,
   refresh,
   busy,
+  afterLabel,
   trailing,
   children,
 }: {
@@ -243,14 +344,25 @@ function DiscoverRow({
   status?: string | undefined;
   refresh?: DiscoverRefresh | undefined;
   busy?: boolean | undefined;
+  /** What sits right after the label (the Magic Queue's page dots, mock of 4 Dec). */
+  afterLabel?: ReactNode;
   trailing?: ReactNode;
   children: ReactNode;
 }) {
-  const heading = (
+  const label_ = (
     <DiscoverRowLabel status={status} refresh={refresh} busy={busy}>
       {label}
     </DiscoverRowLabel>
   );
+  const heading =
+    afterLabel === undefined ? (
+      label_
+    ) : (
+      <View className="flex-row items-center" style={{ gap: CELL * 1.5 }}>
+        {label_}
+        {afterLabel}
+      </View>
+    );
   return (
     <View style={{ gap: CELL }}>
       {trailing === undefined ? (
@@ -295,6 +407,16 @@ function MixRow({
         selection.selecting
           ? undefined
           : { label: strings.discover.refresh[id], run: refresh, enabled: !updating }
+      }
+      trailing={
+        selection.selecting ? undefined : (
+          <TextButton
+            label={strings.discover.refreshShort}
+            accessibilityLabel={strings.discover.refresh[id]}
+            disabled={updating}
+            onPress={refresh}
+          />
+        )
       }
     >
       {section.kind === "skeleton" ? (
@@ -480,7 +602,87 @@ const MagicQueuePage = memo(function MagicQueuePage({
  * songs, with placeholder tiles while the first mixes build. Each place
  * crossfades its tile when its song changes. Hidden with YT Music off.
  */
+/** The cover of the day's artwork, in px: wide enough for the row's full width. */
+const COVER_OF_THE_DAY_PX = 800;
+
+/**
+ * Discover's Magic Queue as one large cover of the day (#1695): one song of the
+ * first page, the same all day (Core's `discoverCoverPick`), titled as today's
+ * Magic Queue; a tap starts the Magic Queue from it. "Other songs" draws the
+ * page again, and with it maybe another cover.
+ */
 function MagicQueueRow({
+  section,
+  selection,
+}: {
+  section: MagicQueueSection;
+  selection: HomeSelection;
+}) {
+  const { strings } = useLocalisation();
+  const { width, fontScale } = useWindowDimensions();
+  const day = useLocalDay();
+  const size = width - grid.margin * 2;
+  const { shown } = section;
+  const skeleton = shown.kind === "skeleton";
+  const seeds = shown.kind === "pages" ? (shown.pages[0] ?? []) : [];
+  const songs = shown.kind === "mixes" ? shown.songs : [];
+  const count = seeds.length > 0 ? seeds.length : songs.length;
+  const pick = discoverCoverPick(count, day);
+  if (!skeleton && pick < 0) return null;
+  const seed = seeds[pick];
+  const streamed = seed === undefined ? songs[pick] : seed.source === "library" ? undefined : seed.song;
+  const library = seed?.source === "library" ? seed.song : undefined;
+  const title = library?.title ?? streamed?.title ?? "";
+  const artist = library?.artist ?? (streamed === undefined ? "" : ytSongArtist(streamed));
+  return (
+    <DiscoverRow
+      label={strings.discover.rows["magic-queue"]}
+      busy={skeleton}
+      refresh={
+        selection.selecting
+          ? undefined
+          : { label: strings.discover.otherSongs, run: () => section.refresh(0), enabled: !skeleton }
+      }
+      trailing={
+        skeleton || selection.selecting ? undefined : (
+          <TextButton
+            label={strings.discover.otherSongsShort}
+            accessibilityLabel={strings.discover.otherSongs}
+            onPress={() => section.refresh(0)}
+          />
+        )
+      }
+    >
+      {skeleton ? (
+        <SkeletonGroup label={strings.discover.findingSongs}>
+          <SongCardSkeleton size={size} fontScale={fontScale} />
+        </SkeletonGroup>
+      ) : (
+        <Crossfade swapKey={`${title}\n${artist}`}>
+          <SongCard
+            title={strings.discover.coverOfTheDay}
+            artist={strings.discover.coverStartsWith(title, artist)}
+            artworkUri={
+              library !== undefined
+                ? artworkUri(library, COVER_OF_THE_DAY_PX)
+                : (streamed?.artworkUrl ?? undefined)
+            }
+            size={size}
+            label={strings.discover.startMagicQueue(title, artist, (library ?? streamed)?.album ?? null)}
+            onPress={() =>
+              library !== undefined
+                ? startMagicQueueFrom(library)
+                : streamed !== undefined && startStreamedMagicQueueFrom(streamed)
+            }
+          />
+        </Crossfade>
+      )}
+    </DiscoverRow>
+  );
+}
+
+/** The former Magic Queue row (a carousel of song grids), kept for comparison while #1695 is a prototype. */
+export function MagicQueueCarouselRow({
   section,
   selection,
 }: {
@@ -531,25 +733,23 @@ function MagicQueueRow({
           ? undefined
           : { label: strings.discover.otherSongs, run: refresh, enabled: !skeleton }
       }
+      afterLabel={
+        paged ? (
+          <CarouselPageDots
+            count={count}
+            index={index}
+            label={magicQueueCarouselPageLabel(index, count, strings)}
+            onIndex={show}
+          />
+        ) : undefined
+      }
       trailing={
-        <View className="flex-row items-center" style={{ gap: CELL, minHeight: CAROUSEL_CONTROLS }}>
+        <View className="flex-row items-center" style={{ minHeight: CAROUSEL_CONTROLS }}>
           {!skeleton && !selection.selecting && (
-            <IconButton
-              icon={IconRefresh}
-              label={strings.discover.otherSongs}
-              size={CAROUSEL_CONTROLS}
-              iconSize={CELL * 2.5}
-              tone="secondary"
-              hitSlop={CELL}
+            <TextButton
+              label={strings.discover.refreshShort}
+              accessibilityLabel={strings.discover.otherSongs}
               onPress={refresh}
-            />
-          )}
-          {paged && (
-            <CarouselPageDots
-              count={count}
-              index={index}
-              label={magicQueueCarouselPageLabel(index, count, strings)}
-              onIndex={show}
             />
           )}
         </View>
@@ -662,9 +862,20 @@ function StreamedTile({
   );
 }
 
-function Favorites({ home, title, selection }: SectionProps) {
+function Favorites({ home, title, selection, joined }: SectionProps) {
   const { strings } = useLocalisation();
+  const counts = useLibraryCounts();
+  const onPage = useContext(OnPage);
   if (home.favorites === undefined || home.favorites.length === 0) return null;
+  if (!onPage)
+    return (
+      <IndexRow
+        title={title}
+        count={counts?.favorites}
+        joined={joined}
+        onPress={() => router.push("/library/favorites")}
+      />
+    );
   return (
     <TitledSection
       title={title}
@@ -676,13 +887,22 @@ function Favorites({ home, title, selection }: SectionProps) {
   );
 }
 
-function MostPlayedArtists({ title, selection }: SectionProps) {
+function MostPlayedArtists({ title, selection, joined }: SectionProps) {
   const { strings } = useLocalisation();
   const ranking = useMostPlayedOfAllTime();
+  const onPage = useContext(OnPage);
   // One list per ranking, so the shelf reports its tiles only when the ranking changes.
   const artists = useMemo(() => ranking?.artists.map((entry) => entry.item), [ranking]);
   if (artists === undefined) return <HomeSectionSpace id="most-played-artists" />;
   if (artists.length === 0) return null;
+  if (!onPage)
+    return (
+      <IndexRow
+        title={title}
+        joined={joined}
+        onPress={() => openStatsSeeAll("artists", "all")}
+      />
+    );
   return (
     <TitledSection
       title={title}
@@ -757,9 +977,10 @@ function OrbitTile({
  * Home's nine most played recent songs as a grid laid out as the Magic Queue's
  * is. Its tiles mount a row a frame (#1440), in a grid held as tall as all of them meanwhile.
  */
-function InYourOrbit({ title, selection }: SectionProps) {
+function InYourOrbit({ title, selection, joined }: SectionProps) {
   const songs = useInYourOrbit();
   const ytMusic = useYtMusicEnabled();
+  const onPage = useContext(OnPage);
   const { width, fontScale } = useWindowDimensions();
   const [available, setAvailable] = useState(width - grid.margin * 2);
   const count = songs?.length ?? 0;
@@ -767,8 +988,17 @@ function InYourOrbit({ title, selection }: SectionProps) {
   const shown = useStagedCount(listMounts({ count, perFrame: columns, screen: count }));
   if (songs === undefined) return <HomeSectionSpace id="in-your-orbit" />;
   if (songs.length === 0) return null;
+  if (!onPage)
+    return (
+      <IndexRow
+        title={title}
+        count={songs.length}
+        joined={joined}
+        onPress={() => router.push(homePage("in-your-orbit"))}
+      />
+    );
   return (
-    <TitledSection title={title} selecting={selection.selecting}>
+    <Titled title={title} selecting={selection.selecting}>
       <View onLayout={(event) => setAvailable(event.nativeEvent.layout.width)}>
         <MagicQueueGrid width={available} minHeight={shown < count ? height : undefined}>
           {songs.slice(0, shown).map((seed, index) => {
@@ -788,7 +1018,7 @@ function InYourOrbit({ title, selection }: SectionProps) {
           })}
         </MagicQueueGrid>
       </View>
-    </TitledSection>
+    </Titled>
   );
 }
 
@@ -797,16 +1027,28 @@ function InYourOrbit({ title, selection }: SectionProps) {
  * those played in the last 14 days first (Core's `fromYourLibrary`). A tap
  * opens the playlist, a long press its menu.
  */
-function FromYourLibrary({ title, selection }: SectionProps) {
+function FromYourLibrary({ title, selection, joined }: SectionProps) {
   const { strings } = useLocalisation();
   const playlists = useFromYourLibrary();
+  const onPage = useContext(OnPage);
+  const tile = usePageGrid();
   const items = (playlists ?? []).map(playlistItem);
   useHomeTiles(selection, items);
   if (playlists === undefined) return <HomeSectionSpace id="from-your-library" />;
   if (playlists.length === 0) return null;
+  if (!onPage)
+    return (
+      <IndexRow
+        title={title}
+        count={playlists.length}
+        joined={joined}
+        onPress={() => router.push(homePage("from-your-library"))}
+      />
+    );
+  const Row = onPage ? PageGrid : CoverRow;
   return (
-    <TitledSection title={title} selecting={selection.selecting}>
-      <CoverRow recycled>
+    <Titled title={title} selecting={selection.selecting}>
+      <Row recycled>
         {playlists.map((playlist, place) =>
           (() => {
             const item = items[place]!;
@@ -816,7 +1058,7 @@ function FromYourLibrary({ title, selection }: SectionProps) {
                 name={playlist.name}
                 detail={songCount(playlist.trackCount, strings)}
                 paths={playlist.thumbPaths}
-                size={COVER_ROW_TILE}
+                size={onPage ? tile : COVER_ROW_TILE}
                 checked={selection.selecting ? selection.isChecked(item) : undefined}
                 onPress={() =>
                   selection.selecting ? selection.toggle(item) : openPlaylist(playlist.id, playlist)
@@ -835,8 +1077,8 @@ function FromYourLibrary({ title, selection }: SectionProps) {
             );
           })(),
         )}
-      </CoverRow>
-    </TitledSection>
+      </Row>
+    </Titled>
   );
 }
 
@@ -959,13 +1201,7 @@ const SECTIONS: Record<HomeSectionId, ComponentType<SectionProps>> = {
   "community-playlists": CommunityPlaylists,
   "new-releases": NewReleases,
   "upcoming-shows": UpcomingShows,
-  "recently-added": ({ home, title, selection }) =>
-    home.recentlyAdded !== undefined &&
-    home.recentlyAdded.length > 0 && (
-      <TitledSection title={title} selecting={selection.selecting}>
-        <AlbumShelf albums={home.recentlyAdded} selection={selection} />
-      </TitledSection>
-    ),
+  "recently-added": RecentlyAdded,
   "recently-played": ({ home, title, selection }) =>
     home.recentlyPlayed !== undefined &&
     home.recentlyPlayed.length > 0 && (
@@ -973,22 +1209,61 @@ const SECTIONS: Record<HomeSectionId, ComponentType<SectionProps>> = {
         <RecentlyPlayedShelf entries={home.recentlyPlayed} selection={selection} />
       </TitledSection>
     ),
-  "most-played": ({ home, title, selection }) =>
-    home.mostPlayed !== undefined &&
-    home.mostPlayed.length > 0 && (
-      <TitledSection title={title} selecting={selection.selecting}>
-        <MostPlayedRows
-          rows={home.mostPlayed}
-          context={MOST_PLAYED_CONTEXT}
-          selection={selection}
-        />
-      </TitledSection>
-    ),
+  "most-played": MostPlayed,
   "most-played-albums": MostPlayedAlbums,
   "most-played-artists": MostPlayedArtists,
   favorites: Favorites,
-  stats: HomeStats,
+  stats: ({ title, joined }) => (
+    <IndexRow title={title} joined={joined} onPress={() => router.push("/library/stats")} />
+  ),
 };
+
+/** Recently added: an index row on Home, its albums as a grid on its page (#1698). */
+function RecentlyAdded({ home, title, selection, joined }: SectionProps) {
+  const onPage = useContext(OnPage);
+  const tile = usePageGrid();
+  const albums = home.recentlyAdded;
+  if (albums === undefined || albums.length === 0) return null;
+  if (!onPage)
+    return (
+      <IndexRow
+        title={title}
+        count={albums.length}
+        joined={joined}
+        onPress={() => router.push(homePage("recently-added"))}
+      />
+    );
+  return (
+    <Titled title={title} selecting={selection.selecting}>
+      <PageGrid>
+        {albums.map((album) => (
+          <PlayedAlbumCard key={album.id} album={album} size={tile} />
+        ))}
+      </PageGrid>
+    </Titled>
+  );
+}
+
+/** Most played: an index row on Home, its songs as rows on its page (#1698). */
+function MostPlayed({ home, title, selection, joined }: SectionProps) {
+  const onPage = useContext(OnPage);
+  const rows = home.mostPlayed;
+  if (rows === undefined || rows.length === 0) return null;
+  if (!onPage)
+    return (
+      <IndexRow
+        title={title}
+        count={rows.length}
+        joined={joined}
+        onPress={() => router.push(homePage("most-played"))}
+      />
+    );
+  return (
+    <Titled title={title} selecting={selection.selecting}>
+      <MostPlayedRows rows={rows} context={MOST_PLAYED_CONTEXT} selection={selection} />
+    </Titled>
+  );
+}
 
 const INERT_HOME_SELECTION: HomeSelection = {
   enabled: false,
@@ -1014,10 +1289,12 @@ function HomeSectionShown({
   id,
   home,
   selection = INERT_HOME_SELECTION,
+  joined = false,
 }: {
   id: HomeSectionId;
   home: HomeContent;
   selection?: HomeSelection;
+  joined?: boolean;
 }) {
   const { strings } = useLocalisation();
   const hasFollowProvider = useHomeFollowPresence();
@@ -1031,7 +1308,12 @@ function HomeSectionShown({
   const Section = SECTIONS[id];
   return (
     <RenderCost name={`HomeSection(${id})`}>
-      <Section home={home} title={homeSectionTitle(id, strings)} selection={selection} />
+      <Section
+        home={home}
+        title={homeSectionTitle(id, strings)}
+        selection={selection}
+        joined={joined}
+      />
     </RenderCost>
   );
 }
@@ -1042,5 +1324,27 @@ export const HomeSection = memo(
   (before, after) =>
     before.id === after.id &&
     before.selection === after.selection &&
+    before.joined === after.joined &&
     sameHomeSection(after.id, before.home, after.home),
 );
+
+/**
+ * The page of a Home section drawn as an index row on Home (`homeIndexSection`):
+ * its whole content, without its title, which the page's header shows.
+ */
+export function HomeSectionPage({
+  id,
+  home,
+  selection,
+}: {
+  id: HomeSectionId;
+  home: HomeContent;
+  selection?: HomeSelection;
+}) {
+  if (!homeIndexSection(id)) return null;
+  return (
+    <OnPage.Provider value>
+      <HomeSectionShown id={id} home={home} selection={selection} />
+    </OnPage.Provider>
+  );
+}

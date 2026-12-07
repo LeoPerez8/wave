@@ -14,7 +14,8 @@ const EDGE = 2;
 export function GenrePodium({ genres }: { genres: readonly RecapGenre[] }) {
   const { strings } = useLocalisation();
   const { fontScale } = useWindowDimensions();
-  const [accent, background] = useThemeColor(["accent", "background"]);
+  // Prototype for #1693: the bars step down the neutral ramp from the ink, never the accent.
+  const [accent, background] = useThemeColor(["foreground", "background"]);
   const [width, setWidth] = useState(0);
   // The smallest bar still holds its rank number between its top edge and padding.
   const floor = EDGE + CELL + RANK_LINE * fontScale + CELL;

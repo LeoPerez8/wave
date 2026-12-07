@@ -1,3 +1,5 @@
+import IconCheck from "@tabler/icons-react-native/IconCheck";
+import IconPoint from "@tabler/icons-react-native/IconPoint";
 import * as Haptics from "expo-haptics";
 import { Pressable, Text, View } from "react-native";
 
@@ -15,7 +17,7 @@ const PRESSED_OPACITY = 0.65;
 
 export type MenuRowProps = {
   /** What the row does: it picks the row's icon (`ACTION_ICONS`), the same in every menu. */
-  action: MenuAction;
+  action?: MenuAction | undefined;
   /** Draws another icon than the action's (Shuffle's follows the shuffle kind chosen). */
   icon?: ActionIcon | undefined;
   label: string;
@@ -26,6 +28,10 @@ export type MenuRowProps = {
   destructive?: boolean;
   /** What screen readers add after the label (a sample menu's "only closes the menu"). */
   accessibilityHint?: string | undefined;
+  /** Prototype for #1708: a choice card's checked entry, a check at the row's end. */
+  selected?: boolean | undefined;
+  /** Prototype for #1708: a choice's caption under its label. */
+  line?: string | undefined;
 };
 
 /**
@@ -47,13 +53,17 @@ export function MenuRow({
   divider = true,
   destructive = false,
   accessibilityHint,
+  selected,
+  line,
 }: MenuRowProps) {
-  const Icon = icon ?? ACTION_ICONS[action];
+  const Icon = icon ?? (action === undefined ? IconPoint : ACTION_ICONS[action]);
+  const accent = useThemeColor("accent");
   const tone = useThemeColor(destructive ? "destructive" : "foreground");
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={selected === undefined ? undefined : { selected }}
       accessibilityHint={accessibilityHint}
       onPress={() => {
         void Haptics.selectionAsync();
@@ -67,12 +77,17 @@ export function MenuRow({
     >
       <View className="flex-row items-center" style={{ minHeight: grid.row, gap: CELL * 1.5 }}>
         <Icon size={ICON_SIZE} color={tone} strokeWidth={ICON_STROKE} />
-        <Text
-          className={`flex-1 font-sans text-body ${destructive ? "text-destructive" : "text-foreground"}`}
-          style={{ paddingVertical: CELL / 2 }}
-        >
-          {label}
-        </Text>
+        <View className="flex-1" style={{ paddingVertical: CELL / 2 }}>
+          <Text
+            className={`font-sans text-body ${destructive ? "text-destructive" : "text-foreground"}`}
+          >
+            {label}
+          </Text>
+          {line !== undefined && (
+            <Text className="font-sans text-footnote text-secondary">{line}</Text>
+          )}
+        </View>
+        {selected === true && <IconCheck size={20} color={accent} strokeWidth={ICON_STROKE} />}
       </View>
       {divider && <Hairline />}
     </Pressable>

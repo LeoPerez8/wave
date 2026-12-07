@@ -11,6 +11,7 @@ import { useEffect, useMemo } from "react";
 import { Text, View } from "react-native";
 
 import { CELL } from "@/catalog/grid";
+import { Hairline } from "@/catalog/Hairline";
 import { MemberCircle } from "@/catalog/MemberCircle";
 import { useCollaborations } from "@/collaboration/collaborativePlaylists";
 import { TextButton } from "@/components/TextButton";
@@ -177,7 +178,9 @@ export function PrivateCopyNotice({ playlistId }: { playlistId: number }) {
   const { strings } = useLocalisation();
   const page = strings.collaborativePage;
   return (
-    <View className="rounded-2xl bg-surface" style={{ padding: CELL * 1.75, gap: CELL / 2 }}>
+    // Prototype for #1691: a flat section between hairlines, not a box.
+    <View style={{ gap: CELL / 2 }}>
+      <Hairline />
       <Text className="font-sans text-body font-semibold text-foreground">
         {page.privateCopyTitle}
       </Text>
@@ -194,6 +197,7 @@ export function PrivateCopyNotice({ playlistId }: { playlistId: number }) {
           }
         />
       </View>
+      <Hairline />
     </View>
   );
 }

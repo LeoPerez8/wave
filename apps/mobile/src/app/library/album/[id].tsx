@@ -1,3 +1,4 @@
+import { largeCoverRadius } from "@/catalog/coverRadius";
 import { useScreenContent } from "@/lib/screenTiming";
 
 import {
@@ -5,16 +6,14 @@ import {
   artistLink,
   ytAlbumSongCount,
   ytTrackId,
-  type Catalogue,
   type MixedSong,
   type YtAlbumEntry,
-  type YtLibraryAlbumNote,
   type YtSong,
   albumDownloadOrigin,
   listDuration,
 } from "@wave/core";
 import { useLocalSearchParams } from "expo-router";
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Text, useWindowDimensions, View } from "react-native";
 
 import { artworkUri } from "@wave/client/artworkUri";
@@ -22,7 +21,6 @@ import { Artwork } from "@/catalog/Artwork";
 
 import { CELL, grid } from "@/catalog/grid";
 import { PlayShuffle, type LineToggle } from "@/catalog/PlayShuffle";
-import { TrackSkeletons } from "@/catalog/Skeletons";
 import {
   CompactTitleHead,
   CompactTitleMark,
@@ -61,9 +59,9 @@ import {
 } from "@/playback/actionTargets";
 
 import { useListSelection } from "@/selection/useListSelection";
-import { albumJoinedItems } from "@/ytmusic/albumOpening";
 import { useYtAlbumSection } from "@/ytmusic/albumSection";
-import { YtLookupFooter } from "@/ytmusic/YtLookupFooter";
+import { YtPageSection } from "@/ytmusic/YtPageSection";
+import { useSearchOnlineAlways } from "@/settings/searchOnline";
 import { DownloadProgressLine } from "@/ytmusic/DownloadGroupControls";
 import { listDownloadAction, useYtAlbumDownloadButton } from "@/ytmusic/YtSongList";
 
@@ -73,7 +71,9 @@ type Item =
   | { readonly type: "disc"; readonly disc: number }
   | { readonly type: "track"; readonly track: AlbumTrackRow; readonly index: number }
   /** With YouTube Music's songs joined in: a Library song or a streamed one, in the release's order. */
-  | { readonly type: "entry"; readonly entry: Entry; readonly index: number };
+  | { readonly type: "entry"; readonly entry: Entry; readonly index: number }
+  /** Prototype for #1701: the head of the YT Music section after the Library's tracks. */
+  | { readonly type: "ytHead" };
 
 /** Tracks in album order, with a "Disc n" head before each disc when there is more than one. */
 const albumItems = (tracks: readonly AlbumTrackRow[]): Item[] => {
@@ -104,7 +104,7 @@ const NO_TRACKS: readonly AlbumTrackRow[] = [];
 
 /** A track or a joined entry as the mixed song it is; a disc head is none. */
 const listedOf = (item: Item): ListedSong | null =>
-  item.type === "disc"
+  item.type === "disc" || item.type === "ytHead"
     ? null
     : item.type === "track"
       ? { source: "library", track: item.track }
@@ -115,6 +115,8 @@ const itemKey = (item: Item): string => {
   switch (item.type) {
     case "disc":
       return `disc-${item.disc}`;
+    case "ytHead":
+      return "yt-head";
     case "track":
       return String(item.track.id);
     case "entry":
@@ -123,14 +125,6 @@ const itemKey = (item: Item): string => {
         : ytTrackId(item.entry.song.videoId);
   }
 };
-
-/** The quiet line under the tracks about the album online: an outcome (loading shows skeleton rows). */
-const ytNote = (note: Exclude<YtLibraryAlbumNote, "loading">, { library }: Catalogue): string =>
-  note === "notFound"
-    ? library.notFoundOnline
-    : note === "offline"
-      ? library.offlineTapOnline
-      : library.noAnswerTapOnline;
 
 /** The entries as playback takes them: the Library's files, the rest streamed. */
 const mixedSongs = (entries: readonly Entry[]): MixedSong<YtSong, SongRow>[] =>
@@ -192,7 +186,11 @@ function AlbumHead({
     .join(" · ");
   return (
     <View style={{ gap: CELL * 2, paddingBottom: CELL }}>
-      <Artwork uri={artworkUri(album, "original")} size={width - grid.margin * 2} />
+      <Artwork
+        uri={artworkUri(album, "original")}
+        size={width - grid.margin * 2}
+        radius={largeCoverRadius(width - grid.margin * 2)}
+      />
       <View style={{ gap: CELL / 2 }}>
         <CompactTitleMark>
           <Text
@@ -279,11 +277,25 @@ function AlbumTracks({ shown, openedIntegrated }: { shown: Shown; openedIntegrat
     keyOf: trackItemKey,
     target: tracksTarget,
   });
-  const items = useMemo<readonly Item[]>(
-    () =>
-      entries === null ? albumItems(tracks) : albumJoinedItems(layoutTracks ?? tracks, entries),
-    [entries, tracks, layoutTracks],
-  );
+  // Prototype for #1701: the Library's tracks stay as they are; the songs YouTube Music adds
+  // follow in their own YT Music section, in the release's order.
+  const items = useMemo<readonly Item[]>(() => {
+    const own = albumItems(layoutTracks ?? tracks);
+    if (entries === null) return own;
+    const streamed: Item[] = [];
+    entries.forEach((entry, index) => {
+      if (entry.source !== "library") streamed.push({ type: "entry", entry, index });
+    });
+    return streamed.length === 0 ? own : [...own, { type: "ytHead" }, ...streamed];
+  }, [entries, tracks, layoutTracks]);
+  // Not asked yet, the section offers See on YT Music (Core's `ytPageSectionFace`).
+  const asks = useSearchOnlineAlways();
+  const [asked, setAsked] = useState(false);
+  const toggle = ytView === null ? null : yt.toggle;
+  const ask = useCallback(() => {
+    setAsked(true);
+    toggle?.onPick("online");
+  }, [toggle]);
   const context = useMemo(
     () => ({ kind: "album", id: String(shown.album.id) }) as const,
     [shown.album.id],
@@ -291,6 +303,10 @@ function AlbumTracks({ shown, openedIntegrated }: { shown: Shown; openedIntegrat
 
   const source = useCallback(
     (item: Item): SongListEntry => {
+      if (item.type === "ytHead")
+        return {
+          source: { kind: "discHeader", key: itemKey(item), label: strings.library.ytMusicSection },
+        };
       if (item.type === "disc")
         return {
           source: {
@@ -348,17 +364,21 @@ function AlbumTracks({ shown, openedIntegrated }: { shown: Shown; openedIntegrat
             shown={shown}
             mixed={mixed}
             ytSongs={ytView?.songs ?? NO_SONGS}
-            toggle={ytView === null ? null : yt.toggle}
+            toggle={null}
             songs={ytAlbumSongCount(shown.album.trackCount, ytView)}
           />
         </CompactTitleHead>
       }
       ListFooterComponent={
-        // Until the combined tracklist arrives, skeleton rows follow the Library's tracks.
-        ytView === null ? null : ytView.note === "loading" ? (
-          <TrackSkeletons leading="number" />
-        ) : (
-          <YtLookupFooter note={ytView.note === null ? null : ytNote(ytView.note, strings)} />
+        // The YT Music section's offer, skeletons or quiet line; its songs are rows above.
+        toggle === null ? null : (
+          <YtPageSection
+            asks={asks}
+            asked={asked || toggle.selected === "online"}
+            note={ytView?.note ?? null}
+            onAsk={ask}
+            leading="number"
+          />
         )
       }
     />

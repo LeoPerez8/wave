@@ -3,16 +3,13 @@ import { HomeFollowProvider } from "@/home/useHomeFollow";
 import { useLocalisation } from "@/localisation/localisation";
 import { useScreenContent } from "@/lib/screenTiming";
 import IconMusic from "@tabler/icons-react-native/IconMusic";
-import IconSettings from "@tabler/icons-react-native/IconSettings";
-import { homeItems, type RecapPeriod } from "@wave/core";
+import { homeIndexJoins, homeItems, type RecapPeriod } from "@wave/core";
 import { Link, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
-import { router } from "@/lib/timingRouter";
 import { Pressable, Text, View, useWindowDimensions } from "react-native";
 
 import { CELL } from "@/catalog/grid";
 import { EmptyState } from "@/components/EmptyState";
-import { IconButton } from "@/components/IconButton";
 import { LargeTitleScreen } from "@/components/LargeTitleScreen";
 import { StagedSections } from "@/components/StagedSections";
 import { useHomeArrangement, homeTitleLongPress } from "@/home/homeArrangement";
@@ -81,13 +78,6 @@ export default function HomeScreen() {
         title={strings.home.title}
         waves
         titleLongPress={homeTitleLongPress(strings)}
-        action={
-          <IconButton
-            icon={IconSettings}
-            label={strings.home.settings}
-            onPress={() => router.push("/settings")}
-          />
-        }
       >
         <HomeContent newRecap={newRecap} drawn={drawn} onDrawn={setDrawn} />
       </LargeTitleScreen>
@@ -119,6 +109,8 @@ function HomeContent({
   // The first frame mounts the sections that start on screen; once they're drawn, each one
   // below takes a frame of its own, into room kept for it (#1380, #1487).
   const shown = homeItems(arrangement, { nothingPlayed });
+  // History sections show as index rows; rows next to each other join as one list (#1697).
+  const joins = homeIndexJoins(shown.map((item) => (typeof item === "string" ? null : item.section)));
 
   return (
     <>
@@ -163,6 +155,7 @@ function HomeContent({
                     id={item.section}
                     home={home}
                     selection={selection}
+                    joined={joins[index]}
                   />
                 ),
               )}

@@ -15,6 +15,7 @@ import { ScanProgressBanner } from "@/components/ScanProgressBanner";
 import { TextButton } from "@/components/TextButton";
 import { HomeSection } from "@/home/HomeSection";
 import { folderPhrase } from "@/library/folderPhrase";
+import { useFollowCount } from "@/library/follows";
 import {
   useHome,
   useLibraryCounts,
@@ -55,6 +56,7 @@ export default function LibraryScreen() {
   const roots = useScanRoots();
   const counts = useLibraryCounts();
   const shelf = useLibraryShelf();
+  const follows = useFollowCount();
   const empty = scanStatus === "done" && trackCount === 0;
 
   return (
@@ -87,6 +89,12 @@ export default function LibraryScreen() {
           onLongPress={() => openLibrarySectionActions(section)}
         />
       ))}
+      {/* Prototype for #1711: followed artists live in the Library, after its sections. */}
+      <EntryRow
+        label={strings.settings.pages.followedArtists}
+        count={follows}
+        onPress={() => router.push("/settings/followed-artists")}
+      />
       {/* The shelf picked from a long press on the title; None draws nothing and reads nothing. */}
       {shelf !== "none" && <LibraryShelfSection id={shelf} />}
     </LargeTitleScreen>

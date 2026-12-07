@@ -50,7 +50,7 @@ export function PlaylistEntry({
     >
       <View className="flex-row items-center" style={{ height: grid.row, gap: CELL * 1.5 }}>
         {selecting && <CheckCell checked={checked} />}
-        <Mosaic paths={paths} size={CELL * 5} />
+        <Mosaic paths={paths} size={CELL * 5} radius={3} />
         <View className="flex-1">
           <Text numberOfLines={1} className="font-sans text-body font-medium text-foreground">
             {name}

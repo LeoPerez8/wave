@@ -83,8 +83,8 @@ export const desktopPtBr = {
     tapToWatch: "Clique para assistir",
   },
   share: {
-    saveImage: "Salvar Imagem",
-    copyImage: "Copiar Imagem",
+    saveImage: "Salvar imagem",
+    copyImage: "Copiar imagem",
     tapToChangeColour: "Clique no cartão para mudar a cor",
   },
   library: {

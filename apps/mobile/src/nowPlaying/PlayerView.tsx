@@ -1,3 +1,4 @@
+import { largeCoverRadius } from "@/catalog/coverRadius";
 import { useRenderCost } from "@/lib/renderCost";
 import {
   networkSignalHoldsUp,
@@ -157,7 +158,8 @@ function NowPlayingArtwork({ uri, playing, signal, streamed }: ArtworkProps) {
 
   return (
     <View
-      className="flex-1 items-center justify-center"
+      // Prototype for #1707: the artwork sits on the title block; spare height goes above it.
+      className="flex-1 items-center justify-end"
       onLayout={(event) => {
         const { width, height } = event.nativeEvent.layout;
         // Hidden behind the Queue or Lyrics, the view may be laid out empty: keep the last size.
@@ -173,7 +175,18 @@ function NowPlayingArtwork({ uri, playing, signal, streamed }: ArtworkProps) {
         canStar={!disabled}
         addFavorite={() => star(true)}
       >
-        <Animated.View style={[{ width: size, height: size, backgroundColor: fill }, style]}>
+        <Animated.View
+          style={[
+            {
+              width: size,
+              height: size,
+              backgroundColor: fill,
+              borderRadius: largeCoverRadius(size),
+              overflow: "hidden",
+            },
+            style,
+          ]}
+        >
           {streamed !== null && streamed.thumb !== null ? (
             <Image
               key={`thumb-${streamed.key}`}
@@ -463,7 +476,8 @@ export function PlayerView({ item, details, playing }: Props) {
         signal={signal}
         streamed={streamedCover}
       />
-      <View className="flex-row items-center" style={{ gap: CELL }}>
+      {/* Prototype for #1707: the star lines up with the title's line, not the block's middle. */}
+      <View className="flex-row items-start" style={{ gap: CELL }}>
         <View className="flex-1">
           <View className="flex-row items-center">
             {/* Shrinks to the space the chevron leaves: the title scrolls inside it. */}

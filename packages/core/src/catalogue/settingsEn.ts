@@ -11,6 +11,7 @@ export const settingsEn = {
   pages: {
     library: "Library",
     appearance: "Appearance",
+    touchAndMotion: "Touch and motion",
     layout: "Layout",
     swipeActions: "Swipe actions",
     playback: "Playback",
@@ -22,6 +23,7 @@ export const settingsEn = {
     accounts: "Accounts",
     developer: "Developer",
     versionHistory: "Version History",
+    about: "About Wave",
   },
   /** Settings › Layout's head over its editor rows (not "Pages": the tab bar isn't one). */
   layoutCustomizeHead: "Customize",
@@ -466,6 +468,8 @@ export const settingsEn = {
   developerIsOn: "Developer is on",
   developerHidden: "Developer hidden",
   settings: "Settings",
+  /** Prototype for #1709: the catalog lines over Settings' groups. */
+  groups: { listening: "Listening", appearance: "Appearance", account: "Account" },
   crossfade: "Crossfade",
   asASongEndsOnItsOwn:
     "As a song ends on its own, the next one fades in over it for this long. Skipping or picking a song switches at once. Off plays songs back to back, without a gap.",

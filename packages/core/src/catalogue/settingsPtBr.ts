@@ -6,17 +6,19 @@ export const settingsPtBr: typeof settingsEn = {
   pages: {
     library: "Biblioteca",
     appearance: "Aparência",
+    touchAndMotion: "Toque e movimento",
     layout: "Layout",
     swipeActions: "Ações de deslizar",
     playback: "Reprodução",
-    history: "Histórico de Ouvidas",
-    followedArtists: "Artistas Seguidos",
+    history: "Histórico de ouvidas",
+    followedArtists: "Artistas seguidos",
     dislikedSongs: "Músicas de que não gostei",
     lyricsAndTags: "Letras e tags",
     downloads: "Downloads",
     accounts: "Contas",
-    developer: "Developer",
-    versionHistory: "Histórico de Versões",
+    developer: "Desenvolvedor",
+    versionHistory: "Histórico de versões",
+    about: "Sobre o Wave",
   },
   layoutCustomizeHead: "Personalizar",
   layoutPages: {
@@ -68,14 +70,14 @@ export const settingsPtBr: typeof settingsEn = {
       "O servidor do Wave apaga tudo o que tem da conta, e a sessão deste celular é finalizada. " +
       "Nada neste celular é apagado. Depois, o Google pede que você escolha a conta, para " +
       "confirmar que é você.",
-    action: "Apagar Conta",
+    action: "Apagar conta",
   },
   signOutEverywhere: {
     title: "Finalizar sessão em todos os celulares?",
     message:
       "Todos os celulares com sessão iniciada nesta Conta Wave têm a sessão finalizada, inclusive " +
       "este. Nada nos celulares é apagado. Inicie sessão novamente nos celulares que você usa.",
-    action: "Finalizar Sessão em Todos os Celulares",
+    action: "Finalizar sessão em todos os celulares",
   },
   turnOffYtMusic: {
     title: "Desativar o YT Music?",
@@ -118,8 +120,8 @@ export const settingsPtBr: typeof settingsEn = {
     changed: "O Spotify mudou algo. Tente novamente depois de atualizar o Wave.",
   },
   missingSongs: {
-    downloadAll: "Baixar Tudo",
-    retryFailed: "Tentar Falhas Novamente",
+    downloadAll: "Baixar tudo",
+    retryFailed: "Tentar falhas novamente",
     cancel: "Cancelar",
     downloading: (saved, total) =>
       `Baixando · ${formatNumber("pt-BR", saved)} de ${formatNumber("pt-BR", total)}`,
@@ -131,7 +133,7 @@ export const settingsPtBr: typeof settingsEn = {
   internalStorage: "Armazenamento interno",
   sdCard: "Cartão SD",
   hexPlaceholder: "rrggbb",
-  tryAgain: "Tentar Novamente",
+  tryAgain: "Tentar novamente",
   moveUp: "Mover para cima",
   moveDown: "Mover para baixo",
   done: "OK",
@@ -173,13 +175,13 @@ export const settingsPtBr: typeof settingsEn = {
   resetToDefaults: "Restaurar padrões",
   sampleSong: "Música de exemplo",
   sampleSongRow: "Linha de música de exemplo",
-  retryAll: "Tentar Todas Novamente",
-  clearAll: "Limpar Tudo",
-  hideSongs: "Ocultar Músicas",
-  showSongs: "Mostrar Músicas",
+  retryAll: "Tentar todas novamente",
+  clearAll: "Limpar tudo",
+  hideSongs: "Ocultar músicas",
+  showSongs: "Mostrar músicas",
   hideFailedSongs: "Ocultar músicas que falharam",
   showFailedSongs: "Mostrar músicas que falharam",
-  retry: "Tentar Novamente",
+  retry: "Tentar novamente",
   remove: "Remover",
   removeFromFailedDownloads: "Remover dos downloads que falharam",
   yourYouTubeSessionEndedSoYTMusic:
@@ -187,7 +189,7 @@ export const settingsPtBr: typeof settingsEn = {
   couldntSignInWithoutAConnection: "Não foi possível iniciar sessão sem conexão.",
   youtubeDidntConfirmTheSigninTryAgain:
     "O YouTube não confirmou o início de sessão. Tente novamente.",
-  signOut: "Finalizar Sessão",
+  signOut: "Finalizar sessão",
   searchPlaybackAndHomesMixesUseThis:
     "Buscar, a reprodução e os mixes do Início usam esta conta. Finalizar sessão esquece a conta neste telefone.",
   useYTMusic: "Usar YT Music",
@@ -244,18 +246,18 @@ export const settingsPtBr: typeof settingsEn = {
     "Cartão de vidro de exemplo sobre faixas coloridas, com os ajustes abaixo",
   nowPlayingsBottomRowLeftToRight:
     "As posições 1 a 5 são o rodapé de Tocando Agora, da esquerda para a direita; as outras duas ficam ao lado de Anterior e Próxima. Nenhum deixa a posição sem botão, e os botões do rodapé se distribuem.",
-  slotLeftOfPrevious: "À Esquerda de Anterior",
-  slotRightOfNext: "À Direita de Próxima",
+  slotLeftOfPrevious: "À esquerda de anterior",
+  slotRightOfNext: "À direita de próxima",
   slotInFooter: "No rodapé",
   slotBesidePrevious: "Ao lado de Anterior",
   slotBesideNext: "Ao lado de Próxima",
-  resetToDefault: "Restaurar Padrão",
+  resetToDefault: "Restaurar padrão",
   aButtonAnotherSlotHoldsSwapsPlaces:
     "Um botão que já ocupa outra posição troca de lugar com o desta posição.",
-  signIn: "Iniciar Sessão",
+  signIn: "Iniciar sessão",
   opensTheWaveAccountInSettings: "Abre a Conta Wave nos Ajustes",
-  signInAgain: "Iniciar Sessão Novamente",
-  signingIn: "Iniciando Sessão…",
+  signInAgain: "Iniciar sessão novamente",
+  signingIn: "Iniciando sessão…",
   lightBackground: "Fundo claro",
   darkBackground: "Fundo escuro",
   primary: "Primária",
@@ -307,13 +309,13 @@ export const settingsPtBr: typeof settingsEn = {
   tooManyPhonesSignedInToThisWaveAccount:
     "Há celulares demais com sessão iniciada nesta Conta Wave. Finalize a sessão em um que você não usa mais e tente novamente. Tudo neste celular continua funcionando.",
   couldntSignInTryAgain: "Não foi possível iniciar sessão. Tente novamente.",
-  signInWithGoogle: "Iniciar Sessão com o Google",
+  signInWithGoogle: "Iniciar sessão com o Google",
   couldntDeleteTheAccountWithoutAConnection: "Não foi possível apagar a conta sem conexão.",
   wavesServerDidntDeleteTheAccountTry: "O servidor do Wave não apagou a conta. Tente novamente.",
-  signingOut: "Finalizando Sessão…",
+  signingOut: "Finalizando sessão…",
   deleting: "Apagando…",
-  deleteAccount: "Apagar Conta",
-  signOutOnAllPhones: "Finalizar Sessão em Todos os Celulares",
+  deleteAccount: "Apagar conta",
+  signOutOnAllPhones: "Finalizar sessão em todos os celulares",
   everyPhoneOnThisWaveAccountSignedOut:
     "A sessão de todos os celulares nesta Conta Wave foi finalizada. Inicie sessão novamente para manter seu backup.",
   couldntSignOutOnAllPhonesWithoutAConnection:
@@ -334,13 +336,13 @@ export const settingsPtBr: typeof settingsEn = {
   androidsRemoveAnimationsIsOnSoNothing:
     "Remover animações está ativado no Android, então não há elasticidade.",
   importing: "Importando…",
-  importBlackPlayerStats: "Importar Estatísticas do BlackPlayer",
+  importBlackPlayerStats: "Importar estatísticas do BlackPlayer",
   addsThePlaysInBlackPlayersTrackStats:
     "Adiciona as reproduções dos arquivos de estatísticas do BlackPlayer ao seu histórico. Escolha todos os registros que tiver: compará-los permite datar as reproduções. Importar novamente só adiciona reproduções novas.",
   musicFolders: "Pastas de música",
   theFoldersOnYourPhoneThatWave:
     "As pastas do telefone cujas músicas o Wave mostra, e as pastas dentro delas que ele ignora.",
-  rescanLibrary: "Verificar Biblioteca de Novo",
+  rescanLibrary: "Verificar Biblioteca de novo",
   songLinks: "Links de música",
   openSongLinksInWave: "Abrir links de música no Wave",
   songLinksAll:
@@ -372,7 +374,7 @@ export const settingsPtBr: typeof settingsEn = {
   waveNotedWhatHappenedSaveLogsKeeps:
     "O Wave registrou o que aconteceu. Salvar Logs guarda o registro em Downloads/Wave. Enviar para o Leo compartilha o registro com ele.",
   couldntSendTheLogsTryAgain: "Não foi possível enviar os logs. Tente novamente.",
-  saveLogs: "Salvar Logs",
+  saveLogs: "Salvar logs",
   savedToDownloadsWave: "Salvo em Downloads/Wave",
   couldntSaveTheLogs: "Não foi possível salvar os logs",
   sendToLeo: "Enviar para o Leo",
@@ -395,7 +397,7 @@ export const settingsPtBr: typeof settingsEn = {
     showsTitle: "Shows perto de você",
     shows: "Próximos shows dos artistas que você segue, no seu país.",
     note: "Opcional. Todo o resto do Wave funciona sem ela.",
-    notNow: "Agora Não",
+    notNow: "Agora não",
   },
   bringYourMusic: {
     title: "Traga suas músicas",
@@ -447,6 +449,7 @@ export const settingsPtBr: typeof settingsEn = {
   developerIsOn: "Developer is on",
   developerHidden: "Developer hidden",
   settings: "Ajustes",
+  groups: { listening: "Escuta", appearance: "Aparência", account: "Conta" },
   crossfade: "Crossfade",
   asASongEndsOnItsOwn:
     "Quando uma música termina, a próxima entra gradualmente durante este período. Pular ou escolher uma música troca imediatamente. Desativado, as músicas tocam uma após a outra, sem intervalo.",
@@ -466,10 +469,10 @@ export const settingsPtBr: typeof settingsEn = {
     "Deslize uma música para executar uma ação. A Seguir não aceita esse gesto.",
   songRowsDontSwipeEveryActionIs:
     "As linhas de músicas não deslizam. Todas as ações continuam no menu de toque longo.",
-  colourAtTheTopOfPages: "Cor no Topo das Páginas",
+  colourAtTheTopOfPages: "Cor no topo das páginas",
   aSubtleTintFadesInAtTheTop:
     "Um leve tom de cor aparece no topo de cada página: álbum, playlist e artista usam as cores da capa, e as outras páginas usam as da música que está tocando.",
-  keepFindFieldVisible: "Manter Campo de Busca Visível",
+  keepFindFieldVisible: "Manter campo de busca visível",
   theFindFieldStaysUnderThePages:
     "O campo de busca fica sob o cabeçalho enquanto a lista rola, em vez de aparecer apenas ao puxar a lista para baixo.",
   oneOfHomesSectionsShownUnderThe:
@@ -482,7 +485,7 @@ export const settingsPtBr: typeof settingsEn = {
   selectionActions: "Ações de seleção",
   more: "Mais",
   moreActions: "Mais ações",
-  selectAll: "Selecionar Tudo",
+  selectAll: "Selecionar tudo",
   ytMusicNote:
     "Iniciar sessão é opcional. Buscar, a reprodução e os mixes do Início usam sua conta. A sessão fica neste telefone. Com Baixar na melhor qualidade desativado, ou quando o Soulseek não encontra uma música, o download vem do YouTube Music: AAC a 256 kbps com Premium, cerca de 128 kbps sem Premium.",
   spotifyNote:

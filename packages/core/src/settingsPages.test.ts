@@ -3,6 +3,8 @@ import { describe, test } from "node:test";
 
 import {
   LAYOUT_PAGES,
+  ABOUT_PAGES,
+  SETTINGS_GROUPS,
   SETTINGS_PAGES,
   accountsSummary,
   catalogueOf,
@@ -28,12 +30,29 @@ const YT_SIGNED_OUT: YtSession = { status: "signedOut" };
 const WAVE_SIGNED_OUT: WaveSession = { status: "signedOut" };
 
 describe("Settings pages", () => {
+  test("Settings groups its pages; History lives in Stats and Followed Artists in the Library", () => {
+    assert.deepEqual(
+      SETTINGS_GROUPS.map(({ group, pages }) => [group, pages]),
+      [
+        ["listening", ["playback", "lyricsAndTags", "downloads", "swipeActions", "dislikedSongs"]],
+        ["appearance", ["appearance", "touchAndMotion", "layout"]],
+        ["account", ["accounts", "library"]],
+        [null, ["about"]],
+      ],
+    );
+    assert.deepEqual(ABOUT_PAGES, ["versionHistory", "developer"]);
+    const grouped = SETTINGS_GROUPS.flatMap(({ pages }) => pages);
+    assert.equal(grouped.includes("history"), false);
+    assert.equal(grouped.includes("followedArtists"), false);
+  });
+
   test("a fresh install hides Developer and revealing it adds only its row, above Version History", () => {
     assert.deepEqual(
       visibleSettingsPages().map(({ page }) => page),
       [
         "library",
         "appearance",
+        "touchAndMotion",
         "layout",
         "swipeActions",
         "playback",
@@ -44,6 +63,7 @@ describe("Settings pages", () => {
         "downloads",
         "accounts",
         "versionHistory",
+        "about",
       ],
     );
     assert.deepEqual(visibleSettingsPages(true), SETTINGS_PAGES);
@@ -54,6 +74,12 @@ describe("Settings pages", () => {
     assert.deepEqual(SETTINGS_PAGES, [
       { page: "library", title: "Library", route: "/settings/library", icon: "books" },
       { page: "appearance", title: "Appearance", route: "/settings/appearance", icon: "palette" },
+      {
+        page: "touchAndMotion",
+        title: "Touch and motion",
+        route: "/settings/touch-and-motion",
+        icon: "hand",
+      },
       { page: "layout", title: "Layout", route: "/settings/layout", icon: "layout" },
       {
         page: "swipeActions",
@@ -90,6 +116,7 @@ describe("Settings pages", () => {
         route: "/settings/version-history",
         icon: "versions",
       },
+      { page: "about", title: "About Wave", route: "/settings/about", icon: "info" },
     ]);
   });
 });

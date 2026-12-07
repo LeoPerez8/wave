@@ -187,6 +187,8 @@ export type ItemAction =
   | "fixSong"
   | "fixSongs"
   | "releaseDate"
+  /** Prototype for #1706: the playing song's one entry for Fix Song and Release Date. */
+  | "editSong"
   | "select"
   | "delete"
   | "removeFromLibrary"
@@ -426,11 +428,16 @@ export const itemActions = <A extends LibraryArtistRef = LibraryArtistRef>(
         (action) => ({ action: ALBUM_DOWNLOAD_ACTIONS[action] }),
       ),
     );
+  const playingMenu =
+    subject.playing === true && surface === "menu" && kind === "track" && items.length === 1;
   if (kind === "track") {
     // An unsearched entry has no video yet: nothing to star or dislike it by.
+    // Prototype for #1706: the playing song's menu leaves Favorite to Now Playing's star.
     if (!items.some((item) => item.unsearched === true))
       entries.push(
-        { action: items.every((item) => item.favorite) ? "unfavorite" : "favorite" },
+        ...(playingMenu
+          ? []
+          : [{ action: items.every((item) => item.favorite) ? "unfavorite" : "favorite" } as const]),
         { action: items.every((item) => item.disliked) ? "removeDislike" : "dislike" },
       );
     if (items.every((item) => item.inPlaylist)) entries.push({ action: "removeFromPlaylist" });
@@ -468,7 +475,8 @@ export const itemActions = <A extends LibraryArtistRef = LibraryArtistRef>(
     kind === "track" &&
     subject.onlineLookups === true &&
     files === items.length &&
-    items.some((item) => item.fixable === true)
+    items.some((item) => item.fixable === true) &&
+    !playingMenu
   )
     entries.push({ action: items.length === 1 ? "fixSong" : "fixSongs" });
   // A collection's songs the same way: only its Library files count (not its
@@ -486,7 +494,7 @@ export const itemActions = <A extends LibraryArtistRef = LibraryArtistRef>(
   // One song's menu shares it as a card (the song share sheet), whatever kind of song it is,
   // after Release Date, where the owner types the date the song first came out.
   if (surface === "menu" && kind === "track" && items.length === 1)
-    entries.push({ action: "releaseDate" }, { action: "share" });
+    entries.push({ action: playingMenu ? "editSong" : "releaseDate" }, { action: "share" });
   if (surface === "menu" && subject.selectable === true) entries.push({ action: "select" });
   // Last, and destructive (after asking): deletes the songs' files from the
   // phone, or takes missing songs out of the Library.

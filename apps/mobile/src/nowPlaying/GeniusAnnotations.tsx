@@ -11,6 +11,7 @@ import * as Haptics from "expo-haptics";
 import { Text, View } from "react-native";
 
 import { CELL } from "@/catalog/grid";
+import { Hairline } from "@/catalog/Hairline";
 import { TextButton } from "@/components/TextButton";
 import { CardEntries } from "@/overlay/CardEntries";
 import { openOverlay } from "@/overlay/overlay";
@@ -198,28 +199,30 @@ export function MoreInsights({ referents }: { referents: readonly GeniusReferent
       >
         {strings.playbackText.moreInsights}
       </Text>
+      {/* Prototype for #1691: flat rows between hairlines, not boxes. */}
       {referents.map((referent) => (
-        <TextButton
-          key={referent.id}
-          label={`${explained(referent.fragment)}. ${referent.annotations[0]!.text}`}
-          tone="primary"
-          accessibilityHint={strings.playbackText.showsGeniussAnnotation}
-          onPress={() => openAnnotations([referent])}
-          className="rounded-2xl bg-surface"
-          style={{ padding: CELL * 2 }}
-        >
-          <View style={{ gap: CELL / 2 }}>
-            <Text className="font-sans text-subheadline font-medium text-foreground">
-              {explained(referent.fragment)}
-            </Text>
-            <Text
-              numberOfLines={FOLDED_LINES}
-              className="font-sans text-subheadline text-secondary"
-            >
-              {referent.annotations[0]!.text}
-            </Text>
-          </View>
-        </TextButton>
+        <View key={referent.id}>
+          <Hairline />
+          <TextButton
+            label={`${explained(referent.fragment)}. ${referent.annotations[0]!.text}`}
+            tone="primary"
+            accessibilityHint={strings.playbackText.showsGeniussAnnotation}
+            onPress={() => openAnnotations([referent])}
+            style={{ paddingVertical: CELL * 1.5 }}
+          >
+            <View style={{ gap: CELL / 2 }}>
+              <Text className="font-sans text-subheadline font-medium text-foreground">
+                {explained(referent.fragment)}
+              </Text>
+              <Text
+                numberOfLines={FOLDED_LINES}
+                className="font-sans text-subheadline text-secondary"
+              >
+                {referent.annotations[0]!.text}
+              </Text>
+            </View>
+          </TextButton>
+        </View>
       ))}
     </View>
   );

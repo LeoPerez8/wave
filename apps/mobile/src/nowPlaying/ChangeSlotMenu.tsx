@@ -3,7 +3,10 @@ import { entryDivider, nowPlayingSlotChoices, type NowPlayingSlot } from "@wave/
 import * as Haptics from "expo-haptics";
 import type { ComponentProps } from "react";
 
-import { EntryRow } from "@/catalog/EntryRow";
+import { MenuRow } from "@/overlay/MenuRow";
+import { ACTION_ICONS } from "@/playback/actionIcons";
+import IconCircleOff from "@tabler/icons-react-native/IconCircleOff";
+import { EDIT_ICONS } from "./SlotButtons";
 import type { Press } from "@/motion/Press";
 import { pressedRect } from "@/motion/pressedRect";
 import { CardEntries } from "@/overlay/CardEntries";
@@ -44,12 +47,18 @@ function ChangeSlotMenu({ slot, close }: { slot: number; close: () => void }) {
       {CHOICES.map((action, index) => {
         const caption = nowPlayingSlotCaption(buttons, slot, action);
         return (
-          <EntryRow
+          // Prototype for #1708: the menu's row, icon and Body label.
+          <MenuRow
             key={action ?? "none"}
+            icon={
+              action === null
+                ? IconCircleOff
+                : action === "shuffle"
+                  ? ACTION_ICONS.shuffle
+                  : EDIT_ICONS[action]
+            }
             label={nowPlayingSlotLabel(action)}
             line={caption}
-            lineShown={caption !== undefined}
-            lineRead="label"
             selected={action === held}
             divider={entryDivider(index, CHOICES.length, flow)}
             onPress={() => {
