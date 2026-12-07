@@ -228,7 +228,9 @@ describe("scripts/ci/check.sh", { concurrency: true }, () => {
       ?.split(", ");
     assert.ok(shards, "ci.yml's tests matrix lists its shards");
     assert.deepEqual(
-      [...local.out.matchAll(/^- (Test [^:]+): .*--shard (\S+)$/gm)].map((m) => `${m[1]} ${m[2]}`),
+      [...local.out.matchAll(/^- (Test [^:]+): .*--shard (\S+) --time-margin 3$/gm)].map(
+        (m) => `${m[1]} ${m[2]}`,
+      ),
       shards.map((n) => `Test ${n}/${shards.length} ${n}/${shards.length}`),
     );
     assert.match(shard.out, /^- Test: .*--shard 3\/5$/m);
