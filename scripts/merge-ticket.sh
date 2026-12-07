@@ -1,44 +1,73 @@
 #!/usr/bin/env bash
-# Merges a ticket branch into an integration branch in a throwaway worktree, checks the
-# result and pushes it, so a clean merge needs no agent. Never run two at once on one branch.
+# Merges a ticket branch into an integration branch inside the lane that has the integration
+# branch checked out, typechecks the packages the merge touched and pushes, so a clean merge
+# needs no agent. Never run two at once on one branch.
 #   scripts/merge-ticket.sh <ticket-branch> <integration-branch> "<merge message>"
-# Exit codes: 0 pushed; 2 conflict, so nothing changed and an agent should merge by hand;
-# 1 typecheck or guards failed, or the push lost a race. Nothing was pushed in either case.
+# The ticket is its local branch, or origin's copy when that one is newer or the only one.
+# Exit codes: 0 pushed; 2 conflict, merge aborted, so an agent merges by hand; 1 install or
+# typecheck failed, or the push lost a race; 64 usage, or the integration lane isn't ready.
+# On 1 and 2 the lane is back where it was and nothing was pushed.
 set -euo pipefail
 
 if [ "$#" -ne 3 ]; then
-  sed -n 4p "$0" >&2
+  sed -n 5p "$0" >&2
   exit 64
 fi
 ticket="$1"
 integration="$2"
 message="$3"
-here="$(realpath "$(dirname "$0")")"
+here="$(cd "$(dirname "$0")" && pwd)"
 
-git fetch -q origin "$ticket" "$integration"
-common="$(git rev-parse --path-format=absolute --git-common-dir)"
-mkdir -p "$common/../.worktrees"
-work="$(mktemp -d "$(realpath "$common/..")/.worktrees/merge-XXXXXX")"
-git worktree add -q --detach "$work" "origin/$integration"
-trap 'git -C "$common" worktree remove --force "$work"' EXIT
-cd "$work"
-
-if ! git merge -q --no-ff --no-verify -m "$message" "origin/$ticket"; then
-  echo "Conflict merging $ticket into $integration:" >&2
-  git diff --name-only --diff-filter=U >&2
-  exit 2
+lane="$(git worktree list --porcelain |
+  awk -v ref="branch refs/heads/$integration" '/^worktree /{path=substr($0, 10)} $0==ref{print path}')"
+if [ -z "$lane" ]; then
+  echo "No lane has $integration checked out; run scripts/lane.sh take $integration first." >&2
+  exit 64
+fi
+cd "$lane"
+if ! git diff --quiet HEAD; then
+  echo "$lane has uncommitted changes; commit or discard them first." >&2
+  exit 64
 fi
 
-# Install and typecheck every app the merge reaches; shared changes reach both.
-mapfile -t apps < <("$here/install-for.sh" --print)
-"$here/install-for.sh" "${apps[@]}"
-filters=(--filter "@wave/sync...")
-for app in "${apps[@]}"; do
-  filters+=(--filter "@wave/$app...")
-done
-pnpm -s "${filters[@]}" typecheck
-pnpm -s exec tsc -p scripts/ci
-pnpm -s exec tsc -p scripts/perf
-"$here/check-guards.sh"
+git fetch -q origin "$ticket" 2>/dev/null || true
+git fetch -q origin "$integration" 2>/dev/null || true
+if git rev-parse -q --verify "refs/remotes/origin/$integration" >/dev/null &&
+  ! git merge -q --ff-only "origin/$integration" >/dev/null 2>&1; then
+  echo "$integration in $lane has diverged from origin/$integration." >&2
+  exit 64
+fi
+
+source="refs/heads/$ticket"
+if git rev-parse -q --verify "refs/remotes/origin/$ticket" >/dev/null &&
+  { ! git rev-parse -q --verify "$source" >/dev/null ||
+    git merge-base --is-ancestor "$source" "origin/$ticket"; }; then
+  source="origin/$ticket"
+fi
+git rev-parse -q --verify "$source^{commit}" >/dev/null || {
+  echo "$ticket is neither a local branch nor on origin." >&2
+  exit 64
+}
+
+before="$(git rev-parse HEAD)"
+if ! git merge -q --no-ff --no-verify -m "$message" "$source"; then
+  echo "Conflict merging $ticket into $integration:" >&2
+  git diff --name-only --diff-filter=U >&2
+  git merge --abort
+  exit 2
+fi
+trap '[ "$?" -eq 0 ] || git reset -q --hard "$before"' EXIT
+
+"$here/lane.sh" sync "$lane"
+
+# The packages the merge touched and their dependents, by CI's rule (scripts/ci/affected-packages.sh);
+# a change that can reach every package typechecks them all, with the CI and perf scripts.
+if git diff --name-only --no-renames "$before" HEAD | node "$here/ci/changes.ts" |
+  grep -qx "allPackages=true"; then
+  pnpm -s typecheck
+else
+  pnpm -s --filter "...[$before]" --changed-files-ignore-pattern "**/*.md" run typecheck
+fi
+
 git push -q origin "HEAD:refs/heads/$integration"
 echo "$integration is at $(git rev-parse HEAD)"

@@ -96,8 +96,8 @@ const uniwind = withUniwindConfig(config, {
 });
 
 // The canvas keeps Metro's cache in its own worktree. uniwind's default, the system temp folder, is
-// shared by every worktree, and a worktree whose node_modules are junctions into another's would
-// take that one's cached expo-router context and run its screens.
+// shared by every worktree, and has handed one worktree another's cached expo-router context, so
+// it ran that one's screens.
 if (process.env.WAVE_CANVAS === "1") {
   // The store uniwind extends, from the metro-cache it resolves.
   const fromUniwind = require("node:module").createRequire(require.resolve("uniwind/package.json"));

@@ -185,7 +185,7 @@ const isFile = (file: string) => {
   }
 };
 
-// Suites that need POSIX programs or file modes; on Windows they run in WSL (pre-land.sh) or CI.
+// Suites that need POSIX programs or file modes; on Windows they run in WSL (scripts/gate.sh) or CI.
 const posixOnly = new Set(["scripts/ci/autofix-patch.test.ts", "scripts/perf/adb.test.ts"]);
 const posixOnlySuites = new Set(["apps/updates"]);
 

@@ -4,6 +4,8 @@
 #                                           (made from <base>, default origin/main), print its path
 #   scripts/lane.sh release <lane>          reset a lane (number, name or path) and free it,
 #                                           keeping node_modules
+#   scripts/lane.sh sync <lane>             install in a lane (offline, frozen) only when its
+#                                           lockfile changed since its last install
 #   scripts/lane.sh list                    each lane with its branch and owner, or free
 #   scripts/lane.sh main                    put the main checkout on the newest origin/main
 # WAVE_LANE_ROOT (default C:/w) and WAVE_LANES (default 8) say where the lanes live and how many;
@@ -143,7 +145,8 @@ main_checkout() {
 case "${1:-}" in
   take) [ "$#" -ge 2 ] || die "usage: lane.sh take <branch> [<base>]"; take "$2" "${3:-}" ;;
   release) [ "$#" -eq 2 ] || die "usage: lane.sh release <lane>"; release "$2" ;;
+  sync) [ "$#" -eq 2 ] || die "usage: lane.sh sync <lane>"; install_if_changed "$(lane_named "$2")" --offline ;;
   list) list ;;
   main) main_checkout ;;
-  *) sed -n 3,10p "$0" >&2; exit 64 ;;
+  *) sed -n 3,12p "$0" >&2; exit 64 ;;
 esac
