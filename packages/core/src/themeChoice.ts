@@ -484,6 +484,18 @@ const withPageTopOf = (choice: ThemeChoice, from: ThemeChoice): ThemeChoice => {
   return kept as unknown as ThemeChoice;
 };
 
+/** `choice` with both page-top rows on the Primary colour swatch, each custom swatch keeping its colour. */
+const topOnPrimary = (choice: ThemeChoice): ThemeChoice =>
+  PAGE_TOP_GROUPS.reduce<ThemeChoice>(
+    (kept, group) => ({
+      ...kept,
+      [group]: PAGE_TOP_PRIMARY,
+      [CUSTOM_FIELD[group]]: customSwatchColour(choice, group),
+      [UNSAVED_FIELD[group]]: null,
+    }),
+    choice,
+  );
+
 /**
  * The theme choice from its stored JSON; anything missing or unknown is its
  * default. A former preset (`FORMER_INK_SWATCHES`) reads as its dark tone,
@@ -522,10 +534,11 @@ export const lookThemeRecord = (
   stored: Readonly<Record<string, unknown>>,
   current: ThemeChoice,
 ): Readonly<Record<string, unknown>> => {
-  // A Look saved before the page-top colours (#1866) holds none: this phone's stay as they are.
+  // A Look saved before the page-top colours (#1866) holds none: it was saved when its top was
+  // its primary colour, so it shows that, with this phone's colours kept on the custom swatch.
   const look = PAGE_TOP_GROUPS.some((group) => Object.hasOwn(stored, group))
     ? readThemeChoice(JSON.stringify(stored))
-    : withPageTopOf(readThemeChoice(JSON.stringify(stored)), current);
+    : withPageTopOf(readThemeChoice(JSON.stringify(stored)), topOnPrimary(current));
   const mine = INK_GROUPS.reduce<ThemeChoice>(
     (choice, group) => ({ ...choice, [SAVED_FIELD[group]]: current[SAVED_FIELD[group]] }),
     look,
