@@ -226,7 +226,8 @@ const shareArtist = (a: YtSong, b: YtSong): boolean => {
 
 /**
  * [songs], with official music videos (`MUSIC_VIDEO_TYPE_OMV`) of [videos] first, each with its
- * music video notes set aside and once per artist and title. When `ytSearchAsksVideos` says so,
+ * music video notes set aside and once per artist and title, the most watched of those sharing
+ * them (YouTube's first when none says). When `ytSearchAsksVideos` says so,
  * those the query finds; otherwise the first the query names by its title, standing in for a
  * recording [songs] lack, when it marks no version and no song of that title credits its artist
  * ("skyfall" shows Adele's, whose recording YT Music's Songs don't hold; "rolling in the deep"
@@ -242,7 +243,20 @@ const withVideos = <S extends YtSong>(
   const official = videos
     .filter((video) => video.videoType === "MUSIC_VIDEO_TYPE_OMV")
     .map((video) => ({ ...video, title: videoTitle(video.title) }));
-  const named = official.find((video) => queryNamesTitle(query, video));
+  // A reupload YouTube marks official and credits to the artist can come before the artist's own
+  // video of that title in a signed-in account's answer: the most watched of them stands in.
+  const mostWatched = (video: S): S =>
+    official.reduce(
+      (best, other) =>
+        baseTitle(other) === baseTitle(video) &&
+        shareArtist(other, video) &&
+        (other.views ?? -1) > (best.views ?? -1)
+          ? other
+          : best,
+      video,
+    );
+  const first = official.find((video) => queryNamesTitle(query, video));
+  const named = first === undefined ? undefined : mostWatched(first);
   const candidates = ytSearchAsksVideos(query, songs)
     ? matchesQuery(query, official)
     : named !== undefined &&
@@ -257,7 +271,7 @@ const withVideos = <S extends YtSong>(
       found.has(video) &&
       !shown.some((each) => baseTitle(each) === baseTitle(video) && shareArtist(each, video))
     )
-      shown.push(video);
+      shown.push(mostWatched(video));
   return shown.length === 0 ? songs : [...shown, ...songs];
 };
 
