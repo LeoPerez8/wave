@@ -104,7 +104,11 @@ step() {
 # Where the branch left main, for the gates that count what a change added. On main itself, the
 # commit before, as a push run compares with.
 local_base() {
-  $dry_run || git fetch --quiet --no-tags origin main 2> /dev/null || true
+  if $dry_run; then
+    echo "<where HEAD left origin/main>"
+    return
+  fi
+  git fetch --quiet --no-tags origin main 2> /dev/null || true
   local base
   base="$(git merge-base origin/main HEAD 2> /dev/null || git rev-parse HEAD^)"
   [ "$base" != "$(git rev-parse HEAD)" ] || base="$(git rev-parse HEAD^)"
