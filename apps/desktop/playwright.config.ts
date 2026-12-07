@@ -1,4 +1,9 @@
 import { defineConfig } from "@playwright/test";
+import { shownOnDesktop } from "./scripts/shownRun.ts";
+
+// Nothing an agent runs shows a window or plays a sound (#1927).
+const shown = shownOnDesktop(process.env, process.platform);
+if (shown !== null) throw new Error(`${shown}. WAVE_SHOW_WINDOWS=1 shows them on purpose.`);
 
 // Specs that drag. A drag starts the system's own drag session, which another app's window on
 // the same screen can disturb, so these run one at a time once the rest are done.

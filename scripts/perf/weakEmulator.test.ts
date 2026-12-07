@@ -6,6 +6,8 @@ import {
   affinityMask,
   emulatorArgs,
   hiddenStartCommand,
+  muteCommand,
+  muteStep,
   parseProfile,
 } from "./weakEmulator.ts";
 
@@ -22,9 +24,67 @@ describe("emulatorArgs", () => {
     assert.equal(value("-gpu"), WEAK_PROFILE.gpu);
   });
 
-  // A run keeps a song playing (#1559): the instance needs an audio output to play to.
+  // A run keeps a song playing (#1559): the instance needs an audio output to play to. The
+  // host mutes it in the Windows mixer instead (muteStep).
   it("keeps audio, unlike T3's -no-audio boots", () => {
     assert.ok(!emulatorArgs("wave-marquee", 5560, WEAK_PROFILE).includes("-no-audio"));
+  });
+});
+
+describe("muteCommand", () => {
+  it("runs the mixer mute in a hidden PowerShell that reads no profile", () => {
+    assert.deepEqual(muteCommand("C:\\wave\\scripts\\perf\\mute-emulators.ps1"), [
+      "-NoProfile",
+      "-NonInteractive",
+      "-ExecutionPolicy",
+      "Bypass",
+      "-WindowStyle",
+      "Hidden",
+      "-File",
+      "C:\\wave\\scripts\\perf\\mute-emulators.ps1",
+    ]);
+  });
+});
+
+describe("muteStep", () => {
+  const muted = "muted: qemu-system-x86_64 (4321)\r\n";
+
+  it("stops once this instance's qemu session is muted, and says so", () => {
+    const step = muteStep(4321, 3, 30, { output: muted });
+    assert.equal(step.kind, "muted");
+    assert.match(step.kind === "muted" ? step.log : "", /qemu 4321 muted in the Windows mixer/);
+  });
+
+  it("tries again while qemu has no audio session yet", () => {
+    assert.deepEqual(muteStep(4321, 1, 30, { output: "no emulator audio session found\n" }), {
+      kind: "retry",
+    });
+  });
+
+  // Another session's emulator is muted too, but this one's session isn't there yet.
+  it("tries again when only another emulator's session was muted", () => {
+    const other = "muted: qemu-system-x86_64 (1234)\n";
+    assert.deepEqual(muteStep(4321, 1, 30, { output: other }), { kind: "retry" });
+    assert.deepEqual(muteStep(43210, 1, 30, { output: muted }), { kind: "retry" });
+  });
+
+  it("tries again after the script fails", () => {
+    assert.deepEqual(muteStep(4321, 2, 30, { error: "Add-Type failed" }), { kind: "retry" });
+  });
+
+  it("gives up after the last try, saying what the last one found", () => {
+    const empty = muteStep(4321, 30, 30, { output: "no emulator audio session found" });
+    assert.equal(empty.kind, "gave up");
+    assert.match(
+      empty.kind === "gave up" ? empty.log : "",
+      /qemu 4321 .*not muted after 30 tries.*no emulator audio session found/,
+    );
+    const failed = muteStep(4321, 30, 30, { error: "Add-Type failed" });
+    assert.match(failed.kind === "gave up" ? failed.log : "", /Add-Type failed/);
+  });
+
+  it("still takes a mute on the last try", () => {
+    assert.equal(muteStep(4321, 30, 30, { output: muted }).kind, "muted");
   });
 });
 

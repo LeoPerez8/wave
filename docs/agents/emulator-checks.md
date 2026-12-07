@@ -114,7 +114,8 @@ when a measurement must not include it.
 taps Play and closes the sheet before each scenario's steps, so they run with a song playing. The
 soaks, which play themselves, and the scenarios that launch in their steps are left as they are.
 The run's `runner.playing` records it, and `compare` warns when two runs differ in it. The
-instance needs audio for that: boot it without `-no-audio` (the weak profile below does).
+instance needs audio for that: boot it with `weakEmulator.ts` (below), which keeps the guest's
+audio and mutes the PC's side itself. Boot any other instance with `-no-window -no-audio`.
 
 A read-only instance writes nothing back, so seed it again after each boot. The seed doesn't cover
 artwork (no file has a cover) or lyrics.
@@ -133,7 +134,9 @@ node scripts/perf/weakEmulator.ts --avd wave-marquee --port 5560
 It boots the AVD read-only with no window but with audio, gives the guest `-cores 2`, 4 GB and
 `-gpu swiftshader_indirect` (drawn on the CPU), and pins the emulator's process to 2 of the PC's
 logical CPUs, one per physical core, leaving the first core free (Windows process affinity on its
-`qemu-system` process). `--cores`, `--host-cpus`, `--gpu` and `--memory` change one value for a
+`qemu-system` process). Once booted it mutes that process in the Windows volume mixer
+(`scripts/perf/mute-emulators.ps1`, run hidden), so the guest plays and the PC stays quiet. It
+tries for 2 minutes and exits 1, naming the `emu kill` to run, when the mute didn't take. `--cores`, `--host-cpus`, `--gpu` and `--memory` change one value for a
 calibration. It prints the line to label results with, such as
 `wave-marquee, weak profile: 2 cores on 2 host CPUs, GPU swiftshader_indirect, 4096 MB`.
 

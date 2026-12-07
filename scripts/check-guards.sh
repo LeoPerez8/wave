@@ -9,6 +9,7 @@ cd "$(git rev-parse --show-toplevel)"
 pnpm -s lint --quiet
 node scripts/ci/client-imports.ts
 node --test scripts/ci/client-imports.test.ts >/dev/null
+node scripts/ci/silent-processes.ts
 
 if [ -d apps/mobile/node_modules ]; then
   (
