@@ -3,6 +3,7 @@
   "apps/desktop/src/main/account/account.test.ts": 9,
   "apps/desktop/src/main/account/collaboration.test.ts": 9,
   "apps/desktop/src/main/bridge.test.ts": 44,
+  "apps/desktop/src/main/database.test.ts": 13,
   "apps/desktop/src/main/downloads/decisions.test.ts": 6,
   "apps/desktop/src/main/downloads/downloads.test.ts": 7,
   "apps/desktop/src/main/follows/followedArtists.test.ts": 19,
