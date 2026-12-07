@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Merges a ticket branch into an integration branch inside the lane that has the integration
 # branch checked out, typechecks the packages the merge touched and pushes, so a clean merge
-# needs no agent. Never run two at once on one branch.
+# needs no agent. Merges into one lane wait for each other.
 #   scripts/merge-ticket.sh <ticket-branch> <integration-branch> "<merge message>"
 # The ticket is its local branch, or origin's copy when that one is newer or the only one.
 # Exit codes: 0 pushed; 2 conflict, merge aborted, so an agent merges by hand; 1 install or
@@ -25,6 +25,15 @@ if [ -z "$lane" ]; then
   exit 64
 fi
 cd "$lane"
+# One merge at a time per lane: a second one waits, since a failed first one resets the lane.
+lock="$(git rev-parse --absolute-git-dir)/wave-merge.lock"
+until mkdir "$lock" 2>/dev/null; do
+  [ -n "${waited:-}" ] || echo "Waiting for the merge already running in $lane ($lock)." >&2
+  waited=1
+  sleep 2
+done
+before=""
+trap 'status=$?; [ "$status" -eq 0 ] || [ -z "$before" ] || git reset -q --hard "$before"; rmdir "$lock"' EXIT
 if ! git diff --quiet HEAD; then
   echo "$lane has uncommitted changes; commit or discard them first." >&2
   exit 64
@@ -53,10 +62,10 @@ before="$(git rev-parse HEAD)"
 if ! git merge -q --no-ff --no-verify -m "$message" "$source"; then
   echo "Conflict merging $ticket into $integration:" >&2
   git diff --name-only --diff-filter=U >&2
-  git merge --abort
+  git merge --abort 2>/dev/null || git reset -q --hard "$before"
+  before=""
   exit 2
 fi
-trap '[ "$?" -eq 0 ] || git reset -q --hard "$before"' EXIT
 
 "$here/lane.sh" sync "$lane"
 

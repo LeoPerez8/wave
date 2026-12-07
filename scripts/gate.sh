@@ -345,6 +345,11 @@ windows_gate() {
     die "no lane has $branch checked out; run scripts/lane.sh take $branch first" 64
   [ -f "$lane/scripts/ci/check.sh" ] ||
     die "scripts/ci/check.sh is missing in $lane; it comes with #1904, so nothing ran"
+  # WSL checks origin's copy and Windows the lane's, so both must be the same commit.
+  git -C "$lane" fetch -q origin "$branch" 2>/dev/null || true
+  [ -z "$(git -C "$lane" status --porcelain --untracked-files=no)" ] &&
+    [ "$(git -C "$lane" rev-parse HEAD)" = "$(git -C "$lane" rev-parse -q --verify "origin/$branch")" ] ||
+    die "$lane must be clean and pushed (HEAD = origin/$branch) so both sides check one commit" 64
 
   out="$(mktemp)"
   in_wsl run "$branch" >"$out" || linux=$?

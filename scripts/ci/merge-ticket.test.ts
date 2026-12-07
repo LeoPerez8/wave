@@ -102,6 +102,22 @@ describe("merge-ticket.sh", { concurrency: true }, () => {
     assert.equal(await worktrees(), count);
   });
 
+  it("lands two merges started together, one after the other", async () => {
+    const { main, ticket, merge } = await setup();
+    await ticket("feat/1-a", { "packages/core/a.ts": "export const a = 2;\n" });
+    await ticket("feat/2-b", { "packages/core/b.ts": "export const b = 2;\n" });
+
+    const results = await Promise.all([merge("feat/1-a"), merge("feat/2-b")]);
+    assert.deepEqual(
+      results.map((result) => result.status),
+      [0, 0],
+      results.map((result) => result.stderr).join("\n"),
+    );
+    await git(main, "fetch", "-q", "origin");
+    for (const branch of ["feat/1-a", "feat/2-b"])
+      await git(main, "merge-base", "--is-ancestor", `origin/${branch}`, "origin/feat/9-int");
+  });
+
   it("installs in the lane only when the merge changed the lockfile", async () => {
     const { ticket, merge, pnpmCalls } = await setup();
     await ticket("feat/1-a", { "pnpm-lock.yaml": "lockfileVersion: 2\n" });
