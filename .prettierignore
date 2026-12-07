@@ -9,6 +9,8 @@
 **/out/**
 **/coverage/**
 **/test-results/**
+**/perf-results/**
+**/target/**
 **/playwright-report/**
 **/.cache/**
 **/.turbo/**
