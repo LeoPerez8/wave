@@ -170,12 +170,45 @@ const namesOf = (source) => {
   return known;
 };
 
-export const auditSources = (files, options) => {
-  let built = options.only ? undefined : programs.get(files);
+// The full programs still alive, to find the one an `only` audit's real files come from.
+const fullBuilds = new Set();
+const fullBuildOf = (files) => {
+  let built = programs.get(files);
   if (!built) {
-    built = programOf(files, options.only);
-    if (!options.only) programs.set(files, built);
+    built = programOf(files);
+    built.files = files;
+    programs.set(files, built);
+    fullBuilds.add(new WeakRef(built));
   }
+  return built;
+};
+
+/**
+ * The full program of [files] without the [only] paths: a cached one whose every file is the
+ * same text, else one built (and kept) for the real files alone.
+ */
+const baseBuildOf = (files, only) => {
+  const skip = new Set(only);
+  const real = Object.keys(files).filter((path) => !skip.has(path));
+  for (const ref of fullBuilds) {
+    const built = ref.deref();
+    if (!built) {
+      fullBuilds.delete(ref);
+      continue;
+    }
+    const kept = Object.keys(built.files).filter((path) => !skip.has(path));
+    if (kept.length === real.length && real.every((path) => built.files[path] === files[path]))
+      return built;
+  }
+  return fullBuildOf(Object.fromEntries(real.map((path) => [path, files[path]])));
+};
+
+/** The uses and references a program's audited files make, once per program and seeds. */
+const collect = (built, options) => {
+  const key = JSON.stringify([options.librarySeeds, options.networkSeeds]);
+  built.collected ??= new Map();
+  const kept = built.collected.get(key);
+  if (kept) return kept;
   const { absolute, program, checker, audited } = built;
   const pathOf = (node) => namesOf(node.getSourceFile()).path;
   const moduleOf = (node) => namesOf(node.getSourceFile()).module;
@@ -196,9 +229,6 @@ export const auditSources = (files, options) => {
       };
       collect(source);
     }
-  const missingSeeds = [...options.librarySeeds, ...options.networkSeeds].filter(
-    (seed) => !declared.has(seed),
-  );
   const libSeeds = new Set(options.librarySeeds);
   const libSeedNames = new Set(options.librarySeeds.map((key) => key.split("#")[1]));
   const netSeeds = new Set(options.networkSeeds);
@@ -348,6 +378,28 @@ export const auditSources = (files, options) => {
     ts.forEachChild(node, visit);
   };
   for (const source of program.getSourceFiles()) if (audited.has(source.fileName)) visit(source);
+  const result = { edges, library, asks, declared };
+  built.collected.set(key, result);
+  return result;
+};
+
+export const auditSources = (files, options) => {
+  let edges, library, asks, declared;
+  if (options.only) {
+    // The planted files are visited on their own; the real files' references and asks come from
+    // the full program, so a planted file that reaches the network through a real hook is caught.
+    const planted = collect(programOf(files, options.only), options);
+    const base = collect(baseBuildOf(files, options.only), options);
+    const onlyPaths = new Set(options.only);
+    const real = (owner) => !onlyPaths.has(owner.split("#")[0]);
+    edges = new Map([...[...base.edges].filter(([owner]) => real(owner)), ...planted.edges]);
+    asks = new Map([...[...base.asks].filter(([owner]) => real(owner)), ...planted.asks]);
+    library = planted.library;
+    declared = new Set([...base.declared, ...planted.declared]);
+  } else ({ edges, library, asks, declared } = collect(fullBuildOf(files), options));
+  const missingSeeds = [...options.librarySeeds, ...options.networkSeeds].filter(
+    (seed) => !declared.has(seed),
+  );
   const network = [];
   const boundaries = new Set();
   const visited = new Set();

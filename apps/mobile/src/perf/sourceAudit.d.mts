@@ -6,8 +6,11 @@ export interface AuditOptions {
   readonly boundaries?: readonly string[];
   /**
    * Audit only these paths (and type them against what they import), not every file: a test
-   * that plants a file checks what that file adds without auditing the whole app again.
-   * `missingSeeds` then covers only the files the planted ones reach.
+   * that plants a file checks what that file adds without auditing the whole app again. The
+   * other files' references and asks come from the full audit of the same sources (kept from an
+   * earlier audit whose other files are the same texts, else made once), so a planted file that
+   * reaches the network through an existing hook is still caught. `library` then lists only the
+   * planted files' uses.
    */
   readonly only?: readonly string[];
 }
