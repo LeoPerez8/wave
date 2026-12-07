@@ -32,7 +32,7 @@ const jdkTool = (name: string) =>
   javaHome === undefined || javaHome === "" ? name : join(javaHome, "bin", name);
 
 const run = (file: string, args: readonly string[], options: SpawnSyncOptions = {}) => {
-  const done = spawnSync(file, args, { stdio: "inherit", ...options });
+  const done = spawnSync(file, args, { stdio: "inherit", ...options, windowsHide: true });
   if (done.status !== 0) {
     console.error(`${file} failed`);
     process.exit(done.status ?? 1);

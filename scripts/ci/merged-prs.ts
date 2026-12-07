@@ -63,7 +63,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         execFileSync(
           "gh",
           ["api", `repos/${repo}/pulls/${number}/files`, "--paginate", "--jq", ".[].filename"],
-          { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] },
+          { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"], windowsHide: true },
         ),
       );
     for (const pr of completeFiles(found, listFiles)) console.log(JSON.stringify(pr));

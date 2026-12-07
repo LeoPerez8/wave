@@ -385,6 +385,7 @@ test("a second launch shows and focuses the running window, then quits", async (
   const second = spawn(electronPath, [appFolder, "--lang=en-US"], {
     env: { ...process.env, WAVE_DATA_DIR: dataFolder },
     stdio: "ignore",
+    windowsHide: true,
   });
   const exitCode = await new Promise<number | null>((resolve) => second.once("exit", resolve));
   expect(exitCode).toBe(0);

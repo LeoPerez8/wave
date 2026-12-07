@@ -65,6 +65,7 @@ describe("release-notes.ts", () => {
     const { status, stdout } = spawnSync(process.execPath, [script, "desktop", section()], {
       input: "",
       encoding: "utf8",
+      windowsHide: true,
     });
     assert.equal(status, 0);
     assert.equal(stdout, releaseBody("", "desktop", DESKTOP));
@@ -76,6 +77,7 @@ describe("release-notes.ts", () => {
       spawnSync(process.execPath, [script, "desktop", file, "--unchanged"], {
         input,
         encoding: "utf8",
+        windowsHide: true,
       }).status;
     assert.equal(run(releaseBody("", "desktop", DESKTOP)), 0);
     assert.equal(run(releaseBody("", "android", PHONE)), 1);

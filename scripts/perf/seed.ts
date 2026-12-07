@@ -120,7 +120,7 @@ let facts = (song: SeedSong) => ({
 });
 
 if (values.local === undefined) {
-  const devices = execFileSync("adb", ["devices"], { encoding: "utf8" })
+  const devices = execFileSync("adb", ["devices"], { encoding: "utf8", windowsHide: true })
     .split(/\r?\n/)
     .slice(1)
     .filter((line) => line.endsWith("\tdevice"));
@@ -136,7 +136,7 @@ if (values.local === undefined) {
   // adbd restarts as root; wait until the shell answers as root.
   for (let tries = 0; shell("id -u").trim() !== "0"; tries += 1) {
     if (tries > 20) throw new Error("adb root didn't take");
-    execFileSync("adb", [...serialArgs, "wait-for-device"]);
+    execFileSync("adb", [...serialArgs, "wait-for-device"], { windowsHide: true });
   }
   shell(`am force-stop ${PACKAGE}`);
 

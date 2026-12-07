@@ -9,7 +9,11 @@ import { changes, previousAppRelease, reachesUsers, releaseChanges } from "./cha
 
 const script = fileURLToPath(new URL("./changes.ts", import.meta.url));
 const run = (args: string[], stdin: string) =>
-  execFileSync(process.execPath, [script, ...args], { input: stdin, encoding: "utf8" });
+  execFileSync(process.execPath, [script, ...args], {
+    input: stdin,
+    encoding: "utf8",
+    windowsHide: true,
+  });
 
 describe("changes", () => {
   it("runs canvas checks for phone inputs and skips desktop-only, Worker-only and docs changes", () => {
@@ -443,7 +447,7 @@ describe("changes.sh on a promotion's run", () => {
     if (repo !== undefined) return repo;
     const dir = mkdtempSync(join(tmpdir(), "wave-changes-"));
     const git = (...args: string[]) =>
-      execFileSync("git", ["-C", dir, ...args], { encoding: "utf8" });
+      execFileSync("git", ["-C", dir, ...args], { encoding: "utf8", windowsHide: true });
     git("init", "-q");
     writeFileSync(join(dir, "README.md"), "Wave\n");
     git("add", "README.md");
@@ -472,6 +476,7 @@ describe("changes.sh on a promotion's run", () => {
         PR_NUMBER: "",
         PROMOTED_APP: app,
       },
+      windowsHide: true,
     });
     return { ...result, output: readFileSync(output, "utf8") };
   };
@@ -514,7 +519,10 @@ describe("changes.sh on main", () => {
   const gitIn =
     (dir: string) =>
     (...args: string[]) =>
-      execFileSync("git", ["-C", dir, "-c", "core.autocrlf=false", ...args], { encoding: "utf8" });
+      execFileSync("git", ["-C", dir, "-c", "core.autocrlf=false", ...args], {
+        encoding: "utf8",
+        windowsHide: true,
+      });
   const committer = (git: (...args: string[]) => string) => (message: string) => {
     git("add", "-A");
     git("-c", "user.name=ci", "-c", "user.email=ci@localhost", "commit", "-q", "-m", message);
@@ -540,7 +548,9 @@ describe("changes.sh on main", () => {
   };
   const pushed = (changes: ((dir: string, git: (...args: string[]) => string) => void)[]) => {
     const dir = mkdtempSync(join(tmpdir(), "wave-changes-"));
-    execFileSync("git", ["-c", "core.autocrlf=false", "clone", "-q", released(), dir]);
+    execFileSync("git", ["-c", "core.autocrlf=false", "clone", "-q", released(), dir], {
+      windowsHide: true,
+    });
     const git = gitIn(dir);
     const commit = committer(git);
     changes.forEach((change, index) => {
@@ -568,6 +578,7 @@ describe("changes.sh on main", () => {
         PR_NUMBER: "",
         PROMOTED_APP: "",
       },
+      windowsHide: true,
     });
     assert.equal(result.status, 0, result.stderr);
     return readFileSync(output, "utf8");

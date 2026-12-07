@@ -33,6 +33,7 @@ describe("the build-label command", () => {
       {
         env: { GITHUB_REF_NAME: "main", HEAD_SHA: sha },
         encoding: "utf8",
+        windowsHide: true,
       },
     );
     assert.equal(out, "EXPO_PUBLIC_WAVE_BUILD_LABEL=main @ 90970e3\n");

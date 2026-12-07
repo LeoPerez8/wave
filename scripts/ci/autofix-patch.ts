@@ -35,6 +35,7 @@ export function applyAutofixPatch({ patch, repo, format }: AutofixPatch): Verdic
       encoding: "utf8",
       env: { ...process.env, ...env },
       stdio: ["ignore", "pipe", "pipe"],
+      windowsHide: true,
     });
   const refuse = (reason: string): Verdict => ({ ok: false, reason });
 
@@ -111,6 +112,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         encoding: "utf8",
         input: text,
         stdio: ["pipe", "pipe", "pipe"],
+        windowsHide: true,
       }),
   });
   if (!verdict.ok) {

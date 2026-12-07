@@ -39,13 +39,13 @@ const result = spawnSync(
     "--json-out",
     reportPath,
   ],
-  { stdio: "inherit" },
+  { stdio: "inherit", windowsHide: true },
 );
 if (result.error) console.error(result.error.message);
 const validation = spawnSync(
   process.execPath,
   [fileURLToPath(new URL("./react-doctor-report.mjs", import.meta.url)), reportPath, mode],
-  { stdio: "inherit" },
+  { stdio: "inherit", windowsHide: true },
 );
 if (validation.error) console.error(validation.error.message);
 process.exitCode = (result.status ?? 1) || (validation.status ?? 1);

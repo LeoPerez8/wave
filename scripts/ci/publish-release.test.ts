@@ -77,6 +77,7 @@ ${keepBody(dir)}`,
         RELEASE_NOTES_SETTLE: "0",
         ...extra,
       },
+      windowsHide: true,
     },
   );
   return {
@@ -325,6 +326,7 @@ fi`,
         RELEASE_NOTES_SETTLE: "0",
         ...(notes ? { RELEASE_NOTES_FILE: join(dir, "notes.md") } : {}),
       },
+      windowsHide: true,
     },
   );
   return {

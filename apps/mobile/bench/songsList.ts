@@ -49,7 +49,7 @@ if (typeof gc === "undefined") {
       fileURLToPath(import.meta.url),
       ...process.argv.slice(2),
     ],
-    { stdio: "inherit" },
+    { stdio: "inherit", windowsHide: true },
   );
   process.exit(result.status ?? 1);
 }

@@ -17,7 +17,7 @@ const appPackage = (version: string, extra = {}) =>
   `${JSON.stringify({ name: "@wave/mobile", version, dependencies: { expo: "58.0.7" }, ...extra }, null, 2)}\n`;
 
 const spawn = (args: string[]) =>
-  spawnSync(process.execPath, [script, ...args], { encoding: "utf8" });
+  spawnSync(process.execPath, [script, ...args], { encoding: "utf8", windowsHide: true });
 const run = (args: string[]) => spawn(args).stdout;
 
 describe("nextVersion", () => {

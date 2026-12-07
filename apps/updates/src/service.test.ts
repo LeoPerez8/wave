@@ -1133,6 +1133,7 @@ esac
             WAVE_UPDATE_CHANNEL: "ti",
             ...env,
           },
+          windowsHide: true,
         },
       );
       return { status, output: stdout, calls: readFileSync(log, "utf8") };
@@ -1426,6 +1427,7 @@ describe("publish-apk.ts", () => {
           WAVE_APK_PATH: apkPath,
           ...env,
         },
+        windowsHide: true,
       },
     );
     return { status, output: stdout, calls: readFileSync(log, "utf8"), uploaded };

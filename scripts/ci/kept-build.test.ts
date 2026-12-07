@@ -14,6 +14,7 @@ const SOURCE = "a".repeat(40);
 const keptBuild = (...args: string[]) => {
   const { status, stdout, stderr } = spawnSync(process.execPath, [script, ...args], {
     encoding: "utf8",
+    windowsHide: true,
   });
   return { status, stdout, stderr };
 };

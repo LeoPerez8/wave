@@ -25,7 +25,7 @@ const buildTools =
     .toSorted((a, b) => a.localeCompare(b, undefined, { numeric: true }))
     .map((version) => join(androidHome, "build-tools", version))
     .findLast((dir) => existsSync(join(dir, "apksigner")));
-const hasKeytool = spawnSync("keytool", ["-help"]).status === 0;
+const hasKeytool = spawnSync("keytool", ["-help"], { windowsHide: true }).status === 0;
 const skip = !buildTools || !hasKeytool ? "needs Android build tools and keytool" : false;
 
 const script = fileURLToPath(new URL("./sign-apk.sh", import.meta.url));
@@ -40,44 +40,45 @@ after(() => rmSync(root, { recursive: true, force: true }));
 const scratch = () => mkdtempSync(join(root, "test-"));
 
 const apksigner = (...args: string[]) =>
-  execFileSync(join(buildTools || "", "apksigner"), args, { encoding: "utf8" });
+  execFileSync(join(buildTools || "", "apksigner"), args, { encoding: "utf8", windowsHide: true });
 
 /** A throwaway PKCS12 key in `dir`, with its certificate's SHA-256. */
 const key = (dir: string, name: string, password: string) => {
   const keystore = join(dir, `${name}.p12`);
-  execFileSync("keytool", [
-    "-genkeypair",
-    "-keystore",
-    keystore,
-    "-storetype",
-    "PKCS12",
-    "-storepass",
-    password,
-    "-keypass",
-    password,
-    "-alias",
-    name,
-    "-keyalg",
-    "RSA",
-    "-keysize",
-    "2048",
-    "-validity",
-    "2",
-    "-dname",
-    `CN=${name}`,
-  ]);
-  const certificate = execFileSync("keytool", [
-    "-exportcert",
-    "-rfc",
-    "-keystore",
-    keystore,
-    "-storepass",
-    password,
-    "-alias",
-    name,
-  ]);
+  execFileSync(
+    "keytool",
+    [
+      "-genkeypair",
+      "-keystore",
+      keystore,
+      "-storetype",
+      "PKCS12",
+      "-storepass",
+      password,
+      "-keypass",
+      password,
+      "-alias",
+      name,
+      "-keyalg",
+      "RSA",
+      "-keysize",
+      "2048",
+      "-validity",
+      "2",
+      "-dname",
+      `CN=${name}`,
+    ],
+    { windowsHide: true },
+  );
+  const certificate = execFileSync(
+    "keytool",
+    ["-exportcert", "-rfc", "-keystore", keystore, "-storepass", password, "-alias", name],
+    { windowsHide: true },
+  );
   const der = Buffer.from(certificate.toString().replace(/-----[^-]+-----|\s/g, ""), "base64");
-  const sha256 = execFileSync("sha256sum", { input: der, encoding: "utf8" }).split(" ")[0] ?? "";
+  const sha256 =
+    execFileSync("sha256sum", { input: der, encoding: "utf8", windowsHide: true }).split(" ")[0] ??
+    "";
   return { keystore, alias: name, password, sha256 };
 };
 type Key = ReturnType<typeof key>;
@@ -116,6 +117,7 @@ const unsignedApk = (dir: string) => {
   copyFileSync(manifest, join(contents, "AndroidManifest.xml"));
   execFileSync("sh", ["-c", "printf dex > classes.dex && zip -q -X ../unsigned.apk *"], {
     cwd: contents,
+    windowsHide: true,
   });
   return join(dir, "unsigned.apk");
 };
@@ -152,7 +154,11 @@ const sign = (
     ...secrets,
   };
   for (const name of Object.keys(env)) if (env[name] === undefined) delete env[name];
-  const run = spawnSync("bash", [script, input, output], { env, encoding: "utf8" });
+  const run = spawnSync("bash", [script, input, output], {
+    env,
+    encoding: "utf8",
+    windowsHide: true,
+  });
   return { ...run, output, keysLeft: readdirSync(keys) };
 };
 
@@ -286,12 +292,24 @@ describe("unsigned-apk.sh", { skip }, () => {
     const run = spawnSync("bash", [unsign, built, output], {
       env: { ...process.env, ANDROID_HOME: androidHome },
       encoding: "utf8",
+      windowsHide: true,
     });
     assert.equal(run.status, 0, run.stderr);
-    assert.notEqual(spawnSync(join(buildTools || "", "apksigner"), ["verify", output]).status, 0);
-    const entries = execFileSync("unzip", ["-Z1", output], { encoding: "utf8" }).split("\n");
+    assert.notEqual(
+      spawnSync(join(buildTools || "", "apksigner"), ["verify", output], { windowsHide: true })
+        .status,
+      0,
+    );
+    const entries = execFileSync("unzip", ["-Z1", output], {
+      encoding: "utf8",
+      windowsHide: true,
+    }).split("\n");
     assert.deepEqual(entries.filter(Boolean).toSorted(), ["AndroidManifest.xml", "classes.dex"]);
     const zipalign = join(buildTools || "", "zipalign");
-    assert.equal(spawnSync(zipalign, ["-c", "-P", "16", "4", output]).status, 0, "stays aligned");
+    assert.equal(
+      spawnSync(zipalign, ["-c", "-P", "16", "4", output], { windowsHide: true }).status,
+      0,
+      "stays aligned",
+    );
   });
 });

@@ -67,9 +67,12 @@ const jvmPid = async (): Promise<number | undefined> => {
             "-Command",
             `(Get-CimInstance Win32_Process -Filter "ParentProcessId=${main} AND Name='java.exe'").ProcessId`,
           ],
-          { encoding: "utf8" },
+          { encoding: "utf8", windowsHide: true },
         )
-      : execFileSync("ps", ["-o", "pid=,comm=", "--ppid", String(main)], { encoding: "utf8" })
+      : execFileSync("ps", ["-o", "pid=,comm=", "--ppid", String(main)], {
+          encoding: "utf8",
+          windowsHide: true,
+        })
           .split("\n")
           .filter((line) => line.trim().endsWith("java"))
           .join("\n");
@@ -85,7 +88,7 @@ const residentMb = (pid: number): number => {
           execFileSync(
             "powershell.exe",
             ["-NoProfile", "-Command", `(Get-Process -Id ${pid}).WorkingSet64`],
-            { encoding: "utf8" },
+            { encoding: "utf8", windowsHide: true },
           ),
         )
       : Number(/VmRSS:\s+(\d+) kB/.exec(readFileSync(`/proc/${pid}/status`, "utf8"))?.[1]) * 1024;

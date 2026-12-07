@@ -269,10 +269,17 @@ describe("the desktop's patch notes", () => {
     const args = [script, join(dir, "commits.txt"), join(dir, "bugs.txt")];
     const input = `${JSON.stringify(desktop)}\n`;
     assert.equal(
-      execFileSync(process.execPath, [...args, "desktop"], { input, encoding: "utf8" }),
+      execFileSync(process.execPath, [...args, "desktop"], {
+        input,
+        encoding: "utf8",
+        windowsHide: true,
+      }),
       "## New\n\n- [PR 63](https://github.com/LeoPerez8/wave/pull/63)\n",
     );
-    assert.equal(execFileSync(process.execPath, args, { input, encoding: "utf8" }), "");
+    assert.equal(
+      execFileSync(process.execPath, args, { input, encoding: "utf8", windowsHide: true }),
+      "",
+    );
   });
 });
 
@@ -285,7 +292,7 @@ describe("patch-notes.ts as a command", () => {
     const result = spawnSync(
       process.execPath,
       [script, join(dir, "commits.txt"), join(dir, "bugs.txt")],
-      { input: JSON.stringify({ ...pr(90), files: [42] }), encoding: "utf8" },
+      { input: JSON.stringify({ ...pr(90), files: [42] }), encoding: "utf8", windowsHide: true },
     );
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /Invalid merged PR on line 1.*files.*string/i);
@@ -303,6 +310,7 @@ describe("patch-notes.ts as a command", () => {
       execFileSync(process.execPath, [script, join(dir, "commits.txt"), join(dir, "bugs.txt")], {
         input: `${prs}\n`,
         encoding: "utf8",
+        windowsHide: true,
       }),
       "## New\n\n- [PR 91](https://github.com/LeoPerez8/wave/pull/91)\n\n## Fixes\n\n- [PR 90](https://github.com/LeoPerez8/wave/pull/90)\n",
     );
@@ -318,7 +326,7 @@ describe("patch-notes.sh for the desktop", () => {
   const notes = (desktopSince: string) => {
     const dir = mkdtempSync(join(tmpdir(), "wave-patch-notes-"));
     const git = (...args: string[]) =>
-      execFileSync("git", ["-C", dir, ...args], { encoding: "utf8" });
+      execFileSync("git", ["-C", dir, ...args], { encoding: "utf8", windowsHide: true });
     git("init", "-q");
     for (const name of ["one", "two"]) {
       writeFileSync(join(dir, `${name}.txt`), `${name}\n`);
@@ -327,7 +335,7 @@ describe("patch-notes.sh for the desktop", () => {
       if (name === "one") git("tag", "v1.0.0-ti");
     }
     const bin = join(dir, "bin");
-    execFileSync("mkdir", ["-p", bin]);
+    execFileSync("mkdir", ["-p", bin], { windowsHide: true });
     writeFileSync(join(bin, "gh"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
     const [localized, release] = [join(dir, "desktop.json"), join(dir, "desktop.md")];
     const result = spawnSync("bash", [shell], {
@@ -342,6 +350,7 @@ describe("patch-notes.sh for the desktop", () => {
         DESKTOP_RELEASE_NOTES_FILE: release,
         DESKTOP_NOTES_SINCE: desktopSince,
       },
+      windowsHide: true,
     });
     const read = (path: string) => {
       try {

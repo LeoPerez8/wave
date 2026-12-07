@@ -20,7 +20,7 @@ const built = spawnSync(
     "wave-audio-node",
     ...(withMedia ? ["-p", "wave-media-node"] : []),
   ],
-  { cwd: native, stdio: "inherit" },
+  { cwd: native, stdio: "inherit", windowsHide: true },
 );
 if (built.status !== 0) process.exit(built.status ?? 1);
 

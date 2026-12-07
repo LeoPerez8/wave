@@ -94,6 +94,7 @@ it("preserves the pass placeholder when stamping an unpacked APK for a different
   const script = fileURLToPath(new URL("./update-config.ts", import.meta.url));
   execFileSync(process.execPath, [script, "stamp-apk", dir], {
     env: { ...process.env, WAVE_UPDATE_CHANNEL: "main", WAVE_RUNTIME_VERSION: "apk-v1-abc" },
+    windowsHide: true,
   });
   const metadata = manifestMetaData(
     readFileSync(manifestPath),

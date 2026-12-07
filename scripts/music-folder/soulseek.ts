@@ -53,7 +53,7 @@ const versionOrder = (a: string, b: string): number => {
 export const findToolchain = (env: NodeJS.ProcessEnv = process.env): Toolchain | string => {
   const exe = process.platform === "win32" ? "java.exe" : "java";
   const java = env.JAVA_HOME ? join(env.JAVA_HOME, "bin", exe) : "java";
-  const javaVersion = spawnSync(java, ["-version"], { encoding: "utf8" });
+  const javaVersion = spawnSync(java, ["-version"], { encoding: "utf8", windowsHide: true });
   if (javaVersion.status !== 0)
     return `no Java at ${java}: set JAVA_HOME to a JDK 17 or newer (C:\\tools\\jdk-17.0.20.1+1 on the PC)`;
   const cache = join(
@@ -124,7 +124,7 @@ export const buildBridge = (toolchain: Toolchain): string => {
         out,
         ...sources,
       ],
-      { encoding: "utf8" },
+      { encoding: "utf8", windowsHide: true },
     );
     if (compiled.status !== 0)
       throw new Error(`the Soulseek bridge didn't compile:\n${compiled.stderr}${compiled.stdout}`);
@@ -176,7 +176,7 @@ export const connectSoulseek = async (options: {
   const child: ChildProcessWithoutNullStreams = spawn(
     toolchain.java,
     ["-cp", classpath, "wave.pc.PcSoulseekKt"],
-    { env, stdio: "pipe" },
+    { env, stdio: "pipe", windowsHide: true },
   );
   const deadlines = options.deadlines ?? DEADLINES;
   const waiting = new Map<string, (answer: Answer) => void>();

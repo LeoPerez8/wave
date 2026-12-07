@@ -94,7 +94,7 @@ export function budgetWarnings(total: Usage): string[] {
 }
 
 const gh = (args: string[]) =>
-  execFileSync("gh", ["api", ...args], { encoding: "utf8", timeout: 60000 });
+  execFileSync("gh", ["api", ...args], { encoding: "utf8", timeout: 60000, windowsHide: true });
 
 const list = (repository: string): CacheEntry[] =>
   gh(["--paginate", `repos/${repository}/actions/caches?per_page=100`, "--jq", ".actions_caches[]"])

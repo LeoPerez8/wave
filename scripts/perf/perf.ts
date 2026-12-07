@@ -143,6 +143,7 @@ const gitCommit = (): string | null => {
     return execFileSync("git", ["rev-parse", "--short", "HEAD"], {
       cwd: root,
       encoding: "utf8",
+      windowsHide: true,
     }).trim();
   } catch {
     return null;
@@ -388,7 +389,7 @@ const profileCommands: Record<string, () => Promise<void>> = {
     const since = execFileSync(
       "git",
       ["log", "--oneline", `${meta.commit}..HEAD`, "--", ...NATIVE_PATHS],
-      { cwd: root, encoding: "utf8" },
+      { cwd: root, encoding: "utf8", windowsHide: true },
     ).trim();
     if (since === "") console.log("No native change since: the profiles are current.");
     else
