@@ -1,47 +1,17 @@
 // gate.sh: runs CI's Linux jobs in a WSL clone and the Windows jobs in the branch's lane. Runs it
 // against a temporary repository with its own origin, a `wsl.exe` that runs its command here with
 // a temporary home, a `check.sh` stub whose jobs come from the tree's jobs.txt, and a `pnpm` that
-// records its calls instead of installing.
+// records its calls instead of installing. The tests run side by side, each on its own copy.
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
-import {
-  chmodSync,
-  cpSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { after, describe, it } from "node:test";
+import { spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { exec, fixture, git, gitEnv, pathSeparator, slash } from "./test-repo.ts";
 
-const gateScript = fileURLToPath(new URL("../gate.sh", import.meta.url)).replaceAll("\\", "/");
-const slash = (path: string) => path.replaceAll("\\", "/");
+const gateScript = slash(fileURLToPath(new URL("../gate.sh", import.meta.url)));
 const hasFlock = spawnSync("flock", ["-V"], { windowsHide: true }).status === 0;
 const nodeMajor = process.versions.node.split(".")[0];
-
-const gitEnv = {
-  GIT_AUTHOR_NAME: "t",
-  GIT_AUTHOR_EMAIL: "t@t",
-  GIT_COMMITTER_NAME: "t",
-  GIT_COMMITTER_EMAIL: "t@t",
-};
-
-const git = (cwd: string, ...args: string[]) => {
-  const result = spawnSync("git", ["-c", "core.hooksPath=", ...args], {
-    cwd,
-    encoding: "utf8",
-    windowsHide: true,
-    env: { ...process.env, ...gitEnv },
-  });
-  assert.equal(result.status, 0, result.stderr);
-  return result.stdout.trim();
-};
 
 const script = (path: string, text: string) => {
   writeFileSync(path, text);
@@ -82,43 +52,22 @@ done < <(tr -d "\\r" < jobs.txt)
 exit "$status"
 `;
 
-// Every test starts from a copy of one repository, WSL home and stubs made once, at the same path,
-// so the paths git keeps stay right and no test pays for its own init, clones and push.
-const base = slash(realpathSync.native(mkdtempSync(join(tmpdir(), "wave-gate-"))));
-const dir = `${base}/repo`;
-const snapshot = `${base}/snapshot`;
-const origin = `${dir}/origin.git`;
-const main = `${dir}/main`;
-const home = `${dir}/home`;
-const bin = `${dir}/bin`;
-const tools = `${home}/.wave-gate/node/bin`;
-const files = {
-  wsl: `${dir}/wsl-calls`,
-  pnpm: `${dir}/pnpm-calls`,
-  checks: `${dir}/check-calls`,
-  lock: `${dir}/lock-events`,
-  sudo: `${dir}/sudo-calls`,
-};
-const env = {
-  ...process.env,
-  ...gitEnv,
-  PATH: `${bin}${process.platform === "win32" ? ";" : ":"}${process.env.PATH}`,
-  WAVE_TEST_CHECKS: files.checks,
-  WAVE_TEST_LOCK: files.lock,
-  // Inside WSL the gate names logs by their wsl.localhost path; here they are plain files.
-  WSL_DISTRO_NAME: "",
-};
-after(() => rmSync(base, { recursive: true, force: true }));
+const logs = ["wsl", "pnpm", "checks", "lock", "sudo"] as const;
 
-const build = () => {
+/** The origin, a checkout cloned from it, a WSL home with the gate's clone and tools, and stubs. */
+const fresh = fixture("wave-gate-", async (dir) => {
+  const main = `${dir}/main`;
+  const home = `${dir}/home`;
+  const bin = `${dir}/bin`;
+  const tools = `${home}/.wave-gate/node/bin`;
   mkdirSync(bin, { recursive: true });
   mkdirSync(tools, { recursive: true });
-  for (const file of Object.values(files)) writeFileSync(file, "");
+  for (const log of logs) writeFileSync(`${dir}/${log}-calls`, "");
 
   script(
     `${bin}/wsl.exe`,
     `#!/bin/sh
-echo "MSYS_NO_PATHCONV=$MSYS_NO_PATHCONV $*" >> "${files.wsl}"
+echo "MSYS_NO_PATHCONV=$MSYS_NO_PATHCONV $*" >> "${dir}/wsl-calls"
 while [ "$1" != "--exec" ]; do shift; done
 shift
 unset MSYS_NO_PATHCONV
@@ -130,7 +79,7 @@ HOME="$(cygpath -u "${home}" 2>/dev/null || echo "${home}")" WAVE_TEST_OS=linux 
     `${tools}/pnpm`,
     `#!/bin/sh
 [ "$1" = --version ] && { echo 10.28.0; exit 0; }
-echo "$(basename "$PWD") $*" >> "${files.pnpm}"
+echo "$(basename "$PWD") $*" >> "${dir}/pnpm-calls"
 case "$*" in *install-deps*) echo 'sudo -- sh -c "apt-get update&& apt-get install -y --no-install-recommends libnss3 libgbm1"' ;; esac
 exit 0
 `,
@@ -139,12 +88,12 @@ exit 0
   mkdirSync(`${home}/.wave-gate/jdk/bin`, { recursive: true });
   script(`${home}/.wave-gate/jdk/bin/java`, "#!/bin/sh\nexit 0\n");
   script(`${bin}/rustup`, "#!/bin/sh\nexit 0\n");
-  script(`${bin}/sudo`, `#!/bin/sh\necho "$*" >> "${files.sudo}"\n[ -n "$WAVE_TEST_SUDO" ]\n`);
+  script(`${bin}/sudo`, `#!/bin/sh\necho "$*" >> "${dir}/sudo-calls"\n[ -n "$WAVE_TEST_SUDO" ]\n`);
   script(`${bin}/dpkg-query`, "#!/bin/sh\nexit 1\n");
   script(`${bin}/apt-cache`, "#!/bin/sh\nexit 0\n");
 
-  git(dir, "init", "-q", "--bare", "-b", "main", origin);
-  git(dir, "clone", "-q", origin, main);
+  await git(dir, "init", "-q", "--template=", "--bare", "-b", "main", `${dir}/origin.git`);
+  await git(dir, "clone", "-q", "--template=", `${dir}/origin.git`, main);
   mkdirSync(`${main}/scripts/ci`, { recursive: true });
   writeFileSync(`${main}/.node-version`, `${nodeMajor}\n`);
   writeFileSync(`${main}/package.json`, '{ "packageManager": "pnpm@10.28.0" }\n');
@@ -153,246 +102,237 @@ exit 0
   writeFileSync(`${main}/a.txt`, "a\n");
   writeFileSync(`${main}/jobs.txt`, "static linux pass\n");
   writeFileSync(`${main}/scripts/ci/check.sh`, checkStub);
-  git(main, "add", ".");
-  git(main, "commit", "-q", "-m", "first");
-  git(main, "push", "-q", "origin", "main");
-  git(dir, "clone", "-q", origin, `${home}/wave-gate`);
-  cpSync(dir, snapshot, { recursive: true });
-};
+  await git(main, "add", ".");
+  await git(main, "commit", "-q", "-m", "first");
+  await git(main, "push", "-q", "origin", "main");
+  await git(dir, "clone", "-q", "--template=", `${dir}/origin.git`, `${home}/wave-gate`);
+});
 
-/** Commits the files on origin's main, leaving the checkout where it was. */
-const onMain = (edits: Record<string, string>) => {
-  const branch = git(main, "branch", "--show-current");
-  git(main, "switch", "-q", "--detach", "origin/main");
-  for (const [path, text] of Object.entries(edits)) writeFileSync(`${main}/${path}`, text);
-  git(main, "commit", "-q", "-am", "main moves on");
-  git(main, "push", "-q", "origin", "HEAD:main");
-  git(main, "fetch", "-q", "origin");
-  if (branch) git(main, "switch", "-q", branch);
-};
-/** Makes and pushes a branch off origin/main with the files, and leaves it checked out. */
-const branch = (name: string, edits: Record<string, string>) => {
-  git(main, "switch", "-q", "-c", name, "origin/main");
-  for (const [path, text] of Object.entries(edits)) writeFileSync(`${main}/${path}`, text);
-  git(main, "add", ".");
-  git(main, "commit", "-q", "-m", name);
-  git(main, "push", "-q", "origin", name);
-};
-const gate = (...args: string[]) => {
-  const result = spawnSync("bash", [gateScript, ...args], {
-    cwd: main,
-    encoding: "utf8",
-    windowsHide: true,
-    env,
-  });
-  return { status: result.status, stdout: result.stdout, stderr: result.stderr };
-};
-const gateAsync = (...args: string[]) =>
-  new Promise<number | null>((resolve) => {
-    const child = spawn("bash", [gateScript, ...args], {
-      cwd: main,
-      windowsHide: true,
-      env,
-      stdio: "ignore",
-    });
-    child.on("exit", (code) => resolve(code));
-  });
-const lines = (file: keyof typeof files) =>
-  readFileSync(files[file], "utf8").split("\n").filter(Boolean);
-
-/** A checkout cloned from its own origin, a WSL home with the gate's clone and tools, and stubs. */
-const setup = ({ withCheck = true, cloned = true } = {}) => {
-  if (existsSync(snapshot)) {
-    rmSync(dir, { recursive: true, force: true });
-    cpSync(snapshot, dir, { recursive: true });
-  } else build();
+const setup = async ({ withCheck = true, cloned = true } = {}) => {
+  const dir = await fresh();
+  const main = `${dir}/main`;
+  const home = `${dir}/home`;
   // A branch made after this carries the deletion.
   if (!withCheck) rmSync(`${main}/scripts/ci/check.sh`);
   if (!cloned) rmSync(`${home}/wave-gate`, { recursive: true, force: true });
+  const env = {
+    ...process.env,
+    ...gitEnv,
+    PATH: `${dir}/bin${pathSeparator}${process.env.PATH}`,
+    WAVE_TEST_CHECKS: `${dir}/checks-calls`,
+    WAVE_TEST_LOCK: `${dir}/lock-calls`,
+    // Inside WSL the gate names logs by their wsl.localhost path; here they are plain files.
+    WSL_DISTRO_NAME: "",
+  };
+
+  /** Commits the files on origin's main, leaving the checkout where it was. */
+  const onMain = async (edits: Record<string, string>) => {
+    const current = await git(main, "branch", "--show-current");
+    await git(main, "switch", "-q", "--detach", "origin/main");
+    for (const [path, text] of Object.entries(edits)) writeFileSync(`${main}/${path}`, text);
+    await git(main, "commit", "-q", "-am", "main moves on");
+    await git(main, "push", "-q", "origin", "HEAD:main");
+    await git(main, "fetch", "-q", "origin");
+    if (current) await git(main, "switch", "-q", current);
+  };
+  /** Makes and pushes a branch off origin/main with the files, and leaves it checked out. */
+  const branch = async (name: string, edits: Record<string, string>) => {
+    await git(main, "switch", "-q", "-c", name, "origin/main");
+    for (const [path, text] of Object.entries(edits)) writeFileSync(`${main}/${path}`, text);
+    await git(main, "add", ".");
+    await git(main, "commit", "-q", "-m", name);
+    await git(main, "push", "-q", "origin", name);
+  };
+  const gate = (...args: string[]) => exec("bash", [gateScript, ...args], { cwd: main, env });
+  const gateWith = (extra: Record<string, string>, ...args: string[]) =>
+    exec("bash", [gateScript, ...args], { cwd: main, env: { ...env, ...extra } });
+  const lines = (log: (typeof logs)[number]) =>
+    readFileSync(`${dir}/${log}-calls`, "utf8").split("\n").filter(Boolean);
+  return { main, home, onMain, branch, gate, gateWith, lines };
 };
 
-describe("gate.sh <branch>", () => {
-  it("merges the branch with the newest origin/main in the WSL clone, installs, and passes", () => {
-    setup();
-    branch("feat/1-x", { "jobs.txt": "static linux pass\ndesktop-app both pass\n" });
-    onMain({ "a.txt": "b\n" });
+describe("gate.sh", { concurrency: true }, () => {
+  describe("<branch>", () => {
+    it("merges the branch with the newest origin/main in the WSL clone, installs, and passes", async () => {
+      const { main, home, onMain, branch, gate, lines } = await setup();
+      await branch("feat/1-x", { "jobs.txt": "static linux pass\ndesktop-app both pass\n" });
+      await onMain({ "a.txt": "b\n" });
 
-    const { status, stdout, stderr } = gate("feat/1-x");
-    assert.equal(status, 0, stdout + stderr);
-    assert.match(stdout, /^pass +linux +static$/m);
-    assert.match(stdout, /^pass +linux +desktop-app$/m);
-    assert.match(stdout, /^pass +windows +desktop-app$/m);
-    assert.doesNotMatch(stdout, /FAIL/);
+      const { status, stdout, stderr } = await gate("feat/1-x");
+      assert.equal(status, 0, stdout + stderr);
+      assert.match(stdout, /^pass +linux +static$/m);
+      assert.match(stdout, /^pass +linux +desktop-app$/m);
+      assert.match(stdout, /^pass +windows +desktop-app$/m);
+      assert.doesNotMatch(stdout, /FAIL/);
 
-    const clone = `${home}/wave-gate`;
-    const parents = git(clone, "log", "-1", "--format=%P").split(" ");
-    assert.deepEqual(parents, [
-      git(main, "rev-parse", "feat/1-x"),
-      git(main, "rev-parse", "origin/main"),
-    ]);
-    assert.equal(readFileSync(`${clone}/a.txt`, "utf8").replace("\r", ""), "b\n");
-    assert.deepEqual(lines("pnpm"), ["wave-gate install --frozen-lockfile"]);
-    assert.deepEqual(lines("checks"), ["linux all --full", "windows desktop-app --full"]);
-    assert.deepEqual(lines("wsl"), [
-      "MSYS_NO_PATHCONV=1 -d Ubuntu --exec bash -s -- --in-wsl run feat/1-x",
-    ]);
-  });
-
-  it("names each failing job, Linux and Windows, with its log and last lines", () => {
-    setup();
-    branch("feat/1-x", {
-      "jobs.txt": "static linux pass\ntests linux fail\nsmoke windows fail\n",
+      const clone = `${home}/wave-gate`;
+      const parents = (await git(clone, "log", "-1", "--format=%P")).split(" ");
+      assert.deepEqual(parents, [
+        await git(main, "rev-parse", "feat/1-x"),
+        await git(main, "rev-parse", "origin/main"),
+      ]);
+      assert.equal(readFileSync(`${clone}/a.txt`, "utf8").replace("\r", ""), "b\n");
+      assert.deepEqual(lines("pnpm"), ["wave-gate install --frozen-lockfile"]);
+      assert.deepEqual(lines("checks"), ["linux all --full", "windows desktop-app --full"]);
+      assert.deepEqual(lines("wsl"), [
+        "MSYS_NO_PATHCONV=1 -d Ubuntu --exec bash -s -- --in-wsl run feat/1-x",
+      ]);
     });
 
-    const { status, stdout } = gate("feat/1-x");
-    assert.equal(status, 1, stdout);
-    assert.match(stdout, /^pass +linux +static$/m);
-    const tests = stdout.match(/^FAIL +linux +tests +log: (\S+)$/m)?.[1];
-    const smoke = stdout.match(/^FAIL +windows +smoke +log: (\S+)$/m)?.[1];
-    assert.ok(tests && smoke, stdout);
-    assert.match(stdout, /^ +tests broke here$/m);
-    assert.match(stdout, /^ +smoke broke here$/m);
-    const testsLog = readFileSync(tests, "utf8");
-    assert.match(testsLog, /tests broke here/);
-    assert.doesNotMatch(testsLog, /static output line/);
-    assert.match(readFileSync(smoke, "utf8"), /smoke broke here/);
-  });
+    it("names each failing job, Linux and Windows, with its log and last lines", async () => {
+      const { branch, gate } = await setup();
+      await branch("feat/1-x", {
+        "jobs.txt": "static linux pass\ntests linux fail\nsmoke windows fail\n",
+      });
 
-  it("runs on Windows only CI's Windows legs and what WSL skipped, not what WSL checked", () => {
-    setup();
-    branch("feat/1-x", {
-      "jobs.txt": [
-        "static both pass",
-        "tests both pass",
-        "native-tests windows pass",
-        "desktop-checks both pass",
-        "desktop-build both pass",
-        "android-apk release pass",
-        "",
-      ].join("\n"),
+      const { status, stdout } = await gate("feat/1-x");
+      assert.equal(status, 1, stdout);
+      assert.match(stdout, /^pass +linux +static$/m);
+      const tests = stdout.match(/^FAIL +linux +tests +log: (\S+)$/m)?.[1];
+      const smoke = stdout.match(/^FAIL +windows +smoke +log: (\S+)$/m)?.[1];
+      assert.ok(tests && smoke, stdout);
+      assert.match(stdout, /^ +tests broke here$/m);
+      assert.match(stdout, /^ +smoke broke here$/m);
+      const testsLog = readFileSync(tests, "utf8");
+      assert.match(testsLog, /tests broke here/);
+      assert.doesNotMatch(testsLog, /static output line/);
+      assert.match(readFileSync(smoke, "utf8"), /smoke broke here/);
     });
 
-    const { status, stdout } = gate("feat/1-x");
-    assert.equal(status, 0, stdout);
-    assert.deepEqual(lines("checks"), [
-      "linux all --full",
-      "windows native-tests desktop-checks desktop-build --full",
-    ]);
-    assert.match(stdout, /^pass +windows +native-tests$/m);
-    assert.doesNotMatch(stdout, /^pass +windows +(static|tests)$/m);
-    // A job only a release run has the input for is skipped by design, in one line.
-    assert.deepEqual(
-      stdout.split("\n").filter((line) => /android-apk/.test(line)),
-      ["skip  linux    android-apk  by design: only release runs have what it checks"],
+    it("runs on Windows only CI's Windows legs and what WSL skipped, not what WSL checked", async () => {
+      const { branch, gate, lines } = await setup();
+      await branch("feat/1-x", {
+        "jobs.txt": [
+          "static both pass",
+          "tests both pass",
+          "native-tests windows pass",
+          "desktop-checks both pass",
+          "desktop-build both pass",
+          "android-apk release pass",
+          "",
+        ].join("\n"),
+      });
+
+      const { status, stdout } = await gate("feat/1-x");
+      assert.equal(status, 0, stdout);
+      assert.deepEqual(lines("checks"), [
+        "linux all --full",
+        "windows native-tests desktop-checks desktop-build --full",
+      ]);
+      assert.match(stdout, /^pass +windows +native-tests$/m);
+      assert.doesNotMatch(stdout, /^pass +windows +(static|tests)$/m);
+      // A job only a release run has the input for is skipped by design, in one line.
+      assert.deepEqual(
+        stdout.split("\n").filter((line) => /android-apk/.test(line)),
+        ["skip  linux    android-apk  by design: only release runs have what it checks"],
+      );
+      assert.doesNotMatch(stdout, /FAIL/);
+    });
+
+    it("fails a job that neither Linux nor Windows ran", async () => {
+      const { branch, gate, lines } = await setup();
+      await branch("feat/1-x", { "jobs.txt": "static linux pass\nbundle android pass\n" });
+
+      const { status, stdout } = await gate("feat/1-x");
+      assert.equal(status, 1, stdout);
+      assert.match(
+        stdout,
+        /^FAIL +bundle +skipped on Linux \(needs android\); Windows can't run it$/m,
+      );
+      assert.deepEqual(lines("checks"), ["linux all --full"]);
+    });
+
+    it("stops on a conflict with origin/main, names the files and runs no check", async () => {
+      const { home, onMain, branch, gate, lines } = await setup();
+      await branch("feat/1-x", { "a.txt": "x\n" });
+      await onMain({ "a.txt": "y\n" });
+
+      const { status, stdout, stderr } = await gate("feat/1-x");
+      assert.equal(status, 2, stdout + stderr);
+      assert.match(stdout + stderr, /a\.txt/);
+      assert.deepEqual(lines("checks"), []);
+      assert.deepEqual(lines("pnpm"), []);
+      assert.equal(await git(`${home}/wave-gate`, "status", "--porcelain"), "");
+    });
+
+    it("fails with one line when check.sh is missing", async () => {
+      const { branch, gate, lines } = await setup({ withCheck: false });
+      await branch("feat/1-x", { "a.txt": "x\n" });
+
+      const { status, stdout, stderr } = await gate("feat/1-x");
+      assert.equal(status, 1);
+      assert.equal(stdout, "");
+      assert.equal(stderr.trim().split("\n").length, 1);
+      assert.match(stderr, /scripts\/ci\/check\.sh is missing/);
+      assert.deepEqual(lines("wsl"), []);
+    });
+
+    it("asks for a lane when no checkout has the branch", async () => {
+      const { main, branch, gate, lines } = await setup();
+      await branch("feat/1-x", { "a.txt": "x\n" });
+      await git(main, "switch", "-q", "--detach");
+
+      const { status, stderr } = await gate("feat/1-x");
+      assert.equal(status, 64);
+      assert.match(stderr, /scripts\/lane\.sh take feat\/1-x/);
+      assert.deepEqual(lines("wsl"), []);
+    });
+
+    it("asks for setup when the WSL clone isn't there", async () => {
+      const { branch, gate } = await setup({ cloned: false });
+      await branch("feat/1-x", { "a.txt": "x\n" });
+
+      const { status, stderr } = await gate("feat/1-x");
+      assert.equal(status, 1);
+      assert.match(stderr, /scripts\/gate\.sh setup/);
+    });
+
+    it(
+      "runs one gate at a time: a second caller waits for the first",
+      { skip: !hasFlock && "needs flock" },
+      async () => {
+        const { branch, gate, lines } = await setup();
+        await branch("feat/1-x", { slow: "" });
+
+        const results = await Promise.all([gate("feat/1-x"), gate("feat/1-x")]);
+        assert.deepEqual(
+          results.map((result) => result.status),
+          [0, 0],
+        );
+        assert.deepEqual(lines("lock"), ["start", "end", "start", "end"]);
+      },
     );
-    assert.doesNotMatch(stdout, /FAIL/);
   });
 
-  it("fails a job that neither Linux nor Windows ran", () => {
-    setup();
-    branch("feat/1-x", { "jobs.txt": "static linux pass\nbundle android pass\n" });
+  describe("setup", () => {
+    it("clones once into ~/wave-gate, installs, and gives the owner the apt command it can't run", async () => {
+      const { home, gate, lines } = await setup({ cloned: false });
 
-    const { status, stdout } = gate("feat/1-x");
-    assert.equal(status, 1, stdout);
-    assert.match(
-      stdout,
-      /^FAIL +bundle +skipped on Linux \(needs android\); Windows can't run it$/m,
-    );
-    assert.deepEqual(lines("checks"), ["linux all --full"]);
-  });
+      const first = await gate("setup");
+      assert.equal(first.status, 1, first.stdout + first.stderr);
+      const apt = (first.stdout + first.stderr).match(/^ *(sudo apt-get .*)$/m)?.[1];
+      assert.ok(apt, first.stdout + first.stderr);
+      // The Linux jobs' own packages, then the ones Playwright's install-deps names.
+      for (const name of ["libasound2-dev", "libdbus-1-dev", "libfuse2t64", "playerctl", "xvfb"])
+        assert.match(apt, new RegExp(` ${name}( |$)`));
+      for (const name of ["libnss3", "libgbm1"]) assert.match(apt, new RegExp(` ${name}( |$)`));
+      assert.ok(existsSync(`${home}/wave-gate/.git`));
+      assert.ok(lines("pnpm").includes("wave-gate install --frozen-lockfile"));
+      assert.ok(
+        lines("pnpm").some((line) => /playwright install --only-shell chromium/.test(line)),
+      );
 
-  it("stops on a conflict with origin/main, names the files and runs no check", () => {
-    setup();
-    branch("feat/1-x", { "a.txt": "x\n" });
-    onMain({ "a.txt": "y\n" });
-
-    const { status, stdout, stderr } = gate("feat/1-x");
-    assert.equal(status, 2, stdout + stderr);
-    assert.match(stdout + stderr, /a\.txt/);
-    assert.deepEqual(lines("checks"), []);
-    assert.deepEqual(lines("pnpm"), []);
-    assert.equal(git(`${home}/wave-gate`, "status", "--porcelain"), "");
-  });
-
-  it("fails with one line when check.sh is missing", () => {
-    setup({ withCheck: false });
-    branch("feat/1-x", { "a.txt": "x\n" });
-
-    const { status, stdout, stderr } = gate("feat/1-x");
-    assert.equal(status, 1);
-    assert.equal(stdout, "");
-    assert.equal(stderr.trim().split("\n").length, 1);
-    assert.match(stderr, /scripts\/ci\/check\.sh is missing/);
-    assert.deepEqual(lines("wsl"), []);
-  });
-
-  it("asks for a lane when no checkout has the branch", () => {
-    setup();
-    branch("feat/1-x", { "a.txt": "x\n" });
-    git(main, "switch", "-q", "--detach");
-
-    const { status, stderr } = gate("feat/1-x");
-    assert.equal(status, 64);
-    assert.match(stderr, /scripts\/lane\.sh take feat\/1-x/);
-    assert.deepEqual(lines("wsl"), []);
-  });
-
-  it("asks for setup when the WSL clone isn't there", () => {
-    setup({ cloned: false });
-    branch("feat/1-x", { "a.txt": "x\n" });
-
-    const { status, stderr } = gate("feat/1-x");
-    assert.equal(status, 1);
-    assert.match(stderr, /scripts\/gate\.sh setup/);
-  });
-
-  it(
-    "runs one gate at a time: a second caller waits for the first",
-    {
-      skip: !hasFlock && "needs flock",
-    },
-    async () => {
-      setup();
-      branch("feat/1-x", { slow: "" });
-
-      const codes = await Promise.all([gateAsync("feat/1-x"), gateAsync("feat/1-x")]);
-      assert.deepEqual(codes, [0, 0]);
-      assert.deepEqual(lines("lock"), ["start", "end", "start", "end"]);
-    },
-  );
-});
-
-describe("gate.sh setup", () => {
-  it("clones once into ~/wave-gate, installs, and gives the owner the apt command it can't run", () => {
-    setup({ cloned: false });
-
-    const first = gate("setup");
-    assert.equal(first.status, 1, first.stdout + first.stderr);
-    const apt = (first.stdout + first.stderr).match(/^ *(sudo apt-get .*)$/m)?.[1];
-    assert.ok(apt, first.stdout + first.stderr);
-    // The Linux jobs' own packages, then the ones Playwright's install-deps names.
-    for (const name of ["libasound2-dev", "libdbus-1-dev", "libfuse2t64", "playerctl", "xvfb"])
-      assert.match(apt, new RegExp(` ${name}( |$)`));
-    for (const name of ["libnss3", "libgbm1"]) assert.match(apt, new RegExp(` ${name}( |$)`));
-    assert.ok(existsSync(`${home}/wave-gate/.git`));
-    assert.ok(lines("pnpm").includes("wave-gate install --frozen-lockfile"));
-    assert.ok(lines("pnpm").some((line) => /playwright install --only-shell chromium/.test(line)));
-
-    writeFileSync(`${home}/wave-gate/.git/kept`, "");
-    const second = gate("setup");
-    assert.equal(second.status, 1, second.stdout + second.stderr);
-    assert.ok(existsSync(`${home}/wave-gate/.git/kept`));
-  });
-
-  it("installs the packages itself when sudo needs no password", () => {
-    setup({ cloned: false });
-    const result = spawnSync("bash", [gateScript, "setup"], {
-      cwd: main,
-      encoding: "utf8",
-      windowsHide: true,
-      env: { ...env, WAVE_TEST_SUDO: "1" },
+      writeFileSync(`${home}/wave-gate/.git/kept`, "");
+      const second = await gate("setup");
+      assert.equal(second.status, 1, second.stdout + second.stderr);
+      assert.ok(existsSync(`${home}/wave-gate/.git/kept`));
     });
-    assert.equal(result.status, 0, result.stdout + result.stderr);
-    assert.ok(lines("sudo").some((line) => /apt-get install .* libasound2-dev/.test(line)));
+
+    it("installs the packages itself when sudo needs no password", async () => {
+      const { gateWith, lines } = await setup({ cloned: false });
+      const result = await gateWith({ WAVE_TEST_SUDO: "1" }, "setup");
+      assert.equal(result.status, 0, result.stdout + result.stderr);
+      assert.ok(lines("sudo").some((line) => /apt-get install .* libasound2-dev/.test(line)));
+    });
   });
 });
