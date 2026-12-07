@@ -1,13 +1,18 @@
 # Test time ceilings
 
 Every run of `scripts/ci/run-tests.ts` (`pnpm test`, `pnpm test:affected`, each CI shard) times
-each test file, from starting its process to its last test, and fails when a file goes over its
-ceiling. The failure names the file, its time and its ceiling:
+each test file, from starting its process to its last test, and names each file that goes over its
+ceiling, with its time and its ceiling. On CI (the `CI` variable set) and in a `--shard` run, such a
+file fails the run:
 
 ```
 Over their time ceiling (margin ×2), see docs/test-ceilings.md:
   scripts/ci/changes.test.ts: took 12.1 s, ceiling 10.0 s
 ```
+
+A local run (`pnpm test`, `pnpm test:affected`) prints the same list as a warning and keeps its
+exit code: the ceilings are CI's times, and a whole-repo run on a busy PC can take over twice as
+long. Fix a file the warning names before its PR, since CI will fail it.
 
 ## The ceiling
 

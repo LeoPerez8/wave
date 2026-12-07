@@ -46,7 +46,7 @@ describe("appOf", () => {
   it("reads the app from the prefix, and counts the kept APKs as the phone's", () => {
     assert.equal(appOf(`mobile-ccache-${LOCK}`), "mobile");
     assert.equal(appOf(`apk-v2-${LOCK}`), "mobile");
-    assert.equal(appOf(`desktop-native-Linux-${LOCK}`), "desktop");
+    assert.equal(appOf(`desktop-native-release-Linux-${LOCK}`), "desktop");
     assert.equal(appOf(`shared-pnpm-Linux-${LOCK}`), "shared");
   });
 
@@ -81,8 +81,8 @@ describe("superseded", () => {
 
   it("keeps each system's entry apart", () => {
     const entries = [
-      entry(`desktop-native-Linux-${LOCK}`, "03:00"),
-      entry(`desktop-native-Windows-${LOCK}`, "04:00"),
+      entry(`desktop-native-release-Linux-${LOCK}`, "03:00"),
+      entry(`desktop-native-release-Windows-${LOCK}`, "04:00"),
       entry(`shared-pnpm-Linux-${LOCK}`, "03:00"),
       entry(`shared-pnpm-Windows-${LOCK}`, "04:00"),
     ];
@@ -91,8 +91,8 @@ describe("superseded", () => {
 
   it("keeps entries of the same key whose paths differ (another version)", () => {
     const entries = [
-      entry(`desktop-gradle-Linux-${LOCK}`, "03:00", { version: "a" }),
-      entry(`desktop-gradle-Linux-${LOCK}`, "04:00", { version: "b" }),
+      entry(`desktop-gradle-home-Linux-${LOCK}`, "03:00", { version: "a" }),
+      entry(`desktop-gradle-home-Linux-${LOCK}`, "04:00", { version: "b" }),
     ];
     assert.deepEqual(superseded(entries), []);
   });
@@ -112,11 +112,24 @@ describe("superseded", () => {
       `ccache-android-v2-${LOCK}-${SHA}`,
       `metro-Linux-${LOCK}-${SHA}`,
       `node-cache-Linux-x64-pnpm-${LOCK}`,
+      `desktop-native-Linux-${LOCK}`,
+      `desktop-native-Windows-${LOCK}`,
+      `desktop-gradle-Linux-${LOCK}`,
+      `desktop-gradle-Windows-${LOCK}`,
     ];
     assert.deepEqual(
       keys(superseded(retired.map((key) => entry(key, "04:00")))),
       retired.toSorted(),
     );
+  });
+
+  it("keeps the desktop's current families, whose names start like the retired ones", () => {
+    const current = [
+      entry(`desktop-native-test-Linux-${LOCK}-${LOCK}`, "04:00"),
+      entry(`desktop-native-release-Windows-${LOCK}-${LOCK}`, "04:00"),
+      entry(`desktop-gradle-home-Windows-${LOCK}`, "04:00"),
+    ];
+    assert.deepEqual(superseded(current), []);
   });
 
   it("leaves keys it doesn't know alone", () => {
@@ -137,7 +150,7 @@ describe("usage and budgetWarnings", () => {
     const entries = [
       entry(`mobile-gradle-android-${LOCK}`, "04:00", { size_in_bytes: 2 * GB }),
       entry(`apk-v2-${LOCK}`, "04:00", { size_in_bytes: GB }),
-      entry(`desktop-native-Linux-${LOCK}`, "04:00", { size_in_bytes: GB }),
+      entry(`desktop-native-release-Linux-${LOCK}`, "04:00", { size_in_bytes: GB }),
       entry(`shared-pnpm-Linux-${LOCK}`, "04:00", { size_in_bytes: GB }),
       entry("someone-else", "04:00", { size_in_bytes: 5 }),
     ];
