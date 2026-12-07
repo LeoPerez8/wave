@@ -12,6 +12,7 @@ test("the step-durations command rejects malformed job data before printing a ta
   const result = spawnSync(process.execPath, [script, "Report"], {
     input: JSON.stringify({ started_at: "2026-10-14T12:00:00Z", steps: [{ name: "Test" }] }),
     encoding: "utf8",
+    windowsHide: true,
   });
   assert.equal(result.status, 1);
   assert.match(result.stderr, /Invalid job JSON.*steps.*status/i);
@@ -22,6 +23,7 @@ test("the step-durations command rejects an invalid job timestamp", () => {
   const result = spawnSync(process.execPath, [script], {
     input: JSON.stringify({ started_at: "not-a-date", steps: [] }),
     encoding: "utf8",
+    windowsHide: true,
   });
   assert.equal(result.status, 1);
   assert.match(result.stderr, /Invalid job JSON.*started_at timestamp/i);
@@ -50,6 +52,7 @@ test("the step-durations command prints completed steps and succeeds once report
       ],
     }),
     encoding: "utf8",
+    windowsHide: true,
   });
   assert.equal(result.status, 0);
   assert.match(result.stdout, /\| Test \| 20s \|/);
@@ -60,6 +63,7 @@ test("the step-durations command still requests a retry when the jobs API has no
   const result = spawnSync(process.execPath, [script], {
     input: JSON.stringify({ started_at: "2026-10-14T12:00:00Z" }),
     encoding: "utf8",
+    windowsHide: true,
   });
   assert.equal(result.status, 3);
   assert.match(result.stdout, /Job took/);
@@ -67,7 +71,11 @@ test("the step-durations command still requests a retry when the jobs API has no
 });
 
 test("the step-durations command prints nothing for empty input", () => {
-  const result = spawnSync(process.execPath, [script], { input: "", encoding: "utf8" });
+  const result = spawnSync(process.execPath, [script], {
+    input: "",
+    encoding: "utf8",
+    windowsHide: true,
+  });
   assert.equal(result.status, 0);
   assert.equal(result.stdout, "");
   assert.equal(result.stderr, "");
@@ -98,6 +106,7 @@ test("the step-durations command expands a check.sh step with the times step.sh 
       ],
     }),
     encoding: "utf8",
+    windowsHide: true,
   });
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /\| Test \| 1m 35s \|/);
@@ -110,6 +119,7 @@ test("the step-durations command reads no times when their file is missing", () 
     {
       input: JSON.stringify({ started_at: "2026-10-14T12:00:00Z", steps: [] }),
       encoding: "utf8",
+      windowsHide: true,
     },
   );
   assert.equal(result.status, 3);

@@ -323,6 +323,7 @@ const runCommand = (args: readonly string[], env: Readonly<Record<string, string
     cwd: join(import.meta.dirname, ".."),
     env: { ...rest, ...env },
     encoding: "utf8",
+    windowsHide: true,
   });
   return {
     status: run.status,

@@ -23,6 +23,7 @@ function check(report, mode = "baseline") {
     writeFileSync(path, JSON.stringify(report));
     return spawnSync(process.execPath, ["scripts/ci/react-doctor-report.mjs", path, mode], {
       encoding: "utf8",
+      windowsHide: true,
     });
   } finally {
     rmSync(directory, { recursive: true, force: true });
@@ -38,7 +39,7 @@ test("a comparison with no changed React source passes without scanning a projec
 function repository(changed) {
   const root = mkdtempSync(join(tmpdir(), "wave-doctor-repo-"));
   const git = (...args) => {
-    const result = spawnSync("git", ["-C", root, ...args], { encoding: "utf8" });
+    const result = spawnSync("git", ["-C", root, ...args], { encoding: "utf8", windowsHide: true });
     assert.equal(result.status, 0, result.stderr);
     return result.stdout.trim();
   };

@@ -17,6 +17,7 @@ const wrangler = (...args: readonly string[]) => {
     shell: process.platform === "win32",
     stdio: ["ignore", "ignore", "pipe"],
     encoding: "utf8",
+    windowsHide: true,
   });
 };
 

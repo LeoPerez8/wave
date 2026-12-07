@@ -157,7 +157,7 @@ describe("the CLI", () => {
     const output = execFileSync(
       process.execPath,
       [script, join(dir, "commits.txt"), join(dir, "bugs.txt")],
-      { input: `${prs}\n`, encoding: "utf8" },
+      { input: `${prs}\n`, encoding: "utf8", windowsHide: true },
     );
     assert.equal(output.trim().includes("\n"), false);
     assert.deepEqual(JSON.parse(output), {
@@ -174,6 +174,7 @@ describe("the CLI", () => {
       return execFileSync(process.execPath, [script, "--needs-note", files], {
         input: body,
         encoding: "utf8",
+        windowsHide: true,
       }).trim();
     };
     assert.equal(ask("apps/mobile/app.config.ts\n", "Closes #1"), "yes");

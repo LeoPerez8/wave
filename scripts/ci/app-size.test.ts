@@ -69,7 +69,7 @@ describe("the app-size command", () => {
     const out = execFileSync(
       process.execPath,
       [fileURLToPath(new URL("./app-size.ts", import.meta.url)), apk, bundle, join(dir, "size.md")],
-      { env: { WAVE_SIZE_BUDGET: budgetFile }, encoding: "utf8" },
+      { env: { WAVE_SIZE_BUDGET: budgetFile }, encoding: "utf8", windowsHide: true },
     );
     assert.match(
       out,

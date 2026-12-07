@@ -53,6 +53,19 @@ fn a_song_plays_in_real_time_pauses_and_seeks() {
     assert_eq!(engine.status().position_ms, 1000.0);
 }
 
+/// The repo's `.cargo/config.toml` sets `WAVE_SILENT_AUDIO` for every cargo run, so the engines
+/// these tests make never reach the PC's speakers (#1927).
+#[test]
+fn the_tests_play_on_no_device() {
+    assert_eq!(std::env::var("WAVE_SILENT_AUDIO").as_deref(), Ok("1"));
+    let engine = Engine::new();
+    engine.load(&fixture("tone.wav")).expect("loads");
+    engine.play().expect("plays");
+    wait_for(&engine, |ms| ms >= 100.0);
+    assert_eq!(engine.status().device, None);
+    assert!(engine.outputs().is_empty());
+}
+
 #[test]
 fn every_format_plays_on_the_default_device_or_keeps_time_without_one() {
     let engine = Engine::new();

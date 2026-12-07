@@ -2,12 +2,18 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { describe, it } from "node:test";
 
-const root = execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
+const root = execFileSync("git", ["rev-parse", "--show-toplevel"], {
+  encoding: "utf8",
+  windowsHide: true,
+}).trim();
 
 // Whether .gitignore keeps `path` out of a broad `git add`, tracked or not.
 const ignored = (path: string): boolean => {
   try {
-    execFileSync("git", ["check-ignore", "--no-index", "-q", path], { cwd: root });
+    execFileSync("git", ["check-ignore", "--no-index", "-q", path], {
+      cwd: root,
+      windowsHide: true,
+    });
     return true;
   } catch {
     return false;

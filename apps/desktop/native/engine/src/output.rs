@@ -1,6 +1,7 @@
 //! Sends the player's frames to an output device: the one chosen while the system has it, else
 //! the system's default, followed when it changes. Without a device the song keeps time on a
-//! silent clock, so position still moves.
+//! silent clock, so position still moves. `WAVE_SILENT_AUDIO=1` keeps every engine on that clock,
+//! so tests and the gate never reach the PC's speakers (#1927).
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
@@ -32,6 +33,14 @@ pub fn buffer_for(supported: &SupportedBufferSize, rate: u32) -> BufferSize {
         }
         _ => BufferSize::Default,
     }
+}
+
+/// The variable that keeps every engine off the output devices.
+pub const SILENT_AUDIO: &str = "WAVE_SILENT_AUDIO";
+
+/// Whether the output keeps time without a device: asked so, or `WAVE_SILENT_AUDIO` is `1`.
+pub fn silenced(asked: bool, variable: Option<&std::ffi::OsStr>) -> bool {
+    asked || variable.is_some_and(|value| value == "1")
 }
 
 /// The buffer to ask `device` for. Linux's sound servers buffer deeply unless asked not to;
@@ -170,8 +179,10 @@ pub struct Output {
 }
 
 impl Output {
-    /// Starts playing `player` on the default device; `silent` keeps time without a device.
+    /// Starts playing `player` on the default device; `silent`, or `WAVE_SILENT_AUDIO=1`, keeps
+    /// time without a device.
     pub fn start(player: Arc<Player>, silent: bool) -> Output {
+        let silent = silenced(silent, std::env::var_os(SILENT_AUDIO).as_deref());
         let (control, controls) = mpsc::channel();
         let shown = Arc::new(Mutex::new(Shown::default()));
         let shared = Arc::clone(&shown);
@@ -369,6 +380,15 @@ mod tests {
 
     fn opened() -> Opened {
         Opened { device_id: "wasapi:speakers".into(), rate: 44_100 }
+    }
+
+    #[test]
+    fn tests_and_the_gate_keep_every_engine_off_the_speakers() {
+        use std::ffi::OsStr;
+        assert!(silenced(false, Some(OsStr::new("1"))));
+        assert!(silenced(true, None));
+        assert!(!silenced(false, None));
+        assert!(!silenced(false, Some(OsStr::new("0"))));
     }
 
     #[test]

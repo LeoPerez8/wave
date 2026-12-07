@@ -13,7 +13,7 @@ const script = fileURLToPath(new URL("./secret-scan.sh", import.meta.url));
 const repo = () => {
   const dir = mkdtempSync(join(tmpdir(), "wave-scan-"));
   const git = (...args: string[]) =>
-    execFileSync("git", ["-C", dir, ...args], { encoding: "utf8" }).trim();
+    execFileSync("git", ["-C", dir, ...args], { encoding: "utf8", windowsHide: true }).trim();
   git("init", "-q", "-b", "main");
   const commit = (name: string) => {
     writeFileSync(join(dir, `${name}.txt`), name);
@@ -55,6 +55,7 @@ const scan = (
       GITHUB_OUTPUT: output,
       ...env,
     },
+    windowsHide: true,
   });
   return { status: run.status, stderr: run.stderr, output: readFileSync(output, "utf8") };
 };

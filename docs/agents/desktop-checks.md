@@ -1,8 +1,9 @@
 # Checking desktop tickets without the owner
 
 Drive the built app with Playwright's Electron support (`apps/desktop/e2e`): launch it, click,
-read the page and take screenshots, on Windows and on Linux under WSLg. Label every result with
-the system and the commit. Audio is checked by the engine's tests, not by ear.
+read the page and take screenshots, in WSL under `xvfb-run` ([Linux in WSL](#linux-in-wsl));
+CI's runners check Windows. Label every result with the system and the commit. Audio is checked
+by the engine's tests, not by ear.
 
 ## Commands
 
@@ -122,7 +123,7 @@ bounded rendered rows, scrolling (the `scroll-p95-ms` annotation), row selection
 movement, letter jumps, history, every Library page and hero, the 960×600 window, the 760 px
 content breakpoint, search focus, Appearance and empty-library keyboard navigation.
 Light and dark screenshots are `layout-<platform>-<scheme>-<page>.png` in `test-results/`.
-Run it on Windows and WSLg and inspect the PNGs, including Settings and the heroes.
+Run it in WSL and inspect the PNGs, including Settings and the heroes.
 
 The `library.browse(scope, offset, limit)` bridge call returns `BrowsePage`: one `Page<BrowseRow>`
 and an optional hero. Scopes are `songs`, `albums`, `artists`, `playlists`, `genres`, `favorites`,
@@ -433,8 +434,8 @@ start and Settings › Window. Two variables add the real system controls to it:
   `cargo build -p wave-media-node --example smtc-probe` in `apps/desktop/native`. It reads Wave's
   session from Windows and presses its buttons, so no other player may be running. The cover must
   be 71 px or more, or Chromium drops it.
-- Linux: `WAVE_PLAYERCTL=1`, with `playerctl` installed and a session bus (WSLg has one; elsewhere
-  wrap the run in `dbus-run-session --`). The addon needs `libdbus-1-dev` and `pkg-config` to
+- Linux: `WAVE_PLAYERCTL=1`, with `playerctl` installed and a session bus (wrap the run in
+  `dbus-run-session --`). The addon needs `libdbus-1-dev` and `pkg-config` to
   build; `WAVE_MEDIA_ADDON` points Wave at one built elsewhere. With no session bus Wave logs
   `[system] Media controls unavailable` and uses Chromium's session.
 
@@ -452,24 +453,28 @@ windows by title: the main one is "Wave", the mini player is the catalogue's "Mi
 `src/main/system/miniPlayer.test.ts` covers the window's placement against fake screens.
 Dragging it by hand and unplugging a monitor remain owner checks.
 
-## Linux under WSLg
+## Linux in WSL
 
-Windows' `node_modules` can't run in WSL. Clone into WSL's own disk and install there (worktree
-branches are in the main checkout's refs, so commit first):
+Electron has no headless mode. On Windows its windows open on the owner's desktop, and WSLg would
+carry them and the app's sound to the owner's screen and speakers, so the Playwright config refuses
+both (`scripts/shownRun.ts`; `WAVE_SHOW_WINDOWS=1` is for the owner). Run the e2e in WSL under
+`xvfb-run`, with WSLg's display and sound server off, as `scripts/gate.sh` does. Windows'
+`node_modules` can't run in WSL. Clone into WSL's own disk and install there (worktree branches
+are in the main checkout's refs, so commit first):
 
 ```sh
 git clone --branch <branch> /mnt/c/projects/wave ~/wave-check && cd ~/wave-check
 pnpm install --frozen-lockfile --filter "@wave/desktop..."
-pnpm --filter @wave/desktop test:e2e
+env -u DISPLAY -u WAYLAND_DISPLAY PULSE_SERVER=unix:/nonexistent/pulse \
+  xvfb-run -a pnpm --filter @wave/desktop test:e2e
 ```
 
-WSLg provides the display (`DISPLAY=:0`) and a PulseAudio server (`RDP Sink`). That server has no
-cookie in your home, so point `PULSE_COOKIE` at any 256-byte file
-(`head -c 256 /dev/zero > ~/pulse-cookie`); without it the engine finds no device and plays
-silently. Without sudo, unpack `libasound2-dev` with `dpkg -x` and point `PKG_CONFIG_PATH` at its
-`alsa.pc`. Electron's binary downloads on the first run. CI runs
-the same set on `ubuntu-22.04` under `xvfb-run` and on `windows-latest` (the Desktop jobs in
-`.github/workflows/desktop.yml`, which `ci.yml` calls).
+The Playwright config sets `WAVE_SILENT_AUDIO=1`, as `scripts/ci/check.sh` and the repo's
+`.cargo/config.toml` do: the engine keeps time without an output device, as on CI's runners, and
+the app mutes Chromium. Without sudo, unpack
+`libasound2-dev` with `dpkg -x` and point `PKG_CONFIG_PATH` at its `alsa.pc`. Electron's binary
+downloads on the first run. CI runs the same set on `ubuntu-22.04` under `xvfb-run` and on
+`windows-latest` (the Desktop jobs in `.github/workflows/desktop.yml`, which `ci.yml` calls).
 
 ## Packaging a release locally
 

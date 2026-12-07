@@ -22,7 +22,10 @@ test("desktop launch, 50,000-song scrolling and whole-app memory meet the releas
   const data = mkdtempSync(join(tmpdir(), "wave-performance-"));
   const report: Record<string, unknown> = {
     schema: 1,
-    commit: execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim(),
+    commit: execFileSync("git", ["rev-parse", "HEAD"], {
+      encoding: "utf8",
+      windowsHide: true,
+    }).trim(),
     ref: process.env["GITHUB_REF"] ?? null,
     platform: process.platform,
     arch: process.arch,

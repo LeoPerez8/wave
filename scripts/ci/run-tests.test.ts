@@ -308,6 +308,7 @@ describe("the file times reporter", () => {
         cwd: dir,
         // Under node --test, a nested runner would report to this one instead.
         env: { ...process.env, NODE_TEST_CONTEXT: undefined },
+        windowsHide: true,
       });
       const lines = readFileSync(out, "utf8").trim().split("\n");
       assert.equal(lines.length, 1);

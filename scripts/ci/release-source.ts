@@ -301,7 +301,7 @@ export const appVersionAt = (packageJson: string, appConfig: string): string => 
 };
 
 const git = (dir: string, ...args: string[]) =>
-  spawnSync("git", ["-C", dir, ...args], { encoding: "utf8" });
+  spawnSync("git", ["-C", dir, ...args], { encoding: "utf8", windowsHide: true });
 
 /** The commit [ref] names in [dir], or undefined when it names none. */
 const commitOf = (dir: string, ref: string): string | undefined => {

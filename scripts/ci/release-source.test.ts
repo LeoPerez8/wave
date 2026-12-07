@@ -277,6 +277,7 @@ const repository = () => {
         GIT_COMMITTER_NAME: "t",
         GIT_COMMITTER_EMAIL: "t@example.invalid",
       },
+      windowsHide: true,
     });
     assert.equal(result.status, 0, result.stderr);
     return result.stdout.trim();
@@ -378,7 +379,12 @@ describe("release-source.ts manifest", () => {
     const result = spawnSync(
       process.execPath,
       [join(root, "scripts/ci/release-source.ts"), "manifest", record],
-      { cwd: root, encoding: "utf8", env: { ...process.env, GITHUB_REPOSITORY: REPO } },
+      {
+        cwd: root,
+        encoding: "utf8",
+        env: { ...process.env, GITHUB_REPOSITORY: REPO },
+        windowsHide: true,
+      },
     );
     assert.equal(result.status, 0, result.stderr);
     const manifest = JSON.parse(result.stdout) as SourceManifest;

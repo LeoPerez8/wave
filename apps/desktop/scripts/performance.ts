@@ -81,7 +81,7 @@ export function readProcessMemory(): ProcessMemory[] {
         "-Command",
         "Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,WorkingSetSize | ConvertTo-Json -Compress",
       ],
-      options,
+      { ...options, windowsHide: true },
     );
     return (
       JSON.parse(json) as {
@@ -99,7 +99,7 @@ export function readProcessMemory(): ProcessMemory[] {
   }
   if (process.platform !== "linux")
     throw new Error("Performance runner supports Windows and Linux");
-  return execFileSync("ps", ["-eo", "pid=,ppid=,rss=,comm="], options)
+  return execFileSync("ps", ["-eo", "pid=,ppid=,rss=,comm="], { ...options, windowsHide: true })
     .trim()
     .split("\n")
     .map((line) => {

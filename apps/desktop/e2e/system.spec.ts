@@ -133,7 +133,7 @@ test("close keeps playing, the tray notice appears once, relaunch shows Wave, an
     const probe = process.env["WAVE_SMTC_PROBE"];
     if (process.platform === "win32" && probe) {
       const control = (action: string, title = "Tray Song 1") =>
-        execFileSync(probe, [title, action], { encoding: "utf8" });
+        execFileSync(probe, [title, action], { encoding: "utf8", windowsHide: true });
       await expect
         .poll(() => control("metadata"))
         .toContain("Wave Test|System controls|60000|cover=true");
@@ -191,7 +191,10 @@ test("close keeps playing, the tray notice appears once, relaunch shows Wave, an
     }
     if (process.platform === "linux" && process.env["WAVE_PLAYERCTL"] === "1") {
       const control = (...args: string[]) =>
-        execFileSync("playerctl", ["--player=wave", ...args], { encoding: "utf8" });
+        execFileSync("playerctl", ["--player=wave", ...args], {
+          encoding: "utf8",
+          windowsHide: true,
+        });
       // playerctl fails until the first metadata is published.
       const playing = () => {
         try {
@@ -226,13 +229,17 @@ test("close keeps playing, the tray notice appears once, relaunch shows Wave, an
       await songStarted();
       control("previous");
       await expect.poll(playing).toBe("Tray Song 1");
-      execFileSync("dbus-send", [
-        "--session",
-        "--dest=org.mpris.MediaPlayer2.wave",
-        "--type=method_call",
-        "/org/mpris/MediaPlayer2",
-        "org.mpris.MediaPlayer2.Raise",
-      ]);
+      execFileSync(
+        "dbus-send",
+        [
+          "--session",
+          "--dest=org.mpris.MediaPlayer2.wave",
+          "--type=method_call",
+          "/org/mpris/MediaPlayer2",
+          "org.mpris.MediaPlayer2.Raise",
+        ],
+        { windowsHide: true },
+      );
       await expect.poll(() => mainWindow(app)).toBe(true);
     }
     // Login's launch flag stays hidden and restores the queue paused.

@@ -13,6 +13,7 @@ const run = (args: string[], env: Record<string, string> = {}) =>
   spawnSync(process.execPath, [gate, ...args], {
     encoding: "utf8",
     env: { ...process.env, ...env },
+    windowsHide: true,
   });
 
 // The release source: the version bump the Version job pushed on top of the pushed commit.

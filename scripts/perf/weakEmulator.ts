@@ -8,7 +8,11 @@
 // SwiftShader threads that draw for the guest) runs on --host-cpus of the PC's logical CPUs,
 // one per physical core, through Windows' process affinity. Every result from it is an
 // emulator result: label it so, with the profile's line this prints.
-import { execFileSync } from "node:child_process";
+//
+// The guest keeps its audio device, so a run can keep a song playing; once booted, this mutes the
+// instance's qemu process in the Windows mixer (mute-emulators.ps1) so the PC plays nothing. It
+// exits 1 when the mute didn't take.
+import { execFileSync, spawn } from "node:child_process";
 import { cpus } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
@@ -41,6 +45,46 @@ export const WEAK_PROFILE: EmulatorProfile = {
 const MIN_HOST_CPUS = 2;
 
 const GPU_MODES = ["swiftshader_indirect", "host", "angle_indirect", "guest", "auto"] as const;
+
+/** How often, and how many times, to look for the instance's audio session to mute. */
+const MUTE_TRIES = 30;
+const MUTE_INTERVAL_MS = 4_000;
+
+/** PowerShell's arguments that run the mixer mute [script] hidden. */
+export const muteCommand = (script: string): string[] => [
+  "-NoProfile",
+  "-NonInteractive",
+  "-ExecutionPolicy",
+  "Bypass",
+  "-WindowStyle",
+  "Hidden",
+  "-File",
+  script,
+];
+
+/** One run of the mixer mute: the lines it printed, or why it failed. */
+type MuteRun = { readonly output: string } | { readonly error: string };
+
+type MuteStep =
+  | { readonly kind: "muted"; readonly log: string }
+  | { readonly kind: "retry" }
+  | { readonly kind: "gave up"; readonly log: string };
+
+/**
+ * What follows try [attempt] of [tries] to mute qemu [pid]: done once the script names that
+ * process among the sessions it muted. Until qemu opens its audio session there is none to mute,
+ * and the script may mute another instance's, so it tries again until the last try.
+ */
+export const muteStep = (pid: number, attempt: number, tries: number, run: MuteRun): MuteStep => {
+  if ("output" in run && new RegExp(`^muted: .*\\(${pid}\\)\\s*$`, "m").test(run.output))
+    return { kind: "muted", log: `qemu ${pid} muted in the Windows mixer; the guest keeps audio` };
+  if (attempt < tries) return { kind: "retry" };
+  const last = "output" in run ? run.output.trim() || "no output" : `failed: ${run.error}`;
+  return {
+    kind: "gave up",
+    log: `qemu ${pid} is not muted after ${tries} tries (last: ${last}); it may play sound`,
+  };
+};
 
 /** The emulator's arguments for [avd] on [port] under [profile]. */
 export const emulatorArgs = (avd: string, port: number, profile: EmulatorProfile): string[] => [
@@ -163,8 +207,8 @@ const main = async (): Promise<void> => {
   const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
   // The qemu process the emulator starts for this port: hold it to the profile's CPUs.
-  let pinned = false;
-  for (let tries = 0; tries < 120 && !pinned; tries += 1) {
+  let pinned: number | null = null;
+  for (let tries = 0; tries < 120 && pinned === null; tries += 1) {
     await sleep(1_000);
     const pid = powershell(
       `(Get-CimInstance Win32_Process -Filter "Name like 'qemu-system-%'" | ` +
@@ -173,20 +217,51 @@ const main = async (): Promise<void> => {
     if (/^\d+$/.test(pid)) {
       powershell(`(Get-Process -Id ${pid}).ProcessorAffinity = ${mask}`);
       console.log(`Pinned qemu ${pid} to CPUs mask 0x${mask.toString(16)}`);
-      pinned = true;
+      pinned = Number(pid);
     }
   }
-  if (!pinned) throw new Error(`No emulator process for port ${port} after 2 minutes`);
+  if (pinned === null) throw new Error(`No emulator process for port ${port} after 2 minutes`);
 
-  for (let tries = 0; tries < 300; tries += 1) {
-    if (adb("shell", "getprop", "sys.boot_completed") === "1") {
-      console.log(`${serial} booted. Label results: ${describeProfile(values.avd, profile)}`);
-      return;
-    }
-    await sleep(2_000);
+  let booted = false;
+  for (let tries = 0; tries < 300 && !booted; tries += 1) {
+    booted = adb("shell", "getprop", "sys.boot_completed") === "1";
+    if (!booted) await sleep(2_000);
   }
-  throw new Error(`${serial} didn't finish booting in 10 minutes`);
+  if (!booted) throw new Error(`${serial} didn't finish booting in 10 minutes`);
+
+  const script = fileURLToPath(new URL("mute-emulators.ps1", import.meta.url));
+  for (let attempt = 1; ; attempt += 1) {
+    const step = muteStep(pinned, attempt, MUTE_TRIES, await runMute(script));
+    if (step.kind === "retry") {
+      await sleep(MUTE_INTERVAL_MS);
+      continue;
+    }
+    if (step.kind === "muted") console.log(step.log);
+    else {
+      console.error(`${step.log}. Shut it down before it plays: adb -s ${serial} emu kill`);
+      process.exitCode = 1;
+    }
+    break;
+  }
+  console.log(`${serial} booted. Label results: ${describeProfile(values.avd, profile)}`);
 };
+
+/** Runs the mixer mute [script] in a hidden PowerShell. */
+const runMute = (script: string): Promise<MuteRun> =>
+  new Promise((resolve) => {
+    const child = spawn("powershell", muteCommand(script), {
+      stdio: ["ignore", "pipe", "pipe"],
+      windowsHide: true,
+    });
+    let output = "";
+    let errors = "";
+    child.stdout.on("data", (chunk: Buffer) => (output += chunk.toString()));
+    child.stderr.on("data", (chunk: Buffer) => (errors += chunk.toString()));
+    child.on("error", (error) => resolve({ error: error.message }));
+    child.on("close", (code) =>
+      resolve(code === 0 ? { output } : { error: errors.trim() || `exit code ${code}` }),
+    );
+  });
 
 if (process.argv[1] !== undefined && fileURLToPath(import.meta.url) === process.argv[1])
   await main();

@@ -63,7 +63,10 @@ const here = dirname(fileURLToPath(import.meta.url));
 
 const runPython = (python: string, args: readonly string[], input: unknown): Promise<unknown> =>
   new Promise((resolve, reject) => {
-    const child = spawn(python, ["-I", join(here, "audio.py"), ...args], { stdio: "pipe" });
+    const child = spawn(python, ["-I", join(here, "audio.py"), ...args], {
+      stdio: "pipe",
+      windowsHide: true,
+    });
     const out: Buffer[] = [];
     const err: Buffer[] = [];
     child.stdout.on("data", (chunk: Buffer) => out.push(chunk));

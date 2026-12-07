@@ -93,7 +93,7 @@ wsl_env() {
   # WSLg would carry the desktop app's windows and sound to the owner's screen and speakers:
   # no display but xvfb-run's, and a sound server that doesn't exist.
   unset DISPLAY WAYLAND_DISPLAY
-  export PULSE_SERVER=unix:/nonexistent/pulse SDL_AUDIODRIVER=dummy
+  export PULSE_SERVER=unix:/nonexistent/pulse SDL_AUDIODRIVER=dummy WAVE_SILENT_AUDIO=1
   if [ -d "$state/jdk" ]; then export JAVA_HOME="$state/jdk"; fi
   if [ -d "$state/android-sdk" ]; then export ANDROID_HOME="$state/android-sdk"; fi
   mkdir -p "$state"

@@ -13,7 +13,7 @@ const SOURCE = /\.(?:astro|[cm]?[jt]sx?|mts|cts|html?)$/i;
 function changesReactSource() {
   if (!report.directory || !report.baseline?.baseRef) return true;
   const git = (...args) =>
-    spawnSync("git", ["-C", report.directory, ...args], { encoding: "utf8" });
+    spawnSync("git", ["-C", report.directory, ...args], { encoding: "utf8", windowsHide: true });
   const changed = git("diff", "--name-only", "--relative", report.baseline.baseRef);
   const untracked = git("ls-files", "--others", "--exclude-standard");
   if (changed.status !== 0 || untracked.status !== 0) return true;

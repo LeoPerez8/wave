@@ -87,6 +87,7 @@ const readFiles = (paths: readonly string[]): FolderFile[] => {
     input: JSON.stringify(paths.map(abs)),
     maxBuffer: 512 * 1024 * 1024,
     encoding: "utf8",
+    windowsHide: true,
   });
   if (result.status !== 0) fail(`tags.py read failed: ${result.error ?? result.stderr}`);
   const read = JSON.parse(result.stdout) as (FolderFile["tags"] & {

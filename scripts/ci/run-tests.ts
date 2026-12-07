@@ -380,7 +380,9 @@ export const importGraph = (tests: string[]): Map<string, string[]> => {
 };
 
 const git = (...args: string[]) =>
-  execFileSync("git", args, { cwd: root, encoding: "utf8" }).split("\n").filter(Boolean);
+  execFileSync("git", args, { cwd: root, encoding: "utf8", windowsHide: true })
+    .split("\n")
+    .filter(Boolean);
 
 const changedSince = (base: string): string[] => {
   const [mergeBase] = git("merge-base", base, "HEAD");

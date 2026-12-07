@@ -45,6 +45,7 @@ describe("worktreeApps", () => {
     const output = execFileSync(process.execPath, [script], {
       input: "packages/core/src/queue.ts\n",
       encoding: "utf8",
+      windowsHide: true,
     });
     assert.equal(output, "mobile\ndesktop\n");
   });

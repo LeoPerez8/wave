@@ -44,7 +44,9 @@ export const isTrustedMainBuild = (value: unknown, repository: string): boolean 
   value.repository.full_name.toLowerCase() === repository.toLowerCase();
 
 const api = (path: string): unknown =>
-  JSON.parse(execFileSync("gh", ["api", path], { encoding: "utf8", timeout: 30000 }));
+  JSON.parse(
+    execFileSync("gh", ["api", path], { encoding: "utf8", timeout: 30000, windowsHide: true }),
+  );
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const key = process.argv[2] ?? "";

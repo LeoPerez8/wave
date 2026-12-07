@@ -16,6 +16,7 @@ const git = (...args: string[]) =>
   execFileSync("git", ["-C", repo, ...args], {
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
+    windowsHide: true,
   });
 const read = (path: string) => readFileSync(join(repo, path), "utf8");
 const write = (path: string, text: string) => writeFileSync(join(repo, path), text);

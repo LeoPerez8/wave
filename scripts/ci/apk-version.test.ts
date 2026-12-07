@@ -126,6 +126,7 @@ describe("apk-version.ts", () => {
       {
         encoding: "utf8",
         stdio: ["ignore", "pipe", "ignore"],
+        windowsHide: true,
       },
     );
     assert.equal(output, "versionCode='504' versionName='0.5.4-ti'\n");

@@ -191,6 +191,7 @@ const revision = (root: string): string | null => {
     return execFileSync("git", ["-C", root, "rev-parse", "HEAD"], {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
+      windowsHide: true,
     }).trim();
   } catch {
     return null;

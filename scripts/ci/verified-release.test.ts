@@ -70,6 +70,7 @@ esac
         GITHUB_REPOSITORY: "o/r",
         GITHUB_OUTPUT: output,
       },
+      windowsHide: true,
     });
     return { ...result, output: readFileSync(output, "utf8"), dir };
   };

@@ -88,6 +88,7 @@ const runTags = (command: string, input: unknown): unknown[] => {
     input: JSON.stringify(input),
     maxBuffer: 512 * 1024 * 1024,
     encoding: "utf8",
+    windowsHide: true,
   });
   if (result.status !== 0) fail(`tags.py ${command} failed: ${result.error ?? result.stderr}`);
   return JSON.parse(result.stdout) as unknown[];

@@ -67,7 +67,10 @@ const windows = platform === "win32";
 const prepare = mode === "prepare";
 const installer = artifactName(platform, version);
 const unpacked = join(output, "win-unpacked");
-const source = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+const source = execFileSync("git", ["rev-parse", "HEAD"], {
+  encoding: "utf8",
+  windowsHide: true,
+}).trim();
 const key = desktopKeyDigest(process.env["WAVE_DESKTOP_UPDATE_PUBLIC_KEY"] ?? "");
 const require = createRequire(import.meta.url);
 const builderRequire = createRequire(require.resolve("electron-builder/package.json"));
@@ -87,7 +90,7 @@ function acceptSignedFile(directory: string, name: string, destination: string) 
       fileURLToPath(new URL("./verify-authenticode.ps1", import.meta.url)),
       path,
     ],
-    { stdio: "inherit" },
+    { stdio: "inherit", windowsHide: true },
   );
   copyFileSync(path, destination);
 }
@@ -166,12 +169,10 @@ if (prepare) {
   writeFileSync(executablePath, Buffer.from(executable.generate()));
 
   const tar = join(process.env["SystemRoot"] ?? "C:/Windows", "System32", "tar.exe");
-  execFileSync(tar, [
-    "-cf",
-    resolve(output, windowsSigningInput),
-    "-C",
-    resolve(output),
-    "win-unpacked",
-  ]);
+  execFileSync(
+    tar,
+    ["-cf", resolve(output, windowsSigningInput), "-C", resolve(output), "win-unpacked"],
+    { windowsHide: true },
+  );
 }
 if (mode !== "installer") await recordDesktopBuild(output, platform, source, tag, key, prepare);

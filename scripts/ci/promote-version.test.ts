@@ -175,7 +175,7 @@ describe("the command line", () => {
     return spawnSync(
       process.execPath,
       [fileURLToPath(new URL("promote-version.ts", import.meta.url)), tags, ...args],
-      { encoding: "utf8" },
+      { encoding: "utf8", windowsHide: true },
     );
   };
 
@@ -206,7 +206,10 @@ describe("the command line", () => {
   it("checks a promotion's source", () => {
     const script = fileURLToPath(new URL("promote-version.ts", import.meta.url));
     const check = (...args: string[]) =>
-      spawnSync(process.execPath, [script, "--check-source", ...args], { encoding: "utf8" });
+      spawnSync(process.execPath, [script, "--check-source", ...args], {
+        encoding: "utf8",
+        windowsHide: true,
+      });
     assert.equal(check("v0.12.0", "v0.11.0-ti").status, 0);
     const refused = check("v0.12.0", "v0.13.0-ti");
     assert.equal(refused.status, 1);

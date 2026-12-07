@@ -19,7 +19,9 @@ import { pythonAudio, replaceSong, type Peers } from "./replace-song.ts";
 const here = dirname(fileURLToPath(import.meta.url));
 const python = process.env.PYTHON ?? "python";
 const missing =
-  spawnSync(python, ["-c", "import numpy, miniaudio, mutagen, imageio_ffmpeg"]).status !== 0;
+  spawnSync(python, ["-c", "import numpy, miniaudio, mutagen, imageio_ffmpeg"], {
+    windowsHide: true,
+  }).status !== 0;
 
 const sha = (path: string): string => createHash("sha256").update(readFileSync(path)).digest("hex");
 
@@ -34,7 +36,10 @@ const tagsOf = (path: string): Record<string, unknown> => {
     "out['covers'] = [f.data.hex() for f in t.getall('APIC')]",
     "print(json.dumps(out))",
   ].join("\n");
-  const result = spawnSync(python, ["-I", "-c", script, path], { encoding: "utf8" });
+  const result = spawnSync(python, ["-I", "-c", script, path], {
+    encoding: "utf8",
+    windowsHide: true,
+  });
   assert.equal(result.status, 0, result.stderr);
   return JSON.parse(result.stdout) as Record<string, unknown>;
 };
@@ -67,7 +72,10 @@ describe(
 
     before(() => {
       fixtures = mkdtempSync(join(tmpdir(), "wave-replace-fixtures-"));
-      const made = spawnSync(python, [join(here, "fixtures.py"), fixtures], { encoding: "utf8" });
+      const made = spawnSync(python, [join(here, "fixtures.py"), fixtures], {
+        encoding: "utf8",
+        windowsHide: true,
+      });
       assert.equal(made.status, 0, made.stderr);
     });
     after(() => {
@@ -80,7 +88,9 @@ describe(
       const root = join(work, "Musicas");
       const path = "Alternative/Arctic Monkeys - Arabella.mp3";
       const target = join(root, "Alternative", "Arctic Monkeys - Arabella.mp3");
-      spawnSync(python, ["-c", "import os,sys; os.makedirs(sys.argv[1])", dirname(target)]);
+      spawnSync(python, ["-c", "import os,sys; os.makedirs(sys.argv[1])", dirname(target)], {
+        windowsHide: true,
+      });
       copyFileSync(join(fixtures, "old.mp3"), target);
       const [current] = await audio.probe([target]);
       const recording = recordingOf(
