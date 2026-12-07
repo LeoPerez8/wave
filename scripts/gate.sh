@@ -242,16 +242,20 @@ setup_packages() {
   done
   if [ -z "$missing" ]; then
     echo "gate.sh: every system package is installed" >&2
-  elif sudo -n true 2>/dev/null; then
-    echo "gate.sh: installing$missing" >&2
-    sudo -n env DEBIAN_FRONTEND=noninteractive apt-get update -qq >/dev/null
-    # shellcheck disable=SC2086
-    sudo -n env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
-      $missing >/dev/null
   else
-    echo "gate.sh: setup is done except system packages, which need the owner. In WSL, run:"
-    echo "  sudo apt-get update && sudo apt-get install -y --no-install-recommends$missing"
-    return 1
+    echo "gate.sh: installing$missing" >&2
+    as_root apt-get update -qq >/dev/null
+    # shellcheck disable=SC2086
+    as_root apt-get install -y -qq --no-install-recommends $missing >/dev/null
+  fi
+}
+
+# Root without a password: WSL's interop starts the distro as root from inside it.
+as_root() {
+  if sudo -n true 2>/dev/null; then
+    sudo -n env DEBIAN_FRONTEND=noninteractive "$@"
+  else
+    wsl.exe -d "$WSL_DISTRO_NAME" -u root --exec env DEBIAN_FRONTEND=noninteractive "$@"
   fi
 }
 

@@ -53,7 +53,17 @@ done < <(tr -d "\\r" < jobs.txt)
 exit "$status"
 `;
 
-const logs = ["wsl", "pnpm", "checks", "lock", "sudo", "env", "rustup", "sdkmanager"] as const;
+const logs = [
+  "wsl",
+  "pnpm",
+  "checks",
+  "lock",
+  "sudo",
+  "apt",
+  "env",
+  "rustup",
+  "sdkmanager",
+] as const;
 
 /** The origin, a checkout cloned from it, a WSL home with the gate's clone and tools, and stubs. */
 const fresh = fixture("wave-gate-", async (dir) => {
@@ -105,6 +115,7 @@ exit 0
     `#!/bin/sh\necho "$*" >> "${dir}/sdkmanager-calls"\n`,
   );
   script(`${bin}/sudo`, `#!/bin/sh\necho "$*" >> "${dir}/sudo-calls"\n[ -n "$WAVE_TEST_SUDO" ]\n`);
+  script(`${bin}/apt-get`, `#!/bin/sh\necho "$*" >> "${dir}/apt-calls"\n`);
   script(`${bin}/dpkg-query`, "#!/bin/sh\nexit 1\n");
   script(`${bin}/apt-cache`, "#!/bin/sh\nexit 0\n");
 
@@ -342,13 +353,14 @@ describe("gate.sh", { concurrency: true }, () => {
   });
 
   describe("setup", () => {
-    it("clones once into ~/wave-gate, installs, and gives the owner the apt command it can't run", async () => {
+    it("clones once into ~/wave-gate and installs, apt as WSL's root when sudo needs a password", async () => {
       const { home, gate, lines } = await setup({ cloned: false });
 
       const first = await gate("setup");
-      assert.equal(first.status, 1, first.stdout + first.stderr);
-      const apt = (first.stdout + first.stderr).match(/^ *(sudo apt-get .*)$/m)?.[1];
-      assert.ok(apt, first.stdout + first.stderr);
+      assert.equal(first.status, 0, first.stdout + first.stderr);
+      assert.ok(lines("wsl").some((line) => / -u root --exec env .*apt-get install /.test(line)));
+      const apt = lines("apt").find((line) => line.startsWith("install "));
+      assert.ok(apt, lines("apt").join("\n"));
       // The Linux jobs' own packages, then the ones Playwright's install-deps names.
       for (const name of [
         "libasound2-dev",
@@ -369,7 +381,7 @@ describe("gate.sh", { concurrency: true }, () => {
 
       writeFileSync(`${home}/wave-gate/.git/kept`, "");
       const second = await gate("setup");
-      assert.equal(second.status, 1, second.stdout + second.stderr);
+      assert.equal(second.status, 0, second.stdout + second.stderr);
       assert.ok(existsSync(`${home}/wave-gate/.git/kept`));
     });
 
