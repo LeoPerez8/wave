@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # Enable once per clone: git config core.hooksPath .githooks
-# A worktree that hasn't installed dependencies yet has nothing to run the checks with.
+# Checks only the staged files' formatting, which takes a second or two. The repo-wide checks
+# run in scripts/gate.sh before an integration branch lands.
 root="$(git rev-parse --show-toplevel)"
-[ -d "$root/node_modules" ] || exit 0
-exec "$root/scripts/check-guards.sh"
+prettier="$root/node_modules/.bin/prettier"
+[ -x "$prettier" ] || exit 0
+mapfile -d '' files < <(git diff --cached --name-only --diff-filter=ACMR -z)
+[ "${#files[@]}" -eq 0 ] && exit 0
+cd "$root" && exec "$prettier" --check --ignore-unknown --log-level warn "${files[@]}"
