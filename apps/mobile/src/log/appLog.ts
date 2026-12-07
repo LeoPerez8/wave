@@ -19,7 +19,7 @@ import { connectLibraryReadLog } from "./slowLibraryReads";
 /**
  * Wave's app log (docs/spec.md, "App log"): unhandled errors and rejections, the
  * errors React reports, and every `console.warn` / `console.error`, in a file in
- * Wave's private storage that Settings › Developer › Export Logs shares. Core's
+ * Wave's private storage that Settings › Version History › Export Logs shares. Core's
  * `appLog.ts` decides what a line looks like, what's redacted and what goes when
  * the log is full; this module only collects entries and hands them to the file.
  *
@@ -100,7 +100,7 @@ const writePending = async (collect: boolean): Promise<void> => {
 };
 
 /** Writes the waiting entries; one write at a time, so a trim never races another. */
-const flushAppLog = (collect = false): Promise<void> => {
+export const flushAppLog = (collect = false): Promise<void> => {
   writing = writing
     .then(() => writePending(collect))
     .catch((error: unknown) => consoleWarn("[wave] Couldn't write the app log", error));
@@ -134,6 +134,10 @@ export const appLog = (level: LogLevel, tag: string, message: string): void => {
   pending.push({ at: Date.now(), level, tag, message });
   schedule(pending.length >= FLUSH_SOON_ENTRIES ? 0 : FLUSH_DELAY_MS);
 };
+
+/** The header an export or an upload starts with: the phone and this build, at [now]. */
+export const appLogHeader = (now: number): string | null =>
+  WaveAppLog === null ? null : logHeader(logDevice(WaveAppLog), now);
 
 /** Both destinations flush pending entries and use Core's same header and file name. */
 const copyAppLog = async (destination: "share" | "saveToDownloads"): Promise<void> => {

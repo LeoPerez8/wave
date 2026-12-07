@@ -8,6 +8,7 @@ import "../../global.css";
 import "@/settings/theme";
 
 import { Stack } from "expo-router";
+import { Storage } from "expo-sqlite/kv-store";
 import {
   timingTouch,
   timingTouchEnded,
@@ -56,6 +57,8 @@ import { SongShareLayer } from "@/share/SongShareLayer";
 import { useNavigationBarScheme } from "@/settings/appearance";
 import { settleFirstRun, startFirstRun } from "@/sync/signInInvitation";
 import { startSync } from "@/sync/startSync";
+import { startLogUploads } from "@/log/logUpload";
+import { forgetRetiredSettings } from "@/settings/retiredSettings";
 import { startWhatsNew } from "@/updates/whatsNew";
 import { useThemeColor, useThemeColorSource } from "@/theme/useThemeColor";
 import { logTabScreens, useStackScreenOptions } from "@/chrome/tabScreens";
@@ -232,12 +235,26 @@ export default function RootLayout() {
   useEffect(() => startPhoneEffects(), []);
   // How this session keeps hidden tabs, which those effects picked (src/chrome/tabScreens.tsx).
   useEffect(() => logTabScreens(), []);
+  // What retired settings left on the phone, such as the hidden tabs' choice (#1893).
+  useEffect(() => afterFirstSettled("retiredSettings", () => forgetRetiredSettings(Storage)), []);
 
   // SQLite gathers the planner statistics the Library database lacks (src/library/db/connection.ts).
   useEffect(() => afterFirstSettled("optimize", optimizeLibraryDatabase), []);
 
   // While signed in to a Wave account, the Library syncs with it (src/sync/WaveSync.ts).
   useEffect(() => afterFirstSettled("sync", startSync), []);
+
+  // While signed in, with Send logs to Leo on, the app log uploads (src/log/logUpload.ts).
+  useEffect(() => {
+    let stop: (() => void) | undefined;
+    const cancel = afterFirstSettled("logUpload", () => {
+      stop = startLogUploads();
+    });
+    return () => {
+      cancel();
+      stop?.();
+    };
+  }, []);
 
   useEffect(() => {
     // Playlists live in the database already: read ahead for the first Add to Playlist card.

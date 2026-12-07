@@ -121,8 +121,9 @@ const preference = (id: string, deleted: boolean) => ({
 });
 
 test("excesses the limits would meet are flagged, and nothing is evicted, revoked or deleted", async () => {
-  // Accounts and sessions made before the limits were switched on.
+  // Accounts and sessions made before the limits were switched on; one pull page holds them all.
   const service = await harness({
+    pullPageSize: 1_000,
     limits: {
       maxAccounts: 100,
       maxNewAccountsPerDay: 100,

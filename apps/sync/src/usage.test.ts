@@ -141,7 +141,7 @@ describe("the usage watch: once a period", () => {
     const nextDay = await watch({
       db,
       upstreams: { requests: { "wave-sync": 80_000 } },
-      now: Date.UTC(2026, 10, 1),
+      now: Date.UTC(2026, 10, 1, 1),
     });
     assert.equal(nextDay.warnings.length, 1);
     assert.deepEqual(await keptWarnings(db), {
@@ -282,6 +282,18 @@ describe("the usage watch: missing secrets and failing sources", () => {
       calls.map((call) => call.url),
       ["https://api.cloudflare.com/client/v4/graphql"],
     );
+  });
+
+  test("in the first hour of a UTC day it reads nothing and warns nothing, and reads again after", async () => {
+    const upstreams = { requests: { "wave-sync": 90_000 } };
+    for (const now of [Date.UTC(2026, 10, 6, 0, 0, 3), Date.UTC(2026, 10, 6, 0, 59, 59, 999)]) {
+      const { warnings, calls } = await watch({ upstreams, now });
+      assert.deepEqual(calls, []);
+      assert.deepEqual(warnings, []);
+    }
+    const { warnings, calls } = await watch({ upstreams, now: Date.UTC(2026, 10, 6, 1) });
+    assert.equal(calls.length, 1);
+    assert.equal(warnings.length, 1);
   });
 
   test("an error answer warns that it can't be read, once a day", async () => {

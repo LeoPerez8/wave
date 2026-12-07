@@ -4,10 +4,21 @@ import { View } from "react-native";
 import { Text } from "@/components/Text";
 
 import { CELL } from "@/catalog/grid";
+import { Hairline } from "@/catalog/Hairline";
+import { SettingsSwitch } from "@/components/SettingsSwitch";
 import { TextButton } from "@/components/TextButton";
 import { useScreenContent, useSettledOnce } from "@/lib/screenTiming";
-import { useLocalisation } from "@/localisation/localisation";
-import { SettingsPageScreen } from "@/settings/SettingsPage";
+import { exportAppLog, saveAppLog } from "@/log/appLog";
+import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
+import { WaveAppLog } from "@/native/waveAppLog";
+import { showToast } from "@/overlay/toast";
+import {
+  SettingsNote,
+  SettingsPageRow,
+  SettingsPageScreen,
+  SettingsSectionHeading,
+} from "@/settings/SettingsPage";
+import { setSendLogs, useSendLogs } from "@/settings/sendLogs";
 import { useUpdateUnderWay } from "@/updates/appUpdates";
 import { RUNNING_VERSION } from "@/updates/runningVersion";
 import { UpdateCheckRefreshControl } from "@/updates/UpdateCheckRefreshControl";
@@ -67,14 +78,98 @@ function Release({ entry }: { entry: VersionHistoryEntry }) {
   );
 }
 
+const saveLogs = (): void => {
+  saveAppLog().then(
+    () => void showToast(currentLocalisation().strings.settings.savedToDownloadsWave),
+    (error: unknown) => {
+      console.warn("[wave] Couldn't save the logs", error);
+      void showToast(currentLocalisation().strings.settings.couldntSaveTheLogs);
+    },
+  );
+};
+
+const exportLogs = (): void => {
+  exportAppLog().catch((error: unknown) => {
+    console.warn("[wave] Couldn't export the logs", error);
+    void showToast(currentLocalisation().strings.versionHistory.couldntExportLogs);
+  });
+};
+
+/** Holds the JS thread for five seconds, as a frozen screen would: the app log records a freeze. */
+const stallJsThread = (): void => {
+  setTimeout(() => {
+    const until = Date.now() + 5_000;
+    while (Date.now() < until) {
+      // Busy on purpose.
+    }
+  }, 0);
+};
+
 /**
- * Settings › Version History: the channel's releases newest first, as Core's
+ * The Logs section: Send logs to Leo and its note (docs/spec.md, App log, Uploads), then Save Logs
+ * and Export Logs side by side, for a phone that isn't signed in or is offline.
+ */
+function LogsSection() {
+  const { strings } = useLocalisation();
+  const on = useSendLogs();
+  return (
+    <View>
+      <SettingsSectionHeading>{strings.versionHistory.logsHead}</SettingsSectionHeading>
+      <SettingsSwitch
+        label={strings.versionHistory.sendLogs}
+        value={on}
+        onValueChange={setSendLogs}
+      />
+      <Hairline />
+      <SettingsNote>{strings.versionHistory.sendLogsNote}</SettingsNote>
+      <View className="flex-row" style={{ gap: CELL * 1.5, paddingTop: CELL }}>
+        <TextButton
+          label={strings.settings.saveLogs}
+          variant="pill"
+          onPress={saveLogs}
+          className="flex-1 items-center"
+          labelProps={{ numberOfLines: 1 }}
+        />
+        <TextButton
+          label={strings.versionHistory.exportLogs}
+          variant="pill"
+          onPress={exportLogs}
+          className="flex-1 items-center"
+          labelProps={{ numberOfLines: 1 }}
+        />
+      </View>
+    </View>
+  );
+}
+
+/** Debug builds only: what the app log records a crash and a freeze from, for checking it. */
+function DiagnosticsSection() {
+  const { strings } = useLocalisation();
+  const text = strings.versionHistory;
+  return (
+    <View style={{ paddingTop: CELL * 3 }}>
+      <SettingsSectionHeading>{text.diagnosticsHead}</SettingsSectionHeading>
+      <SettingsPageRow
+        title={text.crash}
+        summary={null}
+        destructive
+        onPress={() => WaveAppLog?.crash()}
+      />
+      <SettingsPageRow title={text.freezeJs} summary={null} onPress={stallJsThread} />
+      <SettingsNote>{text.debugNote}</SettingsNote>
+    </View>
+  );
+}
+
+/**
+ * Settings › Version History, which the About Wave row opens: the Logs section (Send logs to Leo,
+ * Save Logs and Export Logs), then the channel's releases newest first, as Core's
  * `versionHistoryEntries` lays them out. It opens with the last list read,
  * kept on the phone, and reads the history again; that list stays while it
  * does and when the read fails, so "Couldn't load" shows only with nothing kept. The read
  * starts once the push has settled, so the first frame and Back never wait on it. A pull checks
  * for updates now and reads the history again; the strip on top follows the check, its download
- * and Install Now (#1799).
+ * and Install Now (#1799). A debug build ends with Crash and Freeze JS.
  */
 export default function VersionHistoryScreen() {
   const { language, strings } = useLocalisation();
@@ -101,6 +196,7 @@ export default function VersionHistoryScreen() {
   return (
     <SettingsPageScreen page="versionHistory" refreshControl={<UpdateCheckRefreshControl />}>
       {stripShown && <VersionHistoryStrip />}
+      <LogsSection />
       {failed ? (
         <View style={{ paddingTop: CELL * 3 }}>
           <Text variant="subheadline" tone="secondary">
@@ -115,6 +211,7 @@ export default function VersionHistoryScreen() {
       ) : (
         (entries ?? []).map((entry) => <Release key={entry.version} entry={entry} />)
       )}
+      {__DEV__ && WaveAppLog !== null && <DiagnosticsSection />}
     </SettingsPageScreen>
   );
 }

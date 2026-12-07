@@ -228,3 +228,23 @@ test("the Listening notification's tap for a session that opens no card mounts n
   entry.request({ kind: "session", tap: 5 });
   assert.deepEqual(shown, ["match", "dismissed", "session 5"]);
 });
+
+test("a dropped Listening notification tap is reported once, when it's dropped", () => {
+  const dropped: number[] = [];
+  let foreground = false;
+  const entry = createRecognizeEntry({
+    cancelTile: () => {},
+    foreground: () => foreground,
+    sessionOpens: (tap) => tap !== 4,
+    dropped: (tap) => void dropped.push(tap),
+    show: () => {},
+  });
+  entry.request({ kind: "session", tap: 4 });
+  entry.resume();
+  assert.deepEqual(dropped, []);
+  foreground = true;
+  entry.resume();
+  entry.resume();
+  entry.request({ kind: "session", tap: 5 });
+  assert.deepEqual(dropped, [4]);
+});

@@ -1,7 +1,8 @@
 /**
  * The hourly usage watch (the Worker's Cron Trigger). It reads today's requests to every Worker
  * on the account from Cloudflare's GraphQL Analytics API and compares them with
- * `USAGE_WARNINGS`. Past the threshold it writes one line starting `wave usage warning:`, at most
+ * `USAGE_WARNINGS`, except in the first hour of a UTC day, when today has barely begun and
+ * Cloudflare's analytics have hung until the timeout. Past the threshold it writes one line starting `wave usage warning:`, at most
  * once a UTC day; when it can't read them it writes the same kind of line, once a day. Each run
  * first forgets the warnings older than `WARNING_DAYS_KEPT` UTC days, whatever happens next. A
  * Cloudflare notification turns those lines into an email (see README.md). No line carries a
@@ -9,8 +10,8 @@
  * could do far more than read it, so the Worker that holds the database holds none.
  */
 
-import type { Client } from "@libsql/client";
 import { type UsageWarnings, USAGE_WARNINGS } from "./limits.ts";
+import type { Statements } from "./turso.ts";
 
 /** The Worker secrets the watch reads; without both it is skipped. */
 export interface UsageSecrets {
@@ -21,7 +22,7 @@ export interface UsageSecrets {
 
 export interface UsageWatchOptions {
   /** Remembers which warnings were written. */
-  readonly db: Client;
+  readonly db: Statements;
   readonly secrets: UsageSecrets;
   readonly fetch?: typeof fetch;
   readonly now?: () => number;
@@ -125,6 +126,9 @@ export const WARNING_DAYS_KEPT = 30;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** The first hour of a UTC day, when the watch doesn't read Cloudflare's figures. */
+const FIRST_HOUR_MS = 60 * 60 * 1000;
+
 /**
  * The condition, on `usage_warnings`, for a warning whose period (a UTC day `YYYY-MM-DD` or month
  * `YYYY-MM`) has no day among the last `WARNING_DAYS_KEPT` as of [at], with its arguments.
@@ -140,7 +144,7 @@ export const warningOutsideWindow = (
 };
 
 /** Deletes the warnings of periods wholly before the last `WARNING_DAYS_KEPT` UTC days as of [at]. */
-const forgetOldWarnings = async (db: Client, at: number): Promise<void> => {
+const forgetOldWarnings = async (db: Statements, at: number): Promise<void> => {
   const outside = warningOutsideWindow(at);
   await db.execute({ sql: `DELETE FROM usage_warnings WHERE ${outside.sql}`, args: outside.args });
 };
@@ -174,6 +178,8 @@ export const watchUsage = async (options: UsageWatchOptions): Promise<void> => {
   } catch {
     note("usage watch: the old warnings couldn't be deleted this hour");
   }
+
+  if (at - Date.parse(`${day}T00:00:00Z`) < FIRST_HOUR_MS) return;
 
   const { CLOUDFLARE_ACCOUNT_ID: account, CLOUDFLARE_ANALYTICS_TOKEN: token } = secrets;
   if (!account || !token) {

@@ -7,12 +7,14 @@ import { createClient } from "@libsql/client/web";
 import { googleKeys } from "./google.ts";
 import type { Upstream } from "./proxy.ts";
 import {
+  type LogBucket,
   type ProviderAccess,
   type RateLimiter,
   createSyncService,
   serviceMemory,
 } from "./service.ts";
 import { runMaintenance } from "./maintenance.ts";
+import { tursoStatements } from "./turso.ts";
 import type { UsageSecrets } from "./usage.ts";
 
 export interface Env extends UsageSecrets {
@@ -40,6 +42,8 @@ export interface Env extends UsageSecrets {
   readonly FAILED_LOOKUP_LIMITER?: RateLimiter;
   readonly GENIUS_LIMITER?: RateLimiter;
   readonly TICKETMASTER_LIMITER?: RateLimiter;
+  /** The `wave-logs` R2 bucket (`[[r2_buckets]]` in `wrangler.toml`), where app logs go. */
+  readonly LOGS?: LogBucket;
 }
 
 /** What a Cron Trigger run gets as its context (only what the Worker uses). */
@@ -116,6 +120,7 @@ export default {
       ...(geniusAccess === undefined ? {} : { genius: geniusAccess }),
       ...(ticketmasterAccess === undefined ? {} : { ticketmaster: ticketmasterAccess }),
       ...(env.ALLOWED_EMAILS === undefined ? {} : { allowedEmails: env.ALLOWED_EMAILS }),
+      ...(env.LOGS === undefined ? {} : { logBucket: env.LOGS }),
       soulseekKeys: soulseekKeys(env),
     });
     return service(request);
@@ -128,7 +133,8 @@ export default {
       console.error("maintenance: TURSO_DATABASE_URL isn't set");
       return;
     }
-    const db = createClient({ url, ...(authToken === undefined ? {} : { authToken }) });
+    // Raw Hrana requests, not the libSQL client: its first query would cost most of the cron's CPU.
+    const db = tursoStatements({ url, authToken });
     context.waitUntil(runMaintenance({ db, secrets: env }));
   },
 };

@@ -3,7 +3,8 @@
 `apps/sync` is the backend behind the Wave account: a Cloudflare Worker in front of one Turso
 (libSQL) database. Wave's other backend, the update service, is `apps/updates`. It checks Google ID tokens, holds sessions, merges pushed rows by Core's rules
 (`mergeRows`, `mergePlays` from `@wave/core`), serves pulls, keeps each account's Soulseek
-account, asks Genius and Ticketmaster for signed-in phones and deletes accounts. See "Wave
+account, asks Genius and Ticketmaster for signed-in phones, keeps the app logs phones upload and
+deletes accounts. See "Wave
 account and sync", "Genius About" and "Followed artists" in `docs/spec.md`.
 
 | File                    | What it holds                                                           |
@@ -22,12 +23,14 @@ account and sync", "Genius About" and "Followed artists" in `docs/spec.md`.
 | `src/sessions.ts`       | Session expiry and the hourly deletion of expired sessions              |
 | `src/maintenance.ts`    | The hourly maintenance (the Cron Trigger): expired sessions, usage      |
 | `src/usage.ts`          | The hourly usage watch                                                  |
+| `src/turso.ts`          | The maintenance's statements, one Turso HTTP request each               |
 | `src/compatibility.ts`  | The compatibility report: current use against the selected limits       |
 | `scripts/migrate.ts`    | Runs pending migrations against `TURSO_DATABASE_URL`                    |
+| `scripts/account-id.ts` | Prints an account's id by its email (`scripts/fetch-logs.sh` uses it)   |
 
 ## API
 
-Every body is JSON. Every route but `POST /v1/session`, the invite page (`GET /invite`) and
+Every body is JSON but an app log's (`POST /v1/logs`). Every route but `POST /v1/session`, the invite page (`GET /invite`) and
 `GET /.well-known/assetlinks.json` needs the session token as
 `Authorization: Bearer <sessionToken>`. Only `POST /v1/session` ever answers a session token,
 and nothing logs a session token, an ID token, an address or a Soulseek password.
@@ -271,7 +274,7 @@ for a row that isn't valid or a table that doesn't exist.
 
 ### `GET /v1/pull?since=<cursor>`
 
-The rows changed after `since`, oldest change first, at most 1,000 a page. Leave `since` out
+The rows changed after `since`, oldest change first, at most 200 a page. Leave `since` out
 (or send `0`) for everything.
 
 ```json
@@ -542,6 +545,10 @@ check), `401 { "error": "invalid_id_token" }` when it doesn't check out. Either 
 deleted and the session stays; the app tells these apart from `unauthorized`, which means the
 session itself ended.
 
+Its app logs go first ([App logs](#app-logs)): the Worker lists `logs/<account id>/` and
+deletes what it finds, a page at a time, then the account. A failure there leaves the account
+as it was, so deleting it again finishes the job.
+
 ### `PUT /v1/account/name`
 
 Keeps a name and a photo for the session's account, as a sign-in keeps the ID token's: a
@@ -671,6 +678,25 @@ Migration `0022_look_applies` adds `look_gallery_ids` (each gallery id's account
 when the gallery first lists the Look) and `look_applies` (one row per Look and applier).
 Deleting an account removes its applies and the applies to its Looks.
 
+### `POST /v1/logs`
+
+A phone's app log, the entries written since its last upload after the log's header
+(docs/spec.md, App log, Uploads), gzip-compressed: the body is the gzip bytes, with
+`Content-Type: application/gzip` and no `Content-Encoding`, so nothing in front of the Worker
+inflates it. Needs a session and counts toward `maxRequestsPerMinute` like every session route.
+
+The Worker never decompresses or parses the body. It checks the session, the declared
+`Content-Length` and then the bytes as they arrive, stopping past `maxLogBytesPerRequest`
+(`413`), counts them toward the account's UTC day in `log_usage` (one upsert; past
+`maxLogBytesPerDay` it answers `429` with `Retry-After` until the next day, and counts nothing),
+and writes them to the `LOGS` bucket as they came, under
+`logs/<account id>/<UTC date>/<HH-MM-SS.mmm>-<8 hex>.log.gz`. `204`, no body. A body of another
+type, with a `Content-Encoding` or empty answers `400`; a Worker without the bucket answers
+`503 { "error": "unavailable" }`. The day's count never lists the bucket: a listing is a Class A
+operation.
+
+Migration `0025_log_usage` adds `log_usage`: one row per account, its day and that day's bytes.
+
 ### Errors
 
 | Status | Body                                                                                           |
@@ -695,6 +721,7 @@ Deleting an account removes its applies and the applies to its Looks.
 | 429    | `{ "error": "limit", "limit": "maxTicketmasterRequestsPerMinute" }`, with `Retry-After`        |
 | 429    | `{ "error": "limit", "limit": "maxTicketmasterAttractionSearchesPerDay" }`, with `Retry-After` |
 | 429    | `{ "error": "limit", "limit": "maxTicketmasterEventLookupsPerDay" }`, with `Retry-After`       |
+| 429    | `{ "error": "limit", "limit": "maxLogBytesPerDay" }`, with `Retry-After`                       |
 | 500    | `{ "error": "internal" }`                                                                      |
 | 502    | `{ "error": "upstream_failed" }`                                                               |
 | 503    | `{ "error": "unavailable" }`                                                                   |
@@ -737,6 +764,8 @@ Deleting an account removes its applies and the applies to its Looks.
 | `maxTicketmasterRequestsPerMinute`        | 300       | the Ticketmaster routes, per account                 |
 | `maxTicketmasterAttractionSearchesPerDay` | 200       | attraction searches, cached or not, per account      |
 | `maxTicketmasterEventLookupsPerDay`       | 200       | event lookups, cached or not, per account            |
+| `maxLogBytesPerRequest`                   | 512 KiB   | an app log upload's gzip body                        |
+| `maxLogBytesPerDay`                       | 5 MiB     | app log bytes per account and UTC day                |
 
 A table's row limit counts its tombstones with its live rows, and the service never removes either
 to make room. A push is refused whole only when a table it adds an id to would then hold more rows
@@ -761,7 +790,12 @@ every session that went 90 days without a request, so a phone that never comes b
 keep its place, and runs the usage watch below. Each task runs whatever happens to the other:
 missing analytics secrets or a failed Cloudflare request don't stop the session cleanup, and a
 failed cleanup logs `maintenance: couldn't delete expired sessions` and still runs the watch.
-It deletes nothing else: no valid session, synced row or tombstone.
+It deletes nothing else: no valid session, synced row, tombstone or app log (the bucket's
+lifecycle rule expires app logs).
+
+The run has Workers Free's 10 ms of CPU, like a request. It reaches Turso through
+`src/turso.ts`, one HTTP request per statement, rather than the libSQL client, whose first query
+on a fresh isolate costs most of that.
 
 ### Every session lost while the account is full
 
@@ -775,9 +809,9 @@ The account's data stays, and the holder signs in again.
 
 ## Usage watch
 
-Every hour, as part of the hourly maintenance, the Worker reads today's requests to every Worker
-on the Cloudflare account (Workers Free stops all of them at 100,000 a day, from midnight UTC)
-and compares them with `USAGE_WARNINGS` in `src/limits.ts`:
+Every hour but the first of the UTC day, as part of the hourly maintenance, the Worker reads
+today's requests to every Worker on the Cloudflare account (Workers Free stops all of them at
+100,000 a day, from midnight UTC) and compares them with `USAGE_WARNINGS` in `src/limits.ts`:
 
 | Threshold              | Value  |                                 |
 | ---------------------- | ------ | ------------------------------- |
@@ -787,7 +821,9 @@ Past it, it logs a line starting `wave usage warning:` with `console.error`, onc
 (the `usage_warnings` table remembers which went out). When it can't read the figures it logs
 the same kind of line, once a day. Search the Worker's logs for `wave usage warning` to see
 them; a Cloudflare notification on that line emails the owner. Without its secrets the watch
-is skipped. Change the threshold in `src/limits.ts` and deploy.
+is skipped. The 00:00 UTC run doesn't read them: today has barely begun, and Cloudflare's
+analytics have held that run until the 15-second timeout, then warned that they couldn't be
+read. Change the threshold in `src/limits.ts` and deploy.
 
 Each run first deletes the `usage_warnings` rows older than today and the 29 UTC days before
 it, so with today's two kinds of line the table holds at most 60 rows. That cleanup runs with
@@ -802,6 +838,7 @@ The rows the service keeps for itself, apart from the synced Library, and what b
 | ----------------------- | ------------------------------------------------------------------------------------------ |
 | `usage_warnings`        | today and the 29 UTC days before, deleted by the usage watch                               |
 | `upstream_usage`        | one row per account and provider count (three today), reset by the next UTC day's request  |
+| `log_usage`             | one row per account, overwritten by the next UTC day's upload; deleted with the account    |
 | `sign_in_windows`       | `maxSignInKeysPerMinute` keys of the current minute; a sign-in deletes older minutes' rows |
 | `sessions`              | ended by sign-out, 90 idle days or account deletion (`POST /v1/session`)                   |
 | `accounts`              | `maxAccounts`                                                                              |
@@ -968,6 +1005,38 @@ pnpm --filter @wave/sync dev   # wrangler dev, on http://localhost:8787
 
 Signing in needs a real Google ID token for that client id; the token is checked against
 Google's live keys.
+
+## App logs
+
+Phones with Send logs to Leo on upload their app log (`POST /v1/logs`) to the R2 bucket
+`wave-logs`, bound to the Worker as `LOGS` (`[[r2_buckets]]` in `wrangler.toml`). The bucket's
+lifecycle rule `expire-logs-30d` deletes every object under `logs/` 30 days after it's written;
+both were made on 2026-12-06. To make them again (`wrangler login` first, from `apps/sync`):
+
+```sh
+pnpm exec wrangler r2 bucket create wave-logs
+pnpm exec wrangler r2 bucket lifecycle add wave-logs expire-logs-30d logs/ --expire-days 30
+```
+
+Deploy the Worker with the binding before the app release that uploads: an older Worker
+answers the route `404`, and the phone tries again at its next background.
+
+Nothing serves the logs back. The owner reads an account's with
+[`scripts/fetch-logs.sh`](../../scripts/fetch-logs.sh), from the repo root:
+
+```sh
+scripts/fetch-logs.sh ana@example.com      # the last 7 UTC days, today included
+scripts/fetch-logs.sh <account id> 2       # today and yesterday
+```
+
+It finds the account by email in the sync database (with `TURSO_DATABASE_URL` and
+`TURSO_AUTH_TOKEN` from the shell, or from Windows' Credential Manager as
+`wave-sync/TURSO_DATABASE_URL` and `wave-sync/TURSO_AUTH_TOKEN` through the owner's
+`~/.wave/credential.ps1`, or `WAVE_CREDENTIAL_SCRIPT`), lists and downloads the uploads through
+Cloudflare's API with wrangler's own login (`wrangler r2 object` can't list), inflates them and
+joins them in time order under the newest upload's header: the shape of an Export Logs file. An
+account id needs no database. It only reads, and writes `wave-log-<account id>-<date>.txt` in
+the current folder.
 
 ## Deploying
 

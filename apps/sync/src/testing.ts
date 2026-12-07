@@ -20,6 +20,7 @@ import { type SyncLimits, SYNC_LIMITS } from "./limits.ts";
 import { migrate } from "./migrations.ts";
 import type { ProxyCache, Upstream } from "./proxy.ts";
 import {
+  type LogBucket,
   type RateLimiter,
   type ServiceMemory,
   type SyncServiceOptions,
@@ -382,12 +383,59 @@ export interface Harness {
   readonly request: (method: string, path: string, init?: RequestOptions) => Promise<Response>;
   /** Signs in with an ID token for [claims] and gives the session token. */
   readonly signIn: (claims?: TokenClaims) => Promise<string>;
+  /** What stands for the `wave-logs` R2 bucket. */
+  readonly logBucket: FakeLogBucket;
 }
+
+/** An object the fake log bucket holds. */
+export interface StoredLog {
+  readonly bytes: Uint8Array;
+  readonly contentType: string | undefined;
+}
+
+/** The `wave-logs` bucket in memory, with R2's `put`, `list` (pages of [pageSize]) and `delete`. */
+export interface FakeLogBucket extends LogBucket {
+  readonly objects: Map<string, StoredLog>;
+  /** How many times it was listed: a Class A operation. */
+  readonly lists: () => number;
+}
+
+export const fakeLogBucket = (pageSize = 1_000): FakeLogBucket => {
+  const objects = new Map<string, StoredLog>();
+  let lists = 0;
+  return {
+    objects,
+    lists: () => lists,
+    put: async (key, value, options) => {
+      const bytes = value instanceof Uint8Array ? value : new Uint8Array(value);
+      objects.set(key, {
+        bytes: new Uint8Array(bytes),
+        contentType: options?.httpMetadata?.contentType,
+      });
+      return {};
+    },
+    list: async ({ prefix, cursor }) => {
+      lists++;
+      const keys = [...objects.keys()].filter((key) => key.startsWith(prefix)).sort();
+      const from = cursor === undefined ? 0 : Number(cursor);
+      const page = keys.slice(from, from + pageSize);
+      const truncated = from + pageSize < keys.length;
+      return {
+        objects: page.map((key) => ({ key })),
+        truncated,
+        ...(truncated ? { cursor: String(from + pageSize) } : {}),
+      };
+    },
+    delete: async (keys) => {
+      for (const key of keys) objects.delete(key);
+    },
+  };
+};
 
 export interface RequestOptions {
   readonly session?: string;
   readonly json?: unknown;
-  readonly body?: string;
+  readonly body?: string | Uint8Array;
   readonly headers?: Readonly<Record<string, string>>;
 }
 
@@ -409,6 +457,8 @@ export interface HarnessOptions {
   readonly ticketmasterKey?: string | null;
   /** Gives this harness's fake Google keys of its own instead of the ones the process shares. */
   readonly ownGoogleKeys?: boolean;
+  /** The log bucket; a fresh fake by default, null for a Worker without the binding. */
+  readonly logBucket?: FakeLogBucket | null;
 }
 
 export const harness = async (options: HarnessOptions = {}, db?: Client): Promise<Harness> => {
@@ -420,6 +470,7 @@ export const harness = async (options: HarnessOptions = {}, db?: Client): Promis
   const logs: string[] = [];
   const limits = { ...SYNC_LIMITS, ...options.limits };
   const upstream = fakeUpstream(clock);
+  const logBucket = options.logBucket === undefined ? fakeLogBucket() : options.logBucket;
   const geniusToken = options.geniusToken === undefined ? GENIUS_TOKEN : options.geniusToken;
   const ticketmasterKey =
     options.ticketmasterKey === undefined ? TICKETMASTER_KEY : options.ticketmasterKey;
@@ -463,6 +514,7 @@ export const harness = async (options: HarnessOptions = {}, db?: Client): Promis
             limiter: minuteLimiter(limits.maxGeniusRequestsPerMinute, clock),
           },
         }),
+    ...(logBucket === null ? {} : { logBucket }),
     ...(options.memory === undefined ? {} : { memory: options.memory }),
     ...(options.allowedEmails === undefined ? {} : { allowedEmails: options.allowedEmails }),
     ...(options.pullPageSize === undefined ? {} : { pullPageSize: options.pullPageSize }),
@@ -477,7 +529,7 @@ export const harness = async (options: HarnessOptions = {}, db?: Client): Promis
   const request = (method: string, path: string, init: RequestOptions = {}): Promise<Response> => {
     const headers = new Headers(init.headers);
     if (init.session !== undefined) headers.set("authorization", `Bearer ${init.session}`);
-    let body: string | undefined = init.body;
+    let body: string | Uint8Array | undefined = init.body;
     if (init.json !== undefined) {
       body = JSON.stringify(init.json);
       headers.set("content-type", "application/json");
@@ -486,7 +538,8 @@ export const harness = async (options: HarnessOptions = {}, db?: Client): Promis
       new Request(`https://sync.wave.test${path}`, {
         method,
         headers,
-        ...(body === undefined ? {} : { body }),
+        // A stream body (a log upload's test) needs `duplex`, which the DOM's types don't know.
+        ...(body === undefined ? {} : ({ body, duplex: "half" } as RequestInit)),
       }),
     );
   };
@@ -520,6 +573,7 @@ export const harness = async (options: HarnessOptions = {}, db?: Client): Promis
     },
     request,
     signIn,
+    logBucket: logBucket ?? fakeLogBucket(),
   };
 };
 
@@ -619,3 +673,62 @@ export const favorite = (
   addedAt: changedAt,
   ...overrides,
 });
+
+/** A request [fakeTurso] received: its URL, `authorization` header and Hrana body. */
+interface TursoCall {
+  readonly url: string;
+  readonly authorization: string | null;
+  readonly body: {
+    readonly requests: readonly {
+      readonly type: string;
+      readonly stmt?: { readonly sql: string; readonly args: readonly HranaArg[] };
+    }[];
+  };
+}
+
+type HranaArg = { readonly type: string; readonly value?: unknown };
+
+/**
+ * Turso's Hrana over HTTP pipeline (`POST <url>/v2/pipeline`) in front of [db], as a `fetch`.
+ * It runs `execute` requests and answers `close`, decoding integer, float and text arguments.
+ */
+export const fakeTurso = (db: Client) => {
+  const calls: TursoCall[] = [];
+  const decode = (arg: HranaArg): string | number | bigint => {
+    if (arg.type === "integer") return BigInt(String(arg.value));
+    if (arg.type === "float") return Number(arg.value);
+    if (arg.type === "text") return String(arg.value);
+    throw new Error(`a value of type ${arg.type}`);
+  };
+  const fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const request = new Request(input, init);
+    const body = (await request.json()) as TursoCall["body"];
+    calls.push({ url: request.url, authorization: request.headers.get("authorization"), body });
+    if (request.method !== "POST" || !request.url.endsWith("/v2/pipeline")) {
+      return new Response("not found", { status: 404 });
+    }
+    const results = [];
+    for (const step of body.requests) {
+      if (step.type === "close") {
+        results.push({ type: "ok", response: { type: "close" } });
+      } else if (step.type === "execute" && step.stmt !== undefined) {
+        try {
+          const result = await db.execute({ sql: step.stmt.sql, args: step.stmt.args.map(decode) });
+          results.push({
+            type: "ok",
+            response: {
+              type: "execute",
+              result: { cols: [], rows: [], affected_row_count: result.rowsAffected },
+            },
+          });
+        } catch (error) {
+          results.push({ type: "error", error: { message: String(error) } });
+        }
+      } else {
+        results.push({ type: "error", error: { message: `unknown request ${step.type}` } });
+      }
+    }
+    return Response.json({ baton: null, base_url: null, results });
+  };
+  return { fetch: fetch as typeof globalThis.fetch, calls };
+};

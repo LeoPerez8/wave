@@ -12,6 +12,32 @@ interface Migration {
   readonly statements: readonly string[];
 }
 
+/**
+ * What keeps `row_counts` for [table], as 0024_row_counts made it: the triggers, and the
+ * backfill. Deployed, so it never changes: a later change is a new migration. No statement in a
+ * trigger names a conflict clause, as the one of the statement that fires it would replace it.
+ */
+const rowCountTriggers = (table: string): string[] => {
+  const add = (account: string) => `
+    INSERT INTO row_counts (account_id, table_name, n) SELECT ${account}, '${table}', 0
+      WHERE NOT EXISTS (SELECT 1 FROM row_counts
+                        WHERE account_id = ${account} AND table_name = '${table}');
+    UPDATE row_counts SET n = n + 1 WHERE account_id = ${account} AND table_name = '${table}';`;
+  const remove = (account: string) => `
+    UPDATE row_counts SET n = n - 1 WHERE account_id = ${account} AND table_name = '${table}';`;
+  return [
+    `CREATE TRIGGER ${table}_counted_insert AFTER INSERT ON ${table}
+      BEGIN ${add("NEW.account_id")} END`,
+    `CREATE TRIGGER ${table}_counted_delete AFTER DELETE ON ${table}
+      BEGIN ${remove("OLD.account_id")} END`,
+    `CREATE TRIGGER ${table}_counted_move AFTER UPDATE OF account_id ON ${table}
+      WHEN OLD.account_id <> NEW.account_id
+      BEGIN ${remove("OLD.account_id")} ${add("NEW.account_id")} END`,
+    `INSERT INTO row_counts (account_id, table_name, n)
+      SELECT account_id, '${table}', count(*) FROM ${table} GROUP BY account_id`,
+  ];
+};
+
 const MIGRATIONS: readonly Migration[] = [
   {
     id: "0001_accounts_and_sessions",
@@ -428,6 +454,48 @@ const MIGRATIONS: readonly Migration[] = [
     // favorite, so every favorite stored before it stays one.
     id: "0023_favorites_without_file",
     statements: ["ALTER TABLE favorites ADD COLUMN yt_song TEXT"],
+  },
+  {
+    // How many rows each account holds in each synced table, deletion records included, which a
+    // push checks the limits against instead of counting the table (src/store.ts). Triggers keep
+    // it in the transaction that adds, deletes or moves a row; a synced table added later needs
+    // its own. Backfilled once from the rows held.
+    id: "0024_row_counts",
+    statements: [
+      `CREATE TABLE row_counts (
+        account_id TEXT NOT NULL,
+        table_name TEXT NOT NULL,
+        n INTEGER NOT NULL,
+        PRIMARY KEY (account_id, table_name)
+      )`,
+      ...[
+        "songs",
+        "playlists",
+        "playlist_entries",
+        "favorites",
+        "preferences",
+        "plays",
+        "follows",
+        "hidden_releases",
+        "notified_shows",
+        "dismissed_suggestions",
+        "dislikes",
+        "looks",
+      ].flatMap(rowCountTriggers),
+    ],
+  },
+  {
+    // App log bytes each account uploaded on one UTC day (`POST /v1/logs`,
+    // `maxLogBytesPerDay`): one row per account, its day's count only, so `maxAccounts` rows
+    // at most; the next day's upload overwrites it and deleting the account deletes it.
+    id: "0025_log_usage",
+    statements: [
+      `CREATE TABLE log_usage (
+        account_id TEXT PRIMARY KEY,
+        day INTEGER NOT NULL,
+        bytes INTEGER NOT NULL
+      )`,
+    ],
   },
 ];
 

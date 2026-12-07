@@ -140,6 +140,7 @@ test("Recognize names a song from the microphone, with its actions and failures"
       await expect(card.locator(".recognize-entries button")).toHaveText([
         "Play",
         "Play Next",
+        "Add to Queue",
         "Add to Playlist",
         "Go to Album",
       ]);

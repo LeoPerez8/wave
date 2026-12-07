@@ -37,7 +37,6 @@ test("ignores catalogue reads, brands, symbols, logs, errors, tests and explicit
     [],
   );
   for (const file of [
-    "apps/mobile/src/app/settings/developer.tsx",
     "apps/mobile/src/app/dev/glass.tsx",
     "apps/mobile/src/dev/glass/FrameStatsHud.tsx",
     "apps/mobile/src/perf/PerfProbe.tsx",

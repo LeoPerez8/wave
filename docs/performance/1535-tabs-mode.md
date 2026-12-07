@@ -16,6 +16,12 @@ Core's default becomes **`detach,display-none,thaw,retain=5`**: a hidden tab is 
 Screens under a push stay frozen (#1423), through a choice of their own (`freezeStacks`), since
 pops weren't measured here.
 
+**Since #1893** the choice of way on the phone is gone: Settings › Developer › Hidden tabs (#1566)
+was removed, and every phone keeps the default, `"default"` (this result on a phone measured full
+or not yet measured, frozen on one measured weak, #1557). A start deletes the stored
+`wave.tabs.choice`. The other ways stay reachable only through a perf bundle's
+`EXPO_PUBLIC_WAVE_TABS`, as in the runs below.
+
 Medians / p90 over every step of every run, in ms. "Runs" is `perf.ts run` invocations (two a
 session); `tab-switch` has 27 warm switches a run, `tab-first` about 10 first visits, `rapid-tabs`
 5 bursts.

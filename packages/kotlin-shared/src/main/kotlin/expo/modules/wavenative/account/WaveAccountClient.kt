@@ -74,7 +74,7 @@ class WaveAccountClient(
   /** Trades Google's ID token for a session with the service at [serviceUrl], and keeps it. */
   fun signIn(serviceUrl: String, identity: GoogleIdentity): WaveSessionState {
     val body = buildJsonObject { put("idToken", identity.idToken) }.toString()
-    val response = exchange("POST", serviceUrl.trimEnd('/') + "/v1/session", null, body)
+    val response = exchange("POST", serviceUrl.trimEnd('/') + "/v1/session", null, body.encodeToByteArray(), "application/json")
     when {
       response.status in 400..499 && response.limit() == "maxAccounts" ->
         throw WaveAccountException(WaveAccountFailure.ACCOUNTS_FULL)
@@ -99,7 +99,7 @@ class WaveAccountClient(
   fun signOut(): WaveSessionState {
     val session = store.load()
     if (session is WaveSessionState.SignedIn)
-      runCatching { exchange("DELETE", session.serviceUrl + "/v1/session", session.token, null) }
+      runCatching { exchange("DELETE", session.serviceUrl + "/v1/session", session.token, null, null) }
     change(WaveSessionState.SignedOut)
     return WaveSessionState.SignedOut
   }
@@ -157,14 +157,24 @@ class WaveAccountClient(
   }
 
   /**
+   * Uploads [gzip], the app log's newest entries compressed (`POST /v1/logs`), with the session.
+   * Sent as `application/gzip` with no `Content-Encoding`, so nothing on the way inflates it.
+   * A 401 ends the session, as for any request.
+   */
+  fun sendLog(gzip: ByteArray): WaveResponse = send("POST", LOGS_PATH, gzip, "application/gzip")
+
+  /**
    * Sends [body] (JSON) to [path] on the service with the session. Answers whatever the service
    * did, but a 401 for the session, which ends it. A 401 for an ID token (Delete Account's fresh
    * Google sign-in) is the token's refusal and comes back like any other answer.
    */
-  fun send(method: String, path: String, body: String?): WaveResponse {
+  fun send(method: String, path: String, body: String?): WaveResponse =
+    send(method, path, body?.encodeToByteArray(), "application/json")
+
+  private fun send(method: String, path: String, body: ByteArray?, contentType: String): WaveResponse {
     if (!path.startsWith("/v1/") || ".." in path || "//" in path) throw WaveAccountException(WaveAccountFailure.FORBIDDEN_REQUEST)
     val session = store.load() as? WaveSessionState.SignedIn ?: throw WaveAccountException(WaveAccountFailure.SIGNED_OUT)
-    val response = exchange(method, session.serviceUrl + path, session.token, body)
+    val response = exchange(method, session.serviceUrl + path, session.token, body, contentType)
     if (response.status == 401 && !refusesIdToken(response)) {
       end(session)
       throw WaveAccountException(WaveAccountFailure.SESSION_ENDED)
@@ -189,7 +199,7 @@ class WaveAccountClient(
     listeners.forEach { it(session) }
   }
 
-  private fun exchange(method: String, url: String, token: String?, body: String?): WaveResponse {
+  private fun exchange(method: String, url: String, token: String?, body: ByteArray?, contentType: String?): WaveResponse {
     val connection = try { URL(url).openConnection() as HttpURLConnection }
     catch (e: Exception) { throw WaveAccountException(WaveAccountFailure.UNREACHABLE, e) }
     try {
@@ -201,12 +211,11 @@ class WaveAccountClient(
       connection.setRequestProperty("Accept", "application/json")
       if (token != null) connection.setRequestProperty("Authorization", "Bearer $token")
       if (body != null) {
-        val bytes = body.encodeToByteArray()
         connection.doOutput = true
-        connection.setRequestProperty("Content-Type", "application/json")
+        connection.setRequestProperty("Content-Type", contentType ?: "application/json")
         // No streaming mode: with it, a 401 comes back without its body, and the body is what
         // tells an ID token's refusal from the session's (see refusesIdToken).
-        connection.outputStream.use { it.write(bytes) }
+        connection.outputStream.use { it.write(body) }
       }
       val status = connection.responseCode
       val stream = if (status >= 400) connection.errorStream else connection.inputStream
@@ -232,6 +241,7 @@ class WaveAccountClient(
   private companion object {
     const val UPDATE_PASS_PATH = "/v1/update-pass"
     const val LOOK_APPLY_PATH = "/v1/looks/apply"
+    const val LOGS_PATH = "/v1/logs"
     val ID_TOKEN_REFUSALS = setOf("invalid_id_token", "id_token_required")
     val PULL = Regex("""^/v1/pull(\?since=[0-9A-Za-z_-]*)?$""")
     /** Core's `lookGalleryPath`: a sort, a cursor (an offset), both or neither. */

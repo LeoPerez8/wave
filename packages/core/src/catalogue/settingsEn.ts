@@ -3,8 +3,8 @@ import { plural } from "../plural.ts";
 
 /**
  * Settings, accounts, first run, music folders, the scan banner, the
- * render-error screen and the shared chrome (#787). Settings › Developer and
- * the dev screens stay English and have no entries here.
+ * render-error screen and the shared chrome (#787). The dev screens stay
+ * English and have no entries here.
  */
 export const settingsEn = {
   /** Settings' pages, by `SettingsPage` id: their rows and headers. */
@@ -21,7 +21,6 @@ export const settingsEn = {
     lyricsAndTags: "Lyrics and tags",
     downloads: "Downloads",
     accounts: "Accounts",
-    developer: "Developer",
     versionHistory: "Version History",
     about: "About Wave",
   },
@@ -58,8 +57,6 @@ export const settingsEn = {
   playbackSongFiltersHead: "Song filters",
   playbackVolumeHead: "Volume",
   playbackQueueHead: "Queue",
-  developerLogsHead: "Logs",
-  developerDiagnosticsHead: "Diagnostics",
   downloadSourceHead: "Download source",
   downloadNetworkHead: "Network",
   /** Settings › Appearance › Appearance, by `Appearance` id. */
@@ -501,32 +498,6 @@ export const settingsEn = {
   youHaventDislikedAnySongs: "You haven't disliked any songs.",
   /** A disliked song's Remove button, to a screen reader ("Remove dislike, Pink Moon"). */
   removeDislikeOf: (title: string) => `Remove dislike, ${title}`,
-  developerIsOn: "Developer is on",
-  developerHidden: "Developer hidden",
-  developer: {
-    exportLogs: "Export Logs",
-    couldntExportLogs: "Couldn't export the logs",
-    logsNote:
-      "Save what Wave noted on this phone to Downloads/Wave, or share it as a text file. It holds no passwords or sign-ins.",
-    hiddenTabs: "Hidden tabs",
-    appliesOnRestart: "Applies when Wave starts again.",
-    tabsNote:
-      "How Wave keeps the tabs you left, to compare them on this phone. Applies from the next start.",
-    tabScreens: {
-      default: { label: "Default", line: "As this phone's measured effects pick" },
-      freeze: { label: "Freeze", line: "Detached, display none, frozen" },
-      thaw: { label: "Thaw", line: "Detached, display none, not frozen" },
-      "keep-layout": { label: "Keep layout", line: "Detached, laid out, not frozen" },
-      attach: { label: "Attach", line: "In the window, display none" },
-      overlay: { label: "Overlay", line: "In the window, laid out, opacity 0" },
-      "home-overlay": { label: "Home overlay", line: "Home as Overlay, other tabs as Default" },
-      "ui-switch": { label: "UI switch", line: "Overlay; the tab bar switches Home and 2 tabs" },
-    },
-    crash: "Crash Wave (Kotlin)",
-    freezeJs: "Freeze the JS thread for 5 s",
-    debugNote:
-      "Debug builds only. The next export shows the crash, flagged at the next launch, or the freeze.",
-  },
   settings: "Settings",
   crossfade: "Crossfade",
   asASongEndsOnItsOwn:

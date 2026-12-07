@@ -13,6 +13,12 @@ import {
 } from "./desktopProtocol.ts";
 import { desktopArtifact, desktopKeyDigest, type DesktopEvidence } from "./desktopEvidence.ts";
 import { signDesktopUpdate, verifiedDesktopUpdate } from "./desktopSignature.ts";
+import {
+  KEPT_DESKTOP_VERSIONS,
+  desktopVersions,
+  keptDesktopVersions,
+  pruneDesktop,
+} from "./desktopRetention.ts";
 import type { UpdateBucket } from "./release.ts";
 
 export type DesktopBucket = UpdateBucket & {
@@ -65,6 +71,11 @@ export const publishDesktop = async ({
   }
   if (rollback && (!current || compareDesktopVersions(version, current.version) >= 0)) {
     throw new Error("Desktop rollback requires an earlier release on this channel");
+  }
+  if (rollback && !keptDesktopVersions(await desktopVersions(bucket, channel)).includes(version)) {
+    throw new Error(
+      `Desktop rollback can only go back to one of the last ${KEPT_DESKTOP_VERSIONS} versions on this channel; R2 no longer keeps ${version}'s installers`,
+    );
   }
 
   const publishedKey = desktopPublishedKey(channel, version);
@@ -130,5 +141,13 @@ export const publishDesktop = async ({
     ...signed,
     highestVersion: compareDesktopVersions(version, highest) > 0 ? version : highest,
   });
+  // Desktops already have the update, so trimming can't fail the release.
+  if (!rollback)
+    await pruneDesktop(bucket, channel).catch((error: unknown) => {
+      console.warn(
+        `Couldn't remove old desktop installers of ${channel}; the next release retries:`,
+        error,
+      );
+    });
   return true;
 };

@@ -177,11 +177,14 @@ const upsert = (
   };
 };
 
-/** How many of [accountId]'s rows [table] retains, deletion records included. */
+/**
+ * How many of [accountId]'s rows [table] retains, deletion records included: the count the
+ * database keeps (migration 0024_row_counts), one row read instead of the account's table.
+ */
 const retainedRowCount = async (tx: Transaction, table: SyncTable, accountId: string) => {
   const result = await tx.execute({
-    sql: `SELECT count(*) AS n FROM ${table.sqlName} WHERE account_id = ?`,
-    args: [accountId],
+    sql: "SELECT n FROM row_counts WHERE account_id = ? AND table_name = ?",
+    args: [accountId, table.sqlName],
   });
   return Number(result.rows[0]?.n ?? 0);
 };
@@ -672,7 +675,12 @@ export interface PulledPage extends Membership {
   readonly more: boolean;
 }
 
-/** Up to [pageSize] of [accountId]'s rows changed after change number [since], oldest change first. */
+/**
+ * Up to [pageSize] of [accountId]'s rows changed after change number [since], oldest change first.
+ * It first reads the change numbers of the page (and one more, to tell whether more follow), from
+ * each table's change index, then only the rows of the page, from the tables that hold them: a
+ * Worker's CPU goes on the rows it decodes, so it decodes no row the page leaves out.
+ */
 export const pullRows = async (
   db: Client,
   accountId: string,
@@ -680,35 +688,46 @@ export const pullRows = async (
   pageSize: number,
 ): Promise<PulledPage> => {
   // One read transaction: every table is read in the same snapshot.
-  const results = await db.batch(
-    [
-      ...SYNC_TABLES.map((table) => ({
+  const tx = await db.transaction("read");
+  try {
+    const numbers = await tx.execute({
+      sql: `SELECT t, change_no FROM (${SYNC_TABLES.map(
+        (table, i) => `SELECT * FROM (SELECT ${i} AS t, change_no FROM ${table.sqlName}
+                 WHERE account_id = ? AND change_no > ? ORDER BY change_no LIMIT ?)`,
+      ).join(" UNION ALL ")})
+            ORDER BY change_no LIMIT ?`,
+      args: [...SYNC_TABLES.flatMap(() => [accountId, since, pageSize + 1]), pageSize + 1],
+    });
+    const page = numbers.rows.slice(0, pageSize);
+    const last = page.at(-1);
+    const cursor = last === undefined ? since : Number(last.change_no);
+    const holding = SYNC_TABLES.filter((_, i) => page.some((row) => Number(row.t) === i));
+    const results = await tx.batch([
+      ...holding.map((table) => ({
         sql: `SELECT * FROM ${table.sqlName}
-              WHERE account_id = ? AND change_no > ? ORDER BY change_no LIMIT ?`,
-        args: [accountId, since, pageSize + 1],
+              WHERE account_id = ? AND change_no > ? AND change_no <= ? ORDER BY change_no`,
+        args: [accountId, since, cursor],
       })),
       ...membershipStatements(accountId),
-    ],
-    "read",
-  );
-  const changed = SYNC_TABLES.flatMap((table, i) =>
-    (results[i]?.rows ?? []).map((row) => ({ table, row, changeNo: Number(row.change_no) })),
-  );
-  // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array
-  changed.sort((a, b) => a.changeNo - b.changeNo);
-  const page = changed.slice(0, pageSize);
-  const rows = Object.fromEntries(
-    SYNC_TABLES.map((table) => [
-      table.name,
-      page.filter((change) => change.table === table).map((change) => wireRow(table, change.row)),
-    ]),
-  );
-  return {
-    rows,
-    cursor: page.at(-1)?.changeNo ?? since,
-    more: changed.length > pageSize,
-    ...readMembership(results.slice(SYNC_TABLES.length), accountId),
-  };
+    ]);
+    const rows = Object.fromEntries(
+      SYNC_TABLES.map((table) => {
+        const i = holding.indexOf(table);
+        return [
+          table.name,
+          i === -1 ? [] : (results[i]?.rows ?? []).map((row) => wireRow(table, row)),
+        ];
+      }),
+    );
+    return {
+      rows,
+      cursor,
+      more: numbers.rows.length > pageSize,
+      ...readMembership(results.slice(holding.length), accountId),
+    };
+  } finally {
+    tx.close();
+  }
 };
 
 /** A page of one collaborative playlist's rows: its row and its entries. */
@@ -821,12 +840,22 @@ const moveCollaborativePlaylist = async (
             WHERE playlist_entries.account_id = ? AND playlist_entries.id = ranked.id`,
       args: [first + playlists, from, playlistId, from],
     },
+    // The rows [to] held under the same ids give way, deleted so `row_counts` counts it.
     {
-      sql: "UPDATE OR REPLACE playlists SET account_id = ? WHERE account_id = ? AND id = ?",
+      sql: "DELETE FROM playlists WHERE account_id = ? AND id = ?",
+      args: [to, playlistId],
+    },
+    {
+      sql: `DELETE FROM playlist_entries WHERE account_id = ? AND id IN
+            (SELECT id FROM playlist_entries WHERE account_id = ? AND playlist_id = ?)`,
       args: [to, from, playlistId],
     },
     {
-      sql: `UPDATE OR REPLACE playlist_entries SET account_id = ?
+      sql: "UPDATE playlists SET account_id = ? WHERE account_id = ? AND id = ?",
+      args: [to, from, playlistId],
+    },
+    {
+      sql: `UPDATE playlist_entries SET account_id = ?
             WHERE account_id = ? AND playlist_id = ?`,
       args: [to, from, playlistId],
     },
@@ -855,6 +884,7 @@ export const deleteAccount = (db: Client, accountId: string): Promise<void> =>
       { sql: "DELETE FROM soulseek_accounts WHERE account_id = ?", args: [accountId] },
       { sql: "DELETE FROM sessions WHERE account_id = ?", args: [accountId] },
       { sql: "DELETE FROM upstream_usage WHERE account_id = ?", args: [accountId] },
+      { sql: "DELETE FROM log_usage WHERE account_id = ?", args: [accountId] },
       ...forgetAccountStatements(accountId),
       ...forgetLookAppliesStatements(accountId),
       {
@@ -862,6 +892,7 @@ export const deleteAccount = (db: Client, accountId: string): Promise<void> =>
               WHERE key = (SELECT 'sub:' || google_sub FROM accounts WHERE id = ?)`,
         args: [accountId],
       },
+      { sql: "DELETE FROM row_counts WHERE account_id = ?", args: [accountId] },
       { sql: "DELETE FROM accounts WHERE id = ?", args: [accountId] },
     ]);
   });

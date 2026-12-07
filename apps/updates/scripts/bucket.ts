@@ -11,8 +11,10 @@ const BUCKET = "wave-updates";
 
 const wrangler = (...args: readonly string[]) => {
   const { UPDATES_SIGNING_KEY: _, WAVE_DESKTOP_UPDATE_SIGNING_KEY: _desktop, ...env } = process.env;
+  // On Windows npx is a .cmd, which only a shell runs; the owner runs the cleanup from there.
   return execFileSync("npx", ["--yes", "wrangler@4", "r2", "object", ...args, "--remote"], {
     env,
+    shell: process.platform === "win32",
     stdio: ["ignore", "ignore", "pipe"],
     encoding: "utf8",
   });

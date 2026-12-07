@@ -82,7 +82,7 @@ jobs:
 
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
-          node-version: 22
+          node-version-file: .node-version
           package-manager-cache: false
 
       - uses: ./.github/actions/pnpm-store
@@ -225,7 +225,7 @@ jobs:
 
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
-          node-version: 22
+          node-version-file: .node-version
           package-manager-cache: false
 
       - uses: ./.github/actions/pnpm-store
@@ -435,7 +435,8 @@ jobs:
           built="${BUILT_APK:?}"
           dexdump="$(find "$ANDROID_HOME/build-tools" -name dexdump -type f | sort -V | tail -n 1)"
           test -n "$dexdump"
-          "$dexdump" -l xml "$built" | node scripts/ci/work-database.ts
+          "$dexdump" -l xml "$built" > "$RUNNER_TEMP/dex.xml"
+          node scripts/ci/work-database.ts "$RUNNER_TEMP/dex.xml"
 
       # The APK must ship an ART profile, and once apps/mobile/profiles/ has Wave's own, nearly
       # all of it (#317). A repack keeps the kept build's dex and profile, so only full builds check.
@@ -579,7 +580,7 @@ jobs:
 
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
-          node-version: 22
+          node-version-file: .node-version
           package-manager-cache: false
 
       # A stable tag promotes the phone's newest ti release at or below it (promoted_from, by
@@ -664,7 +665,7 @@ jobs:
 
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
-          node-version: 22
+          node-version-file: .node-version
           package-manager-cache: false
 
       # The gate's provenance record (docs/release-provenance.md).

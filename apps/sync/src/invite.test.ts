@@ -539,10 +539,14 @@ describe("the migration", () => {
     const db = await freshDatabase({ until: "0017_collaborations" });
     const before = await harness({}, db);
     const ana = await sessionInOlderDatabase(db, before.now, { name: "Ana Souza" });
-    await push(before, ana, { playlists: [playlist("list-1")] });
-    // The collaboration as that database held it: today's route needs the later migrations.
+    // The playlist and its collaboration as that database held them: today's routes need the
+    // later migrations.
     await db.batch(
       [
+        `INSERT INTO playlists (account_id, id, change_no, changed_at, phone_id, deleted, name,
+                                created_at)
+         SELECT id, 'list-1', 1, 1, 'phone-a', 0, 'Road trip', 1 FROM accounts`,
+        "UPDATE accounts SET change_seq = 1",
         `INSERT INTO collaborations (playlist_id, owner_id, created_at)
          SELECT 'list-1', id, 1 FROM accounts`,
         `INSERT INTO collaboration_members (playlist_id, account_id, joined_at)
