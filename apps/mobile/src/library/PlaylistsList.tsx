@@ -1,17 +1,33 @@
 import { useRenderCost } from "@/lib/renderCost";
 import { useScreenContent } from "@/lib/screenTiming";
 import { libraryQueryHasContent } from "./sharedQueries";
+import IconFileImport from "@tabler/icons-react-native/IconFileImport";
 import IconPlaylist from "@tabler/icons-react-native/IconPlaylist";
-import { importProgressLine, importRing, type Catalogue, type PlaylistLayout } from "@wave/core";
-import { useCallback, useMemo, type ReactNode } from "react";
-import { useWindowDimensions, View, type AccessibilityActionEvent } from "react-native";
+import IconPlus from "@tabler/icons-react-native/IconPlus";
+import {
+  ICON,
+  importProgressLine,
+  importRing,
+  type Catalogue,
+  type PlaylistLayout,
+} from "@wave/core";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
+import {
+  Text as RNText,
+  useWindowDimensions,
+  View,
+  type AccessibilityActionEvent,
+  type LayoutChangeEvent,
+} from "react-native";
 
 import { PlaylistCard, PlaylistCardRow } from "@/catalog/cards/PlaylistCard";
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL, grid } from "@/catalog/grid";
 import { playlistCardRowHeight } from "@/catalog/playlistTileSize";
 import { EmptyState } from "@/components/EmptyState";
+import { IconButton } from "@/components/IconButton";
 import { TextButton } from "@/components/TextButton";
+import { textStyle } from "@/components/textVariants";
 import { openPlaylistActions } from "@/playback/ActionsMenu";
 import type { ActionItems } from "@/playback/actionTargets";
 import { selectableRow } from "@/selection/selectableRow";
@@ -248,47 +264,96 @@ export function PlaylistsList({ empty }: { empty: string }) {
       tile={tile}
       rowHeight={rowHeight(layout, tile, fontScale)}
       selecting={selection.selecting}
-      header={
-        <PlaylistsHeader count={playlists.length}>
-          <View>
-            <PlaylistsActions />
-            <FavoritesExportLine />
-          </View>
-        </PlaylistsHeader>
-      }
+      header={<PlaylistsHeader count={playlists.length} footer={<FavoritesExportLine />} />}
       lead={<ImportBatchLine />}
       renderPlaylist={renderPlaylist}
     />
   );
 }
 
+/** The space between the header's count and its buttons, and between the two buttons as text. */
+const HEADER_GAP = CELL * 3;
+
+/** The label role a text button uses when left out (Body 500), for measuring its width. */
+const BUTTON_LABEL = textStyle("body", { weight: 500, tone: "none" });
+
+/** Each piece's width as text, measured off screen: the count and the two labels. */
+type HeaderWidths = { readonly count: number; readonly import: number; readonly create: number };
+
 /**
- * Library › Playlists' header: how many playlists there are, then [children]
- * (its buttons) on the right.
+ * Library › Playlists' header: how many playlists there are, with Import
+ * Playlists and New Playlist on the right, always on one line. When the three
+ * texts don't fit the width, the buttons become icons; the count truncates
+ * only if even that is too wide. Below them, [footer] (Favorites' export line).
  */
-function PlaylistsHeader({ count, children }: { count: number; children: ReactNode }) {
+function PlaylistsHeader({ count, footer }: { count: number; footer: ReactNode }) {
   const { strings } = useLocalisation();
+  const label = strings.playlists.playlistCount(count);
+  const [room, setRoom] = useState(0);
+  const [widths, setWidths] = useState<Partial<HeaderWidths>>({});
+  const measure = (key: keyof HeaderWidths) => (event: LayoutChangeEvent) => {
+    const width = event.nativeEvent.layout.width;
+    setWidths((known) => (known[key] === width ? known : { ...known, [key]: width }));
+  };
+  const needed =
+    widths.count !== undefined && widths.import !== undefined && widths.create !== undefined
+      ? widths.count + widths.import + widths.create + HEADER_GAP * 2
+      : 0;
+  const compact = room > 0 && needed > room;
   return (
-    <View
-      className="flex-row flex-wrap items-start"
-      style={{ paddingBottom: CELL, columnGap: CELL * 3 }}
-    >
-      <View style={{ flexGrow: 1 }}>
-        <CatalogLine>{strings.playlists.playlistCount(count)}</CatalogLine>
+    <View style={{ paddingBottom: CELL }}>
+      <View
+        className="flex-row items-center"
+        style={{ columnGap: HEADER_GAP }}
+        onLayout={(event) => setRoom(event.nativeEvent.layout.width)}
+      >
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <CatalogLine>{label}</CatalogLine>
+        </View>
+        <PlaylistsActions compact={compact} />
       </View>
-      {children}
+      {footer}
+      <View
+        pointerEvents="none"
+        aria-hidden
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        className="items-start"
+        style={{ position: "absolute", left: 0, top: 0, opacity: 0 }}
+      >
+        <View onLayout={measure("count")}>
+          <CatalogLine>{label}</CatalogLine>
+        </View>
+        <RNText
+          numberOfLines={1}
+          className={BUTTON_LABEL.className}
+          style={BUTTON_LABEL.style}
+          onLayout={measure("import")}
+        >
+          {strings.playlists.importPlaylists}
+        </RNText>
+        <RNText
+          numberOfLines={1}
+          className={BUTTON_LABEL.className}
+          style={BUTTON_LABEL.style}
+          onLayout={measure("create")}
+        >
+          {strings.playlists.newPlaylist}
+        </RNText>
+      </View>
     </View>
   );
 }
 
 /**
  * Import Playlists (From a Link or From Files; with YT Music off, M3U files
- * at once) and New Playlist, side by side.
+ * at once) and New Playlist, side by side: as text, or as icons when [compact].
  */
-function PlaylistsActions() {
+function PlaylistsActions({ compact = false }: { compact?: boolean }) {
   const ytMusic = useYtMusicEnabled();
   return (
     <PlaylistsButtons
+      compact={compact}
       importOpensMenu={ytMusic}
       onImport={openPlaylistImport}
       onNewPlaylist={createAndOpen}
@@ -296,24 +361,48 @@ function PlaylistsActions() {
   );
 }
 
+/** How far an icon's 48dp target reaches past its 24dp glyph on each side. */
+const ICON_OVERHANG = (48 - ICON.button.size) / 2;
+
 /**
  * Import Playlists (opening a card of sources when [importOpensMenu]) and New
- * Playlist, side by side.
+ * Playlist, side by side. As icons ([compact]) the last glyph's edge meets the
+ * margin, as a label's does.
  */
 function PlaylistsButtons({
+  compact,
   importOpensMenu,
   onImport,
   onNewPlaylist,
 }: {
+  compact: boolean;
   importOpensMenu: boolean;
   onImport: () => void;
   onNewPlaylist: () => void;
 }) {
   const { strings } = useLocalisation();
+  if (compact) {
+    return (
+      <View className="flex-row items-center" style={{ marginRight: -ICON_OVERHANG }}>
+        <IconButton
+          icon={IconFileImport}
+          label={strings.playlists.importPlaylists}
+          opensMenu={importOpensMenu}
+          onPress={onImport}
+        />
+        <IconButton
+          icon={IconPlus}
+          label={strings.playlists.newPlaylist}
+          opensMenu
+          onPress={onNewPlaylist}
+        />
+      </View>
+    );
+  }
   return (
     <View
       className="flex-row flex-wrap items-center"
-      style={{ columnGap: CELL * 3, flexShrink: 0 }}
+      style={{ columnGap: HEADER_GAP, flexShrink: 0 }}
     >
       <TextButton
         label={strings.playlists.importPlaylists}
