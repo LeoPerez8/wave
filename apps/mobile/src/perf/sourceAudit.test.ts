@@ -108,8 +108,13 @@ test("an audit of only a planted file follows the real files' hooks to their req
   ];
   const plantedOptions = { ...options, roots: ["planted.tsx"], only: ["planted.tsx"] };
   // With no full audit of these sources kept yet, and again after one is.
-  const fresh = Object.fromEntries(Object.entries(sources).map(([path, text]) => [path, `${text}
-`]));
+  const fresh = Object.fromEntries(
+    Object.entries(sources).map(([path, text]) => [
+      path,
+      `${text}
+`,
+    ]),
+  );
   assert.deepEqual(auditSources({ ...fresh, ...planted }, plantedOptions).network, expected);
   auditSources(sources, options);
   assert.deepEqual(auditSources({ ...sources, ...planted }, plantedOptions).network, expected);
