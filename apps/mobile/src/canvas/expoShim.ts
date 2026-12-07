@@ -41,6 +41,12 @@ const answers: Record<string, (...args: never[]) => unknown> = {
   "WaveAccount.session": async () => ({ status: "signedOut" }),
   "WaveYtMusic.session": async () => ({ status: "signedOut" }),
   "WaveYtMusic.checkSession": async () => ({ status: "signedOut" }),
+  // YouTube Music has nothing to say on the canvas: empty answers, never null pages.
+  "WaveYtMusic.searchSongs": async () => ({ songs: [], continuation: null }),
+  "WaveYtMusic.searchVideos": async () => ({ songs: [], continuation: null }),
+  "WaveYtMusic.searchArtists": async () => [],
+  "WaveYtMusic.searchAlbums": async () => [],
+  "WaveYtMusic.searchCommunityPlaylists": async () => [],
   "WaveSpotify.session": async () => ({ status: "signedOut" }),
   "WaveSpotify.checkSession": async () => ({ status: "signedOut" }),
   "WaveSoulseek.session": async () => ({ status: "off", username: null }),

@@ -23,7 +23,8 @@ This file is both the spec and the guide for agents. `docs/spec.md` › Canvas p
   - the SQLite driver, as sql.js over the snapshot (`src/library/sqliteDriver.web.ts`);
   - the `expo-sqlite` key-value store, as an in-memory map;
   - Wave's native modules (`requireNativeModule`): their synchronous methods answer null or a
-    fixed value, the others resolve null;
+    fixed value, the others resolve null, except YT Music's searches, which resolve empty
+    results;
   - the native player, a fake one that plays the snapshot's saved queue;
   - native views: WaveGlass is drawn as a CSS blur;
   - `react-native-worklets`' `createSynchronizable`;
