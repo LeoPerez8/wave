@@ -5,7 +5,6 @@ import { Text } from "@/components/Text";
 
 import { TextButton } from "@/components/TextButton";
 
-import { CatalogLine } from "./CatalogLine";
 import { CELL } from "./grid";
 
 /** A section of a scrolling screen (Home, Stats, an artist): its catalog line, an optional action, then its content. */
@@ -34,13 +33,21 @@ export function TitledSection({
   children: ReactNode;
 }) {
   const { fontScale } = useWindowDimensions();
-  const actionLineHeight = CELL * 2 * Math.max(1, fontScale);
+  const actionLineHeight = 26 * Math.max(1, fontScale);
   return (
     <View style={{ marginTop: first ? CELL : CELL * 5, gap: CELL * 1.5 }}>
       {/* A button beside the title centres on its line, so a ▷ taller than the line doesn't rise above it. */}
       <View className="flex-row items-center justify-between" style={{ minHeight: CELL * 2 }}>
         <View className="flex-1 flex-row items-end" style={{ gap: CELL }}>
-          <CatalogLine className="shrink">{title}</CatalogLine>
+          <Text
+            variant="title3"
+            weight={500}
+            numberOfLines={1}
+            accessibilityRole="header"
+            className="shrink"
+          >
+            {title}
+          </Text>
           {status !== undefined && (
             <Text
               variant="footnote"
@@ -55,6 +62,7 @@ export function TitledSection({
         {action !== undefined && !selecting ? (
           <TextButton
             label={action.label}
+            tone="secondary"
             onPress={action.onPress}
             hitSlop={{ top: CELL * 2, bottom: CELL * 2 }}
             labelProps={{ style: { lineHeight: actionLineHeight } }}

@@ -169,7 +169,7 @@ The world rejects the category default it was chosen against: bold large titles,
 - One 8dp cell module for every dimension.
 - Artwork as photographs: square proportions, rounded consistently, unframed (artists are circles; the mini player's thumbnail follows its pill).
 - Light large titles; one size per list, rank by weight and tint.
-- Small tracked-caps catalog lines for section heads and cover captions.
+- Small tracked-caps catalog lines for section heads and cover captions; Home's shelves take titles instead (see Reading order).
 - Teal for active, ember for favorite and now playing; nothing else is coloured, save the red on a Delete or Remove button and a Recap's own `recap-*` colours. Settings rows lead with grey glyphs in the secondary text tone.
 - Flat content without shadows or boxes. Artwork gradients belong to Now Playing and the optional page-top tint. Glass belongs to floating chrome, action bars, overlay cards and toasts.
 - Every press sinks and dims over a fixed 140 ms; Bounce amount and Long-press delay are separate preferences.
@@ -267,7 +267,7 @@ When a page feels like its titles are smaller than its options, the rows are too
 To size a section head, ask what the reader reads first on that screen:
 
 - **Their rows, to find one** (Settings, menus, cards, editors): the head is a label, a catalog line smaller than the rows.
-- **The sections themselves, as content to browse** (Home's shelves, an artist page's groups): the head may be a title, larger than what's under it. Wave's shelves keep the catalog line today; making them titles is a decision for the whole screen family, not for one screen.
+- **The sections themselves, as content to browse** (Home's shelves, an artist page's groups): the head may be a title, larger than what's under it. Home's shelves are titles (#1941): Title 3 500 in ink, 12dp above the shelf, and a shelf's text action (Refresh, See all) in the graphite tone so the title leads. Shelves that show the same kind of tiles (Recently added, Recently played) are told apart by their head alone, so it is read first. An artist page's groups keep the catalog line for now.
 
 A head that repeats the words of its rows ("Shuffle" over Real shuffle, Smart shuffle and Even shuffle) only groups them, and is the clearest case for keeping it small.
 
@@ -296,7 +296,7 @@ Settled cases:
 
 Everything is a whole (or half/quarter) multiple of the 8dp cell (`CELL` in `src/catalog/grid.ts`): side margin 24dp, tile gutter 16dp, row height 56dp, a 32dp state cell, 40dp track thumbnails, and a 24dp-wide spine. Vertical rhythm uses the same steps: 12dp between artwork and its caption, 40dp above "Recently added", 24dp between album rows.
 
-Sections of a Settings page, a menu or an editor keep one rhythm: 40dp between sections; the catalog line 4dp above its group, with no hairline under it (a head is not a row); hairlines between rows and after the last one; a note 12dp under that last hairline. A head sits closer to its own group than to the one above, so it never reads as the previous group's caption. Every section on a page has a head, or none does. Scrolling screens pad their bottom so the last row clears the floating chrome plus 24dp (`useChromeInset()` in `src/chrome/chrome.tsx`).
+Sections of a Settings page, a menu or an editor keep one rhythm: 40dp between sections; the catalog line 8dp above its group, with no hairline under it (a head is not a row; Settings' own index draws one, as its group's first rule); hairlines between rows and after the last one; a note 12dp under that last hairline. A head sits closer to its own group than to the one above, so it never reads as the previous group's caption. Every section on a page has a head, or none does. Scrolling screens pad their bottom so the last row clears the floating chrome plus 24dp (`useChromeInset()` in `src/chrome/chrome.tsx`).
 
 Album grids are two columns. Tile width is computed from the window: screen width minus the left margin, the spine's touch target and its inset, and one gutter, halved. Each tile reserves a fixed 96dp caption block (catalog line, two lines of title, furniture line), so every furniture line lands in the same place. Shelves (Home's, an artist page's Albums, Singles & EPs and Appears on) are one row of 152dp tiles instead, scrolling sideways edge to edge with the next cover peeking in at the right (`CoverRow` in `src/catalog/CoverRow.tsx`).
 
@@ -396,8 +396,8 @@ and sharing as specified in the Recap section of the product spec.
 
 ## Settings organization
 
-Settings has three groups: Listening (Playback, Lyrics and tags, Downloads, Swipe actions,
-Disliked Songs), Appearance (Appearance, Touch and motion, Layout), Account (Accounts,
+Settings has three groups, 40dp apart like any page's sections (#1942): Listening (Playback, Lyrics and tags, Downloads, Swipe actions,
+Disliked Songs), Interface (Appearance, Touch and motion, Layout), Account (Accounts,
 Library). About Wave is a page at the end, holding Version History, the install action and
 Developer, revealed/hidden by five taps on About Wave's title. Listening History belongs
 in Stats; Followed Artists belongs in the Library. Existing history and version-history
@@ -498,7 +498,7 @@ Set like a row, flat on the ground or the card: no box, no fill, no radius. The 
 
 ### Catalog Line
 
-Small tracked caps (Catalog) in graphite by default, with teal and ember tones available. One line, truncating. Used as section heads and cover captions.
+Small tracked caps (Catalog) in graphite by default, with teal and ember tones available. One line, truncating. Used as section heads (not Home's shelves, which are titles) and cover captions. A section head is a heading to TalkBack (`header`), so heading navigation jumps section to section (#1943).
 
 ### Navigation
 

@@ -154,14 +154,21 @@ export const homeSectionsViewport = (height: number, statusBar: number): number 
   height - statusBar - HOME_TITLE;
 
 /** A section's heading as `TitledSection` draws it: its top margin, its line and the gap under it. */
-const SECTION_HEADING = SECTION_GAP + CELL * 2 + CELL * 1.5;
+/** A shelf's title line: Title 3's 26dp (#1941). */
+const SHELF_TITLE_LINE = 26;
+
+const SECTION_HEADING = SECTION_GAP + SHELF_TITLE_LINE + CELL * 1.5;
 
 /**
  * A Discover row's head (#1696) in the browsing rhythm (#1742), as `TitledSection`
  * draws a section's: [lead] over it, its 16dp label line (Refresh fits it, its
  * touch reaching past) and [gap] over the row's tiles.
  */
-export const DISCOVER_ROW_HEAD = { lead: SECTION_GAP, line: CELL * 2, gap: CELL * 1.5 } as const;
+export const DISCOVER_ROW_HEAD = {
+  lead: SECTION_GAP,
+  line: SHELF_TITLE_LINE,
+  gap: CELL * 1.5,
+} as const;
 
 /** Discover has no heading (#1696): its first row's head over its tiles. */
 const DISCOVER_TOP = DISCOVER_ROW_HEAD.lead + DISCOVER_ROW_HEAD.line + DISCOVER_ROW_HEAD.gap;

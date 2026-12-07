@@ -62,10 +62,7 @@ test("the first release read starts the queue, the rest join it in order, and a 
 test("Up Next says the queue came from the section", () => {
   const context = { kind: "newReleases", id: "play-1" };
   assert.equal(followQueueLabel(context, en), "Up next · from New from Artists You Follow");
-  assert.equal(
-    followQueueLabel(context, ptBR),
-    "A seguir · de Novidades dos artistas que você segue",
-  );
+  assert.equal(followQueueLabel(context, ptBR), "A seguir · de Novidades de quem você segue");
   assert.equal(followQueueLabel({ kind: "album", id: "1" }, en), null);
   assert.equal(followQueueLabel(null, en), null);
 });

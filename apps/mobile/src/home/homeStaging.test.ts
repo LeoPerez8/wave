@@ -51,9 +51,9 @@ test("DJ's estimate is its gap above the card, and no height with YT Music off",
   assert.equal(homeItemEstimate({ section: "dj" }, 1, WIDTH, false), 0);
 });
 
-test("Magic Queue's estimate follows the 40dp lead-in, row head and gap over its grid", () => {
+test("Magic Queue's estimate follows the 40dp lead-in, title line and gap over its grid", () => {
   const tiles = magicQueueGrid(WIDTH - 2 * catalogGrid.margin, 1).height;
-  assert.equal(homeItemEstimate({ section: "magic-queue" }, 1, WIDTH, true), 40 + 16 + 12 + tiles);
+  assert.equal(homeItemEstimate({ section: "magic-queue" }, 1, WIDTH, true), 40 + 26 + 12 + tiles);
 });
 
 test("mix sections with no YouTube Music take no room in Home's first frame", () => {
@@ -75,8 +75,8 @@ test("a section's estimate is no taller than its heading over its content's room
   assert.ok(shelf > 200 && shelf < 400, `a shelf's estimate ${shelf}`);
 });
 
-test("a Home shelf estimate follows the 40dp lead-in, 16dp head and 12dp group gap", () => {
-  assert.equal(homeItemEstimate({ section: "recently-added" }, 1, WIDTH, true), 268);
+test("a Home shelf estimate follows the 40dp lead-in, 26dp title and 12dp group gap", () => {
+  assert.equal(homeItemEstimate({ section: "recently-added" }, 1, WIDTH, true), 278);
 });
 
 test("at a large text size fewer sections fit, and each later frame mounts about a screen more", () => {

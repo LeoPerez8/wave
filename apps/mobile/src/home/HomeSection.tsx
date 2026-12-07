@@ -256,6 +256,7 @@ function RefreshButton({ refresh }: { refresh: DiscoverRefresh }) {
   return (
     <TextButton
       label={strings.discover.refreshShort}
+      tone="secondary"
       accessibilityLabel={refresh.label}
       disabled={!refresh.enabled}
       onPress={refresh.run}
@@ -289,8 +290,9 @@ function DiscoverRowLabel({
         accessibilityRole="header"
         accessibilityState={{ busy }}
         {...discoverRefreshAccessibility(refresh)}
-        variant="catalog"
-        tone="secondary"
+        variant="title3"
+        weight={500}
+        tone="foreground"
         className="max-w-full"
       >
         {children}

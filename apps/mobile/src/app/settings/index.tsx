@@ -54,7 +54,7 @@ const SettingsIndexRow = memo(function SettingsIndexRow({
 });
 
 /** Room above each group, over its catalog line. */
-const GROUP_GAP = CELL * 3;
+const GROUP_GAP = CELL * 5;
 
 /**
  * Core's groups, each under its catalog line, then About Wave on its own; a
@@ -71,7 +71,7 @@ function SettingsPageRows({ summaries }: { summaries: Record<SettingsPage, strin
         <View key={heading ?? "about"} style={{ paddingTop: GROUP_GAP }}>
           {heading === null ? null : (
             <View style={{ paddingBottom: CELL }}>
-              <CatalogLine>{heading}</CatalogLine>
+              <CatalogLine header>{heading}</CatalogLine>
             </View>
           )}
           <Hairline />
