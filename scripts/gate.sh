@@ -394,6 +394,13 @@ windows_gate() {
     export JAVA_HOME
   fi
   if rustup toolchain list 2>/dev/null | grep -q "^$msvc"; then export RUSTUP_TOOLCHAIN="$msvc"; fi
+  # The runner has CMake on PATH (the opus crate's build calls it); here it comes with the SDK.
+  local cmake_bin
+  if ! command -v cmake >/dev/null; then
+    for cmake_bin in /c/tools/cmake-*/bin "${ANDROID_HOME:-/nonexistent}"/cmake/*/bin; do
+      [ -x "$cmake_bin/cmake.exe" ] && PATH="$(cygpath -u "$cmake_bin"):$PATH" && break
+    done
+  fi
   if [ "${#wanted[@]}" -gt 0 ]; then
     # This lane's own logs; another gate in the same lane writes beside them.
     local base
