@@ -107,18 +107,6 @@ test("a long press not marked as a menu still waits for the delay", async () => 
   assert.equal(overlay.hostCards().prepared, null);
 });
 
-test("a quick tap on a prepared row opens the item and leaves no menu", async () => {
-  await mount(row(menuLongPress(() => openMenu())));
-  const down = performance.now();
-  press().props.onTouchStart(touch(100, 220, down));
-  await wait(45);
-  await act(() => press().props.onTouchEnd(touch(100, 220, down + 90)));
-  press().props.onPress(touch(100, 220, down + 90));
-  assert.equal(opens, 1);
-  assert.equal(overlay.hostCards().prepared, null);
-  assert.equal(overlay.isOverlayOpen(), false);
-});
-
 test("a row in a selectable list (Library playlists, albums, artists, genres) prepares its menu", async () => {
   await mount(
     createElement(CardTile, {

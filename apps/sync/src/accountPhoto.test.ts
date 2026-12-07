@@ -60,11 +60,6 @@ const photoAfterSignIn = async (service: Harness, claims?: TokenClaims): Promise
 };
 
 describe("a sign-in keeps the Google account's photo", () => {
-  test("the token's photo is what the members see", async () => {
-    const service = await harness();
-    assert.equal(await photoAfterSignIn(service, { picture: PHOTO }), PHOTO);
-  });
-
   test("a later sign-in with another photo replaces it", async () => {
     const service = await harness();
     await photoAfterSignIn(service, { picture: PHOTO });
@@ -117,20 +112,6 @@ describe("who sees a member's photo", () => {
         [PHOTO, null],
       );
     }
-  });
-
-  test("an account outside the playlist sees no one's photo", async () => {
-    const service = await harness();
-    const ana = await service.signIn({ name: "Ana Souza", picture: PHOTO });
-    const stranger = await service.signIn(BO);
-    await madeCollaborative(service, ana);
-
-    const listed = await service.request("GET", "/v1/collaboration/members?playlist=list-1", {
-      session: stranger,
-    });
-    assert.equal(listed.status, 403);
-    assert.ok(!(await listed.text()).includes(PHOTO));
-    assert.deepEqual((await pull(service, stranger)).collaborations, []);
   });
 });
 

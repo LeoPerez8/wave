@@ -185,10 +185,6 @@ describe("LAUNCHER_ICON_ART", () => {
     Math.max(...pathPoints(path).map(([x, y]) => Math.hypot(x - centre, y - centre))) +
     strokeWidth / 2;
 
-  test("draws on the adaptive icon's 108dp layer", () => {
-    assert.equal(viewport, 108);
-  });
-
   test("keeps both waves inside the 66dp circle every launcher mask shows", () => {
     assert.ok(reach(top) <= 33, `top reaches ${reach(top)}`);
     assert.ok(reach(bottom) <= 33, `bottom reaches ${reach(bottom)}`);

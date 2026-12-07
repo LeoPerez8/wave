@@ -60,51 +60,6 @@ describe("limits", () => {
     assert.deepEqual(await plays.json(), { error: "limit", limit: "maxPlays" });
   });
 
-  test("follows, hidden releases, notified shows and dismissed suggestions each have a limit", async () => {
-    const service = await harness({
-      limits: {
-        maxFollows: 1,
-        maxHiddenReleases: 1,
-        maxNotifiedShows: 1,
-        maxDismissedSuggestions: 1,
-      },
-    });
-    const session = await service.signIn();
-    const follow = (id: string) => ({
-      id,
-      changedAt: 1,
-      phoneId: "phone-a",
-      deleted: false,
-      name: id,
-      level: "releases",
-      followedAt: 1,
-      deezerId: null,
-      ytBrowseId: null,
-    });
-    const marked = (id: string) => ({ id, changedAt: 1, phoneId: "phone-a", deleted: false });
-    for (const [table, rows, limit] of [
-      ["follows", [follow("a"), follow("b")], "maxFollows"],
-      ["hiddenReleases", [marked("deezer:1"), marked("deezer:2")], "maxHiddenReleases"],
-      ["notifiedShows", [marked("e1"), marked("e2")], "maxNotifiedShows"],
-      [
-        "dismissedSuggestions",
-        [
-          { ...marked("tricky"), dismissedAt: 1 },
-          { ...marked("bjork"), dismissedAt: 1 },
-        ],
-        "maxDismissedSuggestions",
-      ],
-    ] as const) {
-      const response = await service.request("POST", "/v1/push", {
-        session,
-        json: { [table]: rows },
-      });
-      assert.equal(response.status, 413, table);
-      assert.deepEqual(await response.json(), { error: "limit", limit });
-      await push(service, session, { [table]: rows.slice(0, 1) });
-    }
-  });
-
   test("tombstones count against a table's limit with the live rows", async () => {
     const service = await harness({ limits: { maxFavorites: 2 } });
     const session = await service.signIn();

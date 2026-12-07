@@ -8,6 +8,7 @@ import "../../global.css";
 import "@/settings/theme";
 
 import { Stack } from "expo-router";
+import { Storage } from "expo-sqlite/kv-store";
 import {
   timingTouch,
   timingTouchEnded,
@@ -57,6 +58,7 @@ import { useNavigationBarScheme } from "@/settings/appearance";
 import { settleFirstRun, startFirstRun } from "@/sync/signInInvitation";
 import { startSync } from "@/sync/startSync";
 import { startLogUploads } from "@/log/logUpload";
+import { forgetRetiredSettings } from "@/settings/retiredSettings";
 import { startWhatsNew } from "@/updates/whatsNew";
 import { useThemeColor, useThemeColorSource } from "@/theme/useThemeColor";
 import { logTabScreens, useStackScreenOptions } from "@/chrome/tabScreens";
@@ -233,6 +235,8 @@ export default function RootLayout() {
   useEffect(() => startPhoneEffects(), []);
   // How this session keeps hidden tabs, which those effects picked (src/chrome/tabScreens.tsx).
   useEffect(() => logTabScreens(), []);
+  // What retired settings left on the phone, such as the hidden tabs' choice (#1893).
+  useEffect(() => afterFirstSettled("retiredSettings", () => forgetRetiredSettings(Storage)), []);
 
   // SQLite gathers the planner statistics the Library database lacks (src/library/db/connection.ts).
   useEffect(() => afterFirstSettled("optimize", optimizeLibraryDatabase), []);

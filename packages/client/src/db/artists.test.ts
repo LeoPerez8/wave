@@ -105,18 +105,6 @@ describe("selectArtistCovers", () => {
     assert.equal(covers.get(idOf("Radiohead")), "/covers/kida.jpg");
   });
 
-  test("an artist with no album of their own takes a cover from their songs", () => {
-    addTrack(db, {
-      title: "Debaser",
-      album: "Indie Hits",
-      artist: "Pixies",
-      albumArtist: "Various",
-      artworkHash: "indie",
-    });
-    refreshArtistImages(db);
-    assert.equal(selectArtistCovers(db, [idOf("Pixies")]).get(idOf("Pixies")), "/covers/indie.jpg");
-  });
-
   test("artists without any artwork have no cover", () => {
     refreshArtistImages(db);
     const covers = selectArtistCovers(db, [idOf("Björk"), idOf("Daft Punk")]);

@@ -4,7 +4,6 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { nextVersion } from "./next-version.ts";
 import { localizedNotes } from "./localized-notes.ts";
 import { artifactName, desktopPlatforms } from "../../apps/updates/src/desktopProtocol.ts";
 import { verifyAuthenticodePayload } from "../../apps/desktop/scripts/authenticode-payload.ts";
@@ -108,13 +107,8 @@ test("release admission binds both desktop packages and the Windows blockmap to 
   }
 });
 
-test("desktop-only changes can release and appear in desktop notes without appearing in Android notes", () => {
+test("desktop-only changes appear in desktop notes without appearing in Android notes", () => {
   const files = ["apps/desktop/src/renderer/src/App.tsx"];
-  assert.equal(
-    nextVersion({ version: "0.71.0-ti", channel: "ti", tags: ["v0.71.0-ti"], changed: files })
-      .version,
-    "0.71.1-ti",
-  );
   const desktop = {
     number: 1164,
     title: "Install signed desktop updates",

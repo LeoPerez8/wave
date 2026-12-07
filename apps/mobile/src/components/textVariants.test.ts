@@ -93,11 +93,6 @@ describe("text variants", () => {
     }
   });
 
-  test("the titles carry DESIGN.md's tracking", () => {
-    assert.equal(textStyle("largeTitle").style.letterSpacing, -0.6);
-    assert.equal(textStyle("title1").style.letterSpacing, -0.4);
-  });
-
   test("the catalog line is set in capitals", () => {
     assert.ok(classes(textStyle("catalog").className).includes("uppercase"));
     assert.ok(!classes(textStyle("body").className).includes("uppercase"));

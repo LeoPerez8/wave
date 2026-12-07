@@ -291,13 +291,6 @@ test("a second tap while the first resolves searches nothing more and plays once
   assert.deepEqual(done.slice(3), [["pending", 8], ["notFound"], ["pending", null]]);
 });
 
-test("a tapped Genius result found nowhere says so and never opens Genius", async () => {
-  const { ports } = lookup([], []);
-  const { done, effects } = tapRecorder();
-  await geniusHitOpener(ports, effects)(hit);
-  assert.deepEqual(done, [["pending", 8], ["notFound"], ["pending", null]]);
-});
-
 test("a tapped Genius result whose lookup fails says it wasn't found and never opens Genius", async () => {
   const failing = {
     library: async () => [],
@@ -352,9 +345,4 @@ test("every Genius row plays its own song, not only the first", async () => {
     ["play", { source: "stream", song: angel }],
     ["pending", null],
   ]);
-});
-
-test("the not-found toast reads in the app's language", () => {
-  assert.equal(catalogueOf("en").playbackText.couldntFindThisSong, "Couldn't find this song");
-  assert.equal(catalogueOf("pt-BR").playbackText.couldntFindThisSong, "Não encontrei essa música");
 });

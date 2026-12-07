@@ -1128,10 +1128,6 @@ export const OWN_PRESS: Record<string, Exception> = {
     reason:
       "Each unsynced line is a target that selects it to share; otherwise a line with Genius highlights long-presses to its annotations.",
   },
-  "components/ScreenHeader.tsx#ScreenHeader": {
-    reason:
-      "The screen title's own tap (Settings' five taps to Developer) on the header Text, so its target hugs the title's text; TitlePress keeps the long press.",
-  },
   "nowPlaying/PlayerView.tsx#MetaLink": {
     reason: "Now Playing's artist and album links: text with the link role.",
   },

@@ -2,9 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
-  LAYOUT_PAGES,
   SETTINGS_PAGES,
-  aboutWavePages,
   accountsSummary,
   catalogueOf,
   dislikedSongsSummary,
@@ -30,28 +28,17 @@ const YT_SIGNED_OUT: YtSession = { status: "signedOut" };
 const WAVE_SIGNED_OUT: WaveSession = { status: "signedOut" };
 
 describe("Settings pages", () => {
-  test("a fresh install hides Developer and revealing it adds only its row, above Version History and About Wave", () => {
+  test("lists every page, Version History before About Wave", () => {
     assert.deepEqual(
       visibleSettingsPages().map(({ page }) => page),
-      [
-        "library",
-        "appearance",
-        "touchAndMotion",
-        "layout",
-        "swipeActions",
-        "playback",
-        "history",
-        "followedArtists",
-        "dislikedSongs",
-        "lyricsAndTags",
-        "downloads",
-        "accounts",
-        "versionHistory",
-        "about",
-      ],
+      SETTINGS_PAGES.map(({ page }) => page),
     );
-    assert.deepEqual(visibleSettingsPages(true), SETTINGS_PAGES);
-    assert.deepEqual(visibleSettingsPages(false), visibleSettingsPages());
+    assert.deepEqual(
+      visibleSettingsPages()
+        .slice(-2)
+        .map(({ page }) => page),
+      ["versionHistory", "about"],
+    );
   });
 
   test("Settings lists its pages in order with their routes and glyphs, without page colours", () => {
@@ -93,14 +80,18 @@ describe("Settings pages", () => {
       },
       { page: "downloads", title: "Downloads", route: "/settings/downloads", icon: "download" },
       { page: "accounts", title: "Accounts", route: "/settings/accounts", icon: "user" },
-      { page: "developer", title: "Developer", route: "/settings/developer", icon: "code" },
       {
         page: "versionHistory",
         title: "Version History",
         route: "/settings/version-history",
         icon: "versions",
       },
-      { page: "about", title: "About Wave", route: "/settings/about", icon: "info" },
+      {
+        page: "about",
+        title: "About Wave",
+        route: "/settings/version-history",
+        icon: "info",
+      },
     ]);
   });
 });
@@ -121,10 +112,10 @@ describe("Settings' groups", () => {
     ]);
   });
 
-  test("Version History and Developer live under About Wave, never on the root", () => {
-    const root = settingsGroups().flatMap(({ pages }) => pages.map(({ page }) => page));
-    assert.ok(!root.includes("versionHistory"));
-    assert.ok(!root.includes("developer"));
+  test("About Wave's row opens Version History, which has no row of its own (#1893)", () => {
+    const root = settingsGroups().flatMap(({ pages }) => pages);
+    assert.ok(!root.some(({ page }) => page === "versionHistory"));
+    assert.equal(root.at(-1)?.route, "/settings/version-history");
   });
 
   test("the lines and the pages read in Portuguese", () => {
@@ -153,33 +144,13 @@ describe("Settings' groups", () => {
   });
 });
 
-describe("the About Wave page", () => {
-  test("lists Version History, and Developer under it once this phone turned it on", () => {
-    assert.deepEqual(
-      aboutWavePages().map(({ page, route }) => [page, route]),
-      [["versionHistory", "/settings/version-history"]],
-    );
-    assert.deepEqual(
-      aboutWavePages(true).map(({ page, route }) => [page, route]),
-      [
-        ["versionHistory", "/settings/version-history"],
-        ["developer", "/settings/developer"],
-      ],
-    );
-    assert.deepEqual(
-      aboutWavePages(true, catalogueOf("pt-BR")).map(({ title }) => title),
-      ["Histórico de versões", "Desenvolvedor"],
-    );
-  });
-});
-
 const en = catalogueOf("en");
 const ptBR = catalogueOf("pt-BR");
 
 describe("the Disliked songs page", () => {
   test("is named in both languages", () => {
     const title = (catalogue: Catalogue): string | undefined =>
-      visibleSettingsPages(false, catalogue).find(({ page }) => page === "dislikedSongs")?.title;
+      visibleSettingsPages(catalogue).find(({ page }) => page === "dislikedSongs")?.title;
     assert.equal(title(en), "Disliked songs");
     assert.equal(title(ptBR), "Músicas de que não gostei");
   });
@@ -189,21 +160,6 @@ describe("the Disliked songs page", () => {
     assert.equal(dislikedSongsSummary(1), "1 song");
     assert.equal(dislikedSongsSummary(1200), "1,200 songs");
     assert.equal(dislikedSongsSummary(3, ptBR), "3 músicas");
-  });
-});
-
-describe("the Layout page", () => {
-  test("lists Home, Library, Playlists, Tab bar and Now Playing editor destinations", () => {
-    assert.deepEqual(
-      LAYOUT_PAGES.map(({ page, title }) => [page, title]),
-      [
-        ["home", "Home"],
-        ["library", "Library"],
-        ["playlists", "Playlists"],
-        ["tabBar", "Tab bar"],
-        ["nowPlaying", "Now Playing"],
-      ],
-    );
   });
 });
 

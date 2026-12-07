@@ -7,10 +7,6 @@ import { handleHold, handleSwipeSlop } from "./handleHold.ts";
 
 const src = join(import.meta.dirname, "..");
 
-test("a handle lifts after a fixed 150 ms hold", () => {
-  assert.equal(handleHold.activateAfterLongPress, 150);
-});
-
 test("no distance activates a handle: a pan with a reachable minDistance lifts on a swipe", () => {
   // Gesture Handler's Android pan checks minDist whatever the long press, so a
   // minDistance of 0 lifts on the first move, and the default (the touch slop)

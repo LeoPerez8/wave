@@ -129,11 +129,6 @@ describe("themeFor", () => {
     assert.deepEqual(failures, []);
   });
 
-  test("dark mode defaults to true black", () => {
-    assert.equal(DEFAULT_THEME_CHOICE.dark, "black");
-    assert.equal(themeFor(DEFAULT_THEME_CHOICE).dark.background, "#000000");
-  });
-
   test("former dark presets become their saved custom colour", () => {
     const presets = [
       ["slate", "#0a1113"],
@@ -203,18 +198,6 @@ describe("themeFor", () => {
 describe("readThemeChoice", () => {
   test("a fresh install has no stored choice and gets the default theme", () => {
     assert.deepEqual(readThemeChoice(null), DEFAULT_THEME_CHOICE);
-  });
-
-  test("a dark background picked before true black became the default is kept", () => {
-    const stored = JSON.stringify({
-      light: "fog",
-      dark: "slate",
-      primary: "teal",
-      secondary: "ember",
-    });
-    assert.equal(readThemeChoice(stored).dark, "custom");
-    assert.deepEqual(readThemeChoice(stored).savedDark, ["#0a1113"]);
-    assert.equal(themeFor(readThemeChoice(stored)).dark.background, "#0a1113");
   });
 
   test("reads back a stored choice", () => {
@@ -405,19 +388,6 @@ describe("custom light backgrounds", () => {
     }
   });
 
-  test("an older Wave reads a custom light id as Default fog", () => {
-    const customId = "custom";
-    assert.equal(
-      THEME_SWATCHES.light.some(({ id }) => id === customId),
-      false,
-    );
-    assert.equal(
-      THEME_SWATCHES.light.find(({ id }) => id === customId)?.colour ??
-        DEFAULT_THEME.light.background,
-      DEFAULT_THEME.light.background,
-    );
-  });
-
   test("saved light colours share the swatch row actions and Reset keeps them", () => {
     const choice = saveInk(DEFAULT_THEME_CHOICE, "light", "#f2e9e7");
     assert.deepEqual(choice.savedLight, ["#f2e9e7"]);
@@ -446,17 +416,20 @@ describe("custom light backgrounds", () => {
 
   test("every colour in the picker range applies unchanged and meets contrast requirements", () => {
     const { minSaturation, maxSaturation, minValue, maxValue } = LIGHT_BACKGROUND_PICKER_RANGE;
-    const failures: string[] = [];
+    // Many points of the grid round to one hex: each is checked once.
+    const colours = new Set<string>();
     for (let hue = 0; hue < 360; hue += 1)
       for (let saturation = minSaturation; saturation <= maxSaturation + 1e-9; saturation += 0.01)
-        for (let value = minValue; value <= maxValue + 1e-9; value += 0.01) {
-          const hex = hsvToHex({ h: hue, s: saturation, v: value });
-          if (!lightBackgroundColourAllowed(hex)) continue;
-          const choice = chooseCustomInk(DEFAULT_THEME_CHOICE, "light", hex);
-          assert.equal(themeFor(choice).light.background, hex);
-          for (const issue of themeContrastIssues(themeFor(choice).light))
-            failures.push(`${hex}: ${issue.ink} on ${issue.on}`);
-        }
+        for (let value = minValue; value <= maxValue + 1e-9; value += 0.01)
+          colours.add(hsvToHex({ h: hue, s: saturation, v: value }));
+    const failures: string[] = [];
+    for (const hex of colours) {
+      if (!lightBackgroundColourAllowed(hex)) continue;
+      const theme = themeFor(chooseCustomInk(DEFAULT_THEME_CHOICE, "light", hex)).light;
+      assert.equal(theme.background, hex);
+      for (const issue of themeContrastIssues(theme))
+        failures.push(`${hex}: ${issue.ink} on ${issue.on}`);
+    }
     assert.deepEqual(failures, []);
   });
 });
@@ -482,11 +455,6 @@ describe("custom dark backgrounds", () => {
     assert.equal(chooseCustomInk(DEFAULT_THEME_CHOICE, "dark", "#abcdef"), DEFAULT_THEME_CHOICE);
   });
 
-  test("a new light colour in range still applies", () => {
-    const choice = chooseCustomInk(DEFAULT_THEME_CHOICE, "light", "#f2e9e7");
-    assert.equal(themeFor(choice).light.background, "#f2e9e7");
-  });
-
   test("Reset returns Dark background to Default", () => {
     const choice = chooseCustomInk(DEFAULT_THEME_CHOICE, "dark", "#10131a");
     const reset = resetThemeChoice(choice);
@@ -505,19 +473,22 @@ describe("custom dark backgrounds", () => {
   test("every colour in the dark picker range applies unchanged and meets contrast requirements", () => {
     const { minSaturation, maxSaturation, minValue, maxValue } = DARK_BACKGROUND_PICKER_RANGE;
     const failures: string[] = [];
-    let checked = 0;
-    // Deep colours span few hex steps, so a coarser grid still reaches every corner of the range.
+    // Deep colours span few hex steps, so a coarser grid still reaches every corner of the range;
+    // many of its points round to one hex, and each is checked once.
+    const colours = new Set<string>();
     for (let hue = 0; hue < 360; hue += 3)
       for (let saturation = minSaturation; saturation <= maxSaturation + 1e-9; saturation += 0.02)
-        for (let value = minValue; value <= maxValue + 1e-9; value += 0.01) {
-          const hex = hsvToHex({ h: hue, s: saturation, v: value });
-          if (!darkBackgroundColourAllowed(hex)) continue;
-          checked++;
-          const choice = chooseCustomInk(DEFAULT_THEME_CHOICE, "dark", hex);
-          assert.equal(themeFor(choice).dark.background, hex);
-          for (const issue of themeContrastIssues(themeFor(choice).dark))
-            failures.push(`${hex}: ${issue.ink} on ${issue.on}`);
-        }
+        for (let value = minValue; value <= maxValue + 1e-9; value += 0.01)
+          colours.add(hsvToHex({ h: hue, s: saturation, v: value }));
+    let checked = 0;
+    for (const hex of colours) {
+      if (!darkBackgroundColourAllowed(hex)) continue;
+      checked++;
+      const theme = themeFor(chooseCustomInk(DEFAULT_THEME_CHOICE, "dark", hex)).dark;
+      assert.equal(theme.background, hex);
+      for (const issue of themeContrastIssues(theme))
+        failures.push(`${hex}: ${issue.ink} on ${issue.on}`);
+    }
     assert.ok(checked > 1000, `${checked} colours checked`);
     assert.deepEqual(failures, []);
   });

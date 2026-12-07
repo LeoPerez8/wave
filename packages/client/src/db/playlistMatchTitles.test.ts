@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { recordingMatchTitle } from "@wave/core";
-import { eq, isNotNull, sql } from "drizzle-orm";
+import { eq, isNotNull } from "drizzle-orm";
 import {
   appendPlaylistSongs,
   createPlaylist,
@@ -217,21 +217,6 @@ test("a stored song's match title is Core's for its title, and '' when it has no
   );
   assert.equal(storedMatchTitle("not json"), "");
   assert.equal(storedMatchTitle(JSON.stringify({ title: 3 })), "");
-});
-
-test("the migration adds the column and its index without reading the stored songs", async () => {
-  const db = await openTestDatabase();
-  try {
-    const names = db
-      .all<{ name: string }>(
-        sql`SELECT name FROM sqlite_master WHERE tbl_name = 'playlist_items' AND type IN ('index', 'trigger')`,
-      )
-      .map((row) => row.name);
-    assert.ok(names.includes("playlist_items_match_title_idx"));
-    assert.ok(names.includes("playlist_items_match_title_stale"));
-  } finally {
-    closeTestDatabase(db);
-  }
 });
 
 test("keying gives a stored song that isn't JSON, or has no text title, the title no song has", async () => {

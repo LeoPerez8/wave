@@ -24,7 +24,7 @@ function Action({ label, onPress }: { label: string; onPress: () => void }) {
 /**
  * What Wave shows when the app fails to render, instead of closing: React has
  * reported the error, so it's in the app log (src/log/appLog.ts). Save Logs works
- * here too, and Send to Leo shares the log as Developer's Export Logs does. Drawn
+ * here too, and Send to Leo shares the log as Version History's Export Logs does. Drawn
  * outside the app's providers, so it uses nothing but React Native's own views.
  */
 export function ErrorScreen({ retry }: ErrorBoundaryProps) {

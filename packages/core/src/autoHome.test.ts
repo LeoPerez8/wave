@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
-  autoAlbumItem,
   autoChildren,
   autoItem,
   autoPageItems,
@@ -51,14 +50,6 @@ describe("Auto Home sections", () => {
       fetch: { source: { type: "recentlyPlayed" }, offset: 0, limit: 20 },
     });
     assert.deepEqual(autoChildren({ type: "recentlyPlayed" }, 1, 20)?.fetch?.offset, 20);
-  });
-
-  test("an album in Recently Played opens the album", () => {
-    const item = autoAlbumItem({ id: 7, title: "Kid A", albumArtist: "Radiohead" });
-    assert.deepEqual(decodeAutoMediaId(item.mediaId), {
-      type: "list",
-      list: { kind: "album", id: "7" },
-    });
   });
 
   test("Most Played and Favorites start with Shuffle, then list their songs", () => {

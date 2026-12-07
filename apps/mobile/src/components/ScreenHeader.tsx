@@ -17,18 +17,16 @@ import { TITLE_CONTROL_OUTDENT } from "./titleMenu";
  * The header of a pushed screen: back, then the title in the same quiet voice.
  * Screens that set their title in their content (an album under its cover) omit it.
  * Given [titleLongPress], a long press on the title opens the screen's options
- * next to it, and a ⋯ at the end of its line opens them too, as on a large title. [onTitlePress] handles taps and accessibility activation.
+ * next to it, and a ⋯ at the end of its line opens them too, as on a large title.
  * Inside a `CompactTitleFrame`, the page's title appears beside Back once scrolled past.
  * With the page-top gradient on it has no ground of its own, so the tint shows behind it.
  */
 export function ScreenHeader({
   title,
   titleLongPress,
-  onTitlePress,
 }: {
   title?: string;
   titleLongPress?: TitleLongPress | undefined;
-  onTitlePress?: () => void;
 }) {
   const { strings } = useLocalisation();
   const insets = useSafeAreaInsets();
@@ -52,20 +50,7 @@ export function ScreenHeader({
           style={{ paddingHorizontal: grid.margin, paddingBottom: 16 }}
         >
           <TitlePress titleLongPress={titleLongPress}>
-            <Text
-              accessibilityRole="header"
-              onPress={onTitlePress}
-              accessibilityActions={onTitlePress === undefined ? undefined : [{ name: "activate" }]}
-              onAccessibilityAction={
-                onTitlePress === undefined
-                  ? undefined
-                  : ({ nativeEvent: { actionName } }) => {
-                      if (actionName === "activate") onTitlePress();
-                    }
-              }
-              numberOfLines={2}
-              variant="title1"
-            >
+            <Text accessibilityRole="header" numberOfLines={2} variant="title1">
               {title}
             </Text>
           </TitlePress>

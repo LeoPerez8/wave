@@ -4,7 +4,13 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { test } from "node:test";
 import { Database } from "@wave/client";
-import { addTrack, openTestDatabase, star, type TestDatabase } from "@wave/client/testing";
+import {
+  addLibrary,
+  addTrack,
+  openTestDatabase,
+  star,
+  type TestDatabase,
+} from "@wave/client/testing";
 import { creditSplits } from "@wave/client/db/credits";
 import { stampPreference } from "@wave/client/db/sync";
 import { syncCycle } from "@wave/client/sync/syncCycle";
@@ -37,6 +43,7 @@ import { kotlinLayer } from "./kotlin/kotlin.ts";
 import type { KotlinEvents } from "./kotlin/supervisor.ts";
 import type { SongTags } from "../shared/tags.ts";
 import { libraryLayer } from "./database.ts";
+import { migratedLibraryFile } from "./testLibrary.ts";
 import { Playback, playbackLayer } from "./playback/playback.ts";
 import { registerBridge, type IpcHandler } from "./bridge.ts";
 import { DesktopLibrary, desktopLibraryLayer } from "./library/library.ts";
@@ -748,7 +755,7 @@ const connect = (
 const withFile = async (run: (file: string) => Promise<void>): Promise<void> => {
   const folder = mkdtempSync(join(tmpdir(), "wave-bridge-"));
   try {
-    await run(join(folder, "wave.db"));
+    await run(await migratedLibraryFile(folder));
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
@@ -3658,8 +3665,13 @@ test("Play on a long list with missing songs plays the songs that have a file", 
       await runtime.runPromise(
         Effect.gen(function* () {
           const db = (yield* Database) as unknown as TestDatabase;
-          for (let n = 0; n < 1_200; n++)
-            addTrack(db, { title: `Song ${String(n).padStart(4, "0")}` });
+          // Written in bulk (addTrack keys every recording again on each song), then named
+          // Song 0000 to Song 1199, each with a file.
+          addLibrary(db, { tracks: 1_200, artists: 10, albums: 20 });
+          db.run(sql`UPDATE tracks SET
+            title = 'Song ' || printf('%04d', id - (SELECT min(id) FROM tracks)),
+            title_sort = 'song ' || printf('%04d', id - (SELECT min(id) FROM tracks)),
+            path = '/Music/Long list/' || id || '.mp3'`);
           db.run(sql`UPDATE tracks SET path = NULL WHERE title IN ('Song 0000', 'Song 0001')`);
         }),
       );

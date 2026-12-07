@@ -23,6 +23,7 @@ import { sql } from "drizzle-orm";
 import { addCandidates } from "@wave/client/db/candidateCatalog";
 import { endPlay, recordPlay, updatePlay } from "@wave/client/db/playHistory";
 import { deleteTracksById } from "@wave/client/db/tracks";
+import { withSettlingHeld } from "@wave/client/testing";
 import {
   createFastAgainFixture,
   type FastAgainFixture,
@@ -59,8 +60,11 @@ const play = (trackId: string, startedAt: number, listenedMs = 180_000): PlayEve
 const seed = (fixture: FastAgainFixture) => {
   const extra = fixture.size / 10;
   const songs = Array.from({ length: extra }, (_, i) => online(i));
-  songs.forEach((song, i) =>
-    recordPlay(fixture.db, play(`yt:${song.videoId}`, fixture.now - 1000 * (i + 1)), false, song),
+  // Its reads take the history, not the credits each play's write would settle.
+  withSettlingHeld(fixture.db, () =>
+    songs.forEach((song, i) =>
+      recordPlay(fixture.db, play(`yt:${song.videoId}`, fixture.now - 1000 * (i + 1)), false, song),
+    ),
   );
   for (let at = 0; at < extra; at += 25)
     addCandidates(

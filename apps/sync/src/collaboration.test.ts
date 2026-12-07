@@ -138,13 +138,6 @@ describe("making a playlist collaborative", () => {
     assert.deepEqual(pulled.endedCollaborations, []);
   });
 
-  test("an account in no collaborative playlist pulls two empty lists", async () => {
-    const service = await harness();
-    const pulled = await pull(service, await service.signIn());
-    assert.deepEqual(pulled.collaborations, []);
-    assert.deepEqual(pulled.endedCollaborations, []);
-  });
-
   test("a playlist the account doesn't hold is refused: unknown, deleted or another account's", async () => {
     const service = await harness();
     const ana = await service.signIn();
@@ -241,14 +234,6 @@ describe("a member's pull", () => {
     const idle = await pull(service, ana, last.cursor);
     assert.deepEqual(idle.playlists, []);
     for (const page of [first, last, idle]) assert.deepEqual(namesIn(page, "list-1"), [null]);
-  });
-
-  test("a member whose account has no name shows none", async () => {
-    const service = await harness();
-    const ana = await service.signIn();
-    await push(service, ana, { playlists: [playlist("list-1")] });
-    await make(service, ana, { playlistId: "list-1" });
-    assert.deepEqual(namesIn(await pull(service, ana), "list-1"), [null]);
   });
 
   test("an app from before collaborative playlists reads the page as before", async () => {

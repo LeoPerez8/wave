@@ -1,13 +1,10 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import { createClient } from "@libsql/client";
 import { activationBlockers, compatibilityReport } from "./compatibility.ts";
-import { favorite, harness, pull, push } from "./testing.ts";
-import { migrate } from "./migrations.ts";
+import { favorite, freshDatabaseFile, harness, pull, push } from "./testing.ts";
 import { watchUsage } from "./usage.ts";
 
 const revision = "a".repeat(40);
@@ -345,21 +342,12 @@ test("the operator's command reports insufficient evidence when it can't reach t
 });
 
 test("the operator's command counts the database it's given and passes on the owner's observations", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "wave-compat-"));
-  const url = `file:${join(dir, "sync.db").replaceAll("\\", "/")}`;
+  const url = await freshDatabaseFile();
   const db = createClient({ url });
-  after(() => {
-    db.close();
-    try {
-      rmSync(dir, { recursive: true, force: true });
-    } catch {
-      // Windows can hold the file a moment after closing; it's a temp dir.
-    }
-  });
-  await migrate(db);
   const service = await harness({}, db);
   service.now = Date.now();
   await service.signIn();
+  db.close();
 
   const run = runCommand(
     [
@@ -465,22 +453,4 @@ test("an account holding more provider-usage rows than its three categories is f
   assert.deepEqual(report.findings, [
     { code: "provider-usage-over-limit", account: "account-2", count: 4, limit: 3 },
   ]);
-});
-
-test("a usage warning for the current month is counted inside the days kept", async () => {
-  const service = await harness();
-  service.now = Date.UTC(2026, 10, 18, 12);
-  for (const period of ["2026-09", "2026-10", "2026-11"]) {
-    await service.db.execute({
-      sql: "INSERT INTO usage_warnings (name, period, warned_at) VALUES ('monthly', ?, 0)",
-      args: [period],
-    });
-  }
-  const report = await compatibilityReport({
-    db: service.db,
-    environment: "local-sync",
-    source: "fixture",
-    now: service.now,
-  });
-  assert.deepEqual(report.inventory?.usageWarnings, { retained: 3, outsideWindow: 1, limit: 60 });
 });

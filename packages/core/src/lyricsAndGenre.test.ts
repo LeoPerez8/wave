@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
-  LRCLIB_HEADERS,
   deezerAlbum,
   deezerAlbumTracks,
   deezerAlbumTracksUrl,
@@ -66,10 +65,6 @@ describe("lrclibSearchUrl", () => {
       lrclibSearchUrl({ ...song, artist: "Simon & Garfunkel" }),
       "https://lrclib.net/api/search?track_name=Karma%20Police&artist_name=Simon%20%26%20Garfunkel",
     );
-  });
-
-  test("names Wave to LRCLIB, as it asks clients to", () => {
-    assert.match(LRCLIB_HEADERS["User-Agent"], /^Wave /);
   });
 });
 

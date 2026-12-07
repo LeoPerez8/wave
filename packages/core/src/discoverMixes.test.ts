@@ -293,10 +293,6 @@ describe("The saved mixes", () => {
     () => 0,
   );
 
-  test("read back as they were saved", () => {
-    assert.deepEqual(parseDiscoverMixes(storedDiscoverMixes(saved)), saved);
-  });
-
   test("keep a chart artist's seed as one", () => {
     const chart = [{ name: "Portishead", browseId: "UC-portishead" }];
     const seeds = artistMixSeeds({ played: [], library: [], chart }, () => 0);

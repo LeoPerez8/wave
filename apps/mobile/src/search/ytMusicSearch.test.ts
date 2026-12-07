@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import { createElement, useEffect, useState } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
@@ -28,8 +28,11 @@ const builds = await reactCompilerBuilds<typeof import("./ytMusicSearch.ts")>(
     "@/native/waveNative": stubModule(
       `import { network, subscribe } from ${JSON.stringify(phone)};
        export const online = () => network.online;
-       export const subscribeConnectivity = subscribe;`,
+       export const subscribeConnectivity = subscribe;
+       export const phoneLanguages = () => ["pt-BR"];`,
     ),
+    "@/log/appLog": stubModule("export const appLog = () => {};"),
+    "@/settings/ytAccount": stubModule("export const ytMusicSignedIn = async () => true;"),
     "@/settings/ytMobileData": stubModule(
       `import { network } from ${JSON.stringify(phone)};
        export const useYtOnlineBlock = (_visit, online) =>
@@ -67,7 +70,13 @@ const { asked, endpoints, network, setOnline } = (await import(phone)) as {
   setOnline: (next: boolean) => void;
 };
 
-const pause = () => act(() => new Promise((resolve) => setTimeout(resolve, 360)));
+// The search waits out typing on `setTimeout`: the test's clock steps past it instead of waiting.
+mock.timers.enable({ apis: ["setTimeout"] });
+const pause = () =>
+  act(async () => {
+    mock.timers.tick(360);
+    await Promise.resolve();
+  });
 
 for (const [build, { useYtMusicSection, useYtMusicSongsSection }] of Object.entries(builds)) {
   test(`${build}: Add Songs waits for connectivity before its settled search`, async () => {

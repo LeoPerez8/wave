@@ -1,5 +1,8 @@
 # #1566 Choose how hidden tabs are kept from Settings › Developer
 
+> Removed by #1893: Settings › Developer and this choice are gone, every phone keeps the default,
+> and a start deletes `wave.tabs.choice`. What follows is the record of the setting as it was.
+
 Ticket #1566, part of spec #1568. Branch `feat/1566-hidden-tabs-setting`, commit `e983af1b2`.
 
 **Every number below is an emulator result**: `wave-marquee`, weak profile (2 cores on 2 host

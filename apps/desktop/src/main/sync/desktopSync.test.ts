@@ -21,6 +21,7 @@ import * as ManagedRuntime from "effect/ManagedRuntime";
 import { fakeClock } from "../../../../../packages/core/src/testSyncClock.ts";
 import { pullAll } from "../../../../sync/src/testing.ts";
 import { libraryLayer } from "../database.ts";
+import { migratedLibraryFile } from "../testLibrary.ts";
 import { browseLibrary } from "../library/browse.ts";
 import { desktop } from "../account/testAccount.ts";
 import { createDesktopSync, syncedPreference } from "./desktopSync.ts";
@@ -28,7 +29,7 @@ import { createDesktopSync, syncedPreference } from "./desktopSync.ts";
 /** The desktop's own Library file, opened as Wave opens it. */
 const desktopLibrary = async (): Promise<TestDatabase> => {
   const folder = mkdtempSync(join(tmpdir(), "wave-desktop-sync-"));
-  const runtime = ManagedRuntime.make(libraryLayer(join(folder, "wave.db")));
+  const runtime = ManagedRuntime.make(libraryLayer(await migratedLibraryFile(folder)));
   after(async () => {
     await runtime.dispose();
     rmSync(folder, { recursive: true, force: true });

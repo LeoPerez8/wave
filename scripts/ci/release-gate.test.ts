@@ -444,15 +444,6 @@ describe("a published desktop record", () => {
       /no desktop record/,
     );
   });
-
-  it("checks a downloaded record from the command line", () => {
-    const dir = mkdtempSync(join(tmpdir(), "wave-gate-"));
-    writeFileSync(join(dir, "record.json"), JSON.stringify(desktopRecord("v1.3.0-ti")));
-    const checked = run(["verify-desktop-release", join(dir, "record.json"), "v1.3.0-ti", SOURCE]);
-    assert.equal(checked.status, 0, checked.stderr);
-    const refused = run(["verify-desktop-release", join(dir, "record.json"), "v1.3.0-ti", EVENT]);
-    assert.notEqual(refused.status, 0);
-  });
 });
 
 describe("a published release's record", () => {

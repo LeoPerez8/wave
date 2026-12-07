@@ -9,6 +9,7 @@ import { eq, sql } from "drizzle-orm";
 import { migrateDatabase } from "../database.ts";
 
 import type { AsyncSqlite } from "./offThreadReads.ts";
+import { configureConnection } from "./connection.ts";
 import { creditSplits, relinkCreditsIfUnlinked } from "./credits.ts";
 import migrations from "./migrations.ts";
 import { setFavorites, writeFavorites, type MostPlayedRow } from "./playHistory.ts";
@@ -86,14 +87,99 @@ const takeBackLaterColumns = (db: TestDatabase): void => {
  * then upgrades it as an app update does.
  */
 export const openTestDatabase = async (options: { readonly through?: string } = {}) => {
-  const { client, db } = await openSqlJsDatabase();
+  const { client, db } = await openSqlJsDatabase(await migratedImage(options.through));
   clients.set(db, client);
-  migrateDatabase(
-    db,
-    options.through === undefined ? migrations : migrationsThrough(options.through),
-  );
+  asNewInstall(client);
   if (options.through !== undefined) lendLaterColumns(db);
   return db;
+};
+
+/**
+ * Makes a copied database an install of its own, as sync tells installs apart: it draws a new
+ * phone id (migrating drew the image's at random, once) and moves every row stamped with the old
+ * one (a `phone_id` column) to it. Rows stamped by another install keep their id.
+ */
+const asNewInstall = (client: SqlJsClient): void => {
+  // A schema older than the phone table has no install id (`openTestDatabase({ through })`).
+  const hasPhone = client.exec(
+    "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'phone'",
+  );
+  if (hasPhone.length === 0) return;
+  const old = client.exec("SELECT phone_id FROM phone")[0]?.values[0]?.[0];
+  if (typeof old !== "string") return;
+  const fresh = client.exec("SELECT lower(hex(randomblob(16)))")[0]!.values[0]![0] as string;
+  const stamped = client.exec(
+    `SELECT m.name FROM sqlite_master m JOIN pragma_table_info(m.name) c
+     WHERE m.type = 'table' AND c.name = 'phone_id'`,
+  );
+  for (const [table] of stamped[0]?.values ?? []) {
+    client.run(`UPDATE "${String(table)}" SET phone_id = ? WHERE phone_id = ?`, [fresh, old]);
+  }
+};
+
+/**
+ * Each schema's migrated image, keyed by `through` ("" for every migration): migrating
+ * takes a few hundred milliseconds, opening a copy of its image a few, so a test process
+ * migrates once per schema and every test database starts as a copy.
+ */
+const migratedImages = new Map<string, Promise<Uint8Array>>();
+
+const migratedImage = (through: string | undefined): Promise<Uint8Array> => {
+  const key = through ?? "";
+  let image = migratedImages.get(key);
+  if (image === undefined) {
+    image = openSqlJsDatabase().then(({ client, db }) => {
+      migrateDatabase(db, through === undefined ? migrations : migrationsThrough(through));
+      const exported = client.export();
+      client.close();
+      return exported;
+    });
+    migratedImages.set(key, image);
+  }
+  return image;
+};
+
+/**
+ * Freezes [db] as it stands and returns an opener of copies of it, each its own database, so a
+ * file builds an expensive fixture once and every test starts from a copy, a new install
+ * (`asNewInstall`). Exporting closes and
+ * reopens [db]'s connection, so its settings are applied again; it stays usable.
+ */
+export const snapshotTestDatabase = (db: TestDatabase): (() => Promise<TestDatabase>) => {
+  const client = clients.get(db);
+  if (client === undefined) throw new Error("not a test database");
+  const image = client.export();
+  configureConnection((statements) => client.exec(statements));
+  const lentColumns = lent.get(db);
+  return async () => {
+    const { client: copied, db: copy } = await openSqlJsDatabase(image);
+    clients.set(copy, copied);
+    asNewInstall(copied);
+    if (lentColumns !== undefined) lent.set(copy, lentColumns);
+    return copy;
+  };
+};
+
+/**
+ * A new test database holding a copy of [image] (from `testDatabaseImage`), set up as a
+ * connection is: for a fixture seeded once per process and copied for each test. The copy is a
+ * new install (`asNewInstall`).
+ */
+export const openTestDatabaseImage = async (image: Uint8Array) => {
+  const { client, db } = await openSqlJsDatabase(image);
+  clients.set(db, client);
+  asNewInstall(client);
+  return db;
+};
+
+/** [db]'s whole SQLite image, for `openTestDatabaseImage`. Exporting closes and reopens [db]'s
+ *  connection, so its settings are applied again; it stays usable. */
+export const testDatabaseImage = (db: TestDatabase): Uint8Array => {
+  const client = clients.get(db);
+  if (client === undefined) throw new Error("not an open test database");
+  const image = client.export();
+  configureConnection((statements) => client.exec(statements));
+  return image;
 };
 
 /** Closes and reopens the persisted SQLite image, dropping all connection-local state. */
@@ -119,6 +205,27 @@ export const migrateTestDatabase = async (db: TestDatabase): Promise<void> => {
   migrateDatabase(db, migrations);
   relinkCreditsIfUnlinked(db, creditSplits());
   keyRecordings(db);
+};
+
+/**
+ * Runs [write] with the kept totals' settling held off: a play's write then leaves its song's
+ * credits owed, as before the totals' seed ends, instead of crediting a few owed songs itself
+ * (milliseconds a play on a fixture whose history was inserted raw, where every song owes).
+ * For seeding a fixture whose test reads the history or the totals the triggers keep, not
+ * the credits a write settles.
+ */
+export const withSettlingHeld = <A>(db: TestDatabase, write: () => A): A => {
+  const state = db.get<{ seedUntil: number } | undefined>(
+    sql`SELECT seed_until AS "seedUntil" FROM kept_totals_state WHERE id = 1`,
+  );
+  if (state === undefined) return write();
+  // A write settles nothing while the totals' seed is unfinished (`settlePlayWrite`).
+  db.run(sql`UPDATE kept_totals_state SET seed_until = seeded_through + 1 WHERE id = 1`);
+  try {
+    return write();
+  } finally {
+    db.run(sql`UPDATE kept_totals_state SET seed_until = ${state.seedUntil} WHERE id = 1`);
+  }
 };
 
 /** A statement a read ran, with how SQLite planned it and the rows it returned. */
@@ -688,11 +795,14 @@ const hasColumn = (db: TestDatabase, table: string, column: string): boolean =>
     sql`SELECT count(*) AS n FROM pragma_table_info(${table}) WHERE name = ${column}`,
   ).n > 0;
 
-/** Whether the database has credit links (migration 0012). */
-const hasCredits = (db: TestDatabase): boolean =>
+/** Whether [table] is in the database's schema. */
+const hasTable = (db: TestDatabase, table: string): boolean =>
   db.get<{ n: number }>(
-    sql`SELECT count(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'track_artists'`,
+    sql`SELECT count(*) AS n FROM sqlite_master WHERE type = 'table' AND name = ${table}`,
   ).n > 0;
+
+/** Whether the database has credit links (migration 0012). */
+const hasCredits = (db: TestDatabase): boolean => hasTable(db, "track_artists");
 
 /** A Most Played row of a Library song as a song row with its plays; fails for a streamed song. */
 export const libraryRow = (row: MostPlayedRow) => {

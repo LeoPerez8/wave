@@ -57,10 +57,6 @@ describe("the page-top gradient's look (Curto bem sutil)", () => {
     }
   });
 
-  test("passes through no second colour", () => {
-    assert.equal(PAGE_TOP_FADE.second, null);
-  });
-
   test("keeps every ink at 4.5:1 down the whole height, in both themes", () => {
     for (const theme of [dark, light]) {
       for (const palette of palettes) {

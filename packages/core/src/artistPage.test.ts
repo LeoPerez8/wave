@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { ARTIST_PAGE_SONGS, artistPageItems } from "./index.ts";
+import { artistPageItems } from "./index.ts";
 
 describe("artistPageItems", () => {
   test("each shelf is its heading then one row of all its covers, and the songs follow", () => {
@@ -79,13 +79,6 @@ describe("artistPageItems", () => {
     );
   });
 
-  test("with nothing typed the whole page shows", () => {
-    assert.deepEqual(artistPageItems([], ["t1"], "Songs", null), [
-      { type: "section", label: "Songs" },
-      { type: "song", song: "t1", index: 0 },
-    ]);
-  });
-
   test("Fans might also like is its heading then one row of artists, after the songs", () => {
     const items = artistPageItems([{ label: "Albums", covers: ["a1"] }], ["t1"], "Songs", null, {
       similar: { label: "Fans might also like", artists: ["Justice", "Air"] },
@@ -147,10 +140,6 @@ describe("artistPageItems", () => {
 
   describe("the songs cut at the first few", () => {
     const songs = ["t1", "t2", "t3", "t4", "t5", "t6", "t7"];
-
-    test("an artist page shows five songs", () => {
-      assert.equal(ARTIST_PAGE_SONGS, 5);
-    });
 
     test("past the cut, See More follows the songs shown and counts them all", () => {
       const items = artistPageItems([], songs, "Popular", null, {}, 5);

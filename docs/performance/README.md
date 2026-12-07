@@ -174,7 +174,7 @@ JavaScript saw that key, not when it was pressed.
 | `push-tracklist`    | Library › Songs, the whole Library as a Track list, to its first rows (`push`), Back (`pop`) | `songs.rows`, `route`     |         10 |
 | `push-artist`       | Library › Artists › the fixture's artist, to its stats block (`push`), Back (`pop`)          | `artist.stats`, `route`   |         10 |
 | `push-playlist`     | Library › Playlists › the named playlist (`push`), Back (`pop`)                              | `route`                   |         10 |
-| `push-empty`        | Settings › About Wave › Developer, one row: the empty-screen control (`push`, `pop`)         | `route`                   |         10 |
+| `push-empty`        | Settings › Layout, a few rows: the empty-screen control (`push`, `pop`)                      | `route`                   |         10 |
 | `now-playing`       | mini player (`open`), Close Now Playing (`close`)                                            | `nowPlaying.shown/hidden` |         10 |
 | `now-playing-first` | the first mini player tap after a fresh launch (`open`)                                      | `nowPlaying.shown`        |          5 |
 | `queue`             | Queue in Now Playing (`open`), Queue again (`close`)                                         | `visible` queue           |         10 |

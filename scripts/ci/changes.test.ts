@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -22,7 +22,7 @@ describe("changes", () => {
       "tsconfig.base.json",
       ".github/workflows/ci.yml",
     ])
-      assert.match(run([], path), /^canvasChecks=true$/m, path);
+      assert.equal(changes([path]).canvasChecks, true, path);
     for (const path of [
       "apps/desktop/src/main/index.ts",
       "packages/kotlin-shared/stdio/build.gradle.kts",
@@ -31,7 +31,7 @@ describe("changes", () => {
       "docs/canvas.md",
       "packages/theme/README.md",
     ])
-      assert.match(run([], path), /^canvasChecks=false$/m, path);
+      assert.equal(changes([path]).canvasChecks, false, path);
   });
   it("releases phone changes to the shared client and checks its dependents", () => {
     const paths = ["packages/client/src/db/tracks.ts"];
@@ -437,8 +437,10 @@ describe("changes.ts as a command", () => {
 
 describe("changes.sh on a promotion's run", () => {
   const shell = fileURLToPath(new URL("./changes.sh", import.meta.url));
-  /** A repo whose one commit is tagged v1.0.0, with a `gh` that lists no releases. */
-  const promotion = (ref: string, app: string, gh = "exit 0") => {
+  /** A repo whose one commit is tagged v1.0.0, made once: changes.sh only reads it. */
+  let repo: string | undefined;
+  const tagged = () => {
+    if (repo !== undefined) return repo;
     const dir = mkdtempSync(join(tmpdir(), "wave-changes-"));
     const git = (...args: string[]) =>
       execFileSync("git", ["-C", dir, ...args], { encoding: "utf8" });
@@ -447,10 +449,16 @@ describe("changes.sh on a promotion's run", () => {
     git("add", "README.md");
     git("-c", "user.name=ci", "-c", "user.email=ci@localhost", "commit", "-q", "-m", "one");
     git("tag", "v1.0.0");
-    const bin = join(dir, "bin");
-    execFileSync("mkdir", ["-p", bin]);
+    repo = dir;
+    return dir;
+  };
+  /** changes.sh in that repo, with a `gh` that lists no releases. */
+  const promotion = (ref: string, app: string, gh = "exit 0") => {
+    const dir = tagged();
+    // Outside the repo, so every run sees the same clean checkout.
+    const bin = mkdtempSync(join(tmpdir(), "wave-changes-bin-"));
     writeFileSync(join(bin, "gh"), `#!/bin/sh\n${gh}\n`, { mode: 0o755 });
-    const output = join(dir, "output");
+    const output = join(bin, "output");
     writeFileSync(output, "");
     const result = spawnSync("bash", [shell], {
       cwd: dir,
@@ -503,24 +511,38 @@ describe("changes.sh on main", () => {
    * A repo whose first commit is v1.0.0-ti, which published both apps, then one commit per
    * change; `gh` lists that one release. What changes.sh writes for a push to main.
    */
-  const pushed = (changes: ((dir: string, git: (...args: string[]) => string) => void)[]) => {
-    const dir = mkdtempSync(join(tmpdir(), "wave-changes-"));
-    const git = (...args: string[]) =>
+  const gitIn =
+    (dir: string) =>
+    (...args: string[]) =>
       execFileSync("git", ["-C", dir, "-c", "core.autocrlf=false", ...args], { encoding: "utf8" });
-    const commit = (message: string) => {
-      git("add", "-A");
-      git("-c", "user.name=ci", "-c", "user.email=ci@localhost", "commit", "-q", "-m", message);
-    };
+  const committer = (git: (...args: string[]) => string) => (message: string) => {
+    git("add", "-A");
+    git("-c", "user.name=ci", "-c", "user.email=ci@localhost", "commit", "-q", "-m", message);
+  };
+  // The first commit, made once; each test clones it, tag included.
+  let first: string | undefined;
+  const released = () => {
+    if (first !== undefined) return first;
+    const dir = mkdtempSync(join(tmpdir(), "wave-changes-base-"));
     const write = (path: string, text: string) => {
-      execFileSync("mkdir", ["-p", join(dir, path, "..")]);
+      mkdirSync(join(dir, path, ".."), { recursive: true });
       writeFileSync(join(dir, path), text);
     };
+    const git = gitIn(dir);
     git("init", "-q");
     write("packages/client/src/foo.ts", "export const foo = 1;\n".repeat(20));
     write("pnpm-workspace.yaml", "catalog:\n  effect: 3.0.0\n");
     write("apps/desktop/src/main/index.ts", "export {};\n");
-    commit("one");
+    committer(git)("one");
     git("tag", "v1.0.0-ti");
+    first = dir;
+    return dir;
+  };
+  const pushed = (changes: ((dir: string, git: (...args: string[]) => string) => void)[]) => {
+    const dir = mkdtempSync(join(tmpdir(), "wave-changes-"));
+    execFileSync("git", ["-c", "core.autocrlf=false", "clone", "-q", released(), dir]);
+    const git = gitIn(dir);
+    const commit = committer(git);
     changes.forEach((change, index) => {
       change(dir, git);
       commit(`change ${index}`);

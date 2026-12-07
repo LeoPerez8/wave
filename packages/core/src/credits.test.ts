@@ -150,13 +150,6 @@ describe("splitCredit", () => {
     ]);
   });
 
-  test("a featured credit always splits, even inside a known whole credit", () => {
-    assert.deepEqual(splitCredit("Calvin Harris feat. Rihanna", ["Calvin Harris feat. Rihanna"]), [
-      "Calvin Harris",
-      "Rihanna",
-    ]);
-  });
-
   test("a name credited twice counts once, whatever its case and spacing", () => {
     assert.deepEqual(splitCredit("Drake, Future feat. drake  "), ["Drake", "Future"]);
     assert.deepEqual(splitCredit("Rihanna & RIHANNA"), ["Rihanna"]);

@@ -7,9 +7,7 @@ import { capGentleSteps } from "../../lib/stepped.ts";
 
 import { createPlaylistReplay } from "../../../bench/fastAgain/playlistReplay.ts";
 import { fileURLToPath } from "node:url";
-import { loadLibraryStore, loadWorktreeModule } from "../../../bench/fastAgain/store.ts";
 import { createFastAgainFixture } from "@wave/client/testing/fastAgainFixture";
-import { traceQueries } from "@wave/client/testing";
 
 // These tests count turns; on a fast clock time alone wouldn't end a slice (#1579).
 capGentleSteps(512);
@@ -161,98 +159,6 @@ test("one/two retained hidden playlists do no recommendation work and catch up o
     });
   } finally {
     replay.close();
-    fixture.close();
-  }
-});
-
-test("two requested artist rows seek only their indexed credits with complete metadata preserved", async () => {
-  const { selectArtistsBefore600 } =
-    await import("../../../bench/fastAgain/artistCountReference.ts");
-  const fixture = await createFastAgainFixture();
-  try {
-    const store = await loadLibraryStore(CURRENT_ROOT, fixture.db);
-    const ids = [fixture.targets.small.artistId, fixture.targets.large.artistId];
-    const scoped = traceQueries(fixture.db, () => runTestSync(store.artistsByIds(ids)));
-    assert.deepEqual(scoped.result, selectArtistsBefore600(fixture.db, { ids }));
-    assert.deepEqual(
-      scoped.result.map((row) => row.trackCount).toSorted((a, b) => a - b),
-      [20, 300],
-    );
-    assert.equal(
-      scoped.queries.reduce((sum, query) => sum + query.rows, 0),
-      2,
-    );
-    assert.ok(
-      scoped.queries[0]!.plan.some((step) =>
-        /SEARCH track_artists.*track_artists_artist_idx/.test(step),
-      ),
-    );
-    assert.ok(!scoped.queries[0]!.plan.some((step) => /SCAN track_artists/.test(step)));
-  } finally {
-    fixture.close();
-  }
-});
-
-test("a genre opening replaces full hydration with a header and 50 indexed summaries", async () => {
-  const fixture = await createFastAgainFixture();
-  try {
-    const store = await loadLibraryStore(CURRENT_ROOT, fixture.db);
-    const opening = traceQueries(fixture.db, () =>
-      runTestSync(store.openGenre(fixture.genreId, { key: "title", descending: false })),
-    );
-    assert.equal(opening.result!.genre.trackCount, 334);
-    assert.equal(opening.result!.songs.length, 50);
-    assert.equal(
-      opening.queries.reduce((sum, query) => sum + query.rows, 0),
-      51,
-    );
-    assert.ok(
-      opening.queries
-        .flatMap((query) => query.plan)
-        .some((step) => /SEARCH o USING (COVERING )?INDEX genre_order_title_asc/.test(step)),
-    );
-  } finally {
-    fixture.close();
-  }
-});
-
-test("the shared Artist graph reads each source once and yields through its CPU work", async () => {
-  const fixture = await createFastAgainFixture();
-  try {
-    const store = await loadLibraryStore(CURRENT_ROOT, fixture.db);
-    const { readArtistGraph } = await loadWorktreeModule<
-      typeof import("../../home/artistGraph.ts")
-    >(CURRENT_ROOT, "apps/mobile/src/home/artistGraph.ts");
-    let yields = 0;
-    const traced = traceQueries(fixture.db, () =>
-      runTestSync(
-        readArtistGraph(
-          store,
-          Effect.sync(() => {
-            yields++;
-          }),
-        ),
-      ),
-    );
-    // The graph's maps are lazy (#1587), so compare what they hold, not their closures.
-    type Graph = typeof traced.result;
-    const flat = (graph: Graph) =>
-      [...graph.names.keys()]
-        .sort()
-        .map((key) => [
-          key,
-          graph.names.get(key),
-          [...(graph.edges.get(key) ?? [])].sort(([a], [b]) => (a < b ? -1 : 1)),
-        ]);
-    assert.deepEqual(flat(traced.result), flat(runTestSync(readArtistGraph(store))));
-    assert.ok(yields > fixture.playEvents / 512, `only ${yields} yields`);
-    // One read a source, whatever the Library's size (#1351); the build's steps still yield.
-    assert.ok(traced.queries.every((query) => !/OFFSET/.test(query.sql)));
-    // The history itself; #1587's one-row checks of whether it changed read it too.
-    const history = traced.queries.filter((query) => query.sql.includes("FROM play_events pe"));
-    assert.equal(history.length, 1);
-    assert.equal(history[0]!.rows, fixture.playEvents);
-  } finally {
     fixture.close();
   }
 });

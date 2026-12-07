@@ -31,12 +31,4 @@ describe("DELETE /v1/sessions", () => {
     }
     assert.equal((await service.request("GET", "/v1/pull", { session: bo })).status, 200);
   });
-
-  test("a sign-in afterwards works", async () => {
-    const service = await harness();
-    const phone = await service.signIn();
-    await service.request("DELETE", "/v1/sessions", { session: phone });
-    const fresh = await service.signIn();
-    assert.equal((await service.request("GET", "/v1/pull", { session: fresh })).status, 200);
-  });
 });

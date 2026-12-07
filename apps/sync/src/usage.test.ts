@@ -51,6 +51,9 @@ const fakeUpstreams = (upstreams: Upstreams) => {
   return { fetch: fetch as typeof globalThis.fetch, calls };
 };
 
+/** A time outside the first hour of a UTC day, when the watch skips its read. */
+const AFTERNOON = Date.UTC(2026, 10, 6, 15, 0);
+
 const watch = async (options: {
   upstreams: Upstreams;
   secrets?: UsageSecrets;
@@ -65,7 +68,7 @@ const watch = async (options: {
     db,
     secrets: options.secrets ?? SECRETS,
     fetch: upstream.fetch,
-    now: () => options.now ?? Date.UTC(2026, 10, 6, 15, 0),
+    now: () => options.now ?? AFTERNOON,
     warn: (message) => warnings.push(message),
     note: (message) => notes.push(message),
   });
@@ -318,6 +321,7 @@ describe("the usage watch: missing secrets and failing sources", () => {
         db,
         secrets: SECRETS,
         fetch,
+        now: () => AFTERNOON,
         warn: (message) => warnings.push(message),
         note: () => {},
       });
@@ -333,6 +337,7 @@ describe("the usage watch: missing secrets and failing sources", () => {
       db,
       secrets: { CLOUDFLARE_ACCOUNT_ID: ACCOUNT_ID, CLOUDFLARE_ANALYTICS_TOKEN: ANALYTICS_TOKEN },
       fetch: async () => Response.json({ data: null, errors: [{ message: "not authorized" }] }),
+      now: () => AFTERNOON,
       warn: (message) => warnings.push(message),
       note: () => {},
     });

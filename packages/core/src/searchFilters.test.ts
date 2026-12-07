@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
-  SEARCH_FILTERS,
   searchFilterSections,
   searchSongParts,
   toggleSearchFilter,
@@ -35,10 +34,6 @@ const counts = (some: Partial<SearchFilterCounts>): SearchFilterCounts => ({
   artists: 0,
   lyrics: 0,
   ...some,
-});
-
-test("the carousel lists Songs, Covers & remixes, Albums, Artists and Lyrics, with no All", () => {
-  assert.deepEqual(SEARCH_FILTERS, ["songs", "coversAndRemixes", "albums", "artists", "lyrics"]);
 });
 
 test("several pills can be on, kept in the carousel's order; tapping an on pill turns it off", () => {

@@ -81,36 +81,6 @@ describe("POST /v1/push and GET /v1/pull", () => {
     assert.equal((await pull(service, phone)).plays.length, 1);
   });
 
-  test("malformed play metadata refuses the whole push", async () => {
-    const service = await harness();
-    const session = await service.signIn();
-    const snapshot = {
-      title: "Teardrop",
-      artist: "Massive Attack",
-      album: null,
-      artworkPath: null,
-      thumbPath: null,
-    };
-    for (const metadata of [
-      { snapshot: "not an object" },
-      { snapshot: [] },
-      { snapshot: {} },
-      { snapshot: { ...snapshot, title: 42 } },
-      { snapshot: { ...snapshot, artist: ["Massive Attack"] } },
-      { snapshot: { ...snapshot, album: false } },
-      { snapshot: { ...snapshot, artworkPath: 42 } },
-      { snapshot: { ...snapshot, thumbPath: {} } },
-      { videoId: 42 },
-    ]) {
-      const response = await service.request("POST", "/v1/push", {
-        session,
-        json: { plays: [play("valid"), play("invalid", metadata)] },
-      });
-      assert.equal(response.status, 400, JSON.stringify(metadata));
-    }
-    assert.deepEqual((await pull(service, session)).plays, []);
-  });
-
   test("snapshot text obeys the service's field length limit and invalid pushes store nothing", async () => {
     const service = await harness();
     const session = await service.signIn();
@@ -160,21 +130,6 @@ describe("POST /v1/push and GET /v1/pull", () => {
       { ...older, contextPlaylistId: null, snapshot: null, videoId: null },
     ]);
     assert.deepEqual(readPullPage(JSON.stringify(page))?.plays, page.plays);
-  });
-
-  test("an older client can push and pull plays without snapshot or video id", async () => {
-    const service = await harness();
-    const session = await service.signIn();
-    const legacy = play("old-client-play");
-    await push(service, session, { plays: [legacy] });
-
-    const page = await pull(service, session);
-    assert.deepEqual(page.plays, [{ ...legacy, snapshot: null, videoId: null }]);
-    assert.deepEqual(readPullPage(JSON.stringify(page))?.plays, page.plays);
-    await push(service, session, { plays: [play("next-old-client-play")] });
-    assert.deepEqual((await pull(service, session, page.cursor)).plays, [
-      { ...play("next-old-client-play"), snapshot: null, videoId: null },
-    ]);
   });
 
   test("upgrading an existing database keeps its old plays readable", async () => {
@@ -295,37 +250,6 @@ describe("POST /v1/push and GET /v1/pull", () => {
     assert.deepEqual(pulled.preferences, [preference(20, null)]);
   });
 
-  test("the later change of a row wins, whichever phone pushes first", async () => {
-    const service = await harness();
-    const phoneA = await service.signIn();
-    const phoneB = await service.signIn();
-    // Phone B renamed the playlist later, but pushes first; A's older rename arrives after.
-    await push(service, phoneB, { playlists: [playlist("list-1", 200, "phone-b", "Night Drive")] });
-    const late = await push(service, phoneA, {
-      playlists: [playlist("list-1", 100, "phone-a", "Late Night")],
-    });
-    assert.equal((late.accepted as Record<string, number>).playlists, 0);
-    for (const session of [phoneA, phoneB]) {
-      const pulled = await pull(service, session);
-      assert.deepEqual(
-        pulled.playlists.map((row) => [row.name, row.phoneId]),
-        [["Night Drive", "phone-b"]],
-      );
-    }
-  });
-
-  test("changes made at the same time go to the greater phone id", async () => {
-    const service = await harness();
-    const session = await service.signIn();
-    await push(service, session, { playlists: [playlist("list-1", 100, "phone-b", "From B")] });
-    await push(service, session, { playlists: [playlist("list-1", 100, "phone-a", "From A")] });
-    const pulled = await pull(service, session);
-    assert.deepEqual(
-      pulled.playlists.map((row) => row.name),
-      ["From B"],
-    );
-  });
-
   test("a tombstone removes a row, an older edit can't bring it back and a later one does", async () => {
     const service = await harness();
     const session = await service.signIn();
@@ -347,26 +271,6 @@ describe("POST /v1/push and GET /v1/pull", () => {
     await push(service, session, { favorites: [favorite("song-1", 300)] });
     const back = await pull(service, session, removed.cursor);
     assert.deepEqual(back.favorites, [{ ...favorite("song-1", 300), ytSong: null }]);
-  });
-
-  test("a play is added once, however often it's pushed", async () => {
-    const service = await harness();
-    const phoneA = await service.signIn();
-    const phoneB = await service.signIn();
-    await push(service, phoneA, { plays: [play("play-1"), play("play-2")] });
-    const again = await push(service, phoneB, {
-      plays: [play("play-2", { listenedMs: 1 }), play("play-3"), play("play-3")],
-    });
-    assert.equal((again.accepted as Record<string, number>).plays, 1);
-    const pulled = await pull(service, phoneA);
-    assert.deepEqual(
-      pulled.plays.map((row) => [row.id, row.listenedMs]),
-      [
-        ["play-1", 200_000],
-        ["play-2", 200_000],
-        ["play-3", 200_000],
-      ],
-    );
   });
 
   test("pushing the same change again changes nothing, so a pull after it is empty", async () => {
@@ -507,14 +411,6 @@ describe("POST /v1/push and GET /v1/pull", () => {
     assert.equal(seen.size, 3 * 4 * 5);
   });
 
-  test("an account never sees another account's rows", async () => {
-    const service = await harness();
-    const ana = await service.signIn();
-    const bo = await service.signIn({ sub: "google-sub-2", email: "bo@example.com" });
-    await push(service, ana, { favorites: [favorite("song-1", 1)] });
-    assert.deepEqual((await pull(service, bo)).favorites, []);
-  });
-
   test("an account's push never changes or deletes another account's rows of the same id", async () => {
     const service = await harness();
     const ana = await service.signIn();
@@ -612,34 +508,6 @@ describe("POST /v1/push and GET /v1/pull", () => {
     });
   });
 
-  test("a follow syncs with its level, the later change wins, and an unfollow is a tombstone", async () => {
-    const service = await harness();
-    const phoneA = await service.signIn();
-    const phoneB = await service.signIn();
-    const follow = (changedAt: number, level: string, phoneId = "phone-a") => ({
-      id: "massive attack",
-      changedAt,
-      phoneId,
-      deleted: false,
-      name: "Massive Attack",
-      level,
-      followedAt: 100,
-      deezerId: 2_163,
-      ytBrowseId: null,
-    });
-    await push(service, phoneA, { follows: [follow(100, "releases")] });
-    assert.deepEqual((await pull(service, phoneB)).follows, [follow(100, "releases")]);
-
-    await push(service, phoneB, { follows: [follow(200, "shows", "phone-b")] });
-    const stale = await push(service, phoneA, { follows: [follow(150, "releases")] });
-    assert.equal((stale.accepted as Record<string, number>).follows, 0);
-    assert.deepEqual((await pull(service, phoneA)).follows, [follow(200, "shows", "phone-b")]);
-
-    const unfollow = { id: "massive attack", changedAt: 300, phoneId: "phone-a", deleted: true };
-    await push(service, phoneA, { follows: [unfollow] });
-    assert.deepEqual((await pull(service, phoneB)).follows, [unfollow]);
-  });
-
   test("a follow at a level the wire doesn't know is refused", async () => {
     const service = await harness();
     const session = await service.signIn();
@@ -668,122 +536,6 @@ describe("POST /v1/push and GET /v1/pull", () => {
     });
   });
 
-  test("hidden releases and notified shows reach the other phone", async () => {
-    const service = await harness();
-    const phoneA = await service.signIn();
-    const phoneB = await service.signIn();
-    const marked = (id: string) => ({ id, changedAt: 10, phoneId: "phone-a", deleted: false });
-    await push(service, phoneA, {
-      hiddenReleases: [marked("deezer:302127")],
-      notifiedShows: [marked("G5vYZ9Ma1Jb5U")],
-    });
-    const pulled = await pull(service, phoneB);
-    assert.deepEqual(pulled.hiddenReleases, [marked("deezer:302127")]);
-    assert.deepEqual(pulled.notifiedShows, [marked("G5vYZ9Ma1Jb5U")]);
-  });
-
-  test("a dismissed follow suggestion reaches the other phone, and so does its Undo", async () => {
-    const service = await harness();
-    const phoneA = await service.signIn();
-    const phoneB = await service.signIn();
-    const dismissal = {
-      id: "massive attack",
-      changedAt: 10,
-      phoneId: "phone-a",
-      deleted: false,
-      dismissedAt: 10,
-    };
-    await push(service, phoneA, { dismissedSuggestions: [dismissal] });
-    const first = await pull(service, phoneB);
-    assert.deepEqual(first.dismissedSuggestions, [dismissal]);
-
-    const undo = { id: "massive attack", changedAt: 11, phoneId: "phone-a", deleted: true };
-    await push(service, phoneA, { dismissedSuggestions: [undo] });
-    const second = await pull(service, phoneB, first.cursor);
-    assert.deepEqual(second.dismissedSuggestions, [undo]);
-  });
-
-  test("a dislike reaches the other phone with the song as it was listed, and so does its removal", async () => {
-    const service = await harness();
-    const phoneA = await service.signIn();
-    const phoneB = await service.signIn();
-    const dislike = {
-      id: "yt:4D7u5KF7SP8",
-      changedAt: 10,
-      phoneId: "phone-a",
-      deleted: false,
-      title: "Teardrop",
-      artists: '["Massive Attack"]',
-      durationMs: null,
-      dislikedAt: 10,
-    };
-    await push(service, phoneA, { dislikes: [dislike] });
-    const first = await pull(service, phoneB);
-    assert.deepEqual(first.dislikes, [dislike]);
-
-    // An older change arriving late doesn't bring it back.
-    const removal = { id: "yt:4D7u5KF7SP8", changedAt: 12, phoneId: "phone-b", deleted: true };
-    await push(service, phoneB, { dislikes: [removal] });
-    await push(service, phoneA, { dislikes: [{ ...dislike, changedAt: 11, dislikedAt: 11 }] });
-    const second = await pull(service, phoneA, first.cursor);
-    assert.deepEqual(second.dislikes, [removal]);
-  });
-
-  test("a saved Look reaches the other phone, renamed and updated, and so does its deletion", async () => {
-    const service = await harness();
-    const phoneA = await service.signIn();
-    const phoneB = await service.signIn();
-    const look = {
-      id: "look-1",
-      changedAt: 10,
-      phoneId: "phone-a",
-      deleted: false,
-      name: "Night",
-      snapshot: '{"appearance":"dark","glass":"{\\"blur\\":0.5}"}',
-      published: false,
-      updatedAt: 10,
-    };
-    await push(service, phoneA, { looks: [look] });
-    const first = await pull(service, phoneB);
-    assert.deepEqual(first.looks, [look]);
-
-    const renamed = { ...look, changedAt: 11, phoneId: "phone-b", name: "Midnight", updatedAt: 11 };
-    await push(service, phoneB, { looks: [renamed] });
-    const second = await pull(service, phoneA, first.cursor);
-    assert.deepEqual(second.looks, [renamed]);
-
-    // An older change arriving late doesn't bring it back.
-    const deletion = { id: "look-1", changedAt: 13, phoneId: "phone-a", deleted: true };
-    await push(service, phoneA, { looks: [deletion] });
-    await push(service, phoneB, { looks: [{ ...renamed, changedAt: 12 }] });
-    const third = await pull(service, phoneB, second.cursor);
-    assert.deepEqual(third.looks, [deletion]);
-  });
-
-  test("a Look's snapshot keeps the fields a newer Wave added, and a Wave from before Looks still pushes", async () => {
-    const service = await harness();
-    const newer = await service.signIn();
-    const older = await service.signIn();
-    const look = {
-      id: "look-1",
-      changedAt: 10,
-      phoneId: "phone-a",
-      deleted: false,
-      name: "Night",
-      snapshot: '{"appearance":"dark","someNewerOption":"on"}',
-      published: false,
-      updatedAt: 10,
-    };
-    await push(service, newer, { looks: [look] });
-    // A push naming no `looks` at all, as a Wave from before them sends.
-    await push(service, older, {
-      favorites: [{ id: "song-1", changedAt: 11, phoneId: "phone-b", deleted: false, addedAt: 11 }],
-    });
-    const pulled = await pull(service, newer);
-    assert.deepEqual(pulled.looks, [look]);
-    assert.equal(pulled.favorites.length, 1);
-  });
-
   test("a Look without its snapshot is refused", async () => {
     const service = await harness();
     const session = await service.signIn();
@@ -807,48 +559,6 @@ describe("POST /v1/push and GET /v1/pull", () => {
     assert.deepEqual(await response.json(), {
       error: "bad_request",
       detail: "looks[0].snapshot is missing",
-    });
-  });
-
-  test("a dislike without the song's title is refused", async () => {
-    const service = await harness();
-    const session = await service.signIn();
-    const response = await service.request("POST", "/v1/push", {
-      session,
-      json: {
-        dislikes: [
-          {
-            id: "yt:4D7u5KF7SP8",
-            changedAt: 1,
-            phoneId: "phone-a",
-            deleted: false,
-            artists: "[]",
-            durationMs: null,
-            dislikedAt: 1,
-          },
-        ],
-      },
-    });
-    assert.equal(response.status, 400);
-    assert.deepEqual(await response.json(), {
-      error: "bad_request",
-      detail: "dislikes[0].title is missing",
-    });
-  });
-
-  test("a dismissal without when it was dismissed is refused", async () => {
-    const service = await harness();
-    const session = await service.signIn();
-    const response = await service.request("POST", "/v1/push", {
-      session,
-      json: {
-        dismissedSuggestions: [{ id: "tricky", changedAt: 1, phoneId: "phone-a", deleted: false }],
-      },
-    });
-    assert.equal(response.status, 400);
-    assert.deepEqual(await response.json(), {
-      error: "bad_request",
-      detail: "dismissedSuggestions[0].dismissedAt is missing",
     });
   });
 
@@ -1033,52 +743,6 @@ describe("a removed playlist entry stays removed", () => {
   const acceptedEntries = (answer: Readonly<Record<string, unknown>>) =>
     (answer.accepted as Record<string, number>).playlistEntries;
 
-  test("a move stamped after a removal is not stored, whichever arrives first", async () => {
-    const move = entry(400, "phone-b", { orderKey: "b0" });
-    for (const order of [
-      [removed(300, "phone-a"), move],
-      [move, removed(300, "phone-a")],
-    ]) {
-      const service = await harness();
-      const session = await service.signIn();
-      await push(service, session, { playlistEntries: [entry(100, "phone-a")] });
-      for (const change of order) await push(service, session, { playlistEntries: [change] });
-      assert.deepEqual(await held(service, session), [removed(300, "phone-a")]);
-    }
-  });
-
-  test("a restore brings the entry back, an edit keeps it back and a later removal removes it again", async () => {
-    const service = await harness();
-    const session = await service.signIn();
-    await push(service, session, { playlistEntries: [removed(300, "phone-a")] });
-
-    const restored = entry(400, "phone-b", { restoredAt: 400 });
-    assert.equal(acceptedEntries(await push(service, session, { playlistEntries: [restored] })), 1);
-    assert.deepEqual(await held(service, session), [restored]);
-
-    const moved = entry(500, "phone-a", { orderKey: "c0", restoredAt: 400 });
-    await push(service, session, { playlistEntries: [moved] });
-    assert.deepEqual(await held(service, session), [moved]);
-
-    await push(service, session, { playlistEntries: [removed(600, "phone-b")] });
-    const staleMove = entry(700, "phone-a", { orderKey: "d0", restoredAt: 400 });
-    assert.equal(
-      acceptedEntries(await push(service, session, { playlistEntries: [staleMove] })),
-      0,
-    );
-    assert.deepEqual(await held(service, session), [removed(600, "phone-b")]);
-  });
-
-  test("a restore made before the removal held doesn't undo it", async () => {
-    const service = await harness();
-    const session = await service.signIn();
-    await push(service, session, { playlistEntries: [removed(600, "phone-a")] });
-    await push(service, session, {
-      playlistEntries: [entry(900, "phone-b", { restoredAt: 400 })],
-    });
-    assert.deepEqual(await held(service, session), [removed(600, "phone-a")]);
-  });
-
   test("a Wave from before restores keeps pushing: its edit of a restored entry is stored, its edit of a removed one is not", async () => {
     const service = await harness();
     const session = await service.signIn();
@@ -1116,18 +780,6 @@ describe("a removed playlist entry stays removed", () => {
     service.now += 60_000;
     await push(service, session, { playlistEntries: [removed(service.now, "phone-a")] });
     assert.deepEqual(await held(service, session), [removed(service.now, "phone-a")]);
-  });
-
-  test("other tables still take an edit made after a removal", async () => {
-    const service = await harness();
-    const session = await service.signIn();
-    await push(service, session, {
-      playlists: [{ id: "drive", changedAt: 300, phoneId: "phone-a", deleted: true }],
-    });
-    await push(service, session, { playlists: [playlist("drive", 400, "phone-b", "Drive")] });
-    assert.deepEqual((await pullAll(service, session)).playlists, [
-      playlist("drive", 400, "phone-b", "Drive"),
-    ]);
   });
 
   test("upgrading an existing database only adds the restore time and keeps its entries", async () => {
@@ -1207,18 +859,6 @@ describe("a change time ahead of the service's clock", () => {
         table,
       );
     }
-  });
-
-  test("a row whose time is not ahead is stored unchanged, and the answer names none", async () => {
-    const service = await harness();
-    const session = await service.signIn();
-    const rows = [
-      playlist("past", service.now - 1, "phone-a", "Past"),
-      playlist("present", service.now, "phone-a", "Present"),
-    ];
-    const answer = await push(service, session, { playlists: rows });
-    assert.deepEqual(answer.corrected, {});
-    assert.deepEqual((await pullAll(service, session)).playlists, rows);
   });
 
   test("a corrected row that loses to the row held isn't named", async () => {

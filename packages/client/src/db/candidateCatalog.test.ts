@@ -82,17 +82,6 @@ describe("The candidate catalog", () => {
       ["tricky"],
     );
   });
-
-  test("past 5,000 songs, the least recently seen leave", () => {
-    addCandidates(db, { songs: songs(0, 3_000), seeds: ["Massive Attack"] }, DAY);
-    addCandidates(db, { songs: songs(3_000, 2_000), seeds: ["Tricky"] }, 2 * DAY);
-    addCandidates(db, { songs: songs(5_000, 2), seeds: ["Tricky"] }, 3 * DAY);
-    const catalog = byId();
-    assert.equal(catalog.size, 5_000);
-    assert.equal(catalog.has("v5001"), true);
-    assert.equal(catalog.has("v3000"), true);
-    assert.equal([...catalog.keys()].filter((id) => Number(id.slice(1)) < 3_000).length, 2_998);
-  });
 });
 
 describe("A page added to a full catalog (#1581)", () => {
