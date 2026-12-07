@@ -26,6 +26,8 @@ data class YtSong(
   val artworkUrl: String?,
   val explicit: Boolean,
   val videoType: String? = null,
+  /** How many times it was watched, as a search row says ("847M views"); null when it doesn't. */
+  val views: Long? = null,
 ) {
   fun toMap(): Map<String, Any?> =
     mapOf(
@@ -38,6 +40,7 @@ data class YtSong(
       "artworkUrl" to artworkUrl,
       "explicit" to explicit,
       "videoType" to videoType,
+      "views" to views?.toDouble(),
     )
 }
 
@@ -203,6 +206,20 @@ object YtSearchParser {
     )
   }
 
+  private val VIEWS = Regex("""^(\d[\d,]*(?:\.\d+)?)([KMB]?) views?$""", RegexOption.IGNORE_CASE)
+
+  /** "847M views", "7.3M views", "566 views" as a number; null for anything else. */
+  fun views(text: String): Long? {
+    val match = VIEWS.matchEntire(text.trim()) ?: return null
+    val scale = when (match.groupValues[2].uppercase()) {
+      "K" -> 1_000.0
+      "M" -> 1_000_000.0
+      "B" -> 1_000_000_000.0
+      else -> 1.0
+    }
+    return (match.groupValues[1].replace(",", "").toDouble() * scale).toLong()
+  }
+
   /** "3:45", "1:02:03" or with "." / "," (some locales) in milliseconds; null for anything else. */
   fun durationMs(text: String): Long? {
     val trimmed = text.trim()
@@ -245,6 +262,9 @@ object YtSearchParser {
         ?.lastOrNull()?.path("url").string,
       videoType = titleRun.path("navigationEndpoint", "watchEndpoint", "watchEndpointMusicSupportedConfigs", "watchEndpointMusicConfig", "musicVideoType").string
         ?: row.path("overlay", "musicItemThumbnailOverlayRenderer", "content", "musicPlayButtonRenderer", "playNavigationEndpoint", "watchEndpoint", "watchEndpointMusicSupportedConfigs", "watchEndpointMusicConfig", "musicVideoType").string,
+      views = details.firstNotNullOfOrNull { run ->
+        run["text"].string?.split(SEPARATOR)?.firstNotNullOfOrNull(::views)
+      },
       explicit = row["badges"].arr.orEmpty().any {
         it.path("musicInlineBadgeRenderer", "icon", "iconType").string == "MUSIC_EXPLICIT_BADGE"
       },

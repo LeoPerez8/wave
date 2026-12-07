@@ -89,6 +89,7 @@ const ytSong = (value: unknown): YtAlbumSong | undefined => {
   if (!text(videoId) || !VIDEO_ID.test(videoId) || !text(title)) return undefined;
   const optional = (key: string) => (text(song[key]) ? (song[key] as string) : null);
   const duration = song["durationMs"];
+  const views = song["views"];
   return {
     videoId,
     title,
@@ -99,6 +100,7 @@ const ytSong = (value: unknown): YtAlbumSong | undefined => {
     artworkUrl: optional("artworkUrl"),
     explicit: song["explicit"] === true,
     videoType: optional("videoType"),
+    views: typeof views === "number" && Number.isFinite(views) ? views : null,
   };
 };
 

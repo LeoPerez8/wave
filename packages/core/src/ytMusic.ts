@@ -25,6 +25,8 @@ export interface YtSong {
   /** The cover's address on YouTube's image server, when there is one. */
   readonly artworkUrl: string | null;
   readonly explicit: boolean;
+  /** How many times it was watched, as a search row says ("847M views"); absent when it doesn't. */
+  readonly views?: number | null;
 }
 
 /** What stands before the name at [index] in a credit of [count] artists: "A", "A & B", "A, B & C". */
