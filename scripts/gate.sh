@@ -1,0 +1,336 @@
+#!/usr/bin/env bash
+# The gate: proves an integration branch passes CI on main before it lands (#1905).
+#   scripts/gate.sh setup     prepare WSL once: a clone at ~/wave-gate, Node per .node-version,
+#                             pnpm per packageManager, Rust, JDK 21, Playwright's Chromium and the
+#                             system packages the Linux CI jobs install
+#   scripts/gate.sh <branch>  merge origin/<branch> with the newest origin/main in that clone, run
+#                             scripts/ci/check.sh all --full there, then in the branch's lane here
+# Prints one line per job and, for each failure, its log and last lines. Exit codes: 0 every job
+# passed; 1 a job failed, or setup is missing or unfinished; 2 the branch conflicts with
+# origin/main; 64 usage, or no lane has the branch. One gate runs at a time (flock in WSL); a
+# second one waits. WAVE_GATE_DISTRO names the WSL distro (default Ubuntu). Run from Git Bash.
+set -euo pipefail
+
+distro="${WAVE_GATE_DISTRO:-Ubuntu}"
+tail_lines=20
+
+die() {
+  echo "gate.sh: $1" >&2
+  exit "${2:-1}"
+}
+
+# A path Windows can open: WSL's through \\wsl.localhost, Git Bash's as C:/...
+display_path() {
+  if [ -n "${WSL_DISTRO_NAME:-}" ]; then
+    echo "//wsl.localhost/$WSL_DISTRO_NAME$1"
+  elif command -v cygpath >/dev/null 2>&1; then
+    cygpath -m "$1"
+  else
+    echo "$1"
+  fi
+}
+
+# Splits check.sh's output at its result lines ("check.sh: <job> passed|failed|skipped ...") into
+# one log per job, and prints a line per job: pass, or FAIL with the log and its last lines. A
+# skipped job comes out as "skip <job> <reason>" for the caller to match across Linux and Windows.
+# Sets `failed` when a job failed, or when check.sh failed without naming a job.
+report() {
+  local side="$1" log="$2" status="$3" dir="$4" found=0 bad=0 st job file reason
+  while IFS=$'\t' read -r st job file reason; do
+    found=1
+    case "$st" in
+      passed) printf 'pass  %-7s  %s\n' "$side" "$job" ;;
+      failed)
+        printf 'FAIL  %-7s  %s  log: %s\n' "$side" "$job" "$(display_path "$file")"
+        tail -n "$tail_lines" "$file" | sed 's/^/      /'
+        bad=1
+        ;;
+      skipped) printf 'skip %s %s\n' "$job" "$reason" ;;
+    esac
+  done < <(awk -v dir="$dir" -v side="$side" '
+    { buf[n++] = $0 }
+    /^check\.sh: [a-z0-9-]+ (passed|failed|skipped)/ {
+      file = dir "/" side "-" $2 ".log"
+      printf "" > file
+      for (i = 0; i < n; i++) print buf[i] > file
+      close(file)
+      n = 0
+      reason = $0
+      sub(/^check\.sh: [^ ]+ [a-z]+ ?/, "", reason)
+      printf "%s\t%s\t%s\t%s\n", $3, $2, file, reason
+    }' "$log")
+  if [ "$found" = 0 ] || { [ "$status" != 0 ] && [ "$bad" = 0 ]; }; then
+    if [ "$status" = 0 ]; then
+      printf 'pass  %-7s  check.sh all --full\n' "$side"
+    else
+      printf 'FAIL  %-7s  check.sh all --full exited %s  log: %s\n' "$side" "$status" \
+        "$(display_path "$log")"
+      tail -n "$tail_lines" "$log" | sed 's/^/      /'
+      bad=1
+    fi
+  fi
+  if [ "$bad" = 1 ]; then failed=1; fi
+}
+
+## Inside WSL. The script arrives on stdin, so nothing here reads stdin (main runs on /dev/null).
+
+wsl_env() {
+  state="$HOME/.wave-gate"
+  clone="$HOME/wave-gate"
+  # Windows' PATH entries (/mnt/c/...) would bring Windows' node and pnpm in.
+  PATH="$state/node/bin:$state/jdk/bin:$HOME/.cargo/bin:$(printf %s "$PATH" | tr : '\n' |
+    grep -v '^/mnt/' | paste -sd: -)"
+  export PATH CI=true
+  if [ -d "$state/jdk" ]; then export JAVA_HOME="$state/jdk"; fi
+  mkdir -p "$state"
+}
+
+node_pin() { tr -d ' \r\n' <.node-version | sed 's/^v//'; }
+pnpm_pin() { sed -n 's/.*"packageManager": *"pnpm@\([^"+]*\).*/\1/p' package.json; }
+node_matches() {
+  local have
+  have="$(node -v 2>/dev/null || true)"
+  [ "$have" = "v$1" ] || [[ "$have" == "v$1."* ]]
+}
+
+# Waits for any other gate or setup to finish, and holds the lock until this process exits.
+lock() {
+  exec 9>"$state/gate.lock"
+  if ! flock -n 9; then
+    echo "gate.sh: another gate is running in WSL; waiting for it" >&2
+    flock 9
+  fi
+}
+
+in_wsl_run() {
+  local branch="$1" logs status
+  wsl_env
+  [ -d "$clone/.git" ] || die "no clone at $clone in WSL; run scripts/gate.sh setup first" 3
+  lock
+  cd "$clone"
+  git fetch -q --prune origin
+  git rev-parse -q --verify "origin/$branch^{commit}" >/dev/null ||
+    die "origin has no branch $branch; push it first" 3
+  git merge --abort >/dev/null 2>&1 || true
+  git reset -q --hard
+  git clean -qffd
+  git checkout -q --detach "origin/$branch"
+  if ! git -c user.name="Wave gate" -c user.email=gate@wave.invalid \
+    merge -q --no-edit origin/main >/dev/null 2>&1; then
+    local files
+    files="$(git diff --name-only --diff-filter=U | paste -sd' ' -)"
+    git merge --abort >/dev/null 2>&1 || true
+    echo "FAIL  merge    $branch conflicts with origin/main in: ${files:-?}"
+    exit 2
+  fi
+  [ -f scripts/ci/check.sh ] || die "scripts/ci/check.sh is missing on $branch merged with main" 3
+  node_matches "$(node_pin)" || die "Node in WSL isn't $(node_pin); run scripts/gate.sh setup" 3
+  [ "$(pnpm --version 2>/dev/null)" = "$(pnpm_pin)" ] ||
+    die "pnpm in WSL isn't $(pnpm_pin); run scripts/gate.sh setup" 3
+
+  logs="$state/logs"
+  rm -rf "$logs"
+  mkdir -p "$logs"
+  echo "gate.sh: $branch merged with origin/main at $(git rev-parse --short HEAD) in WSL" >&2
+  if ! pnpm install --frozen-lockfile >"$logs/install.log" 2>&1; then
+    printf 'FAIL  %-7s  %s  log: %s\n' linux install "$(display_path "$logs/install.log")"
+    tail -n "$tail_lines" "$logs/install.log" | sed 's/^/      /'
+    exit 1
+  fi
+  status=0
+  bash scripts/ci/check.sh all --full >"$logs/linux.log" 2>&1 || status=$?
+  failed=0
+  report linux "$logs/linux.log" "$status" "$logs"
+  exit "$failed"
+}
+
+setup_node() {
+  local pin version tmp
+  pin="$(node_pin)"
+  if node_matches "$pin"; then return; fi
+  version="$(curl -fsSL https://nodejs.org/dist/index.json | grep -oE '"version":"v[0-9.]+"' |
+    sed 's/.*"v//; s/"$//' | grep -E "^${pin//./\\.}(\\.|$)" | head -n 1)"
+  [ -n "$version" ] || die "no Node release matches .node-version ($pin)"
+  echo "gate.sh: installing Node $version" >&2
+  tmp="$(mktemp -d)"
+  local archive="node-v$version-linux-x64.tar.gz"
+  curl -fsSL -o "$tmp/$archive" "https://nodejs.org/dist/v$version/$archive"
+  curl -fsSL "https://nodejs.org/dist/v$version/SHASUMS256.txt" | grep " $archive\$" |
+    (cd "$tmp" && sha256sum -c --quiet -)
+  rm -rf "$state/node-v$version"
+  mkdir -p "$state/node-v$version"
+  tar -xzf "$tmp/$archive" -C "$state/node-v$version" --strip-components=1
+  ln -sfn "node-v$version" "$state/node"
+  rm -rf "$tmp"
+}
+
+setup_pnpm() {
+  local version
+  version="$(pnpm_pin)"
+  if [ "$(pnpm --version 2>/dev/null)" = "$version" ]; then return; fi
+  echo "gate.sh: installing pnpm $version" >&2
+  npm install -g --silent "pnpm@$version" >/dev/null
+}
+
+setup_rust() {
+  if ! command -v rustup >/dev/null 2>&1; then
+    echo "gate.sh: installing Rust" >&2
+    curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs |
+      sh -s -- -y --profile minimal --no-modify-path >/dev/null
+  fi
+  # The runner's Rust is the newest stable.
+  rustup toolchain install stable --profile minimal --no-self-update >/dev/null 2>&1
+}
+
+# Desktop's JVM build uses Temurin 21, as setup-java does in desktop.yml.
+setup_jdk() {
+  if [ -x "$state/jdk/bin/java" ]; then return; fi
+  echo "gate.sh: installing Temurin JDK 21" >&2
+  local tmp
+  tmp="$(mktemp -d)"
+  curl -fsSL -o "$tmp/jdk.tar.gz" \
+    https://api.adoptium.net/v3/binary/latest/21/ga/linux/x64/jdk/hotspot/normal/eclipse
+  rm -rf "$state/jdk-21"
+  mkdir -p "$state/jdk-21"
+  tar -xzf "$tmp/jdk.tar.gz" -C "$state/jdk-21" --strip-components=1
+  ln -sfn jdk-21 "$state/jdk"
+  rm -rf "$tmp"
+}
+
+# What ubuntu-latest has or the Linux jobs apt-get install: Desktop's audio headers, D-Bus,
+# playerctl and FUSE (desktop.yml), the virtual display, and Chromium's libraries for Canvas
+# (Playwright's install-deps).
+setup_packages() {
+  local fuse=libfuse2t64 browser wanted missing="" name
+  apt-cache show libfuse2t64 >/dev/null 2>&1 || fuse=libfuse2
+  browser="$(pnpm --filter @wave/mobile exec playwright install-deps --dry-run chromium 2>/dev/null |
+    grep 'apt-get install' | sed 's/.*--no-install-recommends//; s/["'\''].*//' || true)"
+  wanted="build-essential pkg-config ca-certificates curl git unzip xz-utils xvfb dbus playerctl"
+  wanted="$wanted libasound2-dev libdbus-1-dev $fuse $browser"
+  for name in $(printf '%s\n' $wanted | awk '!seen[$0]++'); do
+    dpkg-query -W -f='${Status}' "$name" 2>/dev/null | grep -q 'ok installed' ||
+      missing="$missing $name"
+  done
+  if [ -z "$missing" ]; then
+    echo "gate.sh: every system package is installed" >&2
+  elif sudo -n true 2>/dev/null; then
+    echo "gate.sh: installing$missing" >&2
+    sudo -n env DEBIAN_FRONTEND=noninteractive apt-get update -qq >/dev/null
+    # shellcheck disable=SC2086
+    sudo -n env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+      $missing >/dev/null
+  else
+    echo "gate.sh: setup is done except system packages, which need the owner. In WSL, run:"
+    echo "  sudo apt-get update && sudo apt-get install -y --no-install-recommends$missing"
+    return 1
+  fi
+}
+
+in_wsl_setup() {
+  local url="$1"
+  wsl_env
+  lock
+  if [ -d "$clone/.git" ]; then
+    git -C "$clone" fetch -q --prune origin
+  else
+    echo "gate.sh: cloning $url into $clone" >&2
+    git clone -q "$url" "$clone"
+  fi
+  cd "$clone"
+  git merge --abort >/dev/null 2>&1 || true
+  git reset -q --hard
+  git clean -qffd
+  git checkout -q --detach origin/main
+  setup_node
+  setup_pnpm
+  setup_rust
+  setup_jdk
+  echo "gate.sh: installing dependencies on origin/main" >&2
+  pnpm install --frozen-lockfile >"$state/setup-install.log" 2>&1 ||
+    die "pnpm install failed; see $(display_path "$state/setup-install.log")"
+  pnpm --filter @wave/mobile exec playwright install --only-shell chromium >/dev/null
+  echo "gate.sh: node $(node -v), pnpm $(pnpm --version), $(rustc -V 2>/dev/null || echo 'no rustc')," \
+    "java $("$state/jdk/bin/java" -version 2>&1 | head -n 1)" >&2
+  setup_packages || exit 1
+  echo "gate.sh: setup done"
+}
+
+## On Windows, in Git Bash.
+
+in_wsl() {
+  MSYS_NO_PATHCONV=1 wsl.exe -d "$distro" --exec bash -s -- --in-wsl "$@" <"$self"
+}
+
+windows_setup() {
+  local url
+  url="$(git remote get-url origin)"
+  url="${url/#git@github.com:/https://github.com/}"
+  in_wsl setup "$url"
+}
+
+windows_gate() {
+  local branch="$1" lane linux=0 status=0 out logs skips job reason
+  lane="$(git worktree list --porcelain | awk -v ref="branch refs/heads/$branch" \
+    '/^worktree /{path=substr($0, 10)} $0==ref{print path}')"
+  [ -n "$lane" ] ||
+    die "no lane has $branch checked out; run scripts/lane.sh take $branch first" 64
+  [ -f "$lane/scripts/ci/check.sh" ] ||
+    die "scripts/ci/check.sh is missing in $lane; it comes with #1904, so nothing ran"
+
+  out="$(mktemp)"
+  in_wsl run "$branch" >"$out" || linux=$?
+  grep -v '^skip ' "$out" || true
+  if [ "$linux" -ne 0 ] && [ "$linux" -ne 1 ]; then
+    rm -f "$out"
+    [ "$linux" -eq 2 ] && exit 2
+    [ "$linux" -eq 3 ] || echo "gate.sh: the WSL side stopped with exit $linux" >&2
+    exit 1
+  fi
+  failed="$linux"
+  skips="$(grep '^skip ' "$out" || true)"
+  rm -f "$out"
+
+  # This lane's own logs; another gate in the same lane writes beside them.
+  local base
+  base="$(git -C "$lane" rev-parse --absolute-git-dir)/wave-gate"
+  mkdir -p "$base"
+  find "$base" -mindepth 1 -maxdepth 1 -mmin +60 -exec rm -rf {} + 2>/dev/null || true
+  logs="$base/$$"
+  rm -rf "$logs"
+  mkdir -p "$logs"
+  (cd "$lane" && CI=true bash scripts/ci/check.sh all --full) >"$logs/windows.log" 2>&1 ||
+    status=$?
+  out="$(report windows "$logs/windows.log" "$status" "$logs")" || true
+  grep -v '^skip ' <<<"$out" || true
+  grep -q '^FAIL' <<<"$out" && failed=1
+
+  # A job neither side ran proves nothing.
+  while read -r _ job reason; do
+    [ -n "$job" ] || continue
+    if grep -q "^skip $job " <<<"$out"$'\n'; then
+      printf 'FAIL  %s  skipped on Linux and Windows %s\n' "$job" "$reason"
+      failed=1
+    fi
+  done <<<"$skips"
+
+  if [ "$failed" = 0 ]; then echo "gate.sh: $branch passed"; else echo "gate.sh: $branch failed"; fi
+  exit "$failed"
+}
+
+main() {
+  case "${1:-}" in
+    --in-wsl)
+      case "${2:-}" in
+        run) in_wsl_run "$3" ;;
+        setup) in_wsl_setup "$3" ;;
+        *) die "unknown WSL step ${2:-}" 64 ;;
+      esac
+      ;;
+    setup) windows_setup ;;
+    "" | -h | --help) sed -n '3,6p' "$self" >&2 && exit 64 ;;
+    *) windows_gate "$1" ;;
+  esac
+}
+
+self="${BASH_SOURCE[0]:-}"
+main "$@" </dev/null
