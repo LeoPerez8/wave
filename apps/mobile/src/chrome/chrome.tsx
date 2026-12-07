@@ -9,6 +9,7 @@ import { playbackState } from "@/playback/Player";
 import { useIsSelecting } from "@/selection/selection";
 
 import { PREVIEW_BAR_HEIGHT, usePreviewBarRoom } from "./previewBarRoom";
+import { useSearchShown } from "./searchShown";
 
 /**
  * The floating chrome: a glass tab bar and a glass mini player hovering over
@@ -24,6 +25,8 @@ export const chrome = {
   selectionBar: CELL * 8,
   /** Height of the Look preview bar (#1839): the mini player's, so the two read as one stack. */
   previewBar: PREVIEW_BAR_HEIGHT,
+  /** Height of Search's filter pills over its field (#1936): 32dp pills, 48dp to touch. */
+  searchFilters: CELL * 6,
   /** Gap between the pills, and between the lowest pill and the system inset. */
   gap: CELL,
 } as const;
@@ -64,7 +67,14 @@ const useHasNowPlaying = (): boolean =>
 export const useTabBarTop = (): number => {
   const insets = useSafeAreaInsets();
   const tabBar = useContext(ChromeContext);
-  return insets.bottom + chrome.gap + (tabBar ? chrome.tabBar + chrome.gap : 0);
+  // On Search the filter pills ride over the field, so what stacks above the bar starts over them.
+  const search = useSearchShown() && tabBar;
+  return (
+    insets.bottom +
+    chrome.gap +
+    (tabBar ? chrome.tabBar + chrome.gap : 0) +
+    (search ? chrome.searchFilters : 0)
+  );
 };
 
 /**
@@ -94,9 +104,12 @@ const chromeUnder = (
   if (selecting) return chrome.gap + chrome.selectionBar;
   // Tab screens, and screens opened inside a section tab, are drawn under the floating tab bar.
   const tabBar = tabOfPath(pathname) !== null;
+  const search = tabOfPath(pathname) === "search";
   const miniPlayer = playing && (tabBar || inLibraryStack(pathname));
   return (
-    (tabBar ? chrome.gap + chrome.tabBar : 0) + (miniPlayer ? chrome.gap + chrome.miniPlayer : 0)
+    (tabBar ? chrome.gap + chrome.tabBar : 0) +
+    (search ? chrome.searchFilters : 0) +
+    (miniPlayer ? chrome.gap + chrome.miniPlayer : 0)
   );
 };
 

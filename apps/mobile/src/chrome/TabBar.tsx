@@ -28,12 +28,14 @@ import { useLocalisation } from "@/localisation/localisation";
 import { Press } from "@/motion/Press";
 import { useRenderCount } from "@/perf/perf";
 import { requestSearchFocus } from "@/search/focusRequest";
+import { SearchBarRow } from "@/search/SearchBarRow";
 import { useLongPressDelayMs } from "@/settings/longPressDelay";
 import { useTabBar } from "@/settings/tabBar";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { BACKDROP, chrome } from "./chrome";
 import { OnFloatingChrome } from "./onFloatingChrome";
+import { tabBeforeSearch, useSearchShown } from "./searchShown";
 import { openTabBarCard } from "./TabBarCard";
 import { openTabBarEditor } from "./TabBarEditor";
 import { TAB_SCREENS } from "./tabScreens";
@@ -273,6 +275,21 @@ export const TabBar = memo(function TabBar({ onTabTap }: { onTabTap: TabTap }) {
   useEffect(() => followUiTabSwitch(UI_SWITCH), []);
   const insets = useSafeAreaInsets();
   const bar = useTabBar();
+  const searchShown = useSearchShown();
+  // On Search the Search pill has become its field, and the tabs pill a round one leading back (#1936).
+  if (searchShown && bar.includes("search")) {
+    const before = tabBeforeSearch();
+    const back = before !== null && bar.includes(before) ? before : "index";
+    return (
+      <OnFloatingChrome value>
+        <SearchBarRow
+          backdropId={BACKDROP.tabs}
+          corner={CORNER}
+          back={<Tab key={back} name={back} showLabel={false} onSwitch={onTabTap} />}
+        />
+      </OnFloatingChrome>
+    );
+  }
   return (
     <OnFloatingChrome value>
       <View

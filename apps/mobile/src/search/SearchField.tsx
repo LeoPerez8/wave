@@ -42,6 +42,8 @@ type Props = {
   onRecognize?: () => void;
   /** The clear button was tapped, after the field was emptied (Search turns its filter pills off). */
   onClear?: () => void;
+  /** Drawn on the tab bar's glass (#1936): no hairline under it. */
+  bare?: boolean;
 };
 
 /**
@@ -64,6 +66,7 @@ export function SearchField({
   onFocusChange,
   onRecognize,
   onClear,
+  bare = false,
 }: Props) {
   const { strings } = useLocalisation();
   const secondary = useThemeColor("secondary");
@@ -78,7 +81,7 @@ export function SearchField({
         <TextInput
           ref={ref}
           className={`flex-1 ${FIELD_TEXT.className}`}
-          style={[FIELD_TEXT.style, { height: grid.row, padding: 0 }]}
+          style={[FIELD_TEXT.style, { height: grid.row, padding: 0, minWidth: 0 }]}
 
           value={value}
           onChangeText={onChange}
@@ -129,10 +132,12 @@ export function SearchField({
           )}
         </View>
       </View>
-      <View
-        className={focused ? "bg-accent" : "bg-separator"}
-        style={{ height: StyleSheet.hairlineWidth }}
-      />
+      {!bare && (
+        <View
+          className={focused ? "bg-accent" : "bg-separator"}
+          style={{ height: StyleSheet.hairlineWidth }}
+        />
+      )}
     </View>
   );
 }

@@ -2,25 +2,10 @@ import { useRenderCost } from "@/lib/renderCost";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import { useScreenContent } from "@/lib/screenTiming";
 import IconSearch from "@tabler/icons-react-native/IconSearch";
-import {
-  heldTracks,
-  SEARCH_FILTERS,
-  searchFilterSections,
-  toggleSearchFilter,
-  type SearchFilter,
-  type SearchKind,
-} from "@wave/core";
+import { heldTracks, searchFilterSections, type SearchFilter, type SearchKind } from "@wave/core";
 import { useFocusEffect } from "expo-router";
-import {
-  type ComponentRef,
-  useCallback,
-  useDeferredValue,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
-import { ScrollView, TextInput, View } from "react-native";
+import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
+import { ScrollView, View } from "react-native";
 import Animated, { LayoutAnimationConfig, useReducedMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -62,12 +47,17 @@ import { useGeniusLyricsSearch } from "@/search/geniusLyricsSearch";
 import { playSearchSong } from "@/search/playSearchSong";
 import { geniusHitLookup } from "@/search/GeniusHitActions";
 import { geniusHitOpener } from "@wave/client/geniusHitMenu";
-import { openRecognize, recognizeAvailable } from "@/recognize/RecognizeCard";
 import { useSearchRequests } from "@/search/queryRequest";
 import { useYtMusicSection } from "@/search/ytMusicSearch";
 import { useSearchFieldFocus } from "@/search/fieldFocus";
-import { SearchField } from "@/search/SearchField";
-import { SearchFilterPills } from "@/search/SearchFilterPills";
+import {
+  clearSearchFilters,
+  searchFieldRef,
+  setSearchQuery,
+  takeSearchField,
+  useSearchFilters,
+  useSearchQuery,
+} from "@/search/searchBarField";
 import { useSearchIndex } from "@/search/searchIndex";
 import { useTopArtistSongs } from "@/search/topArtistSongs";
 import { SearchResultsList } from "@/search/SearchResultsList";
@@ -119,9 +109,6 @@ function RecentSearches({ onPick }: { onPick: (query: string) => void }) {
   );
 }
 
-/** Search's Recognize Song button opens the listening card; none in a build without Recognize. */
-const recognizeSong = recognizeAvailable ? () => openRecognize() : undefined;
-
 /**
  * The Search tab: results update as you type, grouped by type under a top
  * result. While YT Music is on and it may go online, YT Music's songs,
@@ -137,18 +124,14 @@ export default function SearchScreen() {
   useRenderCount("SearchScreen");
   useRenderCost("SearchScreen");
   const insets = useSafeAreaInsets();
-  const [query, setQuery] = useState("");
+  // The field is on the tab bar's row (#1936 mock); the query and filters live where both read them.
+  const query = useSearchQuery();
   const [expansion, setExpansion] = useState(NO_EXPANSION);
   // The filter pills show before anything is typed, so one can be picked first; those on stay
   // while the query changes or is cleared with X, and leaving Search turns them all off (#1815).
-  const [filters, setFilters] = useState(NO_FILTERS);
-  const clearFilters = useCallback(() => setFilters(NO_FILTERS), []);
-  useFocusEffect(useCallback(() => clearFilters, [clearFilters]));
-  const toggleFilter = useCallback(
-    (filter: SearchFilter) => setFilters((on) => toggleSearchFilter(on, filter)),
-    [],
-  );
-  const field = useRef<ComponentRef<typeof TextInput>>(null);
+  const filters = useSearchFilters();
+  useFocusEffect(useCallback(() => clearSearchFilters, []));
+  const field = searchFieldRef;
   const reduceMotion = useReducedMotion();
   // The tab's tap raises the keyboard; the Library is read only once it has.
   const focus = useSearchFieldFocus(field);
@@ -340,7 +323,7 @@ export default function SearchScreen() {
 
   const changeQuery = useCallback((text: string) => {
     perfMark("search.typed", text);
-    setQuery(text);
+    setSearchQuery(text);
     setExpansion((current) => expansionAfterTyping(current, text));
   }, []);
   const submit = useCallback(() => {
@@ -348,9 +331,20 @@ export default function SearchScreen() {
     submitLyrics(query);
   }, [query, submitLyrics]);
   const remember = useCallback(() => rememberSearch(query), [query]);
+  // The bar's field reports here while Search is mounted.
+  useEffect(
+    () =>
+      takeSearchField({
+        onChange: changeQuery,
+        onSubmit: submit,
+        onLayout: focus.onLayout,
+        onFocusChange: focus.onFocusChange,
+      }),
+    [changeQuery, submit, focus.onLayout, focus.onFocusChange],
+  );
   const pickRecent = useCallback(
     (recent: string) => {
-      setQuery(recent);
+      setSearchQuery(recent);
       rememberSearch(recent);
       submitLyrics(recent);
     },
@@ -406,17 +400,7 @@ export default function SearchScreen() {
         <Text accessibilityRole="header" variant="largeTitle">
           {strings.playbackText.search}
         </Text>
-        <SearchField
-          ref={field}
-          value={query}
-          onChange={changeQuery}
-          onSubmit={submit}
-          onLayout={focus.onLayout}
-          onFocusChange={focus.onFocusChange}
-          onRecognize={recognizeSong}
-        />
       </View>
-      <SearchFilterPills pills={SEARCH_FILTERS} on={filters} onToggle={toggleFilter} />
       {/* Only a change of kind rises in; the screen's first content doesn't. */}
       <LayoutAnimationConfig skipEntering>
         <Animated.View

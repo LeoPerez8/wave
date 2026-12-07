@@ -37,6 +37,8 @@ import { scheduleOnRN } from "react-native-worklets";
 import { Artwork } from "@/catalog/Artwork";
 import { CELL, grid } from "@/catalog/grid";
 import { chrome, useTabBarTop } from "@/chrome/chrome";
+import { useSearchShown } from "@/chrome/searchShown";
+import { useKeyboardHeight } from "@/overlay/keyboard";
 import { OnFloatingChrome } from "@/chrome/onFloatingChrome";
 import { IconButton } from "@/components/IconButton";
 import { Text } from "@/components/Text";
@@ -131,6 +133,8 @@ export const MiniPlayer = memo(function MiniPlayer({ backdropId, onOpen }: Props
   const heldUp = networkSignalHoldsUp(signal);
   const accent = useThemeColor("accent");
   const bottom = useTabBarTop();
+  const searchShown = useSearchShown();
+  const keyboardUp = useKeyboardHeight() > 0;
   const reduceMotion = useReducedMotion();
   // A swipe let go short springs back as far past rest as the Bounce amount says.
   const spring = useBounceSpring(RETURN_SPRINGS.miniPlayer);
@@ -250,7 +254,8 @@ export const MiniPlayer = memo(function MiniPlayer({ backdropId, onOpen }: Props
     transform: [{ translateX: offset.get() }],
   }));
 
-  if (!shown) return null;
+  // On Search the mini player steps aside while the keyboard is up (#1936).
+  if (!shown || (searchShown && keyboardUp)) return null;
 
   return (
     <>

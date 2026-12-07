@@ -21,6 +21,7 @@ import { useTabSwitches } from "@/chrome/tabSwitches";
 import { openNowPlaying } from "@/nowPlaying/sheet";
 import { useRenderCount } from "@/perf/perf";
 import { MiniPlayer } from "@/playback/MiniPlayer";
+import { followShownTab } from "@/chrome/searchShown";
 import { useIsSelecting } from "@/selection/selection";
 import { SelectionChrome } from "@/selection/SelectionChrome";
 import { useTabBar } from "@/settings/tabBar";
@@ -84,6 +85,7 @@ function FollowTab({
   const attached = useAttachedTabs(tab, kept);
   useLayoutEffect(() => {
     shown(tab);
+    followShownTab(tab);
   }, [tab, shown]);
   // Before the frame is drawn, so a tab kept for the first time is never shown unkept.
   useLayoutEffect(() => {
