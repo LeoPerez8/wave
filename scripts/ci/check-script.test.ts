@@ -13,8 +13,8 @@ const root = fileURLToPath(new URL("../../", import.meta.url));
 const script = join(root, "scripts/ci/check.sh");
 const workflowDir = join(root, ".github/workflows");
 
-/** Every step of every workflow, with the file and job it sits in. */
-const steps = readdirSync(workflowDir)
+/** Every job of every workflow, with its file and its text. */
+const workflowJobs = readdirSync(workflowDir)
   .filter((file) => file.endsWith(".yml"))
   .flatMap((file) => {
     const text = readFileSync(join(workflowDir, file), "utf8");
@@ -23,21 +23,25 @@ const steps = readdirSync(workflowDir)
       .split(/\n(?= {2}[\w-]+:\n)/)
       .flatMap((block) => {
         const job = /^ {2}([\w-]+):\n/.exec(block)?.[1];
-        if (!job) return [];
-        return block
-          .split(/\n(?= {6}- )/)
-          .slice(1)
-          .map((step) => ({
-            where: `${file} › ${job} › ${/name: (.*)/.exec(step)?.[1] ?? "(unnamed)"}`,
-            name: /^ {6}- name: (.*)$/m.exec(step)?.[1] ?? /^ {8}name: (.*)$/m.exec(step)?.[1],
-            // The run block, without the comments that may sit before the next step.
-            run: (/^ {8}run: ?\|?\n?([\s\S]*)$/m.exec(step)?.[1] ?? "")
-              .split("\n")
-              .filter((line) => !/^\s*#/.test(line))
-              .join("\n"),
-          }));
+        return job ? [{ file, job, block }] : [];
       });
   });
+
+/** Every step of every workflow, with the file and job it sits in. */
+const steps = workflowJobs.flatMap(({ file, job, block }) =>
+  block
+    .split(/\n(?= {6}- )/)
+    .slice(1)
+    .map((step) => ({
+      where: `${file} › ${job} › ${/name: (.*)/.exec(step)?.[1] ?? "(unnamed)"}`,
+      name: /^ {6}- name: (.*)$/m.exec(step)?.[1] ?? /^ {8}name: (.*)$/m.exec(step)?.[1],
+      // The run block, without the comments that may sit before the next step.
+      run: (/^ {8}run: ?\|?\n?([\s\S]*)$/m.exec(step)?.[1] ?? "")
+        .split("\n")
+        .filter((line) => !/^\s*#/.test(line))
+        .join("\n"),
+    })),
+);
 
 /** The steps a workflow may still run through step.sh itself: setup, builds and releases. */
 const SETUP_STEPS = new Set([
@@ -286,8 +290,22 @@ describe("scripts/ci/check.sh", () => {
     });
     assert.equal(noSdk.status, 0, noSdk.out);
     assert.match(noSdk.out, /^check\.sh: native-tests skipped \(needs the Android SDK\)$/m);
-    assert.match(noSdk.out, /^check\.sh: android-apk skipped \(needs the Android SDK\)$/m);
+    // The gate counts a job only release runs can check as skipped by design.
+    assert.match(noSdk.out, /^check\.sh: android-apk skipped \(only release runs build the APK/m);
     assert.match(noSdk.out, /^== android-bundle$/m);
+  });
+
+  it("names the jobs CI runs on Windows to the gate, which runs those in the lane", () => {
+    const onWindows = new Set(
+      workflowJobs
+        .filter(({ block }) => /windows-latest/.test(block))
+        .flatMap(({ block }) =>
+          [...block.matchAll(/scripts\/ci\/check\.sh (\S+)/g)].map((m) => m[1]),
+        ),
+    );
+    const gate = readFileSync(join(root, "scripts/gate.sh"), "utf8");
+    const legs = /^windows_legs="([^"]*)"$/m.exec(gate)?.[1]?.split(" ");
+    assert.deepEqual(legs?.toSorted(), [...onWindows].toSorted());
   });
 
   it("refuses a job it doesn't know or one this system can't run", () => {

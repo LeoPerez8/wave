@@ -5,6 +5,8 @@
 #                             system packages the Linux CI jobs install
 #   scripts/gate.sh <branch>  merge origin/<branch> with the newest origin/main in that clone, run
 #                             scripts/ci/check.sh all --full there, then in the branch's lane here
+#                             the jobs CI also runs on Windows and those WSL skipped (the Android
+#                             SDK's); a job only a release run can check is skipped by design
 # Prints one line per job and, for each failure, its log and last lines. Exit codes: 0 every job
 # passed; 1 a job failed, or setup is missing or unfinished; 2 the branch conflicts with
 # origin/main; 64 usage, or no lane has the branch. One gate runs at a time (flock in WSL); a
@@ -13,6 +15,8 @@ set -euo pipefail
 
 distro="${WAVE_GATE_DISTRO:-Ubuntu}"
 tail_lines=20
+# The jobs desktop.yml's matrix also runs on Windows; check-script.test.ts keeps this in step.
+windows_legs="desktop-checks desktop-build desktop-app"
 
 die() {
   echo "gate.sh: $1" >&2
@@ -35,7 +39,7 @@ display_path() {
 # skipped job comes out as "skip <job> <reason>" for the caller to match across Linux and Windows.
 # Sets `failed` when a job failed, or when check.sh failed without naming a job.
 report() {
-  local side="$1" log="$2" status="$3" dir="$4" found=0 bad=0 st job file reason
+  local side="$1" log="$2" status="$3" dir="$4" what="$5" found=0 bad=0 st job file reason
   while IFS=$'\t' read -r st job file reason; do
     found=1
     case "$st" in
@@ -61,9 +65,9 @@ report() {
     }' "$log")
   if [ "$found" = 0 ] || { [ "$status" != 0 ] && [ "$bad" = 0 ]; }; then
     if [ "$status" = 0 ]; then
-      printf 'pass  %-7s  check.sh all --full\n' "$side"
+      printf 'pass  %-7s  check.sh %s\n' "$side" "$what"
     else
-      printf 'FAIL  %-7s  check.sh all --full exited %s  log: %s\n' "$side" "$status" \
+      printf 'FAIL  %-7s  check.sh %s exited %s  log: %s\n' "$side" "$what" "$status" \
         "$(display_path "$log")"
       tail -n "$tail_lines" "$log" | sed 's/^/      /'
       bad=1
@@ -140,7 +144,7 @@ in_wsl_run() {
   status=0
   bash scripts/ci/check.sh all --full >"$logs/linux.log" 2>&1 || status=$?
   failed=0
-  report linux "$logs/linux.log" "$status" "$logs"
+  report linux "$logs/linux.log" "$status" "$logs" "all --full"
   exit "$failed"
 }
 
@@ -290,28 +294,50 @@ windows_gate() {
   skips="$(grep '^skip ' "$out" || true)"
   rm -f "$out"
 
-  # This lane's own logs; another gate in the same lane writes beside them.
-  local base
-  base="$(git -C "$lane" rev-parse --absolute-git-dir)/wave-gate"
-  mkdir -p "$base"
-  find "$base" -mindepth 1 -maxdepth 1 -mmin +60 -exec rm -rf {} + 2>/dev/null || true
-  logs="$base/$$"
-  rm -rf "$logs"
-  mkdir -p "$logs"
-  (cd "$lane" && CI=true bash scripts/ci/check.sh all --full) >"$logs/windows.log" 2>&1 ||
-    status=$?
-  out="$(report windows "$logs/windows.log" "$status" "$logs")" || true
-  grep -v '^skip ' <<<"$out" || true
-  grep -q '^FAIL' <<<"$out" && failed=1
-
-  # A job neither side ran proves nothing.
-  while read -r _ job reason; do
+  # Windows runs CI's Windows legs and each job WSL skipped that it can run (the Android SDK's,
+  # which WSL lacks), not what WSL already checked. A job only a release run has the input for
+  # (android-apk's built APK) is skipped by design; any other job neither side ran fails.
+  local systems wanted=() by_design=""
+  while read -r job systems; do
     [ -n "$job" ] || continue
-    if grep -q "^skip $job " <<<"$out"$'\n'; then
-      printf 'FAIL  %s  skipped on Linux and Windows %s\n' "$job" "$reason"
-      failed=1
+    reason="$(awk -v job="$job" '$2 == job { $1 = $2 = ""; sub(/^ +/, ""); print; exit }' \
+      <<<"$skips")"
+    if [[ "$reason" == *"only release runs"* ]]; then
+      by_design="$by_design $job"
+    elif [[ " $windows_legs " == *" $job "* ]] || [ -n "$reason" ]; then
+      if [[ " $systems " == *" windows "* ]]; then
+        wanted+=("$job")
+      else
+        printf "FAIL  %s  skipped on Linux %s; Windows can't run it\n" "$job" "$reason"
+        failed=1
+      fi
     fi
-  done <<<"$skips"
+  done < <(cd "$lane" && bash scripts/ci/check.sh --list | tr -d '\r')
+
+  # Gradle and check.sh find the SDK by ANDROID_HOME; unset, Android Studio's default place.
+  if [ -z "${ANDROID_HOME:-}${ANDROID_SDK_ROOT:-}" ] && [ -n "${LOCALAPPDATA:-}" ] &&
+    [ -d "$(cygpath -u "$LOCALAPPDATA")/Android/Sdk" ]; then
+    ANDROID_HOME="$(cygpath -m "$LOCALAPPDATA")/Android/Sdk"
+    export ANDROID_HOME
+  fi
+  if [ "${#wanted[@]}" -gt 0 ]; then
+    # This lane's own logs; another gate in the same lane writes beside them.
+    local base
+    base="$(git -C "$lane" rev-parse --absolute-git-dir)/wave-gate"
+    mkdir -p "$base"
+    find "$base" -mindepth 1 -maxdepth 1 -mmin +60 -exec rm -rf {} + 2>/dev/null || true
+    logs="$base/$$"
+    rm -rf "$logs"
+    mkdir -p "$logs"
+    (cd "$lane" && CI=true bash scripts/ci/check.sh "${wanted[@]}" --full) \
+      >"$logs/windows.log" 2>&1 || status=$?
+    out="$(report windows "$logs/windows.log" "$status" "$logs" "${wanted[*]} --full")" || true
+    grep -v '^skip ' <<<"$out" || true
+    if grep -q '^FAIL' <<<"$out"; then failed=1; fi
+  fi
+  for job in $by_design; do
+    printf 'skip  %-7s  %s  by design: only release runs have what it checks\n' linux "$job"
+  done
 
   if [ "$failed" = 0 ]; then echo "gate.sh: $branch passed"; else echo "gate.sh: $branch failed"; fi
   exit "$failed"

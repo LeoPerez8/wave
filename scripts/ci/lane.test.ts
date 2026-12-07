@@ -5,16 +5,18 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
   chmodSync,
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, it } from "node:test";
+import { after, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const script = fileURLToPath(new URL("../lane.sh", import.meta.url));
@@ -37,15 +39,26 @@ const git = (cwd: string, ...args: string[]) => {
   return result.stdout.trim();
 };
 
-/** A main checkout cloned from its own origin, with an empty lane root next to it. */
-const setup = ({ lanes = 8 } = {}) => {
-  const dir = slash(realpathSync.native(mkdtempSync(join(tmpdir(), "wave-lane-"))));
-  const origin = `${dir}/origin.git`;
-  const main = `${dir}/main`;
-  const root = `${dir}/w`;
-  const bin = `${dir}/bin`;
-  const calls = `${dir}/pnpm-calls`;
-  mkdirSync(bin);
+// Every test starts from a copy of one repository made once, at the same path, so the paths git
+// keeps in it stay right and no test pays for `git init`, a clone and a push of its own.
+const base = slash(realpathSync.native(mkdtempSync(join(tmpdir(), "wave-lane-"))));
+const dir = `${base}/repo`;
+const snapshot = `${base}/snapshot`;
+const origin = `${dir}/origin.git`;
+const main = `${dir}/main`;
+const root = `${dir}/w`;
+const bin = `${dir}/bin`;
+const calls = `${dir}/pnpm-calls`;
+after(() => rmSync(base, { recursive: true, force: true }));
+
+/** The origin, the main checkout cloned from it and the pnpm stub, made once and copied after. */
+const fresh = () => {
+  if (existsSync(snapshot)) {
+    rmSync(dir, { recursive: true, force: true });
+    cpSync(snapshot, dir, { recursive: true });
+    return;
+  }
+  mkdirSync(bin, { recursive: true });
   writeFileSync(calls, "");
   writeFileSync(
     `${bin}/pnpm`,
@@ -64,6 +77,26 @@ echo "pnpm output"
   git(main, "add", ".");
   git(main, "commit", "-q", "-m", "first");
   git(main, "push", "-q", "origin", "main");
+  cpSync(dir, snapshot, { recursive: true });
+};
+
+/** The pnpm calls since the last look, as "<folder> <args>". */
+const installs = () => {
+  const lines = readFileSync(calls, "utf8").split("\n").filter(Boolean);
+  writeFileSync(calls, "");
+  return lines;
+};
+
+/** Commits a new lockfile on origin's main. */
+const changeLockfile = () => {
+  writeFileSync(`${main}/pnpm-lock.yaml`, `lockfileVersion: ${Date.now()}\n`);
+  git(main, "commit", "-q", "-am", "lockfile");
+  git(main, "push", "-q", "origin", "main");
+};
+
+/** A main checkout cloned from its own origin, with an empty lane root next to it. */
+const setup = ({ lanes = 8 } = {}) => {
+  fresh();
 
   const run = (...args: string[]) => {
     const result = spawnSync("bash", [script, ...args], {
@@ -79,24 +112,12 @@ echo "pnpm output"
     });
     return { status: result.status, stdout: result.stdout, stderr: result.stderr };
   };
-  /** The pnpm calls since the last look, as "<folder> <args>". */
-  const installs = () => {
-    const lines = readFileSync(calls, "utf8").split("\n").filter(Boolean);
-    writeFileSync(calls, "");
-    return lines;
-  };
-  /** Commits a new lockfile on origin's main. */
-  const changeLockfile = () => {
-    writeFileSync(`${main}/pnpm-lock.yaml`, `lockfileVersion: ${Date.now()}\n`);
-    git(main, "commit", "-q", "-am", "lockfile");
-    git(main, "push", "-q", "origin", "main");
-  };
-  return { dir, main, root, run, installs, changeLockfile };
+  return { run };
 };
 
 describe("lane.sh take", () => {
   it("creates the first lane with a real install and switches it to a new branch", () => {
-    const { root, run, installs, main } = setup();
+    const { run } = setup();
     const { status, stdout, stderr } = run("take", "feat/1-a");
     assert.equal(status, 0, stderr);
     assert.equal(stdout, `${root}/lane-1\n`);
@@ -118,7 +139,7 @@ describe("lane.sh take, refused", () => {
   });
 
   it("leaves the lane free when the take fails", () => {
-    const { root, run, main } = setup({ lanes: 1 });
+    const { run } = setup({ lanes: 1 });
     run("take", "feat/0-z");
     run("release", "1");
     assert.notEqual(run("take", "feat/1-a", "origin/nope").status, 0);
@@ -133,7 +154,7 @@ describe("lane.sh take, refused", () => {
   });
 
   it("refuses a branch already checked out in a lane or another worktree", () => {
-    const { run, dir, main } = setup();
+    const { run } = setup();
     run("take", "feat/1-a");
     git(main, "worktree", "add", "-q", "-b", "feat/2-b", `${dir}/elsewhere`);
     for (const branch of ["feat/1-a", "feat/2-b", "main"]) {
@@ -147,7 +168,7 @@ describe("lane.sh take, refused", () => {
 
 describe("lane.sh take, again", () => {
   it("reuses a released lane with no install while the lockfile is unchanged", () => {
-    const { root, run, installs } = setup();
+    const { run } = setup();
     run("take", "feat/1-a");
     run("release", "lane-1");
     installs();
@@ -164,7 +185,7 @@ describe("lane.sh take, again", () => {
   });
 
   it("runs an offline, frozen install in that lane only after the lockfile changed", () => {
-    const { root, run, installs, changeLockfile } = setup();
+    const { run } = setup();
     run("take", "feat/1-a");
     run("take", "feat/2-b");
     run("release", `${root}/lane-1`);
@@ -186,7 +207,7 @@ describe("lane.sh take, again", () => {
   });
 
   it("switches to a branch that already exists instead of making it again", () => {
-    const { root, run, main } = setup();
+    const { run } = setup();
     git(main, "switch", "-q", "-c", "feat/1-a");
     git(main, "commit", "-q", "--allow-empty", "-m", "work");
     git(main, "push", "-q", "origin", "feat/1-a");
@@ -199,7 +220,7 @@ describe("lane.sh take, again", () => {
 
 describe("lane.sh release", () => {
   it("resets the lane and frees it, keeping node_modules", () => {
-    const { root, run } = setup();
+    const { run } = setup();
     run("take", "feat/1-a");
     const lane = `${root}/lane-1`;
     writeFileSync(`${lane}/pnpm-lock.yaml`, "edited\n");
@@ -243,7 +264,7 @@ describe("lane.sh list", () => {
 
 describe("lane.sh main", () => {
   it("puts the main checkout on the newest origin/main, installing when the lockfile changed", () => {
-    const { dir, main, run, installs } = setup();
+    const { run } = setup();
     const other = `${dir}/other`;
     git(dir, "clone", "-q", `${dir}/origin.git`, other);
     writeFileSync(`${other}/pnpm-lock.yaml`, "lockfileVersion: 2\n");

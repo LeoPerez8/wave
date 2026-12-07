@@ -358,7 +358,6 @@
   "scripts/ci/changes.test.ts": 30,
   "scripts/ci/client-imports.test.ts": 11,
   "scripts/ci/kept-build.test.ts": 9,
-  "scripts/ci/lane.test.ts": 20,
   "scripts/ci/next-version.test.ts": 10,
   "scripts/ci/patch-notes.test.ts": 16,
   "scripts/ci/promote-version.test.ts": 6,

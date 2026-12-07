@@ -73,7 +73,14 @@ temp="$RUNNER_TEMP"
 # step.sh times each step for the report's table (scripts/ci/report.sh).
 if $in_ci; then export CI_STEP_TIMES="$temp/ci-step-times.tsv"; fi
 
-field() { echo "$JOBS" | awk -v job="$1" -v n="$2" '$1 == job { print (n == 2 ? $2 ($3 == "windows" ? " windows" : "") : $NF) }'; }
+# The table, read once: each job's systems and need, and the jobs in order.
+declare -A job_systems job_needs
+job_names=()
+while read -r name a b c; do
+  job_names+=("$name")
+  if [ -n "$c" ]; then job_systems[$name]="$a $b" job_needs[$name]="$c"; else job_systems[$name]="$a" job_needs[$name]="$b"; fi
+done <<< "$JOBS"
+field() { if [ "$2" = 2 ]; then echo "${job_systems[$1]:-}"; else echo "${job_needs[$1]:-}"; fi; }
 # Why this system can't run a job, or nothing when it can.
 system_lacks() {
   case " $(field "$1" 2) " in
@@ -284,7 +291,7 @@ job_desktop_app() {
 # "check.sh: <job> passed", "check.sh: <job> failed" or "check.sh: <job> skipped (<reason>)".
 selected=()
 if [ "${jobs[*]}" = all ]; then
-  selected=($(echo "$JOBS" | awk '{ print $1 }'))
+  selected=("${job_names[@]}")
 else
   for job in "${jobs[@]}"; do
     [ -n "$(field "$job" 3)" ] || usage
@@ -303,10 +310,11 @@ failed=0
 for job in "${selected[@]}"; do
   if [ "${jobs[*]}" = all ]; then
     why="$(system_lacks "$job")"
-    [ -n "$why" ] || why="$(sdk_lacks "$job")"
+    # The gate (scripts/gate.sh) counts this reason as skipped by design.
     if [ -z "$why" ] && [ "$job" = android-apk ] && [ -z "${BUILT_APK:-}" ]; then
-      why="needs a built APK (BUILT_APK)"
+      why="only release runs build the APK it checks, in BUILT_APK"
     fi
+    [ -n "$why" ] || why="$(sdk_lacks "$job")"
     if [ -n "$why" ]; then
       echo "check.sh: $job skipped ($why)"
       continue
