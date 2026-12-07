@@ -94,6 +94,27 @@ test("callbacks and object wrappers cannot hide requests, including fetch aliase
   ]);
 });
 
+test("an audit of only a planted file follows the real files' hooks to their requests", () => {
+  const planted = {
+    "planted.tsx": `import { wrapped } from './wrapper';
+      export const Planted = () => { wrapped(); return null; };`,
+  };
+  const expected = [
+    {
+      owner: "wrapper.ts#wrapped",
+      capability: "network.ts#artist",
+      via: ["planted.tsx#Planted", "wrapper.ts#wrapped"],
+    },
+  ];
+  const plantedOptions = { ...options, roots: ["planted.tsx"], only: ["planted.tsx"] };
+  // With no full audit of these sources kept yet, and again after one is.
+  const fresh = Object.fromEntries(Object.entries(sources).map(([path, text]) => [path, `${text}
+`]));
+  assert.deepEqual(auditSources({ ...fresh, ...planted }, plantedOptions).network, expected);
+  auditSources(sources, options);
+  assert.deepEqual(auditSources({ ...sources, ...planted }, plantedOptions).network, expected);
+});
+
 test("comments, strings, type-only imports and unrelated same-named helpers are not uses", () => {
   const audit = auditSources(
     {
