@@ -2836,3 +2836,15 @@ export type {
   ShortcutId,
   ShortcutKey,
 } from "./desktopKeys.ts";
+export {
+  UPDATE_PASS_HEADER,
+  importUpdatePassPublicKeys,
+  importUpdatePassSigningKey,
+  issueUpdatePass,
+  nextUpdatePassStep,
+  readUpdatePass,
+  updatePassHeaders,
+  updatePassIsValid,
+  updateRequestHeaders,
+} from "./updatePass.ts";
+export type { UpdatePass } from "./updatePass.ts";
