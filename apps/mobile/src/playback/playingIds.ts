@@ -23,6 +23,11 @@ export const createPlayingIds = (options: {
   readonly onDownload: (listener: (song: LibrarySongKey) => void) => () => void;
   readonly onSavedRecordings: (listener: (songs: readonly LibrarySongKey[]) => void) => () => void;
   readonly onLibraryChange: (listener: (change: LibraryChange) => void) => () => void;
+  /** The lookups' clock: the real one unless a test steps its own. */
+  readonly clock?: {
+    readonly now: () => number;
+    readonly schedule: (ms: number, run: () => void) => () => void;
+  };
 }) => {
   const listeners = new Set<() => void>();
   let snapshot: ReadonlySet<string> = new Set();
@@ -43,11 +48,13 @@ export const createPlayingIds = (options: {
   const start = (): (() => void) => {
     const definitions = new Map<string, YtSong>();
     const registry = createLibraryQueries<{ readonly id: number } | null>({
-      now: Date.now,
-      schedule: (ms, run) => {
-        const timer = setTimeout(run, ms);
-        return () => clearTimeout(timer);
-      },
+      now: options.clock?.now ?? Date.now,
+      schedule:
+        options.clock?.schedule ??
+        ((ms, run) => {
+          const timer = setTimeout(run, ms);
+          return () => clearTimeout(timer);
+        }),
       read: (queryKey, settle) => {
         const song = definitions.get(queryKey);
         if (song === undefined) {

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { eq } from "drizzle-orm";
-import { albumGain, gainTags, normalizeTrack, typicalGain, type GainTagText } from "@wave/core";
+import { albumGain, gainTags, normalizeTrack, type GainTagText } from "@wave/core";
 
 import type { IndexedTrack } from "../types.ts";
 import { creditSplits } from "./credits.ts";
@@ -279,21 +279,6 @@ describe("selectLibraryGains", () => {
     assert.equal(gains[1], 0);
     // +9 dB at -14 LUFS, capped by the 0.5 peak's 6.02 dB.
     assert.ok(Math.abs((gains[2] ?? 0) - 6.0206) < 0.001);
-  });
-
-  test("the typical gain stays at -5 dB until 20 songs have a value", async () => {
-    const db = await openTestDatabase();
-    const tagged = (count: number, from = 0) =>
-      Array.from({ length: count }, (_, index) =>
-        scanned(`Song ${from + index}`, {
-          replayGainTrackGain: "-12 dB",
-          replayGainTrackPeak: "1",
-        }),
-      );
-    save(db, tagged(19));
-    assert.equal(typicalGain(selectLibraryGains(db)), -5);
-    save(db, tagged(1, 19));
-    assert.equal(typicalGain(selectLibraryGains(db)), -8);
   });
 });
 

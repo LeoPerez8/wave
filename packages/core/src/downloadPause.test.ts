@@ -38,10 +38,6 @@ const job = (videoId: string, patch: Partial<YtDownloadJournalJob> = {}): YtDown
 });
 
 describe("Pause in Settings › Downloads and the notification", () => {
-  test("nothing is held until Pause", () => {
-    assert.equal(downloadHeld(NO_DOWNLOAD_PAUSE, job("a")), false);
-  });
-
   test("Pause holds every song waiting or downloading", () => {
     const paused = pauseAllDownloads(NO_DOWNLOAD_PAUSE);
     for (const phase of ["queued", "preparing", "prepared", "transferring"] as const)

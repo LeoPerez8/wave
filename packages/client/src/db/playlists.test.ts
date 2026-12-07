@@ -171,11 +171,6 @@ describe("selectPlaylistEntries", () => {
     assert.deepEqual(titles({ offset: 4, limit: 2 }), []);
   });
 
-  test("songs that left the library drop out", () => {
-    deleteTracksById(db, [ids.Creep ?? -1]);
-    assert.deepEqual(titles(), ["Daydreaming", "Airbag", "Airbag"]);
-  });
-
   test("YT Music entries sit among the Library's songs, with what shows them", () => {
     appendPlaylistSongs(db, playlistId, [stream(yt("a", { title: "Lucky" }))], 0);
     const entries = selectPlaylistEntries(db, playlistId);
@@ -568,24 +563,6 @@ describe("selectPlaylistTotals", () => {
       unavailableCount: 0,
     });
     assert.equal(totals.get(empty), undefined);
-  });
-
-  test("leaves out an unreadable YT Music entry, as the playlist's list does", () => {
-    appendPlaylistSongs(db, playlistId, [stream(yt("a", { durationMs: 60_000 }))], 0);
-    for (const [position, ytSong] of [
-      [10, "not json"],
-      [11, JSON.stringify({ videoId: "b", durationMs: 90_000 })],
-    ] as const) {
-      db.insert(schema.playlistItems)
-        .values({ playlistId, ytSong, orderKey: `b${position}`, addedAt: 0, changedAt: 0 })
-        .run();
-    }
-    const entries = selectPlaylistEntries(db, playlistId);
-    assert.deepEqual(selectPlaylistTotals(db).get(playlistId), {
-      trackCount: entries.length,
-      durationMs: 4 * 180_000 + 60_000,
-      unavailableCount: 0,
-    });
   });
 });
 

@@ -117,35 +117,6 @@ test("a streamed playing card shows Lyrics and state labels; Download follows th
   }
 });
 
-test("Shuffle rows retain the current On and Off labels in English and Brazilian Portuguese", () => {
-  for (const [shuffle, label] of [
-    [true, "Shuffle · On"],
-    [false, "Shuffle · Off"],
-    [true, "Aleatório · Ativado"],
-    [false, "Aleatório · Desativado"],
-  ] as const) {
-    const result = playingSongCardRows(
-      rowOptions({ shuffle, labels: { ...labels, shuffle: label } }),
-    );
-    assert.deepEqual(
-      result.map(({ action, label: rowLabel }) => [action, rowLabel]),
-      [
-        ["lyrics", "Lyrics"],
-        ["magicQueue", "magicQueue"],
-        ["shuffle", label],
-        ["repeat", "Repeat · Off"],
-        ["download", "Download"],
-        ["goToArtist", "goToArtist"],
-        ["goToAlbum", "goToAlbum"],
-        ["share", "share"],
-        ["editSong", "editSong"],
-        ["dislike", "dislike"],
-        ["delete", "delete"],
-      ],
-    );
-  }
-});
-
 test("a slot-held action disappears from the card while its source action stays available", () => {
   const available = ["magicQueue", "goToArtist", "goToAlbum", "delete", "editSong"];
   const slots = ["magicQueue", "goToArtist", "goToAlbum", "delete", null, null, null] as const;

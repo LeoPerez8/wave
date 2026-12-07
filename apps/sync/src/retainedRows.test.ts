@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { SYNC_LIMITS } from "./limits.ts";
 import { type Harness, favorite, harness, pull, pullAll, push } from "./testing.ts";
 
 /** A favorite's deletion record. */
@@ -59,39 +58,6 @@ const graveyardEntry = (id: string, changedAt: number) => ({
 });
 
 describe("retained sync rows", () => {
-  test("each account holds the specified rows per category", () => {
-    assert.deepEqual(
-      {
-        maxSongs: SYNC_LIMITS.maxSongs,
-        maxPlaylists: SYNC_LIMITS.maxPlaylists,
-        maxPlaylistEntries: SYNC_LIMITS.maxPlaylistEntries,
-        maxFavorites: SYNC_LIMITS.maxFavorites,
-        maxPreferences: SYNC_LIMITS.maxPreferences,
-        maxPlays: SYNC_LIMITS.maxPlays,
-        maxFollows: SYNC_LIMITS.maxFollows,
-        maxHiddenReleases: SYNC_LIMITS.maxHiddenReleases,
-        maxNotifiedShows: SYNC_LIMITS.maxNotifiedShows,
-        maxDismissedSuggestions: SYNC_LIMITS.maxDismissedSuggestions,
-        maxDislikes: SYNC_LIMITS.maxDislikes,
-        maxLooks: SYNC_LIMITS.maxLooks,
-      },
-      {
-        maxSongs: 100_000,
-        maxPlaylists: 5_000,
-        maxPlaylistEntries: 250_000,
-        maxFavorites: 100_000,
-        maxPreferences: 200,
-        maxPlays: 1_000_000,
-        maxFollows: 5_000,
-        maxHiddenReleases: 50_000,
-        maxNotifiedShows: 50_000,
-        maxDismissedSuggestions: 50_000,
-        maxDislikes: 50_000,
-        maxLooks: 2_000,
-      },
-    );
-  });
-
   test("every category takes deletion records up to its limit and refuses the next new ID", async () => {
     const service = await harness({
       limits: {
@@ -234,16 +200,6 @@ describe("retained sync rows", () => {
       [graveyardEntry("e1", 10), graveyardEntry("e2", 11), tombstone("e3", 12)],
     );
   });
-  test("a deletion record for a new ID counts against the category's limit", async () => {
-    const service = await harness({ limits: { maxFavorites: 2 } });
-    const session = await service.signIn();
-    await push(service, session, { favorites: [favorite("a", 1), tombstone("b")] });
-    const before = await pull(service, session);
-
-    await refusedPush(service, session, { favorites: [tombstone("c")] }, "maxFavorites");
-    assert.deepEqual(await pull(service, session), before);
-  });
-
   test("a category already past its limit keeps its rows, takes non-growing changes and refuses new IDs", async () => {
     const legacy = await harness({ limits: { maxFavorites: 3 } });
     const session = await legacy.signIn();

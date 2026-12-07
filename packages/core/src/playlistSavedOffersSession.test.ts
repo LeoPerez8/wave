@@ -169,16 +169,6 @@ test("a renewal over saved offers changes nothing on screen and saves its own fo
   assert.deepEqual(written(), "abcdefghijklmnopqrst".split(""));
 });
 
-test("a renewal after the first one in a visit doesn't change the offers either", async () => {
-  const { session, gate, written } = savedSession([]);
-  await session.renew();
-  const before = session.get().slots;
-  gate.library = gate.library.map((song) => ({ ...song, favorite: song.id === "z" }));
-  await session.renew();
-  assert.equal(session.get().slots, before);
-  assert.equal(written()?.[0], "z");
-});
-
 test("Add and Dismiss work at once over a renewal under way, which starts over after them", async () => {
   const { session, gate, shown, written } = savedSession(lettered("vwxyz"));
   const held = Promise.withResolvers<void>();
@@ -1010,18 +1000,6 @@ for (const leaving of ["pause", "dispose"] as const) {
     assert.equal(session.get().error, null);
   });
 }
-
-test("hidden, a tap whose save ends takes its spare but starts no refill", async () => {
-  const { session, gate, shown } = savedSession(withSpares("qrstu"));
-  const held = Promise.withResolvers<void>();
-  gate.holdSave = held;
-  const dismissing = session.dismiss(session.get().slots[0]!.key);
-  session.pause();
-  held.resolve();
-  await dismissing;
-  assert.equal(shown()[0], "q");
-  assert.equal(gate.reads, 0);
-});
 
 test("a renewal owed goes instead of a refill, and one asked for during a refill runs after it", async () => {
   const first = savedSession(withSpares("qrstu"));

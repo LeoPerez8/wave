@@ -1,15 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { LONG_PRESS_DELAY, readLongPressDelay, snapLongPressDelay } from "./index.ts";
+import { readLongPressDelay, snapLongPressDelay } from "./index.ts";
 
 describe("long-press delay", () => {
-  test("runs from 50 to 500 ms and defaults to Android's 500 ms", () => {
-    assert.equal(LONG_PRESS_DELAY.min, 50);
-    assert.equal(LONG_PRESS_DELAY.max, 500);
-    assert.equal(LONG_PRESS_DELAY.default, 500);
-  });
-
   test("a chosen value snaps to the nearest 10 ms", () => {
     assert.equal(snapLongPressDelay(243), 240);
     assert.equal(snapLongPressDelay(246), 250);

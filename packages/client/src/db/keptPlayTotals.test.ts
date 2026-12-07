@@ -50,6 +50,7 @@ import {
   asyncReadClient,
   migrateTestDatabase,
   openTestDatabase,
+  snapshotTestDatabase,
   traceQueries,
   type TestDatabase,
   type TracedQuery,
@@ -135,7 +136,7 @@ const assertSameTotals = (db: TestDatabase) => {
 };
 
 /** A Library with a collaboration, a compilation and plays over a year and a half, streamed ones too. */
-const library = async (options: { readonly through?: string } = {}) => {
+const buildLibrary = async (options: { readonly through?: string }) => {
   const db = await openTestDatabase(options);
   const solo = addTrack(db, { title: "Solo", artist: "A", album: "First" });
   const duet = addTrack(db, { title: "Duet", artist: "A & B", album: "First" });
@@ -167,11 +168,27 @@ const library = async (options: { readonly through?: string } = {}) => {
   return { db, solo, duet, various, meta };
 };
 
-test("settled kept totals equal today's sum for Library and streamed plays in every window", async () => {
-  const { db } = await library();
-  settle(db);
-  assertSameTotals(db);
-});
+/** Each schema's Library, built once per file; every test gets its own copy. */
+const libraries = new Map<
+  string,
+  Promise<
+    Omit<Awaited<ReturnType<typeof buildLibrary>>, "db"> & { copy: () => Promise<TestDatabase> }
+  >
+>();
+
+const library = async (options: { readonly through?: string } = {}) => {
+  const key = options.through ?? "";
+  let built = libraries.get(key);
+  if (built === undefined) {
+    built = buildLibrary(options).then(({ db, ...ids }) => ({
+      ...ids,
+      copy: snapshotTestDatabase(db),
+    }));
+    libraries.set(key, built);
+  }
+  const { copy, ...ids } = await built;
+  return { db: await copy(), ...ids };
+};
 
 test("a BlackPlayer import is in the kept totals once settled", async () => {
   const { db, solo, various } = await library();

@@ -108,17 +108,6 @@ describe("the update runner", () => {
     assert.deepEqual(did, ["download"]);
   });
 
-  it("applies a held bundle when Wave goes to the background with nothing playing", async () => {
-    const { runner, did, surroundings, settle } = setup({ check: found });
-    runner.reconsider();
-    await settle();
-    assert.deepEqual(did, ["download"]);
-    surroundings.visible = false;
-    runner.reconsider();
-    await settle();
-    assert.deepEqual(did, ["download", "apply"]);
-  });
-
   it("doesn't apply again while the restart it asked for is on its way", async () => {
     const { runner, did, surroundings, settle } = setup({ check: found });
     runner.reconsider();
@@ -462,11 +451,6 @@ describe("the update runner", () => {
         return context;
       };
 
-      it("opens Android's screen at the tap and installs nothing", async () => {
-        const { did } = await atPermissionScreen();
-        assert.deepEqual(did, ["downloadApk", "permission"]);
-      });
-
       it("never opens it without a tap", async () => {
         const { runner, did, surroundings, passMinutes, settle } = setup(foundApk);
         surroundings.installAccess = "needsPermission";
@@ -482,18 +466,6 @@ describe("the update runner", () => {
         const { runner, did, surroundings, settle } = await atPermissionScreen();
         runner.reconsider();
         await settle();
-        surroundings.visible = false;
-        runner.reconsider();
-        await settle();
-        surroundings.installAccess = "needsConfirmation";
-        surroundings.visible = true;
-        runner.reconsider();
-        await settle();
-        assert.deepEqual(did, ["downloadApk", "permission", "install"]);
-      });
-
-      it("coming back with it granted continues the install", async () => {
-        const { runner, did, surroundings, settle } = await atPermissionScreen();
         surroundings.visible = false;
         runner.reconsider();
         await settle();

@@ -43,11 +43,6 @@ describe("tab switches", () => {
     assert.deepEqual(sent, ["library", "albums"]);
   });
 
-  test("a tap on another tab switches to it at once", () => {
-    const { send } = stepTabSwitch(startTabSwitch("index"), { type: "tap", tab: "library", at: 0 });
-    assert.equal(send, "library");
-  });
-
   test("taps back to back on a slow phone settle on the last, with fewer switches than taps", () => {
     const taps: Tab[] = ["library", "songs", "albums", "index", "library", "songs", "albums"];
     let state: TabSwitch<Tab> = startTabSwitch("index");

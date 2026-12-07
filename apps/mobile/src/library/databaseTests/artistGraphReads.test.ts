@@ -21,7 +21,7 @@ import { addCandidates } from "@wave/client/db/candidateCatalog";
 import { recordPlay } from "@wave/client/db/playHistory";
 import type { GraphPlayCursor, graphPlayPage, graphSimilarPage } from "@wave/client/db/artistGraph";
 import type { mixCreditNamesPage } from "@wave/client/db/mixInputs";
-import { traceQueries } from "@wave/client/testing";
+import { traceQueries, withSettlingHeld } from "@wave/client/testing";
 import {
   createFastAgainFixture,
   type FastAgainFixture,
@@ -59,8 +59,11 @@ const play = (trackId: string, startedAt: number): PlayEvent => ({
 const seed = (fixture: FastAgainFixture): void => {
   const extra = fixture.size / 10;
   const songs = Array.from({ length: extra }, (_, i) => online(i));
-  songs.forEach((song, i) =>
-    recordPlay(fixture.db, play(`yt:${song.videoId}`, fixture.now - 1000 * (i + 1)), false, song),
+  // Its reads take the history, not the credits each play's write would settle.
+  withSettlingHeld(fixture.db, () =>
+    songs.forEach((song, i) =>
+      recordPlay(fixture.db, play(`yt:${song.videoId}`, fixture.now - 1000 * (i + 1)), false, song),
+    ),
   );
   for (let at = 0; at < extra; at += 100)
     addCandidates(

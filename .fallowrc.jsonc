@@ -49,6 +49,8 @@
     "apps/mobile/bench/fastAgain/platformDatabase.ts",
     // runner.ts discovers each module and reads its bench export at runtime.
     "apps/mobile/bench/fastAgain/benches/*.ts",
+    // run-tests.ts hands this reporter to node --test by URL.
+    "scripts/ci/file-times-reporter.mjs",
   ],
   "ignorePatterns": [
     "**/node_modules/**",

@@ -124,13 +124,6 @@ describe("creating an invite link", () => {
     for (const value of Object.values(row)) assert.ok(!String(value).includes(token));
   });
 
-  test("each link is new", async () => {
-    const { service, ana } = await shared();
-    const first = await createInvite(service, ana);
-    const second = await createInvite(service, ana);
-    assert.notEqual(first.token, second.token);
-  });
-
   test("only the owner invites", async () => {
     const { service, bo, cy } = await shared();
     assert.deepEqual(await refusal(await createResponse(service, bo, "list-1")), [

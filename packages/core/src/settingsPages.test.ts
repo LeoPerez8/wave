@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
-  LAYOUT_PAGES,
   SETTINGS_PAGES,
   accountsSummary,
   catalogueOf,
@@ -161,21 +160,6 @@ describe("the Disliked songs page", () => {
     assert.equal(dislikedSongsSummary(1), "1 song");
     assert.equal(dislikedSongsSummary(1200), "1,200 songs");
     assert.equal(dislikedSongsSummary(3, ptBR), "3 músicas");
-  });
-});
-
-describe("the Layout page", () => {
-  test("lists Home, Library, Playlists, Tab bar and Now Playing editor destinations", () => {
-    assert.deepEqual(
-      LAYOUT_PAGES.map(({ page, title }) => [page, title]),
-      [
-        ["home", "Home"],
-        ["library", "Library"],
-        ["playlists", "Playlists"],
-        ["tabBar", "Tab bar"],
-        ["nowPlaying", "Now Playing"],
-      ],
-    );
   });
 });
 

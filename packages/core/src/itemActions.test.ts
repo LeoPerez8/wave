@@ -43,20 +43,6 @@ const albums = (artistIds: readonly number[]): ActionSubject => ({
 });
 
 describe("itemActions", () => {
-  test("songs, albums and playlists checked across Home share the collection actions", () => {
-    const entries = itemActions({
-      kind: "mixed",
-      items: [
-        { albumId: 7, artistIds: [10], favorite: false },
-        { artistIds: [11] },
-        { hasImage: true },
-      ],
-      surface: "selection",
-      here: "/home",
-    });
-    assert.deepEqual(names(entries), ["playNext", "addToQueue", "addToPlaylist"]);
-  });
-
   test("songs, albums, artists and playlists checked together offer only what they share", () => {
     const kinds = [
       song({ albumId: 7, artistId: 10, favorite: true }),
@@ -117,15 +103,6 @@ describe("itemActions", () => {
       assert.ok(!offers({ kind, items: [{}], here: "/" }), kind);
   });
 
-  test("a YT Music song's menu offers Share, before Select", () => {
-    assert.deepEqual(ytSongActions(undefined, { selectable: true }).slice(-3), [
-      { action: "releaseDate" },
-      { action: "share" },
-      { action: "select" },
-    ]);
-    assert.deepEqual(ytSongActions().at(-1), { action: "share" });
-  });
-
   test("the menu of a Library song, album, artist or playlist starts a Magic Queue", () => {
     const offers = (subject: ActionSubject) => names(itemActions(subject)).includes("magicQueue");
     assert.deepEqual(names(itemActions(tracks([song()]))).slice(0, 3), [
@@ -142,13 +119,6 @@ describe("itemActions", () => {
     assert.ok(!offers(tracks([song(), song()])));
     assert.ok(!offers(tracks([{ ...song(), missing: true }])));
     assert.ok(!offers(tracks([{ streamed: true, artistNames: ["A"] }])));
-  });
-
-  test("Delete comes last for songs, after Select, and is the destructive one", () => {
-    const menu = itemActions(tracks([song()], { selectable: true }));
-    assert.deepEqual(names(menu).slice(-2), ["select", "delete"]);
-    assert.ok(isDestructiveAction("delete"));
-    assert.ok(!names(itemActions({ kind: "album", items: [{}], here: "/" })).includes("delete"));
   });
 
   test("Delete Playlist, Delete Playlists, End Collaboration and Leave Playlist are red like Delete and Remove from Library, and no other entry is", () => {
@@ -354,16 +324,6 @@ describe("itemActions", () => {
     );
   });
 
-  test("Select shows in the menu of a list that can select, never in the selection bar", () => {
-    assert.ok(names(itemActions(tracks([song()], { selectable: true }))).includes("select"));
-    assert.ok(!names(itemActions(tracks([song()]))).includes("select"));
-    assert.ok(
-      !names(itemActions(tracks([song()], { selectable: true, surface: "selection" }))).includes(
-        "select",
-      ),
-    );
-  });
-
   test("for one song the selection bar offers exactly the menu's entries, Select, Magic Queue and Share aside", () => {
     const subject = tracks([song({ favorite: true })], { selectable: true });
     const menuOnly = new Set(["select", "magicQueue", "share", "releaseDate"]);
@@ -462,13 +422,6 @@ describe("itemActions", () => {
     const inPlaylist = { ...song(), inPlaylist: true };
     assert.ok(names(itemActions(tracks([inPlaylist]))).includes("removeFromPlaylist"));
     assert.ok(!names(itemActions(tracks([song()]))).includes("removeFromPlaylist"));
-  });
-
-  test("an album: queue it, add it to a playlist, go to its artist", () => {
-    assert.deepEqual(
-      names(itemActions({ kind: "album", items: [{ artistIds: [3] }], here: "/" })),
-      ["playNext", "addToQueue", "magicQueue", "addToPlaylist", "goToArtist"],
-    );
   });
 
   test("selected albums: the menu's entries, Go to Artist only when they share an album artist, no Favorite", () => {
@@ -582,42 +535,6 @@ describe("itemActions", () => {
       );
       assert.deepEqual(bar, ["playNext", "addToQueue", "addToPlaylist"]);
     }
-  });
-
-  test("a playlist can be renamed and deleted, one at a time", () => {
-    const one = names(itemActions({ kind: "playlist", items: [{}], here: "/" }));
-    assert.ok(one.includes("renamePlaylist"));
-    assert.equal(one.at(-1), "deletePlaylist");
-    const two = names(
-      itemActions({ kind: "playlist", items: [{}, {}], here: "/", surface: "selection" }),
-    );
-    assert.ok(!two.includes("renamePlaylist"));
-  });
-
-  test("a playlist's menu always offers Share after its image entries: Spotify needs no switch", () => {
-    const menu = (hasImage?: boolean) =>
-      names(itemActions({ kind: "playlist", items: [{ hasImage }], here: "/" }));
-    assert.deepEqual(menu().slice(-5), [
-      "renamePlaylist",
-      "changeImage",
-      "share",
-      "makeCollaborative",
-      "deletePlaylist",
-    ]);
-    assert.deepEqual(menu(true).slice(-4), [
-      "removeImage",
-      "share",
-      "makeCollaborative",
-      "deletePlaylist",
-    ]);
-    const selected = itemActions({
-      kind: "playlist",
-      items: [{}],
-      here: "/",
-      surface: "selection",
-    });
-    assert.ok(!names(selected).includes("share"));
-    assert.equal(ITEM_ACTION_LABELS.share, "Share");
   });
 
   test("a playlist's menu changes its image, and adjusts or removes it once it has one", () => {

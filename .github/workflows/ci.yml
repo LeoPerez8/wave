@@ -114,7 +114,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          for job in "Desktop (Linux)" "Desktop (Windows)"; do
+          for job in "Desktop (Linux)" "Desktop (Windows)" "Desktop checks (Linux)" "Desktop checks (Windows)"; do
             scripts/ci/report.sh skipped "$job"               "Nothing the desktop app is built from changed (apps/desktop, packages/client, core, theme or kotlin-shared, the lockfile or CI), so they didn't run."
           done
 
@@ -781,8 +781,8 @@ jobs:
       localized_notes: ${{ needs.notes.outputs.localized }}
       earlier_notes: ${{ needs.notes.outputs.earlier }}
 
-  # The desktop's jobs (desktop.yml): Desktop (Linux) and Desktop (Windows), the desktop's release
-  # gate, Sign the Windows release and the desktop's release. A PR calls it when the desktop's
+  # The desktop's jobs (desktop.yml): Desktop checks, Desktop and, on a release, Desktop package,
+  # each for Linux and Windows, the desktop's release gate, Sign the Windows release and the desktop's release. A PR calls it when the desktop's
   # checks apply; main and tags call it when the desktop changed since its own previous release
   # (changes.desktopRelease). Nothing of the phone's reaches it. Its jobs show as
   # "Desktop / <job>".

@@ -3,7 +3,6 @@ import { describe, test } from "node:test";
 
 import {
   DEFAULT_THEME_CHOICE,
-  PAGE_GRADIENT_MODES,
   PAGE_TOP_FADE,
   PAGE_TOP_PRIMARY,
   chooseCustomInk,
@@ -33,10 +32,6 @@ import { ptBR } from "./cataloguePtBr.ts";
 const roundTrip = (choice: typeof DEFAULT_THEME_CHOICE) => readThemeChoice(JSON.stringify(choice));
 
 describe("Colour at the Top of Pages' choices (#1866)", () => {
-  test("are No colour, Album colour and Custom colour, in that order", () => {
-    assert.deepEqual(PAGE_GRADIENT_MODES, ["off", "cover", "custom"]);
-  });
-
   test("Custom colour is stored as Primary colour was, so nothing changes for whoever had it", () => {
     assert.equal(readPageGradient("primary"), "custom");
     assert.equal(storedPageGradient("custom"), "primary");

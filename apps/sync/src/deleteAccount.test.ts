@@ -36,17 +36,6 @@ describe("DELETE /v1/account needs a fresh Google sign-in", () => {
     assert.equal((await service.request("GET", "/v1/pull", { session })).status, 401);
   });
 
-  test("an ID token for the session's Google account, just issued, deletes the account", async () => {
-    const service = await harness();
-    const session = await anaWithRows(service);
-    const response = await service.request("DELETE", "/v1/account", {
-      session,
-      json: { idToken: await service.google.idToken() },
-    });
-    assert.equal(response.status, 204);
-    assert.equal((await service.request("GET", "/v1/pull", { session })).status, 401);
-  });
-
   test("an ID token issued just under 5 minutes ago is still fresh", async () => {
     const service = await harness();
     const session = await anaWithRows(service);

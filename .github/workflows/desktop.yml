@@ -45,23 +45,29 @@ env:
 
 jobs:
   # The desktop app's typecheck, unit tests, lint, audio engine (cargo test and its addon), JVM
-  # and Playwright smoke test, on each system it ships for (docs/agents/desktop-checks.md). It
-  # builds no installer of its own and needs no secret; a release run packages the installers
-  # its gate admits. ci.yml calls this workflow only when the desktop changed: a PR's files, or
-  # on main and tags, everything since the desktop's previous release (scripts/ci/changes.ts).
+  # and Playwright smoke test, on each system it ships for (docs/agents/desktop-checks.md). Each
+  # system runs three jobs side by side, so the slowest alone sets how long the desktop takes:
+  # Desktop checks (typecheck, unit tests, lint, cargo test), Desktop (the addon and the JVM, then
+  # the smoke and performance tests) and, on a release run only, Desktop package (the addon and
+  # the JVM again, then the installers its gate admits). None needs a secret. ci.yml calls this
+  # workflow only when the desktop changed: a PR's files, or on main and tags, everything since the
+  # desktop's previous release (scripts/ci/changes.ts).
   desktop:
-    name: ${{ matrix.name }}
+    name: ${{ matrix.part == 'checks' && format('Desktop checks ({0})', matrix.system) || matrix.part == 'package' && format('Desktop package ({0})', matrix.system) || format('Desktop ({0})', matrix.system) }}
     strategy:
       fail-fast: false
       matrix:
+        system: [Linux, Windows]
+        # The same condition as DESKTOP_RELEASE below: only a release run packages.
+        part: ${{ fromJSON((fromJSON(inputs.evidence).checks.result == 'success' && inputs.release_tag != '' && (endsWith(inputs.release_tag, '-ti') || vars.RELEASE_DESKTOP_MAIN == 'on')) && '["checks", "app", "package"]' || '["checks", "app"]') }}
         include:
           # 22.04: Ubuntu 24.04's AppArmor stops Electron's sandbox from starting.
-          - os: ubuntu-22.04
-            name: Desktop (Linux)
+          - system: Linux
+            os: ubuntu-22.04
             report: desktop-linux
             platform: linux
-          - os: windows-latest
-            name: Desktop (Windows)
+          - system: Windows
+            os: windows-latest
             report: desktop-windows
             platform: win32
     runs-on: ${{ matrix.os }}
@@ -74,6 +80,11 @@ jobs:
     env:
       DESKTOP_RELEASE: ${{ fromJSON(inputs.evidence).checks.result == 'success' && inputs.release_tag != '' && (endsWith(inputs.release_tag, '-ti') || vars.RELEASE_DESKTOP_MAIN == 'on') }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      # CI builds each crate once: incremental state would only grow the cached target folder.
+      CARGO_INCREMENTAL: 0
+      # cargo test's builds keep line numbers for a panic's backtrace and nothing more.
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_PROFILE_TEST_DEBUG: line-tables-only
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -92,30 +103,41 @@ jobs:
       - name: Install
         run: scripts/ci/step.sh "Install" pnpm install --frozen-lockfile --filter "@wave/desktop..." --filter "@wave/sync..."
 
-      # Windows' store is this job's: no other job installs there. Linux's is Checks', so on
-      # Linux this call doesn't run (with save off it would restore the store again).
+      # Windows' store is this system's Desktop job's: no other job installs there. Linux's is
+      # Checks', so on Linux this call doesn't run (with save off it would restore the store again).
       - uses: ./.github/actions/pnpm-store
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && matrix.part == 'app'
         with:
           save: true
 
       - name: Typecheck
+        if: matrix.part == 'checks'
         run: scripts/ci/step.sh "Typecheck" pnpm --filter @wave/desktop typecheck
 
       - name: Test
+        if: matrix.part == 'checks'
         run: scripts/ci/step.sh "Test" pnpm --filter @wave/desktop test
 
       - name: Lint
+        if: matrix.part == 'checks'
         run: scripts/ci/step.sh "Lint" pnpm --filter @wave/desktop lint
 
       # cpal reads ALSA's headers on Linux and the media controls' addon D-Bus's; playerctl checks
-      # those controls. Windows needs nothing more than the runner's MSVC.
+      # those controls, and the AppImage needs FUSE. Windows needs nothing more than the runner's
+      # MSVC.
       - name: Install the audio headers
         if: runner.os == 'Linux'
         run: scripts/ci/step.sh "Install the audio headers" bash -c "sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libdbus-1-dev libfuse2 playerctl"
 
-      # Keyed by the crates' lockfile. Main saves a new key's entry after the build (docs/spec.md,
-      # Build and CI › Caches); PRs and tags only read it.
+      # A new Rust on the runner invalidates every compiled crate, so the toolchain is part of the
+      # audio engine's key, and an old toolchain's target folder is never restored.
+      - name: Name the Rust toolchain
+        id: rust
+        run: echo "hash=$(rustc -vV | sha256sum | cut -c1-64)" >> "$GITHUB_OUTPUT"
+
+      # Keyed by the toolchain and the crates' lockfile, one entry per profile: cargo test's in
+      # Desktop checks, the addon's release build in Desktop. Main saves a new key's entry after
+      # the build (docs/spec.md, Build and CI › Caches); PRs and tags only read it.
       - name: Restore the audio engine's build
         id: native_cache
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
@@ -124,18 +146,62 @@ jobs:
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             apps/desktop/native/target
-          key: desktop-native-${{ runner.os }}-${{ hashFiles('apps/desktop/native/Cargo.lock') }}
-          restore-keys: desktop-native-${{ runner.os }}-
+          key: desktop-native-${{ matrix.part == 'checks' && 'test' || 'release' }}-${{ runner.os }}-${{ steps.rust.outputs.hash }}-${{ hashFiles('apps/desktop/native/Cargo.lock') }}
+          restore-keys: desktop-native-${{ matrix.part == 'checks' && 'test' || 'release' }}-${{ runner.os }}-${{ steps.rust.outputs.hash }}-
 
       # Decoding and seeking against PCM golden files, and playback with no output device.
       - name: Audio engine tests
+        if: matrix.part == 'checks'
         run: scripts/ci/step.sh "Audio engine tests" cargo test --locked --manifest-path apps/desktop/native/Cargo.toml
 
-      - name: Build the audio addon
-        run: scripts/ci/step.sh "Build the audio addon" pnpm --filter @wave/desktop build:native
+      # The shared Kotlin runs in a JVM the app ships: its JAR and a runtime jlink trims from
+      # this JDK (#1147).
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        if: matrix.part != 'checks'
+        with:
+          distribution: temurin
+          java-version: 21
+
+      # It moves GRADLE_USER_HOME to a faster drive on Windows, so the cache steps name that folder;
+      # elsewhere it leaves the variable unset and Gradle keeps ~/.gradle.
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+        if: matrix.part != 'checks'
+        with:
+          cache-disabled: true
+
+      # Gradle's caches for the shared Kotlin's JAR, keyed by its Gradle files. Main saves a new
+      # key's entry after Desktop's build; PRs and tags only read it.
+      - name: Restore Gradle's caches
+        id: gradle_cache
+        if: matrix.part != 'checks'
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ${{ env.GRADLE_USER_HOME || '~/.gradle' }}/caches
+            ${{ env.GRADLE_USER_HOME || '~/.gradle' }}/wrapper
+          key: desktop-gradle-home-${{ runner.os }}-${{ hashFiles('packages/kotlin-shared/**/*.gradle*', 'packages/kotlin-shared/**/gradle*.properties') }}
+          restore-keys: desktop-gradle-home-${{ runner.os }}-
+
+      # Side by side: cargo keeps the cores busy while Gradle and jlink mostly wait. The JVM's
+      # output follows the addon's, and a failure reports the build that failed.
+      - name: Build the audio addon and the JVM
+        if: matrix.part != 'checks'
+        run: |
+          jvm_log="$RUNNER_TEMP/build-jvm.log"
+          pnpm --filter @wave/desktop build:jvm > "$jvm_log" 2>&1 &
+          jvm=$!
+          native_status=0
+          scripts/ci/step.sh "Build the audio addon" pnpm --filter @wave/desktop build:native || native_status=$?
+          jvm_status=0
+          wait "$jvm" || jvm_status=$?
+          if [ "$native_status" -ne 0 ]; then
+            cat "$jvm_log"
+            exit "$native_status"
+          fi
+          scripts/ci/step.sh "Build the JVM" bash -c 'cat "$1"; exit "$2"' _ "$jvm_log" "$jvm_status"
 
       - name: Save the audio engine's build
-        if: github.ref == 'refs/heads/main' && steps.native_cache.outputs.cache-hit != 'true'
+        if: github.ref == 'refs/heads/main' && matrix.part != 'package' && steps.native_cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
@@ -144,43 +210,23 @@ jobs:
             apps/desktop/native/target
           key: ${{ steps.native_cache.outputs.cache-primary-key }}
 
-      # The shared Kotlin runs in a JVM the app ships: its JAR and a runtime jlink trims from
-      # this JDK (#1147).
-      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
-        with:
-          distribution: temurin
-          java-version: 21
-
-      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
-        with:
-          cache-disabled: true
-
-      # Gradle's caches for the shared Kotlin's JAR, keyed by its Gradle files. Main saves a new
-      # key's entry after the build; PRs and tags only read it.
-      - name: Restore Gradle's caches
-        id: gradle_cache
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: desktop-gradle-${{ runner.os }}-${{ hashFiles('packages/kotlin-shared/**/*.gradle*', 'packages/kotlin-shared/**/gradle*.properties') }}
-          restore-keys: desktop-gradle-${{ runner.os }}-
-
-      - name: Build the JVM
-        run: scripts/ci/step.sh "Build the JVM" pnpm --filter @wave/desktop build:jvm
+      # The daemon holds its lock files open, and Windows' tar can't read them, so the save fails.
+      - name: Stop Gradle's daemon
+        if: github.ref == 'refs/heads/main' && matrix.part == 'app' && steps.gradle_cache.outputs.cache-hit != 'true'
+        working-directory: packages/kotlin-shared
+        run: if [ "$RUNNER_OS" = Windows ]; then ./gradlew.bat --stop; else ./gradlew --stop; fi
 
       - name: Save Gradle's caches
-        if: github.ref == 'refs/heads/main' && steps.gradle_cache.outputs.cache-hit != 'true'
+        if: github.ref == 'refs/heads/main' && matrix.part == 'app' && steps.gradle_cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
+            ${{ env.GRADLE_USER_HOME || '~/.gradle' }}/caches
+            ${{ env.GRADLE_USER_HOME || '~/.gradle' }}/wrapper
           key: ${{ steps.gradle_cache.outputs.cache-primary-key }}
 
       - name: Package the desktop release
-        if: env.DESKTOP_RELEASE == 'true'
+        if: matrix.part == 'package' && env.DESKTOP_RELEASE == 'true'
         env:
           PREPARE_WINDOWS: ${{ matrix.platform == 'win32' && vars.WAVE_WINDOWS_SIGNPATH == 'on' }}
           RELEASE_TAG: ${{ inputs.release_tag }}
@@ -200,7 +246,7 @@ jobs:
           pnpm --filter @wave/desktop exec node scripts/package-release.ts "$RELEASE_TAG" "$RUNNER_TEMP/desktop-release" "${mode[@]}"
 
       - name: Keep the desktop installers and build evidence
-        if: env.DESKTOP_RELEASE == 'true'
+        if: matrix.part == 'package' && env.DESKTOP_RELEASE == 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: desktop-release-${{ matrix.platform }}
@@ -217,7 +263,7 @@ jobs:
       # rightly says Microphone access is off and Recognize's spec can't listen. Turn it on, for
       # desktop apps too, as on a computer that allows them; Chromium's fake device does the rest.
       - name: Allow the microphone
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && matrix.part == 'app'
         shell: pwsh
         run: |
           $store = 'Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone'
@@ -228,6 +274,7 @@ jobs:
 
       # Linux runners have no display, so the window opens on a virtual one.
       - name: Smoke test
+        if: matrix.part == 'app'
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then
             scripts/ci/step.sh "Smoke test" xvfb-run -a pnpm --filter @wave/desktop test:e2e
@@ -240,6 +287,7 @@ jobs:
       # Separate from the smoke suite: one window, no retries, real native services.
       - name: Performance
         id: performance
+        if: matrix.part == 'app'
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then
             scripts/ci/step.sh "Performance" xvfb-run -a pnpm --filter @wave/desktop test:perf
@@ -259,7 +307,7 @@ jobs:
           retention-days: 90
 
       - name: Keep the smoke test's screenshots
-        if: failure()
+        if: failure() && matrix.part == 'app'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: desktop-smoke-${{ matrix.report }}
@@ -273,13 +321,14 @@ jobs:
         if: always() && env.IS_SAME_REPO_PR == 'true' && job.status != 'cancelled'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: scripts/ci/report.sh "${{ job.status }}" "${{ matrix.name }}"
+          JOB_NAME: ${{ matrix.part == 'checks' && format('Desktop checks ({0})', matrix.system) || matrix.part == 'package' && format('Desktop package ({0})', matrix.system) || format('Desktop ({0})', matrix.system) }}
+        run: scripts/ci/report.sh "${{ job.status }}" "$JOB_NAME"
 
       - name: Keep the report
         if: always() && env.IS_SAME_REPO_PR == 'true' && job.status != 'cancelled'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: ci-report-${{ matrix.report }}
+          name: ci-report-${{ matrix.report }}-${{ matrix.part }}
           path: ${{ runner.temp }}/ci-report
           if-no-files-found: ignore
           retention-days: 1

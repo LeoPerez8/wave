@@ -13,6 +13,41 @@ import {
 } from "@wave/client/testing";
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 10));
+
+/**
+ * A clock the test steps: the lookups' timers run when `advance` passes them, then the
+ * lookup they start (a turn later) settles. A timer due now runs on the next turn.
+ */
+const steppedClock = () => {
+  let at = 0;
+  const timers: { at: number; run: () => void; live: boolean }[] = [];
+  return {
+    now: () => at,
+    schedule: (ms: number, run: () => void) => {
+      if (ms <= 0) {
+        const timer = setTimeout(run, 0);
+        return () => clearTimeout(timer);
+      }
+      const timer = { at: at + ms, run, live: true };
+      timers.push(timer);
+      return () => void (timer.live = false);
+    },
+    advance: async (ms: number) => {
+      const until = at + ms;
+      for (;;) {
+        const next = timers
+          .filter((timer) => timer.live && timer.at <= until)
+          .sort((a, b) => a.at - b.at)[0];
+        if (next === undefined) break;
+        next.live = false;
+        at = next.at;
+        next.run();
+      }
+      at = until;
+      await tick();
+    },
+  };
+};
 const root = fileURLToPath(new URL("../../../../", import.meta.url));
 const song: YtSong = {
   videoId: "playing",
@@ -49,7 +84,9 @@ test("committed scan additions and edits acquire a match without changing playba
     const store = await loadLibraryStore(root, db);
     const target = makeExternalStore({ id: "yt:playing", song });
     const queries: ReturnType<typeof traceQueries>[] = [];
+    const clock = steppedClock();
     const ids = createPlayingIds({
+      clock,
       target,
       read: async (playingSong) => {
         const measured = traceQueries(db, () => Effect.runSync(store.matchingSong(playingSong)));
@@ -68,7 +105,7 @@ test("committed scan additions and edits acquire a match without changing playba
     const saved = Effect.runSync(store.saveBatch([track()], []));
     bus.publishLibraryChange(scanBatchChange(saved.trackIds));
     // Scan invalidations retain the shared registry's 1.5 s burst coalescing.
-    await new Promise((resolve) => setTimeout(resolve, 1600));
+    await clock.advance(1600);
     const local = saved.trackIds[0]!;
     assert.deepEqual([...ids.get()], ["yt:playing", String(local)]);
     assert.equal(queries.length, 1, "eight consumers share one targeted scan lookup");
@@ -86,7 +123,7 @@ test("committed scan additions and edits acquire a match without changing playba
     queries.length = 0;
     Effect.runSync(store.saveBatch([track()], []));
     bus.publishLibraryChange({ kind: "tracks", ids: different.trackIds });
-    await new Promise((resolve) => setTimeout(resolve, 1600));
+    await clock.advance(1600);
     assert.deepEqual([...ids.get()], ["yt:playing", String(different.trackIds[0])]);
     assert.equal(queries.length, 1, "a committed edit can create a previously unknown match");
   } finally {
@@ -104,7 +141,9 @@ test("scan bursts retag the matched row with one throttled lookup", async () => 
   try {
     const store = await loadLibraryStore(root, db);
     const saved = Effect.runSync(store.saveBatch([track()], []));
+    const clock = steppedClock();
     const ids = createPlayingIds({
+      clock,
       target: makeExternalStore({ id: "yt:playing", song }),
       read: async (playingSong) => Effect.runSync(store.matchingSong(playingSong)),
       onDownload: bus.onDownloadedRecording,
@@ -118,7 +157,7 @@ test("scan bursts retag the matched row with one throttled lookup", async () => 
     Effect.runSync(store.saveBatch([track("Another song")], []));
     for (let index = 0; index < 10; index++)
       bus.publishLibraryChange(scanBatchChange(saved.trackIds));
-    await new Promise((resolve) => setTimeout(resolve, 1600));
+    await clock.advance(1600);
     assert.deepEqual([...ids.get()], ["yt:playing"]);
     assert.equal(ids.stats().reads, before + 1, "matched-row bursts coalesce into one lookup");
     assert.equal(Effect.runSync(store.matchingSong(song)), null);
@@ -139,7 +178,9 @@ test("unrelated and rolled-back saves do no lookup, and saved-recording sources 
     Effect.runSync(store.saveBatch([track()], []));
     let subscribers = 0;
     let deliveries = 0;
+    const clock = steppedClock();
     const ids = createPlayingIds({
+      clock,
       target: makeExternalStore({ id: "yt:playing", song }),
       read: async (playingSong) => Effect.runSync(store.matchingSong(playingSong)),
       onDownload: bus.onDownloadedRecording,
@@ -175,7 +216,7 @@ test("unrelated and rolled-back saves do no lookup, and saved-recording sources 
     assert.equal(deliveries, 30, "each committed batch has one source delivery for eight lists");
     assert.throws(() => Effect.runSync(store.saveBatch([{ ...track(), sizeBytes: null! }], [])));
     assert.equal(deliveries, 30, "a failed transaction announces no saved recording");
-    await new Promise((resolve) => setTimeout(resolve, 1600));
+    await clock.advance(1600);
     assert.equal(ids.stats().reads, before, "unrelated saves never schedule a targeted lookup");
     assert.equal(ids.get(), snapshot);
     stop?.();

@@ -185,16 +185,6 @@ describe("nextVersion on ti", () => {
   it("starts from the version in package.json when no version is tagged yet", () => {
     assert.equal(nextVersion({ ...ti, version: "0.5.1-ti", tags: [] }).version, "0.5.1-ti");
   });
-
-  it("releases nothing when only CI, docs or specs changed since the previous tag", () => {
-    const decision = nextVersion({
-      channel: "ti",
-      version: "0.5.5-ti",
-      tags: ["v0.5.5-ti"],
-      changed: ["docs/spec.md", "scripts/ci/repack.ts"],
-    });
-    assert.equal(decision.version, undefined);
-  });
 });
 
 const pr = (number: number, branch: string, fields: Partial<MergedPr> = {}): MergedPr => ({

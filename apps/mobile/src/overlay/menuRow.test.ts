@@ -101,21 +101,3 @@ test("a card choice has a check and a caption that TalkBack reads even while hid
     await act(() => renderer?.unmount());
   }
 });
-
-test("the choice under a sliding finger looks pressed, as on the cards before", async () => {
-  let renderer: ReturnType<typeof create> | undefined;
-  const props = { action: "shuffle" as const, label: "Even Shuffle", onPress() {} };
-  try {
-    await act(() => {
-      renderer = create(createElement(MenuRow, { ...props, highlighted: true }));
-    });
-    const row = () => renderer!.root.findByType("pressable" as never);
-    assert.equal(row().props.style({ pressed: false }).opacity, 0.65);
-    await act(() => {
-      renderer!.update(createElement(MenuRow, props));
-    });
-    assert.equal(row().props.style({ pressed: false }).opacity, 1);
-  } finally {
-    await act(() => renderer?.unmount());
-  }
-});

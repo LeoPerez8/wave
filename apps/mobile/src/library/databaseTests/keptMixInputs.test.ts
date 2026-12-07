@@ -21,8 +21,9 @@ import {
   removePlaylistItems,
 } from "@wave/client/db/playlists";
 import { deleteTracksById } from "@wave/client/db/tracks";
+import { withSettlingHeld } from "@wave/client/testing";
 import {
-  createFastAgainFixture,
+  seededFastAgainFixture,
   type FastAgainFixture,
   type FastAgainSize,
 } from "@wave/client/testing/fastAgainFixture";
@@ -57,12 +58,18 @@ const play = (trackId: string, startedAt: number): PlayEvent => ({
 });
 const stream = (song: YtAlbumSong) => ({ source: "stream" as const, song });
 
-/** Streamed plays and a playlist of YT Music songs, a tenth of the Library each. */
-const seed = (fixture: FastAgainFixture) => {
+/**
+ * Streamed plays and a playlist of YT Music songs, a tenth of the Library each. The plays
+ * leave their credits owed: the mix inputs read the history and the totals the triggers
+ * keep, and each write would credit some of the fixture's owed songs (5 s at 12,000).
+ */
+const addStreamed = (fixture: FastAgainFixture) => {
   const extra = fixture.size / 10;
   const songs = Array.from({ length: extra }, (_, i) => online(i));
-  songs.forEach((song, i) =>
-    recordPlay(fixture.db, play(`yt:${song.videoId}`, fixture.now - 1000 * (i + 1)), false, song),
+  withSettlingHeld(fixture.db, () =>
+    songs.forEach((song, i) =>
+      recordPlay(fixture.db, play(`yt:${song.videoId}`, fixture.now - 1000 * (i + 1)), false, song),
+    ),
   );
   const { playlistId } = createPlaylist(
     fixture.db,
@@ -72,6 +79,9 @@ const seed = (fixture: FastAgainFixture) => {
   );
   return { songs, playlistId };
 };
+
+/** A copy of the [size] fixture with `addStreamed`'s songs and playlist, seeded once per process. */
+const seeded = (size: FastAgainSize = 1000) => seededFastAgainFixture(size, addStreamed);
 
 /** [store], counting each read it is asked for by name and the rows it gave. */
 const counting = <S extends object>(store: S) => {
@@ -125,9 +135,9 @@ const sameIndexes = (
 };
 
 test("after each write, the kept mix inputs equal a read from scratch", async () => {
-  const fixture = await createFastAgainFixture(1000);
+  const fixture = await seeded();
   try {
-    const { songs, playlistId } = seed(fixture);
+    const { songs, playlistId } = fixture.seeded;
     const store = await loadLibraryStore(root, fixture.db);
     const kept = createKeptMixInputs();
     const now = fixture.now;
@@ -240,9 +250,8 @@ test("after each write, the kept mix inputs equal a read from scratch", async ()
 });
 
 test("after a Library change, the kept read takes the song list read since, as from scratch", async () => {
-  const fixture = await createFastAgainFixture(1000);
+  const fixture = await seeded();
   try {
-    seed(fixture);
     const store = await loadLibraryStore(root, fixture.db);
     const kept = createKeptMixInputs();
     const now = fixture.now;
@@ -275,9 +284,8 @@ test("after a Library change, the kept read takes the song list read since, as f
 });
 
 test("a read that doesn't end keeps what it was to read for the next one", async () => {
-  const fixture = await createFastAgainFixture(1000);
+  const fixture = await seeded();
   try {
-    seed(fixture);
     const store = await loadLibraryStore(root, fixture.db);
     const kept = createKeptMixInputs();
     const now = fixture.now;
@@ -299,9 +307,8 @@ test("a read that doesn't end keeps what it was to read for the next one", async
 });
 
 const afterPlay = async (size: FastAgainSize) => {
-  const fixture = await createFastAgainFixture(size);
+  const fixture = await seeded(size);
   try {
-    seed(fixture);
     const { store, take } = counting(await loadLibraryStore(root, fixture.db));
     const kept = createKeptMixInputs();
     runTestSync(kept.read(store, Effect.void, fixture.now));
@@ -342,9 +349,8 @@ test("a play reads rows for the song played, a star none, whatever the Library's
 });
 
 test("a read under way that is cancelled still gives its writes to the read after it", async () => {
-  const fixture = await createFastAgainFixture(1000);
+  const fixture = await seeded();
   try {
-    seed(fixture);
     const store = await loadLibraryStore(root, fixture.db);
     const kept = createKeptMixInputs();
     const now = fixture.now;
@@ -394,9 +400,9 @@ const touched = <T extends object>(row: T, touches: { count: number }): T =>
   });
 
 test("a kept read does its work on many rows in steps, a turn between them", async () => {
-  const fixture = await createFastAgainFixture(1000);
+  const fixture = await seeded();
   try {
-    const { playlistId } = seed(fixture);
+    const { playlistId } = fixture.seeded;
     const store = await loadLibraryStore(root, fixture.db);
     const now = fixture.now;
     const touches = { count: 0 };

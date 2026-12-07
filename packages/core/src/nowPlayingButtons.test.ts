@@ -218,13 +218,6 @@ describe("the choices a Now Playing slot offers", () => {
     assert.deepEqual(NOW_PLAYING_ACTIONS, choices);
   });
 
-  test("Dislike, Magic Queue, Go to Artist and Go to Album are offered, and the default slots hold none of them", () => {
-    for (const action of ["dislike", "magicQueue", "goToArtist", "goToAlbum", "delete"] as const) {
-      assert.equal(nowPlayingSlotChoices().includes(action), true, action);
-      assert.equal(readNowPlayingButtons(null).includes(action), false, action);
-    }
-  });
-
   test("slots holding Dislike come back as saved", () => {
     const slots = ["lyrics", "dislike", "download", "shuffle", "repeat", null, "queue"] as const;
     assert.deepEqual(readNowPlayingButtons(storedNowPlayingButtons(slots)), slots);

@@ -8,6 +8,7 @@ import { addTrack, type TestDatabase } from "@wave/client/testing";
 import type { YtAlbumSong, YtArtistAlbum, YtArtistCandidate, YtArtistPage } from "@wave/core";
 import * as Effect from "effect/Effect";
 import { libraryLayer } from "../database.ts";
+import { migratedLibraryFile } from "../testLibrary.ts";
 import type { LibraryDatabase } from "@wave/client/db/database";
 import { browseLibrary } from "../library/browse.ts";
 import { toggleBrowseSort } from "../library/browseSort.ts";
@@ -21,7 +22,7 @@ const inLibrary = async (use: (db: TestDatabase) => Promise<void>): Promise<void
       Effect.gen(function* () {
         const db = (yield* Database) as unknown as TestDatabase;
         yield* Effect.promise(() => use(db));
-      }).pipe(Effect.provide(libraryLayer(join(folder, "wave.db")))),
+      }).pipe(Effect.provide(libraryLayer(await migratedLibraryFile(folder)))),
     );
   } finally {
     rmSync(folder, { recursive: true, force: true });

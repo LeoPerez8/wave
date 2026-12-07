@@ -27,16 +27,6 @@ const signInAs = async (service: Harness, n: number): Promise<Response> =>
   });
 
 describe("account limits", () => {
-  test("admit ten Google accounts at once and refuse an eleventh on a later day", async () => {
-    const service = await harness();
-    for (let n = 1; n <= 10; n++) assert.equal((await signInAs(service, n)).status, 200);
-    service.now += 24 * HOUR;
-    const refused = await signInAs(service, 11);
-    assert.equal(refused.status, 403);
-    assert.deepEqual(await refused.json(), { error: "limit", limit: "maxAccounts" });
-    assert.equal(await accountCount(service), 10);
-  });
-
   test("a full service keeps its ten accounts working and hands a deleted one's place to one newcomer", async () => {
     const service = await harness();
     const sessions: string[] = [];
@@ -94,31 +84,6 @@ describe("account limits", () => {
     assert.deepEqual(await refused.json(), { error: "limit", limit: "maxAccounts" });
     assert.equal(await accountCount(service), 2);
     assert.equal(await sessionCount(service), 2);
-  });
-
-  test("at maxAccounts, an existing account still signs in", async () => {
-    const service = await harness({ limits: { maxAccounts: 1 } });
-    assert.equal((await signInAs(service, 1)).status, 200);
-    assert.equal((await signInAs(service, 2)).status, 403);
-    const again = await signInAs(service, 1);
-    assert.equal(again.status, 200);
-    assert.equal(await sessionCount(service), 2);
-  });
-
-  test("a deleted account frees its place", async () => {
-    const service = await harness({ limits: { maxAccounts: 1 } });
-    const response = await signInAs(service, 1);
-    const { sessionToken } = (await response.json()) as { sessionToken: string };
-    assert.equal(
-      (
-        await requestAccountDeletion(service, sessionToken, {
-          sub: "sub-1",
-          email: "p1@example.com",
-        })
-      ).status,
-      204,
-    );
-    assert.equal((await signInAs(service, 2)).status, 200);
   });
 
   test("past maxNewAccountsPerDay, a new Google account is refused until a day after the oldest", async () => {

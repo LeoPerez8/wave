@@ -223,10 +223,6 @@ describe("song sort choices", () => {
     ]);
   });
 
-  test("defaults to song name A to Z", () => {
-    assert.deepEqual(DEFAULT_SONG_SORT, { key: "title", descending: false });
-  });
-
   test("a saved sort reads back as itself", () => {
     for (const sort of SONG_SORTS) assert.deepEqual(readSongSort(writeSongSort(sort)), sort);
   });

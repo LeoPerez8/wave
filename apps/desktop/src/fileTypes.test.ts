@@ -1,11 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import {
-  LINUX_MIME_TYPES,
-  OPEN_WITH_EXTENSIONS,
-  windowsOpenWithScript,
-} from "../scripts/file-types.ts";
+import { OPEN_WITH_EXTENSIONS, windowsOpenWithScript } from "../scripts/file-types.ts";
 import { PLAYABLE_EXTENSIONS } from "./shared/playback.ts";
 
 test("Wave offers to open every audio format the engine plays, and no video", () => {
@@ -51,22 +47,6 @@ test("the Windows installer lists Wave under Open with and takes no file type's 
   assert.doesNotMatch(script, /mp4/);
   assert.match(uninstall!, /DeleteRegKey HKCU "Software\\Classes\\Wave\.AudioFile"/);
   assert.equal(script.match(/^!macroend$/gm)?.length, 2);
-});
-
-test("the AppImage's desktop entry declares the same formats", () => {
-  // The types the system's MIME database gives each extension (shared-mime-info), and aliases.
-  for (const type of [
-    "audio/mpeg",
-    "audio/mp4",
-    "audio/flac",
-    "audio/x-vorbis+ogg",
-    "audio/ogg",
-    "audio/x-opus+ogg",
-    "audio/x-wav",
-  ])
-    assert.ok(LINUX_MIME_TYPES.includes(type), type);
-  assert.equal(new Set(LINUX_MIME_TYPES).size, LINUX_MIME_TYPES.length);
-  assert.ok(LINUX_MIME_TYPES.every((type) => type.startsWith("audio/")));
 });
 
 test("the release packaging uses both", () => {

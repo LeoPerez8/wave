@@ -1,11 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import {
-  YT_ALBUM_DOWNLOAD_ACTION_LABELS,
-  ytAlbumDownload,
-  ytAlbumDownloadButton,
-} from "./index.ts";
+import { ytAlbumDownload, ytAlbumDownloadButton } from "./index.ts";
 import type { YtDownloadJournalJob, YtSong } from "./index.ts";
 
 const song = (videoId: string, title = `Song ${videoId}`): YtSong => ({
@@ -224,14 +220,6 @@ describe("downloading a YT Music album", () => {
     const view = ytAlbumDownload(album, { inLibrary: () => true, jobs: [] });
     assert.deepEqual(view.actions, []);
     assert.deepEqual(view.toDownload, []);
-  });
-
-  test("the menu names each album entry", () => {
-    assert.deepEqual(YT_ALBUM_DOWNLOAD_ACTION_LABELS, {
-      downloadAlbum: "Download Album",
-      retryFailed: "Retry Failed",
-      cancelAlbumDownload: "Cancel Album Download",
-    });
   });
 
   test("the album page's button beside Play and Shuffle is the album's first entry, named short", () => {

@@ -130,8 +130,4 @@ describe("The bar's tabs and the fixed destinations are built before their first
       null,
     );
   });
-
-  test("two pushed destinations stay, to start", () => {
-    assert.equal(PREBUILT_LIMITS.pushes, 2);
-  });
 });

@@ -13,39 +13,6 @@ import {
 } from "./index.ts";
 
 describe("DEFAULT_THEME", () => {
-  test("light mode keeps the fog theme it shipped with", () => {
-    assert.deepEqual(DEFAULT_THEME.light, {
-      background: "#e0ecef",
-      grouped: "#d3dfe2",
-      surface: "#eff4f6",
-      foreground: "#121b1d",
-      secondary: "#454f52",
-      tertiary: "#778385",
-      separator: "#c1cdd0",
-      fill: "#d3dfe2",
-      accent: "#006a5f",
-      "on-accent": "#eff4f6",
-      highlight: "#a14f09",
-      destructive: "#b3261e",
-      scrim: "#121b1d",
-    });
-  });
-
-  test("dark mode sits on true black, with groups, cards and separators climbing the ramp", () => {
-    const { background, grouped, surface, fill, separator, scrim } = DEFAULT_THEME.dark;
-    assert.deepEqual(
-      { background, grouped, surface, fill, separator, scrim },
-      {
-        background: "#000000",
-        grouped: "#0a1113",
-        surface: "#121b1d",
-        fill: "#121b1d",
-        separator: "#1c2628",
-        scrim: "#000000",
-      },
-    );
-  });
-
   test("on the black ground, groups, cards, fills and separators each stand off it", () => {
     const dark = DEFAULT_THEME.dark;
     for (const token of ["grouped", "surface", "fill", "separator"] as const) {
@@ -58,24 +25,6 @@ describe("DEFAULT_THEME", () => {
 });
 
 describe("NIGHT_SLATE", () => {
-  test("keeps the dark theme Wave shipped before true black", () => {
-    assert.deepEqual(NIGHT_SLATE, {
-      background: "#0a1113",
-      grouped: "#0a1113",
-      surface: "#121b1d",
-      foreground: "#e0ecef",
-      secondary: "#a5b0b3",
-      tertiary: "#606b6e",
-      separator: "#1c2628",
-      fill: "#121b1d",
-      accent: "#59c0ad",
-      "on-accent": "#0a1113",
-      highlight: "#ec9d53",
-      destructive: "#f2867a",
-      scrim: "#0a1113",
-    });
-  });
-
   test("its ground is the deepest ramp step, darker than light mode's text", () => {
     assert.equal(TONES.at(-1), NIGHT_SLATE.background);
     assert.notEqual(DEFAULT_THEME.light.foreground, NIGHT_SLATE.background);

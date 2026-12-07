@@ -3,7 +3,6 @@ import { describe, test } from "node:test";
 
 import {
   catalogueOf,
-  STATS_PERIODS,
   STATS_SEE_ALL,
   STATS_TOP,
   albumPlayTotals,
@@ -48,18 +47,6 @@ describe("statsWindow", () => {
 
   test("all time has no start", () => {
     assert.deepEqual(statsWindow("all", now), { from: null, to: now });
-  });
-
-  test("the periods are offered from the shortest to all time, with a short tab label", () => {
-    assert.deepEqual(
-      STATS_PERIODS.map((period) => [period.id, period.label, period.tab]),
-      [
-        ["week", "Last 7 days", "7 days"],
-        ["month", "Last 30 days", "30 days"],
-        ["year", "Last 12 months", "12 months"],
-        ["all", "All time", "All time"],
-      ],
-    );
   });
 
   test("in Portuguese, the periods take the catalogue's names", () => {

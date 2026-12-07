@@ -30,6 +30,7 @@ import * as Effect from "effect/Effect";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import { fakeClock } from "../../../../../packages/core/src/testSyncClock.ts";
 import { libraryLayer } from "../database.ts";
+import { migratedLibraryFile } from "../testLibrary.ts";
 import { browseLibrary } from "../library/browse.ts";
 import type { BrowserSignInPurpose } from "../account/account.ts";
 import { sessionStore, type SessionFiles } from "../account/sessionStore.ts";
@@ -40,7 +41,7 @@ const OK_COMPUTER = { artist: "Radiohead", album: "OK Computer" };
 
 const desktopLibrary = async (): Promise<TestDatabase> => {
   const folder = mkdtempSync(join(tmpdir(), "wave-desktop-collab-"));
-  const runtime = ManagedRuntime.make(libraryLayer(join(folder, "wave.db")));
+  const runtime = ManagedRuntime.make(libraryLayer(await migratedLibraryFile(folder)));
   after(async () => {
     await runtime.dispose();
     rmSync(folder, { recursive: true, force: true });
@@ -177,10 +178,12 @@ const titles = (db: LibraryDatabase) => {
   );
 };
 
-test("a member's desktop shows the playlist after a sync, marked collaborative, and follows later changes", async () => {
-  const { phone, phoneSync, now, karma, made, beaDesk } = await shared();
+test("a member's desktop shows the playlist after a sync, marked collaborative, and follows later changes; the owner's desktop marks it too", async () => {
+  const { phone, phoneSync, now, karma, made, beaDesk, anaDesk } = await shared();
   assert.equal(playlistRow(beaDesk.db).title, "Drive");
   assert.equal(playlistRow(beaDesk.db).collaborative, true);
+  assert.equal(playlistRow(anaDesk.db).title, "Drive");
+  assert.equal(playlistRow(anaDesk.db).collaborative, true);
   assert.deepEqual(titles(beaDesk.db), ["Airbag", "Lucky"]);
 
   renamePlaylist(phone, made.playlistId, "Drive Home", now());
@@ -210,10 +213,4 @@ test("a member's desktop pushes nothing of the playlist, even a change in its st
     ),
     ["Airbag", "Lucky"],
   );
-});
-
-test("the owner's desktop marks its own collaborative playlist", async () => {
-  const { anaDesk } = await shared();
-  assert.equal(playlistRow(anaDesk.db).title, "Drive");
-  assert.equal(playlistRow(anaDesk.db).collaborative, true);
 });

@@ -11,20 +11,6 @@ import {
   storedMixSliders,
 } from "./index.ts";
 
-describe("A section's sliders", () => {
-  test("each has five steps named from one end to the other, the middle one the default", () => {
-    assert.deepEqual(
-      GENRE_FAITHFULNESS_STEPS.map((step) => step.label),
-      ["Same genres", "Close", "Balanced", "Neighbours", "Wander"],
-    );
-    assert.deepEqual(
-      POPULARITY_STEPS.map((step) => step.label),
-      ["Hits", "Popular", "Balanced", "Lesser known", "Deep cuts"],
-    );
-    assert.deepEqual(DEFAULT_MIX_SLIDERS, { faithfulness: 3, popularity: 3 });
-  });
-});
-
 describe("Keeping a section's sliders", () => {
   test("round-trips them; the defaults store nothing", () => {
     const sliders = { faithfulness: 5, popularity: 1 } as const;

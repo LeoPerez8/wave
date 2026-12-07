@@ -13,6 +13,7 @@ import { sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import { libraryLayer } from "../database.ts";
+import { migratedLibraryFile } from "../testLibrary.ts";
 import {
   arrangedRowIds,
   browseLibrary,
@@ -24,7 +25,7 @@ import { playlistSongSort, toggleBrowseSort, togglePlaylistSort } from "./browse
 
 const withLibrary = async (run: (db: LibraryDatabase) => void) => {
   const folder = mkdtempSync(join(tmpdir(), "wave-page-sort-"));
-  const runtime = ManagedRuntime.make(libraryLayer(join(folder, "wave.db")));
+  const runtime = ManagedRuntime.make(libraryLayer(await migratedLibraryFile(folder)));
   try {
     run(
       (await runtime.runPromise(

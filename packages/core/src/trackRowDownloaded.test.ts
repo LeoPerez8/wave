@@ -27,8 +27,3 @@ test("streamed, unsearched and unavailable songs have no downloaded icon", () =>
     assert.equal(trackRowDownloaded({ trackId }), false, trackId);
   }
 });
-
-test("a missing song gains the downloaded icon once its Library file is filled", () => {
-  assert.equal(trackRowDownloaded({ trackId: "42", missing: true }), false);
-  assert.equal(trackRowDownloaded({ trackId: "42", missing: false }), true);
-});

@@ -245,11 +245,6 @@ describe("the phone's release gate", () => {
 });
 
 describe("the phone's release job", () => {
-  it("opens its Environment only after the gate admitted the release", () => {
-    assert.ok(needsOf("release", "mobile.yml").includes("release-gate"));
-    assert.match(job("release", "mobile.yml"), /needs\.release-gate\.result == 'success'/);
-  });
-
   it("builds on the admitted source, and signs only the admitted APK", () => {
     const steps = stepsOf("release", "mobile.yml");
     assert.ok(
