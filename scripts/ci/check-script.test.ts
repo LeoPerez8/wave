@@ -74,6 +74,7 @@ const runCheck = async (args: string[], env: Record<string, string | undefined> 
     env: {
       ...process.env,
       GITHUB_ACTIONS: "",
+      SHARD: "",
       BASE_REF: "",
       BASE_SHA: "",
       FALLOW_BASE: "",
