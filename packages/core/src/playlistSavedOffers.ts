@@ -238,6 +238,7 @@ const TRACK_FIELDS: { readonly [Field in keyof YtAlbumSong]-?: Check } & {
   durationMs: orNull((value) => typeof value === "number"),
   artworkUrl: orNull(isString),
   explicit: (value) => typeof value === "boolean",
+  views: (value) => value === undefined || value === null || typeof value === "number",
 };
 const TRACK_CHECKS = Object.entries(TRACK_FIELDS);
 

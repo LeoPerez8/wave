@@ -192,3 +192,30 @@ test("only the first official video the query names may stand in, so covers' vid
     ["audio"],
   );
 });
+
+test("of official videos sharing a title and an artist, the most watched stands in for the song", () => {
+  // A signed-in account's Videos search can list reuploads YouTube marks official and credits to
+  // the artist ahead of the artist's own video: "skyfall" listed two of them before Adele's.
+  const viewed = (videoId: string, title: string, views: number | null): YtSong => ({
+    ...song(videoId, title, ["Adele"], "MUSIC_VIDEO_TYPE_OMV"),
+    views,
+  });
+  const reupload = viewed("H6ven_YN_nI", "Skyfall", 7_300_000);
+  const another = viewed("Chuchh9jwJg", "Skyfall", 2_700_000);
+  const adeles = viewed("DeumyOzKqgI", "Skyfall (Official Lyric Video)", 847_000_000);
+  const others = [song("097drRaidI4", "Skyfall", ["Nada Semesta Official"])];
+  for (const videos of [
+    [reupload, another, upload, adeles],
+    [adeles, upload, another, reupload],
+  ]) {
+    const view = shown("skyfall", others, videos);
+    assert.deepEqual(
+      view?.songs.filter((s) => s.artists.includes("Adele")).map((s) => s.videoId),
+      ["DeumyOzKqgI"],
+    );
+    assert.equal(view?.top?.kind === "song" && view.top.song.videoId, "DeumyOzKqgI");
+  }
+  // Without counts, YouTube's order decides, as before.
+  const unknown = [viewed("first", "Skyfall", null), viewed("second", "Skyfall", null)];
+  assert.equal(shown("skyfall", others, unknown)?.songs[0]?.videoId, "first");
+});

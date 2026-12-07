@@ -26,6 +26,19 @@ class YtSearchParserTest {
   }
 
   @Test
+  fun readsHowManyTimesAVideoWasWatched() {
+    val skyfall = page("search-videos-skyfall.json").songs.first()
+    assertEquals(840_000_000L, skyfall.views)
+    assertEquals(840_000_000.0, skyfall.toMap()["views"])
+    assertEquals(7_300_000L, YtSearchParser.views("7.3M views"))
+    assertEquals(116_000L, YtSearchParser.views("116K views"))
+    assertEquals(1_234L, YtSearchParser.views("1,234 views"))
+    assertEquals(1L, YtSearchParser.views("1 view"))
+    assertNull(YtSearchParser.views("1.9B plays"))
+    assertNull(YtSearchParser.views("4:50"))
+  }
+
+  @Test
   fun readsEverySongOfTheShelf() {
     val page = page("search-songs.json")
     assertEquals(20, page.songs.size)
