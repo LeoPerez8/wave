@@ -469,7 +469,9 @@ env -u DISPLAY -u WAYLAND_DISPLAY PULSE_SERVER=unix:/nonexistent/pulse \
   xvfb-run -a pnpm --filter @wave/desktop test:e2e
 ```
 
-With no sound server the engine finds no device and plays silently. Without sudo, unpack
+The Playwright config sets `WAVE_SILENT_AUDIO=1`, as `scripts/ci/check.sh` and the repo's
+`.cargo/config.toml` do: the engine keeps time without an output device, as on CI's runners, and
+the app mutes Chromium. Without sudo, unpack
 `libasound2-dev` with `dpkg -x` and point `PKG_CONFIG_PATH` at its `alsa.pc`. Electron's binary
 downloads on the first run. CI runs the same set on `ubuntu-22.04` under `xvfb-run` and on
 `windows-latest` (the Desktop jobs in `.github/workflows/desktop.yml`, which `ci.yml` calls).
