@@ -186,7 +186,7 @@ describe("scripts/ci/check.sh", { concurrency: true }, () => {
           "Fallow regressions",
         ],
       ],
-      ["tests", push, ["Test"]],
+      ["tests", { ...push, SHARD: "2/5" }, ["Test"]],
       [
         "canvas",
         push,
@@ -216,6 +216,22 @@ describe("scripts/ci/check.sh", { concurrency: true }, () => {
       ran,
       expected.map(([, , names]) => names),
     );
+  });
+
+  it("runs the tests as CI's shards, one after another, in a full local run", async () => {
+    const [local, shard] = await Promise.all([
+      runCheck(["tests", "--dry-run", "--full"], { CHECK_OS: "linux" }),
+      runCheck(["tests", "--dry-run", "--full"], { CHECK_OS: "linux", SHARD: "3/5" }),
+    ]);
+    const shards = /^ {8}shard: \[([\d, ]+)\]$/m
+      .exec(readFileSync(join(workflowDir, "ci.yml"), "utf8"))?.[1]
+      ?.split(", ");
+    assert.ok(shards, "ci.yml's tests matrix lists its shards");
+    assert.deepEqual(
+      [...local.out.matchAll(/^- (Test [^:]+): .*--shard (\S+)$/gm)].map((m) => `${m[1]} ${m[2]}`),
+      shards.map((n) => `Test ${n}/${shards.length} ${n}/${shards.length}`),
+    );
+    assert.match(shard.out, /^- Test: .*--shard 3\/5$/m);
   });
 
   it("checks a release tag only on a release run", async () => {

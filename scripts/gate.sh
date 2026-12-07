@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # The gate: proves an integration branch passes CI on main before it lands (#1905).
 #   scripts/gate.sh setup     prepare WSL once: a clone at ~/wave-gate, Node per .node-version,
-#                             pnpm per packageManager, Rust, JDK 21, Playwright's Chromium and the
-#                             system packages the Linux CI jobs install
+#                             pnpm per packageManager, Rust, JDK 21, the Android SDK, Playwright's
+#                             Chromium and the system packages the Linux CI jobs install
+#   scripts/gate.sh setup-windows  prepare Windows once: JDK 21 and Rust's MSVC toolchain
 #   scripts/gate.sh <branch>  merge origin/<branch> with the newest origin/main in that clone, run
 #                             scripts/ci/check.sh all --full there, then in the branch's lane here
-#                             the jobs CI also runs on Windows and those WSL skipped (the Android
-#                             SDK's); a job only a release run can check is skipped by design
+#                             the jobs CI also runs on Windows and those WSL skipped; a job only a
+#                             release run can check, or one that shows windows, is skipped by design
 # Prints one line per job and, for each failure, its log and last lines. Exit codes: 0 every job
 # passed; 1 a job failed, or setup is missing or unfinished; 2 the branch conflicts with
 # origin/main; 64 usage, or no lane has the branch. One gate runs at a time (flock in WSL); a
@@ -17,6 +18,10 @@ distro="${WAVE_GATE_DISTRO:-Ubuntu}"
 tail_lines=20
 # The jobs desktop.yml's matrix also runs on Windows; check-script.test.ts keeps this in step.
 windows_legs="desktop-checks desktop-build desktop-app"
+# Of those, the ones that open windows and play sound on the owner's desktop, which a gate never
+# does: CI's Windows runner checks them.
+windows_shown="desktop-app"
+msvc=stable-x86_64-pc-windows-msvc
 
 die() {
   echo "gate.sh: $1" >&2
@@ -86,6 +91,7 @@ wsl_env() {
     grep -v '^/mnt/' | paste -sd: -)"
   export PATH CI=true
   if [ -d "$state/jdk" ]; then export JAVA_HOME="$state/jdk"; fi
+  if [ -d "$state/android-sdk" ]; then export ANDROID_HOME="$state/android-sdk"; fi
   mkdir -p "$state"
 }
 
@@ -201,6 +207,25 @@ setup_jdk() {
   rm -rf "$tmp"
 }
 
+# The Android SDK ubuntu-latest has, for native-tests: the command-line tools and their licenses
+# accepted, so Gradle fetches the platform, build tools and NDK the build names.
+setup_android() {
+  local sdk="$state/android-sdk" tmp
+  if [ ! -x "$sdk/cmdline-tools/latest/bin/sdkmanager" ]; then
+    echo "gate.sh: installing the Android command-line tools" >&2
+    tmp="$(mktemp -d)"
+    curl -fsSL -o "$tmp/tools.zip" \
+      https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip
+    unzip -q "$tmp/tools.zip" -d "$tmp"
+    rm -rf "$sdk/cmdline-tools"
+    mkdir -p "$sdk/cmdline-tools"
+    mv "$tmp/cmdline-tools" "$sdk/cmdline-tools/latest"
+    rm -rf "$tmp"
+  fi
+  (yes 2>/dev/null || true) | JAVA_HOME="$state/jdk" \
+    "$sdk/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$sdk" --licenses >/dev/null 2>&1 || true
+}
+
 # What ubuntu-latest has or the Linux jobs apt-get install: Desktop's audio headers, D-Bus,
 # playerctl and FUSE (desktop.yml), the virtual display, and Chromium's libraries for Canvas
 # (Playwright's install-deps).
@@ -249,6 +274,7 @@ in_wsl_setup() {
   setup_pnpm
   setup_rust
   setup_jdk
+  setup_android
   echo "gate.sh: installing dependencies on origin/main" >&2
   pnpm install --frozen-lockfile >"$state/setup-install.log" 2>&1 ||
     die "pnpm install failed; see $(display_path "$state/setup-install.log")"
@@ -270,6 +296,41 @@ windows_setup() {
   url="$(git remote get-url origin)"
   url="${url/#git@github.com:/https://github.com/}"
   in_wsl setup "$url"
+}
+
+unix_path() { cygpath -u "$1" 2>/dev/null || echo "$1"; }
+windows_path() { cygpath -m "$1" 2>/dev/null || echo "$1"; }
+# Where the gate keeps Windows' tools, beside the user's other programs.
+windows_tools() { echo "$(unix_path "${LOCALAPPDATA:-$HOME/AppData/Local}")/wave-gate"; }
+
+# Windows' toolchains for the desktop's Windows legs, as desktop.yml's runner has them: Temurin 21
+# for the JVM build, and Rust's MSVC toolchain, which links with Visual Studio's C++ build tools.
+# Those the owner installs; the rest goes in the user's own folders.
+windows_setup_tools() {
+  local tools tmp vswhere
+  tools="$(windows_tools)"
+  mkdir -p "$tools"
+  if [ ! -e "$tools/jdk-21/bin/java.exe" ]; then
+    echo "gate.sh: installing Temurin JDK 21 in $tools" >&2
+    tmp="$(mktemp -d)"
+    curl -fsSL -o "$tmp/jdk.zip" \
+      https://api.adoptium.net/v3/binary/latest/21/ga/windows/x64/jdk/hotspot/normal/eclipse
+    (cd "$tmp" && "$(unix_path "${SYSTEMROOT:-C:/Windows}")/System32/tar.exe" -xf jdk.zip)
+    rm -rf "$tools/jdk-21"
+    mv "$tmp"/jdk-21* "$tools/jdk-21"
+    rm -rf "$tmp"
+  fi
+  rustup toolchain install "$msvc" --profile minimal --no-self-update >/dev/null 2>&1 ||
+    die "rustup couldn't install $msvc"
+  vswhere="${WAVE_GATE_VSWHERE:-/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe}"
+  if [ -n "$("$vswhere" -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 \
+    -property installationPath 2>/dev/null)" ]; then
+    echo "gate.sh: Windows setup done"
+  else
+    echo "gate.sh: Windows setup is done except Visual Studio's C++ build tools, which need the owner. Run:"
+    echo '  winget install --id Microsoft.VisualStudio.2022.BuildTools --silent --override "--wait --quiet --norestart --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"'
+    return 1
+  fi
 }
 
 windows_gate() {
@@ -297,13 +358,15 @@ windows_gate() {
   # Windows runs CI's Windows legs and each job WSL skipped that it can run (the Android SDK's,
   # which WSL lacks), not what WSL already checked. A job only a release run has the input for
   # (android-apk's built APK) is skipped by design; any other job neither side ran fails.
-  local systems wanted=() by_design=""
+  local systems wanted=() by_design="" shown=""
   while read -r job systems; do
     [ -n "$job" ] || continue
     reason="$(awk -v job="$job" '$2 == job { $1 = $2 = ""; sub(/^ +/, ""); print; exit }' \
       <<<"$skips")"
     if [[ "$reason" == *"only release runs"* ]]; then
       by_design="$by_design $job"
+    elif [ -z "$reason" ] && [[ " $windows_shown " == *" $job "* ]]; then
+      shown="$shown $job"
     elif [[ " $windows_legs " == *" $job "* ]] || [ -n "$reason" ]; then
       if [[ " $systems " == *" windows "* ]]; then
         wanted+=("$job")
@@ -320,6 +383,13 @@ windows_gate() {
     ANDROID_HOME="$(cygpath -m "$LOCALAPPDATA")/Android/Sdk"
     export ANDROID_HOME
   fi
+  # The desktop builds with the JDK and Rust toolchain desktop.yml's Windows runner has
+  # (scripts/gate.sh setup-windows).
+  if [ -e "$(windows_tools)/jdk-21/bin/java.exe" ]; then
+    JAVA_HOME="$(windows_path "$(windows_tools)/jdk-21")"
+    export JAVA_HOME
+  fi
+  if rustup toolchain list 2>/dev/null | grep -q "^$msvc"; then export RUSTUP_TOOLCHAIN="$msvc"; fi
   if [ "${#wanted[@]}" -gt 0 ]; then
     # This lane's own logs; another gate in the same lane writes beside them.
     local base
@@ -338,6 +408,10 @@ windows_gate() {
   for job in $by_design; do
     printf 'skip  %-7s  %s  by design: only release runs have what it checks\n' linux "$job"
   done
+  for job in $shown; do
+    printf "skip  %-7s  %s  by design: it opens windows and plays sound; CI's runner checks it\n" \
+      windows "$job"
+  done
 
   if [ "$failed" = 0 ]; then echo "gate.sh: $branch passed"; else echo "gate.sh: $branch failed"; fi
   exit "$failed"
@@ -353,7 +427,8 @@ main() {
       esac
       ;;
     setup) windows_setup ;;
-    "" | -h | --help) sed -n '3,6p' "$self" >&2 && exit 64 ;;
+    setup-windows) windows_setup_tools || exit 1 ;;
+    "" | -h | --help) sed -n '3,10p' "$self" >&2 && exit 64 ;;
     *) windows_gate "$1" ;;
   esac
 }

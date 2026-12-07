@@ -32,6 +32,7 @@ if [ "$1" = --list ]; then
   exit 0
 fi
 echo "$os $*" >> "$WAVE_TEST_CHECKS"
+[ "$os" = linux ] || echo "JAVA_HOME=$JAVA_HOME RUSTUP_TOOLCHAIN=$RUSTUP_TOOLCHAIN" >> "$WAVE_TEST_ENV"
 if [ -e slow ] && [ "$os" = linux ]; then echo "start" >> "$WAVE_TEST_LOCK"; sleep 0.2; echo "end" >> "$WAVE_TEST_LOCK"; fi
 wanted=" $* "
 status=0
@@ -52,7 +53,7 @@ done < <(tr -d "\\r" < jobs.txt)
 exit "$status"
 `;
 
-const logs = ["wsl", "pnpm", "checks", "lock", "sudo"] as const;
+const logs = ["wsl", "pnpm", "checks", "lock", "sudo", "env", "rustup", "sdkmanager"] as const;
 
 /** The origin, a checkout cloned from it, a WSL home with the gate's clone and tools, and stubs. */
 const fresh = fixture("wave-gate-", async (dir) => {
@@ -87,7 +88,22 @@ exit 0
   script(`${tools}/node`, `#!/bin/sh\necho v${nodeMajor}.9.9\n`);
   mkdirSync(`${home}/.wave-gate/jdk/bin`, { recursive: true });
   script(`${home}/.wave-gate/jdk/bin/java`, "#!/bin/sh\nexit 0\n");
-  script(`${bin}/rustup`, "#!/bin/sh\nexit 0\n");
+  script(
+    `${bin}/rustup`,
+    `#!/bin/sh
+echo "$*" >> "${dir}/rustup-calls"
+[ "$1 $2" = "toolchain list" ] && echo "$WAVE_TEST_TOOLCHAINS"
+exit 0
+`,
+  );
+  script(`${bin}/vswhere.exe`, '#!/bin/sh\necho "$WAVE_TEST_VS"\n');
+  mkdirSync(`${dir}/local/wave-gate/jdk-21/bin`, { recursive: true });
+  script(`${dir}/local/wave-gate/jdk-21/bin/java.exe`, "#!/bin/sh\nexit 0\n");
+  mkdirSync(`${home}/.wave-gate/android-sdk/cmdline-tools/latest/bin`, { recursive: true });
+  script(
+    `${home}/.wave-gate/android-sdk/cmdline-tools/latest/bin/sdkmanager`,
+    `#!/bin/sh\necho "$*" >> "${dir}/sdkmanager-calls"\n`,
+  );
   script(`${bin}/sudo`, `#!/bin/sh\necho "$*" >> "${dir}/sudo-calls"\n[ -n "$WAVE_TEST_SUDO" ]\n`);
   script(`${bin}/dpkg-query`, "#!/bin/sh\nexit 1\n");
   script(`${bin}/apt-cache`, "#!/bin/sh\nexit 0\n");
@@ -121,6 +137,13 @@ const setup = async ({ withCheck = true, cloned = true } = {}) => {
     PATH: `${dir}/bin${pathSeparator}${process.env.PATH}`,
     WAVE_TEST_CHECKS: `${dir}/checks-calls`,
     WAVE_TEST_LOCK: `${dir}/lock-calls`,
+    WAVE_TEST_ENV: `${dir}/env-calls`,
+    // Windows' tools for the desktop legs, and what Visual Studio says it has.
+    LOCALAPPDATA: `${dir}/local`,
+    WAVE_GATE_VSWHERE: `${dir}/bin/vswhere.exe`,
+    WAVE_TEST_TOOLCHAINS: "stable-x86_64-pc-windows-msvc",
+    WAVE_TEST_VS: "",
+    JAVA_HOME: "",
     // Inside WSL the gate names logs by their wsl.localhost path; here they are plain files.
     WSL_DISTRO_NAME: "",
   };
@@ -155,14 +178,14 @@ describe("gate.sh", { concurrency: true }, () => {
   describe("<branch>", () => {
     it("merges the branch with the newest origin/main in the WSL clone, installs, and passes", async () => {
       const { main, home, onMain, branch, gate, lines } = await setup();
-      await branch("feat/1-x", { "jobs.txt": "static linux pass\ndesktop-app both pass\n" });
+      await branch("feat/1-x", { "jobs.txt": "static linux pass\ndesktop-checks both pass\n" });
       await onMain({ "a.txt": "b\n" });
 
       const { status, stdout, stderr } = await gate("feat/1-x");
       assert.equal(status, 0, stdout + stderr);
       assert.match(stdout, /^pass +linux +static$/m);
-      assert.match(stdout, /^pass +linux +desktop-app$/m);
-      assert.match(stdout, /^pass +windows +desktop-app$/m);
+      assert.match(stdout, /^pass +linux +desktop-checks$/m);
+      assert.match(stdout, /^pass +windows +desktop-checks$/m);
       assert.doesNotMatch(stdout, /FAIL/);
 
       const clone = `${home}/wave-gate`;
@@ -173,7 +196,12 @@ describe("gate.sh", { concurrency: true }, () => {
       ]);
       assert.equal(readFileSync(`${clone}/a.txt`, "utf8").replace("\r", ""), "b\n");
       assert.deepEqual(lines("pnpm"), ["wave-gate install --frozen-lockfile"]);
-      assert.deepEqual(lines("checks"), ["linux all --full", "windows desktop-app --full"]);
+      assert.deepEqual(lines("checks"), ["linux all --full", "windows desktop-checks --full"]);
+      // The JDK and Rust toolchain scripts/gate.sh setup-windows installs.
+      assert.deepEqual(
+        lines("env").map((line) => line.replace(/JAVA_HOME=\S*(?=\/local\/)/, "JAVA_HOME=…")),
+        ["JAVA_HOME=…/local/wave-gate/jdk-21 RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-msvc"],
+      );
       assert.deepEqual(lines("wsl"), [
         "MSYS_NO_PATHCONV=1 -d Ubuntu --exec bash -s -- --in-wsl run feat/1-x",
       ]);
@@ -208,6 +236,7 @@ describe("gate.sh", { concurrency: true }, () => {
           "native-tests windows pass",
           "desktop-checks both pass",
           "desktop-build both pass",
+          "desktop-app both pass",
           "android-apk release pass",
           "",
         ].join("\n"),
@@ -225,6 +254,14 @@ describe("gate.sh", { concurrency: true }, () => {
       assert.deepEqual(
         stdout.split("\n").filter((line) => /android-apk/.test(line)),
         ["skip  linux    android-apk  by design: only release runs have what it checks"],
+      );
+      // One that opens windows and plays sound runs in WSL only, also in one line.
+      assert.match(stdout, /^pass +linux +desktop-app$/m);
+      assert.deepEqual(
+        stdout.split("\n").filter((line) => /windows +desktop-app/.test(line)),
+        [
+          "skip  windows  desktop-app  by design: it opens windows and plays sound; CI's runner checks it",
+        ],
       );
       assert.doesNotMatch(stdout, /FAIL/);
     });
@@ -317,6 +354,7 @@ describe("gate.sh", { concurrency: true }, () => {
         assert.match(apt, new RegExp(` ${name}( |$)`));
       for (const name of ["libnss3", "libgbm1"]) assert.match(apt, new RegExp(` ${name}( |$)`));
       assert.ok(existsSync(`${home}/wave-gate/.git`));
+      assert.ok(lines("sdkmanager").some((line) => /--licenses/.test(line)));
       assert.ok(lines("pnpm").includes("wave-gate install --frozen-lockfile"));
       assert.ok(
         lines("pnpm").some((line) => /playwright install --only-shell chromium/.test(line)),
@@ -326,6 +364,26 @@ describe("gate.sh", { concurrency: true }, () => {
       const second = await gate("setup");
       assert.equal(second.status, 1, second.stdout + second.stderr);
       assert.ok(existsSync(`${home}/wave-gate/.git/kept`));
+    });
+
+    it("setup-windows installs Rust's MSVC toolchain and gives the owner the build tools command", async () => {
+      const { gate, gateWith, lines } = await setup();
+      const missing = await gate("setup-windows");
+      assert.equal(missing.status, 1, missing.stdout + missing.stderr);
+      assert.match(
+        missing.stdout,
+        /^ +winget install --id Microsoft\.VisualStudio\.2022\.BuildTools .*VCTools/m,
+      );
+      assert.ok(
+        lines("rustup").includes(
+          "toolchain install stable-x86_64-pc-windows-msvc --profile minimal --no-self-update",
+        ),
+      );
+      assert.deepEqual(lines("wsl"), []);
+
+      const ready = await gateWith({ WAVE_TEST_VS: "C:/BuildTools" }, "setup-windows");
+      assert.equal(ready.status, 0, ready.stdout + ready.stderr);
+      assert.match(ready.stdout, /Windows setup done/);
     });
 
     it("installs the packages itself when sudo needs no password", async () => {

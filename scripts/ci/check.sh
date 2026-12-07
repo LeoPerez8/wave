@@ -195,8 +195,19 @@ job_tests() {
     fi
     args+=(--affected "origin/$base_ref")
   fi
-  [ -z "${SHARD:-}" ] || args+=(--shard "$SHARD")
-  step "Test" node scripts/ci/run-tests.ts "${args[@]}"
+  if [ -n "${SHARD:-}" ]; then
+    step "Test" node scripts/ci/run-tests.ts "${args[@]}" --shard "$SHARD"
+  elif $full && ! $in_ci; then
+    # A full local run (the gate's) runs the shards of ci.yml's tests matrix one after another,
+    # so each file shares its CPUs, and meets its time ceiling, as in CI. Every shard runs.
+    local n count=5 failed=0
+    for ((n = 1; n <= count; n++)); do
+      (step "Test $n/$count" node scripts/ci/run-tests.ts "${args[@]}" --shard "$n/$count") || failed=1
+    done
+    [ "$failed" = 0 ] || exit 1
+  else
+    step "Test" node scripts/ci/run-tests.ts "${args[@]}"
+  fi
 }
 
 # Needs Chromium's headless shell: pnpm --filter @wave/mobile exec playwright install --only-shell chromium.
