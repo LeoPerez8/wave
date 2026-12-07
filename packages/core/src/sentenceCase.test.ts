@@ -137,12 +137,11 @@ test("timer and restore-default controls share one catalogue entry per label", (
   }
 });
 
-test("Developer's page and unlock feedback read in Portuguese", () => {
-  const { settings } = catalogueOf("pt-BR");
-  assert.equal(settings.pages.developer, "Desenvolvedor");
-  assert.equal(settings.developerIsOn, "Desenvolvedor ativado");
-  assert.equal(settings.developerHidden, "Desenvolvedor oculto");
-  assert.ok("developer" in settings);
+test("Version History's log buttons and debug section read in Portuguese", () => {
+  const { versionHistory } = catalogueOf("pt-BR");
+  assert.equal(versionHistory.exportLogs, "Exportar logs");
+  assert.equal(versionHistory.diagnosticsHead, "Diagnósticos");
+  assert.equal(versionHistory.freezeJs, "Travar a thread JS por 5 s");
 });
 
 test("an album tile reads its year, songs and length aloud in the app's language", () => {

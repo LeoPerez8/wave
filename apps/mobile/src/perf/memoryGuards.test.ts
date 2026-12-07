@@ -45,10 +45,10 @@ test("a weak phone freezes its hidden tabs, a strong one doesn't, as the measure
   assert.equal(parseTabScreens(undefined, "full").freeze, false);
   const tabs = sources["chrome/tabScreens.tsx"]!;
   // The measured frame-time verdict (#1357) picks, never the owner's Full glass or a model list;
-  // Settings › Developer's choice can override it from the next start (#1566).
+  // No setting overrides it on an installed release (#1893).
   assert.match(
     tabs,
-    /export const TAB_SCREENS = tabScreensOf\(\s*process\.env\.EXPO_PUBLIC_WAVE_TABS,\s*storedTabScreensChoice\(\),\s*tabScreensEffects\(measuredVerdict\(\)\),?\s*\);/,
+    /export const TAB_SCREENS = tabScreensOf\(\s*process\.env\.EXPO_PUBLIC_WAVE_TABS,\s*tabScreensEffects\(measuredVerdict\(\)\),?\s*\);/,
   );
   assert.doesNotMatch(tabs, /phoneEffects\(\)/);
   assert.match(

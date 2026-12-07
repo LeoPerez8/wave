@@ -9,4 +9,11 @@ export const versionHistoryPtBr: typeof versionHistoryEn = {
   sendLogs: "Enviar logs para o Leo",
   sendLogsNote:
     "Com isso ligado, os registros de erros vão para o Leo pela internet, sem você precisar mandar o arquivo para ele.",
+  exportLogs: "Exportar logs",
+  couldntExportLogs: "Não foi possível exportar os logs",
+  diagnosticsHead: "Diagnósticos",
+  crash: "Provocar falha no Wave (Kotlin)",
+  freezeJs: "Travar a thread JS por 5 s",
+  debugNote:
+    "Apenas em versões de depuração. A próxima exportação mostra a falha, identificada na próxima inicialização, ou o travamento.",
 };

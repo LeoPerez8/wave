@@ -75,7 +75,7 @@ declare class WaveAppLogModule extends NativeModule<WaveAppLogEvents> {
   setScreen(path: string): void;
   /** Answers `hermesHeapWanted` with the Hermes heap in bytes (`log/JsHeap.kt`). Missing in older builds. */
   reportHermesHeap?(bytes: number): void;
-  /** Throws an uncaught Kotlin exception on the main thread: Settings › Developer's debug trigger. */
+  /** Throws an uncaught Kotlin exception on the main thread: Version History's debug trigger. */
   crash(): void;
 }
 

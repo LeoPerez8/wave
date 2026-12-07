@@ -131,7 +131,7 @@ class FreezeWatchTest {
     val js = watch("JS")
     js.tick()
     ticks(js, until = 5_000, responsive = false)
-    screen = "/settings/developer"
+    screen = "/settings/version-history"
     threadRuns()
 
     assertEquals(

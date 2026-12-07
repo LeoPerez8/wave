@@ -44,14 +44,18 @@ describe("Settings behind Home's menu (#1696)", () => {
     );
   });
 
-  it("reaches Settings' pages through Home's menu, and Developer through About Wave (#1709)", () => {
+  it("reaches Settings' pages through Home's menu (#1709)", () => {
     assert.deepEqual(findScenario("push-appearance")?.setup, [HOME_MENU, SETTINGS]);
-    assert.deepEqual(findScenario("push-empty")?.setup, [
-      HOME_MENU,
-      SETTINGS,
-      { kind: "fling", direction: "up" },
-      { kind: "tap", target: { text: "About Wave" } },
-    ]);
+    assert.deepEqual(findScenario("push-empty")?.setup, [HOME_MENU, SETTINGS]);
+    assert.deepEqual(
+      findScenario("push-empty")
+        ?.steps(config)
+        .map((step) => step.action),
+      [
+        { kind: "tap", target: { text: "Layout" } },
+        { kind: "tap", target: { desc: "Back" } },
+      ],
+    );
   });
 
   it("finds Home's menu and About Wave by their pt-BR labels", () => {

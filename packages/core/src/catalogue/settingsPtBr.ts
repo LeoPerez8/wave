@@ -16,7 +16,6 @@ export const settingsPtBr: typeof settingsEn = {
     lyricsAndTags: "Letras e tags",
     downloads: "Downloads",
     accounts: "Contas",
-    developer: "Desenvolvedor",
     versionHistory: "Histórico de versões",
     about: "Sobre o Wave",
   },
@@ -50,8 +49,6 @@ export const settingsPtBr: typeof settingsEn = {
   playbackSongFiltersHead: "Filtros de músicas",
   playbackVolumeHead: "Volume",
   playbackQueueHead: "Fila",
-  developerLogsHead: "Logs",
-  developerDiagnosticsHead: "Diagnósticos",
   downloadSourceHead: "Fonte do download",
   downloadNetworkHead: "Rede",
   appearances: { system: "Sistema", light: "Claro", dark: "Escuro" },
@@ -480,38 +477,6 @@ export const settingsPtBr: typeof settingsEn = {
     "O Wave deixa estas músicas fora do que escolhe sozinho. Elas ainda tocam quando você escolhe.",
   youHaventDislikedAnySongs: "Você ainda não marcou nenhuma música como não gostei.",
   removeDislikeOf: (title) => `Remover não gostei, ${title}`,
-  developerIsOn: "Desenvolvedor ativado",
-  developerHidden: "Desenvolvedor oculto",
-  developer: {
-    exportLogs: "Exportar logs",
-    couldntExportLogs: "Não foi possível exportar os logs",
-    logsNote:
-      "Salve o que o Wave registrou neste celular em Downloads/Wave ou compartilhe como arquivo de texto. O registro não contém senhas nem dados de início de sessão.",
-    hiddenTabs: "Abas ocultas",
-    appliesOnRestart: "Vale quando o Wave iniciar novamente.",
-    tabsNote:
-      "Como o Wave mantém as abas que você deixou, para comparar neste celular. Vale a partir da próxima inicialização.",
-    tabScreens: {
-      default: { label: "Padrão", line: "Conforme os efeitos medidos neste celular" },
-      freeze: { label: "Congelar", line: "Desanexadas, sem exibição, congeladas" },
-      thaw: { label: "Descongelar", line: "Desanexadas, sem exibição, descongeladas" },
-      "keep-layout": { label: "Manter layout", line: "Desanexadas, com layout, descongeladas" },
-      attach: { label: "Anexar", line: "Na janela, sem exibição" },
-      overlay: { label: "Sobrepor", line: "Na janela, com layout, opacidade 0" },
-      "home-overlay": {
-        label: "Sobrepor Início",
-        line: "Início sobreposto, outras abas no padrão",
-      },
-      "ui-switch": {
-        label: "Troca pela interface",
-        line: "Sobrepostas; a barra alterna Início e 2 abas",
-      },
-    },
-    crash: "Provocar falha no Wave (Kotlin)",
-    freezeJs: "Travar a thread JS por 5 s",
-    debugNote:
-      "Apenas em versões de depuração. A próxima exportação mostra a falha, identificada na próxima inicialização, ou o travamento.",
-  },
   settings: "Ajustes",
   crossfade: "Crossfade",
   asASongEndsOnItsOwn:

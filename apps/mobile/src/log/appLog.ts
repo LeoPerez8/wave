@@ -19,7 +19,7 @@ import { connectLibraryReadLog } from "./slowLibraryReads";
 /**
  * Wave's app log (docs/spec.md, "App log"): unhandled errors and rejections, the
  * errors React reports, and every `console.warn` / `console.error`, in a file in
- * Wave's private storage that Settings › Developer › Export Logs shares. Core's
+ * Wave's private storage that Settings › Version History › Export Logs shares. Core's
  * `appLog.ts` decides what a line looks like, what's redacted and what goes when
  * the log is full; this module only collects entries and hands them to the file.
  *
