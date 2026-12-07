@@ -28,8 +28,11 @@ const builds = await reactCompilerBuilds<typeof import("./ytMusicSearch.ts")>(
     "@/native/waveNative": stubModule(
       `import { network, subscribe } from ${JSON.stringify(phone)};
        export const online = () => network.online;
-       export const subscribeConnectivity = subscribe;`,
+       export const subscribeConnectivity = subscribe;
+       export const phoneLanguages = () => ["pt-BR"];`,
     ),
+    "@/log/appLog": stubModule("export const appLog = () => {};"),
+    "@/settings/ytAccount": stubModule("export const ytMusicSignedIn = async () => true;"),
     "@/settings/ytMobileData": stubModule(
       `import { network } from ${JSON.stringify(phone)};
        export const useYtOnlineBlock = (_visit, online) =>
