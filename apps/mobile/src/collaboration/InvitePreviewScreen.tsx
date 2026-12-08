@@ -17,7 +17,6 @@ import { BACKDROP, chrome } from "@/chrome/chrome";
 import { previewBarUp } from "@/chrome/previewBarRoom";
 import { CompactTitleMark } from "@/components/CompactTitle";
 import { Text } from "@/components/Text";
-import { TextButton } from "@/components/TextButton";
 import { Glass } from "@/glass/Glass";
 import { CollaborativeMembers } from "@/library/collaborativePlaylists";
 import { DetailFrame } from "@/library/DetailFrame";
@@ -26,6 +25,7 @@ import { replaceWithPlaylist } from "@/library/routes";
 import { useLocalisation } from "@/localisation/localisation";
 
 import { sendInviteAnswer, whenInviteJoined, type InviteAnswer } from "./answerInvite";
+import { InviteAnswerButtons } from "./InviteAnswerButtons";
 import type { InvitePreview } from "./invites";
 
 const NO_SONGS = <View />;
@@ -33,14 +33,19 @@ const NO_SONGS = <View />;
 /** How long a vanished invite's bar says so before the preview closes. */
 const GONE_CLOSES_AFTER_MS = 2_000;
 
-export function InvitePreviewScreen({ invite }: { invite: InvitePreview | undefined }) {
+export function InvitePreviewScreen({
+  invite,
+}: {
+  /** The received invite; undefined while the invites are still being read, null when gone. */
+  invite: InvitePreview | null | undefined;
+}) {
   const { strings } = useLocalisation();
   // The invite as last shown: it stays while Accept waits for the playlist, or while the bar
   // says it's gone.
-  const [held, setHeld] = useState(invite);
-  if (invite !== undefined && invite !== held) setHeld(invite);
+  const [held, setHeld] = useState(invite ?? undefined);
+  if (invite != null && invite !== held) setHeld(invite);
   const [answering, setAnswering] = useState<InviteAnswer | null>(null);
-  const vanished = invite === undefined && held !== undefined && answering === null;
+  const vanished = invite === null && held !== undefined && answering === null;
   // What runs once the answer is in looks no further once the preview has closed.
   const open = useRef(true);
   const stopWaiting = useRef<(() => void) | null>(null);
@@ -72,7 +77,8 @@ export function InvitePreviewScreen({ invite }: { invite: InvitePreview | undefi
   return (
     <View className="flex-1 bg-background">
       <DetailFrame
-        detail={held ?? null}
+        // Loading until the invites are read; gone only when they don't hold it.
+        detail={held ?? invite}
         noun="playlist"
         compactTitle={(shown) => shown.playlistName}
         cover={(shown) => shown.artworkPaths[0] ?? null}
@@ -143,7 +149,6 @@ function InviteBar({
   const t = strings.collaboration;
   const insets = useSafeAreaInsets();
   const from = inviteSender(invite, language);
-  const busy = answering !== null;
   return (
     <View
       pointerEvents="box-none"
@@ -169,22 +174,7 @@ function InviteBar({
         >
           {gone ? t.gone : t.invitedYou(from)}
         </Text>
-        {!gone && (
-          <>
-            <TextButton
-              label={t.decline}
-              onPress={() => onAnswer("decline")}
-              disabled={busy}
-              style={{ paddingHorizontal: CELL * 1.5 }}
-            />
-            <TextButton
-              label={t.accept}
-              onPress={() => onAnswer("accept")}
-              disabled={busy}
-              style={{ paddingHorizontal: CELL * 1.5 }}
-            />
-          </>
-        )}
+        {!gone && <InviteAnswerButtons busy={answering !== null} onAnswer={onAnswer} />}
       </View>
     </View>
   );

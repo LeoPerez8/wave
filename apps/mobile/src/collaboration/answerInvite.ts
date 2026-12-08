@@ -15,7 +15,7 @@ import { showMessage } from "@/overlay/alert";
 import { collaborations } from "@/sync/collaborations";
 import { syncNow } from "@/sync/startSync";
 
-import { answerInvite } from "./invites";
+import { dropReceivedInvite } from "./invites";
 import { openWhenJoined } from "./openWhenJoined";
 
 /** How long after Accept the preview waits for a sync to bring the playlist. */
@@ -25,7 +25,7 @@ export type InviteAnswer = "accept" | "decline";
 
 /** The invite [id] leaves the Library's invites, on screen and in the Library store. */
 const forget = (id: string): void => {
-  answerInvite(id);
+  dropReceivedInvite(id);
   void appRuntime
     .runPromise(
       // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.

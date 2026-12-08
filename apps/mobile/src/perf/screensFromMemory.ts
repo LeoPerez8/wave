@@ -38,7 +38,7 @@ export const MEMORY_SOURCES: Record<string, InMemory> = {
   "library/hooks.ts#useFavoriteEntries": { kind: "kept", name: "favoriteEntriesQuery" },
   "library/playlistSort.ts#useSortedPlaylists": { kind: "kept", name: "playlistsLastPlayedQuery" },
   "library/dislikes.ts#useDislikeCount": { kind: "store" },
-  "collaboration/invites.ts#useReceivedInvites": { kind: "store" },
+  "collaboration/invites.ts#useReceivedInvite": { kind: "store" },
   "library/hooks.ts#useLibraryCounts": { kind: "kept", name: "countLibrary" },
   "library/hooks.ts#useTrackCount": { kind: "kept", name: "countTracks" },
   "library/hooks.ts#useScanRoots": { kind: "kept", name: "listRoots" },
@@ -195,7 +195,7 @@ export const SCREENS_FROM_MEMORY: Record<string, ScreenFromMemory> = {
     via: ["library/collaborativePlaylists.tsx"],
     draws: ["collaboration/collaborativePlaylists.tsx#useCollaborations"],
   },
-  "app/playlist-invite/[id].tsx": { draws: ["collaboration/invites.ts#useReceivedInvites"] },
+  "app/playlist-invite/[id].tsx": { draws: ["collaboration/invites.ts#useReceivedInvite"] },
   "app/(tabs)/albums/playlist/[id]/add.tsx": {
     via: ["app/library/playlist/[id]/add.tsx"],
     draws: ["library/hooks.ts#usePlaylist"],

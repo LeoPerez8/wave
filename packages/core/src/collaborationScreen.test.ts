@@ -117,6 +117,17 @@ describe("a member's minutes", () => {
     );
   });
 
+  test("carry each row's own member, whatever order they came in", () => {
+    const bia = member("bia", "Bia", { joinedAt: 30 });
+    const leo = member("leo", "Leo Perez", { joinedAt: 40, owner: true, self: true });
+    const caio = member("caio", "Caio", { joinedAt: 10 });
+    const rows = collaborationMemberRows([bia, leo, caio], new Map(), { owned: true });
+    assert.deepEqual(
+      rows.map((row) => row.member),
+      [leo, caio, bia],
+    );
+  });
+
   test("show on each member's row, the owner marked and removable by them alone", () => {
     const rows = collaborationMemberRows(MEMBERS, new Map([["ana", minutes(42)]]), { owned: true });
     assert.deepEqual(

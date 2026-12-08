@@ -1673,6 +1673,11 @@ const playlistArt = (
   };
 };
 
+/** How long a playlist entry plays, as its kind of song keeps it; 0 when unknown. */
+export const playlistEntryDurationMs = (
+  entry: PlaylistEntry<{ readonly durationMs: number }>,
+): number => (entry.source === "library" ? entry.track.durationMs : (entry.song.durationMs ?? 0));
+
 /**
  * How many songs [entries] are, how long they play (one of unknown length
  * adds nothing) and how many are unavailable.
@@ -1682,8 +1687,7 @@ function* entriesTotalsSteps(entries: readonly PlaylistEntry[]): Generator<void,
   let unavailableCount = 0;
   for (const entry of entries) {
     yield;
-    durationMs +=
-      entry.source === "library" ? entry.track.durationMs : (entry.song.durationMs ?? 0);
+    durationMs += playlistEntryDurationMs(entry);
     if (entry.source === "unavailable") unavailableCount += 1;
   }
   return { trackCount: entries.length, durationMs, unavailableCount };

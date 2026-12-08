@@ -13,11 +13,11 @@ import { CELL } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { Mosaic } from "@/catalog/Mosaic";
 import { Text } from "@/components/Text";
-import { TextButton } from "@/components/TextButton";
 import { useLocalisation } from "@/localisation/localisation";
 import { Press } from "@/motion/Press";
 
 import { sendInviteAnswer, type InviteAnswer } from "./answerInvite";
+import { InviteAnswerButtons } from "./InviteAnswerButtons";
 import { useReceivedInvites, type InvitePreview } from "./invites";
 import { openInvitePreview } from "./routes";
 
@@ -44,8 +44,7 @@ export function LibraryInvites() {
 }
 
 function InviteRow({ invite }: { invite: InvitePreview }) {
-  const { strings, language } = useLocalisation();
-  const t = strings.collaboration;
+  const { language } = useLocalisation();
   const line = receivedInviteLine(invite, language);
   // One answer at a time: the buttons wait while it is on its way.
   const [sending, setSending] = useState(false);
@@ -76,18 +75,7 @@ function InviteRow({ invite }: { invite: InvitePreview }) {
       </Press>
       {/* Under the text, so the name and the line keep the row's width: Decline, then Accept. */}
       <View className="flex-row justify-end" style={{ marginRight: -CELL * 1.5 }}>
-        <TextButton
-          label={t.decline}
-          onPress={() => answer("decline")}
-          disabled={sending}
-          style={{ paddingHorizontal: CELL * 1.5 }}
-        />
-        <TextButton
-          label={t.accept}
-          onPress={() => answer("accept")}
-          disabled={sending}
-          style={{ paddingHorizontal: CELL * 1.5 }}
-        />
+        <InviteAnswerButtons busy={sending} onAnswer={answer} />
       </View>
     </View>
   );

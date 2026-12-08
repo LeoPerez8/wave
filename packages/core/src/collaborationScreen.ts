@@ -50,6 +50,8 @@ export const contributionLength = (ms: number, language: AppLanguage = "en"): st
 
 /** One member's row: the Members row and their minutes. */
 export interface CollaborationMemberRow extends CollaborativeMemberRow {
+  /** The member the row shows, for what acts on them (Remove). */
+  readonly member: CollaborationMember;
   readonly minutes: string;
   /** For screen readers: the name and the minutes. */
   readonly label: string;
@@ -69,9 +71,9 @@ export const collaborationMemberRows = (
   const ordered = [...members].sort(
     (a, b) => Number(b.owner) - Number(a.owner) || a.joinedAt - b.joinedAt,
   );
-  return collaborativeMemberRows(ordered, { owned }, language).map((row) => {
+  return collaborativeMemberRows(ordered, { owned }, language).map((row, index) => {
     const minutes = contributionLength(contributions.get(row.accountId) ?? 0, language);
-    return { ...row, minutes, label: t.minutesLabel(row.name, minutes) };
+    return { ...row, member: ordered[index]!, minutes, label: t.minutesLabel(row.name, minutes) };
   });
 };
 

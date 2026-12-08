@@ -22,7 +22,7 @@ import { showToast } from "@/overlay/toast";
 import { SearchField } from "@/search/SearchField";
 import { collaborations } from "@/sync/collaborations";
 
-import { PersonLine } from "./CollaborationScreen";
+import { PersonLine } from "./PersonLine";
 import { inviteSearch, sendInvite, type InviteSearchPorts } from "./inviteSearch";
 import {
   inviteSearchFound,

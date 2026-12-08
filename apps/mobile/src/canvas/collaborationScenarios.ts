@@ -223,7 +223,7 @@ export const COLLABORATION_SCENARIOS: readonly CanvasScenario[] = [
       await dismissNotice();
       await seedCollaboration(playlist);
       await openCollaborationScreen(playlist);
-      const { openMemberCard } = await import("@/collaboration/CollaborationScreen");
+      const { openMemberCard } = await import("@/collaboration/memberCard");
       const { runPressedAt } = await import("@/motion/pressedRect");
       const element = await waitFor(() =>
         [...document.querySelectorAll<HTMLElement>("[aria-label]")].find((node) =>
