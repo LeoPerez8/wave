@@ -1,4 +1,4 @@
-import { orbitRecordingKeys, type LibraryIdOf, type MagicTasteOwner } from "@wave/core";
+import { knownPages, orbitRecordingKeys, type LibraryIdOf, type MagicTasteOwner } from "@wave/core";
 import * as Effect from "effect/Effect";
 
 import { LibraryStore } from "@/library/LibraryStore";
@@ -11,11 +11,11 @@ import { LibraryStore } from "@/library/LibraryStore";
  */
 type OrbitTracks = ReadonlyMap<string, { readonly id: number; readonly playable: boolean }>;
 
-/** How many summaries' songs are kept: the session's, and a few taps on other orbits. */
-const KEPT = 4;
-
-/** The songs read per summary, by account and when it was built, the latest read last. */
-const known = new Map<string, OrbitTracks>();
+/**
+ * The songs read per summary, by account and when it was built: the
+ * session's, and a few taps on other orbits.
+ */
+const known = knownPages<OrbitTracks>(4);
 
 const summaryKey = (owner: MagicTasteOwner): string =>
   `${owner.accountId}\u0000${owner.summary.at}`;
@@ -35,12 +35,7 @@ export const readOrbitLibrary = (owner: MagicTasteOwner | undefined) =>
     const tracks = yield* store
       .recordingTracks(orbitRecordingKeys(owner.summary))
       .pipe(Effect.orElseSucceed((): OrbitTracks => new Map()));
-    known.delete(summaryKey(owner));
     known.set(summaryKey(owner), tracks);
-    for (const key of known.keys()) {
-      if (known.size <= KEPT) break;
-      known.delete(key);
-    }
   });
 
 /**
