@@ -10,11 +10,9 @@ import {
 import { type ArtistLink, type StreamedArtistLink, type StreamedArtistTarget } from "@wave/core";
 import * as Effect from "effect/Effect";
 import { Fragment, useLayoutEffect } from "react";
-import { View } from "react-native";
 
 import type { ArtistImageSource } from "@/catalog/ArtistImage";
 import { CatalogLine } from "@/catalog/CatalogLine";
-import { CELL } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { NameRow } from "@/catalog/NameRow";
 import { failNowPlayingLink, revealNowPlayingLink } from "@/nowPlaying/sheet";
