@@ -1,10 +1,10 @@
 /**
  * A tap on a playlist's cover (docs/spec.md, Playlists): its image's card, Change Image, and
- * Adjust Image and Remove Image once it has an image of its own (Core's `playlistImageActions`).
+ * Adjust Image and Remove Image once it has an image of its own (Core's `playlistCoverActions`).
  * The playlist's menu doesn't offer them.
  */
 import type { PlaylistRow } from "@wave/client";
-import { playlistImageActions } from "@wave/core";
+import { playlistCoverActions } from "@wave/core";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { CardChoiceRow } from "@/catalog/CardChoiceRow";
@@ -25,7 +25,7 @@ const FLOWS = {
 
 export const openPlaylistCoverCard = (playlist: PlaylistRow): void => {
   const { strings } = currentLocalisation();
-  const actions = playlistImageActions(playlist.hasImage);
+  const actions = playlistCoverActions(playlist.hasImage);
   openOverlay({
     label: playlist.name,
     render: (close) => (

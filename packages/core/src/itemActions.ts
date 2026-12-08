@@ -376,7 +376,7 @@ const offersMagicQueue = (
  * The playlist's image entries, which tapping its cover offers (not the menu): Change Image, and
  * Adjust Image and Remove Image once it has an image of its own.
  */
-export const playlistImageActions = (
+export const playlistCoverActions = (
   hasImage: boolean,
 ): ("changeImage" | "adjustImage" | "removeImage")[] =>
   hasImage ? ["changeImage", "adjustImage", "removeImage"] : ["changeImage"];
@@ -461,7 +461,7 @@ export const itemActions = <A extends LibraryArtistRef = LibraryArtistRef>(
   }
   if (kind === "playlist" && items.length === 1) {
     entries.push({ action: "renamePlaylist" });
-    // Its image is set by tapping its cover (`playlistImageActions`); Share, then the
+    // Its image is set by tapping its cover (`playlistCoverActions`); Share, then the
     // collaboration: one entry that opens the Collaboration screen, or Make Collaborative.
     if (surface === "menu") {
       // Shared as a playlist on another service, from its menu alone (#483): Spotify always can.

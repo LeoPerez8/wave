@@ -1,9 +1,9 @@
 /**
- * Who added each Up Next song (docs/spec.md, Collaborative playlists): only while the queue
+ * Who added each Up Next song (docs/spec.md, Collaborative playlists; Core's `queueEntryAdder`): only while the queue
  * plays a collaborative playlist, for the entries it knows the playlist place of. Songs added
  * with Play Next or Add to Queue carry none and show no one.
  */
-import { entryAdder, type EntryAdder, type QueueContext, type QueueEntry } from "@wave/core";
+import { queueEntryAdder, type EntryAdder, type QueueContext, type QueueEntry } from "@wave/core";
 import { useEffect, useMemo, useState } from "react";
 
 import { useShownCollaborations } from "@/library/collaborativePlaylists";
@@ -43,13 +43,14 @@ export const useQueueAdders = (
   return useMemo(() => {
     if (collaboration === undefined || adders.size === 0) return NONE;
     const byKey = new Map<string, EntryAdder>();
+    const lookup = {
+      membersOf: () => collaboration.members,
+      adderOf: (itemId: number) => adders.get(itemId),
+    };
     for (const entry of entries) {
-      const adder =
-        entry.itemId === undefined
-          ? null
-          : entryAdder(adders.get(entry.itemId), collaboration.members);
+      const adder = queueEntryAdder(context, entry.itemId, lookup);
       if (adder !== null) byKey.set(entry.key, adder);
     }
     return byKey;
-  }, [collaboration, adders, entries]);
+  }, [context, collaboration, adders, entries]);
 };
