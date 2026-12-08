@@ -455,7 +455,9 @@ export {
   COUNTED_PLAY_MS,
   EMPTY_PLAY_TRACKER,
   fadingPlaySoFar,
+  ORBIT_PLAY_CONTEXT,
   isCountedPlay,
+  orbitPlayContext,
   keptPlayingEntry,
   movedToFollowing,
   playEndPending,
@@ -4068,3 +4070,30 @@ export {
   updateRequestHeaders,
 } from "./updatePass.ts";
 export type { UpdatePass } from "./updatePass.ts";
+export {
+  ORBIT_DISLIKED,
+  ORBIT_KEY_MAX,
+  ORBIT_SUMMARY_MAX_BYTES,
+  ORBIT_TASTE_ARTISTS,
+  ORBIT_TASTE_SONGS,
+  ORBIT_TEXT_MAX,
+  orbitSummary,
+  orbitTaste,
+  parseOrbitSummary,
+} from "./orbitSummary.ts";
+export type {
+  OrbitLibrarySong,
+  OrbitScore,
+  OrbitSong,
+  OrbitSongSource,
+  OrbitSummary,
+  OrbitSummaryInput,
+  OrbitTasteScores,
+} from "./orbitSummary.ts";
+export { otherOrbitsShown } from "./otherOrbits.ts";
+export type {
+  OtherOrbitsEditEntry,
+  OtherOrbitsInput,
+  OtherOrbitsShown,
+  ServedOrbit,
+} from "./otherOrbits.ts";
