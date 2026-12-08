@@ -13,12 +13,14 @@ import { View } from "react-native";
 
 import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
+import { SettingsSwitch } from "@/components/SettingsSwitch";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { useLocalisation } from "@/localisation/localisation";
 import { runMissingSongsDownloadAction, useMissingSongsDownload } from "@/ytmusic/YtDownloads";
 
 import { AccountPhoto } from "./AccountPhoto";
+import { setPublicProfile, usePublicProfile } from "./publicProfile";
 import { useWaveAccount, waveAccountAvailable } from "./waveAccount";
 
 type AccountView = Extract<WaveAccountView, { kind: "account" }>;
@@ -100,6 +102,26 @@ function AccountRow({
 }
 
 /**
+ * Public profile (spec #1965): whether other Wave accounts see this one's name,
+ * photo and orbit, and listen through its taste. Setting it answers the one-time card too.
+ */
+function PublicProfileSwitch() {
+  const { strings } = useLocalisation();
+  const on = usePublicProfile();
+  return (
+    <View style={{ marginTop: SECTION_GAP }}>
+      <SettingsSwitch
+        label={strings.settings.publicProfile.label}
+        value={on}
+        onValueChange={setPublicProfile}
+      />
+      <Hairline />
+      <SettingsNote>{strings.settings.publicProfile.line}</SettingsNote>
+    </View>
+  );
+}
+
+/**
  * The account's songs this phone has no file for: how many, or how far their
  * download is, with Download All, Retry Failed and Cancel (Core's
  * `missingSongsDownload`), then the songs nothing matched, which stay missing.
@@ -145,7 +167,7 @@ function MissingSongsDownloadRows() {
 
 /**
  * Settings › Accounts › Wave Account: signing in with Google, signing out and deleting
- * the account, and downloading the songs this phone has no file for.
+ * the account, Public profile, and downloading the songs this phone has no file for.
  */
 export function WaveAccountSettingsSection() {
   const { strings } = useLocalisation();
@@ -165,6 +187,7 @@ export function WaveAccountSettingsSection() {
             onSignOutEverywhere={account.signOutEverywhere}
             onDelete={account.deleteAccount}
           />
+          <PublicProfileSwitch />
           <MissingSongsDownloadRows />
         </>
       ) : view.kind === "signedOut" ? (

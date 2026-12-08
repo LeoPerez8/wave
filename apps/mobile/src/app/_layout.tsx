@@ -55,6 +55,7 @@ import { startServices } from "@/services";
 import { useRecognizeRequests } from "@/recognize/recognizeRequests";
 import { SongShareLayer } from "@/share/SongShareLayer";
 import { useNavigationBarScheme } from "@/settings/appearance";
+import { startPublicProfileNotice } from "@/sync/publicProfileNotice";
 import { settleFirstRun, startFirstRun } from "@/sync/signInInvitation";
 import { startSync } from "@/sync/startSync";
 import { startLogUploads } from "@/log/logUpload";
@@ -274,6 +275,11 @@ export default function RootLayout() {
   // can leave startup work waiting (the activity is recreated in the same runtime).
   useEffect(() => {
     if (granted) startFirstRun();
+  }, [granted]);
+
+  // Once per account, the card saying its profile is now public, after its first sync.
+  useEffect(() => {
+    if (granted) startPublicProfileNotice();
   }, [granted]);
 
   // A whole-Library lyrics and genre run that ended in the background says how it went.

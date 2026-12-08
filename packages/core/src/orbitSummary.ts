@@ -46,6 +46,8 @@ export interface OrbitSong {
 
 /** An In your orbit song as the phone has it: its tags, video, credit and length. */
 export interface OrbitSongSource extends RecordingTags {
+  /** The key it was stored with, when it has one; otherwise its tags make it (`recordingKey`). */
+  readonly recordingKey?: string;
   readonly videoId: string | null;
   readonly credit: string;
   readonly durationMs: number | null;
@@ -169,7 +171,7 @@ const isKey = (key: unknown): key is string =>
 const cut = (text: string): string => text.slice(0, ORBIT_TEXT_MAX);
 
 const orbitSong = (song: OrbitSongSource): OrbitSong => ({
-  recordingKey: recordingKey(song),
+  recordingKey: song.recordingKey ?? recordingKey(song),
   videoId: song.videoId,
   title: cut(song.title),
   credit: cut(song.credit),

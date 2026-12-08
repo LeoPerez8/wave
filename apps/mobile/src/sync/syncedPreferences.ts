@@ -19,6 +19,7 @@ import "@/settings/genius";
 import "@/settings/glass";
 import "@/settings/keepFindVisible";
 import "@/settings/pageGradient";
+import "@/settings/publicProfile";
 import "@/settings/longPressDelay";
 import "@/settings/normalizeVolume";
 import "@/settings/lyricsAndGenre";

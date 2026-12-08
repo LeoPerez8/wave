@@ -259,6 +259,39 @@ export const selectRecordingTracks = (
 };
 
 /**
+ * What the account's public orbit names each of the songs [ids] by (Core's
+ * `PublicOrbitTrack`): its stored recording key, its video and its album's
+ * artist credit, by song id; songs not in the Library are left out.
+ */
+export const selectOrbitTracks = (
+  db: LibraryDatabase,
+  ids: readonly number[],
+): Map<
+  number,
+  {
+    readonly recordingKey: string | null;
+    readonly videoId: string | null;
+    readonly albumArtist: string;
+  }
+> =>
+  new Map(
+    chunks(ids).flatMap((some) =>
+      db
+        .select({
+          id: schema.tracks.id,
+          recordingKey: schema.tracks.recordingKey,
+          videoId: schema.tracks.videoId,
+          albumArtist: schema.albums.albumArtistCredit,
+        })
+        .from(schema.tracks)
+        .innerJoin(schema.albums, eq(schema.albums.id, schema.tracks.albumId))
+        .where(inArray(schema.tracks.id, some))
+        .all()
+        .map(({ id, ...track }) => [id, track] as const),
+    ),
+  );
+
+/**
  * The song with a file on this phone that was downloaded from the YouTube
  * video [videoId] (an opened song link's Library copy), or null.
  */
