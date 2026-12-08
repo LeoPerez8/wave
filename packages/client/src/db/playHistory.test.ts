@@ -15,6 +15,7 @@ import {
   selectFavoriteTrackIds,
   setFavorites,
   updatePlay,
+  type HomeFavoriteRow,
 } from "./playHistory.ts";
 import * as schema from "./schema.ts";
 import { trackPlayTotals } from "./stats.ts";
@@ -29,6 +30,9 @@ import {
   type TestDatabase,
   libraryRow,
 } from "./testDatabase.ts";
+
+const favoriteTitle = (row: HomeFavoriteRow): string =>
+  row.source === "library" ? row.track.title : row.song.title;
 
 const album = { kind: "album", id: "1" } as const;
 
@@ -131,10 +135,10 @@ describe("Favorites", () => {
     star(db, early, 1_000);
     star(db, late, 2_000);
 
-    assert.deepEqual(
-      homeSections(db).favorites.map((row) => row.title),
-      ["Starred late", "Starred early"],
-    );
+    assert.deepEqual(homeSections(db).favorites.map(favoriteTitle), [
+      "Starred late",
+      "Starred early",
+    ]);
   });
 
   test("the Favorites list carries when each song was starred, for sorting by it", () => {
@@ -202,10 +206,7 @@ describe("Favorites", () => {
       [[a, 5_000, selectPhoneId(db), true]],
     );
     assert.deepEqual(selectFavoriteTrackIds(db), [b]);
-    assert.deepEqual(
-      homeSections(db).favorites.map((row) => row.title),
-      ["Bloom"],
-    );
+    assert.deepEqual(homeSections(db).favorites.map(favoriteTitle), ["Bloom"]);
     assert.equal(libraryCounts(db).favorites, 1);
     assert.equal(sectionSongCounts(db).favorites, 1);
   });
