@@ -32,7 +32,6 @@ const stubs: Record<string, string> = {
   `),
   "@/theme/useThemeColor": stubModule('export const useThemeColor = () => "#ffffff";'),
   "@/songs/mixedSongs": stubModule(record("openMixedSongActions")),
-  "./playSearchSong": stubModule(record("playSearchSong")),
   "./GeniusHitActions": stubModule(record("openGeniusHitActions")),
 };
 const expoRequire = createRequire(createRequire(import.meta.url).resolve("expo/package.json"));
@@ -113,17 +112,15 @@ const rowOf = async (element: ReturnType<typeof createElement>) => {
 
 test("while selecting, a lyric row and a Genius row take no tap or long press", async () => {
   pressed.length = 0;
-  const opened: unknown[] = [];
-  const onOpen = () => void opened.push("open");
-  const onGeniusHit = (hit: unknown) => void opened.push(hit);
+  const tapped: unknown[] = [];
+  const onPress = () => void tapped.push("tap");
   for (const element of [
-    createElement(rows.LyricResultRow, { hit: lyric, selecting: true, onOpen }),
+    createElement(rows.LyricResultRow, { hit: lyric, selecting: true, onPress }),
     createElement(rows.GeniusLyricResultRow, {
       hit: genius,
       selecting: true,
       pending: false,
-      onOpen,
-      onGeniusHit,
+      onPress,
     }),
   ]) {
     const { row, renderer } = await rowOf(element);
@@ -134,16 +131,19 @@ test("while selecting, a lyric row and a Genius row take no tap or long press", 
     await act(() => renderer.unmount());
   }
   assert.deepEqual(pressed, []);
-  assert.deepEqual(opened, []);
+  assert.deepEqual(tapped, []);
 });
 
-test("out of selection, a lyric row plays its song and a Genius row opens its hit", async () => {
+// What the tap does is `tapResultRow`'s (resultTap.test.ts); the row runs it and opens its menu.
+test("out of selection, a row runs its tap and its long press opens its menu", async () => {
   pressed.length = 0;
-  const opened: unknown[] = [];
-  const onOpen = () => void opened.push("open");
-  const onGeniusHit = (hit: unknown) => void opened.push(hit);
+  const tapped: unknown[] = [];
   const lyricRow = await rowOf(
-    createElement(rows.LyricResultRow, { hit: lyric, selecting: false, onOpen }),
+    createElement(rows.LyricResultRow, {
+      hit: lyric,
+      selecting: false,
+      onPress: () => void tapped.push("lyric"),
+    }),
   );
   await act(() => {
     lyricRow.row.props.onPress();
@@ -155,8 +155,7 @@ test("out of selection, a lyric row plays its song and a Genius row opens its hi
       hit: genius,
       selecting: false,
       pending: false,
-      onOpen,
-      onGeniusHit,
+      onPress: () => void tapped.push("genius"),
     }),
   );
   await act(() => {
@@ -166,19 +165,17 @@ test("out of selection, a lyric row plays its song and a Genius row opens its hi
   await act(() => geniusRow.renderer.unmount());
   const song = { source: "library", track: lyric.song };
   assert.deepEqual(pressed, [
-    ["playSearchSong", song],
     ["openMixedSongActions", song],
     ["openGeniusHitActions", genius],
   ]);
-  assert.deepEqual(opened, ["open", "open", genius]);
+  assert.deepEqual(tapped, ["lyric", "genius"]);
 });
 
 test("a Genius row being looked up shows it is busy until it resolves", async () => {
   const props = {
     hit: genius,
     selecting: false,
-    onOpen: () => undefined,
-    onGeniusHit: () => undefined,
+    onPress: () => undefined,
   };
   const busy = await rowOf(createElement(rows.GeniusLyricResultRow, { ...props, pending: true }));
   assert.equal(busy.row.props.accessibilityState?.busy, true);

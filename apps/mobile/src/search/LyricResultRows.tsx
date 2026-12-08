@@ -13,7 +13,6 @@ import { useThemeColor } from "@/theme/useThemeColor";
 
 import { openGeniusHitActions } from "./GeniusHitActions";
 import type { LocalLyricsHit } from "./lyricsSearch";
-import { playSearchSong } from "./playSearchSong";
 
 /** Rows stay in place while song results are selected, as Search's other non-song results do. */
 const ignore = (): void => undefined;
@@ -25,13 +24,15 @@ export const LYRIC_ROW_HEIGHT = grid.row + CELL * 2;
 export function LyricResultRow({
   hit,
   selecting,
-  onOpen,
+  onPress,
 }: {
   hit: LocalLyricsHit;
   /** Song results are being selected: this row takes no taps meanwhile. */
   selecting: boolean;
-  onOpen: () => void;
+  /** The row's tap (`tapResultRow`): it plays the song. */
+  onPress: () => void;
 }) {
+  // What its long press opens the menu of; the tap plays the same song (`lyricSong`).
   const song =
     hit.source === "library"
       ? { source: "library" as const, track: hit.song }
@@ -55,14 +56,7 @@ export function LyricResultRow({
       accessibilityLabel={`${title}, ${artist}. ${hit.line}`}
       className="flex-row items-center"
       style={{ height: LYRIC_ROW_HEIGHT, gap: CELL * 1.5 }}
-      onPress={
-        selecting
-          ? ignore
-          : () => {
-              onOpen();
-              void playSearchSong(song);
-            }
-      }
+      onPress={selecting ? ignore : onPress}
       onLongPress={selecting ? ignore : () => openMixedSongActions(song)}
     >
       <Artwork uri={artwork} size={CELL * 5} radius={RADIUS.row} />
@@ -90,16 +84,15 @@ export function GeniusLyricResultRow({
   hit,
   selecting,
   pending,
-  onOpen,
-  onGeniusHit,
+  onPress,
 }: {
   hit: GeniusLyricsHit;
   /** Song results are being selected: this row takes no taps meanwhile. */
   selecting: boolean;
   /** Its song is being looked up after a tap. */
   pending: boolean;
-  onOpen: () => void;
-  onGeniusHit: (hit: GeniusLyricsHit) => void;
+  /** The row's tap (`tapResultRow`): it looks the song up, then plays it. */
+  onPress: () => void;
 }) {
   const { strings } = useLocalisation();
   const tertiary = useThemeColor("tertiary");
@@ -110,14 +103,7 @@ export function GeniusLyricResultRow({
       className="flex-row items-center"
       accessibilityState={{ busy: pending }}
       style={{ height: LYRIC_ROW_HEIGHT, gap: CELL * 1.5 }}
-      onPress={
-        selecting
-          ? ignore
-          : () => {
-              onOpen();
-              onGeniusHit(hit);
-            }
-      }
+      onPress={selecting ? ignore : onPress}
       onLongPress={selecting ? ignore : () => openGeniusHitActions(hit)}
     >
       <Artwork uri={hit.artworkUrl ?? undefined} size={CELL * 5} radius={RADIUS.row} />

@@ -2,7 +2,13 @@ import { useRenderCost } from "@/lib/renderCost";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import { useScreenContent } from "@/lib/screenTiming";
 import IconSearch from "@tabler/icons-react-native/IconSearch";
-import { heldTracks, searchFilterSections, type SearchFilter, type SearchKind } from "@wave/core";
+import {
+  heldTracks,
+  searchFilterSections,
+  searchKeyRow,
+  type SearchFilter,
+  type SearchKind,
+} from "@wave/core";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { ScrollView, View } from "react-native";
@@ -36,6 +42,7 @@ import {
   RESULT_LIMIT,
   resultRows,
   searchFilterCounts,
+  searchKeyKind,
   songParts,
   songResults,
   ytBlockRows,
@@ -45,6 +52,7 @@ import { useLocalLyricsSearch } from "@/search/lyricsSearch";
 import { expansionAfterTyping, NO_EXPANSION, showAllLyricsOf, showAllOf } from "@/search/expansion";
 import { useGeniusLyricsSearch } from "@/search/geniusLyricsSearch";
 import { playSearchSong } from "@/search/playSearchSong";
+import { tapResultRow } from "@/search/resultTap";
 import { geniusHitLookup } from "@/search/GeniusHitActions";
 import { geniusHitOpener } from "@wave/client/geniusHitMenu";
 import { useSearchRequests } from "@/search/queryRequest";
@@ -328,23 +336,7 @@ export default function SearchScreen() {
     setSearchQuery(text);
     setExpansion((current) => expansionAfterTyping(current, text));
   }, []);
-  const submit = useCallback(() => {
-    rememberSearch(query);
-    submitLyrics(query);
-  }, [query, submitLyrics]);
   const remember = useCallback(() => rememberSearch(query), [query]);
-  // The field on the tab bar's row reports here while the screen is mounted.
-  useEffect(
-    () =>
-      takeSearchField({
-        onChange: changeQuery,
-        onSubmit: submit,
-        onLayout: focus.onLayout,
-        onDetach: focus.onDetach,
-        onFocusChange: focus.onFocusChange,
-      }),
-    [changeQuery, submit, focus.onLayout, focus.onDetach, focus.onFocusChange],
-  );
   const pickRecent = useCallback(
     (recent: string) => {
       setSearchQuery(recent);
@@ -371,6 +363,44 @@ export default function SearchScreen() {
         void showToast(currentLocalisation().strings.playbackText.couldntFindThisSong),
       pending: (hit) => setPendingGeniusHit(hit?.id ?? null),
     }),
+  );
+
+  // The search key asks the lyrics and remembers the search; with results shown for the query as
+  // typed, it also runs the tap of the first result row Core picks (#1953), which remembers it.
+  const integrated = ytView?.integrated ?? false;
+  const submit = useCallback(() => {
+    submitLyrics(query);
+    const row = searchKeyRow({
+      typed: query,
+      resultsFor: index === null ? null : deferredQuery,
+      rows,
+      kindOf: searchKeyKind,
+      selecting: selection.selecting,
+    });
+    if (row === null) rememberSearch(query);
+    else tapResultRow(row, { integrated, onOpen: remember, onGeniusHit: openGeniusHit });
+  }, [
+    query,
+    submitLyrics,
+    index,
+    deferredQuery,
+    rows,
+    selection.selecting,
+    integrated,
+    remember,
+    openGeniusHit,
+  ]);
+  // The field on the tab bar's row reports here while the screen is mounted.
+  useEffect(
+    () =>
+      takeSearchField({
+        onChange: changeQuery,
+        onSubmit: submit,
+        onLayout: focus.onLayout,
+        onDetach: focus.onDetach,
+        onFocusChange: focus.onFocusChange,
+      }),
+    [changeQuery, submit, focus.onLayout, focus.onDetach, focus.onFocusChange],
   );
 
   // The release runner's typing response: the results for what was typed, on screen.
@@ -442,7 +472,7 @@ export default function SearchScreen() {
                 onGeniusHit={openGeniusHit}
                 pendingGeniusHit={pendingGeniusHit}
                 onRetryGenius={retryGeniusLyrics}
-                integrated={ytView?.integrated ?? false}
+                integrated={integrated}
                 selection={selection}
               />
             )}

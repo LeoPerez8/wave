@@ -1,0 +1,99 @@
+import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
+import { test } from "node:test";
+
+import { stubModule } from "../perf/reactCompilerBuilds.ts";
+
+// A result row's tap, which both the row and Search's search key run (#1953). What a tap
+// starts (a route, a song playing) is stubbed and recorded.
+const calls = stubModule("export const calls = [];");
+const record = (...names: string[]) =>
+  `import { calls } from ${JSON.stringify(calls)};
+   ${names
+     .map(
+       (name) =>
+         `export const ${name} = (...args) => void calls.push([${JSON.stringify(name)}, ...args]);`,
+     )
+     .join("\n")}`;
+const stubs: Record<string, string> = {
+  "@/library/routes": stubModule(record("openAlbum", "openArtist", "openGenre", "openPlaylist")),
+  "@/ytmusic/routes": stubModule(record("openYtAlbum", "openYtArtist", "openYtPlaylist")),
+  "./playSearchSong": stubModule(record("playSearchSong")),
+};
+const hooks = registerHooks({
+  resolve(specifier, context, nextResolve) {
+    const stub = stubs[specifier];
+    return stub === undefined ? nextResolve(specifier, context) : { url: stub, shortCircuit: true };
+  },
+});
+let tap: typeof import("./resultTap.ts");
+let started: unknown[][];
+try {
+  tap = await import("./resultTap.ts");
+  ({ calls: started } = (await import(calls)) as { calls: unknown[][] });
+} finally {
+  hooks.deregister();
+}
+
+type Row = Parameters<typeof tap.tapResultRow>[0];
+
+/** Taps [row] and returns what it started, "open" for the search being remembered. */
+const tapped = (row: Row, integrated = false): unknown[][] => {
+  started.length = 0;
+  tap.tapResultRow(row, {
+    integrated,
+    onOpen: () => void started.push(["open"]),
+    onGeniusHit: (hit) => void started.push(["geniusHit", hit]),
+  });
+  return [...started];
+};
+
+const song = { id: 5, title: "Teardrop", artist: "Massive Attack", album: "Mezzanine" };
+const album = { id: 7, title: "Mezzanine", albumArtist: "Massive Attack" };
+
+test("a Library song plays as a tap in Search plays it", () => {
+  const row = {
+    type: "hit",
+    key: "song:5",
+    hit: { kind: "song", name: song.title, also: [], song },
+    top: true,
+    artistSongs: null,
+  } as unknown as Row;
+  assert.deepEqual(tapped(row), [["open"], ["playSearchSong", { source: "library", track: song }]]);
+});
+
+test("a Library album opens, integrated while Search shows YouTube Music", () => {
+  const row = {
+    type: "hit",
+    key: "album:7",
+    hit: { kind: "album", name: album.title, also: [], album },
+    top: true,
+    artistSongs: null,
+  } as unknown as Row;
+  assert.deepEqual(tapped(row, true), [["open"], ["openAlbum", 7, album, { integrated: true }]]);
+});
+
+test("a YT Music artist opens its YouTube Music page", () => {
+  const artist = { name: "Massive Attack", browseId: "UC-ma", artworkUrl: "https://a/ma.jpg" };
+  const row = { type: "ytArtist", key: "yt-artist:UC-ma", artist, top: true } as unknown as Row;
+  assert.deepEqual(tapped(row), [
+    ["open"],
+    ["openYtArtist", "UC-ma", "Massive Attack", "https://a/ma.jpg"],
+  ]);
+});
+
+test("a lyric plays its song; a Genius lyric goes to the Genius lookup", () => {
+  const lyric = { type: "lyric", key: "lyrics:5", hit: { source: "library", song } };
+  assert.deepEqual(tapped(lyric as unknown as Row), [
+    ["open"],
+    ["playSearchSong", { source: "library", track: song }],
+  ]);
+  const hit = { id: 8, title: "Teardrop" };
+  const genius = { type: "geniusLyric", key: "genius-lyrics:8", hit };
+  assert.deepEqual(tapped(genius as unknown as Row), [["open"], ["geniusHit", hit]]);
+});
+
+test("a section head or a quiet line does nothing", () => {
+  assert.deepEqual(tapped({ type: "heading", key: "heading:top", label: "Top" }), []);
+  assert.deepEqual(tapped({ type: "note", key: "note", text: "Offline" }), []);
+});
