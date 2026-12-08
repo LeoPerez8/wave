@@ -53,7 +53,8 @@ with the `implement-spec` skill (`.claude/skills/implement-spec/SKILL.md`).
   merged with the newest `origin/main` before it lands; the pre-commit hook (`.githooks`) checks
   only the staged files' formatting.
 - Every process an agent starts is hidden and silent.
-- Plan and engineer with the `mattpocock-skills` flow (grill, spec, tickets, TDD); critique UI
+- Plan and engineer with Matt Pocock's skills (grill, spec, tickets, TDD), vendored in
+  `.claude/skills` (`pnpm mattpocock:update` refreshes them); critique UI
   against the spec's Apple Music direction with `/impeccable` (`.claude/skills/impeccable`, in the
   repo for every account; `pnpm impeccable:update` refreshes it, without its edit hooks).
 - Never hand-edit `pnpm-lock.yaml`: change `package.json` and push, and CI commits the lockfile

@@ -79,23 +79,19 @@ the project's lint rules and native import exceptions.
 
 ## Agent skills
 
-Two skill packs are installed as Claude Code plugins (managed, not vendored — they update
-when upstream ships). `.claude/settings.json` registers both marketplaces and enables the
-plugins, so Claude Code offers to install them when you trust this folder.
+Two skill packs live in `.claude/skills/`, vendored so every account gets the same copy.
 
-| Plugin              | Source                                                          | Use it for                                                                                                |
-| ------------------- | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `mattpocock-skills` | [mattpocock/skills](https://github.com/mattpocock/skills) (MIT) | Engineering flow: `/grill-me`, `/to-spec`, `/to-tickets`, `/tdd`, `/code-review`, `/diagnosing-bugs` …    |
-| `impeccable`        | [pbakaus/impeccable](https://github.com/pbakaus/impeccable)     | Design quality: `/impeccable critique`, `/impeccable audit`, `/impeccable polish` and anti-pattern checks |
+| Pack          | Source                                                          | Use it for                                                                                                  | Refresh                  |
+| ------------- | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------ |
+| Matt Pocock's | [mattpocock/skills](https://github.com/mattpocock/skills) (MIT) | Engineering flow: `/grill-me`, `/to-spec`, `/to-tickets`, `/tdd`, `/matt-code-review`, `/diagnosing-bugs` … | `pnpm mattpocock:update` |
+| `impeccable`  | [pbakaus/impeccable](https://github.com/pbakaus/impeccable)     | Design quality: `/impeccable critique`, `/impeccable audit`, `/impeccable polish` and anti-pattern checks   | `pnpm impeccable:update` |
 
-Manual install, if needed:
-
-```bash
-claude plugin marketplace add mattpocock/skills
-claude plugin install mattpocock-skills@mattpocock
-claude plugin marketplace add pbakaus/impeccable
-claude plugin install impeccable@impeccable
-```
+`pnpm mattpocock:update` copies the skills upstream's plugin ships, without
+`disable-model-invocation`, so agents reach for them on their own. Upstream's `code-review`
+becomes `matt-code-review`, leaving Claude Code's own `/code-review` in place, and the repo keeps
+its own `implement-spec`. `.claude/skills/mattpocock.json` records the upstream commit. A
+personal skill with the same name (`~/.claude/skills/<name>`) wins over the repo's, so don't keep
+personal copies of these.
 
 Issues live on GitHub; ready tickets carry the `ready-for-agent` label; docs live in `docs/`.
 
