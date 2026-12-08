@@ -72,6 +72,9 @@ const ROW_FIELDS: { readonly [Field in keyof SongRow]-?: Check } = {
   genre: orNull(isString),
   hasLyrics: (value) => typeof value === "boolean",
   explicit: (value) => value === "explicit" || value === "clean" || value === "unknown",
+  // Rows saved before it have none: they read as songs with an album.
+  albumless: (value) =>
+    value === undefined || value === null || value === "song" || value === "video",
 };
 const ROW_CHECKS = Object.entries(ROW_FIELDS);
 

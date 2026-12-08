@@ -80,6 +80,8 @@ export interface LibraryLookupSong {
   readonly explicit: ExplicitFlag;
   /** Its cover's thumbnail; null without a cover, which Fix Song fills in from Deezer. */
   readonly thumbPath: string | null;
+  /** Core's `IndexedTags.albumless`: a music video downloaded as a song is `video` (#1952). */
+  readonly albumless?: "song" | "video" | null;
 }
 
 /** One row of the Songs list. */
@@ -122,6 +124,8 @@ export interface SongRow {
   readonly hasLyrics: boolean;
   /** Whether it's explicit, as its file's advisory tag says: rows show the E badge for it. */
   readonly explicit: ExplicitFlag;
+  /** Core's `IndexedTags.albumless`: a music video downloaded as a song is `video` (#1952). */
+  readonly albumless?: "song" | "video" | null;
 }
 
 /** A song that can play: one with a file (the queue's, Android Auto's). */

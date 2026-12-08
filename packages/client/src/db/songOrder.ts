@@ -21,7 +21,7 @@ import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 import { chunks } from "./chunks.ts";
 import type { LibraryDatabase } from "./database.ts";
 import * as schema from "./schema.ts";
-import { trackGenre, trackQuery, type TrackRow } from "./tracks.ts";
+import { trackAlbumless, trackGenre, trackQuery, type TrackRow } from "./tracks.ts";
 
 /** The Songs list in one sort: every Track's place, its A–Z spine and its missing songs. */
 export interface SongOrder {
@@ -135,6 +135,8 @@ export interface SongSummaryColumns extends Omit<SongSummary, "hasFile" | "fixab
   readonly genre: string | null;
   readonly trackNumber: number | null;
   readonly year: number | null;
+  /** Core's `IndexedTags.albumless` (`albumlessSql`). */
+  readonly albumless: "song" | "video" | null;
 }
 
 /** A row's summary from its columns (a genre's first page reads them too, #601). */
@@ -144,6 +146,7 @@ export const toSongSummary = ({
   genre,
   trackNumber,
   year,
+  albumless,
   ...row
 }: SongSummaryColumns): SongSummary => ({
   ...row,
@@ -156,6 +159,7 @@ export const toSongSummary = ({
     year,
     explicit: row.explicit,
     thumbPath: row.thumbPath,
+    albumless,
   }),
 });
 
@@ -181,6 +185,7 @@ export const selectSongSummaries = (
         genre: trackGenre,
         trackNumber: tracks.trackNumber,
         year: tracks.year,
+        albumless: trackAlbumless,
       })
       .from(tracks)
       .leftJoin(artwork, eq(tracks.artworkHash, artwork.hash))

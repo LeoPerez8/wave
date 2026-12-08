@@ -1621,6 +1621,10 @@ CREATE TABLE private_copy_notices (
   playlist_id integer PRIMARY KEY NOT NULL REFERENCES playlists(id) ON DELETE CASCADE
 );`;
 
+// A music video downloaded as a song whose album Deezer answered it doesn't have (#1952):
+// Fix Song asks no more. Null: not asked yet, or the lookup failed.
+const m0076 = `ALTER TABLE \`tracks\` ADD \`video_album_lookup\` text;`;
+
 export default {
   journal: {
     entries: [
@@ -1735,6 +1739,7 @@ export default {
       { idx: 73, when: 1_798_113_600_000, tag: "0073_playlist_match_titles", breakpoints: true },
       { idx: 74, when: 1_798_200_000_000, tag: "0074_look_changes", breakpoints: true },
       { idx: 75, when: 1_798_286_400_000, tag: "0075_favorites_without_file", breakpoints: true },
+      { idx: 76, when: 1_798_372_800_000, tag: "0076_video_album_lookup", breakpoints: true },
     ],
   },
   migrations: {
@@ -1814,5 +1819,6 @@ export default {
     m0073,
     m0074,
     m0075,
+    m0076,
   },
 };

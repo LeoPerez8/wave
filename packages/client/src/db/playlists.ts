@@ -106,8 +106,11 @@ const playlistTracks = (
   removed = false,
 ) => {
   const { playlistItems, tracks, artists, albums, artwork } = schema;
+  // Without `albumless`: the upgrades a playlist's entries go through read them before the
+  // column it comes from exists.
+  const { albumless: _albumless, ...columns } = songColumns;
   return db
-    .select({ ...songColumns, itemId: playlistItems.id })
+    .select({ ...columns, itemId: playlistItems.id })
     .from(playlistItems)
     .innerJoin(tracks, inScope(eq(playlistItems.trackId, tracks.id), scope))
     .innerJoin(artists, eq(tracks.artistId, artists.id))

@@ -19,7 +19,10 @@ import {
   lrclibSearchUrl,
   pickFoundLyrics,
   pickDeezerTrack,
+  pickDeezerVideoAlbum,
   settledTags,
+  videoAlbumNotFound,
+  videoAlbumsLine,
   songLookup,
   songTagOutcome,
   songsToFix,
@@ -642,6 +645,7 @@ describe("settledTags", () => {
     assert.deepEqual(settledTags({ ok: true, value: lyrics }, { ok: true, value: deezer }), {
       lyrics,
       ...deezer,
+      deezerAnswered: true,
     });
   });
 
@@ -649,15 +653,20 @@ describe("settledTags", () => {
     assert.deepEqual(settledTags({ ok: true, value: lyrics }, failedLookup), {
       ...nothingFound,
       lyrics,
+      deezerAnswered: false,
     });
     assert.deepEqual(settledTags(failedLookup, { ok: true, value: deezer }), {
       lyrics: null,
       ...deezer,
+      deezerAnswered: true,
     });
   });
 
   test("one service answering is not a failed lookup, even with nothing found", () => {
-    assert.deepEqual(settledTags(failedLookup, { ok: true, value: null }), nothingFound);
+    assert.deepEqual(settledTags(failedLookup, { ok: true, value: null }), {
+      ...nothingFound,
+      deezerAnswered: true,
+    });
   });
 
   test("is a failed lookup (null) only when neither service could be reached", () => {
@@ -665,8 +674,16 @@ describe("settledTags", () => {
   });
 
   test("a service that wasn't asked (null) found nothing, and didn't answer either", () => {
-    assert.deepEqual(settledTags(null, { ok: true, value: deezer }), { lyrics: null, ...deezer });
-    assert.deepEqual(settledTags({ ok: true, value: lyrics }, null), { ...nothingFound, lyrics });
+    assert.deepEqual(settledTags(null, { ok: true, value: deezer }), {
+      lyrics: null,
+      ...deezer,
+      deezerAnswered: true,
+    });
+    assert.deepEqual(settledTags({ ok: true, value: lyrics }, null), {
+      ...nothingFound,
+      lyrics,
+      deezerAnswered: false,
+    });
     assert.equal(settledTags(null, failedLookup), null);
     assert.equal(settledTags(failedLookup, null), null);
   });
@@ -1194,5 +1211,160 @@ describe("tagLookupsToast", () => {
       tagLookupsToast([], { left: 5, stopped: "cancelled" }),
       "Nothing fixed · 5 not looked up",
     );
+  });
+});
+
+describe("a music video downloaded as a song (#1952)", () => {
+  // A tester's "Jumpsuit": the official video's audio (4:58, its intro included), no album, the
+  // video's thumbnail as its cover, and no year or track number.
+  const video = {
+    title: "Jumpsuit",
+    artist: "twenty one pilots",
+    album: null,
+    durationMs: 298_609,
+  };
+  const onDeezer = (overrides: Partial<GenreCandidate> = {}): GenreCandidate => ({
+    trackId: 1,
+    title: "Jumpsuit",
+    artist: "Twenty One Pilots",
+    album: "Trench",
+    albumId: 10,
+    durationMs: 238_000,
+    explicit: "clean",
+    coverUrl: "https://cdn/trench.jpg",
+    ...overrides,
+  });
+  const has = {
+    hasLyrics: true,
+    genre: "Alternativo",
+    trackNumber: null,
+    year: null,
+    explicit: "clean",
+    thumbPath: "/artwork/video.thumb.jpg",
+    path: "/Music/Wave/Jumpsuit.m4a",
+    albumless: "video",
+  } as const;
+
+  test("its album on Deezer is the album track it is the video of", () => {
+    const single = onDeezer({ trackId: 2, album: "Jumpsuit", albumId: 20 });
+    assert.deepEqual(pickDeezerVideoAlbum(video, [single, onDeezer()]), {
+      trackId: 1,
+      albumId: 10,
+      album: "Trench",
+      onSongsAlbum: true,
+      explicit: "clean",
+      coverUrl: "https://cdn/trench.jpg",
+    });
+    // Only a single named after it: that's the album.
+    assert.equal(pickDeezerVideoAlbum(video, [single])?.album, "Jumpsuit");
+  });
+
+  test("never a live take, another song, or a recording too far from the video's length", () => {
+    const live = onDeezer({ title: "Jumpsuit (Live)", album: "Trench (Live)" });
+    assert.equal(pickDeezerVideoAlbum(video, [live]), null);
+    assert.equal(pickDeezerVideoAlbum(video, [onDeezer({ title: "Levitate" })]), null);
+    assert.equal(pickDeezerVideoAlbum(video, [onDeezer({ durationMs: 200_000 })]), null);
+    assert.equal(pickDeezerVideoAlbum(video, [onDeezer({ durationMs: 310_000 })]), null);
+    assert.equal(pickDeezerVideoAlbum(video, [onDeezer({ artist: "Someone Else" })]), null);
+  });
+
+  test("its music video note is set aside", () => {
+    const titled = { ...video, title: "Jumpsuit (Official Video)" };
+    assert.equal(pickDeezerVideoAlbum(titled, [onDeezer()])?.album, "Trench");
+  });
+
+  test("Deezer's album gives it its album, year, place and cover", () => {
+    const match = pickDeezerVideoAlbum(video, [onDeezer()]);
+    assert.ok(match !== null);
+    assert.deepEqual(deezerFollowUps(has, match), { album: true, tracklist: true });
+    const found = deezerTags(match, { genre: "Alternative", year: 2018 }, [
+      { trackId: 1, trackNumber: 1, discNumber: 1 },
+    ]);
+    assert.deepEqual(found, {
+      genre: "Alternative",
+      trackNumber: 1,
+      discNumber: null,
+      year: 2018,
+      explicit: "clean",
+      coverUrl: "https://cdn/trench.jpg",
+      album: "Trench",
+    });
+    // The thumbnail is the video's, never the owner's: Deezer's cover replaces it.
+    assert.deepEqual(missingTags({ ...found, lyrics: null }, has), {
+      lyrics: null,
+      genre: null,
+      trackNumber: 1,
+      discNumber: null,
+      year: 2018,
+      explicit: "unknown",
+      coverUrl: "https://cdn/trench.jpg",
+      album: "Trench",
+      replaceCover: true,
+    });
+  });
+
+  test("Fix Song shows while Deezer may still find its album, and asks Deezer", () => {
+    assert.equal(canFixSong(has), true);
+    assert.deepEqual(fixLookups(has), { lyrics: false, deezer: true });
+    // Deezer answered nothing: running it again would find the same nothing.
+    assert.equal(canFixSong({ ...has, albumless: "song" }), false);
+    // Any song without an album lacks a year and a track number it can't be given.
+    const plain = { ...has, albumless: "song", thumbPath: null } as const;
+    assert.equal(canFixSong(plain), true);
+    assert.deepEqual(fixLookups({ ...plain, thumbPath: "/a.jpg" }), {
+      lyrics: false,
+      deezer: false,
+    });
+  });
+
+  test("Deezer answering without its album is not found; a failed lookup isn't", () => {
+    const answered = settledTags(null, { ok: true, value: null });
+    assert.ok(answered !== null);
+    assert.equal(videoAlbumNotFound(has, answered), true);
+    const found = settledTags(null, {
+      ok: true,
+      value: { ...deezerTags(pickDeezerVideoAlbum(video, [onDeezer()])!, null, null) },
+    });
+    assert.equal(videoAlbumNotFound(has, found!), false);
+    const failed = settledTags({ ok: true, value: null }, { ok: false });
+    assert.equal(videoAlbumNotFound(has, failed!), false);
+    assert.equal(videoAlbumNotFound({ ...has, albumless: null }, answered), false);
+  });
+
+  test("the quiet run's log line counts how each went", () => {
+    const written: TagWriteReport = {
+      lyrics: "none",
+      genre: "none",
+      trackNumber: "tags",
+      year: "tags",
+      explicit: "none",
+      cover: "tags",
+      album: "tags",
+    };
+    assert.equal(
+      videoAlbumsLine(
+        [{ kind: "updated", written }, { kind: "notFound" }, { kind: "failed", reason: "lookup" }],
+        "done",
+      ),
+      "Music videos without an album, looked up on Deezer: 3 asked, 1 fixed, 1 not found, 1 failed",
+    );
+    assert.match(videoAlbumsLine([], "unreachable"), /stopped, Deezer couldn't be reached$/);
+    assert.match(
+      describeTagLookups([{ title: "Jumpsuit", outcome: { kind: "updated", written } }]).message,
+      /album/,
+    );
+  });
+
+  test("writing its album is an update", () => {
+    const report: TagWriteReport = {
+      lyrics: "none",
+      genre: "none",
+      trackNumber: "none",
+      year: "none",
+      explicit: "none",
+      album: "tags",
+    };
+    const found = { ...settledTags(null, { ok: true, value: null })!, album: "Trench" };
+    assert.deepEqual(songTagOutcome(found, report), { kind: "updated", written: report });
   });
 });

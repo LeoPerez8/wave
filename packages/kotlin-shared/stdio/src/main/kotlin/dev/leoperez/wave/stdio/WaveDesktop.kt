@@ -167,6 +167,8 @@ class WaveDesktop(
           AlbumPlace(params.int("trackNumber"), params.int("discNumber"), params.int("year")),
           params.int("advisory")?.takeIf { it == 0 || it == 1 },
           cover = cover,
+          album = params.text("album"),
+          replaceCover = params.flag("replaceCover") == true,
         ).toMap(),
       )
     } catch (e: TagWriteStepException) {

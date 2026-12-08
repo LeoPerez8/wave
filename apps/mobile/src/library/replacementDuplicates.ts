@@ -23,6 +23,7 @@ import { WaveSoulseek } from "@/native/waveSoulseek";
 import { finishFileDeletions } from "./fileDeletions";
 import { libraryEdited, onFilesAdded } from "./LibraryScan";
 import { LibraryStore } from "./LibraryStore";
+import { fixVideoAlbums } from "./videoAlbums";
 
 import { appRuntime } from "./runtime";
 
@@ -62,6 +63,14 @@ const checkReplacementDuplicates = (when: DuplicateCheckWhen) =>
     yield* writeLines(when, outcomes, "replacement");
     yield* writeLines(when, downloads, "download");
     yield* writeLines(when, albumVersions, "albumVersion");
+    // The music videos left without their album get it from Deezer, quietly (#1952).
+    yield* fixVideoAlbums.pipe(
+      Effect.catch((error) =>
+        Effect.sync(() =>
+          appLog("warn", "WaveLookup", `Couldn't look up music videos' albums: ${String(error)}`),
+        ),
+      ),
+    );
   });
 
 /** One block of the check's log: its summary, then a line per song it changed or left. */

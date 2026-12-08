@@ -26,6 +26,7 @@ export const fixSongsEn = {
     year: "year",
     explicit: "explicit flag",
     cover: "cover",
+    album: "album",
   },
   lookupFailed: (title: string) => `Couldn't look up “${title}”`,
   lookupFailedMessage: "LRCLIB or Deezer couldn't be reached. The file wasn't changed.",
