@@ -129,6 +129,7 @@ export const createDesktopSync = (deps: DesktopSyncDeps): DesktopSync => {
         // pushes nothing of them (docs/spec-desktop.md, Wave account and sync).
         collaboration: collaborationService(account),
         pushCollaborative: false,
+        receivedInvites: false,
       });
       if (changedAnything(pulled)) revision++;
       if (pulled.preferences.length > 0)

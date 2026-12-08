@@ -1,11 +1,13 @@
 /**
  * An invite's preview (docs/spec.md, Collaborative playlists): the playlist's page as it is, its
  * members and who added each song, only to look at: nothing plays, opens a menu or swipes. A
- * glass bar in the mini player's place says who invited, with Decline and Accept.
+ * glass bar in the mini player's place says who invited, with Decline and Accept. Accept joins,
+ * syncs and puts the playlist's page in the preview's place; Decline goes back. An invite that
+ * left meanwhile (cancelled, or answered on another device) says so in the bar and closes.
  */
 import { inviteSender, largeCoverRadius, listDuration } from "@wave/core";
 import { router } from "expo-router";
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -20,23 +22,57 @@ import { Glass } from "@/glass/Glass";
 import { CollaborativeMembers } from "@/library/collaborativePlaylists";
 import { DetailFrame } from "@/library/DetailFrame";
 import { PlaylistItems } from "@/library/PlaylistItems";
+import { replaceWithPlaylist } from "@/library/routes";
 import { useLocalisation } from "@/localisation/localisation";
 
-import { answerInvite, type InvitePreview } from "./invites";
+import { sendInviteAnswer, whenInviteJoined, type InviteAnswer } from "./answerInvite";
+import type { InvitePreview } from "./invites";
 
 const NO_SONGS = <View />;
 
+/** How long a vanished invite's bar says so before the preview closes. */
+const GONE_CLOSES_AFTER_MS = 2_000;
+
 export function InvitePreviewScreen({ invite }: { invite: InvitePreview | undefined }) {
   const { strings } = useLocalisation();
+  // The invite as last shown: it stays while Accept waits for the playlist, or while the bar
+  // says it's gone.
+  const [held, setHeld] = useState(invite);
+  if (invite !== undefined && invite !== held) setHeld(invite);
+  const [answering, setAnswering] = useState<InviteAnswer | null>(null);
+  const vanished = invite === undefined && held !== undefined && answering === null;
+  // What runs once the answer is in looks no further once the preview has closed.
+  const open = useRef(true);
+  const stopWaiting = useRef<(() => void) | null>(null);
   // The bar floats where the mini player would: the last songs scroll clear of it.
   useEffect(() => {
     previewBarUp.set(true);
-    return () => previewBarUp.set(false);
+    return () => {
+      previewBarUp.set(false);
+      open.current = false;
+      stopWaiting.current?.();
+    };
   }, []);
+  useEffect(() => {
+    if (!vanished) return;
+    const timer = setTimeout(() => router.back(), GONE_CLOSES_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [vanished]);
+  const answer = (choice: InviteAnswer) => {
+    if (held === undefined || answering !== null) return;
+    const id = held.id;
+    setAnswering(choice);
+    void sendInviteAnswer(choice, id, { quietWhenGone: true }).then((done) => {
+      if (!open.current) return;
+      if (!done) return setAnswering(null);
+      if (choice === "decline") return router.back();
+      stopWaiting.current = whenInviteJoined(id, replaceWithPlaylist, () => router.back());
+    });
+  };
   return (
     <View className="flex-1 bg-background">
       <DetailFrame
-        detail={invite ?? null}
+        detail={held ?? null}
         noun="playlist"
         compactTitle={(shown) => shown.playlistName}
         cover={(shown) => shown.artworkPaths[0] ?? null}
@@ -55,7 +91,9 @@ export function InvitePreviewScreen({ invite }: { invite: InvitePreview | undefi
           />
         )}
       </DetailFrame>
-      {invite !== undefined && <InviteBar invite={invite} />}
+      {held !== undefined && (
+        <InviteBar invite={held} gone={vanished} answering={answering} onAnswer={answer} />
+      )}
     </View>
   );
 }
@@ -86,16 +124,26 @@ function PreviewHead({ invite }: { invite: InvitePreview }) {
   );
 }
 
-/** Who invited, then Decline and Accept, on the mini player's glass. */
-function InviteBar({ invite }: { invite: InvitePreview }) {
+/**
+ * Who invited, then Decline and Accept, on the mini player's glass; [gone], that the invite is no
+ * longer valid. The buttons wait while an answer is on its way.
+ */
+function InviteBar({
+  invite,
+  gone,
+  answering,
+  onAnswer,
+}: {
+  invite: InvitePreview;
+  gone: boolean;
+  answering: InviteAnswer | null;
+  onAnswer: (choice: InviteAnswer) => void;
+}) {
   const { strings, language } = useLocalisation();
   const t = strings.collaboration;
   const insets = useSafeAreaInsets();
   const from = inviteSender(invite, language);
-  const answer = () => {
-    answerInvite(invite.id);
-    router.back();
-  };
+  const busy = answering !== null;
   return (
     <View
       pointerEvents="box-none"
@@ -112,11 +160,31 @@ function InviteBar({ invite }: { invite: InvitePreview }) {
         className="flex-1 flex-row items-center"
         style={{ paddingLeft: CELL * 2.5, paddingRight: CELL / 2 }}
       >
-        <Text variant="body" weight={500} numberOfLines={1} className="flex-1">
-          {t.invitedYou(from)}
+        <Text
+          variant="body"
+          weight={500}
+          numberOfLines={1}
+          className="flex-1"
+          accessibilityLiveRegion={gone ? "polite" : "none"}
+        >
+          {gone ? t.gone : t.invitedYou(from)}
         </Text>
-        <TextButton label={t.decline} onPress={answer} style={{ paddingHorizontal: CELL * 1.5 }} />
-        <TextButton label={t.accept} onPress={answer} style={{ paddingHorizontal: CELL * 1.5 }} />
+        {!gone && (
+          <>
+            <TextButton
+              label={t.decline}
+              onPress={() => onAnswer("decline")}
+              disabled={busy}
+              style={{ paddingHorizontal: CELL * 1.5 }}
+            />
+            <TextButton
+              label={t.accept}
+              onPress={() => onAnswer("accept")}
+              disabled={busy}
+              style={{ paddingHorizontal: CELL * 1.5 }}
+            />
+          </>
+        )}
       </View>
     </View>
   );

@@ -1,10 +1,11 @@
 /**
  * Library › Playlists' invites (docs/spec.md, Collaborative playlists): "Invites · 1" above the
  * playlists, a row per invite with its mosaic, its name and who sent it, and Decline and Accept
- * in the order a dialog's buttons go. A tap on the row opens the preview.
+ * in the order a dialog's buttons go. A tap on the row opens the preview. Each sync cycle
+ * replaces the invites; an answered one leaves at once.
  */
 import { RADIUS, receivedInviteLine } from "@wave/core";
-import { Fragment } from "react";
+import { Fragment, useState } from "react";
 import { View } from "react-native";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
@@ -16,7 +17,8 @@ import { TextButton } from "@/components/TextButton";
 import { useLocalisation } from "@/localisation/localisation";
 import { Press } from "@/motion/Press";
 
-import { answerInvite, useReceivedInvites, type InvitePreview } from "./invites";
+import { sendInviteAnswer, type InviteAnswer } from "./answerInvite";
+import { useReceivedInvites, type InvitePreview } from "./invites";
 import { openInvitePreview } from "./routes";
 
 /** The playlist row's 40dp mosaic. */
@@ -45,6 +47,12 @@ function InviteRow({ invite }: { invite: InvitePreview }) {
   const { strings, language } = useLocalisation();
   const t = strings.collaboration;
   const line = receivedInviteLine(invite, language);
+  // One answer at a time: the buttons wait while it is on its way.
+  const [sending, setSending] = useState(false);
+  const answer = (choice: InviteAnswer) => {
+    setSending(true);
+    void sendInviteAnswer(choice, invite.id).finally(() => setSending(false));
+  };
   return (
     <View style={{ paddingTop: CELL }}>
       <Press
@@ -70,12 +78,14 @@ function InviteRow({ invite }: { invite: InvitePreview }) {
       <View className="flex-row justify-end" style={{ marginRight: -CELL * 1.5 }}>
         <TextButton
           label={t.decline}
-          onPress={() => answerInvite(invite.id)}
+          onPress={() => answer("decline")}
+          disabled={sending}
           style={{ paddingHorizontal: CELL * 1.5 }}
         />
         <TextButton
           label={t.accept}
-          onPress={() => answerInvite(invite.id)}
+          onPress={() => answer("accept")}
+          disabled={sending}
           style={{ paddingHorizontal: CELL * 1.5 }}
         />
       </View>

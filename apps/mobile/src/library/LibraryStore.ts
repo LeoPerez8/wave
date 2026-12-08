@@ -296,6 +296,11 @@ import {
 } from "@wave/client/db/collaborations";
 
 import { selectAlbumDetail, selectAlbums } from "@wave/client/db/albums";
+import {
+  forgetReceivedInvite,
+  selectReceivedInvites,
+  type InvitePreview,
+} from "@wave/client/db/receivedInvites";
 import { importedPlays, saveImportedPlays, selectImportTracks } from "@wave/client/db/blackPlayer";
 import {
   selectArtistCovers,
@@ -1580,6 +1585,10 @@ export class LibraryStore extends Context.Service<
      * while no pull has brought it.
      */
     readonly joinedPlaylistId: (syncId: string) => Effect.Effect<number | null, LibraryStoreError>;
+    /** The invites the account received, newest first, each with its playlist's preview. */
+    readonly receivedInvites: Effect.Effect<readonly InvitePreview[], LibraryStoreError>;
+    /** The invite to the playlist [syncId] was answered: it leaves at once. */
+    readonly forgetReceivedInvite: (syncId: string) => Effect.Effect<void, LibraryStoreError>;
     /**
      * What the Lyrics view saved for a non-D song's video (Core's
      * `SavedLyrics`): lyrics it found online, or a miss; null for nothing.
@@ -2960,6 +2969,13 @@ const make = Effect.gen(function* () {
         "read a joined playlist",
         (db) => selectCollaborations(db).find((held) => held.syncId === syncId)?.playlistId ?? null,
       ),
+
+    receivedInvites: attempt("read the received invites", (db) => selectReceivedInvites(db)),
+
+    forgetReceivedInvite: (syncId) =>
+      writeAttempt("forget a received invite", () => {
+        forgetReceivedInvite(db, syncId);
+      }),
 
     savedLyrics: (videoId) => attempt("read saved lyrics", (db) => selectSavedLyrics(db, videoId)),
 

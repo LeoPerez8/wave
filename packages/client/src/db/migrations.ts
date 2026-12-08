@@ -1625,6 +1625,14 @@ CREATE TABLE private_copy_notices (
 // Fix Song asks no more. Null: not asked yet, or the lookup failed.
 const m0076 = `ALTER TABLE \`tracks\` ADD \`video_album_lookup\` text;`;
 
+// The account's invites to collaborative playlists, as its last sync pulled them (#1977).
+const m0077 = `
+CREATE TABLE received_invites (
+  playlist_sync_id text PRIMARY KEY NOT NULL,
+  invite text NOT NULL,
+  created_at integer NOT NULL
+);`;
+
 export default {
   journal: {
     entries: [
@@ -1740,6 +1748,7 @@ export default {
       { idx: 74, when: 1_798_200_000_000, tag: "0074_look_changes", breakpoints: true },
       { idx: 75, when: 1_798_286_400_000, tag: "0075_favorites_without_file", breakpoints: true },
       { idx: 76, when: 1_798_372_800_000, tag: "0076_video_album_lookup", breakpoints: true },
+      { idx: 77, when: 1_798_459_200_000, tag: "0077_received_invites", breakpoints: true },
     ],
   },
   migrations: {
@@ -1820,5 +1829,6 @@ export default {
     m0074,
     m0075,
     m0076,
+    m0077,
   },
 };

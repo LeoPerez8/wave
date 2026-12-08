@@ -37,8 +37,12 @@ export interface TestCollaborationWorld {
   readonly account: (id: string) => TestAccount;
   /** [owner] makes its playlist [playlistId] collaborative. */
   readonly make: (owner: string, playlistId: string) => void;
-  /** [accountId] joins [playlistId] (as an invite link would let it). */
+  /** [accountId] joins [playlistId] (as accepting an invite lets it). */
   readonly join: (accountId: string, playlistId: string) => void;
+  /** [from], a member, invites [to] to [playlistId]; [to] answers through its own requests. */
+  readonly invite: (playlistId: string, from: string, to: string) => void;
+  /** [from]'s invite of [to] to [playlistId] is cancelled. */
+  readonly cancelInvite: (playlistId: string, to: string) => void;
   /** The owner removes [accountId]. */
   readonly remove: (playlistId: string, accountId: string) => void;
   /** The owner ends the collaboration. */
@@ -61,6 +65,8 @@ export const testCollaborationWorld = (
   const collaborations = new Map<string, CollaborationRecord>();
   /** `account:playlist` → why it ended. */
   const ends = new Map<string, { reason: "left" | "ended"; endedAt: number }>();
+  /** Pending invites, newest last, as the service's `playlist_invites` keeps them. */
+  let invites: { playlistId: string; from: string; to: string; createdAt: number }[] = [];
   /** Which playlist each entry id is in, as the service keeps it on a tombstone. */
   const entryPlaylist = new Map<string, string>();
   let clock = 1;
@@ -159,6 +165,24 @@ export const testCollaborationWorld = (
         made.requests.push(`${method} ${path}`);
         const url = new URL(path, "https://sync.test");
         const playlistId = url.searchParams.get("playlist") ?? "";
+        if (url.pathname.startsWith("/v1/invites")) {
+          if (made.offline) throw Object.assign(new Error("offline"), { code: "ERR_WAVE_OFFLINE" });
+          if (method === "GET" && url.pathname === "/v1/invites") {
+            return json(200, { invites: receivedBy(id) });
+          }
+          const answered = (JSON.parse(body ?? "{}") as { playlistId?: string }).playlistId;
+          const held = invites.find((each) => each.to === id && each.playlistId === answered);
+          if (held === undefined) return json(404, { error: "no_invite" });
+          invites = invites.filter((each) => each !== held);
+          if (method === "POST" && url.pathname === "/v1/invites/decline") {
+            return { status: 204, body: "" };
+          }
+          if (method === "POST" && url.pathname === "/v1/invites/accept") {
+            joinAs(id, held.playlistId);
+            return json(200, membersOf(id, held.playlistId));
+          }
+          return json(404, { error: "not_found" });
+        }
         if (url.pathname.startsWith("/v1/collaboration")) {
           if (made.offline) throw Object.assign(new Error("offline"), { code: "ERR_WAVE_OFFLINE" });
           if (!isMember(id, playlistId)) return json(403, { error: "not_member" });
@@ -207,6 +231,40 @@ export const testCollaborationWorld = (
     return made;
   };
 
+  /**
+   * [accountId]'s invites as `GET /v1/invites` lists them: newest first, each with its playlist's
+   * name, live song count, sender, members and live entries in order.
+   */
+  const receivedBy = (accountId: string) =>
+    invites
+      .filter((each) => each.to === accountId && collaborations.has(each.playlistId))
+      .toReversed()
+      .map((each) => {
+        const owner = account(collaborations.get(each.playlistId)?.owner ?? "").service.rows();
+        const entries = owner.playlistEntries
+          .filter((row) => !row.deleted && ofPlaylist(each.playlistId)("playlistEntries", row))
+          .toSorted((a, b) =>
+            "orderKey" in a && "orderKey" in b ? (a.orderKey < b.orderKey ? -1 : 1) : 0,
+          );
+        const playlist = owner.playlists.find((row) => row.id === each.playlistId);
+        return {
+          playlistId: each.playlistId,
+          playlistName: playlist !== undefined && "name" in playlist ? playlist.name : null,
+          songCount: entries.length,
+          from: { accountId: each.from, name: each.from, photoUrl: null },
+          createdAt: each.createdAt,
+          members: membersOf(accountId, each.playlistId)?.members ?? [],
+          entries,
+        };
+      });
+
+  const joinAs = (accountId: string, playlistId: string): void => {
+    const record = collaborations.get(playlistId);
+    if (record === undefined) throw new Error(`${playlistId} isn't collaborative`);
+    record.members.push({ accountId, joinedAt: clock++ });
+    ends.delete(`${accountId}:${playlistId}`);
+  };
+
   const endFor = (accountId: string, playlistId: string, reason: "left" | "ended"): void => {
     ends.set(`${accountId}:${playlistId}`, { reason, endedAt: clock++ });
   };
@@ -219,11 +277,13 @@ export const testCollaborationWorld = (
         members: [{ accountId: owner, joinedAt: clock++ }],
       });
     },
-    join: (accountId, playlistId) => {
-      const record = collaborations.get(playlistId);
-      if (record === undefined) throw new Error(`${playlistId} isn't collaborative`);
-      record.members.push({ accountId, joinedAt: clock++ });
-      ends.delete(`${accountId}:${playlistId}`);
+    join: joinAs,
+    invite: (playlistId, from, to) => {
+      if (!isMember(from, playlistId)) throw new Error(`${from} isn't in ${playlistId}`);
+      invites.push({ playlistId, from, to, createdAt: clock++ });
+    },
+    cancelInvite: (playlistId, to) => {
+      invites = invites.filter((each) => each.playlistId !== playlistId || each.to !== to);
     },
     remove: (playlistId, accountId) => {
       const record = collaborations.get(playlistId);

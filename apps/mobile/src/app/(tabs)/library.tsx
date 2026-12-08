@@ -9,6 +9,7 @@ import { router } from "@/lib/timingRouter";
 import { EntryRow } from "@/catalog/EntryRow";
 import { Hairline } from "@/catalog/Hairline";
 import { LIBRARY_SECTIONS } from "@/catalog/sections";
+import { useInvitesWaiting } from "@/collaboration/invites";
 import { EmptyState } from "@/components/EmptyState";
 import { LargeTitleScreen } from "@/components/LargeTitleScreen";
 import { ScanProgressBanner } from "@/components/ScanProgressBanner";
@@ -55,6 +56,7 @@ export default function LibraryScreen() {
   const roots = useScanRoots();
   const counts = useLibraryCounts();
   const shelf = useLibraryShelf();
+  const invitesWaiting = useInvitesWaiting();
   const empty = scanStatus === "done" && trackCount === 0;
 
   return (
@@ -85,6 +87,11 @@ export default function LibraryScreen() {
           count={counts?.[section.slug]}
           onPress={() => router.push(`/library/${section.slug}`)}
           onLongPress={() => openLibrarySectionActions(section)}
+          changed={
+            section.slug === "playlists" && invitesWaiting
+              ? strings.collaboration.waiting
+              : undefined
+          }
         />
       ))}
       <EntryRow

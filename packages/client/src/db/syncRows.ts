@@ -1470,7 +1470,7 @@ const nothingChanged = (): Changed => ({
 });
 
 /** A Track as Core's `collaborativeEntryMatcher` reads it, with its id here. */
-type MatchTrack = EntryTrack & { readonly id: number };
+export type MatchTrack = EntryTrack & { readonly id: number };
 
 /** How pulled rows find their place on this device. */
 interface Placing {
@@ -1500,7 +1500,7 @@ const libraryEntries = (entries: readonly SyncPlaylistEntry[]) =>
  * their recording keys or video ids, or a title that matches as theirs does (`matchTitle`, and
  * any Track not given one yet). The matcher finds among them what it would among every Track.
  */
-const entryCandidates = (
+export const entryCandidates = (
   tx: LibraryDatabase,
   entries: readonly SyncPlaylistEntry[],
 ): MatchTrack[] => {
