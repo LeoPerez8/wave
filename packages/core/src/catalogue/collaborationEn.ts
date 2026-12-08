@@ -47,4 +47,8 @@ export const collaborationEn = {
   /** The preview's bar. */
   invitedYou: (name: string): string => `${name} invited you`,
   gone: "This invite is no longer valid",
+  /** The notification of a new invite, from the background check, and its channel. */
+  invitedYouTo: (name: string, playlist: string): string => `${name} invited you to ${playlist}`,
+  invitedYouToPlaylist: (name: string): string => `${name} invited you to a playlist`,
+  notificationChannel: "Playlist invites",
 };

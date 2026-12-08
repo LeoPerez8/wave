@@ -297,6 +297,10 @@ class WaveNativeModule : Module() {
     Function("postShowNotification") { id: String, title: String, body: String, url: String, channel: String ->
       expo.modules.wavenative.shows.ShowNotifications.post(context, id, title, body, url, channel)
     }
+    /** A new invite's notification, on its own channel; false when it couldn't post. */
+    Function("postInviteNotification") { id: String, title: String, body: String, channel: String ->
+      expo.modules.wavenative.invites.InviteNotifications.post(context, id, title, body, channel)
+    }
     /** The phone's preferred languages, in order: Wave's per-app language when set, else the system's. */
     Function("preferredLanguages") { PreferredLanguages.read(context) }
 

@@ -1,6 +1,7 @@
 import type { WaveSession } from "@wave/core";
 
 import { receivedInvites } from "@/collaboration/invites";
+import { askForNotifications } from "@/lib/askForNotifications";
 import { libraryEdited, libraryVersion } from "@/library/LibraryScan";
 import { LibraryStore } from "@/library/LibraryStore";
 import { onDislikesSaved, reloadDislikes } from "@/library/dislikes";
@@ -112,6 +113,8 @@ export const syncCollaborativePage = (playlistId: number): Promise<void> => {
 const startSyncing = (): void => {
   if (syncing) return;
   syncing = true;
+  // The background check announces new invites while signed in, so it may post.
+  askForNotifications();
   // The invites the last cycle kept show before this session's first cycle replaces them.
   void reloadReceivedInvites();
   void appRuntime

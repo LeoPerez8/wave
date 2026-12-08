@@ -25,6 +25,7 @@
   "WaveNative.hasLaunchTheme",
   "WaveNative.openShowNotificationSettings",
   "WaveNative.phoneCountry",
+  "WaveNative.postInviteNotification",
   "WaveNative.postShowNotification",
   "WaveNative.preferredLanguages",
   "WaveNative.showCountries",
