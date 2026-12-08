@@ -19,6 +19,7 @@ import {
 import { desc, eq, sql } from "drizzle-orm";
 
 import type { PlaylistEntryRow, SongRow } from "../types.ts";
+import { playlistEntryDurationMs } from "./playlists.ts";
 import type { LibraryDatabase } from "./database.ts";
 import * as schema from "./schema.ts";
 import { entryCandidates } from "./syncRows.ts";
@@ -157,11 +158,7 @@ export const selectReceivedInvites = (db: LibraryDatabase): InvitePreview[] => {
     const covers = entries.map((entry) =>
       entry.source === "library" ? entry.track.artworkPath : entry.song.artworkUrl,
     );
-    const durationMs = entries.reduce(
-      (sum, entry) =>
-        sum + (entry.source === "library" ? entry.track.durationMs : (entry.song.durationMs ?? 0)),
-      0,
-    );
+    const durationMs = entries.reduce((sum, entry) => sum + playlistEntryDurationMs(entry), 0);
     return {
       id: invite.playlistId,
       playlistName: invite.playlistName ?? "",

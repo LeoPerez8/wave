@@ -31,7 +31,8 @@ export const useQueueAdders = (
   entries: readonly QueueEntry[],
 ): QueueAdders => {
   const playlistId = context?.kind === "playlist" ? Number(context.id) : null;
-  const collaboration = useShownCollaborations().get(playlistId ?? -1);
+  const shown = useShownCollaborations();
+  const collaboration = playlistId === null ? undefined : shown.get(playlistId);
   const itemIds = useMemo(
     () => (collaboration === undefined ? [] : entries.flatMap((entry) => entry.itemId ?? [])),
     [collaboration, entries],
@@ -49,8 +50,7 @@ export const useQueueAdders = (
     return () => {
       live = false;
     };
-    // The ids as a string: a new array of the same ids reads nothing again.
-    // oxlint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- keyed on the ids as a string, so a new array of the same ids reads nothing again.
   }, [wanted]);
   return useMemo(() => {
     const lookup = {

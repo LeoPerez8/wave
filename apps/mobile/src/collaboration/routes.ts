@@ -8,9 +8,16 @@ export const openCollaboration = (
   playlistId: number,
   { invite = false }: { readonly invite?: boolean } = {},
 ): void => {
-  const params = { id: String(playlistId) };
-  router.push({ pathname: "/library/playlist/[id]/collaboration", params });
-  if (invite) router.push({ pathname: "/library/playlist/[id]/invite", params });
+  router.push({
+    pathname: "/library/playlist/[id]/collaboration",
+    params: { id: String(playlistId) },
+  });
+  if (invite) openInviteSearch(playlistId);
+};
+
+/** The invite search over the playlist [playlistId], its field focused (Invite People). */
+export const openInviteSearch = (playlistId: number): void => {
+  router.push({ pathname: "/library/playlist/[id]/invite", params: { id: String(playlistId) } });
 };
 
 /** The invitation [inviteId]'s preview: the playlist as it is, with Decline and Accept. */

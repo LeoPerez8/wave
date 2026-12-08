@@ -13,6 +13,8 @@ import {
   type PendingInvite,
 } from "@wave/core";
 
+import { NO_PENDING, setPending } from "./invites.ts";
+
 export interface CollaborationRefreshPorts {
   readonly service: Pick<CollaborationService, "members" | "sentInvites" | "cancelInvite">;
   /** The invites each playlist (by sync id) sent that wait for an answer. */
@@ -23,15 +25,6 @@ export interface CollaborationRefreshPorts {
   readonly failed: (failure: { readonly title: string; readonly message: string }) => void;
   readonly language: () => AppLanguage;
 }
-
-const NO_PENDING: readonly PendingInvite[] = [];
-
-const setPending = (
-  ports: CollaborationRefreshPorts,
-  syncId: string,
-  update: (list: readonly PendingInvite[]) => readonly PendingInvite[],
-): void =>
-  ports.pending.update((all) => new Map(all).set(syncId, update(all.get(syncId) ?? NO_PENDING)));
 
 /** Null when [work] rejects: the service out of reach the way the canvas has it. */
 const settled = <T>(work: () => Promise<T>): Promise<T | null> => work().catch(() => null);
@@ -49,7 +42,7 @@ export const refreshCollaboration = async (
     settled(() => ports.service.sentInvites(syncId)),
   ]);
   if (invites?.type === "done")
-    setPending(ports, syncId, () =>
+    setPending(ports.pending, syncId, () =>
       invites.value.map(({ accountId, name, photoUrl, invitedBy }) => ({
         accountId,
         name,
@@ -73,7 +66,7 @@ export const cancelPendingInvite = async (
   const before = ports.pending.get().get(syncId) ?? NO_PENDING;
   const place = before.findIndex((invite) => invite.accountId === accountId);
   const invite = before[place];
-  setPending(ports, syncId, (list) => list.filter((each) => each.accountId !== accountId));
+  setPending(ports.pending, syncId, (list) => list.filter((each) => each.accountId !== accountId));
   const result = (await settled(() => ports.service.cancelInvite(syncId, accountId))) ?? {
     type: "failed" as const,
     status: null,
@@ -81,7 +74,7 @@ export const cancelPendingInvite = async (
   if (result.type === "done") return;
   if (result.type === "refused" && result.refusal === "noInvite") return;
   if (invite !== undefined)
-    setPending(ports, syncId, (list) =>
+    setPending(ports.pending, syncId, (list) =>
       list.some((each) => each.accountId === accountId)
         ? list
         : [...list.slice(0, place), invite, ...list.slice(place)],

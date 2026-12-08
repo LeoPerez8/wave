@@ -16,6 +16,8 @@ import {
   type PendingInvite,
 } from "@wave/core";
 
+import { NO_PENDING, setPending } from "./invites.ts";
+
 export interface InviteSearchPorts {
   readonly service: Pick<CollaborationService, "searchAccounts" | "invite">;
   /** The service's latest answer to the search; null before any. */
@@ -83,15 +85,6 @@ export const inviteSearch = (ports: InviteSearchPorts): InviteSearch => {
   };
 };
 
-const NO_PENDING: readonly PendingInvite[] = [];
-
-const setPending = (
-  ports: InviteSearchPorts,
-  syncId: string,
-  update: (list: readonly PendingInvite[]) => readonly PendingInvite[],
-): void =>
-  ports.pending.update((all) => new Map(all).set(syncId, update(all.get(syncId) ?? NO_PENDING)));
-
 /**
  * Invite on the search's [account], sent by the member [invitedBy] to the playlist [syncId]: it
  * shows as Invited at once (and under Invited on the Collaboration screen). Already invited, it
@@ -106,13 +99,13 @@ export const sendInvite = async (
   const { accountId, name, photoUrl } = account;
   if ((ports.pending.get().get(syncId) ?? NO_PENDING).some((each) => each.accountId === accountId))
     return;
-  setPending(ports, syncId, (list) => [...list, { accountId, name, photoUrl, invitedBy }]);
+  setPending(ports.pending, syncId, (list) => [...list, { accountId, name, photoUrl, invitedBy }]);
   const result: CollaborationResult<null> = await ports.service
     .invite(syncId, accountId)
     .catch(() => ({ type: "failed", status: null }) as const);
   if (result.type === "done") return;
   if (result.type === "refused" && result.refusal === "alreadyInvited") return;
-  setPending(ports, syncId, (list) => list.filter((each) => each.accountId !== accountId));
+  setPending(ports.pending, syncId, (list) => list.filter((each) => each.accountId !== accountId));
   const failure = collaborationFailure("sendInvite", result, ports.language());
   if (failure !== null) ports.toast(failure.message);
 };

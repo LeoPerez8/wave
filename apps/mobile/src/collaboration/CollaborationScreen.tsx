@@ -14,22 +14,20 @@ import {
   type PendingInviteRow,
 } from "@wave/core";
 import type { PlaylistEntryRow, PlaylistRow } from "@wave/client";
+import { playlistEntryDurationMs } from "@wave/client/db/playlists";
 import { router, useFocusEffect } from "expo-router";
-import { Fragment, useCallback, useMemo, type ReactNode } from "react";
+import { Fragment, useCallback, useMemo } from "react";
 import { ScrollView, View } from "react-native";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
-import { CardChoiceRow } from "@/catalog/CardChoiceRow";
 import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
-import { MemberCircle } from "@/catalog/MemberCircle";
 import { useChromeInset } from "@/chrome/chrome";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
-import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
+import { useLocalisation } from "@/localisation/localisation";
 import { Press } from "@/motion/Press";
-import { openOverlay } from "@/overlay/overlay";
 
 import {
   cancelInviteFlow,
@@ -39,12 +37,9 @@ import {
   removeMemberFlow,
 } from "./collaborativePlaylists";
 import { usePendingInvites } from "./invites";
-
-/** A playlist entry's length, as its kind of song keeps it; null when unknown. */
-const entryLength = (entry: PlaylistEntryRow): number | null =>
-  entry.source === "library"
-    ? entry.track.durationMs
-    : ((entry.song as { readonly durationMs?: number | null }).durationMs ?? null);
+import { openMemberCard } from "./memberCard";
+import { PersonLine } from "./PersonLine";
+import { openInviteSearch } from "./routes";
 
 const NO_ENTRIES: readonly PlaylistEntryRow[] = [];
 
@@ -69,7 +64,10 @@ export function CollaborationScreen({
       collaborationMemberRows(
         members,
         memberContributions(
-          entries.map((entry) => ({ addedBy: entry.addedBy, durationMs: entryLength(entry) })),
+          entries.map((entry) => ({
+            addedBy: entry.addedBy,
+            durationMs: playlistEntryDurationMs(entry),
+          })),
         ),
         { owned },
         language,
@@ -81,7 +79,6 @@ export function CollaborationScreen({
     [invites, members, language],
   );
   const target = { id: playlist.id, name: playlist.name, syncId };
-  const params = { id: String(playlist.id) };
   // Read again each time it opens or comes back into view: invites sent from the Invite screen,
   // or answered and cancelled elsewhere, and the members as the service lists them.
   useFocusEffect(
@@ -97,27 +94,25 @@ export function CollaborationScreen({
       >
         <CatalogLine header>{t.members(rows.length)}</CatalogLine>
         <View style={{ marginTop: CELL }}>
-          {rows.map((row, index) => {
-            const member = members[index];
-            return (
-              <Fragment key={row.accountId}>
-                <MemberRow
-                  row={row}
-                  onRemove={
-                    row.removable && member !== undefined
-                      ? () => openMemberCard(row.name, () => void removeMemberFlow(target, member))
-                      : undefined
-                  }
-                />
-                <Hairline />
-              </Fragment>
-            );
-          })}
+          {rows.map((row) => (
+            <Fragment key={row.accountId}>
+              <MemberRow
+                row={row}
+                onRemove={
+                  row.removable
+                    ? () =>
+                        openMemberCard(row.name, () => void removeMemberFlow(target, row.member))
+                    : undefined
+                }
+              />
+              <Hairline />
+            </Fragment>
+          ))}
         </View>
         <Press
           accessibilityRole="button"
           haptic="selection"
-          onPress={() => router.push({ pathname: "/library/playlist/[id]/invite", params })}
+          onPress={() => openInviteSearch(playlist.id)}
         >
           <View className="justify-center" style={{ minHeight: grid.row }}>
             <Text variant="body" weight={500} tone="accent">
@@ -226,62 +221,3 @@ function InvitedRow({ row, onCancel }: { row: PendingInviteRow; onCancel: () => 
     />
   );
 }
-
-/**
- * A person as the Collaboration screen and the invite search list them: a 36dp circle, the name
- * in Body 500 over a Body graphite line (one size per list), and what ends the row.
- */
-export function PersonLine({
-  initial,
-  photoUrl,
-  name,
-  line,
-  end,
-}: {
-  initial: string;
-  photoUrl: string | null;
-  name: string;
-  line: string | null;
-  end: ReactNode;
-}) {
-  return (
-    <View
-      className="flex-row items-center"
-      style={{ minHeight: grid.row, gap: CELL * 2, paddingVertical: CELL / 2 }}
-    >
-      <MemberCircle initial={initial} photoUrl={photoUrl} size="sheet" />
-      <View className="flex-1">
-        <Text variant="body" weight={500} numberOfLines={1}>
-          {name}
-        </Text>
-        {line !== null && (
-          <Text variant="body" tone="secondary" numberOfLines={1}>
-            {line}
-          </Text>
-        )}
-      </View>
-      {end}
-    </View>
-  );
-}
-
-/** The owner's long press on another member ([name]): their name, then Remove in red. */
-export const openMemberCard = (name: string, remove: () => void): void => {
-  openOverlay({
-    label: name,
-    render: (close) => (
-      <>
-        <CatalogLine>{name}</CatalogLine>
-        <CardChoiceRow
-          destructive
-          divider={false}
-          label={currentLocalisation().strings.collaborativeMenu.remove}
-          onPress={() => {
-            close();
-            remove();
-          }}
-        />
-      </>
-    ),
-  });
-};
