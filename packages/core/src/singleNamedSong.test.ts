@@ -129,6 +129,71 @@ test("nothing is read when a song the query names already shows", () => {
   );
 });
 
+// The owner's signed-in answers (#1986), from his app log: Songs hold two other artists'
+// "Be Your Love", far down, and no Bishop Briggs.
+const OWNER_SONGS = [
+  song("xAUgsYhqSMc", "Be My Love", "Starla Edney"),
+  song("57ELqxThvYg", "Waiting For Your Love", "Stevie B"),
+  song("7wH0QbMqcKI", "Be Your Luve", "BUILD"),
+  song("IOXEm5OObB0", "BE YOUR LOVE", "杜德偉"),
+  song("bT6kGVVReYI", "Wanna Be Your Lover (Extended Mix)", "Young Deenay"),
+  song("hF3phQ986Nc", "Be Your Love", "Airi Suzuki"),
+];
+const OWNER_VIDEOS = [
+  song(
+    "8UAET17Tn_w",
+    "The Outfield - Your Love (Countdown, 1986)",
+    "Countdown",
+    "MUSIC_VIDEO_TYPE_UGC",
+  ),
+  song("EHrt-gFgvXo", "Bring Your Love", "Madonna", "MUSIC_VIDEO_TYPE_OMV"),
+];
+const OWNER_ALBUMS = [SINGLE, release("MPREb_8DlezuUgMEM", "Your Love Is", "정창룡")];
+
+test("other artists' songs of that title don't stop the read when Songs' first isn't one", () => {
+  const read = ytSearchSingleToRead(QUERY, {
+    songs: OWNER_SONGS,
+    videos: OWNER_VIDEOS,
+    albums: OWNER_ALBUMS,
+  });
+  assert.equal(read?.browseId, "MPREb_IENQCQgXmlf");
+  const view = shown(OWNER_SONGS, OWNER_ALBUMS, SINGLE_PAGE, OWNER_VIDEOS);
+  assert.deepEqual(view?.top, { kind: "song", song: SINGLE_PAGE[0] });
+});
+
+test("nothing is read when Songs' first is a song the query names", () => {
+  const [first, ...rest] = OWNER_SONGS;
+  const songs = [OWNER_SONGS[3]!, first!, ...rest.filter((s) => s !== OWNER_SONGS[3])];
+  assert.equal(
+    ytSearchSingleToRead(QUERY, { songs, videos: OWNER_VIDEOS, albums: OWNER_ALBUMS }),
+    null,
+  );
+});
+
+test("the owner's skyfall reads none of the other artists' singles: Adele's video stands in", () => {
+  const songs = [
+    song("XPwK7MSOoZg", "Skyfall", "Adam Mendoza"),
+    song("fnu38-RJITc", "Skyfall (Acoustic Slowed & Reverb)", "slowroom"),
+    song("DisPOQb18fs", "007 Skyfall Meets Metal", "Erock"),
+  ];
+  const videos = [
+    song("DeumyOzKqgI", "Skyfall (Official Lyric Video)", "Adele", "MUSIC_VIDEO_TYPE_OMV"),
+    song(
+      "AddkYA5maXI",
+      "CBUM x SKYFALL ( 2026 WORKOUT MOTIVATION )",
+      "RED ISOLATED",
+      "MUSIC_VIDEO_TYPE_UGC",
+    ),
+  ];
+  const albums = [
+    release("MPREb_0kBsLH5baaA", "Skyfall", "VEENMOL"),
+    release("MPREb_OImWsSu7pLS", "SKYFALL", "Zeroboros"),
+  ];
+  assert.equal(ytSearchSingleToRead("skyfall", { songs, videos, albums }), null);
+  const view = shown(songs, albums, undefined, videos, "skyfall");
+  assert.equal(view?.top?.kind === "song" && view.top.song.videoId, "DeumyOzKqgI");
+});
+
 test("only a single or EP named after the query is read, not an album or another title", () => {
   const read = (albums: readonly YtArtistAlbum[]) =>
     ytSearchSingleToRead(QUERY, { songs: OTHER_SONGS, videos: VIDEOS, albums })?.browseId ?? null;

@@ -282,16 +282,18 @@ const withVideos = <S extends YtSong>(
 const creditsAnArtist = (song: YtSong): boolean =>
   song.artists.some((artist) => namesAnArtist(artistPhotoName(artist)));
 
-/** Whether [songs] hold a song [query] names by its title, credited to an artist. */
-const namesASong = (query: string, songs: readonly YtSong[]): boolean =>
-  songs.some((song) => queryNamesTitle(query, song) && creditsAnArtist(song));
+/** Whether [query] names [song] by its title and it's credited to an artist. */
+const namedSong = (query: string, song: YtSong): boolean =>
+  queryNamesTitle(query, song) && creditsAnArtist(song);
 
 /**
- * The single or EP Search reads for [query] (#1955): when the songs it would show from [answer]
- * (official videos `withVideos` adds included) hold none the query names by its title, a copy
- * credited only to "Various Artists" aside, the first release of YT Music's Albums answer that is
- * a single or EP the query names by its title; else null. A signed-in Songs search can lack a
- * song its single holds ("be your love": Bishop Briggs's), so the song would show only inside it.
+ * The single or EP Search reads for [query] (#1955, #1986): the first release of YT Music's Albums
+ * answer that is a single or EP the query names by its title, when the songs Search would show
+ * from [answer] (official videos `withVideos` adds included) don't start with a song the query
+ * names and none it names credits that release's artist; else null. A copy credited only to
+ * "Various Artists" doesn't count as named. A signed-in Songs search can lack a song its single
+ * holds ("be your love": Bishop Briggs's), so the song would show only inside it, or under other
+ * artists' songs of that title further down (杜德偉's, Airi Suzuki's).
  */
 export const ytSearchSingleToRead = (
   query: string,
@@ -301,14 +303,19 @@ export const ytSearchSingleToRead = (
     readonly albums: readonly YtArtistAlbum[];
   },
 ): YtArtistAlbum | null => {
-  if (namesASong(query, withVideos(query, answer.songs, answer.videos))) return null;
-  return (
-    answer.albums.find(
-      (album) =>
-        (album.releaseType === "single" || album.releaseType === "ep") &&
-        queryNamesTitle(query, album),
-    ) ?? null
+  const release = answer.albums.find(
+    (album) =>
+      (album.releaseType === "single" || album.releaseType === "ep") &&
+      queryNamesTitle(query, album),
   );
+  if (release === undefined) return null;
+  const songs = withVideos(query, answer.songs, answer.videos);
+  const first = songs[0];
+  if (first !== undefined && namedSong(query, first)) return null;
+  const own = new Set(release.artists.map(normalizeSearchText));
+  const byItsArtist = (song: YtSong): boolean =>
+    song.artists.some((artist) => own.has(normalizeSearchText(artist)));
+  return songs.some((song) => namedSong(query, song) && byItsArtist(song)) ? null : release;
 };
 
 /** [songs] with the track of [single] that [query] names first, when it has one not among them. */
@@ -317,7 +324,7 @@ const withSingle = <S extends YtSong>(
   songs: readonly S[],
   single: readonly S[] | undefined,
 ): readonly S[] => {
-  const named = single?.find((track) => queryNamesTitle(query, track) && creditsAnArtist(track));
+  const named = single?.find((track) => namedSong(query, track));
   if (named === undefined || songs.some((song) => song.videoId === named.videoId)) return songs;
   return [named, ...songs];
 };
