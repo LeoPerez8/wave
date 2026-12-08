@@ -18,7 +18,7 @@ import { useSongRows, type SongRowsOptions } from "@/songs/useSongRows";
 /** How much of the next page shows at the right edge, past the gap between pages. */
 const PEEK = CELL * 3;
 const GAP = grid.gutter;
-/** The dots' strip under the pages. */
+/** The dots' strip under the pages, kept as room with one page: the fit counts it either way. */
 export const RELATED_DOTS_HEIGHT = CELL * 3;
 const DOT = 6;
 
@@ -106,6 +106,8 @@ export function RelatedCarousel<T>({
           </View>
         ))}
       </HeldScrollView>
+      {/* One page keeps the dots' strip as room, so Related artists stands 40dp under the songs. */}
+      {!many && <View style={{ height: RELATED_DOTS_HEIGHT }} />}
       {many && (
         <View
           accessible

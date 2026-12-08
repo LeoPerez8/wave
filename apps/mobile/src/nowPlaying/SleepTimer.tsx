@@ -228,8 +228,8 @@ function SleepTimerMenu({ close }: { close: () => void }) {
 
   return (
     <>
-      <View style={{ paddingBottom: CELL * 2, gap: CELL / 2 }}>
-        <CatalogLine tone={timer === null ? "secondary" : "accent"}>
+      <View style={{ paddingBottom: CELL * 2, gap: CELL }}>
+        <CatalogLine header tone={timer === null ? "secondary" : "accent"}>
           {strings.playbackText.sleepTimer}
         </CatalogLine>
         {timer === null ? (

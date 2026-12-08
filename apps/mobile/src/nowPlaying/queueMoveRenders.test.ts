@@ -174,9 +174,11 @@ const [{ UpNextList }, { useSelectedTarget }] = await loadWithStubs<
       export const useRenderCount = () => {}, usePerfVisible = () => {}, perfCount = () => {};
     `),
   "@/theme/useThemeColor": stubModule(`export const useThemeColor = () => "#888888";`),
-  "@/catalog/CatalogLine": stubModule(
-    `${nothing("CatalogLine SectionHead")} export const SECTION_HEAD = 68;`,
-  ),
+  "@/catalog/CatalogLine": stubModule(`
+      import { createElement } from ${react};
+      export const CatalogLine = (props) => createElement("catalogLine", props);
+      ${nothing("SectionHead")} export const SECTION_HEAD = 68;
+    `),
   "@/catalog/Hairline": stubModule(nothing("Hairline")),
   "@/catalog/Skeletons": stubModule(nothing("TrackSkeletons")),
   "@/components/RecommendationsFailed": stubModule(nothing("RecommendationsFailed")),
@@ -608,6 +610,37 @@ test("Up Next's header offers Clear while Up Next holds songs, but not while sel
 
     await act(() => show(queueAt(9)));
     assert.equal(clears().length, 0, "an empty Up Next offers no Clear");
+  } finally {
+    await act(() => renderer?.unmount());
+  }
+});
+
+test("the Queue's heads are labels: History and Up next are headings 8dp over their rows, Clear in the secondary tone", async () => {
+  show(queueAt(3));
+  let renderer: ReactTestRenderer | undefined;
+  await act(() => {
+    renderer = create(
+      createElement(UpNextList, { bottomInset: 0, ground: {} as never, paneTop: 0 }),
+    );
+  });
+  try {
+    await drawAll();
+    const head = (label: string) =>
+      renderer!.root.find(
+        (node) => (node.type as unknown) === "catalogLine" && node.props.children === label,
+      );
+    assert.equal(head("History").props.header, true, "History is a TalkBack heading");
+    assert.equal(head("Up next").props.header, true, "Up next is a TalkBack heading");
+
+    // 40dp between sections, the 16dp catalog line, 8dp over its group.
+    const size = scope().list!.getFixedItemSize as (row: { kind: string }) => number;
+    assert.equal(size({ kind: "historyHead" }), 64);
+    assert.equal(size({ kind: "bar" }), 64);
+
+    const clear = renderer!.root.find(
+      (node) => (node.type as unknown) === "textButton" && node.props.label === "Clear",
+    );
+    assert.equal(clear.props.tone, "secondary", "the head leads, not Clear");
   } finally {
     await act(() => renderer?.unmount());
   }

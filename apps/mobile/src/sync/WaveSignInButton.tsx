@@ -12,12 +12,15 @@ import { openWaveAccount } from "./openWaveAccount";
 /** A section stands flat on the screen, closed by a hairline (#1691); a row sits in its card. */
 const SECTION = { paddingBottom: CELL * 2 };
 const ROW = { paddingVertical: CELL };
+/** Under a head, the message sits 8dp below it, as a label sits on its group. */
+const HEADED_SECTION = { paddingTop: CELL, paddingBottom: CELL * 2 };
 
 /**
  * A signed-out invitation in place of what a Wave account brings (Genius
  * About, shows): [message] says what, and Sign In opens Settings › Accounts,
  * after [beforeOpen] (closing a card). As a `"section"` it stands flat on the
- * screen under [heading]; as a `"row"` it sits inside another card.
+ * screen under [heading], a TalkBack heading outside the button; as a `"row"` it sits
+ * inside another card.
  */
 export function WaveSignInButton({
   message,
@@ -41,15 +44,10 @@ export function WaveSignInButton({
         beforeOpen?.();
         openWaveAccount();
       }}
-      style={section ? SECTION : ROW}
+      style={section ? (heading === undefined ? SECTION : HEADED_SECTION) : ROW}
     >
       <View>
-        {heading === undefined ? null : <CatalogLine>{heading}</CatalogLine>}
-        <Text
-          variant={section ? "body" : "footnote"}
-          tone={section ? "foreground" : "secondary"}
-          style={heading === undefined ? undefined : { marginTop: CELL / 2 }}
-        >
+        <Text variant={section ? "body" : "footnote"} tone={section ? "foreground" : "secondary"}>
           {message}
         </Text>
         <Text
@@ -65,7 +63,9 @@ export function WaveSignInButton({
   );
   if (!section) return button;
   return (
-    <View style={{ marginBottom: CELL * 2 }}>
+    <View style={{ marginBottom: CELL * 2, paddingTop: heading === undefined ? 0 : CELL }}>
+      {/* The head stands outside the button, so TalkBack reaches it as a heading. */}
+      {heading === undefined ? null : <CatalogLine header>{heading}</CatalogLine>}
       {button}
       <Hairline />
     </View>
