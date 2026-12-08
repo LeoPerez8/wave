@@ -160,18 +160,22 @@ export function DjSelectionRow({
   const { strings } = useLocalisation();
   return (
     <View style={{ marginHorizontal: -grid.margin }}>
+      {/* Clear shares the line's bottom edge and keeps a 48dp target through slop, so the row is as tall with or without it. */}
       <View
-        className="flex-row items-center justify-between"
+        className="flex-row items-end justify-between"
         style={{ paddingHorizontal: grid.margin }}
       >
-        <CatalogLine>{strings.dj.selection(tiles.length)}</CatalogLine>
+        <CatalogLine header>{strings.dj.selection(tiles.length)}</CatalogLine>
         {tiles.length > 0 && (
           <TextButton
             label={strings.dj.clear}
+            tone="secondary"
             variant="text"
             labelVariant={{ variant: "footnote", weight: 500 }}
             disabled={disabled}
             onPress={onClear}
+            style={{ minHeight: 0 }}
+            hitSlop={{ top: CELL * 3, bottom: CELL / 4 }}
           />
         )}
       </View>
@@ -180,7 +184,7 @@ export function DjSelectionRow({
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={{
           paddingHorizontal: grid.margin,
-          // Room for the remove badges, which stand out of their marks.
+          // Room for the remove badges, which stand 4dp out of their marks: the line sits 8dp over them.
           paddingTop: CELL * 1.5,
           gap: CELL * 2,
           alignItems: "center",
