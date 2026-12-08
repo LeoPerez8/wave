@@ -42,6 +42,8 @@ export const collaborationEn = {
   inviteLine: (name: string, songs: string): string => `${name} invited you · ${songs}`,
   decline: "Decline",
   accept: "Accept",
+  /** What screen readers add to the Library tab and its Playlists entry while an invite waits. */
+  waiting: "Invites waiting",
   /** The preview's bar. */
   invitedYou: (name: string): string => `${name} invited you`,
   gone: "This invite is no longer valid",

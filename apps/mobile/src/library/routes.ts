@@ -173,6 +173,12 @@ export const openGenre = (id: number, known?: GenreRow | null): void => open("ge
 export const openPlaylist = (id: number, known?: PlaylistRow | null): void =>
   open("playlist", id, known);
 
+/** The playlist [id] in place of the screen showing: an accepted invite's preview becomes it. */
+export const replaceWithPlaylist = (id: number): void => {
+  noteOpening("playlist", null);
+  router.replace(detailHref("playlist", id, "") as Href);
+};
+
 /** `openAlbum`'s screen, built while the finger rests on its tile (`prefetchDetail`). */
 export const prefetchAlbum = (id: number, known?: AlbumRow | null, from?: DetailOpening) =>
   prefetchDetail("album", id, known, integratedQuery(from));

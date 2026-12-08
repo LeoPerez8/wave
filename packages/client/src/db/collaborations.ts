@@ -239,8 +239,8 @@ export const leaveCollaborativePlaylist = (db: LibraryDatabase, syncId: string):
 
 /**
  * Signed out, or another account joined: the collaborative playlists of other accounts go
- * from this device until the account's next pull brings them back, and every record goes.
- * The account's own stay, as ordinary playlists until then.
+ * from this device until the account's next pull brings them back, and every record goes, the
+ * invites the account received too. The account's own stay, as ordinary playlists until then.
  */
 export const dropMemberPlaylists = (tx: LibraryDatabase): void => {
   const { collaborations } = schema;
@@ -251,6 +251,7 @@ export const dropMemberPlaylists = (tx: LibraryDatabase): void => {
     .all();
   for (const { syncId } of members) removeHere(tx, syncId);
   tx.delete(collaborations).run();
+  tx.delete(schema.receivedInvites).run();
 };
 
 /** The playlist [playlistId] was opened: its changed mark goes, on this device. */

@@ -335,4 +335,15 @@ describe("a refused or failed action", () => {
     assert.equal(pt?.title, "Não foi possível sair da playlist");
     assert.match(pt?.message ?? "", /offline/);
   });
+
+  test("names the answer to a received invite", () => {
+    assert.equal(
+      collaborationFailure("accept", { type: "offline" })?.title,
+      "Couldn't accept the invite",
+    );
+    assert.equal(
+      collaborationFailure("decline", { type: "failed", status: 500 }, "pt-BR")?.title,
+      "Não foi possível recusar o convite",
+    );
+  });
 });

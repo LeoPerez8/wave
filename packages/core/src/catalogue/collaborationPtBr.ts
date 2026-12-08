@@ -32,6 +32,7 @@ export const collaborationPtBr: typeof collaborationEn = {
   inviteLine: (name, songs) => `${name} te convidou · ${songs}`,
   decline: "Recusar",
   accept: "Aceitar",
+  waiting: "Convites esperando",
   invitedYou: (name) => `${name} te convidou`,
   gone: "Este convite não vale mais",
 };
