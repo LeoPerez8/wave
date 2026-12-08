@@ -72,24 +72,43 @@ export const confirmEndCollaboration = (
   };
 };
 
-/** One row of Members. */
-export interface CollaborativeMemberRow {
+/** An account as a row shows it: its photo, else its name's initial, and its name. */
+export interface AccountRowFace {
   readonly accountId: string;
   /** The name's first letter, upper case; "?" without a name. */
   readonly initial: string;
   /** The Google account's photo; null where the initial shows. */
   readonly photoUrl: string | null;
+  /** The Google account name, or "No name" when the service keeps none. */
   readonly name: string;
+}
+
+/** [account]'s face in a row: a member, an invited account or one the invite search found. */
+export const accountRowFace = (
+  account: {
+    readonly accountId: string;
+    readonly name: string | null;
+    readonly photoUrl: string | null;
+  },
+  language: AppLanguage = "en",
+): AccountRowFace => {
+  const name = account.name?.trim() || null;
+  const first = name?.[Symbol.iterator]().next().value;
+  return {
+    accountId: account.accountId,
+    initial: first === undefined ? "?" : first.toLocaleUpperCase(),
+    photoUrl: account.photoUrl,
+    name: name ?? text(language).noName,
+  };
+};
+
+/** One row of Members. */
+export interface CollaborativeMemberRow extends AccountRowFace {
   /** Owner, You, both, or nothing. */
   readonly detail: string | null;
   /** The owner sees Remove on every other member. */
   readonly removable: boolean;
 }
-
-const initialOf = (name: string | null): string => {
-  const first = name?.trim()[Symbol.iterator]().next().value;
-  return first === undefined ? "?" : first.toLocaleUpperCase();
-};
 
 /**
  * Members as the list shows them, in the service's order (the owner first): a photo (else an
@@ -102,24 +121,18 @@ export const collaborativeMemberRows = (
   language: AppLanguage = "en",
 ): CollaborativeMemberRow[] => {
   const t = text(language);
-  return members.map((member) => {
-    const name = member.name?.trim() || null;
-    return {
-      accountId: member.accountId,
-      initial: initialOf(name),
-      photoUrl: member.photoUrl,
-      name: name ?? t.noName,
-      detail:
-        member.owner && member.self
-          ? t.ownerAndYou
-          : member.owner
-            ? t.owner
-            : member.self
-              ? t.you
-              : null,
-      removable: owned && !member.owner && !member.self,
-    };
-  });
+  return members.map((member) => ({
+    ...accountRowFace(member, language),
+    detail:
+      member.owner && member.self
+        ? t.ownerAndYou
+        : member.owner
+          ? t.owner
+          : member.self
+            ? t.you
+            : null,
+    removable: owned && !member.owner && !member.self,
+  }));
 };
 
 /** The actions that call the service, each with a title for when it fails. */

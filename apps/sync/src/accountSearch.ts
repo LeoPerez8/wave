@@ -5,17 +5,10 @@
  */
 
 import type { Client } from "@libsql/client";
-import { foldAccentsAndCase } from "@wave/core";
-
-/** An account as the search finds it. */
-export interface FoundAccount {
-  readonly accountId: string;
-  readonly name: string;
-  readonly photoUrl: string | null;
-}
+import { foldAccentsAndCase, type InviteAccount } from "@wave/core";
 
 /** The most accounts one search answers. */
-export const SEARCH_RESULTS = 10;
+const SEARCH_RESULTS = 10;
 
 /**
  * The accounts other than [accountId] whose name holds [query], by name. A blank query finds no
@@ -26,7 +19,7 @@ export const searchAccounts = async (
   db: Client,
   query: string,
   accountId: string,
-): Promise<FoundAccount[]> => {
+): Promise<InviteAccount[]> => {
   const wanted = foldAccentsAndCase(query);
   if (wanted === "") return [];
   const result = await db.execute({

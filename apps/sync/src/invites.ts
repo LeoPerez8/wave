@@ -11,9 +11,9 @@
  */
 
 import type { Client, InStatement } from "@libsql/client";
+import type { InviteAccount, PlaylistInvite, SentInvite } from "@wave/core";
 import {
   type Collaboration,
-  type CollaborationMember,
   MEMBER_COLUMNS,
   MEMBER_ORDER,
   collaborationMembers,
@@ -35,34 +35,12 @@ import { SYNC_TABLES, wireRow } from "./tables.ts";
 export type InviteRefusal =
   "not_member" | "not_found" | "already_member" | "already_invited" | "not_inviter" | "no_invite";
 
-/** An account, as the invites show it: never its email. */
-export interface InvitedAccount {
-  readonly accountId: string;
-  /** Null for an account the service has no name for. */
-  readonly name: string | null;
-  readonly photoUrl: string | null;
-}
-
-/** A pending invite a playlist sent, as its members see it. */
-export interface SentInvite extends InvitedAccount {
-  /** The member who sent it. */
-  readonly invitedBy: string;
-  readonly createdAt: number;
-}
-
-/** A pending invite the account received, with what its preview shows of the playlist. */
-export interface ReceivedInvite {
-  readonly playlistId: string;
-  /** Null for a playlist the service holds no name for. */
-  readonly playlistName: string | null;
-  /** The songs in it now: entries in its list, removed ones aside. */
-  readonly songCount: number;
-  /** The member who sent it. */
-  readonly from: InvitedAccount;
-  readonly createdAt: number;
-  /** The playlist's members, the owner first; none of them is the account invited. */
-  readonly members: readonly CollaborationMember[];
-  /** Its entries in its list, as a member's pull gives them, in their order. */
+/**
+ * A pending invite the account received, with what its preview shows of the playlist (Core's
+ * `PlaylistInvite`); none of its members is the account invited. Its entries are rows as a
+ * member's pull gives them, in their order.
+ */
+export interface ReceivedInvite extends Omit<PlaylistInvite, "entries"> {
   readonly entries: readonly Readonly<Record<string, unknown>>[];
 }
 
@@ -160,7 +138,7 @@ const accountOf = (
   row: Readonly<Record<string, unknown>>,
   prefix: string,
   id: unknown,
-): InvitedAccount => ({
+): InviteAccount => ({
   accountId: String(id),
   name: text(row[`${prefix}name`]),
   photoUrl: text(row[`${prefix}photo_url`]),
@@ -198,10 +176,11 @@ export const sentInvites = async (
  * [accountId]'s invites to a playlist that still takes members: its collaboration goes on and
  * its owner holds it undeleted.
  */
-const RECEIVED = `FROM playlist_invites i
-                  JOIN collaborations c ON c.playlist_id = i.playlist_id
-                  JOIN playlists p ON p.account_id = c.owner_id AND p.id = i.playlist_id
-                  WHERE i.account_id = ? AND p.deleted = 0`;
+const RECEIVED_FROM = `FROM playlist_invites i
+                       JOIN collaborations c ON c.playlist_id = i.playlist_id
+                       JOIN playlists p ON p.account_id = c.owner_id AND p.id = i.playlist_id`;
+const RECEIVED_WHERE = "WHERE i.account_id = ? AND p.deleted = 0";
+const RECEIVED = `${RECEIVED_FROM} ${RECEIVED_WHERE}`;
 
 /** The invites [accountId] received, newest first, each with the playlist's preview. */
 export const receivedInvites = async (
@@ -216,11 +195,9 @@ export const receivedInvites = async (
                       WHERE e.account_id = c.owner_id AND e.playlist_id = i.playlist_id
                         AND e.deleted = 0) AS song_count,
                      a.name AS from_name, a.photo_url AS from_photo_url
-              FROM playlist_invites i
-              JOIN collaborations c ON c.playlist_id = i.playlist_id
-              JOIN playlists p ON p.account_id = c.owner_id AND p.id = i.playlist_id
+              ${RECEIVED_FROM}
               LEFT JOIN accounts a ON a.id = i.invited_by
-              WHERE i.account_id = ? AND p.deleted = 0
+              ${RECEIVED_WHERE}
               ORDER BY i.created_at DESC, i.playlist_id`,
         args: [accountId],
       },
@@ -320,7 +297,7 @@ export const declineInvite = async (
 };
 
 /** Deletes [accountId]'s invite to [playlistId], answered or no longer needed. */
-export const forgetInvite = (playlistId: string, accountId: string): InStatement[] => [
+const forgetInvite = (playlistId: string, accountId: string): InStatement[] => [
   {
     sql: "DELETE FROM playlist_invites WHERE playlist_id = ? AND account_id = ?",
     args: [playlistId, accountId],
