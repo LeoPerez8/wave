@@ -23,7 +23,7 @@ import { useWindowDimensions, View } from "react-native";
 import { Text } from "@/components/Text";
 
 import { ArtistMonogram } from "@/catalog/ArtistImage";
-import { CatalogLine, TITLE_HEAD, TitleHead } from "@/catalog/CatalogLine";
+import { CatalogLine, TitleHead, titleHeadHeight } from "@/catalog/CatalogLine";
 import { COVER_ROW_TILE, CoverRow } from "@/catalog/CoverRow";
 import { CELL, grid } from "@/catalog/grid";
 import { PlayShuffle, ListAction } from "@/catalog/PlayShuffle";
@@ -494,8 +494,8 @@ function YtArtistList({
   );
   const slotSize = useCallback(
     (item: Item): number | undefined =>
-      artistSlotSize(item.type, TITLE_HEAD, similarRow, SEE_MORE_ROW, shelfRow),
-    [similarRow, shelfRow],
+      artistSlotSize(item.type, titleHeadHeight(fontScale), similarRow, SEE_MORE_ROW, shelfRow),
+    [similarRow, shelfRow, fontScale],
   );
 
   return (
