@@ -5,26 +5,38 @@
  */
 import type { CollaborationMember } from "./collaborationRequests.ts";
 import { collaborativeMemberRows, type CollaborativeMemberRow } from "./collaborativeMenu.ts";
+import { entryAdder, type EntryAdder } from "./collaborativePage.ts";
 import { foldAccentsAndCase } from "./library.ts";
 import { catalogueOf, type AppLanguage } from "./localisation.ts";
+import type { QueueContext } from "./queue.ts";
 import { listDuration } from "./time.ts";
 
-/** What a playlist entry counts with: who added it and its length (null when unknown). */
+/**
+ * What a playlist entry counts with: who added it, its length (null when unknown), and when it was
+ * last removed and restored.
+ */
 export interface ContributedEntry {
   readonly addedBy?: string | null | undefined;
   readonly durationMs: number | null;
+  readonly removedAt?: number | null | undefined;
+  readonly restoredAt?: number | null | undefined;
 }
 
+/** Still in the playlist: never removed, or restored after its last removal. */
+const isLive = ({ removedAt, restoredAt }: ContributedEntry): boolean =>
+  removedAt == null || (restoredAt != null && restoredAt > removedAt);
+
 /**
- * The milliseconds each account added among [entries] (the songs still in the playlist): an entry
- * of unknown length, or with no adder, adds nothing.
+ * The milliseconds each account added among [entries]: only the songs still in the playlist count,
+ * and an entry of unknown length, or with no adder, adds nothing.
  */
 export const memberContributions = (
   entries: readonly ContributedEntry[],
 ): ReadonlyMap<string, number> => {
   const totals = new Map<string, number>();
-  for (const { addedBy, durationMs } of entries) {
-    if (addedBy == null || durationMs === null || !(durationMs > 0)) continue;
+  for (const entry of entries) {
+    const { addedBy, durationMs } = entry;
+    if (!isLive(entry) || addedBy == null || durationMs === null || !(durationMs > 0)) continue;
     totals.set(addedBy, (totals.get(addedBy) ?? 0) + durationMs);
   }
   return totals;
@@ -43,7 +55,10 @@ export interface CollaborationMemberRow extends CollaborativeMemberRow {
   readonly label: string;
 }
 
-/** The members in the service's order (the owner first), each with their minutes. */
+/**
+ * The members, the owner first and then the others in the order they joined, each with their
+ * minutes. An account in [contributions] that isn't a member shows nowhere.
+ */
 export const collaborationMemberRows = (
   members: readonly CollaborationMember[],
   contributions: ReadonlyMap<string, number>,
@@ -51,7 +66,10 @@ export const collaborationMemberRows = (
   language: AppLanguage = "en",
 ): CollaborationMemberRow[] => {
   const t = catalogueOf(language).collaboration;
-  return collaborativeMemberRows(members, { owned }, language).map((row) => {
+  const ordered = [...members].sort(
+    (a, b) => Number(b.owner) - Number(a.owner) || a.joinedAt - b.joinedAt,
+  );
+  return collaborativeMemberRows(ordered, { owned }, language).map((row) => {
     const minutes = contributionLength(contributions.get(row.accountId) ?? 0, language);
     return { ...row, minutes, label: t.minutesLabel(row.name, minutes) };
   });
@@ -184,4 +202,26 @@ export const receivedInviteLine = (
 ): string => {
   const { collaboration: t, library } = catalogueOf(language);
   return t.inviteLine(inviteSender(invite, language), library.songCount(invite.songCount));
+};
+
+/**
+ * Up Next's adder cell: who added the entry of [itemId] (its place in the playing playlist), only
+ * while [context] is a collaborative playlist ([membersOf] gives its members, undefined for any
+ * other playlist). An entry without a place, of no adder, or of an account no longer a member
+ * shows no one.
+ */
+export const queueEntryAdder = (
+  context: QueueContext | null,
+  itemId: number | undefined,
+  {
+    membersOf,
+    adderOf,
+  }: {
+    readonly membersOf: (playlistId: string) => readonly CollaborationMember[] | undefined;
+    readonly adderOf: (itemId: number) => string | null | undefined;
+  },
+): EntryAdder | null => {
+  if (context?.kind !== "playlist" || context.id === null || itemId === undefined) return null;
+  const members = membersOf(context.id);
+  return members === undefined ? null : entryAdder(adderOf(itemId), members);
 };

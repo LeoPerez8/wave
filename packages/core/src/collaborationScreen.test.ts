@@ -7,6 +7,7 @@ import {
   inviteSearchRows,
   memberContributions,
   pendingInviteRows,
+  queueEntryAdder,
   receivedInviteLine,
   type CollaborationMember,
 } from "./index.ts";
@@ -52,6 +53,36 @@ describe("a member's minutes", () => {
     );
   });
 
+  test("count only the songs still in the playlist", () => {
+    const totals = memberContributions([
+      { addedBy: "ana", durationMs: minutes(3) },
+      { addedBy: "ana", durationMs: minutes(5), removedAt: 100 },
+      { addedBy: "ana", durationMs: minutes(4), removedAt: 100, restoredAt: 200 },
+      { addedBy: "ana", durationMs: minutes(6), removedAt: 300, restoredAt: 200 },
+      { addedBy: "ana", durationMs: minutes(1), removedAt: null, restoredAt: null },
+    ]);
+    assert.deepEqual([...totals], [["ana", minutes(8)]]);
+  });
+
+  test("leave out who isn't a member", () => {
+    const rows = collaborationMemberRows(
+      MEMBERS,
+      memberContributions([
+        { addedBy: "gone", durationMs: minutes(9) },
+        { addedBy: "bia", durationMs: minutes(1) },
+      ]),
+      { owned: true },
+    );
+    assert.deepEqual(
+      rows.map(({ accountId, minutes }) => [accountId, minutes]),
+      [
+        ["leo", "0 min"],
+        ["ana", "0 min"],
+        ["bia", "1 min"],
+      ],
+    );
+  });
+
   test("read as a list's length, with none as 0 min", () => {
     assert.equal(contributionLength(0), "0 min");
     assert.equal(contributionLength(minutes(42)), "42 min");
@@ -59,7 +90,30 @@ describe("a member's minutes", () => {
     assert.equal(contributionLength(minutes(72), "pt-BR"), "1 h 12 min");
   });
 
-  test("show on each member's row, in the service's order", () => {
+  test("list the owner first, then the others in the order they joined", () => {
+    const rows = collaborationMemberRows(
+      [
+        member("bia", "Bia", { joinedAt: 30 }),
+        member("ana", "Ana Souza", { joinedAt: 20, self: true }),
+        member("leo", "Leo Perez", { joinedAt: 40, owner: true }),
+        member("caio", "Caio", { joinedAt: 10 }),
+      ],
+      new Map(),
+      { owned: false },
+      "pt-BR",
+    );
+    assert.deepEqual(
+      rows.map(({ accountId, detail, removable }) => [accountId, detail, removable]),
+      [
+        ["leo", "Dono", false],
+        ["caio", null, false],
+        ["ana", "Você", false],
+        ["bia", null, false],
+      ],
+    );
+  });
+
+  test("show on each member's row, the owner marked and removable by them alone", () => {
     const rows = collaborationMemberRows(MEMBERS, new Map([["ana", minutes(42)]]), { owned: true });
     assert.deepEqual(
       rows.map(({ name, minutes, removable }) => [name, minutes, removable]),
@@ -141,4 +195,38 @@ test("a received invite says who sent it and how many songs", () => {
   };
   assert.equal(receivedInviteLine(invite), "Ana invited you · 23 songs");
   assert.equal(receivedInviteLine(invite, "pt-BR"), "Ana te convidou · 23 músicas");
+});
+
+describe("Up Next's adder cell", () => {
+  const collaborative = new Map([["7", MEMBERS]]);
+  const adders = new Map([
+    [1, "ana"],
+    [2, "gone"],
+  ]);
+  const cell = (context: { kind: string; id: string | null } | null, itemId?: number) =>
+    queueEntryAdder(context, itemId, {
+      membersOf: (playlistId) => collaborative.get(playlistId),
+      adderOf: (id) => adders.get(id),
+    });
+
+  test("names who added the entry while a collaborative playlist plays", () => {
+    assert.deepEqual(cell({ kind: "playlist", id: "7" }, 1), {
+      initial: "A",
+      name: "Ana Souza",
+      photoUrl: null,
+    });
+  });
+
+  test("shows no one for an entry without a place in it, or added by a non-member", () => {
+    assert.equal(cell({ kind: "playlist", id: "7" }), null);
+    assert.equal(cell({ kind: "playlist", id: "7" }, 2), null);
+    assert.equal(cell({ kind: "playlist", id: "7" }, 3), null);
+  });
+
+  test("shows no one outside a collaborative playlist", () => {
+    assert.equal(cell({ kind: "playlist", id: "8" }, 1), null);
+    assert.equal(cell({ kind: "album", id: "7" }, 1), null);
+    assert.equal(cell({ kind: "playlist", id: null }, 1), null);
+    assert.equal(cell(null, 1), null);
+  });
 });

@@ -8,7 +8,7 @@ import {
   confirmsFirst,
   isDestructiveAction,
   ITEM_ACTION_LABELS,
-  playlistImageActions,
+  playlistCoverActions,
   commonKind,
   isCollectionKind,
   itemActions,
@@ -546,8 +546,15 @@ describe("itemActions", () => {
       "makeCollaborative",
       "deletePlaylist",
     ]);
-    assert.deepEqual(playlistImageActions(false), ["changeImage"]);
-    assert.deepEqual(playlistImageActions(true), ["changeImage", "adjustImage", "removeImage"]);
+    for (const collaboration of ["owner", "member"] as const) {
+      const entries = names(
+        itemActions({ kind: "playlist", items: [{ hasImage: true, collaboration }], here: "/" }),
+      );
+      for (const image of ["changeImage", "adjustImage", "removeImage"])
+        assert.ok(!entries.includes(image), `${collaboration}: ${image}`);
+    }
+    assert.deepEqual(playlistCoverActions(false), ["changeImage"]);
+    assert.deepEqual(playlistCoverActions(true), ["changeImage", "adjustImage", "removeImage"]);
     assert.equal(ITEM_ACTION_LABELS.changeImage, "Change Image");
     assert.equal(ITEM_ACTION_LABELS.adjustImage, "Adjust Image");
     assert.equal(ITEM_ACTION_LABELS.removeImage, "Remove Image");

@@ -1030,7 +1030,7 @@ export {
   isDestructiveAction,
   ITEM_ACTION_LABELS,
   itemActions,
-  playlistImageActions,
+  playlistCoverActions,
   splitActionBar,
   ytSongActions,
   ytSongMenu,
@@ -4080,6 +4080,7 @@ export {
   inviteSender,
   memberContributions,
   pendingInviteRows,
+  queueEntryAdder,
   receivedInviteLine,
 } from "./collaborationScreen.ts";
 export type {
