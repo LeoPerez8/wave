@@ -57,18 +57,30 @@ test("every collaborative playlist's route can be called from the desktop", asyn
   assert.equal(made.type, "done");
   assert.equal(made.type === "done" && made.value.members[0]?.name, "Ana Lima");
 
-  const invite = await owner.createInvite(LIST);
-  assert.equal(invite.type, "done");
-  if (invite.type !== "done") return;
-  const token = invite.value.url.split("#")[1]!;
-  const active = await owner.readInvite(LIST);
-  assert.equal(active.type === "done" && active.value?.expiresAt, invite.value.expiresAt);
-
-  assert.deepEqual(await member.lookUpInvite(token), {
-    type: "done",
-    value: { playlistId: LIST, playlistName: "Road trip", ownerName: "Ana Lima" },
-  });
-  const joined = await member.join(token);
+  const found = await owner.searchAccounts("bea");
+  assert.equal(found.type, "done");
+  if (found.type !== "done") return;
+  assert.deepEqual(found.value, [
+    { accountId: found.value[0]!.accountId, name: "Bea", photoUrl: null },
+  ]);
+  const beaId = found.value[0]!.accountId;
+  assert.deepEqual(await owner.invite(LIST, beaId), { type: "done", value: null });
+  const sent = await owner.sentInvites(LIST);
+  assert.deepEqual(
+    sent.type === "done" && sent.value.map(({ accountId, name }) => [accountId, name]),
+    [[beaId, "Bea"]],
+  );
+  const received = await member.receivedInvites();
+  assert.deepEqual(
+    received.type === "done" &&
+      received.value.map(({ playlistId, playlistName, from }) => [
+        playlistId,
+        playlistName,
+        from.name,
+      ]),
+    [[LIST, "Road trip", "Ana Lima"]],
+  );
+  const joined = await member.acceptInvite(LIST);
   assert.deepEqual(
     joined.type === "done" && joined.value.members.map(({ name, self }) => [name, self]),
     [
@@ -76,6 +88,7 @@ test("every collaborative playlist's route can be called from the desktop", asyn
       ["Bea", true],
     ],
   );
+  assert.deepEqual(await owner.sentInvites(LIST), { type: "done", value: [] });
 
   const pulled = await member.pull(LIST, null);
   assert.equal(pulled.type, "done");
@@ -93,9 +106,6 @@ test("every collaborative playlist's route can be called from the desktop", asyn
   const members = await owner.members(LIST);
   assert.equal(members.type === "done" && members.value.members.length, 2);
 
-  assert.deepEqual(await owner.turnOffInvite(LIST), { type: "done", value: null });
-  assert.deepEqual(await owner.readInvite(LIST), { type: "done", value: null });
-  const beaId = members.type === "done" ? members.value.members[1]!.accountId : "";
   assert.deepEqual(await owner.removeMember(LIST, beaId), { type: "done", value: null });
   assert.deepEqual(await owner.end(LIST), { type: "done", value: null });
 });
@@ -106,21 +116,20 @@ test("a member leaves, and refusals reach the desktop each as its own", async ()
   const member = collaborationService(bea);
   assert.deepEqual(await member.members(LIST), { type: "refused", refusal: "notMember" });
   await owner.make(LIST);
-  const invite = await owner.createInvite(LIST);
-  const token = invite.type === "done" ? invite.value.url.split("#")[1]! : "";
-  await member.join(token);
+  const found = await owner.searchAccounts("Bea");
+  const beaId = found.type === "done" ? found.value[0]!.accountId : "";
+  assert.deepEqual(await member.acceptInvite(LIST), { type: "refused", refusal: "noInvite" });
+  await owner.invite(LIST, beaId);
+  assert.deepEqual(await owner.invite(LIST, beaId), {
+    type: "refused",
+    refusal: "alreadyInvited",
+  });
+  await member.acceptInvite(LIST);
+  assert.deepEqual(await owner.invite(LIST, beaId), { type: "refused", refusal: "alreadyMember" });
 
   assert.deepEqual(await member.end(LIST), { type: "refused", refusal: "notOwner" });
   assert.deepEqual(await owner.leave(LIST), { type: "refused", refusal: "ownerCannotLeave" });
-  assert.deepEqual(await member.join("C".repeat(43)), {
-    type: "refused",
-    refusal: "linkNotValid",
-  });
-  await owner.createInvite(LIST);
-  assert.deepEqual(await member.lookUpInvite(token), {
-    type: "refused",
-    refusal: "linkNotValid",
-  });
+  assert.deepEqual(await member.declineInvite(LIST), { type: "refused", refusal: "noInvite" });
   assert.deepEqual(await member.leave(LIST), { type: "done", value: null });
   assert.deepEqual(await member.pull(LIST, null), { type: "refused", refusal: "notMember" });
 });
@@ -152,7 +161,8 @@ test("no session token reaches what a call answers", async () => {
   assert.equal(token.length, 43);
   const answers = [
     await owner.make(LIST),
-    await owner.createInvite(LIST),
+    await owner.searchAccounts("Bea"),
+    await owner.sentInvites(LIST),
     await owner.members(LIST),
     await owner.leave(LIST),
   ];
@@ -163,6 +173,8 @@ test("main still refuses a collaboration route with a path it doesn't take", asy
   const { ana } = await twoDesktops();
   for (const [method, path] of [
     ["DELETE", "/v1/collaboration?playlist=a/../../account"],
+    ["POST", "/v1/invite/join"],
+    ["GET", "/v1/accounts/search?q=a&x=1"],
     ["GET", "/v1/collaboration"],
     ["PUT", "/v1/push"],
   ] as const)

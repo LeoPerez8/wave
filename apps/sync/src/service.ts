@@ -9,16 +9,13 @@
 
 import type { Client } from "@libsql/client";
 import {
-  acceptedLanguages,
   accountName,
   accountPhotoUrl,
-  catalogueOf,
   geniusUpstreamUrl,
   importUpdatePassSigningKey,
   isLookApplierId,
   issueUpdatePass,
   type LookApplier,
-  resolveAppLanguage,
   sha256Hex,
   ticketmasterUpstreamUrl,
 } from "@wave/core";
@@ -30,14 +27,16 @@ import {
   makeCollaboration,
   removeMember,
 } from "./collaborations.ts";
+import { searchAccounts } from "./accountSearch.ts";
 import { type GoogleKeys, googleKeys, verifyGoogleIdToken } from "./google.ts";
 import {
-  type InviteOwnerRefusal,
-  createInvite,
-  currentInvite,
-  joinInvite,
-  readInvite,
-  turnOffInvite,
+  type InviteRefusal,
+  acceptInvite,
+  cancelInvite,
+  declineInvite,
+  receivedInvites,
+  sendInvite,
+  sentInvites,
 } from "./invites.ts";
 import { type SyncLimitName, type SyncLimits, SYNC_LIMITS } from "./limits.ts";
 import {
@@ -269,13 +268,7 @@ const tooMany = (limit: SyncLimitName, at: number): Answer =>
   );
 
 /** Why a request was refused before reaching a route, in the order the log lists them. */
-const REFUSALS = [
-  "malformed_token",
-  "unknown_session",
-  "unknown_invite",
-  "held_address",
-  "address_limit",
-] as const;
+const REFUSALS = ["malformed_token", "unknown_session", "held_address", "address_limit"] as const;
 
 type Refusal = (typeof REFUSALS)[number];
 
@@ -320,85 +313,11 @@ const readCapped = async (request: Request, max: number): Promise<Uint8Array | n
   return bytes;
 };
 
+/** The longest invite search query, in UTF-16 units: longer than any name the service keeps. */
+const MAX_SEARCH_QUERY = 200;
+
 /** What `POST /v1/session` gives: base64url of 32 random bytes. */
 const SESSION_TOKEN = /^[A-Za-z0-9_-]{43}$/;
-
-/**
- * The SHA-256 of the certificate of Wave's release key, which signs every APK phones install
- * (docs/spec.md, APK signing; pinned in scripts/ci/sign-apk.sh).
- */
-const RELEASE_CERTIFICATE_SHA256 =
-  "80cee0c33afc558f4b130433c78035bba0f966f1c8f0fce422f587e245fcde65";
-/**
- * The SHA-256 of Expo's public debug key, the first signer in the release APK's rotation proof
- * (pinned in scripts/ci/sign-apk.sh).
- */
-const PREVIOUS_RELEASE_CERTIFICATE_SHA256 =
-  "fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c";
-
-/**
- * `GET /.well-known/assetlinks.json`: Android's App Link check, so an invite link opens Wave
- * (the `/invite` filter in apps/mobile/app.config.ts) with nothing to turn on in Open by default.
- * Android's verifier checks a rotated APK by the first certificate of its rotation proof, the
- * debug key's, so the file names it beside the release key's (#1417); with the release key's
- * alone the host stays unverified.
- */
-const assetLinks = (): Response =>
-  new Response(
-    JSON.stringify([
-      {
-        relation: ["delegate_permission/common.handle_all_urls"],
-        target: {
-          namespace: "android_app",
-          package_name: "dev.leoperez.wave",
-          sha256_cert_fingerprints: [
-            RELEASE_CERTIFICATE_SHA256,
-            PREVIOUS_RELEASE_CERTIFICATE_SHA256,
-          ].map((fingerprint) => fingerprint.toUpperCase().replaceAll(/(..)(?!$)/g, "$1:")),
-        },
-      },
-    ]),
-    {
-      headers: { "content-type": "application/json", "cache-control": "public, max-age=3600" },
-    },
-  );
-
-/** The page an invite link opens in a browser: nothing of the playlist, and no script. */
-const invitePage = (acceptLanguage: string | null): Response => {
-  const language = resolveAppLanguage(acceptedLanguages(acceptLanguage));
-  const text = catalogueOf(language).invitePage;
-  const escape = (value: string): string =>
-    value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-  const html = `<!doctype html>
-<html lang="${language}">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex">
-<title>${escape(text.title)}</title>
-<style>
-body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;
-font-family:system-ui,sans-serif;background:#fff;color:#1c1c1e;text-align:center;padding:0 16px}
-@media (prefers-color-scheme:dark){body{background:#000;color:#f2f2f7}}
-h1{font-size:1.5rem;margin:0 0 .5rem}p{margin:0;opacity:.7}
-</style>
-</head>
-<body><main><h1>${escape(text.heading)}</h1><p>${escape(text.body)}</p></main></body>
-</html>
-`;
-  return new Response(html, {
-    headers: {
-      "content-type": "text/html; charset=utf-8",
-      "content-language": language,
-      vary: "accept-language",
-      "cache-control": "public, max-age=3600",
-      "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'",
-      "referrer-policy": "no-referrer",
-      "x-robots-tag": "noindex",
-      "x-content-type-options": "nosniff",
-    },
-  });
-};
 
 const base64url = (bytes: Uint8Array): string =>
   btoa(String.fromCharCode(...bytes))
@@ -942,83 +861,77 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
     settled(await leaveCollaboration(db, playlistAsked(url), session.accountId, now())),
   );
 
-  /** What an owner's request about the invite link answers when it's refused: 403. */
-  const ownerOnly = (refusal: InviteOwnerRefusal | null): Response => {
-    if (refusal === null) return new Response(null, { status: 204 });
-    throw failure(403, refusal);
+  /** What an invite route answers when it's refused, by its status. */
+  const INVITE_REFUSAL_STATUS: Readonly<Record<InviteRefusal, number>> = {
+    not_member: 403,
+    not_inviter: 403,
+    not_found: 404,
+    no_invite: 404,
+    already_member: 409,
+    already_invited: 409,
   };
 
-  /**
-   * Creates the playlist's invite link, ending the active one. Answers the
-   * link, an https address on this service with the token after `#` (so a
-   * browser never sends it), and its expiry.
-   */
-  const createInviteLink = withSession(async ({ request, url }, session) => {
-    const playlistId = await playlistInBody(request);
-    const token = base64url(crypto.getRandomValues(new Uint8Array(32)));
-    const made = await createInvite(
-      db,
-      playlistId,
-      session.accountId,
-      await sha256Hex(token),
-      now(),
-    );
-    if (typeof made === "string") throw failure(403, made);
-    return json({ url: `${url.origin}/invite#${token}`, expiresAt: made.expiresAt });
+  /** A 204, or the refusal's answer. */
+  const inviteSettled = (refusal: InviteRefusal | null): Response => {
+    if (refusal === null) return new Response(null, { status: 204 });
+    throw failure(INVITE_REFUSAL_STATUS[refusal], refusal);
+  };
+
+  /** The query's `account`: the account an invite route is about. */
+  const accountAsked = (url: URL): string => {
+    const accountId = url.searchParams.get("account");
+    if (accountId === null || accountId === "") throw failure(400, "bad_request");
+    return accountId;
+  };
+
+  /** Any member invites the account `accountId` to the playlist `playlistId`. */
+  const sendOneInvite = withSession(async ({ request }, session) => {
+    const body = await readJson(request);
+    const field = (key: string): unknown =>
+      typeof body === "object" && body !== null && key in body
+        ? (body as Record<string, unknown>)[key]
+        : undefined;
+    const playlistId = field("playlistId");
+    const accountId = field("accountId");
+    if (typeof playlistId !== "string" || playlistId === "") throw failure(400, "bad_request");
+    if (typeof accountId !== "string" || accountId === "") throw failure(400, "bad_request");
+    return inviteSettled(await sendInvite(db, playlistId, session.accountId, accountId, now()));
   });
 
-  const readInviteLink = withSession(async ({ url }, session) => {
-    const current = await currentInvite(db, playlistAsked(url), session.accountId, now());
-    if (typeof current === "string") throw failure(403, current);
-    return json(current);
-  });
-
-  const turnOffInviteLink = withSession(async ({ url }, session) =>
-    ownerOnly(await turnOffInvite(db, playlistAsked(url), session.accountId)),
+  /** The member who sent an invite, or the owner, cancels it. */
+  const cancelOneInvite = withSession(async ({ url }, session) =>
+    inviteSettled(await cancelInvite(db, playlistAsked(url), session.accountId, accountAsked(url))),
   );
 
-  /**
-   * The hash of the body's invite token. A token that can't be one counts
-   * as a wrong one: 404, in the address's failed lookups.
-   */
-  const inviteTokenHash = async ({ request, addressKey }: RouteContext): Promise<string> => {
-    const body = await readJson(request);
-    const token =
-      typeof body === "object" && body !== null && "token" in body ? body.token : undefined;
-    if (typeof token !== "string" || !SESSION_TOKEN.test(token)) {
-      return wrongInvite(addressKey);
-    }
-    return sha256Hex(token);
-  };
-
-  /** Refuses a token that names no invite, counting it as a failed lookup of the address. */
-  const wrongInvite = async (addressKey: string | null): Promise<never> => {
-    refused("unknown_invite");
-    if (addressKey !== null) await countFailedLookup(addressKey);
-    throw failure(404, "not_found");
-  };
-
-  /** 410 for an invite that no longer lets anyone in, and a wrong token's 404. */
-  const inviteRefused = async (
-    refusal: "unknown" | "ended",
-    { addressKey }: RouteContext,
-  ): Promise<never> => {
-    if (refusal === "unknown") return wrongInvite(addressKey);
-    throw failure(410, "invite_ended");
-  };
-
-  /** The playlist's and the owner's names, for the app to ask before joining. */
-  const lookUpInvite = withSession(async (context) => {
-    const summary = await readInvite(db, await inviteTokenHash(context), now());
-    if (typeof summary === "string") return inviteRefused(summary, context);
-    return json(summary);
+  /** The playlist's pending invites, for its members. */
+  const listSentInvites = withSession(async ({ url }, session) => {
+    const invites = await sentInvites(db, playlistAsked(url), session.accountId);
+    if (invites === "not_member") throw failure(403, "not_member");
+    return json({ invites });
   });
 
-  /** Makes the session's account a member; answers the playlist's collaboration. */
-  const joinWithInvite = withSession(async (context, session) => {
-    const joined = await joinInvite(db, await inviteTokenHash(context), session.accountId, now());
-    if (typeof joined === "string") return inviteRefused(joined, context);
+  /** The session's account's pending invites, each with its playlist's preview. */
+  const listReceivedInvites = withSession(async (_context, session) =>
+    json({ invites: await receivedInvites(db, session.accountId) }),
+  );
+
+  /** Joins the playlist of the session's account's invite; answers its collaboration. */
+  const acceptOneInvite = withSession(async ({ request }, session) => {
+    const joined = await acceptInvite(db, await playlistInBody(request), session.accountId, now());
+    if (joined === "no_invite") throw failure(404, "no_invite");
     return json(joined);
+  });
+
+  /** Declines the session's account's invite; no one is told. */
+  const declineOneInvite = withSession(async ({ request }, session) =>
+    inviteSettled(await declineInvite(db, await playlistInBody(request), session.accountId)),
+  );
+
+  /** The invite search: other accounts by any part of their name, never their email. */
+  const findAccounts = withSession(async ({ url }, session) => {
+    const query = url.searchParams.get("q") ?? "";
+    if (query.length > MAX_SEARCH_QUERY) throw failure(400, "bad_request");
+    return json({ accounts: await searchAccounts(db, query, session.accountId) });
   });
 
   // Imported at the first Soulseek request, and again after a failed import.
@@ -1259,18 +1172,18 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
     "GET /v1/update-pass": updatePass,
     "DELETE /v1/account": removeAccount,
     "PUT /v1/account/name": putAccountName,
+    "GET /v1/accounts/search": findAccounts,
     "POST /v1/collaboration": makeCollaborative,
     "DELETE /v1/collaboration": endCollaborative,
     "GET /v1/collaboration/members": listMembers,
     "DELETE /v1/collaboration/members": removeOneMember,
     "DELETE /v1/collaboration/membership": leaveCollaborative,
-    "POST /v1/collaboration/invite": createInviteLink,
-    "GET /v1/collaboration/invite": readInviteLink,
-    "DELETE /v1/collaboration/invite": turnOffInviteLink,
-    "POST /v1/invite": lookUpInvite,
-    "POST /v1/invite/join": joinWithInvite,
-    "GET /invite": async ({ request }) => invitePage(request.headers.get("accept-language")),
-    "GET /.well-known/assetlinks.json": async () => assetLinks(),
+    "POST /v1/collaboration/invites": sendOneInvite,
+    "DELETE /v1/collaboration/invites": cancelOneInvite,
+    "GET /v1/collaboration/invites": listSentInvites,
+    "GET /v1/invites": listReceivedInvites,
+    "POST /v1/invites/accept": acceptOneInvite,
+    "POST /v1/invites/decline": declineOneInvite,
     "POST /v1/collaboration/push": pushPlaylist,
     "GET /v1/collaboration/pull": pullPlaylist,
     "PUT /v1/soulseek": putSoulseek,

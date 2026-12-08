@@ -1,15 +1,18 @@
 /**
  * The sync service's collaborative-playlist routes for the app (`docs/spec.md`, Collaborative
- * playlists): the account's name and photo, a playlist's collaboration, its invite and a member's
- * push and pull of one playlist. They go through the same transport as the account's push and pull
+ * playlists): the account's name and photo, a playlist's collaboration, the invite search and
+ * invites, and a member's push and pull of one playlist. They go through the same transport as the account's push and pull
  * (`WaveAccount.request` on the phone, main's `request` on the desktop), which holds the session
  * and sends only the requests Core's `isCollaborationRequest` takes. Core builds each request
  * and reads its answer; each call resolves to what it came to and rejects only for a bug.
  */
 import {
+  acceptInviteCall,
   accountCall,
+  cancelInviteCall,
   collaborationAnswer,
   createInviteCall,
+  declineInviteCall,
   endCollaborationCall,
   joinInviteCall,
   leaveCollaborationCall,
@@ -19,7 +22,11 @@ import {
   playlistPullCall,
   playlistPushCall,
   readInviteCall,
+  receivedInvitesCall,
   removeMemberCall,
+  searchAccountsCall,
+  sendInviteCall,
+  sentInvitesCall,
   turnOffInviteCall,
   type AccountFields,
   type ActiveInvite,
@@ -28,7 +35,10 @@ import {
   type CollaborationMethod,
   type CollaborationResult,
   type CreatedInvite,
+  type InviteAccount,
   type InviteDetails,
+  type PlaylistInvite,
+  type SentInvite,
   type SyncPullPage,
   type SyncPushAnswer,
 } from "@wave/core";
@@ -60,6 +70,25 @@ export interface CollaborationService {
   ) => Promise<CollaborationResult<null>>;
   /** A member who isn't the owner leaves. */
   readonly leave: (playlistId: string) => Promise<CollaborationResult<null>>;
+  /** Other Wave accounts whose name holds [text], for an invite; never an email. */
+  readonly searchAccounts: (text: string) => Promise<CollaborationResult<InviteAccount[]>>;
+  /** A member invites the account [accountId] to the playlist. */
+  readonly invite: (playlistId: string, accountId: string) => Promise<CollaborationResult<null>>;
+  /** The member who sent the invite to [accountId], or the owner, cancels it. */
+  readonly cancelInvite: (
+    playlistId: string,
+    accountId: string,
+  ) => Promise<CollaborationResult<null>>;
+  /** The playlist's invites not answered yet, for its members. */
+  readonly sentInvites: (playlistId: string) => Promise<CollaborationResult<SentInvite[]>>;
+  /** The account's invites, newest first, each with its playlist's members and entries. */
+  readonly receivedInvites: () => Promise<CollaborationResult<PlaylistInvite[]>>;
+  /** Joins the playlist of the account's invite. */
+  readonly acceptInvite: (playlistId: string) => Promise<CollaborationResult<Collaboration>>;
+  /** Declines the account's invite; no one is told. */
+  readonly declineInvite: (playlistId: string) => Promise<CollaborationResult<null>>;
+  // The link calls below are gone from the service, which answers them 404, and the transport
+  // refuses them; #1979 removes them with the app's link screens.
   /** The owner creates the invite link (the only answer that holds it), ending the active one. */
   readonly createInvite: (playlistId: string) => Promise<CollaborationResult<CreatedInvite>>;
   /** The active link's dates; null when there's none. */
@@ -114,6 +143,13 @@ export const collaborationService = (transport: CollaborationTransport): Collabo
     members: (playlistId) => send(membersCall(playlistId)),
     removeMember: (playlistId, accountId) => send(removeMemberCall(playlistId, accountId)),
     leave: (playlistId) => send(leaveCollaborationCall(playlistId)),
+    searchAccounts: (text) => send(searchAccountsCall(text)),
+    invite: (playlistId, accountId) => send(sendInviteCall(playlistId, accountId)),
+    cancelInvite: (playlistId, accountId) => send(cancelInviteCall(playlistId, accountId)),
+    sentInvites: (playlistId) => send(sentInvitesCall(playlistId)),
+    receivedInvites: () => send(receivedInvitesCall()),
+    acceptInvite: (playlistId) => send(acceptInviteCall(playlistId)),
+    declineInvite: (playlistId) => send(declineInviteCall(playlistId)),
     createInvite: (playlistId) => send(createInviteCall(playlistId)),
     readInvite: (playlistId) => send(readInviteCall(playlistId)),
     turnOffInvite: (playlistId) => send(turnOffInviteCall(playlistId)),

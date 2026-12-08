@@ -360,9 +360,9 @@ const MIGRATIONS: readonly Migration[] = [
     ],
   },
   {
-    // A collaborative playlist's invite links (src/invites.ts): a hash of each token, never the
-    // token, with its owner, expiry and state (`active`, `off`, `replaced`, or `ended` by a
-    // member's removal). A playlist has at most one active link.
+    // A collaborative playlist's invite links, unused since 0026_playlist_invites replaced them:
+    // a hash of each token, never the token, with its owner, expiry and state (`active`, `off`,
+    // `replaced`, or `ended` by a member's removal). A playlist had at most one active link.
     id: "0018_collaboration_invites",
     statements: [
       `CREATE TABLE collaboration_invites (
@@ -495,6 +495,24 @@ const MIGRATIONS: readonly Migration[] = [
         day INTEGER NOT NULL,
         bytes INTEGER NOT NULL
       )`,
+    ],
+  },
+  {
+    // Invites to collaborative playlists by account (docs/spec.md, Collaborative playlists,
+    // Invites): one pending invite per playlist and invited account, with the member who sent
+    // it. Answering or cancelling one deletes its row. The link invites of
+    // `collaboration_invites` (0018) are no longer read; that table stays, unused.
+    id: "0026_playlist_invites",
+    statements: [
+      `CREATE TABLE playlist_invites (
+        playlist_id TEXT NOT NULL,
+        account_id TEXT NOT NULL,
+        invited_by TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY (playlist_id, account_id)
+      )`,
+      "CREATE INDEX playlist_invites_account_idx ON playlist_invites (account_id)",
+      "CREATE INDEX playlist_invites_invited_by_idx ON playlist_invites (invited_by)",
     ],
   },
 ];

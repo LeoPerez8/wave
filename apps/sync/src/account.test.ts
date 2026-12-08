@@ -104,6 +104,7 @@ describe("DELETE /v1/account", () => {
     const ana = await service.signIn();
     const anaOtherPhone = await service.signIn();
     const bo = await service.signIn({ sub: "google-sub-2", email: "bo@example.com" });
+    await service.signIn({ sub: "google-sub-3", email: "cy@example.com" });
     const everything = {
       songs: [
         {
@@ -208,8 +209,11 @@ describe("DELETE /v1/account", () => {
     const boId = (
       await service.db.execute("SELECT id FROM accounts WHERE google_sub = 'google-sub-2'")
     ).rows[0]?.id;
-    // Each owns a collaborative playlist the other is in, with an invite link, and left one of a
-    // third account.
+    const cyId = (
+      await service.db.execute("SELECT id FROM accounts WHERE google_sub = 'google-sub-3'")
+    ).rows[0]?.id;
+    // Each owns a collaborative playlist the other is in, with an invite to Cy and an invite link
+    // from before invites were by account, and left one of a third account.
     for (const [session, playlistId, other] of [
       [ana, "anas-list", boId],
       [bo, "bos-list", anaId],
@@ -228,7 +232,15 @@ describe("DELETE /v1/account", () => {
       });
       await service.request("POST", "/v1/collaboration", { session, json: { playlistId } });
       await addMember(service.db, playlistId, String(other), service.now);
-      await service.request("POST", "/v1/collaboration/invite", { session, json: { playlistId } });
+      const invited = await service.request("POST", "/v1/collaboration/invites", {
+        session,
+        json: { playlistId, accountId: String(cyId) },
+      });
+      assert.equal(invited.status, 204);
+      await service.db.execute({
+        sql: "INSERT INTO collaboration_invites VALUES (?, ?, ?, 1, 2, 'active')",
+        args: [`token-hash-${playlistId}`, playlistId, String(session === ana ? anaId : boId)],
+      });
       await service.db.execute({
         sql: "INSERT INTO collaboration_ends VALUES (?, 'someone-elses-list', 'left', 1)",
         args: [String(session === ana ? anaId : boId)],
@@ -297,6 +309,7 @@ describe("DELETE /v1/account", () => {
       accounts: "google_sub",
       collaborations: "owner_id",
       collaboration_invites: "owner_id",
+      playlist_invites: "invited_by",
       sign_in_windows: "substr(key, length('sub:') + 1)",
     };
     for (const { name } of left.rows) {

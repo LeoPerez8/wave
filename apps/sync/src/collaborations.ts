@@ -53,11 +53,11 @@ export type CollaborationRefusal =
   /** The account to remove isn't in the playlist. */
   | "not_found";
 
-const MEMBER_COLUMNS = `m.playlist_id, m.account_id, m.joined_at, a.name, a.photo_url,
+export const MEMBER_COLUMNS = `m.playlist_id, m.account_id, m.joined_at, a.name, a.photo_url,
                         m.account_id = c.owner_id AS owner`;
-const MEMBER_ORDER = "m.playlist_id, owner DESC, m.joined_at, m.account_id";
+export const MEMBER_ORDER = "m.playlist_id, owner DESC, m.joined_at, m.account_id";
 
-const membersFrom = (result: ResultSet | undefined, accountId: string): Collaboration[] => {
+export const membersFrom = (result: ResultSet | undefined, accountId: string): Collaboration[] => {
   const byPlaylist = new Map<string, CollaborationMember[]>();
   for (const row of result?.rows ?? []) {
     const playlistId = String(row.playlist_id);
@@ -240,7 +240,7 @@ export const endOwnedCollaboration = (
       args: [playlistId, ownerId],
     },
     {
-      sql: `DELETE FROM collaboration_invites
+      sql: `DELETE FROM playlist_invites
             WHERE playlist_id IN (SELECT c.playlist_id FROM collaborations c WHERE ${owned})`,
       args: [playlistId, ownerId],
     },
@@ -301,7 +301,7 @@ const takeOut = (
   ];
 };
 
-/** Removes [memberId] from [playlistId], for its owner [accountId], and ends its active invite link. */
+/** Removes [memberId] from [playlistId], for its owner [accountId]. */
 export const removeMember = async (
   db: Client,
   playlistId: string,
@@ -309,18 +309,9 @@ export const removeMember = async (
   memberId: string,
   at: number,
 ): Promise<CollaborationRefusal | null> => {
-  const [asked, , , removed] = await db.batch(
+  const [asked, , removed] = await db.batch(
     [
       role(playlistId, accountId),
-      {
-        sql: `UPDATE collaboration_invites SET state = 'ended'
-              WHERE playlist_id = ? AND state = 'active'
-                AND EXISTS (SELECT 1 FROM collaborations c
-                            JOIN collaboration_members m ON m.playlist_id = c.playlist_id
-                            WHERE c.playlist_id = ? AND c.owner_id = ?
-                              AND m.account_id = ? AND m.account_id <> c.owner_id)`,
-        args: [playlistId, playlistId, accountId, memberId],
-      },
       ...takeOut(playlistId, memberId, "ended", at, "c.owner_id = ?", [accountId]),
     ],
     "write",
@@ -349,8 +340,9 @@ export const leaveCollaboration = async (
 
 /**
  * Makes [accountId] a member of [playlistId] from [at], and drops its end
- * record for that playlist; an account already in it keeps when it joined.
- * False when the playlist isn't collaborative. The caller decides who may join.
+ * record and its invite for that playlist; an account already in it keeps
+ * when it joined. False when the playlist isn't collaborative. The caller
+ * decides who may join.
  */
 export const addMember = async (
   db: Client,
@@ -358,7 +350,7 @@ export const addMember = async (
   accountId: string,
   at: number,
 ): Promise<boolean> => {
-  const [, , joined] = await db.batch(
+  const [, , , joined] = await db.batch(
     [
       {
         sql: `INSERT INTO collaboration_members (playlist_id, account_id, joined_at)
@@ -371,6 +363,12 @@ export const addMember = async (
               WHERE account_id = ? AND playlist_id = ?
                 AND EXISTS (SELECT 1 FROM collaborations WHERE playlist_id = ?)`,
         args: [accountId, playlistId, playlistId],
+      },
+      {
+        sql: `DELETE FROM playlist_invites
+              WHERE playlist_id = ? AND account_id = ?
+                AND EXISTS (SELECT 1 FROM collaborations WHERE playlist_id = ?)`,
+        args: [playlistId, accountId, playlistId],
       },
       role(playlistId, accountId),
     ],
@@ -418,8 +416,9 @@ export const passCollaboration = (playlistId: string, heir: string): InStatement
  * What deleting [accountId] does to the collaborations, as statements for
  * the deletion's transaction, once the ones it owned with other members
  * have passed on (`passCollaboration`): the ones it still owns, which have
- * no other member, go, and it goes from the ones it is in. Every invite
- * link it made goes too, those of the playlists that passed on included.
+ * no other member, go, and it goes from the ones it is in. Every invite it
+ * sent or received goes too, and those of the playlists that go; so do the
+ * invite links it made before invites were by account.
  */
 export const forgetAccountStatements = (accountId: string): InStatement[] => [
   // Its entries stay in the playlists they are in and name no one.
@@ -429,6 +428,12 @@ export const forgetAccountStatements = (accountId: string): InStatement[] => [
           WHERE account_id = ?
              OR playlist_id IN (SELECT playlist_id FROM collaborations WHERE owner_id = ?)`,
     args: [accountId, accountId],
+  },
+  {
+    sql: `DELETE FROM playlist_invites
+          WHERE account_id = ? OR invited_by = ?
+             OR playlist_id IN (SELECT playlist_id FROM collaborations WHERE owner_id = ?)`,
+    args: [accountId, accountId, accountId],
   },
   {
     sql: `DELETE FROM collaboration_invites
