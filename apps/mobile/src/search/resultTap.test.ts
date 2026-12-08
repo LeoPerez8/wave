@@ -73,6 +73,17 @@ test("a Library album opens, integrated while Search shows YouTube Music", () =>
   assert.deepEqual(tapped(row, true), [["open"], ["openAlbum", 7, album, { integrated: true }]]);
 });
 
+// Search's streamed songs aren't gated rows (SearchResultsList's entries), so the row's tap and
+// the search key both reach this: the stream plays as Core's `searchSongTap` decides.
+test("a YT Music song plays its stream", () => {
+  const ytSong = { videoId: "u7K72X4eo_s", title: "Teardrop", artists: [] };
+  const row = { type: "ytSong", key: "yt-song:u7K72X4eo_s", song: ytSong, top: true };
+  assert.deepEqual(tapped(row as unknown as Row), [
+    ["open"],
+    ["playSearchSong", { source: "stream", song: ytSong }],
+  ]);
+});
+
 test("a YT Music artist opens its YouTube Music page", () => {
   const artist = { name: "Massive Attack", browseId: "UC-ma", artworkUrl: "https://a/ma.jpg" };
   const row = { type: "ytArtist", key: "yt-artist:UC-ma", artist, top: true } as unknown as Row;
