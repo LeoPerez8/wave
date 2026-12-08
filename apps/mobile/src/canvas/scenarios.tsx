@@ -22,7 +22,6 @@ import { runPressedAt } from "@/motion/pressedRect";
 import { openSearch } from "@/search/queryRequest";
 import { router } from "expo-router";
 import { grid } from "@/catalog/grid";
-import { getCanvasParams } from "./params";
 import { COLLABORATION_SCENARIOS } from "./collaborationScenarios";
 import { SCREEN_SCENARIOS } from "./screenScenarios";
 import { waitForControl } from "./waitFor";
