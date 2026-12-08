@@ -32,8 +32,9 @@ const orbitSongs = (songs: readonly SongRow[]): SongRow[] => {
     seen.add(song.albumId);
     picked.push(song);
   }
-  // A spread over the Library, not its first albums alphabetically.
-  const step = Math.max(1, Math.floor(picked.length / (PEOPLE.length * 9)));
+  // A spread over the Library, not its first albums alphabetically, with twice what the people
+  // need: a cover the dev server can't find drops its song, and the last people would go empty.
+  const step = Math.max(1, Math.floor(picked.length / (PEOPLE.length * 9 * 2)));
   return picked.filter((_, index) => index % step === 0);
 };
 
