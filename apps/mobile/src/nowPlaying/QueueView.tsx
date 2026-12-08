@@ -1,4 +1,5 @@
 import { useRenderCost } from "@/lib/renderCost";
+import { useQueueAdders } from "@/collaboration/queueAdders";
 import { useStagedCount } from "@/lib/stagedCount";
 import { useLocalisation } from "@/localisation/localisation";
 import type { LegendListRef } from "@legendapp/list/react-native";
@@ -21,6 +22,7 @@ import {
   withPendingMoves,
   type PendingMove,
   type PlaylistPlace,
+  type EntryAdder,
   type QueueEntry,
   type QueueState,
   type RepeatMode,
@@ -346,6 +348,8 @@ type RowProps = {
   actions: QueueRowActions;
   /** Up Next or History is selecting: no X, no grip, no screen-reader moves on any row. */
   selecting: boolean;
+  /** Who added it, while the queue plays a collaborative playlist; else undefined. */
+  adder: EntryAdder | undefined;
 };
 
 /** Two Up Next rows show the same, whatever their index (`RowProps.index`). */
@@ -358,7 +362,8 @@ function sameUpNextRow(before: RowProps, after: RowProps): boolean {
     before.lifted === after.lifted &&
     before.drag === after.drag &&
     before.actions === after.actions &&
-    before.selecting === after.selecting
+    before.selecting === after.selecting &&
+    before.adder === after.adder
   );
 }
 
@@ -381,6 +386,7 @@ const UpNextRow = memo(function UpNextRow({
   drag,
   actions,
   selecting,
+  adder,
 }: RowProps) {
   const { strings } = useLocalisation();
   useRenderCount("UpNextRow");
@@ -426,6 +432,8 @@ const UpNextRow = memo(function UpNextRow({
           selecting ? undefined : strings.playbackText.playsThisSongNowLongPressForSongActions
         }
         accessory={selecting ? undefined : accessory}
+        addedByInitial={adder?.initial}
+        addedByPhotoUrl={adder?.photoUrl}
       />
     </Animated.View>
   );
@@ -613,6 +621,7 @@ export function UpNextList({
   const [pending, setPending] = useState<readonly PendingMove[]>([]);
   const shown = useMemo(() => withPendingMoves(queue, pending), [queue, pending]);
   const entries = useMemo(() => upNext(shown), [shown]);
+  const adders = useQueueAdders(queue.context, entries);
   const history = useMemo(() => queueHistory(shown), [shown]);
   const tracks = useQueueTracks(queue.entries);
   const missingSongs = useMissingSongs();
@@ -898,6 +907,7 @@ export function UpNextList({
           drag={rowDrag}
           actions={actions}
           selecting={selecting}
+          adder={adders.get(item.entry.key)}
         />
       );
     },
@@ -914,6 +924,7 @@ export function UpNextList({
       upNextChecked,
       historyChecked,
       selecting,
+      adders,
     ],
   );
   // Legend List re-renders a row only when its item or extraData changes, and a

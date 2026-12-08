@@ -149,6 +149,7 @@ export const ACTION_ICONS: { readonly [A in MenuAction]: ActionIcon } = {
   deletePlaylist: IconTrash,
   deletePlaylists: IconTrash,
   makeCollaborative: IconUsersGroup,
+  collaboration: IconUsers,
   invite: IconLink,
   members: IconUsers,
   endCollaboration: IconUsersMinus,

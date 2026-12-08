@@ -50,6 +50,8 @@ import { collaborations } from "@/sync/collaborations";
 import { openWaveAccount } from "@/sync/openWaveAccount";
 import { waveSignedIn } from "@/sync/waveSignedIn";
 
+import { openCollaboration } from "./routes";
+
 /** The playlist a collaborative entry acts on: any `PlaylistRow` will do. */
 export interface CollaborativeTarget {
   readonly id: number;
@@ -141,11 +143,31 @@ export const makeCollaborativeFlow = (playlist: CollaborativeTarget): Promise<vo
     } finally {
       playlistsChanged([playlist.id]);
     }
-    openInvite(playlist);
+    openCollaboration(playlist.id, { invite: true });
   });
 
 // ---------------------------------------------------------------------------
-// End Collaboration and Leave Playlist
+// Remove, End Collaboration and Leave Playlist
+
+/** Remove: asks first, removes [member], and keeps the members the service lists after. */
+export const removeMemberFlow = (
+  playlist: CollaborativeTarget,
+  member: CollaborationMember,
+): Promise<void> =>
+  followUp(async () => {
+    const { syncId } = playlist;
+    if (syncId === undefined) return;
+    const { language } = currentLocalisation();
+    const question = confirmRemoveMember(member.name?.trim() || null, language);
+    if (!(await confirmAction(question))) return;
+    const removed = await collaborations.removeMember(syncId, member.accountId);
+    if (!(await done("remove", removed))) return;
+    const answer = await collaborations.members(syncId);
+    if (answer.type !== "done") return;
+    await store((calls) => calls.keepMembers(answer.value))
+      .catch(() => {})
+      .finally(() => playlistsChanged([playlist.id]));
+  });
 
 /** End Collaboration: asks first, saying the others keep a copy, then ends it. */
 export const endCollaborationFlow = (playlist: CollaborativeTarget): Promise<void> =>

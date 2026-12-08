@@ -167,6 +167,9 @@ const [{ UpNextList }, { useSelectedTarget }] = await loadWithStubs<
           : { kind: "unsearched", song: { trackId } };
     `),
   "@/library/hooks": stubModule(`const none = []; export const useMissingSongs = () => none;`),
+  "@/collaboration/queueAdders": stubModule(
+    `const none = new Map(); export const useQueueAdders = () => none;`,
+  ),
   "./hooks": stubModule(`const none = new Map(); export const useQueueTracks = () => none;`),
   "@/lib/renderCost": stubModule(`export const useRenderCost = () => {};`),
   "@/motion/HeldScrollLock": stubModule(`export const heldAnimatedListScroll = () => null;`),

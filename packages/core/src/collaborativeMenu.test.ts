@@ -46,26 +46,22 @@ describe("a playlist's menu", () => {
     assert.deepEqual(afterShare(menu({})), ["makeCollaborative", "deletePlaylist"]);
   });
 
-  test("the owner gets Invite, Members and End Collaboration, and keeps Delete Playlist", () => {
+  test("the owner gets Collaboration, and keeps Delete Playlist", () => {
     assert.deepEqual(afterShare(menu({ collaboration: "owner" })), [
-      "invite",
-      "members",
-      "endCollaboration",
+      "collaboration",
       "deletePlaylist",
     ]);
   });
 
-  test("another member gets Members, and Leave Playlist in place of Delete Playlist", () => {
+  test("another member gets Collaboration, and Leave Playlist in place of Delete Playlist", () => {
     const entries = menu({ collaboration: "member" });
-    assert.deepEqual(afterShare(entries), ["members", "leavePlaylist"]);
+    assert.deepEqual(afterShare(entries), ["collaboration", "leavePlaylist"]);
     for (const ownerOnly of ["invite", "endCollaboration", "deletePlaylist", "makeCollaborative"])
       assert.ok(!entries.includes(ownerOnly), ownerOnly);
   });
 
-  test("any member renames; the image stays each member's own", () => {
-    const entries = menu({ collaboration: "member" });
-    assert.ok(entries.includes("renamePlaylist"));
-    assert.ok(entries.includes("changeImage"));
+  test("any member renames", () => {
+    assert.ok(menu({ collaboration: "member" }).includes("renamePlaylist"));
   });
 
   test("Fix Songs still comes just before Delete Playlist or Leave Playlist", () => {
@@ -88,7 +84,7 @@ describe("a playlist's menu", () => {
     assert.ok(!bar([{}, { collaboration: "member" }]).includes("deletePlaylists"));
     // The bar has no collaborative entries: they are a single playlist's.
     for (const entry of bar([{}, {}]))
-      assert.ok(!["makeCollaborative", "invite", "members"].includes(entry), entry);
+      assert.ok(!["makeCollaborative", "collaboration"].includes(entry), entry);
   });
 
   test("Leave Playlist and End Collaboration are destructive and ask first", () => {

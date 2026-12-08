@@ -26,6 +26,7 @@ export const itemActionsPtBr: typeof itemActionsEn = {
     deletePlaylist: "Apagar playlist",
     deletePlaylists: "Apagar playlists",
     makeCollaborative: "Tornar colaborativa",
+    collaboration: "Colaboração",
     invite: "Convidar",
     members: "Membros",
     endCollaboration: "Encerrar colaboração",
