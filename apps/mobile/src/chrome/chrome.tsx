@@ -9,6 +9,7 @@ import { playbackState } from "@/playback/Player";
 import { useIsSelecting } from "@/selection/selection";
 
 import { PREVIEW_BAR_HEIGHT, usePreviewBarRoom } from "./previewBarRoom";
+import { useSearchKeyboard } from "./searchKeyboard";
 
 /**
  * The floating chrome: a glass tab bar and a glass mini player hovering over
@@ -121,16 +122,30 @@ const chromeUnder = (
   );
 };
 
-/** Bottom padding that lets a list's last row scroll clear of the floating chrome. */
+/**
+ * Bottom padding that lets a list's last row scroll clear of the floating
+ * chrome. On Search (#1946) it clears the keyboard the field rides too, and
+ * leaves out the mini player while it steps aside for the keyboard.
+ */
 export const useChromeInset = (): number => {
   const insets = useSafeAreaInsets();
   const tabBarTop = useTabBarTop();
   const playing = useHasNowPlaying();
   const selecting = useIsSelecting();
   const room = usePreviewBarRoom();
-  const searchFilters = useContext(SearchBarContext) ? chrome.searchFilters : 0;
+  const onSearch = useContext(SearchBarContext);
+  const keyboard = useSearchKeyboard(onSearch);
   if (selecting) return insets.bottom + chrome.gap + chrome.selectionBar + room + CELL * 3;
+  const searchFilters = onSearch ? chrome.searchFilters : 0;
+  // The keyboard's height counts the navigation bar, which the tab bar already sits over.
+  const lift = keyboard.up ? Math.max(0, keyboard.height - insets.bottom) : 0;
+  const miniPlayer = playing && !keyboard.up;
   return (
-    tabBarTop + searchFilters + (playing ? chrome.miniPlayer + chrome.gap : 0) + room + CELL * 3
+    tabBarTop +
+    searchFilters +
+    lift +
+    (miniPlayer ? chrome.miniPlayer + chrome.gap : 0) +
+    room +
+    CELL * 3
   );
 };

@@ -9,6 +9,7 @@ import { chrome } from "@/chrome/chrome";
 import { Glass } from "@/glass/Glass";
 import { openRecognize, recognizeAvailable } from "@/recognize/RecognizeCard";
 
+import { useKeyboardRide } from "./keyboardRide";
 import { SearchField } from "./SearchField";
 import { SearchFilterPills } from "./SearchFilterPills";
 import {
@@ -27,7 +28,8 @@ const recognizeSong = recognizeAvailable ? () => openRecognize() : undefined;
  * and Search's field in a glass pill filling the rest of the row, with the
  * bar's height and side margins, and the filter pills just above them, edge to
  * edge. The query and the filters are the Search screen's too
- * (`searchBarField`).
+ * (`searchBarField`). Field and filters ride the keyboard frame by frame and
+ * settle back on the bar's row when it closes (`useKeyboardRide`, #1946).
  */
 export function SearchBarRow({
   back,
@@ -46,12 +48,13 @@ export function SearchBarRow({
   const insets = useSafeAreaInsets();
   const query = useSearchQuery();
   const filters = useSearchFilters();
+  const ride = useKeyboardRide(insets.bottom);
   useEffect(() => searchFieldEvents.unmount, []);
   return (
-    <View
+    <Animated.View
       pointerEvents="box-none"
       className="absolute left-0 right-0"
-      style={{ bottom: insets.bottom + chrome.gap }}
+      style={[{ bottom: insets.bottom + chrome.gap }, ride]}
     >
       <View style={{ height: chrome.searchFilters, justifyContent: "center" }}>
         <SearchFilterPills pills={SEARCH_FILTERS} on={filters} onToggle={toggleSearchBarFilter} />
@@ -81,6 +84,6 @@ export function SearchBarRow({
           />
         </Animated.View>
       </View>
-    </View>
+    </Animated.View>
   );
 }
