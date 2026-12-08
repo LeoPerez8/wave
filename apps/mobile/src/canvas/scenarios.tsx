@@ -239,6 +239,7 @@ const SIMULATED_KEYBOARD = 300;
 const showSimulatedKeyboard = (height: number): void => {
   const device = canvasDevice(getCanvasParams().device);
   const block = document.createElement("div");
+  // not UI text: a canvas-only stand-in marking where the keyboard would be
   block.textContent = "Keyboard (simulated)";
   Object.assign(block.style, {
     position: "fixed",
