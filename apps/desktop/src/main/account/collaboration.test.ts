@@ -1,10 +1,14 @@
 /**
- * The collaborative playlists' requests from the desktop: the shared client's
- * `collaborationService` over main's `request`, against the sync Worker's harness.
+ * The collaborative playlists' and public orbits' requests from the desktop: the shared
+ * client's `collaborationService` and `orbitService` over main's `request`, against the sync
+ * Worker's harness.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { collaborationService } from "@wave/client/sync/collaborationService";
+import { orbitService } from "@wave/client/sync/orbitService";
+import { parseOrbitSummary } from "@wave/core";
+import { orbitSummary } from "../../../../sync/src/testing.ts";
 import type { BrowserSignInPurpose } from "./account.ts";
 import { sessionStore, type SessionFiles } from "./sessionStore.ts";
 import { DESKTOP_CLIENT, desktop, keyring } from "./testAccount.ts";
@@ -100,6 +104,25 @@ test("every collaborative playlist's route can be called from the desktop", asyn
   assert.deepEqual(await owner.end(LIST), { type: "done", value: null });
 });
 
+test("the public orbit routes can be called from the desktop", async () => {
+  const { app, ana, bea } = await twoDesktops();
+  const summary = parseOrbitSummary(orbitSummary(app.service.now, "Bea"))!;
+  assert.deepEqual(await orbitService(bea).put(summary), { type: "done", value: null });
+  const served = await orbitService(ana).list();
+  assert.deepEqual(
+    served.type === "done" &&
+      served.value.map((orbit) => ({
+        name: orbit.name,
+        photo: orbit.photo,
+        summary: orbit.summary,
+      })),
+    [{ name: "Bea", photo: null, summary }],
+  );
+  assert.deepEqual(await orbitService(bea).list(), { type: "done", value: [] });
+  assert.deepEqual(await orbitService(bea).remove(), { type: "done", value: null });
+  assert.deepEqual(await orbitService(ana).list(), { type: "done", value: [] });
+});
+
 test("a member leaves, and refusals reach the desktop each as its own", async () => {
   const { ana, bea } = await twoDesktops();
   const owner = collaborationService(ana);
@@ -165,6 +188,8 @@ test("main still refuses a collaboration route with a path it doesn't take", asy
     ["DELETE", "/v1/collaboration?playlist=a/../../account"],
     ["GET", "/v1/collaboration"],
     ["PUT", "/v1/push"],
+    ["GET", "/v1/orbit"],
+    ["PUT", "/v1/orbits"],
   ] as const)
     await assert.rejects(ana.request(method, path, null), { code: "ERR_WAVE_FORBIDDEN_REQUEST" });
 });

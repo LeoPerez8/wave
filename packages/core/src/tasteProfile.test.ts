@@ -2,10 +2,13 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
+  isCountedPlay,
   magicArtistKey,
+  orbitPlayContext,
   magicYtSong,
   tasteLearned,
   tasteProfile,
+  tasteProfileSteps,
   ytTrackId,
   type MagicSong,
   type TasteHistory,
@@ -175,5 +178,41 @@ describe("A taste profile", () => {
       derived.artists.get(magicArtistKey("Radiohead")),
       derived.songs.get(streamed.trackId),
     );
+  });
+});
+
+const derive = (steps: Generator<void, ReturnType<typeof tasteProfile>>) => {
+  for (;;) {
+    const next = steps.next();
+    if (next.done === true) return next.value;
+  }
+};
+
+describe("Plays of someone else's orbit", () => {
+  const songs = new Map([
+    ["mine", song("mine", "Mine")],
+    ["theirs", song("theirs", "Theirs", "jazz")],
+  ]);
+  const songOf = (trackId: string) => songs.get(trackId);
+  const theirs = { ...played("theirs", NOW), context: orbitPlayContext("account-2") };
+  const history: TasteHistory = {
+    ...NONE,
+    plays: [{ ...played("mine", NOW), context: { kind: "album", id: "1" } }, theirs],
+  };
+
+  test("stay out of the owner's taste profile", () => {
+    for (const profile of [
+      tasteProfile(history, songOf, NOW),
+      derive(tasteProfileSteps(history, songOf, NOW)),
+    ]) {
+      assert.deepEqual([...profile.songs.keys()], ["mine"]);
+      assert.equal(profile.artists.has(magicArtistKey("Theirs")), false);
+      assert.equal(profile.genres.has("jazz"), false);
+    }
+  });
+
+  test("count as plays, by whose orbit they played", () => {
+    assert.deepEqual(orbitPlayContext("account-2"), { kind: "orbit", id: "account-2" });
+    assert.equal(isCountedPlay({ ...theirs, durationMs: 200_000 }), true);
   });
 });

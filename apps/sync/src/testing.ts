@@ -656,6 +656,29 @@ export const requestAccountDeletion = async (
     json: { idToken: await service.google.idToken(claims) },
   });
 
+/** A public orbit summary built at [at], as Core's `orbitSummary` writes one; [artist] tells two apart. */
+export const orbitSummary = (at: number, artist = "Ana") => ({
+  at,
+  orbit: Array.from({ length: 9 }, (_, n) => ({
+    recordingKey: `${artist.toLowerCase()} song ${n}`,
+    videoId: n % 2 === 0 ? `video${n}` : null,
+    title: `Song ${n}`,
+    credit: artist,
+    album: null,
+    albumArtist: artist,
+    durationMs: 200_000,
+  })),
+  taste: {
+    songs: [
+      ["yt:video0", 3.5],
+      [`${artist.toLowerCase()} song 1`, -1],
+    ],
+    artists: [[artist.toLowerCase(), 2]],
+    genres: [["rock", 1.25]],
+  },
+  disliked: ["yt:video9"],
+});
+
 /** How many sessions the database holds. */
 export const sessionCount = async (service: Harness): Promise<number> =>
   Number((await service.db.execute("SELECT count(*) AS n FROM sessions")).rows[0]?.n);

@@ -4,7 +4,7 @@
  * page at a time, so the shelf costs a few songs however long the history.
  */
 
-import type { PlayContext } from "./playEvents.ts";
+import { ORBIT_PLAY_CONTEXT, orbitPlayContext, type PlayContext } from "./playEvents.ts";
 import { compareRefIds } from "./refOrder.ts";
 
 /** A played song, as the store reads it for the shelf. */
@@ -79,12 +79,14 @@ export interface RecentlyPlayedContext {
 export const SONG_PLAY_CONTEXT = "song";
 
 /**
- * The mixes: Magic Queue, DJ, Discover's mixes, Related (Now Playing's
- * radio) and New from Artists You Follow's Play. They have no page, so their
- * card plays them again (`mixReplayContext`).
+ * The mixes: Magic Queue (one that follows another account's orbit too),
+ * DJ, Discover's mixes, Related (Now Playing's radio) and New from Artists
+ * You Follow's Play. They have no page, so their card plays them again
+ * (`mixReplayContext`).
  */
 const MIXES: ReadonlySet<string> = new Set([
   "magic",
+  ORBIT_PLAY_CONTEXT,
   "dj",
   "discoverMix",
   "mix",
@@ -118,20 +120,24 @@ export interface RecordedSession {
   readonly id: string;
   readonly seed: { readonly kind: string; readonly id: string };
   readonly plainPlay?: boolean;
+  readonly tasteOwner?: { readonly accountId: string };
 }
 
 /**
  * The context a play from a queue of [context] is recorded under, [session]
  * the Magic Queue session saved: a session a plain play of a song began (a
  * Search tap) records its plays as that song's, and a DJ session as the DJ's,
- * so Recently played tells them from a Magic Queue. Any other queue keeps its
- * context.
+ * so Recently played tells them from a Magic Queue. A session that follows
+ * another account's taste records its plays under their orbit
+ * (`orbitPlayContext`), which the owner's taste leaves out. Any other queue
+ * keeps its context.
  */
 export const recordedPlayContext = (
   context: PlayContext | null,
   session: RecordedSession | null,
 ): PlayContext | null => {
   if (context?.kind !== "magic" || session === null || session.id !== context.id) return context;
+  if (session.tasteOwner !== undefined) return orbitPlayContext(session.tasteOwner.accountId);
   if (session.plainPlay === true) return { kind: SONG_PLAY_CONTEXT, id: session.seed.id };
   if (session.seed.kind === "dj") return { kind: "dj", id: session.id };
   return context;

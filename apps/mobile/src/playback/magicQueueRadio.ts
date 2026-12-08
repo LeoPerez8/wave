@@ -20,6 +20,8 @@ import {
   magicFaithfulGenreProfile,
   magicSeedProfile,
   magicYtSong,
+  magicQueueRunsWithoutYtMusic,
+  magicSessionDisliked,
   availableMagicSongsSteps,
   filterSteps,
   mapSteps,
@@ -57,6 +59,7 @@ import { YtMusic } from "@/ytmusic/YtMusic";
 import type { SongRadioSeed } from "./songRadioSession";
 import type { SongRadioRead } from "./songRadioReaders";
 import { createAppSongRadioReaders } from "./songRadioSetup";
+import { orbitLibraryId } from "./orbitLibrary";
 
 let found: readonly MagicSong[] = [];
 
@@ -184,7 +187,7 @@ export const startMagicRadioRead = (
   } = {},
 ) =>
   Effect.gen(function* () {
-    if (!ytMusicEnabled() && !session.continuation) return null;
+    if (!ytMusicEnabled() && !magicQueueRunsWithoutYtMusic(session)) return null;
     const yt = yield* YtMusic;
     const context = yield* Effect.context<LibraryStore>();
     const seeds = drawn.length > 0 ? drawn : [legacySeed(session)];
@@ -444,7 +447,11 @@ const rankMagicRadios = (
             signals: signals ?? [],
             ...(popularityOf === undefined ? {} : { popularityOf }),
             // A disliked song never enters a batch, from the radios or the Library.
-            disliked: dislikedSongsNow(),
+            disliked: magicSessionDisliked(
+              current,
+              dislikedSongsNow(),
+              orbitLibraryId(current.tasteOwner),
+            ),
           },
           {
             ...sliders,
@@ -452,7 +459,7 @@ const rankMagicRadios = (
             popularity,
             excludeIncompatible: current.faithful && !faithfulFallback,
             exclude,
-            libraryFallback: session.continuation === true && !connected,
+            libraryFallback: magicQueueRunsWithoutYtMusic(session) && !connected,
           },
         );
         return yield* runSteps(

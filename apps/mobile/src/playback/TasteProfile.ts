@@ -94,6 +94,12 @@ const dislikedSongs = (songs: readonly DislikedChange[]) =>
 /** Last derived taste, available while a refresh runs. */
 export const latestTasteProfile = live.peek;
 
+/**
+ * The owner's taste profile, derived the first time it's asked for, then as
+ * signals have kept it; null when the history can't be read.
+ */
+export const tasteProfile = live.profile;
+
 /** Keeps the taste profile up to date as signals come (`makeLiveTaste`). */
 export const layer = Layer.effectDiscard(
   Effect.gen(function* () {

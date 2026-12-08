@@ -16,6 +16,7 @@ const REST = [
   "magic-queue",
   "artist-mixes",
   "in-your-orbit",
+  "other-orbits",
   "from-your-library",
   "community-playlists",
   "recently-added",

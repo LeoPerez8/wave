@@ -1,4 +1,4 @@
-import { LOOKS_PUBLISHED_MAX } from "@wave/core";
+import { LOOKS_PUBLISHED_MAX, ORBIT_SUMMARY_MAX_BYTES } from "@wave/core";
 
 /**
  * What one Wave account may hold and send (docs/spec.md, "Wave account and
@@ -129,6 +129,11 @@ export const SYNC_LIMITS = {
    * logging in a loop stops here, about 150 MB a month.
    */
   maxLogBytesPerDay: 5 * 1024 * 1024,
+  /**
+   * The largest public orbit summary (`PUT /v1/orbit`), in bytes of the JSON body as sent:
+   * Core's `ORBIT_SUMMARY_MAX_BYTES`, under which `orbitSummary` keeps every summary it builds.
+   */
+  maxOrbitSummaryBytes: ORBIT_SUMMARY_MAX_BYTES,
 } as const;
 
 export type SyncLimits = { readonly [K in keyof typeof SYNC_LIMITS]: number };

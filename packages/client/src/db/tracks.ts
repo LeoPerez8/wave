@@ -230,6 +230,68 @@ export const selectVideoIds = (db: LibraryDatabase, ids: readonly number[]): Map
   );
 
 /**
+ * The Library's song of each of the recording keys [keys] (Core's
+ * `recordingKey`), by key: one with a file on this phone ([playable]) before
+ * a missing one; keys the Library lacks are left out. Another account's
+ * orbit names its songs by these keys.
+ */
+export const selectRecordingTracks = (
+  db: LibraryDatabase,
+  keys: readonly string[],
+): Map<string, { readonly id: number; readonly playable: boolean }> => {
+  const found = new Map<string, { readonly id: number; readonly playable: boolean }>();
+  for (const some of chunks(keys))
+    for (const { id, key, path } of db
+      .select({
+        id: schema.tracks.id,
+        key: sql<string>`${schema.tracks.recordingKey}`,
+        path: schema.tracks.path,
+      })
+      .from(schema.tracks)
+      .where(inArray(schema.tracks.recordingKey, some))
+      .orderBy(asc(schema.tracks.id))
+      .all()) {
+      const known = found.get(key);
+      if (known === undefined || (path !== null && !known.playable))
+        found.set(key, { id, playable: path !== null });
+    }
+  return found;
+};
+
+/**
+ * What the account's public orbit names each of the songs [ids] by (Core's
+ * `PublicOrbitTrack`): its stored recording key, its video and its album's
+ * artist credit, by song id; songs not in the Library are left out.
+ */
+export const selectOrbitTracks = (
+  db: LibraryDatabase,
+  ids: readonly number[],
+): Map<
+  number,
+  {
+    readonly recordingKey: string | null;
+    readonly videoId: string | null;
+    readonly albumArtist: string;
+  }
+> =>
+  new Map(
+    chunks(ids).flatMap((some) =>
+      db
+        .select({
+          id: schema.tracks.id,
+          recordingKey: schema.tracks.recordingKey,
+          videoId: schema.tracks.videoId,
+          albumArtist: schema.albums.albumArtistCredit,
+        })
+        .from(schema.tracks)
+        .innerJoin(schema.albums, eq(schema.albums.id, schema.tracks.albumId))
+        .where(inArray(schema.tracks.id, some))
+        .all()
+        .map(({ id, ...track }) => [id, track] as const),
+    ),
+  );
+
+/**
  * The song with a file on this phone that was downloaded from the YouTube
  * video [videoId] (an opened song link's Library copy), or null.
  */

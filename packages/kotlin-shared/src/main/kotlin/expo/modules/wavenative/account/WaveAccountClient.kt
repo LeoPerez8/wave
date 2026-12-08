@@ -138,7 +138,8 @@ class WaveAccountClient(
    * (`GET /v1/pull`), one of the Genius requests the Lyrics view makes (`GET /v1/genius/…`,
    * Core's `geniusProxy.ts`), or one of a show check's Ticketmaster requests
    * (`GET /v1/ticketmaster/…`, Core's `ticketmasterProxy.ts`), one of the collaborative
-   * playlists' requests (Core's `isCollaborationRequest`, the same patterns as [COLLABORATION]),
+   * playlists' and public orbits' requests (Core's `isCollaborationRequest`, the same patterns as
+   * [COLLABORATION]),
    * the update pass (a bodyless `GET /v1/update-pass`), a page of the community gallery (a
    * bodyless `GET /v1/looks`, so the service leaves out the account's own Looks), or an apply of
    * a community Look (`POST /v1/looks/apply` with its body). The Soulseek account and sessions
@@ -259,7 +260,7 @@ class WaveAccountClient(
     )
     /** An id or cursor as the collaboration routes take it in a query (Core's `ID`). */
     const val ID = "[0-9A-Za-z_-]{1,128}"
-    /** Core's `isCollaborationRequest`: the account's name, collaborations, invites, a member's push and pull. */
+    /** Core's `isCollaborationRequest`: the account's name, collaborations, invites, a member's push and pull, public orbits. */
     val COLLABORATION = listOf(
       "PUT" to Regex("""^/v1/account/name$"""),
       "POST" to Regex("""^/v1/collaboration$"""),
@@ -274,6 +275,9 @@ class WaveAccountClient(
       "POST" to Regex("""^/v1/invite/join$"""),
       "POST" to Regex("""^/v1/collaboration/push\?playlist=$ID$"""),
       "GET" to Regex("""^/v1/collaboration/pull\?playlist=$ID(&since=$ID)?$"""),
+      "PUT" to Regex("""^/v1/orbit$"""),
+      "DELETE" to Regex("""^/v1/orbit$"""),
+      "GET" to Regex("""^/v1/orbits$"""),
     )
   }
 }

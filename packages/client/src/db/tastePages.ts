@@ -25,6 +25,17 @@ export const tasteSong = sql`CASE WHEN pe.track_id IS NOT NULL
   THEN (SELECT tracks.id FROM tracks WHERE tracks.id = pe.track_id)
   ELSE ${streamedTrack(sql`pe.video_id`, sql`pe.recording_key`)} END`;
 
+/**
+ * A taste read's play row with the kind of context it played from, when it
+ * has one, as Core's taste history takes it: the owner's taste leaves out a
+ * play of someone else's orbit (`orbitPlayContext`).
+ */
+export const withContextKind = <P extends { readonly contextKind: string | null }>({
+  contextKind,
+  ...play
+}: P): Omit<P, "contextKind"> & { readonly context?: { readonly kind: string } } =>
+  contextKind === null ? play : { ...play, context: { kind: contextKind } };
+
 export const tastePlaysPage = (
   db: LibraryDatabase,
   after: GraphPlayCursor,
@@ -36,21 +47,25 @@ export const tastePlaysPage = (
     startedAt: number;
     listenedMs: number;
     endReason: TasteHistory["plays"][number]["endReason"];
+    contextKind: string | null;
   }>(
     db,
     after,
     sql`pe.id, ${tasteSong} AS song, pe.video_id AS videoId,
-      pe.started_at AS startedAt, pe.listened_ms AS listenedMs, pe.end_reason AS endReason`,
+      pe.started_at AS startedAt, pe.listened_ms AS listenedMs, pe.end_reason AS endReason,
+      pe.context_type AS contextKind`,
     sql``,
   );
   return {
-    rows: rows.flatMap(({ song, videoId, id: _id, ...play }) =>
-      song !== null
-        ? [{ ...play, trackId: String(song) }]
-        : videoId !== null
-          ? [{ ...play, trackId: ytTrackId(videoId) }]
-          : [],
-    ),
+    rows: rows
+      .map(withContextKind)
+      .flatMap(({ song, videoId, id: _id, ...play }) =>
+        song !== null
+          ? [{ ...play, trackId: String(song) }]
+          : videoId !== null
+            ? [{ ...play, trackId: ytTrackId(videoId) }]
+            : [],
+      ),
     next,
   };
 };

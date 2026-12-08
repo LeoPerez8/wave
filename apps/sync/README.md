@@ -4,7 +4,8 @@
 (libSQL) database. Wave's other backend, the update service, is `apps/updates`. It checks Google ID tokens, holds sessions, merges pushed rows by Core's rules
 (`mergeRows`, `mergePlays` from `@wave/core`), serves pulls, keeps each account's Soulseek
 account, asks Genius and Ticketmaster for signed-in phones, keeps the app logs phones upload and
-deletes accounts. See "Wave
+deletes accounts. It also keeps each account's public orbit summary and hands it to the other
+accounts (Other orbits, spec #1965). See "Wave
 account and sync", "Genius About" and "Followed artists" in `docs/spec.md`.
 
 | File                    | What it holds                                                           |
@@ -16,6 +17,7 @@ account and sync", "Genius About" and "Followed artists" in `docs/spec.md`.
 | `src/collaborations.ts` | A collaborative playlist's record: owner, members, leaving and removal  |
 | `src/invites.ts`        | A collaborative playlist's invite link: create, read, turn off, join    |
 | `src/soulseek.ts`       | The account's Soulseek account, its password encrypted (`SOULSEEK_KEY`) |
+| `src/orbits.ts`         | The accounts' public orbit summaries: keep, remove, serve               |
 | `src/proxy.ts`          | A provider's fixed requests: the cache, the provider call, its failures |
 | `src/tables.ts`         | The synced tables: wire fields, checks and columns                      |
 | `src/migrations.ts`     | The schema, as ordered migrations                                       |
@@ -697,6 +699,59 @@ operation.
 
 Migration `0025_log_usage` adds `log_usage`: one row per account, its day and that day's bytes.
 
+### Public orbits
+
+Other orbits (spec #1965) lets an account listen through another's taste. The phone builds a
+summary of its account's orbit and taste (Core's `orbitSummary`: `at`, the 9 `orbit` songs, the
+strongest `taste` scores and the most recent `disliked` keys) and the service keeps it, one per
+account, and serves it to the other accounts. The service computes nothing from the history: a
+phone sends a summary only while its Public profile is on and it has an orbit, and removes it
+otherwise. All three routes need a session and count toward `maxRequestsPerMinute`.
+
+Migration `0026_public_orbits` adds `public_orbits`: one row per account (its id, the summary as
+JSON, when it was last put). Deleting the account deletes its row.
+
+#### `PUT /v1/orbit`
+
+The session's account's summary, as the body, replacing the one kept. `204`, no body. A body
+past `maxOrbitSummaryBytes` (64 KiB, Core's `ORBIT_SUMMARY_MAX_BYTES`) answers
+`413 { "error": "limit", "limit": "maxOrbitSummaryBytes" }` and isn't read past it; one that
+isn't JSON, or that Core's `parseOrbitSummary` refuses (not 9 orbit songs, past a cap, a field
+of the wrong shape), answers `400 { "error": "bad_request" }`. Either way the summary kept stays.
+What's kept is what `parseOrbitSummary` gives back, so a field it doesn't know isn't kept.
+
+#### `DELETE /v1/orbit`
+
+Removes the session's account's summary: Public profile turned off, or no orbit any more. `204`,
+no body, whether or not it had one.
+
+#### `GET /v1/orbits`
+
+Every other account's summary put within the last 14 days (Core's `recentWindowStart`), by the
+service's clock (`updated_at`), never the phone's `at`, so a phone with a wrong clock neither
+stays listed nor drops out early. Each comes with the account's id, name and photo as a
+collaborative playlist's members are listed (the photo null when the account has none); an
+account without a name isn't served, since nobody could tell it apart. Never the session's own
+account, on any of its phones. Few accounts exist (`maxAccounts`), so one answer holds them all, in no
+order to rely on; the answer is `no-store`.
+
+```json
+{
+  "orbits": [
+    {
+      "accountId": "0b6e…",
+      "name": "Bo Lima",
+      "photoUrl": "https://lh3.googleusercontent.com/…",
+      "summary": { "at": 1792000000000, "orbit": […], "taste": {…}, "disliked": […] }
+    }
+  ]
+}
+```
+
+The Worker sends each summary as the JSON it kept, without parsing it, and Turso picks the
+fresh ones (`json_extract` on `at`). No answer says who asked for an account's summary, and
+nothing counts it.
+
 ### Errors
 
 | Status | Body                                                                                           |
@@ -766,6 +821,7 @@ Migration `0025_log_usage` adds `log_usage`: one row per account, its day and th
 | `maxTicketmasterEventLookupsPerDay`       | 200       | event lookups, cached or not, per account            |
 | `maxLogBytesPerRequest`                   | 512 KiB   | an app log upload's gzip body                        |
 | `maxLogBytesPerDay`                       | 5 MiB     | app log bytes per account and UTC day                |
+| `maxOrbitSummaryBytes`                    | 64 KiB    | a public orbit summary (`PUT /v1/orbit`)             |
 
 A table's row limit counts its tombstones with its live rows, and the service never removes either
 to make room. A push is refused whole only when a table it adds an id to would then hold more rows
@@ -847,6 +903,7 @@ The rows the service keeps for itself, apart from the synced Library, and what b
 | `collaborations`        | one row per collaborative playlist, a live playlist of its owner when made                 |
 | `collaboration_members` | one row per collaborative playlist and account in it, so at most `maxAccounts` a playlist  |
 | `collaboration_ends`    | one row per account and playlist it was in and isn't any more; deleted with the account    |
+| `public_orbits`         | one row per account, replaced by its next summary; deleted with the account                |
 
 The usage watch deletes `usage_warnings` rows and nothing else. Sessions, sign-in counts,
 tombstones and synced rows are bounded by the session, sign-in and table limits above, never by
@@ -1106,6 +1163,9 @@ set `GOOGLE_DESKTOP_CLIENT_ID` on the Worker (for example with
 with `pnpm --filter @wave/sync run deploy`. Keep the client id out of the repo.
 Deploy this Worker's `desktop` play-source support and ship the phone release that
 accepts it before any desktop build sends plays. Existing phones keep their web client.
+Deploy `@wave/sync` with the public orbit routes (`PUT`/`DELETE /v1/orbit`, `GET /v1/orbits`,
+migration `0026_public_orbits`) before the app release that carries Other orbits: an older
+service answers them `404`, and a phone then sends no summary and shows no one.
 
 ## Extending it
 

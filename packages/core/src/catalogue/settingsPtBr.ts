@@ -431,6 +431,22 @@ export const settingsPtBr: typeof settingsEn = {
     note: "Opcional. Todo o resto do Wave funciona sem ela.",
     notNow: "Agora não",
   },
+  publicProfile: {
+    label: "Perfil público",
+    line: "Quem tem Conta Wave vê seu nome, foto e órbita, e pode tocar uma Fila Mágica guiada pelo seu gosto.",
+    noticeTitle: "Seu perfil agora é público",
+    noticeLine: "Contas Wave agora podem ouvir pelo gosto umas das outras. Os outros veem:",
+    nameTitle: "Seu nome e foto",
+    name: "Da sua conta Google, como em Conta Wave.",
+    orbitTitle: "Sua órbita",
+    orbit: "As 9 músicas que você mais ouviu nos últimos 14 dias.",
+    tasteTitle: "Seu gosto",
+    taste: "O que guia sua Fila Mágica, para a deles escolher músicas como a sua escolhe.",
+    noticeNote:
+      "Ninguém fica sabendo quem ouviu pela sua órbita. Mude quando quiser em Conta Wave.",
+    keep: "Manter público",
+    makePrivate: "Deixar privado",
+  },
   bringYourMusic: {
     title: "Traga suas músicas",
     line: "Traga suas playlists e músicas curtidas do Spotify ou YouTube Music.",

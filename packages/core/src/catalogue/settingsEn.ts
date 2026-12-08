@@ -451,6 +451,22 @@ export const settingsEn = {
     note: "Optional. Everything else in Wave works without one.",
     notNow: "Not Now",
   },
+  publicProfile: {
+    label: "Public profile",
+    line: "People with a Wave account see your name, photo and orbit, and can play a Magic Queue your taste guides.",
+    noticeTitle: "Your profile is now public",
+    noticeLine: "Wave accounts can now listen through each other's taste. Others see:",
+    nameTitle: "Your name and photo",
+    name: "From your Google account, as on Wave Account.",
+    orbitTitle: "Your orbit",
+    orbit: "The 9 songs you played most in the last 14 days.",
+    tasteTitle: "Your taste",
+    taste: "What guides your Magic Queue, so theirs picks songs the way yours does.",
+    noticeNote:
+      "No one learns who listened through your orbit. Change it any time in Wave Account.",
+    keep: "Keep Public",
+    makePrivate: "Make Private",
+  },
   bringYourMusic: {
     title: "Bring your music",
     line: "Bring your playlists and liked songs from Spotify or YouTube Music.",

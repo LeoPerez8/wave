@@ -1,4 +1,5 @@
 import { collaborationService } from "@wave/client/sync/collaborationService";
+import { orbitService } from "@wave/client/sync/orbitService";
 import { WaveAccount } from "@/native/waveAccount";
 
 /**
@@ -7,3 +8,6 @@ import { WaveAccount } from "@/native/waveAccount";
  * account's push and pull are.
  */
 export const collaborations = collaborationService(WaveAccount);
+
+/** The sync service's public orbit routes on the phone (Other orbits, spec #1965), sent the same way. */
+export const orbits = orbitService(WaveAccount);

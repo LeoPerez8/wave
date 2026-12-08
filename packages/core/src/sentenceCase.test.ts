@@ -65,6 +65,7 @@ const names = [
   "Equilibrado",
   "Vizinhos",
   "Mixes de artistas",
+  "Outras órbitas",
   "Vidro completo",
   "Aparência",
   "Toque e movimento",
