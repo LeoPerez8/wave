@@ -1,11 +1,14 @@
 /**
  * The sync service's routes for collaborative playlists (`apps/sync/README.md`, Collaborative
- * playlists, Invite links, `PUT /v1/account/name`), as the app calls them. The session token
+ * playlists, Invite links, `PUT /v1/account/name`) and for public orbits (Public orbits: the
+ * account's summary and the ones Other orbits shows), as the app calls them. The session token
  * stays with the phone's native module and the desktop's main process, which send each request
  * only when `isCollaborationRequest` takes it; this builds the requests and reads the answers.
  * An answer is what the route gives, a refusal the caller can act on, or a failure.
  */
 import { accountPhotoUrl } from "./accountPhoto.ts";
+import { type OrbitSummary, parseOrbitSummary } from "./orbitSummary.ts";
+import type { ServedOrbit } from "./otherOrbits.ts";
 import {
   readPullPage,
   readPushAnswer,
@@ -324,10 +327,48 @@ export const playlistPullCall = (
     some(readPullPage),
   );
 
+/** `PUT /v1/orbit`: makes [summary] the account's public orbit, replacing the one kept. */
+export const putOrbitCall = (summary: OrbitSummary): CollaborationCall<null> =>
+  call("PUT", "/v1/orbit", summary, nothing);
+
+/** `DELETE /v1/orbit`: the account's orbit is no longer served. */
+export const removeOrbitCall = (): CollaborationCall<null> =>
+  call("DELETE", "/v1/orbit", undefined, nothing);
+
+/**
+ * One orbit as `GET /v1/orbits` serves it, or null: one without a name is left out (Edit
+ * couldn't tell it apart), and so is a summary the phone can't read.
+ */
+const readServedOrbit = (raw: unknown): ServedOrbit | null => {
+  if (!isRecord(raw) || typeof raw.accountId !== "string" || typeof raw.name !== "string")
+    return null;
+  const summary = parseOrbitSummary(raw.summary);
+  return summary === null
+    ? null
+    : { accountId: raw.accountId, name: raw.name, photo: accountPhotoUrl(raw.photoUrl), summary };
+};
+
+/**
+ * `GET /v1/orbits`: the other accounts' orbits built in the last 14 days, never the session's
+ * own.
+ */
+export const orbitsCall = (): CollaborationCall<readonly ServedOrbit[]> =>
+  call(
+    "GET",
+    "/v1/orbits",
+    undefined,
+    some((body) => {
+      const raw = parse(body);
+      return isRecord(raw) && Array.isArray(raw.orbits)
+        ? raw.orbits.flatMap((orbit: unknown) => readServedOrbit(orbit) ?? [])
+        : null;
+    }),
+  );
+
 /** An id or cursor as the routes take it in a query. */
 const ID = "[0-9A-Za-z_-]{1,128}";
 
-/** Every request the app may send for collaborative playlists, by method. */
+/** Every request the app may send for collaborative playlists and public orbits, by method. */
 const ALLOWED: readonly (readonly [CollaborationMethod, RegExp])[] = [
   ["PUT", /^\/v1\/account\/name$/],
   ["POST", /^\/v1\/collaboration$/],
@@ -342,6 +383,9 @@ const ALLOWED: readonly (readonly [CollaborationMethod, RegExp])[] = [
   ["POST", /^\/v1\/invite\/join$/],
   ["POST", new RegExp(`^/v1/collaboration/push\\?playlist=${ID}$`)],
   ["GET", new RegExp(`^/v1/collaboration/pull\\?playlist=${ID}(&since=${ID})?$`)],
+  ["PUT", /^\/v1\/orbit$/],
+  ["DELETE", /^\/v1\/orbit$/],
+  ["GET", /^\/v1\/orbits$/],
 ];
 
 /**

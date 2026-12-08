@@ -18,6 +18,7 @@ import {
   isLookApplierId,
   issueUpdatePass,
   type LookApplier,
+  parseOrbitSummary,
   resolveAppLanguage,
   sha256Hex,
   ticketmasterUpstreamUrl,
@@ -56,6 +57,7 @@ import {
   proxiedAnswer,
 } from "./proxy.ts";
 import { galleryOffset, gallerySort, listGallery, recordApply } from "./looksGallery.ts";
+import { keepOrbit, removeOrbit, servedOrbits } from "./orbits.ts";
 import { SESSION_UNUSED_MS } from "./sessions.ts";
 import {
   type PushBatch,
@@ -1249,6 +1251,44 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
     return new Response(null, { status: 204 });
   };
 
+  /**
+   * `PUT /v1/orbit`: the session's account's public orbit summary, replacing the one kept. A
+   * body past `maxOrbitSummaryBytes` answers 413 unread; one Core's `parseOrbitSummary` refuses
+   * answers 400 and keeps nothing.
+   */
+  const putOrbit = withSession(async ({ request }, session) => {
+    const max = limits.maxOrbitSummaryBytes;
+    if (Number(request.headers.get("content-length") ?? "0") > max) {
+      throw overLimit("maxOrbitSummaryBytes");
+    }
+    const bytes = await readCapped(request, max);
+    if (bytes === null) throw overLimit("maxOrbitSummaryBytes");
+    let body: unknown;
+    try {
+      body = JSON.parse(new TextDecoder().decode(bytes));
+    } catch {
+      throw failure(400, "bad_request");
+    }
+    const summary = parseOrbitSummary(body);
+    if (summary === null) throw invalid("not an orbit summary");
+    await keepOrbit(db, session.accountId, summary, now());
+    return new Response(null, { status: 204 });
+  });
+
+  /** `DELETE /v1/orbit`: the session's account's summary goes; 204 whether or not it had one. */
+  const deleteOrbit = withSession(async (_context, session) => {
+    await removeOrbit(db, session.accountId);
+    return new Response(null, { status: 204 });
+  });
+
+  /** `GET /v1/orbits`: the other accounts' summaries built in the last 14 days. */
+  const listOrbits = withSession(
+    async (_context, session) =>
+      new Response(await servedOrbits(db, session.accountId, now()), {
+        headers: { "content-type": "application/json", "cache-control": "no-store" },
+      }),
+  );
+
   /** Each route by method and path. */
   const routes: Readonly<Record<string, Route>> = {
     "POST /v1/session": createSession,
@@ -1283,6 +1323,9 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
     "GET /v1/looks": lookGallery,
     "POST /v1/looks/apply": applyLook,
     "POST /v1/logs": uploadLog,
+    "PUT /v1/orbit": putOrbit,
+    "DELETE /v1/orbit": deleteOrbit,
+    "GET /v1/orbits": listOrbits,
   };
 
   return async (request) => {
