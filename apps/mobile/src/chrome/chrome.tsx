@@ -16,7 +16,7 @@ import { PREVIEW_BAR_HEIGHT, usePreviewBarRoom } from "./previewBarRoom";
  * pad their bottom by `useChromeInset()` to let the last row clear it.
  */
 export const chrome = {
-  /** Height of the tab bar pill and the Search pill. */
+  /** Height of the tab bar pill and the Search pill, and of Search's field on the bar's row. */
   tabBar: CELL * 8,
   /** Height of the mini player pill. */
   miniPlayer: CELL * 7,
@@ -24,6 +24,8 @@ export const chrome = {
   selectionBar: CELL * 8,
   /** Height of the Look preview bar (#1839): the mini player's, so the two read as one stack. */
   previewBar: PREVIEW_BAR_HEIGHT,
+  /** Height of Search's filter pills over its field on the bar's row (#1936): 32dp pills, 48dp to touch. */
+  searchFilters: CELL * 6,
   /** Gap between the pills, and between the lowest pill and the system inset. */
   gap: CELL,
 } as const;
@@ -54,6 +56,21 @@ const ChromeContext = createContext(false);
  */
 export function ChromeProvider({ tabBar, children }: { tabBar: boolean; children: ReactNode }) {
   return <ChromeContext value={tabBar}>{children}</ChromeContext>;
+}
+
+/** Whether the floating tab bar is under this part of the app. */
+export const useOnTabBar = (): boolean => useContext(ChromeContext);
+
+/** Whether the screen inside is Search, with its field and filter pills on the tab bar's row. */
+const SearchBarContext = createContext(false);
+
+/**
+ * Marks the Search screen's content (#1936): its lists pad for the filter
+ * pills over the field as well. Only Search's lists read it, so Search showing
+ * never renders the other tabs' lists.
+ */
+export function SearchBarRoom({ children }: { children: ReactNode }) {
+  return <SearchBarContext value>{children}</SearchBarContext>;
 }
 
 /** Whether a track is loaded, so the mini player is showing. Ignores position ticks. */
@@ -93,10 +110,14 @@ const chromeUnder = (
   if (nowPlaying) return 0;
   if (selecting) return chrome.gap + chrome.selectionBar;
   // Tab screens, and screens opened inside a section tab, are drawn under the floating tab bar.
-  const tabBar = tabOfPath(pathname) !== null;
+  const tab = tabOfPath(pathname);
+  const tabBar = tab !== null;
   const miniPlayer = playing && (tabBar || inLibraryStack(pathname));
   return (
-    (tabBar ? chrome.gap + chrome.tabBar : 0) + (miniPlayer ? chrome.gap + chrome.miniPlayer : 0)
+    (tabBar ? chrome.gap + chrome.tabBar : 0) +
+    // On Search the filter pills ride over the field on the bar's row (#1936).
+    (tab === "search" ? chrome.searchFilters : 0) +
+    (miniPlayer ? chrome.gap + chrome.miniPlayer : 0)
   );
 };
 
@@ -107,6 +128,9 @@ export const useChromeInset = (): number => {
   const playing = useHasNowPlaying();
   const selecting = useIsSelecting();
   const room = usePreviewBarRoom();
+  const searchFilters = useContext(SearchBarContext) ? chrome.searchFilters : 0;
   if (selecting) return insets.bottom + chrome.gap + chrome.selectionBar + room + CELL * 3;
-  return tabBarTop + (playing ? chrome.miniPlayer + chrome.gap : 0) + room + CELL * 3;
+  return (
+    tabBarTop + searchFilters + (playing ? chrome.miniPlayer + chrome.gap : 0) + room + CELL * 3
+  );
 };

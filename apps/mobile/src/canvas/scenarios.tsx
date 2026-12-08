@@ -20,6 +20,7 @@ import { newPlaylist } from "@/library/PlaylistSheets";
 import { currentLocalisation } from "@/localisation/localisation";
 import { runPressedAt } from "@/motion/pressedRect";
 import { openSearch } from "@/search/queryRequest";
+import { toggleSearchBarFilter } from "@/search/searchBarField";
 import { router } from "expo-router";
 import { grid } from "@/catalog/grid";
 import { SCREEN_SCENARIOS } from "./screenScenarios";
@@ -149,6 +150,24 @@ export const CANVAS_SCENARIOS: readonly CanvasScenario[] = [
     open: async (target) => {
       openSearch(target.title);
       (await searchField()).focus();
+    },
+  },
+  {
+    name: "search-bar",
+    shows: "Search's field on the tab bar's row, recent searches over it, keyboard down.",
+    route: "/search",
+    target: null,
+    open: async () => (await searchField()).blur(),
+  },
+  {
+    name: "search-bar-filled",
+    shows: "A real title typed in the tab bar's field with the Songs filter on, keyboard down.",
+    route: "/search",
+    target: "plain-song",
+    open: async (target) => {
+      openSearch(target.title);
+      toggleSearchBarFilter("songs");
+      (await searchField()).blur();
     },
   },
   {

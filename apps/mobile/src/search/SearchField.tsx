@@ -42,6 +42,8 @@ type Props = {
   onRecognize?: () => void;
   /** The clear button was tapped, after the field was emptied (Search turns its filter pills off). */
   onClear?: () => void;
+  /** Drawn on the tab bar's glass (Search's field, #1936): no hairline under it. */
+  bare?: boolean;
 };
 
 /**
@@ -50,20 +52,23 @@ type Props = {
  * search glyph leads in a 32dp cell, the query reads in Body ink, and a clear
  * button's cell is kept at the end even when there is nothing to clear, so the
  * query never reflows as it appears. With [onRecognize], the empty field shows the
- * Recognize Song microphone in that cell.
+ * Recognize Song microphone in that cell. [bare] leaves the hairline out, for
+ * the field drawn on the tab bar's glass, where the teal cursor alone shows the
+ * keyboard is on it.
  */
 export function SearchField({
   ref,
   value,
   onChange,
   onSubmit,
-  placeholder = currentLocalisation().strings.playbackText.songsAlbumsArtistsGenres,
+  placeholder = currentLocalisation().strings.playbackText.searchMusic,
   accessibilityLabel = currentLocalisation().strings.playbackText.searchYourLibrary,
   autoFocus = false,
   onLayout,
   onFocusChange,
   onRecognize,
   onClear,
+  bare = false,
 }: Props) {
   const { strings } = useLocalisation();
   const secondary = useThemeColor("secondary");
@@ -78,7 +83,7 @@ export function SearchField({
         <TextInput
           ref={ref}
           className={`flex-1 ${FIELD_TEXT.className}`}
-          style={[FIELD_TEXT.style, { height: grid.row, padding: 0 }]}
+          style={[FIELD_TEXT.style, { height: grid.row, padding: 0, minWidth: 0 }]}
 
           value={value}
           onChangeText={onChange}
@@ -129,10 +134,12 @@ export function SearchField({
           )}
         </View>
       </View>
-      <View
-        className={focused ? "bg-accent" : "bg-separator"}
-        style={{ height: StyleSheet.hairlineWidth }}
-      />
+      {!bare && (
+        <View
+          className={focused ? "bg-accent" : "bg-separator"}
+          style={{ height: StyleSheet.hairlineWidth }}
+        />
+      )}
     </View>
   );
 }

@@ -9,6 +9,7 @@ import Animated from "react-native-reanimated";
 
 import { BACKDROP, ChromeProvider } from "@/chrome/chrome";
 import { TabBar } from "@/chrome/TabBar";
+import { followShownTab } from "@/chrome/searchShown";
 import { useTabEntry } from "@/chrome/tabEntry";
 import {
   renderTabScreens,
@@ -84,6 +85,8 @@ function FollowTab({
   const attached = useAttachedTabs(tab, kept);
   useLayoutEffect(() => {
     shown(tab);
+    // Before the frame is drawn, so the bar takes Search's shape with the screen (#1936).
+    followShownTab(tab);
   }, [tab, shown]);
   // Before the frame is drawn, so a tab kept for the first time is never shown unkept.
   useLayoutEffect(() => {

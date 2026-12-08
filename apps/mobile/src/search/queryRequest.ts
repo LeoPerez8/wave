@@ -2,6 +2,8 @@ import { TAB_PATH } from "@wave/core";
 import { router } from "@/lib/timingRouter";
 import { useEffect } from "react";
 
+import { searchRequestedFromOutside } from "@/chrome/searchShown";
+
 /**
  * Search opened with a query from elsewhere (an unavailable playlist entry's
  * Search, Recognize's Search in Wave). The query waits for the screen when
@@ -15,6 +17,8 @@ const listeners = new Set<(query: string) => void>();
 
 /** Opens the Search tab searching for [query]. */
 export function openSearch(query: string): void {
+  // Reached from outside the tab bar: its round pill leads back Home (#1936).
+  searchRequestedFromOutside();
   if (listeners.size === 0) pending = query;
   else {
     pending = null;
