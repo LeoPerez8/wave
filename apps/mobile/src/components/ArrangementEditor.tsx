@@ -143,6 +143,7 @@ type ShownRowProps<Id> = {
   reorder: RowReorder<Id>;
   edit: (edit: ArrangementEdit<Id>) => void;
   canRemove?: boolean;
+  leading?: ReactNode;
   children?: ReactNode;
 };
 
@@ -161,6 +162,7 @@ function ShownRow<Id>({
   reorder,
   edit,
   canRemove = true,
+  leading,
   children,
 }: ShownRowProps<Id>) {
   const { strings } = useLocalisation();
@@ -192,6 +194,7 @@ function ShownRow<Id>({
         className="flex-row items-center"
         style={ROW_LINE}
       >
+        {leading}
         <RowLabel title={title} detail={detail} />
         {canRemove && (
           <RowButton
@@ -221,6 +224,7 @@ function HiddenRow<Id>({
   divider,
   canAdd,
   edit,
+  leading,
 }: {
   id: Id;
   title: string;
@@ -229,11 +233,13 @@ function HiddenRow<Id>({
   divider: boolean;
   canAdd: boolean;
   edit: (edit: ArrangementEdit<Id>) => void;
+  leading?: ReactNode;
 }) {
   const { strings } = useLocalisation();
   return (
     <View style={ROW_BOX}>
       <View className="flex-row items-center" style={ROW_LINE}>
+        {leading}
         <RowLabel title={title} detail={detail} />
         <View style={{ marginRight: -CELL * 1.5 }}>
           <RowButton
@@ -257,6 +263,8 @@ export type ArrangementEditorProps<Id extends string> = {
   title: (id: Id) => string;
   /** A line under an item's title, or null for none: what it needs that's off. */
   detail?: (id: Id) => string | null;
+  /** Something before an item's title, a person's photo; none by default. */
+  leading?: (id: Id) => ReactNode;
   /** Where the items show, for buttons' labels: "from Home", "to the tab bar". */
   place: ArrangementPlace;
   /** The heading over the items not shown, e.g. "Not on Home". */
@@ -299,6 +307,7 @@ export function ArrangementEditor<Id extends string>({
   hidden,
   title,
   detail = () => null,
+  leading,
   place,
   hiddenHeading,
   edit,
@@ -341,6 +350,7 @@ export function ArrangementEditor<Id extends string>({
           reorder={reorder}
           edit={edit}
           canRemove={typeof canRemove === "function" ? canRemove(id) : canRemove}
+          leading={leading?.(id)}
         >
           {renderNested?.(id, setNestedDragging)}
         </ShownRow>
@@ -363,6 +373,7 @@ export function ArrangementEditor<Id extends string>({
             divider={index < hidden.length - 1}
             canAdd={canAdd}
             edit={edit}
+            leading={leading?.(id)}
           />
         ))}
       </View>

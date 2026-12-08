@@ -133,6 +133,12 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
       "The browser canvas draws the kind cards over the Library's albums, artists, songs and playlists; only the artist and song lists are whole-Library capabilities. src/canvas never reaches an Android bundle.",
     capabilities: ["library/LibraryStore.ts#listArtists", "library/LibraryStore.ts#listSongs"],
   },
+  "canvas/otherOrbitsFixture.ts#otherOrbitsFixture": {
+    howOften: "Once per canvas page load of an ?state=other-orbits scenario; never on the phone.",
+    reason:
+      "The browser canvas picks the made-up people's songs from the Library's, one per album with a cover. src/canvas never reaches an Android bundle.",
+    capabilities: ["library/LibraryStore.ts#listSongs"],
+  },
   "library/playlistSuggestionsVisit.ts#phoneHost": {
     howOften:
       "Once per settled visible playlist visit, whether or not the section ever mounts; source edits coalesce into one refresh, never while hidden.",
@@ -1086,6 +1092,10 @@ export const OWN_PRESS: Record<string, Exception> = {
     reason:
       "The preview bar's Look: its mini screen over Preview and the name as one target that returns to where the preview started.",
   },
+  "home/OtherOrbits.tsx#OrbitCarousel": {
+    reason:
+      "The head of a person's Other orbits carousel: photo and name as one target that starts their whole orbit; Play stays a shared icon button beside it.",
+  },
   "home/DjCard.tsx#DjCard": {
     reason:
       "The Home card's open surface; Play and Edit remain separate shared text buttons above it.",
@@ -1276,6 +1286,10 @@ export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
   },
   "home/homePull.ts#live": {
     bound: "one count per Home row that can refresh, deleted when its last drawn copy leaves Home",
+  },
+  "home/otherOrbitsStore.ts#lookedUp": {
+    bound:
+      "the kept Other orbits songs with neither a Library cover nor a video: at most 9 per person served, each added once a launch",
   },
   "home/ytAlbumSongCounts.ts#asked": {
     bound:

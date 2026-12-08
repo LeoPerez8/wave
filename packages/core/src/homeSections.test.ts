@@ -38,6 +38,7 @@ const TODAYS_HOME = [
   "magic-queue",
   "artist-mixes",
   "in-your-orbit",
+  "other-orbits",
   "from-your-library",
   "community-playlists",
   "recently-added",
@@ -62,6 +63,8 @@ describe("Home's section catalogue", () => {
     assert.equal(homeSectionTitle("artist-mixes", catalogueOf("pt-BR")), "Mixes de artistas");
     assert.equal(homeSectionTitle("in-your-orbit"), "In your orbit");
     assert.equal(homeSectionTitle("in-your-orbit", catalogueOf("pt-BR")), "Na sua órbita");
+    assert.equal(homeSectionTitle("other-orbits"), "Other orbits");
+    assert.equal(homeSectionTitle("other-orbits", catalogueOf("pt-BR")), "Outras órbitas");
     assert.equal(homeSectionTitle("from-your-library"), "From your library");
     assert.equal(homeSectionTitle("from-your-library", catalogueOf("pt-BR")), "Da sua Biblioteca");
     assert.equal(homeSectionTitle("community-playlists"), "Community playlists");
@@ -83,6 +86,7 @@ describe("Home's section catalogue", () => {
         "Fila Mágica",
         "Mixes de artistas",
         "Na sua órbita",
+        "Outras órbitas",
         "Da sua Biblioteca",
         pt.playbackText.communityPlaylists,
         "Adicionadas recentemente",
@@ -151,6 +155,7 @@ describe("Home's arrangement", () => {
         "most-played-albums",
         "discover",
         "in-your-orbit",
+        "other-orbits",
         "from-your-library",
         "community-playlists",
         "stats",
@@ -344,6 +349,62 @@ describe("Home's arrangement", () => {
     });
   });
 
+  describe("Other orbits joining a Home arranged before it", () => {
+    // Saved by a Wave whose catalogue had In your orbit and no Other orbits.
+    const before = TODAYS_HOME.filter((id) => id !== "other-orbits");
+    const arranged = (shown: string[], known: string[] = before) =>
+      JSON.stringify({ shown, hidden: known.filter((id) => !shown.includes(id)) });
+
+    test("it shows right after In your orbit, wherever the owner put In your orbit", () => {
+      assert.deepEqual(
+        parseHomeArrangement(
+          arranged(["favorites", "in-your-orbit", "magic-queue", "from-your-library", "stats"]),
+        ),
+        ["favorites", "in-your-orbit", "other-orbits", "magic-queue", "from-your-library", "stats"],
+      );
+    });
+
+    test("with In your orbit removed, it follows Artist mixes, or the nearest section before it", () => {
+      assert.deepEqual(
+        parseHomeArrangement(arranged(["artist-mixes", "favorites", "from-your-library"])),
+        ["artist-mixes", "other-orbits", "favorites", "from-your-library"],
+      );
+      assert.deepEqual(parseHomeArrangement(arranged(["stats", "upcoming-shows"])), [
+        "stats",
+        "upcoming-shows",
+        "other-orbits",
+      ]);
+      assert.deepEqual(parseHomeArrangement(arranged(["stats"])), ["other-orbits", "stats"]);
+    });
+
+    test("a Home arranged before In your orbit gets both after Artist mixes, In your orbit first", () => {
+      const older = before.filter((id) => id !== "in-your-orbit");
+      assert.deepEqual(
+        parseHomeArrangement(arranged(["favorites", "artist-mixes", "stats"], older)),
+        ["favorites", "artist-mixes", "in-your-orbit", "other-orbits", "stats"],
+      );
+    });
+
+    test("it joins once: moved, it stays where it was dropped, and removed, it stays off", () => {
+      const joined = parseArrangement(arranged(["favorites", "in-your-orbit", "stats"]));
+      assert.deepEqual(joined.sections, ["favorites", "in-your-orbit", "other-orbits", "stats"]);
+      const moved = editArrangement(joined, { move: { from: 2, to: 0 } });
+      assert.deepEqual(parseArrangement(storeArrangement(moved)).sections, [
+        "other-orbits",
+        "favorites",
+        "in-your-orbit",
+        "stats",
+      ]);
+      const removed = editArrangement(joined, { remove: "other-orbits" });
+      assert.deepEqual(hiddenSections(removed).includes("other-orbits"), true);
+      const stored = storeArrangement(removed);
+      const kept = ["favorites", "in-your-orbit", "stats"];
+      assert.deepEqual(parseArrangement(stored).sections, kept);
+      // Read and stored again, as on every later launch, it is still not added back.
+      assert.deepEqual(parseArrangement(storeArrangement(parseArrangement(stored))).sections, kept);
+    });
+  });
+
   describe("Community playlists joining a Home arranged before it", () => {
     // Saved by a Wave whose catalogue had From your library and no Community playlists.
     const before = TODAYS_HOME.filter((id) => id !== "community-playlists");
@@ -468,6 +529,7 @@ describe("what Home lists", () => {
       ...sections("new-releases", "upcoming-shows", "dj", "magic-queue", "artist-mixes"),
       "play-hint",
       { section: "in-your-orbit" },
+      { section: "other-orbits" },
       { section: "from-your-library" },
       { section: "community-playlists" },
       { section: "recently-added" },
@@ -485,10 +547,11 @@ describe("what Home lists", () => {
     ]);
   });
 
-  test("with an empty Library, Home lists online sections under its empty state when arranged", () => {
+  test("with an empty Library, Home lists online sections, Other orbits too, under its empty state when arranged", () => {
     const empty = { nothingPlayed: true, empty: true };
     assert.deepEqual(homeItems(TODAYS_HOME as HomeArrangement, empty), [
       ...sections("new-releases", "upcoming-shows", "dj", "magic-queue", "artist-mixes"),
+      { section: "other-orbits" },
       { section: "community-playlists" },
     ]);
     assert.deepEqual(homeItems(["favorites", "stats"], empty), []);
@@ -586,6 +649,7 @@ describe("Home's editor", () => {
       "magic-queue",
       "artist-mixes",
       "in-your-orbit",
+      "other-orbits",
       "from-your-library",
       "community-playlists",
       "recently-played",
@@ -643,6 +707,7 @@ describe("merging Home's Stats and Listening overview", () => {
       "magic-queue",
       "artist-mixes",
       "in-your-orbit",
+      "other-orbits",
       "from-your-library",
       "community-playlists",
       "recently-played",

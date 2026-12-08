@@ -1,0 +1,277 @@
+import {
+  ICON,
+  RADIUS,
+  editOtherOrbitsChoice,
+  fullRadius,
+  orbitSongCover,
+  type OrbitCoverFound,
+  type OtherOrbitsEditEntry,
+  type ServedOrbit,
+} from "@wave/core";
+import IconPlayerPlay from "@tabler/icons-react-native/IconPlayerPlay";
+import { useState } from "react";
+import { View } from "react-native";
+
+import { COVER_ROW_TILE, CoverRow } from "@/catalog/CoverRow";
+import { SongCard } from "@/catalog/cards/SongCard";
+import { CELL } from "@/catalog/grid";
+import { TitledSection } from "@/catalog/TitledSection";
+import { ArrangementEditor } from "@/components/ArrangementEditor";
+import { IconButton } from "@/components/IconButton";
+import { Text } from "@/components/Text";
+import { TextButton } from "@/components/TextButton";
+import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
+import { Press } from "@/motion/Press";
+import { pressedRect } from "@/motion/pressedRect";
+import { openOverlay } from "@/overlay/overlay";
+import { runMagicQueueStart } from "@/playback/magicQueueStart";
+import { startOrbitMagicQueue } from "@/playback/orbitMagicQueue";
+import type { HomeSelection } from "@/selection/useHomeSelection";
+import { AccountPhoto } from "@/settings/AccountPhoto";
+import { useWaveSignedIn } from "@/sync/waveSignedIn";
+
+import {
+  currentOtherOrbits,
+  otherOrbitsShownFor,
+  setOtherOrbitsChoice,
+  useOtherOrbits,
+} from "./otherOrbitsStore";
+
+/** A carousel head's photo: a size under a row's, beside the name. */
+const HEAD_PHOTO = CELL * 4;
+/** The space between one person's carousel and the next person's head. */
+const CAROUSEL_GAP = CELL * 4;
+/** The invitation's faces, overlapping, each in a ring of the card's ground. */
+const FACE = CELL * 5;
+const RING = CELL / 4;
+const FACE_OVERLAP = CELL * 1.5;
+const CARD_PADDING = CELL * 2.5;
+/** The invitation's faces: the first few people who could show. */
+const INVITATION_FACES = 4;
+
+/** Starts a Magic Queue guided by [orbit]'s taste, from its song at [which] or all 9. */
+const startOrbitQueue = (orbit: ServedOrbit, which: number | "all"): void =>
+  runMagicQueueStart(
+    startOrbitMagicQueue(
+      { accountId: orbit.accountId, name: orbit.name, summary: orbit.summary },
+      which,
+    ),
+  );
+
+/** One person's carousel: their photo, name and ▷ over the 9 songs of their orbit. */
+function OrbitCarousel({
+  orbit,
+  covers,
+}: {
+  orbit: ServedOrbit;
+  covers: ReadonlyMap<string, OrbitCoverFound>;
+}) {
+  const { strings } = useLocalisation();
+  const text = strings.home.otherOrbits;
+  return (
+    <View style={{ gap: CELL * 1.5 }}>
+      <View className="flex-row items-center" style={{ gap: CELL }}>
+        <Press
+          accessibilityRole="button"
+          accessibilityLabel={text.play(orbit.name)}
+          onPress={() => startOrbitQueue(orbit, "all")}
+          depth={0.02}
+          className="shrink flex-row items-center"
+          style={{ gap: CELL * 1.5 }}
+        >
+          <AccountPhoto name={orbit.name} photoUrl={orbit.photo} size={HEAD_PHOTO} />
+          <Text variant="body" weight={600} numberOfLines={1} className="shrink">
+            {orbit.name}
+          </Text>
+        </Press>
+        <IconButton
+          icon={IconPlayerPlay}
+          label={text.play(orbit.name)}
+          size={CELL * 2}
+          iconSize={ICON.small.size}
+          hitSlop={CELL * 2}
+          onPress={() => startOrbitQueue(orbit, "all")}
+        />
+      </View>
+      <CoverRow recycled>
+        {orbit.summary.orbit.map((song, index) => (
+          <SongCard
+            key={song.recordingKey}
+            title={song.title}
+            artist={song.credit}
+            artworkUri={orbitSongCover(song, covers.get(song.recordingKey) ?? {})}
+            size={COVER_ROW_TILE}
+            label={text.startFrom(song.title, song.credit, orbit.name)}
+            onPress={() => startOrbitQueue(orbit, index)}
+          />
+        ))}
+      </CoverRow>
+    </View>
+  );
+}
+
+/** A face of the invitation's cluster, ringed in the card's ground so the overlap reads. */
+function Face({ orbit, index }: { orbit: ServedOrbit; index: number }) {
+  const outer = FACE + RING * 2;
+  return (
+    <View
+      className="bg-fill"
+      style={{
+        width: outer,
+        height: outer,
+        borderRadius: fullRadius(outer),
+        padding: RING,
+        marginLeft: index === 0 ? 0 : -FACE_OVERLAP,
+      }}
+    >
+      <AccountPhoto name={orbit.name} photoUrl={orbit.photo} size={FACE} ground="separator" />
+    </View>
+  );
+}
+
+/**
+ * The card in place of the carousels while nobody chosen shows: the public
+ * profiles' faces, what the section does, and Choose People, which opens Edit.
+ */
+function Invitation({ edit }: { edit: readonly OtherOrbitsEditEntry[] }) {
+  const { strings } = useLocalisation();
+  const text = strings.home.otherOrbits;
+  const faces = edit
+    .flatMap((entry) => (entry.available && entry.served !== null ? [entry.served] : []))
+    .slice(0, INVITATION_FACES);
+  return (
+    <View
+      className="bg-fill"
+      style={{ borderRadius: RADIUS.overlay, padding: CARD_PADDING, gap: CELL * 2 }}
+    >
+      <View
+        className="flex-row"
+        importantForAccessibility="no-hide-descendants"
+        accessibilityElementsHidden
+      >
+        {faces.map((orbit, index) => (
+          <Face key={orbit.accountId} orbit={orbit} index={index} />
+        ))}
+      </View>
+      <View style={{ gap: CELL / 2 }}>
+        <Text variant="title3" weight={500} accessibilityRole="header">
+          {text.invitationTitle}
+        </Text>
+        <Text variant="footnote" tone="secondary">
+          {text.invitation}
+        </Text>
+      </View>
+      <View className="items-start">
+        <TextButton label={text.choosePeople} onPress={openOtherOrbitsEditor} />
+      </View>
+    </View>
+  );
+}
+
+/** A person's photo leading their row in Edit, faded when they can't show. */
+function EditorPhoto({ entry }: { entry: OtherOrbitsEditEntry }) {
+  return (
+    <View style={{ marginRight: CELL * 1.5, opacity: entry.available ? 1 : 0.5 }}>
+      <AccountPhoto
+        name={entry.served?.name ?? ""}
+        photoUrl={entry.served?.photo ?? null}
+        size={HEAD_PHOTO}
+      />
+    </View>
+  );
+}
+
+/** Edit's card: the chosen people (drag, remove), then the others who could show (add). */
+function OtherOrbitsEditorCard({ done }: { done: (chosen: readonly string[]) => void }) {
+  const { strings } = useLocalisation();
+  const text = strings.home.otherOrbits;
+  const [chosen, setChosen] = useState<readonly string[]>(() =>
+    currentOtherOrbits()
+      .edit.filter((entry) => entry.chosen)
+      .map((entry) => entry.accountId),
+  );
+  const { edit } = otherOrbitsShownFor(chosen);
+  const byId = new Map(edit.map((entry) => [entry.accountId, entry]));
+  const hidden = edit.filter((entry) => !entry.chosen).map((entry) => entry.accountId);
+  const photos = new Map(
+    edit.map((entry) => [entry.accountId, <EditorPhoto key={entry.accountId} entry={entry} />]),
+  );
+  return (
+    <>
+      <View style={{ paddingTop: CELL, paddingBottom: CELL * 2 }}>
+        <Text accessibilityRole="header" variant="title2">
+          {strings.home.sections["other-orbits"]}
+        </Text>
+      </View>
+      <ArrangementEditor
+        shown={chosen}
+        hidden={hidden}
+        title={(id) => byId.get(id)?.served?.name ?? text.notServed}
+        detail={(id) => (byId.get(id)?.available === false ? text.unavailable : null)}
+        leading={(id) => photos.get(id)}
+        place={text.place}
+        hiddenHeading={text.notChosen}
+        note={text.editNote}
+        edit={(change) => setChosen((current) => editOtherOrbitsChoice(current, change))}
+        onDone={() => done(chosen)}
+      />
+    </>
+  );
+}
+
+/** Edit and Choose People: Edit's card; Done saves the choice, Back leaves it. */
+export const openOtherOrbitsEditor = (): void => {
+  openOverlay({
+    label: currentLocalisation().strings.home.sections["other-orbits"],
+    anchor: pressedRect(),
+    render: (close) => (
+      <OtherOrbitsEditorCard
+        done={(chosen) => {
+          close();
+          setOtherOrbitsChoice(chosen);
+        }}
+      />
+    ),
+  });
+};
+
+/**
+ * Other orbits (spec #1965): a carousel per person chosen who shows, in the
+ * owner's order, or the invitation while none does and someone could; nothing
+ * signed out or with no public profile to choose. It draws what's kept on the
+ * phone and never waits on the network.
+ */
+export function OtherOrbitsSection({
+  title,
+  selection,
+}: {
+  title: string;
+  selection: HomeSelection;
+}) {
+  const { strings } = useLocalisation();
+  const signedIn = useWaveSignedIn();
+  const { shown, covers } = useOtherOrbits();
+  const { carousels, invitation, edit } = shown;
+  if (signedIn === false || (carousels.length === 0 && !invitation)) return null;
+  return (
+    <TitledSection
+      title={title}
+      action={
+        invitation
+          ? undefined
+          : { label: strings.home.otherOrbits.edit, onPress: openOtherOrbitsEditor }
+      }
+      selecting={selection.selecting}
+    >
+      {invitation ? (
+        <Invitation edit={edit} />
+      ) : (
+        <View style={{ gap: CAROUSEL_GAP }}>
+          {carousels.map((orbit) => (
+            <OrbitCarousel key={orbit.accountId} orbit={orbit} covers={covers} />
+          ))}
+        </View>
+      )}
+    </TitledSection>
+  );
+}
