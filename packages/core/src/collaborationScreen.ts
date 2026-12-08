@@ -4,7 +4,12 @@
  * invite search's rows, and the Library's invites.
  */
 import type { CollaborationMember } from "./collaborationRequests.ts";
-import { collaborativeMemberRows, type CollaborativeMemberRow } from "./collaborativeMenu.ts";
+import {
+  accountRowFace,
+  collaborativeMemberRows,
+  type AccountRowFace,
+  type CollaborativeMemberRow,
+} from "./collaborativeMenu.ts";
 import { entryAdder, type EntryAdder } from "./collaborativePage.ts";
 import { foldAccentsAndCase } from "./library.ts";
 import { catalogueOf, type AppLanguage } from "./localisation.ts";
@@ -90,17 +95,8 @@ export interface PendingInvite extends InviteAccount {
   readonly invitedBy: string;
 }
 
-const initialOf = (name: string | null): string => {
-  const first = name?.trim()[Symbol.iterator]().next().value;
-  return first === undefined ? "?" : first.toLocaleUpperCase();
-};
-
 /** One pending invite's row. */
-export interface PendingInviteRow {
-  readonly accountId: string;
-  readonly initial: string;
-  readonly photoUrl: string | null;
-  readonly name: string;
+export interface PendingInviteRow extends AccountRowFace {
   /** "Invited by Leo". */
   readonly line: string;
   /** Who sent it and the owner can cancel it. */
@@ -119,12 +115,8 @@ export const pendingInviteRows = (
   return invites.map((invite) => {
     const sender = members.find((member) => member.accountId === invite.invitedBy);
     const senderName = sender?.name?.trim() || collaborativeMenu.noName;
-    const name = invite.name?.trim() || collaborativeMenu.noName;
     return {
-      accountId: invite.accountId,
-      initial: initialOf(invite.name),
-      photoUrl: invite.photoUrl,
-      name,
+      ...accountRowFace(invite, language),
       line: sender?.self === true ? t.invitedByYou : t.invitedBy(senderName),
       cancellable: owner || (self !== undefined && invite.invitedBy === self.accountId),
     };
@@ -134,11 +126,7 @@ export const pendingInviteRows = (
 /** What the invite search offers each account. */
 export type InviteState = "invite" | "invited" | "member";
 
-export interface InviteSearchRow {
-  readonly accountId: string;
-  readonly initial: string;
-  readonly photoUrl: string | null;
-  readonly name: string;
+export interface InviteSearchRow extends AccountRowFace {
   readonly state: InviteState;
 }
 
@@ -165,23 +153,14 @@ export const inviteSearchRows = (
   const invitedIds = new Set(invites.map((invite) => invite.accountId));
   return accounts.flatMap((account) => {
     if (account.accountId === self || account.name === null) return [];
-    const name = account.name.trim();
-    const folded = foldAccentsAndCase(name);
+    const folded = foldAccentsAndCase(account.name);
     if (!words.every((word) => folded.includes(word))) return [];
     const state: InviteState = memberIds.has(account.accountId)
       ? "member"
       : invitedIds.has(account.accountId)
         ? "invited"
         : "invite";
-    return [
-      {
-        accountId: account.accountId,
-        initial: initialOf(name),
-        photoUrl: account.photoUrl,
-        name,
-        state,
-      },
-    ];
+    return [{ ...accountRowFace(account), state }];
   });
 };
 
@@ -236,7 +215,10 @@ export interface ReceivedInvite {
 }
 
 /** Who sent [invite], by their first name ("Ana"); "No name" when the service keeps none. */
-export const inviteSender = (invite: ReceivedInvite, language: AppLanguage = "en"): string =>
+export const inviteSender = (
+  invite: Pick<ReceivedInvite, "from">,
+  language: AppLanguage = "en",
+): string =>
   invite.from.name?.trim().split(/\s+/)[0] || catalogueOf(language).collaborativeMenu.noName;
 
 /** A received invite's second line: "Ana invited you · 23 songs". */

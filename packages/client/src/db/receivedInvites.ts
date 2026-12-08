@@ -86,11 +86,6 @@ export const forgetReceivedInvite = (db: LibraryDatabase, playlistSyncId: string
     .returning({ id: schema.receivedInvites.playlistSyncId })
     .all().length > 0;
 
-/** Whether any invite waits for an answer. */
-export const hasReceivedInvites = (db: LibraryDatabase): boolean =>
-  db.select({ id: schema.receivedInvites.playlistSyncId }).from(schema.receivedInvites).get() !==
-  undefined;
-
 type LiveEntry = Extract<SyncPlaylistEntry, { readonly playlistId: string }>;
 
 /** What a live [entry] shows here: a Library song's id, a stored song, or nothing. */

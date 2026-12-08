@@ -175,7 +175,6 @@
   "apps/sync/src/compatibility.test.ts": 31,
   "apps/sync/src/deleteAccount.test.ts": 10,
   "apps/sync/src/genius.test.ts": 11,
-  "apps/sync/src/invite.test.ts": 15,
   "apps/sync/src/looksGallery.test.ts": 11,
   "apps/sync/src/maintenance.test.ts": 10,
   "apps/sync/src/memberSync.test.ts": 15,

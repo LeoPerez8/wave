@@ -134,11 +134,14 @@ const openPlaylistPage = async (playlist: PlaylistRow): Promise<void> => {
   openPlaylist(playlist.id, playlist);
 };
 
-const openCollaborationScreen = async (playlist: PlaylistRow): Promise<void> => {
+const openCollaborationScreen = async (
+  playlist: PlaylistRow,
+  options?: { readonly invite: true },
+): Promise<void> => {
   await openPlaylistPage(playlist);
   const { openCollaboration } = await import("@/collaboration/routes");
   await pause(300);
-  openCollaboration(playlist.id);
+  openCollaboration(playlist.id, options);
 };
 
 const labelled = (label: string) =>
@@ -245,10 +248,7 @@ export const COLLABORATION_SCENARIOS: readonly CanvasScenario[] = [
     open: async (playlist) => {
       await dismissNotice();
       await seedCollaboration(playlist);
-      await openPlaylistPage(playlist);
-      await pause(300);
-      const { openCollaboration } = await import("@/collaboration/routes");
-      openCollaboration(playlist.id, { invite: true });
+      await openCollaborationScreen(playlist, { invite: true });
     },
   },
   {
@@ -259,10 +259,7 @@ export const COLLABORATION_SCENARIOS: readonly CanvasScenario[] = [
     open: async (playlist) => {
       await dismissNotice();
       await seedCollaboration(playlist);
-      await openPlaylistPage(playlist);
-      await pause(300);
-      const { openCollaboration } = await import("@/collaboration/routes");
-      openCollaboration(playlist.id, { invite: true });
+      await openCollaborationScreen(playlist, { invite: true });
       await pause(500);
       await type("an");
     },

@@ -18,7 +18,7 @@ const othersKeepACopy = (count: number): string =>
 export const collaborativeMenuEn = {
   makeTitle: (name: string): string => `Make “${name}” collaborative?`,
   makeMessage:
-    "People who join through your invite can add, remove and reorder songs and rename it. Only you invite, remove members and delete the playlist.",
+    "Members can add, remove and reorder songs, rename it and invite people. Only you remove members, end the collaboration and delete the playlist.",
   makeAction: "Make Collaborative",
   signInTitle: "Sign in to the Wave account",
   signInMessage:

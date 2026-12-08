@@ -48,15 +48,7 @@ export const inviteNotices = (
     .filter((invite) => !held.has(announcedKey(invite)))
     .map((invite): InviteNotification => {
       const playlist = invite.playlistName?.trim() ?? "";
-      const sender = inviteSender(
-        {
-          id: invite.playlistId,
-          playlistName: playlist,
-          songCount: invite.songCount,
-          from: invite.from,
-        },
-        language,
-      );
+      const sender = inviteSender(invite, language);
       return {
         id: invite.playlistId,
         key: announcedKey(invite),
