@@ -1,5 +1,5 @@
 import { useRenderCost } from "@/lib/renderCost";
-import { fullRadius, ICON, type TabBarTab } from "@wave/core";
+import { fullRadius, ICON, searchBar, type TabBarTab } from "@wave/core";
 import { useTabTrigger } from "expo-router/ui";
 import {
   memo,
@@ -28,12 +28,15 @@ import { useLocalisation } from "@/localisation/localisation";
 import { Press } from "@/motion/Press";
 import { useRenderCount } from "@/perf/perf";
 import { requestSearchFocus } from "@/search/focusRequest";
+import { SearchBarRow } from "@/search/SearchBarRow";
 import { useLongPressDelayMs } from "@/settings/longPressDelay";
 import { useTabBar } from "@/settings/tabBar";
 import { useThemeColor } from "@/theme/useThemeColor";
 
-import { BACKDROP, chrome } from "./chrome";
+import { BACKDROP, chrome, SEARCH_OVER_SELECTION } from "./chrome";
 import { OnFloatingChrome } from "./onFloatingChrome";
+import { useSearchShape } from "./searchShape";
+import { useSearchShown } from "./searchShown";
 import { openTabBarCard } from "./TabBarCard";
 import { openTabBarEditor } from "./TabBarEditor";
 import { TAB_SCREENS } from "./tabScreens";
@@ -66,6 +69,8 @@ type TabProps = {
   onSwitch: TabTap;
   /** Runs on every tap, the current tab included. */
   onTap?: () => void;
+  /** The round pill leading back from Search (#1936): a button read "Back to <tab>". */
+  back?: boolean;
 };
 
 /** The trigger a tab taps with, as its latest render had it. */
@@ -79,7 +84,7 @@ type TriggerNow = {
  * every tab renders on every navigation; it draws again (`TabFace`) only when
  * it gains or loses focus, and taps with its trigger as it is now (#1439).
  */
-function Tab({ name, showLabel = true, onSwitch, onTap }: TabProps) {
+function Tab({ name, showLabel = true, onSwitch, onTap, back = false }: TabProps) {
   const { triggerProps, switchTab } = useTabTrigger({ name });
   const trigger = useRef<TriggerNow>({ switchTab, onPress: triggerProps.onPress });
   useLayoutEffect(() => {
@@ -92,13 +97,14 @@ function Tab({ name, showLabel = true, onSwitch, onTap }: TabProps) {
       focused={triggerProps.isFocused}
       onSwitch={onSwitch}
       onTap={onTap}
+      back={back}
       trigger={trigger}
     />
   );
 }
 
-type TabFaceProps = Required<Pick<TabProps, "showLabel">> &
-  Omit<TabProps, "showLabel"> & {
+type TabFaceProps = Required<Pick<TabProps, "showLabel" | "back">> &
+  Omit<TabProps, "showLabel" | "back"> & {
     focused: boolean;
     trigger: RefObject<TriggerNow>;
   };
@@ -119,6 +125,7 @@ const TabFace = memo(function TabFace({
   focused,
   onSwitch,
   onTap,
+  back,
   trigger,
 }: TabFaceProps) {
   const accent = useThemeColor("accent");
@@ -138,10 +145,10 @@ const TabFace = memo(function TabFace({
   );
   const press = (
     <Press
-      accessibilityRole="tab"
-      accessibilityLabel={label}
+      accessibilityRole={back ? "button" : "tab"}
+      accessibilityLabel={back ? strings.tabBar.backTo(label) : label}
       accessibilityHint={strings.tabBar.editHint}
-      accessibilityState={{ selected: focused }}
+      accessibilityState={back ? undefined : { selected: focused }}
       accessibilityActions={[
         { name: "versionHistory", label: strings.settings.pages.versionHistory },
         { name: "editTabBar", label: strings.tabBar.edit },
@@ -261,16 +268,54 @@ const CORNER = fullRadius(chrome.tabBar);
  * The floating glass tab bar the owner arranges: Home and the tabs after it
  * share one pill, and Search, when it's on, sits beside it in a pill of its
  * own. Tapping Search brings the keyboard up; a long press on any tab opens
- * the bar's editor. Memoized: the tabs layout renders on navigation, and the
+ * the bar's editor. While Search shows, the bar takes Search's shape
+ * (`SearchBarRow`, #1936): a round pill leading back, then Search's field, the pills changing
+ * width over 140 ms (`useSearchShape`, #1947). Memoized: the tabs layout renders on navigation, and the
  * bar needn't (its tabs follow the focused one themselves; pass a stable `onTabTap`).
  * Every tap goes to `onTabTap`, which switches or re-taps (`useTabSwitches`).
+ * While a list is [selecting] the selection bar takes the row: the bar steps
+ * aside, but on Search the field and filter pills stay, over the selection
+ * bar, the same field throughout, so its text and keyboard stay too.
  */
-export const TabBar = memo(function TabBar({ onTabTap }: { onTabTap: TabTap }) {
+export const TabBar = memo(function TabBar({
+  onTabTap,
+  selecting = false,
+}: {
+  onTabTap: TabTap;
+  selecting?: boolean;
+}) {
   useRenderCount("TabBar");
   useRenderCost("TabBar");
   useEffect(() => followUiTabSwitch(UI_SWITCH), []);
   const insets = useSafeAreaInsets();
   const bar = useTabBar();
+  const search = useSearchShown();
+  const withSearch = bar.includes("search");
+  const onSearch = search.shown && withSearch;
+  // The two pills' widths, changing over 140 ms over the screen already shown (#1947).
+  const shape = useSearchShape(onSearch);
+  // On Search, Search's pill has become its field, and the tabs pill a round one leading back.
+  if (onSearch) {
+    // Only the round pill's tab is read here; the mini player reads the rest (MiniPlayer).
+    const { back } = searchBar({ bar, before: search.before, keyboard: false, loaded: false });
+    return (
+      <OnFloatingChrome value>
+        <SearchBarRow
+          backdropId={BACKDROP.tabs}
+          corner={CORNER}
+          backStyle={shape.tabs}
+          fieldStyle={shape.search}
+          back={
+            selecting ? undefined : (
+              <Tab key={back} name={back} showLabel={false} onSwitch={onTabTap} back />
+            )
+          }
+          lift={selecting ? SEARCH_OVER_SELECTION : 0}
+        />
+      </OnFloatingChrome>
+    );
+  }
+  if (selecting) return null;
   return (
     <OnFloatingChrome value>
       <View
@@ -284,17 +329,20 @@ export const TabBar = memo(function TabBar({ onTabTap }: { onTabTap: TabTap }) {
           paddingHorizontal: grid.margin,
         }}
       >
-        <View className="flex-1 flex-row">
+        <Animated.View
+          className={withSearch ? "flex-row overflow-hidden" : "flex-1 flex-row"}
+          style={withSearch ? shape.tabs : undefined}
+        >
           <Glass backdropId={BACKDROP.tabs} cornerRadius={CORNER} />
           {bar.map((tab) =>
             tab === "search" ? null : <Tab key={tab} name={tab} onSwitch={onTabTap} />,
           )}
-        </View>
-        {bar.includes("search") && (
-          <View className="flex-row" style={{ width: chrome.tabBar }}>
+        </Animated.View>
+        {withSearch && (
+          <Animated.View className="flex-row overflow-hidden" style={shape.search}>
             <Glass backdropId={BACKDROP.tabs} cornerRadius={CORNER} />
             <Tab name="search" showLabel={false} onSwitch={onTabTap} onTap={requestSearchFocus} />
-          </View>
+          </Animated.View>
         )}
       </View>
     </OnFloatingChrome>

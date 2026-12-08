@@ -19,6 +19,10 @@ const harness = {
   tabsRenders: 0,
   chromeRenders: 0,
   layoutRenders: 0,
+  /** Whether a list is selecting, and the tab bar's mounts and the selecting it was told. */
+  selecting: false,
+  tabBarMounts: 0,
+  tabBarSelecting: [] as boolean[],
   /** The tabs the layout told the tab switches it showed (`useTabSwitches().shown`). */
   shown: [] as (string | null)[],
   /** The paths the router read a route from (`getStateFromPath`). */
@@ -42,6 +46,11 @@ Object.assign(globalThis, { __tabsLayoutTest: harness });
 
 const go = (pathname: string): void => {
   harness.pathname = pathname;
+  for (const listener of harness.listeners) listener();
+};
+
+const select = (selecting: boolean): void => {
+  harness.selecting = selecting;
   for (const listener of harness.listeners) listener();
 };
 
@@ -99,7 +108,13 @@ const [{ default: TabsLayout }, { useRememberedPathReads }] = await loadWithStub
        export const ChromeProvider = ({ children }) => children;`,
   ),
   "@/chrome/TabBar": stubModule(
-    `export const TabBar = () => { ${t}.chromeRenders++; return null; };`,
+    `import { useEffect } from ${react};
+       export const TabBar = ({ selecting }) => {
+         ${t}.chromeRenders++;
+         ${t}.tabBarSelecting.push(selecting);
+         useEffect(() => { ${t}.tabBarMounts++; }, []);
+         return null;
+       };`,
   ),
   "@/chrome/tabEntry": stubModule(
     `const entry = { style: {}, enter: () => {} };
@@ -129,7 +144,14 @@ const [{ default: TabsLayout }, { useRememberedPathReads }] = await loadWithStub
     `export const useRenderCount = (name) => { if (name === "TabsLayout") ${t}.layoutRenders++; };`,
   ),
   "@/playback/MiniPlayer": nothing("MiniPlayer"),
-  "@/selection/selection": stubModule(`export const useIsSelecting = () => false;`),
+  "@/selection/selection": stubModule(
+    `import { useSyncExternalStore } from ${react};
+       const subscribe = (listener) => {
+         ${t}.listeners.add(listener);
+         return () => ${t}.listeners.delete(listener);
+       };
+       export const useIsSelecting = () => useSyncExternalStore(subscribe, () => ${t}.selecting);`,
+  ),
   "@/selection/SelectionChrome": nothing("SelectionChrome"),
   "@/settings/tabBar": stubModule(
     `const bar = ["index", "library", "albums", "search"];
@@ -257,6 +279,24 @@ test("switching through kept tabs again reads no tab's route from the router (#1
     assert.ok(harness.tabsRenders > 0);
     assert.deepEqual(harness.routerReads.slice(before), []);
   } finally {
+    await layout.close();
+  }
+});
+
+test("a list selecting keeps the tab bar mounted, told it's selecting, for Search's field", async () => {
+  // On Search the field and filter pills live on the bar's row; a selection there keeps them.
+  const layout = await drawn();
+  try {
+    await act(() => go("/search"));
+    const mounts = harness.tabBarMounts;
+    harness.tabBarSelecting.length = 0;
+    await act(() => select(true));
+    assert.equal(harness.tabBarSelecting.at(-1), true);
+    await act(() => select(false));
+    assert.equal(harness.tabBarSelecting.at(-1), false);
+    assert.equal(harness.tabBarMounts, mounts);
+  } finally {
+    harness.selecting = false;
     await layout.close();
   }
 });

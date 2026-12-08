@@ -12,7 +12,8 @@ import Animated, {
 import { scheduleOnRN } from "react-native-worklets";
 
 import { CELL } from "@/catalog/grid";
-import { useChromeInset } from "@/chrome/chrome";
+import { chrome, useChromeInset } from "@/chrome/chrome";
+import { useSearchOnBar } from "@/chrome/searchMiniPlayer";
 import { FloatingPillLook } from "@/components/FloatingPill";
 import { listPillsUp } from "@/components/listPills";
 import { useLocalisation } from "@/localisation/localisation";
@@ -49,7 +50,10 @@ export function UpdatePill() {
 /** Mounts afresh each time it shows, so a pill swiped away comes back in place. */
 function SwipeablePill() {
   const { strings } = useLocalisation();
-  const bottom = useChromeInset();
+  const chromeInset = useChromeInset();
+  // On Search the filter pills ride over the field on the bar's row (#1936); a screen pushed
+  // over the tabs has no bar, and no strip.
+  const bottom = chromeInset + (useSearchOnBar() ? chrome.searchFilters : 0);
   const reduceMotion = useReducedMotion();
   const spring = useBounceSpring(RETURN_SPRINGS.miniPlayer);
   const offset = useSharedValue(0);

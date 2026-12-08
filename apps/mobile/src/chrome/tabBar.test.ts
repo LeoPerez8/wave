@@ -20,6 +20,10 @@ const harness = {
   presses: new Map<string, (event: unknown) => void>(),
   triggered: [] as string[],
   searchFocus: 0,
+  bar: ["index", "library", "albums", "search"],
+  /** Search's row as last drawn (whether with the round pill, and how far it's lifted), and its mounts. */
+  row: null as { back: boolean; lift: number } | null,
+  rowMounts: 0,
 };
 Object.assign(globalThis, { __tabBarTest: harness });
 
@@ -31,14 +35,14 @@ const navigate = (focused: string): void => {
 
 const react = JSON.stringify(import.meta.resolve("react"));
 const t = "globalThis.__tabBarTest";
-const BAR = ["index", "library", "albums", "search"];
+const BAR = harness.bar;
 
-const [{ TabBar }] = await loadWithStubs<[typeof import("./TabBar.tsx")]>(
-  [import.meta.resolve("./TabBar.tsx")],
-  {
-    ...nativeStubs(),
-    "expo-router/ui": stubModule(
-      `import { useSyncExternalStore } from ${react};
+const [{ TabBar }, { followShownTab }] = await loadWithStubs<
+  [typeof import("./TabBar.tsx"), typeof import("./searchShown.ts")]
+>([import.meta.resolve("./TabBar.tsx"), import.meta.resolve("./searchShown.ts")], {
+  ...nativeStubs(),
+  "expo-router/ui": stubModule(
+    `import { useSyncExternalStore } from ${react};
        const subscribe = (listener) => {
          ${t}.listeners.add(listener);
          return () => ${t}.listeners.delete(listener);
@@ -53,60 +57,63 @@ const [{ TabBar }] = await loadWithStubs<[typeof import("./TabBar.tsx")]>(
            switchTab: (to) => ${t}.triggered.push("switch " + to + " " + version),
          };
        };`,
-    ),
-    "react-native-safe-area-context": stubModule(
-      `const insets = { top: 0, bottom: 0, left: 0, right: 0 };
+  ),
+  "react-native-safe-area-context": stubModule(
+    `const insets = { top: 0, bottom: 0, left: 0, right: 0 };
        export const useSafeAreaInsets = () => insets;`,
-    ),
-    "@/lib/renderCost": stubModule(`export const useRenderCost = () => {};`),
-    "@/catalog/grid": stubModule(`export const grid = { margin: 16 };`),
-    "@/glass/Glass": stubModule(`export const Glass = () => null;`),
-    "@/localisation/localisation": stubModule(
-      `const localisation = { strings: { tabBar: { edit: "Edit", editHint: "Hint" }, settings: { settings: "Settings", pages: { versionHistory: "Version History" } } } };
+  ),
+  "@/lib/renderCost": stubModule(`export const useRenderCost = () => {};`),
+  "@/catalog/grid": stubModule(`export const grid = { margin: 16 };`),
+  "@/glass/Glass": stubModule(`export const Glass = () => null;`),
+  "@/localisation/localisation": stubModule(
+    `const localisation = { strings: { tabBar: { edit: "Edit", editHint: "Hint", backTo: (tab) => "Back to " + tab }, settings: { settings: "Settings", pages: { versionHistory: "Version History" } } } };
        export const useLocalisation = () => localisation;`,
-    ),
-    // Records each tab drawn, by its label, and its latest tap handler.
-    "@/motion/Press": stubModule(
-      `export const Press = (props) => {
+  ),
+  // Records each tab drawn, by its label, and its latest tap handler.
+  "@/motion/Press": stubModule(
+    `export const Press = (props) => {
          ${t}.drawn.push(props.accessibilityLabel);
          ${t}.presses.set(props.accessibilityLabel, props.onPress);
          return props.children;
        };`,
-    ),
-    "@/perf/perf": stubModule(`export const useRenderCount = () => {};`),
-    "@/search/focusRequest": stubModule(
-      `export const requestSearchFocus = () => { ${t}.searchFocus++; };`,
-    ),
-    "@/settings/tabBar": stubModule(
-      `const bar = ${JSON.stringify(BAR)};
-       export const useTabBar = () => bar;`,
-    ),
-    "@/theme/useThemeColor": stubModule(`export const useThemeColor = (name) => name;`),
-    "./chrome": stubModule(
-      `export const BACKDROP = { tabs: "tabs" };
-       export const chrome = { tabBar: 64, gap: 8 };`,
-    ),
-    "./onFloatingChrome": stubModule(`export const OnFloatingChrome = ({ children }) => children;`),
-    "./TabBarEditor": stubModule(`export const openTabBarEditor = () => {};`),
-    "./TabBarCard": stubModule(`export const openTabBarCard = () => {};`),
-    "@/lib/timingRouter": stubModule(`export const router = { push: () => {} };`),
-    "./tabs": stubModule(`export const tabLook = (name) => ({ label: name, icon: "Icon" });`),
-    "./tabScreens": stubModule(`export const TAB_SCREENS = { uiSwitch: false };`),
-    "@/settings/longPressDelay": stubModule(`export const useLongPressDelayMs = () => 400;`),
-    "react-native-gesture-handler": stubModule(
-      `export const GestureDetector = ({ children }) => children;
+  ),
+  "@/perf/perf": stubModule(`export const useRenderCount = () => {};`),
+  "@/search/focusRequest": stubModule(
+    `export const requestSearchFocus = () => { ${t}.searchFocus++; };`,
+  ),
+  "@/settings/tabBar": stubModule(`export const useTabBar = () => ${t}.bar;`),
+  "@/search/SearchBarRow": stubModule(
+    `import { useEffect } from ${react};
+       export const SearchBarRow = ({ back, lift = 0 }) => {
+         ${t}.row = { back: back != null, lift };
+         useEffect(() => { ${t}.rowMounts++; return () => { ${t}.row = null; }; }, []);
+         return back ?? null;
+       };`,
+  ),
+  "@/theme/useThemeColor": stubModule(`export const useThemeColor = (name) => name;`),
+  "./chrome": stubModule(
+    `export const BACKDROP = { tabs: "tabs" };
+       export const chrome = { tabBar: 64, gap: 8 };
+       export const SEARCH_OVER_SELECTION = 72;`,
+  ),
+  "./onFloatingChrome": stubModule(`export const OnFloatingChrome = ({ children }) => children;`),
+  "./TabBarEditor": stubModule(`export const openTabBarEditor = () => {};`),
+  "./TabBarCard": stubModule(`export const openTabBarCard = () => {};`),
+  "@/lib/timingRouter": stubModule(`export const router = { push: () => {} };`),
+  "./tabs": stubModule(`export const tabLook = (name) => ({ label: name, icon: "Icon" });`),
+  "./tabScreens": stubModule(`export const TAB_SCREENS = { uiSwitch: false };`),
+  "@/settings/longPressDelay": stubModule(`export const useLongPressDelayMs = () => 400;`),
+  "react-native-gesture-handler": stubModule(
+    `export const GestureDetector = ({ children }) => children;
        export const GestureStateManager = { fail: () => {} };
        export const useManualGesture = () => ({});`,
-    ),
-    "react-native-worklets": stubModule(
-      `export const scheduleOnRN = (fn, ...args) => fn(...args);`,
-    ),
-    "@/lib/timing": stubModule(
-      `export const activeTiming = () => null;
+  ),
+  "react-native-worklets": stubModule(`export const scheduleOnRN = (fn, ...args) => fn(...args);`),
+  "@/lib/timing": stubModule(
+    `export const activeTiming = () => null;
        export const timingUiStarted = () => {};`,
-    ),
-  },
-);
+  ),
+});
 
 const taps: string[] = [];
 const onTabTap = (
@@ -121,10 +128,16 @@ const onTabTap = (
 const drawn = async () => {
   navigate("index");
   let renderer: ReactTestRenderer | undefined;
+  const draw = (selecting: boolean) =>
+    createElement(TabBar, { onTabTap: onTabTap as never, selecting });
   await act(() => {
-    renderer = create(createElement(TabBar, { onTabTap: onTabTap as never }));
+    renderer = create(draw(false));
   });
-  return { close: () => act(() => renderer!.unmount()) };
+  return {
+    close: () => act(() => renderer!.unmount()),
+    select: (selecting: boolean) => act(() => renderer!.update(draw(selecting))),
+    empty: () => renderer!.toJSON() === null,
+  };
 };
 
 test("a tab switch draws again only the tab left and the tab shown", async () => {
@@ -180,6 +193,68 @@ test("tapping Search asks for its field's focus, when it switches and when it's 
     await act(() => harness.presses.get("library")!({}));
     assert.equal(harness.searchFocus, 2);
   } finally {
+    await bar.close();
+  }
+});
+
+test("on Search the bar is a round pill read as the way back to the tab shown before", async () => {
+  followShownTab("albums");
+  const bar = await drawn();
+  try {
+    harness.drawn.length = 0;
+    await act(() => followShownTab("search"));
+    assert.deepEqual(harness.drawn, ["Back to albums"]);
+    harness.drawn.length = 0;
+    // Leaving Search puts today's bar back.
+    await act(() => followShownTab("library"));
+    assert.deepEqual(harness.drawn.toSorted(), BAR.toSorted());
+  } finally {
+    await bar.close();
+  }
+});
+
+test("with Search off the bar, the bar keeps its tabs", async () => {
+  harness.bar = ["index", "library", "albums"];
+  const bar = await drawn();
+  try {
+    harness.drawn.length = 0;
+    await act(() => followShownTab("search"));
+    assert.ok(!harness.drawn.some((label) => label.startsWith("Back to")));
+  } finally {
+    await act(() => followShownTab("index"));
+    await bar.close();
+    harness.bar = BAR;
+  }
+});
+
+test("selecting on Search keeps its field and pills, without the round pill, over the selection bar", async () => {
+  followShownTab("albums");
+  const bar = await drawn();
+  try {
+    await act(() => followShownTab("search"));
+    const mounts = harness.rowMounts;
+    await bar.select(true);
+    assert.deepEqual(harness.row, { back: false, lift: 72 });
+    await bar.select(false);
+    assert.deepEqual(harness.row, { back: true, lift: 0 });
+    // The same field throughout, so its text and keyboard stay.
+    assert.equal(harness.rowMounts, mounts);
+  } finally {
+    await act(() => followShownTab("index"));
+    await bar.close();
+  }
+});
+
+test("selecting on another tab, the bar steps aside for the selection bar", async () => {
+  const bar = await drawn();
+  try {
+    await act(() => followShownTab("library"));
+    await bar.select(true);
+    assert.ok(bar.empty());
+    await bar.select(false);
+    assert.ok(!bar.empty());
+  } finally {
+    await act(() => followShownTab("index"));
     await bar.close();
   }
 });

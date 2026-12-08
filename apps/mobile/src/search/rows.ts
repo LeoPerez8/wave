@@ -15,6 +15,7 @@ import {
   type NamedSong,
   type SearchFilter,
   type SearchFilterCounts,
+  type SearchKeyRowKind,
 } from "@wave/core";
 import type {
   DiscoverSong,
@@ -735,4 +736,30 @@ export const ytFooterRows = (
   if (view === null) return [];
   if (view.loading) return [{ type: "skeleton", key: "skeleton:yt" }];
   return view.playlists.length > 0 ? [] : ytNoteRows(view, language);
+};
+
+/**
+ * What a row is to Search's search key (Core's `searchKeyRow`): a result a tap
+ * acts on, a placeholder for online results still loading, or neither.
+ */
+export const searchKeyKind = (row: ResultRow): SearchKeyRowKind => {
+  switch (row.type) {
+    case "hit":
+    case "ytSong":
+    case "ytArtist":
+    case "ytAlbum":
+    case "ytPlaylist":
+    case "lyric":
+    case "geniusLyric":
+      return "result";
+    case "skeleton":
+      return "pending";
+    case "heading":
+    case "geniusState":
+    case "moreLyrics":
+    case "more":
+    case "capped":
+    case "note":
+      return "other";
+  }
 };

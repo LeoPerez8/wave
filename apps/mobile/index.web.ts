@@ -92,6 +92,8 @@ const boot = async (): Promise<void> => {
       ([file, weight]) =>
         `@font-face{font-family:Inter;font-weight:${weight};src:url(/canvas/data/fonts/Inter_${file}.ttf)}`,
     )
+    // A TextInput on the phone draws no focus ring; the browser's would show on every focused field.
+    .concat("input:focus,textarea:focus{outline:none}")
     .join("");
   document.head.append(style);
   await Promise.all(

@@ -1,12 +1,5 @@
 import { useLocalisation } from "@/localisation/localisation";
-import {
-  formatNumber,
-  joinArtists,
-  type QueueContext,
-  type GeniusLyricsHit,
-  type SearchKind,
-  type YtArtistAlbum,
-} from "@wave/core";
+import { formatNumber, type QueueContext, type GeniusLyricsHit, type SearchKind } from "@wave/core";
 import { useCallback, useMemo } from "react";
 import { View } from "react-native";
 
@@ -24,7 +17,6 @@ import { TextButton } from "@/components/TextButton";
 import { WaveSignInButton } from "@/sync/WaveSignInButton";
 import { listedTrackItem, type TrackItem } from "@/playback/actionTargets";
 import { LibraryAlbumCardRow } from "@/library/LibraryAlbumCard";
-import { openAlbum, openArtist, openGenre, openPlaylist } from "@/library/routes";
 import {
   openAlbumActions,
   openArtistActions,
@@ -33,11 +25,10 @@ import {
 } from "@/playback/ActionsMenu";
 
 import { GeniusLyricResultRow, LYRIC_ROW_HEIGHT, LyricResultRow } from "./LyricResultRows";
-import { playSearchSong } from "./playSearchSong";
-import type { ResultRow, ResultSong } from "./rows";
+import { songOf, tapResultRow, ytAlbumHead } from "./resultTap";
+import type { ResultRow } from "./rows";
 import type { SearchHit } from "./searchIndex";
 import type { ListSelection } from "@/selection/useListSelection";
-import { openYtAlbum, openYtArtist, openYtPlaylist } from "@/ytmusic/routes";
 import { openYtAlbumActions } from "@/ytmusic/YtAlbumActions";
 import { openYtArtistActions } from "@/ytmusic/YtArtistActions";
 import {
@@ -76,14 +67,6 @@ const NO_COVERS: readonly string[] = [];
 /** Non-song results stay in place while selecting. */
 const ignore = (): void => undefined;
 
-/** What a YT Music album's page and menu know of it from its row. */
-const ytAlbumHead = (album: YtArtistAlbum) => ({
-  browseId: album.browseId,
-  title: album.title,
-  line: joinArtists(album.artists),
-  artworkUrl: album.artworkUrl,
-});
-
 const keyExtractor = (row: ResultRow): string => row.key;
 const itemType = (row: ResultRow): ResultRow["type"] => row.type;
 const itemSize = (row: ResultRow): number | undefined =>
@@ -93,14 +76,6 @@ const itemSize = (row: ResultRow): number | undefined =>
 
 /** A song result as a song card's row: its 4dp cover, "Song · " before its artist. */
 const SONG_CARD = { leading: { kind: "cover" }, kindLine: true } as const;
-
-/** The song a result row is, if it is one: what it plays, swipes and checks as. */
-const songOf = (row: ResultRow): ResultSong | null =>
-  row.type === "hit" && row.hit.kind === "song"
-    ? { source: "library", track: row.hit.song }
-    : row.type === "ytSong"
-      ? { source: "stream", song: row.song }
-      : null;
 
 const songEntry = (row: ResultRow): SongListEntry | null => {
   const song = songOf(row);
@@ -132,27 +107,19 @@ type Props = {
 function Hit({
   hit,
   top,
-  integrated,
-  onOpen,
+  onPress,
   selection,
 }: {
   hit: Exclude<SearchHit, { readonly kind: "song" }>;
   /** The top result says what type it is (genres, which have no card). */
   top: boolean;
-  /** An album opens integrated. */
-  integrated: boolean;
-  onOpen: () => void;
+  /** The row's tap (`tapResultRow`). */
+  onPress: () => void;
   selection: ListSelection<TrackItem>;
 }) {
   const { strings } = useLocalisation();
   const { selecting } = selection;
-  const open = (action: () => void) =>
-    selecting
-      ? ignore
-      : () => {
-          onOpen();
-          action();
-        };
+  const press = selecting ? ignore : onPress;
   const menu = (action: () => void) => (selecting ? ignore : action);
   switch (hit.kind) {
     case "artist":
@@ -160,7 +127,7 @@ function Hit({
         <ArtistCardRow
           name={hit.name}
           artist={hit.artist}
-          onPress={open(() => openArtist(hit.artist.id, hit.artist))}
+          onPress={press}
           onLongPress={menu(() => openArtistActions(hit.artist))}
         />
       );
@@ -171,7 +138,7 @@ function Hit({
           title={hit.name}
           artist={hit.album.albumArtist}
           artworkUri={artworkUri(hit.album)}
-          onPress={open(() => openAlbum(hit.album.id, hit.album, { integrated }))}
+          onPress={press}
           onLongPress={menu(() => openAlbumActions(hit.album))}
         />
       );
@@ -181,7 +148,7 @@ function Hit({
           name={hit.name}
           detail={strings.playbackText.songCount(hit.playlist.trackCount)}
           paths={hit.playlist.thumbPaths}
-          onPress={open(() => openPlaylist(hit.playlist.id, hit.playlist))}
+          onPress={press}
           onLongPress={menu(() => openPlaylistActions(hit.playlist))}
         />
       );
@@ -190,7 +157,7 @@ function Hit({
         <NameRow
           name={hit.name}
           detail={`${top ? strings.playbackText.genre : ""}${strings.playbackText.songCount(hit.genre.trackCount)}`}
-          onPress={open(() => openGenre(hit.genre.id, hit.genre))}
+          onPress={press}
           onLongPress={menu(() => openGenreActions(hit.genre))}
         />
       );
@@ -223,6 +190,9 @@ export function SearchResultsList({
 
   const renderSlot = useCallback(
     ({ item }: { item: ResultRow }) => {
+      const tap = selection.selecting
+        ? ignore
+        : () => tapResultRow(item, { integrated, onOpen, onGeniusHit });
       switch (item.type) {
         case "heading":
           return (
@@ -231,15 +201,14 @@ export function SearchResultsList({
             </View>
           );
         case "lyric":
-          return <LyricResultRow hit={item.hit} selecting={selection.selecting} onOpen={onOpen} />;
+          return <LyricResultRow hit={item.hit} selecting={selection.selecting} onPress={tap} />;
         case "geniusLyric":
           return (
             <GeniusLyricResultRow
               hit={item.hit}
               selecting={selection.selecting}
               pending={pendingGeniusHit === item.hit.id}
-              onOpen={onOpen}
-              onGeniusHit={onGeniusHit}
+              onPress={tap}
             />
           );
         case "geniusState":
@@ -281,13 +250,7 @@ export function SearchResultsList({
           );
         case "hit":
           return item.hit.kind === "song" ? null : (
-            <Hit
-              hit={item.hit}
-              top={item.top}
-              integrated={integrated}
-              onOpen={onOpen}
-              selection={selection}
-            />
+            <Hit hit={item.hit} top={item.top} onPress={tap} selection={selection} />
           );
         case "more":
           return (
@@ -326,14 +289,7 @@ export function SearchResultsList({
                 imageUrl: artist.artworkUrl,
               }}
               detail={strings.playbackText.artistYouTubeMusic}
-              onPress={
-                selection.selecting
-                  ? ignore
-                  : () => {
-                      onOpen();
-                      openYtArtist(artist.browseId, artist.name, artist.artworkUrl);
-                    }
-              }
+              onPress={tap}
               onLongPress={selection.selecting ? ignore : () => openYtArtistActions(artist)}
             />
           );
@@ -345,14 +301,7 @@ export function SearchResultsList({
               title={head.title}
               artist={head.line}
               artworkUri={head.artworkUrl ?? undefined}
-              onPress={
-                selection.selecting
-                  ? ignore
-                  : () => {
-                      onOpen();
-                      openYtAlbum(head.browseId, head);
-                    }
-              }
+              onPress={tap}
               onLongPress={selection.selecting ? ignore : () => openYtAlbumActions(head)}
             />
           );
@@ -367,18 +316,7 @@ export function SearchResultsList({
               detail={author ?? strings.library.pageKind.playlist}
               plainDetail={author === null}
               paths={playlist.artworkUrl === null ? NO_COVERS : [playlist.artworkUrl]}
-              onPress={
-                selection.selecting
-                  ? ignore
-                  : () => {
-                      onOpen();
-                      openYtPlaylist(playlist.playlistId, {
-                        title: playlist.title,
-                        line: author ?? "",
-                        artworkUrl: playlist.artworkUrl,
-                      });
-                    }
-              }
+              onPress={tap}
             />
           );
         }
@@ -426,12 +364,7 @@ export function SearchResultsList({
         slotSize={itemSize}
         extraData={rowState}
         selection={rowSelection}
-        onPlay={(row) => {
-          const song = songOf(row);
-          if (song === null) return;
-          onOpen();
-          void playSearchSong(song);
-        }}
+        onPlay={(row) => tapResultRow(row, { integrated, onOpen, onGeniusHit })}
         onMenu={(row, options) => {
           const song = songOf(row);
           if (song !== null) openMixedSongActions(song, options);

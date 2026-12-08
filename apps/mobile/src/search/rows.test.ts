@@ -9,6 +9,7 @@ import type {
   YtCommunityPlaylist,
   YtSectionView,
 } from "@wave/core";
+import { searchKeyRow } from "@wave/core";
 import type { SongRow } from "@wave/client";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import type { LocalLyricsHit } from "./lyricsSearch.ts";
@@ -19,6 +20,7 @@ import {
   lyricsSkipIds,
   resultRows,
   searchFilterCounts,
+  searchKeyKind,
   songParts,
   songResults,
   ytFooterRows,
@@ -1090,5 +1092,68 @@ describe("Search's filter pills (#1815)", () => {
       "covers:yt:lyric",
       "covers:yt:karaoke",
     ]);
+  });
+});
+
+describe("Search's search key (#1953)", () => {
+  const hitOf = (id: number, title: string): SearchHit => {
+    const song = { id, title, artist: "Massive Attack", album: "Mezzanine" } as SongRow;
+    return { kind: "song", name: title, also: [song.artist, song.album], song };
+  };
+  const teardrop = hitOf(1, "Teardrop");
+  const angel = hitOf(2, "Angel");
+  const results: SearchResults<SearchHit> = {
+    top: teardrop,
+    groups: [{ kind: "song", items: [teardrop, angel], total: 2 }],
+  };
+  const keyRow = (rows: ReturnType<typeof resultRows>) =>
+    searchKeyRow({
+      typed: "tear",
+      resultsFor: "tear",
+      rows,
+      kindOf: searchKeyKind,
+      selecting: false,
+    });
+
+  test("takes the top result, under its section head", () => {
+    const rows = resultRows(results, new Set(), null, noPlaced, null, "en", [], false, "tear");
+    const row = keyRow(rows);
+    assert.equal(row?.type, "hit");
+    assert.equal(row?.type === "hit" ? row.hit : null, teardrop);
+    assert.equal(row?.type === "hit" ? row.top : null, true);
+  });
+
+  test("takes a lyric when Lyrics is the first section shown", () => {
+    const rows = resultRows(
+      empty,
+      new Set(),
+      null,
+      noPlaced,
+      null,
+      "en",
+      lyricHits(2),
+      false,
+      "tear",
+    );
+    assert.equal(keyRow(rows)?.type, "lyric");
+  });
+
+  test("takes nothing while online results are still loading and nothing else is found", () => {
+    const loading: YtSectionView<NativeYtSong> = {
+      songs: [],
+      artists: [],
+      albums: [],
+      playlists: [],
+      top: null,
+      namedInLibrary: null,
+      note: null,
+      loading: true,
+      integrated: true,
+    };
+    const rows = [
+      ...resultRows(empty, new Set(), loading, noPlaced, null, "en", [], false, "tear"),
+      ...ytFooterRows(loading, "en"),
+    ];
+    assert.equal(keyRow(rows), null);
   });
 });

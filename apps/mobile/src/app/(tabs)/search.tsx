@@ -4,30 +4,21 @@ import { useScreenContent } from "@/lib/screenTiming";
 import IconSearch from "@tabler/icons-react-native/IconSearch";
 import {
   heldTracks,
-  SEARCH_FILTERS,
   searchFilterSections,
-  toggleSearchFilter,
+  searchKeyRow,
   type SearchFilter,
   type SearchKind,
 } from "@wave/core";
 import { useFocusEffect } from "expo-router";
-import {
-  type ComponentRef,
-  useCallback,
-  useDeferredValue,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
-import { ScrollView, TextInput, View } from "react-native";
+import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
+import { ScrollView, View } from "react-native";
 import Animated, { LayoutAnimationConfig, useReducedMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { CardChoiceRow } from "@/catalog/CardChoiceRow";
 import { CELL, grid } from "@/catalog/grid";
-import { useChromeInset } from "@/chrome/chrome";
+import { SearchBarRoom, useChromeInset } from "@/chrome/chrome";
 import { EmptyState } from "@/components/EmptyState";
 import { Text } from "@/components/Text";
 import { showToast } from "@/overlay/toast";
@@ -51,6 +42,7 @@ import {
   RESULT_LIMIT,
   resultRows,
   searchFilterCounts,
+  searchKeyKind,
   songParts,
   songResults,
   ytBlockRows,
@@ -60,14 +52,20 @@ import { useLocalLyricsSearch } from "@/search/lyricsSearch";
 import { expansionAfterTyping, NO_EXPANSION, showAllLyricsOf, showAllOf } from "@/search/expansion";
 import { useGeniusLyricsSearch } from "@/search/geniusLyricsSearch";
 import { playSearchSong } from "@/search/playSearchSong";
+import { tapResultRow } from "@/search/resultTap";
 import { geniusHitLookup } from "@/search/GeniusHitActions";
 import { geniusHitOpener } from "@wave/client/geniusHitMenu";
-import { openRecognize, recognizeAvailable } from "@/recognize/RecognizeCard";
 import { useSearchRequests } from "@/search/queryRequest";
 import { useYtMusicSection } from "@/search/ytMusicSearch";
 import { useSearchFieldFocus } from "@/search/fieldFocus";
-import { SearchField } from "@/search/SearchField";
-import { SearchFilterPills } from "@/search/SearchFilterPills";
+import {
+  clearSearchFilters,
+  searchFieldRef,
+  setSearchQuery,
+  takeSearchField,
+  useSearchFilters,
+  useSearchQuery,
+} from "@/search/searchBarField";
 import { useSearchIndex } from "@/search/searchIndex";
 import { useTopArtistSongs } from "@/search/topArtistSongs";
 import { SearchResultsList } from "@/search/SearchResultsList";
@@ -120,9 +118,6 @@ function RecentSearches({ onPick }: { onPick: (query: string) => void }) {
   );
 }
 
-/** Search's Recognize Song button opens the listening card; none in a build without Recognize. */
-const recognizeSong = recognizeAvailable ? () => openRecognize() : undefined;
-
 /**
  * The Search tab: results update as you type, grouped by type under a top
  * result. While YT Music is on and it may go online, YT Music's songs,
@@ -130,7 +125,9 @@ const recognizeSong = recognizeAvailable ? () => openRecognize() : undefined;
  * data with Use mobile data for YT Music off, a quiet line at the end says
  * why they don't. With nothing typed it shows the recent searches.
  * Tapping the tab raises the keyboard; leaving it puts the keyboard away.
- * Switching between recents and results rises the new content in.
+ * Switching between recents and results rises the new content in. The field
+ * and the filter pills draw on the tab bar's row (`SearchBarRow`, #1936); the
+ * query and the filters are kept where both read them (`searchBarField`).
  */
 export default function SearchScreen() {
   const { strings } = useLocalisation();
@@ -138,21 +135,17 @@ export default function SearchScreen() {
   useRenderCount("SearchScreen");
   useRenderCost("SearchScreen");
   const insets = useSafeAreaInsets();
-  const [query, setQuery] = useState("");
+  const query = useSearchQuery();
+  // The query lives as long as the screen, as it did in the screen's own state.
+  useEffect(() => () => setSearchQuery(""), []);
   const [expansion, setExpansion] = useState(NO_EXPANSION);
   // The filter pills show before anything is typed, so one can be picked first; those on stay
   // while the query changes or is cleared with X, and leaving Search turns them all off (#1815).
-  const [filters, setFilters] = useState(NO_FILTERS);
-  const clearFilters = useCallback(() => setFilters(NO_FILTERS), []);
-  useFocusEffect(useCallback(() => clearFilters, [clearFilters]));
-  const toggleFilter = useCallback(
-    (filter: SearchFilter) => setFilters((on) => toggleSearchFilter(on, filter)),
-    [],
-  );
-  const field = useRef<ComponentRef<typeof TextInput>>(null);
+  const filters = useSearchFilters();
+  useFocusEffect(useCallback(() => clearSearchFilters, []));
   const reduceMotion = useReducedMotion();
   // The tab's tap raises the keyboard; the Library is read only once it has.
-  const focus = useSearchFieldFocus(field);
+  const focus = useSearchFieldFocus(searchFieldRef);
 
   // The index is started once the field is focused, and followed once something is typed.
   const library = useSearchIndex(focus.libraryWanted || query !== "", query !== "");
@@ -341,17 +334,13 @@ export default function SearchScreen() {
 
   const changeQuery = useCallback((text: string) => {
     perfMark("search.typed", text);
-    setQuery(text);
+    setSearchQuery(text);
     setExpansion((current) => expansionAfterTyping(current, text));
   }, []);
-  const submit = useCallback(() => {
-    rememberSearch(query);
-    submitLyrics(query);
-  }, [query, submitLyrics]);
   const remember = useCallback(() => rememberSearch(query), [query]);
   const pickRecent = useCallback(
     (recent: string) => {
-      setQuery(recent);
+      setSearchQuery(recent);
       rememberSearch(recent);
       submitLyrics(recent);
     },
@@ -377,6 +366,44 @@ export default function SearchScreen() {
     }),
   );
 
+  // The search key asks the lyrics and remembers the search; with results shown for the query as
+  // typed, it also runs the tap of the first result row Core picks (#1953), which remembers it.
+  const integrated = ytView?.integrated ?? false;
+  const submit = useCallback(() => {
+    submitLyrics(query);
+    const row = searchKeyRow({
+      typed: query,
+      resultsFor: index === null ? null : deferredQuery,
+      rows,
+      kindOf: searchKeyKind,
+      selecting: selection.selecting,
+    });
+    if (row === null) rememberSearch(query);
+    else tapResultRow(row, { integrated, onOpen: remember, onGeniusHit: openGeniusHit });
+  }, [
+    query,
+    submitLyrics,
+    index,
+    deferredQuery,
+    rows,
+    selection.selecting,
+    integrated,
+    remember,
+    openGeniusHit,
+  ]);
+  // The field on the tab bar's row reports here while the screen is mounted.
+  useEffect(
+    () =>
+      takeSearchField({
+        onChange: changeQuery,
+        onSubmit: submit,
+        onLayout: focus.onLayout,
+        onDetach: focus.onDetach,
+        onFocusChange: focus.onFocusChange,
+      }),
+    [changeQuery, submit, focus.onLayout, focus.onDetach, focus.onFocusChange],
+  );
+
   // The release runner's typing response: the results for what was typed, on screen.
   useEffect(() => {
     if (results === null || deferredQuery !== query) return undefined;
@@ -399,64 +426,60 @@ export default function SearchScreen() {
     geniusLyrics.status !== "failed" &&
     deferredQuery === query;
   return (
-    <View className="flex-1 bg-background">
-      <PageTopGradient />
-      <View
-        style={{ paddingTop: insets.top + CELL * 2, paddingHorizontal: grid.margin, gap: CELL * 2 }}
-      >
-        <Text accessibilityRole="header" variant="largeTitle">
-          {strings.playbackText.search}
-        </Text>
-        <SearchField
-          ref={field}
-          value={query}
-          onChange={changeQuery}
-          onSubmit={submit}
-          onLayout={focus.onLayout}
-          onFocusChange={focus.onFocusChange}
-          onRecognize={recognizeSong}
-        />
-      </View>
-      <SearchFilterPills pills={SEARCH_FILTERS} on={filters} onToggle={toggleFilter} />
-      {/* Only a change of kind rises in; the screen's first content doesn't. */}
-      <LayoutAnimationConfig skipEntering>
-        <Animated.View
-          key={content}
-          entering={reduceMotion ? riseReduced : rise}
-          style={{ flex: 1 }}
+    <SearchBarRoom>
+      <View className="flex-1 bg-background">
+        <PageTopGradient />
+        <View
+          style={{
+            paddingTop: insets.top + CELL * 2,
+            paddingHorizontal: grid.margin,
+            gap: CELL * 2,
+          }}
         >
-          {content === "recents" ? (
-            <RecentSearches onPick={pickRecent} />
-          ) : content === "preparing" ? (
-            <Text
-              accessibilityLiveRegion="polite"
-              variant="subheadline"
-              tone="secondary"
-              style={{ paddingHorizontal: grid.margin, paddingTop: CELL * 3 }}
-            >
-              {strings.playbackText.gettingYourLibraryReadyToSearch}
-            </Text>
-          ) : noResults ? (
-            <EmptyState
-              icon={IconSearch}
-              title={strings.playbackText.noResults}
-              message={strings.playbackText.nothingInYourLibraryMatchesValue(query.trim())}
-            />
-          ) : (
-            <SearchResultsList
-              rows={rows}
-              onOpen={remember}
-              onShowAll={showAll}
-              onShowAllLyrics={showAllLyrics}
-              onGeniusHit={openGeniusHit}
-              pendingGeniusHit={pendingGeniusHit}
-              onRetryGenius={retryGeniusLyrics}
-              integrated={ytView?.integrated ?? false}
-              selection={selection}
-            />
-          )}
-        </Animated.View>
-      </LayoutAnimationConfig>
-    </View>
+          <Text accessibilityRole="header" variant="largeTitle">
+            {strings.playbackText.search}
+          </Text>
+        </View>
+        {/* Only a change of kind rises in; the screen's first content doesn't. */}
+        <LayoutAnimationConfig skipEntering>
+          <Animated.View
+            key={content}
+            entering={reduceMotion ? riseReduced : rise}
+            style={{ flex: 1 }}
+          >
+            {content === "recents" ? (
+              <RecentSearches onPick={pickRecent} />
+            ) : content === "preparing" ? (
+              <Text
+                accessibilityLiveRegion="polite"
+                variant="subheadline"
+                tone="secondary"
+                style={{ paddingHorizontal: grid.margin, paddingTop: CELL * 3 }}
+              >
+                {strings.playbackText.gettingYourLibraryReadyToSearch}
+              </Text>
+            ) : noResults ? (
+              <EmptyState
+                icon={IconSearch}
+                title={strings.playbackText.noResults}
+                message={strings.playbackText.nothingInYourLibraryMatchesValue(query.trim())}
+              />
+            ) : (
+              <SearchResultsList
+                rows={rows}
+                onOpen={remember}
+                onShowAll={showAll}
+                onShowAllLyrics={showAllLyrics}
+                onGeniusHit={openGeniusHit}
+                pendingGeniusHit={pendingGeniusHit}
+                onRetryGenius={retryGeniusLyrics}
+                integrated={integrated}
+                selection={selection}
+              />
+            )}
+          </Animated.View>
+        </LayoutAnimationConfig>
+      </View>
+    </SearchBarRoom>
   );
 }
