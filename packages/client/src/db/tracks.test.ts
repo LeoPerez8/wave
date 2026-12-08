@@ -4,7 +4,7 @@ import { describe, test } from "node:test";
 
 import { normalizeTrack, type ExplicitFlag } from "@wave/core";
 
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 import type { IndexedTrack } from "../types.ts";
 import { creditSplits } from "./credits.ts";
@@ -13,6 +13,7 @@ import * as schema from "./schema.ts";
 import {
   selectKnownFiles,
   selectLibraryLookupSongs,
+  markVideoAlbumNotFound,
   selectSongGenres,
   selectSongWithVideo,
   selectVideoIds,
@@ -147,6 +148,7 @@ describe("selectLibraryLookupSongs", () => {
         year: null,
         explicit: "unknown",
         thumbPath: null,
+        albumless: null,
       },
       {
         path: "/Music/Mezzanine/Teardrop.mp3",
@@ -160,7 +162,29 @@ describe("selectLibraryLookupSongs", () => {
         year: 1998,
         explicit: "clean",
         thumbPath: "/covers/mezzanine.thumb.jpg",
+        albumless: null,
       },
+    ]);
+  });
+});
+
+describe("albumless", () => {
+  test("a music video with no album is looked up on Deezer once; an answer with nothing marks it", async () => {
+    const db = await openTestDatabase();
+    const video = addTrack(db, { title: "Jumpsuit", album: "Unknown Album" });
+    addTrack(db, { title: "Demo", album: "Unknown Album" });
+    db.run(sql`UPDATE tracks SET video_id = 'UOUBW8bkjQ4' WHERE id = ${video}`);
+    const albumless = () =>
+      selectLibraryLookupSongs(db).map(({ title, albumless }) => ({ title, albumless }));
+    assert.deepEqual(albumless(), [
+      { title: "Demo", albumless: "song" },
+      { title: "Jumpsuit", albumless: "video" },
+    ]);
+    const path = selectLibraryLookupSongs(db).find((song) => song.title === "Jumpsuit")!.path;
+    markVideoAlbumNotFound(db, path);
+    assert.deepEqual(albumless(), [
+      { title: "Demo", albumless: "song" },
+      { title: "Jumpsuit", albumless: "song" },
     ]);
   });
 });

@@ -3,9 +3,11 @@ import {
   localeRegion,
   stepYtSection,
   ytAlbumLogItem,
+  ytAlbumSongs,
   ytArtistLogItem,
   ytPlaylistLogItem,
   ytSearchLogLine,
+  ytSearchSingleToRead,
   ytSongLogItem,
   type YtSearchLogContext,
   type YtCommunityPlaylist,
@@ -89,14 +91,28 @@ const searchAll = (
             { concurrency: "unbounded" },
           );
           const { videos } = found;
+          const songs = found.songs.songs;
+          // A song the Songs answer lacks may be on the single named after it (#1955): its page
+          // is read before the answer shows, and a failed read leaves the answer as it is.
+          const release = ytSearchSingleToRead(query, { songs, videos, albums: found.albums });
+          const single =
+            release === null
+              ? undefined
+              : yield* inTurn(query, ytMusic.album(release.browseId), canSend).pipe(
+                  Effect.map((page): readonly NativeYtSong[] =>
+                    ytAlbumSongs(release.browseId, page),
+                  ),
+                  Effect.orElseSucceed(() => undefined),
+                );
           // Shown as soon as they are in, without waiting for the shelf.
           step({
             type: "found",
             query,
-            songs: found.songs.songs,
+            songs,
             artists: found.artists,
             albums: found.albums,
             videos,
+            single,
           });
         }),
         // The shelf is an extra, asked alongside: a failed read shows none and leaves the rest.
@@ -215,8 +231,8 @@ const useYtSearchAnswers = (
         if (Result.isSuccess(result)) {
           const { playlists } = result.success;
           if (found !== null) {
-            const { songs, artists, albums, videos } = found;
-            const answer = { songs, artists, albums, videos, playlists };
+            const { songs, artists, albums, videos, single } = found;
+            const answer = { songs, artists, albums, videos, single, playlists };
             keepYtSearch(loading, kind, answer);
             void logYtSearch(loading, kind, artistsOnly, answer);
           }

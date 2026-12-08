@@ -76,3 +76,53 @@ test("a song that has everything asks nothing, and no service answering is null"
   assert.deepEqual(asked, []);
   assert.equal(await lookups.lookUp(song), null);
 });
+
+test("a music video downloaded as a song takes the album of the track it's the video of", async () => {
+  const { fetch } = answering({
+    "api.deezer.com/search/track": {
+      data: [
+        {
+          id: 1,
+          title: "Jumpsuit",
+          duration: 238,
+          explicit_lyrics: false,
+          artist: { name: "Twenty One Pilots" },
+          album: { id: 10, title: "Jumpsuit", cover_xl: "https://e/single.jpg" },
+        },
+        {
+          id: 2,
+          title: "Jumpsuit",
+          duration: 238,
+          explicit_lyrics: false,
+          artist: { name: "Twenty One Pilots" },
+          album: { id: 20, title: "Trench", cover_xl: "https://e/trench.jpg" },
+        },
+      ],
+    },
+    "api.deezer.com/album/20": {
+      id: 20,
+      genres: { data: [{ name: "Alternative" }] },
+      release_date: "2018-10-05",
+    },
+    "api.deezer.com/album/20/tracks": { data: [{ id: 2, track_position: 1, disk_number: 1 }] },
+  });
+  const video = {
+    title: "Jumpsuit",
+    artist: "Twenty One Pilots",
+    album: "Unknown Album",
+    durationMs: 298_000,
+  };
+  const has = {
+    hasLyrics: true,
+    genre: null,
+    trackNumber: null,
+    year: null,
+    explicit: "unknown" as const,
+    albumless: "video" as const,
+  };
+  const found = await createLookups(fetch).lookUp(video, has);
+  assert.equal(found?.album, "Trench");
+  assert.equal(found?.year, 2018);
+  assert.equal(found?.trackNumber, 1);
+  assert.equal(found?.deezerAnswered, true);
+});

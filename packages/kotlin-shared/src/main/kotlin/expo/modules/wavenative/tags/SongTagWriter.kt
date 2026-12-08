@@ -12,6 +12,7 @@ import org.jaudiotagger.audio.exceptions.InvalidAudioFrameException
 import org.jaudiotagger.audio.mp3.MP3File
 import org.jaudiotagger.tag.FieldKey
 import org.jaudiotagger.tag.Tag
+import org.jaudiotagger.tag.flac.FlacTag
 import org.jaudiotagger.tag.id3.AbstractID3v2Tag
 import org.jaudiotagger.tag.id3.ID3v24Tag
 import org.jaudiotagger.tag.images.ArtworkFactory
@@ -50,6 +51,8 @@ data class TagWriteReport(
   val originalDate: TagDestination = TagDestination.NONE,
   /** The embedded front cover. */
   val cover: TagDestination = TagDestination.NONE,
+  /** The album tag: a music video downloaded as a song's, from Deezer (#1952). */
+  val album: TagDestination = TagDestination.NONE,
 ) {
   fun toMap(): Map<String, String> =
     mapOf(
@@ -60,13 +63,15 @@ data class TagWriteReport(
       "explicit" to explicit.id,
       "originalDate" to originalDate.id,
       "cover" to cover.id,
+      "album" to album.id,
     )
 }
 
 /**
  * Writes a song's lyrics and genre into its file, replacing what is there, and
  * fills in its track number, disc number, year, advisory tag ([Advisory]:
- * 1 explicit, 0 clean), first-release date ([OriginalDate]) and front cover, keeping any the file already has, with jaudiotagger
+ * 1 explicit, 0 clean), first-release date ([OriginalDate]), album and front cover, keeping any the file already has
+ * (but a cover the caller says to replace: a music video's thumbnail, #1952), with jaudiotagger
  * (MP3, FLAC, M4A, Ogg Vorbis and WAV; a fragmented M4A, what YouTube serves,
  * through [FragmentedMp4]). Only those fields change: the audio
  * and every other tag are left as they were. The disc number is written only
@@ -96,10 +101,13 @@ class SongTagWriter {
     advisory: Int? = null,
     originalDate: String? = null,
     cover: ByteArray? = null,
+    album: String? = null,
+    replaceCover: Boolean = false,
   ): TagWriteReport {
     // An image that isn't a JPEG, PNG, WebP or GIF isn't embedded: players couldn't show it.
     val image = cover?.takeIf { CoverDownload.mimeTypeOf(it) != null }
-    if (lyrics == null && genre == null && place.trackNumber == null && place.year == null && advisory == null && originalDate == null && image == null) {
+    val albumTitle = album?.takeIf { it.isNotBlank() }
+    if (lyrics == null && genre == null && place.trackNumber == null && place.year == null && advisory == null && originalDate == null && image == null && albumTitle == null) {
       return TagWriteReport(LyricsDestination.NONE, TagDestination.NONE)
     }
     val audio = TagWriteStep.READ.attempt { if (takesTags(file)) readForWriting(file) else null }
@@ -113,6 +121,7 @@ class SongTagWriter {
         explicit = notWritten(advisory),
         originalDate = notWritten(originalDate),
         cover = notWritten(image),
+        album = notWritten(albumTitle),
       )
     }
     // What the file has, as a scan reads it, is kept.
@@ -121,12 +130,13 @@ class SongTagWriter {
     val year = place.year?.takeUnless { audio.has(FieldKey.YEAR) }
     val newAdvisory = advisory?.takeUnless { audio.hasAdvisory() }
     val newOriginalDate = originalDate?.takeUnless { audio.hasOriginalDate() }
-    val newCover = image?.takeUnless { audio.hasCover() }
-    if (lyrics == null && genre == null && trackNumber == null && year == null && newAdvisory == null && newOriginalDate == null && newCover == null) {
+    val newCover = image?.takeUnless { !replaceCover && audio.hasCover() }
+    val newAlbum = albumTitle?.takeUnless { audio.has(FieldKey.ALBUM) }
+    if (lyrics == null && genre == null && trackNumber == null && year == null && newAdvisory == null && newOriginalDate == null && newCover == null && newAlbum == null) {
       return TagWriteReport(LyricsDestination.NONE, TagDestination.NONE)
     }
     TagWriteStep.WRITE.attempt {
-      writeInto(audio, file, lyrics, genre, trackNumber, discNumber, year, newAdvisory, newOriginalDate, newCover)
+      writeInto(audio, file, lyrics, genre, trackNumber, discNumber, year, newAdvisory, newOriginalDate, newCover, newAlbum)
     }
     return TagWriteReport(
       lyrics = if (lyrics != null) LyricsDestination.TAGS else LyricsDestination.NONE,
@@ -136,6 +146,7 @@ class SongTagWriter {
       explicit = writtenIf(newAdvisory),
       originalDate = writtenIf(newOriginalDate),
       cover = writtenIf(newCover),
+      album = writtenIf(newAlbum),
     )
   }
 
@@ -170,6 +181,7 @@ class SongTagWriter {
     newAdvisory: Int?,
     newOriginalDate: String?,
     newCover: ByteArray?,
+    newAlbum: String?,
   ) {
     val tag = tagToWrite(audio)
     // A WAV file's RIFF INFO chunk, when it has one, gets what it has a field for (no lyrics, no disc).
@@ -190,14 +202,26 @@ class SongTagWriter {
     }
     newAdvisory?.let { Advisory.write(tag, it) }
     newOriginalDate?.let { OriginalDate.write(tag, it) }
+    newAlbum?.let {
+      tag.setField(FieldKey.ALBUM, it)
+      info?.setField(FieldKey.ALBUM, it)
+    }
     newCover?.let {
-      tag.setField(
-        ArtworkFactory.getNew().apply {
-          binaryData = it
-          mimeType = CoverDownload.mimeTypeOf(it)
-          pictureType = FRONT_COVER
-        },
-      )
+      // A cover the caller replaces (a music video's thumbnail) goes first: a file shows its first.
+      tag.deleteArtworkField()
+      // jaudiotagger builds a FLAC picture from an Artwork by reading the image's size, which
+      // its Android build can't do: a FLAC takes its picture block as it is.
+      if (tag is FlacTag) {
+        tag.setField(tag.createArtworkField(it, FRONT_COVER, CoverDownload.mimeTypeOf(it), "", 0, 0, 0, 0))
+      } else {
+        tag.setField(
+          ArtworkFactory.getNew().apply {
+            binaryData = it
+            mimeType = CoverDownload.mimeTypeOf(it)
+            pictureType = FRONT_COVER
+          },
+        )
+      }
     }
     // A YouTube download or a quality replacement's copy is a fragmented M4A (#454).
     FragmentedMp4.writeTag(audio, file)

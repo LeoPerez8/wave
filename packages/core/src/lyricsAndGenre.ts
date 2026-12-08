@@ -10,6 +10,7 @@ import { artistPhotoName, artistPhotoQuery } from "./artistPhoto.ts";
 import type { ExplicitFlag } from "./explicit.ts";
 import { splitCredit } from "./credits.ts";
 import { UNKNOWN_ALBUM } from "./library.ts";
+import { musicVideoAudioTrack } from "./spotifyImport.ts";
 
 /** What a lookup sends about a song: nothing else leaves the phone. */
 export interface SongLookup {
@@ -271,6 +272,11 @@ export interface DeezerMatch {
   readonly explicit: ExplicitFlag;
   /** Its album's cover, when the search gave one: the song's only on its own album. */
   readonly coverUrl?: string;
+  /**
+   * The album's title, for a music video downloaded as a song (`pickDeezerVideoAlbum`): the
+   * album it gives the song, which has none.
+   */
+  readonly album?: string;
 }
 
 /**
@@ -301,6 +307,55 @@ export const pickDeezerTrack = (
     }
   }
   return best?.match ?? null;
+};
+
+/**
+ * The Deezer track a music video downloaded as a song ([video], with no album) is the video of,
+ * or null without a confident match: its recording by the rules a music video's audio track is
+ * found by (Core's `musicVideoAudioTrack`: the video's music video note set aside, the same
+ * edition notes, the video up to 3 seconds shorter or 60 seconds longer than the track, which
+ * may play up to a second longer than Deezer's whole seconds say, credits split as the Library
+ * splits them). Of the matches, an album named otherwise than the song comes before a
+ * single named after it, then Deezer's order. Its album becomes the song's (`onSongsAlbum`), so
+ * its year, its place on it and its cover are the song's too.
+ */
+const DEEZER_SECOND_MS = 999;
+
+export const pickDeezerVideoAlbum = (
+  video: SongLookup,
+  candidates: readonly GenreCandidate[],
+): DeezerMatch | null => {
+  const seen = {
+    title: video.title,
+    artists: splitCredit(video.artist),
+    durationMs: video.durationMs > 0 ? video.durationMs : null,
+    album: null,
+  };
+  const matches = candidates.filter(
+    (candidate) =>
+      musicVideoAudioTrack(seen, [
+        {
+          title: candidate.title,
+          artists: splitCredit(candidate.artist),
+          // Deezer gives whole seconds: the track may play up to a second longer than it says.
+          durationMs: candidate.durationMs > 0 ? candidate.durationMs + DEEZER_SECOND_MS : null,
+          album: candidate.album,
+        },
+      ]) !== null,
+  );
+  const best =
+    matches.find((candidate) => titleName(candidate.album) !== titleName(candidate.title)) ??
+    matches[0];
+  if (best === undefined) return null;
+  const { trackId, albumId, album, explicit, coverUrl } = best;
+  return {
+    trackId,
+    albumId,
+    album,
+    onSongsAlbum: true,
+    explicit,
+    ...(coverUrl === undefined ? {} : { coverUrl }),
+  };
 };
 
 /** A Deezer album, which lists its genres. */
@@ -383,6 +438,8 @@ export interface DeezerTags {
   readonly explicit: ExplicitFlag;
   /** The address of the cover of the song's own album, from the search; absent when there's none. */
   readonly coverUrl?: string;
+  /** The album a music video downloaded as a song goes on (`pickDeezerVideoAlbum`); absent otherwise. */
+  readonly album?: string;
 }
 
 /**
@@ -412,6 +469,7 @@ export const deezerTags = (
     year: album?.year ?? null,
     explicit,
     ...(match.coverUrl === undefined ? {} : { coverUrl: match.coverUrl }),
+    ...(match.album === undefined ? {} : { album: match.album }),
   };
 };
 
@@ -421,6 +479,16 @@ export const deezerTags = (
  */
 export interface FoundTags extends DeezerTags {
   readonly lyrics: FoundLyrics | null;
+  /**
+   * Whether Deezer was asked and answered (whatever it matched): a music video downloaded as a
+   * song it answered without an album is one it doesn't have (`videoAlbumNotFound`).
+   */
+  readonly deezerAnswered?: boolean;
+  /**
+   * Whether [coverUrl] replaces the cover the file has: a music video's thumbnail, never one the
+   * owner chose (`missingTags`).
+   */
+  readonly replaceCover?: boolean;
 }
 
 const NOTHING_FROM_DEEZER: DeezerTags = {
@@ -450,6 +518,8 @@ export interface TagWriteReport {
   readonly explicit: TagDestination;
   /** The cover embedded in the file; absent when there was none to write. */
   readonly cover?: TagDestination;
+  /** The album tag (a music video downloaded as a song's); absent when there was none to write. */
+  readonly album?: TagDestination;
 }
 
 /** How fixing a song went. */
@@ -482,6 +552,7 @@ export const settledTags = (
   return {
     lyrics: lyrics?.ok === true ? lyrics.value : null,
     ...((deezer?.ok === true ? deezer.value : null) ?? NOTHING_FROM_DEEZER),
+    deezerAnswered: deezer?.ok === true,
   };
 };
 
@@ -502,7 +573,8 @@ export const songTagOutcome = (
     found.trackNumber !== null ||
     found.year !== null ||
     found.explicit !== "unknown" ||
-    found.coverUrl !== undefined;
+    found.coverUrl !== undefined ||
+    found.album !== undefined;
   if (!foundAny || written === null) return { kind: "notFound" };
   const wroteAny =
     written.lyrics !== "none" ||
@@ -510,7 +582,8 @@ export const songTagOutcome = (
     written.trackNumber === "tags" ||
     written.year === "tags" ||
     written.explicit === "tags" ||
-    written.cover === "tags";
+    written.cover === "tags" ||
+    written.album === "tags";
   if (wroteAny) return { kind: "updated", written };
   if (written.genre === "notWritten") return { kind: "failed", reason: "format" };
   return { kind: "notFound" };
@@ -583,6 +656,13 @@ export interface IndexedTags extends IndexedLyricsAndGenre, IndexedPlace {
    * Fix Song fills in from Deezer; absent when the caller doesn't know.
    */
   readonly thumbPath?: string | null;
+  /**
+   * Whether it has no album tag (its index files it under "Unknown Album"): `video` for a music
+   * video Wave downloaded as a song (it has a YouTube Music video) whose album Deezer may still
+   * find (`pickDeezerVideoAlbum`), `song` for any other; absent when it has an album or the
+   * caller doesn't know. Without an album, a song gets no year or track number.
+   */
+  readonly albumless?: "song" | "video" | null;
 }
 
 /** Extensions of the formats Wave can't write tags to (`SongTagWriter.takesTags`). */
@@ -613,10 +693,17 @@ const lacksCover = (song: IndexedTags): boolean =>
 export const canFixSong = (song: IndexedTags): boolean =>
   !song.hasLyrics ||
   lacksGenre(song) ||
-  lacks(song.trackNumber) ||
-  lacks(song.year) ||
+  lacksPlace(song) ||
   lacksFlag(song) ||
-  lacksCover(song);
+  lacksCover(song) ||
+  song.albumless === "video";
+
+/**
+ * Whether [song] lacks a track number or a year it can be given: a song without an album gets
+ * neither (Deezer's are the song's own album's), unless Deezer may still find its album.
+ */
+const lacksPlace = (song: IndexedTags): boolean =>
+  song.albumless !== "song" && (lacks(song.trackNumber) || lacks(song.year));
 
 /**
  * Which of [songs] Fix Song works on: those it can do something for
@@ -654,12 +741,7 @@ export const fixLookups = (
   song: IndexedTags,
 ): { readonly lyrics: boolean; readonly deezer: boolean } => ({
   lyrics: !song.hasLyrics,
-  deezer:
-    lacksGenre(song) ||
-    lacks(song.trackNumber) ||
-    lacks(song.year) ||
-    lacksFlag(song) ||
-    lacksCover(song),
+  deezer: lacksGenre(song) || lacksPlace(song) || lacksFlag(song) || lacksCover(song),
 });
 
 /**
@@ -683,15 +765,30 @@ export const deezerFollowUps = (
  * replaced, so a file tagged by hand keeps its values even when a lookup
  * matched the wrong release. Nothing left means there's nothing to write.
  */
-export const missingTags = (found: FoundTags, song: IndexedTags): FoundTags => ({
-  lyrics: song.hasLyrics ? null : found.lyrics,
-  genre: lacksGenre(song) ? found.genre : null,
-  trackNumber: lacks(song.trackNumber) ? found.trackNumber : null,
-  discNumber: lacks(song.trackNumber) ? found.discNumber : null,
-  year: lacks(song.year) ? found.year : null,
-  explicit: lacksFlag(song) ? found.explicit : "unknown",
-  ...(lacksCover(song) && found.coverUrl !== undefined ? { coverUrl: found.coverUrl } : {}),
-});
+export const missingTags = (found: FoundTags, song: IndexedTags): FoundTags => {
+  const video = song.albumless === "video" && found.album !== undefined;
+  // A music video's thumbnail is the video's, never a cover the owner chose: its album's replaces it.
+  const cover = (lacksCover(song) || video) && found.coverUrl !== undefined;
+  return {
+    lyrics: song.hasLyrics ? null : found.lyrics,
+    genre: lacksGenre(song) ? found.genre : null,
+    trackNumber: lacks(song.trackNumber) ? found.trackNumber : null,
+    discNumber: lacks(song.trackNumber) ? found.discNumber : null,
+    year: lacks(song.year) ? found.year : null,
+    explicit: lacksFlag(song) ? found.explicit : "unknown",
+    ...(cover ? { coverUrl: found.coverUrl } : {}),
+    ...(video ? { album: found.album } : {}),
+    ...(cover && video && !lacksCover(song) ? { replaceCover: true } : {}),
+  };
+};
+
+/**
+ * Whether Deezer answered [found] for a music video downloaded as a song ([song]) without its
+ * album: it doesn't have it, so Fix Song asks no more (the index keeps it). A lookup that failed
+ * (offline, Deezer down) isn't an answer.
+ */
+export const videoAlbumNotFound = (song: IndexedTags, found: FoundTags): boolean =>
+  song.albumless === "video" && found.deezerAnswered === true && found.album === undefined;
 
 /** How a run over many songs ended early, and how many songs it didn't get to. */
 export interface TagLookupStop {
@@ -709,7 +806,27 @@ const tagsWent = (copy: FixSongsText, written: TagWriteReport, where: TagDestina
   ...(written.year === where ? [copy.tags.year] : []),
   ...(written.explicit === where ? [copy.tags.explicit] : []),
   ...(written.cover === where ? [copy.tags.cover] : []),
+  ...(written.album === where ? [copy.tags.album] : []),
 ];
+
+/**
+ * The app log's line after the quiet Fix Song run on the music videos downloaded as songs that
+ * the duplicate check left (#1952): how many it asked about and how each went, and why it
+ * stopped early.
+ */
+// not UI text: the app log's line
+export const videoAlbumsLine = (
+  outcomes: readonly SongTagOutcome[],
+  end: "done" | "unreachable",
+): string => {
+  const count = (kind: SongTagOutcome["kind"]) =>
+    outcomes.filter((outcome) => outcome.kind === kind).length;
+  return (
+    `Music videos without an album, looked up on Deezer: ${outcomes.length} asked, ` +
+    `${count("updated")} fixed, ${count("notFound")} not found, ${count("failed")} failed` +
+    (end === "unreachable" ? "; stopped, Deezer couldn't be reached" : "")
+  );
+};
 
 /** What one song got, as a sentence about it. */
 const describeUpdate = (copy: FixSongsText, title: string, written: TagWriteReport) => {

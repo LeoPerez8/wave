@@ -90,6 +90,17 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** A square of a playlist image's original as JS passes it (Core's `FramingSquare`), in px. */
+/**
+ * What Fix Song found of a song's release for `writeLyricsAndGenre`: its album's cover (an image
+ * address, fetched natively), its album (a music video downloaded as a song gets one, #1952), and
+ * whether the cover replaces the one the file has (that video's thumbnail).
+ */
+class FoundReleaseRecord : Record {
+  @Field val coverUrl: String? = null
+  @Field val album: String? = null
+  @Field val replaceCover: Boolean = false
+}
+
 class FramingSquareRecord : Record {
   @Field val left: Int = 0
   @Field val top: Int = 0
@@ -529,10 +540,10 @@ class WaveNativeModule : Module() {
     /**
      * Writes found lyrics (LRC or plain text) and genre into a song's file,
      * replacing what is there, and fills in its track number (with the disc),
-     * year, advisory tag (1 explicit, 0 clean) and front cover (the image at
-     * [coverUrl], fetched here; one that can't be fetched counts as not found),
-     * keeping any the file has; null leaves that field alone (see [SongTagWriter]). Resolves
-     * `{ lyrics, genre, trackNumber, year, explicit, cover }`, where
+     * year, advisory tag (1 explicit, 0 clean), album and front cover ([release]: the image at its
+     * `coverUrl`, fetched here; one that can't be fetched counts as not found), keeping any the
+     * file has but a cover [release] says to replace; null leaves that field alone (see
+     * [SongTagWriter]). Resolves `{ lyrics, genre, trackNumber, year, explicit, cover, album }`, where
      * each went (`tags`, `sidecar`, `notWritten` or `none`), and, when the tags
      * changed, the file read again as a scan reads it (`track`, `artwork`) so
      * the index can be updated. A failure resolves `{ failed }` instead
@@ -549,7 +560,7 @@ class WaveNativeModule : Module() {
         discNumber: Int?,
         year: Int?,
         advisory: Int?,
-        coverUrl: String?,
+        release: FoundReleaseRecord?,
       ->
       val file = File(path)
       // The file as the write finds it: a failed write may cut it short or rename it.
@@ -557,7 +568,7 @@ class WaveNativeModule : Module() {
       try {
         ThreadPriority.during {
           // A cover that can't be fetched is one not found: the rest is still written.
-          val cover = coverUrl?.let { url ->
+          val cover = release?.coverUrl?.let { url ->
             runCatching { CoverDownload.fetch(url, timeoutMs = 10_000) }
               .onFailure { WaveLog.w("WaveLookup", "Couldn't fetch a cover for Fix Song", it) }
               .getOrNull()
@@ -570,10 +581,12 @@ class WaveNativeModule : Module() {
               AlbumPlace(trackNumber, discNumber, year),
               advisory?.takeIf { it == 0 || it == 1 },
               cover = cover,
+              album = release?.album,
+              replaceCover = release?.replaceCover == true,
             )
           val tagsChanged =
             report.lyrics == LyricsDestination.TAGS ||
-              listOf(report.genre, report.trackNumber, report.year, report.explicit, report.cover).any { it == TagDestination.TAGS }
+              listOf(report.genre, report.trackNumber, report.year, report.explicit, report.cover, report.album).any { it == TagDestination.TAGS }
           // A sidecar alone leaves the tags as they were, but the index learns the song has lyrics.
           val reindex = tagsChanged || report.lyrics == LyricsDestination.SIDECAR
           // The tags are on disk: a file that can't be read again is a re-index failure, not a

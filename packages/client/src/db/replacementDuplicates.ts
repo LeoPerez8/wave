@@ -4,7 +4,7 @@
  * `replacementDuplicates` pairs, and putting a pair back to one song. Kept
  * free of Expo for the store tests.
  */
-import type { DuplicateCheckFile, DuplicateMerge } from "@wave/core";
+import { UNKNOWN_ALBUM, type DuplicateCheckFile, type DuplicateMerge } from "@wave/core";
 import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 
 import { readCredits, type CreditSplits } from "./credits.ts";
@@ -38,9 +38,10 @@ const readIds = (ids: string | null): number[] =>
   ids === null ? [] : sortedIds(ids.split(",").map(Number));
 
 /**
- * The Library's files, with their recordings, whether Wave downloaded them
- * and their Track's star, plays and playlists: what the check pairs (Core
- * pairs only MP3 and M4A files as a replacement's, the only kinds it makes).
+ * The Library's files, with their recordings, whether Wave downloaded them, their album (null
+ * for a file without an album tag, which the index files under "Unknown Album") and their
+ * Track's star, plays and playlists: what the check pairs (Core pairs only MP3 and M4A files as
+ * a replacement's, the only kinds it makes).
  */
 export const selectDuplicateCheckFiles = (db: LibraryDatabase): DuplicateCheckFile[] => {
   const t = schema.tracks;
@@ -54,15 +55,17 @@ export const selectDuplicateCheckFiles = (db: LibraryDatabase): DuplicateCheckFi
       artists: t.artistCredits,
       durationMs: t.durationMs,
       videoId: t.videoId,
+      album: schema.albums.title,
       favorite: starred,
       plays: playCount,
       playlists: playlistIds,
     })
     .from(t)
+    .innerJoin(schema.albums, eq(schema.albums.id, t.albumId))
     .where(isNotNull(t.path))
     .orderBy(t.id)
     .all()
-    .flatMap(({ path, artist, artists, favorite, playlists, videoId, ...song }) =>
+    .flatMap(({ path, artist, artists, favorite, playlists, videoId, album, ...song }) =>
       path === null
         ? []
         : [
@@ -73,6 +76,7 @@ export const selectDuplicateCheckFiles = (db: LibraryDatabase): DuplicateCheckFi
               favorite: Boolean(favorite),
               playlists: readIds(playlists),
               downloaded: videoId !== null,
+              album: album === UNKNOWN_ALBUM ? null : album,
             },
           ],
     );

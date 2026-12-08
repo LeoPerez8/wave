@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
+  albumVersionDuplicates,
   duplicateCheckDue,
   duplicateCheckOpened,
   downloadDuplicates,
@@ -142,6 +143,91 @@ describe("songs downloaded again though the Library had them", () => {
   test("a replacement pair is only ever an MP3 and an M4A", () => {
     const flac = "/Music/Arctic Monkeys/AM/Arctic Monkeys - 505.flac";
     assert.deepEqual(replacementDuplicates([file(1, flac), file(2, M4A)]), []);
+  });
+});
+
+describe("music videos the Library has on an album", () => {
+  // A tester's Library: Trench's "Jumpsuit" (3:58, their own file) and a download of its official
+  // music video (4:58, the video's intro included), downloaded later with no album.
+  const ALBUM = "/Music/twenty one pilots/Trench/01 Jumpsuit.m4a";
+  const VIDEO = "/Music/Wave/twenty one pilots - Jumpsuit.m4a";
+  const onAlbum = (id: number, patch: Partial<DuplicateCheckFile> = {}) =>
+    file(id, ALBUM, {
+      recordingKey: "trench|twenty one pilots|jumpsuit|1.1",
+      title: "Jumpsuit",
+      artists: ["twenty one pilots"],
+      album: "Trench",
+      durationMs: 238_655,
+      ...patch,
+    });
+  const video = (id: number, patch: Partial<DuplicateCheckFile> = {}) =>
+    file(id, VIDEO, {
+      recordingKey: "|twenty one pilots|jumpsuit",
+      title: "Jumpsuit",
+      artists: ["twenty one pilots"],
+      album: null,
+      durationMs: 298_609,
+      downloaded: true,
+      ...patch,
+    });
+
+  test("a downloaded video without an album is paired with its song's album Track", () => {
+    const album = onAlbum(1);
+    const clip = video(2, loved);
+    assert.deepEqual(albumVersionDuplicates([album, clip]), [{ old: clip, new: album }]);
+    assert.deepEqual(downloadDuplicates([album, clip]), []);
+  });
+
+  test("whichever came first, and with the video's notes set aside", () => {
+    const clip = video(1, { title: "Jumpsuit (Official Video)" });
+    const album = onAlbum(2, { downloaded: true });
+    assert.deepEqual(albumVersionDuplicates([clip, album]), [{ old: clip, new: album }]);
+  });
+
+  test("the album Track keeps its own file and takes the video's history", () => {
+    const pair = { old: video(2, loved), new: onAlbum(1) };
+    const fix = replacementDuplicateFix(pair, { old: 298_609, new: 238_655 }, "albumVersion");
+    assert.equal(fix.kind, "fix");
+    if (fix.kind !== "fix") return;
+    assert.equal(fix.keep.id, 1);
+    assert.equal(fix.path, ALBUM);
+    assert.equal(fix.deleted, VIDEO);
+    assert.deepEqual(fix.merge, { star: true, movePlays: true, repoint: [10], remove: [] });
+  });
+
+  test("an album file that isn't complete audio leaves the pair: the video is another take", () => {
+    const pair = { old: video(2), new: onAlbum(1) };
+    assert.deepEqual(replacementDuplicateFix(pair, { old: 298_609, new: 60_000 }, "albumVersion"), {
+      kind: "leave",
+      reason: "incomplete",
+      incomplete: [ALBUM],
+    });
+  });
+
+  test("a live take, another song, a longer edit, or two album Tracks are left alone", () => {
+    const live = onAlbum(1, { title: "Jumpsuit (Live)" });
+    assert.deepEqual(albumVersionDuplicates([live, video(2)]), []);
+    assert.deepEqual(albumVersionDuplicates([onAlbum(1, { title: "Levitate" }), video(2)]), []);
+    assert.deepEqual(albumVersionDuplicates([onAlbum(1), video(2, { durationMs: 320_000 })]), []);
+    const deluxe = {
+      ...onAlbum(3),
+      path: "/Music/Trench (Deluxe)/01 Jumpsuit.m4a",
+      album: "Trench (Deluxe)",
+    };
+    assert.deepEqual(albumVersionDuplicates([onAlbum(1), video(2), deluxe]), []);
+  });
+
+  test("only a download without an album is a video; Tracks other pairs took stay theirs", () => {
+    assert.deepEqual(albumVersionDuplicates([onAlbum(1), video(2, { downloaded: false })]), []);
+    assert.deepEqual(albumVersionDuplicates([onAlbum(1), video(2, { album: "Jumpsuit" })]), []);
+    const taken = [{ old: video(2), new: file(5, "/Music/Jumpsuit.flac") }];
+    assert.deepEqual(albumVersionDuplicates([onAlbum(1), video(2)], taken), []);
+  });
+
+  test("they get their own heading in the log", () => {
+    assert.deepEqual(replacementDuplicateLines("filesAdded", [], "albumVersion"), [
+      "Music videos the Library has on an album, checked after new files: 0 pairs found, 0 fixed, 0 left alone",
+    ]);
   });
 });
 
@@ -345,6 +431,19 @@ describe("when the check runs", () => {
     const failed = launch(null, [scanDone, idle, { kind: "ran", ok: false }, idle, scanDone]);
     assert.deepEqual(failed.runs, ["update"]);
     assert.equal(duplicateCheckDue(failed.kept), "update");
+  });
+
+  test("new files (a download, a scan) make it due at the next launch, not this one", () => {
+    const done = storedDuplicateCheck(null);
+    const landed = { kind: "filesAdded" } as const;
+    const now = launch(done, [scanDone, idle, landed, idle]);
+    assert.deepEqual(now.runs, []);
+    assert.equal(duplicateCheckDue(now.kept), "filesAdded");
+    const next = launch(now.kept, [scanDone, idle, ran]);
+    assert.deepEqual(next.runs, ["filesAdded"]);
+    assert.equal(duplicateCheckDue(next.kept), null);
+    // A check due for another reason keeps it, and runs as before.
+    assert.deepEqual(launch(null, [landed, scanDone, idle]).runs, ["update"]);
   });
 
   test("a launch finding replacements still on their way finds a run interrupted", () => {
