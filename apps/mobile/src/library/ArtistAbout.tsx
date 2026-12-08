@@ -4,7 +4,7 @@ import { View } from "react-native";
 
 import { Text } from "@/components/Text";
 
-import { SectionHead } from "@/catalog/CatalogLine";
+import { TitleHead } from "@/catalog/CatalogLine";
 import { CELL } from "@/catalog/grid";
 import { TextButton } from "@/components/TextButton";
 import { useLocalisation } from "@/localisation/localisation";
@@ -38,7 +38,7 @@ function AboutCard({ about }: { about: ArtistPageAbout }) {
   ].filter((count) => count !== null);
   return (
     <View>
-      <SectionHead label={strings.library.about} />
+      <TitleHead label={strings.library.about} />
       <View style={{ marginBottom: CELL * 2 }}>
         <View>
           <Text variant="body" numberOfLines={expanded ? undefined : FOLDED_LINES}>

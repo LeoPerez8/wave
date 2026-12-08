@@ -38,7 +38,21 @@ export const SECTION_HEAD = CELL * 8.5;
 export function SectionHead({ label }: { label: string }) {
   return (
     <View className="justify-end" style={{ height: SECTION_HEAD, paddingBottom: CELL * 1.5 }}>
-      <CatalogLine>{label}</CatalogLine>
+      <CatalogLine header>{label}</CatalogLine>
+    </View>
+  );
+}
+
+/** A browsed section's 40dp lead-in, Title 3 line and 12dp gap to its group (#1941). */
+export const TITLE_HEAD = CELL * 5 + 26 + CELL * 1.5;
+
+/** A section head on a page whose sections are the content (an artist's): a title. */
+export function TitleHead({ label }: { label: string }) {
+  return (
+    <View className="justify-end" style={{ height: TITLE_HEAD, paddingBottom: CELL * 1.5 }}>
+      <Text variant="title3" weight={500} numberOfLines={1} accessibilityRole="header">
+        {label}
+      </Text>
     </View>
   );
 }

@@ -23,7 +23,7 @@ import { useWindowDimensions, View } from "react-native";
 import { Text } from "@/components/Text";
 
 import { ArtistMonogram } from "@/catalog/ArtistImage";
-import { CatalogLine, SECTION_HEAD, SectionHead } from "@/catalog/CatalogLine";
+import { CatalogLine, TITLE_HEAD, TitleHead } from "@/catalog/CatalogLine";
 import { COVER_ROW_TILE, CoverRow } from "@/catalog/CoverRow";
 import { CELL, grid } from "@/catalog/grid";
 import { PlayShuffle, ListAction } from "@/catalog/PlayShuffle";
@@ -462,7 +462,7 @@ function YtArtistList({
 
   const renderSlot = useCallback(
     ({ item }: { item: Item }) => {
-      if (item.type === "section") return <SectionHead label={item.label} />;
+      if (item.type === "section") return <TitleHead label={item.label} />;
       // Keyed by shelf, so a recycled row doesn't keep another shelf's scroll position.
       if (item.type === "shelf")
         return (
@@ -494,7 +494,7 @@ function YtArtistList({
   );
   const slotSize = useCallback(
     (item: Item): number | undefined =>
-      artistSlotSize(item.type, SECTION_HEAD, similarRow, SEE_MORE_ROW, shelfRow),
+      artistSlotSize(item.type, TITLE_HEAD, similarRow, SEE_MORE_ROW, shelfRow),
     [similarRow, shelfRow],
   );
 

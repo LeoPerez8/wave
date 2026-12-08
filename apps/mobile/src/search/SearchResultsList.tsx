@@ -229,7 +229,7 @@ export function SearchResultsList({
               className="justify-end"
               style={{ height: HEIGHT.heading, paddingBottom: CELL * 1.5 }}
             >
-              <CatalogLine>{item.label}</CatalogLine>
+              <CatalogLine header>{item.label}</CatalogLine>
             </View>
           );
         case "lyric":
