@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
+  acceptInviteCall,
   accountCall,
+  cancelInviteCall,
   collaborationAnswer,
+  declineInviteCall,
   createInviteCall,
   endCollaborationCall,
   isCollaborationRequest,
@@ -15,7 +18,11 @@ import {
   playlistPushCall,
   readCollaborationMember,
   readInviteCall,
+  receivedInvitesCall,
   removeMemberCall,
+  searchAccountsCall,
+  sendInviteCall,
+  sentInvitesCall,
   turnOffInviteCall,
   type CollaborationCall,
 } from "./index.ts";
@@ -47,11 +54,13 @@ const every: readonly CollaborationCall<unknown>[] = [
   membersCall(LIST),
   removeMemberCall(LIST, ANA),
   leaveCollaborationCall(LIST),
-  createInviteCall(LIST),
-  readInviteCall(LIST),
-  turnOffInviteCall(LIST),
-  lookUpInviteCall(TOKEN),
-  joinInviteCall(TOKEN),
+  searchAccountsCall("Bea Lima"),
+  sendInviteCall(LIST, ANA),
+  cancelInviteCall(LIST, ANA),
+  sentInvitesCall(LIST),
+  receivedInvitesCall(),
+  acceptInviteCall(LIST),
+  declineInviteCall(LIST),
   playlistPushCall(LIST, "{}"),
   playlistPullCall(LIST, null),
   playlistPullCall(LIST, "17"),
@@ -76,11 +85,21 @@ describe("collaboration requests", () => {
           body: null,
         },
         { method: "DELETE", path: `/v1/collaboration/membership?playlist=${LIST}`, body: null },
-        { method: "POST", path: "/v1/collaboration/invite", body: `{"playlistId":"${LIST}"}` },
-        { method: "GET", path: `/v1/collaboration/invite?playlist=${LIST}`, body: null },
-        { method: "DELETE", path: `/v1/collaboration/invite?playlist=${LIST}`, body: null },
-        { method: "POST", path: "/v1/invite", body: `{"token":"${TOKEN}"}` },
-        { method: "POST", path: "/v1/invite/join", body: `{"token":"${TOKEN}"}` },
+        { method: "GET", path: "/v1/accounts/search?q=Bea%20Lima", body: null },
+        {
+          method: "POST",
+          path: "/v1/collaboration/invites",
+          body: `{"playlistId":"${LIST}","accountId":"${ANA}"}`,
+        },
+        {
+          method: "DELETE",
+          path: `/v1/collaboration/invites?playlist=${LIST}&account=${ANA}`,
+          body: null,
+        },
+        { method: "GET", path: `/v1/collaboration/invites?playlist=${LIST}`, body: null },
+        { method: "GET", path: "/v1/invites", body: null },
+        { method: "POST", path: "/v1/invites/accept", body: `{"playlistId":"${LIST}"}` },
+        { method: "POST", path: "/v1/invites/decline", body: `{"playlistId":"${LIST}"}` },
         { method: "POST", path: `/v1/collaboration/push?playlist=${LIST}`, body: "{}" },
         { method: "GET", path: `/v1/collaboration/pull?playlist=${LIST}`, body: null },
         { method: "GET", path: `/v1/collaboration/pull?playlist=${LIST}&since=17`, body: null },
@@ -98,6 +117,14 @@ describe("collaboration requests", () => {
         { method: "PUT", path: "/v1/account/name", body: `{"photoUrl":"${PHOTO}"}` },
       ],
     );
+  });
+
+  test("a search query of any text reaches the check as one encoded parameter", () => {
+    for (const text of ["Ana", "joão & co/../x", "名前", "a?b=c#d", "", "é".repeat(200)]) {
+      const { request } = searchAccountsCall(text);
+      assert.ok(isCollaborationRequest(request.method, request.path), request.path);
+      assert.equal(new URL(request.path, "https://sync.example").searchParams.get("q"), text);
+    }
   });
 
   test("an invite token goes in the body, never in a path", () => {
@@ -135,6 +162,23 @@ describe("collaboration requests", () => {
       ["POST", "/v1/collaboration/push?playlist=a#x"],
       ["GET", "/invite"],
       ["POST", "/v1/push"],
+      ["POST", "/v1/collaboration/invite"],
+      ["GET", `/v1/collaboration/invite?playlist=${LIST}`],
+      ["DELETE", `/v1/collaboration/invite?playlist=${LIST}`],
+      ["POST", "/v1/invite"],
+      ["POST", "/v1/invite/join"],
+      ["GET", "/v1/accounts/search"],
+      ["GET", "/v1/accounts/search?q=a&x=1"],
+      ["GET", "/v1/accounts/search?q=a/b"],
+      ["GET", `/v1/accounts/search?q=${"a".repeat(1801)}`],
+      ["POST", "/v1/accounts/search?q=a"],
+      ["DELETE", `/v1/collaboration/invites?playlist=${LIST}`],
+      ["GET", `/v1/collaboration/invites?playlist=${LIST}&account=${ANA}`],
+      ["POST", `/v1/collaboration/invites?playlist=${LIST}`],
+      ["GET", "/v1/invites?playlist=a"],
+      ["DELETE", "/v1/invites"],
+      ["GET", "/v1/invites/accept"],
+      ["POST", "/v1/invites/accept?playlist=a"],
     ] as const)
       assert.equal(isCollaborationRequest(method, path), false, `${method} ${path}`);
   });
@@ -187,6 +231,22 @@ describe("collaboration requests", () => {
         value: { corrected: [{ table: "playlistEntries", id: "e1", changedAt: 5 }] },
       },
     );
+    assert.deepEqual(collaborationAnswer(sendInviteCall(LIST, ANA), 204, ""), {
+      type: "done",
+      value: null,
+    });
+    assert.deepEqual(collaborationAnswer(cancelInviteCall(LIST, ANA), 204, ""), {
+      type: "done",
+      value: null,
+    });
+    assert.deepEqual(collaborationAnswer(declineInviteCall(LIST), 204, ""), {
+      type: "done",
+      value: null,
+    });
+    assert.deepEqual(
+      collaborationAnswer(acceptInviteCall(LIST), 200, JSON.stringify(collaboration)),
+      { type: "done", value: collaboration },
+    );
     const pulled = collaborationAnswer(
       playlistPullCall(LIST, null),
       200,
@@ -237,6 +297,10 @@ describe("collaboration requests", () => {
       [readInviteCall(LIST), "{}"],
       [lookUpInviteCall(TOKEN), '{"playlistId":"x"}'],
       [playlistPullCall(LIST, null), "{}"],
+      [searchAccountsCall("a"), "{}"],
+      [sentInvitesCall(LIST), '{"invites":7}'],
+      [receivedInvitesCall(), "[]"],
+      [acceptInviteCall(LIST), "{}"],
     ];
     for (const [call, body] of cases)
       assert.deepEqual(collaborationAnswer(call, 200, body), { type: "failed", status: 200 });
@@ -258,6 +322,25 @@ describe("collaboration requests", () => {
       [lookUpInviteCall(TOKEN), 404, '{"error":"not_found"}', { refusal: "linkNotValid" }],
       [joinInviteCall(TOKEN), 404, '{"error":"not_found"}', { refusal: "linkNotValid" }],
       [joinInviteCall(TOKEN), 410, '{"error":"invite_ended"}', { refusal: "linkNotValid" }],
+      [sendInviteCall(LIST, ANA), 403, '{"error":"not_member"}', { refusal: "notMember" }],
+      [sendInviteCall(LIST, ANA), 404, '{"error":"not_found"}', { refusal: "notFound" }],
+      [sendInviteCall(LIST, ANA), 409, '{"error":"already_member"}', { refusal: "alreadyMember" }],
+      [
+        sendInviteCall(LIST, ANA),
+        409,
+        '{"error":"already_invited"}',
+        { refusal: "alreadyInvited" },
+      ],
+      [cancelInviteCall(LIST, ANA), 403, '{"error":"not_inviter"}', { refusal: "notInviter" }],
+      [cancelInviteCall(LIST, ANA), 404, '{"error":"no_invite"}', { refusal: "noInvite" }],
+      [acceptInviteCall(LIST), 404, '{"error":"no_invite"}', { refusal: "noInvite" }],
+      [declineInviteCall(LIST), 404, '{"error":"no_invite"}', { refusal: "noInvite" }],
+      [
+        acceptInviteCall(LIST),
+        403,
+        '{"error":"limit","limit":"maxAccounts"}',
+        { refusal: "full", limit: "maxAccounts" },
+      ],
       [
         playlistPushCall(LIST, "{}"),
         413,
@@ -309,5 +392,103 @@ describe("readCollaborationMember", () => {
   test("gives null for what isn't a member", () => {
     assert.equal(readCollaborationMember("ana"), null);
     assert.equal(readCollaborationMember({ ...collaboration.members[0], accountId: 7 }), null);
+  });
+});
+
+describe("invites", () => {
+  const bea = { accountId: "bea", name: "Bea Lima", photoUrl: PHOTO };
+  const entry = {
+    id: "e1",
+    changedAt: 5,
+    phoneId: "phone",
+    deleted: false,
+    playlistId: LIST,
+    orderKey: "a0",
+    songId: null,
+    ytSong: '{"videoId":"abc"}',
+    addedAt: 4,
+    removedAt: null,
+    restoredAt: null,
+    title: null,
+    credit: null,
+    album: null,
+    durationMs: null,
+    videoId: null,
+    addedBy: ANA,
+  };
+
+  test("a search answers the accounts found, never an email, and leaves out what isn't one", () => {
+    assert.deepEqual(
+      collaborationAnswer(
+        searchAccountsCall("bea"),
+        200,
+        JSON.stringify({
+          accounts: [
+            { ...bea, email: "bea@example.com" },
+            { accountId: "cy", name: null, photoUrl: "https://example.com/cy.jpg" },
+            { accountId: 7, name: "?" },
+            "nobody",
+          ],
+        }),
+      ),
+      {
+        type: "done",
+        value: [bea, { accountId: "cy", name: null, photoUrl: null }],
+      },
+    );
+  });
+
+  test("a playlist's sent invites name who was invited, by whom and when", () => {
+    assert.deepEqual(
+      collaborationAnswer(
+        sentInvitesCall(LIST),
+        200,
+        JSON.stringify({
+          invites: [
+            { ...bea, invitedBy: ANA, createdAt: 3 },
+            { ...bea, invitedBy: 1 },
+          ],
+        }),
+      ),
+      { type: "done", value: [{ ...bea, invitedBy: ANA, createdAt: 3 }] },
+    );
+  });
+
+  test("a received invite carries its playlist's preview: members and entries", () => {
+    const invite = {
+      playlistId: LIST,
+      playlistName: "Road trip",
+      songCount: 1,
+      from: { accountId: ANA, name: "Ana Souza", photoUrl: PHOTO },
+      createdAt: 9,
+      members: [{ ...collaboration.members[0], self: false }],
+      entries: [entry],
+    };
+    assert.deepEqual(
+      collaborationAnswer(
+        receivedInvitesCall(),
+        200,
+        JSON.stringify({
+          invites: [
+            { ...invite, entries: [entry, { id: "bad" }], members: [...invite.members, "x"] },
+            { ...invite, playlistName: null, from: null },
+          ],
+        }),
+      ),
+      { type: "done", value: [invite] },
+    );
+  });
+
+  test("an invite refusal with another status is a failure", () => {
+    for (const [status, error] of [
+      [403, "already_member"],
+      [404, "already_invited"],
+      [404, "not_inviter"],
+      [403, "no_invite"],
+    ] as const)
+      assert.deepEqual(
+        collaborationAnswer(sendInviteCall(LIST, ANA), status, `{"error":"${error}"}`),
+        { type: "failed", status },
+      );
   });
 });

@@ -163,11 +163,14 @@ class WaveAccountClientTest {
         "GET" to "/v1/collaboration/members?playlist=$list",
         "DELETE" to "/v1/collaboration/members?playlist=$list&account=0b6e1a2b-3c4d-4e5f-8a9b-0c1d2e3f4a5b",
         "DELETE" to "/v1/collaboration/membership?playlist=$list",
-        "POST" to "/v1/collaboration/invite",
-        "GET" to "/v1/collaboration/invite?playlist=$list",
-        "DELETE" to "/v1/collaboration/invite?playlist=$list",
-        "POST" to "/v1/invite",
-        "POST" to "/v1/invite/join",
+        "GET" to "/v1/accounts/search?q=Jo%C3%A3o%20Lima",
+        "GET" to "/v1/accounts/search?q=",
+        "POST" to "/v1/collaboration/invites",
+        "DELETE" to "/v1/collaboration/invites?playlist=$list&account=0b6e1a2b-3c4d-4e5f-8a9b-0c1d2e3f4a5b",
+        "GET" to "/v1/collaboration/invites?playlist=$list",
+        "GET" to "/v1/invites",
+        "POST" to "/v1/invites/accept",
+        "POST" to "/v1/invites/decline",
         "POST" to "/v1/collaboration/push?playlist=$list",
         "GET" to "/v1/collaboration/pull?playlist=$list",
         "GET" to "/v1/collaboration/pull?playlist=$list&since=17",
@@ -192,6 +195,18 @@ class WaveAccountClientTest {
         "DELETE" to "/v1/collaboration/members?playlist=a",
         "POST" to "/v1/invite?token=abc",
         "GET" to "/v1/invite",
+        "POST" to "/v1/invite",
+        "POST" to "/v1/invite/join",
+        "POST" to "/v1/collaboration/invite",
+        "GET" to "/v1/collaboration/invite?playlist=a",
+        "DELETE" to "/v1/collaboration/invite?playlist=a",
+        "GET" to "/v1/accounts/search",
+        "GET" to "/v1/accounts/search?q=a&x=1",
+        "GET" to "/v1/accounts/search?q=a/b",
+        "GET" to "/v1/accounts/search?q=${"a".repeat(1801)}",
+        "DELETE" to "/v1/collaboration/invites?playlist=a",
+        "GET" to "/v1/invites?playlist=a",
+        "POST" to "/v1/invites/accept?playlist=a",
         "GET" to "/v1/collaboration/pull?since=1&playlist=a",
         "POST" to "/v1/collaboration/push",
         "POST" to "/v1/collaboration/push?playlist=a#x",
@@ -202,9 +217,9 @@ class WaveAccountClientTest {
   }
 
   @Test fun `a refusal of a collaborative playlist's request comes back as the service answered`() {
-    FakeWaveService { Reply(410, """{"error":"invite_ended"}""") }.use { service ->
-      val response = signedIn(service).request("POST", "/v1/invite/join", """{"token":"t"}""")
-      assertEquals(WaveResponse(410, """{"error":"invite_ended"}"""), response)
+    FakeWaveService { Reply(404, """{"error":"no_invite"}""") }.use { service ->
+      val response = signedIn(service).request("POST", "/v1/invites/accept", """{"playlistId":"p"}""")
+      assertEquals(WaveResponse(404, """{"error":"no_invite"}"""), response)
       assertTrue(client().session() is WaveSessionState.SignedIn)
     }
   }

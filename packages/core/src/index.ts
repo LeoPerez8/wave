@@ -479,7 +479,7 @@ export type {
 } from "./playEvents.ts";
 export { favoriteStar, starWriteSettled, starWriteStarted } from "./favorites.ts";
 export type { FavoriteStar } from "./favorites.ts";
-export { compareStrings } from "./library.ts";
+export { compareStrings, foldAccentsAndCase } from "./library.ts";
 export {
   STATS_PERIODS,
   STATS_SEE_ALL,
@@ -1410,9 +1410,12 @@ export {
   memberPlaylistFields,
 } from "./collaborativeRows.ts";
 export {
+  acceptInviteCall,
   accountCall,
+  cancelInviteCall,
   collaborationAnswer,
   createInviteCall,
+  declineInviteCall,
   endCollaborationCall,
   isCollaborationRequest,
   joinInviteCall,
@@ -1425,7 +1428,11 @@ export {
   readCollaboration,
   readCollaborationMember,
   readInviteCall,
+  receivedInvitesCall,
   removeMemberCall,
+  searchAccountsCall,
+  sendInviteCall,
+  sentInvitesCall,
   turnOffInviteCall,
 } from "./collaborationRequests.ts";
 export {
@@ -1466,6 +1473,8 @@ export type {
   CollaborationResult,
   CreatedInvite,
   InviteDetails,
+  PlaylistInvite,
+  SentInvite,
 } from "./collaborationRequests.ts";
 export {
   inviteHost,
