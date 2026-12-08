@@ -199,6 +199,7 @@ The registry today:
 | `search-field-focused`       | `/search`            | `longest-title-song` | Search's field focused, the title longer than the field                        |
 | `search-bar`                 | `/search`            | none                 | Search's field on the tab bar's row, recent searches over it, keyboard down    |
 | `search-bar-filled`          | `/search`            | `plain-song`         | That title typed in the tab bar's field, the Songs filter on, keyboard down    |
+| `search-bar-keyboard`        | `/search`            | `plain-song`         | That title typed, field and filters over a simulated 300dp keyboard            |
 | `kind-cards`                 | `/search`            | none                 | Albums, artists, songs and playlists as shared tiles and rows, alone and mixed |
 
 Main-screen entries are defined in `src/canvas/screenScenarios.ts` and included in that same
@@ -372,7 +373,8 @@ The first version covers:
   - `import-playlists-card-open`
   - `new-playlist-prompt-open`
   - `search-field` (empty, filled and focused)
-  - `search-bar` (the tab bar's Search shape: empty, and typed with a filter on)
+  - `search-bar` (the tab bar's Search shape: empty, typed with a filter on, and over a simulated
+    keyboard)
   - `kind-cards`
 - **Screens:** Home, Now Playing, the Library's pages, Playlists, Search, an album, an artist, a
   playlist and Settings. Named scenarios cover the player's lyrics and Up Next, every Library
