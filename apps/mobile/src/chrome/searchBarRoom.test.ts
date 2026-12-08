@@ -4,6 +4,7 @@ import { createElement, type ReactNode } from "react";
 import { act, create } from "react-test-renderer";
 
 import { loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts";
+import { followSearchKeyboard } from "./searchKeyboard.ts";
 
 // On Search the field sits on the tab bar's row with the filter pills over it (#1936). Search's
 // lists scroll clear of the filters too, and cards placed against the floating chrome make the
@@ -12,8 +13,10 @@ import { loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const PATH_KEY = "__waveSearchBarRoomPath";
-const scope = globalThis as unknown as Record<string, string>;
+const PLAYING_KEY = "__waveSearchBarRoomPlaying";
+const scope = globalThis as unknown as Record<string, unknown>;
 scope[PATH_KEY] = "/";
+scope[PLAYING_KEY] = null;
 
 const [{ chrome, ChromeProvider, SearchBarRoom, useChromeInset, useFloatingChromeHeight }] =
   await loadWithStubs<[typeof import("./chrome.tsx")]>([import.meta.resolve("./chrome.tsx")], {
@@ -24,7 +27,7 @@ const [{ chrome, ChromeProvider, SearchBarRoom, useChromeInset, useFloatingChrom
     ),
     "@/nowPlaying/sheet": stubModule(`export const useNowPlayingShown = () => false;`),
     "@/playback/Player": stubModule(
-      `export const playbackState = { subscribe: () => () => {}, get: () => ({ item: null }) };`,
+      `export const playbackState = { subscribe: () => () => {}, get: () => ({ item: globalThis.${PLAYING_KEY} }) };`,
     ),
     "@/selection/selection": stubModule(`export const useIsSelecting = () => false;`),
   });
@@ -60,4 +63,31 @@ test("Search's lists pad for the filter pills over the field; the other tabs' do
 
 test("cards placed against the floating chrome on Search clear the filter pills too", () => {
   assert.equal(read("/search").floating, read("/").floating + chrome.searchFilters);
+});
+
+const onSearch = (children: ReactNode) => createElement(SearchBarRoom, null, children);
+
+test("with the keyboard up, Search's lists pad over it, and not for the mini player stepped aside", () => {
+  const closedIdle = read("/search", onSearch).inset;
+  scope[PLAYING_KEY] = { id: 1 };
+  try {
+    followSearchKeyboard("open", 324);
+    // The keyboard's height counts the navigation bar, which the inset already does (24).
+    assert.equal(read("/search", onSearch).inset, closedIdle + 300);
+    followSearchKeyboard("closed", 0);
+    assert.equal(read("/search", onSearch).inset, closedIdle + chrome.miniPlayer + chrome.gap);
+  } finally {
+    scope[PLAYING_KEY] = null;
+    followSearchKeyboard("closed", 0);
+  }
+});
+
+test("the keyboard on Search never pads another tab's lists", () => {
+  const home = read("/").inset;
+  followSearchKeyboard("open", 324);
+  try {
+    assert.equal(read("/").inset, home);
+  } finally {
+    followSearchKeyboard("closed", 0);
+  }
 });
