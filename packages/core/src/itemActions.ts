@@ -179,9 +179,7 @@ export type ItemAction =
   | "deletePlaylist"
   | "deletePlaylists"
   | "makeCollaborative"
-  | "invite"
-  | "members"
-  | "endCollaboration"
+  | "collaboration"
   | "leavePlaylist"
   | "fixSong"
   | "fixSongs"
@@ -235,14 +233,13 @@ export const ITEM_ACTION_LABELS: { readonly [A in ItemAction]: string } = en.ite
  * Entries that delete something for good, shown in the destructive colour:
  * a song's file, a song from the Library, a playlist (its menu's Delete
  * Playlist) or several (the selection bar's Delete Playlists), and a
- * collaborative playlist's End Collaboration and Leave Playlist.
+ * collaborative playlist's Leave Playlist.
  */
 export const isDestructiveAction = (action: ItemAction): boolean =>
   action === "delete" ||
   action === "removeFromLibrary" ||
   action === "deletePlaylist" ||
   action === "deletePlaylists" ||
-  action === "endCollaboration" ||
   action === "leavePlaylist";
 
 /**
@@ -254,7 +251,6 @@ export const confirmsFirst = (action: ItemAction): boolean =>
   action === "removeFromLibrary" ||
   action === "deletePlaylist" ||
   action === "deletePlaylists" ||
-  action === "endCollaboration" ||
   action === "leavePlaylist";
 
 /**
@@ -372,15 +368,13 @@ const offersMagicQueue = (
 };
 
 /**
- * A collaborative playlist's own entries, after Share: the owner invites, sees the members and
- * ends it; another member only sees the members (and leaves, where Delete Playlist would be).
+ * The playlist's image entries, which tapping its cover offers (not the menu): Change Image, and
+ * Adjust Image and Remove Image once it has an image of its own.
  */
-const collaborationEntries = (
-  collaboration: "owner" | "member",
-): { readonly action: "invite" | "members" | "endCollaboration" }[] =>
-  collaboration === "owner"
-    ? [{ action: "invite" }, { action: "members" }, { action: "endCollaboration" }]
-    : [{ action: "members" }];
+export const playlistCoverActions = (
+  hasImage: boolean,
+): ("changeImage" | "adjustImage" | "removeImage")[] =>
+  hasImage ? ["changeImage", "adjustImage", "removeImage"] : ["changeImage"];
 
 /** The entries to offer on [subject]'s items, in order. */
 export const itemActions = <A extends LibraryArtistRef = LibraryArtistRef>(
@@ -462,16 +456,12 @@ export const itemActions = <A extends LibraryArtistRef = LibraryArtistRef>(
   }
   if (kind === "playlist" && items.length === 1) {
     entries.push({ action: "renamePlaylist" });
-    // Its own image is set from its menu (the selection bar leaves it out); the mosaic shows without one.
+    // Its image is set by tapping its cover (`playlistCoverActions`); Share, then the
+    // collaboration: one entry that opens the Collaboration screen, or Make Collaborative.
     if (surface === "menu") {
-      entries.push({ action: "changeImage" });
-      // Adjust Image reframes it from the original photo, at the last framing.
-      if (only?.hasImage === true)
-        entries.push({ action: "adjustImage" }, { action: "removeImage" });
       // Shared as a playlist on another service, from its menu alone (#483): Spotify always can.
       entries.push({ action: "share" });
-      if (collaboration !== undefined) entries.push(...collaborationEntries(collaboration));
-      else entries.push({ action: "makeCollaborative" });
+      entries.push({ action: collaboration !== undefined ? "collaboration" : "makeCollaborative" });
     }
   }
   // Looks up online what the songs lack and writes it into their files; it

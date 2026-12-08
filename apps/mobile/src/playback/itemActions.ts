@@ -1,4 +1,5 @@
 import { beginTiming } from "@/lib/timing";
+import { openCollaboration } from "@/collaboration/routes";
 import { currentLocalisation } from "@/localisation/localisation";
 import {
   confirmsFirst,
@@ -75,11 +76,8 @@ import {
 import { ytMusicEnabled, useYtMusicEnabled } from "@/settings/ytMusic";
 import { openSharePlaylist } from "@/share/sharePlaylist";
 import {
-  endCollaborationFlow,
   leavePlaylistFlow,
   makeCollaborativeFlow,
-  openInvite,
-  openMembers,
   otherMembers,
   useCollaborations,
 } from "@/collaboration/collaborativePlaylists";
@@ -903,18 +901,8 @@ export const itemActionPress = ({
       // A collaborative playlist's entries (docs/spec.md, Collaborative playlists, The menu).
       case "makeCollaborative":
         return run(() => playlist !== undefined && void makeCollaborativeFlow(playlist));
-      case "invite":
-        return run(() => playlist !== undefined && openInvite(playlist));
-      case "members":
-        return run(
-          () =>
-            playlist !== undefined &&
-            openMembers(playlist, () => {
-              if (isDetailPath(here, "playlist", playlist.id)) router.back();
-            }),
-        );
-      case "endCollaboration":
-        return run(() => playlist !== undefined && void endCollaborationFlow(playlist));
+      case "collaboration":
+        return run(() => playlist !== undefined && openCollaboration(playlist.id));
       case "leavePlaylist":
         return asking(entry.action, (onConfirm) => {
           if (playlist === undefined) return;

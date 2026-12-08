@@ -1,218 +1,307 @@
 /**
- * A collaborative playlist's invite link (docs/spec.md, "Collaborative
- * playlists", Invite link): the only way in. The owner creates it, which
- * ends any earlier one, reads its last day, and turns it off; removing a
- * member ends it too. It's valid for 7 days, for any number of people.
+ * Invites to a collaborative playlist (docs/spec.md, "Collaborative playlists", Invites): the
+ * only way in. Any member invites a Wave account by its id (the invite search finds it); the
+ * account sees the invite with a preview of the playlist and accepts or declines it, and the
+ * member who sent it or the owner can cancel it. Each answer deletes the invite, and invites
+ * never expire on their own.
  *
- * The service keeps only a hash of the token (`collaboration_invites`), so
- * it can tell the owner when the current link ends but not the link itself:
- * the app that created it holds it.
+ * One pending invite per playlist and account (`playlist_invites`). Ending or deleting the
+ * collaboration, deleting either account, or the account joining the playlist deletes it
+ * (`collaborations.ts`).
  */
 
-import type { Client, InStatement, ResultSet } from "@libsql/client";
-import { type Collaboration, collaborationMembers, role, roleOf } from "./collaborations.ts";
-
-/** How long an invite link lets people join. */
-export const INVITE_LIFETIME_MS = 7 * 86_400_000;
-
-/** Why the owner's request about a link is refused: as for the other collaboration routes. */
-export type InviteOwnerRefusal = "not_member" | "not_owner";
-
-/** The current link as its owner reads it. */
-export interface CurrentInvite {
-  readonly createdAt: number;
-  readonly expiresAt: number;
-}
-
-/** What a signed-in app shows before joining. */
-export interface InviteSummary {
-  readonly playlistId: string;
-  /** Null for a playlist the service holds no name for. */
-  readonly playlistName: string | null;
-  /** Null for an owner the service has no name for. */
-  readonly ownerName: string | null;
-}
+import type { Client, InStatement } from "@libsql/client";
+import type { InviteAccount, PlaylistInvite, SentInvite } from "@wave/core";
+import {
+  type Collaboration,
+  MEMBER_COLUMNS,
+  MEMBER_ORDER,
+  collaborationMembers,
+  membersFrom,
+  role,
+  roleOf,
+} from "./collaborations.ts";
+import { SYNC_TABLES, wireRow } from "./tables.ts";
 
 /**
- * Why a token doesn't let anyone in: it names no invite (`unknown`), or one
- * that expired, was turned off or replaced, ended with a member's removal,
- * or whose playlist is no longer collaborative or was deleted (`ended`).
+ * Why a request about an invite is refused:
+ * - `not_member`: the one asking isn't in the playlist, or it isn't collaborative.
+ * - `not_found`: the account to invite isn't on the service.
+ * - `already_member`: the account is already in the playlist.
+ * - `already_invited`: the account already has a pending invite to it.
+ * - `not_inviter`: only the member who sent the invite, or the owner, cancels it.
+ * - `no_invite`: there's no such pending invite.
  */
-export type InviteRefusal = "unknown" | "ended";
-
-const ownerRefusal = (result: ResultSet | undefined): InviteOwnerRefusal | null => {
-  const part = roleOf(result);
-  return part === "owner" ? null : part === null ? "not_member" : "not_owner";
-};
-
-const OWNED = "EXISTS (SELECT 1 FROM collaborations WHERE playlist_id = ? AND owner_id = ?)";
+export type InviteRefusal =
+  "not_member" | "not_found" | "already_member" | "already_invited" | "not_inviter" | "no_invite";
 
 /**
- * Creates [playlistId]'s link for its owner [accountId], with [tokenHash]
- * for the token the caller made, and ends the active one. Finished links
- * past their expiry are dropped as it goes, so a playlist keeps few.
+ * A pending invite the account received, with what its preview shows of the playlist (Core's
+ * `PlaylistInvite`); none of its members is the account invited. Its entries are rows as a
+ * member's pull gives them, in their order.
  */
-export const createInvite = async (
+export interface ReceivedInvite extends Omit<PlaylistInvite, "entries"> {
+  readonly entries: readonly Readonly<Record<string, unknown>>[];
+}
+
+const ENTRIES = (() => {
+  const table = SYNC_TABLES.find((candidate) => candidate.name === "playlistEntries");
+  if (table === undefined) throw new Error("no table playlistEntries");
+  return table;
+})();
+
+const text = (value: unknown): string | null => (typeof value === "string" ? value : null);
+
+/** Whether [accountId] is a member of the collaborative [playlistId]. */
+const MEMBER = `EXISTS (SELECT 1 FROM collaboration_members
+                        WHERE playlist_id = ? AND account_id = ?)`;
+
+/**
+ * [inviterId], a member of [playlistId], invites [accountId]. Refused when the inviter isn't a
+ * member, the account isn't on the service, is already a member, or is already invited.
+ */
+export const sendInvite = async (
   db: Client,
   playlistId: string,
+  inviterId: string,
   accountId: string,
-  tokenHash: string,
   at: number,
-): Promise<CurrentInvite | InviteOwnerRefusal> => {
-  const expiresAt = at + INVITE_LIFETIME_MS;
-  const owned = [playlistId, accountId];
-  const [asked] = await db.batch(
+): Promise<InviteRefusal | null> => {
+  const [inviter, account, invitee, inserted] = await db.batch(
     [
+      role(playlistId, inviterId),
+      { sql: "SELECT 1 FROM accounts WHERE id = ?", args: [accountId] },
       role(playlistId, accountId),
       {
-        sql: `DELETE FROM collaboration_invites
-              WHERE playlist_id = ? AND state <> 'active' AND expires_at <= ? AND ${OWNED}`,
-        args: [playlistId, at, ...owned],
-      },
-      {
-        sql: `UPDATE collaboration_invites SET state = 'replaced'
-              WHERE playlist_id = ? AND state = 'active' AND ${OWNED}`,
-        args: [playlistId, ...owned],
-      },
-      {
-        sql: `INSERT INTO collaboration_invites
-                (token_hash, playlist_id, owner_id, created_at, expires_at, state)
-              SELECT ?, ?, ?, ?, ?, 'active' WHERE ${OWNED}`,
-        args: [tokenHash, playlistId, accountId, at, expiresAt, ...owned],
+        sql: `INSERT INTO playlist_invites (playlist_id, account_id, invited_by, created_at)
+              SELECT ?, ?, ?, ?
+              WHERE ${MEMBER}
+                AND EXISTS (SELECT 1 FROM accounts WHERE id = ?)
+                AND NOT ${MEMBER}
+              ON CONFLICT (playlist_id, account_id) DO NOTHING`,
+        args: [
+          playlistId,
+          accountId,
+          inviterId,
+          at,
+          playlistId,
+          inviterId,
+          accountId,
+          playlistId,
+          accountId,
+        ],
       },
     ],
     "write",
   );
-  return ownerRefusal(asked) ?? { createdAt: at, expiresAt };
+  if (inserted?.rowsAffected === 1) return null;
+  if (roleOf(inviter) === null) return "not_member";
+  if (account?.rows.length !== 1) return "not_found";
+  return roleOf(invitee) === null ? "already_invited" : "already_member";
 };
 
-/** [playlistId]'s link that still lets people in, for its owner; null for none. */
-export const currentInvite = async (
+/**
+ * [accountId] cancels [invitedId]'s pending invite to [playlistId]: the member who sent it, or
+ * the owner.
+ */
+export const cancelInvite = async (
   db: Client,
   playlistId: string,
   accountId: string,
-  at: number,
-): Promise<{ readonly invite: CurrentInvite | null } | InviteOwnerRefusal> => {
-  const [asked, invite] = await db.batch(
+  invitedId: string,
+): Promise<InviteRefusal | null> => {
+  const [asked, invite, deleted] = await db.batch(
     [
       role(playlistId, accountId),
       {
-        sql: `SELECT created_at, expires_at FROM collaboration_invites
-              WHERE playlist_id = ? AND state = 'active' AND expires_at > ? AND ${OWNED}`,
-        args: [playlistId, at, playlistId, accountId],
+        sql: "SELECT invited_by FROM playlist_invites WHERE playlist_id = ? AND account_id = ?",
+        args: [playlistId, invitedId],
+      },
+      {
+        sql: `DELETE FROM playlist_invites
+              WHERE playlist_id = ? AND account_id = ?
+                AND (invited_by = ?
+                     OR EXISTS (SELECT 1 FROM collaborations
+                                WHERE playlist_id = ? AND owner_id = ?))
+                AND ${MEMBER}`,
+        args: [playlistId, invitedId, accountId, playlistId, accountId, playlistId, accountId],
+      },
+    ],
+    "write",
+  );
+  if (deleted?.rowsAffected === 1) return null;
+  if (roleOf(asked) === null) return "not_member";
+  return invite?.rows.length === 1 ? "not_inviter" : "no_invite";
+};
+
+const accountOf = (
+  row: Readonly<Record<string, unknown>>,
+  prefix: string,
+  id: unknown,
+): InviteAccount => ({
+  accountId: String(id),
+  name: text(row[`${prefix}name`]),
+  photoUrl: text(row[`${prefix}photo_url`]),
+});
+
+/** The pending invites [playlistId] sent, oldest first, for one of its members. */
+export const sentInvites = async (
+  db: Client,
+  playlistId: string,
+  accountId: string,
+): Promise<readonly SentInvite[] | "not_member"> => {
+  const [asked, invites] = await db.batch(
+    [
+      role(playlistId, accountId),
+      {
+        sql: `SELECT i.account_id, i.invited_by, i.created_at, a.name, a.photo_url
+              FROM playlist_invites i
+              LEFT JOIN accounts a ON a.id = i.account_id
+              WHERE i.playlist_id = ? AND ${MEMBER}
+              ORDER BY i.created_at, i.account_id`,
+        args: [playlistId, playlistId, accountId],
       },
     ],
     "read",
   );
-  const refusal = ownerRefusal(asked);
-  if (refusal !== null) return refusal;
-  const row = invite?.rows[0];
-  return {
-    invite:
-      row === undefined
-        ? null
-        : { createdAt: Number(row.created_at), expiresAt: Number(row.expires_at) },
-  };
+  if (roleOf(asked) === null) return "not_member";
+  return (invites?.rows ?? []).map((row) => ({
+    ...accountOf(row, "", row.account_id),
+    invitedBy: String(row.invited_by),
+    createdAt: Number(row.created_at),
+  }));
 };
 
-/** Turns off [playlistId]'s active link, for its owner; none to turn off is no refusal. */
-export const turnOffInvite = async (
+/**
+ * [accountId]'s invites to a playlist that still takes members: its collaboration goes on and
+ * its owner holds it undeleted.
+ */
+const RECEIVED_FROM = `FROM playlist_invites i
+                       JOIN collaborations c ON c.playlist_id = i.playlist_id
+                       JOIN playlists p ON p.account_id = c.owner_id AND p.id = i.playlist_id`;
+const RECEIVED_WHERE = "WHERE i.account_id = ? AND p.deleted = 0";
+const RECEIVED = `${RECEIVED_FROM} ${RECEIVED_WHERE}`;
+
+/** The invites [accountId] received, newest first, each with the playlist's preview. */
+export const receivedInvites = async (
+  db: Client,
+  accountId: string,
+): Promise<readonly ReceivedInvite[]> => {
+  const [invites, members, entries] = await db.batch(
+    [
+      {
+        sql: `SELECT i.playlist_id, i.invited_by, i.created_at, p.name AS playlist_name,
+                     (SELECT count(*) FROM playlist_entries e
+                      WHERE e.account_id = c.owner_id AND e.playlist_id = i.playlist_id
+                        AND e.deleted = 0) AS song_count,
+                     a.name AS from_name, a.photo_url AS from_photo_url
+              ${RECEIVED_FROM}
+              LEFT JOIN accounts a ON a.id = i.invited_by
+              ${RECEIVED_WHERE}
+              ORDER BY i.created_at DESC, i.playlist_id`,
+        args: [accountId],
+      },
+      {
+        sql: `SELECT ${MEMBER_COLUMNS}
+              FROM collaborations c
+              JOIN collaboration_members m ON m.playlist_id = c.playlist_id
+              LEFT JOIN accounts a ON a.id = m.account_id
+              WHERE c.playlist_id IN (SELECT i.playlist_id ${RECEIVED})
+              ORDER BY ${MEMBER_ORDER}`,
+        args: [accountId],
+      },
+      {
+        sql: `SELECT e.* FROM playlist_entries e
+              JOIN collaborations c
+                ON c.playlist_id = e.playlist_id AND c.owner_id = e.account_id
+              WHERE e.deleted = 0 AND e.playlist_id IN (SELECT i.playlist_id ${RECEIVED})
+              ORDER BY e.playlist_id, e.order_key, e.id`,
+        args: [accountId],
+      },
+    ],
+    "read",
+  );
+  const membersOf = new Map(
+    membersFrom(members, accountId).map((collaboration) => [
+      collaboration.playlistId,
+      collaboration.members,
+    ]),
+  );
+  const entriesOf = new Map<string, Readonly<Record<string, unknown>>[]>();
+  for (const row of entries?.rows ?? []) {
+    const playlistId = String(row.playlist_id);
+    entriesOf.set(playlistId, [...(entriesOf.get(playlistId) ?? []), wireRow(ENTRIES, row)]);
+  }
+  return (invites?.rows ?? []).map((row) => {
+    const playlistId = String(row.playlist_id);
+    return {
+      playlistId,
+      playlistName: text(row.playlist_name),
+      songCount: Number(row.song_count),
+      from: accountOf(row, "from_", row.invited_by),
+      createdAt: Number(row.created_at),
+      members: membersOf.get(playlistId) ?? [],
+      entries: entriesOf.get(playlistId) ?? [],
+    };
+  });
+};
+
+/**
+ * An account's pending invite to a playlist, when the playlist still takes members; its
+ * arguments are the account id, then the playlist id.
+ */
+const PENDING = `SELECT i.playlist_id ${RECEIVED} AND i.playlist_id = ?`;
+
+/**
+ * [accountId] accepts its invite to [playlistId]: it joins as a member from [at], its end record
+ * for the playlist goes, and so does the invite. The check and the join are one transaction, so
+ * an invite cancelled or a collaboration ended meanwhile lets no one in. Answers the playlist's
+ * collaboration.
+ */
+export const acceptInvite = async (
   db: Client,
   playlistId: string,
   accountId: string,
-): Promise<InviteOwnerRefusal | null> => {
-  const [asked] = await db.batch(
-    [
-      role(playlistId, accountId),
-      {
-        sql: `UPDATE collaboration_invites SET state = 'off'
-              WHERE playlist_id = ? AND state = 'active' AND ${OWNED}`,
-        args: [playlistId, playlistId, accountId],
-      },
-    ],
-    "write",
-  );
-  return ownerRefusal(asked);
-};
-
-/** The invite [tokenHash] names, with its playlist and owner as they are now. */
-const inviteNamed = (tokenHash: string): InStatement => ({
-  sql: `SELECT i.playlist_id, i.state, i.expires_at, c.owner_id,
-               p.name AS playlist_name, p.deleted, a.name AS owner_name
-        FROM collaboration_invites i
-        LEFT JOIN collaborations c ON c.playlist_id = i.playlist_id
-        LEFT JOIN playlists p ON p.account_id = c.owner_id AND p.id = i.playlist_id
-        LEFT JOIN accounts a ON a.id = c.owner_id
-        WHERE i.token_hash = ?`,
-  args: [tokenHash],
-});
-
-const summaryOf = (result: ResultSet | undefined, at: number): InviteSummary | InviteRefusal => {
-  const row = result?.rows[0];
-  if (row === undefined) return "unknown";
-  if (
-    row.state !== "active" ||
-    Number(row.expires_at) <= at ||
-    row.owner_id === null ||
-    row.deleted === null ||
-    Number(row.deleted) !== 0
-  ) {
-    return "ended";
-  }
-  return {
-    playlistId: String(row.playlist_id),
-    playlistName: typeof row.playlist_name === "string" ? row.playlist_name : null,
-    ownerName: typeof row.owner_name === "string" ? row.owner_name : null,
-  };
-};
-
-/** What the invite [tokenHash] names lets a signed-in app show; reading it joins nothing. */
-export const readInvite = async (
-  db: Client,
-  tokenHash: string,
   at: number,
-): Promise<InviteSummary | InviteRefusal> =>
-  summaryOf(await db.execute(inviteNamed(tokenHash)), at);
-
-/**
- * Makes [accountId] a member of the playlist the invite [tokenHash] names,
- * when the link still lets people in, and drops the account's end record for
- * that playlist; an account already in it keeps when it joined. The check
- * and the join are one transaction, so a link turned off meanwhile lets no
- * one in.
- */
-export const joinInvite = async (
-  db: Client,
-  tokenHash: string,
-  accountId: string,
-  at: number,
-): Promise<Collaboration | InviteRefusal> => {
-  const valid = `SELECT i.playlist_id
-                 FROM collaboration_invites i
-                 JOIN collaborations c ON c.playlist_id = i.playlist_id
-                 JOIN playlists p ON p.account_id = c.owner_id AND p.id = i.playlist_id
-                 WHERE i.token_hash = ? AND i.state = 'active' AND i.expires_at > ?
-                   AND p.deleted = 0`;
-  const [named] = await db.batch(
+): Promise<Collaboration | "no_invite"> => {
+  const valid = PENDING;
+  const [found] = await db.batch(
     [
-      inviteNamed(tokenHash),
+      { sql: valid, args: [accountId, playlistId] },
       {
         sql: `INSERT INTO collaboration_members (playlist_id, account_id, joined_at)
               SELECT playlist_id, ?, ? FROM (${valid}) WHERE true
               ON CONFLICT (playlist_id, account_id) DO NOTHING`,
-        args: [accountId, at, tokenHash, at],
+        args: [accountId, at, accountId, playlistId],
       },
       {
-        sql: `DELETE FROM collaboration_ends
-              WHERE account_id = ? AND playlist_id IN (${valid})`,
-        args: [accountId, tokenHash, at],
+        sql: `DELETE FROM collaboration_ends WHERE account_id = ? AND playlist_id IN (${valid})`,
+        args: [accountId, accountId, playlistId],
       },
+      ...forgetInvite(playlistId, accountId),
     ],
     "write",
   );
-  const summary = summaryOf(named, at);
-  if (typeof summary === "string") return summary;
-  const joined = await collaborationMembers(db, summary.playlistId, accountId);
+  if (found?.rows.length !== 1) return "no_invite";
+  const joined = await collaborationMembers(db, playlistId, accountId);
   // The owner ended the collaboration between the join and this read.
-  return joined === "not_member" ? "ended" : joined;
+  return joined === "not_member" ? "no_invite" : joined;
 };
+
+/** [accountId] declines its invite to [playlistId]; no one is told. */
+export const declineInvite = async (
+  db: Client,
+  playlistId: string,
+  accountId: string,
+): Promise<"no_invite" | null> => {
+  const [deleted] = await db.batch(forgetInvite(playlistId, accountId), "write");
+  return deleted?.rowsAffected === 1 ? null : "no_invite";
+};
+
+/** Deletes [accountId]'s invite to [playlistId], answered or no longer needed. */
+const forgetInvite = (playlistId: string, accountId: string): InStatement[] => [
+  {
+    sql: "DELETE FROM playlist_invites WHERE playlist_id = ? AND account_id = ?",
+    args: [playlistId, accountId],
+  },
+];

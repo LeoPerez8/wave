@@ -17,6 +17,7 @@ import { Hairline } from "@/catalog/Hairline";
 import { MemberCircle } from "@/catalog/MemberCircle";
 import { useCollaborations } from "@/collaboration/collaborativePlaylists";
 import { TextButton } from "@/components/TextButton";
+import { Press } from "@/motion/Press";
 import { useScreenSight } from "@/lib/screenSight";
 import { useLocalisation } from "@/localisation/localisation";
 import { syncCollaborativePage } from "@/sync/startSync";
@@ -135,7 +136,14 @@ export const useCollaborativePage = (
  * The members under a collaborative playlist's name: their photos (else initials) overlapping,
  * then their first names ("Leo, Ana and Caio").
  */
-export function CollaborativeMembers({ collaboration }: { collaboration: CollaborativePlaylist }) {
+export function CollaborativeMembers({
+  collaboration,
+  onPress,
+}: {
+  collaboration: Pick<CollaborativePlaylist, "members">;
+  /** Opens the Collaboration screen; without it the line is only read (an invite's preview). */
+  onPress?: (() => void) | undefined;
+}) {
   const { strings } = useLocalisation();
   const { initials, photoUrls, firstNames } = useMemo(
     () => collaborativePageMembers(collaboration.members),
@@ -143,13 +151,8 @@ export function CollaborativeMembers({ collaboration }: { collaboration: Collabo
   );
   if (firstNames.length === 0) return null;
   const names = strings.collaborativePage.memberNames(firstNames);
-  return (
-    <View
-      accessible
-      accessibilityLabel={strings.collaborativePage.membersLabel(names)}
-      className="flex-row items-center"
-      style={{ gap: CELL }}
-    >
+  const line = (
+    <View className="flex-row items-center" style={{ gap: CELL }}>
       <View className="flex-row">
         {initials.slice(0, 3).map((initial, index) => (
           <MemberCircle
@@ -164,6 +167,26 @@ export function CollaborativeMembers({ collaboration }: { collaboration: Collabo
         {names}
       </Text>
     </View>
+  );
+  if (onPress === undefined)
+    return (
+      <View accessible accessibilityLabel={strings.collaborativePage.membersLabel(names)}>
+        {line}
+      </View>
+    );
+  return (
+    <Press
+      accessibilityRole="button"
+      accessibilityLabel={strings.collaboration.membersButton(collaboration.members.length)}
+      accessibilityHint={strings.collaborativePage.membersLabel(names)}
+      haptic="selection"
+      depth={0.015}
+      // The line is a circle tall; the target reaches 48dp.
+      hitSlop={{ top: CELL * 1.5, bottom: CELL * 1.5 }}
+      onPress={onPress}
+    >
+      {line}
+    </Press>
   );
 }
 

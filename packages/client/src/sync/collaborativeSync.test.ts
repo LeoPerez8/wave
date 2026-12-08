@@ -28,6 +28,7 @@ import {
   selectPlaylist,
   selectPlaylists,
 } from "../db/playlists.ts";
+import { forgetReceivedInvite, selectReceivedInvites } from "../db/receivedInvites.ts";
 import * as schema from "../db/schema.ts";
 import {
   addTrack,
@@ -73,7 +74,10 @@ const AIRBAG_RETAGGED: FixtureTrack = {
 const phone = async (
   account: TestAccount,
   songs: readonly FixtureTrack[],
-  { collaborative = true }: { readonly collaborative?: boolean } = {},
+  {
+    collaborative = true,
+    receivedInvites = true,
+  }: { readonly collaborative?: boolean; readonly receivedInvites?: boolean } = {},
 ) => {
   const db = await openTestDatabase();
   const splits = creditSplits();
@@ -114,6 +118,7 @@ const phone = async (
     songsChanged: false,
     wait: async () => {},
     ...(collaborative ? { collaboration: collaborationService(account) } : {}),
+    ...(receivedInvites ? {} : { receivedInvites: false }),
   });
   return {
     db,
@@ -777,5 +782,124 @@ describe("the owner's own entries", () => {
     const result = await ana.sync();
     assert.equal(result.pulled.playlists, true);
     assert.deepEqual(adders(ana), ["ana", "ana", "ana"]);
+  });
+});
+
+/**
+ * The invites [device] keeps, newest first: each one's playlist, sender and song count, and its
+ * songs (as `playlists` names them) with who added each.
+ */
+const invites = (device: Phone) =>
+  selectReceivedInvites(device.db).map((invite) => ({
+    playlistName: invite.playlistName,
+    from: invite.from.name,
+    songCount: invite.songCount,
+    songs: invite.entries.map((entry) => [
+      entry.source === "library" ? entry.track.title : `${entry.source}:${entry.song.title}`,
+      entry.addedBy,
+    ]),
+  }));
+
+describe("invites waiting for the account", () => {
+  test("a cycle keeps the account's invites, each with its playlist's preview", async () => {
+    const { world, drive } = await shared();
+    const cid = await phone(world.account("cid"), [LUCKY]);
+    world.invite(drive.syncId, "bea", "cid");
+
+    const result = await cid.sync();
+    assert.equal(result.pulled.invites, true);
+    assert.deepEqual(invites(cid), [
+      {
+        playlistName: "Drive",
+        from: "bea",
+        songCount: 2,
+        songs: [
+          ["unsearched:Airbag", "ana"],
+          ["Lucky", "ana"],
+        ],
+      },
+    ]);
+  });
+
+  test("a device that lists no invites (the desktop) doesn't pull them", async () => {
+    const { world, drive } = await shared();
+    const cid = await phone(world.account("cid"), [LUCKY], { receivedInvites: false });
+    world.invite(drive.syncId, "bea", "cid");
+
+    const result = await cid.sync();
+    assert.equal(result.pulled.invites, false);
+    assert.deepEqual(invites(cid), []);
+  });
+
+  test("the next cycle replaces them: a cancelled one leaves, a new one comes first", async () => {
+    const { world, ana, drive } = await shared();
+    createPlaylist(ana.db, "Walk", [{ source: "library", trackId: ana.track("Lucky") }], ana.now());
+    await ana.sync();
+    const walk = ana.playlist("Walk");
+    world.make("ana", walk.syncId);
+    const cid = await phone(world.account("cid"), []);
+    world.invite(drive.syncId, "ana", "cid");
+    await cid.sync();
+
+    world.cancelInvite(drive.syncId, "cid");
+    world.invite(walk.syncId, "ana", "cid");
+    const replaced = await cid.sync();
+    assert.equal(replaced.pulled.invites, true);
+    assert.deepEqual(
+      invites(cid).map((invite) => invite.playlistName),
+      ["Walk"],
+    );
+
+    const idle = await cid.sync();
+    assert.equal(idle.pulled.invites, false);
+
+    world.invite(drive.syncId, "bea", "cid");
+    await cid.sync();
+    assert.deepEqual(
+      invites(cid).map((invite) => invite.playlistName),
+      ["Drive", "Walk"],
+    );
+  });
+
+  test("offline, the invites held stay until a cycle reaches the service", async () => {
+    const { world, drive } = await shared();
+    const cid = await phone(world.account("cid"), []);
+    world.invite(drive.syncId, "ana", "cid");
+    await cid.sync();
+    world.cancelInvite(drive.syncId, "cid");
+    world.account("cid").offline = true;
+
+    const offline = await cid.sync();
+    assert.equal(offline.pulled.invites, false);
+    assert.deepEqual(
+      invites(cid).map((invite) => invite.playlistName),
+      ["Drive"],
+    );
+  });
+
+  test("signing out forgets them", async () => {
+    const { world, drive } = await shared();
+    const cid = await phone(world.account("cid"), []);
+    world.invite(drive.syncId, "ana", "cid");
+    await cid.sync();
+
+    cid.signOut();
+    assert.deepEqual(invites(cid), []);
+  });
+
+  test("an answered invite leaves at once, and Accept's next cycle brings the playlist", async () => {
+    const { world, drive } = await shared();
+    const cid = await phone(world.account("cid"), [LUCKY]);
+    world.invite(drive.syncId, "ana", "cid");
+    await cid.sync();
+
+    const accepted = await collaborationService(world.account("cid")).acceptInvite(drive.syncId);
+    assert.equal(accepted.type, "done");
+    assert.equal(forgetReceivedInvite(cid.db, drive.syncId), true);
+    assert.deepEqual(invites(cid), []);
+    await cid.sync();
+    assert.deepEqual(invites(cid), []);
+    assert.deepEqual(playlists(cid), [{ name: "Drive", songs: ["unsearched:Airbag", "Lucky"] }]);
+    assert.equal(forgetReceivedInvite(cid.db, drive.syncId), false);
   });
 });

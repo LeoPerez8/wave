@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { createElement, useEffect } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
-import type { QueueState } from "@wave/core";
+import type { EntryAdder, QueueState } from "@wave/core";
 
 import {
   countingReanimated,
@@ -33,6 +33,8 @@ interface Scope {
   /** How many times Up Next's Clear ran. */
   cleared?: number;
   list?: Record<string, unknown>;
+  /** Up Next's adder cells (`useQueueAdders`); none by default. */
+  adders?: { reserved: boolean; byKey: ReadonlyMap<string, EntryAdder> };
   /** Reads Library rows by id, as `songsWithIds` does; none by default. */
   songs?: (ids: readonly number[]) => Promise<{ id: number }[]>;
   queue: { state: QueueState | null; listeners: Set<() => void> };
@@ -168,6 +170,11 @@ const [{ UpNextList }, { useSelectedTarget }] = await loadWithStubs<
           : { kind: "unsearched", song: { trackId } };
     `),
   "@/library/hooks": stubModule(`const none = []; export const useMissingSongs = () => none;`),
+  "@/collaboration/queueAdders": stubModule(`
+      const scope = ${shared};
+      const none = { reserved: false, byKey: new Map() };
+      export const useQueueAdders = () => scope.adders ?? none;
+    `),
   "./hooks": stubModule(`const none = new Map(); export const useQueueTracks = () => none;`),
   "@/lib/renderCost": stubModule(`export const useRenderCost = () => {};`),
   "@/motion/HeldScrollLock": stubModule(`export const heldAnimatedListScroll = () => null;`),
@@ -494,6 +501,44 @@ test("Up Next and History rows from the playlist playing carry their own entry, 
       ],
     );
   } finally {
+    await act(() => renderer?.unmount());
+  }
+});
+
+test("Up Next playing a collaborative playlist keeps an adder cell on every row, and says who added each song", async () => {
+  // Playlist 7 plays k3; Ana added k5, and k6 came with Play Next, so it shows no one.
+  const playing = queueAt(3);
+  show({ ...playing, context: { kind: "playlist", id: "7" } });
+  scope().adders = {
+    reserved: true,
+    byKey: new Map([["k5", { initial: "A", name: "Ana Souza", photoUrl: "https://a/ana.jpg" }]]),
+  };
+  let renderer: ReactTestRenderer | undefined;
+  await act(() => {
+    renderer = create(
+      createElement(UpNextList, { bottomInset: 0, ground: {} as never, paneTop: 0 }),
+    );
+  });
+  try {
+    await drawAll();
+    const row = (key: string) => scope().props![key]!;
+    assert.equal(row("k5").addedByInitial, "A");
+    assert.equal(row("k5").addedByPhotoUrl, "https://a/ana.jpg");
+    assert.equal(row("k5").accessibilityLabel, "Song, , Added by Ana Souza");
+    assert.equal(row("k5").reservesAddedBy, true);
+    assert.equal(row("k6").addedByInitial, undefined, "a song lined up by hand shows no one");
+    assert.equal(row("k6").accessibilityLabel, "Song, ");
+    assert.equal(row("k6").reservesAddedBy, true, "its cell stays, so the rows line up");
+    assert.equal(row("k1").reservesAddedBy, undefined, "History has no X and no adder cell");
+
+    // Another queue: no row keeps the cell.
+    scope().adders = undefined;
+    await act(() => show(queueAt(3)));
+    assert.equal(row("k5").addedByInitial, undefined);
+    assert.equal(row("k5").reservesAddedBy, false);
+    assert.equal(row("k5").accessibilityLabel, "Song, ");
+  } finally {
+    scope().adders = undefined;
     await act(() => renderer?.unmount());
   }
 });

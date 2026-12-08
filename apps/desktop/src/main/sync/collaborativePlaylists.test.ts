@@ -54,7 +54,7 @@ const desktopLibrary = async (): Promise<TestDatabase> => {
 };
 
 /**
- * Ana's phone with "Drive" (Airbag, Lucky) made collaborative and an invite Bea joined,
+ * Ana's phone with "Drive" (Airbag, Lucky) made collaborative and an invite Bea accepted,
  * Bea's desktop and Ana's own desktop, each signed in and syncing.
  */
 const shared = async () => {
@@ -106,8 +106,6 @@ const shared = async () => {
   if (collaboration.type !== "done") throw new Error("not collaborative");
   convertToCollaborative(phone, made.playlistId, collaboration.value, now());
   await phoneSync();
-  const invite = await owner.createInvite(syncId);
-  if (invite.type !== "done") throw new Error("no invite");
 
   const disk = new Map<string, Buffer>();
   const files: SessionFiles = {
@@ -130,7 +128,11 @@ const shared = async () => {
     }),
   });
   await bea.signIn();
-  const joined = await collaborationService(bea).join(invite.value.url.split("#")[1]!);
+  const found = await owner.searchAccounts("Bea");
+  if (found.type !== "done" || found.value[0] === undefined) throw new Error("no Bea");
+  const invite = await owner.invite(syncId, found.value[0].accountId);
+  if (invite.type !== "done") throw new Error("no invite");
+  const joined = await collaborationService(bea).acceptInvite(syncId);
   if (joined.type !== "done") throw new Error("Bea didn't join");
 
   /** A desktop of [account] with Airbag in its Library; every request it sends is kept. */

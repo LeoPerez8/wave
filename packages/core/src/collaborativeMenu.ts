@@ -1,18 +1,12 @@
 /**
  * What a collaborative playlist's menu opens on the phone (docs/spec.md, Collaborative
  * playlists, The menu): the questions Make Collaborative, Leave Playlist, Remove and End
- * Collaboration ask, what Invite shows of the link, the Members list, and the plain message
- * an action that the service refused, or that couldn't reach it, shows. Which entries the
+ * Collaboration ask, the member rows, and the plain message an action that the service
+ * refused, or that couldn't reach it, shows. Which entries the
  * menu offers is `itemActions`'.
  */
 import type { AlertSpec } from "./alert.ts";
-import type {
-  ActiveInvite,
-  CollaborationMember,
-  CollaborationResult,
-  CreatedInvite,
-} from "./collaborationRequests.ts";
-import { formatDate } from "./formatting.ts";
+import type { CollaborationMember, CollaborationResult } from "./collaborationRequests.ts";
 import { catalogueOf, type AppLanguage } from "./localisation.ts";
 
 /** An alert that asks first: Cancel and its action. */
@@ -78,24 +72,43 @@ export const confirmEndCollaboration = (
   };
 };
 
-/** One row of Members. */
-export interface CollaborativeMemberRow {
+/** An account as a row shows it: its photo, else its name's initial, and its name. */
+export interface AccountRowFace {
   readonly accountId: string;
   /** The name's first letter, upper case; "?" without a name. */
   readonly initial: string;
   /** The Google account's photo; null where the initial shows. */
   readonly photoUrl: string | null;
+  /** The Google account name, or "No name" when the service keeps none. */
   readonly name: string;
+}
+
+/** [account]'s face in a row: a member, an invited account or one the invite search found. */
+export const accountRowFace = (
+  account: {
+    readonly accountId: string;
+    readonly name: string | null;
+    readonly photoUrl: string | null;
+  },
+  language: AppLanguage = "en",
+): AccountRowFace => {
+  const name = account.name?.trim() || null;
+  const first = name?.[Symbol.iterator]().next().value;
+  return {
+    accountId: account.accountId,
+    initial: first === undefined ? "?" : first.toLocaleUpperCase(),
+    photoUrl: account.photoUrl,
+    name: name ?? text(language).noName,
+  };
+};
+
+/** One row of Members. */
+export interface CollaborativeMemberRow extends AccountRowFace {
   /** Owner, You, both, or nothing. */
   readonly detail: string | null;
   /** The owner sees Remove on every other member. */
   readonly removable: boolean;
 }
-
-const initialOf = (name: string | null): string => {
-  const first = name?.trim()[Symbol.iterator]().next().value;
-  return first === undefined ? "?" : first.toLocaleUpperCase();
-};
 
 /**
  * Members as the list shows them, in the service's order (the owner first): a photo (else an
@@ -108,80 +121,23 @@ export const collaborativeMemberRows = (
   language: AppLanguage = "en",
 ): CollaborativeMemberRow[] => {
   const t = text(language);
-  return members.map((member) => {
-    const name = member.name?.trim() || null;
-    return {
-      accountId: member.accountId,
-      initial: initialOf(name),
-      photoUrl: member.photoUrl,
-      name: name ?? t.noName,
-      detail:
-        member.owner && member.self
-          ? t.ownerAndYou
-          : member.owner
-            ? t.owner
-            : member.self
-              ? t.you
-              : null,
-      removable: owned && !member.owner && !member.self,
-    };
-  });
-};
-
-/** What Invite shows. */
-export type InviteView =
-  /** The link this device made: its address, Share Link, Copy Link and Turn Off Link. */
-  | { readonly kind: "link"; readonly url: string; readonly lastDay: string }
-  /**
-   * A link another device of the owner made: its last day without the address (the service
-   * keeps only a hash of it), Create Invite Link and Turn Off Link.
-   */
-  | { readonly kind: "elsewhere"; readonly line: string }
-  /** No active link: only Create Invite Link. */
-  | { readonly kind: "none"; readonly line: string };
-
-const lastDayOf = (expiresAt: number, language: AppLanguage): string =>
-  formatDate(language, expiresAt, { month: "short", day: "numeric" });
-
-/**
- * Invite from what this device [held] (the link it created, if any) and the service's
- * [active] link: null when there is none, undefined when it couldn't be asked (offline), in
- * which case the held link shows until its day.
- */
-export const inviteView = ({
-  held,
-  active,
-  now,
-  language = "en",
-}: {
-  readonly held: CreatedInvite | null;
-  readonly active: ActiveInvite | null | undefined;
-  readonly now: number;
-  readonly language?: AppLanguage;
-}): InviteView => {
-  const t = text(language);
-  const shown =
-    active === undefined
-      ? held !== null && held.expiresAt > now
-        ? held
-        : null
-      : held !== null && active !== null && held.expiresAt === active.expiresAt
-        ? held
-        : null;
-  if (shown !== null)
-    return {
-      kind: "link",
-      url: shown.url,
-      lastDay: t.validUntil(lastDayOf(shown.expiresAt, language)),
-    };
-  if (active != null && active.expiresAt > now)
-    return { kind: "elsewhere", line: t.madeElsewhere(lastDayOf(active.expiresAt, language)) };
-  return { kind: "none", line: t.noLink };
+  return members.map((member) => ({
+    ...accountRowFace(member, language),
+    detail:
+      member.owner && member.self
+        ? t.ownerAndYou
+        : member.owner
+          ? t.owner
+          : member.self
+            ? t.you
+            : null,
+    removable: owned && !member.owner && !member.self,
+  }));
 };
 
 /** The actions that call the service, each with a title for when it fails. */
 export type CollaborativeAction =
-  "make" | "invite" | "readInvite" | "turnOff" | "members" | "remove" | "end" | "leave";
+  "make" | "sendInvite" | "cancelInvite" | "remove" | "end" | "leave" | "accept" | "decline";
 
 /**
  * The message [action] shows when [result] isn't done: what the service refused, or that the

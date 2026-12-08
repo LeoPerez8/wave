@@ -2,7 +2,6 @@ import { useEffect } from "react";
 import { AppState } from "react-native";
 
 import { WaveNative } from "@/native/waveNative";
-import { openInviteLink } from "@/sync/inviteJoin";
 
 import { openSharedText } from "./importPlaylistLink";
 import { markLinkOffered } from "./offeredLink";
@@ -14,16 +13,15 @@ let openedSinceAway = false;
 export const linkOpenedThisReturn = (): boolean => openedSinceAway;
 
 /**
- * Opens the share or tapped link waiting for Wave, if any (`openSharedText`), or the join screen
- * of an invite link (`openInviteLink`), and counts its link as offered. Says whether one was.
+ * Opens the share or tapped link waiting for Wave, if any (`openSharedText`), and counts its link
+ * as offered. Says whether one was.
  */
 export const openPendingShare = (): boolean => {
   const text = WaveNative.takeSharedText();
   if (text === null) return false;
   openedSinceAway = true;
   markLinkOffered(text);
-  // A collaborative playlist's invite link opens its join screen.
-  if (!openInviteLink(text)) openSharedText(text);
+  openSharedText(text);
   return true;
 };
 

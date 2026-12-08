@@ -20,7 +20,9 @@ import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanima
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 
-import { grid } from "@/catalog/grid";
+import { ChangedDot } from "@/catalog/cards/CardParts";
+import { CELL, grid } from "@/catalog/grid";
+import { useInvitesWaiting } from "@/collaboration/invites";
 import { Text } from "@/components/Text";
 import { Glass } from "@/glass/Glass";
 import { router } from "@/lib/timingRouter";
@@ -133,9 +135,18 @@ const TabFace = memo(function TabFace({
   const { strings } = useLocalisation();
   const { label, icon: Icon } = tabLook(name, strings);
   const color = focused ? accent : secondary;
+  // The Library tab and the Playlists tab show the dot while an invite waits.
+  const dotted = useInvitesWaiting(name === "library" || name === "playlists");
   const face = (tint: string) => (
     <>
-      <Icon size={ICON.button.size} color={tint} strokeWidth={ICON.button.stroke} />
+      <View>
+        <Icon size={ICON.button.size} color={tint} strokeWidth={ICON.button.stroke} />
+        {dotted && (
+          <View pointerEvents="none" style={faces.dot}>
+            <ChangedDot />
+          </View>
+        )}
+      </View>
       {showLabel && (
         <Text numberOfLines={1} variant="caption" tone="none" style={{ color: tint }}>
           {label}
@@ -146,7 +157,13 @@ const TabFace = memo(function TabFace({
   const press = (
     <Press
       accessibilityRole={back ? "button" : "tab"}
-      accessibilityLabel={back ? strings.tabBar.backTo(label) : label}
+      accessibilityLabel={
+        back
+          ? strings.tabBar.backTo(label)
+          : dotted
+            ? `${label}, ${strings.collaboration.waiting}`
+            : label
+      }
       accessibilityHint={strings.tabBar.editHint}
       accessibilityState={back ? undefined : { selected: focused }}
       accessibilityActions={[
@@ -202,6 +219,8 @@ function BothFaces({ name, lit, dim }: { name: string; lit: ReactNode; dim: Reac
 
 const faces = StyleSheet.create({
   face: { alignItems: "center", justifyContent: "center", gap: 2 },
+  /** The invite dot, on the icon's top-right corner. */
+  dot: { position: "absolute", top: -CELL / 4, right: -CELL / 2 },
 });
 
 /**

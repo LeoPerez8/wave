@@ -261,9 +261,15 @@ type Props = {
   empty: ReactElement;
   /** A collaborative playlist's members: each row ends with the initial of who added it. */
   members?: readonly CollaborationMember[] | undefined;
+  /**
+   * An invite's preview: the songs show as they are, and nothing plays, opens a menu, swipes,
+   * moves or suggests.
+   */
+  preview?: boolean;
 };
 
 const NO_MEMBERS: readonly CollaborationMember[] = [];
+const ignoreMenu = (): void => undefined;
 
 const NO_ITEMS: readonly PlaylistEntryRow[] = [];
 
@@ -319,6 +325,7 @@ export function PlaylistItems({
   customOrder = true,
   showReleaseYear = false,
   members = NO_MEMBERS,
+  preview = false,
 }: Props) {
   const { strings } = useLocalisation();
   const path = useCurrentPath();
@@ -367,7 +374,7 @@ export function PlaylistItems({
   const find = useFindInLegendList(list, order, entryText, true);
   // The rows shown: the whole playlist, or the songs the query finds, in playlist order.
   const { found, shown } = find;
-  const reorderable = found === null && customOrder;
+  const reorderable = found === null && customOrder && !preview;
   const selecting = listSelection.selecting;
   const orderRef = useRef(order);
   useLayoutEffect(() => {
@@ -448,7 +455,7 @@ export function PlaylistItems({
   );
   // Suggestions come from YouTube Music radios: with YT Music off there are none.
   const ytMusic = useYtMusicEnabled();
-  const recommending = ytMusic && items !== undefined && found === null && !selecting;
+  const recommending = ytMusic && items !== undefined && found === null && !selecting && !preview;
   const suggestions = usePlaylistSuggestionsVisit(playlistId, recommending, sectionSight, items);
   // Kept here, not in the section: the list recycles it away while it's out of sight.
   const recommendationSelection = usePlaylistRecommendationsSelection(suggestions);
@@ -663,13 +670,15 @@ export function PlaylistItems({
           selection={selection}
           // A found song plays the whole playlist from its own place in it.
           onPlay={(item) => {
+            if (preview) return;
             const entry = entryOf(item);
             if (entry !== null)
               playPlaylistEntries(order, places.get(entry), context, { ownEntries: true });
           }}
-          onMenu={menu}
-          onSongSwipe={swipe}
+          onMenu={preview ? ignoreMenu : menu}
+          onSongSwipe={preview ? undefined : swipe}
           onSongRemove={(item) => {
+            if (preview) return;
             const entry = entryOf(item);
             if (entry !== null) onRemove(entry);
           }}

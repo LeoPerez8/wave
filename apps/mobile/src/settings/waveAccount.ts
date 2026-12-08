@@ -28,7 +28,7 @@ const WAVE_ACCOUNT_CONFIG = waveAccountConfig(Constants.expoConfig?.extra);
 /** Whether this build has a sync service, so a Wave account can sign in at all. */
 export const waveAccountAvailable = WAVE_ACCOUNT_CONFIG !== null;
 
-/** The sync service's address on this build (its `/invite` links open Wave); null without one. */
+/** The sync service's address on this build; null without one. */
 export const waveSyncUrl: string | null = WAVE_ACCOUNT_CONFIG?.syncUrl ?? null;
 
 /** Whether the card about what goes up has led to a sign-in on this phone (it shows until then). */

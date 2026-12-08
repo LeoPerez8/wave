@@ -29,9 +29,7 @@ export const itemActionsEn = {
     deletePlaylists: "Delete Playlists",
     // A collaborative playlist's entries (docs/spec.md, Collaborative playlists, The menu).
     makeCollaborative: "Make Collaborative",
-    invite: "Invite",
-    members: "Members",
-    endCollaboration: "End Collaboration",
+    collaboration: "Collaboration",
     leavePlaylist: "Leave Playlist",
     fixSong: "Fix Song",
     fixSongs: "Fix Songs",

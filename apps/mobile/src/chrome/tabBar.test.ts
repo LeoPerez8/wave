@@ -24,6 +24,9 @@ const harness = {
   /** Search's row as last drawn (whether with the round pill, and how far it's lifted), and its mounts. */
   row: null as { back: boolean; lift: number } | null,
   rowMounts: 0,
+  /** Whether a received invite waits in the Library. */
+  invitesWaiting: false,
+  invitesListeners: new Set<() => void>(),
 };
 Object.assign(globalThis, { __tabBarTest: harness });
 
@@ -31,6 +34,11 @@ const navigate = (focused: string): void => {
   harness.focused = focused;
   harness.version++;
   for (const listener of harness.listeners) listener();
+};
+
+const setInvitesWaiting = (waiting: boolean): void => {
+  harness.invitesWaiting = waiting;
+  for (const listener of harness.invitesListeners) listener();
 };
 
 const react = JSON.stringify(import.meta.resolve("react"));
@@ -63,10 +71,20 @@ const [{ TabBar }, { followShownTab }] = await loadWithStubs<
        export const useSafeAreaInsets = () => insets;`,
   ),
   "@/lib/renderCost": stubModule(`export const useRenderCost = () => {};`),
-  "@/catalog/grid": stubModule(`export const grid = { margin: 16 };`),
+  "@/catalog/grid": stubModule(`export const CELL = 8; export const grid = { margin: 16 };`),
+  "@/catalog/cards/CardParts": stubModule(`export const ChangedDot = () => null;`),
+  "@/collaboration/invites": stubModule(
+    `import { useSyncExternalStore } from ${react};
+       const subscribe = (listener) => {
+         ${t}.invitesListeners.add(listener);
+         return () => ${t}.invitesListeners.delete(listener);
+       };
+       export const useInvitesWaiting = (shown = true) =>
+         useSyncExternalStore(subscribe, () => shown && ${t}.invitesWaiting);`,
+  ),
   "@/glass/Glass": stubModule(`export const Glass = () => null;`),
   "@/localisation/localisation": stubModule(
-    `const localisation = { strings: { tabBar: { edit: "Edit", editHint: "Hint", backTo: (tab) => "Back to " + tab }, settings: { settings: "Settings", pages: { versionHistory: "Version History" } } } };
+    `const localisation = { strings: { tabBar: { edit: "Edit", editHint: "Hint", backTo: (tab) => "Back to " + tab }, settings: { settings: "Settings", pages: { versionHistory: "Version History" } }, collaboration: { waiting: "Invites waiting" } } };
        export const useLocalisation = () => localisation;`,
   ),
   // Records each tab drawn, by its label, and its latest tap handler.
@@ -193,6 +211,21 @@ test("tapping Search asks for its field's focus, when it switches and when it's 
     await act(() => harness.presses.get("library")!({}));
     assert.equal(harness.searchFocus, 2);
   } finally {
+    await bar.close();
+  }
+});
+
+test("while an invite waits, the Library tab reads so, and no other tab draws again", async () => {
+  const bar = await drawn();
+  try {
+    harness.drawn.length = 0;
+    await act(() => setInvitesWaiting(true));
+    assert.deepEqual(harness.drawn, ["library, Invites waiting"]);
+    harness.drawn.length = 0;
+    await act(() => setInvitesWaiting(false));
+    assert.deepEqual(harness.drawn, ["library"]);
+  } finally {
+    setInvitesWaiting(false);
     await bar.close();
   }
 });

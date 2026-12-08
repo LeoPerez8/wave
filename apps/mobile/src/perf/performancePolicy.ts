@@ -1144,6 +1144,22 @@ export const OWN_PRESS: Record<string, Exception> = {
   "app/library/album/[id].tsx#AlbumHead": {
     reason: "The album page's artist line is a link to the artist.",
   },
+  "app/library/playlist/[id].tsx#PlaylistHead": {
+    reason: "The playlist's cover opens its image card: the artwork is the control's face.",
+  },
+  "collaboration/CollaborationScreen.tsx#CollaborationScreen": {
+    reason:
+      "Invite People and End Collaboration / Leave Playlist are full-width rows, not buttons.",
+  },
+  "collaboration/CollaborationScreen.tsx#MemberRow": {
+    reason: "A member's row: the owner's long press opens the card with Remove.",
+  },
+  "library/collaborativePlaylists.tsx#CollaborativeMembers": {
+    reason: "The members line under a playlist's name opens its Collaboration screen.",
+  },
+  "collaboration/LibraryInvites.tsx#InviteRow": {
+    reason: "An invite's row: its mosaic and lines open the invite's preview.",
+  },
   "catalog/CardChoiceRow.tsx#CardChoiceRow": {
     reason: "A card's Body choice row with its check cell, like a menu row (#1708).",
   },

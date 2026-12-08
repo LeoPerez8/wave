@@ -8,6 +8,7 @@ import {
   confirmsFirst,
   isDestructiveAction,
   ITEM_ACTION_LABELS,
+  playlistCoverActions,
   commonKind,
   isCollectionKind,
   itemActions,
@@ -121,31 +122,17 @@ describe("itemActions", () => {
     assert.ok(!offers(tracks([{ streamed: true, artistNames: ["A"] }])));
   });
 
-  test("Delete Playlist, Delete Playlists, End Collaboration and Leave Playlist are red like Delete and Remove from Library, and no other entry is", () => {
+  test("Delete Playlist, Delete Playlists and Leave Playlist are red like Delete and Remove from Library, and no other entry is", () => {
     assert.deepEqual(
       Object.keys(ITEM_ACTION_LABELS).filter((action) => isDestructiveAction(action as ItemAction)),
-      [
-        "deletePlaylist",
-        "deletePlaylists",
-        "endCollaboration",
-        "leavePlaylist",
-        "delete",
-        "removeFromLibrary",
-      ],
+      ["deletePlaylist", "deletePlaylists", "leavePlaylist", "delete", "removeFromLibrary"],
     );
   });
 
   test("Delete, Remove from Library and the playlist removals ask first, so the selection only ends once it's confirmed", () => {
     assert.deepEqual(
       Object.keys(ITEM_ACTION_LABELS).filter((action) => confirmsFirst(action as ItemAction)),
-      [
-        "deletePlaylist",
-        "deletePlaylists",
-        "endCollaboration",
-        "leavePlaylist",
-        "delete",
-        "removeFromLibrary",
-      ],
+      ["deletePlaylist", "deletePlaylists", "leavePlaylist", "delete", "removeFromLibrary"],
     );
   });
 
@@ -306,9 +293,8 @@ describe("itemActions", () => {
       selectable: true,
       onlineLookups: true,
     });
-    assert.deepEqual(names(menu).slice(-7), [
+    assert.deepEqual(names(menu).slice(-6), [
       "renamePlaylist",
-      "changeImage",
       "share",
       "makeCollaborative",
       "fixSongs",
@@ -537,26 +523,24 @@ describe("itemActions", () => {
     }
   });
 
-  test("a playlist's menu changes its image, and adjusts or removes it once it has one", () => {
+  test("a playlist's cover changes its image, and adjusts or removes it once it has one; the menu doesn't", () => {
     const menu = (hasImage?: boolean) =>
       names(itemActions({ kind: "playlist", items: [{ hasImage }], here: "/" }));
-    assert.deepEqual(menu().slice(-6), [
-      "addToPlaylist",
+    assert.deepEqual(menu(true).slice(-4), [
       "renamePlaylist",
-      "changeImage",
       "share",
       "makeCollaborative",
       "deletePlaylist",
     ]);
-    assert.deepEqual(menu(true).slice(-7), [
-      "renamePlaylist",
-      "changeImage",
-      "adjustImage",
-      "removeImage",
-      "share",
-      "makeCollaborative",
-      "deletePlaylist",
-    ]);
+    for (const collaboration of ["owner", "member"] as const) {
+      const entries = names(
+        itemActions({ kind: "playlist", items: [{ hasImage: true, collaboration }], here: "/" }),
+      );
+      for (const image of ["changeImage", "adjustImage", "removeImage"])
+        assert.ok(!entries.includes(image), `${collaboration}: ${image}`);
+    }
+    assert.deepEqual(playlistCoverActions(false), ["changeImage"]);
+    assert.deepEqual(playlistCoverActions(true), ["changeImage", "adjustImage", "removeImage"]);
     assert.equal(ITEM_ACTION_LABELS.changeImage, "Change Image");
     assert.equal(ITEM_ACTION_LABELS.adjustImage, "Adjust Image");
     assert.equal(ITEM_ACTION_LABELS.removeImage, "Remove Image");
@@ -564,6 +548,13 @@ describe("itemActions", () => {
     assert.ok(!confirmsFirst("adjustImage"));
     assert.ok(!isDestructiveAction("removeImage"));
     assert.ok(!confirmsFirst("removeImage"));
+  });
+
+  test("a playlist's cover is a button named for its image, on the phone and the computer", () => {
+    for (const device of ["phone", "desktop"] as const) {
+      assert.equal(catalogueOf("en", device).playlists.playlistImage, "Playlist image");
+      assert.equal(catalogueOf("pt-BR", device).playlists.playlistImage, "Imagem da playlist");
+    }
   });
 
   test("selecting a playlist doesn't offer its image entries: they're the menu's", () => {

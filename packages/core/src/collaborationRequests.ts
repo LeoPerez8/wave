@@ -1,17 +1,20 @@
 /**
  * The sync service's routes for collaborative playlists (`apps/sync/README.md`, Collaborative
- * playlists, Invite links, `PUT /v1/account/name`) and for public orbits (Public orbits: the
+ * playlists, Invites, `PUT /v1/account/name`) and for public orbits (Public orbits: the
  * account's summary and the ones Other orbits shows), as the app calls them. The session token
  * stays with the phone's native module and the desktop's main process, which send each request
  * only when `isCollaborationRequest` takes it; this builds the requests and reads the answers.
  * An answer is what the route gives, a refusal the caller can act on, or a failure.
  */
 import { accountPhotoUrl } from "./accountPhoto.ts";
+import type { InviteAccount, PendingInvite } from "./collaborationScreen.ts";
 import { type OrbitSummary, parseOrbitSummary } from "./orbitSummary.ts";
 import type { ServedOrbit } from "./otherOrbits.ts";
 import {
+  readPlaylistEntry,
   readPullPage,
   readPushAnswer,
+  type SyncPlaylistEntry,
   type SyncPullPage,
   type SyncPushAnswer,
 } from "./syncWire.ts";
@@ -49,23 +52,25 @@ export interface Collaboration {
   readonly members: readonly CollaborationMember[];
 }
 
-/** The invite link the owner just created. Only this answer ever holds the link. */
-export interface CreatedInvite {
-  readonly url: string;
-  readonly expiresAt: number;
-}
-
-/** The playlist's active link, without its address: when it was made and its last day. */
-export interface ActiveInvite {
+/** An invite a playlist sent, as its members list them: who, by whom and when. */
+export interface SentInvite extends PendingInvite {
   readonly createdAt: number;
-  readonly expiresAt: number;
 }
 
-/** What an invite link names, before anyone joins. */
-export interface InviteDetails {
+/** An invite the session's account received, with what the playlist holds now. */
+export interface PlaylistInvite {
   readonly playlistId: string;
+  /** Null for a playlist the service holds no name for. */
   readonly playlistName: string | null;
-  readonly ownerName: string | null;
+  /** Its songs now, removed ones aside. */
+  readonly songCount: number;
+  /** The member who sent it. */
+  readonly from: InviteAccount;
+  readonly createdAt: number;
+  /** Its members, the owner first. */
+  readonly members: readonly CollaborationMember[];
+  /** Its entries, as a member's pull gives them, in their order. */
+  readonly entries: readonly SyncPlaylistEntry[];
 }
 
 /**
@@ -76,7 +81,10 @@ export interface InviteDetails {
  * - `deleted`: the owner deleted the playlist.
  * - `notFound`: the playlist (or the member to remove) isn't there.
  * - `taken`: the playlist id names another account's collaboration.
- * - `linkNotValid`: the invite link names nothing, expired, was turned off or replaced.
+ * - `alreadyMember`: the account invited is in the playlist already.
+ * - `alreadyInvited`: the account invited has an invite to it already.
+ * - `notInviter`: only the member who sent an invite, or the owner, cancels it.
+ * - `noInvite`: the invite is gone: answered, cancelled, or its playlist ended.
  * - `full`: a limit of the service; `limit` names which.
  */
 export type CollaborationRefusal =
@@ -86,7 +94,10 @@ export type CollaborationRefusal =
   | "deleted"
   | "notFound"
   | "taken"
-  | "linkNotValid"
+  | "alreadyMember"
+  | "alreadyInvited"
+  | "notInviter"
+  | "noInvite"
   | "full";
 
 /**
@@ -104,8 +115,6 @@ export type CollaborationResult<T> =
 export interface CollaborationCall<T> {
   readonly request: CollaborationRequest;
   readonly read: (body: string) => { readonly value: T } | null;
-  /** The route takes an invite token: its `not_found` means the link, not a playlist. */
-  readonly invite?: boolean;
 }
 
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
@@ -176,11 +185,9 @@ const call = <T>(
   path: string,
   body: unknown,
   read: (body: string) => { readonly value: T } | null,
-  invite = false,
 ): CollaborationCall<T> => ({
   request: { method, path, body: body === undefined ? null : JSON.stringify(body) },
   read,
-  ...(invite ? { invite } : {}),
 });
 
 const collaborationOf = some((body) => readCollaboration(parse(body)));
@@ -241,59 +248,102 @@ export const leaveCollaborationCall = (playlistId: string): CollaborationCall<nu
     nothing,
   );
 
-/** `POST /v1/collaboration/invite`: the owner creates a link, ending the active one. */
-export const createInviteCall = (playlistId: string): CollaborationCall<CreatedInvite> =>
-  call(
-    "POST",
-    "/v1/collaboration/invite",
-    { playlistId },
-    some((body) => {
-      const raw = parse(body);
-      return isRecord(raw) && typeof raw.url === "string" && Number.isSafeInteger(raw.expiresAt)
-        ? { url: raw.url, expiresAt: raw.expiresAt as number }
-        : null;
-    }),
-  );
+const accountOf = (raw: unknown): InviteAccount | null =>
+  isRecord(raw) && typeof raw.accountId === "string" && textOrNull(raw.name)
+    ? { accountId: raw.accountId, name: raw.name, photoUrl: accountPhotoUrl(raw.photoUrl) }
+    : null;
 
-/** `GET /v1/collaboration/invite`: the active link's dates, null when none lets people in. */
-export const readInviteCall = (playlistId: string): CollaborationCall<ActiveInvite | null> =>
-  call("GET", query("/v1/collaboration/invite", [["playlist", playlistId]]), undefined, (body) => {
+/** Reads the list [key] of an answer, each item by [read]; an item it can't read is left out. */
+const listOf =
+  <T>(key: string, read: (raw: unknown) => T | null) =>
+  (body: string): { readonly value: T[] } | null => {
     const raw = parse(body);
-    if (!isRecord(raw)) return null;
-    const invite = raw.invite;
-    if (invite === null) return { value: null };
-    return isRecord(invite) &&
-      Number.isSafeInteger(invite.createdAt) &&
-      Number.isSafeInteger(invite.expiresAt)
-      ? { value: { createdAt: invite.createdAt as number, expiresAt: invite.expiresAt as number } }
+    const items = isRecord(raw) ? raw[key] : undefined;
+    return Array.isArray(items)
+      ? { value: items.flatMap((item: unknown) => read(item) ?? []) }
       : null;
-  });
+  };
 
-/** `DELETE /v1/collaboration/invite`: the owner turns the active link off. */
-export const turnOffInviteCall = (playlistId: string): CollaborationCall<null> =>
-  call("DELETE", query("/v1/collaboration/invite", [["playlist", playlistId]]), undefined, nothing);
-
-/** `POST /v1/invite`: what the link's [token] names. Joins nothing. */
-export const lookUpInviteCall = (token: string): CollaborationCall<InviteDetails> =>
+/** `GET /v1/accounts/search`: other Wave accounts whose name holds [text]; never an email. */
+export const searchAccountsCall = (text: string): CollaborationCall<InviteAccount[]> =>
   call(
-    "POST",
-    "/v1/invite",
-    { token },
-    some((body) => {
-      const raw = parse(body);
-      return isRecord(raw) &&
-        typeof raw.playlistId === "string" &&
-        textOrNull(raw.playlistName) &&
-        textOrNull(raw.ownerName)
-        ? { playlistId: raw.playlistId, playlistName: raw.playlistName, ownerName: raw.ownerName }
-        : null;
-    }),
-    true,
+    "GET",
+    query("/v1/accounts/search", [["q", text]]),
+    undefined,
+    listOf("accounts", accountOf),
   );
 
-/** `POST /v1/invite/join`: makes the session's account a member with the link's [token]. */
-export const joinInviteCall = (token: string): CollaborationCall<Collaboration> =>
-  call("POST", "/v1/invite/join", { token }, collaborationOf, true);
+/** `POST /v1/collaboration/invites`: a member invites the account [accountId]. */
+export const sendInviteCall = (playlistId: string, accountId: string): CollaborationCall<null> =>
+  call("POST", "/v1/collaboration/invites", { playlistId, accountId }, nothing);
+
+/** `DELETE /v1/collaboration/invites`: the member who sent it, or the owner, cancels it. */
+export const cancelInviteCall = (playlistId: string, accountId: string): CollaborationCall<null> =>
+  call(
+    "DELETE",
+    query("/v1/collaboration/invites", [
+      ["playlist", playlistId],
+      ["account", accountId],
+    ]),
+    undefined,
+    nothing,
+  );
+
+/** `GET /v1/collaboration/invites`: the playlist's invites not answered yet, for its members. */
+export const sentInvitesCall = (playlistId: string): CollaborationCall<SentInvite[]> =>
+  call(
+    "GET",
+    query("/v1/collaboration/invites", [["playlist", playlistId]]),
+    undefined,
+    listOf("invites", (raw) => {
+      const account = accountOf(raw);
+      return account !== null &&
+        isRecord(raw) &&
+        typeof raw.invitedBy === "string" &&
+        Number.isSafeInteger(raw.createdAt)
+        ? { ...account, invitedBy: raw.invitedBy, createdAt: raw.createdAt as number }
+        : null;
+    }),
+  );
+
+/** `GET /v1/invites`: the session's account's invites, newest first, each with a preview. */
+export const receivedInvitesCall = (): CollaborationCall<PlaylistInvite[]> =>
+  call(
+    "GET",
+    "/v1/invites",
+    undefined,
+    listOf("invites", (raw) => {
+      if (!isRecord(raw)) return null;
+      const from = accountOf(raw.from);
+      return typeof raw.playlistId === "string" &&
+        textOrNull(raw.playlistName) &&
+        Number.isSafeInteger(raw.songCount) &&
+        from !== null &&
+        Number.isSafeInteger(raw.createdAt) &&
+        Array.isArray(raw.members) &&
+        Array.isArray(raw.entries)
+        ? {
+            playlistId: raw.playlistId,
+            playlistName: raw.playlistName,
+            songCount: raw.songCount as number,
+            from,
+            createdAt: raw.createdAt as number,
+            members: raw.members.flatMap(
+              (member: unknown) => readCollaborationMember(member) ?? [],
+            ),
+            entries: raw.entries.flatMap((entry: unknown) => readPlaylistEntry(entry) ?? []),
+          }
+        : null;
+    }),
+  );
+
+/** `POST /v1/invites/accept`: joins the playlist of the session's account's invite. */
+export const acceptInviteCall = (playlistId: string): CollaborationCall<Collaboration> =>
+  call("POST", "/v1/invites/accept", { playlistId }, collaborationOf);
+
+/** `POST /v1/invites/decline`: declines the session's account's invite; no one is told. */
+export const declineInviteCall = (playlistId: string): CollaborationCall<null> =>
+  call("POST", "/v1/invites/decline", { playlistId }, nothing);
 
 /**
  * `POST /v1/collaboration/push`: a member's push of one playlist's row and entries ([body],
@@ -368,6 +418,9 @@ export const orbitsCall = (): CollaborationCall<readonly ServedOrbit[]> =>
 /** An id or cursor as the routes take it in a query. */
 const ID = "[0-9A-Za-z_-]{1,128}";
 
+/** A search text as `encodeURIComponent` writes it, up to the service's 200 characters. */
+const SEARCH_TEXT = "[0-9A-Za-z%_.!~*'()-]{0,1800}";
+
 /** Every request the app may send for collaborative playlists and public orbits, by method. */
 const ALLOWED: readonly (readonly [CollaborationMethod, RegExp])[] = [
   ["PUT", /^\/v1\/account\/name$/],
@@ -376,11 +429,13 @@ const ALLOWED: readonly (readonly [CollaborationMethod, RegExp])[] = [
   ["GET", new RegExp(`^/v1/collaboration/members\\?playlist=${ID}$`)],
   ["DELETE", new RegExp(`^/v1/collaboration/members\\?playlist=${ID}&account=${ID}$`)],
   ["DELETE", new RegExp(`^/v1/collaboration/membership\\?playlist=${ID}$`)],
-  ["POST", /^\/v1\/collaboration\/invite$/],
-  ["GET", new RegExp(`^/v1/collaboration/invite\\?playlist=${ID}$`)],
-  ["DELETE", new RegExp(`^/v1/collaboration/invite\\?playlist=${ID}$`)],
-  ["POST", /^\/v1\/invite$/],
-  ["POST", /^\/v1\/invite\/join$/],
+  ["GET", new RegExp(`^/v1/accounts/search\\?q=${SEARCH_TEXT}$`)],
+  ["POST", /^\/v1\/collaboration\/invites$/],
+  ["DELETE", new RegExp(`^/v1/collaboration/invites\\?playlist=${ID}&account=${ID}$`)],
+  ["GET", new RegExp(`^/v1/collaboration/invites\\?playlist=${ID}$`)],
+  ["GET", /^\/v1\/invites$/],
+  ["POST", /^\/v1\/invites\/accept$/],
+  ["POST", /^\/v1\/invites\/decline$/],
   ["POST", new RegExp(`^/v1/collaboration/push\\?playlist=${ID}$`)],
   ["GET", new RegExp(`^/v1/collaboration/pull\\?playlist=${ID}(&since=${ID})?$`)],
   ["PUT", /^\/v1\/orbit$/],
@@ -403,7 +458,10 @@ const REFUSALS: Readonly<Record<string, CollaborationRefusal>> = {
   deleted: "deleted",
   not_found: "notFound",
   taken: "taken",
-  invite_ended: "linkNotValid",
+  already_member: "alreadyMember",
+  already_invited: "alreadyInvited",
+  not_inviter: "notInviter",
+  no_invite: "noInvite",
 };
 
 /** What [call] came to, from the service's [status] and [body]. */
@@ -425,10 +483,7 @@ export const collaborationAnswer = <T>(
   const refusal = typeof error === "string" ? REFUSALS[error] : undefined;
   if (refusal === undefined || !REFUSAL_STATUS[refusal].includes(status))
     return { type: "failed", status };
-  return {
-    type: "refused",
-    refusal: call.invite === true && refusal === "notFound" ? "linkNotValid" : refusal,
-  };
+  return { type: "refused", refusal };
 };
 
 /** The status each refusal comes with; the same error with another status is a failure. */
@@ -439,6 +494,9 @@ const REFUSAL_STATUS: Readonly<Record<CollaborationRefusal, readonly number[]>> 
   deleted: [403],
   notFound: [404],
   taken: [409],
-  linkNotValid: [410],
+  alreadyMember: [409],
+  alreadyInvited: [409],
+  notInviter: [403],
+  noInvite: [404],
   full: [403, 413],
 };

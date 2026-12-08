@@ -1,12 +1,14 @@
 /**
  * The daily Follows check while Wave is closed (#811): WorkManager, through
  * expo-background-task, runs the same check Home opening runs, with Core's
- * 24-hour window, and posts new shows' notifications as it does. Its runs
- * need any network.
+ * 24-hour window, and posts new shows' notifications as it does. Signed in to
+ * the Wave account, it also pulls the account's invites and announces each new
+ * one (`checkInvites`). Its runs need any network.
  */
 import * as BackgroundTask from "expo-background-task";
 import * as TaskManager from "expo-task-manager";
 
+import { checkInvites } from "@/collaboration/inviteCheck";
 import { appRuntime } from "@/library/runtime";
 
 import { checkFollowReleases } from "./followReleases";
@@ -16,12 +18,16 @@ const FOLLOW_CHECK_TASK = "wave.followCheck";
 // Defined as the bundle loads (index.ts imports it through services.ts), so a run that starts Wave headless
 // finds it before the app's first screen, or with none.
 TaskManager.defineTask(FOLLOW_CHECK_TASK, async () => {
+  // The invites don't wait on the releases, nor fail with them.
+  const invites = checkInvites();
   try {
     await appRuntime.runPromise(checkFollowReleases(undefined, "background"));
     return BackgroundTask.BackgroundTaskResult.Success;
   } catch (error) {
     console.warn("[wave] The daily Follows check failed", error);
     return BackgroundTask.BackgroundTaskResult.Failed;
+  } finally {
+    await invites;
   }
 });
 

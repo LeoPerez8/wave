@@ -206,6 +206,11 @@ declare class WaveNativeModule extends NativeModule<WaveNativeEvents> {
     channel: string,
   ): boolean;
   /**
+   * Posts a new invite's notification on the Playlist invites channel, a tap opening its
+   * preview; false when notifications are off. Absent from an APK built before it.
+   */
+  postInviteNotification?(id: string, title: string, body: string, channel: string): boolean;
+  /**
    * Whether the phone is online (Android checked its default network reaches
    * the internet) and on mobile data rather than Wi-Fi: the native cache,
    * which `onConnectivityChanged` follows. Read once; checks use `online()`.

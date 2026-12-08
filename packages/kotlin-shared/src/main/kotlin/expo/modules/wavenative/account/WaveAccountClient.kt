@@ -260,7 +260,9 @@ class WaveAccountClient(
     )
     /** An id or cursor as the collaboration routes take it in a query (Core's `ID`). */
     const val ID = "[0-9A-Za-z_-]{1,128}"
-    /** Core's `isCollaborationRequest`: the account's name, collaborations, invites, a member's push and pull, public orbits. */
+    /** An invite search's text as `encodeURIComponent` writes it (Core's `SEARCH_TEXT`). */
+    const val SEARCH_TEXT = "[0-9A-Za-z%_.!~*'()-]{0,1800}"
+    /** Core's `isCollaborationRequest`: the account's name, collaborations, the invite search and invites, a member's push and pull, public orbits. */
     val COLLABORATION = listOf(
       "PUT" to Regex("""^/v1/account/name$"""),
       "POST" to Regex("""^/v1/collaboration$"""),
@@ -268,11 +270,13 @@ class WaveAccountClient(
       "GET" to Regex("""^/v1/collaboration/members\?playlist=$ID$"""),
       "DELETE" to Regex("""^/v1/collaboration/members\?playlist=$ID&account=$ID$"""),
       "DELETE" to Regex("""^/v1/collaboration/membership\?playlist=$ID$"""),
-      "POST" to Regex("""^/v1/collaboration/invite$"""),
-      "GET" to Regex("""^/v1/collaboration/invite\?playlist=$ID$"""),
-      "DELETE" to Regex("""^/v1/collaboration/invite\?playlist=$ID$"""),
-      "POST" to Regex("""^/v1/invite$"""),
-      "POST" to Regex("""^/v1/invite/join$"""),
+      "GET" to Regex("""^/v1/accounts/search\?q=$SEARCH_TEXT$"""),
+      "POST" to Regex("""^/v1/collaboration/invites$"""),
+      "DELETE" to Regex("""^/v1/collaboration/invites\?playlist=$ID&account=$ID$"""),
+      "GET" to Regex("""^/v1/collaboration/invites\?playlist=$ID$"""),
+      "GET" to Regex("""^/v1/invites$"""),
+      "POST" to Regex("""^/v1/invites/accept$"""),
+      "POST" to Regex("""^/v1/invites/decline$"""),
       "POST" to Regex("""^/v1/collaboration/push\?playlist=$ID$"""),
       "GET" to Regex("""^/v1/collaboration/pull\?playlist=$ID(&since=$ID)?$"""),
       "PUT" to Regex("""^/v1/orbit$"""),

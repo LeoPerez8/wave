@@ -8,33 +8,33 @@ deletes accounts. It also keeps each account's public orbit summary and hands it
 accounts (Other orbits, spec #1965). See "Wave
 account and sync", "Genius About" and "Followed artists" in `docs/spec.md`.
 
-| File                    | What it holds                                                           |
-| ----------------------- | ----------------------------------------------------------------------- |
-| `src/worker.ts`         | The Worker entry: builds the service from the Worker's secrets and vars |
-| `src/service.ts`        | The routes, sessions, the rate limits and the allowlist                 |
-| `src/google.ts`         | Checking a Google ID token (RS256 against Google's JWKS)                |
-| `src/store.ts`          | Push (merge and number changes), pull (pages) and account deletion      |
-| `src/collaborations.ts` | A collaborative playlist's record: owner, members, leaving and removal  |
-| `src/invites.ts`        | A collaborative playlist's invite link: create, read, turn off, join    |
-| `src/soulseek.ts`       | The account's Soulseek account, its password encrypted (`SOULSEEK_KEY`) |
-| `src/orbits.ts`         | The accounts' public orbit summaries: keep, remove, serve               |
-| `src/proxy.ts`          | A provider's fixed requests: the cache, the provider call, its failures |
-| `src/tables.ts`         | The synced tables: wire fields, checks and columns                      |
-| `src/migrations.ts`     | The schema, as ordered migrations                                       |
-| `src/limits.ts`         | `SYNC_LIMITS` and `USAGE_WARNINGS`                                      |
-| `src/sessions.ts`       | Session expiry and the hourly deletion of expired sessions              |
-| `src/maintenance.ts`    | The hourly maintenance (the Cron Trigger): expired sessions, usage      |
-| `src/usage.ts`          | The hourly usage watch                                                  |
-| `src/turso.ts`          | The maintenance's statements, one Turso HTTP request each               |
-| `src/compatibility.ts`  | The compatibility report: current use against the selected limits       |
-| `scripts/migrate.ts`    | Runs pending migrations against `TURSO_DATABASE_URL`                    |
-| `scripts/account-id.ts` | Prints an account's id by its email (`scripts/fetch-logs.sh` uses it)   |
+| File                    | What it holds                                                            |
+| ----------------------- | ------------------------------------------------------------------------ |
+| `src/worker.ts`         | The Worker entry: builds the service from the Worker's secrets and vars  |
+| `src/service.ts`        | The routes, sessions, the rate limits and the allowlist                  |
+| `src/google.ts`         | Checking a Google ID token (RS256 against Google's JWKS)                 |
+| `src/store.ts`          | Push (merge and number changes), pull (pages) and account deletion       |
+| `src/collaborations.ts` | A collaborative playlist's record: owner, members, leaving and removal   |
+| `src/invites.ts`        | Invites to a collaborative playlist: send, cancel, list, accept, decline |
+| `src/accountSearch.ts`  | The invite search: Wave accounts by name                                 |
+| `src/orbits.ts`         | The accounts' public orbit summaries: keep, remove, serve                |
+| `src/soulseek.ts`       | The account's Soulseek account, its password encrypted (`SOULSEEK_KEY`)  |
+| `src/proxy.ts`          | A provider's fixed requests: the cache, the provider call, its failures  |
+| `src/tables.ts`         | The synced tables: wire fields, checks and columns                       |
+| `src/migrations.ts`     | The schema, as ordered migrations                                        |
+| `src/limits.ts`         | `SYNC_LIMITS` and `USAGE_WARNINGS`                                       |
+| `src/sessions.ts`       | Session expiry and the hourly deletion of expired sessions               |
+| `src/maintenance.ts`    | The hourly maintenance (the Cron Trigger): expired sessions, usage       |
+| `src/usage.ts`          | The hourly usage watch                                                   |
+| `src/turso.ts`          | The maintenance's statements, one Turso HTTP request each                |
+| `src/compatibility.ts`  | The compatibility report: current use against the selected limits        |
+| `scripts/migrate.ts`    | Runs pending migrations against `TURSO_DATABASE_URL`                     |
+| `scripts/account-id.ts` | Prints an account's id by its email (`scripts/fetch-logs.sh` uses it)    |
 
 ## API
 
-Every body is JSON but an app log's (`POST /v1/logs`). Every route but `POST /v1/session`, the invite page (`GET /invite`) and
-`GET /.well-known/assetlinks.json` needs the session token as
-`Authorization: Bearer <sessionToken>`. Only `POST /v1/session` ever answers a session token,
+Every body is JSON but an app log's (`POST /v1/logs`). Every route but `POST /v1/session` needs
+the session token as `Authorization: Bearer <sessionToken>`. Only `POST /v1/session` ever answers a session token,
 and nothing logs a session token, an ID token, an address or a Soulseek password.
 
 ### Refused before the database
@@ -47,8 +47,8 @@ names in `CF-Connecting-IP` (kept only as a SHA-256):
   that puts many phones behind one address.
 - A token that isn't the shape `POST /v1/session` gives (43 base64url characters) answers
   `401 { "error": "unauthorized" }` without a lookup.
-- Past `maxFailedLookupsPerAddressPerMinute` lookups that find no session, or no invite (a
-  wrong invite token, see [Invite links](#invite-links)), the address's session routes answer
+- Past `maxFailedLookupsPerAddressPerMinute` lookups that find no session, the address's
+  session routes answer
   `429` with
   `{ "error": "limit", "limit": "maxFailedLookupsPerAddressPerMinute" }` for
   `failedLookupBlockSeconds`, valid sessions included. Requests that find their session never
@@ -384,57 +384,86 @@ Migration `0017_collaborations` adds `collaborations`, `collaboration_members` a
 `collaboration_ends`, and changes no table there was. Deploy it before an app that calls
 these routes.
 
-### Invite links
+### Invites
 
-The only way into a collaborative playlist (`docs/spec.md`, Collaborative playlists, Invite
-link). A playlist has at most one active link: an https address on this service,
-`https://<service>/invite#<token>`, valid for 7 days, for any number of people. The token is
-32 random bytes in base64url, as a session token is, and goes after `#`, so a browser never
-sends it. The service keeps only its SHA-256, with the link's expiry and state
-(`collaboration_invites`); it can tell the owner when the current link ends, but not the link,
-which the app that created it holds.
+The only way into a collaborative playlist (`docs/spec.md`, Collaborative playlists, Invites).
+Any member finds a Wave account by its name and invites it; the account sees the invite with a
+preview of the playlist and accepts or declines it. There is one pending invite per playlist
+and account, and it never expires on its own. Accepting, declining and cancelling delete it;
+so do ending the collaboration, the owner deleting the playlist, deleting the invited account
+or the one that sent it, and the invited account joining the playlist. An account invited
+again after declining gets a new invite. Every route needs the session.
 
-| Route                                                         | Who        | What it does                                                                                                                                                      |
-| ------------------------------------------------------------- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /v1/collaboration/invite`, body `{ "playlistId": "…" }` | owner      | Creates a link and ends the active one. `200 { "url": "https://…/invite#…", "expiresAt": 1761048000000 }`                                                         |
-| `GET /v1/collaboration/invite?playlist=<id>`                  | owner      | `200 { "invite": { "createdAt": …, "expiresAt": … } }`, or `{ "invite": null }` when none lets people in                                                          |
-| `DELETE /v1/collaboration/invite?playlist=<id>`               | owner      | Turns the active link off. `204`, also when there's none                                                                                                          |
-| `POST /v1/invite`, body `{ "token": "…" }`                    | anyone     | `200 { "playlistId": "…", "playlistName": "Road trip", "ownerName": "Ana Souza" }`; joins nothing                                                                 |
-| `POST /v1/invite/join`, body `{ "token": "…" }`               | anyone     | Makes the session's account a member. `200` the `Collaboration`                                                                                                   |
-| `GET /invite`                                                 | no session | The page a browser shows: that this is a Wave invite and to open it in an up-to-date Wave, in the browser's language (`Accept-Language`). Nothing of the playlist |
+| Route                                                                            | Who                      | What it does                                                                                                 |
+| -------------------------------------------------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| `GET /v1/accounts/search?q=<text>`                                               | anyone                   | `200 { "accounts": [{ "accountId": "…", "name": "Bo Lima", "photoUrl": … }] }`: see below                    |
+| `POST /v1/collaboration/invites`, body `{ "playlistId": "…", "accountId": "…" }` | a member                 | Invites that account. `204`                                                                                  |
+| `DELETE /v1/collaboration/invites?playlist=<id>&account=<id>`                    | its sender, or the owner | Cancels that account's invite. `204`                                                                         |
+| `GET /v1/collaboration/invites?playlist=<id>`                                    | a member                 | `200 { "invites": [{ "accountId", "name", "photoUrl", "invitedBy", "createdAt" }] }`, oldest first           |
+| `GET /v1/invites`                                                                | anyone                   | The session's account's invites, newest first: see below                                                     |
+| `POST /v1/invites/accept`, body `{ "playlistId": "…" }`                          | the invited account      | Joins the playlist as a member, as any member joined; drops its end record for it. `200` the `Collaboration` |
+| `POST /v1/invites/decline`, body `{ "playlistId": "…" }`                         | the invited account      | Deletes the invite; no one is told. `204`                                                                    |
 
-"Anyone" is any signed-in account. A token goes in the body, never in a URL. Creating a new
-link marks the earlier one `replaced`, turning it off marks it `off`, and removing a member
-marks it `ended`; a member leaving leaves it as it is. People who joined stay members when
-the link ends. Joining again, as a member or the owner, answers the collaboration and keeps
-when the account joined; one that left or was ended joins again and loses its end record.
-Ending the collaboration, and deleting the owner's account, delete its links.
+"Anyone" is any signed-in account. The search finds other accounts whose Google account name
+holds `q` (accents, case and extra spaces aside), at most 10, in name order: never the email, and
+never the account searching. A blank `q` finds no one, and one past 200 characters answers
+`400`. `invitedBy` is the id of the member who sent the invite.
 
-Refusals, besides the owner routes' `403 not_member` and `403 not_owner` and `400 bad_request`
-(no `playlistId` or `playlist`):
+`GET /v1/invites` answers `{ "invites": [...] }`, each:
 
-- `404 { "error": "not_found" }`: the token names no link, or isn't the shape of one. It counts
-  as a failed lookup of the address (`maxFailedLookupsPerAddressPerMinute`), as an unknown
-  session does.
-- `410 { "error": "invite_ended" }`: the link expired, was turned off or replaced, or ended with a
-  removal. Deleting the playlist ends its collaboration, which deletes its links, so their tokens
-  answer `404`. A finished link is kept until a new link of its
-  playlist is created after its expiry; then its token answers `404`.
+```json
+{
+  "playlistId": "5f0c…",
+  "playlistName": "Road trip",
+  "songCount": 23,
+  "from": { "accountId": "0b6e…", "name": "Ana Souza", "photoUrl": "https://…" },
+  "createdAt": 1760443200000,
+  "members": [
+    {
+      "accountId": "0b6e…",
+      "name": "Ana Souza",
+      "photoUrl": "https://…",
+      "joinedAt": 1760443200000,
+      "owner": true,
+      "self": false
+    }
+  ],
+  "entries": [{ "id": "…", "playlistId": "5f0c…", "orderKey": "a0", "...": "…" }]
+}
+```
 
-Migration `0018_collaboration_invites` adds `collaboration_invites`, and changes no table
-there was.
+`songCount` counts the entries in the playlist's list, removed ones aside, and `entries` are
+those entries in their order, each as a member's `GET /v1/collaboration/pull` gives it.
+`members` is the playlist's `Collaboration` members. An invite to a playlist its owner deleted
+isn't listed.
 
-`GET /.well-known/assetlinks.json`, with no session, is Android's App Link check: it names
-Wave's package (`dev.leoperez.wave`) and the SHA-256 of both certificates in the release APK's
-rotation proof, the two `scripts/ci/sign-apk.sh` pins (`docs/spec.md`, APK signing): the release
-key's and Expo's public debug key's. Android's verifier checks a rotated APK by the first
-certificate of its proof, the debug key's, so with the release key's alone the phone's
-`/invite` filter (`autoVerify: true` in `apps/mobile/app.config.ts`) stays unverified (#1417).
-With both, a tapped link opens a released Wave with nothing to turn on in Open by default. A
-build signed with the debug key alone, a local build included, is verified too; one signed with
-any other key isn't. A change to either pinned key changes the constants in `src/service.ts` and
-needs a deploy. Android checks the host when an APK is installed or updated, so a phone that
-installed Wave before the deploy gets the host verified with its next APK update.
+The service's account limit (`maxAccounts`) bounds who can join: only an account the service
+holds can be found or invited, and accepting makes no account, so it joins even when the
+service is full. There's no member limit per playlist beyond it.
+
+Refusals, besides `400 bad_request` (a field or query parameter missing):
+
+- `403 { "error": "not_member" }`: inviting, cancelling or listing a playlist's invites as an
+  account that isn't in it, or for a playlist that isn't collaborative.
+- `404 { "error": "not_found" }`: inviting an account the service doesn't hold.
+- `409 { "error": "already_member" }`: inviting a member, the one inviting included.
+- `409 { "error": "already_invited" }`: inviting an account that already has a pending invite to
+  the playlist.
+- `403 { "error": "not_inviter" }`: cancelling as a member who neither sent the invite nor owns
+  the playlist.
+- `404 { "error": "no_invite" }`: cancelling, accepting or declining an invite that isn't
+  pending (cancelled, answered, or its collaboration ended).
+
+Migration `0027_playlist_invites` adds `playlist_invites` (playlist, invited account, the
+member who sent it, created at; one row per playlist and account), and changes no table there
+was. The owner deploys `@wave/sync` with it (`pnpm --filter @wave/sync run deploy`) before
+the app release that calls these routes.
+
+The invite links that came before (`/v1/collaboration/invite`, `/v1/invite`,
+`/v1/invite/join`, the `GET /invite` page and `GET /.well-known/assetlinks.json`) are gone and
+answer `404`. Their table, `collaboration_invites` (migration
+`0018_collaboration_invites`), stays, unused; deleting an account still deletes the links it
+made there.
 
 #### A member's push and pull of one playlist
 
@@ -812,7 +841,7 @@ nothing counts it.
 | `maxNewAccountsPerDay`                    | 10        | new accounts in any 24 hours                         |
 | `maxSessionsPerAccount`                   | 10        | valid sessions per account, for a new sign-in        |
 | `maxRequestsPerAddressPerMinute`          | 600       | every route, per address                             |
-| `maxFailedLookupsPerAddressPerMinute`     | 20        | lookups that find no session or invite, per address  |
+| `maxFailedLookupsPerAddressPerMinute`     | 20        | lookups that find no session, per address            |
 | `failedLookupBlockSeconds`                | 300       | how long an address past the line above is held back |
 | `maxGeniusRequestsPerMinute`              | 30        | the Genius routes, per account                       |
 | `maxGeniusRequestsPerDay`                 | 1,000     | Genius requests the cache didn't answer, per account |

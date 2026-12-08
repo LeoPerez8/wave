@@ -268,6 +268,7 @@ import {
   type CatalogSong,
   type PlaylistFindText,
   type PlaylistRecommendationSlot,
+  type PlaylistInvite,
   finishSteps,
 } from "@wave/core";
 
@@ -296,6 +297,13 @@ import {
 } from "@wave/client/db/collaborations";
 
 import { selectAlbumDetail, selectAlbums } from "@wave/client/db/albums";
+import {
+  forgetReceivedInvite,
+  keepReceivedInvites,
+  selectReceivedInvites,
+  type InvitePreview,
+} from "@wave/client/db/receivedInvites";
+import { selectJoinedAccount } from "@wave/client/db/syncRows";
 import { importedPlays, saveImportedPlays, selectImportTracks } from "@wave/client/db/blackPlayer";
 import {
   selectArtistCovers,
@@ -1600,6 +1608,19 @@ export class LibraryStore extends Context.Service<
      * while no pull has brought it.
      */
     readonly joinedPlaylistId: (syncId: string) => Effect.Effect<number | null, LibraryStoreError>;
+    /** The invites the account received, newest first, each with its playlist's preview. */
+    readonly receivedInvites: Effect.Effect<readonly InvitePreview[], LibraryStoreError>;
+    /** The invite to the playlist [syncId] was answered: it leaves at once. */
+    readonly forgetReceivedInvite: (syncId: string) => Effect.Effect<void, LibraryStoreError>;
+    /**
+     * Keeps [invites] as the received invites of [account] (the background check pulled them),
+     * in place of the ones held; true when that changed them. Nothing is kept while the Library
+     * hasn't joined [account]: its sync pulls them once it has.
+     */
+    readonly keepReceivedInvites: (
+      account: string,
+      invites: readonly PlaylistInvite[],
+    ) => Effect.Effect<boolean, LibraryStoreError>;
     /**
      * What the Lyrics view saved for a non-D song's video (Core's
      * `SavedLyrics`): lyrics it found online, or a miss; null for nothing.
@@ -2983,6 +3004,18 @@ const make = Effect.gen(function* () {
       attempt(
         "read a joined playlist",
         (db) => selectCollaborations(db).find((held) => held.syncId === syncId)?.playlistId ?? null,
+      ),
+
+    receivedInvites: attempt("read the received invites", (db) => selectReceivedInvites(db)),
+
+    forgetReceivedInvite: (syncId) =>
+      writeAttempt("forget a received invite", () => {
+        forgetReceivedInvite(db, syncId);
+      }),
+
+    keepReceivedInvites: (account, invites) =>
+      writeAttempt("keep the received invites", () =>
+        selectJoinedAccount(db) === account ? keepReceivedInvites(db, invites) : false,
       ),
 
     savedLyrics: (videoId) => attempt("read saved lyrics", (db) => selectSavedLyrics(db, videoId)),

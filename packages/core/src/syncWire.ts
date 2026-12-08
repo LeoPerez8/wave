@@ -349,6 +349,10 @@ const readRow = (table: keyof SyncTables, raw: unknown): object | null => {
   return row;
 };
 
+/** [raw] as a playlist entry as a pull gives it, or null when it isn't one. */
+export const readPlaylistEntry = (raw: unknown): SyncPlaylistEntry | null =>
+  readRow("playlistEntries", raw) as SyncPlaylistEntry | null;
+
 /** One page of a pull: the rows changed after the cursor sent, and the next cursor. */
 export interface SyncPullPage extends SyncTables {
   /** Opaque: sent back as is for the next pull. */

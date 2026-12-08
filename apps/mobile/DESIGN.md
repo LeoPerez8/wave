@@ -331,7 +331,7 @@ Content stays flat, without shadows or elevation. Depth comes from the tone ramp
 
 ### Named Rules
 
-**The Flat Field Rule.** Surfaces never cast shadows. Separate things with a ramp step or a hairline. Glass belongs to the floating surfaces listed above; content stays on the ground. Genius About and annotation content, private-copy notices, invite links and release-kind labels use type and spacing, without boxed cards or chips. The Upcoming Shows ticket remains a deliberate flat `fill` field.
+**The Flat Field Rule.** Surfaces never cast shadows. Separate things with a ramp step or a hairline. Glass belongs to the floating surfaces listed above; content stays on the ground. Genius About and annotation content, private-copy notices and release-kind labels use type and spacing, without boxed cards or chips. The Upcoming Shows ticket remains a deliberate flat `fill` field.
 
 ## Shapes
 

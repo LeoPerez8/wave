@@ -13,6 +13,7 @@ import { statsEn } from "./catalogue/statsEn.ts";
 import { recapEn } from "./catalogue/recapEn.ts";
 import { listeningHistoryEn } from "./catalogue/listeningHistoryEn.ts";
 import { collaborativePageEn } from "./catalogue/collaborativePageEn.ts";
+import { collaborationEn } from "./catalogue/collaborationEn.ts";
 import { shareEn } from "./catalogue/shareEn.ts";
 import { downloadNoticeEn } from "./catalogue/downloadNoticeEn.ts";
 import { nativeEn } from "./catalogue/nativeEn.ts";
@@ -30,7 +31,6 @@ import { itemActionsEn } from "./catalogue/itemActionsEn.ts";
 import { collaborativeMenuEn } from "./catalogue/collaborativeMenuEn.ts";
 import { songDeletionEn } from "./catalogue/songDeletionEn.ts";
 import { appUpdatesEn } from "./catalogue/appUpdatesEn.ts";
-import { inviteJoinEn } from "./catalogue/inviteJoinEn.ts";
 import { whatsNewEn } from "./catalogue/whatsNewEn.ts";
 import { versionHistoryEn } from "./catalogue/versionHistoryEn.ts";
 /**
@@ -204,15 +204,8 @@ export const en = {
   recap: recapEn,
   listeningHistory: listeningHistoryEn,
   share: shareEn,
-  /** The page an invite link opens in a browser (the sync service's `GET /invite`): nothing of the playlist. */
-  invitePage: {
-    title: "Wave invite",
-    heading: "This is a Wave invite",
-    body: "Open this link on your phone with an up-to-date Wave.",
-  },
   collaborativePage: collaborativePageEn,
-  /** Opening an invite link in Wave: the join screen and why it can't join. */
-  inviteJoin: inviteJoinEn,
+  collaboration: collaborationEn,
   settings: settingsEn,
   looks: looksEn,
   downloadStatus: downloadStatusEn,

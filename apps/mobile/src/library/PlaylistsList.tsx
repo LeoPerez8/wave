@@ -1,4 +1,5 @@
 import { useRenderCost } from "@/lib/renderCost";
+import { LibraryInvites } from "@/collaboration/LibraryInvites";
 import { useScreenContent } from "@/lib/screenTiming";
 import { libraryQueryHasContent } from "./sharedQueries";
 import IconPlaylist from "@tabler/icons-react-native/IconPlaylist";
@@ -266,6 +267,7 @@ function PlaylistsHeader({ count, footer }: { count: number; footer: ReactNode }
   const { strings } = useLocalisation();
   return (
     <View style={{ paddingBottom: CELL }}>
+      <LibraryInvites />
       <View className="flex-row flex-wrap items-center" style={{ columnGap: CELL * 3 }}>
         <View style={{ flexGrow: 1 }}>
           <CatalogLine>{strings.playlists.playlistCount(count)}</CatalogLine>

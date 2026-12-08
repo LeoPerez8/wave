@@ -1,4 +1,5 @@
 import { useRenderCost } from "@/lib/renderCost";
+import { useQueueAdders } from "@/collaboration/queueAdders";
 import { useStagedCount } from "@/lib/stagedCount";
 import { useLocalisation } from "@/localisation/localisation";
 import type { LegendListRef } from "@legendapp/list/react-native";
@@ -21,6 +22,7 @@ import {
   withPendingMoves,
   type PendingMove,
   type PlaylistPlace,
+  type EntryAdder,
   type QueueEntry,
   type QueueState,
   type RepeatMode,
@@ -279,12 +281,14 @@ const queueSource = (
   track: QueueTrack | undefined,
   missingIds: ReadonlySet<string>,
   history: boolean,
+  adder?: EntryAdder,
 ): SongListRowSource => ({
   kind: "queue",
   entry: { key: entry.key, trackId: entry.trackId },
   track,
   missing: missingIds.has(entry.trackId),
   history,
+  ...(adder === undefined ? {} : { addedBy: adder.name }),
 });
 
 /**
@@ -347,6 +351,10 @@ type RowProps = {
   actions: QueueRowActions;
   /** Up Next or History is selecting: no X, no grip, no screen-reader moves on any row. */
   selecting: boolean;
+  /** Who added it, while the queue plays a collaborative playlist; else undefined. */
+  adder: EntryAdder | undefined;
+  /** The queue plays a collaborative playlist: the row keeps its adder cell, someone in it or not. */
+  reservesAdder: boolean;
 };
 
 /** Two Up Next rows show the same, whatever their index (`RowProps.index`). */
@@ -359,7 +367,9 @@ function sameUpNextRow(before: RowProps, after: RowProps): boolean {
     before.lifted === after.lifted &&
     before.drag === after.drag &&
     before.actions === after.actions &&
-    before.selecting === after.selecting
+    before.selecting === after.selecting &&
+    before.adder === after.adder &&
+    before.reservesAdder === after.reservesAdder
   );
 }
 
@@ -382,6 +392,8 @@ const UpNextRow = memo(function UpNextRow({
   drag,
   actions,
   selecting,
+  adder,
+  reservesAdder,
 }: RowProps) {
   const { strings } = useLocalisation();
   useRenderCount("UpNextRow");
@@ -427,6 +439,9 @@ const UpNextRow = memo(function UpNextRow({
           selecting ? undefined : strings.playbackText.playsThisSongNowLongPressForSongActions
         }
         accessory={selecting ? undefined : accessory}
+        addedByInitial={adder?.initial}
+        addedByPhotoUrl={adder?.photoUrl}
+        reservesAddedBy={reservesAdder}
       />
     </Animated.View>
   );
@@ -614,6 +629,7 @@ export function UpNextList({
   const [pending, setPending] = useState<readonly PendingMove[]>([]);
   const shown = useMemo(() => withPendingMoves(queue, pending), [queue, pending]);
   const entries = useMemo(() => upNext(shown), [shown]);
+  const adders = useQueueAdders(queue.context, entries);
   const history = useMemo(() => queueHistory(shown), [shown]);
   const tracks = useQueueTracks(queue.entries);
   const missingSongs = useMissingSongs();
@@ -877,8 +893,10 @@ export function UpNextList({
       const played = item.kind === "history";
       // Only the rows of the list selecting show checks.
       const checked = played ? historyChecked : upNextChecked;
+      // Only Up Next says who added a song: History has no adder cell.
+      const adder = played ? undefined : adders.byKey.get(item.entry.key);
       const row = model.row(
-        queueSource(item.entry, track, missingIds, played),
+        queueSource(item.entry, track, missingIds, played, adder),
         checked === null
           ? { language }
           : {
@@ -900,6 +918,8 @@ export function UpNextList({
           drag={rowDrag}
           actions={actions}
           selecting={selecting}
+          adder={adder}
+          reservesAdder={adders.reserved}
         />
       );
     },
@@ -916,6 +936,7 @@ export function UpNextList({
       upNextChecked,
       historyChecked,
       selecting,
+      adders,
     ],
   );
   // Legend List re-renders a row only when its item or extraData changes, and a
@@ -972,10 +993,17 @@ export function UpNextList({
     liftedEntry === undefined
       ? null
       : model.row(
-          queueSource(liftedEntry, tracks.get(liftedEntry.trackId), missingIds, false),
+          queueSource(
+            liftedEntry,
+            tracks.get(liftedEntry.trackId),
+            missingIds,
+            false,
+            adders.byKey.get(liftedEntry.key),
+          ),
           { language },
           liftedEntry.key,
         );
+  const liftedAdder = liftedEntry === undefined ? undefined : adders.byKey.get(liftedEntry.key);
 
   return (
     <View
@@ -1038,7 +1066,15 @@ export function UpNextList({
           style={[{ height: ROW }, liftedStyle]}
         >
           <View className="flex-1">
-            {lifted !== null && <SongRow {...lifted} onPress={ignore} />}
+            {lifted !== null && (
+              <SongRow
+                {...lifted}
+                onPress={ignore}
+                addedByInitial={liftedAdder?.initial}
+                addedByPhotoUrl={liftedAdder?.photoUrl}
+                reservesAddedBy={adders.reserved}
+              />
+            )}
           </View>
           <View style={{ width: grid.upNextTrailing }} />
         </Animated.View>

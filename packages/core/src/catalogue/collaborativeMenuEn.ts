@@ -12,13 +12,13 @@ const othersKeepACopy = (count: number): string =>
 
 /**
  * A collaborative playlist's menu and what it opens (docs/spec.md, Collaborative playlists,
- * The menu): Make Collaborative, Invite, Members and their questions and failures. The menu
+ * The menu): Make Collaborative, Remove, End and Leave, their questions and failures. The menu
  * entries' labels are `itemActions.labels`.
  */
 export const collaborativeMenuEn = {
   makeTitle: (name: string): string => `Make “${name}” collaborative?`,
   makeMessage:
-    "People who join through your invite can add, remove and reorder songs and rename it. Only you invite, remove members and delete the playlist.",
+    "Members can add, remove and reorder songs, rename it and invite people. Only you remove members, end the collaboration and delete the playlist.",
   makeAction: "Make Collaborative",
   signInTitle: "Sign in to the Wave account",
   signInMessage:
@@ -30,7 +30,7 @@ export const collaborativeMenuEn = {
   leave: "Leave",
   removeTitle: (name: string | null): string =>
     name === null ? "Remove this member?" : `Remove ${name}?`,
-  removeMessage: "They keep a copy of their own, and the current invite link stops working.",
+  removeMessage: "They keep a copy of their own.",
   remove: "Remove",
   endTitle: "End the collaboration?",
   endMessage: (others: number): string =>
@@ -40,43 +40,22 @@ export const collaborativeMenuEn = {
   end: "End",
   deleteMessage: (others: number): string => `It's deleted for you. ${othersKeepACopy(others)}`,
 
-  invite: "Invite",
-  /** Under the link: its last day ([date], short) and who can use it. */
-  validUntil: (date: string): string =>
-    `Valid until ${date}. Anyone with the link and a Wave account can join the playlist.`,
-  /** A link another device of the account made: this one never holds its address. */
-  madeElsewhere: (date: string): string =>
-    `An invite link made on another device is valid until ${date}. Create a new one to share it from here; the current one stops working.`,
-  noLink: "There's no active invite link. Create one to invite people to the playlist.",
-  shareLink: "Share Link",
-  copyLink: "Copy Link",
-  turnOffLink: "Turn Off Link",
-  createLink: "Create Invite Link",
-  /** The share sheet's title and the clipboard's label. */
-  inviteLink: "Invite link",
-  linkCopied: "Link copied",
-  linkTurnedOff: "Invite link turned off",
-  copyFailed: "Couldn't copy the link",
-  shareFailed: "Couldn't share the link",
-
-  members: "Members",
   owner: "Owner",
   you: "You",
   ownerAndYou: "Owner · You",
   /** A member the service keeps no name for. */
   noName: "No name",
-  inviteSection: "Invite",
 
   /** A failed action's title, by action (`collaborationFailure`). */
   failed: {
     make: "Couldn't make the playlist collaborative",
-    invite: "Couldn't create the invite link",
-    readInvite: "Couldn't read the invite link",
-    turnOff: "Couldn't turn off the invite link",
-    members: "Couldn't load the members",
+    sendInvite: "Couldn't send the invite",
+    cancelInvite: "Couldn't cancel the invite",
     remove: "Couldn't remove the member",
     end: "Couldn't end the collaboration",
     leave: "Couldn't leave the playlist",
+    accept: "Couldn't accept the invite",
+    decline: "Couldn't decline the invite",
   },
   /** Why, by what the service said or the phone found. */
   why: {
@@ -87,7 +66,10 @@ export const collaborativeMenuEn = {
     deleted: "The owner deleted this playlist.",
     notFound: "The playlist or the member is no longer there.",
     taken: "This playlist can't be made collaborative.",
-    linkNotValid: "This invite link is no longer valid.",
+    alreadyMember: "This person is already in the playlist.",
+    alreadyInvited: "This person already has an invite to this playlist.",
+    notInviter: "Only the person who sent the invite, or the owner, can cancel it.",
+    noInvite: "This invite is no longer valid.",
     full: "The Wave account has reached a limit for collaborative playlists.",
     failed: "Something went wrong. Try again later.",
   },

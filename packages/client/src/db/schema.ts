@@ -718,9 +718,21 @@ export const collaborations = sqliteTable("collaborations", {
   cursor: text("cursor"),
   /** A pull brought a change this device didn't make, and the playlist wasn't opened since. */
   unseen: integer("unseen", { mode: "boolean" }).notNull().default(false),
-  /** The invite link this device created (only its creator ever holds the address). */
+  /** Unused since the invite link went (#1979); kept so the table needs no migration. */
   inviteUrl: text("invite_url"),
   inviteExpiresAt: integer("invite_expires_at"),
+});
+
+/**
+ * The invites to collaborative playlists the account received and hasn't answered, as its last
+ * sync cycle pulled them (`GET /v1/invites`), by the playlist's sync id: each one's JSON (Core's
+ * `PlaylistInvite`, its playlist's preview included). Replaced wholesale on each pull; emptied
+ * when the device signs out.
+ */
+export const receivedInvites = sqliteTable("received_invites", {
+  playlistSyncId: text("playlist_sync_id").primaryKey(),
+  invite: text("invite").notNull(),
+  createdAt: integer("created_at").notNull(),
 });
 
 /**

@@ -50,6 +50,11 @@ export type SongRowSource = (
       readonly missing?: boolean;
       /** Queue History fades the cover and title, without adding to the spoken label. */
       readonly history?: boolean;
+      /**
+       * Who added the song, an Up Next song of a collaborative playlist (Core's
+       * `queueEntryAdder`): the spoken label ends with it.
+       */
+      readonly addedBy?: string | undefined;
     }
   | {
       readonly kind: "history";
@@ -315,6 +320,11 @@ export const songRowView = (source: SongListRowSource, state: SongRowState = {})
     !unavailable &&
     trackRowDownloaded({ trackId: row.trackId, missing: row.missing, fileNotFound });
   const queue = source.kind === "queue";
+  // An Up Next song of a collaborative playlist ends its spoken label with who added it.
+  const addedBy =
+    source.kind === "queue" && source.addedBy !== undefined
+      ? `, ${catalogueOf(language).collaborativePage.addedBy(source.addedBy)}`
+      : "";
   const remoteSong = source.kind === "ytMusic" || source.kind === "unsearched";
   const download = row.missing || remoteSong ? (state.download ?? null) : null;
   const downloadLine = ytDownloadLine(download, catalogueOf(language));
@@ -363,7 +373,7 @@ export const songRowView = (source: SongListRowSource, state: SongRowState = {})
       ? { disabled, checked: selection === "checked" }
       : { disabled, selected: playing },
     accessibilityLabel: queue
-      ? `${source.track?.title ?? text.row.song}, ${source.track?.artist ?? ""}${downloaded ? `, ${text.row.downloaded}` : ""}`
+      ? `${source.track?.title ?? text.row.song}, ${source.track?.artist ?? ""}${downloaded ? `, ${text.row.downloaded}` : ""}${addedBy}`
       : [
           row.title,
           credit,

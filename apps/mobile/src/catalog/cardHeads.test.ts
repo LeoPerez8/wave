@@ -44,11 +44,6 @@ const HEADS: readonly (readonly [string, RegExp])[] = [
     "recognize/RecognizeCard.tsx",
     /<CatalogLine header className="mb-2">\s*\{strings\.playbackText\.recognizeSong\}/,
   ],
-  ["collaboration/collaborativePlaylists.tsx", /<CatalogLine header>\{t\.invite\}/],
-  [
-    "collaboration/collaborativePlaylists.tsx",
-    /<CatalogLine header className="mb-2">\s*\{t\.members\}/,
-  ],
   ["settings/PublishSheet.tsx", /<CatalogLine header className="mb-2">\s*\{offer\.heading\}/],
   ["settings/LookNameSheet.tsx", /<CatalogLine header className="mb-2">\s*\{request\.heading\}/],
   ["components/ArrangementEditor.tsx", /<CatalogLine header>\{hiddenHeading\}/],

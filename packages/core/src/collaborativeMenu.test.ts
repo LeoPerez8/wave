@@ -12,7 +12,6 @@ import {
   confirmRemoveMember,
   confirmsFirst,
   confirmPlaylistDeletion,
-  inviteView,
   isDestructiveAction,
   itemActions,
   type ActionItem,
@@ -46,26 +45,22 @@ describe("a playlist's menu", () => {
     assert.deepEqual(afterShare(menu({})), ["makeCollaborative", "deletePlaylist"]);
   });
 
-  test("the owner gets Invite, Members and End Collaboration, and keeps Delete Playlist", () => {
+  test("the owner gets Collaboration, and keeps Delete Playlist", () => {
     assert.deepEqual(afterShare(menu({ collaboration: "owner" })), [
-      "invite",
-      "members",
-      "endCollaboration",
+      "collaboration",
       "deletePlaylist",
     ]);
   });
 
-  test("another member gets Members, and Leave Playlist in place of Delete Playlist", () => {
+  test("another member gets Collaboration, and Leave Playlist in place of Delete Playlist", () => {
     const entries = menu({ collaboration: "member" });
-    assert.deepEqual(afterShare(entries), ["members", "leavePlaylist"]);
-    for (const ownerOnly of ["invite", "endCollaboration", "deletePlaylist", "makeCollaborative"])
+    assert.deepEqual(afterShare(entries), ["collaboration", "leavePlaylist"]);
+    for (const ownerOnly of ["deletePlaylist", "makeCollaborative"])
       assert.ok(!entries.includes(ownerOnly), ownerOnly);
   });
 
-  test("any member renames; the image stays each member's own", () => {
-    const entries = menu({ collaboration: "member" });
-    assert.ok(entries.includes("renamePlaylist"));
-    assert.ok(entries.includes("changeImage"));
+  test("any member renames", () => {
+    assert.ok(menu({ collaboration: "member" }).includes("renamePlaylist"));
   });
 
   test("Fix Songs still comes just before Delete Playlist or Leave Playlist", () => {
@@ -88,30 +83,39 @@ describe("a playlist's menu", () => {
     assert.ok(!bar([{}, { collaboration: "member" }]).includes("deletePlaylists"));
     // The bar has no collaborative entries: they are a single playlist's.
     for (const entry of bar([{}, {}]))
-      assert.ok(!["makeCollaborative", "invite", "members"].includes(entry), entry);
+      assert.ok(!["makeCollaborative", "collaboration"].includes(entry), entry);
   });
 
-  test("Leave Playlist and End Collaboration are destructive and ask first", () => {
-    for (const action of ["leavePlaylist", "endCollaboration"] as const) {
-      assert.ok(isDestructiveAction(action), action);
-      assert.ok(confirmsFirst(action), action);
-    }
+  test("Leave Playlist is destructive and asks first", () => {
+    assert.ok(isDestructiveAction("leavePlaylist"));
+    assert.ok(confirmsFirst("leavePlaylist"));
     assert.ok(!isDestructiveAction("makeCollaborative"));
   });
 });
 
 describe("the labels", () => {
   test("follow the glossary in both languages", () => {
-    const en = catalogueOf("en").itemActions.labels;
-    const pt = catalogueOf("pt-BR").itemActions.labels;
-    assert.deepEqual(
-      [en.makeCollaborative, en.invite, en.members, en.endCollaboration, en.leavePlaylist],
-      ["Make Collaborative", "Invite", "Members", "End Collaboration", "Leave Playlist"],
-    );
-    assert.deepEqual(
-      [pt.makeCollaborative, pt.invite, pt.members, pt.endCollaboration, pt.leavePlaylist],
-      ["Tornar colaborativa", "Convidar", "Membros", "Encerrar colaboração", "Sair da playlist"],
-    );
+    // End Collaboration is the Collaboration screen's, no longer a menu entry.
+    const en = catalogueOf("en");
+    const pt = catalogueOf("pt-BR");
+    const labels = (c: typeof en) => [
+      c.itemActions.labels.makeCollaborative,
+      c.itemActions.labels.collaboration,
+      c.collaboration.end,
+      c.itemActions.labels.leavePlaylist,
+    ];
+    assert.deepEqual(labels(en), [
+      "Make Collaborative",
+      "Collaboration",
+      "End Collaboration",
+      "Leave Playlist",
+    ]);
+    assert.deepEqual(labels(pt), [
+      "Tornar colaborativa",
+      "Colaboração",
+      "Encerrar colaboração",
+      "Sair da playlist",
+    ]);
   });
 });
 
@@ -119,12 +123,18 @@ describe("the questions", () => {
   test("Make Collaborative says what members can do and what stays with the owner", () => {
     const en = confirmMakeCollaborative("Friday Night");
     assert.equal(en.title, "Make “Friday Night” collaborative?");
-    assert.match(en.message, /add, remove and reorder songs/);
-    assert.match(en.message, /Only you invite/);
+    assert.equal(
+      en.message,
+      "Members can add, remove and reorder songs, rename it and invite people. Only you remove members, end the collaboration and delete the playlist.",
+    );
     assert.equal(en.action.label, "Make Collaborative");
     assert.notEqual(en.action.destructive, true);
     const pt = confirmMakeCollaborative("Rolê de sexta", "pt-BR");
     assert.equal(pt.title, "Tornar “Rolê de sexta” colaborativa?");
+    assert.equal(
+      pt.message,
+      "Os membros poderão adicionar, remover e reordenar músicas, mudar o nome e convidar pessoas. Só você remove membros, encerra a colaboração e apaga a playlist.",
+    );
     assert.equal(pt.action.label, "Tornar colaborativa");
   });
 
@@ -144,11 +154,12 @@ describe("the questions", () => {
     assert.equal(confirmLeavePlaylist("Rolê de sexta", "pt-BR").action.label, "Sair");
   });
 
-  test("Remove says the member keeps a copy and the current link stops working", () => {
+  test("Remove says the member keeps a copy, and speaks of no link", () => {
     const en = confirmRemoveMember("Ana Souza");
     assert.equal(en.title, "Remove Ana Souza?");
     assert.match(en.message, /copy of their own/);
-    assert.match(en.message, /invite link stops working/);
+    assert.doesNotMatch(en.message, /link/i);
+    assert.doesNotMatch(confirmRemoveMember("Ana Souza", "pt-BR").message, /link/i);
     assert.deepEqual(en.action, { label: "Remove", destructive: true });
     assert.equal(confirmRemoveMember(null).title, "Remove this member?");
   });
@@ -240,76 +251,6 @@ describe("Members", () => {
   });
 });
 
-describe("Invite", () => {
-  const now = Date.UTC(2026, 10, 20, 12);
-  const expiresAt = Date.UTC(2026, 10, 27, 12);
-
-  test("the link this device made shows with its last day", () => {
-    const view = inviteView({
-      held: { url: "https://x/invite#t", expiresAt },
-      active: { createdAt: now, expiresAt },
-      now,
-    });
-    assert.equal(view.kind, "link");
-    assert.equal(view.kind === "link" ? view.url : null, "https://x/invite#t");
-    assert.match(view.kind === "link" ? view.lastDay : "", /Valid until Nov 27\./);
-    assert.match(
-      view.kind === "link" ? view.lastDay : "",
-      /Anyone with the link and a Wave account/,
-    );
-  });
-
-  test("a link another device made shows its last day without the address", () => {
-    const view = inviteView({ held: null, active: { createdAt: now, expiresAt }, now });
-    assert.equal(view.kind, "elsewhere");
-    assert.match(view.kind === "elsewhere" ? view.line : "", /made on another device/);
-    // The link this device holds was replaced by one made elsewhere.
-    assert.equal(
-      inviteView({
-        held: { url: "https://x/invite#old", expiresAt: expiresAt - 1000 },
-        active: { createdAt: now, expiresAt },
-        now,
-      }).kind,
-      "elsewhere",
-    );
-  });
-
-  test("with no active link, or a held one past its day, there is only Create Invite Link", () => {
-    assert.equal(inviteView({ held: null, active: null, now }).kind, "none");
-    assert.equal(
-      inviteView({ held: { url: "https://x/invite#t", expiresAt }, active: null, now }).kind,
-      "none",
-    );
-    assert.equal(
-      inviteView({
-        held: { url: "https://x/invite#t", expiresAt },
-        active: undefined,
-        now: expiresAt + 1,
-      }).kind,
-      "none",
-    );
-  });
-
-  test("when the service can't be asked, the link held here shows until its day", () => {
-    const view = inviteView({
-      held: { url: "https://x/invite#t", expiresAt },
-      active: undefined,
-      now,
-    });
-    assert.equal(view.kind, "link");
-  });
-
-  test("the last day reads in Portuguese", () => {
-    const view = inviteView({
-      held: { url: "https://x/invite#t", expiresAt },
-      active: { createdAt: now, expiresAt },
-      now,
-      language: "pt-BR",
-    });
-    assert.match(view.kind === "link" ? view.lastDay : "", /^Vale até 27 de nov/);
-  });
-});
-
 describe("a refused or failed action", () => {
   test("says plainly why, per action", () => {
     const offline = collaborationFailure("make", { type: "offline" });
@@ -320,7 +261,7 @@ describe("a refused or failed action", () => {
       /no longer collaborative/,
     );
     assert.match(
-      collaborationFailure("invite", { type: "refused", refusal: "notOwner" })?.message ?? "",
+      collaborationFailure("remove", { type: "refused", refusal: "notOwner" })?.message ?? "",
       /Only the owner/,
     );
     assert.match(
@@ -338,5 +279,42 @@ describe("a refused or failed action", () => {
     const pt = collaborationFailure("leave", { type: "offline" }, "pt-BR");
     assert.equal(pt?.title, "Não foi possível sair da playlist");
     assert.match(pt?.message ?? "", /offline/);
+  });
+
+  test("a Cancel on a pending invite says it couldn't cancel it, and why", () => {
+    const refused = collaborationFailure("cancelInvite", {
+      type: "refused",
+      refusal: "notInviter",
+    });
+    assert.deepEqual(refused, {
+      title: "Couldn't cancel the invite",
+      message: "Only the person who sent the invite, or the owner, can cancel it.",
+    });
+    assert.equal(
+      collaborationFailure("cancelInvite", { type: "offline" }, "pt-BR")?.title,
+      "Não foi possível cancelar o convite",
+    );
+  });
+
+  test("an invite sent from the search says it couldn't send it, and why", () => {
+    assert.deepEqual(
+      collaborationFailure("sendInvite", { type: "refused", refusal: "alreadyMember" }),
+      { title: "Couldn't send the invite", message: "This person is already in the playlist." },
+    );
+    assert.equal(
+      collaborationFailure("sendInvite", { type: "offline" }, "pt-BR")?.title,
+      "Não foi possível enviar o convite",
+    );
+  });
+
+  test("names the answer to a received invite", () => {
+    assert.equal(
+      collaborationFailure("accept", { type: "offline" })?.title,
+      "Couldn't accept the invite",
+    );
+    assert.equal(
+      collaborationFailure("decline", { type: "failed", status: 500 }, "pt-BR")?.title,
+      "Não foi possível recusar o convite",
+    );
   });
 });

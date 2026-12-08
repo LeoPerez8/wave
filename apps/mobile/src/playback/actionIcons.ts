@@ -12,7 +12,6 @@ import IconDisc from "@tabler/icons-react-native/IconDisc";
 import IconDoorExit from "@tabler/icons-react-native/IconDoorExit";
 import IconDownload from "@tabler/icons-react-native/IconDownload";
 import IconExternalLink from "@tabler/icons-react-native/IconExternalLink";
-import IconLink from "@tabler/icons-react-native/IconLink";
 import IconInfoCircle from "@tabler/icons-react-native/IconInfoCircle";
 import IconListCheck from "@tabler/icons-react-native/IconListCheck";
 import IconMicrophone2 from "@tabler/icons-react-native/IconMicrophone2";
@@ -42,7 +41,6 @@ import IconUsers from "@tabler/icons-react-native/IconUsers";
 import IconUsersGroup from "@tabler/icons-react-native/IconUsersGroup";
 import IconWorldOff from "@tabler/icons-react-native/IconWorldOff";
 import IconWorldUpload from "@tabler/icons-react-native/IconWorldUpload";
-import IconUsersMinus from "@tabler/icons-react-native/IconUsersMinus";
 import IconX from "@tabler/icons-react-native/IconX";
 import IconZzz from "@tabler/icons-react-native/IconZzz";
 import type {
@@ -149,9 +147,7 @@ export const ACTION_ICONS: { readonly [A in MenuAction]: ActionIcon } = {
   deletePlaylist: IconTrash,
   deletePlaylists: IconTrash,
   makeCollaborative: IconUsersGroup,
-  invite: IconLink,
-  members: IconUsers,
-  endCollaboration: IconUsersMinus,
+  collaboration: IconUsers,
   leavePlaylist: IconDoorExit,
   fixSong: IconMusicSearch,
   fixSongs: IconMusicSearch,
