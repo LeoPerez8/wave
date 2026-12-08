@@ -4,7 +4,8 @@
  * (`MagicSession.tasteOwner`). Core resolves each seed (`orbitQueueSeeds`):
  * the Library's song of the same recording, else the stream by its video,
  * else a YouTube Music search as an unsearched entry gets (`settleUnsearched`).
- * With YT Music off only Library songs play, and the queue says so.
+ * With YT Music off only Library songs play, and the queue says so. A tap
+ * that can start nothing says why in a toast.
  */
 import {
   orbitQueueSeeds,
@@ -16,6 +17,8 @@ import {
 import * as Effect from "effect/Effect";
 
 import { LibraryStore } from "@/library/LibraryStore";
+import { currentLocalisation } from "@/localisation/localisation";
+import { showToast } from "@/overlay/toast";
 import { ytMusicEnabled } from "@/settings/ytMusic";
 import { searchRecordingInTurn } from "@/ytmusic/askYtMusic";
 
@@ -36,8 +39,24 @@ const streamOf = (seed: OrbitQueueSeed) =>
   });
 
 /**
+ * Says why a tap on an orbit ([which]) started nothing: YouTube Music is off
+ * and the Library lacks its songs, or none could be found to play.
+ */
+const sayNothingPlays = (which: number | "all"): void => {
+  const text = currentLocalisation().strings.playbackText;
+  void showToast(
+    !ytMusicEnabled()
+      ? text.yTMusicIsOffSoOnlyYourLibraryPlays
+      : which === "all"
+        ? text.couldntStartTheMagicQueue
+        : text.couldntPlayTheSong,
+  );
+};
+
+/**
  * Starts a Magic Queue that follows [owner]'s taste from its orbit's song at
- * [which], or from all 9. Nothing starts when no seed can play.
+ * [which], or from all 9. When no seed can play nothing starts, and a toast
+ * says why (`sayNothingPlays`).
  */
 export const startOrbitMagicQueue = (owner: MagicTasteOwner, which: number | "all") =>
   Effect.gen(function* () {
@@ -69,9 +88,14 @@ export const startOrbitMagicQueue = (owner: MagicTasteOwner, which: number | "al
           start,
         );
       const song = streamed[0];
-      return song === undefined ? undefined : yield* startStreamedMagicQueue(song, start);
+      if (song !== undefined) return yield* startStreamedMagicQueue(song, start);
+      sayNothingPlays(which);
+      return;
     }
-    if (rows.length === 0 && streamed.length === 0) return;
+    if (rows.length === 0 && streamed.length === 0) {
+      sayNothingPlays(which);
+      return;
+    }
     yield* startMagicQueue(
       { kind: "list", id: `orbit:${owner.accountId}`, title: owner.name },
       rows,

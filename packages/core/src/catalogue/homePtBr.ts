@@ -21,6 +21,7 @@ export const homePtBr: typeof homeEn = {
     playlist: "Playlist",
     mixes: {
       magic: "Fila Mágica",
+      orbit: "Fila Mágica",
       dj: "DJ",
       discoverMix: "Mix",
       mix: "Mix",

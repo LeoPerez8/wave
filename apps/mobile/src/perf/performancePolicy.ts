@@ -1384,6 +1384,9 @@ export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
     bound: "one name per read kind written in code that stays on the JS thread",
   },
   "perf/perf.ts#metaSources": { bound: "one per perf metadata source registered in code" },
+  "playback/orbitLibrary.ts#known": {
+    bound: "knownPages(4) summaries' Library songs, each at most a summary's songs",
+  },
   "playback/playingSearches.ts#asking": {
     bound: "searches going on for the queue's songs, removed as each settles",
   },

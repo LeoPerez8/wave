@@ -1,4 +1,4 @@
-import { orbitRecordingKeys, type LibraryIdOf, type MagicTasteOwner } from "@wave/core";
+import { knownPages, orbitRecordingKeys, type LibraryIdOf, type MagicTasteOwner } from "@wave/core";
 import * as Effect from "effect/Effect";
 
 import { LibraryStore } from "@/library/LibraryStore";
@@ -11,15 +11,18 @@ import { LibraryStore } from "@/library/LibraryStore";
  */
 type OrbitTracks = ReadonlyMap<string, { readonly id: number; readonly playable: boolean }>;
 
-let known: { readonly owner: MagicTasteOwner; readonly tracks: OrbitTracks } | null = null;
+/**
+ * The songs read per summary, by account and when it was built: the
+ * session's, and a few taps on other orbits.
+ */
+const known = knownPages<OrbitTracks>(4);
 
-/** Whether [known] was read for [owner]'s summary: the same account, built at the same time. */
+const summaryKey = (owner: MagicTasteOwner): string =>
+  `${owner.accountId}\u0000${owner.summary.at}`;
+
+/** The songs read for [owner]'s summary (the same account, built at the same time), if any. */
 const readFor = (owner: MagicTasteOwner): OrbitTracks | null =>
-  known !== null &&
-  known.owner.accountId === owner.accountId &&
-  known.owner.summary.at === owner.summary.at
-    ? known.tracks
-    : null;
+  known.get(summaryKey(owner)) ?? null;
 
 /**
  * Reads this phone's songs of [owner]'s summary, unless they were read for
@@ -32,7 +35,7 @@ export const readOrbitLibrary = (owner: MagicTasteOwner | undefined) =>
     const tracks = yield* store
       .recordingTracks(orbitRecordingKeys(owner.summary))
       .pipe(Effect.orElseSucceed((): OrbitTracks => new Map()));
-    known = { owner, tracks };
+    known.set(summaryKey(owner), tracks);
   });
 
 /**

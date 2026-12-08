@@ -4,7 +4,7 @@
  * page at a time, so the shelf costs a few songs however long the history.
  */
 
-import { orbitPlayContext, type PlayContext } from "./playEvents.ts";
+import { ORBIT_PLAY_CONTEXT, orbitPlayContext, type PlayContext } from "./playEvents.ts";
 import { compareRefIds } from "./refOrder.ts";
 
 /** A played song, as the store reads it for the shelf. */
@@ -79,12 +79,14 @@ export interface RecentlyPlayedContext {
 export const SONG_PLAY_CONTEXT = "song";
 
 /**
- * The mixes: Magic Queue, DJ, Discover's mixes, Related (Now Playing's
- * radio) and New from Artists You Follow's Play. They have no page, so their
- * card plays them again (`mixReplayContext`).
+ * The mixes: Magic Queue (one that follows another account's orbit too),
+ * DJ, Discover's mixes, Related (Now Playing's radio) and New from Artists
+ * You Follow's Play. They have no page, so their card plays them again
+ * (`mixReplayContext`).
  */
 const MIXES: ReadonlySet<string> = new Set([
   "magic",
+  ORBIT_PLAY_CONTEXT,
   "dj",
   "discoverMix",
   "mix",
