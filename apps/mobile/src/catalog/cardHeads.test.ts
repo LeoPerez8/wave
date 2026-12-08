@@ -73,3 +73,33 @@ test("a card's later group heads sit 40dp under the group before and 8dp over th
     /marginTop: empty \? 0 : SECTION_GAP, paddingBottom: CELL/,
   );
 });
+
+// Review batch B (#1956): heads a sweep found still built by hand.
+
+test("DJ Adjust's Mood head is a label 8dp over its pills, 40dp under the sliders", () => {
+  const sheet = read("dj/DjAdjust.tsx");
+  assert.match(
+    sheet,
+    /<View style=\{\{ paddingTop: SECTION_GAP \}\}>\s*<CatalogLine header>\{name\}/,
+  );
+  assert.match(sheet, /style=\{\{ gap: CELL, paddingTop: CELL \}\}/);
+});
+
+test("What's New's New and Fixes are labels 8dp over their lines, 40dp apart", () => {
+  const card = read("updates/whatsNew.tsx");
+  assert.match(card, /<View style=\{\{ gap: CELL \}\}>\s*<CatalogLine header>\{title\}/);
+  assert.match(card, /<View style=\{\{ gap: SECTION_GAP, paddingBottom: CELL \* 2 \}\}>/);
+});
+
+test("an import's left-out groups are labels 8dp over their songs, 40dp apart", () => {
+  const card = read("library/PlaylistImportLine.tsx");
+  assert.match(card, /paddingTop: index === 0 \? CELL \* 2 : SECTION_GAP, gap: CELL/);
+  assert.match(card, /<CatalogLine header>\{section\.heading\}/);
+});
+
+test("the sleep timer's Pause After is a label 8dp over its stepper", () => {
+  assert.match(
+    read("nowPlaying/SleepTimer.tsx"),
+    /<CatalogLine header className="mb-2">\s*\{strings\.playbackText\.pauseAfter\}/,
+  );
+});
