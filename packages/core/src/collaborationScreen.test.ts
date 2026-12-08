@@ -87,6 +87,8 @@ describe("a member's minutes", () => {
     assert.equal(contributionLength(0), "0 min");
     assert.equal(contributionLength(minutes(42)), "42 min");
     assert.equal(contributionLength(minutes(72)), "1 h 12 min");
+    assert.equal(contributionLength(0, "pt-BR"), "0 min");
+    assert.equal(contributionLength(minutes(42), "pt-BR"), "42 min");
     assert.equal(contributionLength(minutes(72), "pt-BR"), "1 h 12 min");
   });
 
@@ -116,11 +118,11 @@ describe("a member's minutes", () => {
   test("show on each member's row, the owner marked and removable by them alone", () => {
     const rows = collaborationMemberRows(MEMBERS, new Map([["ana", minutes(42)]]), { owned: true });
     assert.deepEqual(
-      rows.map(({ name, minutes, removable }) => [name, minutes, removable]),
+      rows.map(({ name, detail, minutes, removable }) => [name, detail, minutes, removable]),
       [
-        ["Leo Perez", "0 min", false],
-        ["Ana Souza", "42 min", true],
-        ["Bia", "0 min", true],
+        ["Leo Perez", "Owner · You", "0 min", false],
+        ["Ana Souza", null, "42 min", true],
+        ["Bia", null, "0 min", true],
       ],
     );
     assert.equal(rows[1]?.label, "Ana Souza, 42 min added");

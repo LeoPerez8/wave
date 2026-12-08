@@ -101,12 +101,12 @@ describe("the labels", () => {
     const en = catalogueOf("en").itemActions.labels;
     const pt = catalogueOf("pt-BR").itemActions.labels;
     assert.deepEqual(
-      [en.makeCollaborative, en.invite, en.members, en.endCollaboration, en.leavePlaylist],
-      ["Make Collaborative", "Invite", "Members", "End Collaboration", "Leave Playlist"],
+      [en.makeCollaborative, en.collaboration, en.endCollaboration, en.leavePlaylist],
+      ["Make Collaborative", "Collaboration", "End Collaboration", "Leave Playlist"],
     );
     assert.deepEqual(
-      [pt.makeCollaborative, pt.invite, pt.members, pt.endCollaboration, pt.leavePlaylist],
-      ["Tornar colaborativa", "Convidar", "Membros", "Encerrar colaboração", "Sair da playlist"],
+      [pt.makeCollaborative, pt.collaboration, pt.endCollaboration, pt.leavePlaylist],
+      ["Tornar colaborativa", "Colaboração", "Encerrar colaboração", "Sair da playlist"],
     );
   });
 });
