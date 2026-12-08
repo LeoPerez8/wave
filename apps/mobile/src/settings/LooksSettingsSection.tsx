@@ -17,6 +17,7 @@ import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { ScrollView, View } from "react-native";
 
+import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL, grid } from "@/catalog/grid";
 import { IconButton } from "@/components/IconButton";
 import { Text } from "@/components/Text";
@@ -25,7 +26,6 @@ import { currentLocalisation, useLocalisation } from "@/localisation/localisatio
 import { pressedRect } from "@/motion/pressedRect";
 import { showAlert } from "@/overlay/alert";
 import { showToast } from "@/overlay/toast";
-import { SettingsSectionHeading } from "@/settings/SettingsPage";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { AccountPhoto } from "./AccountPhoto";
@@ -338,17 +338,30 @@ function CardRow({ children }: { children: ReactNode }) {
   );
 }
 
-/** Your Looks' heading, with Save (a plus and the word) on its right. */
+/**
+ * A text action beside a Looks head: secondary, so the head leads, on the label's bottom edge,
+ * with a 48dp target through slop.
+ */
+const HEAD_ACTION = {
+  style: { minHeight: 0 },
+  hitSlop: { top: CELL * 3, bottom: CELL / 4 },
+} as const;
+
+/** Your Looks' heading, 8dp over its cards, with Save (a plus and the word) on its right. */
 function YourLooksHeading() {
   const { strings } = useLocalisation();
   return (
-    <View className="flex-row items-center justify-between">
-      <SettingsSectionHeading className="flex-1">{strings.looks.yourLooks}</SettingsSectionHeading>
+    <View className="mb-2 flex-row items-end justify-between">
+      <CatalogLine header className="flex-1">
+        {strings.looks.yourLooks}
+      </CatalogLine>
       <TextButton
         label={strings.looks.save}
+        tone="secondary"
         accessibilityLabel={strings.looks.save}
         accessibilityHint={strings.looks.saveHint}
         onPress={() => void saveFlow()}
+        {...HEAD_ACTION}
       >
         {(color) => (
           <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
@@ -411,13 +424,16 @@ export function LooksSettingsSection() {
       {previewed === null && notice !== null ? <ChangedNotice notice={notice} /> : null}
       {communityLooksAvailable ? (
         <>
-          <View className="mt-4 flex-row items-center justify-between">
-            <SettingsSectionHeading className="flex-1">
+          {/* 40dp under Your Looks, 8dp over its cards. */}
+          <View className="mt-10 mb-2 flex-row items-end justify-between">
+            <CatalogLine header className="flex-1">
               {strings.looks.communityLooks}
-            </SettingsSectionHeading>
+            </CatalogLine>
             <TextButton
               label={strings.looks.seeAll}
+              tone="secondary"
               onPress={() => router.push("/settings/community-looks")}
+              {...HEAD_ACTION}
             />
           </View>
           <CardRow>

@@ -191,10 +191,8 @@ export function MoreInsights({ referents }: { referents: readonly GeniusReferent
   const { strings } = useLocalisation();
   if (referents.length === 0) return null;
   return (
-    <View style={{ paddingTop: CELL * 4, gap: CELL * 2 }}>
-      <Text variant="title3" weight={500} accessibilityRole="header">
-        {strings.playbackText.moreInsights}
-      </Text>
+    <View style={{ paddingTop: CELL * 5, gap: CELL }}>
+      <CatalogLine header>{strings.playbackText.moreInsights}</CatalogLine>
       <View>
         {referents.map((referent) => (
           <View key={referent.id}>

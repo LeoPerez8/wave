@@ -3,6 +3,7 @@ import { ScrollView, View } from "react-native";
 
 import { Text } from "@/components/Text";
 
+import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL } from "@/catalog/grid";
 import { TextButton } from "@/components/TextButton";
 import { useLocalisation } from "@/localisation/localisation";
@@ -51,7 +52,10 @@ export function PlaylistImportLine({ playlistId }: { playlistId: number }) {
   );
 }
 
-/** The songs an import left out, under their headings, scrolling when they don't fit. */
+/** Room above a later group's label: 40dp between sections. */
+const SECTION_GAP = CELL * 5;
+
+/** The songs an import left out, under their labels, scrolling when they don't fit. */
 const showLeftOut = (leftOut: ImportLeftOut): Promise<void> =>
   presentOverlay<void>({
     label: leftOut.title,
@@ -69,11 +73,13 @@ function LeftOutCard({ leftOut, finish }: { leftOut: ImportLeftOut; finish: () =
           <Text variant="subheadline" tone="secondary">
             {leftOut.message}
           </Text>
-          {leftOut.sections.map((section) => (
-            <View key={section.heading} style={{ paddingTop: CELL * 2, gap: CELL / 2 }}>
-              <Text variant="subheadline" weight={500} accessibilityRole="header">
-                {section.heading}
-              </Text>
+          {/* The first label keeps its 16dp under the message; a later one sits 40dp under the group before. */}
+          {leftOut.sections.map((section, index) => (
+            <View
+              key={section.heading}
+              style={{ paddingTop: index === 0 ? CELL * 2 : SECTION_GAP, gap: CELL }}
+            >
+              <CatalogLine header>{section.heading}</CatalogLine>
               <Text variant="subheadline" tone="secondary">
                 {section.songs.join("\n")}
               </Text>

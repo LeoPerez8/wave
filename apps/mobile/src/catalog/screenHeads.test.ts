@@ -45,3 +45,48 @@ test("Settings' first group sits 24dp under the large title, later groups 40dp u
   assert.match(page, /const GROUP_GAP = CELL \* 5;/);
   assert.match(page, /paddingTop: index === 0 \? FIRST_GROUP_GAP : GROUP_GAP/);
 });
+
+// Review batch B (#1956): heads a sweep found still built by hand.
+
+test("a release's New and Fixes are labels 8dp over their lines", () => {
+  const page = read("app/settings/version-history.tsx");
+  assert.match(
+    page,
+    /<View key=\{title\} style=\{\{ gap: CELL, paddingTop: CELL \}\}>\s*<CatalogLine header>\{title\}/,
+  );
+});
+
+test("Diagnostics sits the page's 40dp under the releases, with no lead of its own", () => {
+  assert.match(
+    read("app/settings/version-history.tsx"),
+    /<View>\s*<SettingsSectionHeading>\{text\.diagnosticsHead\}/,
+  );
+});
+
+test("Save and See All beside the Looks heads are secondary, on the label's line", () => {
+  const looks = read("settings/LooksSettingsSection.tsx");
+  assert.match(looks, /label=\{strings\.looks\.save\}\s+tone="secondary"/);
+  assert.match(looks, /label=\{strings\.looks\.seeAll\}\s+tone="secondary"/);
+  assert.doesNotMatch(looks, /flex-row items-center justify-between">\s*<SettingsSectionHeading/);
+  assert.match(looks, /className="mt-10 mb-2 flex-row items-end justify-between"/);
+});
+
+test("Failed downloads' actions are secondary and each reason's head is a label", () => {
+  const failed = read("settings/FailedDownloadsSection.tsx");
+  assert.match(failed, /label=\{strings\.settings\.retryAll\}\s+tone="secondary"/);
+  assert.match(failed, /label=\{strings\.settings\.clearAll\}\s+tone="secondary"/);
+  // Retry and Remove beside each reason share their props.
+  assert.match(failed, /const GROUP_ACTION = \{\s*tone: "secondary",/);
+  assert.equal(failed.match(/\{\.\.\.GROUP_ACTION\}/g)?.length, 2);
+  assert.match(failed, /tone="secondary"\s+label=\{row\.expanded \?/);
+  assert.match(failed, /<CatalogLine header className="flex-1">\s*\{row\.line\}/);
+  assert.match(failed, /marginTop: first \? CELL \* 3 : SECTION_GAP/);
+});
+
+test("Genius's More insights is a label 40dp under the lyrics and 8dp over its rows", () => {
+  const genius = read("nowPlaying/GeniusAnnotations.tsx");
+  assert.match(
+    genius,
+    /paddingTop: CELL \* 5, gap: CELL \}\}>\s*<CatalogLine header>\{strings\.playbackText\.moreInsights\}/,
+  );
+});
