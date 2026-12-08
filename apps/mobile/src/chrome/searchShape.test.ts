@@ -48,16 +48,22 @@ const [{ useSearchShape }] = await loadWithStubs<[typeof import("./searchShape.t
 );
 
 type Pill = { flexGrow: number; flexBasis: number };
-let seen: { tabs: Pill; search: Pill } | undefined;
+type Shape = { tabs: Pill; search: Pill };
+const drawnShape: { now?: Shape } = {};
+const keep = (shape: Shape) => {
+  drawnShape.now = shape;
+};
 
 const Probe = ({ search }: { search: boolean }) => {
-  const shape = useSearchShape(search);
-  seen = shape as never;
+  keep(useSearchShape(search) as never);
   return null;
 };
 
 /** The bar's two pills' growth, as the UI thread would draw them now. */
-const pills = () => ({ tabs: seen!.tabs.flexGrow, search: seen!.search.flexGrow });
+const pills = () => ({
+  tabs: drawnShape.now!.tabs.flexGrow,
+  search: drawnShape.now!.search.flexGrow,
+});
 
 const drawn = async (search: boolean) => {
   let renderer: ReactTestRenderer | undefined;
@@ -100,8 +106,8 @@ test("on Search the Search pill grows into the field over 140 ms with the app's 
 test("both pills start from the round pill's width, so the row stays full", async () => {
   const bar = await drawn(false);
   try {
-    assert.equal(seen!.tabs.flexBasis, seen!.search.flexBasis);
-    assert.ok(seen!.tabs.flexBasis > 0);
+    assert.equal(drawnShape.now!.tabs.flexBasis, drawnShape.now!.search.flexBasis);
+    assert.ok(drawnShape.now!.tabs.flexBasis > 0);
   } finally {
     await bar.close();
   }
