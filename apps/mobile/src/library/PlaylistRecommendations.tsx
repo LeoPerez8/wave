@@ -346,6 +346,7 @@ export function PlaylistRecommendations({
   });
   return (
     <TitledSection
+      label
       title={text.recommendedSongs}
       status={state.loading ? text.loading : undefined}
       action={
