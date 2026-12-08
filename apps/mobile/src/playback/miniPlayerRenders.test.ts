@@ -80,9 +80,6 @@ const [{ MiniPlayer }] = await loadWithStubs<[typeof import("./MiniPlayer.tsx")]
       export const chrome = { miniPlayer: 64 };
       export const useTabBarTop = () => 80;
     `),
-    "@/chrome/searchMiniPlayer": stubModule(
-      `export const useMiniPlayerPlace = (loaded) => ({ shown: loaded, lift: 0 });`,
-    ),
     "@/chrome/onFloatingChrome": stubModule(
       `export const OnFloatingChrome = ({ children }) => children;`,
     ),
