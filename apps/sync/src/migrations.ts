@@ -497,6 +497,19 @@ const MIGRATIONS: readonly Migration[] = [
       )`,
     ],
   },
+  {
+    // Public orbit summaries (`PUT /v1/orbit`, src/orbits.ts): one row per account, the summary
+    // a phone built as Core's `parseOrbitSummary` keeps it, so `maxAccounts` rows at most;
+    // turning Public profile off or deleting the account deletes it.
+    id: "0026_public_orbits",
+    statements: [
+      `CREATE TABLE public_orbits (
+        account_id TEXT PRIMARY KEY,
+        summary TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      )`,
+    ],
+  },
 ];
 
 /**

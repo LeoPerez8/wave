@@ -1417,12 +1417,15 @@ export {
   lookUpInviteCall,
   makeCollaborationCall,
   membersCall,
+  orbitsCall,
   playlistPullCall,
   playlistPushCall,
+  putOrbitCall,
   readCollaboration,
   readCollaborationMember,
   readInviteCall,
   removeMemberCall,
+  removeOrbitCall,
   turnOffInviteCall,
 } from "./collaborationRequests.ts";
 export {
