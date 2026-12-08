@@ -1521,6 +1521,7 @@ export {
   stepYtSection,
   ytSearchAsksVideos,
   ytSearchQuery,
+  ytSearchSingleToRead,
   ytSectionToggle,
   ytSectionView,
   ytSearchArtistReads,
