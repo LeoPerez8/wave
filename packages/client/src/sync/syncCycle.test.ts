@@ -980,6 +980,7 @@ describe("syncCycle", () => {
       plays: false,
       follows: false,
       dismissedSuggestions: false,
+      invites: false,
       dislikes: true,
       preferences: [],
       looks: [],

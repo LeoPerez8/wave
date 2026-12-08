@@ -2,21 +2,15 @@
  * Invites to collaborative playlists (docs/spec.md, Collaborative playlists): the ones a playlist
  * sent that wait for an answer, the ones this account received, and the Wave accounts the invite
  * search looks through. Each is a store the screens follow; the sync service's invite routes fill
- * them and take the answers.
+ * them and take the answers. The received ones are the Library's: each sync cycle replaces them
+ * (`startSync` reads them again from the Library store).
  */
 import { makeExternalStore } from "@wave/client/externalStore";
-import type { PlaylistEntryRow } from "@wave/client";
-import type { CollaborationMember, InviteAccount, PendingInvite, ReceivedInvite } from "@wave/core";
+import type { InvitePreview } from "@wave/client/db/receivedInvites";
+import type { InviteAccount, PendingInvite } from "@wave/core";
 import { useSyncExternalStore } from "react";
 
-/** A received invite with what its preview shows of the playlist. */
-export interface InvitePreview extends ReceivedInvite {
-  readonly artworkPaths: readonly string[];
-  readonly durationMs: number;
-  /** The playlist's members as the service lists them, the sender among them. */
-  readonly members: readonly CollaborationMember[];
-  readonly entries: readonly PlaylistEntryRow[];
-}
+export type { InvitePreview };
 
 const NO_PENDING: readonly PendingInvite[] = [];
 
@@ -54,6 +48,14 @@ export const inviteAccount = (syncId: string, account: InviteAccount, invitedBy:
       : [...list, { ...account, invitedBy }],
   );
 
-/** A received invite answered (accepted or declined) leaves the Library's invites. */
+/**
+ * Whether any received invite waits, for the dot on the Library tab, the Playlists tab and the
+ * Library's Playlists entry. With [shown] false it stays false, so a tab without the dot never
+ * draws again for it.
+ */
+export const useInvitesWaiting = (shown = true): boolean =>
+  useSyncExternalStore(receivedInvites.subscribe, () => shown && receivedInvites.get().length > 0);
+
+/** A received invite answered (accepted or declined) leaves the Library's invites at once. */
 export const answerInvite = (id: string): void =>
   receivedInvites.update((list) => list.filter((invite) => invite.id !== id));

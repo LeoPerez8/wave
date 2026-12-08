@@ -724,6 +724,18 @@ export const collaborations = sqliteTable("collaborations", {
 });
 
 /**
+ * The invites to collaborative playlists the account received and hasn't answered, as its last
+ * sync cycle pulled them (`GET /v1/invites`), by the playlist's sync id: each one's JSON (Core's
+ * `PlaylistInvite`, its playlist's preview included). Replaced wholesale on each pull; emptied
+ * when the device signs out.
+ */
+export const receivedInvites = sqliteTable("received_invites", {
+  playlistSyncId: text("playlist_sync_id").primaryKey(),
+  invite: text("invite").notNull(),
+  createdAt: integer("created_at").notNull(),
+});
+
+/**
  * Playlists that became the member's private copy when their membership ended, until the
  * page has said so once. This device only.
  */

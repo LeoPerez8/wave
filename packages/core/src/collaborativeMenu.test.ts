@@ -359,4 +359,15 @@ describe("a refused or failed action", () => {
       "Não foi possível cancelar o convite",
     );
   });
+
+  test("names the answer to a received invite", () => {
+    assert.equal(
+      collaborationFailure("accept", { type: "offline" })?.title,
+      "Couldn't accept the invite",
+    );
+    assert.equal(
+      collaborationFailure("decline", { type: "failed", status: 500 }, "pt-BR")?.title,
+      "Não foi possível recusar o convite",
+    );
+  });
 });

@@ -65,6 +65,8 @@ export const collaborativeMenuPtBr: typeof collaborativeMenuEn = {
     remove: "Não foi possível remover o membro",
     end: "Não foi possível encerrar a colaboração",
     leave: "Não foi possível sair da playlist",
+    accept: "Não foi possível aceitar o convite",
+    decline: "Não foi possível recusar o convite",
   },
   why: {
     offline: "Você está offline. Tente novamente quando estiver online.",

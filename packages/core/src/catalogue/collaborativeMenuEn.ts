@@ -75,6 +75,8 @@ export const collaborativeMenuEn = {
     remove: "Couldn't remove the member",
     end: "Couldn't end the collaboration",
     leave: "Couldn't leave the playlist",
+    accept: "Couldn't accept the invite",
+    decline: "Couldn't decline the invite",
   },
   /** Why, by what the service said or the phone found. */
   why: {

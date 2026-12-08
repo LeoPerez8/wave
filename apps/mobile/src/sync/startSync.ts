@@ -1,6 +1,8 @@
 import type { WaveSession } from "@wave/core";
 
+import { receivedInvites } from "@/collaboration/invites";
 import { libraryEdited, libraryVersion } from "@/library/LibraryScan";
+import { LibraryStore } from "@/library/LibraryStore";
 import { onDislikesSaved, reloadDislikes } from "@/library/dislikes";
 import { onFavoritesSaved, reloadFavorites } from "@/library/favorites";
 import { reloadFollowSuggestionDismissals } from "@/library/followSuggestionDismissals";
@@ -37,11 +39,22 @@ const recorded = (what: PlaysRecorded): void => {
   void appRuntime.runPromise(WaveSync.use((sync) => sync.played(what))).catch(() => {});
 };
 
+/** Reads the received invites the Library store keeps again, for its Invites and the dot. */
+const reloadReceivedInvites = (): Promise<void> =>
+  appRuntime
+    .runPromise(
+      // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.
+      LibraryStore.use((store) => store.receivedInvites),
+    )
+    .then(
+      (invites) => receivedInvites.set(invites),
+      (error: unknown) => console.warn("[wave] Couldn't read the received invites", error),
+    );
+
 /**
- * Shows what the Wave account changed: lists over playlists, stars, plays,
- * follows, dismissed follow suggestions and dislikes re-read, and every list once
- * missing songs came in or left. A starred missing song doesn't download: favoriting
- * never does.
+ * Shows what the Wave account changed: lists over playlists, stars, plays, follows, dismissed
+ * follow suggestions, dislikes and received invites re-read, and every list once missing songs
+ * came in or left. A starred missing song doesn't download: favoriting never does.
  */
 const showPulled = (changes: SyncedChanges): void => {
   if (changes.library) libraryEdited();
@@ -52,6 +65,7 @@ const showPulled = (changes: SyncedChanges): void => {
   if (changes.follows) reloadFollows().catch(() => {});
   if (changes.dismissedSuggestions) reloadFollowSuggestionDismissals().catch(() => {});
   if (changes.dislikes) void reloadDislikes();
+  if (changes.invites) void reloadReceivedInvites();
 };
 
 /**
@@ -98,6 +112,8 @@ export const syncCollaborativePage = (playlistId: number): Promise<void> => {
 const startSyncing = (): void => {
   if (syncing) return;
   syncing = true;
+  // The invites the last cycle kept show before this session's first cycle replaces them.
+  void reloadReceivedInvites();
   void appRuntime
     .runPromise(
       // oxlint-disable-next-line react/rules-of-hooks -- Effect Service.use resolves a service; it is not a React Hook.

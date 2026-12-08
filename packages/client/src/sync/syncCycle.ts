@@ -32,6 +32,7 @@ import {
 import type { CreditSplits } from "../db/credits.ts";
 import type { LibraryDatabase } from "../db/database.ts";
 import { syncMissingSongsSteps } from "../db/missingSongs.ts";
+import { keepReceivedInvites } from "../db/receivedInvites.ts";
 import {
   applyPendingSteps,
   applyPlaylistPage,
@@ -130,12 +131,19 @@ export interface SyncCycleInput {
   readonly collaboration?: CollaborationService;
   /** A member's changes go up (the phone); false only pulls them (the desktop). Default true. */
   readonly pushCollaborative?: boolean;
+  /**
+   * The account's invites are pulled and kept (the phone, whose Library lists them); false
+   * leaves them on the service (the desktop, which shows none). Default true.
+   */
+  readonly receivedInvites?: boolean;
 }
 
 /** What a sync changed on the phone. */
 export interface SyncedChanges extends PulledChanges {
   /** Missing songs came in, changed or left: the Library's lists read again. */
   readonly library: boolean;
+  /** The invites the account received changed: the Library's Invites read again. */
+  readonly invites: boolean;
 }
 
 export interface SyncCycleResult {
@@ -248,6 +256,7 @@ interface Seen {
   follows: boolean;
   dismissedSuggestions: boolean;
   dislikes: boolean;
+  invites: boolean;
   preferences: { key: string; value: string | null }[];
   looks: SyncLook[];
 }
@@ -261,6 +270,7 @@ const nothingSeen = (): Seen => ({
   follows: false,
   dismissedSuggestions: false,
   dislikes: false,
+  invites: false,
   preferences: [],
   looks: [],
 });
@@ -481,8 +491,26 @@ export const syncCycle = async (input: SyncCycleInput): Promise<SyncCycleResult>
     }
     // A private copy is a playlist of the account's own: it goes up in this cycle.
     if (copied) pushed += await pushAll(input);
+    if (input.receivedInvites !== false) await pullInvites(input, input.collaboration, seen);
   }
   return { pulled: seen, pushed };
+};
+
+/**
+ * Keeps the invites the account received as the service lists them now, in place of the ones
+ * held. Offline or a failure keeps those held until the next cycle; signed out meanwhile, the
+ * sync stops there.
+ */
+const pullInvites = async (
+  input: SyncCycleInput,
+  service: CollaborationService,
+  seen: Seen,
+): Promise<void> => {
+  const answer = await service.receivedInvites();
+  if (selectJoinedAccount(input.db) !== input.account) throw new SyncSignedOut();
+  if (answer.type !== "done") return;
+  await freeTurn(input);
+  if (keepReceivedInvites(input.db, answer.value)) seen.invites = true;
 };
 
 /**

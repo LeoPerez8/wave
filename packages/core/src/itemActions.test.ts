@@ -550,6 +550,13 @@ describe("itemActions", () => {
     assert.ok(!confirmsFirst("removeImage"));
   });
 
+  test("a playlist's cover is a button named for its image, on the phone and the computer", () => {
+    for (const device of ["phone", "desktop"] as const) {
+      assert.equal(catalogueOf("en", device).playlists.playlistImage, "Playlist image");
+      assert.equal(catalogueOf("pt-BR", device).playlists.playlistImage, "Imagem da playlist");
+    }
+  });
+
   test("selecting a playlist doesn't offer its image entries: they're the menu's", () => {
     const bar = names(
       itemActions({

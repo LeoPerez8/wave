@@ -4,6 +4,7 @@ import IconCheck from "@tabler/icons-react-native/IconCheck";
 import { View } from "react-native";
 
 import { Text } from "@/components/Text";
+import { ChangedDot } from "./cards/CardParts";
 import { Press } from "@/motion/Press";
 import { useThemeColor } from "@/theme/useThemeColor";
 
@@ -38,6 +39,11 @@ type Props = {
    * with the label (where a choice already sits), so it's heard with the name.
    */
   lineRead?: "hint" | "label";
+  /**
+   * Something waits inside (an invite, under Playlists): the accent dot before the count, which
+   * screen readers hear as this.
+   */
+  changed?: string | undefined;
 };
 
 /** A Library entry (Playlists, Artists, …): one quiet line of type, no icon, no chevron. */
@@ -53,10 +59,12 @@ export function EntryRow({
   line,
   lineShown = false,
   lineRead = "hint",
+  changed,
 }: Props) {
   const accent = useThemeColor("accent");
   const { language } = useLocalisation();
-  const named = count === undefined ? label : `${label}, ${formatNumber(language, count)}`;
+  const counted = count === undefined ? label : `${label}, ${formatNumber(language, count)}`;
+  const named = changed === undefined ? counted : `${counted}, ${changed}`;
   const lineInLabel = lineRead === "label" && line !== undefined;
   return (
     <Press
@@ -77,6 +85,11 @@ export function EntryRow({
           </Text>
           {line !== undefined && <EntryLine text={line} shown={lineShown} />}
         </View>
+        {changed !== undefined && (
+          <View style={{ marginRight: CELL }}>
+            <ChangedDot />
+          </View>
+        )}
         {selected ? (
           <IconCheck size={ICON.menu.size} color={accent} strokeWidth={ICON.menu.stroke} />
         ) : (
