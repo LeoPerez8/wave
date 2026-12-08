@@ -246,9 +246,11 @@ export const receivedInvites = async (
   });
 };
 
-/** [accountId]'s pending invite to [playlistId], when the playlist still takes members. */
-const pending = (playlistId: string, accountId: string): string =>
-  `SELECT i.playlist_id ${RECEIVED} AND i.playlist_id = ?`;
+/**
+ * An account's pending invite to a playlist, when the playlist still takes members; its
+ * arguments are the account id, then the playlist id.
+ */
+const PENDING = `SELECT i.playlist_id ${RECEIVED} AND i.playlist_id = ?`;
 
 /**
  * [accountId] accepts its invite to [playlistId]: it joins as a member from [at], its end record
@@ -262,7 +264,7 @@ export const acceptInvite = async (
   accountId: string,
   at: number,
 ): Promise<Collaboration | "no_invite"> => {
-  const valid = pending(playlistId, accountId);
+  const valid = PENDING;
   const [found] = await db.batch(
     [
       { sql: valid, args: [accountId, playlistId] },
