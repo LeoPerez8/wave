@@ -132,16 +132,23 @@ export const songsLanded = (
   options?: { readonly last?: boolean; readonly fillIn?: boolean },
 ): void => {
   landings.land(trackIds, options);
-  if (trackIds.length > 0) for (const listener of landingListeners) listener();
+  if (trackIds.length > 0) filesAdded();
 };
 
-/** Who hears that a download landed Tracks (the duplicate check, `downloadLanded`). */
-const landingListeners = new Set<() => void>();
+/** Who hears that new files came into the Library (the duplicate check). */
+const filesAddedListeners = new Set<() => void>();
 
-/** Calls [listener] whenever a download lands Tracks in the Library; returns how to stop. */
-export const onSongsLanded = (listener: () => void): (() => void) => {
-  landingListeners.add(listener);
-  return () => landingListeners.delete(listener);
+const filesAdded = (): void => {
+  for (const listener of filesAddedListeners) listener();
+};
+
+/**
+ * Calls [listener] whenever new files come into the Library: a download lands Tracks, or a scan
+ * saves files. Returns how to stop.
+ */
+export const onFilesAdded = (listener: () => void): (() => void) => {
+  filesAddedListeners.add(listener);
+  return () => filesAddedListeners.delete(listener);
 };
 
 /** The fill-in of downloaded Tracks [trackIds] is done; [wrote]: it changed them (Core's `Landings.filled`). */
@@ -477,6 +484,7 @@ const scanFolders = (roots: readonly string[]) =>
     }
     scanState.set({ status: "done", filesFound: completed.filesFound });
     publishScanFinished();
+    if (saved > 0) filesAdded();
     appLog(
       "info",
       "WaveScan",

@@ -225,8 +225,8 @@ describe("music videos the Library has on an album", () => {
   });
 
   test("they get their own heading in the log", () => {
-    assert.deepEqual(replacementDuplicateLines("download", [], "albumVersion"), [
-      "Music videos the Library has on an album, checked after a download: 0 pairs found, 0 fixed, 0 left alone",
+    assert.deepEqual(replacementDuplicateLines("filesAdded", [], "albumVersion"), [
+      "Music videos the Library has on an album, checked after new files: 0 pairs found, 0 fixed, 0 left alone",
     ]);
   });
 });
@@ -433,14 +433,14 @@ describe("when the check runs", () => {
     assert.equal(duplicateCheckDue(failed.kept), "update");
   });
 
-  test("a download landing makes it due at the next launch, not this one", () => {
+  test("new files (a download, a scan) make it due at the next launch, not this one", () => {
     const done = storedDuplicateCheck(null);
-    const landed = { kind: "downloadLanded" } as const;
+    const landed = { kind: "filesAdded" } as const;
     const now = launch(done, [scanDone, idle, landed, idle]);
     assert.deepEqual(now.runs, []);
-    assert.equal(duplicateCheckDue(now.kept), "download");
+    assert.equal(duplicateCheckDue(now.kept), "filesAdded");
     const next = launch(now.kept, [scanDone, idle, ran]);
-    assert.deepEqual(next.runs, ["download"]);
+    assert.deepEqual(next.runs, ["filesAdded"]);
     assert.equal(duplicateCheckDue(next.kept), null);
     // A check due for another reason keeps it, and runs as before.
     assert.deepEqual(launch(null, [landed, scanDone, idle]).runs, ["update"]);

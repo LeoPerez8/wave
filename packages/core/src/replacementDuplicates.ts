@@ -159,9 +159,9 @@ export const replacementDuplicateFix = <F extends DuplicateCheckFile>(
 
 /**
  * Why the check ran: once after the update that brought it, after an interrupted run, or at the
- * launch after a download landed.
+ * launch after new files came (a download landed, or a scan saved files).
  */
-export type DuplicateCheckWhen = "update" | "interruptedRun" | "download";
+export type DuplicateCheckWhen = "update" | "interruptedRun" | "filesAdded";
 
 const CHECKED = "done";
 
@@ -173,7 +173,7 @@ const CHECKED = "done";
 export const duplicateCheckDue = (stored: string | null): DuplicateCheckWhen | null =>
   stored === CHECKED
     ? null
-    : stored === "interruptedRun" || stored === "download"
+    : stored === "interruptedRun" || stored === "filesAdded"
       ? stored
       : "update";
 
@@ -207,12 +207,12 @@ export interface DuplicateCheck {
 }
 
 /**
- * What the app tells the check: the launch scan finished, the journal was read, it ran, or a
- * download landed in the Library.
+ * What the app tells the check: the launch scan finished, the journal was read, it ran, or new
+ * files came into the Library (a download landed, or a scan saved files).
  */
 export type DuplicateCheckEvent =
   | { readonly kind: "scanDone" }
-  | { readonly kind: "downloadLanded" }
+  | { readonly kind: "filesAdded" }
   | { readonly kind: "journalRead"; readonly underway: boolean }
   | { readonly kind: "ran"; readonly ok: boolean };
 
@@ -243,8 +243,8 @@ export const duplicateCheckOpened = (stored: string | null): DuplicateCheck => (
  * (unless the update's is). It runs when it's due, the launch scan is through,
  * no replacement is on its way and it hasn't run this launch; once it ran
  * without failing, it's due no more until another run is interrupted, however
- * many pairs it left alone. A download landing makes a check that isn't due due at the next
- * launch, never this one: the downloads still running may land more.
+ * many pairs it left alone. New files (a download landing, a scan saving files) make a check that
+ * isn't due due at the next launch, never this one: more may still come.
  */
 export const duplicateCheckStep = (
   check: DuplicateCheck,
@@ -263,10 +263,10 @@ export const duplicateCheckStep = (
       }
       next = { ...next, underway: event.underway };
       break;
-    case "downloadLanded":
+    case "filesAdded":
       if (check.due === null) {
-        next = { ...check, due: "download", checked: true };
-        store = storedDuplicateCheck("download");
+        next = { ...check, due: "filesAdded", checked: true };
+        store = storedDuplicateCheck("filesAdded");
       }
       break;
     case "ran":
@@ -297,7 +297,7 @@ export type DuplicateOutcome =
 const WHEN: Record<DuplicateCheckWhen, string> = {
   update: "after the update",
   interruptedRun: "after an interrupted replacement run",
-  download: "after a download",
+  filesAdded: "after new files",
 };
 
 // not UI text: the app log's line

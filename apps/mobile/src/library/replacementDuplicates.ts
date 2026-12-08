@@ -21,7 +21,7 @@ import { WaveNative } from "@/native/waveNative";
 import { WaveSoulseek } from "@/native/waveSoulseek";
 
 import { finishFileDeletions } from "./fileDeletions";
-import { libraryEdited, onSongsLanded } from "./LibraryScan";
+import { libraryEdited, onFilesAdded } from "./LibraryScan";
 import { LibraryStore } from "./LibraryStore";
 
 import { appRuntime } from "./runtime";
@@ -31,7 +31,7 @@ import { appRuntime } from "./runtime";
  * though the Library had them, and for music videos the Library has on an album (docs/spec.md,
  * "YT Music" › Download quality › Left twice, Downloaded again, On an album): due once after the
  * update that brings it, again after a replacement run that was interrupted, and at the launch
- * after a download landed, kept on this phone. When it runs is Core's (`duplicateCheckStep`); this
+ * after new files came (a download, a scan), kept on this phone. When it runs is Core's (`duplicateCheckStep`); this
  * module only keeps the phone's copy and runs it. The key changes whenever the check learns a kind
  * of pair (the downloaded-again pairs, then the album versions), so every phone runs it once more.
  */
@@ -117,11 +117,11 @@ const run = async (when: DuplicateCheckWhen): Promise<void> => {
 };
 
 /**
- * A download landed in the Library: the check is due at the next launch (Core's
- * `duplicateCheckStep`), so a music video the Library has on an album, or its album's song, goes
- * back to one song (Core's `albumVersionDuplicates`).
+ * New files came into the Library (a download landed, a scan saved files): the check is due at
+ * the next launch (Core's `duplicateCheckStep`), so a music video the Library has on an album, or
+ * its album's song, goes back to one song (Core's `albumVersionDuplicates`).
  */
-onSongsLanded(() => tell({ kind: "downloadLanded" }));
+onFilesAdded(() => tell({ kind: "filesAdded" }));
 
 /** The launch scan finished: the check runs now if it's due. */
 export const launchScanDone = (): void => tell({ kind: "scanDone" });
