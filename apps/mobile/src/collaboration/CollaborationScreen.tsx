@@ -1,8 +1,9 @@
 /**
  * A collaborative playlist's Collaboration screen (docs/spec.md, Collaborative playlists): its
  * members, each with the minutes of the songs they added that are still in it; Invite People; the
- * invites waiting for an answer; and End Collaboration or Leave Playlist at its end. The owner
- * removes a member from the member's long press.
+ * invites waiting for an answer, with Cancel; and End Collaboration or Leave Playlist at its end.
+ * The owner removes a member from the member's long press. It reads the members and invites
+ * again each time it comes into view (`collaborationRefresh.ts`).
  */
 import type { CollaborativePlaylist } from "@wave/client/db/collaborations";
 import {
@@ -13,8 +14,8 @@ import {
   type PendingInviteRow,
 } from "@wave/core";
 import type { PlaylistEntryRow, PlaylistRow } from "@wave/client";
-import { router } from "expo-router";
-import { Fragment, useMemo, type ReactNode } from "react";
+import { router, useFocusEffect } from "expo-router";
+import { Fragment, useCallback, useMemo, type ReactNode } from "react";
 import { ScrollView, View } from "react-native";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
@@ -31,14 +32,16 @@ import { Press } from "@/motion/Press";
 import { openOverlay } from "@/overlay/overlay";
 
 import {
+  cancelInviteFlow,
   endCollaborationFlow,
   leavePlaylistFlow,
+  refreshCollaborationScreen,
   removeMemberFlow,
 } from "./collaborativePlaylists";
-import { cancelInvite, usePendingInvites } from "./invites";
+import { usePendingInvites } from "./invites";
 
 /** A playlist entry's length, as its kind of song keeps it; null when unknown. */
-export const entryLength = (entry: PlaylistEntryRow): number | null =>
+const entryLength = (entry: PlaylistEntryRow): number | null =>
   entry.source === "library"
     ? entry.track.durationMs
     : ((entry.song as { readonly durationMs?: number | null }).durationMs ?? null);
@@ -79,6 +82,13 @@ export function CollaborationScreen({
   );
   const target = { id: playlist.id, name: playlist.name, syncId };
   const params = { id: String(playlist.id) };
+  // Read again each time it opens or comes back into view: invites sent from the Invite screen,
+  // or answered and cancelled elsewhere, and the members as the service lists them.
+  useFocusEffect(
+    useCallback(() => {
+      refreshCollaborationScreen({ id: playlist.id, name: playlist.name, syncId });
+    }, [playlist.id, playlist.name, syncId]),
+  );
   return (
     <View className="flex-1 bg-background">
       <ScreenHeader title={t.title} />
@@ -121,7 +131,7 @@ export function CollaborationScreen({
             <View style={{ marginTop: CELL }}>
               {pending.map((row) => (
                 <Fragment key={row.accountId}>
-                  <InvitedRow row={row} onCancel={() => cancelInvite(syncId, row.accountId)} />
+                  <InvitedRow row={row} onCancel={() => cancelInviteFlow(target, row.accountId)} />
                   <Hairline />
                 </Fragment>
               ))}
@@ -135,7 +145,7 @@ export function CollaborationScreen({
             haptic="selection"
             onPress={() =>
               owned
-                ? void endCollaborationFlow(target)
+                ? void endCollaborationFlow(target, () => router.back())
                 : void leavePlaylistFlow(target, () => {
                     router.back();
                     router.back();

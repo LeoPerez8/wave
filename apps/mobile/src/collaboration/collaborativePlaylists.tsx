@@ -1,14 +1,14 @@
 /**
- * A collaborative playlist's menu entries on the phone (docs/spec.md, Collaborative playlists,
- * The menu): Make Collaborative, Invite, Members, End Collaboration and Leave Playlist. Core
- * decides which entries show (`itemActions`) and what they say (`collaborativeMenu.ts`); this
- * asks first, sends each request through the sync service (`@/sync/collaborations`), keeps what
- * it answers in the Library store, and shows a plain message when it is refused or offline.
+ * A collaborative playlist's menu entries and Collaboration screen on the phone (docs/spec.md,
+ * Collaborative playlists): Make Collaborative, Invite, Remove, Cancel on an invite, End
+ * Collaboration and Leave Playlist. Core decides which entries show (`itemActions`) and what
+ * they say (`collaborativeMenu.ts`); this asks first, sends each request through the sync service
+ * (`@/sync/collaborations`), keeps what it answers in the Library store, and shows a plain
+ * message when it is refused or offline.
  */
 import type { CollaborativePlaylist } from "@wave/client/db/collaborations";
 import {
   collaborationFailure,
-  collaborativeMemberRows,
   collaborativeSignInAlert,
   confirmEndCollaboration,
   confirmLeavePlaylist,
@@ -24,16 +24,14 @@ import {
   type InviteView,
 } from "@wave/core";
 import * as Effect from "effect/Effect";
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Share, View } from "react-native";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { CardChoiceRow } from "@/catalog/CardChoiceRow";
-import { CELL, grid } from "@/catalog/grid";
-import { MemberCircle } from "@/catalog/MemberCircle";
+import { CELL } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { Text } from "@/components/Text";
-import { TextButton } from "@/components/TextButton";
 import { libraryQuery, useLibraryQuery } from "@/library/hooks";
 import { LibraryStore, type LibraryStoreError } from "@/library/LibraryStore";
 import { markLinkOffered } from "@/library/offeredLink";
@@ -50,6 +48,12 @@ import { collaborations } from "@/sync/collaborations";
 import { openWaveAccount } from "@/sync/openWaveAccount";
 import { waveSignedIn } from "@/sync/waveSignedIn";
 
+import {
+  cancelPendingInvite,
+  refreshCollaboration,
+  type CollaborationRefreshPorts,
+} from "./collaborationRefresh";
+import { pendingInvites } from "./invites";
 import { openCollaboration } from "./routes";
 
 /** The playlist a collaborative entry acts on: any `PlaylistRow` will do. */
@@ -169,8 +173,14 @@ export const removeMemberFlow = (
       .finally(() => playlistsChanged([playlist.id]));
   });
 
-/** End Collaboration: asks first, saying the others keep a copy, then ends it. */
-export const endCollaborationFlow = (playlist: CollaborativeTarget): Promise<void> =>
+/**
+ * End Collaboration: asks first, saying the others keep a copy, then ends it ([onEnded]: leave
+ * the Collaboration screen, which has nothing left to show).
+ */
+export const endCollaborationFlow = (
+  playlist: CollaborativeTarget,
+  onEnded?: () => void,
+): Promise<void> =>
   followUp(async () => {
     const { syncId } = playlist;
     if (syncId === undefined) return;
@@ -178,6 +188,7 @@ export const endCollaborationFlow = (playlist: CollaborativeTarget): Promise<voi
     const question = confirmEndCollaboration(others, currentLocalisation().language);
     if (!(await confirmAction(question))) return;
     if (!(await done("end", await collaborations.end(syncId)))) return;
+    onEnded?.();
     await store((calls) => calls.forget(syncId))
       .catch(storeFailed("end"))
       .finally(() => playlistsChanged([playlist.id]));
@@ -209,6 +220,33 @@ export const leavePlaylistFlow = (
       playlistsChanged();
     }
   });
+
+// ---------------------------------------------------------------------------
+// The Collaboration screen's reads and Cancel
+
+/** What the Collaboration screen of the playlist [playlistId] reads and sends through. */
+const collaborationScreenPorts = (playlistId: number): CollaborationRefreshPorts => ({
+  service: collaborations,
+  pending: pendingInvites,
+  keepMembers: (collaboration) =>
+    store((calls) => calls.keepMembers(collaboration)).finally(() =>
+      playlistsChanged([playlistId]),
+    ),
+  failed: ({ title, message }) => void showMessage(title, message),
+  language: () => currentLocalisation().language,
+});
+
+/** On opening the Collaboration screen: its members and pending invites, read again. */
+export const refreshCollaborationScreen = (playlist: CollaborativeTarget): void => {
+  if (playlist.syncId === undefined) return;
+  void refreshCollaboration(collaborationScreenPorts(playlist.id), playlist.syncId);
+};
+
+/** Cancel on the pending invite of [accountId], without asking. */
+export const cancelInviteFlow = (playlist: CollaborativeTarget, accountId: string): void => {
+  if (playlist.syncId === undefined) return;
+  void cancelPendingInvite(collaborationScreenPorts(playlist.id), playlist.syncId, accountId);
+};
 
 // ---------------------------------------------------------------------------
 // Invite
@@ -384,141 +422,6 @@ function InviteCard({ syncId, close }: { syncId: string; close: () => void }) {
           />
         ))}
       </CardEntries>
-    </>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Members
-
-/**
- * Members: each member with an initial and the Google account name, the owner marked. The
- * owner sees Remove on the others and Invite; another member sees Leave Playlist ([onLeft]:
- * leave the playlist's page once it's gone).
- */
-export const openMembers = (playlist: CollaborativeTarget, onLeft?: () => void): void => {
-  const { syncId } = playlist;
-  if (syncId === undefined) return;
-  void followUp(async () => {
-    const held = await collaborationNow(playlist.id);
-    openOverlay({
-      label: text().members,
-      render: (close) => (
-        <MembersCard playlist={{ ...playlist, syncId }} held={held} close={close} onLeft={onLeft} />
-      ),
-    });
-  });
-};
-
-function MembersCard({
-  playlist,
-  held,
-  close,
-  onLeft,
-}: {
-  playlist: CollaborativeTarget & { readonly syncId: string };
-  held: CollaborativePlaylist | null;
-  close: () => void;
-  onLeft: (() => void) | undefined;
-}) {
-  const { strings, language } = useLocalisation();
-  const t = strings.collaborativeMenu;
-  const { syncId } = playlist;
-  const [members, setMembers] = useState<readonly CollaborationMember[]>(held?.members ?? []);
-  const owned = held?.owned ?? members.some((member) => member.owner && member.self);
-
-  const reload = async (): Promise<boolean> => {
-    const answer = await collaborations.members(syncId);
-    if (answer.type !== "done") {
-      close();
-      await done("members", answer);
-      return false;
-    }
-    setMembers(answer.value.members);
-    void store((calls) => calls.keepMembers(answer.value))
-      .catch(() => {})
-      .finally(() => playlistsChanged([playlist.id]));
-    return true;
-  };
-
-  useEffect(() => {
-    void reload();
-    // Read once, on opening; a removal reads them again.
-    // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [syncId]);
-
-  const remove = async (member: CollaborationMember) => {
-    const question = confirmRemoveMember(member.name?.trim() || null, language);
-    if (!(await confirmAction(question))) return;
-    const removed = await collaborations.removeMember(syncId, member.accountId);
-    if (!(await done("remove", removed))) return;
-    // Removing a member ends the current link: the one this phone held goes too.
-    await store((calls) => calls.keepInviteLink(syncId, null)).catch(() => {});
-    await reload();
-  };
-
-  const rows = collaborativeMemberRows(members, { owned }, language);
-
-  return (
-    <>
-      <CatalogLine header className="mb-2">
-        {t.members}
-      </CatalogLine>
-      <CardEntries>
-        {rows.map((row, index) => {
-          const member = members[index];
-          return (
-            <Fragment key={row.accountId}>
-              {index > 0 && <Hairline />}
-              <View
-                className="flex-row items-center"
-                style={{ minHeight: grid.row, gap: CELL * 1.5, paddingVertical: CELL / 2 }}
-              >
-                <MemberCircle initial={row.initial} photoUrl={row.photoUrl} size="sheet" />
-                <View className="flex-1">
-                  <Text numberOfLines={1} variant="body">
-                    {row.name}
-                  </Text>
-                  {row.detail !== null && (
-                    <Text numberOfLines={1} variant="footnote" tone="secondary">
-                      {row.detail}
-                    </Text>
-                  )}
-                </View>
-                {row.removable && member !== undefined && (
-                  <TextButton
-                    label={t.remove}
-                    tone="destructive"
-                    accessibilityLabel={`${t.remove} ${row.name}`}
-                    onPress={() => void remove(member)}
-                  />
-                )}
-              </View>
-            </Fragment>
-          );
-        })}
-      </CardEntries>
-      <Hairline />
-      {owned ? (
-        <CardChoiceRow
-          label={t.inviteSection}
-          divider={false}
-          onPress={() => {
-            close();
-            openInvite(playlist);
-          }}
-        />
-      ) : (
-        <CardChoiceRow
-          destructive
-          label={strings.itemActions.labels.leavePlaylist}
-          divider={false}
-          onPress={() => {
-            close();
-            void leavePlaylistFlow(playlist, onLeft);
-          }}
-        />
-      )}
     </>
   );
 }

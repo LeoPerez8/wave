@@ -31,8 +31,6 @@ export const itemActionsEn = {
     makeCollaborative: "Make Collaborative",
     collaboration: "Collaboration",
     invite: "Invite",
-    members: "Members",
-    endCollaboration: "End Collaboration",
     leavePlaylist: "Leave Playlist",
     fixSong: "Fix Song",
     fixSongs: "Fix Songs",

@@ -12,7 +12,7 @@ const othersKeepACopy = (count: number): string =>
 
 /**
  * A collaborative playlist's menu and what it opens (docs/spec.md, Collaborative playlists,
- * The menu): Make Collaborative, Invite, Members and their questions and failures. The menu
+ * The menu): Make Collaborative, Invite, Remove, End and Leave, their questions and failures. The menu
  * entries' labels are `itemActions.labels`.
  */
 export const collaborativeMenuEn = {
@@ -59,13 +59,11 @@ export const collaborativeMenuEn = {
   copyFailed: "Couldn't copy the link",
   shareFailed: "Couldn't share the link",
 
-  members: "Members",
   owner: "Owner",
   you: "You",
   ownerAndYou: "Owner · You",
   /** A member the service keeps no name for. */
   noName: "No name",
-  inviteSection: "Invite",
 
   /** A failed action's title, by action (`collaborationFailure`). */
   failed: {
@@ -73,7 +71,7 @@ export const collaborativeMenuEn = {
     invite: "Couldn't create the invite link",
     readInvite: "Couldn't read the invite link",
     turnOff: "Couldn't turn off the invite link",
-    members: "Couldn't load the members",
+    cancelInvite: "Couldn't cancel the invite",
     remove: "Couldn't remove the member",
     end: "Couldn't end the collaboration",
     leave: "Couldn't leave the playlist",

@@ -48,10 +48,6 @@ export const inviteAccount = (syncId: string, account: InviteAccount, invitedBy:
       : [...list, { ...account, invitedBy }],
   );
 
-/** The pending invite of [accountId] to [syncId] is cancelled. */
-export const cancelInvite = (syncId: string, accountId: string): void =>
-  setPending(syncId, (list) => list.filter((each) => each.accountId !== accountId));
-
 /**
  * Whether any received invite waits, for the dot on the Library tab, the Playlists tab and the
  * Library's Playlists entry. With [shown] false it stays false, so a tab without the dot never

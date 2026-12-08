@@ -51,19 +51,17 @@ export const collaborativeMenuPtBr: typeof collaborativeMenuEn = {
   copyFailed: "Não foi possível copiar o link",
   shareFailed: "Não foi possível compartilhar o link",
 
-  members: "Membros",
   owner: "Dono",
   you: "Você",
   ownerAndYou: "Dono · você",
   noName: "Sem nome",
-  inviteSection: "Convite",
 
   failed: {
     make: "Não foi possível tornar a playlist colaborativa",
     invite: "Não foi possível criar o link de convite",
     readInvite: "Não foi possível ler o link de convite",
     turnOff: "Não foi possível desativar o link de convite",
-    members: "Não foi possível carregar os membros",
+    cancelInvite: "Não foi possível cancelar o convite",
     remove: "Não foi possível remover o membro",
     end: "Não foi possível encerrar a colaboração",
     leave: "Não foi possível sair da playlist",

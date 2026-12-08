@@ -28,8 +28,6 @@ export const itemActionsPtBr: typeof itemActionsEn = {
     makeCollaborative: "Tornar colaborativa",
     collaboration: "Colaboração",
     invite: "Convidar",
-    members: "Membros",
-    endCollaboration: "Encerrar colaboração",
     leavePlaylist: "Sair da playlist",
     fixSong: "Corrigir música",
     fixSongs: "Corrigir músicas",

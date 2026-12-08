@@ -56,7 +56,7 @@ describe("a playlist's menu", () => {
   test("another member gets Collaboration, and Leave Playlist in place of Delete Playlist", () => {
     const entries = menu({ collaboration: "member" });
     assert.deepEqual(afterShare(entries), ["collaboration", "leavePlaylist"]);
-    for (const ownerOnly of ["invite", "endCollaboration", "deletePlaylist", "makeCollaborative"])
+    for (const ownerOnly of ["invite", "deletePlaylist", "makeCollaborative"])
       assert.ok(!entries.includes(ownerOnly), ownerOnly);
   });
 
@@ -87,27 +87,36 @@ describe("a playlist's menu", () => {
       assert.ok(!["makeCollaborative", "collaboration"].includes(entry), entry);
   });
 
-  test("Leave Playlist and End Collaboration are destructive and ask first", () => {
-    for (const action of ["leavePlaylist", "endCollaboration"] as const) {
-      assert.ok(isDestructiveAction(action), action);
-      assert.ok(confirmsFirst(action), action);
-    }
+  test("Leave Playlist is destructive and asks first", () => {
+    assert.ok(isDestructiveAction("leavePlaylist"));
+    assert.ok(confirmsFirst("leavePlaylist"));
     assert.ok(!isDestructiveAction("makeCollaborative"));
   });
 });
 
 describe("the labels", () => {
   test("follow the glossary in both languages", () => {
-    const en = catalogueOf("en").itemActions.labels;
-    const pt = catalogueOf("pt-BR").itemActions.labels;
-    assert.deepEqual(
-      [en.makeCollaborative, en.collaboration, en.endCollaboration, en.leavePlaylist],
-      ["Make Collaborative", "Collaboration", "End Collaboration", "Leave Playlist"],
-    );
-    assert.deepEqual(
-      [pt.makeCollaborative, pt.collaboration, pt.endCollaboration, pt.leavePlaylist],
-      ["Tornar colaborativa", "Colaboração", "Encerrar colaboração", "Sair da playlist"],
-    );
+    // End Collaboration is the Collaboration screen's, no longer a menu entry.
+    const en = catalogueOf("en");
+    const pt = catalogueOf("pt-BR");
+    const labels = (c: typeof en) => [
+      c.itemActions.labels.makeCollaborative,
+      c.itemActions.labels.collaboration,
+      c.collaboration.end,
+      c.itemActions.labels.leavePlaylist,
+    ];
+    assert.deepEqual(labels(en), [
+      "Make Collaborative",
+      "Collaboration",
+      "End Collaboration",
+      "Leave Playlist",
+    ]);
+    assert.deepEqual(labels(pt), [
+      "Tornar colaborativa",
+      "Colaboração",
+      "Encerrar colaboração",
+      "Sair da playlist",
+    ]);
   });
 });
 
@@ -334,6 +343,21 @@ describe("a refused or failed action", () => {
     const pt = collaborationFailure("leave", { type: "offline" }, "pt-BR");
     assert.equal(pt?.title, "Não foi possível sair da playlist");
     assert.match(pt?.message ?? "", /offline/);
+  });
+
+  test("a Cancel on a pending invite says it couldn't cancel it, and why", () => {
+    const refused = collaborationFailure("cancelInvite", {
+      type: "refused",
+      refusal: "notInviter",
+    });
+    assert.deepEqual(refused, {
+      title: "Couldn't cancel the invite",
+      message: "Only the person who sent the invite, or the owner, can cancel it.",
+    });
+    assert.equal(
+      collaborationFailure("cancelInvite", { type: "offline" }, "pt-BR")?.title,
+      "Não foi possível cancelar o convite",
+    );
   });
 
   test("names the answer to a received invite", () => {
