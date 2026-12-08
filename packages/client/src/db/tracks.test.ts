@@ -13,6 +13,7 @@ import * as schema from "./schema.ts";
 import {
   selectKnownFiles,
   selectLibraryLookupSongs,
+  selectRecordingTracks,
   markVideoAlbumNotFound,
   selectSongGenres,
   selectSongWithVideo,
@@ -331,6 +332,28 @@ describe("selectSongWithVideo", () => {
     assert.equal(selectSongWithVideo(db, "abc"), lucky);
     assert.equal(selectSongWithVideo(db, "def"), null);
     assert.equal(selectSongWithVideo(db, "xyz"), null);
+  });
+});
+
+describe("selectRecordingTracks", () => {
+  test("gives the Library's song of each recording key, one with a file before a missing one", async () => {
+    const db = await openTestDatabase();
+    const here = addTrack(db, { title: "Get Lucky" });
+    const gone = addMissingSong(db, { title: "Get Lucky (gone)" });
+    const away = addMissingSong(db, { title: "Around the World" });
+    addTrack(db, { title: "Ripped" });
+    const key = (id: number, recordingKey: string) =>
+      db.update(schema.tracks).set({ recordingKey }).where(eq(schema.tracks.id, id)).run();
+    key(gone, "lucky");
+    key(here, "lucky");
+    key(away, "world");
+    assert.deepEqual(
+      selectRecordingTracks(db, ["lucky", "world", "nothing"]),
+      new Map([
+        ["lucky", { id: here, playable: true }],
+        ["world", { id: away, playable: false }],
+      ]),
+    );
   });
 });
 

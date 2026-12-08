@@ -19,6 +19,7 @@ import {
 import { type GenreProfile, type GenreProfileOf, type GenreTagged } from "./genreAffinity.ts";
 import { commonStyle, songFamilies, songStyle } from "./genreMixes.ts";
 import type { MixSliders } from "./mixSliders.ts";
+import { parseOrbitSummary, type OrbitSummary } from "./orbitSummary.ts";
 import type { PlayEnd } from "./playEvents.ts";
 import type { QueueState } from "./queue.ts";
 import type { SleepTimer } from "./sleepTimer.ts";
@@ -218,8 +219,24 @@ export const magicListSeedSongs = (
     };
   });
 
+/**
+ * Whose taste a Magic Queue follows when it isn't its owner's own: another
+ * account's, with the summary it started from (spec #1965). It's saved with
+ * the session, so a resumed session follows it offline.
+ */
+export interface MagicTasteOwner {
+  readonly accountId: string;
+  readonly name: string;
+  readonly summary: OrbitSummary;
+}
+
 /** A Magic Queue under way: plain JSON saved with its queue. */
 export interface MagicSession {
+  /**
+   * The account whose taste it follows (started from their orbit); none for
+   * a Magic Queue of the owner's own taste.
+   */
+  readonly tasteOwner?: MagicTasteOwner;
   /** Search starts and automatic queue continuations keep to their seed. */
   readonly faithful?: boolean;
   /**
@@ -375,8 +392,9 @@ export const magicQueueShare = (level: DiscoverMixLevel): number => (level * YT_
  * seed's otherwise. Its YouTube Music radio grows from [radio] (none
  * without). YouTube Music's share of a batch starts at [ytShare]
  * (`magicQueueShare`, kept within 0-100%), half without. [plainPlay] marks
- * a session a plain play of the song began (`MagicSession.plainPlay`). Null
- * when the seed has no songs.
+ * a session a plain play of the song began (`MagicSession.plainPlay`), and
+ * [tasteOwner] one that follows another account's taste
+ * (`MagicSession.tasteOwner`). Null when the seed has no songs.
  */
 export const startMagicQueue = (
   seed: MagicSeed,
@@ -388,6 +406,7 @@ export const startMagicQueue = (
     ytShare = YT_SHARE_START,
     faithful = false,
     plainPlay = false,
+    tasteOwner,
   }: {
     readonly id: string;
     readonly random: RandomSource;
@@ -395,6 +414,7 @@ export const startMagicQueue = (
     readonly ytShare?: number;
     readonly faithful?: boolean;
     readonly plainPlay?: boolean;
+    readonly tasteOwner?: MagicTasteOwner;
   },
 ): { readonly session: MagicSession; readonly first: string } | null => {
   const pick =
@@ -407,6 +427,7 @@ export const startMagicQueue = (
       id,
       ...(faithful ? { faithful: true } : {}),
       ...(plainPlay ? { plainPlay: true } : {}),
+      ...(tasteOwner === undefined ? {} : { tasteOwner }),
       seed,
       ...(radio?.song === undefined ? {} : { radioSeed: radio.song }),
       ...(radio?.songs === undefined || radio.songs.length === 0
@@ -565,6 +586,7 @@ export const startStreamedMagicQueue = (
     faithful = false,
     plainPlay = false,
     firstTrackId,
+    tasteOwner,
   }: {
     readonly id: string;
     readonly ytShare?: number;
@@ -572,6 +594,8 @@ export const startStreamedMagicQueue = (
     readonly plainPlay?: boolean;
     /** Queue id of a local file that will play for this streamed seed. */
     readonly firstTrackId?: string;
+    /** Another account whose taste it follows (`MagicSession.tasteOwner`). */
+    readonly tasteOwner?: MagicTasteOwner;
   },
 ): { readonly session: MagicSession; readonly first: string } => {
   const trackId = ytTrackId(song.videoId);
@@ -583,6 +607,7 @@ export const startStreamedMagicQueue = (
       random: () => 0,
       faithful,
       plainPlay,
+      ...(tasteOwner === undefined ? {} : { tasteOwner }),
       radio: {
         song: {
           id: `song:${trackId}`,
@@ -1060,15 +1085,18 @@ export type MagicYtCandidate<S extends DiscoverRadioSong> = MagicSong & { readon
 
 /**
  * What Up Next says over a Magic Queue: "Magic Queue · from <seed>", "from DJ"
- * for a DJ seed, or "Related · from <song>" over one a plain play of a song
- * began (`MagicSession.plainPlay`).
+ * for a DJ seed, "Related · from <song>" over one a plain play of a song
+ * began (`MagicSession.plainPlay`), or "Magic Queue · <name>'s orbit" over
+ * one that follows another account's taste (`MagicSession.tasteOwner`).
  */
 export const magicQueueLabel = (session: MagicSession, catalogue: Catalogue = en): string =>
-  session.seed.kind === "dj"
-    ? catalogue.dj.magicQueueFromDj
-    : session.plainPlay === true
-      ? catalogue.playbackText.relatedFrom(session.seed.title)
-      : catalogue.playbackText.magicQueueFrom(session.seed.title);
+  session.tasteOwner !== undefined
+    ? catalogue.playbackText.magicQueueOrbit(session.tasteOwner.name)
+    : session.seed.kind === "dj"
+      ? catalogue.dj.magicQueueFromDj
+      : session.plainPlay === true
+        ? catalogue.playbackText.relatedFrom(session.seed.title)
+        : catalogue.playbackText.magicQueueFrom(session.seed.title);
 
 /**
  * The sliders [session]'s batches rank with: a DJ session's own choices
@@ -1103,6 +1131,16 @@ const isRadioSeed = (value: unknown): value is Record<string, unknown> =>
   (value["videoId"] === undefined || typeof value["videoId"] === "string") &&
   (value["kind"] === undefined || value["kind"] === "song" || value["kind"] === "artist");
 
+/** A saved `MagicTasteOwner`: undefined for none, null for one that can't be read. */
+const parseTasteOwner = (value: unknown): MagicTasteOwner | null | undefined => {
+  if (value === undefined) return undefined;
+  if (!isRecord(value)) return null;
+  const { accountId, name } = value;
+  if (typeof accountId !== "string" || typeof name !== "string") return null;
+  const summary = parseOrbitSummary(value["summary"]);
+  return summary === null ? null : { accountId, name, summary };
+};
+
 /**
  * [session] as it's saved, the JSON `parseMagicSession` reads: its DJ
  * choices as `storedDjSettings` keeps them, so an older build reads the
@@ -1115,8 +1153,8 @@ export const storedMagicSession = (session: MagicSession): string =>
 
 /**
  * Reads a saved session (`JSON.parse` of one), or null when it isn't a valid
- * one. A session saved before it kept its radio (or with an unreadable one)
- * reads back with none.
+ * one, or follows a taste owner that can't be read. A session saved before it
+ * kept its radio (or with an unreadable one) reads back with none.
  */
 export const parseMagicSession = (value: unknown): MagicSession | null => {
   if (!isRecord(value)) return null;
@@ -1138,6 +1176,9 @@ export const parseMagicSession = (value: unknown): MagicSession | null => {
     djGenreRadios.every(
       (radio) => isRecord(radio) && typeof radio["id"] === "string" && isStrings(radio["families"]),
     );
+  const tasteOwner = parseTasteOwner(value["tasteOwner"]);
+  // A session that followed someone else's taste never falls back to the owner's own.
+  if (tasteOwner === null) return null;
   const validSeed = isRadioSeed(radioSeed);
   const seedSongs = value["seedSongs"];
   const seedDraws = value["seedDraws"];
@@ -1169,6 +1210,7 @@ export const parseMagicSession = (value: unknown): MagicSession | null => {
     ...(value["continuation"] === true ? { continuation: true } : {}),
     ...(value["faithful"] === true ? { faithful: true } : {}),
     ...(value["plainPlay"] === true ? { plainPlay: true } : {}),
+    ...(tasteOwner === undefined ? {} : { tasteOwner }),
     ...(Array.isArray(likedRadios) && likedRadios.every(isRadioSeed)
       ? { likedRadios: likedRadios as unknown as readonly MagicSongRadioSeed[] }
       : {}),

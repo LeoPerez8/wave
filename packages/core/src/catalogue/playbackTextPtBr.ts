@@ -225,6 +225,8 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   youreOfflineYTMusicSongsNeedTheNetwork:
     "Você está offline. As músicas do YT Music precisam de conexão.",
   yTMusicIsOffInSettings: "O YT Music está desativado nos Ajustes.",
+  yTMusicIsOffSoOnlyYourLibraryPlays:
+    "O YT Music está desativado, então só tocam músicas da sua Biblioteca.",
   yTMusicWontStreamThisSong: "O YT Music não permite reproduzir esta música.",
   yTMusicDidntSendThisSongTryAgain: "O YT Music não enviou esta música. Tente novamente.",
   theseLyricsAreAlreadyInValue: (value0: string | number) => `Esta letra já está em ${value0}.`,
@@ -270,6 +272,7 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   couldntLoadRecommendations: "Não foi possível carregar as recomendações.",
   magicQueueFrom: (title: string) => `Fila Mágica · a partir de ${title}`,
   relatedFrom: (title: string) => `Relacionadas · de ${title}`,
+  magicQueueOrbit: (name: string) => `Fila Mágica · órbita de ${name}`,
   upNextFrom: (title: string) => `A seguir · de ${title}`,
   newQueuePlaying: "Nova fila em reprodução",
   clearUpNext: "Limpar A seguir",

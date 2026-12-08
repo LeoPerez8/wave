@@ -136,6 +136,7 @@ const [{ UpNextList }, { useSelectedTarget }] = await loadWithStubs<
       export const useMagicBatchFailed = () => false;
       export const useMagicBatchLoading = () => false;
       export const useMagicQueueFootnote = () => false;
+      export const useMagicQueueLibraryOnly = () => false;
       export const useMagicQueueLabel = () => null;
     `),
   "@/playback/actions": stubModule(`
