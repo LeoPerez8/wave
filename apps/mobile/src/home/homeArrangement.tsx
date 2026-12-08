@@ -89,8 +89,8 @@ function HomeMenuCard({
 
 /**
  * Home's menu (Core's `homeMenu`): Edit Home and Adjust recommendations, a
- * card next to the title its long press opens it from; the card each entry
- * opens takes the same place.
+ * card next to the title its tap or long press opens it from; the card each
+ * entry opens takes the same place.
  */
 const openHomeMenu = (strings: Catalogue): void => {
   const anchor = pressedRect();
@@ -102,9 +102,9 @@ const openHomeMenu = (strings: Catalogue): void => {
 };
 
 /**
- * The Home title's long press: Home's menu, with no ⋯ on the line, which holds
- * the Settings gear (#1932). Settings › Layout › Home asks for Home's editor
- * itself, so its request opens the editor at the title.
+ * The Home title's tap and long press: Home's menu (#1997), with no ⋯ on the
+ * line, which holds the Settings gear (#1932). Settings › Layout › Home asks
+ * for Home's editor itself, so its request opens the editor at the title.
  */
 export const homeTitleLongPress = (strings: Catalogue): TitleLongPress => ({
   label: strings.home.options,
@@ -112,4 +112,5 @@ export const homeTitleLongPress = (strings: Catalogue): TitleLongPress => ({
   open: () => openHomeMenu(strings),
   request: () => openHomeEditor(strings, pressedRect()),
   menuButton: false,
+  tap: true,
 });
