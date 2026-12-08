@@ -230,6 +230,8 @@ export const playbackTextEn = {
   internetsBackTapPlayToContinue: "Internet's back. Tap play to continue.",
   youreOfflineYTMusicSongsNeedTheNetwork: "You're offline. YT Music songs need the network.",
   yTMusicIsOffInSettings: "YT Music is off in Settings.",
+  /** Under a Magic Queue that follows another account's orbit while YT Music is off. */
+  yTMusicIsOffSoOnlyYourLibraryPlays: "YT Music is off, so only songs in your Library play.",
   yTMusicWontStreamThisSong: "YT Music won't stream this song.",
   yTMusicDidntSendThisSongTryAgain: "YT Music didn't send this song. Try again.",
   theseLyricsAreAlreadyInValue: (value0: string | number) =>
@@ -275,6 +277,8 @@ export const playbackTextEn = {
   magicQueueFrom: (title: string) => `Magic Queue · from ${title}`,
   /** Up Next's heading over the queue a song played from Search or a link fills. */
   relatedFrom: (title: string) => `Related · from ${title}`,
+  /** Up Next over a Magic Queue that follows another account's taste (`MagicSession.tasteOwner`). */
+  magicQueueOrbit: (name: string) => `Magic Queue · ${name}'s orbit`,
   /** Up Next's heading over a queue a section of Home played (New from Artists You Follow). */
   upNextFrom: (title: string) => `Up next · from ${title}`,
   newQueuePlaying: "New queue playing",

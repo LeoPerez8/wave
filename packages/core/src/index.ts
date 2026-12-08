@@ -1285,6 +1285,7 @@ export type {
   SearchSongTap,
   MagicSeedSong,
   MagicSession,
+  MagicTasteOwner,
   MagicSongRadioSeed,
   MagicSongLength,
   MagicSignal,
@@ -4093,6 +4094,15 @@ export type {
   OrbitSummaryInput,
   OrbitTasteScores,
 } from "./orbitSummary.ts";
+export {
+  magicQueueLibraryOnlyLine,
+  magicQueueRunsWithoutYtMusic,
+  magicSessionDisliked,
+  magicSessionTaste,
+  orbitQueueSeeds,
+  orbitRecordingKeys,
+} from "./orbitQueue.ts";
+export type { LibraryIdOf, OrbitQueueSeed, OrbitQueueSeeds } from "./orbitQueue.ts";
 export { otherOrbitsShown } from "./otherOrbits.ts";
 export type {
   OtherOrbitsEditEntry,
