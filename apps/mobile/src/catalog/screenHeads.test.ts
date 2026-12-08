@@ -34,6 +34,14 @@ test("Clear beside Recent searches and beside Your selection is in the secondary
 
 test("a search result head is its 40dp lead-in, its 16dp line and 8dp over its group", () => {
   const list = read("search/SearchResultsList.tsx");
-  assert.match(list, /const HEADING = CELL \* 8;/);
+  assert.match(list, /heading: SECTION_HEAD,/);
+  assert.doesNotMatch(list, /const HEADING =/, "no copy of the label head's height");
   assert.match(list, /height: HEIGHT\.heading, paddingBottom: CELL \}/);
+});
+
+test("Settings' first group sits 24dp under the large title, later groups 40dp under the one above", () => {
+  const page = read("app/settings/index.tsx");
+  assert.match(page, /const FIRST_GROUP_GAP = CELL \* 3;/);
+  assert.match(page, /const GROUP_GAP = CELL \* 5;/);
+  assert.match(page, /paddingTop: index === 0 \? FIRST_GROUP_GAP : GROUP_GAP/);
 });

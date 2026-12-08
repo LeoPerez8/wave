@@ -235,3 +235,13 @@ describe("the invite page", () => {
     assert.notEqual(catalogueOf("en").invitePage.body, catalogueOf("pt-BR").invitePage.body);
   });
 });
+
+describe("Genius About's description", () => {
+  test("names its source to TalkBack ahead of the text, not repeating the About head", () => {
+    const en = catalogueOf("en").playbackText.geniusDescriptionLabel("A song about rain.");
+    const pt = catalogueOf("pt-BR").playbackText.geniusDescriptionLabel("Uma música sobre chuva.");
+    assert.equal(en, "Genius's description, A song about rain.");
+    assert.equal(pt, "Descrição do Genius, Uma música sobre chuva.");
+    assert.ok(!en.includes(catalogueOf("en").playbackText.aboutGenius));
+  });
+});

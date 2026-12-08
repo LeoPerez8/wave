@@ -22,7 +22,7 @@ import { PageTopGradient } from "@/pageGradient/PageGradient";
 /** Room between a page's sections. */
 export const SECTION_GAP = CELL * 5;
 
-/** A Settings group's small catalog label, four dp above its rows. */
+/** A Settings group's catalog line, a heading to TalkBack 8dp above its rows. */
 export function SettingsSectionHeading({
   children,
   className,

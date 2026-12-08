@@ -37,10 +37,11 @@ export function GeniusAbout({ about }: { about: GeniusAboutCard | null }) {
   const description = about.shown;
   return (
     <View style={{ marginBottom: CELL * 2, paddingTop: CELL }}>
-      {/* The head stands outside the button, so TalkBack reaches it as a heading. */}
+      {/* The head stands outside the button, so TalkBack reaches it as a heading; the button names Genius again for a swipe that lands on it alone. */}
       <CatalogLine header>{strings.playbackText.aboutGenius}</CatalogLine>
       <TextButton
         label={description}
+        accessibilityLabel={strings.playbackText.geniusDescriptionLabel(description)}
         tone="primary"
         accessibilityState={{ expanded }}
         accessibilityHint={

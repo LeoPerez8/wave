@@ -2,11 +2,12 @@ import { type DjArtistTile, type DjTile, type DjTileKey, fullRadius } from "@wav
 import IconCircleCheckFilled from "@tabler/icons-react-native/IconCircleCheckFilled";
 import IconX from "@tabler/icons-react-native/IconX";
 import type { ReactNode } from "react";
-import { ScrollView, View } from "react-native";
+import { ScrollView, useWindowDimensions, View } from "react-native";
 
 import { ArtistImage } from "@/catalog/ArtistImage";
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL, grid } from "@/catalog/grid";
+import { headActionSlop } from "@/catalog/sectionHead";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { useLocalisation } from "@/localisation/localisation";
@@ -31,6 +32,9 @@ const MARK = 52;
 /** A mark's remove badge, overlapping the mark's top-right corner by [BADGE_OVERLAP]. */
 const BADGE = 20;
 const BADGE_OVERLAP = CELL / 2;
+
+/** Clear's footnote line at font scale 1, global.css's 18dp. */
+const FOOTNOTE_LINE = 18;
 
 /**
  * A grid tile's picture, [size] square: as it is, or once selected inside a
@@ -158,9 +162,10 @@ export function DjSelectionRow({
   onClear: () => void;
 }) {
   const { strings } = useLocalisation();
+  const { fontScale } = useWindowDimensions();
   return (
     <View style={{ marginHorizontal: -grid.margin }}>
-      {/* Clear shares the line's bottom edge and keeps a 48dp target through slop, so the row is as tall with or without it. */}
+      {/* Clear shares the line's bottom edge and keeps a 48dp target through slop over its footnote line, so the row is as tall with or without it. */}
       <View
         className="flex-row items-end justify-between"
         style={{ paddingHorizontal: grid.margin }}
@@ -175,7 +180,7 @@ export function DjSelectionRow({
             disabled={disabled}
             onPress={onClear}
             style={{ minHeight: 0 }}
-            hitSlop={{ top: CELL * 3, bottom: CELL / 4 }}
+            hitSlop={headActionSlop(FOOTNOTE_LINE, fontScale)}
           />
         )}
       </View>

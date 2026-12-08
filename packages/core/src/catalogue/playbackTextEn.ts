@@ -147,6 +147,8 @@ export const playbackTextEn = {
   showLess: "Show Less",
   showPlayer: "Show player",
   showsGeniussAnnotation: "Shows Genius's annotation",
+  /** The About card's button to TalkBack: the source, then the description it unfolds. */
+  geniusDescriptionLabel: (description: string) => `Genius's description, ${description}`,
   showsAllOfIt: "Shows all of it",
   showsLessOfIt: "Shows less of it",
   shuffle: "Shuffle",
