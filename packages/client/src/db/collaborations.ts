@@ -3,9 +3,9 @@
  * (docs/spec.md, "Collaborative playlists"): which ones it is in and who else is, what it
  * does when its membership changes (Core's `membershipChanges`), the private copy a member
  * keeps when it ends, and what stays on this device alone (the changed mark, the private
- * copy's notice, the invite link it created). A member's playlist syncs through its own
- * requests (`sync/syncCycle.ts`); this keeps it out of the account's push and pull. Kept free
- * of Expo so the store tests run it against a real SQLite (`testDatabase.ts`).
+ * copy's notice). A member's playlist syncs through its own requests (`sync/syncCycle.ts`);
+ * this keeps it out of the account's push and pull. Kept free of Expo so the store tests run it
+ * against a real SQLite (`testDatabase.ts`).
  */
 import {
   membershipChanges,
@@ -13,7 +13,6 @@ import {
   readCollaborationMember,
   type Collaboration,
   type CollaborationMember,
-  type CreatedInvite,
   type HeldCollaboration,
   type PullMembership,
 } from "@wave/core";
@@ -284,36 +283,6 @@ export const dismissPrivateCopyNotice = (db: LibraryDatabase, playlistId: number
 };
 
 /**
- * Keeps the invite link this device just created for the playlist [syncId] (null: it was
- * turned off). Only the device that creates a link ever holds its address.
- */
-export const keepInviteLink = (
-  db: LibraryDatabase,
-  syncId: string,
-  invite: CreatedInvite | null,
-): void => {
-  db.update(schema.collaborations)
-    .set({ inviteUrl: invite?.url ?? null, inviteExpiresAt: invite?.expiresAt ?? null })
-    .where(eq(schema.collaborations.playlistSyncId, syncId))
-    .run();
-};
-
-/** The invite link this device created for the playlist [syncId], if it holds one. */
-export const selectInviteLink = (db: LibraryDatabase, syncId: string): CreatedInvite | null => {
-  const row = db
-    .select({
-      url: schema.collaborations.inviteUrl,
-      expiresAt: schema.collaborations.inviteExpiresAt,
-    })
-    .from(schema.collaborations)
-    .where(eq(schema.collaborations.playlistSyncId, syncId))
-    .get();
-  return row?.url == null || row.expiresAt === null
-    ? null
-    : { url: row.url, expiresAt: row.expiresAt };
-};
-
-/**
  * The members the service just listed for a playlist this device holds a record of
  * ([collaboration], Members' answer or a removal's re-read): the menu counts them in its
  * questions until the next account pull.
@@ -330,7 +299,7 @@ export const keepCollaborationMembers = (
 
 /**
  * The owner ended the collaboration of the playlist [syncId] (the service took it): its record
- * and invite link go now, and the playlist stays the owner's as it is. The next account pull
+ * goes now, and the playlist stays the owner's as it is. The next account pull
  * says the same (`forget`).
  */
 export const forgetCollaboration = (db: LibraryDatabase, syncId: string): void => {

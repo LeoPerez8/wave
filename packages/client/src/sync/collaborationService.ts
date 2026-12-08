@@ -11,32 +11,24 @@ import {
   accountCall,
   cancelInviteCall,
   collaborationAnswer,
-  createInviteCall,
   declineInviteCall,
   endCollaborationCall,
-  joinInviteCall,
   leaveCollaborationCall,
-  lookUpInviteCall,
   makeCollaborationCall,
   membersCall,
   playlistPullCall,
   playlistPushCall,
-  readInviteCall,
   receivedInvitesCall,
   removeMemberCall,
   searchAccountsCall,
   sendInviteCall,
   sentInvitesCall,
-  turnOffInviteCall,
   type AccountFields,
-  type ActiveInvite,
   type Collaboration,
   type CollaborationCall,
   type CollaborationMethod,
   type CollaborationResult,
-  type CreatedInvite,
   type InviteAccount,
-  type InviteDetails,
   type PlaylistInvite,
   type SentInvite,
   type SyncPullPage,
@@ -87,16 +79,6 @@ export interface CollaborationService {
   readonly acceptInvite: (playlistId: string) => Promise<CollaborationResult<Collaboration>>;
   /** Declines the account's invite; no one is told. */
   readonly declineInvite: (playlistId: string) => Promise<CollaborationResult<null>>;
-  // The link calls below are gone from the service, which answers them 404, and the transport
-  // refuses them; #1979 removes them with the app's link screens.
-  /** The owner creates the invite link (the only answer that holds it), ending the active one. */
-  readonly createInvite: (playlistId: string) => Promise<CollaborationResult<CreatedInvite>>;
-  /** The active link's dates; null when there's none. */
-  readonly readInvite: (playlistId: string) => Promise<CollaborationResult<ActiveInvite | null>>;
-  readonly turnOffInvite: (playlistId: string) => Promise<CollaborationResult<null>>;
-  /** The playlist's and owner's names for an invite link's [token]; joins nothing. */
-  readonly lookUpInvite: (token: string) => Promise<CollaborationResult<InviteDetails>>;
-  readonly join: (token: string) => Promise<CollaborationResult<Collaboration>>;
   /** A member's push of one playlist's rows ([body], a push body of its row and entries). */
   readonly push: (playlistId: string, body: string) => Promise<CollaborationResult<SyncPushAnswer>>;
   /** A member's pull of one playlist after its own cursor [since] (null: from the start). */
@@ -150,11 +132,6 @@ export const collaborationService = (transport: CollaborationTransport): Collabo
     receivedInvites: () => send(receivedInvitesCall()),
     acceptInvite: (playlistId) => send(acceptInviteCall(playlistId)),
     declineInvite: (playlistId) => send(declineInviteCall(playlistId)),
-    createInvite: (playlistId) => send(createInviteCall(playlistId)),
-    readInvite: (playlistId) => send(readInviteCall(playlistId)),
-    turnOffInvite: (playlistId) => send(turnOffInviteCall(playlistId)),
-    lookUpInvite: (token) => send(lookUpInviteCall(token)),
-    join: (token) => send(joinInviteCall(token)),
     push: (playlistId, body) => send(playlistPushCall(playlistId, body)),
     pull: (playlistId, since) => send(playlistPullCall(playlistId, since)),
   };

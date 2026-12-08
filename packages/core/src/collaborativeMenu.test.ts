@@ -12,7 +12,6 @@ import {
   confirmRemoveMember,
   confirmsFirst,
   confirmPlaylistDeletion,
-  inviteView,
   isDestructiveAction,
   itemActions,
   type ActionItem,
@@ -56,7 +55,7 @@ describe("a playlist's menu", () => {
   test("another member gets Collaboration, and Leave Playlist in place of Delete Playlist", () => {
     const entries = menu({ collaboration: "member" });
     assert.deepEqual(afterShare(entries), ["collaboration", "leavePlaylist"]);
-    for (const ownerOnly of ["invite", "deletePlaylist", "makeCollaborative"])
+    for (const ownerOnly of ["deletePlaylist", "makeCollaborative"])
       assert.ok(!entries.includes(ownerOnly), ownerOnly);
   });
 
@@ -149,11 +148,12 @@ describe("the questions", () => {
     assert.equal(confirmLeavePlaylist("Rolê de sexta", "pt-BR").action.label, "Sair");
   });
 
-  test("Remove says the member keeps a copy and the current link stops working", () => {
+  test("Remove says the member keeps a copy, and speaks of no link", () => {
     const en = confirmRemoveMember("Ana Souza");
     assert.equal(en.title, "Remove Ana Souza?");
     assert.match(en.message, /copy of their own/);
-    assert.match(en.message, /invite link stops working/);
+    assert.doesNotMatch(en.message, /link/i);
+    assert.doesNotMatch(confirmRemoveMember("Ana Souza", "pt-BR").message, /link/i);
     assert.deepEqual(en.action, { label: "Remove", destructive: true });
     assert.equal(confirmRemoveMember(null).title, "Remove this member?");
   });
@@ -245,76 +245,6 @@ describe("Members", () => {
   });
 });
 
-describe("Invite", () => {
-  const now = Date.UTC(2026, 10, 20, 12);
-  const expiresAt = Date.UTC(2026, 10, 27, 12);
-
-  test("the link this device made shows with its last day", () => {
-    const view = inviteView({
-      held: { url: "https://x/invite#t", expiresAt },
-      active: { createdAt: now, expiresAt },
-      now,
-    });
-    assert.equal(view.kind, "link");
-    assert.equal(view.kind === "link" ? view.url : null, "https://x/invite#t");
-    assert.match(view.kind === "link" ? view.lastDay : "", /Valid until Nov 27\./);
-    assert.match(
-      view.kind === "link" ? view.lastDay : "",
-      /Anyone with the link and a Wave account/,
-    );
-  });
-
-  test("a link another device made shows its last day without the address", () => {
-    const view = inviteView({ held: null, active: { createdAt: now, expiresAt }, now });
-    assert.equal(view.kind, "elsewhere");
-    assert.match(view.kind === "elsewhere" ? view.line : "", /made on another device/);
-    // The link this device holds was replaced by one made elsewhere.
-    assert.equal(
-      inviteView({
-        held: { url: "https://x/invite#old", expiresAt: expiresAt - 1000 },
-        active: { createdAt: now, expiresAt },
-        now,
-      }).kind,
-      "elsewhere",
-    );
-  });
-
-  test("with no active link, or a held one past its day, there is only Create Invite Link", () => {
-    assert.equal(inviteView({ held: null, active: null, now }).kind, "none");
-    assert.equal(
-      inviteView({ held: { url: "https://x/invite#t", expiresAt }, active: null, now }).kind,
-      "none",
-    );
-    assert.equal(
-      inviteView({
-        held: { url: "https://x/invite#t", expiresAt },
-        active: undefined,
-        now: expiresAt + 1,
-      }).kind,
-      "none",
-    );
-  });
-
-  test("when the service can't be asked, the link held here shows until its day", () => {
-    const view = inviteView({
-      held: { url: "https://x/invite#t", expiresAt },
-      active: undefined,
-      now,
-    });
-    assert.equal(view.kind, "link");
-  });
-
-  test("the last day reads in Portuguese", () => {
-    const view = inviteView({
-      held: { url: "https://x/invite#t", expiresAt },
-      active: { createdAt: now, expiresAt },
-      now,
-      language: "pt-BR",
-    });
-    assert.match(view.kind === "link" ? view.lastDay : "", /^Vale até 27 de nov/);
-  });
-});
-
 describe("a refused or failed action", () => {
   test("says plainly why, per action", () => {
     const offline = collaborationFailure("make", { type: "offline" });
@@ -325,7 +255,7 @@ describe("a refused or failed action", () => {
       /no longer collaborative/,
     );
     assert.match(
-      collaborationFailure("invite", { type: "refused", refusal: "notOwner" })?.message ?? "",
+      collaborationFailure("remove", { type: "refused", refusal: "notOwner" })?.message ?? "",
       /Only the owner/,
     );
     assert.match(

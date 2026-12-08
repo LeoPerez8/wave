@@ -1,12 +1,10 @@
-import type { Collaboration, CreatedInvite } from "@wave/core";
+import type { Collaboration } from "@wave/core";
 import {
   convertToCollaborative,
   forgetCollaboration,
   keepCollaborationMembers,
-  keepInviteLink,
   leaveCollaborativePlaylist,
   selectCollaborations,
-  selectInviteLink,
   type CollaborativePlaylist,
 } from "@wave/client/db/collaborations";
 import type { LibraryDatabase } from "@wave/client/db/database";
@@ -23,8 +21,6 @@ export interface CollaborationStore<E> {
   readonly keepMembers: (collaboration: Collaboration) => Effect.Effect<void, E>;
   readonly forget: (syncId: string) => Effect.Effect<void, E>;
   readonly leave: (syncId: string) => Effect.Effect<void, E>;
-  readonly inviteLink: (syncId: string) => Effect.Effect<CreatedInvite | null, E>;
-  readonly keepInviteLink: (syncId: string, invite: CreatedInvite | null) => Effect.Effect<void, E>;
 }
 
 /**
@@ -50,8 +46,5 @@ export const collaborationStore = <E>(
       run("keep the members", () => keepCollaborationMembers(db, collaboration)),
     forget: (syncId) => run("end the collaboration", () => forgetCollaboration(db, syncId)),
     leave: (syncId) => run("leave the playlist", () => leaveCollaborativePlaylist(db, syncId)),
-    inviteLink: (syncId) => read("read the invite link", (db) => selectInviteLink(db, syncId)),
-    keepInviteLink: (syncId, invite) =>
-      run("keep the invite link", () => keepInviteLink(db, syncId, invite)),
   };
 };

@@ -1,18 +1,12 @@
 /**
  * What a collaborative playlist's menu opens on the phone (docs/spec.md, Collaborative
  * playlists, The menu): the questions Make Collaborative, Leave Playlist, Remove and End
- * Collaboration ask, what Invite shows of the link, the Members list, and the plain message
- * an action that the service refused, or that couldn't reach it, shows. Which entries the
+ * Collaboration ask, the member rows, and the plain message an action that the service
+ * refused, or that couldn't reach it, shows. Which entries the
  * menu offers is `itemActions`'.
  */
 import type { AlertSpec } from "./alert.ts";
-import type {
-  ActiveInvite,
-  CollaborationMember,
-  CollaborationResult,
-  CreatedInvite,
-} from "./collaborationRequests.ts";
-import { formatDate } from "./formatting.ts";
+import type { CollaborationMember, CollaborationResult } from "./collaborationRequests.ts";
 import { catalogueOf, type AppLanguage } from "./localisation.ts";
 
 /** An alert that asks first: Cancel and its action. */
@@ -128,70 +122,9 @@ export const collaborativeMemberRows = (
   });
 };
 
-/** What Invite shows. */
-export type InviteView =
-  /** The link this device made: its address, Share Link, Copy Link and Turn Off Link. */
-  | { readonly kind: "link"; readonly url: string; readonly lastDay: string }
-  /**
-   * A link another device of the owner made: its last day without the address (the service
-   * keeps only a hash of it), Create Invite Link and Turn Off Link.
-   */
-  | { readonly kind: "elsewhere"; readonly line: string }
-  /** No active link: only Create Invite Link. */
-  | { readonly kind: "none"; readonly line: string };
-
-const lastDayOf = (expiresAt: number, language: AppLanguage): string =>
-  formatDate(language, expiresAt, { month: "short", day: "numeric" });
-
-/**
- * Invite from what this device [held] (the link it created, if any) and the service's
- * [active] link: null when there is none, undefined when it couldn't be asked (offline), in
- * which case the held link shows until its day.
- */
-export const inviteView = ({
-  held,
-  active,
-  now,
-  language = "en",
-}: {
-  readonly held: CreatedInvite | null;
-  readonly active: ActiveInvite | null | undefined;
-  readonly now: number;
-  readonly language?: AppLanguage;
-}): InviteView => {
-  const t = text(language);
-  const shown =
-    active === undefined
-      ? held !== null && held.expiresAt > now
-        ? held
-        : null
-      : held !== null && active !== null && held.expiresAt === active.expiresAt
-        ? held
-        : null;
-  if (shown !== null)
-    return {
-      kind: "link",
-      url: shown.url,
-      lastDay: t.validUntil(lastDayOf(shown.expiresAt, language)),
-    };
-  if (active != null && active.expiresAt > now)
-    return { kind: "elsewhere", line: t.madeElsewhere(lastDayOf(active.expiresAt, language)) };
-  return { kind: "none", line: t.noLink };
-};
-
 /** The actions that call the service, each with a title for when it fails. */
 export type CollaborativeAction =
-  | "make"
-  | "invite"
-  | "readInvite"
-  | "turnOff"
-  | "sendInvite"
-  | "cancelInvite"
-  | "remove"
-  | "end"
-  | "leave"
-  | "accept"
-  | "decline";
+  "make" | "sendInvite" | "cancelInvite" | "remove" | "end" | "leave" | "accept" | "decline";
 
 /**
  * The message [action] shows when [result] isn't done: what the service refused, or that the

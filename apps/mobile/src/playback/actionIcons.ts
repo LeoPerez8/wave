@@ -12,7 +12,6 @@ import IconDisc from "@tabler/icons-react-native/IconDisc";
 import IconDoorExit from "@tabler/icons-react-native/IconDoorExit";
 import IconDownload from "@tabler/icons-react-native/IconDownload";
 import IconExternalLink from "@tabler/icons-react-native/IconExternalLink";
-import IconLink from "@tabler/icons-react-native/IconLink";
 import IconInfoCircle from "@tabler/icons-react-native/IconInfoCircle";
 import IconListCheck from "@tabler/icons-react-native/IconListCheck";
 import IconMicrophone2 from "@tabler/icons-react-native/IconMicrophone2";
@@ -149,7 +148,6 @@ export const ACTION_ICONS: { readonly [A in MenuAction]: ActionIcon } = {
   deletePlaylists: IconTrash,
   makeCollaborative: IconUsersGroup,
   collaboration: IconUsers,
-  invite: IconLink,
   leavePlaylist: IconDoorExit,
   fixSong: IconMusicSearch,
   fixSongs: IconMusicSearch,

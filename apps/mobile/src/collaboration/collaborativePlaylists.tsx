@@ -1,7 +1,7 @@
 /**
  * A collaborative playlist's menu entries and Collaboration screen on the phone (docs/spec.md,
- * Collaborative playlists): Make Collaborative, Invite, Remove, Cancel on an invite, End
- * Collaboration and Leave Playlist. Core decides which entries show (`itemActions`) and what
+ * Collaborative playlists): Make Collaborative, Remove, Cancel on an invite, End Collaboration
+ * and Leave Playlist. Core decides which entries show (`itemActions`) and what
  * they say (`collaborativeMenu.ts`); this asks first, sends each request through the sync service
  * (`@/sync/collaborations`), keeps what it answers in the Library store, and shows a plain
  * message when it is refused or offline.
@@ -14,36 +14,20 @@ import {
   confirmLeavePlaylist,
   confirmMakeCollaborative,
   confirmRemoveMember,
-  entryDivider,
-  inviteView,
-  type ActiveInvite,
   type CollaborationMember,
   type CollaborationResult,
   type CollaborativeAction,
-  type CreatedInvite,
-  type InviteView,
 } from "@wave/core";
 import * as Effect from "effect/Effect";
-import { useEffect, useMemo, useState } from "react";
-import { Share, View } from "react-native";
+import { useMemo } from "react";
 
-import { CatalogLine } from "@/catalog/CatalogLine";
-import { CardChoiceRow } from "@/catalog/CardChoiceRow";
-import { CELL } from "@/catalog/grid";
-import { Hairline } from "@/catalog/Hairline";
-import { Text } from "@/components/Text";
 import { libraryQuery, useLibraryQuery } from "@/library/hooks";
 import { LibraryStore, type LibraryStoreError } from "@/library/LibraryStore";
-import { markLinkOffered } from "@/library/offeredLink";
 import { playlistsChanged } from "@/library/playlists";
 import { appRuntime } from "@/library/runtime";
-import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
-import { WaveNative } from "@/native/waveNative";
+import { currentLocalisation } from "@/localisation/localisation";
 import { confirmAction, showMessage } from "@/overlay/alert";
-import { CardEntries } from "@/overlay/CardEntries";
-import { useOverlayFlow } from "@/overlay/flow";
-import { followUp, openOverlay } from "@/overlay/overlay";
-import { showToast } from "@/overlay/toast";
+import { followUp } from "@/overlay/overlay";
 import { collaborations } from "@/sync/collaborations";
 import { openWaveAccount } from "@/sync/openWaveAccount";
 import { waveSignedIn } from "@/sync/waveSignedIn";
@@ -63,8 +47,6 @@ export interface CollaborativeTarget {
   /** The id the service knows it by. */
   readonly syncId?: string | undefined;
 }
-
-const text = () => currentLocalisation().strings.collaborativeMenu;
 
 const store = <A,>(
   run: (store: LibraryStore["Service"]["collaborations"]) => Effect.Effect<A, LibraryStoreError>,
@@ -247,181 +229,3 @@ export const cancelInviteFlow = (playlist: CollaborativeTarget, accountId: strin
   if (playlist.syncId === undefined) return;
   void cancelPendingInvite(collaborationScreenPorts(playlist.id), playlist.syncId, accountId);
 };
-
-// ---------------------------------------------------------------------------
-// Invite
-
-/** What Invite reads on opening: the link this phone made, and the service's active one. */
-const readInvite = async (
-  syncId: string,
-): Promise<{ readonly view: InviteView; readonly problem: string | null }> => {
-  const held = await store((calls) => calls.inviteLink(syncId)).catch(
-    (): CreatedInvite | null => null,
-  );
-  const answer = await collaborations.readInvite(syncId);
-  const active: ActiveInvite | null | undefined = answer.type === "done" ? answer.value : undefined;
-  const { language } = currentLocalisation();
-  // The service no longer has the link this phone held (turned off, or replaced elsewhere).
-  if (held !== null && answer.type === "done" && active?.expiresAt !== held.expiresAt)
-    void store((calls) => calls.keepInviteLink(syncId, null)).catch(() => {});
-  return {
-    view: inviteView({ held, active, now: Date.now(), language }),
-    problem:
-      answer.type === "done" || held !== null
-        ? null
-        : (collaborationFailure("readInvite", answer, language)?.message ?? null),
-  };
-};
-
-/** Invite: the playlist's link, its last day, Share Link, Copy Link and Turn Off Link. */
-export const openInvite = (playlist: CollaborativeTarget): void => {
-  const { syncId } = playlist;
-  if (syncId === undefined) return;
-  openOverlay({
-    label: text().invite,
-    render: (close) => <InviteCard syncId={syncId} close={close} />,
-  });
-};
-
-const copyLink = async (url: string): Promise<void> => {
-  try {
-    await WaveNative.writeClipboardText(text().inviteLink, url);
-    // Wave's own copy isn't offered back on the next return.
-    markLinkOffered(url);
-    void showToast(text().linkCopied);
-  } catch {
-    void showToast(text().copyFailed);
-  }
-};
-
-const shareLink = async (url: string): Promise<void> => {
-  try {
-    await Share.share({ message: url, title: text().inviteLink });
-  } catch {
-    void showToast(text().shareFailed);
-  }
-};
-
-/** Invite once the link [made] here is the active one (null: there is none). */
-const inviteViewNow = (made: CreatedInvite | null): InviteView =>
-  inviteView({
-    held: made,
-    active: made === null ? null : { createdAt: Date.now(), expiresAt: made.expiresAt },
-    now: Date.now(),
-    language: currentLocalisation().language,
-  });
-
-type InviteEntry = "share" | "copy" | "turnOff" | "create";
-
-const INVITE_ENTRIES: { readonly [K in InviteView["kind"]]: readonly InviteEntry[] } = {
-  link: ["share", "copy", "turnOff"],
-  elsewhere: ["create", "turnOff"],
-  none: ["create"],
-};
-
-function InviteCard({ syncId, close }: { syncId: string; close: () => void }) {
-  const { strings } = useLocalisation();
-  const t = strings.collaborativeMenu;
-  const flow = useOverlayFlow();
-  const [state, setState] = useState<{
-    readonly view: InviteView;
-    readonly problem: string | null;
-  } | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    let live = true;
-    void readInvite(syncId).then((read) => {
-      if (live) setState(read);
-    });
-    return () => {
-      live = false;
-    };
-  }, [syncId]);
-
-  const create = async () => {
-    const made = await collaborations.createInvite(syncId);
-    if (made.type !== "done") {
-      close();
-      return void (await done("invite", made));
-    }
-    await store((calls) => calls.keepInviteLink(syncId, made.value)).catch(() => {});
-    setState({ view: inviteViewNow(made.value), problem: null });
-  };
-
-  const turnOff = async () => {
-    const answer = await collaborations.turnOffInvite(syncId);
-    if (answer.type !== "done") {
-      close();
-      return void (await done("turnOff", answer));
-    }
-    await store((calls) => calls.keepInviteLink(syncId, null)).catch(() => {});
-    void showToast(t.linkTurnedOff);
-    setState({ view: inviteViewNow(null), problem: null });
-  };
-
-  const run = (work: () => Promise<void>) => () => {
-    if (busy) return;
-    setBusy(true);
-    void work().finally(() => setBusy(false));
-  };
-
-  const view = state?.view;
-  const entries = view === undefined ? [] : INVITE_ENTRIES[view.kind];
-  const labels: Record<InviteEntry, string> = {
-    share: t.shareLink,
-    copy: t.copyLink,
-    turnOff: t.turnOffLink,
-    create: t.createLink,
-  };
-  const press: Record<InviteEntry, () => void> = {
-    share: () => view?.kind === "link" && void shareLink(view.url),
-    copy: () => view?.kind === "link" && void copyLink(view.url),
-    turnOff: run(turnOff),
-    create: run(create),
-  };
-  const line =
-    view === undefined
-      ? null
-      : view.kind === "link"
-        ? view.lastDay
-        : view.kind === "none"
-          ? (state?.problem ?? t.noLink)
-          : view.line;
-
-  return (
-    <>
-      <View style={{ paddingTop: CELL, paddingBottom: CELL * 1.5, gap: CELL }}>
-        <CatalogLine header>{t.invite}</CatalogLine>
-        {view?.kind === "link" && (
-          <Text
-            numberOfLines={1}
-            ellipsizeMode="middle"
-            selectable
-            variant="footnote"
-            tone="secondary"
-          >
-            {view.url}
-          </Text>
-        )}
-        {line !== null && (
-          <Text accessibilityLiveRegion="polite" variant="subheadline" tone="secondary">
-            {line}
-          </Text>
-        )}
-      </View>
-      <Hairline />
-      <CardEntries>
-        {entries.map((entry, index) => (
-          <CardChoiceRow
-            key={entry}
-            label={labels[entry]}
-            destructive={entry === "turnOff"}
-            divider={entryDivider(index, entries.length, flow)}
-            onPress={press[entry]}
-          />
-        ))}
-      </CardEntries>
-    </>
-  );
-}

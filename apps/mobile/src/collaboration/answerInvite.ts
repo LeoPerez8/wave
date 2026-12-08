@@ -13,10 +13,10 @@ import { appRuntime } from "@/library/runtime";
 import { currentLocalisation } from "@/localisation/localisation";
 import { showMessage } from "@/overlay/alert";
 import { collaborations } from "@/sync/collaborations";
-import { openWhenJoined } from "@/sync/inviteJoinRunner";
 import { syncNow } from "@/sync/startSync";
 
 import { answerInvite } from "./invites";
+import { openWhenJoined } from "./openWhenJoined";
 
 /** How long after Accept the preview waits for a sync to bring the playlist. */
 const ARRIVES_WITHIN_MS = 60_000;

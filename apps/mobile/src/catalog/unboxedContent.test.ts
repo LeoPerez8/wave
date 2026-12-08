@@ -7,9 +7,8 @@ import { fileURLToPath } from "node:url";
 
 /**
  * Content sits on the screen, not in a filled box (DESIGN.md, #1691): Genius's About and its
- * annotations, the signed-out invitation in their place, an artist's About, the private-copy
- * notice, the invite link and the join card's placeholder are flat sections under catalog lines
- * and hairlines, and New releases names a release's kind in its caption, not over the cover.
+ * annotations, the signed-out invitation in their place, an artist's About and the private-copy
+ * notice are flat sections under catalog lines and hairlines, and New releases names a release's kind in its caption, not over the cover.
  * Floating things (chrome, overlay cards, toasts) keep their surfaces.
  */
 const src = fileURLToPath(new URL("..", import.meta.url));
@@ -19,8 +18,6 @@ const CONTENT = [
   "sync/WaveSignInButton.tsx",
   "library/ArtistAbout.tsx",
   "library/collaborativePlaylists.tsx",
-  "collaboration/collaborativePlaylists.tsx",
-  "sync/inviteJoin.tsx",
   "home/NewReleases.tsx",
 ];
 

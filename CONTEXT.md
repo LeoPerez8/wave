@@ -35,12 +35,12 @@ _Avoid_: shared playlist
 A Wave account in a Collaborative playlist, its Owner included. Every Member edits it.
 _Avoid_: collaborator, editor
 
-**Invite link**:
-The link an Owner sends so that other Wave accounts can join a Collaborative playlist. It is the only way to become a Member.
-_Avoid_: share link
+**Invite**:
+What a Member sends another Wave account, found by name, to a Collaborative playlist. It waits in that account's Library until Accept or Decline, and Accept is the only way to become a Member.
+_Avoid_: invite link, share link
 
 **Owner**:
-The Member who made the playlist collaborative, or the one it passed to when that Member's Wave account was deleted. Only the Owner invites, removes a Member, ends the collaboration or deletes the playlist.
+The Member who made the playlist collaborative, or the one it passed to when that Member's Wave account was deleted. Only the Owner removes a Member, ends the collaboration or deletes the playlist.
 
 **Credit**:
 The artist tag of a Track as written, such as "Ariana Grande, Doja Cat". A credit names one or more Artists. Rows show the credit as written. A tag with several values gives a credit per value, each naming its own Artists, and rows show them joined with commas.

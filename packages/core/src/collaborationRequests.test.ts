@@ -6,30 +6,24 @@ import {
   cancelInviteCall,
   collaborationAnswer,
   declineInviteCall,
-  createInviteCall,
   endCollaborationCall,
   isCollaborationRequest,
-  joinInviteCall,
   leaveCollaborationCall,
-  lookUpInviteCall,
   makeCollaborationCall,
   membersCall,
   playlistPullCall,
   playlistPushCall,
   readCollaborationMember,
-  readInviteCall,
   receivedInvitesCall,
   removeMemberCall,
   searchAccountsCall,
   sendInviteCall,
   sentInvitesCall,
-  turnOffInviteCall,
   type CollaborationCall,
 } from "./index.ts";
 
 const LIST = "5f0c1a2b3c4d5e6f708192a3b4c5d6e7";
 const ANA = "0b6e1a2b-3c4d-4e5f-8a9b-0c1d2e3f4a5b";
-const TOKEN = "A".repeat(43);
 const PHOTO = "https://lh3.googleusercontent.com/a/ana=s96-c";
 
 const collaboration = {
@@ -127,11 +121,6 @@ describe("collaboration requests", () => {
     }
   });
 
-  test("an invite token goes in the body, never in a path", () => {
-    for (const call of [lookUpInviteCall(TOKEN), joinInviteCall(TOKEN)])
-      assert.ok(!call.request.path.includes(TOKEN));
-  });
-
   test("every request a call makes passes the check the phone and the desktop apply", () => {
     for (const { request } of every)
       assert.ok(isCollaborationRequest(request.method, request.path), request.path);
@@ -192,34 +181,6 @@ describe("collaboration requests", () => {
       type: "done",
       value: null,
     });
-    assert.deepEqual(
-      collaborationAnswer(
-        createInviteCall(LIST),
-        200,
-        '{"url":"https://sync.example/invite#abc","expiresAt":9}',
-      ),
-      { type: "done", value: { url: "https://sync.example/invite#abc", expiresAt: 9 } },
-    );
-    assert.deepEqual(
-      collaborationAnswer(readInviteCall(LIST), 200, '{"invite":{"createdAt":1,"expiresAt":9}}'),
-      { type: "done", value: { createdAt: 1, expiresAt: 9 } },
-    );
-    assert.deepEqual(collaborationAnswer(readInviteCall(LIST), 200, '{"invite":null}'), {
-      type: "done",
-      value: null,
-    });
-    assert.deepEqual(
-      collaborationAnswer(
-        lookUpInviteCall(TOKEN),
-        200,
-        `{"playlistId":"${LIST}","playlistName":"Road trip","ownerName":null}`,
-      ),
-      { type: "done", value: { playlistId: LIST, playlistName: "Road trip", ownerName: null } },
-    );
-    assert.deepEqual(
-      collaborationAnswer(joinInviteCall(TOKEN), 200, JSON.stringify(collaboration)),
-      { type: "done", value: collaboration },
-    );
     assert.deepEqual(
       collaborationAnswer(
         playlistPushCall(LIST, "{}"),
@@ -292,10 +253,7 @@ describe("collaboration requests", () => {
   test("a 2xx answer that isn't the route's shape is a failure", () => {
     const cases: readonly [CollaborationCall<unknown>, string][] = [
       [membersCall(LIST), "{}"],
-      [joinInviteCall(TOKEN), "not json"],
-      [createInviteCall(LIST), '{"url":1}'],
-      [readInviteCall(LIST), "{}"],
-      [lookUpInviteCall(TOKEN), '{"playlistId":"x"}'],
+      [acceptInviteCall(LIST), "not json"],
       [playlistPullCall(LIST, null), "{}"],
       [searchAccountsCall("a"), "{}"],
       [sentInvitesCall(LIST), '{"invites":7}'],
@@ -319,9 +277,6 @@ describe("collaboration requests", () => {
       [playlistPushCall(LIST, "{}"), 403, '{"error":"deleted"}', { refusal: "deleted" }],
       [makeCollaborationCall(LIST), 404, '{"error":"not_found"}', { refusal: "notFound" }],
       [makeCollaborationCall(LIST), 409, '{"error":"taken"}', { refusal: "taken" }],
-      [lookUpInviteCall(TOKEN), 404, '{"error":"not_found"}', { refusal: "linkNotValid" }],
-      [joinInviteCall(TOKEN), 404, '{"error":"not_found"}', { refusal: "linkNotValid" }],
-      [joinInviteCall(TOKEN), 410, '{"error":"invite_ended"}', { refusal: "linkNotValid" }],
       [sendInviteCall(LIST, ANA), 403, '{"error":"not_member"}', { refusal: "notMember" }],
       [sendInviteCall(LIST, ANA), 404, '{"error":"not_found"}', { refusal: "notFound" }],
       [sendInviteCall(LIST, ANA), 409, '{"error":"already_member"}', { refusal: "alreadyMember" }],
@@ -347,12 +302,6 @@ describe("collaboration requests", () => {
         '{"error":"limit","limit":"maxCollaborativeSongs"}',
         { refusal: "full", limit: "maxCollaborativeSongs" },
       ],
-      [
-        joinInviteCall(TOKEN),
-        403,
-        '{"error":"limit","limit":"maxAccounts"}',
-        { refusal: "full", limit: "maxAccounts" },
-      ],
     ];
     for (const [call, status, body, expected] of cases)
       assert.deepEqual(
@@ -369,6 +318,8 @@ describe("collaboration requests", () => {
       [500, '{"error":"internal"}'],
       [503, '{"error":"busy"}'],
       [403, '{"error":"something_new"}'],
+      // The invite link's answer: no route gives it now.
+      [410, '{"error":"invite_ended"}'],
       [404, "<html>"],
       [302, ""],
     ] as const)
