@@ -7,6 +7,7 @@ import {
   reconcileScanSteps,
   replacementDuplicatesSteps,
   downloadDuplicatesSteps,
+  albumVersionDuplicatesSteps,
   replacementDuplicateFixSteps,
   nextScanSaveSlice,
   scanSaveSliceSteps,
@@ -331,6 +332,10 @@ export const checkDuplicateFiles = (
     const files = yield* store.duplicateCheckFiles;
     const pairs = yield* runSteps(replacementDuplicatesSteps(files), turn);
     const downloadPairs = yield* runSteps(downloadDuplicatesSteps(files, pairs), turn);
+    const albumPairs = yield* runSteps(
+      albumVersionDuplicatesSteps(files, [...pairs, ...downloadPairs]),
+      turn,
+    );
     const changed: number[] = [];
     const fixAll = (found: readonly ReplacementDuplicate[], kind: DuplicateKind) =>
       Effect.gen(function* () {
@@ -361,7 +366,9 @@ export const checkDuplicateFiles = (
     const outcomes = yield* fixAll(pairs, "replacement");
     // Songs an import downloaded though the Library had them (Core's `downloadDuplicates`).
     const downloads = yield* fixAll(downloadPairs, "download");
-    return { outcomes, downloads, changed };
+    // Music videos the Library has on an album (Core's `albumVersionDuplicates`).
+    const albumVersions = yield* fixAll(albumPairs, "albumVersion");
+    return { outcomes, downloads, albumVersions, changed };
   });
 
 /** Build the three native scanner columns in budgeted CPU steps, before its indivisible bridge call. */
