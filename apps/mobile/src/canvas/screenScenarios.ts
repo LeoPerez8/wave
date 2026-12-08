@@ -210,6 +210,12 @@ const otherOrbits = (chosen: readonly string[]) => async (): Promise<void> => {
   await otherOrbitsFixture(chosen);
 };
 
+/** Signs the made-up account Public profile's scenarios show in (no network). */
+const signInMadeUpAccount = async (): Promise<void> => {
+  const { signInCanvasAccount } = await import("./canvasAccount");
+  signInCanvasAccount({ email: "alex@example.com", name: "Alex", photoUrl: null });
+};
+
 export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
   {
     ...screen(
@@ -241,6 +247,27 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
       await otherOrbits(CHOSEN)();
       const { openOtherOrbitsEditor } = await import("@/home/OtherOrbits");
       openOtherOrbitsEditor();
+    },
+  },
+  {
+    ...screen(
+      "public-profile-switch",
+      "/settings/accounts",
+      "Wave Account signed in as a made-up account, with Public profile on and its line.",
+    ),
+    open: signInMadeUpAccount,
+  },
+  {
+    ...screen(
+      "public-profile-notice",
+      "/",
+      "The one-time card after the account's first sync: the profile is now public, what it shares, Make Private and Keep Public.",
+    ),
+    open: async () => {
+      await signInMadeUpAccount();
+      // As the account's first sync of the launch ends; the card follows on its own.
+      const { accountSynced } = await import("@/sync/publicOrbit");
+      accountSynced.set(true);
     },
   },
 
