@@ -172,7 +172,7 @@ function PlaylistHead({
     <View style={{ gap: CELL * 2, paddingBottom: CELL }}>
       <Press
         accessibilityRole="button"
-        accessibilityLabel={strings.itemActions.labels.changeImage}
+        accessibilityLabel={strings.playlists.playlistImage}
         haptic="selection"
         depth={0.02}
         opensMenu

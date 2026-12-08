@@ -98,7 +98,7 @@ test("collection menus open in the Library, Home, Search and the sidebar", async
     await playlist.focus();
     await playlist.press("Shift+F10");
     await expect(entry(labels.renamePlaylist)).toBeVisible();
-    await expect(entry(labels.changeImage)).toBeVisible();
+    await expect(entry(labels.changeImage)).toHaveCount(0);
     await expect(entry(text.share.copyLink)).toBeVisible();
     await expect(entry(labels.deletePlaylist)).toBeVisible();
     await close();

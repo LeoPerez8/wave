@@ -11,6 +11,7 @@ import {
   framingView,
   panFraming,
   pinchFraming,
+  playlistCoverActions,
   summarizeM3uImport,
   type AlertSpec,
   type ImageFraming,
@@ -137,8 +138,8 @@ export function usePlaylistEdits({ go, deleted, failed, changed, importStarted }
   };
 
   /**
-   * A playlist's menu: Rename, its image, its Graveyard and Delete. A collaborative one keeps
-   * only what is this device's own (its image) and sharing: the desktop edits none of it.
+   * A playlist's menu: Rename, its Graveyard, sharing and Delete. A collaborative one keeps only
+   * sharing: the desktop edits none of it. Its image is a click on its cover (`openCover`).
    */
   const playlistItems = async (playlistId: number): Promise<readonly MenuItem[]> => {
     const info = await window.wave.playlists.info(playlistId);
@@ -168,39 +169,6 @@ export function usePlaylistEdits({ go, deleted, failed, changed, importStarted }
         label: labels.renamePlaylist,
         run: () => setNaming({ kind: "rename", initial: info.name, playlistId }),
       },
-      {
-        key: "changeImage",
-        label: labels.changeImage,
-        run: () =>
-          framePhoto(
-            playlistId,
-            window.wave.playlists.pickImage(playlistId),
-            text.playlists.couldntChangeImage,
-          ),
-      },
-      ...(info.hasImage
-        ? [
-            {
-              key: "adjustImage",
-              label: labels.adjustImage,
-              run: () =>
-                framePhoto(
-                  playlistId,
-                  window.wave.playlists.adjustImage(playlistId),
-                  text.playlists.couldntAdjustImage,
-                ),
-            },
-            {
-              key: "removeImage",
-              label: labels.removeImage,
-              run: () =>
-                void window.wave.playlists
-                  .removeImage(playlistId)
-                  .then(edited)
-                  .catch(() => failed(text.playlists.couldntRemoveImage)),
-            },
-          ]
-        : []),
       ...(info.graveyard > 0
         ? [
             {
@@ -250,6 +218,45 @@ export function usePlaylistEdits({ go, deleted, failed, changed, importStarted }
           }),
       },
     ];
+  };
+
+  /**
+   * A click on a playlist's cover: Change Image, and Adjust Image and Remove Image once it has an
+   * image of its own (Core's `playlistCoverActions`), for any playlist, collaborative or not: the
+   * image is this computer's own.
+   */
+  const openCover = async (playlistId: number, at: MenuPoint) => {
+    const info = await window.wave.playlists.info(playlistId).catch(() => null);
+    if (info === null) return;
+    const labels = text.itemActions.labels;
+    const runs = {
+      changeImage: () =>
+        framePhoto(
+          playlistId,
+          window.wave.playlists.pickImage(playlistId),
+          text.playlists.couldntChangeImage,
+        ),
+      adjustImage: () =>
+        framePhoto(
+          playlistId,
+          window.wave.playlists.adjustImage(playlistId),
+          text.playlists.couldntAdjustImage,
+        ),
+      removeImage: () =>
+        void window.wave.playlists
+          .removeImage(playlistId)
+          .then(edited)
+          .catch(() => failed(text.playlists.couldntRemoveImage)),
+    } as const;
+    setMenu({
+      label: text.playlists.playlistImage,
+      at,
+      items: playlistCoverActions(info.hasImage).map((action) => ({
+        key: action,
+        label: labels[action],
+        run: runs[action],
+      })),
+    });
   };
 
   /** Move Up and Move Down, for a song's menu on its playlist's page. */
@@ -368,6 +375,7 @@ export function usePlaylistEdits({ go, deleted, failed, changed, importStarted }
     edits,
     newPlaylist,
     playlistItems,
+    openCover: (playlistId: number, at: MenuPoint) => void openCover(playlistId, at),
     moveItems,
     place,
     importPlaylists: (at?: MenuPoint) => void importPlaylists(at),

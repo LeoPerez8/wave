@@ -70,7 +70,8 @@ test("playlists: create, rename, add, remove, Graveyard, import and delete", asy
     await expect(inSidebar("Evening")).toBeVisible();
     await expect(inSidebar("Morning")).toHaveCount(0);
 
-    // Change Image frames a photo; the page shows it, and Adjust Image is offered.
+    // A click on the cover offers Change Image, which frames a photo; the page shows it, and the
+    // cover then offers Adjust Image. The playlist's menu has none of them.
     const cover = join(
       appFolder,
       "../../packages/kotlin-shared/src/testFixtures/resources/fixtures/cover.png",
@@ -80,6 +81,11 @@ test("playlists: create, rename, add, remove, Graveyard, import and delete", asy
     }, cover);
     const actions = page.getByRole("button", { name: text.playlists.playlistActions });
     await actions.click();
+    await expect(page.getByRole("menuitem", { name: labels.renamePlaylist })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: labels.changeImage })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    const coverButton = page.getByRole("button", { name: text.playlists.playlistImage });
+    await coverButton.click();
     await page.getByRole("menuitem", { name: labels.changeImage }).click();
     const cropper = page.getByRole("dialog", { name: text.library.moveAndScale });
     await cropper.getByRole("button", { name: text.library.zoomIn }).click();
@@ -88,7 +94,7 @@ test("playlists: create, rename, add, remove, Graveyard, import and delete", asy
     });
     await cropper.getByRole("button", { name: text.library.done }).click();
     await expect(page.locator(".hero .artwork img")).toBeVisible();
-    await actions.click();
+    await coverButton.click();
     await expect(page.getByRole("menuitem", { name: labels.adjustImage })).toBeVisible();
     await page.keyboard.press("Escape");
 
