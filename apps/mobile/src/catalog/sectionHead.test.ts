@@ -45,3 +45,9 @@ test("both artist pages size a section slot by the title head at the font scale"
     assert.match(read(path), /artistSlotSize\(\s*item\.type,\s*titleHeadHeight\(fontScale\)/, path);
   }
 });
+
+test("a label head is a TalkBack heading 8dp over its group", () => {
+  const head = read("catalog/CatalogLine.tsx").split("export function SectionHead")[1] ?? "";
+  assert.match(head, /paddingBottom: CELL \}/, "8dp under the line");
+  assert.match(head, /<CatalogLine header>/, "a heading to TalkBack");
+});
