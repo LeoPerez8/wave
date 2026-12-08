@@ -11,6 +11,9 @@ import { useOverlayFlow } from "./flow";
 import { openOverlay } from "./overlay";
 import { useSlideToChoose } from "./useSlideToChoose";
 
+/** A later group's head sits this far from the group before it: a menu's 40dp between sections. */
+const GROUP_GAP = CELL * 5;
+
 /** One entry of a title's choice card. */
 export interface TitleChoice<T> {
   readonly value: T;
@@ -84,10 +87,14 @@ function ChoiceCard({ groups, close }: { groups: readonly CardGroup[]; close: ()
             : [
                 <View
                   key={`heading:${group.heading}`}
-                  accessibilityRole="header"
-                  style={{ paddingTop: CELL * 3, paddingBottom: CELL / 2 }}
+                  // Running up mirrors the groups, so the gaps swap to keep the head on its own group.
+                  style={
+                    flow === "up"
+                      ? { paddingTop: CELL, paddingBottom: GROUP_GAP }
+                      : { paddingTop: GROUP_GAP, paddingBottom: CELL }
+                  }
                 >
-                  <CatalogLine>{group.heading}</CatalogLine>
+                  <CatalogLine header>{group.heading}</CatalogLine>
                 </View>,
               ];
         const entries = group.entries.map((entry, index) => (

@@ -1,9 +1,6 @@
 import type { SongEditAction } from "@wave/core";
-import { View } from "react-native";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
-import { CELL } from "@/catalog/grid";
-import { Hairline } from "@/catalog/Hairline";
 import { currentLocalisation } from "@/localisation/localisation";
 import { pressedRect } from "@/motion/pressedRect";
 import { MenuChoices } from "@/overlay/MenuChoices";
@@ -14,8 +11,8 @@ import type { ReleaseDateSong } from "./releaseSong";
 
 /**
  * The playing song's Edit Song card: the edits that apply to it (Core's `itemActions`,
- * `ytSongActions`), Fix Song and Release Date, in one card under the Sleep Timer card's
- * heading style. Each closes the card before it runs.
+ * `ytSongActions`), Fix Song and Release Date, in one card under its catalog line, as the
+ * Sort card is. Each closes the card before it runs.
  */
 export const openSongEdits = (
   song: ReleaseDateSong,
@@ -28,10 +25,9 @@ export const openSongEdits = (
     anchor: pressedRect(),
     render: (close) => (
       <>
-        <View style={{ paddingBottom: CELL * 2 }}>
-          <CatalogLine>{labels.editSong}</CatalogLine>
-        </View>
-        <Hairline />
+        <CatalogLine header className="mb-2">
+          {labels.editSong}
+        </CatalogLine>
         <MenuChoices
           cards={[]}
           entries={edits.map((action) => ({

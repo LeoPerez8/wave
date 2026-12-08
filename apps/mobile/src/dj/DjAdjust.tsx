@@ -27,6 +27,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 
+import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL } from "@/catalog/grid";
 import { BACKDROP } from "@/chrome/chrome";
 import { SettingsSlider } from "@/components/SettingsSlider";
@@ -51,7 +52,8 @@ const DRAG_SLOP = CELL;
 /** The grab handle's bar, in dp. */
 const HANDLE = { width: CELL * 4.5, height: CELL / 2 } as const;
 
-/** An option's text and its 2dp underline, a touch target tall. */
+/** Room above a later group's label: 40dp between sections. */
+const SECTION_GAP = CELL * 5;
 
 /** Each of the Magic Queue's controls: five steps, from its left end to its right one. */
 const STEPS: SliderRange = { min: 1, max: 5, step: 1 };
@@ -121,14 +123,15 @@ export function DjAdjustScrim({
   );
 }
 
-/** A group of Adjust's pills under its name, as the option groups are named. */
+/**
+ * A group of Adjust's pills under its name: a label 40dp under the sliders and 8dp over its pills.
+ * The sheet's content scrolls past its height, so the lead costs no fit.
+ */
 function PillGroup({ name, children }: { name: string; children: ReactNode }) {
   return (
-    <View style={{ paddingTop: CELL * 2.5 }}>
-      <Text accessibilityRole="header" variant="footnote" weight={500} tone="secondary">
-        {name}
-      </Text>
-      <View className="flex-row flex-wrap" style={{ gap: CELL, paddingTop: CELL * 1.5 }}>
+    <View style={{ paddingTop: SECTION_GAP }}>
+      <CatalogLine header>{name}</CatalogLine>
+      <View className="flex-row flex-wrap" style={{ gap: CELL, paddingTop: CELL }}>
         {children}
       </View>
     </View>

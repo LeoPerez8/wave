@@ -58,8 +58,10 @@ function PublishSheet({
   const line = lookAuthorLine(author);
   return (
     <>
-      <CatalogLine>{offer.heading}</CatalogLine>
-      <View className="flex-row items-start" style={{ gap: CELL * 2, marginTop: CELL * 1.5 }}>
+      <CatalogLine header className="mb-2">
+        {offer.heading}
+      </CatalogLine>
+      <View className="flex-row items-start" style={{ gap: CELL * 2 }}>
         <View
           importantForAccessibility="no-hide-descendants"
           accessibilityElementsHidden

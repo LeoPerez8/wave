@@ -10,11 +10,9 @@ import {
 import { type ArtistLink, type StreamedArtistLink, type StreamedArtistTarget } from "@wave/core";
 import * as Effect from "effect/Effect";
 import { Fragment, useLayoutEffect } from "react";
-import { View } from "react-native";
 
 import type { ArtistImageSource } from "@/catalog/ArtistImage";
 import { CatalogLine } from "@/catalog/CatalogLine";
-import { CELL } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { NameRow } from "@/catalog/NameRow";
 import { failNowPlayingLink, revealNowPlayingLink } from "@/nowPlaying/sheet";
@@ -189,9 +187,9 @@ function ArtistChoiceCard({
   const { strings } = useLocalisation();
   return (
     <>
-      <View style={{ paddingBottom: CELL * 2 }}>
-        <CatalogLine>{strings.library.goToArtist}</CatalogLine>
-      </View>
+      <CatalogLine header className="mb-2">
+        {strings.library.goToArtist}
+      </CatalogLine>
       {/* Each artist follows a divider, so none trails the last. */}
       <CardEntries>
         {choices.map((choice) => (

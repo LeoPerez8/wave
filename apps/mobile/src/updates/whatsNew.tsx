@@ -13,6 +13,7 @@ import Constants from "expo-constants";
 import * as Updates from "expo-updates";
 import { AppState, View } from "react-native";
 
+import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL } from "@/catalog/grid";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
@@ -60,14 +61,15 @@ const fetchNotes = (
     return releases;
   }).pipe(Effect.timeout(FETCH_TIMEOUT));
 
-/** One titled group of lines; an empty one isn't drawn. */
+/** Room between the card's groups: 40dp between sections. */
+const SECTION_GAP = CELL * 5;
+
+/** One group of lines under its label, 8dp over them; an empty one isn't drawn. */
 function NoteSection({ title, lines }: { title: string; lines: readonly string[] }) {
   if (lines.length === 0) return null;
   return (
     <View style={{ gap: CELL }}>
-      <Text accessibilityRole="header" variant="footnote" weight={500} tone="secondary">
-        {title}
-      </Text>
+      <CatalogLine header>{title}</CatalogLine>
       {lines.map((line) => (
         <Text key={line} variant="body">
           {line}
@@ -101,7 +103,7 @@ function WhatsNewCard({
         </Text>
       </View>
       <CardEntries>
-        <View style={{ gap: CELL * 2, paddingBottom: CELL * 2 }}>
+        <View style={{ gap: SECTION_GAP, paddingBottom: CELL * 2 }}>
           <NoteSection title={strings.whatsNew.new} lines={notes.new} />
           <NoteSection title={strings.whatsNew.fixes} lines={notes.fixes} />
         </View>

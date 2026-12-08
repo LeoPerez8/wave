@@ -23,7 +23,7 @@ function PeriodLine({ period }: { period: StatsPeriod }) {
   const { strings } = useLocalisation();
   return (
     <View style={{ paddingBottom: CELL }}>
-      <CatalogLine>{strings.stats.periods[period].label}</CatalogLine>
+      <CatalogLine header>{strings.stats.periods[period].label}</CatalogLine>
     </View>
   );
 }

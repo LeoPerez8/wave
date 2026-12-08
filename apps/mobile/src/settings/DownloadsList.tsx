@@ -482,7 +482,8 @@ export function DownloadsList({ header }: { header: ReactElement }) {
       if (item.kind === "failedHeader") {
         return <FailedSectionHeader row={item} failed={failed} onToggle={toggleFailed} />;
       }
-      if (item.kind === "failedGroup") return <FailedGroupHeader row={item} />;
+      if (item.kind === "failedGroup")
+        return <FailedGroupHeader row={item} first={item === failedRows[1]} />;
       if (item.kind === "failedSong") {
         return <FailedDownloadRow failed={item.failed} covers={covers} />;
       }
@@ -525,7 +526,7 @@ export function DownloadsList({ header }: { header: ReactElement }) {
         />
       );
     },
-    [covers, drag, rowDrag, moveSong, moveGroup, failed, toggleFailed, groupProgress],
+    [covers, drag, rowDrag, moveSong, moveGroup, failed, failedRows, toggleFailed, groupProgress],
   );
   // Legend List renders a row again only when its item or extraData changes.
   const rowState = useMemo(

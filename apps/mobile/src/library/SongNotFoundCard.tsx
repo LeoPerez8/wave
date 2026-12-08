@@ -36,8 +36,10 @@ function SongNotFoundCard({ song, close }: { song: LinkedSong; close: () => void
   const query = card.searchQuery;
   return (
     <>
-      <View style={{ paddingTop: CELL, paddingBottom: CELL * 2, gap: CELL * 1.5 }}>
-        <CatalogLine>{card.heading}</CatalogLine>
+      <View style={{ paddingTop: CELL, paddingBottom: CELL * 2 }}>
+        <CatalogLine header className="mb-2">
+          {card.heading}
+        </CatalogLine>
         <View className="flex-row items-center" style={{ gap: CELL * 1.5 }}>
           <Artwork uri={card.artworkUrl ?? undefined} size={COVER} radius={RADIUS.row} />
           <View className="flex-1" style={{ gap: CELL / 2 }}>

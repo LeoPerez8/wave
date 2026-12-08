@@ -16,7 +16,7 @@ const FOLDED_LINES = 3;
 
 /**
  * The About section at the top of the lyrics (docs/spec.md, "Genius About"), flat under
- * its catalog line and closed by a hairline (#1691):
+ * its catalog line (a heading, 8dp over the text) and closed by a hairline (#1691):
  * the first lines of Genius's description of the song, and all of it after
  * a tap (another tap folds it again). Nothing without a description, and the
  * invitation to sign in for `"signIn"`. Keyed by its original, a translation
@@ -36,9 +36,12 @@ export function GeniusAbout({ about }: { about: GeniusAboutCard | null }) {
     );
   const description = about.shown;
   return (
-    <View style={{ marginBottom: CELL * 2 }}>
+    <View style={{ marginBottom: CELL * 2, paddingTop: CELL }}>
+      {/* The head stands outside the button, so TalkBack reaches it as a heading; the button names Genius again for a swipe that lands on it alone. */}
+      <CatalogLine header>{strings.playbackText.aboutGenius}</CatalogLine>
       <TextButton
-        label={strings.playbackText.aboutThisSongFromGeniusValue(description)}
+        label={description}
+        accessibilityLabel={strings.playbackText.geniusDescriptionLabel(description)}
         tone="primary"
         accessibilityState={{ expanded }}
         accessibilityHint={
@@ -48,12 +51,7 @@ export function GeniusAbout({ about }: { about: GeniusAboutCard | null }) {
         style={{ paddingTop: CELL, paddingBottom: CELL * 2 }}
       >
         <View>
-          <CatalogLine>{strings.playbackText.aboutGenius}</CatalogLine>
-          <Text
-            variant="body"
-            numberOfLines={expanded ? undefined : FOLDED_LINES}
-            style={{ marginTop: CELL / 2 }}
-          >
+          <Text variant="body" numberOfLines={expanded ? undefined : FOLDED_LINES}>
             {description}
           </Text>
           <Text variant="body" weight={500} tone="accent" style={{ marginTop: CELL }}>

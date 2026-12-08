@@ -107,7 +107,9 @@ function ReleaseDateCard({
   );
   return (
     <>
-      <CatalogLine>{text.releaseDateTitle}</CatalogLine>
+      <CatalogLine header className="mb-2">
+        {text.releaseDateTitle}
+      </CatalogLine>
       <View className="flex-row" style={{ gap: CELL * 2 }}>
         {field("year", text.releaseDateYear, 4)}
         {field("month", text.releaseDateMonth, 2)}

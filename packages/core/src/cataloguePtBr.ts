@@ -227,7 +227,7 @@ export const ptBR: Catalogue = {
     favorites: "Favoritas",
   },
   newReleases: {
-    title: "Novidades dos artistas que você segue",
+    title: "Novidades de quem você segue",
     playSection: (title: string) => `Reproduzir ${title}`,
     single: "Single",
     ep: "EP",

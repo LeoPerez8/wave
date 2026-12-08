@@ -53,6 +53,7 @@ import type { SongListEntry } from "@/songs/songListSources";
 const SEARCH_CONTEXT: QueueContext = { kind: "search", id: null };
 
 const HEIGHT: Readonly<Record<ResultRow["type"], number>> = {
+  // A result section's head is a label head: 40dp lead-in, its catalog line, 8dp over its group.
   heading: SECTION_HEAD,
   lyric: LYRIC_ROW_HEIGHT,
   geniusLyric: LYRIC_ROW_HEIGHT,
@@ -225,11 +226,8 @@ export function SearchResultsList({
       switch (item.type) {
         case "heading":
           return (
-            <View
-              className="justify-end"
-              style={{ height: HEIGHT.heading, paddingBottom: CELL * 1.5 }}
-            >
-              <CatalogLine>{item.label}</CatalogLine>
+            <View className="justify-end" style={{ height: HEIGHT.heading, paddingBottom: CELL }}>
+              <CatalogLine header>{item.label}</CatalogLine>
             </View>
           );
         case "lyric":

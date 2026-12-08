@@ -147,6 +147,8 @@ export const playbackTextEn = {
   showLess: "Show Less",
   showPlayer: "Show player",
   showsGeniussAnnotation: "Shows Genius's annotation",
+  /** The About card's button to TalkBack: the source, then the description it unfolds. */
+  geniusDescriptionLabel: (description: string) => `Genius's description, ${description}`,
   showsAllOfIt: "Shows all of it",
   showsLessOfIt: "Shows less of it",
   shuffle: "Shuffle",
@@ -230,8 +232,6 @@ export const playbackTextEn = {
   yTMusicIsOffInSettings: "YT Music is off in Settings.",
   yTMusicWontStreamThisSong: "YT Music won't stream this song.",
   yTMusicDidntSendThisSongTryAgain: "YT Music didn't send this song. Try again.",
-  aboutThisSongFromGeniusValue: (value0: string | number) =>
-    `About this song, from Genius. ${value0}`,
   theseLyricsAreAlreadyInValue: (value0: string | number) =>
     `These lyrics are already in ${value0}.`,
   selectUpToValueLines: (value0: string | number) => `Select up to ${value0} lines`,

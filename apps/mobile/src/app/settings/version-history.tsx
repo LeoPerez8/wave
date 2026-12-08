@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { View } from "react-native";
 import { Text } from "@/components/Text";
 
+import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { SettingsSwitch } from "@/components/SettingsSwitch";
@@ -63,15 +64,15 @@ function Release({ entry }: { entry: VersionHistoryEntry }) {
         )}
       </View>
       {entry.sections.map(({ title, lines }) => (
-        <View key={title} style={{ gap: CELL / 2, paddingTop: CELL }}>
-          <Text variant="footnote" weight={500} tone="secondary">
-            {title}
-          </Text>
-          {lines.map((line) => (
-            <Text key={line} variant="body">
-              {line}
-            </Text>
-          ))}
+        <View key={title} style={{ gap: CELL, paddingTop: CELL }}>
+          <CatalogLine header>{title}</CatalogLine>
+          <View style={{ gap: CELL / 2 }}>
+            {lines.map((line) => (
+              <Text key={line} variant="body">
+                {line}
+              </Text>
+            ))}
+          </View>
         </View>
       ))}
     </View>
@@ -142,12 +143,15 @@ function LogsSection() {
   );
 }
 
-/** Debug builds only: what the app log records a crash and a freeze from, for checking it. */
+/**
+ * Debug builds only: what the app log records a crash and a freeze from, for checking it. The
+ * page's 40dp section gap is its lead.
+ */
 function DiagnosticsSection() {
   const { strings } = useLocalisation();
   const text = strings.versionHistory;
   return (
-    <View style={{ paddingTop: CELL * 3 }}>
+    <View>
       <SettingsSectionHeading>{text.diagnosticsHead}</SettingsSectionHeading>
       <SettingsPageRow
         title={text.crash}

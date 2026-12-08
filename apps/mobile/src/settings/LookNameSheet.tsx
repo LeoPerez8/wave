@@ -78,7 +78,9 @@ function LookNameSheet({
           <LookScreen snapshot={request.snapshot} width={PREVIEW_WIDTH} />
         </View>
         <View className="flex-1">
-          <CatalogLine className="mb-1">{request.heading}</CatalogLine>
+          <CatalogLine header className="mb-2">
+            {request.heading}
+          </CatalogLine>
           <TextInput
             value={value}
             onChangeText={setValue}

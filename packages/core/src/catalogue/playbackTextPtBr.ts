@@ -148,6 +148,7 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   showLess: "Mostrar menos",
   showPlayer: "Mostrar player",
   showsGeniussAnnotation: "Mostra a anotação do Genius",
+  geniusDescriptionLabel: (description: string) => `Descrição do Genius, ${description}`,
   showsAllOfIt: "Mostra tudo",
   showsLessOfIt: "Mostra menos",
   shuffle: "Aleatório",
@@ -226,8 +227,6 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   yTMusicIsOffInSettings: "O YT Music está desativado nos Ajustes.",
   yTMusicWontStreamThisSong: "O YT Music não permite reproduzir esta música.",
   yTMusicDidntSendThisSongTryAgain: "O YT Music não enviou esta música. Tente novamente.",
-  aboutThisSongFromGeniusValue: (value0: string | number) =>
-    `Sobre esta música, do Genius. ${value0}`,
   theseLyricsAreAlreadyInValue: (value0: string | number) => `Esta letra já está em ${value0}.`,
   selectUpToValueLines: (value0: string | number) => `Selecione até ${value0} versos`,
   valueOfValue: (value0: string | number, value1: string | number) => `${value0} de ${value1}`,

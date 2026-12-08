@@ -169,7 +169,7 @@ The world rejects the category default it was chosen against: bold large titles,
 - One 8dp cell module for every dimension.
 - Artwork as photographs: square proportions, rounded consistently, unframed (artists are circles; the mini player's thumbnail follows its pill).
 - Light large titles; one size per list, rank by weight and tint.
-- Small tracked-caps catalog lines for section heads and cover captions.
+- Small tracked-caps catalog lines for section heads and cover captions; Home's shelves take titles instead (see Reading order).
 - Teal for active, ember for favorite and now playing; nothing else is coloured, save the red on a Delete or Remove button and a Recap's own `recap-*` colours. Settings rows lead with grey glyphs in the secondary text tone.
 - Flat content without shadows or boxes. Artwork gradients belong to Now Playing and the optional page-top tint. Glass belongs to floating chrome, action bars, overlay cards and toasts.
 - Every press sinks and dims over a fixed 140 ms; Bounce amount and Long-press delay are separate preferences.
@@ -267,18 +267,27 @@ When a page feels like its titles are smaller than its options, the rows are too
 To size a section head, ask what the reader reads first on that screen:
 
 - **Their rows, to find one** (Settings, menus, cards, editors): the head is a label, a catalog line smaller than the rows.
-- **The sections themselves, as content to browse** (Home's shelves, an artist page's groups): the head may be a title, larger than what's under it. Wave's shelves keep the catalog line today; making them titles is a decision for the whole screen family, not for one screen.
+- **The sections themselves, as content to browse** (Home's shelves, an artist page's groups): the head may be a title, larger than what's under it. Home's shelves are titles (#1941): Title 3 500 in ink, 12dp above the shelf, and a shelf's text action (Refresh, See all) in the graphite tone so the title leads. Shelves that show the same kind of tiles (Recently added, Recently played) are told apart by their head alone, so it is read first. Stats' sections (Recaps, Songs, Albums, Artists, Genres) and an artist page's groups (Library and YouTube Music: Stats, Most played, Albums, Singles & EPs, Appears on, Songs, Fans might also like, About, Shows in a country) are titles the same way (#1957), drawn by `TitledSection` or `TitleHead` (`src/catalog/TitleHead.tsx`), whose list slot grows with the font size.
+
+Every section head, title or label, follows five points (#1956):
+
+1. **Spacing.** A head sits 40dp under the section before it and close to its own group: 8dp for a label, 12dp for a title. The first section on a page or card keeps a smaller lead under the page's head (24dp). In a list slot the label head is `SectionHead`, 64dp tall (40 + the 16dp line + 8), and the title head is `TitleHead` (40 + Title 3's 26dp line + 12 at normal font size); both heights live in `src/catalog/sectionHead.ts`.
+2. **TalkBack.** A head is a heading (`header`), so heading navigation jumps section to section. A head never sits inside a button: where a section is tappable (Genius About, the sign-in section), the head stands above the tappable part.
+3. **Action tone.** A text action beside a head (Clear, Refresh, See all, Save, Retry) is in graphite, so the head leads. It shares the head's bottom edge and gets its 48dp touch area from hit slop, so the head row doesn't grow.
+4. **Fit.** A head fits one line at 384dp in English and Brazilian Portuguese; a catalogue string is shortened rather than truncated. A head that carries data (a country name) may wrap where it isn't in a fixed list slot.
+5. **No repeat.** A head doesn't repeat the name of its first row; the card or page title above it doesn't repeat it either.
 
 A head that repeats the words of its rows ("Shuffle" over Real shuffle, Smart shuffle and Even shuffle) only groups them, and is the clearest case for keeping it small.
 
 Settled cases:
 
 - **Tiles are not lists.** A tile's caption is a Body 500 title over a Footnote line, 12dp under the artwork; The One Size Per List Rule is for rows.
-- **A day in Listening history is a label.** Its rows are songs to find, so the day is a catalog line 4dp above them, not a Title 3 heading.
-- **A reading page may use titles.** Where the sections are the text being read (Version history's releases), a section head may be Title 3 over Body.
+- **A day in Listening history is a label.** Its rows are songs to find, so the day is a catalog line 8dp above them, not a Title 3 heading, and later days sit 40dp under the day before.
+- **A reading page may use titles.** Where the sections are the text being read (Version history's releases), a section head may be Title 3 over Body. The groups inside a release (New, Fixes), like What's new's, are labels.
+- **Find-a-row screens and panels use labels.** Settings and its pages, Music folders, Search (recent searches and result sections), a Stats ranking's period, playlist recommendations, an album's disc heads, Listening history, DJ (Your selection, Artists, Adjust's pill groups), Failed downloads, Looks, and Now Playing's panels (Queue's Up next and History, Related, Genius, More insights, Sleep timer) all head their sections with catalog lines.
 - **Share images keep their own scale.** The Skia share images size type from the image's own unit, so they are outside the token scale; so does a Recap slide's artist initial, drawn in proportion to its circle.
 - **An artist's initial takes its circle's role.** An empty artist circle's initial is the largest of Body, Title 3, Title 2 and Title 1 no bigger than 42% of the circle (`src/catalog/monogramType.ts`): Body on a 40dp row, Title 3 on DJ's 52dp mark, Title 1 on tiles and the page head.
-- **Labels on cards are catalog lines too.** A card's section ("Sort by", "Import", "About · Genius") is a catalog line, not a Body or Footnote line in 500 over a hairline.
+- **Labels on cards are catalog lines too.** A card's section ("Sort by", "Import", "About · Genius", "Pause after", the songs left out of an import) is a catalog line, not a Body or Footnote line in 500 over a hairline, 8dp over its group. A card's later group sits 40dp under the one before; a card that opens upward reverses its groups and keeps each head 8dp toward its own group. Only a head with a status line under it (Sleep timer) keeps a hairline.
 
 ### Named Rules
 
@@ -296,7 +305,7 @@ Settled cases:
 
 Everything is a whole (or half/quarter) multiple of the 8dp cell (`CELL` in `src/catalog/grid.ts`): side margin 24dp, tile gutter 16dp, row height 56dp, a 32dp state cell, 40dp track thumbnails, and a 24dp-wide spine. Vertical rhythm uses the same steps: 12dp between artwork and its caption, 40dp above "Recently added", 24dp between album rows.
 
-Sections of a Settings page, a menu or an editor keep one rhythm: 40dp between sections; the catalog line 4dp above its group, with no hairline under it (a head is not a row); hairlines between rows and after the last one; a note 12dp under that last hairline. A head sits closer to its own group than to the one above, so it never reads as the previous group's caption. Every section on a page has a head, or none does. Scrolling screens pad their bottom so the last row clears the floating chrome plus 24dp (`useChromeInset()` in `src/chrome/chrome.tsx`).
+Sections of a Settings page, a menu or an editor keep one rhythm: 40dp between sections; the catalog line 8dp above its group, with no hairline under it (a head is not a row; Settings' own index draws one, as its group's first rule); hairlines between rows and after the last one; a note 12dp under that last hairline. A head sits closer to its own group than to the one above, so it never reads as the previous group's caption. Every section on a page has a head, or none does. Scrolling screens pad their bottom so the last row clears the floating chrome plus 24dp (`useChromeInset()` in `src/chrome/chrome.tsx`).
 
 Album grids are two columns. Tile width is computed from the window: screen width minus the left margin, the spine's touch target and its inset, and one gutter, halved. Each tile reserves a fixed 96dp caption block (catalog line, two lines of title, furniture line), so every furniture line lands in the same place. Shelves (Home's, an artist page's Albums, Singles & EPs and Appears on) are one row of 152dp tiles instead, scrolling sideways edge to edge with the next cover peeking in at the right (`CoverRow` in `src/catalog/CoverRow.tsx`).
 
@@ -396,8 +405,8 @@ and sharing as specified in the Recap section of the product spec.
 
 ## Settings organization
 
-Settings has three groups: Listening (Playback, Lyrics and tags, Downloads, Swipe actions,
-Disliked Songs), Appearance (Appearance, Touch and motion, Layout), Account (Accounts,
+Settings has three groups, 40dp apart like any page's sections, the first 24dp under the large title (#1942): Listening (Playback, Lyrics and tags, Downloads, Swipe actions,
+Disliked Songs), Interface (Appearance, Touch and motion, Layout), Account (Accounts,
 Library). About Wave is a page at the end, holding Version History, the install action and
 Developer, revealed/hidden by five taps on About Wave's title. Listening History belongs
 in Stats; Followed Artists belongs in the Library. Existing history and version-history
@@ -498,7 +507,7 @@ Set like a row, flat on the ground or the card: no box, no fill, no radius. The 
 
 ### Catalog Line
 
-Small tracked caps (Catalog) in graphite by default, with teal and ember tones available. One line, truncating. Used as section heads and cover captions.
+Small tracked caps (Catalog) in graphite by default, with teal and ember tones available. One line, truncating. Used as section heads (not the title heads of Home, Stats and artist pages) and cover captions; a count or caption under a name ("7 ALBUMS · 78 SONGS") stays a caption, not a heading. A section head is a heading to TalkBack (`header`), so heading navigation jumps section to section (#1943).
 
 ### Navigation
 

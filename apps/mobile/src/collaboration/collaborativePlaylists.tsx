@@ -332,7 +332,7 @@ function InviteCard({ syncId, close }: { syncId: string; close: () => void }) {
   return (
     <>
       <View style={{ paddingTop: CELL, paddingBottom: CELL * 1.5, gap: CELL }}>
-        <CatalogLine>{t.invite}</CatalogLine>
+        <CatalogLine header>{t.invite}</CatalogLine>
         {view?.kind === "link" && (
           <Text
             numberOfLines={1}
@@ -439,7 +439,9 @@ function MembersCard({
 
   return (
     <>
-      <CatalogLine>{t.members}</CatalogLine>
+      <CatalogLine header className="mb-2">
+        {t.members}
+      </CatalogLine>
       <CardEntries>
         {rows.map((row, index) => {
           const member = members[index];
