@@ -581,6 +581,11 @@ const turnTaker = ({ entries, groupOf, genreOf, previous, random }: Turns) => {
   return {
     /** How many groups still have songs. */
     groupsLeft: (): number => groups.size,
+    /** Makes [entry] (or nothing) the previous song, so the next song taken follows it. */
+    follow: (entry: QueueEntry | null): void => {
+      previousGroupName = entry === null ? null : groupOf(entry);
+      previousGenre = entry === null ? null : genreOf(entry);
+    },
     /** Takes the next song (one must be left). */
     take: (): QueueEntry => {
       const song = next();
@@ -603,56 +608,89 @@ const turnTaker = ({ entries, groupOf, genreOf, previous, random }: Turns) => {
   };
 };
 
-/** [turns]' songs, ordered so their groups take turns (`turnTaker`). */
-const takeTurns = (turns: Turns): QueueEntry[] => {
-  const taker = turnTaker(turns);
-  const order: QueueEntry[] = [];
-  while (taker.groupsLeft() > 0) order.push(taker.take());
-  return order;
-};
+/** How Even Shuffle tells songs' artists, albums and genres apart. */
+interface EvenKeys {
+  readonly artistOf: (entry: QueueEntry) => string;
+  readonly albumOf: (entry: QueueEntry) => string;
+  readonly genreOf: (entry: QueueEntry) => string | null;
+}
 
 /**
- * [turns]' songs ordered as `takeTurns` does until a single group is left:
- * the songs taken until then, and that group's songs as the [rest].
+ * Takes [entries] one at a time, each after the song given: artists take
+ * turns, then genres among the artists that may go next (`turnTaker`); once
+ * a single artist is left, its albums take turns the same way.
  */
-const takeTurnsUntilOneGroup = (turns: Turns): { order: QueueEntry[]; rest: QueueEntry[] } => {
-  const taker = turnTaker(turns);
-  const order: QueueEntry[] = [];
-  while (taker.groupsLeft() > 1) order.push(taker.take());
-  return { order, rest: taker.rest() };
+const evenTaker = (
+  entries: readonly QueueEntry[],
+  { artistOf, albumOf, genreOf }: EvenKeys,
+  random: () => number,
+) => {
+  let taker = turnTaker({ entries, groupOf: artistOf, genreOf, previous: null, random });
+  let byAlbum = false;
+  return {
+    /** Takes the next song (one must be left) to follow [previous]. */
+    take: (previous: QueueEntry | null): QueueEntry => {
+      if (!byAlbum && taker.groupsLeft() === 1) {
+        taker = turnTaker({ entries: taker.rest(), groupOf: albumOf, genreOf, previous, random });
+        byAlbum = true;
+      }
+      taker.follow(previous);
+      return taker.take();
+    },
+  };
 };
+
+/** The group of the songs whose adder is unknown; the NUL keeps it apart from every account id. */
+const UNKNOWN_ADDER = "\u0000";
 
 /**
  * Even Shuffle's order after [previous] (the song before it, if any): artists
- * take turns, then genres among the artists that may go next (`takeTurns`).
- * Once a single artist is left, its albums take turns the same way.
+ * take turns, then genres, then a lone artist's albums (`evenTaker`). In a
+ * collaborative playlist, where [adders] names who added two or more of the
+ * entries' items, the members take turns first (`turnTaker`, the songs whose
+ * adder is unknown as one member), and the rest decides among the songs of the
+ * member whose turn it is.
  */
 const evenShuffled = (
   entries: readonly QueueEntry[],
   random: () => number,
   songs: ReadonlyMap<string, ShuffleSong>,
+  adders: ReadonlyMap<number, string>,
   previous: QueueEntry | null,
 ): QueueEntry[] => {
   // A song with no known artist is an artist of its own, and one with no known album an album.
   const artistOf = (entry: QueueEntry): string => groupKey(songs.get(entry.trackId)?.artist, entry);
-  const albumOf = (entry: QueueEntry): string =>
-    `${artistOf(entry)}\u0000${groupKey(songs.get(entry.trackId)?.album, entry)}`;
-  const genreOf = (entry: QueueEntry): string | null => nameKey(songs.get(entry.trackId)?.genre);
-  const artists = takeTurnsUntilOneGroup({
-    entries,
-    groupOf: artistOf,
-    genreOf,
-    previous,
-    random,
-  });
-  const albums = takeTurns({
-    entries: artists.rest,
-    groupOf: albumOf,
-    genreOf,
-    previous: artists.order.at(-1) ?? previous,
-    random,
-  });
-  return [...artists.order, ...albums];
+  const keys: EvenKeys = {
+    artistOf,
+    albumOf: (entry) =>
+      `${artistOf(entry)}\u0000${groupKey(songs.get(entry.trackId)?.album, entry)}`,
+    genreOf: (entry) => nameKey(songs.get(entry.trackId)?.genre),
+  };
+  const adderOf = (entry: QueueEntry): string =>
+    (entry.itemId === undefined ? undefined : adders.get(entry.itemId)) ?? UNKNOWN_ADDER;
+  const byAdder = new Map<string, QueueEntry[]>();
+  for (const entry of entries) {
+    const adder = adderOf(entry);
+    const own = byAdder.get(adder);
+    if (own === undefined) byAdder.set(adder, [entry]);
+    else own.push(entry);
+  }
+  const known = [...byAdder.keys()].filter((adder) => adder !== UNKNOWN_ADDER).length;
+  const order: QueueEntry[] = [];
+  let last = previous;
+  if (known < 2) {
+    const taker = evenTaker(entries, keys, random);
+    for (let left = entries.length; left > 0; left -= 1) order.push((last = taker.take(last)));
+    return order;
+  }
+  const members = new Map(
+    [...byAdder].map(([adder, own]) => [adder, evenTaker(own, keys, random)] as const),
+  );
+  const turns = turnTaker({ entries, groupOf: adderOf, genreOf: () => null, previous, random });
+  while (turns.groupsLeft() > 0) {
+    order.push((last = members.get(adderOf(turns.take()))!.take(last)));
+  }
+  return order;
 };
 
 /**
@@ -662,12 +700,18 @@ const evenShuffled = (
  *   a track missing from it has never been played) interleaved with the less
  *   played ones, so neither side bunches up.
  * - `even`: artists take turns (by each song's primary artist in [songs], per
- *   track id), then genres, then a lone artist's albums.
+ *   track id), then genres, then a lone artist's albums; in a collaborative
+ *   playlist the members who added the songs ([adders]) take turns first.
  */
 export type Shuffle =
   | { readonly kind: "real" }
   | { readonly kind: "smart"; readonly plays: ReadonlyMap<string, number> }
-  | { readonly kind: "even"; readonly songs: ReadonlyMap<string, ShuffleSong> };
+  | {
+      readonly kind: "even";
+      readonly songs: ReadonlyMap<string, ShuffleSong>;
+      /** Who added each collaborative playlist item, by item id (an entry's `itemId`). */
+      readonly adders?: ReadonlyMap<number, string> | undefined;
+    };
 
 export const REAL_SHUFFLE: Shuffle = { kind: "real" };
 
@@ -788,9 +832,21 @@ export const shuffledTrackIds = (state: QueueState, command: QueueCommand): stri
 };
 
 /**
+ * The playlist items whose songs [command] orders when it shuffles [state]'s queue, by item id,
+ * as `shuffledTrackIds` picks the songs: the ones a play names (`contextItems`), else those
+ * the entries it orders play. Even Shuffle needs who added them.
+ */
+const shuffledItemIds = (state: QueueState, command: QueueCommand): number[] => {
+  if (command.type === "play") return (command.contextItems ?? []).map((item) => item.itemId);
+  const from = command.type === "setShuffle" || command.type === "reshuffle" ? state.index : 0;
+  return state.entries.slice(Math.max(0, from)).flatMap((entry) => entry.itemId ?? []);
+};
+
+/**
  * What the app reads before [command] runs on [state] with [kind] chosen: nothing for Real
  * Shuffle or a command that doesn't shuffle, else the songs (`shuffledTrackIds`) whose counted
- * plays Smart Shuffle orders by, or whose artists, genres and albums Even Shuffle does.
+ * plays Smart Shuffle orders by, or whose artists, genres and albums Even Shuffle does, with the
+ * playlist items (`itemIds`) whose adders it has members take turns by.
  */
 export const shuffleReads = (
   kind: ShuffleKind,
@@ -798,10 +854,18 @@ export const shuffleReads = (
   command: QueueCommand,
 ):
   | { readonly kind: "real" }
-  | { readonly kind: "smart" | "even"; readonly trackIds: readonly string[] } =>
-  kind === "real" || !shufflesQueue(state, command)
-    ? { kind: "real" }
-    : { kind, trackIds: shuffledTrackIds(state, command) };
+  | { readonly kind: "smart"; readonly trackIds: readonly string[] }
+  | {
+      readonly kind: "even";
+      readonly trackIds: readonly string[];
+      readonly itemIds: readonly number[];
+    } => {
+  if (kind === "real" || !shufflesQueue(state, command)) return { kind: "real" };
+  const trackIds = shuffledTrackIds(state, command);
+  return kind === "smart"
+    ? { kind, trackIds }
+    : { kind, trackIds, itemIds: shuffledItemIds(state, command) };
+};
 
 /** [entries] in the order [shuffle] gives them, after [previous] (the song before them, if any). */
 const shuffleEntries = (
@@ -814,7 +878,7 @@ const shuffleEntries = (
     case "smart":
       return smartShuffled(entries, random, shuffle.plays);
     case "even":
-      return evenShuffled(entries, random, shuffle.songs, previous);
+      return evenShuffled(entries, random, shuffle.songs, shuffle.adders ?? new Map(), previous);
     case "real":
       return shuffled(entries, random);
   }

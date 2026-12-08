@@ -361,6 +361,7 @@ import { contextSongs, type RecentSong } from "@wave/client/db/recentlyPlayed";
 import { listeningSums, selectCountedPlays, songCountedPlays } from "@wave/client/db/playTotals";
 import { keptTotalsSteps } from "@wave/client/db/keptPlayTotals";
 import { loadPlayback, savePlayback, type SavedPlayback } from "@wave/client/db/playback";
+import { shuffleAdders } from "@wave/client/db/shuffleAdders";
 import { shuffleSongs } from "@wave/client/db/shuffleSongs";
 import {
   listeningHistory,
@@ -1023,6 +1024,13 @@ export class LibraryStore extends Context.Service<
     readonly shuffleSongs: (
       trackIds: readonly string[],
     ) => Effect.Effect<ReadonlyMap<string, ShuffleSong>, LibraryStoreError>;
+    /**
+     * Who added each of the playlist items among [itemIds], by item id (those with a recorded
+     * adder): the members Even Shuffle has take turns in a collaborative playlist.
+     */
+    readonly shuffleAdders: (
+      itemIds: readonly number[],
+    ) => Effect.Effect<ReadonlyMap<number, string>, LibraryStoreError>;
     readonly loadPlayback: Effect.Effect<SavedPlayback | null, LibraryStoreError>;
     /** Saves the parts of the queue a change touched (Core's `queueWrite`). */
     readonly saveQueue: (write: QueueWrite) => Effect.Effect<void, LibraryStoreError>;
@@ -2491,6 +2499,8 @@ const make = Effect.gen(function* () {
       attempt("read the songs' counted plays", (db) => songCountedPlays(db, trackIds)),
     shuffleSongs: (trackIds) =>
       attempt("read the songs' artists, genres and albums", (db) => shuffleSongs(db, trackIds)),
+    shuffleAdders: (itemIds) =>
+      attempt("read who added the playlist's songs", (db) => shuffleAdders(db, itemIds)),
 
     loadPlayback: attempt("read the saved queue", (db) => loadPlayback(db)),
 
