@@ -29,7 +29,8 @@ const phaseOf = (state: KeyboardState): KeyboardPhase => {
  * when it closes. Only the keyboard the field raised is ridden
  * (`ridesKeyboard`); another field's leaves them, and the mini player, where
  * they were. The keyboard's height counts the navigation bar, which
- * [bottomInset] already lifts the row over. The JS side hears only its
+ * [bottomInset] already lifts the row over (with the selection bar under it,
+ * while a list on Search selects). The JS side hears only its
  * changes of phase and the height it settles at (`searchKeyboard`), so the
  * mini player steps aside and Search's lists pad for it.
  */

@@ -153,11 +153,12 @@ const TabsShown = memo(function TabsShown({
             <PerfProfiler id="MiniPlayer">
               <MiniPlayer backdropId={BACKDROP.tabs} onOpen={openNowPlaying} />
             </PerfProfiler>
-            <PerfProfiler id="TabBar">
-              <TabBar onTabTap={onTabTap} />
-            </PerfProfiler>
           </>
         )}
+        {/* Mounted through a selection: on Search it keeps the field and filter pills over the selection bar. */}
+        <PerfProfiler id="TabBar">
+          <TabBar onTabTap={onTabTap} selecting={selecting} />
+        </PerfProfiler>
       </Tabs>
     </ChromeProvider>
   );

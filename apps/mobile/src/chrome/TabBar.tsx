@@ -33,7 +33,7 @@ import { useLongPressDelayMs } from "@/settings/longPressDelay";
 import { useTabBar } from "@/settings/tabBar";
 import { useThemeColor } from "@/theme/useThemeColor";
 
-import { BACKDROP, chrome } from "./chrome";
+import { BACKDROP, chrome, SEARCH_OVER_SELECTION } from "./chrome";
 import { OnFloatingChrome } from "./onFloatingChrome";
 import { useSearchShape } from "./searchShape";
 import { useSearchShown } from "./searchShown";
@@ -273,8 +273,17 @@ const CORNER = fullRadius(chrome.tabBar);
  * width over 140 ms (`useSearchShape`, #1947). Memoized: the tabs layout renders on navigation, and the
  * bar needn't (its tabs follow the focused one themselves; pass a stable `onTabTap`).
  * Every tap goes to `onTabTap`, which switches or re-taps (`useTabSwitches`).
+ * While a list is [selecting] the selection bar takes the row: the bar steps
+ * aside, but on Search the field and filter pills stay, over the selection
+ * bar, the same field throughout, so its text and keyboard stay too.
  */
-export const TabBar = memo(function TabBar({ onTabTap }: { onTabTap: TabTap }) {
+export const TabBar = memo(function TabBar({
+  onTabTap,
+  selecting = false,
+}: {
+  onTabTap: TabTap;
+  selecting?: boolean;
+}) {
   useRenderCount("TabBar");
   useRenderCost("TabBar");
   useEffect(() => followUiTabSwitch(UI_SWITCH), []);
@@ -296,11 +305,17 @@ export const TabBar = memo(function TabBar({ onTabTap }: { onTabTap: TabTap }) {
           corner={CORNER}
           backStyle={shape.tabs}
           fieldStyle={shape.search}
-          back={<Tab key={back} name={back} showLabel={false} onSwitch={onTabTap} back />}
+          back={
+            selecting ? undefined : (
+              <Tab key={back} name={back} showLabel={false} onSwitch={onTabTap} back />
+            )
+          }
+          lift={selecting ? SEARCH_OVER_SELECTION : 0}
         />
       </OnFloatingChrome>
     );
   }
+  if (selecting) return null;
   return (
     <OnFloatingChrome value>
       <View

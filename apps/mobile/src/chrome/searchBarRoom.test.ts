@@ -14,9 +14,11 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const PATH_KEY = "__waveSearchBarRoomPath";
 const PLAYING_KEY = "__waveSearchBarRoomPlaying";
+const SELECTING_KEY = "__waveSearchBarRoomSelecting";
 const scope = globalThis as unknown as Record<string, unknown>;
 scope[PATH_KEY] = "/";
 scope[PLAYING_KEY] = null;
+scope[SELECTING_KEY] = false;
 
 const [{ chrome, ChromeProvider, SearchBarRoom, useChromeInset, useFloatingChromeHeight }] =
   await loadWithStubs<[typeof import("./chrome.tsx")]>([import.meta.resolve("./chrome.tsx")], {
@@ -29,7 +31,9 @@ const [{ chrome, ChromeProvider, SearchBarRoom, useChromeInset, useFloatingChrom
     "@/playback/Player": stubModule(
       `export const playbackState = { subscribe: () => () => {}, get: () => ({ item: globalThis.${PLAYING_KEY} }) };`,
     ),
-    "@/selection/selection": stubModule(`export const useIsSelecting = () => false;`),
+    "@/selection/selection": stubModule(
+      `export const useIsSelecting = () => globalThis.${SELECTING_KEY};`,
+    ),
   });
 
 const Probe = () =>
@@ -87,6 +91,35 @@ test("the keyboard on Search never pads another tab's lists", () => {
   followSearchKeyboard("open", 324);
   try {
     assert.equal(read("/").inset, home);
+  } finally {
+    followSearchKeyboard("closed", 0);
+  }
+});
+
+/** Reads at [path] with a list selecting. */
+const selecting = <T>(read: () => T): T => {
+  scope[SELECTING_KEY] = true;
+  try {
+    return read();
+  } finally {
+    scope[SELECTING_KEY] = false;
+  }
+};
+
+test("selecting on Search, lists and cards clear the field and pills kept over the selection bar", () => {
+  const home = selecting(() => read("/"));
+  const search = selecting(() => read("/search", onSearch));
+  const over = chrome.gap + chrome.tabBar + chrome.searchFilters;
+  assert.equal(search.inset, home.inset + over);
+  assert.equal(search.floating, home.floating + over);
+});
+
+test("selecting on Search with the keyboard up, lists pad over the field riding it", () => {
+  const closed = selecting(() => read("/search", onSearch)).inset;
+  // The selection bar and its gap (72) are under the keyboard; the field rides 324 - 24 - 72 up.
+  followSearchKeyboard("open", 324);
+  try {
+    assert.equal(selecting(() => read("/search", onSearch)).inset, closed + 228);
   } finally {
     followSearchKeyboard("closed", 0);
   }

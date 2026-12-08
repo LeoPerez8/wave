@@ -31,6 +31,12 @@ export const chrome = {
   gap: CELL,
 } as const;
 
+/**
+ * How far Search's field and filter pills stand over the bar's row while a list on Search is
+ * selecting: the selection bar takes the row, and they stay usable a gap above it.
+ */
+export const SEARCH_OVER_SELECTION = chrome.selectionBar + chrome.gap;
+
 /** `nativeID`s of the views the glass shows through (siblings of the chrome, never its parents). */
 export const BACKDROP = {
   tabs: "wave-backdrop-tabs",
@@ -109,9 +115,15 @@ const chromeUnder = (
   }: { readonly playing: boolean; readonly selecting: boolean; readonly nowPlaying: boolean },
 ): number => {
   if (nowPlaying) return 0;
-  if (selecting) return chrome.gap + chrome.selectionBar;
-  // Tab screens, and screens opened inside a section tab, are drawn under the floating tab bar.
   const tab = tabOfPath(pathname);
+  // On Search the field and filter pills stay over the selection bar.
+  if (selecting)
+    return (
+      chrome.gap +
+      chrome.selectionBar +
+      (tab === "search" ? chrome.gap + chrome.tabBar + chrome.searchFilters : 0)
+    );
+  // Tab screens, and screens opened inside a section tab, are drawn under the floating tab bar.
   const tabBar = tab !== null;
   const miniPlayer = playing && (tabBar || inLibraryStack(pathname));
   return (
@@ -125,7 +137,9 @@ const chromeUnder = (
 /**
  * Bottom padding that lets a list's last row scroll clear of the floating
  * chrome. On Search (#1946) it clears the keyboard the field rides too, and
- * leaves out the mini player while it steps aside for the keyboard.
+ * leaves out the mini player while it steps aside for the keyboard. While a
+ * list selects, it clears the selection bar, and on Search the field and
+ * filter pills kept over it.
  */
 export const useChromeInset = (): number => {
   const insets = useSafeAreaInsets();
@@ -135,10 +149,22 @@ export const useChromeInset = (): number => {
   const room = usePreviewBarRoom();
   const onSearch = useContext(SearchBarContext);
   const keyboard = useSearchKeyboard(onSearch);
-  if (selecting) return insets.bottom + chrome.gap + chrome.selectionBar + room + CELL * 3;
-  const searchFilters = onSearch ? chrome.searchFilters : 0;
   // The keyboard's height counts the navigation bar, which the tab bar already sits over.
-  const lift = keyboard.up ? Math.max(0, keyboard.height - insets.bottom) : 0;
+  const over = (base: number) => (keyboard.up ? Math.max(0, keyboard.height - base) : 0);
+  if (selecting) {
+    const selectionBar = insets.bottom + chrome.gap + chrome.selectionBar + room + CELL * 3;
+    if (!onSearch) return selectionBar;
+    // The field and filter pills over the selection bar, riding the keyboard over it.
+    return (
+      selectionBar +
+      chrome.gap +
+      chrome.tabBar +
+      chrome.searchFilters +
+      over(insets.bottom + SEARCH_OVER_SELECTION)
+    );
+  }
+  const searchFilters = onSearch ? chrome.searchFilters : 0;
+  const lift = over(insets.bottom);
   const miniPlayer = playing && !keyboard.up;
   return (
     tabBarTop +
