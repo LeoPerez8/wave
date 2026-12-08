@@ -48,6 +48,7 @@ with the `implement-spec` skill (`.claude/skills/implement-spec/SKILL.md`).
 - Own Wave for the long run: fix what recurs in code, else in tooling or docs. Auto memory is off
   (`.claude/settings.json`); what the next run needs goes in the repo.
 - Say work is running only once its log shows it.
+- App logs: `scripts/fetch-logs.sh`. Local Android builds: `docs/agents/android-build-windows.md`.
 - Work in a lane: `scripts/lane.sh take <branch> [<base>]` prints a permanent worktree under
   `C:/w` with its own install, and `scripts/lane.sh release <lane>` frees it once the branch has
   merged. The main checkout follows `main` (`scripts/lane.sh main`); read the current app there
