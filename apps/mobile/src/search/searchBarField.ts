@@ -47,6 +47,12 @@ export const toggleSearchBarFilter = (filter: SearchFilter): void =>
   filters.set(toggleSearchFilter(filters.get(), filter));
 export const clearSearchFilters = (): void => filters.set(NO_FILTERS);
 
+/**
+ * Whether the field on the bar has focus, as it reports it: Search's field
+ * and pills ride only the keyboard it raised (`useKeyboardRide`).
+ */
+export const searchFieldFocus = store(false);
+
 /** The field on the bar, for Search's focus (`useSearchFieldFocus`). */
 export const searchFieldRef = createRef<ComponentRef<typeof TextInput>>();
 
@@ -90,7 +96,11 @@ export const searchFieldEvents = {
   },
   unmount: (): void => {
     laidOut = false;
+    searchFieldFocus.set(false);
     handlers?.onDetach();
   },
-  focusChange: (focused: boolean): void => handlers?.onFocusChange(focused),
+  focusChange: (focused: boolean): void => {
+    searchFieldFocus.set(focused);
+    handlers?.onFocusChange(focused);
+  },
 };

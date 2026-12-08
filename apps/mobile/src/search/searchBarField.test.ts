@@ -6,6 +6,7 @@ import {
   getSearchFilters,
   getSearchQuery,
   searchFieldEvents,
+  searchFieldFocus,
   setSearchQuery,
   takeSearchField,
   toggleSearchBarFilter,
@@ -73,4 +74,21 @@ test("the filter pills turn on and off, and leaving Search turns them all off", 
   assert.deepEqual(getSearchFilters(), ["albums"]);
   clearSearchFilters();
   assert.deepEqual(getSearchFilters(), []);
+});
+
+test("the field's focus is kept as it reports it, with or without a screen holding it", () => {
+  searchFieldEvents.focusChange(true);
+  assert.equal(searchFieldFocus.get(), true);
+  const { handlers } = recorder();
+  const release = takeSearchField(handlers);
+  searchFieldEvents.focusChange(false);
+  assert.equal(searchFieldFocus.get(), false);
+  searchFieldEvents.focusChange(true);
+  release();
+});
+
+test("a field leaving the window has no focus", () => {
+  searchFieldEvents.focusChange(true);
+  searchFieldEvents.unmount();
+  assert.equal(searchFieldFocus.get(), false);
 });
