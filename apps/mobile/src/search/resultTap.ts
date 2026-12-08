@@ -21,7 +21,7 @@ export const ytAlbumHead = (album: YtArtistAlbum) => ({
 });
 
 /** The song a lyric result is: a Library song, or a saved streamed one. */
-export const lyricSong = (hit: LocalLyricsHit): ResultSong =>
+const lyricSong = (hit: LocalLyricsHit): ResultSong =>
   hit.source === "library"
     ? { source: "library", track: hit.song }
     : { source: "stream", song: hit.song };
