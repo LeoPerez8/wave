@@ -56,6 +56,8 @@ const answers: Record<string, (...args: never[]) => unknown> = {
   ),
 };
 
+// The canvas's Metro config serves this file for `expo`, which the dead-code check can't follow.
+// fallow-ignore-next-line unused-export
 export const requireNativeModule = <T>(name: string): T => {
   if (!modules.has(name)) {
     const events = new Map<string, Set<(event: unknown) => void>>();
@@ -89,6 +91,7 @@ export const requireNativeModule = <T>(name: string): T => {
   }
   return modules.get(name) as T;
 };
+// fallow-ignore-next-line unused-export
 export const requireOptionalNativeModule = <T>(_name: string): T | null => null;
 
 /** Native drawing is absent on web; glass uses the browser's backdrop blur and the app's tint. */
@@ -114,5 +117,7 @@ const nativeView = (name: string, view?: string) => {
   Stand.displayName = `Canvas(${view ?? name})`;
   return Stand;
 };
+// fallow-ignore-next-line unused-export
 export const requireNativeView = nativeView;
+// fallow-ignore-next-line unused-export
 export const requireNativeViewManager = nativeView;
