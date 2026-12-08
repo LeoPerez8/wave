@@ -38,6 +38,7 @@ import { Artwork } from "@/catalog/Artwork";
 import { CELL, grid } from "@/catalog/grid";
 import { chrome, useTabBarTop } from "@/chrome/chrome";
 import { OnFloatingChrome } from "@/chrome/onFloatingChrome";
+import { useMiniPlayerPlace } from "@/chrome/searchMiniPlayer";
 import { IconButton } from "@/components/IconButton";
 import { Text } from "@/components/Text";
 import { Glass } from "@/glass/Glass";
@@ -126,11 +127,14 @@ export const MiniPlayer = memo(function MiniPlayer({ backdropId, onOpen }: Props
   // following the song, a theme change's screens) isn't the mini player's (#1533).
   const renderEnd = useOwnRenderCost("MiniPlayer");
   // Whether a song is loaded, not which: a song change renders `MiniPlayerSong` alone.
-  const shown = useSyncExternalStore(playbackState.subscribe, songLoaded);
+  const loaded = useSyncExternalStore(playbackState.subscribe, songLoaded);
+  // On Search it sits above the filter pills, and steps aside while the keyboard is up (#1936).
+  const place = useMiniPlayerPlace(loaded);
+  const shown = place.shown;
   const { signal } = useNetworkSignal();
   const heldUp = networkSignalHoldsUp(signal);
   const accent = useThemeColor("accent");
-  const bottom = useTabBarTop();
+  const bottom = useTabBarTop() + place.lift;
   const reduceMotion = useReducedMotion();
   // A swipe let go short springs back as far past rest as the Bounce amount says.
   const spring = useBounceSpring(RETURN_SPRINGS.miniPlayer);

@@ -166,7 +166,7 @@ export const playbackTextEn = {
   geniusLyricsResult: (title: string, artist: string) => `${title}, ${artist}, on Genius`,
   /** A Genius result's long-press menu entry: opens the song's page on genius.com. */
   openInGenius: "Open in Genius",
-  songsAlbumsArtistsGenres: "Songs, albums, artists, genres",
+  searchMusic: "Search music",
   startTimer: "Start Timer",
   startsListeningAgainFromThisSource: "Starts listening again from this source",
   theSongIsNoLongerInTheLibrary: "The song is no longer in the Library.",

@@ -126,6 +126,24 @@ describe("search field focus", () => {
     assert.deepEqual(play([{ type: "frame", at: 5016 }], back.state).commands, ["focus"]);
   });
 
+  test("a field that left the window with Search waits for its new layout before it is focused", () => {
+    // The field lives on the tab bar's row (#1936), which drops it when Search is left.
+    const earlier = play([
+      { type: "shown" },
+      { type: "attached" },
+      { type: "hidden" },
+      { type: "detached" },
+    ]);
+    const back = play(
+      [{ type: "requested", at: 5000 }, { type: "shown" }, ...frames(5008, 5040)],
+      earlier.state,
+    );
+    assert.deepEqual(back.commands, []);
+    assert.equal(back.wantsFrame, true);
+    const laidOut = play([{ type: "attached" }, { type: "frame", at: 5048 }], back.state);
+    assert.deepEqual(laidOut.commands, ["focus"]);
+  });
+
   test("rapid tab taps: each Search tap asks again, and a pending one is never retried after leaving", () => {
     const run = play([
       { type: "requested", at: 0 },

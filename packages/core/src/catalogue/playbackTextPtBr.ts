@@ -159,7 +159,7 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   songs: "Músicas",
   coversAndRemixes: "Covers e remixes",
   searchFilters: "Filtros da busca",
-  songsAlbumsArtistsGenres: "Músicas, álbuns, artistas, gêneros",
+  searchMusic: "Buscar música",
   startTimer: "Iniciar timer",
   startsListeningAgainFromThisSource: "Volta a ouvir a partir desta fonte",
   theSongIsNoLongerInTheLibrary: "A música não está mais na Biblioteca.",

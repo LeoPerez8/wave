@@ -25,6 +25,7 @@ const [{ CANVAS_SCENARIOS, canvasScenario }] = await loadWithStubs<
   "@/localisation/localisation": stubModule(`export const currentLocalisation = () => ({});`),
   "@/motion/pressedRect": stubModule(`export const runPressedAt = () => {};`),
   "@/search/queryRequest": stubModule(`export const openSearch = () => {};`),
+  "@/search/searchBarField": stubModule(`export const toggleSearchBarFilter = () => {};`),
   "@/catalog/grid": stubModule(`export const grid = { row: 64 };`),
   "expo-router": stubModule(`export const router = {};`),
   "effect/Effect": none,
@@ -53,6 +54,12 @@ test("Search's field has its filled and focused states too", () => {
   const names = CANVAS_SCENARIOS.map((scenario) => scenario.name);
   assert.ok(names.includes("search-field-filled"));
   assert.ok(names.includes("search-field-focused"));
+});
+
+test("Search's field on the tab bar's row has its empty and typed-with-a-filter states", () => {
+  for (const name of ["search-bar", "search-bar-filled"]) {
+    assert.equal(canvasScenario(name)?.route, "/search", name);
+  }
 });
 
 test("the main screens and every Settings route have named scenarios", () => {
