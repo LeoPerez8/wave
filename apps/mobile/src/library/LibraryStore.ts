@@ -501,6 +501,7 @@ import {
 import {
   selectKnownFiles,
   selectLibraryLookupSongs,
+  markVideoAlbumNotFound,
   selectPlayableSongs,
   selectPlayableSongIds,
   hasPlayableSongOutside,
@@ -1293,6 +1294,11 @@ export class LibraryStore extends Context.Service<
     readonly forgetFileDeletions: (
       paths: readonly string[],
     ) => Effect.Effect<void, LibraryStoreError>;
+    /**
+     * Notes that Deezer doesn't have the album of the music video downloaded as a song at [path]
+     * (Core's `videoAlbumNotFound`): Fix Song asks no more.
+     */
+    readonly videoAlbumNotFound: (path: string) => Effect.Effect<void, LibraryStoreError>;
     /** The files the check for songs left twice pairs (Core's `replacementDuplicates`, `downloadDuplicates`). */
     readonly duplicateCheckFiles: Effect.Effect<readonly DuplicateCheckFile[], LibraryStoreError>;
     /**
@@ -2694,6 +2700,10 @@ const make = Effect.gen(function* () {
     pendingFileDeletions: attempt("read the files to delete", (db) => pendingFileDeletions(db)),
     forgetFileDeletions: (paths) =>
       writeAttempt("forget deleted files", () => forgetFileDeletions(db, paths)),
+    videoAlbumNotFound: (path) =>
+      writeAttempt("note a music video's album isn't on Deezer", () =>
+        markVideoAlbumNotFound(db, path),
+      ),
     duplicateCheckFiles: attempt("read the files a replacement may have left twice", (db) =>
       selectDuplicateCheckFiles(db),
     ),

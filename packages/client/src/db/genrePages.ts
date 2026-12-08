@@ -15,6 +15,7 @@ import { sql, type SQL } from "drizzle-orm";
 
 import type { LibraryDatabase } from "./database.ts";
 import { toSongSummary, type SongSummary } from "./songOrder.ts";
+import { albumlessSql } from "./tracks.ts";
 
 /** Rows the genre screen opens on: a screen and a half (Core's `PAGED_ROWS_LIMITS`). */
 const GENRE_FIRST_PAGE = 50;
@@ -129,7 +130,8 @@ const readOrder = (
             w.thumb_path AS thumbPath, t.path AS path, t.explicit AS explicit,
             t.album_id AS albumId, t.artist_id AS artistId, t.has_lyrics AS hasLyrics,
             (SELECT name FROM genres WHERE genres.id = t.genre_id) AS genre,
-            t.track_number AS trackNumber, t.year AS year`
+            t.track_number AS trackNumber, t.year AS year,
+            ${sql.raw(albumlessSql("(SELECT title FROM albums WHERE albums.id = t.album_id)", "t"))} AS albumless`
           : sql``
       }
     FROM genre_order o INDEXED BY ${index}
@@ -259,6 +261,7 @@ export const selectGenreOpening = (
         genre: row.genre as string | null,
         trackNumber: row.trackNumber as number | null,
         year: row.year as number | null,
+        albumless: row.albumless as "song" | "video" | null,
       }),
     ),
     order: sliceOf(rows, GENRE_FIRST_PAGE, genreId, sort, revision),

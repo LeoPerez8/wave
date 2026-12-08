@@ -344,7 +344,14 @@ declare class WaveNativeModule extends NativeModule<WaveNativeEvents> {
     discNumber: number | null,
     year: number | null,
     advisory: 0 | 1 | null,
-    coverUrl: string | null,
+    release: {
+      /** Its album's cover, fetched natively. */
+      readonly coverUrl: string | null;
+      /** The album a music video downloaded as a song goes on (#1952); null leaves it alone. */
+      readonly album: string | null;
+      /** Whether the cover replaces the file's (a music video's thumbnail). */
+      readonly replaceCover: boolean;
+    } | null,
   ): Promise<NativeTagWrite | NativeTagWriteFailed>;
   /**
    * Writes a first-release date into the song's original-date tag, changing that field alone and
@@ -379,6 +386,8 @@ export interface NativeTagWrite {
   readonly year: TagDestination;
   readonly explicit: TagDestination;
   readonly cover: TagDestination;
+  /** The album tag (a music video downloaded as a song's, #1952). */
+  readonly album: TagDestination;
   readonly track: NativeScannedTrack | null;
   readonly artwork: NativeArtwork | null;
   /**

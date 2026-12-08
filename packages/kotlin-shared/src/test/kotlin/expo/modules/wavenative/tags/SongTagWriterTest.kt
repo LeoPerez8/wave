@@ -121,6 +121,56 @@ class SongTagWriterTest {
   }
 
   @Test
+  fun replacesAMusicVideosCoverAndGivesItItsAlbum() {
+    for (fixture in listOf("tagged.mp3", "tagged.flac", "tagged-aac.m4a")) {
+      val file = copyOf(fixture)
+      val before = reader.read(file)
+      check(before.artwork != null) { "$fixture has a cover" }
+      val audioBefore = AudioPayload.of(file)
+
+      val report = writer.write(file, lyrics = null, genre = null, cover = Fixtures.cover(), album = "Trench", replaceCover = true)
+
+      assertEquals("$fixture report", TagDestination.TAGS, report.cover)
+      val after = reader.read(file)
+      assertArrayEquals("$fixture cover", Fixtures.cover(), after.artwork)
+      // The fixture has an album: it keeps it.
+      assertEquals("$fixture report album", TagDestination.NONE, report.album)
+      assertEquals("$fixture album", before.album, after.album)
+      assertEquals("$fixture other tags", before.copy(artwork = null), after.copy(artwork = null))
+      assertArrayEquals("$fixture audio", audioBefore, AudioPayload.of(file))
+    }
+  }
+
+  @Test
+  fun embedsACoverInAFlac() {
+    val file = copyOf("tagged.flac")
+    val report = writer.write(file, lyrics = null, genre = null, cover = Fixtures.cover(), replaceCover = true)
+    assertEquals(TagDestination.TAGS, report.cover)
+    assertArrayEquals(Fixtures.cover(), reader.read(file).artwork)
+  }
+
+  @Test
+  fun givesAFileWithoutAnAlbumItsAlbum() {
+    val file = copyOf("untagged.mp3")
+    val audioBefore = AudioPayload.of(file)
+
+    val report = writer.write(file, lyrics = null, genre = null, album = "Trench")
+
+    assertEquals(TagWriteReport(LyricsDestination.NONE, TagDestination.NONE, album = TagDestination.TAGS), report)
+    assertEquals("Trench", reader.read(file).album)
+    assertArrayEquals(audioBefore, AudioPayload.of(file))
+  }
+
+  @Test
+  fun anAlbumIsNotWrittenToAFormatWithoutTagWriting() {
+    val file = copyOf("tagged.opus")
+    val before = file.readBytes()
+    val report = writer.write(file, lyrics = null, genre = null, album = "Trench")
+    assertEquals(TagDestination.NOT_WRITTEN, report.album)
+    assertArrayEquals(before, file.readBytes())
+  }
+
+  @Test
   fun anImageOfAnUnknownFormatIsNotEmbedded() {
     val file = copyOf("untagged.mp3")
     val before = file.readBytes()

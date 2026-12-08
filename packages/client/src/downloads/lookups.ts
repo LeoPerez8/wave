@@ -18,6 +18,7 @@ import {
   lrclibCandidates,
   lrclibSearchUrl,
   pickDeezerTrack,
+  pickDeezerVideoAlbum,
   pickFoundLyrics,
   settledTags,
   type DeezerAlbum,
@@ -106,7 +107,11 @@ export const createLookups = (
   ): Promise<DeezerTags | null> => {
     const tracks = deezerTrackCandidates(await getJson(deezerTrackSearchUrl(song), signal));
     if (tracks === null) throw new Error("Deezer didn't answer with search results");
-    const match = pickDeezerTrack(song, tracks);
+    // A music video downloaded as a song takes the album of the track it's the video of.
+    const match =
+      has.albumless === "video"
+        ? pickDeezerVideoAlbum(song, tracks)
+        : pickDeezerTrack(song, tracks);
     if (match === null) return null;
     const next = deezerFollowUps(has, match);
     const album = next.album ? await findAlbum(match.albumId, signal) : null;

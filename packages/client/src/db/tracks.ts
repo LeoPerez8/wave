@@ -2,7 +2,12 @@
  * The track rows every song list reads (a `SongRow`). Kept free of Expo so
  * the store tests run them against a real SQLite (`testDatabase.ts`).
  */
-import { leavingSongEntry, readStoredGenres, writePlaylistEntrySong } from "@wave/core";
+import {
+  UNKNOWN_ALBUM,
+  leavingSongEntry,
+  readStoredGenres,
+  writePlaylistEntrySong,
+} from "@wave/core";
 import { and, asc, eq, inArray, isNotNull, notInArray, sql, type SQL } from "drizzle-orm";
 
 import { chunks } from "./chunks.ts";
@@ -60,6 +65,24 @@ export const inScope = (on: SQL, scope: TrackScope): SQL => (scope === "files" ?
 export const trackGenre = sql<string | null>`(
   SELECT name FROM genres WHERE genres.id = ${schema.tracks.genreId})`;
 
+/**
+ * Whether a track has no album, as Core's `IndexedTags.albumless` says it, for SQL with
+ * [albumTitle] its album's title and [track] the tracks table's name: `video` for a music video
+ * Wave downloaded as a song (a YouTube Music video) whose album Deezer wasn't asked about yet or
+ * failed to answer, `song` for any other without an album, NULL with one (#1952).
+ */
+export const albumlessSql = (albumTitle: string, track: string): string =>
+  `CASE WHEN ${albumTitle} = '${UNKNOWN_ALBUM}' THEN CASE WHEN ${track}."video_id" IS NOT NULL ` +
+  `AND ${track}."video_album_lookup" IS NULL THEN 'video' ELSE 'song' END END`;
+
+/** [albumlessSql] for a read without the albums table joined. */
+export const trackAlbumless = sql.raw(
+  albumlessSql(
+    `(SELECT title FROM "albums" WHERE "albums"."id" = "tracks"."album_id")`,
+    `"tracks"`,
+  ),
+) as SQL<"song" | "video" | null>;
+
 /** What every track list shows (a `SongRow`), plus what orders albums. Join `tracks` `inScope`. */
 export const songColumns = {
   id: schema.tracks.id,
@@ -85,6 +108,7 @@ export const songColumns = {
   genre: trackGenre,
   hasLyrics: schema.tracks.hasLyrics,
   explicit: schema.tracks.explicit,
+  albumless: sql.raw(albumlessSql(`"albums"."title"`, `"tracks"`)) as SQL<"song" | "video" | null>,
 };
 
 /** The Tracks in [scope], with their `songColumns`. */
@@ -120,7 +144,7 @@ const SONG_SELECT = `SELECT "tracks"."id", "tracks"."path", "tracks"."title",
     WHERE track_artists.track_id = "tracks"."id" ORDER BY position)),
   "tracks"."disc_number", "tracks"."track_number", "tracks"."release_date", "tracks"."year",
   (SELECT name FROM genres WHERE genres.id = "tracks"."genre_id"),
-  "tracks"."has_lyrics", "tracks"."explicit"
+  "tracks"."has_lyrics", "tracks"."explicit", ${albumlessSql(`"albums"."title"`, `"tracks"`)}
 FROM "tracks"`;
 const SONG_JOINS = `INNER JOIN "albums" ON "tracks"."album_id" = "albums"."id"
   LEFT JOIN "artwork" ON "tracks"."artwork_hash" = "artwork"."hash"`;
@@ -159,6 +183,7 @@ const songRow = (row: readonly unknown[]): TrackRow => ({
   // As Drizzle's boolean column reads it.
   hasLyrics: Number(row[20]) === 1,
   explicit: row[21] as TrackRow["explicit"],
+  albumless: row[22] as "song" | "video" | null,
 });
 
 /**
@@ -253,6 +278,18 @@ export const BY_TITLE = [
 ] as const;
 
 /**
+ * Notes that Deezer doesn't have the album of the music video downloaded as a song at [path]
+ * (Core's `videoAlbumNotFound`): Fix Song asks no more (#1952). Nothing else changes, so lists
+ * read it when they next read the song.
+ */
+export const markVideoAlbumNotFound = (db: LibraryDatabase, path: string): void => {
+  db.update(schema.tracks)
+    .set({ videoAlbumLookup: "notFound" })
+    .where(eq(schema.tracks.path, path))
+    .run();
+};
+
+/**
  * Every song with what a lyrics and genre lookup sends, its genre, whether it
  * has lyrics, its track number, year, explicit flag and cover's thumbnail
  * (null without a cover), by title: the whole-Library run picks from these
@@ -273,6 +310,9 @@ export const selectLibraryLookupSongs = (db: LibraryDatabase) => {
       year: tracks.year,
       explicit: tracks.explicit,
       thumbPath: artwork.thumbPath,
+      albumless: sql.raw(albumlessSql(`"albums"."title"`, `"tracks"`)) as SQL<
+        "song" | "video" | null
+      >,
     })
     .from(tracks)
     .innerJoin(artists, eq(tracks.artistId, artists.id))

@@ -30,6 +30,7 @@ const summary = (song: SongRow): SongSummary =>
     genre: song.genre,
     trackNumber: song.trackNumber,
     year: song.year,
+    albumless: song.albumless ?? null,
   });
 
 export const bench: FastAgainBench = {

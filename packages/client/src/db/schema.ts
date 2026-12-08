@@ -184,6 +184,12 @@ export const tracks = sqliteTable(
       .notNull()
       .default("unknown"),
     /**
+     * For a music video downloaded as a song (a YouTube Music video, no album): "notFound" once
+     * Deezer answered it doesn't have its album, so Fix Song asks no more (Core's
+     * `videoAlbumNotFound`); null when not asked yet or the lookup failed. Never synced.
+     */
+    videoAlbumLookup: text("video_album_lookup", { enum: ["notFound"] }),
+    /**
      * What the file's ReplayGain or R128 tags say, for Normalize Volume (Core's
      * `gainTags`): gains at -14 LUFS, peaks on a 0–1 full-scale range; null
      * where it says nothing. Read again with the rest of its tags; never

@@ -22,6 +22,7 @@ export const fixSongsPtBr: typeof fixSongsEn = {
     year: "ano",
     explicit: "marcação de conteúdo explícito",
     cover: "capa",
+    album: "álbum",
   },
   lookupFailed: (title) => `Não foi possível buscar “${title}”`,
   lookupFailedMessage: "Não foi possível acessar o LRCLIB ou o Deezer. O arquivo não foi alterado.",

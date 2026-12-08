@@ -43,6 +43,7 @@ export const selectNowPlayingSong = (
     (
       row,
     ): row is SongRow & {
+      albumless: "song" | "video" | null;
       releaseDate: string | null;
       artistIds: number[];
       favorite: boolean;

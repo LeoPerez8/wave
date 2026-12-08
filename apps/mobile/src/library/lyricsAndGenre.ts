@@ -21,6 +21,7 @@ import {
   songLookup,
   songTagOutcome,
   tagWriteFailureLine,
+  videoAlbumNotFound,
   type FoundLyrics,
   type FoundTags,
   type IndexedTags,
@@ -206,13 +207,15 @@ export const writeLyricsAndGenre = (
     const { lyrics, genre, trackNumber, discNumber, year } = found;
     const advisory = advisoryTag(found.explicit);
     const coverUrl = found.coverUrl ?? null;
+    const album = found.album ?? null;
     if (
       lyrics === null &&
       genre === null &&
       trackNumber === null &&
       year === null &&
       advisory === null &&
-      coverUrl === null
+      coverUrl === null &&
+      album === null
     )
       return NOTHING_WRITTEN;
     const written = yield* Effect.tryPromise({
@@ -226,7 +229,9 @@ export const writeLyricsAndGenre = (
           trackNumber === null ? null : discNumber,
           year,
           advisory,
-          coverUrl,
+          coverUrl === null && album === null
+            ? null
+            : { coverUrl, album, replaceCover: found.replaceCover === true },
         ),
       catch: (cause) => new TagWriteFailed({ cause, step: null, file: null }),
     });
@@ -289,6 +294,7 @@ export const writeLyricsAndGenre = (
       year: written.year,
       explicit: written.explicit,
       cover: written.cover,
+      album: written.album,
     };
   }).pipe(
     Effect.tapError((failure) => Effect.sync(() => logTagWriteFailure(path, origin, failure))),
@@ -338,7 +344,19 @@ const fixSong = (
   Effect.gen(function* () {
     const lookup = canFixSong(song) ? songLookup(song) : null;
     if (lookup === null) return { kind: "notFound" } as const;
-    const found = missingTags(yield* lookUpLyricsAndGenre(lookup, song), song);
+    const answered = yield* lookUpLyricsAndGenre(lookup, song);
+    // A music video downloaded as a song whose album Deezer doesn't have: asked no more (#1952).
+    if (videoAlbumNotFound(song, answered))
+      yield* (yield* LibraryStore)
+        .videoAlbumNotFound(song.path)
+        .pipe(
+          Effect.catch((cause) =>
+            Effect.sync(() =>
+              console.warn(`[wave] couldn't note ${song.path}'s album lookup`, cause),
+            ),
+          ),
+        );
+    const found = missingTags(answered, song);
     const written = yield* writeLyricsAndGenre(song.path, found, origin, announce);
     return songTagOutcome(found, written);
   }).pipe(
