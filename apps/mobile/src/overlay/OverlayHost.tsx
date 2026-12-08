@@ -231,6 +231,7 @@ function OverlayCard({
   const keyboardHeight = useKeyboardHeight(keepsKeyboard);
   const scrim = useThemeColor("scrim");
   const accent = useThemeColor("accent");
+  const surface = useThemeColor("surface");
   const card = useRef<ComponentRef<typeof View>>(null);
   const layer = useRef<ComponentRef<typeof View>>(null);
   const [cardHeight, setCardHeight] = useState<number | null>(null);
@@ -259,7 +260,7 @@ function OverlayCard({
   const highlightRadius = entry.origin?.radius ?? ORIGIN_RADIUS;
   // The veil's hole is the inside of one view's border (Core's `veilRing`).
   const ring = veilRing(veil ?? window, highlight, highlightRadius);
-  const veilColour = withOpacity(scrim, SCRIM_OPACITY);
+  const veilColour = withOpacity(scrim, anchor !== undefined ? 0.55 : SCRIM_OPACITY);
   // Settled as the card opens, from the veil's frame like the highlight: its heading never
   // comes or goes under a sliding finger. Null until the veil is measured.
   const [settledHeading, setSettledHeading] = useState<boolean | null>(null);
@@ -267,7 +268,7 @@ function OverlayCard({
   // The window and origin as the card opens, which settle the heading.
   const [opening] = useState(() => ({ window, origin }));
 
-  const frame = useOverlayCardFrame(
+  const placed0 = useOverlayCardFrame(
     {
       window,
       insets,
@@ -286,6 +287,19 @@ function OverlayCard({
     },
     entry.closing,
   );
+  // Mock (option 3): a long press's menu docks to the bottom as a sheet, full width, as tall as
+  // its entries up to near the top, scrolling past that; entries always run top to bottom.
+  const sheet = anchor !== undefined;
+  const sheetMax = window.height - insets.top - CELL * 6;
+  const frame = sheet
+    ? {
+        left: 0,
+        top: window.height - Math.min(cardHeight ?? 0, sheetMax),
+        width: window.width,
+        maxHeight: sheetMax,
+        flow: "down" as const,
+      }
+    : placed0;
 
   // Only as the card opens: a card someone types into above it may bring the keyboard back.
   const [closeKeyboard] = useState(() => !keepsKeyboard && Keyboard.isVisible());
@@ -503,17 +517,49 @@ function OverlayCard({
               overflow: "hidden",
               paddingHorizontal: OVERLAY_PADDING.horizontal,
               paddingVertical: OVERLAY_PADDING.vertical,
+              ...(sheet
+                ? {
+                    borderBottomLeftRadius: 0,
+                    borderBottomRightRadius: 0,
+                    paddingTop: CELL * 3,
+                    paddingBottom: insets.bottom + OVERLAY_PADDING.vertical,
+                  }
+                : {}),
             },
             cardStyle,
           ]}
         >
-          <Glass backdropId={BACKDROP.root} cornerRadius={RADIUS.overlay} />
+          {sheet ? (
+            <View style={[StyleSheet.absoluteFill, { backgroundColor: surface }]} />
+          ) : (
+            <Glass backdropId={BACKDROP.root} cornerRadius={RADIUS.overlay} />
+          )}
+          {sheet && (
+            <View
+              pointerEvents="none"
+              style={{
+                position: "absolute",
+                top: CELL,
+                alignSelf: "center",
+                width: CELL * 4.5,
+                height: 4,
+                borderRadius: 2,
+                backgroundColor: withOpacity(scrim, 0.35),
+              }}
+            />
+          )}
           <OnOverlayCard value>
             <OverlayFlowContext value={frame.flow}>
-              <CardHeadingContext value={showsHeading}>
+              <CardHeadingContext value={anchor !== undefined || showsHeading}>
                 <OverlayId value={entry.id}>
                   <OverlayContentHeight
-                    value={Math.max(0, frame.maxHeight - OVERLAY_PADDING.vertical * 2)}
+                    value={Math.max(
+                      0,
+                      frame.maxHeight -
+                        (sheet
+                          ? CELL * 3 + insets.bottom + OVERLAY_PADDING.vertical
+                          : OVERLAY_PADDING.vertical * 2),
+                    )}
                   >
                     {contentIn ? content : null}
                   </OverlayContentHeight>

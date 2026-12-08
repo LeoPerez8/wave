@@ -40,7 +40,7 @@ let showing: Promise<void> | null = null;
 
 /** Shows the notice naming Deezer and MusicBrainz, the first time a lookup is about to start. */
 export const ensureReleaseNotice = (): Promise<void> => {
-  if (notice.get()) return Promise.resolve();
+  if (notice.get() || process.env.EXPO_OS === "web") return Promise.resolve();
   return (showing ??= (async () => {
     const strings = currentLocalisation().strings.playlists;
     await showMessage(strings.releaseNoticeTitle, strings.releaseNotice);

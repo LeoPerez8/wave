@@ -1,4 +1,6 @@
 import { entryDivider, type PlayCard, RADIUS, ICON } from "@wave/core";
+import IconDots from "@tabler/icons-react-native/IconDots";
+import { useState } from "react";
 import { View } from "react-native";
 
 import { CELL, grid } from "@/catalog/grid";
@@ -95,13 +97,24 @@ function PlayCardButton({
  */
 export function MenuChoices({
   cards,
-  entries,
+  entries: entriesIn,
   accessibilityHint,
 }: {
   cards: readonly PlayCardChoice[];
   entries: readonly MenuChoice[];
   accessibilityHint?: string | undefined;
 }) {
+  const allEntries = entriesIn;
+  // Mock (compact sheet): quick actions join the play cards as icon cards; rare ones wait
+  // behind More, which opens them in place.
+  const { strings } = useLocalisation();
+  const [expanded, setExpanded] = useState(false);
+  const quick = allEntries.filter((entry) => QUICK.has(entry.action));
+  const rest = allEntries.filter((entry) => !QUICK.has(entry.action));
+  const common = rest.filter((entry) => !RARE.has(entry.action));
+  const rare = rest.filter((entry) => RARE.has(entry.action));
+  const entries = expanded || rare.length <= 1 ? rest : common;
+  const more = !expanded && rare.length > 1;
   // Cards first, then the entries, by one index.
   const { highlight, trackEntry, trackList } = useLightSlideToChoose(
     (index) =>
@@ -122,7 +135,7 @@ export function MenuChoices({
       style={{ flexShrink: 1, flexDirection: flow === "up" ? "column-reverse" : "column" }}
     >
       {highlight}
-      {cards.length > 0 && (
+      {cards.length + quick.length > 0 && (
         <View className="flex-row" style={{ gap: CELL, paddingVertical: CELL }}>
           {cards.map((card, index) => (
             <View key={card.action} ref={trackEntry(index)} collapsable={false} style={{ flex: 1 }}>
@@ -131,6 +144,11 @@ export function MenuChoices({
                 onPress={card.onPress}
                 accessibilityHint={accessibilityHint}
               />
+            </View>
+          ))}
+          {quick.map((entry) => (
+            <View key={entry.action} style={{ flex: 1 }}>
+              <QuickCard entry={entry} />
             </View>
           ))}
         </View>
@@ -174,8 +192,65 @@ export function MenuChoices({
             )}
           </View>
         ))}
+        {more && (
+          <MenuRow
+            icon={IconDots}
+            label={strings.library.more}
+            onPress={() => setExpanded(true)}
+            divider={false}
+          />
+        )}
       </CardEntries>
     </View>
+  );
+}
+
+/** Mock: entries drawn as cards beside the play cards. */
+const QUICK: ReadonlySet<MenuAction> = new Set([
+  "addToPlaylist",
+  "favorite",
+  "unfavorite",
+  "share",
+] as MenuAction[]);
+/** Mock: entries behind More. */
+const RARE: ReadonlySet<MenuAction> = new Set([
+  "fixSong",
+  "fixSongs",
+  "editSong",
+  "releaseDate",
+  "select",
+  "delete",
+  "removeFromLibrary",
+  "dislike",
+  "removeDislike",
+] as MenuAction[]);
+
+/** Mock: a quick entry as a card, its icon over a one-line label. */
+function QuickCard({ entry }: { entry: MenuChoice }) {
+  const Icon = ACTION_ICONS[entry.action];
+  return (
+    <IconButton
+      icon={Icon}
+      label={entry.label}
+      caption={entry.label}
+      tone="on-glass"
+      iconSize={ICON.choice.size}
+      strokeWidth={ICON.choice.stroke}
+      fillOpacity={CARD_FILL}
+      depth={0.04}
+      onPress={entry.onPress}
+      style={{
+        width: undefined,
+        height: undefined,
+        minHeight: grid.row + CELL * 2,
+        borderRadius: RADIUS.choice,
+        paddingVertical: CELL * 1.5,
+        paddingHorizontal: CELL / 2,
+        gap: CELL / 2,
+      }}
+      captionVariant="footnote"
+      captionProps={{ numberOfLines: 2, className: "text-center" }}
+    />
   );
 }
 
