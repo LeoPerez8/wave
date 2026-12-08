@@ -18,6 +18,8 @@ export interface KeptYtSearch {
   readonly artists: readonly YtArtistCandidate[];
   readonly albums: readonly YtArtistAlbum[];
   readonly videos: readonly NativeYtSong[] | undefined;
+  /** The page of the single Core read for a song the songs lack (`ytSearchSingleToRead`). */
+  readonly single?: readonly NativeYtSong[] | undefined;
   readonly playlists: readonly YtCommunityPlaylist[];
 }
 

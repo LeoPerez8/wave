@@ -17,6 +17,7 @@
 import type { YtPick } from "./onlineToggle.ts";
 import { identityKey } from "./library.ts";
 import { titleName } from "./lyricsAndGenre.ts";
+import { artistPhotoName, namesAnArtist } from "./artistPhoto.ts";
 import { createSearchIndex, normalizeSearchText, type SearchEntry } from "./search.ts";
 import { songVersionsOf } from "./songVersion.ts";
 import { MUSIC_VIDEO_NOTE } from "./spotifyImport.ts";
@@ -137,12 +138,14 @@ export type YtSectionEvent<S extends YtSong = YtSong> =
    * YT Music answered [query]. [videos] is its Videos search, asked only when
    * `ytSearchAsksVideos` says so; its matching official music videos join the songs.
    * [playlists] is its Community playlists search, where the caller has it by
-   * then; one still on its way follows as `playlistsFound`.
+   * then; one still on its way follows as `playlistsFound`. [single] is the page of the release
+   * `ytSearchSingleToRead` names, when the caller read it: its track the query names goes first.
    */
   | ({
       readonly type: "found";
       readonly query: string;
       readonly videos?: readonly S[] | undefined;
+      readonly single?: readonly S[] | undefined;
       readonly playlists?: readonly YtCommunityPlaylist[] | undefined;
     } & Omit<YtSearchAnswer<S>, "playlists">)
   /**
@@ -273,6 +276,50 @@ const withVideos = <S extends YtSong>(
     )
       shown.push(mostWatched(video));
   return shown.length === 0 ? songs : [...shown, ...songs];
+};
+
+/** Whether [song] credits an artist, not only a stand-in such as a compilation's "Various Artists". */
+const creditsAnArtist = (song: YtSong): boolean =>
+  song.artists.some((artist) => namesAnArtist(artistPhotoName(artist)));
+
+/** Whether [songs] hold a song [query] names by its title, credited to an artist. */
+const namesASong = (query: string, songs: readonly YtSong[]): boolean =>
+  songs.some((song) => queryNamesTitle(query, song) && creditsAnArtist(song));
+
+/**
+ * The single or EP Search reads for [query] (#1955): when the songs it would show from [answer]
+ * (official videos `withVideos` adds included) hold none the query names by its title, a copy
+ * credited only to "Various Artists" aside, the first release of YT Music's Albums answer that is
+ * a single or EP the query names by its title; else null. A signed-in Songs search can lack a
+ * song its single holds ("be your love": Bishop Briggs's), so the song would show only inside it.
+ */
+export const ytSearchSingleToRead = (
+  query: string,
+  answer: {
+    readonly songs: readonly YtSong[];
+    readonly videos?: readonly YtSong[] | undefined;
+    readonly albums: readonly YtArtistAlbum[];
+  },
+): YtArtistAlbum | null => {
+  if (namesASong(query, withVideos(query, answer.songs, answer.videos))) return null;
+  return (
+    answer.albums.find(
+      (album) =>
+        (album.releaseType === "single" || album.releaseType === "ep") &&
+        queryNamesTitle(query, album),
+    ) ?? null
+  );
+};
+
+/** [songs] with the track of [single] that [query] names first, when it has one not among them. */
+const withSingle = <S extends YtSong>(
+  query: string,
+  songs: readonly S[],
+  single: readonly S[] | undefined,
+): readonly S[] => {
+  const named = single?.find((track) => queryNamesTitle(query, track) && creditsAnArtist(track));
+  if (named === undefined || songs.some((song) => song.videoId === named.videoId)) return songs;
+  return [named, ...songs];
 };
 
 /** A line the section shows instead of results: an outcome (while loading, a skeleton shows). */
@@ -547,7 +594,11 @@ export const stepYtSection = <S extends YtSong>(
       return {
         status: "results",
         query: event.query,
-        songs: withVideos(event.query, event.songs, event.videos),
+        songs: withSingle(
+          event.query,
+          withVideos(event.query, event.songs, event.videos),
+          event.single,
+        ),
         artists: event.artists,
         albums: event.albums,
         playlists: event.playlists ?? [],
