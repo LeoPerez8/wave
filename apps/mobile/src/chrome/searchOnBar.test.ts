@@ -38,7 +38,7 @@ const Probe = () => createElement("probe", { onBar: useSearchOnBar() });
 const read = (tabBar: boolean): boolean => {
   let shown: ReturnType<typeof create> | undefined;
   act(() => {
-    shown = create(createElement(ChromeProvider, { tabBar, children: createElement(Probe) }));
+    shown = create(createElement(ChromeProvider, { tabBar } as never, createElement(Probe)));
   });
   const { onBar } = shown!.root.findByType("probe" as never).props as { onBar: boolean };
   act(() => shown?.unmount());

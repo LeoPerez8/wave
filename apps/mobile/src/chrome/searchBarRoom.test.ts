@@ -48,7 +48,7 @@ const read = (
   let shown: ReturnType<typeof create> | undefined;
   act(() => {
     shown = create(
-      createElement(ChromeProvider, { tabBar: true, children: wrap(createElement(Probe)) }),
+      createElement(ChromeProvider, { tabBar: true } as never, wrap(createElement(Probe))),
     );
   });
   const seen = shown!.root.findByType("probe" as never).props as {
