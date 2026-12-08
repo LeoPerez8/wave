@@ -1,0 +1,187 @@
+/**
+ * A collaborative playlist's Collaboration screen (docs/spec.md, Collaborative playlists): each
+ * member with the minutes of the songs they added that are still in it, the pending invites, the
+ * invite search's rows, and the Library's invites.
+ */
+import type { CollaborationMember } from "./collaborationRequests.ts";
+import { collaborativeMemberRows, type CollaborativeMemberRow } from "./collaborativeMenu.ts";
+import { foldAccentsAndCase } from "./library.ts";
+import { catalogueOf, type AppLanguage } from "./localisation.ts";
+import { listDuration } from "./time.ts";
+
+/** What a playlist entry counts with: who added it and its length (null when unknown). */
+export interface ContributedEntry {
+  readonly addedBy?: string | null | undefined;
+  readonly durationMs: number | null;
+}
+
+/**
+ * The milliseconds each account added among [entries] (the songs still in the playlist): an entry
+ * of unknown length, or with no adder, adds nothing.
+ */
+export const memberContributions = (
+  entries: readonly ContributedEntry[],
+): ReadonlyMap<string, number> => {
+  const totals = new Map<string, number>();
+  for (const { addedBy, durationMs } of entries) {
+    if (addedBy == null || durationMs === null || !(durationMs > 0)) continue;
+    totals.set(addedBy, (totals.get(addedBy) ?? 0) + durationMs);
+  }
+  return totals;
+};
+
+/** A member's minutes: "0 min" for none, else the length as a list's ("42 min", "1 h 12 min"). */
+export const contributionLength = (ms: number, language: AppLanguage = "en"): string => {
+  const text = catalogueOf(language).library;
+  return listDuration(ms, text) ?? text.minutes(0);
+};
+
+/** One member's row: the Members row and their minutes. */
+export interface CollaborationMemberRow extends CollaborativeMemberRow {
+  readonly minutes: string;
+  /** For screen readers: the name and the minutes. */
+  readonly label: string;
+}
+
+/** The members in the service's order (the owner first), each with their minutes. */
+export const collaborationMemberRows = (
+  members: readonly CollaborationMember[],
+  contributions: ReadonlyMap<string, number>,
+  { owned }: { readonly owned: boolean },
+  language: AppLanguage = "en",
+): CollaborationMemberRow[] => {
+  const t = catalogueOf(language).collaboration;
+  return collaborativeMemberRows(members, { owned }, language).map((row) => {
+    const minutes = contributionLength(contributions.get(row.accountId) ?? 0, language);
+    return { ...row, minutes, label: t.minutesLabel(row.name, minutes) };
+  });
+};
+
+/** A Wave account as the invite search finds it. */
+export interface InviteAccount {
+  readonly accountId: string;
+  readonly name: string | null;
+  readonly photoUrl: string | null;
+}
+
+/** An invite a playlist sent that hasn't been answered yet. */
+export interface PendingInvite extends InviteAccount {
+  /** The member who sent it. */
+  readonly invitedBy: string;
+}
+
+const initialOf = (name: string | null): string => {
+  const first = name?.trim()[Symbol.iterator]().next().value;
+  return first === undefined ? "?" : first.toLocaleUpperCase();
+};
+
+/** One pending invite's row. */
+export interface PendingInviteRow {
+  readonly accountId: string;
+  readonly initial: string;
+  readonly photoUrl: string | null;
+  readonly name: string;
+  /** "Invited by Leo". */
+  readonly line: string;
+  /** Who sent it and the owner can cancel it. */
+  readonly cancellable: boolean;
+}
+
+/** The pending invites, the one who sent each named from [members]. */
+export const pendingInviteRows = (
+  invites: readonly PendingInvite[],
+  members: readonly CollaborationMember[],
+  language: AppLanguage = "en",
+): PendingInviteRow[] => {
+  const { collaboration: t, collaborativeMenu } = catalogueOf(language);
+  const self = members.find((member) => member.self);
+  const owner = self?.owner === true;
+  return invites.map((invite) => {
+    const sender = members.find((member) => member.accountId === invite.invitedBy);
+    const senderName = sender?.name?.trim() || collaborativeMenu.noName;
+    const name = invite.name?.trim() || collaborativeMenu.noName;
+    return {
+      accountId: invite.accountId,
+      initial: initialOf(invite.name),
+      photoUrl: invite.photoUrl,
+      name,
+      line: sender?.self === true ? t.invitedByYou : t.invitedBy(senderName),
+      cancellable: owner || (self !== undefined && invite.invitedBy === self.accountId),
+    };
+  });
+};
+
+/** What the invite search offers each account. */
+export type InviteState = "invite" | "invited" | "member";
+
+export interface InviteSearchRow {
+  readonly accountId: string;
+  readonly initial: string;
+  readonly photoUrl: string | null;
+  readonly name: string;
+  readonly state: InviteState;
+}
+
+/**
+ * The accounts whose name holds every word of [query] (accents and case aside), in [accounts]'
+ * order, each with what can be done: Invite, or already Invited or a Member. The one searching
+ * isn't listed, and an empty query finds no one.
+ */
+export const inviteSearchRows = (
+  query: string,
+  accounts: readonly InviteAccount[],
+  {
+    members,
+    invites,
+  }: {
+    readonly members: readonly CollaborationMember[];
+    readonly invites: readonly PendingInvite[];
+  },
+): InviteSearchRow[] => {
+  const words = foldAccentsAndCase(query).split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [];
+  const self = members.find((member) => member.self)?.accountId;
+  const memberIds = new Set(members.map((member) => member.accountId));
+  const invitedIds = new Set(invites.map((invite) => invite.accountId));
+  return accounts.flatMap((account) => {
+    if (account.accountId === self || account.name === null) return [];
+    const name = account.name.trim();
+    const folded = foldAccentsAndCase(name);
+    if (!words.every((word) => folded.includes(word))) return [];
+    const state: InviteState = memberIds.has(account.accountId)
+      ? "member"
+      : invitedIds.has(account.accountId)
+        ? "invited"
+        : "invite";
+    return [
+      {
+        accountId: account.accountId,
+        initial: initialOf(name),
+        photoUrl: account.photoUrl,
+        name,
+        state,
+      },
+    ];
+  });
+};
+
+/** An invite this account received, as the Library lists it. */
+export interface ReceivedInvite {
+  readonly id: string;
+  readonly playlistName: string;
+  readonly songCount: number;
+  readonly from: InviteAccount;
+}
+
+/** Who sent [invite], by their first name ("Ana"); "No name" when the service keeps none. */
+export const inviteSender = (invite: ReceivedInvite, language: AppLanguage = "en"): string =>
+  invite.from.name?.trim().split(/\s+/)[0] || catalogueOf(language).collaborativeMenu.noName;
+
+/** A received invite's second line: "Ana invited you · 23 songs". */
+export const receivedInviteLine = (
+  invite: ReceivedInvite,
+  language: AppLanguage = "en",
+): string => {
+  const { collaboration: t, library } = catalogueOf(language);
+  return t.inviteLine(inviteSender(invite, language), library.songCount(invite.songCount));
+};

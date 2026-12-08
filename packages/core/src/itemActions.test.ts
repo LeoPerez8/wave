@@ -8,6 +8,7 @@ import {
   confirmsFirst,
   isDestructiveAction,
   ITEM_ACTION_LABELS,
+  playlistImageActions,
   commonKind,
   isCollectionKind,
   itemActions,
@@ -306,9 +307,8 @@ describe("itemActions", () => {
       selectable: true,
       onlineLookups: true,
     });
-    assert.deepEqual(names(menu).slice(-7), [
+    assert.deepEqual(names(menu).slice(-6), [
       "renamePlaylist",
-      "changeImage",
       "share",
       "makeCollaborative",
       "fixSongs",
@@ -537,26 +537,17 @@ describe("itemActions", () => {
     }
   });
 
-  test("a playlist's menu changes its image, and adjusts or removes it once it has one", () => {
+  test("a playlist's cover changes its image, and adjusts or removes it once it has one; the menu doesn't", () => {
     const menu = (hasImage?: boolean) =>
       names(itemActions({ kind: "playlist", items: [{ hasImage }], here: "/" }));
-    assert.deepEqual(menu().slice(-6), [
-      "addToPlaylist",
+    assert.deepEqual(menu(true).slice(-4), [
       "renamePlaylist",
-      "changeImage",
       "share",
       "makeCollaborative",
       "deletePlaylist",
     ]);
-    assert.deepEqual(menu(true).slice(-7), [
-      "renamePlaylist",
-      "changeImage",
-      "adjustImage",
-      "removeImage",
-      "share",
-      "makeCollaborative",
-      "deletePlaylist",
-    ]);
+    assert.deepEqual(playlistImageActions(false), ["changeImage"]);
+    assert.deepEqual(playlistImageActions(true), ["changeImage", "adjustImage", "removeImage"]);
     assert.equal(ITEM_ACTION_LABELS.changeImage, "Change Image");
     assert.equal(ITEM_ACTION_LABELS.adjustImage, "Adjust Image");
     assert.equal(ITEM_ACTION_LABELS.removeImage, "Remove Image");

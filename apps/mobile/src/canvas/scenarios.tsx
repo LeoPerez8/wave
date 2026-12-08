@@ -22,6 +22,7 @@ import { runPressedAt } from "@/motion/pressedRect";
 import { openSearch } from "@/search/queryRequest";
 import { router } from "expo-router";
 import { grid } from "@/catalog/grid";
+import { COLLABORATION_SCENARIOS } from "./collaborationScenarios";
 import { SCREEN_SCENARIOS } from "./screenScenarios";
 import { waitForControl } from "./waitFor";
 
@@ -59,6 +60,7 @@ export type CanvasScenario = UntargetedScenario | TargetedScenarios[CanvasTarget
 /** Every scenario uses the real route and the same openers as its controls. */
 export const CANVAS_SCENARIOS: readonly CanvasScenario[] = [
   ...SCREEN_SCENARIOS,
+  ...COLLABORATION_SCENARIOS,
   {
     name: "song-card-open",
     shows: "A plain song's menu over its measured row in Songs.",

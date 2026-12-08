@@ -56,6 +56,9 @@ import { DownloadProgressLine } from "@/ytmusic/DownloadGroupControls";
 import { useYtPlaylistDownloadButton } from "@/ytmusic/YtSongList";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 import { presentOverlay } from "@/overlay/overlay";
+import { openCollaboration } from "@/collaboration/routes";
+import { openPlaylistCoverCard } from "@/library/PlaylistCoverCard";
+import { Press } from "@/motion/Press";
 
 const NO_ENTRIES: readonly PlaylistEntryRow[] = [];
 
@@ -167,17 +170,29 @@ function PlaylistHead({
   );
   return (
     <View style={{ gap: CELL * 2, paddingBottom: CELL }}>
-      <View>
+      <Press
+        accessibilityRole="button"
+        accessibilityLabel={strings.itemActions.labels.changeImage}
+        haptic="selection"
+        depth={0.02}
+        opensMenu
+        onPress={() => openPlaylistCoverCard(playlist)}
+      >
         <Mosaic paths={playlist.artworkPaths} size={cover} radius={largeCoverRadius(cover)} />
         <ImportCoverRing playlistId={playlist.id} cover={cover} />
-      </View>
+      </Press>
       <View style={{ gap: CELL / 2 }}>
         <CompactTitleMark>
           <Text variant="title1" accessibilityRole="header">
             {playlist.name}
           </Text>
         </CompactTitleMark>
-        {collaboration !== undefined && <CollaborativeMembers collaboration={collaboration} />}
+        {collaboration !== undefined && (
+          <CollaborativeMembers
+            collaboration={collaboration}
+            onPress={() => openCollaboration(playlist.id)}
+          />
+        )}
         <Text variant="catalog" tone="secondary" tabular>
           {furniture}
         </Text>

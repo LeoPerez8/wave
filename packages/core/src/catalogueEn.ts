@@ -13,6 +13,7 @@ import { statsEn } from "./catalogue/statsEn.ts";
 import { recapEn } from "./catalogue/recapEn.ts";
 import { listeningHistoryEn } from "./catalogue/listeningHistoryEn.ts";
 import { collaborativePageEn } from "./catalogue/collaborativePageEn.ts";
+import { collaborationEn } from "./catalogue/collaborationEn.ts";
 import { shareEn } from "./catalogue/shareEn.ts";
 import { downloadNoticeEn } from "./catalogue/downloadNoticeEn.ts";
 import { nativeEn } from "./catalogue/nativeEn.ts";
@@ -211,6 +212,7 @@ export const en = {
     body: "Open this link on your phone with an up-to-date Wave.",
   },
   collaborativePage: collaborativePageEn,
+  collaboration: collaborationEn,
   /** Opening an invite link in Wave: the join screen and why it can't join. */
   inviteJoin: inviteJoinEn,
   settings: settingsEn,

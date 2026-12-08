@@ -179,6 +179,7 @@ export type ItemAction =
   | "deletePlaylist"
   | "deletePlaylists"
   | "makeCollaborative"
+  | "collaboration"
   | "invite"
   | "members"
   | "endCollaboration"
@@ -372,15 +373,13 @@ const offersMagicQueue = (
 };
 
 /**
- * A collaborative playlist's own entries, after Share: the owner invites, sees the members and
- * ends it; another member only sees the members (and leaves, where Delete Playlist would be).
+ * The playlist's image entries, which tapping its cover offers (not the menu): Change Image, and
+ * Adjust Image and Remove Image once it has an image of its own.
  */
-const collaborationEntries = (
-  collaboration: "owner" | "member",
-): { readonly action: "invite" | "members" | "endCollaboration" }[] =>
-  collaboration === "owner"
-    ? [{ action: "invite" }, { action: "members" }, { action: "endCollaboration" }]
-    : [{ action: "members" }];
+export const playlistImageActions = (
+  hasImage: boolean,
+): ("changeImage" | "adjustImage" | "removeImage")[] =>
+  hasImage ? ["changeImage", "adjustImage", "removeImage"] : ["changeImage"];
 
 /** The entries to offer on [subject]'s items, in order. */
 export const itemActions = <A extends LibraryArtistRef = LibraryArtistRef>(
@@ -462,16 +461,12 @@ export const itemActions = <A extends LibraryArtistRef = LibraryArtistRef>(
   }
   if (kind === "playlist" && items.length === 1) {
     entries.push({ action: "renamePlaylist" });
-    // Its own image is set from its menu (the selection bar leaves it out); the mosaic shows without one.
+    // Its image is set by tapping its cover (`playlistImageActions`); Share, then the
+    // collaboration: one entry that opens the Collaboration screen, or Make Collaborative.
     if (surface === "menu") {
-      entries.push({ action: "changeImage" });
-      // Adjust Image reframes it from the original photo, at the last framing.
-      if (only?.hasImage === true)
-        entries.push({ action: "adjustImage" }, { action: "removeImage" });
       // Shared as a playlist on another service, from its menu alone (#483): Spotify always can.
       entries.push({ action: "share" });
-      if (collaboration !== undefined) entries.push(...collaborationEntries(collaboration));
-      else entries.push({ action: "makeCollaborative" });
+      entries.push({ action: collaboration !== undefined ? "collaboration" : "makeCollaborative" });
     }
   }
   // Looks up online what the songs lack and writes it into their files; it
