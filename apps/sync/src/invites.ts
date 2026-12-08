@@ -10,7 +10,7 @@
  * (`collaborations.ts`).
  */
 
-import type { Client, InStatement } from "@libsql/client";
+import type { Client, InStatement } from "./turso.ts";
 import type { InviteAccount, PlaylistInvite, SentInvite } from "@wave/core";
 import {
   type Collaboration,

@@ -6,7 +6,7 @@
  * never misses a change pushed while it runs.
  */
 
-import type { Client, InStatement, InValue, Row, Transaction } from "@libsql/client";
+import type { Client, InStatement, InValue, Row, Transaction } from "./turso.ts";
 import {
   collaborativeRow,
   memberPlaylistFields,
@@ -33,6 +33,7 @@ import {
   rowFields,
   withFields,
   wireRow,
+  wireRowSql,
 } from "./tables.ts";
 
 /** A checked push: the rows for each table it names. */
@@ -139,7 +140,45 @@ const withKeptRestores = (
   });
 };
 
-/** The statement that stores accepted [row] of [table] as change number [changeNo]. */
+/** How [upsert] writes a table's row: its columns, and its statement by the fields a row omits. */
+interface UpsertShape {
+  /** The row's own fields as columns, in the table's order. */
+  readonly fields: readonly string[];
+  /** Where the writer's column is among the statement's values, when the table has one. */
+  readonly writerAt: number;
+  readonly sqlByOmitted: Map<string, string>;
+}
+
+/** Each table's [UpsertShape], worked out at its first upsert: a push writes many rows alike. */
+const UPSERT_SHAPES = new Map<SyncTable, UpsertShape>();
+
+/** The columns before a row's own fields, in a statement's order. */
+const leadingColumns = (table: SyncTable): string[] =>
+  table.kind === "rows"
+    ? ["account_id", "id", "change_no", "changed_at", "phone_id", "deleted"]
+    : ["account_id", "id", "change_no"];
+
+const upsertSql = (table: SyncTable, fields: readonly string[], omitted: readonly string[]) => {
+  const columns = [...leadingColumns(table), ...fields];
+  // A field a Wave from before it left out keeps what's stored (`keptWhenOmitted`).
+  const kept = new Set(omitted.map(column));
+  // The account that first stored the row: the writer's for a new one, kept for a stored one.
+  if (table.writtenBy !== undefined) kept.add(column(table.writtenBy));
+  const updates = columns
+    .filter((name) => name !== "account_id" && name !== "id")
+    .map((name) =>
+      kept.has(name) ? `${name} = ${table.sqlName}.${name}` : `${name} = excluded.${name}`,
+    );
+  return `INSERT INTO ${table.sqlName} (${columns.join(", ")})
+          VALUES (${columns.map(() => "?").join(", ")})
+          ON CONFLICT (account_id, id) DO UPDATE SET ${updates.join(", ")}`;
+};
+
+/**
+ * The statement that stores accepted [row] of [table] as change number [changeNo]. Rows that
+ * omit the same fields share one statement text, which the database is sent once
+ * (`tursoDatabase`).
+ */
 const upsert = (
   table: SyncTable,
   accountId: string,
@@ -147,34 +186,32 @@ const upsert = (
   changeNo: number,
   writerId: string,
 ): InStatement => {
-  const fields = Object.keys(table.fields).map(column);
-  const columns = ["account_id", "id", "change_no"];
+  let shape = UPSERT_SHAPES.get(table);
+  if (shape === undefined) {
+    const fields = Object.keys(table.fields).map(column);
+    shape = {
+      fields,
+      writerAt:
+        table.writtenBy === undefined
+          ? -1
+          : leadingColumns(table).length + fields.indexOf(column(table.writtenBy)),
+      sqlByOmitted: new Map(),
+    };
+    UPSERT_SHAPES.set(table, shape);
+  }
   const args: InValue[] = [accountId, row.id, changeNo];
-  if (table.kind === "rows") {
-    columns.push("changed_at", "phone_id", "deleted");
-    args.push(row.changedAt, row.phoneId, row.deleted ? 1 : 0);
+  if (table.kind === "rows") args.push(row.changedAt, row.phoneId, row.deleted ? 1 : 0);
+  if (row.values === null) for (const _ of shape.fields) args.push(null);
+  else for (const value of row.values) args.push(value);
+  if (shape.writerAt !== -1) args[shape.writerAt] = writerId;
+  const omitted = row.omitted ?? [];
+  const key = omitted.join(",");
+  let sql = shape.sqlByOmitted.get(key);
+  if (sql === undefined) {
+    sql = upsertSql(table, shape.fields, omitted);
+    shape.sqlByOmitted.set(key, sql);
   }
-  columns.push(...fields);
-  args.push(...(row.values ?? fields.map(() => null)));
-  // A field a Wave from before it left out keeps what's stored (`keptWhenOmitted`).
-  const kept = new Set((row.omitted ?? []).map(column));
-  // The account that first stored the row: the writer's for a new one, kept for a stored one.
-  if (table.writtenBy !== undefined) {
-    const writer = column(table.writtenBy);
-    args[columns.indexOf(writer)] = writerId;
-    kept.add(writer);
-  }
-  const updates = columns
-    .filter((name) => name !== "account_id" && name !== "id")
-    .map((name) =>
-      kept.has(name) ? `${name} = ${table.sqlName}.${name}` : `${name} = excluded.${name}`,
-    );
-  return {
-    sql: `INSERT INTO ${table.sqlName} (${columns.join(", ")})
-          VALUES (${columns.map(() => "?").join(", ")})
-          ON CONFLICT (account_id, id) DO UPDATE SET ${updates.join(", ")}`,
-    args,
-  };
+  return { sql, args };
 };
 
 /**
@@ -667,8 +704,8 @@ export const pushPlaylistRows = (
  * account is in now and which ended for it, whatever the cursor.
  */
 export interface PulledPage extends Membership {
-  /** The rows changed after the cursor asked for, by table name. */
-  readonly rows: Readonly<Record<string, readonly Readonly<Record<string, unknown>>[]>>;
+  /** The rows changed after the cursor asked for, by table name: each one its wire JSON. */
+  readonly rows: Readonly<Record<string, readonly string[]>>;
   /** The change number of the page's last row: the next pull's cursor. */
   readonly cursor: number;
   /** Whether more rows changed after it. */
@@ -678,8 +715,9 @@ export interface PulledPage extends Membership {
 /**
  * Up to [pageSize] of [accountId]'s rows changed after change number [since], oldest change first.
  * It first reads the change numbers of the page (and one more, to tell whether more follow), from
- * each table's change index, then only the rows of the page, from the tables that hold them: a
- * Worker's CPU goes on the rows it decodes, so it decodes no row the page leaves out.
+ * each table's change index, then only the rows of the page, from the tables that hold them. The
+ * database gives each row as its wire JSON (`wireRowSql`): a Worker's CPU goes on what it decodes,
+ * so it decodes no row the page leaves out and no field of the ones it holds.
  */
 export const pullRows = async (
   db: Client,
@@ -701,24 +739,21 @@ export const pullRows = async (
     const page = numbers.rows.slice(0, pageSize);
     const last = page.at(-1);
     const cursor = last === undefined ? since : Number(last.change_no);
-    const holding = SYNC_TABLES.filter((_, i) => page.some((row) => Number(row.t) === i));
+    const held = new Set(page.map((row) => Number(row.t)));
+    const holding = SYNC_TABLES.filter((_, i) => held.has(i));
     const results = await tx.batch([
       ...holding.map((table) => ({
-        sql: `SELECT * FROM ${table.sqlName}
+        sql: `SELECT ${wireRowSql(table)} AS wire FROM ${table.sqlName}
               WHERE account_id = ? AND change_no > ? AND change_no <= ? ORDER BY change_no`,
         args: [accountId, since, cursor],
       })),
       ...membershipStatements(accountId),
     ]);
-    const rows = Object.fromEntries(
-      SYNC_TABLES.map((table) => {
-        const i = holding.indexOf(table);
-        return [
-          table.name,
-          i === -1 ? [] : (results[i]?.rows ?? []).map((row) => wireRow(table, row)),
-        ];
-      }),
-    );
+    const rows: Record<string, string[]> = {};
+    for (const table of SYNC_TABLES) rows[table.name] = [];
+    holding.forEach((table, i) => {
+      rows[table.name] = (results[i]?.rows ?? []).map((row) => String(row.wire));
+    });
     return {
       rows,
       cursor,

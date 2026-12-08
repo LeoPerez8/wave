@@ -12,7 +12,7 @@
  * key, and moves to the current key the next time it's read.
  */
 
-import type { Client } from "@libsql/client";
+import type { Client } from "./turso.ts";
 
 export interface SoulseekAccount {
   readonly username: string;

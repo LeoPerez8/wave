@@ -5,7 +5,7 @@
  * Core's `parseOrbitSummary`, keeps it as that gives it back, and serves it as kept.
  */
 
-import type { Client } from "@libsql/client";
+import type { Client } from "./turso.ts";
 import { type OrbitSummary, recentWindowStart } from "@wave/core";
 
 /** Keeps [summary] as [accountId]'s, replacing the one it had. */

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { fakeTurso, freshDatabase } from "./testing.ts";
-import { StatementFailed, tursoStatements } from "./turso.ts";
+import { type Harness, favorite, harness, pull, push } from "./testing.ts";
+import { DatabaseError, StatementFailed, tursoDatabase, tursoStatements } from "./turso.ts";
 
 describe("the maintenance's Turso statements", () => {
   test("run one statement per pipeline request at the database's HTTPS address, with its token", async () => {
@@ -84,5 +85,222 @@ describe("the maintenance's Turso statements", () => {
         StatementFailed,
       );
     }
+  });
+});
+
+/** A `tursoDatabase` over a fresh database file, with the stand-in for Turso it reaches. */
+const database = async () => {
+  const file = await freshDatabase();
+  const turso = fakeTurso(file);
+  const db = tursoDatabase({
+    url: "libsql://wave-sync.turso.io",
+    authToken: "turso-token",
+    fetch: turso.fetch,
+  });
+  return { file, turso, db };
+};
+
+const warning = (name: string, warnedAt: number) => ({
+  sql: "INSERT INTO usage_warnings (name, period, warned_at) VALUES (?, '2026-12-08', ?)",
+  args: [name, warnedAt],
+});
+
+const warnings = async (file: Awaited<ReturnType<typeof freshDatabase>>): Promise<unknown[]> =>
+  (await file.execute("SELECT name FROM usage_warnings ORDER BY name")).rows.map(
+    (row) => row["name"],
+  );
+
+describe("the requests' Turso database", () => {
+  test("a statement is one pipeline request, and its rows come by column name", async () => {
+    const { turso, db } = await database();
+
+    const result = await db.execute({
+      sql: "SELECT ? AS text, ? AS whole, ? AS fraction, ? AS empty, ? AS yes, ? AS big",
+      args: ['a "quoted" text', 1_765_222_800_123, 0.5, null, true, 7n],
+    });
+
+    assert.deepEqual(result.rows, [
+      {
+        text: 'a "quoted" text',
+        whole: 1_765_222_800_123,
+        fraction: 0.5,
+        empty: null,
+        yes: 1,
+        big: 7,
+      },
+    ]);
+    assert.equal(turso.calls.length, 1);
+    assert.equal(turso.calls[0]?.url, "https://wave-sync.turso.io/v2/pipeline");
+    assert.equal(turso.calls[0]?.authorization, "Bearer turso-token");
+    assert.equal(turso.openStreams(), 0);
+  });
+
+  test("a statement says how many rows it changed", async () => {
+    const { db } = await database();
+    await db.batch([warning("a", 1), warning("b", 2), warning("c", 3)]);
+
+    const result = await db.execute({
+      sql: "DELETE FROM usage_warnings WHERE warned_at >= ?",
+      args: [2],
+    });
+
+    assert.equal(result.rowsAffected, 2);
+  });
+
+  test("a refused statement fails with SQLite's code", async () => {
+    const { db } = await database();
+    await db.execute(warning("a", 1));
+
+    await assert.rejects(
+      db.execute(warning("a", 2)),
+      (error: unknown) => error instanceof DatabaseError && /CONSTRAINT/.test(error.code),
+    );
+  });
+
+  test("a batch is one request and stores all of its statements or none", async () => {
+    const { file, turso, db } = await database();
+
+    const results = await db.batch([warning("a", 1), warning("b", 2)], "write");
+
+    assert.deepEqual(
+      results.map((result) => result.rowsAffected),
+      [1, 1],
+    );
+    assert.equal(turso.calls.length, 1);
+    await assert.rejects(
+      db.batch([warning("c", 3), warning("a", 4), warning("d", 5)]),
+      DatabaseError,
+    );
+    assert.deepEqual(await warnings(file), ["a", "b"]);
+    assert.equal(turso.openStreams(), 0);
+  });
+
+  test("a batch sends a statement text that repeats once", async () => {
+    const { file, turso, db } = await database();
+
+    await db.batch([warning("a", 1), warning("b", 2), warning("c", 3)]);
+
+    assert.deepEqual(await warnings(file), ["a", "b", "c"]);
+    const sent = JSON.stringify(turso.calls[0]?.body);
+    assert.equal(sent.split("INSERT INTO usage_warnings").length - 1, 1);
+  });
+
+  test("a transaction opens with its first statements and its commit ends it", async () => {
+    const { file, turso, db } = await database();
+
+    const tx = await db.transaction("write");
+    assert.equal(turso.calls.length, 0);
+    await tx.execute(warning("a", 1));
+    const [, read] = await tx.batch([
+      warning("b", 2),
+      { sql: "SELECT count(*) AS n FROM usage_warnings", args: [] },
+    ]);
+    assert.equal(read?.rows[0]?.["n"], 2);
+    // Its own rows only, until it commits.
+    assert.deepEqual(await warnings(file), []);
+    await tx.commit();
+
+    assert.equal(tx.closed, true);
+    assert.deepEqual(await warnings(file), ["a", "b"]);
+    assert.equal(turso.calls.length, 3);
+    assert.equal(turso.openStreams(), 0);
+  });
+
+  test("a transaction closed without a commit stores nothing", async () => {
+    const { file, turso, db } = await database();
+    const tx = await db.transaction("write");
+    await tx.execute(warning("a", 1));
+
+    tx.close();
+    await new Promise((resolve) => setImmediate(resolve));
+
+    assert.equal(tx.closed, true);
+    assert.deepEqual(await warnings(file), []);
+    assert.equal(turso.openStreams(), 0);
+    await assert.rejects(tx.execute(warning("b", 2)), DatabaseError);
+  });
+
+  test("a rolled back transaction stores nothing, and one that ran nothing sends nothing", async () => {
+    const { file, turso, db } = await database();
+    const tx = await db.transaction("write");
+    await tx.execute(warning("a", 1));
+    await tx.rollback();
+    assert.deepEqual(await warnings(file), []);
+    const requests = turso.calls.length;
+
+    const idle = await db.transaction("read");
+    await idle.commit();
+    (await db.transaction("write")).close();
+
+    assert.equal(turso.calls.length, requests);
+    assert.equal(turso.openStreams(), 0);
+  });
+
+  test("a statement that fails leaves its transaction open, and the ones after it don't run", async () => {
+    const { file, db } = await database();
+    const tx = await db.transaction("write");
+    await tx.execute(warning("a", 1));
+
+    await assert.rejects(
+      tx.batch([warning("a", 2), warning("b", 3)]),
+      (error: unknown) => error instanceof DatabaseError && /CONSTRAINT/.test(error.code),
+    );
+    await tx.execute(warning("c", 4));
+    await tx.commit();
+
+    assert.deepEqual(await warnings(file), ["a", "c"]);
+  });
+
+  test("an HTTP error or an answer that isn't Hrana fails", async () => {
+    const answers: (() => Promise<Response>)[] = [
+      async () => new Response("unauthorized", { status: 401 }),
+      async () => Response.json({ baton: null, results: [] }),
+    ];
+    for (const answer of answers) {
+      const db = tursoDatabase({ url: "libsql://x.turso.io", fetch: answer as typeof fetch });
+      await assert.rejects(db.execute({ sql: "SELECT 1", args: [] }), DatabaseError);
+      await assert.rejects(db.batch([{ sql: "SELECT 1", args: [] }]), DatabaseError);
+      const tx = await db.transaction("read");
+      await assert.rejects(tx.execute({ sql: "SELECT 1", args: [] }), DatabaseError);
+      assert.equal(tx.closed, true);
+    }
+  });
+});
+
+describe("the service's requests to Turso", () => {
+  /** A signed-in service, and how many requests it sent Turso for what [work] does. */
+  const counted = async (
+    work: (service: Harness, session: string) => Promise<void>,
+  ): Promise<number> => {
+    const service = await harness();
+    const session = await service.signIn();
+    await push(service, session, { favorites: [favorite("song-0", 1)] });
+    const before = service.turso.calls.length;
+    await work(service, session);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(service.turso.openStreams(), 0);
+    return service.turso.calls.length - before;
+  };
+
+  test("a pull is the session check, two reads in one snapshot and the stream's close", async () => {
+    const requests = await counted(async (service, session) => {
+      const page = await pull(service, session);
+      assert.equal(page.favorites.length, 1);
+    });
+    assert.equal(requests, 4);
+  });
+
+  test("a push sends its rows' statement text once, however many rows", async () => {
+    const service = await harness();
+    const session = await service.signIn();
+    const before = service.turso.calls.length;
+
+    await push(service, session, {
+      favorites: Array.from({ length: 50 }, (_, i) => favorite(`song-${i}`, 1)),
+    });
+
+    const sent = JSON.stringify(service.turso.calls.slice(before).map((call) => call.body));
+    assert.equal(sent.split("INSERT INTO favorites").length - 1, 1);
+    assert.equal((await pull(service, session)).favorites.length, 50);
   });
 });

@@ -9,7 +9,7 @@
  * record, which its pulls carry until it joins the playlist again.
  */
 
-import type { Client, InStatement, ResultSet, Transaction } from "@libsql/client";
+import type { Client, InStatement, ResultSet, Transaction } from "./turso.ts";
 
 /** A member as the other members see it: the Google account's name and photo, never its email. */
 export interface CollaborationMember {

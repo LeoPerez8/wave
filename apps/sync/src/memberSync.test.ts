@@ -438,6 +438,38 @@ describe("a member's pull of a collaborative playlist", () => {
     assert.deepEqual((await pullPlaylist(service, cy, "list-1", next.cursor)).playlistEntries, []);
   });
 
+  test("gives the playlist's rows as the owner's own pull gives them", async () => {
+    const { service, ana, cy } = await shared();
+    await push(service, ana, {
+      playlists: [playlist("list-1", { changedAt: 5, name: 'Road "trip" 2' })],
+      playlistEntries: [
+        libraryEntry("library-1", "list-1", { changedAt: 5, orderKey: "a1" }),
+        // In the Graveyard: removed, with its song kept.
+        entry("removed-1", "list-1", { changedAt: 5, deleted: true, removedAt: 400 }),
+        entry("restored-1", "list-1", { changedAt: 5, restoredAt: 300 }),
+      ],
+    });
+    // A tombstone with nothing but its record.
+    await push(service, ana, {
+      playlistEntries: [{ id: "entry-1", changedAt: 9, phoneId: "phone-a", deleted: true }],
+    });
+    const byId = (rows: readonly PulledRow[]) =>
+      rows.toSorted((a, b) => String(a.id).localeCompare(String(b.id)));
+
+    const owner = await pullAll(service, ana);
+    const member = await pullPlaylist(service, cy, "list-1");
+
+    assert.deepEqual(
+      byId(member.playlistEntries),
+      byId(owner.playlistEntries.filter((row) => row.id !== "own-entry")),
+    );
+    assert.deepEqual(
+      member.playlists,
+      owner.playlists.filter((row) => row.id === "list-1"),
+    );
+    assert.equal(member.playlistEntries.length, 4);
+  });
+
   test("carries a removal of an entry and never the owner's other rows", async () => {
     const { service, ana, cy } = await shared();
     const first = await pullPlaylist(service, cy, "list-1");

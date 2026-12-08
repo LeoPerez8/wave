@@ -3,18 +3,18 @@
  * and vars (see README.md), never from the repo.
  */
 
-import { createClient } from "@libsql/client/web";
 import { googleKeys } from "./google.ts";
 import type { Upstream } from "./proxy.ts";
 import {
   type LogBucket,
   type ProviderAccess,
   type RateLimiter,
+  type SyncService,
   createSyncService,
   serviceMemory,
 } from "./service.ts";
 import { runMaintenance } from "./maintenance.ts";
-import { tursoStatements } from "./turso.ts";
+import { tursoDatabase, tursoStatements } from "./turso.ts";
 import type { UsageSecrets } from "./usage.ts";
 
 export interface Env extends UsageSecrets {
@@ -89,41 +89,58 @@ const provider = (
   return { token, limiter };
 };
 
+/**
+ * The service by the env it was built from, kept for the isolate's life: an isolate's secrets
+ * and bindings don't change, so only its first request builds the routes and the database.
+ */
+const services = new WeakMap<Env, SyncService>();
+
+/** The service for [env], or null (with a line in the log) when the Worker lacks what it needs. */
+const serviceFor = (env: Env): SyncService | null => {
+  const built = services.get(env);
+  if (built !== undefined) return built;
+  const { TURSO_DATABASE_URL: url, TURSO_AUTH_TOKEN: authToken, GOOGLE_CLIENT_ID } = env;
+  if (url === undefined || GOOGLE_CLIENT_ID === undefined) {
+    console.error("sync service: TURSO_DATABASE_URL or GOOGLE_CLIENT_ID isn't set");
+    return null;
+  }
+  const { ADDRESS_LIMITER: addressLimiter, FAILED_LOOKUP_LIMITER: failedLookupLimiter } = env;
+  if (addressLimiter === undefined || failedLookupLimiter === undefined) {
+    console.error("sync service: the ratelimits bindings in wrangler.toml are missing");
+    return null;
+  }
+  const geniusAccess = provider(env.GENIUS_ACCESS_TOKEN, env.GENIUS_LIMITER);
+  const ticketmasterAccess = provider(env.TICKETMASTER_API_KEY, env.TICKETMASTER_LIMITER);
+  const service = createSyncService({
+    db: tursoDatabase({ url, authToken }),
+    addressLimiter,
+    failedLookupLimiter,
+    googleClientId: GOOGLE_CLIENT_ID,
+    ...(env.UPDATE_PASS_SIGNING_KEY === undefined
+      ? {}
+      : { updatePassSigningKey: env.UPDATE_PASS_SIGNING_KEY }),
+    ...(env.GOOGLE_DESKTOP_CLIENT_ID === undefined
+      ? {}
+      : { googleDesktopClientId: env.GOOGLE_DESKTOP_CLIENT_ID }),
+    googleKeys: keys,
+    memory,
+    upstream,
+    ...(geniusAccess === undefined ? {} : { genius: geniusAccess }),
+    ...(ticketmasterAccess === undefined ? {} : { ticketmaster: ticketmasterAccess }),
+    ...(env.ALLOWED_EMAILS === undefined ? {} : { allowedEmails: env.ALLOWED_EMAILS }),
+    ...(env.LOGS === undefined ? {} : { logBucket: env.LOGS }),
+    soulseekKeys: soulseekKeys(env),
+  });
+  services.set(env, service);
+  return service;
+};
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    const { TURSO_DATABASE_URL: url, TURSO_AUTH_TOKEN: authToken, GOOGLE_CLIENT_ID } = env;
-    if (url === undefined || GOOGLE_CLIENT_ID === undefined) {
-      console.error("sync service: TURSO_DATABASE_URL or GOOGLE_CLIENT_ID isn't set");
-      return Response.json({ error: "internal" }, { status: 500 });
-    }
-    const { ADDRESS_LIMITER: addressLimiter, FAILED_LOOKUP_LIMITER: failedLookupLimiter } = env;
-    if (addressLimiter === undefined || failedLookupLimiter === undefined) {
-      console.error("sync service: the ratelimits bindings in wrangler.toml are missing");
-      return Response.json({ error: "internal" }, { status: 500 });
-    }
-    const geniusAccess = provider(env.GENIUS_ACCESS_TOKEN, env.GENIUS_LIMITER);
-    const ticketmasterAccess = provider(env.TICKETMASTER_API_KEY, env.TICKETMASTER_LIMITER);
-    const service = createSyncService({
-      db: createClient({ url, ...(authToken === undefined ? {} : { authToken }) }),
-      addressLimiter,
-      failedLookupLimiter,
-      googleClientId: GOOGLE_CLIENT_ID,
-      ...(env.UPDATE_PASS_SIGNING_KEY === undefined
-        ? {}
-        : { updatePassSigningKey: env.UPDATE_PASS_SIGNING_KEY }),
-      ...(env.GOOGLE_DESKTOP_CLIENT_ID === undefined
-        ? {}
-        : { googleDesktopClientId: env.GOOGLE_DESKTOP_CLIENT_ID }),
-      googleKeys: keys,
-      memory,
-      upstream,
-      ...(geniusAccess === undefined ? {} : { genius: geniusAccess }),
-      ...(ticketmasterAccess === undefined ? {} : { ticketmaster: ticketmasterAccess }),
-      ...(env.ALLOWED_EMAILS === undefined ? {} : { allowedEmails: env.ALLOWED_EMAILS }),
-      ...(env.LOGS === undefined ? {} : { logBucket: env.LOGS }),
-      soulseekKeys: soulseekKeys(env),
-    });
-    return service(request);
+    const service = serviceFor(env);
+    return service === null
+      ? Response.json({ error: "internal" }, { status: 500 })
+      : service(request);
   },
 
   /** The hourly maintenance (`[triggers]` in `wrangler.toml`, src/maintenance.ts). */
@@ -133,7 +150,6 @@ export default {
       console.error("maintenance: TURSO_DATABASE_URL isn't set");
       return;
     }
-    // Raw Hrana requests, not the libSQL client: its first query would cost most of the cron's CPU.
     const db = tursoStatements({ url, authToken });
     context.waitUntil(runMaintenance({ db, secrets: env }));
   },

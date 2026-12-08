@@ -28,6 +28,8 @@
     // docs/agents/emulator-checks.md).
     "apps/mobile/bench/replayReads.ts",
     "apps/mobile/bench/scanEnd.ts",
+    // #1984's CPU bench runs by path (apps/sync/README.md, CPU per request).
+    "apps/sync/scripts/cpu-bench.ts",
     "scripts/perf/seed.ts",
     // These manual measurements and trace builds are run directly by path, not package scripts.
     "apps/mobile/bench/keptMixInputs.ts",

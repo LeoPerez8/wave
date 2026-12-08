@@ -1,13 +1,13 @@
 /**
  * The sync service's routes (docs/spec.md, "Wave account and sync"). The
  * Worker (`worker.ts`) builds it from its env; the tests build it over a
- * local libSQL database and a fake Google. The request and response shapes
+ * local libSQL database, reached as the Worker reaches Turso, and a fake Google. The request and response shapes
  * are in `apps/sync/README.md`.
  *
  * No route logs a request, a session token or an ID token.
  */
 
-import type { Client } from "@libsql/client";
+import type { Client } from "./turso.ts";
 import {
   accountName,
   accountPhotoUrl,
@@ -634,12 +634,16 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
     const since = url.searchParams.get("since") ?? "0";
     if (!/^\d{1,15}$/.test(since)) throw failure(400, "bad_request");
     const page = await pullRows(db, session.accountId, Number(since), pullPageSize);
-    return json({
-      ...page.rows,
+    // The rows are JSON already (`pullRows`): the answer is them joined, with what follows.
+    const tables = Object.entries(page.rows).map(([name, rows]) => `"${name}":[${rows.join(",")}]`);
+    const rest = JSON.stringify({
       cursor: String(page.cursor),
       more: page.more,
       collaborations: page.collaborations,
       endedCollaborations: page.endedCollaborations,
+    });
+    return new Response(`{${tables.join(",")},${rest.slice(1)}`, {
+      headers: { "content-type": "application/json" },
     });
   });
 
