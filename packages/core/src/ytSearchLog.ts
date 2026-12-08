@@ -1,7 +1,7 @@
 /**
  * The app log's line for one YT Music search that Search asked (#1914): which search, the query,
- * the country it went out with, whether it went signed in, how many results came back and the
- * first few in YouTube's order. Two phones can get different answers for the same query (the
+ * the country it went out with, whether it went signed in, how many results came back and every
+ * one of them in YouTube's order (#1986: the first ten hid what a diagnosis needed). Two phones can get different answers for the same query (the
  * account's session and the phone's country travel with it); this line is what tells them apart.
  * It never names the account.
  */
@@ -9,9 +9,6 @@
 import type { YtArtistAlbum, YtArtistCandidate } from "./ytArtist.ts";
 import type { YtSong } from "./ytMusic.ts";
 import type { YtCommunityPlaylist } from "./ytSearch.ts";
-
-/** How many results a line lists; the count says how many came back. */
-export const YT_SEARCH_LOG_SHOWN = 10;
 
 /** Which of YT Music's searches answered. */
 export type YtSearchLogKind = "songs" | "videos" | "artists" | "albums" | "communityPlaylists";
@@ -101,7 +98,7 @@ export const ytSearchLogLine = (
   context: YtSearchLogContext,
   items: readonly YtSearchLogItem[],
 ): string => {
-  const shown = items.slice(0, YT_SEARCH_LOG_SHOWN).map((item, index) => itemNote(item, index + 1));
+  const shown = items.map((item, index) => itemNote(item, index + 1));
   // not UI text: the app log's count
   const count = items.length === 1 ? "1 result" : `${items.length} results`;
   // not UI text: the app log's line

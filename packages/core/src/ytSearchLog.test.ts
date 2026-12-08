@@ -30,14 +30,14 @@ test("a Songs search's line has the query, the country, the session, the count a
   );
 });
 
-test("a line lists the first ten results and counts them all", () => {
-  const items = Array.from({ length: 14 }, (_, index) =>
+test("a line lists every result and counts them", () => {
+  const items = Array.from({ length: 29 }, (_, index) =>
     ytSongLogItem(song(`id${index}`, `Song ${index}`, "Someone")),
   );
   const line = ytSearchLogLine("songs", { query: "song", region: "US", signedIn: false }, items);
-  assert.match(line, /signed out\): 14 results; /u);
+  assert.match(line, /signed out\): 29 results; /u);
   assert.match(line, /10\. id9 /u);
-  assert.doesNotMatch(line, /id10/u);
+  assert.match(line, /29\. id28 "Song 28" by Someone$/u);
 });
 
 test("a video says whether it is a music video or an upload", () => {
