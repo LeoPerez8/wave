@@ -177,7 +177,10 @@ const [{ UpNextList }, { useSelectedTarget }] = await loadWithStubs<
   "@/catalog/CatalogLine": stubModule(`
       import { createElement } from ${react};
       export const CatalogLine = (props) => createElement("catalogLine", props);
-      ${nothing("SectionHead")} export const SECTION_HEAD = 68;
+      // As the real one draws it: a header catalog line (pinned in catalog/sectionHead.test.ts).
+      export const SectionHead = ({ label }) =>
+        createElement("catalogLine", { header: true, children: label });
+      export const SECTION_HEAD = 64;
     `),
   "@/catalog/Hairline": stubModule(nothing("Hairline")),
   "@/catalog/Skeletons": stubModule(nothing("TrackSkeletons")),
