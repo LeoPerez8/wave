@@ -473,7 +473,9 @@ export const layer = Layer.effect(
      * all-time counted plays for Smart Shuffle (plays that can't be read
      * count as none), their artists, genres and albums for Even Shuffle (the
      * Library's songs from the Library, streamed ones, and Library songs that
-     * can't be read, from what the queue knows of them: `evenShuffleSongs`).
+     * can't be read, from what the queue knows of them: `evenShuffleSongs`),
+     * with who added each collaborative playlist item (none when that can't
+     * be read, so the songs shuffle as in any playlist).
      */
     const shuffleFor = (state: QueueState, command: QueueCommand) =>
       Effect.gen(function* () {
@@ -490,7 +492,13 @@ export const layer = Layer.effect(
           .shuffleSongs(trackIds)
           .pipe(Effect.orElseSucceed((): ReadonlyMap<string, ShuffleSong> => new Map()));
         const songs = evenShuffleSongs(trackIds, library, queueTracks.get());
-        return { kind: "even", songs } satisfies Shuffle;
+        const adders =
+          reads.itemIds.length === 0
+            ? new Map<number, string>()
+            : yield* store
+                .shuffleAdders(reads.itemIds)
+                .pipe(Effect.orElseSucceed((): ReadonlyMap<number, string> => new Map()));
+        return { kind: "even", songs, adders } satisfies Shuffle;
       });
 
     /**

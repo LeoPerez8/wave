@@ -283,3 +283,135 @@ describe("Even Shuffle", () => {
     }
   });
 });
+
+describe("Even Shuffle in a collaborative playlist", () => {
+  const playlist = { kind: "playlist", id: "7" } as const;
+
+  /** [trackIds] as a playlist's items, item i + 1 playing song i. */
+  const items = (trackIds: readonly string[]) =>
+    trackIds.map((trackId, i) => ({ trackId, itemId: i + 1 }));
+
+  /** Even Shuffle of [trackIds] whose items were added by [members] (one per song, null unknown). */
+  const evenBy = (trackIds: readonly string[], members: readonly (string | null)[]): Shuffle => ({
+    kind: "even",
+    songs: new Map(songsOf(trackIds)),
+    adders: new Map(
+      members.flatMap((member, i): [number, string][] =>
+        member === null ? [] : [[i + 1, member]],
+      ),
+    ),
+  });
+
+  /** A Shuffle button's play of the playlist's [trackIds]. */
+  const shufflePlay = (trackIds: readonly string[]): QueueCommand => ({
+    type: "play",
+    trackIds,
+    context: playlist,
+    contextItems: items(trackIds),
+    shuffle: true,
+  });
+
+  /** Who added each song of [order], by the item it plays. */
+  const membersOf = (
+    entries: readonly { itemId?: number | undefined }[],
+    members: readonly (string | null)[],
+  ): (string | null)[] => entries.map((entry) => members[entry.itemId! - 1] ?? null);
+
+  test("members take turns, and artists still don't repeat within them", () => {
+    // Ana added 6 songs, Bia 4, Caio 3, each by artists of their own and shared ones.
+    const tracks = [
+      ...many("a", 3),
+      ...many("b", 3),
+      ...many("c", 2),
+      ...many("d", 2),
+      ...many("e", 3),
+    ];
+    const members = [
+      ...Array<string>(6).fill("ana"),
+      ...Array<string>(4).fill("bia"),
+      ...Array<string>(3).fill("caio"),
+    ];
+    for (const seed of SEEDS) {
+      const { state } = run(EMPTY_QUEUE, shufflePlay(tracks), seed, evenBy(tracks, members));
+      const order = ids(state.entries);
+      assert.deepEqual(order.toSorted(), tracks.toSorted());
+      const who = membersOf(state.entries, members);
+      assert.equal(
+        repeats(who as string[], (m) => m),
+        0,
+        `seed ${seed}: ${who.join(" ")}`,
+      );
+    }
+  });
+
+  test("one member's leftover songs close the order when they added most of the playlist", () => {
+    const tracks = [...many("a", 10), ...many("b", 10), ...many("c", 5)];
+    const members = [...Array<string>(20).fill("ana"), ...Array<string>(5).fill("bia")];
+    for (const seed of SEEDS) {
+      const { state } = run(EMPTY_QUEUE, shufflePlay(tracks), seed, evenBy(tracks, members));
+      const who = membersOf(state.entries, members);
+      assert.deepEqual(
+        who.slice(0, 10),
+        Array.from({ length: 5 }, () => ["ana", "bia"]).flat(),
+        `seed ${seed}: ${who.join(" ")}`,
+      );
+      assert.deepEqual(who.slice(10), Array(15).fill("ana"));
+      // Ana's leftover songs still take turns by artist, as far as her artists' counts allow.
+      const tail = ids(state.entries).slice(10);
+      const as = tail.filter((id) => artistOf(id) === "a").length;
+      const forced = Math.max(0, Math.abs(2 * as - tail.length) - 1);
+      assert.equal(repeats(tail, artistOf), forced, `seed ${seed}: ${tail.join(" ")}`);
+    }
+  });
+
+  test("the first song shuffled after the playing one is another member's", () => {
+    const tracks = [...many("a", 4), ...many("b", 4)];
+    const members = ["ana", "ana", "bia", "bia", "ana", "bia", "ana", "bia"];
+    for (const seed of SEEDS) {
+      const playing = reduceQueue(EMPTY_QUEUE, {
+        type: "play",
+        trackIds: tracks,
+        startIndex: 0,
+        context: playlist,
+        contextItems: items(tracks),
+      }).state;
+      const { state } = run(
+        playing,
+        { type: "setShuffle", on: true },
+        seed,
+        evenBy(tracks, members),
+      );
+      const who = membersOf(state.entries, members);
+      assert.equal(
+        repeats(who as string[], (m) => m),
+        0,
+        `seed ${seed}: ${who.join(" ")}`,
+      );
+    }
+  });
+
+  test("songs whose adder is unknown take turns as one member", () => {
+    const tracks = [...many("a", 3), ...many("b", 3), ...many("c", 3)];
+    const members = ["ana", "ana", "ana", "bia", "bia", "bia", null, null, null];
+    for (const seed of SEEDS) {
+      const { state } = run(EMPTY_QUEUE, shufflePlay(tracks), seed, evenBy(tracks, members));
+      const who = membersOf(state.entries, members).map((m) => m ?? "?");
+      assert.equal(
+        repeats(who, (m) => m),
+        0,
+        `seed ${seed}: ${who.join(" ")}`,
+      );
+    }
+  });
+
+  test("a playlist with fewer than two known adders shuffles as before", () => {
+    const tracks = [...many("a", 4), ...many("b", 3), ...many("c", 2)];
+    const one = Array<string | null>(9).fill("ana");
+    one[8] = null;
+    for (const seed of SEEDS) {
+      const plain = run(EMPTY_QUEUE, shufflePlay(tracks), seed, even(tracks)).state;
+      const byOne = run(EMPTY_QUEUE, shufflePlay(tracks), seed, evenBy(tracks, one)).state;
+      assert.deepEqual(ids(byOne.entries), ids(plain.entries));
+    }
+  });
+});

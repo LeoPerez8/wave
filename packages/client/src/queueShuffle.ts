@@ -2,7 +2,8 @@
  * The kind of shuffle a queue command uses (docs/spec.md, story 25a): the one chosen, with what
  * it orders the songs by, read from the Library only when the command shuffles (Core's
  * `shuffleReads`). Smart Shuffle goes by the songs' all-time counted plays; Even Shuffle by
- * their artists, genres and albums, a streamed song's from what YT Music says of it.
+ * their artists, genres and albums, a streamed song's from what YT Music says of it, and in a
+ * collaborative playlist by who added each song.
  */
 import {
   REAL_SHUFFLE,
@@ -17,6 +18,7 @@ import {
 
 import type { LibraryDatabase } from "./db/database.ts";
 import { songCountedPlays } from "./db/playTotals.ts";
+import { shuffleAdders } from "./db/shuffleAdders.ts";
 import { shuffleSongs } from "./db/shuffleSongs.ts";
 
 export interface QueueShuffleDeps {
@@ -43,5 +45,5 @@ export const queueShuffle =
       if (song === undefined) continue;
       songs.set(trackId, { artist: song.artists[0] ?? null, genre: null, album: song.album });
     }
-    return { kind: "even", songs };
+    return { kind: "even", songs, adders: shuffleAdders(deps.db, reads.itemIds) };
   };

@@ -394,6 +394,33 @@ describe("shuffleReads", () => {
     assert.deepEqual(shuffleReads("even", playing, play as QueueCommand), {
       kind: "even",
       trackIds: ["7", "8"],
+      itemIds: [],
+    });
+  });
+
+  test("Even Shuffle reads the playlist items it orders, for who added them", () => {
+    const playlist = { kind: "playlist", id: "3" } as const;
+    const contextItems = [
+      { trackId: "1", itemId: 11 },
+      { trackId: "2", itemId: 12 },
+      { trackId: "3", itemId: 13 },
+    ];
+    const play = {
+      type: "play",
+      trackIds: ["1", "2", "3"],
+      context: playlist,
+      contextItems,
+    } as const;
+    assert.deepEqual(shuffleReads("even", EMPTY_QUEUE, { ...play, shuffle: true }), {
+      kind: "even",
+      trackIds: ["1", "2", "3"],
+      itemIds: [11, 12, 13],
+    });
+    const second = reduceQueue(EMPTY_QUEUE, { ...play, startIndex: 1 }).state;
+    assert.deepEqual(shuffleReads("even", second, on), {
+      kind: "even",
+      trackIds: ["2", "3"],
+      itemIds: [12, 13],
     });
   });
 

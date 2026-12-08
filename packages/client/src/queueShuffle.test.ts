@@ -72,6 +72,7 @@ describe("the shuffle a queue command uses", () => {
         [id, { artist: "Sleep Token", genre: "Metal", album: "Eden" }],
         ["yt:v-airbag", { artist: "Radiohead", genre: null, album: "OK Computer" }],
       ]),
+      adders: new Map(),
     });
   });
 
