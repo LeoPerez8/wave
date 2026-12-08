@@ -30,6 +30,8 @@ const recognizeSong = recognizeAvailable ? () => openRecognize() : undefined;
  * edge. The query and the filters are the Search screen's too
  * (`searchBarField`). Field and filters ride the keyboard frame by frame and
  * settle back on the bar's row when it closes (`useKeyboardRide`, #1946).
+ * While a list on Search selects, the row stands [lift] over the selection bar
+ * without the round pill, and rides the keyboard over it.
  */
 export function SearchBarRow({
   back,
@@ -37,24 +39,28 @@ export function SearchBarRow({
   corner,
   backStyle,
   fieldStyle,
+  lift = 0,
 }: {
-  back: ReactNode;
+  /** The round pill leading back; none while selecting. */
+  back?: ReactNode;
   backdropId: string;
   corner: number;
   /** The round pill's and the field pill's widths, as the bar changes shape (`useSearchShape`). */
   backStyle: StyleProp<AnimatedStyle<ViewStyle>>;
   fieldStyle: StyleProp<AnimatedStyle<ViewStyle>>;
+  /** How far over the bar's row it stands (`SEARCH_OVER_SELECTION` while selecting). */
+  lift?: number;
 }) {
   const insets = useSafeAreaInsets();
   const query = useSearchQuery();
   const filters = useSearchFilters();
-  const ride = useKeyboardRide(insets.bottom);
+  const ride = useKeyboardRide(insets.bottom + lift);
   useEffect(() => searchFieldEvents.unmount, []);
   return (
     <Animated.View
       pointerEvents="box-none"
       className="absolute left-0 right-0"
-      style={[{ bottom: insets.bottom + chrome.gap }, ride]}
+      style={[{ bottom: insets.bottom + chrome.gap + lift }, ride]}
     >
       <View style={{ height: chrome.searchFilters, justifyContent: "center" }}>
         <SearchFilterPills pills={SEARCH_FILTERS} on={filters} onToggle={toggleSearchBarFilter} />
@@ -63,10 +69,12 @@ export function SearchBarRow({
         className="flex-row"
         style={{ height: chrome.tabBar, gap: chrome.gap, paddingHorizontal: grid.margin }}
       >
-        <Animated.View className="flex-row overflow-hidden" style={backStyle}>
-          <Glass backdropId={backdropId} cornerRadius={corner} />
-          {back}
-        </Animated.View>
+        {back != null && (
+          <Animated.View className="flex-row overflow-hidden" style={backStyle}>
+            <Glass backdropId={backdropId} cornerRadius={corner} />
+            {back}
+          </Animated.View>
+        )}
         <Animated.View
           className="justify-center overflow-hidden"
           style={[{ paddingHorizontal: CELL * 2 }, fieldStyle]}

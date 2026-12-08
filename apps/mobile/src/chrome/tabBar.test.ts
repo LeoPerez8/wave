@@ -21,6 +21,9 @@ const harness = {
   triggered: [] as string[],
   searchFocus: 0,
   bar: ["index", "library", "albums", "search"],
+  /** Search's row as last drawn (whether with the round pill, and how far it's lifted), and its mounts. */
+  row: null as { back: boolean; lift: number } | null,
+  rowMounts: 0,
 };
 Object.assign(globalThis, { __tabBarTest: harness });
 
@@ -79,11 +82,19 @@ const [{ TabBar }, { followShownTab }] = await loadWithStubs<
     `export const requestSearchFocus = () => { ${t}.searchFocus++; };`,
   ),
   "@/settings/tabBar": stubModule(`export const useTabBar = () => ${t}.bar;`),
-  "@/search/SearchBarRow": stubModule(`export const SearchBarRow = ({ back }) => back;`),
+  "@/search/SearchBarRow": stubModule(
+    `import { useEffect } from ${react};
+       export const SearchBarRow = ({ back, lift = 0 }) => {
+         ${t}.row = { back: back != null, lift };
+         useEffect(() => { ${t}.rowMounts++; return () => { ${t}.row = null; }; }, []);
+         return back ?? null;
+       };`,
+  ),
   "@/theme/useThemeColor": stubModule(`export const useThemeColor = (name) => name;`),
   "./chrome": stubModule(
     `export const BACKDROP = { tabs: "tabs" };
-       export const chrome = { tabBar: 64, gap: 8 };`,
+       export const chrome = { tabBar: 64, gap: 8 };
+       export const SEARCH_OVER_SELECTION = 72;`,
   ),
   "./onFloatingChrome": stubModule(`export const OnFloatingChrome = ({ children }) => children;`),
   "./TabBarEditor": stubModule(`export const openTabBarEditor = () => {};`),
@@ -117,10 +128,16 @@ const onTabTap = (
 const drawn = async () => {
   navigate("index");
   let renderer: ReactTestRenderer | undefined;
+  const draw = (selecting: boolean) =>
+    createElement(TabBar, { onTabTap: onTabTap as never, selecting });
   await act(() => {
-    renderer = create(createElement(TabBar, { onTabTap: onTabTap as never }));
+    renderer = create(draw(false));
   });
-  return { close: () => act(() => renderer!.unmount()) };
+  return {
+    close: () => act(() => renderer!.unmount()),
+    select: (selecting: boolean) => act(() => renderer!.update(draw(selecting))),
+    empty: () => renderer!.toJSON() === null,
+  };
 };
 
 test("a tab switch draws again only the tab left and the tab shown", async () => {
@@ -207,5 +224,37 @@ test("with Search off the bar, the bar keeps its tabs", async () => {
     await act(() => followShownTab("index"));
     await bar.close();
     harness.bar = BAR;
+  }
+});
+
+test("selecting on Search keeps its field and pills, without the round pill, over the selection bar", async () => {
+  followShownTab("albums");
+  const bar = await drawn();
+  try {
+    await act(() => followShownTab("search"));
+    const mounts = harness.rowMounts;
+    await bar.select(true);
+    assert.deepEqual(harness.row, { back: false, lift: 72 });
+    await bar.select(false);
+    assert.deepEqual(harness.row, { back: true, lift: 0 });
+    // The same field throughout, so its text and keyboard stay.
+    assert.equal(harness.rowMounts, mounts);
+  } finally {
+    await act(() => followShownTab("index"));
+    await bar.close();
+  }
+});
+
+test("selecting on another tab, the bar steps aside for the selection bar", async () => {
+  const bar = await drawn();
+  try {
+    await act(() => followShownTab("library"));
+    await bar.select(true);
+    assert.ok(bar.empty());
+    await bar.select(false);
+    assert.ok(!bar.empty());
+  } finally {
+    await act(() => followShownTab("index"));
+    await bar.close();
   }
 });
