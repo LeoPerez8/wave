@@ -11,15 +11,18 @@ import { LibraryStore } from "@/library/LibraryStore";
  */
 type OrbitTracks = ReadonlyMap<string, { readonly id: number; readonly playable: boolean }>;
 
-let known: { readonly owner: MagicTasteOwner; readonly tracks: OrbitTracks } | null = null;
+/** How many summaries' songs are kept: the session's, and a few taps on other orbits. */
+const KEPT = 4;
 
-/** Whether [known] was read for [owner]'s summary: the same account, built at the same time. */
+/** The songs read per summary, by account and when it was built, the latest read last. */
+const known = new Map<string, OrbitTracks>();
+
+const summaryKey = (owner: MagicTasteOwner): string =>
+  `${owner.accountId}\u0000${owner.summary.at}`;
+
+/** The songs read for [owner]'s summary (the same account, built at the same time), if any. */
 const readFor = (owner: MagicTasteOwner): OrbitTracks | null =>
-  known !== null &&
-  known.owner.accountId === owner.accountId &&
-  known.owner.summary.at === owner.summary.at
-    ? known.tracks
-    : null;
+  known.get(summaryKey(owner)) ?? null;
 
 /**
  * Reads this phone's songs of [owner]'s summary, unless they were read for
@@ -32,7 +35,12 @@ export const readOrbitLibrary = (owner: MagicTasteOwner | undefined) =>
     const tracks = yield* store
       .recordingTracks(orbitRecordingKeys(owner.summary))
       .pipe(Effect.orElseSucceed((): OrbitTracks => new Map()));
-    known = { owner, tracks };
+    known.delete(summaryKey(owner));
+    known.set(summaryKey(owner), tracks);
+    for (const key of known.keys()) {
+      if (known.size <= KEPT) break;
+      known.delete(key);
+    }
   });
 
 /**

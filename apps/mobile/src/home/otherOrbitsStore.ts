@@ -37,7 +37,12 @@ import { asBackgroundReads } from "@/library/backgroundReads";
 import { LibraryStore } from "@/library/LibraryStore";
 import { appRuntime } from "@/library/runtime";
 import { orbits } from "@/sync/collaborations";
-import { subscribeWaveSignedIn, waveSignedIn, waveSignedInNow } from "@/sync/waveSignedIn";
+import {
+  subscribeWaveSignedIn,
+  waveAccountNow,
+  waveSignedIn,
+  waveSignedInNow,
+} from "@/sync/waveSignedIn";
 
 import { homeTurnOf } from "./homeWork";
 import { otherOrbitsChoice } from "./otherOrbitsChoice";
@@ -166,7 +171,11 @@ const readOutcome = (served: readonly ServedOrbit[]): string =>
 /** A read that didn't come to the summaries (refused, failed or offline). */
 class NotServed extends Error {}
 
-/** Reads the served summaries when a read is due, then looks for their covers. */
+/**
+ * Reads the served summaries when a read is due, then looks for their covers.
+ * What a read gives is kept only while the account it was read for is still
+ * signed in; one that changed meanwhile reads again for the new account.
+ */
 const refresh = (): void => {
   const due = otherOrbitsReadDue(kept.get(), { now: Date.now(), reading, retryAt });
   if (!due) {
@@ -174,6 +183,8 @@ const refresh = (): void => {
     return;
   }
   reading = true;
+  const reader = waveAccountNow();
+  let readAgain = false;
   const read = withNetworkLog(
     "Other orbits read",
     Effect.tryPromise(() => orbits.list()).pipe(
@@ -187,8 +198,12 @@ const refresh = (): void => {
   );
   void inBackground("Other orbits read", read)
     .then((result) => {
-      // Signed out while it was read: what it gave is no longer this account's.
+      // Signed out, or into another account, while it was read: what it gave isn't this account's.
       if (waveSignedInNow() === false) return;
+      if (waveAccountNow() !== reader) {
+        readAgain = true;
+        return;
+      }
       if (Result.isSuccess(result)) {
         retryAt = null;
         kept.set({ readAt: Date.now(), orbits: result.success });
@@ -200,6 +215,7 @@ const refresh = (): void => {
     })
     .finally(() => {
       reading = false;
+      if (readAgain && waveSignedInNow() === true) refresh();
     });
 };
 

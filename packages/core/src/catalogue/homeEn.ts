@@ -33,6 +33,7 @@ export const homeEn = {
     /** A mix's card, by the kind of mix it was. */
     mixes: {
       magic: "Magic Queue",
+      orbit: "Magic Queue",
       dj: "DJ",
       discoverMix: "Mix",
       mix: "Mix",

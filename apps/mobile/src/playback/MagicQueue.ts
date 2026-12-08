@@ -1259,19 +1259,24 @@ export const layer = Layer.effectDiscard(
      * Takes the disliked songs out of the recommendations not yet played
      * (Core's `magicQueueDislikedEntries`): one just disliked, or one the
      * dislikes read at launch hold. The session learns each as a
-     * recommendation removed, and picks a batch if none is left.
+     * recommendation removed, and picks a batch if none is left. A session
+     * that follows another account reads their songs first, so their
+     * dislikes count too (a session picked back up at launch hasn't yet).
      */
     const dropDisliked = (): void => {
       const session = activeMagicSession();
       if (session === null) return;
-      const keys = magicQueueDislikedEntries(
-        session,
-        queueState.get(),
-        sessionDislikedNow(session),
-      );
-      if (keys.length === 0) return;
       fork(
         Effect.gen(function* () {
+          yield* readOrbitLibrary(session.tasteOwner).pipe(
+            Effect.provideService(LibraryStore, store),
+          );
+          if (activeMagicSession()?.id !== session.id) return;
+          const keys = magicQueueDislikedEntries(
+            session,
+            queueState.get(),
+            sessionDislikedNow(session),
+          );
           for (const key of keys) yield* queue.dispatch({ type: "remove", key });
         }),
       );

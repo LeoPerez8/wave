@@ -96,7 +96,8 @@ function OrbitCarousel({
       <CoverRow recycled>
         {orbit.summary.orbit.map((song, index) => (
           <SongCard
-            key={song.recordingKey}
+            // A summary can name one recording twice.
+            key={`${index}:${song.recordingKey}`}
             title={song.title}
             artist={song.credit}
             artworkUri={orbitSongCover(song, covers.get(song.recordingKey) ?? {})}
