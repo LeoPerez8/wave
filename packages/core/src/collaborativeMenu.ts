@@ -181,7 +181,7 @@ export const inviteView = ({
 
 /** The actions that call the service, each with a title for when it fails. */
 export type CollaborativeAction =
-  "make" | "invite" | "readInvite" | "turnOff" | "members" | "remove" | "end" | "leave";
+  "make" | "invite" | "readInvite" | "turnOff" | "cancelInvite" | "remove" | "end" | "leave";
 
 /**
  * The message [action] shows when [result] isn't done: what the service refused, or that the

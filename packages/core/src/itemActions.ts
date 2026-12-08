@@ -181,8 +181,6 @@ export type ItemAction =
   | "makeCollaborative"
   | "collaboration"
   | "invite"
-  | "members"
-  | "endCollaboration"
   | "leavePlaylist"
   | "fixSong"
   | "fixSongs"
@@ -236,14 +234,13 @@ export const ITEM_ACTION_LABELS: { readonly [A in ItemAction]: string } = en.ite
  * Entries that delete something for good, shown in the destructive colour:
  * a song's file, a song from the Library, a playlist (its menu's Delete
  * Playlist) or several (the selection bar's Delete Playlists), and a
- * collaborative playlist's End Collaboration and Leave Playlist.
+ * collaborative playlist's Leave Playlist.
  */
 export const isDestructiveAction = (action: ItemAction): boolean =>
   action === "delete" ||
   action === "removeFromLibrary" ||
   action === "deletePlaylist" ||
   action === "deletePlaylists" ||
-  action === "endCollaboration" ||
   action === "leavePlaylist";
 
 /**
@@ -255,7 +252,6 @@ export const confirmsFirst = (action: ItemAction): boolean =>
   action === "removeFromLibrary" ||
   action === "deletePlaylist" ||
   action === "deletePlaylists" ||
-  action === "endCollaboration" ||
   action === "leavePlaylist";
 
 /**

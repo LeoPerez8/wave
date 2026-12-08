@@ -42,7 +42,6 @@ import IconUsers from "@tabler/icons-react-native/IconUsers";
 import IconUsersGroup from "@tabler/icons-react-native/IconUsersGroup";
 import IconWorldOff from "@tabler/icons-react-native/IconWorldOff";
 import IconWorldUpload from "@tabler/icons-react-native/IconWorldUpload";
-import IconUsersMinus from "@tabler/icons-react-native/IconUsersMinus";
 import IconX from "@tabler/icons-react-native/IconX";
 import IconZzz from "@tabler/icons-react-native/IconZzz";
 import type {
@@ -151,8 +150,6 @@ export const ACTION_ICONS: { readonly [A in MenuAction]: ActionIcon } = {
   makeCollaborative: IconUsersGroup,
   collaboration: IconUsers,
   invite: IconLink,
-  members: IconUsers,
-  endCollaboration: IconUsersMinus,
   leavePlaylist: IconDoorExit,
   fixSong: IconMusicSearch,
   fixSongs: IconMusicSearch,

@@ -76,11 +76,9 @@ import {
 import { ytMusicEnabled, useYtMusicEnabled } from "@/settings/ytMusic";
 import { openSharePlaylist } from "@/share/sharePlaylist";
 import {
-  endCollaborationFlow,
   leavePlaylistFlow,
   makeCollaborativeFlow,
   openInvite,
-  openMembers,
   otherMembers,
   useCollaborations,
 } from "@/collaboration/collaborativePlaylists";
@@ -908,16 +906,6 @@ export const itemActionPress = ({
         return run(() => playlist !== undefined && openCollaboration(playlist.id));
       case "invite":
         return run(() => playlist !== undefined && openInvite(playlist));
-      case "members":
-        return run(
-          () =>
-            playlist !== undefined &&
-            openMembers(playlist, () => {
-              if (isDetailPath(here, "playlist", playlist.id)) router.back();
-            }),
-        );
-      case "endCollaboration":
-        return run(() => playlist !== undefined && void endCollaborationFlow(playlist));
       case "leavePlaylist":
         return asking(entry.action, (onConfirm) => {
           if (playlist === undefined) return;

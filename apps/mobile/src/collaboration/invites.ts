@@ -54,10 +54,6 @@ export const inviteAccount = (syncId: string, account: InviteAccount, invitedBy:
       : [...list, { ...account, invitedBy }],
   );
 
-/** The pending invite of [accountId] to [syncId] is cancelled. */
-export const cancelInvite = (syncId: string, accountId: string): void =>
-  setPending(syncId, (list) => list.filter((each) => each.accountId !== accountId));
-
 /** A received invite answered (accepted or declined) leaves the Library's invites. */
 export const answerInvite = (id: string): void =>
   receivedInvites.update((list) => list.filter((invite) => invite.id !== id));

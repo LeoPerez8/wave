@@ -122,31 +122,17 @@ describe("itemActions", () => {
     assert.ok(!offers(tracks([{ streamed: true, artistNames: ["A"] }])));
   });
 
-  test("Delete Playlist, Delete Playlists, End Collaboration and Leave Playlist are red like Delete and Remove from Library, and no other entry is", () => {
+  test("Delete Playlist, Delete Playlists and Leave Playlist are red like Delete and Remove from Library, and no other entry is", () => {
     assert.deepEqual(
       Object.keys(ITEM_ACTION_LABELS).filter((action) => isDestructiveAction(action as ItemAction)),
-      [
-        "deletePlaylist",
-        "deletePlaylists",
-        "endCollaboration",
-        "leavePlaylist",
-        "delete",
-        "removeFromLibrary",
-      ],
+      ["deletePlaylist", "deletePlaylists", "leavePlaylist", "delete", "removeFromLibrary"],
     );
   });
 
   test("Delete, Remove from Library and the playlist removals ask first, so the selection only ends once it's confirmed", () => {
     assert.deepEqual(
       Object.keys(ITEM_ACTION_LABELS).filter((action) => confirmsFirst(action as ItemAction)),
-      [
-        "deletePlaylist",
-        "deletePlaylists",
-        "endCollaboration",
-        "leavePlaylist",
-        "delete",
-        "removeFromLibrary",
-      ],
+      ["deletePlaylist", "deletePlaylists", "leavePlaylist", "delete", "removeFromLibrary"],
     );
   });
 
