@@ -129,7 +129,7 @@ export function DjSearch({
             <View key={tile.key}>
               {at === 0 && (
                 <View className="justify-end" style={{ height: CELL * 6, paddingBottom: CELL }}>
-                  <CatalogLine>{strings.playbackText.artists}</CatalogLine>
+                  <CatalogLine header>{strings.playbackText.artists}</CatalogLine>
                 </View>
               )}
               <View
