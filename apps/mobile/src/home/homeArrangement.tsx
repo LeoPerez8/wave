@@ -112,4 +112,5 @@ export const homeTitleLongPress = (strings: Catalogue): TitleLongPress => ({
   open: () => openHomeMenu(strings),
   request: () => openHomeEditor(strings, pressedRect()),
   menuButton: false,
+  tap: true,
 });

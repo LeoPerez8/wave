@@ -6,7 +6,7 @@ import {
   type TitleMarkLayout,
 } from "@wave/core";
 import { useScrollToTop } from "expo-router";
-import { useRef, useState, type ReactElement, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 import {
   type ScrollViewInstance,
   type TextLayoutEvent,
@@ -57,8 +57,32 @@ const LARGE_TITLE = { fontSize: 26, lineHeight: 32 } as const;
  * the bottom one in the secondary: 60% as tall as the word's capitals, on its
  * baseline, where [placement] puts them beside the word as drawn.
  */
+// Canvas prototype: one 1.5 s flow, eased in and out, 0.6 s after Home shows.
+// `globalThis.__waveHintPhase` freezes a frame for screenshots.
+function useHintPhase(): number {
+  const param =
+    typeof location === "undefined" ? null : new URLSearchParams(location.search).get("hintPhase");
+  const frozen = param === null ? undefined : Number(param);
+  const [phase, setPhase] = useState(0);
+  useEffect(() => {
+    if (frozen !== undefined) return;
+    let frame = 0;
+    const start = Date.now() + 600;
+    const step = () => {
+      const t = Math.min(1, Math.max(0, (Date.now() - start) / 1500));
+      const eased = t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
+      setPhase(t >= 1 ? 0 : eased);
+      if (t < 1) frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [frozen]);
+  return frozen ?? phase;
+}
+
 function TitleWaves({ placement }: { placement: TitleMarkLayout }) {
   const [top, bottom] = useThemeColor([TITLE_MARK_TOKENS.top, TITLE_MARK_TOKENS.bottom]);
+  const phase = useHintPhase();
   const { width, height, gap, baseline } = placement;
   return (
     <View
@@ -66,7 +90,7 @@ function TitleWaves({ placement }: { placement: TitleMarkLayout }) {
       importantForAccessibility="no-hide-descendants"
       style={{ marginRight: gap, marginBottom: baseline }}
     >
-      <WaveMark size={width} height={height} colour={top} bottom={bottom} />
+      <WaveMark size={width} height={height} colour={top} bottom={bottom} phase={phase} />
     </View>
   );
 }

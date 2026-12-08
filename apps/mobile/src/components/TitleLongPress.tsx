@@ -30,6 +30,8 @@ export interface TitleLongPress {
   readonly request?: (() => void) | undefined;
   /** False when no ⋯ joins the title line for it (Home's, which has the Settings gear, #1932). */
   readonly menuButton?: boolean | undefined;
+  /** Canvas prototype: a plain tap opens it too (Home's). */
+  readonly tap?: boolean | undefined;
 }
 
 /**
@@ -60,6 +62,9 @@ export function TitlePress({
         void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
         titleLongPress.open();
       }}
+      opensMenu={titleLongPress.tap === true}
+      haptic={titleLongPress.tap === true ? "selection" : undefined}
+      onPress={titleLongPress.tap === true ? () => titleLongPress.open() : undefined}
       depth={0.02}
     >
       {children}
