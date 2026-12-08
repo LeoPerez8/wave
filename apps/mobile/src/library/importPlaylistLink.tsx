@@ -259,7 +259,7 @@ function SourceMenu({
   const { strings } = useLocalisation();
   return (
     <>
-      <CatalogLine header className="mb-1">
+      <CatalogLine header className="mb-2">
         {strings.imports.import}
       </CatalogLine>
       <CardEntries>
@@ -319,7 +319,9 @@ function LinkCard({
 
   return (
     <>
-      <CatalogLine>Import from a link</CatalogLine>
+      <CatalogLine header className="mb-2">
+        {strings.imports.importFromLink}
+      </CatalogLine>
       <TextInput
         value={value}
         onChangeText={setValue}
@@ -402,37 +404,39 @@ function ImportCard({ link, close }: { link: PlaylistLink; close: () => void }) 
 
   return (
     <>
-      <View style={{ paddingTop: CELL, paddingBottom: CELL * 2, gap: CELL * 1.5 }}>
-        <CatalogLine>
+      <View style={{ paddingTop: CELL, paddingBottom: CELL * 2 }}>
+        <CatalogLine header className="mb-2">
           {link.service === "ytMusic"
             ? strings.imports.importFromYtMusic
             : strings.imports.importFromSpotify}
         </CatalogLine>
-        <View className="flex-row items-center" style={{ gap: CELL * 1.5 }}>
-          {view.name !== null && (
-            <Artwork uri={view.artworkUrl ?? undefined} size={COVER} radius={RADIUS.row} />
-          )}
-          <View className="flex-1" style={{ gap: CELL / 2 }}>
+        <View style={{ gap: CELL * 1.5 }}>
+          <View className="flex-row items-center" style={{ gap: CELL * 1.5 }}>
             {view.name !== null && (
-              <Text variant="title3" numberOfLines={2}>
-                {view.name}
-              </Text>
+              <Artwork uri={view.artworkUrl ?? undefined} size={COVER} radius={RADIUS.row} />
             )}
-            <Text variant="subheadline" tone="secondary" accessibilityLiveRegion="polite">
-              {view.line}
-            </Text>
-            {view.source !== null && (
-              <Text variant="footnote" tone="secondary">
-                {view.source}
+            <View className="flex-1" style={{ gap: CELL / 2 }}>
+              {view.name !== null && (
+                <Text variant="title3" numberOfLines={2}>
+                  {view.name}
+                </Text>
+              )}
+              <Text variant="subheadline" tone="secondary" accessibilityLiveRegion="polite">
+                {view.line}
               </Text>
-            )}
+              {view.source !== null && (
+                <Text variant="footnote" tone="secondary">
+                  {view.source}
+                </Text>
+              )}
+            </View>
           </View>
+          {view.note !== null && (
+            <Text variant="footnote" tone="secondary">
+              {view.note}
+            </Text>
+          )}
         </View>
-        {view.note !== null && (
-          <Text variant="footnote" tone="secondary">
-            {view.note}
-          </Text>
-        )}
       </View>
       <View className="flex-row items-center justify-end" style={{ gap: CELL * 3 }}>
         <TextButton label={strings.imports.cancel} onPress={close} />

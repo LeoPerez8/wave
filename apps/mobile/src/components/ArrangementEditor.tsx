@@ -22,6 +22,8 @@ import { IconButton } from "@/components/IconButton";
 const ROW = grid.row;
 /** A 48dp target for each of a row's buttons. */
 const BUTTON = CELL * 6;
+/** An editor's 40dp between sections (Settings' `SECTION_GAP`): the items shown, then the ones that aren't. */
+const SECTION_GAP = CELL * 5;
 
 type IconProps = { size?: number; color?: string; strokeWidth?: number };
 
@@ -345,11 +347,9 @@ export function ArrangementEditor<Id extends string>({
       ))}
       {last}
       {hidden.length > 0 && !inline && (
-        <View
-          style={{ marginTop: empty ? 0 : CELL * 3, paddingBottom: CELL / 2 }}
-          accessibilityRole="header"
-        >
-          <CatalogLine>{hiddenHeading}</CatalogLine>
+        // 40dp under the items shown, 8dp over the items it heads.
+        <View style={{ marginTop: empty ? 0 : SECTION_GAP, paddingBottom: CELL }}>
+          <CatalogLine header>{hiddenHeading}</CatalogLine>
         </View>
       )}
       <View style={inline ? { opacity: 0.5 } : undefined}>

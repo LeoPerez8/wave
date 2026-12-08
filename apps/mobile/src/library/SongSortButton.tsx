@@ -34,7 +34,7 @@ function SortMenu({
   const label = songSortLabelFor(language);
   return (
     <>
-      <CatalogLine header className="mb-1">
+      <CatalogLine header className="mb-2">
         {strings.library.sortBy}
       </CatalogLine>
       <CardEntries>
