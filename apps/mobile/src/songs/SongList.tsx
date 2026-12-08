@@ -57,6 +57,12 @@ export type SongListProps<T> = Omit<
     readonly stagedRows?: boolean;
   };
 
+/**
+ * A disc's label head: its 16dp catalog line 8dp over its tracks, 40dp under the disc before;
+ * the first disc's sits 24dp under the album's head.
+ */
+const discHeadHeight = (index: number): number => (index === 0 ? CELL * 6 : CELL * 8);
+
 /** The list owns subscriptions. Recycled leaves receive primitive display props and stable actions. */
 export function SongList<T>({
   data,
@@ -110,7 +116,7 @@ export function SongList<T>({
         return (
           <View
             className="justify-end"
-            style={{ height: CELL * 6, paddingBottom: CELL }}
+            style={{ height: discHeadHeight(index), paddingBottom: CELL }}
             accessibilityRole={shown.accessibilityRole}
             accessibilityLabel={shown.accessibilityLabel}
           >
@@ -144,14 +150,14 @@ export function SongList<T>({
             ? `slot:${slotType?.(item) ?? "custom"}`
             : model.identity(entry.source).recycleType;
         }}
-        getFixedItemSize={(item) => {
+        getFixedItemSize={(item, index) => {
           const entry = song(item);
           return entry === null
             ? slotSize === undefined
               ? grid.row
               : slotSize(item)
             : entry.source.kind === "discHeader"
-              ? CELL * 6
+              ? discHeadHeight(index)
               : grid.row;
         }}
       />

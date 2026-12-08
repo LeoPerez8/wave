@@ -27,6 +27,7 @@ import {
 import { ActivityIndicator, Keyboard, View } from "react-native";
 import { Text } from "@/components/Text";
 
+import { CatalogLine } from "@/catalog/CatalogLine";
 import { grid, CELL } from "@/catalog/grid";
 import { BACKDROP, useChromeInset } from "@/chrome/chrome";
 import { IconButton } from "@/components/IconButton";
@@ -43,7 +44,7 @@ import { useYtMusicEnabled } from "@/settings/ytMusic";
 import { openYtSongActions } from "@/ytmusic/YtSongActions";
 import { playYtSongs, playSongs } from "@/playback/actions";
 import { historyCheckable, historyTarget } from "@/settings/historySelection";
-import { SettingsEditorScreen } from "@/settings/SettingsPage";
+import { SECTION_GAP, SettingsEditorScreen } from "@/settings/SettingsPage";
 import { SelectionChrome } from "@/selection/SelectionChrome";
 import { useListSelection } from "@/selection/useListSelection";
 import { SongList } from "@/songs/SongList";
@@ -265,15 +266,17 @@ export default function ListeningHistoryScreen() {
                 }
                 context={HISTORY_CONTEXT}
                 selection={selection}
-                renderSlot={({ item }) =>
+                renderSlot={({ item, index }) =>
+                  // A day's label sits 8dp over its plays, 40dp under the day before (the first under the find field).
                   item.kind === "day" ? (
-                    <Text
-                      accessibilityRole="header"
-                      variant="catalog"
-                      style={{ paddingTop: CELL * 3, paddingBottom: CELL / 2 }}
+                    <View
+                      style={{
+                        paddingTop: index === 0 ? CELL * 3 : SECTION_GAP,
+                        paddingBottom: CELL,
+                      }}
                     >
-                      {item.title}
-                    </Text>
+                      <CatalogLine header>{item.title}</CatalogLine>
+                    </View>
                   ) : null
                 }
                 slotType={slotType}

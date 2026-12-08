@@ -14,7 +14,7 @@ import { artworkUri } from "@wave/client/artworkUri";
 import { AlbumCardRow } from "@/catalog/cards/AlbumCard";
 import { ArtistCardRow } from "@/catalog/cards/ArtistCard";
 import { PlaylistCardRow } from "@/catalog/cards/PlaylistCard";
-import { CatalogLine, SECTION_HEAD } from "@/catalog/CatalogLine";
+import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL, grid } from "@/catalog/grid";
 import { NameRow } from "@/catalog/NameRow";
 import { SKELETON_ROWS, TrackSkeletons } from "@/catalog/Skeletons";
@@ -52,8 +52,11 @@ import type { SongListEntry } from "@/songs/songListSources";
 /** The list's songs' context (a tap plays what `playSearchSong` decides). */
 const SEARCH_CONTEXT: QueueContext = { kind: "search", id: null };
 
+/** A result section's head: the 40dp between sections, its 16dp catalog line and 8dp over its group. */
+const HEADING = CELL * 8;
+
 const HEIGHT: Readonly<Record<ResultRow["type"], number>> = {
-  heading: SECTION_HEAD,
+  heading: HEADING,
   lyric: LYRIC_ROW_HEIGHT,
   geniusLyric: LYRIC_ROW_HEIGHT,
   geniusState: CELL * 6,
@@ -225,11 +228,8 @@ export function SearchResultsList({
       switch (item.type) {
         case "heading":
           return (
-            <View
-              className="justify-end"
-              style={{ height: HEIGHT.heading, paddingBottom: CELL * 1.5 }}
-            >
-              <CatalogLine>{item.label}</CatalogLine>
+            <View className="justify-end" style={{ height: HEIGHT.heading, paddingBottom: CELL }}>
+              <CatalogLine header>{item.label}</CatalogLine>
             </View>
           );
         case "lyric":
