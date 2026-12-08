@@ -156,9 +156,6 @@ export function collectionActions({
           break;
         }
         case "renamePlaylist":
-        case "changeImage":
-        case "adjustImage":
-        case "removeImage":
         case "deletePlaylist": {
           const edit = edits.find((item) => item.key === action);
           if (edit) items.push(edit);

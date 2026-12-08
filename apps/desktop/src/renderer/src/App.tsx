@@ -1198,18 +1198,35 @@ export function App() {
       <div className="content" ref={content} inert={nowPlaying}>
         {hero && route.kind !== "graveyard" && route.kind !== "artistSongs" ? (
           <div className="hero" data-testid="hero">
-            <Artwork
-              large
-              hash={hero.artworkHash}
-              kind={
-                route.kind === "artist" ? "artist" : route.kind === "album" ? "album" : undefined
-              }
-              id={hero.id}
-              artist={route.kind === "artist"}
-              {...(route.kind === "playlist"
-                ? { playlist: route.id, image: hero.imageKey ?? null }
-                : {})}
-            />
+            {playlistId !== undefined ? (
+              // A playlist's cover offers its image's entries (docs/spec.md, Collaborative playlists).
+              <button
+                className="hero-cover"
+                aria-label={text.playlists.playlistImage}
+                aria-haspopup="menu"
+                onClick={(event) => {
+                  const rect = event.currentTarget.getBoundingClientRect();
+                  playlistEdits.openCover(playlistId, { x: rect.left, y: rect.bottom + 4 });
+                }}
+              >
+                <Artwork
+                  large
+                  hash={hero.artworkHash}
+                  playlist={playlistId}
+                  image={hero.imageKey ?? null}
+                />
+              </button>
+            ) : (
+              <Artwork
+                large
+                hash={hero.artworkHash}
+                kind={
+                  route.kind === "artist" ? "artist" : route.kind === "album" ? "album" : undefined
+                }
+                id={hero.id}
+                artist={route.kind === "artist"}
+              />
+            )}
             <div className="hero-copy">
               <h1>{title}</h1>
               {hero.artist &&

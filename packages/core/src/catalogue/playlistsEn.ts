@@ -87,6 +87,8 @@ export const playlistsEn = {
   couldntDelete: (count: number): string =>
     count === 1 ? "Couldn't delete the playlist" : "Couldn't delete the playlists",
   playlistActions: "Playlist actions",
+  /** A playlist page's cover, a button that offers its image's entries. */
+  playlistImage: "Playlist image",
   statusDetails: "Playlist status details",
   noSongsYet: "No songs yet",
   addSongsHint: "Long-press a song, an album or an artist and choose Add to Playlist.",

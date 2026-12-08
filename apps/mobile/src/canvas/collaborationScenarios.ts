@@ -323,7 +323,7 @@ export const COLLABORATION_SCENARIOS: readonly CanvasScenario[] = [
     open: async (playlist) => {
       await dismissNotice();
       await openPlaylistPage(playlist);
-      const label = (await strings()).itemActions.labels.changeImage;
+      const label = (await strings()).playlists.playlistImage;
       (await waitFor(() => labelled(label))).click();
     },
   },

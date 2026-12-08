@@ -597,15 +597,29 @@ h2 {
   padding: 4px 0 30px;
   align-items: flex-end;
 }
-.hero > .artwork {
+.hero > .artwork,
+.hero-cover > .artwork {
   width: 208px;
   height: 208px;
   border-radius: 6px;
 }
+/* A playlist's cover is a button that offers its image's entries. */
+.hero-cover {
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  line-height: 0;
+}
+.hero-cover:not(:disabled):hover {
+  background: none;
+}
 .hero > .artist-image {
   border-radius: 50%;
 }
-.hero > .artwork svg {
+.hero > .artwork svg,
+.hero-cover > .artwork svg {
   width: 64px;
   height: 64px;
 }
@@ -977,7 +991,8 @@ h2 {
   .album-column {
     display: none;
   }
-  .hero > .artwork {
+  .hero > .artwork,
+  .hero-cover > .artwork {
     width: 168px;
     height: 168px;
   }
