@@ -8,7 +8,7 @@ import { TextButton } from "@/components/TextButton";
 import { CatalogLine } from "./CatalogLine";
 import { CELL } from "./grid";
 
-/** A section of a scrolling screen (Home, Stats, an artist): its catalog line, an optional action, then its content. */
+/** A section of a scrolling screen (Home, Stats, a playlist): its Title 3 title (or, with `label`, its catalog line), an optional action, then its content. */
 export function TitledSection({
   title,
   action,

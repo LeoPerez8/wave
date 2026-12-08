@@ -53,7 +53,8 @@ const SettingsIndexRow = memo(function SettingsIndexRow({
   );
 });
 
-/** Room above each group, over its catalog line. */
+/** Room above the first group, under the large title (24dp), and above each later one (40dp). */
+const FIRST_GROUP_GAP = CELL * 3;
 const GROUP_GAP = CELL * 5;
 
 /**
@@ -67,8 +68,11 @@ function SettingsPageRows({ summaries }: { summaries: Record<SettingsPage, strin
   const glyphColor = useThemeColor("secondary");
   return (
     <StagedSections name="SettingsRows" estimate={grid.row * 3}>
-      {settingsGroups(strings).map(({ heading, pages }) => (
-        <View key={heading ?? "about"} style={{ paddingTop: GROUP_GAP }}>
+      {settingsGroups(strings).map(({ heading, pages }, index) => (
+        <View
+          key={heading ?? "about"}
+          style={{ paddingTop: index === 0 ? FIRST_GROUP_GAP : GROUP_GAP }}
+        >
           {heading === null ? null : (
             <View style={{ paddingBottom: CELL }}>
               <CatalogLine header>{heading}</CatalogLine>

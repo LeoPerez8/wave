@@ -244,10 +244,9 @@ const ArtistMixesHomeSection = (props: SectionProps) => (
   <DiscoverRowSection {...props} row="artist-mixes" />
 );
 
-/** Each Discover row sits a section's gap under what's above it, as a titled section does. */
 /**
  * A Discover row's refresh at the label's right (#1696): "Refresh" in the
- * accent colour, named for screen readers as the row's own refresh.
+ * secondary tone, so the label leads, named for screen readers as the row's own refresh.
  */
 function RefreshButton({ refresh }: { refresh: DiscoverRefresh }) {
   const { strings } = useLocalisation();

@@ -14,7 +14,7 @@ import { artworkUri } from "@wave/client/artworkUri";
 import { AlbumCardRow } from "@/catalog/cards/AlbumCard";
 import { ArtistCardRow } from "@/catalog/cards/ArtistCard";
 import { PlaylistCardRow } from "@/catalog/cards/PlaylistCard";
-import { CatalogLine } from "@/catalog/CatalogLine";
+import { CatalogLine, SECTION_HEAD } from "@/catalog/CatalogLine";
 import { CELL, grid } from "@/catalog/grid";
 import { NameRow } from "@/catalog/NameRow";
 import { SKELETON_ROWS, TrackSkeletons } from "@/catalog/Skeletons";
@@ -52,11 +52,9 @@ import type { SongListEntry } from "@/songs/songListSources";
 /** The list's songs' context (a tap plays what `playSearchSong` decides). */
 const SEARCH_CONTEXT: QueueContext = { kind: "search", id: null };
 
-/** A result section's head: the 40dp between sections, its 16dp catalog line and 8dp over its group. */
-const HEADING = CELL * 8;
-
 const HEIGHT: Readonly<Record<ResultRow["type"], number>> = {
-  heading: HEADING,
+  // A result section's head is a label head: 40dp lead-in, its catalog line, 8dp over its group.
+  heading: SECTION_HEAD,
   lyric: LYRIC_ROW_HEIGHT,
   geniusLyric: LYRIC_ROW_HEIGHT,
   geniusState: CELL * 6,
