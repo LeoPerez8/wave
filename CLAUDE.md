@@ -24,8 +24,10 @@ with the `implement-spec` skill (`.claude/skills/implement-spec/SKILL.md`).
   Nobody bumps a version by hand except a major one, the `main` channel gets a version only when
   the owner says so (`gh workflow run promote.yml`), and nothing is published around CI's
   `UPDATES_SIGNING_KEY`.
-- The owner deploys both Workers by hand, never CI, before any app release that needs them:
-  `pnpm --filter @wave/updates run deploy`, `pnpm --filter @wave/sync run deploy`. A provider key
+- Workers are deployed from the owner's machine, never by CI, before the app release that needs
+  them: `pnpm --filter @wave/<updates|sync> run deploy`. A run that changes one deploys it (keys:
+  `apps/sync/README.md` › The owner's machine): tests and `wrangler deploy --dry-run` first, note
+  the version, check the phones' routes after, `wrangler rollback` on a failure. A provider key
   is a sync Worker secret; `EXPO_PUBLIC_*` is readable in every APK, so it holds no credential
   (`docs/spec.md` › Security).
 - The repo is public. A PR that fixes a weakness uses a `fix/` branch, the title `Security patch`
@@ -43,6 +45,12 @@ with the `implement-spec` skill (`.claude/skills/implement-spec/SKILL.md`).
 
 ## Agent runs
 
+- Own Wave for the long run: fix what recurs in code, else in tooling or docs. Auto memory is off
+  (`.claude/settings.json`); what the next run needs goes in the repo.
+- Say work is running only once its log shows it.
+- Never ask the owner to plug in a phone; use the emulator. App logs: `scripts/fetch-logs.sh`.
+  Local Android builds: `docs/agents/android-build-windows.md`.
+- Subagents run on Codex first, else Claude Opus, never Fable.
 - Work in a lane: `scripts/lane.sh take <branch> [<base>]` prints a permanent worktree under
   `C:/w` with its own install, and `scripts/lane.sh release <lane>` frees it once the branch has
   merged. The main checkout follows `main` (`scripts/lane.sh main`); read the current app there

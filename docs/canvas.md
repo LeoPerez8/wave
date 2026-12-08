@@ -78,6 +78,9 @@ pnpm --filter @wave/mobile canvas            # dev server on http://localhost:80
 pnpm --filter @wave/mobile canvas --port 8100  # a second worktree, for comparing
 ```
 
+On Windows, start it with `CI=1`: hot reload crashes Metro on Favorites. Home doesn't scroll in
+the browser; set `scrollTop` on its tallest `div` for a lower screenshot.
+
 After changing native declarations in `src/native/` or `src/glass/`, run
 `pnpm --filter @wave/mobile canvas:native-methods` to regenerate the synchronous method list.
 
