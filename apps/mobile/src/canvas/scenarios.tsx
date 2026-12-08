@@ -25,6 +25,7 @@ import { toggleSearchBarFilter } from "@/search/searchBarField";
 import { setCanvasKeyboardHeight } from "@/overlay/keyboard.web";
 import { router } from "expo-router";
 import { grid } from "@/catalog/grid";
+import { holdFieldFocus } from "./heldFocus";
 import { getCanvasParams } from "./params";
 import { SCREEN_SCENARIOS } from "./screenScenarios";
 import { waitForControl } from "./waitFor";
@@ -182,6 +183,8 @@ export const CANVAS_SCENARIOS: readonly CanvasScenario[] = [
     open: async (target) => {
       openSearch(target.title);
       (await searchField()).focus();
+      // The keyboard is the field's: a press on the canvas (the first-run notice's OK) mustn't take it away.
+      holdFieldFocus(document, isTextField);
       setCanvasKeyboardHeight(SIMULATED_KEYBOARD);
       showSimulatedKeyboard(SIMULATED_KEYBOARD);
     },
@@ -257,6 +260,9 @@ const showSimulatedKeyboard = (height: number): void => {
   });
   document.body.append(block);
 };
+
+const isTextField = (target: unknown): boolean =>
+  target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
 
 const searchField = () => waitFor(() => document.querySelector<HTMLInputElement>("input"));
 
