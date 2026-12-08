@@ -34,6 +34,8 @@ fi
 echo "$os $*" >> "$WAVE_TEST_CHECKS"
 [ "$os" = linux ] || echo "JAVA_HOME=$JAVA_HOME RUSTUP_TOOLCHAIN=$RUSTUP_TOOLCHAIN" >> "$WAVE_TEST_ENV"
 if [ -e slow ] && [ "$os" = linux ]; then echo "start" >> "$WAVE_TEST_LOCK"; sleep 0.2; echo "end" >> "$WAVE_TEST_LOCK"; fi
+# A daemon a job leaves running after the gate exits, as Gradle's and xvfb-run's Xvfb are.
+if [ -e leftover ] && [ "$os" = linux ]; then (sleep 30 >/dev/null 2>&1 </dev/null &); fi
 wanted=" $* "
 status=0
 while read -r job need result; do
@@ -348,6 +350,23 @@ describe("gate.sh", { concurrency: true }, () => {
           [0, 0],
         );
         assert.deepEqual(lines("lock"), ["start", "end", "start", "end"]);
+      },
+    );
+
+    it(
+      "doesn't wait for a process a job left running after its gate exited",
+      { skip: !hasFlock && "needs flock" },
+      async () => {
+        const { branch, gate } = await setup();
+        await branch("feat/1-x", { leftover: "" });
+
+        const first = await gate("feat/1-x");
+        assert.equal(first.status, 0, first.stdout + first.stderr);
+        const started = Date.now();
+        const second = await gate("feat/1-x");
+        assert.equal(second.status, 0, second.stdout + second.stderr);
+        assert.doesNotMatch(second.stderr, /another gate is running/u);
+        assert.ok(Date.now() - started < 20_000);
       },
     );
   });

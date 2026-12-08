@@ -107,20 +107,37 @@ node_matches() {
   [ "$have" = "v$1" ] || [[ "$have" == "v$1."* ]]
 }
 
-# Waits for any other gate or setup to finish, and holds the lock until this process exits.
-lock() {
+# Waits for any other gate or setup to finish, then runs [$@] holding the lock until it returns.
+# Only this shell keeps the lock's descriptor: [$@] runs with it closed, so a process it leaves
+# running (a Gradle daemon, xvfb-run's Xvfb) can't hold the lock after the gate exits (#1988).
+locked() {
+  local status
   exec 9>"$state/gate.lock"
   if ! flock -n 9; then
     echo "gate.sh: another gate is running in WSL; waiting for it" >&2
     flock 9
   fi
+  # Not under || : that would turn errexit off inside the subshell.
+  set +e
+  (
+    set -e
+    exec 9>&-
+    "$@"
+  )
+  status=$?
+  set -e
+  exec 9>&-
+  return "$status"
 }
 
 in_wsl_run() {
-  local branch="$1" logs status
   wsl_env
   [ -d "$clone/.git" ] || die "no clone at $clone in WSL; run scripts/gate.sh setup first" 3
-  lock
+  locked run_locked "$1"
+}
+
+run_locked() {
+  local branch="$1" logs status
   cd "$clone"
   git fetch -q --prune origin
   git rev-parse -q --verify "origin/$branch^{commit}" >/dev/null ||
@@ -264,9 +281,12 @@ as_root() {
 }
 
 in_wsl_setup() {
-  local url="$1"
   wsl_env
-  lock
+  locked setup_locked "$1"
+}
+
+setup_locked() {
+  local url="$1"
   if [ -d "$clone/.git" ]; then
     git -C "$clone" fetch -q --prune origin
   else
