@@ -50,7 +50,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 
-import { CatalogLine, SectionHead, SECTION_HEAD } from "@/catalog/CatalogLine";
+import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL, grid } from "@/catalog/grid";
 import { chrome } from "@/chrome/chrome";
 import { Text } from "@/components/Text";
@@ -170,8 +170,15 @@ export function QueueHeader({
 const CLEAR_LOOK = { minHeight: 0, minWidth: 0 } as const;
 const CLEAR_SLOP = { top: CELL * 2, bottom: CELL, left: CELL, right: CELL } as const;
 
+/**
+ * A Queue head's height: 40dp between sections, the catalog line, and 8dp over its rows, as a
+ * label sits on its group (#1958).
+ */
+const HEAD = CELL * 8;
+/** A head's gap to its rows. */
+const HEAD_GAP = CELL;
 /** The sticky bar's height: a hairline and the Up Next heading. */
-const BAR = SECTION_HEAD;
+const BAR = HEAD;
 /**
  * Song rows Up Next adds a frame as it first mounts (#1488): a screenful in one task blocked JS
  * for over 100 ms as the Queue showed.
@@ -221,6 +228,16 @@ function BarGround({ colors, top, scroll, start }: Ground) {
   );
 }
 
+/** History's head: a label on its rows, a heading to TalkBack. */
+function HistoryHead() {
+  const { strings } = useLocalisation();
+  return (
+    <View className="justify-end" style={{ height: HEAD, paddingBottom: HEAD_GAP }}>
+      <CatalogLine header>{strings.playbackText.history}</CatalogLine>
+    </View>
+  );
+}
+
 /**
  * The Queue list's sticky bar, between History and Up Next: the Up Next
  * heading ("Magic Queue · from <seed>" over a Magic Queue, "Up next · from <section>" over
@@ -240,9 +257,9 @@ function UpNextBar() {
       <Hairline />
       <View
         className="flex-1 flex-row items-end justify-between"
-        style={{ paddingBottom: CELL * 1.5 }}
+        style={{ paddingBottom: HEAD_GAP }}
       >
-        <CatalogLine className="shrink">
+        <CatalogLine header className="shrink">
           {magic ?? followQueueLabel(context, strings) ?? strings.playbackText.upNext}
         </CatalogLine>
         {count > 0 && (
@@ -253,6 +270,7 @@ function UpNextBar() {
             {!selecting && (
               <TextButton
                 label={strings.playbackText.clear}
+                tone="secondary"
                 accessibilityLabel={strings.playbackText.clearUpNext}
                 onPress={() => void clearUpNext()}
                 hitSlop={CLEAR_SLOP}
@@ -542,13 +560,13 @@ const rowKey = (row: QueueRow): string =>
 const rowType = (row: QueueRow): QueueRow["kind"] => row.kind;
 
 const rowSize = (row: QueueRow): number =>
-  row.kind === "historyHead" ? SECTION_HEAD : row.kind === "bar" ? BAR : ROW;
+  row.kind === "historyHead" ? HEAD : row.kind === "bar" ? BAR : ROW;
 
 /** The Queue list's height when it was last laid out, 0 before it ever was. */
 let lastListHeight = 0;
 
 /** The sticky bar's offset in the list: below History and its heading, when there's any. */
-const barOffset = (history: number): number => (history === 0 ? 0 : SECTION_HEAD + history * ROW);
+const barOffset = (history: number): number => (history === 0 ? 0 : HEAD + history * ROW);
 
 /**
  * The Queue's list. History (the entries behind the current one, which
@@ -863,7 +881,7 @@ export function UpNextList({
 
   const renderItem = useCallback(
     ({ item }: { item: QueueRow }) => {
-      if (item.kind === "historyHead") return <SectionHead label={strings.playbackText.history} />;
+      if (item.kind === "historyHead") return <HistoryHead />;
       if (item.kind === "bar") return <UpNextBar />;
       const track = tracks.get(item.entry.trackId);
       const played = item.kind === "history";
