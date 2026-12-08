@@ -24,7 +24,7 @@ import { useWindowDimensions, View } from "react-native";
 import { Text } from "@/components/Text";
 
 import { ArtistImage } from "@/catalog/ArtistImage";
-import { SECTION_HEAD, SectionHead } from "@/catalog/CatalogLine";
+import { TitleHead, titleHeadHeight } from "@/catalog/TitleHead";
 import { COVER_ROW_TILE, CoverRow } from "@/catalog/CoverRow";
 import { CELL, grid } from "@/catalog/grid";
 import {
@@ -514,7 +514,7 @@ function ArtistContent({
   );
   const renderSlot = useCallback(
     ({ item }: { item: Item }) => {
-      if (item.type === "section") return <SectionHead label={item.label} />;
+      if (item.type === "section") return <TitleHead label={item.label} />;
       if (item.type === "shelf")
         return (
           <AlbumShelfRow
@@ -553,8 +553,8 @@ function ArtistContent({
   // About's height follows its text, so the list measures it.
   const slotSize = useCallback(
     (item: Item): number | undefined =>
-      artistSlotSize(item.type, SECTION_HEAD, similarRow, SEE_MORE_ROW, shelfHeight),
-    [shelfHeight, similarRow],
+      artistSlotSize(item.type, titleHeadHeight(fontScale), similarRow, SEE_MORE_ROW, shelfHeight),
+    [shelfHeight, similarRow, fontScale],
   );
 
   // With Online and an answer found, the counts take in what YouTube Music adds to the page.

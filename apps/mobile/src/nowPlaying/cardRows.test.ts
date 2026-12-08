@@ -355,3 +355,17 @@ test("Sleep timer uses menu rows: durations, Custom, end of track or queue, and 
     await act(() => card?.unmount());
   }
 });
+
+test("Sleep timer's card opens under its head, a heading to TalkBack", async () => {
+  let card: ReactTestRenderer | undefined;
+  try {
+    openSleepTimer();
+    card = await drawOverlay();
+    const heads = card.root
+      .findAll((node) => node.props.accessibilityRole === "header")
+      .map((node) => node.props.children as unknown);
+    assert.ok(heads.includes("Sleep Timer"), `the heads: ${JSON.stringify(heads)}`);
+  } finally {
+    await act(() => card?.unmount());
+  }
+});

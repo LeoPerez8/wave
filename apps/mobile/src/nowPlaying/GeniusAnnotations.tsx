@@ -52,7 +52,7 @@ function AnnotationCard({
   return (
     <>
       <CardEntries>
-        <View style={{ gap: CELL / 2, paddingTop: CELL, paddingBottom: CELL * 2 }}>
+        <View style={{ gap: CELL, paddingTop: CELL, paddingBottom: CELL * 2 }}>
           <CatalogLine header>{strings.playbackText.geniusAnnotations}</CatalogLine>
           <View style={{ gap: CELL }}>
             {referents.map((referent) => (

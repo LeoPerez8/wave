@@ -5,7 +5,7 @@ import { View } from "react-native";
 import { Text } from "@/components/Text";
 
 import { CELL } from "@/catalog/grid";
-import { SectionHead } from "@/catalog/CatalogLine";
+import { TitleHead } from "@/catalog/TitleHead";
 import { TotalsLine } from "@/catalog/TotalsLine";
 import type { SongRow } from "@wave/client";
 import { perfMark, useRenderCount } from "@/perf/perf";
@@ -44,7 +44,7 @@ export function ArtistStatsBlock({
   return (
     <View>
       <View>
-        <SectionHead label={strings.home.sections.stats} />
+        <TitleHead label={strings.home.sections.stats} />
         {stats.played ? (
           <View style={{ gap: CELL / 2 }}>
             <TotalsLine totals={[stats.plays, stats.minutesListened, stats.songsListened]} />
@@ -60,7 +60,7 @@ export function ArtistStatsBlock({
       </View>
       {stats.played && stats.mostPlayed.length > 0 && (
         <View>
-          <SectionHead label={strings.stats.mostPlayed} />
+          <TitleHead label={strings.stats.mostPlayed} />
           <RankedSongs ranking={stats.mostPlayed} context={context} />
         </View>
       )}
