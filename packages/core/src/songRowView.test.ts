@@ -305,6 +305,23 @@ test("rows hand every local cover file over for the app's one picker, and hide r
   );
 });
 
+test("an Up Next song from a collaborative playlist says who added it", () => {
+  const source = {
+    kind: "queue" as const,
+    entry: { key: "q:4", trackId: "42" },
+    track: librarySong,
+    addedBy: "Ana Souza",
+  };
+  assert.equal(
+    songRowView(source).accessibilityLabel,
+    "One More Time, Daft Punk, downloaded, Added by Ana Souza",
+  );
+  assert.equal(
+    songRowView(source, { language: "pt-BR" }).accessibilityLabel,
+    "One More Time, Daft Punk, baixada, Adicionada por Ana Souza",
+  );
+});
+
 test("Queue History, unresolved Queue songs and removed listening-history songs retain today's labels", () => {
   const queue = songRowView({
     kind: "queue",

@@ -3,21 +3,33 @@
  * plays a collaborative playlist, for the entries it knows the playlist place of. Songs added
  * with Play Next or Add to Queue carry none and show no one.
  */
-import { queueEntryAdder, type EntryAdder, type QueueContext, type QueueEntry } from "@wave/core";
+import {
+  queueEntryAdder,
+  queueReservesAdderCell,
+  type EntryAdder,
+  type QueueContext,
+  type QueueEntry,
+} from "@wave/core";
 import { useEffect, useMemo, useState } from "react";
 
 import { useShownCollaborations } from "@/library/collaborativePlaylists";
 import { LibraryStore } from "@/library/LibraryStore";
 import { appRuntime } from "@/library/runtime";
 
-const NONE: ReadonlyMap<string, EntryAdder> = new Map();
+/** Up Next's adder cells: whether every row keeps one, and who added each entry, by its key. */
+export interface QueueAdders {
+  readonly reserved: boolean;
+  readonly byKey: ReadonlyMap<string, EntryAdder>;
+}
+
+const NONE: QueueAdders = { reserved: false, byKey: new Map() };
 const NO_ADDERS: ReadonlyMap<number, string> = new Map();
 
-/** Each Up Next entry's adder by its queue key; empty outside a collaborative playlist. */
+/** Up Next's adder cells; none outside a collaborative playlist. */
 export const useQueueAdders = (
   context: QueueContext | null,
   entries: readonly QueueEntry[],
-): ReadonlyMap<string, EntryAdder> => {
+): QueueAdders => {
   const playlistId = context?.kind === "playlist" ? Number(context.id) : null;
   const collaboration = useShownCollaborations().get(playlistId ?? -1);
   const itemIds = useMemo(
@@ -41,16 +53,16 @@ export const useQueueAdders = (
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [wanted]);
   return useMemo(() => {
-    if (collaboration === undefined || adders.size === 0) return NONE;
-    const byKey = new Map<string, EntryAdder>();
     const lookup = {
-      membersOf: () => collaboration.members,
+      membersOf: () => collaboration?.members,
       adderOf: (itemId: number) => adders.get(itemId),
     };
+    if (!queueReservesAdderCell(context, lookup.membersOf)) return NONE;
+    const byKey = new Map<string, EntryAdder>();
     for (const entry of entries) {
       const adder = queueEntryAdder(context, entry.itemId, lookup);
       if (adder !== null) byKey.set(entry.key, adder);
     }
-    return byKey;
+    return { reserved: true, byKey };
   }, [context, collaboration, adders, entries]);
 };
