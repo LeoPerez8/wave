@@ -123,12 +123,18 @@ describe("the questions", () => {
   test("Make Collaborative says what members can do and what stays with the owner", () => {
     const en = confirmMakeCollaborative("Friday Night");
     assert.equal(en.title, "Make “Friday Night” collaborative?");
-    assert.match(en.message, /add, remove and reorder songs/);
-    assert.match(en.message, /Only you invite/);
+    assert.equal(
+      en.message,
+      "Members can add, remove and reorder songs, rename it and invite people. Only you remove members, end the collaboration and delete the playlist.",
+    );
     assert.equal(en.action.label, "Make Collaborative");
     assert.notEqual(en.action.destructive, true);
     const pt = confirmMakeCollaborative("Rolê de sexta", "pt-BR");
     assert.equal(pt.title, "Tornar “Rolê de sexta” colaborativa?");
+    assert.equal(
+      pt.message,
+      "Os membros poderão adicionar, remover e reordenar músicas, mudar o nome e convidar pessoas. Só você remove membros, encerra a colaboração e apaga a playlist.",
+    );
     assert.equal(pt.action.label, "Tornar colaborativa");
   });
 

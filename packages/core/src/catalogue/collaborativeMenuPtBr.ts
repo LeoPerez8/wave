@@ -13,7 +13,7 @@ const othersKeepACopy = (count: number): string =>
 export const collaborativeMenuPtBr: typeof collaborativeMenuEn = {
   makeTitle: (name) => `Tornar “${name}” colaborativa?`,
   makeMessage:
-    "Quem entrar pelo seu convite poderá adicionar, remover e reordenar músicas e mudar o nome. Só você convida, remove membros e apaga a playlist.",
+    "Os membros poderão adicionar, remover e reordenar músicas, mudar o nome e convidar pessoas. Só você remove membros, encerra a colaboração e apaga a playlist.",
   makeAction: "Tornar colaborativa",
   signInTitle: "Inicie sessão na conta Wave",
   signInMessage:

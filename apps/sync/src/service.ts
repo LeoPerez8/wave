@@ -743,6 +743,15 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
     return new Response(null, { status: 204 });
   });
 
+  /** A request's JSON body by field: undefined for a field it lacks or a body that isn't an object. */
+  const bodyFields = async (request: Request): Promise<(key: string) => unknown> => {
+    const body = await readJson(request);
+    return (key) =>
+      typeof body === "object" && body !== null && key in body
+        ? (body as Record<string, unknown>)[key]
+        : undefined;
+  };
+
   /**
    * Keeps the body's name and photo for the session's account, as a sign-in keeps the ID
    * token's: an app that signed in before they were kept sends them each time it starts. Each
@@ -752,11 +761,7 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
    * and the app's is ignored with the same 204.
    */
   const putAccountName = withSession(async ({ request }, session) => {
-    const body = await readJson(request);
-    const field = (key: string): unknown =>
-      typeof body === "object" && body !== null && key in body
-        ? (body as Record<string, unknown>)[key]
-        : undefined;
+    const field = await bodyFields(request);
     const name = accountName(field("name"));
     const photoUrl = accountPhotoUrl(field("photoUrl"));
     if (name === null && photoUrl === null) throw failure(400, "bad_request");
@@ -780,11 +785,7 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
 
   /** The playlist id a request's JSON body names as `playlistId`; a 400 without one. */
   const playlistInBody = async (request: Request): Promise<string> => {
-    const body = await readJson(request);
-    const playlistId =
-      typeof body === "object" && body !== null && "playlistId" in body
-        ? body.playlistId
-        : undefined;
+    const playlistId = (await bodyFields(request))("playlistId");
     if (typeof playlistId !== "string" || playlistId === "") throw failure(400, "bad_request");
     return playlistId;
   };
@@ -886,11 +887,7 @@ export const createSyncService = (options: SyncServiceOptions): SyncService => {
 
   /** Any member invites the account `accountId` to the playlist `playlistId`. */
   const sendOneInvite = withSession(async ({ request }, session) => {
-    const body = await readJson(request);
-    const field = (key: string): unknown =>
-      typeof body === "object" && body !== null && key in body
-        ? (body as Record<string, unknown>)[key]
-        : undefined;
+    const field = await bodyFields(request);
     const playlistId = field("playlistId");
     const accountId = field("accountId");
     if (typeof playlistId !== "string" || playlistId === "") throw failure(400, "bad_request");

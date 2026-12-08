@@ -1569,7 +1569,7 @@ Wave has to feel instant on the weakest phone it serves (#1346). The **reference
 - iOS and web. Windows and Linux have their own spec, `docs/spec-desktop.md`.
 - Streaming services other than YouTube Music (see YT Music), cloud libraries, network shares. Spotify is only read for playlists to import, and nothing streams from it.
 - Uploading audio to the Wave account, a web view of it, and signing in with anything but Google.
-- For collaborative playlists: collaborating with people on YouTube Music or mirroring a playlist there, public playlists, finding other users outside an invite, moderation, a realtime channel, system notifications for invites or changes, and editing on the desktop.
+- For collaborative playlists: collaborating with people on YouTube Music or mirroring a playlist there, public playlists, finding other users outside an invite, moderation, a realtime channel, system notifications for changes, and editing on the desktop.
 - Play Store distribution.
 - Chromecast / casting; Android Auto beyond what Media3 provides for free. Android Auto is one of the two primary listening scenes, so a browsable Auto library is the first v2 candidate.
 - Languages other than English and Brazilian Portuguese, and a language picker inside Wave (see Language).
