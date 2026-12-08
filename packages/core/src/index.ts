@@ -4127,3 +4127,22 @@ export type {
   OtherOrbitsShown,
   ServedOrbit,
 } from "./otherOrbits.ts";
+export {
+  PUBLIC_PROFILE_NOTICE_SEEN_SETTING,
+  PUBLIC_PROFILE_SETTING,
+  publicOrbitStep,
+  publicOrbitSummary,
+  publicOrbitTrackIds,
+  readPublicProfile,
+  readPublicProfileNoticeSeen,
+  writePublicProfile,
+  writePublicProfileNoticeSeen,
+} from "./publicOrbit.ts";
+export type {
+  PublicOrbitInput,
+  PublicOrbitSeed,
+  PublicOrbitSent,
+  PublicOrbitSources,
+  PublicOrbitStep,
+  PublicOrbitTrack,
+} from "./publicOrbit.ts";

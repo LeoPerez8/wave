@@ -15,6 +15,11 @@ export interface WaveSyncPorts {
   /** Hears what each sync changed on the phone, to show it. */
   readonly pulled: (changes: SyncedChanges) => void;
   /**
+   * Hears each account sync that finished, with what it pulled: the public
+   * orbit can go up after it (`publicOrbitSynced`).
+   */
+  readonly synced: (changes: SyncedChanges) => void;
+  /**
    * Follows the Wave account's Soulseek account after each pull, natively
    * (`WaveSoulseek.followWaveAccount`): JS never sees its credentials. Then
    * Download in best quality's switch settles with its synced copy
