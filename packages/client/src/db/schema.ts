@@ -718,7 +718,7 @@ export const collaborations = sqliteTable("collaborations", {
   cursor: text("cursor"),
   /** A pull brought a change this device didn't make, and the playlist wasn't opened since. */
   unseen: integer("unseen", { mode: "boolean" }).notNull().default(false),
-  /** The invite link this device created (only its creator ever holds the address). */
+  /** Unused since the invite link went (#1979); kept so the table needs no migration. */
   inviteUrl: text("invite_url"),
   inviteExpiresAt: integer("invite_expires_at"),
 });

@@ -63,7 +63,7 @@ const smartLinkFilters = () =>
     ],
   }));
 
-/** The sync service (the Wave account); its `/invite` links open Wave (the second VIEW filter). */
+/** The sync service (the Wave account). */
 const SYNC_URL = "https://wave-sync.leonardolp2424.workers.dev";
 
 const config: ExpoConfig = {
@@ -127,17 +127,6 @@ const config: ExpoConfig = {
       // A smart link (a release's page with one button per service: fanlink.tv, song.link, lnk.to,
       // HyperFollow) opens Wave, which opens what its page points to, as sharing it does.
       ...smartLinkFilters(),
-      // A collaborative playlist's invite link, `https://<sync service>/invite#<token>`, opens its
-      // join screen (docs/spec.md, Collaborative playlists, Invite link). A filter of its own, so
-      // only that path is Wave's on the sync service's host. Verified as an App Link: the sync
-      // service answers `/.well-known/assetlinks.json` with the release key's certificate, so a
-      // released APK opens the link with nothing to turn on in Open by default.
-      {
-        action: "VIEW",
-        autoVerify: true,
-        category: ["BROWSABLE", "DEFAULT"],
-        data: [{ scheme: "https", host: new URL(SYNC_URL).host, pathPrefix: "/invite" }],
-      },
     ],
   },
   experiments: {

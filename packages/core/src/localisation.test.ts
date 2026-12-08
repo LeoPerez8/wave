@@ -219,20 +219,8 @@ describe("acceptedLanguages", () => {
     assert.equal(resolveAppLanguage(acceptedLanguages("")), "en");
   });
 
-  test("picks the invite page's language", () => {
+  test("picks a page's language", () => {
     assert.equal(resolveAppLanguage(acceptedLanguages("fr-FR,pt-BR;q=0.8")), "pt-BR");
-  });
-});
-
-describe("the invite page", () => {
-  test("says only that it's a Wave invite, in both languages", () => {
-    for (const language of ["en", "pt-BR"] as const) {
-      const page = catalogueOf(language).invitePage;
-      for (const text of [page.title, page.heading, page.body]) {
-        assert.ok(text.includes("Wave"), `${language}: ${text}`);
-      }
-    }
-    assert.notEqual(catalogueOf("en").invitePage.body, catalogueOf("pt-BR").invitePage.body);
   });
 });
 

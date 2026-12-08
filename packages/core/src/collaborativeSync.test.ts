@@ -155,7 +155,7 @@ describe("refusalEndsMembership", () => {
   });
 
   test("a full playlist or any other refusal only stops that playlist until the next cycle", () => {
-    for (const refusal of ["full", "notOwner", "notFound", "taken", "linkNotValid"] as const) {
+    for (const refusal of ["full", "notOwner", "notFound", "taken", "noInvite"] as const) {
       assert.equal(refusalEndsMembership(refusal), false, refusal);
     }
   });

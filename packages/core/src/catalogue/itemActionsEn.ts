@@ -30,7 +30,6 @@ export const itemActionsEn = {
     // A collaborative playlist's entries (docs/spec.md, Collaborative playlists, The menu).
     makeCollaborative: "Make Collaborative",
     collaboration: "Collaboration",
-    invite: "Invite",
     leavePlaylist: "Leave Playlist",
     fixSong: "Fix Song",
     fixSongs: "Fix Songs",

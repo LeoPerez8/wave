@@ -15,9 +15,7 @@ import {
   convertToCollaborative,
   forgetCollaboration,
   keepCollaborationMembers,
-  keepInviteLink,
   selectCollaborations,
-  selectInviteLink,
 } from "./collaborations.ts";
 import { createPlaylist, selectPlaylists } from "./playlists.ts";
 import * as schema from "./schema.ts";
@@ -82,10 +80,8 @@ test("members of a playlist this device has no record of are not kept", async ()
 
 test("an ended collaboration is forgotten, and the playlist stays the owner's", async () => {
   const { db, syncId } = await madeCollaborative();
-  keepInviteLink(db, syncId, { url: "https://x/invite#t", expiresAt: 9000 });
   forgetCollaboration(db, syncId);
   assert.deepEqual(selectCollaborations(db), []);
-  assert.equal(selectInviteLink(db, syncId), null);
   assert.deepEqual(
     selectPlaylists(db).map(({ name }) => name),
     ["Friday"],

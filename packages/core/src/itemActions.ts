@@ -180,7 +180,6 @@ export type ItemAction =
   | "deletePlaylists"
   | "makeCollaborative"
   | "collaboration"
-  | "invite"
   | "leavePlaylist"
   | "fixSong"
   | "fixSongs"

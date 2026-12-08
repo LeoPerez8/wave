@@ -78,7 +78,6 @@ import { openSharePlaylist } from "@/share/sharePlaylist";
 import {
   leavePlaylistFlow,
   makeCollaborativeFlow,
-  openInvite,
   otherMembers,
   useCollaborations,
 } from "@/collaboration/collaborativePlaylists";
@@ -904,8 +903,6 @@ export const itemActionPress = ({
         return run(() => playlist !== undefined && void makeCollaborativeFlow(playlist));
       case "collaboration":
         return run(() => playlist !== undefined && openCollaboration(playlist.id));
-      case "invite":
-        return run(() => playlist !== undefined && openInvite(playlist));
       case "leavePlaylist":
         return asking(entry.action, (onConfirm) => {
           if (playlist === undefined) return;
