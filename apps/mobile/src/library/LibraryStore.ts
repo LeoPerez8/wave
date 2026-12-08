@@ -97,7 +97,7 @@ import {
   type FollowReleaseCache,
 } from "@wave/client/db/followReleases";
 import { keyPlaylistMatchTitles, playlistEntriesKeyed } from "@wave/client/db/playlistMatchTitles";
-import type { ArtworkPalette, FollowRelease, LeavingSong } from "@wave/core";
+import type { ArtworkPalette, FollowRelease, LeavingSong, PublicOrbitTrack } from "@wave/core";
 import type { FollowedArtist, FollowLevel } from "@wave/core";
 import {
   selectFollow,
@@ -516,6 +516,8 @@ import {
   hasPlayableSongOutside,
   selectSongGenres,
   selectSongWithVideo,
+  selectOrbitTracks,
+  selectRecordingTracks,
   selectVideoIds,
   type SongGenres,
   type TrackScope,
@@ -1008,6 +1010,24 @@ export class LibraryStore extends Context.Service<
      * (a song link's Library copy), or null.
      */
     readonly songWithVideo: (videoId: string) => Effect.Effect<SongRow | null, LibraryStoreError>;
+    /**
+     * The Library's song of each recording key (Core's `recordingKey`), by
+     * key, one with a file first; keys it lacks are left out. Another
+     * account's orbit names its songs so (`db/tracks.ts#selectRecordingTracks`).
+     */
+    readonly recordingTracks: (
+      keys: readonly string[],
+    ) => Effect.Effect<
+      ReadonlyMap<string, { readonly id: number; readonly playable: boolean }>,
+      LibraryStoreError
+    >;
+    /**
+     * What the account's public orbit names each of the songs [ids] by, by
+     * song id (Core's `publicOrbitSummary`; `db/tracks.ts#selectOrbitTracks`).
+     */
+    readonly orbitTracks: (
+      ids: readonly number[],
+    ) => Effect.Effect<ReadonlyMap<number, PublicOrbitTrack>, LibraryStoreError>;
     /** Downloaded Library copies of [videoIds], in one read, by video id. */
     readonly songsWithVideos: (
       videoIds: readonly string[],
@@ -2514,6 +2534,10 @@ const make = Effect.gen(function* () {
       }),
     songsWithVideos: (videoIds) =>
       attempt("read the songs of videos", (db) => selectSongsWithVideos(db, videoIds)),
+    recordingTracks: (keys) =>
+      attempt("read the songs of recordings", (db) => selectRecordingTracks(db, keys)),
+    orbitTracks: (ids) =>
+      attempt("read the public orbit's songs", (db) => selectOrbitTracks(db, ids)),
     countedPlays: (ids) =>
       attempt("read the songs' counted plays", (db) => selectCountedPlays(db, ids)),
     songCountedPlays: (trackIds) =>

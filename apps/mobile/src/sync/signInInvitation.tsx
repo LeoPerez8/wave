@@ -48,7 +48,7 @@ const INVITATION_KEY = "firstRun.signInInvitation";
 const USED_BEFORE_KEYS = ["updates.seenVersion", "waveAccount.cardSeen"] as const;
 
 /** One thing an account brings: its glyph, a short title and a line under it. */
-function Unlock({ icon: Glyph, title, line }: { icon: Icon; title: string; line: string }) {
+export function Unlock({ icon: Glyph, title, line }: { icon: Icon; title: string; line: string }) {
   const ink = useThemeColor("foreground");
   return (
     <View className="flex-row" style={{ gap: CELL * 2 }}>

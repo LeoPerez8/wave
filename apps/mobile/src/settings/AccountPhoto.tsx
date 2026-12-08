@@ -20,10 +20,13 @@ export function AccountPhoto({
   name,
   photoUrl,
   size = ACCOUNT_PHOTO,
+  ground = "fill",
 }: {
   name: string;
   photoUrl: string | null;
   size?: number;
+  /** The circle's ground: a step up (`separator`) where it sits on a card's fill. */
+  ground?: "fill" | "separator";
 }) {
   const secondary = useThemeColor("secondary");
   const fill = useThemeColor("fill");
@@ -39,7 +42,10 @@ export function AccountPhoto({
     );
   const initial = artistInitial(name);
   return (
-    <View className="items-center justify-center bg-fill" style={circle}>
+    <View
+      className={`items-center justify-center ${ground === "fill" ? "bg-fill" : "bg-separator"}`}
+      style={circle}
+    >
       {initial === "" ? (
         <IconUser size={size / 3} color={secondary} strokeWidth={PLACEHOLDER_STROKE} />
       ) : (

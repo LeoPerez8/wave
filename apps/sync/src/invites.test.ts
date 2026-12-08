@@ -640,7 +640,7 @@ describe("the invite link", () => {
 
 describe("the migration", () => {
   test("adds the invite table and leaves the others as they are", async () => {
-    const db = await freshDatabase({ until: "0025_log_usage" });
+    const db = await freshDatabase({ until: "0026_public_orbits" });
     const schema = async () =>
       (await db.execute("SELECT name, sql FROM sqlite_master ORDER BY name")).rows.map((row) => [
         row.name,
@@ -648,8 +648,8 @@ describe("the migration", () => {
       ]);
     const tables = await schema();
 
-    assert.deepEqual(await migrate(db, { until: "0026_playlist_invites" }), [
-      "0026_playlist_invites",
+    assert.deepEqual(await migrate(db, { until: "0027_playlist_invites" }), [
+      "0027_playlist_invites",
     ]);
 
     const after = await schema();

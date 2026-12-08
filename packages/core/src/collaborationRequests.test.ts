@@ -11,20 +11,42 @@ import {
   leaveCollaborationCall,
   makeCollaborationCall,
   membersCall,
+  orbitSummary,
+  orbitsCall,
   playlistPullCall,
   playlistPushCall,
+  putOrbitCall,
   readCollaborationMember,
   receivedInvitesCall,
   removeMemberCall,
+  removeOrbitCall,
   searchAccountsCall,
   sendInviteCall,
   sentInvitesCall,
   type CollaborationCall,
+  type OrbitSummary,
 } from "./index.ts";
 
 const LIST = "5f0c1a2b3c4d5e6f708192a3b4c5d6e7";
 const ANA = "0b6e1a2b-3c4d-4e5f-8a9b-0c1d2e3f4a5b";
 const PHOTO = "https://lh3.googleusercontent.com/a/ana=s96-c";
+
+const SUMMARY: OrbitSummary = orbitSummary({
+  at: 1_800_000_000_000,
+  orbit: Array.from({ length: 9 }, (_, n) => ({
+    title: `Song ${n}`,
+    credit: "Bo",
+    album: null,
+    albumArtist: "Bo",
+    discNumber: null,
+    trackNumber: null,
+    durationMs: null,
+    videoId: null,
+  })),
+  taste: { at: 1_800_000_000_000, songs: new Map(), artists: new Map(), genres: new Map() },
+  dislikes: [],
+  librarySong: () => undefined,
+})!;
 
 const collaboration = {
   playlistId: LIST,
@@ -58,6 +80,9 @@ const every: readonly CollaborationCall<unknown>[] = [
   playlistPushCall(LIST, "{}"),
   playlistPullCall(LIST, null),
   playlistPullCall(LIST, "17"),
+  putOrbitCall(SUMMARY),
+  removeOrbitCall(),
+  orbitsCall(),
 ];
 
 describe("collaboration requests", () => {
@@ -97,6 +122,9 @@ describe("collaboration requests", () => {
         { method: "POST", path: `/v1/collaboration/push?playlist=${LIST}`, body: "{}" },
         { method: "GET", path: `/v1/collaboration/pull?playlist=${LIST}`, body: null },
         { method: "GET", path: `/v1/collaboration/pull?playlist=${LIST}&since=17`, body: null },
+        { method: "PUT", path: "/v1/orbit", body: JSON.stringify(SUMMARY) },
+        { method: "DELETE", path: "/v1/orbit", body: null },
+        { method: "GET", path: "/v1/orbits", body: null },
       ],
     );
   });
@@ -168,6 +196,13 @@ describe("collaboration requests", () => {
       ["DELETE", "/v1/invites"],
       ["GET", "/v1/invites/accept"],
       ["POST", "/v1/invites/accept?playlist=a"],
+      ["GET", "/v1/orbit"],
+      ["POST", "/v1/orbit"],
+      ["PUT", "/v1/orbits"],
+      ["DELETE", "/v1/orbits"],
+      ["PUT", "/v1/orbit?account=a"],
+      ["GET", "/v1/orbits?account=a"],
+      ["GET", "/v1/orbits/a"],
     ] as const)
       assert.equal(isCollaborationRequest(method, path), false, `${method} ${path}`);
   });
@@ -327,6 +362,76 @@ describe("collaboration requests", () => {
         type: "failed",
         status,
       });
+  });
+});
+
+const BO = "1c7f2b3c-4d5e-4f60-9b0c-1d2e3f4a5b6c";
+const BO_PHOTO = "https://lh3.googleusercontent.com/a/bo=s96-c";
+
+/** One orbit as `GET /v1/orbits` serves it: Bo's, unless [over] says otherwise. */
+const row = (over: Record<string, unknown> = {}) => ({
+  accountId: BO,
+  name: "Bo Lima",
+  photoUrl: BO_PHOTO,
+  summary: SUMMARY,
+  ...over,
+});
+
+/** What `GET /v1/orbits` answering [orbits] reads as. */
+const readOrbits = (orbits: unknown) =>
+  collaborationAnswer(orbitsCall(), 200, JSON.stringify({ orbits }));
+
+describe("orbitsCall", () => {
+  test("reads each served orbit with who it is", () => {
+    assert.deepEqual(readOrbits([row(), row({ accountId: "cai", name: "Cai", photoUrl: null })]), {
+      type: "done",
+      value: [
+        { accountId: BO, name: "Bo Lima", photo: BO_PHOTO, summary: SUMMARY },
+        { accountId: "cai", name: "Cai", photo: null, summary: SUMMARY },
+      ],
+    });
+  });
+
+  test("a photo that isn't an account photo's address reads as none", () => {
+    assert.deepEqual(readOrbits([row({ photoUrl: "https://example.com/bo.png" })]), {
+      type: "done",
+      value: [{ accountId: BO, name: "Bo Lima", photo: null, summary: SUMMARY }],
+    });
+  });
+
+  test("leaves out a row without a name or without a summary's shape", () => {
+    assert.deepEqual(
+      readOrbits([
+        row({ accountId: "nameless", name: null }),
+        row({ accountId: "short", summary: { ...SUMMARY, orbit: SUMMARY.orbit.slice(0, 8) } }),
+        row({ accountId: 7 }),
+        "bo",
+        row(),
+      ]),
+      {
+        type: "done",
+        value: [{ accountId: BO, name: "Bo Lima", photo: BO_PHOTO, summary: SUMMARY }],
+      },
+    );
+  });
+
+  test("an answer without a list of orbits is a failure", () => {
+    for (const body of ["[]", "{}", '{"orbits":{}}', "<html>"])
+      assert.deepEqual(collaborationAnswer(orbitsCall(), 200, body), {
+        type: "failed",
+        status: 200,
+      });
+  });
+
+  test("a summary past the service's cap is refused as full", () => {
+    assert.deepEqual(
+      collaborationAnswer(
+        putOrbitCall(SUMMARY),
+        413,
+        '{"error":"limit","limit":"maxOrbitSummaryBytes"}',
+      ),
+      { type: "refused", refusal: "full", limit: "maxOrbitSummaryBytes" },
+    );
   });
 });
 

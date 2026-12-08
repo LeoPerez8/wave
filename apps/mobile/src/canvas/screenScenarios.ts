@@ -204,7 +204,73 @@ const publishSheet = (atLimit: boolean) => async (): Promise<void> => {
   });
 };
 
+/** Other orbits (#1965) filled with made-up people, signed in, [chosen] in order. */
+const otherOrbits = (chosen: readonly string[]) => async (): Promise<void> => {
+  const { otherOrbitsFixture } = await import("./otherOrbitsFixture");
+  await otherOrbitsFixture(chosen);
+};
+
+/** Signs the made-up account Public profile's scenarios show in (no network). */
+const signInMadeUpAccount = async (): Promise<void> => {
+  const { signInCanvasAccount } = await import("./canvasAccount");
+  signInCanvasAccount({ email: "alex@example.com", name: "Alex", photoUrl: null });
+};
+
 export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
+  {
+    ...screen(
+      "other-orbits",
+      "/",
+      "Other orbits after In your orbit: Marina's, Caio's and Teo's carousels, with Edit.",
+    ),
+    open: async () => {
+      const { CHOSEN } = await import("./otherOrbitsFixture");
+      await otherOrbits(CHOSEN)();
+    },
+  },
+  {
+    ...screen(
+      "other-orbits-empty",
+      "/",
+      "Other orbits with nobody chosen: the invitation card with Choose People.",
+    ),
+    open: otherOrbits([]),
+  },
+  {
+    ...screen(
+      "other-orbits-edit",
+      "/",
+      "Other orbits' Edit: Marina, Caio and Teo chosen, Bia unavailable, the other public profiles to add.",
+    ),
+    open: async () => {
+      const { CHOSEN } = await import("./otherOrbitsFixture");
+      await otherOrbits(CHOSEN)();
+      const { openOtherOrbitsEditor } = await import("@/home/OtherOrbits");
+      openOtherOrbitsEditor();
+    },
+  },
+  {
+    ...screen(
+      "public-profile-switch",
+      "/settings/accounts",
+      "Wave Account signed in as a made-up account, with Public profile on and its line.",
+    ),
+    open: signInMadeUpAccount,
+  },
+  {
+    ...screen(
+      "public-profile-notice",
+      "/",
+      "The one-time card after the account's first sync: the profile is now public, what it shares, Make Private and Keep Public.",
+    ),
+    open: async () => {
+      await signInMadeUpAccount();
+      // As the account's first sync of the launch ends; the card follows on its own.
+      const { accountSynced } = await import("@/sync/publicOrbit");
+      accountSynced.set(true);
+    },
+  },
+
   screen("home", "/", "Home with the snapshot's listening history and recommendations."),
   {
     ...screen("now-playing", "/", "Now Playing on the saved queue's current song."),

@@ -10,6 +10,7 @@ export const homeEn = {
     dj: "DJ",
     discover: "Discover",
     "in-your-orbit": "In your orbit",
+    "other-orbits": "Other orbits",
     "from-your-library": "From your library",
     "recently-added": "Recently added",
     "recently-played": "Recently played",
@@ -32,6 +33,7 @@ export const homeEn = {
     /** A mix's card, by the kind of mix it was. */
     mixes: {
       magic: "Magic Queue",
+      orbit: "Magic Queue",
       dj: "DJ",
       discoverMix: "Mix",
       mix: "Mix",
@@ -60,4 +62,25 @@ export const homeEn = {
   options: "Home options",
   adjustRecommendations: "Adjust recommendations",
   notOnHome: "Not on Home",
+  /** Other orbits (#1965): other accounts' orbits, one carousel per person chosen. */
+  otherOrbits: {
+    edit: "Edit",
+    /** A carousel's head, as a screen reader says it: a tap plays all 9 songs. */
+    play: (name: string) => `Play ${name}'s orbit as a Magic Queue`,
+    /** A song card's label: a tap starts a Magic Queue from it, guided by [name]'s taste. */
+    startFrom: (title: string, artist: string, name: string) =>
+      `${title}, ${artist}. Starts a Magic Queue guided by ${name}'s taste`,
+    invitationTitle: "Listen through someone's taste",
+    invitation:
+      "Choose people with a public profile. Their orbit shows here, and a tap plays a Magic Queue their taste guides.",
+    choosePeople: "Choose People",
+    /** The editor: the people shown, then the public profiles not chosen. */
+    place: { from: "from Other orbits", to: "to Other orbits" },
+    notChosen: "Public profiles",
+    unavailable: "Unavailable",
+    /** A chosen person the service no longer serves: their name went with their public profile. */
+    notServed: "No longer public",
+    editNote:
+      "Only public profiles with an orbit are listed. Someone unavailable comes back on their own.",
+  },
 };

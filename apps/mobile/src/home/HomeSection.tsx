@@ -90,6 +90,7 @@ import { useFromYourLibrary } from "./fromYourLibrary";
 import { CarouselPageDots, MagicQueueCarousel } from "./MagicQueueCarousel";
 import { useHomeArrangement } from "./homeArrangement";
 import { tapInYourOrbit, useInYourOrbit } from "./inYourOrbit";
+import { OtherOrbitsSection } from "./OtherOrbits";
 import { useMostPlayedOfAllTime } from "./mostPlayedOfAllTime";
 
 import { AlbumShelf, ArtistShelf, MostPlayedRows, SongRows } from "./HomeSections";
@@ -983,6 +984,7 @@ const SECTIONS: Record<HomeSectionId, ComponentType<SectionProps>> = {
   "magic-queue": MagicQueueHomeSection,
   "artist-mixes": ArtistMixesHomeSection,
   "in-your-orbit": InYourOrbit,
+  "other-orbits": OtherOrbitsSection,
   "from-your-library": FromYourLibrary,
   "community-playlists": CommunityPlaylists,
   "new-releases": NewReleases,

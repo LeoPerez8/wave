@@ -143,6 +143,30 @@ describe("recentlyPlayedContexts", () => {
       playedAt: 800,
     });
   });
+  test("a Magic Queue that follows another account's orbit shows once, as a mix", () => {
+    const magic = { kind: "magic", id: "56" };
+    const orbit = recordedPlayContext(magic, {
+      id: "56",
+      seed: { kind: "track", id: "yt:g" },
+      tasteOwner: { accountId: "acct-2" },
+    });
+    const replay = mixReplayContext(orbit!);
+    const read = plays(
+      [orbit!.kind, orbit!.id, "yt:g", 900],
+      [orbit!.kind, orbit!.id, "41", 800],
+      [replay.kind, replay.id, "42", 700],
+      [orbit!.kind, orbit!.id, "yt:h", 600],
+    );
+
+    const cards = recentlyPlayedContexts(read, 12, true);
+    assert.equal(cards?.length, 1);
+    assert.deepEqual(cards?.[0], {
+      kind: "mix",
+      context: orbit,
+      trackId: "yt:g",
+      playedAt: 900,
+    });
+  });
 });
 
 describe("recentlyPlayedContexts, read a page at a time", () => {

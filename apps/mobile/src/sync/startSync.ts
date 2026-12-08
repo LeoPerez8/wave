@@ -18,6 +18,7 @@ import { followPulledBestQuality } from "@/settings/bestQuality";
 import { syncedLooks } from "@/settings/looks";
 
 import type { SyncedChanges } from "@wave/client/sync/syncCycle";
+import { publicOrbitSynced, startPublicOrbit } from "./publicOrbit";
 import { syncedPreferences } from "./syncedPreferences";
 import { WaveSync } from "./WaveSync";
 
@@ -74,7 +75,8 @@ const showPulled = (changes: SyncedChanges): void => {
  * (`WaveSync`), and tells it of the changes made here: playlist edits,
  * stars, dislikes, follows, plays (Wave's own in batches, imported ones as edits) and the song
  * list (scans, downloads, deletions). Plays pulled from the account aren't
- * changes made here, so they start no sync. Synced preferences tell it as they're stamped
+ * changes made here, so they start no sync. After each sync the public orbit
+ * may go up (`publicOrbit`). Synced preferences tell it as they're stamped
  * (`startServices`). Signed out, `WaveSync` isn't built: the first
  * signed-in session builds it. The app's root layout calls it; a headless
  * start (Android Auto) doesn't sync. Safe to call repeatedly.
@@ -93,6 +95,7 @@ export const startSync = (): void => {
   followsSaved.subscribe(changed(false));
   onPlaysRecorded(recorded);
   libraryVersion.subscribe(changed(true));
+  startPublicOrbit();
 };
 
 /**
@@ -125,6 +128,7 @@ const startSyncing = (): void => {
           preferences: syncedPreferences,
           looks: syncedLooks,
           pulled: showPulled,
+          synced: publicOrbitSynced,
           soulseek: () => WaveSoulseek.followWaveAccount().finally(followPulledBestQuality),
         }),
       ),

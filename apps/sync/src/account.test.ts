@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { addMember } from "./collaborations.ts";
-import { favorite, harness, pull, push, requestAccountDeletion } from "./testing.ts";
+import { favorite, harness, orbitSummary, pull, push, requestAccountDeletion } from "./testing.ts";
 
 const play = (id: string) => ({
   id,
@@ -200,6 +200,7 @@ describe("DELETE /v1/account", () => {
       const soulseek = { username: "quietfern42", password: "fixture-soulseek-password" };
       await service.request("PUT", "/v1/soulseek", { session, json: soulseek });
       await service.request("GET", "/v1/genius/search?q=Teardrop%20Massive%20Attack", { session });
+      await service.request("PUT", "/v1/orbit", { session, json: orbitSummary(service.now) });
       service.now += 24 * 60 * 60 * 1000;
     }
 

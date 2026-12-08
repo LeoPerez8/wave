@@ -7,6 +7,9 @@ import { WaveAccount } from "@/native/waveAccount";
 /** Whether a Wave account is signed in; null until the native module has said. */
 const signedIn = makeExternalStore<boolean | null>(null);
 
+/** The signed-in account's email, which tells one account from another; null otherwise. */
+let account: string | null = null;
+
 let listening = false;
 
 /** Starts following the native module's session, the first time anything asks. */
@@ -16,6 +19,7 @@ const listen = (): void => {
   let heard = false;
   const changed = (session: WaveSession): void => {
     heard = true;
+    account = session.status === "signedIn" ? session.account.email : null;
     signedIn.set(session.status === "signedIn");
   };
   WaveAccount.addListener("onSessionChanged", changed);
@@ -46,6 +50,16 @@ export const useWaveSignedIn = (): boolean | null =>
 export const waveSignedInNow = (): boolean | null => {
   listen();
   return signedIn.get();
+};
+
+/**
+ * The Wave account signed in now, by its email, outside React: a read that
+ * answers for one account checks it's still the one signed in. Null signed
+ * out, and until the native module has said.
+ */
+export const waveAccountNow = (): string | null => {
+  listen();
+  return account;
 };
 
 /**

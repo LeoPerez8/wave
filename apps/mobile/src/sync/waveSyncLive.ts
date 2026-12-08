@@ -38,7 +38,7 @@ export const make = Effect.gen(function* () {
   const runCycle = async (songs: boolean): Promise<boolean> => {
     if (account === null || ports === null) return false;
     perfCount("sync.run");
-    const { preferences, looks, pulled, soulseek } = ports;
+    const { preferences, looks, pulled, synced, soulseek } = ports;
     const finished = await Effect.runPromise(
       store.syncWithAccount({
         transport: WaveAccount,
@@ -56,6 +56,7 @@ export const make = Effect.gen(function* () {
     ).then(
       (result) => {
         pulled(result.pulled);
+        synced(result.pulled);
         return true;
       },
       (error: unknown) => {

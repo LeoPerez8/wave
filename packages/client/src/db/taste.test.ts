@@ -1,5 +1,11 @@
 /// <reference types="node" />
-import { ytFavoriteWithoutFile, type PlayEvent, type YtAlbumSong } from "@wave/core";
+import {
+  orbitPlayContext,
+  tasteProfile,
+  ytFavoriteWithoutFile,
+  type PlayEvent,
+  type YtAlbumSong,
+} from "@wave/core";
 import { eq } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { beforeEach, describe, test } from "node:test";
@@ -133,5 +139,24 @@ describe("What the taste profile is derived from", () => {
         at(String(downloaded), 2_000),
         at(String(downloaded), 3_000, "skipped"),
       ]);
+  });
+
+  test("a play of someone else's orbit says so, and the owner's taste leaves it out", () => {
+    const own = addTrack(db, { title: "Own" });
+    const theirs = addTrack(db, { title: "Theirs" });
+    recordPlay(db, play(own, 1_000, { context: { kind: "album", id: "1" } }));
+    recordPlay(db, play(theirs, 2_000, { context: orbitPlayContext("acc-marina") }));
+    for (const plays of [tasteHistory(db).plays, tastePlaysPage(db, [-Number.MAX_VALUE, 0]).rows])
+      assert.deepEqual(
+        plays.map((play) => [play.trackId, play.context?.kind ?? null]),
+        [
+          [String(own), "album"],
+          [String(theirs), "orbit"],
+        ],
+      );
+    const songOf = (trackId: string) => ({ trackId, artists: [], genre: null, style: null });
+    const songs = tasteProfile(tasteHistory(db), songOf, 3_000).songs;
+    assert.equal(songs.has(String(own)), true);
+    assert.equal(songs.has(String(theirs)), false);
   });
 });

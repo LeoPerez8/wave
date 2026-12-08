@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 
 import {
   magicArtistKey,
+  orbitPlayContext,
   tasteProfile,
   tasteLearned,
   ytTrackId,
@@ -75,6 +76,19 @@ describe("The live taste profile", () => {
     await runTestPromise(live.played(playedThrough(streamed)));
     assert.equal(await songScore(live, "7"), 1);
     assert.equal(await songScore(live, streamed), 1);
+  });
+
+  test("leaves out a play of someone else's orbit, as the history does", async () => {
+    const { live } = liveTaste();
+    await runTestPromise(live.profile);
+    await runTestPromise(
+      live.played({ ...playedThrough("7"), context: orbitPlayContext("acc-marina") }),
+    );
+    await runTestPromise(
+      live.played({ ...playedThrough("8"), context: { kind: "album", id: "1" } }),
+    );
+    assert.equal(await songScore(live, "7"), 0);
+    assert.equal(await songScore(live, "8"), 1);
   });
 
   test("a streamed play is in the history: derived again, it counts once", async () => {

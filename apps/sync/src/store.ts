@@ -885,6 +885,7 @@ export const deleteAccount = (db: Client, accountId: string): Promise<void> =>
       { sql: "DELETE FROM sessions WHERE account_id = ?", args: [accountId] },
       { sql: "DELETE FROM upstream_usage WHERE account_id = ?", args: [accountId] },
       { sql: "DELETE FROM log_usage WHERE account_id = ?", args: [accountId] },
+      { sql: "DELETE FROM public_orbits WHERE account_id = ?", args: [accountId] },
       ...forgetAccountStatements(accountId),
       ...forgetLookAppliesStatements(accountId),
       {

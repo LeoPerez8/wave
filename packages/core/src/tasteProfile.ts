@@ -9,7 +9,7 @@
 
 import { indexSteps } from "./buildSteps.ts";
 import type { MagicSong } from "./magicQueue.ts";
-import type { PlayEvent } from "./playEvents.ts";
+import { ORBIT_PLAY_CONTEXT, type PlayContext, type PlayEvent } from "./playEvents.ts";
 
 /** A play skipped before this much of it played is a skip; later, it's neutral. */
 export const MAGIC_SKIP_MS = 30_000;
@@ -43,8 +43,16 @@ const weightAt = (
 
 /** What the taste profile is derived from, by queue track id. */
 export interface TasteHistory {
-  /** Every play on record. */
-  readonly plays: readonly Pick<PlayEvent, "trackId" | "startedAt" | "listenedMs" | "endReason">[];
+  /**
+   * Every play on record, with what it played from when known: a play of
+   * someone else's orbit (`orbitPlayContext`) is left out.
+   */
+  readonly plays: readonly (Pick<
+    PlayEvent,
+    "trackId" | "startedAt" | "listenedMs" | "endReason"
+  > & {
+    readonly context?: Pick<PlayContext, "kind"> | null;
+  })[];
   /** Every starred song, with when its star last changed. */
   readonly favorites: readonly { readonly trackId: string; readonly changedAt: number }[];
   /** Every downloaded song, with its file's date. */
@@ -63,6 +71,10 @@ export const tastePlaySignal = (
   if (play.endReason === "completed") return "playedThrough";
   return play.endReason === "skipped" && play.listenedMs < MAGIC_SKIP_MS ? "skip" : null;
 };
+
+/** What a play on record tells the owner's taste: nothing when it played someone else's orbit. */
+const historyPlaySignal = (play: TasteHistory["plays"][number]): "skip" | "playedThrough" | null =>
+  play.context?.kind === ORBIT_PLAY_CONTEXT ? null : tastePlaySignal(play);
 
 /** What the owner likes: a score for each song, artist and genre family, positive liked. */
 export interface TasteProfile {
@@ -91,7 +103,7 @@ const add = (scores: Map<string, number>, key: string, points: number): void => 
  * A genre family's key as the profile and a Magic Queue session score it:
  * without case or surrounding spaces; null for none.
  */
-export const genreKey = (genre: string | null): string | null => {
+const genreKey = (genre: string | null): string | null => {
   const key = genre?.trim().toLowerCase() ?? "";
   return key === "" ? null : key;
 };
@@ -134,7 +146,7 @@ export const tasteProfile = (
 ): TasteProfile => {
   const signals: HistorySignal[] = [];
   for (const play of history.plays) {
-    const kind = tastePlaySignal(play);
+    const kind = historyPlaySignal(play);
     if (kind !== null) signals.push({ kind, trackId: play.trackId, at: play.startedAt });
   }
   for (const { trackId, changedAt } of history.favorites)
@@ -163,7 +175,7 @@ export function* tasteProfileSteps(
     if (song !== undefined) score(scores, signal.kind, song, weightAt(signal, now));
   };
   for (const play of history.plays) {
-    const kind = tastePlaySignal(play);
+    const kind = historyPlaySignal(play);
     if (kind !== null) apply({ kind, trackId: play.trackId, at: play.startedAt });
     yield;
   }

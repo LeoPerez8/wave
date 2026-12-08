@@ -100,6 +100,7 @@ import {
   useMagicBatchLoading,
   useMagicQueueFootnote,
   useMagicQueueLabel,
+  useMagicQueueLibraryOnly,
 } from "@/playback/MagicQueue";
 import { queueState } from "@/playback/Queue";
 import type { PlaybackState } from "@/playback/Player";
@@ -641,6 +642,7 @@ export function UpNextList({
   const batchFailed = useMagicBatchFailed();
   const emptySeed = useMagicBatchEmptySeed();
   const footnote = useMagicQueueFootnote();
+  const libraryOnly = useMagicQueueLibraryOnly();
 
   const rows = useMemo(
     (): QueueRow[] => [
@@ -954,11 +956,21 @@ export function UpNextList({
     />
   ) : null;
 
-  const footnoteLine = footnote ? (
-    <Text variant="footnote" tone="secondary" style={{ paddingTop: CELL * 2 }}>
-      {strings.playbackText.moreSongsArriveAsTheMagicQueueLearns}
-    </Text>
-  ) : null;
+  const footnoteLine =
+    footnote || libraryOnly ? (
+      <View style={{ paddingTop: CELL * 2, gap: CELL }}>
+        {libraryOnly ? (
+          <Text variant="footnote" tone="secondary">
+            {strings.playbackText.yTMusicIsOffSoOnlyYourLibraryPlays}
+          </Text>
+        ) : null}
+        {footnote ? (
+          <Text variant="footnote" tone="secondary">
+            {strings.playbackText.moreSongsArriveAsTheMagicQueueLearns}
+          </Text>
+        ) : null}
+      </View>
+    ) : null;
 
   const footer = batchLoading ? (
     <UpNextSkeletons />

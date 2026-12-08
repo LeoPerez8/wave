@@ -360,7 +360,7 @@ const MIGRATIONS: readonly Migration[] = [
     ],
   },
   {
-    // A collaborative playlist's invite links, unused since 0026_playlist_invites replaced them:
+    // A collaborative playlist's invite links, unused since 0027_playlist_invites replaced them:
     // a hash of each token, never the token, with its owner, expiry and state (`active`, `off`,
     // `replaced`, or `ended` by a member's removal). A playlist had at most one active link.
     id: "0018_collaboration_invites",
@@ -498,11 +498,24 @@ const MIGRATIONS: readonly Migration[] = [
     ],
   },
   {
+    // Public orbit summaries (`PUT /v1/orbit`, src/orbits.ts): one row per account, the summary
+    // a phone built as Core's `parseOrbitSummary` keeps it, so `maxAccounts` rows at most;
+    // turning Public profile off or deleting the account deletes it.
+    id: "0026_public_orbits",
+    statements: [
+      `CREATE TABLE public_orbits (
+        account_id TEXT PRIMARY KEY,
+        summary TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      )`,
+    ],
+  },
+  {
     // Invites to collaborative playlists by account (docs/spec.md, Collaborative playlists,
     // Invites): one pending invite per playlist and invited account, with the member who sent
     // it. Answering or cancelling one deletes its row. The link invites of
     // `collaboration_invites` (0018) are no longer read; that table stays, unused.
-    id: "0026_playlist_invites",
+    id: "0027_playlist_invites",
     statements: [
       `CREATE TABLE playlist_invites (
         playlist_id TEXT NOT NULL,
