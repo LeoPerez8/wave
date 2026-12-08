@@ -16,6 +16,7 @@ export function TitledSection({
   selecting = false,
   status,
   first = false,
+  label = false,
   children,
 }: {
   title: string;
@@ -31,16 +32,35 @@ export function TitledSection({
   status?: string | undefined;
   /** The first section sits closer to the large title. */
   first?: boolean;
+  /**
+   * A label (the catalog line, 8dp over its group) instead of a title, for a section on a
+   * screen the owner opens to find a row: a playlist's Recommended songs (#1956).
+   */
+  label?: boolean;
   children: ReactNode;
 }) {
   const { fontScale } = useWindowDimensions();
-  const actionLineHeight = CELL * 2 * Math.max(1, fontScale);
+  const actionLineHeight = (label ? CELL * 2 : 26) * Math.max(1, fontScale);
   return (
-    <View style={{ marginTop: first ? CELL : CELL * 5, gap: CELL * 1.5 }}>
+    <View style={{ marginTop: first ? CELL : CELL * 5, gap: label ? CELL : CELL * 1.5 }}>
       {/* A button beside the title centres on its line, so a ▷ taller than the line doesn't rise above it. */}
       <View className="flex-row items-center justify-between" style={{ minHeight: CELL * 2 }}>
         <View className="flex-1 flex-row items-end" style={{ gap: CELL }}>
-          <CatalogLine className="shrink">{title}</CatalogLine>
+          {label ? (
+            <CatalogLine header className="shrink">
+              {title}
+            </CatalogLine>
+          ) : (
+            <Text
+              variant="title3"
+              weight={500}
+              numberOfLines={1}
+              accessibilityRole="header"
+              className="shrink"
+            >
+              {title}
+            </Text>
+          )}
           {status !== undefined && (
             <Text
               variant="footnote"
@@ -55,6 +75,7 @@ export function TitledSection({
         {action !== undefined && !selecting ? (
           <TextButton
             label={action.label}
+            tone="secondary"
             onPress={action.onPress}
             hitSlop={{ top: CELL * 2, bottom: CELL * 2 }}
             labelProps={{ style: { lineHeight: actionLineHeight } }}

@@ -25,7 +25,7 @@ export const settingsEn = {
     about: "About Wave",
   },
   /** The catalog lines over Settings' groups. */
-  groups: { listening: "Listening", appearance: "Appearance", account: "Account" },
+  groups: { listening: "Listening", appearance: "Interface", account: "Account" },
   /** Settings › Layout's head over its editor rows (not "Pages": the tab bar isn't one). */
   layoutCustomizeHead: "Customize",
   /** Settings › Layout's editor rows, by `LayoutPage` id. */

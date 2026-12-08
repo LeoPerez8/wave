@@ -30,7 +30,11 @@ export function SettingsSectionHeading({
   children: string;
   className?: string;
 }) {
-  return <CatalogLine className={`mb-1 ${className ?? ""}`}>{children}</CatalogLine>;
+  return (
+    <CatalogLine header className={`mb-2 ${className ?? ""}`}>
+      {children}
+    </CatalogLine>
+  );
 }
 
 /** Footnote copy below a Settings group's closing hairline. */

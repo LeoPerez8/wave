@@ -100,13 +100,13 @@ describe("Settings' groups", () => {
   const membership = (catalogue?: Catalogue) =>
     settingsGroups(catalogue).map(({ heading, pages }) => [heading, pages.map(({ page }) => page)]);
 
-  test("the root lists Listening, Appearance and Account under their lines, then About Wave alone", () => {
+  test("the root lists Listening, Interface and Account under their lines, then About Wave alone", () => {
     assert.deepEqual(membership(), [
       [
         "Listening",
         ["playback", "lyricsAndTags", "downloads", "swipeActions", "dislikedSongs", "history"],
       ],
-      ["Appearance", ["appearance", "touchAndMotion", "layout"]],
+      ["Interface", ["appearance", "touchAndMotion", "layout"]],
       ["Account", ["accounts", "library"]],
       [null, ["about"]],
     ]);
@@ -136,7 +136,7 @@ describe("Settings' groups", () => {
             "Histórico de ouvidas",
           ],
         ],
-        ["Aparência", ["Aparência", "Toque e movimento", "Layout"]],
+        ["Interface", ["Aparência", "Toque e movimento", "Layout"]],
         ["Conta", ["Contas", "Biblioteca"]],
         [null, ["Sobre o Wave"]],
       ],

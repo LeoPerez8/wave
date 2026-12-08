@@ -19,7 +19,7 @@ export const settingsPtBr: typeof settingsEn = {
     versionHistory: "Histórico de versões",
     about: "Sobre o Wave",
   },
-  groups: { listening: "Escuta", appearance: "Aparência", account: "Conta" },
+  groups: { listening: "Escuta", appearance: "Interface", account: "Conta" },
   layoutCustomizeHead: "Personalizar",
   layoutPages: {
     home: "Início",
