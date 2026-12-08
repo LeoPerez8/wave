@@ -4090,6 +4090,7 @@ export {
   memberContributions,
   pendingInviteRows,
   queueEntryAdder,
+  queueReservesAdderCell,
   receivedInviteLine,
 } from "./collaborationScreen.ts";
 export type {
