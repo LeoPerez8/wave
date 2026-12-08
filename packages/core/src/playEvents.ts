@@ -47,6 +47,19 @@ export interface PlayContext {
 }
 
 /**
+ * The play context kind of a Magic Queue guided by another account's taste
+ * (Other orbits): its plays count and show in history like any other, and
+ * stay out of the owner's taste profile.
+ */
+export const ORBIT_PLAY_CONTEXT = "orbit";
+
+/** The context of a play in a Magic Queue guided by account [accountId]'s taste. */
+export const orbitPlayContext = (accountId: string): PlayContext => ({
+  kind: ORBIT_PLAY_CONTEXT,
+  id: accountId,
+});
+
+/**
  * Where a play was started from: `auto` when Android Auto started the
  * playback, `phone` otherwise (the app, the notification, the lock screen,
  * Bluetooth), or `desktop` when started on a computer.
