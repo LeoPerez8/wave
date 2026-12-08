@@ -5,6 +5,7 @@
  * waits; this only builds the summary when asked (`publicOrbitSummary`) and makes the call.
  */
 import {
+  publicOrbitSentAfter,
   publicOrbitStep,
   publicOrbitSummary,
   publicOrbitTrackIds,
@@ -95,8 +96,9 @@ const settleOnce = async (account: string): Promise<void> => {
   if (step.kind === "wait" || step.kind === "build") return;
   const service = orbitService(WaveAccount);
   const result = step.kind === "put" ? await service.put(step.summary) : await service.remove();
-  // A summary the service refuses would be refused again: it waits for one that differs.
-  if (result.type === "done" || result.type === "refused") keepSent(account, step.sent);
+  // A summary the service refuses waits the hour, then goes out again (`publicOrbitSentAfter`).
+  if (result.type === "done" || result.type === "refused")
+    keepSent(account, publicOrbitSentAfter(step, result.type));
   else changed = true;
   if (result.type === "refused") {
     console.warn("[wave] The sync service refused the public orbit", { refusal: result.refusal });

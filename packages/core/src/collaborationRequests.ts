@@ -337,7 +337,7 @@ export const removeOrbitCall = (): CollaborationCall<null> =>
 
 /**
  * One orbit as `GET /v1/orbits` serves it, or null: one without a name is left out (Edit
- * couldn't tell it apart), and so is a summary the phone can't read.
+ * couldn't tell it apart, and the service serves none), and so is a summary the phone can't read.
  */
 const readServedOrbit = (raw: unknown): ServedOrbit | null => {
   if (!isRecord(raw) || typeof raw.accountId !== "string" || typeof raw.name !== "string")

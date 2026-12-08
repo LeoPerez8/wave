@@ -36,6 +36,8 @@ export const writePublicProfileNoticeSeen = (seen: boolean): string | null =>
 export type PublicOrbitSent =
   /** It sent a summary at [at]; [fingerprint] tells it from another. */
   | { readonly kind: "put"; readonly at: number; readonly fingerprint: string }
+  /** The service refused the summary it sent at [at]: none counts as sent, and the next waits the hour. */
+  | { readonly kind: "refused"; readonly at: number }
   /** It took the summary off the service. */
   | { readonly kind: "removed" };
 
@@ -60,7 +62,11 @@ export type PublicOrbitStep =
   /** Build the summary (`orbitSummary`) and ask again with it. */
   | { readonly kind: "build" }
   /** `PUT /v1/orbit` with [summary]; once it's done, keep [sent]. */
-  | { readonly kind: "put"; readonly summary: OrbitSummary; readonly sent: PublicOrbitSent }
+  | {
+      readonly kind: "put";
+      readonly summary: OrbitSummary;
+      readonly sent: Extract<PublicOrbitSent, { readonly kind: "put" }>;
+    }
   /** `DELETE /v1/orbit`; once it's done, keep [sent]. */
   | { readonly kind: "remove"; readonly sent: PublicOrbitSent };
 
@@ -94,13 +100,28 @@ export const publicOrbitStep = (input: PublicOrbitInput): PublicOrbitStep => {
   if (!input.signedIn || !input.noticeSeen) return WAIT;
   // Going private takes the summary off at once, whatever the hour.
   if (!input.publicProfile) return sent?.kind === "removed" ? WAIT : REMOVE;
-  if (sent?.kind === "put" && input.now >= sent.at && input.now - sent.at < HOUR) return WAIT;
-  if (summary === undefined) return sent !== null && !input.changed ? WAIT : { kind: "build" };
+  const tried = sent?.kind === "put" || sent?.kind === "refused";
+  if (tried && input.now >= sent.at && input.now - sent.at < HOUR) return WAIT;
+  // After a refusal the summary is tried again, moved or not.
+  if (summary === undefined) {
+    return sent !== null && sent.kind !== "refused" && !input.changed ? WAIT : { kind: "build" };
+  }
   if (summary === null) return sent?.kind === "removed" ? WAIT : REMOVE;
   const print = fingerprint(summary);
   if (sent?.kind === "put" && sent.fingerprint === print) return WAIT;
   return { kind: "put", summary, sent: { kind: "put", at: input.now, fingerprint: print } };
 };
+
+/**
+ * What the phone keeps once [step]'s call answered: a summary the service took is sent; one it
+ * refused counts for the hour but not as sent, so it goes out again after it. A removal counts
+ * as done either way (another would be refused the same).
+ */
+export const publicOrbitSentAfter = (
+  step: Extract<PublicOrbitStep, { readonly kind: "put" | "remove" }>,
+  outcome: "done" | "refused",
+): PublicOrbitSent =>
+  step.kind === "put" && outcome === "refused" ? { kind: "refused", at: step.sent.at } : step.sent;
 
 /** An In your orbit song as the phone reads it: a Library song, or a streamed one. */
 export type PublicOrbitSeed =

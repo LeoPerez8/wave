@@ -4130,6 +4130,7 @@ export type {
 export {
   PUBLIC_PROFILE_NOTICE_SEEN_SETTING,
   PUBLIC_PROFILE_SETTING,
+  publicOrbitSentAfter,
   publicOrbitStep,
   publicOrbitSummary,
   publicOrbitTrackIds,

@@ -3,6 +3,7 @@ import { describe, test } from "node:test";
 
 import {
   orbitSummary,
+  publicOrbitSentAfter,
   publicOrbitSummary,
   publicOrbitStep,
   publicOrbitTrackIds,
@@ -114,6 +115,37 @@ describe("The public orbit", () => {
     const step = publicOrbitStep(input({ sent: first.sent, now: later, summary: other }));
     assert.deepEqual(step.kind === "put" && step.summary, other);
     assert.ok(step.kind === "put" && step.sent.kind === "put" && step.sent.at === later);
+  });
+
+  test("a summary the service refuses holds the next one back an hour, then goes out again", () => {
+    const step = publicOrbitStep(input({ summary: SUMMARY }));
+    assert.ok(step.kind === "put");
+    const refused = publicOrbitSentAfter(step, "refused");
+    // Within the hour nothing is built or sent, moved or not.
+    for (const changed of [true, false]) {
+      assert.deepEqual(publicOrbitStep(input({ sent: refused, now: NOW + HOUR - 1, changed })), {
+        kind: "wait",
+      });
+    }
+    // After it, the same summary is built and sent again, even with nothing moved.
+    const later = NOW + HOUR;
+    assert.deepEqual(publicOrbitStep(input({ sent: refused, now: later, changed: false })), {
+      kind: "build",
+    });
+    const again = publicOrbitStep(
+      input({ sent: refused, now: later, changed: false, summary: summaryOf(later) }),
+    );
+    assert.equal(again.kind, "put");
+    // A summary the service took is kept as sent.
+    assert.deepEqual(publicOrbitSentAfter(step, "done"), step.sent);
+  });
+
+  test("a removal the service refuses or takes counts as done", () => {
+    const step = publicOrbitStep(input({ publicProfile: false }));
+    assert.ok(step.kind === "remove");
+    for (const outcome of ["done", "refused"] as const) {
+      assert.deepEqual(publicOrbitSentAfter(step, outcome), { kind: "removed" });
+    }
   });
 
   test("an account with no orbit has its summary removed once", () => {

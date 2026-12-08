@@ -29,23 +29,24 @@ export const removeOrbit = async (db: Client, accountId: string): Promise<void> 
 };
 
 /**
- * `GET /v1/orbits`'s body for [accountId] at [now]: every other account's summary built in the
- * last 14 days (Core's `recentWindowStart`), each with the account's id, name and photo as a
- * collaboration's members are listed. A summary goes out as the JSON it was kept as, so the
- * Worker never parses one.
+ * `GET /v1/orbits`'s body for [accountId] at [now]: every other account's summary put in the
+ * last 14 days (Core's `recentWindowStart`) by the service's clock, never the phone's (its `at`),
+ * each with the account's id, name and photo as a collaboration's members are listed. An account
+ * without a name is left out: nobody could tell it apart. A summary goes out as the JSON it was
+ * kept as, so the Worker never parses one.
  */
 export const servedOrbits = async (db: Client, accountId: string, now: number): Promise<string> => {
   const result = await db.execute({
     sql: `SELECT o.account_id, o.summary, a.name, a.photo_url
           FROM public_orbits o JOIN accounts a ON a.id = o.account_id
-          WHERE o.account_id <> ? AND json_extract(o.summary, '$.at') >= ?
+          WHERE o.account_id <> ? AND o.updated_at >= ? AND a.name IS NOT NULL
           ORDER BY o.account_id`,
     args: [accountId, recentWindowStart(now)],
   });
   const orbits = result.rows.map((row) => {
     const who = JSON.stringify({
       accountId: String(row.account_id),
-      name: typeof row.name === "string" ? row.name : null,
+      name: String(row.name),
       photoUrl: typeof row.photo_url === "string" ? row.photo_url : null,
     });
     return `${who.slice(0, -1)},"summary":${String(row.summary)}}`;
