@@ -1,6 +1,7 @@
 import { SEARCH_FILTERS } from "@wave/core";
 import { useEffect, type ReactNode } from "react";
-import { View } from "react-native";
+import { View, type StyleProp, type ViewStyle } from "react-native";
+import Animated, { type AnimatedStyle } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CELL, grid } from "@/catalog/grid";
@@ -32,10 +33,15 @@ export function SearchBarRow({
   back,
   backdropId,
   corner,
+  backStyle,
+  fieldStyle,
 }: {
   back: ReactNode;
   backdropId: string;
   corner: number;
+  /** The round pill's and the field pill's widths, as the bar changes shape (`useSearchShape`). */
+  backStyle: StyleProp<AnimatedStyle<ViewStyle>>;
+  fieldStyle: StyleProp<AnimatedStyle<ViewStyle>>;
 }) {
   const insets = useSafeAreaInsets();
   const query = useSearchQuery();
@@ -54,11 +60,14 @@ export function SearchBarRow({
         className="flex-row"
         style={{ height: chrome.tabBar, gap: chrome.gap, paddingHorizontal: grid.margin }}
       >
-        <View className="flex-row" style={{ width: chrome.tabBar }}>
+        <Animated.View className="flex-row overflow-hidden" style={backStyle}>
           <Glass backdropId={backdropId} cornerRadius={corner} />
           {back}
-        </View>
-        <View className="flex-1 justify-center" style={{ paddingHorizontal: CELL * 2 }}>
+        </Animated.View>
+        <Animated.View
+          className="justify-center overflow-hidden"
+          style={[{ paddingHorizontal: CELL * 2 }, fieldStyle]}
+        >
           <Glass backdropId={backdropId} cornerRadius={corner} />
           <SearchField
             bare
@@ -70,7 +79,7 @@ export function SearchBarRow({
             onFocusChange={searchFieldEvents.focusChange}
             onRecognize={recognizeSong}
           />
-        </View>
+        </Animated.View>
       </View>
     </View>
   );

@@ -35,6 +35,7 @@ import { useThemeColor } from "@/theme/useThemeColor";
 
 import { BACKDROP, chrome } from "./chrome";
 import { OnFloatingChrome } from "./onFloatingChrome";
+import { useSearchShape } from "./searchShape";
 import { useSearchShown } from "./searchShown";
 import { openTabBarCard } from "./TabBarCard";
 import { openTabBarEditor } from "./TabBarEditor";
@@ -268,7 +269,8 @@ const CORNER = fullRadius(chrome.tabBar);
  * share one pill, and Search, when it's on, sits beside it in a pill of its
  * own. Tapping Search brings the keyboard up; a long press on any tab opens
  * the bar's editor. While Search shows, the bar takes Search's shape
- * (`SearchBarRow`, #1936): a round pill leading back, then Search's field. Memoized: the tabs layout renders on navigation, and the
+ * (`SearchBarRow`, #1936): a round pill leading back, then Search's field, the pills changing
+ * width over 140 ms (`useSearchShape`, #1947). Memoized: the tabs layout renders on navigation, and the
  * bar needn't (its tabs follow the focused one themselves; pass a stable `onTabTap`).
  * Every tap goes to `onTabTap`, which switches or re-taps (`useTabSwitches`).
  */
@@ -279,8 +281,12 @@ export const TabBar = memo(function TabBar({ onTabTap }: { onTabTap: TabTap }) {
   const insets = useSafeAreaInsets();
   const bar = useTabBar();
   const search = useSearchShown();
+  const withSearch = bar.includes("search");
+  const onSearch = search.shown && withSearch;
+  // The two pills' widths, changing over 140 ms over the screen already shown (#1947).
+  const shape = useSearchShape(onSearch);
   // On Search, Search's pill has become its field, and the tabs pill a round one leading back.
-  if (search.shown && bar.includes("search")) {
+  if (onSearch) {
     // Only the round pill's tab is read here; the mini player reads the rest (MiniPlayer).
     const { back } = searchBar({ bar, before: search.before, keyboard: false, loaded: false });
     return (
@@ -288,6 +294,8 @@ export const TabBar = memo(function TabBar({ onTabTap }: { onTabTap: TabTap }) {
         <SearchBarRow
           backdropId={BACKDROP.tabs}
           corner={CORNER}
+          backStyle={shape.tabs}
+          fieldStyle={shape.search}
           back={<Tab key={back} name={back} showLabel={false} onSwitch={onTabTap} back />}
         />
       </OnFloatingChrome>
@@ -306,17 +314,20 @@ export const TabBar = memo(function TabBar({ onTabTap }: { onTabTap: TabTap }) {
           paddingHorizontal: grid.margin,
         }}
       >
-        <View className="flex-1 flex-row">
+        <Animated.View
+          className={withSearch ? "flex-row overflow-hidden" : "flex-1 flex-row"}
+          style={withSearch ? shape.tabs : undefined}
+        >
           <Glass backdropId={BACKDROP.tabs} cornerRadius={CORNER} />
           {bar.map((tab) =>
             tab === "search" ? null : <Tab key={tab} name={tab} onSwitch={onTabTap} />,
           )}
-        </View>
-        {bar.includes("search") && (
-          <View className="flex-row" style={{ width: chrome.tabBar }}>
+        </Animated.View>
+        {withSearch && (
+          <Animated.View className="flex-row overflow-hidden" style={shape.search}>
             <Glass backdropId={BACKDROP.tabs} cornerRadius={CORNER} />
             <Tab name="search" showLabel={false} onSwitch={onTabTap} onTap={requestSearchFocus} />
-          </View>
+          </Animated.View>
         )}
       </View>
     </OnFloatingChrome>
