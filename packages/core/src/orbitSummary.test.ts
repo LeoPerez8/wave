@@ -166,6 +166,94 @@ describe("An orbit summary", () => {
   });
 });
 
+/** [built] as the service takes it back, through JSON. */
+const checked = (built: unknown) => parseOrbitSummary(JSON.parse(JSON.stringify(built)));
+
+/** A song whose keys and text take 3 bytes a character, as long as a summary lets them. */
+const wide = (n: number): OrbitSongSource => ({
+  ...orbitSong(n, "€".repeat(1000)),
+  recordingKey: `${n}${"€".repeat(999)}`,
+  title: "€".repeat(200),
+  credit: "€".repeat(200),
+  album: "€".repeat(200),
+  albumArtist: "€".repeat(200),
+});
+
+describe("An orbit summary built from awkward input", () => {
+  test("holds only what the check takes, so the service never refuses it", () => {
+    const awkward: OrbitSongSource[] = [
+      { ...orbitSong(1), recordingKey: "" },
+      { ...orbitSong(2), recordingKey: "k".repeat(1001) },
+      orbitSong(3, ""),
+      orbitSong(4, "v".repeat(1001)),
+      { ...orbitSong(5), durationMs: -1 },
+      { ...orbitSong(6), durationMs: Number.NaN },
+      ...NINE.slice(6),
+      orbitSong(10),
+      orbitSong(11),
+    ];
+    const library = new Map([
+      ["1", { recordingKey: "", videoId: null }],
+      ["2", { recordingKey: "kept 2", videoId: "" }],
+      ["3", { recordingKey: "kept 3", videoId: "v".repeat(1001) }],
+    ]);
+    const built = orbitSummary(
+      input({
+        orbit: awkward,
+        librarySong: (trackId) => library.get(trackId),
+        taste: {
+          ...NO_TASTE,
+          songs: new Map([
+            ["1", 1],
+            ["2", 2],
+          ]),
+          artists: new Map([
+            ["", 3],
+            ["air", 1],
+          ]),
+          genres: new Map([
+            ["", 1],
+            ["rock", 2],
+          ]),
+        },
+        dislikes: [
+          { key: "1", dislikedAt: 3 },
+          { key: "2", dislikedAt: 2 },
+          { key: "3", dislikedAt: 1 },
+        ],
+      }),
+    );
+    assert.ok(built !== null);
+    assert.deepEqual(checked(built), built);
+    // A song without a key the check takes gives its place to the next one.
+    assert.deepEqual(
+      built.orbit.map((song) => song.title),
+      [3, 4, 5, 6, 7, 8, 9, 10, 11].map((n) => `Song ${n}`),
+    );
+    // A video or length the check doesn't take is left unknown.
+    assert.deepEqual(
+      built.orbit.slice(0, 4).map((song) => [song.videoId, song.durationMs]),
+      [
+        [null, 200_003],
+        [null, 200_004],
+        [null, null],
+        [null, null],
+      ],
+    );
+    assert.deepEqual(built.taste, {
+      songs: [["kept 2", 2]],
+      artists: [["air", 1]],
+      genres: [["rock", 2]],
+    });
+    assert.deepEqual(built.disliked, ["kept 2", "kept 3"]);
+  });
+
+  test("is none when even its orbit can't fit in 64 KiB", () => {
+    const built = orbitSummary(input({ orbit: Array.from({ length: 9 }, (_, n) => wide(n)) }));
+    assert.ok(built === null);
+  });
+});
+
 describe("Checking an orbit summary", () => {
   const taste: TasteProfile = {
     at: NOW,

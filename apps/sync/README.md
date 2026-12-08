@@ -727,10 +727,12 @@ no body, whether or not it had one.
 
 #### `GET /v1/orbits`
 
-Every other account's summary whose `at` is within the last 14 days (Core's
-`recentWindowStart`), each with the account's id, name and photo as a collaborative playlist's
-members are listed (either null when the account has none). Never the session's own account,
-on any of its phones. Few accounts exist (`maxAccounts`), so one answer holds them all, in no
+Every other account's summary put within the last 14 days (Core's `recentWindowStart`), by the
+service's clock (`updated_at`), never the phone's `at`, so a phone with a wrong clock neither
+stays listed nor drops out early. Each comes with the account's id, name and photo as a
+collaborative playlist's members are listed (the photo null when the account has none); an
+account without a name isn't served, since nobody could tell it apart. Never the session's own
+account, on any of its phones. Few accounts exist (`maxAccounts`), so one answer holds them all, in no
 order to rely on; the answer is `no-store`.
 
 ```json

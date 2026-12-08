@@ -103,7 +103,7 @@ const add = (scores: Map<string, number>, key: string, points: number): void => 
  * A genre family's key as the profile and a Magic Queue session score it:
  * without case or surrounding spaces; null for none.
  */
-export const genreKey = (genre: string | null): string | null => {
+const genreKey = (genre: string | null): string | null => {
   const key = genre?.trim().toLowerCase() ?? "";
   return key === "" ? null : key;
 };

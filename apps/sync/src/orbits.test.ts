@@ -102,20 +102,40 @@ describe("public orbit summaries", () => {
     );
   });
 
-  test("a summary built more than 14 days ago isn't served", async () => {
+  test("a summary is served for 14 days after it was put, whatever its phone's clock said", async () => {
     const service = await harness();
     const ana = await service.signIn(ANA);
     const bo = await service.signIn(BO);
     const cai = await service.signIn(CAI);
-    await putOrbit(service, bo, summary(service.now - 15 * DAY, "Bo"));
-    await putOrbit(service, cai, summary(service.now - 14 * DAY, "Cai"));
+    // Bo's phone runs a month slow and Cai's a month fast: the service goes by its own clock.
+    await putOrbit(service, bo, summary(service.now - 30 * DAY, "Bo"));
+    await putOrbit(service, cai, summary(service.now + 30 * DAY, "Cai"));
+    const names = async (): Promise<string[]> =>
+      ((await orbitsSeenBy(service, ana)) as { orbits: { name: string }[] }).orbits
+        .map((orbit) => orbit.name)
+        .toSorted();
+    assert.deepEqual(await names(), ["Bo Lima", "Cai"]);
+    service.now += 14 * DAY;
+    await putOrbit(service, cai, summary(service.now + 30 * DAY, "Cai"));
+    assert.deepEqual(await names(), ["Bo Lima", "Cai"]);
+    service.now += 1;
+    assert.deepEqual(await names(), ["Cai"]);
+    service.now += 14 * DAY;
+    assert.deepEqual(await names(), []);
+  });
+
+  test("an account without a name isn't served: nobody could tell it apart", async () => {
+    const service = await harness();
+    const ana = await service.signIn(ANA);
+    const nameless = await service.signIn({ sub: "google-sub-4", email: "dee@example.com" });
+    const bo = await service.signIn(BO);
+    await putOrbit(service, nameless, summary(service.now, "Dee"));
+    await putOrbit(service, bo, summary(service.now, "Bo"));
     const served = (await orbitsSeenBy(service, ana)) as { orbits: { name: string }[] };
     assert.deepEqual(
       served.orbits.map((orbit) => orbit.name),
-      ["Cai"],
+      ["Bo Lima"],
     );
-    service.now += DAY;
-    assert.deepEqual(await orbitsSeenBy(service, ana), { orbits: [] });
   });
 
   test("a body past 64 KiB is refused, and the summary kept stays", async () => {

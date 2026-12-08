@@ -8,6 +8,7 @@
  */
 
 import { IN_YOUR_ORBIT_SONGS } from "./magicQueueCarousel.ts";
+import { isRecord } from "./storedJson.ts";
 import { recordingKey, type RecordingTags } from "./sync.ts";
 import type { TasteProfile } from "./tasteProfile.ts";
 import { ytTrackId } from "./ytMusic.ts";
@@ -111,9 +112,7 @@ const strongest = (scores: Iterable<readonly [string, number]>, limit: number): 
   return (
     [...summed]
       .map(([key, score]): OrbitScore => [key, rounded(score)])
-      .filter(
-        ([key, score]) => score !== 0 && Number.isFinite(score) && key.length <= ORBIT_KEY_MAX,
-      )
+      .filter(([key, score]) => score !== 0 && Number.isFinite(score) && isKey(key))
       // oxlint-disable-next-line unicorn/no-array-sort -- sorts a fresh array; Hermes lacks toSorted
       .sort(([a, aScore], [b, bScore]) => Math.abs(bScore) - Math.abs(aScore) || (a < b ? -1 : 1))
       .slice(0, limit)
@@ -140,7 +139,7 @@ const songKeys = function* (
 
 /**
  * The [limit] most recent of [dislikes], the latest first, each by its
- * song's video when known, else its recording key; one the Library lacks
+ * song's video when known (and a key the check takes), else its recording key; one the Library lacks
  * (a Track id with no song here) is left out.
  */
 const recentDislikes = (
@@ -154,11 +153,7 @@ const recentDislikes = (
     if (keys.size >= limit) break;
     const song = key.startsWith(YT_PREFIX) ? undefined : librarySong(key);
     const named =
-      song === undefined
-        ? key
-        : song.videoId === null
-          ? song.recordingKey
-          : ytTrackId(song.videoId);
+      song === undefined ? key : isKey(song.videoId) ? ytTrackId(song.videoId) : song.recordingKey;
     if ((song !== undefined || key.startsWith(YT_PREFIX)) && isKey(named)) keys.add(named);
   }
   return [...keys];
@@ -170,14 +165,18 @@ const isKey = (key: unknown): key is string =>
 
 const cut = (text: string): string => text.slice(0, ORBIT_TEXT_MAX);
 
+const isLength = (value: unknown): value is number | null =>
+  value === null || (typeof value === "number" && Number.isFinite(value) && value >= 0);
+
+/** [song] as a summary holds it: a video or length the check doesn't take is left unknown. */
 const orbitSong = (song: OrbitSongSource): OrbitSong => ({
   recordingKey: song.recordingKey ?? recordingKey(song),
-  videoId: song.videoId,
+  videoId: isKey(song.videoId) ? song.videoId : null,
   title: cut(song.title),
   credit: cut(song.credit),
   album: song.album === null ? null : cut(song.album),
   albumArtist: cut(song.albumArtist),
-  durationMs: song.durationMs,
+  durationMs: isLength(song.durationMs) ? song.durationMs : null,
 });
 
 /** How many bytes [text] takes in UTF-8. */
@@ -200,9 +199,10 @@ const jsonBytes = (value: unknown): number => utf8Bytes(JSON.stringify(value));
 /**
  * [summary] within 64 KiB: while it's bigger, it gives up its weakest song
  * and its oldest dislike in turn, then its weakest artists, then its weakest
- * genre families. The orbit always stays (its text is cut short already).
+ * genre families. The orbit always stays (its text is cut short already);
+ * null when the orbit alone is past 64 KiB.
  */
-const fitted = (summary: OrbitSummary): OrbitSummary => {
+const fitted = (summary: OrbitSummary): OrbitSummary | null => {
   let over = jsonBytes(summary) - ORBIT_SUMMARY_MAX_BYTES;
   if (over <= 0) return summary;
   const songs = [...summary.taste.songs];
@@ -214,19 +214,23 @@ const fitted = (summary: OrbitSummary): OrbitSummary => {
     const from: unknown[] | undefined =
       inTurn[turn % Math.max(1, inTurn.length)] ??
       [artists, genres].find((list) => list.length > 0);
-    if (from === undefined) return summary;
+    if (from === undefined) return null;
     // An entry and its comma.
     over -= jsonBytes(from.pop()) + 1;
   }
   return fitted({ ...summary, taste: { songs, artists, genres }, disliked });
 };
 
-/** The summary [input] makes, or null without an orbit (fewer than 9 songs). */
+/**
+ * The summary [input] makes, or null without an orbit (fewer than 9 songs
+ * the check takes) or when it can't fit in 64 KiB. It holds only what
+ * `parseOrbitSummary` takes, so the service never refuses it.
+ */
 export const orbitSummary = (input: OrbitSummaryInput): OrbitSummary | null => {
   const orbit = input.orbit
-    .slice(0, IN_YOUR_ORBIT_SONGS)
     .map(orbitSong)
-    .filter((song) => song.recordingKey.length <= ORBIT_KEY_MAX);
+    .filter((song) => parseOrbitSong(song) !== null)
+    .slice(0, IN_YOUR_ORBIT_SONGS);
   if (orbit.length < IN_YOUR_ORBIT_SONGS) return null;
   return fitted({
     at: input.at,
@@ -240,9 +244,6 @@ export const orbitSummary = (input: OrbitSummaryInput): OrbitSummary | null => {
   });
 };
 
-const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
 const isText = (value: unknown): value is string =>
   typeof value === "string" && value.length <= ORBIT_TEXT_MAX;
 
@@ -251,11 +252,7 @@ const parseOrbitSong = (value: unknown): OrbitSong | null => {
   const { recordingKey: key, videoId, title, credit, album, albumArtist, durationMs } = value;
   if (!isKey(key) || !(videoId === null || isKey(videoId))) return null;
   if (!isText(title) || !isText(credit) || !isText(albumArtist)) return null;
-  if (!(album === null || isText(album))) return null;
-  const length =
-    durationMs === null ||
-    (typeof durationMs === "number" && Number.isFinite(durationMs) && durationMs >= 0);
-  if (!length) return null;
+  if (!(album === null || isText(album)) || !isLength(durationMs)) return null;
   return { recordingKey: key, videoId, title, credit, album, albumArtist, durationMs };
 };
 
