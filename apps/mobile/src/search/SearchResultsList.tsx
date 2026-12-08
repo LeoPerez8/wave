@@ -225,10 +225,7 @@ export function SearchResultsList({
       switch (item.type) {
         case "heading":
           return (
-            <View
-              className="justify-end"
-              style={{ height: HEIGHT.heading, paddingBottom: CELL * 1.5 }}
-            >
+            <View className="justify-end" style={{ height: HEIGHT.heading, paddingBottom: CELL }}>
               <CatalogLine header>{item.label}</CatalogLine>
             </View>
           );

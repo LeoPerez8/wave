@@ -24,7 +24,7 @@ import { useWindowDimensions, View } from "react-native";
 import { Text } from "@/components/Text";
 
 import { ArtistImage } from "@/catalog/ArtistImage";
-import { TitleHead, titleHeadHeight } from "@/catalog/CatalogLine";
+import { TitleHead, titleHeadHeight } from "@/catalog/TitleHead";
 import { COVER_ROW_TILE, CoverRow } from "@/catalog/CoverRow";
 import { CELL, grid } from "@/catalog/grid";
 import {

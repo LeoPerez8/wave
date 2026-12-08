@@ -23,7 +23,8 @@ import { useWindowDimensions, View } from "react-native";
 import { Text } from "@/components/Text";
 
 import { ArtistMonogram } from "@/catalog/ArtistImage";
-import { CatalogLine, TitleHead, titleHeadHeight } from "@/catalog/CatalogLine";
+import { CatalogLine } from "@/catalog/CatalogLine";
+import { TitleHead, titleHeadHeight } from "@/catalog/TitleHead";
 import { COVER_ROW_TILE, CoverRow } from "@/catalog/CoverRow";
 import { CELL, grid } from "@/catalog/grid";
 import { PlayShuffle, ListAction } from "@/catalog/PlayShuffle";

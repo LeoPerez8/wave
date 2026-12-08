@@ -5,7 +5,7 @@ import { View } from "react-native";
 import { Text } from "@/components/Text";
 
 import { CELL } from "@/catalog/grid";
-import { TitleHead } from "@/catalog/CatalogLine";
+import { TitleHead } from "@/catalog/TitleHead";
 import { TotalsLine } from "@/catalog/TotalsLine";
 import type { SongRow } from "@wave/client";
 import { perfMark, useRenderCount } from "@/perf/perf";

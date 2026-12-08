@@ -9,8 +9,8 @@ import { SECTION_HEAD, titleHeadHeight } from "./sectionHead.ts";
 const src = join(import.meta.dirname, "..");
 const read = (path: string): string => readFileSync(join(src, path), "utf8");
 
-test("a label head is the 40dp lead-in, its 16dp catalog line and the 12dp gap", () => {
-  assert.equal(SECTION_HEAD, 40 + 16 + 12);
+test("a label head is the 40dp lead-in, its 16dp catalog line and the 8dp gap", () => {
+  assert.equal(SECTION_HEAD, 40 + 16 + 8);
 });
 
 test("a title head is the 40dp lead-in, Title 3's 26dp line and the 12dp gap", () => {

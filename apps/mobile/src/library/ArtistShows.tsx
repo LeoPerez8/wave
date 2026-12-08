@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { Linking, View } from "react-native";
 
 import { Text } from "@/components/Text";
-import { TitleHead } from "@/catalog/CatalogLine";
+import { TitleHead } from "@/catalog/TitleHead";
 import { CELL } from "@/catalog/grid";
 import { formatDate } from "@wave/core";
 import { useFollow } from "./follows";

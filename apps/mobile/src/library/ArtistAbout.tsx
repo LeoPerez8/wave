@@ -4,7 +4,7 @@ import { View } from "react-native";
 
 import { Text } from "@/components/Text";
 
-import { TitleHead } from "@/catalog/CatalogLine";
+import { TitleHead } from "@/catalog/TitleHead";
 import { CELL } from "@/catalog/grid";
 import { TextButton } from "@/components/TextButton";
 import { useLocalisation } from "@/localisation/localisation";
