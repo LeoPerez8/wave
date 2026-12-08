@@ -148,6 +148,7 @@ export const playbackTextPtBr: typeof playbackTextEn = {
   showLess: "Mostrar menos",
   showPlayer: "Mostrar player",
   showsGeniussAnnotation: "Mostra a anotação do Genius",
+  geniusDescriptionLabel: (description: string) => `Descrição do Genius, ${description}`,
   showsAllOfIt: "Mostra tudo",
   showsLessOfIt: "Mostra menos",
   shuffle: "Aleatório",

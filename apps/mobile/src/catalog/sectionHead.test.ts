@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { SECTION_HEAD, titleHeadHeight } from "./sectionHead.ts";
+import { headActionSlop, SECTION_HEAD, titleHeadHeight } from "./sectionHead.ts";
 
 const src = join(import.meta.dirname, "..");
 const read = (path: string): string => readFileSync(join(src, path), "utf8");
@@ -50,4 +50,25 @@ test("a label head is a TalkBack heading 8dp over its group", () => {
   const head = read("catalog/CatalogLine.tsx").split("export function SectionHead")[1] ?? "";
   assert.match(head, /paddingBottom: CELL \}/, "8dp under the line");
   assert.match(head, /<CatalogLine header>/, "a heading to TalkBack");
+});
+
+test("an action beside a head reaches a 48dp target through slop over its label's line", () => {
+  const footnote = headActionSlop(18, 1);
+  assert.equal(18 + footnote.top + footnote.bottom, 48);
+  const body = headActionSlop(22, 1);
+  assert.equal(22 + body.top + body.bottom, 48);
+});
+
+test("the slop follows the label's line at the font scale", () => {
+  for (const scale of [0.85, 1, 1.15, 1.3]) {
+    const { top, bottom } = headActionSlop(18, scale);
+    assert.ok(Math.floor(18 * scale) + top + bottom >= 48, `scale ${scale}`);
+  }
+  assert.equal(headActionSlop(18, 3).top, 0, "a line taller than the target needs no slop");
+});
+
+test("an artist's shows head wraps in the page header instead of truncating", () => {
+  assert.match(read("library/ArtistShows.tsx"), /<TitleHead [^>]*wraps/);
+  const head = read("catalog/TitleHead.tsx");
+  assert.match(head, /numberOfLines=\{wraps \? undefined : 1\}/);
 });

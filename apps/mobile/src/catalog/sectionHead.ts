@@ -22,3 +22,22 @@ export const SECTION_HEAD = LEAD_IN + CATALOG_LINE + LABEL_GAP;
  */
 export const titleHeadHeight = (fontScale: number): number =>
   LEAD_IN + Math.ceil(TITLE3_LINE * Math.max(1, fontScale)) + HEAD_GAP;
+
+/** The least touch target, in dp. */
+const TARGET = CELL * 6;
+
+/** Slop under an action's label, so its target ends just below the line it shares. */
+const ACTION_SLOP_BELOW = CELL / 4;
+
+/**
+ * Hit slop for a text action set on a head's line with no height of its own (DJ's Clear): its
+ * label's [line] in dp, grown by [fontScale] as the label grows, plus the slop makes 48dp, most of
+ * it above, where the head's lead-in is empty.
+ */
+export const headActionSlop = (
+  line: number,
+  fontScale: number,
+): { top: number; bottom: number } => ({
+  top: Math.max(0, TARGET - ACTION_SLOP_BELOW - Math.floor(line * fontScale)),
+  bottom: ACTION_SLOP_BELOW,
+});

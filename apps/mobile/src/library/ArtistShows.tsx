@@ -24,7 +24,7 @@ export function ArtistShows({ name }: { name: string }) {
   if (!enabled || follow?.level !== "shows" || visible.length === 0) return null;
   return (
     <View>
-      <TitleHead label={strings.shows.shelf(countryName)} />
+      <TitleHead label={strings.shows.shelf(countryName)} wraps />
       <View style={{ gap: CELL * 2 }}>
         {visible.map((show) => (
           <View key={show.id}>
