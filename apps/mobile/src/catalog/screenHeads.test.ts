@@ -68,7 +68,7 @@ test("Failed downloads' actions are secondary and each reason's head is a label"
   assert.match(failed, /label=\{strings\.settings\.retryAll\}\s+tone="secondary"/);
   assert.match(failed, /label=\{strings\.settings\.clearAll\}\s+tone="secondary"/);
   // Retry and Remove beside each reason share their props.
-  assert.match(failed, /const GROUP_ACTION = \{\s*motion: "none",\s*tone: "secondary",/);
+  assert.match(failed, /const GROUP_ACTION = \{\s*tone: "secondary",/);
   assert.equal(failed.match(/\{\.\.\.GROUP_ACTION\}/g)?.length, 2);
   assert.match(failed, /tone="secondary"\s+label=\{row\.expanded \?/);
   assert.match(failed, /<CatalogLine header className="flex-1">\s*\{row\.line\}/);

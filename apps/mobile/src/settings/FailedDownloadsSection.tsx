@@ -80,7 +80,6 @@ const sameFailedList = (
 
 /** Retry and Remove beside a reason's label: on its bottom edge, a 48dp target through slop. */
 const GROUP_ACTION = {
-  motion: "none",
   tone: "secondary",
   style: { minHeight: 0 },
   hitSlop: { top: CELL * 3, bottom: CELL / 4 },
@@ -107,12 +106,14 @@ export const FailedGroupHeader = memo(
             {row.line}
           </CatalogLine>
           <TextButton
+            motion="none"
             label={strings.settings.retry}
             accessibilityLabel={strings.settings.retryLine(row.line)}
             onPress={() => retryFailedDownloads(row.failed)}
             {...GROUP_ACTION}
           />
           <TextButton
+            motion="none"
             label={strings.settings.remove}
             accessibilityLabel={strings.settings.removeFailure(row.line)}
             onPress={() => clearFailedDownloads(row.failed)}
