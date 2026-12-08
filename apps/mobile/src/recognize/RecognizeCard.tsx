@@ -375,50 +375,54 @@ function RecognizeCard({
   };
   return (
     <>
-      <View style={{ paddingTop: CELL, paddingBottom: CELL * 2, gap: CELL * 1.5 }}>
-        <CatalogLine>{strings.playbackText.recognizeSong}</CatalogLine>
-        <SegmentedControl
-          fill
-          label={strings.playbackText.recognizeSong}
-          selected={activeSource}
-          onSelect={pickSource}
-          segments={(
-            [
-              ["microphone", strings.playbackText.aroundMe],
-              ["playback", strings.playbackText.thisPhone],
-            ] as const
-          ).map(([id, label]) => ({
-            id,
-            label,
-            hint: strings.playbackText.startsListeningAgainFromThisSource,
-          }))}
-        />
-        <View className="flex-row items-center" style={{ gap: CELL * 1.5 }}>
-          {view.cover && (
-            <Artwork
-              uri={view.coverUrl ?? undefined}
-              size={COVER}
-              radius={largeCoverRadius(COVER)}
-            />
-          )}
-          <View className="flex-1" style={{ gap: CELL / 2 }}>
-            <Text accessibilityLiveRegion="polite" numberOfLines={2} variant="title3">
-              {view.title}
-            </Text>
-            {view.lines.map((line) => (
-              <Text
-                key={line}
-                numberOfLines={view.cover ? 1 : undefined}
-                variant="subheadline"
-                tone="secondary"
-              >
-                {line}
+      <View style={{ paddingTop: CELL, paddingBottom: CELL * 2 }}>
+        <CatalogLine header className="mb-2">
+          {strings.playbackText.recognizeSong}
+        </CatalogLine>
+        <View style={{ gap: CELL * 1.5 }}>
+          <SegmentedControl
+            fill
+            label={strings.playbackText.recognizeSong}
+            selected={activeSource}
+            onSelect={pickSource}
+            segments={(
+              [
+                ["microphone", strings.playbackText.aroundMe],
+                ["playback", strings.playbackText.thisPhone],
+              ] as const
+            ).map(([id, label]) => ({
+              id,
+              label,
+              hint: strings.playbackText.startsListeningAgainFromThisSource,
+            }))}
+          />
+          <View className="flex-row items-center" style={{ gap: CELL * 1.5 }}>
+            {view.cover && (
+              <Artwork
+                uri={view.coverUrl ?? undefined}
+                size={COVER}
+                radius={largeCoverRadius(COVER)}
+              />
+            )}
+            <View className="flex-1" style={{ gap: CELL / 2 }}>
+              <Text accessibilityLiveRegion="polite" numberOfLines={2} variant="title3">
+                {view.title}
               </Text>
-            ))}
+              {view.lines.map((line) => (
+                <Text
+                  key={line}
+                  numberOfLines={view.cover ? 1 : undefined}
+                  variant="subheadline"
+                  tone="secondary"
+                >
+                  {line}
+                </Text>
+              ))}
+            </View>
+            {star !== null && <RecognizedStar song={star} title={view.title} starred={starred} />}
           </View>
-          {star !== null && <RecognizedStar song={star} title={view.title} starred={starred} />}
+          {view.listening && <ListeningWave />}
         </View>
-        {view.listening && <ListeningWave />}
       </View>
       {card.kind === "resolved" ? (
         <>

@@ -121,7 +121,9 @@ function NameCard({
 
   return (
     <>
-      <CatalogLine className="mb-1">{request.title}</CatalogLine>
+      <CatalogLine header className="mb-2">
+        {request.title}
+      </CatalogLine>
       <TextInput
         value={value}
         onChangeText={setValue}

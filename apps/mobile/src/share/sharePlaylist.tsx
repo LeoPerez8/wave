@@ -260,7 +260,7 @@ function ShareMenu({
   const flow = useOverlayFlow();
   return (
     <>
-      <CatalogLine header className="mb-1">
+      <CatalogLine header className="mb-2">
         {strings.share.share}
       </CatalogLine>
       <CardEntries>

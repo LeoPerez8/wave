@@ -189,9 +189,9 @@ function ArtistChoiceCard({
   const { strings } = useLocalisation();
   return (
     <>
-      <View style={{ paddingBottom: CELL * 2 }}>
-        <CatalogLine>{strings.library.goToArtist}</CatalogLine>
-      </View>
+      <CatalogLine header className="mb-2">
+        {strings.library.goToArtist}
+      </CatalogLine>
       {/* Each artist follows a divider, so none trails the last. */}
       <CardEntries>
         {choices.map((choice) => (
