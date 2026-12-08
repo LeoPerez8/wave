@@ -204,7 +204,46 @@ const publishSheet = (atLimit: boolean) => async (): Promise<void> => {
   });
 };
 
+/** Other orbits (#1965) filled with made-up people, signed in, [chosen] in order. */
+const otherOrbits = (chosen: readonly string[]) => async (): Promise<void> => {
+  const { otherOrbitsFixture } = await import("./otherOrbitsFixture");
+  await otherOrbitsFixture(chosen);
+};
+
 export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
+  {
+    ...screen(
+      "other-orbits",
+      "/",
+      "Other orbits after In your orbit: Marina's, Caio's and Teo's carousels, with Edit.",
+    ),
+    open: async () => {
+      const { CHOSEN } = await import("./otherOrbitsFixture");
+      await otherOrbits(CHOSEN)();
+    },
+  },
+  {
+    ...screen(
+      "other-orbits-empty",
+      "/",
+      "Other orbits with nobody chosen: the invitation card with Choose People.",
+    ),
+    open: otherOrbits([]),
+  },
+  {
+    ...screen(
+      "other-orbits-edit",
+      "/",
+      "Other orbits' Edit: Marina, Caio and Teo chosen, Bia unavailable, the other public profiles to add.",
+    ),
+    open: async () => {
+      const { CHOSEN } = await import("./otherOrbitsFixture");
+      await otherOrbits(CHOSEN)();
+      const { openOtherOrbitsEditor } = await import("@/home/OtherOrbits");
+      openOtherOrbitsEditor();
+    },
+  },
+
   screen("home", "/", "Home with the snapshot's listening history and recommendations."),
   {
     ...screen("now-playing", "/", "Now Playing on the saved queue's current song."),

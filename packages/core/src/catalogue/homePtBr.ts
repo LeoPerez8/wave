@@ -7,6 +7,7 @@ export const homePtBr: typeof homeEn = {
     dj: "DJ",
     discover: "Descobrir",
     "in-your-orbit": "Na sua órbita",
+    "other-orbits": "Outras órbitas",
     "from-your-library": "Da sua Biblioteca",
     "recently-added": "Adicionadas recentemente",
     "recently-played": "Tocadas recentemente",
@@ -45,4 +46,20 @@ export const homePtBr: typeof homeEn = {
   options: "Opções do Início",
   adjustRecommendations: "Ajustar recomendações",
   notOnHome: "Fora do Início",
+  otherOrbits: {
+    edit: "Editar",
+    play: (name: string) => `Tocar a órbita de ${name} como Fila Mágica`,
+    startFrom: (title: string, artist: string, name: string) =>
+      `${title}, ${artist}. Começa uma Fila Mágica guiada pelo gosto de ${name}`,
+    invitationTitle: "Ouça pelo gosto de alguém",
+    invitation:
+      "Escolha pessoas com perfil público. A órbita delas aparece aqui, e um toque toca uma Fila Mágica guiada pelo gosto delas.",
+    choosePeople: "Escolher pessoas",
+    place: { from: "de Outras órbitas", to: "a Outras órbitas" },
+    notChosen: "Perfis públicos",
+    unavailable: "Indisponível",
+    notServed: "Não é mais público",
+    editNote:
+      "Só aparecem perfis públicos com uma órbita. Quem estiver indisponível volta sozinho.",
+  },
 };

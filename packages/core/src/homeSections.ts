@@ -18,6 +18,7 @@ export type HomeSectionId =
   | "magic-queue"
   | "artist-mixes"
   | "in-your-orbit"
+  | "other-orbits"
   | "from-your-library"
   | "community-playlists"
   | "recently-added"
@@ -50,8 +51,8 @@ export interface HomeSection {
  * existed (see `parseHomeArrangement`). Magic Queue and Artist mixes used to
  * be rows in Discover. Genre mixes stays out of Home for now. DJ now follows
  * Upcoming Shows and precedes Magic Queue. In your orbit follows Artist
- * mixes, so it joins those Homes right after it,
- * and From your library follows In your orbit the same way. Community
+ * mixes, so it joins those Homes right after it, and Other orbits and From
+ * your library follow In your orbit the same way. Community
  * playlists follows From your library, or Artist mixes on a Home without it.
  */
 export const HOME_SECTIONS: readonly HomeSection[] = [
@@ -61,6 +62,7 @@ export const HOME_SECTIONS: readonly HomeSection[] = [
   { id: "magic-queue", title: en.discover.rows["magic-queue"], fromPlays: false },
   { id: "artist-mixes", title: en.discover.rows["artist-mixes"], fromPlays: false },
   { id: "in-your-orbit", title: en.home.sections["in-your-orbit"], fromPlays: true },
+  { id: "other-orbits", title: en.home.sections["other-orbits"], fromPlays: false },
   { id: "from-your-library", title: en.home.sections["from-your-library"], fromPlays: true },
   {
     id: "community-playlists",
@@ -160,6 +162,7 @@ const NEEDS_NO_LIBRARY: ReadonlySet<HomeSectionId> = new Set([
   "new-releases",
   "upcoming-shows",
   "community-playlists",
+  "other-orbits",
 ]);
 
 /** Home's shown sections and Discover rows, each in the owner's order. */
@@ -192,7 +195,8 @@ const defaultArrangement = (skip: readonly HomeSectionId[]): HomeArrangement =>
         sections: DEFAULT_SECTIONS.filter((id) => !skip.includes(id)),
       };
 
-const sameOrder = (a: readonly string[], b: readonly string[]): boolean =>
+/** Whether [a] and [b] hold the same ids in the same order. */
+export const sameOrder = (a: readonly string[], b: readonly string[]): boolean =>
   a.length === b.length && a.every((id, index) => id === b[index]);
 
 /** Where Home's arrangement is kept, on the phone and the computer alike. */

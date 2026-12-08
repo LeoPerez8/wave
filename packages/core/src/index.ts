@@ -4103,8 +4103,25 @@ export {
   orbitRecordingKeys,
 } from "./orbitQueue.ts";
 export type { LibraryIdOf, OrbitQueueSeed, OrbitQueueSeeds } from "./orbitQueue.ts";
-export { otherOrbitsShown } from "./otherOrbits.ts";
+export {
+  OTHER_ORBITS_REFRESH_MS,
+  OTHER_ORBITS_SETTING,
+  editOtherOrbitsChoice,
+  orbitSongCover,
+  otherOrbitsReadDue,
+  otherOrbitsShown,
+  parseKeptOtherOrbits,
+  readOrbitCovers,
+  readOtherOrbitsChoice,
+  sameOtherOrbitsChoice,
+  storedKeptOtherOrbits,
+  storedOrbitCovers,
+  storedOtherOrbitsChoice,
+} from "./otherOrbits.ts";
 export type {
+  KeptOtherOrbits,
+  OrbitCoverFound,
+  OtherOrbitsChoiceEdit,
   OtherOrbitsEditEntry,
   OtherOrbitsInput,
   OtherOrbitsShown,

@@ -1,5 +1,6 @@
 import { createElement, type ReactNode } from "react";
 import { View } from "react-native";
+import { canvasWaveSession, onCanvasWaveSession } from "./canvasAccount";
 import { canvasLanguage } from "./params";
 import { createPlayer } from "./player";
 import { canvasDatabase } from "./canvasDatabase";
@@ -12,6 +13,8 @@ const listeners = new Map<string, Map<string, Set<(event: unknown) => void>>>();
 const emit = (name: string, event: string, value: unknown): void => {
   for (const listener of listeners.get(name)?.get(event) ?? []) listener(value);
 };
+onCanvasWaveSession((session) => emit("WaveAccount", "onSessionChanged", session));
+
 const player = createPlayer((event, value) => emit("WavePlayer", event, value));
 const answers: Record<string, (...args: never[]) => unknown> = {
   ...Object.fromEntries(syncMethods.map((method) => [method, () => null])),
@@ -38,7 +41,7 @@ const answers: Record<string, (...args: never[]) => unknown> = {
       )?.lyrics ?? null,
     sidecar: null,
   }),
-  "WaveAccount.session": async () => ({ status: "signedOut" }),
+  "WaveAccount.session": async () => canvasWaveSession(),
   "WaveYtMusic.session": async () => ({ status: "signedOut" }),
   "WaveYtMusic.checkSession": async () => ({ status: "signedOut" }),
   "WaveSpotify.session": async () => ({ status: "signedOut" }),

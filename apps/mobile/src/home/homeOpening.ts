@@ -185,6 +185,7 @@ const MAY_DRAW_NOTHING: ReadonlySet<HomeSectionId> = new Set([
   "new-releases",
   "upcoming-shows",
   "community-playlists",
+  "other-orbits",
 ]);
 
 /**
