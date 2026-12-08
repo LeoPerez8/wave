@@ -1,12 +1,14 @@
 /**
  * Invite People (docs/spec.md, Collaborative playlists): the search field, focused, finds Wave
- * accounts by name; each row ends with Invite, or Invited or Member in graphite. Several can be
- * invited in a row, and Back lands on Collaboration with them under Invited.
+ * accounts by name through the sync service as the user types; each row ends with Invite, or
+ * Invited or Member in graphite. Several can be invited in a row, and Back lands on Collaboration
+ * with them under Invited. The empty field, no one found and offline each show one quiet line;
+ * a refused invite says why in a toast. The asking and sending is `inviteSearch.ts`.
  */
 import type { CollaborativePlaylist } from "@wave/client/db/collaborations";
-import { inviteSearchRows, type InviteSearchRow } from "@wave/core";
+import { inviteSearchView, type InviteSearchRow } from "@wave/core";
 import * as Haptics from "expo-haptics";
-import { Fragment, useDeferredValue, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { ScrollView, View } from "react-native";
 
 import { CELL, grid } from "@/catalog/grid";
@@ -15,43 +17,68 @@ import { useChromeInset } from "@/chrome/chrome";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
-import { useLocalisation } from "@/localisation/localisation";
+import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
+import { showToast } from "@/overlay/toast";
 import { SearchField } from "@/search/SearchField";
+import { collaborations } from "@/sync/collaborations";
 
 import { PersonLine } from "./CollaborationScreen";
-import { inviteAccount, useInviteAccounts, usePendingInvites } from "./invites";
+import { inviteSearch, sendInvite, type InviteSearchPorts } from "./inviteSearch";
+import {
+  inviteSearchFound,
+  pendingInvites,
+  useInviteSearchFound,
+  usePendingInvites,
+} from "./invites";
+
+const ports: InviteSearchPorts = {
+  service: collaborations,
+  found: inviteSearchFound,
+  pending: pendingInvites,
+  toast: (message) => void showToast(message),
+  language: () => currentLocalisation().language,
+  later: (run, ms) => {
+    const timer = setTimeout(run, ms);
+    return () => clearTimeout(timer);
+  },
+};
 
 export function InviteSearchScreen({ collaboration }: { collaboration: CollaborativePlaylist }) {
-  const { strings } = useLocalisation();
+  const { strings, language } = useLocalisation();
   const t = strings.collaboration;
   const bottom = useChromeInset();
   const [text, setText] = useState("");
-  const query = useDeferredValue(text);
-  const accounts = useInviteAccounts();
+  const search = useMemo(() => inviteSearch(ports), []);
+  useEffect(() => () => search.close(), [search]);
+  const found = useInviteSearchFound();
   const invites = usePendingInvites(collaboration.syncId);
   const self = collaboration.members.find((member) => member.self)?.accountId;
-  const rows = useMemo(
-    () => inviteSearchRows(query, accounts, { members: collaboration.members, invites }),
-    [query, accounts, collaboration.members, invites],
+  const { rows, line: quiet } = useMemo(
+    () => inviteSearchView(text, found, { members: collaboration.members, invites }, language),
+    [text, found, collaboration.members, invites, language],
   );
+  const type = (value: string) => {
+    setText(value);
+    search.type(value);
+  };
   const invite = (row: InviteSearchRow) => {
     if (self === undefined) return;
     void Haptics.selectionAsync();
-    inviteAccount(
+    void sendInvite(
+      ports,
       collaboration.syncId,
       { accountId: row.accountId, name: row.name, photoUrl: row.photoUrl },
       self,
     );
   };
-  const quiet = query.trim() === "" ? t.searchHint : rows.length === 0 ? t.noMatch : null;
   return (
     <View className="flex-1 bg-background">
       <ScreenHeader title={t.inviteTitle} />
       <View style={{ paddingHorizontal: grid.margin }}>
         <SearchField
           value={text}
-          onChange={setText}
-          onClear={() => setText("")}
+          onChange={type}
+          onClear={() => type("")}
           placeholder={t.searchPlaceholder}
           accessibilityLabel={t.searchPlaceholder}
           autoFocus
@@ -61,37 +88,37 @@ export function InviteSearchScreen({ collaboration }: { collaboration: Collabora
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottom + CELL * 3 }}
       >
-        {quiet !== null ? (
-          <Text variant="footnote" tone="secondary" style={{ paddingTop: CELL * 2 }}>
-            {quiet}
-          </Text>
-        ) : (
-          rows.map((row) => (
-            <Fragment key={row.accountId}>
-              <PersonLine
-                initial={row.initial}
-                photoUrl={row.photoUrl}
-                name={row.name}
-                line={null}
-                end={
-                  row.state === "invite" ? (
-                    <TextButton
-                      label={t.invite}
-                      accessibilityLabel={t.inviteLabel(row.name)}
-                      onPress={() => invite(row)}
-                      style={{ marginRight: -CELL * 1.5, paddingHorizontal: CELL * 1.5 }}
-                    />
-                  ) : (
-                    <Text variant="body" tone="secondary">
-                      {row.state === "invited" ? t.alreadyInvited : t.alreadyMember}
-                    </Text>
-                  )
-                }
-              />
-              <Hairline />
-            </Fragment>
-          ))
-        )}
+        {rows.length === 0
+          ? quiet !== null && (
+              <Text variant="footnote" tone="secondary" style={{ paddingTop: CELL * 2 }}>
+                {quiet}
+              </Text>
+            )
+          : rows.map((row) => (
+              <Fragment key={row.accountId}>
+                <PersonLine
+                  initial={row.initial}
+                  photoUrl={row.photoUrl}
+                  name={row.name}
+                  line={null}
+                  end={
+                    row.state === "invite" ? (
+                      <TextButton
+                        label={t.invite}
+                        accessibilityLabel={t.inviteLabel(row.name)}
+                        onPress={() => invite(row)}
+                        style={{ marginRight: -CELL * 1.5, paddingHorizontal: CELL * 1.5 }}
+                      />
+                    ) : (
+                      <Text variant="body" tone="secondary">
+                        {row.state === "invited" ? t.alreadyInvited : t.alreadyMember}
+                      </Text>
+                    )
+                  }
+                />
+                <Hairline />
+              </Fragment>
+            ))}
       </ScrollView>
     </View>
   );

@@ -71,6 +71,7 @@ export const collaborativeMenuEn = {
     invite: "Couldn't create the invite link",
     readInvite: "Couldn't read the invite link",
     turnOff: "Couldn't turn off the invite link",
+    sendInvite: "Couldn't send the invite",
     cancelInvite: "Couldn't cancel the invite",
     remove: "Couldn't remove the member",
     end: "Couldn't end the collaboration",

@@ -5,6 +5,7 @@ import {
   collaborationMemberRows,
   contributionLength,
   inviteSearchRows,
+  inviteSearchView,
   memberContributions,
   pendingInviteRows,
   queueEntryAdder,
@@ -186,6 +187,58 @@ describe("the invite search", () => {
 
   test("finds no one before a word is typed", () => {
     assert.deepEqual(search("  "), []);
+  });
+
+  const view = (
+    query: string,
+    found: Parameters<typeof inviteSearchView>[1],
+    language?: "pt-BR",
+  ) => {
+    const { rows, line } = inviteSearchView(
+      query,
+      found,
+      { members: MEMBERS, invites: [] },
+      language,
+    );
+    return { rows: rows.map(({ name, state }) => [name, state]), line };
+  };
+
+  test("says what it finds before a word is typed, whatever the last answer", () => {
+    assert.deepEqual(view(" ", { query: "an", accounts }), {
+      rows: [],
+      line: "Search by the Google account's name.",
+    });
+    assert.deepEqual(view("", null, "pt-BR"), {
+      rows: [],
+      line: "Busque pelo nome da conta Google.",
+    });
+  });
+
+  test("lists the latest answer's accounts that hold the words typed since", () => {
+    assert.deepEqual(view("dud", { query: "d", accounts }), {
+      rows: [["Duda Santos", "invite"]],
+      line: null,
+    });
+  });
+
+  test("says no one has that name only once the service answered for it", () => {
+    assert.deepEqual(view("Zé ", { query: "ze", accounts: [] }), {
+      rows: [],
+      line: "No one on Wave by that name.",
+    });
+    assert.deepEqual(view("zed", { query: "ze", accounts: [] }), { rows: [], line: null });
+    assert.deepEqual(view("zed", null), { rows: [], line: null });
+  });
+
+  test("offline or failed, says so in a quiet line", () => {
+    assert.deepEqual(view("an", { query: "an", problem: "offline" }), {
+      rows: [],
+      line: "You're offline. Try again when you're online.",
+    });
+    assert.deepEqual(view("an", { query: "a", problem: "failed" }, "pt-BR"), {
+      rows: [],
+      line: "Algo deu errado. Tente novamente mais tarde.",
+    });
   });
 });
 

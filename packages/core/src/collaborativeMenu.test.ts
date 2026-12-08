@@ -360,6 +360,17 @@ describe("a refused or failed action", () => {
     );
   });
 
+  test("an invite sent from the search says it couldn't send it, and why", () => {
+    assert.deepEqual(
+      collaborationFailure("sendInvite", { type: "refused", refusal: "alreadyMember" }),
+      { title: "Couldn't send the invite", message: "This person is already in the playlist." },
+    );
+    assert.equal(
+      collaborationFailure("sendInvite", { type: "offline" }, "pt-BR")?.title,
+      "Não foi possível enviar o convite",
+    );
+  });
+
   test("names the answer to a received invite", () => {
     assert.equal(
       collaborationFailure("accept", { type: "offline" })?.title,

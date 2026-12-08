@@ -185,6 +185,7 @@ export type CollaborativeAction =
   | "invite"
   | "readInvite"
   | "turnOff"
+  | "sendInvite"
   | "cancelInvite"
   | "remove"
   | "end"

@@ -1,13 +1,13 @@
 /**
  * Invites to collaborative playlists (docs/spec.md, Collaborative playlists): the ones a playlist
- * sent that wait for an answer, the ones this account received, and the Wave accounts the invite
- * search looks through. Each is a store the screens follow; the sync service's invite routes fill
- * them and take the answers. The received ones are the Library's: each sync cycle replaces them
+ * sent that wait for an answer, the ones this account received, and the invite search's latest
+ * answer. Each is a store the screens follow; the sync service's invite routes fill them and take
+ * the answers. The received ones are the Library's: each sync cycle replaces them
  * (`startSync` reads them again from the Library store).
  */
 import { makeExternalStore } from "@wave/client/externalStore";
 import type { InvitePreview } from "@wave/client/db/receivedInvites";
-import type { InviteAccount, PendingInvite } from "@wave/core";
+import type { InviteSearchFound, PendingInvite } from "@wave/core";
 import { useSyncExternalStore } from "react";
 
 export type { InvitePreview };
@@ -20,8 +20,8 @@ export const pendingInvites = makeExternalStore<ReadonlyMap<string, readonly Pen
 );
 /** The invites this account received, newest first. */
 export const receivedInvites = makeExternalStore<readonly InvitePreview[]>([]);
-/** The Wave accounts the invite search finds people in. */
-export const inviteAccounts = makeExternalStore<readonly InviteAccount[]>([]);
+/** The service's latest answer to the invite search (`inviteSearch.ts`); null before any. */
+export const inviteSearchFound = makeExternalStore<InviteSearchFound | null>(null);
 
 export const usePendingInvites = (syncId: string | undefined): readonly PendingInvite[] => {
   const all = useSyncExternalStore(pendingInvites.subscribe, pendingInvites.get);
@@ -31,22 +31,8 @@ export const usePendingInvites = (syncId: string | undefined): readonly PendingI
 export const useReceivedInvites = (): readonly InvitePreview[] =>
   useSyncExternalStore(receivedInvites.subscribe, receivedInvites.get);
 
-export const useInviteAccounts = (): readonly InviteAccount[] =>
-  useSyncExternalStore(inviteAccounts.subscribe, inviteAccounts.get);
-
-const setPending = (
-  syncId: string,
-  update: (list: readonly PendingInvite[]) => readonly PendingInvite[],
-) =>
-  pendingInvites.update((all) => new Map(all).set(syncId, update(all.get(syncId) ?? NO_PENDING)));
-
-/** [account] is invited to the playlist [syncId] by [invitedBy]. */
-export const inviteAccount = (syncId: string, account: InviteAccount, invitedBy: string): void =>
-  setPending(syncId, (list) =>
-    list.some((each) => each.accountId === account.accountId)
-      ? list
-      : [...list, { ...account, invitedBy }],
-  );
+export const useInviteSearchFound = (): InviteSearchFound | null =>
+  useSyncExternalStore(inviteSearchFound.subscribe, inviteSearchFound.get);
 
 /**
  * Whether any received invite waits, for the dot on the Library tab, the Playlists tab and the

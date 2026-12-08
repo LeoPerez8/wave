@@ -183,6 +183,48 @@ export const inviteSearchRows = (
   });
 };
 
+/**
+ * The latest answer the service gave the invite search, for the [query] it was sent: the
+ * accounts it found, or that the phone was offline or the search failed.
+ */
+export type InviteSearchFound =
+  | { readonly query: string; readonly accounts: readonly InviteAccount[] }
+  | { readonly query: string; readonly problem: "offline" | "failed" };
+
+/** How long the invite search waits after the last keystroke before it asks the service. */
+export const INVITE_SEARCH_DEBOUNCE_MS = 300;
+
+/** What the Invite screen shows under its field: the rows, or one quiet line, or nothing yet. */
+export interface InviteSearchView {
+  readonly rows: InviteSearchRow[];
+  readonly line: string | null;
+}
+
+/**
+ * The Invite screen for [query] with the service's latest answer [found] (null before any): a
+ * blank query says what it finds; the answer's accounts that hold every word typed since show
+ * with what can be done; "No one on Wave by that name" only once the service answered for the
+ * query as typed; offline or failed, the reason, as a quiet line.
+ */
+export const inviteSearchView = (
+  query: string,
+  found: InviteSearchFound | null,
+  people: {
+    readonly members: readonly CollaborationMember[];
+    readonly invites: readonly PendingInvite[];
+  },
+  language: AppLanguage = "en",
+): InviteSearchView => {
+  const { collaboration: t, collaborativeMenu } = catalogueOf(language);
+  const asked = foldAccentsAndCase(query).trim();
+  if (asked === "") return { rows: [], line: t.searchHint };
+  if (found === null) return { rows: [], line: null };
+  if ("problem" in found) return { rows: [], line: collaborativeMenu.why[found.problem] };
+  const rows = inviteSearchRows(query, found.accounts, people);
+  const answered = foldAccentsAndCase(found.query).trim() === asked;
+  return { rows, line: rows.length === 0 && answered ? t.noMatch : null };
+};
+
 /** An invite this account received, as the Library lists it. */
 export interface ReceivedInvite {
   readonly id: string;

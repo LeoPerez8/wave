@@ -61,6 +61,7 @@ export const collaborativeMenuPtBr: typeof collaborativeMenuEn = {
     invite: "Não foi possível criar o link de convite",
     readInvite: "Não foi possível ler o link de convite",
     turnOff: "Não foi possível desativar o link de convite",
+    sendInvite: "Não foi possível enviar o convite",
     cancelInvite: "Não foi possível cancelar o convite",
     remove: "Não foi possível remover o membro",
     end: "Não foi possível encerrar a colaboração",

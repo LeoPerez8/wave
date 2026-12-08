@@ -1,7 +1,7 @@
 /**
  * The Collaboration screen, the invite search, the Library's invites, an invite's preview, the
  * slimmer playlist menu, the cover's image card and Up Next's adders (canvas scenarios). The
- * service's invite routes aren't there yet: the scenario makes the playlist with the most songs
+ * canvas has no sync service to ask: the scenario makes the playlist with the most songs
  * collaborative in the canvas's own database, spreads its songs over four members, and fills
  * the invite stores the screens follow. Nothing here reaches the snapshot file.
  */
@@ -71,7 +71,7 @@ const seedCollaboration = async (playlist: PlaylistRow, self = "leo"): Promise<s
   );
   const { playlistsChanged } = await import("@/library/playlists");
   playlistsChanged([playlist.id]);
-  const { inviteAccounts, pendingInvites } = await import("@/collaboration/invites");
+  const { inviteSearchFound, pendingInvites } = await import("@/collaboration/invites");
   pendingInvites.set(
     new Map([
       [
@@ -83,7 +83,8 @@ const seedCollaboration = async (playlist: PlaylistRow, self = "leo"): Promise<s
       ],
     ]),
   );
-  inviteAccounts.set([...MEMBERS, ...OTHERS]);
+  // The search's answer: the canvas has no service to ask, so the field narrows these down.
+  inviteSearchFound.set({ query: "", accounts: [...MEMBERS, ...OTHERS] });
   return syncId;
 };
 
