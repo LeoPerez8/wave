@@ -9,6 +9,7 @@ import {
   memberContributions,
   pendingInviteRows,
   queueEntryAdder,
+  queueReservesAdderCell,
   receivedInviteLine,
   type CollaborationMember,
 } from "./index.ts";
@@ -276,6 +277,16 @@ describe("Up Next's adder cell", () => {
     assert.equal(cell({ kind: "playlist", id: "7" }), null);
     assert.equal(cell({ kind: "playlist", id: "7" }, 2), null);
     assert.equal(cell({ kind: "playlist", id: "7" }, 3), null);
+  });
+
+  test("is reserved on every row while a collaborative playlist plays, and nowhere else", () => {
+    const reserved = (context: { kind: string; id: string | null } | null) =>
+      queueReservesAdderCell(context, (playlistId) => collaborative.get(playlistId));
+    assert.equal(reserved({ kind: "playlist", id: "7" }), true);
+    assert.equal(reserved({ kind: "playlist", id: "8" }), false);
+    assert.equal(reserved({ kind: "album", id: "7" }), false);
+    assert.equal(reserved({ kind: "playlist", id: null }), false);
+    assert.equal(reserved(null), false);
   });
 
   test("shows no one outside a collaborative playlist", () => {

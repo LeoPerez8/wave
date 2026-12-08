@@ -7,13 +7,16 @@ import { Text } from "@/components/Text";
 
 import { CELL } from "./grid";
 
+/** The row circle's side: an Up Next row keeps a cell this wide where it shows no one. */
+export const MEMBER_CIRCLE_ROW = CELL * 2.75;
+
 /**
  * The circle's two sizes: "row", 22dp, a row's end cell and the size under a playlist's name;
  * "sheet", 36dp, a line of the Members sheet.
  */
 const SIZES = {
   row: {
-    side: CELL * 2.75,
+    side: MEMBER_CIRCLE_ROW,
     circle: "border bg-surface",
     letter: "caption",
   },

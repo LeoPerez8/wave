@@ -246,6 +246,23 @@ export const receivedInviteLine = (
   return t.inviteLine(inviteSender(invite, language), library.songCount(invite.songCount));
 };
 
+/** [context]'s members while it is a collaborative playlist; undefined for any other queue. */
+const queueMembers = (
+  context: QueueContext | null,
+  membersOf: (playlistId: string) => readonly CollaborationMember[] | undefined,
+): readonly CollaborationMember[] | undefined =>
+  context?.kind !== "playlist" || context.id === null ? undefined : membersOf(context.id);
+
+/**
+ * Up Next keeps an adder cell before each row's X while [context] is a collaborative playlist
+ * ([membersOf] gives its members, undefined for any other playlist), on every row, so the rows
+ * that show no one still line up; any other queue has none.
+ */
+export const queueReservesAdderCell = (
+  context: QueueContext | null,
+  membersOf: (playlistId: string) => readonly CollaborationMember[] | undefined,
+): boolean => queueMembers(context, membersOf) !== undefined;
+
 /**
  * Up Next's adder cell: who added the entry of [itemId] (its place in the playing playlist), only
  * while [context] is a collaborative playlist ([membersOf] gives its members, undefined for any
@@ -263,7 +280,8 @@ export const queueEntryAdder = (
     readonly adderOf: (itemId: number) => string | null | undefined;
   },
 ): EntryAdder | null => {
-  if (context?.kind !== "playlist" || context.id === null || itemId === undefined) return null;
-  const members = membersOf(context.id);
-  return members === undefined ? null : entryAdder(adderOf(itemId), members);
+  const members = queueMembers(context, membersOf);
+  return members === undefined || itemId === undefined
+    ? null
+    : entryAdder(adderOf(itemId), members);
 };

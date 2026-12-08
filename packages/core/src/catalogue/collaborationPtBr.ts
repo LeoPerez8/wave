@@ -35,4 +35,7 @@ export const collaborationPtBr: typeof collaborationEn = {
   waiting: "Convites esperando",
   invitedYou: (name) => `${name} te convidou`,
   gone: "Este convite não vale mais",
+  invitedYouTo: (name, playlist) => `${name} te convidou para ${playlist}`,
+  invitedYouToPlaylist: (name) => `${name} te convidou para uma playlist`,
+  notificationChannel: "Convites para playlists",
 };

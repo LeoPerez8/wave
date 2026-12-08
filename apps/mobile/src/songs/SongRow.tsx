@@ -20,7 +20,7 @@ import { Artwork } from "@/catalog/Artwork";
 import { Text } from "@/components/Text";
 import { ExplicitBadge } from "@/catalog/ExplicitBadge";
 import { CELL, grid } from "@/catalog/grid";
-import { MemberCircle } from "@/catalog/MemberCircle";
+import { MEMBER_CIRCLE_ROW, MemberCircle } from "@/catalog/MemberCircle";
 import { useLocalisation } from "@/localisation/localisation";
 import { RankNumber } from "@/catalog/RankNumber";
 import { SwipeableRow, swipeAccessibility, type SwipeSide } from "@/catalog/SwipeableRow";
@@ -54,6 +54,11 @@ export interface SongRowActions {
   readonly addedByInitial?: string | undefined;
   /** Their photo, shown in place of [addedByInitial]; null or absent shows the initial. */
   readonly addedByPhotoUrl?: string | null | undefined;
+  /**
+   * The adder's cell stays where no one shows (an Up Next song lined up by hand in a
+   * collaborative playlist's queue), so the rows line up.
+   */
+  readonly reservesAddedBy?: boolean | undefined;
   /**
    * The long press only opens a menu, prepared during the hold (`Press`'s `preparesMenu`, #1611).
    * Settings' Touch sample turns it off: its handler also ends the fill, at the delay.
@@ -230,8 +235,10 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
             {props.starred && <IconStarFilled size={STATE_MARK} color={glyph(highlight)} />}
           </View>
         )}
-        {props.addedByInitial !== undefined && (
+        {props.addedByInitial !== undefined ? (
           <MemberCircle initial={props.addedByInitial} photoUrl={props.addedByPhotoUrl} />
+        ) : (
+          props.reservesAddedBy === true && <View style={{ width: MEMBER_CIRCLE_ROW }} />
         )}
         {props.trailing && (
           <Text
