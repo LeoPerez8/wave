@@ -26,10 +26,11 @@ account and sync", "Genius About" and "Followed artists" in `docs/spec.md`.
 | `src/sessions.ts`       | Session expiry and the hourly deletion of expired sessions               |
 | `src/maintenance.ts`    | The hourly maintenance (the Cron Trigger): expired sessions, usage       |
 | `src/usage.ts`          | The hourly usage watch                                                   |
-| `src/turso.ts`          | The maintenance's statements, one Turso HTTP request each                |
+| `src/turso.ts`          | The way to Turso: Hrana over HTTP with the Worker's own `fetch`          |
 | `src/compatibility.ts`  | The compatibility report: current use against the selected limits        |
 | `scripts/migrate.ts`    | Runs pending migrations against `TURSO_DATABASE_URL`                     |
 | `scripts/account-id.ts` | Prints an account's id by its email (`scripts/fetch-logs.sh` uses it)    |
+| `scripts/cpu-bench.ts`  | Times each kind of request's CPU, cold and warm (CPU per request)        |
 
 ## API
 
@@ -879,8 +880,7 @@ It deletes nothing else: no valid session, synced row, tombstone or app log (the
 lifecycle rule expires app logs).
 
 The run has Workers Free's 10 ms of CPU, like a request. It reaches Turso through
-`src/turso.ts`, one HTTP request per statement, rather than the libSQL client, whose first query
-on a fresh isolate costs most of that.
+`src/turso.ts`, one HTTP request per statement (CPU per request, below).
 
 ### Every session lost while the account is full
 
@@ -891,6 +891,35 @@ sessions without one of them, and no way around the Google sign-in. When the hol
 the owner ends that account's sessions with the runbook's step for ending sessions, scoped to
 that one account, after confirming who is asking through a channel the owner already trusts.
 The account's data stays, and the holder signs in again.
+
+## CPU per request
+
+Workers Free gives an invocation 10 ms of CPU, and a Worker that keeps passing it gets error 1102. Requests and the hourly run stay under it by doing little in JavaScript (#1889, #1984):
+
+- `src/turso.ts` speaks Turso's Hrana over HTTP directly: a request to Turso is one
+  `JSON.stringify` and its answer one `response.json()`, both the runtime's. The libSQL client
+  wrote and read the same JSON in JavaScript and defined a property per column per row, which
+  was most of a request's CPU. It stays for the scripts and the tests, which open a database
+  file.
+- The service is built at an isolate's first request and kept (`src/worker.ts`).
+- A pull page's rows come from the database as JSON text (`wireRowSql` in `src/tables.ts`), and
+  the Worker joins them into the answer without decoding a field. A member's pull of one
+  playlist builds its rows in the Worker (`wireRow`); a test holds the two to the same rows.
+- A push's upserts share one statement text per table, sent to Turso once per push.
+- A pull page is 200 rows and the app's push batch 100.
+
+`scripts/cpu-bench.ts` times each kind of request in a fresh process against a stand-in for
+Turso: the first request (nothing of the service has run, as in a new isolate) and warm ones.
+
+```sh
+node apps/sync/scripts/cpu-bench.ts setup /tmp/wave-cpu
+node apps/sync/scripts/cpu-bench.ts run /tmp/wave-cpu turso "pull 200 songs"
+```
+
+What counts is Workers analytics after a deploy: `wave-sync`'s request CPU by outcome
+(`workersInvocationsAdaptive`, `quantiles { cpuTimeP50 cpuTimeP99 }` and `max { cpuTime }`,
+grouped by `status`). An app from before #1889 still pushes 1,000 rows at a time, which costs
+several times a 100-row push.
 
 ## Usage watch
 
@@ -1059,7 +1088,8 @@ removed version reads as none, and the account's next phone puts its account up 
 
 ## Running it locally
 
-The tests run every route against a fresh libSQL database file, with a fake Google that
+The tests run every route against a fresh libSQL database file, reached as the Worker reaches
+Turso (`fakeTurso` in `src/testing.ts` answers `src/turso.ts`), with a fake Google that
 signs ID tokens with a generated key and serves it as a JWKS:
 
 ```sh

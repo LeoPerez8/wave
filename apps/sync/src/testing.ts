@@ -1,6 +1,6 @@
 /**
  * What the route tests share: a fresh libSQL database file with the
- * migrations run, a fake Google that signs ID tokens with a generated key and
+ * migrations run, which the service reaches as the Worker reaches Turso, a fake Google that signs ID tokens with a generated key and
  * serves it as a JWKS, and helpers to call the service as a phone would.
  *
  * Setup is paid once per test process: the migrations run once into a template
@@ -12,12 +12,13 @@ import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after } from "node:test";
-import { type Client, createClient } from "@libsql/client";
+import { type Client, type Transaction, createClient } from "@libsql/client";
 import { sha256Hex } from "@wave/core";
 import type { Collaboration, EndedCollaboration } from "./collaborations.ts";
 import { GOOGLE_CERTS_URL } from "./google.ts";
 import { type SyncLimits, SYNC_LIMITS } from "./limits.ts";
 import { migrate } from "./migrations.ts";
+import { type Client as Database, tursoDatabase } from "./turso.ts";
 import type { ProxyCache, Upstream } from "./proxy.ts";
 import {
   type LogBucket,
@@ -259,27 +260,21 @@ export const sessionInOlderDatabase = async (
   return sessionToken;
 };
 
-/** The calls on a libSQL client that reach the database. */
-const QUERY_METHODS: ReadonlySet<PropertyKey> = new Set([
-  "execute",
-  "batch",
-  "executeMultiple",
-  "transaction",
-  "migrate",
-]);
-
 /** [db] as the service sees it, calling [counted] at each query it sends. */
-const countingQueries = (db: Client, counted: () => void): Client =>
-  new Proxy(db, {
-    get: (target, property) => {
-      const value: unknown = Reflect.get(target, property, target);
-      if (typeof value !== "function") return value;
-      return (...args: unknown[]): unknown => {
-        if (QUERY_METHODS.has(property)) counted();
-        return (value as (...args: unknown[]) => unknown).apply(target, args);
-      };
-    },
-  });
+const countingQueries = (db: Database, counted: () => void): Database => ({
+  execute: (statement) => {
+    counted();
+    return db.execute(statement);
+  },
+  batch: (statements, mode) => {
+    counted();
+    return db.batch(statements, mode);
+  },
+  transaction: (mode) => {
+    counted();
+    return db.transaction(mode);
+  },
+});
 
 /** A stand-in for Cloudflare's rate limiting binding: [limit] calls per key in each minute of [now]. */
 const minuteLimiter = (limit: number, now: () => number): RateLimiter => {
@@ -365,6 +360,8 @@ const fakeUpstream = (now: () => number): FakeUpstream => {
 /** A running service over a fresh database, with a clock the test moves. */
 export interface Harness {
   readonly db: Client;
+  /** The stand-in for Turso the service reaches [db] through, with the requests it got. */
+  readonly turso: ReturnType<typeof fakeTurso>;
   /** How many queries the service has sent the database (the test's own, through `db`, aren't counted). */
   readonly queries: () => number;
   /** What the service has logged. */
@@ -481,8 +478,13 @@ export const harness = async (options: HarnessOptions = {}, db?: Client): Promis
       state.now = Math.max(state.now, until);
     },
   };
+  const turso = fakeTurso(db);
   const serviceOptions: SyncServiceOptions = {
-    db: countingQueries(db, () => queries++),
+    // As the Worker reaches Turso (src/turso.ts), with [db]'s file behind a stand-in for it.
+    db: countingQueries(
+      tursoDatabase({ url: "libsql://wave-sync.turso.test", fetch: turso.fetch }),
+      () => queries++,
+    ),
     addressLimiter: minuteLimiter(limits.maxRequestsPerAddressPerMinute, clock),
     failedLookupLimiter: minuteLimiter(limits.maxFailedLookupsPerAddressPerMinute, clock),
     googleClientId: CLIENT_ID,
@@ -555,6 +557,7 @@ export const harness = async (options: HarnessOptions = {}, db?: Client): Promis
 
   return {
     db,
+    turso,
     queries: () => queries,
     logs,
     google,
@@ -697,31 +700,166 @@ export const favorite = (
   ...overrides,
 });
 
+/** A Hrana statement: its text or the id of a stored one, and its arguments. */
+interface HranaStmt {
+  readonly sql?: string;
+  readonly sql_id?: number;
+  readonly args?: readonly HranaArg[];
+}
+
+/** When a batch's step runs: by whether earlier steps ran without an error. */
+type HranaCondition =
+  | { readonly type: "ok"; readonly step: number }
+  | { readonly type: "error"; readonly step: number }
+  | { readonly type: "not"; readonly cond: HranaCondition }
+  | { readonly type: "and"; readonly conds: readonly HranaCondition[] }
+  | { readonly type: "or"; readonly conds: readonly HranaCondition[] };
+
+interface HranaRequest {
+  readonly type: string;
+  readonly stmt?: HranaStmt;
+  readonly batch?: {
+    readonly steps: readonly {
+      readonly condition?: HranaCondition | null;
+      readonly stmt: HranaStmt;
+    }[];
+  };
+  readonly sql?: string;
+  readonly sql_id?: number;
+}
+
 /** A request [fakeTurso] received: its URL, `authorization` header and Hrana body. */
 interface TursoCall {
   readonly url: string;
   readonly authorization: string | null;
-  readonly body: {
-    readonly requests: readonly {
-      readonly type: string;
-      readonly stmt?: { readonly sql: string; readonly args: readonly HranaArg[] };
-    }[];
-  };
+  readonly body: { readonly baton?: string | null; readonly requests: readonly HranaRequest[] };
 }
 
 type HranaArg = { readonly type: string; readonly value?: unknown };
 
+/** A stream of [fakeTurso]: its stored statements and the transaction it's in, if any. */
+interface TursoStream {
+  readonly sqls: Map<number, string>;
+  tx: Transaction | null;
+}
+
+const BEGIN_MODES: Readonly<Record<string, "write" | "read" | "deferred">> = {
+  "BEGIN IMMEDIATE": "write",
+  "BEGIN TRANSACTION READONLY": "read",
+  "BEGIN DEFERRED": "deferred",
+};
+
+/** How often, and how many ms apart, [fakeTurso] asks again for a write lock another stream holds. */
+const BUSY_RETRIES = 200;
+const BUSY_WAIT_MS = 5;
+
+const isBusyError = (error: unknown): boolean =>
+  /SQLITE_BUSY|database is locked/i.test(
+    `${error instanceof Error ? error.message : ""} ${String((error as { code?: unknown }).code)}`,
+  );
+
 /**
- * Turso's Hrana over HTTP pipeline (`POST <url>/v2/pipeline`) in front of [db], as a `fetch`.
- * It runs `execute` requests and answers `close`, decoding integer, float and text arguments.
+ * Turso's Hrana over HTTP pipeline (`POST <url>/v2/pipeline`) in front of [db], as a `fetch`:
+ * what `tursoDatabase` and `tursoStatements` speak (src/turso.ts). A stream lives from one
+ * request to the next by its baton; `BEGIN`, `COMMIT` and `ROLLBACK` become a transaction of
+ * [db], and a `BEGIN IMMEDIATE` waits for the write lock as Turso's does. A stream closed inside
+ * a transaction rolls it back.
  */
 export const fakeTurso = (db: Client) => {
   const calls: TursoCall[] = [];
-  const decode = (arg: HranaArg): string | number | bigint => {
+  const streams = new Map<string, TursoStream>();
+  let batons = 0;
+  const decode = (arg: HranaArg): string | number | bigint | null => {
+    if (arg.type === "null") return null;
     if (arg.type === "integer") return BigInt(String(arg.value));
     if (arg.type === "float") return Number(arg.value);
     if (arg.type === "text") return String(arg.value);
     throw new Error(`a value of type ${arg.type}`);
+  };
+  const encode = (value: unknown): HranaArg => {
+    if (value === null) return { type: "null" };
+    if (typeof value === "string") return { type: "text", value };
+    if (typeof value === "bigint") return { type: "integer", value: String(value) };
+    if (typeof value === "number") {
+      return Number.isInteger(value)
+        ? { type: "integer", value: String(value) }
+        : { type: "float", value };
+    }
+    throw new Error("a blob");
+  };
+  const begin = async (mode: "write" | "read" | "deferred"): Promise<Transaction> => {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await db.transaction(mode);
+      } catch (error) {
+        if (attempt >= BUSY_RETRIES || !isBusyError(error)) throw error;
+        await new Promise((resolve) => setTimeout(resolve, BUSY_WAIT_MS));
+      }
+    }
+  };
+  const run = async (stream: TursoStream, stmt: HranaStmt) => {
+    const sql = stmt.sql ?? stream.sqls.get(stmt.sql_id ?? -1);
+    if (sql === undefined) throw new Error("no such stored statement");
+    const empty = { cols: [], rows: [], affected_row_count: 0, last_insert_rowid: null };
+    const mode = BEGIN_MODES[sql];
+    if (mode !== undefined) {
+      if (stream.tx !== null) throw new Error("cannot start a transaction within a transaction");
+      stream.tx = await begin(mode);
+      return empty;
+    }
+    if (sql === "COMMIT" || sql === "ROLLBACK") {
+      const tx = stream.tx;
+      if (tx === null) throw new Error(`cannot ${sql.toLowerCase()} - no transaction is active`);
+      stream.tx = null;
+      await (sql === "COMMIT" ? tx.commit() : tx.rollback());
+      return empty;
+    }
+    const result = await (stream.tx ?? db).execute({ sql, args: (stmt.args ?? []).map(decode) });
+    return {
+      cols: result.columns.map((name, i) => ({ name, decltype: result.columnTypes[i] ?? null })),
+      rows: result.rows.map((row) => result.columns.map((_, i) => encode(row[i]))),
+      affected_row_count: result.rowsAffected,
+      last_insert_rowid: null,
+    };
+  };
+  const failure = (error: unknown) => ({
+    message: error instanceof Error ? error.message : String(error),
+    code: String((error as { code?: unknown }).code ?? "SQLITE_UNKNOWN"),
+  });
+  const answer = async (stream: TursoStream, request: HranaRequest) => {
+    if (request.type === "store_sql") {
+      stream.sqls.set(request.sql_id ?? -1, request.sql ?? "");
+      return { type: "store_sql" };
+    }
+    if (request.type === "execute" && request.stmt !== undefined) {
+      return { type: "execute", result: await run(stream, request.stmt) };
+    }
+    if (request.type === "batch" && request.batch !== undefined) {
+      const results: unknown[] = [];
+      const errors: unknown[] = [];
+      const holds = (condition: HranaCondition): boolean => {
+        if (condition.type === "ok") return (results[condition.step] ?? null) !== null;
+        if (condition.type === "error") return (errors[condition.step] ?? null) !== null;
+        if (condition.type === "not") return !holds(condition.cond);
+        if (condition.type === "and") return condition.conds.every(holds);
+        return condition.conds.some(holds);
+      };
+      for (const step of request.batch.steps) {
+        let result: unknown = null;
+        let error: unknown = null;
+        if (step.condition === undefined || step.condition === null || holds(step.condition)) {
+          try {
+            result = await run(stream, step.stmt);
+          } catch (thrown) {
+            error = failure(thrown);
+          }
+        }
+        results.push(result);
+        errors.push(error);
+      }
+      return { type: "batch", result: { step_results: results, step_errors: errors } };
+    }
+    throw new Error(`unknown request ${request.type}`);
   };
   const fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const request = new Request(input, init);
@@ -730,28 +868,42 @@ export const fakeTurso = (db: Client) => {
     if (request.method !== "POST" || !request.url.endsWith("/v2/pipeline")) {
       return new Response("not found", { status: 404 });
     }
+    const asked = body.baton ?? null;
+    const held = asked === null ? undefined : streams.get(asked);
+    if (asked !== null && held === undefined) {
+      return new Response("no such stream", { status: 400 });
+    }
+    if (asked !== null) streams.delete(asked);
+    const stream: TursoStream = held ?? { sqls: new Map(), tx: null };
+    let closed = false;
     const results = [];
     for (const step of body.requests) {
       if (step.type === "close") {
+        closed = true;
         results.push({ type: "ok", response: { type: "close" } });
-      } else if (step.type === "execute" && step.stmt !== undefined) {
-        try {
-          const result = await db.execute({ sql: step.stmt.sql, args: step.stmt.args.map(decode) });
-          results.push({
-            type: "ok",
-            response: {
-              type: "execute",
-              result: { cols: [], rows: [], affected_row_count: result.rowsAffected },
-            },
-          });
-        } catch (error) {
-          results.push({ type: "error", error: { message: String(error) } });
-        }
-      } else {
-        results.push({ type: "error", error: { message: `unknown request ${step.type}` } });
+        continue;
+      }
+      try {
+        results.push({ type: "ok", response: await answer(stream, step) });
+      } catch (error) {
+        results.push({ type: "error", error: failure(error) });
       }
     }
-    return Response.json({ baton: null, base_url: null, results });
+    let baton: string | null = null;
+    if (closed) {
+      // As Turso: what a closed stream left uncommitted is rolled back.
+      stream.tx?.close();
+      stream.tx = null;
+    } else {
+      baton = `baton-${++batons}`;
+      streams.set(baton, stream);
+    }
+    return Response.json({ baton, base_url: null, results });
   };
-  return { fetch: fetch as typeof globalThis.fetch, calls };
+  return {
+    fetch: fetch as typeof globalThis.fetch,
+    calls,
+    /** How many streams are open: each is one a `tursoDatabase` transaction hasn't ended. */
+    openStreams: () => streams.size,
+  };
 };

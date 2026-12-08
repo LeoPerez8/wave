@@ -13,7 +13,7 @@
  * for a table, an entry in `STORAGE`.
  */
 
-import type { InValue } from "@libsql/client";
+import type { InValue } from "./turso.ts";
 import {
   SYNC_FIELDS,
   SYNC_TABLE_NAMES,
@@ -282,4 +282,37 @@ export const wireRow = (
     else out[field.name] = value;
   }
   return out;
+};
+
+/** Each table's [wireRowSql], worked out at its first pull. */
+const WIRE_ROW_SQL = new Map<SyncTable, string>();
+
+/**
+ * The SQL expression that gives a stored row of [table] as [wireRow] does, already as JSON text:
+ * the database writes each row of a pull page, and the Worker joins them into the answer
+ * without decoding a field (#1984).
+ */
+export const wireRowSql = (table: SyncTable): string => {
+  const known = WIRE_ROW_SQL.get(table);
+  if (known !== undefined) return known;
+  const head = "'id', id";
+  const fields = (WIRE_FIELDS.get(table) ?? []).map((field) => {
+    if (field.as === "json") return `'${field.name}', json(${field.column})`;
+    if (field.as === "bool") {
+      return `'${field.name}', json(CASE WHEN ${field.column} IS NULL THEN 'null'
+                WHEN ${field.column} = 1 THEN 'true' ELSE 'false' END)`;
+    }
+    return `'${field.name}', ${field.column}`;
+  });
+  let sql: string;
+  if (table.kind === "rows") {
+    const row = `${head}, 'changedAt', changed_at, 'phoneId', phone_id, 'deleted'`;
+    const tombstone =
+      table.name === "playlistEntries" ? "deleted = 1 AND removed_at IS NULL" : "deleted = 1";
+    const live = [`${row}, json(CASE WHEN deleted = 1 THEN 'true' ELSE 'false' END)`, ...fields];
+    sql = `CASE WHEN ${tombstone} THEN json_object(${row}, json('true'))
+           ELSE json_object(${live.join(", ")}) END`;
+  } else sql = `json_object(${[head, ...fields].join(", ")})`;
+  WIRE_ROW_SQL.set(table, sql);
+  return sql;
 };

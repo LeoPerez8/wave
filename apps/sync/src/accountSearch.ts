@@ -4,7 +4,7 @@
  * photo, never the email, and never the account searching.
  */
 
-import type { Client } from "@libsql/client";
+import type { Client } from "./turso.ts";
 import { foldAccentsAndCase, type InviteAccount } from "@wave/core";
 
 /** The most accounts one search answers. */

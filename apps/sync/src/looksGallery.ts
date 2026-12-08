@@ -8,7 +8,7 @@
  * Look, then newest. The count is only a sort key: no answer carries it.
  */
 
-import type { Client, InStatement } from "@libsql/client";
+import type { Client, InStatement } from "./turso.ts";
 import {
   type GalleryLook,
   type LookApplier,
