@@ -8,7 +8,7 @@ import { selectAlbumDetail, selectAlbums } from "./albums.ts";
 import { selectArtistDetail, selectArtistSongs, selectArtists } from "./artists.ts";
 import { libraryCounts } from "./counts.ts";
 import { selectGenreSongs } from "./genres.ts";
-import { homeSections, listFavorites, setFavorites } from "./playHistory.ts";
+import { homeSections, listFavorites, setFavorites, type HomeFavoriteRow } from "./playHistory.ts";
 import { selectAlbumsMissingSongs, selectMissingSongs } from "./missingSongs.ts";
 import { createPlaylist, selectPlaylist, selectPlaylistEntries } from "./playlists.ts";
 import * as schema from "./schema.ts";
@@ -37,6 +37,9 @@ beforeEach(async () => {
 });
 
 const titles = (songs: readonly { readonly title: string }[]) => songs.map((song) => song.title);
+
+const favoriteTitle = (row: HomeFavoriteRow): string =>
+  row.source === "library" ? row.track.title : row.song.title;
 
 describe("missing songs in the Library", () => {
   test("albums list them with their tracks, counted, an album of missing songs included", () => {
@@ -86,7 +89,7 @@ describe("missing songs in the Library", () => {
     );
     setFavorites(db, [everything], true, 2);
     assert.deepEqual(titles(listFavorites(db)), ["Everything"]);
-    assert.deepEqual(titles(homeSections(db).favorites), ["Everything"]);
+    assert.deepEqual(homeSections(db).favorites.map(favoriteTitle), ["Everything"]);
   });
 
   test("the Library tab counts them", () => {
@@ -142,7 +145,7 @@ describe("what plays, and Android Auto, leave missing songs out", () => {
 
   test("Home's songs are only those with a file", () => {
     setFavorites(db, [everything, airbag], true, 2);
-    assert.deepEqual(titles(homeSections(db, "files").favorites), ["Airbag"]);
+    assert.deepEqual(homeSections(db, "files").favorites.map(favoriteTitle), ["Airbag"]);
   });
 });
 

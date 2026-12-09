@@ -1543,7 +1543,6 @@ export type {
   YtSectionView,
 } from "./ytSearch.ts";
 export {
-  YT_SEARCH_LOG_SHOWN,
   localeRegion,
   ytAlbumLogItem,
   ytArtistLogItem,

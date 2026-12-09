@@ -3,8 +3,16 @@
 // a temporary home, a `check.sh` stub whose jobs come from the tree's jobs.txt, and a `pnpm` that
 // records its calls instead of installing. The tests run side by side, each on its own copy.
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { exec, fixture, git, gitEnv, pathSeparator, slash } from "./test-repo.ts";
@@ -34,6 +42,8 @@ fi
 echo "$os $*" >> "$WAVE_TEST_CHECKS"
 [ "$os" = linux ] || echo "JAVA_HOME=$JAVA_HOME RUSTUP_TOOLCHAIN=$RUSTUP_TOOLCHAIN" >> "$WAVE_TEST_ENV"
 if [ -e slow ] && [ "$os" = linux ]; then echo "start" >> "$WAVE_TEST_LOCK"; sleep 0.2; echo "end" >> "$WAVE_TEST_LOCK"; fi
+# A daemon a job leaves running after the gate exits, as Gradle's and xvfb-run's Xvfb are.
+if [ -e leftover ] && [ "$os" = linux ]; then (sleep 30 >/dev/null 2>&1 </dev/null &); fi
 wanted=" $* "
 status=0
 while read -r job need result; do
@@ -182,7 +192,7 @@ const setup = async ({ withCheck = true, cloned = true } = {}) => {
     exec("bash", [gateScript, ...args], { cwd: main, env: { ...env, ...extra } });
   const lines = (log: (typeof logs)[number]) =>
     readFileSync(`${dir}/${log}-calls`, "utf8").split("\n").filter(Boolean);
-  return { main, home, onMain, branch, gate, gateWith, lines };
+  return { dir, main, home, onMain, branch, gate, gateWith, lines };
 };
 
 describe("gate.sh", { concurrency: true }, () => {
@@ -213,8 +223,10 @@ describe("gate.sh", { concurrency: true }, () => {
         lines("env").map((line) => line.replace(/JAVA_HOME=\S*(?=\/local\/)/, "JAVA_HOME=…")),
         ["JAVA_HOME=…/local/wave-gate/jdk-21 RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-msvc"],
       );
+      // The commit the lane checked, so WSL gates that one even if the branch moves meanwhile.
+      const sha = await git(main, "rev-parse", "feat/1-x");
       assert.deepEqual(lines("wsl"), [
-        "MSYS_NO_PATHCONV=1 -d Ubuntu --exec bash -s -- --in-wsl run feat/1-x",
+        `MSYS_NO_PATHCONV=1 -d Ubuntu --exec bash -s -- --in-wsl run feat/1-x ${sha} `,
       ]);
     });
 
@@ -339,10 +351,12 @@ describe("gate.sh", { concurrency: true }, () => {
       "runs one gate at a time: a second caller waits for the first",
       { skip: !hasFlock && "needs flock" },
       async () => {
-        const { branch, gate, lines } = await setup();
+        const { main, branch, gate, lines } = await setup();
         await branch("feat/1-x", { slow: "" });
+        await branch("feat/2-y", { slow: "", "b.txt": "b\n" });
+        await git(main, "worktree", "add", "-q", `${main}-lane2`, "feat/1-x");
 
-        const results = await Promise.all([gate("feat/1-x"), gate("feat/1-x")]);
+        const results = await Promise.all([gate("feat/1-x"), gate("feat/2-y")]);
         assert.deepEqual(
           results.map((result) => result.status),
           [0, 0],
@@ -350,6 +364,106 @@ describe("gate.sh", { concurrency: true }, () => {
         assert.deepEqual(lines("lock"), ["start", "end", "start", "end"]);
       },
     );
+
+    it(
+      "doesn't wait for a process a job left running after its gate exited",
+      { skip: !hasFlock && "needs flock" },
+      async () => {
+        const { branch, gate } = await setup();
+        await branch("feat/1-x", { leftover: "" });
+
+        const first = await gate("feat/1-x");
+        assert.equal(first.status, 0, first.stdout + first.stderr);
+        const started = Date.now();
+        const second = await gate("feat/1-x", "--again");
+        assert.equal(second.status, 0, second.stdout + second.stderr);
+        assert.doesNotMatch(second.stderr, /waiting/u);
+        assert.ok(Date.now() - started < 20_000);
+      },
+    );
+
+    it(
+      "a second gate of the same commit waits for the first's result instead of running again",
+      { skip: !hasFlock && "needs flock" },
+      async () => {
+        const { branch, gate, lines } = await setup();
+        await branch("feat/1-x", { slow: "" });
+
+        const [first, second] = await Promise.all([gate("feat/1-x"), gate("feat/1-x")]);
+        assert.equal(first.status, 0, first.stdout + first.stderr);
+        assert.equal(second.status, 0, second.stdout + second.stderr);
+        assert.match(first.stderr + second.stderr, /already queued or running/);
+        assert.deepEqual(lines("lock"), ["start", "end"]);
+      },
+    );
+
+    it("shows a gated commit's result again without running it, and --again runs it anew", async () => {
+      const { branch, gate, lines } = await setup();
+      await branch("feat/1-x", { "jobs.txt": "static linux pass\ntests linux fail\n" });
+
+      const first = await gate("feat/1-x");
+      assert.equal(first.status, 1, first.stdout + first.stderr);
+      const again = await gate("feat/1-x");
+      assert.equal(again.status, 1, again.stdout + again.stderr);
+      assert.match(
+        again.stderr,
+        /feat\/1-x at \w+ was gated at \d\d:\d\d, merged with origin\/main at \w+/,
+      );
+      assert.match(again.stdout, /^pass +linux +static$/m);
+      // The log it names is the commit's own, which the next gate doesn't clear.
+      const log = again.stdout.match(/^FAIL +linux +tests +log: (\S+)$/m)?.[1];
+      assert.ok(log && existsSync(log), again.stdout);
+      assert.deepEqual(lines("checks"), ["linux all --full"]);
+
+      const anew = await gate("feat/1-x", "--again");
+      assert.equal(anew.status, 1, anew.stdout + anew.stderr);
+      assert.deepEqual(lines("checks"), ["linux all --full", "linux all --full"]);
+    });
+
+    it("waits its turn behind an earlier gate, and runs nothing if the branch moved meanwhile", async () => {
+      const { dir, main, home, branch, gate, lines } = await setup();
+      await branch("feat/1-x", { "a.txt": "x\n" });
+      // An earlier gate's ticket, held by a process that runs until it is killed.
+      const earlier = spawn("bash", ["-c", `echo $$ > "${dir}/earlier"; sleep 60; :`], {
+        stdio: "ignore",
+        windowsHide: true,
+      });
+      const queue = `${home}/.wave-gate/queue`;
+      try {
+        while (!existsSync(`${dir}/earlier`) || !readFileSync(`${dir}/earlier`, "utf8").trim())
+          await new Promise((done) => setTimeout(done, 50));
+        mkdirSync(queue, { recursive: true });
+        writeFileSync(
+          `${queue}/0000000000000000001.${readFileSync(`${dir}/earlier`, "utf8").trim()}`,
+          "",
+        );
+
+        const waiting = gate("feat/1-x");
+        while (readdirSync(queue).length < 2) await new Promise((done) => setTimeout(done, 50));
+        writeFileSync(`${main}/a.txt`, "z\n");
+        await git(main, "commit", "-q", "-am", "moves on");
+        await git(main, "push", "-q", "origin", "feat/1-x");
+        earlier.kill();
+
+        const { status, stdout, stderr } = await waiting;
+        assert.equal(status, 4, stdout + stderr);
+        assert.match(stderr, /waiting in WSL behind 1 gate/);
+        assert.match(stderr, /feat\/1-x moved to \w+ while this gate of \w+ waited; nothing ran/);
+        assert.deepEqual(lines("checks"), []);
+        assert.deepEqual(readdirSync(queue), []);
+      } finally {
+        earlier.kill();
+      }
+    });
+
+    it("refuses an option it doesn't know", async () => {
+      const { branch, gate, lines } = await setup();
+      await branch("feat/1-x", { "a.txt": "x\n" });
+      const { status, stderr } = await gate("feat/1-x", "--fresh");
+      assert.equal(status, 64);
+      assert.match(stderr, /unknown option --fresh/);
+      assert.deepEqual(lines("wsl"), []);
+    });
   });
 
   describe("setup", () => {
