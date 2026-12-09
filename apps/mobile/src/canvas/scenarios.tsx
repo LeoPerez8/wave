@@ -81,6 +81,24 @@ export const CANVAS_SCENARIOS: readonly CanvasScenario[] = [
     open: (song) => openSong(song),
   },
   {
+    name: "song-card-more",
+    shows:
+      "A plain song's menu sheet after More: its rare entries open in place, the sheet taller.",
+    route: "/library/songs",
+    target: "plain-song",
+    open: async (song) => {
+      await openSong(song);
+      const more = currentLocalisation().strings.library.more;
+      // The sheet's More: the overlay is drawn after the screen under it.
+      const row = await waitFor(() =>
+        [...buttons()]
+          .reverse()
+          .find((element) => element.getAttribute("aria-label") === more && visible(element)),
+      );
+      row.click();
+    },
+  },
+  {
     name: "album-card-open",
     shows: "The album with the most songs, with its menu sheet open over Albums.",
     route: "/library/albums",

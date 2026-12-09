@@ -2676,8 +2676,15 @@ export {
 export type { FavoriteEntry, FavoriteWithoutFileEntry, StarredSong } from "./favoritesList.ts";
 export { applyJournalChanges } from "./journalChanges.ts";
 export type { JournalChanges } from "./journalChanges.ts";
-export { PLAY_ACTION_LABELS, menuLayout } from "./menuLayout.ts";
-export type { MenuLayout, MenuSubject, PlayAction, PlayCard } from "./menuLayout.ts";
+export { MENU_CARD_LABELS, PLAY_ACTION_LABELS, isPlayCard, menuLayout } from "./menuLayout.ts";
+export type {
+  MenuCard,
+  MenuLayout,
+  MenuSubject,
+  PlayAction,
+  PlayCard,
+  QuickCard,
+} from "./menuLayout.ts";
 export {
   DONT_PLAY_EXPLICIT_SETTING,
   explicitPassOver,
@@ -3588,7 +3595,7 @@ export {
   type SampleTouch,
   type SampleTouchEvent,
 } from "./touchSample.ts";
-export type { LongPressFill, SampleMenuEntry } from "./touchSample.ts";
+export type { LongPressFill } from "./touchSample.ts";
 export {
   RELATED_PAGE_ROWS,
   relatedHeadings,

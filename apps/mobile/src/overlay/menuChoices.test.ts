@@ -29,14 +29,30 @@ const [{ MenuChoices }] = await loadWithStubs<[typeof import("./MenuChoices.tsx"
     "@/nowPlaying/SleepTimer": stubModule(`export const useSleepTimerEntryLabel = () => "Sleep";`),
     "./MenuRow": stubModule(`
       import { createElement } from ${JSON.stringify(import.meta.resolve("react"))};
-      export const MenuRow = (props) => createElement("row", { label: props.label });
+      export const MenuRow = (props) =>
+        createElement("row", { label: props.label, hint: props.accessibilityHint, onPress: props.onPress });
     `),
     "react-native-svg": stubModule(`export default "svg"; export const Path = "path";`),
     "@/playback/actionIcons": stubModule(`export const ACTION_ICONS = {};`),
-    "@/components/IconButton": stubModule(`export const IconButton = () => null;`),
-    "@/localisation/localisation": stubModule(
-      `export const useLocalisation = () => ({ strings: { itemActions: { playLabels: {} } } });`,
-    ),
+    "@/components/IconButton": stubModule(`
+      import { createElement } from ${JSON.stringify(import.meta.resolve("react"))};
+      export const IconButton = (props) =>
+        createElement("card", { label: props.label, caption: props.caption });
+    `),
+    "@tabler/icons-react-native/IconDots": stubModule(`export default "dots";`),
+    "@/localisation/localisation": stubModule(`
+      export const useLocalisation = () => ({
+        strings: {
+          library: { more: "More" },
+          itemActions: {
+            moreHint: "Shows more actions",
+            playLabels: { playNext: "Play Next" },
+            labels: { share: "Share" },
+            cardLabels: { playNext: "Next", addToPlaylist: "Playlist", share: "Share" },
+          },
+        },
+      });
+    `),
   },
 );
 
@@ -56,6 +72,61 @@ const draw = async (actions: readonly ("addToQueue" | "shuffle")[]) => {
   await act(() => host!.unmount());
   return labels;
 };
+
+const choice = (action: "magicQueue" | "goToAlbum" | "dislike" | "delete") => ({
+  action,
+  label: action,
+  onPress: () => {},
+});
+
+test("cards caption with their short label, and screen readers read the full one", async () => {
+  let host: ReturnType<typeof create> | undefined;
+  await act(() => {
+    host = create(
+      createElement(MenuChoices, {
+        cards: [
+          { action: "playNext", onPress: () => {} },
+          { action: "addToPlaylist", label: "Add to Playlist", onPress: () => {} },
+          { action: "share", onPress: () => {} },
+        ],
+        entries: [],
+      }),
+    );
+  });
+  const cards = host!.root
+    .findAll((node) => (node.type as unknown) === "card")
+    .map((card) => [card.props.label as string, card.props.caption as string]);
+  await act(() => host!.unmount());
+  assert.deepEqual(cards, [
+    ["Play Next", "Next"],
+    ["Add to Playlist", "Playlist"],
+    ["Share", "Share"],
+  ]);
+});
+
+test("More is the list's last row, and swaps itself for the rare entries in place", async () => {
+  let host: ReturnType<typeof create> | undefined;
+  await act(() => {
+    host = create(
+      createElement(MenuChoices, {
+        cards: [],
+        entries: [choice("magicQueue"), choice("goToAlbum")],
+        more: [choice("dislike"), choice("delete")],
+      }),
+    );
+  });
+  const rows = () => host!.root.findAll((node) => (node.type as unknown) === "row");
+  const labels = () => rows().map((row) => row.props.label as string);
+  assert.deepEqual(labels(), ["magicQueue", "goToAlbum", "More"]);
+  assert.equal(rows().at(-1)?.props.hint, "Shows more actions");
+  await act(() => (rows().at(-1)?.props.onPress as () => void)());
+  assert.deepEqual(labels(), ["magicQueue", "goToAlbum", "dislike", "delete"]);
+  await act(() => host!.unmount());
+});
+
+test("a menu with nothing behind More has no More row", async () => {
+  assert.deepEqual(await draw(["addToQueue"]), ["addToQueue"]);
+});
 
 test("a menu without Shuffle doesn't follow the shuffle kind", async () => {
   const before = shuffles();

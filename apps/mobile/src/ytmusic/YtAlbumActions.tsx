@@ -1,12 +1,6 @@
 import { RADIUS } from "@wave/core";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
-import {
-  discoverSongs,
-  downloadGroupKey,
-  menuLayout,
-  ytAlbumSongs,
-  type PlayCard,
-} from "@wave/core";
+import { discoverSongs, downloadGroupKey, ytAlbumSongs } from "@wave/core";
 import * as Result from "effect/Result";
 
 import { openAddToPlaylist } from "@/library/PlaylistSheets";
@@ -17,6 +11,7 @@ import type { NativeYtSong } from "@/native/waveYtMusic";
 import { showMessage } from "@/overlay/alert";
 import { CardHeading, CardHeadingLines } from "@/overlay/CardHeading";
 import { MenuChoices, type MenuChoice } from "@/overlay/MenuChoices";
+import { menuSheet } from "@/overlay/menuSheet";
 import { followUp, openOverlay } from "@/overlay/overlay";
 import { playDiscoverSongs, queueDiscoverSongs } from "@/playback/actions";
 import type { MenuOptions } from "@/playback/ActionsMenu";
@@ -34,9 +29,10 @@ export interface YtAlbumTarget extends YtListHead {
 
 /**
  * Opens a YT Music album's long-press menu as a sheet: Play, Play Next
- * and Add to Queue cards for its songs, then Shuffle, then Download Album, or
- * Cancel Album Download while its songs are on their way, or Retry Failed
- * after (Core's `ytAlbumDownload`), and Select where its shelf can select.
+ * and Add to Queue cards for its songs (and Add to Playlist, for a new release), then
+ * Shuffle, then Download Album, or Cancel Album Download while its songs are on their way,
+ * or Retry Failed after (Core's `ytAlbumDownload`), and Select where its shelf can select
+ * (laid out by `menuSheet`).
  * The album's page is read first (once a session, see `readYtAlbum`), so the
  * card opens with every entry it will have.
  */
@@ -126,32 +122,17 @@ function YtAlbumActionsMenu({
     close();
     action();
   };
-  const play = (shuffle: boolean) =>
-    closing(() => void playDiscoverSongs(listed, undefined, context, { shuffle }));
-  const layout = menuLayout(
-    "ytAlbum",
-    download.actions.map((action) => ({ action })),
-  );
-  const cards = layout.cards.map((action: PlayCard) => ({
+  const entries: MenuChoice[] = download.actions.map((action) => ({
     action,
-    onPress:
-      action === "play" ? play(false) : closing(() => void queueDiscoverSongs(listed, action)),
+    label: strings.downloads.albumActions[action],
+    onPress: closing(() =>
+      runYtDownloadAction(action, songs, inLibrary, {
+        kind: "album",
+        id: album.browseId,
+        name: album.title,
+      }),
+    ),
   }));
-  const entries: MenuChoice[] = layout.list.map(({ action }): MenuChoice =>
-    action === "shuffle"
-      ? { action, label: strings.itemActions.playLabels.shuffle, onPress: play(true) }
-      : {
-          action,
-          label: strings.downloads.albumActions[action],
-          onPress: closing(() =>
-            runYtDownloadAction(action, songs, inLibrary, {
-              kind: "album",
-              id: album.browseId,
-              name: album.title,
-            }),
-          ),
-        },
-  );
   entries.push(...pauseEntries);
   if (releaseEntries !== undefined) {
     entries.push({
@@ -180,6 +161,19 @@ function YtAlbumActionsMenu({
       label: strings.itemActions.labels.select,
       onPress: closing(onSelect),
     });
+  const sheet = menuSheet("ytAlbum", entries, {
+    play: {
+      run: (shuffle) => {
+        close();
+        void playDiscoverSongs(listed, undefined, context, { shuffle });
+      },
+      shuffleLabel: strings.itemActions.playLabels.shuffle,
+      queue: (card) => {
+        close();
+        void queueDiscoverSongs(listed, card);
+      },
+    },
+  });
 
   return (
     <>
@@ -190,7 +184,7 @@ function YtAlbumActionsMenu({
           subtitle={album.line === "" ? undefined : album.line}
         />
       </CardHeading>
-      <MenuChoices cards={cards} entries={entries} />
+      <MenuChoices {...sheet} />
     </>
   );
 }
