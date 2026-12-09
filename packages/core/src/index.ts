@@ -824,7 +824,7 @@ export type {
 } from "./launcherIcon.ts";
 export { launchSplashThemes, launchTheme, paletteSplashThemeFor } from "./launchTheme.ts";
 export type { LaunchColors, LaunchSplashTheme, LaunchTheme } from "./launchTheme.ts";
-export { LAUNCH_LOGO, launchLogoExit, launchLogoWaves } from "./launchLogo.ts";
+export { HOME_TITLE_FLOW, LAUNCH_LOGO, launchLogoExit, launchLogoWaves } from "./launchLogo.ts";
 export type { LaunchLogoExit, LaunchLogoTrim, LaunchLogoWave } from "./launchLogo.ts";
 export { sliderFraction, sliderValueAt, snapSliderValue, stepSlider } from "./slider.ts";
 export {
@@ -1054,6 +1054,23 @@ export type {
 export { RADIUS, concentricRadius, fullRadius, largeCoverRadius } from "./corners.ts";
 export type { InsetSquare } from "./corners.ts";
 export { LOGO_WAVES, logoIconPaths, logoWaveY } from "./logo.ts";
+export {
+  HOME_SIGHT_START,
+  homeInSight,
+  homeSight,
+  homeTitleHint,
+  readHomeTitleHint,
+  storedHomeTitleHint,
+} from "./homeTitleHint.ts";
+export type {
+  HomeShownVia,
+  HomeSightAnswer,
+  HomeSightEvent,
+  HomeSightState,
+  HomeTitleHintAnswer,
+  HomeTitleHintEvent,
+  HomeTitleHintState,
+} from "./homeTitleHint.ts";
 export type { LogoIconBox, LogoIconPaths, LogoWave } from "./logo.ts";
 export {
   TITLE_MARK_TOKENS,

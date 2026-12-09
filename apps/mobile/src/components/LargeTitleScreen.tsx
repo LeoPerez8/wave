@@ -24,7 +24,7 @@ import { useRenderCount } from "@/perf/perf";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { Text } from "./Text";
-import { WaveMark } from "./WaveMark";
+import { WaveMark, type WaveFlow } from "./WaveMark";
 import { TitleMenuButton, TitlePress, type TitleLongPress } from "./TitleLongPress";
 import {
   largeTitleLine,
@@ -37,6 +37,8 @@ type Props = {
   title: string;
   /** Draws Wave's two waves before the title (Home's). */
   waves?: boolean | undefined;
+  /** The waves' flow while one runs or is about to (`WaveMark`'s `flow`); absent, still. */
+  wavesFlow?: WaveFlow | undefined;
   /** A single trailing control on the title line, after the title's ⋯ when it has one. */
   action?: ReactNode;
   /** What a long press on the title, and the ⋯ it brings, open: the screen's options. */
@@ -57,7 +59,13 @@ const LARGE_TITLE = { fontSize: 26, lineHeight: 32 } as const;
  * the bottom one in the secondary: 60% as tall as the word's capitals, on its
  * baseline, where [placement] puts them beside the word as drawn.
  */
-function TitleWaves({ placement }: { placement: TitleMarkLayout }) {
+function TitleWaves({
+  placement,
+  flow,
+}: {
+  placement: TitleMarkLayout;
+  flow: WaveFlow | undefined;
+}) {
   const [top, bottom] = useThemeColor([TITLE_MARK_TOKENS.top, TITLE_MARK_TOKENS.bottom]);
   const { width, height, gap, baseline } = placement;
   return (
@@ -66,7 +74,7 @@ function TitleWaves({ placement }: { placement: TitleMarkLayout }) {
       importantForAccessibility="no-hide-descendants"
       style={{ marginRight: gap, marginBottom: baseline }}
     >
-      <WaveMark size={width} height={height} colour={top} bottom={bottom} />
+      <WaveMark size={width} height={height} colour={top} bottom={bottom} flow={flow} />
     </View>
   );
 }
@@ -79,7 +87,15 @@ function TitleWaves({ placement }: { placement: TitleMarkLayout }) {
  * font scale other than the standard one, the title stays unseen, so the word
  * never shows alone and then moves aside.
  */
-function WavesTitle({ title, room }: { title: string; room: number }) {
+function WavesTitle({
+  title,
+  room,
+  flow,
+}: {
+  title: string;
+  room: number;
+  flow: WaveFlow | undefined;
+}) {
   const { fontScale } = useWindowDimensions();
   const [line, setLine] = useState<TitleLine>();
   const placement = titleMarkPlacement({ line, fontScale, type: LARGE_TITLE });
@@ -97,7 +113,7 @@ function WavesTitle({ title, room }: { title: string; room: number }) {
   };
   return (
     <View className="flex-row items-end" style={{ opacity: placement === undefined ? 0 : 1 }}>
-      {placement === undefined ? null : <TitleWaves placement={placement} />}
+      {placement === undefined ? null : <TitleWaves placement={placement} flow={flow} />}
       <Text
         accessibilityRole="header"
         variant="largeTitle"
@@ -122,11 +138,13 @@ function WavesTitle({ title, room }: { title: string; room: number }) {
 export function LargeTitle({
   title,
   waves = false,
+  wavesFlow,
   action,
   titleLongPress,
 }: {
   title: string;
   waves?: boolean | undefined;
+  wavesFlow?: WaveFlow | undefined;
   action?: ReactNode;
   titleLongPress?: TitleLongPress | undefined;
 }) {
@@ -144,6 +162,7 @@ export function LargeTitle({
           <WavesTitle
             title={title}
             room={window.width - 2 * grid.margin - controls * TITLE_CONTROL}
+            flow={wavesFlow}
           />
         ) : (
           <Text accessibilityRole="header" variant="largeTitle">
@@ -175,6 +194,7 @@ export const useLargeTitleTop = (): number => useSafeAreaInsets().top + 16;
 export function LargeTitleScreen({
   title,
   waves,
+  wavesFlow,
   action,
   titleLongPress,
   children,
@@ -194,7 +214,13 @@ export function LargeTitleScreen({
       refreshControl={refreshControl}
     >
       <PageTopGradient inScroll />
-      <LargeTitle title={title} waves={waves} action={action} titleLongPress={titleLongPress} />
+      <LargeTitle
+        title={title}
+        waves={waves}
+        wavesFlow={wavesFlow}
+        action={action}
+        titleLongPress={titleLongPress}
+      />
       <View style={{ paddingHorizontal: grid.margin }}>{children}</View>
     </HeldScrollView>
   );

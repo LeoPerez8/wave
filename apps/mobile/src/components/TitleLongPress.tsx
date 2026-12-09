@@ -1,6 +1,7 @@
 import IconDots from "@tabler/icons-react-native/IconDots";
 import * as Haptics from "expo-haptics";
 import type { ReactNode } from "react";
+import type { AccessibilityActionEvent } from "react-native";
 
 import { useLocalisation } from "@/localisation/localisation";
 import { Press } from "@/motion/Press";
@@ -30,12 +31,17 @@ export interface TitleLongPress {
   readonly request?: (() => void) | undefined;
   /** False when no ⋯ joins the title line for it (Home's, which has the Settings gear, #1932). */
   readonly menuButton?: boolean | undefined;
+  /**
+   * True when a plain tap opens it too, anchored like the long press (Home's, #1997). TalkBack
+   * then reads the title as a button named [label], with no long-press hint.
+   */
+  readonly tap?: boolean | undefined;
 }
 
 /**
  * A screen title, made to take [titleLongPress] when it has one (and drawn as
- * it is when it hasn't). A tap does nothing, so scrolling from the title
- * never opens anything.
+ * it is when it hasn't). A tap does nothing unless [TitleLongPress.tap] asks for
+ * it; either way, scrolling from the title never opens anything.
  */
 export function TitlePress({
   titleLongPress,
@@ -46,20 +52,36 @@ export function TitlePress({
 }) {
   const { strings } = useLocalisation();
   if (titleLongPress === undefined) return children;
+  const tap = titleLongPress.tap === true;
   return (
     <Press
-      accessibilityRole="header"
-      accessibilityHint={strings.settings.titleLongPressHint(titleLongPress.label)}
-      accessibilityActions={[{ name: "activate", label: titleLongPress.label }]}
-      onAccessibilityAction={({ nativeEvent: { actionName } }) => {
-        if (actionName === "activate") titleLongPress.open();
-      }}
+      {...(tap
+        ? { accessibilityRole: "button", accessibilityLabel: titleLongPress.label }
+        : {
+            accessibilityRole: "header",
+            accessibilityHint: strings.settings.titleLongPressHint(titleLongPress.label),
+            accessibilityActions: [{ name: "activate", label: titleLongPress.label }],
+            onAccessibilityAction: ({ nativeEvent: { actionName } }: AccessibilityActionEvent) => {
+              if (actionName === "activate") titleLongPress.open();
+            },
+          })}
       menuRequestId={titleLongPress.requestId}
       onMenuRequest={titleLongPress.request ?? titleLongPress.open}
       onLongPress={() => {
         void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
         titleLongPress.open();
       }}
+      opensMenu={tap}
+      // The tick comes with the tap itself: on press-in, a drag that scrolls or a long press
+      // would tick too.
+      onPress={
+        tap
+          ? () => {
+              void Haptics.selectionAsync();
+              titleLongPress.open();
+            }
+          : undefined
+      }
       depth={0.02}
     >
       {children}

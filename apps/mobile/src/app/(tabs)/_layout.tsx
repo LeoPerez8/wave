@@ -18,6 +18,7 @@ import {
   useKeptTabs,
 } from "@/chrome/tabScreens";
 import { useTabSwitches } from "@/chrome/tabSwitches";
+import { followTabForHomeTitleHint } from "@/home/homeTitleHint";
 import { openNowPlaying } from "@/nowPlaying/sheet";
 import { useRenderCount } from "@/perf/perf";
 import { MiniPlayer } from "@/playback/MiniPlayer";
@@ -84,6 +85,8 @@ function FollowTab({
   const attached = useAttachedTabs(tab, kept);
   useLayoutEffect(() => {
     shown(tab);
+    // Home shown first, or again after the background, is an open on Home (#1998).
+    followTabForHomeTitleHint(tab);
   }, [tab, shown]);
   // Before the frame is drawn, so a tab kept for the first time is never shown unkept.
   useLayoutEffect(() => {

@@ -17,6 +17,7 @@ import { LargeTitleScreen } from "@/components/LargeTitleScreen";
 import { StagedSections } from "@/components/StagedSections";
 import { Text } from "@/components/Text";
 import { useHomeArrangement, homeTitleLongPress } from "@/home/homeArrangement";
+import { useHomeTitleFlow } from "@/home/homeTitleHint";
 import { HomeDiscoverRowsProvider, HomeSection } from "@/home/HomeSection";
 import { HomeRefreshControl } from "@/home/HomeRefreshControl";
 import { useHomeScreenContent } from "@/home/homeContent";
@@ -80,6 +81,8 @@ export default function HomeScreen() {
   useHomeWorkSight();
   const [drawn, setDrawn] = useState(false);
   const newRecap = useRecapToAnnounce(drawn);
+  // The waves flow on the first three opens on Home, to show the title opens its menu (#1998).
+  const wavesFlow = useHomeTitleFlow();
   // The first frame draws Home's sections from memory or the cold-start snapshot (#1353);
   // the follow cards' and Recap's reads, Home's mixes and its lower sections wait until
   // its first content is drawn (#1487).
@@ -88,6 +91,7 @@ export default function HomeScreen() {
       <LargeTitleScreen
         title={strings.home.title}
         waves
+        wavesFlow={wavesFlow}
         // Its long press opens Home's menu (#1696); its line holds the Settings gear (#1932).
         titleLongPress={homeTitleLongPress(strings)}
         action={

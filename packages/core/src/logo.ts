@@ -40,6 +40,12 @@ export type LogoIconBox = {
   size: number;
   /** Empty space kept on each side. */
   inset: number;
+  /**
+   * How far through one flow, 0..1: each wave slides `phase` of a period
+   * left between round caps that stay at the logo's ends, as on the launch
+   * splash. 0 (the default) and 1 are the still logo.
+   */
+  phase?: number;
 };
 
 export type LogoIconPaths = {
@@ -61,24 +67,26 @@ export type LogoCubic = readonly [LogoPoint, LogoPoint, LogoPoint, LogoPoint];
 /**
  * `wave`'s centre line from `from` to `to` (the cosine runs on past the
  * logo's ends) as `segments` cubic curves matching the cosine's value and
- * slope at their ends. Each curve's x moves evenly with its parameter.
+ * slope at their ends. Each curve's x moves evenly with its parameter. With
+ * `slide`, the wave is drawn slid that far left (its x range stays put).
  */
 export const logoWaveCubics = (
   wave: LogoWave,
   from: number,
   to: number,
   segments: number,
+  slide = 0,
 ): LogoCubic[] => {
   const step = (to - from) / segments;
   return Array.from({ length: segments }, (_, i) => {
     const x0 = from + i * step;
     const x1 = x0 + step;
-    const y0 = logoWaveY(wave, x0);
-    const y1 = logoWaveY(wave, x1);
+    const y0 = logoWaveY(wave, x0 + slide);
+    const y1 = logoWaveY(wave, x1 + slide);
     return [
       [x0, y0],
-      [x0 + step / 3, y0 + (logoWaveSlope(wave, x0) * step) / 3],
-      [x1 - step / 3, y1 - (logoWaveSlope(wave, x1) * step) / 3],
+      [x0 + step / 3, y0 + (logoWaveSlope(wave, x0 + slide) * step) / 3],
+      [x1 - step / 3, y1 - (logoWaveSlope(wave, x1 + slide) * step) / 3],
       [x1, y1],
     ] as const;
   });
@@ -104,12 +112,14 @@ export const cubicPathData = (
  * The logo scaled into a `size` square, centred, its round caps reaching
  * `inset` from the left and right edges (it is wider than tall, so that fits
  * it). Each wave is cubic curves matching the cosine's value and slope at
- * their ends.
+ * their ends, slid `phase` of a period left between its caps.
  */
-export const logoIconPaths = ({ size, inset }: LogoIconBox): LogoIconPaths => {
+export const logoIconPaths = ({ size, inset, phase = 0 }: LogoIconBox): LogoIconPaths => {
   const scale = (size - 2 * inset) / (2 + LOGO_WAVES.stroke);
   const point = ([x, y]: LogoPoint): LogoPoint => [size / 2 + x * scale, size / 2 + y * scale];
+  // A whole period is the still logo again: phase 1 draws exactly what phase 0 does.
+  const slide = (phase - Math.floor(phase)) * LOGO_WAVES.period;
   const path = (wave: LogoWave): string =>
-    cubicPathData(logoWaveCubics(wave, -1, 1, SEGMENTS), point);
+    cubicPathData(logoWaveCubics(wave, -1, 1, SEGMENTS, slide), point);
   return { top: path("top"), bottom: path("bottom"), stroke: LOGO_WAVES.stroke * scale };
 };
