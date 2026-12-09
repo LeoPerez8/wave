@@ -4,6 +4,7 @@ import { test } from "node:test";
 import {
   NO_HELD_SONGS,
   artistSongOrder,
+  inLibraryFilter,
   libraryFinder,
   pagePlayback,
   songsInPlace,
@@ -17,7 +18,7 @@ const track = (id: number, title: string) => ({
   title,
   artist: "Bad Omens",
   durationMs: 200_000,
-  path: `/music/${id}.flac`,
+  path: `/music/${id}.flac` as string | null,
 });
 type Track = ReturnType<typeof track>;
 
@@ -191,4 +192,63 @@ test("a ranking arriving reorders the displayed list without changing playback a
     ],
   });
   assert.deepEqual(pagePlayback(after), { kind: "mixed", songs: after });
+});
+
+const ranked = <R extends MixedSong<YtSong, Track>>(row: R, popularRank: number | undefined) => ({
+  ...row,
+  popularRank,
+});
+
+test("In Library narrows a mixed list to the Library's songs and the favorites without a file", () => {
+  const ghost = ranked(library(track(1, "Ghost")), 1);
+  const decisions = ranked(stream(yt("a", "Bad Decisions")), 2);
+  const zero = ranked(stream(yt("b", "Zero")), 3);
+  const rows = [ghost, decisions, zero];
+
+  assert.deepEqual(inLibraryFilter(rows, new Set(["b"]), true), {
+    offered: true,
+    rows: [ghost, zero],
+  });
+});
+
+test("In Library keeps a missing song, which the Library has without a file here", () => {
+  const missing = ranked(library({ ...track(1, "Ghost"), path: null }), undefined);
+  const decisions = ranked(stream(yt("a", "Bad Decisions")), undefined);
+
+  assert.deepEqual(inLibraryFilter([decisions, missing], new Set(), true).rows, [missing]);
+});
+
+test("In Library keeps each row's Popular rank, gaps included", () => {
+  const rows = [
+    ranked(library(track(1, "Ghost")), 1),
+    ranked(stream(yt("a", "Bad Decisions")), 2),
+    ranked(library(track(2, "Just Pretend")), 3),
+    ranked(stream(yt("b", "Zero")), 4),
+    ranked(stream(yt("c", "Mayday")), 5),
+  ];
+
+  assert.deepEqual(
+    inLibraryFilter(rows, new Set(["c"]), true).rows.map((row) => row.popularRank),
+    [1, 3, 5],
+  );
+});
+
+test("In Library isn't offered over a list of only Library songs or only streams", () => {
+  const files = [ranked(library(track(1, "Ghost")), 1), ranked(library(track(2, "Zero")), 2)];
+  const streams = [ranked(stream(yt("a", "Ghost")), 1), ranked(stream(yt("b", "Zero")), 2)];
+
+  assert.deepEqual(inLibraryFilter(files, new Set(), true), { offered: false, rows: files });
+  assert.deepEqual(inLibraryFilter(streams, new Set(), true), { offered: false, rows: streams });
+});
+
+test("In Library isn't offered when every stream is a favorite without a file", () => {
+  const rows = [ranked(library(track(1, "Ghost")), 1), ranked(stream(yt("a", "Zero")), 2)];
+
+  assert.deepEqual(inLibraryFilter(rows, new Set(["a"]), true), { offered: false, rows });
+});
+
+test("In Library off shows every row while still offering the pill", () => {
+  const rows = [ranked(library(track(1, "Ghost")), 1), ranked(stream(yt("a", "Zero")), 2)];
+
+  assert.deepEqual(inLibraryFilter(rows, new Set(), false), { offered: true, rows });
 });

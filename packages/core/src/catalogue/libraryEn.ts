@@ -116,6 +116,8 @@ export const libraryEn = {
   subscribersValue: (count: string): string => `${count} subscribers`,
   viewsValue: (count: string): string => `${count} views`,
   popular: "Popular",
+  /** An artist page's filter pill that narrows its songs to the ones in the Library. */
+  inLibrary: "In Library",
   songs: "Songs",
   loadingAlbums: "Loading albums",
   album: "Album",

@@ -6,6 +6,7 @@ import {
   ARTIST_PAGE_SONGS,
   artistPageItems,
   artistSongOrder,
+  inLibraryFilter,
   sortSongs,
   ytTrackId,
   type ArtistPageItem,
@@ -54,6 +55,8 @@ import { artistSlotSize } from "@/library/artistSlotSize";
 import { ArtistAbout } from "@/library/ArtistAbout";
 import { DetailFrame } from "@/library/DetailFrame";
 import { entryText, FindFrame, FindHead, useFindInLegendList } from "@/library/FindInPlaylist";
+import { useFavoriteWithoutFileVideos } from "@/library/favorites";
+import { InLibraryPill, useInLibraryVisit } from "@/library/InLibraryPill";
 
 import { useArtist } from "@/library/hooks";
 import { LibraryAlbumCard } from "@/library/LibraryAlbumCard";
@@ -429,7 +432,7 @@ function ArtistContent({
   // Popular ranks by the saved list, merging the visible online list in. Other sorts keep their
   // existing order. Playback and displayed rows use this same Core result.
   const onlineSongsShown = integrated && yt.find !== null && ytView?.toggle === "online";
-  const pageSongs = useMemo(
+  const orderedSongs = useMemo(
     () =>
       artistSongOrder(
         [...librarySongs.map((track) => ({ source: "library" as const, track })), ...placed.songs],
@@ -438,6 +441,19 @@ function ArtistContent({
       ),
     [librarySongs, placed.songs, yt.popular, sort.key, onlineSongsShown],
   );
+  // In Library, for this visit of the page and its Songs screen: offered while the list mixes
+  // the Library's songs with streams, it narrows every row, count and play below.
+  const favoriteVideos = useFavoriteWithoutFileVideos();
+  const [libraryOnly, toggleLibraryOnly] = useInLibraryVisit(String(detail.artist.id));
+  const inLibrary = useMemo(
+    () => inLibraryFilter(orderedSongs, favoriteVideos, libraryOnly),
+    [orderedSongs, favoriteVideos, libraryOnly],
+  );
+  const pageSongs = inLibrary.rows;
+  const narrowed = inLibrary.offered && libraryOnly;
+  const filter = inLibrary.offered ? (
+    <InLibraryPill on={narrowed} onToggle={toggleLibraryOnly} />
+  ) : null;
   // Play, Shuffle and rows play this list by one rule (`playPage`): with YouTube Music's songs
   // on the page (an integrated view) the mixed list, the Library's files and the artist's songs
   // streamed; otherwise the Library's songs alone.
@@ -562,7 +578,9 @@ function ArtistContent({
     albums: detail.artist.albumCount,
     songs: loaded ? songs.length : detail.artist.trackCount,
   };
-  const counts = loaded ? yt.counts(local) : local;
+  const merged = loaded ? yt.counts(local) : local;
+  // In Library counts the songs it keeps.
+  const counts = narrowed ? { ...merged, songs: pageSongs.length } : merged;
   const line = [
     counts.albums > 0 ? strings.library.albumCount(counts.albums) : null,
     songCount(counts.songs, strings),
@@ -580,6 +598,7 @@ function ArtistContent({
         mixed={loaded ? pageSongs : undefined}
         context={context}
         sortControl={<SongSortButton kind="artist" />}
+        filter={filter}
       />
     </>
   ) : (
@@ -591,6 +610,7 @@ function ArtistContent({
         songs={loaded ? songs : undefined}
         mixed={loaded ? pageSongs : undefined}
         context={context}
+        filter={filter}
       />
       <ArtistShows name={detail.artist.name} />
       {loaded && <ArtistStatsBlock artistId={detail.artist.id} songs={detail.songs} />}

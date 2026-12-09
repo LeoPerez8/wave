@@ -20,7 +20,7 @@ export const songCount = (count: number, strings: Catalogue): string =>
 /**
  * A list's opening: a catalog line (the count, a path…) with the list's
  * other action (Follow, Download) and sort control (if any) at its end, over
- * Play and Shuffle.
+ * Play and Shuffle, then [filter] (an artist's In Library pill) on its own line.
  */
 export function ListIntro({
   line,
@@ -29,6 +29,7 @@ export function ListIntro({
   context,
   sortControl,
   last,
+  filter,
 }: {
   line: string;
   /**
@@ -45,6 +46,7 @@ export function ListIntro({
   context: QueueContext;
   sortControl?: ReactNode;
   last?: HeadAction | null;
+  filter?: ReactNode;
 }) {
   const library = useMemo(
     () => songs?.map((track) => ({ source: "library" as const, track })),
@@ -58,13 +60,14 @@ export function ListIntro({
       onShuffle={() => play(true)}
       sortControl={sortControl}
       last={last}
+      filter={filter}
     />
   );
 }
 
 /**
  * What `ListIntro` draws: [line] with [last] and [sortControl] (if any) at
- * its end, over Play and Shuffle.
+ * its end, over Play and Shuffle, then [filter] (if any) on its own line.
  */
 export function ListIntroLayout({
   line,
@@ -73,6 +76,7 @@ export function ListIntroLayout({
   sortControl,
   last,
   status,
+  filter,
 }: {
   line: string;
   onPlay: () => void;
@@ -81,6 +85,8 @@ export function ListIntroLayout({
   last?: HeadAction | null;
   /** A status under the count line (Favorites' download progress). */
   status?: ReactNode;
+  /** A filter under Play and Shuffle (an artist's In Library pill). */
+  filter?: ReactNode;
 }) {
   return (
     <View style={{ gap: CELL, paddingBottom: CELL }}>
@@ -98,6 +104,7 @@ export function ListIntroLayout({
       </LineWithActions>
       {status}
       <PlayShuffle onPlay={onPlay} onShuffle={onShuffle} />
+      {filter != null && <View style={{ paddingBottom: CELL }}>{filter}</View>}
     </View>
   );
 }

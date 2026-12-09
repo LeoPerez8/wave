@@ -1,11 +1,14 @@
 import { ArtistShows } from "@/library/ArtistShows";
+import { useFavoriteWithoutFileVideos } from "@/library/favorites";
 import { useFollowAction } from "@/library/FollowButton";
+import { InLibraryPill, useInLibraryVisit } from "@/library/InLibraryPill";
 import { useScreenContent } from "@/lib/screenTiming";
 import {
   ARTIST_PAGE_SONGS,
   fullRadius,
   artistPageItems,
   discoverTrackId,
+  inLibraryFilter,
   type ArtistPageItem,
   type Catalogue,
   type DiscoverSong,
@@ -17,7 +20,7 @@ import {
 } from "@wave/core";
 import { Image } from "expo-image";
 import { useLocalSearchParams } from "expo-router";
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, type ReactNode } from "react";
 import { useWindowDimensions, View } from "react-native";
 
 import { Text } from "@/components/Text";
@@ -217,9 +220,10 @@ function YtArtistImage({
 }
 
 /**
- * The page's head: image, name, Follow under it, then Play and Shuffle. While the page loads ([loading]) a still circle stands in for an
- * image not known yet, a line for a name not known yet, and Play and Shuffle
- * have their skeleton.
+ * The page's head: image, name, Follow under it, then Play and Shuffle and
+ * [filter] (In Library) on its own line under them. While the page loads
+ * ([loading]) a still circle stands in for an image not known yet, a line for
+ * a name not known yet, and Play and Shuffle have their skeleton.
  */
 function Head({
   browseId,
@@ -228,6 +232,7 @@ function Head({
   cover,
   loading,
   onPlay,
+  filter,
 }: {
   browseId: string | null;
   name: string | null;
@@ -235,6 +240,7 @@ function Head({
   cover: string | null;
   loading: boolean;
   onPlay: ((shuffle: boolean) => void) | null;
+  filter: ReactNode;
 }) {
   const follow = useFollowAction({ name: name ?? "", ytBrowseId: browseId });
   const { width } = useWindowDimensions();
@@ -277,21 +283,27 @@ function Head({
       ) : onPlay !== null ? (
         <PlayShuffle onPlay={() => onPlay(false)} onShuffle={() => onPlay(true)} />
       ) : null}
+      {filter}
     </View>
   );
 }
 
-/** The Songs screen's head: the artist's name, "Songs · 42" under it, then Play and Shuffle. */
+/**
+ * The Songs screen's head: the artist's name, "Songs · 42" under it, then Play
+ * and Shuffle and [filter] (In Library) under them.
+ */
 function SongsHead({
   name,
   count,
   loading,
   onPlay,
+  filter,
 }: {
   name: string | null;
   count: number;
   loading: boolean;
   onPlay: ((shuffle: boolean) => void) | null;
+  filter: ReactNode;
 }) {
   const { strings } = useLocalisation();
   return (
@@ -313,6 +325,7 @@ function SongsHead({
       ) : onPlay !== null ? (
         <PlayShuffle onPlay={() => onPlay(false)} onShuffle={() => onPlay(true)} />
       ) : null}
+      {filter}
     </View>
   );
 }
@@ -349,11 +362,14 @@ function YtArtistList({
   cover,
   shows,
   opened,
+  filter,
 }: {
   page: ReturnType<typeof useYtArtistPage>;
   cover: string | null;
   shows: ArtistView;
   opened: Opened;
+  /** The In Library pill, or null where it isn't offered. */
+  filter: ReactNode;
 }) {
   const songsView = shows === "songs";
   const { strings } = useLocalisation();
@@ -429,6 +445,7 @@ function YtArtistList({
           count={songs.length}
           loading={loading}
           onPlay={songs.length === 0 ? null : (shuffle) => play(undefined, shuffle)}
+          filter={filter}
         />
       ) : (
         <Head
@@ -438,9 +455,10 @@ function YtArtistList({
           cover={cover}
           loading={loading}
           onPlay={songs.length === 0 ? null : (shuffle) => play(undefined, shuffle)}
+          filter={filter}
         />
       ),
-    [name, browseId, artworkUrl, cover, loading, songs.length, play, songsView],
+    [name, browseId, artworkUrl, cover, loading, songs.length, play, songsView, filter],
   );
   const footer = useMemo(
     () =>
@@ -561,7 +579,27 @@ function YtArtistScreenOf({ shows }: { shows: ArtistView }) {
   const browseId = params.id === YT_ARTIST_BY_NAME ? null : (params.id ?? "");
   const knownName = params.name === undefined || params.name === "" ? null : params.name;
   const offline = params.offline === "1";
-  const page = useYtArtistPage(browseId, knownName, offline);
+  const read = useYtArtistPage(browseId, knownName, offline);
+  // In Library, for this visit of the page and its Songs screen: offered once the page's songs
+  // mix the Library's with streams, it narrows every row, count and play.
+  const favoriteVideos = useFavoriteWithoutFileVideos();
+  const [libraryOnly, toggleLibraryOnly] = useInLibraryVisit(`yt:${read.contextId}`);
+  const inLibrary = useMemo(
+    () => inLibraryFilter(read.view?.songs ?? NO_SONGS, favoriteVideos, libraryOnly),
+    [read.view, favoriteVideos, libraryOnly],
+  );
+  const page = useMemo(
+    () =>
+      read.view === null || inLibrary.rows === read.view.songs
+        ? read
+        : { ...read, view: { ...read.view, songs: inLibrary.rows } },
+    [read, inLibrary.rows],
+  );
+  const loading = read.view === null || read.view.note === "loading";
+  const filter =
+    inLibrary.offered && !loading ? (
+      <InLibraryPill on={libraryOnly} onToggle={toggleLibraryOnly} />
+    ) : null;
   const cover = useOpenedArtistCover(browseId);
   const id = params.id ?? "";
   const opened = useMemo(() => ({ id, name: knownName, offline }), [id, knownName, offline]);
@@ -570,7 +608,7 @@ function YtArtistScreenOf({ shows }: { shows: ArtistView }) {
       <View className="flex-1 bg-background">
         <PageTopGradient />
         <ScreenHeader />
-        <YtArtistList page={page} cover={cover} shows={shows} opened={opened} />
+        <YtArtistList page={page} cover={cover} shows={shows} opened={opened} filter={filter} />
       </View>
     </CompactTitleFrame>
   );
