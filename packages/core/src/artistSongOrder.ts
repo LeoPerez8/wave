@@ -74,3 +74,29 @@ export const artistSongOrder = <S extends YtSong, L extends LibrarySongKey>(
     popularRank: row.popularRank === undefined ? undefined : index + 1,
   }));
 };
+
+/** What the In Library filter shows of an artist's ranked songs. */
+export type InLibraryFilter<R> = {
+  /** Whether the pill shows: the rows mix Library songs with ones the filter drops. */
+  readonly offered: boolean;
+  readonly rows: readonly R[];
+};
+
+/**
+ * In Library over [rows] (`artistSongOrder`'s output): a row is in the Library
+ * when it's a Library song (a file or a missing song) or a stream whose video
+ * id is in [favoritesWithoutFile]. Offered only when the rows hold a Library
+ * song and a row the filter would drop; then, with [on], the Library's rows,
+ * ranks kept with their gaps. Otherwise [rows] come back unchanged.
+ */
+export const inLibraryFilter = <R extends MixedSong<YtSong, unknown>>(
+  rows: readonly R[],
+  favoritesWithoutFile: ReadonlySet<string>,
+  on: boolean,
+): InLibraryFilter<R> => {
+  const kept = rows.filter(
+    (row) => row.source === "library" || favoritesWithoutFile.has(row.song.videoId),
+  );
+  const offered = kept.length > 0 && kept.length < rows.length;
+  return { offered, rows: offered && on ? kept : rows };
+};

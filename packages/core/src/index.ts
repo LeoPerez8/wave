@@ -1331,7 +1331,8 @@ export { ytPopularReadDue } from "./ytPopularRead.ts";
 export type { YtPopularReadContext } from "./ytPopularRead.ts";
 export { rankPopular } from "./popularSongs.ts";
 export { artistSongOrder } from "./artistSongOrder.ts";
-export type { RankedArtistSong } from "./artistSongOrder.ts";
+export { inLibraryFilter } from "./artistSongOrder.ts";
+export type { InLibraryFilter, RankedArtistSong } from "./artistSongOrder.ts";
 export { ytArtistOpening, ytArtistOpeningState } from "./ytArtistOpening.ts";
 export { ARTIST_PAGE_SONGS, artistPageItems } from "./artistPage.ts";
 export type {

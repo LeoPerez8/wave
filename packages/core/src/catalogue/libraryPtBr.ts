@@ -103,6 +103,7 @@ export const libraryPtBr: typeof libraryEn = {
   subscribersValue: (count: string): string => `${count} inscritos`,
   viewsValue: (count: string): string => `${count} visualizações`,
   popular: "Populares",
+  inLibrary: "Na Biblioteca",
   songs: "Músicas",
   loadingAlbums: "Carregando álbuns",
   album: "Álbum",
