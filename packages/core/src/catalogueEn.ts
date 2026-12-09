@@ -263,8 +263,6 @@ export const en = {
     options: "Tab bar options",
     /** TalkBack's action on every tab. */
     edit: "Edit the tab bar",
-    /** The round pill leading back from Search, as TalkBack reads it (#1936). */
-    backTo: (tab: string) => `Back to ${tab}`,
   },
 };
 
