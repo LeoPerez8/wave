@@ -3,6 +3,7 @@ import {
   type NowPlayingSlot,
   type PlayingSongCardDownloadKind,
   type PlayingSongCardRepeat,
+  type PlayingSongCardVersion,
 } from "@wave/core";
 
 import type { MenuChoice } from "@/overlay/MenuChoices";
@@ -10,6 +11,7 @@ import type { ActionEntry } from "./itemActions";
 
 export interface PlayingSongCardRowsOptions {
   readonly actions: readonly ActionEntry[];
+  readonly card: PlayingSongCardVersion;
   readonly slots: readonly NowPlayingSlot[];
   readonly downloadKind: PlayingSongCardDownloadKind;
   readonly shuffle: boolean;
@@ -29,6 +31,7 @@ export interface PlayingSongCardRowsOptions {
 /** Maps Core's visible playing-card plan to the app's menu rows and slot-equivalent actions. */
 export const playingSongCardRows = ({
   actions,
+  card,
   slots,
   downloadKind,
   shuffle,
@@ -47,7 +50,7 @@ export const playingSongCardRows = ({
     "download",
   ];
   const byAction = new Map(actions.map((entry) => [entry.action, entry]));
-  const plan = playingSongCard({ actions: available, slots, shuffle, repeat, downloadKind });
+  const plan = playingSongCard({ actions: available, card, slots, shuffle, repeat, downloadKind });
 
   return plan.flatMap(({ action }): MenuChoice[] => {
     if (action === "lyrics") return [{ action, label: labels.lyrics, onPress: toggleLyrics }];
