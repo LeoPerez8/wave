@@ -114,8 +114,8 @@ export type {
   SongRowLibrarySong,
   SongRowArtwork,
 } from "./songRowView.ts";
-export { lastListActionForm } from "./listActions.ts";
-export type { ListActionForm, ListActionsRoom } from "./listActions.ts";
+export { shuffleLabelForm } from "./listActions.ts";
+export type { PlayShuffleRoom, ShuffleLabelForm } from "./listActions.ts";
 export { describeFolder, filesLeavingWithRoot, isWithin, planAddRoot } from "./scanRoots.ts";
 export type { AddRootPlan, FolderLabel, ScanRootState } from "./scanRoots.ts";
 export { resolveSkipSwipe, settleScreenSwipe } from "./swipe.ts";
@@ -1722,8 +1722,6 @@ export type {
 } from "./ytDownload.ts";
 export {
   YT_ALBUM_DOWNLOAD_ACTION_LABELS,
-  YT_DOWNLOAD_BUTTON_LABELS,
-  ytDownloadButtonLabels,
   YT_PLAYLIST_DOWNLOAD_ACTION_LABELS,
   ytAlbumDownload,
   ytAlbumDownloadButton,

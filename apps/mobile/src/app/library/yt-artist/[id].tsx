@@ -217,8 +217,7 @@ function YtArtistImage({
 }
 
 /**
- * The page's head, as the Library artist page's: image, name, then Play and
- * Shuffle. While the page loads ([loading]) a still circle stands in for an
+ * The page's head: image, name, Follow under it, then Play and Shuffle. While the page loads ([loading]) a still circle stands in for an
  * image not known yet, a line for a name not known yet, and Play and Shuffle
  * have their skeleton.
  */
@@ -267,16 +266,16 @@ function Head({
           </CompactTitleMark>
         )}
       </View>
+      {name !== null && (
+        // No count line to end here, so Follow keeps its label, under the name.
+        <View className="items-center">
+          <ListAction {...follow} />
+        </View>
+      )}
       {loading ? (
         <PlayShuffleSkeleton />
       ) : onPlay !== null ? (
-        <PlayShuffle
-          onPlay={() => onPlay(false)}
-          onShuffle={() => onPlay(true)}
-          last={name === null ? null : follow}
-        />
-      ) : name !== null ? (
-        <ListAction {...follow} />
+        <PlayShuffle onPlay={() => onPlay(false)} onShuffle={() => onPlay(true)} />
       ) : null}
     </View>
   );

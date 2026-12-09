@@ -69,7 +69,7 @@ function BarButton({
       onPress={onPress}
       opensMenu={opensMenu}
       className="flex-1"
-      style={{ width: undefined, height: undefined, gap: 2, paddingHorizontal: 2 }}
+      style={{ width: "auto", height: "auto", gap: 2, paddingHorizontal: 2 }}
       captionProps={{
         numberOfLines: 2,
         android_hyphenationFrequency: "normal",

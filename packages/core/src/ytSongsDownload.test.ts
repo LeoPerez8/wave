@@ -6,7 +6,6 @@ import {
   ytPlaylistDownloadButton,
   ytPlaylistMenuDownloads,
   ytSongsDownload,
-  ytDownloadButtonLabels,
 } from "./index.ts";
 import type { PlaylistItem, YtDownloadJournalJob, YtSong } from "./index.ts";
 
@@ -402,11 +401,5 @@ describe("a list's download in Portuguese", () => {
       ),
       { action: "downloadPlaylist", label: "Baixar" },
     );
-    assert.deepEqual(ytDownloadButtonLabels("pt-BR"), [
-      "Baixar",
-      "Tentar falhas novamente",
-      "Cancelar",
-      "Baixado",
-    ]);
   });
 });

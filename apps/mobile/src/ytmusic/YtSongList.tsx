@@ -15,7 +15,6 @@ import {
   ytAlbumSongs,
   ytPlaylistDownloadButton,
   ytPlaylistRestLine,
-  ytDownloadButtonLabels,
   type AppLanguage,
   type Catalogue,
   type MixedSong,
@@ -45,7 +44,12 @@ import { useListScroll } from "@/lib/useListScroll";
 import { usePositions } from "@/lib/usePositions";
 import { Artwork } from "@/catalog/Artwork";
 import { CELL, grid } from "@/catalog/grid";
-import { PlayShuffle, type LastListAction } from "@/catalog/PlayShuffle";
+import {
+  HeadActionButton,
+  LineWithActions,
+  PlayShuffle,
+  type HeadAction,
+} from "@/catalog/PlayShuffle";
 import {
   HiddenSkeletonBox,
   HiddenSkeletonLine,
@@ -276,16 +280,14 @@ const DOWNLOAD_ICONS: { readonly [A in YtListDownloadButtonAction]: typeof IconD
 };
 
 /**
- * An album's or a playlist's download button beside Play and Shuffle (Core's
+ * An album's or a playlist's download button, on the line above Play and Shuffle (Core's
  * `ytAlbumDownloadButton`, `ytPlaylistDownloadButton`).
  */
 export interface YtListDownloadButton {
   readonly action: YtListDownloadButtonAction;
   readonly label: string;
-  /** The full name ("Download Playlist"…), heard in either of its forms. */
+  /** The full name ("Download Playlist"…), heard on its icon. */
   readonly accessibilityLabel: string;
-  /** Every label the button can say, so the page can measure them ahead. */
-  readonly labels: readonly string[];
   readonly onPress: () => void;
 }
 
@@ -317,7 +319,6 @@ const pageButton = <A extends YtListDownloadAction>(
     action,
     label,
     accessibilityLabel: name(action, language),
-    labels: ytDownloadButtonLabels(language),
   };
   if (action === "downloaded")
     return loaded
@@ -326,14 +327,13 @@ const pageButton = <A extends YtListDownloadAction>(
   return { ...named, onPress: () => run(action) };
 };
 
-/** An album's or a playlist's download button, as the list action after Play and Shuffle. */
-export const listDownloadAction = (download: YtListDownloadButton | null): LastListAction | null =>
+/** An album's or a playlist's download button, as a head action on the line above Play and Shuffle. */
+export const listDownloadAction = (download: YtListDownloadButton | null): HeadAction | null =>
   download === null
     ? null
     : {
         icon: DOWNLOAD_ICONS[download.action],
         label: download.label,
-        labels: download.labels,
         accessibilityLabel: download.accessibilityLabel,
         onPress: download.onPress,
       };
@@ -437,7 +437,8 @@ export const useFavoritesDownloadButton = (
 };
 
 /**
- * The page's head: cover, title, maker, furniture, Play / Shuffle. While the
+ * The page's head: cover, title, maker, furniture (with the download icon at
+ * its end), Play / Shuffle. While the
  * page loads ([loading]) it keeps what the tapped cover knew ([head]; a
  * still cover and title line when nothing is known), with a skeleton detail
  * line and Play / Shuffle.
@@ -461,6 +462,7 @@ function Head({
 }) {
   const { width } = useWindowDimensions();
   const cover = width - grid.margin * 2;
+  const downloadAction = loading ? null : listDownloadAction(download);
   return (
     <View style={{ gap: CELL * 2, paddingBottom: CELL }}>
       {head === undefined ? (
@@ -485,9 +487,11 @@ function Head({
         )}
         {loading && <HiddenSkeletonLine lineHeight={18} width="40%" />}
         {furniture !== null && (
-          <Text variant="footnote" tone="secondary" tabular>
-            {furniture}
-          </Text>
+          <LineWithActions actions={downloadAction && <HeadActionButton action={downloadAction} />}>
+            <Text variant="footnote" tone="secondary" tabular>
+              {furniture}
+            </Text>
+          </LineWithActions>
         )}
         <DownloadProgressLine download={progress} />
       </View>
@@ -495,11 +499,7 @@ function Head({
         <PlayShuffleSkeleton />
       ) : (
         onPlay !== null && (
-          <PlayShuffle
-            onPlay={() => onPlay(false)}
-            onShuffle={() => onPlay(true)}
-            last={listDownloadAction(download)}
-          />
+          <PlayShuffle onPlay={() => onPlay(false)} onShuffle={() => onPlay(true)} />
         )
       )}
     </View>

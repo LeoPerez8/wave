@@ -24,7 +24,7 @@ import { artworkUri } from "@wave/client/artworkUri";
 import { Artwork } from "@/catalog/Artwork";
 
 import { CELL, grid } from "@/catalog/grid";
-import { PlayShuffle } from "@/catalog/PlayShuffle";
+import { HeadActionButton, LineWithActions, PlayShuffle } from "@/catalog/PlayShuffle";
 import { TrackSkeletons } from "@/catalog/Skeletons";
 import {
   CompactTitleHead,
@@ -190,6 +190,7 @@ function AlbumHead({
   ]
     .filter((part) => part !== null)
     .join(" · ");
+  const downloadAction = listDownloadAction(download.button);
   return (
     <View style={{ gap: CELL * 2, paddingBottom: CELL }}>
       <Artwork
@@ -215,16 +216,14 @@ function AlbumHead({
             {album.albumArtist}
           </Text>
         </Press>
-        <Text variant="catalog" tone="secondary" tabular>
-          {furniture}
-        </Text>
+        <LineWithActions actions={downloadAction && <HeadActionButton action={downloadAction} />}>
+          <Text variant="catalog" tone="secondary" tabular>
+            {furniture}
+          </Text>
+        </LineWithActions>
         <DownloadProgressLine download={download} />
       </View>
-      <PlayShuffle
-        onPlay={() => play(false)}
-        onShuffle={() => play(true)}
-        last={listDownloadAction(download.button)}
-      />
+      <PlayShuffle onPlay={() => play(false)} onShuffle={() => play(true)} />
     </View>
   );
 }
