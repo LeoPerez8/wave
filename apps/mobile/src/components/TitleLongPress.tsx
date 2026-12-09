@@ -72,8 +72,16 @@ export function TitlePress({
         titleLongPress.open();
       }}
       opensMenu={tap}
-      haptic={tap ? "selection" : undefined}
-      onPress={tap ? () => titleLongPress.open() : undefined}
+      // The tick comes with the tap itself: on press-in, a drag that scrolls or a long press
+      // would tick too.
+      onPress={
+        tap
+          ? () => {
+              void Haptics.selectionAsync();
+              titleLongPress.open();
+            }
+          : undefined
+      }
       depth={0.02}
     >
       {children}

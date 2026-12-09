@@ -1,11 +1,26 @@
 import { logoIconPaths, type LogoIconPaths } from "@wave/core";
-import { useMemo } from "react";
+import { useEffect } from "react";
 import {
   createAnimatedComponent,
   useAnimatedProps,
   type SharedValue,
 } from "react-native-reanimated";
 import Svg, { Path, type PathProps } from "react-native-svg";
+
+/** A flow of the waves: each slides one period left between caps that stay put, and back. */
+export interface WaveFlow {
+  /**
+   * How far through the flow the waves are, 0..1, read on the UI thread
+   * (Core's `logoIconPaths` `phase`).
+   */
+  readonly phase: SharedValue<number>;
+  /**
+   * True while the waves follow [phase]; false while the flow is about to
+   * start: the logo stands still and its frames are drawn ahead, off the
+   * render that starts it.
+   */
+  readonly running: boolean;
+}
 
 type Props = {
   /** The logo's width, round caps included, in dp. */
@@ -16,12 +31,8 @@ type Props = {
   readonly bottom?: string;
   /** The drawing's height, the waves centred in it; a [size] square by default. */
   readonly height?: number;
-  /**
-   * How far through one flow the waves are, 0..1, read on the UI thread: each
-   * wave slides that much of a period left between caps that stay put
-   * (Core's `logoIconPaths`). Absent: the still logo.
-   */
-  readonly phase?: SharedValue<number> | undefined;
+  /** The waves' flow, while one runs or is about to (Home's title hint); absent: the still logo. */
+  readonly flow?: WaveFlow | undefined;
 };
 
 const AnimatedPath = createAnimatedComponent(Path);
@@ -34,11 +45,20 @@ const FLOW_FRAMES = 100;
 
 type FlowFrames = { readonly top: readonly string[]; readonly bottom: readonly string[] };
 
+/** The last flow's frames and their size: Home's waves have one size at a time. */
+let kept: { readonly size: number; readonly frames: FlowFrames } | undefined;
+
 const flowFrames = (size: number): FlowFrames => {
-  const frames = Array.from({ length: FLOW_FRAMES }, (_, i) =>
+  if (kept?.size === size) return kept.frames;
+  const drawn = Array.from({ length: FLOW_FRAMES }, (_, i) =>
     logoIconPaths({ size, inset: 0, phase: i / FLOW_FRAMES }),
   );
-  return { top: frames.map((frame) => frame.top), bottom: frames.map((frame) => frame.bottom) };
+  const frames = {
+    top: drawn.map((frame) => frame.top),
+    bottom: drawn.map((frame) => frame.bottom),
+  };
+  kept = { size, frames };
+  return frames;
 };
 
 /** A wave whose path follows [phase] through [frames] on the UI thread. */
@@ -55,11 +75,15 @@ function FlowingWave({
 }
 
 /** Wave's logo: its two waves stroked in [colour], or in [colour] over [bottom]. */
-export function WaveMark({ size, colour, bottom = colour, height = size, phase }: Props) {
+export function WaveMark({ size, colour, bottom = colour, height = size, flow }: Props) {
   const paths: LogoIconPaths = logoIconPaths({ size, inset: 0 });
-  // Drawn only while the waves flow, so the still logo costs nothing more.
-  const flowing = phase !== undefined;
-  const frames = useMemo(() => (flowing ? flowFrames(size) : undefined), [flowing, size]);
+  const soon = flow !== undefined && !flow.running;
+  // Drawn ahead while the flow waits to start, after this render; never for the still logo.
+  useEffect(() => {
+    if (soon) flowFrames(size);
+  }, [soon, size]);
+  const phase = flow?.running === true ? flow.phase : undefined;
+  const frames = phase === undefined ? undefined : flowFrames(size);
   const wave = (which: "top" | "bottom", stroke: string) =>
     frames === undefined || phase === undefined ? (
       <Path

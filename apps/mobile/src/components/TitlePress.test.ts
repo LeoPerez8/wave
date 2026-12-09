@@ -17,67 +17,83 @@ const core = JSON.stringify(import.meta.resolve("@wave/core"));
 const opened = stubModule(`export const opened = [];`);
 const openedSpecifier = JSON.stringify(opened);
 
-const [{ TitlePress }, { homeTitleLongPress }, { libraryShelfTitleLongPress }, openedModule] =
-  await loadWithStubs<
-    [
-      typeof import("./TitleLongPress.tsx"),
-      typeof import("../home/homeArrangement.tsx"),
-      typeof import("../library/libraryShelf.ts"),
-      { opened: string[] },
-    ]
-  >(
-    [
-      import.meta.resolve("./TitleLongPress.tsx"),
-      import.meta.resolve("../home/homeArrangement.tsx"),
-      import.meta.resolve("../library/libraryShelf.ts"),
-      opened,
-    ],
-    {
-      ...nativeStubs(),
-      ...iconStubs({
-        IconDots: "IconDots",
-        IconAdjustmentsHorizontal: "IconAdjustmentsHorizontal",
-        IconLayoutDashboard: "IconLayoutDashboard",
-      }),
-      "@/localisation/localisation": stubModule(`
+// Records each haptic, by its kind.
+const haptics = stubModule(`
+  export const ticks = [];
+  export const selectionAsync = async () => { ticks.push("selection"); };
+  export const impactAsync = async () => { ticks.push("impact"); };
+  export const ImpactFeedbackStyle = { Light: "light" };
+`);
+
+const [
+  { TitlePress },
+  { homeTitleLongPress },
+  { libraryShelfTitleLongPress },
+  openedModule,
+  hapticsModule,
+] = await loadWithStubs<
+  [
+    typeof import("./TitleLongPress.tsx"),
+    typeof import("../home/homeArrangement.tsx"),
+    typeof import("../library/libraryShelf.ts"),
+    { opened: string[] },
+    { ticks: string[] },
+  ]
+>(
+  [
+    import.meta.resolve("./TitleLongPress.tsx"),
+    import.meta.resolve("../home/homeArrangement.tsx"),
+    import.meta.resolve("../library/libraryShelf.ts"),
+    opened,
+    haptics,
+  ],
+  {
+    ...nativeStubs(),
+    "expo-haptics": haptics,
+    ...iconStubs({
+      IconDots: "IconDots",
+      IconAdjustmentsHorizontal: "IconAdjustmentsHorizontal",
+      IconLayoutDashboard: "IconLayoutDashboard",
+    }),
+    "@/localisation/localisation": stubModule(`
         import { catalogueOf } from ${core};
         export const currentLocalisation = () => ({ language: "en", strings: catalogueOf("en") });
         export const useLocalisation = currentLocalisation;
       `),
-      "@/motion/Press": stubModule(`
+    "@/motion/Press": stubModule(`
         import { createElement } from ${react};
         export const Press = (props) => createElement("press", props, props.children);
       `),
-      "./IconButton": stubModule(`export const IconButton = "iconButton";`),
-      "@/motion/pressedRect": stubModule(`export const pressedRect = () => undefined;`),
-      "@/overlay/CardEntries": stubModule(`export const CardEntries = "cardEntries";`),
-      "@/overlay/flow": stubModule(`export const useOverlayFlow = () => ({});`),
-      "@/overlay/MenuRow": stubModule(`export const MenuRow = "menuRow";`),
-      "@/overlay/overlay": stubModule(`
+    "./IconButton": stubModule(`export const IconButton = "iconButton";`),
+    "@/motion/pressedRect": stubModule(`export const pressedRect = () => undefined;`),
+    "@/overlay/CardEntries": stubModule(`export const CardEntries = "cardEntries";`),
+    "@/overlay/flow": stubModule(`export const useOverlayFlow = () => ({});`),
+    "@/overlay/MenuRow": stubModule(`export const MenuRow = "menuRow";`),
+    "@/overlay/overlay": stubModule(`
         import { opened } from ${openedSpecifier};
         export const openOverlay = ({ label }) => { opened.push(label); };
       `),
-      "@/overlay/titleChoices": stubModule(`
+    "@/overlay/titleChoices": stubModule(`
         import { opened } from ${openedSpecifier};
         export const openTitleChoices = ({ label }) => { opened.push(label); };
       `),
-      "@/settings/ytMusic": stubModule(`export const ytMusicEnabled = () => false;`),
-      "./DiscoverSettings": stubModule(`export const openDiscoverSettings = () => {};`),
-      "./HomeEditor": stubModule(`export const HomeEditorCard = "homeEditor";`),
-      "./homeTitleHint": stubModule(`
+    "@/settings/ytMusic": stubModule(`export const ytMusicEnabled = () => false;`),
+    "./DiscoverSettings": stubModule(`export const openDiscoverSettings = () => {};`),
+    "./HomeEditor": stubModule(`export const HomeEditorCard = "homeEditor";`),
+    "./homeTitleHint": stubModule(`
         import { opened } from ${openedSpecifier};
         export const homeTitleMenuOpened = () => { opened.push("hint: menu opened"); };
       `),
-      "./homeArrangementSetting": stubModule(`
+    "./homeArrangementSetting": stubModule(`
         export const currentHomeArrangement = () => undefined;
         export const setHomeArrangement = () => {};
         export const useHomeArrangement = () => undefined;
       `),
-      "@/lib/persistedSetting": stubModule(`
+    "@/lib/persistedSetting": stubModule(`
         export const persistedSetting = () => ({ get: () => "recentlyAdded", set: () => {}, useValue: () => "recentlyAdded" });
       `),
-    },
-  );
+  },
+);
 
 const { catalogueOf } = await import("@wave/core");
 const strings = catalogueOf("en");
@@ -107,6 +123,17 @@ test("a tap on Home's title opens Home's menu, anchored to the title, and ends t
   const press = titlePress(homeTitleLongPress(strings));
   assert.deepEqual(tapped(press), ["hint: menu opened", strings.home.options]);
   assert.equal(press.props.opensMenu, true, "the card anchors to the title and keeps it lit");
+});
+
+test("Home's title ticks on the tap itself, not as a finger lands, so a scroll or a long press doesn't", () => {
+  const press = titlePress(homeTitleLongPress(strings));
+  assert.equal(press.props.haptic, undefined, "no tick on press-in");
+  hapticsModule.ticks.length = 0;
+  tapped(press);
+  assert.deepEqual(hapticsModule.ticks, ["selection"]);
+  hapticsModule.ticks.length = 0;
+  (press.props.onLongPress as () => void)();
+  assert.deepEqual(hapticsModule.ticks, ["impact"], "a long press ticks once");
 });
 
 test("a long press on Home's title still opens Home's menu", () => {

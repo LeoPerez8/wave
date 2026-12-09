@@ -7,7 +7,6 @@ import {
 } from "@wave/core";
 import { useScrollToTop } from "expo-router";
 import { useRef, useState, type ReactElement, type ReactNode } from "react";
-import type { SharedValue } from "react-native-reanimated";
 import {
   type ScrollViewInstance,
   type TextLayoutEvent,
@@ -25,7 +24,7 @@ import { useRenderCount } from "@/perf/perf";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { Text } from "./Text";
-import { WaveMark } from "./WaveMark";
+import { WaveMark, type WaveFlow } from "./WaveMark";
 import { TitleMenuButton, TitlePress, type TitleLongPress } from "./TitleLongPress";
 import {
   largeTitleLine,
@@ -38,8 +37,8 @@ type Props = {
   title: string;
   /** Draws Wave's two waves before the title (Home's). */
   waves?: boolean | undefined;
-  /** How far through a flow the waves are while they flow (`WaveMark`'s `phase`); absent, still. */
-  wavesPhase?: SharedValue<number> | undefined;
+  /** The waves' flow while one runs or is about to (`WaveMark`'s `flow`); absent, still. */
+  wavesFlow?: WaveFlow | undefined;
   /** A single trailing control on the title line, after the title's ⋯ when it has one. */
   action?: ReactNode;
   /** What a long press on the title, and the ⋯ it brings, open: the screen's options. */
@@ -62,10 +61,10 @@ const LARGE_TITLE = { fontSize: 26, lineHeight: 32 } as const;
  */
 function TitleWaves({
   placement,
-  phase,
+  flow,
 }: {
   placement: TitleMarkLayout;
-  phase: SharedValue<number> | undefined;
+  flow: WaveFlow | undefined;
 }) {
   const [top, bottom] = useThemeColor([TITLE_MARK_TOKENS.top, TITLE_MARK_TOKENS.bottom]);
   const { width, height, gap, baseline } = placement;
@@ -75,7 +74,7 @@ function TitleWaves({
       importantForAccessibility="no-hide-descendants"
       style={{ marginRight: gap, marginBottom: baseline }}
     >
-      <WaveMark size={width} height={height} colour={top} bottom={bottom} phase={phase} />
+      <WaveMark size={width} height={height} colour={top} bottom={bottom} flow={flow} />
     </View>
   );
 }
@@ -91,11 +90,11 @@ function TitleWaves({
 function WavesTitle({
   title,
   room,
-  phase,
+  flow,
 }: {
   title: string;
   room: number;
-  phase: SharedValue<number> | undefined;
+  flow: WaveFlow | undefined;
 }) {
   const { fontScale } = useWindowDimensions();
   const [line, setLine] = useState<TitleLine>();
@@ -114,7 +113,7 @@ function WavesTitle({
   };
   return (
     <View className="flex-row items-end" style={{ opacity: placement === undefined ? 0 : 1 }}>
-      {placement === undefined ? null : <TitleWaves placement={placement} phase={phase} />}
+      {placement === undefined ? null : <TitleWaves placement={placement} flow={flow} />}
       <Text
         accessibilityRole="header"
         variant="largeTitle"
@@ -139,13 +138,13 @@ function WavesTitle({
 export function LargeTitle({
   title,
   waves = false,
-  wavesPhase,
+  wavesFlow,
   action,
   titleLongPress,
 }: {
   title: string;
   waves?: boolean | undefined;
-  wavesPhase?: SharedValue<number> | undefined;
+  wavesFlow?: WaveFlow | undefined;
   action?: ReactNode;
   titleLongPress?: TitleLongPress | undefined;
 }) {
@@ -163,7 +162,7 @@ export function LargeTitle({
           <WavesTitle
             title={title}
             room={window.width - 2 * grid.margin - controls * TITLE_CONTROL}
-            phase={wavesPhase}
+            flow={wavesFlow}
           />
         ) : (
           <Text accessibilityRole="header" variant="largeTitle">
@@ -195,7 +194,7 @@ export const useLargeTitleTop = (): number => useSafeAreaInsets().top + 16;
 export function LargeTitleScreen({
   title,
   waves,
-  wavesPhase,
+  wavesFlow,
   action,
   titleLongPress,
   children,
@@ -218,7 +217,7 @@ export function LargeTitleScreen({
       <LargeTitle
         title={title}
         waves={waves}
-        wavesPhase={wavesPhase}
+        wavesFlow={wavesFlow}
         action={action}
         titleLongPress={titleLongPress}
       />
