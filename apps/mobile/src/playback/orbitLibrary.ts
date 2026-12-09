@@ -24,6 +24,9 @@ const summaryKey = (owner: MagicTasteOwner): string =>
 const readFor = (owner: MagicTasteOwner): OrbitTracks | null =>
   known.get(summaryKey(owner)) ?? null;
 
+/** Whether this phone's songs of [owner]'s summary have been read (`readOrbitLibrary`). */
+export const orbitLibraryRead = (owner: MagicTasteOwner): boolean => readFor(owner) !== null;
+
 /**
  * Reads this phone's songs of [owner]'s summary, unless they were read for
  * it already; a failed read leaves the session to its streamed songs.

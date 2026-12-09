@@ -26,6 +26,7 @@ import { pressedRect } from "@/motion/pressedRect";
 import { openOverlay } from "@/overlay/overlay";
 import { runMagicQueueStart } from "@/playback/magicQueueStart";
 import { startOrbitMagicQueue } from "@/playback/orbitMagicQueue";
+import { openOrbitSongActions } from "@/playback/orbitSongActions";
 import type { HomeSelection } from "@/selection/useHomeSelection";
 import { AccountPhoto } from "@/settings/AccountPhoto";
 import { useWaveSignedIn } from "@/sync/waveSignedIn";
@@ -49,22 +50,30 @@ const CARD_PADDING = CELL * 2.5;
 /** The invitation's faces: the first few people who could show. */
 const INVITATION_FACES = 4;
 
+/** The taste a Magic Queue from [orbit] follows, and the songs its menus are for. */
+const orbitOwner = (orbit: ServedOrbit) => ({
+  accountId: orbit.accountId,
+  name: orbit.name,
+  summary: orbit.summary,
+});
+
 /** Starts a Magic Queue guided by [orbit]'s taste, from its song at [which] or all 9. */
 const startOrbitQueue = (orbit: ServedOrbit, which: number | "all"): void =>
-  runMagicQueueStart(
-    startOrbitMagicQueue(
-      { accountId: orbit.accountId, name: orbit.name, summary: orbit.summary },
-      which,
-    ),
-  );
+  runMagicQueueStart(startOrbitMagicQueue(orbitOwner(orbit), which));
 
-/** One person's carousel: their photo, name and ▷ over the 9 songs of their orbit. */
+/**
+ * One person's carousel: their photo, name and ▷ over the 9 songs of their
+ * orbit. A tap on a song starts a Magic Queue from it; a long press opens its
+ * menu, except while Home selects.
+ */
 function OrbitCarousel({
   orbit,
   covers,
+  selecting,
 }: {
   orbit: ServedOrbit;
   covers: ReadonlyMap<string, OrbitCoverFound>;
+  selecting: boolean;
 }) {
   const { strings } = useLocalisation();
   const text = strings.home.otherOrbits;
@@ -104,6 +113,9 @@ function OrbitCarousel({
             size={COVER_ROW_TILE}
             label={text.startFrom(song.title, song.credit, orbit.name)}
             onPress={() => startOrbitQueue(orbit, index)}
+            onLongPress={
+              selecting ? undefined : () => openOrbitSongActions(orbitOwner(orbit), index)
+            }
           />
         ))}
       </CoverRow>
@@ -269,7 +281,12 @@ export function OtherOrbitsSection({
       ) : (
         <View style={{ gap: CAROUSEL_GAP }}>
           {carousels.map((orbit) => (
-            <OrbitCarousel key={orbit.accountId} orbit={orbit} covers={covers} />
+            <OrbitCarousel
+              key={orbit.accountId}
+              orbit={orbit}
+              covers={covers}
+              selecting={selection.selecting}
+            />
           ))}
         </View>
       )}

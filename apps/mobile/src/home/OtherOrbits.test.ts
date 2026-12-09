@@ -40,7 +40,11 @@ const eva: ServedOrbit = {
   },
 };
 Object.assign(globalThis, {
-  [HARNESS]: { shown: { carousels: [eva], edit: [], invitation: false }, covers: new Map() },
+  [HARNESS]: {
+    shown: { carousels: [eva], edit: [], invitation: false },
+    covers: new Map(),
+    menus: [] as [string, number][],
+  },
 });
 
 const host = (name: string) =>
@@ -78,6 +82,9 @@ const [{ OtherOrbitsSection }] = await loadWithStubs<[typeof import("./OtherOrbi
     "@/overlay/overlay": stubModule(`export const openOverlay = () => {};`),
     "@/playback/magicQueueStart": stubModule(`export const runMagicQueueStart = () => {};`),
     "@/playback/orbitMagicQueue": stubModule(`export const startOrbitMagicQueue = () => null;`),
+    "@/playback/orbitSongActions": stubModule(
+      `export const openOrbitSongActions = (owner, index) => ${shared}.menus.push([owner.accountId, index]);`,
+    ),
     "@/settings/AccountPhoto": host("AccountPhoto"),
     "@/sync/waveSignedIn": stubModule(`export const useWaveSignedIn = () => true;`),
     "./otherOrbitsStore": stubModule(
@@ -116,4 +123,32 @@ test("a carousel draws each song of the orbit, even two of the same recording", 
     [],
   );
   act(() => renderer!.unmount());
+});
+
+/** Draws the section, Home selecting or not. */
+const renderSection = (selecting: boolean) => {
+  let renderer: ReturnType<typeof create> | undefined;
+  act(() => {
+    renderer = create(
+      createElement(OtherOrbitsSection, {
+        title: "Other orbits",
+        selection: { selecting } as never,
+      }),
+    );
+  });
+  return renderer!;
+};
+
+test("a long press on an orbit's song opens that song's menu, but not while Home selects", () => {
+  const menus = (globalThis as unknown as Record<string, { menus: [string, number][] }>)[HARNESS]!
+    .menus;
+  const renderer = renderSection(false);
+  const third = renderer.root.findAllByType("SongCard" as never)[2]!;
+  act(() => third.props.onLongPress());
+  assert.deepEqual(menus, [["eva", 2]]);
+  act(() => renderer.unmount());
+
+  const selecting = renderSection(true);
+  assert.equal(selecting.root.findAllByType("SongCard" as never)[2]!.props.onLongPress, undefined);
+  act(() => selecting.unmount());
 });
