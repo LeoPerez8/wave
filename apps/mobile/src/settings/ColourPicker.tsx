@@ -32,7 +32,7 @@ import {
   type PageTopGroup,
   type PageTopTint,
 } from "@wave/core";
-import { useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { TextInput, View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 
@@ -41,7 +41,10 @@ import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { TextButton } from "@/components/TextButton";
 import { makeExternalStore, type ExternalStore } from "@wave/client/externalStore";
+import { appLog } from "@/log/appLog";
+import { WaveNative } from "@/native/waveNative";
 import { showAlert } from "@/overlay/alert";
+import { showToast } from "@/overlay/toast";
 import { CardEntries } from "@/overlay/CardEntries";
 import { presentOverlay } from "@/overlay/overlay";
 import { useThemeColor } from "@/theme/useThemeColor";
@@ -54,12 +57,18 @@ import {
   useThemeChoice,
 } from "./theme";
 import {
+  pastedColour,
   pickerColour,
   pickerStart,
   shadeOverlayEnd,
   typedColour,
   type TypedColourError,
 } from "./colourPickerColour";
+
+/** Hex as typed, `#rrggbb` or `#rgb`: the field keeps it as it is. */
+const PLAIN_HEX = /^\s*#?([\da-f]{3}|[\da-f]{6})\s*$/i;
+/** Room in the field for `rgba(255, 255, 255, 0.5)` pasted from the keyboard. */
+const TYPED_MAX = 32;
 
 /** The hex field types in the Title 3 role, as the "#" before it. */
 const HEX_TEXT = textStyle("title3");
@@ -94,6 +103,7 @@ const HUE_STEP = 15;
  * Secondary on `initial` (`#rrggbb`); a background row's picker opens on the
  * nearest colour its range takes.
  * The picker follows the finger; the app recolours once it rests or lifts.
+ * Paste picks the colour on the clipboard (#2035).
  * Save adds the colour to the row's saved colours and leaves the picker
  * open; Done keeps the colour (asking first when that switches the launcher
  * icon); Cancel, Back or a tap outside puts the colours back.
@@ -147,16 +157,29 @@ function ColourPickerCard({
     entered.current = hex;
     setError(hex === null ? why : null);
   };
+  // Each Paste's colour, a new object every time so the same colour pasted twice shows again.
+  const [pastes] = useState(() => makeExternalStore<{ readonly hex: string } | null>(null));
 
   return (
     <>
       <SettingsSectionHeading>{TITLE[group](strings)}</SettingsSectionHeading>
       <CardEntries>
-        <ColourFields group={group} initial={initial} preview={preview} onColour={onColour} />
+        <ColourFields
+          group={group}
+          initial={initial}
+          preview={preview}
+          onColour={onColour}
+          pastes={pastes}
+        />
         <AppliedSamples group={group} applied={applied} error={error} />
       </CardEntries>
       <View className="flex-row justify-end" style={{ gap: CELL * 3 }}>
         <TextButton label={strings.settings.cancel} onPress={() => finish(null)} />
+        <TextButton
+          label={strings.settings.paste}
+          accessibilityHint={strings.settings.usesTheColourYouCopied}
+          onPress={() => void pasteColour(group, (hex) => pastes.set({ hex }))}
+        />
         <SaveButton group={group} applied={applied} valid={valid} entered={entered} />
         <TextButton
           label={strings.settings.done}
@@ -170,6 +193,24 @@ function ColourPickerCard({
     </>
   );
 }
+
+const LOG_TAG = "ColourPicker";
+
+/**
+ * Paste: reads the clipboard, only now since Android notes each read, and hands its colour to
+ * [show] (`pastedColour`: moved into a background row's range); says so when there's none.
+ */
+const pasteColour = async (group: InkGroup, show: (hex: string) => void): Promise<void> => {
+  let text: string | null = null;
+  try {
+    text = await WaveNative.readClipboardText();
+  } catch (error) {
+    appLog("warn", LOG_TAG, `Couldn't read the clipboard: ${String(error)}`);
+  }
+  const hex = text === null ? null : pastedColour(group, text);
+  if (hex === null) void showToast(currentLocalisation().strings.settings.noColourCopied);
+  else show(hex);
+};
 
 /** What Save would do with the colour the app shows (Core's `inkSaveState`). */
 const useSaveState = (group: InkGroup, applied: ExternalStore<string>, valid: boolean) => {
@@ -241,18 +282,21 @@ function SaveNote({
 
 /**
  * The hue ring and shade square, and the hex field: what follows the finger.
- * Each colour shown goes to [onColour] (null, with why, for a hex the row doesn't take).
+ * Each colour shown goes to [onColour] (null, with why, for a hex the row doesn't take); the
+ * fields show each colour [pastes] gets as if it were typed.
  */
 function ColourFields({
   group,
   initial,
   preview,
   onColour,
+  pastes,
 }: {
   group: InkGroup;
   initial: string;
   preview: ColourPickerPreview;
   onColour: (hex: string | null, why?: TypedColourError) => void;
+  pastes: ExternalStore<{ readonly hex: string } | null>;
 }) {
   const { strings } = useLocalisation();
   const accent = useThemeColor("accent");
@@ -275,12 +319,23 @@ function ColourFields({
   const step = (next: Hsv) => preview.pick(show(next));
 
   const typed = (value: string) => {
-    setText(value);
     const entered = typedColour(group, value);
+    // rgb() or #rrggbbaa, pasted from the keyboard, reads back as the hex it gave.
+    setText(entered.hex !== null && !PLAIN_HEX.test(value) ? entered.hex.slice(1) : value);
     if (entered.hex === null) onColour(null, entered.error);
     else if (entered.hex !== hex) preview.pick(show(hexToHsv(entered.hex), entered.hex));
     else onColour(entered.hex);
   };
+
+  // A Paste shows its colour as typing would.
+  const onPaste = useEffectEvent(() => {
+    const pasted = pastes.get();
+    if (pasted === null) return;
+    setText(pasted.hex.slice(1));
+    if (pasted.hex !== hex) preview.pick(show(hexToHsv(pasted.hex), pasted.hex));
+    else onColour(pasted.hex);
+  });
+  useEffect(() => pastes.subscribe(onPaste), [pastes]);
 
   return (
     <>
@@ -304,7 +359,7 @@ function ColourFields({
         <TextInput
           value={text}
           onChangeText={typed}
-          maxLength={7}
+          maxLength={TYPED_MAX}
           autoCapitalize="none"
           autoCorrect={false}
           returnKeyType="done"

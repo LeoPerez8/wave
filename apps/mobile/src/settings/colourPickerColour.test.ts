@@ -8,7 +8,13 @@ import {
   LIGHT_BACKGROUND_PICKER_RANGE,
 } from "@wave/core";
 
-import { pickerColour, pickerStart, shadeOverlayEnd, typedColour } from "./colourPickerColour.ts";
+import {
+  pastedColour,
+  pickerColour,
+  pickerStart,
+  shadeOverlayEnd,
+  typedColour,
+} from "./colourPickerColour.ts";
 
 test("a deep, saturated Dark background point gives a colour the Dark row accepts", () => {
   const hex = pickerColour("dark", { h: 0, s: 0.7, v: 0.0425 });
@@ -46,6 +52,32 @@ test("a typed colour outside the background row's range is a range error", () =>
 test("a typed colour the row takes is the picked colour", () => {
   assert.deepEqual(typedColour("dark", "1c1c1e"), { hex: "#1c1c1e", error: null });
   assert.deepEqual(typedColour("primary", "#000"), { hex: "#000000", error: null });
+});
+
+test("the hex field takes rgb() and #rrggbbaa too, as #rrggbb", () => {
+  assert.deepEqual(typedColour("primary", "rgb(255, 0, 128)"), { hex: "#ff0080", error: null });
+  assert.deepEqual(typedColour("secondary", "#ff0080cc"), { hex: "#ff0080", error: null });
+  assert.deepEqual(typedColour("dark", "rgba(0, 0, 0, 0.5)"), { hex: null, error: "range" });
+});
+
+test("a pasted colour a row takes is picked as it is", () => {
+  assert.equal(pastedColour("secondary", "rgba(255, 0, 128, 0.5)"), "#ff0080");
+  assert.equal(pastedColour("topDark", " #FF0080 "), "#ff0080");
+  assert.equal(pastedColour("dark", "1c1c1e"), "#1c1c1e");
+});
+
+test("a pasted colour outside a background row's range moves to the nearest it takes", () => {
+  const light = pastedColour("light", "#ff0080");
+  assert.notEqual(light, null);
+  assert.notEqual(light, "#ff0080");
+  assert.deepEqual(typedColour("light", light!), { hex: light, error: null });
+  const dark = pastedColour("dark", "#000000");
+  assert.deepEqual(typedColour("dark", dark!), { hex: dark, error: null });
+});
+
+test("text that isn't a colour pastes nothing", () => {
+  for (const text of ["", "hello", "https://song.link/x", "rgb(300, 0, 0)"])
+    assert.equal(pastedColour("primary", text), null, text);
 });
 
 test("the shade square's bottom is drawn at the range's least brightness", () => {

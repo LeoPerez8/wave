@@ -301,6 +301,9 @@ export const settingsPtBr: typeof settingsEn = {
   primaryColour: "Cor primária",
   secondaryColour: "Cor secundária",
   save: "Salvar",
+  paste: "Colar",
+  usesTheColourYouCopied: "Usa a cor que você copiou",
+  noColourCopied: "Nenhuma cor copiada",
   addsThisColourToTheSavedColours: "Adiciona esta cor às cores salvas sem aplicá-la",
   fourColoursAreSavedToSaveThis:
     "Já há quatro cores salvas. Para salvar esta, mantenha uma cor salva pressionada e remova-a.",

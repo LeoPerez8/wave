@@ -320,6 +320,10 @@ export const settingsEn = {
   primaryColour: "Primary colour",
   secondaryColour: "Secondary colour",
   save: "Save",
+  /** The colour picker's Paste (docs/spec.md, Theme, #2035). */
+  paste: "Paste",
+  usesTheColourYouCopied: "Uses the colour you copied",
+  noColourCopied: "No colour copied",
   addsThisColourToTheSavedColours: "Adds this colour to the saved colours without applying it",
   fourColoursAreSavedToSaveThis:
     "Four colours are saved. To save this one, long-press a saved colour and remove it.",

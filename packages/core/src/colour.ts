@@ -124,6 +124,28 @@ export const parseHexColour = (text: string): string | null => {
   return `#${digits.length === 3 ? [...digits].map((d) => d + d).join("") : digits}`;
 };
 
+/** `rgb(r, g, b)` or `rgba(r, g, b, a)`, commas or spaces, an alpha after `,` or `/`. */
+const RGB_FUNCTION =
+  /^rgba?\(\s*(\d{1,3})(?:\s*,\s*|\s+)(\d{1,3})(?:\s*,\s*|\s+)(\d{1,3})(?:\s*[,/]\s*[\d.]+%?)?\s*\)$/i;
+
+/**
+ * A colour pasted or typed in the colour picker (docs/spec.md, Theme, #2035) as lowercase
+ * `#rrggbb`, or null if it isn't one: what `parseHexColour` reads, `#rrggbbaa`, `rgb()` and
+ * `rgba()`, with any alpha dropped since a theme colour has none.
+ */
+export const parseColourText = (text: string): string | null => {
+  const trimmed = text.trim();
+  const hex = parseHexColour(trimmed);
+  if (hex !== null) return hex;
+  const withAlpha = /^#?([\da-f]{6})[\da-f]{2}$/i.exec(trimmed)?.[1];
+  if (withAlpha !== undefined) return `#${withAlpha.toLowerCase()}`;
+  const rgb = RGB_FUNCTION.exec(trimmed);
+  if (rgb === null) return null;
+  const channels = rgb.slice(1, 4).map(Number);
+  if (channels.some((channel) => channel > 255)) return null;
+  return `#${channels.map((channel) => channel.toString(16).padStart(2, "0")).join("")}`;
+};
+
 /** Hue in degrees (0–360), saturation and value 0–1: the colour picker's axes. */
 export interface Hsv {
   readonly h: number;
