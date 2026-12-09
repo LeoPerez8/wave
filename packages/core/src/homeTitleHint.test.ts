@@ -2,11 +2,16 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
+  HOME_SIGHT_START,
   HOME_TITLE_FLOW,
   LAUNCH_LOGO,
+  homeInSight,
+  homeSight,
   homeTitleHint,
   readHomeTitleHint,
   storedHomeTitleHint,
+  type HomeSightEvent,
+  type HomeSightState,
   type HomeTitleHintEvent,
   type HomeTitleHintState,
 } from "./index.ts";
@@ -91,5 +96,97 @@ describe("Home's title hint", () => {
     assert.equal(x1 + x2, 1);
     assert.equal(y1 + y2, 1);
     assert.ok(x1 > y1, "eases in");
+  });
+
+  test("coming back from the background counts after half a minute away, not sooner", () => {
+    assert.equal(HOME_TITLE_FLOW.resumeAfterMs, 30_000);
+  });
+});
+
+/** Follows [events] from Wave's start, giving how Home came to show at each (null: it didn't). */
+const follow = (events: readonly HomeSightEvent[]) => {
+  let state: HomeSightState = HOME_SIGHT_START;
+  const shown: (string | null)[] = [];
+  const inSight: boolean[] = [];
+  for (const event of events) {
+    const answer = homeSight(state, event);
+    shown.push(answer.shown);
+    state = answer.state;
+    inSight.push(homeInSight(state));
+  }
+  return { shown, inSight };
+};
+
+const tabEvent = (tab: Extract<HomeSightEvent, { type: "tab" }>["tab"]): HomeSightEvent => ({
+  type: "tab",
+  tab,
+});
+const away = (at: number): HomeSightEvent => ({ type: "background", at });
+const back = (at: number): HomeSightEvent => ({ type: "active", at });
+const { resumeAfterMs } = HOME_TITLE_FLOW;
+
+describe("what Home showing is: an open on Home or a switch back to it", () => {
+  test("the first tab shown is the launch: Home first is an open, Home later a tab switch", () => {
+    assert.deepEqual(follow([tabEvent("index"), tabEvent("library"), tabEvent("index")]).shown, [
+      "launch",
+      null,
+      "tab",
+    ]);
+    assert.deepEqual(follow([tabEvent("library"), tabEvent("index")]).shown, [null, "tab"]);
+  });
+
+  test("leaving a screen pushed over Home back to it is a tab switch", () => {
+    assert.deepEqual(follow([tabEvent("index"), tabEvent(null), tabEvent("index")]).shown, [
+      "launch",
+      null,
+      "tab",
+    ]);
+  });
+
+  test("the same tab reported again is nothing", () => {
+    assert.deepEqual(follow([tabEvent("index"), tabEvent("index")]).shown, ["launch", null]);
+  });
+
+  test("coming back to Home after the minimum time in the background is an open", () => {
+    const { shown } = follow([tabEvent("index"), away(1_000), back(1_000 + resumeAfterMs)]);
+    assert.deepEqual(shown, ["launch", null, "resume"]);
+  });
+
+  test("coming back sooner (a permission dialog, a picker, the share sheet) is nothing", () => {
+    const { shown } = follow([tabEvent("index"), away(1_000), back(1_000 + resumeAfterMs - 1)]);
+    assert.deepEqual(shown, ["launch", null, null]);
+  });
+
+  test("the time away runs from the first background report", () => {
+    const { shown } = follow([
+      tabEvent("index"),
+      away(0),
+      away(resumeAfterMs - 10),
+      back(resumeAfterMs),
+    ]);
+    assert.deepEqual(shown, ["launch", null, null, "resume"]);
+  });
+
+  test("coming back on another tab isn't an open on Home, nor is switching to Home after", () => {
+    const { shown } = follow([
+      tabEvent("search"),
+      away(0),
+      back(resumeAfterMs * 2),
+      tabEvent("index"),
+    ]);
+    assert.deepEqual(shown, [null, null, null, "tab"]);
+  });
+
+  test("Home is in sight while it's the tab shown and Wave is in the foreground", () => {
+    const { inSight } = follow([
+      tabEvent("index"),
+      away(0),
+      back(5),
+      tabEvent("library"),
+      tabEvent("index"),
+      tabEvent(null),
+    ]);
+    assert.deepEqual(inSight, [true, false, true, false, true, false]);
+    assert.equal(homeInSight(HOME_SIGHT_START), false);
   });
 });

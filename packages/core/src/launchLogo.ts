@@ -42,6 +42,12 @@ export const HOME_TITLE_FLOW = {
   durationMs: LAUNCH_LOGO.cycleMs,
   /** How long after Home shows it starts. */
   delayMs: 600,
+  /**
+   * How long Wave must have been in the background for coming back to Home to
+   * count as an open: Android pauses Wave for a permission dialog, a picker or
+   * the share sheet too, and coming back from those isn't one.
+   */
+  resumeAfterMs: 30_000,
   /** The pace: a cubic Bézier (x1, y1, x2, y2), eased in and out alike (ease-in-out cubic). */
   pace: [0.65, 0, 0.35, 1],
 } as const;

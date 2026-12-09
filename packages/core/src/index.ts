@@ -1056,8 +1056,19 @@ export type {
 export { RADIUS, concentricRadius, fullRadius, largeCoverRadius } from "./corners.ts";
 export type { InsetSquare } from "./corners.ts";
 export { LOGO_WAVES, logoIconPaths, logoWaveY } from "./logo.ts";
-export { homeTitleHint, readHomeTitleHint, storedHomeTitleHint } from "./homeTitleHint.ts";
+export {
+  HOME_SIGHT_START,
+  homeInSight,
+  homeSight,
+  homeTitleHint,
+  readHomeTitleHint,
+  storedHomeTitleHint,
+} from "./homeTitleHint.ts";
 export type {
+  HomeShownVia,
+  HomeSightAnswer,
+  HomeSightEvent,
+  HomeSightState,
   HomeTitleHintAnswer,
   HomeTitleHintEvent,
   HomeTitleHintState,

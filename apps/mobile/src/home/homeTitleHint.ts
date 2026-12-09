@@ -1,23 +1,23 @@
 import {
+  HOME_SIGHT_START,
   HOME_TITLE_FLOW,
+  homeInSight,
+  homeSight,
   homeTitleHint,
   readHomeTitleHint,
   storedHomeTitleHint,
-  type HomeTitleHintEvent,
+  type HomeShownVia,
+  type HomeSightEvent,
+  type HomeSightState,
   type HomeTitleHintState,
   type TabBarTab,
 } from "@wave/core";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
-import {
-  Easing,
-  useReducedMotion,
-  useSharedValue,
-  withTiming,
-  type SharedValue,
-} from "react-native-reanimated";
+import { Easing, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
+import type { WaveFlow } from "@/components/WaveMark";
 import { persistedSetting, sameFields } from "@/lib/persistedSetting";
 
 /**
@@ -32,58 +32,65 @@ const hint = persistedSetting<HomeTitleHintState>({
   equals: sameFields,
 });
 
-type HomeShownVia = Extract<HomeTitleHintEvent, { type: "homeShown" }>["via"];
+/** What Core follows to tell an open on Home from a switch back to it. */
+let sight: HomeSightState = HOME_SIGHT_START;
 
-/** The tab showing (null: a screen pushed over the tabs); undefined until the first one shows. */
-let shownTab: TabBarTab | null | undefined;
-/** Wave went to the background since it last showed: coming back is a new open. */
-let leftForeground = false;
+/** Home's ears: each time Home shows and how, and each time it leaves sight. */
+interface HomeSightListener {
+  readonly shown: (via: HomeShownVia) => void;
+  readonly left: () => void;
+}
+
 /** An open on Home that came before Home listened, handed to it when it does. */
 let waiting: HomeShownVia | null = null;
-let listener: ((via: HomeShownVia) => void) | null = null;
+let listener: HomeSightListener | null = null;
 
-const homeShown = (via: HomeShownVia): void => {
-  if (listener !== null) listener(via);
-  else if (via !== "tab") waiting = via;
+const follow = (event: HomeSightEvent): void => {
+  const before = homeInSight(sight);
+  const { state, shown } = homeSight(sight, event);
+  sight = state;
+  if (before && !homeInSight(sight)) {
+    waiting = null;
+    listener?.left();
+  }
+  if (shown === null) return;
+  if (listener !== null) listener.shown(shown);
+  else if (shown !== "tab") waiting = shown;
 };
 
 AppState.addEventListener("change", (state) => {
-  if (state === "background") leftForeground = true;
-  else if (state === "active" && leftForeground) {
-    leftForeground = false;
-    if (shownTab === "index") homeShown("resume");
-  }
+  if (state === "background") follow({ type: "background", at: Date.now() });
+  else if (state === "active") follow({ type: "active", at: Date.now() });
 });
 
 /**
  * The tabs layout reports each tab it shows (null: a screen pushed over the
- * tabs): Home shown first is the app's open on it; Home shown later is a
- * switch back to it, which doesn't count.
+ * tabs); Core's `homeSight` tells an open on Home from a switch back to it.
  */
-export const followTabForHomeTitleHint = (tab: TabBarTab | null): void => {
-  if (tab === shownTab) return;
-  const first = shownTab === undefined;
-  shownTab = tab;
-  if (tab === "index") homeShown(first ? "launch" : "tab");
-};
+export const followTabForHomeTitleHint = (tab: TabBarTab | null): void =>
+  follow({ type: "tab", tab });
 
 /**
- * Calls [onShown] each time Home shows and how (an open, cold or back from
- * the background, or a switch back to it), at once with an open that came
- * before; gives the function that stops it. One listener: Home's.
+ * Tells [listener] each time Home shows and how (at once with an open that
+ * came before), and each time it leaves sight (another tab, a pushed screen,
+ * the background); gives the function that stops it. One listener: Home's.
  */
-export const onHomeShown = (onShown: (via: HomeShownVia) => void): (() => void) => {
-  listener = onShown;
+const onHomeSight = (heard: HomeSightListener): (() => void) => {
+  listener = heard;
   const before = waiting;
   waiting = null;
-  if (before !== null) onShown(before);
+  if (before !== null) heard.shown(before);
   return () => {
-    if (listener === onShown) listener = null;
+    if (listener === heard) listener = null;
   };
 };
 
+/** Whether Home showing [via] would play the waves' flow now (Core's `homeTitleHint`). */
+const wouldPlay = (via: HomeShownVia, animationsRemoved: boolean): boolean =>
+  homeTitleHint(hint.get(), { type: "homeShown", via, animationsRemoved }).play;
+
 /** Whether Home showing [via] plays the waves' flow (Core's `homeTitleHint`); keeps the count. */
-export const askHomeTitleHint = (via: HomeShownVia, animationsRemoved: boolean): boolean => {
+const askHomeTitleHint = (via: HomeShownVia, animationsRemoved: boolean): boolean => {
   const { play, state } = homeTitleHint(hint.get(), {
     type: "homeShown",
     via,
@@ -114,49 +121,77 @@ export const holdHomeTitleFlow = (phase: number | null): void => {
   for (const onChange of heldListeners) onChange();
 };
 
+/** Where Home's waves are: still, waiting out the delay before a flow, or flowing. */
+type FlowStage = "still" | "soon" | "flowing";
+
 /**
- * Home's waves' phase while they flow (`WaveMark`'s `phase`), run on the UI
- * thread; undefined while they stand still. Home showing asks Core once per
- * open; a flow starts `HOME_TITLE_FLOW.delayMs` after. Animations removed is
- * the system's reduced-motion setting.
+ * Home's waves' flow (`WaveMark`'s `flow`), run on the UI thread; undefined
+ * while they stand still. An open on Home that Core would play waits
+ * `HOME_TITLE_FLOW.delayMs` (the waves' frames are drawn meanwhile), then
+ * asks Core, which counts the play, only if Home is still in sight, no flow
+ * runs and the canvas holds no frame; leaving Home's sight calls it off.
+ * Animations removed is the system's reduced-motion setting.
  */
-export const useHomeTitleFlow = (): SharedValue<number> | undefined => {
+export const useHomeTitleFlow = (): WaveFlow | undefined => {
   const animationsRemoved = useReducedMotion();
   const phase = useSharedValue(0);
-  const [flowing, setFlowing] = useState(false);
+  const [stage, setStage] = useState<FlowStage>("still");
+  const flowing = useRef(false);
   const holding = useSyncExternalStore(heldStore.subscribe, heldStore.get);
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const stop = onHomeShown((via) => {
-      if (!askHomeTitleHint(via, animationsRemoved)) return;
+    const callOff = (): void => {
+      if (timer === undefined) return;
       clearTimeout(timer);
-      timer = setTimeout(() => setFlowing(true), HOME_TITLE_FLOW.delayMs);
+      timer = undefined;
+      setStage((now) => (now === "soon" ? "still" : now));
+    };
+    const stop = onHomeSight({
+      shown: (via) => {
+        if (timer !== undefined || flowing.current || !wouldPlay(via, animationsRemoved)) return;
+        setStage("soon");
+        timer = setTimeout(() => {
+          timer = undefined;
+          const start =
+            held === null &&
+            homeInSight(sight) &&
+            !flowing.current &&
+            askHomeTitleHint(via, animationsRemoved);
+          flowing.current = start;
+          setStage(start ? "flowing" : "still");
+        }, HOME_TITLE_FLOW.delayMs);
+      },
+      left: callOff,
     });
     return () => {
       stop();
-      clearTimeout(timer);
+      callOff();
     };
   }, [animationsRemoved]);
 
   useEffect(() => {
-    if (!flowing) return;
-    const done = (): void => setFlowing(false);
+    if (stage !== "flowing") return;
+    // Every end, finished or cut short (a held frame, any later write), brings the still logo back.
+    const done = (): void => {
+      flowing.current = false;
+      setStage("still");
+    };
     phase.set(0);
     phase.set(
       withTiming(
         1,
         { duration: HOME_TITLE_FLOW.durationMs, easing: Easing.bezier(...HOME_TITLE_FLOW.pace) },
-        (finished) => {
-          if (finished === true) scheduleOnRN(done);
-        },
+        () => scheduleOnRN(done),
       ),
     );
-  }, [flowing, phase]);
+  }, [stage, phase]);
 
   useEffect(() => {
     if (holding !== null) phase.set(holding);
   }, [holding, phase]);
 
-  return flowing || holding !== null ? phase : undefined;
+  const running = stage === "flowing" || holding !== null;
+  const soon = stage === "soon";
+  return useMemo(() => (running || soon ? { phase, running } : undefined), [running, soon, phase]);
 };
