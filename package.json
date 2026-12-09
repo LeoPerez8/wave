@@ -18,6 +18,7 @@
     "fmt:check": "prettier --check .",
     "react-doctor": "node scripts/ci/react-doctor.mjs full",
     "react-doctor:check": "node scripts/ci/react-doctor.mjs baseline",
+    "mattpocock:update": "node scripts/ci/matt-skills.ts",
     "impeccable:update": "pnpm dlx impeccable@latest install -y --providers=claude --scope=project --no-hooks",
     "fallow": "fallow --only dead-code,dupes",
     "fallow:dead-code": "fallow dead-code",

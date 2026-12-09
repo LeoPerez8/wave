@@ -9,8 +9,6 @@ import Animated from "react-native-reanimated";
 
 import { BACKDROP, ChromeProvider } from "@/chrome/chrome";
 import { TabBar } from "@/chrome/TabBar";
-import { followShownTab } from "@/chrome/searchShown";
-import { followTabForHomeTitleHint } from "@/home/homeTitleHint";
 import { useTabEntry } from "@/chrome/tabEntry";
 import {
   renderTabScreens,
@@ -20,6 +18,7 @@ import {
   useKeptTabs,
 } from "@/chrome/tabScreens";
 import { useTabSwitches } from "@/chrome/tabSwitches";
+import { followTabForHomeTitleHint } from "@/home/homeTitleHint";
 import { openNowPlaying } from "@/nowPlaying/sheet";
 import { useRenderCount } from "@/perf/perf";
 import { MiniPlayer } from "@/playback/MiniPlayer";
@@ -86,8 +85,6 @@ function FollowTab({
   const attached = useAttachedTabs(tab, kept);
   useLayoutEffect(() => {
     shown(tab);
-    // Before the frame is drawn, so the bar takes Search's shape with the screen (#1936).
-    followShownTab(tab);
     // Home shown first, or again after the background, is an open on Home (#1998).
     followTabForHomeTitleHint(tab);
   }, [tab, shown]);
@@ -156,12 +153,11 @@ const TabsShown = memo(function TabsShown({
             <PerfProfiler id="MiniPlayer">
               <MiniPlayer backdropId={BACKDROP.tabs} onOpen={openNowPlaying} />
             </PerfProfiler>
+            <PerfProfiler id="TabBar">
+              <TabBar onTabTap={onTabTap} />
+            </PerfProfiler>
           </>
         )}
-        {/* Mounted through a selection: on Search it keeps the field and filter pills over the selection bar. */}
-        <PerfProfiler id="TabBar">
-          <TabBar onTabTap={onTabTap} selecting={selecting} />
-        </PerfProfiler>
       </Tabs>
     </ChromeProvider>
   );

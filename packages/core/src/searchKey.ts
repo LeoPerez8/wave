@@ -1,8 +1,8 @@
 /**
- * Search's search key (#1953). With the field at the bottom (#1936), the first
- * result is the row farthest from the thumb, so the keyboard's search key does
- * what a tap on it does. It takes a row only when the results shown are for the
- * query as typed: never one left from an older query.
+ * Search's search key (#1953): the keyboard's search key does what a tap on
+ * the first result does, so the best match is one key away. It takes a row only
+ * when the results shown are for the query as typed: never one left from an
+ * older query.
  */
 
 /** What a row of Search's results is to the search key. */

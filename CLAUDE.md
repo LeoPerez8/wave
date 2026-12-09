@@ -18,15 +18,15 @@ with the `implement-spec` skill (`.claude/skills/implement-spec/SKILL.md`).
   the chat that merged fixes it when it fails.
 - A spec for a request with UI attaches canvas screenshots of the proposed screens
   (`docs/canvas.md`), built on a branch in a lane, and the owner approves them with the spec.
-  Review compares the result with them. Nothing runs on an emulator before merge; the owner tests
-  on the phone from the `ti` release.
+  Review compares the result with them. Before merge, a change is checked by its tests and the
+  gate; the owner tests it on the phone from the `ti` release.
 - CI versions, tags and signs every release (`docs/spec.md` › Build and CI, › APK signing).
   Nobody bumps a version by hand except a major one, the `main` channel gets a version only when
   the owner says so (`gh workflow run promote.yml`), and nothing is published around CI's
   `UPDATES_SIGNING_KEY`.
-- The owner deploys both Workers by hand, never CI, before any app release that needs them:
-  `pnpm --filter @wave/updates run deploy`, `pnpm --filter @wave/sync run deploy`. A provider key
-  is a sync Worker secret; `EXPO_PUBLIC_*` is readable in every APK, so it holds no credential
+- Workers are deployed from the owner's machine before the app release that needs them. Changing
+  a Worker: deploy it yourself, per `apps/sync/README.md` › Deploying. A provider key is a sync
+  Worker secret; `EXPO_PUBLIC_*` is readable in every APK, so it holds no credential
   (`docs/spec.md` › Security).
 - The repo is public. A PR that fixes a weakness uses a `fix/` branch, the title `Security patch`
   and the body line `pt-BR: Patch de segurança`; its commits, body and comments say what changed
@@ -48,12 +48,20 @@ with the `implement-spec` skill (`.claude/skills/implement-spec/SKILL.md`).
   merged. The main checkout follows `main` (`scripts/lane.sh main`); read the current app there
   and edit nowhere but a lane. While working, run `pnpm test:affected` and the typecheck of each
   package you touched.
+- Own Wave for the long run: fix what recurs in code, else in tooling or docs; what the next run
+  needs goes in the repo.
+- Diagnosing a bug on a phone: its app log via `scripts/fetch-logs.sh <email>`. Building the app
+  locally: `docs/agents/android-build-windows.md`.
+- Subagents run on Codex first, else Claude Opus, never Fable.
 - `scripts/merge-ticket.sh` merges a ticket into the integration branch in that branch's lane; an
-  agent only resolves its conflicts. `scripts/gate.sh <branch>` runs CI's jobs on the branch
-  merged with the newest `origin/main` before it lands; the pre-commit hook (`.githooks`) checks
-  only the staged files' formatting.
+  agent's part is resolving its conflicts. `scripts/gate.sh <branch>` runs CI's jobs on the branch
+  merged with the newest `origin/main` before it lands. Gates queue one at a time in WSL, so run it
+  in the background with the 2-hour limit (`timeout: 7200000`). If it is stopped, run it again: for
+  the same commit it waits for the gate already queued, or shows that gate's result, and doesn't
+  queue another (`--again` to rerun). Don't copy its logs or poll WSL.
 - Every process an agent starts is hidden and silent.
-- Plan and engineer with the `mattpocock-skills` flow (grill, spec, tickets, TDD); critique UI
+- Plan and engineer with Matt Pocock's skills (grill, spec, tickets, TDD), vendored in
+  `.claude/skills` (`pnpm mattpocock:update` refreshes them); critique UI
   against the spec's Apple Music direction with `/impeccable` (`.claude/skills/impeccable`, in the
   repo for every account; `pnpm impeccable:update` refreshes it, without its edit hooks).
 - Never hand-edit `pnpm-lock.yaml`: change `package.json` and push, and CI commits the lockfile

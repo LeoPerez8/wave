@@ -30,6 +30,7 @@ const rowOptions = (overrides: Partial<Parameters<typeof playingSongCardRows>[0]
     "dislike",
     "delete",
   ]),
+  card: "withoutSlots" as const,
   slots: [null, null, null, null, null, null, null] as const,
   downloadKind: "download" as const,
   shuffle: true,
@@ -133,6 +134,28 @@ test("a slot-held action disappears from the card while its source action stays 
   );
   assert.equal(nowPlayingSlotShow("magicQueue", "song", available), "on");
   assert.equal(nowPlayingSlotShow("delete", "song", available), "on");
+});
+
+test("the full card keeps the actions the slots hold", () => {
+  const available = ["magicQueue", "goToArtist", "goToAlbum", "delete", "editSong"];
+  const slots = ["magicQueue", "goToArtist", "goToAlbum", "delete", "lyrics", null, null] as const;
+  const result = playingSongCardRows(
+    rowOptions({ actions: actions(available), card: "full", slots }),
+  );
+  assert.deepEqual(
+    result.map(({ action }) => action),
+    [
+      "lyrics",
+      "magicQueue",
+      "shuffle",
+      "repeat",
+      "download",
+      "goToArtist",
+      "goToAlbum",
+      "editSong",
+      "delete",
+    ],
+  );
 });
 
 test("Lyrics, Shuffle, Repeat and Download rows call the matching slot handlers", () => {

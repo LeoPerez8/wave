@@ -63,7 +63,6 @@ const KEY = "home.snapshot";
 
 const isList = Array.isArray as (value: unknown) => value is readonly unknown[];
 // not UI text: field kinds the snapshot check expects
-const songs = homeSnapshotList({ id: "number", title: "string" });
 const albums = homeSnapshotList({ id: "number" });
 const seeds = homeSnapshotList<Seeds>({ source: "string", song: "object" });
 const ranked = homeSnapshotList<readonly { readonly item: unknown }[]>({
@@ -81,9 +80,10 @@ const content = (value: unknown): value is HomeContent => {
     recentlyAdded: albums,
     // not UI text: field kinds the snapshot check expects
     recentlyPlayed: homeSnapshotList({ kind: "string", context: "object", playedAt: "number" }),
-    // not UI text: field kinds the snapshot check expects
-    mostPlayed: homeSnapshotList({ playCount: "number", title: "string" }),
-    favorites: songs,
+    // not UI text: field kinds the snapshot check expects (a Library song or a streamed one)
+    mostPlayed: homeSnapshotList({ source: "string", playCount: "number" }),
+    // not UI text: field kinds the snapshot check expects (a Library song or a streamed one)
+    favorites: homeSnapshotList({ source: "string" }),
   };
   return Object.entries(checks).every(
     ([name, check]) => lists[name] === undefined || check(lists[name]),

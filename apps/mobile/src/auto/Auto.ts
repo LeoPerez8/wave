@@ -165,7 +165,8 @@ const HOME_SONGS: Record<AutoHomeList, (home: HomeSections) => readonly SongRow[
   // Read in the "files" scope: only Library songs with a file, never a streamed song.
   "most-played": (home) =>
     home.mostPlayed.flatMap((row) => (row.source === "library" ? [row.track] : [])),
-  favorites: (home) => home.favorites,
+  favorites: (home) =>
+    home.favorites.flatMap((row) => (row.source === "library" ? [row.track] : [])),
 };
 
 const isHomeList = (id: string): id is AutoHomeList => Object.hasOwn(HOME_SONGS, id);
