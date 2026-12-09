@@ -10,7 +10,6 @@ import { loadWithStubs, stubModule } from "../perf/renderHarness.ts";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-const react = JSON.stringify(import.meta.resolve("react"));
 const core = JSON.stringify(import.meta.resolve("@wave/core"));
 
 const counting = stubModule(`
