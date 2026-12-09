@@ -21,6 +21,7 @@ import { ytMusicEnabled } from "@/settings/ytMusic";
 
 import { openDiscoverSettings } from "./DiscoverSettings";
 import { HomeEditorCard } from "./HomeEditor";
+import { homeTitleMenuOpened } from "./homeTitleHint";
 
 import { currentHomeArrangement, setHomeArrangement } from "./homeArrangementSetting";
 export { useHomeArrangement } from "./homeArrangementSetting";
@@ -93,6 +94,8 @@ function HomeMenuCard({
  * entry opens takes the same place.
  */
 const openHomeMenu = (strings: Catalogue): void => {
+  // Found: the waves stop hinting at it (#1998).
+  homeTitleMenuOpened();
   const anchor = pressedRect();
   openOverlay({
     label: strings.home.options,

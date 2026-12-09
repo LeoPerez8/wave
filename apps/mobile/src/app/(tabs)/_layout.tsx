@@ -10,6 +10,7 @@ import Animated from "react-native-reanimated";
 import { BACKDROP, ChromeProvider } from "@/chrome/chrome";
 import { TabBar } from "@/chrome/TabBar";
 import { followShownTab } from "@/chrome/searchShown";
+import { followTabForHomeTitleHint } from "@/home/homeTitleHint";
 import { useTabEntry } from "@/chrome/tabEntry";
 import {
   renderTabScreens,
@@ -87,6 +88,8 @@ function FollowTab({
     shown(tab);
     // Before the frame is drawn, so the bar takes Search's shape with the screen (#1936).
     followShownTab(tab);
+    // Home shown first, or again after the background, is an open on Home (#1998).
+    followTabForHomeTitleHint(tab);
   }, [tab, shown]);
   // Before the frame is drawn, so a tab kept for the first time is never shown unkept.
   useLayoutEffect(() => {

@@ -71,6 +71,7 @@ test("Search's field riding a simulated keyboard has a scenario on Search", () =
 test("the main screens and every Settings route have named scenarios", () => {
   const routes = {
     home: "/",
+    "home-title-hint": "/",
     "now-playing": "/",
     "now-playing-lyrics": "/",
     "up-next": "/",

@@ -64,6 +64,10 @@ const [{ TitlePress }, { homeTitleLongPress }, { libraryShelfTitleLongPress }, o
       "@/settings/ytMusic": stubModule(`export const ytMusicEnabled = () => false;`),
       "./DiscoverSettings": stubModule(`export const openDiscoverSettings = () => {};`),
       "./HomeEditor": stubModule(`export const HomeEditorCard = "homeEditor";`),
+      "./homeTitleHint": stubModule(`
+        import { opened } from ${openedSpecifier};
+        export const homeTitleMenuOpened = () => { opened.push("hint: menu opened"); };
+      `),
       "./homeArrangementSetting": stubModule(`
         export const currentHomeArrangement = () => undefined;
         export const setHomeArrangement = () => {};
@@ -79,12 +83,16 @@ const { catalogueOf } = await import("@wave/core");
 const strings = catalogueOf("en");
 
 type TitleCard = Parameters<typeof TitlePress>[0]["titleLongPress"];
+/** The title's press, its children given as `createElement`'s own. */
+type TitleProps = (props: { titleLongPress: TitleCard }) => ReturnType<typeof TitlePress>;
 
 /** The press a title is drawn in, with its props. */
 const titlePress = (titleLongPress: TitleCard): ReactTestInstance => {
   let renderer: ReactTestRenderer | undefined;
   act(() => {
-    renderer = create(createElement(TitlePress, { titleLongPress, children: "Wave" as ReactNode }));
+    renderer = create(
+      createElement(TitlePress as TitleProps, { titleLongPress }, "Wave" as ReactNode),
+    );
   });
   return renderer!.root.findByType("press" as never);
 };
@@ -95,9 +103,9 @@ const tapped = (press: ReactTestInstance): string[] => {
   return [...openedModule.opened];
 };
 
-test("a tap on Home's title opens Home's menu, anchored to the title", () => {
+test("a tap on Home's title opens Home's menu, anchored to the title, and ends the waves' hint", () => {
   const press = titlePress(homeTitleLongPress(strings));
-  assert.deepEqual(tapped(press), [strings.home.options]);
+  assert.deepEqual(tapped(press), ["hint: menu opened", strings.home.options]);
   assert.equal(press.props.opensMenu, true, "the card anchors to the title and keeps it lit");
 });
 
@@ -105,7 +113,7 @@ test("a long press on Home's title still opens Home's menu", () => {
   const press = titlePress(homeTitleLongPress(strings));
   openedModule.opened.length = 0;
   (press.props.onLongPress as () => void)();
-  assert.deepEqual(openedModule.opened, [strings.home.options]);
+  assert.deepEqual(openedModule.opened, ["hint: menu opened", strings.home.options]);
 });
 
 test("a tap on the Library's title opens nothing", () => {
