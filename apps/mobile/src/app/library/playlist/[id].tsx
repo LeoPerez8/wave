@@ -22,7 +22,7 @@ import { TextButton } from "@/components/TextButton";
 
 import { CELL, grid } from "@/catalog/grid";
 import { Mosaic } from "@/catalog/Mosaic";
-import { PlayShuffle } from "@/catalog/PlayShuffle";
+import { LineWithActions, PlayShuffle } from "@/catalog/PlayShuffle";
 import { CompactTitleMark } from "@/components/CompactTitle";
 import { IconButton } from "@/components/IconButton";
 import { useRenderCount } from "@/perf/perf";
@@ -134,39 +134,36 @@ function PlaylistHead({
       ? songCount(0, strings)
       : `${playlistSongsLine(playlist.trackCount, playlist.unavailableCount, language)} · ${listDuration(playlist.durationMs, strings.library) ?? strings.library.minutes(1)}`;
   const menu = (
-    // Its glyph sits on the right margin, like Back on the left.
-    <View style={{ marginRight: -12 }}>
-      <IconButton
-        icon={IconDots}
-        label={strings.playlists.playlistActions}
-        opensMenu
-        onPress={() =>
-          openPlaylistActions(playlist, {
-            extraEntries: [
-              {
-                action: "playlistStatus",
-                label: strings.playlists.statusDetails,
-                onPress: () =>
-                  void presentOverlay<void>({
-                    label: strings.playlists.statusDetails,
-                    dismissed: undefined,
-                    render: (finish) => (
-                      <PlaylistStatusDetails
-                        playlistId={playlist.id}
-                        items={items}
-                        release={release}
-                        download={download}
-                        copyNotice={copyNotice}
-                        finish={() => finish(undefined)}
-                      />
-                    ),
-                  }),
-              },
-            ],
-          })
-        }
-      />
-    </View>
+    <IconButton
+      icon={IconDots}
+      label={strings.playlists.playlistActions}
+      opensMenu
+      onPress={() =>
+        openPlaylistActions(playlist, {
+          extraEntries: [
+            {
+              action: "playlistStatus",
+              label: strings.playlists.statusDetails,
+              onPress: () =>
+                void presentOverlay<void>({
+                  label: strings.playlists.statusDetails,
+                  dismissed: undefined,
+                  render: (finish) => (
+                    <PlaylistStatusDetails
+                      playlistId={playlist.id}
+                      items={items}
+                      release={release}
+                      download={download}
+                      copyNotice={copyNotice}
+                      finish={() => finish(undefined)}
+                    />
+                  ),
+                }),
+            },
+          ],
+        })
+      }
+    />
   );
   return (
     <View style={{ gap: CELL * 2, paddingBottom: CELL }}>
@@ -193,9 +190,18 @@ function PlaylistHead({
             onPress={() => openCollaboration(playlist.id)}
           />
         )}
-        <Text variant="catalog" tone="secondary" tabular>
-          {furniture}
-        </Text>
+        <LineWithActions
+          actions={
+            <>
+              {count > 0 && <PlaylistSongSortButton id={sortId} />}
+              {menu}
+            </>
+          }
+        >
+          <Text variant="catalog" tone="secondary" tabular>
+            {furniture}
+          </Text>
+        </LineWithActions>
         {statusKind === "releaseDates" && release && (
           <Text variant="footnote" tone="secondary">
             {release.offline
@@ -215,20 +221,7 @@ function PlaylistHead({
           </Text>
         )}
       </View>
-      {count > 0 ? (
-        <PlayShuffle
-          onPlay={() => play(false)}
-          onShuffle={() => play(true)}
-          menu={
-            <View className="flex-row">
-              <PlaylistSongSortButton id={sortId} />
-              {menu}
-            </View>
-          }
-        />
-      ) : (
-        <View className="flex-row justify-end">{menu}</View>
-      )}
+      {count > 0 && <PlayShuffle onPlay={() => play(false)} onShuffle={() => play(true)} />}
     </View>
   );
 }

@@ -40,18 +40,6 @@ export type YtAlbumDownloadAction = "downloadAlbum" | "retryFailed" | "cancelAlb
 export const YT_ALBUM_DOWNLOAD_ACTION_LABELS: { readonly [A in YtAlbumDownloadAction]: string } =
   catalogueOf("en").downloads.albumActions;
 
-/**
- * Every label an album's or a playlist's page button can say in [language]
- * (the short entries and Downloaded), so a page can measure them ahead.
- */
-export const ytDownloadButtonLabels = (language: AppLanguage = "en"): readonly string[] => {
-  const { buttons, downloaded } = catalogueOf(language).downloads;
-  return [...Object.values(buttons), downloaded];
-};
-
-/** The English labels (`ytDownloadButtonLabels`). */
-export const YT_DOWNLOAD_BUTTON_LABELS: readonly string[] = ytDownloadButtonLabels();
-
 /** A song Download or Retry Failed adds to the queue, and the job it shares (null for a job of its own). */
 export interface YtSongsDownloadRequest<S extends YtSong = YtSong> {
   readonly song: S;

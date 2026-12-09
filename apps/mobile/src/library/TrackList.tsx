@@ -5,7 +5,12 @@ import { View } from "react-native";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL } from "@/catalog/grid";
-import { PlayShuffle, type LastListAction } from "@/catalog/PlayShuffle";
+import {
+  HeadActionButton,
+  LineWithActions,
+  PlayShuffle,
+  type HeadAction,
+} from "@/catalog/PlayShuffle";
 import { usePlayPage } from "@/playback/hooks";
 
 /** A list's song count on its opening line ("12 songs"), in [strings]' language. */
@@ -13,8 +18,9 @@ export const songCount = (count: number, strings: Catalogue): string =>
   strings.library.songCount(count);
 
 /**
- * A list's opening: a catalog line (the count, a path…) over Play and
- * Shuffle, with the list's sort control (if any) on the right.
+ * A list's opening: a catalog line (the count, a path…) with the list's
+ * other action (Follow, Download) and sort control (if any) at its end, over
+ * Play and Shuffle.
  */
 export function ListIntro({
   line,
@@ -38,7 +44,7 @@ export function ListIntro({
   mixed?: readonly MixedSong<YtSong, SongRow>[] | undefined;
   context: QueueContext;
   sortControl?: ReactNode;
-  last?: LastListAction | null;
+  last?: HeadAction | null;
 }) {
   const library = useMemo(
     () => songs?.map((track) => ({ source: "library" as const, track })),
@@ -57,8 +63,8 @@ export function ListIntro({
 }
 
 /**
- * What `ListIntro` draws: [line] over Play and Shuffle, [sortControl] (if
- * any) on the right.
+ * What `ListIntro` draws: [line] with [last] and [sortControl] (if any) at
+ * its end, over Play and Shuffle.
  */
 export function ListIntroLayout({
   line,
@@ -72,21 +78,26 @@ export function ListIntroLayout({
   onPlay: () => void;
   onShuffle: () => void;
   sortControl?: ReactNode;
-  last?: LastListAction | null;
+  last?: HeadAction | null;
   /** A status under the count line (Favorites' download progress). */
   status?: ReactNode;
 }) {
   return (
     <View style={{ gap: CELL, paddingBottom: CELL }}>
-      <CatalogLine>{line}</CatalogLine>
+      <LineWithActions
+        actions={
+          (last != null || sortControl !== undefined) && (
+            <>
+              {last != null && <HeadActionButton action={last} />}
+              {sortControl}
+            </>
+          )
+        }
+      >
+        <CatalogLine>{line}</CatalogLine>
+      </LineWithActions>
       {status}
-      <View className="flex-row items-center justify-between">
-        <PlayShuffle onPlay={onPlay} onShuffle={onShuffle} last={last} />
-        {sortControl !== undefined && (
-          // Its glyph sits on the right margin, like Back on the left.
-          <View className="-mr-3">{sortControl}</View>
-        )}
-      </View>
+      <PlayShuffle onPlay={onPlay} onShuffle={onShuffle} />
     </View>
   );
 }

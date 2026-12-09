@@ -76,8 +76,8 @@ function MenuCardButton({
       onPress={onPress}
       accessibilityHint={accessibilityHint}
       style={{
-        width: undefined,
-        height: undefined,
+        width: "auto",
+        height: "auto",
         minHeight: grid.row + CELL * 2,
         borderRadius: RADIUS.choice,
         paddingVertical: CELL * 1.5,

@@ -13,7 +13,7 @@ import { MenuChoices } from "@/overlay/MenuChoices";
 import { CardHeading } from "@/overlay/CardHeading";
 import IconUserCheck from "@tabler/icons-react-native/IconUserCheck";
 import IconUserPlus from "@tabler/icons-react-native/IconUserPlus";
-import type { LastListAction } from "@/catalog/PlayShuffle";
+import type { HeadAction } from "@/catalog/PlayShuffle";
 import { followLevelEntries } from "@wave/core";
 import { TextButton } from "@/components/TextButton";
 import { ChoiceRow } from "@/settings/ChoiceRow";
@@ -102,13 +102,12 @@ export const followMenuPress = (artist: FollowTarget, close: () => void): void =
   void followUp(async () => openFollowCard(artist));
 };
 
-export const useFollowAction = (artist: FollowTarget): LastListAction => {
+export const useFollowAction = (artist: FollowTarget): HeadAction => {
   const { strings } = useLocalisation();
   const follow = useFollow(artist.name);
   return {
     icon: follow === null ? IconUserPlus : IconUserCheck,
     label: follow === null ? strings.library.follow : strings.library.following,
-    labels: [strings.library.follow, strings.library.following],
     accessibilityLabel: strings.library.followState(
       artist.name,
       follow === null

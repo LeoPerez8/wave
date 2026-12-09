@@ -1,5 +1,5 @@
 import IconPlayerPlay from "@tabler/icons-react-native/IconPlayerPlay";
-import { ICON, lastListActionForm, type ListActionsRoom } from "@wave/core";
+import { ICON, shuffleLabelForm, type PlayShuffleRoom } from "@wave/core";
 import { useState, type ComponentType, type ReactNode } from "react";
 import { View, type LayoutChangeEvent } from "react-native";
 
@@ -15,8 +15,11 @@ import { useLocalisation } from "@/localisation/localisation";
 
 type IconProps = { size?: number; color?: string; strokeWidth?: number };
 
-/** The space between two of a list's actions. */
+/** The space between Play and Shuffle. */
 const GAP = CELL * 4;
+
+/** How far a 48dp icon target reaches past a line of text above and below, so the line keeps its height. */
+const TARGET_OVERHANG = -CELL * 1.5;
 
 /** A list action's face: its teal line icon and its label. */
 function ActionFace({ icon: Icon, label }: { icon: ComponentType<IconProps>; label: string }) {
@@ -24,7 +27,7 @@ function ActionFace({ icon: Icon, label }: { icon: ComponentType<IconProps>; lab
   return (
     <>
       <Icon size={ICON.button.size} color={accent} strokeWidth={ICON.button.stroke} />
-      <Text variant="body" weight={500} tone="accent" numberOfLines={1} style={{ flexShrink: 1 }}>
+      <Text variant="body" weight={500} tone="accent" numberOfLines={1}>
         {label}
       </Text>
     </>
@@ -58,9 +61,10 @@ export function ListAction({
       onLongPress={onLongPress}
       haptic="impact"
       depth={0.04}
+      // "auto", not undefined: react-native-web keeps the 48dp square under an undefined width.
       style={{
-        width: undefined,
-        height: undefined,
+        width: "auto",
+        height: "auto",
         minHeight: 48,
         gap: CELL,
         flexShrink: 1,
@@ -75,146 +79,107 @@ export function ListAction({
   );
 }
 
-/** The last of a list's actions (a playlist's or an album's download), after Shuffle. */
-export interface LastListAction {
+/**
+ * One of a list's other actions (Follow, a download, its states), drawn as
+ * an icon at the end of the head's line, above Play and Shuffle.
+ */
+export interface HeadAction {
   readonly icon: ComponentType<IconProps>;
-  /** What it says now ("Download", "Cancel", "Retry Failed"). */
+  /** Its short label ("Follow", "Download"), shown where it's drawn labelled. */
   readonly label: string;
-  /** Every label it can say, measured ahead so a change of state settles at once. */
-  readonly labels: readonly string[];
-  /** The full name ("Download Playlist", "Retry Failed"…), heard in either form. */
+  /** The full name ("Download Album", "Follow Adele"), heard on the icon. */
   readonly accessibilityLabel: string;
   readonly onPress: () => void;
+}
+
+/** A head action as its 48dp teal icon. */
+export function HeadActionButton({ action }: { action: HeadAction }) {
+  return (
+    <IconButton
+      icon={action.icon}
+      label={action.accessibilityLabel}
+      onPress={action.onPress}
+      haptic="impact"
+      style={{ width: 48, height: 48 }}
+    />
+  );
+}
+
+/**
+ * A head's count or furniture line with the list's other actions at its end
+ * as 48dp icons (the last glyph on the right margin, as Back sits on the
+ * left). The targets reach past the line rather than make it taller.
+ */
+export function LineWithActions({
+  children,
+  actions,
+}: {
+  children: ReactNode;
+  /** Head actions, the sort button, a playlist's ⋯: left out or null when there are none. */
+  actions?: ReactNode;
+}) {
+  if (actions == null || actions === false) return <>{children}</>;
+  return (
+    <View className="flex-row items-center" style={{ columnGap: CELL }}>
+      <View className="flex-1">{children}</View>
+      <View className="flex-row items-center -mr-3" style={{ marginVertical: TARGET_OVERHANG }}>
+        {actions}
+      </View>
+    </View>
+  );
 }
 
 type Props = {
   onPlay: () => void;
   onShuffle: () => void;
-  /** An action after Shuffle (a YT Music album's or a playlist's Download). */
-  last?: LastListAction | null;
-  /** What ends the line (a playlist's actions button); a last action's icon alone sits before it. */
-  menu?: ReactNode;
 };
+
+type Measured = Omit<PlayShuffleRoom, "gap">;
+
+const NOTHING_MEASURED: Measured = { line: undefined, play: undefined, shuffle: undefined };
 
 /**
- * Play and Shuffle for a list: two teal line-icon actions, no containers, on
- * one line. An action after them keeps its label when it fits beside them
- * and shows its icon alone at the end of the line when it doesn't (Core's
- * `lastListActionForm`).
+ * Play and Shuffle for a list: two teal line-icon actions, no containers,
+ * alone on their line with their labels. Shuffle says the chosen shuffle's
+ * name when it fits beside Play and plain Shuffle when it doesn't (Core's
+ * `shuffleLabelForm`); either way the full name is what's heard.
  */
-export function PlayShuffle({ onPlay, onShuffle, last, menu }: Props) {
+export function PlayShuffle({ onPlay, onShuffle }: Props) {
   const { strings } = useLocalisation();
   const shuffle = useShuffleControl();
-  return (
-    <View className="flex-row items-center" style={{ flexGrow: 1, flexShrink: 1 }}>
-      {last == null ? (
-        <View className="flex-1 flex-row items-center" style={{ columnGap: GAP }}>
-          <ListAction icon={IconPlayerPlay} label={strings.library.play} onPress={onPlay} />
-          <ListAction {...shuffle} onPress={onShuffle} />
-        </View>
-      ) : (
-        <LineWithLast
-          onPlay={onPlay}
-          onShuffle={onShuffle}
-          last={last}
-          shuffle={shuffle}
-          endsLine={menu === undefined}
-        />
-      )}
-      {menu}
-    </View>
-  );
-}
-
-type Measured = Omit<ListActionsRoom, "gap">;
-
-const NOTHING_MEASURED: Measured = {
-  line: undefined,
-  before: [undefined, undefined],
-  last: {},
-};
-
-function LineWithLast({
-  onPlay,
-  onShuffle,
-  last,
-  shuffle,
-  endsLine,
-}: {
-  onPlay: () => void;
-  onShuffle: () => void;
-  last: LastListAction;
-  shuffle: ReturnType<typeof useShuffleControl>;
-  /** Nothing after it on the line: its icon alone sits on the right margin. */
-  endsLine: boolean;
-}) {
-  const { strings } = useLocalisation();
+  const plain = strings.playbackText.shuffle;
   const [measured, setMeasured] = useState<Measured>(NOTHING_MEASURED);
   // Each width is kept only when it changed, so layout settles.
-  const update = (change: (current: Measured) => Measured | null) =>
-    setMeasured((current) => change(current) ?? current);
-  const measureLine = (event: LayoutChangeEvent) => {
+  const measure = (key: keyof Measured) => (event: LayoutChangeEvent) => {
     const width = widthOf(event);
-    update((current) => (current.line === width ? null : { ...current, line: width }));
+    setMeasured((current) => (current[key] === width ? current : { ...current, [key]: width }));
   };
-  const measureBefore = (index: number) => (event: LayoutChangeEvent) => {
-    const width = widthOf(event);
-    update((current) =>
-      current.before[index] === width
-        ? null
-        : { ...current, before: current.before.map((old, at) => (at === index ? width : old)) },
-    );
-  };
-  const measureLast = (label: string) => (event: LayoutChangeEvent) => {
-    const width = widthOf(event);
-    update((current) =>
-      current.last[label] === width
-        ? null
-        : { ...current, last: { ...current.last, [label]: width } },
-    );
-  };
-  const form = lastListActionForm({ ...measured, gap: GAP }, last.label);
-  const labels = last.labels.includes(last.label) ? last.labels : [...last.labels, last.label];
+  const form = shuffle.label === plain ? "named" : shuffleLabelForm({ ...measured, gap: GAP });
 
   return (
     <View
-      className="flex-1 flex-row items-center"
-      style={{ columnGap: GAP }}
-      onLayout={measureLine}
+      className="flex-row items-center"
+      style={{ columnGap: GAP, minHeight: 48 }}
+      onLayout={measure("line")}
     >
       <ListAction icon={IconPlayerPlay} label={strings.library.play} onPress={onPlay} />
-      <ListAction {...shuffle} onPress={onShuffle} />
-      {form === "labelled" && (
+      {form !== null && (
         <ListAction
-          icon={last.icon}
-          label={last.label}
-          accessibilityLabel={last.accessibilityLabel}
-          onPress={last.onPress}
+          {...shuffle}
+          label={form === "named" ? shuffle.label : plain}
+          accessibilityLabel={shuffle.label}
+          onPress={onShuffle}
         />
       )}
-      {form === "icon" && (
-        <IconButton
-          icon={last.icon}
-          label={last.accessibilityLabel}
-          onPress={last.onPress}
-          haptic="impact"
-          // Ending the line, its glyph sits on the right margin, as a playlist's ⋯ does.
-          className={`items-center justify-center ml-auto${endsLine ? " -mr-3" : ""}`}
-          style={{ width: 48, height: 48 }}
-        />
-      )}
-      {/* Every action measured with its label, unseen, whatever the line shows. */}
+      {/* Play and the named Shuffle measured with their labels, unseen, whatever the line shows. */}
       <View
         pointerEvents="none"
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
         className="absolute top-0 left-0 items-start opacity-0"
       >
-        <Face icon={IconPlayerPlay} label={strings.library.play} onLayout={measureBefore(0)} />
-        <Face icon={shuffle.icon} label={shuffle.label} onLayout={measureBefore(1)} />
-        {labels.map((label) => (
-          <Face key={label} icon={last.icon} label={label} onLayout={measureLast(label)} />
-        ))}
+        <Face icon={IconPlayerPlay} label={strings.library.play} onLayout={measure("play")} />
+        <Face icon={shuffle.icon} label={shuffle.label} onLayout={measure("shuffle")} />
       </View>
     </View>
   );

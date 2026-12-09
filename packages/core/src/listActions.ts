@@ -1,39 +1,36 @@
 /**
- * The actions under a list's head (Play, Shuffle, then a playlist's or an
- * album's download action) stay on one line. The last one keeps its label
- * when it fits beside the others, and shows its icon alone when it doesn't.
+ * The actions under a list's head: Play and Shuffle alone on one line, with
+ * their labels (the list's other actions sit as icons on the line above).
+ * Shuffle says the chosen shuffle's name ("Even Shuffle") when it fits
+ * beside Play, and plain "Shuffle" when it doesn't, so neither label is cut.
  */
 
-/** How the last action shows: its icon and label, or its icon alone. */
-export type ListActionForm = "labelled" | "icon";
+/** How Shuffle's label reads: the chosen shuffle's name, or plain Shuffle. */
+export type ShuffleLabelForm = "named" | "plain";
 
 /** What the line measured, in dp. */
-export interface ListActionsRoom {
-  /** The width the line gives its actions (a playlist's menu button already taken out). */
+export interface PlayShuffleRoom {
+  /** The width the line gives its actions. */
   readonly line: number | undefined;
-  /** The space between two actions. */
+  /** The space between Play and Shuffle. */
   readonly gap: number;
-  /** The actions before the last (Play, Shuffle) with their labels, in order. */
-  readonly before: readonly (number | undefined)[];
-  /** The last action with its label, by label: every label it can say, measured ahead. */
-  readonly last: { readonly [label: string]: number | undefined };
+  /** Play with its label. */
+  readonly play: number | undefined;
+  /** Shuffle with the chosen shuffle's name. */
+  readonly shuffle: number | undefined;
 }
 
 /** Layout rounds each width to the pixel; a fit this close is a fit. */
 const ROUNDING = 0.5;
 
 /**
- * The form of the last action while it says [label]: labelled when Play,
- * Shuffle and it fit on the line with their labels, else its icon alone.
- * Null while the line or one of the widths isn't measured yet: the action
- * waits rather than show a form it might have to leave a frame later. Every
- * label being measured ahead, a change of state (Download, Cancel, Retry
- * Failed) settles its form on its first frame.
+ * Shuffle's label form: named when Play and the named Shuffle fit on the
+ * line, else plain. Null while the line or an action isn't measured yet: the
+ * line waits rather than show a form it might have to leave a frame later.
  */
-export const lastListActionForm = (room: ListActionsRoom, label: string): ListActionForm | null => {
-  const widths = [...room.before, room.last[label]];
-  if (room.line === undefined || widths.some((width) => width === undefined)) return null;
-  const total =
-    widths.reduce((sum: number, width) => sum + (width ?? 0), 0) + room.gap * (widths.length - 1);
-  return total <= room.line + ROUNDING ? "labelled" : "icon";
+export const shuffleLabelForm = (room: PlayShuffleRoom): ShuffleLabelForm | null => {
+  if (room.line === undefined || room.play === undefined || room.shuffle === undefined) {
+    return null;
+  }
+  return room.play + room.gap + room.shuffle <= room.line + ROUNDING ? "named" : "plain";
 };
