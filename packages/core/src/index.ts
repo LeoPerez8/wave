@@ -626,8 +626,9 @@ export {
   cardListOverflows,
   entryDivider,
   placeOverlayCard,
+  sheetSwipeCloses,
 } from "./overlay.ts";
-export type { OverlayCardFrame, OverlayCardInput, OverlayInsets } from "./overlay.ts";
+export type { OverlayCardFrame, OverlayCardInput, OverlayInsets, SheetSwipe } from "./overlay.ts";
 export type { OverlayAnchor, OverlayRect } from "./overlay.ts";
 export type { OverlayAlign, OverlayFlow } from "./overlay.ts";
 export { moveSlide, slideEntry, slideTicks, startSlide } from "./slideToChoose.ts";

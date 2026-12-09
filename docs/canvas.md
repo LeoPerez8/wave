@@ -161,7 +161,7 @@ back silently.
   The Xiaomi is the weak reference phone (`docs/agents/weak-phone.md`).
 - **Examples:**
   - `http://localhost:8099/?lang=en&theme=light` is Home.
-  - `http://localhost:8099/library/songs?state=song-card-open` is a song's card open over its row.
+  - `http://localhost:8099/library/songs?state=song-card-open` is a song's menu sheet open, its row highlighted.
   - `http://localhost:8099/?db=empty` is a first run.
 
 ### Scenarios
@@ -188,9 +188,9 @@ The registry today:
 
 | Scenario                     | Route                | Target               | What it shows                                                                  |
 | ---------------------------- | -------------------- | -------------------- | ------------------------------------------------------------------------------ |
-| `song-card-open`             | `/library/songs`     | `plain-song`         | A plain song's card over its row                                               |
-| `song-card-open-long-title`  | `/library/songs`     | `longest-title-song` | The longest-titled song's card over its truncated row                          |
-| `album-card-open`            | `/library/albums`    | `album`              | An album's card over its tile                                                  |
+| `song-card-open`             | `/library/songs`     | `plain-song`         | A plain song's menu sheet, its row highlighted                                 |
+| `song-card-open-long-title`  | `/library/songs`     | `longest-title-song` | The longest-titled song's menu sheet, the title cut in its heading             |
+| `album-card-open`            | `/library/albums`    | `album`              | An album's menu sheet, its tile highlighted                                    |
 | `sort-card-open`             | `/library/songs`     | none                 | Songs' Sort card under its button, the current sort checked                    |
 | `import-playlists-card-open` | `/library/playlists` | none                 | Import Playlists' source card under its button                                 |
 | `new-playlist-prompt-open`   | `/library/playlists` | none                 | New Playlist's name prompt, the Library's playlist names taken                 |

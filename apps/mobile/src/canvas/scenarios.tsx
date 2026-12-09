@@ -68,21 +68,21 @@ export const CANVAS_SCENARIOS: readonly CanvasScenario[] = [
   ...COLLABORATION_SCENARIOS,
   {
     name: "song-card-open",
-    shows: "A plain song's menu over its measured row in Songs.",
+    shows: "A plain song's menu sheet, its measured row highlighted in Songs.",
     route: "/library/songs",
     target: "plain-song",
     open: (song) => openSong(song),
   },
   {
     name: "song-card-open-long-title",
-    shows: "The longest song title, truncated in its row, with its menu open.",
+    shows: "The longest song title, truncated in its row and its menu sheet's heading.",
     route: "/library/songs",
     target: "longest-title-song",
     open: (song) => openSong(song),
   },
   {
     name: "album-card-open",
-    shows: "The album with the most songs, with its menu over its measured tile.",
+    shows: "The album with the most songs, with its menu sheet open over Albums.",
     route: "/library/albums",
     target: "album",
     open: async (album) => {

@@ -46,6 +46,7 @@ export const openDiscoverMixActions = (
       openOverlay({
         label: discoverMixCaption(mix, currentLocalisation().strings).title,
         anchor,
+        sheet: true,
         render: (close) => <DiscoverMixActionsMenu mix={mix} close={close} onSelect={onSelect} />,
       });
     } catch (error) {

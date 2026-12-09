@@ -33,7 +33,7 @@ export interface YtAlbumTarget extends YtListHead {
 }
 
 /**
- * Opens a YT Music album's long-press menu next to its tile: Play, Play Next
+ * Opens a YT Music album's long-press menu as a sheet: Play, Play Next
  * and Add to Queue cards for its songs, then Shuffle, then Download Album, or
  * Cancel Album Download while its songs are on their way, or Retry Failed
  * after (Core's `ytAlbumDownload`), and Select where its shelf can select.
@@ -57,6 +57,7 @@ export const openYtAlbumActions = (
         openOverlay({
           label: album.title,
           anchor,
+          sheet: true,
           render: (close) => (
             <MenuChoices
               cards={[]}
@@ -84,6 +85,7 @@ export const openYtAlbumActions = (
     openOverlay({
       label: album.title,
       anchor,
+      sheet: true,
       render: (close) => (
         <YtAlbumActionsMenu
           album={album}
@@ -97,7 +99,7 @@ export const openYtAlbumActions = (
   });
 };
 
-/** The menu card: the album (unless its tile is highlighted), then its cards and entries. */
+/** The menu's sheet: the album, then its cards and entries. */
 function YtAlbumActionsMenu({
   album,
   songs,

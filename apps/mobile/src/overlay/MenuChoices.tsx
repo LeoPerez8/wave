@@ -11,7 +11,6 @@ import { ACTION_ICONS, type MenuAction } from "@/playback/actionIcons";
 import { CardEntries } from "./CardEntries";
 import { useOverlayFlow } from "./flow";
 import { MenuRow, type MenuRowProps } from "./MenuRow";
-import { useLightSlideToChoose } from "./useSlideToChoose";
 
 /** One row of a menu's list. */
 export interface MenuChoice {
@@ -33,7 +32,7 @@ export interface MenuChoice {
 /** How faded a waiting row is drawn. */
 const WAITING_OPACITY = 0.4;
 
-/** One of a menu's play cards, in their row nearest the finger (Core's `menuLayout`). */
+/** One of a menu's play cards, in their row before the list (Core's `menuLayout`). */
 export interface PlayCardChoice {
   readonly action: PlayCard;
   readonly onPress: () => void;
@@ -85,13 +84,11 @@ function PlayCardButton({
  * What a long-press menu offers under its heading: its play [cards] in one
  * row of equal-width cards, then its [entries] as list rows (Shuffle drawn as
  * the shuffle kind chosen names it, Sleep Timer with the time a running timer
- * has left), all run from the edge nearest the finger
- * that opened the card: the cards on top and the entries down from them, or,
- * when the card opened above the finger, the cards at its bottom edge and the
- * entries up from them. The finger that long-pressed the row can slide onto a
- * card or an entry and lift to run it; the list's one highlight washes the
- * one under it meanwhile, so the slide renders no row. [accessibilityHint] follows every choice's label for screen
- * readers (Settings' sample menu says its items only close it).
+ * has left). A menu's sheet runs them top to bottom; a floating card opened
+ * above its button runs them up from its bottom edge, nearest the finger.
+ * A long press opens the menu and lifting the finger leaves it open to tap.
+ * [accessibilityHint] follows every choice's label for screen readers
+ * (Settings' sample menu says its items only close it).
  */
 export function MenuChoices({
   cards,
@@ -102,30 +99,17 @@ export function MenuChoices({
   entries: readonly MenuChoice[];
   accessibilityHint?: string | undefined;
 }) {
-  // Cards first, then the entries, by one index.
-  const { highlight, trackEntry, trackList } = useLightSlideToChoose(
-    (index) =>
-      index < cards.length
-        ? cards[index]?.onPress()
-        : entries[index - cards.length]?.waiting === true
-          ? undefined
-          : entries[index - cards.length]?.onPress(),
-    (index) => (index < cards.length ? RADIUS.choice : CELL),
-  );
   const flow = useOverlayFlow();
 
   return (
     <View
-      ref={trackList}
-      collapsable={false}
       // Reversed on screen only: the views (and so screen readers) keep cards, then entries.
       style={{ flexShrink: 1, flexDirection: flow === "up" ? "column-reverse" : "column" }}
     >
-      {highlight}
       {cards.length > 0 && (
         <View className="flex-row" style={{ gap: CELL, paddingVertical: CELL }}>
-          {cards.map((card, index) => (
-            <View key={card.action} ref={trackEntry(index)} collapsable={false} style={{ flex: 1 }}>
+          {cards.map((card) => (
+            <View key={card.action} style={{ flex: 1 }}>
               <PlayCardButton
                 action={card.action}
                 onPress={card.onPress}
@@ -135,14 +119,11 @@ export function MenuChoices({
           ))}
         </View>
       )}
-      {/* The first entry sits nearest the finger, whichever side of the row the card opened on. */}
       <CardEntries>
         {entries.map((entry, index) => (
           <View
             // A waiting row may stand for the entry the row above settled to.
             key={entry.waiting === true ? `${entry.action}:waiting` : entry.action}
-            ref={trackEntry(cards.length + index)}
-            collapsable={false}
             style={entry.waiting === true ? { opacity: WAITING_OPACITY } : undefined}
             pointerEvents={entry.waiting === true ? "none" : "auto"}
           >

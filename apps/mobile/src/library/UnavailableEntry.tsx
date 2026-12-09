@@ -27,7 +27,6 @@ import { MenuChoices, type MenuChoice } from "@/overlay/MenuChoices";
 import { MenuRow } from "@/overlay/MenuRow";
 import { openOverlay } from "@/overlay/overlay";
 import { showToast } from "@/overlay/toast";
-import { useLightSlideToChoose } from "@/overlay/useSlideToChoose";
 import { openSearch } from "@/search/queryRequest";
 import { useTabBar } from "@/settings/tabBar";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
@@ -42,7 +41,7 @@ export const explainUnavailable = (song: UnavailableSong): void => {
 };
 
 /**
- * Opens an unavailable entry's long-press menu next to its row: Remove from
+ * Opens an unavailable entry's long-press menu as a sheet: Remove from
  * Playlist, and Search while Search is on the tab bar, which opens it with
  * the song's title and main artist (Core's `unavailableEntryActions`,
  * `unavailableSearchQuery`).
@@ -55,6 +54,7 @@ export const openUnavailableEntryActions = (
   openOverlay({
     label: song.title,
     anchor: pressedRect(),
+    sheet: true,
     render: (close) => (
       <UnavailableEntryMenu
         song={song}
@@ -108,7 +108,6 @@ function UnavailableEntryMenu({
     close();
     run(action, song, playlistItem);
   };
-  const { highlight, trackEntry, trackList } = useLightSlideToChoose(choose);
   const flow = useOverlayFlow();
   return (
     <>
@@ -125,16 +124,15 @@ function UnavailableEntryMenu({
           subtitle={joinArtists(song.artists) || unavailableEntryView(song, language).line}
         />
       </CardHeading>
-      <CardEntries listRef={trackList} highlight={highlight}>
+      <CardEntries>
         {entries.map((action, index) => (
-          <View key={action} ref={trackEntry(index)} collapsable={false}>
-            <MenuRow
-              action={action}
-              label={unavailableEntryActionLabel(action, language)}
-              onPress={() => choose(index)}
-              divider={entryDivider(index, entries.length, flow)}
-            />
-          </View>
+          <MenuRow
+            key={action}
+            action={action}
+            label={unavailableEntryActionLabel(action, language)}
+            onPress={() => choose(index)}
+            divider={entryDivider(index, entries.length, flow)}
+          />
         ))}
       </CardEntries>
       {extraEntries.length > 0 && (

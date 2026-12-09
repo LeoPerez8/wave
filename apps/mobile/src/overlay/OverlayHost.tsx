@@ -3,6 +3,8 @@ import {
   cardContentHeight,
   cardKeepsKeyboard,
   cardShowsHeading,
+  fullRadius,
+  sheetSwipeCloses,
   veilRing,
   visibleHighlight,
   withOpacity,
@@ -30,6 +32,7 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
+import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -64,6 +67,7 @@ import {
 } from "./overlay";
 import { CardHeadingContext } from "./CardHeading";
 import { OverlayFlowContext } from "./flow";
+import { SheetDragContext } from "./sheetDrag";
 import { useKeyboardHeight } from "./keyboard";
 import { useOverlayCardFrame } from "./useOverlayCardFrame";
 import { ToastHost } from "./ToastHost";
@@ -84,6 +88,21 @@ const MIN_ANCHORED_HEIGHT = CELL * 20;
 
 /** The veil behind a card: the theme's scrim colour at a quarter strength. */
 const SCRIM_OPACITY = 0.25;
+
+/**
+ * The veil behind a menu's sheet, stronger than a dialog's: the sheet is modal, and the app
+ * behind it waits. The DJ's Adjust sheet dims its grid as much.
+ */
+const SHEET_SCRIM_OPACITY = 0.55;
+
+/** A sheet's top edge, above its heading: room for the grabber and for a finger to drag it. */
+const SHEET_GRAB = CELL * 3;
+
+/** The grabber's bar, in dp. */
+const GRABBER = { width: CELL * 4.5, height: CELL / 2 } as const;
+
+/** Travel before a drag on a sheet's grabber or heading takes over, in dp. */
+const DRAG_SLOP = CELL;
 
 /**
  * What a card was opened from stays clear of the veil, washed with the accent
@@ -259,17 +278,20 @@ function OverlayCard({
   const highlightRadius = entry.origin?.radius ?? ORIGIN_RADIUS;
   // The veil's hole is the inside of one view's border (Core's `veilRing`).
   const ring = veilRing(veil ?? window, highlight, highlightRadius);
-  const veilColour = withOpacity(scrim, SCRIM_OPACITY);
+  // A menu about one thing opens as a sheet docked to the bottom edge, its heading always shown.
+  const sheet = entry.request.sheet === true;
+  const veilColour = withOpacity(scrim, sheet ? SHEET_SCRIM_OPACITY : SCRIM_OPACITY);
   // Settled as the card opens, from the veil's frame like the highlight: its heading never
-  // comes or goes under a sliding finger. Null until the veil is measured.
+  // comes or goes once it shows. Null until the veil is measured.
   const [settledHeading, setSettledHeading] = useState<boolean | null>(null);
-  const showsHeading = settledHeading ?? highlight === undefined;
+  const showsHeading = sheet || (settledHeading ?? highlight === undefined);
   // The window and origin as the card opens, which settle the heading.
   const [opening] = useState(() => ({ window, origin }));
 
   const frame = useOverlayCardFrame(
     {
-      window,
+      // A sheet's foot sits on the veil's: the window's, or lower when drawing edge to edge.
+      window: sheet ? { width: (veil ?? window).width, height: (veil ?? window).height } : window,
       insets,
       margin: grid.margin,
       maxWidth: MAX_WIDTH,
@@ -278,6 +300,7 @@ function OverlayCard({
       ...(anchor === undefined
         ? {}
         : { anchor: { rect: anchor, gap: CELL, minHeight: MIN_ANCHORED_HEIGHT } }),
+      sheet,
       align: entry.request.align,
       searching,
       keyboard: keyboardHeight,
@@ -312,12 +335,13 @@ function OverlayCard({
         ? { width: size.offsetWidth, height: size.offsetHeight }
         : null;
     if (measuredVeil !== null) placeVeil(measuredVeil);
-    const settled = cardShowsHeading({ window: measuredVeil ?? opening.window, ...opening.origin });
+    const settled =
+      sheet || cardShowsHeading({ window: measuredVeil ?? opening.window, ...opening.origin });
     setSettledHeading(settled);
     if (settled !== drawnHeading || !contentIn) return;
     const height = card.current?.offsetHeight ?? 0;
     if (height > 0) setCardHeight(height);
-  }, [opening, drawnHeading, contentIn, placeVeil]);
+  }, [opening, drawnHeading, contentIn, placeVeil, sheet]);
   useLayoutEffect(() => {
     if (settledHeading === null || settledHeading === drawnHeading || !contentIn) return;
     const height = card.current?.offsetHeight ?? 0;
@@ -423,12 +447,50 @@ function OverlayCard({
   );
   const content = keepsContent ? kept : entry.request.render(() => closeOverlay(entry.id));
 
+  // How far a drag on a sheet's grabber or heading has pulled it down, in dp: zero or more.
+  const dragged = useSharedValue(0);
+  // The sheet's height on screen, which its entrance rises by and a drag is measured against.
+  const sheetHeight = Math.max(1, Math.min(cardHeight ?? 0, frame.maxHeight));
+  const endDrag = (translationY: number, velocityY: number, canceled: boolean): void => {
+    if (canceled || !sheetSwipeCloses({ translationY, velocityY, height: sheetHeight })) {
+      dragged.set(withTiming(0, { duration: MOTION_MS.tap, easing: EASE }));
+      return;
+    }
+    // It carries on down from where the finger left it as it leaves.
+    dismissOverlay(entry);
+  };
+  const drag = usePanGesture({
+    enabled: sheet,
+    // Down only, and sideways is no drag.
+    activeOffsetY: [-1_000_000, DRAG_SLOP],
+    failOffsetX: [-DRAG_SLOP, DRAG_SLOP],
+    onUpdate: (event) => {
+      "worklet";
+      dragged.set(Math.max(0, event.translationY));
+    },
+    onDeactivate: (event) => {
+      "worklet";
+      scheduleOnRN(endDrag, event.translationY, event.velocityY, event.canceled);
+    },
+  });
+
   const veilStyle = useAnimatedStyle(() => ({
     opacity: Math.max(progress.get(), veilShown.get()),
   }));
-  // The card fades in at its final size, with no zoom under its glass (#1647). Reduce motion
-  // shows it at once: Reanimated's timing follows the system setting.
-  const cardStyle = useAnimatedStyle(() => ({ opacity: progress.get() }));
+  // A floating card fades in at its final size, with no zoom under its glass (#1647). A sheet
+  // slides up from the bottom edge as it enters and down as it leaves, a drag adding to it.
+  // Reduce motion shows either at once: Reanimated's timing follows the system setting.
+  const cardStyle = useAnimatedStyle(() =>
+    sheet
+      ? {
+          opacity: progress.get() > 0 ? 1 : 0,
+          transform: [{ translateY: dragged.get() + (1 - progress.get()) * sheetHeight }],
+        }
+      : { opacity: progress.get() },
+  );
+  // A sheet's inner padding: room for its grabber on top, the gesture bar's inset at its foot.
+  const paddingTop = sheet ? SHEET_GRAB : OVERLAY_PADDING.vertical;
+  const paddingBottom = OVERLAY_PADDING.vertical + (frame.paddingBottom ?? 0);
 
   return (
     <PerfProfiler id={CARD_RENDER_COST}>
@@ -499,25 +561,63 @@ function OverlayCard({
               // The first, hidden layout is unbounded so the card shows its full height.
               ...(measured ? { maxHeight: frame.maxHeight } : {}),
               ...(measured && searching ? { height: Math.min(cardHeight, frame.maxHeight) } : {}),
-              borderRadius: RADIUS.overlay,
+              // A sheet's foot sits on the bottom edge: only its top corners round.
+              ...(sheet
+                ? {
+                    borderTopLeftRadius: RADIUS.overlay,
+                    borderTopRightRadius: RADIUS.overlay,
+                  }
+                : { borderRadius: RADIUS.overlay }),
               overflow: "hidden",
               paddingHorizontal: OVERLAY_PADDING.horizontal,
-              paddingVertical: OVERLAY_PADDING.vertical,
+              paddingTop,
+              paddingBottom,
             },
             cardStyle,
           ]}
         >
-          <Glass backdropId={BACKDROP.root} cornerRadius={RADIUS.overlay} />
+          {sheet ? (
+            // The picker sheets' glass, its rounded foot run past the sheet's and cut off there.
+            <View
+              pointerEvents="none"
+              style={{ ...StyleSheet.absoluteFill, bottom: -RADIUS.overlay }}
+            >
+              <Glass backdropId={BACKDROP.root} cornerRadius={RADIUS.overlay} />
+            </View>
+          ) : (
+            <Glass backdropId={BACKDROP.root} cornerRadius={RADIUS.overlay} />
+          )}
+          {sheet && (
+            // Screen readers skip it: Back and the veil close the sheet.
+            <GestureDetector gesture={drag}>
+              <View
+                className="items-center justify-center"
+                style={{ position: "absolute", left: 0, right: 0, top: 0, height: SHEET_GRAB }}
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
+              >
+                <View
+                  className="bg-tertiary"
+                  style={{
+                    ...GRABBER,
+                    borderRadius: fullRadius(GRABBER.width, GRABBER.height),
+                  }}
+                />
+              </View>
+            </GestureDetector>
+          )}
           <OnOverlayCard value>
             <OverlayFlowContext value={frame.flow}>
               <CardHeadingContext value={showsHeading}>
-                <OverlayId value={entry.id}>
-                  <OverlayContentHeight
-                    value={Math.max(0, frame.maxHeight - OVERLAY_PADDING.vertical * 2)}
-                  >
-                    {contentIn ? content : null}
-                  </OverlayContentHeight>
-                </OverlayId>
+                <SheetDragContext value={sheet ? drag : null}>
+                  <OverlayId value={entry.id}>
+                    <OverlayContentHeight
+                      value={Math.max(0, frame.maxHeight - paddingTop - paddingBottom)}
+                    >
+                      {contentIn ? content : null}
+                    </OverlayContentHeight>
+                  </OverlayId>
+                </SheetDragContext>
               </CardHeadingContext>
             </OverlayFlowContext>
           </OnOverlayCard>
