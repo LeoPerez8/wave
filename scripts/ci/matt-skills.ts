@@ -23,7 +23,7 @@ const skillsDir = ".claude/skills";
 const manifestPath = join(skillsDir, "mattpocock.json");
 
 /** Upstream skills the repo keeps its own version of. */
-export const KEPT_LOCAL = new Set(["implement-spec"]);
+export const KEPT_LOCAL = new Set(["implement-spec", "grill-me"]);
 /** Upstream names that would replace one of Claude Code's own commands, and the name they get. */
 export const RENAMED: Readonly<Record<string, string>> = { "code-review": "matt-code-review" };
 
