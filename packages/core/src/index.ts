@@ -2851,6 +2851,7 @@ export type {
   PlayingSongCardEntry,
   PlayingSongCardOptions,
   PlayingSongCardRepeat,
+  PlayingSongCardVersion,
 } from "./playingSongCard.ts";
 export { collectionFixable, isCollectionKind } from "./itemActions.ts";
 export { downloadSlot, settleSlot } from "./collectionMenu.ts";

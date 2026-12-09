@@ -23,6 +23,7 @@ describe("the playing song's card entries", () => {
     assert.deepEqual(
       playingSongCard({
         actions: ALL,
+        card: "withoutSlots",
         slots: ["lyrics", "addToPlaylist", "download", "shuffle", "repeat", null, null],
         downloadKind: "download",
       }).map(({ action }) => action),
@@ -34,6 +35,7 @@ describe("the playing song's card entries", () => {
     assert.deepEqual(
       playingSongCard({
         actions: ALL,
+        card: "withoutSlots",
         slots: [null, null, null, null, null, null, null],
         downloadKind: "download",
       }).map(({ action }) => action),
@@ -41,16 +43,19 @@ describe("the playing song's card entries", () => {
     );
   });
 
-  test("with no slots (the full card) lists every applicable entry in order, Dislike and Delete included", () => {
+  test("the full card lists every applicable entry in order, whatever the slots hold", () => {
     assert.deepEqual(
-      playingSongCard({ actions: ALL, slots: [], downloadKind: "download" }).map(
-        ({ action }) => action,
-      ),
+      playingSongCard({
+        actions: ALL,
+        card: "full",
+        slots: ["lyrics", "addToPlaylist", "download", "shuffle", "repeat", "dislike", "delete"],
+        downloadKind: "download",
+      }).map(({ action }) => action),
       [...ALL],
     );
   });
 
-  test("never lists Favorite, Play Next, Add to Queue, Related, Sleep Timer or Queue, with or without slots", () => {
+  test("never lists Favorite, Play Next, Add to Queue, Related, Sleep Timer or Queue, in either card", () => {
     const never = [
       "favorite",
       "unfavorite",
@@ -60,13 +65,11 @@ describe("the playing song's card entries", () => {
       "sleepTimer",
       "queue",
     ];
-    for (const slots of [
-      [],
-      ["lyrics", "addToPlaylist", "download", "shuffle", "repeat", null, null],
-    ] as const) {
+    for (const card of ["full", "withoutSlots"] as const) {
       const listed = playingSongCard({
         actions: [...never, ...ALL],
-        slots,
+        card,
+        slots: ["lyrics", "addToPlaylist", "download", "shuffle", "repeat", null, null],
         downloadKind: "download",
       }).map(({ action }) => action as string);
       assert.deepEqual(
@@ -104,6 +107,7 @@ describe("the playing song's card entries", () => {
           "dislike",
           "delete",
         ],
+        card: "withoutSlots",
         slots: [null, null, null, null, null, null, null],
         downloadKind: "download",
       }).map(({ action }) => action),
@@ -133,6 +137,7 @@ describe("the playing song's card entries", () => {
     assert.equal(
       playingSongCard({
         actions,
+        card: "withoutSlots",
         slots: [null, null, null, null, null, null, null],
         downloadKind: "download",
       }).some(({ action }) => action === "download"),
@@ -141,6 +146,7 @@ describe("the playing song's card entries", () => {
     assert.equal(
       playingSongCard({
         actions,
+        card: "withoutSlots",
         slots: [null, null, null, null, null, null, null],
         downloadKind: "failed",
       }).some(({ action }) => action === "download"),
@@ -150,6 +156,7 @@ describe("the playing song's card entries", () => {
       assert.equal(
         playingSongCard({
           actions,
+          card: "withoutSlots",
           slots: [null, null, null, null, null, null, null],
           downloadKind,
         }).some(({ action }) => action === "download"),
@@ -160,6 +167,7 @@ describe("the playing song's card entries", () => {
   test("checks action availability before hiding an action held by a slot", () => {
     const plan = playingSongCard({
       actions: ALL,
+      card: "withoutSlots",
       slots: ["magicQueue", null, null, null, null, null, null],
       downloadKind: "download",
     });
@@ -182,6 +190,7 @@ describe("the playing song's card entries", () => {
     assert.deepEqual(
       playingSongCard({
         actions: ALL,
+        card: "withoutSlots",
         slots: ["magicQueue", "goToArtist", "goToAlbum", "delete", null, null, null],
         downloadKind: "download",
       }).map(({ action }) => action),
@@ -193,6 +202,7 @@ describe("the playing song's card entries", () => {
     assert.deepEqual(
       playingSongCard({
         actions: ALL,
+        card: "withoutSlots",
         slots: [null, null, null, null, null, null, null],
         downloadKind: "download",
         shuffle: true,

@@ -22,7 +22,7 @@ import {
   FAVORITES_ORIGIN,
   favoritesMenuDownloads,
   type FavoriteEntry,
-  type NowPlayingSlot,
+  type PlayingSongCardVersion,
 } from "@wave/core";
 import { toggleShuffle, cycleRepeat } from "./actions";
 import { useContext, useEffect, useState, type ReactNode } from "react";
@@ -123,12 +123,8 @@ export interface MenuOptions {
   readonly playingCard?: PlayingCard | undefined;
 }
 
-/**
- * The playing song's card comes in two versions (stories 37a, 38d): the full card lists every
- * applicable action, and the one a hold on Now Playing's Play/Pause opens leaves out the actions
- * the seven Now Playing slots hold.
- */
-export type PlayingCard = "full" | "withoutSlots";
+/** The playing song's card version (stories 37a, 38d), as Core's `playingSongCard` takes it. */
+export type PlayingCard = PlayingSongCardVersion;
 
 /**
  * Floats [target]'s card, drawn by [render], next to the row (or button) whose
@@ -329,9 +325,6 @@ export const openQueuedSongActions = (trackId: string, options: SongMenuOptions 
       break;
   }
 };
-
-/** The full card's slots: none, so no action leaves it for being in one. */
-const NO_SLOTS: readonly NowPlayingSlot[] = [];
 
 /**
  * Opens the playing song's [card]: the full one from Now Playing's ⋮ and the mini player's holds,
@@ -675,8 +668,8 @@ function SongActionsMenu({
     const state = queueState.get();
     const entries = playingSongCardRows({
       actions,
-      // The full card passes no slots, so no action leaves it for being in one.
-      slots: playingCard === "withoutSlots" ? savedNowPlayingButtons() : NO_SLOTS,
+      card: playingCard,
+      slots: savedNowPlayingButtons(),
       downloadKind: download.kind,
       shuffle: state.shuffle,
       repeat: state.repeat,
