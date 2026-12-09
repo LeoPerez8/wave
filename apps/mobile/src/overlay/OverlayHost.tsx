@@ -40,7 +40,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useSafeAreaFrame, useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CELL, grid } from "@/catalog/grid";
 import { OnOverlayCard } from "@/catalog/Hairline";
@@ -67,7 +67,7 @@ import {
 } from "./overlay";
 import { CardHeadingContext } from "./CardHeading";
 import { OverlayFlowContext } from "./flow";
-import { SheetDragContext } from "./sheetDrag";
+import { SheetDragContext, type SheetDrag } from "./sheetDrag";
 import { useKeyboardHeight } from "./keyboard";
 import { useOverlayCardFrame } from "./useOverlayCardFrame";
 import { ToastHost } from "./ToastHost";
@@ -243,6 +243,8 @@ function OverlayCard({
   const { strings } = useLocalisation();
   const window = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  // What the insets are measured in: the gesture bar runs up `insets.bottom` from its foot.
+  const insetFrame = useSafeAreaFrame();
   const searching = entry.search !== undefined;
   // Only a card someone types into follows the keyboard's height. Any other (a menu) closes an
   // open keyboard (one tap then runs an entry) and lays out as if it were gone (#1642).
@@ -301,6 +303,8 @@ function OverlayCard({
         ? {}
         : { anchor: { rect: anchor, gap: CELL, minHeight: MIN_ANCHORED_HEIGHT } }),
       sheet,
+      // Only the part of the gesture bar the veil reaches over pads the sheet's foot.
+      insetFrameHeight: insetFrame.height,
       align: entry.request.align,
       searching,
       keyboard: keyboardHeight,
@@ -459,7 +463,9 @@ function OverlayCard({
     // It carries on down from where the finger left it as it leaves.
     dismissOverlay(entry);
   };
-  const drag = usePanGesture({
+  // One drag for the grabber and the heading (`SheetDragContext`): each makes its own gesture of
+  // it, as a gesture is attached to one detector only, and both move the one sheet.
+  const dragConfig: SheetDrag = {
     enabled: sheet,
     // Down only, and sideways is no drag.
     activeOffsetY: [-1_000_000, DRAG_SLOP],
@@ -472,7 +478,8 @@ function OverlayCard({
       "worklet";
       scheduleOnRN(endDrag, event.translationY, event.velocityY, event.canceled);
     },
-  });
+  };
+  const grab = usePanGesture(dragConfig);
 
   const veilStyle = useAnimatedStyle(() => ({
     opacity: Math.max(progress.get(), veilShown.get()),
@@ -556,7 +563,8 @@ function OverlayCard({
             {
               position: "absolute",
               left: frame.left,
-              top: frame.top,
+              // A sheet is placed by its foot, so content that grows (More) grows it upward.
+              ...(frame.bottom === undefined ? { top: frame.top } : { bottom: frame.bottom }),
               width: frame.width,
               // The first, hidden layout is unbounded so the card shows its full height.
               ...(measured ? { maxHeight: frame.maxHeight } : {}),
@@ -589,7 +597,7 @@ function OverlayCard({
           )}
           {sheet && (
             // Screen readers skip it: Back and the veil close the sheet.
-            <GestureDetector gesture={drag}>
+            <GestureDetector gesture={grab}>
               <View
                 className="items-center justify-center"
                 style={{ position: "absolute", left: 0, right: 0, top: 0, height: SHEET_GRAB }}
@@ -609,7 +617,7 @@ function OverlayCard({
           <OnOverlayCard value>
             <OverlayFlowContext value={frame.flow}>
               <CardHeadingContext value={showsHeading}>
-                <SheetDragContext value={sheet ? drag : null}>
+                <SheetDragContext value={sheet ? dragConfig : null}>
                   <OverlayId value={entry.id}>
                     <OverlayContentHeight
                       value={Math.max(0, frame.maxHeight - paddingTop - paddingBottom)}

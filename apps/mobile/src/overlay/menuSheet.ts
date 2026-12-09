@@ -1,4 +1,4 @@
-import { menuLayout, type MenuSubject } from "@wave/core";
+import { menuLayout, type CollectionSubject, type MenuSubject } from "@wave/core";
 
 import type { MenuCardChoice, MenuChoice } from "./MenuChoices";
 
@@ -19,16 +19,32 @@ export interface MenuSheetPlay {
 }
 
 /**
- * [subject]'s menu laid out from all of its [entries], in the planner's order (Core's
- * `menuLayout`): each card runs the entry it stands for, read by that entry's label; a
- * collection's Play card and Shuffle row run [play], and its queue cards [play]'s `queue`
- * where no entry offers them. A collection with no songs is [empty].
+ * How [S]'s menu is laid out: a collection's needs [play] for its Play card and Shuffle row,
+ * unless it's [empty] (no songs to play); a song's or an entry's has none to give.
  */
-export const menuSheet = (
-  subject: MenuSubject,
+export type MenuSheetOptions<S extends MenuSubject> = [S] extends [CollectionSubject]
+  ? | { readonly empty?: false | undefined; readonly play: MenuSheetPlay }
+    | { readonly empty: true; readonly play?: MenuSheetPlay | undefined }
+  : { readonly empty?: boolean | undefined; readonly play?: MenuSheetPlay | undefined };
+
+/**
+ * [subject]'s menu laid out from all of its [entries], in the planner's order (Core's
+ * `menuLayout`): each card runs the entry it stands for, read by that entry's label, and waits
+ * while it does; a collection's Play card and Shuffle row run [play], and its queue cards
+ * [play]'s `queue` where no entry offers them. A collection with no songs is [empty]. One laid
+ * out without [play] (its kind only known at run time) offers neither Play nor Shuffle.
+ */
+export const menuSheet = <S extends MenuSubject>(
+  subject: S,
   entries: readonly MenuChoice[],
-  { play, empty = false }: { play?: MenuSheetPlay | undefined; empty?: boolean } = {},
+  ...[options]: [S] extends [CollectionSubject]
+    ? [options: MenuSheetOptions<S>]
+    : [options?: MenuSheetOptions<S>]
 ): MenuSheet => {
+  const { play, empty = false } = (options ?? {}) as {
+    play?: MenuSheetPlay | undefined;
+    empty?: boolean;
+  };
   const layout = menuLayout(subject, entries, { empty });
   return {
     cards: layout.cards.flatMap((card): MenuCardChoice[] => {
@@ -36,20 +52,25 @@ export const menuSheet = (
         return play === undefined ? [] : [{ action: card, onPress: () => play.run(false) }];
       const entry = entries.find(({ action }) => action === card);
       if (entry !== undefined)
-        return [{ action: card, label: entry.label, onPress: entry.onPress }];
+        return [
+          {
+            action: card,
+            label: entry.label,
+            onPress: entry.onPress,
+            ...(entry.waiting === true ? { waiting: true } : {}),
+          },
+        ];
       const queue = play?.queue;
       return (card === "playNext" || card === "addToQueue") && queue !== undefined
         ? [{ action: card, onPress: () => queue(card) }]
         : [];
     }),
-    entries: layout.list.map((entry): MenuChoice =>
+    entries: layout.list.flatMap((entry): MenuChoice[] =>
       "onPress" in entry
-        ? entry
-        : {
-            action: "shuffle",
-            label: play?.shuffleLabel ?? "",
-            onPress: () => play?.run(true),
-          },
+        ? [entry]
+        : play === undefined
+          ? []
+          : [{ action: "shuffle", label: play.shuffleLabel, onPress: () => play.run(true) }],
     ),
     more: layout.more,
   };

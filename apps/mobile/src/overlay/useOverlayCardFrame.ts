@@ -9,6 +9,7 @@ export const useOverlayCardFrame = (input: OverlayCardInput, closing: boolean) =
     !closing &&
     (next.left !== frame.left ||
       next.top !== frame.top ||
+      next.bottom !== frame.bottom ||
       next.width !== frame.width ||
       next.maxHeight !== frame.maxHeight ||
       next.side !== frame.side ||

@@ -47,6 +47,14 @@ export interface OverlayCardInput {
    */
   readonly sheet?: boolean | undefined;
   /**
+   * The height of the frame the [insets] are measured in (the safe area's
+   * frame: the whole screen when drawing edge to edge), in dp. The bottom bar
+   * runs up `insets.bottom` from its foot, and a sheet pads its own foot only
+   * by the part of the bar its [window] reaches over. The window's height when
+   * absent: the window covers the whole bar.
+   */
+  readonly insetFrameHeight?: number | undefined;
+  /**
    * The system text size against the default (Android's font scale): larger
    * text makes a card's heading and entries taller, so an anchored card needs
    * more room beside its anchor. 1 when absent.
@@ -76,6 +84,12 @@ export type OverlayAlign = "center" | "top";
 export interface OverlayCardFrame {
   readonly left: number;
   readonly top: number;
+  /**
+   * A sheet's distance from the window's bottom edge, in dp, which places it
+   * instead of `top`: content that grows (More's entries, a settling row)
+   * grows it upward, its foot never leaving the edge. Absent on a floating card.
+   */
+  readonly bottom?: number;
   readonly width: number;
   /** The tallest the card may be; taller content scrolls inside it. */
   readonly maxHeight: number;
@@ -148,25 +162,31 @@ const SHEET_TOP_CLEARANCE = 48;
  * any side bars, up to `maxWidth` and centred (tablets, landscape), its foot
  * on the window's bottom with the gesture bar's inset as padding inside it,
  * and as tall as its content up to the window less the status bar and 48 dp;
- * taller content scrolls. The same place whatever opened it, its entries
- * always running down. An open keyboard changes nothing: a menu closes it.
+ * taller content scrolls. It is placed by its foot, so it grows upward. Only
+ * the part of the bottom bar the window reaches over pads its foot: a window
+ * that ends above the navigation bar needs none. The same place whatever
+ * opened it, its entries always running down. An open keyboard changes
+ * nothing: a menu closes it.
  */
 const placeSheet = ({
   window,
   insets,
   maxWidth,
   cardHeight,
+  insetFrameHeight = window.height,
 }: OverlayCardInput): OverlayCardFrame => {
   const areaWidth = window.width - insets.left - insets.right;
   const width = Math.min(areaWidth, maxWidth);
   const maxHeight = Math.max(0, window.height - insets.top - SHEET_TOP_CLEARANCE);
+  const barTop = insetFrameHeight - insets.bottom;
   return {
     left: Math.round(insets.left + (areaWidth - width) / 2),
     top: Math.round(window.height - Math.min(cardHeight, maxHeight)),
+    bottom: 0,
     width,
     maxHeight,
     flow: "down",
-    paddingBottom: insets.bottom,
+    paddingBottom: Math.min(insets.bottom, Math.max(0, window.height - barTop)),
   };
 };
 
