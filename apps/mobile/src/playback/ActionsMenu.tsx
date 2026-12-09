@@ -9,7 +9,6 @@ import { followMenuPress } from "@/library/FollowButton";
 import {
   currentEntry,
   downloadSlot,
-  menuLayout,
   settleSlot,
   type DownloadOrigin,
   type DownloadSlotAction,
@@ -51,7 +50,8 @@ import { readSongStates, songStatesRead } from "@/library/songStates";
 import { libraryQueryResult } from "@/library/sharedQueries";
 import { pressedMenuAllowed, pressedRect } from "@/motion/pressedRect";
 import { CardHeading, CardHeadingLines } from "@/overlay/CardHeading";
-import { MenuChoices, type MenuChoice, type PlayCardChoice } from "@/overlay/MenuChoices";
+import { MenuChoices, type MenuChoice, type MenuCardChoice } from "@/overlay/MenuChoices";
+import { menuSheet } from "@/overlay/menuSheet";
 import { afterCardDrawn } from "@/overlay/afterCardDrawn";
 import { followUp, openOverlay, OverlayId } from "@/overlay/overlay";
 import { openYtSongActions } from "@/ytmusic/YtSongActions";
@@ -792,9 +792,9 @@ function ActionsMenu({
 }
 
 /**
- * [target]'s menu card: what it is, then its play cards and the rest of
- * [actions] under them (Core's `menuLayout`; a collection's Play and Shuffle
- * run [play]), a playlist's [downloads] after Add to Playlist.
+ * [target]'s menu card: what it is, then its cards, its list and More, laid
+ * out from [actions] (`menuSheet`; a collection's Play and Shuffle run
+ * [play]), a playlist's [downloads] after Add to Playlist.
  */
 function ItemMenuCard({
   target,
@@ -815,23 +815,19 @@ function ItemMenuCard({
   play: (shuffle: boolean) => void;
 }) {
   const { strings } = useLocalisation();
-  const layout = menuLayout(target.kind, actions);
-  const cards = layout.cards.flatMap((card): PlayCardChoice[] => {
-    if (card === "play") return [{ action: card, onPress: () => play(false) }];
-    const entry = actions.find(({ action }) => action === card);
-    return entry === undefined ? [] : [{ action: card, onPress: entry.onPress }];
-  });
-  // A playlist's download entries follow Add to Playlist, before Rename and Delete.
-  const entries = layout.list.flatMap((entry): MenuChoice[] =>
-    entry.action === "shuffle"
-      ? [
-          {
-            action: "shuffle",
-            label: strings.itemActions.playLabels.shuffle,
-            onPress: () => play(true),
-          },
-        ]
-      : [entry, ...(entry.action === "addToPlaylist" ? downloads : [])],
+  // A playlist's download entries follow Add to Playlist, before Rename and Delete; Select
+  // comes after the extra entries. The layout then takes the cards and what waits behind More.
+  const withDownloads = actions.flatMap((entry): MenuChoice[] =>
+    entry.action === "addToPlaylist" ? [entry, ...downloads] : [entry],
+  );
+  const sheet = menuSheet(
+    target.kind,
+    [
+      ...withDownloads.filter((entry) => entry.action !== "select"),
+      ...extraEntries,
+      ...withDownloads.filter((entry) => entry.action === "select"),
+    ],
+    { play: { run: play, shuffleLabel: strings.itemActions.playLabels.shuffle } },
   );
 
   return (
@@ -839,12 +835,7 @@ function ItemMenuCard({
       heading={targetHeading(target, sectionSongs)}
       // A Library entry's heading counts the songs it acts on, which its row doesn't show.
       alwaysHeading={target.kind === "section"}
-      cards={cards}
-      entries={[
-        ...entries.filter((entry) => entry.action !== "select"),
-        ...extraEntries,
-        ...entries.filter((entry) => entry.action === "select"),
-      ]}
+      {...sheet}
     />
   );
 }
@@ -858,12 +849,14 @@ function MenuCard({
   alwaysHeading = false,
   cards,
   entries,
+  more,
 }: {
   heading: Heading | undefined;
   /** Shows the heading even under a highlight (`CardHeading`'s `always`). */
   alwaysHeading?: boolean;
-  cards: readonly PlayCardChoice[];
+  cards: readonly MenuCardChoice[];
   entries: readonly MenuChoice[];
+  more?: readonly MenuChoice[] | undefined;
 }) {
   return (
     <>
@@ -876,7 +869,7 @@ function MenuCard({
           <CardHeadingLines title={head.title} subtitle={head.subtitle} />
         </CardHeading>
       )}
-      <MenuChoices cards={cards} entries={entries} />
+      <MenuChoices cards={cards} entries={entries} more={more} />
     </>
   );
 }

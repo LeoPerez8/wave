@@ -1,5 +1,5 @@
 import type { ItemAction } from "../itemActions.ts";
-import type { PlayAction } from "../menuLayout.ts";
+import type { MenuCard, PlayAction } from "../menuLayout.ts";
 import { playbackTextEn } from "./playbackTextEn.ts";
 
 /** Long-press menus, selection bars and swipe actions (`itemActions`, `menuLayout`, `swipeActions`). */
@@ -62,6 +62,21 @@ export const itemActionsEn = {
     addToQueue: "Add to Queue",
     shuffle: "Shuffle",
   } satisfies Record<PlayAction, string>,
+  /**
+   * A menu card's caption, short enough for a fifth of the sheet (`menuLayout`'s cards); screen
+   * readers read the full label (`playLabels`, or the entry's own).
+   */
+  cardLabels: {
+    play: "Play",
+    playNext: "Next",
+    addToQueue: "Queue",
+    addToPlaylist: "Playlist",
+    favorite: "Favorite",
+    unfavorite: "Unfavorite",
+    share: "Share",
+  } satisfies Record<MenuCard, string>,
+  /** A menu's More row, read by screen readers after its label: it shows the menu's other entries. */
+  moreHint: "Shows more actions",
   /** Settings › Swipe actions' name for a row's way out (Remove from Playlist, Delete…). */
   remove: "Remove",
   /** Release Date's menu entry for a song with a date ([date], `formatReleaseDate`'s). */
