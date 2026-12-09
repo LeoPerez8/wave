@@ -149,6 +149,11 @@ export interface ActionSubject<A extends LibraryArtistRef = LibraryArtistRef> {
    * Playing's Related view on it.
    */
   readonly playing?: boolean | undefined;
+  /**
+   * The song's menu starts a Magic Queue of its own (an Other orbits song's, which follows that
+   * person's taste): Magic Queue is offered for any one song, a streamed or unsearched one too.
+   */
+  readonly ownMagicQueue?: boolean | undefined;
   /** The current route, so Go to doesn't lead to the page you're on. */
   readonly here: string;
   /**
@@ -360,10 +365,11 @@ const offersMagicQueue = (
   kind: ItemKind,
   items: readonly ActionItem[],
   surface: ActionSurface,
+  own: boolean,
 ): boolean => {
   const [only] = items;
   if (surface !== "menu" || items.length !== 1 || only === undefined) return false;
-  if (kind === "track") return only.missing !== true && only.streamed !== true;
+  if (kind === "track") return own || (only.missing !== true && only.streamed !== true);
   return kind === "album" || kind === "artist" || kind === "playlist";
 };
 
@@ -415,7 +421,8 @@ export const itemActions = <A extends LibraryArtistRef = LibraryArtistRef>(
     ...(missing < items.length && subject.playing !== true
       ? [{ action: "playNext" } as const, { action: "addToQueue" } as const]
       : []),
-    ...(subject.ytMusic !== false && offersMagicQueue(kind, items, surface)
+    ...(subject.ytMusic !== false &&
+    offersMagicQueue(kind, items, surface, subject.ownMagicQueue === true)
       ? [{ action: "magicQueue" } as const]
       : []),
     { action: "addToPlaylist" },

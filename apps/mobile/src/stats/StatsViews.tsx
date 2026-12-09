@@ -27,7 +27,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { openRecap } from "@/library/routes";
 import { Press } from "@/motion/Press";
-import { openSelectOnlyMenu } from "@/overlay/selectOnlyMenu";
+import { openOnlineAlbumActions } from "./onlineAlbumActions";
 import { playPlaylist } from "@/playback/actions";
 import { openAlbumActions, openArtistActions, type MenuOptions } from "@/playback/ActionsMenu";
 import { useListSelection, type ListSelection } from "@/selection/useListSelection";
@@ -184,7 +184,7 @@ function RankedAlbumRow({
     onPress: () => selection.toggle(entry),
     onLongPress:
       "online" in album
-        ? () => openSelectOnlyMenu(album.title, strings.itemActions.labels.select, select)
+        ? () => openOnlineAlbumActions(album, { onSelect: select })
         : () => openAlbumActions(album, { onSelect: select }),
   };
   return (
@@ -353,7 +353,7 @@ export function RankedArtistList({
 }
 
 /** A See all list's key: the ranked entity's id. */
-export const rankedKey = (entry: Ranked<{ readonly id: number | string }>): string =>
+const rankedKey = (entry: Ranked<{ readonly id: number | string }>): string =>
   String(entry.item.id);
 
 /**

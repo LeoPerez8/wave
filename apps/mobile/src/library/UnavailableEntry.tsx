@@ -21,7 +21,6 @@ import { currentLocalisation, useLocalisation } from "@/localisation/localisatio
 import { pressedRect } from "@/motion/pressedRect";
 import { CardEntries } from "@/overlay/CardEntries";
 import { CardHeading, CardHeadingLines } from "@/overlay/CardHeading";
-import { showError } from "@/overlay/alert";
 import { useOverlayFlow } from "@/overlay/flow";
 import { MenuChoices, type MenuChoice } from "@/overlay/MenuChoices";
 import { MenuRow } from "@/overlay/MenuRow";
@@ -32,7 +31,7 @@ import { useTabBar } from "@/settings/tabBar";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 
 import type { PlaylistEntryRow } from "@wave/client";
-import { removePlaylistItems } from "./playlists";
+import { removePlaylistEntry } from "./playlists";
 import { tryAgainUnavailable, useTryingAgain } from "./tryAgainUnavailable";
 
 /** Tapping an unavailable entry says why it doesn't play (Core's `unavailableEntryView`). */
@@ -73,10 +72,7 @@ const run = (
 ): void => {
   switch (action) {
     case "removeFromPlaylist":
-      if (playlistItem === undefined) return;
-      removePlaylistItems(playlistItem.playlistId, [playlistItem.itemId]).catch((error: unknown) =>
-        showError(currentLocalisation().strings.library.couldntRemoveSong, error),
-      );
+      if (playlistItem !== undefined) removePlaylistEntry(playlistItem);
       return;
     case "search":
       openSearch(unavailableSearchQuery(song));

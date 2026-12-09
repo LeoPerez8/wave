@@ -6,6 +6,7 @@ import {
   sortKey,
   type ImageFraming,
   type ImageSize,
+  type PlaylistPlace,
   type PlaylistSong,
   playlistSongKey,
 } from "@wave/core";
@@ -297,6 +298,13 @@ export const replacePlaylistSongs = (
   playlistId: number,
   songs: readonly PlaylistSong[],
 ): Promise<void> => edit((store) => store.replacePlaylistSongs(playlistId, songs), playlistId);
+
+/** Removes the one entry at [place] from its playlist, saying so when it can't. */
+export const removePlaylistEntry = (place: PlaylistPlace): void => {
+  removePlaylistItems(place.playlistId, [place.itemId]).catch((error: unknown) =>
+    showError(currentLocalisation().strings.library.couldntRemoveSong, error),
+  );
+};
 
 /** Removes these entries (not every copy of their songs) from the playlist. */
 export const removePlaylistItems = (

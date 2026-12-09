@@ -117,6 +117,11 @@ export interface MenuOptions {
   readonly onSelect?: (() => void) | undefined;
   /** The song is the one playing: Core builds its playing-song card action plan. */
   readonly playing?: boolean | undefined;
+  /**
+   * A song's menu offers Magic Queue, which runs this instead of a Magic Queue from the song
+   * (an Other orbits song's: the queue that follows that person's taste).
+   */
+  readonly magicQueue?: (() => void) | undefined;
   /** The captured playing song, for entries that run the matching Now Playing slot action. */
   readonly playingTarget?: PlayingSongTarget | null | undefined;
   /** Which version of the playing song's card opens (`PlayingCard`); the full card by default. */
@@ -197,6 +202,7 @@ const openSongActions = (
       finish: () => close(),
       onSelect: options.onSelect,
       playing: options.playing,
+      magicQueue: options.magicQueue,
     });
     openItemCard(
       target,
