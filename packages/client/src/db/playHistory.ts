@@ -10,6 +10,7 @@ import {
   rankMostPlayed,
   recentlyPlayedAlbums,
   parseTrackId,
+  readPlaylistEntrySong,
   recordingKey,
   ytSongArtist,
   type MixedSong,
@@ -54,9 +55,15 @@ export interface HomeSections {
   readonly recentlyPlayed: readonly RecentlyPlayedEntry[];
   /** Songs by counted plays (Core's rule), then by their latest counted play, then latest added. */
   readonly mostPlayed: readonly MostPlayedRow[];
-  /** Starred songs, the most recently starred first. */
-  readonly favorites: readonly SongRow[];
+  /**
+   * Starred songs, the most recently starred first: Library songs, and the
+   * favorites without a file that stream (a YT Music song).
+   */
+  readonly favorites: readonly HomeFavoriteRow[];
 }
+
+/** A Home Favorites song: a starred Library song, or a favorite without a file that streams. */
+export type HomeFavoriteRow = MixedSong<YtAlbumSong, SongRow>;
 
 /** How many albums each Home shelf shows. */
 const SHELF = 12;
@@ -366,10 +373,10 @@ const mostPlayedSongs = (
   });
 };
 
-const recentFavorites = (db: LibraryDatabase, scope: TrackScope): SongRow[] => {
+const recentFavorites = (db: LibraryDatabase, scope: TrackScope): FavoriteRow[] => {
   const { favorites, tracks, artists, albums, artwork } = schema;
   return db
-    .select(songColumns)
+    .select({ ...songColumns, starredAt: favorites.addedAt })
     .from(favorites)
     .innerJoin(tracks, inScope(eq(favorites.trackId, tracks.id), scope))
     .innerJoin(artists, eq(tracks.artistId, artists.id))
@@ -379,6 +386,68 @@ const recentFavorites = (db: LibraryDatabase, scope: TrackScope): SongRow[] => {
     .orderBy(desc(favorites.addedAt), desc(favorites.trackId))
     .limit(LIST)
     .all();
+};
+
+/**
+ * The newest favorites without a file that stream, up to [LIST], as Library ›
+ * Favorites lists them (`listFavoriteEntries`): two of one video show once,
+ * as the one starred first, and one whose song a starred Library song
+ * already is (by its video or recording key) not at all.
+ */
+const recentStreamedFavorites = (
+  db: LibraryDatabase,
+): { readonly song: YtAlbumSong; readonly starredAt: number }[] => {
+  const kept = schema.favoritesWithoutFile;
+  const video = sql`json_extract(${kept.song}, '$.videoId')`;
+  // A `yt:` favorite's id is its song's video, so matching the video covers it.
+  const held = sql`EXISTS (SELECT 1 FROM ${schema.tracks} JOIN ${schema.favorites}
+    ON ${schema.favorites.trackId} = ${schema.tracks.id}
+    WHERE ${schema.favorites.deleted} = 0 AND (
+      ${schema.tracks.recordingKey} = ${kept.favoriteId} OR ${schema.tracks.videoId} = ${video}))`;
+  const starredBefore = sql`EXISTS (SELECT 1 FROM favorites_without_file AS earlier
+    WHERE earlier.deleted = 0 AND json_extract(earlier.song, '$.videoId') = ${video}
+      AND (earlier.added_at < ${kept.addedAt}
+        OR (earlier.added_at = ${kept.addedAt} AND earlier.favorite_id < ${kept.favoriteId})))`;
+  return db
+    .select({ song: kept.song, addedAt: kept.addedAt })
+    .from(kept)
+    .where(
+      and(eq(kept.deleted, false), isNotNull(video), sql`NOT ${held}`, sql`NOT ${starredBefore}`),
+    )
+    .orderBy(desc(kept.addedAt), desc(kept.favoriteId))
+    .limit(LIST)
+    .all()
+    .flatMap((row) => {
+      const song = readPlaylistEntrySong(row.song);
+      return song?.source === "stream" ? [{ song: song.song, starredAt: row.addedAt }] : [];
+    });
+};
+
+/**
+ * Home's Favorites: the [LIST] most recently starred songs. In [scope]
+ * "files" (Android Auto) only Library songs with a file; otherwise the
+ * favorites without a file that stream too, a Library song first on the
+ * same star date.
+ */
+const recentFavoriteSongs = (db: LibraryDatabase, scope: TrackScope): HomeFavoriteRow[] => {
+  const library = recentFavorites(db, scope);
+  const streamed = scope === "files" ? [] : recentStreamedFavorites(db);
+  const rows: HomeFavoriteRow[] = [];
+  let l = 0;
+  let s = 0;
+  while (rows.length < LIST && (l < library.length || s < streamed.length)) {
+    const track = library[l];
+    const stream = streamed[s];
+    if (track !== undefined && (stream === undefined || track.starredAt >= stream.starredAt)) {
+      const { starredAt: _starredAt, ...song } = track;
+      rows.push({ source: "library", track: song });
+      l += 1;
+    } else if (stream !== undefined) {
+      rows.push({ source: "stream", song: stream.song });
+      s += 1;
+    }
+  }
+  return rows;
 };
 
 /** Library › Favorites: starred songs with when each was starred, the most recent first. */
@@ -568,7 +637,7 @@ export const recentlyPlayedList = (db: LibraryDatabase): PlayedAlbum[] =>
 export const homeFavorites = (
   db: LibraryDatabase,
   scope: TrackScope = "library",
-): Pick<HomeSections, "favorites"> => ({ favorites: recentFavorites(db, scope) });
+): Pick<HomeSections, "favorites"> => ({ favorites: recentFavoriteSongs(db, scope) });
 
 /** The Home tab's sections, of the Tracks in [scope] (Android Auto's Home: those with a file). */
 export const homeSections = (db: LibraryDatabase, scope: TrackScope = "library"): HomeSections => ({

@@ -34,8 +34,6 @@ const apply = (field: Field | null, command: SearchFocusCommand): void => {
 export interface SearchFieldFocus {
   /** For the field's `onLayout`: it is in the window. */
   readonly onLayout: () => void;
-  /** The field left the window (the tab bar's field goes when Search is left, #1936). */
-  readonly onDetach: () => void;
   /** For the field's focus changes, as the field reports them. */
   readonly onFocusChange: (focused: boolean) => void;
   /**
@@ -154,10 +152,9 @@ export const useSearchFieldFocus = (field: RefObject<Field | null>): SearchField
   }, [focus]);
 
   const onLayout = useCallback(() => focus.run({ type: "attached" }), [focus]);
-  const onDetach = useCallback(() => focus.run({ type: "detached" }), [focus]);
   const onFocusChange = useCallback(
     (focused: boolean) => focus.run({ type: focused ? "focused" : "blurred" }),
     [focus],
   );
-  return { onLayout, onDetach, onFocusChange, libraryWanted };
+  return { onLayout, onFocusChange, libraryWanted };
 };

@@ -641,8 +641,6 @@ export {
   tabsOffBar,
 } from "./tabBar.ts";
 export type { TabBar, TabBarEdit, TabBarTab } from "./tabBar.ts";
-export { searchBar } from "./searchBar.ts";
-export type { SearchBar, SearchBarInput } from "./searchBar.ts";
 export { searchKeyRow } from "./searchKey.ts";
 export type { SearchKeyInput, SearchKeyRowKind } from "./searchKey.ts";
 export { acceptedLanguages, catalogueOf, resolveAppLanguage } from "./localisation.ts";

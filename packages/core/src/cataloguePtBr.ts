@@ -251,6 +251,5 @@ export const ptBR: Catalogue = {
       "Mantenha pressionado para abrir os ajustes, o histórico de versões e a barra de abas",
     options: "Opções da barra de abas",
     edit: "Editar a barra de abas",
-    backTo: (tab: string) => `Voltar para ${tab}`,
   },
 };

@@ -1147,7 +1147,7 @@ scripts/fetch-logs.sh <account id> 2       # today and yesterday
 
 It finds the account by email in the sync database (with `TURSO_DATABASE_URL` and
 `TURSO_AUTH_TOKEN` from the shell, or from Windows' Credential Manager as
-`wave-sync/TURSO_DATABASE_URL` and `wave-sync/TURSO_AUTH_TOKEN` through the owner's
+`wave-sync/TURSO_DATABASE_URL` and `wave-sync/TURSO_DB_TOKEN` through the owner's
 `~/.wave/credential.ps1`, or `WAVE_CREDENTIAL_SCRIPT`), lists and downloads the uploads through
 Cloudflare's API with wrangler's own login (`wrangler r2 object` can't list), inflates them and
 joins them in time order under the newest upload's header: the shape of an Export Logs file. An
@@ -1156,8 +1156,19 @@ the current folder.
 
 ## Deploying
 
-Deploying is done by hand. The first time, run the setup wizard from the repo root, in Git
-Bash on Windows or any shell on Linux:
+Both Workers (this one and `apps/updates`) are deployed from the owner's machine, never by CI. A
+run that changes one deploys it, with the keys there ([The owner's machine](#the-owners-machine)),
+and installed apps keep working:
+
+1. Tests, typecheck and `pnpm exec wrangler deploy --dry-run` pass.
+2. Note the live version: `pnpm exec wrangler deployments list`.
+3. Deploy: `pnpm --filter @wave/<sync|updates> run deploy`.
+4. Check the routes phones use (sync, manifest, assets, apk, notes); on a failure,
+   `pnpm exec wrangler rollback` at once.
+5. Report the versions before and after and what was checked.
+
+The first time, run the setup wizard from the repo root, in Git Bash on Windows or any shell on
+Linux:
 
 ```sh
 bash apps/sync/setup.sh
@@ -1225,6 +1236,20 @@ accepts it before any desktop build sends plays. Existing phones keep their web 
 Deploy `@wave/sync` with the public orbit routes (`PUT`/`DELETE /v1/orbit`, `GET /v1/orbits`,
 migration `0026_public_orbits`) before the app release that carries Other orbits: an older
 service answers them `404`, and a phone then sends no summary and shows no one.
+
+### The owner's machine
+
+Keys are read there, never asked for or printed: `~/.wave/credential.ps1 get <target>`
+(Credential Manager) or `dpapi-get <target>` (`~/.wave/secrets/`, `/` written `_`).
+
+- Deploys, migrations and queries: `wave-sync/TURSO_DATABASE_URL` and `wave-sync/TURSO_DB_TOKEN`,
+  the latter passed as `TURSO_AUTH_TOKEN`.
+- `wave-sync/TURSO_AUTH_TOKEN` is the Turso platform token: the database answers it `401` by
+  design.
+- The live `ALLOWED_EMAILS` list is kept in `wave-sync_ALLOWED_EMAILS` (DPAPI). To add someone,
+  append, `wrangler secret put ALLOWED_EMAILS`, and seal it back; no deploy.
+- Probing the updates Worker: one download per asset a day (three allowed per address, shared
+  with the owner's phones).
 
 ## Extending it
 
