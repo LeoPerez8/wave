@@ -22,6 +22,7 @@ import { currentLocalisation, useLocalisation } from "@/localisation/localisatio
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import { showError } from "@/overlay/alert";
 import { openSelectOnlyMenu } from "@/overlay/selectOnlyMenu";
+import { openOnlineAlbumActions } from "@/stats/onlineAlbumActions";
 import { menuLongPress } from "@/motion/menuLongPress";
 import { playPlaylist } from "@/playback/actions";
 import {
@@ -239,17 +240,11 @@ export function RecentlyPlayedShelf({
                   onLongPress={
                     selecting
                       ? undefined
-                      : "online" in album
-                        ? onSelect === undefined
-                          ? undefined
-                          : menuLongPress(() =>
-                              openSelectOnlyMenu(
-                                album.title,
-                                strings.itemActions.labels.select,
-                                onSelect,
-                              ),
-                            )
-                        : menuLongPress(() => openAlbumActions(album, { onSelect }))
+                      : menuLongPress(() =>
+                          "online" in album
+                            ? openOnlineAlbumActions(album, { onSelect })
+                            : openAlbumActions(album, { onSelect }),
+                        )
                   }
                 />
               </View>

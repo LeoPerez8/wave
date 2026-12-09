@@ -33,7 +33,7 @@ import {
   playedAlbumShape,
   usePlayedAlbumSongCounts,
 } from "./AlbumSongCard";
-import { openSelectOnlyMenu } from "@/overlay/selectOnlyMenu";
+import { openOnlineAlbumActions } from "@/stats/onlineAlbumActions";
 import { menuLongPress } from "@/motion/menuLongPress";
 
 /**
@@ -51,7 +51,6 @@ export function AlbumShelf<A extends PlayedAlbum>({
   detail?: (album: A) => string;
   selection?: HomeSelection;
 }) {
-  const { strings } = useLocalisation();
   const activeSelection = selection?.enabled ? selection : undefined;
   const counts = usePlayedAlbumSongCounts(albums);
   const shown = homeCardsShown(albums, (album) => playedAlbumShape(album, counts), homeSongKey);
@@ -96,11 +95,9 @@ export function AlbumShelf<A extends PlayedAlbum>({
                 ? undefined
                 : menuLongPress(() => {
                     const item = items[place]!;
-                    if ("online" in album)
-                      openSelectOnlyMenu(album.title, strings.itemActions.labels.select, () =>
-                        activeSelection.start(item),
-                      );
-                    else openAlbumActions(album, { onSelect: () => activeSelection.start(item) });
+                    const onSelect = () => activeSelection.start(item);
+                    if ("online" in album) openOnlineAlbumActions(album, { onSelect });
+                    else openAlbumActions(album, { onSelect });
                   })
             }
           />

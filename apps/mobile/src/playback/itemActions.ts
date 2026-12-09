@@ -160,6 +160,8 @@ export interface ActionOptions {
   readonly albumMissingSongs?: readonly (readonly number[])[] | undefined;
   /** The song is the one playing: Core's `itemActions` offers Sleep Timer instead of Play Next and Add to Queue. */
   readonly playing?: boolean | undefined;
+  /** The menu's Magic Queue runs this instead (an Other orbits song's, the orbit's queue). */
+  readonly magicQueue?: (() => void) | undefined;
 }
 
 /** What a Magic Queue started from [target]'s menu grows from: its one song, album, artist or playlist. */
@@ -528,6 +530,8 @@ export interface SongPlanOptions {
   readonly streamedArtists: boolean;
   /** Starred YT Music songs waiting for their files; left out, none. */
   readonly pending?: ReadonlySet<string> | undefined;
+  /** The menu starts a Magic Queue of its own (Core's `ownMagicQueue`). */
+  readonly ownMagicQueue?: boolean | undefined;
 }
 
 /**
@@ -540,7 +544,15 @@ export const planSongNow = (
   target: ActionItems,
   here: string,
   find: FindInLibrary,
-  { selectable, playing, ytMusic, downloads, streamedArtists, pending }: SongPlanOptions,
+  {
+    selectable,
+    playing,
+    ytMusic,
+    downloads,
+    streamedArtists,
+    pending,
+    ownMagicQueue,
+  }: SongPlanOptions,
 ): readonly ItemActionEntry<ArtistRow>[] => {
   const items = target.kind === "track" ? target.items : [];
   // As `usePlan` marks them.
@@ -568,6 +580,7 @@ export const planSongNow = (
     streamedArtists:
       streamedArtists && hasStreamedSongs(target) ? streamedArtistContextNow() : undefined,
     playing,
+    ownMagicQueue,
   });
 };
 
@@ -586,7 +599,7 @@ const nothing = (): void => undefined;
  */
 export const songMenuActions = (
   target: ActionItems,
-  { finish, onSelect, playing }: Omit<ActionOptions, "surface" | "collectionSongs">,
+  { finish, onSelect, playing, magicQueue }: Omit<ActionOptions, "surface" | "collectionSongs">,
 ): readonly ActionEntry[] => {
   const streams = hasStreamedSongs(target);
   const options = (): SongPlanOptions => ({
@@ -596,6 +609,7 @@ export const songMenuActions = (
     downloads: true,
     streamedArtists: true,
     pending: withoutFileVideosNow(),
+    ownMagicQueue: magicQueue !== undefined,
   });
   // A streamed song is the Library's song once the Library is read; until then it's none.
   const known = streams ? knownLibraryFinder() : null;
@@ -618,6 +632,7 @@ export const songMenuActions = (
               surface: "menu",
               finish: nothing,
               onSelect,
+              magicQueue,
               here,
               find,
               links: links(),
@@ -686,6 +701,8 @@ export interface PressContext {
   /** Runs before an entry's action: the menu closes, the selection ends. */
   readonly finish: () => void;
   readonly onSelect?: (() => void) | undefined;
+  /** Runs the Magic Queue entry instead of a Magic Queue from the target. */
+  readonly magicQueue?: (() => void) | undefined;
   /** The current route. */
   readonly here: string;
   /** The Library song a YT Music song is by now, if any. */
@@ -715,6 +732,7 @@ export const itemActionPress = ({
   favoriteSource = surface,
   finish,
   onSelect,
+  magicQueue,
   here,
   find,
   links = NO_LINKS,
@@ -824,6 +842,10 @@ export const itemActionPress = ({
         return queue("addToQueue");
       case "magicQueue":
         return run(() => {
+          if (magicQueue !== undefined) {
+            magicQueue();
+            return;
+          }
           const seed = magicSeed(target);
           if (seed === null) return;
           runMagicQueueStart(

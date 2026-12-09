@@ -31,7 +31,7 @@ import { openSongEdits } from "@/library/SongEdits";
 import { streamedReleaseSong } from "@/library/releaseSong";
 import type { ArtistRow } from "@wave/client";
 import { openAddToPlaylist } from "@/library/PlaylistSheets";
-import { removePlaylistItems } from "@/library/playlists";
+import { removePlaylistEntry } from "@/library/playlists";
 import { currentPath } from "@/library/routes";
 import { readSongStates, songStatesRead } from "@/library/songStates";
 import { pressedMenuAllowed, pressedRect } from "@/motion/pressedRect";
@@ -220,7 +220,7 @@ const nothing = (): void => undefined;
  */
 const ytSongMenuOnce = (
   song: NativeYtSong,
-  { playlistItem, onSelect, playing }: YtSongMenuOptions,
+  { playlistItem, onSelect, playing, magicQueue }: YtSongMenuOptions,
   finish: () => void,
 ): YtSongMenu => {
   // A playlist's entry opens this menu with YT Music off too: then nothing is asked of YouTube.
@@ -246,7 +246,8 @@ const ytSongMenuOnce = (
     tap: () =>
       currentLibraryFinder().then((find) => ({
         entries: ytSongPlanNow(song, plan(artists), find, currentPath(), find(song) !== null),
-        run: (entry: Entry) => run(entry, song, { find, playlistItem, onSelect }, "menu"),
+        run: (entry: Entry) =>
+          run(entry, song, { find, playlistItem, onSelect, magicQueue }, "menu"),
       })),
     finish,
     failed: (error: unknown) =>
@@ -284,6 +285,8 @@ interface MenuPlace {
   readonly find: FindInLibrary;
   readonly playlistItem: PlaylistPlace | undefined;
   readonly onSelect: (() => void) | undefined;
+  /** Runs Magic Queue instead of a Magic Queue from the song (`MenuOptions.magicQueue`). */
+  readonly magicQueue?: (() => void) | undefined;
 }
 
 /**
@@ -296,7 +299,7 @@ const leaveNowPlayingFor = (navigate: () => void): void =>
 const run = (
   entry: Entry,
   song: NativeYtSong,
-  { find, playlistItem, onSelect }: MenuPlace,
+  { find, playlistItem, onSelect, magicQueue }: MenuPlace,
   source: FavoriteSource,
 ): void => {
   if (entry.kind === "album") {
@@ -338,7 +341,8 @@ const run = (
       void addYtToQueue([song]);
       return;
     case "magicQueue":
-      startMagicQueueFromStream(song, find(song));
+      if (magicQueue !== undefined) magicQueue();
+      else startMagicQueueFromStream(song, find(song));
       return;
     case "addToPlaylist":
       openAddToPlaylist({
@@ -347,10 +351,7 @@ const run = (
       });
       return;
     case "removeFromPlaylist":
-      if (playlistItem === undefined) return;
-      removePlaylistItems(playlistItem.playlistId, [playlistItem.itemId]).catch((error: unknown) =>
-        showError(currentLocalisation().strings.library.couldntRemoveSong, error),
-      );
+      if (playlistItem !== undefined) removePlaylistEntry(playlistItem);
       return;
     case "download":
     case "retryDownload":
