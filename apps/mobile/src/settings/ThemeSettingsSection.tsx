@@ -77,7 +77,10 @@ function Swatch({ swatch, group }: { swatch: ThemeSwatchOption; group: InkGroup 
 
 const LOG_TAG = "ThemeSettings";
 
-/** Copies a saved colour's `#rrggbb` and says so (docs/spec.md, Theme). */
+/**
+ * Copies a saved colour's `#rrggbb` as its swatch shows it, toned for the mode on screen, and says
+ * so (docs/spec.md, Theme, #2034).
+ */
 const copyHex = async (strings: Catalogue, label: string, hex: string): Promise<void> => {
   try {
     await WaveNative.writeClipboardText(label, hex.toLowerCase());
@@ -123,7 +126,7 @@ function SavedColourMenu({
             label: strings.settings.copyHex,
             onPress: () => {
               close();
-              void copyHex(strings, label, swatch.hex);
+              void copyHex(strings, label, swatch.colour);
             },
           },
           {
