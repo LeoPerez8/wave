@@ -17,6 +17,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.serialization.kotlinx.json.json
 import java.util.Locale
@@ -146,25 +147,33 @@ class YtClient(private val platform: YtPlatform) {
   /** Songs on YT Music for [query]: YouTube Music's "Songs" search, the first page. A failure is logged. */
   suspend fun searchSongs(query: String): YtSearchPage = logged("Songs search \"$query\"") {
     request {
-      val response = innerTube.search(YouTubeClient.WEB_REMIX, query, params = FILTER_SONGS)
-      YtSearchParser.songs(response.bodyAsText())
+      val body = searched { it.search(YouTubeClient.WEB_REMIX, query, params = FILTER_SONGS) }
+      YtSearchParser.songs(body)
     }
   }
 
   suspend fun searchVideos(query: String): YtSearchPage = logged("Videos search \"$query\"") {
     request {
-      val response = innerTube.search(YouTubeClient.WEB_REMIX, query, params = FILTER_VIDEOS)
-      YtSearchParser.songs(response.bodyAsText())
+      val body = searched { it.search(YouTubeClient.WEB_REMIX, query, params = FILTER_VIDEOS) }
+      YtSearchParser.songs(body)
     }
   }
 
   /** Artists on YT Music named like [query]: YouTube Music's "Artists" search, the first page. A failure is logged. */
   suspend fun searchArtists(query: String): List<YtArtistCandidate> = logged("Artists search \"$query\"") {
     request {
-      val response = innerTube.search(YouTubeClient.WEB_REMIX, query, params = FILTER_ARTISTS)
-      YtArtistParser.artists(response.bodyAsText())
+      val body = searched { it.search(YouTubeClient.WEB_REMIX, query, params = FILTER_ARTISTS) }
+      YtArtistParser.artists(body)
     }
   }
+
+  /**
+   * Asks a search signed out, whatever the account (#2005): an account's answer can lack a song
+   * the signed-out one has ("confident demi" without Demi Lovato's), and the same query should
+   * get the same answer on every phone.
+   */
+  private suspend fun searched(ask: suspend (InnerTube) -> HttpResponse): String =
+    signedOut { tube -> ask(tube).bodyAsText() }
 
   /**
    * Runs the search [what], writing its failure to the app log as native code saw it
@@ -180,8 +189,8 @@ class YtClient(private val platform: YtPlatform) {
 
   /** Albums, singles and EPs on YT Music for [query]: YouTube Music's "Albums" search, the first page. */
   suspend fun searchAlbums(query: String): List<YtShelfItem.Album> = request {
-    val response = innerTube.search(YouTubeClient.WEB_REMIX, query, params = FILTER_ALBUMS)
-    YtSearchParser.albums(response.bodyAsText())
+    val body = searched { it.search(YouTubeClient.WEB_REMIX, query, params = FILTER_ALBUMS) }
+    YtSearchParser.albums(body)
   }
 
   /**
@@ -191,9 +200,9 @@ class YtClient(private val platform: YtPlatform) {
   suspend fun searchCommunityPlaylists(query: String): List<YtCommunityPlaylist> =
     logged("Community playlists search \"$query\"") {
       request {
-        val response =
-          innerTube.search(YouTubeClient.WEB_REMIX, query, params = FILTER_COMMUNITY_PLAYLISTS)
-        YtSearchParser.communityPlaylists(response.bodyAsText())
+        val body =
+          searched { it.search(YouTubeClient.WEB_REMIX, query, params = FILTER_COMMUNITY_PLAYLISTS) }
+        YtSearchParser.communityPlaylists(body)
       }
     }
 

@@ -1,7 +1,7 @@
 ﻿import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { logoIconPaths, logoWaveY, type LogoWave } from "./index.ts";
+import { LOGO_WAVES, logoIconPaths, logoWaveY, type LogoWave } from "./index.ts";
 
 const close = (actual: number, expected: number, tolerance = 1e-9) =>
   assert.ok(
@@ -70,5 +70,37 @@ describe("logoIconPaths", () => {
       assert.equal(segments[0]![0]![0], 2);
       assert.equal(segments.at(-1)![3]![0], 22);
     });
+  }
+});
+
+describe("logoIconPaths with a phase", () => {
+  const box = { size: 24, inset: 1 };
+  const still = logoIconPaths(box);
+
+  test("phase 0 and 1 draw today's logo exactly", () => {
+    assert.deepEqual(logoIconPaths({ ...box, phase: 0 }), still);
+    assert.deepEqual(logoIconPaths({ ...box, phase: 1 }), still);
+  });
+
+  for (const phase of [0.25, 0.5, 0.8]) {
+    for (const wave of ["top", "bottom"] as const satisfies LogoWave[]) {
+      test(`at phase ${phase} the ${wave} wave has slid ${phase} of a period left between fixed caps`, () => {
+        const flowing = logoIconPaths({ ...box, phase });
+        assert.notEqual(flowing[wave], still[wave]);
+        assert.equal(flowing.stroke, still.stroke);
+        const segments = cubics(flowing[wave]);
+        // The caps stay at the logo's ends.
+        assert.equal(segments[0]![0]![0], 2);
+        assert.equal(segments.at(-1)![3]![0], 22);
+        for (const segment of segments) {
+          for (const t of [0, 0.5, 1]) {
+            const x = bezier(segment, t, 0);
+            const y = bezier(segment, t, 1);
+            const slid = (x - 12) / 10 + phase * LOGO_WAVES.period;
+            close(y, 12 + 10 * logoWaveY(wave, slid), 0.01);
+          }
+        }
+      });
+    }
   }
 });

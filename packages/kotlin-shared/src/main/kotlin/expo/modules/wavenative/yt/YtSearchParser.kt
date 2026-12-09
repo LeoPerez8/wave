@@ -26,7 +26,10 @@ data class YtSong(
   val artworkUrl: String?,
   val explicit: Boolean,
   val videoType: String? = null,
-  /** How many times it was watched, as a search row says ("847M views"); null when it doesn't. */
+  /**
+   * How many times it was watched or played, as a search row says ("847M views", "831M plays");
+   * null when it doesn't.
+   */
   val views: Long? = null,
 ) {
   fun toMap(): Map<String, Any?> =
@@ -206,9 +209,9 @@ object YtSearchParser {
     )
   }
 
-  private val VIEWS = Regex("""^(\d[\d,]*(?:\.\d+)?)([KMB]?) views?$""", RegexOption.IGNORE_CASE)
+  private val VIEWS = Regex("""^(\d[\d,]*(?:\.\d+)?)([KMB]?) (?:views?|plays?)$""", RegexOption.IGNORE_CASE)
 
-  /** "847M views", "7.3M views", "566 views" as a number; null for anything else. */
+  /** "847M views", "7.3M views", "566 views", a song's "831M plays" as a number; null for anything else. */
   fun views(text: String): Long? {
     val match = VIEWS.matchEntire(text.trim()) ?: return null
     val scale = when (match.groupValues[2].uppercase()) {

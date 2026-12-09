@@ -137,8 +137,10 @@ describe("ytSectionView", () => {
       integrated: true,
     });
     const mine = results([song("mine")], [artist("Mine")], [album("Mine", "Me")]);
+    // YT Music's best is a song the Library has: its copy is the top result (#2006).
     assert.deepEqual(ytSectionView(mine, library), {
       ...EMPTY,
+      namedInLibrary: song("mine"),
       note: "allInLibrary",
       loading: false,
       integrated: true,

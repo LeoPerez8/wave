@@ -234,8 +234,10 @@ const shareArtist = (a: YtSong, b: YtSong): boolean => {
  * those the query finds; otherwise the first the query names by its title, standing in for a
  * recording [songs] lack, when it marks no version and no song of that title credits its artist
  * ("skyfall" shows Adele's, whose recording YT Music's Songs don't hold; "rolling in the deep"
- * none, since its first is Adele's and her audio is among the songs, so covers' videos stay out). User uploads and other videos
- * never show.
+ * none, since its first is Adele's and her audio is among the songs, so covers' videos stay out),
+ * and no original song of that title has been played at least as often as it was watched
+ * (`views`; "confident" shows none, since Justin Bieber's track outplays every video of it). User
+ * uploads and other videos never show.
  */
 const withVideos = <S extends YtSong>(
   query: string,
@@ -264,7 +266,14 @@ const withVideos = <S extends YtSong>(
     ? matchesQuery(query, official)
     : named !== undefined &&
         songVersionsOf(named).length === 0 &&
-        !songs.some((song) => baseTitle(song) === baseTitle(named) && shareArtist(song, named))
+        !songs.some(
+          (song) =>
+            baseTitle(song) === baseTitle(named) &&
+            (shareArtist(song, named) ||
+              // An original of that title played at least as often as the video is watched is
+              // the song meant: "confident" is Justin Bieber's track, not a hymn's video (#2005).
+              (songVersionsOf(song).length === 0 && (song.views ?? -1) >= (named.views ?? 0))),
+        )
       ? [named]
       : [];
   const found = new Set(candidates);
@@ -366,9 +375,9 @@ export interface YtSectionView<S extends YtSong> extends YtSearchAnswer<S> {
    */
   readonly top: YtSearchTop<S> | null;
   /**
-   * The song YT Music found that is Search's top result for the query (`topNamedSong`) when the
-   * Library has it, so it isn't shown: the top result is the Library's copy, and [top] is null
-   * rather than another result (#1813). Null otherwise.
+   * The song YT Music found that is its best result for the query, over everything it found
+   * (`topNamedSong` first), when the Library has it, so it isn't shown: the top result is the
+   * Library's copy, and [top] is null rather than another result (#1813, #2006). Null otherwise.
    */
   readonly namedInLibrary: S | null;
   readonly note: YtSectionNote | null;
@@ -474,9 +483,11 @@ export const ytSectionView = <S extends YtSong>(
         albums: section.albums.filter((album) => !library.hasAlbum(album)),
         playlists: section.playlists,
       };
-      // The song the query names may be one the Library has: its copy is the top result then.
-      const named = topNamedSong(section.query, section.songs, (song) => song);
-      const namedInLibrary = named !== null && library.hasSong(named) ? named : null;
+      // YT Music's best result, the Library's songs included, may be one the Library has: its
+      // copy is the top result then, also when the Library's search didn't list it ("mainchild",
+      // a typo YouTube reads as "Manchild"; #2006).
+      const best = ytTop(section.query, section);
+      const namedInLibrary = best?.kind === "song" && library.hasSong(best.song) ? best.song : null;
       const top = namedInLibrary === null ? ytTop(section.query, shown) : null;
       // The line is about songs, artists and albums; the shelf shows either way.
       const note = !lacksMusic(shown)

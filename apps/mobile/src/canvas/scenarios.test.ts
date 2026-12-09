@@ -64,6 +64,7 @@ test("Search's field has its filled and focused states too", () => {
 test("the main screens and every Settings route have named scenarios", () => {
   const routes = {
     home: "/",
+    "home-title-hint": "/",
     "now-playing": "/",
     "now-playing-lyrics": "/",
     "up-next": "/",

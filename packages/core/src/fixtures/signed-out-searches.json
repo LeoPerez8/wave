@@ -1,0 +1,5678 @@
+{
+  "confident": {
+    "songs": [
+      {
+        "videoId": "t4DyuBtNFrc",
+        "title": "Confident (feat. Chance The Rapper)",
+        "artists": ["Justin Bieber"],
+        "album": "Journals",
+        "durationMs": 249000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 1000000000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "J3JvEc6F054",
+        "title": "Confident",
+        "artists": ["Demi Lovato"],
+        "album": "Confident (Deluxe Edition)",
+        "durationMs": 206000,
+        "artworkUrl": null,
+        "explicit": true,
+        "views": 831000000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "fiFulIBZ8M0",
+        "title": "Confident",
+        "artists": ["Demi Lovato"],
+        "album": "Confident",
+        "durationMs": 206000,
+        "artworkUrl": null,
+        "explicit": true,
+        "views": 831000000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "-mDBY8uOgUI",
+        "title": "Confidence",
+        "artists": ["Kim"],
+        "album": "Premiers pas",
+        "durationMs": 225000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 69000000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "ym7Q3FAfNwM",
+        "title": "Confidant",
+        "artists": ["Palaye Royale"],
+        "album": "Confidant",
+        "durationMs": 187000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 332000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "ZwBSNskARU4",
+        "title": "confident (slowed + reverb)",
+        "artists": ["dark academia", "brown eyed girl"],
+        "album": "confident",
+        "durationMs": 88000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 7700,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "MBBfAcLHfEE",
+        "title": "Confident",
+        "artists": ["KIDZ BOP Kids"],
+        "album": "KIDZ BOP 31",
+        "durationMs": 206000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 621000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "BlcvsriI8ts",
+        "title": "Confidence",
+        "artists": ["Ocean Alley"],
+        "album": "Chiaroscuro",
+        "durationMs": 254000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 22000000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "rpuRcg7B7lk",
+        "title": "Confident",
+        "artists": ["Ginjah"],
+        "album": "The Reggae Soul Man",
+        "durationMs": 230000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 4700,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "qkNeQLrbcLo",
+        "title": "Confidential to You",
+        "artists": ["Owen Grey"],
+        "album": "Hit After Hit After Hit, Vol. 3",
+        "durationMs": 194000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 3700000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "LAG_xWgQ9do",
+        "title": "confident",
+        "artists": ["brown eyed girl"],
+        "album": "confident",
+        "durationMs": 74000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 11000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "oqs4-wl20cM",
+        "title": "Confidence (Sped Up)",
+        "artists": ["Kim"],
+        "album": "Confidence",
+        "durationMs": 196000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 373000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "803laZJ5ZRY",
+        "title": "I Will Be Confident",
+        "artists": ["Steven Furtick"],
+        "album": "I Will Be Confident",
+        "durationMs": 185000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 622000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "d8ZhhckLbF8",
+        "title": "Confident (Stripped Down)",
+        "artists": ["Archer Marsh"],
+        "album": "Sequēns",
+        "durationMs": 181000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 1100000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "szMJ3iORtGk",
+        "title": "Copines x Confidence",
+        "artists": ["MysticDreamer", "skippless"],
+        "album": "Copines x Confidence",
+        "durationMs": 170000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 383000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "fz8XGRIN9lY",
+        "title": "Confident",
+        "artists": ["Lil Scrappy"],
+        "album": "Confident",
+        "durationMs": 276000,
+        "artworkUrl": null,
+        "explicit": true,
+        "views": 76000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "vaPUqUWyMbs",
+        "title": "Confident",
+        "artists": ["Romeo"],
+        "album": "God's Gift Soundtrack",
+        "durationMs": 168000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 11000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "3Yfhy25HVMY",
+        "title": "Confident",
+        "artists": ["Celebration Music", "Lauren Tyler"],
+        "album": "Confident",
+        "durationMs": 393000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 22000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "euNCulxGR4o",
+        "title": "Confident (instrumental)",
+        "artists": ["Party Tyme"],
+        "album": "Hottest Hits 2026, Vol. 9 (instrumental)",
+        "durationMs": 248000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 16000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "tsWnCSz3xS0",
+        "title": "Confidence",
+        "artists": ["Childlike CiCi"],
+        "album": "Confidence",
+        "durationMs": 116000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 200000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      }
+    ],
+    "videos": [
+      {
+        "videoId": "eIbnuqgXJ2Q",
+        "title": "‣ Demi Lovato – Confident [Ballerina | Leap]",
+        "artists": ["clip.RENEUBOOK+"],
+        "album": null,
+        "durationMs": 203000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 119000000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "r32B_vLqC-Y",
+        "title": "Confident",
+        "artists": ["Steffany Gretzinger"],
+        "album": null,
+        "durationMs": 364000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 14000000,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV"
+      },
+      {
+        "videoId": "IDTC3tzDegI",
+        "title": "justin bieber - Confident (sped up)",
+        "artists": ["stamina"],
+        "album": null,
+        "durationMs": 228000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 3200000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "B9ahLjJkRRI",
+        "title": "Confident - Demi Lovato Lyrics",
+        "artists": ["Sarah Holland"],
+        "album": null,
+        "durationMs": 206000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 13000000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "P6aGuGLXw9M",
+        "title": "Confident- Ballerina",
+        "artists": ["FilmSong"],
+        "album": null,
+        "durationMs": 215000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 94000000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "l-Jv-lYfcHg",
+        "title": "Jonathan C. Gambela - Confident (Lyrics#2)",
+        "artists": ["Jonathan C. Gambela"],
+        "album": null,
+        "durationMs": 286000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 1600000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "KtsQUZMWnDk",
+        "title": "[Dream Academy] Team 1 Confident (by Demi Lovato) Lyrics (Color Coded Lyrics)",
+        "artists": ["Chaereve"],
+        "album": null,
+        "durationMs": 143000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 92000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "62MERpCrxsw",
+        "title": "Kim - Confidence (Lyrics) \"Je le sens c’est lui l’homme de ma vie\" [Tiktok Song]",
+        "artists": ["Only Vibes Lyrics"],
+        "album": null,
+        "durationMs": 225000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 9600000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "FLgQiI7lqXE",
+        "title": "Neymar Jr - CONFIDENT (Justin Bieber)",
+        "artists": ["GoatFootballFx 🎼"],
+        "album": null,
+        "durationMs": 247000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 123000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "PGGjXdlbW58",
+        "title": "Confidence",
+        "artists": ["Ocean Alley"],
+        "album": null,
+        "durationMs": 260000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 15000000,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV"
+      },
+      {
+        "videoId": "G3qGssYNdkU",
+        "title": "Confident",
+        "artists": ["Steffany Gretzinger I Bobby Strand"],
+        "album": null,
+        "durationMs": 340000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 1800000,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV"
+      },
+      {
+        "videoId": "RzV_RB_0J6E",
+        "title": "CONFIDENT",
+        "artists": ["Arrangers' Publishing Company"],
+        "album": null,
+        "durationMs": 109000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 958000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "0RK4ClD4y7U",
+        "title": "Confidant",
+        "artists": ["Palaye Royale"],
+        "album": null,
+        "durationMs": 187000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 205000,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV"
+      },
+      {
+        "videoId": "Vr78Bq3DdIw",
+        "title": "대담하니까 끌리는 거야 Justin Bieber-Confident",
+        "artists": ["영아치"],
+        "album": null,
+        "durationMs": 130000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 116000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "m5kNyifKM3o",
+        "title": "escute essa música para se sentir PODEROSA🌹",
+        "artists": ["ᴄamis"],
+        "album": null,
+        "durationMs": 205000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 7200000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "kIe2iR3hzGQ",
+        "title": "Nightcore - Confident",
+        "artists": ["Evercore "],
+        "album": null,
+        "durationMs": 175000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 50000000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "mWNLOsXH5rU",
+        "title": "kim - confidence (slowed to perfection)",
+        "artists": ["Kyen"],
+        "album": null,
+        "durationMs": 131000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 3800000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "jtzs8GrIXKA",
+        "title": "demi lovato - confident // slowed & reverb",
+        "artists": ["𝑠𝑒𝑟𝑒𝑖𝑛𝑒"],
+        "album": null,
+        "durationMs": 239000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 409000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "_hxuI6IwjqQ",
+        "title": "Demi Lovato- Confident (Lyrics Video)",
+        "artists": ["Music Terminal"],
+        "album": null,
+        "durationMs": 216000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 52000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "YJywEbubEkU",
+        "title": "Confidence",
+        "artists": ["Ocean Alley"],
+        "album": null,
+        "durationMs": 254000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 2000000,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV"
+      }
+    ],
+    "artists": [
+      { "name": "Justin Bieber", "browseId": "UCGvj8kfUV5Q6lzECIrGY19g", "audience": null },
+      { "name": "Confident", "browseId": "UCNafTjQYoEgGcRUSy1usDsg", "audience": null },
+      { "name": "Confident", "browseId": "UCwJdIjIlUtBuIEv77TnOgWw", "audience": null },
+      { "name": "Confident", "browseId": "UC57SEyUqYsMDPQkeQfqEPJg", "audience": null },
+      { "name": "Confident of Victory", "browseId": "UCAo_2y_5tfUFonqH0r_j4BQ", "audience": null },
+      { "name": "Cahdo Confident", "browseId": "UCS8E__lNTRBGLNAMbVCaAFQ", "audience": null },
+      {
+        "name": "Bardolph the Confident",
+        "browseId": "UCR8FjBbdmhHx3k6BrwklEWA",
+        "audience": null
+      },
+      { "name": "De confident DJ", "browseId": "UCupPUFlnV2Ff6ju_qPujJXw", "audience": null },
+      { "name": "Demi Lovato", "browseId": "UCwem2sj-QUJCiWiPAo9JuAw", "audience": null }
+    ],
+    "albums": [
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_qFkbrz4IU5K",
+        "title": "Confident Confident Spin Time",
+        "artists": ["Rainbow Melody Kids"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_ub1CzmXiuCh",
+        "title": "Dreamy Comets on a Confident Night",
+        "artists": ["Jay Parmar"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_jCBVXl6aHdp",
+        "title": "Confident",
+        "artists": ["Farenite"],
+        "year": 2025,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_d1tKrZ9jiKB",
+        "title": "Confident",
+        "artists": ["Jeffrey Hack"],
+        "year": 2022,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_aoCxunB5GZK",
+        "title": "CONFIDENT",
+        "artists": ["Sam13prod"],
+        "year": 2025,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_gXaVp3Ng66x",
+        "title": "Confident",
+        "artists": ["kathlin malina"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_bTatlSnWJqi",
+        "title": "CONFIDENT",
+        "artists": ["Gage Tucker"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_w8c8qPI7Mt9",
+        "title": "Confident",
+        "artists": ["KRVVEN"],
+        "year": 2025,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_zvzLDAGSb6M",
+        "title": "Confident",
+        "artists": ["Hemp Hero"],
+        "year": 2025,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_mbypfFzNFwa",
+        "title": "Confident",
+        "artists": ["Stephanie Haavik"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_xb7AuqZS6pi",
+        "title": "Confident",
+        "artists": ["EmiNAI"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_BQyuKrx0Suh",
+        "title": "CONFIDENT Pt. 2",
+        "artists": ["PLOT4TEEN"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_hT6vbw8mt4v",
+        "title": "Confident",
+        "artists": ["Ohzey"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_alx7XWLJE1C",
+        "title": "CONFIDENT (feat. Ottrok & brutalboy)",
+        "artists": ["OffSebi"],
+        "year": 2025,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_HvfDXYYGvql",
+        "title": "Confident",
+        "artists": ["The_Mountain"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_kEPSphkOMgU",
+        "title": "Confident",
+        "artists": ["Piano Lokuta"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_k5JCfNAypAD",
+        "title": "Confident",
+        "artists": ["$u$ $pence"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_KaSjR7IBTfH",
+        "title": "Confident",
+        "artists": ["YngSolomon"],
+        "year": 2025,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "album",
+        "browseId": "MPREb_DI0c6JNV39G",
+        "title": "Confident",
+        "artists": ["TERA KIRA"],
+        "year": 2025,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "ep",
+        "browseId": "MPREb_AYfDv23VpHm",
+        "title": "Confident",
+        "artists": ["KJKA$H"],
+        "year": 2024,
+        "artworkUrl": null
+      }
+    ]
+  },
+  "confident demi": {
+    "songs": [
+      {
+        "videoId": "fiFulIBZ8M0",
+        "title": "Confident",
+        "artists": ["Demi Lovato"],
+        "album": "Confident",
+        "durationMs": 206000,
+        "artworkUrl": null,
+        "explicit": true,
+        "views": 831000000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "J3JvEc6F054",
+        "title": "Confident",
+        "artists": ["Demi Lovato"],
+        "album": "Confident (Deluxe Edition)",
+        "durationMs": 206000,
+        "artworkUrl": null,
+        "explicit": true,
+        "views": 831000000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "tJqD07BNbhw",
+        "title": "Confident",
+        "artists": ["Miriam-Teak Lee", "Melanie La Barrie", "Original London Cast of & Juliet"],
+        "album": "& Juliet (Original London Cast Recording)",
+        "durationMs": 201000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 736000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "SxJ4EywS28w",
+        "title": "Confident (Vocal Version)",
+        "artists": ["Karaoke Juice"],
+        "album": "Confident (Originally Performed by Demi Lovato) [Karaoke Versions]",
+        "durationMs": 207000,
+        "artworkUrl": null,
+        "explicit": true,
+        "views": 244,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "yWT74MX4X7w",
+        "title": "Confident",
+        "artists": ["TeraBrite"],
+        "album": "Confident",
+        "durationMs": 204000,
+        "artworkUrl": null,
+        "explicit": true,
+        "views": 374000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "UZoU4735NAU",
+        "title": "Confident Epic Theme",
+        "artists": ["AXS Music"],
+        "album": "Epic Themes",
+        "durationMs": 67000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 659,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "GnlwP768PH8",
+        "title": "Confident (Made Popular By Demi Lovato) [Instrumental Version]",
+        "artists": ["Party Tyme Karaoke"],
+        "album": "Party Tyme Karaoke - Instrumentals 6",
+        "durationMs": 207000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 143,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "BX2RHjpvZ7Y",
+        "title": "Confident",
+        "artists": ["Fuchsia Boom Band"],
+        "album": "Girl Power Playlist",
+        "durationMs": 205000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 53000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "Bz2-WE2783I",
+        "title": "Confident",
+        "artists": ["Eduardo Andrade"],
+        "album": "Eduardo Andrade Canta Demi Lovato",
+        "durationMs": 200000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 85,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "1QdqilO2waE",
+        "title": "Confident (La Voz US)",
+        "artists": ["Kemily Corrales", "Mava González"],
+        "album": "Confident (La Voz US)",
+        "durationMs": 149000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 1800,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "b6nzz_b8OIg",
+        "title": "Wildfire",
+        "artists": ["Demi Lovato"],
+        "album": "Confident (Deluxe Edition)",
+        "durationMs": 200000,
+        "artworkUrl": null,
+        "explicit": true,
+        "views": 5600000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "Gpr3IYodBA4",
+        "title": "Confident (Instrumental Version)",
+        "artists": ["Karaoke Juice"],
+        "album": "Confident (Originally Performed by Demi Lovato) [Karaoke Versions]",
+        "durationMs": 207000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 7600,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "apwHTIk4IjA",
+        "title": "Confident Originally Performed By Demi Lovato (Karaoke Version)",
+        "artists": ["Sunfly Karaoke"],
+        "album": "October Karaoke Hits 2015",
+        "durationMs": 204000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 421,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "kZAEIDgXIYk",
+        "title": "Stone Cold",
+        "artists": ["Demi Lovato"],
+        "album": "Confident",
+        "durationMs": 192000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 324000000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "wQtmwbtSDZw",
+        "title": "Confident (Crossfit EDM Mix)",
+        "artists": ["Crossfit Junkies"],
+        "album": "100 Best of 2018! Workout + Crossfit - Music Playlist",
+        "durationMs": 208000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 20000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "_Fm6S2av7Xw",
+        "title": "Confident",
+        "artists": ["Piano Tribute Players"],
+        "album": "Piano Tribute to Demi Lovato",
+        "durationMs": 188000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 194,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "OVOfENYqc6E",
+        "title": "Confident (instrumental)",
+        "artists": ["Party Tyme"],
+        "album": "Pop Female Hits 2015, Vol. 1 (Instrumental)",
+        "durationMs": 206000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 72,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "_3vVGfh7tkk",
+        "title": "Confident (Karaoke Instrumental Version) (Originally Performed By Demi Lovato)",
+        "artists": ["Ratchet Instrumentals"],
+        "album": "Ratchet Instrumentals 2015, Vol. 10 (Karaoke Instrumental)",
+        "durationMs": 206000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 3100,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "ENNfc5nsSxU",
+        "title": "Confident",
+        "artists": ["Piano Project"],
+        "album": "Piano Renditions of Demi Lovato",
+        "durationMs": 204000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 71,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "8g2DcsqoUqw",
+        "title": "Confident (Originally Performed By Demi Lovato)",
+        "artists": ["Hit The Button Karaoke"],
+        "album": "Karaoke Picks - Diva Power Pop! Vol.2",
+        "durationMs": 206000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 1400000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      }
+    ],
+    "videos": [
+      {
+        "videoId": "Pmysy7IFka4",
+        "title": "Confident - Demi Lovato [Sub Español]",
+        "artists": ["nebbee"],
+        "album": null,
+        "durationMs": 230000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 2900000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "fNGphwG4jlE",
+        "title": "#002 Confident - Demi Lovato || Music for Rhythmic Gymnastics",
+        "artists": ["Rg Comets"],
+        "album": null,
+        "durationMs": 91000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 214000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "KtsQUZMWnDk",
+        "title": "[Dream Academy] Team 1 Confident (by Demi Lovato) Lyrics (Color Coded Lyrics)",
+        "artists": ["Chaereve"],
+        "album": null,
+        "durationMs": 143000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 92000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "vdO4gzbxEx4",
+        "title": "Confident by Demi Lovato - Gymnastic Floor Music",
+        "artists": ["Gymfloormusix"],
+        "album": null,
+        "durationMs": 92000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 4500000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "0xkduBULShU",
+        "title": "[DANCE IN PUBLIC] [SEGNO] Demi Lovato - CONFIDENT | Ashley Choreography | LONDON",
+        "artists": ["Segno Official"],
+        "album": null,
+        "durationMs": 107000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 95000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "txIK7cts4kM",
+        "title": "demi lovato - confident (slowed + reverb)",
+        "artists": ["slowed aureal"],
+        "album": null,
+        "durationMs": 240000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 41000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "nmjO1p9Oxrk",
+        "title": "La La Land (Closed-Captioned)",
+        "artists": ["Demi Lovato"],
+        "album": null,
+        "durationMs": 224000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 143000000,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV"
+      },
+      {
+        "videoId": "uNwl_g5KUWE",
+        "title": "Confident Womanizer - Demi Lovato & Britney Spears (Mashup)",
+        "artists": ["Rick Mashups"],
+        "album": null,
+        "durationMs": 242000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 852000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "XXQiV7RsP28",
+        "title": "Nightcore - Confident - (Lyrics)",
+        "artists": ["Nightcore Zeus"],
+        "album": null,
+        "durationMs": 190000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 6900000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "kIe2iR3hzGQ",
+        "title": "Nightcore - Confident",
+        "artists": ["Evercore "],
+        "album": null,
+        "durationMs": 175000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 50000000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "wkWkoaK5g50",
+        "title": "Multifemale | Confident",
+        "artists": ["tamyxvids"],
+        "album": null,
+        "durationMs": 207000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 4900000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "DG-eccOD2hM",
+        "title": "Kellyoke | Confident (Demi Lovato)",
+        "artists": ["KC Videos"],
+        "album": null,
+        "durationMs": 105000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 126000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "wD2qDVmqyfk",
+        "title": "Confident By Demi Lovato (Spider-Man Homecoming Trailer Music)",
+        "artists": ["The Local Guy"],
+        "album": null,
+        "durationMs": 207000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 5400000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "WU7eeZfAj5A",
+        "title": "Confident - demi lovato(Ｓｌｏｗｅｄ)",
+        "artists": ["𓆩♡𓆪"],
+        "album": null,
+        "durationMs": 258000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 240000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "9qS9akozJpQ",
+        "title": "Confident - Demi Lovato (Male Cover Original Key)",
+        "artists": ["Corvyx"],
+        "album": null,
+        "durationMs": 195000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 81000,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV"
+      },
+      {
+        "videoId": "a2LgTQYAuFw",
+        "title": "Demi Lovato - Confident Remix",
+        "artists": ["Sixlei"],
+        "album": null,
+        "durationMs": 207000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 272000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "0nZm-GBAfUU",
+        "title": "Chase Holfelder - \"Confident\" (Demi Lovato Cover) #BestCoverEver",
+        "artists": ["Chase Holfelder"],
+        "album": null,
+        "durationMs": 243000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 749000,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV"
+      },
+      {
+        "videoId": "7In6CEVQybQ",
+        "title": "Demi Lovato  - Confident (Spanish Version) -  Giorgio",
+        "artists": ["Giorgio"],
+        "album": null,
+        "durationMs": 211000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 139000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "xsnGhrrspSM",
+        "title": "Demi Lovato - Confident (Karaoke Version)",
+        "artists": ["PARTY TYME KARAOKE CHANNEL"],
+        "album": null,
+        "durationMs": 214000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 53000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "Rv2zFb67Vxs",
+        "title": "Demi Lovato - Confident (Traducida al Español)",
+        "artists": ["Aureal"],
+        "album": null,
+        "durationMs": 214000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 1900000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      }
+    ],
+    "artists": [
+      { "name": "Demi Lovato", "browseId": "UCwem2sj-QUJCiWiPAo9JuAw", "audience": null }
+    ],
+    "albums": [
+      {
+        "kind": "album",
+        "releaseType": "album",
+        "browseId": "MPREb_0QMX0BmrCkk",
+        "title": "Confident",
+        "artists": ["Demi Lovato"],
+        "year": 2015,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_4eGlll8qI8t",
+        "title": "Confident (Rock Version)",
+        "artists": ["Demi Lovato"],
+        "year": 2023,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_P2930je46Rz",
+        "title": "Confident (Instrumental / Karaoke Version) [In the Style of Demi Lovato]",
+        "artists": ["HQ INSTRUMENTALS"],
+        "year": 2015,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_hHfPoN6gBd4",
+        "title": "Confident (Originally Performed by Demi Lovato) [Karaoke Versions]",
+        "artists": ["Karaoke Juice"],
+        "year": 2015,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "album",
+        "browseId": "MPREb_TmkYuqTDOpV",
+        "title": "MCP Performs Demi Lovato: Confident",
+        "artists": ["Molotov Cocktail Piano"],
+        "year": 2015,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "ep",
+        "browseId": "MPREb_dIwAD4OCdqC",
+        "title": "Confident (Remixes)",
+        "artists": ["Demi Lovato"],
+        "year": 2015,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_2QnJGlnJ5Zq",
+        "title": "Confident (Karaoke Version) (Originally Performed by Demi Lovato)",
+        "artists": ["All Day Karaoke"],
+        "year": 2015,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "album",
+        "browseId": "MPREb_6zB7tbAyZUr",
+        "title": "REVAMPED",
+        "artists": ["Demi Lovato"],
+        "year": 2023,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_8BqgwuESLsC",
+        "title": "Confident",
+        "artists": ["Desirae Demi"],
+        "year": 2015,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_7KTcaeZMzUK",
+        "title": "Confident (Originally Performed by Demi Lovato) [Instrumental Version]",
+        "artists": ["Karaoke Pro"],
+        "year": 2015,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_pdvFVWWxums",
+        "title": "Confident (Originally Performed by Demi Lovato) [Karaoke Version]",
+        "artists": ["Singer's Edge Karaoke"],
+        "year": 2016,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "album",
+        "browseId": "MPREb_8KhRdNmNrDt",
+        "title": "Piano Renditions of Demi Lovato",
+        "artists": ["Piano Project"],
+        "year": 2020,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "album",
+        "browseId": "MPREb_eXudMLGA7m7",
+        "title": "Tell Me You Love Me",
+        "artists": ["Demi Lovato"],
+        "year": 2017,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "album",
+        "browseId": "MPREb_rMegpebUBPU",
+        "title": "Unbroken",
+        "artists": ["Demi Lovato"],
+        "year": 2011,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "album",
+        "browseId": "MPREb_ltley1hFeAj",
+        "title": "Don't Forget",
+        "artists": ["Demi Lovato"],
+        "year": 2008,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "album",
+        "browseId": "MPREb_xgqnTvXQOFM",
+        "title": "Watermelon Sugar",
+        "artists": ["Aiden Yoo"],
+        "year": 2024,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "album",
+        "browseId": "MPREb_oWwbHq3akAu",
+        "title": "Watermelon Sugar",
+        "artists": ["Lee sang gul"],
+        "year": 2024,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "album",
+        "browseId": "MPREb_a9ZNA41VIO2",
+        "title": "Lullaby Versions of Demi Lovato",
+        "artists": ["Twinkle Twinkle Little Rock Star"],
+        "year": 2017,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "album",
+        "browseId": "MPREb_mXdQvyCqLnx",
+        "title": "Demi",
+        "artists": ["Demi Lovato"],
+        "year": 2013,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "album",
+        "browseId": "MPREb_xIAZOdk4eAB",
+        "title": "Acoustic Guitar Renditions of Demi Lovato",
+        "artists": ["Acoustic Heartstrings"],
+        "year": 2025,
+        "artworkUrl": null
+      }
+    ]
+  },
+  "manchild": {
+    "songs": [
+      {
+        "videoId": "DntZ3-yCaFs",
+        "title": "Manchild",
+        "artists": ["Sabrina Carpenter"],
+        "album": "Man’s Best Friend",
+        "durationMs": 214000,
+        "artworkUrl": null,
+        "explicit": true,
+        "views": 526000000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "q_6sF5gCO7Q",
+        "title": "Manchild (Sped Up)",
+        "artists": ["skyemane", "Sapphink"],
+        "album": "Manchild",
+        "durationMs": 174000,
+        "artworkUrl": null,
+        "explicit": true,
+        "views": 1500,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "o5IlnEG1o5o",
+        "title": "Manchild (Sped Up Nightcore)",
+        "artists": ["adamxyz", "Mr Demon"],
+        "album": "Manchild",
+        "durationMs": 185000,
+        "artworkUrl": null,
+        "explicit": true,
+        "views": 578,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "7VmeKSgoPwE",
+        "title": "Manchild",
+        "artists": ["Bongo Cat"],
+        "album": "Manchild",
+        "durationMs": 143000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 161000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "ejXmvp_Wtg0",
+        "title": "Manchild (adage 3)",
+        "artists": ["Nate Fifield"],
+        "album": "Ballet Class Pop Hits, Vol. 11",
+        "durationMs": 88000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 3700,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "KmUIurHYDiI",
+        "title": "Manchild",
+        "artists": ["Haley Smalls"],
+        "album": "The Cure IV",
+        "durationMs": 156000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 21000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "2UCHhcae6V8",
+        "title": "Manchild",
+        "artists": ["Sabah"],
+        "album": "Manchild",
+        "durationMs": 247000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 948,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "UzVaYrfM5XY",
+        "title": "Manchild Lullaby",
+        "artists": ["Jane Olivor"],
+        "album": "The Best side Of Goodbye",
+        "durationMs": 262000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 16000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "xLMFrLYs9zA",
+        "title": "Manchild (Originally Performed by Sabrina Carpenter) (Karaoke Version)",
+        "artists": ["karaoke SESH"],
+        "album": "Manchild (Originally Performed by Sabrina Carpenter) (Karaoke Version)",
+        "durationMs": 213000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 1000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "5G108_ufaaQ",
+        "title": "manchild",
+        "artists": ["bbygirl"],
+        "album": "manchild",
+        "durationMs": 191000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 1600,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "dKX7gceKHSI",
+        "title": "Manchild",
+        "artists": ["JKRUNK"],
+        "album": "Manchild",
+        "durationMs": 200000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 38,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "C4XpQVbKr3E",
+        "title": "Manchild (Cover)",
+        "artists": ["Domac"],
+        "album": "Manchild (Cover)",
+        "durationMs": 208000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 3000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "CqUXa7lTxj8",
+        "title": "MANCHILD",
+        "artists": ["TURBORAVE", "HYPERAVE"],
+        "album": "MANCHILD",
+        "durationMs": 98000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 1600,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "2MOOBrlFOBs",
+        "title": "Manchild",
+        "artists": ["Sabrina Ambrica"],
+        "album": "Nonsense",
+        "durationMs": 175000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 615,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "g5iIj1k_cvw",
+        "title": "Manchild",
+        "artists": ["Leon Leke"],
+        "album": "Manchild",
+        "durationMs": 198000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 44,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "X4hSKd_QK18",
+        "title": "Manchild",
+        "artists": ["Emilie Alexandra", "Mike Parda"],
+        "album": "Manchild",
+        "durationMs": 179000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 980,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "Xoje86nFvvk",
+        "title": "Manchild",
+        "artists": ["Sabrina Lubica"],
+        "album": "Manchild",
+        "durationMs": 173000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 43,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "EhCaUfVOPzQ",
+        "title": "Manchild",
+        "artists": ["Zoom Karaoke"],
+        "album": "Zoom Karaoke - Sabrina Carpenter Collection",
+        "durationMs": 210000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 22000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "n2VAeVvSJOY",
+        "title": "Manchild (Workout Version 136 BPM)",
+        "artists": ["Power Music Workout"],
+        "album": "55 Smash Hits! Running Mix Vol. 13",
+        "durationMs": 214000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 25000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "IVp6Mgx_h24",
+        "title": "Manchild",
+        "artists": ["MARSTEREON", "Jeasmine", "Deep Mage"],
+        "album": "Manchild",
+        "durationMs": 163000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 3900,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      }
+    ],
+    "videos": [
+      {
+        "videoId": "aSugSGCC12I",
+        "title": "Manchild",
+        "artists": ["Sabrina Carpenter"],
+        "album": null,
+        "durationMs": 237000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 255000000,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV"
+      },
+      {
+        "videoId": "U3p4dtCX7ns",
+        "title": "Sabrina Carpenter  - Manchild | Full Song Easy Dance Choreography",
+        "artists": ["Kho Franky"],
+        "album": null,
+        "durationMs": 214000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 100000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "cD0yorv_1Hg",
+        "title": "Manchild (Official Music Video)",
+        "artists": ["KIDZ BOP Kids"],
+        "album": null,
+        "durationMs": 207000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 1400000,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV"
+      },
+      {
+        "videoId": "hlf0TqVyC0E",
+        "title": "Sabrina Carpenter, Manchild | slowed + reverb |",
+        "artists": ["slowed + reverb club"],
+        "album": null,
+        "durationMs": 253000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 242000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "hIPVoJ2yfj8",
+        "title": "Manchild from the man’s pov #manchild #sabrinacarpenter #sabrinacarpentertour #pov #sabrinatour",
+        "artists": ["Chloe Duvall"],
+        "album": null,
+        "durationMs": 66000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 31000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "1A06gYg4xNY",
+        "title": "What if Manchild was written from the man’s pov? #manchild #sabrinacarpenter #sabrinacarpentertour",
+        "artists": ["Chloe Duvall"],
+        "album": null,
+        "durationMs": 70000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 37000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "ADFYS__vppY",
+        "title": "Sabrina Carpenter – “Manchild” (Live Debut) at Primavera Sound 2025 [First Performance Ever]",
+        "artists": ["OSCAR JACKS"],
+        "album": null,
+        "durationMs": 217000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 30000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "smAgGDKQJLU",
+        "title": "Sabrina Carpenter - Manchild 💔 (slowed & reverb)",
+        "artists": ["sanity"],
+        "album": null,
+        "durationMs": 250000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 208000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "27CZT9TSK3o",
+        "title": "Sabrina Carpenter - Manchild (Live @ Lollapalooza Chicago)",
+        "artists": ["evrim"],
+        "album": null,
+        "durationMs": 239000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 306000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "i_2hr8IGcKo",
+        "title": "Manchild, but BLUEGRASS | Sabrina Carpenter cover",
+        "artists": ["Andrew Wolverton Music"],
+        "album": null,
+        "durationMs": 77000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 1100,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "tWPaLok6tO0",
+        "title": "Sabrina Carpenter - Manchild (Official Video) || Sub. Español + Lyrics",
+        "artists": ["tivs14"],
+        "album": null,
+        "durationMs": 199000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 8400,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "zMBlSvGZmto",
+        "title": "Sabrina Carpenter -  Manchild (Sub Español + AMV)",
+        "artists": ["PsychoLover Subs"],
+        "album": null,
+        "durationMs": 214000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 6300,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "3zNx6b9ustM",
+        "title": "Sabrina Carpenter Manchild Live Short and Sweet Tour Pittsburgh PA 10/23/25",
+        "artists": ["Sonny Sylvio"],
+        "album": null,
+        "durationMs": 254000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 324000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "XFWavU6-Tiw",
+        "title": "Sabrina Carpenter - Manchild (Tradução) (Legendado) (Clipe Oficial)",
+        "artists": ["Max Legendas"],
+        "album": null,
+        "durationMs": 218000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 6700,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "x6y8wT6hKcQ",
+        "title": "Manchild – Sabrina Carpenter (Acoustic Cover) | Kristen Barry",
+        "artists": ["Kristen Barry Covers"],
+        "album": null,
+        "durationMs": 61000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 518,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "0Do82IV6yHk",
+        "title": "KIDZ BOP Kids - Manchild (Dance Along)",
+        "artists": ["KIDZ BOP"],
+        "album": null,
+        "durationMs": 198000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 189000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "XuYKYjJlRHo",
+        "title": "MANCHILD || Lyrics || MT",
+        "artists": ["World Wide Music"],
+        "album": null,
+        "durationMs": 182000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 208,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "roA06k31SgM",
+        "title": "Manchild",
+        "artists": ["Latin City"],
+        "album": null,
+        "durationMs": 214000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 1000000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "R6mYm7lT2UI",
+        "title": "Sabrina Carpenter - Manchild (Sub. Español + Lyrics)",
+        "artists": ["Leo + The Pears"],
+        "album": null,
+        "durationMs": 213000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 380000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "tZDE2fQKhm8",
+        "title": "The Making of 'Manchild' | Vevo Footnotes",
+        "artists": ["Sabrina Carpenter"],
+        "album": null,
+        "durationMs": 240000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 621000,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV"
+      }
+    ],
+    "artists": [
+      { "name": "Sabrina Carpenter", "browseId": "UCz51ZodJbYUNfkdPHOjJKKw", "audience": null }
+    ],
+    "albums": [
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_OWgyNy0MAac",
+        "title": "Manchild",
+        "artists": ["Sabrina Carpenter"],
+        "year": 2025,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "album",
+        "browseId": "MPREb_pVB8g2H7EOq",
+        "title": "Manchild",
+        "artists": ["Shyheim"],
+        "year": 1999,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_vTDKtSSX5za",
+        "title": "Manchild (Piano Lullaby)",
+        "artists": ["Lullaby to Sleep"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_MEirLYn3UPi",
+        "title": "Manchild",
+        "artists": ["Nowhere Street"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_lvTYidWA5Pl",
+        "title": "Manchild",
+        "artists": ["Dire Wolf Death Trap"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_2UGhXvZpzgh",
+        "title": "Manchild (en español)",
+        "artists": ["angiesalazarr"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_a3ao0HdZdMc",
+        "title": "Manchild",
+        "artists": ["Sia & Neneh Cherry"],
+        "year": 2022,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_bjCU27GT6Dt",
+        "title": "Manchild",
+        "artists": ["skyemane & Sapphink"],
+        "year": 2025,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_5qZl5ZMxsX9",
+        "title": "Manchild",
+        "artists": ["KIDZ BOP Kids"],
+        "year": 2025,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_lWUW292wfVs",
+        "title": "Manchild",
+        "artists": ["Franklaay & Melodyz Town"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_a1T2hckSdEf",
+        "title": "manchild",
+        "artists": ["Vallvete & Slawd"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_7YHVvq9EfbA",
+        "title": "Manchild",
+        "artists": ["Bongo Cat"],
+        "year": 2025,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "album",
+        "browseId": "MPREb_ynyysgnZaFw",
+        "title": "Manchild",
+        "artists": ["Phum Viphurit"],
+        "year": 2017,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_NTGUP9ZJ81Q",
+        "title": "Manchild",
+        "artists": ["Nøvacore"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "album",
+        "browseId": "MPREb_rBarHf4ulZg",
+        "title": "Manchild",
+        "artists": ["Steve Rannazzisi"],
+        "year": 2013,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_sC7olgOvXcG",
+        "title": "Manchild",
+        "artists": ["MARSTEREON, Jeasmine & Deep Mage"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_i7dpA60xvUU",
+        "title": "Manchild",
+        "artists": ["Power Music Workout"],
+        "year": 2025,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_YoiXj5QYbRE",
+        "title": "manchild",
+        "artists": ["90degrees & Pacey"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_lmae8i9wnVD",
+        "title": "Manchild (Cover)",
+        "artists": ["Lalee de Luna"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_usto7MQp5tg",
+        "title": "Manchild",
+        "artists": ["Hyper Hamster & Techno Cats"],
+        "year": 2025,
+        "artworkUrl": null
+      }
+    ]
+  },
+  "manchild sabrina": {
+    "songs": [
+      {
+        "videoId": "DntZ3-yCaFs",
+        "title": "Manchild",
+        "artists": ["Sabrina Carpenter"],
+        "album": "Man’s Best Friend",
+        "durationMs": 214000,
+        "artworkUrl": null,
+        "explicit": true,
+        "views": 526000000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "Cmm9coKobBM",
+        "title": "Nobody’s Son",
+        "artists": ["Sabrina Carpenter"],
+        "album": "Man’s Best Friend",
+        "durationMs": 183000,
+        "artworkUrl": null,
+        "explicit": true,
+        "views": 58000000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "kIft-LUHHVA",
+        "title": "Espresso",
+        "artists": ["Sabrina Carpenter"],
+        "album": "Short n' Sweet",
+        "durationMs": 176000,
+        "artworkUrl": null,
+        "explicit": true,
+        "views": 1700000000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "-KrC-gqKTMg",
+        "title": "Nonsense",
+        "artists": ["Sabrina Carpenter"],
+        "album": "emails i can't send",
+        "durationMs": 164000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 422000000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "Ynkoeno5cfU",
+        "title": "Such A Funny Way",
+        "artists": ["Sabrina Carpenter"],
+        "album": "Man’s Best Friend (Bonus Track Version)",
+        "durationMs": 233000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 14000000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "FjOhnPD_RXo",
+        "title": "Tears",
+        "artists": ["Sabrina Carpenter"],
+        "album": "Man’s Best Friend",
+        "durationMs": 161000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 171000000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "62yox0F5lcA",
+        "title": "Please Please Please",
+        "artists": ["Sabrina Carpenter"],
+        "album": "Short n' Sweet",
+        "durationMs": 187000,
+        "artworkUrl": null,
+        "explicit": true,
+        "views": 771000000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "WhSgwDFbcB4",
+        "title": "I'm a Manchild",
+        "artists": ["Uptown Funk Empire"],
+        "album": "The Empire Strikes Back",
+        "durationMs": 282000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 2400000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "rt_z10mb_k0",
+        "title": "House Tour",
+        "artists": ["Sabrina Carpenter"],
+        "album": "Man’s Best Friend",
+        "durationMs": 170000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 90000000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "j360s9CtZTs",
+        "title": "Juno",
+        "artists": ["Sabrina Carpenter"],
+        "album": "Short n' Sweet",
+        "durationMs": 224000,
+        "artworkUrl": null,
+        "explicit": true,
+        "views": 137000000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "q_6sF5gCO7Q",
+        "title": "Manchild (Sped Up)",
+        "artists": ["skyemane", "Sapphink"],
+        "album": "Manchild",
+        "durationMs": 174000,
+        "artworkUrl": null,
+        "explicit": true,
+        "views": 1500,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "UUNF1HM4EsE",
+        "title": "Bed Chem",
+        "artists": ["Sabrina Carpenter"],
+        "album": "Short n' Sweet",
+        "durationMs": 172000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 142000000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "DcQ4t4wcv9A",
+        "title": "Manchild",
+        "artists": ["maxnolie"],
+        "album": "Manchild",
+        "durationMs": 191000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 3700,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "7VmeKSgoPwE",
+        "title": "Manchild",
+        "artists": ["Bongo Cat"],
+        "album": "Manchild",
+        "durationMs": 143000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 161000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "o5IlnEG1o5o",
+        "title": "Manchild (Sped Up Nightcore)",
+        "artists": ["adamxyz", "Mr Demon"],
+        "album": "Manchild",
+        "durationMs": 185000,
+        "artworkUrl": null,
+        "explicit": true,
+        "views": 578,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "KsVnVdM9bUc",
+        "title": "Feather",
+        "artists": ["Sabrina Carpenter"],
+        "album": "emails i can’t send fwd:",
+        "durationMs": 186000,
+        "artworkUrl": null,
+        "explicit": true,
+        "views": 400000000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "-5GI38vWew8",
+        "title": "Taste",
+        "artists": ["Sabrina Carpenter"],
+        "album": "Short n' Sweet",
+        "durationMs": 158000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 498000000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "uN_qDyNhU7o",
+        "title": "When Did You Get Hot?",
+        "artists": ["Sabrina Carpenter"],
+        "album": "Man’s Best Friend",
+        "durationMs": 146000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 90000000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "FjgeubcYIyM",
+        "title": "Manchild (Sped Up)",
+        "artists": ["adamxyz", "Mr Demon"],
+        "album": "Manchild",
+        "durationMs": 194000,
+        "artworkUrl": null,
+        "explicit": true,
+        "views": 578,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "Fq_LG6SPSFU",
+        "title": "Good Graces",
+        "artists": ["Sabrina Carpenter"],
+        "album": "Short n' Sweet",
+        "durationMs": 186000,
+        "artworkUrl": null,
+        "explicit": true,
+        "views": 74000000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      }
+    ],
+    "videos": [
+      {
+        "videoId": "aSugSGCC12I",
+        "title": "Manchild",
+        "artists": ["Sabrina Carpenter"],
+        "album": null,
+        "durationMs": 237000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 255000000,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV"
+      },
+      {
+        "videoId": "TAZkHYyio-M",
+        "title": "Manchild",
+        "artists": ["Sabrina Carpenter"],
+        "album": null,
+        "durationMs": 214000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 54000000,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV"
+      },
+      {
+        "videoId": "EgC9LUQgp_s",
+        "title": "🥵 전남친 누구보다 열심히 패는 사브리나 : Sabrina Carpenter - Manchild [가사/해석/lyrics]",
+        "artists": ["STTAYING"],
+        "album": null,
+        "durationMs": 214000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 1900000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "kgxxkpec_4k",
+        "title": "Manchild - Sabrina Carpenter [vietsub - lyrics]",
+        "artists": ["beer's bae"],
+        "album": null,
+        "durationMs": 212000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 18000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "AcpU4-auc54",
+        "title": "Sabrina Carpenter – Manchild | Instrumental",
+        "artists": ["Janette"],
+        "album": null,
+        "durationMs": 214000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 130000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "eVli-tstM5E",
+        "title": "Espresso",
+        "artists": ["Sabrina Carpenter"],
+        "album": null,
+        "durationMs": 201000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 724000000,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV"
+      },
+      {
+        "videoId": "pFyRJ8n-NWk",
+        "title": "Sabrina Carpenter - Manchild [Lyrics]",
+        "artists": ["TheLyricLantern"],
+        "album": null,
+        "durationMs": 200000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 62000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "oT7KwEYdudQ",
+        "title": "Manchild - Sabrina Carpenter (sped up)",
+        "artists": ["Perfect.All-American ᴼᴿ"],
+        "album": null,
+        "durationMs": 188000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 88000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "O8QhIGN-M7g",
+        "title": "🎻 Manchild - Sabrina Carpenter (Violin Cover with Sheet Music)",
+        "artists": ["LunaC"],
+        "album": null,
+        "durationMs": 204000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 8000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "dtFz3pn5fX8",
+        "title": "\"Manchild\" - Sabrina Carpenter (Live Cover by Audra Miller)",
+        "artists": ["Audra Miller"],
+        "album": null,
+        "durationMs": 204000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 13000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "yagOWlbs-wo",
+        "title": "Sabrina Carpenter - Manchild (Backing Vocals)",
+        "artists": ["Norris"],
+        "album": null,
+        "durationMs": 214000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 163000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "jH6IkvSW3ek",
+        "title": "Sabrina Carpenter - Nonsense (Lyrics)",
+        "artists": ["Dan Music"],
+        "album": null,
+        "durationMs": 164000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 14000000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "7ixW54J6bEo",
+        "title": "Nobody's Son (Live On Saturday Night Live / 2025)",
+        "artists": ["Sabrina Carpenter"],
+        "album": null,
+        "durationMs": 194000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 3100000,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV"
+      },
+      {
+        "videoId": "7pk1H6YU4Rk",
+        "title": "Sabrina Carpenter - Manchild (Official Roblox Video)",
+        "artists": ["Chanel Windsor"],
+        "album": null,
+        "durationMs": 227000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 187000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "SAMzXsgjPLw",
+        "title": "manchild ; sabrina carpenter (sped up | official clean)",
+        "artists": ["jmrln"],
+        "album": null,
+        "durationMs": 176000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 14000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "HrUQPmI8BMM",
+        "title": "✧ Manchild - Sabrina Carpenter // nightcore",
+        "artists": ["꒰ 𖹭 ꒱ jupiter"],
+        "album": null,
+        "durationMs": 196000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 21000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "Avb06zk6VPI",
+        "title": "Manchild - Sabrina Carpenter | Lyrics",
+        "artists": ["sTube"],
+        "album": null,
+        "durationMs": 214000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 451,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "oGdHgJPWxRo",
+        "title": "Sabrina Carpenter - Manchild (Sub. Español + Lyrics)",
+        "artists": ["jostland."],
+        "album": null,
+        "durationMs": 215000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 18000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "2xi45v4KhTc",
+        "title": "@sabrinacarpenter - Manchild (Lyrics)",
+        "artists": ["Dan Music"],
+        "album": null,
+        "durationMs": 214000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 2200000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "tZDE2fQKhm8",
+        "title": "The Making of 'Manchild' | Vevo Footnotes",
+        "artists": ["Sabrina Carpenter"],
+        "album": null,
+        "durationMs": 240000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 621000,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV"
+      }
+    ],
+    "artists": [
+      { "name": "Sabrina Carpenter", "browseId": "UCz51ZodJbYUNfkdPHOjJKKw", "audience": null }
+    ],
+    "albums": [
+      {
+        "kind": "album",
+        "releaseType": "album",
+        "browseId": "MPREb_msfRVJDqlXJ",
+        "title": "Man’s Best Friend",
+        "artists": ["Sabrina Carpenter"],
+        "year": 2025,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_OWgyNy0MAac",
+        "title": "Manchild",
+        "artists": ["Sabrina Carpenter"],
+        "year": 2025,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "album",
+        "browseId": "MPREb_FN2r5jrFXVm",
+        "title": "Short n' Sweet",
+        "artists": ["Sabrina Carpenter"],
+        "year": 2024,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_ReRxuqRNuHG",
+        "title": "Sabrina Manchild",
+        "artists": ["BetejayMadeIt"],
+        "year": 2025,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_PFkq0lymIqP",
+        "title": "Manchild (Originally Performed by Sabrina Carpenter) (Piano Karaoke Version)",
+        "artists": ["Sing2Piano"],
+        "year": 2025,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_2y49mL2VZCe",
+        "title": "Manchild (Originally Performed by Sabrina Carpenter) [Instrumental]",
+        "artists": ["Vox Freaks"],
+        "year": 2025,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "ep",
+        "browseId": "MPREb_oNTgeFfDSyh",
+        "title": "fruitcake",
+        "artists": ["Sabrina Carpenter"],
+        "year": 2023,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_Sbv0es0mxAe",
+        "title": "Manchild (Originally Performed by Sabrina Carpenter) (Karaoke Version)",
+        "artists": ["karaoke SESH"],
+        "year": 2025,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "album",
+        "browseId": "MPREb_ai2JDksOAEW",
+        "title": "emails i can't send",
+        "artists": ["Sabrina Carpenter"],
+        "year": 2022,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_i2lD5X5i5ZM",
+        "title": "Manchild (Originally Performed by Sabrina Carpenter) (Acoustic Guitar Karaoke)",
+        "artists": ["Sing2Guitar"],
+        "year": 2025,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_UYfSFPHLsfH",
+        "title": "“Manchild” – Sabrina Carpenter x Royal Investor Edition A confidential anthem for billionaires only",
+        "artists": ["LVXXVIII PRINCE OF BELIZE"],
+        "year": 2025,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "album",
+        "browseId": "MPREb_LPG8kvVZMEo",
+        "title": "Manchild",
+        "artists": ["Sabrina Lubica"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "album",
+        "browseId": "MPREb_q7IKVOFRtLm",
+        "title": "Singular Act I",
+        "artists": ["Sabrina Carpenter"],
+        "year": 2018,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "album",
+        "browseId": "MPREb_3npvIvcLKzK",
+        "title": "EVOLution",
+        "artists": ["Sabrina Carpenter"],
+        "year": 2016,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "album",
+        "browseId": "MPREb_EulqUY5pUsg",
+        "title": "Greatest Hits",
+        "artists": ["Dolly Parton"],
+        "year": 1982,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "album",
+        "browseId": "MPREb_q7G9PRcH5Iy",
+        "title": "Nine",
+        "artists": ["Ben&Ben"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "album",
+        "browseId": "MPREb_aOsKk21qlEO",
+        "title": "Nicole",
+        "artists": ["NIKI"],
+        "year": 2022,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "album",
+        "browseId": "MPREb_B1iAQAffw1o",
+        "title": "SOS Deluxe: LANA",
+        "artists": ["SZA"],
+        "year": 2024,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_8qrRVNBHgV8",
+        "title": "expectations",
+        "artists": ["Olivia Rodrigo & Chappell Roan"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "album",
+        "browseId": "MPREb_ZEC9v5G6tOX",
+        "title": "Wishbone",
+        "artists": ["Conan Gray"],
+        "year": 2025,
+        "artworkUrl": null
+      }
+    ]
+  },
+  "mainchild": {
+    "songs": [
+      {
+        "videoId": "DntZ3-yCaFs",
+        "title": "Manchild",
+        "artists": ["Sabrina Carpenter"],
+        "album": "Man’s Best Friend",
+        "durationMs": 214000,
+        "artworkUrl": null,
+        "explicit": true,
+        "views": 526000000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "Yagqor9SR90",
+        "title": "Towards Eternity",
+        "artists": ["Old Man's Child"],
+        "album": "Ill-Natured Spiritual Invasion",
+        "durationMs": 318000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 366000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "YgH8k6f-5lY",
+        "title": "Soul Possessed",
+        "artists": ["Old Man's Child"],
+        "album": "The Pagan Prosperity",
+        "durationMs": 245000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 215000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "iiLG_-D1zE8",
+        "title": "Fall of Man",
+        "artists": ["Old Man's Child"],
+        "album": "Ill-Natured Spiritual Invasion",
+        "durationMs": 241000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 153000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "V2MnZK7HWCU",
+        "title": "Why you don't love me? (feat. Mainkid)",
+        "artists": ["Tony Linda"],
+        "album": "Why you don't love me?",
+        "durationMs": 176000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 21,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "wZXpFb__tks",
+        "title": "My Evil Revelations",
+        "artists": ["Old Man's Child"],
+        "album": "Ill-Natured Spiritual Invasion",
+        "durationMs": 240000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 109000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "-svnazqPtJ4",
+        "title": "The Millennium King",
+        "artists": ["Old Man's Child"],
+        "album": "The Pagan Prosperity",
+        "durationMs": 329000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 301000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "wLOzx4VONAQ",
+        "title": "Christian Death",
+        "artists": ["Old Man's Child"],
+        "album": "Born of the Flickering",
+        "durationMs": 296000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 27000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "2JEq_6nZszE",
+        "title": "My Kingdom Will Come",
+        "artists": ["Old Man's Child"],
+        "album": "The Pagan Prosperity",
+        "durationMs": 276000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 204000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "9xBcXUAPgPs",
+        "title": "Mainson",
+        "artists": ["NoiseStain"],
+        "album": "Katana",
+        "durationMs": 138000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 25,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "WrzPXocr1II",
+        "title": "Pretty Girls",
+        "artists": ["Mainkid Twes"],
+        "album": "Pretty Girls",
+        "durationMs": 150000,
+        "artworkUrl": null,
+        "explicit": true,
+        "views": 9,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "4-XvZNj-D94",
+        "title": "Can’t pretend",
+        "artists": ["Mainkid Twes"],
+        "album": "Loyalty",
+        "durationMs": 105000,
+        "artworkUrl": null,
+        "explicit": true,
+        "views": 18,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "zUOu7H_RgMU",
+        "title": "3am",
+        "artists": ["Mainkid Twes"],
+        "album": "3am",
+        "durationMs": 137000,
+        "artworkUrl": null,
+        "explicit": true,
+        "views": 153,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "BkxNglibmX4",
+        "title": "What u need baby",
+        "artists": ["Mainkid Twes"],
+        "album": "Loyalty",
+        "durationMs": 140000,
+        "artworkUrl": null,
+        "explicit": true,
+        "views": 72,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "ainIG4qHoJc",
+        "title": "Stand out",
+        "artists": ["Mainkid Twes"],
+        "album": "Loyalty",
+        "durationMs": 177000,
+        "artworkUrl": null,
+        "explicit": true,
+        "views": 34,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "qPWdPXANTR4",
+        "title": "Fine Shit",
+        "artists": ["Mainkid Twes"],
+        "album": "Fine Shit",
+        "durationMs": 145000,
+        "artworkUrl": null,
+        "explicit": true,
+        "views": 15,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "NCpD_cp8HDQ",
+        "title": "She outside",
+        "artists": ["Mainkid Twes"],
+        "album": "She outside",
+        "durationMs": 167000,
+        "artworkUrl": null,
+        "explicit": true,
+        "views": 13,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "8wFNHxS8h2k",
+        "title": "Freak On",
+        "artists": ["Mainkid Twes"],
+        "album": "Devils Son",
+        "durationMs": 143000,
+        "artworkUrl": null,
+        "explicit": true,
+        "views": 4,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "G54KMFQz788",
+        "title": "Little Rockstar",
+        "artists": ["Mainkid Twes"],
+        "album": "Little Rockstar",
+        "durationMs": 114000,
+        "artworkUrl": null,
+        "explicit": true,
+        "views": 33,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "W1O8FNu1BNo",
+        "title": "Do you party?",
+        "artists": ["Mainkid Twes"],
+        "album": "Thats So Twes",
+        "durationMs": 124000,
+        "artworkUrl": null,
+        "explicit": true,
+        "views": 48,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      }
+    ],
+    "videos": [
+      {
+        "videoId": "aSugSGCC12I",
+        "title": "Manchild",
+        "artists": ["Sabrina Carpenter"],
+        "album": null,
+        "durationMs": 237000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 255000000,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV"
+      },
+      {
+        "videoId": "TAZkHYyio-M",
+        "title": "Manchild",
+        "artists": ["Sabrina Carpenter"],
+        "album": null,
+        "durationMs": 214000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 54000000,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV"
+      },
+      {
+        "videoId": "SpOnLtrzdJw",
+        "title": "Sabrina Carpenter - Manchild (Lyrics)",
+        "artists": ["MusiCat"],
+        "album": null,
+        "durationMs": 211000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 421000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "hlf0TqVyC0E",
+        "title": "Sabrina Carpenter, Manchild | slowed + reverb |",
+        "artists": ["slowed + reverb club"],
+        "album": null,
+        "durationMs": 253000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 242000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "KP3_hJy-M6A",
+        "title": "Manchild - Sabrina Carpenter | Drum Cover",
+        "artists": ["Known As The Inconspicuous"],
+        "album": null,
+        "durationMs": 222000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 6500,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV"
+      },
+      {
+        "videoId": "ADFYS__vppY",
+        "title": "Sabrina Carpenter – “Manchild” (Live Debut) at Primavera Sound 2025 [First Performance Ever]",
+        "artists": ["OSCAR JACKS"],
+        "album": null,
+        "durationMs": 217000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 30000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "smAgGDKQJLU",
+        "title": "Sabrina Carpenter - Manchild 💔 (slowed & reverb)",
+        "artists": ["sanity"],
+        "album": null,
+        "durationMs": 250000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 208000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "KkU7YN5-G00",
+        "title": "Manchild (Sabrina Carpenter cover)",
+        "artists": ["Shaun Riley"],
+        "album": null,
+        "durationMs": 167000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 23000,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV"
+      },
+      {
+        "videoId": "NImWQHqBF38",
+        "title": "Uptown Funk Empire (BRUNO HOVART) I'm a Manchild (from the movie FOCUS)",
+        "artists": ["Bruno Patchworks"],
+        "album": null,
+        "durationMs": 281000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 1300000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "aEq1FbQaHlw",
+        "title": "Sabrina Carpenter - Manchild (Drum Transcription Sheet Music Score, Virtual Drums)",
+        "artists": ["Easy Drum Transcriptions"],
+        "album": null,
+        "durationMs": 214000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 7300,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "XFWavU6-Tiw",
+        "title": "Sabrina Carpenter - Manchild (Tradução) (Legendado) (Clipe Oficial)",
+        "artists": ["Max Legendas"],
+        "album": null,
+        "durationMs": 218000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 6700,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "dHRHlrFBjl0",
+        "title": "BLU - MANCHILD (Official Music Video)",
+        "artists": ["BLU"],
+        "album": null,
+        "durationMs": 141000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 174000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "E06PHG7LBgA",
+        "title": "Sabrina Carpenter - Manchild (Official Video)",
+        "artists": ["ZAYRON Motivation"],
+        "album": null,
+        "durationMs": 297000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 10,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "CsFxz_CQVj4",
+        "title": "SHYHEIM - MAINCHILD feat. TEKITHA #wutangfamily #shyheim",
+        "artists": ["📡HIPHOPSATELLITE🛰️ tuning in to the classics!! "],
+        "album": null,
+        "durationMs": 103000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 464,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "Me5wrGaziOY",
+        "title": "manchild - [multifandom]",
+        "artists": ["kyou"],
+        "album": null,
+        "durationMs": 209000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 30000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "mOgBM8q5vmY",
+        "title": "Sabrina Carpenter - Manchild (COVER) (Male Version)",
+        "artists": ["Abra Salem"],
+        "album": null,
+        "durationMs": 210000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 22000,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV"
+      },
+      {
+        "videoId": "z00PjyVde3w",
+        "title": "Manchild by Sabrina Carpenter | Music Sheet for C Instruments",
+        "artists": ["D Music Sheets"],
+        "album": null,
+        "durationMs": 195000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 2300,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "2xi45v4KhTc",
+        "title": "@sabrinacarpenter - Manchild (Lyrics)",
+        "artists": ["Dan Music"],
+        "album": null,
+        "durationMs": 214000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 2200000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "-L1tAPpBnbU",
+        "title": "Sabrina Carpenter - Manchild (Lyrics)",
+        "artists": ["SoundKream"],
+        "album": null,
+        "durationMs": 214000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 7500,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "tZDE2fQKhm8",
+        "title": "The Making of 'Manchild' | Vevo Footnotes",
+        "artists": ["Sabrina Carpenter"],
+        "album": null,
+        "durationMs": 240000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 621000,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV"
+      }
+    ],
+    "artists": [
+      { "name": "Sabrina Carpenter", "browseId": "UCz51ZodJbYUNfkdPHOjJKKw", "audience": null }
+    ],
+    "albums": [
+      {
+        "kind": "album",
+        "releaseType": "album",
+        "browseId": "MPREb_msfRVJDqlXJ",
+        "title": "Man’s Best Friend",
+        "artists": ["Sabrina Carpenter"],
+        "year": 2025,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "album",
+        "browseId": "MPREb_8MYLN5jnyIv",
+        "title": "The Master Of Bullet",
+        "artists": ["Dj Maison"],
+        "year": 2025,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_EIAAdLysXds",
+        "title": "Hai Laika Bihar Ke Nachaib Hathiyar Se",
+        "artists": ["Shubham Raj"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_EaHG7eeyhZz",
+        "title": "Fine Shit",
+        "artists": ["Mainkid Twes"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_46QO4bSeFKQ",
+        "title": "Jungle",
+        "artists": ["Mainkid Twes"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_RjYI0VBmlg6",
+        "title": "Trust Me (feat. Ozzy)",
+        "artists": ["Mainkid Twes"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_UycXqAyg4tn",
+        "title": "Wit A 10",
+        "artists": ["Mainkid Twes"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_HBMwqU4uNDB",
+        "title": "Lil Baby",
+        "artists": ["Mainkid Twes"],
+        "year": 2025,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_diEZ6JmklhN",
+        "title": "Bout the phones",
+        "artists": ["Mainkid Twes"],
+        "year": 2025,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_hJIW3PDvZLv",
+        "title": "Pretty Girls",
+        "artists": ["Mainkid Twes"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_o1nPXQTDHAn",
+        "title": "Flexin",
+        "artists": ["Mainkid Twes"],
+        "year": 2025,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_EBWvvcuTPx0",
+        "title": "Little Rockstar",
+        "artists": ["Mainkid Twes"],
+        "year": 2025,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "ep",
+        "browseId": "MPREb_JZ93TlUMrXX",
+        "title": "Solo",
+        "artists": ["Mainkid Twes"],
+        "year": 2024,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_8vXAtmb3X21",
+        "title": "She outside",
+        "artists": ["Mainkid Twes"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_zcMqCrOOHsZ",
+        "title": "My Mood",
+        "artists": ["Mainkid Twes"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_FzKp1eJteQc",
+        "title": "Jacks (feat. Ozzy)",
+        "artists": ["Mainkid Twes"],
+        "year": 2025,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "ep",
+        "browseId": "MPREb_hIa2kc4on4F",
+        "title": "Thats So Twes",
+        "artists": ["Mainkid Twes"],
+        "year": 2025,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_ldGj5gTLrN9",
+        "title": "Bag Back",
+        "artists": ["Mainkid Twes"],
+        "year": 2024,
+        "artworkUrl": null
+      }
+    ]
+  },
+  "mainchild sabrina": {
+    "songs": [
+      {
+        "videoId": "DntZ3-yCaFs",
+        "title": "Manchild",
+        "artists": ["Sabrina Carpenter"],
+        "album": "Man’s Best Friend",
+        "durationMs": 214000,
+        "artworkUrl": null,
+        "explicit": true,
+        "views": 526000000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "mHTO2Xu3dlg",
+        "title": "Busy Woman",
+        "artists": ["Sabrina Carpenter"],
+        "album": "Short n' Sweet (Deluxe)",
+        "durationMs": 187000,
+        "artworkUrl": null,
+        "explicit": true,
+        "views": 85000000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "Xoje86nFvvk",
+        "title": "Manchild",
+        "artists": ["Sabrina Lubica"],
+        "album": "Manchild",
+        "durationMs": 173000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 43,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "Fq_LG6SPSFU",
+        "title": "Good Graces",
+        "artists": ["Sabrina Carpenter"],
+        "album": "Short n' Sweet",
+        "durationMs": 186000,
+        "artworkUrl": null,
+        "explicit": true,
+        "views": 74000000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "wp05Urm24c0",
+        "title": "Manchild",
+        "artists": ["Mentol", "Z-Amaris"],
+        "album": "Manchild",
+        "durationMs": 163000,
+        "artworkUrl": null,
+        "explicit": true,
+        "views": 16000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "UUNF1HM4EsE",
+        "title": "Bed Chem",
+        "artists": ["Sabrina Carpenter"],
+        "album": "Short n' Sweet",
+        "durationMs": 172000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 142000000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "q_6sF5gCO7Q",
+        "title": "Manchild (Sped Up)",
+        "artists": ["skyemane", "Sapphink"],
+        "album": "Manchild",
+        "durationMs": 174000,
+        "artworkUrl": null,
+        "explicit": true,
+        "views": 1500,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "CZbGzSXM3no",
+        "title": "manchild",
+        "artists": ["bbygirl"],
+        "album": "manchild",
+        "durationMs": 210000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 33000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "6RsGNYsVIGw",
+        "title": "Manchild (Workout Version 128 BPM)",
+        "artists": ["Power Music Workout"],
+        "album": "Top 40 Hits Remixed Vol. 48",
+        "durationMs": 285000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 25000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "PH_GTDbPHrM",
+        "title": "Manchild (Workout Version 130 BPM)",
+        "artists": ["Power Music Workout"],
+        "album": "Manchild",
+        "durationMs": 228000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 25000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "J-EqKPg3Vlc",
+        "title": "Manchild (8D Audio)",
+        "artists": ["8Waves"],
+        "album": "8Waves Of Popular Covers, Vol. 50",
+        "durationMs": 207000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 1900,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "3KLFADQUvbs",
+        "title": "Manchild (Piano Cover)",
+        "artists": ["Pianella Piano"],
+        "album": "POP Piano Covers, Vol. 38",
+        "durationMs": 209000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 1400,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "BkCelJPjjJg",
+        "title": "Manchild (Sped Up)",
+        "artists": ["CoverZounds", "EDITKINGS", "Nightcore Warriors"],
+        "album": "Manchild (Sped Up)",
+        "durationMs": 177000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 165,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "WPDar-zi5W0",
+        "title": "Manchild (Frappé)",
+        "artists": ["Trisha Wolf"],
+        "album": "2026 Pop Ballet Class",
+        "durationMs": 125000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 1300,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "o5IlnEG1o5o",
+        "title": "Manchild (Sped Up Nightcore)",
+        "artists": ["adamxyz", "Mr Demon"],
+        "album": "Manchild",
+        "durationMs": 185000,
+        "artworkUrl": null,
+        "explicit": true,
+        "views": 578,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "WfFKmq3HufA",
+        "title": "Manchild (House)",
+        "artists": ["Saint Queen", "i smile u smile"],
+        "album": "Manchild (House)",
+        "durationMs": 167000,
+        "artworkUrl": null,
+        "explicit": true,
+        "views": 18,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "-wcZSEvBOnw",
+        "title": "Manchild",
+        "artists": ["Piano Cat"],
+        "album": "Manchild",
+        "durationMs": 133000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 1800,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "l6C93sjbxYY",
+        "title": "Manchild (Slowed)",
+        "artists": ["adamxyz", "Mr Demon"],
+        "album": "Manchild",
+        "durationMs": 237000,
+        "artworkUrl": null,
+        "explicit": true,
+        "views": 171,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "lJtNxCXrspw",
+        "title": "Manchild (The Violin Version)",
+        "artists": ["Ana Done"],
+        "album": "Manchild (The Violin Version)",
+        "durationMs": 216000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 965,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "FjgeubcYIyM",
+        "title": "Manchild (Sped Up)",
+        "artists": ["adamxyz", "Mr Demon"],
+        "album": "Manchild",
+        "durationMs": 194000,
+        "artworkUrl": null,
+        "explicit": true,
+        "views": 578,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      }
+    ],
+    "videos": [
+      {
+        "videoId": "ADFYS__vppY",
+        "title": "Sabrina Carpenter – “Manchild” (Live Debut) at Primavera Sound 2025 [First Performance Ever]",
+        "artists": ["OSCAR JACKS"],
+        "album": null,
+        "durationMs": 217000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 30000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "pHYTV6g29G8",
+        "title": "Karaoke | Manchild Sabrina Carpenter (with backing vocals) (same as in the song instrumental)",
+        "artists": ["THE KARAOKE CHANNEL"],
+        "album": null,
+        "durationMs": 214000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 299000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "smAgGDKQJLU",
+        "title": "Sabrina Carpenter - Manchild 💔 (slowed & reverb)",
+        "artists": ["sanity"],
+        "album": null,
+        "durationMs": 250000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 208000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "hlf0TqVyC0E",
+        "title": "Sabrina Carpenter, Manchild | slowed + reverb |",
+        "artists": ["slowed + reverb club"],
+        "album": null,
+        "durationMs": 253000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 242000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "iZyQPnIOuC8",
+        "title": "Sabrina Carpenter – Manchild (Live at The Grammy Awards 2026)",
+        "artists": ["Sabrina Carpenter Archive"],
+        "album": null,
+        "durationMs": 248000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 7700,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "SpOnLtrzdJw",
+        "title": "Sabrina Carpenter - Manchild (Lyrics)",
+        "artists": ["MusiCat"],
+        "album": null,
+        "durationMs": 211000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 421000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "-L1tAPpBnbU",
+        "title": "Sabrina Carpenter - Manchild (Lyrics)",
+        "artists": ["SoundKream"],
+        "album": null,
+        "durationMs": 214000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 7500,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "UzU21HPRfj0",
+        "title": "Sabrina carpenter - Manchild (sped up)",
+        "artists": ["MsLadyGurl"],
+        "album": null,
+        "durationMs": 183000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 337000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "oT7KwEYdudQ",
+        "title": "Manchild - Sabrina Carpenter (sped up)",
+        "artists": ["Perfect.All-American ᴼᴿ"],
+        "album": null,
+        "durationMs": 188000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 88000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "fL31XGOp4gw",
+        "title": "Sabrina Carpenter - Manchild (SLOWED + REVERB)",
+        "artists": ["SlowedSongz"],
+        "album": null,
+        "durationMs": 252000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 50000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "12Qpd2e5FDI",
+        "title": "Sabrina Carpenter - Manchild (ROCK VERSION)",
+        "artists": ["Matt Girst"],
+        "album": null,
+        "durationMs": 227000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 296000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "dtFz3pn5fX8",
+        "title": "\"Manchild\" - Sabrina Carpenter (Live Cover by Audra Miller)",
+        "artists": ["Audra Miller"],
+        "album": null,
+        "durationMs": 204000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 13000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "lo889b_85m8",
+        "title": "Sabrina Carpenter - Manchild (Lyrics)",
+        "artists": ["Zavid Music"],
+        "album": null,
+        "durationMs": 1183000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 83000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "cD0yorv_1Hg",
+        "title": "Manchild (Official Music Video)",
+        "artists": ["KIDZ BOP Kids"],
+        "album": null,
+        "durationMs": 207000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 1400000,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV"
+      },
+      {
+        "videoId": "skXyvLQif5g",
+        "title": "Manchild - Sabrina Carpenter (Bardcore | Medieval Cover) Whitney Avalon & Hildegard von Blingin’",
+        "artists": ["Hildegard von Blingin'"],
+        "album": null,
+        "durationMs": 218000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 673000,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV"
+      },
+      {
+        "videoId": "vaVzSOlLbl4",
+        "title": "Manchild",
+        "artists": ["MEG + JAC", "Jaclyn Davies", "Megan Davies"],
+        "album": null,
+        "durationMs": 190000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 24000,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV"
+      },
+      {
+        "videoId": "aSugSGCC12I",
+        "title": "Manchild",
+        "artists": ["Sabrina Carpenter"],
+        "album": null,
+        "durationMs": 237000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 255000000,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV"
+      },
+      {
+        "videoId": "b3tKl5RJ2uA",
+        "title": "Sabrina Carpenter - Manchild (Traducido al Español + Lyrics)",
+        "artists": ["Infinite Letters"],
+        "album": null,
+        "durationMs": 213000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 1500,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "7uEp74EuZSk",
+        "title": "Manchild (Live)",
+        "artists": ["Sabrina Carpenter"],
+        "album": null,
+        "durationMs": 253000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 15000000,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV"
+      },
+      {
+        "videoId": "tZDE2fQKhm8",
+        "title": "The Making of 'Manchild' | Vevo Footnotes",
+        "artists": ["Sabrina Carpenter"],
+        "album": null,
+        "durationMs": 240000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 621000,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV"
+      }
+    ],
+    "artists": [
+      { "name": "Sabrina Carpenter", "browseId": "UCz51ZodJbYUNfkdPHOjJKKw", "audience": null }
+    ],
+    "albums": [
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_OWgyNy0MAac",
+        "title": "Manchild",
+        "artists": ["Sabrina Carpenter"],
+        "year": 2025,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "album",
+        "browseId": "MPREb_msfRVJDqlXJ",
+        "title": "Man’s Best Friend",
+        "artists": ["Sabrina Carpenter"],
+        "year": 2025,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_ReRxuqRNuHG",
+        "title": "Sabrina Manchild",
+        "artists": ["BetejayMadeIt"],
+        "year": 2025,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_UYfSFPHLsfH",
+        "title": "“Manchild” – Sabrina Carpenter x Royal Investor Edition A confidential anthem for billionaires only",
+        "artists": ["LVXXVIII PRINCE OF BELIZE"],
+        "year": 2025,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_i2lD5X5i5ZM",
+        "title": "Manchild (Originally Performed by Sabrina Carpenter) (Acoustic Guitar Karaoke)",
+        "artists": ["Sing2Guitar"],
+        "year": 2025,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_PFkq0lymIqP",
+        "title": "Manchild (Originally Performed by Sabrina Carpenter) (Piano Karaoke Version)",
+        "artists": ["Sing2Piano"],
+        "year": 2025,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_Sbv0es0mxAe",
+        "title": "Manchild (Originally Performed by Sabrina Carpenter) (Karaoke Version)",
+        "artists": ["karaoke SESH"],
+        "year": 2025,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "album",
+        "browseId": "MPREb_LPG8kvVZMEo",
+        "title": "Manchild",
+        "artists": ["Sabrina Lubica"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "album",
+        "browseId": "MPREb_FN2r5jrFXVm",
+        "title": "Short n' Sweet",
+        "artists": ["Sabrina Carpenter"],
+        "year": 2024,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "ep",
+        "browseId": "MPREb_oNTgeFfDSyh",
+        "title": "fruitcake",
+        "artists": ["Sabrina Carpenter"],
+        "year": 2023,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "album",
+        "browseId": "MPREb_jJgMQOnXATf",
+        "title": "Sabrina Carpenter Vol. 2 (The Violin Covers)",
+        "artists": ["Ana Done"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "album",
+        "browseId": "MPREb_ai2JDksOAEW",
+        "title": "emails i can't send",
+        "artists": ["Sabrina Carpenter"],
+        "year": 2022,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "album",
+        "browseId": "MPREb_q7IKVOFRtLm",
+        "title": "Singular Act I",
+        "artists": ["Sabrina Carpenter"],
+        "year": 2018,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "album",
+        "browseId": "MPREb_vAPUcEvfQwn",
+        "title": "Zoom Karaoke - Sabrina Carpenter Collection",
+        "artists": ["Zoom Karaoke"],
+        "year": 2025,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "album",
+        "browseId": "MPREb_3npvIvcLKzK",
+        "title": "EVOLution",
+        "artists": ["Sabrina Carpenter"],
+        "year": 2016,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "album",
+        "browseId": "MPREb_AQpIkYILuCV",
+        "title": "Nonsense",
+        "artists": ["Sabrina Ambrica"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "album",
+        "browseId": "MPREb_qzgNtXNzm3H",
+        "title": "Man's Best Friend (Piano Instrumental)",
+        "artists": ["Miss Chill"],
+        "year": 2025,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "album",
+        "browseId": "MPREb_C2g06D9naw2",
+        "title": "AVD",
+        "artists": ["Iron Reich"],
+        "year": 2025,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "album",
+        "browseId": "MPREb_zpzlJC82UlG",
+        "title": "So Close To What",
+        "artists": ["Tate McRae"],
+        "year": 2025,
+        "artworkUrl": null
+      }
+    ]
+  },
+  "skyfall": {
+    "songs": [
+      {
+        "videoId": "dpzFZrpghpI",
+        "title": "Night Vibe (Slowed)",
+        "artists": ["skyfall beats"],
+        "album": "Slowed, Vol. 1",
+        "durationMs": 222000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 931000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "b-M6U-nszis",
+        "title": "007 Skyfall",
+        "artists": ["Rosy Valença"],
+        "album": "Rosy Valença Vol 04",
+        "durationMs": 247000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 85000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "097drRaidI4",
+        "title": "Skyfall",
+        "artists": ["Nada Semesta Official"],
+        "album": "Skyfall",
+        "durationMs": 316000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 5200,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "sZyqYI5O4k0",
+        "title": "Skyfall",
+        "artists": ["Edgar Hopp"],
+        "album": "Bribes for Beggars",
+        "durationMs": 122000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 804000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "ikuZ3krU8yQ",
+        "title": "SKYFALL (FUNK SLOWED)",
+        "artists": ["Ørbit"],
+        "album": "SKYFALL",
+        "durationMs": 108000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 3700,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "0aOJhkC4WJU",
+        "title": "Skyfall",
+        "artists": ["Abby Furness", "Fats", "Milson"],
+        "album": "Skyfall",
+        "durationMs": 180000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 5300,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "hS6834I2myQ",
+        "title": "SkyFall",
+        "artists": ["Dlala Lazz & Drega", "Drega"],
+        "album": "Hope Is Still Alive",
+        "durationMs": 317000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 13000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "2CdblZ3x-2k",
+        "title": "Skyfall (Piano Cover)",
+        "artists": ["Pianella Piano"],
+        "album": "POP Piano Covers, Vol. 34",
+        "durationMs": 287000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 6700,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "nT1Vef_B-ow",
+        "title": "SKYFALL (HOODTRAP Slowed)",
+        "artists": ["noinu"],
+        "album": "SKYFALL (HOODTRAP)",
+        "durationMs": 146000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 2300,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "CHQFZuMThH0",
+        "title": "SKYFALL (Oud Cover)",
+        "artists": ["Ersin Ersavas Oud"],
+        "album": "SKYFALL (Oud Cover)",
+        "durationMs": 279000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 808,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "OYXjvn2TiPc",
+        "title": "SKYFALL (HOODTRAP)",
+        "artists": ["noinu"],
+        "album": "SKYFALL (HOODTRAP)",
+        "durationMs": 131000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 2100,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "2wU2FYe8xqo",
+        "title": "Skyfall (The Voice Australia 2021 Performance / Live)",
+        "artists": ["Cassie McIvor"],
+        "album": "Skyfall (The Voice Australia 2021 Performance / Live)",
+        "durationMs": 89000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 147000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "LntVcYlYXR0",
+        "title": "Mother",
+        "artists": ["Thomas Newman", "George Doering", "John Beasley"],
+        "album": "Skyfall",
+        "durationMs": 109000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 230000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "DisPOQb18fs",
+        "title": "007 Skyfall Meets Metal",
+        "artists": ["Erock"],
+        "album": "Movies Meet Metal Vol. 1",
+        "durationMs": 237000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 6400,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "9EMxOglo0S8",
+        "title": "SKYFALL (Hardstyle)",
+        "artists": ["Enmity", "TCM", "puremind"],
+        "album": "SKYFALL",
+        "durationMs": 195000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 344000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "k15Zh-z-g9A",
+        "title": "Skyfall",
+        "artists": ["Jaimee Paul"],
+        "album": "Bonded: A Tribute To The Music Of James Bond",
+        "durationMs": 254000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 83000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "X56bshH-Ss4",
+        "title": "Skyfall",
+        "artists": ["Christian Lepah", "Alin Prandea"],
+        "album": "Skyfall",
+        "durationMs": 442000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 173000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "sl4a2w8rG88",
+        "title": "Skyfall (From \"Skyfall\")",
+        "artists": ["Benedetta"],
+        "album": "Skyfall",
+        "durationMs": 285000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 1800,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "XSp1echGfMc",
+        "title": "Skyfall",
+        "artists": ["Rich Kalashh"],
+        "album": "Don Lorenzo",
+        "durationMs": 199000,
+        "artworkUrl": null,
+        "explicit": true,
+        "views": 13000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "AdLCo3otjaQ",
+        "title": "ghost of you",
+        "artists": ["skyfall beats", "bulletrain", "Kate McGill"],
+        "album": "ghost of you",
+        "durationMs": 240000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 1800000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      }
+    ],
+    "videos": [
+      {
+        "videoId": "9J2rO2TvYF8",
+        "title": "Adele - Skyfall (Traducida al español)[Daenerys destruye Kings Landing]",
+        "artists": ["sweeftlover."],
+        "album": null,
+        "durationMs": 333000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 20000000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "H6ven_YN_nI",
+        "title": "Skyfall",
+        "artists": ["Adele"],
+        "album": null,
+        "durationMs": 289000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 7300000,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV"
+      },
+      {
+        "videoId": "DeumyOzKqgI",
+        "title": "Skyfall (Official Lyric Video)",
+        "artists": ["Adele"],
+        "album": null,
+        "durationMs": 290000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 847000000,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV"
+      },
+      {
+        "videoId": "dSz2jrbF3v4",
+        "title": "Skyfall lyrics ft. Virat Kohli | Mrlyrics",
+        "artists": ["Mrlyrics"],
+        "album": null,
+        "durationMs": 283000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 2400000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "3PdXZWeaBWs",
+        "title": "Skyfall - Ellie Korytek and Timmy Chapman, US Junior Pair team",
+        "artists": ["On Ice Perspectives"],
+        "album": null,
+        "durationMs": 189000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 4300000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "qgsIssAFhO4",
+        "title": "skyfall - adele (slowed)「 edit audio 」",
+        "artists": ["Dec 15, 2023"],
+        "album": null,
+        "durationMs": null,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": null,
+        "videoType": "MUSIC_VIDEO_TYPE_PODCAST_EPISODE"
+      },
+      {
+        "videoId": "dil3XmzfJCg",
+        "title": "Skyfall",
+        "artists": ["Adele"],
+        "album": null,
+        "durationMs": 287000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 7100000,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV"
+      },
+      {
+        "videoId": "Chuchh9jwJg",
+        "title": "Skyfall",
+        "artists": ["Adele"],
+        "album": null,
+        "durationMs": 287000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 2700000,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV"
+      },
+      {
+        "videoId": "Km6zV83woHI",
+        "title": "Adele - Skyfall (Karaoke Piano)",
+        "artists": ["Sing2Piano | Piano Karaoke Instrumentals"],
+        "album": null,
+        "durationMs": 256000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 1300000,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV"
+      },
+      {
+        "videoId": "-eeV2G3WIwk",
+        "title": "Adele - Skyfall (Lyrics)",
+        "artists": ["Starlit Shadows "],
+        "album": null,
+        "durationMs": 290000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 2000000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "TulNLS4Ez5k",
+        "title": "ADELE - Skyfall (lyrics)",
+        "artists": ["TheLyricsRadio"],
+        "album": null,
+        "durationMs": 286000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 15000000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "WdH744HpwZM",
+        "title": "Adele - Skyfall // Sub Español + Lyrics // [One Night Only]",
+        "artists": ["BrunoTraductor Official"],
+        "album": null,
+        "durationMs": 263000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 997000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "uGs5rhNpBI8",
+        "title": "Skyfall Complete Score 45 - Skyfall (Instrumental Version)",
+        "artists": ["James Fleming"],
+        "album": null,
+        "durationMs": 295000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 1000000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "3mmcdnhBvDA",
+        "title": "Skyfall",
+        "artists": ["Adele"],
+        "album": null,
+        "durationMs": 298000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 3100000,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV"
+      },
+      {
+        "videoId": "z7LNjRIj9Ys",
+        "title": "Skyfall",
+        "artists": ["Adele"],
+        "album": null,
+        "durationMs": null,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": null,
+        "videoType": "MUSIC_VIDEO_TYPE_PODCAST_EPISODE"
+      },
+      {
+        "videoId": "xRDZT07PtAk",
+        "title": "skyfall | adele (sped up)",
+        "artists": ["nishi"],
+        "album": null,
+        "durationMs": 244000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 7300000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "M131LkcZi38",
+        "title": "Skyfall by Adele Cover | Angelica Hale",
+        "artists": ["Angelica Hale"],
+        "album": null,
+        "durationMs": 194000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 529000,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV"
+      },
+      {
+        "videoId": "t4td3ci_Jg0",
+        "title": "Luffy vs. Kaido | Skyfall -「ONE PIECE AMV」",
+        "artists": ["Ghostoryx"],
+        "album": null,
+        "durationMs": 348000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 1800000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "Tz9eowDBnYY",
+        "title": "Andrew Tate | Skyfall (Music Video)",
+        "artists": ["Entertainment Pill"],
+        "album": null,
+        "durationMs": 283000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 945000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "zFCAdjWYhFk",
+        "title": "This Italian Singer SHOCKS Everyone - Skyfall Adele Allie Sherlock Cover",
+        "artists": ["Allie Sherlock"],
+        "album": null,
+        "durationMs": 260000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 4099999.9999999995,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV"
+      }
+    ],
+    "artists": [
+      { "name": "Adele", "browseId": "UCRw0x9_EfawqmgDI2IgQLLg", "audience": null },
+      { "name": "skyfall beats", "browseId": "UC5h87VO-QdtuCgHN-9vNKrQ", "audience": null },
+      { "name": "SkyFall", "browseId": "UCexRS0kVPezmNucTnukwMXA", "audience": null },
+      { "name": "Skyfall", "browseId": "UC1caFikZBcTE1lp0CyVQqAw", "audience": null },
+      { "name": "Skyfall", "browseId": "UCB3bOAK_Kvc2AI8HCVTGWqg", "audience": null },
+      { "name": "SkyFall", "browseId": "UCukO9ATV7Nsiu4SG4iJZRdQ", "audience": null },
+      { "name": "Skyfall", "browseId": "UCIRJn5Ct3DqEMc7GduAZTKg", "audience": null },
+      { "name": "Skyfall", "browseId": "UC-R79VY8o-RXA7EIeLvAMVQ", "audience": null },
+      { "name": "SkyFall", "browseId": "UC4TuBQHLNkxBjN5Hf8yFm6g", "audience": null },
+      { "name": "Skyfall", "browseId": "UCaEizZcDjzjawVJHH7_bvcg", "audience": null },
+      { "name": "SkyFall", "browseId": "UC5U_1b6_E83C77ctMQi1aFQ", "audience": null },
+      { "name": "Skyfall", "browseId": "UCwsPqngZ0TTl6oJf38epffQ", "audience": null },
+      { "name": "Skyfall", "browseId": "UCslTAY09pckcmcBDn_CrJbQ", "audience": null },
+      { "name": "Skyfall", "browseId": "UC5kfOfjL03VrsI6PSmIF8ag", "audience": null },
+      { "name": "SkyFall", "browseId": "UCGMKyO2t31rLh-YYBbAvJjQ", "audience": null },
+      { "name": "SkyFall", "browseId": "UCnahIN5oMn-R2c-WLrFO4gQ", "audience": null },
+      { "name": "Skyfall", "browseId": "UCuxE9vesiC_dNFd8WSfWBHQ", "audience": null },
+      { "name": "SkyFall", "browseId": "UCv9GNOwJYU15pP2lV9nG9YA", "audience": null },
+      { "name": "SKYFALL The AI STAR", "browseId": "UCeXXHpumFLX0OytDjTFg2Iw", "audience": null },
+      { "name": "Skyfall", "browseId": "UCgmxNMaw9n2aZr8YAHYCP3Q", "audience": null }
+    ],
+    "albums": [
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_ihbIsDZGI5u",
+        "title": "Skyfall",
+        "artists": ["yss6s7"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_r3EeMRl0Dsv",
+        "title": "Skyfall",
+        "artists": ["Nescope"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_jx4OOVVATpq",
+        "title": "Skyfall",
+        "artists": ["Voxcraft"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_2d64FT2cZMH",
+        "title": "SkyFall",
+        "artists": ["kiddjupiter"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_18SDgN4S86q",
+        "title": "Skyfall",
+        "artists": ["ADE AMBAR"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_CjinnNQh5tB",
+        "title": "Skyfall",
+        "artists": ["TRÁNG THỊ MINH HUẾ"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_90vebhmyCYs",
+        "title": "Skyfall",
+        "artists": ["RECKFORT"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_ne62VAyaW04",
+        "title": "Skyfall",
+        "artists": ["Paul K.S"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_seAotdNBK7R",
+        "title": "skyfall",
+        "artists": ["Jett."],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_GIQ1FYoAzoM",
+        "title": "Skyfall",
+        "artists": ["FiveP & Paco S less"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_jk5jSOw2x2T",
+        "title": "Skyfall",
+        "artists": ["Hira Fog"],
+        "year": 2025,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_EkjCUy22rKs",
+        "title": "Skyfall",
+        "artists": ["Peshta Gora"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_Llxfg06cXIF",
+        "title": "SkyFall",
+        "artists": ["CookieMonster-n6v"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_jpRfz4r9dRX",
+        "title": "Skyfall",
+        "artists": ["TIITO"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_TKLyRYsk2Ho",
+        "title": "SKYFALL (feat. dahjet)",
+        "artists": ["DJ Danh Conn"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_deaX3OJ46kU",
+        "title": "Skyfall (From \"Skyfall\") (Lullaby Version)",
+        "artists": ["Lullaby Baby Geek"],
+        "year": 2023,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_N6EqcP5k18N",
+        "title": "Skyfall (Cover version)",
+        "artists": ["Downpour Hotel"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_juzi0FYQvYt",
+        "title": "Skyfall (Theme from \"Skyfall\") [Instrumental]",
+        "artists": ["Hollywood Movie Theme Orchestra"],
+        "year": 2012,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_LL4PGGdlTAr",
+        "title": "Skyfall - Afro Soul",
+        "artists": ["ALEYANDRO"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_TZIWObLidqI",
+        "title": "Skyfall (From ''Skyfall'') (Sped Up)",
+        "artists": ["Speed Geek"],
+        "year": 2023,
+        "artworkUrl": null
+      }
+    ]
+  },
+  "be your love": {
+    "songs": [
+      {
+        "videoId": "A__B9pEETvo",
+        "title": "Be Your Love",
+        "artists": ["Bishop Briggs"],
+        "album": "Be Your Love",
+        "durationMs": 195000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 13000000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "SF-n4yjpZWQ",
+        "title": "Bring Your Love",
+        "artists": ["Madonna", "Sabrina Carpenter"],
+        "album": "CONFESSIONS II",
+        "durationMs": 223000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 21000000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "OzrFLN_RWqk",
+        "title": "Piece Of Your Love",
+        "artists": ["Rod Wave"],
+        "album": "Piece Of Your Love",
+        "durationMs": 226000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 16000000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "8HfJu1U4tj8",
+        "title": "Be Your Love",
+        "artists": ["Various Artists"],
+        "album": "달의 연인 - 보보경심 려 OST Moonlovers - Scarlet Heart Ryeo (Original Television Soundtrack)",
+        "durationMs": 176000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 803000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "4Uyli38PzT8",
+        "title": "Be Be Your Love",
+        "artists": ["Rachael Yamagata"],
+        "album": "Happenstance",
+        "durationMs": 253000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 16000000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "Wh65S-5lKac",
+        "title": "How Deep Is Your Love",
+        "artists": ["Music Travel Love"],
+        "album": "How Deep Is Your Love",
+        "durationMs": 212000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 107000000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "3420tSJX50w",
+        "title": "How Deep Is Your Love",
+        "artists": ["The Bird And The Bee"],
+        "album": "Please Clap Your Hands",
+        "durationMs": 205000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 12000000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "ItG0BgGknZo",
+        "title": "Your Love (Radio Mix)",
+        "artists": ["Lime"],
+        "album": "Your Love",
+        "durationMs": 243000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 10000000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "x8WHN4_7jjs",
+        "title": "How Deep Is Your Love (Serban Mix)",
+        "artists": ["Bee Gees"],
+        "album": "Saturday Night Fever (The Original Movie Soundtrack Deluxe Edition)",
+        "durationMs": 247000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 1200000000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "IOXEm5OObB0",
+        "title": "BE YOUR LOVE",
+        "artists": ["杜德偉"],
+        "album": "天真",
+        "durationMs": 313000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 36000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "SB2E3BhEbc0",
+        "title": "My Love (Single Version) (feat. T.I.)",
+        "artists": ["Justin Timberlake"],
+        "album": "My Love",
+        "durationMs": 282000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 348000000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "k2_bMZYBuyo",
+        "title": "Surround Me with Your Love",
+        "artists": ["3-11 Porter"],
+        "album": "Surround Me",
+        "durationMs": 262000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 16000000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "MsLuUpMw_Yc",
+        "title": "That's How Strong My Love Is",
+        "artists": ["Alicia Keys"],
+        "album": "The Element Of Freedom",
+        "durationMs": 245000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 8199999.999999999,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "W2a8Ng1qM8Q",
+        "title": "Your Love",
+        "artists": ["The Outfield"],
+        "album": "Play Deep",
+        "durationMs": 217000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 1500000000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "ykMAlFSyaYY",
+        "title": "Its Your Love",
+        "artists": ["Naresh Iyer"],
+        "album": "Life Is Beautiful",
+        "durationMs": 309000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 14000000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "hZV0yU8E7gg",
+        "title": "Be My Lover",
+        "artists": ["BeeSide Music"],
+        "album": "Be My Lover",
+        "durationMs": 197000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 11000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "nyuo9-OjNNg",
+        "title": "I Wanna Be Yours",
+        "artists": ["Arctic Monkeys"],
+        "album": "AM",
+        "durationMs": 184000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 1600000000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "c_lgse6-JKo",
+        "title": "Your Love Is King",
+        "artists": ["Sade"],
+        "album": "The Best of Sade",
+        "durationMs": 220000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 72000000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "RRAoR3bEuWU",
+        "title": "How Deep Is Your Love (Live) (feat. Yebba)",
+        "artists": ["PJ Morton"],
+        "album": "Gumbo Unplugged (Live)",
+        "durationMs": 211000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 30000000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "TvE13uA9Rto",
+        "title": "Your Love",
+        "artists": ["Brandon Heath"],
+        "album": "Leaving Eden",
+        "durationMs": 216000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 7900000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      }
+    ],
+    "videos": [
+      {
+        "videoId": "meH877ddGeo",
+        "title": "O Poder do Teu Amor (Ao Vivo)",
+        "artists": ["Sarah Beatriz"],
+        "album": null,
+        "durationMs": 416000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 21000000,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV"
+      },
+      {
+        "videoId": "8UAET17Tn_w",
+        "title": "The Outfield - Your Love (Countdown, 1986)",
+        "artists": ["Countdown"],
+        "album": null,
+        "durationMs": 212000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 1900000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "2F9pL06IC8k",
+        "title": "How Deep Is Your Love (feat. Yebba)",
+        "artists": ["PJ Morton"],
+        "album": null,
+        "durationMs": 212000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 21000000,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV"
+      },
+      {
+        "videoId": "gsl_8xorMIM",
+        "title": "Noah Cyrus - Again (Lyrics) Ft. XXXTENTACION",
+        "artists": ["Watermelon Music"],
+        "album": null,
+        "durationMs": 193000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 17000000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "p9I9AVrqjOA",
+        "title": "Rachael Yamagata - Be Be Your Love (cover)",
+        "artists": ["양중은June"],
+        "album": null,
+        "durationMs": 260000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 377000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "hj6zWqwbz9g",
+        "title": "Bee Gees - How Deep Is Your Love (Lyrics)",
+        "artists": ["British Pop Bangers"],
+        "album": null,
+        "durationMs": 247000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 1100000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "Jy2gnNSMosQ",
+        "title": "Your Love   The Outfield    Djsobrino remix",
+        "artists": ["DJ Sobrino"],
+        "album": null,
+        "durationMs": 348000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 9300000,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV"
+      },
+      {
+        "videoId": "tRt0kUes21c",
+        "title": "Blusher cover Kesha's ‘Your Love Is My Drug’ for Like A Version",
+        "artists": ["triple j"],
+        "album": null,
+        "durationMs": 208000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 602000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "6IZphtFaPCE",
+        "title": "How Deep Is Your Love",
+        "artists": ["Toni Lindgren"],
+        "album": null,
+        "durationMs": 293000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 2600000,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV"
+      },
+      {
+        "videoId": "XMIi2HAkVB0",
+        "title": "레이첼 야마가타(Rachael Yamagata) - be be your love (Cover Seori)",
+        "artists": ["𝙉𝙪𝙨𝙩𝙖𝙯𝙩𝙖"],
+        "album": null,
+        "durationMs": 254000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 19000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "6vwTbl4ryps",
+        "title": "How Deep Is Your Love (Official Audio)",
+        "artists": ["Take That"],
+        "album": null,
+        "durationMs": 221000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 327000,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV"
+      },
+      {
+        "videoId": "k1ljpLQ1V6Y",
+        "title": "Your Love Is King - Official - 1984",
+        "artists": ["Sade"],
+        "album": null,
+        "durationMs": 218000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 49000000,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV"
+      },
+      {
+        "videoId": "bfCTUimvlNQ",
+        "title": "Be Be Your Love - Rachael Yamagata (cover)",
+        "artists": ["Yebit"],
+        "album": null,
+        "durationMs": 258000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 410000,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV"
+      },
+      {
+        "videoId": "MHeHypLZm_c",
+        "title": "How Deep Is Your Love",
+        "artists": ["John Knowles", "TOMMY EMMANUEL"],
+        "album": null,
+        "durationMs": 212000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 11000000,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV"
+      },
+      {
+        "videoId": "AwWn8xoN8RY",
+        "title": "Your Love",
+        "artists": ["The Outfield"],
+        "album": null,
+        "durationMs": 217000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 10000000,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV"
+      },
+      {
+        "videoId": "3GHmlVDSRPA",
+        "title": "Mbosso ft Zuchu - For Your Love (Galagala) Music Video",
+        "artists": ["Mbosso"],
+        "album": null,
+        "durationMs": 234000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 18000000,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV"
+      },
+      {
+        "videoId": "6V6XVjgj68o",
+        "title": "How Deep Is Your Love (Bee Gees); Cover by Beatrice Florea",
+        "artists": ["Beatrice Florea - Singer"],
+        "album": null,
+        "durationMs": 219000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 1400000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "PukKW3gY4uo",
+        "title": "How Deep Is Your Love (feat. Kelly Rowland)",
+        "artists": ["Sean Paul"],
+        "album": null,
+        "durationMs": 207000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 88000000,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV"
+      },
+      {
+        "videoId": "43XWafBLJIM",
+        "title": "How Deep Is Your Love",
+        "artists": ["Dru Hill"],
+        "album": null,
+        "durationMs": 262000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 29000000,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV"
+      },
+      {
+        "videoId": "74QNqyXUh_c",
+        "title": "Fluent in Your Love Language by Boys Who Read (Official Music Video) | MP3 [New Dropout Series]",
+        "artists": ["Dropout"],
+        "album": null,
+        "durationMs": 203000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 414000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      }
+    ],
+    "artists": [
+      { "name": "Rachael Yamagata", "browseId": "UCPaJMRVqhoPwsBqhfOzf1bQ", "audience": null }
+    ],
+    "albums": [
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_IENQCQgXmlf",
+        "title": "Be Your Love",
+        "artists": ["Bishop Briggs"],
+        "year": 2016,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_dCiTOvTVUbj",
+        "title": "Be Your Love",
+        "artists": ["SLAPKISS"],
+        "year": 2019,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_HJoxpS42LoE",
+        "title": "Be Your Love",
+        "artists": ["Betty Blanco"],
+        "year": 2019,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_g6foJA5ng6f",
+        "title": "Be Your Love (West Coast Massive Remix)",
+        "artists": ["Bishop Briggs"],
+        "year": 2017,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_eceN1FhOqZl",
+        "title": "All fa your love (feat. Joogin)",
+        "artists": ["Sticcupp"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_gt9D8HzeeBU",
+        "title": "Be Your Love (feat. Acoustic Desires)",
+        "artists": ["Aneta Kowalewska"],
+        "year": 2024,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_vCs4Qh7QE5v",
+        "title": "Be Your Love",
+        "artists": ["MARNO"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_1FN61cK7AnX",
+        "title": "Be Your Love",
+        "artists": ["Laing"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_i0aZUGNqe8P",
+        "title": "Be Be Your Love",
+        "artists": ["Jung Whale & BamBam"],
+        "year": 2019,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_5zp92QEyhXD",
+        "title": "HOW DEEP IS YOUR LOVE",
+        "artists": ["Jay Starr"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "album",
+        "browseId": "MPREb_Itag4UupTtn",
+        "title": "You Make Me Want To Be Your Love",
+        "artists": ["Blue Ocean"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_PbhDbqdTrhA",
+        "title": "How Deep Is Your Love",
+        "artists": ["Hyper Kenzo"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_h8SiDvMJLZK",
+        "title": "MANDELA HOW DEEP IS YOUR LOVE (feat. Mc Gw)",
+        "artists": ["Altamira, Liu Beatz, DJ THR & ASTRO"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_RZIu9NH6mlo",
+        "title": "FEEL YOUR LOVE",
+        "artists": ["BSB2K & BJOESTE"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_s7bUC8YiqnJ",
+        "title": "Your Love Is My Drug",
+        "artists": ["Txs_Gibs"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "ep",
+        "browseId": "MPREb_xtDJziSRlbO",
+        "title": "Fall Like Rain/I Could Sing Of Your Love Forever",
+        "artists": ["Bethel Music & Zahriya Zachary"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_loocNH5SzBF",
+        "title": "I Want To Be Your Love",
+        "artists": ["מיכל ראובן"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_4511HtaYa3v",
+        "title": "Fluent In Your Love Language (feat. Zach Reino, Angela Giarratana, Paul Robalino & Jon Matteson)",
+        "artists": ["Dropout"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_BAxM5JSuXQU",
+        "title": "Whitout Your Love",
+        "artists": ["Michael iravani"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_smrnMrDuDvx",
+        "title": "let me be your love tonight",
+        "artists": ["Whitestone"],
+        "year": 2026,
+        "artworkUrl": null
+      }
+    ]
+  },
+  "rolling in the deep": {
+    "songs": [
+      {
+        "videoId": "x9Qv47HpEqw",
+        "title": "Rolling in the Deep",
+        "artists": ["Adele"],
+        "album": "21",
+        "durationMs": 229000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 4000000000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "uvk-PYY4sOg",
+        "title": "Rolling in the Deep",
+        "artists": ["DUORUSH"],
+        "album": "Rolling in the Deep",
+        "durationMs": 244000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 836,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "BY8LnP58pcs",
+        "title": "Rolling In the Deep (The Aretha Version) (Mario Winans Remix)",
+        "artists": ["Aretha Franklin"],
+        "album": "Aretha Franklin Sings the Great Diva Classics: Dance Remixes",
+        "durationMs": 221000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 15000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "Bdoza8km53s",
+        "title": "Rolling in the Deep",
+        "artists": ["Simply Three"],
+        "album": "Vol. 1",
+        "durationMs": 254000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 45000000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "DEia7fpJGYk",
+        "title": "Rolling In The Deep",
+        "artists": ["RPO"],
+        "album": "Orchestral Tribute To Adele",
+        "durationMs": 233000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 14000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "x5RiF14czNc",
+        "title": "Rolling In the Deep (The Aretha Version) (Ralphi's Rolling In The Dub)",
+        "artists": ["Aretha Franklin"],
+        "album": "Aretha Franklin Sings the Great Diva Classics: Dance Remixes",
+        "durationMs": 501000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 13000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "QDGO4SiMXWo",
+        "title": "Rolling in the Deep",
+        "artists": ["Eli Lieb"],
+        "album": "Eli Lieb Covers, Vol. 2",
+        "durationMs": 207000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 371000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "G3vxm-Fx9SM",
+        "title": "Rolling in the Deep (Extended)",
+        "artists": ["Dj Dark", "Belle Bleu"],
+        "album": "Rolling in the Deep",
+        "durationMs": 228000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 75000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "jSUZjOYVZiU",
+        "title": "Rolling In The Deep",
+        "artists": ["Kløn", "Amanda Yang"],
+        "album": "Rolling In The Deep",
+        "durationMs": 195000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 19000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "bj55XSJOabc",
+        "title": "Rolling in the Deep (Originally Performed By Adele) (Karaoke Version)",
+        "artists": ["karaoke SESH"],
+        "album": "Rolling in the Deep (Originally Performed By Adele) (Karaoke Version)",
+        "durationMs": 235000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 286000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "wbuNRN7jGS8",
+        "title": "Rolling In The Deep - Metal Cover",
+        "artists": ["Leo"],
+        "album": "Leo Metal Covers Volume 1",
+        "durationMs": 226000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 811000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "CoP6vqG2i_8",
+        "title": "rolling in the deep - slowed + reverb",
+        "artists": ["slō", "twilight", "Tazzy"],
+        "album": "rolling in the deep - slowed + reverb",
+        "durationMs": 261000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 7700,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "5-FGxUINL-Q",
+        "title": "Astronaut In The Ocean",
+        "artists": ["Masked Wolf"],
+        "album": "Astronaut In The Ocean",
+        "durationMs": 133000,
+        "artworkUrl": null,
+        "explicit": true,
+        "views": 1100000000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "It5NLD2dm1c",
+        "title": "Rolling In The Deep",
+        "artists": ["Judith Mateo"],
+        "album": "enviDIOSA",
+        "durationMs": 214000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 235,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "T9m3vR_sOUY",
+        "title": "Rolling In The Deep",
+        "artists": ["Kastuvas"],
+        "album": "Rolling In The Deep",
+        "durationMs": 155000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 488,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "5UYJE9SpDrA",
+        "title": "Pudiste Ser Mejor (Rolling in the Deep)",
+        "artists": ["La Juntada De Los Artistas", "Sofi B"],
+        "album": "SOFI B / Enganchado En Vivo en LA JUNTADA DE LOS ARTISTAS",
+        "durationMs": 137000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 14000000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "V5l0xbWCBGw",
+        "title": "Rolling In The Deep (slowed to perfection)",
+        "artists": ["TommyMuzzic"],
+        "album": "Rolling In The Deep",
+        "durationMs": 289000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 11000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "51simatuG6Q",
+        "title": "ROLLING IN THE DEEP - PHONK",
+        "artists": ["DRIFTMANE", "PHXNTOM", "Tazzy"],
+        "album": "ROLLING IN THE DEEP - PHONK",
+        "durationMs": 108000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 454000,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "FikFAyBuRAk",
+        "title": "Rolling In The Deep (8D Audio)",
+        "artists": ["8Waves"],
+        "album": "8Waves Of Popular Covers Vol. 20",
+        "durationMs": 229000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 1400,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      },
+      {
+        "videoId": "DOmAn3B6Y2w",
+        "title": "ROLLING IN THE DEEP",
+        "artists": ["Chandler", "Lex Bratcher", "rytalfo"],
+        "album": "ROLLING IN THE DEEP",
+        "durationMs": 194000,
+        "artworkUrl": null,
+        "explicit": true,
+        "views": 7600,
+        "videoType": "MUSIC_VIDEO_TYPE_ATV"
+      }
+    ],
+    "videos": [
+      {
+        "videoId": "G5eTh5lHF5M",
+        "title": "Jackie Chan Rolling in the Deep - Adele",
+        "artists": ["Retro"],
+        "album": null,
+        "durationMs": 185000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 3900000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "ASwDc09GYD8",
+        "title": "Adele - Rolling in the Deep (IMY2 Cover)",
+        "artists": ["IMY2"],
+        "album": null,
+        "durationMs": 242000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 529000,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV"
+      },
+      {
+        "videoId": "CD5EsPZ0Y70",
+        "title": "Adele - Rolling in the Deep (Brit Awards 2012) HQ",
+        "artists": ["biffythecat1"],
+        "album": null,
+        "durationMs": 243000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 24000000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "lMrCW07XBS8",
+        "title": "Rolling in the Deep (Live)",
+        "artists": ["Maddi Jane"],
+        "album": null,
+        "durationMs": 212000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 51000000,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV"
+      },
+      {
+        "videoId": "DcflHgLJXR4",
+        "title": "[단독버전] Rolling in the deep🎤 에일리 X 헨리",
+        "artists": ["HENRY LAU"],
+        "album": null,
+        "durationMs": 155000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 26000000,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV"
+      },
+      {
+        "videoId": "rYEDA3JcQqw",
+        "title": "Rolling in the Deep",
+        "artists": ["Adele"],
+        "album": null,
+        "durationMs": 234000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 2900000000,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV"
+      },
+      {
+        "videoId": "MyFQRZ8NW7Y",
+        "title": "Rolling In The Deep - Adele (Lyrics) 🎵",
+        "artists": ["Pillow"],
+        "album": null,
+        "durationMs": 244000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 922000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "SRn4Fh47kok",
+        "title": "Adele - Rolling In The Deep (Karaoke with Lyrics)",
+        "artists": ["Stingray Karaoke"],
+        "album": null,
+        "durationMs": 241000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 24000000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "v0RWnHOce44",
+        "title": "Rolling in the Deep - Sub español 2021",
+        "artists": ["CARLOS CARRASCO"],
+        "album": null,
+        "durationMs": 238000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 10000000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "x2Oh7STrSIk",
+        "title": "Rolling In The Deep (metal cover by Leo Moracchioli)",
+        "artists": ["Frog Leap Studios"],
+        "album": null,
+        "durationMs": 274000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 13000000,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV"
+      },
+      {
+        "videoId": "dDmedg-I_GM",
+        "title": "ADELE - Rolling in the Deep [GUITAR COVER + TAB]",
+        "artists": ["Rock Factory"],
+        "album": null,
+        "durationMs": 247000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 456000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "fHM4j3MLRzQ",
+        "title": "Adele - Rolling In The Deep (Lyrics)",
+        "artists": ["Starxy"],
+        "album": null,
+        "durationMs": 233000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 3900000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "lGkVslTp9-8",
+        "title": "Rolling in the Deep - Adele (Cover by Davina Michelle)",
+        "artists": ["Davina Michelle"],
+        "album": null,
+        "durationMs": 137000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 2100000,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV"
+      },
+      {
+        "videoId": "ejQ08ddAdQU",
+        "title": "John Legend - Rolling in the Deep (Adele cover)",
+        "artists": ["John Legend"],
+        "album": null,
+        "durationMs": 206000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 7100000,
+        "videoType": "MUSIC_VIDEO_TYPE_OMV"
+      },
+      {
+        "videoId": "w8-c5WUtF6A",
+        "title": "Adele - Rolling in the deep - [Cover by Piano&Pleng] ปล่อยพลังหลังสอบเสร็จจ้า",
+        "artists": ["Piano & Pleng"],
+        "album": null,
+        "durationMs": 117000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 1600000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "t0F80Dhd0aY",
+        "title": "Adele - Rolling in the Deep (New Orleans Bounce Mix)",
+        "artists": ["James Editor"],
+        "album": null,
+        "durationMs": 211000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 8500000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "HTwspKm8koQ",
+        "title": "Adele - Rolling In The Deep (Weekends With Adele)",
+        "artists": ["H Saavedra"],
+        "album": null,
+        "durationMs": 327000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 139000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "-nhe9qLFOKk",
+        "title": "Glee - Rolling in the deep (Full performance) 2x20",
+        "artists": ["Glee Scenes"],
+        "album": null,
+        "durationMs": 148000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 996000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "wpWcMNE3eP0",
+        "title": "Rolling in the Deep - Adele | Dark Country Rock Version",
+        "artists": ["Country Darker"],
+        "album": null,
+        "durationMs": 330000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 360000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      },
+      {
+        "videoId": "1CigMPtm4FM",
+        "title": "adele - Rolling in the deep ll LYRICS",
+        "artists": ["MUSICRAFT"],
+        "album": null,
+        "durationMs": 231000,
+        "artworkUrl": null,
+        "explicit": false,
+        "views": 5300000,
+        "videoType": "MUSIC_VIDEO_TYPE_UGC"
+      }
+    ],
+    "artists": [
+      { "name": "Adele", "browseId": "UCRw0x9_EfawqmgDI2IgQLLg", "audience": null },
+      { "name": "Rolling In The Deep", "browseId": "UCcRtx0nT8CZ-KbllTny6reg", "audience": null },
+      { "name": "AMANELE", "browseId": "UCKdOZQAPWj_PI1Lu3fFEOaw", "audience": null }
+    ],
+    "albums": [
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_WlLXQhQ4eVJ",
+        "title": "Rolling in the Deep",
+        "artists": ["The Second Voice Official"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_Y3IgblLAMcb",
+        "title": "Rolling in the deep",
+        "artists": ["Remuel Ason Bastasa"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_hN2a1MmPHQF",
+        "title": "Rolling in the Deep",
+        "artists": ["Lucy Wynn"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_WhzQjfO7Ej8",
+        "title": "Rolling in the Deep",
+        "artists": ["Sam Bradley"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_7MFkYaFCEjX",
+        "title": "Rolling in the Deep",
+        "artists": ["fifi"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_8tFoPr01UnI",
+        "title": "Rolling in the Deep",
+        "artists": ["Mina Lowe"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_suXeBVJS0Ed",
+        "title": "Rolling in the Deep",
+        "artists": ["NOVA REIGN"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_PmCnKJg3yQR",
+        "title": "Rolling in the Deep",
+        "artists": ["Evie Burke"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_AEZaqvdetg9",
+        "title": "Rolling in the Deep",
+        "artists": ["Vera Sloane"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_fs7FSmDjkcB",
+        "title": "Adele - Rolling In The Deep (Reproduction)",
+        "artists": ["Done Again"],
+        "year": 2011,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_lSgsFg9Er48",
+        "title": "Rolling in the Deep",
+        "artists": ["Iris"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_vvXylAc0T9t",
+        "title": "Rolling in the Deep",
+        "artists": ["Ice"],
+        "year": 2025,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_8obGXVnlx5H",
+        "title": "Rolling In The Deep",
+        "artists": ["Sing With Adele"],
+        "year": 2017,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_HqKYKx39Rfg",
+        "title": "Rolling in the Deep",
+        "artists": ["Lexomafo"],
+        "year": 2022,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_GoDNNn8rDSZ",
+        "title": "Rolling In The Deep",
+        "artists": ["Adele Smooth Soul"],
+        "year": 2017,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_410SvCgpOay",
+        "title": "Rolling in the deep",
+        "artists": ["The Classic Soul Choir"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_1s7P2YGEvdW",
+        "title": "Rolling in the Deep",
+        "artists": ["Kaniel Outis"],
+        "year": 2026,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_DGR8sQvW1a5",
+        "title": "Rolling in the Deep (Melodic Drill)",
+        "artists": ["Drill Demon & Mr Demon"],
+        "year": 2025,
+        "artworkUrl": null
+      },
+      {
+        "kind": "album",
+        "releaseType": "single",
+        "browseId": "MPREb_rWJrGRlR3L6",
+        "title": "Rolling in the Deep",
+        "artists": ["N-Core"],
+        "year": 2024,
+        "artworkUrl": null
+      }
+    ]
+  }
+}

@@ -94,6 +94,7 @@ const [{ default: TabsLayout }, { useRememberedPathReads }] = await loadWithStub
        export const PerfProfiler = ({ children }) => children;`,
   ),
   "@/lib/timingRouter": stubModule(`export const router = { navigate: () => {} };`),
+  "@/home/homeTitleHint": stubModule(`export const followTabForHomeTitleHint = () => {};`),
   "@/chrome/chrome": stubModule(
     `export const BACKDROP = { tabs: "tabs" };
        export const ChromeProvider = ({ children }) => children;`,
