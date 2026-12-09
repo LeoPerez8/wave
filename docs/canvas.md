@@ -31,7 +31,11 @@ This file is both the spec and the guide for agents. `docs/spec.md` › Canvas p
   - react-native-web's style preprocessing, which learns React Native's structured
     `backgroundImage` gradients;
   - browser timer bindings and the accessibility calls react-native-web lacks;
-  - overlay keyboard height (`src/overlay/keyboard.web.ts`): zero on the desktop canvas.
+  - overlay keyboard height (`src/overlay/keyboard.web.ts`): zero on the desktop canvas;
+  - the native stack's `transitionEnd` (`src/canvas/stackTransitions.ts`): react-native-web's
+    stack sends none, so a push or pop ends as it starts. Without it no screen reached after
+    boot ever settled, and work that waits for settling (an artist page's YT Music section)
+    never ran.
 
   Each stand-in is thin glue. Every decision lives in Core.
 
