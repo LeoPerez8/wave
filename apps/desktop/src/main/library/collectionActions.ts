@@ -4,6 +4,7 @@ import {
   desktopSelectionActions,
   groupSongs,
   isCollectionKind,
+  isPlayCard,
   itemActions,
   menuLayout,
   playlistPlayback,
@@ -121,7 +122,10 @@ export const collectionMenu = (
     entries,
     play:
       surface === "menu"
-        ? [...cards, ...list.flatMap(({ action }) => (action === "shuffle" ? [action] : []))]
+        ? [
+            ...cards.filter(isPlayCard),
+            ...list.flatMap(({ action }) => (action === "shuffle" ? [action] : [])),
+          ]
         : [],
     artists,
   };

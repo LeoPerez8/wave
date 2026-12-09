@@ -4,36 +4,22 @@
  * over the delay, then a sample menu opens whose entries only close it.
  */
 
-import { ITEM_ACTION_LABELS } from "./itemActions.ts";
-import { menuLayout, type PlayCard } from "./menuLayout.ts";
+import { menuLayout, type MenuCard } from "./menuLayout.ts";
 import type { SlidePoint } from "./slideToChoose.ts";
 
-/** One entry of the sample menu's list, labelled as the real menu's. */
-export interface SampleMenuEntry {
-  readonly action: "addToPlaylist";
-  readonly label: string;
-}
-
 const SAMPLE_ENTRIES = [
-  { action: "playNext", label: ITEM_ACTION_LABELS.playNext },
-  { action: "addToQueue", label: ITEM_ACTION_LABELS.addToQueue },
-  { action: "addToPlaylist", label: ITEM_ACTION_LABELS.addToPlaylist },
+  { action: "playNext" },
+  { action: "addToQueue" },
+  { action: "addToPlaylist" },
 ] as const;
 
 /**
- * The sample menu, laid out as a song's long-press menu is: Play Next and
- * Add to Queue as cards, then Add to Playlist in its list.
+ * The sample menu, laid out as a song's long-press menu is: Play Next, Add
+ * to Queue and Add to Playlist as cards, and nothing in its list.
  */
-export const LONG_PRESS_SAMPLE_MENU: {
-  readonly cards: readonly PlayCard[];
-  readonly list: readonly SampleMenuEntry[];
-} = (() => {
-  const { cards, list } = menuLayout("track", SAMPLE_ENTRIES);
-  return {
-    cards,
-    list: list.filter((entry): entry is SampleMenuEntry => entry.action === "addToPlaylist"),
-  };
-})();
+export const LONG_PRESS_SAMPLE_MENU: { readonly cards: readonly MenuCard[] } = {
+  cards: menuLayout("track", SAMPLE_ENTRIES).cards,
+};
 
 /** One sweep of the fill across the sample row, from its start edge to its end. */
 export interface LongPressFill {

@@ -4,7 +4,6 @@ import {
   discoverMixActions,
   discoverMixCaption,
   discoverMixPlaylist,
-  menuLayout,
   placeDiscoverMixSongs,
   type BlendedDiscoverMix,
   type DiscoverMixAction,
@@ -19,6 +18,7 @@ import { pressedRect } from "@/motion/pressedRect";
 import { showError } from "@/overlay/alert";
 import { CardHeading, CardHeadingLines } from "@/overlay/CardHeading";
 import { MenuChoices, type MenuChoice } from "@/overlay/MenuChoices";
+import { menuSheet } from "@/overlay/menuSheet";
 import { followUp, openOverlay } from "@/overlay/overlay";
 import { showToast } from "@/overlay/toast";
 import { playDiscoverSongs, queueDiscoverSongs } from "@/playback/actions";
@@ -46,6 +46,7 @@ export const openDiscoverMixActions = (
       openOverlay({
         label: discoverMixCaption(mix, currentLocalisation().strings).title,
         anchor,
+        sheet: true,
         render: (close) => <DiscoverMixActionsMenu mix={mix} close={close} onSelect={onSelect} />,
       });
     } catch (error) {
@@ -111,11 +112,9 @@ function DiscoverMixActionsMenu({
         });
     }
   };
-  const layout = menuLayout("discoverMix", discoverMixActions(download, strings));
-  const cards = layout.cards.map((action) => ({ action, onPress: run(action) }));
-  const entries: MenuChoice[] = layout.list.map((entry): MenuChoice => ({
+  const entries: MenuChoice[] = discoverMixActions(download, strings).map((entry) => ({
     action: entry.action,
-    label: "label" in entry ? entry.label : strings.itemActions.playLabels.shuffle,
+    label: entry.label,
     onPress: run(entry.action),
   }));
   if (onSelect !== undefined)
@@ -127,6 +126,12 @@ function DiscoverMixActionsMenu({
         onSelect();
       },
     });
+  const sheet = menuSheet("discoverMix", entries, {
+    play: {
+      run: (shuffle) => run(shuffle ? "shuffle" : "play")(),
+      shuffleLabel: strings.itemActions.playLabels.shuffle,
+    },
+  });
 
   return (
     <>
@@ -134,7 +139,7 @@ function DiscoverMixActionsMenu({
         <Artwork uri={caption.artworkUrl ?? undefined} size={CELL * 5} radius={RADIUS.row} />
         <CardHeadingLines title={caption.title} subtitle={caption.artists} />
       </CardHeading>
-      <MenuChoices cards={cards} entries={entries} />
+      <MenuChoices {...sheet} />
     </>
   );
 }

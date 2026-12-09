@@ -2,7 +2,6 @@ import { RADIUS } from "@wave/core";
 import { beginTiming } from "@/lib/timing";
 import { currentLocalisation } from "@/localisation/localisation";
 import {
-  menuLayout,
   streamedArtistLink,
   shownSwipeEntry,
   swipesChoose,
@@ -38,7 +37,8 @@ import { readSongStates, songStatesRead } from "@/library/songStates";
 import { pressedMenuAllowed, pressedRect } from "@/motion/pressedRect";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import { CardHeading, CardHeadingLines } from "@/overlay/CardHeading";
-import { MenuChoices, type MenuChoice, type PlayCardChoice } from "@/overlay/MenuChoices";
+import { MenuChoices, type MenuChoice } from "@/overlay/MenuChoices";
+import { menuSheet } from "@/overlay/menuSheet";
 import { followUp, openOverlay } from "@/overlay/overlay";
 import { entriesOnce } from "@/playback/menuOnce";
 import { addYtToQueue, playYtNext } from "@/playback/actions";
@@ -64,11 +64,12 @@ export interface YtSongMenuOptions extends MenuOptions {
 }
 
 /**
- * Opens a YT Music song's long-press menu next to its row: Play Next and Add
- * to Queue as cards, then Add to Playlist, Favorite or Remove from Favorites (a star means
- * downloaded: Favorite queues its download), Dislike or Remove dislike, Remove from Playlist for a playlist's entry, Go to
- * Album and Go to Artist (Core's `ytSongActions`), then Download, or Cancel Download /
- * Retry Download while one is on its way or has failed. Go to Artist is there from its first frame; unread names resolve only on its tap.
+ * Opens a YT Music song's long-press menu as a sheet: Play Next, Add to Queue, Add to
+ * Playlist, Favorite or Remove from Favorites (a star means downloaded: Favorite queues its
+ * download) and Share as cards, then Remove from Playlist for a playlist's entry, Go to Album
+ * and Go to Artist (Core's `ytSongActions`), then Download, or Cancel Download / Retry
+ * Download while one is on its way or has failed; Dislike, Release Date and Select wait
+ * behind More (Core's `menuLayout`). Go to Artist is there from its first frame; unread names resolve only on its tap.
  */
 export const openYtSongActions = (song: NativeYtSong, options: YtSongMenuOptions = {}): void => {
   const anchor = pressedRect();
@@ -84,6 +85,7 @@ export const openYtSongActions = (song: NativeYtSong, options: YtSongMenuOptions
       openOverlay({
         label: song.title,
         anchor,
+        sheet: true,
         keepsContent: true,
         render: (closeCard) => {
           close = closeCard;
@@ -200,9 +202,8 @@ const ytSongPlanNow = (
   return downloads ? entries : entries.filter(({ kind }) => kind !== "download");
 };
 
-/** A YT Music song's menu, planned once as it opens: its cards and entries, and their taps. */
+/** A YT Music song's menu, planned once as it opens: its entries in order, and their taps. */
 interface YtSongMenu {
-  readonly cards: readonly PlayCardChoice[];
   readonly entries: readonly MenuChoice[];
   /** YT Music on as it opened: the artwork is YouTube's only then. */
   readonly ytMusic: boolean;
@@ -252,18 +253,13 @@ const ytSongMenuOnce = (
       showError(currentLocalisation().strings.playbackText.couldntLoadTheSong, error),
   });
   const press = (entry: Entry) => once.find((one) => one.entry === entry)?.press ?? nothing;
-  // Play Next and Add to Queue are its cards; a tap already plays it (Core's `menuLayout`).
-  const layout = menuLayout("ytSong", planned);
+  // The sheet lays them out as cards, list and More (`menuSheet`).
   return {
-    cards: layout.cards.flatMap((card): PlayCardChoice[] => {
-      const entry = planned.find(({ action }) => action === card);
-      return entry === undefined ? [] : [{ action: card, onPress: press(entry) }];
-    }),
-    entries: layout.list.flatMap((entry): MenuChoice[] =>
-      "kind" in entry
-        ? [{ action: entry.action, label: label(entry, song, openFind), onPress: press(entry) }]
-        : [],
-    ),
+    entries: planned.map((entry): MenuChoice => ({
+      action: entry.action,
+      label: label(entry, song, openFind),
+      onPress: press(entry),
+    })),
     ytMusic,
   };
 };
@@ -385,8 +381,7 @@ const run = (
 };
 
 /**
- * The menu card: the song as its row shows it (unless that row is highlighted),
- * then its entries, like a Library song's menu. Its [menu] was worked out as it opened
+ * The menu's sheet: the song as its row shows it, then its entries, like a Library song's menu. Its [menu] was worked out as it opened
  * (`ytSongMenuOnce`): it reads nothing and follows nothing while it shows.
  */
 function YtSongActionsMenu({
@@ -411,8 +406,7 @@ function YtSongActionsMenu({
         <CardHeadingLines title={song.title} subtitle={ytSongCredit(song)} />
       </CardHeading>
       <MenuChoices
-        cards={menu.cards}
-        entries={[
+        {...menuSheet("ytSong", [
           ...menu.entries,
           ...extraEntries.map((entry) => ({
             ...entry,
@@ -421,7 +415,7 @@ function YtSongActionsMenu({
               entry.onPress();
             },
           })),
-        ]}
+        ])}
       />
     </>
   );

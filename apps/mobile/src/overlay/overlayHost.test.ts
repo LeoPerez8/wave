@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { Profiler, createElement } from "react";
+import { Profiler, createElement, useContext } from "react";
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from "react-test-renderer";
 
 import {
@@ -8,10 +8,6 @@ import {
   loadWithStubs,
   nativeStubs,
   stubModule,
-  resetSharedValueWrites,
-  resetTimedAnimations,
-  sharedValueWrites,
-  timedAnimations,
 } from "../perf/renderHarness.ts";
 
 // What a long-press menu costs before its first frame (#1560): the veil it
@@ -31,6 +27,10 @@ interface Probe {
   focused: number;
   /** The names cards render under (`useRenderCost`), in order. */
   costs: string[];
+  /** The gestures attached to a mounted detector. */
+  attached: Set<object>;
+  /** The safe area frame's height, which the insets are measured in. */
+  insetFrameHeight: number;
 }
 const probe = (): Probe =>
   (globalThis as unknown as { __overlayHostTest: Probe }).__overlayHostTest;
@@ -42,6 +42,8 @@ Object.assign(globalThis, {
     keyboardUp: false,
     reader: false,
     focused: 0,
+    attached: new Set(),
+    insetFrameHeight: 915,
   } satisfies Probe,
 });
 
@@ -53,8 +55,10 @@ const [
   { OverlayHost },
   overlay,
   { runPressedAt },
-  { useSlideToChoose, useLightSlideToChoose, SlideHighlight },
+  { useSlideToChoose },
   heldTouch,
+  { CardHeadingContext, CardHeading },
+  { useOverlayFlow },
 ] = await loadWithStubs<
   [
     typeof import("./OverlayHost.tsx"),
@@ -62,6 +66,8 @@ const [
     typeof import("../motion/pressedRect.ts"),
     typeof import("./useSlideToChoose.ts"),
     typeof import("../motion/heldTouch.ts"),
+    typeof import("./CardHeading.tsx"),
+    typeof import("./flow.ts"),
   ]
 >(
   [
@@ -70,6 +76,8 @@ const [
     import.meta.resolve("../motion/pressedRect.ts"),
     import.meta.resolve("./useSlideToChoose.ts"),
     import.meta.resolve("../motion/heldTouch.ts"),
+    import.meta.resolve("./CardHeading.tsx"),
+    import.meta.resolve("./flow.ts"),
   ],
   {
     ...stubs,
@@ -88,12 +96,34 @@ const [
       export const useWindowDimensions = () => (${JSON.stringify(WINDOW)});
     `),
     "react-native-reanimated": countingReanimated,
+    // As the real one: a gesture is one per \`usePanGesture\` call, and attaching one gesture to two
+    // detectors at once throws (\`useDetectorAttachmentGuard\`).
+    "react-native-gesture-handler": stubModule(`
+      import { useLayoutEffect, useState } from ${JSON.stringify(import.meta.resolve("react"))};
+      export const GestureDetector = ({ gesture, children }) => {
+        useLayoutEffect(() => {
+          const attached = globalThis.__overlayHostTest.attached;
+          if (attached.has(gesture))
+            throw new Error("Using the same gesture instance across multiple GestureDetectors is not possible.");
+          attached.add(gesture);
+          return () => void attached.delete(gesture);
+        }, [gesture]);
+        return children;
+      };
+      export const usePanGesture = config => {
+        const [gesture] = useState(() => ({}));
+        gesture.config = config;
+        globalThis.__overlaySheetDrag = config;
+        return gesture;
+      };
+    `),
     "react-native-worklets": stubModule(`
       export const scheduleOnRN = (run, ...args) => run(...args);
       export const scheduleOnUI = run => run();
     `),
     "react-native-safe-area-context": stubModule(
-      `export const useSafeAreaInsets = () => ({ top: 24, bottom: 24, left: 0, right: 0 });`,
+      `export const useSafeAreaInsets = () => ({ top: 24, bottom: 24, left: 0, right: 0 });
+      export const useSafeAreaFrame = () => ({ x: 0, y: 0, width: 412, height: globalThis.__overlayHostTest.insetFrameHeight });`,
     ),
     "react-native-svg": stubModule(`
       export default "svg";
@@ -133,7 +163,6 @@ let veilHeight = WINDOW.height;
 const ENTRY = { x: 0, y: 300, width: 412, height: 56 };
 
 /** Fabric answers a laid-out view's size: the veil's, and a card 300 dp tall; and an entry's place. */
-let measures = 0;
 const createNodeMock = (element: { props: unknown }) => ({
   offsetWidth: WINDOW.width,
   offsetHeight:
@@ -141,7 +170,6 @@ const createNodeMock = (element: { props: unknown }) => ({
       ? veilHeight
       : 300,
   measureInWindow: (done: (x: number, y: number, width: number, height: number) => void) => {
-    measures++;
     done(ENTRY.x, ENTRY.y, ENTRY.width, ENTRY.height);
   },
 });
@@ -155,7 +183,13 @@ afterEach(async () => {
   await act(() => renderer?.unmount());
   renderer = undefined;
   veilHeight = WINDOW.height;
-  Object.assign(probe(), { keyboard: [], keyboardUp: false, reader: false, focused: 0 });
+  Object.assign(probe(), {
+    keyboard: [],
+    keyboardUp: false,
+    reader: false,
+    focused: 0,
+    insetFrameHeight: WINDOW.height,
+  });
 });
 
 /** React commits of the host and its cards since it mounted. */
@@ -490,64 +524,6 @@ test("a menu's card fades in at its final size: no zoom under its glass (#1647)"
   assert.equal(style.transformOrigin, undefined);
 });
 
-test("sliding over a long-press menu's entries renders no row and measures them once (#1646)", async () => {
-  const host = await mount();
-  const chosen: number[] = [];
-  let rowRenders = 0;
-  const Row = ({ label }: { label: string }) => {
-    rowRenders++;
-    return createElement("text", null, label);
-  };
-  const Entries = () => {
-    const slide = useLightSlideToChoose((index) => void chosen.push(index));
-    return createElement(
-      "view",
-      { ref: slide.trackList },
-      slide.highlight,
-      createElement(
-        "view",
-        { ref: slide.trackEntry(0) },
-        createElement(Row, { label: "Play Next" }),
-      ),
-    );
-  };
-  await act(() => heldTouch.holdTouch({ x: 200, y: 228 }));
-  await openFromRow(() => createElement(Entries));
-  const settle = () => act(async () => void (await new Promise((done) => setImmediate(done))));
-  const rendered = rowRenders;
-  resetTimedAnimations();
-  await act(() => heldTouch.moveHeldTouch({ x: 200, y: 310 }));
-  await settle();
-  const measured = measures;
-  resetSharedValueWrites();
-  for (const y of [320, 330, 340, 300, 350]) {
-    await act(() => heldTouch.moveHeldTouch({ x: 200, y }));
-    await settle();
-  }
-  assert.equal(rowRenders, rendered);
-  assert.equal(measures, measured);
-  // Still on the same entry: the highlight isn't moved again, so the UI thread has nothing to draw.
-  assert.equal(sharedValueWrites(), 0);
-  // The one highlight sits on the entry, in the list's own coordinates.
-  const highlight = host.root.findByType(SlideHighlight as never).findByType("view" as never);
-  const style = flatStyle(highlight);
-  // It moves by a transform, which the UI thread applies without laying the card out again.
-  assert.deepEqual(
-    [style.position, style.left, style.top, style.width, style.height, style.transform],
-    ["absolute", 0, 0, 412, 56, [{ translateX: 0 }, { translateY: 0 }]],
-  );
-  assert.ok((style.opacity as number) > 0);
-  // It shows at once on each entry the finger reaches: no fade a weak phone draws frame by frame.
-  assert.equal(timedAnimations(), 0);
-  await act(() => heldTouch.releaseHeldTouch({ x: 200, y: 320 }));
-  await settle();
-  assert.deepEqual(chosen, [0]);
-  assert.equal(rowRenders, rendered);
-  assert.equal(flatStyle(highlight).opacity, 0);
-  // Leaving the list, it fades out once.
-  assert.equal(timedAnimations(), 1);
-});
-
 // A menu skips the work only other cards need (#1642).
 
 /** The view under the host that holds the app's screens. */
@@ -633,4 +609,211 @@ test("with a screen reader on a menu hides the floating preview bar too, and sho
   assert.equal(hidden(), true);
   await act(() => overlay.dismissAllOverlays());
   assert.equal(hidden(), false);
+});
+
+// A menu about one thing opens as a bottom sheet (#2000).
+
+/** The drag the open sheet gave the gesture handler (`usePanGesture`'s config). */
+interface SheetDragConfig {
+  readonly enabled: boolean;
+  readonly onDeactivate: (event: {
+    translationY: number;
+    velocityY: number;
+    canceled: boolean;
+  }) => void;
+}
+const sheetDrag = (): SheetDragConfig =>
+  (globalThis as unknown as { __overlaySheetDrag: SheetDragConfig }).__overlaySheetDrag;
+
+const openSheetFrom = async (
+  row: typeof ROW,
+  render: () => unknown = () => createElement("text", null, "Entry"),
+  onDismiss?: () => void,
+) =>
+  act(() => {
+    runPressedAt(
+      row,
+      () =>
+        overlay.openOverlay({
+          label: "Song",
+          anchor: row,
+          sheet: true,
+          render: render as never,
+          ...(onDismiss === undefined ? {} : { onDismiss }),
+        }),
+      { key: 9 },
+    );
+  });
+
+/** The newest card: a closed one stays mounted under the test's Reanimated. */
+const cardOf = (host: ReactTestRenderer) =>
+  host.root
+    .findAll(
+      (node) => (node.type as unknown) === "view" && node.props.accessibilityLabel === "Song",
+    )
+    .at(-1)!;
+
+test("a menu's sheet docks to the bottom edge at full width, the gesture bar's inset inside it", async () => {
+  const host = await mount();
+  await openSheetFrom(ROW);
+  const style = flatStyle(cardOf(host));
+  // The card measures 300 dp: placed by its foot, on the window's bottom, so it grows upward.
+  assert.deepEqual(
+    [style.left, style.top, style.bottom, style.width, style.maxHeight],
+    [0, undefined, 0, 412, 915 - 24 - 48],
+  );
+  assert.deepEqual(
+    [style.borderTopLeftRadius, style.borderTopRightRadius, style.borderRadius],
+    [24, 24, undefined],
+  );
+  // Room for the grabber on top; at its foot its own padding and the 24 dp gesture bar.
+  assert.deepEqual([style.paddingTop, style.paddingBottom], [24, 16 + 24]);
+  // Entered: no slide left, and drawn whole.
+  assert.equal(style.opacity, 1);
+  assert.deepEqual(style.transform, [{ translateY: 0 }]);
+});
+
+test("the sheet opens in the same place whatever row opened it", async () => {
+  const host = await mount();
+  await openSheetFrom(ROW);
+  const high = flatStyle(cardOf(host));
+  await act(() => overlay.dismissAllOverlays());
+  await openSheetFrom({ left: 0, top: 700, right: 412, bottom: 756 });
+  const low = flatStyle(cardOf(host));
+  assert.deepEqual([high.left, high.bottom, high.width], [low.left, low.bottom, low.width]);
+});
+
+test("a sheet whose window ends above the navigation bar needs no padding at its foot", async () => {
+  // The screen the insets are measured in is 24 dp taller than the veil: the bar lies below it.
+  probe().insetFrameHeight = WINDOW.height + 24;
+  const host = await mount();
+  await openSheetFrom(ROW);
+  assert.equal(flatStyle(cardOf(host)).paddingBottom, 16);
+});
+
+test("the sheet's heading drags it with a gesture of its own, beside the grabber's", async () => {
+  await mount();
+  let dismissed = 0;
+  await openSheetFrom(
+    ROW,
+    () => createElement(CardHeading, null, createElement("text", null, "Song")),
+    () => void dismissed++,
+  );
+  // The grabber's and the heading's: two gestures, attached at once without a throw.
+  assert.equal(probe().attached.size, 2);
+  const [grabber, heading] = [...probe().attached] as { config: SheetDragConfig }[];
+  assert.notEqual(grabber, heading);
+  // Both drag the one sheet.
+  await act(() =>
+    heading!.config.onDeactivate({ translationY: 120, velocityY: 0, canceled: false }),
+  );
+  assert.equal(overlay.isOverlayOpen(), false);
+  assert.equal(dismissed, 1);
+});
+
+test("the sheet's veil is the scrim at a stronger strength than a dialog's, the row still clear", async () => {
+  const host = await mount();
+  await openSheetFrom(ROW);
+  const ring = host.root.findAll((node) => flatStyle(node).borderWidth === 1004);
+  assert.equal(ring.length, 1);
+  assert.equal(flatStyle(ring[0] as ReactTestInstance).borderColor, "#0000008c");
+});
+
+test("a sheet always shows its heading, even with its row highlighted above the veil", async () => {
+  await mount();
+  const shown: boolean[] = [];
+  const Heading = () => {
+    shown.push(useContext(CardHeadingContext));
+    return createElement("text", null, "Heading");
+  };
+  await openSheetFrom(ROW, () => createElement(Heading));
+  assert.ok(shown.length > 0);
+  assert.ok(shown.every(Boolean));
+  await act(() => overlay.dismissAllOverlays());
+  // A floating card from the same row starts at its entries: the highlight says what it's about.
+  shown.length = 0;
+  await openFromRow(() => createElement(Heading));
+  assert.equal(shown.at(-1), false);
+});
+
+test("a sheet's entries run top to bottom", async () => {
+  await mount();
+  const flows: string[] = [];
+  const Entries = () => {
+    flows.push(useOverlayFlow());
+    return createElement("text", null, "Entry");
+  };
+  // A row near the bottom: a floating card would open above it, its entries running up.
+  await openSheetFrom({ left: 0, top: 800, right: 412, bottom: 856 }, () => createElement(Entries));
+  assert.equal(flows.at(-1), "down");
+});
+
+test("dragging the sheet down past a third of its height closes it; a short drag keeps it", async () => {
+  const host = await mount();
+  let dismissed = 0;
+  await openSheetFrom(ROW, undefined, () => void dismissed++);
+  assert.equal(sheetDrag().enabled, true);
+  await act(() => sheetDrag().onDeactivate({ translationY: 60, velocityY: 0, canceled: false }));
+  assert.equal(overlay.isOverlayOpen(), true);
+  await act(() => sheetDrag().onDeactivate({ translationY: 120, velocityY: 0, canceled: false }));
+  assert.equal(overlay.isOverlayOpen(), false);
+  assert.equal(dismissed, 1);
+  // Leaving, it slides down by its own height.
+  assert.deepEqual(flatStyle(cardOf(host)).transform, [{ translateY: 300 }]);
+});
+
+test("a fling down closes the sheet however short the drag", async () => {
+  await mount();
+  await openSheetFrom(ROW);
+  await act(() => sheetDrag().onDeactivate({ translationY: 20, velocityY: 1200, canceled: false }));
+  assert.equal(overlay.isOverlayOpen(), false);
+});
+
+test("Back and a tap on the veil close the sheet", async () => {
+  const host = await mount();
+  await openSheetFrom(ROW);
+  assert.equal(overlay.dismissTopOverlay(), true);
+  await act(() => undefined);
+  assert.equal(overlay.isOverlayOpen(), false);
+  await openSheetFrom(ROW);
+  const veil = host.root
+    .findAll(
+      (node) => (node.type as unknown) === "pressable" && node.props.accessibilityLabel === "Close",
+    )
+    .at(-1);
+  await act(() => veil?.props.onPress());
+  assert.equal(overlay.isOverlayOpen(), false);
+});
+
+test("a floating card gives no drag: only a sheet closes by dragging", async () => {
+  await mount();
+  await openFromRow();
+  assert.equal(sheetDrag().enabled, false);
+});
+
+test("a sheet prepared during the hold lays out unseen below the edge, and slides in at the delay", async () => {
+  frames = [];
+  const host = await mount();
+  const { state, hold } = holding();
+  await act(() => {
+    runPressedAt(
+      ROW,
+      () =>
+        overlay.openOverlay({
+          label: "Song",
+          anchor: ROW,
+          sheet: true,
+          render: () => createElement(Content),
+        }),
+      { key: 7, hold },
+    );
+  });
+  const before = flatStyle(cardOf(host));
+  assert.equal(before.opacity, 0);
+  assert.deepEqual(before.transform, [{ translateY: 300 }]);
+  frameAt(1116);
+  assert.deepEqual(state.shown, [[1116, true]]);
+  const after = flatStyle(cardOf(host));
+  assert.equal(after.opacity, 1);
+  assert.deepEqual(after.transform, [{ translateY: 0 }]);
 });

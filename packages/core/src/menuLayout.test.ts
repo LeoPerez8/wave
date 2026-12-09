@@ -2,8 +2,12 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
+  catalogueOf,
   discoverMixActions,
+  isPlayCard,
   itemActions,
+  LONG_PRESS_SAMPLE_MENU,
+  MENU_CARD_LABELS,
   menuLayout,
   PLAY_ACTION_LABELS,
   unavailableEntryActions,
@@ -28,30 +32,140 @@ const names = (entries: readonly { readonly action: string }[]): string[] =>
   entries.map((entry) => entry.action);
 
 /** A Library item's menu, as `itemActions` plans it. */
-const menu = (kind: ActionSubject["kind"], item: ActionSubject["items"][number] = {}) =>
-  itemActions({ kind, items: [item], here: "/library", surface: "menu" });
+const menu = (
+  kind: ActionSubject["kind"],
+  item: ActionSubject["items"][number] = {},
+  options: Partial<ActionSubject> = {},
+) => itemActions({ kind, items: [item], here: "/library", surface: "menu", ...options });
+
+const entries = (...actions: string[]) => actions.map((action) => ({ action }));
 
 describe("menuLayout", () => {
-  test("a Library collection's menu: Play, Play Next and Add to Queue cards, Shuffle first in the list", () => {
-    for (const kind of ["album", "artist", "playlist", "genre", "section"] as const) {
-      const entries = menu(kind, { artistIds: [3] });
-      const layout = menuLayout(kind, entries);
-      assert.deepEqual(layout.cards, ["play", "playNext", "addToQueue"], kind);
+  test("a Library song: Next, Queue, Playlist, Favorite and Share cards, then its common entries, the rest behind More", () => {
+    const layout = menuLayout("track", menu("track", { albumId: 1, artistIds: [3] }));
+    assert.deepEqual(layout.cards, [
+      "playNext",
+      "addToQueue",
+      "addToPlaylist",
+      "favorite",
+      "share",
+    ]);
+    assert.deepEqual(names(layout.list), ["magicQueue", "goToAlbum", "goToArtist"]);
+    assert.deepEqual(names(layout.more), ["dislike", "releaseDate", "delete"]);
+  });
+
+  test("Settings' sample menu is laid out as a song's: its three entries are all cards", () => {
+    assert.deepEqual(LONG_PRESS_SAMPLE_MENU.cards, ["playNext", "addToQueue", "addToPlaylist"]);
+  });
+
+  test("a favorite's card is Unfavorite, in Favorite's place", () => {
+    const layout = menuLayout("track", menu("track", { favorite: true }));
+    assert.deepEqual(layout.cards, [
+      "playNext",
+      "addToQueue",
+      "addToPlaylist",
+      "unfavorite",
+      "share",
+    ]);
+  });
+
+  test("a missing song has no queue cards: its quick actions are its cards, its download leads the list", () => {
+    const layout = menuLayout(
+      "track",
+      menu("track", { albumId: 1, artistIds: [3], missing: true }),
+    );
+    assert.deepEqual(layout.cards, ["addToPlaylist", "favorite", "share"]);
+    assert.deepEqual(names(layout.list), ["download", "goToAlbum", "goToArtist"]);
+    assert.deepEqual(names(layout.more), ["dislike", "releaseDate", "removeFromLibrary"]);
+  });
+
+  test("a Library collection: Play, Play Next, Add to Queue and Add to Playlist cards, Shuffle first in the list", () => {
+    for (const kind of ["album", "artist", "genre", "section"] as const) {
+      const layout = menuLayout(kind, menu(kind, { artistIds: [3] }));
+      assert.deepEqual(layout.cards, ["play", "playNext", "addToQueue", "addToPlaylist"], kind);
       assert.equal(layout.list[0]?.action, "shuffle", kind);
-      assert.deepEqual(
-        names(layout.list.slice(1)),
-        names(entries).filter((action) => action !== "playNext" && action !== "addToQueue"),
-        kind,
-      );
+      assert.ok(!names(layout.list).includes("addToPlaylist"), kind);
+      assert.deepEqual(layout.more, [], kind);
     }
   });
 
-  test("a Discover mix, a YT Music album or a YT Music artist: the same cards, then Shuffle and their own entries", () => {
+  test("a playlist fills the five cards with Share, and keeps its rare entries behind More in the planner's order", () => {
+    const layout = menuLayout(
+      "playlist",
+      menu("playlist", { artistIds: [3] }, { selectable: true, onlineLookups: true }),
+    );
+    assert.deepEqual(layout.cards, ["play", "playNext", "addToQueue", "addToPlaylist", "share"]);
+    assert.deepEqual(names(layout.list), ["shuffle", "magicQueue", "goToArtist"]);
+    assert.deepEqual(names(layout.more), [
+      "renamePlaylist",
+      "makeCollaborative",
+      "deletePlaylist",
+      "select",
+    ]);
+  });
+
+  test("at most five cards: a quick action that doesn't fit leads the list, after Shuffle", () => {
+    const layout = menuLayout("album", entries("goToArtist", "share", "favorite", "addToPlaylist"));
+    assert.deepEqual(layout.cards, ["play", "playNext", "addToQueue", "addToPlaylist", "favorite"]);
+    assert.deepEqual(names(layout.list), ["shuffle", "share", "goToArtist"]);
+  });
+
+  test("a single rare entry stays in the list, in the planner's order: there is no More for one", () => {
+    const layout = menuLayout("ytSong", ytSongActions());
+    assert.deepEqual(layout.cards, ["playNext", "addToQueue", "addToPlaylist", "share"]);
+    assert.deepEqual(names(layout.list), ["releaseDate"]);
+    assert.deepEqual(layout.more, []);
+
+    const one = menuLayout("track", entries("magicQueue", "fixSong", "goToAlbum"));
+    assert.deepEqual(names(one.list), ["magicQueue", "fixSong", "goToAlbum"]);
+    assert.deepEqual(one.more, []);
+  });
+
+  test("a YT Music song: two or more rare entries go behind More", () => {
+    const layout = menuLayout(
+      "ytSong",
+      ytSongActions(undefined, { favorite: false, disliked: false, selectable: true }),
+    );
+    assert.deepEqual(layout.cards, [
+      "playNext",
+      "addToQueue",
+      "addToPlaylist",
+      "favorite",
+      "share",
+    ]);
+    assert.deepEqual(layout.list, []);
+    assert.deepEqual(names(layout.more), ["dislike", "releaseDate", "select"]);
+  });
+
+  test("every rare entry waits behind More; every other entry stays in the list", () => {
+    const rare = [
+      "dislike",
+      "removeDislike",
+      "fixSong",
+      "fixSongs",
+      "editSong",
+      "releaseDate",
+      "select",
+      "delete",
+      "removeFromLibrary",
+      "deletePlaylist",
+      "renamePlaylist",
+      "leavePlaylist",
+      "makeCollaborative",
+    ];
+    const common = ["magicQueue", "collaboration", "removeFromPlaylist", "follow", "download"];
+    const layout = menuLayout("track", entries(...common, ...[...rare].reverse()));
+    assert.deepEqual(names(layout.list), common);
+    assert.deepEqual(names(layout.more), [...rare].reverse());
+  });
+
+  test("a Discover mix, a YT Music album or a YT Music artist: the play cards, then Shuffle and their own entries", () => {
     const songs = [ytSong("a"), ytSong("b")];
     const download = ytAlbumDownload(songs, { inLibrary: () => false, jobs: [] });
     const mix = menuLayout("discoverMix", discoverMixActions(download));
     assert.deepEqual(mix.cards, ["play", "playNext", "addToQueue"]);
     assert.deepEqual(names(mix.list), ["shuffle", "saveAsPlaylist", "downloadAlbum"]);
+    assert.deepEqual(mix.more, []);
 
     const album = menuLayout(
       "ytAlbum",
@@ -65,58 +179,69 @@ describe("menuLayout", () => {
     assert.deepEqual(names(artist.list), ["shuffle"]);
   });
 
-  test("a song's menu (Library, YT Music or unsearched): Play Next and Add to Queue cards, no Play, no Shuffle", () => {
-    const library = menuLayout("track", menu("track", { albumId: 1, artistIds: [3] }));
-    assert.deepEqual(library.cards, ["playNext", "addToQueue"]);
-    assert.deepEqual(names(library.list), [
-      "magicQueue",
-      "addToPlaylist",
-      "favorite",
-      "dislike",
-      "goToAlbum",
-      "goToArtist",
-      "releaseDate",
-      "share",
-      "delete",
-    ]);
-
-    const streamed = menuLayout("ytSong", ytSongActions());
-    assert.deepEqual(streamed.cards, ["playNext", "addToQueue"]);
-    assert.deepEqual(names(streamed.list), ["addToPlaylist", "releaseDate", "share"]);
-
+  test("a song's menu never has a Play card nor Shuffle, and Play Next and Add to Queue are never rows", () => {
     const unsearched = menuLayout(
       "track",
       menu("track", { streamed: true, unsearched: true, artistNames: ["Björk"], inPlaylist: true }),
     );
-    assert.deepEqual(unsearched.cards, ["playNext", "addToQueue"]);
-    assert.ok(!names(unsearched.list).includes("playNext"));
-    assert.ok(!names(unsearched.list).includes("addToQueue"));
+    assert.deepEqual(unsearched.cards, ["playNext", "addToQueue", "addToPlaylist", "share"]);
+    for (const action of ["play", "playNext", "addToQueue", "shuffle"])
+      assert.ok(!names([...unsearched.list, ...unsearched.more]).includes(action), action);
   });
 
-  test("a collection with no songs (a YT Music artist without any) has no cards and no Shuffle, and keeps its list", () => {
-    assert.deepEqual(menuLayout("ytArtist", [], { empty: true }), { cards: [], list: [] });
+  test("a collection with no songs (a YT Music artist without any) has no play cards and no Shuffle", () => {
+    assert.deepEqual(menuLayout("ytArtist", [], { empty: true }), {
+      cards: [],
+      list: [],
+      more: [],
+    });
     const songs = [ytSong("a")];
     const download = ytAlbumDownload(songs, { inLibrary: () => false, jobs: [] });
-    const entries = download.actions.map((action) => ({ action }));
-    assert.deepEqual(menuLayout("ytAlbum", entries, { empty: true }), { cards: [], list: entries });
+    const albumEntries = download.actions.map((action) => ({ action }));
+    assert.deepEqual(menuLayout("ytAlbum", albumEntries, { empty: true }), {
+      cards: [],
+      list: albumEntries,
+      more: [],
+    });
   });
 
-  test("a missing song, which can't be queued, and an unavailable entry show no cards and keep their list", () => {
-    const missing = menu("track", { albumId: 1, artistIds: [3], missing: true });
-    const layout = menuLayout("track", missing);
-    assert.deepEqual(layout.cards, []);
-    assert.deepEqual(layout.list, missing);
-
+  test("an unavailable entry has no cards and keeps its list", () => {
     const unavailable = unavailableEntryActions({ search: true }).map((action) => ({ action }));
-    assert.deepEqual(menuLayout("unavailableEntry", unavailable), { cards: [], list: unavailable });
+    assert.deepEqual(menuLayout("unavailableEntry", unavailable), {
+      cards: [],
+      list: unavailable,
+      more: [],
+    });
   });
 
-  test("cards and the Shuffle row are labelled", () => {
+  test("the Shuffle row and screen readers keep the full labels; cards caption with short ones", () => {
     assert.deepEqual(PLAY_ACTION_LABELS, {
       play: "Play",
       playNext: "Play Next",
       addToQueue: "Add to Queue",
       shuffle: "Shuffle",
+    });
+    assert.deepEqual(
+      (Object.keys(MENU_CARD_LABELS) as (keyof typeof MENU_CARD_LABELS)[]).filter(isPlayCard),
+      ["play", "playNext", "addToQueue"],
+    );
+    assert.deepEqual(MENU_CARD_LABELS, {
+      play: "Play",
+      playNext: "Next",
+      addToQueue: "Queue",
+      addToPlaylist: "Playlist",
+      favorite: "Favorite",
+      unfavorite: "Unfavorite",
+      share: "Share",
+    });
+    assert.deepEqual(catalogueOf("pt-BR").itemActions.cardLabels, {
+      play: "Reproduzir",
+      playNext: "A seguir",
+      addToQueue: "Fila",
+      addToPlaylist: "Playlist",
+      favorite: "Favoritar",
+      unfavorite: "Desfavoritar",
+      share: "Compartilhar",
     });
   });
 });

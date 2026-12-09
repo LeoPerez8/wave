@@ -1,12 +1,6 @@
 import { RADIUS } from "@wave/core";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
-import {
-  discoverSongs,
-  downloadGroupKey,
-  menuLayout,
-  ytAlbumSongs,
-  type PlayCard,
-} from "@wave/core";
+import { discoverSongs, downloadGroupKey, ytAlbumSongs } from "@wave/core";
 import * as Result from "effect/Result";
 
 import { openAddToPlaylist } from "@/library/PlaylistSheets";
@@ -17,6 +11,7 @@ import type { NativeYtSong } from "@/native/waveYtMusic";
 import { showMessage } from "@/overlay/alert";
 import { CardHeading, CardHeadingLines } from "@/overlay/CardHeading";
 import { MenuChoices, type MenuChoice } from "@/overlay/MenuChoices";
+import { menuSheet } from "@/overlay/menuSheet";
 import { followUp, openOverlay } from "@/overlay/overlay";
 import { playDiscoverSongs, queueDiscoverSongs } from "@/playback/actions";
 import type { MenuOptions } from "@/playback/ActionsMenu";
@@ -33,10 +28,11 @@ export interface YtAlbumTarget extends YtListHead {
 }
 
 /**
- * Opens a YT Music album's long-press menu next to its tile: Play, Play Next
- * and Add to Queue cards for its songs, then Shuffle, then Download Album, or
- * Cancel Album Download while its songs are on their way, or Retry Failed
- * after (Core's `ytAlbumDownload`), and Select where its shelf can select.
+ * Opens a YT Music album's long-press menu as a sheet: Play, Play Next
+ * and Add to Queue cards for its songs (and Add to Playlist, for a new release), then
+ * Shuffle, then Download Album, or Cancel Album Download while its songs are on their way,
+ * or Retry Failed after (Core's `ytAlbumDownload`), and Select where its shelf can select
+ * (laid out by `menuSheet`).
  * The album's page is read first (once a session, see `readYtAlbum`), so the
  * card opens with every entry it will have.
  */
@@ -57,17 +53,9 @@ export const openYtAlbumActions = (
         openOverlay({
           label: album.title,
           anchor,
+          sheet: true,
           render: (close) => (
-            <MenuChoices
-              cards={[]}
-              entries={releaseEntries.map((entry) => ({
-                ...entry,
-                onPress: () => {
-                  close();
-                  entry.onPress();
-                },
-              }))}
-            />
+            <YtAlbumReleaseMenu album={album} entries={releaseEntries} close={close} />
           ),
         });
         return;
@@ -84,6 +72,7 @@ export const openYtAlbumActions = (
     openOverlay({
       label: album.title,
       anchor,
+      sheet: true,
       render: (close) => (
         <YtAlbumActionsMenu
           album={album}
@@ -97,7 +86,49 @@ export const openYtAlbumActions = (
   });
 };
 
-/** The menu card: the album (unless its tile is highlighted), then its cards and entries. */
+/** The album, its heading, as its sheet names it. */
+function YtAlbumHeading({ album }: { album: YtAlbumTarget }) {
+  return (
+    <CardHeading>
+      <Artwork uri={album.artworkUrl ?? undefined} size={CELL * 5} radius={RADIUS.row} />
+      <CardHeadingLines title={album.title} subtitle={album.line === "" ? undefined : album.line} />
+    </CardHeading>
+  );
+}
+
+/**
+ * A new release's sheet when its album's page can't be read: the album, then only the release's
+ * own [entries] (nothing to play without its songs), laid out as any sheet is (`menuSheet`).
+ */
+function YtAlbumReleaseMenu({
+  album,
+  entries,
+  close,
+}: {
+  album: YtAlbumTarget;
+  entries: readonly MenuChoice[];
+  close: () => void;
+}) {
+  const sheet = menuSheet(
+    "ytAlbum",
+    entries.map((entry) => ({
+      ...entry,
+      onPress: () => {
+        close();
+        entry.onPress();
+      },
+    })),
+    { empty: true },
+  );
+  return (
+    <>
+      <YtAlbumHeading album={album} />
+      <MenuChoices {...sheet} />
+    </>
+  );
+}
+
+/** The menu's sheet: the album, then its cards and entries. */
 function YtAlbumActionsMenu({
   album,
   songs,
@@ -124,32 +155,17 @@ function YtAlbumActionsMenu({
     close();
     action();
   };
-  const play = (shuffle: boolean) =>
-    closing(() => void playDiscoverSongs(listed, undefined, context, { shuffle }));
-  const layout = menuLayout(
-    "ytAlbum",
-    download.actions.map((action) => ({ action })),
-  );
-  const cards = layout.cards.map((action: PlayCard) => ({
+  const entries: MenuChoice[] = download.actions.map((action) => ({
     action,
-    onPress:
-      action === "play" ? play(false) : closing(() => void queueDiscoverSongs(listed, action)),
+    label: strings.downloads.albumActions[action],
+    onPress: closing(() =>
+      runYtDownloadAction(action, songs, inLibrary, {
+        kind: "album",
+        id: album.browseId,
+        name: album.title,
+      }),
+    ),
   }));
-  const entries: MenuChoice[] = layout.list.map(({ action }): MenuChoice =>
-    action === "shuffle"
-      ? { action, label: strings.itemActions.playLabels.shuffle, onPress: play(true) }
-      : {
-          action,
-          label: strings.downloads.albumActions[action],
-          onPress: closing(() =>
-            runYtDownloadAction(action, songs, inLibrary, {
-              kind: "album",
-              id: album.browseId,
-              name: album.title,
-            }),
-          ),
-        },
-  );
   entries.push(...pauseEntries);
   if (releaseEntries !== undefined) {
     entries.push({
@@ -178,17 +194,24 @@ function YtAlbumActionsMenu({
       label: strings.itemActions.labels.select,
       onPress: closing(onSelect),
     });
+  const sheet = menuSheet("ytAlbum", entries, {
+    play: {
+      run: (shuffle) => {
+        close();
+        void playDiscoverSongs(listed, undefined, context, { shuffle });
+      },
+      shuffleLabel: strings.itemActions.playLabels.shuffle,
+      queue: (card) => {
+        close();
+        void queueDiscoverSongs(listed, card);
+      },
+    },
+  });
 
   return (
     <>
-      <CardHeading>
-        <Artwork uri={album.artworkUrl ?? undefined} size={CELL * 5} radius={RADIUS.row} />
-        <CardHeadingLines
-          title={album.title}
-          subtitle={album.line === "" ? undefined : album.line}
-        />
-      </CardHeading>
-      <MenuChoices cards={cards} entries={entries} />
+      <YtAlbumHeading album={album} />
+      <MenuChoices {...sheet} />
     </>
   );
 }

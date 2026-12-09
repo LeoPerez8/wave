@@ -69,9 +69,8 @@ export type MenuRowProps = {
  * where one says what a choice does or where it already sits.
  *
  * A light row (#1646): a plain pressable that dims while touched, with no
- * animation, shared value or subscription of its own. The entry a sliding
- * finger is over is shown by the list's one highlight (`useLightSlideToChoose`),
- * so a slide renders no row.
+ * animation, shared value or subscription of its own. A card that keeps slide
+ * to choose (Shuffle's) marks the entry under the finger with [highlighted].
  */
 export function MenuRow({
   action,

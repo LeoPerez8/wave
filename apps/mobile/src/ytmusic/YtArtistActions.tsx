@@ -1,6 +1,6 @@
 import { useFollow } from "@/library/follows";
 import { followMenuPress } from "@/library/FollowButton";
-import { menuLayout, type DiscoverSong } from "@wave/core";
+import type { DiscoverSong } from "@wave/core";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 
@@ -11,7 +11,8 @@ import { appRuntime } from "@/library/runtime";
 import { pressedMenuAllowed, pressedRect } from "@/motion/pressedRect";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import { CardHeading, CardHeadingLines } from "@/overlay/CardHeading";
-import { MenuChoices, type MenuChoice } from "@/overlay/MenuChoices";
+import { MenuChoices } from "@/overlay/MenuChoices";
+import { menuSheet } from "@/overlay/menuSheet";
 import { followUp, openOverlay } from "@/overlay/overlay";
 import { useLocalisation } from "@/localisation/localisation";
 import { playPage, queueDiscoverSongs } from "@/playback/actions";
@@ -30,7 +31,7 @@ export interface YtArtistTarget {
 type Song = DiscoverSong<NativeYtSong, SongRow>;
 
 /**
- * Opens a YouTube Music artist's long-press menu next to their row: Play,
+ * Opens a YouTube Music artist's long-press menu as a sheet: Play,
  * Play Next and Add to Queue cards, then Shuffle, for the songs their page
  * plays (`ytArtistPageSongs`: what was saved for it, else read now). The
  * songs are read first, so the card opens ready. Follow remains available
@@ -49,12 +50,13 @@ export const openYtArtistActions = (artist: YtArtistTarget): void => {
     openOverlay({
       label: artist.name,
       anchor,
+      sheet: true,
       render: (close) => <YtArtistActionsMenu artist={artist} songs={songs} close={close} />,
     });
   });
 };
 
-/** The menu card: the artist (unless their row is highlighted), then the cards and Shuffle. */
+/** The menu's sheet: the artist, then the cards and Shuffle. */
 function YtArtistActionsMenu({
   artist,
   songs,
@@ -68,29 +70,30 @@ function YtArtistActionsMenu({
   const follow = useFollow(artist.name);
   // As their page plays them: the Library's files for the songs it has, the rest streamed.
   const context = { kind: "ytArtist", id: artist.browseId };
-  const closing = (action: () => void) => () => {
-    close();
-    action();
-  };
-  const play = (shuffle: boolean) =>
-    closing(() => void playPage(songs, undefined, context, { shuffle }));
-  const layout = menuLayout("ytArtist", [], { empty: songs.length === 0 });
-  const cards = layout.cards.map((action) => ({
-    action,
-    onPress:
-      action === "play" ? play(false) : closing(() => void queueDiscoverSongs(songs, action)),
-  }));
-  const entries = layout.list.map(({ action }): MenuChoice => ({
-    action,
-    label: strings.itemActions.playLabels[action],
-    onPress: play(true),
-  }));
-
-  entries.push({
-    action: "follow",
-    label: follow === null ? strings.library.follow : strings.library.following,
-    onPress: () => followMenuPress({ name: artist.name, ytBrowseId: artist.browseId }, close),
-  });
+  const sheet = menuSheet(
+    "ytArtist",
+    [
+      {
+        action: "follow",
+        label: follow === null ? strings.library.follow : strings.library.following,
+        onPress: () => followMenuPress({ name: artist.name, ytBrowseId: artist.browseId }, close),
+      },
+    ],
+    {
+      empty: songs.length === 0,
+      play: {
+        run: (shuffle) => {
+          close();
+          void playPage(songs, undefined, context, { shuffle });
+        },
+        shuffleLabel: strings.itemActions.playLabels.shuffle,
+        queue: (card) => {
+          close();
+          void queueDiscoverSongs(songs, card);
+        },
+      },
+    },
+  );
   return (
     <>
       <CardHeading>
@@ -105,7 +108,7 @@ function YtArtistActionsMenu({
         />
         <CardHeadingLines title={artist.name} subtitle="YouTube Music" />
       </CardHeading>
-      <MenuChoices cards={cards} entries={entries} />
+      <MenuChoices {...sheet} />
     </>
   );
 }

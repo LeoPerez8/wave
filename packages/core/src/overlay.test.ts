@@ -7,6 +7,7 @@ import {
   cardListOverflows,
   entryDivider,
   placeOverlayCard,
+  sheetSwipeCloses,
 } from "./index.ts";
 
 // A phone in portrait, in dp: status bar on top, gesture bar below.
@@ -215,6 +216,153 @@ describe("placeOverlayCard next to an anchor", () => {
     assert.equal(placeOverlayCard({ ...tablet, anchor: tile(360, 840) }).left, 360);
     assert.equal(placeOverlayCard({ ...tablet, anchor: tile(520, 980) }).left, 496);
     assert.equal(placeOverlayCard({ ...tablet, anchor: tile(20, 480) }).left, 24);
+  });
+});
+
+describe("placeOverlayCard as a bottom sheet", () => {
+  // A long-press menu: it opens as a sheet wherever its row is.
+  const sheet = { ...phone, sheet: true } as const;
+
+  test("a phone's sheet spans the window, its foot on the window's bottom, as tall as its content", () => {
+    assert.deepEqual(placeOverlayCard({ ...sheet, cardHeight: 420 }), {
+      left: 0,
+      top: 495,
+      // Placed by its foot, so content that grows (More's entries) grows it upward.
+      bottom: 0,
+      width: 412,
+      // The window less the status bar and 48 dp.
+      maxHeight: 835,
+      flow: "down",
+      // The gesture bar's inset, drawn inside the sheet.
+      paddingBottom: 24,
+    });
+  });
+
+  test("a taller content keeps the sheet's foot on the edge: only its top edge rises", () => {
+    const compact = placeOverlayCard({ ...sheet, cardHeight: 420 });
+    const grown = placeOverlayCard({ ...sheet, cardHeight: 640 });
+    assert.deepEqual([compact.bottom, grown.bottom], [0, 0]);
+    assert.deepEqual([compact.top, grown.top], [495, 275]);
+  });
+
+  test("a floating card is placed by its top edge alone", () => {
+    assert.equal(placeOverlayCard({ ...phone, cardHeight: 300 }).bottom, undefined);
+    assert.equal(
+      placeOverlayCard({ ...phone, cardHeight: 300, anchor: near(100) }).bottom,
+      undefined,
+    );
+  });
+
+  test("a window drawn behind the navigation bar pads the sheet's foot by the bar's inset", () => {
+    // The insets' frame is the screen, and the window reaches its foot (edge to edge).
+    const frame = placeOverlayCard({ ...sheet, cardHeight: 420, insetFrameHeight: 915 });
+    assert.equal(frame.paddingBottom, 24);
+  });
+
+  test("a window that ends above the navigation bar needs no padding at its foot", () => {
+    // The screen is 939 dp; the window stops at the bar's top edge (915).
+    const frame = placeOverlayCard({ ...sheet, cardHeight: 420, insetFrameHeight: 939 });
+    assert.deepEqual([frame.paddingBottom, frame.top], [0, 495]);
+  });
+
+  test("a window that reaches partway into the navigation bar pads its foot by the part it covers", () => {
+    const frame = placeOverlayCard({
+      ...sheet,
+      insets: { ...phone.insets, bottom: 48 },
+      cardHeight: 420,
+      insetFrameHeight: 945,
+    });
+    // The bar runs from 897 to 945: the window covers its first 18 dp.
+    assert.equal(frame.paddingBottom, 18);
+  });
+
+  test("the sheet opens in the same place whatever row opened it", () => {
+    const high = placeOverlayCard({ ...sheet, cardHeight: 420, anchor: near(100) });
+    const low = placeOverlayCard({ ...sheet, cardHeight: 420, anchor: near(700) });
+    assert.deepEqual(high, low);
+    assert.deepEqual(high, placeOverlayCard({ ...sheet, cardHeight: 420 }));
+  });
+
+  test("its entries always run top to bottom, whatever side of the row there was room on", () => {
+    assert.equal(placeOverlayCard({ ...sheet, cardHeight: 400, anchor: near(600) }).flow, "down");
+    assert.equal(
+      placeOverlayCard({ ...sheet, cardHeight: 400, anchor: near(600) }).side,
+      undefined,
+    );
+  });
+
+  test("content taller than the room stops 48 dp under the status bar and scrolls", () => {
+    const frame = placeOverlayCard({ ...sheet, cardHeight: 1200 });
+    assert.deepEqual([frame.top, frame.maxHeight], [80, 835]);
+  });
+
+  test("large text makes the content taller, not the room: past it the sheet scrolls", () => {
+    const usual = placeOverlayCard({ ...sheet, cardHeight: 500, textScale: 1 });
+    const large = placeOverlayCard({ ...sheet, cardHeight: 1000, textScale: 2 });
+    assert.equal(usual.maxHeight, large.maxHeight);
+    assert.deepEqual([usual.top, large.top], [415, 80]);
+  });
+
+  test("on a tablet or in landscape the sheet keeps its maximum width, centred", () => {
+    const tablet = placeOverlayCard({
+      ...sheet,
+      window: { width: 1000, height: 1400 },
+      cardHeight: 600,
+    });
+    assert.deepEqual([tablet.left, tablet.width, tablet.top], [260, 480, 800]);
+    const landscape = placeOverlayCard({
+      ...sheet,
+      window: { width: 915, height: 412 },
+      insets: { top: 24, bottom: 0, left: 48, right: 48 },
+      cardHeight: 600,
+    });
+    assert.deepEqual(
+      [landscape.left, landscape.width, landscape.top, landscape.maxHeight],
+      [218, 480, 72, 340],
+    );
+  });
+
+  test("a taller gesture or navigation bar is more padding inside, the foot still on the edge", () => {
+    const frame = placeOverlayCard({
+      ...sheet,
+      insets: { ...phone.insets, bottom: 48 },
+      cardHeight: 420,
+    });
+    assert.deepEqual([frame.top, frame.paddingBottom], [495, 48]);
+  });
+
+  test("a window smaller than the status bar and its clearance leaves a zero-height sheet", () => {
+    const frame = placeOverlayCard({
+      ...sheet,
+      window: { width: 412, height: 64 },
+      cardHeight: 300,
+    });
+    assert.deepEqual([frame.maxHeight, frame.top], [0, 64]);
+  });
+
+  test("an open keyboard leaves the sheet where it is: a menu closes the keyboard", () => {
+    assert.deepEqual(
+      placeOverlayCard({ ...sheet, cardHeight: 420, keyboard: 300 }),
+      placeOverlayCard({ ...sheet, cardHeight: 420 }),
+    );
+  });
+});
+
+describe("sheetSwipeCloses", () => {
+  test("a drag down past a third of the sheet closes it", () => {
+    assert.equal(sheetSwipeCloses({ translationY: 160, velocityY: 0, height: 420 }), true);
+  });
+
+  test("a shorter, slow drag settles back", () => {
+    assert.equal(sheetSwipeCloses({ translationY: 100, velocityY: 50, height: 420 }), false);
+  });
+
+  test("a fling down closes it however short", () => {
+    assert.equal(sheetSwipeCloses({ translationY: 30, velocityY: 900, height: 420 }), true);
+  });
+
+  test("a fling back up keeps it, however far it was dragged", () => {
+    assert.equal(sheetSwipeCloses({ translationY: 300, velocityY: -900, height: 420 }), false);
   });
 });
 

@@ -39,9 +39,9 @@ const FILL_OPACITY = 0.16;
 const OPEN_ACTION = "longpress";
 
 /**
- * The sample menu: a song's long-press card for the sample song, with Play
- * Next, Add to Queue and Add to Playlist. Slide to choose and taps highlight
- * as in a real menu, and every item only closes the card.
+ * The sample menu: a song's long-press sheet for the sample song, with Play
+ * Next, Add to Queue and Add to Playlist as its cards. Every card only closes
+ * the sheet.
  */
 function SampleMenu({ close }: { close: () => void }) {
   const { strings } = useLocalisation();
@@ -53,22 +53,19 @@ function SampleMenu({ close }: { close: () => void }) {
       </CardHeading>
       <MenuChoices
         cards={LONG_PRESS_SAMPLE_MENU.cards.map((action) => ({ action, onPress: close }))}
-        entries={LONG_PRESS_SAMPLE_MENU.list.map((entry) => ({
-          ...entry,
-          label: strings.itemActions.labels[entry.action],
-          onPress: close,
-        }))}
+        entries={[]}
         accessibilityHint={strings.settings.demoItemItOnlyClosesTheMenu}
       />
     </>
   );
 }
 
-/** Opens the sample menu next to the row a long-press is running for (centred from TalkBack). */
+/** Opens the sample menu as a long-press menu's sheet, the row it came from highlighted. */
 const openSampleMenu = (): void => {
   openOverlay({
     label: currentLocalisation().strings.settings.sampleMenu,
     anchor: pressedRect(),
+    sheet: true,
     render: (close) => <SampleMenu close={close} />,
   });
 };
