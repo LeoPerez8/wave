@@ -330,6 +330,9 @@ export const openQueuedSongActions = (trackId: string, options: SongMenuOptions 
   }
 };
 
+/** The full card's slots: none, so no action leaves it for being in one. */
+const NO_SLOTS: readonly NowPlayingSlot[] = [];
+
 /**
  * Opens the playing song's [card]: the full one from Now Playing's ⋮ and the mini player's holds,
  * the one without the slots' actions from a hold on Now Playing's Play/Pause. Core's
@@ -337,8 +340,6 @@ export const openQueuedSongActions = (trackId: string, options: SongMenuOptions 
  * and never-entry rules, and drops the slots' actions only for `withoutSlots`. Nothing opens with
  * no song on, nor for an unsearched song while its search runs.
  */
-const NO_SLOTS: readonly NowPlayingSlot[] = [];
-
 export const openPlayingActions = (card: PlayingCard): void => {
   const queue = queueState.get();
   const current = currentEntry(queue);
