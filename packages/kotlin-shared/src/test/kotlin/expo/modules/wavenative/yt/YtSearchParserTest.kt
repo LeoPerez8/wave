@@ -34,7 +34,9 @@ class YtSearchParserTest {
     assertEquals(116_000L, YtSearchParser.views("116K views"))
     assertEquals(1_234L, YtSearchParser.views("1,234 views"))
     assertEquals(1L, YtSearchParser.views("1 view"))
-    assertNull(YtSearchParser.views("1.9B plays"))
+    // A song row says how often it was played (#2005).
+    assertEquals(1_900_000_000L, YtSearchParser.views("1.9B plays"))
+    assertEquals(831_000_000L, YtSearchParser.views("831M plays"))
     assertNull(YtSearchParser.views("4:50"))
   }
 
@@ -43,6 +45,8 @@ class YtSearchParserTest {
     val page = page("search-songs.json")
     assertEquals(20, page.songs.size)
     assertEquals(20, page.songs.map { it.videoId }.toSet().size)
+    // Its third column, "1.9B plays", is how often it was played (#2005).
+    assertEquals(1_900_000_000L, page.songs.first().views)
   }
 
   @Test
