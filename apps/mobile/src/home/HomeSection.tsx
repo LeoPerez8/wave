@@ -93,7 +93,7 @@ import { tapInYourOrbit, useInYourOrbit } from "./inYourOrbit";
 import { OtherOrbitsSection } from "./OtherOrbits";
 import { useMostPlayedOfAllTime } from "./mostPlayedOfAllTime";
 
-import { AlbumShelf, ArtistShelf, MostPlayedRows, SongRows } from "./HomeSections";
+import { AlbumShelf, ArtistShelf, MixedSongRows, MostPlayedRows } from "./HomeSections";
 import { HomeStats } from "./HomeStats";
 import { RecentlyPlayedShelf } from "./RecentlyPlayedShelf";
 import { StreamedTile } from "./StreamedTile";
@@ -698,7 +698,7 @@ function Favorites({ home, title, selection }: SectionProps) {
       action={{ label: strings.home.seeAll, onPress: () => router.push("/library/favorites") }}
       selecting={selection.selecting}
     >
-      <SongRows songs={home.favorites} context={FAVORITES_CONTEXT} selection={selection} />
+      <MixedSongRows rows={home.favorites} context={FAVORITES_CONTEXT} selection={selection} />
     </TitledSection>
   );
 }
