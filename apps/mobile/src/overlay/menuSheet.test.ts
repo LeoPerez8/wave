@@ -44,7 +44,6 @@ test("a song's cards run their entries and are read by the entries' labels; the 
       ["addToQueue", "label:addToQueue"],
       ["addToPlaylist", "label:addToPlaylist"],
       ["favorite", "label:favorite"],
-      ["share", "label:share"],
     ],
   );
   assert.equal(run(sheet.cards[3]!.onPress), "favorite");
@@ -54,7 +53,7 @@ test("a song's cards run their entries and are read by the entries' labels; the 
   );
   assert.deepEqual(
     sheet.more.map((entry) => entry.action),
-    ["dislike", "releaseDate", "delete"],
+    ["dislike", "releaseDate", "share", "delete"],
   );
 });
 

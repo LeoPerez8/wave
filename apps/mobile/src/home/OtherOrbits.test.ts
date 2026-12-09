@@ -43,9 +43,22 @@ Object.assign(globalThis, {
   [HARNESS]: {
     shown: { carousels: [eva], edit: [], invitation: false },
     covers: new Map(),
-    menus: [] as [string, number][],
+    menus: [] as [string, number, unknown][],
+    shownTiles: [] as unknown[],
   },
 });
+
+interface Harness {
+  menus: [string, number, unknown][];
+  shownTiles: unknown[];
+}
+const harness = (globalThis as unknown as Record<string, Harness>)[HARNESS]!;
+
+/** Eva's songs as tiles, by place. */
+const tiles = eva.summary.orbit.map((entry) => ({
+  kind: "track",
+  item: { unsearched: { title: entry.title } },
+}));
 
 const host = (name: string) =>
   stubModule(
@@ -83,7 +96,11 @@ const [{ OtherOrbitsSection }] = await loadWithStubs<[typeof import("./OtherOrbi
     "@/playback/magicQueueStart": stubModule(`export const runMagicQueueStart = () => {};`),
     "@/playback/orbitMagicQueue": stubModule(`export const startOrbitMagicQueue = () => null;`),
     "@/playback/orbitSongActions": stubModule(
-      `export const openOrbitSongActions = (owner, index) => ${shared}.menus.push([owner.accountId, index]);`,
+      `export const openOrbitSongActions = (owner, index, select) => ${shared}.menus.push([owner.accountId, index, select]);
+       export const readOrbitTiles = async () => ${shared}.tiles;`,
+    ),
+    "@/selection/useHomeSelection": stubModule(
+      `export const useHomeTiles = (selection, items) => { ${shared}.shownTiles = items; };`,
     ),
     "@/settings/AccountPhoto": host("AccountPhoto"),
     "@/sync/waveSignedIn": stubModule(`export const useWaveSignedIn = () => true;`),
@@ -125,30 +142,63 @@ test("a carousel draws each song of the orbit, even two of the same recording", 
   act(() => renderer!.unmount());
 });
 
-/** Draws the section, Home selecting or not. */
-const renderSection = (selecting: boolean) => {
+/** Home's selection as the section sees it, noting what it's asked to do. */
+const homeSelection = (selecting: boolean) => {
+  const started: unknown[] = [];
+  const toggled: unknown[] = [];
+  return {
+    started,
+    toggled,
+    selection: {
+      selecting,
+      enabled: true,
+      isChecked: (tile: unknown) => tile === tiles[0],
+      start: (tile: unknown) => started.push(tile),
+      toggle: (tile: unknown) => toggled.push(tile),
+    },
+  };
+};
+
+/** Draws the section with [selection]. */
+const renderSection = async (selection: unknown) => {
   let renderer: ReturnType<typeof create> | undefined;
-  act(() => {
+  await act(async () => {
     renderer = create(
-      createElement(OtherOrbitsSection, {
-        title: "Other orbits",
-        selection: { selecting } as never,
-      }),
+      createElement(OtherOrbitsSection, { title: "Other orbits", selection: selection as never }),
     );
   });
   return renderer!;
 };
 
-test("a long press on an orbit's song opens that song's menu, but not while Home selects", () => {
-  const menus = (globalThis as unknown as Record<string, { menus: [string, number][] }>)[HARNESS]!
-    .menus;
-  const renderer = renderSection(false);
-  const third = renderer.root.findAllByType("SongCard" as never)[2]!;
-  act(() => third.props.onLongPress());
-  assert.deepEqual(menus, [["eva", 2]]);
-  act(() => renderer.unmount());
+const songCards = (renderer: ReturnType<typeof create>) =>
+  renderer.root.findAllByType("SongCard" as never);
 
-  const selecting = renderSection(true);
-  assert.equal(selecting.root.findAllByType("SongCard" as never)[2]!.props.onLongPress, undefined);
-  act(() => selecting.unmount());
+test("a long press on an orbit's song opens that song's menu, whose Select starts Home's selection with it", async () => {
+  Object.assign(harness, { menus: [], shownTiles: [] });
+  const home = homeSelection(false);
+  const renderer = await renderSection(home.selection);
+  act(() => songCards(renderer)[2]!.props.onLongPress());
+  const [[account, index, select]] = harness.menus as [[string, number, Function]];
+  assert.deepEqual([account, index], ["eva", 2]);
+
+  await act(async () => select(tiles, tiles[2]));
+  assert.deepEqual(home.started, [tiles[2]]);
+  assert.deepEqual(harness.shownTiles, tiles, "its songs are Home's tiles from then on");
+  await act(async () => renderer.unmount());
+});
+
+test("while Home selects, a tap checks an orbit's song and a long press does nothing", async () => {
+  Object.assign(harness, { menus: [], shownTiles: [], tiles });
+  const home = homeSelection(true);
+  const renderer = await renderSection(home.selection);
+  const cards = songCards(renderer);
+  assert.equal(cards[2]!.props.onLongPress, undefined);
+  assert.deepEqual(
+    cards.map((card) => card.props.checked),
+    tiles.map((_, place) => place === 0),
+  );
+  act(() => cards[3]!.props.onPress());
+  assert.deepEqual(home.toggled, [tiles[3]]);
+  assert.deepEqual(home.started, []);
+  await act(async () => renderer.unmount());
 });

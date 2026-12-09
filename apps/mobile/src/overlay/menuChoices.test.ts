@@ -47,8 +47,8 @@ const [{ MenuChoices }] = await loadWithStubs<[typeof import("./MenuChoices.tsx"
           itemActions: {
             moreHint: "Shows more actions",
             playLabels: { playNext: "Play Next" },
-            labels: { share: "Share" },
-            cardLabels: { playNext: "Next", addToPlaylist: "Playlist", share: "Share" },
+            labels: { favorite: "Favorite" },
+            cardLabels: { playNext: "Next", addToPlaylist: "Playlist", favorite: "Favorite" },
           },
         },
       });
@@ -87,7 +87,7 @@ test("cards caption with their short label, and screen readers read the full one
         cards: [
           { action: "playNext", onPress: () => {} },
           { action: "addToPlaylist", label: "Add to Playlist", onPress: () => {} },
-          { action: "share", onPress: () => {} },
+          { action: "favorite", onPress: () => {} },
         ],
         entries: [],
       }),
@@ -100,7 +100,7 @@ test("cards caption with their short label, and screen readers read the full one
   assert.deepEqual(cards, [
     ["Play Next", "Next"],
     ["Add to Playlist", "Playlist"],
-    ["Share", "Share"],
+    ["Favorite", "Favorite"],
   ]);
 });
 

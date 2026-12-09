@@ -9,7 +9,7 @@ import {
   type ServedOrbit,
 } from "@wave/core";
 import IconPlayerPlay from "@tabler/icons-react-native/IconPlayerPlay";
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
 
 import { COVER_ROW_TILE, CoverRow } from "@/catalog/CoverRow";
@@ -26,8 +26,13 @@ import { pressedRect } from "@/motion/pressedRect";
 import { openOverlay } from "@/overlay/overlay";
 import { runMagicQueueStart } from "@/playback/magicQueueStart";
 import { startOrbitMagicQueue } from "@/playback/orbitMagicQueue";
-import { openOrbitSongActions } from "@/playback/orbitSongActions";
-import type { HomeSelection } from "@/selection/useHomeSelection";
+import {
+  openOrbitSongActions,
+  readOrbitTiles,
+  type OrbitTile,
+  type OrbitTiles,
+} from "@/playback/orbitSongActions";
+import { type HomeSelection, useHomeTiles } from "@/selection/useHomeSelection";
 import { AccountPhoto } from "@/settings/AccountPhoto";
 import { useWaveSignedIn } from "@/sync/waveSignedIn";
 
@@ -61,22 +66,59 @@ const orbitOwner = (orbit: ServedOrbit) => ({
 const startOrbitQueue = (orbit: ServedOrbit, which: number | "all"): void =>
   runMagicQueueStart(startOrbitMagicQueue(orbitOwner(orbit), which));
 
+const NO_TILES: readonly OrbitTile[] = [];
+
+/**
+ * The songs of [orbit] as Home's selection sees them: read on its menu's
+ * Select, or once Home selects, and reported to the selection from then on.
+ */
+function useOrbitTiles(orbit: ServedOrbit, selection: HomeSelection) {
+  const [read, setRead] = useState<{ orbit: ServedOrbit; tiles: OrbitTiles } | null>(null);
+  const tiles = read?.orbit === orbit ? read.tiles : null;
+  const { selecting } = selection;
+  useEffect(() => {
+    if (!selecting || tiles !== null) return;
+    let live = true;
+    void readOrbitTiles(orbitOwner(orbit)).then((found) => {
+      if (live && found !== null) setRead({ orbit, tiles: found });
+    });
+    return () => {
+      live = false;
+    };
+  }, [selecting, tiles, orbit]);
+  const shown = useMemo(
+    () => tiles?.filter((tile): tile is OrbitTile => tile !== null) ?? NO_TILES,
+    [tiles],
+  );
+  useHomeTiles(selection, shown);
+  return {
+    tiles,
+    /** Starts Home's selection with [tile], from the songs its menu read. */
+    select: (found: OrbitTiles, tile: OrbitTile) => {
+      setRead({ orbit, tiles: found });
+      selection.start(tile);
+    },
+  };
+}
+
 /**
  * One person's carousel: their photo, name and ▷ over the 9 songs of their
  * orbit. A tap on a song starts a Magic Queue from it; a long press opens its
- * menu, except while Home selects.
+ * menu, which offers Select. While Home selects, a tap checks the song.
  */
 function OrbitCarousel({
   orbit,
   covers,
-  selecting,
+  selection,
 }: {
   orbit: ServedOrbit;
   covers: ReadonlyMap<string, OrbitCoverFound>;
-  selecting: boolean;
+  selection: HomeSelection;
 }) {
   const { strings } = useLocalisation();
   const text = strings.home.otherOrbits;
+  const { tiles, select } = useOrbitTiles(orbit, selection);
+  const { selecting } = selection;
   return (
     <View style={{ gap: CELL * 1.5 }}>
       <View className="flex-row items-center" style={{ gap: CELL }}>
@@ -103,21 +145,35 @@ function OrbitCarousel({
         />
       </View>
       <CoverRow recycled>
-        {orbit.summary.orbit.map((song, index) => (
-          <SongCard
-            // A summary can name one recording twice.
-            key={`${index}:${song.recordingKey}`}
-            title={song.title}
-            artist={song.credit}
-            artworkUri={orbitSongCover(song, covers.get(song.recordingKey) ?? {})}
-            size={COVER_ROW_TILE}
-            label={text.startFrom(song.title, song.credit, orbit.name)}
-            onPress={() => startOrbitQueue(orbit, index)}
-            onLongPress={
-              selecting ? undefined : () => openOrbitSongActions(orbitOwner(orbit), index)
-            }
-          />
-        ))}
+        {orbit.summary.orbit.map((song, index) => {
+          const tile = tiles?.[index] ?? null;
+          return (
+            <SongCard
+              // A summary can name one recording twice.
+              key={`${index}:${song.recordingKey}`}
+              title={song.title}
+              artist={song.credit}
+              artworkUri={orbitSongCover(song, covers.get(song.recordingKey) ?? {})}
+              size={COVER_ROW_TILE}
+              label={text.startFrom(song.title, song.credit, orbit.name)}
+              checked={selecting ? tile !== null && selection.isChecked(tile) : undefined}
+              onPress={() => {
+                if (!selecting) startOrbitQueue(orbit, index);
+                else if (tile !== null) selection.toggle(tile);
+              }}
+              onLongPress={
+                selecting
+                  ? undefined
+                  : () =>
+                      openOrbitSongActions(
+                        orbitOwner(orbit),
+                        index,
+                        selection.enabled ? select : undefined,
+                      )
+              }
+            />
+          );
+        })}
       </CoverRow>
     </View>
   );
@@ -285,7 +341,7 @@ export function OtherOrbitsSection({
               key={orbit.accountId}
               orbit={orbit}
               covers={covers}
-              selecting={selection.selecting}
+              selection={selection}
             />
           ))}
         </View>
