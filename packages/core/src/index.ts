@@ -3693,8 +3693,12 @@ export {
   playlistSongSortLabelFor,
 } from "./playlistSongSort.ts";
 export type { PlaylistSongSort, PlaylistSortableSong } from "./playlistSongSort.ts";
-export { playlistStatusLine } from "./playlistStatusLine.ts";
-export type { PlaylistStatusLine, PlaylistStatusLineCandidates } from "./playlistStatusLine.ts";
+export { playlistStatusDetailsOffered, playlistStatusLine } from "./playlistStatusLine.ts";
+export type {
+  PlaylistStatusDetailsCandidates,
+  PlaylistStatusLine,
+  PlaylistStatusLineCandidates,
+} from "./playlistStatusLine.ts";
 
 export {
   SYNCED_VALUE_MAX,
