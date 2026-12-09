@@ -22,7 +22,6 @@ import { useEffect, useLayoutEffect, useReducer, useSyncExternalStore } from "re
 import { appLog } from "@/log/appLog";
 import { online, phoneLanguages, subscribeConnectivity } from "@/native/waveNative";
 import type { NativeYtSong } from "@/native/waveYtMusic";
-import { ytMusicSignedIn } from "@/settings/ytAccount";
 import { useYtOnlineBlock, ytOnlineAllowedNow } from "@/settings/ytMobileData";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 import { askYtMusic } from "@/ytmusic/askYtMusic";
@@ -174,20 +173,21 @@ type YtSearch = (
 /**
  * Writes what YT Music answered [query] to the app log, one line per search [kind] asked
  * (Core's `ytSearchLogLine`, #1914): the country YouTube was told, as the native client reads
- * it from the phone's language (`gl`, "US" for a language with no country), and whether the
- * account's session went with it. Kept answers aren't logged again.
+ * it from the phone's language (`gl`, "US" for a language with no country), and that it went
+ * signed out. Kept answers aren't logged again.
  */
-const logYtSearch = async (
+const logYtSearch = (
   query: string,
   kind: YtSearchKind,
   artistsOnly: boolean,
   answer: KeptYtSearch,
-): Promise<void> => {
+): void => {
   const language = phoneLanguages()[0];
   const context: YtSearchLogContext = {
     query,
     region: language === undefined ? null : (localeRegion(language) ?? "US"),
-    signedIn: await ytMusicSignedIn().catch(() => null),
+    // Searches go out signed out whatever the account (`YtClient.searched`, #2005).
+    signedIn: false,
   };
   const line = (...args: Parameters<typeof ytSearchLogLine>) =>
     appLog("info", "WaveYtMusic", ytSearchLogLine(...args));
@@ -234,7 +234,7 @@ const useYtSearchAnswers = (
             const { songs, artists, albums, videos, single } = found;
             const answer = { songs, artists, albums, videos, single, playlists };
             keepYtSearch(loading, kind, answer);
-            void logYtSearch(loading, kind, artistsOnly, answer);
+            logYtSearch(loading, kind, artistsOnly, answer);
           }
           dispatch({ type: "playlistsFound", query: loading, playlists });
         }
