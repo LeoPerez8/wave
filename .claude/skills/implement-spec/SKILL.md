@@ -1,7 +1,6 @@
 ---
 name: implement-spec
 description: Implement an approved spec and its tickets on one integration branch and land it on main.
-disable-model-invocation: true
 ---
 
 The tickets are a task graph: those whose blockers are closed form the frontier. Briefs point at the spec, tickets and commits instead of restating them. Notes, briefs and reports go in your scratchpad, outside the repo. Put these two rules in every brief:
@@ -15,7 +14,7 @@ The tickets are a task graph: those whose blockers are closed form the frontier.
 2. `git fetch origin`, then `scripts/lane.sh take <feat|fix>/<spec>-<slug>` makes the integration branch from `origin/main` in a lane of its own. Only merges touch that lane.
 3. For each frontier ticket, `scripts/lane.sh take <feat|fix>/<ticket>-<slug> <integration>` and launch an implementer in the background in the lane it prints, at most 7 at once. The implementer follows the `tdd` skill, runs `pnpm test:affected` and the typecheck of each package it touched, reports each exit code, commits, and merges the integration tip into its branch before reporting.
 4. When one exits, check its commits, then run `scripts/merge-ticket.sh <ticket> <integration> "<message>"` in the background. Exit 0 pushed: release the ticket's lane (`scripts/lane.sh release <lane>`), launch the tickets it unblocked, post a progress report. Exit 2 is a conflict: send a merger to the ticket's lane with the `resolving-merge-conflicts` skill, then merge again. Exit 1 is a failed typecheck or a lost push race: fix it in the ticket's lane, or rerun.
-5. Once every code ticket is merged, run the `code-review` skill on the integration branch and compare the UI with the spec's canvas screenshots. Fix the findings in batches of about equal effort, findings on the same code in one batch, each run and merged as in steps 3 and 4.
+5. Once every code ticket is merged, run the `matt-code-review` skill on the integration branch and compare the UI with the spec's canvas screenshots. Fix the findings in batches of about equal effort, findings on the same code in one batch, each run and merged as in steps 3 and 4.
 6. `scripts/gate.sh <integration>`. Fix each failing job it names and run it again until it passes; a job that fails by chance on an unchanged commit reruns with `--again`.
 7. Open the PR into `main`: the title is the patch-note line, the body has `pt-BR: …` and a `Closes #<issue>` line for the spec and each ticket. Merge it with `gh pr merge <pr> --merge` without waiting for checks; when a `package.json` changed, first wait for CI's lockfile autofix commit and pull it.
 8. Watch the push run on `main` through its exit (`gh run watch <id> --exit-status`, in the background). This chat owns it: if it fails, fix it through steps 3 to 7 on a `fix/` branch.

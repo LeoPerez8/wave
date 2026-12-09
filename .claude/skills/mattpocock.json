@@ -1,0 +1,32 @@
+{
+  "source": "https://github.com/mattpocock/skills",
+  "commit": "9169c92c5e536f285f006f878095963b4afc675e",
+  "skills": [
+    "ask-matt",
+    "diagnosing-bugs",
+    "grill-with-docs",
+    "triage",
+    "improve-codebase-architecture",
+    "setup-matt-pocock-skills",
+    "tdd",
+    "to-spec",
+    "to-tickets",
+    "wayfinder",
+    "implement",
+    "prototype",
+    "research",
+    "domain-modeling",
+    "codebase-design",
+    "matt-code-review",
+    "pr",
+    "retro",
+    "wizard",
+    "grill-me",
+    "grilling",
+    "handoff",
+    "teach",
+    "to-questionnaire",
+    "wait-what",
+    "writing-for-agents"
+  ]
+}

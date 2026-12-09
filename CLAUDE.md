@@ -56,7 +56,8 @@ with the `implement-spec` skill (`.claude/skills/implement-spec/SKILL.md`).
   same commit it waits for the gate already queued, or shows that gate's result, and doesn't
   queue another (`--again` to rerun). Don't copy its logs or poll WSL.
 - Every process an agent starts is hidden and silent.
-- Plan and engineer with the `mattpocock-skills` flow (grill, spec, tickets, TDD); critique UI
+- Plan and engineer with Matt Pocock's skills (grill, spec, tickets, TDD), vendored in
+  `.claude/skills` (`pnpm mattpocock:update` refreshes them); critique UI
   against the spec's Apple Music direction with `/impeccable` (`.claude/skills/impeccable`, in the
   repo for every account; `pnpm impeccable:update` refreshes it, without its edit hooks).
 - Never hand-edit `pnpm-lock.yaml`: change `package.json` and push, and CI commits the lockfile
