@@ -27,6 +27,14 @@ export interface OverlayRequest {
    * or above when there's no room) instead of centred. See `pressedRect`.
    */
   readonly anchor?: OverlayRect | undefined;
+  /**
+   * A long-press menu about one thing (a song, album, artist, playlist, genre, mix, YT Music
+   * item, unavailable entry, Now Playing's ⋯): it opens as a sheet docked to the bottom edge,
+   * in the same place whatever row opened it, with its heading always shown (Core's
+   * `placeOverlayCard`). What was pressed stays highlighted. Small option cards (Sort, Import,
+   * title cards…) leave it unset and stay beside their button.
+   */
+  readonly sheet?: boolean;
   /** "top" for a card with a text field: it sits near the top, clear of the keyboard. Centred by default. */
   readonly align?: OverlayAlign;
   /**

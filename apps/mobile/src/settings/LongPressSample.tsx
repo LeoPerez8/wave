@@ -64,11 +64,12 @@ function SampleMenu({ close }: { close: () => void }) {
   );
 }
 
-/** Opens the sample menu next to the row a long-press is running for (centred from TalkBack). */
+/** Opens the sample menu as a long-press menu's sheet, the row it came from highlighted. */
 const openSampleMenu = (): void => {
   openOverlay({
     label: currentLocalisation().strings.settings.sampleMenu,
     anchor: pressedRect(),
+    sheet: true,
     render: (close) => <SampleMenu close={close} />,
   });
 };

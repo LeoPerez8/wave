@@ -3,6 +3,8 @@
  * card sits on screen, given its measured height.
  */
 
+import { resolveSkipSwipe } from "./swipe.ts";
+
 /** Four edges, in dp: how far in each one sits (insets), or where (a rect in the window). */
 interface Edges {
   readonly top: number;
@@ -39,6 +41,11 @@ export interface OverlayCardInput {
   readonly keyboard?: number;
   /** Open next to this (a menu next to its row) rather than centred. */
   readonly anchor?: OverlayAnchor | undefined;
+  /**
+   * Dock to the window's bottom edge as a sheet (a long-press menu about one
+   * thing), wherever its [anchor] is (`placeSheet`).
+   */
+  readonly sheet?: boolean | undefined;
   /**
    * The system text size against the default (Android's font scale): larger
    * text makes a card's heading and entries taller, so an anchored card needs
@@ -80,6 +87,11 @@ export interface OverlayCardFrame {
    * finger that opened it.
    */
   readonly flow: OverlayFlow;
+  /**
+   * A sheet's padding inside its foot, in dp: the gesture or navigation bar's
+   * inset, which the sheet draws behind. Absent on a floating card.
+   */
+  readonly paddingBottom?: number;
 }
 
 /** Which way a card's entries run, first to last. */
@@ -105,9 +117,11 @@ export const cardKeepsKeyboard = (input: {
  * A card in the space between the system bars, a margin clear of everything:
  * centred, or a margin below the top bar when `align` is "top". An open
  * keyboard takes its height off the bottom of that space. With an `anchor`,
- * next to it instead (`placeNextTo`).
+ * next to it instead (`placeNextTo`); as a `sheet`, docked to the window's
+ * bottom edge wherever its anchor is (`placeSheet`).
  */
 export const placeOverlayCard = (input: OverlayCardInput): OverlayCardFrame => {
+  if (input.sheet === true) return placeSheet(input);
   if (input.anchor !== undefined) return placeNextTo(input, input.anchor);
   const { window, insets, margin, maxWidth, cardHeight, align = "center", keyboard = 0 } = input;
   const areaWidth = window.width - insets.left - insets.right;
@@ -125,6 +139,56 @@ export const placeOverlayCard = (input: OverlayCardInput): OverlayCardFrame => {
     flow: "down",
   };
 };
+
+/** Room a sheet keeps clear under the status bar, in dp, so the app shows above it. */
+const SHEET_TOP_CLEARANCE = 48;
+
+/**
+ * A sheet docked to the window's bottom edge: as wide as the window between
+ * any side bars, up to `maxWidth` and centred (tablets, landscape), its foot
+ * on the window's bottom with the gesture bar's inset as padding inside it,
+ * and as tall as its content up to the window less the status bar and 48 dp;
+ * taller content scrolls. The same place whatever opened it, its entries
+ * always running down. An open keyboard changes nothing: a menu closes it.
+ */
+const placeSheet = ({
+  window,
+  insets,
+  maxWidth,
+  cardHeight,
+}: OverlayCardInput): OverlayCardFrame => {
+  const areaWidth = window.width - insets.left - insets.right;
+  const width = Math.min(areaWidth, maxWidth);
+  const maxHeight = Math.max(0, window.height - insets.top - SHEET_TOP_CLEARANCE);
+  return {
+    left: Math.round(insets.left + (areaWidth - width) / 2),
+    top: Math.round(window.height - Math.min(cardHeight, maxHeight)),
+    width,
+    maxHeight,
+    flow: "down",
+    paddingBottom: insets.bottom,
+  };
+};
+
+/** How a drag down on a sheet's grabber or heading ended. */
+export interface SheetSwipe {
+  /** Distance dragged, in dp; positive is down. */
+  readonly translationY: number;
+  /** Speed when the finger lifted, in dp/s; positive is down. */
+  readonly velocityY: number;
+  /** The sheet's height, in dp. */
+  readonly height: number;
+}
+
+/**
+ * Whether a finished drag on a sheet closes it; otherwise it settles back.
+ * Down past a third of its height, or a fling down, with the mini player's
+ * thresholds; a fling back up keeps it.
+ */
+export const sheetSwipeCloses = ({ translationY, velocityY, height }: SheetSwipe): boolean =>
+  // Down is "previous" on the mini player's axis, where positive is right.
+  resolveSkipSwipe({ translationX: translationY, velocityX: velocityY, width: height }) ===
+  "previous";
 
 /**
  * Below the anchor, or above it when the card wouldn't fit below; always a

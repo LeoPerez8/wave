@@ -1,23 +1,28 @@
 import { createContext, useContext, type ReactNode } from "react";
 import { View } from "react-native";
+import { GestureDetector } from "react-native-gesture-handler";
 
 import { CELL } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { Text } from "@/components/Text";
 
+import { useSheetDrag } from "./sheetDrag";
+
 /**
- * Whether the card being drawn names its item in a heading (Core
- * `cardShowsHeading`): the overlay host settles it as the card opens, so the
- * card's layout never changes under a finger sliding onto its entries.
+ * Whether the card being drawn names its item in a heading. A menu's sheet
+ * always does, as it may cover the row it came from. A floating card does
+ * only when nothing highlighted says what it is about (Core
+ * `cardShowsHeading`): the overlay host settles it as the card opens.
  */
 export const CardHeadingContext = createContext(true);
 
 /**
  * A menu card's heading, the item it acts on (artwork, title, subtitle in a
- * row), ruled off from the entries below. Drawn only when nothing on screen
- * already says what the card is about: a card opened from a highlighted row,
- * tile or button starts straight at its entries. `always` keeps a heading
- * that says more than the highlight does (a Library entry's song count).
+ * row), ruled off from the entries below. A menu's sheet always draws it, and
+ * dragging it down closes the sheet as its grabber does. A floating card
+ * opened from a highlighted row, tile or button starts straight at its
+ * entries; `always` keeps a heading that says more than the highlight does
+ * (a Library entry's song count).
  */
 export function CardHeading({
   children,
@@ -27,15 +32,16 @@ export function CardHeading({
   always?: boolean;
 }) {
   const shown = useContext(CardHeadingContext);
+  const drag = useSheetDrag();
   if (!shown && !always) return null;
+  const row = (
+    <View className="flex-row items-center" style={{ paddingBottom: CELL * 1.5, gap: CELL * 1.5 }}>
+      {children}
+    </View>
+  );
   return (
     <>
-      <View
-        className="flex-row items-center"
-        style={{ paddingBottom: CELL * 1.5, gap: CELL * 1.5 }}
-      >
-        {children}
-      </View>
+      {drag === null ? row : <GestureDetector gesture={drag}>{row}</GestureDetector>}
       <Hairline />
     </>
   );

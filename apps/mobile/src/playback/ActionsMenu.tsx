@@ -121,9 +121,9 @@ export interface MenuOptions {
 }
 
 /**
- * Floats [target]'s card, drawn by [render], next to the row (or button) whose
- * press opened it ([anchor], taken at the press), centred when opened some
- * other way.
+ * Opens [target]'s menu, drawn by [render], as a sheet docked to the bottom
+ * edge, whatever row (or button) opened it; what was pressed ([anchor], taken
+ * at the press) stays highlighted above the veil.
  */
 const openItemCard = (
   target: ActionItems,
@@ -134,6 +134,7 @@ const openItemCard = (
     label:
       targetHeading(target, undefined)?.title ?? currentLocalisation().strings.playbackText.actions,
     anchor,
+    sheet: true,
     render,
     // A menu's content reads its own state: it's built once per open (#1641).
     keepsContent: true,
@@ -708,11 +709,9 @@ function SongActionsMenu({
 
 /**
  * The long-press menu for a track, an album, an artist, a playlist, a genre or
- * a Library entry: what it is (unless the row it was opened from is
- * highlighted, which says so already), then its play cards and one quiet
- * line per other action (the shared list in `itemActions`, which the
- * selection bar offers too). A glass card on the overlay, floating next to
- * the row it was opened from.
+ * a Library entry: what it is, then its play cards and one quiet line per
+ * other action (the shared list in `itemActions`, which the selection bar
+ * offers too). A glass sheet docked to the bottom edge, whatever row opened it.
  */
 function ActionsMenu({
   target,
@@ -851,8 +850,8 @@ function ItemMenuCard({
 }
 
 /**
- * What a menu card draws: its heading (unless the row it was opened from is
- * highlighted), then its play cards and entries.
+ * What a menu's sheet draws: its heading (always, as the sheet may cover the
+ * row it came from), then its play cards and entries.
  */
 function MenuCard({
   heading: head,

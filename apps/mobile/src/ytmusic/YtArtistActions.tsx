@@ -30,7 +30,7 @@ export interface YtArtistTarget {
 type Song = DiscoverSong<NativeYtSong, SongRow>;
 
 /**
- * Opens a YouTube Music artist's long-press menu next to their row: Play,
+ * Opens a YouTube Music artist's long-press menu as a sheet: Play,
  * Play Next and Add to Queue cards, then Shuffle, for the songs their page
  * plays (`ytArtistPageSongs`: what was saved for it, else read now). The
  * songs are read first, so the card opens ready. Follow remains available
@@ -49,12 +49,13 @@ export const openYtArtistActions = (artist: YtArtistTarget): void => {
     openOverlay({
       label: artist.name,
       anchor,
+      sheet: true,
       render: (close) => <YtArtistActionsMenu artist={artist} songs={songs} close={close} />,
     });
   });
 };
 
-/** The menu card: the artist (unless their row is highlighted), then the cards and Shuffle. */
+/** The menu's sheet: the artist, then the cards and Shuffle. */
 function YtArtistActionsMenu({
   artist,
   songs,

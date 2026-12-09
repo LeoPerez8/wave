@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { createElement } from "react";
 import { act, create } from "react-test-renderer";
@@ -36,9 +37,6 @@ const [{ MenuChoices }] = await loadWithStubs<[typeof import("./MenuChoices.tsx"
     "@/localisation/localisation": stubModule(
       `export const useLocalisation = () => ({ strings: { itemActions: { playLabels: {} } } });`,
     ),
-    "./useSlideToChoose": stubModule(`
-      export const useLightSlideToChoose = () => ({ highlight: null, trackEntry: () => undefined, trackList: undefined });
-    `),
   },
 );
 
@@ -69,4 +67,15 @@ test("a collection's Shuffle is drawn as the chosen kind names it", async () => 
   const before = shuffles();
   assert.deepEqual(await draw(["addToQueue", "shuffle"]), ["addToQueue", "Smart Shuffle"]);
   assert.ok(shuffles() > before);
+});
+
+test("a long-press menu arms no slide to choose: lifting the finger leaves it open to tap (#2000)", async () => {
+  for (const file of [
+    "./MenuChoices.tsx",
+    "../library/UnavailableEntry.tsx",
+    "../playback/ActionsMenu.tsx",
+  ]) {
+    const source = await readFile(new URL(file, import.meta.url), "utf8");
+    assert.doesNotMatch(source, /SlideToChoose|heldTouch/, file);
+  }
 });

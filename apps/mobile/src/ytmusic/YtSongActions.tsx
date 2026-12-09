@@ -64,7 +64,7 @@ export interface YtSongMenuOptions extends MenuOptions {
 }
 
 /**
- * Opens a YT Music song's long-press menu next to its row: Play Next and Add
+ * Opens a YT Music song's long-press menu as a sheet: Play Next and Add
  * to Queue as cards, then Add to Playlist, Favorite or Remove from Favorites (a star means
  * downloaded: Favorite queues its download), Dislike or Remove dislike, Remove from Playlist for a playlist's entry, Go to
  * Album and Go to Artist (Core's `ytSongActions`), then Download, or Cancel Download /
@@ -84,6 +84,7 @@ export const openYtSongActions = (song: NativeYtSong, options: YtSongMenuOptions
       openOverlay({
         label: song.title,
         anchor,
+        sheet: true,
         keepsContent: true,
         render: (closeCard) => {
           close = closeCard;
@@ -385,8 +386,7 @@ const run = (
 };
 
 /**
- * The menu card: the song as its row shows it (unless that row is highlighted),
- * then its entries, like a Library song's menu. Its [menu] was worked out as it opened
+ * The menu's sheet: the song as its row shows it, then its entries, like a Library song's menu. Its [menu] was worked out as it opened
  * (`ytSongMenuOnce`): it reads nothing and follows nothing while it shows.
  */
 function YtSongActionsMenu({
