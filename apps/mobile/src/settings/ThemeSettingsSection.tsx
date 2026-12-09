@@ -24,6 +24,9 @@ import { showAlert } from "@/overlay/alert";
 import { CardHeading } from "@/overlay/CardHeading";
 import { MenuChoices } from "@/overlay/MenuChoices";
 import { openOverlay } from "@/overlay/overlay";
+import { showToast } from "@/overlay/toast";
+import { WaveNative } from "@/native/waveNative";
+import { appLog } from "@/log/appLog";
 
 import { HUE_STOPS, openColourPicker } from "./ColourPicker";
 import { removeSavedInk, resetTheme, setSavedInk, setThemeSwatch, useThemeState } from "./theme";
@@ -72,8 +75,23 @@ function Swatch({ swatch, group }: { swatch: ThemeSwatchOption; group: InkGroup 
   );
 }
 
-/** A saved colour's spoken name: its place in the row and its hex. */
-/** A saved colour's long-press menu: Remove, which leaves the colours in use as they are. */
+const LOG_TAG = "ThemeSettings";
+
+/** Copies a saved colour's `#rrggbb` and says so (docs/spec.md, Theme). */
+const copyHex = async (strings: Catalogue, label: string, hex: string): Promise<void> => {
+  try {
+    await WaveNative.writeClipboardText(label, hex.toLowerCase());
+    void showToast(strings.settings.hexCopied);
+  } catch (error) {
+    appLog("warn", LOG_TAG, `Couldn't copy a saved colour's hex: ${String(error)}`);
+    void showToast(strings.settings.couldntCopyTheHex);
+  }
+};
+
+/**
+ * A saved colour's long-press menu: Copy Hex, then Remove, which leaves the colours in use as
+ * they are.
+ */
 function SavedColourMenu({
   group,
   swatch,
@@ -101,6 +119,14 @@ function SavedColourMenu({
         cards={[]}
         entries={[
           {
+            action: "copyHex",
+            label: strings.settings.copyHex,
+            onPress: () => {
+              close();
+              void copyHex(strings, label, swatch.hex);
+            },
+          },
+          {
             action: "removeColour",
             label: strings.settings.remove,
             onPress: () => {
@@ -114,7 +140,7 @@ function SavedColourMenu({
   );
 }
 
-/** A saved colour, as it applies: a tap applies it, a long press offers Remove. */
+/** A saved colour, as it applies: a tap applies it, a long press offers Copy Hex and Remove. */
 function SavedSwatch({
   swatch,
   group,
@@ -130,7 +156,7 @@ function SavedSwatch({
     <IconButton
       accessibilityRole="radio"
       accessibilityLabel={label}
-      accessibilityHint={strings.settings.longpressToRemoveIt}
+      accessibilityHint={strings.settings.longpressToCopyOrRemoveIt}
       accessibilityState={{ checked: swatch.selected }}
       onPress={() => void setSavedInk(group, swatch.hex, showAlert)}
       onLongPress={() =>

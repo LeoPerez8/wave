@@ -305,7 +305,11 @@ export const settingsEn = {
   darkBackground: "Dark background",
   primary: "Primary",
   secondary: "Secondary",
-  longpressToRemoveIt: "Long-press to remove it",
+  longpressToCopyOrRemoveIt: "Long-press to copy its hex or remove it",
+  /** A saved colour's menu: copies its `#rrggbb` (docs/spec.md, Theme). */
+  copyHex: "Copy Hex",
+  hexCopied: "Hex copied",
+  couldntCopyTheHex: "Couldn't copy the hex",
   customColour: "Custom colour",
   opensTheColourPicker: "Opens the colour picker",
   theme: "Theme",
