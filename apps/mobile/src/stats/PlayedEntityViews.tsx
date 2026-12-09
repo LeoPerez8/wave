@@ -2,6 +2,7 @@ import { useScreenSight } from "@/lib/screenSight";
 import { isScreenSettled, onScreenSettled } from "@/lib/timing";
 import { online } from "@/native/waveNative";
 import { loadPlayedArtistImage, openPlayedRelease } from "./playedEntityOpening";
+import { searchYtAlbums } from "./searchYtAlbums";
 import { artistPhotoName, knownPages } from "@wave/core";
 import * as Effect from "effect/Effect";
 import { useEffect, useState } from "react";
@@ -25,16 +26,12 @@ import { YtMusic } from "@/ytmusic/YtMusic";
 const openOnlineAlbum = async (album: OnlineAlbum): Promise<void> => {
   if (!ytMusicEnabled()) return;
   try {
-    const result = await openPlayedRelease(
-      album,
-      ytMusicEnabled,
-      (query) => appRuntime.runPromise(Effect.flatMap(YtMusic, (yt) => yt.searchAlbums(query))),
-      (id) =>
-        openYtAlbum(id, {
-          title: album.title,
-          line: album.albumArtist,
-          artworkUrl: album.artworkUrl,
-        }),
+    const result = await openPlayedRelease(album, ytMusicEnabled, searchYtAlbums, (id) =>
+      openYtAlbum(id, {
+        title: album.title,
+        line: album.albumArtist,
+        artworkUrl: album.artworkUrl,
+      }),
     );
     const { strings } = currentLocalisation();
     if (result === "missing")

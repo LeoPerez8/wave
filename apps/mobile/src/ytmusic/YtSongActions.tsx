@@ -31,7 +31,7 @@ import { openSongEdits } from "@/library/SongEdits";
 import { streamedReleaseSong } from "@/library/releaseSong";
 import type { ArtistRow } from "@wave/client";
 import { openAddToPlaylist } from "@/library/PlaylistSheets";
-import { removePlaylistItems } from "@/library/playlists";
+import { removePlaylistEntry } from "@/library/playlists";
 import { currentPath } from "@/library/routes";
 import { readSongStates, songStatesRead } from "@/library/songStates";
 import { pressedMenuAllowed, pressedRect } from "@/motion/pressedRect";
@@ -351,10 +351,7 @@ const run = (
       });
       return;
     case "removeFromPlaylist":
-      if (playlistItem === undefined) return;
-      removePlaylistItems(playlistItem.playlistId, [playlistItem.itemId]).catch((error: unknown) =>
-        showError(currentLocalisation().strings.library.couldntRemoveSong, error),
-      );
+      if (playlistItem !== undefined) removePlaylistEntry(playlistItem);
       return;
     case "download":
     case "retryDownload":

@@ -353,7 +353,7 @@ export function RankedArtistList({
 }
 
 /** A See all list's key: the ranked entity's id. */
-export const rankedKey = (entry: Ranked<{ readonly id: number | string }>): string =>
+const rankedKey = (entry: Ranked<{ readonly id: number | string }>): string =>
   String(entry.item.id);
 
 /**

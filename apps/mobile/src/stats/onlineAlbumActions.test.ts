@@ -18,10 +18,7 @@ const t = "globalThis.__onlineAlbumTest";
 const [{ openOnlineAlbumActions }] = await loadWithStubs<
   [typeof import("./onlineAlbumActions.ts")]
 >([import.meta.resolve("./onlineAlbumActions.ts")], {
-  "effect/Effect": stubModule(`export const flatMap = () => null;`),
-  "@/library/runtime": stubModule(
-    `export const appRuntime = { runPromise: async () => ${t}.found };`,
-  ),
+  "./searchYtAlbums": stubModule(`export const searchYtAlbums = async () => ${t}.found;`),
   "@/localisation/localisation": stubModule(
     `export const currentLocalisation = () => ({ strings: {
        itemActions: { labels: { select: "Select" } },
@@ -38,7 +35,6 @@ const [{ openOnlineAlbumActions }] = await loadWithStubs<
        ${t}.menus.push({ head, id: find().then((found) => found), onSelect: options.onSelect });
      };`,
   ),
-  "@/ytmusic/YtMusic": stubModule(`export const YtMusic = {};`),
 });
 
 const album = {
