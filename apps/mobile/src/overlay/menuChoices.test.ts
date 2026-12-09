@@ -104,6 +104,36 @@ test("cards caption with their short label, and screen readers read the full one
   ]);
 });
 
+test("a waiting card is drawn faded, and a finger on it chooses nothing, as a waiting row is", async () => {
+  let host: ReturnType<typeof create> | undefined;
+  await act(() => {
+    host = create(
+      createElement(MenuChoices, {
+        cards: [
+          { action: "playNext", onPress: () => {} },
+          { action: "addToPlaylist", label: "Add to Playlist", onPress: () => {}, waiting: true },
+        ],
+        entries: [],
+      }),
+    );
+  });
+  // Each card sits in its own share of the row.
+  const wrappers = host!.root
+    .findAll(
+      (node) =>
+        (node.type as unknown) === "view" && (node.props.style as { flex?: number }).flex === 1,
+    )
+    .map((wrapper) => [
+      (wrapper.props.style as { opacity?: number }).opacity,
+      wrapper.props.pointerEvents as string,
+    ]);
+  await act(() => host!.unmount());
+  assert.deepEqual(wrappers, [
+    [undefined, "auto"],
+    [0.4, "none"],
+  ]);
+});
+
 test("More is the list's last row, and swaps itself for the rare entries in place", async () => {
   let host: ReturnType<typeof create> | undefined;
   await act(() => {

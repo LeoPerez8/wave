@@ -2678,6 +2678,7 @@ export { applyJournalChanges } from "./journalChanges.ts";
 export type { JournalChanges } from "./journalChanges.ts";
 export { MENU_CARD_LABELS, PLAY_ACTION_LABELS, isPlayCard, menuLayout } from "./menuLayout.ts";
 export type {
+  CollectionSubject,
   MenuCard,
   MenuLayout,
   MenuSubject,

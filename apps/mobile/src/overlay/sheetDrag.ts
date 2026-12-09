@@ -1,8 +1,12 @@
 import { createContext, useContext } from "react";
-import type { usePanGesture } from "react-native-gesture-handler";
+import { usePanGesture } from "react-native-gesture-handler";
 
-/** A sheet's drag down, which closes it past a third of its height or on a fling. */
-export type SheetDrag = ReturnType<typeof usePanGesture>;
+/**
+ * A sheet's drag down, which closes it past a third of its height or on a fling: the pan's
+ * config, which every place that drags the sheet makes its own gesture from (a gesture is
+ * attached to one detector only), all moving one sheet.
+ */
+export type SheetDrag = Parameters<typeof usePanGesture>[0];
 
 /**
  * The drag of the sheet being drawn (`OverlayHost`), for its heading to take as its grabber
@@ -10,5 +14,14 @@ export type SheetDrag = ReturnType<typeof usePanGesture>;
  */
 export const SheetDragContext = createContext<SheetDrag | null>(null);
 
-/** The drag that closes the sheet this is drawn in, or null on a floating card. */
-export const useSheetDrag = (): SheetDrag | null => useContext(SheetDragContext);
+const NO_DRAG: SheetDrag = { enabled: false };
+
+/**
+ * A gesture of its own that drags the sheet this is drawn in, or null on a floating card. Its
+ * config is the sheet's, so it moves the same sheet as the grabber's does.
+ */
+export const useSheetDrag = (): ReturnType<typeof usePanGesture> | null => {
+  const drag = useContext(SheetDragContext);
+  const gesture = usePanGesture(drag ?? NO_DRAG);
+  return drag === null ? null : gesture;
+};

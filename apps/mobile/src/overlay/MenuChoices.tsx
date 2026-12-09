@@ -42,6 +42,8 @@ export interface MenuCardChoice {
   /** What screen readers read: the entry's own label; else the catalogue's full one. */
   readonly label?: string | undefined;
   readonly onPress: () => void;
+  /** The entry it stands for still waits (`MenuChoice`'s `waiting`): faded, and a finger on it chooses nothing. */
+  readonly waiting?: boolean | undefined;
 }
 
 /** A card's fill: a wash of the card's ink, which shows on glass in any theme, as its dividers do. */
@@ -56,7 +58,7 @@ function MenuCardButton({
   label: own,
   onPress,
   accessibilityHint,
-}: MenuCardChoice & { accessibilityHint: string | undefined }) {
+}: Omit<MenuCardChoice, "waiting"> & { accessibilityHint: string | undefined }) {
   const Icon = ACTION_ICONS[action];
   const { itemActions } = useLocalisation().strings;
   const label =
@@ -125,8 +127,12 @@ export function MenuChoices({
     >
       {cards.length > 0 && (
         <View className="flex-row" style={{ gap: CELL, paddingVertical: CELL }}>
-          {cards.map((card) => (
-            <View key={card.action} style={{ flex: 1 }}>
+          {cards.map(({ waiting, ...card }) => (
+            <View
+              key={card.action}
+              style={waiting === true ? { flex: 1, opacity: WAITING_OPACITY } : { flex: 1 }}
+              pointerEvents={waiting === true ? "none" : "auto"}
+            >
               <MenuCardButton {...card} accessibilityHint={accessibilityHint} />
             </View>
           ))}

@@ -27,6 +27,10 @@ interface Probe {
   focused: number;
   /** The names cards render under (`useRenderCost`), in order. */
   costs: string[];
+  /** The gestures attached to a mounted detector. */
+  attached: Set<object>;
+  /** The safe area frame's height, which the insets are measured in. */
+  insetFrameHeight: number;
 }
 const probe = (): Probe =>
   (globalThis as unknown as { __overlayHostTest: Probe }).__overlayHostTest;
@@ -38,6 +42,8 @@ Object.assign(globalThis, {
     keyboardUp: false,
     reader: false,
     focused: 0,
+    attached: new Set(),
+    insetFrameHeight: 915,
   } satisfies Probe,
 });
 
@@ -51,7 +57,7 @@ const [
   { runPressedAt },
   { useSlideToChoose },
   heldTouch,
-  { CardHeadingContext },
+  { CardHeadingContext, CardHeading },
   { useOverlayFlow },
 ] = await loadWithStubs<
   [
@@ -90,16 +96,34 @@ const [
       export const useWindowDimensions = () => (${JSON.stringify(WINDOW)});
     `),
     "react-native-reanimated": countingReanimated,
+    // As the real one: a gesture is one per \`usePanGesture\` call, and attaching one gesture to two
+    // detectors at once throws (\`useDetectorAttachmentGuard\`).
     "react-native-gesture-handler": stubModule(`
-      export const GestureDetector = ({ children }) => children;
-      export const usePanGesture = config => (globalThis.__overlaySheetDrag = config);
+      import { useLayoutEffect, useState } from ${JSON.stringify(import.meta.resolve("react"))};
+      export const GestureDetector = ({ gesture, children }) => {
+        useLayoutEffect(() => {
+          const attached = globalThis.__overlayHostTest.attached;
+          if (attached.has(gesture))
+            throw new Error("Using the same gesture instance across multiple GestureDetectors is not possible.");
+          attached.add(gesture);
+          return () => void attached.delete(gesture);
+        }, [gesture]);
+        return children;
+      };
+      export const usePanGesture = config => {
+        const [gesture] = useState(() => ({}));
+        gesture.config = config;
+        globalThis.__overlaySheetDrag = config;
+        return gesture;
+      };
     `),
     "react-native-worklets": stubModule(`
       export const scheduleOnRN = (run, ...args) => run(...args);
       export const scheduleOnUI = run => run();
     `),
     "react-native-safe-area-context": stubModule(
-      `export const useSafeAreaInsets = () => ({ top: 24, bottom: 24, left: 0, right: 0 });`,
+      `export const useSafeAreaInsets = () => ({ top: 24, bottom: 24, left: 0, right: 0 });
+      export const useSafeAreaFrame = () => ({ x: 0, y: 0, width: 412, height: globalThis.__overlayHostTest.insetFrameHeight });`,
     ),
     "react-native-svg": stubModule(`
       export default "svg";
@@ -159,7 +183,13 @@ afterEach(async () => {
   await act(() => renderer?.unmount());
   renderer = undefined;
   veilHeight = WINDOW.height;
-  Object.assign(probe(), { keyboard: [], keyboardUp: false, reader: false, focused: 0 });
+  Object.assign(probe(), {
+    keyboard: [],
+    keyboardUp: false,
+    reader: false,
+    focused: 0,
+    insetFrameHeight: WINDOW.height,
+  });
 });
 
 /** React commits of the host and its cards since it mounted. */
@@ -627,10 +657,10 @@ test("a menu's sheet docks to the bottom edge at full width, the gesture bar's i
   const host = await mount();
   await openSheetFrom(ROW);
   const style = flatStyle(cardOf(host));
-  // The card measures 300 dp: its foot on the window's bottom (915).
+  // The card measures 300 dp: placed by its foot, on the window's bottom, so it grows upward.
   assert.deepEqual(
-    [style.left, style.top, style.width, style.maxHeight],
-    [0, 615, 412, 915 - 24 - 48],
+    [style.left, style.top, style.bottom, style.width, style.maxHeight],
+    [0, undefined, 0, 412, 915 - 24 - 48],
   );
   assert.deepEqual(
     [style.borderTopLeftRadius, style.borderTopRightRadius, style.borderRadius],
@@ -650,7 +680,35 @@ test("the sheet opens in the same place whatever row opened it", async () => {
   await act(() => overlay.dismissAllOverlays());
   await openSheetFrom({ left: 0, top: 700, right: 412, bottom: 756 });
   const low = flatStyle(cardOf(host));
-  assert.deepEqual([high.left, high.top, high.width], [low.left, low.top, low.width]);
+  assert.deepEqual([high.left, high.bottom, high.width], [low.left, low.bottom, low.width]);
+});
+
+test("a sheet whose window ends above the navigation bar needs no padding at its foot", async () => {
+  // The screen the insets are measured in is 24 dp taller than the veil: the bar lies below it.
+  probe().insetFrameHeight = WINDOW.height + 24;
+  const host = await mount();
+  await openSheetFrom(ROW);
+  assert.equal(flatStyle(cardOf(host)).paddingBottom, 16);
+});
+
+test("the sheet's heading drags it with a gesture of its own, beside the grabber's", async () => {
+  await mount();
+  let dismissed = 0;
+  await openSheetFrom(
+    ROW,
+    () => createElement(CardHeading, null, createElement("text", null, "Song")),
+    () => void dismissed++,
+  );
+  // The grabber's and the heading's: two gestures, attached at once without a throw.
+  assert.equal(probe().attached.size, 2);
+  const [grabber, heading] = [...probe().attached] as { config: SheetDragConfig }[];
+  assert.notEqual(grabber, heading);
+  // Both drag the one sheet.
+  await act(() =>
+    heading!.config.onDeactivate({ translationY: 120, velocityY: 0, canceled: false }),
+  );
+  assert.equal(overlay.isOverlayOpen(), false);
+  assert.equal(dismissed, 1);
 });
 
 test("the sheet's veil is the scrim at a stronger strength than a dialog's, the row still clear", async () => {

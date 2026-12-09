@@ -55,16 +55,7 @@ export const openYtAlbumActions = (
           anchor,
           sheet: true,
           render: (close) => (
-            <MenuChoices
-              cards={[]}
-              entries={releaseEntries.map((entry) => ({
-                ...entry,
-                onPress: () => {
-                  close();
-                  entry.onPress();
-                },
-              }))}
-            />
+            <YtAlbumReleaseMenu album={album} entries={releaseEntries} close={close} />
           ),
         });
         return;
@@ -94,6 +85,48 @@ export const openYtAlbumActions = (
     });
   });
 };
+
+/** The album, its heading, as its sheet names it. */
+function YtAlbumHeading({ album }: { album: YtAlbumTarget }) {
+  return (
+    <CardHeading>
+      <Artwork uri={album.artworkUrl ?? undefined} size={CELL * 5} radius={RADIUS.row} />
+      <CardHeadingLines title={album.title} subtitle={album.line === "" ? undefined : album.line} />
+    </CardHeading>
+  );
+}
+
+/**
+ * A new release's sheet when its album's page can't be read: the album, then only the release's
+ * own [entries] (nothing to play without its songs), laid out as any sheet is (`menuSheet`).
+ */
+function YtAlbumReleaseMenu({
+  album,
+  entries,
+  close,
+}: {
+  album: YtAlbumTarget;
+  entries: readonly MenuChoice[];
+  close: () => void;
+}) {
+  const sheet = menuSheet(
+    "ytAlbum",
+    entries.map((entry) => ({
+      ...entry,
+      onPress: () => {
+        close();
+        entry.onPress();
+      },
+    })),
+    { empty: true },
+  );
+  return (
+    <>
+      <YtAlbumHeading album={album} />
+      <MenuChoices {...sheet} />
+    </>
+  );
+}
 
 /** The menu's sheet: the album, then its cards and entries. */
 function YtAlbumActionsMenu({
@@ -177,13 +210,7 @@ function YtAlbumActionsMenu({
 
   return (
     <>
-      <CardHeading>
-        <Artwork uri={album.artworkUrl ?? undefined} size={CELL * 5} radius={RADIUS.row} />
-        <CardHeadingLines
-          title={album.title}
-          subtitle={album.line === "" ? undefined : album.line}
-        />
-      </CardHeading>
+      <YtAlbumHeading album={album} />
       <MenuChoices {...sheet} />
     </>
   );

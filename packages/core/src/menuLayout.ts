@@ -48,8 +48,12 @@ export interface MenuLayout<E> {
   readonly more: readonly E[];
 }
 
+/** A subject that plays as a whole from its menu: Play and Shuffle, besides the queue. */
+export type CollectionSubject =
+  "album" | "artist" | "playlist" | "genre" | "section" | "discoverMix" | "ytAlbum" | "ytArtist";
+
 /** What plays as a whole from its menu: Play and Shuffle, besides the queue. */
-const COLLECTIONS: ReadonlySet<MenuSubject> = new Set<MenuSubject>([
+const COLLECTIONS: ReadonlySet<MenuSubject> = new Set<CollectionSubject>([
   "album",
   "artist",
   "playlist",

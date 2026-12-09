@@ -227,6 +227,8 @@ describe("placeOverlayCard as a bottom sheet", () => {
     assert.deepEqual(placeOverlayCard({ ...sheet, cardHeight: 420 }), {
       left: 0,
       top: 495,
+      // Placed by its foot, so content that grows (More's entries) grows it upward.
+      bottom: 0,
       width: 412,
       // The window less the status bar and 48 dp.
       maxHeight: 835,
@@ -234,6 +236,44 @@ describe("placeOverlayCard as a bottom sheet", () => {
       // The gesture bar's inset, drawn inside the sheet.
       paddingBottom: 24,
     });
+  });
+
+  test("a taller content keeps the sheet's foot on the edge: only its top edge rises", () => {
+    const compact = placeOverlayCard({ ...sheet, cardHeight: 420 });
+    const grown = placeOverlayCard({ ...sheet, cardHeight: 640 });
+    assert.deepEqual([compact.bottom, grown.bottom], [0, 0]);
+    assert.deepEqual([compact.top, grown.top], [495, 275]);
+  });
+
+  test("a floating card is placed by its top edge alone", () => {
+    assert.equal(placeOverlayCard({ ...phone, cardHeight: 300 }).bottom, undefined);
+    assert.equal(
+      placeOverlayCard({ ...phone, cardHeight: 300, anchor: near(100) }).bottom,
+      undefined,
+    );
+  });
+
+  test("a window drawn behind the navigation bar pads the sheet's foot by the bar's inset", () => {
+    // The insets' frame is the screen, and the window reaches its foot (edge to edge).
+    const frame = placeOverlayCard({ ...sheet, cardHeight: 420, insetFrameHeight: 915 });
+    assert.equal(frame.paddingBottom, 24);
+  });
+
+  test("a window that ends above the navigation bar needs no padding at its foot", () => {
+    // The screen is 939 dp; the window stops at the bar's top edge (915).
+    const frame = placeOverlayCard({ ...sheet, cardHeight: 420, insetFrameHeight: 939 });
+    assert.deepEqual([frame.paddingBottom, frame.top], [0, 495]);
+  });
+
+  test("a window that reaches partway into the navigation bar pads its foot by the part it covers", () => {
+    const frame = placeOverlayCard({
+      ...sheet,
+      insets: { ...phone.insets, bottom: 48 },
+      cardHeight: 420,
+      insetFrameHeight: 945,
+    });
+    // The bar runs from 897 to 945: the window covers its first 18 dp.
+    assert.equal(frame.paddingBottom, 18);
   });
 
   test("the sheet opens in the same place whatever row opened it", () => {

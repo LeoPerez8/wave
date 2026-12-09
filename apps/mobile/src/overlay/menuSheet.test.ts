@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { MenuSubject } from "@wave/core";
+
 import type { MenuChoice } from "./MenuChoices.tsx";
 import { menuSheet } from "./menuSheet.ts";
 
@@ -80,5 +82,56 @@ test("a collection's Play and Shuffle play it, and its queue cards queue it wher
     ],
   );
   assert.equal(run(sheet.entries[0]!.onPress), "shuffle");
+  assert.deepEqual(sheet.more, []);
+});
+
+test("a card stands for a waiting entry waiting too, so a finger on it chooses nothing", () => {
+  const sheet = menuSheet("playlist", [{ ...choice("addToPlaylist"), waiting: true }], {
+    play: { run: () => undefined, shuffleLabel: "Shuffle" },
+  });
+  const card = sheet.cards.find(({ action }) => action === "addToPlaylist");
+  assert.equal(card?.waiting, true);
+  assert.equal(
+    sheet.cards.find(({ action }) => action === "play")?.waiting,
+    undefined,
+    "a card no entry stands behind never waits",
+  );
+});
+
+test("a card for a settled entry doesn't wait", () => {
+  const sheet = menuSheet("track", [choice("playNext"), choice("favorite")]);
+  assert.deepEqual(
+    sheet.cards.map((card) => [card.action, card.waiting]),
+    [
+      ["playNext", undefined],
+      ["favorite", undefined],
+    ],
+  );
+});
+
+test("a collection laid out without a way to play it offers no Play card and no Shuffle row", () => {
+  // A subject only known at run time (a target's kind) may be a collection that wasn't given [play].
+  const subject: MenuSubject = ["album", "track"][0] as MenuSubject;
+  const sheet = menuSheet(subject, [choice("addToPlaylist"), choice("goToArtist")]);
+  assert.deepEqual(
+    sheet.cards.map((card) => card.action),
+    ["addToPlaylist"],
+  );
+  assert.deepEqual(
+    sheet.entries.map((entry) => entry.action),
+    ["goToArtist"],
+  );
+});
+
+test("an empty collection needs no way to play it: its sheet has no play cards and no Shuffle", () => {
+  // A new release whose album's page can't be read: only the release's own entries.
+  const sheet = menuSheet("ytAlbum", [choice("goToArtist"), choice("removeFromLibrary")], {
+    empty: true,
+  });
+  assert.deepEqual(sheet.cards, []);
+  assert.deepEqual(
+    sheet.entries.map((entry) => entry.action),
+    ["goToArtist", "removeFromLibrary"],
+  );
   assert.deepEqual(sheet.more, []);
 });
