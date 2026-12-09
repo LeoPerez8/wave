@@ -177,6 +177,9 @@ const CONTROLS = { gap: CELL * 2 } as const;
 /** Edit mode's look for everything but the slots and Done. */
 const DIMMED = { opacity: EDITING_OPACITY } as const;
 
+/** The ⋮ opens the playing song's full card: no action leaves it for being in a slot (story 37a). */
+const openFullPlayingCard = (): void => openPlayingActions("full");
+
 /** Done sits on the side margin, where the header's icons draw their glyphs. */
 const DONE = { marginRight: 12 } as const;
 
@@ -514,7 +517,7 @@ export function NowPlayingSheet() {
                   label={strings.playbackText.songMenu}
                   disabled={songMenu === "off"}
                   opensMenu
-                  onPress={openPlayingActions}
+                  onPress={openFullPlayingCard}
                 />
               )}
             </View>

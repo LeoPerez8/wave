@@ -63,9 +63,10 @@ test("Home's shared queries publish each real slice without waiting for its neig
     assert.equal(pending.size, 0);
     assert.equal(traceQueries(fixture.db, () => frames.shift()!()).queries.length, 0);
     const favorites = traceQueries(fixture.db, () => pending.get(homeReads.favorites.key)!());
+    // The starred Library songs, then the favorites without a file (none in the fixture).
     assert.deepEqual(
       favorites.queries.map((query) => query.rows),
-      [10],
+      [10, 0],
     );
     assert.equal(shown.at(-1)?.favorites?.length, 10);
     assert.equal(shown.at(-1)?.recentlyAdded, undefined);
@@ -149,7 +150,7 @@ test("Favorites and plays draw from their own reads even while Recently added ha
     const store = await loadLibraryStore(root, fixture.db);
     const starred = traceQueries(fixture.db, () => Effect.runSync(store.homeFavorites));
     const first = homeContent(undefined, undefined, starred.result);
-    assert.equal(starred.queries.length, 1);
+    assert.equal(starred.queries.length, 2);
     assert.equal(
       starred.queries.reduce((sum, q) => sum + q.rows, 0),
       10,

@@ -62,8 +62,6 @@ export type SearchFocusEvent =
   | { readonly type: "hidden" }
   /** The field was laid out. */
   | { readonly type: "attached" }
-  /** The field left the window (Search's field on the tab bar's row goes when Search is left). */
-  | { readonly type: "detached" }
   /** The field reports it took the focus (the keyboard may still not come). */
   | { readonly type: "focused" }
   /** The field reports it lost the focus. */
@@ -148,8 +146,6 @@ export const stepSearchFocus = (
       return step({ ...state, shown: false, request: null }, "blur");
     case "attached":
       return step({ ...state, attached: true });
-    case "detached":
-      return step({ ...state, attached: false, hasFocus: false });
     case "focused": {
       const focused = { ...state, hasFocus: true };
       return step(raised(focused) ? { ...focused, request: null } : focused);

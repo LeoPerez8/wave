@@ -1,5 +1,4 @@
 import {
-  canvasDevice,
   canvasScenarios,
   canvasTarget,
   currentEntry,
@@ -21,12 +20,8 @@ import { newPlaylist } from "@/library/PlaylistSheets";
 import { currentLocalisation } from "@/localisation/localisation";
 import { runPressedAt } from "@/motion/pressedRect";
 import { openSearch } from "@/search/queryRequest";
-import { toggleSearchBarFilter } from "@/search/searchBarField";
-import { setCanvasKeyboardHeight } from "@/overlay/keyboard.web";
 import { router } from "expo-router";
 import { grid } from "@/catalog/grid";
-import { holdFieldFocus } from "./heldFocus";
-import { getCanvasParams } from "./params";
 import { COLLABORATION_SCENARIOS } from "./collaborationScenarios";
 import { SCREEN_SCENARIOS } from "./screenScenarios";
 import { waitForControl } from "./waitFor";
@@ -177,39 +172,6 @@ export const CANVAS_SCENARIOS: readonly CanvasScenario[] = [
     },
   },
   {
-    name: "search-bar",
-    shows: "Search's field on the tab bar's row, recent searches over it, keyboard down.",
-    route: "/search",
-    target: null,
-    open: async () => (await searchField()).blur(),
-  },
-  {
-    name: "search-bar-filled",
-    shows: "A real title typed in the tab bar's field with the Songs filter on, keyboard down.",
-    route: "/search",
-    target: "plain-song",
-    open: async (target) => {
-      openSearch(target.title);
-      toggleSearchBarFilter("songs");
-      (await searchField()).blur();
-    },
-  },
-  {
-    name: "search-bar-keyboard",
-    shows:
-      "A real title typed in the tab bar's field, the field and filters over a simulated keyboard, the mini player stepped aside.",
-    route: "/search",
-    target: "plain-song",
-    open: async (target) => {
-      openSearch(target.title);
-      (await searchField()).focus();
-      // The keyboard is the field's: a press on the canvas (the first-run notice's OK) mustn't take it away.
-      holdFieldFocus(document, isTextField);
-      setCanvasKeyboardHeight(SIMULATED_KEYBOARD);
-      showSimulatedKeyboard(SIMULATED_KEYBOARD);
-    },
-  },
-  {
     name: "kind-cards",
     shows: "Real albums, artists, songs and playlists as shared tiles, rows and mixed shelves.",
     route: "/search",
@@ -255,35 +217,6 @@ const item = (title: string, artist: string) =>
     const label = element.getAttribute("aria-label") ?? "";
     return label.startsWith(`${title}, `) && label.includes(artist) && visible(element);
   });
-/** A Gboard-sized keyboard on the S24+ (provisional, as the device sizes are), with its nav bar. */
-const SIMULATED_KEYBOARD = 300;
-
-/** Draws a labelled grey block where the keyboard would be, since the canvas has none. */
-const showSimulatedKeyboard = (height: number): void => {
-  const device = canvasDevice(getCanvasParams().device);
-  const block = document.createElement("div");
-  // not UI text: a canvas-only stand-in marking where the keyboard would be
-  block.textContent = "Keyboard (simulated)";
-  Object.assign(block.style, {
-    position: "fixed",
-    left: "0",
-    top: `${device.height - height}px`,
-    width: `${device.width}px`,
-    height: `${height}px`,
-    background: "#3b4045",
-    color: "#c9ced3",
-    font: "500 13px Inter, sans-serif",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    zIndex: "9999",
-  });
-  document.body.append(block);
-};
-
-const isTextField = (target: unknown): boolean =>
-  target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
-
 const searchField = () => waitFor(() => document.querySelector<HTMLInputElement>("input"));
 
 const scroller = () =>

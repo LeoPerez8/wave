@@ -6,11 +6,9 @@ import { discoverTrackId, homeCardsShown, type QueueContext } from "@wave/core";
 import { useCallback, useMemo } from "react";
 
 import { COVER_ROW_TILE, CoverRow } from "@/catalog/CoverRow";
-import { runTrackSwipe } from "@/playback/rowSwipe";
-import type { SongRow } from "@wave/client";
-import type { MostPlayedRow } from "@wave/client/db/playHistory";
-import { playPlaylist, playSongs } from "@/playback/actions";
-import { openAlbumActions, openArtistActions, openTrackActions } from "@/playback/ActionsMenu";
+import type { HomeFavoriteRow, MostPlayedRow } from "@wave/client/db/playHistory";
+import { playPlaylist } from "@/playback/actions";
+import { openAlbumActions, openArtistActions } from "@/playback/ActionsMenu";
 import {
   mixedSongEntry,
   openMixedSongActions,
@@ -18,7 +16,7 @@ import {
   songSelection,
 } from "@/songs/mixedSongs";
 import { SongPreview } from "@/songs/SongList";
-import { librarySongEntry, type SongListEntry } from "@/songs/songListSources";
+import type { SongListEntry } from "@/songs/songListSources";
 import {
   albumItem,
   artistItem,
@@ -115,78 +113,75 @@ export function AlbumShelf<A extends PlayedAlbum>({
 /** A Home song row: a song card's row, "Song · <artist>" under its title, its cover without a play disc. */
 const SONG_CARD = { leading: { kind: "cover" }, kindLine: true } as const;
 
-const songKey = (song: SongRow): string => String(song.id);
-
-/**
- * A short list of songs (Most Played, Favorites) as song rows: each a song
- * card's row, "Song · <artist>" under its title, its cover without a play disc.
- * Tapping one plays the list from it; long-press opens the track's menu.
- */
-export function SongRows<A extends SongRow>({
-  songs,
-  context,
-  plays,
-  selection,
-}: {
-  songs: readonly A[];
-  context: QueueContext;
-  /** On a ranking by plays (Most Played), each song's counted plays, shown in place of its length. */
-  plays?: (song: A) => number;
-  selection?: HomeSelection;
-}) {
-  const places = usePositions(songs);
-  useHomeTiles(
-    selection?.enabled ? selection : undefined,
-    songs.map((song) => trackItem(song)),
-  );
-  const source = useCallback(
-    (song: A) => librarySongEntry(song, { ...SONG_CARD, countedPlays: plays?.(song) }),
-    [plays],
-  );
-  return (
-    <SongPreview
-      data={songs}
-      keyExtractor={songKey}
-      song={source}
-      context={context}
-      onPlay={(song) => playSongs(songs, places.get(song), context)}
-      onMenu={(song, options) => openTrackActions(song, options)}
-      onSongSwipe={(song, shown) => runTrackSwipe({ kind: "track", items: [{ song }] }, shown)}
-      selection={
-        selection === undefined || !selection.enabled
-          ? undefined
-          : songSelection<A, MixedItem>(selection, (song) => trackItem(song))
-      }
-    />
-  );
-}
-
-const mostPlayedItem = (row: MostPlayedRow): MixedItem =>
+const mixedRowItem = (row: HomeFavoriteRow): MixedItem =>
   row.source === "library" ? trackItem(row.track) : ytTrackItem(row.song);
 
-const mostPlayedSongProps = (
-  rows: readonly MostPlayedRow[],
+const mixedRowProps = <R extends HomeFavoriteRow>(
+  rows: readonly R[],
   context: QueueContext,
-  places: ReadonlyMap<MostPlayedRow, number>,
-  song: (row: MostPlayedRow) => SongListEntry | null,
+  places: ReadonlyMap<R, number>,
+  song: (row: R) => SongListEntry | null,
 ) => ({
   data: rows,
   keyExtractor: discoverTrackId,
   song,
   context,
-  onPlay: (row: MostPlayedRow) => void playPlaylist(rows, places.get(row), context),
-  onMenu: (row: MostPlayedRow, options: Parameters<typeof openMixedSongActions>[1]) =>
+  onPlay: (row: R) => void playPlaylist(rows, places.get(row), context),
+  onMenu: (row: R, options: Parameters<typeof openMixedSongActions>[1]) =>
     openMixedSongActions(row, options),
-  onSongSwipe: (row: MostPlayedRow, shown: Parameters<typeof runMixedSongSwipe>[1]) =>
+  onSongSwipe: (row: R, shown: Parameters<typeof runMixedSongSwipe>[1]) =>
     runMixedSongSwipe(row, shown),
 });
 
 /**
- * Most played as song rows, like `SongRows`, each with its counted plays in
- * place of its length: Library songs and streamed ones (a plain streamed
- * row, dimmed with its tap doing nothing while it can't play). Tapping one
- * plays the list from it.
+ * Song rows of Library songs and streamed ones (a plain streamed row, dimmed
+ * with its tap doing nothing while it can't play), like a Library list's: Most
+ * played, each with its counted plays ([plays]) in place of its length, and
+ * Favorites, with its favorites without a file. Tapping one plays the list
+ * from it.
  */
+export function MixedSongRows<R extends HomeFavoriteRow>({
+  rows,
+  context,
+  plays,
+  selection,
+}: {
+  rows: readonly R[];
+  context: QueueContext;
+  plays?: (row: R) => number;
+  selection?: HomeSelection;
+}) {
+  const { strings } = useLocalisation();
+  const places = usePositions(rows);
+  useHomeTiles(selection?.enabled ? selection : undefined, rows.map(mixedRowItem));
+  const entry = useCallback(
+    (row: R) =>
+      mixedSongEntry(
+        row,
+        plays === undefined
+          ? SONG_CARD
+          : { ...SONG_CARD, trailingLabel: strings.stats.plays(plays(row)) },
+        true,
+      ),
+    [strings, plays],
+  );
+  const songProps = mixedRowProps(rows, context, places, entry);
+  return (
+    <SongPreview
+      {...songProps}
+      // The shared Home selection passes Select through this menu too.
+      selection={
+        selection === undefined || !selection.enabled
+          ? undefined
+          : songSelection<R, MixedItem>(selection, mixedRowItem)
+      }
+    />
+  );
+}
+
+const countedPlays = (row: MostPlayedRow): number => row.playCount;
+
+/** Most played as `MixedSongRows`, each with its counted plays in place of its length. */
 export function MostPlayedRows({
   rows,
   context,
@@ -196,30 +191,7 @@ export function MostPlayedRows({
   context: QueueContext;
   selection?: HomeSelection;
 }) {
-  const { strings } = useLocalisation();
-  const places = usePositions(rows);
-  useHomeTiles(selection?.enabled ? selection : undefined, rows.map(mostPlayedItem));
-  const entry = useCallback(
-    (row: MostPlayedRow) =>
-      mixedSongEntry(
-        row,
-        { ...SONG_CARD, trailingLabel: strings.stats.plays(row.playCount) },
-        true,
-      ),
-    [strings],
-  );
-  const songProps = mostPlayedSongProps(rows, context, places, entry);
-  return (
-    <SongPreview
-      {...songProps}
-      // The shared Home selection passes Select through this menu too.
-      selection={
-        selection === undefined || !selection.enabled
-          ? undefined
-          : songSelection<MostPlayedRow, MixedItem>(selection, mostPlayedItem)
-      }
-    />
-  );
+  return <MixedSongRows rows={rows} context={context} plays={countedPlays} selection={selection} />;
 }
 
 /**

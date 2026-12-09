@@ -16,6 +16,19 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const seed = (videoId: string) => ({ source: "stream", song: { videoId } });
 const kept = [seed("kept")];
+// Home's song lists hold Library songs and streamed ones (#1995).
+const librarySong = { id: 1, title: "Aerodynamic" };
+const streamedSong = { videoId: "crush", title: "Instant Crush" };
+const content = {
+  mostPlayed: [
+    { source: "library", track: librarySong, playCount: 4 },
+    { source: "stream", song: streamedSong, playCount: 2 },
+  ],
+  favorites: [
+    { source: "stream", song: streamedSong },
+    { source: "library", track: librarySong },
+  ],
+};
 const totals = {
   library: { songs: 1200, albums: 90, artists: 40 },
   listening: { minutesListened: 75, songsListened: 300, plays: 2500, lastPlayedAt: 5 },
@@ -92,7 +105,7 @@ for (const [build, snapshot] of Object.entries(builds)) {
   harness.stored = storedHomeSnapshot<HomeSnapshotSections>({
     savedAt: 5,
     page: null,
-    sections: { orbit: kept as never, stats: totals },
+    sections: { orbit: kept as never, stats: totals, content: content as never },
   });
 
   test(`${build}: a section drawing its snapshot keeps it while a finger is down`, () => {
@@ -144,6 +157,10 @@ for (const [build, snapshot] of Object.entries(builds)) {
       albums.close();
       act(() => harness.finger.ended());
     }
+  });
+
+  test(`${build}: Most played and Favorites come back with their streamed songs`, () => {
+    assert.deepEqual(snapshot.snapshotSection("content"), content);
   });
 
   test(`${build}: Stats are kept as totals, for the language of the next start`, () => {

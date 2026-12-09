@@ -4,18 +4,26 @@
 #                             pnpm per packageManager, Rust, JDK 21, the Android SDK, Playwright's
 #                             Chromium and the system packages the Linux CI jobs install
 #   scripts/gate.sh setup-windows  prepare Windows once: JDK 21 and Rust's MSVC toolchain
-#   scripts/gate.sh <branch>  merge origin/<branch> with the newest origin/main in that clone, run
+#   scripts/gate.sh <branch> [--again]
+#                             merge origin/<branch> with the newest origin/main in that clone, run
 #                             scripts/ci/check.sh all --full there, then in the branch's lane here
 #                             the jobs CI also runs on Windows and those WSL skipped; a job only a
 #                             release run can check, or one that shows windows, is skipped by design
 # Prints one line per job and, for each failure, its log and last lines. Exit codes: 0 every job
 # passed; 1 a job failed, or setup is missing or unfinished; 2 the branch conflicts with
-# origin/main; 64 usage, or no lane has the branch. One gate runs at a time (flock in WSL); a
-# second one waits. WAVE_GATE_DISTRO names the WSL distro (default Ubuntu). Run from Git Bash.
+# origin/main; 4 the branch moved on or was deleted while its gate waited, so nothing ran; 64
+# usage, or no lane has the branch. WAVE_GATE_DISTRO names the WSL distro (default Ubuntu). Run
+# from Git Bash.
+# One gate runs at a time in WSL, in the order they arrived; a waiting one says how many are ahead
+# (#2007). Each commit keeps its WSL logs and result: running the gate again for a commit whose
+# gate is queued or running waits for that one, and for one gated in the last two hours shows its
+# result, instead of running again. --again runs it anew.
 set -euo pipefail
 
 distro="${WAVE_GATE_DISTRO:-Ubuntu}"
 tail_lines=20
+# How long a commit's WSL result stands for a rerun, in minutes.
+reuse_minutes=120
 # The jobs desktop.yml's matrix also runs on Windows; check-script.test.ts keeps this in step.
 windows_legs="desktop-checks desktop-build desktop-app"
 # Of those, the ones that open windows and play sound on the owner's desktop, which a gate never
@@ -107,45 +115,113 @@ node_matches() {
   [ "$have" = "v$1" ] || [[ "$have" == "v$1."* ]]
 }
 
-# Waits for any other gate or setup to finish, then runs [$@] holding the lock until it returns.
-# Only this shell keeps the lock's descriptor: [$@] runs with it closed, so a process it leaves
-# running (a Gradle daemon, xvfb-run's Xvfb) can't hold the lock after the gate exits (#1988).
+# Takes a ticket in $state/queue and waits until it is the oldest whose owner still runs and the
+# lock on fd 9 is free: flock alone lets any waiter in next, so a gate could wait behind ones that
+# queued after it. Says how many gates are ahead and which one runs, each time that changes.
+wait_turn() {
+  local queue="$state/queue" t ahead said="" line running
+  mkdir -p "$queue"
+  ticket="$queue/$(date +%s%N).$BASHPID"
+  : >"$ticket"
+  trap 'rm -f "$ticket"' EXIT
+  while :; do
+    ahead=0
+    for t in "$queue"/*; do
+      if [ ! -e "$t" ] || [ "$t" = "$ticket" ]; then continue; fi
+      if ! kill -0 "${t##*.}" 2>/dev/null; then
+        rm -f "$t"
+      elif [[ "$t" < "$ticket" ]]; then
+        ahead=$((ahead + 1))
+      fi
+    done
+    if [ "$ahead" = 0 ] && flock -n 9; then
+      rm -f "$ticket"
+      return 0
+    fi
+    running="$(cat "$state/running" 2>/dev/null || true)"
+    line="gate.sh: waiting in WSL behind $((ahead > 0 ? ahead : 1)) gate(s)${running:+; running: $running}"
+    if [ "$line" != "$said" ]; then
+      echo "$line" >&2
+      said="$line"
+    fi
+    sleep 2
+  done
+}
+
+# Waits its turn after any other gate or setup, then runs [$@] holding the lock until it returns.
+# [$label] names it to the gates waiting behind. Only this shell keeps the lock's descriptors:
+# [$@] runs with them closed, so a process it leaves running (a Gradle daemon, xvfb-run's Xvfb)
+# can't hold a lock after the gate exits (#1988).
 locked() {
-  local status
+  local label="$1" status
+  shift
   exec 9>"$state/gate.lock"
-  if ! flock -n 9; then
-    echo "gate.sh: another gate is running in WSL; waiting for it" >&2
-    flock 9
-  fi
+  wait_turn
+  echo "$label since $(date +%H:%M)" >"$state/running"
   # Not under || : that would turn errexit off inside the subshell.
   set +e
   (
     set -e
-    exec 9>&-
+    exec 8>&- 9>&-
     "$@"
   )
   status=$?
   set -e
+  rm -f "$state/running"
   exec 9>&-
   return "$status"
 }
 
+# Gates [$sha], origin/[$branch]'s commit when the caller checked, unless [$again] is --again and
+# a gate of it is queued, running or finished in the last $reuse_minutes: then shows that one's
+# result. A run dir per commit keeps its logs, what it printed and its exit code.
 in_wsl_run() {
+  local branch="$1" sha="$2" again="${3:-}" runs run status
   wsl_env
   [ -d "$clone/.git" ] || die "no clone at $clone in WSL; run scripts/gate.sh setup first" 3
-  locked run_locked "$1"
+  runs="$state/runs"
+  mkdir -p "$runs"
+  find "$runs" -mindepth 1 -maxdepth 1 -mmin +1440 -exec rm -rf {} + 2>/dev/null || true
+  run="$runs/$sha"
+  exec 8>"$run.lock"
+  if ! flock -n 8; then
+    echo "gate.sh: a gate of $branch at ${sha:0:9} is already queued or running; waiting for its result" >&2
+    flock 8
+  fi
+  if [ "$again" != --again ] && [ -f "$run/status" ] &&
+    [ -n "$(find "$run/status" -mmin -"$reuse_minutes")" ]; then
+    echo "gate.sh: $branch at ${sha:0:9} was gated at $(date -r "$run/status" +%H:%M)," \
+      "merged with origin/main at $(cat "$run/main" 2>/dev/null || echo ?); its result:" >&2
+    cat "$run/out"
+    exit "$(cat "$run/status")"
+  fi
+  rm -rf "$run"
+  mkdir -p "$run"
+  set +e
+  locked "$branch" run_locked "$branch" "$sha" "$run" | tee "$run/out.part"
+  status="${PIPESTATUS[0]}"
+  set -e
+  # A pass or a failed job stands for the commit; a conflict or a moved branch depends on the
+  # moment, so a rerun checks again.
+  if [ "$status" = 0 ] || [ "$status" = 1 ]; then
+    mv "$run/out.part" "$run/out"
+    echo "$status" >"$run/status"
+  fi
+  exit "$status"
 }
 
 run_locked() {
-  local branch="$1" logs status
+  local branch="$1" sha="$2" run="$3" logs status now
   cd "$clone"
   git fetch -q --prune origin
-  git rev-parse -q --verify "origin/$branch^{commit}" >/dev/null ||
-    die "origin has no branch $branch; push it first" 3
+  now="$(git rev-parse -q --verify "origin/$branch^{commit}" || true)"
+  [ -n "$now" ] || die "origin no longer has $branch; nothing ran" 4
+  [ "$now" = "$sha" ] ||
+    die "$branch moved to ${now:0:9} while this gate of ${sha:0:9} waited; nothing ran" 4
   git merge --abort >/dev/null 2>&1 || true
   git reset -q --hard
   git clean -qffd
-  git checkout -q --detach "origin/$branch"
+  git checkout -q --detach "$sha"
   if ! git -c user.name="Wave gate" -c user.email=gate@wave.invalid \
     merge -q --no-edit origin/main >/dev/null 2>&1; then
     local files
@@ -159,9 +235,9 @@ run_locked() {
   [ "$(pnpm --version 2>/dev/null)" = "$(pnpm_pin)" ] ||
     die "pnpm in WSL isn't $(pnpm_pin); run scripts/gate.sh setup" 3
 
-  logs="$state/logs"
-  rm -rf "$logs"
+  logs="$run/logs"
   mkdir -p "$logs"
+  git rev-parse --short origin/main >"$run/main"
   echo "gate.sh: $branch merged with origin/main at $(git rev-parse --short HEAD) in WSL" >&2
   if ! pnpm install --frozen-lockfile >"$logs/install.log" 2>&1; then
     printf 'FAIL  %-7s  %s  log: %s\n' linux install "$(display_path "$logs/install.log")"
@@ -282,7 +358,7 @@ as_root() {
 
 in_wsl_setup() {
   wsl_env
-  locked setup_locked "$1"
+  locked setup setup_locked "$1"
 }
 
 setup_locked() {
@@ -362,7 +438,7 @@ windows_setup_tools() {
 }
 
 windows_gate() {
-  local branch="$1" lane linux=0 status=0 out logs skips job reason
+  local branch="$1" again="$2" lane linux=0 status=0 out logs skips job reason
   lane="$(git worktree list --porcelain | awk -v ref="branch refs/heads/$branch" \
     '/^worktree /{path=substr($0, 10)} $0==ref{print path}')"
   [ -n "$lane" ] ||
@@ -376,11 +452,12 @@ windows_gate() {
     die "$lane must be clean and pushed (HEAD = origin/$branch) so both sides check one commit" 64
 
   out="$(mktemp)"
-  in_wsl run "$branch" >"$out" || linux=$?
+  in_wsl run "$branch" "$(git -C "$lane" rev-parse HEAD)" "$again" >"$out" || linux=$?
   grep -v '^skip ' "$out" || true
   if [ "$linux" -ne 0 ] && [ "$linux" -ne 1 ]; then
     rm -f "$out"
     [ "$linux" -eq 2 ] && exit 2
+    [ "$linux" -eq 4 ] && exit 4
     [ "$linux" -eq 3 ] || echo "gate.sh: the WSL side stopped with exit $linux" >&2
     exit 1
   fi
@@ -461,15 +538,18 @@ main() {
   case "${1:-}" in
     --in-wsl)
       case "${2:-}" in
-        run) in_wsl_run "$3" ;;
+        run) in_wsl_run "$3" "$4" "${5:-}" ;;
         setup) in_wsl_setup "$3" ;;
         *) die "unknown WSL step ${2:-}" 64 ;;
       esac
       ;;
     setup) windows_setup ;;
     setup-windows) windows_setup_tools || exit 1 ;;
-    "" | -h | --help) sed -n '3,10p' "$self" >&2 && exit 64 ;;
-    *) windows_gate "$1" ;;
+    "" | -h | --help | -*) sed -n '3,11p' "$self" >&2 && exit 64 ;;
+    *)
+      case "${2:-}" in "" | --again) ;; *) die "unknown option $2" 64 ;; esac
+      windows_gate "$1" "${2:-}"
+      ;;
   esac
 }
 
