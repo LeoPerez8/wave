@@ -22,6 +22,7 @@ import {
   FAVORITES_ORIGIN,
   favoritesMenuDownloads,
   type FavoriteEntry,
+  type NowPlayingSlot,
 } from "@wave/core";
 import { toggleShuffle, cycleRepeat } from "./actions";
 import { useContext, useEffect, useState, type ReactNode } from "react";
@@ -118,7 +119,16 @@ export interface MenuOptions {
   readonly playing?: boolean | undefined;
   /** The captured playing song, for entries that run the matching Now Playing slot action. */
   readonly playingTarget?: PlayingSongTarget | null | undefined;
+  /** Which version of the playing song's card opens (`PlayingCard`); the full card by default. */
+  readonly playingCard?: PlayingCard | undefined;
 }
+
+/**
+ * The playing song's card comes in two versions (stories 37a, 38d): the full card lists every
+ * applicable action, and the one a hold on Now Playing's Play/Pause opens leaves out the actions
+ * the seven Now Playing slots hold.
+ */
+export type PlayingCard = "full" | "withoutSlots";
 
 /**
  * Floats [target]'s card, drawn by [render], next to the row (or button) whose
@@ -202,6 +212,7 @@ const openSongActions = (
             extraEntries={options.extraEntries}
             playing={options.playing === true}
             playingTarget={options.playingTarget ?? null}
+            playingCard={options.playingCard ?? "full"}
             close={closeCard}
           />
         );
@@ -320,12 +331,15 @@ export const openQueuedSongActions = (trackId: string, options: SongMenuOptions 
 };
 
 /**
- * Opens the playing song's card (the mini player's long press or Now Playing's ⋯):
- * Core's `itemActions` and `ytSongActions` plan actions, and `playingSongCard` applies
- * the shared order, slot filtering and never-entry rules. Nothing opens with no song on,
- * nor for an unsearched song while its search runs.
+ * Opens the playing song's [card]: the full one from Now Playing's ⋮ and the mini player's holds,
+ * the one without the slots' actions from a hold on Now Playing's Play/Pause. Core's
+ * `itemActions` and `ytSongActions` plan actions, and `playingSongCard` applies the shared order
+ * and never-entry rules, and drops the slots' actions only for `withoutSlots`. Nothing opens with
+ * no song on, nor for an unsearched song while its search runs.
  */
-export const openPlayingActions = (): void => {
+const NO_SLOTS: readonly NowPlayingSlot[] = [];
+
+export const openPlayingActions = (card: PlayingCard): void => {
   const queue = queueState.get();
   const current = currentEntry(queue);
   if (current === null || isUnsearchedTrackId(current.trackId)) return;
@@ -336,6 +350,7 @@ export const openPlayingActions = (): void => {
       queueTracks.get().get(current.trackId)?.ytSong ?? null,
     ),
     playlistItem: queuePlaylistPlace(queue, current.key) ?? undefined,
+    playingCard: card,
   });
 };
 
@@ -635,6 +650,7 @@ function SongActionsMenu({
   extraEntries = NO_DOWNLOADS,
   playing = false,
   playingTarget,
+  playingCard,
   close,
 }: {
   target: ActionItems;
@@ -642,6 +658,7 @@ function SongActionsMenu({
   extraEntries?: readonly MenuChoice[] | undefined;
   playing?: boolean | undefined;
   playingTarget: PlayingSongTarget | null;
+  playingCard: PlayingCard;
   close: () => void;
 }) {
   const { strings } = useLocalisation();
@@ -657,7 +674,8 @@ function SongActionsMenu({
     const state = queueState.get();
     const entries = playingSongCardRows({
       actions,
-      slots: savedNowPlayingButtons(),
+      // The full card passes no slots, so no action leaves it for being in one.
+      slots: playingCard === "withoutSlots" ? savedNowPlayingButtons() : NO_SLOTS,
       downloadKind: download.kind,
       shuffle: state.shuffle,
       repeat: state.repeat,

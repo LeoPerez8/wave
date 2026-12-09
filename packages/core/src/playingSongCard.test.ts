@@ -41,6 +41,42 @@ describe("the playing song's card entries", () => {
     );
   });
 
+  test("with no slots (the full card) lists every applicable entry in order, Dislike and Delete included", () => {
+    assert.deepEqual(
+      playingSongCard({ actions: ALL, slots: [], downloadKind: "download" }).map(
+        ({ action }) => action,
+      ),
+      [...ALL],
+    );
+  });
+
+  test("never lists Favorite, Play Next, Add to Queue, Related, Sleep Timer or Queue, with or without slots", () => {
+    const never = [
+      "favorite",
+      "unfavorite",
+      "playNext",
+      "addToQueue",
+      "related",
+      "sleepTimer",
+      "queue",
+    ];
+    for (const slots of [
+      [],
+      ["lyrics", "addToPlaylist", "download", "shuffle", "repeat", null, null],
+    ] as const) {
+      const listed = playingSongCard({
+        actions: [...never, ...ALL],
+        slots,
+        downloadKind: "download",
+      }).map(({ action }) => action as string);
+      assert.deepEqual(
+        listed.filter((action) => never.includes(action)),
+        [],
+      );
+      assert.equal(listed.includes("dislike") && listed.includes("delete"), true);
+    }
+  });
+
   test("keeps every other playing-song action after Edit Song in its source order", () => {
     assert.deepEqual(
       playingSongCard({
