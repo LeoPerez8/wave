@@ -51,7 +51,10 @@ with the `implement-spec` skill (`.claude/skills/implement-spec/SKILL.md`).
 - `scripts/merge-ticket.sh` merges a ticket into the integration branch in that branch's lane; an
   agent only resolves its conflicts. `scripts/gate.sh <branch>` runs CI's jobs on the branch
   merged with the newest `origin/main` before it lands; the pre-commit hook (`.githooks`) checks
-  only the staged files' formatting.
+  only the staged files' formatting. Gates queue one at a time in WSL, so run it in the
+  background with the 2-hour limit (`timeout: 7200000`). If it is stopped, run it again: for the
+  same commit it waits for the gate already queued, or shows that gate's result, and doesn't
+  queue another (`--again` to rerun). Don't copy its logs or poll WSL.
 - Every process an agent starts is hidden and silent.
 - Plan and engineer with Matt Pocock's skills (grill, spec, tickets, TDD), vendored in
   `.claude/skills` (`pnpm mattpocock:update` refreshes them); critique UI
