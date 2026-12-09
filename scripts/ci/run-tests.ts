@@ -12,7 +12,7 @@
 // through other files and @wave/* packages; a test that reads files or runs programs (a scanner)
 // runs whenever its package, or a workspace package it depends on, changed. A change to a
 // package.json, the lockfile, a tsconfig, a patch or this script runs everything.
-//   --time-margin 1.5         multiply every time ceiling (default 2)
+//   --time-margin 1.5         multiply every time ceiling (default 4)
 //   --times                   print every test file's time
 // Every run times each test file against its ceiling: 5 s, or the time test-ceilings.json gives
 // it (docs/test-ceilings.md). On CI (CI set) or with --shard a file over its ceiling fails the
@@ -483,8 +483,8 @@ const main = async () => {
 
   const ceilings = loadCeilings();
   const marginArg = value("--time-margin");
-  // A file's time on CI's runners swings up to twice its usual one with what shares the shard.
-  const margin = marginArg !== undefined ? Number(marginArg) : 2;
+  // A file's time on CI's runners swings past twice its usual one with what shares the shard.
+  const margin = marginArg !== undefined ? Number(marginArg) : 4;
   if (!(margin >= 1)) throw new Error(`Invalid --time-margin ${marginArg}`);
   let suites = loadSuites();
   const only = value("--packages");

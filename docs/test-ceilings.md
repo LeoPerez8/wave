@@ -6,8 +6,8 @@ ceiling, with its time and its ceiling. On CI (the `CI` variable set) and in a `
 file fails the run:
 
 ```
-Over their time ceiling (margin ×2), see docs/test-ceilings.md:
-  scripts/ci/changes.test.ts: took 12.1 s, ceiling 10.0 s
+Over their time ceiling (margin ×4), see docs/test-ceilings.md:
+  scripts/ci/changes.test.ts: took 22.1 s, ceiling 20.0 s
 ```
 
 A local run (`pnpm test`, `pnpm test:affected`) prints the same list as a warning and keeps its
@@ -18,8 +18,8 @@ long. Fix a file the warning names before its PR, since CI will fail it.
 
 - A file not on the list has a 5 s ceiling.
 - A file on `scripts/ci/test-ceilings.json` has the time the list gives it, in seconds.
-- A run multiplies every ceiling by a margin, 2 unless `--time-margin` says otherwise. So by
-  default a file off the list fails at 10 s, and a listed file at twice its listed time.
+- A run multiplies every ceiling by a margin, 4 unless `--time-margin` says otherwise. So by
+  default a file off the list fails at 20 s, and a listed file at four times its listed time.
 
 The list holds every file that took over 5 s on CI's Linux runners when it was made, with the
 longest time it took over four full runs, rounded up to the second. The times are CI's, not a
@@ -29,10 +29,11 @@ laptop's.
 
 Each CI shard runs every package's tests at once on 4 CPUs, so a file's time depends on what
 shares the shard with it. Across four full runs of the same code, a file often took 1.5× and
-sometimes over 2× the longest time the other three runs gave it. Without a margin, almost every
+sometimes over 2× the longest time the other three runs gave it, and a margin of 2 still failed
+runs on noise, so it is 4. Without a margin, almost every
 full run would fail on noise. The margin absorbs that, and it is the only thing that does: the
 list holds measured times and never goes up to absorb noise or a slower machine. A slower machine
-passes a larger margin, `--time-margin 3`; a quiet one can check against the list itself with
+passes a larger margin, `--time-margin 6`; a quiet one can check against the list itself with
 `--time-margin 1`.
 
 ## The list only goes down

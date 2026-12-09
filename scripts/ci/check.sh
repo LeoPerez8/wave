@@ -204,14 +204,14 @@ job_tests() {
     # A full local run (the gate's) runs the shards of ci.yml's tests matrix one after another,
     # so each file shares its CPUs, and meets its time ceiling, as in CI. Every shard runs. This
     # machine is shared with other work, so its times wobble around a runner's: the ceilings get a
-    # wider margin here (×3, not ×2), and a shard that fails runs once more. A real failure fails
+    # wider margin here (×6, not ×4), and a shard that fails runs once more. A real failure fails
     # both times; one that passes the second time is named as load-sensitive in the log.
     local n count=5 failed=0
     for ((n = 1; n <= count; n++)); do
       (step "Test $n/$count" node scripts/ci/run-tests.ts "${args[@]}" --shard "$n/$count" \
-        --time-margin 3) ||
+        --time-margin 6) ||
         (step "Test $n/$count, again" node scripts/ci/run-tests.ts "${args[@]}" \
-          --shard "$n/$count" --time-margin 3) || failed=1
+          --shard "$n/$count" --time-margin 6) || failed=1
     done
     [ "$failed" = 0 ] || exit 1
   else
