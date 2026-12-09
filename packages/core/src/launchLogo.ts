@@ -32,6 +32,20 @@ export const LAUNCH_LOGO = {
   android12MotionMs: 10_000,
 } as const;
 
+/**
+ * Home's title hint (#1998): the waves before Home's title flow once, as one
+ * sweep of the splash's, a little after Home shows. The app runs it on the UI
+ * thread, drawing each frame with `logoIconPaths`' `phase`.
+ */
+export const HOME_TITLE_FLOW = {
+  /** One sweep, as the splash's: each wave flows one wavelength left and back to the still logo. */
+  durationMs: LAUNCH_LOGO.cycleMs,
+  /** How long after Home shows it starts. */
+  delayMs: 600,
+  /** The pace: a cubic Bézier (x1, y1, x2, y2), eased in and out alike (ease-in-out cubic). */
+  pace: [0.65, 0, 0.35, 1],
+} as const;
+
 export interface LaunchLogoExit {
   /** How long the splash stays after Wave is ready, before it starts fading. */
   readonly delayMs: number;

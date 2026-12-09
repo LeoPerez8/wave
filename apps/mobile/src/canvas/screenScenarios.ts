@@ -273,6 +273,17 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
 
   screen("home", "/", "Home with the snapshot's listening history and recommendations."),
   {
+    ...screen(
+      "home-title-hint",
+      "/",
+      "Home with its title's waves held a quarter of the way through the hint's flow (#1998).",
+    ),
+    open: async () => {
+      const { holdHomeTitleFlow } = await import("@/home/homeTitleHint");
+      holdHomeTitleFlow(0.25);
+    },
+  },
+  {
     ...screen("now-playing", "/", "Now Playing on the saved queue's current song."),
     target: "playing-song",
     open: nowPlaying,
