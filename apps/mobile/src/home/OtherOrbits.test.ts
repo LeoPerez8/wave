@@ -43,13 +43,15 @@ Object.assign(globalThis, {
   [HARNESS]: {
     shown: { carousels: [eva], edit: [], invitation: false },
     covers: new Map(),
-    menus: [] as [string, number, unknown][],
+    menus: [] as [string, number, unknown, unknown][],
+    queues: [] as [string, number | "all"][],
     shownTiles: [] as unknown[],
   },
 });
 
 interface Harness {
-  menus: [string, number, unknown][];
+  menus: [string, number, unknown, unknown][];
+  queues: [string, number | "all"][];
   shownTiles: unknown[];
 }
 const harness = (globalThis as unknown as Record<string, Harness>)[HARNESS]!;
@@ -94,9 +96,11 @@ const [{ OtherOrbitsSection }] = await loadWithStubs<[typeof import("./OtherOrbi
     "@/motion/pressedRect": stubModule(`export const pressedRect = () => null;`),
     "@/overlay/overlay": stubModule(`export const openOverlay = () => {};`),
     "@/playback/magicQueueStart": stubModule(`export const runMagicQueueStart = () => {};`),
-    "@/playback/orbitMagicQueue": stubModule(`export const startOrbitMagicQueue = () => null;`),
+    "@/playback/orbitMagicQueue": stubModule(
+      `export const startOrbitMagicQueue = (owner, which) => { ${shared}.queues.push([owner.accountId, which]); return null; };`,
+    ),
     "@/playback/orbitSongActions": stubModule(
-      `export const openOrbitSongActions = (owner, index, select) => ${shared}.menus.push([owner.accountId, index, select]);
+      `export const openOrbitSongActions = (owner, index, magicQueue, select) => ${shared}.menus.push([owner.accountId, index, magicQueue, select]);
        export const readOrbitTiles = async () => ${shared}.tiles;`,
     ),
     "@/selection/useHomeSelection": stubModule(
@@ -173,15 +177,18 @@ const renderSection = async (selection: unknown) => {
 const songCards = (renderer: ReturnType<typeof create>) =>
   renderer.root.findAllByType("SongCard" as never);
 
-test("a long press on an orbit's song opens that song's menu, whose Select starts Home's selection with it", async () => {
-  Object.assign(harness, { menus: [], shownTiles: [] });
+test("a long press on an orbit's song opens that song's menu, whose Magic Queue is the orbit's and whose Select starts Home's selection with it", async () => {
+  Object.assign(harness, { menus: [], queues: [], shownTiles: [] });
   const home = homeSelection(false);
   const renderer = await renderSection(home.selection);
   act(() => songCards(renderer)[2]!.props.onLongPress());
-  const [[account, index, select]] = harness.menus as [
-    [string, number, (found: unknown, tile: unknown) => void],
+  const [[account, index, magicQueue, select]] = harness.menus as [
+    [string, number, () => void, (found: unknown, tile: unknown) => void],
   ];
   assert.deepEqual([account, index], ["eva", 2]);
+
+  magicQueue();
+  assert.deepEqual(harness.queues, [["eva", 2]], "as a tap on the song starts it");
 
   await act(async () => select(tiles, tiles[2]));
   assert.deepEqual(home.started, [tiles[2]]);

@@ -104,7 +104,7 @@ function useOrbitTiles(orbit: ServedOrbit, selection: HomeSelection) {
 /**
  * One person's carousel: their photo, name and ▷ over the 9 songs of their
  * orbit. A tap on a song starts a Magic Queue from it; a long press opens its
- * menu, which offers Select. While Home selects, a tap checks the song.
+ * menu, whose Magic Queue starts the same one, and which offers Select. While Home selects, a tap checks the song.
  */
 function OrbitCarousel({
   orbit,
@@ -168,6 +168,7 @@ function OrbitCarousel({
                       openOrbitSongActions(
                         orbitOwner(orbit),
                         index,
+                        () => startOrbitQueue(orbit, index),
                         selection.enabled ? select : undefined,
                       )
               }

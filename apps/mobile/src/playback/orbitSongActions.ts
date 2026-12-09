@@ -50,22 +50,31 @@ const orbitTiles = (owner: MagicTasteOwner) =>
 export const readOrbitTiles = (owner: MagicTasteOwner): Promise<OrbitTiles | null> =>
   appRuntime.runPromise(orbitTiles(owner)).catch(() => null);
 
-/** Opens [tile]'s song menu, offering Select when [onSelect] is given. */
-const openTileActions = (tile: OrbitTile, onSelect: (() => void) | undefined): void => {
+/**
+ * Opens [tile]'s song menu, whose Magic Queue runs [magicQueue] (the orbit's, as a tap starts
+ * it), offering Select when [onSelect] is given.
+ */
+const openTileActions = (
+  tile: OrbitTile,
+  options: { readonly magicQueue: () => void; readonly onSelect: (() => void) | undefined },
+): void => {
   const { item } = tile;
-  if ("song" in item) openTrackActions(item.song, { onSelect });
-  else if ("ytSong" in item) openYtSongActions(item.ytSong, { onSelect });
-  else openUnsearchedActions(item.unsearched, { onSelect });
+  if ("song" in item) openTrackActions(item.song, options);
+  else if ("ytSong" in item) openYtSongActions(item.ytSong, options);
+  else openUnsearchedActions(item.unsearched, options);
 };
 
 /**
  * Opens the long-press menu of [owner]'s orbit song at [index], once its
- * songs are read, next to the pressed song. With [select], the menu offers
- * Select, which hands it the songs read and the one pressed.
+ * songs are read, next to the pressed song. Its Magic Queue runs
+ * [magicQueue], the queue that follows [owner]'s taste, as a tap does. With
+ * [select], the menu offers Select, which hands it the songs read and the
+ * one pressed.
  */
 export const openOrbitSongActions = (
   owner: MagicTasteOwner,
   index: number,
+  magicQueue: () => void,
   select?: (tiles: OrbitTiles, tile: OrbitTile) => void,
 ): void => {
   const pressed = pressedElement();
@@ -76,7 +85,11 @@ export const openOrbitSongActions = (
       if (pressed?.menuAllowed?.() === false) return;
       runPressedAt(
         pressed?.rect,
-        () => openTileActions(tile, select === undefined ? undefined : () => select(tiles, tile)),
+        () =>
+          openTileActions(tile, {
+            magicQueue,
+            onSelect: select === undefined ? undefined : () => select(tiles, tile),
+          }),
         {
           key: pressed?.key ?? 0,
           onChrome: pressed?.onChrome ?? false,

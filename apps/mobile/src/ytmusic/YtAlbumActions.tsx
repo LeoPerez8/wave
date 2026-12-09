@@ -39,13 +39,32 @@ export interface YtAlbumTarget extends YtListHead {
 export interface ReleaseMenuOptions extends MenuOptions {
   readonly releaseEntries?: readonly MenuChoice[];
 }
-export const openYtAlbumActions = (
-  album: YtAlbumTarget,
+export const openYtAlbumActions = (album: YtAlbumTarget, options: ReleaseMenuOptions = {}): void =>
+  openFoundYtAlbumActions(album, () => Promise.resolve(album.browseId), options);
+
+/** Why an album's page wasn't found: what the message says, or nothing to say. */
+export type YtAlbumNotFound = { readonly title: string; readonly message: string } | null;
+
+/**
+ * Opens the menu of the YT Music album [head] once [find] gives its page's browse id, as
+ * `openYtAlbumActions` does, next to what was pressed: a played album knows only its title and
+ * artists until a search finds its page. When [find] finds nothing it shows its message, if any.
+ */
+export const openFoundYtAlbumActions = (
+  head: YtListHead,
+  find: () => Promise<string | YtAlbumNotFound>,
   { onSelect, releaseEntries }: ReleaseMenuOptions = {},
 ): void => {
   const anchor = pressedRect();
   const allowed = pressedMenuAllowed();
   void followUp(async () => {
+    const found = await find();
+    if (!allowed()) return;
+    if (typeof found !== "string") {
+      if (found !== null) await showMessage(found.title, found.message);
+      return;
+    }
+    const album: YtAlbumTarget = { ...head, browseId: found };
     const result = await askYtMusic((ytMusic) => ytMusic.album(album.browseId));
     if (!allowed()) return;
     if (Result.isFailure(result)) {

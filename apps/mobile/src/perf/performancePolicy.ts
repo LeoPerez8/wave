@@ -877,9 +877,14 @@ export const OPENING_REQUESTS: Record<string, Exception> = {
     reason:
       "Completed swipe or chosen menu action; sharing/downloading is never called by row mount.",
   },
-  "ytmusic/YtAlbumActions.tsx#openYtAlbumActions": {
+  "ytmusic/YtAlbumActions.tsx#openFoundYtAlbumActions": {
     kind: "gesture",
     reason: "Album long-press/menu gesture reads the album to populate its action card.",
+  },
+  "stats/onlineAlbumActions.ts#findOnlineAlbum": {
+    kind: "gesture",
+    reason:
+      "A streamed album's long press searches for its page, as its tap does, to open its menu.",
   },
   "library/ytLibraryImport.ts#readYtLibraryPlaylistAgain": {
     kind: "gesture",

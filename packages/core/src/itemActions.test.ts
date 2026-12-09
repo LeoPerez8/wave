@@ -122,6 +122,20 @@ describe("itemActions", () => {
     assert.ok(!offers(tracks([{ streamed: true, artistNames: ["A"] }])));
   });
 
+  test("a song whose menu starts its own Magic Queue (an Other orbits song) offers it, unsearched too", () => {
+    const offers = (subject: ActionSubject) => names(itemActions(subject)).includes("magicQueue");
+    const unsearched = { streamed: true, unsearched: true, artistNames: ["A"] };
+    assert.ok(!offers(tracks([unsearched])));
+    assert.deepEqual(
+      names(itemActions({ ...tracks([unsearched]), ownMagicQueue: true })).slice(0, 3),
+      ["playNext", "addToQueue", "magicQueue"],
+    );
+    assert.ok(offers({ ...tracks([{ streamed: true, artistNames: ["A"] }]), ownMagicQueue: true }));
+    // Still one song's menu, with YT Music on.
+    assert.ok(!offers({ ...tracks([unsearched, unsearched]), ownMagicQueue: true }));
+    assert.ok(!offers({ ...tracks([unsearched]), ownMagicQueue: true, ytMusic: false }));
+  });
+
   test("Delete Playlist, Delete Playlists and Leave Playlist are red like Delete and Remove from Library, and no other entry is", () => {
     assert.deepEqual(
       Object.keys(ITEM_ACTION_LABELS).filter((action) => isDestructiveAction(action as ItemAction)),
