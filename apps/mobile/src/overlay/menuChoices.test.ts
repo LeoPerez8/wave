@@ -149,7 +149,9 @@ test("More is the list's last row, and swaps itself for the rare entries in plac
   const labels = () => rows().map((row) => row.props.label as string);
   assert.deepEqual(labels(), ["magicQueue", "goToAlbum", "More"]);
   assert.equal(rows().at(-1)?.props.hint, "Shows more actions");
-  await act(() => (rows().at(-1)?.props.onPress as () => void)());
+  const more = rows().at(-1);
+  assert.ok(more);
+  await act(() => (more.props.onPress as () => void)());
   assert.deepEqual(labels(), ["magicQueue", "goToAlbum", "dislike", "delete"]);
   await act(() => host!.unmount());
 });
