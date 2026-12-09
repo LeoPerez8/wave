@@ -60,7 +60,6 @@ export const itemActionsPtBr: typeof itemActionsEn = {
     addToPlaylist: "Playlist",
     favorite: "Favoritar",
     unfavorite: "Desfavoritar",
-    share: "Compartilhar",
   },
   moreHint: "Mostra mais ações",
   remove: "Remover",

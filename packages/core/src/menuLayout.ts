@@ -17,7 +17,7 @@ export const isPlayCard = (card: MenuCard): card is PlayCard =>
   card === "play" || card === "playNext" || card === "addToQueue";
 
 /** An entry a menu draws as a card after its play cards, when there's room: in this order. */
-export type QuickCard = "addToPlaylist" | "favorite" | "unfavorite" | "share";
+export type QuickCard = "addToPlaylist" | "favorite" | "unfavorite";
 
 /** One of a menu's cards: a play card, or a quick one. */
 export type MenuCard = PlayCard | QuickCard;
@@ -67,13 +67,14 @@ const COLLECTIONS: ReadonlySet<MenuSubject> = new Set<CollectionSubject>([
 const QUEUE_CARDS = ["playNext", "addToQueue"] as const;
 
 /** The quick cards, in the order they join the play cards. */
-const QUICK_CARDS: readonly QuickCard[] = ["addToPlaylist", "favorite", "unfavorite", "share"];
+const QUICK_CARDS: readonly QuickCard[] = ["addToPlaylist", "favorite", "unfavorite"];
 
 /** The most cards a menu's row holds. */
 const MAX_CARDS = 5;
 
-/** Editing, maintenance and destructive entries: they wait behind More. */
+/** Share, and editing, maintenance and destructive entries: they wait behind More. */
 const RARE: ReadonlySet<string> = new Set([
+  "share",
   "dislike",
   "removeDislike",
   "fixSong",
@@ -103,10 +104,10 @@ const isQuickEntry = (entry: { readonly action: string }): boolean =>
  * artist's page can be): then neither. A song (a tap already plays it) has
  * no Play card, and only the queue cards its entries offer (none for a
  * missing song, or an unavailable entry). The quick entries (Add to
- * Playlist, Favorite or Unfavorite, Share) follow as cards, up to five cards
- * in all; one that doesn't fit leads the list, after Shuffle.
+ * Playlist, Favorite or Unfavorite) follow as cards, up to five cards in
+ * all; one that doesn't fit leads the list, after Shuffle.
  *
- * The rare entries (`RARE`) go behind More when there are two or more; a
+ * Share and the rare entries (`RARE`) go behind More when there are two or more; a
  * single one stays in the list. The list and More keep the planner's order.
  */
 export const menuLayout = <E extends { readonly action: string }>(
