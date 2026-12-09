@@ -6,7 +6,6 @@ import {
   ARTIST_PAGE_SONGS,
   artistPageItems,
   artistSongOrder,
-  inLibraryFilter,
   sortSongs,
   ytTrackId,
   type ArtistPageItem,
@@ -55,8 +54,7 @@ import { artistSlotSize } from "@/library/artistSlotSize";
 import { ArtistAbout } from "@/library/ArtistAbout";
 import { DetailFrame } from "@/library/DetailFrame";
 import { entryText, FindFrame, FindHead, useFindInLegendList } from "@/library/FindInPlaylist";
-import { useFavoriteWithoutFileVideos } from "@/library/favorites";
-import { InLibraryPill, useInLibraryVisit } from "@/library/InLibraryPill";
+import { useInLibrary } from "@/library/InLibraryPill";
 
 import { useArtist } from "@/library/hooks";
 import { LibraryAlbumCard } from "@/library/LibraryAlbumCard";
@@ -441,24 +439,18 @@ function ArtistContent({
       ),
     [librarySongs, placed.songs, yt.popular, sort.key, onlineSongsShown],
   );
+  // While YouTube Music is asked, skeletons stand where its releases and songs will go, and the
+  // list In Library looks at isn't settled.
+  const ytLoading = ytView?.note === "loading";
   // In Library, for this visit of the page and its Songs screen: offered while the list mixes
   // the Library's songs with streams, it narrows every row, count and play below.
-  const favoriteVideos = useFavoriteWithoutFileVideos();
-  const [libraryOnly, toggleLibraryOnly] = useInLibraryVisit(String(detail.artist.id));
-  const inLibrary = useMemo(
-    () => inLibraryFilter(orderedSongs, favoriteVideos, libraryOnly),
-    [orderedSongs, favoriteVideos, libraryOnly],
-  );
+  const inLibrary = useInLibrary(String(detail.artist.id), orderedSongs, loaded && !ytLoading);
   const pageSongs = inLibrary.rows;
-  const narrowed = inLibrary.offered && libraryOnly;
-  const filter = inLibrary.offered ? (
-    <InLibraryPill on={narrowed} onToggle={toggleLibraryOnly} />
-  ) : null;
+  const { narrowed } = inLibrary;
+  const filter = inLibrary.pill;
   // Play, Shuffle and rows play this list by one rule (`playPage`): with YouTube Music's songs
   // on the page (an integrated view) the mixed list, the Library's files and the artist's songs
   // streamed; otherwise the Library's songs alone.
-  // While YouTube Music is asked, skeletons stand where its releases and songs will go.
-  const ytLoading = ytView?.note === "loading";
   // Fans might also like and About, from the artist's YouTube Music page: looked up once the
   // page is read and the screen has settled, never before the songs and albums. While
   // YouTube Music's songs are on their way, their skeletons follow the songs instead.

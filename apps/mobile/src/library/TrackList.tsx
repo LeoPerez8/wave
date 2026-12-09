@@ -11,6 +11,7 @@ import {
   PlayShuffle,
   type HeadAction,
 } from "@/catalog/PlayShuffle";
+import { WithInLibraryPill } from "@/library/InLibraryPill";
 import { usePlayPage } from "@/playback/hooks";
 
 /** A list's song count on its opening line ("12 songs"), in [strings]' language. */
@@ -103,8 +104,9 @@ export function ListIntroLayout({
         <CatalogLine>{line}</CatalogLine>
       </LineWithActions>
       {status}
-      <PlayShuffle onPlay={onPlay} onShuffle={onShuffle} />
-      {filter != null && <View style={{ paddingBottom: CELL }}>{filter}</View>}
+      <WithInLibraryPill pill={filter}>
+        <PlayShuffle onPlay={onPlay} onShuffle={onShuffle} />
+      </WithInLibraryPill>
     </View>
   );
 }
