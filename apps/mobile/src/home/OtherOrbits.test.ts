@@ -178,7 +178,9 @@ test("a long press on an orbit's song opens that song's menu, whose Select start
   const home = homeSelection(false);
   const renderer = await renderSection(home.selection);
   act(() => songCards(renderer)[2]!.props.onLongPress());
-  const [[account, index, select]] = harness.menus as [[string, number, Function]];
+  const [[account, index, select]] = harness.menus as [
+    [string, number, (found: unknown, tile: unknown) => void],
+  ];
   assert.deepEqual([account, index], ["eva", 2]);
 
   await act(async () => select(tiles, tiles[2]));
