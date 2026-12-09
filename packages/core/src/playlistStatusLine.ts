@@ -22,3 +22,21 @@ export const playlistStatusLine = (
   if (candidates.privateCopyNotice) return "privateCopyNotice";
   return null;
 };
+
+/**
+ * What a playlist's status details card lists: every status that can take the line under its
+ * name, plus a finished import's result and a Try Again search still running, which show only in
+ * the card.
+ */
+export interface PlaylistStatusDetailsCandidates extends PlaylistStatusLineCandidates {
+  readonly importResult?: boolean;
+  readonly tryingAgain?: boolean;
+}
+
+/** Whether the playlist's menu offers its status details: only while the card has a line to show. */
+export const playlistStatusDetailsOffered = (
+  candidates: PlaylistStatusDetailsCandidates,
+): boolean =>
+  playlistStatusLine(candidates) !== null ||
+  candidates.importResult === true ||
+  candidates.tryingAgain === true;
