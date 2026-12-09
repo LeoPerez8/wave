@@ -1375,6 +1375,10 @@ export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
   "library/collaborativePlaylists.tsx#shownMembers": {
     bound: "one per collaborative playlist here; pruned on each read",
   },
+  "library/InLibraryPill.tsx#openVisits": {
+    bound:
+      "one entry per artist visit still open (a page or its Songs screen mounted), deleted as its last screen leaves",
+  },
   "library/favorites.ts#writing": { bound: "stars with writes in flight, removed when written" },
   "library/favorites.ts#knownStars": {
     bound: "a boolean per song starred or unstarred this run, at most the Library's songs",

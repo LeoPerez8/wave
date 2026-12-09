@@ -7,8 +7,14 @@
 /** A screen holding the visit; releasing it is calling it. */
 export type InLibraryHold = () => void;
 
-export const createInLibraryVisits = () => {
-  const visits = new Map<string, { on: boolean; holds: number }>();
+/** One artist visit's filter, and how many of its screens hold it. */
+export type InLibraryVisit = { on: boolean; holds: number };
+
+/**
+ * The visits kept in [visits], which the caller owns so the module holding it
+ * states its bound (Performance rules, 12): one entry per visit under way.
+ */
+export const createInLibraryVisits = (visits: Map<string, InLibraryVisit>) => {
   const listeners = new Set<() => void>();
   const notify = () => {
     for (const listener of listeners) listener();
@@ -21,6 +27,16 @@ export const createInLibraryVisits = () => {
       const visit = visits.get(key);
       if (visit === undefined) return;
       visit.on = !visit.on;
+      notify();
+    },
+    /**
+     * Tells [key]'s visit whether its pill is [offered]: a filter not offered
+     * turns off, so a pill that comes back later shows off.
+     */
+    offer: (key: string, offered: boolean): void => {
+      const visit = visits.get(key);
+      if (offered || visit === undefined || !visit.on) return;
+      visit.on = false;
       notify();
     },
     /** Holds [key]'s visit while a screen of it is mounted; the last one leaving ends it. */

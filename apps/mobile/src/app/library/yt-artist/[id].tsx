@@ -1,14 +1,12 @@
 import { ArtistShows } from "@/library/ArtistShows";
-import { useFavoriteWithoutFileVideos } from "@/library/favorites";
 import { useFollowAction } from "@/library/FollowButton";
-import { InLibraryPill, useInLibraryVisit } from "@/library/InLibraryPill";
+import { useInLibrary, WithInLibraryPill } from "@/library/InLibraryPill";
 import { useScreenContent } from "@/lib/screenTiming";
 import {
   ARTIST_PAGE_SONGS,
   fullRadius,
   artistPageItems,
   discoverTrackId,
-  inLibraryFilter,
   type ArtistPageItem,
   type Catalogue,
   type DiscoverSong,
@@ -278,12 +276,13 @@ function Head({
           <ListAction {...follow} />
         </View>
       )}
-      {loading ? (
-        <PlayShuffleSkeleton />
-      ) : onPlay !== null ? (
-        <PlayShuffle onPlay={() => onPlay(false)} onShuffle={() => onPlay(true)} />
-      ) : null}
-      {filter}
+      <WithInLibraryPill pill={filter}>
+        {loading ? (
+          <PlayShuffleSkeleton />
+        ) : onPlay !== null ? (
+          <PlayShuffle onPlay={() => onPlay(false)} onShuffle={() => onPlay(true)} />
+        ) : null}
+      </WithInLibraryPill>
     </View>
   );
 }
@@ -320,12 +319,13 @@ function SongsHead({
       {!loading && (
         <CatalogLine>{strings.library.countedHeading(strings.library.songs, count)}</CatalogLine>
       )}
-      {loading ? (
-        <PlayShuffleSkeleton />
-      ) : onPlay !== null ? (
-        <PlayShuffle onPlay={() => onPlay(false)} onShuffle={() => onPlay(true)} />
-      ) : null}
-      {filter}
+      <WithInLibraryPill pill={filter}>
+        {loading ? (
+          <PlayShuffleSkeleton />
+        ) : onPlay !== null ? (
+          <PlayShuffle onPlay={() => onPlay(false)} onShuffle={() => onPlay(true)} />
+        ) : null}
+      </WithInLibraryPill>
     </View>
   );
 }
@@ -579,36 +579,37 @@ function YtArtistScreenOf({ shows }: { shows: ArtistView }) {
   const browseId = params.id === YT_ARTIST_BY_NAME ? null : (params.id ?? "");
   const knownName = params.name === undefined || params.name === "" ? null : params.name;
   const offline = params.offline === "1";
-  const read = useYtArtistPage(browseId, knownName, offline);
+  const fetched = useYtArtistPage(browseId, knownName, offline);
   // In Library, for this visit of the page and its Songs screen: offered once the page's songs
   // mix the Library's with streams, it narrows every row, count and play.
-  const favoriteVideos = useFavoriteWithoutFileVideos();
-  const [libraryOnly, toggleLibraryOnly] = useInLibraryVisit(`yt:${read.contextId}`);
-  const inLibrary = useMemo(
-    () => inLibraryFilter(read.view?.songs ?? NO_SONGS, favoriteVideos, libraryOnly),
-    [read.view, favoriteVideos, libraryOnly],
+  const loading = fetched.view === null || fetched.view.note === "loading";
+  const inLibrary = useInLibrary(
+    `yt:${fetched.contextId}`,
+    fetched.view?.songs ?? NO_SONGS,
+    !loading,
   );
-  const page = useMemo(
+  const shown = useMemo(
     () =>
-      read.view === null || inLibrary.rows === read.view.songs
-        ? read
-        : { ...read, view: { ...read.view, songs: inLibrary.rows } },
-    [read, inLibrary.rows],
+      fetched.view === null || inLibrary.rows === fetched.view.songs
+        ? fetched
+        : { ...fetched, view: { ...fetched.view, songs: inLibrary.rows } },
+    [fetched, inLibrary.rows],
   );
-  const loading = read.view === null || read.view.note === "loading";
-  const filter =
-    inLibrary.offered && !loading ? (
-      <InLibraryPill on={libraryOnly} onToggle={toggleLibraryOnly} />
-    ) : null;
   const cover = useOpenedArtistCover(browseId);
   const id = params.id ?? "";
   const opened = useMemo(() => ({ id, name: knownName, offline }), [id, knownName, offline]);
   return (
-    <CompactTitleFrame title={page.name ?? undefined}>
+    <CompactTitleFrame title={shown.name ?? undefined}>
       <View className="flex-1 bg-background">
         <PageTopGradient />
         <ScreenHeader />
-        <YtArtistList page={page} cover={cover} shows={shows} opened={opened} filter={filter} />
+        <YtArtistList
+          page={shown}
+          cover={cover}
+          shows={shows}
+          opened={opened}
+          filter={inLibrary.pill}
+        />
       </View>
     </CompactTitleFrame>
   );
