@@ -6,6 +6,12 @@ export type PlayingSongCardAction = ItemAction | "lyrics" | "shuffle" | "repeat"
 export type PlayingSongCardDownloadKind =
   "download" | "failed" | "waiting" | "progress" | "downloaded";
 
+/**
+ * Which version of the card: the full one lists every applicable action, the one without the
+ * slots' actions (a hold on Now Playing's Play/Pause) leaves out what the slots hold.
+ */
+export type PlayingSongCardVersion = "full" | "withoutSlots";
+
 export type PlayingSongCardRepeat = "off" | "all" | "one";
 
 export type PlayingSongCardEntry =
@@ -16,7 +22,8 @@ export type PlayingSongCardEntry =
 export interface PlayingSongCardOptions {
   /** Actions the playing song itself can perform, from itemActions/ytSongActions. */
   readonly actions: readonly string[];
-  /** All seven Now Playing slots. */
+  readonly card: PlayingSongCardVersion;
+  /** All seven Now Playing slots; only the card without the slots' actions reads them. */
   readonly slots: readonly NowPlayingSlot[];
   readonly shuffle?: boolean | undefined;
   readonly repeat?: PlayingSongCardRepeat | undefined;
@@ -61,14 +68,19 @@ const SLOT_ACTION: Partial<Record<PlayingSongCardAction, NowPlayingAction>> = {
   delete: "delete",
 };
 
-/** The visible playing song card: applicable actions in fixed order, less any action held in a slot. */
+/**
+ * The visible playing song card: applicable actions in fixed order. The card without the slots'
+ * actions also leaves out any action a slot holds.
+ */
 export const playingSongCard = ({
   actions,
+  card,
   slots,
   shuffle = false,
   repeat = "off",
   downloadKind,
 }: PlayingSongCardOptions): readonly PlayingSongCardEntry[] => {
+  const held = card === "withoutSlots" ? slots : [];
   const order: readonly PlayingSongCardAction[] = [
     ...ORDER,
     ...actions.filter(
@@ -86,7 +98,7 @@ export const playingSongCard = ({
     if (action !== "editSong" && !actions.includes(action)) return [];
     if (action === "download" && !["download", "failed"].includes(downloadKind)) return [];
     const slot = SLOT_ACTION[action];
-    if (slot !== undefined && slots.includes(slot)) return [];
+    if (slot !== undefined && held.includes(slot)) return [];
     if (action === "shuffle") return [{ action, state: shuffle ? "on" : "off" }];
     if (action === "repeat") return [{ action, state: repeat }];
     return [{ action }];

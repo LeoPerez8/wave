@@ -5,7 +5,8 @@ import { act, create } from "react-test-renderer";
 
 import { iconStubs, loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts";
 
-// Holding Now Playing's Play/Pause opens the playing song's menu (#1627); the screen reader's
+// Holding Now Playing's Play/Pause opens the playing song's menu (#1627) without the actions the
+// slots hold, which sit under the finger (story 38d); the screen reader's
 // Restart stays on the button and starts the song over.
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -16,7 +17,7 @@ interface Scope {
   /** Each button's props, by icon. */
   buttons: Record<string, Record<string, unknown>>;
   calls: string[];
-  holdPlayingActions?: () => void;
+  holdPlayingActionsWithoutSlots?: () => void;
 }
 const SCOPE_KEY = "__waveTransportHold";
 const scope = (): Scope => {
@@ -64,8 +65,9 @@ const [{ Transport }] = await loadWithStubs<[typeof import("./Transport.tsx")]>(
       export const playbackState = { get: () => state, subscribe: () => () => {} };
     `),
     "@/playback/holdPlayingActions": stubModule(`
-      export const holdPlayingActions = () => { ${shared}.calls.push("menu"); };
-      ${shared}.holdPlayingActions = holdPlayingActions;
+      export const holdPlayingActions = () => { ${shared}.calls.push("full card"); };
+      export const holdPlayingActionsWithoutSlots = () => { ${shared}.calls.push("menu"); };
+      ${shared}.holdPlayingActionsWithoutSlots = holdPlayingActionsWithoutSlots;
     `),
     "./HoldSkip": stubModule(`
       export const HoldSkipLabel = () => null;
@@ -82,7 +84,11 @@ test("holding Play/Pause opens the playing song's menu and doesn't restart it (#
   });
   try {
     const play = scope().buttons.pause!;
-    assert.equal(play.onLongPress, scope().holdPlayingActions, "with the long-press haptic");
+    assert.equal(
+      play.onLongPress,
+      scope().holdPlayingActionsWithoutSlots,
+      "with the long-press haptic, the card without the slots' actions",
+    );
     scope().calls.length = 0;
     (play.onLongPress as () => void)();
     assert.deepEqual(scope().calls, ["menu"], "no restart and no play/pause change");
