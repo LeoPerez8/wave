@@ -220,7 +220,7 @@ registry. Open them with `?state=<name>`:
 | `playlists`                                                                                                                              | `/playlists`                                                    | The Playlists tab                                                      |
 | `search-results`                                                                                                                         | `/search`                                                       | Results for a Library song's title, including missing songs            |
 | `album`, `artist`, `playlist`                                                                                                            | `/library/albums`, `/library/artists`, `/library/playlists`     | Opens the group with the most songs at its real detail route           |
-| `artist-in-library-off`, `artist-in-library-on`, `artist-songs-in-library-on`                                                            | `/library/artists`                                              | That artist with streams mixed in: In Library off, on; Songs screen on |
+| `artist-tabs-popular`, `artist-tabs-in-library`, `artist-tabs-about`, `artist-tabs-about-more`, `artist-tabs-library-only`               | `/library/artists`                                              | That artist's tabs with streams mixed in; the last without them        |
 | `settings`                                                                                                                               | `/settings`                                                     | Settings                                                               |
 | `settings-<page>`                                                                                                                        | `/settings/<page>`                                              | Every Settings page                                                    |
 | `settings-swipe-actions-left`, `settings-swipe-actions-right`                                                                            | `/settings/swipe-actions/left`, `/settings/swipe-actions/right` | Each swipe editor                                                      |
@@ -235,11 +235,12 @@ registry. Open them with `?state=<name>`:
 Settings page names follow their route slugs: `library`, `appearance`, `layout`, `swipe-actions`,
 `playback`, `history`, `followed-artists`, `disliked-songs`, `lyrics-and-tags`, `downloads`,
 `accounts`, `developer` and `version-history`. Data targets use Core's `canvasTarget`; an absent
-target leaves the route visible. Empty detail scenarios stay on their Library list, and empty
-player and share scenarios stay on Home. Share Lyrics selects a song with nonempty indexed lyrics.
-The In Library scenarios turn YT Music on and keep a YT Music page for the artist built from the
-snapshot (`src/canvas/artistInLibraryFixture.ts`): their Library songs in Popular order with seven
-songs by other artists streamed under their name between them, the last a favorite without a file.
+target leaves the route visible. Empty detail scenarios stay on their Library list, and empty player
+and share scenarios stay on Home. Share Lyrics selects a song with nonempty indexed lyrics. The
+artist tabs scenarios, except `artist-tabs-library-only`, turn YT Music on and keep a YT Music page
+for the artist built from the snapshot (`src/canvas/artistInLibraryFixture.ts`): their Library songs
+in Popular order with seven songs by other artists streamed under their name between them, the last
+a favorite without a file.
 
 A scenario finds the row or button it opens from on screen, scrolling its list if needed, and
 measures it. Under `?hold=reads` a scenario shows only its route, because its target and its

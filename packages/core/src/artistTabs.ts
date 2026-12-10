@@ -6,13 +6,13 @@
 import { findInPlaylistHead } from "./findInPlaylist.ts";
 
 /** A tab of the artist page, in the bar's order. */
-export type ArtistTab = "popular" | "about";
+export type ArtistTab = "popular" | "inLibrary" | "about";
 
 /**
  * A tab's label, as its key in the catalogue's `library` strings: the first tab reads Songs
  * until YouTube Music's Popular list is known.
  */
-export type ArtistTabLabel = "popular" | "songs" | "about";
+export type ArtistTabLabel = "popular" | "songs" | "inLibrary" | "about";
 
 /** A tab the bar offers, with its label. */
 export interface ArtistTabEntry {
@@ -37,11 +37,15 @@ export type ArtistTabItem<S, R, A> =
   | { readonly type: "stats" }
   /** A heading, as its key in the catalogue's `library` strings. */
   | { readonly type: "section"; readonly label: ArtistTabHeading }
+  /** A heading with the count of what follows it ("Your songs · 23"). */
+  | { readonly type: "countedSection"; readonly label: ArtistTabHeading; readonly count: number }
+  /** The shelf of the artist's albums in the Library ("Your albums"). */
+  | { readonly type: "albums" }
   /** Fans might also like: one row of artists. */
   | { readonly type: "similar"; readonly artists: readonly R[] };
 
 /** A heading a tab's list has, as its key in the catalogue's `library` strings. */
-export type ArtistTabHeading = "fansAlsoLike";
+export type ArtistTabHeading = "fansAlsoLike" | "yourAlbums" | "yourSongs";
 
 /** What the page knows as it draws its tabs. */
 export interface ArtistTabsInput<S, R, A extends { readonly description: string }> {
@@ -51,7 +55,10 @@ export interface ArtistTabsInput<S, R, A extends { readonly description: string 
   readonly songs: readonly S[];
   /** Whether YouTube Music's Popular list is known: the first tab reads Popular, else Songs. */
   readonly popularKnown: boolean;
-  /** Find in artist's answer: the places in [songs] of the songs found, or null with no query. */
+  /**
+   * Find in artist's answer over the open tab's songs (the list it plays, [songs] or In
+   * Library's): the places of the songs found, or null with no query.
+   */
   readonly found: readonly number[] | null;
   /** Whether the songs have settled: false while YouTube Music's are asked. */
   readonly settled: boolean;
@@ -63,6 +70,10 @@ export interface ArtistTabsInput<S, R, A extends { readonly description: string 
   readonly shows: boolean;
   /** Whether the page has a Stats block. */
   readonly stats: boolean;
+  /** In Library over [songs] with the filter on (`inLibraryFilter`'s answer). */
+  readonly inLibrary: { readonly offered: boolean; readonly rows: readonly S[] };
+  /** Whether the Library has albums of the artist: In Library opens on their shelf. */
+  readonly libraryAlbums: boolean;
 }
 
 /** What the page draws: its tabs, the one shown, that tab's items and what Play and Shuffle play. */
@@ -114,8 +125,10 @@ const songItems = <S, R, A>({
 
 /**
  * The artist page's tabs over what the page knows ([input]): the first tab, Popular (Songs with
- * no Popular list), then About when it has anything in it; the tab shown, falling back to the
- * first; its items; and what Play and Shuffle play.
+ * no Popular list); In Library while the filter offers it, the songs have settled and the
+ * Popular list is known; then About when it has anything in it. Also the tab shown, falling back
+ * to the first; its items; and what Play and Shuffle play: In Library's songs there, Popular's
+ * everywhere else. [input]'s `found` is Find's answer over the songs the tab plays.
  */
 export const artistTabItems = <S, R, A extends { readonly description: string }>(
   input: ArtistTabsInput<S, R, A>,
@@ -124,9 +137,29 @@ export const artistTabItems = <S, R, A extends { readonly description: string }>
   const about = aboutItems(input);
   const tabs: ArtistTabEntry[] = [
     { tab: "popular", label: input.popularKnown ? "popular" : "songs" },
+    // With no Popular list the first tab already holds the Library's songs alone.
+    ...(input.inLibrary.offered && input.settled && input.popularKnown
+      ? [{ tab: "inLibrary" as const, label: "inLibrary" as const }]
+      : []),
     ...(about.length > 0 ? [{ tab: "about" as const, label: "about" as const }] : []),
   ];
   const tab = tabs.some((entry) => entry.tab === input.chosen) ? input.chosen : tabs[0]!.tab;
+  if (tab === "inLibrary") {
+    const { rows } = input.inLibrary;
+    const { found } = input;
+    // A query narrows the songs under the field: Your albums and the count step aside. The tab
+    // shows only once the songs have settled.
+    const items: ArtistTabItem<S, R, A>[] = [
+      ...(found === null && input.libraryAlbums
+        ? [{ type: "section" as const, label: "yourAlbums" as const }, { type: "albums" as const }]
+        : []),
+      ...(found === null
+        ? [{ type: "countedSection" as const, label: "yourSongs" as const, count: rows.length }]
+        : []),
+      ...songItems<S, R, A>({ songs: rows, found, settled: true }),
+    ];
+    return { tabs, tab, items, play: rows };
+  }
   const items = tab === "about" ? about : songItems<S, R, A>(input);
   // About plays Popular's songs.
   return { tabs, tab, items, play: songs };
