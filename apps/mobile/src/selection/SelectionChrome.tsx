@@ -215,7 +215,7 @@ export function SelectionHeaderRow({ style }: { style?: StyleProp<ViewStyle> }) 
 }
 
 /** The top of the screen while a list is selecting: `SelectionHeaderRow` over the screen's own header. */
-export function SelectionHeader() {
+function SelectionHeader() {
   const insets = useSafeAreaInsets();
   const selecting = useIsSelecting();
   if (!selecting) return null;
