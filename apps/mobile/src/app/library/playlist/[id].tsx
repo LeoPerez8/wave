@@ -12,7 +12,12 @@ import { typedReleaseDates } from "@/library/typedReleaseDates";
 import { useScreenContent } from "@/lib/screenTiming";
 import { useLocalisation } from "@/localisation/localisation";
 import IconDots from "@tabler/icons-react-native/IconDots";
-import { listDuration, playlistDownloadOrigin, playlistSongsLine } from "@wave/core";
+import {
+  listDuration,
+  playlistDownloadOrigin,
+  playlistSongsLine,
+  playlistStatusDetailsOffered,
+} from "@wave/core";
 import { useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo } from "react";
 import { useWindowDimensions, View } from "react-native";
@@ -43,13 +48,14 @@ import { type PlaylistEntryRow, type PlaylistRow } from "@wave/client";
 import type { CollaborativePlaylist } from "@wave/client/db/collaborations";
 import { ImportCoverRing } from "@/library/ImportCoverRing";
 import { ImportProgressLine } from "@/library/ImportProgressLine";
-import { PlaylistImportLine } from "@/library/PlaylistImportLine";
+import { PlaylistImportLine, usePlaylistImportView } from "@/library/PlaylistImportLine";
 import { useImportProgress } from "@/library/importProgress";
 import { PlaylistItems, playPlaylistEntries } from "@/library/PlaylistItems";
 import { parseId, useKnownRow } from "@/library/routes";
 import { appRuntime } from "@/library/runtime";
 import { songCount } from "@/library/TrackList";
 import { UnavailableTryAgain } from "@/library/UnavailableEntry";
+import { useTryingAgain } from "@/library/tryAgainUnavailable";
 import { YtLibraryReadLine } from "@/library/YtLibraryReadLine";
 import { useYtLibraryBatch } from "@/library/ytLibraryImport";
 import { DownloadProgressLine } from "@/ytmusic/DownloadGroupControls";
@@ -120,14 +126,19 @@ function PlaylistHead({
   const ytRead = ytLibraryReadView(useYtLibraryBatch(), playlist.id, language);
   const hasUnavailableTryAgain =
     ytMusic && items !== undefined && tryAgainSearches(items).length > 0;
-  const statusKind = playlistStatusLine({
+  const statuses = {
     importProgress: importProgress !== null,
     downloadProgress: download.progress !== null,
     ytMusicRead: ytRead !== null,
     unavailableTryAgain: hasUnavailableTryAgain,
     releaseDates: release !== undefined,
     privateCopyNotice: copyNotice,
-  });
+  };
+  const statusKind = playlistStatusLine(statuses);
+  // The details card lists them all, with an import's result and a running Try Again besides.
+  const importResult = usePlaylistImportView(playlist.id) !== null;
+  const tryingAgain = useTryingAgain(playlist.id) && ytMusic;
+  const detailsOffered = playlistStatusDetailsOffered({ ...statuses, importResult, tryingAgain });
   // Every entry counts, and the line says how many can't play (Core's `playlistSongsLine`).
   const furniture =
     count === 0
@@ -140,27 +151,29 @@ function PlaylistHead({
       opensMenu
       onPress={() =>
         openPlaylistActions(playlist, {
-          extraEntries: [
-            {
-              action: "playlistStatus",
-              label: strings.playlists.statusDetails,
-              onPress: () =>
-                void presentOverlay<void>({
+          extraEntries: detailsOffered
+            ? [
+                {
+                  action: "playlistStatus",
                   label: strings.playlists.statusDetails,
-                  dismissed: undefined,
-                  render: (finish) => (
-                    <PlaylistStatusDetails
-                      playlistId={playlist.id}
-                      items={items}
-                      release={release}
-                      download={download}
-                      copyNotice={copyNotice}
-                      finish={() => finish(undefined)}
-                    />
-                  ),
-                }),
-            },
-          ],
+                  onPress: () =>
+                    void presentOverlay<void>({
+                      label: strings.playlists.statusDetails,
+                      dismissed: undefined,
+                      render: (finish) => (
+                        <PlaylistStatusDetails
+                          playlistId={playlist.id}
+                          items={items}
+                          release={release}
+                          download={download}
+                          copyNotice={copyNotice}
+                          finish={() => finish(undefined)}
+                        />
+                      ),
+                    }),
+                },
+              ]
+            : [],
         })
       }
     />
