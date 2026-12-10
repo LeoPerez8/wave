@@ -49,6 +49,7 @@ export interface ArtistReleaseKindEntry {
 }
 
 /** The pills in their order. */
+// not UI text: catalogue keys the app looks up in its `library` strings
 const RELEASE_KINDS: readonly ArtistReleaseKindEntry[] = [
   { kind: "all", label: "allReleases" },
   { kind: "albums", label: "albums" },
@@ -57,6 +58,24 @@ const RELEASE_KINDS: readonly ArtistReleaseKindEntry[] = [
 ];
 
 const NO_RELEASES: ArtistReleases<never> = { albums: [], singles: [], appearsOn: [] };
+
+/** Each tab the bar can offer, with its label: the first tab reads Popular or Songs. */
+// not UI text: catalogue keys the app looks up in its `library` strings
+const TAB_ENTRIES = {
+  popular: { tab: "popular", label: "popular" },
+  songs: { tab: "popular", label: "songs" },
+  discography: { tab: "discography", label: "discography" },
+  inLibrary: { tab: "inLibrary", label: "inLibrary" },
+  about: { tab: "about", label: "about" },
+} as const satisfies Record<ArtistTabLabel, ArtistTabEntry>;
+
+/** The headings a tab's list has, each its own key in the catalogue's `library` strings. */
+// not UI text: catalogue keys the app looks up in its `library` strings
+const HEADING = {
+  fansAlsoLike: "fansAlsoLike",
+  yourAlbums: "yourAlbums",
+  yourSongs: "yourSongs",
+} as const satisfies Record<ArtistTabHeading, ArtistTabHeading>;
 
 /**
  * What an artist page tab's list holds, in order. A song's `index` is its place in the songs.
@@ -167,7 +186,7 @@ const aboutItems = <S, R, A extends { readonly description: string }, C extends 
   ...(stats ? [{ type: "stats" as const }] : []),
   ...(similar.length > 0
     ? [
-        { type: "section" as const, label: "fansAlsoLike" as const },
+        { type: "section" as const, label: HEADING.fansAlsoLike },
         { type: "similar" as const, artists: similar },
       ]
     : []),
@@ -259,15 +278,13 @@ export const artistTabItems = <
   const about = aboutItems<S, R, A, C>(input);
   const discography = discographyItems<S, R, A, C>(input);
   const tabs: ArtistTabEntry[] = [
-    { tab: "popular", label: input.popularKnown ? "popular" : "songs" },
-    ...(discography.length > 0
-      ? [{ tab: "discography" as const, label: "discography" as const }]
-      : []),
+    input.popularKnown ? TAB_ENTRIES.popular : TAB_ENTRIES.songs,
+    ...(discography.length > 0 ? [TAB_ENTRIES.discography] : []),
     // With no Popular list the first tab already holds the Library's songs alone.
     ...(input.inLibrary.offered && input.settled && input.popularKnown
-      ? [{ tab: "inLibrary" as const, label: "inLibrary" as const }]
+      ? [TAB_ENTRIES.inLibrary]
       : []),
-    ...(about.length > 0 ? [{ tab: "about" as const, label: "about" as const }] : []),
+    ...(about.length > 0 ? [TAB_ENTRIES.about] : []),
   ];
   const tab = tabs.some((entry) => entry.tab === input.chosen) ? input.chosen : tabs[0]!.tab;
   if (tab === "inLibrary") {
@@ -277,10 +294,10 @@ export const artistTabItems = <
     // shows only once the songs have settled.
     const items: ArtistTabItem<S, R, A, C>[] = [
       ...(found === null && input.libraryAlbums
-        ? [{ type: "section" as const, label: "yourAlbums" as const }, { type: "albums" as const }]
+        ? [{ type: "section" as const, label: HEADING.yourAlbums }, { type: "albums" as const }]
         : []),
       ...(found === null
-        ? [{ type: "countedSection" as const, label: "yourSongs" as const, count: rows.length }]
+        ? [{ type: "countedSection" as const, label: HEADING.yourSongs, count: rows.length }]
         : []),
       ...songItems<S, R, A, C>({ songs: rows, found, settled: true }),
     ];

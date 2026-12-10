@@ -1,6 +1,5 @@
 import { useScreenContent } from "@/lib/screenTiming";
 import {
-  inLibraryFilter,
   wikidataAwards,
   ytArtistPageRanks,
   type ArtistReleases,
@@ -26,14 +25,14 @@ import { TextButton } from "@/components/TextButton";
 import { useArtistShows } from "@/library/ArtistShows";
 import { ArtistHero, FollowPill } from "@/library/ArtistTabs";
 import {
+  artistCountLine,
   ArtistTabsList,
   libraryCell,
+  useArtistInLibrary,
   ytCell,
   type AlbumCell,
   type ArtistTabsKnown,
 } from "@/library/ArtistTabsList";
-import { useFavoriteWithoutFileVideos } from "@/library/favorites";
-import { songCount } from "@/library/TrackList";
 import type { AlbumRow, SongRow } from "@wave/client";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 import { playPage } from "@/playback/actions";
@@ -139,13 +138,8 @@ function YtArtistTabs({
   // Until the artist's page is in, skeletons hold its place (the view waits on the Library first).
   const loading = view === null || view.note === "loading";
   const songs = useMemo((): readonly Song[] => ytArtistPageRanks(view?.songs ?? NO_SONGS), [view]);
-  // In Library, while some of the songs are the Library's: a favorite without a file included, so
-  // a song starred, unstarred or downloaded joins or leaves the tab.
-  const favoriteVideos = useFavoriteWithoutFileVideos();
-  const inLibrary = useMemo(
-    () => inLibraryFilter(songs, favoriteVideos, true),
-    [songs, favoriteVideos],
-  );
+  // In Library, while some of the songs are the Library's.
+  const inLibrary = useArtistInLibrary(songs);
   const shelves = view?.shelves ?? NO_SHELVES;
   // Discography: their Albums and Singles & EPs, a release the Library has as its album.
   const releases = useMemo(
@@ -199,12 +193,7 @@ function YtArtistTabs({
     view === null || loading
       ? null
       : view.note === null
-        ? [
-            releaseCount > 0 ? strings.library.albumCount(releaseCount) : null,
-            songCount(songs.length, strings),
-          ]
-            .filter((part) => part !== null)
-            .join(" · ")
+        ? artistCountLine({ albums: releaseCount, songs: songs.length }, strings)
         : "";
   const follow = name === null ? null : { name, ytBrowseId: browseId };
   // The page's own image once it's read, else the cover the tapped tile drew.
