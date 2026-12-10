@@ -25,7 +25,7 @@ import { Text } from "@/components/Text";
 import type { FollowTarget } from "@wave/client/db/follows";
 import { setArtistFollow, useFollow } from "./follows";
 
-export const openFollowCard = (artist: FollowTarget): void => {
+const openFollowCard = (artist: FollowTarget): void => {
   openOverlay({
     label: currentLocalisation().strings.library.followArtist(artist.name),
     render: (close) => <FollowCard artist={artist} close={close} />,
