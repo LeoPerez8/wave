@@ -4228,3 +4228,10 @@ export type {
   WikidataLabels,
   WikidataNamed,
 } from "./wikidataAwards.ts";
+export {
+  artistTabBarPinned,
+  artistTabOpening,
+  artistTabsMinHeight,
+  settleArtistTabSwipe,
+} from "./artistTabPager.ts";
+export type { ArtistTabBarPlace, ArtistTabSwipe } from "./artistTabPager.ts";

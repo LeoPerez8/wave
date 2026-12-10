@@ -407,6 +407,15 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
   },
   {
     ...screen(
+      "artist-tabs-pinned",
+      "/library/artists",
+      "Popular scrolled: the tabs pinned under Back, beside the compact title.",
+    ),
+    target: "artist",
+    open: (target) => artistTabs(target, null, { scrolled: true }),
+  },
+  {
+    ...screen(
       "artist-tabs-discography",
       "/library/artists",
       "The artist page's Discography tab: kind pills over two covers to a row.",

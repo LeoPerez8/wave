@@ -3,6 +3,8 @@ import { useScreenContent } from "@/lib/screenTiming";
 import {
   artistSongOrder,
   artistTabItems,
+  artistTabOpening,
+  artistTabsMinHeight,
   inLibraryFilter,
   sortSongs,
   wikidataAwards,
@@ -28,6 +30,7 @@ import { TrackSkeletons } from "@/catalog/Skeletons";
 
 import { useChromeInset } from "@/chrome/chrome";
 import { CompactTitleHead, useCompactTitleList } from "@/components/CompactTitle";
+import { useOverlayHeaderHeight } from "@/components/ScreenHeader";
 import { useListScroll } from "@/lib/useListScroll";
 import { perfMark } from "@/perf/perf";
 import { playPage } from "@/playback/actions";
@@ -51,11 +54,13 @@ import {
   ArtistHero,
   ArtistTabBar,
   FollowPill,
+  PinnedArtistTabBar,
   ReleaseGridRow,
   ReleaseGridSkeletons,
   ReleaseKindPills,
   releaseTile,
 } from "@/library/ArtistTabs";
+import { ArtistTabSwipe } from "@/library/ArtistTabSwipe";
 import { DetailFrame } from "@/library/DetailFrame";
 import { entryText, FindField, NoMatch, useFindInLegendList } from "@/library/FindInPlaylist";
 import { useFavoriteWithoutFileVideos } from "@/library/favorites";
@@ -247,7 +252,11 @@ function ArtistContent({ shown, openedIntegrated }: { shown: Shown; openedIntegr
   const loaded = shown.detail !== undefined;
   const detail = useMemo(() => shown.detail ?? unread(shown.artist), [shown.detail, shown.artist]);
   const list = useRef<LegendListRef>(null);
-  const { fontScale, width } = useWindowDimensions();
+  const { fontScale, width, height } = useWindowDimensions();
+  // Back's bar laid over the hero, and the head's tab bar's top in the list once it's measured:
+  // past it, the tabs pin under Back.
+  const headerHeight = useOverlayHeaderHeight();
+  const [barTop, setBarTop] = useState(0);
   const tile = releaseTile(width);
   const shelfHeight = shelfRowHeight(fontScale);
   const similarRow = similarArtistsRowHeight(fontScale);
@@ -385,13 +394,16 @@ function ArtistContent({ shown, openedIntegrated }: { shown: Shown; openedIntegr
   const selectable = useMemo(() => selectableItems(items, detail.albums), [items, detail.albums]);
   const page = useListSelection({ items: selectable, keyOf: mixedItemKey, target: mixedTarget });
   const { end: endSelection } = page;
-  // Changing tabs ends a selection: what it held isn't on screen anymore.
+  // Changing tabs ends a selection: what it held isn't on screen anymore. A tab chosen while the
+  // tabs are pinned opens at its top, right under them.
   const changeTab = useCallback(
     (next: ArtistTab) => {
       endSelection();
+      const opening = artistTabOpening({ scroll: scroll.get(), barTop, headerHeight });
+      if (opening !== null) void list.current?.scrollToOffset({ offset: opening, animated: false });
       setTab(next);
     },
-    [endSelection],
+    [endSelection, scroll, barTop, headerHeight],
   );
   const albumSelection = useMemo(() => albumSelectionOf(page), [page]);
   const releaseSelection = useMemo(() => ytAlbumSelectionOf(page), [page]);
@@ -568,48 +580,77 @@ function ArtistContent({ shown, openedIntegrated }: { shown: Shown; openedIntegr
           sortControl={<FollowPill artist={detail.artist} />}
         />
       </View>
-      <ArtistTabBar tabs={view.tabs} current={tab} onChange={changeTab} />
+      <ArtistTabBar
+        tabs={view.tabs}
+        current={tab}
+        onChange={changeTab}
+        onLayout={(event) => {
+          const { y } = event.nativeEvent.layout;
+          setBarTop((was) => (Math.abs(was - y) < 1 ? was : y));
+        }}
+      />
     </>
   );
 
   return (
-    <SongList
-      {...listProps}
-      keyboardShouldPersistTaps="handled"
-      keyboardDismissMode="on-drag"
-      ref={list}
-      className="flex-1"
-      stagedRows
-      data={items}
-      keyExtractor={itemKey}
-      song={source}
-      context={context}
-      renderSlot={renderSlot}
-      slotType={(item) => item.type}
-      slotSize={slotSize}
-      extraData={{
-        albumSelection,
-        releaseSelection,
-        integrated,
-        tile,
-        shelfHeight,
-        similarRow,
-        selecting,
-      }}
-      selection={rowSelection}
-      onPlay={(item) => {
-        if (item.type === "song") void playPage(view.play, item.index, context);
-      }}
-      {...mixedPageSongHandlers}
-      contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottomInset }}
-      initialScrollOffset={findInArtist.initialScrollOffset}
-      ListHeaderComponent={<CompactTitleHead>{head}</CompactTitleHead>}
-      ListFooterComponent={
-        tab !== "popular" || ytView === null || ytView.note === "loading" ? null : (
-          <YtLookupFooter note={ytView.note === null ? null : ytArtistNote(ytView.note, strings)} />
-        )
-      }
-    />
+    <View className="flex-1">
+      <ArtistTabSwipe tabs={view.tabs} current={tab} onChange={changeTab}>
+        <SongList
+          {...listProps}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          ref={list}
+          className="flex-1"
+          stagedRows
+          data={items}
+          keyExtractor={itemKey}
+          song={source}
+          context={context}
+          renderSlot={renderSlot}
+          slotType={(item) => item.type}
+          slotSize={slotSize}
+          extraData={{
+            albumSelection,
+            releaseSelection,
+            integrated,
+            tile,
+            shelfHeight,
+            similarRow,
+            selecting,
+          }}
+          selection={rowSelection}
+          onPlay={(item) => {
+            if (item.type === "song") void playPage(view.play, item.index, context);
+          }}
+          {...mixedPageSongHandlers}
+          contentContainerStyle={{
+            paddingHorizontal: grid.margin,
+            paddingBottom: bottomInset,
+            // Room for any tab to open right under the pinned tabs, however short it is.
+            minHeight: artistTabsMinHeight({ barTop, headerHeight, viewportHeight: height }),
+          }}
+          initialScrollOffset={findInArtist.initialScrollOffset}
+          ListHeaderComponent={<CompactTitleHead>{head}</CompactTitleHead>}
+          ListFooterComponent={
+            tab !== "popular" || ytView === null || ytView.note === "loading" ? null : (
+              <YtLookupFooter
+                note={ytView.note === null ? null : ytArtistNote(ytView.note, strings)}
+              />
+            )
+          }
+        />
+      </ArtistTabSwipe>
+      {barTop > 0 && (
+        <PinnedArtistTabBar
+          scroll={scroll}
+          barTop={barTop}
+          headerHeight={headerHeight}
+          tabs={view.tabs}
+          current={tab}
+          onChange={changeTab}
+        />
+      )}
+    </View>
   );
 }
 
@@ -626,7 +667,8 @@ function ArtistContent({ shown, openedIntegrated }: { shown: Shown; openedIntegr
  * has of theirs that the Library lacks join the albums and songs by themselves, and Play,
  * Shuffle and taps play the mixed list; otherwise the page shows the Library alone. Opened from
  * a list that knows the artist, the head is there on the first frame and the rest follows once
- * read. The artist's Songs screen route opens this page too, on Popular.
+ * read. The artist's Songs screen route opens this page too, on Popular. Scrolled past, the tabs
+ * pin under Back, and a sideways swipe across the content changes tabs (`ArtistTabSwipe`).
  */
 export default function ArtistScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
