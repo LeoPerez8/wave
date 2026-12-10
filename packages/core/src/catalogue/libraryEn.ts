@@ -109,6 +109,9 @@ export const libraryEn = {
   about: "About",
   /** The artist page's tab bar, as TalkBack names it. */
   artistTabs: "Artist sections",
+  /** The artist page's tab of releases, and its pill for every kind of them. */
+  discography: "Discography",
+  allReleases: "All",
   showMore: "Show more",
   showLess: "Show less",
   /** An artist page's row after its first songs, opening the artist's Songs screen. */

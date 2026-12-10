@@ -1,6 +1,11 @@
 import type { ArtistRow, SongRow } from "@wave/client";
 import { artworkUri } from "@wave/client/artworkUri";
-import { identityKey, ytFavoriteWithoutFile, type YtArtistSaved } from "@wave/core";
+import {
+  identityKey,
+  ytFavoriteWithoutFile,
+  type YtArtistAlbum,
+  type YtArtistSaved,
+} from "@wave/core";
 
 import { setFavoritesWithoutFile } from "@/library/favorites";
 import type { NativeYtSong } from "@/native/waveYtMusic";
@@ -31,7 +36,8 @@ const ytSong = (song: SongRow, artist: string, videoId: string): NativeYtSong =>
  * interleaves the two so In Library leaves gaps in the ranks, and one stream
  * is a favorite without a file, which In Library keeps. No song is invented:
  * the titles are the snapshot's. The page has a placeholder About and the
- * Library's other artists as Fans might also like, for the About tab.
+ * Library's other artists as Fans might also like, for the About tab, and three
+ * singles, for Discography.
  */
 export const artistInLibraryFixture = async (artist: ArtistRow): Promise<void> => {
   const own = (await read((store) => store.getArtist(artist.id)))?.songs ?? [];
@@ -67,7 +73,7 @@ export const artistInLibraryFixture = async (artist: ArtistRow): Promise<void> =
       songsPlaylistId: null,
       allSongs: popular,
       albums: [],
-      singles: [],
+      singles: singlesOf(own),
       ...aboutOf(others),
     },
   };
@@ -99,3 +105,18 @@ const aboutOf = (others: readonly SongRow[]) => {
     })),
   };
 };
+
+/**
+ * Singles & EPs for the canvas: three of the artist's own songs as YouTube Music lists singles,
+ * with made-up browse ids and no year, so Discography has a kind beside the Library's albums.
+ */
+const singlesOf = (own: readonly SongRow[]): YtArtistAlbum[] =>
+  own.slice(0, 3).map((song) => ({
+    kind: "album",
+    releaseType: "single",
+    browseId: `canvas-single-${song.id}`,
+    title: song.title,
+    artists: [song.artist],
+    year: null,
+    artworkUrl: artworkUri(song, "medium") ?? null,
+  }));

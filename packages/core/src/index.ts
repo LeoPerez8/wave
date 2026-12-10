@@ -4197,4 +4197,9 @@ export type {
   ArtistTabLabel,
   ArtistTabsInput,
   ArtistTabsView,
+  ArtistRelease,
+  ArtistReleaseKind,
+  ArtistReleaseKindEntry,
+  ArtistReleaseKindLabel,
+  ArtistReleases,
 } from "./artistTabs.ts";

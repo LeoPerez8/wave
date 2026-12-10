@@ -73,7 +73,7 @@ const artistInLibrary = async (artist: ArtistRow, { on }: { on: boolean }): Prom
  */
 const artistTabs = async (
   artist: ArtistRow,
-  tab: "about" | null,
+  tab: "discography" | "about" | null,
   { online = true, scrolled = false }: { online?: boolean; scrolled?: boolean } = {},
 ): Promise<void> => {
   const { artistInLibraryFixture } = await import("./artistInLibraryFixture");
@@ -95,7 +95,9 @@ const artistTabs = async (
     tab === null
       ? first
       : await waitFor(() =>
-          document.querySelector<HTMLElement>(`[role="tab"][aria-label="${library.about}"]`),
+          document.querySelector<HTMLElement>(
+            `[role="tab"][aria-label="${{ discography: library.discography, about: library.about }[tab]}"]`,
+          ),
         );
   pressed.click();
   if (!scrolled) return;
@@ -438,6 +440,15 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
     ),
     target: "artist",
     open: (target) => artistTabs(target, null),
+  },
+  {
+    ...screen(
+      "artist-tabs-discography",
+      "/library/artists",
+      "The artist page's Discography tab: kind pills over two covers to a row.",
+    ),
+    target: "artist",
+    open: (target) => artistTabs(target, "discography"),
   },
   {
     ...screen("artist-tabs-about", "/library/artists", "The artist page's About tab."),
