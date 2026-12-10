@@ -139,4 +139,151 @@ describe("artistTabItems", () => {
       ]);
     });
   });
+
+  describe("Discography", () => {
+    test("follows Popular and holds the releases newest first, two covers to a row", () => {
+      const a = release("A", 2010);
+      const b = release("B", 2020);
+      const c = release("C", 2015);
+      const view = discography({ releases: { albums: [a, b, c], singles: [], appearsOn: [] } });
+      assert.deepEqual(
+        view.tabs.map(({ tab, label }) => [tab, label]),
+        [
+          ["popular", "popular"],
+          ["discography", "discography"],
+        ],
+      );
+      assert.equal(view.tab, "discography");
+      assert.deepEqual(view.items, [
+        { type: "covers", covers: [b, c] },
+        { type: "covers", covers: [a] },
+      ]);
+    });
+
+    describe("kind pills", () => {
+      const album = release("Album", 2018);
+      const single = release("Single", 2021);
+      const guest = release("Guest", 2019);
+      const releases = { albums: [album], singles: [single], appearsOn: [guest] };
+
+      test("All, then each kind with releases, over every release newest first", () => {
+        const view = discography({ releases });
+        assert.deepEqual(view.items, [
+          {
+            type: "kinds",
+            kinds: [
+              { kind: "all", label: "allReleases" },
+              { kind: "albums", label: "albums" },
+              { kind: "singles", label: "singlesAndEps" },
+              { kind: "appearsOn", label: "appearsOn" },
+            ],
+            kind: "all",
+          },
+          { type: "covers", covers: [single, guest] },
+          { type: "covers", covers: [album] },
+        ]);
+      });
+
+      test("a kind chosen narrows the grid to its releases", () => {
+        assert.deepEqual(discography({ releases, releaseKind: "singles" }).items.slice(1), [
+          { type: "covers", covers: [single] },
+        ]);
+        assert.deepEqual(discography({ releases, releaseKind: "appearsOn" }).items.slice(1), [
+          { type: "covers", covers: [guest] },
+        ]);
+      });
+
+      test("a kind with nothing is left out, and choosing it falls back to All", () => {
+        const view = discography({
+          releases: { albums: [album], singles: [], appearsOn: [guest] },
+          releaseKind: "singles",
+        });
+        assert.deepEqual(view.items[0], {
+          type: "kinds",
+          kinds: [
+            { kind: "all", label: "allReleases" },
+            { kind: "albums", label: "albums" },
+            { kind: "appearsOn", label: "appearsOn" },
+          ],
+          kind: "all",
+        });
+        assert.deepEqual(view.items.slice(1), [{ type: "covers", covers: [guest, album] }]);
+      });
+
+      test("with one kind there's nothing to choose: no pills", () => {
+        assert.deepEqual(
+          discography({ releases: { albums: [album], singles: [], appearsOn: [] } }).items,
+          [{ type: "covers", covers: [album] }],
+        );
+      });
+    });
+
+    test("is left out with no releases, and choosing it falls back to the first tab", () => {
+      const view = discography({});
+      assert.deepEqual(
+        view.tabs.map(({ tab }) => tab),
+        ["popular"],
+      );
+      assert.equal(view.tab, "popular");
+    });
+
+    test("sits between Popular and About", () => {
+      const view = discography({
+        releases: { albums: [release("A", 2010)], singles: [], appearsOn: [] },
+        stats: true,
+      });
+      assert.deepEqual(
+        view.tabs.map(({ tab }) => tab),
+        ["popular", "discography", "about"],
+      );
+    });
+
+    test("plays Popular's songs, and Find's query doesn't narrow it", () => {
+      const a = release("A", 2010);
+      const view = discography({
+        releases: { albums: [a], singles: [], appearsOn: [] },
+        found: [],
+      });
+      assert.deepEqual(view.items, [{ type: "covers", covers: [a] }]);
+      assert.deepEqual(view.play, ["t1", "t2", "t3"]);
+    });
+
+    describe("while YouTube Music's releases are asked", () => {
+      test("skeleton tiles follow the Library's releases", () => {
+        const a = release("A", 2010);
+        assert.deepEqual(
+          discography({ releases: { albums: [a], singles: [], appearsOn: [] }, settled: false })
+            .items,
+          [{ type: "covers", covers: [a] }, { type: "coverSkeletons" }],
+        );
+      });
+
+      test("the tab shows with skeleton tiles alone while nothing is known yet", () => {
+        const view = discography({ settled: false });
+        assert.equal(view.tab, "discography");
+        assert.deepEqual(view.items, [{ type: "coverSkeletons" }]);
+      });
+    });
+  });
 });
+
+/** A release of [year], named [title]. */
+interface Release {
+  readonly title: string;
+  readonly year: number | null;
+}
+
+function release(title: string, year: number | null): Release {
+  return { title, year };
+}
+
+/** The page with [over], Discography chosen. */
+function discography(
+  over: Partial<ArtistTabsInput<string, string, { description: string }, Release>>,
+) {
+  return artistTabItems<string, string, { description: string }, Release>({
+    ...page(),
+    chosen: "discography",
+    ...over,
+  });
+}

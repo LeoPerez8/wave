@@ -5,6 +5,8 @@ import {
   artistTabItems,
   sortSongs,
   ytTrackId,
+  type ArtistReleaseKind,
+  type ArtistReleases,
   type ArtistTab,
   type ArtistTabItem,
   type RankedArtistSong,
@@ -18,14 +20,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useWindowDimensions, View } from "react-native";
 
 import { TitleHead, titleHeadHeight } from "@/catalog/TitleHead";
-import { COVER_ROW_TILE, CoverRow } from "@/catalog/CoverRow";
 import { CELL, grid } from "@/catalog/grid";
-import {
-  AlbumCardSkeleton,
-  SKELETON_TILES,
-  SkeletonGroup,
-  TrackSkeletons,
-} from "@/catalog/Skeletons";
+import { TrackSkeletons } from "@/catalog/Skeletons";
 
 import { useChromeInset } from "@/chrome/chrome";
 import { CompactTitleHead, useCompactTitleList } from "@/components/CompactTitle";
@@ -47,7 +43,15 @@ import { toAlbumSummary } from "@/library/AlbumGrid";
 import { artistSlotSize } from "@/library/artistSlotSize";
 import { ArtistAbout } from "@/library/ArtistAbout";
 import { ArtistShowsList, useArtistShows } from "@/library/ArtistShows";
-import { ArtistHero, ArtistTabBar, FollowPill } from "@/library/ArtistTabs";
+import {
+  ArtistHero,
+  ArtistTabBar,
+  FollowPill,
+  ReleaseGridRow,
+  ReleaseGridSkeletons,
+  ReleaseKindPills,
+  releaseTile,
+} from "@/library/ArtistTabs";
 import { DetailFrame } from "@/library/DetailFrame";
 import { entryText, FindField, NoMatch, useFindInLegendList } from "@/library/FindInPlaylist";
 import { useInLibrary } from "@/library/InLibraryPill";
@@ -75,14 +79,14 @@ import { useHeldSongs, useSongsInPlace } from "@/ytmusic/songsInPlace";
 import { ytArtistNote, YtReleaseCard } from "@/ytmusic/YtArtistSection";
 import { YtLookupFooter } from "@/ytmusic/YtLookupFooter";
 
-/** A cover on one of the page's album shelves: a Library album, or a release only YouTube Music has. */
-type AlbumCell =
+/**
+ * A cover in Discography's grid: a Library album, or a release only YouTube Music has, with
+ * the year Core orders them by.
+ */
+type AlbumCell = { readonly year: number | null } & (
   | { readonly kind: "library"; readonly album: AlbumRow }
   | { readonly kind: "yt"; readonly album: YtArtistAlbum }
-  /** Skeleton tiles where YouTube Music's releases will go, while it's asked. */
-  | { readonly kind: "skeleton" };
-
-const SKELETON_CELL: AlbumCell = { kind: "skeleton" };
+);
 
 /**
  * A row of the songs tab: the Library's song, or a song of the artist YouTube Music adds,
@@ -93,26 +97,7 @@ type PageSong = RankedArtistSong<NativeYtSong, SongRow>;
 type Similar = SimilarArtistLink<ArtistRow>;
 
 /** An entry of the open tab's list (Core's `artistTabItems`). */
-type Item = ArtistTabItem<PageSong, Similar, YtArtistAbout>;
-
-/** An album shelf in the page's head: its heading and its covers. */
-interface Shelf {
-  readonly label: string;
-  readonly covers: readonly AlbumCell[];
-}
-
-/** Space under an album shelf's row, before the next heading. */
-const SHELF_GAP = CELL * 3;
-
-/**
- * Height of an album shelf's row: the cover, the card's caption under it (a title line and an artist
- * line, global.css's body and footnote line heights, grown with the font) and the gap below.
- */
-const shelfRowHeight = (fontScale: number): number =>
-  COVER_ROW_TILE +
-  CELL * 1.5 +
-  Math.ceil(((22 + 18) * Math.max(1, fontScale)) / CELL) * CELL +
-  SHELF_GAP;
+type Item = ArtistTabItem<PageSong, Similar, YtArtistAbout, AlbumCell>;
 
 /** What YouTube Music adds to the page once asked: the artist's releases and songs the Library lacks. */
 interface YtAdditions {
@@ -123,26 +108,27 @@ interface YtAdditions {
 
 const NO_ADDITIONS: YtAdditions = { albums: [], singles: [], songs: [] };
 
-const libraryCell = (album: AlbumRow): AlbumCell => ({ kind: "library", album });
+const libraryCell = (album: AlbumRow): AlbumCell => ({ kind: "library", album, year: album.year });
 
-const cellKey = (cell: AlbumCell): string => {
-  switch (cell.kind) {
-    case "library":
-      return `album-${cell.album.id}`;
-    case "yt":
-      return `yt-${cell.album.browseId}`;
-    case "skeleton":
-      return "skeleton";
-  }
-};
+const ytCell = (album: YtArtistAlbum): AlbumCell => ({ kind: "yt", album, year: album.year });
+
+const cellKey = (cell: AlbumCell): string =>
+  cell.kind === "library" ? `album-${cell.album.id}` : `yt-${cell.album.browseId}`;
+
+const cellItem = (cell: AlbumCell): MixedItem =>
+  cell.kind === "library" ? albumItem(cell.album) : ytAlbumItem(cell.album);
 
 const itemKey = (item: Item): string => {
   switch (item.type) {
     case "section":
       return `section-${item.label}`;
+    case "covers":
+      return `covers-${item.covers.map(cellKey).join("+")}`;
     case "find":
     case "noMatch":
     case "skeletons":
+    case "kinds":
+    case "coverSkeletons":
     case "about":
     case "shows":
     case "stats":
@@ -156,118 +142,58 @@ const itemKey = (item: Item): string => {
 };
 
 /**
- * What can be checked on the page, in page order: the albums (their shelf,
- * then Appears on), then the songs the open tab shows. Albums and songs check together.
+ * What can be checked in the open tab, in its order: Discography's covers, or the tab's songs.
  */
-const selectableItems = (
-  detail: ArtistDetail,
-  songs: readonly PageSong[],
-  yt: YtAdditions,
-): MixedItem[] => [
-  ...detail.albums.map(albumItem),
-  ...yt.albums.map(ytAlbumItem),
-  ...yt.singles.map(ytAlbumItem),
-  ...detail.appearsOn.map(albumItem),
-  ...songs.map(songItem),
-];
+const selectableItems = (items: readonly Item[]): MixedItem[] =>
+  items.flatMap((item) => {
+    switch (item.type) {
+      case "covers":
+        return item.covers.map(cellItem);
+      case "song":
+        return [songItem(item.song)];
+      default:
+        return [];
+    }
+  });
 
 const songItem = (row: PageSong): MixedItem =>
   row.source === "library" ? trackItem(row.track) : ytTrackItem(row.song);
 
 /**
- * The page's album shelves, each left out with nothing in it: the Library's albums with
- * YouTube Music's releases it lacks after them (skeleton tiles while it's asked), Singles & EPs,
- * Appears on.
+ * A cover of Discography's grid at [size]: a Library album (tap opens it, long-press its menu,
+ * selectable) or a release only YouTube Music has, which opens its YouTube Music album.
  */
-const albumShelves = (
-  detail: ArtistDetail,
-  yt: YtAdditions,
-  loading: boolean,
-  labels: { albums: string; singlesAndEps: string; appearsOn: string },
-): Shelf[] =>
-  [
-    {
-      label: labels.albums,
-      covers: [
-        ...detail.albums.map(libraryCell),
-        ...yt.albums.map((album): AlbumCell => ({ kind: "yt", album })),
-        ...(loading ? [SKELETON_CELL] : []),
-      ],
-    },
-    {
-      label: labels.singlesAndEps,
-      covers: yt.singles.map((album): AlbumCell => ({ kind: "yt", album })),
-    },
-    { label: labels.appearsOn, covers: detail.appearsOn.map(libraryCell) },
-  ].filter((shelf) => shelf.covers.length > 0);
-
-/**
- * An album shelf as one row of covers that scrolls sideways: Library albums
- * (tap opens, long-press the menu, selectable) and YouTube Music's releases
- * the Library lacks.
- */
-function AlbumShelfRow({
-  cells,
+function ReleaseCell({
+  cell,
+  size,
   selection,
   releases,
   integrated,
-  height,
 }: {
-  cells: readonly AlbumCell[];
+  cell: AlbumCell;
+  size: number;
   selection: ListSelection<AlbumRow>;
   releases: ListSelection<YtArtistAlbum>;
   /** Whether the page is an integrated view: the albums open integrated. */
   integrated: boolean;
-  height: number;
 }) {
-  const { strings } = useLocalisation();
+  if (cell.kind === "yt")
+    return <YtReleaseCard album={cell.album} size={size} selection={releases} />;
+  const album = toAlbumSummary(cell.album);
   return (
-    <View style={{ height }}>
-      <CoverRow staged>
-        {cells.map((cell) => {
-          switch (cell.kind) {
-            case "library": {
-              const album = toAlbumSummary(cell.album);
-              return (
-                <LibraryAlbumCard
-                  key={cellKey(cell)}
-                  albumId={cell.album.id}
-                  title={album.title}
-                  artist={album.albumArtist}
-                  artworkUri={album.artworkUri}
-                  size={COVER_ROW_TILE}
-                  {...selectableRow(
-                    cell.album,
-                    selection,
-                    () => openAlbum(cell.album.id, cell.album, { integrated }),
-                    (options) => openAlbumActions(cell.album, options),
-                  )}
-                />
-              );
-            }
-            case "yt":
-              return (
-                <YtReleaseCard
-                  key={cellKey(cell)}
-                  album={cell.album}
-                  size={COVER_ROW_TILE}
-                  selection={releases}
-                />
-              );
-            case "skeleton":
-              return (
-                <SkeletonGroup key={cellKey(cell)} label={strings.library.loadingAlbums}>
-                  <View className="flex-row" style={{ gap: grid.gutter }}>
-                    {Array.from({ length: SKELETON_TILES }, (_, index) => (
-                      <AlbumCardSkeleton key={index} size={COVER_ROW_TILE} />
-                    ))}
-                  </View>
-                </SkeletonGroup>
-              );
-          }
-        })}
-      </CoverRow>
-    </View>
+    <LibraryAlbumCard
+      albumId={cell.album.id}
+      title={album.title}
+      artist={album.albumArtist}
+      artworkUri={album.artworkUri}
+      size={size}
+      {...selectableRow(
+        cell.album,
+        selection,
+        () => openAlbum(cell.album.id, cell.album, { integrated }),
+        (options) => openAlbumActions(cell.album, options),
+      )}
+    />
   );
 }
 
@@ -298,8 +224,8 @@ function ArtistContent({ shown, openedIntegrated }: { shown: Shown; openedIntegr
   const loaded = shown.detail !== undefined;
   const detail = useMemo(() => shown.detail ?? unread(shown.artist), [shown.detail, shown.artist]);
   const list = useRef<LegendListRef>(null);
-  const { fontScale } = useWindowDimensions();
-  const shelfHeight = shelfRowHeight(fontScale);
+  const { fontScale, width } = useWindowDimensions();
+  const tile = releaseTile(width);
   const similarRow = similarArtistsRowHeight(fontScale);
   const bottomInset = useChromeInset();
   // The releases among these the Library has aren't YouTube Music's to add.
@@ -378,6 +304,18 @@ function ArtistContent({ shown, openedIntegrated }: { shown: Shown; openedIntegr
   useCompactTitleList({ list, find: null, scroll });
   // Each opening starts on Popular; the tab holds while the page stays on the stack.
   const [chosenTab, setTab] = useState<ArtistTab>("popular");
+  // Discography opens on All, and keeps the kind chosen for the visit.
+  const [releaseKind, setReleaseKind] = useState<ArtistReleaseKind>("all");
+  // The artist's releases by kind: the Library's albums with YouTube Music's it lacks after them,
+  // its Singles & EPs the Library lacks, and the Library's albums the artist appears on.
+  const releases = useMemo(
+    (): ArtistReleases<AlbumCell> => ({
+      albums: [...detail.albums.map(libraryCell), ...additions.albums.map(ytCell)],
+      singles: additions.singles.map(ytCell),
+      appearsOn: detail.appearsOn.map(libraryCell),
+    }),
+    [detail.albums, detail.appearsOn, additions],
+  );
   const view = useMemo(
     () =>
       artistTabItems({
@@ -391,24 +329,24 @@ function ArtistContent({ shown, openedIntegrated }: { shown: Shown; openedIntegr
         shows: shows.length > 0,
         // Every Library artist has a Stats block, read once the page is.
         stats: true,
+        releases,
+        releaseKind,
       }),
-    [chosenTab, pageSongs, yt.popular, found, ytLoading, kept, shows.length],
+    [chosenTab, pageSongs, yt.popular, found, ytLoading, kept, shows.length, releases, releaseKind],
   );
   const { items, tab } = view;
-  const tabSongs = useMemo(
-    () => items.flatMap((item) => (item.type === "song" ? [item.song] : [])),
-    [items],
-  );
-  const shelves = useMemo(
-    () => albumShelves(detail, additions, ytLoading, strings.library),
-    [detail, additions, ytLoading, strings],
-  );
-  // Albums and the open tab's songs select together; the bar acts on them in page order.
-  const selectable = useMemo(
-    () => selectableItems(detail, tabSongs, additions),
-    [detail, tabSongs, additions],
-  );
+  // Selection is over the open tab's items: its covers or its songs, in its order.
+  const selectable = useMemo(() => selectableItems(items), [items]);
   const page = useListSelection({ items: selectable, keyOf: mixedItemKey, target: mixedTarget });
+  const { end: endSelection } = page;
+  // Changing tabs ends a selection: what it held isn't on screen anymore.
+  const changeTab = useCallback(
+    (next: ArtistTab) => {
+      endSelection();
+      setTab(next);
+    },
+    [endSelection],
+  );
   const albumSelection = useMemo(() => albumSelectionOf(page), [page]);
   const releaseSelection = useMemo(() => ytAlbumSelectionOf(page), [page]);
   const rowSelection = useMemo(() => songSelection(page, selectedSong), [page]);
@@ -473,11 +411,45 @@ function ArtistContent({ shown, openedIntegrated }: { shown: Shown; openedIntegr
           return (
             <SimilarArtistsRow artists={item.artists} height={similarRow} selecting={selecting} />
           );
+        case "kinds":
+          return (
+            <ReleaseKindPills kinds={item.kinds} current={item.kind} onChange={setReleaseKind} />
+          );
+        case "covers":
+          return (
+            <ReleaseGridRow>
+              {item.covers.map((cell) => (
+                <ReleaseCell
+                  key={cellKey(cell)}
+                  cell={cell}
+                  size={tile}
+                  selection={albumSelection}
+                  releases={releaseSelection}
+                  integrated={integrated}
+                />
+              ))}
+            </ReleaseGridRow>
+          );
+        case "coverSkeletons":
+          return <ReleaseGridSkeletons size={tile} />;
         case "song":
           return null;
       }
     },
-    [findInArtist, shows, loaded, detail.artist.id, detail.songs, strings, similarRow, selecting],
+    [
+      findInArtist,
+      shows,
+      loaded,
+      detail.artist.id,
+      detail.songs,
+      strings,
+      similarRow,
+      selecting,
+      tile,
+      albumSelection,
+      releaseSelection,
+      integrated,
+    ],
   );
   // Headings and Fans might also like have fixed heights; About's other parts follow their
   // text, so the list measures them.
@@ -489,10 +461,11 @@ function ArtistContent({ shown, openedIntegrated }: { shown: Shown; openedIntegr
             titleHeadHeight(fontScale),
             similarRow,
             SEE_MORE_ROW,
-            shelfHeight,
+            // No other slot of this page has a fixed height.
+            0,
           )
         : undefined,
-    [shelfHeight, similarRow, fontScale],
+    [similarRow, fontScale],
   );
 
   // With Online and an answer found, the counts take in what YouTube Music adds to the page.
@@ -510,8 +483,7 @@ function ArtistContent({ shown, openedIntegrated }: { shown: Shown; openedIntegr
     .filter((part) => part !== null)
     .join(" · ");
 
-  // The hero, the count line with Follow, Play and Shuffle (the open tab's list), the album
-  // shelves, then the tabs.
+  // The hero, the count line with Follow, Play and Shuffle (the open tab's list), then the tabs.
   const head = (
     <>
       <ArtistHero artist={detail.artist} />
@@ -525,19 +497,7 @@ function ArtistContent({ shown, openedIntegrated }: { shown: Shown; openedIntegr
           filter={inLibrary.pill}
         />
       </View>
-      {shelves.map((shelf) => (
-        <View key={shelf.label}>
-          <TitleHead label={shelf.label} />
-          <AlbumShelfRow
-            cells={shelf.covers}
-            selection={albumSelection}
-            releases={releaseSelection}
-            integrated={integrated}
-            height={shelfHeight}
-          />
-        </View>
-      ))}
-      <ArtistTabBar tabs={view.tabs} current={tab} onChange={setTab} />
+      <ArtistTabBar tabs={view.tabs} current={tab} onChange={changeTab} />
     </>
   );
 
@@ -560,7 +520,7 @@ function ArtistContent({ shown, openedIntegrated }: { shown: Shown; openedIntegr
         albumSelection,
         releaseSelection,
         integrated,
-        shelfHeight,
+        tile,
         similarRow,
         selecting,
       }}
@@ -583,10 +543,10 @@ function ArtistContent({ shown, openedIntegrated }: { shown: Shown; openedIntegr
 
 /**
  * An artist (docs/spec.md › Artist page): their photo edge to edge with their name over its
- * foot, the count line with Follow, Play and Shuffle, their album shelves, then the tabs
- * (Core's `artistTabItems`). **Popular** (Songs with no Popular list) lists every song of the
- * artist in the sort chosen for artists, with Find in artist and the sort on one row at its top;
- * **About** holds the description, Shows, Stats and Fans might also like. While YT Music is on
+ * foot, the count line with Follow, Play and Shuffle, then the tabs (Core's `artistTabItems`).
+ * **Popular** (Songs with no Popular list) lists every song of the artist in the sort chosen for
+ * artists, with Find in artist and the sort on one row at its top; **Discography** their
+ * releases newest first, two covers to a row under pills for their kinds; **About** holds the description, Shows, Stats and Fans might also like. While YT Music is on
  * and the page may go online (`useYtOnlineAllowed`), the releases and every song YouTube Music
  * has of theirs that the Library lacks join the albums and songs by themselves, and Play,
  * Shuffle and taps play the mixed list; otherwise the page shows the Library alone. Opened from

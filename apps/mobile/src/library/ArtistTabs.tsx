@@ -1,9 +1,17 @@
-import type { ArtistTab, ArtistTabEntry } from "@wave/core";
+import type {
+  ArtistReleaseKind,
+  ArtistReleaseKindEntry,
+  ArtistTab,
+  ArtistTabEntry,
+} from "@wave/core";
+import type { ReactNode } from "react";
 import { ScrollView, useWindowDimensions, View } from "react-native";
 
 import { ArtistImage } from "@/catalog/ArtistImage";
 import { CELL, grid } from "@/catalog/grid";
+import { AlbumCardSkeleton, SkeletonGroup } from "@/catalog/Skeletons";
 import { CompactTitleMark } from "@/components/CompactTitle";
+import { FILTER_PILL_SLOP, FilterPill } from "@/components/FilterPill";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { useLocalisation } from "@/localisation/localisation";
@@ -161,5 +169,72 @@ export function ArtistTabBar({
         })}
       </ScrollView>
     </View>
+  );
+}
+
+/**
+ * Discography's kinds (All, Albums, Singles & EPs, Appears on; Core's `artistTabItems` leaves
+ * out a kind with nothing) as Search's filter pills over the grid, one on at a time, in a row
+ * that runs edge to edge and scrolls sideways when they don't fit.
+ */
+export function ReleaseKindPills({
+  kinds,
+  current,
+  onChange,
+}: {
+  kinds: readonly ArtistReleaseKindEntry[];
+  current: ArtistReleaseKind;
+  onChange: (kind: ArtistReleaseKind) => void;
+}) {
+  const { strings } = useLocalisation();
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      style={{ marginHorizontal: -grid.margin, flexGrow: 0 }}
+      contentContainerStyle={{
+        gap: CELL,
+        paddingHorizontal: grid.margin,
+        // Room above and below for the pills' 48dp touch targets, which the row would clip.
+        paddingVertical: Math.max(CELL * 2, FILTER_PILL_SLOP),
+      }}
+    >
+      {kinds.map(({ kind, label }) => (
+        <FilterPill
+          key={kind}
+          label={strings.library[label]}
+          selected={kind === current}
+          onPress={() => onChange(kind)}
+        />
+      ))}
+    </ScrollView>
+  );
+}
+
+/** The width of a Discography cover: two to a row, a gutter between, inside the page's margins. */
+export const releaseTile = (width: number): number =>
+  Math.floor((width - grid.margin * 2 - grid.gutter) / 2);
+
+/** One row of Discography's grid: two covers, or one on the last row of an odd count. */
+export function ReleaseGridRow({ children }: { children: ReactNode }) {
+  return (
+    <View className="flex-row" style={{ gap: grid.gutter, paddingBottom: CELL * 3 }}>
+      {children}
+    </View>
+  );
+}
+
+/** Discography's skeleton tiles while YouTube Music's releases are asked: two rows of two. */
+export function ReleaseGridSkeletons({ size }: { size: number }) {
+  const { strings } = useLocalisation();
+  return (
+    <SkeletonGroup label={strings.library.loadingAlbums}>
+      {[0, 1].map((row) => (
+        <ReleaseGridRow key={row}>
+          <AlbumCardSkeleton size={size} />
+          <AlbumCardSkeleton size={size} />
+        </ReleaseGridRow>
+      ))}
+    </SkeletonGroup>
   );
 }
