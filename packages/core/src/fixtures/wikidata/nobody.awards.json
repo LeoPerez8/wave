@@ -1,0 +1,25 @@
+{
+  "head": {
+    "vars": [
+      "item",
+      "st",
+      "award",
+      "group",
+      "time",
+      "work",
+      "award_en",
+      "group_en",
+      "work_en",
+      "award_mul",
+      "group_mul",
+      "work_mul",
+      "award_ptbr",
+      "group_ptbr",
+      "work_ptbr",
+      "award_pt",
+      "group_pt",
+      "work_pt"
+    ]
+  },
+  "results": { "bindings": [] }
+}

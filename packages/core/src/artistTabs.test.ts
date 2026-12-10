@@ -174,6 +174,26 @@ describe("artistTabItems", () => {
       assert.deepEqual(view.items, [{ type: "stats" }]);
     });
 
+    test("Awards follow the description, before Shows, and show About on their own", () => {
+      const about = { description: "Formed in 1992." };
+      const awards = [
+        {
+          id: "Q1",
+          award: "Example Music Awards",
+          years: [2023],
+          wins: [{ category: "Album of the Year", year: 2023, work: "Example Album" }],
+        },
+      ];
+      const view = artistTabItems(page({ chosen: "about", about, awards, shows: true }));
+      assert.deepEqual(view.items, [
+        { type: "about", about },
+        { type: "awards", awards },
+        { type: "shows" },
+      ]);
+      assert.deepEqual(tabsOf({ awards }), ["popular", "about"]);
+      assert.deepEqual(tabsOf({ awards: [] }), ["popular"]);
+    });
+
     test("Find's query doesn't narrow About", () => {
       const view = artistTabItems(page({ chosen: "about", stats: true, found: [] }));
       assert.deepEqual(view.items, [{ type: "stats" }]);

@@ -16,6 +16,8 @@ import {
   type YtArtistCandidate,
   type YtArtistSaved,
 } from "./ytArtist.ts";
+import type { WikidataAwardWin, WikidataAwardsKept } from "./wikidataAwards.ts";
+import type { YtSong } from "./ytMusic.ts";
 import type { YtQuietReason } from "./ytSearch.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -84,15 +86,54 @@ export const artistPageLookupReads = (
   allSongs: saved?.outcome === "found" && saved.page.allSongs !== undefined,
 });
 
+/**
+ * Whether to look the artist's awards up on Wikidata now: only when the page's own lookup may
+ * run (`artistPageLookupDue`'s conditions) and isn't due itself, since the awards are kept with
+ * the page they're found by. Then a kept page whose awards were never looked up is due; "no
+ * match" is tried again after a week, kept awards after 30 days, and a lookup that got no answer
+ * after a day.
+ */
+export const artistAwardsLookupDue = (context: ArtistPageLookupContext): boolean => {
+  const { enabled, online, settled, contentReady, saved, failedAt, now } = context;
+  if (!enabled || !online || !settled || !contentReady) return false;
+  if (saved?.outcome !== "found" || artistPageLookupDue({ ...context, failedAt: undefined }))
+    return false;
+  if (failedAt !== undefined && !reached(now - failedAt, ARTIST_PHOTO_RETRY_MS.failed))
+    return false;
+  const { awards } = saved.page;
+  if (awards === undefined) return true;
+  const since = now - awards.checkedAt;
+  return reached(
+    since,
+    awards.outcome === "unmatched" ? ARTIST_PHOTO_RETRY_MS.unmatched : ARTIST_PAGE_KEPT_MS,
+  );
+};
+
+/**
+ * What to save once the awards lookup for the page [browseId] ends with [awards], given what's
+ * saved for the artist now ([current]): that answer with the awards, so a page read again
+ * meanwhile isn't undone, or null (nothing saved) when it's no longer that artist's page.
+ */
+export const withArtistAwards = <S extends YtSong>(
+  current: YtArtistSaved<S> | null,
+  browseId: string,
+  awards: WikidataAwardsKept,
+): YtArtistSaved<S> | null =>
+  current?.outcome === "found" && current.browseId === browseId
+    ? { ...current, page: { ...current.page, awards } }
+    : null;
+
 /** What the Library's artist page shows of the artist's kept YouTube Music page. */
 export interface ArtistPageKept {
   /** Fans might also like, in YouTube Music's order; none when the page lists none. */
   readonly similar: readonly YtArtistCandidate[];
   /** About, or null when the page has no description. */
   readonly about: YtArtistAbout | null;
+  /** The artist's wins from Wikidata (`wikidataAwards` groups them); none for no match. */
+  readonly awards: readonly WikidataAwardWin[];
 }
 
-const NOTHING_KEPT: ArtistPageKept = { similar: [], about: null };
+const NOTHING_KEPT: ArtistPageKept = { similar: [], about: null, awards: [] };
 
 /**
  * What shows of what's [saved] for a Library artist: the kept page's similar
@@ -102,7 +143,11 @@ const NOTHING_KEPT: ArtistPageKept = { similar: [], about: null };
 export const artistPageKept = (saved: YtArtistSaved | null, enabled: boolean): ArtistPageKept =>
   !enabled || saved === null || saved.outcome !== "found"
     ? NOTHING_KEPT
-    : { similar: saved.page.similar ?? [], about: ytArtistAbout(saved.page) };
+    : {
+        similar: saved.page.similar ?? [],
+        about: ytArtistAbout(saved.page),
+        awards: saved.page.awards?.outcome === "found" ? saved.page.awards.wins : [],
+      };
 
 /** How a lookup ended, for the app log: the page kept, no match, or why it got no answer. */
 export type ArtistPageLookupEnd = "found" | "unmatched" | YtQuietReason | "disabled";
@@ -119,6 +164,21 @@ const LOOKUP_ENDS: Readonly<Record<ArtistPageLookupEnd, string>> = {
 // not UI text: the app log's line
 export const artistPageLookupLine = (name: string, end: ArtistPageLookupEnd): string =>
   `The YouTube Music page lookup for the Library artist "${name}" ${LOOKUP_ENDS[end]}`;
+
+/** How an awards lookup ended, for the app log. */
+export type ArtistAwardsLookupEnd =
+  | { readonly outcome: "found"; readonly count: number }
+  | { readonly outcome: "unmatched" }
+  | { readonly outcome: YtQuietReason | "disabled" };
+
+/** What the app log says once the Wikidata awards lookup of the Library artist [name] ends. */
+// not UI text: the app log's line
+export const artistAwardsLookupLine = (name: string, end: ArtistAwardsLookupEnd): string =>
+  `The Wikidata awards lookup for the Library artist "${name}" ${
+    end.outcome === "found"
+      ? `found ${end.count} ${end.count === 1 ? "win" : "wins"}`
+      : LOOKUP_ENDS[end.outcome]
+  }`;
 
 /** When each Library artist's lookup last got no answer (ms), by `identityKey` of the name, the latest last. */
 export type ArtistPageLookupFailures = ReadonlyMap<string, number>;

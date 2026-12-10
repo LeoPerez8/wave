@@ -8,6 +8,8 @@
 import type { ArtistRow } from "@wave/client";
 import { artistOpeningRequest } from "@wave/client/ytArtistFetch";
 import {
+  artistAwardsLookupDue,
+  artistAwardsLookupLine,
   artistPageKept,
   artistPageLookupDue,
   artistPageLookupFailedAt,
@@ -16,10 +18,14 @@ import {
   identityKey,
   parseArtistPageLookupFailures,
   storedArtistPageLookupFailures,
+  lookUpWikidataAwards,
+  withArtistAwards,
   withArtistPageLookupEnded,
+  type ArtistAwardsLookupEnd,
   type ArtistPageLookupEnd,
   type ArtistPageLookupFailures,
   type SimilarArtistLink,
+  type WikidataAwardWin,
   type YtArtistAbout,
   type YtArtistSaved,
 } from "@wave/core";
@@ -38,7 +44,9 @@ import type { NativeYtSong } from "@/native/waveYtMusic";
 import { useYtMusicEnabled, ytMusicEnabled } from "@/settings/ytMusic";
 
 import { useSimilarArtists } from "./artistPage";
-import { fetchArtist } from "./artistSection";
+import { fetchArtist, saveYtArtistAnswer } from "./artistSection";
+import { keptYtArtist } from "./knownYtArtists";
+import { askWikidata, WikidataRequestError } from "./wikidata";
 import { YtMusicError } from "./YtMusic";
 
 type Saved = YtArtistSaved<NativeYtSong>;
@@ -71,6 +79,28 @@ const lookupEnded = (name: string, end: ArtistPageLookupEnd): void => {
   );
 };
 
+/** The awards lookups that got no answer, kept apart from the page's: each has its own day. */
+const awardFailures = persistedSetting<ArtistPageLookupFailures>({
+  key: "ytmusic.artistAwardsLookupFailures",
+  read: parseArtistPageLookupFailures,
+  write: storedArtistPageLookupFailures,
+  persistDelayMs: 1000,
+});
+
+/** Logs how [name]'s awards lookup ended and remembers, or forgets, its failure. */
+const awardsLookupEnded = (name: string, end: ArtistAwardsLookupEnd): void => {
+  const answered = end.outcome === "found" || end.outcome === "unmatched";
+  appLog(answered ? "info" : "warn", TAG, artistAwardsLookupLine(name, end));
+  awardFailures.set(
+    withArtistPageLookupEnded(
+      awardFailures.get(),
+      name,
+      end.outcome === "found" || end.outcome === "unmatched" ? null : end.outcome,
+      Date.now(),
+    ),
+  );
+};
+
 /** The newer of two answers saved for an artist. */
 const newer = (a: Saved | null | undefined, b: Saved | null | undefined) =>
   a == null ? b : b == null ? a : a.checkedAt >= b.checkedAt ? a : b;
@@ -80,6 +110,8 @@ export interface ArtistKeptPageShown {
   readonly similar: readonly SimilarArtistLink<ArtistRow>[];
   /** About: the kept page's description and counts, or null without one. */
   readonly about: YtArtistAbout | null;
+  /** About's Awards: the wins from Wikidata kept with the page (`wikidataAwards` groups them). */
+  readonly awards: readonly WikidataAwardWin[];
 }
 
 /**
@@ -98,6 +130,12 @@ export interface ArtistKeptPageShown {
  * fails leaves the lookup to run. Only the artist's
  * name, their browse id and, for a page kept with every song of theirs, their
  * songs playlist's id are sent.
+ *
+ * Once a page is kept and its own lookup isn't due, the artist's awards are looked up on Wikidata
+ * when Core says so (`artistAwardsLookupDue`), under the same conditions and once per opening:
+ * by the browse id as a YouTube channel id, then by the name (`lookUpWikidataAwards`). The
+ * answer, "no match" included, is saved with the page (`withArtistAwards`) and logged with the
+ * page's lookup line.
  */
 export const useArtistKeptPage = (
   name: string,
@@ -176,7 +214,59 @@ export const useArtistKeptPage = (
     );
   }, [key, name, enabled, isOnline, settledNow, contentReady, saved, asking, loading, sight]);
 
+  // The awards, once per artist per opening, after the page's own lookup.
+  const awardsAsked = useRef<string | null>(null);
+  useEffect(() => {
+    const signal = leaving.current?.signal;
+    if (saved?.outcome !== "found" || signal === undefined || awardsAsked.current === key) return;
+    const due = artistAwardsLookupDue({
+      name,
+      enabled,
+      online: isOnline,
+      settled: settledNow,
+      contentReady,
+      saved,
+      failedAt: artistPageLookupFailedAt(awardFailures.get(), name),
+      now: Date.now(),
+    });
+    if (!due || asking()) return;
+    awardsAsked.current = key;
+    const canSend = () =>
+      !signal.aborted && sight.visible() && isScreenSettled() && ytMusicEnabled() && online();
+    const { browseId } = saved;
+    void lookUpWikidataAwards({ browseId, name }, askWikidata(canSend, signal), Date.now).then(
+      (awards) => {
+        if (signal.aborted) return;
+        awardsLookupEnded(
+          name,
+          awards.outcome === "found"
+            ? { outcome: "found", count: awards.wins.length }
+            : { outcome: "unmatched" },
+        );
+        // Onto what's saved by now, so a page read again meanwhile isn't undone.
+        const withAwards = withArtistAwards(
+          keptYtArtist<NativeYtSong>(key) ?? saved,
+          browseId,
+          awards,
+        );
+        if (withAwards === null) return;
+        setAnswer({ key, saved: withAwards });
+        void appRuntime.runPromise(saveYtArtistAnswer(key, withAwards).pipe(Effect.ignore));
+      },
+      (error: unknown) => {
+        if (signal.aborted) return;
+        const reason = error instanceof WikidataRequestError ? error.reason : "failed";
+        // Nothing was sent: it's tried again once it can be.
+        if (reason === "offline") awardsAsked.current = null;
+        awardsLookupEnded(name, { outcome: reason });
+      },
+    );
+  }, [key, name, enabled, isOnline, settledNow, contentReady, saved, asking, loading, sight]);
+
   const kept = useMemo(() => artistPageKept(saved ?? null, enabled), [saved, enabled]);
   const similar = useSimilarArtists(kept.similar, settled);
-  return useMemo(() => ({ similar, about: kept.about }), [similar, kept.about]);
+  return useMemo(
+    () => ({ similar, about: kept.about, awards: kept.awards }),
+    [similar, kept.about, kept.awards],
+  );
 };
