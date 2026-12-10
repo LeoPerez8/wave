@@ -32,6 +32,8 @@ type Props = {
    * proportion to the circle instead of in a type role.
    */
   shareScale?: boolean;
+  /** Square, edge to edge: the artist page's hero photo. */
+  square?: boolean;
 };
 
 /**
@@ -39,7 +41,13 @@ type Props = {
  * apart from albums): their downloaded photo, else their album-artwork image,
  * else their initial on a tinted field.
  */
-export function ArtistImage({ artist, size, large = false, shareScale = false }: Props) {
+export function ArtistImage({
+  artist,
+  size,
+  large = false,
+  shareScale = false,
+  square = false,
+}: Props) {
   const fill = useThemeColor("fill");
   const photo = useArtistPhoto(artist.name);
   const inCapture = useInCapture();
@@ -49,7 +57,7 @@ export function ArtistImage({ artist, size, large = false, shareScale = false }:
         { ...artist, photo },
         inCapture ? "original" : large ? PixelRatio.getPixelSizeForLayoutSize(size) : "thumbnail",
       );
-  const circle = { width: size, height: size, borderRadius: fullRadius(size) };
+  const circle = { width: size, height: size, borderRadius: square ? 0 : fullRadius(size) };
   const captured = useCapturedImage(uri);
   if (uri !== undefined && captured !== undefined) {
     // Drawn into a shared image: a bitmap the snapshot's software canvas can draw.
@@ -79,7 +87,7 @@ export function ArtistImage({ artist, size, large = false, shareScale = false }:
       />
     );
   }
-  return <ArtistMonogram name={artist.name} size={size} shareScale={shareScale} />;
+  return <ArtistMonogram name={artist.name} size={size} shareScale={shareScale} square={square} />;
 }
 
 /** The person glyph's stroke on an empty circle: decorative art, finer than any icon role. */
@@ -98,10 +106,12 @@ export function ArtistMonogram({
   name,
   size,
   shareScale = false,
+  square = false,
 }: {
   name: string;
   size: number;
   shareScale?: boolean;
+  square?: boolean;
 }) {
   const secondary = useThemeColor("secondary");
   const initial = artistInitial(name);
@@ -109,7 +119,7 @@ export function ArtistMonogram({
   return (
     <View
       className="items-center justify-center overflow-hidden bg-fill"
-      style={{ width: size, height: size, borderRadius: fullRadius(size) }}
+      style={{ width: size, height: size, borderRadius: square ? 0 : fullRadius(size) }}
     >
       {initial === "" ? (
         <IconUser size={size / 3} color={secondary} strokeWidth={MONOGRAM_STROKE} />

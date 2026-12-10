@@ -715,7 +715,6 @@ export {
   inLibraryStack,
   isDetailPath,
   playlistAddSongsPath,
-  artistSongsPath,
   tabOfPath,
 } from "./navigation.ts";
 export type { DetailScreen } from "./navigation.ts";
@@ -4189,3 +4188,13 @@ export type {
   PublicOrbitStep,
   PublicOrbitTrack,
 } from "./publicOrbit.ts";
+export { artistTabItems } from "./artistTabs.ts";
+export type {
+  ArtistTab,
+  ArtistTabEntry,
+  ArtistTabHeading,
+  ArtistTabItem,
+  ArtistTabLabel,
+  ArtistTabsInput,
+  ArtistTabsView,
+} from "./artistTabs.ts";

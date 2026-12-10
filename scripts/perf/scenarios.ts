@@ -406,7 +406,7 @@ export const SCENARIOS: readonly Scenario[] = [
   {
     name: "push-artist",
     summary:
-      "Library › Artists › the fixture's artist, until its page's stats block is on screen, and back.",
+      "Library › Artists › the fixture's artist, until its page's songs are on screen, and back.",
     setup: [
       { kind: "tap", target: tab("Library") },
       { kind: "tap", target: { text: "Artists" } },
@@ -415,7 +415,7 @@ export const SCENARIOS: readonly Scenario[] = [
       {
         measure: "push",
         action: { kind: "tap", target: { text: artist ?? "" } },
-        expect: { mark: "artist.stats" },
+        expect: { mark: "artist.page" },
       },
       { measure: "pop", action: { kind: "tap", target: { desc: "Back" } }, expect: route },
     ],
@@ -530,10 +530,16 @@ export const SCENARIOS: readonly Scenario[] = [
       named("artist", {
         measure: "push",
         action: { kind: "tap", target: { text: artist ?? "" } },
-        expect: { mark: "artist.stats" },
+        expect: { mark: "artist.page" },
       }),
-      // A Similar artists card for an artist outside the Library opens its YT Music page.
-      ...(ytArtist ? named("yt-artist", pushPop({ text: ytArtist })) : []),
+      // A Fans might also like card for an artist outside the Library, in the page's About tab,
+      // opens its YT Music page.
+      ...(ytArtist
+        ? named(
+            "yt-artist",
+            pushPop({ text: ytArtist }, [{ kind: "tap", target: { text: "About" } }]),
+          )
+        : []),
       named("artist", {
         measure: "pop",
         action: { kind: "tap", target: { desc: "Back" } },

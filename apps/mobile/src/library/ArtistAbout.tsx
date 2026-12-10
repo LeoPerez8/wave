@@ -20,12 +20,19 @@ const FOLDED_LINES = 4;
  * each left out when there's none. Which artists get one is Core's
  * (`artistPageItems`, `ytArtistAbout`).
  */
-export function ArtistAbout({ about }: { about: ArtistPageAbout }) {
+export function ArtistAbout({
+  about,
+  heading = true,
+}: {
+  about: ArtistPageAbout;
+  /** Its own heading; the About tab, which names it already, leaves it out. */
+  heading?: boolean;
+}) {
   // Another description (a lookup replacing the kept one) starts folded, its lines uncounted.
-  return <AboutCard key={about.description} about={about} />;
+  return <AboutCard key={about.description} about={about} heading={heading} />;
 }
 
-function AboutCard({ about }: { about: ArtistPageAbout }) {
+function AboutCard({ about, heading }: { about: ArtistPageAbout; heading: boolean }) {
   const { strings } = useLocalisation();
   const [expanded, setExpanded] = useState(false);
   // How many lines the whole text takes, counted by an unseen copy laid out at
@@ -38,7 +45,11 @@ function AboutCard({ about }: { about: ArtistPageAbout }) {
   ].filter((count) => count !== null);
   return (
     <View>
-      <TitleHead label={strings.library.about} />
+      {heading ? (
+        <TitleHead label={strings.library.about} />
+      ) : (
+        <View style={{ height: CELL * 3 }} />
+      )}
       <View style={{ marginBottom: CELL * 2 }}>
         <View>
           <Text variant="body" numberOfLines={expanded ? undefined : FOLDED_LINES}>

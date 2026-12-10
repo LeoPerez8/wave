@@ -1,2 +1,2 @@
-// An artist's Songs screen, their page's See more.
-export { ArtistSongsScreen as default } from "@/app/library/artist/[id]";
+// The artist's Songs screen's route: on the phone it opens their page, on Popular.
+export { default } from "@/app/library/artist/[id]";

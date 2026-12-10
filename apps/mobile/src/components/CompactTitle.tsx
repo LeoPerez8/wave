@@ -201,6 +201,24 @@ export function useCompactTitleList({
   }, [setGoUp, list, openingOffset, querying, reduceMotion, onGoUp]);
 }
 
+/**
+ * A ground behind a header laid over its page (the artist page's hero): it fades in with the
+ * compact title, so the bar reads over the rows once the hero has scrolled away.
+ */
+export function CompactTitleGround() {
+  const state = use(CompactTitleContext);
+  const fade = useAnimatedStyle(() => ({
+    opacity: withTiming(state?.shown.get() === true ? 1 : 0, FADE),
+  }));
+  return (
+    <Animated.View
+      pointerEvents="none"
+      className="bg-background"
+      style={[{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }, fade]}
+    />
+  );
+}
+
 /** The header's side, beside Back: nothing outside a `CompactTitleFrame`. */
 export function CompactTitle() {
   const state = use(CompactTitleContext);

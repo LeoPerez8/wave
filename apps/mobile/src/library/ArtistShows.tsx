@@ -4,24 +4,39 @@ import { Linking, View } from "react-native";
 import { Text } from "@/components/Text";
 import { TitleHead } from "@/catalog/TitleHead";
 import { CELL } from "@/catalog/grid";
-import { formatDate } from "@wave/core";
+import { formatDate, type FollowShow } from "@wave/core";
 import { useFollow } from "./follows";
 import { useShowCards } from "@/home/upcomingShowCards";
 import { useFollowedArtistsEnabled } from "@/settings/followedArtists";
 import { currentFollowCountry, useFollowCountryName } from "@/settings/followCountry";
 import { TextButton } from "@/components/TextButton";
 import { useLocalisation } from "@/localisation/localisation";
-/** Shows in <Country>, a title over its shows (#1957): a shows-level artist's upcoming shows, soonest first; absent with none. */
-export function ArtistShows({ name }: { name: string }) {
+/** A shows-level artist's upcoming shows in the owner's country, soonest first; none otherwise. */
+export function useArtistShows(name: string): readonly FollowShow[] {
   const follow = useFollow(name);
   const enabled = useFollowedArtistsEnabled();
-  const countryName = useFollowCountryName();
   const country = currentFollowCountry();
-  const { language, strings } = useLocalisation();
   const followed = useMemo(() => (follow === null ? [] : [follow]), [follow]);
-  const shows = useShowCards(followed, country, enabled && follow?.level === "shows");
-  const visible = shows.filter((s) => s.country === country);
-  if (!enabled || follow?.level !== "shows" || visible.length === 0) return null;
+  const level = enabled && follow?.level === "shows";
+  const shows = useShowCards(followed, country, level);
+  return useMemo(
+    () => (level ? shows.filter((show) => show.country === country) : NO_SHOWS),
+    [level, shows, country],
+  );
+}
+
+const NO_SHOWS: readonly FollowShow[] = [];
+
+/** Shows in <Country>, a title over its shows (#1957): a shows-level artist's upcoming shows, soonest first; absent with none. */
+export function ArtistShows({ name }: { name: string }) {
+  return <ArtistShowsList shows={useArtistShows(name)} />;
+}
+
+/** Shows in <Country> over [shows] (`useArtistShows`'); absent with none. */
+export function ArtistShowsList({ shows: visible }: { shows: readonly FollowShow[] }) {
+  const countryName = useFollowCountryName();
+  const { language, strings } = useLocalisation();
+  if (visible.length === 0) return null;
   return (
     <View>
       <TitleHead label={strings.shows.shelf(countryName)} wraps />
