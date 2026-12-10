@@ -13,6 +13,20 @@ import { Text } from "./Text";
 import { TitleMenuButton, TitlePress, type TitleLongPress } from "./TitleLongPress";
 import { TITLE_CONTROL_OUTDENT } from "./titleMenu";
 
+/** The room over Back's row under the status bar, in dp. */
+const HEADER_TOP = 4;
+
+/** Back's row: one icon button's touch target. */
+const BACK_ROW = 48;
+
+/**
+ * The height of a header laid over its page (`overlay`, with no title under Back), so what the
+ * page pins under it (the artist page's tabs) sits right below.
+ */
+export function useOverlayHeaderHeight(): number {
+  return useSafeAreaInsets().top + HEADER_TOP + BACK_ROW;
+}
+
 /**
  * The header of a pushed screen: back, then the title in the same quiet voice.
  * Screens that set their title in their content (an album under its cover) omit it.
@@ -42,7 +56,7 @@ export function ScreenHeader({
     <View
       className={clear ? undefined : "bg-background"}
       style={[
-        { paddingTop: insets.top + 4 },
+        { paddingTop: insets.top + HEADER_TOP },
         overlay ? { position: "absolute", top: 0, left: 0, right: 0, zIndex: 2 } : null,
       ]}
     >
@@ -51,6 +65,7 @@ export function ScreenHeader({
         <View className={overlay ? "rounded-full bg-background/70" : undefined}>
           <IconButton
             icon={IconArrowLeft}
+            size={BACK_ROW}
             label={strings.settings.back}
             onPress={() => router.back()}
           />

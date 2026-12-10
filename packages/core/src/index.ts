@@ -4203,3 +4203,10 @@ export type {
   ArtistReleaseKindLabel,
   ArtistReleases,
 } from "./artistTabs.ts";
+export {
+  artistTabBarPinned,
+  artistTabOpening,
+  artistTabsMinHeight,
+  settleArtistTabSwipe,
+} from "./artistTabPager.ts";
+export type { ArtistTabBarPlace, ArtistTabSwipe } from "./artistTabPager.ts";

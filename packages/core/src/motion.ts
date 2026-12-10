@@ -18,6 +18,8 @@ export const MOTION_MS = {
    * swiped off the top, and a held skip's label showing.
    */
   rowRemoval: 160,
+  /** The artist page's tab underline sliding to the tab chosen, and its tab bar fading in pinned. */
+  tabSwitch: 180,
   /** How long Now Playing's popped star stays before it fades. */
   starHold: 700,
   /** How long the lyrics size pill stays once a pinch's fingers leave, before it fades as the star does. */
