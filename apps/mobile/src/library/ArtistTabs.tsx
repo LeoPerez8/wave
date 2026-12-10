@@ -1,11 +1,22 @@
-import type {
-  ArtistReleaseKind,
-  ArtistReleaseKindEntry,
-  ArtistTab,
-  ArtistTabEntry,
+import {
+  artistTabBarPinned,
+  MOTION_MS,
+  type ArtistReleaseKind,
+  type ArtistReleaseKindEntry,
+  type ArtistTab,
+  type ArtistTabEntry,
 } from "@wave/core";
-import type { ReactNode } from "react";
-import { ScrollView, useWindowDimensions, View } from "react-native";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { ScrollView, useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
+import Animated, {
+  useAnimatedReaction,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+  type SharedValue,
+} from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 
 import { ArtistImage } from "@/catalog/ArtistImage";
 import { CELL, grid } from "@/catalog/grid";
@@ -31,6 +42,9 @@ const SCRIM_SHARE = 0.55;
 
 /** The underline under the tab on: 3dp, the accent's only mark on the bar. */
 const UNDERLINE = 3;
+
+/** The underline sliding to the tab chosen; with reduce motion it jumps (it isn't drawn). */
+const UNDERLINE_SLIDE = { duration: MOTION_MS.tabSwitch };
 
 /** The Follow pill's drawn height; its touch target reaches 48dp through slop. */
 const PILL_HEIGHT = CELL * 4;
@@ -109,24 +123,56 @@ export function FollowPill({ artist }: { artist: ArtistRow }) {
   );
 }
 
+/** A tab's place along the bar, in the bar's content. */
+interface TabPlace {
+  readonly x: number;
+  readonly width: number;
+}
+
+/** The underline's slide from the tab that was on to the one on now. */
+interface UnderlineSlide {
+  readonly from: TabPlace;
+  readonly to: TabPlace;
+}
+
 /**
  * The tabs under the head: text tabs in subheadline 500, the one on in ink with the accent's
  * underline, the others in the secondary tone, a hairline closing the bar. They scroll sideways
  * when they don't fit (a large font, a long translation); TalkBack reads each as a tab with its
- * selected state. Which tabs show and their labels are Core's (`artistTabItems`).
+ * selected state. Which tabs show and their labels are Core's (`artistTabItems`). Changing tabs
+ * slides the underline to the new one; with reduce motion it jumps. The first frame draws the
+ * underline still, under the tab on, with no animation.
  */
 export function ArtistTabBar({
   tabs,
   current,
   onChange,
+  onLayout,
 }: {
   tabs: readonly ArtistTabEntry[];
   current: ArtistTab;
   onChange: (tab: ArtistTab) => void;
+  onLayout?: (event: LayoutChangeEvent) => void;
 }) {
   const { strings } = useLocalisation();
+  const reduceMotion = useReducedMotion();
+  const places = useRef(new Map<ArtistTab, TabPlace>());
+  const [slide, setSlide] = useState<UnderlineSlide | null>(null);
+  const was = useRef(current);
+  useLayoutEffect(() => {
+    const from = places.current.get(was.current);
+    const to = places.current.get(current);
+    if (was.current === current) return;
+    was.current = current;
+    setSlide(reduceMotion || from === undefined || to === undefined ? null : { from, to });
+  }, [current, reduceMotion]);
+  const done = useCallback(() => setSlide(null), []);
   return (
-    <View className="border-b border-separator" style={{ marginHorizontal: -grid.margin }}>
+    <View
+      className="border-b border-separator"
+      style={{ marginHorizontal: -grid.margin }}
+      onLayout={onLayout}
+    >
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -145,30 +191,119 @@ export function ArtistTabBar({
               accessibilityRole="tab"
               accessibilityState={{ selected: on }}
               onPress={() => onChange(tab)}
+              onLayout={(event) => {
+                const { x, width } = event.nativeEvent.layout;
+                places.current.set(tab, { x, width });
+              }}
               style={{ height: TAB_HEIGHT, paddingHorizontal: CELL }}
             >
               <Text variant="subheadline" weight={500} tone={on ? "foreground" : "secondary"}>
                 {name}
               </Text>
-              {on && (
-                <View
-                  className="bg-accent"
-                  style={{
-                    position: "absolute",
-                    left: CELL,
-                    right: CELL,
-                    bottom: 0,
-                    height: UNDERLINE,
-                    borderTopLeftRadius: UNDERLINE,
-                    borderTopRightRadius: UNDERLINE,
-                  }}
-                />
-              )}
+              {on && slide === null && <View className="bg-accent" style={UNDERLINE_STYLE} />}
             </TextButton>
           );
         })}
+        {slide !== null && <SlidingUnderline slide={slide} onDone={done} />}
       </ScrollView>
     </View>
+  );
+}
+
+/** The underline's shape, under a tab inside its side padding. */
+const UNDERLINE_STYLE = {
+  position: "absolute",
+  left: CELL,
+  right: CELL,
+  bottom: 0,
+  height: UNDERLINE,
+  borderTopLeftRadius: UNDERLINE,
+  borderTopRightRadius: UNDERLINE,
+} as const;
+
+/**
+ * The underline on its way from one tab to the next ([slide]); [onDone] once it's there, when
+ * the tab on draws its own again. Mounted only for the move.
+ */
+function SlidingUnderline({ slide, onDone }: { slide: UnderlineSlide; onDone: () => void }) {
+  const left = useSharedValue(slide.from.x);
+  const width = useSharedValue(slide.from.width);
+  useEffect(() => {
+    width.set(withTiming(slide.to.width, UNDERLINE_SLIDE));
+    left.set(
+      withTiming(slide.to.x, UNDERLINE_SLIDE, (finished) => {
+        if (finished) scheduleOnRN(onDone);
+      }),
+    );
+  }, [slide, left, width, onDone]);
+  const place = useAnimatedStyle(() => ({
+    left: left.get() + CELL,
+    width: Math.max(0, width.get() - CELL * 2),
+  }));
+  return (
+    <Animated.View
+      pointerEvents="none"
+      className="bg-accent"
+      style={[UNDERLINE_STYLE, { right: undefined }, place]}
+    />
+  );
+}
+
+/**
+ * The tab bar again, pinned under Back once the list has scrolled the head's bar up to it
+ * (Core's `artistTabBarPinned`), on the page's ground, so the tabs stay in reach however far a
+ * tab's list goes. It fades in and out; with reduce motion it jumps. While it isn't pinned
+ * TalkBack and taps pass it by. The page mounts it once the head's bar is measured, after the
+ * first frame.
+ */
+export function PinnedArtistTabBar({
+  scroll,
+  barTop,
+  headerHeight,
+  ...bar
+}: {
+  scroll: SharedValue<number>;
+  /** The head's bar's top in the list's content. */
+  barTop: number;
+  /** Back's bar, laid over the page's top: the pinned bar sits right under it. */
+  headerHeight: number;
+  tabs: readonly ArtistTabEntry[];
+  current: ArtistTab;
+  onChange: (tab: ArtistTab) => void;
+}) {
+  const reduceMotion = useReducedMotion();
+  const pinned = useSharedValue(false);
+  const [shown, setShown] = useState(false);
+  useAnimatedReaction(
+    () => artistTabBarPinned({ scroll: scroll.get(), barTop, headerHeight }),
+    (now, before) => {
+      pinned.set(now);
+      if (now !== (before ?? false)) scheduleOnRN(setShown, now);
+    },
+    [scroll, barTop, headerHeight],
+  );
+  const fade = useAnimatedStyle(() => ({
+    opacity: withTiming(pinned.get() ? 1 : 0, { duration: reduceMotion ? 0 : MOTION_MS.tabSwitch }),
+  }));
+  return (
+    <Animated.View
+      className="bg-background"
+      pointerEvents={shown ? "auto" : "none"}
+      accessibilityElementsHidden={!shown}
+      importantForAccessibility={shown ? "auto" : "no-hide-descendants"}
+      style={[
+        {
+          position: "absolute",
+          top: headerHeight,
+          left: 0,
+          right: 0,
+          paddingHorizontal: grid.margin,
+        },
+        fade,
+      ]}
+    >
+      <ArtistTabBar {...bar} />
+    </Animated.View>
   );
 }
 
