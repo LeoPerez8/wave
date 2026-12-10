@@ -542,6 +542,15 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
   },
   {
     ...screen(
+      "yt-artist-tabs-about",
+      "/library/artists",
+      "The YouTube Music artist page's About tab: its description, Awards and Fans might also like, with no Stats.",
+    ),
+    target: "artist",
+    open: (target) => ytArtistTabs(target, "about"),
+  },
+  {
+    ...screen(
       "playlist",
       "/library/playlists",
       "The playlist with the most songs, opened from Playlists.",

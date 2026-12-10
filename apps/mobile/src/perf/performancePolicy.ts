@@ -807,6 +807,19 @@ export const OPENING_REQUESTS: Record<string, Exception> = {
       ],
     },
   },
+  "ytmusic/artistKeptPage.ts#useYtArtistAwards": {
+    kind: "opening",
+    reason:
+      "The YouTube Music artist page's Awards (#2043): Wikidata's SPARQL endpoint (global fetch, ytmusic/wikidata.ts) at most once per opening, only when Core's ytArtistAwardsLookupDue says so (the page read and not being asked for, the screen settled, YT Music on, Android connectivity; awards never looked up, no match a week ago, kept awards 30 days old, a failure a day ago). Every request rechecks sight, settlement, the YT Music switch and connectivity when it runs, and leaving the page aborts it with nothing saved.",
+    deferred: {
+      settlement: "screen",
+      connectivity: "android",
+      tests: [
+        "packages/core/src/artistPageLookup.test.ts",
+        "packages/core/src/wikidataAwards.test.ts",
+      ],
+    },
+  },
   "ytmusic/albumSection.ts#useYtAlbumSection": {
     kind: "opening",
     reason:
