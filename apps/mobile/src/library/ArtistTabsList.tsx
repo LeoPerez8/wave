@@ -1,12 +1,14 @@
 import {
   artistTabItems,
-  artistTabOpening,
   artistTabsMinHeight,
+  chooseArtistTab,
   discoverTrackId,
+  inLibraryFilter,
   type ArtistReleaseKind,
   type ArtistTab,
   type ArtistTabItem,
   type ArtistTabsInput,
+  type Catalogue,
   type FollowShow,
   type QueueContext,
   type SimilarArtistLink,
@@ -15,7 +17,15 @@ import {
   type MixedSong,
 } from "@wave/core";
 import type { LegendListRef } from "@legendapp/list/react-native";
-import { useCallback, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
+import {
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import { useWindowDimensions, View } from "react-native";
 
 import { TitleHead, titleHeadHeight } from "@/catalog/TitleHead";
@@ -63,6 +73,7 @@ import {
   releaseTile,
 } from "./ArtistTabs";
 import { ArtistTabSwipe } from "./ArtistTabSwipe";
+import { useFavoriteWithoutFileVideos } from "./favorites";
 import { entryText, FindField, NoMatch, useFindInLegendList } from "./FindInPlaylist";
 import { LibraryAlbumCard } from "./LibraryAlbumCard";
 import { openAlbum } from "./routes";
@@ -95,6 +106,32 @@ export const ytCell = (album: YtArtistAlbum): AlbumCell => ({
 
 /** A song of an artist page's tabs: the Library's or a stream, as either page lists them. */
 export type ArtistPageSong = MixedSong<NativeYtSong, SongRow>;
+
+/**
+ * An artist page's count line under its hero: "10 albums · 85 songs", the albums left out when
+ * there are none.
+ */
+export const artistCountLine = (
+  counts: { readonly albums: number; readonly songs: number },
+  strings: Catalogue,
+): string =>
+  [
+    counts.albums > 0 ? strings.library.albumCount(counts.albums) : null,
+    strings.library.songCount(counts.songs),
+  ]
+    .filter((part) => part !== null)
+    .join(" · ");
+
+/**
+ * The In Library tab over an artist page's [songs] (Core's `inLibraryFilter`, on): a favorite
+ * without a file counts, so a song starred, unstarred or downloaded joins or leaves the tab.
+ */
+export function useArtistInLibrary<S extends ArtistPageSong>(
+  songs: readonly S[],
+): ArtistTabsKnown<S>["inLibrary"] {
+  const favoriteVideos = useFavoriteWithoutFileVideos();
+  return useMemo(() => inLibraryFilter(songs, favoriteVideos, true), [songs, favoriteVideos]);
+}
 
 type Similar = SimilarArtistLink<ArtistRow>;
 
@@ -285,17 +322,32 @@ export function ArtistTabsList<S extends ArtistPageSong>({
   const selectable = useMemo(() => selectableItems(items, yourAlbums), [items, yourAlbums]);
   const page = useListSelection({ items: selectable, keyOf: mixedItemKey, target });
   const { end: endSelection } = page;
-  // Changing tabs ends a selection: what it held isn't on screen anymore. A tab chosen while the
-  // tabs are pinned opens at its top, right under them.
+  const { query, clear: clearFind } = findInArtist;
+  // Another tab (a tap on the bar, pinned or not, or a swipe) opens with Find empty and ends a
+  // selection; chosen while the tabs are pinned, it opens at its top, right under them (Core's
+  // `chooseArtistTab`).
   const changeTab = useCallback(
     (next: ArtistTab) => {
-      endSelection();
-      const opening = artistTabOpening({ scroll: scroll.get(), barTop, headerHeight });
-      if (opening !== null) void list.current?.scrollToOffset({ offset: opening, animated: false });
-      setTab(next);
+      const choice = chooseArtistTab({ tab, query }, next, {
+        scroll: scroll.get(),
+        barTop,
+        headerHeight,
+      });
+      if (choice.endsSelection) endSelection();
+      if (choice.visit.query === "") clearFind();
+      if (choice.opening !== null)
+        void list.current?.scrollToOffset({ offset: choice.opening, animated: false });
+      setTab(choice.visit.tab);
     },
-    [endSelection, scroll, barTop, headerHeight],
+    [tab, query, endSelection, clearFind, scroll, barTop, headerHeight],
   );
+  // The tab shown changing by itself (the one chosen left the bar) empties Find too, before paint.
+  const shownTab = useRef(tab);
+  useLayoutEffect(() => {
+    if (shownTab.current === tab) return;
+    shownTab.current = tab;
+    clearFind();
+  }, [tab, clearFind]);
   const albumSelection = useMemo(() => albumSelectionOf(page), [page]);
   const releaseSelection = useMemo(() => ytAlbumSelectionOf(page), [page]);
   const rowSelection = useMemo(() => songSelection(page, selectedSong<S>), [page]);

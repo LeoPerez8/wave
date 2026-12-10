@@ -5,6 +5,7 @@ import {
   artistTabBarPinned,
   artistTabOpening,
   artistTabsMinHeight,
+  chooseArtistTab,
   settleArtistTabSwipe,
   type ArtistTab,
 } from "./index.ts";
@@ -89,5 +90,34 @@ describe("settleArtistTabSwipe", () => {
       }),
       "popular",
     );
+  });
+});
+
+describe("chooseArtistTab", () => {
+  const typed = { tab: "popular", query: "hello" } as const;
+
+  test("changing tabs clears Find's query and ends the selection", () => {
+    const change = chooseArtistTab(typed, "inLibrary", { ...place, scroll: 0 });
+    assert.deepEqual(change, {
+      visit: { tab: "inLibrary", query: "" },
+      opening: null,
+      endsSelection: true,
+    });
+  });
+
+  test("a tab chosen while the bar is pinned opens at its top, its Find empty", () => {
+    assert.deepEqual(chooseArtistTab(typed, "discography", { ...place, scroll: 1500 }), {
+      visit: { tab: "discography", query: "" },
+      opening: 320,
+      endsSelection: true,
+    });
+  });
+
+  test("choosing the tab already shown keeps the query, the selection and the scroll", () => {
+    assert.deepEqual(chooseArtistTab(typed, "popular", { ...place, scroll: 1500 }), {
+      visit: typed,
+      opening: null,
+      endsSelection: false,
+    });
   });
 });

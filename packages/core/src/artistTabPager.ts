@@ -41,6 +41,36 @@ export const artistTabBarPinned = (place: ArtistTabBarPlace): boolean => {
 export const artistTabOpening = (place: ArtistTabBarPlace): number | null =>
   artistTabBarPinned(place) ? pinsAt(place) : null;
 
+/** What the owner has open on the artist page: the tab shown and Find in artist's query in it. */
+export interface ArtistTabVisit {
+  readonly tab: ArtistTab;
+  readonly query: string;
+}
+
+/** The owner choosing a tab: the visit after it, where the list goes and whether a selection ends. */
+export interface ArtistTabChoice {
+  readonly visit: ArtistTabVisit;
+  /** The scroll the list goes to (`artistTabOpening`), or null to stay where it is. */
+  readonly opening: number | null;
+  /** Whether a selection ends: what it held isn't on screen anymore. */
+  readonly endsSelection: boolean;
+}
+
+/**
+ * The owner choosing tab [to] (a tap on the bar, pinned or not, or a swipe) from [visit]: another
+ * tab opens with Find empty, since a query narrows the songs of the tab it was typed in and the
+ * next tab's are others; a selection ends; with the bar pinned the tab opens right under it.
+ * Choosing the tab already shown changes nothing.
+ */
+export const chooseArtistTab = (
+  visit: ArtistTabVisit,
+  to: ArtistTab,
+  place: ArtistTabBarPlace,
+): ArtistTabChoice =>
+  to === visit.tab
+    ? { visit, opening: null, endsSelection: false }
+    : { visit: { tab: to, query: "" }, opening: artistTabOpening(place), endsSelection: true };
+
 /**
  * The least height of the list's content: the scroll that pins the bar and a screen's height
  * under it, so a tab shorter than the screen still opens right under the pinned bar. Undefined

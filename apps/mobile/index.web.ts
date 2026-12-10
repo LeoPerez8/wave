@@ -20,7 +20,12 @@ const show = (error: unknown): void => {
   pre.textContent = error instanceof Error ? (error.stack ?? error.message) : String(error);
   (document.getElementById("root") ?? document.body).prepend(pre);
 };
-addEventListener("error", (event) => show(event.error ?? event.message));
+// A ResizeObserver that couldn't deliver every change in one frame (a list measuring About's
+// text) delivers the rest on the next: the browser reports it as an error, but nothing failed.
+addEventListener("error", (event) => {
+  if (event.error == null && String(event.message).startsWith("ResizeObserver loop")) return;
+  show(event.error ?? event.message);
+});
 addEventListener("unhandledrejection", (event) => show(event.reason));
 
 // Hermes allows detached calls; browser timers and animation frames require their receiver.

@@ -4231,7 +4231,13 @@ export type {
 export {
   artistTabBarPinned,
   artistTabOpening,
+  chooseArtistTab,
   artistTabsMinHeight,
   settleArtistTabSwipe,
 } from "./artistTabPager.ts";
-export type { ArtistTabBarPlace, ArtistTabSwipe } from "./artistTabPager.ts";
+export type {
+  ArtistTabBarPlace,
+  ArtistTabChoice,
+  ArtistTabSwipe,
+  ArtistTabVisit,
+} from "./artistTabPager.ts";
