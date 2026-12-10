@@ -5,7 +5,13 @@ import { View } from "react-native";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL } from "@/catalog/grid";
-import { PlayShuffle, type LastListAction } from "@/catalog/PlayShuffle";
+import {
+  HeadActionButton,
+  LineWithActions,
+  PlayShuffle,
+  type HeadAction,
+} from "@/catalog/PlayShuffle";
+import { WithInLibraryPill } from "@/library/InLibraryPill";
 import { usePlayPage } from "@/playback/hooks";
 
 /** A list's song count on its opening line ("12 songs"), in [strings]' language. */
@@ -13,8 +19,9 @@ export const songCount = (count: number, strings: Catalogue): string =>
   strings.library.songCount(count);
 
 /**
- * A list's opening: a catalog line (the count, a path…) over Play and
- * Shuffle, with the list's sort control (if any) on the right.
+ * A list's opening: a catalog line (the count, a path…) with the list's
+ * other action (Follow, Download) and sort control (if any) at its end, over
+ * Play and Shuffle, then [filter] (an artist's In Library pill) on its own line.
  */
 export function ListIntro({
   line,
@@ -23,6 +30,7 @@ export function ListIntro({
   context,
   sortControl,
   last,
+  filter,
 }: {
   line: string;
   /**
@@ -38,7 +46,8 @@ export function ListIntro({
   mixed?: readonly MixedSong<YtSong, SongRow>[] | undefined;
   context: QueueContext;
   sortControl?: ReactNode;
-  last?: LastListAction | null;
+  last?: HeadAction | null;
+  filter?: ReactNode;
 }) {
   const library = useMemo(
     () => songs?.map((track) => ({ source: "library" as const, track })),
@@ -52,13 +61,14 @@ export function ListIntro({
       onShuffle={() => play(true)}
       sortControl={sortControl}
       last={last}
+      filter={filter}
     />
   );
 }
 
 /**
- * What `ListIntro` draws: [line] over Play and Shuffle, [sortControl] (if
- * any) on the right.
+ * What `ListIntro` draws: [line] with [last] and [sortControl] (if any) at
+ * its end, over Play and Shuffle, then [filter] (if any) on its own line.
  */
 export function ListIntroLayout({
   line,
@@ -67,26 +77,36 @@ export function ListIntroLayout({
   sortControl,
   last,
   status,
+  filter,
 }: {
   line: string;
   onPlay: () => void;
   onShuffle: () => void;
   sortControl?: ReactNode;
-  last?: LastListAction | null;
+  last?: HeadAction | null;
   /** A status under the count line (Favorites' download progress). */
   status?: ReactNode;
+  /** A filter under Play and Shuffle (an artist's In Library pill). */
+  filter?: ReactNode;
 }) {
   return (
     <View style={{ gap: CELL, paddingBottom: CELL }}>
-      <CatalogLine>{line}</CatalogLine>
+      <LineWithActions
+        actions={
+          (last != null || sortControl !== undefined) && (
+            <>
+              {last != null && <HeadActionButton action={last} />}
+              {sortControl}
+            </>
+          )
+        }
+      >
+        <CatalogLine>{line}</CatalogLine>
+      </LineWithActions>
       {status}
-      <View className="flex-row items-center justify-between">
-        <PlayShuffle onPlay={onPlay} onShuffle={onShuffle} last={last} />
-        {sortControl !== undefined && (
-          // Its glyph sits on the right margin, like Back on the left.
-          <View className="-mr-3">{sortControl}</View>
-        )}
-      </View>
+      <WithInLibraryPill pill={filter}>
+        <PlayShuffle onPlay={onPlay} onShuffle={onShuffle} />
+      </WithInLibraryPill>
     </View>
   );
 }

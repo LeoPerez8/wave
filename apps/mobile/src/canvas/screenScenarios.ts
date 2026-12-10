@@ -12,6 +12,7 @@ import {
   type LookRow,
   type PageGradientMode,
 } from "@wave/core";
+import type { ArtistRow } from "@wave/client";
 import { getCanvasParams } from "./params";
 import type { CanvasScenario, UntargetedScenario } from "./scenarios";
 import { waitForControl } from "./waitFor";
@@ -47,6 +48,26 @@ const press = async (label: string): Promise<void> => {
 const nowPlaying = async (): Promise<void> => {
   const { openNowPlaying } = await import("@/nowPlaying/sheet");
   openNowPlaying();
+};
+
+/**
+ * [artist]'s page with YouTube Music's songs mixed in (`artistInLibraryFixture`), once its In
+ * Library pill shows: pressed when [on], then their Songs screen when [songs].
+ */
+const artistInLibrary = async (
+  artist: ArtistRow,
+  { on, songs }: { on: boolean; songs: boolean },
+): Promise<void> => {
+  const { artistInLibraryFixture } = await import("./artistInLibraryFixture");
+  const { openArtist, openArtistSongs } = await import("@/library/routes");
+  const { currentLocalisation } = await import("@/localisation/localisation");
+  await artistInLibraryFixture(artist);
+  openArtist(artist.id, artist);
+  const pill = currentLocalisation().strings.library.inLibrary;
+  // Shown once the page mixes the Library's songs with YouTube Music's.
+  if (on) await press(pill);
+  else await waitFor(() => document.querySelector(`[aria-label="${pill}"]`));
+  if (songs) openArtistSongs(artist.id, { integrated: true });
 };
 
 /** A seeded Look of yours: its primary, Colour at the Top and glass; it leaves the mode as it is. */
@@ -347,6 +368,33 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
       const { openArtist } = await import("@/library/routes");
       openArtist(target.id, target);
     },
+  },
+  {
+    ...screen(
+      "artist-in-library-off",
+      "/library/artists",
+      "The artist with the most songs mixed with YouTube Music's, In Library off.",
+    ),
+    target: "artist",
+    open: (target) => artistInLibrary(target, { on: false, songs: false }),
+  },
+  {
+    ...screen(
+      "artist-in-library-on",
+      "/library/artists",
+      "The artist with the most songs mixed with YouTube Music's, In Library on.",
+    ),
+    target: "artist",
+    open: (target) => artistInLibrary(target, { on: true, songs: false }),
+  },
+  {
+    ...screen(
+      "artist-songs-in-library-on",
+      "/library/artists",
+      "That artist's Songs screen, In Library on.",
+    ),
+    target: "artist",
+    open: (target) => artistInLibrary(target, { on: true, songs: true }),
   },
   {
     ...screen(

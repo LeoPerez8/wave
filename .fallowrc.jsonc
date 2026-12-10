@@ -42,6 +42,8 @@
     "apps/desktop/src/main/audio/process.ts",
     "apps/desktop/src/preload/index.ts",
     "apps/desktop/src/renderer/src/main.tsx",
+    // Metro's web build starts here: the canvas boot (docs/canvas.md).
+    "apps/mobile/index.web.ts",
   ],
   // Core's exports map preserves its public API; internal modules remain checked.
   // Android loads this WebView asset through Kotlin rather than a JS import.

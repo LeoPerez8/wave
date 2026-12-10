@@ -1,5 +1,6 @@
 import { ArtistShows } from "@/library/ArtistShows";
 import { useFollowAction } from "@/library/FollowButton";
+import { useInLibrary, WithInLibraryPill } from "@/library/InLibraryPill";
 import { useScreenContent } from "@/lib/screenTiming";
 import {
   ARTIST_PAGE_SONGS,
@@ -17,7 +18,7 @@ import {
 } from "@wave/core";
 import { Image } from "expo-image";
 import { useLocalSearchParams } from "expo-router";
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, type ReactNode } from "react";
 import { useWindowDimensions, View } from "react-native";
 
 import { Text } from "@/components/Text";
@@ -217,10 +218,10 @@ function YtArtistImage({
 }
 
 /**
- * The page's head, as the Library artist page's: image, name, then Play and
- * Shuffle. While the page loads ([loading]) a still circle stands in for an
- * image not known yet, a line for a name not known yet, and Play and Shuffle
- * have their skeleton.
+ * The page's head: image, name, Follow under it, then Play and Shuffle and
+ * [filter] (In Library) on its own line under them. While the page loads
+ * ([loading]) a still circle stands in for an image not known yet, a line for
+ * a name not known yet, and Play and Shuffle have their skeleton.
  */
 function Head({
   browseId,
@@ -229,6 +230,7 @@ function Head({
   cover,
   loading,
   onPlay,
+  filter,
 }: {
   browseId: string | null;
   name: string | null;
@@ -236,6 +238,7 @@ function Head({
   cover: string | null;
   loading: boolean;
   onPlay: ((shuffle: boolean) => void) | null;
+  filter: ReactNode;
 }) {
   const follow = useFollowAction({ name: name ?? "", ytBrowseId: browseId });
   const { width } = useWindowDimensions();
@@ -267,32 +270,39 @@ function Head({
           </CompactTitleMark>
         )}
       </View>
-      {loading ? (
-        <PlayShuffleSkeleton />
-      ) : onPlay !== null ? (
-        <PlayShuffle
-          onPlay={() => onPlay(false)}
-          onShuffle={() => onPlay(true)}
-          last={name === null ? null : follow}
-        />
-      ) : name !== null ? (
-        <ListAction {...follow} />
-      ) : null}
+      {name !== null && (
+        // No count line to end here, so Follow keeps its label, under the name.
+        <View className="items-center">
+          <ListAction {...follow} />
+        </View>
+      )}
+      <WithInLibraryPill pill={filter}>
+        {loading ? (
+          <PlayShuffleSkeleton />
+        ) : onPlay !== null ? (
+          <PlayShuffle onPlay={() => onPlay(false)} onShuffle={() => onPlay(true)} />
+        ) : null}
+      </WithInLibraryPill>
     </View>
   );
 }
 
-/** The Songs screen's head: the artist's name, "Songs · 42" under it, then Play and Shuffle. */
+/**
+ * The Songs screen's head: the artist's name, "Songs · 42" under it, then Play
+ * and Shuffle and [filter] (In Library) under them.
+ */
 function SongsHead({
   name,
   count,
   loading,
   onPlay,
+  filter,
 }: {
   name: string | null;
   count: number;
   loading: boolean;
   onPlay: ((shuffle: boolean) => void) | null;
+  filter: ReactNode;
 }) {
   const { strings } = useLocalisation();
   return (
@@ -309,11 +319,13 @@ function SongsHead({
       {!loading && (
         <CatalogLine>{strings.library.countedHeading(strings.library.songs, count)}</CatalogLine>
       )}
-      {loading ? (
-        <PlayShuffleSkeleton />
-      ) : onPlay !== null ? (
-        <PlayShuffle onPlay={() => onPlay(false)} onShuffle={() => onPlay(true)} />
-      ) : null}
+      <WithInLibraryPill pill={filter}>
+        {loading ? (
+          <PlayShuffleSkeleton />
+        ) : onPlay !== null ? (
+          <PlayShuffle onPlay={() => onPlay(false)} onShuffle={() => onPlay(true)} />
+        ) : null}
+      </WithInLibraryPill>
     </View>
   );
 }
@@ -350,11 +362,14 @@ function YtArtistList({
   cover,
   shows,
   opened,
+  filter,
 }: {
   page: ReturnType<typeof useYtArtistPage>;
   cover: string | null;
   shows: ArtistView;
   opened: Opened;
+  /** The In Library pill, or null where it isn't offered. */
+  filter: ReactNode;
 }) {
   const songsView = shows === "songs";
   const { strings } = useLocalisation();
@@ -430,6 +445,7 @@ function YtArtistList({
           count={songs.length}
           loading={loading}
           onPlay={songs.length === 0 ? null : (shuffle) => play(undefined, shuffle)}
+          filter={filter}
         />
       ) : (
         <Head
@@ -439,9 +455,10 @@ function YtArtistList({
           cover={cover}
           loading={loading}
           onPlay={songs.length === 0 ? null : (shuffle) => play(undefined, shuffle)}
+          filter={filter}
         />
       ),
-    [name, browseId, artworkUrl, cover, loading, songs.length, play, songsView],
+    [name, browseId, artworkUrl, cover, loading, songs.length, play, songsView, filter],
   );
   const footer = useMemo(
     () =>
@@ -562,16 +579,37 @@ function YtArtistScreenOf({ shows }: { shows: ArtistView }) {
   const browseId = params.id === YT_ARTIST_BY_NAME ? null : (params.id ?? "");
   const knownName = params.name === undefined || params.name === "" ? null : params.name;
   const offline = params.offline === "1";
-  const page = useYtArtistPage(browseId, knownName, offline);
+  const fetched = useYtArtistPage(browseId, knownName, offline);
+  // In Library, for this visit of the page and its Songs screen: offered once the page's songs
+  // mix the Library's with streams, it narrows every row, count and play.
+  const loading = fetched.view === null || fetched.view.note === "loading";
+  const inLibrary = useInLibrary(
+    `yt:${fetched.contextId}`,
+    fetched.view?.songs ?? NO_SONGS,
+    !loading,
+  );
+  const shown = useMemo(
+    () =>
+      fetched.view === null || inLibrary.rows === fetched.view.songs
+        ? fetched
+        : { ...fetched, view: { ...fetched.view, songs: inLibrary.rows } },
+    [fetched, inLibrary.rows],
+  );
   const cover = useOpenedArtistCover(browseId);
   const id = params.id ?? "";
   const opened = useMemo(() => ({ id, name: knownName, offline }), [id, knownName, offline]);
   return (
-    <CompactTitleFrame title={page.name ?? undefined}>
+    <CompactTitleFrame title={shown.name ?? undefined}>
       <View className="flex-1 bg-background">
         <PageTopGradient />
         <ScreenHeader />
-        <YtArtistList page={page} cover={cover} shows={shows} opened={opened} />
+        <YtArtistList
+          page={shown}
+          cover={cover}
+          shows={shows}
+          opened={opened}
+          filter={inLibrary.pill}
+        />
       </View>
     </CompactTitleFrame>
   );

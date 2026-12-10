@@ -69,7 +69,7 @@ function BarButton({
       onPress={onPress}
       opensMenu={opensMenu}
       className="flex-1"
-      style={{ width: undefined, height: undefined, gap: 2, paddingHorizontal: 2 }}
+      style={{ width: "auto", height: "auto", gap: 2, paddingHorizontal: 2 }}
       captionProps={{
         numberOfLines: 2,
         android_hyphenationFrequency: "normal",
@@ -215,7 +215,7 @@ export function SelectionHeaderRow({ style }: { style?: StyleProp<ViewStyle> }) 
 }
 
 /** The top of the screen while a list is selecting: `SelectionHeaderRow` over the screen's own header. */
-export function SelectionHeader() {
+function SelectionHeader() {
   const insets = useSafeAreaInsets();
   const selecting = useIsSelecting();
   if (!selecting) return null;

@@ -103,6 +103,9 @@ const boot = async (): Promise<void> => {
     LoadSkiaWeb({ locateFile: () => "/canvas/data/canvaskit.wasm" }),
     loadCanvasDatabase(parsed.params),
   ]);
+  const { endStackTransitions } =
+    require("./src/canvas/stackTransitions") as typeof import("./src/canvas/stackTransitions");
+  endStackTransitions();
   require("expo-router/entry");
   if (scenario !== null) await runCanvasScenario(scenario, parsed.params);
   document.documentElement.dataset.canvasReady = "true";

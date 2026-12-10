@@ -1,52 +1,34 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { lastListActionForm } from "./index.ts";
+import { shuffleLabelForm } from "./index.ts";
 
-// Widths in dp as a line measures them: Play 72, Shuffle 96 (Smart Shuffle 156),
-// 32 between actions, Download 120 and Retry Failed 136 with their labels.
-const room = {
-  line: 470,
-  gap: 32,
-  before: [72, 96],
-  last: { Download: 120, "Retry Failed": 136, Cancel: 94 },
-};
+// Widths in dp as a line measures them: Play 120 ("Reproduzir"), Shuffle with
+// "Aleatório equilibrado" 196, 32 between them.
+const room = { line: 364, gap: 32, play: 120, shuffle: 196 };
 
-describe("lastListActionForm", () => {
-  test("with room beside Play and Shuffle, the action keeps its label", () => {
-    // 72 + 32 + 96 + 32 + 120 = 352
-    assert.equal(lastListActionForm({ ...room, line: 352 }, "Download"), "labelled");
+describe("shuffleLabelForm", () => {
+  test("with room beside Play, Shuffle says the chosen shuffle's name", () => {
+    // 120 + 32 + 196 = 348
+    assert.equal(shuffleLabelForm({ ...room, line: 348 }), "named");
   });
 
-  test("a dp short of that, it shows its icon alone instead of wrapping", () => {
-    assert.equal(lastListActionForm({ ...room, line: 351 }, "Download"), "icon");
+  test("a dp short of that, it says plain Shuffle instead of being cut", () => {
+    assert.equal(shuffleLabelForm({ ...room, line: 347 }), "plain");
   });
 
-  test("each label is checked on its own, so a longer one can drop to the icon", () => {
-    const line = { ...room, line: 360 };
-    assert.equal(lastListActionForm(line, "Download"), "labelled");
-    assert.equal(lastListActionForm(line, "Retry Failed"), "icon");
-    assert.equal(lastListActionForm(line, "Cancel"), "labelled");
+  test("large system text widens both actions, and the name goes", () => {
+    // The same line at 1.3x text: 150 + 32 + 250 = 432.
+    assert.equal(shuffleLabelForm({ line: 364, gap: 32, play: 150, shuffle: 250 }), "plain");
   });
 
-  test("Smart Shuffle's longer label leaves less room", () => {
-    const line = { ...room, line: 360 };
-    assert.equal(lastListActionForm({ ...line, before: [72, 156] }, "Download"), "icon");
+  test("until the line and both actions are measured, neither form is guessed", () => {
+    assert.equal(shuffleLabelForm({ ...room, line: undefined }), null);
+    assert.equal(shuffleLabelForm({ ...room, play: undefined }), null);
+    assert.equal(shuffleLabelForm({ ...room, shuffle: undefined }), null);
   });
 
-  test("large system text widens every action, and the label goes", () => {
-    // The same line at 1.3x text: 94 + 32 + 125 + 32 + 156 = 439.
-    const large = { line: 400, gap: 32, before: [94, 125], last: { Download: 156 } };
-    assert.equal(lastListActionForm(large, "Download"), "icon");
-  });
-
-  test("until the line and every action are measured, neither form is guessed", () => {
-    assert.equal(lastListActionForm({ ...room, line: undefined }, "Download"), null);
-    assert.equal(lastListActionForm({ ...room, before: [72, undefined] }, "Download"), null);
-    assert.equal(lastListActionForm({ ...room, last: {} }, "Download"), null);
-  });
-
-  test("layout's rounding of a width that fits doesn't drop the label", () => {
-    assert.equal(lastListActionForm({ ...room, line: 351.7 }, "Download"), "labelled");
+  test("layout's rounding of a width that fits doesn't drop the name", () => {
+    assert.equal(shuffleLabelForm({ ...room, line: 347.7 }), "named");
   });
 });

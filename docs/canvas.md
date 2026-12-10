@@ -31,7 +31,11 @@ This file is both the spec and the guide for agents. `docs/spec.md` › Canvas p
   - react-native-web's style preprocessing, which learns React Native's structured
     `backgroundImage` gradients;
   - browser timer bindings and the accessibility calls react-native-web lacks;
-  - overlay keyboard height (`src/overlay/keyboard.web.ts`): zero on the desktop canvas.
+  - overlay keyboard height (`src/overlay/keyboard.web.ts`): zero on the desktop canvas;
+  - the native stack's `transitionEnd` (`src/canvas/stackTransitions.ts`): react-native-web's
+    stack sends none, so a push or pop ends as it starts. Without it no screen reached after
+    boot ever settled, and work that waits for settling (an artist page's YT Music section)
+    never ran.
 
   Each stand-in is thin glue. Every decision lives in Core.
 
@@ -216,6 +220,7 @@ registry. Open them with `?state=<name>`:
 | `playlists`                                                                                                                              | `/playlists`                                                    | The Playlists tab                                                      |
 | `search-results`                                                                                                                         | `/search`                                                       | Results for a Library song's title, including missing songs            |
 | `album`, `artist`, `playlist`                                                                                                            | `/library/albums`, `/library/artists`, `/library/playlists`     | Opens the group with the most songs at its real detail route           |
+| `artist-in-library-off`, `artist-in-library-on`, `artist-songs-in-library-on`                                                            | `/library/artists`                                              | That artist with streams mixed in: In Library off, on; Songs screen on |
 | `settings`                                                                                                                               | `/settings`                                                     | Settings                                                               |
 | `settings-<page>`                                                                                                                        | `/settings/<page>`                                              | Every Settings page                                                    |
 | `settings-swipe-actions-left`, `settings-swipe-actions-right`                                                                            | `/settings/swipe-actions/left`, `/settings/swipe-actions/right` | Each swipe editor                                                      |
@@ -232,6 +237,9 @@ Settings page names follow their route slugs: `library`, `appearance`, `layout`,
 `accounts`, `developer` and `version-history`. Data targets use Core's `canvasTarget`; an absent
 target leaves the route visible. Empty detail scenarios stay on their Library list, and empty
 player and share scenarios stay on Home. Share Lyrics selects a song with nonempty indexed lyrics.
+The In Library scenarios turn YT Music on and keep a YT Music page for the artist built from the
+snapshot (`src/canvas/artistInLibraryFixture.ts`): their Library songs in Popular order with seven
+songs by other artists streamed under their name between them, the last a favorite without a file.
 
 A scenario finds the row or button it opens from on screen, scrolling its list if needed, and
 measures it. Under `?hold=reads` a scenario shows only its route, because its target and its
