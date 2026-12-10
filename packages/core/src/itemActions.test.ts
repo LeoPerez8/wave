@@ -13,11 +13,14 @@ import {
   isCollectionKind,
   itemActions,
   splitActionBar,
+  ytAlbumMenu,
   ytSongActions,
   ytSongMenu,
   type ActionSubject,
   type ItemAction,
   type ItemActionEntry,
+  type StreamedArtistLink,
+  type YtAlbumMenuOptions,
   type YtSongActionOptions,
 } from "./index.ts";
 
@@ -1572,6 +1575,53 @@ describe("Up Next selection", () => {
       !names(itemActions(tracks([queued, song()], { surface: "selection" }))).includes(
         "removeFromQueue",
       ),
+    );
+  });
+});
+
+describe("ytAlbumMenu", () => {
+  const artist = { kind: "open", target: { kind: "yt", name: "Lua Dultra" } } as const;
+  type Entry = { readonly action: string };
+  const actions = (
+    artists: StreamedArtistLink<unknown> | undefined,
+    options: YtAlbumMenuOptions<Entry>,
+  ) => ytAlbumMenu<unknown, Entry>(artists, options).map((entry) => entry.action);
+
+  test("a streamed album offers what a Library album's menu does, in its order", () => {
+    assert.deepEqual(
+      actions(artist, {
+        downloads: [{ action: "download" }],
+        ytMusic: true,
+        selectable: true,
+      }),
+      ["magicQueue", "addToPlaylist", "download", "goToArtist", "select"],
+    );
+  });
+
+  test("Go to Artist carries where the album's artists lead", () => {
+    const [goTo] = ytAlbumMenu<unknown, Entry>(artist, { ytMusic: true }).filter(
+      (entry) => entry.action === "goToArtist",
+    );
+    assert.deepEqual(goTo, { action: "goToArtist", artists: artist });
+  });
+
+  test("on its artist's own page, or with no artist known, it has no Go to Artist", () => {
+    assert.deepEqual(actions({ kind: "here" }, { ytMusic: true }), ["magicQueue", "addToPlaylist"]);
+    assert.deepEqual(actions(undefined, { ytMusic: true }), ["magicQueue", "addToPlaylist"]);
+  });
+
+  test("with YT Music off there's no Magic Queue to grow from its radio", () => {
+    assert.deepEqual(actions(artist, {}), ["addToPlaylist", "goToArtist"]);
+  });
+
+  test("a menu's own entries (a new release's) follow Go to Artist, before Select", () => {
+    assert.deepEqual(
+      actions(undefined, {
+        ytMusic: true,
+        extra: [{ action: "goToArtist" }, { action: "removeFromLibrary" }],
+        selectable: true,
+      }),
+      ["magicQueue", "addToPlaylist", "goToArtist", "removeFromLibrary", "select"],
     );
   });
 });

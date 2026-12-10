@@ -651,6 +651,47 @@ export const ytSongMenu = <A>(
   ...ytDownloadActions(download, { inLibrary }).map((action) => ({ action })),
 ];
 
+/** One of the entries a YT Music album's menu plans itself (`ytAlbumMenu`). */
+export type YtAlbumActionEntry<A> =
+  | { readonly action: "magicQueue" | "addToPlaylist" | "select" }
+  | {
+      readonly action: "goToArtist";
+      readonly artists: Exclude<StreamedArtistLink<A>, { readonly kind: "here" }>;
+    };
+
+/** What a YT Music album's menu needs to know besides where its artists lead. */
+export interface YtAlbumMenuOptions<D> {
+  /** Its download entries, where its songs' download stands (`ytAlbumDownload`, Pause/Resume). */
+  readonly downloads?: readonly D[] | undefined;
+  /** The menu's own entries (a new release's Go to Artist and Hide), after the planned ones. */
+  readonly extra?: readonly D[] | undefined;
+  /** Whether YT Music is on in Settings: a Magic Queue grows from the album songs' radio. */
+  readonly ytMusic?: boolean | undefined;
+  /** The menu was opened from a shelf that can select: it offers Select. */
+  readonly selectable?: boolean | undefined;
+}
+
+/**
+ * The entries a YT Music album's long-press menu offers besides its play cards and Shuffle, as a
+ * Library album's (`itemActions`) does where a streamed album can: Magic Queue with YT Music on,
+ * Add to Playlist, its [downloads], Go to Artist where the album's [artists] lead (none on that
+ * artist's own page), the menu's [extra] entries, last Select when [selectable]. A Library
+ * album's other entries (Fix Songs, Delete) are about files a streamed album has none of.
+ */
+export const ytAlbumMenu = <A, D>(
+  artists: StreamedArtistLink<A> | undefined,
+  { downloads = [], extra = [], ytMusic = false, selectable = false }: YtAlbumMenuOptions<D> = {},
+): (YtAlbumActionEntry<A> | D)[] => [
+  ...(ytMusic ? [{ action: "magicQueue" } as const] : []),
+  { action: "addToPlaylist" },
+  ...downloads,
+  ...(artists === undefined || artists.kind === "here"
+    ? []
+    : [{ action: "goToArtist", artists } as const]),
+  ...extra,
+  ...(selectable ? [{ action: "select" } as const] : []),
+];
+
 /**
  * What items are mostly selected for, Delete and Remove from Library
  * (songs), and Download Missing Songs (albums): always a button of their own
