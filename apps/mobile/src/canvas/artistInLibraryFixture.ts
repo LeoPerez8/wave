@@ -30,7 +30,8 @@ const ytSong = (song: SongRow, artist: string, videoId: string): NativeYtSong =>
  * snapshot by other artists, credited to them and streamed. Popular
  * interleaves the two so In Library leaves gaps in the ranks, and one stream
  * is a favorite without a file, which In Library keeps. No song is invented:
- * the titles are the snapshot's.
+ * the titles are the snapshot's. The page has a placeholder About and the
+ * Library's other artists as Fans might also like, for the About tab.
  */
 export const artistInLibraryFixture = async (artist: ArtistRow): Promise<void> => {
   const own = (await read((store) => store.getArtist(artist.id)))?.songs ?? [];
@@ -67,6 +68,7 @@ export const artistInLibraryFixture = async (artist: ArtistRow): Promise<void> =
       allSongs: popular,
       albums: [],
       singles: [],
+      ...aboutOf(others),
     },
   };
   setYtMusicEnabled(true);
@@ -74,4 +76,26 @@ export const artistInLibraryFixture = async (artist: ArtistRow): Promise<void> =
   const favorite = streams.at(-1);
   if (favorite !== undefined)
     await setFavoritesWithoutFile([ytFavoriteWithoutFile(favorite)], true);
+};
+
+/**
+ * About for the canvas: a placeholder description (no claim about the artist), made-up counts,
+ * and the first artists of [others] (the Library's other songs) as Fans might also like.
+ */
+const aboutOf = (others: readonly SongRow[]) => {
+  const names = [...new Set(others.map((song) => song.artist))].slice(0, 6);
+  return {
+    description:
+      "Placeholder text for the canvas. The artist's YouTube Music description shows here, " +
+      "folded to its first four lines until Show more opens the rest. It runs long enough to " +
+      "fold, as most artists' descriptions do, so the canvas shows the button and the counts " +
+      "under the text, and how the tab reads with a real paragraph at the top of it.",
+    subscribers: "1.2M",
+    views: "842,113,904",
+    similar: names.map((name, index) => ({
+      name,
+      browseId: `canvas-similar-${index}`,
+      audience: null,
+    })),
+  };
 };

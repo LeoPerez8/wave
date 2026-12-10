@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { grid } from "@/catalog/grid";
 import { usePageGradient } from "@/settings/pageGradient";
 
-import { CompactTitle } from "./CompactTitle";
+import { CompactTitle, CompactTitleGround } from "./CompactTitle";
 import { IconButton } from "./IconButton";
 import { Text } from "./Text";
 import { TitleMenuButton, TitlePress, type TitleLongPress } from "./TitleLongPress";
@@ -24,21 +24,37 @@ import { TITLE_CONTROL_OUTDENT } from "./titleMenu";
 export function ScreenHeader({
   title,
   titleLongPress,
+  overlay = false,
 }: {
   title?: string;
   titleLongPress?: TitleLongPress | undefined;
+  /**
+   * Laid over the page's top (the artist page's hero photo): no ground until the compact title
+   * shows, and Back on a disc of the ground so it reads over the photo.
+   */
+  overlay?: boolean;
 }) {
   const { strings } = useLocalisation();
   const insets = useSafeAreaInsets();
-  const clear = usePageGradient() !== "off";
+  const gradient = usePageGradient();
+  const clear = overlay || gradient !== "off";
   return (
-    <View className={clear ? undefined : "bg-background"} style={{ paddingTop: insets.top + 4 }}>
+    <View
+      className={clear ? undefined : "bg-background"}
+      style={[
+        { paddingTop: insets.top + 4 },
+        overlay ? { position: "absolute", top: 0, left: 0, right: 0, zIndex: 2 } : null,
+      ]}
+    >
+      {overlay && <CompactTitleGround />}
       <View className="flex-row items-center" style={{ paddingHorizontal: grid.margin - 12 }}>
-        <IconButton
-          icon={IconArrowLeft}
-          label={strings.settings.back}
-          onPress={() => router.back()}
-        />
+        <View className={overlay ? "rounded-full bg-background/70" : undefined}>
+          <IconButton
+            icon={IconArrowLeft}
+            label={strings.settings.back}
+            onPress={() => router.back()}
+          />
+        </View>
         <CompactTitle />
       </View>
       {title !== undefined && (

@@ -52,14 +52,11 @@ const nowPlaying = async (): Promise<void> => {
 
 /**
  * [artist]'s page with YouTube Music's songs mixed in (`artistInLibraryFixture`), once its In
- * Library pill shows: pressed when [on], then their Songs screen when [songs].
+ * Library pill shows: pressed when [on].
  */
-const artistInLibrary = async (
-  artist: ArtistRow,
-  { on, songs }: { on: boolean; songs: boolean },
-): Promise<void> => {
+const artistInLibrary = async (artist: ArtistRow, { on }: { on: boolean }): Promise<void> => {
   const { artistInLibraryFixture } = await import("./artistInLibraryFixture");
-  const { openArtist, openArtistSongs } = await import("@/library/routes");
+  const { openArtist } = await import("@/library/routes");
   const { currentLocalisation } = await import("@/localisation/localisation");
   await artistInLibraryFixture(artist);
   openArtist(artist.id, artist);
@@ -67,7 +64,53 @@ const artistInLibrary = async (
   // Shown once the page mixes the Library's songs with YouTube Music's.
   if (on) await press(pill);
   else await waitFor(() => document.querySelector(`[aria-label="${pill}"]`));
-  if (songs) openArtistSongs(artist.id, { integrated: true });
+};
+
+/**
+ * [artist]'s page and its tabs: mixed with YouTube Music's songs and with an About
+ * (`artistInLibraryFixture`) when [online], else the Library's alone. [tab] is pressed when
+ * given, and [scrolled] scrolls the page down past its head.
+ */
+const artistTabs = async (
+  artist: ArtistRow,
+  tab: "about" | null,
+  { online = true, scrolled = false }: { online?: boolean; scrolled?: boolean } = {},
+): Promise<void> => {
+  const { artistInLibraryFixture } = await import("./artistInLibraryFixture");
+  const { openArtist } = await import("@/library/routes");
+  const { currentLocalisation } = await import("@/localisation/localisation");
+  const { Storage } = await import("./kvStore");
+  // The release dates' one-time notice would cover the page: it was said before.
+  Storage.setItemSync("releaseDates.notice", "true");
+  if (online) await artistInLibraryFixture(artist);
+  openArtist(artist.id, artist);
+  const { library } = currentLocalisation().strings;
+  // With YouTube Music's list the first tab reads Popular, without it Songs.
+  const first = await waitFor(() =>
+    document.querySelector<HTMLElement>(
+      `[role="tab"][aria-label="${online ? library.popular : library.songs}"]`,
+    ),
+  );
+  const pressed =
+    tab === null
+      ? first
+      : await waitFor(() =>
+          document.querySelector<HTMLElement>(`[role="tab"][aria-label="${library.about}"]`),
+        );
+  pressed.click();
+  if (!scrolled) return;
+  await new Promise((done) => setTimeout(done, 600));
+  // The page's own list: the scroller around its tab bar.
+  let node: HTMLElement | null = pressed.parentElement;
+  while (
+    node !== null &&
+    !(
+      node.scrollHeight > node.clientHeight + 100 &&
+      ["auto", "scroll"].includes(getComputedStyle(node).overflowY)
+    )
+  )
+    node = node.parentElement;
+  if (node !== null) node.scrollTop = 640;
 };
 
 /** A seeded Look of yours: its primary, Colour at the Top and glass; it leaves the mode as it is. */
@@ -376,7 +419,7 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
       "The artist with the most songs mixed with YouTube Music's, In Library off.",
     ),
     target: "artist",
-    open: (target) => artistInLibrary(target, { on: false, songs: false }),
+    open: (target) => artistInLibrary(target, { on: false }),
   },
   {
     ...screen(
@@ -385,16 +428,39 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
       "The artist with the most songs mixed with YouTube Music's, In Library on.",
     ),
     target: "artist",
-    open: (target) => artistInLibrary(target, { on: true, songs: false }),
+    open: (target) => artistInLibrary(target, { on: true }),
   },
   {
     ...screen(
-      "artist-songs-in-library-on",
+      "artist-tabs-popular",
       "/library/artists",
-      "That artist's Songs screen, In Library on.",
+      "The artist page's Popular tab, mixed with YouTube Music's songs.",
     ),
     target: "artist",
-    open: (target) => artistInLibrary(target, { on: true, songs: true }),
+    open: (target) => artistTabs(target, null),
+  },
+  {
+    ...screen("artist-tabs-about", "/library/artists", "The artist page's About tab."),
+    target: "artist",
+    open: (target) => artistTabs(target, "about"),
+  },
+  {
+    ...screen(
+      "artist-tabs-about-more",
+      "/library/artists",
+      "The About tab scrolled: Stats and Fans might also like.",
+    ),
+    target: "artist",
+    open: (target) => artistTabs(target, "about", { scrolled: true }),
+  },
+  {
+    ...screen(
+      "artist-tabs-library-only",
+      "/library/artists",
+      "The artist page with no YouTube Music list: its first tab reads Songs.",
+    ),
+    target: "artist",
+    open: (target) => artistTabs(target, null, { online: false }),
   },
   {
     ...screen(

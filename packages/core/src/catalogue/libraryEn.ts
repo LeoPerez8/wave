@@ -107,6 +107,8 @@ export const libraryEn = {
   appearsOn: "Appears on",
   fansAlsoLike: "Fans might also like",
   about: "About",
+  /** The artist page's tab bar, as TalkBack names it. */
+  artistTabs: "Artist sections",
   showMore: "Show more",
   showLess: "Show less",
   /** An artist page's row after its first songs, opening the artist's Songs screen. */

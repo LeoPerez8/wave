@@ -96,6 +96,7 @@ export const libraryPtBr: typeof libraryEn = {
   appearsOn: "Aparece em",
   fansAlsoLike: "Fãs também curtem",
   about: "Sobre",
+  artistTabs: "Seções do artista",
   showMore: "Ver mais",
   showLess: "Ver menos",
   seeMore: "Ver mais",
