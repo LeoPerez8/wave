@@ -4,6 +4,7 @@ import { test } from "node:test";
 import {
   NO_HELD_SONGS,
   artistSongOrder,
+  ytArtistPageRanks,
   inLibraryFilter,
   libraryFinder,
   pagePlayback,
@@ -251,4 +252,24 @@ test("In Library off shows every row while still offering the pill", () => {
   const rows = [ranked(library(track(1, "Ghost")), 1), ranked(stream(yt("a", "Zero")), 2)];
 
   assert.deepEqual(inLibraryFilter(rows, new Set(), false), { offered: true, rows });
+});
+
+test("a YouTube Music artist page ranks its songs by their place in its list, and In Library keeps those ranks with gaps", () => {
+  const ghost = track(1, "Ghost");
+  const rows = [
+    library(ghost),
+    stream(yt("v2", "Like A Villain")),
+    stream(yt("v3", "Just Pretend")),
+    library(track(4, "Glass Houses")),
+  ];
+  const page = ytArtistPageRanks(rows);
+  assert.deepEqual(
+    page.map((row) => row.popularRank),
+    [1, 2, 3, 4],
+  );
+  assert.equal(page[0]!.source === "library" && page[0]!.track, ghost);
+  assert.deepEqual(
+    inLibraryFilter(page, new Set(["v3"]), true).rows.map((row) => row.popularRank),
+    [1, 3, 4],
+  );
 });

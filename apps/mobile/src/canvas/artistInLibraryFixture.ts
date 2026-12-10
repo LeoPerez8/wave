@@ -31,16 +31,16 @@ const ytSong = (song: SongRow, artist: string, videoId: string): NativeYtSong =>
 });
 
 /**
- * Turns YT Music on and keeps a YouTube Music page for [artist], as if just
- * read, whose songs mix theirs in the Library with ones it lacks: songs of the
- * snapshot by other artists, credited to them and streamed. Popular
- * interleaves the two so In Library leaves gaps in the ranks, and one stream
- * is a favorite without a file, which In Library keeps. No song is invented:
- * the titles are the snapshot's. The page has a placeholder About and the
- * Library's other artists as Fans might also like and placeholder awards, for
- * the About tab, and three singles, for Discography.
+ * A YouTube Music page for [artist], as if just read, whose songs mix theirs in the Library with
+ * ones it lacks: songs of the snapshot by other artists, credited to them and streamed. Popular
+ * interleaves the two so In Library leaves gaps in the ranks, and one stream is a favorite
+ * without a file (made so here), which In Library keeps. No song is invented: the titles are the
+ * snapshot's. The page has a placeholder About and the Library's other artists as Fans might
+ * also like and placeholder awards, for the About tab, and three singles, for Discography.
  */
-export const artistInLibraryFixture = async (artist: ArtistRow): Promise<void> => {
+const canvasArtistPage = async (
+  artist: ArtistRow,
+): Promise<Extract<YtArtistSaved<NativeYtSong>, { outcome: "found" }>> => {
   const own = (await read((store) => store.getArtist(artist.id)))?.songs ?? [];
   const titles = new Set(own.map((song) => song.title.toLowerCase()));
   const others = (await read((store) => store.listSongs)).filter(
@@ -63,7 +63,10 @@ export const artistInLibraryFixture = async (artist: ArtistRow): Promise<void> =
     ...streams.slice(2),
     ...files.slice(5),
   ];
-  const saved: YtArtistSaved<NativeYtSong> = {
+  const favorite = streams.at(-1);
+  if (favorite !== undefined)
+    await setFavoritesWithoutFile([ytFavoriteWithoutFile(favorite)], true);
+  return {
     outcome: "found",
     checkedAt: Date.now(),
     browseId: `canvas-${artist.id}`,
@@ -79,11 +82,29 @@ export const artistInLibraryFixture = async (artist: ArtistRow): Promise<void> =
       awards: { outcome: "found", checkedAt: Date.now(), wins: PLACEHOLDER_AWARDS },
     },
   };
+};
+
+/**
+ * Turns YT Music on and keeps a YouTube Music page for [artist] (`canvasArtistPage`) where the
+ * Library artist page reads it.
+ */
+export const artistInLibraryFixture = async (artist: ArtistRow): Promise<void> => {
+  const saved = await canvasArtistPage(artist);
   setYtMusicEnabled(true);
   keepYtArtist(identityKey(artist.name), saved);
-  const favorite = streams.at(-1);
-  if (favorite !== undefined)
-    await setFavoritesWithoutFile([ytFavoriteWithoutFile(favorite)], true);
+};
+
+/**
+ * Turns YT Music on and keeps the same page (`canvasArtistPage`) as a YouTube Music artist page
+ * read by its browse id, which it returns for `openYtArtist`. Its songs that are [artist]'s play
+ * the Library's files, so In Library shows; its image is the opener's cover.
+ */
+export const ytArtistPageFixture = async (artist: ArtistRow): Promise<string> => {
+  const saved = await canvasArtistPage(artist);
+  setYtMusicEnabled(true);
+  // Where `useYtArtistPage` reads a page by browse id.
+  keepYtArtist(`yt:${saved.browseId}`, saved);
+  return saved.browseId;
 };
 
 /**

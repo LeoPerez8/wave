@@ -97,6 +97,28 @@ const artistTabs = async (
   if (node !== null) node.scrollTop = 640;
 };
 
+/**
+ * A YouTube Music artist page (an artist the Library doesn't have, opened by browse id) with
+ * [artist]'s page as its saved answer (`ytArtistPageFixture`), so its songs mix the Library's
+ * files with streams; [tab] is pressed when given.
+ */
+const ytArtistTabs = async (
+  artist: ArtistRow,
+  tab: "discography" | "inLibrary" | "about" | null,
+): Promise<void> => {
+  const { ytArtistPageFixture } = await import("./artistInLibraryFixture");
+  const { openYtArtist } = await import("@/ytmusic/routes");
+  const { currentLocalisation } = await import("@/localisation/localisation");
+  openYtArtist(await ytArtistPageFixture(artist), artist.name);
+  const { library } = currentLocalisation().strings;
+  const pressed = await waitFor(() =>
+    document.querySelector<HTMLElement>(
+      `[role="tab"][aria-label="${tab === null ? library.popular : library[tab]}"]`,
+    ),
+  );
+  pressed.click();
+};
+
 /** A seeded Look of yours: its primary, Colour at the Top and glass; it leaves the mode as it is. */
 const seededLook = (
   id: string,
@@ -454,6 +476,24 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
     ),
     target: "artist",
     open: (target) => artistTabs(target, null, { online: false }),
+  },
+  {
+    ...screen(
+      "yt-artist-tabs",
+      "/library/artists",
+      "A YouTube Music artist page with the same head and tabs: Popular, ranked, its songs in the Library playing their files.",
+    ),
+    target: "artist",
+    open: (target) => ytArtistTabs(target, null),
+  },
+  {
+    ...screen(
+      "yt-artist-tabs-in-library",
+      "/library/artists",
+      "The YouTube Music artist page's In Library tab: Your songs, the ones among its songs the Library has.",
+    ),
+    target: "artist",
+    open: (target) => ytArtistTabs(target, "inLibrary"),
   },
   {
     ...screen(

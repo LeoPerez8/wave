@@ -221,6 +221,7 @@ registry. Open them with `?state=<name>`:
 | `search-results`                                                                                                                                      | `/search`                                                       | Results for a Library song's title, including missing songs            |
 | `album`, `artist`, `playlist`                                                                                                                         | `/library/albums`, `/library/artists`, `/library/playlists`     | Opens the group with the most songs at its real detail route           |
 | `artist-tabs-popular`, `artist-tabs-discography`, `artist-tabs-in-library`, `artist-tabs-about`, `artist-tabs-about-more`, `artist-tabs-library-only` | `/library/artists`                                              | That artist's tabs with streams mixed in; the last without them        |
+| `yt-artist-tabs`, `yt-artist-tabs-in-library`                                                                                                         | `/library/artists`                                              | That artist's page as a YT Music artist page: Popular, In Library      |
 | `settings`                                                                                                                                            | `/settings`                                                     | Settings                                                               |
 | `settings-<page>`                                                                                                                                     | `/settings/<page>`                                              | Every Settings page                                                    |
 | `settings-swipe-actions-left`, `settings-swipe-actions-right`                                                                                         | `/settings/swipe-actions/left`, `/settings/swipe-actions/right` | Each swipe editor                                                      |
@@ -240,7 +241,8 @@ and share scenarios stay on Home. Share Lyrics selects a song with nonempty inde
 artist tabs scenarios, except `artist-tabs-library-only`, turn YT Music on and keep a YT Music page
 for the artist built from the snapshot (`src/canvas/artistInLibraryFixture.ts`): their Library songs
 in Popular order with seven songs by other artists streamed under their name between them, the last
-a favorite without a file.
+a favorite without a file. The `yt-artist-tabs` scenarios keep the same page under its made-up
+browse id and open it as a YT Music artist page (`openYtArtist`, `ytArtistPageFixture`).
 
 A scenario finds the row or button it opens from on screen, scrolling its list if needed, and
 measures it. Under `?hold=reads` a scenario shows only its route, because its target and its

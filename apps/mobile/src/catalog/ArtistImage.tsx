@@ -102,7 +102,7 @@ const MONOGRAM_LINE = 0.52;
  * circle in a share image; a person glyph when the name has no letter. It doesn't follow the
  * system font size.
  */
-export function ArtistMonogram({
+function ArtistMonogram({
   name,
   size,
   shareScale = false,

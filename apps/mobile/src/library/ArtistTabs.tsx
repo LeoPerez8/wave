@@ -18,16 +18,21 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
-import { ArtistImage } from "@/catalog/ArtistImage";
+import { ArtistImage, type ArtistImageSource } from "@/catalog/ArtistImage";
 import { CELL, grid } from "@/catalog/grid";
-import { AlbumCardSkeleton, SkeletonGroup } from "@/catalog/Skeletons";
+import {
+  AlbumCardSkeleton,
+  HiddenSkeletonBox,
+  HiddenSkeletonLine,
+  SkeletonGroup,
+} from "@/catalog/Skeletons";
 import { CompactTitleMark } from "@/components/CompactTitle";
 import { FILTER_PILL_SLOP, FilterPill } from "@/components/FilterPill";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { useLocalisation } from "@/localisation/localisation";
 import { useThemeColor } from "@/theme/useThemeColor";
-import type { ArtistRow } from "@wave/client";
+import type { FollowTarget } from "@wave/client/db/follows";
 
 import { useFollowAction } from "./FollowButton";
 
@@ -54,16 +59,30 @@ const PILL_SLOP = (48 - PILL_HEIGHT) / 2;
  * The artist page's head photo, square and edge to edge under Back, cropped to its middle, with
  * the artist's name over its foot on a scrim, in the index role at 300 (DESIGN.md › The Light
  * Title Rule). The name is the compact title's mark, so it moves beside Back once the photo has
- * scrolled away. With no photo the square monogram stands in.
+ * scrolled away. With no photo the square monogram stands in. A YouTube Music artist's page
+ * passes their image online (`imageUrl`); while it's read ([loading]) a still square stands for
+ * an image not known yet, and a still line for a name not known yet (an empty one).
  */
-export function ArtistHero({ artist }: { artist: ArtistRow }) {
+export function ArtistHero({
+  artist,
+  loading = false,
+}: {
+  artist: ArtistImageSource;
+  loading?: boolean;
+}) {
   const { width } = useWindowDimensions();
   const scrim = useThemeColor("scrim");
   const height = Math.round(width * HERO_SHARE);
+  const unknownImage =
+    loading && artist.thumbPath === null && artist.artworkPath === null && artist.imageUrl == null;
   return (
     <View style={{ marginHorizontal: -grid.margin, height, overflow: "hidden" }}>
       <View style={{ position: "absolute", top: -(width - height) / 2, left: 0 }}>
-        <ArtistImage artist={artist} size={width} large square />
+        {unknownImage ? (
+          <HiddenSkeletonBox width={width} height={width} />
+        ) : (
+          <ArtistImage artist={artist} size={width} large square />
+        )}
       </View>
       <View
         pointerEvents="none"
@@ -88,17 +107,26 @@ export function ArtistHero({ artist }: { artist: ArtistRow }) {
       <View
         style={{ position: "absolute", left: grid.margin, right: grid.margin, bottom: CELL * 2 }}
       >
-        <CompactTitleMark>
-          <Text
-            variant="index"
-            weight={300}
-            tone="onRecap"
-            accessibilityRole="header"
-            numberOfLines={2}
-          >
-            {artist.name}
-          </Text>
-        </CompactTitleMark>
+        {artist.name === "" ? (
+          // The index role's line (global.css), its bar on the scrim where the name will be.
+          loading && (
+            <View style={{ width: "60%" }}>
+              <HiddenSkeletonLine lineHeight={64} width="100%" />
+            </View>
+          )
+        ) : (
+          <CompactTitleMark>
+            <Text
+              variant="index"
+              weight={300}
+              tone="onRecap"
+              accessibilityRole="header"
+              numberOfLines={2}
+            >
+              {artist.name}
+            </Text>
+          </CompactTitleMark>
+        )}
       </View>
     </View>
   );
@@ -108,7 +136,7 @@ export function ArtistHero({ artist }: { artist: ArtistRow }) {
  * Follow at the end of the artist's count line, as a labelled pill: "Follow", or "Following"
  * once followed. It opens the follow levels card (`useFollowAction`).
  */
-export function FollowPill({ artist }: { artist: ArtistRow }) {
+export function FollowPill({ artist }: { artist: FollowTarget }) {
   const follow = useFollowAction(artist);
   return (
     <TextButton

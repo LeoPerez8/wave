@@ -1,0 +1,491 @@
+import {
+  artistTabItems,
+  artistTabOpening,
+  artistTabsMinHeight,
+  discoverTrackId,
+  type ArtistReleaseKind,
+  type ArtistTab,
+  type ArtistTabItem,
+  type ArtistTabsInput,
+  type FollowShow,
+  type QueueContext,
+  type SimilarArtistLink,
+  type YtArtistAbout,
+  type YtArtistAlbum,
+  type MixedSong,
+} from "@wave/core";
+import type { LegendListRef } from "@legendapp/list/react-native";
+import { useCallback, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
+import { useWindowDimensions, View } from "react-native";
+
+import { TitleHead, titleHeadHeight } from "@/catalog/TitleHead";
+import { COVER_ROW_TILE, CoverRow } from "@/catalog/CoverRow";
+import { CELL, grid } from "@/catalog/grid";
+import { TrackSkeletons } from "@/catalog/Skeletons";
+import { useChromeInset } from "@/chrome/chrome";
+import { CompactTitleHead, useCompactTitleList } from "@/components/CompactTitle";
+import { useOverlayHeaderHeight } from "@/components/ScreenHeader";
+import { useListScroll } from "@/lib/useListScroll";
+import type { NativeYtSong } from "@/native/waveYtMusic";
+import { openAlbumActions } from "@/playback/ActionsMenu";
+import type { ActionItems } from "@/playback/actionTargets";
+import { playPage } from "@/playback/actions";
+import {
+  albumItem,
+  mixedItemKey,
+  trackItem,
+  ytAlbumItem,
+  ytTrackItem,
+  type MixedItem,
+} from "@/playback/mixedItems";
+import { albumSelectionOf, ytAlbumSelectionOf } from "@/selection/mixedSelection";
+import { selectableRow } from "@/selection/selectableRow";
+import { useListSelection, type ListSelection } from "@/selection/useListSelection";
+import { mixedPageSongHandlers, songSelection } from "@/songs/mixedSongs";
+import { occurrenceKeys } from "@/songs/songRowState";
+import { SongList } from "@/songs/SongList";
+import type { SongListEntry } from "@/songs/songListSources";
+import { useLocalisation } from "@/localisation/localisation";
+import { YtReleaseCard } from "@/ytmusic/YtArtistSection";
+import type { AlbumRow, ArtistRow, SongRow } from "@wave/client";
+
+import { toAlbumSummary } from "./AlbumGrid";
+import { artistSlotSize } from "./artistSlotSize";
+import { ArtistAbout } from "./ArtistAbout";
+import { ArtistAwards } from "./ArtistAwards";
+import { ArtistShowsList } from "./ArtistShows";
+import {
+  ArtistTabBar,
+  PinnedArtistTabBar,
+  ReleaseGridRow,
+  ReleaseGridSkeletons,
+  ReleaseKindPills,
+  releaseTile,
+} from "./ArtistTabs";
+import { ArtistTabSwipe } from "./ArtistTabSwipe";
+import { entryText, FindField, NoMatch, useFindInLegendList } from "./FindInPlaylist";
+import { LibraryAlbumCard } from "./LibraryAlbumCard";
+import { openAlbum } from "./routes";
+import { SEE_MORE_ROW } from "./SeeMoreRow";
+import { SimilarArtistsRow, similarArtistsRowHeight } from "./SimilarArtistsRow";
+import { SongSortButton } from "./SongSortButton";
+
+/**
+ * A cover in Discography's grid or on In Library's Your albums: a Library album, or a release
+ * only YouTube Music has, with the year Core orders them by.
+ */
+export type AlbumCell = { readonly year: number | null } & (
+  | { readonly kind: "library"; readonly album: AlbumRow }
+  | { readonly kind: "yt"; readonly album: YtArtistAlbum }
+);
+
+/** A Library album as a cover. */
+export const libraryCell = (album: AlbumRow): AlbumCell => ({
+  kind: "library",
+  album,
+  year: album.year,
+});
+
+/** A release only YouTube Music has as a cover. */
+export const ytCell = (album: YtArtistAlbum): AlbumCell => ({
+  kind: "yt",
+  album,
+  year: album.year,
+});
+
+/** A song of an artist page's tabs: the Library's or a stream, as either page lists them. */
+export type ArtistPageSong = MixedSong<NativeYtSong, SongRow>;
+
+type Similar = SimilarArtistLink<ArtistRow>;
+
+/** An entry of the open tab's list (Core's `artistTabItems`). */
+type Item<S extends ArtistPageSong> = ArtistTabItem<S, Similar, YtArtistAbout, AlbumCell>;
+
+/** What the page knows for Core's `artistTabItems`; the tab, its kind pill and Find are the list's. */
+export type ArtistTabsKnown<S extends ArtistPageSong> = Omit<
+  ArtistTabsInput<S, Similar, YtArtistAbout, AlbumCell>,
+  "chosen" | "found" | "releaseKind" | "shows"
+>;
+
+/** Space under In Library's Your albums row, before the next heading. */
+const SHELF_GAP = CELL * 3;
+
+/**
+ * Height of Your albums' row: the cover, the card's caption under it (a title line and an artist
+ * line, global.css's body and footnote line heights, grown with the font) and the gap below.
+ */
+const shelfRowHeight = (fontScale: number): number =>
+  COVER_ROW_TILE +
+  CELL * 1.5 +
+  Math.ceil(((22 + 18) * Math.max(1, fontScale)) / CELL) * CELL +
+  SHELF_GAP;
+
+const cellKey = (cell: AlbumCell): string =>
+  cell.kind === "library" ? `album-${cell.album.id}` : `yt-${cell.album.browseId}`;
+
+const cellItem = (cell: AlbumCell): MixedItem =>
+  cell.kind === "library" ? albumItem(cell.album) : ytAlbumItem(cell.album);
+
+const songItem = (row: ArtistPageSong): MixedItem =>
+  row.source === "library" ? trackItem(row.track) : ytTrackItem(row.song);
+
+/**
+ * What can be checked in the open tab, in its order: Discography's covers, or the tab's songs
+ * after In Library's Your albums ([albums]).
+ */
+const selectableItems = <S extends ArtistPageSong>(
+  items: readonly Item<S>[],
+  albums: readonly AlbumCell[],
+): MixedItem[] =>
+  items.flatMap((item) => {
+    switch (item.type) {
+      case "covers":
+        return item.covers.map(cellItem);
+      case "albums":
+        return albums.map(cellItem);
+      case "song":
+        return [songItem(item.song)];
+      default:
+        return [];
+    }
+  });
+
+const selectedSong = <S extends ArtistPageSong>(item: Item<S>): MixedItem | null =>
+  item.type === "song" ? songItem(item.song) : null;
+
+/**
+ * A cover at [size]: a Library album (tap opens it, long-press its menu, selectable) or a
+ * release only YouTube Music has, which opens its YouTube Music album.
+ */
+function ReleaseCell({
+  cell,
+  size,
+  selection,
+  releases,
+  integrated,
+}: {
+  cell: AlbumCell;
+  size: number;
+  selection: ListSelection<AlbumRow>;
+  releases: ListSelection<YtArtistAlbum>;
+  /** Whether the page is an integrated view: the albums open integrated. */
+  integrated: boolean;
+}) {
+  if (cell.kind === "yt")
+    return <YtReleaseCard album={cell.album} size={size} selection={releases} />;
+  const album = toAlbumSummary(cell.album);
+  return (
+    <LibraryAlbumCard
+      albumId={cell.album.id}
+      title={album.title}
+      artist={album.albumArtist}
+      artworkUri={album.artworkUri}
+      size={size}
+      {...selectableRow(
+        cell.album,
+        selection,
+        () => openAlbum(cell.album.id, cell.album, { integrated }),
+        (options) => openAlbumActions(cell.album, options),
+      )}
+    />
+  );
+}
+
+/**
+ * An artist page's list under its head (docs/spec.md › Artist page), the Library's and YouTube
+ * Music's alike: [head], then the tab bar, then the open tab's items as Core's `artistTabItems`
+ * lays them out over what the page knows ([known]). The list owns the visit's tab (Popular as it
+ * opens), Discography's kind pill, Find in artist over the open tab's songs, and the selection
+ * over the open tab's items, which a tab change ends. Scrolled past, the tabs pin under Back,
+ * and a sideways swipe across the content changes tabs (`ArtistTabSwipe`). Its screen is a
+ * `CompactTitleFrame` with Back laid over the head.
+ */
+export function ArtistTabsList<S extends ArtistPageSong>({
+  known,
+  head,
+  context,
+  entry,
+  yourAlbums,
+  integrated,
+  shows,
+  stats,
+  popularFooter = null,
+  target,
+  sortable = true,
+}: {
+  known: ArtistTabsKnown<S>;
+  /** The page's head over the tab bar, given the list Play and Shuffle play in the open tab. */
+  head: (play: readonly S[]) => ReactNode;
+  context: QueueContext;
+  /** A song's row. */
+  entry: (song: S) => SongListEntry;
+  /** In Library's Your albums: the artist's albums in the Library. */
+  yourAlbums: readonly AlbumCell[];
+  /** Whether the page is an integrated view: its albums open integrated. */
+  integrated: boolean;
+  /** The artist's upcoming shows, in About. */
+  shows: readonly FollowShow[];
+  /** About's Stats block, where the page has one (the Library's). */
+  stats?: ReactNode;
+  /** Under Popular's list: the page's quiet line. */
+  popularFooter?: ReactElement | null;
+  /** What the selection bar acts on. */
+  target: (items: readonly MixedItem[]) => ActionItems;
+  /** Whether the songs tabs offer the sort chosen for artists beside Find (the Library's page). */
+  sortable?: boolean;
+}) {
+  const { strings } = useLocalisation();
+  const list = useRef<LegendListRef>(null);
+  const { fontScale, width, height } = useWindowDimensions();
+  // Back's bar laid over the hero, and the head's tab bar's top in the list once it's measured:
+  // past it, the tabs pin under Back.
+  const headerHeight = useOverlayHeaderHeight();
+  const [barTop, setBarTop] = useState(0);
+  const tile = releaseTile(width);
+  const shelfHeight = shelfRowHeight(fontScale);
+  const similarRow = similarArtistsRowHeight(fontScale);
+  const bottomInset = useChromeInset();
+  // Each opening starts on Popular; the tab holds while the page stays on the stack.
+  const [chosenTab, setTab] = useState<ArtistTab>("popular");
+  // Discography opens on All, and keeps the kind chosen for the visit.
+  const [releaseKind, setReleaseKind] = useState<ArtistReleaseKind>("all");
+  const tabInput = useMemo(
+    () => ({ ...known, chosen: chosenTab, releaseKind, shows: shows.length > 0 }),
+    [known, chosenTab, releaseKind, shows.length],
+  );
+  // The open tab's songs, which Find searches: what it plays (Core's `artistTabItems`).
+  const tabPlay = useMemo(() => artistTabItems({ ...tabInput, found: null }).play, [tabInput]);
+  // Find in artist narrows the songs tab, its field in the tab under the tabs, never pinned.
+  const findInArtist = useFindInLegendList(list, tabPlay, entryText, true, true);
+  const { found } = findInArtist;
+  const { scroll, listProps } = useListScroll(findInArtist.initialOffset);
+  // The head stays while Find narrows: the list opens at its top, and the name is the title.
+  useCompactTitleList({ list, find: null, scroll });
+  const view = useMemo(() => artistTabItems({ ...tabInput, found }), [tabInput, found]);
+  const { items, tab, play } = view;
+  // Songs key by id, a real duplicate by its occurrence, never by place.
+  const songKeys = useMemo(() => occurrenceKeys(play, discoverTrackId), [play]);
+  const itemKey = useCallback(
+    (item: Item<S>): string => {
+      switch (item.type) {
+        case "section":
+        case "countedSection":
+          return `section-${item.label}`;
+        case "covers":
+          return `covers-${item.covers.map(cellKey).join("+")}`;
+        case "song":
+          return songKeys.get(item.song) ?? discoverTrackId(item.song);
+        default:
+          return item.type;
+      }
+    },
+    [songKeys],
+  );
+  // Selection is over the open tab's items: its covers, its Your albums or its songs, in its order.
+  const selectable = useMemo(() => selectableItems(items, yourAlbums), [items, yourAlbums]);
+  const page = useListSelection({ items: selectable, keyOf: mixedItemKey, target });
+  const { end: endSelection } = page;
+  // Changing tabs ends a selection: what it held isn't on screen anymore. A tab chosen while the
+  // tabs are pinned opens at its top, right under them.
+  const changeTab = useCallback(
+    (next: ArtistTab) => {
+      endSelection();
+      const opening = artistTabOpening({ scroll: scroll.get(), barTop, headerHeight });
+      if (opening !== null) void list.current?.scrollToOffset({ offset: opening, animated: false });
+      setTab(next);
+    },
+    [endSelection, scroll, barTop, headerHeight],
+  );
+  const albumSelection = useMemo(() => albumSelectionOf(page), [page]);
+  const releaseSelection = useMemo(() => ytAlbumSelectionOf(page), [page]);
+  const rowSelection = useMemo(() => songSelection(page, selectedSong<S>), [page]);
+  const { selecting } = page;
+
+  const source = useCallback(
+    (item: Item<S>): SongListEntry | null => (item.type === "song" ? entry(item.song) : null),
+    [entry],
+  );
+  const renderSlot = useCallback(
+    ({ item }: { item: Item<S> }) => {
+      switch (item.type) {
+        case "find":
+          return (
+            <View
+              className="flex-row items-center"
+              style={{ paddingTop: CELL * 2, paddingBottom: CELL, gap: CELL }}
+            >
+              <View className="flex-1">
+                <FindField find={findInArtist} of="artist" />
+              </View>
+              {sortable && <SongSortButton kind="artist" />}
+            </View>
+          );
+        case "noMatch":
+          return <NoMatch of="artist" />;
+        case "skeletons":
+          return <TrackSkeletons leading="card" />;
+        case "about":
+          return <ArtistAbout about={item.about} heading={false} />;
+        case "awards":
+          return <ArtistAwards awards={item.awards} />;
+        case "shows":
+          return <ArtistShowsList shows={shows} />;
+        case "stats":
+          return stats ?? null;
+        case "section":
+          return <TitleHead label={strings.library[item.label]} />;
+        case "countedSection":
+          return (
+            <TitleHead
+              label={strings.library.countedHeading(strings.library[item.label], item.count)}
+            />
+          );
+        case "albums":
+          return (
+            <View style={{ height: shelfHeight }}>
+              <CoverRow staged>
+                {yourAlbums.map((cell) => (
+                  <ReleaseCell
+                    key={cellKey(cell)}
+                    cell={cell}
+                    size={COVER_ROW_TILE}
+                    selection={albumSelection}
+                    releases={releaseSelection}
+                    integrated={integrated}
+                  />
+                ))}
+              </CoverRow>
+            </View>
+          );
+        case "similar":
+          return (
+            <SimilarArtistsRow artists={item.artists} height={similarRow} selecting={selecting} />
+          );
+        case "kinds":
+          return (
+            <ReleaseKindPills kinds={item.kinds} current={item.kind} onChange={setReleaseKind} />
+          );
+        case "covers":
+          return (
+            <ReleaseGridRow>
+              {item.covers.map((cell) => (
+                <ReleaseCell
+                  key={cellKey(cell)}
+                  cell={cell}
+                  size={tile}
+                  selection={albumSelection}
+                  releases={releaseSelection}
+                  integrated={integrated}
+                />
+              ))}
+            </ReleaseGridRow>
+          );
+        case "coverSkeletons":
+          return <ReleaseGridSkeletons size={tile} />;
+        case "song":
+          return null;
+      }
+    },
+    [
+      findInArtist,
+      sortable,
+      shows,
+      stats,
+      strings,
+      similarRow,
+      selecting,
+      tile,
+      yourAlbums,
+      albumSelection,
+      releaseSelection,
+      integrated,
+      shelfHeight,
+    ],
+  );
+  // Headings, Your albums and Fans might also like have fixed heights; About's other parts follow
+  // their text, so the list measures them.
+  const slotSize = useCallback(
+    (item: Item<S>): number | undefined =>
+      item.type === "countedSection"
+        ? titleHeadHeight(fontScale)
+        : item.type === "section" || item.type === "similar" || item.type === "albums"
+          ? artistSlotSize(
+              item.type,
+              titleHeadHeight(fontScale),
+              similarRow,
+              SEE_MORE_ROW,
+              shelfHeight,
+            )
+          : undefined,
+    [shelfHeight, similarRow, fontScale],
+  );
+
+  return (
+    <View className="flex-1">
+      <ArtistTabSwipe tabs={view.tabs} current={tab} onChange={changeTab}>
+        <SongList
+          {...listProps}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          ref={list}
+          className="flex-1"
+          stagedRows
+          data={items}
+          keyExtractor={itemKey}
+          song={source}
+          context={context}
+          renderSlot={renderSlot}
+          slotType={(item) => item.type}
+          slotSize={slotSize}
+          extraData={{
+            albumSelection,
+            releaseSelection,
+            integrated,
+            tile,
+            shelfHeight,
+            similarRow,
+            selecting,
+            stats,
+          }}
+          selection={rowSelection}
+          onPlay={(item) => {
+            if (item.type === "song") void playPage(play, item.index, context);
+          }}
+          {...mixedPageSongHandlers}
+          contentContainerStyle={{
+            paddingHorizontal: grid.margin,
+            paddingBottom: bottomInset,
+            // Room for any tab to open right under the pinned tabs, however short it is.
+            minHeight: artistTabsMinHeight({ barTop, headerHeight, viewportHeight: height }),
+          }}
+          initialScrollOffset={findInArtist.initialScrollOffset}
+          ListHeaderComponent={
+            <CompactTitleHead>
+              {head(play)}
+              <ArtistTabBar
+                tabs={view.tabs}
+                current={tab}
+                onChange={changeTab}
+                onLayout={(event) => {
+                  const { y } = event.nativeEvent.layout;
+                  setBarTop((was) => (Math.abs(was - y) < 1 ? was : y));
+                }}
+              />
+            </CompactTitleHead>
+          }
+          ListFooterComponent={tab === "popular" ? popularFooter : null}
+        />
+      </ArtistTabSwipe>
+      {barTop > 0 && (
+        <PinnedArtistTabBar
+          scroll={scroll}
+          barTop={barTop}
+          headerHeight={headerHeight}
+          tabs={view.tabs}
+          current={tab}
+          onChange={changeTab}
+        />
+      )}
+    </View>
+  );
+}
