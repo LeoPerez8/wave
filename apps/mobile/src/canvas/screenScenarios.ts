@@ -50,6 +50,42 @@ const nowPlaying = async (): Promise<void> => {
   openNowPlaying();
 };
 
+/** The OK of an alert on screen, if one shows. */
+const alertOk = async (): Promise<() => HTMLElement | undefined> => {
+  const { currentLocalisation } = await import("@/localisation/localisation");
+  const { ok } = currentLocalisation().strings.alert;
+  return () =>
+    [...document.querySelectorAll<HTMLElement>('[role="button"]')].find((node) => {
+      const rect = node.getBoundingClientRect();
+      // The alert's buttons are named by their text alone.
+      return node.textContent?.trim() === ok && rect.width > 0 && rect.height > 0;
+    });
+};
+
+/**
+ * The release dates' one-time notice is said: it would cover the page. Stored before it's first
+ * read, it never shows; read already (the Library's own lookup may have asked for it as the app
+ * opened), it shows or is showing, and its OK is pressed and the card waited out.
+ */
+const releaseNoticeSaid = async (): Promise<void> => {
+  const { Storage } = await import("./kvStore");
+  const { ensureReleaseNotice } = await import("@/library/releaseDates");
+  Storage.setItemSync("releaseDates.notice", "true");
+  const okButton = await alertOk();
+  let said = false;
+  const saying = ensureReleaseNotice().then(() => {
+    said = true;
+  });
+  const ok = await waitFor(() => (said ? "said" : okButton()));
+  if (ok !== "said") ok.click();
+  await saying;
+  await waitFor(() => (okButton() === undefined ? true : null));
+};
+
+/** Waits for [tab] to be the one on, after it was pressed: its accent underline is drawn. */
+const tabOn = (tab: HTMLElement): Promise<true> =>
+  waitFor(() => (tab.querySelector(".bg-accent") === null ? null : true));
+
 /**
  * [artist]'s page and its tabs: mixed with YouTube Music's songs and with an About
  * (`artistInLibraryFixture`) when [online], else the Library's alone. [tab] is pressed when
@@ -63,9 +99,6 @@ const artistTabs = async (
   const { artistInLibraryFixture } = await import("./artistInLibraryFixture");
   const { openArtist } = await import("@/library/routes");
   const { currentLocalisation } = await import("@/localisation/localisation");
-  const { Storage } = await import("./kvStore");
-  // The release dates' one-time notice would cover the page: it was said before.
-  Storage.setItemSync("releaseDates.notice", "true");
   if (online) await artistInLibraryFixture(artist);
   openArtist(artist.id, artist);
   const { library } = currentLocalisation().strings;
@@ -75,6 +108,7 @@ const artistTabs = async (
       `[role="tab"][aria-label="${online ? library.popular : library.songs}"]`,
     ),
   );
+  await releaseNoticeSaid();
   const pressed =
     tab === null
       ? first
@@ -82,19 +116,27 @@ const artistTabs = async (
           document.querySelector<HTMLElement>(`[role="tab"][aria-label="${library[tab]}"]`),
         );
   pressed.click();
-  if (!scrolled) return;
-  await new Promise((done) => setTimeout(done, 600));
-  // The page's own list: the scroller around its tab bar.
-  let node: HTMLElement | null = pressed.parentElement;
-  while (
-    node !== null &&
-    !(
-      node.scrollHeight > node.clientHeight + 100 &&
-      ["auto", "scroll"].includes(getComputedStyle(node).overflowY)
-    )
-  )
-    node = node.parentElement;
-  if (node !== null) node.scrollTop = 640;
+  await tabOn(pressed);
+  if (scrolled) {
+    // The page's own list, once it's taller than the screen: the scroller around its tab bar.
+    const list = await waitFor(() => {
+      let node: HTMLElement | null = pressed.parentElement;
+      while (
+        node !== null &&
+        !(
+          node.scrollHeight > node.clientHeight + 640 &&
+          ["auto", "scroll"].includes(getComputedStyle(node).overflowY)
+        )
+      )
+        node = node.parentElement;
+      return node;
+    });
+    await waitFor(() => {
+      list.scrollTop = 640;
+      return list.scrollTop >= 640 ? true : null;
+    });
+  }
+  await releaseNoticeSaid();
 };
 
 /**
@@ -116,7 +158,10 @@ const ytArtistTabs = async (
       `[role="tab"][aria-label="${tab === null ? library.popular : library[tab]}"]`,
     ),
   );
+  await releaseNoticeSaid();
   pressed.click();
+  await tabOn(pressed);
+  await releaseNoticeSaid();
 };
 
 /** A seeded Look of yours: its primary, Colour at the Top and glass; it leaves the mode as it is. */

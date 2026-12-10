@@ -93,14 +93,24 @@ export function ArtistImage({
 /** The person glyph's stroke on an empty circle: decorative art, finer than any icon role. */
 const MONOGRAM_STROKE = 1.25;
 
-/** A share image's initial: its line as a share of the circle, as its size is `MONOGRAM_SHARE`. */
+/**
+ * The share of the hero's square, from its top, the initial is centred in: above the name over
+ * the hero's foot (`ArtistHero`).
+ */
+const HERO_LETTER_AREA = 0.7;
+
+/**
+ * A share image's or the hero's initial: its line as a share of the square, as its size is
+ * `MONOGRAM_SHARE`.
+ */
 const MONOGRAM_LINE = 0.52;
 
 /**
  * An artist circle with no picture: their initial in the type role the circle's size takes
- * (`monogramVariant`: Body on a row, Title 1 on a tile or page head), or in proportion to the
- * circle in a share image; a person glyph when the name has no letter. It doesn't follow the
- * system font size.
+ * (`monogramVariant`: Body on a row, Title 1 on a tile), or in proportion to the circle in a
+ * share image; square, as the artist page's hero, the field fills the hero and the initial is a
+ * display in proportion to it. A person glyph when the name has no letter. It doesn't follow
+ * the system font size.
  */
 function ArtistMonogram({
   name,
@@ -123,6 +133,29 @@ function ArtistMonogram({
     >
       {initial === "" ? (
         <IconUser size={size / 3} color={secondary} strokeWidth={MONOGRAM_STROKE} />
+      ) : square ? (
+        // The hero's name covers its lower part: the initial is centred over the rest.
+        <View
+          className="items-center justify-center"
+          style={{
+            position: "absolute",
+            top: 0,
+            left: 0,
+            right: 0,
+            height: size * HERO_LETTER_AREA,
+          }}
+        >
+          <Text
+            // A display, in the index role's light voice, in proportion to the hero.
+            variant="index"
+            weight={300}
+            tone="secondary"
+            allowFontScaling={false}
+            style={{ fontSize: size * MONOGRAM_SHARE, lineHeight: size * MONOGRAM_LINE }}
+          >
+            {initial}
+          </Text>
+        </View>
       ) : shareScale ? (
         <Text
           variant="title1"

@@ -2,7 +2,6 @@ import { useScreenContent } from "@/lib/screenTiming";
 
 import {
   artistSongOrder,
-  inLibraryFilter,
   sortSongs,
   wikidataAwards,
   type ArtistReleases,
@@ -19,19 +18,20 @@ import { mixedTarget } from "@/playback/mixedItems";
 import { useArtistShows } from "@/library/ArtistShows";
 import { ArtistHero, FollowPill } from "@/library/ArtistTabs";
 import {
+  artistCountLine,
   ArtistTabsList,
   libraryCell,
+  useArtistInLibrary,
   ytCell,
   type AlbumCell,
   type ArtistTabsKnown,
 } from "@/library/ArtistTabsList";
 import { DetailFrame } from "@/library/DetailFrame";
-import { useFavoriteWithoutFileVideos } from "@/library/favorites";
 import { useArtist } from "@/library/hooks";
 import type { ArtistDetail, ArtistRow, SongRow } from "@wave/client";
 import { parseId, useKnownRow, useOpenedIntegrated } from "@/library/routes";
 import { useSongSort } from "@/library/songSort";
-import { ListIntro, songCount } from "@/library/TrackList";
+import { ListIntro } from "@/library/TrackList";
 import { useLocalisation } from "@/localisation/localisation";
 import type { SongListEntry } from "@/songs/songListSources";
 import { mixedSongEntry } from "@/songs/mixedSongs";
@@ -136,13 +136,8 @@ function ArtistContent({ shown, openedIntegrated }: { shown: Shown; openedIntegr
   // While YouTube Music is asked, skeletons stand where its releases and songs will go, and the
   // list In Library looks at isn't settled.
   const ytLoading = ytView?.note === "loading";
-  // The In Library tab's songs: the Library's among them, a favorite without a file included, so
-  // a song starred, unstarred or downloaded joins or leaves the tab.
-  const favoriteVideos = useFavoriteWithoutFileVideos();
-  const inLibrary = useMemo(
-    () => inLibraryFilter(orderedSongs, favoriteVideos, true),
-    [orderedSongs, favoriteVideos],
-  );
+  // The In Library tab's songs: the Library's among them.
+  const inLibrary = useArtistInLibrary(orderedSongs);
   // Fans might also like and About, from the artist's YouTube Music page: looked up once the
   // page is read and the screen has settled, never before the songs and albums.
   const kept = useArtistKeptPage(detail.artist.name, loaded, yt);
@@ -214,12 +209,7 @@ function ArtistContent({ shown, openedIntegrated }: { shown: Shown; openedIntegr
     songs: loaded ? songs.length : detail.artist.trackCount,
   };
   const counts = loaded ? yt.counts(local) : local;
-  const line = [
-    counts.albums > 0 ? strings.library.albumCount(counts.albums) : null,
-    songCount(counts.songs, strings),
-  ]
-    .filter((part) => part !== null)
-    .join(" · ");
+  const line = artistCountLine(counts, strings);
 
   // The hero, then the count line with Follow, Play and Shuffle (the open tab's list).
   const head = (play: readonly PageSong[]) => (

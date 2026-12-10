@@ -27,7 +27,7 @@ import {
   SkeletonGroup,
 } from "@/catalog/Skeletons";
 import { CompactTitleMark } from "@/components/CompactTitle";
-import { FILTER_PILL_SLOP, FilterPill } from "@/components/FilterPill";
+import { FILTER_PILL_HEIGHT, FILTER_PILL_SLOP, FilterPill } from "@/components/FilterPill";
 import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 import { useLocalisation } from "@/localisation/localisation";
@@ -50,10 +50,6 @@ const UNDERLINE = 3;
 
 /** The underline sliding to the tab chosen; with reduce motion it jumps (it isn't drawn). */
 const UNDERLINE_SLIDE = { duration: MOTION_MS.tabSwitch };
-
-/** The Follow pill's drawn height; its touch target reaches 48dp through slop. */
-const PILL_HEIGHT = CELL * 4;
-const PILL_SLOP = (48 - PILL_HEIGHT) / 2;
 
 /**
  * The artist page's head photo, square and edge to edge under Back, cropped to its middle, with
@@ -133,8 +129,9 @@ export function ArtistHero({
 }
 
 /**
- * Follow at the end of the artist's count line, as a labelled pill: "Follow", or "Following"
- * once followed. It opens the follow levels card (`useFollowAction`).
+ * Follow at the end of the artist's count line, as a labelled pill the height of Search's filter
+ * pills: "Follow", or "Following" once followed. It opens the follow levels card
+ * (`useFollowAction`).
  */
 export function FollowPill({ artist }: { artist: FollowTarget }) {
   const follow = useFollowAction(artist);
@@ -145,8 +142,8 @@ export function FollowPill({ artist }: { artist: FollowTarget }) {
       label={follow.label}
       accessibilityLabel={follow.accessibilityLabel}
       onPress={follow.onPress}
-      hitSlop={{ top: PILL_SLOP, bottom: PILL_SLOP }}
-      style={{ minHeight: PILL_HEIGHT, paddingHorizontal: CELL * 2 }}
+      hitSlop={{ top: FILTER_PILL_SLOP, bottom: FILTER_PILL_SLOP }}
+      style={{ minHeight: FILTER_PILL_HEIGHT, paddingHorizontal: CELL * 2 }}
     />
   );
 }

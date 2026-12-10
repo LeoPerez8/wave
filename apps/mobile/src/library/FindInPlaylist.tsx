@@ -77,6 +77,11 @@ export interface FindInList<T = unknown> {
   readonly query: string;
   readonly onChange: (query: string) => void;
   /**
+   * Empties the query without taking the list back to where it was before it: what replaces
+   * the list (an artist page's next tab) opens where it should.
+   */
+  readonly clear: () => void;
+  /**
    * The places in the list (in its order) of the songs the query finds, or
    * null while nothing is typed: the whole list shows, with its header.
    */
@@ -179,6 +184,12 @@ export function useFindInList<T>(
     setQueried(true);
     setQuery(next);
   }, []);
+  const clear = useCallback(() => {
+    if (current.current === "") return;
+    saved.current = null;
+    current.current = "";
+    setQuery("");
+  }, []);
   // The full list is back on screen: return to where it was.
   useEffect(() => {
     if (restore === null) return;
@@ -199,6 +210,7 @@ export function useFindInList<T>(
   return {
     query,
     onChange,
+    clear,
     found,
     shown,
     placeOf,

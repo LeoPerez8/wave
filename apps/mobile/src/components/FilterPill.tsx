@@ -8,10 +8,10 @@ import { Text } from "@/components/Text";
 import { TextButton } from "@/components/TextButton";
 
 /** A filter pill's drawn height; its touch target reaches 48dp through slop. */
-const PILL_HEIGHT = CELL * 4;
+export const FILTER_PILL_HEIGHT = CELL * 4;
 
 /** The slop above and below a filter pill that makes its touch target 48dp. */
-export const FILTER_PILL_SLOP = (48 - PILL_HEIGHT) / 2;
+export const FILTER_PILL_SLOP = (48 - FILTER_PILL_HEIGHT) / 2;
 
 /**
  * Search's filter pill (#1815), sized to its label: filled in the accent with a check mark while
@@ -37,7 +37,7 @@ export function FilterPill({
       selected={selected}
       onPress={onPress}
       hitSlop={{ top: FILTER_PILL_SLOP, bottom: FILTER_PILL_SLOP }}
-      style={[{ minHeight: PILL_HEIGHT, paddingHorizontal: CELL * 1.5 }, style]}
+      style={[{ minHeight: FILTER_PILL_HEIGHT, paddingHorizontal: CELL * 1.5 }, style]}
     >
       {(color) => (
         <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
