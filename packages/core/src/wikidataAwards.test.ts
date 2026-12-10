@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 
 import {
+  artistAwardsShown,
+  catalogueOf,
   wikidataArtistMatch,
   wikidataArtistQuery,
   wikidataAwardWins,
@@ -232,5 +234,64 @@ describe("lookUpWikidataAwards", () => {
   test("an answer that can't be read fails the lookup, so nothing is saved", async () => {
     const { ask } = wikidata({ channel: "<html>" });
     await assert.rejects(lookUpWikidataAwards(ARTIST, ask, () => NOW));
+  });
+});
+
+/** Adele's awards as About groups them, in English. */
+const adele = () => wikidataAwards(winsOf(ADELE), "en");
+
+describe("artistAwardsShown", () => {
+  const en = catalogueOf("en");
+  const ptBr = catalogueOf("pt-BR");
+
+  test("the heading counts every win, and four awards show until Show more", () => {
+    const shown = artistAwardsShown(adele(), false, en);
+    assert.equal(shown.heading, "Awards · 20");
+    assert.deepEqual(
+      shown.rows.map((row) => row.award),
+      ["Grammy Awards", "Time 100", "BRIT Awards", "Academy Awards"],
+    );
+    assert.equal(shown.toggle, "Show more");
+  });
+
+  test("Show more lists them all, and Show less folds them again", () => {
+    const shown = artistAwardsShown(adele(), true, en);
+    assert.equal(shown.rows.length, 8);
+    assert.equal(shown.toggle, "Show less");
+  });
+
+  test("four awards or fewer need no toggle", () => {
+    const shown = artistAwardsShown(adele().slice(0, 4), false, en);
+    assert.equal(shown.rows.length, 4);
+    assert.equal(shown.toggle, null);
+  });
+
+  test("an award's line says its wins and the years they came in, newest first", () => {
+    const [grammys] = artistAwardsShown(adele(), false, en).rows;
+    assert.equal(grammys!.id, "Q41254");
+    assert.equal(grammys!.line, "13 wins · 2017, 2014, 2013, 2012, 2009");
+    const odeon = artistAwardsShown(adele(), true, en).rows.at(-1)!;
+    assert.equal(odeon.line, "1 win");
+  });
+
+  test("an award's wins list the year, then the category and the work", () => {
+    const [grammys] = artistAwardsShown(adele(), false, en).rows;
+    assert.deepEqual(grammys!.wins[0], {
+      year: "2017",
+      text: "Grammy Award for Album of the Year · 25",
+    });
+    assert.deepEqual(grammys!.wins.at(-1), {
+      year: "2009",
+      text: "Grammy Award for Best New Artist",
+    });
+    const odeon = artistAwardsShown(adele(), true, en).rows.at(-1)!;
+    assert.deepEqual(odeon.wins, [{ year: "", text: "" }]);
+  });
+
+  test("speaks the app's language", () => {
+    const shown = artistAwardsShown(wikidataAwards(winsOf(ADELE), "pt-BR"), false, ptBr);
+    assert.equal(shown.heading, "Prêmios · 20");
+    assert.equal(shown.toggle, "Ver mais");
+    assert.match(shown.rows[0]!.line, /^13 vitórias · 2017/);
   });
 });

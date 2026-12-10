@@ -5,6 +5,7 @@
  * answers, decides the name fallback and groups the wins for About; the phone only asks and saves.
  */
 
+import type { Catalogue } from "./catalogueEn.ts";
 import type { AppLanguage } from "./localisation.ts";
 
 /** Wikidata's public SPARQL endpoint, asked with no key. */
@@ -294,6 +295,63 @@ export const wikidataAwards = (
           b.wins.length - a.wins.length || byYear(latest(a), latest(b)) || byText(a.award, b.award),
       )
   );
+};
+
+/** How many awards About lists before Show more. */
+const AWARDS_SHOWN = 4;
+
+/** An award's row in About: its name over its line, and the wins a tap opens. */
+export interface ArtistAwardRow {
+  readonly id: string;
+  readonly award: string;
+  /** "3 wins · 2023, 2020": the wins, then their years, newest first. */
+  readonly line: string;
+  /** Each win as the open row lists it: the year ("" without one), then the category and work. */
+  readonly wins: readonly { readonly year: string; readonly text: string }[];
+}
+
+/** About's Awards as drawn: the heading, the rows shown and the Show more or Show less label. */
+export interface ArtistAwardsShown {
+  /** "Awards · 20": every win counted. */
+  readonly heading: string;
+  readonly rows: readonly ArtistAwardRow[];
+  /** Show more past four awards, Show less once [all] are open; null with four or fewer. */
+  readonly toggle: string | null;
+}
+
+/**
+ * About's Awards for [awards] (`wikidataAwards`'s): the heading with the count of wins, then the
+ * first four awards, or all of them once Show more is open ([all]), each with its line and its
+ * wins in [strings]' words.
+ */
+export const artistAwardsShown = (
+  awards: readonly ArtistAward[],
+  all: boolean,
+  strings: Catalogue,
+): ArtistAwardsShown => {
+  const total = awards.reduce((sum, award) => sum + award.wins.length, 0);
+  const shown = all ? awards : awards.slice(0, AWARDS_SHOWN);
+  return {
+    heading: strings.library.countedHeading(strings.library.awards, total),
+    rows: shown.map(({ id, award, years, wins }) => ({
+      id,
+      award,
+      line: [
+        strings.library.awardWins(wins.length),
+        ...(years.length > 0 ? [years.join(", ")] : []),
+      ].join(" · "),
+      wins: wins.map(({ year, category, work }) => ({
+        year: year === null ? "" : String(year),
+        text: [category, work].filter((part) => part !== null).join(" · "),
+      })),
+    })),
+    toggle:
+      awards.length <= AWARDS_SHOWN
+        ? null
+        : all
+          ? strings.library.showLess
+          : strings.library.showMore,
+  };
 };
 
 /** Sends a SPARQL query to Wikidata and gives its JSON answer; it fails when none comes. */

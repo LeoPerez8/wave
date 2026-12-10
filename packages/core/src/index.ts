@@ -1353,10 +1353,12 @@ export {
   parseArtistPageLookupFailures,
   storedArtistPageLookupFailures,
   withArtistAwards,
+  ytArtistAwardsLookupDue,
   withArtistPageLookupEnded,
 } from "./artistPageLookup.ts";
 export type {
   ArtistAwardsLookupEnd,
+  YtArtistAwardsLookupContext,
   ArtistPageKept,
   ArtistPageLookupContext,
   ArtistPageLookupEnd,
@@ -4210,6 +4212,7 @@ export type {
 export {
   WIKIDATA_SPARQL_URL,
   WikidataUnreadable,
+  artistAwardsShown,
   lookUpWikidataAwards,
   wikidataArtistMatch,
   wikidataArtistQuery,
@@ -4220,7 +4223,9 @@ export {
 } from "./wikidataAwards.ts";
 export type {
   ArtistAward,
+  ArtistAwardRow,
   ArtistAwardWin,
+  ArtistAwardsShown,
   WikidataAsk,
   WikidataAwardWin,
   WikidataAwardsKept,

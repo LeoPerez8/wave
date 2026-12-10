@@ -1,6 +1,7 @@
 import { useScreenContent } from "@/lib/screenTiming";
 import {
   inLibraryFilter,
+  wikidataAwards,
   ytArtistPageRanks,
   type ArtistReleases,
   type Catalogue,
@@ -39,6 +40,7 @@ import { playPage } from "@/playback/actions";
 import { artistSelectionTarget } from "@/playback/mixedItems";
 import { mixedSongEntry } from "@/songs/mixedSongs";
 import type { SongListEntry } from "@/songs/songListSources";
+import { useYtArtistAwards } from "@/ytmusic/artistKeptPage";
 import { useYtArtistPage } from "@/ytmusic/artistPage";
 import { ytArtistNote } from "@/ytmusic/YtArtistSection";
 import { useLocalisation } from "@/localisation/localisation";
@@ -127,13 +129,13 @@ function YtArtistIntro({
 
 /** The page under Back: the hero and its intro over the tabs (`ArtistTabsList`). */
 function YtArtistTabs({
-  page: { view, similar, retry, browseId, name, contextId },
+  page: { view, similar, retry, browseId, name, contextId, savedKey, read },
   cover,
 }: {
   page: ReturnType<typeof useYtArtistPage>;
   cover: string | null;
 }) {
-  const { strings } = useLocalisation();
+  const { strings, language } = useLocalisation();
   // Until the artist's page is in, skeletons hold its place (the view waits on the Library first).
   const loading = view === null || view.note === "loading";
   const songs = useMemo((): readonly Song[] => ytArtistPageRanks(view?.songs ?? NO_SONGS), [view]);
@@ -163,6 +165,9 @@ function YtArtistTabs({
     [shelves],
   );
   const shows = useArtistShows(name ?? "");
+  // About's Awards from Wikidata, kept with the page, in the app's language (`wikidataAwards`).
+  const wins = useYtArtistAwards(savedKey, name ?? "", read);
+  const awards = useMemo(() => wikidataAwards(wins, language), [wins, language]);
   const known = useMemo(
     (): ArtistTabsKnown<Song> => ({
       songs,
@@ -171,13 +176,14 @@ function YtArtistTabs({
       settled: !loading,
       about: view?.about ?? null,
       similar,
+      awards,
       // A YouTube Music artist has no Stats: nothing of theirs was played from the Library.
       stats: false,
       inLibrary,
       libraryAlbums: yourAlbums.length > 0,
       releases,
     }),
-    [songs, view, loading, similar, inLibrary, yourAlbums.length, releases],
+    [songs, view, loading, similar, awards, inLibrary, yourAlbums.length, releases],
   );
   const context = useMemo(() => ({ kind: "ytArtist", id: contextId }) as const, [contextId]);
   const entry = useCallback(
@@ -256,7 +262,7 @@ function YtArtistTabs({
  * songs playlist read whole (the Library's play its files, the rest stream); **Discography**,
  * their Albums and Singles & EPs (a release the Library has opens the Library album); **In
  * Library**, while some of their songs are the Library's; and **About**, their description and
- * counts, Shows and Fans might also like (one the Library has opens the Library's page), with no
+ * counts, Awards (looked up on Wikidata and kept with the page), Shows and Fans might also like (one the Library has opens the Library's page), with no
  * Stats. It's read as it opens and saved for a week; offline or failing, a quiet line with Try
  * Again under Popular, with the Fans might also like and the About of a page seen before; with YT
  * Music off, it says so. Its Songs screen's route opens it too, on Popular.

@@ -86,28 +86,43 @@ export const artistPageLookupReads = (
   allSongs: saved?.outcome === "found" && saved.page.allSongs !== undefined,
 });
 
+/** When an awards lookup is due on a YouTube Music artist page: the Library page's, without a name. */
+export type YtArtistAwardsLookupContext = Omit<ArtistPageLookupContext, "name">;
+
 /**
- * Whether to look the artist's awards up on Wikidata now: only when the page's own lookup may
- * run (`artistPageLookupDue`'s conditions) and isn't due itself, since the awards are kept with
- * the page they're found by. Then a kept page whose awards were never looked up is due; "no
+ * Whether to look the awards of the YouTube Music artist page [saved] up on Wikidata now: never
+ * before the page is read ([contentReady]) and the screen has settled, never offline or with YT
+ * Music off, and only for a found page. Then a page whose awards were never looked up is due; "no
  * match" is tried again after a week, kept awards after 30 days, and a lookup that got no answer
- * after a day.
+ * after a day. The page reads itself as it opens, so no page lookup goes first.
  */
-export const artistAwardsLookupDue = (context: ArtistPageLookupContext): boolean => {
-  const { enabled, online, settled, contentReady, saved, failedAt, now } = context;
-  if (!enabled || !online || !settled || !contentReady) return false;
-  if (saved?.outcome !== "found" || artistPageLookupDue({ ...context, failedAt: undefined }))
-    return false;
+export const ytArtistAwardsLookupDue = ({
+  enabled,
+  online,
+  settled,
+  contentReady,
+  saved,
+  failedAt,
+  now,
+}: YtArtistAwardsLookupContext): boolean => {
+  if (!enabled || !online || !settled || !contentReady || saved?.outcome !== "found") return false;
   if (failedAt !== undefined && !reached(now - failedAt, ARTIST_PHOTO_RETRY_MS.failed))
     return false;
   const { awards } = saved.page;
   if (awards === undefined) return true;
-  const since = now - awards.checkedAt;
   return reached(
-    since,
+    now - awards.checkedAt,
     awards.outcome === "unmatched" ? ARTIST_PHOTO_RETRY_MS.unmatched : ARTIST_PAGE_KEPT_MS,
   );
 };
+
+/**
+ * Whether to look the Library artist's awards up on Wikidata now: on the schedule a YouTube Music
+ * artist page's follow (`ytArtistAwardsLookupDue`), once the page's own lookup isn't due
+ * (`artistPageLookupDue`), since the awards are kept with the page they're found by.
+ */
+export const artistAwardsLookupDue = (context: ArtistPageLookupContext): boolean =>
+  ytArtistAwardsLookupDue(context) && !artistPageLookupDue({ ...context, failedAt: undefined });
 
 /**
  * What to save once the awards lookup for the page [browseId] ends with [awards], given what's
@@ -171,10 +186,17 @@ export type ArtistAwardsLookupEnd =
   | { readonly outcome: "unmatched" }
   | { readonly outcome: YtQuietReason | "disabled" };
 
-/** What the app log says once the Wikidata awards lookup of the Library artist [name] ends. */
+/**
+ * What the app log says once the Wikidata awards lookup of the artist [name] ends, on the Library
+ * artist's page or a YouTube Music artist's ([page]).
+ */
 // not UI text: the app log's line
-export const artistAwardsLookupLine = (name: string, end: ArtistAwardsLookupEnd): string =>
-  `The Wikidata awards lookup for the Library artist "${name}" ${
+export const artistAwardsLookupLine = (
+  name: string,
+  end: ArtistAwardsLookupEnd,
+  page: "library" | "ytMusic" = "library",
+): string =>
+  `The Wikidata awards lookup for the ${page === "library" ? "Library" : "YouTube Music"} artist "${name}" ${
     end.outcome === "found"
       ? `found ${end.count} ${end.count === 1 ? "win" : "wins"}`
       : LOOKUP_ENDS[end.outcome]

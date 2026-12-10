@@ -82,8 +82,11 @@ pnpm --filter @wave/mobile canvas            # dev server on http://localhost:80
 pnpm --filter @wave/mobile canvas --port 8100  # a second worktree, for comparing
 ```
 
-On Windows, start it with `CI=1`: hot reload crashes Metro on Favorites. Home doesn't scroll in
-the browser; set `scrollTop` on its tallest `div` for a lower screenshot.
+On Windows, start it with `CI=1`: hot reload crashes Metro on Favorites. With `CI=1` Metro doesn't
+watch files either, so restart the server to see an edit. The server writes expo-router's typed
+routes to `apps/mobile/.expo/types/`, which the app's typecheck then reads and fails on; delete
+that folder before typechecking. Home doesn't scroll in the browser; set `scrollTop` on its
+tallest `div` for a lower screenshot.
 
 After changing native declarations in `src/native/` or `src/glass/`, run
 `pnpm --filter @wave/mobile canvas:native-methods` to regenerate the synchronous method list.
@@ -221,7 +224,7 @@ registry. Open them with `?state=<name>`:
 | `search-results`                                                                                                                                      | `/search`                                                       | Results for a Library song's title, including missing songs            |
 | `album`, `artist`, `playlist`                                                                                                                         | `/library/albums`, `/library/artists`, `/library/playlists`     | Opens the group with the most songs at its real detail route           |
 | `artist-tabs-popular`, `artist-tabs-discography`, `artist-tabs-in-library`, `artist-tabs-about`, `artist-tabs-about-more`, `artist-tabs-library-only` | `/library/artists`                                              | That artist's tabs with streams mixed in; the last without them        |
-| `yt-artist-tabs`, `yt-artist-tabs-in-library`                                                                                                         | `/library/artists`                                              | That artist's page as a YT Music artist page: Popular, In Library      |
+| `yt-artist-tabs`, `yt-artist-tabs-in-library`, `yt-artist-tabs-about`                                                                                 | `/library/artists`                                              | As a YT Music artist page: Popular, In Library, About with Awards      |
 | `settings`                                                                                                                                            | `/settings`                                                     | Settings                                                               |
 | `settings-<page>`                                                                                                                                     | `/settings/<page>`                                              | Every Settings page                                                    |
 | `settings-swipe-actions-left`, `settings-swipe-actions-right`                                                                                         | `/settings/swipe-actions/left`, `/settings/swipe-actions/right` | Each swipe editor                                                      |
@@ -243,6 +246,10 @@ for the artist built from the snapshot (`src/canvas/artistInLibraryFixture.ts`):
 in Popular order with seven songs by other artists streamed under their name between them, the last
 a favorite without a file. The `yt-artist-tabs` scenarios keep the same page under its made-up
 browse id and open it as a YT Music artist page (`openYtArtist`, `ytArtistPageFixture`).
+Both pages' About tabs show the page's placeholder awards. A browser reports "ResizeObserver loop
+completed with undelivered notifications" when a measured list slot settles in the frame it's
+measured (LegendList's About slots do); the canvas doesn't count it as a failure
+(`src/canvas/canvasErrors.ts`), since the browser delivers the rest the next frame.
 
 A scenario finds the row or button it opens from on screen, scrolling its list if needed, and
 measures it. Under `?hold=reads` a scenario shows only its route, because its target and its

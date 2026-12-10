@@ -2,6 +2,7 @@ import { canvasManifest, canvasParams } from "@wave/core";
 import ExpoLogBox from "@expo/log-box/LogBox";
 import { LoadSkiaWeb } from "@shopify/react-native-skia/lib/module/web";
 import { loadCanvasDatabase } from "./src/canvas/canvasDatabase";
+import { canvasFailure } from "./src/canvas/canvasErrors";
 import { setCanvasParams } from "./src/canvas/params";
 // Scenario layers mount outside the router (kind-cards): load the stylesheet with the boot.
 import "./global.css";
@@ -20,7 +21,11 @@ const show = (error: unknown): void => {
   pre.textContent = error instanceof Error ? (error.stack ?? error.message) : String(error);
   (document.getElementById("root") ?? document.body).prepend(pre);
 };
-addEventListener("error", (event) => show(event.error ?? event.message));
+addEventListener("error", (event) => {
+  // The ResizeObserver loop notice isn't a failure (`canvasFailure`).
+  const failure = canvasFailure(event.error ?? event.message);
+  if (failure !== null) show(failure);
+});
 addEventListener("unhandledrejection", (event) => show(event.reason));
 
 // Hermes allows detached calls; browser timers and animation frames require their receiver.

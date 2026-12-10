@@ -16,6 +16,7 @@ import {
   storedArtistPageLookupFailures,
   withArtistPageLookupEnded,
   ytArtistAnswerKept,
+  ytArtistAwardsLookupDue,
   type WikidataAwardWin,
   type YtArtistPage,
   type YtArtistSaved,
@@ -331,6 +332,63 @@ describe("The awards lookup", () => {
     assert.equal(withArtistAwards(now, "UC-someone-else", kept(0)), null);
     assert.equal(withArtistAwards(unmatched(0), "UC-sleep-token", kept(0)), null);
     assert.equal(withArtistAwards(null, "UC-sleep-token", kept(0)), null);
+  });
+
+  describe("on a YouTube Music artist page", () => {
+    // The page reads itself as it opens: no Library lookup goes first.
+    const yt = {
+      enabled: true,
+      online: true,
+      settled: true,
+      contentReady: true,
+      failedAt: undefined,
+      now: NOW,
+    };
+
+    test("is due for a page read without its awards, however old its About is", () => {
+      assert.equal(ytArtistAwardsLookupDue({ ...yt, saved: withAwards(undefined) }), true);
+      const before: { description?: string | null } & YtArtistPage = page();
+      delete before.description;
+      const unread: YtArtistSaved = {
+        outcome: "found",
+        checkedAt: NOW - 40 * DAY,
+        browseId: "UC-sleep-token",
+        page: before,
+      };
+      // The Library's lookup would wait for the page's own lookup here.
+      assert.equal(artistAwardsLookupDue({ ...open, saved: unread }), false);
+      assert.equal(ytArtistAwardsLookupDue({ ...yt, saved: unread }), true);
+    });
+
+    test("waits for the page read, the settled screen, the network and YT Music", () => {
+      const saved = withAwards(undefined);
+      assert.equal(ytArtistAwardsLookupDue({ ...yt, saved, contentReady: false }), false);
+      assert.equal(ytArtistAwardsLookupDue({ ...yt, saved, settled: false }), false);
+      assert.equal(ytArtistAwardsLookupDue({ ...yt, saved, online: false }), false);
+      assert.equal(ytArtistAwardsLookupDue({ ...yt, saved, enabled: false }), false);
+    });
+
+    test("needs a found page", () => {
+      assert.equal(ytArtistAwardsLookupDue({ ...yt, saved: null }), false);
+      assert.equal(ytArtistAwardsLookupDue({ ...yt, saved: unmatched(DAY) }), false);
+    });
+
+    test("keeps the Library page's schedule", () => {
+      assert.equal(ytArtistAwardsLookupDue({ ...yt, saved: withAwards(kept(29 * DAY)) }), false);
+      assert.equal(ytArtistAwardsLookupDue({ ...yt, saved: withAwards(kept(30 * DAY)) }), true);
+      assert.equal(ytArtistAwardsLookupDue({ ...yt, saved: withAwards(none(7 * DAY - 1)) }), false);
+      assert.equal(ytArtistAwardsLookupDue({ ...yt, saved: withAwards(none(7 * DAY)) }), true);
+      const saved = withAwards(undefined);
+      assert.equal(ytArtistAwardsLookupDue({ ...yt, saved, failedAt: NOW - HOUR }), false);
+      assert.equal(ytArtistAwardsLookupDue({ ...yt, saved, failedAt: NOW - DAY }), true);
+    });
+
+    test("says in the app log which page it was for", () => {
+      assert.equal(
+        artistAwardsLookupLine("Sleep Token", { outcome: "found", count: 1 }, "ytMusic"),
+        'The Wikidata awards lookup for the YouTube Music artist "Sleep Token" found 1 win',
+      );
+    });
   });
 
   test("says in the app log how it ended", () => {

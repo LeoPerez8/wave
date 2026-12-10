@@ -1,6 +1,6 @@
 import IconChevronDown from "@tabler/icons-react-native/IconChevronDown";
-import { ICON, type ArtistAward } from "@wave/core";
-import { useState } from "react";
+import { artistAwardsShown, ICON, type ArtistAward } from "@wave/core";
+import { useMemo, useState } from "react";
 import { View } from "react-native";
 
 import { CELL } from "@/catalog/grid";
@@ -11,14 +11,12 @@ import { useLocalisation } from "@/localisation/localisation";
 import { Press } from "@/motion/Press";
 import { useThemeColor } from "@/theme/useThemeColor";
 
-/** How many awards show before Show more. */
-const AWARDS_SHOWN = 4;
-
 /**
  * About's Awards (docs/spec.md › Artist page): the heading with the count of wins, then each
  * award as a row, its name over "3 wins · 2023, 2020", in Core's order (`wikidataAwards`). A tap
  * opens the award's wins (year, category, the work when there is one), another closes them. Past
- * four awards, Show more opens the rest. "Source: Wikidata" closes the section. No awards, no
+ * four awards, Show more opens the rest. Core decides what shows and says it
+ * (`artistAwardsShown`); this draws it. "Source: Wikidata" closes the section. No awards, no
  * section: Core leaves the item out (`artistTabItems`).
  */
 export function ArtistAwards({ awards }: { awards: readonly ArtistAward[] }) {
@@ -26,17 +24,12 @@ export function ArtistAwards({ awards }: { awards: readonly ArtistAward[] }) {
   const [all, setAll] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const secondary = useThemeColor("secondary");
-  const shown = all ? awards : awards.slice(0, AWARDS_SHOWN);
-  const total = awards.reduce((sum, award) => sum + award.wins.length, 0);
+  const shown = useMemo(() => artistAwardsShown(awards, all, strings), [awards, all, strings]);
   return (
     <View>
-      <TitleHead label={strings.library.countedHeading(strings.library.awards, total)} />
-      {shown.map((award) => {
+      <TitleHead label={shown.heading} />
+      {shown.rows.map((award) => {
         const expanded = open === award.id;
-        const line = [
-          strings.library.awardWins(award.wins.length),
-          ...(award.years.length > 0 ? [award.years.join(", ")] : []),
-        ].join(" · ");
         return (
           <View key={award.id}>
             <Press
@@ -53,7 +46,7 @@ export function ArtistAwards({ awards }: { awards: readonly ArtistAward[] }) {
                     {award.award}
                   </Text>
                   <Text variant="body" tone="secondary" numberOfLines={1}>
-                    {line}
+                    {award.line}
                   </Text>
                 </View>
                 <View style={{ transform: [{ rotate: expanded ? "180deg" : "0deg" }] }}>
@@ -70,10 +63,10 @@ export function ArtistAwards({ awards }: { awards: readonly ArtistAward[] }) {
                 {award.wins.map((win, index) => (
                   <View key={index} className="flex-row" style={{ gap: CELL * 2 }}>
                     <Text variant="subheadline" tone="secondary" style={{ width: CELL * 5 }}>
-                      {win.year === null ? "" : String(win.year)}
+                      {win.year}
                     </Text>
                     <Text variant="subheadline" className="flex-1">
-                      {[win.category, win.work].filter((part) => part !== null).join(" · ")}
+                      {win.text}
                     </Text>
                   </View>
                 ))}
@@ -82,9 +75,9 @@ export function ArtistAwards({ awards }: { awards: readonly ArtistAward[] }) {
           </View>
         );
       })}
-      {awards.length > AWARDS_SHOWN && (
+      {shown.toggle !== null && (
         <TextButton
-          label={all ? strings.library.showLess : strings.library.showMore}
+          label={shown.toggle}
           accessibilityState={{ expanded: all }}
           onPress={() => setAll((was) => !was)}
           style={{ alignSelf: "flex-start" }}
