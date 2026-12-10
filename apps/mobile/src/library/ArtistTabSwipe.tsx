@@ -6,7 +6,7 @@ import { scheduleOnRN } from "react-native-worklets";
 
 /**
  * How far a finger travels sideways before the content's swipe takes it, in dp: past a song
- * row's swipe (12dp) and a sideways scroller's own slop, so album shelves, Fans might also like,
+ * row's swipe (12dp) and a sideways scroller's own slop, so Your albums, Fans might also like,
  * the kind pills and a row's swipe actions keep their swipe.
  */
 const SWIPE_SLOP = 24;

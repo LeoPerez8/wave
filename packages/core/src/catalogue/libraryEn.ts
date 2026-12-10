@@ -106,6 +106,10 @@ export const libraryEn = {
   singlesAndEps: "Singles & EPs",
   appearsOn: "Appears on",
   fansAlsoLike: "Fans might also like",
+  /** The artist page In Library tab's shelf of the artist's Library albums. */
+  yourAlbums: "Your albums",
+  /** The artist page In Library tab's songs heading, with their count. */
+  yourSongs: "Your songs",
   about: "About",
   /** The artist page's tab bar, as TalkBack names it. */
   artistTabs: "Artist sections",

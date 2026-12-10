@@ -32,7 +32,8 @@ export type InLibrary<R> = {
 
 /**
  * In Library over the artist [key]'s [rows] (`artistSongOrder`'s order), for
- * their page and its Songs screen: off as a visit starts, kept while either
+ * the YT Music artist page and its Songs screen (the Library's artist page has
+ * an In Library tab instead): off as a visit starts, kept while either
  * stays open. While [settled] is false (the songs still loading) the pill
  * doesn't show; once settled, a filter that isn't offered turns off, so a pill
  * that comes back shows off. A screen out of sight doesn't follow the filter

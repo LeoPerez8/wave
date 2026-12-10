@@ -95,6 +95,8 @@ export const libraryPtBr: typeof libraryEn = {
   singlesAndEps: "Singles e EPs",
   appearsOn: "Aparece em",
   fansAlsoLike: "Fãs também curtem",
+  yourAlbums: "Seus álbuns",
+  yourSongs: "Suas músicas",
   about: "Sobre",
   artistTabs: "Seções do artista",
   discography: "Discografia",
