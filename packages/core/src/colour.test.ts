@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { hexToHsv, hsvToHex, parseHexColour, withOpacity } from "./index.ts";
+import { hexToHsv, hsvToHex, parseColourText, parseHexColour, withOpacity } from "./index.ts";
 
 describe("withOpacity", () => {
   test("a #rrggbb colour at an opacity (0–1) becomes #rrggbbaa", () => {
@@ -33,6 +33,43 @@ describe("parseHexColour", () => {
   test("anything else isn't a colour", () => {
     for (const text of ["", "#", "#12345", "#1234567", "#ggg", "red", "#3a7bd580"])
       assert.equal(parseHexColour(text), null, text);
+  });
+});
+
+describe("parseColourText", () => {
+  test("reads what parseHexColour reads", () => {
+    assert.equal(parseColourText("#3A7BD5"), "#3a7bd5");
+    assert.equal(parseColourText(" f0a "), "#ff00aa");
+  });
+
+  test("reads #rrggbbaa without its alpha", () => {
+    assert.equal(parseColourText("#FF0080CC"), "#ff0080");
+    assert.equal(parseColourText("ff008000"), "#ff0080");
+  });
+
+  test("reads rgb() and rgba(), with commas or spaces, without the alpha", () => {
+    assert.equal(parseColourText("rgb(255, 0, 128)"), "#ff0080");
+    assert.equal(parseColourText(" RGB(255,0,128) "), "#ff0080");
+    assert.equal(parseColourText("rgba(255, 0, 128, 0.5)"), "#ff0080");
+    assert.equal(parseColourText("rgb(255 0 128 / 50%)"), "#ff0080");
+    assert.equal(parseColourText("rgba(1, 2, 3, 1)"), "#010203");
+  });
+
+  test("anything else isn't a colour", () => {
+    for (const text of [
+      "",
+      "red",
+      "#12345",
+      "#1234567",
+      "rgb(256, 0, 0)",
+      "rgb(255, 0)",
+      "rgb(255, 0, 0, 0, 0)",
+      "rgb(1.5, 0, 0)",
+      "rgb(-1, 0, 0)",
+      "hsl(0, 100%, 50%)",
+      "https://example.com/#ff0080",
+    ])
+      assert.equal(parseColourText(text), null, text);
   });
 });
 

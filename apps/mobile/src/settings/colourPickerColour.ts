@@ -4,6 +4,7 @@ import {
   hexToHsv,
   hsvToHex,
   lightBackgroundColourAllowed,
+  parseColourText,
   parseHexColour,
   type BackgroundGroup,
   type ColourPickerRange,
@@ -44,18 +45,28 @@ export const pickerStart = (group: InkGroup, initial: string): string => {
 export type TypedColourError = "format" | "range";
 
 /**
- * What the hex field's `text` picks: the colour (`#rrggbb`), or null with
- * why not, `format` for text that isn't a hex colour and `range` for one the
+ * What the hex field's `text` picks (Core's `parseColourText`): the colour (`#rrggbb`), or null
+ * with why not, `format` for text that isn't a colour and `range` for one the
  * background row doesn't take.
  */
 export const typedColour = (
   group: InkGroup,
   text: string,
 ): { hex: string; error: null } | { hex: null; error: TypedColourError } => {
-  const hex = parseHexColour(text);
+  const hex = parseColourText(text);
   if (hex === null) return { hex: null, error: "format" };
   if (!allowed(group, hex)) return { hex: null, error: "range" };
   return { hex, error: null };
+};
+
+/**
+ * The colour Paste picks from the clipboard's `text` (Core's `parseColourText`), or null when it
+ * holds none. A background row's colour outside its range moves to the nearest one it takes, as
+ * the picker does when it opens on one (#2035).
+ */
+export const pastedColour = (group: InkGroup, text: string): string | null => {
+  const hex = parseColourText(text);
+  return hex === null ? null : pickerStart(group, hex);
 };
 
 /**

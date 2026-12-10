@@ -734,7 +734,7 @@ export {
 } from "./theme.ts";
 export { createThemeColourBook, THEME_COLOUR_NAMES } from "./themeColourBook.ts";
 export type { ThemeColourBook } from "./themeColourBook.ts";
-export { hexToHsv, hsvToHex, parseHexColour, withOpacity } from "./colour.ts";
+export { hexToHsv, hsvToHex, parseColourText, parseHexColour, withOpacity } from "./colour.ts";
 export type { Hsv } from "./colour.ts";
 export { sha256Hex } from "./sha256.ts";
 export {
