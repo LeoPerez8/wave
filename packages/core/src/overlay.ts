@@ -274,7 +274,10 @@ export const entryDivider = (index: number, count: number, flow: OverlayFlow): b
  * (`laidOut`) under its `maxHeight`. A layout shorter than the limit is the
  * content's own height; one the limit cut short (to within a pixel) says only
  * that the content is at least that tall, so the taller height measured
- * before (`known`) still stands.
+ * before (`known`) still stands. A layout less than a dp from `known` keeps
+ * it: edges snap to pixels, so moving the card changes its height by up to a
+ * pixel, and following that would move a centred card back and forth every
+ * frame (#2053).
  */
 export const cardContentHeight = (input: {
   /** The content height measured before, in dp. */
@@ -286,7 +289,7 @@ export const cardContentHeight = (input: {
   /** Filtering keeps the full card's height until search closes. */
   readonly searching?: boolean;
 }): number =>
-  input.searching
+  input.searching || Math.abs(input.laidOut - input.known) < 1
     ? input.known
     : input.laidOut < input.maxHeight - 1
       ? input.laidOut

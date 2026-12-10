@@ -439,4 +439,21 @@ describe("cardContentHeight", () => {
   test("a layout within a pixel of the limit counts as cut short", () => {
     assert.equal(cardContentHeight({ known: 1200, laidOut: 799.5, maxHeight: 800 }), 1200);
   });
+
+  test("a centred card stays put when moving it changes its height by a pixel", () => {
+    // At 2.75 px a dp, a card's edges snap to pixels: placed one dp apart, the same content
+    // reports heights a pixel apart, each centring the card where it reports the other.
+    const at = (cardHeight: number) => placeOverlayCard({ ...phone, cardHeight }).top;
+    const tall = 480.36;
+    const short = tall - 1 / 2.75;
+    assert.notEqual(at(tall), at(short));
+    const known = cardContentHeight({ known: tall, laidOut: short, maxHeight: 800 });
+    assert.equal(at(known), at(tall));
+    assert.equal(cardContentHeight({ known, laidOut: tall, maxHeight: 800 }), known);
+  });
+
+  test("content that changes by a dp or more still re-places the card", () => {
+    assert.equal(cardContentHeight({ known: 480, laidOut: 481, maxHeight: 800 }), 481);
+    assert.equal(cardContentHeight({ known: 480, laidOut: 470, maxHeight: 800 }), 470);
+  });
 });
