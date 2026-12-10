@@ -6,13 +6,13 @@
 import { findInPlaylistHead } from "./findInPlaylist.ts";
 
 /** A tab of the artist page, in the bar's order. */
-export type ArtistTab = "popular" | "inLibrary" | "about";
+export type ArtistTab = "popular" | "discography" | "inLibrary" | "about";
 
 /**
  * A tab's label, as its key in the catalogue's `library` strings: the first tab reads Songs
  * until YouTube Music's Popular list is known.
  */
-export type ArtistTabLabel = "popular" | "songs" | "inLibrary" | "about";
+export type ArtistTabLabel = "popular" | "songs" | "discography" | "inLibrary" | "about";
 
 /** A tab the bar offers, with its label. */
 export interface ArtistTabEntry {
@@ -20,8 +20,48 @@ export interface ArtistTabEntry {
   readonly label: ArtistTabLabel;
 }
 
-/** What an artist page tab's list holds, in order. A song's `index` is its place in the songs. */
-export type ArtistTabItem<S, R, A> =
+/** A release Discography lists: newest first by its year, one without a year last. */
+export interface ArtistRelease {
+  readonly year: number | null;
+}
+
+/** The artist's releases by kind, each in the order the page knows them. */
+export interface ArtistReleases<C> {
+  /** The Library's albums, then YouTube Music's albums the Library lacks. */
+  readonly albums: readonly C[];
+  /** YouTube Music's singles and EPs the Library lacks. */
+  readonly singles: readonly C[];
+  /** The Library's albums by others the artist appears on. */
+  readonly appearsOn: readonly C[];
+}
+
+/** A Discography pill: every release, or one kind of them. */
+export type ArtistReleaseKind = "all" | keyof ArtistReleases<never>;
+
+/** A Discography pill's label, as its key in the catalogue's `library` strings. */
+export type ArtistReleaseKindLabel = "allReleases" | "albums" | "singlesAndEps" | "appearsOn";
+
+/** A Discography pill, with its label. */
+export interface ArtistReleaseKindEntry {
+  readonly kind: ArtistReleaseKind;
+  readonly label: ArtistReleaseKindLabel;
+}
+
+/** The pills in their order. */
+const RELEASE_KINDS: readonly ArtistReleaseKindEntry[] = [
+  { kind: "all", label: "allReleases" },
+  { kind: "albums", label: "albums" },
+  { kind: "singles", label: "singlesAndEps" },
+  { kind: "appearsOn", label: "appearsOn" },
+];
+
+const NO_RELEASES: ArtistReleases<never> = { albums: [], singles: [], appearsOn: [] };
+
+/**
+ * What an artist page tab's list holds, in order. A song's `index` is its place in the songs.
+ * [C] is a Discography cover.
+ */
+export type ArtistTabItem<S, R, A, C = never> =
   /** Find in artist and the sort, on one row at the top of the songs. */
   | { readonly type: "find" }
   | { readonly type: "song"; readonly song: S; readonly index: number }
@@ -42,13 +82,31 @@ export type ArtistTabItem<S, R, A> =
   /** The shelf of the artist's albums in the Library ("Your albums"). */
   | { readonly type: "albums" }
   /** Fans might also like: one row of artists. */
-  | { readonly type: "similar"; readonly artists: readonly R[] };
+  | { readonly type: "similar"; readonly artists: readonly R[] }
+  /**
+   * Discography's pills, one on at a time: All, then each kind with releases. Left out when
+   * fewer than two kinds have any, since there's nothing to choose.
+   */
+  | {
+      readonly type: "kinds";
+      readonly kinds: readonly ArtistReleaseKindEntry[];
+      readonly kind: ArtistReleaseKind;
+    }
+  /** A row of Discography's grid: two covers, the last row one when the count is odd. */
+  | { readonly type: "covers"; readonly covers: readonly C[] }
+  /** Skeleton tiles where YouTube Music's releases will go, while it's asked. */
+  | { readonly type: "coverSkeletons" };
 
 /** A heading a tab's list has, as its key in the catalogue's `library` strings. */
 export type ArtistTabHeading = "fansAlsoLike" | "yourAlbums" | "yourSongs";
 
 /** What the page knows as it draws its tabs. */
-export interface ArtistTabsInput<S, R, A extends { readonly description: string }> {
+export interface ArtistTabsInput<
+  S,
+  R,
+  A extends { readonly description: string },
+  C extends ArtistRelease = never,
+> {
   /** The tab the owner chose this visit (Popular as it opens). */
   readonly chosen: ArtistTab;
   /** The artist's songs in the page's order (`artistSongOrder`'s). */
@@ -74,25 +132,29 @@ export interface ArtistTabsInput<S, R, A extends { readonly description: string 
   readonly inLibrary: { readonly offered: boolean; readonly rows: readonly S[] };
   /** Whether the Library has albums of the artist: In Library opens on their shelf. */
   readonly libraryAlbums: boolean;
+  /** The artist's releases by kind, for Discography; none when left out. */
+  readonly releases?: ArtistReleases<C>;
+  /** Discography's pill the owner chose this visit (All as it opens). */
+  readonly releaseKind?: ArtistReleaseKind;
 }
 
 /** What the page draws: its tabs, the one shown, that tab's items and what Play and Shuffle play. */
-export interface ArtistTabsView<S, R, A> {
+export interface ArtistTabsView<S, R, A, C = never> {
   /** The tabs the bar offers, in order. */
   readonly tabs: readonly ArtistTabEntry[];
   /** The tab shown: the one chosen, or the first when that one isn't offered. */
   readonly tab: ArtistTab;
-  readonly items: readonly ArtistTabItem<S, R, A>[];
+  readonly items: readonly ArtistTabItem<S, R, A, C>[];
   readonly play: readonly S[];
 }
 
 /** Whether About has anything to show: a description, shows, stats or similar artists. */
-const aboutItems = <S, R, A extends { readonly description: string }>({
+const aboutItems = <S, R, A extends { readonly description: string }, C extends ArtistRelease>({
   about,
   shows,
   stats,
   similar,
-}: ArtistTabsInput<S, R, A>): ArtistTabItem<S, R, A>[] => [
+}: ArtistTabsInput<S, R, A, C>): ArtistTabItem<S, R, A, C>[] => [
   ...(about !== null && about.description.trim() !== "" ? [{ type: "about" as const, about }] : []),
   ...(shows ? [{ type: "shows" as const }] : []),
   ...(stats ? [{ type: "stats" as const }] : []),
@@ -109,13 +171,18 @@ const aboutItems = <S, R, A extends { readonly description: string }>({
  * its place; "No songs match" once every song is in (`findInPlaylistHead`), and skeleton rows
  * while YouTube Music's are still asked.
  */
-const songItems = <S, R, A>({
+const songItems = <S, R, A, C>({
   songs,
   found,
   settled,
-}: Pick<ArtistTabsInput<S, R, never>, "songs" | "found" | "settled">): ArtistTabItem<S, R, A>[] => {
+}: Pick<ArtistTabsInput<S, R, never>, "songs" | "found" | "settled">): ArtistTabItem<
+  S,
+  R,
+  A,
+  C
+>[] => {
   const places = found ?? songs.map((_, index) => index);
-  const items: ArtistTabItem<S, R, A>[] = [{ type: "find" }];
+  const items: ArtistTabItem<S, R, A, C>[] = [{ type: "find" }];
   for (const index of places)
     if (index in songs) items.push({ type: "song", song: songs[index]!, index });
   if (findInPlaylistHead(found, settled) === "noMatch") items.push({ type: "noMatch" });
@@ -123,20 +190,70 @@ const songItems = <S, R, A>({
   return items;
 };
 
+/** [releases] newest first: by year, latest first, a release without a year last, ties in order. */
+const newestFirst = <C extends ArtistRelease>(releases: readonly C[]): C[] =>
+  releases
+    .map((release, place) => ({ release, place }))
+    // oxlint-disable-next-line unicorn/no-array-sort -- sorts the fresh array map made; Hermes lacks toSorted
+    .sort(
+      (a, b) => (b.release.year ?? -Infinity) - (a.release.year ?? -Infinity) || a.place - b.place,
+    )
+    .map(({ release }) => release);
+
+/** [covers] two to a row; an odd count ends on a row of one. */
+const coverRows = <S, R, A, C>(covers: readonly C[]): ArtistTabItem<S, R, A, C>[] =>
+  Array.from({ length: Math.ceil(covers.length / 2) }, (_, row) => ({
+    type: "covers" as const,
+    covers: covers.slice(row * 2, row * 2 + 2),
+  }));
+
+/**
+ * Discography's list: the pills, All and each kind with releases (the chosen one, or All when
+ * it has none), then that kind's releases newest first, two covers to a row, and skeleton
+ * tiles while YouTube Music's releases are asked. Empty when there's nothing to show.
+ */
+const discographyItems = <S, R, A, C extends ArtistRelease>({
+  releases = NO_RELEASES,
+  releaseKind = "all",
+  settled,
+}: ArtistTabsInput<S, R, A & { readonly description: string }, C>): ArtistTabItem<S, R, A, C>[] => {
+  const of = (kind: ArtistReleaseKind): readonly C[] =>
+    kind === "all"
+      ? [...releases.albums, ...releases.singles, ...releases.appearsOn]
+      : releases[kind];
+  const kinds = RELEASE_KINDS.filter(({ kind }) => kind === "all" || of(kind).length > 0);
+  const kind = kinds.some((entry) => entry.kind === releaseKind) ? releaseKind : "all";
+  return [
+    ...(kinds.length > 2 ? [{ type: "kinds" as const, kinds, kind }] : []),
+    ...coverRows<S, R, A, C>(newestFirst(of(kind))),
+    ...(settled ? [] : [{ type: "coverSkeletons" as const }]),
+  ];
+};
+
 /**
  * The artist page's tabs over what the page knows ([input]): the first tab, Popular (Songs with
- * no Popular list); In Library while the filter offers it, the songs have settled and the
- * Popular list is known; then About when it has anything in it. Also the tab shown, falling back
- * to the first; its items; and what Play and Shuffle play: In Library's songs there, Popular's
- * everywhere else. [input]'s `found` is Find's answer over the songs the tab plays.
+ * no Popular list); Discography while it has releases or they're asked; In Library while the
+ * filter offers it, the songs have settled and the Popular list is known; then About when it has
+ * anything in it. Also the tab shown, falling back to the first; its items; and what Play and
+ * Shuffle play: In Library's songs there, Popular's everywhere else. [input]'s `found` is Find's
+ * answer over the songs the tab plays.
  */
-export const artistTabItems = <S, R, A extends { readonly description: string }>(
-  input: ArtistTabsInput<S, R, A>,
-): ArtistTabsView<S, R, A> => {
+export const artistTabItems = <
+  S,
+  R,
+  A extends { readonly description: string },
+  C extends ArtistRelease = never,
+>(
+  input: ArtistTabsInput<S, R, A, C>,
+): ArtistTabsView<S, R, A, C> => {
   const { songs } = input;
-  const about = aboutItems(input);
+  const about = aboutItems<S, R, A, C>(input);
+  const discography = discographyItems<S, R, A, C>(input);
   const tabs: ArtistTabEntry[] = [
     { tab: "popular", label: input.popularKnown ? "popular" : "songs" },
+    ...(discography.length > 0
+      ? [{ tab: "discography" as const, label: "discography" as const }]
+      : []),
     // With no Popular list the first tab already holds the Library's songs alone.
     ...(input.inLibrary.offered && input.settled && input.popularKnown
       ? [{ tab: "inLibrary" as const, label: "inLibrary" as const }]
@@ -149,18 +266,19 @@ export const artistTabItems = <S, R, A extends { readonly description: string }>
     const { found } = input;
     // A query narrows the songs under the field: Your albums and the count step aside. The tab
     // shows only once the songs have settled.
-    const items: ArtistTabItem<S, R, A>[] = [
+    const items: ArtistTabItem<S, R, A, C>[] = [
       ...(found === null && input.libraryAlbums
         ? [{ type: "section" as const, label: "yourAlbums" as const }, { type: "albums" as const }]
         : []),
       ...(found === null
         ? [{ type: "countedSection" as const, label: "yourSongs" as const, count: rows.length }]
         : []),
-      ...songItems<S, R, A>({ songs: rows, found, settled: true }),
+      ...songItems<S, R, A, C>({ songs: rows, found, settled: true }),
     ];
     return { tabs, tab, items, play: rows };
   }
-  const items = tab === "about" ? about : songItems<S, R, A>(input);
-  // About plays Popular's songs.
+  const items =
+    tab === "about" ? about : tab === "discography" ? discography : songItems<S, R, A, C>(input);
+  // Discography and About play Popular's songs.
   return { tabs, tab, items, play: songs };
 };

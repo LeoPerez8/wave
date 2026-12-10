@@ -57,7 +57,7 @@ const nowPlaying = async (): Promise<void> => {
  */
 const artistTabs = async (
   artist: ArtistRow,
-  tab: "about" | "inLibrary" | null,
+  tab: "discography" | "inLibrary" | "about" | null,
   { online = true, scrolled = false }: { online?: boolean; scrolled?: boolean } = {},
 ): Promise<void> => {
   const { artistInLibraryFixture } = await import("./artistInLibraryFixture");
@@ -404,6 +404,15 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
     ),
     target: "artist",
     open: (target) => artistTabs(target, null),
+  },
+  {
+    ...screen(
+      "artist-tabs-discography",
+      "/library/artists",
+      "The artist page's Discography tab: kind pills over two covers to a row.",
+    ),
+    target: "artist",
+    open: (target) => artistTabs(target, "discography"),
   },
   {
     ...screen(

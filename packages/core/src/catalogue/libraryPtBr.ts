@@ -99,6 +99,8 @@ export const libraryPtBr: typeof libraryEn = {
   yourSongs: "Suas músicas",
   about: "Sobre",
   artistTabs: "Seções do artista",
+  discography: "Discografia",
+  allReleases: "Tudo",
   showMore: "Ver mais",
   showLess: "Ver menos",
   seeMore: "Ver mais",
