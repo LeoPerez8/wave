@@ -225,6 +225,12 @@ test("the volume and the playback settings don't wait for a song being fetched",
 
 const tick = (ms = 80) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** Waits until [calls] holds [count] calls, polling, up to 5 s: a loaded machine runs the Buffer late. */
+const untilCalls = async (calls: readonly string[], count: number): Promise<void> => {
+  const deadline = Date.now() + 5000;
+  while (calls.length < count && Date.now() < deadline) await tick(10);
+};
+
 test("the Buffer's songs are fetched whole, one at a time and in order", async () => {
   const { stream, calls, states, main } = setup(-1);
   states.set("cachedsong1", "cached");
@@ -234,18 +240,18 @@ test("the Buffer's songs are fetched whole, one at a time and in order", async (
     args: [["cachedsong1", "aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc"]],
   });
   assert.equal(answered.ok, true, "it answers at once, before any song is here");
-  await tick();
+  await untilCalls(calls, 1);
   assert.deepEqual(calls, ["open aaaaaaaaaaa"]);
   // Playable isn't whole yet: the next one waits.
   states.set("aaaaaaaaaaa", "ready");
   await tick();
   assert.deepEqual(calls, ["open aaaaaaaaaaa"]);
   states.set("aaaaaaaaaaa", "cached");
-  await tick();
+  await untilCalls(calls, 2);
   assert.deepEqual(calls, ["open aaaaaaaaaaa", "open bbbbbbbbbbb"]);
   // One that fails doesn't hold up the songs after it.
   states.set("bbbbbbbbbbb", "failed");
-  await tick();
+  await untilCalls(calls, 3);
   assert.deepEqual(calls, ["open aaaaaaaaaaa", "open bbbbbbbbbbb", "open ccccccccccc"]);
   assert.deepEqual(
     main.asked.map((event) => event.videoId),
