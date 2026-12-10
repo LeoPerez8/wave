@@ -188,6 +188,8 @@ const songItems = <S, R, A, C>({
   A,
   C
 >[] => {
+  // No songs and none coming (a YouTube Music page not found, off or unanswered): nothing to find.
+  if (songs.length === 0 && settled) return [];
   const places = found ?? songs.map((_, index) => index);
   const items: ArtistTabItem<S, R, A, C>[] = [{ type: "find" }];
   for (const index of places)

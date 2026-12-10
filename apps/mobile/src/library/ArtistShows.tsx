@@ -27,12 +27,10 @@ export function useArtistShows(name: string): readonly FollowShow[] {
 
 const NO_SHOWS: readonly FollowShow[] = [];
 
-/** Shows in <Country>, a title over its shows (#1957): a shows-level artist's upcoming shows, soonest first; absent with none. */
-export function ArtistShows({ name }: { name: string }) {
-  return <ArtistShowsList shows={useArtistShows(name)} />;
-}
-
-/** Shows in <Country> over [shows] (`useArtistShows`'); absent with none. */
+/**
+ * Shows in <Country>, a title over [shows] (#1957, `useArtistShows`'): a shows-level artist's
+ * upcoming shows, soonest first; absent with none.
+ */
 export function ArtistShowsList({ shows: visible }: { shows: readonly FollowShow[] }) {
   const countryName = useFollowCountryName();
   const { language, strings } = useLocalisation();

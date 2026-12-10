@@ -375,6 +375,45 @@ describe("artistTabItems", () => {
       });
     });
   });
+
+  describe("a YouTube Music artist page", () => {
+    test("with no songs to show (not found, YT Music off, no answer) Songs holds nothing, not even Find", () => {
+      const view = artistTabItems(
+        page({ songs: [], popularKnown: false, inLibrary: { offered: false, rows: [] } }),
+      );
+      assert.deepEqual(view.tabs, [{ tab: "popular", label: "songs" }]);
+      assert.deepEqual(view.items, []);
+      assert.deepEqual(view.play, []);
+    });
+
+    test("once read it has the same tabs, In Library while some songs are the Library's, and About without Stats", () => {
+      const about = { description: "Formed in 1992." };
+      const input = {
+        ...page({
+          about,
+          similar: ["a1"],
+          inLibrary: { offered: true, rows: ["t2"] },
+        }),
+        releases: { albums: [release("A", 2010)], singles: [], appearsOn: [] },
+      };
+      const view = artistTabItems<string, string, { description: string }, Release>(input);
+      assert.deepEqual(
+        view.tabs.map(({ tab }) => tab),
+        ["popular", "discography", "inLibrary", "about"],
+      );
+      assert.deepEqual(
+        artistTabItems({ ...input, chosen: "about" }).items.map((item) => item.type),
+        ["about", "section", "similar"],
+      );
+      // None of its songs in the Library: no In Library.
+      assert.deepEqual(
+        artistTabItems({ ...input, inLibrary: { offered: false, rows: input.songs } }).tabs.map(
+          ({ tab }) => tab,
+        ),
+        ["popular", "discography", "about"],
+      );
+    });
+  });
 });
 
 /** A release of [year], named [title]. */

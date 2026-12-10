@@ -1,334 +1,69 @@
-import { ArtistShows } from "@/library/ArtistShows";
-import { useFollowAction } from "@/library/FollowButton";
-import { useInLibrary, WithInLibraryPill } from "@/library/InLibraryPill";
 import { useScreenContent } from "@/lib/screenTiming";
 import {
-  ARTIST_PAGE_SONGS,
-  fullRadius,
-  artistPageItems,
-  discoverTrackId,
-  type ArtistPageItem,
+  inLibraryFilter,
+  ytArtistPageRanks,
+  type ArtistReleases,
   type Catalogue,
   type DiscoverSong,
-  type SimilarArtistLink,
-  type YtArtistAbout,
   type YtArtistPageNote,
   type YtArtistRelease,
   type YtArtistShelf,
 } from "@wave/core";
-import { Image } from "expo-image";
 import { useLocalSearchParams } from "expo-router";
-import { useCallback, useMemo, type ReactNode } from "react";
-import { useWindowDimensions, View } from "react-native";
+import { useCallback, useMemo } from "react";
+import { View } from "react-native";
 
 import { Text } from "@/components/Text";
 
-import { ArtistMonogram } from "@/catalog/ArtistImage";
 import { CatalogLine } from "@/catalog/CatalogLine";
-import { TitleHead, titleHeadHeight } from "@/catalog/TitleHead";
-import { COVER_ROW_TILE, CoverRow } from "@/catalog/CoverRow";
-import { CELL, grid } from "@/catalog/grid";
-import { PlayShuffle, ListAction } from "@/catalog/PlayShuffle";
-import {
-  HiddenSkeletonBox,
-  HiddenSkeletonLine,
-  PlayShuffleSkeleton,
-  TrackSkeletons,
-} from "@/catalog/Skeletons";
-import { useChromeInset } from "@/chrome/chrome";
-import {
-  CompactTitleFrame,
-  CompactTitleHead,
-  CompactTitleMark,
-  useCompactTitleTopList,
-} from "@/components/CompactTitle";
+import { CELL } from "@/catalog/grid";
+import { LineWithActions, PlayShuffle } from "@/catalog/PlayShuffle";
+import { HiddenSkeletonLine, PlayShuffleSkeleton } from "@/catalog/Skeletons";
+import { CompactTitleFrame } from "@/components/CompactTitle";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { TextButton } from "@/components/TextButton";
-import { albumCardRowHeight, toAlbumSummary } from "@/library/AlbumGrid";
-import { artistSlotSize } from "@/library/artistSlotSize";
-import { ArtistAbout } from "@/library/ArtistAbout";
-import { LibraryAlbumCard } from "@/library/LibraryAlbumCard";
-import { SEE_MORE_ROW, SeeMoreRow } from "@/library/SeeMoreRow";
-import { SimilarArtistsRow, similarArtistsRowHeight } from "@/library/SimilarArtistsRow";
-import type { AlbumRow, ArtistRow, SongRow } from "@wave/client";
-import { openAlbum } from "@/library/routes";
-import type { NativeYtSong } from "@/native/waveYtMusic";
-import { openAlbumActions } from "@/playback/ActionsMenu";
-import { playPage } from "@/playback/actions";
+import { useArtistShows } from "@/library/ArtistShows";
+import { ArtistHero, FollowPill } from "@/library/ArtistTabs";
 import {
-  artistSelectionItems,
-  artistSelectionTarget,
-  mixedItemKey,
-  type MixedItem,
-} from "@/playback/mixedItems";
-import { albumSelectionOf, ytAlbumSelectionOf } from "@/selection/mixedSelection";
-import { selectableRow } from "@/selection/selectableRow";
-import { useListSelection, type ListSelection } from "@/selection/useListSelection";
-import { listedTrackItem } from "@/playback/actionTargets";
-import { useThemeColor } from "@/theme/useThemeColor";
+  ArtistTabsList,
+  libraryCell,
+  ytCell,
+  type AlbumCell,
+  type ArtistTabsKnown,
+} from "@/library/ArtistTabsList";
+import { useFavoriteWithoutFileVideos } from "@/library/favorites";
+import { songCount } from "@/library/TrackList";
+import type { AlbumRow, SongRow } from "@wave/client";
+import type { NativeYtSong } from "@/native/waveYtMusic";
+import { playPage } from "@/playback/actions";
+import { artistSelectionTarget } from "@/playback/mixedItems";
+import { mixedSongEntry } from "@/songs/mixedSongs";
+import type { SongListEntry } from "@/songs/songListSources";
 import { useYtArtistPage } from "@/ytmusic/artistPage";
-import { mixedSongEntry, mixedPageSongHandlers, songSelection } from "@/songs/mixedSongs";
-import { SongList } from "@/songs/SongList";
-import { occurrenceKeys } from "@/songs/songRowState";
-import { ytArtistNote, YtReleaseCard } from "@/ytmusic/YtArtistSection";
+import { ytArtistNote } from "@/ytmusic/YtArtistSection";
 import { useLocalisation } from "@/localisation/localisation";
-import { openYtArtistSongs, useOpenedArtistCover, YT_ARTIST_BY_NAME } from "@/ytmusic/routes";
+import { useOpenedArtistCover, YT_ARTIST_BY_NAME } from "@/ytmusic/routes";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
 
-type Song = DiscoverSong<NativeYtSong, SongRow>;
-type Release = YtArtistRelease<AlbumRow>;
+/** A song of the page, ranked by its place in YouTube Music's list (Core's `ytArtistPageRanks`). */
+type Song = DiscoverSong<NativeYtSong, SongRow> & { readonly popularRank: number };
 
-/** A cover on a shelf: the release. */
-interface Cover {
-  readonly release: Release;
-}
-
-type Similar = SimilarArtistLink<ArtistRow>;
-
-type Item = ArtistPageItem<Cover, Song, Similar, YtArtistAbout>;
-
-/**
- * What the screen is: the artist's page, or their Songs screen, which its See
- * more opens (docs/spec.md › Artist songs).
- */
-type ArtistView = "page" | "songs";
-
-/** How the screen was opened: its route's id (a browse id or `by-name`), the name, offline. */
-interface Opened {
-  readonly id: string;
-  readonly name: string | null;
-  readonly offline: boolean;
-}
-
-const NO_SONGS: readonly Song[] = [];
+const NO_SONGS: readonly DiscoverSong<NativeYtSong, SongRow>[] = [];
+const NO_SHELVES: readonly YtArtistShelf<AlbumRow>[] = [];
 
 /** The quiet line in place of what the page can't show (while it loads, skeletons show). */
 const pageNote = (note: Exclude<YtArtistPageNote, "loading">, strings: Catalogue): string =>
   note === "off" ? strings.library.ytArtistOff : ytArtistNote(note, strings);
 
-/**
- * As the integrated Library artist page lays it out: the releases, then the
- * first songs under their count and See more, then Fans might also like and
- * About.
- */
-const pageItems = (
+/** A release as a cover: the Library's album when the Library has it, else YouTube Music's. */
+const releaseCell = ({ album, library }: YtArtistRelease<AlbumRow>): AlbumCell =>
+  library === null ? ytCell(album) : { ...libraryCell(library), year: album.year ?? library.year };
+
+/** The covers of the page's [kind] shelf, newest first as the page has them. */
+const shelfCells = (
   shelves: readonly YtArtistShelf<AlbumRow>[],
-  songs: readonly Song[],
-  similar: readonly Similar[],
-  about: YtArtistAbout | null,
-  { library }: Catalogue,
-): Item[] =>
-  artistPageItems(
-    shelves.map((shelf) => ({
-      label: shelf.kind === "albums" ? library.albums : library.singlesAndEps,
-      covers: shelf.releases.map((release): Cover => ({ release })),
-    })),
-    songs,
-    library.countedHeading(library.songs, songs.length),
-    null,
-    {
-      similar: { label: library.fansAlsoLike, artists: similar },
-      ...(about === null ? {} : { about }),
-    },
-    ARTIST_PAGE_SONGS,
-  );
-
-/** The Songs screen's list: every song of the artist. */
-const songItems = (songs: readonly Song[]): Item[] =>
-  songs.map((song, index): Item => ({ type: "song", song, index }));
-
-const itemType = (item: Item): Item["type"] => item.type;
-
-/**
- * A shelf as one row of covers that scrolls sideways: a release the Library
- * has is its album, opened integrated as the page always is; the others are
- * YouTube Music's.
- */
-function ReleaseRow({
-  covers,
-  selection,
-  height,
-}: {
-  covers: readonly Cover[];
-  selection: ListSelection<MixedItem>;
-  height: number;
-}) {
-  const albums = useMemo(() => albumSelectionOf(selection), [selection]);
-  const releases = useMemo(() => ytAlbumSelectionOf(selection), [selection]);
-  return (
-    <View style={{ height }}>
-      <CoverRow staged>
-        {covers.map(({ release: { album, library } }) =>
-          library === null ? (
-            <YtReleaseCard
-              key={album.browseId}
-              album={album}
-              size={COVER_ROW_TILE}
-              selection={releases}
-            />
-          ) : (
-            <LibraryAlbumCard
-              key={`album-${library.id}`}
-              albumId={library.id}
-              title={library.title}
-              artist={library.albumArtist}
-              artworkUri={toAlbumSummary(library).artworkUri}
-              size={COVER_ROW_TILE}
-              {...selectableRow(
-                library,
-                albums,
-                () => openAlbum(library.id, library, { integrated: true }),
-                (options) => openAlbumActions(library, options),
-              )}
-            />
-          ),
-        )}
-      </CoverRow>
-    </View>
-  );
-}
-
-/** The artist's image from YouTube Music as a large circle, else their initial. */
-function YtArtistImage({
-  name,
-  uri,
-  held,
-  size,
-}: {
-  name: string;
-  uri: string | null;
-  /** The cover drawn before [uri], held until it decodes so the head never blanks. */
-  held: string | null;
-  size: number;
-}) {
-  const fill = useThemeColor("fill");
-  const circle = { width: size, height: size, borderRadius: fullRadius(size) };
-  if (uri !== null)
-    return (
-      <Image
-        source={{ uri }}
-        placeholder={held === null || held === uri ? undefined : { uri: held }}
-        placeholderContentFit="cover"
-        style={[circle, { backgroundColor: fill }]}
-        contentFit="cover"
-        accessibilityIgnoresInvertColors
-      />
-    );
-  return <ArtistMonogram name={name} size={size} />;
-}
-
-/**
- * The page's head: image, name, Follow under it, then Play and Shuffle and
- * [filter] (In Library) on its own line under them. While the page loads
- * ([loading]) a still circle stands in for an image not known yet, a line for
- * a name not known yet, and Play and Shuffle have their skeleton.
- */
-function Head({
-  browseId,
-  name,
-  artworkUrl,
-  cover,
-  loading,
-  onPlay,
-  filter,
-}: {
-  browseId: string | null;
-  name: string | null;
-  artworkUrl: string | null;
-  cover: string | null;
-  loading: boolean;
-  onPlay: ((shuffle: boolean) => void) | null;
-  filter: ReactNode;
-}) {
-  const follow = useFollowAction({ name: name ?? "", ytBrowseId: browseId });
-  const { width } = useWindowDimensions();
-  // Three fifths of the content width, on the cell grid.
-  const size = Math.floor(((width - grid.margin * 2) * 0.6) / CELL) * CELL;
-  return (
-    <View style={{ gap: CELL * 2, paddingBottom: CELL * 2 }}>
-      <View className="items-center" style={{ gap: CELL * 2 }}>
-        {loading && artworkUrl === null ? (
-          <HiddenSkeletonBox width={size} height={size} radius={fullRadius(size)} />
-        ) : (
-          <YtArtistImage name={name ?? ""} uri={artworkUrl} held={cover} size={size} />
-        )}
-        {name === null ? (
-          // A title line (global.css's title1), its bar centred under the circle.
-          <View style={{ width: size * 0.8 }}>
-            <HiddenSkeletonLine lineHeight={34} width="100%" />
-          </View>
-        ) : (
-          <CompactTitleMark>
-            <Text
-              variant="title1"
-              className="text-center"
-              accessibilityRole="header"
-              numberOfLines={2}
-            >
-              {name}
-            </Text>
-          </CompactTitleMark>
-        )}
-      </View>
-      {name !== null && (
-        // No count line to end here, so Follow keeps its label, under the name.
-        <View className="items-center">
-          <ListAction {...follow} />
-        </View>
-      )}
-      <WithInLibraryPill pill={filter}>
-        {loading ? (
-          <PlayShuffleSkeleton />
-        ) : onPlay !== null ? (
-          <PlayShuffle onPlay={() => onPlay(false)} onShuffle={() => onPlay(true)} />
-        ) : null}
-      </WithInLibraryPill>
-    </View>
-  );
-}
-
-/**
- * The Songs screen's head: the artist's name, "Songs · 42" under it, then Play
- * and Shuffle and [filter] (In Library) under them.
- */
-function SongsHead({
-  name,
-  count,
-  loading,
-  onPlay,
-  filter,
-}: {
-  name: string | null;
-  count: number;
-  loading: boolean;
-  onPlay: ((shuffle: boolean) => void) | null;
-  filter: ReactNode;
-}) {
-  const { strings } = useLocalisation();
-  return (
-    <View style={{ gap: CELL, paddingTop: CELL, paddingBottom: CELL * 2 }}>
-      {name === null ? (
-        <HiddenSkeletonLine lineHeight={34} width="60%" />
-      ) : (
-        <CompactTitleMark>
-          <Text variant="title1" accessibilityRole="header" numberOfLines={2}>
-            {name}
-          </Text>
-        </CompactTitleMark>
-      )}
-      {!loading && (
-        <CatalogLine>{strings.library.countedHeading(strings.library.songs, count)}</CatalogLine>
-      )}
-      <WithInLibraryPill pill={filter}>
-        {loading ? (
-          <PlayShuffleSkeleton />
-        ) : onPlay !== null ? (
-          <PlayShuffle onPlay={() => onPlay(false)} onShuffle={() => onPlay(true)} />
-        ) : null}
-      </WithInLibraryPill>
-    </View>
-  );
-}
+  kind: YtArtistShelf<AlbumRow>["kind"],
+): AlbumCell[] => shelves.find((shelf) => shelf.kind === kind)?.releases.map(releaseCell) ?? [];
 
 /** A quiet line (offline, YT Music off…) and Try Again when it can be asked again. */
 function QuietLine({
@@ -356,260 +91,190 @@ function QuietLine({
   );
 }
 
-/** The page's list, inside the screen's `CompactTitleFrame`. */
-function YtArtistList({
+/**
+ * Under the hero: the count line with Follow at its end, then Play and Shuffle. While the page
+ * loads ([line] null) a still line and Play and Shuffle's skeleton stand in; with no songs to
+ * play there is no Play and Shuffle.
+ */
+function YtArtistIntro({
+  line,
+  follow,
+  onPlay,
+}: {
+  line: string | null;
+  follow: { readonly name: string; readonly ytBrowseId: string | null } | null;
+  onPlay: ((shuffle: boolean) => void) | null;
+}) {
+  return (
+    <View style={{ gap: CELL, paddingTop: CELL * 2, paddingBottom: CELL }}>
+      <LineWithActions actions={follow === null ? null : <FollowPill artist={follow} />}>
+        {line === null ? (
+          <View style={{ width: "50%" }}>
+            <HiddenSkeletonLine lineHeight={18} width="100%" />
+          </View>
+        ) : (
+          <CatalogLine>{line}</CatalogLine>
+        )}
+      </LineWithActions>
+      {line === null ? (
+        <PlayShuffleSkeleton />
+      ) : onPlay !== null ? (
+        <PlayShuffle onPlay={() => onPlay(false)} onShuffle={() => onPlay(true)} />
+      ) : null}
+    </View>
+  );
+}
+
+/** The page under Back: the hero and its intro over the tabs (`ArtistTabsList`). */
+function YtArtistTabs({
   page: { view, similar, retry, browseId, name, contextId },
   cover,
-  shows,
-  opened,
-  filter,
 }: {
   page: ReturnType<typeof useYtArtistPage>;
   cover: string | null;
-  shows: ArtistView;
-  opened: Opened;
-  /** The In Library pill, or null where it isn't offered. */
-  filter: ReactNode;
 }) {
-  const songsView = shows === "songs";
   const { strings } = useLocalisation();
-  const bottomInset = useChromeInset();
-  const { list, listProps } = useCompactTitleTopList();
-  const { fontScale } = useWindowDimensions();
-  const similarRow = similarArtistsRowHeight(fontScale);
-  const shelfRow = albumCardRowHeight(COVER_ROW_TILE, fontScale);
-  const songs = view?.songs ?? NO_SONGS;
-  // The page checks the releases and the songs it shows; the Songs screen every song.
-  const selectable = useMemo(
-    () =>
-      view === null
-        ? []
-        : songsView
-          ? artistSelectionItems([], view.songs)
-          : artistSelectionItems(view.shelves, view.songs.slice(0, ARTIST_PAGE_SONGS)),
-    [view, songsView],
-  );
-  const selection = useListSelection({
-    items: selectable,
-    keyOf: mixedItemKey,
-    target: artistSelectionTarget,
-  });
-  const rowSelection = useMemo(
-    () =>
-      songSelection(selection, (item: Item): MixedItem | null =>
-        item.type === "song" ? { kind: "track", item: listedTrackItem(item.song) } : null,
-      ),
-    [selection],
-  );
-  const items = useMemo(
-    () =>
-      view === null
-        ? []
-        : songsView
-          ? songItems(view.songs)
-          : pageItems(view.shelves, view.songs, similar, view.about, strings),
-    [view, songsView, similar, strings],
-  );
-  // Songs key by id, a real duplicate by its occurrence, never by place.
-  const songKeys = useMemo(() => occurrenceKeys(songs, discoverTrackId), [songs]);
-  const itemKey = useCallback(
-    (item: Item): string =>
-      item.type === "section"
-        ? `section-${item.label}`
-        : item.type === "shelf"
-          ? `shelf-${item.label}`
-          : item.type === "similar"
-            ? "similar"
-            : item.type === "about"
-              ? "about"
-              : item.type === "more"
-                ? "more"
-                : (songKeys.get(item.song) ?? discoverTrackId(item.song)),
-    [songKeys],
-  );
-  const context = useMemo(() => ({ kind: "ytArtist", id: contextId }) as const, [contextId]);
-  const play = useCallback(
-    (startIndex: number | undefined, shuffle = false) =>
-      void playPage(songs, startIndex, context, { shuffle }),
-    [songs, context],
-  );
   // Until the artist's page is in, skeletons hold its place (the view waits on the Library first).
   const loading = view === null || view.note === "loading";
+  const songs = useMemo((): readonly Song[] => ytArtistPageRanks(view?.songs ?? NO_SONGS), [view]);
+  // In Library, while some of the songs are the Library's: a favorite without a file included, so
+  // a song starred, unstarred or downloaded joins or leaves the tab.
+  const favoriteVideos = useFavoriteWithoutFileVideos();
+  const inLibrary = useMemo(
+    () => inLibraryFilter(songs, favoriteVideos, true),
+    [songs, favoriteVideos],
+  );
+  const shelves = view?.shelves ?? NO_SHELVES;
+  // Discography: their Albums and Singles & EPs, a release the Library has as its album.
+  const releases = useMemo(
+    (): ArtistReleases<AlbumCell> => ({
+      albums: shelfCells(shelves, "albums"),
+      singles: shelfCells(shelves, "singles"),
+      appearsOn: [],
+    }),
+    [shelves],
+  );
+  // In Library's Your albums: the releases the Library has.
+  const yourAlbums = useMemo(
+    () =>
+      shelves.flatMap((shelf) =>
+        shelf.releases.flatMap(({ library }) => (library === null ? [] : [libraryCell(library)])),
+      ),
+    [shelves],
+  );
+  const shows = useArtistShows(name ?? "");
+  const known = useMemo(
+    (): ArtistTabsKnown<Song> => ({
+      songs,
+      // The page's songs are YouTube Music's list itself once it's read.
+      popularKnown: view !== null && view.note === null,
+      settled: !loading,
+      about: view?.about ?? null,
+      similar,
+      // A YouTube Music artist has no Stats: nothing of theirs was played from the Library.
+      stats: false,
+      inLibrary,
+      libraryAlbums: yourAlbums.length > 0,
+      releases,
+    }),
+    [songs, view, loading, similar, inLibrary, yourAlbums.length, releases],
+  );
+  const context = useMemo(() => ({ kind: "ytArtist", id: contextId }) as const, [contextId]);
+  const entry = useCallback(
+    (song: Song): SongListEntry =>
+      mixedSongEntry(song, {
+        leading: { kind: "rank", number: song.popularRank },
+        kindLine: true,
+      }),
+    [],
+  );
+  const releaseCount = releases.albums.length + releases.singles.length;
+  const line =
+    view === null || loading
+      ? null
+      : view.note === null
+        ? [
+            releaseCount > 0 ? strings.library.albumCount(releaseCount) : null,
+            songCount(songs.length, strings),
+          ]
+            .filter((part) => part !== null)
+            .join(" · ")
+        : "";
+  const follow = name === null ? null : { name, ytBrowseId: browseId };
   // The page's own image once it's read, else the cover the tapped tile drew.
-  const artworkUrl = view?.artworkUrl ?? cover;
-  const header = useMemo(
-    () =>
-      name === null && !loading ? null : songsView ? (
-        <SongsHead
-          name={name}
-          count={songs.length}
-          loading={loading}
-          onPlay={songs.length === 0 ? null : (shuffle) => play(undefined, shuffle)}
-          filter={filter}
-        />
-      ) : (
-        <Head
-          name={name}
-          browseId={browseId}
-          artworkUrl={artworkUrl}
-          cover={cover}
-          loading={loading}
-          onPlay={songs.length === 0 ? null : (shuffle) => play(undefined, shuffle)}
-          filter={filter}
-        />
-      ),
-    [name, browseId, artworkUrl, cover, loading, songs.length, play, songsView, filter],
+  const imageUrl = view?.artworkUrl ?? cover;
+  const head = (play: readonly Song[]) => (
+    <>
+      <ArtistHero
+        artist={{ name: name ?? "", thumbPath: null, artworkPath: null, imageUrl }}
+        loading={loading}
+      />
+      <YtArtistIntro
+        line={line}
+        follow={follow}
+        onPlay={
+          play.length === 0
+            ? null
+            : (shuffle) => void playPage(play, undefined, context, { shuffle })
+        }
+      />
+    </>
   );
-  const footer = useMemo(
-    () =>
-      loading ? (
-        <TrackSkeletons />
-      ) : view === null ? null : (
-        <QuietLine
-          note={view.note === null ? null : pageNote(view.note, strings)}
-          retry={view.retry}
-          onRetry={retry}
-        />
-      ),
-    [loading, view, retry, strings],
-  );
-  const contentStyle = useMemo(
-    () => ({ paddingHorizontal: grid.margin, paddingBottom: bottomInset }),
-    [bottomInset],
-  );
-
-  const renderSlot = useCallback(
-    ({ item }: { item: Item }) => {
-      if (item.type === "section") return <TitleHead label={item.label} />;
-      // Keyed by shelf, so a recycled row doesn't keep another shelf's scroll position.
-      if (item.type === "shelf")
-        return (
-          <ReleaseRow
-            key={item.label}
-            covers={item.covers}
-            selection={selection}
-            height={shelfRow}
-          />
-        );
-      if (item.type === "similar")
-        return (
-          <SimilarArtistsRow
-            artists={item.artists}
-            height={similarRow}
-            selecting={selection.selecting}
-          />
-        );
-      if (item.type === "about") return <ArtistAbout about={item.about} />;
-      if (item.type === "more")
-        return (
-          <SeeMoreRow
-            onPress={() => openYtArtistSongs(opened.id, name ?? opened.name, opened.offline)}
-          />
-        );
-      return null;
-    },
-    [selection, similarRow, shelfRow, opened, name],
-  );
-  const slotSize = useCallback(
-    (item: Item): number | undefined =>
-      artistSlotSize(item.type, titleHeadHeight(fontScale), similarRow, SEE_MORE_ROW, shelfRow),
-    [similarRow, shelfRow, fontScale],
-  );
-
   return (
-    <SongList
-      {...listProps}
-      ref={list}
-      className="flex-1"
-      data={items}
-      keyExtractor={itemKey}
-      song={(item) => (item.type === "song" ? mixedSongEntry(item.song) : null)}
+    <ArtistTabsList
+      known={known}
+      head={head}
       context={context}
-      renderSlot={renderSlot}
-      slotType={itemType}
-      slotSize={slotSize}
-      extraData={{ selection: selection.selection, opened, name }}
-      selection={rowSelection}
-      onPlay={(item) => {
-        if (item.type === "song") play(item.index);
-      }}
-      {...mixedPageSongHandlers}
-      contentContainerStyle={contentStyle}
-      ListHeaderComponent={
-        <CompactTitleHead>
-          {header}
-          {!songsView && <ArtistShows name={name ?? ""} />}
-        </CompactTitleHead>
+      entry={entry}
+      yourAlbums={yourAlbums}
+      // A release the Library has opens integrated, as the page always is.
+      integrated
+      shows={shows}
+      target={artistSelectionTarget}
+      // Its songs are YouTube Music's list itself, in its order: Find alone, no sort.
+      sortable={false}
+      popularFooter={
+        view === null || view.note === "loading" ? null : (
+          <QuietLine
+            note={view.note === null ? null : pageNote(view.note, strings)}
+            retry={view.retry}
+            onRetry={retry}
+          />
+        )
       }
-      ListFooterComponent={footer}
     />
   );
 }
 
 /**
- * A YouTube Music artist the Library doesn't have, opened by their browse id
- * (`/library/yt-artist/<UC…>?name=<name>`) or, from a streamed song, by their
- * name (`/library/yt-artist/by-name?name=<name>`, found with an Artists
- * search; "Not found online." when nobody matches): their image and
- * name, Play and Shuffle, their Albums and Singles & EPs (a release the Library has opens
- * the Library album), every song of theirs, their songs playlist read
- * whole (the Library's play its files, the rest stream), Fans might also
- * like, the similar artists YouTube Music lists for them (one the Library has
- * opens the Library's page), and About, their description and counts. It's
- * read as it opens and saved for a week; offline or failing, a quiet line with
- * Try Again, under the similar artists and the About of a page seen before; with YT Music off, it says so.
+ * A YouTube Music artist the Library doesn't have (docs/spec.md › YT Music artist page), opened
+ * by their browse id (`/library/yt-artist/<UC…>?name=<name>`) or, from a streamed song, by
+ * their name (`/library/yt-artist/by-name?name=<name>`, found with an Artists search; "Not found
+ * online." when nobody matches). The Library artist page's head and tabs (`ArtistTabsList`):
+ * their image edge to edge with their name over its foot, the count line with Follow, Play and
+ * Shuffle, then **Popular**, every song of theirs in YouTube Music's order and ranked so, their
+ * songs playlist read whole (the Library's play its files, the rest stream); **Discography**,
+ * their Albums and Singles & EPs (a release the Library has opens the Library album); **In
+ * Library**, while some of their songs are the Library's; and **About**, their description and
+ * counts, Shows and Fans might also like (one the Library has opens the Library's page), with no
+ * Stats. It's read as it opens and saved for a week; offline or failing, a quiet line with Try
+ * Again under Popular, with the Fans might also like and the About of a page seen before; with YT
+ * Music off, it says so. Its Songs screen's route opens it too, on Popular.
  */
 export default function YtArtistScreen() {
-  return <YtArtistScreenOf shows="page" />;
-}
-
-/**
- * The YouTube Music artist's Songs screen, which their page's See more opens
- * (`/library/yt-artist/<id>/songs`, `openYtArtistSongs`): the artist's name
- * over "Songs · 42", Play and Shuffle, and every song of theirs, read as the
- * page reads them.
- */
-export function YtArtistSongsScreen() {
-  return <YtArtistScreenOf shows="songs" />;
-}
-
-function YtArtistScreenOf({ shows }: { shows: ArtistView }) {
   useScreenContent(true);
   const params = useLocalSearchParams<{ id: string; name?: string; offline?: string }>();
   const browseId = params.id === YT_ARTIST_BY_NAME ? null : (params.id ?? "");
   const knownName = params.name === undefined || params.name === "" ? null : params.name;
   const offline = params.offline === "1";
-  const fetched = useYtArtistPage(browseId, knownName, offline);
-  // In Library, for this visit of the page and its Songs screen: offered once the page's songs
-  // mix the Library's with streams, it narrows every row, count and play.
-  const loading = fetched.view === null || fetched.view.note === "loading";
-  const inLibrary = useInLibrary(
-    `yt:${fetched.contextId}`,
-    fetched.view?.songs ?? NO_SONGS,
-    !loading,
-  );
-  const shown = useMemo(
-    () =>
-      fetched.view === null || inLibrary.rows === fetched.view.songs
-        ? fetched
-        : { ...fetched, view: { ...fetched.view, songs: inLibrary.rows } },
-    [fetched, inLibrary.rows],
-  );
+  const page = useYtArtistPage(browseId, knownName, offline);
   const cover = useOpenedArtistCover(browseId);
-  const id = params.id ?? "";
-  const opened = useMemo(() => ({ id, name: knownName, offline }), [id, knownName, offline]);
   return (
-    <CompactTitleFrame title={shown.name ?? undefined}>
+    <CompactTitleFrame title={page.name ?? undefined}>
       <View className="flex-1 bg-background">
         <PageTopGradient />
-        <ScreenHeader />
-        <YtArtistList
-          page={shown}
-          cover={cover}
-          shows={shows}
-          opened={opened}
-          filter={inLibrary.pill}
-        />
+        <ScreenHeader overlay />
+        <YtArtistTabs page={page} cover={cover} />
       </View>
     </CompactTitleFrame>
   );

@@ -133,9 +133,9 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
       "The browser canvas draws the kind cards over the Library's albums, artists, songs and playlists; only the artist and song lists are whole-Library capabilities. src/canvas never reaches an Android bundle.",
     capabilities: ["library/LibraryStore.ts#listArtists", "library/LibraryStore.ts#listSongs"],
   },
-  "canvas/artistInLibraryFixture.ts#artistInLibraryFixture": {
+  "canvas/artistInLibraryFixture.ts#canvasArtistPage": {
     howOften:
-      "Once per canvas page load of an artist tabs scenario (?state=artist-tabs-in-library and the rest); never on the phone.",
+      "Once per canvas page load of an artist tabs scenario (?state=artist-tabs-in-library, yt-artist-tabs and the rest); never on the phone.",
     reason:
       "The browser canvas picks the streamed songs it adds to an artist's YT Music page from other artists' Library songs. src/canvas never reaches an Android bundle.",
     capabilities: ["library/LibraryStore.ts#listSongs"],
@@ -1381,10 +1381,6 @@ export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
   "library/collaborativePlaylists.tsx#EMPTY": { bound: "an empty map that is never written" },
   "library/collaborativePlaylists.tsx#shownMembers": {
     bound: "one per collaborative playlist here; pruned on each read",
-  },
-  "library/InLibraryPill.tsx#openVisits": {
-    bound:
-      "one entry per artist visit still open (a page or its Songs screen mounted), deleted as its last screen leaves",
   },
   "library/favorites.ts#writing": { bound: "stars with writes in flight, removed when written" },
   "library/favorites.ts#knownStars": {
