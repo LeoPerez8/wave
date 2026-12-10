@@ -7,6 +7,7 @@ import {
   artistTabsMinHeight,
   inLibraryFilter,
   sortSongs,
+  wikidataAwards,
   ytTrackId,
   type ArtistReleaseKind,
   type ArtistReleases,
@@ -47,6 +48,7 @@ import { albumSelectionOf, ytAlbumSelectionOf } from "@/selection/mixedSelection
 import { toAlbumSummary } from "@/library/AlbumGrid";
 import { artistSlotSize } from "@/library/artistSlotSize";
 import { ArtistAbout } from "@/library/ArtistAbout";
+import { ArtistAwards } from "@/library/ArtistAwards";
 import { ArtistShowsList, useArtistShows } from "@/library/ArtistShows";
 import {
   ArtistHero,
@@ -152,6 +154,7 @@ const itemKey = (item: Item): string => {
     case "kinds":
     case "coverSkeletons":
     case "about":
+    case "awards":
     case "shows":
     case "stats":
     case "similar":
@@ -245,7 +248,7 @@ const selectedSong = (item: Item): MixedItem | null =>
       : ytTrackItem(item.song.song);
 
 function ArtistContent({ shown, openedIntegrated }: { shown: Shown; openedIntegrated: boolean }) {
-  const { strings } = useLocalisation();
+  const { strings, language } = useLocalisation();
   const loaded = shown.detail !== undefined;
   const detail = useMemo(() => shown.detail ?? unread(shown.artist), [shown.detail, shown.artist]);
   const list = useRef<LegendListRef>(null);
@@ -327,6 +330,8 @@ function ArtistContent({ shown, openedIntegrated }: { shown: Shown; openedIntegr
   // Fans might also like and About, from the artist's YouTube Music page: looked up once the
   // page is read and the screen has settled, never before the songs and albums.
   const kept = useArtistKeptPage(detail.artist.name, loaded, yt);
+  // About's Awards, in the app's language (Core's `wikidataAwards`).
+  const awards = useMemo(() => wikidataAwards(kept.awards, language), [kept.awards, language]);
   const shows = useArtistShows(detail.artist.name);
   // Each opening starts on Popular; the tab holds while the page stays on the stack.
   const [chosenTab, setTab] = useState<ArtistTab>("popular");
@@ -349,6 +354,7 @@ function ArtistContent({ shown, openedIntegrated }: { shown: Shown; openedIntegr
       popularKnown: yt.popular !== null,
       settled: !ytLoading,
       about: kept.about,
+      awards,
       similar: kept.similar,
       shows: shows.length > 0,
       // Every Library artist has a Stats block, read once the page is.
@@ -364,6 +370,7 @@ function ArtistContent({ shown, openedIntegrated }: { shown: Shown; openedIntegr
       yt.popular,
       ytLoading,
       kept,
+      awards,
       shows.length,
       inLibrary,
       detail.albums,
@@ -450,6 +457,8 @@ function ArtistContent({ shown, openedIntegrated }: { shown: Shown; openedIntegr
           return <TrackSkeletons leading="card" />;
         case "about":
           return <ArtistAbout about={item.about} heading={false} />;
+        case "awards":
+          return <ArtistAwards awards={item.awards} />;
         case "shows":
           return <ArtistShowsList shows={shows} />;
         case "stats":

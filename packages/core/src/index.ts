@@ -1344,15 +1344,19 @@ export {
   ARTIST_PAGE_KEPT_MS,
   NO_ARTIST_PAGE_LOOKUP_FAILURES,
   artistPageKept,
+  artistAwardsLookupDue,
+  artistAwardsLookupLine,
   artistPageLookupDue,
   artistPageLookupFailedAt,
   artistPageLookupLine,
   artistPageLookupReads,
   parseArtistPageLookupFailures,
   storedArtistPageLookupFailures,
+  withArtistAwards,
   withArtistPageLookupEnded,
 } from "./artistPageLookup.ts";
 export type {
+  ArtistAwardsLookupEnd,
   ArtistPageKept,
   ArtistPageLookupContext,
   ArtistPageLookupEnd,
@@ -4203,6 +4207,27 @@ export type {
   ArtistReleaseKindLabel,
   ArtistReleases,
 } from "./artistTabs.ts";
+export {
+  WIKIDATA_SPARQL_URL,
+  WikidataUnreadable,
+  lookUpWikidataAwards,
+  wikidataArtistMatch,
+  wikidataArtistQuery,
+  wikidataAwardWins,
+  wikidataAwards,
+  wikidataAwardsQuery,
+  wikidataQueryUrl,
+} from "./wikidataAwards.ts";
+export type {
+  ArtistAward,
+  ArtistAwardWin,
+  WikidataAsk,
+  WikidataAwardWin,
+  WikidataAwardsKept,
+  WikidataAwardsRead,
+  WikidataLabels,
+  WikidataNamed,
+} from "./wikidataAwards.ts";
 export {
   artistTabBarPinned,
   artistTabOpening,

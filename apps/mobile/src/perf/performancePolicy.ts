@@ -797,11 +797,14 @@ export const OPENING_REQUESTS: Record<string, Exception> = {
   "ytmusic/artistKeptPage.ts#useArtistKeptPage": {
     kind: "opening",
     reason:
-      "The Library artist page's Fans might also like and About (#1280): one lookup of the artist's YouTube Music page per opening, only when Core's artistPageLookupDue says so (never looked up, no match a week ago, a failure a day ago, a kept page 30 days old) after local content and screen settlement. The Artists search takes a low-priority turn in the shared allowance; every request rechecks sight, settlement, the YT Music switch and Android connectivity when it runs, and leaving the page aborts it with nothing saved.",
+      "The Library artist page's Fans might also like and About (#1280): one lookup of the artist's YouTube Music page per opening, only when Core's artistPageLookupDue says so (never looked up, no match a week ago, a failure a day ago, a kept page 30 days old) after local content and screen settlement. The Artists search takes a low-priority turn in the shared allowance; every request rechecks sight, settlement, the YT Music switch and Android connectivity when it runs, and leaving the page aborts it with nothing saved. Awards (#2048) then ask Wikidata's SPARQL endpoint (global fetch, ytmusic/wikidata.ts) at most once per opening, only when Core's artistAwardsLookupDue says so (a kept page whose own lookup isn't due; awards never looked up, no match a week ago, kept awards 30 days old, a failure a day ago), with the same checks before each request.",
     deferred: {
       settlement: "screen",
       connectivity: "android",
-      tests: ["packages/core/src/artistPageLookup.test.ts"],
+      tests: [
+        "packages/core/src/artistPageLookup.test.ts",
+        "packages/core/src/wikidataAwards.test.ts",
+      ],
     },
   },
   "ytmusic/albumSection.ts#useYtAlbumSection": {
@@ -1070,6 +1073,10 @@ export const OWN_PRESS: Record<string, Exception> = {
   },
   "songs/SongRow.tsx#SongRow": {
     reason: "The one song row: row press, long-press menu, selection and swipe.",
+  },
+  "library/ArtistAwards.tsx#ArtistAwards": {
+    reason:
+      "Its own face: an award's two-line row with a chevron that opens and closes its wins in place.",
   },
   "library/PlaylistItems.tsx#AddSongsTile": {
     reason: "Its own face: a cover-sized square plus an Add Songs row label.",

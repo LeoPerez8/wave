@@ -433,7 +433,7 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
     open: (target) => artistTabs(target, "inLibrary"),
   },
   {
-    ...screen("artist-tabs-about", "/library/artists", "The artist page's About tab."),
+    ...screen("artist-tabs-about", "/library/artists", "The artist page's About tab with Awards."),
     target: "artist",
     open: (target) => artistTabs(target, "about"),
   },
@@ -441,7 +441,7 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
     ...screen(
       "artist-tabs-about-more",
       "/library/artists",
-      "The About tab scrolled: Stats and Fans might also like.",
+      "The About tab scrolled: Awards, Stats and Fans might also like.",
     ),
     target: "artist",
     open: (target) => artistTabs(target, "about", { scrolled: true }),

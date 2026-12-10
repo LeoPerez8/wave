@@ -3,6 +3,7 @@ import { artworkUri } from "@wave/client/artworkUri";
 import {
   identityKey,
   ytFavoriteWithoutFile,
+  type WikidataAwardWin,
   type YtArtistAlbum,
   type YtArtistSaved,
 } from "@wave/core";
@@ -36,8 +37,8 @@ const ytSong = (song: SongRow, artist: string, videoId: string): NativeYtSong =>
  * interleaves the two so In Library leaves gaps in the ranks, and one stream
  * is a favorite without a file, which In Library keeps. No song is invented:
  * the titles are the snapshot's. The page has a placeholder About and the
- * Library's other artists as Fans might also like, for the About tab, and three
- * singles, for Discography.
+ * Library's other artists as Fans might also like and placeholder awards, for
+ * the About tab, and three singles, for Discography.
  */
 export const artistInLibraryFixture = async (artist: ArtistRow): Promise<void> => {
   const own = (await read((store) => store.getArtist(artist.id)))?.songs ?? [];
@@ -75,6 +76,7 @@ export const artistInLibraryFixture = async (artist: ArtistRow): Promise<void> =
       albums: [],
       singles: singlesOf(own),
       ...aboutOf(others),
+      awards: { outcome: "found", checkedAt: Date.now(), wins: PLACEHOLDER_AWARDS },
     },
   };
   setYtMusicEnabled(true);
@@ -120,3 +122,41 @@ const singlesOf = (own: readonly SongRow[]): YtArtistAlbum[] =>
     year: null,
     artworkUrl: artworkUri(song, "medium") ?? null,
   }));
+
+/** A placeholder win: made-up names in both languages, so no award is claimed for a real artist. */
+const win = (
+  group: readonly [string, string, string] | null,
+  award: readonly [string, string, string],
+  year: number | null,
+  work: string | null,
+): WikidataAwardWin => ({
+  award: { id: award[0], labels: { en: award[1], pt: award[2] } },
+  group: group === null ? null : { id: group[0], labels: { en: group[1], pt: group[2] } },
+  year,
+  work: work === null ? null : { en: work, pt: work },
+});
+
+const MUSIC = ["canvas-music", "Example Music Awards", "Prêmios Exemplo de Música"] as const;
+const CRITICS = ["canvas-critics", "Example Critics' Prize", "Prêmio Exemplo da Crítica"] as const;
+
+/** Awards for the canvas: placeholder names, five awards so Show more shows. */
+const PLACEHOLDER_AWARDS: readonly WikidataAwardWin[] = [
+  win(MUSIC, ["canvas-aoty", "Album of the Year", "Álbum do Ano"], 2023, "Example Album"),
+  win(MUSIC, ["canvas-pop", "Best Pop Song", "Melhor Canção Pop"], 2023, "Example Song"),
+  win(MUSIC, ["canvas-new", "Best New Artist", "Artista Revelação"], 2020, null),
+  win(CRITICS, ["canvas-critics-aoty", "Album of the Year", "Álbum do Ano"], 2023, "Example Album"),
+  win(CRITICS, ["canvas-artist", "Artist of the Year", "Artista do Ano"], 2022, null),
+  win(
+    ["canvas-video", "Example Video Awards", "Prêmios Exemplo de Vídeo"],
+    ["canvas-best-video", "Best Video", "Melhor Vídeo"],
+    2022,
+    null,
+  ),
+  win(
+    ["canvas-radio", "Example Radio Awards", "Prêmios Exemplo de Rádio"],
+    ["canvas-song", "Song of the Year", "Música do Ano"],
+    2021,
+    null,
+  ),
+  win(null, ["canvas-city", "Example City Award", "Prêmio Exemplo da Cidade"], 2019, null),
+];

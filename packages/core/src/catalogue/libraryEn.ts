@@ -118,6 +118,11 @@ export const libraryEn = {
   allReleases: "All",
   showMore: "Show more",
   showLess: "Show less",
+  /** About's Awards: the heading, an award's win count and the source under them. */
+  awards: "Awards",
+  awardWins: (count: number): string =>
+    plural("en", count, { one: `${n(count)} win`, other: `${n(count)} wins` }),
+  awardsSource: "Source: Wikidata",
   /** An artist page's row after its first songs, opening the artist's Songs screen. */
   seeMore: "See more",
   /** A heading with the count of what it heads ("Popular · 42"). */
