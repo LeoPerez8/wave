@@ -3,7 +3,10 @@ import { describe, test } from "node:test";
 
 import {
   NO_ARTIST_PAGE_LOOKUP_FAILURES,
+  artistAwardsLookupDue,
+  artistAwardsLookupLine,
   artistPageItems,
+  withArtistAwards,
   artistPageKept,
   artistPageLookupDue,
   artistPageLookupFailedAt,
@@ -12,6 +15,9 @@ import {
   parseArtistPageLookupFailures,
   storedArtistPageLookupFailures,
   withArtistPageLookupEnded,
+  ytArtistAnswerKept,
+  ytArtistAwardsLookupDue,
+  type WikidataAwardWin,
   type YtArtistPage,
   type YtArtistSaved,
 } from "./index.ts";
@@ -240,5 +246,163 @@ describe("What the Library's artist page lists of the kept page", () => {
 
   test("while Find narrows the songs both step aside", () => {
     assert.deepEqual(listed(found(DAY), { found: [1] }), [{ type: "song", song: "t2", index: 1 }]);
+  });
+});
+
+describe("The awards lookup", () => {
+  const AWARD_WIN: WikidataAwardWin = {
+    award: { id: "Q1", labels: { en: "Example Prize" } },
+    group: null,
+    year: 2020,
+    work: null,
+  };
+  /** A page kept a day ago, with [awards]. */
+  const withAwards = (awards: YtArtistPage["awards"]) =>
+    found(DAY, awards === undefined ? {} : { awards });
+  const kept = (age: number) => ({
+    outcome: "found" as const,
+    checkedAt: NOW - age,
+    wins: [AWARD_WIN],
+  });
+  const none = (age: number) => ({ outcome: "unmatched" as const, checkedAt: NOW - age });
+
+  test("is due for a kept page whose awards were never looked up", () => {
+    assert.equal(artistAwardsLookupDue({ ...open, saved: withAwards(undefined) }), true);
+  });
+
+  test("waits as the page's lookup does: settled content and screen, online, YT Music on", () => {
+    const saved = withAwards(undefined);
+    assert.equal(artistAwardsLookupDue({ ...open, saved, contentReady: false }), false);
+    assert.equal(artistAwardsLookupDue({ ...open, saved, settled: false }), false);
+    assert.equal(artistAwardsLookupDue({ ...open, saved, online: false }), false);
+    assert.equal(artistAwardsLookupDue({ ...open, saved, enabled: false }), false);
+  });
+
+  test("needs a kept page, and lets the page's own lookup go first", () => {
+    assert.equal(artistAwardsLookupDue({ ...open, saved: null }), false);
+    assert.equal(artistAwardsLookupDue({ ...open, saved: unmatched(DAY) }), false);
+    assert.equal(artistAwardsLookupDue({ ...open, saved: found(40 * DAY) }), false);
+  });
+
+  test("kept awards are read again after 30 days, no match after a week", () => {
+    assert.equal(artistAwardsLookupDue({ ...open, saved: withAwards(kept(29 * DAY)) }), false);
+    assert.equal(artistAwardsLookupDue({ ...open, saved: withAwards(kept(30 * DAY)) }), true);
+    assert.equal(artistAwardsLookupDue({ ...open, saved: withAwards(none(7 * DAY - 1)) }), false);
+    assert.equal(artistAwardsLookupDue({ ...open, saved: withAwards(none(7 * DAY)) }), true);
+  });
+
+  test("one that got no answer is tried again after a day", () => {
+    const saved = withAwards(undefined);
+    assert.equal(artistAwardsLookupDue({ ...open, saved, failedAt: NOW - HOUR }), false);
+    assert.equal(artistAwardsLookupDue({ ...open, saved, failedAt: NOW - DAY }), true);
+  });
+
+  test("a clock set back waits", () => {
+    assert.equal(artistAwardsLookupDue({ ...open, saved: withAwards(kept(-DAY)) }), false);
+  });
+
+  test("the page shows the kept wins, none for no match or awards not looked up", () => {
+    assert.deepEqual(artistPageKept(withAwards(kept(DAY)), true).awards, [AWARD_WIN]);
+    assert.deepEqual(artistPageKept(withAwards(none(DAY)), true).awards, []);
+    assert.deepEqual(artistPageKept(withAwards(undefined), true).awards, []);
+    assert.deepEqual(artistPageKept(withAwards(kept(DAY)), false).awards, []);
+  });
+
+  test("a page read again keeps the awards of the same artist's page", () => {
+    const before = withAwards(kept(DAY));
+    assert.deepEqual(ytArtistAnswerKept(before, found(0), NOW), found(0, { awards: kept(DAY) }));
+    const other: YtArtistSaved = {
+      outcome: "found",
+      checkedAt: NOW,
+      browseId: "UC-someone-else",
+      page: page(),
+    };
+    assert.equal(
+      (ytArtistAnswerKept(before, other, NOW) as { page: YtArtistPage }).page.awards,
+      undefined,
+    );
+  });
+
+  test("an answer joins the page saved now, unless that's another artist's page by then", () => {
+    const now = found(0, { description: "Read again meanwhile." });
+    assert.deepEqual(
+      withArtistAwards(now, "UC-sleep-token", kept(0)),
+      found(0, { description: "Read again meanwhile.", awards: kept(0) }),
+    );
+    assert.equal(withArtistAwards(now, "UC-someone-else", kept(0)), null);
+    assert.equal(withArtistAwards(unmatched(0), "UC-sleep-token", kept(0)), null);
+    assert.equal(withArtistAwards(null, "UC-sleep-token", kept(0)), null);
+  });
+
+  describe("on a YouTube Music artist page", () => {
+    // The page reads itself as it opens: no Library lookup goes first.
+    const yt = {
+      enabled: true,
+      online: true,
+      settled: true,
+      contentReady: true,
+      failedAt: undefined,
+      now: NOW,
+    };
+
+    test("is due for a page read without its awards, however old its About is", () => {
+      assert.equal(ytArtistAwardsLookupDue({ ...yt, saved: withAwards(undefined) }), true);
+      const before: { description?: string | null } & YtArtistPage = page();
+      delete before.description;
+      const unread: YtArtistSaved = {
+        outcome: "found",
+        checkedAt: NOW - 40 * DAY,
+        browseId: "UC-sleep-token",
+        page: before,
+      };
+      // The Library's lookup would wait for the page's own lookup here.
+      assert.equal(artistAwardsLookupDue({ ...open, saved: unread }), false);
+      assert.equal(ytArtistAwardsLookupDue({ ...yt, saved: unread }), true);
+    });
+
+    test("waits for the page read, the settled screen, the network and YT Music", () => {
+      const saved = withAwards(undefined);
+      assert.equal(ytArtistAwardsLookupDue({ ...yt, saved, contentReady: false }), false);
+      assert.equal(ytArtistAwardsLookupDue({ ...yt, saved, settled: false }), false);
+      assert.equal(ytArtistAwardsLookupDue({ ...yt, saved, online: false }), false);
+      assert.equal(ytArtistAwardsLookupDue({ ...yt, saved, enabled: false }), false);
+    });
+
+    test("needs a found page", () => {
+      assert.equal(ytArtistAwardsLookupDue({ ...yt, saved: null }), false);
+      assert.equal(ytArtistAwardsLookupDue({ ...yt, saved: unmatched(DAY) }), false);
+    });
+
+    test("keeps the Library page's schedule", () => {
+      assert.equal(ytArtistAwardsLookupDue({ ...yt, saved: withAwards(kept(29 * DAY)) }), false);
+      assert.equal(ytArtistAwardsLookupDue({ ...yt, saved: withAwards(kept(30 * DAY)) }), true);
+      assert.equal(ytArtistAwardsLookupDue({ ...yt, saved: withAwards(none(7 * DAY - 1)) }), false);
+      assert.equal(ytArtistAwardsLookupDue({ ...yt, saved: withAwards(none(7 * DAY)) }), true);
+      const saved = withAwards(undefined);
+      assert.equal(ytArtistAwardsLookupDue({ ...yt, saved, failedAt: NOW - HOUR }), false);
+      assert.equal(ytArtistAwardsLookupDue({ ...yt, saved, failedAt: NOW - DAY }), true);
+    });
+
+    test("says in the app log which page it was for", () => {
+      assert.equal(
+        artistAwardsLookupLine("Sleep Token", { outcome: "found", count: 1 }, "ytMusic"),
+        'The Wikidata awards lookup for the YouTube Music artist "Sleep Token" found 1 win',
+      );
+    });
+  });
+
+  test("says in the app log how it ended", () => {
+    assert.equal(
+      artistAwardsLookupLine("Sleep Token", { outcome: "found", count: 3 }),
+      'The Wikidata awards lookup for the Library artist "Sleep Token" found 3 wins',
+    );
+    assert.equal(
+      artistAwardsLookupLine("Sleep Token", { outcome: "unmatched" }),
+      'The Wikidata awards lookup for the Library artist "Sleep Token" found no match',
+    );
+    assert.equal(
+      artistAwardsLookupLine("Sleep Token", { outcome: "failed" }),
+      'The Wikidata awards lookup for the Library artist "Sleep Token" failed (failed)',
+    );
   });
 });

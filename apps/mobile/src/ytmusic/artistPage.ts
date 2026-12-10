@@ -3,6 +3,7 @@ import {
   libraryAlbumFinder,
   libraryArtistFinder,
   similarArtistLinks,
+  ytArtistAnswerKept,
   ytArtistSavedStands,
   ytArtistPageView,
   ytArtistPageWaiting,
@@ -43,13 +44,16 @@ const savedKey = (browseId: string): string => `yt:${browseId}`;
 
 /**
  * Reads the artist page [browseId] with every song of the artist
- * (`readArtist`) and saves it before it's shown. Only the browse id and their
- * songs playlist's id are sent.
+ * (`readArtist`) and saves it before it's shown, with the awards saved with
+ * the page before (Core's `ytArtistAnswerKept`: they're read again on their
+ * own schedule). Only the browse id and their songs playlist's id are sent.
  */
 const fetchPage = (browseId: string) =>
   Effect.gen(function* () {
     const page = yield* readArtist(browseId);
-    const answer: Saved = { outcome: "found", checkedAt: Date.now(), browseId, page };
+    const now = Date.now();
+    const read: Saved = { outcome: "found", checkedAt: now, browseId, page };
+    const answer = ytArtistAnswerKept(yield* readSaved(savedKey(browseId)), read, now);
     // Not saved, it's still shown; the next opening asks again.
     yield* saveYtArtistAnswer(savedKey(browseId), answer).pipe(Effect.ignore);
     return answer;
@@ -130,6 +134,10 @@ export interface YtArtistPageShown {
   readonly view: YtArtistPageView<NativeYtSong, SongRow, AlbumRow> | null;
   /** Fans might also like: the view's similar artists, each with the page a tap opens. */
   readonly similar: readonly SimilarArtistLink<ArtistRow>[];
+  /** Where the page's answer is saved (`yt_artists`): `yt:<browseId>`, or the name's key. */
+  readonly savedKey: string;
+  /** What's saved for the page once it's read and not being asked for; undefined until then. */
+  readonly read: Saved | null | undefined;
   /** Try Again: asks YouTube Music once more. */
   readonly retry: () => void;
 }
@@ -203,6 +211,8 @@ export const useYtArtistPage = (
     contextId: browseId ?? `name:${knownName ?? ""}`,
     view,
     similar,
+    savedKey: key,
+    read: state.status === "ready" ? state.saved : undefined,
     retry: useCallback(() => {
       setOfflineHint(false);
       setRetry((count) => count + 1);

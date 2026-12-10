@@ -397,7 +397,7 @@ test("an album's, an artist's and a playlist's song lists stage their rows (#153
   // Legend List renders a window and its draw distance of rows before a push's first paint.
   for (const file of [
     "app/library/album/[id].tsx",
-    "app/library/artist/[id].tsx",
+    "library/ArtistTabsList.tsx",
     "library/PlaylistItems.tsx",
   ])
     assert.match(sources[file] ?? "", /<SongList[^>]*\n\s+stagedRows\n/, file);

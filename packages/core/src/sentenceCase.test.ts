@@ -28,6 +28,7 @@ const names = [
   "Brave",
   "Chromium",
   "MusicBrainz",
+  "Wikidata",
   "Instagram",
   "Wi-Fi",
   "Funk Brasileiro",

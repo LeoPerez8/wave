@@ -50,24 +50,118 @@ const nowPlaying = async (): Promise<void> => {
   openNowPlaying();
 };
 
+/** The OK of an alert on screen, if one shows. */
+const alertOk = async (): Promise<() => HTMLElement | undefined> => {
+  const { currentLocalisation } = await import("@/localisation/localisation");
+  const { ok } = currentLocalisation().strings.alert;
+  return () =>
+    [...document.querySelectorAll<HTMLElement>('[role="button"]')].find((node) => {
+      const rect = node.getBoundingClientRect();
+      // The alert's buttons are named by their text alone.
+      return node.textContent?.trim() === ok && rect.width > 0 && rect.height > 0;
+    });
+};
+
 /**
- * [artist]'s page with YouTube Music's songs mixed in (`artistInLibraryFixture`), once its In
- * Library pill shows: pressed when [on], then their Songs screen when [songs].
+ * The release dates' one-time notice is said: it would cover the page. Stored before it's first
+ * read, it never shows; read already (the Library's own lookup may have asked for it as the app
+ * opened), it shows or is showing, and its OK is pressed and the card waited out.
  */
-const artistInLibrary = async (
+const releaseNoticeSaid = async (): Promise<void> => {
+  const { Storage } = await import("./kvStore");
+  const { ensureReleaseNotice } = await import("@/library/releaseDates");
+  Storage.setItemSync("releaseDates.notice", "true");
+  const okButton = await alertOk();
+  let said = false;
+  const saying = ensureReleaseNotice().then(() => {
+    said = true;
+  });
+  const ok = await waitFor(() => (said ? "said" : okButton()));
+  if (ok !== "said") ok.click();
+  await saying;
+  await waitFor(() => (okButton() === undefined ? true : null));
+};
+
+/** Waits for [tab] to be the one on, after it was pressed: its accent underline is drawn. */
+const tabOn = (tab: HTMLElement): Promise<true> =>
+  waitFor(() => (tab.querySelector(".bg-accent") === null ? null : true));
+
+/**
+ * [artist]'s page and its tabs: mixed with YouTube Music's songs and with an About
+ * (`artistInLibraryFixture`) when [online], else the Library's alone. [tab] is pressed when
+ * given, and [scrolled] scrolls the page down past its head.
+ */
+const artistTabs = async (
   artist: ArtistRow,
-  { on, songs }: { on: boolean; songs: boolean },
+  tab: "discography" | "inLibrary" | "about" | null,
+  { online = true, scrolled = false }: { online?: boolean; scrolled?: boolean } = {},
 ): Promise<void> => {
   const { artistInLibraryFixture } = await import("./artistInLibraryFixture");
-  const { openArtist, openArtistSongs } = await import("@/library/routes");
+  const { openArtist } = await import("@/library/routes");
   const { currentLocalisation } = await import("@/localisation/localisation");
-  await artistInLibraryFixture(artist);
+  if (online) await artistInLibraryFixture(artist);
   openArtist(artist.id, artist);
-  const pill = currentLocalisation().strings.library.inLibrary;
-  // Shown once the page mixes the Library's songs with YouTube Music's.
-  if (on) await press(pill);
-  else await waitFor(() => document.querySelector(`[aria-label="${pill}"]`));
-  if (songs) openArtistSongs(artist.id, { integrated: true });
+  const { library } = currentLocalisation().strings;
+  // With YouTube Music's list the first tab reads Popular, without it Songs.
+  const first = await waitFor(() =>
+    document.querySelector<HTMLElement>(
+      `[role="tab"][aria-label="${online ? library.popular : library.songs}"]`,
+    ),
+  );
+  await releaseNoticeSaid();
+  const pressed =
+    tab === null
+      ? first
+      : await waitFor(() =>
+          document.querySelector<HTMLElement>(`[role="tab"][aria-label="${library[tab]}"]`),
+        );
+  pressed.click();
+  await tabOn(pressed);
+  if (scrolled) {
+    // The page's own list, once it's taller than the screen: the scroller around its tab bar.
+    const list = await waitFor(() => {
+      let node: HTMLElement | null = pressed.parentElement;
+      while (
+        node !== null &&
+        !(
+          node.scrollHeight > node.clientHeight + 640 &&
+          ["auto", "scroll"].includes(getComputedStyle(node).overflowY)
+        )
+      )
+        node = node.parentElement;
+      return node;
+    });
+    await waitFor(() => {
+      list.scrollTop = 640;
+      return list.scrollTop >= 640 ? true : null;
+    });
+  }
+  await releaseNoticeSaid();
+};
+
+/**
+ * A YouTube Music artist page (an artist the Library doesn't have, opened by browse id) with
+ * [artist]'s page as its saved answer (`ytArtistPageFixture`), so its songs mix the Library's
+ * files with streams; [tab] is pressed when given.
+ */
+const ytArtistTabs = async (
+  artist: ArtistRow,
+  tab: "discography" | "inLibrary" | "about" | null,
+): Promise<void> => {
+  const { ytArtistPageFixture } = await import("./artistInLibraryFixture");
+  const { openYtArtist } = await import("@/ytmusic/routes");
+  const { currentLocalisation } = await import("@/localisation/localisation");
+  openYtArtist(await ytArtistPageFixture(artist), artist.name);
+  const { library } = currentLocalisation().strings;
+  const pressed = await waitFor(() =>
+    document.querySelector<HTMLElement>(
+      `[role="tab"][aria-label="${tab === null ? library.popular : library[tab]}"]`,
+    ),
+  );
+  await releaseNoticeSaid();
+  pressed.click();
+  await tabOn(pressed);
+  await releaseNoticeSaid();
 };
 
 /** A seeded Look of yours: its primary, Colour at the Top and glass; it leaves the mode as it is. */
@@ -371,30 +465,89 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
   },
   {
     ...screen(
-      "artist-in-library-off",
+      "artist-tabs-popular",
       "/library/artists",
-      "The artist with the most songs mixed with YouTube Music's, In Library off.",
+      "The artist page's Popular tab, mixed with YouTube Music's songs.",
     ),
     target: "artist",
-    open: (target) => artistInLibrary(target, { on: false, songs: false }),
+    open: (target) => artistTabs(target, null),
   },
   {
     ...screen(
-      "artist-in-library-on",
+      "artist-tabs-pinned",
       "/library/artists",
-      "The artist with the most songs mixed with YouTube Music's, In Library on.",
+      "Popular scrolled: the tabs pinned under Back, beside the compact title.",
     ),
     target: "artist",
-    open: (target) => artistInLibrary(target, { on: true, songs: false }),
+    open: (target) => artistTabs(target, null, { scrolled: true }),
   },
   {
     ...screen(
-      "artist-songs-in-library-on",
+      "artist-tabs-discography",
       "/library/artists",
-      "That artist's Songs screen, In Library on.",
+      "The artist page's Discography tab: kind pills over two covers to a row.",
     ),
     target: "artist",
-    open: (target) => artistInLibrary(target, { on: true, songs: true }),
+    open: (target) => artistTabs(target, "discography"),
+  },
+  {
+    ...screen(
+      "artist-tabs-in-library",
+      "/library/artists",
+      "The artist page's In Library tab: Your albums, then the Library's songs.",
+    ),
+    target: "artist",
+    open: (target) => artistTabs(target, "inLibrary"),
+  },
+  {
+    ...screen("artist-tabs-about", "/library/artists", "The artist page's About tab with Awards."),
+    target: "artist",
+    open: (target) => artistTabs(target, "about"),
+  },
+  {
+    ...screen(
+      "artist-tabs-about-more",
+      "/library/artists",
+      "The About tab scrolled: Awards, Stats and Fans might also like.",
+    ),
+    target: "artist",
+    open: (target) => artistTabs(target, "about", { scrolled: true }),
+  },
+  {
+    ...screen(
+      "artist-tabs-library-only",
+      "/library/artists",
+      "The artist page with no YouTube Music list: its first tab reads Songs.",
+    ),
+    target: "artist",
+    open: (target) => artistTabs(target, null, { online: false }),
+  },
+  {
+    ...screen(
+      "yt-artist-tabs",
+      "/library/artists",
+      "A YouTube Music artist page with the same head and tabs: Popular, ranked, its songs in the Library playing their files.",
+    ),
+    target: "artist",
+    open: (target) => ytArtistTabs(target, null),
+  },
+  {
+    ...screen(
+      "yt-artist-tabs-in-library",
+      "/library/artists",
+      "The YouTube Music artist page's In Library tab: Your songs, the ones among its songs the Library has.",
+    ),
+    target: "artist",
+    open: (target) => ytArtistTabs(target, "inLibrary"),
+  },
+  {
+    ...screen(
+      "yt-artist-tabs-about",
+      "/library/artists",
+      "The YouTube Music artist page's About tab: its description, Awards and Fans might also like, with no Stats.",
+    ),
+    target: "artist",
+    open: (target) => ytArtistTabs(target, "about"),
   },
   {
     ...screen(

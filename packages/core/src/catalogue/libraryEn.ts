@@ -106,9 +106,23 @@ export const libraryEn = {
   singlesAndEps: "Singles & EPs",
   appearsOn: "Appears on",
   fansAlsoLike: "Fans might also like",
+  /** The artist page In Library tab's shelf of the artist's Library albums. */
+  yourAlbums: "Your albums",
+  /** The artist page In Library tab's songs heading, with their count. */
+  yourSongs: "Your songs",
   about: "About",
+  /** The artist page's tab bar, as TalkBack names it. */
+  artistTabs: "Artist sections",
+  /** The artist page's tab of releases, and its pill for every kind of them. */
+  discography: "Discography",
+  allReleases: "All",
   showMore: "Show more",
   showLess: "Show less",
+  /** About's Awards: the heading, an award's win count and the source under them. */
+  awards: "Awards",
+  awardWins: (count: number): string =>
+    plural("en", count, { one: `${n(count)} win`, other: `${n(count)} wins` }),
+  awardsSource: "Source: Wikidata",
   /** An artist page's row after its first songs, opening the artist's Songs screen. */
   seeMore: "See more",
   /** A heading with the count of what it heads ("Popular · 42"). */

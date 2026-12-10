@@ -1,0 +1,707 @@
+{
+  "head": {
+    "vars": [
+      "item",
+      "st",
+      "award",
+      "group",
+      "time",
+      "work",
+      "award_en",
+      "group_en",
+      "work_en",
+      "award_mul",
+      "group_mul",
+      "work_mul",
+      "award_ptbr",
+      "group_ptbr",
+      "work_ptbr",
+      "award_pt",
+      "group_pt",
+      "work_pt"
+    ]
+  },
+  "results": {
+    "bindings": [
+      {
+        "award": { "type": "uri", "value": "http://www.wikidata.org/entity/Q112243" },
+        "award_pt": {
+          "xml:lang": "pt",
+          "type": "literal",
+          "value": "Óscar de melhor canção original"
+        },
+        "award_ptbr": {
+          "xml:lang": "pt-br",
+          "type": "literal",
+          "value": "Oscar de melhor canção original"
+        },
+        "award_en": {
+          "xml:lang": "en",
+          "type": "literal",
+          "value": "Academy Award for Best Original Song"
+        },
+        "st": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/statement/Q23215-04A729B1-A9D7-4064-875A-21F180B74C4A"
+        },
+        "item": { "type": "uri", "value": "http://www.wikidata.org/entity/Q23215" },
+        "time": {
+          "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+          "type": "literal",
+          "value": "2013-02-24T00:00:00Z"
+        },
+        "group": { "type": "uri", "value": "http://www.wikidata.org/entity/Q19020" },
+        "group_pt": { "xml:lang": "pt", "type": "literal", "value": "Óscar" },
+        "group_ptbr": { "xml:lang": "pt-br", "type": "literal", "value": "Oscar" },
+        "group_en": { "xml:lang": "en", "type": "literal", "value": "Academy Awards" },
+        "work": { "type": "uri", "value": "http://www.wikidata.org/entity/Q326790" },
+        "work_pt": { "xml:lang": "pt", "type": "literal", "value": "Skyfall" },
+        "work_ptbr": { "xml:lang": "pt-br", "type": "literal", "value": "Skyfall" },
+        "work_en": { "xml:lang": "en", "type": "literal", "value": "Skyfall" },
+        "work_mul": { "xml:lang": "mul", "type": "literal", "value": "Skyfall" }
+      },
+      {
+        "award": { "type": "uri", "value": "http://www.wikidata.org/entity/Q428808" },
+        "award_pt": {
+          "xml:lang": "pt",
+          "type": "literal",
+          "value": "Grammy Award para Best Song Written for Visual Media"
+        },
+        "award_en": {
+          "xml:lang": "en",
+          "type": "literal",
+          "value": "Grammy Award for Best Song Written for Visual Media"
+        },
+        "st": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/statement/Q23215-77dc519c-4e09-1c01-bd62-cc84e23dfeeb"
+        },
+        "item": { "type": "uri", "value": "http://www.wikidata.org/entity/Q23215" },
+        "time": {
+          "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+          "type": "literal",
+          "value": "2014-01-01T00:00:00Z"
+        },
+        "group": { "type": "uri", "value": "http://www.wikidata.org/entity/Q41254" },
+        "group_pt": { "xml:lang": "pt", "type": "literal", "value": "Grammy Award" },
+        "group_ptbr": { "xml:lang": "pt-br", "type": "literal", "value": "Grammy Award" },
+        "group_en": { "xml:lang": "en", "type": "literal", "value": "Grammy Awards" },
+        "work": { "type": "uri", "value": "http://www.wikidata.org/entity/Q326790" },
+        "work_pt": { "xml:lang": "pt", "type": "literal", "value": "Skyfall" },
+        "work_ptbr": { "xml:lang": "pt-br", "type": "literal", "value": "Skyfall" },
+        "work_en": { "xml:lang": "en", "type": "literal", "value": "Skyfall" },
+        "work_mul": { "xml:lang": "mul", "type": "literal", "value": "Skyfall" }
+      },
+      {
+        "award": { "type": "uri", "value": "http://www.wikidata.org/entity/Q604370" },
+        "award_pt": { "xml:lang": "pt", "type": "literal", "value": "Time 100" },
+        "award_en": { "xml:lang": "en", "type": "literal", "value": "Time 100" },
+        "st": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/statement/Q23215-062e04a9-4495-214f-130e-1f6d7641331f"
+        },
+        "item": { "type": "uri", "value": "http://www.wikidata.org/entity/Q23215" },
+        "time": {
+          "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+          "type": "literal",
+          "value": "2022-01-01T00:00:00Z"
+        },
+        "award_mul": { "xml:lang": "mul", "type": "literal", "value": "Time 100" }
+      },
+      {
+        "award": { "type": "uri", "value": "http://www.wikidata.org/entity/Q843219" },
+        "award_pt": {
+          "xml:lang": "pt",
+          "type": "literal",
+          "value": "Prêmio Grammy para Gravação do Ano"
+        },
+        "award_en": {
+          "xml:lang": "en",
+          "type": "literal",
+          "value": "Grammy Award for Record of the Year"
+        },
+        "st": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/statement/Q23215-E38219B9-8D1A-43A0-9BF6-CE1AFA00B3C3"
+        },
+        "item": { "type": "uri", "value": "http://www.wikidata.org/entity/Q23215" },
+        "time": {
+          "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+          "type": "literal",
+          "value": "2012-02-12T00:00:00Z"
+        },
+        "group": { "type": "uri", "value": "http://www.wikidata.org/entity/Q41254" },
+        "group_pt": { "xml:lang": "pt", "type": "literal", "value": "Grammy Award" },
+        "group_ptbr": { "xml:lang": "pt-br", "type": "literal", "value": "Grammy Award" },
+        "group_en": { "xml:lang": "en", "type": "literal", "value": "Grammy Awards" },
+        "work": { "type": "uri", "value": "http://www.wikidata.org/entity/Q57828843" },
+        "work_pt": { "xml:lang": "pt", "type": "literal", "value": "Rolling in the Deep" },
+        "work_en": { "xml:lang": "en", "type": "literal", "value": "Rolling in the Deep" },
+        "work_mul": { "xml:lang": "mul", "type": "literal", "value": "Rolling in the Deep" }
+      },
+      {
+        "award": { "type": "uri", "value": "http://www.wikidata.org/entity/Q843219" },
+        "award_pt": {
+          "xml:lang": "pt",
+          "type": "literal",
+          "value": "Prêmio Grammy para Gravação do Ano"
+        },
+        "award_en": {
+          "xml:lang": "en",
+          "type": "literal",
+          "value": "Grammy Award for Record of the Year"
+        },
+        "st": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/statement/Q23215-7f4bb2a0-4a39-bd10-c91d-85d014827a9f"
+        },
+        "item": { "type": "uri", "value": "http://www.wikidata.org/entity/Q23215" },
+        "time": {
+          "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+          "type": "literal",
+          "value": "2017-01-01T00:00:00Z"
+        },
+        "group": { "type": "uri", "value": "http://www.wikidata.org/entity/Q41254" },
+        "group_pt": { "xml:lang": "pt", "type": "literal", "value": "Grammy Award" },
+        "group_ptbr": { "xml:lang": "pt-br", "type": "literal", "value": "Grammy Award" },
+        "group_en": { "xml:lang": "en", "type": "literal", "value": "Grammy Awards" },
+        "work": { "type": "uri", "value": "http://www.wikidata.org/entity/Q21172725" },
+        "work_pt": { "xml:lang": "pt", "type": "literal", "value": "Hello" },
+        "work_en": { "xml:lang": "en", "type": "literal", "value": "Hello" },
+        "work_mul": { "xml:lang": "mul", "type": "literal", "value": "Hello" },
+        "work_ptbr": { "xml:lang": "pt-br", "type": "literal", "value": "Hello" }
+      },
+      {
+        "award": { "type": "uri", "value": "http://www.wikidata.org/entity/Q904344" },
+        "award_pt": {
+          "xml:lang": "pt",
+          "type": "literal",
+          "value": "Critics Choice Award de Melhor Canção"
+        },
+        "award_en": {
+          "xml:lang": "en",
+          "type": "literal",
+          "value": "Broadcast Film Critics Association Award for Best Song"
+        },
+        "st": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/statement/Q23215-088DF055-8A31-4AD9-A227-E04D07F229FE"
+        },
+        "item": { "type": "uri", "value": "http://www.wikidata.org/entity/Q23215" },
+        "time": {
+          "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+          "type": "literal",
+          "value": "2012-01-01T00:00:00Z"
+        },
+        "group": { "type": "uri", "value": "http://www.wikidata.org/entity/Q7585305" },
+        "group_pt": { "xml:lang": "pt", "type": "literal", "value": "Critics' Choice Award" },
+        "group_en": { "xml:lang": "en", "type": "literal", "value": "Critics' Choice Awards" },
+        "work": { "type": "uri", "value": "http://www.wikidata.org/entity/Q326790" },
+        "work_pt": { "xml:lang": "pt", "type": "literal", "value": "Skyfall" },
+        "work_ptbr": { "xml:lang": "pt-br", "type": "literal", "value": "Skyfall" },
+        "work_en": { "xml:lang": "en", "type": "literal", "value": "Skyfall" },
+        "work_mul": { "xml:lang": "mul", "type": "literal", "value": "Skyfall" }
+      },
+      {
+        "award": { "type": "uri", "value": "http://www.wikidata.org/entity/Q904528" },
+        "award_pt": {
+          "xml:lang": "pt",
+          "type": "literal",
+          "value": "Grammy Award para álbum do ano"
+        },
+        "award_en": {
+          "xml:lang": "en",
+          "type": "literal",
+          "value": "Grammy Award for Album of the Year"
+        },
+        "st": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/statement/Q23215-b7549a01-4101-3bf0-89d7-60b7b5e20b62"
+        },
+        "item": { "type": "uri", "value": "http://www.wikidata.org/entity/Q23215" },
+        "time": {
+          "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+          "type": "literal",
+          "value": "2017-01-01T00:00:00Z"
+        },
+        "group": { "type": "uri", "value": "http://www.wikidata.org/entity/Q41254" },
+        "group_pt": { "xml:lang": "pt", "type": "literal", "value": "Grammy Award" },
+        "group_en": { "xml:lang": "en", "type": "literal", "value": "Grammy Awards" },
+        "work": { "type": "uri", "value": "http://www.wikidata.org/entity/Q21168841" },
+        "work_pt": { "xml:lang": "pt", "type": "literal", "value": "25" },
+        "work_ptbr": { "xml:lang": "pt-br", "type": "literal", "value": "25" },
+        "work_en": { "xml:lang": "en", "type": "literal", "value": "25" },
+        "work_mul": { "xml:lang": "mul", "type": "literal", "value": "25" },
+        "group_ptbr": { "xml:lang": "pt-br", "type": "literal", "value": "Grammy Award" }
+      },
+      {
+        "award": { "type": "uri", "value": "http://www.wikidata.org/entity/Q904528" },
+        "award_pt": {
+          "xml:lang": "pt",
+          "type": "literal",
+          "value": "Grammy Award para álbum do ano"
+        },
+        "award_en": {
+          "xml:lang": "en",
+          "type": "literal",
+          "value": "Grammy Award for Album of the Year"
+        },
+        "st": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/statement/Q23215-8f4f3921-45b3-24cd-4961-d37f76b09e15"
+        },
+        "item": { "type": "uri", "value": "http://www.wikidata.org/entity/Q23215" },
+        "time": {
+          "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+          "type": "literal",
+          "value": "2012-01-01T00:00:00Z"
+        },
+        "group": { "type": "uri", "value": "http://www.wikidata.org/entity/Q41254" },
+        "group_pt": { "xml:lang": "pt", "type": "literal", "value": "Grammy Award" },
+        "group_en": { "xml:lang": "en", "type": "literal", "value": "Grammy Awards" },
+        "work": { "type": "uri", "value": "http://www.wikidata.org/entity/Q155169" },
+        "work_pt": { "xml:lang": "pt", "type": "literal", "value": "21" },
+        "work_ptbr": { "xml:lang": "pt-br", "type": "literal", "value": "21" },
+        "work_en": { "xml:lang": "en", "type": "literal", "value": "21" },
+        "work_mul": { "xml:lang": "mul", "type": "literal", "value": "21" },
+        "group_ptbr": { "xml:lang": "pt-br", "type": "literal", "value": "Grammy Award" }
+      },
+      {
+        "award": { "type": "uri", "value": "http://www.wikidata.org/entity/Q935283" },
+        "award_pt": {
+          "xml:lang": "pt",
+          "type": "literal",
+          "value": "Grammy Award por melhor interpretação vocal feminina pop"
+        },
+        "award_en": {
+          "xml:lang": "en",
+          "type": "literal",
+          "value": "Grammy Award for Best Female Pop Vocal Performance"
+        },
+        "st": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/statement/Q23215-29f7a347-4688-8eeb-b4b1-1ea185a7b0cc"
+        },
+        "item": { "type": "uri", "value": "http://www.wikidata.org/entity/Q23215" },
+        "time": {
+          "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+          "type": "literal",
+          "value": "2009-01-01T00:00:00Z"
+        },
+        "group": { "type": "uri", "value": "http://www.wikidata.org/entity/Q41254" },
+        "group_pt": { "xml:lang": "pt", "type": "literal", "value": "Grammy Award" },
+        "group_en": { "xml:lang": "en", "type": "literal", "value": "Grammy Awards" },
+        "work": { "type": "uri", "value": "http://www.wikidata.org/entity/Q1068057" },
+        "work_pt": { "xml:lang": "pt", "type": "literal", "value": "Chasing Pavements" },
+        "work_en": { "xml:lang": "en", "type": "literal", "value": "Chasing Pavements" },
+        "group_ptbr": { "xml:lang": "pt-br", "type": "literal", "value": "Grammy Award" }
+      },
+      {
+        "award": { "type": "uri", "value": "http://www.wikidata.org/entity/Q1453643" },
+        "award_pt": {
+          "xml:lang": "pt",
+          "type": "literal",
+          "value": "Grammy Award para Artista Revelação"
+        },
+        "award_ptbr": {
+          "xml:lang": "pt-br",
+          "type": "literal",
+          "value": "Grammy Award para Artista Revelação"
+        },
+        "award_en": {
+          "xml:lang": "en",
+          "type": "literal",
+          "value": "Grammy Award for Best New Artist"
+        },
+        "st": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/statement/Q23215-A37FE152-5675-4001-9B52-1741C4DDDE0E"
+        },
+        "item": { "type": "uri", "value": "http://www.wikidata.org/entity/Q23215" },
+        "time": {
+          "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+          "type": "literal",
+          "value": "2009-01-01T00:00:00Z"
+        },
+        "group": { "type": "uri", "value": "http://www.wikidata.org/entity/Q41254" },
+        "group_pt": { "xml:lang": "pt", "type": "literal", "value": "Grammy Award" },
+        "group_ptbr": { "xml:lang": "pt-br", "type": "literal", "value": "Grammy Award" },
+        "group_en": { "xml:lang": "en", "type": "literal", "value": "Grammy Awards" }
+      },
+      {
+        "award": { "type": "uri", "value": "http://www.wikidata.org/entity/Q1472235" },
+        "award_pt": {
+          "xml:lang": "pt",
+          "type": "literal",
+          "value": "Globo de Ouro de melhor canção original"
+        },
+        "award_en": {
+          "xml:lang": "en",
+          "type": "literal",
+          "value": "Golden Globe Award for Best Original Song"
+        },
+        "st": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/statement/Q23215-89911C17-D16E-492B-9062-AAC673C12D3C"
+        },
+        "item": { "type": "uri", "value": "http://www.wikidata.org/entity/Q23215" },
+        "time": {
+          "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+          "type": "literal",
+          "value": "2013-01-01T00:00:00Z"
+        },
+        "group": { "type": "uri", "value": "http://www.wikidata.org/entity/Q1011547" },
+        "group_pt": { "xml:lang": "pt", "type": "literal", "value": "Prêmios Globo de Ouro" },
+        "group_ptbr": { "xml:lang": "pt-br", "type": "literal", "value": "Prêmios Globo de Ouro" },
+        "group_en": { "xml:lang": "en", "type": "literal", "value": "Golden Globes" },
+        "work": { "type": "uri", "value": "http://www.wikidata.org/entity/Q326790" },
+        "work_pt": { "xml:lang": "pt", "type": "literal", "value": "Skyfall" },
+        "work_ptbr": { "xml:lang": "pt-br", "type": "literal", "value": "Skyfall" },
+        "work_en": { "xml:lang": "en", "type": "literal", "value": "Skyfall" },
+        "work_mul": { "xml:lang": "mul", "type": "literal", "value": "Skyfall" }
+      },
+      {
+        "award": { "type": "uri", "value": "http://www.wikidata.org/entity/Q2976730" },
+        "award_pt": {
+          "xml:lang": "pt",
+          "type": "literal",
+          "value": "Grammy Award para Best Short Form Music Video"
+        },
+        "award_en": {
+          "xml:lang": "en",
+          "type": "literal",
+          "value": "Grammy Award for Best Music Video"
+        },
+        "st": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/statement/Q23215-cfcb46a9-44b0-1c4d-3d39-97a90b47f9e0"
+        },
+        "item": { "type": "uri", "value": "http://www.wikidata.org/entity/Q23215" },
+        "time": {
+          "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+          "type": "literal",
+          "value": "2012-01-01T00:00:00Z"
+        },
+        "group": { "type": "uri", "value": "http://www.wikidata.org/entity/Q41254" },
+        "group_pt": { "xml:lang": "pt", "type": "literal", "value": "Grammy Award" },
+        "group_ptbr": { "xml:lang": "pt-br", "type": "literal", "value": "Grammy Award" },
+        "group_en": { "xml:lang": "en", "type": "literal", "value": "Grammy Awards" },
+        "work": { "type": "uri", "value": "http://www.wikidata.org/entity/Q170165" },
+        "work_pt": { "xml:lang": "pt", "type": "literal", "value": "Rolling in the Deep" },
+        "work_ptbr": { "xml:lang": "pt-br", "type": "literal", "value": "Rolling in the Deep" },
+        "work_en": { "xml:lang": "en", "type": "literal", "value": "Rolling in the Deep" }
+      },
+      {
+        "award": { "type": "uri", "value": "http://www.wikidata.org/entity/Q2976730" },
+        "award_pt": {
+          "xml:lang": "pt",
+          "type": "literal",
+          "value": "Grammy Award para Best Short Form Music Video"
+        },
+        "award_en": {
+          "xml:lang": "en",
+          "type": "literal",
+          "value": "Grammy Award for Best Music Video"
+        },
+        "st": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/statement/Q23215-cfcb46a9-44b0-1c4d-3d39-97a90b47f9e0"
+        },
+        "item": { "type": "uri", "value": "http://www.wikidata.org/entity/Q23215" },
+        "time": {
+          "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+          "type": "literal",
+          "value": "2012-01-01T00:00:00Z"
+        },
+        "group": { "type": "uri", "value": "http://www.wikidata.org/entity/Q41254" },
+        "group_pt": { "xml:lang": "pt", "type": "literal", "value": "Grammy Award" },
+        "group_ptbr": { "xml:lang": "pt-br", "type": "literal", "value": "Grammy Award" },
+        "group_en": { "xml:lang": "en", "type": "literal", "value": "Grammy Awards" },
+        "work": { "type": "uri", "value": "http://www.wikidata.org/entity/Q170165" },
+        "work_pt": { "xml:lang": "pt", "type": "literal", "value": "Rolling in the Deep" },
+        "work_ptbr": { "xml:lang": "pt-br", "type": "literal", "value": "Rolling in the Deep" },
+        "work_en": { "xml:lang": "en", "type": "literal", "value": "Rolling in the Deep" }
+      },
+      {
+        "award": { "type": "uri", "value": "http://www.wikidata.org/entity/Q5593866" },
+        "award_pt": {
+          "xml:lang": "pt",
+          "type": "literal",
+          "value": "Grammy Award para Best Pop Solo Performance"
+        },
+        "award_en": {
+          "xml:lang": "en",
+          "type": "literal",
+          "value": "Grammy Award for Best Pop Solo Performance"
+        },
+        "st": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/statement/Q23215-fc6500b0-4e25-e1ac-20a3-a160d6080e51"
+        },
+        "item": { "type": "uri", "value": "http://www.wikidata.org/entity/Q23215" },
+        "time": {
+          "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+          "type": "literal",
+          "value": "2013-01-01T00:00:00Z"
+        },
+        "group": { "type": "uri", "value": "http://www.wikidata.org/entity/Q41254" },
+        "group_pt": { "xml:lang": "pt", "type": "literal", "value": "Grammy Award" },
+        "group_ptbr": { "xml:lang": "pt-br", "type": "literal", "value": "Grammy Award" },
+        "group_en": { "xml:lang": "en", "type": "literal", "value": "Grammy Awards" },
+        "work": { "type": "uri", "value": "http://www.wikidata.org/entity/Q321270" },
+        "work_pt": { "xml:lang": "pt", "type": "literal", "value": "Set Fire to the Rain" },
+        "work_en": { "xml:lang": "en", "type": "literal", "value": "Set Fire to the Rain" }
+      },
+      {
+        "award": { "type": "uri", "value": "http://www.wikidata.org/entity/Q5593866" },
+        "award_pt": {
+          "xml:lang": "pt",
+          "type": "literal",
+          "value": "Grammy Award para Best Pop Solo Performance"
+        },
+        "award_en": {
+          "xml:lang": "en",
+          "type": "literal",
+          "value": "Grammy Award for Best Pop Solo Performance"
+        },
+        "st": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/statement/Q23215-7898695B-5B5A-4B6E-8969-8BF0DD606DE4"
+        },
+        "item": { "type": "uri", "value": "http://www.wikidata.org/entity/Q23215" },
+        "time": {
+          "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+          "type": "literal",
+          "value": "2012-01-01T00:00:00Z"
+        },
+        "group": { "type": "uri", "value": "http://www.wikidata.org/entity/Q41254" },
+        "group_pt": { "xml:lang": "pt", "type": "literal", "value": "Grammy Award" },
+        "group_ptbr": { "xml:lang": "pt-br", "type": "literal", "value": "Grammy Award" },
+        "group_en": { "xml:lang": "en", "type": "literal", "value": "Grammy Awards" },
+        "work": { "type": "uri", "value": "http://www.wikidata.org/entity/Q166904" },
+        "work_pt": { "xml:lang": "pt", "type": "literal", "value": "Someone Like You" },
+        "work_en": { "xml:lang": "en", "type": "literal", "value": "Someone Like You" }
+      },
+      {
+        "award": { "type": "uri", "value": "http://www.wikidata.org/entity/Q6085006" },
+        "award_pt": { "xml:lang": "pt", "type": "literal", "value": "Premios Odeón" },
+        "award_en": { "xml:lang": "en", "type": "literal", "value": "Premios Odeón" },
+        "st": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/statement/Q23215-a098a685-48ff-a9a9-30ca-7564d08eec35"
+        },
+        "item": { "type": "uri", "value": "http://www.wikidata.org/entity/Q23215" },
+        "award_mul": { "xml:lang": "mul", "type": "literal", "value": "Premios Odeón" }
+      },
+      {
+        "award": { "type": "uri", "value": "http://www.wikidata.org/entity/Q12201526" },
+        "award_pt": {
+          "xml:lang": "pt",
+          "type": "literal",
+          "value": "Membro da Ordem do Império Britânico"
+        },
+        "award_en": {
+          "xml:lang": "en",
+          "type": "literal",
+          "value": "Member of the Order of the British Empire"
+        },
+        "st": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/statement/Q23215-BC275C6E-C7A3-4EF7-B0B6-7C30448997D2"
+        },
+        "item": { "type": "uri", "value": "http://www.wikidata.org/entity/Q23215" },
+        "time": {
+          "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+          "type": "literal",
+          "value": "2013-12-19T00:00:00Z"
+        },
+        "award_ptbr": {
+          "xml:lang": "pt-br",
+          "type": "literal",
+          "value": "Membro da Ordem do Império Britânico"
+        }
+      },
+      {
+        "award": { "type": "uri", "value": "http://www.wikidata.org/entity/Q1027891" },
+        "award_pt": {
+          "xml:lang": "pt",
+          "type": "literal",
+          "value": "Grammy Award para Best Pop Vocal Album"
+        },
+        "award_en": {
+          "xml:lang": "en",
+          "type": "literal",
+          "value": "Grammy Award for Best Pop Vocal Album"
+        },
+        "st": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/statement/Q23215-93241566-4a01-0820-f8d1-f1d13c173ff8"
+        },
+        "item": { "type": "uri", "value": "http://www.wikidata.org/entity/Q23215" },
+        "time": {
+          "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+          "type": "literal",
+          "value": "2017-01-01T00:00:00Z"
+        },
+        "group": { "type": "uri", "value": "http://www.wikidata.org/entity/Q41254" },
+        "group_pt": { "xml:lang": "pt", "type": "literal", "value": "Grammy Award" },
+        "group_ptbr": { "xml:lang": "pt-br", "type": "literal", "value": "Grammy Award" },
+        "group_en": { "xml:lang": "en", "type": "literal", "value": "Grammy Awards" },
+        "work": { "type": "uri", "value": "http://www.wikidata.org/entity/Q21168841" },
+        "work_pt": { "xml:lang": "pt", "type": "literal", "value": "25" },
+        "work_ptbr": { "xml:lang": "pt-br", "type": "literal", "value": "25" },
+        "work_en": { "xml:lang": "en", "type": "literal", "value": "25" },
+        "work_mul": { "xml:lang": "mul", "type": "literal", "value": "25" }
+      },
+      {
+        "award": { "type": "uri", "value": "http://www.wikidata.org/entity/Q1027891" },
+        "award_pt": {
+          "xml:lang": "pt",
+          "type": "literal",
+          "value": "Grammy Award para Best Pop Vocal Album"
+        },
+        "award_en": {
+          "xml:lang": "en",
+          "type": "literal",
+          "value": "Grammy Award for Best Pop Vocal Album"
+        },
+        "st": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/statement/Q23215-93241566-4a01-0820-f8d1-f1d13c173ff8"
+        },
+        "item": { "type": "uri", "value": "http://www.wikidata.org/entity/Q23215" },
+        "time": {
+          "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+          "type": "literal",
+          "value": "2017-01-01T00:00:00Z"
+        },
+        "group": { "type": "uri", "value": "http://www.wikidata.org/entity/Q41254" },
+        "group_pt": { "xml:lang": "pt", "type": "literal", "value": "Grammy Award" },
+        "group_ptbr": { "xml:lang": "pt-br", "type": "literal", "value": "Grammy Award" },
+        "group_en": { "xml:lang": "en", "type": "literal", "value": "Grammy Awards" },
+        "work": { "type": "uri", "value": "http://www.wikidata.org/entity/Q21168841" },
+        "work_pt": { "xml:lang": "pt", "type": "literal", "value": "25" },
+        "work_ptbr": { "xml:lang": "pt-br", "type": "literal", "value": "25" },
+        "work_en": { "xml:lang": "en", "type": "literal", "value": "25" },
+        "work_mul": { "xml:lang": "mul", "type": "literal", "value": "25" }
+      },
+      {
+        "award": { "type": "uri", "value": "http://www.wikidata.org/entity/Q1027891" },
+        "award_pt": {
+          "xml:lang": "pt",
+          "type": "literal",
+          "value": "Grammy Award para Best Pop Vocal Album"
+        },
+        "award_en": {
+          "xml:lang": "en",
+          "type": "literal",
+          "value": "Grammy Award for Best Pop Vocal Album"
+        },
+        "st": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/statement/Q23215-05276b77-40a7-6385-213b-7b4cbc17334f"
+        },
+        "item": { "type": "uri", "value": "http://www.wikidata.org/entity/Q23215" },
+        "time": {
+          "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+          "type": "literal",
+          "value": "2012-01-01T00:00:00Z"
+        },
+        "group": { "type": "uri", "value": "http://www.wikidata.org/entity/Q41254" },
+        "group_pt": { "xml:lang": "pt", "type": "literal", "value": "Grammy Award" },
+        "group_ptbr": { "xml:lang": "pt-br", "type": "literal", "value": "Grammy Award" },
+        "group_en": { "xml:lang": "en", "type": "literal", "value": "Grammy Awards" },
+        "work": { "type": "uri", "value": "http://www.wikidata.org/entity/Q155169" },
+        "work_pt": { "xml:lang": "pt", "type": "literal", "value": "21" },
+        "work_ptbr": { "xml:lang": "pt-br", "type": "literal", "value": "21" },
+        "work_en": { "xml:lang": "en", "type": "literal", "value": "21" },
+        "work_mul": { "xml:lang": "mul", "type": "literal", "value": "21" }
+      },
+      {
+        "award": { "type": "uri", "value": "http://www.wikidata.org/entity/Q1027891" },
+        "award_pt": {
+          "xml:lang": "pt",
+          "type": "literal",
+          "value": "Grammy Award para Best Pop Vocal Album"
+        },
+        "award_en": {
+          "xml:lang": "en",
+          "type": "literal",
+          "value": "Grammy Award for Best Pop Vocal Album"
+        },
+        "st": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/statement/Q23215-05276b77-40a7-6385-213b-7b4cbc17334f"
+        },
+        "item": { "type": "uri", "value": "http://www.wikidata.org/entity/Q23215" },
+        "time": {
+          "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+          "type": "literal",
+          "value": "2012-01-01T00:00:00Z"
+        },
+        "group": { "type": "uri", "value": "http://www.wikidata.org/entity/Q41254" },
+        "group_pt": { "xml:lang": "pt", "type": "literal", "value": "Grammy Award" },
+        "group_ptbr": { "xml:lang": "pt-br", "type": "literal", "value": "Grammy Award" },
+        "group_en": { "xml:lang": "en", "type": "literal", "value": "Grammy Awards" },
+        "work": { "type": "uri", "value": "http://www.wikidata.org/entity/Q155169" },
+        "work_pt": { "xml:lang": "pt", "type": "literal", "value": "21" },
+        "work_ptbr": { "xml:lang": "pt-br", "type": "literal", "value": "21" },
+        "work_en": { "xml:lang": "en", "type": "literal", "value": "21" },
+        "work_mul": { "xml:lang": "mul", "type": "literal", "value": "21" }
+      },
+      {
+        "award": { "type": "uri", "value": "http://www.wikidata.org/entity/Q1027904" },
+        "award_pt": {
+          "xml:lang": "pt",
+          "type": "literal",
+          "value": "Grammy Award para Song of the Year"
+        },
+        "award_en": {
+          "xml:lang": "en",
+          "type": "literal",
+          "value": "Grammy Award for Song of the Year"
+        },
+        "st": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/statement/Q23215-ad7b889f-41b3-6747-020f-5f60ff43e90d"
+        },
+        "item": { "type": "uri", "value": "http://www.wikidata.org/entity/Q23215" },
+        "time": {
+          "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+          "type": "literal",
+          "value": "2012-02-12T00:00:00Z"
+        },
+        "group": { "type": "uri", "value": "http://www.wikidata.org/entity/Q41254" },
+        "group_pt": { "xml:lang": "pt", "type": "literal", "value": "Grammy Award" },
+        "group_ptbr": { "xml:lang": "pt-br", "type": "literal", "value": "Grammy Award" },
+        "group_en": { "xml:lang": "en", "type": "literal", "value": "Grammy Awards" },
+        "work": { "type": "uri", "value": "http://www.wikidata.org/entity/Q170165" },
+        "work_pt": { "xml:lang": "pt", "type": "literal", "value": "Rolling in the Deep" },
+        "work_ptbr": { "xml:lang": "pt-br", "type": "literal", "value": "Rolling in the Deep" },
+        "work_en": { "xml:lang": "en", "type": "literal", "value": "Rolling in the Deep" }
+      },
+      {
+        "award": { "type": "uri", "value": "http://www.wikidata.org/entity/Q28407246" },
+        "award_en": {
+          "xml:lang": "en",
+          "type": "literal",
+          "value": "Brit Award for British Female Solo Artist"
+        },
+        "st": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/statement/Q23215-7a73f78d-4704-585c-e845-32ce998fbe07"
+        },
+        "item": { "type": "uri", "value": "http://www.wikidata.org/entity/Q23215" },
+        "time": {
+          "datatype": "http://www.w3.org/2001/XMLSchema#dateTime",
+          "type": "literal",
+          "value": "2016-01-01T00:00:00Z"
+        },
+        "group": { "type": "uri", "value": "http://www.wikidata.org/entity/Q223313" },
+        "group_pt": { "xml:lang": "pt", "type": "literal", "value": "Brit Awards" },
+        "group_en": { "xml:lang": "en", "type": "literal", "value": "BRIT Awards" },
+        "group_mul": { "xml:lang": "mul", "type": "literal", "value": "BRIT Awards" }
+      }
+    ]
+  }
+}

@@ -715,7 +715,6 @@ export {
   inLibraryStack,
   isDetailPath,
   playlistAddSongsPath,
-  artistSongsPath,
   tabOfPath,
 } from "./navigation.ts";
 export type { DetailScreen } from "./navigation.ts";
@@ -1331,7 +1330,7 @@ export { ytPopularReadDue } from "./ytPopularRead.ts";
 export type { YtPopularReadContext } from "./ytPopularRead.ts";
 export { rankPopular } from "./popularSongs.ts";
 export { artistSongOrder } from "./artistSongOrder.ts";
-export { inLibraryFilter } from "./artistSongOrder.ts";
+export { inLibraryFilter, ytArtistPageRanks } from "./artistSongOrder.ts";
 export type { InLibraryFilter, RankedArtistSong } from "./artistSongOrder.ts";
 export { ytArtistOpening, ytArtistOpeningState } from "./ytArtistOpening.ts";
 export { ARTIST_PAGE_SONGS, artistPageItems } from "./artistPage.ts";
@@ -1345,15 +1344,21 @@ export {
   ARTIST_PAGE_KEPT_MS,
   NO_ARTIST_PAGE_LOOKUP_FAILURES,
   artistPageKept,
+  artistAwardsLookupDue,
+  artistAwardsLookupLine,
   artistPageLookupDue,
   artistPageLookupFailedAt,
   artistPageLookupLine,
   artistPageLookupReads,
   parseArtistPageLookupFailures,
   storedArtistPageLookupFailures,
+  withArtistAwards,
+  ytArtistAwardsLookupDue,
   withArtistPageLookupEnded,
 } from "./artistPageLookup.ts";
 export type {
+  ArtistAwardsLookupEnd,
+  YtArtistAwardsLookupContext,
   ArtistPageKept,
   ArtistPageLookupContext,
   ArtistPageLookupEnd,
@@ -4189,3 +4194,55 @@ export type {
   PublicOrbitStep,
   PublicOrbitTrack,
 } from "./publicOrbit.ts";
+export { artistTabItems } from "./artistTabs.ts";
+export type {
+  ArtistTab,
+  ArtistTabEntry,
+  ArtistTabHeading,
+  ArtistTabItem,
+  ArtistTabLabel,
+  ArtistTabsInput,
+  ArtistTabsView,
+  ArtistRelease,
+  ArtistReleaseKind,
+  ArtistReleaseKindEntry,
+  ArtistReleaseKindLabel,
+  ArtistReleases,
+} from "./artistTabs.ts";
+export {
+  WIKIDATA_SPARQL_URL,
+  WikidataUnreadable,
+  artistAwardsShown,
+  lookUpWikidataAwards,
+  wikidataArtistMatch,
+  wikidataArtistQuery,
+  wikidataAwardWins,
+  wikidataAwards,
+  wikidataAwardsQuery,
+  wikidataQueryUrl,
+} from "./wikidataAwards.ts";
+export type {
+  ArtistAward,
+  ArtistAwardRow,
+  ArtistAwardWin,
+  ArtistAwardsShown,
+  WikidataAsk,
+  WikidataAwardWin,
+  WikidataAwardsKept,
+  WikidataAwardsRead,
+  WikidataLabels,
+  WikidataNamed,
+} from "./wikidataAwards.ts";
+export {
+  artistTabBarPinned,
+  artistTabOpening,
+  chooseArtistTab,
+  artistTabsMinHeight,
+  settleArtistTabSwipe,
+} from "./artistTabPager.ts";
+export type {
+  ArtistTabBarPlace,
+  ArtistTabChoice,
+  ArtistTabSwipe,
+  ArtistTabVisit,
+} from "./artistTabPager.ts";

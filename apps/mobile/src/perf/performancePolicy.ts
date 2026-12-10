@@ -133,9 +133,9 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
       "The browser canvas draws the kind cards over the Library's albums, artists, songs and playlists; only the artist and song lists are whole-Library capabilities. src/canvas never reaches an Android bundle.",
     capabilities: ["library/LibraryStore.ts#listArtists", "library/LibraryStore.ts#listSongs"],
   },
-  "canvas/artistInLibraryFixture.ts#artistInLibraryFixture": {
+  "canvas/artistInLibraryFixture.ts#canvasArtistPage": {
     howOften:
-      "Once per canvas page load of an In Library scenario (?state=artist-in-library-on and the rest); never on the phone.",
+      "Once per canvas page load of an artist tabs scenario (?state=artist-tabs-in-library, yt-artist-tabs and the rest); never on the phone.",
     reason:
       "The browser canvas picks the streamed songs it adds to an artist's YT Music page from other artists' Library songs. src/canvas never reaches an Android bundle.",
     capabilities: ["library/LibraryStore.ts#listSongs"],
@@ -797,11 +797,27 @@ export const OPENING_REQUESTS: Record<string, Exception> = {
   "ytmusic/artistKeptPage.ts#useArtistKeptPage": {
     kind: "opening",
     reason:
-      "The Library artist page's Fans might also like and About (#1280): one lookup of the artist's YouTube Music page per opening, only when Core's artistPageLookupDue says so (never looked up, no match a week ago, a failure a day ago, a kept page 30 days old) after local content and screen settlement. The Artists search takes a low-priority turn in the shared allowance; every request rechecks sight, settlement, the YT Music switch and Android connectivity when it runs, and leaving the page aborts it with nothing saved.",
+      "The Library artist page's Fans might also like and About (#1280): one lookup of the artist's YouTube Music page per opening, only when Core's artistPageLookupDue says so (never looked up, no match a week ago, a failure a day ago, a kept page 30 days old) after local content and screen settlement. The Artists search takes a low-priority turn in the shared allowance; every request rechecks sight, settlement, the YT Music switch and Android connectivity when it runs, and leaving the page aborts it with nothing saved. Awards (#2048) then ask Wikidata's SPARQL endpoint (global fetch, ytmusic/wikidata.ts) at most once per opening, only when Core's artistAwardsLookupDue says so (a kept page whose own lookup isn't due; awards never looked up, no match a week ago, kept awards 30 days old, a failure a day ago), with the same checks before each request.",
     deferred: {
       settlement: "screen",
       connectivity: "android",
-      tests: ["packages/core/src/artistPageLookup.test.ts"],
+      tests: [
+        "packages/core/src/artistPageLookup.test.ts",
+        "packages/core/src/wikidataAwards.test.ts",
+      ],
+    },
+  },
+  "ytmusic/artistKeptPage.ts#useYtArtistAwards": {
+    kind: "opening",
+    reason:
+      "The YouTube Music artist page's Awards (#2043): Wikidata's SPARQL endpoint (global fetch, ytmusic/wikidata.ts) at most once per opening, only when Core's ytArtistAwardsLookupDue says so (the page read and not being asked for, the screen settled, YT Music on, Android connectivity; awards never looked up, no match a week ago, kept awards 30 days old, a failure a day ago). Every request rechecks sight, settlement, the YT Music switch and connectivity when it runs, and leaving the page aborts it with nothing saved.",
+    deferred: {
+      settlement: "screen",
+      connectivity: "android",
+      tests: [
+        "packages/core/src/artistPageLookup.test.ts",
+        "packages/core/src/wikidataAwards.test.ts",
+      ],
     },
   },
   "ytmusic/albumSection.ts#useYtAlbumSection": {
@@ -1070,6 +1086,10 @@ export const OWN_PRESS: Record<string, Exception> = {
   },
   "songs/SongRow.tsx#SongRow": {
     reason: "The one song row: row press, long-press menu, selection and swipe.",
+  },
+  "library/ArtistAwards.tsx#ArtistAwards": {
+    reason:
+      "Its own face: an award's two-line row with a chevron that opens and closes its wins in place.",
   },
   "library/PlaylistItems.tsx#AddSongsTile": {
     reason: "Its own face: a cover-sized square plus an Add Songs row label.",
@@ -1374,10 +1394,6 @@ export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
   "library/collaborativePlaylists.tsx#EMPTY": { bound: "an empty map that is never written" },
   "library/collaborativePlaylists.tsx#shownMembers": {
     bound: "one per collaborative playlist here; pruned on each read",
-  },
-  "library/InLibraryPill.tsx#openVisits": {
-    bound:
-      "one entry per artist visit still open (a page or its Songs screen mounted), deleted as its last screen leaves",
   },
   "library/favorites.ts#writing": { bound: "stars with writes in flight, removed when written" },
   "library/favorites.ts#knownStars": {

@@ -42,6 +42,9 @@ import { appRuntime } from "./runtime";
  */
 const FIND_FIELD_HEIGHT = grid.row + CELL;
 
+/** Where a list whose field sits under its tabs opens: at its top, the field in its tab. */
+const IN_TAB = { initialOffset: 0, minHeight: undefined } as const;
+
 /** What finds a Library song: its title, artist and album. */
 export const librarySongText = (song: SongRow): PlaylistFindText => song;
 
@@ -73,6 +76,11 @@ export const entryText = (
 export interface FindInList<T = unknown> {
   readonly query: string;
   readonly onChange: (query: string) => void;
+  /**
+   * Empties the query without taking the list back to where it was before it: what replaces
+   * the list (an artist page's next tab) opens where it should.
+   */
+  readonly clear: () => void;
   /**
    * The places in the list (in its order) of the songs the query finds, or
    * null while nothing is typed: the whole list shows, with its header.
@@ -117,7 +125,9 @@ export interface FindInList<T = unknown> {
  * back there ([scrollTo]) once the full list is shown again. Keep Find
  * Field Visible turned on or off moves the open list by the field's height,
  * so its rows stay put as the field leaves or rejoins it. Off ([findable]
- * false), nothing is prepared and the list shows whole.
+ * false), nothing is prepared and the list shows whole. [inTab]: the field
+ * sits in the list under a page's tabs (the artist page's), not over its head,
+ * so the list opens at its top and Keep Find Field Visible doesn't pin it.
  */
 export function useFindInList<T>(
   songs: readonly T[],
@@ -125,14 +135,14 @@ export function useFindInList<T>(
   offset: () => number,
   scrollTo: (y: number) => void,
   findable = true,
+  inTab = false,
 ): FindInList<T> {
   const { height } = useWindowDimensions();
-  const pinned = useKeepFindVisible() && findable;
-  const placement = findFieldPlacement({
-    pinned,
-    fieldHeight: FIND_FIELD_HEIGHT,
-    viewportHeight: height,
-  });
+  const keepVisible = useKeepFindVisible();
+  const pinned = keepVisible && findable && !inTab;
+  const placement = inTab
+    ? IN_TAB
+    : findFieldPlacement({ pinned, fieldHeight: FIND_FIELD_HEIGHT, viewportHeight: height });
   const { minHeight } = placement;
   // Read once, as the list opens.
   const [initialOffset] = useState(placement.initialOffset);
@@ -174,6 +184,12 @@ export function useFindInList<T>(
     setQueried(true);
     setQuery(next);
   }, []);
+  const clear = useCallback(() => {
+    if (current.current === "") return;
+    saved.current = null;
+    current.current = "";
+    setQuery("");
+  }, []);
   // The full list is back on screen: return to where it was.
   useEffect(() => {
     if (restore === null) return;
@@ -194,6 +210,7 @@ export function useFindInList<T>(
   return {
     query,
     onChange,
+    clear,
     found,
     shown,
     placeOf,
@@ -207,13 +224,15 @@ export function useFindInList<T>(
 
 /**
  * Find in Playlist over a LegendList's [songs] (Favorites, a YT Music
- * playlist). Off ([enabled] false), nothing is prepared and the list shows whole.
+ * playlist). Off ([enabled] false), nothing is prepared and the list shows whole;
+ * [inTab] as `useFindInList`'s.
  */
 export function useFindInLegendList<T>(
   list: RefObject<LegendListRef | null>,
   songs: readonly T[],
   describe: (song: T) => PlaylistFindText | null,
   enabled: boolean,
+  inTab = false,
 ): FindInList<T> {
   return useFindInList(
     songs,
@@ -221,6 +240,7 @@ export function useFindInLegendList<T>(
     () => list.current?.getState().scroll ?? 0,
     (y) => void list.current?.scrollToOffset({ offset: y, animated: false }),
     enabled,
+    inTab,
   );
 }
 
@@ -288,7 +308,7 @@ export function FindFrame({
 }
 
 /** The Find field, at the top of a findable list or pinned above it. */
-function FindField({ find, of }: { find: FindInList; of: FindableListKind }) {
+export function FindField({ find, of }: { find: FindInList; of: FindableListKind }) {
   const placeholder = findPlaceholder(of, useLocalisation().language);
   return (
     <View style={{ height: FIND_FIELD_HEIGHT }}>
@@ -303,7 +323,7 @@ function FindField({ find, of }: { find: FindInList; of: FindableListKind }) {
 }
 
 /** Under the field when the query finds nothing. */
-function NoMatch({ of }: { of: FindableListKind }) {
+export function NoMatch({ of }: { of: FindableListKind }) {
   const { language } = useLocalisation();
   return (
     <View style={{ paddingTop: CELL * 3 }}>

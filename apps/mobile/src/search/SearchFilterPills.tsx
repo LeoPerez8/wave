@@ -1,15 +1,9 @@
-import IconCheck from "@tabler/icons-react-native/IconCheck";
-import { ICON, type SearchFilter } from "@wave/core";
-import { ScrollView, View } from "react-native";
+import type { SearchFilter } from "@wave/core";
+import { ScrollView } from "react-native";
 
 import { CELL, grid } from "@/catalog/grid";
-import { TextButton } from "@/components/TextButton";
-import { Text } from "@/components/Text";
+import { FILTER_PILL_SLOP, FilterPill } from "@/components/FilterPill";
 import { useLocalisation } from "@/localisation/localisation";
-
-/** A pill's drawn height; its touch target reaches 48dp through slop. */
-const PILL_HEIGHT = CELL * 4;
-const SLOP = (48 - PILL_HEIGHT) / 2;
 
 /**
  * Search's filter pills (#1815), a carousel under the field that runs edge to edge to show it
@@ -46,34 +40,18 @@ export function SearchFilterPills({
       contentContainerStyle={{
         gap: CELL,
         paddingHorizontal: grid.margin,
-        paddingVertical: SLOP,
+        paddingVertical: FILTER_PILL_SLOP,
       }}
     >
       {pills.map((filter) => {
         const selected = on.includes(filter);
         return (
-          <TextButton
+          <FilterPill
             key={filter}
-            variant="pill"
-            tone="primary"
             label={labels[filter]}
-            accessibilityLabel={labels[filter]}
             selected={selected}
             onPress={() => onToggle(filter)}
-            hitSlop={{ top: SLOP, bottom: SLOP }}
-            style={{ minHeight: PILL_HEIGHT, paddingHorizontal: CELL * 1.5 }}
-          >
-            {(color) => (
-              <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
-                {selected && (
-                  <IconCheck size={ICON.small.size} color={color} strokeWidth={ICON.small.stroke} />
-                )}
-                <Text variant="footnote" weight={500} tone="none" style={{ color }}>
-                  {labels[filter]}
-                </Text>
-              </View>
-            )}
-          </TextButton>
+          />
         );
       })}
     </ScrollView>

@@ -92,13 +92,12 @@ describe("cover shape", () => {
     assert.match(read("catalog/cards/PlaylistCard.tsx"), /radius=\{RADIUS\.badge\}/);
   });
 
-  test("the YT Music artist page draws its shelves with the Library artist page's album card", () => {
-    const yt = read("app/library/yt-artist/[id].tsx");
-    const library = read("app/library/artist/[id].tsx");
-    for (const card of ["LibraryAlbumCard", "YtReleaseCard"]) {
-      assert.match(library, new RegExp(`<${card}\\b`));
-      assert.match(yt, new RegExp(`<${card}\\b`));
-    }
-    assert.doesNotMatch(yt, /AlbumTile|YtReleaseTile/);
+  test("the YT Music artist page draws its covers with the Library artist page's album card", () => {
+    for (const page of ["app/library/yt-artist/[id].tsx", "app/library/artist/[id].tsx"])
+      assert.match(read(page), /<ArtistTabsList\b/, `${page} draws its tabs with ArtistTabsList`);
+    const list = read("library/ArtistTabsList.tsx");
+    for (const card of ["LibraryAlbumCard", "YtReleaseCard"])
+      assert.match(list, new RegExp(`<${card}\\b`));
+    assert.doesNotMatch(list, /AlbumTile|YtReleaseTile/);
   });
 });

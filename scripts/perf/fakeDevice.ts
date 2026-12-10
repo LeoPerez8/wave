@@ -394,11 +394,11 @@ export class FakeDevice implements Device {
     } else if (label === "Artists") this.navigate("/library/artists");
     else if (label === this.artist && this.route === "/library/artists") {
       this.navigate("/library/artist/1");
-      // The stats block reads the artist's plays after the page commits.
-      this.recorder?.render("ArtistStatsBlock");
+      // The page's songs show on the frame after it's read.
+      this.recorder?.render("ArtistContent");
       this.render(this.clock, 6);
       this.advance(30);
-      this.respond("artist.stats", "played");
+      this.respond("artist.page", "songs");
     } else if (label === "Playlists") this.navigate("/library/playlists");
     else if (label === this.playlist && this.route === "/library/playlists") {
       this.navigate("/library/playlist/1");

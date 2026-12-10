@@ -1,0 +1,394 @@
+/**
+ * The artist page's Awards (docs/spec.md › Artist page): the artist's wins from Wikidata's
+ * "award received" (P166) statements, with their point in time (P585) and the work they were
+ * for (P1686). Core writes the SPARQL the phone sends to Wikidata's public endpoint, reads its
+ * answers, decides the name fallback and groups the wins for About; the phone only asks and saves.
+ */
+
+import type { Catalogue } from "./catalogueEn.ts";
+import type { AppLanguage } from "./localisation.ts";
+
+/** Wikidata's public SPARQL endpoint, asked with no key. */
+export const WIKIDATA_SPARQL_URL = "https://query.wikidata.org/sparql";
+
+/** An item's label in the two languages Wave reads in; either can be missing. */
+export interface WikidataLabels {
+  /** English, else Wikidata's multilingual default label. */
+  readonly en?: string;
+  /** Brazilian Portuguese, else Portuguese. */
+  readonly pt?: string;
+}
+
+/** A Wikidata item and its labels. */
+export interface WikidataNamed {
+  /** Its id ("Q41254"). */
+  readonly id: string;
+  readonly labels: WikidataLabels;
+}
+
+/**
+ * One win as saved, in both languages, so a change of the app's language shows it without asking
+ * again: the award received, the group of awards it belongs to (Grammy Awards for "Grammy Award
+ * for Album of the Year"), or null when it belongs to none and stands as its own group.
+ */
+export interface WikidataAwardWin {
+  readonly award: WikidataNamed;
+  readonly group: WikidataNamed | null;
+  /** The year of its point in time, or null without one. */
+  readonly year: number | null;
+  /** The work it was for, or null without one. */
+  readonly work: WikidataLabels | null;
+}
+
+/**
+ * The artist's awards as saved with their YouTube Music page (`YtArtistPage.awards`): the wins
+ * Wikidata gave, or "no match" when it knew nobody by the channel id or the name, and when.
+ */
+export type WikidataAwardsKept =
+  | {
+      readonly outcome: "found";
+      readonly checkedAt: number;
+      readonly wins: readonly WikidataAwardWin[];
+    }
+  | { readonly outcome: "unmatched"; readonly checkedAt: number };
+
+/** What a Wikidata answer about an artist's awards says. */
+export type WikidataAwardsRead =
+  /** The artist was found: their item and wins, none when they have no award. */
+  | { readonly status: "found"; readonly item: string; readonly wins: readonly WikidataAwardWin[] }
+  /** Nobody in Wikidata has that YouTube channel id (or item). */
+  | { readonly status: "unmatched" }
+  /** Not a SPARQL answer Wave can read. */
+  | { readonly status: "unreadable" };
+
+/** "Group of awards" (Q107655869): Grammy Awards, Academy Awards, BRIT Awards… */
+const GROUP_OF_AWARDS = "Q107655869";
+/** Human (Q5), musician (Q639669) and musical group (Q215380). */
+const HUMAN = "Q5";
+const MUSICIAN = "Q639669";
+const MUSICAL_GROUP = "Q215380";
+
+/** The label languages asked, each a variable suffix: read back into `WikidataLabels`. */
+const LABEL_LANGUAGES = [
+  ["en", "en"],
+  ["mul", "mul"],
+  ["ptbr", "pt-br"],
+  ["pt", "pt"],
+] as const;
+
+/** OPTIONAL label patterns for [variable], one per language, each binding at most one label. */
+// not UI text: a SPARQL query's patterns
+const labelPatterns = (variable: string): string =>
+  LABEL_LANGUAGES.map(
+    ([suffix, tag]) =>
+      `OPTIONAL { ?${variable} rdfs:label ?${variable}_${suffix} . FILTER(LANG(?${variable}_${suffix}) = "${tag}") }`,
+  ).join("\n");
+
+/** A YouTube channel id as YouTube Music's artist browse ids write it ("UC…"). */
+const CHANNEL_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const ITEM_ID = /^Q[1-9][0-9]{0,11}$/;
+
+/**
+ * The query for an artist's awards, by the YouTube channel id (P2397) their YouTube Music browse
+ * id is, or by their Wikidata item once the name found it. Deprecated statements are left out.
+ * Null for an id that isn't one, so nothing else is ever sent.
+ */
+export const wikidataAwardsQuery = (
+  by: { readonly channelId: string } | { readonly item: string },
+): string | null => {
+  let artist: string;
+  if ("channelId" in by) {
+    if (!CHANNEL_ID.test(by.channelId)) return null;
+    artist = `?item wdt:P2397 "${by.channelId}" .`;
+  } else {
+    if (!ITEM_ID.test(by.item)) return null;
+    artist = `VALUES ?item { wd:${by.item} }`;
+  }
+  const labels = LABEL_LANGUAGES.flatMap(([suffix]) =>
+    ["award", "group", "work"].map((variable) => `?${variable}_${suffix}`),
+  ).join(" ");
+  // not UI text: a SPARQL query
+  return `SELECT ?item ?st ?award ?group ?time ?work ${labels} WHERE {
+${artist}
+OPTIONAL {
+?item p:P166 ?st .
+?st ps:P166 ?award ; wikibase:rank ?rank .
+FILTER(?rank != wikibase:DeprecatedRank)
+OPTIONAL { ?st pq:P585 ?time }
+OPTIONAL { ?st pq:P1686 ?work .
+${labelPatterns("work")} }
+OPTIONAL { ?award wdt:P361|wdt:P31 ?group . ?group wdt:P31 wd:${GROUP_OF_AWARDS} .
+${labelPatterns("group")} }
+${labelPatterns("award")}
+}
+}`;
+};
+
+/**
+ * The query for the name fallback: the humans with a music occupation, and the musical groups,
+ * whose English (or multilingual) label is [name], three at most (two already refuse). Null for
+ * a blank name.
+ */
+export const wikidataArtistQuery = (name: string): string | null => {
+  const trimmed = name.trim();
+  if (trimmed === "") return null;
+  // JSON's string escapes are SPARQL's: quotes, backslashes and control characters.
+  const literal = JSON.stringify(trimmed);
+  // not UI text: a SPARQL query
+  return `SELECT DISTINCT ?item WHERE {
+VALUES ?name { ${literal}@en ${literal}@mul }
+?item rdfs:label ?name .
+{ ?item wdt:P31 wd:${HUMAN} ; wdt:P106/wdt:P279* wd:${MUSICIAN} . }
+UNION { ?item wdt:P31/wdt:P279* wd:${MUSICAL_GROUP} . }
+} LIMIT 3`;
+};
+
+/** The URL a SPARQL [query] is sent to, its answer asked as JSON. */
+export const wikidataQueryUrl = (query: string): string =>
+  `${WIKIDATA_SPARQL_URL}?format=json&query=${encodeURIComponent(query)}`;
+
+/** A SPARQL JSON binding: each variable's value. */
+type Binding = Readonly<Record<string, { readonly value?: unknown } | undefined>>;
+
+/** The rows of a SPARQL JSON [answer], or null when it isn't one. */
+const bindingsOf = (answer: unknown): readonly Binding[] | null => {
+  if (typeof answer !== "object" || answer === null) return null;
+  const results = (answer as { readonly results?: unknown }).results;
+  if (typeof results !== "object" || results === null) return null;
+  const bindings = (results as { readonly bindings?: unknown }).bindings;
+  return Array.isArray(bindings)
+    ? bindings.filter((row): row is Binding => typeof row === "object" && row !== null)
+    : null;
+};
+
+/** A variable's value as text, or undefined when it's unbound or blank. */
+const valueOf = (row: Binding, variable: string): string | undefined => {
+  const value = row[variable]?.value;
+  return typeof value === "string" && value.trim() !== "" ? value.trim() : undefined;
+};
+
+const ENTITY = /^https?:\/\/www\.wikidata\.org\/entity\/(Q[0-9]+)$/;
+
+/** An entity variable's item id ("Q41254"), or undefined. */
+const itemOf = (row: Binding, variable: string): string | undefined =>
+  ENTITY.exec(valueOf(row, variable) ?? "")?.[1];
+
+/** A variable's labels from its per-language label variables. */
+const labelsOf = (row: Binding, variable: string): WikidataLabels => {
+  const en = valueOf(row, `${variable}_en`) ?? valueOf(row, `${variable}_mul`);
+  const pt = valueOf(row, `${variable}_ptbr`) ?? valueOf(row, `${variable}_pt`);
+  return { ...(en === undefined ? {} : { en }), ...(pt === undefined ? {} : { pt }) };
+};
+
+/** The year of a point in time ("2013-02-24T00:00:00Z"), or null; a year BC is null. */
+const yearOf = (time: string | undefined): number | null => {
+  const year = /^(\d{4})-/.exec(time ?? "")?.[1];
+  return year === undefined ? null : Number(year);
+};
+
+/**
+ * What an answer to `wikidataAwardsQuery` says: the artist's item and each "award received"
+ * statement once (the query repeats a statement for each way its award belongs to a group), or no
+ * match when no row names an artist, or unreadable for anything that isn't a SPARQL answer.
+ */
+export const wikidataAwardWins = (answer: unknown): WikidataAwardsRead => {
+  const rows = bindingsOf(answer);
+  if (rows === null) return { status: "unreadable" };
+  let item: string | undefined;
+  const wins = new Map<string, WikidataAwardWin>();
+  for (const row of rows) {
+    item ??= itemOf(row, "item");
+    const statement = valueOf(row, "st");
+    const award = itemOf(row, "award");
+    if (statement === undefined || award === undefined || wins.has(statement)) continue;
+    const group = itemOf(row, "group");
+    const work = valueOf(row, "work") === undefined ? null : labelsOf(row, "work");
+    wins.set(statement, {
+      award: { id: award, labels: labelsOf(row, "award") },
+      group:
+        group === undefined || group === award
+          ? null
+          : { id: group, labels: labelsOf(row, "group") },
+      year: yearOf(valueOf(row, "time")),
+      work,
+    });
+  }
+  return item === undefined
+    ? { status: "unmatched" }
+    : { status: "found", item, wins: [...wins.values()] };
+};
+
+/**
+ * The name fallback's answer to `wikidataArtistQuery`: the item when exactly one musician or
+ * musical group has that name, else null, so a namesake's awards never show.
+ */
+export const wikidataArtistMatch = (answer: unknown): string | null => {
+  const items = new Set((bindingsOf(answer) ?? []).flatMap((row) => itemOf(row, "item") ?? []));
+  return items.size === 1 ? [...items][0]! : null;
+};
+
+/** A win as About lists it under its award: the category, its year and the work. */
+export interface ArtistAwardWin {
+  /** The award received when its group is the row ("Grammy Award for Album of the Year"); null when the award is the row itself. */
+  readonly category: string | null;
+  readonly year: number | null;
+  readonly work: string | null;
+}
+
+/** An award About lists, with the artist's wins of it. */
+export interface ArtistAward {
+  /** The group's (or the award's own) item id. */
+  readonly id: string;
+  readonly award: string;
+  /** The years it was won, distinct, newest first. */
+  readonly years: readonly number[];
+  /** Newest first; a win without a year last. */
+  readonly wins: readonly ArtistAwardWin[];
+}
+
+/** [labels] in [language], else English; undefined without either. */
+const labelIn = (labels: WikidataLabels, language: AppLanguage): string | undefined =>
+  (language === "pt-BR" ? labels.pt : undefined) ?? labels.en;
+
+const byText = (a: string | null, b: string | null): number =>
+  a === b ? 0 : a === null ? 1 : b === null ? -1 : a < b ? -1 : 1;
+
+/** Latest year first, none last. */
+const byYear = (a: number | null, b: number | null): number => (b ?? -Infinity) - (a ?? -Infinity);
+
+/**
+ * The artist's awards as About lists them: the [wins] grouped by award (their group of awards,
+ * else the award itself), labels in [language] falling back to English, a win with no label in
+ * either left out. The award with the most wins comes first, then the one won latest, then by
+ * name; each award's wins newest first.
+ */
+export const wikidataAwards = (
+  wins: readonly WikidataAwardWin[],
+  language: AppLanguage,
+): ArtistAward[] => {
+  const groups = new Map<string, { award: string; wins: ArtistAwardWin[] }>();
+  for (const win of wins) {
+    const row = win.group ?? win.award;
+    const award = labelIn(row.labels, language);
+    const category = win.group === null ? null : (labelIn(win.award.labels, language) ?? null);
+    if (award === undefined || (win.group !== null && category === null)) continue;
+    const work = win.work === null ? null : (labelIn(win.work, language) ?? null);
+    const group = groups.get(row.id) ?? { award, wins: [] };
+    group.wins.push({ category, year: win.year, work });
+    groups.set(row.id, group);
+  }
+  const latest = (award: ArtistAward): number | null => award.years[0] ?? null;
+  return (
+    [...groups]
+      .map(([id, group]): ArtistAward => {
+        // oxlint-disable-next-line unicorn/no-array-sort -- sorts the group's own fresh array; Hermes lacks toSorted
+        const sorted = group.wins.sort(
+          (a, b) =>
+            byYear(a.year, b.year) || byText(a.category, b.category) || byText(a.work, b.work),
+        );
+        const years = [...new Set(sorted.flatMap((win) => win.year ?? []))];
+        return { id, award: group.award, years, wins: sorted };
+      })
+      // oxlint-disable-next-line unicorn/no-array-sort -- sorts the fresh array map made
+      .sort(
+        (a, b) =>
+          b.wins.length - a.wins.length || byYear(latest(a), latest(b)) || byText(a.award, b.award),
+      )
+  );
+};
+
+/** How many awards About lists before Show more. */
+const AWARDS_SHOWN = 4;
+
+/** An award's row in About: its name over its line, and the wins a tap opens. */
+export interface ArtistAwardRow {
+  readonly id: string;
+  readonly award: string;
+  /** "3 wins · 2023, 2020": the wins, then their years, newest first. */
+  readonly line: string;
+  /** Each win as the open row lists it: the year ("" without one), then the category and work. */
+  readonly wins: readonly { readonly year: string; readonly text: string }[];
+}
+
+/** About's Awards as drawn: the heading, the rows shown and the Show more or Show less label. */
+export interface ArtistAwardsShown {
+  /** "Awards · 20": every win counted. */
+  readonly heading: string;
+  readonly rows: readonly ArtistAwardRow[];
+  /** Show more past four awards, Show less once [all] are open; null with four or fewer. */
+  readonly toggle: string | null;
+}
+
+/**
+ * About's Awards for [awards] (`wikidataAwards`'s): the heading with the count of wins, then the
+ * first four awards, or all of them once Show more is open ([all]), each with its line and its
+ * wins in [strings]' words.
+ */
+export const artistAwardsShown = (
+  awards: readonly ArtistAward[],
+  all: boolean,
+  strings: Catalogue,
+): ArtistAwardsShown => {
+  const total = awards.reduce((sum, award) => sum + award.wins.length, 0);
+  const shown = all ? awards : awards.slice(0, AWARDS_SHOWN);
+  return {
+    heading: strings.library.countedHeading(strings.library.awards, total),
+    rows: shown.map(({ id, award, years, wins }) => ({
+      id,
+      award,
+      line: [
+        strings.library.awardWins(wins.length),
+        ...(years.length > 0 ? [years.join(", ")] : []),
+      ].join(" · "),
+      wins: wins.map(({ year, category, work }) => ({
+        year: year === null ? "" : String(year),
+        text: [category, work].filter((part) => part !== null).join(" · "),
+      })),
+    })),
+    toggle:
+      awards.length <= AWARDS_SHOWN
+        ? null
+        : all
+          ? strings.library.showLess
+          : strings.library.showMore,
+  };
+};
+
+/** Sends a SPARQL query to Wikidata and gives its JSON answer; it fails when none comes. */
+export type WikidataAsk = (query: string) => Promise<unknown>;
+
+/** An answer from Wikidata that isn't a SPARQL answer: the lookup fails and saves nothing. */
+export class WikidataUnreadable extends Error {
+  constructor() {
+    super("Wikidata's answer can't be read");
+  }
+}
+
+/**
+ * Looks the artist's awards up on Wikidata: by the YouTube channel id their YouTube Music browse
+ * id is, then, only when nobody has it, by their name (`wikidataArtistMatch`: one musician or
+ * musical group of that name, else no match) and that item's awards. Only the browse id, then
+ * the name, is sent. A request [ask] gets no answer for, or an answer that can't be read, fails
+ * it, so nothing is saved.
+ */
+export const lookUpWikidataAwards = async (
+  artist: { readonly browseId: string; readonly name: string },
+  ask: WikidataAsk,
+  now: () => number,
+): Promise<WikidataAwardsKept> => {
+  const read = async (query: string | null): Promise<WikidataAwardsRead> => {
+    if (query === null) return { status: "unmatched" };
+    const answer = wikidataAwardWins(await ask(query));
+    if (answer.status === "unreadable") throw new WikidataUnreadable();
+    return answer;
+  };
+  let found = await read(wikidataAwardsQuery({ channelId: artist.browseId }));
+  if (found.status === "unmatched") {
+    const byName = wikidataArtistQuery(artist.name);
+    const item = byName === null ? null : wikidataArtistMatch(await ask(byName));
+    if (item !== null) found = await read(wikidataAwardsQuery({ item }));
+  }
+  return found.status === "found"
+    ? { outcome: "found", checkedAt: now(), wins: found.wins }
+    : { outcome: "unmatched", checkedAt: now() };
+};

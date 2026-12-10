@@ -75,6 +75,16 @@ export const artistSongOrder = <S extends YtSong, L extends LibrarySongKey>(
   }));
 };
 
+/**
+ * A YouTube Music artist page's songs ranked as its Popular shows them: the page lists every song
+ * of the artist in YouTube Music's order, so each row's rank is its place in that list (1, 2, 3…),
+ * which In Library keeps with its gaps. Returns fresh rows.
+ */
+export const ytArtistPageRanks = <R extends MixedSong<YtSong, unknown>>(
+  rows: readonly R[],
+): (R & { readonly popularRank: number })[] =>
+  rows.map((row, index) => ({ ...row, popularRank: index + 1 }));
+
 /** What the In Library filter shows of an artist's ranked songs. */
 export type InLibraryFilter<R> = {
   /** Whether the pill shows: the rows mix Library songs with ones the filter drops. */

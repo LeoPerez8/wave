@@ -1,0 +1,10 @@
+{
+  "head": { "vars": ["item"] },
+  "results": {
+    "bindings": [
+      { "item": { "type": "uri", "value": "http://www.wikidata.org/entity/Q1855965" } },
+      { "item": { "type": "uri", "value": "http://www.wikidata.org/entity/Q111939444" } },
+      { "item": { "type": "uri", "value": "http://www.wikidata.org/entity/Q11649" } }
+    ]
+  }
+}

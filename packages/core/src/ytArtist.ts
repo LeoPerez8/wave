@@ -16,6 +16,7 @@ import { normalizeSearchText } from "./search.ts";
 import { discoverSongs, type DiscoverSong, type YtShelfItem } from "./ytDiscover.ts";
 import { libraryFinder, type LibrarySongKey, type YtSong } from "./ytMusic.ts";
 import type { YtQuietReason } from "./ytSearch.ts";
+import type { WikidataAwardsKept } from "./wikidataAwards.ts";
 
 /**
  * The name to search YouTube Music for, or null when the name isn't an
@@ -114,6 +115,11 @@ export interface YtArtistPage<S extends YtSong = YtSong> {
   readonly subscribers?: string | null;
   /** The view count as YouTube Music writes it ("6,030,217,324"), without its unit. */
   readonly views?: string | null;
+  /**
+   * The artist's awards from Wikidata (About's Awards), kept with the page; absent until they're
+   * looked up (`artistAwardsLookupDue`).
+   */
+  readonly awards?: WikidataAwardsKept;
 }
 
 /** What the About part of an artist page shows, from a YouTube Music artist page. */
@@ -244,6 +250,22 @@ const withDescriptionRead = <S extends YtSong>(saved: YtArtistSaved<S>): YtArtis
     : { ...saved, page: { ...saved.page, description: null } };
 
 /**
+ * [answer] with the awards [current] keeps for the same artist's page: YouTube Music's page never
+ * holds them, so reading it again doesn't drop them (they're read again on their own schedule).
+ */
+const withAwardsKept = <S extends YtSong>(
+  current: YtArtistSaved<S> | null,
+  answer: YtArtistSaved<S>,
+): YtArtistSaved<S> =>
+  current?.outcome !== "found" ||
+  answer.outcome !== "found" ||
+  current.browseId !== answer.browseId ||
+  current.page.awards === undefined ||
+  answer.page.awards !== undefined
+    ? answer
+    : { ...answer, page: { ...answer.page, awards: current.page.awards } };
+
+/**
  * What to save for the artist once [answer] comes at [now], given what's
  * saved meanwhile ([current]): the answer, unless it was read without the
  * artist's full list (a Library album's ask, or a Library artist's lookup,
@@ -261,7 +283,7 @@ export const ytArtistAnswerKept = <S extends YtSong>(
   now: number,
 ): YtArtistSaved<S> => {
   if (current === null || !standsOnArtistPage(current, now) || standsOnArtistPage(answer, now))
-    return withDescriptionRead(answer);
+    return withDescriptionRead(withAwardsKept(current, answer));
   if (current.outcome !== "found" || answer.outcome !== "found") return current;
   if (current.browseId !== answer.browseId) return current;
   const { description, subscribers, views, similar } = answer.page;
