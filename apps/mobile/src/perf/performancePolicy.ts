@@ -135,7 +135,7 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
   },
   "canvas/artistInLibraryFixture.ts#artistInLibraryFixture": {
     howOften:
-      "Once per canvas page load of an In Library scenario (?state=artist-in-library-on and the rest); never on the phone.",
+      "Once per canvas page load of an artist tabs scenario (?state=artist-tabs-in-library and the rest); never on the phone.",
     reason:
       "The browser canvas picks the streamed songs it adds to an artist's YT Music page from other artists' Library songs. src/canvas never reaches an Android bundle.",
     capabilities: ["library/LibraryStore.ts#listSongs"],

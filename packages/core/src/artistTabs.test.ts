@@ -16,6 +16,8 @@ const page = (
   similar: [],
   shows: false,
   stats: false,
+  inLibrary: { offered: false, rows: ["t1", "t2", "t3"] },
+  libraryAlbums: false,
   ...over,
 });
 
@@ -65,10 +67,86 @@ describe("artistTabItems", () => {
       );
     });
 
+    test("In Library shows while the filter offers it and the songs have settled", () => {
+      const inLibrary = { offered: true, rows: ["t1", "t3"] };
+      assert.deepEqual(artistTabItems(page({ inLibrary })).tabs, [
+        { tab: "popular", label: "popular" },
+        { tab: "inLibrary", label: "inLibrary" },
+      ]);
+      assert.deepEqual(tabsOf({ inLibrary, stats: true }), ["popular", "inLibrary", "about"]);
+    });
+
+    test("In Library is left out while YouTube Music's songs are asked", () => {
+      const inLibrary = { offered: true, rows: ["t1"] };
+      // Discography shows its skeleton tiles meanwhile.
+      assert.deepEqual(tabsOf({ inLibrary, settled: false }), ["popular", "discography"]);
+    });
+
+    test("In Library is left out when the filter would drop nothing", () => {
+      assert.deepEqual(tabsOf({}), ["popular"]);
+    });
+
+    test("with no Popular list In Library is left out: Songs already holds the Library's", () => {
+      const inLibrary = { offered: true, rows: ["t1"] };
+      assert.deepEqual(tabsOf({ inLibrary, popularKnown: false }), ["popular"]);
+    });
+
     test("a tab chosen that isn't offered falls back to the first", () => {
       const view = artistTabItems(page({ chosen: "about" }));
       assert.equal(view.tab, "popular");
       assert.equal(view.items[0]?.type, "find");
+    });
+  });
+
+  describe("In Library", () => {
+    /** A page whose filter keeps t1 and t3 of three songs, with In Library chosen. */
+    const inLibraryPage = (over: Parameters<typeof page>[0] = {}) =>
+      page({
+        chosen: "inLibrary",
+        inLibrary: { offered: true, rows: ["t1", "t3"] },
+        libraryAlbums: true,
+        ...over,
+      });
+
+    test("Your albums, then Your songs with their count, Find and the songs kept, playing them", () => {
+      const view = artistTabItems(inLibraryPage());
+      assert.equal(view.tab, "inLibrary");
+      assert.deepEqual(view.items, [
+        { type: "section", label: "yourAlbums" },
+        { type: "albums" },
+        { type: "countedSection", label: "yourSongs", count: 2 },
+        { type: "find" },
+        { type: "song", song: "t1", index: 0 },
+        { type: "song", song: "t3", index: 1 },
+      ]);
+      assert.deepEqual(view.play, ["t1", "t3"]);
+    });
+
+    test("with no Library albums the songs open the tab", () => {
+      assert.deepEqual(artistTabItems(inLibraryPage({ libraryAlbums: false })).items.slice(0, 2), [
+        { type: "countedSection", label: "yourSongs", count: 2 },
+        { type: "find" },
+      ]);
+    });
+
+    test("Find narrows the songs kept, the headings stepping aside, and plays them all", () => {
+      // [found] are places in the tab's songs: t3 is In Library's second.
+      const view = artistTabItems(inLibraryPage({ found: [1] }));
+      assert.deepEqual(view.items, [{ type: "find" }, { type: "song", song: "t3", index: 1 }]);
+      assert.deepEqual(view.play, ["t1", "t3"]);
+    });
+
+    test("a query that finds nothing says No songs match", () => {
+      assert.deepEqual(artistTabItems(inLibraryPage({ found: [] })).items, [
+        { type: "find" },
+        { type: "noMatch" },
+      ]);
+    });
+
+    test("chosen once its songs leave the mix, it falls back to Popular and its songs", () => {
+      const view = artistTabItems(inLibraryPage({ inLibrary: { offered: false, rows: [] } }));
+      assert.equal(view.tab, "popular");
+      assert.deepEqual(view.play, ["t1", "t2", "t3"]);
     });
   });
 
@@ -235,6 +313,18 @@ describe("artistTabItems", () => {
       assert.deepEqual(
         view.tabs.map(({ tab }) => tab),
         ["popular", "discography", "about"],
+      );
+    });
+
+    test("comes before In Library: Popular, Discography, In Library, About", () => {
+      const view = discography({
+        releases: { albums: [release("A", 2010)], singles: [], appearsOn: [] },
+        inLibrary: { offered: true, rows: ["t1"] },
+        stats: true,
+      });
+      assert.deepEqual(
+        view.tabs.map(({ tab }) => tab),
+        ["popular", "discography", "inLibrary", "about"],
       );
     });
 
