@@ -1032,6 +1032,7 @@ export {
   itemActions,
   playlistCoverActions,
   splitActionBar,
+  ytAlbumMenu,
   ytSongActions,
   ytSongMenu,
 } from "./itemActions.ts";
@@ -1046,6 +1047,8 @@ export type {
   SongEditEntry,
   LibraryArtistRef,
   StreamedArtists,
+  YtAlbumActionEntry,
+  YtAlbumMenuOptions,
   YtSongActionEntry,
   YtSongActionOptions,
   YtSongMenuEntry,
