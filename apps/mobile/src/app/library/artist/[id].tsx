@@ -5,6 +5,7 @@ import { useScreenContent } from "@/lib/screenTiming";
 import {
   ARTIST_PAGE_SONGS,
   artistPageItems,
+  inLibraryFilter,
   artistSongOrder,
   sortSongs,
   ytTrackId,
@@ -18,10 +19,13 @@ import {
 } from "@wave/core";
 import type { LegendListRef } from "@legendapp/list/react-native";
 import { useLocalSearchParams } from "expo-router";
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useWindowDimensions, View } from "react-native";
+import Animated, { useAnimatedStyle } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Text } from "@/components/Text";
+import { TextButton } from "@/components/TextButton";
 
 import { ArtistImage } from "@/catalog/ArtistImage";
 import { TitleHead, titleHeadHeight } from "@/catalog/TitleHead";
@@ -53,8 +57,27 @@ import { toAlbumSummary } from "@/library/AlbumGrid";
 import { artistSlotSize } from "@/library/artistSlotSize";
 import { ArtistAbout } from "@/library/ArtistAbout";
 import { DetailFrame } from "@/library/DetailFrame";
-import { entryText, FindFrame, FindHead, useFindInLegendList } from "@/library/FindInPlaylist";
+import {
+  entryText,
+  FindField,
+  FindFrame,
+  FindHead,
+  useFindInLegendList,
+} from "@/library/FindInPlaylist";
 import { useInLibrary } from "@/library/InLibraryPill";
+import { useArtistAwards } from "@/library/artistAwards";
+import {
+  ARTIST_TAB_BAR,
+  ArtistAwards,
+  ArtistHero,
+  ArtistTabBar,
+  gridTile,
+  ReleaseGridRow,
+  ReleaseKindPills,
+  SongsHeadRow,
+  type ArtistTab,
+} from "@/library/ArtistTabs";
+import { useFavoriteWithoutFileVideos } from "@/library/favorites";
 
 import { useArtist } from "@/library/hooks";
 import { LibraryAlbumCard } from "@/library/LibraryAlbumCard";
@@ -102,7 +125,23 @@ type PageSong = RankedArtistSong<NativeYtSong, SongRow>;
 
 type Similar = SimilarArtistLink<ArtistRow>;
 
-type Item = ArtistPageItem<AlbumCell, PageSong, Similar, YtArtistAbout>;
+type PageItem = ArtistPageItem<AlbumCell, PageSong, Similar, YtArtistAbout>;
+
+/** What the tabs add to the page's items: their heads, Discography's grid and About's parts. */
+type Item =
+  | PageItem
+  | { readonly type: "songsHead"; readonly label: string }
+  | { readonly type: "kinds" }
+  | { readonly type: "grid"; readonly cells: readonly AlbumCell[]; readonly key: string }
+  | { readonly type: "awards" }
+  | { readonly type: "shows" }
+  | { readonly type: "stats" }
+  | { readonly type: "tabEnd" }
+  /** Find in artist, at the top of the Popular and In Library tabs, under the tabs. */
+  | { readonly type: "find" };
+
+/** Discography's kinds, as its pills offer them. */
+type ReleaseKind = "all" | "albums" | "singles" | "appearsOn";
 
 /**
  * What the screen is: the artist's page, or their Songs screen, which its See
@@ -199,6 +238,18 @@ const artistItems = (
 
 const itemKey = (item: Item): string => {
   switch (item.type) {
+    case "songsHead":
+      return `songs-head-${item.label}`;
+    case "kinds":
+      return "kinds";
+    case "grid":
+      return `grid-${item.key}`;
+    case "awards":
+    case "shows":
+    case "stats":
+    case "tabEnd":
+    case "find":
+      return item.type;
     case "section":
       return `section-${item.label}`;
     case "shelf":
@@ -241,6 +292,13 @@ const songItems = (songs: readonly PageSong[], found: readonly number[] | null):
     (item) => item.type === "song",
   );
 
+/** [cells] two to a row, for Discography's grid. */
+const gridRows = (cells: readonly AlbumCell[]): Item[] =>
+  Array.from({ length: Math.ceil(cells.length / 2) }, (_, row) => {
+    const pair = cells.slice(row * 2, row * 2 + 2);
+    return { type: "grid" as const, cells: pair, key: pair.map(cellKey).join("+") };
+  });
+
 /**
  * An album shelf as one row of covers that scrolls sideways: Library albums
  * (tap opens, long-press the menu, selectable) and YouTube Music's releases
@@ -260,55 +318,71 @@ function AlbumShelfRow({
   integrated: boolean;
   height: number;
 }) {
-  const { strings } = useLocalisation();
   return (
     <View style={{ height }}>
       <CoverRow staged>
-        {cells.map((cell) => {
-          switch (cell.kind) {
-            case "library": {
-              const album = toAlbumSummary(cell.album);
-              return (
-                <LibraryAlbumCard
-                  key={cellKey(cell)}
-                  albumId={cell.album.id}
-                  title={album.title}
-                  artist={album.albumArtist}
-                  artworkUri={album.artworkUri}
-                  size={COVER_ROW_TILE}
-                  {...selectableRow(
-                    cell.album,
-                    selection,
-                    () => openAlbum(cell.album.id, cell.album, { integrated }),
-                    (options) => openAlbumActions(cell.album, options),
-                  )}
-                />
-              );
-            }
-            case "yt":
-              return (
-                <YtReleaseCard
-                  key={cellKey(cell)}
-                  album={cell.album}
-                  size={COVER_ROW_TILE}
-                  selection={releases}
-                />
-              );
-            case "skeleton":
-              return (
-                <SkeletonGroup key={cellKey(cell)} label={strings.library.loadingAlbums}>
-                  <View className="flex-row" style={{ gap: grid.gutter }}>
-                    {Array.from({ length: SKELETON_TILES }, (_, index) => (
-                      <AlbumCardSkeleton key={index} size={COVER_ROW_TILE} />
-                    ))}
-                  </View>
-                </SkeletonGroup>
-              );
-          }
-        })}
+        {cells.map((cell) => (
+          <AlbumCellView
+            key={cellKey(cell)}
+            cell={cell}
+            size={COVER_ROW_TILE}
+            selection={selection}
+            releases={releases}
+            integrated={integrated}
+          />
+        ))}
       </CoverRow>
     </View>
   );
+}
+
+/** One cover of a shelf or of Discography's grid, at [size]. */
+function AlbumCellView({
+  cell,
+  size,
+  selection,
+  releases,
+  integrated,
+}: {
+  cell: AlbumCell;
+  size: number;
+  selection: ListSelection<AlbumRow>;
+  releases: ListSelection<YtArtistAlbum>;
+  integrated: boolean;
+}) {
+  const { strings } = useLocalisation();
+  switch (cell.kind) {
+    case "library": {
+      const album = toAlbumSummary(cell.album);
+      return (
+        <LibraryAlbumCard
+          albumId={cell.album.id}
+          title={album.title}
+          artist={album.albumArtist}
+          artworkUri={album.artworkUri}
+          size={size}
+          {...selectableRow(
+            cell.album,
+            selection,
+            () => openAlbum(cell.album.id, cell.album, { integrated }),
+            (options) => openAlbumActions(cell.album, options),
+          )}
+        />
+      );
+    }
+    case "yt":
+      return <YtReleaseCard album={cell.album} size={size} selection={releases} />;
+    case "skeleton":
+      return (
+        <SkeletonGroup label={strings.library.loadingAlbums}>
+          <View className="flex-row" style={{ gap: grid.gutter }}>
+            {Array.from({ length: SKELETON_TILES }, (_, index) => (
+              <AlbumCardSkeleton key={index} size={size} />
+            ))}
+          </View>
+        </SkeletonGroup>
+      );
+  }
 }
 
 /** The Songs screen's head: the artist's name as its title. */
@@ -377,7 +451,12 @@ function ArtistContent({
   const loaded = shown.detail !== undefined;
   const detail = useMemo(() => shown.detail ?? unread(shown.artist), [shown.detail, shown.artist]);
   const list = useRef<LegendListRef>(null);
-  const { fontScale } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
+  const tile = gridTile(width);
+  const insets = useSafeAreaInsets();
+  // Back's bar over the hero: the pinned tabs sit right under it.
+  const headerHeight = insets.top + 4 + CELL * 6;
+  const [introHeight, setIntroHeight] = useState(0);
   const shelfHeight = shelfRowHeight(fontScale);
   const similarRow = similarArtistsRowHeight(fontScale);
   const bottomInset = useChromeInset();
@@ -405,7 +484,8 @@ function ArtistContent({
   // Songs screen in that sort (Popular by default). `artistSongOrder` below ranks them by
   // YouTube Music's list once it's known.
   const chosenSort = useSongSort("artist");
-  const sort = songsView ? chosenSort : POPULAR;
+  // The Popular tab has the sort the Songs screen had (Popular first and the default).
+  const sort = chosenSort;
   const songs = useMemo(() => sortSongs(detail.songs, sort), [detail.songs, sort]);
   // Under Popular with the list known: the songs read "Popular" and carry their ranks.
   const byPopularity = sort.key === "popular" && yt.popular !== null;
@@ -445,9 +525,41 @@ function ArtistContent({
   // In Library, for this visit of the page and its Songs screen: offered while the list mixes
   // the Library's songs with streams, it narrows every row, count and play below.
   const inLibrary = useInLibrary(String(detail.artist.id), orderedSongs, loaded && !ytLoading);
-  const pageSongs = inLibrary.rows;
-  const { narrowed } = inLibrary;
-  const filter = inLibrary.pill;
+  // The tabs replace the pill on the page: In Library is a tab of its own.
+  const favoriteVideos = useFavoriteWithoutFileVideos();
+  const libraryOnly = useMemo(
+    () => inLibraryFilter(orderedSongs, favoriteVideos, true),
+    [orderedSongs, favoriteVideos],
+  );
+  const [chosenTab, setTab] = useState<ArtistTab>("popular");
+  const [kind, setKind] = useState<ReleaseKind>("all");
+  const popularLabel = yt.popular !== null ? strings.library.popular : strings.library.songs;
+  // In Library shows while the list mixes the Library's songs with streams; without YouTube
+  // Music's list the Popular tab is the Library's songs, so it would say the same.
+  const tabs = useMemo(
+    () =>
+      [
+        { tab: "popular" as const, label: popularLabel },
+        { tab: "discography" as const, label: strings.library.discography },
+        ...(libraryOnly.offered && loaded && !ytLoading
+          ? [{ tab: "inLibrary" as const, label: strings.library.inLibrary }]
+          : []),
+        { tab: "about" as const, label: strings.library.about },
+      ] satisfies { tab: ArtistTab; label: string }[],
+    [popularLabel, strings, libraryOnly.offered, loaded, ytLoading],
+  );
+  const tab = tabs.some((entry) => entry.tab === chosenTab) ? chosenTab : "popular";
+  const pageSongs = songsView
+    ? inLibrary.rows
+    : tab === "inLibrary"
+      ? libraryOnly.rows
+      : tab === "popular"
+        ? orderedSongs
+        : [];
+  // Play and Shuffle play the tab's songs; Discography and About play Popular's.
+  const playSongs = tab === "inLibrary" ? libraryOnly.rows : orderedSongs;
+  const narrowed = songsView && inLibrary.narrowed;
+  const filter = songsView ? inLibrary.pill : null;
   // Play, Shuffle and rows play this list by one rule (`playPage`): with YouTube Music's songs
   // on the page (an integrated view) the mixed list, the Library's files and the artist's songs
   // streamed; otherwise the Library's songs alone.
@@ -461,34 +573,100 @@ function ArtistContent({
   const findInArtist = useFindInLegendList(list, pageSongs, entryText, true);
   const { found } = findInArtist;
   const { scroll, listProps } = useListScroll(findInArtist.initialOffset);
+  // A tab changed while the tabs are pinned opens at its top, right under them.
+  const changeTab = useCallback(
+    (next: ArtistTab) => {
+      const pinnedAt = introHeight - headerHeight;
+      if (scroll.get() > pinnedAt)
+        void list.current?.scrollToOffset({ offset: pinnedAt, animated: false });
+      setKind("all");
+      setTab(next);
+    },
+    [introHeight, headerHeight, scroll],
+  );
   useCompactTitleList({ list, find: findInArtist, scroll });
   // The songs' heading counts the whole list as it stands, the cut's hidden songs included.
   const heading = strings.library.countedHeading(
     byPopularity ? strings.library.popular : strings.library.songs,
     pageSongs.length,
   );
-  const items = useMemo(
+  const awards = useArtistAwards(detail.artist.name);
+  const releases = useMemo((): Record<ReleaseKind, readonly AlbumCell[]> => {
+    const albums = [
+      ...detail.albums.map(libraryCell),
+      ...additions.albums.map((album): AlbumCell => ({ kind: "yt", album })),
+    ];
+    const singles = additions.singles.map((album): AlbumCell => ({ kind: "yt", album }));
+    const appearsOn = detail.appearsOn.map(libraryCell);
+    return { all: [...albums, ...singles, ...appearsOn], albums, singles, appearsOn };
+  }, [detail.albums, detail.appearsOn, additions]);
+  const kinds = useMemo(
     () =>
-      songsView
-        ? songItems(pageSongs, found)
-        : artistItems(
-            detail,
-            pageSongs,
-            additions,
-            ytLoading,
-            heading,
-            strings,
-            found,
-            kept,
-            ARTIST_PAGE_SONGS,
-          ),
-    [songsView, detail, pageSongs, additions, ytLoading, heading, strings, found, kept],
+      (
+        [
+          { kind: "all", label: strings.library.allReleases },
+          { kind: "albums", label: strings.library.albums },
+          { kind: "singles", label: strings.library.singlesAndEps },
+          { kind: "appearsOn", label: strings.library.appearsOn },
+        ] satisfies { kind: ReleaseKind; label: string }[]
+      ).filter((entry) => entry.kind === "all" || releases[entry.kind].length > 0),
+    [strings, releases],
   );
+  const items = useMemo((): Item[] => {
+    if (songsView) return songItems(pageSongs, found);
+    switch (tab) {
+      case "popular":
+        return [{ type: "find" }, ...songItems(pageSongs, found)];
+      case "discography":
+        return [{ type: "kinds" }, ...gridRows(releases[kind])];
+      case "inLibrary":
+        return [
+          ...(found === null && detail.albums.length > 0
+            ? [
+                { type: "section" as const, label: strings.library.yourAlbums },
+                {
+                  type: "shelf" as const,
+                  label: strings.library.yourAlbums,
+                  covers: detail.albums.map(libraryCell),
+                },
+              ]
+            : []),
+          ...(found === null
+            ? [
+                {
+                  type: "songsHead" as const,
+                  label: strings.library.countedHeading(
+                    strings.library.yourSongs,
+                    pageSongs.length,
+                  ),
+                },
+              ]
+            : []),
+          { type: "find" },
+          ...songItems(pageSongs, found),
+        ];
+      case "about":
+        return [
+          ...(kept.about === null ? [] : [{ type: "about" as const, about: kept.about }]),
+          { type: "awards" },
+          { type: "shows" },
+          { type: "stats" },
+          ...(kept.similar.length === 0
+            ? []
+            : [
+                { type: "section" as const, label: strings.library.fansAlsoLike },
+                {
+                  type: "similar" as const,
+                  label: strings.library.fansAlsoLike,
+                  artists: kept.similar,
+                },
+              ]),
+          { type: "tabEnd" },
+        ];
+    }
+  }, [songsView, pageSongs, found, tab, heading, releases, kind, detail.albums, strings, kept]);
   // The songs the screen shows: past the page's cut they're the Songs screen's to show.
-  const shownSongs = useMemo(
-    () => (songsView || found !== null ? pageSongs : pageSongs.slice(0, ARTIST_PAGE_SONGS)),
-    [songsView, found, pageSongs],
-  );
+  const shownSongs = pageSongs;
   // Albums and songs select together; the bar acts on them in page order.
   const selectable = useMemo(
     () => (songsView ? shownSongs.map(songItem) : selectableItems(detail, shownSongs, additions)),
@@ -538,7 +716,44 @@ function ArtistContent({
         return (
           <SimilarArtistsRow artists={item.artists} height={similarRow} selecting={selecting} />
         );
-      if (item.type === "about") return <ArtistAbout about={item.about} />;
+      if (item.type === "about") return <ArtistAbout about={item.about} heading={songsView} />;
+      if (item.type === "songsHead") return <SongsHeadRow label={item.label} sort={null} />;
+      if (item.type === "kinds")
+        return <ReleaseKindPills kinds={kinds} current={kind} onChange={setKind} />;
+      if (item.type === "grid")
+        return (
+          <ReleaseGridRow>
+            {item.cells.map((cell) => (
+              <AlbumCellView
+                key={cellKey(cell)}
+                cell={cell}
+                size={tile}
+                selection={albumSelection}
+                releases={releaseSelection}
+                integrated={integrated}
+              />
+            ))}
+          </ReleaseGridRow>
+        );
+      if (item.type === "awards") return <ArtistAwards awards={awards} />;
+      if (item.type === "shows") return <ArtistShows name={detail.artist.name} />;
+      if (item.type === "stats")
+        return loaded ? (
+          <ArtistStatsBlock artistId={detail.artist.id} songs={detail.songs} />
+        ) : null;
+      if (item.type === "tabEnd") return <View style={{ height: CELL * 3 }} />;
+      if (item.type === "find")
+        return (
+          <View
+            className="flex-row items-center"
+            style={{ paddingTop: CELL * 2, paddingBottom: CELL, gap: CELL }}
+          >
+            <View className="flex-1">
+              <FindField find={findInArtist} of="artist" />
+            </View>
+            <SongSortButton kind="artist" />
+          </View>
+        );
       if (item.type === "more")
         return (
           <SeeMoreRow
@@ -555,13 +770,33 @@ function ArtistContent({
       similarRow,
       selecting,
       detail.artist.id,
+      detail.artist.name,
+      detail.songs,
       openedIntegrated,
+      songsView,
+      kinds,
+      kind,
+      tile,
+      awards,
+      loaded,
+      findInArtist,
     ],
   );
   // About's height follows its text, so the list measures it.
   const slotSize = useCallback(
     (item: Item): number | undefined =>
-      artistSlotSize(item.type, titleHeadHeight(fontScale), similarRow, SEE_MORE_ROW, shelfHeight),
+      item.type === "section" ||
+      item.type === "similar" ||
+      item.type === "more" ||
+      item.type === "shelf"
+        ? artistSlotSize(
+            item.type,
+            titleHeadHeight(fontScale),
+            similarRow,
+            SEE_MORE_ROW,
+            shelfHeight,
+          )
+        : undefined,
     [shelfHeight, similarRow, fontScale],
   );
 
@@ -595,76 +830,124 @@ function ArtistContent({
     </>
   ) : (
     <>
-      <ArtistHead artist={detail.artist} />
-      <FollowArtistIntro
-        artist={detail.artist}
-        line={line}
-        songs={loaded ? songs : undefined}
-        mixed={loaded ? pageSongs : undefined}
-        context={context}
-        filter={filter}
-      />
-      <ArtistShows name={detail.artist.name} />
-      {loaded && <ArtistStatsBlock artistId={detail.artist.id} songs={detail.songs} />}
+      <View onLayout={(event) => setIntroHeight(event.nativeEvent.layout.height)}>
+        <ArtistHero artist={detail.artist} />
+        <View style={{ paddingTop: CELL * 2 }}>
+          <FollowArtistIntro
+            artist={detail.artist}
+            line={line}
+            songs={loaded ? songs : undefined}
+            mixed={loaded ? playSongs : undefined}
+            context={context}
+            filter={null}
+          />
+        </View>
+      </View>
+      <View style={{ marginHorizontal: -grid.margin }}>
+        <ArtistTabBar tabs={tabs} current={tab} onChange={changeTab} />
+      </View>
     </>
   );
   // Past the page's cut, skeleton rows for YouTube Music's songs would have no place to show.
   const songSkeletons = songsView || found !== null || pageSongs.length < ARTIST_PAGE_SONGS;
 
   return (
-    <FindFrame find={findInArtist} of="artist">
-      <SongList
-        {...listProps}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        ref={list}
-        className="flex-1"
-        stagedRows
-        data={items}
-        keyExtractor={itemKey}
-        song={source}
-        context={context}
-        renderSlot={renderSlot}
-        slotType={(item) => item.type}
-        slotSize={slotSize}
-        extraData={{
-          albumSelection,
-          releaseSelection,
-          integrated,
-          shelfHeight,
-          similarRow,
-          selecting,
-        }}
-        selection={rowSelection}
-        onPlay={(item) => {
-          if (item.type === "song") void playPage(pageSongs, item.index, context);
-        }}
-        {...mixedPageSongHandlers}
-        contentContainerStyle={{
-          paddingHorizontal: grid.margin,
-          paddingBottom: bottomInset,
-          minHeight: findInArtist.minHeight,
-        }}
-        initialScrollOffset={findInArtist.initialScrollOffset}
-        ListHeaderComponent={
-          // YouTube Music's songs still on their way stand under the skeletons, not "No songs match".
-          <CompactTitleHead>
-            <FindHead find={findInArtist} header={head} of="artist" allRead={!ytLoading} />
-          </CompactTitleHead>
-        }
-        ListFooterComponent={
-          ytView === null ? null : ytView.note === "loading" ? (
-            songSkeletons ? (
-              <TrackSkeletons leading="card" />
-            ) : null
-          ) : (
-            <YtLookupFooter
-              note={ytView.note === null ? null : ytArtistNote(ytView.note, strings)}
-            />
-          )
-        }
-      />
-    </FindFrame>
+    <View className="flex-1">
+      <FindFrame find={songsView ? findInArtist : { ...findInArtist, pinned: false }} of="artist">
+        <SongList
+          {...listProps}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          ref={list}
+          className="flex-1"
+          stagedRows
+          data={items}
+          keyExtractor={itemKey}
+          song={source}
+          context={context}
+          renderSlot={renderSlot}
+          slotType={(item) => item.type}
+          slotSize={slotSize}
+          extraData={{
+            albumSelection,
+            releaseSelection,
+            integrated,
+            shelfHeight,
+            similarRow,
+            selecting,
+          }}
+          selection={rowSelection}
+          onPlay={(item) => {
+            if (item.type === "song") void playPage(pageSongs, item.index, context);
+          }}
+          {...mixedPageSongHandlers}
+          contentContainerStyle={{
+            paddingHorizontal: grid.margin,
+            paddingBottom: bottomInset,
+            minHeight: findInArtist.minHeight,
+          }}
+          initialScrollOffset={songsView ? findInArtist.initialScrollOffset : undefined}
+          ListHeaderComponent={
+            // YouTube Music's songs still on their way stand under the skeletons, not "No songs match".
+            <CompactTitleHead>
+              {songsView ? (
+                <FindHead find={findInArtist} header={head} of="artist" allRead={!ytLoading} />
+              ) : (
+                head
+              )}
+            </CompactTitleHead>
+          }
+          ListFooterComponent={
+            !songsView && tab !== "popular" ? null : ytView === null ? null : ytView.note ===
+              "loading" ? (
+              songSkeletons ? (
+                <TrackSkeletons leading="card" />
+              ) : null
+            ) : (
+              <YtLookupFooter
+                note={ytView.note === null ? null : ytArtistNote(ytView.note, strings)}
+              />
+            )
+          }
+        />
+      </FindFrame>
+      {!songsView && (
+        <PinnedTabs scroll={scroll} from={introHeight - headerHeight} top={headerHeight}>
+          <ArtistTabBar tabs={tabs} current={tab} onChange={changeTab} />
+        </PinnedTabs>
+      )}
+    </View>
+  );
+}
+
+/**
+ * The tab bar pinned under Back once the page's own has scrolled up to it ([from], in the list's
+ * scroll), so the tabs stay in reach however far a tab's list goes.
+ */
+function PinnedTabs({
+  scroll,
+  from,
+  top,
+  children,
+}: {
+  scroll: ReturnType<typeof useListScroll>["scroll"];
+  from: number;
+  top: number;
+  children: React.ReactNode;
+}) {
+  const style = useAnimatedStyle(() => {
+    const pinned = from > 0 && scroll.get() >= from;
+    return { opacity: pinned ? 1 : 0, transform: [{ translateY: pinned ? 0 : -10000 }] };
+  });
+  return (
+    <Animated.View
+      style={[
+        { position: "absolute", top, left: 0, right: 0, zIndex: 1, height: ARTIST_TAB_BAR + 1 },
+        style,
+      ]}
+    >
+      {children}
+    </Animated.View>
   );
 }
 
@@ -717,6 +1000,7 @@ function ArtistScreenOf({ view }: { view: ArtistView }) {
       detail={shown}
       noun="artist"
       compactTitle={({ artist }) => artist.name}
+      overlayHeader={view === "page"}
       cover={({ artist }) => artist.artworkPath}
     >
       {(artist) => <ArtistContent shown={artist} openedIntegrated={openedIntegrated} view={view} />}
@@ -728,6 +1012,23 @@ function FollowArtistIntro({
   artist,
   ...props
 }: React.ComponentProps<typeof ListIntro> & { artist: ArtistRow }) {
-  const last = useFollowAction(artist);
-  return <ListIntro {...props} last={last} />;
+  const follow = useFollowAction(artist);
+  // Follow as its label, "Follow" or "Following", on a pill at the count line's end.
+  return (
+    <ListIntro
+      {...props}
+      last={null}
+      sortControl={
+        <TextButton
+          variant="pill"
+          tone="primary"
+          label={follow.label}
+          accessibilityLabel={follow.accessibilityLabel}
+          onPress={follow.onPress}
+          hitSlop={{ top: CELL, bottom: CELL }}
+          style={{ minHeight: CELL * 4, paddingHorizontal: CELL * 2 }}
+        />
+      }
+    />
+  );
 }

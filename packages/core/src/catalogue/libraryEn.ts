@@ -107,6 +107,16 @@ export const libraryEn = {
   appearsOn: "Appears on",
   fansAlsoLike: "Fans might also like",
   about: "About",
+  /** The artist page's tabs (Popular, Discography, In Library, About) and their parts. */
+  artistTabs: "Artist sections",
+  discography: "Discography",
+  allReleases: "All",
+  yourAlbums: "Your albums",
+  yourSongs: "Your songs",
+  awards: "Awards",
+  awardWins: (count: number): string =>
+    plural("en", count, { one: `${n(count)} win`, other: `${n(count)} wins` }),
+  awardsSource: "Source: Wikidata",
   showMore: "Show more",
   showLess: "Show less",
   /** An artist page's row after its first songs, opening the artist's Songs screen. */

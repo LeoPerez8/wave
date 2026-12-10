@@ -70,6 +70,61 @@ const artistInLibrary = async (
   if (songs) openArtistSongs(artist.id, { integrated: true });
 };
 
+/** The artist page's tabs, on [artist]'s page mixed with YouTube Music's: [tab] pressed when given. */
+const artistTabs = async (
+  artist: ArtistRow,
+  tab: "discography" | "inLibrary" | "about" | null,
+  { scrolled = false, online = true }: { scrolled?: boolean; online?: boolean } = {},
+): Promise<void> => {
+  const { artistInLibraryFixture } = await import("./artistInLibraryFixture");
+  const { openArtist } = await import("@/library/routes");
+  const { currentLocalisation } = await import("@/localisation/localisation");
+  if (online) await artistInLibraryFixture(artist, { tabs: true });
+  openArtist(artist.id, artist);
+  const { library } = currentLocalisation().strings;
+  // In Library's tab shows once the page mixes the Library's songs with YouTube Music's.
+  await waitFor(() =>
+    document.querySelector(
+      `[role="tab"][aria-label="${online ? library.inLibrary : library.about}"]`,
+    ),
+  );
+  // A first-run notice (release dates) may open over the page: the proposal shows the page.
+  await new Promise((done) => setTimeout(done, 2500));
+  const ok = [...document.querySelectorAll('[role="button"]')].find(
+    (el) => el.textContent === "OK",
+  );
+  if (ok instanceof HTMLElement) ok.click();
+  const label =
+    tab === null
+      ? null
+      : { discography: library.discography, inLibrary: library.inLibrary, about: library.about }[
+          tab
+        ];
+  // A tab is a "tab", not a button: the in-flow bar's, not the pinned copy's.
+  const tabEl = await waitFor(() =>
+    [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find(
+      (node) =>
+        (label === null || node.getAttribute("aria-label") === label) &&
+        node.getBoundingClientRect().top >= 0,
+    ),
+  );
+  if (label !== null) tabEl.click();
+  if (scrolled) {
+    await new Promise((done) => setTimeout(done, 600));
+    // The page's own list: the scroller around its tab bar.
+    let node: HTMLElement | null = tabEl.parentElement;
+    while (
+      node !== null &&
+      !(
+        node.scrollHeight > node.clientHeight + 100 &&
+        ["auto", "scroll"].includes(getComputedStyle(node).overflowY)
+      )
+    )
+      node = node.parentElement;
+    if (node !== null) node.scrollTop = 640;
+  }
+};
+
 /** A seeded Look of yours: its primary, Colour at the Top and glass; it leaves the mode as it is. */
 const seededLook = (
   id: string,
@@ -386,6 +441,57 @@ export const SCREEN_SCENARIOS: readonly CanvasScenario[] = [
     ),
     target: "artist",
     open: (target) => artistInLibrary(target, { on: true, songs: false }),
+  },
+  {
+    ...screen(
+      "artist-tabs-popular",
+      "/library/artists",
+      "The artist page's tabs: Popular, mixed with YouTube Music's.",
+    ),
+    target: "artist",
+    open: (target) => artistTabs(target, null),
+  },
+  {
+    ...screen(
+      "artist-tabs-pinned",
+      "/library/artists",
+      "Popular scrolled: the tabs pinned under Back.",
+    ),
+    target: "artist",
+    open: (target) => artistTabs(target, null, { scrolled: true }),
+  },
+  {
+    ...screen("artist-tabs-discography", "/library/artists", "The artist page's Discography tab."),
+    target: "artist",
+    open: (target) => artistTabs(target, "discography"),
+  },
+  {
+    ...screen("artist-tabs-in-library", "/library/artists", "The artist page's In Library tab."),
+    target: "artist",
+    open: (target) => artistTabs(target, "inLibrary"),
+  },
+  {
+    ...screen("artist-tabs-about", "/library/artists", "The artist page's About tab with Awards."),
+    target: "artist",
+    open: (target) => artistTabs(target, "about"),
+  },
+  {
+    ...screen(
+      "artist-tabs-library-only",
+      "/library/artists",
+      "The artist page's tabs with no YouTube Music list: Songs, Discography, About.",
+    ),
+    target: "artist",
+    open: (target) => artistTabs(target, null, { online: false }),
+  },
+  {
+    ...screen(
+      "artist-tabs-about-more",
+      "/library/artists",
+      "The About tab scrolled: Awards, Stats and Fans might also like.",
+    ),
+    target: "artist",
+    open: (target) => artistTabs(target, "about", { scrolled: true }),
   },
   {
     ...screen(

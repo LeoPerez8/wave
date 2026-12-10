@@ -288,7 +288,7 @@ export function FindFrame({
 }
 
 /** The Find field, at the top of a findable list or pinned above it. */
-function FindField({ find, of }: { find: FindInList; of: FindableListKind }) {
+export function FindField({ find, of }: { find: FindInList; of: FindableListKind }) {
   const placeholder = findPlaceholder(of, useLocalisation().language);
   return (
     <View style={{ height: FIND_FIELD_HEIGHT }}>
