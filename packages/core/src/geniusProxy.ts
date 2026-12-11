@@ -7,7 +7,13 @@
  */
 
 import { geniusQueryUrl, geniusSearchQuery, geniusSongUrl } from "./genius.ts";
-import { GENIUS_REFERENTS_MAX_PAGES, geniusReferentsUrl } from "./geniusAnnotations.ts";
+import {
+  GENIUS_REFERENTS_LEGACY_MAX_PAGES,
+  GENIUS_REFERENTS_LEGACY_PER_PAGE,
+  GENIUS_REFERENTS_MAX_PAGES,
+  GENIUS_REFERENTS_PER_PAGE,
+  geniusReferentsUrl,
+} from "./geniusAnnotations.ts";
 import type { SongLookup } from "./lyricsAndGenre.ts";
 import { exactParams } from "./proxyParams.ts";
 
@@ -23,7 +29,7 @@ export const geniusSongPath = (id: number): string => `/v1/genius/song?id=${id}`
 
 /** The service's page [page] of song [id]'s referents: `geniusReferentsUrl`'s. */
 export const geniusReferentsPath = (id: number, page: number): string =>
-  `/v1/genius/referents?song=${id}&page=${page}`;
+  `/v1/genius/referents?song=${id}&page=${page}&per=${GENIUS_REFERENTS_PER_PAGE}`;
 
 /** A positive whole number written plainly ("12", never "012", "1e3" or "+1"); null otherwise. */
 const wholeNumber = (text: string): number | null => {
@@ -53,12 +59,19 @@ export const geniusUpstreamUrl = (pathname: string, params: URLSearchParams): st
       return song === null ? null : geniusSongUrl(song);
     }
     case "/v1/genius/referents": {
-      const values = exactParams(params, ["song", "page"]);
+      // A Wave from before #2070 names no page size, and reads pages of its old one.
+      const sized = exactParams(params, ["song", "page", "per"]);
+      const values = sized ?? exactParams(params, ["song", "page"]);
       if (values === null) return null;
+      if (sized !== null && sized[2] !== String(GENIUS_REFERENTS_PER_PAGE)) return null;
       const song = wholeNumber(values[0] ?? "");
       const page = wholeNumber(values[1] ?? "");
-      if (song === null || page === null || page > GENIUS_REFERENTS_MAX_PAGES) return null;
-      return geniusReferentsUrl(song, page);
+      const [perPage, maxPages] =
+        sized === null
+          ? [GENIUS_REFERENTS_LEGACY_PER_PAGE, GENIUS_REFERENTS_LEGACY_MAX_PAGES]
+          : [GENIUS_REFERENTS_PER_PAGE, GENIUS_REFERENTS_MAX_PAGES];
+      if (song === null || page === null || page > maxPages) return null;
+      return geniusReferentsUrl(song, page, perPage);
     }
     default:
       return null;

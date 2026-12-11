@@ -3512,6 +3512,8 @@ export {
   geniusUpstreamUrl,
 } from "./geniusProxy.ts";
 export {
+  TICKETMASTER_ATTRACTIONS_SIZE,
+  TICKETMASTER_EVENTS_SIZE,
   TICKETMASTER_KEYWORD_MAX_LENGTH,
   ticketmasterAttractionsPath,
   ticketmasterEventsPath,
@@ -3525,6 +3527,8 @@ export {
   withGeniusTranslation,
 } from "./geniusTranslation.ts";
 export {
+  GENIUS_REFERENTS_LEGACY_MAX_PAGES,
+  GENIUS_REFERENTS_LEGACY_PER_PAGE,
   GENIUS_REFERENTS_MAX_PAGES,
   GENIUS_REFERENTS_PER_PAGE,
   geniusLineReferents,

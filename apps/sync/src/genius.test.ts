@@ -193,6 +193,11 @@ describe("Genius's failures", () => {
           headers: { location: `https://evil.example/?t=${GENIUS_TOKEN}` },
         }),
       () => new Response("<html>not json</html>", { status: 200 }),
+      () =>
+        new Response("<html>not json</html>", {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
       () => Response.json({ meta: { status: 200 }, echo: GENIUS_TOKEN }),
       () => Response.json({ echo: JSON.stringify(GENIUS_TOKEN) }),
       () => Promise.reject(new Error(`network down for ${GENIUS_TOKEN}`)),

@@ -5,6 +5,7 @@
   "license": "GPL-3.0-only",
   "description": "Wave's domain logic. Pure TypeScript with zero runtime dependencies, so its tests run anywhere with plain Node.",
   "type": "module",
+  "sideEffects": false,
   "exports": {
     ".": "./src/index.ts"
   },

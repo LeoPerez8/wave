@@ -196,7 +196,7 @@ test("Genius insights follow Lyrics, keep the answer offline and obey the synced
         "/v1/genius/search?q=Teardrop%20Massive%20Attack",
         "/v1/genius/search?q=Teardrop%20Massive%20Attack",
         "/v1/genius/song?id=9",
-        "/v1/genius/referents?song=9&page=1",
+        "/v1/genius/referents?song=9&page=1&per=10",
       ]);
 
       await play(page, "Unknown to Genius");

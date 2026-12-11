@@ -81,6 +81,15 @@ export const cachedAnswer = async (
 };
 
 /**
+ * Whether [response], with [body], is a JSON answer: so typed, and an object or a list. The
+ * service passes it on unread, and the phone parses it; parsing it here too cost up to 3 ms of
+ * CPU on a large answer (#2070).
+ */
+const isJsonAnswer = (response: Response, body: string): boolean =>
+  /^application\/([a-z0-9.+-]*\+)?json\b/i.test(response.headers.get("content-type") ?? "") &&
+  /^\s*[[{]/.test(body);
+
+/**
  * Asks the provider [request], with no redirect followed: its body when it
  * answered 200 with JSON that holds none of [request]'s secrets, a failure
  * otherwise. Never rejects.
@@ -105,7 +114,7 @@ export const askUpstream = async (
   }
   try {
     const body = await response.text();
-    JSON.parse(body);
+    if (!isJsonAnswer(response, body)) return { ok: false, status: response.status };
     if (holdsSecret(body, request.secrets)) return { ok: false, status: response.status };
     return { ok: true, body };
   } catch {

@@ -32,9 +32,17 @@ describe("Genius through the sync service", () => {
       "https://api.genius.com/songs/1063?text_format=plain",
     );
     assert.equal(
-      upstream(geniusReferentsPath(1063, 20)),
+      upstream(geniusReferentsPath(1063, 100)),
+      "https://api.genius.com/referents?song_id=1063&text_format=plain&per_page=10&page=100",
+    );
+  });
+
+  test("a Wave from before page sizes were named still gets its pages of 50 referents", () => {
+    assert.equal(
+      upstream("/v1/genius/referents?song=1063&page=20"),
       "https://api.genius.com/referents?song_id=1063&text_format=plain&per_page=50&page=20",
     );
+    assert.equal(upstream("/v1/genius/referents?song=1063&page=21"), null);
   });
 
   test("anything else stands for no Genius request", () => {
@@ -43,12 +51,14 @@ describe("Genius through the sync service", () => {
       "/v1/genius/song?id=1063&id=1064",
       "/v1/genius/song?id=0x10",
       "/v1/genius/referents?song=1063&page=21",
+      "/v1/genius/referents?song=1063&page=1&per=50",
+      "/v1/genius/referents?song=1063&page=101&per=10",
       "/v1/genius/referents?page=1&song=1063&per_page=1",
       "/v1/genius/songs?id=1063",
       "/v1/pull",
     ]) {
       assert.equal(upstream(path), null, path);
     }
-    assert.equal(upstream(geniusReferentsPath(1063, 21)), null);
+    assert.equal(upstream(geniusReferentsPath(1063, 101)), null);
   });
 });

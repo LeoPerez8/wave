@@ -277,7 +277,7 @@ for a row that isn't valid or a table that doesn't exist.
 
 ### `GET /v1/pull?since=<cursor>`
 
-The rows changed after `since`, oldest change first, at most 200 a page. Leave `since` out
+The rows changed after `since`, oldest change first, at most 50 a page. Leave `since` out
 (or send `0`) for everything.
 
 ```json
@@ -609,13 +609,14 @@ as it came. The service asks Genius with its own `GENIUS_ACCESS_TOKEN`; a phone 
 it. Each route stands for exactly one Genius request, built by Core's `geniusUpstreamUrl`
 (`packages/core/src/geniusProxy.ts`) from the functions the phone used to call Genius with:
 
-| Route                          | Genius request                                                                 |
-| ------------------------------ | ------------------------------------------------------------------------------ |
-| `search?q=<text>`              | `api.genius.com/search?q=<text>`                                               |
-| `song?id=<id>`                 | `api.genius.com/songs/<id>?text_format=plain`                                  |
-| `referents?song=<id>&page=<n>` | `api.genius.com/referents?song_id=<id>&text_format=plain&per_page=50&page=<n>` |
+| Route                                               | Genius request                                                                 |
+| --------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `search?q=<text>`                                   | `api.genius.com/search?q=<text>`                                               |
+| `song?id=<id>`                                      | `api.genius.com/songs/<id>?text_format=plain`                                  |
+| `referents?song=<id>&page=<n>&per=10`               | `api.genius.com/referents?song_id=<id>&text_format=plain&per_page=10&page=<n>` |
+| `referents?song=<id>&page=<n>` (Waves before #2070) | `api.genius.com/referents?song_id=<id>&text_format=plain&per_page=50&page=<n>` |
 
-Any other parameter, a repeated one, an id that isn't a positive whole number, a page past 20
+Any other parameter, a repeated one, an id that isn't a positive whole number, a page past 100 (20 without `per`)
 or an empty search, or one over 1,000 characters, answers `400 { "error": "bad_request" }`
 and asks Genius nothing. Redirects aren't followed.
 
@@ -636,10 +637,10 @@ came. The service asks Ticketmaster with its own `TICKETMASTER_API_KEY`; a phone
 it. Each route stands for exactly one request, built by Core's `ticketmasterUpstreamUrl`
 (`packages/core/src/ticketmasterProxy.ts`), and the service adds `&apikey=<key>`:
 
-| Route                                       | Ticketmaster request (`app.ticketmaster.com/discovery/v2/…`)            |
-| ------------------------------------------- | ----------------------------------------------------------------------- |
-| `attractions?keyword=<name>`                | `attractions.json?keyword=<name>&classificationName=music&size=200`     |
-| `events?attractionId=<id>&countryCode=<cc>` | `events.json?attractionId=<id>&countryCode=<cc>&sort=date,asc&size=200` |
+| Route                                       | Ticketmaster request (`app.ticketmaster.com/discovery/v2/…`)           |
+| ------------------------------------------- | ---------------------------------------------------------------------- |
+| `attractions?keyword=<name>`                | `attractions.json?keyword=<name>&classificationName=music&size=20`     |
+| `events?attractionId=<id>&countryCode=<cc>` | `events.json?attractionId=<id>&countryCode=<cc>&sort=date,asc&size=30` |
 
 Any other parameter, a repeated one, an empty name or one over 500 characters, an id that
 isn't letters, digits, `_` or `-` (64 at most), or a country that isn't two capital letters
@@ -894,7 +895,7 @@ The account's data stays, and the holder signs in again.
 
 ## CPU per request
 
-Workers Free gives an invocation 10 ms of CPU, and a Worker that keeps passing it gets error 1102. Requests and the hourly run stay under it by doing little in JavaScript (#1889, #1984):
+Workers Free gives an invocation 10 ms of CPU, and a Worker that keeps passing it gets error 1102. Requests aim at 5 ms at the P99, and the hourly run stays under the limit, by doing little in JavaScript (#1889, #1984, #2061, #2070):
 
 - `src/turso.ts` speaks Turso's Hrana over HTTP directly: a request to Turso is one
   `JSON.stringify` and its answer one `response.json()`, both the runtime's. The libSQL client
@@ -902,11 +903,22 @@ Workers Free gives an invocation 10 ms of CPU, and a Worker that keeps passing i
   was most of a request's CPU. It stays for the scripts and the tests, which open a database
   file.
 - The service is built at an isolate's first request and kept (`src/worker.ts`).
+- At an isolate's start, `src/warmup.ts` runs the routes phones call (pull, push of each table,
+  invites, Soulseek, the log upload, orbits) against a database that is only its own answers, so
+  V8 has compiled their code before the first request. Without it a new isolate's first pull or
+  push cost 7–12 ms on Cloudflare; with it, 2–4. Startup has its own limit (1 s); the Worker's
+  is about 30 ms.
+- A pull is one request to Turso after the session check, and a push two: the held rows, counts
+  and change number in one, the writes and the commit in the other.
+- Core is side-effect free (`"sideEffects": false`), so the bundle carries only what the Worker
+  imports: 151 KiB instead of 551.
+- Provider answers are passed on unparsed (checked by type and first character), and asked
+  small: 20 Ticketmaster attractions, 30 events, 10 Genius referents a page.
 - A pull page's rows come from the database as JSON text (`wireRowSql` in `src/tables.ts`), and
   the Worker joins them into the answer without decoding a field. A member's pull of one
   playlist builds its rows in the Worker (`wireRow`); a test holds the two to the same rows.
 - A push's upserts share one statement text per table, sent to Turso once per push.
-- A pull page is 200 rows and the app's push batch 100.
+- A pull page is 50 rows and the app's push batch 25 (at most 64 KB).
 
 `scripts/cpu-bench.ts` times each kind of request in a fresh process against a stand-in for
 Turso: the first request (nothing of the service has run, as in a new isolate) and warm ones.
@@ -916,10 +928,17 @@ node apps/sync/scripts/cpu-bench.ts setup /tmp/wave-cpu
 node apps/sync/scripts/cpu-bench.ts run /tmp/wave-cpu turso "pull 200 songs"
 ```
 
+The in-process bench can't price what happens in workerd (a subrequest, a first compile), so
+measure on Cloudflare itself. `wrangler tail --format json` gives each invocation's `cpuTime`
+(whole ms) with its request: keep the method, the path and the timings, never the headers or
+the query. #2070 deployed a copy of this Worker (`wave-sync-bench`, its own `wrangler` config with
+its own rate-limit namespaces) on a database of its own, seeded an account through it, sent
+each kind of request at it, and redeployed it to time new isolates.
+
 What counts is Workers analytics after a deploy: `wave-sync`'s request CPU by outcome
 (`workersInvocationsAdaptive`, `quantiles { cpuTimeP50 cpuTimeP99 }` and `max { cpuTime }`,
-grouped by `status`). An app from before #1889 still pushes 1,000 rows at a time, which costs
-several times a 100-row push.
+grouped by `status`). An app from before #2070 pushes 100 rows at a time (one from before
+#1889, 1,000), which costs more than 5 ms.
 
 ## Usage watch
 
