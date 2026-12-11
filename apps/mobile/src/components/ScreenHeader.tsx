@@ -31,11 +31,11 @@ export function useOverlayHeaderHeight(): number {
   return useSafeAreaInsets().top + HEADER_TOP + BACK_ROW;
 }
 
-/** Where the title ends up as the list scrolls: the compact title's Body over Title 1. */
-const SMALLEST_TITLE = 16 / 28;
+/** Where the title ends up as the list scrolls: the compact title's Body over Large Title. */
+const SMALLEST_TITLE = 16 / 26;
 
 /**
- * The title in Back's row, in Title 1, shrinking to the compact title's size as the page's
+ * The title in Back's row, in Large Title, shrinking to the compact title's size as the page's
  * main list scrolls (Core's `headerTitleScale`, on the UI thread). Too wide for the row, it
  * first shrinks to fit, then ends in an ellipsis.
  */
@@ -54,8 +54,8 @@ function HeaderTitle({
         ? 1
         : headerTitleScale({ scroll: scroll.get(), start: start.get(), smallest: SMALLEST_TITLE });
     return {
-      fontSize: 28 * scale,
-      lineHeight: 10 + 24 * scale,
+      fontSize: 26 * scale,
+      lineHeight: 6 + 26 * scale,
       fontWeight: scale <= SMALLEST_TITLE ? "500" : "300",
     };
   });
@@ -64,17 +64,19 @@ function HeaderTitle({
     <View className="mr-1 flex-1 items-start">
       <View style={{ maxWidth: "100%" }}>
         <TitlePress titleLongPress={titleLongPress}>
-          <Text
-            accessibilityRole="header"
-            numberOfLines={1}
-            adjustsFontSizeToFit
-            animated
-            style={shrink}
-            minimumFontScale={SMALLEST_TITLE}
-            variant="title1"
-          >
-            {title}
-          </Text>
+          <View style={{ minHeight: BACK_ROW, justifyContent: "center" }}>
+            <Text
+              accessibilityRole="header"
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              animated
+              style={shrink}
+              minimumFontScale={SMALLEST_TITLE}
+              variant="largeTitle"
+            >
+              {title}
+            </Text>
+          </View>
         </TitlePress>
       </View>
     </View>

@@ -238,7 +238,7 @@ function FavoriteRows({
   });
   const spine = useSpine(spineKeys, list);
   const find = useFindInLegendList(list, entries, entryText, true);
-  const { listProps } = useListScroll(find.initialOffset);
+  const { listProps } = useListScroll(find.initialOffset, true);
   const { found, shown } = find;
   const places = useMemo(() => new Map(entries.map((entry, index) => [entry, index])), [entries]);
   const selection = useMemo(

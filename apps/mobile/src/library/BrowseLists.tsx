@@ -113,7 +113,7 @@ function NameList<A>({
   const selection = useListSelection({ items, keyOf, target });
   const findable = findIn !== undefined;
   const find = useFindInLegendList(list, items, findIn?.by ?? unfindable, findable);
-  const { listProps } = useListScroll(find.initialOffset);
+  const { legendProps } = useListScroll(find.initialOffset, true);
   const renderItem = useCallback(
     ({ item }: { item: A }) => renderRow(item, selection),
     [renderRow, selection],
@@ -124,8 +124,7 @@ function NameList<A>({
   return (
     <FindFrame find={find} of={findIn?.of} inset={spine.paddingRight}>
       <AnimatedLegendList
-        refScrollView={listProps.refScrollView}
-        scrollEventThrottle={16}
+        {...legendProps}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         renderScrollComponent={heldAnimatedListScroll}
@@ -268,7 +267,7 @@ export function AlbumsList({ empty }: { empty: string }) {
   const { fontScale } = useWindowDimensions();
   const rowHeight = albumCardRowHeight(tile, fontScale);
   const find = useFindInLegendList(list, albums, findAlbum, true);
-  const { listProps } = useListScroll(find.initialOffset);
+  const { legendProps } = useListScroll(find.initialOffset, true);
   const rows = useMemo(() => albumPairs(find.shown), [find.shown]);
   const selection = useAlbumSelection(albums);
   const rowState = useMemo(() => ({ tile, selection }), [tile, selection]);
@@ -286,8 +285,7 @@ export function AlbumsList({ empty }: { empty: string }) {
   return (
     <FindFrame find={find} of="albums" inset={spine.paddingRight}>
       <AnimatedLegendList
-        refScrollView={listProps.refScrollView}
-        scrollEventThrottle={16}
+        {...legendProps}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         renderScrollComponent={heldAnimatedListScroll}

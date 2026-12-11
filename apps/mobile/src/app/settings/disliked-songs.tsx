@@ -64,14 +64,13 @@ export default function DislikedSongsSettingsScreen() {
   const { strings } = useLocalisation();
   const songs = useDislikedSongList();
   // The Look preview bar floats at the bottom: the last row scrolls clear of it.
-  const { listProps } = useListScroll(0);
+  const { legendProps } = useListScroll(0);
   const previewBarRoom = usePreviewBarRoom();
   useScreenContent(songs !== null);
   return (
     <SettingsEditorScreen page="dislikedSongs">
       <AnimatedLegendList
-        refScrollView={listProps.refScrollView}
-        scrollEventThrottle={16}
+        {...legendProps}
         className="flex-1"
         data={songs ?? []}
         keyExtractor={keyOf}

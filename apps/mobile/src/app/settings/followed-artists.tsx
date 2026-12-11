@@ -70,7 +70,7 @@ function FollowList({
   const { height } = useWindowDimensions();
   // The Look preview bar floats at the bottom: the last row scrolls clear of it.
   const previewBarRoom = usePreviewBarRoom();
-  const { listProps } = useListScroll(0);
+  const { legendProps } = useListScroll(0);
   const mounted = useStagedCount(
     listMounts({
       count: follows.length,
@@ -80,8 +80,7 @@ function FollowList({
   );
   return (
     <AnimatedLegendList
-      refScrollView={listProps.refScrollView}
-      scrollEventThrottle={16}
+      {...legendProps}
       className="flex-1"
       data={mounted < follows.length ? follows.slice(0, mounted) : follows}
       keyExtractor={keyOf}

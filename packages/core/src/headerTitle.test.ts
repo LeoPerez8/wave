@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { HEADER_TITLE_SHRINK_DISTANCE, headerTitleScale } from "./index.ts";
 
-const smallest = 16 / 28;
+const smallest = 16 / 26;
 
 test("the title is full size where the list opens", () => {
   assert.equal(headerTitleScale({ scroll: 0, start: 0, smallest }), 1);

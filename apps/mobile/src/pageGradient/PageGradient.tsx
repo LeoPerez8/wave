@@ -35,13 +35,19 @@ import { PageScroll, PageScrollStart, usePageScroll } from "./pageScroll";
  * tint scrolls away with the content, and while the option is on it clears the song rows'
  * own ground (`ClearRowsContext`) so the tint shows behind them.
  */
-export function PageGradientScope({ children }: { children: ReactNode }) {
+export function PageGradientScope({
+  children,
+  pushed = false,
+}: {
+  children: ReactNode;
+  pushed?: boolean;
+}) {
   const scroll = useSharedValue(0);
   const start = useSharedValue(0);
   const on = usePageGradient() !== "off";
   return (
     <PageScroll value={scroll}>
-      <PageScrollStart value={start}>
+      <PageScrollStart value={pushed ? start : null}>
         <ClearRowsContext value={on}>{children}</ClearRowsContext>
       </PageScrollStart>
     </PageScroll>
@@ -52,7 +58,7 @@ export function PageGradientScope({ children }: { children: ReactNode }) {
 export const pageScreenLayout = (props: {
   route: { name: string; key: string };
   children: ReactElement;
-}): ReactElement => <PageGradientScope>{screenCostLayout(props)}</PageGradientScope>;
+}): ReactElement => <PageGradientScope pushed>{screenCostLayout(props)}</PageGradientScope>;
 
 // The playing Library song's cover colours, read once per song for every page showing them.
 const libraryPalettes = new Map<number, ArtworkPalette | null>();

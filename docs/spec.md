@@ -335,7 +335,7 @@ Choosing a result or tapping the veil dismisses the keyboard and fades the card 
 
 ### Title in Back's row
 
-On the phone, a pushed page with a fixed title opens with that title beside Back (#2072). Over the first 48dp of scrolling past the opening position, the title shrinks from 28sp to 16sp. Pulling down to reveal Find keeps it full size. Long titles shrink to fit before truncating on one line. Long press and the menu button still open the page's options. Sort sits at the end of the row on Songs, Favorites, a genre and a Library playlist. Library tabs keep their own headers.
+On the phone, a pushed page with a fixed title opens with that title beside Back (#2072). Over the first 48dp of scrolling past the opening position, the title shrinks from 26sp to 16sp. Pulling down to reveal Find keeps it full size. Long titles shrink to fit before truncating on one line. Long press and the menu button still open the page's options. Sort sits at the end of the row on Songs, Favorites, a genre and a Library playlist. Library tabs keep their own headers.
 
 ### Compact title
 

@@ -283,15 +283,14 @@ function RankedEntityList<A extends { readonly id: number | string }>({
   header?: ReactElement | undefined;
 }) {
   const bottomInset = useChromeInset();
-  const { listProps } = useListScroll(0);
+  const { legendProps } = useListScroll(0);
   const renderItem = useCallback(
     ({ item, index }: { item: Ranked<A>; index: number }) => renderRow(item, index),
     [renderRow],
   );
   return (
     <AnimatedLegendList
-      refScrollView={listProps.refScrollView}
-      scrollEventThrottle={16}
+      {...legendProps}
       renderScrollComponent={heldAnimatedListScroll}
       className="flex-1"
       data={ranking}

@@ -263,7 +263,7 @@ export function ArrangeablePlaylists({
   useLayoutEffect(() => {
     scrolling.current = listDrag;
   });
-  usePageListOffset(listDrag.drag.scroll, find.initialOffset);
+  usePageListOffset(listDrag.drag.scroll, find.initialOffset, true);
   const { scrollRef } = listDrag;
   // The tab bar's second tap scrolls it to the top, as the other lists.
   useScrollToTop(scrollRef as unknown as RefObject<ScrollViewInstance>);
