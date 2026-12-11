@@ -52,7 +52,7 @@ with the `implement-spec` skill (`.claude/skills/implement-spec/SKILL.md`).
   needs goes in the repo.
 - Diagnosing a bug on a phone: its app log via `scripts/fetch-logs.sh <email>`. Building the app
   locally: `docs/agents/android-build-windows.md`.
-- Subagents run on Codex first, else Claude Opus, never Fable.
+- Subagents run on Claude Opus or Codex, never Fable.
 - `scripts/merge-ticket.sh` merges a ticket into the integration branch in that branch's lane; an
   agent's part is resolving its conflicts. `scripts/gate.sh <branch>` runs CI's jobs on the branch
   merged with the newest `origin/main` before it lands. Gates queue one at a time in WSL, so run it
