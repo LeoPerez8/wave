@@ -11,6 +11,7 @@ import {
   wikidataAwards,
   wikidataAwardsQuery,
   lookUpWikidataAwards,
+  WIKIDATA_AWARDS_LOOKUP,
   type WikidataAwardWin,
 } from "./index.ts";
 
@@ -182,6 +183,14 @@ describe("the queries", () => {
     assert.match(wikidataArtistQuery(' Guns "N" Roses ')!, /"Guns \\"N\\" Roses"@en/);
     assert.equal(wikidataArtistQuery("  "), null);
   });
+
+  test("ask each name as given and in Title Case, each once", () => {
+    const query = wikidataArtistQuery(["twenty one pilots", " Twenty One Pilots", ""])!;
+    assert.match(query, /"twenty one pilots"@en/);
+    assert.equal(query.match(/"Twenty One Pilots"@en /g)?.length, 1);
+    assert.match(wikidataArtistQuery("the beatles")!, /"The Beatles"@mul/);
+    assert.equal(wikidataArtistQuery(["", " "]), null);
+  });
 });
 
 describe("lookUpWikidataAwards", () => {
@@ -227,8 +236,24 @@ describe("lookUpWikidataAwards", () => {
       ask,
       () => NOW,
     );
-    assert.deepEqual(kept, { outcome: "unmatched", checkedAt: NOW });
+    assert.deepEqual(kept, {
+      outcome: "unmatched",
+      checkedAt: NOW,
+      lookup: WIKIDATA_AWARDS_LOOKUP,
+    });
     assert.equal(sent.length, 2);
+  });
+
+  test("the name fallback also asks the name YouTube Music's page gives", async () => {
+    const { sent, ask } = wikidata({ channel: EMPTY, name: recorded("adele.name"), item: ADELE });
+    const kept = await lookUpWikidataAwards(
+      { browseId: "UCnX0L9QiftAcWdzeBx31xCw", name: "21 pilots", pageName: "Twenty One Pilots" },
+      ask,
+      () => NOW,
+    );
+    assert.equal(kept.outcome, "found");
+    assert.match(sent[1]!, /"21 pilots"@en/);
+    assert.match(sent[1]!, /"Twenty One Pilots"@en/);
   });
 
   test("an answer that can't be read fails the lookup, so nothing is saved", async () => {
